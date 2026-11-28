@@ -21,7 +21,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
     InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _, Window,
 };
 use rustnf_app::config::Config;
 use rustnf_app::segredo::Segredo;
@@ -225,8 +225,8 @@ impl DialogoRecebidas {
         }
         self.formulario.escolha = Some(r);
         if r.pede_justificativa() {
-            // o campo da justificativa aparece abaixo das opcoes: o foco o traz para a vista (o campo pede a rolagem
-            // ao ganhar o foco e o `revelar` do corpo atende) e a pessoa ja pode digitar
+            // o campo da justificativa aparece abaixo das opcoes: o foco o traz inteiro para a vista (o `revelar_foco`
+            // do campo pede a rolagem quando o foco chega e o `revelar` do corpo atende) e a pessoa ja pode digitar
             self.texto.update(cx, |e, cx| e.focus(window, cx));
         }
         cx.notify();
@@ -506,6 +506,8 @@ impl DialogoRecebidas {
                     &rolagem,
                     v_flex()
                         .id("recebidas-corpo-do-dialogo")
+                        // os testes da janela medem a area visivel do corpo
+                        .test_support()
                         .gap_3()
                         // as quatro respostas, o resumo e a marcacao cabem sem rolar numa janela alta; os outros
                         // dialogos sao menores. Em janela baixa o corpo rola e o campo focado aparece
