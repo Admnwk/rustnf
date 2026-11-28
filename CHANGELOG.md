@@ -2,6 +2,9 @@
 
 ## Próxima versão
 
+* Interface de desktop, NF-e recebidas: **em janela baixa, a caixa da justificativa aparece inteira** ao escolher "a operação
+  não foi realizada". A caixa de várias linhas, ao ganhar o foco, só pedia para mostrar a linha do cursor, e o diálogo rolava até
+  essa primeira linha caber; agora o campo inteiro (rótulo, caixa, contador e erro) pede para aparecer quando o foco chega.
 * **NFS-e, leiaute `nt009` no Release 2 da NT 009.** A produção restrita da Sefin Nacional passou ao Release 2 em 24/11/2026,
   e a DPS do leiaute `nt009` de antes (esquema de 20/10/2026) deixou de passar no esquema novo. Conferido com o esquema e o Anexo I
   de 24/11/2026: `indDest` e `dest` saem do grupo `IBSCBS` e vão para o `infDPS`, logo depois do tomador, e o `indDest` é

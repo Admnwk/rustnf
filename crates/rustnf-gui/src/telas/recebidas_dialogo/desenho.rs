@@ -11,8 +11,9 @@ use gpui_kit::component::input::Textarea;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    div, AnyElement, App, Entity, Focusable as _, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _,
 };
 
 use super::{marcacao_da_operacao, DialogoRecebidas, Etapa, OperacaoRecebida, Resultado};
@@ -22,6 +23,7 @@ use crate::modelo::nfe_recebidas_manifestar::{AlvoDaResposta, Resposta, EFEITO_D
 use crate::modelo::nfe_recebidas_resultados::{DesfechoBaixa, DesfechoBusca};
 use crate::telas::nfe_dialogo::selo_do_dialogo;
 use crate::telas::pecas::{campo, faixa, linha_de_resumo, Negrito as _};
+use crate::telas::rolagem::revelar_foco;
 
 /// O efeito da baixa que registra a ciencia, para o alto do dialogo.
 const EFEITO_DA_CIENCIA: &str = "Baixar a nota completa registra a ciência da operação na SEFAZ, em nome da sua empresa (é um evento fiscal). A ciência só diz \"vi a nota\": depois você ainda pode confirmar ou desconhecer.";
@@ -244,14 +246,23 @@ impl DialogoRecebidas {
                     .escolha
                     .is_some_and(Resposta::pede_justificativa)
                 {
-                    c = c.child(campo(
-                        "Justificativa",
-                        true,
-                        Some(SharedString::from(self.formulario.contador())),
-                        self.formulario.erro_da_justificativa(self.tocada),
-                        div()
-                            .id("recebidas-dialogo-texto")
-                            .child(Textarea::new(&self.texto)),
+                    // a caixa de varias linhas so' pede a linha do cursor ao ganhar o foco: em janela baixa ficava 1
+                    // linha a vista. O campo inteiro (rotulo, caixa, contador e erro) pede para aparecer
+                    let foco = self.texto.read(cx).focus_handle(cx);
+                    c = c.child(revelar_foco(
+                        "recebidas-justificativa-foco",
+                        &foco,
+                        campo(
+                            "Justificativa",
+                            true,
+                            Some(SharedString::from(self.formulario.contador())),
+                            self.formulario.erro_da_justificativa(self.tocada),
+                            div()
+                                .id("recebidas-dialogo-texto")
+                                // os testes da janela medem se a caixa inteira esta a vista
+                                .test_support()
+                                .child(Textarea::new(&self.texto)),
+                        ),
                     ));
                 }
                 if producao {

@@ -611,6 +611,47 @@ fn responder_operacao_nao_realizada_com_justificativa(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn em_janela_baixa_a_caixa_da_justificativa_aparece_inteira(cx: &mut TestAppContext) {
+    let c = normal(cx, "homologacao");
+    mostrar(cx, &c, 3);
+    abrir_a_nota(cx, &c, &c.chaves.resumo);
+    clicar(cx, &c, "recebidas-responder");
+    // a altura minima da janela: as quatro respostas nao cabem e o corpo do dialogo rola
+    cx.simulate_window_resize(
+        c.janela.into(),
+        gpui_kit::size(gpui_kit::px(1400.), gpui_kit::px(620.)),
+    );
+    cx.run_until_parked();
+    let d = c.dialogo.clone();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        d.update(cx, |d, cx| d.escolher(Resposta::NaoRealizada, window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let (corpo, caixa) = cx
+        .update_window(c.janela.into(), |_, window, cx| {
+            // o pedido de rolagem sai num quadro e o deslocamento vale no seguinte
+            for _ in 0..3 {
+                window.render_frame(cx);
+            }
+            (
+                window.find("recebidas-corpo-do-dialogo").bounds(),
+                window.find("recebidas-dialogo-texto").bounds(),
+            )
+        })
+        .unwrap();
+    assert!(
+        caixa.size.height > gpui_kit::px(40.),
+        "a caixa tem varias linhas: {caixa:?}"
+    );
+    assert!(
+        caixa.top() >= corpo.top() && caixa.bottom() <= corpo.bottom(),
+        "a caixa inteira a vista: caixa {caixa:?}, corpo {corpo:?}"
+    );
+}
+
+#[gpui_kit::test]
 fn em_producao_a_resposta_sem_a_marcacao_nao_chama_a_sefaz(cx: &mut TestAppContext) {
     let c = normal(cx, "producao");
     mostrar(cx, &c, 3);
