@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.7.0 - 2026-11-28
 
 * Interface de desktop, NF-e recebidas: **em janela baixa, a caixa da justificativa aparece inteira** ao escolher "a operação
   não foi realizada". A caixa de várias linhas, ao ganhar o foco, só pedia para mostrar a linha do cursor, e o diálogo rolava até
