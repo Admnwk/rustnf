@@ -152,14 +152,15 @@ Itens gerais:
 
 **NFS-e, NT 009 em produção.** Pelo cronograma da SE/CGNFS-e (veja `docs/FONTES.md`), os Releases 1, 2 e 3 entram em produção em
 07/12/2026 e o 4 (Simples Nacional) em 24/12/2026. O leiaute `nt009` já segue o esquema da produção restrita de 24/11/2026
-(Releases 1 e 2); o de produção segue sendo o padrão. Falta:
+(Releases 1 e 2), e o padrão `auto` passa a ele sozinho em 07/12/2026 (na produção restrita, desde 24/11/2026). Falta:
 
-* decidir o leiaute padrão a partir de 07/12/2026 e se o de produção continua aceito depois dessa data (nenhuma fonte lida diz);
-  conferir antes de trocar, com o esquema de produção publicado e uma emissão na produção restrita;
+* conferir com o esquema de produção, quando for publicado, que ele é o da produção restrita de 24/11/2026 (nenhuma fonte lida
+  diz se o leiaute 1.01 de antes segue aceito; os dois usam `versao="1.01"`, e o esquema de 24/11/2026 recusa o de antes);
 * o Release 3: o grupo de condomínios (subitem 99.05, `condominios` com cobranças e descontos, que o esquema de 24/11/2026 já
   traz), os novos fatos geradores no emissor web e a série da DPS dentro da chave da NFS-e (a nova versão da NT ainda não saiu);
 * o Release 4 (Simples Nacional), quando o esquema sair;
-* a interface de desktop oferecer o leiaute `nt009` (hoje só a biblioteca, a linha de comando, a API e o MCP o escolhem).
+* a interface de desktop deixar fixar o leiaute (hoje ela usa sempre o `auto`; a biblioteca, a linha de comando, a API e o MCP
+  aceitam `producao` e `nt009`).
 
 **Ideias anotadas (sem data):**
 

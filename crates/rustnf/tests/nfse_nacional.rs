@@ -6,7 +6,9 @@
 //! recusar com o MESMO campo e a MESMA regra, e dar o mesmo Id/valor/data/texto/chave.
 
 use rustnf::nfse::base::{data_hora, dinheiro, texto, Txt};
-use rustnf::nfse::{ctribnac, eventos, id_dps, ler_evento, ler_nfse, mensagens, montar, Dps};
+use rustnf::nfse::{
+    ctribnac, eventos, id_dps, ler_evento, ler_nfse, mensagens, montar_no_dia, Dps,
+};
 use serde_json::Value;
 
 fn casos() -> Value {
@@ -185,11 +187,11 @@ fn locacao_proporcional_meio_para_par() {
 }
 
 #[test]
-fn contrato_nt009_tem_casos_e_o_padrao_e_producao() {
+fn contrato_nt009_tem_casos_e_o_padrao_e_auto() {
     let cs = casos();
     assert!(cs["dps_nt009"].as_array().unwrap().len() >= 9);
     assert!(cs["dps_nt009_erro"].as_array().unwrap().len() >= 28);
-    assert_eq!(Dps::default().leiaute, rustnf::nfse::dps::LEIAUTE_PRODUCAO);
+    assert_eq!(Dps::default().leiaute, rustnf::nfse::dps::LEIAUTE_AUTO);
 }
 
 #[test]
@@ -382,4 +384,10 @@ fn lista_nacional_nao_traz_aliquota() {
         let chaves: Vec<&str> = c.as_object().unwrap().keys().map(String::as_str).collect();
         assert_eq!(chaves, ["ctribnac", "item_lc116", "descricao"], "{c}");
     }
+}
+
+/// Os casos sao o contrato do dia em que foram gravados (dhEmi de 02/10/2026): o leiaute "auto" fica o de producao nos
+/// dois ambientes e o teste nao muda de sentido com o calendario.
+fn montar(d: &Dps) -> Result<String, rustnf::nfse::ErroNfse> {
+    montar_no_dia(d, chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap())
 }

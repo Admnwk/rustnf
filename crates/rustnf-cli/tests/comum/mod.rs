@@ -45,11 +45,11 @@ pub fn dps_valida() -> Value {
     casos("nfse_nacional.json")["dps"][0]["entrada"].clone()
 }
 
+/// O XML que a biblioteca monta HOJE para [`dps_valida`]: o leiaute "auto" segue o dia, e o XML gravado no contrato e'
+/// o do dia em que ele foi gravado (esse e' conferido nos testes da biblioteca).
 pub fn xml_da_dps_valida() -> String {
-    casos("nfse_nacional.json")["dps"][0]["xml"]
-        .as_str()
-        .unwrap()
-        .to_string()
+    let dps: rustnf::nfse::Dps = serde_json::from_value(dps_valida()).unwrap();
+    rustnf::nfse::montar(&dps).unwrap()
 }
 
 /// O primeiro caso de recusa do contrato da DPS: (entrada, campo).

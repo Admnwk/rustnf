@@ -6,7 +6,7 @@
 //! Simples Nacional (Anexo I v1.01: E0710, E0712, E0713) e as dicas de retorno (E0037, E0312).
 //! Golden: `tests/casos/nfse_regras_novas.json`, cada recusa com a contraprova do caso valido.
 
-use rustnf::nfse::{mensagens, montar, Dps};
+use rustnf::nfse::{mensagens, montar_no_dia, Dps};
 use serde_json::Value;
 
 fn ler(nome: &str) -> Value {
@@ -110,4 +110,10 @@ fn agora_com_folga_fica_no_passado_e_no_formato_do_leiaute() {
         .unwrap()
         .with_timezone(&Utc);
     assert!((Utc::now() - z).num_seconds() <= 2);
+}
+
+/// Os casos sao o contrato do dia em que foram gravados (dhEmi de 02/10/2026): o leiaute "auto" fica o de producao nos
+/// dois ambientes e o teste nao muda de sentido com o calendario.
+fn montar(d: &Dps) -> Result<String, rustnf::nfse::ErroNfse> {
+    montar_no_dia(d, chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap())
 }

@@ -3,8 +3,9 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! DPS v1.01 COMPLETA: modelo + montagem na ordem do XSD + Id de 45 + regras do Anexo I sem rede.
-//! Dois leiautes por `Dps.leiaute`: "producao" (padrao) e "nt009" (XSD da Producao Restrita de 24/11/2026, Releases 1
-//! e 2 da NT 009).
+//! Dois leiautes: "producao" e "nt009" (XSD da Producao Restrita de 24/11/2026, Releases 1 e 2 da NT 009). O
+//! `Dps.leiaute` padrao, "auto", escolhe pelo ambiente e pelo dia da montagem ([`leiaute_no_dia`]); "producao" e
+//! "nt009" forcam um deles.
 //! Os nomes de campo seguem o JSON do contrato (entra direto por serde); a ordem de recusa e o XML gerado,
 //! byte a byte, estao em `tests/casos/nfse_nacional.json` (secoes `dps` e `dps_erro`).
 
@@ -79,9 +80,37 @@ fn competencia(dps: &Dps) -> String {
     }
 }
 
-/// XML da DPS (NAO assinado), com declaracao UTF-8. Erro = campo + motivo.
+/// XML da DPS (NAO assinado), com declaracao UTF-8. Erro = campo + motivo. O `leiaute` "auto" e' o do dia de hoje em
+/// Brasilia: e' o esquema do dia da TRANSMISSAO que a Sefin confere, nao o do dhEmi.
 pub fn montar(dps: &Dps) -> R<String> {
-    let lei = conferir_leiaute(dps)?;
+    let hoje = chrono::Utc::now()
+        .with_timezone(&super::base::brasilia())
+        .date_naive();
+    montar_no_dia(dps, hoje)
+}
+
+/// [`montar`] com o `leiaute` "auto" resolvido para `dia` ([`leiaute_no_dia`]); "producao" e "nt009" nao mudam.
+pub fn montar_no_dia(dps: &Dps, dia: chrono::NaiveDate) -> R<String> {
+    if dps.leiaute.trim() != LEIAUTE_AUTO {
+        return montar_resolvido(dps, false);
+    }
+    let resolvido = Dps {
+        leiaute: leiaute_no_dia(dps.ambiente, dia).to_string(),
+        ..dps.clone()
+    };
+    montar_resolvido(&resolvido, true)
+}
+
+fn montar_resolvido(dps: &Dps, auto: bool) -> R<String> {
+    let lei = conferir_leiaute(dps).map_err(|mut e| {
+        if auto {
+            e.mensagem.push_str(&format!(
+                " (leiaute {lei} escolhido pelo dia; para forcar, informe leiaute)",
+                lei = dps.leiaute
+            ));
+        }
+        e
+    })?;
     let emit: u8 = en(dps.emitente, &["1", "2", "3"], "infDPS/tpEmit")?
         .parse()
         .unwrap_or(1);

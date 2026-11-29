@@ -311,7 +311,33 @@ pub const LEIAUTE_PRODUCAO: &str = "producao";
 /// nContCambio, atvEvento/cMun e vAjusteBCIBSCBSComExt. Regras: Anexo I PRODREST
 /// `anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-01-20261124.xlsx`.
 pub const LEIAUTE_NT009: &str = "nt009";
-pub const LEIAUTES: [&str; 2] = [LEIAUTE_PRODUCAO, LEIAUTE_NT009];
+/// O padrao: o leiaute que o ambiente recebe no dia em que a DPS e' montada ([`leiaute_no_dia`]).
+pub const LEIAUTE_AUTO: &str = "auto";
+pub const LEIAUTES: [&str; 3] = [LEIAUTE_AUTO, LEIAUTE_PRODUCAO, LEIAUTE_NT009];
+/// Primeiro dia (Brasilia) do nt009 na Producao Restrita: Release 2 em 24/11/2026. Desde entao o esquema dela exige
+/// o finNFSe no infDPS, que o leiaute de producao nao tem, com o mesmo `versao="1.01"`.
+pub const NT009_PRODUCAO_RESTRITA_DESDE: (i32, u32, u32) = (2026, 11, 24);
+/// Primeiro dia (Brasilia) do nt009 em producao: Releases 1 e 2 em 07/12/2026, pelo "Cronograma de implantacoes dos
+/// releases da Nota Tecnica 009" do Portal da NFS-e
+/// (<https://www.gov.br/nfse/pt-br/noticias/cgnfs-e-informa-disponibilizado-no-ambiente-de-testes-o-release-2-das-evolucoes-da-nota-tecnica-009>,
+/// atualizado em 27/11/2026). Mudou o cronograma, muda aqui.
+pub const NT009_PRODUCAO_DESDE: (i32, u32, u32) = (2026, 12, 7);
+
+/// O leiaute que o ambiente (`tpAmb`) recebe em `dia`: nt009 a partir de [`NT009_PRODUCAO_DESDE`] em producao e de
+/// [`NT009_PRODUCAO_RESTRITA_DESDE`] na Producao Restrita; antes, o de producao. E' a escolha do `leiaute` "auto".
+pub fn leiaute_no_dia(ambiente: u8, dia: chrono::NaiveDate) -> &'static str {
+    let (a, m, d) = if ambiente == AMBIENTE_PRODUCAO {
+        NT009_PRODUCAO_DESDE
+    } else {
+        NT009_PRODUCAO_RESTRITA_DESDE
+    };
+    let desde = chrono::NaiveDate::from_ymd_opt(a, m, d).expect("data valida");
+    if dia >= desde {
+        LEIAUTE_NT009
+    } else {
+        LEIAUTE_PRODUCAO
+    }
+}
 pub(super) const TIPO_AJUSTE_BC: &[&str] = &[
     "2", "5", "6", "7", "8", "9", "99", "101", "102", "103", "104", "105", "199",
 ];
@@ -482,7 +508,8 @@ pub struct Dps {
     pub emissao: Option<String>,
     pub ver_aplic: String,
     pub ctribnac_estrito: bool,
-    /// "producao" (padrao) ou "nt009" (XSD da Producao Restrita de 24/11/2026).
+    /// "auto" (padrao: o que o ambiente recebe no dia da montagem, [`leiaute_no_dia`]), "producao" ou "nt009" (XSD da
+    /// Producao Restrita de 24/11/2026).
     pub leiaute: String,
 }
 
@@ -507,7 +534,7 @@ impl Default for Dps {
             emissao: None,
             ver_aplic: "rustnf".into(),
             ctribnac_estrito: true,
-            leiaute: LEIAUTE_PRODUCAO.into(),
+            leiaute: LEIAUTE_AUTO.into(),
         }
     }
 }
