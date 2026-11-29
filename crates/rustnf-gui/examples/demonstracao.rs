@@ -14,7 +14,7 @@
 //!     --config rustnf.toml [--resultado autorizada|rejeitada|sem-resposta] \
 //!     [--cancelamento registrado|rejeitado|sem-resposta] [--evento registrado|rejeitado|sem-resposta] \
 //!     [--nfe-evento registrado|rejeitado|sem-resposta] [--nfe-emissao autorizada|rejeitada|sem-resposta|fora] \
-//!     [--nfce-emissao autorizada|rejeitada|sem-resposta|fora] [--nfe-recebidas normal|espera|vazio] [--atraso-ms 1200]
+//!     [--nfce-emissao autorizada|rejeitada|sem-resposta|fora] [--nfe-recebidas normal|espera|vazio] [--nfse-recebidas normal|espera|vazio] [--atraso-ms 1200]
 //! ```
 //!
 //! `--resultado` e' o roteiro da emissao: `autorizada` (padrao) autoriza a nota; `rejeitada` devolve duas mensagens de
@@ -49,6 +49,20 @@
 //! e a resposta a nota (ciencia, confirmacao, desconhecimento, operacao nao realizada) segue o roteiro de `--nfe-evento`
 //! (`rejeitado` a recusa com 596, `sem-resposta` perde a primeira tentativa).
 //!
+//! `--nfse-recebidas` e' o roteiro do ADN de mentira para as NFS-e RECEBIDAS (Notas, Servicos (recebidas)): `normal` (padrao) entrega tres
+//! documentos novos quando a janela busca (um servico contratado, uma nota emitida em nome da empresa por outro sistema, com a DPS de
+//! numero acima do proximo, e o cancelamento de uma nota que a pasta ja tinha) e depois a fila esta em dia; `espera` faz a pasta de
+//! ensaio nascer com a espera de uma hora do ADN (o botao fica desligado ate la); `vazio` diz que nao ha nada de novo. A pasta de
+//! ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de mentira so' existe com o
+//! CNPJ ou o CPF do emitente configurado.
+//!
+//! `--nfse-recebidas` e' o roteiro do ADN de mentira para as NFS-e RECEBIDAS (Notas, Servicos (recebidas)): `normal` (padrao) entrega
+//! tres documentos novos quando a janela busca (um servico contratado, uma nota emitida em nome da empresa por outro sistema, com a
+//! DPS de numero acima do proximo, e o cancelamento de uma nota que a pasta ja tinha) e depois a fila esta em dia; `espera` faz a
+//! pasta de ensaio nascer com a espera de uma hora do ADN (o botao fica desligado ate la); `vazio` diz que nao ha nada de novo. A
+//! pasta de ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de mentira so' existe
+//! com o CNPJ ou o CPF do emitente configurado.
+//!
 //! `--nfe-evento` e' o roteiro da SEFAZ de mentira da NF-e para o cancelamento, a carta de correcao e a inutilizacao:
 //! `registrado` (padrao); `rejeitado` recusa (o cancelamento com 501, o prazo; a carta e a inutilizacao com outro
 //! codigo); `sem-resposta` deixa a primeira tentativa sem resposta e registra na segunda. Com a `[nfe]` configurada
@@ -71,6 +85,9 @@ fn main() -> ExitCode {
         roteiro_emissao_do_nome, roteiro_nfe_do_nome, semear_com, FabricaNfeDemonstracao,
         RoteiroEmissao, TransporteNfeDemonstracao,
     };
+    use rustnf_gui::demonstracao_nfse_recebidas::{
+        roteiro_nfse_recebidas_do_nome, semear_nfse_recebidas, AdnDemonstracao,
+    };
     use rustnf_gui::demonstracao_recebidas::{roteiro_recebidas_do_nome, semear_recebidas};
     use rustnf_gui::modelo::argumentos::{self, Pedido};
     use rustnf_gui::servicos::Servicos;
@@ -83,6 +100,7 @@ fn main() -> ExitCode {
     let mut nfe_emissao = "autorizada".to_string();
     let mut nfce_emissao = "autorizada".to_string();
     let mut nfe_recebidas = "normal".to_string();
+    let mut nfse_recebidas = "normal".to_string();
     let mut atraso_ms: u64 = 1200;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -123,6 +141,14 @@ fn main() -> ExitCode {
                 Some(v) => nfe_recebidas = v,
                 None => {
                     eprintln!("demonstracao: --nfe-recebidas precisa de um valor");
+                    return ExitCode::from(2);
+                }
+            }
+        } else if a == "--nfse-recebidas" {
+            match args.next() {
+                Some(v) => nfse_recebidas = v,
+                None => {
+                    eprintln!("demonstracao: --nfse-recebidas precisa de um valor");
                     return ExitCode::from(2);
                 }
             }
@@ -184,6 +210,10 @@ fn main() -> ExitCode {
         eprintln!("demonstracao: --nfe-recebidas aceita normal, espera ou vazio");
         return ExitCode::from(2);
     };
+    let Some(roteiro_das_nfse_recebidas) = roteiro_nfse_recebidas_do_nome(&nfse_recebidas) else {
+        eprintln!("demonstracao: --nfse-recebidas aceita normal, espera ou vazio");
+        return ExitCode::from(2);
+    };
     let config = match argumentos::interpretar(resto) {
         Ok(Pedido::Abrir { config }) => config,
         Ok(_) => {
@@ -212,11 +242,17 @@ fn main() -> ExitCode {
             (!documento.is_empty()).then_some(documento),
         )
     });
+    let adn = documento.as_deref().and_then(|d| {
+        AdnDemonstracao::novo(ambiente, d, roteiro_das_nfse_recebidas)
+            .map_err(|e| eprintln!("demonstracao: o ADN de ensaio nao subiu: {e}"))
+            .ok()
+    });
     let ensaio = Ensaio {
         cancelamento: roteiro_do_cancelamento,
         evento: roteiro_do_evento,
         pasta,
         recebida_para: documento,
+        adn: adn.clone(),
     };
     let emissor = EmissorDemonstracao::com_ensaio(
         ambiente,
@@ -273,6 +309,17 @@ fn main() -> ExitCode {
                 Err(e) => {
                     eprintln!("demonstracao: nao foi possivel semear as NF-e recebidas de ensaio: {e}");
                 }
+            }
+        }
+    }
+    if let (Some(adn), Ok(carga)) = (adn.as_ref(), base.carregar()) {
+        match semear_nfse_recebidas(&carga.config, adn) {
+            Ok(n) => println!(
+                "demonstracao: NFS-e recebidas de ensaio na pasta; para buscar na janela: {} notas novas (a emitida fora do programa tem a DPS nº {})",
+                n.novos, n.numero_fora
+            ),
+            Err(e) => {
+                eprintln!("demonstracao: nao foi possivel semear as NFS-e recebidas de ensaio: {e}");
             }
         }
     }
