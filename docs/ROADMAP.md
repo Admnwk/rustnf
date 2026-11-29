@@ -193,6 +193,17 @@ intermediário); procuração e outra raiz de CNPJ não entram.
     só em memória): para o certificado que já está instalado, nada muda; para o `.pfx` importado só para a conexão, a
     importação tem de ser apagada ao terminar, e o que sobra se o programa cair tem de ser limpo na abertura seguinte.
     A renegociação TLS 1.2 que a Sefin e algumas SEFAZ pedem é feita pelo próprio Schannel.
+13. Um agente de IA emitindo pelo MCP em palavras de quem usa ("emita a nota de serviço do cliente Y"). O servidor MCP já
+    emite, consulta e cancela NFS-e, NF-e e NFC-e com os dados no pedido; falta, nesta ordem:
+    * cadastro de clientes (tomador e destinatário) e de serviços, para o agente dizer "cliente Y" ou "serviço Z" e o
+      programa completar o resto; importação desses cadastros de CSV ou JSON (o agente que tem os dados num banco os lê
+      pelas ferramentas dele e os passa; o programa não acessa banco de terceiros);
+    * confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
+      quanto, tributos) e só emite depois da confirmação de uma pessoa;
+    * limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem;
+    * registro de quem pediu (qual agente, quando, o quê);
+    * autorização OAuth (item 3) e o transporte local (stdio) que os clientes MCP de desktop usam;
+    * teste com clientes MCP de terceiros.
 
 ## Fora da v1
 
