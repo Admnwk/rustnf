@@ -2,6 +2,16 @@
 
 ## Próxima versão
 
+* **NFS-e recebidas: a biblioteca lê a distribuição de DF-e do ADN (rota dos contribuintes).** Novo módulo `nfse::adn`
+  (feature `sefin`): `ClienteNfse::distribuir` pede um lote, `sincronizar` lê a fila do titular do certificado a partir de
+  um cursor que a aplicação guarda (`CursorAdn`: último NSU, espera de uma hora depois do "nenhum documento" e lacunas), e
+  `sincronizar_gravando` entrega os documentos e o cursor novo juntos, a cada lote. Cada documento vem aberto (GZip e
+  Base64, simples ou duplo, com limite de tamanho) e lido como NFS-e, com o papel do titular (emitente, tomador ou
+  intermediário), ou como evento; o que não abre ou não lê volta cru, nunca descartado. O que o cursor já cobria não é
+  entregue de novo, buraco no meio do lote vira lacuna buscada pelo NSU exato, e rejeição, certificado recusado e falha de
+  rede não mexem no cursor. Só o titular do certificado é consultado (sem `cnpjConsulta`, sem procuração). Testada com
+  transporte falso; nenhuma chamada ao ADN real foi feita. `ClienteNfse` ganha `adn` (a base, `com_adn` para um simulador
+  local) e `relogio`; `Nfse` ganha `intermediario_documento`.
 * **NF-e: a consulta de uma nota cancelada sai com o código 3, e não 4.** A resposta "cancelada" (cStat 101 ou 151) caía
   no "sem resposta da SEFAZ", que diz que a nota pode ter sido autorizada e manda consultar de novo. Agora é uma
   resposta firme, como a denegada; a pasta de notas continua sendo posta em dia.
