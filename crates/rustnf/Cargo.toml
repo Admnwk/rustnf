@@ -92,6 +92,14 @@ name = "nfse_sefin"
 required-features = ["sefin", "cert_a1_teste"]
 
 [[test]]
+name = "nfse_adn"
+required-features = ["sefin", "cert_a1_teste"]
+
+[[test]]
+name = "nfse_adn_cursor"
+required-features = ["sefin", "cert_a1_teste"]
+
+[[test]]
 name = "danfse"
 required-features = ["danfse"]
 

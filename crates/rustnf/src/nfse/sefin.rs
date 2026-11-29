@@ -15,8 +15,10 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 
+use super::adn::{ADN_PRODUCAO, ADN_RESTRITA};
 use super::base::{casa_id_dps, so_alnum, ErroNfse};
 use super::dps::{montar, Dps};
 use super::eventos::{self, Pedido};
@@ -204,7 +206,7 @@ fn juntar(m: &[Mensagem]) -> String {
         .join("; ")
 }
 
-fn base_segura(url: &str) -> Result<String, ErroNfse> {
+pub(super) fn base_segura(url: &str) -> Result<String, ErroNfse> {
     let u = url.trim().trim_end_matches('/');
     let local = |h: &str| matches!(h, "127.0.0.1" | "localhost" | "[::1]");
     if let Some(r) = u.strip_prefix("https://") {
@@ -227,6 +229,12 @@ pub struct ClienteNfse<T: Transporte> {
     pub certificado: Certificado,
     pub ambiente: u8,
     pub sefin: String,
+    /// Base do Ambiente de Dados Nacional (distribuicao de DF-e ao contribuinte, `nfse::adn`), escolhida pelo ambiente.
+    /// `com_adn` a sobrepoe (simulador local).
+    pub adn: String,
+    /// O relogio das esperas da distribuicao (uma hora depois do "nenhum documento"). Padrao: o do sistema; o teste
+    /// troca por um instante fixo.
+    pub relogio: fn() -> DateTime<Utc>,
     /// Algoritmo da assinatura da DPS e dos eventos. Padrao: SHA-256; troque o campo para usar SHA-1.
     pub algoritmo: Algoritmo,
     pub ver_aplic: String,
@@ -255,9 +263,9 @@ impl<T: Transporte> ClienteNfse<T> {
         sefin: Option<&str>,
         transporte: T,
     ) -> Result<Self, ErroNfse> {
-        let s = match ambiente {
-            1 => SEFIN_PRODUCAO,
-            2 => SEFIN_RESTRITA,
+        let (s, adn) = match ambiente {
+            1 => (SEFIN_PRODUCAO, ADN_PRODUCAO),
+            2 => (SEFIN_RESTRITA, ADN_RESTRITA),
             _ => {
                 return Err(ErroNfse::novo(
                     "tpAmb",
@@ -269,13 +277,26 @@ impl<T: Transporte> ClienteNfse<T> {
             certificado,
             ambiente,
             sefin: base_segura(sefin.unwrap_or(s))?,
+            adn: adn.into(),
+            relogio: Utc::now,
             algoritmo: Algoritmo::default(),
             ver_aplic: "rustnf".into(),
             transporte,
         })
     }
 
-    async fn chamar(
+    /// Sobrepoe a base do ADN (simulador local). Passa pelo mesmo conferidor da base da Sefin: `https`, ou `http` so' no
+    /// proprio computador.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNfse`] se o endereco nao serve.
+    pub fn com_adn(mut self, base: &str) -> Result<Self, ErroNfse> {
+        self.adn = base_segura(base)?;
+        Ok(self)
+    }
+
+    pub(super) async fn chamar(
         &self,
         metodo: &str,
         url: &str,

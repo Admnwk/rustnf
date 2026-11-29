@@ -63,7 +63,7 @@ fn t(n: Option<roxmltree::Node>, c: &str) -> String {
         .unwrap_or_default()
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Nfse {
     pub chave: String,
     pub numero: String,
@@ -91,6 +91,9 @@ pub struct Nfse {
     pub descricao_servico: String,
     pub tomador_documento: String,
     pub tomador_nome: String,
+    /// CPF ou CNPJ do intermediario da DPS (`interm`), se houver.
+    #[serde(default)]
+    pub intermediario_documento: String,
     /// Inscricao municipal do tomador (`toma/IM`).
     #[serde(default)]
     pub tomador_im: String,
@@ -152,6 +155,7 @@ pub fn ler_nfse(xml: &str) -> Result<Nfse, ErroLeitura> {
     let ident = inf.attribute("Id").unwrap_or("");
     let dps = caminho(Some(inf), "DPS/infDPS");
     let toma = caminho(dps, "toma");
+    let interm = caminho(dps, "interm");
     let emit = filho(inf, "emit");
     let ibscbs = filho(inf, "IBSCBS")
         .map(|ib| {
@@ -191,6 +195,7 @@ pub fn ler_nfse(xml: &str) -> Result<Nfse, ErroLeitura> {
         descricao_servico: t(dps, "serv/cServ/xDescServ"),
         tomador_documento: ou(ou(t(toma, "CNPJ"), t(toma, "CPF")), t(toma, "NIF")),
         tomador_nome: t(toma, "xNome"),
+        intermediario_documento: ou(t(interm, "CNPJ"), t(interm, "CPF")),
         tomador_im: t(toma, "IM"),
         tomador_email: t(toma, "email"),
         tomador_fone: t(toma, "fone"),
@@ -211,7 +216,7 @@ pub fn ler_nfse(xml: &str) -> Result<Nfse, ErroLeitura> {
     })
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Evento {
     pub tipo: String,
     pub chave: String,

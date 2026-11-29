@@ -7,6 +7,8 @@
 //!
 //! Fontes publicas: portal da NFS-e (<https://www.gov.br/nfse>): XSD, Anexo I (regras de validacao) e Anexo II.
 
+#[cfg(feature = "sefin")]
+pub mod adn;
 pub mod base;
 pub mod correlacao;
 pub mod ctribnac;
