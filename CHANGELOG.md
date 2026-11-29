@@ -1,5 +1,14 @@
 # Changelog
 
+## Próxima versão
+
+* **NFS-e, o leiaute muda sozinho em 07/12/2026.** O `leiaute` da DPS ganhou o valor `auto`, que passa a ser o padrão: a DPS
+  sai no leiaute que o ambiente recebe no dia da montagem, o `nt009` (Releases 1 e 2 da NT 009) na produção restrita desde
+  24/11/2026 e em produção a partir de 07/12/2026, pelo cronograma do Portal da NFS-e; antes dessas datas, o de produção.
+  Quem informa `producao` ou `nt009` continua com o leiaute fixo. Recusa por campo do outro leiaute avisa que o leiaute veio do
+  dia. Novos `nfse::montar_no_dia`, `nfse::leiaute_no_dia`, `LEIAUTE_AUTO` e as datas `NT009_PRODUCAO_DESDE` e
+  `NT009_PRODUCAO_RESTRITA_DESDE`; `LEIAUTES` tem os três valores. MCP: `auto` no `leiaute` do pedido da DPS.
+
 ## 0.7.0 - 2026-11-28
 
 * Interface de desktop, NF-e recebidas: **em janela baixa, a caixa da justificativa aparece inteira** ao escolher "a operação

@@ -6,7 +6,7 @@
 //! Cada XML de montagem foi validado no esquema oficial fora do repositorio; cada recusa leva o campo e o codigo da
 //! regra do Anexo I PRODREST de 24/11/2026.
 
-use rustnf::nfse::{ler_nfse, montar, Dps};
+use rustnf::nfse::{ler_nfse, montar_no_dia, Dps};
 use serde_json::Value;
 
 fn casos() -> Value {
@@ -89,4 +89,10 @@ fn leitura_traz_a_versao_da_calculadora() {
     );
     assert_ne!(nova, antiga, "o exemplo precisa ter tpEmis");
     assert_eq!(ler_nfse(&nova).unwrap().versao_calculadora, "1.7.2");
+}
+
+/// Os casos sao o contrato do dia em que foram gravados (dhEmi de 02/10/2026): o leiaute "auto" fica o de producao nos
+/// dois ambientes e o teste nao muda de sentido com o calendario.
+fn montar(d: &Dps) -> Result<String, rustnf::nfse::ErroNfse> {
+    montar_no_dia(d, chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap())
 }

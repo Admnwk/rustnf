@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use chrono::{Duration, Utc};
 use rustnf::assinatura::cert_a1::{self, Situacao};
 use rustnf::assinatura::xmldsig::{self, Algoritmo};
-use rustnf::nfse::{montar, Dps};
+use rustnf::nfse::{montar_no_dia, Dps};
 use serde_json::Value;
 
 fn casos() -> Value {
@@ -421,4 +421,10 @@ fn assinatura_com_blinding_sai_igual_a_deterministica() {
             .unwrap();
         assert_eq!(obtido, esperado, "sha1={sha1}");
     }
+}
+
+/// Os casos sao o contrato do dia em que foram gravados (dhEmi de 02/10/2026): o leiaute "auto" fica o de producao nos
+/// dois ambientes e o teste nao muda de sentido com o calendario.
+fn montar(d: &Dps) -> Result<String, rustnf::nfse::ErroNfse> {
+    montar_no_dia(d, chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap())
 }

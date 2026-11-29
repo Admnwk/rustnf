@@ -18,11 +18,12 @@ pub mod sefin;
 
 pub use base::{ErroNfse, Valor};
 pub use dps::{
-    aliquota_iss, id_dps, montar, AjusteLocImovel, AtividadeEvento, BemMovel, ComercioExterior,
-    Deducao, DocAjusteBC, DocDeducao, DocReembolso, Dps, Endereco, EnderecoSimples, IbsCbs, Imovel,
-    InfoComplementar, LocacaoImovel, Obra, Pessoa, PisCofins, Prestador, Servico, Substituicao,
-    TotalTributos, TributacaoFederal, TributacaoMunicipal, UnidadeImobiliaria, Valores, LEIAUTES,
-    LEIAUTE_NT009, LEIAUTE_PRODUCAO,
+    aliquota_iss, id_dps, leiaute_no_dia, montar, montar_no_dia, AjusteLocImovel, AtividadeEvento,
+    BemMovel, ComercioExterior, Deducao, DocAjusteBC, DocDeducao, DocReembolso, Dps, Endereco,
+    EnderecoSimples, IbsCbs, Imovel, InfoComplementar, LocacaoImovel, Obra, Pessoa, PisCofins,
+    Prestador, Servico, Substituicao, TotalTributos, TributacaoFederal, TributacaoMunicipal,
+    UnidadeImobiliaria, Valores, LEIAUTES, LEIAUTE_AUTO, LEIAUTE_NT009, LEIAUTE_PRODUCAO,
+    NT009_PRODUCAO_DESDE, NT009_PRODUCAO_RESTRITA_DESDE,
 };
 pub use leitura::{
     compactar, descompactar, ler_evento, ler_nfse, mensagens, Evento, Mensagem, Nfse,
