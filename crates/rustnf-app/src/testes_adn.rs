@@ -50,6 +50,11 @@ pub(crate) fn nfse_xml(ch: &str, emit: &str, toma: &str, serie: &str, n_dps: u64
     )
 }
 
+/// A mesma nota, de outra competencia e de outro dia de processamento (`AAAA-MM-DD`).
+pub(crate) fn em(xml: &str, dia: &str) -> String {
+    xml.replace("2026-10-01", dia).replace("2026-10-02", dia)
+}
+
 /// O evento registrado (`<evento>` com o pedido dentro).
 pub(crate) fn evento_xml(ch: &str, codigo: &str, seq: u32) -> String {
     format!(

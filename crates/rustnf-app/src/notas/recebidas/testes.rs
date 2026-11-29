@@ -178,7 +178,7 @@ fn evento_que_chega_antes_da_nota_e_aplicado_quando_ela_chega() {
         .is_file());
 
     pasta
-        .gravar_lote(AMB, TITULAR, &[nota.clone()], &cursor_em(2))
+        .gravar_lote(AMB, TITULAR, std::slice::from_ref(&nota), &cursor_em(2))
         .unwrap();
     let r = pasta.registro(&nota.chave).unwrap();
     assert_eq!(r.situacao, SituacaoRecebida::Cancelada);
@@ -382,7 +382,7 @@ fn guarda_o_danfse_ao_lado_do_xml() {
     let (_p, _notas, pasta) = abrir("recebidas-danfse");
     let nota = nota_tomador(1, 5);
     pasta
-        .gravar_lote(AMB, TITULAR, &[nota.clone()], &cursor_em(1))
+        .gravar_lote(AMB, TITULAR, std::slice::from_ref(&nota), &cursor_em(1))
         .unwrap();
     let destino = pasta.guardar_danfse(&nota.chave, b"%PDF-1.4").unwrap();
     assert_eq!(
