@@ -19,9 +19,11 @@ mod detalhe_blocos;
 mod historico;
 mod inicio;
 mod layout;
+mod lista_recebidas;
 mod nfe;
 mod nfe_dialogo;
 mod nfe_nova;
+mod nfse_recebidas;
 mod nota;
 mod nota_vazia;
 mod notas;
@@ -49,6 +51,8 @@ mod testes_eventos;
 mod testes_nfe;
 #[cfg(test)]
 mod testes_nfe_nova;
+#[cfg(test)]
+mod testes_nfse_recebidas;
 #[cfg(test)]
 mod testes_nota;
 #[cfg(test)]

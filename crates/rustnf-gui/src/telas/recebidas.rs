@@ -25,8 +25,11 @@ use gpui_kit::{
 };
 use rustnf_app::config::Config;
 
-use super::notas::{Carga, ALTURA_DA_LINHA, LARGURA_DO_DETALHE, LARGURA_PARA_DETALHE_AO_LADO};
-use super::pecas::{cabecalho, cor_da, estado_vazio, faixa, selo_de, Negrito as _};
+use super::lista_recebidas::{
+    cabecalho_de_colunas, lendo_a_pasta, linha_da_fila, painel_do_detalhe,
+};
+use super::notas::{Carga, ALTURA_DA_LINHA, LARGURA_PARA_DETALHE_AO_LADO};
+use super::pecas::{cabecalho, cor_da, estado_vazio, faixa, selo_de};
 use super::recebidas_dialogo::{DialogoRecebidas, EventoDialogoRecebidas, OperacaoRecebida};
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_recebidas::{FilaDaTela, FiltroRecebidas, ListaRecebidas};
@@ -394,33 +397,17 @@ impl TelaRecebidas {
     }
 
     fn cabecalho_da_lista(&self, cx: &mut Context<Self>) -> AnyElement {
-        let tema = cx.theme();
-        let (borda, muted) = (tema.border, tema.muted_foreground);
-        let titulo = |t: &'static str, w: Option<f32>, direita: bool| {
-            div()
-                .when_some(w, |d, w| d.w(px(w)).flex_shrink_0())
-                .when(w.is_none(), |d| d.flex_1().min_w_0())
-                .when(direita, |d| d.text_right())
-                .text_xs()
-                .font_semibold()
-                .text_color(muted)
-                .child(t.to_uppercase())
-        };
-        h_flex()
-            .id("recebidas-cabecalho-da-lista")
-            .w_full()
-            .h(px(32.))
-            .px_3()
-            .gap_3()
-            .items_center()
-            .border_b_1()
-            .border_color(borda)
-            .child(titulo("Data", Some(84.), false))
-            .child(titulo("Fornecedor", None, false))
-            .child(titulo("Valor", Some(104.), true))
-            .child(titulo("A nota", Some(LARGURA_DO_SELO_DA_NOTA), true))
-            .child(titulo("Sua resposta", Some(116.), true))
-            .into_any_element()
+        cabecalho_de_colunas(
+            "recebidas-cabecalho-da-lista",
+            &[
+                ("Data", Some(84.), false),
+                ("Fornecedor", None, false),
+                ("Valor", Some(104.), true),
+                ("A nota", Some(LARGURA_DO_SELO_DA_NOTA), true),
+                ("Sua resposta", Some(116.), true),
+            ],
+            cx,
+        )
     }
 
     fn barra(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -493,26 +480,13 @@ impl TelaRecebidas {
 
     /// A ultima busca e, se o Ambiente Nacional mandou esperar, ate quando.
     fn linha_da_fila(&self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let agora = self.servicos.agora();
-        v_flex()
-            .gap_0p5()
-            .child(
-                div()
-                    .id("recebidas-ultima-busca")
-                    .text_xs()
-                    .text_color(muted)
-                    .child(self.fila.texto_da_ultima_busca()),
-            )
-            .children(self.fila.texto_da_espera(agora).map(|t| {
-                div()
-                    .id("recebidas-espera")
-                    .text_xs()
-                    .font_semibold()
-                    .text_color(cor_da(Gravidade::Aviso, cx))
-                    .child(t)
-            }))
-            .into_any_element()
+        linha_da_fila(
+            "recebidas-ultima-busca",
+            "recebidas-espera",
+            self.fila.texto_da_ultima_busca(),
+            self.fila.texto_da_espera(self.servicos.agora()),
+            cx,
+        )
     }
 
     /// O destaque do que a pessoa tem de fazer, e o que a ultima busca respondeu.
@@ -548,17 +522,8 @@ impl TelaRecebidas {
     }
 
     fn corpo_da_lista(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
         match self.carga.clone() {
-            Carga::Nova | Carga::Carregando => h_flex()
-                .id("recebidas-carregando")
-                .p_8()
-                .gap_2()
-                .text_sm()
-                .text_color(muted)
-                .child(Icon::new(IconName::LoaderCircle))
-                .child("Lendo a pasta de notas...")
-                .into_any_element(),
+            Carga::Nova | Carga::Carregando => lendo_a_pasta("recebidas-carregando", cx),
             Carga::Falha(texto) => v_flex()
                 .id("recebidas-com-erro")
                 .gap_3()
@@ -646,42 +611,17 @@ impl TelaRecebidas {
     }
 
     fn painel_do_detalhe(&mut self, ao_lado: bool, cx: &mut Context<Self>) -> AnyElement {
-        let borda = cx.theme().border;
         let corpo = self.corpo_do_detalhe(cx);
-        let rolavel = div()
-            .id("recebidas-painel-do-detalhe")
-            .size_full()
-            .overflow_y_scroll()
-            .p_5()
-            .child(corpo);
-        if ao_lado {
-            div()
-                .w(px(LARGURA_DO_DETALHE))
-                .flex_shrink_0()
-                .h_full()
-                .border_l_1()
-                .border_color(borda)
-                .child(rolavel)
-                .into_any_element()
-        } else {
-            v_flex()
-                .size_full()
-                .child(
-                    h_flex().px_6().pt_5().child(
-                        Button::new("recebidas-voltar-a-lista")
-                            .label("Voltar à lista")
-                            .icon(IconName::ChevronLeft)
-                            .outline()
-                            .small()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.detalhe_aberto = false;
-                                cx.notify();
-                            })),
-                    ),
-                )
-                .child(div().flex_1().min_h_0().child(rolavel))
-                .into_any_element()
-        }
+        let voltar = Button::new("recebidas-voltar-a-lista")
+            .label("Voltar à lista")
+            .icon(IconName::ChevronLeft)
+            .outline()
+            .small()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.detalhe_aberto = false;
+                cx.notify();
+            }));
+        painel_do_detalhe("recebidas-painel-do-detalhe", ao_lado, corpo, voltar, cx)
     }
 
     /// O que falta configurar, com o botao que leva as Configuracoes.

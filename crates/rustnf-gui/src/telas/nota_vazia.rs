@@ -55,6 +55,7 @@ impl Raiz {
             EscolhaDeNotas::Nfe => self.nfe.clone().into_any_element(),
             EscolhaDeNotas::Nfce => self.nfce.clone().into_any_element(),
             EscolhaDeNotas::Recebidas => self.recebidas.lista.clone().into_any_element(),
+            EscolhaDeNotas::NfseRecebidas => self.recebidas.nfse.clone().into_any_element(),
             EscolhaDeNotas::Nfse => self.notas.clone().into_any_element(),
         };
         let corpo = self.exigindo_configuracao(

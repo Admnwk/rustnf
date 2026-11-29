@@ -27,11 +27,19 @@ pub enum EscolhaDeNotas {
     Nfce,
     /// As NF-e recebidas (as compras: notas de fornecedor).
     Recebidas,
+    /// As NFS-e recebidas (as notas de servico em que a empresa e' tomadora, intermediaria ou prestadora por outro sistema).
+    NfseRecebidas,
 }
 
 impl EscolhaDeNotas {
     /// As escolhas, na ordem da tela.
-    pub const TODAS: [EscolhaDeNotas; 4] = [Self::Nfse, Self::Nfe, Self::Nfce, Self::Recebidas];
+    pub const TODAS: [EscolhaDeNotas; 5] = [
+        Self::Nfse,
+        Self::Nfe,
+        Self::Nfce,
+        Self::Recebidas,
+        Self::NfseRecebidas,
+    ];
 
     /// As escolhas que EMITEM nota (a Nova nota nao tem o que fazer com as recebidas).
     pub const DE_EMISSAO: [EscolhaDeNotas; 3] = [Self::Nfse, Self::Nfe, Self::Nfce];
@@ -40,7 +48,7 @@ impl EscolhaDeNotas {
     #[must_use]
     pub fn da_emissao(self) -> Self {
         match self {
-            Self::Recebidas => Self::Nfse,
+            Self::Recebidas | Self::NfseRecebidas => Self::Nfse,
             outra => outra,
         }
     }
@@ -53,6 +61,7 @@ impl EscolhaDeNotas {
             Self::Nfe => "NF-e (venda de mercadoria)",
             Self::Nfce => "NFC-e (cupom do caixa)",
             Self::Recebidas => "Recebidas (compras)",
+            Self::NfseRecebidas => "Serviços (recebidas)",
         }
     }
 }
@@ -518,6 +527,33 @@ mod testes {
             decodificar_escolha(br#"{"versao":9,"notas":"nfe"}"#),
             None,
             "versao desconhecida"
+        );
+    }
+
+    #[test]
+    fn as_nfse_recebidas_sao_lembradas_e_a_nova_nota_cai_na_nfse() {
+        let b = codificar_escolha(EscolhaDeNotas::NfseRecebidas);
+        assert_eq!(decodificar_escolha(&b), Some(EscolhaDeNotas::NfseRecebidas));
+        assert!(String::from_utf8(b).unwrap().contains("\"nfserecebidas\""));
+        assert_eq!(
+            EscolhaDeNotas::NfseRecebidas.rotulo(),
+            "Serviços (recebidas)"
+        );
+        assert_eq!(
+            EscolhaDeNotas::NfseRecebidas.da_emissao(),
+            EscolhaDeNotas::Nfse
+        );
+        assert!(!EscolhaDeNotas::DE_EMISSAO.contains(&EscolhaDeNotas::NfseRecebidas));
+        // as NF-e recebidas seguem como eram: o rotulo e a ordem do seletor
+        assert_eq!(
+            EscolhaDeNotas::TODAS,
+            [
+                EscolhaDeNotas::Nfse,
+                EscolhaDeNotas::Nfe,
+                EscolhaDeNotas::Nfce,
+                EscolhaDeNotas::Recebidas,
+                EscolhaDeNotas::NfseRecebidas
+            ]
         );
     }
 

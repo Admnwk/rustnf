@@ -263,6 +263,7 @@ impl Raiz {
                     EscolhaDeNotas::Nfe => this.nfe.update(cx, |n, cx| n.recarregar(cx)),
                     EscolhaDeNotas::Nfce => this.nfce.update(cx, |n, cx| n.recarregar(cx)),
                     EscolhaDeNotas::Recebidas => this.recarregar_recebidas(cx),
+                    EscolhaDeNotas::NfseRecebidas => this.recarregar_nfse_recebidas(cx),
                     EscolhaDeNotas::Nfse => {}
                 }
                 cx.notify();
@@ -288,6 +289,7 @@ impl Raiz {
             EscolhaDeNotas::Nfe => self.nfe.update(cx, |n, cx| n.recarregar(cx)),
             EscolhaDeNotas::Nfce => self.nfce.update(cx, |n, cx| n.recarregar(cx)),
             EscolhaDeNotas::Recebidas => self.recarregar_recebidas(cx),
+            EscolhaDeNotas::NfseRecebidas => self.recarregar_nfse_recebidas(cx),
             EscolhaDeNotas::Nfse => self.notas.update(cx, |n, cx| n.recarregar(cx)),
         }
         cx.notify();
