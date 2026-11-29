@@ -21,6 +21,8 @@ mod nfe;
 mod nfe_args;
 mod nfe_recebidas;
 mod nfe_recebidas_args;
+mod recebidas;
+mod recebidas_args;
 mod resolver;
 mod servir;
 
@@ -48,6 +50,11 @@ pub use nfe_args::{
 pub use nfe_recebidas_args::{
     AcaoRecebidas, ArgBaixarNfe, ArgListarRecebidas, ArgManifestarNfe, ArgSincronizarNfe,
     SituacaoRecebidaArg, TipoManifestacaoArg,
+};
+pub use recebidas::sincronizar_com as recebidas_sincronizar_com;
+pub use recebidas_args::{
+    AcaoNfseRecebidas, ArgDanfseNfse, ArgListarNfse, ArgMostrarNfse, ArgSincronizarNfse, PapelArg,
+    SituacaoNfseArg,
 };
 pub use servir::{servir, servir_ate};
 
@@ -119,6 +126,15 @@ pub enum Comando {
         /// O que fazer.
         #[command(subcommand)]
         acao: AcaoNfce,
+    },
+    /// NFS-e recebidas: as notas em que a sua empresa (o titular do certificado) e' prestador, tomador ou intermediario,
+    /// baixadas do Ambiente de Dados Nacional, mais o cancelamento delas. So' le: nenhum evento e' registrado. Codigos de
+    /// saida: 0 ok (inclusive "ainda nao e' hora de consultar"), 2 uso ou entrada, 3 recusa do ADN ou do certificado, 4 sem
+    /// resposta do ADN, 1 o resto. Nao e' software oficial (veja "Estado" no README).
+    Recebidas {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoNfseRecebidas,
     },
     /// Notas autorizadas guardadas na pasta de notas.
     Notas {

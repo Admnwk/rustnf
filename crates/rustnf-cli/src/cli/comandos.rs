@@ -69,6 +69,7 @@ pub async fn executar_com(cli: Cli, cofre: &dyn Cofre) -> Result<(), Erro> {
         Comando::Evento { acao } => evento(acao, config, cofre).await,
         Comando::Nfe { acao } => super::nfe::executar(acao, config, cofre).await,
         Comando::Nfce { acao } => super::nfce::executar(acao, config, cofre).await,
+        Comando::Recebidas { acao } => super::recebidas::executar(acao, config, cofre).await,
         Comando::Serve(a) => servir(a, config, cofre).await,
         Comando::Config { acao } => configuracao::config(acao, config),
         Comando::Senha { acao } => configuracao::senha(acao, config, cofre),
@@ -274,7 +275,7 @@ fn calcular(a: &ArgCalcular, config: Option<&Path>) -> Result<(), Erro> {
 }
 
 /// Grava o PDF no arquivo de saida; `-` escreve no stdout.
-fn gravar_pdf(saida: &str, pdf: &[u8]) -> Result<(), Erro> {
+pub(super) fn gravar_pdf(saida: &str, pdf: &[u8]) -> Result<(), Erro> {
     if saida == "-" {
         return escrever_stdout(pdf);
     }
