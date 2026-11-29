@@ -55,9 +55,18 @@ async fn o_cursor_anda_para_o_maior_nsu_e_a_fila_acabada_grava_a_espera() {
     assert!(!r.ha_mais && r.repetidos.is_empty());
     // cada pedido saiu com o ult_nsu que o cursor tinha na hora
     let u = f.urls();
-    assert!(u[0].ends_with("/DFe/0?lote=true"), "{u:?}");
-    assert!(u[1].ends_with("/DFe/3?lote=true"), "{u:?}");
-    assert!(u[2].ends_with("/DFe/5?lote=true"), "{u:?}");
+    assert!(
+        u[0].ends_with("/DFe/0?cnpjConsulta=11222333000181&lote=true"),
+        "{u:?}"
+    );
+    assert!(
+        u[1].ends_with("/DFe/3?cnpjConsulta=11222333000181&lote=true"),
+        "{u:?}"
+    );
+    assert!(
+        u[2].ends_with("/DFe/5?cnpjConsulta=11222333000181&lote=true"),
+        "{u:?}"
+    );
 }
 
 #[tokio::test]
@@ -243,8 +252,14 @@ async fn buraco_no_meio_do_lote_vira_lacuna_buscada_por_lote_false() {
     let mut cur = CursorAdn::novo();
     let r = c.sincronizar(&mut cur, 10).await;
     let u = f.urls();
-    assert!(u[2].ends_with("/DFe/3?lote=false"), "{u:?}");
-    assert!(u[3].ends_with("/DFe/4?lote=false"), "{u:?}");
+    assert!(
+        u[2].ends_with("/DFe/3?cnpjConsulta=11222333000181&lote=false"),
+        "{u:?}"
+    );
+    assert!(
+        u[3].ends_with("/DFe/4?cnpjConsulta=11222333000181&lote=false"),
+        "{u:?}"
+    );
     assert_eq!(nsus(&r), vec![1, 2, 5, 3]);
     assert!(cur.lacunas.is_empty());
     assert_eq!(cur.ult_nsu, 5);
