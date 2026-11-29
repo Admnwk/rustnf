@@ -598,7 +598,7 @@ não há `--assinatura`. Códigos de saída de `rustnf nfe`:
 |---|---|
 | 0 | nota autorizada, evento registrado, faixa inutilizada, serviço em operação, retomada sem pendência |
 | 2 | erro de uso ou de entrada (opção errada, JSON inválido, falta de configuração, número já gasto) |
-| 3 | recusa de regra: o pedido que a conferência recusa, nota rejeitada ou denegada, cancelamento fora do prazo |
+| 3 | recusa de regra: o pedido que a conferência recusa, nota rejeitada ou denegada, cancelamento fora do prazo; na consulta, a nota cancelada |
 | 4 | sem resposta da SEFAZ ou serviço parado: a nota **pode** ter sido autorizada; consulte, nunca emita outra |
 
 Com `--json`, o resultado completo sai no stdout mesmo quando o código de saída é 3 ou 4.

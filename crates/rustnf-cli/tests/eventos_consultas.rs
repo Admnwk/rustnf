@@ -59,6 +59,38 @@ async fn consultar_pelo_id_da_dps_e_por_serie_e_numero() {
 }
 
 #[tokio::test]
+async fn consultar_pela_chave_confere_o_cancelamento() {
+    // a Sefin responde a nota cancelada como achada (o XML nao muda): a consulta pela chave confere o evento 101101
+    let ch = chave();
+    let falso = Falso::novo(vec![
+        ("GET", format!("/nfse/{ch}"), nota(&ch)),
+        (
+            "GET",
+            format!("/nfse/{ch}/eventos/101101/1"),
+            evento_consultado(&ch, "101101", 1),
+        ),
+        ("GET", format!("/nfse/{ch}"), nota(&ch)),
+    ]);
+    let emissor = emissor_falso(falso.clone());
+    let v = rustnf_app::emissao::consultar(emissor.as_ref(), &ch)
+        .await
+        .unwrap();
+    assert_eq!(v["cancelada"], true, "{v}");
+    assert!(v["frase"].as_str().unwrap().contains("CANCELADA"), "{v}");
+    // sem o evento (a Sefin responde 404): nao cancelada, frase de sempre
+    let v = rustnf_app::emissao::consultar(emissor.as_ref(), &ch)
+        .await
+        .unwrap();
+    assert_eq!(v["cancelada"], false, "{v}");
+    assert!(!v["frase"].as_str().unwrap().contains("CANCELADA"), "{v}");
+    // sem o 101101, o cancelamento por substituicao (105102) tambem e' conferido
+    let urls: Vec<String> = falso.chamadas().into_iter().map(|c| c.1).collect();
+    assert_eq!(urls.len(), 5, "{urls:?}");
+    assert!(urls[1].ends_with("/eventos/101101/1"), "{urls:?}");
+    assert!(urls[4].ends_with("/eventos/105102/1"), "{urls:?}");
+}
+
+#[tokio::test]
 async fn dps_sem_nota_sai_com_4_e_sem_emitente_para_antes_da_rede() {
     let falso = Falso::novo(vec![]);
     let emissor = emissor_falso(falso.clone());

@@ -359,6 +359,34 @@ async fn consultar_e_status_com_os_codigos_de_saida() {
 }
 
 #[tokio::test]
+async fn consultar_a_cancelada_sai_3_e_nao_4_e_poe_a_pasta_em_dia() {
+    // a resposta firme "cancelada" (cStat 101 com o protNFe 100 dentro) nao e' "sem resposta": a saida 4 diria que a nota
+    // pode ter sido autorizada e mandaria consultar de novo
+    let c = cenario(vec![
+        (
+            "NFeAutorizacao4",
+            envio("100", "Autorizado o uso da NF-e", NPROT),
+        ),
+        (
+            "NFeConsultaProtocolo4",
+            consulta("101", "Cancelamento de NF-e homologado", NPROT),
+        ),
+    ]);
+    c.rodar(&["emitir", &c.pedido], 0).await.unwrap();
+    let chave = c.notas.listar().unwrap()[0].chave.clone();
+    let erro = c
+        .rodar(&["consultar", "--chave", &chave, "--json"], 0)
+        .await
+        .unwrap_err();
+    assert_eq!(erro.codigo_saida(), 3, "{erro}");
+    assert_eq!(
+        c.notas.registro(&chave).unwrap().situacao,
+        Situacao::Cancelada
+    );
+    assert_eq!(c.falso.restantes(), 0);
+}
+
+#[tokio::test]
 async fn o_danfe_da_nota_emitida_sai_pelo_binario_com_e_sem_saida() {
     let c = cenario(vec![(
         "NFeAutorizacao4",

@@ -109,7 +109,13 @@ fn mensagens(lista: &[Mensagem]) -> Vec<Value> {
 }
 
 fn texto_da_rejeicao(r: &Resultado) -> String {
-    let itens: Vec<String> = r.erros.iter().map(ToString::to_string).collect();
+    // a frase da biblioteca ja' traz os erros ("O SEFIN recusou a DPS: E0207: ..."): so' entra o que ela nao tem
+    let itens: Vec<String> = r
+        .erros
+        .iter()
+        .map(ToString::to_string)
+        .filter(|e| !r.frase.contains(e.as_str()))
+        .collect();
     if itens.is_empty() {
         r.frase.clone()
     } else {
@@ -173,13 +179,24 @@ pub async fn enviar(
     Ok(emissor.emitir(&dps).await)
 }
 
-/// Consulta a NFS-e pela chave de acesso.
+/// Consulta a NFS-e pela chave de acesso e, achando-a, confere o cancelamento (o XML da nota nao diz; a Sefin responde
+/// "autorizada" para a nota cancelada): o JSON leva `cancelada` (`true`, `false` ou `null` quando nao deu para saber) e,
+/// na cancelada, a frase diz isso.
 ///
 /// # Errors
 ///
 /// Como [`resultado_json`].
 pub async fn consultar(emissor: &dyn Emissor, chave: &str) -> Result<Value, Erro> {
-    resultado_json(&emissor.consultar(chave).await)
+    let c = consultar_completa(emissor, chave).await;
+    let mut v = resultado_json(&c.resultado)?;
+    v["cancelada"] = json!(c.cancelada);
+    if c.cancelada == Some(true) {
+        let numero = c.resultado.nfse.as_ref().map_or("", |n| n.numero.as_str());
+        v["frase"] = json!(format!(
+            "NFS-e numero {numero} CANCELADA: o cancelamento esta registrado na Sefin."
+        ));
+    }
+    Ok(v)
 }
 
 /// A consulta de uma NFS-e com o que se sabe do cancelamento dela.

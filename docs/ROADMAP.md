@@ -49,9 +49,9 @@
 * Interface de desktop, **NF-e (modelo 55)**: configurar a NF-e, ver as notas da pasta, abrir o DANFE, conferir na SEFAZ, cancelar,
   corrigir por carta, inutilizar números, retomar a nota sem resposta e **emitir por um assistente de cinco passos** (cadastro de
   produtos, nota anterior como modelo, contingência EPEC). Testada com uma SEFAZ de mentira e a janela de teste do GPUI: nenhuma
-  NF-e real, nenhuma SEFAZ real e nenhum certificado real pela interface. **Fica para as próximas entregas:** os
-  documentos recebidos na janela; e, no assistente, a venda ao exterior, o IPI, a venda por intermediador e o EPEC no lugar da
-  nota sem resposta (a aplicação já o faz, veja abaixo; falta oferecê-lo na janela).
+  NF-e real, nenhuma SEFAZ real e nenhum certificado real pela interface. **Fica para as próximas entregas:** no assistente,
+  a venda ao exterior, o IPI, a venda por intermediador e o EPEC no lugar da nota sem resposta (a aplicação já o faz, veja
+  abaixo; falta oferecê-lo na janela). Os documentos recebidos já estão na janela (NF-e recebidas, abaixo).
 
 * **O EPEC no lugar de uma NF-e que ficou sem resposta** (aplicação, linha de comando, API HTTP e MCP). O EPEC sai com o
   **próximo número livre**, e não com o da nota sem resposta: é o que o Manual de Contingência da NF-e manda (MOC 7.00, Anexo III,
@@ -131,7 +131,6 @@
   evento nem o esquema dele no pacote PL_010h v1.03); a inutilização da NFC-e (o `inutNFe` da biblioteca é só do modelo 55);
   o prazo de cancelamento de **cada UF** (só o prazo nacional de 24 horas, MOC 7.00, Visão Geral, regra 2P12-14, tem fonte
   nas fontes oficiais do projeto); a retransmissão corrigida, com a mesma chave, da NFC-e off-line que a SEFAZ rejeitou.
-* Interface de desktop.
 
 Itens gerais:
 

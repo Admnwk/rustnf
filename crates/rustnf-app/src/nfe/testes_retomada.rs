@@ -237,7 +237,8 @@ async fn consultar_poe_a_pasta_em_dia_e_a_consulta_nunca_desfaz_um_cancelamento(
     )]);
     let r = consultar(&c.ctx(), &chave).await.unwrap();
     assert_eq!(r.situacao, Some(Situacao::Cancelada));
-    assert_eq!(r.erro().unwrap().codigo_saida(), 4);
+    // resposta firme, como a denegada: 3; o 4 diria "sem resposta, a nota pode ter sido autorizada"
+    assert_eq!(r.erro().unwrap().codigo_saida(), 3);
 
     // e uma consulta que volte "autorizada" nao a desfaz
     c.roteiro(vec![(

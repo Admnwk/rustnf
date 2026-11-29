@@ -176,8 +176,15 @@ pub(super) fn validar(n: &Nfe) -> Result<(), ErroConfig> {
             "sigla da UF em maiuscula, de uma UF que emite NF-e (ex.: \"SP\")",
         ));
     }
-    if !n.ie.is_empty() && !(so_digitos(&n.ie) && (2..=14).contains(&n.ie.len())) {
-        return Err(invalido("ie", "so' digitos, de 2 a 14 (sem pontuacao)"));
+    // `TIe` do emitente no XSD da NF-e: `[0-9]{2,14}|ISENTO` (tiposBasico_v4.00.xsd)
+    if !n.ie.is_empty()
+        && n.ie != "ISENTO"
+        && !(so_digitos(&n.ie) && (2..=14).contains(&n.ie.len()))
+    {
+        return Err(invalido(
+            "ie",
+            "so' digitos, de 2 a 14 (sem pontuacao), ou ISENTO",
+        ));
     }
     if n.crt > 4 {
         return Err(invalido("crt", "use 1, 2, 3 ou 4 (0 = nao informado)"));
@@ -303,6 +310,26 @@ mod testes {
             "{erro}"
         );
         assert!(!erro.to_string().contains("muito"));
+    }
+
+    #[test]
+    fn ie_isento_do_emitente_e_aceita_como_no_xsd() {
+        // `TIe`: `[0-9]{2,14}|ISENTO`, so' em maiuscula e por extenso
+        for ok in ["ISENTO", "12", "12345678901234"] {
+            let n = Nfe {
+                ie: ok.into(),
+                ..Nfe::default()
+            };
+            assert_eq!(validar(&n), Ok(()), "{ok}");
+        }
+        for ruim in ["isento", "ISENT", "ISENTA", "1", "123456789012345"] {
+            let n = Nfe {
+                ie: ruim.into(),
+                ..Nfe::default()
+            };
+            let erro = validar(&n).unwrap_err().to_string();
+            assert!(erro.contains("ISENTO"), "{ruim}: {erro}");
+        }
     }
 
     #[test]

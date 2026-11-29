@@ -1,5 +1,17 @@
 # Changelog
 
+## Próxima versão
+
+* **NF-e: a consulta de uma nota cancelada sai com o código 3, e não 4.** A resposta "cancelada" (cStat 101 ou 151) caía
+  no "sem resposta da SEFAZ", que diz que a nota pode ter sido autorizada e manda consultar de novo. Agora é uma
+  resposta firme, como a denegada; a pasta de notas continua sendo posta em dia.
+* **NFS-e: a consulta pela chave diz quando a nota está cancelada.** A Sefin devolve a nota cancelada como achada (o XML
+  não muda): `rustnf consultar --chave`, a API HTTP e o MCP passam a conferir o evento de cancelamento (101101) e o JSON
+  ganha `cancelada` (`true`, `false` ou `null` quando não deu para saber); na cancelada, a frase diz isso.
+* NF-e e NFC-e: a inscrição estadual do emitente aceita `ISENTO`, como o esquema da NF-e (`TIe`), na configuração e na
+  tela de Configurações (letra a letra). O EPEC continua pedindo a inscrição em dígitos.
+* NFS-e: a recusa da Sefin não repete mais o mesmo código duas vezes na mensagem.
+
 ## 0.9.0 - 2026-11-29
 
 * **NFS-e e NF-e: a conexão com a Sefin Nacional e com as SEFAZ que pedem o certificado depois do pedido passa a
