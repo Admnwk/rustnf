@@ -158,6 +158,45 @@ impl Resultado {
     }
 }
 
+/// O XML (GZip + Base64) do evento na resposta do `GET /nfse/{chave}/eventos/{tipo}/{seq}`. A Sefin devolve
+/// `{"eventos": [{"tipoEvento", "numeroPedidoRegistroEvento", "arquivoXml", ...}]}` (resposta real da producao
+/// restrita, versao SefinNacional_1.6.0): vale o item do tipo e da sequencia pedidos, com o XML desembrulhado. `eventoXmlGZipB64` na raiz
+/// continua aceito.
+fn xml_do_evento(corpo: &Value, tipo: &str, sequencia: u32) -> String {
+    if let Some(b) = corpo.get("eventoXmlGZipB64").and_then(Value::as_str) {
+        return b.to_string();
+    }
+    let numero = |v: Option<&Value>| match v {
+        Some(Value::Number(n)) => n.as_u64(),
+        Some(Value::String(s)) => s.parse().ok(),
+        _ => None,
+    };
+    corpo
+        .get("eventos")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|e| {
+            numero(e.get("tipoEvento")) == tipo.parse().ok()
+                && numero(e.get("numeroPedidoRegistroEvento"))
+                    .is_none_or(|n| n == u64::from(sequencia))
+        })
+        .and_then(|e| e.get("arquivoXml"))
+        .and_then(Value::as_str)
+        .map(desembrulhar)
+        .unwrap_or_default()
+}
+
+/// O `arquivoXml` da lista de eventos vem com o GZip + Base64 dentro de MAIS um Base64 (a primeira decodificacao da
+/// o texto `H4sI...`, o comeco do GZip em Base64). Tira essa camada; texto que ja e' o GZip + Base64 passa igual.
+fn desembrulhar(b: &str) -> String {
+    use base64::Engine as _;
+    match base64::engine::general_purpose::STANDARD.decode(b.trim()) {
+        Ok(v) if v.starts_with(b"H4sI") => String::from_utf8(v).unwrap_or_default(),
+        _ => b.to_string(),
+    }
+}
+
 fn juntar(m: &[Mensagem]) -> String {
     m.iter()
         .map(ToString::to_string)
@@ -789,10 +828,8 @@ impl<T: Transporte> ClienteNfse<T> {
             .await;
         let b64 = corpo
             .as_ref()
-            .and_then(|c| c.get("eventoXmlGZipB64"))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
+            .map(|c| xml_do_evento(c, tipo, sequencia))
+            .unwrap_or_default();
         if st == 200 && !b64.is_empty() {
             let xml = descompactar(&b64).unwrap_or_default();
             let confere =

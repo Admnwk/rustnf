@@ -598,6 +598,85 @@ async fn consultar_evento_confere_chave_e_tipo_da_resposta() {
     );
 }
 
+/// A forma que a Sefin devolve de verdade: o evento numa lista `eventos`, o XML em `arquivoXml` com o GZip + Base64
+/// dentro de mais um Base64.
+fn eventos_resp(ch: &str, itens: &[(&str, u32)]) -> Resp {
+    eventos_resp_com(ch, itens, |x| {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode(compactar(x))
+    })
+}
+
+fn eventos_resp_com(ch: &str, itens: &[(&str, u32)], embrulhar: fn(&str) -> String) -> Resp {
+    let v: Vec<Value> = itens
+        .iter()
+        .map(|(tipo, seq)| {
+            json!({
+                "chaveAcesso": ch,
+                "tipoEvento": tipo.parse::<u32>().unwrap(),
+                "numeroPedidoRegistroEvento": seq,
+                "dataHoraRecebimento": "2026-11-29T09:55:19.537",
+                "arquivoXml": embrulhar(&evento_xml(ch, tipo, *seq, "2026-11-29T09:55:00-03:00")),
+            })
+        })
+        .collect();
+    j(
+        200,
+        json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.6.0", "eventos": v}),
+    )
+}
+
+#[tokio::test]
+async fn consultar_evento_le_a_lista_eventos_da_sefin() {
+    let ch = chave();
+    let url = format!("/nfse/{ch}/eventos/101101/1");
+    let (c, _) = cli(vec![(
+        "GET",
+        url.clone(),
+        eventos_resp(&ch, &[("101101", 1)]),
+    )]);
+    let r = c.consultar_evento(&ch, "101101", 1).await;
+    assert_eq!(r.status, Status::Ok, "{}", r.frase);
+    assert!(r.xml_retorno.contains("<e101101>"));
+    // sem a camada a mais (so' o GZip + Base64) tambem le
+    let (c, _) = cli(vec![(
+        "GET",
+        url.clone(),
+        eventos_resp_com(&ch, &[("101101", 1)], compactar),
+    )]);
+    assert_eq!(
+        c.consultar_evento(&ch, "101101", 1).await.status,
+        Status::Ok
+    );
+    // na lista, so' vale o item do tipo e da sequencia pedidos
+    let (c, _) = cli(vec![(
+        "GET",
+        url.clone(),
+        eventos_resp(&ch, &[("101103", 1), ("101101", 2)]),
+    )]);
+    assert_eq!(
+        c.consultar_evento(&ch, "101101", 1).await.status,
+        Status::Erro
+    );
+    // lista vazia: nao e' evento
+    let (c, _) = cli(vec![("GET", url, eventos_resp(&ch, &[]))]);
+    assert_eq!(
+        c.consultar_evento(&ch, "101101", 1).await.status,
+        Status::Erro
+    );
+}
+
+#[tokio::test]
+async fn cancelada_le_o_cancelamento_na_lista_eventos() {
+    let ch = chave();
+    let (c, _) = cli(vec![(
+        "GET",
+        format!("/nfse/{ch}/eventos/101101/1"),
+        eventos_resp(&ch, &[("101101", 1)]),
+    )]);
+    assert_eq!(c.cancelada(&ch).await.status, Status::Ok);
+}
+
 #[tokio::test]
 async fn consultas_com_identificador_ruim_nao_chegam_a_rede() {
     let ch = chave();

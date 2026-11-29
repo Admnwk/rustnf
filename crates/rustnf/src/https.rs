@@ -172,9 +172,6 @@ impl ClienteMtls {
     ) -> Result<(u16, Vec<u8>), FalhaRede> {
         let invalido = || FalhaRede::Rede("endereco invalido".into());
         let uri: hyper::Uri = url.parse().map_err(|_| invalido())?;
-        if uri.scheme_str() != Some("https") {
-            return Err(FalhaRede::Rede("so' https".into()));
-        }
         let host = uri
             .host()
             .ok_or_else(invalido)?
@@ -184,6 +181,25 @@ impl ClienteMtls {
         let porta = uri.port_u16().unwrap_or(443);
         let autoridade = uri.authority().ok_or_else(invalido)?.as_str().to_string();
         let caminho = uri.path_and_query().map_or("/", |p| p.as_str()).to_string();
+        let pedido = Pedido {
+            metodo,
+            caminho,
+            autoridade,
+            cabecalhos,
+            corpo,
+        };
+        match uri.scheme_str() {
+            Some("https") => {}
+            // so' para um simulador na propria maquina, sem TLS e sem certificado (o mesmo limite do endereco base)
+            Some("http") if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") => {
+                return self.trocar(conectar(&host, porta).await?, pedido).await;
+            }
+            _ => {
+                return Err(FalhaRede::Rede(
+                    "so' https (http so' para 127.0.0.1 ou localhost)".into(),
+                ))
+            }
+        }
 
         let tcp = match self
             .proxy
@@ -213,26 +229,41 @@ impl ClienteMtls {
             }));
         }
 
-        let (mut envio, conexao) = hyper::client::conn::http1::handshake(TokioIo::new(tls))
+        self.trocar(tls, pedido).await
+    }
+
+    /// O pedido HTTP/1.1 sobre a conexao aberta (com ou sem TLS) e a resposta, ate' `LIMITE_RESPOSTA`.
+    async fn trocar<S>(&self, fluxo: S, p: Pedido<'_>) -> Result<(u16, Vec<u8>), FalhaRede>
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+    {
+        let invalido = || FalhaRede::Rede("endereco invalido".into());
+        let (mut envio, conexao) = hyper::client::conn::http1::handshake(TokioIo::new(fluxo))
             .await
             .map_err(|_| FalhaRede::Rede("falha de transporte".into()))?;
         let conduzir = tokio::spawn(async move {
             let _ = conexao.await;
         });
         let mut pedido = hyper::Request::builder()
-            .method(metodo)
-            .uri(caminho)
-            .header(hyper::header::HOST, autoridade)
+            .method(p.metodo)
+            .uri(p.caminho)
+            .header(hyper::header::HOST, p.autoridade)
             .header(hyper::header::USER_AGENT, &self.agente)
             .header(hyper::header::CONNECTION, "close");
-        for (n, v) in cabecalhos {
+        for (n, v) in p.cabecalhos {
             pedido = pedido.header(*n, *v);
         }
         let pedido = pedido
-            .body(Full::new(Bytes::from(corpo.unwrap_or_default())))
+            .body(Full::new(Bytes::from(p.corpo.unwrap_or_default())))
             .map_err(|_| invalido())?;
         let resultado = async {
             let mut resp = envio.send_request(pedido).await.map_err(|e| {
+                // no TLS 1.3 a recusa do certificado do cliente chega depois do handshake, como alerta na leitura
+                if let Some(alerta) = alerta_tls(&e) {
+                    return FalhaRede::Tls(format!(
+                        "o servidor nao aceitou o certificado do cliente ({alerta})"
+                    ));
+                }
                 FalhaRede::Rede(if e.is_incomplete_message() || e.is_canceled() {
                     // o caso do certificado recusado na renegociacao, e o do proxy que corta a conexao
                     format!("o servidor fechou a conexao sem responder (certificado nao aceito?); {DICA_INSPECAO}")
@@ -257,6 +288,40 @@ impl ClienteMtls {
         conduzir.abort();
         resultado
     }
+}
+
+/// O que vai na linha e nos cabecalhos do pedido.
+struct Pedido<'a> {
+    metodo: &'a str,
+    caminho: String,
+    autoridade: String,
+    cabecalhos: &'a [(&'a str, &'a str)],
+    corpo: Option<Vec<u8>>,
+}
+
+/// O alerta TLS que o servidor mandou, quando a falha do pedido e' um (por exemplo, "tlsv1 alert unknown ca").
+fn alerta_tls(e: &(dyn std::error::Error + 'static)) -> Option<String> {
+    let mut atual = Some(e);
+    while let Some(x) = atual {
+        if let Some(s) = x.downcast_ref::<openssl::ssl::Error>() {
+            let motivo = s
+                .ssl_error()
+                .and_then(|p| p.errors().iter().find_map(|r| r.reason()))
+                .unwrap_or("");
+            if motivo.contains("alert") {
+                return Some(motivo.to_string());
+            }
+        }
+        // o `source()` do `io::Error` pula o erro guardado dentro dele: desce pelo `get_ref()`
+        atual = match x
+            .downcast_ref::<std::io::Error>()
+            .and_then(|io| io.get_ref())
+        {
+            Some(dentro) => Some(dentro as &(dyn std::error::Error + 'static)),
+            None => x.source(),
+        };
+    }
+    None
 }
 
 async fn conectar(host: &str, porta: u16) -> Result<TcpStream, FalhaRede> {
