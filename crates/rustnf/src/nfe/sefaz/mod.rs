@@ -74,4 +74,6 @@ pub use resultado_evento::{
 };
 pub use svc::Svc;
 pub use tabela::{Endereco, Servico};
-pub use transporte::{FalhaRede, Transporte, TransporteReqwest};
+#[allow(deprecated)]
+pub use transporte::TransporteReqwest;
+pub use transporte::{FalhaRede, Transporte, TransporteHttps};

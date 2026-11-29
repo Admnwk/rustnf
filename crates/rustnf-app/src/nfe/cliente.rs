@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::Certificado;
-use rustnf::nfe::sefaz::{ClienteSefaz, Config as ConfigSefaz, Servico, TransporteReqwest};
+use rustnf::nfe::sefaz::{ClienteSefaz, Config as ConfigSefaz, Servico, TransporteHttps};
 use rustnf::nfe::vigencias::Ambiente;
 
 use crate::config::Config;
@@ -86,7 +86,7 @@ pub fn ler_ca_pem(config: &Config) -> Result<Option<Vec<u8>>, Erro> {
 pub fn cliente_real(
     certificado: &Certificado,
     config: &Config,
-) -> Result<ClienteSefaz<TransporteReqwest>, Erro> {
+) -> Result<ClienteSefaz<TransporteHttps>, Erro> {
     let ca = ler_ca_pem(config)?;
     Ok(ClienteSefaz::real(
         certificado,

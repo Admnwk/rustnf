@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Certificado A1 ICP-Brasil (.pfx/.p12): carregar, titular pelo campo oficial, vencimento, Testar e a identidade
-//! mTLS EM MEMORIA (PEM para `reqwest::Identity::from_pem`, nada no disco).
+//! mTLS EM MEMORIA (cadeia e chave em PEM para o cliente HTTPS, nada no disco).
 //!
 //! PKCS#12 pelo `p12-keystore` 0.3 (PBES2/AES, 3DES e RC2). CNPJ/CPF pelo otherName 2.16.76.1.3.3 / 2.16.76.1.3.1
 //! (DOC-ICP-04); o CN "NOME:DOCUMENTO" fica de reserva.
@@ -314,8 +314,9 @@ impl Certificado {
             .collect()
     }
 
-    /// Chave (PKCS#8) + certificados em PEM, EM MEMORIA, para `reqwest::Identity::from_pem` (rustls). Nada vai
-    /// para o disco -- nunca grave a chave sem senha em arquivo temporario. O retorno e' zerado ao ser solto.
+    /// Chave (PKCS#8) + certificados em PEM, EM MEMORIA, num bloco so' (o formato que o rustls e o
+    /// `reqwest::Identity::from_pem` leem). Nada vai para o disco -- nunca grave a chave sem senha em arquivo
+    /// temporario. O retorno e' zerado ao ser solto.
     pub fn identidade_pem(&self) -> Zeroizing<Vec<u8>> {
         let certificados = self.pem_certificados();
         let chave = self.chave.to_pkcs8_pem(LineEnding::LF).ok();
@@ -327,6 +328,12 @@ impl Certificado {
         }
         pem.extend_from_slice(certificados.as_bytes());
         pem
+    }
+
+    /// So' a chave (PKCS#8) em PEM, EM MEMORIA, para o cliente HTTPS (OpenSSL), que recebe a cadeia
+    /// ([`Certificado::pem_certificados`]) e a chave separadas. O retorno e' zerado ao ser solto.
+    pub fn chave_pkcs8_pem(&self) -> Zeroizing<String> {
+        self.chave.to_pkcs8_pem(LineEnding::LF).unwrap_or_default()
     }
 }
 

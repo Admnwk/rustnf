@@ -19,7 +19,7 @@ use super::resposta::{self, Retorno};
 use super::resultado::{Desfecho, Resultado, SituacaoServico, StatusServico};
 use super::svc::{self, Svc};
 use super::tabela::{self, Servico};
-use super::transporte::{Transporte, TransporteReqwest};
+use super::transporte::{Transporte, TransporteHttps};
 use crate::assinatura::cert_a1::Certificado;
 use crate::nfe::cstat;
 use crate::nfe::vigencias::{self, Ambiente};
@@ -93,7 +93,7 @@ pub struct ClienteSefaz<T: Transporte> {
     lote: AtomicU32,
 }
 
-impl ClienteSefaz<TransporteReqwest> {
+impl ClienteSefaz<TransporteHttps> {
     /// Cliente real: `reqwest` com mTLS pelo A1, raizes ICP-Brasil e `webpki-roots`. `ca_extra_pem` e' a raiz do
     /// simulador local, se for o caso.
     ///
@@ -105,7 +105,7 @@ impl ClienteSefaz<TransporteReqwest> {
         config: Config,
         ca_extra_pem: Option<&[u8]>,
     ) -> Result<Self, ErroSefaz> {
-        let t = TransporteReqwest::novo(certificado, ca_extra_pem, config.timeout)
+        let t = TransporteHttps::novo(certificado, ca_extra_pem, config.timeout)
             .map_err(|e| ErroSefaz::novo(e, "certificado"))?;
         Self::com_transporte(config, t)
     }

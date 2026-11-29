@@ -19,9 +19,6 @@ pub use crate::https::FalhaRede;
 /// `docs/FONTES.md`.
 const ICP_BRASIL: &str = include_str!("../../../dados/icp_brasil_raizes.crt");
 
-/// Tamanho maximo de uma resposta: um retorno de consulta com eventos passa de 1 MB, nunca de 16.
-const LIMITE_RESPOSTA: usize = 16 * 1024 * 1024;
-
 /// Porta de transporte: um POST com o envelope SOAP 1.2 -> (status HTTP, corpo).
 #[async_trait]
 pub trait Transporte: Send + Sync {
@@ -34,13 +31,18 @@ pub trait Transporte: Send + Sync {
     ) -> Result<(u16, Vec<u8>), FalhaRede>;
 }
 
-/// `reqwest` 0.12 + rustls, mTLS com o A1 em memoria, sem redirecionamento. Confianca no servidor: as raizes do
-/// `webpki-roots` mais as da ICP-Brasil embutidas e, se vier, a CA extra (simulador local).
-pub struct TransporteReqwest {
-    cliente: reqwest::Client,
+/// HTTPS com mTLS pelo A1 em memoria (OpenSSL embutido: renegocia o TLS 1.2 quando a SEFAZ pede o certificado depois
+/// do pedido), sem redirecionamento, proxy do ambiente (`HTTPS_PROXY`). Confianca no servidor: as raizes da Mozilla
+/// mais as da ICP-Brasil embutidas e, se vier, a CA extra (simulador local).
+pub struct TransporteHttps {
+    cliente: crate::https::ClienteMtls,
 }
 
-impl TransporteReqwest {
+/// Nome antigo de [`TransporteHttps`] (o transporte nao usa mais o `reqwest`).
+#[deprecated(since = "0.9.0", note = "use TransporteHttps")]
+pub type TransporteReqwest = TransporteHttps;
+
+impl TransporteHttps {
     /// `ca_extra_pem` = raiz EXTRA de confianca (por exemplo, a de um simulador local).
     ///
     /// # Errors
@@ -51,49 +53,32 @@ impl TransporteReqwest {
         ca_extra_pem: Option<&[u8]>,
         timeout: Duration,
     ) -> Result<Self, String> {
-        let raizes = reqwest::Certificate::from_pem_bundle(ICP_BRASIL.as_bytes())
+        let raizes = crate::https::raizes_pem(ICP_BRASIL.as_bytes())
             .map_err(|_| "raizes ICP-Brasil ilegiveis".to_string())?;
-        let cliente = crate::https::cliente(
+        let cliente = crate::https::ClienteMtls::novo(
             cert,
             ca_extra_pem,
             &raizes,
             timeout,
             concat!("rustnf/", env!("CARGO_PKG_VERSION")),
         )?;
-        Ok(TransporteReqwest { cliente })
+        Ok(TransporteHttps { cliente })
     }
 }
 
 #[async_trait]
-impl Transporte for TransporteReqwest {
+impl Transporte for TransporteHttps {
     async fn enviar(
         &self,
         url: &str,
         corpo: Vec<u8>,
         content_type: &str,
     ) -> Result<(u16, Vec<u8>), FalhaRede> {
-        let mut resp = self
-            .cliente
-            .post(url)
-            .header("Content-Type", content_type)
-            .header("Accept", "application/soap+xml, text/xml")
-            .body(corpo)
-            .send()
-            .await
-            .map_err(|e| crate::https::falha_do_envio(&e))?;
-        let st = resp.status().as_u16();
-        let mut b = Vec::new();
-        while let Some(parte) = resp
-            .chunk()
-            .await
-            .map_err(|e| crate::https::falha_do_corpo(&e))?
-        {
-            if b.len() + parte.len() > LIMITE_RESPOSTA {
-                return Err(FalhaRede::Rede("resposta grande demais".into()));
-            }
-            b.extend_from_slice(&parte);
-        }
-        Ok((st, b))
+        let cab = [
+            ("Content-Type", content_type),
+            ("Accept", "application/soap+xml, text/xml"),
+        ];
+        self.cliente.enviar("POST", url, &cab, Some(corpo)).await
     }
 }
 
@@ -103,7 +88,7 @@ mod testes {
 
     #[test]
     fn as_raizes_embutidas_leem_e_sao_sete() {
-        let v = reqwest::Certificate::from_pem_bundle(ICP_BRASIL.as_bytes()).map(|v| v.len());
+        let v = crate::https::raizes_pem(ICP_BRASIL.as_bytes()).map(|v| v.len());
         assert_eq!(v.ok(), Some(7));
     }
 }
