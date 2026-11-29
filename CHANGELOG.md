@@ -2,6 +2,20 @@
 
 ## Próxima versão
 
+* **NFS-e recebidas: `rustnf recebidas`, a API HTTP e o MCP.** A camada de aplicação (`rustnf_app::recebidas`) sincroniza a
+  fila do titular do certificado e guarda, na pasta `recebidas/` da pasta de notas (separada das emitidas), cada NFS-e e cada
+  evento em `<AAAA>/<MM>/`, o que não tem chave válida ou não abriu em `outros/`, o índice e o cursor. Os documentos e o
+  índice são gravados antes do cursor (uma queda repete o lote, sem duplicar nem pular NSU); depois do "nenhum documento" a
+  chamada seguinte não vai à rede por uma hora. O cancelamento (101101, 105102, 105104 e 305101) põe a nota recebida como
+  cancelada ou substituída, nunca volta atrás, vale mesmo quando chega antes da nota e acompanha a nota da pasta de emitidas
+  pelo mesmo caminho do `notas atualizar`. A nota que o titular emitiu por outro meio, com a série do `[emitente]` e um número
+  de DPS que a pasta não conhece, gera um aviso (E0014); a numeração não é alterada. Linha de comando
+  `rustnf recebidas sincronizar | listar | mostrar | cursor | danfse` (`--json`, `--csv`, filtro por papel, situação,
+  competência e texto), `POST /recebidas/sincronizar`, `GET /recebidas`, `GET /recebidas/{chave}` e `GET /recebidas/cursor`
+  (só com `--permitir-emissao` e o Bearer) e as ferramentas `sincronizar_nfse_recebidas`, `listar_nfse_recebidas` e
+  `mostrar_nfse_recebida` do MCP. Só lê: nenhum evento é registrado no ADN. O trait `Emissor` ganha `titular` e
+  `sincronizar_recebidas` (com implementação padrão que diz que o emissor não lê o ADN). Testada com transporte falso;
+  nenhuma chamada ao ADN real foi feita.
 * **NFS-e recebidas: a biblioteca lê a distribuição de DF-e do ADN (rota dos contribuintes).** Novo módulo `nfse::adn`
   (feature `sefin`): `ClienteNfse::distribuir` pede um lote, `sincronizar` lê a fila do titular do certificado a partir de
   um cursor que a aplicação guarda (`CursorAdn`: último NSU, espera de uma hora depois do "nenhum documento" e lacunas), e
