@@ -12,9 +12,10 @@
 //! * `ClienteNfse::distribuir`, `sincronizar` e `sincronizar_gravando`: a chamada, sobre o mesmo
 //!   [`Transporte`](super::sefin::Transporte) (mTLS com o A1) da Sefin Nacional.
 //!
-//! So' o titular do certificado e' consultado: a biblioteca nao informa `cnpjConsulta` nem `cpfConsulta` (sem eles a API
-//! entrega os documentos de quem assinou a conexao, Manual dos Contribuintes, secao 1.1.1). Nada de procuracao nem de
-//! outra raiz de CNPJ.
+//! So' o titular do certificado e' consultado: a biblioteca informa `cnpjConsulta` (ou `cpfConsulta`) com o documento do
+//! PROPRIO certificado. O Manual dos Contribuintes (secao 1.1.1) diz que sem o parametro vem o titular, mas o ADN da
+//! producao restrita recusa a consulta sem ele (`REJEICAO`, HTTP 400, sem codigo de erro) e a aceita com ele
+//! (`TipoConsulta` `CnpjBase`). Nada de procuracao nem de outra raiz de CNPJ.
 //!
 //! # A regra do cursor
 //!

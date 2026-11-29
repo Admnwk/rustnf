@@ -83,14 +83,22 @@ impl<T: Transporte> ClienteNfse<T> {
         }
     }
 
-    /// UMA chamada: `GET {adn}/DFe/{nsu}?lote={lote}`, sem `cnpjConsulta` (o titular do certificado). Le o corpo em 200, 400
-    /// e 404 e decide pelo `StatusProcessamento`, nao pelo codigo HTTP. Sem cursor: devolve o lote como a API o mandou
-    /// (sem descartar NSU nem anotar espera); quem quer a regra do cursor usa `sincronizar`.
+    /// UMA chamada: `GET {adn}/DFe/{nsu}?cnpjConsulta={titular}&lote={lote}` (`cpfConsulta` se o titular e' CPF). O
+    /// documento consultado e' SEMPRE o do proprio titular do certificado: sem o parametro o ADN da producao restrita
+    /// recusa a consulta (`REJEICAO` sem codigo), embora o Manual dos Contribuintes diga que ele e' opcional. Le o corpo em
+    /// 200, 400 e 404 e decide pelo `StatusProcessamento`, nao pelo codigo HTTP. Sem cursor: devolve o lote como a API o
+    /// mandou (sem descartar NSU nem anotar espera); quem quer a regra do cursor usa `sincronizar`.
     ///
     /// `lote = true`: ate um lote de DF-e a partir do NSU; `lote = false`: so' o documento do NSU (para lacuna ou para reler
     /// um documento cru).
     pub async fn distribuir(&self, nsu: u64, lote: bool) -> ResultadoAdn {
-        let url = format!("{}/DFe/{nsu}?lote={lote}", self.adn);
+        let titular = self.titular();
+        let parametro = if titular.len() == 11 {
+            "cpfConsulta"
+        } else {
+            "cnpjConsulta"
+        };
+        let url = format!("{}/DFe/{nsu}?{parametro}={titular}&lote={lote}", self.adn);
         let (st, _, corpo, rede) = self.chamar("GET", &url, None, "application/json").await;
         let mut r = self.desfecho_da_resposta(st, corpo.as_ref());
         r.http = st;

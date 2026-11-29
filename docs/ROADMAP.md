@@ -162,7 +162,7 @@ Itens gerais:
   aceitam `producao` e `nt009`).
 
 **NFS-e recebidas pelo ADN (distribuição de DF-e do contribuinte)**, em fases. Consulta só o titular do certificado: o
-que a API entrega sem `cnpjConsulta` nem `cpfConsulta` (as notas e os eventos em que ele figura como emitente, tomador ou
+que a API entrega com `cnpjConsulta` (ou `cpfConsulta`) igual ao documento do próprio certificado (as notas e os eventos em que ele figura como emitente, tomador ou
 intermediário); procuração e outra raiz de CNPJ não entram.
 
 * Biblioteca (feature `sefin`, módulo `nfse::adn`): feita nesta frente. `distribuir`, `sincronizar` e `sincronizar_gravando`,

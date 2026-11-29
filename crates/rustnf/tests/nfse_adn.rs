@@ -28,21 +28,23 @@ fn papel_de(d: &rustnf::nfse::adn::DocAdn) -> PapelTitular {
 // ------------------------------------------------------------------------------------------------ o pedido
 
 #[tokio::test]
-async fn o_pedido_vai_ao_adn_sem_cnpj_de_consulta() {
+async fn o_pedido_vai_ao_adn_com_o_documento_do_proprio_certificado() {
+    // a producao restrita recusa a consulta sem `cnpjConsulta` (REJEICAO sem codigo) e a aceita com o do certificado
     let (c, f) = cliente(vec![nenhum_e2220(), nenhum_e2220()]);
     c.distribuir(41, true).await;
     c.distribuir(7, false).await;
     assert_eq!(
         f.urls(),
         vec![
-            "https://adn.producaorestrita.nfse.gov.br/contribuintes/DFe/41?lote=true",
-            "https://adn.producaorestrita.nfse.gov.br/contribuintes/DFe/7?lote=false",
+            "https://adn.producaorestrita.nfse.gov.br/contribuintes/DFe/41?cnpjConsulta=11222333000181&lote=true",
+            "https://adn.producaorestrita.nfse.gov.br/contribuintes/DFe/7?cnpjConsulta=11222333000181&lote=false",
         ]
     );
+    // nunca outro documento que nao o do titular, nem os dois parametros juntos (E2244)
     assert!(f
         .urls()
         .iter()
-        .all(|u| !u.to_lowercase().contains("consulta=")));
+        .all(|u| u.matches("Consulta=").count() == 1 && u.contains("Consulta=11222333000181&")));
 }
 
 #[test]

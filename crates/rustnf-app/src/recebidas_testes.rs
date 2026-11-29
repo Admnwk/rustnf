@@ -102,7 +102,7 @@ async fn sincroniza_duas_notas_e_um_cancelamento() {
     );
     assert!(s.frase.contains("10:00"), "{}", s.frase);
     assert_eq!(falso.urls().len(), 2);
-    assert!(falso.urls()[0].ends_with("/DFe/0?lote=true"));
+    assert!(falso.urls()[0].ends_with("/DFe/0?cnpjConsulta=11222333000181&lote=true"));
 
     let mes = notas.pasta().join("recebidas").join("2026").join("10");
     assert!(mes.join(format!("{ch_t}-nfse.xml")).is_file());
