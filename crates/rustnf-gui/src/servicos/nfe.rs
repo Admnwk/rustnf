@@ -16,7 +16,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::nfe::montagem::OpcoesQr;
-use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte, TransporteReqwest};
+use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte, TransporteHttps};
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app, Contexto};
 use rustnf_app::notas::nfe::{NotasNfe, Registro};
@@ -96,7 +96,7 @@ impl FabricaNfe for FabricaNfeReal {
         config: &Config,
     ) -> Result<Arc<dyn Transporte>, ErroTela> {
         let ca = app::ler_ca_pem(config).map_err(|e| ErroTela::Rede(frase(&e.to_string())))?;
-        let t = TransporteReqwest::novo(
+        let t = TransporteHttps::novo(
             certificado,
             ca.as_deref(),
             Duration::from_secs(config.nfe.tempo_limite_s),

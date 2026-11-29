@@ -76,7 +76,7 @@ pub fn cliente(
     ambiente: u8,
     algoritmo: Algoritmo,
     tempo_limite: Duration,
-) -> Result<ClienteNfse<rustnf::nfse::sefin::TransporteReqwest>, Erro> {
+) -> Result<ClienteNfse<rustnf::nfse::sefin::TransporteHttps>, Erro> {
     let mut cliente = ClienteNfse::real(certificado, ambiente, None, None, tempo_limite)?;
     cliente.algoritmo = algoritmo;
     Ok(cliente)

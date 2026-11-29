@@ -185,7 +185,10 @@ SHA-256 do arquivo baixado com o `SHA256SUMS.txt` da mesma release (no PowerShel
 ### Compilar
 
 Precisa do Rust estável 1.92 ou mais novo: é a versão mínima que as dependências declaram. O projeto é compilado e
-testado com a versão estável atual.
+testado com a versão estável atual. Precisa também de Perl e de um compilador C (no Windows, o do Visual Studio Build
+Tools): o cliente HTTPS com o certificado usa o OpenSSL, compilado junto com o projeto na primeira vez (alguns minutos),
+para que o executável não dependa de nada instalado. No Linux o Perl já vem no sistema; no Windows, o Strawberry Perl
+serve.
 
 ```
 git clone https://github.com/Admnwk/rustnf

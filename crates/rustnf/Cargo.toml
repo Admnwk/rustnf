@@ -16,13 +16,15 @@ workspace = true
 default = []
 # Gera certificado A1 autoassinado para teste (sem certificado real). Nao use em producao.
 cert_a1_teste = ["dep:x509-cert", "dep:rand"]
-# Cliente HTTP da Sefin Nacional (mTLS, reqwest + rustls).
-sefin = ["dep:reqwest", "dep:tokio", "dep:async-trait"]
+# Cliente HTTP da Sefin Nacional (mTLS com o A1 em memoria pelo OpenSSL embutido, que renegocia o TLS 1.2).
+sefin = ["__mtls"]
+# Interna: o cliente HTTPS com o A1 (src/https.rs), comum ao `sefin` e ao `nfe_sefaz`.
+__mtls = ["dep:openssl", "dep:tokio-openssl", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:webpki-root-certs", "dep:tokio", "dep:async-trait"]
 # NF-e modelo 55: leitura do XML, tabela de cStat e calendario das Notas Tecnicas (sem crate nova).
 nfe = []
-# Cliente dos webservices da SEFAZ para a NF-e modelo 55 (SOAP 1.2, mTLS com o A1, reqwest + rustls): status do
+# Cliente dos webservices da SEFAZ para a NF-e modelo 55 (SOAP 1.2, mTLS com o A1, o mesmo cliente HTTPS do `sefin`): status do
 # servico, autorizacao, retorno do recibo e consulta pela chave. Sem crate nova alem das do `sefin`.
-nfe_sefaz = ["nfe", "dep:reqwest", "dep:tokio", "dep:async-trait"]
+nfe_sefaz = ["nfe", "__mtls"]
 # DANFSe em PDF (NT 008): escreve a pagina direto no PDF; as fontes e o logotipo vao dentro do binario.
 danfse = ["dep:krilla", "dep:skrifa", "dep:qrcode"]
 # DANFE da NF-e modelo 55 em PDF (MOC 7.00, Anexo II): desenhado com o escritor do DANFSe, sem crate nova.
@@ -49,8 +51,15 @@ getrandom = { version = "0.4", features = ["sys_rng"] }
 x509-cert = { version = "0.3", features = ["builder"], optional = true }
 rand = { version = "0.10", optional = true }
 async-trait = { version = "0.1", optional = true }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"], optional = true }
-tokio = { version = "1", features = ["time", "net", "io-util", "sync"], optional = true }
+# OpenSSL compilado dentro do binario (vendored: sem DLL e nada instalado), so' no cliente mTLS: o rustls nao renegocia
+# o TLS 1.2, e a Sefin Nacional e algumas SEFAZ so' pedem o certificado do cliente assim.
+openssl = { version = "0.10", features = ["vendored"], optional = true }
+tokio-openssl = { version = "0.6", optional = true }
+hyper = { version = "1", default-features = false, features = ["client", "http1"], optional = true }
+hyper-util = { version = "0.1", default-features = false, features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+webpki-root-certs = { version = "1", optional = true }
+tokio = { version = "1", features = ["time", "net", "io-util", "sync", "rt"], optional = true }
 krilla = { version = "0.8.2", default-features = false, features = ["raster-images"], optional = true }
 skrifa = { version = "0.42.1", optional = true }
 qrcode = { version = "0.15", default-features = false, optional = true }

@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rustnf::assinatura::cert_a1::Certificado;
-use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte, TransporteReqwest};
+use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte, TransporteHttps};
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
@@ -52,7 +52,7 @@ pub(super) fn cliente_real(
 ) -> Result<ClienteSefaz<TransporteDin>, Erro> {
     let sefaz = nfe::config_sefaz(config)?;
     let ca = nfe::ler_ca_pem(config)?;
-    let transporte = TransporteReqwest::novo(certificado, ca.as_deref(), sefaz.timeout)
+    let transporte = TransporteHttps::novo(certificado, ca.as_deref(), sefaz.timeout)
         .map_err(|_| Erro::recusa("certificado", "o certificado nao serve para TLS"))?;
     Ok(ClienteSefaz::com_transporte(sefaz, dinamico(transporte))?)
 }

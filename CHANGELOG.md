@@ -1,5 +1,21 @@
 # Changelog
 
+## Próxima versão
+
+* **NFS-e e NF-e: a conexão com a Sefin Nacional e com as SEFAZ que pedem o certificado depois do pedido passa a
+  funcionar.** O servidor da Sefin Nacional (produção restrita) e os das SEFAZ de SP, MT e da SVAN só pedem o certificado
+  do cliente por renegociação TLS 1.2, depois que o pedido HTTP chega, e o cliente anterior (`rustls`) não renegocia: a
+  conexão caía como "falha de transporte" ou "a SEFAZ não respondeu agora". O cliente HTTPS com o certificado A1 passa a
+  usar o OpenSSL compilado dentro do binário (sem DLL e sem nada instalado). A chave continua só na memória do processo:
+  não vai para arquivo nem para o repositório de chaves do sistema. TLS 1.3 quando o servidor aceitar, no mínimo 1.2.
+* Proxy: o cliente HTTPS segue `HTTPS_PROXY` (ou `ALL_PROXY`) por túnel CONNECT, com usuário e senha opcionais na URL
+  (autenticação Basic), e `NO_PROXY`. Proxy que pede usuário e senha diz isso na mensagem (HTTP 407).
+* Mensagens de falha de TLS dizem o motivo (servidor não confiável, conexão recusada) e lembram que proxy ou antivírus que
+  abre o HTTPS derruba o certificado do cliente.
+* `nfse::sefin::TransporteReqwest` e `nfe::sefaz::TransporteReqwest` viram `TransporteHttps`; o nome antigo continua
+  como apelido obsoleto.
+* Compilar a partir do fonte passa a pedir Perl e um compilador C (o OpenSSL é compilado junto na primeira vez).
+
 ## 0.8.0 - 2026-11-29
 
 * **NFS-e, o leiaute muda sozinho em 07/12/2026.** O `leiaute` da DPS ganhou o valor `auto`, que passa a ser o padrão: a DPS

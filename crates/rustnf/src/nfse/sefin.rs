@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Cliente do SEFIN Nacional (emissao, consultas e eventos). mTLS com o A1 EM MEMORIA
-//! (`Certificado::identidade_pem` -> `reqwest::Identity`), verificacao do servidor sempre ligada: a cadeia do
-//! SEFIN (AC SERPRO AR46 OV TLS CA 2025 -> GlobalSign Root R46) esta no `webpki-roots`; nao precisa embutir raiz
-//! ICP-Brasil.
+//! (OpenSSL embutido, `crate::https`: o IIS do SEFIN so' pede o certificado do cliente por renegociacao TLS 1.2
+//! depois do pedido), verificacao do servidor sempre ligada: a cadeia do SEFIN (AC SERPRO AR46 OV TLS CA 2025 ->
+//! GlobalSign Root R46) esta nas raizes da Mozilla; nao precisa embutir raiz ICP-Brasil.
 //!
 //! Timeout, queda ou 5xx no `POST /nfse` NAO quer dizer que a nota nao saiu. Aqui a
 //! DPS e' assinada UMA vez; falha de transporte ou E0014 -> `GET /dps/{id}`: achou a chave = `Autorizada` com
 //! `recuperada`; 404 = `Pendente` com o MESMO XML para `reenviar` (o SEFIN deduplica pelo Id); nunca DPS nova.
-//! Transporte por trait (`Transporte`): o teste injeta o falso; `TransporteReqwest` e' o real.
+//! Transporte por trait (`Transporte`): o teste injeta o falso; `TransporteHttps` e' o real.
 
 use std::time::Duration;
 
@@ -49,26 +49,35 @@ pub trait Transporte: Send + Sync {
     ) -> Result<(u16, Vec<u8>), FalhaRede>;
 }
 
-/// reqwest 0.12 + rustls, mTLS com o A1 em memoria, sem redirecionamento (credencial nao segue redirect).
-pub struct TransporteReqwest {
-    cliente: reqwest::Client,
+/// HTTPS com mTLS pelo A1 em memoria (OpenSSL embutido: renegocia o TLS 1.2 quando o servidor pede o certificado
+/// depois do pedido), sem redirecionamento (credencial nao segue redirect), proxy do ambiente (`HTTPS_PROXY`).
+pub struct TransporteHttps {
+    cliente: crate::https::ClienteMtls,
 }
 
-impl TransporteReqwest {
-    /// `ca_pem` = raiz EXTRA de confianca (por exemplo, de um simulador local), somada as do webpki-roots.
+/// Nome antigo de [`TransporteHttps`] (o transporte nao usa mais o `reqwest`).
+#[deprecated(since = "0.9.0", note = "use TransporteHttps")]
+pub type TransporteReqwest = TransporteHttps;
+
+impl TransporteHttps {
+    /// `ca_pem` = raiz EXTRA de confianca (por exemplo, de um simulador local), somada as da Mozilla.
+    ///
+    /// # Errors
+    ///
+    /// Texto para a tela: o certificado nao serve para TLS, a CA extra nao le ou o proxy do ambiente e' invalido.
     pub fn novo(
         cert: &Certificado,
         ca_pem: Option<&[u8]>,
         timeout: Duration,
         ver_aplic: &str,
     ) -> Result<Self, String> {
-        let cliente = crate::https::cliente(cert, ca_pem, &[], timeout, ver_aplic)?;
-        Ok(TransporteReqwest { cliente })
+        let cliente = crate::https::ClienteMtls::novo(cert, ca_pem, &[], timeout, ver_aplic)?;
+        Ok(TransporteHttps { cliente })
     }
 }
 
 #[async_trait]
-impl Transporte for TransporteReqwest {
+impl Transporte for TransporteHttps {
     async fn enviar(
         &self,
         metodo: &str,
@@ -76,25 +85,12 @@ impl Transporte for TransporteReqwest {
         corpo: Option<Vec<u8>>,
         aceita: &str,
     ) -> Result<(u16, Vec<u8>), FalhaRede> {
-        let mut r = if metodo == "POST" {
-            self.cliente.post(url)
-        } else {
-            self.cliente.get(url)
-        };
-        r = r.header("Accept", aceita);
-        if let Some(c) = corpo {
-            r = r.header("Content-Type", "application/json").body(c);
+        let metodo = if metodo == "POST" { "POST" } else { "GET" };
+        let mut cab = vec![("Accept", aceita)];
+        if corpo.is_some() {
+            cab.push(("Content-Type", "application/json"));
         }
-        let resp = r
-            .send()
-            .await
-            .map_err(|e| crate::https::falha_do_envio(&e))?;
-        let st = resp.status().as_u16();
-        let b = resp
-            .bytes()
-            .await
-            .map_err(|e| crate::https::falha_do_corpo(&e))?;
-        Ok((st, b.to_vec()))
+        self.cliente.enviar(metodo, url, &cab, corpo).await
     }
 }
 
@@ -198,7 +194,7 @@ pub struct ClienteNfse<T: Transporte> {
     transporte: T,
 }
 
-impl ClienteNfse<TransporteReqwest> {
+impl ClienteNfse<TransporteHttps> {
     /// Cliente real (`ambiente` 1 producao, 2 producao restrita). `sefin` sobrepoe a base (simulador local).
     pub fn real(
         certificado: Certificado,
@@ -207,7 +203,7 @@ impl ClienteNfse<TransporteReqwest> {
         ca_pem: Option<&[u8]>,
         timeout: Duration,
     ) -> Result<Self, ErroNfse> {
-        let t = TransporteReqwest::novo(&certificado, ca_pem, timeout, "rustnf")
+        let t = TransporteHttps::novo(&certificado, ca_pem, timeout, "rustnf")
             .map_err(|e| ErroNfse::novo("", e))?;
         Self::com_transporte(certificado, ambiente, sefin, t)
     }
