@@ -172,7 +172,8 @@ intermediário); procuração e outra raiz de CNPJ não entram.
   antes do cursor), cancelamento que vale mesmo antes da nota e que acompanha a nota da pasta de emitidas, aviso da
   numeração da DPS usada fora do programa, `rustnf recebidas`, as rotas `/recebidas` e as três ferramentas
   `*_nfse_recebidas`. Testada com transporte falso: nenhuma chamada ao ADN real foi feita.
-* Janela: lista das notas recebidas, com o papel do titular e a manifestação do tomador.
+* Janela: feita nesta frente. Em Notas, "Serviços (recebidas)": a lista com o papel da empresa e a situação, buscar notas novas com a última busca e a espera de uma hora, o aviso da numeração com o botão que ajusta, o detalhe e o DANFSe. Só lê. Testada na janela de teste do GPUI com um ADN de mentira: nenhuma chamada ao ADN real foi feita.
+* Fora do que foi feito: nenhuma manifestação ou evento sobre as notas recebidas (esta entrega só lê) e a leitura de notas reais, que depende do teste real.
 
 **Ideias anotadas (sem data):**
 

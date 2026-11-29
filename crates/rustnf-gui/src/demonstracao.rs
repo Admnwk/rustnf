@@ -15,17 +15,20 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use rustnf::chave_dfe;
+use rustnf::nfse::adn::{CursorAdn, DocAdn, ResultadoAdn};
 use rustnf::nfse::base::esc;
 use rustnf::nfse::leitura::{ler_nfse, Mensagem};
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf::nfse::Dps;
 use rustnf_app::emissao::Emissor;
-use rustnf_app::notas::{Notas, Situacao};
+use rustnf_app::notas::{ErroNotas, Notas, Situacao};
 
 use crate::demonstracao_eventos::{
     agora_iso, nota_recebida, EventoGuardado, PedidoDeEvento, RegistroDeEvento,
 };
-use crate::servicos::{ErroTela, FabricaDeEmissor, Preparo};
+use crate::demonstracao_nfse_recebidas::{sem_adn, AdnDemonstracao};
+
+pub use crate::demonstracao_fabrica::{cancelamento_do_nome, roteiro_do_nome, FabricaDemonstracao};
 
 /// Como o emissor de demonstracao responde a uma chamada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +79,8 @@ pub struct Ensaio {
     /// O documento do emitente da configuracao: com ele a demonstracao ganha uma nota RECEBIDA (de outro emitente, com
     /// este documento como tomador), para clicar em Confirmar e Recusar.
     pub recebida_para: Option<String>,
+    /// O ADN de mentira das NFS-e recebidas (sem ele a demonstracao nao le o ADN).
+    pub adn: Option<AdnDemonstracao>,
 }
 
 /// O que o emissor recebeu em cada chamada (para o teste comparar os reenvios).
@@ -118,6 +123,7 @@ pub struct EmissorDemonstracao {
     autor: String,
     /// A chave da nota recebida da demonstracao, se ha.
     recebida: Option<String>,
+    adn: Option<AdnDemonstracao>,
 }
 
 impl EmissorDemonstracao {
@@ -173,6 +179,7 @@ impl EmissorDemonstracao {
             eventos: Mutex::new(Vec::new()),
             autor,
             recebida,
+            adn: ensaio.adn,
         })
     }
 
@@ -526,6 +533,26 @@ impl Emissor for EmissorDemonstracao {
         self.ambiente
     }
 
+    fn titular(&self) -> String {
+        self.adn
+            .as_ref()
+            .map(AdnDemonstracao::titular)
+            .unwrap_or_default()
+    }
+
+    async fn sincronizar_recebidas(
+        &self,
+        cursor: &mut CursorAdn,
+        max_lotes: usize,
+        gravar: &mut (dyn for<'a, 'b> FnMut(&'a [DocAdn], &'b CursorAdn) -> Result<(), ErroNotas>
+                  + Send),
+    ) -> Result<ResultadoAdn, ErroNotas> {
+        match &self.adn {
+            Some(adn) => adn.sincronizar(cursor, max_lotes, gravar).await,
+            None => Ok(sem_adn()),
+        }
+    }
+
     async fn emitir(&self, dps: &Dps) -> Resultado {
         if let Ok(mut c) = self.chamadas.lock() {
             c.push(Chamada {
@@ -824,53 +851,6 @@ fn so_alnum_maiusculo(texto: &str) -> String {
         .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_uppercase())
         .collect()
-}
-
-/// A fabrica da demonstracao: entrega sempre o mesmo emissor, e diz que nada e' enviado de verdade.
-pub struct FabricaDemonstracao {
-    emissor: Arc<EmissorDemonstracao>,
-}
-
-impl FabricaDemonstracao {
-    /// A fabrica que entrega `emissor`.
-    #[must_use]
-    pub fn nova(emissor: Arc<EmissorDemonstracao>) -> Arc<Self> {
-        Arc::new(Self { emissor })
-    }
-}
-
-impl FabricaDeEmissor for FabricaDemonstracao {
-    fn criar(&self, _preparo: Preparo) -> Result<Arc<dyn Emissor>, ErroTela> {
-        Ok(self.emissor.clone())
-    }
-
-    fn demonstracao(&self) -> bool {
-        true
-    }
-}
-
-/// O roteiro de um dos nomes aceitos por `--resultado`: `autorizada`, `rejeitada` ou `sem-resposta` (a primeira
-/// tentativa fica sem resposta e a segunda recupera a nota).
-#[must_use]
-pub fn roteiro_do_nome(nome: &str) -> Option<Vec<Desfecho>> {
-    match nome {
-        "autorizada" => Some(vec![Desfecho::Autorizada]),
-        "rejeitada" => Some(vec![Desfecho::Rejeitada]),
-        "sem-resposta" => Some(vec![Desfecho::SemResposta, Desfecho::Recuperada]),
-        _ => None,
-    }
-}
-
-/// O roteiro de um dos nomes aceitos por `--cancelamento`: `registrado`, `rejeitado` ou `sem-resposta` (o primeiro
-/// pedido fica sem resposta, e nao foi registrado; o segundo, "Tentar de novo", registra).
-#[must_use]
-pub fn cancelamento_do_nome(nome: &str) -> Option<Vec<Cancelamento>> {
-    match nome {
-        "registrado" => Some(vec![Cancelamento::Registrado]),
-        "rejeitado" => Some(vec![Cancelamento::Rejeitado]),
-        "sem-resposta" => Some(vec![Cancelamento::SemResposta, Cancelamento::Registrado]),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

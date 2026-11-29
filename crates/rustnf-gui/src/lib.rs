@@ -20,9 +20,13 @@ pub mod demonstracao;
 #[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao_eventos;
 #[cfg(any(test, feature = "demonstracao"))]
+pub mod demonstracao_fabrica;
+#[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao_nfce;
 #[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao_nfe;
+#[cfg(any(test, feature = "demonstracao"))]
+pub mod demonstracao_nfse_recebidas;
 #[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao_recebidas;
 pub mod fora;
