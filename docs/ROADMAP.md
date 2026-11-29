@@ -70,7 +70,7 @@
 
 ## Próximo
 
-**Em andamento: NF-e (modelo 55)**, em fases, uma por vez. A NF-e já é enviada pela biblioteca (feature `nfe_sefaz`) e tem aplicação e linha de comando; uma NF-e simples foi autorizada e cancelada na homologação de uma SEFAZ real (29/11/2026); sem data prometida.
+**Em andamento: NF-e (modelo 55)**, em fases, uma por vez. A NF-e já é enviada pela biblioteca (feature `nfe_sefaz`) e tem aplicação e linha de comando; sem nenhuma chamada a SEFAZ real conferida; sem data prometida.
 
 * Base (feature `nfe`): chave de acesso de 44 posições, calendário das Notas Técnicas, leitura do XML autorizado e
   tabela de `cStat`. Feita nesta frente.
