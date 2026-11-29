@@ -90,15 +90,18 @@ pub fn json_do_resultado(r: &Resultado) -> Value {
     v
 }
 
-/// O erro (e o codigo de saida) do resultado: `None` se a nota esta autorizada. Rejeitada, denegada e numero ja usado
-/// sao recusa de regra (saida 3); o que ficou sem resposta ou com o servico parado e' falha de rede (saida 4).
+/// O erro (e o codigo de saida) do resultado: `None` se a nota esta autorizada. Rejeitada, denegada, cancelada e numero ja
+/// usado sao recusa de regra (saida 3); o que ficou sem resposta ou com o servico parado e' falha de rede (saida 4).
 #[must_use]
 pub fn erro_do_resultado(r: &Resultado) -> Option<Erro> {
     match &r.desfecho {
         Desfecho::Autorizada { .. } => None,
-        Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. } | Desfecho::Denegada { .. } => {
-            Some(Erro::recusa("", r.frase.clone()))
-        }
+        // a cancelada (101, 151) e' resposta firme da SEFAZ, como a denegada: nunca "sem resposta" (saida 4 manda consultar
+        // de novo e diz que a nota pode ter sido autorizada)
+        Desfecho::Rejeitada { .. }
+        | Desfecho::NumeroJaUsado { .. }
+        | Desfecho::Denegada { .. }
+        | Desfecho::Cancelada { .. } => Some(Erro::recusa("", r.frase.clone())),
         _ => Some(Erro::Rede(r.frase.clone())),
     }
 }

@@ -25,6 +25,36 @@ fn efetiva_com_notas(pasta: &Path) -> Efetiva {
 }
 
 #[tokio::test]
+async fn a_recusa_da_sefin_diz_cada_codigo_uma_vez_so() {
+    let p = Pasta::nova();
+    let efetiva = efetiva_com_notas(&p.caminho("notas"));
+    let falso = Falso::novo(vec![(
+        "POST",
+        "/nfse".into(),
+        json_resp(
+            400,
+            serde_json::json!({"erros": [
+                {"codigo": "E0207", "descricao": "CPF do tomador nao cadastrado"},
+                {"codigo": "E0310", "descricao": "cTribNac"}
+            ]}),
+        ),
+    )]);
+    let emissor = emissor_falso(falso);
+    let erro = emitir_valor(emissor.as_ref(), pedido_sem_emitente(), &efetiva, None)
+        .await
+        .unwrap_err();
+    assert_eq!(erro.codigo_saida(), 3, "{erro}");
+    let texto = erro.to_string();
+    for codigo in ["E0207", "E0310"] {
+        assert_eq!(
+            texto.matches(codigo).count(),
+            1,
+            "{codigo} repetido: {texto}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn emitir_completa_o_emitente_numera_e_guarda_a_nota() {
     let p = Pasta::nova();
     let pasta = p.caminho("notas");

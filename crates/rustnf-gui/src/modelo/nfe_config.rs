@@ -212,6 +212,24 @@ impl DadosNfe {
 }
 
 /// O texto como a mascara do campo o deixa.
+/// A IE do emitente como se digita: so' digitos (ate 14) ou a palavra `ISENTO` (`TIe` do XSD: `[0-9]{2,14}|ISENTO`).
+/// Letra digitada vale enquanto forma o comeco de "ISENTO", em maiuscula ou minuscula; o resto cai nos digitos.
+fn ie_do_emitente(texto: &str) -> String {
+    let letras: String = texto
+        .chars()
+        .filter(char::is_ascii_alphabetic)
+        .map(|c| c.to_ascii_uppercase())
+        .collect();
+    if !letras.is_empty()
+        && "ISENTO".starts_with(&letras)
+        && !texto.chars().any(|c| c.is_ascii_digit())
+    {
+        letras
+    } else {
+        so_digitos(texto, 14)
+    }
+}
+
 #[must_use]
 pub fn normalizar(c: CampoNfe, texto: &str) -> String {
     match c {
@@ -221,7 +239,7 @@ pub fn normalizar(c: CampoNfe, texto: &str) -> String {
             .map(|c| c.to_ascii_uppercase())
             .take(2)
             .collect(),
-        CampoNfe::Ie => so_digitos(texto, 14),
+        CampoNfe::Ie => ie_do_emitente(texto),
         CampoNfe::Serie => so_digitos(texto, 3),
         CampoNfe::CodMunicipio => so_digitos(texto, 7),
         CampoNfe::Cep => formatar_cep(texto),
@@ -328,8 +346,13 @@ impl FormularioNfe {
                 "Use a sigla de uma UF, em maiúscula (ex.: SP).",
             );
         }
-        if !d.ie.is_empty() && !(2..=14).contains(&d.ie.len()) {
-            erro(CampoNfe::Ie, "A inscrição estadual tem de 2 a 14 dígitos.");
+        let ie_ok = d.ie == "ISENTO"
+            || (d.ie.bytes().all(|b| b.is_ascii_digit()) && (2..=14).contains(&d.ie.len()));
+        if !d.ie.is_empty() && !ie_ok {
+            erro(
+                CampoNfe::Ie,
+                "A inscrição estadual tem de 2 a 14 dígitos; sem inscrição, escreva ISENTO.",
+            );
         }
         if d.serie.is_empty() {
             erro(CampoNfe::Serie, "Informe a série (de 0 a 999).");
@@ -521,6 +544,29 @@ mod testes {
             assert!(e.contains_key(&c), "{c:?}: {e:?}");
         }
         assert!(f.alterado());
+    }
+
+    #[test]
+    fn a_ie_aceita_isento_digitado_letra_a_letra_e_grava_como_a_config_aceita() {
+        let mut f = FormularioNfe::de_config(&config());
+        for (digitado, fica) in [
+            ("i", "I"),
+            ("ise", "ISE"),
+            ("Isento", "ISENTO"),
+            (" ISENTO ", "ISENTO"),
+        ] {
+            assert_eq!(f.definir(CampoNfe::Ie, digitado), fica);
+        }
+        assert!(f.erros().is_empty(), "{:?}", f.erros());
+        let mut c = config();
+        f.aplicar(&mut c);
+        assert_eq!(c.nfe.ie, "ISENTO");
+        assert_eq!(c.validar(), Ok(()));
+        // palavra pela metade nao grava; letra que nao forma ISENTO cai nos digitos
+        f.definir(CampoNfe::Ie, "ISEN");
+        assert!(f.erros().contains_key(&CampoNfe::Ie));
+        assert_eq!(f.definir(CampoNfe::Ie, "ISENTA"), "");
+        assert_eq!(f.definir(CampoNfe::Ie, "IE 123"), "123");
     }
 
     #[test]
