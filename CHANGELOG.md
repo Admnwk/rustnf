@@ -2,6 +2,20 @@
 
 ## Próxima versão
 
+* **Interface: as NFS-e recebidas na janela.** Em Notas, a opção **Serviços (recebidas)** (lembrada como as outras) lista as
+  notas de serviço que o ADN guarda em nome da empresa, com a data e a competência, a outra parte, o valor, o papel
+  (Contratado, Em seu nome, Intermediário) e a situação (autorizada, cancelada, substituída), a busca por nome, documento,
+  número e chave e o filtro por papel. **Buscar notas novas** diz em palavras o que veio (notas novas, nada novo, a espera com o
+  horário, certificado recusado, recusa do ADN, sem resposta, documento que não abriu e ficou em `outros`) e, durante a espera
+  de uma hora, desliga o botão e mostra até que horas; a tela mostra a última busca. O **aviso da numeração** (DPS emitida em
+  seu nome por outro sistema com número igual ou maior que o próximo) vem antes de tudo, com o que fazer e o botão "Continuar do
+  número N", que pergunta e ajusta a numeração. O detalhe e o **DANFSe** (com a marca de cancelada ou de substituída) usam as
+  mesmas peças do detalhe da NFS-e emitida. Os rótulos do seletor de Notas ficam mais curtos ("NF-e (mercadoria)", "NFC-e (cupom)") para as cinco opções caberem na linha. O cabeçalho das colunas, o "lendo a pasta", a linha da última busca, o painel do
+  detalhe e o aviso com botão agora são peças compartilhadas com as NF-e recebidas (nada mudou na tela delas). A aplicação
+  ganha `recebidas::numeracao_fora` (o aviso da numeração lido da pasta, sem sincronizar). A demonstração ganha o ADN de
+  mentira (`--nfse-recebidas normal|espera|vazio`): o cliente real da biblioteca sobre um transporte falso. Só lê: nenhum
+  evento é registrado. Nenhuma chamada ao ADN real foi feita.
+
 * **NFS-e recebidas: `rustnf recebidas`, a API HTTP e o MCP.** A camada de aplicação (`rustnf_app::recebidas`) sincroniza a
   fila do titular do certificado e guarda, na pasta `recebidas/` da pasta de notas (separada das emitidas), cada NFS-e e cada
   evento em `<AAAA>/<MM>/`, o que não tem chave válida ou não abriu em `outros/`, o índice e o cursor. Os documentos e o
