@@ -39,6 +39,8 @@ pub mod pedido;
 pub mod segredo;
 
 #[cfg(test)]
+mod testes_adn;
+#[cfg(test)]
 mod testes_comuns;
 #[cfg(test)]
 mod testes_eventos;

@@ -6,6 +6,7 @@
 //! transporte. A idempotencia (resposta perdida, 5xx, E0014) e' do cliente da biblioteca.
 
 use async_trait::async_trait;
+use rustnf::nfse::adn::{CursorAdn, DesfechoAdn, DocAdn, ResultadoAdn};
 use rustnf::nfse::eventos::{self, TIPOS};
 use rustnf::nfse::leitura::{ler_evento, Mensagem};
 use rustnf::nfse::sefin::{ClienteNfse, Resultado, Status, Transporte};
@@ -13,6 +14,7 @@ use rustnf::nfse::Dps;
 use serde_json::{json, Value};
 
 use crate::erro::Erro;
+use crate::notas::ErroNotas;
 use crate::nucleo;
 
 /// Quem fala com a Sefin Nacional.
@@ -43,6 +45,47 @@ pub trait Emissor: Send + Sync {
         motivo: &str,
         justificativa: &str,
     ) -> Resultado;
+
+    /// O documento (CNPJ ou, na falta, CPF) do titular do certificado: de quem e' a distribuicao das NFS-e recebidas.
+    /// Vazio se este emissor nao tem certificado.
+    fn titular(&self) -> String {
+        String::new()
+    }
+
+    /// Le do ADN as NFS-e e os eventos em que o titular do certificado figura (so' le: nenhum evento e' registrado),
+    /// a partir do `cursor`, e chama `gravar(documentos, cursor_novo)` a cada lote, a cada lacuna fechada e no "nenhum
+    /// documento" (para a espera ficar gravada). O `cursor` so' anda para o lote que o `gravar` aceitou; erro do `gravar`
+    /// para tudo e sai por aqui. A regra do cursor e' da biblioteca (`ClienteNfse::sincronizar_gravando`).
+    ///
+    /// O padrao e' dizer que este emissor nao le o ADN (o emissor de demonstracao, por exemplo): nada sai e o cursor nao
+    /// mexe.
+    ///
+    /// # Errors
+    ///
+    /// O erro do `gravar`.
+    async fn sincronizar_recebidas(
+        &self,
+        cursor: &mut CursorAdn,
+        max_lotes: usize,
+        gravar: &mut (dyn for<'a, 'b> FnMut(&'a [DocAdn], &'b CursorAdn) -> Result<(), ErroNotas>
+                  + Send),
+    ) -> Result<ResultadoAdn, ErroNotas> {
+        let _ = (cursor, max_lotes, gravar);
+        Ok(ResultadoAdn {
+            desfecho: DesfechoAdn::Indisponivel,
+            documentos: Vec::new(),
+            frase: "Este emissor nao le as NFS-e recebidas do ADN: nada foi consultado.".into(),
+            http: 0,
+            erros: Vec::new(),
+            alertas: Vec::new(),
+            tipo_consulta: String::new(),
+            lotes: 0,
+            repetidos: Vec::new(),
+            irrecuperaveis: Vec::new(),
+            ha_mais: false,
+            detalhe: String::new(),
+        })
+    }
 }
 
 #[async_trait]
@@ -83,6 +126,27 @@ impl<T: Transporte + 'static> Emissor for ClienteNfse<T> {
         justificativa: &str,
     ) -> Resultado {
         self.registrar(tipo, chave, motivo, justificativa).await
+    }
+
+    fn titular(&self) -> String {
+        if self.certificado.cnpj.is_empty() {
+            self.certificado.cpf.clone()
+        } else {
+            self.certificado.cnpj.clone()
+        }
+    }
+
+    async fn sincronizar_recebidas(
+        &self,
+        cursor: &mut CursorAdn,
+        max_lotes: usize,
+        gravar: &mut (dyn for<'a, 'b> FnMut(&'a [DocAdn], &'b CursorAdn) -> Result<(), ErroNotas>
+                  + Send),
+    ) -> Result<ResultadoAdn, ErroNotas> {
+        self.sincronizar_gravando(cursor, max_lotes, |docs: &[DocAdn], novo: &CursorAdn| {
+            gravar(docs, novo)
+        })
+        .await
     }
 }
 
