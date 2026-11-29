@@ -228,14 +228,61 @@ fn serie_normal(serie: &str) -> Option<u32> {
     serie.trim().parse().ok()
 }
 
-/// O aviso da numeracao: as notas do titular como emitente, que a pasta de emitidas nao tem, de DPS da serie do
-/// `[emitente]` e de numero que alcanca o proximo da pasta. Sai UM aviso, o da DPS de maior numero. Vem do indice inteiro (nao so'
-/// do lote): vale ate a pessoa ajustar a numeracao, mesmo que a nota tenha chegado numa sincronizacao anterior.
-fn aviso_de_numeracao(
+/// A numeracao de DPS usada FORA do programa: as notas do titular como emitente, que a pasta de emitidas nao tem, de DPS
+/// da serie do `[emitente]` e de numero que alcanca o proximo da pasta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NumeracaoFora {
+    /// A serie da DPS (sem zeros a esquerda).
+    pub serie: u32,
+    /// O maior numero de DPS usado fora do programa.
+    pub maior: u64,
+    /// Quantas notas assim ha.
+    pub quantas: usize,
+}
+
+impl NumeracaoFora {
+    /// O numero que a proxima DPS da serie deve ter para nao repetir um usado fora: o seguinte ao maior.
+    #[must_use]
+    pub fn proximo(&self) -> u64 {
+        self.maior + 1
+    }
+
+    /// O aviso em palavras, com o comando que ajusta a numeracao.
+    #[must_use]
+    pub fn aviso(&self) -> String {
+        let mais = if self.quantas > 1 {
+            format!(
+                " (ha {} notas assim; esta e' a de maior numero)",
+                self.quantas
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "a DPS serie {} numero {} foi usada fora do rustnf{mais}: a proxima emissao pode ser recusada por numero ja usado (E0014); ajuste a numeracao com `rustnf notas numero --serie {} --proximo {}`",
+            self.serie,
+            self.maior,
+            self.serie,
+            self.proximo()
+        )
+    }
+}
+
+/// A numeracao usada fora do programa, ou `None` se nao ha nota assim. Vem do indice inteiro (nao so' do ultimo lote): vale
+/// ate a pessoa ajustar a numeracao, mesmo que a nota tenha chegado numa sincronizacao anterior. So' le a pasta.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] se o indice esta ilegivel.
+pub fn numeracao_fora(notas: &Notas, emitente: &Emitente) -> Result<Option<NumeracaoFora>, Erro> {
+    numeracao_da_pasta(&PastaRecebidas::abrir(notas)?, notas, emitente)
+}
+
+fn numeracao_da_pasta(
     pasta: &PastaRecebidas,
     notas: &Notas,
     emitente: &Emitente,
-) -> Result<Option<String>, Erro> {
+) -> Result<Option<NumeracaoFora>, Erro> {
     let serie = Some(emitente.serie.trim())
         .filter(|s| !s.is_empty())
         .unwrap_or("1");
@@ -264,18 +311,11 @@ fn aviso_de_numeracao(
             maior = maior.max(numero);
         }
     }
-    if quantas == 0 {
-        return Ok(None);
-    }
-    let mais = if quantas > 1 {
-        format!(" (ha {quantas} notas assim; esta e' a de maior numero)")
-    } else {
-        String::new()
-    };
-    Ok(Some(format!(
-        "a DPS serie {normal} numero {maior} foi usada fora do rustnf{mais}: a proxima emissao pode ser recusada por numero ja usado (E0014); ajuste a numeracao com `rustnf notas numero --serie {normal} --proximo {}`",
-        maior + 1
-    )))
+    Ok((quantas > 0).then_some(NumeracaoFora {
+        serie: normal,
+        maior,
+        quantas,
+    }))
 }
 
 /// Baixa o que ha de novo: do ultimo NSU ate o fim da fila (ou `lotes` lotes), respeitando a espera de uma hora. SO' LE: nenhum
@@ -318,7 +358,8 @@ pub async fn sincronizar(
     }
     .map(em_brasilia);
     Ok(Sincronizada {
-        avisos: aviso_de_numeracao(&pasta, notas, emitente)?
+        avisos: numeracao_da_pasta(&pasta, notas, emitente)?
+            .map(|n| n.aviso())
             .into_iter()
             .collect(),
         crus: r.crus(),

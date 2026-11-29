@@ -175,6 +175,7 @@ pub(super) fn cenario_de_eventos(
             evento: evento.to_vec(),
             pasta: Some(pasta.caminho().join("notas")),
             recebida_para: recebida.then(|| CNPJ.to_string()),
+            adn: None,
         },
         Duration::from_millis(120),
     );

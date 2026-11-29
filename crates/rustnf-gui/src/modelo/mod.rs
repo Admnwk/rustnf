@@ -46,6 +46,8 @@ pub mod nfe_recebidas;
 pub mod nfe_recebidas_manifestar;
 pub mod nfe_recebidas_resultados;
 pub mod nfe_resultados;
+pub mod nfse_recebidas;
+pub mod nfse_recebidas_resultados;
 pub mod nota;
 pub mod passos;
 pub mod pedido;
