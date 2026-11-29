@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.9.0 - 2026-11-29
 
 * **NFS-e e NF-e: a conexão com a Sefin Nacional e com as SEFAZ que pedem o certificado depois do pedido passa a
   funcionar.** O servidor da Sefin Nacional (produção restrita) e os das SEFAZ de SP, MT e da SVAN só pedem o certificado
@@ -8,6 +8,15 @@
   conexão caía como "falha de transporte" ou "a SEFAZ não respondeu agora". O cliente HTTPS com o certificado A1 passa a
   usar o OpenSSL compilado dentro do binário (sem DLL e sem nada instalado). A chave continua só na memória do processo:
   não vai para arquivo nem para o repositório de chaves do sistema. TLS 1.3 quando o servidor aceitar, no mínimo 1.2.
+* **NFS-e: a consulta do evento e a conferência de nota cancelada leem a resposta que a Sefin devolve.** O `GET
+  /nfse/{chave}/eventos/{tipo}/{sequência}` traz o evento numa lista `eventos`, com o XML em `arquivoXml` (GZip e Base64
+  dentro de mais um Base64), e não em `eventoXmlGZipB64`: a consulta do evento falhava com "HTTP 200" e a nota
+  cancelada não aparecia como cancelada. A forma antiga continua aceita.
+* Primeiro teste com certificado A1 real (ICP-Brasil), sem efeito fiscal: NFS-e autorizada, cancelada e com o evento
+  consultado na produção restrita da Sefin Nacional; NF-e autorizada, cancelada e consultada na homologação de uma SEFAZ;
+  status do serviço na homologação de oito UF. A seção Estado do README diz o que ficou provado e o que não.
+* O certificado do cliente recusado pelo servidor no TLS 1.3 (o alerta chega depois do handshake) passa a ser dito como
+  tal, e não como "falha de transporte". `http://` continua aceito só para `127.0.0.1` e `localhost` (simulador local).
 * Proxy: o cliente HTTPS segue `HTTPS_PROXY` (ou `ALL_PROXY`) por túnel CONNECT, com usuário e senha opcionais na URL
   (autenticação Basic), e `NO_PROXY`. Proxy que pede usuário e senha diz isso na mensagem (HTTP 407).
 * Mensagens de falha de TLS dizem o motivo (servidor não confiável, conexão recusada) e lembram que proxy ou antivírus que

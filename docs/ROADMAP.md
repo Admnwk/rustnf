@@ -70,7 +70,7 @@
 
 ## Próximo
 
-**Em andamento: NF-e (modelo 55)**, em fases, uma por vez. A NF-e já é enviada pela biblioteca (feature `nfe_sefaz`) e tem aplicação e linha de comando; sem nenhuma chamada a SEFAZ real conferida; sem data prometida.
+**Em andamento: NF-e (modelo 55)**, em fases, uma por vez. A NF-e já é enviada pela biblioteca (feature `nfe_sefaz`) e tem aplicação e linha de comando; uma NF-e simples foi autorizada e cancelada na homologação de uma SEFAZ real (29/11/2026); sem data prometida.
 
 * Base (feature `nfe`): chave de acesso de 44 posições, calendário das Notas Técnicas, leitura do XML autorizado e
   tabela de `cStat`. Feita nesta frente.
@@ -174,6 +174,12 @@ Itens gerais:
 10. Calendário fiscal no CI: um aviso automático (issue) antes de cada data de vigência que o código conhece e das trocas de
     leiaute anunciadas, para nenhuma virada passar despercebida.
 11. Sonda de alcance das SEFAZ e da Sefin sem certificado (DNS e TLS), para conferir a tabela de endereços antes do teste real.
+12. Certificado instalado no Windows (Schannel), como opção ao lado do arquivo `.pfx`: muita gente já guarda o A1 no
+    repositório de certificados do Windows e prefere escolher por ali. O cliente HTTPS padrão continua o OpenSSL embutido,
+    com a chave só na memória. No Schannel a chave precisa estar no repositório de chaves do Windows (ele não aceita chave
+    só em memória): para o certificado que já está instalado, nada muda; para o `.pfx` importado só para a conexão, a
+    importação tem de ser apagada ao terminar, e o que sobra se o programa cair tem de ser limpo na abertura seguinte.
+    A renegociação TLS 1.2 que a Sefin e algumas SEFAZ pedem é feita pelo próprio Schannel.
 
 ## Fora da v1
 
