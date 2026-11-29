@@ -12,6 +12,9 @@
   /nfse/{chave}/eventos/{tipo}/{sequência}` traz o evento numa lista `eventos`, com o XML em `arquivoXml` (GZip e Base64
   dentro de mais um Base64), e não em `eventoXmlGZipB64`: a consulta do evento falhava com "HTTP 200" e a nota
   cancelada não aparecia como cancelada. A forma antiga continua aceita.
+* Primeiro teste com certificado A1 real (ICP-Brasil), sem efeito fiscal: NFS-e autorizada, cancelada e com o evento
+  consultado na produção restrita da Sefin Nacional; NF-e autorizada, cancelada e consultada na homologação de uma SEFAZ;
+  status do serviço na homologação de oito UF. A seção Estado do README diz o que ficou provado e o que não.
 * O certificado do cliente recusado pelo servidor no TLS 1.3 (o alerta chega depois do handshake) passa a ser dito como
   tal, e não como "falha de transporte". `http://` continua aceito só para `127.0.0.1` e `localhost` (simulador local).
 * Proxy: o cliente HTTPS segue `HTTPS_PROXY` (ou `ALL_PROXY`) por túnel CONNECT, com usuário e senha opcionais na URL
