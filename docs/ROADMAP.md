@@ -161,6 +161,17 @@ Itens gerais:
 * a interface de desktop deixar fixar o leiaute (hoje ela usa sempre o `auto`; a biblioteca, a linha de comando, a API e o MCP
   aceitam `producao` e `nt009`).
 
+**NFS-e recebidas pelo ADN (distribuição de DF-e do contribuinte)**, em fases. Consulta só o titular do certificado: o
+que a API entrega sem `cnpjConsulta` nem `cpfConsulta` (as notas e os eventos em que ele figura como emitente, tomador ou
+intermediário); procuração e outra raiz de CNPJ não entram.
+
+* Biblioteca (feature `sefin`, módulo `nfse::adn`): feita nesta frente. `distribuir`, `sincronizar` e `sincronizar_gravando`,
+  com o cursor que a aplicação persiste (último NSU, espera de uma hora, lacunas), o papel do titular em cada nota e o
+  documento que não abre devolvido cru. Testada com transporte falso: nenhuma chamada ao ADN real foi feita.
+* Aplicação, linha de comando, API HTTP e MCP: guardar os documentos e o cursor na mesma gravação, e as notas recebidas na pasta
+  de notas.
+* Janela: lista das notas recebidas, com o papel do titular e a manifestação do tomador.
+
 **Ideias anotadas (sem data):**
 
 7. Parâmetros municipais pelas APIs de Parâmetros Municipais do sistema nacional: convênio do município, alíquota e regras de retenção do ISSQN, e os
@@ -182,8 +193,8 @@ Itens gerais:
 
 ## Fora da v1
 
-* Rotas do ADN (distribuição de DF-e da NFS-e): o cliente cobre só a Sefin Nacional (os parâmetros municipais estão nas
-  ideias, item 7);
+* Rotas municipais do ADN (distribuição de DF-e para o município) e a consulta de outro contribuinte, por procuração ou por
+  outra raiz de CNPJ: o cliente consulta só o titular do certificado (os parâmetros municipais estão nas ideias, item 7);
 * NFS-e municipal (ABRASF) e CT-e; o cálculo do IBS/CBS de
   mercadoria entra com a montagem do modelo 55;
 * assinatura ICP de PDF;
