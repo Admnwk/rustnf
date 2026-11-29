@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.8.0 - 2026-11-29
 
 * **NFS-e, o leiaute muda sozinho em 07/12/2026.** O `leiaute` da DPS ganhou o valor `auto`, que passa a ser o padrão: a DPS
   sai no leiaute que o ambiente recebe no dia da montagem, o `nt009` (Releases 1 e 2 da NT 009) na produção restrita desde
