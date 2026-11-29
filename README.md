@@ -413,6 +413,25 @@ ambiente: restrita
   não respondeu ou recusou o certificado.
 
 As duas aceitam `--pfx`, `--senha-env`, `--senha-stdin` e `--json`, com as mesmas regras de
+[Emitir, consultar e cancelar](#emitir-consultar-e-cancelar).
+
+### Rede com proxy ou firewall
+
+A conexão com a Sefin Nacional e com as SEFAZ leva o certificado do cliente (TLS mútuo) e usa o OpenSSL que vem dentro
+do executável: não depende de nada instalado. A chave do certificado fica só na memória do programa.
+
+* **Firewall:** basta a saída TCP 443 para os endereços da Sefin e das SEFAZ (a tabela da NF-e está em
+  `crates/rustnf/dados/nfe_ws.json`).
+* **Proxy:** `HTTPS_PROXY` (ou `ALL_PROXY`) com `http://host:porta`, ou `http://usuario:senha@host:porta` quando o proxy
+  pede autenticação (Basic; caractere especial na senha vai em `%XX`). `NO_PROXY` lista o que vai direto, separado por
+  vírgula (`*` = tudo; `exemplo.gov.br` vale também para os subdomínios). O TLS vai por dentro do túnel `CONNECT`, de
+  ponta a ponta. Proxy que só aceita NTLM ou Kerberos não é atendido: peça a liberação dos endereços fiscais.
+* **Proxy ou antivírus que abre o HTTPS** (inspeção SSL, "verificar conexões seguras"): derruba o certificado do cliente,
+  em qualquer emissor. Ponha os endereços da Sefin e das SEFAZ na exceção. A mensagem de erro lembra disso quando a
+  falha é de TLS.
+* A Sefin Nacional e algumas SEFAZ só pedem o certificado depois do pedido, por renegociação TLS 1.2; o cliente faz isso
+  sozinho. TLS 1.3 é usado quando o servidor aceitar.
+
 ### Consultar a DPS, eventos e a situação das notas
 
 Mesmas opções de certificado, senha e ambiente de `emitir`, `consultar` e `cancelar`; `--json` onde há saída em texto.
