@@ -47,6 +47,8 @@ mod detalhe;
 
 use busca::Etapa;
 
+/// A largura da coluna da data: cabe "DD/MM/AAAA" e "comp. MM/AAAA" sem quebrar.
+const LARGURA_DA_DATA: f32 = 104.0;
 /// A largura da coluna do selo da situacao: cabe o rotulo mais largo ("Substituída") com folga.
 const LARGURA_DO_SELO_DA_SITUACAO: f32 = 104.0;
 /// A largura da coluna do selo do papel: cabe "Intermediário" com folga.
@@ -351,14 +353,15 @@ impl TelaNfseRecebidas {
             .when(!(escolhida || em_foco), |d| d.hover(move |s| s.bg(hover)))
             .child(
                 v_flex()
-                    .w(px(84.))
+                    .w(px(LARGURA_DA_DATA))
                     .flex_shrink_0()
                     .child(div().text_sm().child(l.data.clone()))
                     .child(
                         div()
                             .text_xs()
+                            .whitespace_nowrap()
                             .text_color(muted)
-                            .child(format!("compet. {}", l.competencia)),
+                            .child(format!("comp. {}", l.competencia)),
                     ),
             )
             .child(
@@ -404,7 +407,7 @@ impl TelaNfseRecebidas {
         cabecalho_de_colunas(
             "nfse-recebidas-cabecalho-da-lista",
             &[
-                ("Data", Some(84.), false),
+                ("Data", Some(LARGURA_DA_DATA), false),
                 ("Prestador ou cliente", None, false),
                 ("Valor", Some(104.), true),
                 ("Seu papel", Some(LARGURA_DO_SELO_DO_PAPEL), true),
@@ -611,20 +614,22 @@ impl TelaNfseRecebidas {
             cx,
         );
         v_flex()
+            .id("nfse-recebidas-coluna")
             .size_full()
+            .overflow_y_scroll()
             .gap_3()
             .px_6()
             .py_4()
             .child(cabecalho(
                 "Serviços (recebidas)",
-                "As notas de serviço que o Ambiente Nacional guarda em nome da sua empresa, da mais recente para a mais antiga: as que você contratou, as emitidas por outro sistema e as de que você é intermediário. Aqui só se lê; nada é enviado a partir desta tela. Enter abre o detalhe.",
+                "As notas de serviço que o Ambiente Nacional guarda em nome da sua empresa. Só leitura: nada é enviado daqui.",
                 cx,
             ))
             .children(numeracao)
             .child(self.barra(cx))
             .child(fila)
             .children(avisos)
-            .child(div().flex_1().min_h_0().child(corpo))
+            .child(div().flex_1().flex_shrink_0().min_h(px(360.)).child(corpo))
             .into_any_element()
     }
 

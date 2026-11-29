@@ -137,9 +137,21 @@ pub(super) fn aviso_com_botao(
                 .flex_1()
                 .min_w_0()
                 .gap_1()
-                .child(div().font_semibold().child(titulo.to_string()))
-                .child(div().child(texto.to_string()))
-                .children(botao.map(|b| h_flex().pt_1().child(b))),
+                .child(
+                    h_flex()
+                        .gap_3()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .font_semibold()
+                                .child(titulo.to_string()),
+                        )
+                        .children(botao),
+                )
+                .child(div().child(texto.to_string())),
         )
         .into_any_element()
 }

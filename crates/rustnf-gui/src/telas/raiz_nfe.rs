@@ -317,7 +317,7 @@ impl Raiz {
             .single()
             .children(opcoes.iter().enumerate().map(|(i, e)| {
                 Toggle::new(SharedString::from(format!("notas-documento-{i}")))
-                    .label(e.rotulo())
+                    .label(e.rotulo_do_seletor())
                     .checked(atual == *e)
             }))
             .on_click(cx.listener(move |this, estados: &Vec<bool>, _, cx| {
