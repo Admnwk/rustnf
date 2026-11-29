@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.10.0 - 2026-11-29
 
 * **Interface: as NFS-e recebidas na janela.** Em Notas, a opção **Serviços (recebidas)** (lembrada como as outras) lista as
   notas de serviço que o ADN guarda em nome da empresa, com a data e a competência, a outra parte, o valor, o papel
@@ -14,7 +14,7 @@
   detalhe e o aviso com botão agora são peças compartilhadas com as NF-e recebidas (nada mudou na tela delas). A aplicação
   ganha `recebidas::numeracao_fora` (o aviso da numeração lido da pasta, sem sincronizar). A demonstração ganha o ADN de
   mentira (`--nfse-recebidas normal|espera|vazio`): o cliente real da biblioteca sobre um transporte falso. Só lê: nenhum
-  evento é registrado. Nenhuma chamada ao ADN real foi feita.
+  evento é registrado.
 
 * **NFS-e recebidas: `rustnf recebidas`, a API HTTP e o MCP.** A camada de aplicação (`rustnf_app::recebidas`) sincroniza a
   fila do titular do certificado e guarda, na pasta `recebidas/` da pasta de notas (separada das emitidas), cada NFS-e e cada
@@ -28,8 +28,7 @@
   competência e texto), `POST /recebidas/sincronizar`, `GET /recebidas`, `GET /recebidas/{chave}` e `GET /recebidas/cursor`
   (só com `--permitir-emissao` e o Bearer) e as ferramentas `sincronizar_nfse_recebidas`, `listar_nfse_recebidas` e
   `mostrar_nfse_recebida` do MCP. Só lê: nenhum evento é registrado no ADN. O trait `Emissor` ganha `titular` e
-  `sincronizar_recebidas` (com implementação padrão que diz que o emissor não lê o ADN). Testada com transporte falso;
-  nenhuma chamada ao ADN real foi feita.
+  `sincronizar_recebidas` (com implementação padrão que diz que o emissor não lê o ADN).
 * **NFS-e recebidas: a biblioteca lê a distribuição de DF-e do ADN (rota dos contribuintes).** Novo módulo `nfse::adn`
   (feature `sefin`): `ClienteNfse::distribuir` pede um lote, `sincronizar` lê a fila do titular do certificado a partir de
   um cursor que a aplicação guarda (`CursorAdn`: último NSU, espera de uma hora depois do "nenhum documento" e lacunas), e
@@ -37,14 +36,13 @@
   Base64, simples ou duplo, com limite de tamanho) e lido como NFS-e, com o papel do titular (emitente, tomador ou
   intermediário), ou como evento; o que não abre ou não lê volta cru, nunca descartado. O que o cursor já cobria não é
   entregue de novo, buraco no meio do lote vira lacuna buscada pelo NSU exato, e rejeição, certificado recusado e falha de
-  rede não mexem no cursor. Só o titular do certificado é consultado (`cnpjConsulta` com o documento do próprio certificado, sem procuração). Testada com
-  transporte falso; nenhuma chamada ao ADN real foi feita. `ClienteNfse` ganha `adn` (a base, `com_adn` para um simulador
+  rede não mexem no cursor. Só o titular do certificado é consultado (`cnpjConsulta` com o documento do próprio certificado, sem procuração). `ClienteNfse` ganha `adn` (a base, `com_adn` para um simulador
   local) e `relogio`; `Nfse` ganha `intermediario_documento`.
 * **NF-e: a consulta de uma nota cancelada sai com o código 3, e não 4.** A resposta "cancelada" (cStat 101 ou 151) caía
   no "sem resposta da SEFAZ", que diz que a nota pode ter sido autorizada e manda consultar de novo. Agora é uma
   resposta firme, como a denegada; a pasta de notas continua sendo posta em dia.
 * **NFS-e: a consulta pela chave diz quando a nota está cancelada.** A Sefin devolve a nota cancelada como achada (o XML
-  não muda): `rustnf consultar --chave`, a API HTTP e o MCP passam a conferir o evento de cancelamento (101101) e o JSON
+  não muda): `rustnf consultar --chave`, a API HTTP e o MCP passam a conferir o evento de cancelamento (101101 e o de substituição, 105102) e o JSON
   ganha `cancelada` (`true`, `false` ou `null` quando não deu para saber); na cancelada, a frase diz isso.
 * NF-e e NFC-e: a inscrição estadual do emitente aceita `ISENTO`, como o esquema da NF-e (`TIe`), na configuração e na
   tela de Configurações (letra a letra). O EPEC continua pedindo a inscrição em dígitos.
