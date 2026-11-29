@@ -9,6 +9,7 @@ pub mod auth;
 pub mod nfce;
 pub mod nfe;
 pub mod nfe_recebidas;
+pub mod recebidas;
 mod rotas;
 mod rotas_nfce;
 mod rotas_nfe;
@@ -294,6 +295,10 @@ pub fn roteador(estado: Estado) -> Router {
                 post(rotas_nfe::recebidas_manifestar),
             )
             .route("/nfe/{chave}", get(rotas_nfe::consultar))
+            .route("/recebidas", get(recebidas::listar))
+            .route("/recebidas/cursor", get(recebidas::cursor))
+            .route("/recebidas/sincronizar", post(recebidas::sincronizar))
+            .route("/recebidas/{chave}", get(recebidas::mostrar))
             .route("/nfce/emitir", post(rotas_nfce::emitir))
             .route("/nfce/cancelar", post(rotas_nfce::cancelar))
             .route("/nfce/status", get(rotas_nfce::status))
@@ -331,6 +336,8 @@ fn rota_para_log(caminho: &str) -> &str {
         "/nfse/{chave}"
     } else if rotas_nfe::e_consulta_de_nota(caminho) {
         "/nfe/{chave}"
+    } else if recebidas::e_consulta_de_nota(caminho) {
+        "/recebidas/{chave}"
     } else if rotas_nfce::e_consulta_de_nota(caminho) {
         "/nfce/{chave}"
     } else if caminho.starts_with("/dps/") && !matches!(caminho, "/dps/conferir" | "/dps/montar") {
@@ -474,6 +481,12 @@ mod testes {
             "/nfce/{chave}"
         );
         assert_eq!(rota_para_log("/nfce/status"), "/nfce/status");
+        assert_eq!(
+            rota_para_log("/recebidas/35503082211222333000181000000000004226100000000010"),
+            "/recebidas/{chave}"
+        );
+        assert_eq!(rota_para_log("/recebidas/cursor"), "/recebidas/cursor");
+        assert_eq!(rota_para_log("/recebidas"), "/recebidas");
         assert_eq!(rota_para_log("/nfe/status"), "/nfe/status");
         assert_eq!(
             rota_para_log("/nfe/pendentes/retomar"),

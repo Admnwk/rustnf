@@ -5,6 +5,7 @@
 //! Ajudantes dos testes de integracao: contratos da biblioteca, transporte falso da Sefin e roteador em memoria.
 #![allow(dead_code, unreachable_pub)]
 
+pub mod adn_falso;
 pub mod dfe_falso;
 pub mod nfce_falso;
 pub mod nfe_falso;

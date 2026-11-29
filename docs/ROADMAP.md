@@ -168,8 +168,10 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 * Biblioteca (feature `sefin`, módulo `nfse::adn`): feita nesta frente. `distribuir`, `sincronizar` e `sincronizar_gravando`,
   com o cursor que a aplicação persiste (último NSU, espera de uma hora, lacunas), o papel do titular em cada nota e o
   documento que não abre devolvido cru. Testada com transporte falso: nenhuma chamada ao ADN real foi feita.
-* Aplicação, linha de comando, API HTTP e MCP: guardar os documentos e o cursor na mesma gravação, e as notas recebidas na pasta
-  de notas.
+* Aplicação, linha de comando, API HTTP e MCP: feita nesta frente. Pasta `recebidas/` na pasta de notas (documentos e índice
+  antes do cursor), cancelamento que vale mesmo antes da nota e que acompanha a nota da pasta de emitidas, aviso da
+  numeração da DPS usada fora do programa, `rustnf recebidas`, as rotas `/recebidas` e as três ferramentas
+  `*_nfse_recebidas`. Testada com transporte falso: nenhuma chamada ao ADN real foi feita.
 * Janela: lista das notas recebidas, com o papel do titular e a manifestação do tomador.
 
 **Ideias anotadas (sem data):**

@@ -25,9 +25,11 @@
 mod ferramentas;
 mod ferramentas_nfce;
 mod ferramentas_nfe;
+mod ferramentas_recebidas;
 mod schemas;
 pub mod schemas_nfce;
 pub mod schemas_nfe;
+pub mod schemas_recebidas;
 
 use axum::http::header::AUTHORIZATION;
 use axum::http::{HeaderMap, StatusCode};

@@ -8,6 +8,7 @@
 //! <pasta>/<AAAA>/<MM>/<chave>.xml   o XML da NFS-e autorizada que a Sefin devolve
 //! <pasta>/indice.json               uma linha por nota (chave, numero, serie, data, valor, situacao, tomador)
 //! <pasta>/estado.json               o ultimo numero de DPS usado em cada serie
+//! <pasta>/recebidas/...             as NFS-e RECEBIDAS pelo ADN, separadas das emitidas (veja [`recebidas`])
 //! ```
 //!
 //! Toda gravacao e' atomica (arquivo temporario na mesma pasta e `rename`) e protegida por uma trava de arquivo. O
@@ -17,6 +18,7 @@
 mod filtro;
 mod manutencao;
 pub mod nfe;
+pub mod recebidas;
 mod registro;
 #[cfg(test)]
 mod testes;
@@ -77,6 +79,8 @@ pub enum ErroNotas {
     NumeroNfeOcupado,
     /// O arquivo do cursor da distribuicao de DF-e nao e' um cursor.
     CursorIlegivel,
+    /// O arquivo do cursor das NFS-e recebidas (`recebidas/cursor-*.json`) nao e' um cursor.
+    CursorDaNfseIlegivel,
 }
 
 impl fmt::Display for ErroNotas {
@@ -102,6 +106,9 @@ impl fmt::Display for ErroNotas {
             }
             Self::CursorIlegivel => {
                 "notas: o cursor dos documentos recebidos (nfe/recebidas/cursor-*.json) esta ilegivel; nao o apague (recomecar do NSU zero pode bloquear o CNPJ por uma hora, cStat 656): restaure a copia ou peca ajuda"
+            }
+            Self::CursorDaNfseIlegivel => {
+                "notas: o cursor das NFS-e recebidas (recebidas/cursor-*.json) esta ilegivel; nao o apague (recomecar do NSU zero rele tudo o que ja foi gravado): restaure a copia ou peca ajuda"
             }
         })
     }

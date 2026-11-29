@@ -16,6 +16,8 @@
 //! * [`eventos`] -- o Id da DPS pelo `[emitente]` e o registro de eventos do contribuinte;
 //! * [`notas`] -- a pasta de notas autorizadas e a numeracao da DPS (e, em `notas::nfe`, a da NF-e);
 //! * [`nfe`] -- a NF-e (modelo 55): emissao com recuperacao, eventos, inutilizacao, retomada, consulta e DANFE;
+//! * [`recebidas`] -- as NFS-e RECEBIDAS (distribuicao de DF-e do ADN, so' leitura): sincronizar, listar, mostrar e o cursor,
+//!   na pasta `recebidas` da pasta de notas ([`notas::recebidas`]);
 //! * [`atualizacao`] -- a situacao das notas da pasta conferida contra a Sefin, em lote;
 //! * [`atomico`] -- gravacao atomica de arquivo, para quem guarda algo na pasta de notas.
 #![forbid(unsafe_code)]
@@ -36,8 +38,11 @@ pub mod nfe;
 pub mod notas;
 pub mod nucleo;
 pub mod pedido;
+pub mod recebidas;
 pub mod segredo;
 
+#[cfg(test)]
+mod testes_adn;
 #[cfg(test)]
 mod testes_comuns;
 #[cfg(test)]
