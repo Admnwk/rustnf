@@ -19,7 +19,7 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use super::{sem_pasta, Cadastros, Item};
-use crate::config::{aplicar_emitente, ausente, Config, Emitente};
+use crate::config::{aplicar_emitente, ausente, completar_aliquota_iss, Config, Emitente};
 use crate::erro::Erro;
 use crate::notas::Notas;
 
@@ -108,7 +108,11 @@ fn referencia(v: &Value, campo: &str) -> Result<String, Erro> {
 ///
 /// [`Erro::Entrada`] se faltar a pasta de notas, se vier `tomador` junto de `cliente`, se a referencia nao for texto, nao
 /// estiver cadastrada ou casar com mais de um cadastro (a mensagem lista os candidatos); o arquivo ilegivel.
-pub fn resolver_nfse(pedido: &mut Value, pasta: Option<&Path>) -> Result<Usados, Erro> {
+pub fn resolver_nfse(
+    pedido: &mut Value,
+    pasta: Option<&Path>,
+    emitente: &Emitente,
+) -> Result<Usados, Erro> {
     let Some(raiz) = pedido.as_object_mut() else {
         return Ok(Usados::default());
     };
@@ -149,6 +153,12 @@ pub fn resolver_nfse(pedido: &mut Value, pasta: Option<&Path>) -> Result<Usados,
         usados.cliente = Some(c.mostrar_usado());
     }
     if let Some(s) = servico {
+        // a aliquota do cadastro e' um padrao como a do `[emitente]`: depende do regime do prestador, entao o emitente
+        // completa o pedido antes (idempotente: o que o pedido traz vale) e a aliquota segue a mesma regra
+        aplicar_emitente(pedido, emitente);
+        let Some(raiz) = pedido.as_object_mut() else {
+            return Ok(usados);
+        };
         match raiz.get_mut("servico") {
             Some(Value::Object(o)) => {
                 o.remove("codigo");
@@ -158,6 +168,13 @@ pub fn resolver_nfse(pedido: &mut Value, pasta: Option<&Path>) -> Result<Usados,
             }
         }
         s.completar(raiz);
+        if !s.aliquota.is_empty() {
+            // `valores` tem de existir para a regra decidir; a DPS o exige de qualquer jeito
+            if raiz.get("valores").is_none_or(Value::is_null) {
+                raiz.insert("valores".into(), json!({}));
+            }
+            completar_aliquota_iss(raiz, &s.aliquota);
+        }
         usados.servico = Some(s.mostrar_usado());
     }
     Ok(usados)
@@ -175,7 +192,7 @@ pub fn resolver_para_conferir(
     pasta: Option<&Path>,
     emitente: &Emitente,
 ) -> Result<Usados, Erro> {
-    let usados = resolver_nfse(pedido, pasta)?;
+    let usados = resolver_nfse(pedido, pasta, emitente)?;
     if usados.vazio() {
         return Ok(usados);
     }

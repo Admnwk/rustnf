@@ -442,7 +442,11 @@ async fn emitir(a: ArgEmitir, config: Option<&Path>, cofre: &dyn Cofre) -> Resul
     let mut usados = Usados::default();
     if referencias::tem_referencia(&pedido) {
         let e = configuracao::carregar(config)?;
-        usados = referencias::resolver_nfse(&mut pedido, referencias::pasta_de(&e.config))?;
+        usados = referencias::resolver_nfse(
+            &mut pedido,
+            referencias::pasta_de(&e.config),
+            &e.config.emitente,
+        )?;
         carregada = Some(e);
     }
     // campo de nome errado nao entra no XML: a nota sairia sem ele. Por padrao, recusa antes de abrir o certificado

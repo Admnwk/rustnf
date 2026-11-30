@@ -81,7 +81,8 @@ pub struct Servico {
 
 impl Servico {
     /// Completa o pedido da DPS (so' o que falta, o que o pedido traz vale): a descricao e os codigos do servico, o
-    /// valor, a aliquota do ISSQN e o grupo IBS/CBS.
+    /// valor e o grupo IBS/CBS. A aliquota do ISSQN NAO entra aqui: ela depende do regime do prestador e so' vai quando
+    /// a DPS a aceita (veja `referencias::resolver_nfse`).
     pub fn completar(&self, pedido: &mut Map<String, Value>) {
         use crate::config::completar;
         let campos_do_servico = [
@@ -100,12 +101,6 @@ impl Servico {
         if !self.valor.is_empty() {
             if let Some(valores) = objeto(pedido, "valores") {
                 completar(valores, "servico", json!(self.valor));
-            }
-        }
-        if !self.aliquota.is_empty() {
-            let municipal = objeto(pedido, "valores").and_then(|v| objeto(v, "municipal"));
-            if let Some(m) = municipal {
-                completar(m, "aliquota", json!(self.aliquota));
             }
         }
         if let Some(g) = self.ibscbs.as_ref().filter(|g| !g.vazio()) {
@@ -323,7 +318,6 @@ mod testes {
     fn completa_so_o_que_o_pedido_nao_traz() {
         let mut s = servico();
         s.valor = "150".into();
-        s.aliquota = "2.5".into();
         s.ibscbs = Some(IbsCbsDoServico {
             cind_op: "100301".into(),
             cst: "000".into(),
@@ -341,7 +335,7 @@ mod testes {
         assert_eq!(pedido["servico"]["ctribnac"], "040101");
         assert_eq!(pedido["servico"]["cnbs"], "123456789");
         assert_eq!(pedido["valores"]["servico"], "99");
-        assert_eq!(pedido["valores"]["municipal"]["aliquota"], "2.5");
+        assert!(pedido["valores"]["municipal"].get("aliquota").is_none());
         assert_eq!(pedido["valores"]["municipal"]["retencao"], 2);
         assert_eq!(pedido["ibscbs"]["cst"], "200");
         assert_eq!(pedido["ibscbs"]["cind_op"], "100301");

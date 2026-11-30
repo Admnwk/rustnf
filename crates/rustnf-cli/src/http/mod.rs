@@ -177,7 +177,7 @@ impl Estado {
     ///
     /// Como [`referencias::resolver_nfse`].
     pub(crate) fn resolver_cadastros(&self, pedido: &mut Value) -> Result<Usados, Erro> {
-        referencias::resolver_nfse(pedido, self.pasta_dos_cadastros())
+        referencias::resolver_nfse(pedido, self.pasta_dos_cadastros(), &self.emitente)
     }
 
     /// Como [`Estado::resolver_cadastros`] para quem so' confere ou monta a DPS (que nao envia nada): o cadastro
