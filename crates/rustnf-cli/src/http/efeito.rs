@@ -2,11 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O que tem efeito fiscal passa por UM lugar so': [`Estado::efeito`]. HTTP e MCP chamam ele; a confirmacao de um
+//! O que tem efeito fiscal passa por UM lugar so': `Estado::efeito`. HTTP e MCP chamam ele; a confirmacao de um
 //! pedido aguardando ([`Estado::confirmar`]) chama o MESMO executor ([`Estado::executar_acao`]): nao existe segundo
 //! caminho de emissao.
 //!
-//! O fluxo de [`Estado::efeito`]: valida os argumentos; monta a previa (conferencia sem rede) quando o perfil e'
+//! O fluxo de `Estado::efeito`: valida os argumentos; monta a previa (conferencia sem rede) quando o perfil e'
 //! `preparar` ou quando ha limite a conferir; confere os limites; grava no registro a INTENCAO (se nao gravar, nada
 //! acontece); com o perfil `preparar` guarda o pedido aguardando e devolve a previa, com `emitir` executa; grava o
 //! desfecho.
@@ -169,7 +169,7 @@ pub(crate) struct Previa {
     pub ambiente: String,
 }
 
-/// O que [`Estado::efeito`] devolve.
+/// O que `Estado::efeito` devolve.
 #[derive(Debug)]
 pub struct Efeito {
     /// O resultado (o da execucao, ou a previa do pedido aguardando).
