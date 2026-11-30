@@ -20,15 +20,23 @@
 //! codigo) exato sem diferenca de maiusculas e de acentos, pelo documento (so' digitos) e pelo nome que contem o
 //! texto. O primeiro passo que acha UM cadastro o usa; nenhum, recusa; mais de um, recusa listando os candidatos e
 //! pedindo o apelido ([`resolver_em`]).
+//!
+//! # O pedido por referencia
+//!
+//! [`referencias`] completa o pedido da NFS-e (`cliente` vira o `tomador`; `servico` completa o servico, o valor, a
+//! aliquota e o IBS/CBS) e o da NF-e e da NFC-e (`cliente` vira o `dest`). O que o pedido traz vale sobre o cadastro.
 
 mod cliente;
 mod conjunto;
 mod csv;
 mod item;
+pub mod referencias;
 mod resolver;
 mod servico;
 #[cfg(test)]
 mod testes;
+#[cfg(test)]
+mod testes_pedido;
 mod texto;
 
 use std::path::Path;

@@ -348,11 +348,7 @@ impl Item for Cliente {
         if self.nome.is_empty() {
             return Err("nome: obrigatorio".into());
         }
-        self.documento = alfanumerico(
-            &self
-                .documento
-                .replace(|c: char| matches!(c, '.' | '-' | '/' | ' '), ""),
-        );
+        self.documento = alfanumerico(&self.documento.replace(['.', '-', '/', ' '], ""));
         let (tem_doc, tem_nif, tem_sem_nif) = (
             !self.documento.is_empty(),
             !self.nif.trim().is_empty(),

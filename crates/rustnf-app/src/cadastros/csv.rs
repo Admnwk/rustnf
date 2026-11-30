@@ -100,13 +100,16 @@ fn poe(raiz: &mut Map<String, Value>, caminho: &str, valor: Value) {
     }
 }
 
+/// Uma linha de dados lida: o numero dela no arquivo e o JSON do cadastro, ou o motivo de nao servir.
+pub(super) type LinhaLida = Result<(usize, Value), String>;
+
 /// Le o CSV: um JSON por linha de dados, com o numero da linha do arquivo. O cabecalho tem de usar so' as colunas do
 /// cadastro (sem repetir) e a chave. A linha com mais celulas que o cabecalho e' recusada por inteiro.
 ///
 /// # Errors
 ///
 /// O motivo do cabecalho que nao serve ou das aspas sem fechar.
-pub(super) fn ler<T: Item>(texto: &str) -> Result<Vec<Result<(usize, Value), String>>, String> {
+pub(super) fn ler<T: Item>(texto: &str) -> Result<Vec<LinhaLida>, String> {
     let mut linhas = separar(texto)?.into_iter();
     let cabecalho = linhas
         .next()
