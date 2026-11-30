@@ -23,6 +23,7 @@
 //! fixo do operador).
 
 mod ferramentas;
+mod ferramentas_aguardando;
 mod ferramentas_cadastros;
 mod ferramentas_nfce;
 mod ferramentas_nfe;
@@ -39,11 +40,12 @@ use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use serde_json::{json, Map, Value};
 
+use crate::acesso::{Classe, Contexto, Perfil};
 use crate::erro::{Erro, ErroHttp};
 use crate::http::auth::bearer;
 use crate::http::{resposta_json, Estado};
 
-pub use ferramentas::{buscar, listar, Ferramenta};
+pub use ferramentas::{buscar, listar, todas, Ferramenta};
 pub use schemas::{
     atualizacao, cancelamento, consulta, consulta_dps, consulta_evento, danfse, dps,
     dps_de_emissao, operacao, registro_de_evento,
@@ -112,6 +114,29 @@ fn nao_suportada(id: &Value, pedida: Option<&str>) -> Saida {
         "Unsupported protocol version",
         Some(json!({"supported": [VERSAO_MODERNA, VERSAO_LEGADA], "requested": pedida})),
     )
+}
+
+/// Quem diz estar chamando: o cabecalho `X-Rustnf-Solicitante` ou, sem ele, o `clientInfo` do `_meta` (nome e versao).
+/// Nada disso e' conferido: vai ao registro como DECLARADO.
+fn solicitante_mcp(h: &HeaderMap, params: Option<&Value>) -> rustnf_app::trilha::Solicitante {
+    let do_cabecalho = crate::acesso::solicitante_dos(h);
+    if !do_cabecalho.nome.is_empty() {
+        return do_cabecalho;
+    }
+    let info = params
+        .and_then(|p| p.get("_meta"))
+        .and_then(|m| m.get("io.modelcontextprotocol/clientInfo"));
+    let campo = |k: &str| {
+        info.and_then(|i| i.get(k))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+    };
+    let (nome, versao) = (campo("name"), campo("version"));
+    rustnf_app::trilha::Solicitante::declarado(&if versao.is_empty() {
+        nome.to_string()
+    } else {
+        format!("{nome} {versao}")
+    })
 }
 
 fn identidade() -> Value {
@@ -228,7 +253,9 @@ fn validar_legada(h: &HeaderMap, id: &Value) -> Result<(), Saida> {
     }
 }
 
-fn inicializar(id: &Value, params: Option<&Value>) -> Saida {
+const INSTR_BASE: &str = "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas livres (calcular, conferir, montar, gerar o DANFE) sempre; as demais so' com o servidor iniciado com emissao e o Bearer do operador, e cada token tem um perfil (leitura, preparar ou emitir) que decide o que ele alcanca.";
+
+fn inicializar(id: &Value, params: Option<&Value>, perfil: Option<Perfil>) -> Saida {
     let valido = params.is_some_and(|p| {
         p.get("protocolVersion").is_some_and(Value::is_string)
             && p.get("capabilities").is_some_and(Value::is_object)
@@ -249,12 +276,24 @@ fn inicializar(id: &Value, params: Option<&Value>) -> Saida {
             "protocolVersion": VERSAO_LEGADA,
             "capabilities": {"tools": {"listChanged": false}},
             "serverInfo": identidade(),
-            "instructions": "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas de leitura sempre; as que emitem, consultam ou registram eventos (emitir_nfse, emitir_nfe, emitir_nfce, cancelar_nfe, cancelar_nfce e as demais com efeito fiscal ou de rede) so' com o servidor iniciado com emissao e o Bearer do operador. Para pedir uma nota so' pelo nome do cliente e do servico: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente) e so' entao emita (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada.",
+            "instructions": instrucoes(perfil),
         }),
     )
 }
 
-fn descobrir(id: &Value) -> Saida {
+/// O que o agente precisa saber, conforme o perfil do token que ele usa.
+fn instrucoes(perfil: Option<Perfil>) -> String {
+    let fluxo = "Para pedir uma nota so' pelo nome do cliente e do servico: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente) e so' entao chame a ferramenta de emissao (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada.";
+    let fim = match perfil {
+        None => " Sem token so' as ferramentas livres aparecem; mande o Bearer para ver as outras.",
+        Some(Perfil::Leitura) => " Este token so' le: consulta, confere, lista e acompanha (listar_aguardando, mostrar_aguardando); nao grava cadastro nem emite. Para isso peca a quem administra o token de preparar.",
+        Some(Perfil::Preparar) => " Este token PREPARA: a ferramenta de emissao (e a de cancelamento, evento, correcao, inutilizacao e retomada) NAO executa. Ela confere o pedido e devolve a PREVIA com o id e a frase \"aguardando a confirmacao de uma pessoa\". Mostre a previa a pessoa, diga que ela confirma pelo programa (linha de comando `rustnf aguardando confirmar <id>` ou a API HTTP) e acompanhe por mostrar_aguardando. NUNCA tente confirmar: nao existe ferramenta que confirme, e o pedido vence se ninguem decidir. Limites de valor configurados no servidor recusam o pedido na hora, com o numero que estourou.",
+        Some(Perfil::Emitir) => " Este token emite direto: a ferramenta de emissao executa na hora (dentro dos limites de valor configurados, se houver). Confira sempre antes.",
+    };
+    format!("{INSTR_BASE} {fluxo}{fim}")
+}
+
+fn descobrir(id: &Value, perfil: Option<Perfil>) -> Saida {
     sucesso(
         id,
         com_cache(
@@ -262,9 +301,14 @@ fn descobrir(id: &Value) -> Saida {
             json!({
                 "supportedVersions": [VERSAO_MODERNA, VERSAO_LEGADA],
                 "capabilities": {"tools": {}},
-                "instructions": "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas de leitura sempre; as que emitem, consultam ou registram eventos (emitir_nfse, emitir_nfe, emitir_nfce, cancelar_nfe, cancelar_nfce e as demais com efeito fiscal ou de rede) so' com o servidor iniciado com emissao e o Bearer do operador. Para pedir uma nota so' pelo nome do cliente e do servico: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente) e so' entao emita (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada.",
+                "instructions": instrucoes(perfil),
             }),
-            "public",
+            // as instrucoes dependem do token: nao se guarda em cache publico
+            if perfil.is_some() {
+                "private"
+            } else {
+                "public"
+            },
         ),
     )
 }
@@ -274,7 +318,7 @@ async fn chamar(
     era: Era,
     id: &Value,
     params: Option<&Value>,
-    autenticado: bool,
+    ctx: &Contexto,
 ) -> Saida {
     let Some(nome) = params.and_then(|p| p.get("name")).and_then(Value::as_str) else {
         return erro_rpc(
@@ -310,24 +354,37 @@ async fn chamar(
     let Some(f) = buscar(nome) else {
         return desconhecida();
     };
-    if f.emissao {
+    if f.classe != Classe::Livre {
         if estado.emissao.is_none() {
             return desconhecida();
         }
-        if !autenticado {
+        let Some(perfil) = ctx.perfil else {
             return Saida::Http(Erro::NaoAutorizado);
+        };
+        if f.classe == Classe::Decisao || !perfil.alcanca(f.classe) {
+            let linha = rustnf_app::trilha::Linha::pedido(
+                chrono::Utc::now(),
+                ctx.face,
+                perfil.texto(),
+                &ctx.solicitante,
+                nome,
+            );
+            let _ = estado.registrar(&linha);
+            let _ = estado.registrar(&linha.desfecho(
+                chrono::Utc::now(),
+                rustnf_app::trilha::Desfecho::Recusado,
+                Some("perfil"),
+            ));
+            return Saida::Http(perfil.recusa(f.classe));
         }
     }
     sucesso(
         id,
-        completar(
-            era,
-            ferramentas::executar(f, estado, args, autenticado).await,
-        ),
+        completar(era, ferramentas::executar(f, estado, args, ctx).await),
     )
 }
 
-async fn processar(estado: &Estado, h: &HeaderMap, bytes: &[u8], autenticado: bool) -> Saida {
+async fn processar(estado: &Estado, h: &HeaderMap, bytes: &[u8], perfil: Option<Perfil>) -> Saida {
     let sem_id = Value::Null;
     let Ok(mensagem) = serde_json::from_slice::<Value>(bytes) else {
         return erro_rpc(StatusCode::BAD_REQUEST, &sem_id, PARSE, "Parse error", None);
@@ -390,7 +447,7 @@ async fn processar(estado: &Estado, h: &HeaderMap, bytes: &[u8], autenticado: bo
         Era::Legada
     };
     if era == Era::Legada && metodo == "initialize" {
-        return inicializar(id, params);
+        return inicializar(id, params, perfil);
     }
     let validada = match era {
         Era::Moderna => validar_moderna(h, metodo, params, id),
@@ -400,16 +457,24 @@ async fn processar(estado: &Estado, h: &HeaderMap, bytes: &[u8], autenticado: bo
         return saida;
     }
     match (metodo, era) {
-        ("server/discover", _) => descobrir(id),
+        ("server/discover", _) => descobrir(id, perfil),
         ("ping", Era::Legada) => sucesso(id, json!({})),
         ("tools/list", _) => {
-            let com_emissao = estado.emissao.is_some() && autenticado;
+            let perfil = perfil.filter(|_| estado.emissao.is_some());
             sucesso(
                 id,
-                com_cache(era, json!({"tools": listar(com_emissao)}), "private"),
+                com_cache(era, json!({"tools": listar(perfil)}), "private"),
             )
         }
-        ("tools/call", _) => chamar(estado, era, id, params, autenticado).await,
+        ("tools/call", _) => {
+            let ctx = Contexto {
+                face: rustnf_app::trilha::Face::Mcp,
+                perfil,
+                solicitante: solicitante_mcp(h, params),
+                acima_do_limite: false,
+            };
+            chamar(estado, era, id, params, &ctx).await
+        }
         _ => erro_rpc(
             if era == Era::Moderna {
                 StatusCode::NOT_FOUND
@@ -426,17 +491,17 @@ async fn processar(estado: &Estado, h: &HeaderMap, bytes: &[u8], autenticado: bo
 
 /// Trata uma requisicao `POST /mcp` ja com o corpo lido.
 pub async fn tratar(estado: &Estado, cabecalhos: &HeaderMap, corpo: &[u8]) -> Response {
-    // Bearer presente e errado e' 401; ausente so' esconde as ferramentas de emissao.
-    let mut autenticado = false;
+    // Bearer presente e errado e' 401; ausente so' esconde as ferramentas que pedem token.
+    let mut perfil = None;
     if let Some(em) = &estado.emissao {
         if cabecalhos.contains_key(AUTHORIZATION) {
-            match bearer(cabecalhos) {
-                Some(t) if em.token.confere(t) => autenticado = true,
-                _ => return ErroHttp(Erro::NaoAutorizado).into_response(),
+            match bearer(cabecalhos).and_then(|t| em.tokens.perfil(t)) {
+                Some(p) => perfil = Some(p),
+                None => return ErroHttp(Erro::NaoAutorizado).into_response(),
             }
         }
     }
-    match processar(estado, cabecalhos, corpo, autenticado).await {
+    match processar(estado, cabecalhos, corpo, perfil).await {
         Saida::Aceito => StatusCode::ACCEPTED.into_response(),
         Saida::Rpc(status, corpo) => resposta_json(status, &corpo),
         Saida::Http(e) => ErroHttp(e).into_response(),

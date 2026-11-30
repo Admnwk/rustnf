@@ -107,7 +107,7 @@ fn documento(texto: &str) -> String {
 }
 
 /// Texto decimal (`150`, `150.5`, `150,50`) em centavos; `None` se nao for um valor com ate 2 casas.
-fn centavos(texto: &str) -> Option<i128> {
+pub(crate) fn centavos(texto: &str) -> Option<i128> {
     let t = texto.trim().replace(',', ".");
     let (inteiro, fracao) = t.split_once('.').unwrap_or((&t, ""));
     let fracao = fracao.trim_end_matches('0');

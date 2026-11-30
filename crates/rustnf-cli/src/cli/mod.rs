@@ -12,6 +12,8 @@
 //! Configuracao: `--config` (ou `RUSTNF_CONFIG`, ou o arquivo do local padrao). Em todo parametro vale, nesta ordem,
 //! a opcao da chamada, a variavel de ambiente `RUSTNF_*`, o arquivo e o padrao.
 
+mod aguardando;
+mod aguardando_args;
 mod cadastros;
 mod cadastros_args;
 mod certificado;
@@ -34,6 +36,10 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rustnf::assinatura::xmldsig::Algoritmo;
 
+pub use aguardando_args::{
+    AcaoAguardando, ArgConfirmar, ArgIdAguardando, ArgLimpar, ArgListarAguardando, ArgRecusar,
+    ArgTrilha,
+};
 pub use cadastros_args::{
     AcaoClientes, AcaoServicos, ArgApagarCliente, ArgApagarServico, ArgExportarCadastro,
     ArgGravarCadastro, ArgImportarCadastro, ArgListarCadastro, ArgMostrarCadastro,
@@ -142,6 +148,14 @@ pub enum Comando {
         #[command(subcommand)]
         acao: AcaoNfseRecebidas,
     },
+    /// Os pedidos que um agente de IA fez e que esperam a SUA confirmacao: listar, ver a previa, confirmar ou recusar.
+    Aguardando {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoAguardando,
+    },
+    /// O registro de quem pediu o que (emitir, cancelar, cadastros, confirmacoes, recusas por perfil ou limite).
+    Trilha(ArgTrilha),
     /// Os clientes cadastrados: para pedir a nota so' pelo apelido do cliente ("cliente": "padaria") e o programa completar
     /// o resto. Ficam na pasta de notas.
     Clientes {
@@ -685,9 +699,16 @@ pub struct ArgServe {
     /// Algoritmo da assinatura (padrao sha256).
     #[arg(long, value_enum)]
     pub assinatura: Option<Assinatura>,
-    /// Variavel de ambiente com o token Bearer das rotas de emissao (no minimo 32 caracteres).
+    /// Variavel de ambiente com o token Bearer do perfil EMITIR: tudo, direto (no minimo 32 caracteres).
     #[arg(long, value_name = "VARIAVEL")]
     pub token_env: Option<String>,
+    /// Variavel de ambiente com o token do perfil PREPARAR (opcional): le, grava cadastro, e o que tem efeito fiscal
+    /// vira um pedido aguardando a confirmacao de uma pessoa. Exige a pasta de notas e um valor diferente dos outros.
+    #[arg(long, value_name = "VARIAVEL")]
+    pub token_preparar_env: Option<String>,
+    /// Variavel de ambiente com o token do perfil LEITURA (opcional): so' consulta, confere e lista.
+    #[arg(long, value_name = "VARIAVEL")]
+    pub token_leitura_env: Option<String>,
     /// Segundos subtraidos do relogio ao preencher o `dhEmi` que o pedido nao traz (padrao 60).
     #[arg(long, value_name = "SEGUNDOS")]
     pub folga_relogio: Option<u32>,

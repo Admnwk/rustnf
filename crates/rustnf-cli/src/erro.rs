@@ -23,6 +23,7 @@ impl StatusHttp for Erro {
         match self {
             Self::Uso(_) | Self::Entrada(_) => 400,
             Self::NaoAutorizado => 401,
+            Self::SemPermissao(_) => 403,
             Self::Recusa { .. } => 422,
             Self::Grande(_) => 413,
             Self::NaoEncontrada(_) => 404,

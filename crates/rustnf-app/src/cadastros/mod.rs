@@ -46,6 +46,7 @@ pub use conjunto::{item_do_json, Conjunto, Formato, Importacao, Modo};
 pub use item::Item;
 pub use resolver::resolver_em;
 pub use servico::{IbsCbsDoServico, Servico};
+pub use texto::mascarar;
 
 use crate::erro::Erro;
 

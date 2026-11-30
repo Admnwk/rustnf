@@ -37,6 +37,8 @@ pub enum Erro {
     NaoEncontrada(String),
     /// Token ausente ou errado (HTTP 401).
     NaoAutorizado,
+    /// O token vale, mas o perfil dele nao alcanca o que foi pedido (HTTP 403).
+    SemPermissao(String),
     /// Corpo maior que o limite, em bytes (HTTP 413).
     Grande(usize),
     /// Falha do proprio programa (saida 1); o detalhe nao sai daqui.
@@ -49,7 +51,11 @@ impl Erro {
     #[must_use]
     pub fn codigo_saida(&self) -> u8 {
         match self {
-            Self::Uso(_) | Self::Entrada(_) | Self::NaoAutorizado | Self::Grande(_) => 2,
+            Self::Uso(_)
+            | Self::Entrada(_)
+            | Self::NaoAutorizado
+            | Self::SemPermissao(_)
+            | Self::Grande(_) => 2,
             Self::Recusa { .. } => 3,
             Self::Rede(_) | Self::NaoEncontrada(_) => 4,
             Self::Interno => 1,
@@ -66,6 +72,7 @@ impl Erro {
             Self::Rede(_) => "sefin",
             Self::NaoEncontrada(_) => "nao_encontrada",
             Self::NaoAutorizado => "nao_autorizado",
+            Self::SemPermissao(_) => "sem_permissao",
             Self::Grande(_) => "corpo_grande",
             Self::Interno => "erro_interno",
         }
@@ -96,7 +103,11 @@ impl Erro {
     #[must_use]
     pub fn mensagem(&self) -> String {
         match self {
-            Self::Uso(m) | Self::Entrada(m) | Self::Rede(m) | Self::NaoEncontrada(m) => m.clone(),
+            Self::Uso(m)
+            | Self::Entrada(m)
+            | Self::Rede(m)
+            | Self::NaoEncontrada(m)
+            | Self::SemPermissao(m) => m.clone(),
             Self::Recusa { mensagem, .. } => mensagem.clone(),
             Self::NaoAutorizado => "token ausente ou invalido".into(),
             Self::Grande(limite) => format!("corpo maior que o limite de {limite} bytes"),

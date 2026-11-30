@@ -34,6 +34,12 @@ impl Token {
         Ok(Self(Segredo::novo(texto)))
     }
 
+    /// Os dois tokens tem o mesmo valor? (so' para recusar subir com perfis iguais)
+    #[must_use]
+    pub fn igual_a(&self, outro: &Token) -> bool {
+        self.confere(outro.0.expor())
+    }
+
     /// Compara com o apresentado em tempo constante (so' o tamanho pode vazar).
     #[must_use]
     pub fn confere(&self, apresentado: &str) -> bool {

@@ -32,8 +32,8 @@ pub(crate) use emitente::completar_aliquota_iss;
 pub(crate) use emitente::{ausente, completar, texto};
 pub use erro::{ErroConfig, Indicado};
 pub use modelo::{
-    aliquota_iss_vai_na_dps, Aliquota, Config, Danfse, Emitente, Interface, Notas, Sefin, Servidor,
-    TEMAS,
+    aliquota_iss_vai_na_dps, Agente, Aliquota, Config, Danfse, Emitente, Interface, Limites, Notas,
+    Sefin, Servidor, TEMAS, VALIDADE_MAXIMA_HORAS, VALIDADE_MINIMA_HORAS, VALIDADE_PADRAO_HORAS,
 };
 pub use nfce::{Nfce, MOTIVO_OFFLINE_PADRAO};
 pub use nfe::{EnderecoNfe, Nfe, SERVICOS};

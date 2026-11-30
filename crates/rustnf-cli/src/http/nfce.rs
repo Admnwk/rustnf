@@ -166,6 +166,16 @@ impl ServidorNfce {
         .map_err(|_| Erro::Interno)?
     }
 
+    /// Confere o pedido da NFC-e (sem rede e sem gastar numero), como [`ServidorNfe::conferir`] faz com a NF-e.
+    #[must_use]
+    pub fn conferir(&self, pedido: Value, estrito: bool) -> Saida {
+        let r = nfe::montar_pedido(&self.config, self.notas.as_ref(), pedido, estrito);
+        Saida {
+            corpo: nfe::conferencia_json(&r),
+            erro: r.err(),
+        }
+    }
+
     /// Emite a NFC-e (normal ou em contingencia off-line). O pedido com campo de CSC e' recusado ANTES de tudo.
     ///
     /// # Errors

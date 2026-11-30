@@ -1,0 +1,479 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Pedidos que esperam a confirmacao de uma pessoa.
+//!
+//! O agente de IA (ou qualquer chamador com o token de preparar) PEDE; o programa confere, guarda o pedido aqui e
+//! devolve a previa; so' uma pessoa, por um canal que o token de preparar nao alcanca, confirma ou recusa.
+//!
+//! ```text
+//! <pasta>/aguardando/<id>.json   um pedido: a acao, os argumentos JA RESOLVIDOS, a previa, quem pediu, os prazos e o estado
+//! ```
+//!
+//! Estados: `aguardando` -> `executando` -> `confirmado` ou `falhou`; `aguardando` -> `recusado`; `aguardando`
+//! vencido -> `expirado`. O estado muda sempre com a trava da pasta de notas na mao, e a passagem de `aguardando`
+//! para `executando` e' gravada ANTES de qualquer chamada de rede: confirmar duas vezes, ou em paralelo, so' deixa
+//! passar uma. Quem chega com o pedido ja em `executando` e' recusado, a menos que ele esteja parado ha mais de
+//! [`ABANDONADO_MINUTOS`] (o processo caiu no meio): ai o chamador decide se pode repetir ([`Reserva`]).
+//!
+//! Os argumentos guardam o pedido ja com o cadastro aplicado: mudar o cadastro depois nao muda o pedido. O que so'
+//! existe na hora (numero da DPS ou da NF-e, data de emissao) nao fica aqui: sai na confirmacao, como na emissao
+//! direta. O `id` tem 16 caracteres hexadecimais sorteados do sistema e nao leva dado de pessoa.
+//!
+//! Nome: `pendentes_nfce` e `retomar_pendentes_*` sao outra coisa (contingencia); aqui e' sempre "aguardando".
+
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::atomico;
+use crate::erro::Erro;
+use crate::notas::trava::Trava;
+
+/// Executando ha mais que isto = o processo caiu no meio.
+pub const ABANDONADO_MINUTOS: i64 = 10;
+
+/// Estado de um pedido.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Estado {
+    /// Esperando a pessoa.
+    Aguardando,
+    /// Confirmado, a chamada a Sefin/SEFAZ em andamento.
+    Executando,
+    /// Executado; o resultado esta no pedido.
+    Confirmado,
+    /// A pessoa recusou.
+    Recusado,
+    /// Passou da validade sem decisao.
+    Expirado,
+    /// A execucao deu erro (ou foi interrompida): o pedido nao vale mais.
+    Falhou,
+}
+
+impl Estado {
+    /// O texto do estado.
+    #[must_use]
+    pub fn texto(self) -> &'static str {
+        match self {
+            Self::Aguardando => "aguardando",
+            Self::Executando => "executando",
+            Self::Confirmado => "confirmado",
+            Self::Recusado => "recusado",
+            Self::Expirado => "expirado",
+            Self::Falhou => "falhou",
+        }
+    }
+
+    /// O pedido acabou (nada mais muda nele)?
+    #[must_use]
+    pub fn encerrado(self) -> bool {
+        !matches!(self, Self::Aguardando | Self::Executando)
+    }
+}
+
+/// Quem pediu, como foi declarado.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Origem {
+    /// `cli`, `http` ou `mcp`.
+    pub face: String,
+    /// `leitura`, `preparar` ou `emitir`; nunca o token.
+    pub perfil: String,
+    /// O nome DECLARADO pelo chamador (vazio = nao declarou).
+    pub solicitante: String,
+}
+
+/// O pedido guardado.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Aguardando {
+    /// O identificador.
+    pub id: String,
+    /// A acao (`emitir_nfse`, `cancelar_nfe`...).
+    pub acao: String,
+    /// Os argumentos da acao, ja resolvidos.
+    pub argumentos: Value,
+    /// `producao` ou `homologacao`/`restrita`, como o emissor informa; vazio se nao se sabe.
+    pub ambiente: String,
+    /// A previa que a pessoa ve antes de confirmar.
+    pub previa: Value,
+    /// Quem pediu.
+    pub pediu: Origem,
+    /// Quando foi criado (UTC, RFC 3339).
+    pub criado_em: String,
+    /// Ate quando vale (UTC, RFC 3339).
+    pub valido_ate: String,
+    /// Estado.
+    pub estado: Estado,
+    /// Quando a execucao comecou (so' em `executando`, `confirmado` e `falhou`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executando_desde: Option<String>,
+    /// O resultado da execucao (em `confirmado`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resultado: Option<Value>,
+    /// A chave ou o numero da nota, quando a execucao devolveu.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub documento: Option<String>,
+    /// O motivo da recusa (em `recusado`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motivo: Option<String>,
+    /// Quem decidiu (confirmou ou recusou), como declarado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decidido_por: Option<String>,
+    /// Quando decidiu (UTC).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decidido_em: Option<String>,
+    /// O erro da execucao (em `falhou`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub erro: Option<String>,
+}
+
+/// Dados de um pedido novo.
+#[derive(Debug, Clone)]
+pub struct Novo {
+    /// A acao.
+    pub acao: String,
+    /// Os argumentos ja resolvidos.
+    pub argumentos: Value,
+    /// O ambiente.
+    pub ambiente: String,
+    /// A previa.
+    pub previa: Value,
+    /// Quem pediu.
+    pub pediu: Origem,
+}
+
+/// O que o pedido de execucao encontrou.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Reserva {
+    /// Era `aguardando` e vigente: agora e' `executando`.
+    Nova(Aguardando),
+    /// Estava `executando` ha tempo demais e `pode_repetir` foi pedido: o relogio foi renovado.
+    Repetida(Aguardando),
+}
+
+/// A pasta dos pedidos aguardando.
+#[derive(Debug, Clone)]
+pub struct Armazem {
+    raiz: PathBuf,
+}
+
+fn texto_do_instante(t: DateTime<Utc>) -> String {
+    t.to_rfc3339_opts(SecondsFormat::Secs, true)
+}
+
+fn instante(texto: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(texto)
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
+}
+
+fn recusa(texto: &str) -> Erro {
+    Erro::Entrada(texto.to_string())
+}
+
+/// O `id` tem a forma que o programa gera (16 hexadecimais minusculos)? Nada de fora vira pedaco de caminho.
+fn id_valido(id: &str) -> bool {
+    id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn novo_id() -> String {
+    rustnf::aleatorio::bytes::<8>()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+impl Armazem {
+    /// Os pedidos da pasta de notas `raiz`.
+    #[must_use]
+    pub fn abrir(raiz: impl AsRef<Path>) -> Self {
+        Self {
+            raiz: raiz.as_ref().to_path_buf(),
+        }
+    }
+
+    fn pasta(&self) -> PathBuf {
+        self.raiz.join("aguardando")
+    }
+
+    fn arquivo(&self, id: &str) -> Result<PathBuf, Erro> {
+        if !id_valido(id) {
+            return Err(recusa("id do pedido invalido"));
+        }
+        Ok(self.pasta().join(format!("{id}.json")))
+    }
+
+    fn ler_arquivo(&self, id: &str) -> Result<Aguardando, Erro> {
+        let c = self.arquivo(id)?;
+        let texto = std::fs::read_to_string(&c).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Erro::NaoEncontrada("nao ha pedido aguardando com esse id".into())
+            } else {
+                Erro::Interno
+            }
+        })?;
+        serde_json::from_str(&texto).map_err(|_| Erro::Interno)
+    }
+
+    fn gravar(&self, a: &Aguardando) -> Result<(), Erro> {
+        let bytes = serde_json::to_vec_pretty(a).map_err(|_| Erro::Interno)?;
+        atomico::gravar(&self.arquivo(&a.id)?, &bytes).map_err(|_| Erro::Interno)
+    }
+
+    /// Vencido e ainda `aguardando`: passa a `expirado` (grava).
+    fn vencer(&self, a: &mut Aguardando, agora: DateTime<Utc>) -> Result<bool, Erro> {
+        let vencido = a.estado == Estado::Aguardando
+            && instante(&a.valido_ate).is_none_or(|limite| agora >= limite);
+        if vencido {
+            a.estado = Estado::Expirado;
+            a.decidido_em = Some(texto_do_instante(agora));
+            self.gravar(a)?;
+        }
+        Ok(vencido)
+    }
+
+    /// Guarda um pedido novo, valido por `validade_horas`.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Interno`] se nao der para gravar.
+    pub fn criar(
+        &self,
+        novo: Novo,
+        validade_horas: u32,
+        agora: DateTime<Utc>,
+    ) -> Result<Aguardando, Erro> {
+        let a = Aguardando {
+            id: novo_id(),
+            acao: novo.acao,
+            argumentos: novo.argumentos,
+            ambiente: novo.ambiente,
+            previa: novo.previa,
+            pediu: novo.pediu,
+            criado_em: texto_do_instante(agora),
+            valido_ate: texto_do_instante(agora + Duration::hours(i64::from(validade_horas))),
+            estado: Estado::Aguardando,
+            executando_desde: None,
+            resultado: None,
+            documento: None,
+            motivo: None,
+            decidido_por: None,
+            decidido_em: None,
+            erro: None,
+        };
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        self.gravar(&a)?;
+        Ok(a)
+    }
+
+    /// Le um pedido; o vencido vira `expirado` (e a segunda saida diz se acabou de expirar agora).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] com id invalido; [`Erro::NaoEncontrada`] sem o pedido.
+    pub fn ler(&self, id: &str, agora: DateTime<Utc>) -> Result<(Aguardando, bool), Erro> {
+        let mut a = self.ler_arquivo(id)?;
+        if a.estado != Estado::Aguardando {
+            return Ok((a, false));
+        }
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a2 = self.ler_arquivo(id)?;
+        let acabou = self.vencer(&mut a2, agora)?;
+        a = a2;
+        Ok((a, acabou))
+    }
+
+    /// Todos os pedidos, do mais novo para o mais antigo; os vencidos viram `expirado`. A segunda saida lista os
+    /// que expiraram agora (para o registro).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Interno`] se a pasta nao puder ser lida.
+    pub fn listar(&self, agora: DateTime<Utc>) -> Result<(Vec<Aguardando>, Vec<Aguardando>), Erro> {
+        let Ok(entradas) = std::fs::read_dir(self.pasta()) else {
+            return Ok((Vec::new(), Vec::new()));
+        };
+        let mut todos = Vec::new();
+        let mut expirados = Vec::new();
+        for e in entradas.flatten() {
+            let nome = e.file_name().to_string_lossy().into_owned();
+            let Some(id) = nome.strip_suffix(".json").filter(|i| id_valido(i)) else {
+                continue;
+            };
+            if let Ok((a, acabou)) = self.ler(id, agora) {
+                if acabou {
+                    expirados.push(a.clone());
+                }
+                todos.push(a);
+            }
+        }
+        todos.sort_by(|a, b| b.criado_em.cmp(&a.criado_em).then(a.id.cmp(&b.id)));
+        Ok((todos, expirados))
+    }
+
+    /// Passa o pedido de `aguardando` para `executando`, gravando ANTES de qualquer chamada de rede. So' uma
+    /// chamada consegue: as outras, ao mesmo tempo ou depois, recebem a recusa.
+    ///
+    /// Pedido `executando` parado ha mais de [`ABANDONADO_MINUTOS`]: com `pode_repetir`, volta como
+    /// [`Reserva::Repetida`]; sem ele, passa a `falhou` (interrompido) e recusa.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] em palavras: expirado, recusado, ja confirmado, em andamento, falhou, interrompido.
+    pub fn reservar(
+        &self,
+        id: &str,
+        quem: &str,
+        pode_repetir: bool,
+        agora: DateTime<Utc>,
+    ) -> Result<Reserva, Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a = self.ler_arquivo(id)?;
+        if self.vencer(&mut a, agora)? {
+            return Err(recusa(
+                "este pedido passou da validade e expirou; peca de novo",
+            ));
+        }
+        match a.estado {
+            Estado::Aguardando => {
+                a.estado = Estado::Executando;
+                a.executando_desde = Some(texto_do_instante(agora));
+                a.decidido_por = Some(quem.to_string());
+                a.decidido_em = Some(texto_do_instante(agora));
+                self.gravar(&a)?;
+                Ok(Reserva::Nova(a))
+            }
+            Estado::Executando => {
+                let parado = a
+                    .executando_desde
+                    .as_deref()
+                    .and_then(instante)
+                    .is_none_or(|desde| agora - desde >= Duration::minutes(ABANDONADO_MINUTOS));
+                if !parado {
+                    return Err(recusa(
+                        "este pedido ja esta sendo confirmado agora; espere o resultado",
+                    ));
+                }
+                if pode_repetir {
+                    a.executando_desde = Some(texto_do_instante(agora));
+                    self.gravar(&a)?;
+                    return Ok(Reserva::Repetida(a));
+                }
+                a.estado = Estado::Falhou;
+                a.erro = Some(
+                    "a confirmacao foi interrompida no meio: confira a situacao do documento (consulta ou retomada das pendentes) antes de pedir outro"
+                        .into(),
+                );
+                self.gravar(&a)?;
+                Err(recusa(
+                    "a confirmacao anterior foi interrompida no meio; confira a situacao do documento (consulta ou retomada das pendentes) antes de pedir outro",
+                ))
+            }
+            Estado::Confirmado => Err(recusa("este pedido ja foi confirmado")),
+            Estado::Recusado => Err(recusa("este pedido foi recusado")),
+            Estado::Expirado => Err(recusa(
+                "este pedido passou da validade e expirou; peca de novo",
+            )),
+            Estado::Falhou => Err(recusa(
+                "a execucao deste pedido falhou; peca de novo depois de conferir o motivo",
+            )),
+        }
+    }
+
+    /// Fecha o pedido `executando` como `confirmado`, com o resultado.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Interno`] se nao der para gravar.
+    pub fn concluir(
+        &self,
+        id: &str,
+        resultado: Value,
+        documento: Option<String>,
+    ) -> Result<Aguardando, Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a = self.ler_arquivo(id)?;
+        a.estado = Estado::Confirmado;
+        a.resultado = Some(resultado);
+        a.documento = documento;
+        self.gravar(&a)?;
+        Ok(a)
+    }
+
+    /// Fecha o pedido `executando` como `falhou`, com o erro.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Interno`] se nao der para gravar.
+    pub fn falhar(&self, id: &str, erro: &str) -> Result<Aguardando, Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a = self.ler_arquivo(id)?;
+        a.estado = Estado::Falhou;
+        a.erro = Some(erro.to_string());
+        self.gravar(&a)?;
+        Ok(a)
+    }
+
+    /// Recusa um pedido `aguardando`.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] se ele nao esta mais aguardando.
+    pub fn recusar(
+        &self,
+        id: &str,
+        motivo: &str,
+        quem: &str,
+        agora: DateTime<Utc>,
+    ) -> Result<Aguardando, Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a = self.ler_arquivo(id)?;
+        if self.vencer(&mut a, agora)? {
+            return Err(recusa("este pedido ja expirou"));
+        }
+        if a.estado != Estado::Aguardando {
+            return Err(recusa(&format!(
+                "este pedido nao esta mais aguardando (esta {})",
+                a.estado.texto()
+            )));
+        }
+        a.estado = Estado::Recusado;
+        a.motivo = Some(
+            motivo
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(300)
+                .collect(),
+        );
+        a.decidido_por = Some(quem.to_string());
+        a.decidido_em = Some(texto_do_instante(agora));
+        self.gravar(&a)?;
+        Ok(a)
+    }
+
+    /// Apaga os pedidos `expirado`, `recusado`, `confirmado` e `falhou` criados ha mais de `dias`. Nunca apaga
+    /// `aguardando` nem `executando`.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Interno`] se a pasta nao puder ser lida.
+    pub fn limpar(&self, dias: u32, agora: DateTime<Utc>) -> Result<usize, Erro> {
+        let (todos, _) = self.listar(agora)?;
+        let corte = agora - Duration::days(i64::from(dias));
+        let mut apagados = 0;
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        for a in todos {
+            let velho = instante(&a.criado_em).is_some_and(|c| c < corte);
+            if a.estado.encerrado() && velho && std::fs::remove_file(self.arquivo(&a.id)?).is_ok() {
+                apagados += 1;
+            }
+        }
+        Ok(apagados)
+    }
+}
+
+#[cfg(test)]
+mod testes;

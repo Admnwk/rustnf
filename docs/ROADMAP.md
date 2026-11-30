@@ -202,10 +202,16 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       `/clientes` e `/servicos`, as dez ferramentas do MCP e o pedido por `cliente` e `servico` na NFS-e e por `cliente` na
       NF-e e na NFC-e. Falta o cadastro de produtos (mercadoria) da NF-e e da NFC-e: item com NCM, CFOP, unidade, valor e
       os grupos de ICMS, PIS e COFINS por regime, que pedem o mesmo cuidado de "nunca adivinhar" e a conferência do MOC;
-    * confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
-      quanto, tributos) e só emite depois da confirmação de uma pessoa;
-    * limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem;
-    * registro de quem pediu (qual agente, quando, o quê);
+    * ~~confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
+      quanto, tributos) e só emite depois da confirmação de uma pessoa~~ **feito** (veja o README, "Agente de IA com
+      confirmação humana"): o token de preparar cria um pedido aguardando (`<pasta>/aguardando/`), devolve a prévia e o `id`, e
+      só uma pessoa confirma ou recusa, por `rustnf aguardando` ou pela API HTTP com o token de emitir; nenhuma ferramenta MCP
+      confirma;
+    * ~~limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem~~ **feito**:
+      três perfis de token (`leitura`, `preparar`, `emitir`), a classe de cada ferramenta e rota, e `[limites]` (valor por nota,
+      valor e quantidade no dia, com as canceladas contando);
+    * ~~registro de quem pediu (qual agente, quando, o quê)~~ **feito**: `<pasta>/trilha/AAAA-MM.jsonl`, `rustnf trilha` e
+      `GET /trilha`; o solicitante é o que o chamador declarou;
     * autorização OAuth (item 3) e o transporte local (stdio) que os clientes MCP de desktop usam;
     * teste com clientes MCP de terceiros.
 

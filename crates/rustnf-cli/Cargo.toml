@@ -29,6 +29,8 @@ base64 = "0.23"
 clap = { version = "4", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# o relogio do registro e dos pedidos aguardando (a mesma crate que a biblioteca e o rustnf-app ja usam)
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
 clap_complete = "4"
@@ -36,6 +38,5 @@ clap_complete = "4"
 [dev-dependencies]
 rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce", "cert_a1_teste"] }
 tower = { version = "0.5", features = ["util"] }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # so' os testes: o gzip do docZip dos documentos ficticios (a mesma crate que a biblioteca ja usa)
 flate2 = "1"

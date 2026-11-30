@@ -17,10 +17,9 @@ use rustnf_app::nfce::danfce::Pedido as PedidoCupom;
 use serde_json::Value;
 
 use super::nfce::separar_modo;
-use super::nfe::PedidoCancelar;
 use super::rotas::{estrito, exigir_token, ler_corpo, parametro};
-use super::rotas_nfe::{booleano, corpo_json, saida};
-use super::{resposta_json, Estado};
+use super::rotas_nfe::{booleano, corpo_json, do_efeito, saida};
+use super::{resposta_json, Acao, Estado};
 use crate::erro::{Erro, ErroHttp};
 
 type Resposta = Result<Response, ErroHttp>;
@@ -93,16 +92,17 @@ pub(super) async fn emitir(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
+    let ctx = estado.contexto(&cabecalhos);
     let mut pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
     let usados = estado.cliente_da_nfe(true, &mut pedido, 65)?;
-    let (pedido, modo) = separar_modo(pedido)?;
+    // o CSC nunca vem por HTTP e o modo (offline) tem de fazer sentido: recusa antes de guardar qualquer coisa
+    super::nfce::recusar_csc(&pedido)?;
+    separar_modo(pedido.clone())?;
     // por padrao o campo desconhecido recusa o pedido antes de qualquer envio; `?estrito=false` o ignora (o CSC, nunca)
-    let mut s = estado
-        .nfce
-        .emitir(pedido, estrito(&uri, true)?, modo)
-        .await?;
-    usados.acrescentar_a(&mut s.corpo);
-    Ok(saida(&s))
+    let args = serde_json::json!({"pedido": pedido, "estrito": estrito(&uri, true)?});
+    let mut e = estado.efeito(&ctx, Acao::EmitirNfce, args).await?;
+    usados.acrescentar_a(&mut e.saida.corpo);
+    Ok(do_efeito(&e))
 }
 
 pub(super) async fn cancelar(
@@ -111,8 +111,11 @@ pub(super) async fn cancelar(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoCancelar = corpo_json(&estado, &cabecalhos, corpo).await?;
-    Ok(saida(&estado.nfce.cancelar(&p).await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    Ok(do_efeito(
+        &estado.efeito(&ctx, Acao::CancelarNfce, args).await?,
+    ))
 }
 
 pub(super) async fn consultar(
@@ -139,5 +142,9 @@ pub(super) async fn pendentes(
 
 pub(super) async fn retomar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    Ok(saida(&estado.nfce.retomar().await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let e = estado
+        .efeito(&ctx, Acao::RetomarNfce, serde_json::json!({}))
+        .await?;
+    Ok(do_efeito(&e))
 }
