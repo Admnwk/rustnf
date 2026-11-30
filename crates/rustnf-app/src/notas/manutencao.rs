@@ -26,7 +26,7 @@ const TITULOS: &str =
 
 /// Um campo do CSV. Texto que comeca por `=`, `+`, `-` ou `@` ganha um apostrofo na frente, para a planilha nao o
 /// ler como formula; campo com `;`, aspas ou quebra de linha vai entre aspas.
-pub(super) fn campo(texto: &str) -> String {
+pub(crate) fn campo(texto: &str) -> String {
     let texto = if texto.starts_with(['=', '+', '-', '@', '\t', '\r']) {
         format!("'{texto}")
     } else {
