@@ -72,6 +72,15 @@ fn estado(falso: &Falso, caminho: &Path, limites: &LimitesConfig) -> Estado {
 }
 
 fn cenario(respostas: Vec<(&'static str, String, Resp)>, limites: &LimitesConfig) -> Cenario {
+    cenario_com(respostas, limites, std::time::Duration::ZERO)
+}
+
+/// Como `cenario`, com o "envio" demorando `atraso`: duas confirmacoes de verdade ao mesmo tempo.
+fn cenario_com(
+    respostas: Vec<(&'static str, String, Resp)>,
+    limites: &LimitesConfig,
+    atraso: std::time::Duration,
+) -> Cenario {
     let pasta = Pasta::nova();
     let caminho = pasta.caminho("notas");
     Notas::abrir(&caminho)
@@ -79,7 +88,7 @@ fn cenario(respostas: Vec<(&'static str, String, Resp)>, limites: &LimitesConfig
         .confirmar_numero("1", 41)
         .unwrap();
     semear(&caminho);
-    let falso = Falso::novo(respostas);
+    let falso = Falso::novo(respostas).com_atraso(atraso);
     let app = roteador(estado(&falso, &caminho, limites));
     Cenario {
         _pasta: pasta,
@@ -434,7 +443,12 @@ async fn confirmar_executa_uma_vez_em_sequencia_e_em_paralelo() {
         "{v}"
     );
     assert_eq!(envios_da_nfse(&c.falso), 1);
-    // em paralelo
+    // em paralelo, com o envio demorando: as duas chamadas se sobrepoem de verdade
+    let c = cenario_com(
+        duas_notas(),
+        &sem_limites(),
+        std::time::Duration::from_millis(400),
+    );
     let b = preparar(&c).await;
     let rota = format!("/aguardando/{b}/confirmar");
     let ((s1, _), (s2, _)) = tokio::join!(
@@ -446,7 +460,7 @@ async fn confirmar_executa_uma_vez_em_sequencia_e_em_paralelo() {
     assert_eq!(ss, [StatusCode::OK, StatusCode::BAD_REQUEST]);
     assert_eq!(
         envios_da_nfse(&c.falso),
-        2,
+        1,
         "o pedido paralelo enviou duas vezes"
     );
     // o pedido guardado diz o que aconteceu
