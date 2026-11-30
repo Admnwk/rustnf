@@ -1,5 +1,24 @@
 # Changelog
 
+## Próxima versão
+
+* **Cadastros de clientes e de serviços, para pedir a nota só pelo apelido e pelo código.** Dois arquivos na pasta de notas,
+  `cadastros/clientes.json` e `cadastros/servicos.json` (gravação atômica, com a trava da pasta; arquivo torto é erro e nunca é
+  reescrito). O cliente tem apelido (único, sem diferença de maiúsculas e de acentos), CPF/CNPJ conferido pelo dígito
+  verificador, nome, inscrições, endereço, e-mail e telefone (e NIF, para o cliente do exterior na NFS-e); o serviço tem
+  código, descrição, código de tributação nacional, NBS, tributação municipal, alíquota do ISSQN, grupo IBS/CBS e valor padrão.
+  Listar (com busca), mostrar, criar, trocar, apagar, importar (CSV com `;` ou `,`, com ou sem BOM, e JSON; tudo ou nada, com
+  `--substituir`) e exportar (CSV e JSON; o que se exporta se importa de volta igual) na linha de comando (`rustnf clientes ...`
+  e `rustnf servicos ...`), na API HTTP (`/clientes` e `/servicos`) e no MCP (dez ferramentas, `listar_clientes`,
+  `gravar_cliente`, `importar_clientes` e as do serviço). Os cadastros só existem com a pasta de notas e, no servidor, só com
+  a emissão ligada e o Bearer, que vale também para ler (têm CPF e endereço de pessoas). **O pedido por referência:** a
+  emissão e a conferência da NFS-e aceitam `"cliente": "padaria"` e `"servico": "revisao"` (e `"cliente"` na NF-e e na
+  NFC-e); o cadastro completa só o que o pedido não traz, `tomador` ou `dest` junto de `cliente` é recusado e o campo de nome
+  errado continua recusado. O programa nunca adivinha: a referência se resolve pelo apelido exato, pelo documento e pelo
+  nome que contém o texto, e a que casa com mais de um cadastro (ou com nenhum) é recusada, listando os candidatos com o
+  documento mascarado. O resultado devolve o `cliente` e o `servico` usados. As instruções do MCP dizem ao agente o fluxo
+  (procurar, cadastrar, conferir, emitir). Fica para depois o cadastro de produtos da NF-e e da NFC-e.
+
 ## 0.10.0 - 2026-11-29
 
 * **Interface: as NFS-e recebidas na janela.** Em Notas, a opção **Serviços (recebidas)** (lembrada como as outras) lista as
