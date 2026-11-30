@@ -79,8 +79,11 @@ pub(super) async fn conferir(
     cabecalhos: HeaderMap,
     corpo: Body,
 ) -> Resposta {
-    let pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
-    Ok(saida(&estado.nfe.conferir(pedido, estrito(&uri, true)?)))
+    let mut pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let usados = estado.cliente_da_nfe(estado.autenticado(&cabecalhos), &mut pedido, 55)?;
+    let mut s = estado.nfe.conferir(pedido, estrito(&uri, true)?);
+    usados.acrescentar_a(&mut s.corpo);
+    Ok(saida(&s))
 }
 
 pub(super) async fn montar(
@@ -89,8 +92,10 @@ pub(super) async fn montar(
     cabecalhos: HeaderMap,
     corpo: Body,
 ) -> Resposta {
-    let pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
-    let v = estado.nfe.montar(pedido, estrito(&uri, true)?)?;
+    let mut pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let usados = estado.cliente_da_nfe(estado.autenticado(&cabecalhos), &mut pedido, 55)?;
+    let mut v = estado.nfe.montar(pedido, estrito(&uri, true)?)?;
+    usados.acrescentar_a(&mut v);
     Ok(resposta_json(StatusCode::OK, &v))
 }
 
@@ -128,12 +133,14 @@ async fn emitir_ou_epec(
     epec: bool,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let mut pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let usados = estado.cliente_da_nfe(true, &mut pedido, 55)?;
     // por padrao o campo desconhecido recusa o pedido antes de qualquer envio; `?estrito=false` o ignora
-    let s = estado
+    let mut s = estado
         .nfe
         .emitir(pedido, estrito(&uri, true)?, epec)
         .await?;
+    usados.acrescentar_a(&mut s.corpo);
     Ok(saida(&s))
 }
 

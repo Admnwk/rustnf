@@ -286,6 +286,18 @@ pub fn resumo_texto(v: &Value) -> String {
             linhas.push(format!("{rotulo}: {valor}"));
         }
     };
+    // o cadastro que o pedido usou (cliente e servico por referencia)
+    let usado = |objeto: &str, chave: &str, nome: &str| -> Option<String> {
+        let o = v.get(objeto).filter(|o| o.is_object())?;
+        let texto = |c: &str| o.get(c).and_then(Value::as_str).unwrap_or("");
+        Some(format!("{} ({})", texto(chave), texto(nome)))
+    };
+    if let Some(t) = usado("cliente", "apelido", "nome") {
+        item("cliente", &t);
+    }
+    if let Some(t) = usado("servico", "codigo", "descricao") {
+        item("servico", &t);
+    }
     item("chave", campo("chave"));
     item("dps", campo("id_dps"));
     if let Some(numero) = v.pointer("/nfse/numero").and_then(Value::as_str) {

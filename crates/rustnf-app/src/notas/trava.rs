@@ -15,10 +15,10 @@ const TENTATIVAS: u32 = 100;
 /// Trava mais velha que isto e' de um processo que morreu.
 const ABANDONADA: Duration = Duration::from_secs(60);
 
-pub(super) struct Trava(PathBuf);
+pub(crate) struct Trava(PathBuf);
 
 impl Trava {
-    pub(super) fn obter(pasta: &Path) -> Result<Self, ErroNotas> {
+    pub(crate) fn obter(pasta: &Path) -> Result<Self, ErroNotas> {
         let caminho = pasta.join(".trava");
         for _ in 0..TENTATIVAS {
             match std::fs::OpenOptions::new()

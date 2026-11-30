@@ -18,6 +18,7 @@
 //! * [`nfe`] -- a NF-e (modelo 55): emissao com recuperacao, eventos, inutilizacao, retomada, consulta e DANFE;
 //! * [`recebidas`] -- as NFS-e RECEBIDAS (distribuicao de DF-e do ADN, so' leitura): sincronizar, listar, mostrar e o cursor,
 //!   na pasta `recebidas` da pasta de notas ([`notas::recebidas`]);
+//! * [`cadastros`] -- os cadastros de clientes e de servicos (`<pasta>/cadastros/`), para pedir a nota por apelido e codigo;
 //! * [`atualizacao`] -- a situacao das notas da pasta conferida contra a Sefin, em lote;
 //! * [`atomico`] -- gravacao atomica de arquivo, para quem guarda algo na pasta de notas.
 #![forbid(unsafe_code)]
@@ -26,6 +27,7 @@
 
 pub mod atomico;
 pub mod atualizacao;
+pub mod cadastros;
 pub mod cep;
 pub mod certificado;
 pub mod cofre;

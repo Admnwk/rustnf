@@ -9,6 +9,7 @@ use std::io::BufRead;
 use std::path::Path;
 
 use rustnf::nfe::sefaz::Transporte;
+use rustnf_app::cadastros::referencias;
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::{Config, Efetiva};
 use rustnf_app::nfce::{self, danfce, Emissao, Modo};
@@ -134,7 +135,8 @@ pub async fn nfce_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfce) -> R
 }
 
 async fn emitir<T: Transporte>(ctx: &Contexto<'_, T>, a: &ArgEmitirNfce) -> Result<(), Erro> {
-    let pedido: Value = serde_json::from_str(&entrada::ler_texto(&a.pedido, "o pedido")?)?;
+    let mut pedido: Value = serde_json::from_str(&entrada::ler_texto(&a.pedido, "o pedido")?)?;
+    let usados = referencias::resolver_nfe(&mut pedido, referencias::pasta_de(ctx.config), 65)?;
     let modo = match (a.offline, a.offline_se_necessario) {
         (true, _) => Modo::Offline,
         (_, true) => Modo::OfflineSeNecessario,
@@ -150,7 +152,10 @@ async fn emitir<T: Transporte>(ctx: &Contexto<'_, T>, a: &ArgEmitirNfce) -> Resu
     if a.danfce {
         gravar_cupom(ctx, &e)?;
     }
-    concluir(&e.para_json(), a.json, e.erro())
+    let mut v = e.para_json();
+    usados.acrescentar_a(&mut v);
+    super::nfe::avisar_cliente(&usados);
+    concluir(&v, a.json, e.erro())
 }
 
 /// Grava o DANFC-e em PDF ao lado da nota, se ela tem cupom (autorizada ou off-line). Nota rejeitada ou sem resposta nao tem.

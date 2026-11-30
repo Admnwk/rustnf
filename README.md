@@ -132,6 +132,8 @@ Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um 
 | `rustnf notas reindexar` | refaz o índice da pasta de notas a partir dos XML guardados |
 | `rustnf notas atualizar` | confere na Sefin a situação das notas da pasta (cancelada, substituída, em análise fiscal) e atualiza o índice |
 | `rustnf notas numero` | mostra a próxima DPS da série; com `--proximo`, continua a numeração de quem já emitia por outro sistema |
+| `rustnf clientes listar` / `mostrar` / `gravar` / `apagar` / `importar` / `exportar` | o cadastro de clientes, para pedir a nota só pelo apelido: veja [Cadastros de clientes e de serviços](#cadastros-de-clientes-e-de-serviços) |
+| `rustnf servicos listar` / `mostrar` / `gravar` / `apagar` / `importar` / `exportar` | o cadastro de serviços, para pedir a NFS-e só pelo código do serviço |
 | `rustnf recebidas sincronizar` / `listar` / `mostrar` / `cursor` / `danfse` | as NFS-e recebidas pelo ADN (a empresa como prestadora, tomadora ou intermediária) e o cancelamento delas; só lê: veja [NFS-e recebidas](#nfs-e-recebidas) |
 | `rustnf nfe montar` / `conferir` / `emitir` / `consultar` / `cancelar` / `corrigir` / `inutilizar` / `status` / `epec` / `pendentes` / `danfe` / `notas` | a NF-e (modelo 55): veja [NF-e](#nf-e-modelo-55) |
 | `rustnf certificado mostrar` | mostra o titular, o documento, a validade e os avisos do certificado A1 |
@@ -520,6 +522,103 @@ $ rustnf notas numero --proximo 1501                       # ja emitia por outro
   `--proximo` com o número seguinte ao da última DPS de lá: a série continua dali. A numeração só anda para a frente,
   porque um número já usado faria a Sefin devolver a nota antiga em vez de autorizar a nova. Na interface:
   Configurações > Notas e DANFSe > "Continuar deste número".
+
+### Cadastros de clientes e de serviços
+
+Para pedir a nota em poucas palavras ("emita a nota de serviço do cliente padaria, serviço revisão"), o `rustnf` guarda dois
+cadastros dentro da pasta de notas, ao lado das notas:
+
+```
+<pasta>/cadastros/clientes.json   {"versao": 1, "clientes": [ ... ]}
+<pasta>/cadastros/servicos.json   {"versao": 1, "servicos": [ ... ]}
+```
+
+Sem `[notas].pasta` os cadastros não existem, e o pedido por referência volta recusado com "configure a pasta de notas para
+usar cadastros". As gravações são atômicas e protegidas pela mesma trava da pasta de notas; um arquivo que não é o JSON
+esperado é erro e nunca é reescrito por cima.
+
+**Cliente** (quem recebe a nota: o tomador da NFS-e, o destinatário da NF-e, o consumidor da NFC-e). Os campos vazios
+ficam fora do arquivo:
+
+```json
+{
+  "apelido": "padaria",
+  "documento": "11222333000181",
+  "nome": "Padaria Exemplo LTDA",
+  "inscricao_municipal": "4455",
+  "inscricao_estadual": "ISENTO",
+  "endereco": {"logradouro": "Rua das Flores", "numero": "10", "bairro": "Centro", "cmun": "3550308", "cep": "01001000", "municipio": "Sao Paulo"},
+  "email": "contato@exemplo.com.br",
+  "telefone": "1133334444"
+}
+```
+
+O `apelido` é o nome curto que quem cadastra escolhe: único, sem diferença de maiúsculas e de acentos. O `documento` (CPF
+ou CNPJ) é conferido pelo dígito verificador. O endereço usa os mesmos campos do tomador da DPS (`cmun`, `cep`, ...); para a
+NF-e, o nome do município (`municipio`) e a `uf` (que, faltando, vem do código do município). `inscricao_estadual` (de 2 a 14
+dígitos ou `ISENTO`) e `indicador_ie` (1, 2 ou 9; sem ele, a NF-e deduz da inscrição) servem à NF-e. O cliente do exterior
+não tem documento: leva `nif` ou `sem_nif` (só na NFS-e).
+
+**Serviço** (só NFS-e: a mercadoria da NF-e e da NFC-e não entra aqui):
+
+```json
+{
+  "codigo": "revisao",
+  "descricao": "Revisão periódica",
+  "ctribnac": "140101",
+  "cnbs": "123456789",
+  "ctribmun": "0401",
+  "aliquota": "2.5",
+  "ibscbs": {"cind_op": "100301", "cst": "000", "cclass_trib": "000001"},
+  "valor": "150.00"
+}
+```
+
+`descricao` vai para a descrição do serviço da DPS; `ctribnac` é o código de tributação nacional; `aliquota` (do ISSQN, até
+5) só entra onde o regime do emitente a leva na nota; `ibscbs` usa os mesmos nomes de campo do pedido; `valor` é o padrão,
+usado quando o pedido não traz o valor.
+
+**O pedido por referência.** Nos pedidos de emissão da NFS-e (`rustnf emitir`, `POST /emitir`, `emitir_nfse`) e em
+`dps conferir`, `dps montar`, `POST /dps/conferir`, `POST /dps/montar`, `conferir_dps` e `montar_dps`, o pedido aceita `cliente`
+e `servico` no topo; na NF-e e na NFC-e, `cliente`:
+
+```json
+{
+  "cliente": "padaria",
+  "servico": "revisao",
+  "valores": {"total": {"percentual_sn": "4.50"}}
+}
+```
+
+O cadastro preenche só o que o pedido NÃO traz (como o `[emitente]`): o que veio no pedido vale. Para mudar um campo do
+serviço só neste pedido, `servico` pode ser um objeto com o `codigo`: `{"codigo": "revisao", "descricao": "Revisão de 10 mil
+km"}`. Um `tomador` (ou `dest`) junto de `cliente` é recusado ("use cliente ou tomador, nao os dois"): o cadastro não se
+mistura com os dados de outra pessoa. Campo de nome errado continua recusado. O resultado da emissão devolve o que foi usado,
+com o documento mascarado: `"cliente": {"apelido", "nome", "documento"}` e `"servico": {"codigo", "descricao"}`. O que só
+confere ou monta a DPS (que não envia nada) completa também com o `[emitente]` e com o próximo número da série, sem reservá-lo.
+
+**O programa nunca adivinha.** A referência se resolve, nesta ordem, pelo apelido (ou código) exato, pelo documento (só
+dígitos) e pelo nome (ou descrição) que contém o texto. O primeiro passo que acha UM cadastro o usa. Se não acha nenhum, o
+pedido é recusado ("cliente 'Y' nao cadastrado"); se acha mais de um, é recusado listando os candidatos (apelido, nome e
+documento mascarado) e pedindo o apelido exato. Nenhum pedido é emitido com um cliente "parecido".
+
+```
+$ rustnf clientes gravar --arquivo padaria.json
+$ rustnf clientes listar --busca pao
+$ rustnf clientes importar clientes.csv                 # CSV (`;` ou `,`, UTF-8 com ou sem BOM) ou JSON; tudo ou nada
+$ rustnf clientes importar clientes.csv --substituir    # o apelido que ja existe troca o cadastro inteiro
+$ rustnf clientes exportar --csv --saida clientes.csv   # o que se exporta se importa de volta igual
+$ rustnf servicos gravar --arquivo revisao.json
+$ rustnf emitir pedido.json                             # {"cliente": "padaria", "servico": "revisao", ...}
+```
+
+A planilha de importação tem uma linha de títulos com os nomes dos campos (`apelido;documento;nome;...`; os do endereço
+como `endereco.cmun`). Se uma linha for recusada, **nada é gravado** e o comando diz cada linha recusada e o motivo.
+Saídas: 0 ok; 2 entrada recusada (inclusive cliente que não existe ou referência ambígua). A lista (`listar`) mostra o
+CPF/CNPJ mascarado; só `mostrar` e `exportar` trazem o cadastro inteiro.
+
+Pela API HTTP e pelo MCP os cadastros só existem com `--permitir-emissao` e exigem o Bearer **também para ler** (têm CPF e
+endereço de pessoas); o pedido de `conferir`/`montar` que usa o cadastro exige o Bearer igualmente.
 
 ### NFS-e recebidas
 
@@ -948,9 +1047,15 @@ limpo.
 | `GET /recebidas` | (`?papel=`, `?situacao=`, `?de=`, `?ate=`, `?busca=`) | `{"notas":[...]}` das NFS-e recebidas, sem rede (só com emissão) |
 | `GET /recebidas/{chave}` | | a nota, os eventos e o caminho do XML, sem rede (só com emissão) |
 | `GET /recebidas/cursor` | | o cursor de cada titular e ambiente, sem rede (só com emissão) |
+| `GET /clientes` | (`?busca=`) | `{"clientes":[{apelido, nome, documento mascarado}]}` (só com emissão, **com o Bearer**) |
+| `GET /clientes/{apelido}` | | o cliente inteiro; a referência pode ser o apelido, o documento ou parte do nome (só com emissão) |
+| `PUT /clientes/{apelido}` | JSON do cliente (`?trocar=true` troca o cadastro inteiro) | `{"ok":true,"cliente":{...}}` (só com emissão) |
+| `DELETE /clientes/{apelido}` | | `{"ok":true,"apagado":{...}}`: só o apelido exato (só com emissão) |
+| `POST /clientes/importar` | o arquivo, CSV ou JSON (`?formato=csv\|json`, `?substituir=true`) | `{"ok":true,"criados":N,"substituidos":M}`; tudo ou nada (só com emissão) |
+| `GET /servicos`, `GET`/`PUT`/`DELETE /servicos/{codigo}`, `POST /servicos/importar` | como os de clientes | o cadastro de serviços (só com emissão) |
 | `POST /mcp` | mensagem JSON-RPC | veja abaixo |
 
-As rotas `/recebidas` estão em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
+As rotas `/clientes` e `/servicos` estão em [Cadastros de clientes e de serviços](#cadastros-de-clientes-e-de-serviços), e as `/recebidas`, em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
 
 ```
 $ curl -s http://127.0.0.1:8080/health
@@ -1131,6 +1236,8 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `sincronizar_nfse_recebidas` | baixa as NFS-e recebidas do ADN e grava na pasta, como o `POST /recebidas/sincronizar`; **só lê**; respeita a espera de uma hora; só com `--permitir-emissao` e o Bearer |
 | `listar_nfse_recebidas` | lista as NFS-e recebidas da pasta (`papel`, `situacao`, `de`, `ate`, `busca`); **não usa a rede**, mas lê notas da empresa e por isso também exige `--permitir-emissao` e o Bearer |
 | `mostrar_nfse_recebida` | uma NFS-e recebida pela chave, com os eventos e o caminho do XML; não usa a rede; só com `--permitir-emissao` e o Bearer |
+| `listar_clientes` / `mostrar_cliente` / `gravar_cliente` / `apagar_cliente` / `importar_clientes` | o cadastro de clientes (`gravar_cliente` aceita `trocar: true`; `importar_clientes` recebe o conteúdo do CSV ou do JSON em `dados` e é tudo ou nada); **nenhuma emite nota**; só com `--permitir-emissao` e o Bearer |
+| `listar_servicos` / `mostrar_servico` / `gravar_servico` / `apagar_servico` / `importar_servicos` | o cadastro de serviços, do mesmo jeito; só com `--permitir-emissao` e o Bearer |
 | `atualizar_situacoes` | confere a situação das notas da pasta, como o `POST /notas/atualizar`; só com `--permitir-emissao` e o Bearer |
 | `conferir_nfe` | confere o pedido da NF-e (regras do MOC e das NT), sem rede e sem gastar número; recusa volta com `isError: true` |
 | `montar_nfe` | XML da NF-e, **nunca assinado** |
@@ -1154,6 +1261,16 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `pendentes_nfce` | lista, sem rede, as NFC-e pendentes com o prazo, `pode_fechar_caixa` e o aviso; só com `--permitir-emissao` e o Bearer |
 | `retomar_pendentes_nfce` | consulta a MESMA chave de cada NFC-e pendente e transmite as off-line (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
 | `manifestar_recebida` | manifestação do destinatário: ciência, confirmação, desconhecimento ou operação não realizada (**efeito fiscal**, assinado com o certificado; não há como desfazer); só com `--permitir-emissao` e o Bearer |
+
+**O fluxo do agente.** Para emitir "a nota de serviço do cliente Y, serviço Z, valor V": (1) procure o cliente com
+`listar_clientes` (a busca aceita parte do nome ou o documento) e, se faltar, cadastre-o com `gravar_cliente`; (2) o mesmo para o
+serviço, com `listar_servicos` e `gravar_servico`; (3) confira com `conferir_dps` passando `"cliente": "<apelido>"`,
+`"servico": "<codigo>"` e o `valores` (ou o valor padrão do cadastro), que devolve `cliente` e `servico` com o que o programa
+completou; (4) só então emita com `emitir_nfse` (na NF-e e na NFC-e, `conferir_nfe` e `emitir_nfe`/`emitir_nfce` com
+`"cliente"`). Se a referência casar com mais de um cadastro, a ferramenta devolve `isError: true` com a lista dos candidatos
+(apelido, nome e documento mascarado): repita com o apelido exato. O programa nunca escolhe entre dois cadastros parecidos.
+As instruções do `initialize` e do `server/discover` dizem isso ao agente. `conferir_dps` e `montar_dps` com `cliente` ou
+`servico` por referência só passam com o servidor iniciado com emissão e o Bearer, porque o cadastro tem dados de pessoas.
 
 Recusa de regra fiscal volta como resultado da ferramenta com `isError: true`, não como erro de protocolo. Campo que
 a DPS não conhece volta listado em `campos_desconhecidos` no `conferir_dps`, e no `emitir_nfse` recusa o pedido

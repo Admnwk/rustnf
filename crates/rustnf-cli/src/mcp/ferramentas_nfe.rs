@@ -22,7 +22,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
     Ferramenta {
         nome: "conferir_nfe",
         titulo: "Conferir a NF-e",
-        descricao: "Confere o pedido da NF-e (modelo 55) contra as regras do MOC e das Notas Tecnicas, sem rede e sem gastar numero. Recusa volta com isError, o campo e a rejeicao que a SEFAZ devolveria; campo que o leiaute nao conhece tambem recusa.",
+        descricao: "Confere o pedido da NF-e (modelo 55) contra as regras do MOC e das Notas Tecnicas, sem rede e sem gastar numero. Recusa volta com isError, o campo e a rejeicao que a SEFAZ devolveria; campo que o leiaute nao conhece tambem recusa. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest; so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
         emissao: false,
         schema: schemas::pedido,
     },
@@ -43,7 +43,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
     Ferramenta {
         nome: "emitir_nfe",
         titulo: "Emitir a NF-e",
-        descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Operacao com efeito fiscal.",
+        descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest; a referencia ambigua e' recusada com a lista dos candidatos. Operacao com efeito fiscal.",
         emissao: true,
         schema: schemas::pedido,
     },
@@ -183,14 +183,33 @@ async fn danfe(estado: &Estado, args: Value) -> Result<Value, Erro> {
 }
 
 /// Executa a ferramenta da NF-e `nome`. O pedido com campo desconhecido e' recusado antes de qualquer envio (estrito).
-pub(super) async fn rodar(nome: &str, estado: &Estado, args: Value) -> Result<Value, Erro> {
+pub(super) async fn rodar(
+    nome: &str,
+    estado: &Estado,
+    mut args: Value,
+    autenticado: bool,
+) -> Result<Value, Erro> {
     let nfe = &estado.nfe;
     match nome {
-        "conferir_nfe" => Ok(resultado(&nfe.conferir(args, true))),
-        "montar_nfe" => Ok(resultado_estruturado(nfe.montar(args, true)?, false)),
+        "conferir_nfe" => {
+            let usados = estado.cliente_da_nfe(autenticado, &mut args, 55)?;
+            let mut s = nfe.conferir(args, true);
+            usados.acrescentar_a(&mut s.corpo);
+            Ok(resultado(&s))
+        }
+        "montar_nfe" => {
+            let usados = estado.cliente_da_nfe(autenticado, &mut args, 55)?;
+            let mut v = nfe.montar(args, true)?;
+            usados.acrescentar_a(&mut v);
+            Ok(resultado_estruturado(v, false))
+        }
         "gerar_danfe" => danfe(estado, args).await,
-        "emitir_nfe" => Ok(resultado(&nfe.emitir(args, true, false).await?)),
-        "registrar_epec" => Ok(resultado(&nfe.emitir(args, true, true).await?)),
+        "emitir_nfe" | "registrar_epec" => {
+            let usados = estado.cliente_da_nfe(autenticado, &mut args, 55)?;
+            let mut s = nfe.emitir(args, true, nome == "registrar_epec").await?;
+            usados.acrescentar_a(&mut s.corpo);
+            Ok(resultado(&s))
+        }
         "consultar_nfe" => {
             let p: PedidoConsulta = argumentos(args)?;
             Ok(resultado(&nfe.consultar(&p.chave).await?))

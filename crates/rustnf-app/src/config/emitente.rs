@@ -70,14 +70,23 @@ pub fn aplicar_emitente(pedido: &mut Value, emitente: &Emitente) {
     if emitente.regime_especial != 0 {
         completar(p, "regime_especial", json!(emitente.regime_especial));
     }
-    let (op_simples, regime_especial) = (
-        numero(p.get("op_simples"), 1),
-        numero(p.get("regime_especial"), 0),
-    );
-    let aliquota = emitente.aliquota_iss.trim().replace(',', ".");
+    completar_aliquota_iss(raiz, &emitente.aliquota_iss);
+}
+
+/// Completa `valores.municipal.aliquota` com a aliquota PADRAO `aliquota` (a do `[emitente]` ou a de um servico
+/// cadastrado), so' quando a DPS a aceita para o regime do `prestador` do pedido (`aliquota_iss_vai_na_dps`: MEI nunca,
+/// ME/EPP so' com retencao, so' tributacao 1 e sem regime especial): a Sefin recusa a aliquota informada fora disso.
+/// A aliquota que o pedido traz nunca e' trocada nem filtrada. Sem `valores` no pedido nada e' criado.
+pub(crate) fn completar_aliquota_iss(raiz: &mut Map<String, Value>, aliquota: &str) {
+    let aliquota = aliquota.trim().replace(',', ".");
     if aliquota.is_empty() {
         return;
     }
+    let prestador = raiz.get("prestador").and_then(Value::as_object);
+    let (op_simples, regime_especial) = (
+        numero(prestador.and_then(|p| p.get("op_simples")), 1),
+        numero(prestador.and_then(|p| p.get("regime_especial")), 0),
+    );
     let Some(valores) = raiz.get_mut("valores").and_then(Value::as_object_mut) else {
         return;
     };

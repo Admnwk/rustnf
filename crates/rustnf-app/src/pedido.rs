@@ -26,7 +26,7 @@ fn ausente(pedido: &Value, chave: &str) -> bool {
 }
 
 /// A serie do pedido como texto; sem ela, 1 (o padrao da DPS).
-fn serie_do_pedido(pedido: &Value) -> String {
+pub(crate) fn serie_do_pedido(pedido: &Value) -> String {
     match pedido.get("serie") {
         Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
         Some(Value::Number(n)) => n.to_string(),

@@ -9,6 +9,7 @@
 //! <pasta>/indice.json               uma linha por nota (chave, numero, serie, data, valor, situacao, tomador)
 //! <pasta>/estado.json               o ultimo numero de DPS usado em cada serie
 //! <pasta>/recebidas/...             as NFS-e RECEBIDAS pelo ADN, separadas das emitidas (veja [`recebidas`])
+//! <pasta>/cadastros/...             os cadastros de clientes e de servicos, para pedir a nota por apelido (veja [`crate::cadastros`])
 //! ```
 //!
 //! Toda gravacao e' atomica (arquivo temporario na mesma pasta e `rename`) e protegida por uma trava de arquivo. O
@@ -24,7 +25,7 @@ mod registro;
 mod testes;
 #[cfg(test)]
 mod testes_manutencao;
-mod trava;
+pub(crate) mod trava;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -35,6 +36,7 @@ use rustnf::chave_dfe;
 use serde::{Deserialize, Serialize};
 
 pub use filtro::{chave_da_busca, sem_acento, Filtro};
+pub(crate) use manutencao::campo as campo_csv;
 pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, LISTA_CSV};
 pub use registro::{Registro, Situacao};
 
@@ -45,7 +47,7 @@ use trava::Trava;
 const INDICE: &str = "indice.json";
 const ESTADO: &str = "estado.json";
 /// Teto de leitura do indice e do estado: 64 MiB.
-const LIMITE_LEITURA: u64 = 64 * 1024 * 1024;
+pub(crate) const LIMITE_LEITURA: u64 = 64 * 1024 * 1024;
 /// Maior nDPS: 15 digitos.
 const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
 

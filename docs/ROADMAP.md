@@ -195,9 +195,13 @@ intermediário); procuração e outra raiz de CNPJ não entram.
     A renegociação TLS 1.2 que a Sefin e algumas SEFAZ pedem é feita pelo próprio Schannel.
 13. Um agente de IA emitindo pelo MCP em palavras de quem usa ("emita a nota de serviço do cliente Y"). O servidor MCP já
     emite, consulta e cancela NFS-e, NF-e e NFC-e com os dados no pedido; falta, nesta ordem:
-    * cadastro de clientes (tomador e destinatário) e de serviços, para o agente dizer "cliente Y" ou "serviço Z" e o
+    * ~~cadastro de clientes (tomador e destinatário) e de serviços, para o agente dizer "cliente Y" ou "serviço Z" e o
       programa completar o resto; importação desses cadastros de CSV ou JSON (o agente que tem os dados num banco os lê
-      pelas ferramentas dele e os passa; o programa não acessa banco de terceiros);
+      pelas ferramentas dele e os passa; o programa não acessa banco de terceiros)~~ **feito** (veja o README, "Cadastros de
+      clientes e de serviços"): clientes e serviços na pasta de notas, `rustnf clientes` e `rustnf servicos`, as rotas
+      `/clientes` e `/servicos`, as dez ferramentas do MCP e o pedido por `cliente` e `servico` na NFS-e e por `cliente` na
+      NF-e e na NFC-e. Falta o cadastro de produtos (mercadoria) da NF-e e da NFC-e: item com NCM, CFOP, unidade, valor e
+      os grupos de ICMS, PIS e COFINS por regime, que pedem o mesmo cuidado de "nunca adivinhar" e a conferência do MOC;
     * confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
       quanto, tributos) e só emite depois da confirmação de uma pessoa;
     * limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem;

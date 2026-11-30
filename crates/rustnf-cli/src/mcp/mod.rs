@@ -23,10 +23,12 @@
 //! fixo do operador).
 
 mod ferramentas;
+mod ferramentas_cadastros;
 mod ferramentas_nfce;
 mod ferramentas_nfe;
 mod ferramentas_recebidas;
 mod schemas;
+pub mod schemas_cadastros;
 pub mod schemas_nfce;
 pub mod schemas_nfe;
 pub mod schemas_recebidas;
@@ -247,7 +249,7 @@ fn inicializar(id: &Value, params: Option<&Value>) -> Saida {
             "protocolVersion": VERSAO_LEGADA,
             "capabilities": {"tools": {"listChanged": false}},
             "serverInfo": identidade(),
-            "instructions": "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas de leitura sempre; as que emitem, consultam ou registram eventos (emitir_nfse, emitir_nfe, emitir_nfce, cancelar_nfe, cancelar_nfce e as demais com efeito fiscal ou de rede) so' com o servidor iniciado com emissao e o Bearer do operador.",
+            "instructions": "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas de leitura sempre; as que emitem, consultam ou registram eventos (emitir_nfse, emitir_nfe, emitir_nfce, cancelar_nfe, cancelar_nfce e as demais com efeito fiscal ou de rede) so' com o servidor iniciado com emissao e o Bearer do operador. Para pedir uma nota so' pelo nome do cliente e do servico: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente) e so' entao emita (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada.",
         }),
     )
 }
@@ -260,7 +262,7 @@ fn descobrir(id: &Value) -> Saida {
             json!({
                 "supportedVersions": [VERSAO_MODERNA, VERSAO_LEGADA],
                 "capabilities": {"tools": {}},
-                "instructions": "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas de leitura sempre; as que emitem, consultam ou registram eventos (emitir_nfse, emitir_nfe, emitir_nfce, cancelar_nfe, cancelar_nfce e as demais com efeito fiscal ou de rede) so' com o servidor iniciado com emissao e o Bearer do operador.",
+                "instructions": "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NFC-e (modelo 65). Ferramentas de leitura sempre; as que emitem, consultam ou registram eventos (emitir_nfse, emitir_nfe, emitir_nfce, cancelar_nfe, cancelar_nfce e as demais com efeito fiscal ou de rede) so' com o servidor iniciado com emissao e o Bearer do operador. Para pedir uma nota so' pelo nome do cliente e do servico: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente) e so' entao emita (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada.",
             }),
             "public",
         ),
@@ -318,7 +320,10 @@ async fn chamar(
     }
     sucesso(
         id,
-        completar(era, ferramentas::executar(f, estado, args).await),
+        completar(
+            era,
+            ferramentas::executar(f, estado, args, autenticado).await,
+        ),
     )
 }
 

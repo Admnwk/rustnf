@@ -1,0 +1,244 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O pedido por referencia: o pedido traz `"cliente": "padaria"` e `"servico": "consulta"` em vez de todos os dados, e
+//! o cadastro completa o resto.
+//!
+//! * NFS-e ([`resolver_nfse`]): `cliente` vira o `tomador`; `servico` completa a descricao e os codigos do servico, o
+//!   valor, a aliquota do ISSQN e o grupo IBS/CBS. `servico` tambem pode ser um objeto com o `codigo` do cadastro e
+//!   os campos do pedido que devem valer sobre ele (`{"codigo": "consulta", "descricao": "Revisao de 10 mil km"}`).
+//! * NF-e e NFC-e ([`resolver_nfe`]): `cliente` vira o `dest` (o destinatario; na NFC-e, o consumidor).
+//!
+//! O que o pedido traz vale sobre o cadastro. Um `tomador` (ou `dest`) explicito JUNTO de `cliente` e' recusado: o
+//! cadastro nao se mistura com os dados de outra pessoa. Os campos `cliente` e `servico` saem do pedido AQUI, antes da
+//! conferencia dos campos desconhecidos, que continua recusando o nome errado.
+
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use super::{sem_pasta, Cadastros, Item};
+use crate::config::{aplicar_emitente, ausente, completar_aliquota_iss, Config, Emitente};
+use crate::erro::Erro;
+use crate::notas::Notas;
+
+/// A pasta de notas da configuracao, onde moram os cadastros; sem ela, `None`.
+#[must_use]
+pub fn pasta_de(config: &Config) -> Option<&Path> {
+    let pasta = config.notas.pasta.trim();
+    (!pasta.is_empty()).then(|| Path::new(&config.notas.pasta))
+}
+
+/// O que foi usado do cadastro: volta no resultado, para quem pediu conferir o que o programa completou.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Usados {
+    /// `{"apelido", "nome", "documento"}` (documento mascarado).
+    pub cliente: Option<Value>,
+    /// `{"codigo", "descricao"}`.
+    pub servico: Option<Value>,
+}
+
+impl Usados {
+    /// Nada do cadastro foi usado.
+    #[must_use]
+    pub fn vazio(&self) -> bool {
+        self.cliente.is_none() && self.servico.is_none()
+    }
+
+    /// Poe `cliente` e `servico` na resposta (um objeto JSON), quando foram usados.
+    pub fn acrescentar_a(&self, resposta: &mut Value) {
+        let Some(objeto) = resposta.as_object_mut() else {
+            return;
+        };
+        if let Some(c) = &self.cliente {
+            objeto.insert("cliente".into(), c.clone());
+        }
+        if let Some(s) = &self.servico {
+            objeto.insert("servico".into(), s.clone());
+        }
+    }
+}
+
+/// O pedido da NFS-e pede cadastro? Tem `cliente`, ou `servico` em texto, ou `servico` com o `codigo` do cadastro.
+#[must_use]
+pub fn tem_referencia(pedido: &Value) -> bool {
+    pedido.as_object().is_some_and(com_referencia)
+}
+
+fn com_referencia(raiz: &Map<String, Value>) -> bool {
+    let cliente = raiz.get("cliente").is_some_and(|c| !c.is_null());
+    let servico = match raiz.get("servico") {
+        Some(Value::String(_)) => true,
+        Some(Value::Object(o)) => o.contains_key("codigo"),
+        _ => false,
+    };
+    cliente || servico
+}
+
+/// O pedido da NF-e ou da NFC-e pede cadastro? Tem `cliente`.
+#[must_use]
+pub fn tem_referencia_nfe(pedido: &Value) -> bool {
+    pedido.get("cliente").is_some_and(|c| !c.is_null())
+}
+
+/// Sem cadastro para a referencia, quem pede nota ouve "nao cadastrado" como recusa do pedido (nao como "rota
+/// inexistente").
+fn do_pedido(e: Erro) -> Erro {
+    match e {
+        Erro::NaoEncontrada(m) => Erro::Entrada(m),
+        outro => outro,
+    }
+}
+
+/// O texto de uma referencia: tem de ser texto e nao vazio.
+fn referencia(v: &Value, campo: &str) -> Result<String, Erro> {
+    match v {
+        Value::String(s) if !s.trim().is_empty() => Ok(s.trim().to_string()),
+        _ => Err(Erro::Entrada(format!(
+            "{campo}: informe em texto o apelido, o documento ou parte do nome do cadastro"
+        ))),
+    }
+}
+
+/// Resolve `cliente` e `servico` do pedido da NFS-e e os poe no pedido (veja o modulo). Pedido sem referencia fica
+/// exatamente como esta. Nada e' alterado se alguma referencia falhar.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] se faltar a pasta de notas, se vier `tomador` junto de `cliente`, se a referencia nao for texto, nao
+/// estiver cadastrada ou casar com mais de um cadastro (a mensagem lista os candidatos); o arquivo ilegivel.
+pub fn resolver_nfse(
+    pedido: &mut Value,
+    pasta: Option<&Path>,
+    emitente: &Emitente,
+) -> Result<Usados, Erro> {
+    let Some(raiz) = pedido.as_object_mut() else {
+        return Ok(Usados::default());
+    };
+    if raiz.get("cliente").is_some_and(Value::is_null) {
+        raiz.remove("cliente");
+    }
+    if !com_referencia(raiz) {
+        return Ok(Usados::default());
+    }
+    let ref_cliente = raiz
+        .get("cliente")
+        .map(|v| referencia(v, "cliente"))
+        .transpose()?;
+    let ref_servico = match raiz.get("servico") {
+        Some(Value::String(s)) => Some(referencia(&json!(s), "servico")?),
+        Some(Value::Object(o)) => o
+            .get("codigo")
+            .map(|v| referencia(v, "servico.codigo"))
+            .transpose()?,
+        _ => None,
+    };
+    if ref_cliente.is_some() && raiz.get("tomador").is_some_and(|t| !t.is_null()) {
+        return Err(Erro::Entrada(
+            "use cliente ou tomador, nao os dois: o cliente cadastrado nao se mistura com os dados de outra pessoa".into(),
+        ));
+    }
+    let cadastros = Cadastros::abrir(pasta.ok_or_else(sem_pasta)?)?;
+    let cliente = ref_cliente
+        .map(|r| cadastros.clientes().resolver(&r).map_err(do_pedido))
+        .transpose()?;
+    let servico = ref_servico
+        .map(|r| cadastros.servicos().resolver(&r).map_err(do_pedido))
+        .transpose()?;
+    let mut usados = Usados::default();
+    if let Some(c) = cliente {
+        raiz.remove("cliente");
+        raiz.insert("tomador".into(), c.para_tomador());
+        usados.cliente = Some(c.mostrar_usado());
+    }
+    if let Some(s) = servico {
+        // a aliquota do cadastro e' um padrao como a do `[emitente]`: depende do regime do prestador, entao o emitente
+        // completa o pedido antes (idempotente: o que o pedido traz vale) e a aliquota segue a mesma regra
+        aplicar_emitente(pedido, emitente);
+        let Some(raiz) = pedido.as_object_mut() else {
+            return Ok(usados);
+        };
+        match raiz.get_mut("servico") {
+            Some(Value::Object(o)) => {
+                o.remove("codigo");
+            }
+            _ => {
+                raiz.remove("servico");
+            }
+        }
+        s.completar(raiz);
+        if !s.aliquota.is_empty() {
+            // `valores` tem de existir para a regra decidir; a DPS o exige de qualquer jeito
+            if raiz.get("valores").is_none_or(Value::is_null) {
+                raiz.insert("valores".into(), json!({}));
+            }
+            completar_aliquota_iss(raiz, &s.aliquota);
+        }
+        usados.servico = Some(s.mostrar_usado());
+    }
+    Ok(usados)
+}
+
+/// Como [`resolver_nfse`] para quem so' confere ou monta a DPS (que nao enviam nada): quando o pedido usa o cadastro,
+/// completa tambem com o `[emitente]` e, sem `numero`, com o proximo numero da serie na pasta de notas (so' leitura:
+/// nao reserva numero), do mesmo jeito que a emissao faria. Pedido sem referencia fica como esta.
+///
+/// # Errors
+///
+/// Os de [`resolver_nfse`] e o de ler o numero da pasta de notas.
+pub fn resolver_para_conferir(
+    pedido: &mut Value,
+    pasta: Option<&Path>,
+    emitente: &Emitente,
+) -> Result<Usados, Erro> {
+    let usados = resolver_nfse(pedido, pasta, emitente)?;
+    if usados.vazio() {
+        return Ok(usados);
+    }
+    aplicar_emitente(pedido, emitente);
+    if let (Some(raiz), Some(pasta)) = (pedido.as_object(), pasta) {
+        if ausente(raiz, "numero") {
+            let serie = crate::pedido::serie_do_pedido(pedido);
+            let numero = Notas::abrir(pasta)?.proximo_numero(&serie)?;
+            pedido["numero"] = json!(numero);
+        }
+    }
+    Ok(usados)
+}
+
+/// Resolve `cliente` do pedido da NF-e (`modelo` 55) ou da NFC-e (65) e o poe como `dest`. Pedido sem `cliente` fica
+/// como esta.
+///
+/// # Errors
+///
+/// Como [`resolver_nfse`]; e o cliente do exterior, que so' a NFS-e aceita por referencia.
+pub fn resolver_nfe(pedido: &mut Value, pasta: Option<&Path>, modelo: u8) -> Result<Usados, Erro> {
+    let Some(raiz) = pedido.as_object_mut() else {
+        return Ok(Usados::default());
+    };
+    if raiz.get("cliente").is_some_and(Value::is_null) {
+        raiz.remove("cliente");
+    }
+    let Some(valor) = raiz.get("cliente") else {
+        return Ok(Usados::default());
+    };
+    let ref_cliente = referencia(valor, "cliente")?;
+    if raiz.get("dest").is_some_and(|d| !d.is_null()) {
+        return Err(Erro::Entrada(
+            "use cliente ou dest, nao os dois: o cliente cadastrado nao se mistura com os dados de outra pessoa".into(),
+        ));
+    }
+    let cadastros = Cadastros::abrir(pasta.ok_or_else(sem_pasta)?)?;
+    let cliente = cadastros
+        .clientes()
+        .resolver(&ref_cliente)
+        .map_err(do_pedido)?;
+    let dest = cliente.para_dest(modelo).map_err(Erro::Entrada)?;
+    raiz.remove("cliente");
+    raiz.insert("dest".into(), dest);
+    Ok(Usados {
+        cliente: Some(cliente.mostrar_usado()),
+        servico: None,
+    })
+}

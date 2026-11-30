@@ -12,6 +12,7 @@ use axum::http::header::{CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use rustnf::nfse::Dps;
+use rustnf_app::cadastros::referencias::Usados;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
@@ -133,13 +134,14 @@ pub(super) async fn dps_conferir(
     corpo: Body,
 ) -> Resposta {
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
-    let dps: Dps = json_de(&bytes)?;
-    let campos = desconhecidos(&uri, &json_de(&bytes)?, false)?;
+    let mut pedido: Value = json_de(&bytes)?;
+    let usados = estado.referencias_para_conferir(&cabecalhos, &mut pedido)?;
+    let dps: Dps = serde_json::from_value(pedido.clone()).map_err(Erro::from)?;
+    let campos = desconhecidos(&uri, &pedido, false)?;
     nucleo::conferir_dps(&dps)?;
-    Ok(resposta_json(
-        StatusCode::OK,
-        &com_desconhecidos(nucleo::ok_simples(), campos),
-    ))
+    let mut resposta = com_desconhecidos(nucleo::ok_simples(), campos);
+    usados.acrescentar_a(&mut resposta);
+    Ok(resposta_json(StatusCode::OK, &resposta))
 }
 
 pub(super) async fn dps_montar(
@@ -149,13 +151,14 @@ pub(super) async fn dps_montar(
     corpo: Body,
 ) -> Resposta {
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
-    let dps: Dps = json_de(&bytes)?;
-    let campos = desconhecidos(&uri, &json_de(&bytes)?, false)?;
+    let mut pedido: Value = json_de(&bytes)?;
+    let usados = estado.referencias_para_conferir(&cabecalhos, &mut pedido)?;
+    let dps: Dps = serde_json::from_value(pedido.clone()).map_err(Erro::from)?;
+    let campos = desconhecidos(&uri, &pedido, false)?;
     let xml = nucleo::montar_dps(&dps)?;
-    Ok(resposta_json(
-        StatusCode::OK,
-        &com_desconhecidos(json!({"xml": xml}), campos),
-    ))
+    let mut resposta = com_desconhecidos(json!({"xml": xml}), campos);
+    usados.acrescentar_a(&mut resposta);
+    Ok(resposta_json(StatusCode::OK, &resposta))
 }
 
 pub(super) async fn danfse(
@@ -201,11 +204,14 @@ pub(super) async fn emitir(
 ) -> Resposta {
     let em = exigir_token(&estado, &cabecalhos)?;
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
-    let pedido: Value = json_de(&bytes)?;
+    let mut pedido: Value = json_de(&bytes)?;
+    // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos
+    let usados: Usados = estado.resolver_cadastros(&mut pedido)?;
     // por padrao (e com `?estrito=true`), o campo desconhecido recusa o pedido antes de qualquer envio; com
     // `?estrito=false`, ele e' ignorado e volta em `campos_desconhecidos`
     desconhecidos(&uri, &pedido, true)?;
-    let r = estado.emitir(em, pedido).await?;
+    let mut r = estado.emitir(em, pedido).await?;
+    usados.acrescentar_a(&mut r);
     Ok(resposta_json(StatusCode::OK, &r))
 }
 
