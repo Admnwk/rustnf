@@ -6,6 +6,7 @@
 //! sem CORS. As rotas de emissao so' existem quando o servidor sobe com emissao e token.
 
 pub mod auth;
+mod cadastros;
 pub mod nfce;
 pub mod nfe;
 pub mod nfe_recebidas;
@@ -27,6 +28,8 @@ use axum::routing::{get, post};
 use axum::Router;
 use rustnf::reforma::aliquotas::Publicadas;
 use rustnf_app::atualizacao::{self, Pedido as PedidoAtualizacao};
+use rustnf_app::cadastros::referencias::{self, Usados};
+use rustnf_app::cadastros::{Cliente, Servico};
 use rustnf_app::config::Emitente;
 use rustnf_app::eventos;
 use rustnf_app::notas::Notas;
@@ -161,6 +164,99 @@ impl Estado {
     pub fn com_nfce(mut self, nfce: ServidorNfce) -> Self {
         self.nfce = nfce;
         self
+    }
+
+    /// A pasta de notas do servidor, onde moram os cadastros.
+    pub(crate) fn pasta_dos_cadastros(&self) -> Option<&std::path::Path> {
+        self.notas.as_ref().map(Notas::pasta)
+    }
+
+    /// Resolve `cliente` e `servico` do pedido da NFS-e pelos cadastros da pasta de notas do servidor.
+    ///
+    /// # Errors
+    ///
+    /// Como [`referencias::resolver_nfse`].
+    pub(crate) fn resolver_cadastros(&self, pedido: &mut Value) -> Result<Usados, Erro> {
+        referencias::resolver_nfse(pedido, self.pasta_dos_cadastros())
+    }
+
+    /// Como [`Estado::resolver_cadastros`] para quem so' confere ou monta a DPS (que nao envia nada): o cadastro
+    /// tem dados de pessoas, entao o pedido que o usa so' passa com a emissao ligada e o Bearer, como as rotas de
+    /// emissao; o pedido sem referencia segue aberto como sempre foi. `autenticado` diz se o Bearer conferiu.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::NaoAutorizado`] sem o token; [`Erro::Entrada`] com o servidor sem emissao; os de
+    /// [`referencias::resolver_para_conferir`].
+    pub(crate) fn referencias_para_conferir_com(
+        &self,
+        autenticado: bool,
+        pedido: &mut Value,
+    ) -> Result<Usados, Erro> {
+        if !referencias::tem_referencia(pedido) {
+            return Ok(Usados::default());
+        }
+        if self.emissao.is_none() {
+            return Err(Erro::Entrada(
+                "cliente e servico por referencia so' funcionam com o servidor iniciado com emissao e o token: os cadastros tem dados de pessoas".into(),
+            ));
+        }
+        if !autenticado {
+            return Err(Erro::NaoAutorizado);
+        }
+        referencias::resolver_para_conferir(pedido, self.pasta_dos_cadastros(), &self.emitente)
+    }
+
+    /// [`Estado::referencias_para_conferir_com`] com o Bearer lido dos cabecalhos da requisicao.
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Estado::referencias_para_conferir_com`].
+    pub(crate) fn referencias_para_conferir(
+        &self,
+        cabecalhos: &axum::http::HeaderMap,
+        pedido: &mut Value,
+    ) -> Result<Usados, Erro> {
+        self.referencias_para_conferir_com(self.autenticado(cabecalhos), pedido)
+    }
+
+    /// O Bearer da requisicao confere com o token do servidor?
+    pub(crate) fn autenticado(&self, cabecalhos: &axum::http::HeaderMap) -> bool {
+        self.emissao
+            .as_ref()
+            .is_some_and(|em| auth::bearer(cabecalhos).is_some_and(|t| em.token.confere(t)))
+    }
+
+    /// Resolve `cliente` do pedido da NF-e (`modelo` 55) ou da NFC-e (65) pelos cadastros da pasta de notas. Como a
+    /// conferencia da DPS, so' passa com a emissao ligada e o Bearer: o cadastro tem dados de pessoas.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::NaoAutorizado`] sem o token; [`Erro::Entrada`] com o servidor sem emissao; os de
+    /// [`referencias::resolver_nfe`].
+    pub(crate) fn cliente_da_nfe(
+        &self,
+        autenticado: bool,
+        pedido: &mut Value,
+        modelo: u8,
+    ) -> Result<Usados, Erro> {
+        if !referencias::tem_referencia_nfe(pedido) {
+            return Ok(Usados::default());
+        }
+        if self.emissao.is_none() {
+            return Err(Erro::Entrada(
+                "cliente por referencia so' funciona com o servidor iniciado com emissao e o token: os cadastros tem dados de pessoas".into(),
+            ));
+        }
+        if !autenticado {
+            return Err(Erro::NaoAutorizado);
+        }
+        let config = if modelo == 65 {
+            &self.nfce.config
+        } else {
+            &self.nfe.config
+        };
+        referencias::resolver_nfe(pedido, referencias::pasta_de(config), modelo)
     }
 
     /// Emite o `pedido` como a linha de comando: completa com o emitente, numera pela pasta de notas e guarda a
@@ -305,6 +401,22 @@ pub fn roteador(estado: Estado) -> Router {
             .route("/nfce/pendentes", get(rotas_nfce::pendentes))
             .route("/nfce/pendentes/retomar", post(rotas_nfce::retomar))
             .route("/nfce/{chave}", get(rotas_nfce::consultar))
+            .route("/clientes", get(cadastros::listar::<Cliente>))
+            .route("/clientes/importar", post(cadastros::importar::<Cliente>))
+            .route(
+                "/clientes/{apelido}",
+                get(cadastros::mostrar::<Cliente>)
+                    .put(cadastros::gravar::<Cliente>)
+                    .delete(cadastros::apagar::<Cliente>),
+            )
+            .route("/servicos", get(cadastros::listar::<Servico>))
+            .route("/servicos/importar", post(cadastros::importar::<Servico>))
+            .route(
+                "/servicos/{codigo}",
+                get(cadastros::mostrar::<Servico>)
+                    .put(cadastros::gravar::<Servico>)
+                    .delete(cadastros::apagar::<Servico>),
+            )
             .route("/emitir", post(rotas::emitir))
             .route("/cancelar", post(rotas::cancelar))
             .route("/nfse/{chave}", get(rotas::consultar))
@@ -340,6 +452,12 @@ fn rota_para_log(caminho: &str) -> &str {
         "/recebidas/{chave}"
     } else if rotas_nfce::e_consulta_de_nota(caminho) {
         "/nfce/{chave}"
+    } else if cadastros::e_cadastro_nominal(caminho) {
+        if caminho.starts_with("/clientes/") {
+            "/clientes/{apelido}"
+        } else {
+            "/servicos/{codigo}"
+        }
     } else if caminho.starts_with("/dps/") && !matches!(caminho, "/dps/conferir" | "/dps/montar") {
         "/dps/{id}"
     } else {
@@ -472,6 +590,13 @@ mod testes {
         assert_eq!(rota_para_log("/dps/DPS123"), "/dps/{id}");
         assert_eq!(rota_para_log("/dps/conferir"), "/dps/conferir");
         assert_eq!(rota_para_log("/health"), "/health");
+        assert_eq!(
+            rota_para_log("/clientes/Maria%20Silva"),
+            "/clientes/{apelido}"
+        );
+        assert_eq!(rota_para_log("/servicos/consulta"), "/servicos/{codigo}");
+        assert_eq!(rota_para_log("/clientes/importar"), "/clientes/importar");
+        assert_eq!(rota_para_log("/clientes"), "/clientes");
         assert_eq!(
             rota_para_log("/nfe/35260111222333000181550010000000011234567890"),
             "/nfe/{chave}"

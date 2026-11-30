@@ -93,13 +93,15 @@ pub(super) async fn emitir(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let mut pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let usados = estado.cliente_da_nfe(true, &mut pedido, 65)?;
     let (pedido, modo) = separar_modo(pedido)?;
     // por padrao o campo desconhecido recusa o pedido antes de qualquer envio; `?estrito=false` o ignora (o CSC, nunca)
-    let s = estado
+    let mut s = estado
         .nfce
         .emitir(pedido, estrito(&uri, true)?, modo)
         .await?;
+    usados.acrescentar_a(&mut s.corpo);
     Ok(saida(&s))
 }
 

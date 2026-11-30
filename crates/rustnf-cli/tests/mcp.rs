@@ -200,7 +200,7 @@ async fn tools_list_com_emissao_so_mostra_as_de_emissao_com_o_bearer() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let n = nomes(&json_do_corpo(&corpo));
-    assert_eq!(n.len(), 36);
+    assert_eq!(n.len(), 46);
     for nome in [
         "emitir_nfse",
         "consultar_nfse",
@@ -223,7 +223,9 @@ async fn tools_list_com_emissao_so_mostra_as_de_emissao_com_o_bearer() {
             .unwrap()["inputSchema"]["required"]
             .to_string()
     };
-    assert!(exigidos("conferir_dps").contains("numero"));
+    // o pedido por referencia (cliente e servico) nao traz a DPS inteira: o cadastro e o emitente completam o resto
+    assert!(exigidos("conferir_dps").contains("servico"));
+    assert!(!exigidos("conferir_dps").contains("numero"));
     assert!(!exigidos("emitir_nfse").contains("numero"));
 
     let (st, _, _) = enviar(

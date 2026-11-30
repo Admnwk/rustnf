@@ -142,13 +142,21 @@ async fn danfce(estado: &Estado, args: Value) -> Result<Value, Erro> {
 }
 
 /// Executa a ferramenta da NFC-e `nome`. O pedido com campo desconhecido ou de CSC e' recusado antes de qualquer envio.
-pub(super) async fn rodar(nome: &str, estado: &Estado, args: Value) -> Result<Value, Erro> {
+pub(super) async fn rodar(
+    nome: &str,
+    estado: &Estado,
+    mut args: Value,
+    autenticado: bool,
+) -> Result<Value, Erro> {
     let nfce = &estado.nfce;
     match nome {
         "gerar_danfce" => danfce(estado, args).await,
         "emitir_nfce" => {
+            let usados = estado.cliente_da_nfe(autenticado, &mut args, 65)?;
             let (pedido, modo) = separar_modo(args)?;
-            Ok(resultado(&nfce.emitir(pedido, true, modo).await?))
+            let mut s = nfce.emitir(pedido, true, modo).await?;
+            usados.acrescentar_a(&mut s.corpo);
+            Ok(resultado(&s))
         }
         "consultar_nfce" => {
             let p: PedidoConsulta = argumentos(args)?;

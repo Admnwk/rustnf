@@ -10,7 +10,10 @@ use rustnf::nfse::Dps;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::{ferramentas_nfce, ferramentas_nfe, ferramentas_recebidas, schemas};
+use super::{
+    ferramentas_cadastros, ferramentas_nfce, ferramentas_nfe, ferramentas_recebidas, schemas,
+    schemas_cadastros,
+};
 use crate::emissao;
 use crate::erro::Erro;
 use crate::http::Estado;
@@ -41,16 +44,16 @@ const FERRAMENTAS: [Ferramenta; 11] = [
     Ferramenta {
         nome: "conferir_dps",
         titulo: "Conferir a DPS",
-        descricao: "Confere a DPS contra as regras do Anexo I sem enviar nada. Recusa volta com isError e o campo recusado. Campo que a DPS nao conhece (nome errado) nao e' recusa: volta listado em campos_desconhecidos.",
+        descricao: "Confere a DPS contra as regras do Anexo I sem enviar nada. Recusa volta com isError e o campo recusado. Campo que a DPS nao conhece (nome errado) nao e' recusa: volta listado em campos_desconhecidos. Aceita cliente e servico por referencia (o apelido do cliente e o codigo do servico cadastrados): o programa completa o tomador, o servico e o valor pelo cadastro, e tambem o emitente e o numero provisorio, e devolve em cliente e servico o que usou; so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
         emissao: false,
-        schema: schemas::dps,
+        schema: schemas_cadastros::dps_por_referencia,
     },
     Ferramenta {
         nome: "montar_dps",
         titulo: "Montar o XML da DPS",
-        descricao: "Monta o XML da DPS (nao assinado) a partir do pedido.",
+        descricao: "Monta o XML da DPS (nao assinado) a partir do pedido. Aceita cliente e servico por referencia, como conferir_dps (so' com emissao e Bearer).",
         emissao: false,
-        schema: schemas::dps,
+        schema: schemas_cadastros::dps_por_referencia,
     },
     Ferramenta {
         nome: "gerar_danfse",
@@ -62,9 +65,9 @@ const FERRAMENTAS: [Ferramenta; 11] = [
     Ferramenta {
         nome: "emitir_nfse",
         titulo: "Emitir a NFS-e",
-        descricao: "Monta, assina com o certificado A1 do servidor e envia a DPS a Sefin Nacional. O emitente da configuracao do servidor completa o que o pedido nao traz; com pasta de notas configurada, o numero da DPS pode faltar (vale o proximo da serie) e a nota autorizada e' guardada. Campo que a DPS nao conhece (nome errado) recusa o pedido antes do envio. Operacao com efeito fiscal.",
+        descricao: "Monta, assina com o certificado A1 do servidor e envia a DPS a Sefin Nacional. O emitente da configuracao do servidor completa o que o pedido nao traz; com pasta de notas configurada, o numero da DPS pode faltar (vale o proximo da serie) e a nota autorizada e' guardada. Campo que a DPS nao conhece (nome errado) recusa o pedido antes do envio. Aceita cliente e servico por referencia (o apelido do cliente e o codigo do servico cadastrados; veja listar_clientes e listar_servicos): o cadastro completa o tomador, o servico, o valor, a aliquota e o IBS/CBS so' onde o pedido nao traz, a referencia ambigua e' recusada com a lista dos candidatos, e o resultado devolve em cliente e servico o que foi usado. Confira antes com conferir_dps. Operacao com efeito fiscal.",
         emissao: true,
-        schema: schemas::dps_de_emissao,
+        schema: schemas_cadastros::dps_de_emissao_por_referencia,
     },
     Ferramenta {
         nome: "consultar_nfse",
@@ -118,6 +121,7 @@ pub fn buscar(nome: &str) -> Option<&'static Ferramenta> {
         .chain(ferramentas_nfe::FERRAMENTAS.iter())
         .chain(ferramentas_nfce::FERRAMENTAS.iter())
         .chain(ferramentas_recebidas::FERRAMENTAS.iter())
+        .chain(ferramentas_cadastros::FERRAMENTAS.iter())
         .find(|f| f.nome == nome)
 }
 
@@ -129,6 +133,7 @@ pub fn listar(com_emissao: bool) -> Vec<Value> {
         .chain(ferramentas_nfe::FERRAMENTAS.iter())
         .chain(ferramentas_nfce::FERRAMENTAS.iter())
         .chain(ferramentas_recebidas::FERRAMENTAS.iter())
+        .chain(ferramentas_cadastros::FERRAMENTAS.iter())
         .filter(|f| com_emissao || !f.emissao)
         .map(|f| {
             json!({
@@ -242,7 +247,12 @@ async fn danfse(args: Value) -> Result<Value, Erro> {
     }))
 }
 
-async fn rodar(f: &Ferramenta, estado: &Estado, args: Value) -> Result<Value, Erro> {
+async fn rodar(
+    f: &Ferramenta,
+    estado: &Estado,
+    args: Value,
+    autenticado: bool,
+) -> Result<Value, Erro> {
     match f.nome {
         "calcular_cbs_ibs" => {
             let op: nucleo::Operacao = argumentos(args)?;
@@ -252,25 +262,34 @@ async fn rodar(f: &Ferramenta, estado: &Estado, args: Value) -> Result<Value, Er
             Ok(resultado_estruturado(v, recusado))
         }
         "conferir_dps" => {
-            let desconhecidos = nucleo::campos_desconhecidos(&args);
-            let dps: Dps = argumentos(args)?;
+            let mut pedido = args;
+            let usados = estado.referencias_para_conferir_com(autenticado, &mut pedido)?;
+            let desconhecidos = nucleo::campos_desconhecidos(&pedido);
+            let dps: Dps = argumentos(pedido)?;
             nucleo::conferir_dps(&dps)?;
             let mut v = nucleo::ok_simples();
             if !desconhecidos.is_empty() {
                 v["campos_desconhecidos"] = json!(desconhecidos);
             }
+            usados.acrescentar_a(&mut v);
             Ok(resultado_estruturado(v, false))
         }
         "montar_dps" => {
-            let dps: Dps = argumentos(args)?;
+            let mut pedido = args;
+            estado.referencias_para_conferir_com(autenticado, &mut pedido)?;
+            let dps: Dps = argumentos(pedido)?;
             Ok(resultado_texto(nucleo::montar_dps(&dps)?, false))
         }
         "gerar_danfse" => danfse(args).await,
         "emitir_nfse" => {
             let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
+            let mut pedido = args;
+            // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos
+            let usados = estado.resolver_cadastros(&mut pedido)?;
             // campo de nome errado nao entra no XML: recusa antes de qualquer envio
-            nucleo::recusar_desconhecidos(&args)?;
-            let v = estado.emitir(em, args).await?;
+            nucleo::recusar_desconhecidos(&pedido)?;
+            let mut v = estado.emitir(em, pedido).await?;
+            usados.acrescentar_a(&mut v);
             Ok(resultado_estruturado(v, false))
         }
         "consultar_nfse" => {
@@ -312,7 +331,7 @@ async fn rodar(f: &Ferramenta, estado: &Estado, args: Value) -> Result<Value, Er
             Ok(resultado_estruturado(v, false))
         }
         n if ferramentas_nfce::FERRAMENTAS.iter().any(|x| x.nome == n) => {
-            ferramentas_nfce::rodar(n, estado, args).await
+            ferramentas_nfce::rodar(n, estado, args, autenticado).await
         }
         n if ferramentas_recebidas::FERRAMENTAS
             .iter()
@@ -320,11 +339,24 @@ async fn rodar(f: &Ferramenta, estado: &Estado, args: Value) -> Result<Value, Er
         {
             ferramentas_recebidas::rodar(n, estado, args).await
         }
-        _ => ferramentas_nfe::rodar(f.nome, estado, args).await,
+        n if ferramentas_cadastros::FERRAMENTAS
+            .iter()
+            .any(|x| x.nome == n) =>
+        {
+            ferramentas_cadastros::rodar(n, estado, args).await
+        }
+        _ => ferramentas_nfe::rodar(f.nome, estado, args, autenticado).await,
     }
 }
 
 /// Executa a ferramenta. Toda falha vira resultado com `isError: true`.
-pub(super) async fn executar(f: &Ferramenta, estado: &Estado, args: Value) -> Value {
-    rodar(f, estado, args).await.unwrap_or_else(|e| falha(&e))
+pub(super) async fn executar(
+    f: &Ferramenta,
+    estado: &Estado,
+    args: Value,
+    autenticado: bool,
+) -> Value {
+    rodar(f, estado, args, autenticado)
+        .await
+        .unwrap_or_else(|e| falha(&e))
 }

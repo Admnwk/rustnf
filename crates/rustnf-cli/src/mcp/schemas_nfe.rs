@@ -74,6 +74,7 @@ pub fn pedido() -> Value {
         };
         props.insert(nome.to_string(), schema);
     }
+    props.insert("cliente".into(), super::schemas_cadastros::cliente_da_nfe());
     props.insert(
         "emit".into(),
         objeto("Emitente; sem ele vale o [emitente] e o [nfe] da configuracao do servidor."),
