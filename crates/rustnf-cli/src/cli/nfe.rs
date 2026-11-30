@@ -8,6 +8,7 @@
 use std::path::Path;
 
 use rustnf::nfe::sefaz::Transporte;
+use rustnf_app::cadastros::referencias;
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::Efetiva;
 use rustnf_app::nfe::{self, Contexto};
@@ -108,11 +109,18 @@ fn localmente(acao: AcaoNfe, config: Option<&Path>) -> Result<(), Erro> {
 pub async fn nfe_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfe) -> Result<(), Erro> {
     match acao {
         AcaoNfe::Emitir(a) => {
-            let e = nfe::emitir(ctx, ler_pedido(&a.pedido)?, !a.ignorar_desconhecidos).await?;
-            concluir(&e.para_json(), a.json, e.erro())
+            let mut pedido = ler_pedido(&a.pedido)?;
+            let usados =
+                referencias::resolver_nfe(&mut pedido, referencias::pasta_de(ctx.config), 55)?;
+            let e = nfe::emitir(ctx, pedido, !a.ignorar_desconhecidos).await?;
+            let mut v = e.para_json();
+            usados.acrescentar_a(&mut v);
+            concluir(&v, a.json, e.erro())
         }
         AcaoNfe::Epec(a) => {
             let mut pedido = ler_pedido(&a.emitir.pedido)?;
+            let usados =
+                referencias::resolver_nfe(&mut pedido, referencias::pasta_de(ctx.config), 55)?;
             let do_pedido = nfe::separar_substitui(&mut pedido)?;
             let substitui = a.substitui.or(do_pedido);
             let r = nfe::epec_substituindo(
@@ -122,7 +130,9 @@ pub async fn nfe_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfe) -> Res
                 substitui.as_deref(),
             )
             .await?;
-            concluir(&r.para_json(), a.emitir.json, r.erro())
+            let mut v = r.para_json();
+            usados.acrescentar_a(&mut v);
+            concluir(&v, a.emitir.json, r.erro())
         }
         AcaoNfe::Consultar(a) => {
             let c = nfe::consultar(ctx, &a.chave).await?;
@@ -221,33 +231,51 @@ fn texto_do(v: &Value) -> String {
     t
 }
 
+/// Avisa no stderr o cliente do cadastro que o pedido usou como destinatario.
+pub(super) fn avisar_cliente(usados: &referencias::Usados) {
+    if let Some(c) = &usados.cliente {
+        let texto = |campo: &str| c.get(campo).and_then(Value::as_str).unwrap_or_default();
+        eprintln!("cliente: {} ({})", texto("apelido"), texto("nome"));
+    }
+}
+
 fn montar(a: &ArgPedidoNfe, config: Option<&Path>) -> Result<(), Erro> {
     let efetiva = configuracao::carregar(config)?;
     let notas = notas_da(&efetiva)?;
+    let mut pedido = ler_pedido(&a.pedido)?;
+    let usados =
+        referencias::resolver_nfe(&mut pedido, referencias::pasta_de(&efetiva.config), 55)?;
     let m = nfe::montar_pedido(
         &efetiva.config,
         notas.as_ref(),
-        ler_pedido(&a.pedido)?,
+        pedido,
         !a.ignorar_desconhecidos,
     )?;
     avisar(&json!({
         "avisos": nfe::avisos_json(&m.avisos),
         "campos_desconhecidos": m.desconhecidos,
     }));
+    avisar_cliente(&usados);
     escrever_stdout(format!("{}\n", m.xml).as_bytes())
 }
 
 fn conferir(a: &ArgConferirNfe, config: Option<&Path>) -> Result<(), Erro> {
     let efetiva = configuracao::carregar(config)?;
     let notas = notas_da(&efetiva)?;
-    let pedido = ler_pedido(&a.pedido)?;
+    let mut pedido = ler_pedido(&a.pedido)?;
+    let usados =
+        referencias::resolver_nfe(&mut pedido, referencias::pasta_de(&efetiva.config), 55)?;
     let r = nfe::montar_pedido(
         &efetiva.config,
         notas.as_ref(),
         pedido,
         !a.ignorar_desconhecidos,
     );
-    let v = nfe::conferencia_json(&r);
+    let mut v = nfe::conferencia_json(&r);
+    if r.is_ok() {
+        usados.acrescentar_a(&mut v);
+        avisar_cliente(&usados);
+    }
     if r.is_ok() {
         avisar(&v);
     }

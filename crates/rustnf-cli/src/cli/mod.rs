@@ -12,6 +12,8 @@
 //! Configuracao: `--config` (ou `RUSTNF_CONFIG`, ou o arquivo do local padrao). Em todo parametro vale, nesta ordem,
 //! a opcao da chamada, a variavel de ambiente `RUSTNF_*`, o arquivo e o padrao.
 
+mod cadastros;
+mod cadastros_args;
 mod certificado;
 mod comandos;
 mod configuracao;
@@ -32,6 +34,10 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use rustnf::assinatura::xmldsig::Algoritmo;
 
+pub use cadastros_args::{
+    AcaoClientes, AcaoServicos, ArgApagarCliente, ArgApagarServico, ArgExportarCadastro,
+    ArgGravarCadastro, ArgImportarCadastro, ArgListarCadastro, ArgMostrarCadastro,
+};
 pub use comandos::{
     atualizar_com, consultar_com, emitir_valor, evento_consultar_com, evento_registrar_com,
     executar, executar_com, testar_conexao, VARIAVEL_COFRE,
@@ -135,6 +141,20 @@ pub enum Comando {
         /// O que fazer.
         #[command(subcommand)]
         acao: AcaoNfseRecebidas,
+    },
+    /// Os clientes cadastrados: para pedir a nota so' pelo apelido do cliente ("cliente": "padaria") e o programa completar
+    /// o resto. Ficam na pasta de notas.
+    Clientes {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoClientes,
+    },
+    /// Os servicos cadastrados: para pedir a nota so' pelo codigo do servico ("servico": "consulta") e o programa
+    /// completar a descricao, o codigo de tributacao, a aliquota e o IBS/CBS. Ficam na pasta de notas.
+    Servicos {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoServicos,
     },
     /// Notas autorizadas guardadas na pasta de notas.
     Notas {

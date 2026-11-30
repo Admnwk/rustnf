@@ -9,6 +9,7 @@ use std::path::Path;
 
 use rustnf::nfse::sefin::{ClienteNfse, Transporte};
 use rustnf_app::atualizacao::{atualizar_pedido, Pedido, Relatorio};
+use rustnf_app::cadastros::referencias::{self, Usados};
 use rustnf_app::cofre::{cofre_do_ambiente, Cofre};
 use rustnf_app::config::Efetiva;
 use rustnf_app::eventos;
@@ -60,7 +61,7 @@ pub async fn executar_com(cli: Cli, cofre: &dyn Cofre) -> Result<(), Erro> {
     let Cli { config, comando } = cli;
     let config = config.as_deref();
     match comando {
-        Comando::Dps { acao } => dps(acao),
+        Comando::Dps { acao } => dps(acao, config),
         Comando::Calcular(a) => calcular(&a, config),
         Comando::Danfse(a) => danfse(&a, config),
         Comando::Emitir(a) => emitir(a, config, cofre).await,
@@ -71,6 +72,8 @@ pub async fn executar_com(cli: Cli, cofre: &dyn Cofre) -> Result<(), Erro> {
         Comando::Nfce { acao } => super::nfce::executar(acao, config, cofre).await,
         Comando::Recebidas { acao } => super::recebidas::executar(acao, config, cofre).await,
         Comando::Serve(a) => servir(a, config, cofre).await,
+        Comando::Clientes { acao } => super::cadastros::clientes(acao, config),
+        Comando::Servicos { acao } => super::cadastros::servicos(acao, config),
         Comando::Config { acao } => configuracao::config(acao, config),
         Comando::Senha { acao } => configuracao::senha(acao, config, cofre),
         Comando::Notas {
@@ -204,7 +207,37 @@ fn desconhecidos_do(texto: &str, estrito: bool) -> Result<Vec<String>, Erro> {
     Ok(nucleo::campos_desconhecidos(&pedido))
 }
 
-fn dps(acao: AcaoDps) -> Result<(), Erro> {
+/// O pedido da DPS em texto. Se ele pede cadastro (`cliente` ou `servico` por referencia), o cadastro o completa
+/// (e o `[emitente]`, e um numero provisorio): quem so' confere ou monta quer ver a DPS como a emissao a montaria.
+/// Pedido sem referencia volta como esta.
+fn dps_do_pedido(texto: String, config: Option<&Path>) -> Result<(String, Usados), Erro> {
+    let Ok(mut pedido) = serde_json::from_str::<Value>(&texto) else {
+        return Ok((texto, Usados::default()));
+    };
+    if !referencias::tem_referencia(&pedido) {
+        return Ok((texto, Usados::default()));
+    }
+    let efetiva = configuracao::carregar(config)?;
+    let usados = referencias::resolver_para_conferir(
+        &mut pedido,
+        referencias::pasta_de(&efetiva.config),
+        &efetiva.config.emitente,
+    )?;
+    Ok((pedido.to_string(), usados))
+}
+
+/// Avisa no stderr o cadastro que o pedido usou.
+fn avisar_usados(usados: &Usados) {
+    let mut v = json!({});
+    usados.acrescentar_a(&mut v);
+    let texto = nucleo::resumo_texto(&v);
+    // a primeira linha do resumo e' o status, que aqui nao existe
+    for linha in texto.lines().skip(1) {
+        eprintln!("{linha}");
+    }
+}
+
+fn dps(acao: AcaoDps, config: Option<&Path>) -> Result<(), Erro> {
     match acao {
         AcaoDps::Esquema { emissao } => escrever_json(&if emissao {
             crate::mcp::dps_de_emissao()
@@ -212,19 +245,26 @@ fn dps(acao: AcaoDps) -> Result<(), Erro> {
             crate::mcp::dps()
         }),
         AcaoDps::Montar { pedido, estrito } => {
-            let texto = entrada::ler_texto(&pedido, "o pedido")?;
+            let (texto, usados) = dps_do_pedido(entrada::ler_texto(&pedido, "o pedido")?, config)?;
             let dps = nucleo::ler_dps(&texto)?;
             let desconhecidos = desconhecidos_do(&texto, estrito)?;
             let xml = nucleo::montar_dps(&dps)?;
             avisar_desconhecidos(&desconhecidos);
-            escrever_stdout(format!("{xml}\n").as_bytes())
+            avisar_usados(&usados);
+            escrever_stdout(
+                format!(
+                    "{xml}
+"
+                )
+                .as_bytes(),
+            )
         }
         AcaoDps::Conferir {
             pedido,
             json,
             estrito,
         } => {
-            let texto = entrada::ler_texto(&pedido, "o pedido")?;
+            let (texto, usados) = dps_do_pedido(entrada::ler_texto(&pedido, "o pedido")?, config)?;
             let dps = nucleo::ler_dps(&texto)?;
             let desconhecidos = desconhecidos_do(&texto, false)?;
             let r = if estrito {
@@ -240,6 +280,7 @@ fn dps(acao: AcaoDps) -> Result<(), Erro> {
                         if !desconhecidos.is_empty() {
                             v["campos_desconhecidos"] = json!(desconhecidos);
                         }
+                        usados.acrescentar_a(&mut v);
                         v
                     }
                     Err(e) => {
@@ -249,10 +290,16 @@ fn dps(acao: AcaoDps) -> Result<(), Erro> {
                     }
                 })?;
             } else if r.is_ok() {
-                escrever_stdout(b"ok\n")?;
+                escrever_stdout(
+                    b"ok
+",
+                )?;
             }
             if r.is_ok() {
                 avisar_desconhecidos(&desconhecidos);
+                if !json {
+                    avisar_usados(&usados);
+                }
             }
             r
         }
@@ -389,7 +436,15 @@ pub async fn emitir_valor(
 async fn emitir(a: ArgEmitir, config: Option<&Path>, cofre: &dyn Cofre) -> Result<(), Erro> {
     let texto = entrada::ler_texto(&a.pedido, "o pedido")?;
     // erro de sintaxe do JSON antes de qualquer outra coisa, como sempre foi
-    let pedido: Value = serde_json::from_str(&texto)?;
+    let mut pedido: Value = serde_json::from_str(&texto)?;
+    // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos
+    let mut carregada = None;
+    let mut usados = Usados::default();
+    if referencias::tem_referencia(&pedido) {
+        let e = configuracao::carregar(config)?;
+        usados = referencias::resolver_nfse(&mut pedido, referencias::pasta_de(&e.config))?;
+        carregada = Some(e);
+    }
     // campo de nome errado nao entra no XML: a nota sairia sem ele. Por padrao, recusa antes de abrir o certificado
     if !a.ignorar_desconhecidos {
         nucleo::recusar_desconhecidos(&pedido).map_err(|e| match e {
@@ -400,9 +455,13 @@ async fn emitir(a: ArgEmitir, config: Option<&Path>, cofre: &dyn Cofre) -> Resul
             outro => outro,
         })?;
     }
-    let efetiva = configuracao::carregar(config)?;
+    let efetiva = match carregada {
+        Some(e) => e,
+        None => configuracao::carregar(config)?,
+    };
     let emissor = emissor_de(&a.sefin, &efetiva, cofre, a.pedido == "-")?;
-    let v = emitir_valor(emissor.as_ref(), pedido, &efetiva, a.folga_relogio).await?;
+    let mut v = emitir_valor(emissor.as_ref(), pedido, &efetiva, a.folga_relogio).await?;
+    usados.acrescentar_a(&mut v);
     imprimir(&v, a.json)
 }
 
