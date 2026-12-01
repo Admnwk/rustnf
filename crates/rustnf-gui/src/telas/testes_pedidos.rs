@@ -241,7 +241,7 @@ fn a_lista_traz_quem_espera_primeiro_e_o_detalhe_diz_se_vale_de_verdade(cx: &mut
         (aguardando, t.lista.linha(6).unwrap().situacao.rotulo())
     });
     assert_eq!(primeiras, [true; 4], "os quatro que esperam abrem a lista");
-    assert_eq!(ultima.is_empty(), false);
+    assert_ne!(ultima, "Aguardando", "os decididos vem depois");
     // a NF-e em producao tem o destaque "vale de verdade"; a NFS-e de ensaio, o de teste
     abrir(cx, &c, &c.ids.nfe_producao);
     let d = cx.update(|cx| c.tela.read(cx).detalhe.clone().unwrap());
