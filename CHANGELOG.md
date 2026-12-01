@@ -7,6 +7,7 @@
   ambiente em destaque, Confirmar (diálogo com a frase do que vai acontecer, senha do certificado se preciso, passos e desfecho em
   palavras; uma segunda pergunta para o que passa do limite), Recusar com motivo obrigatório e o Registro do mês. Quem confirma
   pela janela deixa `face` `janela` no registro; as linhas antigas continuam valendo. Na demonstração, `--aguardando normal|vazio`.
+* **Mensagens de limite com acento e milhar, e a previa da NF-e e da NFC-e com o emitente.** "Esta nota é de R$ 1.500,00 e o limite é R$ 1.000,00" (e as frases de recusa do pedido aguardando) saem com acento, na janela, no HTTP e no MCP; os códigos de erro não mudam. A previa da NF-e e da NFC-e traz o bloco `emitente` (nome e documento mascarado) pela configuração quando o pedido não o traz, como a emissão faz.
 * **O caminho que executa um pedido confirmado desceu para a camada de aplicação** (`rustnf_app::agente`): o catálogo de ações, a
   prévia, os limites, a confirmação, a recusa e o registro de cada passo. A linha de comando, o servidor HTTP e MCP e a janela
   confirmam pelo mesmo código; nada mudou para quem usa a API ou o MCP.
