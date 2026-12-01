@@ -268,7 +268,15 @@ pub(super) async fn recebidas_baixar(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoBaixar = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let p: PedidoBaixar = serde_json::from_value(args.clone()).map_err(Erro::from)?;
+    if p.ciencia {
+        // com a ciencia e' efeito fiscal (evento 210210): pela mesma porta de todo efeito
+        return Ok(do_efeito(
+            &estado.efeito(&ctx, Acao::BaixarComCiencia, args).await?,
+        ));
+    }
     Ok(saida(&estado.nfe.baixar_recebida(&p).await?))
 }
 

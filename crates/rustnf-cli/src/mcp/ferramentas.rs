@@ -319,6 +319,10 @@ async fn rodar(
     if let Some(acao) = Acao::de_nome(f.nome) {
         return efeito(estado, ctx, acao, args).await;
     }
+    // `baixar_recebida` so' le, a menos que `ciencia` seja true: ai registra o evento 210210 (efeito fiscal)
+    if f.nome == "baixar_recebida" && args.get("ciencia").and_then(Value::as_bool) == Some(true) {
+        return efeito(estado, ctx, Acao::BaixarComCiencia, args).await;
+    }
     match f.nome {
         "calcular_cbs_ibs" => {
             let op: nucleo::Operacao = argumentos(args)?;

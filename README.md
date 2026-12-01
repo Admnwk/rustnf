@@ -1146,7 +1146,7 @@ limpo.
 | `GET /trilha` | (`?mes=AAAA-MM`) | `{"mes","linhas":[...]}`: o registro de quem pediu o que (**só o token de emitir**) |
 | `POST /mcp` | mensagem JSON-RPC | veja abaixo |
 
-Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `/eventos`, `/nfe/emitir`, `/nfe/epec`, `/nfe/cancelar`, `/nfe/corrigir`, `/nfe/inutilizar`, `/nfe/pendentes/retomar`, `/nfe/recebidas/manifestar`, `/nfce/emitir`, `/nfce/cancelar`, `/nfce/pendentes/retomar`) respondem **202** com a prévia e o `id` em vez de executar; veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana). Token de leitura recebe 403 nelas. Cabeçalho `X-Rustnf-Solicitante: nome` (opcional) diz quem pede, para o registro.
+Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `/eventos`, `/nfe/emitir`, `/nfe/epec`, `/nfe/cancelar`, `/nfe/corrigir`, `/nfe/inutilizar`, `/nfe/pendentes/retomar`, `/nfe/recebidas/manifestar`, `/nfe/recebidas/baixar` com `"ciencia": true` (sem a flag é leitura), `/nfce/emitir`, `/nfce/cancelar`, `/nfce/pendentes/retomar`) respondem **202** com a prévia e o `id` em vez de executar; veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana). Token de leitura recebe 403 nelas. Cabeçalho `X-Rustnf-Solicitante: nome` (opcional) diz quem pede, para o registro.
 
 As rotas `/clientes` e `/servicos` estão em [Cadastros de clientes e de serviços](#cadastros-de-clientes-e-de-serviços), e as `/recebidas`, em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
 
@@ -1230,7 +1230,7 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `POST /nfe/recebidas/sincronizar` | `{"lotes"?}` (o corpo é opcional) | JSON da sincronização: `status`, `frase`, `documentos`, `tipos`, `cursor` (só com emissão; **rede**) | `sincronizar` |
 | `GET /nfe/recebidas` | (`?situacao=`, `?busca=`) | `{"notas":[...]}` das NF-e recebidas, sem rede (só com emissão) | `listar` |
 | `GET /nfe/recebidas/cursor` | | o cursor da distribuição, sem rede (só com emissão) | `cursor` |
-| `POST /nfe/recebidas/baixar` | `{"chave","ciencia"?}` | JSON da baixa; com `ciencia` registra a ciência da operação, **evento fiscal** (só com emissão; **rede**) | `baixar` |
+| `POST /nfe/recebidas/baixar` | `{"chave","ciencia"?}` | JSON da baixa; com `ciencia` registra a ciência da operação, **evento fiscal**: o token de emitir executa e o de preparar cria um pedido aguardando (só com emissão; **rede**) | `baixar` |
 | `POST /nfe/recebidas/manifestar` | `{"chave","tipo","justificativa"?}` com `tipo` `ciencia`, `confirmacao`, `desconhecimento` ou `nao_realizada` | JSON do evento: a manifestação é **evento fiscal** (só com emissão; **rede**) | `manifestar` |
 
 `conferir`, `montar` e `danfe` ficam sempre no ar e não usam a rede. As demais (inclusive `/nfe/recebidas`, que também lê a pasta dos documentos recebidos) **nem existem** (404) sem
@@ -1346,7 +1346,7 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `retomar_pendentes_nfe` | consulta a MESMA chave de cada NF-e pendente (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
 | `sincronizar_recebidas` | baixa os documentos recebidos (distribuição de DF-e) e grava na pasta; respeita a espera de uma hora e o bloqueio 656; só com `--permitir-emissao` e o Bearer |
 | `listar_recebidas` | lista as NF-e recebidas da pasta (`situacao`, `busca`); **não usa a rede**, mas lê os documentos da empresa e por isso também exige `--permitir-emissao` e o Bearer |
-| `baixar_recebida` | baixa a NF-e de uma chave; com `ciencia: true` registra a ciência da operação (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
+| `baixar_recebida` | baixa a NF-e de uma chave. Sem `ciencia` só lê (qualquer perfil). **Com `ciencia: true` registra a ciência da operação (evento 210210, efeito fiscal)**: o token de emitir executa, o de preparar cria um pedido aguardando a confirmação de uma pessoa (ação `baixar_recebida_com_ciencia`) e o de leitura recebe 403; só com `--permitir-emissao` e o Bearer |
 | `gerar_danfce` | o DANFC-e da NFC-e em PDF de bobina ou, com `formato: "escpos"`, em bytes ESC/POS, em base64 num recurso embutido; não usa a rede nem fala com impressora |
 | `emitir_nfce` | emite como o `POST /nfce/emitir` (**efeito fiscal**), com `offline` e `offline_se_necessario`; só com `--permitir-emissao` e o Bearer |
 | `consultar_nfce` | consulta pela chave e atualiza a pasta; só com `--permitir-emissao` e o Bearer |

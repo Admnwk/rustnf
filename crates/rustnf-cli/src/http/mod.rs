@@ -509,14 +509,14 @@ fn acao_de_cadastro(metodo: &axum::http::Method, padrao: &str) -> &'static str {
 
 /// O portao de acesso: cada rota tem uma classe ([`classes`]) e cada token um perfil. Token ausente ou errado e' 401;
 /// perfil que nao alcanca a classe e' 403 (e vai ao registro); gravar cadastro vai ao registro. As rotas `Livre` e o MCP
-/// (que decide ferramenta por ferramenta) passam sem token.
+/// (que decide ferramenta por ferramenta) passam sem token. Rota fora da tabela vale como `Decisao` (so' `emitir`).
 async fn portao(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
-    let (Some(_), Some(classe)) = (
-        e.emissao.as_ref(),
-        classes::classe_da_rota(req.method(), req.uri().path()),
-    ) else {
+    if e.emissao.is_none() {
         return next.run(req).await;
-    };
+    }
+    // rota que nao esta na tabela de classes (esquecida, ou metodo que a tabela nao conhece) e' tratada como a MAIS
+    // restrita: so' o token de emitir passa, e sem token e' 401. Nunca fica aberta por omissao.
+    let classe = classes::classe_da_rota(req.method(), req.uri().path()).unwrap_or(Classe::Decisao);
     if classe == Classe::Livre {
         return next.run(req).await;
     }

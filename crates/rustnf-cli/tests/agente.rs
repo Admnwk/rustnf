@@ -1083,6 +1083,15 @@ fn cada_ferramenta_de_efeito_e_uma_acao_e_cada_acao_e_uma_ferramenta_de_efeito()
         );
     }
     for a in Acao::TODAS {
+        // `baixar_recebida` com `ciencia` e' a unica acao que nao e' uma ferramenta de efeito por si: a ferramenta so' le
+        // sem a flag, e com ela entra por esta acao (testada em `baixar_com_ciencia_*`)
+        if a == Acao::BaixarComCiencia {
+            assert_eq!(
+                rustnf_cli::mcp::buscar("baixar_recebida").map(|f| f.classe),
+                Some(Classe::Leitura)
+            );
+            continue;
+        }
         let f = rustnf_cli::mcp::buscar(a.nome())
             .unwrap_or_else(|| panic!("{} nao e' ferramenta", a.nome()));
         assert_eq!(f.classe, Classe::Efeito);
@@ -1159,4 +1168,186 @@ async fn perfis_com_o_mesmo_valor_ou_preparar_sem_pasta_nao_sobem() {
         .output()
         .unwrap();
     assert!(!sem_emissao.status.success());
+}
+
+// ------------------------------------------------------------------------------- fail-closed e baixar com ciencia
+
+#[tokio::test]
+async fn rota_fora_da_tabela_de_classes_exige_o_token_de_emitir() {
+    let c = cenario(vec![], &sem_limites());
+    // nenhuma destas esta em `classes.rs`: a classe e' a mais restrita (so' emitir), nunca aberta
+    for (m, r) in [
+        ("GET", "/rota-que-nao-existe"),
+        ("DELETE", "/emitir"),
+        ("PATCH", "/clientes/x"),
+    ] {
+        let (st, v) = chamar(&c.app, m, r, None, None, &[]).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "{m} {r}: {v}");
+        for t in [TOKEN_LEITURA, TOKEN_PREPARAR] {
+            let (st, v) = chamar(&c.app, m, r, Some(t), None, &[]).await;
+            assert_eq!(st, StatusCode::FORBIDDEN, "{m} {r}: {v}");
+        }
+        let (st, _) = chamar(&c.app, m, r, Some(TOKEN), None, &[]).await;
+        assert_ne!(st, StatusCode::UNAUTHORIZED);
+        assert_ne!(st, StatusCode::FORBIDDEN);
+    }
+}
+
+const PROTOCOLO_DO_EVENTO: &str = "Evento registrado e vinculado a NF-e";
+
+fn roteiro_de_baixa(chave: &str, proc: &str) -> Vec<(&'static str, comum::nfe_falso::Resposta)> {
+    use comum::dfe_falso::*;
+    use comum::nfe_falso::*;
+    vec![
+        // a sincronizacao, a consulta da baixa, o evento da ciencia e a consulta que traz a nota completa
+        (DIST, lote(1, 1, &[doc_resumo(1, chave)])),
+        (DIST, lote(2, 2, &[doc_resumo(2, chave)])),
+        (
+            "NFeRecepcaoEvento4",
+            evento("135", PROTOCOLO_DO_EVENTO, NPROT),
+        ),
+        (DIST, lote(3, 3, &[doc_completa(3, proc)])),
+        // a leitura sem ciencia, no fim
+        (DIST, lote(4, 4, &[doc_completa(4, proc)])),
+    ]
+}
+
+#[tokio::test]
+async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
+    use comum::dfe_falso::nota_recebida;
+    use comum::nfe_falso::{app_nfe_agente, config_nfe};
+    let p = Pasta::nova();
+    let (proc, chave) = nota_recebida(&config_nfe(&p), 1);
+    let (app, falso) = app_nfe_agente(
+        &p,
+        roteiro_de_baixa(&chave, &proc),
+        TOKEN_PREPARAR,
+        TOKEN_LEITURA,
+    );
+    // sincroniza (so' le): consome a 1a resposta
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/recebidas/sincronizar",
+        Some(TOKEN_LEITURA),
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(falso.restantes(), 4);
+    let corpo = json!({"chave": chave, "ciencia": true});
+    // leitura: 403, e o evento nao sai
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/recebidas/baixar",
+        Some(TOKEN_LEITURA),
+        Some(&corpo),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
+    assert_eq!(
+        falso.restantes(),
+        4,
+        "o token de leitura registrou o evento"
+    );
+    // preparar: vira pedido aguardando, o evento nao sai
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/recebidas/baixar",
+        Some(TOKEN_PREPARAR),
+        Some(&corpo),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+    assert_eq!(v["estado"], "aguardando");
+    assert_eq!(v["acao"], "baixar_recebida_com_ciencia");
+    assert_eq!(
+        falso.restantes(),
+        4,
+        "o token de preparar registrou o evento"
+    );
+    // a pessoa confirma: o evento sai, pelo mesmo caminho
+    let id = v["id"].as_str().unwrap();
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        &format!("/aguardando/{id}/confirmar"),
+        Some(TOKEN),
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(falso.restantes(), 1);
+    // sem ciencia e' leitura: o token de leitura passa
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/recebidas/baixar",
+        Some(TOKEN_LEITURA),
+        Some(&json!({"chave": chave})),
+        &[],
+    )
+    .await;
+    assert_ne!(st, StatusCode::FORBIDDEN, "{v}");
+    assert_ne!(st, StatusCode::ACCEPTED, "{v}");
+}
+
+#[tokio::test]
+async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
+    use comum::dfe_falso::nota_recebida;
+    use comum::nfe_falso::{app_nfe_agente, config_nfe};
+    let p = Pasta::nova();
+    let (proc, chave) = nota_recebida(&config_nfe(&p), 1);
+    let (app, falso) = app_nfe_agente(
+        &p,
+        roteiro_de_baixa(&chave, &proc),
+        TOKEN_PREPARAR,
+        TOKEN_LEITURA,
+    );
+    chamar(
+        &app,
+        "POST",
+        "/nfe/recebidas/sincronizar",
+        Some(TOKEN),
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(falso.restantes(), 4);
+    let args = json!({"name": "baixar_recebida", "arguments": {"chave": chave, "ciencia": true}});
+    let (st, e) = mcp(&app, Some(TOKEN_LEITURA), "tools/call", args.clone()).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{e}");
+    let (st, r) = mcp(&app, Some(TOKEN_PREPARAR), "tools/call", args.clone()).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_eq!(
+        r["result"]["structuredContent"]["estado"], "aguardando",
+        "{r}"
+    );
+    assert_eq!(falso.restantes(), 4, "o evento saiu sem confirmacao");
+    let (st, r) = mcp(&app, Some(TOKEN), "tools/call", args).await;
+    assert_eq!(st, StatusCode::OK, "{r}");
+    assert_ne!(
+        r["result"]["structuredContent"]["estado"], "aguardando",
+        "{r}"
+    );
+    assert_eq!(
+        falso.restantes(),
+        1,
+        "o token de emitir nao registrou o evento"
+    );
+    // sem ciencia o token de leitura chama a ferramenta (nao e' 403)
+    let (st, _) = mcp(
+        &app,
+        Some(TOKEN_LEITURA),
+        "tools/call",
+        json!({"name": "baixar_recebida", "arguments": {"chave": chave}}),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
 }

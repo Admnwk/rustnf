@@ -225,7 +225,7 @@ pub fn baixa() -> Value {
         "type": "object",
         "properties": {
             "chave": texto("Chave de acesso da NF-e (44 digitos)."),
-            "ciencia": {"type": "boolean", "description": "Registra a ciencia da operacao (evento fiscal 210210) antes, se a nota ainda nao tem manifestacao; sem ela o Ambiente Nacional entrega so' o resumo. Padrao false."}
+            "ciencia": {"type": "boolean", "description": "Registra a ciencia da operacao (evento fiscal 210210) antes, se a nota ainda nao tem manifestacao; sem ela o Ambiente Nacional entrega so' o resumo. Padrao false. Com true e' efeito fiscal: so' o token de emitir executa; o de preparar cria um pedido aguardando confirmacao."}
         },
         "required": ["chave"],
         "additionalProperties": false

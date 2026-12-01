@@ -354,14 +354,22 @@ async fn chamar(
     let Some(f) = buscar(nome) else {
         return desconhecida();
     };
-    if f.classe != Classe::Livre {
+    // `baixar_recebida` com `ciencia: true` registra o evento 210210: vale como `Efeito` para o perfil
+    let classe = if nome == "baixar_recebida"
+        && args.get("ciencia").and_then(Value::as_bool) == Some(true)
+    {
+        Classe::Efeito
+    } else {
+        f.classe
+    };
+    if classe != Classe::Livre {
         if estado.emissao.is_none() {
             return desconhecida();
         }
         let Some(perfil) = ctx.perfil else {
             return Saida::Http(Erro::NaoAutorizado);
         };
-        if f.classe == Classe::Decisao || !perfil.alcanca(f.classe) {
+        if classe == Classe::Decisao || !perfil.alcanca(classe) {
             let linha = rustnf_app::trilha::Linha::pedido(
                 chrono::Utc::now(),
                 ctx.face,
@@ -375,7 +383,7 @@ async fn chamar(
                 rustnf_app::trilha::Desfecho::Recusado,
                 Some("perfil"),
             ));
-            return Saida::Http(perfil.recusa(f.classe));
+            return Saida::Http(perfil.recusa(classe));
         }
     }
     sucesso(

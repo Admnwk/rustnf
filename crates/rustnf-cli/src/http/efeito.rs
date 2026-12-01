@@ -27,9 +27,9 @@ use serde_json::{json, Map, Value};
 
 use super::nfce::separar_modo;
 use super::nfe::{PedidoCancelar, PedidoCorrigir, PedidoInutilizar, Saida};
-use super::nfe_recebidas::PedidoManifestar;
+use super::nfe_recebidas::{PedidoBaixar, PedidoManifestar};
 use super::Estado;
-use crate::acesso::Contexto;
+use crate::acesso::{Classe, Contexto};
 use crate::erro::Erro;
 use crate::nucleo::{self, PedidoCancelamento, PedidoEvento};
 
@@ -62,11 +62,14 @@ pub enum Acao {
     CancelarNfce,
     /// `retomar_pendentes_nfce`.
     RetomarNfce,
+    /// `baixar_recebida` com `ciencia: true`: registra a ciencia da operacao (evento fiscal 210210) e baixa. Sem a
+    /// ciencia o baixar e' so' leitura e nao passa por aqui; por isso esta acao nao e' uma ferramenta propria.
+    BaixarComCiencia,
 }
 
 impl Acao {
     /// Todas.
-    pub const TODAS: [Self; 13] = [
+    pub const TODAS: [Self; 14] = [
         Self::EmitirNfse,
         Self::CancelarNfse,
         Self::RegistrarEvento,
@@ -80,6 +83,7 @@ impl Acao {
         Self::EmitirNfce,
         Self::CancelarNfce,
         Self::RetomarNfce,
+        Self::BaixarComCiencia,
     ];
 
     /// O nome (o da ferramenta MCP).
@@ -99,6 +103,7 @@ impl Acao {
             Self::EmitirNfce => "emitir_nfce",
             Self::CancelarNfce => "cancelar_nfce",
             Self::RetomarNfce => "retomar_pendentes_nfce",
+            Self::BaixarComCiencia => "baixar_recebida_com_ciencia",
         }
     }
 
@@ -146,6 +151,7 @@ impl Acao {
             Self::CorrigirNfe => tipado::<PedidoCorrigir>(args),
             Self::InutilizarNfe => tipado::<PedidoInutilizar>(args),
             Self::ManifestarRecebida => tipado::<PedidoManifestar>(args),
+            Self::BaixarComCiencia => tipado::<PedidoBaixar>(args),
             Self::EmitirNfe | Self::EpecNfe | Self::EmitirNfce => {
                 if args.get("pedido").is_some_and(Value::is_object) {
                     Ok(())
@@ -353,6 +359,12 @@ impl Estado {
                 args,
                 &["chave", "tipo", "justificativa"],
             )),
+            Acao::BaixarComCiencia => Ok(self.previa_simples(
+                acao,
+                "ciencia da operacao (evento 210210) e baixa da NF-e recebida",
+                args,
+                &["chave", "ciencia"],
+            )),
             Acao::RetomarNfe => Ok(Previa {
                 corpo: json!({
                     "documento": "retomada das NF-e pendentes",
@@ -391,7 +403,8 @@ impl Estado {
             Acao::CancelarNfe
             | Acao::CorrigirNfe
             | Acao::InutilizarNfe
-            | Acao::ManifestarRecebida => self
+            | Acao::ManifestarRecebida
+            | Acao::BaixarComCiencia => self
                 .nfe
                 .config
                 .nfe
@@ -530,6 +543,11 @@ impl Estado {
                 let (pedido, modo) = separar_modo(pedido)?;
                 self.nfce.emitir(pedido, estrito, modo).await
             }
+            Acao::BaixarComCiencia => {
+                self.nfe
+                    .baixar_recebida(&tipado::<PedidoBaixar>(args)?)
+                    .await
+            }
             Acao::CancelarNfce => self.nfce.cancelar(&tipado::<PedidoCancelar>(args)?).await,
             Acao::RetomarNfce => self.nfce.retomar().await,
         }
@@ -547,6 +565,18 @@ impl Estado {
         args: Value,
     ) -> Result<Efeito, Erro> {
         acao.validar(&args)?;
+        // o token de leitura nunca faz efeito, nem por uma rota ou ferramenta que e' de leitura quando a flag esta
+        // desligada (`baixar_recebida` com `ciencia`)
+        if let Some(p) = ctx.perfil.filter(|p| !p.alcanca(Classe::Efeito)) {
+            let linha = self.linha(ctx, acao.nome());
+            self.registrar(&linha)?;
+            self.registrar_desfecho(&linha.desfecho(
+                Utc::now(),
+                Desfecho::Recusado,
+                Some("perfil"),
+            ));
+            return Err(p.recusa(Classe::Efeito));
+        }
         let prepara = ctx.prepara();
         let quer_limite = acao.emite_documento() && self.limites.ativo();
         let mut previa = if prepara || quer_limite {

@@ -112,7 +112,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
     Ferramenta {
         nome: "baixar_recebida",
         titulo: "Baixar uma NF-e recebida",
-        descricao: "Baixa a NF-e de uma chave no Ambiente Nacional. So a nota completa vem para quem ja manifestou; com ciencia=true a ciencia da operacao (evento fiscal 210210) e registrada antes, se a nota ainda nao tem manifestacao. Operacao com efeito fiscal quando ciencia=true.",
+        descricao: "Baixa a NF-e de uma chave no Ambiente Nacional. So a nota completa vem para quem ja manifestou; com ciencia=true a ciencia da operacao (evento fiscal 210210) e registrada antes, se a nota ainda nao tem manifestacao. SEM ciencia so' le (qualquer perfil). COM ciencia=true tem EFEITO FISCAL: o token de emitir executa; o de preparar so' cria um pedido aguardando a confirmacao de uma pessoa; o de leitura e' recusado (403).",
         classe: Classe::Leitura,
         schema: schemas::baixa,
     },
