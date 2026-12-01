@@ -26,8 +26,9 @@ use super::consultar::{EventoConsulta, TelaConsultar};
 use super::nfe::TelaNfe;
 use super::nfe_dialogo::DialogoNfe;
 use super::nfe_nova::NovaNfe;
-use super::nota::{EventoNota, Modelo, NovaNota};
+use super::nota::{EventoNota, NovaNota};
 use super::notas::{EventoNotas, TelaNotas};
+use super::pedidos::TelaPedidos;
 use super::previa::{EventoPrevia, TelaPrevia};
 use super::produtos::TelaProdutos;
 use super::raiz_nfce::EntradasNfce;
@@ -41,7 +42,6 @@ use crate::modelo::formulario::{Formulario, OPCOES_APURACAO, OPCOES_REGIME_ESPEC
 use crate::modelo::nfce_config::{EstadoCsc, FormularioNfce};
 use crate::modelo::nfe_config::{FormularioNfe, ResultadoSefaz};
 use crate::modelo::nfe_lista::EscolhaDeNotas;
-use crate::modelo::nota::DadosNota;
 use crate::modelo::passos::{configuracao_completa, pendentes, Passo};
 use crate::servicos::{Carga, ErroTela, Servicos};
 
@@ -58,6 +58,8 @@ pub enum Tela {
     Notas,
     /// Consultar uma nota pela chave de acesso.
     Consultar,
+    /// Os pedidos que o assistente (um agente de IA) preparou, para confirmar ou recusar, e o registro.
+    Pedidos,
     /// O cadastro de produtos da NF-e.
     Produtos,
     /// A calculadora avulsa do IBS e da CBS.
@@ -193,6 +195,9 @@ pub struct Raiz {
     pub(super) notas: Entity<TelaNotas>,
     pub(super) consultar: Entity<TelaConsultar>,
     pub(super) previa: Entity<TelaPrevia>,
+    pub(super) pedidos: Entity<TelaPedidos>,
+    /// Quantos pedidos do assistente esperam a confirmacao (o selo do menu e a linha do Inicio).
+    pub(super) pedidos_aguardando: usize,
     pub(super) nfe: Entity<TelaNfe>,
     pub(super) dialogo_nfe: Entity<DialogoNfe>,
     pub(super) recebidas: TelasRecebidas,
@@ -301,6 +306,7 @@ impl Raiz {
             let servicos = Arc::clone(&servicos);
             cx.new(|cx| TelaPrevia::new(servicos, window, cx))
         };
+        let pedidos = Self::criar_tela_pedidos(&servicos, window, cx);
         let (dialogo_nfe, nfe) = Self::criar_lista_nfe(&servicos, window, cx);
         let recebidas = Self::criar_telas_recebidas(&servicos, window, cx);
         let entradas_nfe = Self::criar_entradas_nfe(window, cx);
@@ -315,6 +321,8 @@ impl Raiz {
             notas,
             consultar,
             previa,
+            pedidos,
+            pedidos_aguardando: 0,
             nfe,
             dialogo_nfe,
             recebidas,
@@ -357,6 +365,7 @@ impl Raiz {
         raiz.ligar_nfe(window, cx);
         raiz.ligar_nfce(window, cx);
         raiz.ligar_recebidas(window, cx);
+        raiz.ligar_pedidos(window, cx);
         raiz.carregar(window, cx);
         raiz
     }
@@ -620,6 +629,7 @@ impl Raiz {
         self.nfe.update(cx, |n, cx| n.definir_config(e, pronta, cx));
         self.entregar_config_nfce(&efetiva, pronta, window, cx);
         self.entregar_config_recebidas(&efetiva, pronta, cx);
+        self.entregar_config_pedidos(&efetiva, cx);
         self.carregar_escolha(efetiva.clone(), cx);
         self.atualizar_proximo_dps(efetiva, window, cx);
     }
@@ -637,6 +647,7 @@ impl Raiz {
         }
         self.ao_abrir_tela_nfe(tela, cx);
         self.ao_abrir_tela_nfce(tela, cx);
+        self.ao_abrir_tela_pedidos(tela, cx);
         cx.notify();
     }
 
@@ -648,7 +659,7 @@ impl Raiz {
             Tela::Caixa => Some(self.caixa.read(cx).rolagem.clone()),
             Tela::Consultar => Some(self.consultar.read(cx).rolagem.clone()),
             Tela::Previa => Some(self.previa.read(cx).rolagem.clone()),
-            Tela::Notas | Tela::Produtos => None,
+            Tela::Notas | Tela::Produtos | Tela::Pedidos => None,
         }
     }
 
@@ -678,52 +689,6 @@ impl Raiz {
     fn ir_para_aliquotas(&mut self) {
         self.tela = Tela::Configuracoes;
         self.secao = Secao::Aliquotas;
-    }
-
-    /// "Usar como modelo": leva os dados da nota para a Nova nota. Com algo digitado, pergunta antes de substituir;
-    /// com uma tentativa de emissao pendente, nao substitui.
-    pub(super) fn usar_como_modelo(
-        &mut self,
-        dados: DadosNota,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        // a nota de servico vai para a Nova nota de servico: a escolha volta para NFS-e
-        self.escolher_notas(EscolhaDeNotas::Nfse, cx);
-        let resposta = self
-            .nova
-            .update(cx, |n, cx| n.receber_modelo(dados, window, cx));
-        match resposta {
-            Modelo::Aplicado => self.ir_para(Tela::NovaNota, cx),
-            Modelo::Recusado(texto) => {
-                window.push_notification(
-                    Notification::warning(texto).title("Não foi possível usar como modelo"),
-                    cx,
-                );
-            }
-            Modelo::PedirConfirmacao(dados) => {
-                let raiz = cx.entity();
-                window.open_alert_dialog(cx, move |alerta, _, _| {
-                    let (raiz, dados) = (raiz.clone(), dados.clone());
-                    alerta
-                        .title("Substituir o que você preencheu?")
-                        .description(
-                            "A Nova nota tem dados preenchidos. Usar a nota escolhida como modelo apaga o que está no formulário e o rascunho salvo.",
-                        )
-                        .confirm()
-                        .ok_text("Substituir")
-                        .cancel_text("Manter o formulário")
-                        .on_ok(move |_, window, cx| {
-                            let dados = (*dados).clone();
-                            raiz.update(cx, |r, cx| {
-                                r.nova.update(cx, |n, cx| n.usar_modelo(dados, window, cx));
-                                r.ir_para(Tela::NovaNota, cx);
-                            });
-                            true
-                        })
-                });
-            }
-        }
     }
 
     /// Poe nos campos da tela o texto do formulario (sem disparar `Change`).
