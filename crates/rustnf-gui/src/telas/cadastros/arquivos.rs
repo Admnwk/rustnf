@@ -20,7 +20,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     div, px, AnyElement, AppContext as _, Context, Entity, InteractiveElement as _,
     IntoElement as _, ParentElement as _, PathPromptOptions, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window,
+    Styled as _, Subscription, TestSupportExt as _, Window,
 };
 use rustnf_app::cadastros::{Cliente, Formato, Servico};
 
@@ -430,6 +430,7 @@ impl TelaCadastros {
                     let n = previsao.previsao.recusadas.len();
                     let mut linhas = v_flex()
                         .id("cadastros-linhas-recusadas")
+                        .test_support()
                         .max_h(px(220.))
                         .overflow_y_scroll()
                         .gap_1()

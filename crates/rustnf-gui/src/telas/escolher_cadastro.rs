@@ -16,7 +16,7 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName, Wind
 use gpui_kit::{
     div, px, AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _,
     InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _, Window,
 };
 use rustnf_app::cadastros::{Cliente, Servico};
 use rustnf_app::config::Config;
@@ -296,6 +296,7 @@ impl EscolherCadastro {
             let e = ent.clone();
             let linha = h_flex()
                 .id(SharedString::from(format!("escolher-cadastro-{i}")))
+                .test_support()
                 .gap_3()
                 .items_center()
                 .px_3()
@@ -363,12 +364,6 @@ impl EscolherCadastro {
                 .map(|s| s.codigo.clone())
                 .collect(),
         }
-    }
-
-    /// Clica na linha `i` (os testes).
-    #[cfg(test)]
-    pub(super) fn clicar(&mut self, i: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.escolheu(i, window, cx);
     }
 }
 

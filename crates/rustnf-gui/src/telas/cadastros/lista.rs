@@ -11,7 +11,7 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, IconName, Sizable as
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
-    SharedString, Styled as _,
+    SharedString, Styled as _, TestSupportExt as _,
 };
 
 use super::{Aba, Edicao, Leitura, TelaCadastros};
@@ -187,6 +187,7 @@ impl TelaCadastros {
         let aba = self.aba;
         v_flex()
             .id("cadastros-vazio")
+            .test_support()
             .gap_3()
             .items_start()
             .p_5()
@@ -238,6 +239,7 @@ impl TelaCadastros {
         let em_edicao = self.edicao == Edicao::EditarCliente(c.apelido.clone());
         h_flex()
             .id(SharedString::from(format!("cliente-linha-{i}")))
+            .test_support()
             .gap_3()
             .items_center()
             .justify_between()
@@ -303,6 +305,7 @@ impl TelaCadastros {
         let em_edicao = self.edicao == Edicao::EditarServico(s.codigo.clone());
         h_flex()
             .id(SharedString::from(format!("servico-linha-{i}")))
+            .test_support()
             .gap_3()
             .items_center()
             .justify_between()

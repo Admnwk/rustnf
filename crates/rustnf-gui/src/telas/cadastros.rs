@@ -34,6 +34,8 @@ use crate::modelo::certificado::Gravidade;
 use crate::modelo::sugestao::Servico as ServicoDaLista;
 use crate::servicos::Servicos;
 
+#[cfg(test)]
+pub(super) use arquivos::Conferido;
 use arquivos::EstadoDeArquivos;
 
 /// O que a tela pede a janela.
@@ -263,11 +265,6 @@ impl TelaCadastros {
             self.recarregar(cx);
         }
         cx.notify();
-    }
-
-    /// A configuracao que a tela usa (a Nova nota e a Nova NF-e abrem a lista com a mesma).
-    pub(super) fn config(&self) -> &Config {
-        &self.config
     }
 
     /// Le a pasta de novo, fora da tela: a lista da aba aberta (pela busca) e quantos cadastros cada aba tem.

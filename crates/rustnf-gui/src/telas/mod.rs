@@ -51,6 +51,8 @@ mod senha;
 #[cfg(test)]
 mod testes;
 #[cfg(test)]
+mod testes_cadastros;
+#[cfg(test)]
 mod testes_caixa;
 #[cfg(test)]
 mod testes_eventos;

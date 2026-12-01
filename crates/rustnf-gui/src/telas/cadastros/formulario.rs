@@ -729,21 +729,6 @@ impl TelaCadastros {
         self.erros_cliente.get(&c).cloned()
     }
 
-    /// Poe um texto no campo do cliente como se a pessoa o tivesse digitado.
-    #[cfg(test)]
-    pub(in crate::telas) fn digitar_cliente(
-        &mut self,
-        c: CampoCliente,
-        texto: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if let Some(e) = self.entradas_cliente.get(&c).cloned() {
-            e.update(cx, |e, cx| e.set_value(texto.to_string(), window, cx));
-        }
-        self.ao_digitar_cliente(c, texto, window, cx);
-    }
-
     /// A pessoa sai do campo.
     #[cfg(test)]
     pub(in crate::telas) fn sair_do_campo_cliente(
