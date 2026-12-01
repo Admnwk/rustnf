@@ -6,6 +6,7 @@
 //! conferem. A previa do pedido guardado e' a que ja esta no pedido; esta aqui e' a que se monta ao PEDIR e ao conferir
 //! o limite de novo na confirmacao.
 
+use chrono::Utc;
 use rustnf::nfse::Dps;
 use serde_json::{json, Map, Value};
 
@@ -143,7 +144,8 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             let pedido = args["pedido"].clone();
             let estrito = args["estrito"].as_bool().unwrap_or(true);
             let s = conferir_documento(f.nfe, pedido.clone(), estrito);
-            da_nfe(acao, &s, &pedido, em_producao(f.nfe))
+            let completo = pedido_completo(f.nfe, &pedido);
+            da_nfe(acao, &s, &pedido, &completo, em_producao(f.nfe))
         }
         Acao::EmitirNfce => {
             let (mut pedido, _modo) = separar_modo(args["pedido"].clone())?;
@@ -152,7 +154,8 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             }
             let estrito = args["estrito"].as_bool().unwrap_or(true);
             let s = conferir_documento(f.nfce, pedido.clone(), estrito);
-            da_nfe(acao, &s, &pedido, em_producao(f.nfce))
+            let completo = pedido_completo(f.nfce, &pedido);
+            da_nfe(acao, &s, &pedido, &completo, em_producao(f.nfce))
         }
         Acao::CancelarNfse | Acao::CancelarNfe | Acao::CancelarNfce => Ok(simples(
             acao,
@@ -304,7 +307,20 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
     })
 }
 
-fn da_nfe(acao: Acao, s: &Saida, pedido: &Value, producao: bool) -> Result<Previa, Erro> {
+/// O pedido como a emissao o completa (o `emit` vem do `[emitente]` e do `[nfe]` quando o pedido nao o traz): e' a MESMA
+/// regra da emissao, a de [`nfe::preparar`]. Se nao completa, a previa fica com o pedido como veio.
+fn pedido_completo(d: Documento<'_>, pedido: &Value) -> Value {
+    nfe::preparar(d.config, d.notas, pedido.clone(), Utc::now(), false, false)
+        .map_or_else(|_| pedido.clone(), |p| p.pedido)
+}
+
+fn da_nfe(
+    acao: Acao,
+    s: &Saida,
+    pedido: &Value,
+    completo: &Value,
+    producao: bool,
+) -> Result<Previa, Erro> {
     if let Some(e) = &s.erro {
         return Err(e.clone());
     }
@@ -332,7 +348,7 @@ fn da_nfe(acao: Acao, s: &Saida, pedido: &Value, producao: bool) -> Result<Previ
     let total = texto(&s.corpo, &["totais", "vNF"]);
     let corpo = json!({
         "documento": nome,
-        "emitente": pessoa(texto(pedido, &["emit", "nome"]), texto(pedido, &["emit", "documento"])),
+        "emitente": pessoa(texto(completo, &["emit", "nome"]), texto(completo, &["emit", "documento"])),
         "cliente": if pedido.get("dest").is_some_and(Value::is_object) {
             pessoa(texto(pedido, &["dest", "nome"]), texto(pedido, &["dest", "documento"]))
         } else {
