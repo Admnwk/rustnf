@@ -620,6 +620,8 @@ CPF/CNPJ mascarado; só `mostrar` e `exportar` trazem o cadastro inteiro.
 Pela API HTTP e pelo MCP os cadastros só existem com `--permitir-emissao` e exigem o Bearer **também para ler** (têm CPF e
 endereço de pessoas); o pedido de `conferir`/`montar` que usa o cadastro exige o Bearer igualmente.
 
+**Pela janela.** A tela "Clientes e serviços" da interface de desktop cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. A janela, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Interface de desktop](#interface-de-desktop).
+
 ### NFS-e recebidas
 
 Além das notas que a empresa emite, o Ambiente de Dados Nacional (ADN) guarda as NFS-e em que ela aparece como **prestadora**
@@ -1718,6 +1720,12 @@ de crates). O mapa da camada de janela: `crates/rustnf-gui/src/modelo` (estado d
 campo a campo, passos do primeiro uso, lista das notas, detalhe, cancelamento, consulta e prévia avulsa; sem janela e
 testável em qualquer sistema), `src/servicos.rs` e `src/servicos` (arquivo, cofre, certificado, conexão, pasta de notas,
 DANFSe, cancelar e consultar) e `src/telas` (só desenho).
+
+### Clientes e serviços
+
+Item "Clientes e serviços" da barra lateral. É a janela dos [cadastros](#cadastros-de-clientes-e-de-serviços) que a linha de comando, o servidor e o assistente de IA também usam, na pasta de notas (sem ela, a tela explica e leva às Configurações). Duas abas, **Clientes** e **Serviços**, com a busca da aplicação, o documento **mascarado** na lista (inteiro só no formulário de edição) e "Cliente novo" e "Serviço novo". O formulário mostra o erro do cadastro ao lado do campo que ele nomeia (CPF/CNPJ com o dígito conferido ao sair do campo, e-mail, inscrição estadual, código de tributação...), sugere o apelido pelo nome, tem o botão de CEP (só no clique), a busca do código na Lista Nacional e a sugestão de NBS, cIndOp e cClassTrib da Nova nota, e o cliente do exterior (NIF no lugar do CPF/CNPJ). O apelido (ou código) de um cadastro que já existe não muda. "Importar ou exportar" mostra antes quantos cadastros entram ("12 clientes novos, 3 trocados"), com "substituir os que já existem" desligado de início; se uma linha for recusada, todas são listadas e nada entra.
+
+Na **Nova nota**, "Escolher cliente" e "Escolher serviço" abrem a busca do cadastro; a pessoa clica em um (a janela nunca escolhe sozinha) e os campos vêm pela mesma conversão do pedido por referência, com a pergunta "Trocar os dados do tomador pelos do cadastro Padaria?" quando algo digitado seria trocado. O valor digitado e a alíquota digitada ficam; a alíquota do ISS só vem quando o regime a leva na nota. Na **Nova NF-e**, "Escolher cliente" faz o mesmo (o indicador da inscrição estadual vira a escolha de contribuinte). "Guardar como cliente" e "Guardar como serviço" abrem o formulário já preenchido e não gravam nada sem Guardar. O pedido que sai continua sendo o dos campos preenchidos, sem referência ao cadastro: a nota não muda se o cadastro mudar depois. O cliente do exterior só cabe na NFS-e pelo assistente; a Nova nota e a Nova NF-e o recusam em palavras.
 
 ### Pedidos do assistente
 

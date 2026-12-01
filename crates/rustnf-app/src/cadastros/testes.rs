@@ -507,3 +507,47 @@ fn a_trava_da_pasta_protege_a_gravacao() {
     // a leitura nao precisa da trava
     assert!(c.listar("").unwrap().is_empty());
 }
+
+#[test]
+fn prever_a_importacao_diz_o_que_entra_sem_gravar_nada() {
+    let pasta = PastaTemporaria::nova("cad-prever");
+    let c = abrir(&pasta).clientes();
+    c.gravar(
+        cliente("padaria", "52998224725", "Padaria Velha"),
+        Modo::Criar,
+    )
+    .unwrap();
+    let antes = std::fs::read(pasta.caminho().join("cadastros").join("clientes.json")).unwrap();
+    let csv =
+        "apelido;documento;nome\nPADARIA;11222333000181;Padaria Nova\nnovo;12345678909;Novo\n";
+    // sem substituir: o apelido que ja existe e' recusado, e o `novo` entraria
+    let p = c.prever_importacao(csv, Formato::Csv, false).unwrap();
+    assert_eq!((p.importacao.criados, p.importacao.substituidos), (1, 0));
+    assert_eq!(p.recusadas.len(), 1, "{:?}", p.recusadas);
+    assert!(
+        p.recusadas[0].starts_with("linha 2: ja existe um cliente"),
+        "{:?}",
+        p.recusadas
+    );
+    // com substituir: 1 novo e 1 trocado, nenhuma recusa
+    let p = c.prever_importacao(csv, Formato::Csv, true).unwrap();
+    assert_eq!((p.importacao.criados, p.importacao.substituidos), (1, 1));
+    assert!(p.recusadas.is_empty());
+    // a previsao nao gravou nada
+    let depois = std::fs::read(pasta.caminho().join("cadastros").join("clientes.json")).unwrap();
+    assert_eq!(antes, depois);
+    // e e' o que a importacao faz: o mesmo texto, importado, da a mesma contagem
+    let r = c.importar(csv, Formato::Csv, true).unwrap();
+    assert_eq!(r, p.importacao);
+    // linha ruim: a previsao lista cada linha, e a importacao recusa tudo
+    let ruim = "apelido;documento;nome\nok;11222333000181;Bom\nruim;11222333000182;Digito errado\n";
+    let p = c.prever_importacao(ruim, Formato::Csv, false).unwrap();
+    assert_eq!(p.recusadas.len(), 1);
+    assert!(p.recusadas[0].contains("linha 3: documento: o digito verificador nao confere"));
+    assert!(c.importar(ruim, Formato::Csv, false).is_err());
+    assert!(c.resolver("ok").is_err(), "nada da importacao ruim entrou");
+    // formato que nao serve e' erro, nao previsao
+    assert!(c
+        .prever_importacao("nao e json", Formato::Json, false)
+        .is_err());
+}

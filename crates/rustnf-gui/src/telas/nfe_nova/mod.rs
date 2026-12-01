@@ -9,6 +9,7 @@
 //! producao, sem clique duplo, senha so' se nao esta no cofre, rascunho que sobrevive ao fechar a janela), com a
 //! diferenca que o que a NF-e manda e' o `Retomar` (a mesma chave, nunca outra nota) e nao o "tentar de novo".
 
+mod cadastro;
 mod envio;
 mod itens;
 mod linhas;
@@ -34,10 +35,11 @@ use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, Pende
 use crate::modelo::nfe_produtos::Cadastro;
 use crate::modelo::nfe_resultados::ResumoDaRetomada;
 use crate::servicos::Servicos;
+use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
 use crate::telas::senha::DialogoSenha;
 
 /// O que a tela pede a janela.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum EventoNovaNfe {
     /// A SEFAZ autorizou uma nota (ou ela entrou em contingencia): a lista de notas deve ser lida de novo.
     NotaMudou,
@@ -45,6 +47,8 @@ pub(super) enum EventoNovaNfe {
     IrParaConfiguracoes,
     /// Abrir a lista de NF-e (para ver ou retomar a nota).
     IrParaNotas,
+    /// Os cadastros: abrir a tela, ou abrir o formulario com o que esta na tela.
+    Cadastro(PedidoDeCadastro),
 }
 
 /// O que acontece quando outra tela pede para usar uma NF-e como modelo.
@@ -145,6 +149,12 @@ pub(super) struct NovaNfe {
     pub(super) rejeicao: Option<DesfechoNfeEmissao>,
     cliente_buscado: Option<String>,
     pub(super) cliente_preenchido: Option<String>,
+    /// O dialogo "Escolher cliente".
+    pub(super) escolher: Entity<EscolherCadastro>,
+    /// "Do cadastro: padaria": o cliente foi escolhido do cadastro (some quando o documento muda).
+    pub(super) origem_do_cliente: Option<String>,
+    /// O que o cadastro nao pode dar a nota (cliente do exterior), em palavras.
+    pub(super) aviso_do_cliente: Option<String>,
     pub(super) buscando_cep: bool,
     pub(super) aviso_cep: Option<String>,
     pub(super) rascunho: EstadoDoRascunho,
@@ -199,6 +209,10 @@ impl NovaNfe {
             InputState::new(window, cx)
                 .placeholder("Por que está emitindo em contingência (15 a 255 letras)")
         });
+        let escolher = {
+            let s = Arc::clone(&servicos);
+            cx.new(|cx| EscolherCadastro::new(s, window, cx))
+        };
         let mut nova = Self {
             servicos,
             config,
@@ -221,6 +235,9 @@ impl NovaNfe {
             rejeicao: None,
             cliente_buscado: None,
             cliente_preenchido: None,
+            escolher,
+            origem_do_cliente: None,
+            aviso_do_cliente: None,
             buscando_cep: false,
             aviso_cep: None,
             rascunho: EstadoDoRascunho::Nenhum,
@@ -268,6 +285,7 @@ impl NovaNfe {
             }
         });
         self.subs.push(s);
+        self.ligar_cadastro(window, cx);
     }
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: a NF-e pode ser usada.
@@ -427,6 +445,7 @@ impl NovaNfe {
         self.dados = dados;
         self.cliente_buscado = None;
         self.cliente_preenchido = None;
+        self.esquecer_o_cadastro();
         self.aviso_do_modelo.clear();
         for campo in CampoNova::TODOS {
             let texto = campo.texto(&self.dados);
@@ -484,6 +503,8 @@ impl NovaNfe {
         }
         self.mudou(cx);
         if campo == CampoNova::Documento {
+            // outro documento: o cliente ja nao e' o do cadastro
+            self.origem_do_cliente = None;
             self.procurar_cliente(window, cx);
         }
     }

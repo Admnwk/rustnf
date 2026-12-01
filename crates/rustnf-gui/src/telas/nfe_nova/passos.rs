@@ -305,6 +305,7 @@ impl NovaNfe {
             Some("Digite o CPF ou o CNPJ: se este cliente já recebeu uma NF-e, o cadastro dele é completado."),
             cx,
         ));
+        coluna = coluna.child(self.barra_do_cliente(cx));
         coluna = coluna.child(
             v_form()
                 .columns(2)

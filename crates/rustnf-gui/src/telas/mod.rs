@@ -6,6 +6,7 @@
 //! em `modelo`; o que mexe em disco, cofre e rede mora em `servicos`.
 
 mod assistente;
+mod cadastros;
 mod caixa;
 mod campos;
 mod cancelar;
@@ -16,6 +17,7 @@ mod configuracoes_nfe;
 mod consultar;
 mod detalhe;
 mod detalhe_blocos;
+mod escolher_cadastro;
 mod historico;
 mod inicio;
 mod layout;
@@ -32,6 +34,8 @@ mod pedidos;
 mod previa;
 mod produtos;
 mod raiz;
+mod raiz_cadastros;
+mod raiz_caminhos;
 mod raiz_certificado;
 mod raiz_modelo;
 mod raiz_nfce;
@@ -46,6 +50,10 @@ mod rolagem;
 mod senha;
 #[cfg(test)]
 mod testes;
+#[cfg(test)]
+mod testes_cadastros;
+#[cfg(test)]
+mod testes_cadastros_escolher;
 #[cfg(test)]
 mod testes_caixa;
 #[cfg(test)]

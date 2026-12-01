@@ -12,14 +12,12 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::select::{SearchableVec, SelectEvent, SelectState};
 use gpui_kit::component::{IndexPath, Theme, ThemeMode, WindowExt as _};
-use gpui_kit::{
-    AppContext as _, Context, Entity, FocusHandle, PathPromptOptions, ScrollHandle, Subscription,
-    Window,
-};
+use gpui_kit::{AppContext as _, Context, Entity, FocusHandle, ScrollHandle, Subscription, Window};
 use rustnf_app::config::Config;
 use rustnf_app::notas::Situacao;
 use rustnf_app::segredo::Segredo;
 
+use super::cadastros::TelaCadastros;
 use super::caixa::TelaCaixa;
 use super::cancelar::{Cancelamento, EventoCancelamento};
 use super::consultar::{EventoConsulta, TelaConsultar};
@@ -62,6 +60,8 @@ pub enum Tela {
     Pedidos,
     /// O cadastro de produtos da NF-e.
     Produtos,
+    /// Os cadastros de clientes e de servicos.
+    Cadastros,
     /// A calculadora avulsa do IBS e da CBS.
     Previa,
     /// Todas as opcoes.
@@ -191,6 +191,7 @@ pub struct Raiz {
     pub(super) nova: Entity<NovaNota>,
     pub(super) nova_nfe: Entity<NovaNfe>,
     pub(super) produtos: Entity<TelaProdutos>,
+    pub(super) cadastros: Entity<TelaCadastros>,
     pub(super) cancelamento: Entity<Cancelamento>,
     pub(super) notas: Entity<TelaNotas>,
     pub(super) consultar: Entity<TelaConsultar>,
@@ -307,6 +308,7 @@ impl Raiz {
             cx.new(|cx| TelaPrevia::new(servicos, window, cx))
         };
         let pedidos = Self::criar_tela_pedidos(&servicos, window, cx);
+        let cadastros = Self::criar_tela_cadastros(&servicos, window, cx);
         let (dialogo_nfe, nfe) = Self::criar_lista_nfe(&servicos, window, cx);
         let recebidas = Self::criar_telas_recebidas(&servicos, window, cx);
         let entradas_nfe = Self::criar_entradas_nfe(window, cx);
@@ -317,6 +319,7 @@ impl Raiz {
             nova,
             nova_nfe,
             produtos,
+            cadastros,
             cancelamento,
             notas,
             consultar,
@@ -366,6 +369,7 @@ impl Raiz {
         raiz.ligar_nfce(window, cx);
         raiz.ligar_recebidas(window, cx);
         raiz.ligar_pedidos(window, cx);
+        raiz.ligar_cadastros(window, cx);
         raiz.carregar(window, cx);
         raiz
     }
@@ -419,12 +423,13 @@ impl Raiz {
         let s = cx.subscribe_in(
             &self.nova.clone(),
             window,
-            |this, _, evento: &EventoNota, _, cx| {
+            |this, _, evento: &EventoNota, window, cx| {
                 match evento {
                     EventoNota::IrParaAliquotas => this.ir_para_aliquotas(),
                     EventoNota::NotaAutorizada => {
                         this.notas.update(cx, |n, cx| n.recarregar(cx));
                     }
+                    EventoNota::Cadastro(p) => this.pedido_de_cadastro(p.clone(), window, cx),
                 }
                 cx.notify();
             },
@@ -630,6 +635,7 @@ impl Raiz {
         self.entregar_config_nfce(&efetiva, pronta, window, cx);
         self.entregar_config_recebidas(&efetiva, pronta, cx);
         self.entregar_config_pedidos(&efetiva, cx);
+        self.entregar_config_cadastros(&efetiva, cx);
         self.carregar_escolha(efetiva.clone(), cx);
         self.atualizar_proximo_dps(efetiva, window, cx);
     }
@@ -648,6 +654,7 @@ impl Raiz {
         self.ao_abrir_tela_nfe(tela, cx);
         self.ao_abrir_tela_nfce(tela, cx);
         self.ao_abrir_tela_pedidos(tela, cx);
+        self.ao_abrir_tela_cadastros(tela, cx);
         cx.notify();
     }
 
@@ -659,7 +666,7 @@ impl Raiz {
             Tela::Caixa => Some(self.caixa.read(cx).rolagem.clone()),
             Tela::Consultar => Some(self.consultar.read(cx).rolagem.clone()),
             Tela::Previa => Some(self.previa.read(cx).rolagem.clone()),
-            Tela::Notas | Tela::Produtos | Tela::Pedidos => None,
+            Tela::Notas | Tela::Produtos | Tela::Pedidos | Tela::Cadastros => None,
         }
     }
 
@@ -816,65 +823,6 @@ impl Raiz {
     /// A configuracao gravada esta incompleta: o Inicio mostra o primeiro uso.
     pub(super) fn pergunta_o_primeiro_uso(&self) -> bool {
         !configuracao_completa(&self.salvo)
-    }
-
-    // ---------------------------------------------------------------- selecao de arquivo e pasta
-
-    pub(super) fn escolher(
-        &mut self,
-        campo: Campo,
-        pasta: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let recebe = cx.prompt_for_paths(PathPromptOptions {
-            files: !pasta,
-            directories: pasta,
-            multiple: false,
-            prompt: Some(
-                if pasta {
-                    "Escolher a pasta"
-                } else {
-                    "Escolher o certificado"
-                }
-                .into(),
-            ),
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            if let Ok(Ok(Some(caminhos))) = recebe.await {
-                if let Some(caminho) = caminhos.into_iter().next() {
-                    this.update_in(cx, |this, window, cx| {
-                        this.definir_caminho(campo, &caminho, window, cx);
-                    })
-                    .ok();
-                }
-            }
-        })
-        .detach();
-    }
-
-    /// Poe um caminho escolhido no campo.
-    pub(super) fn definir_caminho(
-        &mut self,
-        campo: Campo,
-        caminho: &std::path::Path,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let texto = caminho.to_string_lossy().into_owned();
-        let entrada = match campo {
-            Campo::NotasPasta => self.entradas.notas.clone(),
-            _ => self.entradas.pfx.clone(),
-        };
-        let normal = self.formulario.definir(campo, &texto);
-        entrada.update(cx, |estado, cx| estado.set_value(normal, window, cx));
-        self.erros_externos.remove(&campo);
-        self.resultado_cert = None;
-        self.resultado_conexao = None;
-        if campo == Campo::Pfx {
-            self.atualizar_certificado(cx);
-        }
-        cx.notify();
     }
 
     // ---------------------------------------------------------------- salvar e descartar

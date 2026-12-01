@@ -207,8 +207,9 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       confirmação humana"): o token de preparar cria um pedido aguardando (`<pasta>/aguardando/`), devolve a prévia e o `id`, e
       só uma pessoa confirma ou recusa, por `rustnf aguardando`, pela API HTTP com o token de emitir ou pela janela (a tela
       "Pedidos do assistente", com o número dos que esperam no menu e no Início, a prévia, o diálogo de confirmação, a recusa com
-      motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. Falta a janela
-      dos cadastros de clientes e de serviços;
+      motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. A janela dos
+      cadastros também está **feita** (a tela "Clientes e serviços" e o "Escolher cliente/serviço" na Nova nota e na Nova NF-e).
+      Falta a autenticação OAuth (item 3) e os produtos da NF-e no cadastro da aplicação;
     * ~~limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem~~ **feito**:
       três perfis de token (`leitura`, `preparar`, `emitir`), a classe de cada ferramenta e rota, e `[limites]` (valor por nota,
       valor e quantidade no dia, com as canceladas contando);

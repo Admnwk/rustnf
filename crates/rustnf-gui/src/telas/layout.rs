@@ -138,6 +138,14 @@ impl Raiz {
                                 })),
                         )
                         .child(
+                            SidebarMenuItem::new("Clientes e serviços")
+                                .icon(IconName::User)
+                                .active(tela == Tela::Cadastros)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.ir_para(Tela::Cadastros, cx);
+                                })),
+                        )
+                        .child(
                             SidebarMenuItem::new("Consultar")
                                 .icon(IconName::Search)
                                 .active(tela == Tela::Consultar)
@@ -281,6 +289,7 @@ impl Raiz {
                 Tela::Notas => self.tela_notas(cx),
                 Tela::Consultar => self.tela_consultar(cx),
                 Tela::Produtos => self.produtos.clone().into_any_element(),
+                Tela::Cadastros => self.cadastros.clone().into_any_element(),
                 Tela::Previa => self.previa.clone().into_any_element(),
                 Tela::Pedidos => self.pedidos.clone().into_any_element(),
                 Tela::Configuracoes => self.tela_configuracoes(window, cx),

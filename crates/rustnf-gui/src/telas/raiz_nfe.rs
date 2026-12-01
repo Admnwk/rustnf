@@ -187,8 +187,9 @@ impl Raiz {
         let s = cx.subscribe_in(
             &self.nova_nfe.clone(),
             window,
-            |this, _, evento: &EventoNovaNfe, _, cx| {
+            |this, _, evento: &EventoNovaNfe, window, cx| {
                 match evento {
+                    EventoNovaNfe::Cadastro(p) => this.pedido_de_cadastro(p.clone(), window, cx),
                     EventoNovaNfe::NotaMudou => this.nfe.update(cx, |n, cx| n.recarregar(cx)),
                     EventoNovaNfe::IrParaConfiguracoes => {
                         this.tela = Tela::Configuracoes;

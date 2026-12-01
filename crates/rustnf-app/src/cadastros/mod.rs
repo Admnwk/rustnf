@@ -42,7 +42,7 @@ mod texto;
 use std::path::Path;
 
 pub use cliente::{Cliente, Endereco};
-pub use conjunto::{item_do_json, Conjunto, Formato, Importacao, Modo};
+pub use conjunto::{item_do_json, Conjunto, Formato, Importacao, Modo, Previsao};
 pub use item::Item;
 pub use resolver::resolver_em;
 pub use servico::{IbsCbsDoServico, Servico};

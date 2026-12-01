@@ -15,7 +15,7 @@
 //!     [--cancelamento registrado|rejeitado|sem-resposta] [--evento registrado|rejeitado|sem-resposta] \
 //!     [--nfe-evento registrado|rejeitado|sem-resposta] [--nfe-emissao autorizada|rejeitada|sem-resposta|fora] \
 //!     [--nfce-emissao autorizada|rejeitada|sem-resposta|fora] [--nfe-recebidas normal|espera|vazio] [--nfse-recebidas normal|espera|vazio] \
-//!     [--aguardando normal|vazio] [--atraso-ms 1200]
+//!     [--aguardando normal|vazio] [--cadastros normal|vazio] [--atraso-ms 1200]
 //! ```
 //!
 //! `--resultado` e' o roteiro da emissao: `autorizada` (padrao) autoriza a nota; `rejeitada` devolve duas mensagens de
@@ -71,6 +71,12 @@
 //! teto de R$ 1.000,00 por nota. Confirmar na janela autoriza sem rede, com o emissor de demonstracao. `vazio` nao semeia nada e a
 //! tela mostra o estado vazio. A pasta que ja tem pedidos fica como esta.
 //!
+//! `--cadastros` e' o roteiro dos cadastros de clientes e de servicos (Clientes e servicos): `normal` (padrao) semeia a
+//! pasta de ensaio, pela propria camada de aplicacao (a mesma do servidor e do `rustnf mcp`), com quatro clientes (um com CNPJ e
+//! endereco completo, um com CPF, um do exterior e um com inscricao estadual, para a NF-e) e tres servicos (um com aliquota do
+//! ISS, um com IBS/CBS e um com valor padrao); `vazio` nao semeia nada e a tela mostra o estado vazio. A pasta que ja tem
+//! cadastros fica como esta.
+//!
 //! `--nfe-evento` e' o roteiro da SEFAZ de mentira da NF-e para o cancelamento, a carta de correcao e a inutilizacao:
 //! `registrado` (padrao); `rejeitado` recusa (o cancelamento com 501, o prazo; a carta e a inutilizacao com outro
 //! codigo); `sem-resposta` deixa a primeira tentativa sem resposta e registra na segunda. Com a `[nfe]` configurada
@@ -90,6 +96,9 @@ fn main() -> ExitCode {
     use rustnf_gui::demonstracao_agente::{
         com_o_limite_da_demonstracao, roteiro_aguardando_do_nome, semear_aguardando,
         PedidosDoEnsaio, RoteiroAguardando, LIMITE_DA_DEMONSTRACAO,
+    };
+    use rustnf_gui::demonstracao_cadastros::{
+        roteiro_cadastros_do_nome, semear_cadastros, RoteiroCadastros,
     };
     use rustnf_gui::demonstracao_eventos::evento_do_nome;
     use rustnf_gui::demonstracao_nfce::{roteiro_nfce_do_nome, semear_nfce};
@@ -114,6 +123,7 @@ fn main() -> ExitCode {
     let mut nfe_recebidas = "normal".to_string();
     let mut nfse_recebidas = "normal".to_string();
     let mut aguardando = "normal".to_string();
+    let mut cadastros = "normal".to_string();
     let mut atraso_ms: u64 = 1200;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -170,6 +180,14 @@ fn main() -> ExitCode {
                 Some(v) => aguardando = v,
                 None => {
                     eprintln!("demonstracao: --aguardando precisa de um valor");
+                    return ExitCode::from(2);
+                }
+            }
+        } else if a == "--cadastros" {
+            match args.next() {
+                Some(v) => cadastros = v,
+                None => {
+                    eprintln!("demonstracao: --cadastros precisa de um valor");
                     return ExitCode::from(2);
                 }
             }
@@ -237,6 +255,10 @@ fn main() -> ExitCode {
     };
     let Some(roteiro_dos_pedidos) = roteiro_aguardando_do_nome(&aguardando) else {
         eprintln!("demonstracao: --aguardando aceita normal ou vazio");
+        return ExitCode::from(2);
+    };
+    let Some(roteiro_dos_cadastros) = roteiro_cadastros_do_nome(&cadastros) else {
+        eprintln!("demonstracao: --cadastros aceita normal ou vazio");
         return ExitCode::from(2);
     };
     let config = match argumentos::interpretar(resto) {
@@ -366,6 +388,20 @@ fn main() -> ExitCode {
                 n.nfse_restrita, n.nfe_producao, n.cancelamento, n.acima_do_limite, n.confirmado, n.recusado, n.expirado
             ),
             Err(e) => eprintln!("demonstracao: nao foi possivel semear os pedidos do assistente: {e}"),
+        }
+    }
+    if let Ok(carga) = base.carregar() {
+        if roteiro_dos_cadastros == RoteiroCadastros::Normal
+            && !carga.config.notas.pasta.trim().is_empty()
+        {
+            match semear_cadastros(&carga.config, roteiro_dos_cadastros) {
+                Ok(n) if n.clientes + n.servicos == 0 => {}
+                Ok(n) => println!(
+                    "demonstracao: cadastros de ensaio: {} clientes e {} servicos",
+                    n.clientes, n.servicos
+                ),
+                Err(e) => eprintln!("demonstracao: nao foi possivel semear os cadastros: {e}"),
+            }
         }
     }
     let servicos = base

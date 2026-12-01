@@ -89,6 +89,15 @@ impl Importacao {
     }
 }
 
+/// O que uma importacao faria, sem ter gravado nada ([`Conjunto::prever_importacao`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Previsao {
+    /// Quantos cadastros entrariam (criados) e quantos trocariam (so' com `substituir`).
+    pub importacao: Importacao,
+    /// As linhas recusadas, cada uma com o motivo, na ordem do arquivo. Com uma que seja, `importar` nao grava nada.
+    pub recusadas: Vec<String>,
+}
+
 /// O arquivo de cadastros de um tipo, dentro da pasta de notas.
 #[derive(Debug, Clone)]
 pub struct Conjunto<T: Item> {
@@ -280,19 +289,13 @@ impl<T: Item> Conjunto<T> {
         }
     }
 
-    /// Importa uma lista de cadastros, TUDO OU NADA: se uma linha for recusada, nada e' gravado e o erro lista cada
-    /// linha recusada com o motivo. Apelido que ja existe e' recusado, a menos que `substituir` (ai troca o cadastro
-    /// inteiro).
-    ///
-    /// # Errors
-    ///
-    /// [`Erro::Entrada`] com as linhas recusadas, o formato que nao serve ou o arquivo ilegivel.
-    pub fn importar(
-        &self,
+    /// Le e confere o texto de uma importacao: cada cadastro limpo (com o rotulo da linha) e os problemas que ja se ve sem
+    /// olhar o arquivo de cadastros (formato, campo recusado, apelido repetido no proprio texto).
+    #[allow(clippy::type_complexity)]
+    fn conferir_importacao(
         texto: &str,
         formato: Formato,
-        substituir: bool,
-    ) -> Result<Importacao, Erro> {
+    ) -> Result<(Vec<(String, T)>, Vec<String>), Erro> {
         let (lidos, mut problemas) = match formato {
             Formato::Json => ler_json::<T>(texto),
             Formato::Csv => ler_csv::<T>(texto),
@@ -322,27 +325,25 @@ impl<T: Item> Conjunto<T> {
             vistos.push((chave, rotulo.clone()));
             novos.push((rotulo, item));
         }
+        Ok((novos, problemas))
+    }
+
+    /// Importa uma lista de cadastros, TUDO OU NADA: se uma linha for recusada, nada e' gravado e o erro lista cada
+    /// linha recusada com o motivo. Apelido que ja existe e' recusado, a menos que `substituir` (ai troca o cadastro
+    /// inteiro).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] com as linhas recusadas, o formato que nao serve ou o arquivo ilegivel.
+    pub fn importar(
+        &self,
+        texto: &str,
+        formato: Formato,
+        substituir: bool,
+    ) -> Result<Importacao, Erro> {
+        let (novos, problemas) = Self::conferir_importacao(texto, formato)?;
         self.alterar(|itens| {
-            let mut feito = Importacao::default();
-            for (rotulo, item) in novos {
-                let chave = chave_normal(item.chave());
-                match itens.iter().position(|i| chave_normal(i.chave()) == chave) {
-                    Some(i) if substituir => {
-                        itens[i] = item;
-                        feito.substituidos += 1;
-                    }
-                    Some(_) => problemas.push(format!(
-                        "{rotulo}: ja existe um {} com o {} '{}' (use substituir para trocar)",
-                        T::ROTULO,
-                        T::ROTULO_DA_CHAVE,
-                        item.chave()
-                    )),
-                    None => {
-                        itens.push(item);
-                        feito.criados += 1;
-                    }
-                }
-            }
+            let (feito, problemas) = aplicar_importacao(itens, novos, substituir, problemas);
             // com um problema que seja, o `alterar` nao grava nada
             if problemas.is_empty() {
                 Ok(feito)
@@ -351,6 +352,59 @@ impl<T: Item> Conjunto<T> {
             }
         })
     }
+
+    /// O que `importar` faria com o mesmo texto, SEM gravar nada: quantos cadastros entrariam e as linhas que seriam
+    /// recusadas (com o motivo). Serve para dizer a quem importa o que vai acontecer antes de gravar; so' o formato que
+    /// nao serve ou o arquivo ilegivel voltam como erro.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] com o formato que nao serve ou o arquivo de cadastros ilegivel.
+    pub fn prever_importacao(
+        &self,
+        texto: &str,
+        formato: Formato,
+        substituir: bool,
+    ) -> Result<Previsao, Erro> {
+        let (novos, problemas) = Self::conferir_importacao(texto, formato)?;
+        let (importacao, recusadas) =
+            aplicar_importacao(&mut self.ler()?, novos, substituir, problemas);
+        Ok(Previsao {
+            importacao,
+            recusadas,
+        })
+    }
+}
+
+/// Poe os cadastros conferidos na lista: troca (com `substituir`) ou cria. Devolve o que fez e os problemas (os de antes
+/// e os de apelido que ja existe sem `substituir`).
+fn aplicar_importacao<T: Item>(
+    itens: &mut Vec<T>,
+    novos: Vec<(String, T)>,
+    substituir: bool,
+    mut problemas: Vec<String>,
+) -> (Importacao, Vec<String>) {
+    let mut feito = Importacao::default();
+    for (rotulo, item) in novos {
+        let chave = chave_normal(item.chave());
+        match itens.iter().position(|i| chave_normal(i.chave()) == chave) {
+            Some(i) if substituir => {
+                itens[i] = item;
+                feito.substituidos += 1;
+            }
+            Some(_) => problemas.push(format!(
+                "{rotulo}: ja existe um {} com o {} '{}' (use substituir para trocar)",
+                T::ROTULO,
+                T::ROTULO_DA_CHAVE,
+                item.chave()
+            )),
+            None => {
+                itens.push(item);
+                feito.criados += 1;
+            }
+        }
+    }
+    (feito, problemas)
 }
 
 /// O que se leu do arquivo: cada cadastro com o rotulo da sua linha (`linha 3`, `item 2`), e os problemas de leitura.

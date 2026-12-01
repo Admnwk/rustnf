@@ -18,7 +18,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use super::{sem_pasta, Cadastros, Item};
+use super::{sem_pasta, Cadastros, Item, Servico};
 use crate::config::{aplicar_emitente, ausente, completar_aliquota_iss, Config, Emitente};
 use crate::erro::Erro;
 use crate::notas::Notas;
@@ -153,31 +153,58 @@ pub fn resolver_nfse(
         usados.cliente = Some(c.mostrar_usado());
     }
     if let Some(s) = servico {
-        // a aliquota do cadastro e' um padrao como a do `[emitente]`: depende do regime do prestador, entao o emitente
-        // completa o pedido antes (idempotente: o que o pedido traz vale) e a aliquota segue a mesma regra
-        aplicar_emitente(pedido, emitente);
-        let Some(raiz) = pedido.as_object_mut() else {
-            return Ok(usados);
-        };
-        match raiz.get_mut("servico") {
-            Some(Value::Object(o)) => {
-                o.remove("codigo");
-            }
-            _ => {
-                raiz.remove("servico");
-            }
-        }
-        s.completar(raiz);
-        if !s.aliquota.is_empty() {
-            // `valores` tem de existir para a regra decidir; a DPS o exige de qualquer jeito
-            if raiz.get("valores").is_none_or(Value::is_null) {
-                raiz.insert("valores".into(), json!({}));
-            }
-            completar_aliquota_iss(raiz, &s.aliquota);
-        }
+        aplicar_servico(pedido, &s, emitente);
         usados.servico = Some(s.mostrar_usado());
     }
     Ok(usados)
+}
+
+/// Completa o pedido da NFS-e com um servico do cadastro: e' a regra que `resolver_nfse` aplica ao `servico` do pedido, e
+/// a unica: a descricao e os codigos, o valor padrao, o grupo IBS/CBS e a aliquota do ISSQN, esta so' quando o regime do
+/// `emitente` a leva na DPS. O que o pedido traz vale sobre o cadastro. Quem monta o pedido por outro caminho (a janela)
+/// chama a mesma regra por [`pedido_do_servico`].
+pub fn aplicar_servico(pedido: &mut Value, servico: &Servico, emitente: &Emitente) {
+    // a aliquota do cadastro e' um padrao como a do `[emitente]`: depende do regime do prestador, entao o emitente
+    // completa o pedido antes (idempotente: o que o pedido traz vale), SEM a aliquota padrao dele, que so' entra no fim: a
+    // ordem e' pedido, depois servico cadastrado, depois emitente
+    let sem_aliquota = Emitente {
+        aliquota_iss: String::new(),
+        ..emitente.clone()
+    };
+    aplicar_emitente(pedido, &sem_aliquota);
+    let Some(raiz) = pedido.as_object_mut() else {
+        return;
+    };
+    match raiz.get_mut("servico") {
+        Some(Value::Object(o)) => {
+            o.remove("codigo");
+        }
+        _ => {
+            raiz.remove("servico");
+        }
+    }
+    servico.completar(raiz);
+    if !servico.aliquota.is_empty() {
+        // `valores` tem de existir para a regra decidir; a DPS o exige de qualquer jeito
+        if raiz.get("valores").is_none_or(Value::is_null) {
+            raiz.insert("valores".into(), json!({}));
+        }
+        completar_aliquota_iss(raiz, &servico.aliquota);
+    }
+    completar_aliquota_iss(raiz, &emitente.aliquota_iss);
+}
+
+/// O pedido da NFS-e que o servico do cadastro produz sobre o que o pedido (`base`) ja traz, para o `emitente` desta
+/// configuracao: o mesmo que `resolver_nfse` entrega para `"servico": "<codigo>"`. `base` traz o que quem monta o pedido ja
+/// decidiu (por exemplo `valores.municipal.tributacao`, que a regra da aliquota consulta).
+#[must_use]
+pub fn pedido_do_servico(servico: &Servico, base: &Value, emitente: &Emitente) -> Value {
+    let mut pedido = base.clone();
+    if !pedido.is_object() {
+        pedido = json!({});
+    }
+    aplicar_servico(&mut pedido, servico, emitente);
+    pedido
 }
 
 /// Como [`resolver_nfse`] para quem so' confere ou monta a DPS (que nao enviam nada): quando o pedido usa o cadastro,
