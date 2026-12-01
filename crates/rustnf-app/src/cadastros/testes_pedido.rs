@@ -7,7 +7,8 @@
 use serde_json::json;
 
 use super::referencias::{
-    resolver_nfe, resolver_nfse, resolver_para_conferir, tem_referencia, tem_referencia_nfe,
+    pedido_do_servico, resolver_nfe, resolver_nfse, resolver_para_conferir, tem_referencia,
+    tem_referencia_nfe,
 };
 use super::{Cadastros, Cliente, Endereco, IbsCbsDoServico, Modo, Servico};
 use crate::config::Emitente;
@@ -409,4 +410,91 @@ fn a_aliquota_do_cadastro_segue_a_regra_do_regime_do_emitente() {
     let mut p = json!({"servico": "consulta", "valores": {"municipal": {"tributacao": 2}}});
     resolver_nfse(&mut p, Some(pasta.caminho()), &Emitente::default()).unwrap();
     assert!(p["valores"]["municipal"].get("aliquota").is_none(), "{p}");
+}
+
+#[test]
+fn a_funcao_do_servico_e_o_resolver_dao_o_mesmo_pedido() {
+    let pasta = pasta();
+    let servicos = Cadastros::abrir(pasta.caminho()).unwrap().servicos();
+    // cada regime e cada base de pedido: o que o resolver entrega para `"servico": "<codigo>"` e o que a funcao
+    // publica entrega para o mesmo servico sobre a mesma base sao o mesmo pedido
+    let emitentes = [
+        Emitente::default(),
+        Emitente {
+            op_simples: 2,
+            ..Emitente::default()
+        },
+        Emitente {
+            op_simples: 3,
+            aliquota_iss: "3".into(),
+            ..Emitente::default()
+        },
+    ];
+    let bases = [
+        json!({}),
+        json!({"valores": {"municipal": {"tributacao": 1, "retencao": 2}}}),
+        json!({"valores": {"servico": "99.90", "municipal": {"retencao": 1}}, "servico": {"descricao": "Do pedido"}}),
+        json!({"valores": {"municipal": {"tributacao": 4}}}),
+    ];
+    for codigo in ["consulta", "revisao"] {
+        let servico = servicos.resolver(codigo).unwrap();
+        for emitente in &emitentes {
+            for base in &bases {
+                let mut pelo_resolver = base.clone();
+                pelo_resolver["servico"] = match base.get("servico") {
+                    Some(o) => {
+                        let mut o = o.clone();
+                        o["codigo"] = json!(codigo);
+                        o
+                    }
+                    None => json!(codigo),
+                };
+                resolver_nfse(&mut pelo_resolver, Some(pasta.caminho()), emitente).unwrap();
+                let pela_funcao = pedido_do_servico(&servico, base, emitente);
+                assert_eq!(pela_funcao, pelo_resolver, "{codigo} {emitente:?} {base}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_funcao_do_servico_nao_mexe_na_base_e_aceita_base_que_nao_e_objeto() {
+    let servico = Servico {
+        codigo: "x".into(),
+        descricao: "Servico X".into(),
+        ctribnac: "040101".into(),
+        valor: "10.00".into(),
+        ..Servico::default()
+    };
+    let base = json!({"valores": {"municipal": {"retencao": 2}}});
+    let antes = base.clone();
+    let p = pedido_do_servico(&servico, &base, &Emitente::default());
+    assert_eq!(base, antes);
+    assert_eq!(p["servico"]["descricao"], "Servico X");
+    assert_eq!(p["valores"]["servico"], "10.00");
+    let p = pedido_do_servico(&servico, &json!(null), &Emitente::default());
+    assert_eq!(p["servico"]["ctribnac"], "040101");
+}
+
+#[test]
+fn a_ordem_da_aliquota_e_pedido_depois_servico_depois_emitente() {
+    let pasta = pasta();
+    let emitente = Emitente {
+        op_simples: 1,
+        aliquota_iss: "3".into(),
+        ..Emitente::default()
+    };
+    // o pedido traz `valores`: o padrao do emitente nao pode chegar antes da aliquota do servico cadastrado
+    let mut p = json!({"servico": "consulta", "valores": {"municipal": {"retencao": 2}}});
+    resolver_nfse(&mut p, Some(pasta.caminho()), &emitente).unwrap();
+    assert_eq!(p["valores"]["municipal"]["aliquota"], "2.5", "{p}");
+    // servico sem aliquota propria: vale o padrao do emitente
+    let mut p = json!({"servico": "revisao", "valores": {"servico": "10.00", "municipal": {"retencao": 2}}});
+    resolver_nfse(&mut p, Some(pasta.caminho()), &emitente).unwrap();
+    assert_eq!(p["valores"]["municipal"]["aliquota"], "3", "{p}");
+    // a do pedido vence as duas
+    let mut p =
+        json!({"servico": "consulta", "valores": {"municipal": {"retencao": 2, "aliquota": "4"}}});
+    resolver_nfse(&mut p, Some(pasta.caminho()), &emitente).unwrap();
+    assert_eq!(p["valores"]["municipal"]["aliquota"], "4", "{p}");
 }
