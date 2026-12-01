@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.11.0 - 2026-12-01
 
 * **Agente de IA com confirmação humana, perfis de token, limites e registro.** O agente pede, o programa devolve a prévia e só uma
   pessoa confirma o efeito fiscal. *Perfis:* `--token-env` (`emitir`, tudo, direto, como sempre), `--token-preparar-env` e
