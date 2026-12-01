@@ -2,6 +2,8 @@
 
 ## Próxima versão
 
+* **A janela cuida dos cadastros de clientes e de serviços.** A tela "Clientes e serviços" (duas abas, busca, formulário com o erro do cadastro ao lado do campo, apagar com confirmação, importar com a conferência antes e exportar) usa os mesmos cadastros da linha de comando, do servidor e do `rustnf mcp`. Na Nova nota, "Escolher cliente" e "Escolher serviço"; na Nova NF-e, "Escolher cliente"; "Guardar como cliente" e "Guardar como serviço" abrem o formulário preenchido. Na demonstração, `--cadastros normal|vazio`.
+* **O pedido por referência e a janela aplicam o serviço cadastrado pela mesma função** (`referencias::pedido_do_servico`), e a alíquota do ISS segue a ordem pedido, serviço cadastrado, emitente (antes o padrão do emitente chegava primeiro quando o pedido trazia `valores`). Nova `Conjunto::prever_importacao`: o que uma importação faria, sem gravar.
 * **A janela confirma e recusa os pedidos do assistente.** A tela "Pedidos do assistente" lê a mesma pasta de notas que o servidor e o
   `rustnf mcp`: a lista (o que espera primeiro, busca, o número no menu e uma linha no Início), o detalhe com a prévia e o
   ambiente em destaque, Confirmar (diálogo com a frase do que vai acontecer, senha do certificado se preciso, passos e desfecho em
