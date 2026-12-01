@@ -189,8 +189,8 @@ fn locacao_proporcional_meio_para_par() {
 #[test]
 fn contrato_nt009_tem_casos_e_o_padrao_e_auto() {
     let cs = casos();
-    assert!(cs["dps_nt009"].as_array().unwrap().len() >= 9);
-    assert!(cs["dps_nt009_erro"].as_array().unwrap().len() >= 28);
+    assert!(cs["dps_nt009"].as_array().unwrap().len() >= 14); // + condominio, condominio_minimo
+    assert!(cs["dps_nt009_erro"].as_array().unwrap().len() >= 59); // + 19 do grupo condominios
     assert_eq!(Dps::default().leiaute, rustnf::nfse::dps::LEIAUTE_AUTO);
 }
 

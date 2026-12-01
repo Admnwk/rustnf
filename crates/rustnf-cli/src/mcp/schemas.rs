@@ -223,6 +223,10 @@ fn ibscbs() -> Value {
                 "bens_moveis",
                 json!({"type": "array", "items": {"type": "object"}, "description": "Bens moveis (leiaute nt009)."}),
             ),
+            (
+                "condominio",
+                objeto("Grupo condominios: vencimento, cobrancas, descontos (leiaute nt009, cTribNac 99.05)."),
+            ),
             ("ccred_pres", texto("cCredPres.")),
             (
                 "cst_regular",

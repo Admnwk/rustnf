@@ -302,6 +302,118 @@ pub struct BemMovel {
     pub quantidade: Valor,
 }
 
+/// Leiaute nt009, gDetCobranca: uma parcela da cobranca ([`TIPO_DET_COBRANCA`]); `descricao` so' com 999.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DetCobrancaCondominio {
+    pub tipo: Valor,
+    pub valor: Valor,
+    pub descricao: String,
+}
+
+/// Leiaute nt009, gCobranca. A soma dos `valor` = vServ; com `detalhes`, `valor` = soma deles. `descricao` so' com 99.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CobrancaCondominio {
+    pub tipo: Valor,
+    pub valor: Valor,
+    pub descricao: String,
+    pub detalhes: Vec<DetCobrancaCondominio>,
+}
+
+/// Leiaute nt009, gDesconto: 1 incondicionado, 2 condicionado; soma por tipo = vDescIncond / vDescCond da DPS.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DescontoCondominio {
+    pub tipo: Valor,
+    pub valor: Valor,
+    pub descricao: String,
+}
+
+/// Leiaute nt009, grupo `condominios` do IBSCBS: so' na atividade de condominio (cTribNac 99.05). Fonte: XSD da
+/// Producao Restrita de 24/11/2026, `tiposComplexos_v1.01.xsd` (TCRTCInfoCondominios e filhos) e `tiposSimples_v1.01.xsd`
+/// (TSRTCTpCobranca, TSRTCTpDetCobranca, TSRTCTpDesconto). O Anexo I de 24/11/2026 nao tem o grupo: as regras sao as da
+/// documentacao do XSD.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Condominio {
+    /// dVencOrig: vencimento original das taxas cobradas do condomino.
+    pub vencimento: String,
+    pub cobrancas: Vec<CobrancaCondominio>,
+    pub descontos: Vec<DescontoCondominio>,
+}
+
+/// tpCobranca (TSRTCTpCobranca).
+pub const TIPO_COBRANCA_CONDOMINIO: &[(&str, &str)] = &[
+    ("01", "Condominio Ordinario"),
+    ("02", "Condominio Privativo"),
+    ("03", "Fundo de Promocao e Propaganda (FPP)"),
+    ("04", "Impostos e Taxas"),
+    ("05", "Fundo de Reserva"),
+    ("99", "Outra Cobranca"),
+];
+
+/// tpDetCobranca (TSRTCTpDetCobranca).
+pub const TIPO_DET_COBRANCA: &[(&str, &str)] = &[
+    ("001", "Cond. Comum CRD"),
+    ("002", "Cond. Comum M2"),
+    ("003", "Cond. Comum Fixo"),
+    ("004", "Cond. Comum Fracao"),
+    ("005", "Cond. Comum Percentual"),
+    ("006", "Condominio CMM"),
+    ("007", "Energia Eletrica"),
+    ("008", "Agua"),
+    ("009", "Ar Condicionado"),
+    ("010", "Telefone"),
+    ("011", "Internet"),
+    ("012", "Controle de Pragas"),
+    ("013", "Exaustao"),
+    ("014", "Gas"),
+    ("015", "IPTU"),
+    ("016", "Taxa Area"),
+    ("017", "Manutencao"),
+    ("018", "Multa"),
+    ("019", "Seguro"),
+    ("020", "Taxa Bombeiro"),
+    ("021", "Taxa Administracao"),
+    ("022", "Taxa Foro"),
+    ("023", "Limpeza"),
+    ("024", "Taxa de Lixo"),
+    ("025", "Tapume"),
+    ("026", "Instalacao Alarme"),
+    ("027", "Seguranca"),
+    ("028", "Fundo de Promocao e Propaganda"),
+    ("029", "Analise de Projeto"),
+    ("030", "Fundo de Reserva"),
+    ("031", "Laudos e Vistorias"),
+    ("032", "Deteccao de Fumaca"),
+    ("033", "Reanalise de Projeto"),
+    ("034", "Taxa Extra"),
+    ("035", "Area Vaga"),
+    ("036", "Condominio Irrecuperavel"),
+    ("999", "Outro"),
+];
+
+/// tpDetCobranca aceito por tpCobranca (documentacao do tpDetCobranca no XSD); 99 aceita qualquer um.
+pub const DET_COBRANCA_POR_TIPO: &[(&str, &[&str])] = &[
+    (
+        "01",
+        &[
+            "001", "002", "003", "004", "005", "006", "018", "035", "036", "999",
+        ],
+    ),
+    (
+        "02",
+        &[
+            "007", "008", "009", "010", "011", "012", "013", "014", "017", "018", "019", "023",
+            "025", "026", "027", "029", "031", "032", "033", "034", "999",
+        ],
+    ),
+    ("03", &["018", "028", "999"]),
+    ("04", &["015", "016", "020", "021", "022", "024", "999"]),
+    ("05", &["018", "030", "999"]),
+];
+
 /// Leiaute de producao (XSD `nfse-esquemas_xsd-v1-01-20260209`) -- o padrao.
 pub const LEIAUTE_PRODUCAO: &str = "producao";
 /// XSD da Producao Restrita de 24/11/2026 (`esquemas-xsd-producao-restrita-20261124`, Releases 1 e 2 da NT 009
@@ -474,6 +586,8 @@ pub struct IbsCbs {
     pub imovel: Option<Imovel>,
     /// So' leiaute nt009.
     pub bens_moveis: Vec<BemMovel>,
+    /// So' leiaute nt009 e cTribNac 99.05 (grupo `condominios`).
+    pub condominio: Option<Condominio>,
     pub ccred_pres: String,
     pub cst_regular: String,
     pub cclass_trib_regular: String,
