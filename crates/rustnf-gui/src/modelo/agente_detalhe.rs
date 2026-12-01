@@ -219,6 +219,11 @@ fn do_pedido_simples(previa: &Value) -> Vec<(String, String)> {
         ("ciencia", "Dar ciência da operação"),
     ] {
         let t = como_texto(&previa[chave]);
+        let t = if chave == "chave" {
+            super::chave::em_grupos(&t)
+        } else {
+            t
+        };
         if !t.is_empty() {
             l.push(par(rotulo, t));
         }
