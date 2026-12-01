@@ -133,6 +133,156 @@ fn nao_incidencia_reduz_o_bloco_municipal() {
     }
 }
 
+/// NT 009 v1.01, item 2.16: no leiaute novo CST e cClassTrib ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS`
+/// passa a opcional (XSD `TCRTCInfoTribIBSCBS`); no de producao ficam em `trib/gIBSCBS`. O DANFSe le os dois, com ou
+/// sem prefixo de namespace.
+#[test]
+fn cst_e_cclasstrib_nos_dois_leiautes() {
+    let producao = xml_do_caso("rtc_2027_completa");
+    let antigo = "<trib><gIBSCBS><CST>200</CST><cClassTrib>200001</cClassTrib></gIBSCBS></trib>";
+    assert!(
+        producao.contains(antigo),
+        "caso base no leiaute de producao"
+    );
+    let nt009 = producao.replace(
+        antigo,
+        "<trib><CST>200</CST><cClassTrib>200001</cClassTrib></trib>",
+    );
+    let nt009_com_grupo = producao.replace(
+        antigo,
+        "<trib><CST>200</CST><cClassTrib>200001</cClassTrib><gIBSCBS></gIBSCBS></trib>",
+    );
+    let prefixado = regex::Regex::new(r"<(/?)([A-Za-z])")
+        .expect("regex")
+        .replace_all(&nt009, "<${1}ns2:$2")
+        .replace("xmlns=", "xmlns:ns2=");
+    assert!(
+        prefixado.contains("<ns2:CST>200</ns2:CST>"),
+        "prefixo aplicado"
+    );
+    for (nome, xml) in [
+        ("producao", producao.as_str()),
+        ("nt009", nt009.as_str()),
+        ("nt009 com gIBSCBS", nt009_com_grupo.as_str()),
+        ("nt009 com ns2", prefixado.as_str()),
+    ] {
+        let d = danfse::dados(xml, &Opcoes::default()).unwrap_or_else(|e| panic!("{nome}: {e}"));
+        assert_eq!(d["ibscbs"]["cst_cclasstrib"], "200 / 200001", "{nome}");
+    }
+}
+
+/// NT 009 v1.01, item 2.2: o `finNFSe` sai do `IBSCBS` e vai para o `infDPS`, e 1 e 2 passam a ser as notas de
+/// credito e de debito.
+#[test]
+fn finalidade_nos_dois_leiautes() {
+    let producao = xml_do_caso("pis_retido_dest_tomador_cancelada");
+    assert!(
+        producao.contains("<IBSCBS><finNFSe>1</finNFSe>"),
+        "caso base no leiaute de producao"
+    );
+    let d = danfse::dados(&producao, &Opcoes::default()).expect("producao");
+    assert_eq!(d["acesso"]["finalidade"], "NFS-e de substituição");
+    for (fin, texto) in [
+        ("0", "NFS-e regular"),
+        ("1", "NFS-e de crédito"),
+        ("2", "NFS-e de débito"),
+    ] {
+        let x = producao
+            .replace("<IBSCBS><finNFSe>1</finNFSe>", "<IBSCBS>")
+            .replace("<dCompet>", &format!("<finNFSe>{fin}</finNFSe><dCompet>"));
+        let d = danfse::dados(&x, &Opcoes::default()).expect("nt009");
+        assert_eq!(d["acesso"]["finalidade"], texto, "nt009 finNFSe {fin}");
+    }
+}
+
+/// "Total Deducoes/Reducoes" do ISSQN e "Exclusoes" do IBS/CBS. Producao: `vDR` ou, por percentual/documentos, o
+/// `vCalcDR`; a base do IBS/CBS (XSD de producao, `TCRTCValoresIBSCBS/vBC`) nao desconta o `vCalcDR`. nt009 (NT 009
+/// v1.01, item 2.3): `vBC = vServ - descIncond - (vAjusteBCISSQN + vCalcAjusteBCISSQN) - BM` e o `vCalcReeRepRes`
+/// passa a `vCalcAjusteBCIBSCBS` (ou `vCalcAjusteBCLocImoveis`, item 99.03).
+#[test]
+fn deducoes_e_exclusoes_nos_dois_leiautes() {
+    let base = xml_do_caso("minima");
+    let serv = "</vServPrest>";
+    let vinf = "<valores><vBC>";
+    let trib = "<IBSCBS><finNFSe>0</finNFSe><indFinal>0</indFinal><cIndOp>030101</cIndOp><indDest>0</indDest>\
+                <valores><trib><gIBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib></gIBSCBS></trib></valores>\
+                </IBSCBS></infDPS>";
+    assert!(
+        base.contains(serv) && base.contains(vinf) && base.contains("</infDPS>"),
+        "caso base"
+    );
+    let com_ibscbs = |ib_valores: &str| {
+        base.replace("</infDPS>", trib).replace(
+            "</valores><DPS",
+            &format!(
+                "</valores><IBSCBS><cLocalidadeIncid>1400159</cLocalidadeIncid><valores><vBC>1.00</vBC>{ib_valores}\
+                 <uf><pIBSUF>0.10</pIBSUF><pAliqEfetUF>0.10</pAliqEfetUF></uf><mun><pIBSMun>0.00</pIBSMun>\
+                 <pAliqEfetMun>0.00</pAliqEfetMun></mun><fed><pCBS>0.90</pCBS><pAliqEfetCBS>0.90</pAliqEfetCBS></fed>\
+                 </valores></IBSCBS><DPS"
+            ),
+        )
+    };
+    let casos = [
+        // (nome, DPS depois do vServPrest, NFS-e valores antes do vBC, IBSCBS/valores, deducoes, exclusoes)
+        (
+            "producao vDR",
+            "<vDedRed><vDR>3.00</vDR></vDedRed>",
+            "",
+            "",
+            "R$ 3,00",
+            "R$ 0,62",
+        ),
+        (
+            "producao pDR",
+            "<vDedRed><pDR>10.00</pDR></vDedRed>",
+            "<vCalcDR>1.25</vCalcDR>",
+            "",
+            "R$ 1,25",
+            "R$ 0,62",
+        ),
+        (
+            "producao reembolso",
+            "",
+            "",
+            "<vCalcReeRepRes>2.00</vCalcReeRepRes>",
+            "-",
+            "R$ 2,62",
+        ),
+        (
+            "nt009 valor e documentos",
+            "<vAjusteBC><vAjusteBCISSQN>3.00</vAjusteBCISSQN></vAjusteBC>",
+            "<vCalcAjusteBCISSQN>1.50</vCalcAjusteBCISSQN>",
+            "<vCalcAjusteBCIBSCBS>2.00</vCalcAjusteBCIBSCBS>",
+            "R$ 4,50",
+            "R$ 2,62",
+        ),
+        (
+            "nt009 so' calculado",
+            "",
+            "<vCalcAjusteBCISSQN>1.50</vCalcAjusteBCISSQN>",
+            "",
+            "R$ 1,50",
+            "R$ 0,62",
+        ),
+        (
+            "nt009 imovel",
+            "",
+            "",
+            "<vCalcAjusteBCLocImoveis>4.00</vCalcAjusteBCLocImoveis>",
+            "-",
+            "R$ 4,62",
+        ),
+    ];
+    for (nome, dps, nfse, ib, deducoes, exclusoes) in casos {
+        let x = com_ibscbs(ib)
+            .replace(serv, &format!("{serv}{dps}"))
+            .replacen(vinf, &format!("<valores>{nfse}<vBC>"), 1);
+        let d = danfse::dados(&x, &Opcoes::default()).unwrap_or_else(|e| panic!("{nome}: {e}"));
+        assert_eq!(d["municipal"]["deducoes"], deducoes, "{nome}");
+        assert_eq!(d["ibscbs"]["exclusoes"], exclusoes, "{nome}");
+    }
+}
+
 #[test]
 fn municipio_resolvido_por_quem_chama() {
     let c = &golden()["casos"][0];
