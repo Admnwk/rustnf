@@ -31,6 +31,10 @@
   nome que contém o texto, e a que casa com mais de um cadastro (ou com nenhum) é recusada, listando os candidatos com o
   documento mascarado. O resultado devolve o `cliente` e o `servico` usados. As instruções do MCP dizem ao agente o fluxo
   (procurar, cadastrar, conferir, emitir). Fica para depois o cadastro de produtos da NF-e e da NFC-e.
+* **Correção no DANFSe: CST e cClassTrib do IBS/CBS no leiaute da NT 009.** No leiaute novo (NT 009 v1.01, item 2.16) os dois
+  ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS` passa a opcional; o DANFSe só os procurava em `trib/gIBSCBS` e a nota
+  nesse leiaute (inclusive a que o próprio rustnf emite) saía com "-" no campo "CST / cClassTrib". Agora lê nos dois leiautes,
+  com ou sem prefixo de namespace.
 
 ## 0.10.0 - 2026-11-29
 

@@ -133,6 +133,44 @@ fn nao_incidencia_reduz_o_bloco_municipal() {
     }
 }
 
+/// NT 009 v1.01, item 2.16: no leiaute novo CST e cClassTrib ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS`
+/// passa a opcional (XSD `TCRTCInfoTribIBSCBS`); no de producao ficam em `trib/gIBSCBS`. O DANFSe le os dois, com ou
+/// sem prefixo de namespace.
+#[test]
+fn cst_e_cclasstrib_nos_dois_leiautes() {
+    let producao = xml_do_caso("rtc_2027_completa");
+    let antigo = "<trib><gIBSCBS><CST>200</CST><cClassTrib>200001</cClassTrib></gIBSCBS></trib>";
+    assert!(
+        producao.contains(antigo),
+        "caso base no leiaute de producao"
+    );
+    let nt009 = producao.replace(
+        antigo,
+        "<trib><CST>200</CST><cClassTrib>200001</cClassTrib></trib>",
+    );
+    let nt009_com_grupo = producao.replace(
+        antigo,
+        "<trib><CST>200</CST><cClassTrib>200001</cClassTrib><gIBSCBS></gIBSCBS></trib>",
+    );
+    let prefixado = regex::Regex::new(r"<(/?)([A-Za-z])")
+        .expect("regex")
+        .replace_all(&nt009, "<${1}ns2:$2")
+        .replace("xmlns=", "xmlns:ns2=");
+    assert!(
+        prefixado.contains("<ns2:CST>200</ns2:CST>"),
+        "prefixo aplicado"
+    );
+    for (nome, xml) in [
+        ("producao", producao.as_str()),
+        ("nt009", nt009.as_str()),
+        ("nt009 com gIBSCBS", nt009_com_grupo.as_str()),
+        ("nt009 com ns2", prefixado.as_str()),
+    ] {
+        let d = danfse::dados(xml, &Opcoes::default()).unwrap_or_else(|e| panic!("{nome}: {e}"));
+        assert_eq!(d["ibscbs"]["cst_cclasstrib"], "200 / 200001", "{nome}");
+    }
+}
+
 #[test]
 fn municipio_resolvido_por_quem_chama() {
     let c = &golden()["casos"][0];

@@ -367,11 +367,21 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
 
     // IBS/CBS
     let ib = filho(inf, "IBSCBS");
-    let gib = el(dps, "IBSCBS/valores/trib/gIBSCBS");
+    // producao: trib/gIBSCBS/(CST, cClassTrib); nt009: trib/(CST, cClassTrib, gIBSCBS?) -- NT 009 v1.01 item 2.16
+    let trib = el(dps, "IBSCBS/valores/trib");
+    let gib = filho(trib, "gIBSCBS");
+    let de_trib = |c: &str| {
+        let v = g(trib, c);
+        if v.is_empty() {
+            g(gib, c)
+        } else {
+            v
+        }
+    };
     let (mut cst, mut cclass, mut cindop) = ("-".to_string(), "-".to_string(), "-".to_string());
     if ib.is_some() && filho(dps, "IBSCBS").is_some() {
-        cst = traco(&g(gib, "CST"));
-        cclass = traco(&g(gib, "cClassTrib"));
+        cst = traco(&de_trib("CST"));
+        cclass = traco(&de_trib("cClassTrib"));
         cindop = traco(&g(dps, "IBSCBS/cIndOp"));
     }
     let achou_loc = resolver(op, &g(ib, "cLocalidadeIncid"));
