@@ -53,6 +53,8 @@ mod testes;
 #[cfg(test)]
 mod testes_cadastros;
 #[cfg(test)]
+mod testes_cadastros_escolher;
+#[cfg(test)]
 mod testes_caixa;
 #[cfg(test)]
 mod testes_eventos;
