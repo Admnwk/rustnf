@@ -283,6 +283,137 @@ fn deducoes_e_exclusoes_nos_dois_leiautes() {
     }
 }
 
+/// `ambGer` (XSD `TSAmbGeradorNFSe`): 1 Prefeitura, 2 Sistema Nacional da NFS-e. Producao ou homologacao e' o `tpAmb`,
+/// que ja' sai em "Tipo de Ambiente".
+#[test]
+fn ambiente_gerador_e_a_descricao_do_leiaute() {
+    let xml = xml_do_caso("minima");
+    assert!(xml.contains("<ambGer>2</ambGer>"), "caso base");
+    for (amb, texto) in [
+        ("1", "Prefeitura"),
+        ("2", "Sistema Nacional da NFS-e"),
+        ("9", "-"),
+    ] {
+        let x = xml.replace("<ambGer>2</ambGer>", &format!("<ambGer>{amb}</ambGer>"));
+        let d = danfse::dados(&x, &Opcoes::default()).expect("dados");
+        assert_eq!(d["cabecalho"]["ambiente_gerador"], texto, "ambGer {amb}");
+    }
+}
+
+/// `regApTribSN` (XSD `TSRegimeApuracaoSimpNac`) tem 3 opcoes.
+#[test]
+fn regime_de_apuracao_do_simples_com_as_tres_opcoes() {
+    let xml = xml_do_caso("rtc_2027_completa");
+    assert!(xml.contains("<regApTribSN>1</regApTribSN>"), "caso base");
+    let x = xml.replace(
+        "<regApTribSN>1</regApTribSN>",
+        "<regApTribSN>3</regApTribSN>",
+    );
+    let d = danfse::dados(&x, &Opcoes::default()).expect("dados");
+    assert_eq!(
+        d["partes"]["prestador"]["regime_sn"],
+        "3 - Regime de apuração dos tributos federais e municipal por fora do SN conforme respectivas legislações \
+         federal e municipal de cada tributo"
+    );
+}
+
+/// NT 008 v1.02, item 2.4.5, BENEFICIO MUNICIPAL: a descricao das 4 opcoes, sem os marcadores do leiaute
+/// (`'ppBM'`, `'vInfoBM'`, `'aliqDifBM'`); o valor tem campo proprio (CALCULO DO BM).
+#[test]
+fn beneficio_municipal_sem_os_marcadores_do_leiaute() {
+    let xml = xml_do_caso("minima");
+    let vinf = "<valores><vBC>";
+    assert!(xml.contains(vinf), "caso base");
+    for (tp, texto) in [
+        ("1", "Isenção"),
+        ("2", "Redução da BC em percentual"),
+        ("3", "Redução da BC em valor"),
+        ("4", "Alíquota diferenciada"),
+    ] {
+        let x = xml.replacen(vinf, &format!("<valores><tpBM>{tp}</tpBM><vBC>"), 1);
+        let d = danfse::dados(&x, &Opcoes::default()).expect("dados");
+        assert_eq!(d["municipal"]["beneficio"], texto, "tpBM {tp}");
+    }
+}
+
+/// NT 008 v1.02, item 2.4.5, INFORMACOES COMPLEMENTARES: "Inf. A. T. Mun.:" vem do `xOutInf` de `NFSe/infNFSe` (o
+/// unico lugar do leiaute onde ele existe, `TCInfNFSe`).
+#[test]
+fn informacao_da_administracao_municipal_vem_da_nfse() {
+    let xml = xml_do_caso("minima");
+    let x = xml.replacen(
+        "</valores><DPS",
+        "</valores><xOutInf>USO DA PREFEITURA 123</xOutInf><DPS",
+        1,
+    );
+    let d = danfse::dados(&x, &Opcoes::default()).expect("dados");
+    let t = d["complementares"]["texto"].as_str().expect("texto");
+    assert!(
+        t.starts_with("Inf. A. T. Mun.: USO DA PREFEITURA 123 | "),
+        "{t}"
+    );
+}
+
+/// NT 008 v1.02, item 2.4.5: o bloco PRESTADOR / FORNECEDOR vem de `infDPS/prest`. Quem emite pela pessoa do tomador
+/// ou do intermediario (`tpEmit` 2 ou 3) fica em `emit`; o prestador so' existe no `prest`. NIF sem mascara e endereco
+/// do exterior com cidade e codigo postal.
+#[test]
+fn prestador_vem_do_prest_quando_quem_emite_e_outro() {
+    let xml = xml_do_caso("minima");
+    let prest_antes = "<prest><CNPJ>11222333000181</CNPJ><IM>4455</IM>";
+    assert!(
+        xml.contains(prest_antes) && xml.contains("<tpEmit>1</tpEmit>"),
+        "caso base"
+    );
+    let prest_ext = "<prest><NIF>DE123456789</NIF><xNome>FOREIGN SUPPLIER GMBH</xNome><end><endExt><cPais>DE</cPais>\
+                     <cEndPost>10115</cEndPost><xCidade>Berlin</xCidade><xEstProvReg>Berlin</xEstProvReg></endExt>\
+                     <xLgr>INVALIDENSTRASSE</xLgr><nro>10</nro><xBairro>Mitte</xBairro></end>\
+                     <email>billing@supplier.example</email>";
+    for tp in ["2", "3"] {
+        let x = xml
+            .replace("<tpEmit>1</tpEmit>", &format!("<tpEmit>{tp}</tpEmit>"))
+            .replace(prest_antes, prest_ext);
+        let d = danfse::dados(&x, &Opcoes::default()).expect("dados");
+        let p = &d["partes"]["prestador"];
+        assert_eq!(p["nome"], "FOREIGN SUPPLIER GMBH", "tpEmit {tp}");
+        assert_eq!(p["documento"], "DE123456789", "tpEmit {tp}");
+        assert_eq!(p["municipio_uf"], "Berlin", "tpEmit {tp}");
+        assert_eq!(p["ibge_cep"], "10115", "tpEmit {tp}");
+        assert_eq!(p["endereco"], "INVALIDENSTRASSE, 10, Mitte", "tpEmit {tp}");
+        assert_eq!(p["email"], "billing@supplier.example", "tpEmit {tp}");
+        assert_eq!(
+            p["simples_nacional"], "1 - Não Optante",
+            "tpEmit {tp}: regTrib do prest"
+        );
+    }
+    // tpEmit 1: o prest da DPS so' traz o documento; o bloco continua vindo do emitente
+    let d = danfse::dados(&xml, &Opcoes::default()).expect("dados");
+    assert_eq!(d["partes"]["prestador"]["nome"], "OFICINA DE TESTE LTDA");
+}
+
+/// NIF de 11 ou 14 caracteres nao e' CPF nem CNPJ: sai como esta. Codigo postal do exterior com 8 caracteres nao e' CEP.
+#[test]
+fn nif_e_codigo_postal_do_exterior_sem_mascara() {
+    let xml = xml_do_caso("minima");
+    let toma = "<toma><CNPJ>33444555000172</CNPJ><xNome>CLIENTE EXEMPLO SA</xNome><end><endNac><cMun>3503208</cMun>\
+                <CEP>05422030</CEP></endNac>";
+    assert!(xml.contains(toma), "caso base");
+    for (nif, postal) in [("12345678901", "AB12 3CD"), ("ABCDEFGHIJKLMN", "12345678")] {
+        let x = xml.replace(
+            toma,
+            &format!(
+                "<toma><NIF>{nif}</NIF><xNome>CLIENTE EXTERIOR</xNome><end><endExt><cPais>GB</cPais>\
+                 <cEndPost>{postal}</cEndPost><xCidade>London</xCidade><xEstProvReg>London</xEstProvReg></endExt>"
+            ),
+        );
+        let d = danfse::dados(&x, &Opcoes::default()).expect("dados");
+        let t = &d["partes"]["tomador"];
+        assert_eq!(t["documento"], nif);
+        assert_eq!(t["ibge_cep"], postal);
+        assert_eq!(t["municipio_uf"], "London");
+    }
+}
+
 #[test]
 fn municipio_resolvido_por_quem_chama() {
     let c = &golden()["casos"][0];

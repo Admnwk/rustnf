@@ -34,12 +34,11 @@ fn parte(
     im: bool,
     xml_mun: &str,
 ) -> Value {
-    let (mut mun, mut uf, mut cmun, mut cep) =
-        (String::new(), String::new(), String::new(), String::new());
+    let (mut mun, mut uf, mut ibge_cep_txt) = (String::new(), String::new(), "-".to_string());
     let tem_end = nac.is_some() || ext.is_some();
     if nac.is_some() {
-        cmun = g(nac, "cMun");
-        cep = g(nac, "CEP");
+        let cmun = g(nac, "cMun");
+        ibge_cep_txt = ibge_cep(&cmun, &g(nac, "CEP"));
         let achou = resolver(op, &cmun);
         mun = if xml_mun.is_empty() {
             achou.as_ref().map_or(String::new(), |a| a.0.clone())
@@ -51,17 +50,24 @@ fn parte(
             .filter(|x| !x.is_empty())
             .unwrap_or_else(|| g(nac, "UF"));
     } else if ext.is_some() {
+        // codigo postal do exterior nao e' CEP: sai como esta
         mun = g(ext, "xCidade");
-        cep = g(ext, "cEndPost");
+        ibge_cep_txt = traco(&g(ext, "cEndPost"));
     }
+    // NIF nao e' CPF nem CNPJ: sem mascara, qualquer que seja o tamanho
+    let doc = match (g(r, "CNPJ"), g(r, "CPF")) {
+        (c, _) if !c.is_empty() => documento(&c),
+        (_, c) if !c.is_empty() => documento(&c),
+        _ => g(r, "NIF"),
+    };
     json!({
         "titulo": titulo, "visivel": true, "mensagem": "",
-        "documento": traco(&documento(&primeiro(&[g(r, "CNPJ"), g(r, "CPF"), g(r, "NIF")]))),
+        "documento": traco(&doc),
         "im": if im { traco(&g(r, "IM")) } else { String::new() },
         "telefone": traco(&telefone(&g(r, "fone"))),
         "nome": traco(&g(r, "xNome")),
         "municipio_uf": if tem_end { municipio_uf(&mun, &uf) } else { "-".into() },
-        "ibge_cep": if tem_end { ibge_cep(&cmun, &cep) } else { "-".into() },
+        "ibge_cep": if tem_end { ibge_cep_txt } else { "-".into() },
         "endereco": if base.is_some() {
             endereco(&[g(base, "xLgr"), g(base, "nro"), g(base, "xCpl"), g(base, "xBairro")])
         } else { "-".into() },
@@ -87,7 +93,7 @@ fn suprimida(titulo: &str, msg: &str) -> Value {
     json!({"titulo": titulo, "visivel": false, "mensagem": msg})
 }
 
-fn texto_complementar(dps: Option<No>) -> String {
+fn texto_complementar(inf: Option<No>, dps: Option<No>) -> String {
     let serv = filho(dps, "serv");
     let ic = filho(serv, "infoCompl");
     let mut insc = g(serv, "obra/inscImobFisc");
@@ -109,7 +115,8 @@ fn texto_complementar(dps: Option<No>) -> String {
         ("Doc. Tec.:", g(ic, "idDocTec")),
         ("Núm. Ped.:", g(ic, "xPed")),
         ("Item Ped.:", itens.join(", ")),
-        ("Inf. A. T. Mun.:", g(ic, "xOutInf")),
+        // o xOutInf so' existe em NFSe/infNFSe (TCInfNFSe), nao no infoCompl da DPS
+        ("Inf. A. T. Mun.:", g(inf, "xOutInf")),
     ];
     grupos
         .into_iter()
@@ -212,17 +219,23 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
     let ctrib = g(dps, "serv/cServ/cTribNac");
     let tpamb = int(dps, "tpAmb");
 
-    // partes
-    let mut prest = parte(
-        emit,
-        enac,
-        filho(emit, "enderExt"),
-        enac,
-        op,
-        "PRESTADOR / FORNECEDOR",
-        true,
-        &x_loc_emi,
-    );
+    // partes. NT 008 v1.02, item 2.4.5: o prestador vem de infDPS/prest; com tpEmit 1 o prest da DPS so' traz o
+    // documento e quem preenche o bloco e' o emitente (a mesma pessoa); com 2 ou 3 o emitente e' o tomador ou o
+    // intermediario e o prestador so' existe no prest.
+    let mut prest = if matches!(int(dps, "tpEmit"), 2 | 3) {
+        parte_dps(filho(dps, "prest"), op, "PRESTADOR / FORNECEDOR", true)
+    } else {
+        parte(
+            emit,
+            enac,
+            filho(emit, "enderExt"),
+            enac,
+            op,
+            "PRESTADOR / FORNECEDOR",
+            true,
+            &x_loc_emi,
+        )
+    };
     let tem_prest = filho(dps, "prest").is_some();
     prest["simples_nacional"] = json!(if tem_prest {
         tab(&OP_SIMPLES, int(dps, "prest/regTrib/opSimpNac"))
@@ -450,7 +463,7 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         "liquido_ibscbs": if ib.is_none() { "-".into() } else { moeda_ou_traco(d(ib, "totCIBS/vTotNF")) },
     });
 
-    let base = texto_complementar(dps);
+    let base = texto_complementar(inf, dps);
     let linha = linha_tributos(dps);
     // NT 009 v1.01 item 2.2: o finNFSe sai do IBSCBS para o infDPS, e 1/2 passam a credito/debito
     let (fin, tabela_fin) = match g(dps, "finNFSe") {

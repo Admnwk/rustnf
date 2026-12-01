@@ -41,6 +41,13 @@
   anterior, `vDR` ou, na dedução por percentual ou por documentos, `vCalcDR` (antes saía "-"). "Exclusões e Reduções da Base
   de Cálculo" do IBS/CBS lê `vCalcAjusteBCIBSCBS` e `vCalcAjusteBCLocImoveis` e deixa de somar a dedução do ISSQN, que a base
   do IBS/CBS não desconta (fórmula do `vBC` no esquema); assim o campo fecha com a base impressa.
+* **Correções no DANFSe pela NT 008 e pelo leiaute.** "Ambiente Gerador" passa a ser a descrição do `ambGer` no leiaute
+  ("Prefeitura" ou "Sistema Nacional da NFS-e"); antes saía como produção/homologação, que é o "Tipo de Ambiente". O bloco
+  PRESTADOR / FORNECEDOR vem de `infDPS/prest` quando quem emite é o tomador ou o intermediário (`tpEmit` 2 ou 3); antes
+  repetia o emitente e o prestador não aparecia. NIF sai sem máscara de CPF/CNPJ e o código postal do exterior sem máscara de
+  CEP. "Inf. A. T. Mun.:" lê o `xOutInf` da NFS-e, único lugar onde ele existe. O regime de apuração do Simples ganha a
+  opção 3, e o benefício municipal sai com a descrição da opção, sem os marcadores do leiaute (`'ppBM'`, `'vInfoBM'`,
+  `'aliqDifBM'`).
 
 ## 0.10.0 - 2026-11-29
 

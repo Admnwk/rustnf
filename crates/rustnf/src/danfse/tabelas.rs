@@ -27,11 +27,12 @@ pub(super) const SUSPENSAO: [(i64, &str); 2] = [
     (1, "Exigibilidade Suspensa por Decisão Judicial"),
     (2, "Exigibilidade Suspensa por Processo Administrativo"),
 ];
+/// NT 008 v1.02, item 2.4.5: a descricao das opcoes do `tpBM`, sem os marcadores do leiaute; o valor sai em CALCULO DO BM.
 pub(super) const BENEFICIO: [(i64, &str); 4] = [
     (1, "Isenção"),
-    (2, "Redução da BC em 'ppBM' %'"),
-    (3, "Redução da BC em R$ 'vInfoBM'"),
-    (4, "Alíquota Diferenciada de 'aliqDifBM' %"),
+    (2, "Redução da BC em percentual"),
+    (3, "Redução da BC em valor"),
+    (4, "Alíquota diferenciada"),
 ];
 pub(super) const RET_ISSQN: [(i64, &str); 3] = [
     (1, "Não Retido"),
@@ -72,14 +73,21 @@ pub(super) const REG_ESP: [(i64, &str); 8] = [
     (6, "Sociedade de Profissionais"),
     (9, "Outros"),
 ];
-pub(super) const REG_AP_SN: [(i64, &str); 2] = [
+/// XSD `TSRegimeApuracaoSimpNac`.
+pub(super) const REG_AP_SN: [(i64, &str); 3] = [
     (
         1,
         "1 - Regime de apuração dos tributos federais e municipal pelo SN",
     ),
     (
         2,
-        "2 - Regime de apuração dos tributos federais pelo SN e ISSQN por fora do SN",
+        "2 - Regime de apuração dos tributos federais pelo SN e ISSQN por fora do SN conforme respectiva legislação \
+         municipal do tributo",
+    ),
+    (
+        3,
+        "3 - Regime de apuração dos tributos federais e municipal por fora do SN conforme respectivas legislações \
+         federal e municipal de cada tributo",
     ),
 ];
 pub(super) const TP_EMIT: [(i64, &str); 3] =
@@ -115,10 +123,11 @@ pub(super) fn cstat(s: &str) -> String {
     }
 }
 
+/// `ambGer` (XSD `TSAmbGeradorNFSe`); producao/homologacao e' o `tpAmb`.
 pub(super) fn amb_ger(s: &str) -> String {
     match s {
-        "1" => "Ambiente de Produção".into(),
-        "2" => "Ambiente de Homologação".into(),
+        "1" => "Prefeitura".into(),
+        "2" => "Sistema Nacional da NFS-e".into(),
         _ => "-".into(),
     }
 }

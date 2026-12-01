@@ -8,7 +8,7 @@
    "esperado": {
     "cabecalho.municipio": "Bonfim",
     "cabecalho.uf": "RR",
-    "cabecalho.ambiente_gerador": "Ambiente de Homologação",
+    "cabecalho.ambiente_gerador": "Sistema Nacional da NFS-e",
     "cabecalho.tipo_ambiente": "Homologação",
     "cabecalho.sem_validade": true,
     "acesso.chave": "14001591299999999999999000000000000022097579757684",
@@ -85,7 +85,7 @@
     "cabecalho": {
      "municipio": "Bonfim",
      "uf": "RR",
-     "ambiente_gerador": "Ambiente de Homologação",
+     "ambiente_gerador": "Sistema Nacional da NFS-e",
      "tipo_ambiente": "Homologação",
      "sem_validade": true
     },
@@ -2451,7 +2451,7 @@
       "s": 6.0,
       "b": false,
       "cor": "preto",
-      "txt": "Ambiente Gerador: Ambiente de Homologação"
+      "txt": "Ambiente Gerador: Sistema Nacional da NFS-e"
      },
      {
       "t": "txt",
@@ -4269,7 +4269,7 @@
     "cabecalho": {
      "municipio": "Uberlândia",
      "uf": "MG",
-     "ambiente_gerador": "Ambiente de Homologação",
+     "ambiente_gerador": "Sistema Nacional da NFS-e",
      "tipo_ambiente": "Produção",
      "sem_validade": false
     },
@@ -6657,7 +6657,7 @@
       "s": 6.0,
       "b": false,
       "cor": "preto",
-      "txt": "Ambiente Gerador: Ambiente de Homologação"
+      "txt": "Ambiente Gerador: Sistema Nacional da NFS-e"
      },
      {
       "t": "txt",
@@ -8678,7 +8678,7 @@
     "marca_dagua": "CANCELADA",
     "canhoto": false,
     "acesso.finalidade": "NFS-e de substituição",
-    "cabecalho.ambiente_gerador": "Ambiente de Produção",
+    "cabecalho.ambiente_gerador": "Prefeitura",
     "partes.tomador.municipio_uf": "-",
     "partes.tomador.endereco": "-",
     "partes.destinatario.visivel": false,
@@ -8707,7 +8707,7 @@
     "cabecalho": {
      "municipio": "São Paulo",
      "uf": "SP",
-     "ambiente_gerador": "Ambiente de Produção",
+     "ambiente_gerador": "Prefeitura",
      "tipo_ambiente": "Produção",
      "sem_validade": false
     },
@@ -11144,7 +11144,7 @@
       "s": 6.0,
       "b": false,
       "cor": "preto",
-      "txt": "Ambiente Gerador: Ambiente de Produção"
+      "txt": "Ambiente Gerador: Prefeitura"
      },
      {
       "t": "txt",
@@ -12856,7 +12856,7 @@
     "cabecalho": {
      "municipio": "",
      "uf": "",
-     "ambiente_gerador": "Ambiente de Homologação",
+     "ambiente_gerador": "Sistema Nacional da NFS-e",
      "tipo_ambiente": "Produção",
      "sem_validade": false
     },
@@ -15263,7 +15263,7 @@
       "s": 6.0,
       "b": false,
       "cor": "preto",
-      "txt": "Ambiente Gerador: Ambiente de Homologação"
+      "txt": "Ambiente Gerador: Sistema Nacional da NFS-e"
      },
      {
       "t": "txt",
