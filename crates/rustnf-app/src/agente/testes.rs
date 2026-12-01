@@ -174,7 +174,7 @@ async fn duas_confirmacoes_em_seguida_enviam_uma_vez() {
     assert!(s.erro.is_none());
     assert_eq!(a.documento.as_deref(), Some("CHAVE42"));
     let e = confirmar(&m, &pessoa(), &id).await.unwrap_err();
-    assert!(e.to_string().contains("ja foi confirmado"), "{e}");
+    assert!(e.to_string().contains("já foi confirmado"), "{e}");
     assert_eq!(m.envios(), 1);
 }
 
@@ -312,7 +312,7 @@ async fn recusa_guarda_o_motivo_e_deixa_duas_linhas_no_registro() {
     assert_eq!(texto(&mias[1], "resultado"), "ok");
     // recusar de novo: ja nao esta aguardando
     let e = recusar(&m, &pessoa(), &id, "outra vez").unwrap_err();
-    assert!(e.to_string().contains("nao esta mais aguardando"), "{e}");
+    assert!(e.to_string().contains("não está mais aguardando"), "{e}");
     assert_eq!(m.envios(), 0);
 }
 

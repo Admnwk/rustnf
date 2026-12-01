@@ -53,6 +53,20 @@ pub fn reais(centavos: i128) -> String {
     format!("{},{:02}", centavos / 100, centavos % 100)
 }
 
+/// Centavos como `1.234,50`, para o texto que a pessoa le.
+#[must_use]
+pub fn reais_com_milhar(centavos: i128) -> String {
+    let inteira = (centavos / 100).to_string();
+    let mut agrupada = String::new();
+    for (i, c) in inteira.chars().enumerate() {
+        if i > 0 && (inteira.len() - i).is_multiple_of(3) {
+            agrupada.push('.');
+        }
+        agrupada.push(c);
+    }
+    format!("{agrupada},{:02}", centavos % 100)
+}
+
 /// A data de hoje na maquina, `AAAA-MM-DD`.
 #[must_use]
 pub fn hoje() -> String {
@@ -96,22 +110,22 @@ impl Limites {
     pub fn conferir(&self, valor: i128, ja: Consumo) -> Result<(), Erro> {
         if let Some(max) = self.valor_nota.filter(|m| valor > *m) {
             return Err(recusa(format!(
-                "limite de valor por nota: esta nota e' de R$ {} e o limite e' R$ {}",
-                reais(valor),
-                reais(max)
+                "limite de valor por nota: esta nota é de R$ {} e o limite é R$ {}",
+                reais_com_milhar(valor),
+                reais_com_milhar(max)
             )));
         }
         if let Some(max) = self.valor_dia.filter(|m| ja.centavos + valor > *m) {
             return Err(recusa(format!(
-                "limite de valor do dia: hoje ja saiu R$ {}, esta nota e' de R$ {} e o limite do dia e' R$ {}",
-                reais(ja.centavos),
-                reais(valor),
-                reais(max)
+                "limite de valor do dia: hoje já saiu R$ {}, esta nota é de R$ {} e o limite do dia é R$ {}",
+                reais_com_milhar(ja.centavos),
+                reais_com_milhar(valor),
+                reais_com_milhar(max)
             )));
         }
         if let Some(max) = self.notas_dia.filter(|m| ja.notas >= *m) {
             return Err(recusa(format!(
-                "limite de notas do dia: hoje ja sairam {} e o limite e' {max}",
+                "limite de notas do dia: hoje já saíram {} e o limite é {max}",
                 ja.notas
             )));
         }
@@ -171,12 +185,37 @@ mod testes {
     }
 
     #[test]
+    fn a_mensagem_para_gente_tem_acento_e_milhar() {
+        let l = limites("1000,00", "", Some(2));
+        let e = l.conferir(150_000, Consumo::default()).unwrap_err();
+        assert_eq!(
+            e.mensagem(),
+            "limite de valor por nota: esta nota é de R$ 1.500,00 e o limite é R$ 1.000,00"
+        );
+        let e = l
+            .conferir(
+                1,
+                Consumo {
+                    centavos: 0,
+                    notas: 2,
+                },
+            )
+            .unwrap_err();
+        assert_eq!(
+            e.mensagem(),
+            "limite de notas do dia: hoje já saíram 2 e o limite é 2"
+        );
+        assert_eq!(reais_com_milhar(123_456_789), "1.234.567,89");
+        assert_eq!(reais_com_milhar(5), "0,05");
+    }
+
+    #[test]
     fn valor_por_nota_diz_o_numero_que_estourou() {
         let l = limites("1000,00", "", None);
         l.conferir(100_000, Consumo::default()).unwrap();
         let e = l.conferir(100_001, Consumo::default()).unwrap_err();
-        assert!(e.to_string().contains("R$ 1000,01"), "{e}");
-        assert!(e.to_string().contains("R$ 1000,00"), "{e}");
+        assert!(e.to_string().contains("R$ 1.000,01"), "{e}");
+        assert!(e.to_string().contains("R$ 1.000,00"), "{e}");
     }
 
     #[test]
@@ -188,7 +227,7 @@ mod testes {
         };
         l.conferir(20_000, ja).unwrap();
         let e = l.conferir(20_001, ja).unwrap_err();
-        assert!(e.to_string().contains("ja saiu R$ 300,00"), "{e}");
+        assert!(e.to_string().contains("já saiu R$ 300,00"), "{e}");
     }
 
     #[test]
