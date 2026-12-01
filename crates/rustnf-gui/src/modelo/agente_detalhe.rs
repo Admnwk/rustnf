@@ -88,7 +88,8 @@ fn pessoa(v: &Value) -> Vec<(String, String)> {
         l.push(par("Nome", nome));
     }
     let doc = texto(v, &["documento"]);
-    if !doc.is_empty() {
+    // "***" e' o que a aplicacao escreve quando nao ha documento legivel: nao ha o que mostrar
+    if !doc.is_empty() && doc != "***" {
         l.push(par("Documento", doc));
     }
     l

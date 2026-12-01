@@ -153,3 +153,15 @@ fn a_segunda_confirmacao_diz_que_fica_no_registro() {
     assert!(f.contains("fica registrado"), "{f}");
     assert!(f.starts_with("Limite de valor por nota"), "{f}");
 }
+
+#[test]
+fn emitente_sem_nome_nem_documento_legivel_nao_ganha_bloco() {
+    let mut a = pedido("aguardando", "producao: vale de verdade", "x");
+    a.previa["emitente"] = json!({"nome": "", "documento": "***"});
+    let d = DetalheDoPedido::de(&a, brasilia());
+    assert!(
+        d.blocos.iter().all(|b| b.titulo != "Quem emite"),
+        "{:?}",
+        d.blocos
+    );
+}
