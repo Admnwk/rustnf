@@ -86,7 +86,7 @@ pub(super) fn decimal(texto: &str, o_que: &str, casas: usize) -> Result<String, 
 
 /// CPF `123.***.***-09`, CNPJ `11.***.***/****-81`; outro formato, `***`. E' a mascara que o programa ja usa para
 /// mostrar o documento de uma pessoa.
-pub(super) fn mascarar(documento: &str) -> String {
+pub fn mascarar(documento: &str) -> String {
     let c = alfanumerico(documento);
     match (c.len(), c.get(..3), c.get(9..), c.get(..2), c.get(12..)) {
         (11, Some(a), Some(b), _, _) => format!("{a}.***.***-{b}"),

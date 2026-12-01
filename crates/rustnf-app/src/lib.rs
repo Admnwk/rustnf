@@ -20,11 +20,15 @@
 //!   na pasta `recebidas` da pasta de notas ([`notas::recebidas`]);
 //! * [`cadastros`] -- os cadastros de clientes e de servicos (`<pasta>/cadastros/`), para pedir a nota por apelido e codigo;
 //! * [`atualizacao`] -- a situacao das notas da pasta conferida contra a Sefin, em lote;
+//! * [`aguardando`] -- os pedidos de agente que esperam a confirmacao de uma pessoa (`<pasta>/aguardando/`);
+//! * [`limites`] -- os tetos de valor e de quantidade do `[limites]`;
+//! * [`trilha`] -- o registro de quem pediu o que (`<pasta>/trilha/AAAA-MM.jsonl`);
 //! * [`atomico`] -- gravacao atomica de arquivo, para quem guarda algo na pasta de notas.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod aguardando;
 pub mod atomico;
 pub mod atualizacao;
 pub mod cadastros;
@@ -35,6 +39,7 @@ pub mod config;
 pub mod emissao;
 pub mod erro;
 pub mod eventos;
+pub mod limites;
 pub mod nfce;
 pub mod nfe;
 pub mod notas;
@@ -42,6 +47,7 @@ pub mod nucleo;
 pub mod pedido;
 pub mod recebidas;
 pub mod segredo;
+pub mod trilha;
 
 #[cfg(test)]
 mod testes_adn;

@@ -9,6 +9,8 @@
 //! <pasta>/indice.json               uma linha por nota (chave, numero, serie, data, valor, situacao, tomador)
 //! <pasta>/estado.json               o ultimo numero de DPS usado em cada serie
 //! <pasta>/recebidas/...             as NFS-e RECEBIDAS pelo ADN, separadas das emitidas (veja [`recebidas`])
+//! <pasta>/aguardando/<id>.json     pedidos de agente que esperam a confirmacao de uma pessoa (veja [`crate::aguardando`])
+//! <pasta>/trilha/AAAA-MM.jsonl    o registro de quem pediu o que (veja [`crate::trilha`])
 //! <pasta>/cadastros/...             os cadastros de clientes e de servicos, para pedir a nota por apelido (veja [`crate::cadastros`])
 //! ```
 //!

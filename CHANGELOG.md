@@ -2,6 +2,19 @@
 
 ## Próxima versão
 
+* **Agente de IA com confirmação humana, perfis de token, limites e registro.** O agente pede, o programa devolve a prévia e só uma
+  pessoa confirma o efeito fiscal. *Perfis:* `--token-env` (`emitir`, tudo, direto, como sempre), `--token-preparar-env` e
+  `--token-leitura-env` (opcionais, cada um com valor próprio; sem segredo no arquivo). Cada ferramenta MCP e cada rota HTTP tem uma
+  classe (`livre`, `leitura`, `cadastro`, `efeito`); `tools/list` mostra só o que o perfil alcança; fora do perfil, HTTP 403 em
+  palavras. *Pedidos aguardando* (`<pasta>/aguardando/<id>.json`): com o token de preparar, emitir, cancelar, registrar evento, corrigir,
+  inutilizar, retomar pendentes e manifestar conferem o pedido, guardam os argumentos já resolvidos e devolvem a prévia (documento
+  mascarado, tributos que a conferência calcula, avisos de limite) com o `id`; `rustnf aguardando listar|mostrar|confirmar|recusar|limpar` e
+  `GET /aguardando`, `POST /aguardando/{id}/confirmar|recusar` (só o token de emitir); confirmar executa pelo mesmo caminho da emissão
+  direta, uma vez só, mesmo em paralelo; validade `[agente] validade_horas`. *Limites* (`[limites]`): valor por nota, valor e quantidade
+  no dia (as canceladas contam), conferidos ao preparar e de novo ao confirmar; `--acima-do-limite` na confirmação pela linha de
+  comando; a emissão direta pela linha de comando não tem limite. *Registro* (`<pasta>/trilha/AAAA-MM.jsonl`, `rustnf trilha`,
+  `GET /trilha`): quem pediu o que, com o solicitante declarado, sem token, documento inteiro nem XML; se o registro não grava, o
+  efeito não acontece. O perfil `emitir` faz tudo exatamente como antes.
 * **Cadastros de clientes e de serviços, para pedir a nota só pelo apelido e pelo código.** Dois arquivos na pasta de notas,
   `cadastros/clientes.json` e `cadastros/servicos.json` (gravação atômica, com a trava da pasta; arquivo torto é erro e nunca é
   reescrito). O cliente tem apelido (único, sem diferença de maiúsculas e de acentos), CPF/CNPJ conferido pelo dígito

@@ -264,3 +264,39 @@ pub fn app_nfe_leitura(pasta: &Pasta) -> Router {
     );
     roteador(Estado::somente_leitura(Config::default()).com_nfe(nfe))
 }
+
+/// Como [`app_nfe`], com os tres perfis de token e a pasta de notas da NFS-e (onde moram os pedidos aguardando e o
+/// registro): o servidor do agente de IA com a NF-e sobre o transporte falso.
+pub fn app_nfe_agente(
+    pasta: &Pasta,
+    roteiro: Vec<(&'static str, Resposta)>,
+    preparar: &str,
+    leitura: &str,
+) -> (Router, FalsoNfe) {
+    let config = config_nfe(pasta);
+    let notas = NotasNfe::abrir(pasta.caminho("notas")).unwrap();
+    let falso = FalsoNfe::novo(roteiro);
+    let cliente =
+        ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(falso.clone()))
+            .unwrap()
+            .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
+            .com_dormir(|_| Box::pin(async {}));
+    let nfe = ServidorNfe::com_cliente(config, Some(notas), cliente, a1());
+    let tokens = rustnf_cli::acesso::Tokens::com(
+        Token::novo(TOKEN.into()).unwrap(),
+        Some(Token::novo(preparar.into()).unwrap()),
+        Some(Token::novo(leitura.into()).unwrap()),
+    )
+    .unwrap();
+    let estado = Estado::com_emissao(
+        Config::default(),
+        emissor_falso(Falso::default()),
+        Token::novo(TOKEN.into()).unwrap(),
+    )
+    .com_tokens(tokens)
+    .com_notas(Some(
+        rustnf_app::notas::Notas::abrir(pasta.caminho("notas")).unwrap(),
+    ))
+    .com_nfe(nfe);
+    (roteador(estado), falso)
+}

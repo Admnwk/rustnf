@@ -14,12 +14,10 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 
-use super::nfe::{PedidoCancelar, PedidoCorrigir, PedidoInutilizar, Saida};
-use super::nfe_recebidas::{
-    sem_codificacao, situacao_do_filtro, PedidoBaixar, PedidoManifestar, PedidoSincronizar,
-};
+use super::nfe::Saida;
+use super::nfe_recebidas::{sem_codificacao, situacao_do_filtro, PedidoBaixar, PedidoSincronizar};
 use super::rotas::{estrito, exigir_token, json_de, ler_corpo, parametro};
-use super::{resposta_json, Estado};
+use super::{resposta_json, Acao, Efeito, Estado};
 use crate::erro::{Erro, ErroHttp, StatusHttp};
 
 type Resposta = Result<Response, ErroHttp>;
@@ -44,6 +42,15 @@ pub(super) fn e_consulta_de_nota(caminho: &str) -> bool {
     caminho
         .strip_prefix("/nfe/")
         .is_some_and(|resto| !resto.is_empty() && !resto.contains('/') && !FIXAS.contains(&resto))
+}
+
+/// A resposta de um efeito: o pedido que ficou aguardando e' 202 (nada foi executado); o resto, como a saida.
+pub(super) fn do_efeito(e: &Efeito) -> Response {
+    if e.aguardando {
+        resposta_json(StatusCode::ACCEPTED, &e.saida.corpo)
+    } else {
+        saida(&e.saida)
+    }
 }
 
 pub(super) fn saida(s: &Saida) -> Response {
@@ -133,15 +140,15 @@ async fn emitir_ou_epec(
     epec: bool,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
+    let ctx = estado.contexto(&cabecalhos);
     let mut pedido: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
     let usados = estado.cliente_da_nfe(true, &mut pedido, 55)?;
     // por padrao o campo desconhecido recusa o pedido antes de qualquer envio; `?estrito=false` o ignora
-    let mut s = estado
-        .nfe
-        .emitir(pedido, estrito(&uri, true)?, epec)
-        .await?;
-    usados.acrescentar_a(&mut s.corpo);
-    Ok(saida(&s))
+    let acao = if epec { Acao::EpecNfe } else { Acao::EmitirNfe };
+    let args = serde_json::json!({"pedido": pedido, "estrito": estrito(&uri, true)?});
+    let mut e = estado.efeito(&ctx, acao, args).await?;
+    usados.acrescentar_a(&mut e.saida.corpo);
+    Ok(do_efeito(&e))
 }
 
 pub(super) async fn emitir(
@@ -168,8 +175,11 @@ pub(super) async fn cancelar(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoCancelar = corpo_json(&estado, &cabecalhos, corpo).await?;
-    Ok(saida(&estado.nfe.cancelar(&p).await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    Ok(do_efeito(
+        &estado.efeito(&ctx, Acao::CancelarNfe, args).await?,
+    ))
 }
 
 pub(super) async fn corrigir(
@@ -178,8 +188,11 @@ pub(super) async fn corrigir(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoCorrigir = corpo_json(&estado, &cabecalhos, corpo).await?;
-    Ok(saida(&estado.nfe.corrigir(&p).await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    Ok(do_efeito(
+        &estado.efeito(&ctx, Acao::CorrigirNfe, args).await?,
+    ))
 }
 
 pub(super) async fn inutilizar(
@@ -188,8 +201,11 @@ pub(super) async fn inutilizar(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoInutilizar = corpo_json(&estado, &cabecalhos, corpo).await?;
-    Ok(saida(&estado.nfe.inutilizar(&p).await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    Ok(do_efeito(
+        &estado.efeito(&ctx, Acao::InutilizarNfe, args).await?,
+    ))
 }
 
 pub(super) async fn consultar(
@@ -221,7 +237,11 @@ pub(super) async fn pendentes(
 
 pub(super) async fn retomar(State(estado): State<Arc<Estado>>, cabecalhos: HeaderMap) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    Ok(saida(&estado.nfe.retomar().await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let e = estado
+        .efeito(&ctx, Acao::RetomarNfe, serde_json::json!({}))
+        .await?;
+    Ok(do_efeito(&e))
 }
 
 // ---------------------------------------------------------------------------------------- documentos recebidos
@@ -248,7 +268,15 @@ pub(super) async fn recebidas_baixar(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoBaixar = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    let p: PedidoBaixar = serde_json::from_value(args.clone()).map_err(Erro::from)?;
+    if p.ciencia {
+        // com a ciencia e' efeito fiscal (evento 210210): pela mesma porta de todo efeito
+        return Ok(do_efeito(
+            &estado.efeito(&ctx, Acao::BaixarComCiencia, args).await?,
+        ));
+    }
     Ok(saida(&estado.nfe.baixar_recebida(&p).await?))
 }
 
@@ -258,8 +286,11 @@ pub(super) async fn recebidas_manifestar(
     corpo: Body,
 ) -> Resposta {
     exigir_token(&estado, &cabecalhos)?;
-    let p: PedidoManifestar = corpo_json(&estado, &cabecalhos, corpo).await?;
-    Ok(saida(&estado.nfe.manifestar_recebida(&p).await?))
+    let ctx = estado.contexto(&cabecalhos);
+    let args: Value = corpo_json(&estado, &cabecalhos, corpo).await?;
+    Ok(do_efeito(
+        &estado.efeito(&ctx, Acao::ManifestarRecebida, args).await?,
+    ))
 }
 
 pub(super) async fn recebidas_listar(

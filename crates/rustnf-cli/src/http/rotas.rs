@@ -17,7 +17,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
 use super::auth::bearer;
-use super::{resposta_json, Emissao, Estado};
+use super::rotas_nfe::do_efeito;
+use super::{resposta_json, Acao, Emissao, Estado};
 use crate::emissao;
 use crate::erro::{Erro, ErroHttp};
 use crate::nucleo::{self, SituacaoNota};
@@ -56,7 +57,7 @@ pub(super) fn exigir_token<'a>(
         .as_ref()
         .ok_or_else(|| Erro::NaoEncontrada("rota inexistente".into()))?;
     match bearer(cabecalhos) {
-        Some(t) if em.token.confere(t) => Ok(em),
+        Some(t) if em.tokens.perfil(t).is_some() => Ok(em),
         _ => Err(Erro::NaoAutorizado),
     }
 }
@@ -202,7 +203,8 @@ pub(super) async fn emitir(
     cabecalhos: HeaderMap,
     corpo: Body,
 ) -> Resposta {
-    let em = exigir_token(&estado, &cabecalhos)?;
+    exigir_token(&estado, &cabecalhos)?;
+    let ctx = estado.contexto(&cabecalhos);
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
     let mut pedido: Value = json_de(&bytes)?;
     // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos
@@ -210,9 +212,9 @@ pub(super) async fn emitir(
     // por padrao (e com `?estrito=true`), o campo desconhecido recusa o pedido antes de qualquer envio; com
     // `?estrito=false`, ele e' ignorado e volta em `campos_desconhecidos`
     desconhecidos(&uri, &pedido, true)?;
-    let mut r = estado.emitir(em, pedido).await?;
-    usados.acrescentar_a(&mut r);
-    Ok(resposta_json(StatusCode::OK, &r))
+    let mut e = estado.efeito(&ctx, Acao::EmitirNfse, pedido).await?;
+    usados.acrescentar_a(&mut e.saida.corpo);
+    Ok(do_efeito(&e))
 }
 
 pub(super) async fn cancelar(
@@ -220,11 +222,12 @@ pub(super) async fn cancelar(
     cabecalhos: HeaderMap,
     corpo: Body,
 ) -> Resposta {
-    let em = exigir_token(&estado, &cabecalhos)?;
+    exigir_token(&estado, &cabecalhos)?;
+    let ctx = estado.contexto(&cabecalhos);
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
-    let p: nucleo::PedidoCancelamento = json_de(&bytes)?;
-    let r = estado.cancelar(em, &p).await?;
-    Ok(resposta_json(StatusCode::OK, &r))
+    let args: Value = json_de(&bytes)?;
+    let e = estado.efeito(&ctx, Acao::CancelarNfse, args).await?;
+    Ok(do_efeito(&e))
 }
 
 pub(super) async fn consultar(
@@ -275,11 +278,12 @@ pub(super) async fn registrar_evento(
     cabecalhos: HeaderMap,
     corpo: Body,
 ) -> Resposta {
-    let em = exigir_token(&estado, &cabecalhos)?;
+    exigir_token(&estado, &cabecalhos)?;
+    let ctx = estado.contexto(&cabecalhos);
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
-    let p: nucleo::PedidoEvento = json_de(&bytes)?;
-    let r = estado.registrar_evento(em, &p).await?;
-    Ok(resposta_json(StatusCode::OK, &r))
+    let args: Value = json_de(&bytes)?;
+    let e = estado.efeito(&ctx, Acao::RegistrarEvento, args).await?;
+    Ok(do_efeito(&e))
 }
 
 pub(super) async fn atualizar(

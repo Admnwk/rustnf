@@ -11,12 +11,13 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{
-    ferramentas_cadastros, ferramentas_nfce, ferramentas_nfe, ferramentas_recebidas, schemas,
-    schemas_cadastros,
+    ferramentas_aguardando, ferramentas_cadastros, ferramentas_nfce, ferramentas_nfe,
+    ferramentas_recebidas, schemas, schemas_cadastros,
 };
+use crate::acesso::{Classe, Contexto, Perfil};
 use crate::emissao;
 use crate::erro::Erro;
-use crate::http::Estado;
+use crate::http::{Acao, Efeito, Estado};
 use crate::nucleo::{self, SituacaoNota};
 use rustnf_app::eventos;
 
@@ -28,8 +29,8 @@ pub struct Ferramenta {
     pub titulo: &'static str,
     /// O que ela faz.
     pub descricao: &'static str,
-    /// So' existe e so' executa com `--permitir-emissao` e o Bearer.
-    pub emissao: bool,
+    /// O que ela faz: decide quem a ve e quem a chama (veja [`crate::acesso`]).
+    pub classe: Classe,
     pub(super) schema: fn() -> Value,
 }
 
@@ -38,77 +39,77 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         nome: "calcular_cbs_ibs",
         titulo: "Previa do IBS e da CBS",
         descricao: "Calcula a previa da base de calculo e do IBS/CBS de um servico, como a calculadora da Receita Federal. E' previa: vale o que voltar na NFS-e autorizada.",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas::operacao,
     },
     Ferramenta {
         nome: "conferir_dps",
         titulo: "Conferir a DPS",
         descricao: "Confere a DPS contra as regras do Anexo I sem enviar nada. Recusa volta com isError e o campo recusado. Campo que a DPS nao conhece (nome errado) nao e' recusa: volta listado em campos_desconhecidos. Aceita cliente e servico por referencia (o apelido do cliente e o codigo do servico cadastrados): o programa completa o tomador, o servico e o valor pelo cadastro, e tambem o emitente e o numero provisorio, e devolve em cliente e servico o que usou; so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas_cadastros::dps_por_referencia,
     },
     Ferramenta {
         nome: "montar_dps",
         titulo: "Montar o XML da DPS",
         descricao: "Monta o XML da DPS (nao assinado) a partir do pedido. Aceita cliente e servico por referencia, como conferir_dps (so' com emissao e Bearer).",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas_cadastros::dps_por_referencia,
     },
     Ferramenta {
         nome: "gerar_danfse",
         titulo: "Gerar o DANFSe",
         descricao: "Gera o DANFSe em PDF (NT 008) a partir do XML da NFS-e autorizada. O PDF volta em base64 num recurso embutido.",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas::danfse,
     },
     Ferramenta {
         nome: "emitir_nfse",
         titulo: "Emitir a NFS-e",
         descricao: "Monta, assina com o certificado A1 do servidor e envia a DPS a Sefin Nacional. O emitente da configuracao do servidor completa o que o pedido nao traz; com pasta de notas configurada, o numero da DPS pode faltar (vale o proximo da serie) e a nota autorizada e' guardada. Campo que a DPS nao conhece (nome errado) recusa o pedido antes do envio. Aceita cliente e servico por referencia (o apelido do cliente e o codigo do servico cadastrados; veja listar_clientes e listar_servicos): o cadastro completa o tomador, o servico, o valor, a aliquota e o IBS/CBS so' onde o pedido nao traz, a referencia ambigua e' recusada com a lista dos candidatos, e o resultado devolve em cliente e servico o que foi usado. Confira antes com conferir_dps. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas_cadastros::dps_de_emissao_por_referencia,
     },
     Ferramenta {
         nome: "consultar_nfse",
         titulo: "Consultar a NFS-e",
         descricao: "Consulta uma NFS-e na Sefin Nacional pela chave de acesso, com o certificado A1 do servidor. Nao altera nada.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::consulta,
     },
     Ferramenta {
         nome: "cancelar_nfse",
         titulo: "Cancelar a NFS-e",
         descricao: "Registra o cancelamento (evento 101101) da NFS-e e, com pasta de notas configurada, marca a nota como cancelada nela. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::cancelamento,
     },
     Ferramenta {
         nome: "consultar_dps",
         titulo: "Consultar a DPS",
         descricao: "Consulta na Sefin Nacional a DPS pelo Id (ou pelo numero e a serie, com o emitente da configuracao do servidor) e devolve a chave da NFS-e que ela gerou; com com_nota, a nota tambem. DPS sem NFS-e volta como nao encontrada. Nao altera nada.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::consulta_dps,
     },
     Ferramenta {
         nome: "consultar_evento",
         titulo: "Consultar um evento da NFS-e",
         descricao: "Consulta na Sefin Nacional um evento da NFS-e pela chave, o tipo (tpEvento) e a sequencia. O evento devolvido e' conferido contra a chave e o tipo pedidos. Evento que nao existe volta como nao encontrado. Nao altera nada.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::consulta_evento,
     },
     Ferramenta {
         nome: "registrar_evento",
         titulo: "Registrar um evento da NFS-e",
         descricao: "Registra um evento que o contribuinte pede, com o certificado A1 do servidor (por exemplo 101103, pedido de analise fiscal para cancelamento; com pasta de notas configurada, a nota passa a em analise fiscal). Nao serve para o cancelamento (use cancelar_nfse) nem para eventos do fisco. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::registro_de_evento,
     },
     Ferramenta {
         nome: "atualizar_situacoes",
         titulo: "Atualizar a situacao das notas",
         descricao: "Confere na Sefin Nacional a situacao das notas da pasta de notas do servidor (cancelada, substituida, em analise fiscal) e atualiza o indice. Uma consulta por vez, com intervalo entre elas; um filtro (periodo, situacao, busca) limita o lote. Nota que a pasta da como cancelada ou substituida e a Sefin nao mostra assim nunca volta para autorizada: volta nas falhas. Altera so' o indice da pasta de notas.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::atualizacao,
     },
 ];
@@ -122,24 +123,42 @@ pub fn buscar(nome: &str) -> Option<&'static Ferramenta> {
         .chain(ferramentas_nfce::FERRAMENTAS.iter())
         .chain(ferramentas_recebidas::FERRAMENTAS.iter())
         .chain(ferramentas_cadastros::FERRAMENTAS.iter())
+        .chain(ferramentas_aguardando::FERRAMENTAS.iter())
         .find(|f| f.nome == nome)
 }
 
-/// Definicoes para `tools/list`, em ordem fixa; as de emissao so' com `com_emissao`.
-#[must_use]
-pub fn listar(com_emissao: bool) -> Vec<Value> {
+/// Todas as ferramentas, em ordem fixa.
+pub fn todas() -> impl Iterator<Item = &'static Ferramenta> {
     FERRAMENTAS
         .iter()
         .chain(ferramentas_nfe::FERRAMENTAS.iter())
         .chain(ferramentas_nfce::FERRAMENTAS.iter())
         .chain(ferramentas_recebidas::FERRAMENTAS.iter())
         .chain(ferramentas_cadastros::FERRAMENTAS.iter())
-        .filter(|f| com_emissao || !f.emissao)
+        .chain(ferramentas_aguardando::FERRAMENTAS.iter())
+}
+
+/// O que se acrescenta a descricao de uma ferramenta de efeito no perfil `preparar`.
+const AVISO_PREPARAR: &str = " NESTE TOKEN (perfil preparar) a chamada NAO executa nada: cria um pedido AGUARDANDO a confirmacao de uma pessoa e devolve a previa e o id; mostre a previa a pessoa, diga que ela confirma pelo programa e acompanhe por mostrar_aguardando. Nao ha como confirmar por aqui.";
+
+/// Definicoes para `tools/list`, em ordem fixa: so' as que o perfil alcanca (sem token, so' as `Livre`). No perfil
+/// `preparar` a descricao das ferramentas de efeito diz que a chamada cria um pedido aguardando.
+#[must_use]
+pub fn listar(perfil: Option<Perfil>) -> Vec<Value> {
+    todas()
+        .filter(|f| match perfil {
+            None => f.classe == Classe::Livre,
+            Some(p) => f.classe != Classe::Decisao && p.alcanca(f.classe),
+        })
         .map(|f| {
+            let mut descricao = f.descricao.to_string();
+            if perfil == Some(Perfil::Preparar) && f.classe == Classe::Efeito {
+                descricao.push_str(AVISO_PREPARAR);
+            }
             json!({
                 "name": f.nome,
                 "title": f.titulo,
-                "description": f.descricao,
+                "description": descricao,
                 "inputSchema": (f.schema)(),
             })
         })
@@ -247,12 +266,63 @@ async fn danfse(args: Value) -> Result<Value, Erro> {
     }))
 }
 
+pub(super) fn resultado_efeito(e: &Efeito) -> Value {
+    resultado_estruturado(e.saida.corpo_com_erro(), e.saida.erro.is_some())
+}
+
+/// As ferramentas de efeito: o pedido e' preparado como sempre (cadastro por referencia, campo desconhecido, CSC) e
+/// entra pela porta unica [`Estado::efeito`], que decide por perfil, limite e registro.
+async fn efeito(
+    estado: &Estado,
+    ctx: &Contexto,
+    acao: Acao,
+    mut args: Value,
+) -> Result<Value, Erro> {
+    let autenticado = ctx.perfil.is_some();
+    let mut usados = rustnf_app::cadastros::referencias::Usados::default();
+    match acao {
+        Acao::EmitirNfse => {
+            // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos
+            usados = estado.resolver_cadastros(&mut args)?;
+            // campo de nome errado nao entra no XML: recusa antes de qualquer envio
+            nucleo::recusar_desconhecidos(&args)?;
+        }
+        Acao::EmitirNfe | Acao::EpecNfe => {
+            usados = estado.cliente_da_nfe(autenticado, &mut args, 55)?;
+            args = json!({"pedido": args, "estrito": true});
+        }
+        Acao::EmitirNfce => {
+            usados = estado.cliente_da_nfe(autenticado, &mut args, 65)?;
+            crate::http::nfce::recusar_csc(&args)?;
+            crate::http::nfce::separar_modo(args.clone())?;
+            args = json!({"pedido": args, "estrito": true});
+        }
+        Acao::RetomarNfe | Acao::RetomarNfce
+            if !args.as_object().is_some_and(serde_json::Map::is_empty) =>
+        {
+            return Err(Erro::Entrada("esta ferramenta nao tem argumentos".into()));
+        }
+        _ => {}
+    }
+    let mut e = estado.efeito(ctx, acao, args).await?;
+    usados.acrescentar_a(&mut e.saida.corpo);
+    Ok(resultado_efeito(&e))
+}
+
 async fn rodar(
     f: &Ferramenta,
     estado: &Estado,
     args: Value,
-    autenticado: bool,
+    ctx: &Contexto,
 ) -> Result<Value, Erro> {
+    let autenticado = ctx.perfil.is_some();
+    if let Some(acao) = Acao::de_nome(f.nome) {
+        return efeito(estado, ctx, acao, args).await;
+    }
+    // `baixar_recebida` so' le, a menos que `ciencia` seja true: ai registra o evento 210210 (efeito fiscal)
+    if f.nome == "baixar_recebida" && args.get("ciencia").and_then(Value::as_bool) == Some(true) {
+        return efeito(estado, ctx, Acao::BaixarComCiencia, args).await;
+    }
     match f.nome {
         "calcular_cbs_ibs" => {
             let op: nucleo::Operacao = argumentos(args)?;
@@ -281,17 +351,6 @@ async fn rodar(
             Ok(resultado_texto(nucleo::montar_dps(&dps)?, false))
         }
         "gerar_danfse" => danfse(args).await,
-        "emitir_nfse" => {
-            let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
-            let mut pedido = args;
-            // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos
-            let usados = estado.resolver_cadastros(&mut pedido)?;
-            // campo de nome errado nao entra no XML: recusa antes de qualquer envio
-            nucleo::recusar_desconhecidos(&pedido)?;
-            let mut v = estado.emitir(em, pedido).await?;
-            usados.acrescentar_a(&mut v);
-            Ok(resultado_estruturado(v, false))
-        }
         "consultar_nfse" => {
             let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
             let p: PedidoConsulta = argumentos(args)?;
@@ -312,26 +371,14 @@ async fn rodar(
                 .await?;
             Ok(resultado_estruturado(v, false))
         }
-        "registrar_evento" => {
-            let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
-            let p: nucleo::PedidoEvento = argumentos(args)?;
-            let v = estado.registrar_evento(em, &p).await?;
-            Ok(resultado_estruturado(v, false))
-        }
         "atualizar_situacoes" => {
             let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
             let p: rustnf_app::atualizacao::Pedido = argumentos(args)?;
             let v = estado.atualizar(em, &p).await?;
             Ok(resultado_estruturado(v, false))
         }
-        "cancelar_nfse" => {
-            let em = estado.emissao.as_ref().ok_or(Erro::Interno)?;
-            let p: nucleo::PedidoCancelamento = argumentos(args)?;
-            let v = estado.cancelar(em, &p).await?;
-            Ok(resultado_estruturado(v, false))
-        }
         n if ferramentas_nfce::FERRAMENTAS.iter().any(|x| x.nome == n) => {
-            ferramentas_nfce::rodar(n, estado, args, autenticado).await
+            ferramentas_nfce::rodar(n, estado, args).await
         }
         n if ferramentas_recebidas::FERRAMENTAS
             .iter()
@@ -345,18 +392,54 @@ async fn rodar(
         {
             ferramentas_cadastros::rodar(n, estado, args).await
         }
+        n if ferramentas_aguardando::FERRAMENTAS
+            .iter()
+            .any(|x| x.nome == n) =>
+        {
+            ferramentas_aguardando::rodar(n, estado, ctx, args)
+        }
         _ => ferramentas_nfe::rodar(f.nome, estado, args, autenticado).await,
     }
 }
 
-/// Executa a ferramenta. Toda falha vira resultado com `isError: true`.
+/// Executa a ferramenta. Toda falha vira resultado com `isError: true`. Gravar cadastro vai ao registro, antes e depois.
 pub(super) async fn executar(
     f: &Ferramenta,
     estado: &Estado,
     args: Value,
-    autenticado: bool,
+    ctx: &Contexto,
 ) -> Value {
-    rodar(f, estado, args, autenticado)
-        .await
-        .unwrap_or_else(|e| falha(&e))
+    let linha = (f.classe == Classe::Cadastro).then(|| {
+        let mut l = rustnf_app::trilha::Linha::pedido(
+            chrono::Utc::now(),
+            ctx.face,
+            ctx.perfil_texto(),
+            &ctx.solicitante,
+            f.nome,
+        );
+        if let Some(alvo) = ["apelido", "codigo"]
+            .iter()
+            .find_map(|k| args.get(k).and_then(Value::as_str))
+        {
+            l = l.com_alvo(alvo);
+        }
+        l
+    });
+    if let Some(l) = &linha {
+        if let Err(e) = estado.registrar(l) {
+            return falha(&e);
+        }
+    }
+    let r = rodar(f, estado, args, ctx).await;
+    if let Some(l) = &linha {
+        let (d, c) = match &r {
+            Ok(_) => (rustnf_app::trilha::Desfecho::Ok, None),
+            Err(Erro::Recusa { .. } | Erro::Entrada(_) | Erro::Uso(_)) => {
+                (rustnf_app::trilha::Desfecho::Recusado, Some("recusa"))
+            }
+            Err(_) => (rustnf_app::trilha::Desfecho::Erro, Some("erro")),
+        };
+        let _ = estado.registrar(&l.desfecho(chrono::Utc::now(), d, c));
+    }
+    r.unwrap_or_else(|e| falha(&e))
 }

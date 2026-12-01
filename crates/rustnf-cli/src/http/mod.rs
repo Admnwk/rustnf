@@ -5,8 +5,11 @@
 //! API HTTP (`rustnf serve`): rotas JSON, MCP em `POST /mcp`, teto de corpo, tempo limite, validacao de `Origin`,
 //! sem CORS. As rotas de emissao so' existem quando o servidor sobe com emissao e token.
 
+mod aguardando;
 pub mod auth;
 mod cadastros;
+mod classes;
+mod efeito;
 pub mod nfce;
 pub mod nfe;
 pub mod nfe_recebidas;
@@ -32,14 +35,18 @@ use rustnf_app::cadastros::referencias::{self, Usados};
 use rustnf_app::cadastros::{Cliente, Servico};
 use rustnf_app::config::Emitente;
 use rustnf_app::eventos;
+use rustnf_app::limites::Limites;
 use rustnf_app::notas::Notas;
 use rustnf_app::pedido;
 use serde_json::{json, Value};
 
+pub use aguardando::resumo as resumo_do_pedido;
 pub use auth::Token;
+pub use efeito::{corpo_do_pedido, Acao, Efeito};
 pub use nfce::ServidorNfce;
 pub use nfe::ServidorNfe;
 
+use crate::acesso::{solicitante_dos, Classe, Contexto, Perfil, Tokens};
 use crate::emissao::Emissor;
 use crate::erro::Erro;
 use crate::nucleo::{PedidoCancelamento, PedidoEvento};
@@ -68,12 +75,12 @@ impl Default for Config {
     }
 }
 
-/// Emissor e token: so' existem juntos.
+/// Emissor e tokens: so' existem juntos.
 pub struct Emissao {
     /// Fala com a Sefin Nacional.
     pub emissor: Arc<dyn Emissor>,
-    /// Token das rotas de emissao.
-    pub token: Token,
+    /// Os tokens das rotas de emissao, um por perfil.
+    pub tokens: Tokens,
 }
 
 /// O que as rotas compartilham.
@@ -92,6 +99,10 @@ pub struct Estado {
     pub nfe: ServidorNfe,
     /// A NFC-e (modelo 65): as rotas de `/nfce/` e as ferramentas `*_nfce` do MCP.
     pub nfce: ServidorNfce,
+    /// Os `[limites]` da configuracao: valem em todo `Efeito` de emissao que chega por HTTP e MCP e na confirmacao.
+    pub limites: Limites,
+    /// Por quantas horas um pedido aguardando vale (`[agente].validade_horas`).
+    pub validade_horas: u32,
     /// Uma emissao por vez: o numero da DPS so' avanca quando a nota e' autorizada, entao duas emissoes
     /// simultaneas pegariam o mesmo numero.
     fila: tokio::sync::Mutex<()>,
@@ -115,6 +126,8 @@ impl Estado {
                 None,
                 "o servidor nao foi iniciado com a configuracao da NFC-e ([nfe] e [notas] no arquivo de configuracao)",
             ),
+            limites: Limites::default(),
+            validade_horas: rustnf_app::config::VALIDADE_PADRAO_HORAS,
             fila: tokio::sync::Mutex::new(()),
         }
     }
@@ -128,7 +141,30 @@ impl Estado {
     /// Servidor com emissao, consulta e cancelamento, protegidos pelo token.
     #[must_use]
     pub fn com_emissao(config: Config, emissor: Arc<dyn Emissor>, token: Token) -> Self {
-        Self::novo(config, Some(Emissao { emissor, token }))
+        Self::novo(
+            config,
+            Some(Emissao {
+                emissor,
+                tokens: Tokens::so_emitir(token),
+            }),
+        )
+    }
+
+    /// Com os tokens dos tres perfis no lugar do token unico.
+    #[must_use]
+    pub fn com_tokens(mut self, tokens: Tokens) -> Self {
+        if let Some(em) = self.emissao.as_mut() {
+            em.tokens = tokens;
+        }
+        self
+    }
+
+    /// Com os limites e a validade dos pedidos aguardando da configuracao.
+    #[must_use]
+    pub fn com_agente(mut self, limites: Limites, validade_horas: u32) -> Self {
+        self.limites = limites;
+        self.validade_horas = validade_horas;
+        self
     }
 
     /// Com as aliquotas publicadas da configuracao.
@@ -220,11 +256,21 @@ impl Estado {
         self.referencias_para_conferir_com(self.autenticado(cabecalhos), pedido)
     }
 
-    /// O Bearer da requisicao confere com o token do servidor?
-    pub(crate) fn autenticado(&self, cabecalhos: &axum::http::HeaderMap) -> bool {
+    /// O perfil do Bearer da requisicao, se ele confere com algum token do servidor.
+    pub(crate) fn perfil(&self, cabecalhos: &axum::http::HeaderMap) -> Option<Perfil> {
         self.emissao
             .as_ref()
-            .is_some_and(|em| auth::bearer(cabecalhos).is_some_and(|t| em.token.confere(t)))
+            .and_then(|em| em.tokens.perfil_dos(cabecalhos))
+    }
+
+    /// O Bearer da requisicao confere com algum token do servidor (de qualquer perfil)?
+    pub(crate) fn autenticado(&self, cabecalhos: &axum::http::HeaderMap) -> bool {
+        self.perfil(cabecalhos).is_some()
+    }
+
+    /// Quem pede por HTTP: o perfil do token e o solicitante declarado.
+    pub(crate) fn contexto(&self, cabecalhos: &axum::http::HeaderMap) -> Contexto {
+        Contexto::http(self.perfil(cabecalhos), solicitante_dos(cabecalhos))
     }
 
     /// Resolve `cliente` do pedido da NF-e (`modelo` 55) ou da NFC-e (65) pelos cadastros da pasta de notas. Como a
@@ -426,9 +472,15 @@ pub fn roteador(estado: Estado) -> Router {
                 get(rotas::consultar_evento),
             )
             .route("/eventos", post(rotas::registrar_evento))
-            .route("/notas/atualizar", post(rotas::atualizar));
+            .route("/notas/atualizar", post(rotas::atualizar))
+            .route("/aguardando", get(aguardando::listar))
+            .route("/aguardando/{id}", get(aguardando::mostrar))
+            .route("/aguardando/{id}/confirmar", post(aguardando::confirmar))
+            .route("/aguardando/{id}/recusar", post(aguardando::recusar))
+            .route("/trilha", get(aguardando::trilha));
     }
     r.fallback(rotas::nao_encontrado)
+        .layer(middleware::from_fn_with_state(estado.clone(), portao))
         .layer(middleware::from_fn_with_state(
             estado.clone(),
             limite_de_tempo,
@@ -440,6 +492,85 @@ pub fn roteador(estado: Estado) -> Router {
         ))
         .layer(middleware::from_fn(registrar))
         .with_state(estado)
+}
+
+/// O nome da acao de cadastro que a rota faz, para o registro.
+fn acao_de_cadastro(metodo: &axum::http::Method, padrao: &str) -> &'static str {
+    let clientes = padrao.starts_with("/clientes");
+    match (metodo.as_str(), padrao.ends_with("/importar"), clientes) {
+        ("POST", true, true) => "importar_clientes",
+        ("POST", true, false) => "importar_servicos",
+        ("DELETE", _, true) => "apagar_cliente",
+        ("DELETE", _, false) => "apagar_servico",
+        (_, _, true) => "gravar_cliente",
+        (_, _, false) => "gravar_servico",
+    }
+}
+
+/// O portao de acesso: cada rota tem uma classe ([`classes`]) e cada token um perfil. Token ausente ou errado e' 401;
+/// perfil que nao alcanca a classe e' 403 (e vai ao registro); gravar cadastro vai ao registro. As rotas `Livre` e o MCP
+/// (que decide ferramenta por ferramenta) passam sem token. Rota fora da tabela vale como `Decisao` (so' `emitir`).
+async fn portao(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
+    if e.emissao.is_none() {
+        return next.run(req).await;
+    }
+    // rota que nao esta na tabela de classes (esquecida, ou metodo que a tabela nao conhece) e' tratada como a MAIS
+    // restrita: so' o token de emitir passa, e sem token e' 401. Nunca fica aberta por omissao.
+    let classe = classes::classe_da_rota(req.method(), req.uri().path()).unwrap_or(Classe::Decisao);
+    if classe == Classe::Livre {
+        return next.run(req).await;
+    }
+    let Some(perfil) = e.perfil(req.headers()) else {
+        return crate::erro::ErroHttp(Erro::NaoAutorizado).into_response();
+    };
+    let ctx = e.contexto(req.headers());
+    let padrao = classes::padrao_da_rota(req.method(), req.uri().path()).unwrap_or("");
+    if !perfil.alcanca(classe) {
+        let linha = rustnf_app::trilha::Linha::pedido(
+            chrono::Utc::now(),
+            ctx.face,
+            perfil.texto(),
+            &ctx.solicitante,
+            &format!("{} {padrao}", req.method()),
+        );
+        let _ = e.registrar(&linha);
+        let _ = e.registrar(&linha.desfecho(
+            chrono::Utc::now(),
+            rustnf_app::trilha::Desfecho::Recusado,
+            Some("perfil"),
+        ));
+        return crate::erro::ErroHttp(perfil.recusa(classe)).into_response();
+    }
+    if classe != Classe::Cadastro {
+        return next.run(req).await;
+    }
+    let mut linha = rustnf_app::trilha::Linha::pedido(
+        chrono::Utc::now(),
+        ctx.face,
+        perfil.texto(),
+        &ctx.solicitante,
+        acao_de_cadastro(req.method(), padrao),
+    );
+    if let Some(alvo) = req
+        .uri()
+        .path()
+        .rsplit('/')
+        .next()
+        .filter(|a| *a != "importar")
+    {
+        linha = linha.com_alvo(alvo);
+    }
+    if e.registrar(&linha).is_err() {
+        return crate::erro::ErroHttp(Erro::Interno).into_response();
+    }
+    let resposta = next.run(req).await;
+    let (d, c) = match resposta.status().as_u16() {
+        200..=299 => (rustnf_app::trilha::Desfecho::Ok, None),
+        400..=499 => (rustnf_app::trilha::Desfecho::Recusado, Some("recusa")),
+        _ => (rustnf_app::trilha::Desfecho::Erro, Some("erro")),
+    };
+    let _ = e.registrar(&linha.desfecho(chrono::Utc::now(), d, c));
+    resposta
 }
 
 /// Nome da rota para o registro: a chave de acesso e o Id da DPS nunca vao para o log.

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
 use super::schemas_recebidas as schemas;
+use crate::acesso::Classe;
 use crate::erro::Erro;
 use crate::http::recebidas::{PedidoChave, PedidoLista, PedidoSincronizar};
 use crate::http::Estado;
@@ -18,21 +19,21 @@ pub(super) const FERRAMENTAS: [Ferramenta; 3] = [
         nome: "sincronizar_nfse_recebidas",
         titulo: "Baixar as NFS-e recebidas",
         descricao: "Baixa do Ambiente de Dados Nacional as NFS-e em que a empresa (o titular do certificado A1 do servidor) e prestador, tomador ou intermediario, e os eventos delas (como o cancelamento), do ultimo ponto baixado ate o fim da fila, e grava na pasta de notas (recebidas) antes de andar o cursor. SO LE: nenhum evento e registrado e nada e emitido. O ADN manda esperar uma hora depois que a fila esta em dia: antes da hora responde quando tentar (status aguarde), sem chamar a rede. Se uma nota da empresa foi emitida por outro meio com numero de DPS que a pasta nao conhece, devolve um aviso (campo avisos) e nao muda a numeracao.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::sincronizacao,
     },
     Ferramenta {
         nome: "listar_nfse_recebidas",
         titulo: "Listar as NFS-e recebidas",
         descricao: "Lista as NFS-e recebidas que estao na pasta de notas (chave, emitente, tomador, valor, competencia, papel da empresa e situacao: autorizada, cancelada ou substituida), da mais recente para a mais antiga. So le a pasta: nao usa a rede.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::lista,
     },
     Ferramenta {
         nome: "mostrar_nfse_recebida",
         titulo: "Mostrar uma NFS-e recebida",
         descricao: "Mostra uma NFS-e recebida pela chave: a linha do indice, os eventos que a distribuicao entregou e onde esta o XML. So le a pasta: nao usa a rede.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::chave,
     },
 ];

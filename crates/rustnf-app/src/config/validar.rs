@@ -10,7 +10,10 @@ use std::net::IpAddr;
 use rustnf::assinatura::xmldsig::Algoritmo;
 use rustnf::chave_dfe::{cnpj_valido, cpf_valido};
 
-use super::modelo::{Aliquota, Config, Emitente, Interface, Sefin, Servidor, TEMAS};
+use super::modelo::{
+    Agente, Aliquota, Config, Emitente, Interface, Limites, Sefin, Servidor, TEMAS,
+    VALIDADE_MAXIMA_HORAS, VALIDADE_MINIMA_HORAS,
+};
 use super::ErroConfig;
 
 type Resultado = Result<(), ErroConfig>;
@@ -31,6 +34,8 @@ impl Config {
         interface(&self.interface)?;
         super::nfe::validar(&self.nfe)?;
         super::nfce::validar(&self.nfce)?;
+        agente(&self.agente)?;
+        limites(&self.limites)?;
         aliquotas(&self.aliquotas)
     }
 }
@@ -168,6 +173,40 @@ fn servidor(s: &Servidor) -> Resultado {
                 "cada origem tem a forma esquema://endereco, com http ou https, e nao tem espacos",
             ));
         }
+    }
+    Ok(())
+}
+
+fn agente(a: &Agente) -> Resultado {
+    if !(VALIDADE_MINIMA_HORAS..=VALIDADE_MAXIMA_HORAS).contains(&a.validade_horas) {
+        return Err(ErroConfig::invalido(
+            "agente",
+            "validade_horas",
+            "entre 1 e 168 horas",
+        ));
+    }
+    Ok(())
+}
+
+fn limites(l: &Limites) -> Resultado {
+    for (campo, valor) in [
+        ("valor_maximo_nota", &l.valor_maximo_nota),
+        ("valor_maximo_dia", &l.valor_maximo_dia),
+    ] {
+        if !valor.trim().is_empty() && crate::pedido::centavos(valor).is_none_or(|c| c <= 0) {
+            return Err(ErroConfig::invalido(
+                "limites",
+                campo,
+                "valor em reais maior que zero, com ate 2 casas (por exemplo 1500 ou 1500,50)",
+            ));
+        }
+    }
+    if l.notas_maximo_dia == Some(0) {
+        return Err(ErroConfig::invalido(
+            "limites",
+            "notas_maximo_dia",
+            "maior que zero; sem o campo nao ha limite",
+        ));
     }
     Ok(())
 }

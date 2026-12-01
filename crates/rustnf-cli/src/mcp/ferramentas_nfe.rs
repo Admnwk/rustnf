@@ -11,11 +11,10 @@ use serde_json::{json, Value};
 
 use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
 use super::schemas_nfe as schemas;
+use crate::acesso::Classe;
 use crate::erro::Erro;
-use crate::http::nfe::{PedidoCancelar, PedidoCorrigir, PedidoInutilizar, Saida};
-use crate::http::nfe_recebidas::{
-    situacao_do_filtro, PedidoBaixar, PedidoManifestar, PedidoSincronizar,
-};
+use crate::http::nfe::Saida;
+use crate::http::nfe_recebidas::{situacao_do_filtro, PedidoBaixar, PedidoSincronizar};
 use crate::http::Estado;
 
 pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
@@ -23,105 +22,105 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         nome: "conferir_nfe",
         titulo: "Conferir a NF-e",
         descricao: "Confere o pedido da NF-e (modelo 55) contra as regras do MOC e das Notas Tecnicas, sem rede e sem gastar numero. Recusa volta com isError, o campo e a rejeicao que a SEFAZ devolveria; campo que o leiaute nao conhece tambem recusa. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest; so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas::pedido,
     },
     Ferramenta {
         nome: "montar_nfe",
         titulo: "Montar o XML da NF-e",
         descricao: "Monta o XML da NF-e a partir do pedido. NUNCA assina (a assinatura e' da emissao): serve com ou sem certificado, nao envia nada e nao reserva o numero.",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas::pedido,
     },
     Ferramenta {
         nome: "gerar_danfe",
         titulo: "Gerar o DANFE",
         descricao: "Gera o DANFE em PDF a partir do XML da NF-e autorizada (nfeProc). O PDF volta em base64 num recurso embutido.",
-        emissao: false,
+        classe: Classe::Livre,
         schema: schemas::danfe,
     },
     Ferramenta {
         nome: "emitir_nfe",
         titulo: "Emitir a NF-e",
         descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest; a referencia ambigua e' recusada com a lista dos candidatos. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::pedido,
     },
     Ferramenta {
         nome: "consultar_nfe",
         titulo: "Consultar a NF-e",
         descricao: "Consulta a NF-e na SEFAZ pela chave de acesso e atualiza a pasta de notas com o que ela responde (autorizada, denegada, cancelada). Nao emite nada.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::consulta,
     },
     Ferramenta {
         nome: "cancelar_nfe",
         titulo: "Cancelar a NF-e",
         descricao: "Registra o cancelamento (evento 110111) da NF-e autorizada e marca a nota como cancelada na pasta. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::cancelamento,
     },
     Ferramenta {
         nome: "corrigir_nfe",
         titulo: "Corrigir a NF-e",
         descricao: "Registra a carta de correcao (evento 110110) da NF-e autorizada; a sequencia vem da pasta de notas. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::correcao,
     },
     Ferramenta {
         nome: "inutilizar_nfe",
         titulo: "Inutilizar numeros da NF-e",
         descricao: "Inutiliza uma faixa de numeros da serie que nao serao mais usados. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::inutilizacao,
     },
     Ferramenta {
         nome: "status_sefaz",
         titulo: "Estado do servico da SEFAZ",
         descricao: "Pergunta a SEFAZ da UF do emitente (ou a SVC) se o servico de autorizacao esta em operacao. Servico parado volta com isError. Nao altera nada.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::status,
     },
     Ferramenta {
         nome: "registrar_epec",
         titulo: "Registrar a NF-e em contingencia EPEC",
         descricao: "Emite a NF-e em contingencia EPEC: assina, registra o evento na SEFAZ e guarda a nota para a transmissao posterior (retomar_pendentes_nfe). Se a venda ja tinha uma NF-e sem resposta da SEFAZ, informe a chave dela em `substitui`: o EPEC sai com numero novo e a nota sem resposta passa a ser so' consultada (a retomada diz se cancela ou inutiliza). Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::pedido_epec,
     },
     Ferramenta {
         nome: "retomar_pendentes_nfe",
         titulo: "Retomar as NF-e pendentes",
         descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou) ou inutilizar (a SEFAZ nao a tem). Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::sem_argumentos,
     },
     Ferramenta {
         nome: "sincronizar_recebidas",
         titulo: "Baixar os documentos recebidos",
         descricao: "Baixa do Ambiente Nacional (distribuicao de DF-e) as NF-e em que a empresa e destinataria e os eventos delas, do ultimo NSU ate o fim da fila, e grava na pasta de notas (nfe/recebidas) antes de andar o cursor. Respeita a espera de uma hora e o bloqueio 656: antes da hora responde quando tentar, sem chamar a rede. Antes de manifestar chega so o resumo de cada NF-e.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::sincronizacao,
     },
     Ferramenta {
         nome: "listar_recebidas",
         titulo: "Listar as NF-e recebidas",
         descricao: "Lista as NF-e recebidas que estao na pasta de notas (chave, emitente, valor, data e situacao: resumo, completa, ciencia, confirmada, desconhecida, nao_realizada, cancelada, denegada). So le a pasta: nao usa a rede.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas::lista_recebidas,
     },
     Ferramenta {
         nome: "baixar_recebida",
         titulo: "Baixar uma NF-e recebida",
-        descricao: "Baixa a NF-e de uma chave no Ambiente Nacional. So a nota completa vem para quem ja manifestou; com ciencia=true a ciencia da operacao (evento fiscal 210210) e registrada antes, se a nota ainda nao tem manifestacao. Operacao com efeito fiscal quando ciencia=true.",
-        emissao: true,
+        descricao: "Baixa a NF-e de uma chave no Ambiente Nacional. So a nota completa vem para quem ja manifestou; com ciencia=true a ciencia da operacao (evento fiscal 210210) e registrada antes, se a nota ainda nao tem manifestacao. SEM ciencia so' le (qualquer perfil). COM ciencia=true tem EFEITO FISCAL: o token de emitir executa; o de preparar so' cria um pedido aguardando a confirmacao de uma pessoa; o de leitura e' recusado (403).",
+        classe: Classe::Leitura,
         schema: schemas::baixa,
     },
     Ferramenta {
         nome: "manifestar_recebida",
         titulo: "Manifestar o destinatario",
         descricao: "Registra a manifestacao do destinatario no Ambiente Nacional: ciencia, confirmacao, desconhecimento ou nao_realizada (esta com justificativa). E um EVENTO FISCAL assinado com o certificado da empresa; vale a ultima manifestacao conclusiva e nao ha desfazer. Operacao com efeito fiscal.",
-        emissao: true,
+        classe: Classe::Efeito,
         schema: schemas::manifestacao,
     },
 ];
@@ -152,10 +151,6 @@ struct PedidoStatus {
     #[serde(default)]
     svc: bool,
 }
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SemArgumentos {}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -204,35 +199,13 @@ pub(super) async fn rodar(
             Ok(resultado_estruturado(v, false))
         }
         "gerar_danfe" => danfe(estado, args).await,
-        "emitir_nfe" | "registrar_epec" => {
-            let usados = estado.cliente_da_nfe(autenticado, &mut args, 55)?;
-            let mut s = nfe.emitir(args, true, nome == "registrar_epec").await?;
-            usados.acrescentar_a(&mut s.corpo);
-            Ok(resultado(&s))
-        }
         "consultar_nfe" => {
             let p: PedidoConsulta = argumentos(args)?;
             Ok(resultado(&nfe.consultar(&p.chave).await?))
         }
-        "cancelar_nfe" => {
-            let p: PedidoCancelar = argumentos(args)?;
-            Ok(resultado(&nfe.cancelar(&p).await?))
-        }
-        "corrigir_nfe" => {
-            let p: PedidoCorrigir = argumentos(args)?;
-            Ok(resultado(&nfe.corrigir(&p).await?))
-        }
-        "inutilizar_nfe" => {
-            let p: PedidoInutilizar = argumentos(args)?;
-            Ok(resultado(&nfe.inutilizar(&p).await?))
-        }
         "status_sefaz" => {
             let p: PedidoStatus = argumentos(args)?;
             Ok(resultado(&nfe.status(p.svc).await?))
-        }
-        "retomar_pendentes_nfe" => {
-            let SemArgumentos {} = argumentos(args)?;
-            Ok(resultado(&nfe.retomar().await?))
         }
         "sincronizar_recebidas" => {
             let p: PedidoSincronizar = argumentos(args)?;
@@ -249,10 +222,6 @@ pub(super) async fn rodar(
         "baixar_recebida" => {
             let p: PedidoBaixar = argumentos(args)?;
             Ok(resultado(&nfe.baixar_recebida(&p).await?))
-        }
-        "manifestar_recebida" => {
-            let p: PedidoManifestar = argumentos(args)?;
-            Ok(resultado(&nfe.manifestar_recebida(&p).await?))
         }
         _ => Err(Erro::Interno),
     }

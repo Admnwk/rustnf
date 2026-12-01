@@ -11,9 +11,11 @@ use std::time::Duration;
 
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::Efetiva;
+use rustnf_app::limites::Limites;
 use tokio::net::TcpListener;
 
-use super::{configuracao, resolver, ArgServe};
+use super::{configuracao, resolver, Ambiente, ArgSenha, ArgServe, Assinatura};
+use crate::acesso::Tokens;
 use crate::erro::Erro;
 use crate::http::{roteador, Config, Estado, ServidorNfce, ServidorNfe, Token};
 
@@ -35,9 +37,14 @@ fn ajustes(args: &ArgServe, e: &Efetiva) -> Config {
 fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Erro> {
     let config = ajustes(args, e);
     if !args.permitir_emissao {
-        if args.pfx.is_some() || args.token_env.is_some() {
+        if args.pfx.is_some()
+            || args.token_env.is_some()
+            || args.token_preparar_env.is_some()
+            || args.token_leitura_env.is_some()
+        {
             return Err(Erro::Uso(
-                "--pfx e --token-env so' valem com --permitir-emissao".into(),
+                "--pfx e os tokens (--token-env, --token-preparar-env, --token-leitura-env) so' valem com --permitir-emissao"
+                    .into(),
             ));
         }
         let nfe = ServidorNfe::sem_emissao(
@@ -61,23 +68,68 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
                 .into(),
         ));
     };
-    let pfx = resolver::pfx(e, args.pfx.as_deref())?;
-    let ambiente = resolver::ambiente(e, args.ambiente)?;
-    // sem token valido o servidor nao sobe: a emissao nunca fica aberta
-    let token = match std::env::var(variavel) {
-        Ok(t) if !t.is_empty() => Token::novo(t)?,
-        _ => {
-            return Err(Erro::Uso(format!(
+    let tokens = tokens_do_servidor(args, variavel, e)?;
+    estado_com_emissao(
+        e,
+        cofre,
+        config,
+        &Certificado {
+            pfx: args.pfx.as_deref(),
+            senha: &args.senha,
+            ambiente: args.ambiente,
+            assinatura: args.assinatura,
+        },
+        tokens,
+    )
+}
+
+/// Os tres tokens: o de emitir (obrigatorio) e, se pedidos, o de preparar e o de leitura. Sem segredo no arquivo: o
+/// valor sai de variavel de ambiente. Valor ausente, curto ou repetido entre perfis: o servidor nao sobe.
+fn tokens_do_servidor(args: &ArgServe, emitir: &str, e: &Efetiva) -> Result<Tokens, Erro> {
+    let ler = |variavel: &str| -> Result<Token, Erro> {
+        match std::env::var(variavel) {
+            Ok(t) if !t.is_empty() => Token::novo(t),
+            _ => Err(Erro::Uso(format!(
                 "sem token configurado: a variavel {variavel} nao esta definida ou esta vazia"
-            )))
+            ))),
         }
     };
-    let senha = resolver::senha(e, cofre, &args.senha, &pfx, false)?;
+    let preparar = args.token_preparar_env.as_deref().map(ler).transpose()?;
+    let leitura = args.token_leitura_env.as_deref().map(ler).transpose()?;
+    if preparar.is_some() && configuracao::notas_da(e)?.is_none() {
+        return Err(Erro::Uso(
+            "preparar precisa da pasta de notas para guardar os pedidos: configure [notas].pasta"
+                .into(),
+        ));
+    }
+    Tokens::com(ler(emitir)?, preparar, leitura)
+}
+
+/// O certificado e o ambiente que a emissao usa, como vieram das opcoes.
+pub(super) struct Certificado<'a> {
+    pub(super) pfx: Option<&'a str>,
+    pub(super) senha: &'a ArgSenha,
+    pub(super) ambiente: Option<Ambiente>,
+    pub(super) assinatura: Option<Assinatura>,
+}
+
+/// O servidor com emissao: certificado, NF-e, NFC-e, pasta de notas, limites. E' o MESMO estado que atende a rede e
+/// que a confirmacao pela linha de comando usa, para o pedido aguardando sair pelo mesmo caminho da emissao direta.
+pub(super) fn estado_com_emissao(
+    e: &Efetiva,
+    cofre: &dyn Cofre,
+    config: Config,
+    cert: &Certificado<'_>,
+    tokens: Tokens,
+) -> Result<Estado, Erro> {
+    let pfx = resolver::pfx(e, cert.pfx)?;
+    let ambiente = resolver::ambiente(e, cert.ambiente)?;
+    let senha = resolver::senha(e, cofre, cert.senha, &pfx, false)?;
     let emissor = super::certificado::emissor(
         &pfx,
         &senha,
         ambiente,
-        resolver::assinatura(e, args.assinatura),
+        resolver::assinatura(e, cert.assinatura),
         resolver::tempo_sefin(e),
     )?;
     // a NF-e usa o mesmo certificado e a `[nfe]` do mesmo arquivo de configuracao que a linha de comando le; o ambiente
@@ -93,13 +145,25 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
     } else {
         eprintln!("rustnf: NF-e sem emissao: informe [nfe].uf no arquivo de configuracao");
     }
-    // o mesmo arquivo de configuracao da linha de comando: emitente, pasta de notas e aliquotas
-    Ok(Estado::com_emissao(config, emissor, token)
-        .com_nfce(nfce)
-        .com_aliquotas(e.config.publicadas())
-        .com_emitente(e.config.emitente.clone())
-        .com_notas(configuracao::notas_da(e)?)
-        .com_nfe(nfe))
+    // o mesmo arquivo de configuracao da linha de comando: emitente, pasta de notas, aliquotas e limites
+    let notas = configuracao::notas_da(e)?;
+    let limites = Limites::da_config(&e.config.limites)?;
+    if limites.ativo() && notas.is_none() {
+        return Err(Erro::Uso(
+            "[limites] precisa da pasta de notas para contar o que ja saiu no dia: configure [notas].pasta"
+                .into(),
+        ));
+    }
+    Ok(
+        Estado::com_emissao(config, emissor, Token::novo("x".repeat(Token::MINIMO))?)
+            .com_tokens(tokens)
+            .com_nfce(nfce)
+            .com_aliquotas(e.config.publicadas())
+            .com_emitente(e.config.emitente.clone())
+            .com_notas(notas)
+            .com_nfe(nfe)
+            .com_agente(limites, e.config.agente.validade_horas),
+    )
 }
 
 /// A NFC-e do servidor: a `[nfce]` do mesmo arquivo de configuracao que a linha de comando le, o mesmo certificado, a pasta

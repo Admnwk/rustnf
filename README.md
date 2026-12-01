@@ -1018,6 +1018,93 @@ retransmissão corrigida sozinho.**
   está nas fontes oficiais que o projeto usa;
 * na interface de desktop, a via do estabelecimento do cupom off-line (a camada de aplicação já a gera).
 
+## Agente de IA com confirmação humana
+
+Um agente de IA (um cliente MCP, ou qualquer programa com um token) pode **pedir** a nota ("emita a nota de serviço do cliente Y"),
+mas quem **confirma** o efeito fiscal é uma pessoa, por um canal que o token do agente não alcança. O programa não confirma
+nada sozinho.
+
+**Três perfis de token**, cada um numa variável de ambiente (nenhum segredo vai no arquivo de configuração; mínimo de 32
+caracteres; dois perfis com o mesmo valor: o servidor recusa subir):
+
+| perfil | variável | o que alcança |
+|---|---|---|
+| `emitir` | `--token-env` | tudo, direto, como sempre foi; mais confirmar e recusar pedidos aguardando e ler o registro (`GET /trilha`) |
+| `preparar` | `--token-preparar-env` | o que o `leitura` alcança, mais gravar cadastros; o que tem efeito fiscal (emitir, cancelar, registrar evento, corrigir, inutilizar, retomar pendentes, manifestar) **não executa**: vira um pedido *aguardando a confirmação de uma pessoa*. Exige `[notas].pasta`: sem ela o servidor recusa subir |
+| `leitura` | `--token-leitura-env` | consultar, conferir na Sefin/SEFAZ, listar, mostrar, sincronizar as recebidas e acompanhar os pedidos. Nada de gravar cadastro nem de efeito fiscal |
+
+```
+$ rustnf serve --permitir-emissao --pfx certificado.pfx --senha-env SENHA_A1 \
+    --token-env TOKEN_EMITIR --token-preparar-env TOKEN_AGENTE --token-leitura-env TOKEN_CONSULTA
+```
+
+Token ausente ou errado é 401; token válido de perfil que não alcança a rota é **403** (`sem_permissao`, com a frase "este token
+só lê; peça a quem administra o token de preparar"). No MCP, `tools/list` mostra só o que o perfil alcança e, no `preparar`, a
+descrição das ferramentas de efeito diz que a chamada cria um pedido aguardando. Cada ferramenta e cada rota tem uma **classe**
+(`livre`, `leitura`, `cadastro`, `efeito`), escolhida num lugar só por face (`mcp/ferramentas*.rs` e `http/classes.rs`) e coberta
+por teste; as ferramentas de cálculo, conferência, montagem e DANFE (`livre`) seguem sem token, e `conferir_*`/`montar_*` com
+`cliente` ou `servico` por referência exigem um token de qualquer perfil.
+
+**A prévia.** A chamada de efeito com o token de preparar confere o pedido (sem rede e sem gastar número; se a conferência
+recusa, volta a recusa e nada é guardado) e devolve, com HTTP 202, a prévia em palavras de quem não é contador:
+
+```
+{"estado":"aguardando","mensagem":"aguardando a confirmacao de uma pessoa","id":"3f9a61c2d07b44e8",
+ "valido_ate":"2026-12-01T13:00:00Z","acao":"emitir_nfse","ambiente":"producao restrita: teste",
+ "documento":"NFS-e (nota fiscal de servico)","emitente":{"nome":"Empresa Ficticia LTDA","documento":"11.***.***/****-81"},
+ "cliente":{"nome":"Cliente Teste","documento":"529.***.***-25"},"servico":{"descricao":"Revisao",...},
+ "valor_total":"150.00","tributos":{"iss":{...},"ibs_cbs":{...}},"limites":{"ja_saiu_hoje":"R$ 0,00",...}}
+```
+
+O pedido fica em `<pasta de notas>/aguardando/<id>.json` com os argumentos **já resolvidos** (mudar o cadastro depois não muda o
+pedido), o ambiente, a prévia, quem pediu, os prazos e o estado (`aguardando`, `executando`, `confirmado`, `recusado`,
+`expirado`, `falhou`). A validade é `[agente] validade_horas` (padrão 24; de 1 a 168). O número da DPS ou da NF-e e a data de
+emissão não ficam guardados: saem na confirmação, como na emissão direta. O agente acompanha por `listar_aguardando` e
+`mostrar_aguardando` (MCP) ou `GET /aguardando` e `GET /aguardando/{id}`; **não existe ferramenta MCP que confirme ou recuse**.
+
+**A pessoa confirma** pela linha de comando, na máquina do servidor, ou pela API HTTP com o token de emitir:
+
+```
+$ rustnf aguardando listar
+$ rustnf aguardando mostrar 3f9a61c2d07b44e8          # a prévia, em palavras
+$ rustnf aguardando confirmar 3f9a61c2d07b44e8 --senha-env SENHA_A1   # executa pelo MESMO caminho da emissão direta, uma vez só
+$ rustnf aguardando recusar 3f9a61c2d07b44e8 --motivo "valor errado"
+$ rustnf aguardando limpar --antes 30                 # só expirados, recusados, confirmados e falhos antigos
+$ curl -X POST -H "Authorization: Bearer $TOKEN_EMITIR" http://127.0.0.1:8080/aguardando/3f9a61c2d07b44e8/confirmar
+$ curl -X POST -H "Authorization: Bearer $TOKEN_EMITIR" -d '{"motivo":"valor errado"}' .../aguardando/<id>/recusar
+```
+
+Confirmar duas vezes, ou em paralelo, deixa passar uma só: o estado `executando` é gravado, com a trava da pasta, antes da
+chamada de rede. Pedido expirado, recusado ou já confirmado é recusado em palavras. Se o programa cair no meio (`executando`
+há mais de 10 minutos): na NFS-e o pedido pode ser confirmado de novo, porque a Sefin devolve a nota que já existe para o mesmo
+número de DPS (a emissão "recupera" a nota); na NF-e e na NFC-e o pedido passa a `falhou` e pede para conferir as pendentes
+(`retomar_pendentes_*`) antes de pedir outra nota.
+
+**Limites** (`[limites]` do `rustnf.toml`, todos opcionais; sem a seção, nada muda):
+
+```
+[limites]
+valor_maximo_nota = "5000,00"   # por nota
+valor_maximo_dia = "20000,00"   # soma do dia: NFS-e + NF-e + NFC-e autorizadas; as canceladas CONTAM
+notas_maximo_dia = 30
+[agente]
+validade_horas = 24
+```
+
+Valem em todo efeito de emissão que chega por HTTP ou MCP, em qualquer perfil (ao preparar, a recusa vem na hora e diz o número que
+estourou; na confirmação o dia é contado de novo, porque outras notas podem ter saído) e na `rustnf aguardando confirmar`, em que a
+pessoa pode passar por cima com `--acima-do-limite` (isso vai para o registro). **A emissão direta pela linha de comando
+(`rustnf emitir`, `rustnf nfe emitir`...) não tem limite**: é a pessoa no terminal. "Dia" é a data local da máquina, comparada
+com a data que o índice da pasta guarda de cada nota; sem a pasta de notas, `[limites]` recusa subir o servidor.
+
+**O registro de quem pediu o que:** `<pasta de notas>/trilha/AAAA-MM.jsonl`, uma linha JSON por fato, só acrescenta. Cada
+efeito e cada gravação de cadastro deixa uma linha `pedido` (gravada ANTES: se não puder ser gravada, a ação não acontece) e uma
+`resultado`; criação, confirmação, recusa e expiração de pedido aguardando e toda recusa por perfil ou limite também entram.
+Campos: `quando` (UTC), `fase`, `face` (`cli`, `http`, `mcp`), `perfil` (o nome, nunca o token), `solicitante` **declarado**
+(cabeçalho `X-Rustnf-Solicitante` na HTTP, `clientInfo` do MCP, usuário do sistema na linha de comando: ninguém confere),
+`acao`, `alvo` (id do pedido, chave, apelido ou código), `valor`, `resultado` e `codigo`. Nunca entram CPF ou CNPJ inteiro, XML,
+senha, token nem endereço. Para ler: `rustnf trilha [--mes AAAA-MM] [--json]` ou `GET /trilha?mes=AAAA-MM` (só o token de emitir).
+
 ## API HTTP
 
 ```
@@ -1053,7 +1140,13 @@ limpo.
 | `DELETE /clientes/{apelido}` | | `{"ok":true,"apagado":{...}}`: só o apelido exato (só com emissão) |
 | `POST /clientes/importar` | o arquivo, CSV ou JSON (`?formato=csv\|json`, `?substituir=true`) | `{"ok":true,"criados":N,"substituidos":M}`; tudo ou nada (só com emissão) |
 | `GET /servicos`, `GET`/`PUT`/`DELETE /servicos/{codigo}`, `POST /servicos/importar` | como os de clientes | o cadastro de serviços (só com emissão) |
+| `GET /aguardando`, `GET /aguardando/{id}` | | os pedidos que esperam a confirmação de uma pessoa e a prévia de um (token de qualquer perfil; só com emissão) |
+| `POST /aguardando/{id}/confirmar` | | executa o pedido, uma vez só; a resposta é a da emissão direta, mais `aguardando` (**só o token de emitir**; limites conferidos de novo) |
+| `POST /aguardando/{id}/recusar` | `{"motivo"}` | recusa o pedido (**só o token de emitir**) |
+| `GET /trilha` | (`?mes=AAAA-MM`) | `{"mes","linhas":[...]}`: o registro de quem pediu o que (**só o token de emitir**) |
 | `POST /mcp` | mensagem JSON-RPC | veja abaixo |
+
+Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `/eventos`, `/nfe/emitir`, `/nfe/epec`, `/nfe/cancelar`, `/nfe/corrigir`, `/nfe/inutilizar`, `/nfe/pendentes/retomar`, `/nfe/recebidas/manifestar`, `/nfe/recebidas/baixar` com `"ciencia": true` (sem a flag é leitura), `/nfce/emitir`, `/nfce/cancelar`, `/nfce/pendentes/retomar`) respondem **202** com a prévia e o `id` em vez de executar; veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana). Token de leitura recebe 403 nelas. Cabeçalho `X-Rustnf-Solicitante: nome` (opcional) diz quem pede, para o registro.
 
 As rotas `/clientes` e `/servicos` estão em [Cadastros de clientes e de serviços](#cadastros-de-clientes-e-de-serviços), e as `/recebidas`, em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
 
@@ -1137,7 +1230,7 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `POST /nfe/recebidas/sincronizar` | `{"lotes"?}` (o corpo é opcional) | JSON da sincronização: `status`, `frase`, `documentos`, `tipos`, `cursor` (só com emissão; **rede**) | `sincronizar` |
 | `GET /nfe/recebidas` | (`?situacao=`, `?busca=`) | `{"notas":[...]}` das NF-e recebidas, sem rede (só com emissão) | `listar` |
 | `GET /nfe/recebidas/cursor` | | o cursor da distribuição, sem rede (só com emissão) | `cursor` |
-| `POST /nfe/recebidas/baixar` | `{"chave","ciencia"?}` | JSON da baixa; com `ciencia` registra a ciência da operação, **evento fiscal** (só com emissão; **rede**) | `baixar` |
+| `POST /nfe/recebidas/baixar` | `{"chave","ciencia"?}` | JSON da baixa; com `ciencia` registra a ciência da operação, **evento fiscal**: o token de emitir executa e o de preparar cria um pedido aguardando (só com emissão; **rede**) | `baixar` |
 | `POST /nfe/recebidas/manifestar` | `{"chave","tipo","justificativa"?}` com `tipo` `ciencia`, `confirmacao`, `desconhecimento` ou `nao_realizada` | JSON do evento: a manifestação é **evento fiscal** (só com emissão; **rede**) | `manifestar` |
 
 `conferir`, `montar` e `danfe` ficam sempre no ar e não usam a rede. As demais (inclusive `/nfe/recebidas`, que também lê a pasta dos documentos recebidos) **nem existem** (404) sem
@@ -1239,6 +1332,7 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `listar_clientes` / `mostrar_cliente` / `gravar_cliente` / `apagar_cliente` / `importar_clientes` | o cadastro de clientes (`gravar_cliente` aceita `trocar: true`; `importar_clientes` recebe o conteúdo do CSV ou do JSON em `dados` e é tudo ou nada); **nenhuma emite nota**; só com `--permitir-emissao` e o Bearer |
 | `listar_servicos` / `mostrar_servico` / `gravar_servico` / `apagar_servico` / `importar_servicos` | o cadastro de serviços, do mesmo jeito; só com `--permitir-emissao` e o Bearer |
 | `atualizar_situacoes` | confere a situação das notas da pasta, como o `POST /notas/atualizar`; só com `--permitir-emissao` e o Bearer |
+| `listar_aguardando` / `mostrar_aguardando` | acompanham os pedidos que esperam a confirmação de uma pessoa (estado, prévia, resultado, motivo da recusa); **não há ferramenta que confirme ou recuse**; qualquer perfil |
 | `conferir_nfe` | confere o pedido da NF-e (regras do MOC e das NT), sem rede e sem gastar número; recusa volta com `isError: true` |
 | `montar_nfe` | XML da NF-e, **nunca assinado** |
 | `gerar_danfe` | PDF do DANFE em base64, num recurso embutido |
@@ -1252,7 +1346,7 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `retomar_pendentes_nfe` | consulta a MESMA chave de cada NF-e pendente (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
 | `sincronizar_recebidas` | baixa os documentos recebidos (distribuição de DF-e) e grava na pasta; respeita a espera de uma hora e o bloqueio 656; só com `--permitir-emissao` e o Bearer |
 | `listar_recebidas` | lista as NF-e recebidas da pasta (`situacao`, `busca`); **não usa a rede**, mas lê os documentos da empresa e por isso também exige `--permitir-emissao` e o Bearer |
-| `baixar_recebida` | baixa a NF-e de uma chave; com `ciencia: true` registra a ciência da operação (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
+| `baixar_recebida` | baixa a NF-e de uma chave. Sem `ciencia` só lê (qualquer perfil). **Com `ciencia: true` registra a ciência da operação (evento 210210, efeito fiscal)**: o token de emitir executa, o de preparar cria um pedido aguardando a confirmação de uma pessoa (ação `baixar_recebida_com_ciencia`) e o de leitura recebe 403; só com `--permitir-emissao` e o Bearer |
 | `gerar_danfce` | o DANFC-e da NFC-e em PDF de bobina ou, com `formato: "escpos"`, em bytes ESC/POS, em base64 num recurso embutido; não usa a rede nem fala com impressora |
 | `emitir_nfce` | emite como o `POST /nfce/emitir` (**efeito fiscal**), com `offline` e `offline_se_necessario`; só com `--permitir-emissao` e o Bearer |
 | `consultar_nfce` | consulta pela chave e atualiza a pasta; só com `--permitir-emissao` e o Bearer |
@@ -1262,6 +1356,8 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `retomar_pendentes_nfce` | consulta a MESMA chave de cada NFC-e pendente e transmite as off-line (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
 | `manifestar_recebida` | manifestação do destinatário: ciência, confirmação, desconhecimento ou operação não realizada (**efeito fiscal**, assinado com o certificado; não há como desfazer); só com `--permitir-emissao` e o Bearer |
 
+**Perfis.** Cada ferramenta tem uma classe e cada token um perfil (`leitura`, `preparar`, `emitir`): `tools/list` mostra só o que o perfil alcança, e a chamada fora do perfil volta com HTTP 403 em palavras. Com o token de **preparar**, as ferramentas de efeito fiscal (`emitir_nfse`, `emitir_nfe`, `emitir_nfce`, `registrar_epec`, `cancelar_*`, `registrar_evento`, `corrigir_nfe`, `inutilizar_nfe`, `retomar_pendentes_*`, `manifestar_recebida`) **não executam**: devolvem a prévia, o `id` e a frase "aguardando a confirmacao de uma pessoa" (veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana)). O `clientInfo` do `_meta` (ou o cabeçalho `X-Rustnf-Solicitante`) vai para o registro como solicitante declarado.
+
 **O fluxo do agente.** Para emitir "a nota de serviço do cliente Y, serviço Z, valor V": (1) procure o cliente com
 `listar_clientes` (a busca aceita parte do nome ou o documento) e, se faltar, cadastre-o com `gravar_cliente`; (2) o mesmo para o
 serviço, com `listar_servicos` e `gravar_servico`; (3) confira com `conferir_dps` passando `"cliente": "<apelido>"`,
@@ -1269,7 +1365,7 @@ serviço, com `listar_servicos` e `gravar_servico`; (3) confira com `conferir_dp
 completou; (4) só então emita com `emitir_nfse` (na NF-e e na NFC-e, `conferir_nfe` e `emitir_nfe`/`emitir_nfce` com
 `"cliente"`). Se a referência casar com mais de um cadastro, a ferramenta devolve `isError: true` com a lista dos candidatos
 (apelido, nome e documento mascarado): repita com o apelido exato. O programa nunca escolhe entre dois cadastros parecidos.
-As instruções do `initialize` e do `server/discover` dizem isso ao agente. `conferir_dps` e `montar_dps` com `cliente` ou
+As instruções do `initialize` e do `server/discover` dizem isso ao agente, conforme o perfil do token (no `preparar`: mostre a prévia à pessoa, diga que ela confirma pelo programa, acompanhe por `mostrar_aguardando` e nunca tente confirmar). `conferir_dps` e `montar_dps` com `cliente` ou
 `servico` por referência só passam com o servidor iniciado com emissão e o Bearer, porque o cadastro tem dados de pessoas.
 
 Recusa de regra fiscal volta como resultado da ferramenta com `isError: true`, não como erro de protocolo. Campo que

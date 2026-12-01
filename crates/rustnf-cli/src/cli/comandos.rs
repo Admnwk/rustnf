@@ -15,13 +15,16 @@ use rustnf_app::config::Efetiva;
 use rustnf_app::eventos;
 use rustnf_app::notas::Notas;
 use rustnf_app::pedido;
+use rustnf_app::trilha::{Desfecho, Linha, Trilha};
 use serde_json::{json, Value};
 
 use super::{
-    configuracao, resolver, servir, AcaoCertificado, AcaoDps, AcaoEvento, AcaoNotas, AcaoSefin,
-    ArgAtualizar, ArgCalcular, ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir,
-    ArgEventoConsultar, ArgEventoRegistrar, ArgSefin, ArgTestar, Cli, Comando, SituacaoArg,
+    configuracao, resolver, servir, AcaoCertificado, AcaoClientes, AcaoDps, AcaoEvento, AcaoNfce,
+    AcaoNfe, AcaoNotas, AcaoRecebidas, AcaoSefin, AcaoServicos, ArgAtualizar, ArgCalcular,
+    ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir, ArgEventoConsultar,
+    ArgEventoRegistrar, ArgSefin, ArgTestar, Cli, Comando, SituacaoArg,
 };
+use crate::acesso::Contexto;
 use crate::emissao::{self, Emissor};
 use crate::entrada;
 use crate::erro::Erro;
@@ -60,6 +63,83 @@ pub async fn executar(cli: Cli) -> Result<(), Erro> {
 pub async fn executar_com(cli: Cli, cofre: &dyn Cofre) -> Result<(), Erro> {
     let Cli { config, comando } = cli;
     let config = config.as_deref();
+    // o que muda algo vai ao registro: a intencao ANTES (sem registro, nada acontece) e o desfecho DEPOIS
+    let registro = acao_registravel(&comando).and_then(|acao| registro_da_cli(config, acao));
+    if let Some((t, l)) = &registro {
+        t.registrar(l)?;
+    }
+    let r = despachar(comando, config, cofre).await;
+    if let Some((t, l)) = registro {
+        let (d, c) = match &r {
+            Ok(()) => (Desfecho::Ok, None),
+            Err(Erro::Recusa { .. } | Erro::Entrada(_) | Erro::Uso(_)) => {
+                (Desfecho::Recusado, Some("recusa"))
+            }
+            Err(outro) => (Desfecho::Erro, Some(outro.codigo())),
+        };
+        let _ = t.registrar(&l.desfecho(chrono::Utc::now(), d, c));
+    }
+    r
+}
+
+/// O nome (o da ferramenta MCP) do comando que emite, cancela, registra ou grava cadastro; os outros nao vao ao registro.
+fn acao_registravel(c: &Comando) -> Option<&'static str> {
+    Some(match c {
+        Comando::Emitir(_) => "emitir_nfse",
+        Comando::Cancelar(_) => "cancelar_nfse",
+        Comando::Evento {
+            acao: AcaoEvento::Registrar(_),
+        } => "registrar_evento",
+        Comando::Nfe { acao } => match acao {
+            AcaoNfe::Emitir(_) => "emitir_nfe",
+            AcaoNfe::Cancelar(_) => "cancelar_nfe",
+            AcaoNfe::Corrigir(_) => "corrigir_nfe",
+            AcaoNfe::Inutilizar(_) => "inutilizar_nfe",
+            AcaoNfe::Epec(_) => "registrar_epec",
+            AcaoNfe::Pendentes(a) if a.retomar => "retomar_pendentes_nfe",
+            AcaoNfe::Recebidas {
+                acao: AcaoRecebidas::Manifestar(_),
+            } => "manifestar_recebida",
+            _ => return None,
+        },
+        Comando::Nfce { acao } => match acao {
+            AcaoNfce::Emitir(_) => "emitir_nfce",
+            AcaoNfce::Cancelar(_) => "cancelar_nfce",
+            AcaoNfce::Pendentes(a) if a.retomar => "retomar_pendentes_nfce",
+            _ => return None,
+        },
+        Comando::Clientes { acao } => match acao {
+            AcaoClientes::Gravar(_) => "gravar_cliente",
+            AcaoClientes::Apagar(_) => "apagar_cliente",
+            AcaoClientes::Importar(_) => "importar_clientes",
+            _ => return None,
+        },
+        Comando::Servicos { acao } => match acao {
+            AcaoServicos::Gravar(_) => "gravar_servico",
+            AcaoServicos::Apagar(_) => "apagar_servico",
+            AcaoServicos::Importar(_) => "importar_servicos",
+            _ => return None,
+        },
+        _ => return None,
+    })
+}
+
+/// O registro da pasta de notas da configuracao e a linha de intencao desta chamada (so' com pasta configurada).
+fn registro_da_cli(config: Option<&Path>, acao: &str) -> Option<(Trilha, Linha)> {
+    let e = configuracao::carregar(config).ok()?;
+    let notas = configuracao::notas_da(&e).ok()??;
+    let ctx = Contexto::local();
+    let linha = Linha::pedido(
+        chrono::Utc::now(),
+        ctx.face,
+        ctx.perfil_texto(),
+        &ctx.solicitante,
+        acao,
+    );
+    Some((Trilha::abrir(notas.pasta()), linha))
+}
+
+async fn despachar(comando: Comando, config: Option<&Path>, cofre: &dyn Cofre) -> Result<(), Erro> {
     match comando {
         Comando::Dps { acao } => dps(acao, config),
         Comando::Calcular(a) => calcular(&a, config),
@@ -72,6 +152,8 @@ pub async fn executar_com(cli: Cli, cofre: &dyn Cofre) -> Result<(), Erro> {
         Comando::Nfce { acao } => super::nfce::executar(acao, config, cofre).await,
         Comando::Recebidas { acao } => super::recebidas::executar(acao, config, cofre).await,
         Comando::Serve(a) => servir(a, config, cofre).await,
+        Comando::Aguardando { acao } => super::aguardando::executar(acao, config, cofre).await,
+        Comando::Trilha(a) => super::aguardando::trilha(&a, config),
         Comando::Clientes { acao } => super::cadastros::clientes(acao, config),
         Comando::Servicos { acao } => super::cadastros::servicos(acao, config),
         Comando::Config { acao } => configuracao::config(acao, config),

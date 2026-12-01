@@ -31,6 +31,12 @@ pub struct Config {
     /// Aliquotas publicadas por ano, para a previa do IBS/CBS.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub aliquotas: Vec<Aliquota>,
+    /// `[agente]`: o pedido de uma IA que espera a confirmacao de uma pessoa.
+    #[serde(skip_serializing_if = "Agente::e_padrao")]
+    pub agente: Agente,
+    /// `[limites]`: tetos de valor e de quantidade para o que sai por HTTP, MCP e confirmacao. Ausente = sem limite.
+    #[serde(skip_serializing_if = "Limites::e_padrao")]
+    pub limites: Limites,
 }
 
 /// `[emitente]`: so' completa o que o pedido nao traz (nunca sobrescreve).
@@ -235,5 +241,59 @@ impl Default for Aliquota {
             ibs_mun: String::new(),
             fonte: String::new(),
         }
+    }
+}
+
+/// Validade padrao do pedido aguardando confirmacao, em horas.
+pub const VALIDADE_PADRAO_HORAS: u32 = 24;
+/// Menor validade aceita, em horas.
+pub const VALIDADE_MINIMA_HORAS: u32 = 1;
+/// Maior validade aceita, em horas (7 dias).
+pub const VALIDADE_MAXIMA_HORAS: u32 = 168;
+
+/// `[agente]`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Agente {
+    /// Por quantas horas um pedido aguardando confirmacao vale (1 a 168; padrao 24).
+    pub validade_horas: u32,
+}
+
+impl Default for Agente {
+    fn default() -> Self {
+        Self {
+            validade_horas: VALIDADE_PADRAO_HORAS,
+        }
+    }
+}
+
+impl Agente {
+    pub(super) fn e_padrao(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// `[limites]`: todos opcionais. Valores em reais, texto decimal (`1500`, `1500.50` ou `1500,50`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limites {
+    /// Valor maximo de uma nota. Vazio = sem limite.
+    pub valor_maximo_nota: String,
+    /// Soma maxima, em reais, das notas do dia (NFS-e, NF-e e NFC-e autorizadas; as canceladas contam). Vazio =
+    /// sem limite.
+    pub valor_maximo_dia: String,
+    /// Quantidade maxima de notas no dia. Ausente = sem limite.
+    pub notas_maximo_dia: Option<u32>,
+}
+
+impl Limites {
+    pub(super) fn e_padrao(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Algum limite esta configurado?
+    #[must_use]
+    pub fn ativo(&self) -> bool {
+        !self.e_padrao()
     }
 }

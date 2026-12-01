@@ -12,6 +12,7 @@ use serde_json::Value;
 
 use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
 use super::schemas_cadastros as schemas;
+use crate::acesso::Classe;
 use crate::erro::Erro;
 use crate::http::Estado;
 
@@ -20,70 +21,70 @@ pub(super) const FERRAMENTAS: [Ferramenta; 10] = [
         nome: "listar_clientes",
         titulo: "Listar os clientes cadastrados",
         descricao: "Lista os clientes cadastrados (apelido, nome e CPF/CNPJ mascarado), em ordem de apelido, com busca opcional. Use ANTES de pedir uma nota: confira se o cliente existe e qual e' o apelido exato. So le a pasta de notas.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas_lista_clientes,
     },
     Ferramenta {
         nome: "mostrar_cliente",
         titulo: "Mostrar um cliente cadastrado",
         descricao: "Mostra o cadastro inteiro de um cliente pelo apelido, pelo CPF/CNPJ ou por parte do nome. Se a referencia casar com mais de um cliente, volta o erro com a lista dos candidatos (nunca escolhe um). So le a pasta de notas.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas_mostrar_cliente,
     },
     Ferramenta {
         nome: "gravar_cliente",
         titulo: "Cadastrar um cliente",
         descricao: "Cadastra um cliente (apelido, CPF/CNPJ conferido pelo digito verificador, nome e, se tiver, endereco, inscricoes, e-mail e telefone) na pasta de notas, para depois pedir a nota so' pelo apelido. Apelido que ja existe e' recusado, a menos que trocar seja true (troca o cadastro inteiro). Nao emite nada.",
-        emissao: true,
+        classe: Classe::Cadastro,
         schema: schemas::cliente,
     },
     Ferramenta {
         nome: "apagar_cliente",
         titulo: "Apagar um cliente cadastrado",
         descricao: "Apaga o cliente de apelido exato. Nunca apaga por aproximacao. Nao mexe nas notas ja emitidas.",
-        emissao: true,
+        classe: Classe::Cadastro,
         schema: schemas::apagar_cliente,
     },
     Ferramenta {
         nome: "importar_clientes",
         titulo: "Importar clientes de uma planilha",
         descricao: "Importa uma lista de clientes (CSV com cabecalho ou JSON), tudo ou nada: se uma linha for recusada, nada e' gravado e o erro lista cada linha e o motivo. Apelido que ja existe recusa a importacao, a menos que substituir seja true.",
-        emissao: true,
+        classe: Classe::Cadastro,
         schema: schemas_importar_clientes,
     },
     Ferramenta {
         nome: "listar_servicos",
         titulo: "Listar os servicos cadastrados",
         descricao: "Lista os servicos cadastrados (codigo, descricao, codigo de tributacao e valor padrao), em ordem de codigo, com busca opcional. Use ANTES de pedir uma nota: confira se o servico existe e qual e' o codigo exato. So le a pasta de notas.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas_lista_servicos,
     },
     Ferramenta {
         nome: "mostrar_servico",
         titulo: "Mostrar um servico cadastrado",
         descricao: "Mostra o cadastro inteiro de um servico pelo codigo ou por parte da descricao. Se a referencia casar com mais de um servico, volta o erro com a lista dos candidatos (nunca escolhe um). So le a pasta de notas.",
-        emissao: true,
+        classe: Classe::Leitura,
         schema: schemas_mostrar_servico,
     },
     Ferramenta {
         nome: "gravar_servico",
         titulo: "Cadastrar um servico",
         descricao: "Cadastra um servico (codigo, descricao, codigo de tributacao nacional e, se tiver, NBS, aliquota, IBS/CBS e valor padrao) na pasta de notas, para depois pedir a NFS-e so' pelo codigo. Codigo que ja existe e' recusado, a menos que trocar seja true (troca o cadastro inteiro). Nao emite nada.",
-        emissao: true,
+        classe: Classe::Cadastro,
         schema: schemas::servico,
     },
     Ferramenta {
         nome: "apagar_servico",
         titulo: "Apagar um servico cadastrado",
         descricao: "Apaga o servico de codigo exato. Nunca apaga por aproximacao. Nao mexe nas notas ja emitidas.",
-        emissao: true,
+        classe: Classe::Cadastro,
         schema: schemas::apagar_servico,
     },
     Ferramenta {
         nome: "importar_servicos",
         titulo: "Importar servicos de uma planilha",
         descricao: "Importa uma lista de servicos (CSV com cabecalho ou JSON), tudo ou nada: se uma linha for recusada, nada e' gravado e o erro lista cada linha e o motivo. Codigo que ja existe recusa a importacao, a menos que substituir seja true.",
-        emissao: true,
+        classe: Classe::Cadastro,
         schema: schemas_importar_servicos,
     },
 ];
