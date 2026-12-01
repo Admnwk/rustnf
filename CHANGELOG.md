@@ -35,6 +35,12 @@
   ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS` passa a opcional; o DANFSe só os procurava em `trib/gIBSCBS` e a nota
   nesse leiaute (inclusive a que o próprio rustnf emite) saía com "-" no campo "CST / cClassTrib". Agora lê nos dois leiautes,
   com ou sem prefixo de namespace.
+* **Correção no DANFSe: finalidade, deduções e exclusões no leiaute da NT 009.** A finalidade é lida em `infDPS/finNFSe`
+  (item 2.2), com os textos novos "NFS-e de crédito" e "NFS-e de débito", e continua lida no `IBSCBS` da nota no leiaute
+  anterior. "Total Deduções/Reduções" do ISSQN passa a ser `vAjusteBCISSQN + vCalcAjusteBCISSQN` (item 2.3) e, no leiaute
+  anterior, `vDR` ou, na dedução por percentual ou por documentos, `vCalcDR` (antes saía "-"). "Exclusões e Reduções da Base
+  de Cálculo" do IBS/CBS lê `vCalcAjusteBCIBSCBS` e `vCalcAjusteBCLocImoveis` e deixa de somar a dedução do ISSQN, que a base
+  do IBS/CBS não desconta (fórmula do `vBC` no esquema); assim o campo fecha com a base impressa.
 
 ## 0.10.0 - 2026-11-29
 

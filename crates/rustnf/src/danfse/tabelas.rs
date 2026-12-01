@@ -89,6 +89,12 @@ pub(super) const FIN_NFSE: [(i64, &str); 3] = [
     (1, "NFS-e de substituição"),
     (2, "NFS-e de ajuste"),
 ];
+/// NT 009 v1.01, item 2.2 (finNFSe no infDPS).
+pub(super) const FIN_NFSE_NT009: [(i64, &str); 3] = [
+    (0, "NFS-e regular"),
+    (1, "NFS-e de crédito"),
+    (2, "NFS-e de débito"),
+];
 pub(super) const TP_AMB: [(i64, &str); 2] = [(1, "Produção"), (2, "Homologação")];
 pub(super) const SEM_TOMADOR: &str = "TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e";
 pub(super) const SEM_DESTINATARIO: &str = "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e";

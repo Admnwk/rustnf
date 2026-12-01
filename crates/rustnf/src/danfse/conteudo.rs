@@ -284,7 +284,15 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
     let calc_bm = d(vinf, "vCalcBM").or_else(|| d(tm, "BM/vRedBCBM"));
     let reg_esp = int(dps, "prest/regTrib/regEspTrib");
     let tp_bm = int(vinf, "tpBM");
-    let v_dr = d(dps, "valores/vDedRed/vDR");
+    // Total Deducoes/Reducoes. Producao: vDedRed/vDR ou, por percentual/documentos, o vCalcDR da NFS-e. nt009 (NT 009
+    // v1.01 item 2.3): vBC = vServ - descIncond - (vAjusteBCISSQN + vCalcAjusteBCISSQN) - BM.
+    let v_aj = d(dps, "valores/vAjusteBC/vAjusteBCISSQN");
+    let v_calc_aj = d(vinf, "vCalcAjusteBCISSQN");
+    let v_dr = if v_aj.is_some() || v_calc_aj.is_some() {
+        Some(add(z(v_aj), z(v_calc_aj)))
+    } else {
+        d(dps, "valores/vDedRed/vDR").or_else(|| d(vinf, "vCalcDR"))
+    };
     let v_desc_inc = d(dps, "valores/vDescCondIncond/vDescIncond");
     let opcionais =
         tp_bm > 0 || z(d(vinf, "vCalcBM")).0 > 0 || z(v_dr).0 > 0 || z(v_desc_inc).0 > 0;
@@ -396,11 +404,14 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         .map(|a| a.1.clone())
         .filter(|x| !x.is_empty())
         .unwrap_or_else(|| g(ib, "uf"));
+    // a base do IBS/CBS desconta descIncond, o ajuste proprio dela (vCalcReeRepRes; no nt009 vCalcAjusteBCIBSCBS ou
+    // vCalcAjusteBCLocImoveis), vISSQN, vPIS e vCOFINS; o ajuste do ISSQN (vCalcDR) nao entra (XSD, TCRTCValoresIBSCBS/vBC)
     let excl = [
         z(v_desc_inc),
         z(d(vinf, "vISSQN")),
-        z(d(vinf, "vCalcDR")),
         z(d(ib, "valores/vCalcReeRepRes")),
+        z(d(ib, "valores/vCalcAjusteBCIBSCBS")),
+        z(d(ib, "valores/vCalcAjusteBCLocImoveis")),
         z(d(pc, "vPis")),
         z(d(pc, "vCofins")),
     ]
@@ -441,7 +452,11 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
 
     let base = texto_complementar(dps);
     let linha = linha_tributos(dps);
-    let fin = g(dps, "IBSCBS/finNFSe");
+    // NT 009 v1.01 item 2.2: o finNFSe sai do IBSCBS para o infDPS, e 1/2 passam a credito/debito
+    let (fin, tabela_fin) = match g(dps, "finNFSe") {
+        f if !f.is_empty() => (f, &FIN_NFSE_NT009),
+        _ => (g(dps, "IBSCBS/finNFSe"), &FIN_NFSE),
+    };
     let item99 = ctrib.starts_with("99");
     Ok(json!({
         "marca_dagua": marca,
@@ -460,7 +475,7 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
             "emitente": tab(&TP_EMIT, int(dps, "tpEmit")),
             "situacao": cstat(&g(inf, "cStat")),
             "finalidade": if !fin.is_empty() && fin.chars().all(|c| c.is_ascii_digit()) {
-                tab(&FIN_NFSE, fin.parse().unwrap_or(-1))
+                tab(tabela_fin, fin.parse().unwrap_or(-1))
             } else { "-".into() },
         },
         "partes": {"prestador": prest, "tomador": tomador, "destinatario": destinatario, "intermediario": intermediario},
