@@ -18,6 +18,8 @@
 #[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao;
 #[cfg(any(test, feature = "demonstracao"))]
+pub mod demonstracao_agente;
+#[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao_eventos;
 #[cfg(any(test, feature = "demonstracao"))]
 pub mod demonstracao_fabrica;
