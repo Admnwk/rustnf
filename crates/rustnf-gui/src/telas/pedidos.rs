@@ -166,7 +166,8 @@ impl TelaPedidos {
                 _ => {}
             },
         );
-        let motivo = cx.new(|cx| InputState::new(window, cx).placeholder("Por que você recusa?"));
+        let motivo =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Escreva o motivo da recusa"));
         let s2 = cx.subscribe_in(
             &motivo,
             window,
