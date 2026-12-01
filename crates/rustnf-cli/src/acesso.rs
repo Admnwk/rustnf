@@ -17,7 +17,7 @@
 //! e `leitura`.
 
 use axum::http::HeaderMap;
-use rustnf_app::trilha::{Face, Solicitante};
+use rustnf_app::trilha::{Face, Linha, Solicitante};
 
 use crate::erro::Erro;
 use crate::http::auth::bearer;
@@ -216,6 +216,8 @@ pub struct Contexto {
     pub solicitante: Solicitante,
     /// So' na confirmacao pela linha de comando: a pessoa passa por cima dos limites.
     pub acima_do_limite: bool,
+    /// So' na face `mcp`: `http` ou `stdio`.
+    pub transporte: Option<&'static str>,
 }
 
 impl Contexto {
@@ -227,6 +229,7 @@ impl Contexto {
             perfil,
             solicitante,
             acima_do_limite: false,
+            transporte: None,
         }
     }
 
@@ -238,7 +241,21 @@ impl Contexto {
             perfil: None,
             solicitante: usuario_do_sistema(),
             acima_do_limite: false,
+            transporte: None,
         }
+    }
+
+    /// A linha de intencao (fase `pedido`) de `acao` neste contexto, agora.
+    #[must_use]
+    pub fn linha(&self, acao: &str) -> Linha {
+        Linha::pedido(
+            chrono::Utc::now(),
+            self.face,
+            self.perfil_texto(),
+            &self.solicitante,
+            acao,
+        )
+        .com_transporte(self.transporte)
     }
 
     /// O nome do perfil para o registro: `local` na linha de comando; nunca o token.

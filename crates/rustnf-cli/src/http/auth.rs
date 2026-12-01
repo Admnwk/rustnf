@@ -34,6 +34,21 @@ impl Token {
         Ok(Self(Segredo::novo(texto)))
     }
 
+    /// Um token sorteado neste processo, que ninguem recebe: ocupa o lugar do token quando nao ha Bearer (stdio e
+    /// confirmacao pela linha de comando).
+    ///
+    /// # Errors
+    ///
+    /// Nunca na pratica (o valor tem 40 caracteres); o tipo e' o de [`Token::novo`].
+    pub fn sorteado() -> Result<Self, Erro> {
+        Self::novo(
+            rustnf::aleatorio::bytes::<20>()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+        )
+    }
+
     /// Os dois tokens tem o mesmo valor? (so' para recusar subir com perfis iguais)
     #[must_use]
     pub fn igual_a(&self, outro: &Token) -> bool {

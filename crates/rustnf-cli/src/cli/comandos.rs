@@ -19,10 +19,10 @@ use rustnf_app::trilha::{Desfecho, Linha, Trilha};
 use serde_json::{json, Value};
 
 use super::{
-    configuracao, resolver, servir, AcaoCertificado, AcaoClientes, AcaoDps, AcaoEvento, AcaoNfce,
-    AcaoNfe, AcaoNotas, AcaoRecebidas, AcaoSefin, AcaoServicos, ArgAtualizar, ArgCalcular,
-    ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir, ArgEventoConsultar,
-    ArgEventoRegistrar, ArgSefin, ArgTestar, Cli, Comando, SituacaoArg,
+    configuracao, mcp_stdio, resolver, servir, AcaoCertificado, AcaoClientes, AcaoDps, AcaoEvento,
+    AcaoNfce, AcaoNfe, AcaoNotas, AcaoRecebidas, AcaoSefin, AcaoServicos, ArgAtualizar,
+    ArgCalcular, ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir,
+    ArgEventoConsultar, ArgEventoRegistrar, ArgSefin, ArgTestar, Cli, Comando, SituacaoArg,
 };
 use crate::acesso::Contexto;
 use crate::emissao::{self, Emissor};
@@ -152,6 +152,7 @@ async fn despachar(comando: Comando, config: Option<&Path>, cofre: &dyn Cofre) -
         Comando::Nfce { acao } => super::nfce::executar(acao, config, cofre).await,
         Comando::Recebidas { acao } => super::recebidas::executar(acao, config, cofre).await,
         Comando::Serve(a) => servir(a, config, cofre).await,
+        Comando::Mcp(a) => mcp_stdio(a, config, cofre).await,
         Comando::Aguardando { acao } => super::aguardando::executar(acao, config, cofre).await,
         Comando::Trilha(a) => super::aguardando::trilha(&a, config),
         Comando::Clientes { acao } => super::cadastros::clientes(acao, config),

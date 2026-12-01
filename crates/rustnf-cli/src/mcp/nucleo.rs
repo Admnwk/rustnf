@@ -14,8 +14,8 @@ use serde_json::{json, Map, Value};
 
 use super::ferramentas::{self, buscar, listar};
 use super::{
-    META_CAPACIDADES, META_SERVIDOR, META_VERSAO, PARAMETROS, PARSE, REQUISICAO, VERSAO_LEGADA,
-    VERSAO_MODERNA, METODO, VERSAO_NAO_SUPORTADA,
+    META_CAPACIDADES, META_SERVIDOR, META_VERSAO, METODO, PARAMETROS, PARSE, REQUISICAO,
+    VERSAO_LEGADA, VERSAO_MODERNA, VERSAO_NAO_SUPORTADA,
 };
 use crate::acesso::{Classe, Contexto, Perfil};
 use crate::erro::Erro;
@@ -50,6 +50,8 @@ pub(super) enum Era {
 
 /// O que depende do transporte.
 pub(super) trait Envelope: Sync {
+    /// `http` ou `stdio`: vai ao registro de quem pediu.
+    fn transporte(&self) -> &'static str;
     /// O envelope diz que a mensagem e' da revisao moderna (cabecalho `MCP-Protocol-Version`)?
     fn declara_moderna(&self) -> bool;
     /// Confere o espelho da versao do `_meta` (a revisao moderna).
@@ -105,13 +107,7 @@ pub(super) fn nao_suportada(id: &Value, pedida: Option<&str>) -> Saida {
 }
 
 pub(super) fn divergencia(id: &Value, mensagem: &str) -> Saida {
-    erro_rpc(
-        Situacao::Invalida,
-        id,
-        super::CABECALHO,
-        mensagem,
-        None,
-    )
+    erro_rpc(Situacao::Invalida, id, super::CABECALHO, mensagem, None)
 }
 
 /// Quem diz estar chamando: o do envelope (cabecalho) ou, sem ele, o `clientInfo` do `_meta` (nome e versao) e, por
@@ -310,13 +306,7 @@ async fn chamar(
             return env.recusa(era, id, Erro::NaoAutorizado);
         };
         if classe == Classe::Decisao || !perfil.alcanca(classe) {
-            let linha = rustnf_app::trilha::Linha::pedido(
-                chrono::Utc::now(),
-                ctx.face,
-                perfil.texto(),
-                &ctx.solicitante,
-                nome,
-            );
+            let linha = ctx.linha(nome);
             let _ = estado.registrar(&linha);
             let _ = estado.registrar(&linha.desfecho(
                 chrono::Utc::now(),
@@ -423,6 +413,7 @@ pub(super) async fn processar(
                 perfil,
                 solicitante: solicitante_mcp(env, params),
                 acima_do_limite: false,
+                transporte: Some(env.transporte()),
             };
             chamar(estado, env, era, id, params, &ctx).await
         }

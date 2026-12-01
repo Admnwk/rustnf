@@ -19,6 +19,7 @@ mod cadastros_args;
 mod certificado;
 mod comandos;
 mod configuracao;
+mod mcp;
 mod nfce;
 mod nfce_args;
 mod nfe;
@@ -48,6 +49,7 @@ pub use comandos::{
     atualizar_com, consultar_com, emitir_valor, evento_consultar_com, evento_registrar_com,
     executar, executar_com, testar_conexao, VARIAVEL_COFRE,
 };
+pub use mcp::mcp_stdio;
 pub use nfce::nfce_com;
 pub use nfce_args::{
     AcaoCsc, AcaoNfce, ArgCancelarNfce, ArgConsultarNfce, ArgCscGuardar, ArgCscSo, ArgDanfce,
@@ -111,6 +113,8 @@ pub enum Comando {
     },
     /// Sobe a API HTTP e o servidor MCP.
     Serve(ArgServe),
+    /// Servidor MCP local por stdin e stdout, para o aplicativo de IA que abre o processo (cliente de desktop).
+    Mcp(ArgMcp),
     /// Mostra a configuracao efetiva e onde o arquivo mora.
     Config {
         /// O que mostrar.
@@ -665,6 +669,30 @@ pub struct ArgCancelar {
     pub json: bool,
 }
 
+/// O que `rustnf serve` e `rustnf mcp` pedem do mesmo jeito para emitir: a emissao, o certificado, o ambiente e a
+/// folga do relogio. Cada parametro: opcao > variavel RUSTNF_* > arquivo de configuracao > padrao.
+#[derive(Debug, Args)]
+pub struct ArgEmissao {
+    /// Liga as ferramentas de emissao, consulta e cancelamento (exige certificado e ambiente).
+    #[arg(long)]
+    pub permitir_emissao: bool,
+    /// Arquivo do certificado A1 (.pfx ou .p12).
+    #[arg(long, value_name = "ARQUIVO")]
+    pub pfx: Option<String>,
+    /// Senha do certificado.
+    #[command(flatten)]
+    pub senha: ArgSenha,
+    /// Ambiente da Sefin Nacional.
+    #[arg(long, value_enum)]
+    pub ambiente: Option<Ambiente>,
+    /// Algoritmo da assinatura (padrao sha256).
+    #[arg(long, value_enum)]
+    pub assinatura: Option<Assinatura>,
+    /// Segundos subtraidos do relogio ao preencher o `dhEmi` que o pedido nao traz (padrao 60).
+    #[arg(long, value_name = "SEGUNDOS")]
+    pub folga_relogio: Option<u32>,
+}
+
 /// `rustnf serve`. Cada parametro: opcao > variavel RUSTNF_* > arquivo de configuracao > padrao.
 #[derive(Debug, Args)]
 pub struct ArgServe {
@@ -684,21 +712,9 @@ pub struct ArgServe {
     /// Origem extra aceita no cabecalho Origin (repetivel), alem do proprio computador.
     #[arg(long, value_name = "ORIGEM")]
     pub origem_permitida: Vec<String>,
-    /// Liga as rotas de emissao, consulta e cancelamento (exige certificado, ambiente e token).
-    #[arg(long)]
-    pub permitir_emissao: bool,
-    /// Arquivo do certificado A1 (.pfx ou .p12).
-    #[arg(long, value_name = "ARQUIVO")]
-    pub pfx: Option<String>,
-    /// Senha do certificado.
+    /// Emissao, certificado, ambiente e relogio.
     #[command(flatten)]
-    pub senha: ArgSenha,
-    /// Ambiente da Sefin Nacional.
-    #[arg(long, value_enum)]
-    pub ambiente: Option<Ambiente>,
-    /// Algoritmo da assinatura (padrao sha256).
-    #[arg(long, value_enum)]
-    pub assinatura: Option<Assinatura>,
+    pub emissao: ArgEmissao,
     /// Variavel de ambiente com o token Bearer do perfil EMITIR: tudo, direto (no minimo 32 caracteres).
     #[arg(long, value_name = "VARIAVEL")]
     pub token_env: Option<String>,
@@ -709,7 +725,38 @@ pub struct ArgServe {
     /// Variavel de ambiente com o token do perfil LEITURA (opcional): so' consulta, confere e lista.
     #[arg(long, value_name = "VARIAVEL")]
     pub token_leitura_env: Option<String>,
-    /// Segundos subtraidos do relogio ao preencher o `dhEmi` que o pedido nao traz (padrao 60).
-    #[arg(long, value_name = "SEGUNDOS")]
-    pub folga_relogio: Option<u32>,
+}
+
+/// O perfil do agente no `rustnf mcp`, que nao tem token: quem abre o processo e' o aplicativo da pessoa, e o que
+/// se limita e' o agente que ele hospeda.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PerfilMcp {
+    /// So' consulta, confere e lista; nao grava cadastro nem emite.
+    Leitura,
+    /// Le, grava cadastro, e o que tem efeito fiscal vira um pedido AGUARDANDO que a pessoa confirma por
+    /// `rustnf aguardando confirmar` (o padrao).
+    Preparar,
+    /// Emite e cancela SEM confirmacao, dentro dos `[limites]` da configuracao: o agente tem o mesmo poder da pessoa.
+    Emitir,
+}
+
+/// `rustnf mcp`: o servidor MCP local, por stdin e stdout, para o aplicativo de IA que o abre.
+#[derive(Debug, Args)]
+pub struct ArgMcp {
+    /// Emissao, certificado, ambiente e relogio. Sem `--permitir-emissao` so' as ferramentas livres aparecem.
+    #[command(flatten)]
+    pub emissao: ArgEmissao,
+    /// Perfil do agente, so' com `--permitir-emissao` (padrao `preparar`). `emitir` e' escolha explicita da
+    /// pessoa: o agente emite sem pedir confirmacao.
+    #[arg(long, value_enum, value_name = "PERFIL")]
+    pub perfil: Option<PerfilMcp>,
+    /// Nao existe no stdio (nao ha token); aceita so' para explicar o `--perfil`.
+    #[arg(long, value_name = "VARIAVEL", hide = true)]
+    pub token_env: Option<String>,
+    /// Nao existe no stdio; veja `--perfil`.
+    #[arg(long, value_name = "VARIAVEL", hide = true)]
+    pub token_preparar_env: Option<String>,
+    /// Nao existe no stdio; veja `--perfil`.
+    #[arg(long, value_name = "VARIAVEL", hide = true)]
+    pub token_leitura_env: Option<String>,
 }

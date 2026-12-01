@@ -41,6 +41,10 @@ fn decodificar_nome(valor: &str) -> Option<String> {
 }
 
 impl Envelope for Cabecalhos<'_> {
+    fn transporte(&self) -> &'static str {
+        "http"
+    }
+
     fn declara_moderna(&self) -> bool {
         cabecalho(self.0, "mcp-protocol-version") == Some(VERSAO_MODERNA)
     }

@@ -981,9 +981,9 @@ async fn mcp_com_preparar_vira_aguardando_e_com_leitura_e_403() {
     // o solicitante do `clientInfo` ficou registrado como declarado
     let linhas = linhas_da_trilha(&c);
     assert!(
-        linhas
-            .iter()
-            .any(|l| l["face"] == "mcp" && l["solicitante"]["nome"] == "AgenteDeTeste 2.0"),
+        linhas.iter().any(|l| l["face"] == "mcp"
+            && l["transporte"] == "http"
+            && l["solicitante"]["nome"] == "AgenteDeTeste 2.0"),
         "{linhas:?}"
     );
     // acompanhar

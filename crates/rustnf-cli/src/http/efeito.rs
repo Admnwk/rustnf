@@ -255,13 +255,7 @@ impl Estado {
     }
 
     fn linha(&self, ctx: &Contexto, acao: &str) -> Linha {
-        Linha::pedido(
-            Utc::now(),
-            ctx.face,
-            ctx.perfil_texto(),
-            &ctx.solicitante,
-            acao,
-        )
+        ctx.linha(acao)
     }
 
     /// O limite confere? `valor` em centavos.

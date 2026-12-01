@@ -17,9 +17,9 @@ use serde_json::{json, Value};
 use super::comandos::{escrever_json, escrever_stdout};
 use super::servir::{estado_com_emissao, Certificado};
 use super::{configuracao, AcaoAguardando, ArgTrilha};
-use crate::acesso::{Contexto, Tokens};
+use crate::acesso::Contexto;
 use crate::erro::Erro;
-use crate::http::{corpo_do_pedido, resumo_do_pedido, Config, Estado, Token};
+use crate::http::{corpo_do_pedido, resumo_do_pedido, Config, Estado};
 use crate::nucleo;
 
 fn pasta(e: &Efetiva) -> Result<std::path::PathBuf, Erro> {
@@ -185,11 +185,7 @@ pub(super) async fn executar(
         AcaoAguardando::Confirmar(a) => {
             let mut ctx = ctx;
             ctx.acima_do_limite = a.acima_do_limite;
-            // o estado com certificado e' o mesmo do servidor; o token aqui nao serve a nada (ninguem fala por HTTP)
-            let sorteado: String = rustnf::aleatorio::bytes::<20>()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
+            // o estado com certificado e' o mesmo do servidor; sem Bearer (ninguem fala por HTTP aqui)
             let estado = estado_com_emissao(
                 &e,
                 cofre,
@@ -202,8 +198,9 @@ pub(super) async fn executar(
                     senha: &a.sefin.senha,
                     ambiente: a.sefin.ambiente,
                     assinatura: a.sefin.assinatura,
+                    stdin_ocupado: false,
                 },
-                Tokens::so_emitir(Token::novo(sorteado)?),
+                None,
             )?;
             let (p, s) = estado.confirmar(&ctx, &a.id).await?;
             if a.json {

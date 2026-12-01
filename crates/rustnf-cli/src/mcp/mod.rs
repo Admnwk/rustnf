@@ -35,15 +35,17 @@ pub mod schemas_nfce;
 pub mod schemas_nfe;
 pub mod schemas_recebidas;
 mod transporte_http;
+mod transporte_stdio;
 
 use crate::acesso::Perfil;
 
 pub use ferramentas::{buscar, listar, todas, Ferramenta};
-pub use transporte_http::tratar;
 pub use schemas::{
     atualizacao, cancelamento, consulta, consulta_dps, consulta_evento, danfse, dps,
     dps_de_emissao, operacao, registro_de_evento,
 };
+pub use transporte_http::tratar;
+pub use transporte_stdio::{servir_stdio, LIMITE_LINHA};
 
 /// Revisao da especificacao implementada por inteiro.
 pub const VERSAO_MODERNA: &str = "2026-07-28";
