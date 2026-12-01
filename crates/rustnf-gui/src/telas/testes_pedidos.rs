@@ -361,14 +361,27 @@ fn pedido_expirado_ou_decidido_nao_tem_botao_de_confirmar_e_nada_sai(cx: &mut Te
 fn pedido_que_passa_do_limite_so_sai_com_a_segunda_confirmacao(cx: &mut TestAppContext) {
     let c = normal(cx);
     abrir(cx, &c, &c.ids.acima_do_limite);
+    // o limite aparece ao abrir e liga o aviso: "Confirmar" fica desligado e nao abre o dialogo
+    let tela = c.tela.clone();
+    esperar_ate(cx, "o limite do pedido", move |cx| {
+        cx.update(|cx| tela.read(cx).limite_do_pedido.is_some())
+    });
+    assert!(existe(cx, &c, "pedido-acima-do-limite"));
     clicar(cx, &c, "pedido-confirmar");
-    clicar(cx, &c, "pedido-confirmar-ok");
+    assert!(!existe(cx, &c, "pedido-confirmar-ok"));
+    // e a aplicacao ainda recusa quem tentar confirmar por fora da tela
+    let tela = c.tela.clone();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        tela.update(cx, |t, cx| t.confirmar(false, None, window, cx));
+    })
+    .unwrap();
     let d = esperar_o_desfecho(cx, &c);
     let DesfechoDoPedido::AcimaDoLimite { texto } = &d else {
         panic!("{d:?}");
     };
     assert!(
-        texto.contains("1500,00") && texto.contains("1000,00"),
+        texto.contains("R$ 1.500,00") && texto.contains("R$ 1.000,00") && texto.contains("é de"),
         "{texto}"
     );
     assert_eq!(

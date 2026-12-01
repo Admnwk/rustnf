@@ -286,6 +286,22 @@ impl Servicos {
         agente::listar(&m, &self.quem_da_janela()).map_err(|_| ErroTela::LeituraDaPasta)
     }
 
+    /// O limite configurado barra este pedido de emissao hoje? Diz qual (em frase), sem enviar nada. So' confere o valor
+    /// que a previa guardou: nada e' recalculado.
+    #[must_use]
+    pub fn limite_que_barra(&self, config: &Config, a: &Aguardando) -> Option<String> {
+        if a.estado != rustnf_app::aguardando::Estado::Aguardando
+            || !crate::modelo::agente_pedidos::emite_documento(&a.acao)
+        {
+            return None;
+        }
+        let valor = rustnf_app::limites::centavos_do_texto(a.previa["valor_total"].as_str()?)?;
+        let m = MotorDaJanela::so_a_pasta(config.clone()).ok()?;
+        agente::conferir_limites(&m, Some(valor))
+            .err()
+            .map(|e| frase(&e.mensagem()))
+    }
+
     /// Recusa o pedido, com o motivo (obrigatorio). Vai para o registro.
     ///
     /// # Errors

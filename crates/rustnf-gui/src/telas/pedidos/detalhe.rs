@@ -78,8 +78,17 @@ fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyElement {
         }
         _ => None,
     };
+    // o limite que barra o pedido aparece antes mesmo de tentar confirmar
+    let fase_do_pedido = match (fase_do_pedido, t.texto_do_limite()) {
+        (None, Some(texto)) if estado == Estado::Aguardando => Some(Fase::Desfecho {
+            id: d.id.clone(),
+            desfecho: DesfechoDoPedido::AcimaDoLimite { texto },
+        }),
+        (outra, _) => outra,
+    };
     let trabalhando = matches!(fase_do_pedido, Some(Fase::Trabalhando { .. }));
-    let acoes = acoes(t, &d, estado, trabalhando, cx);
+    let barrado = t.texto_do_limite().is_some();
+    let acoes = acoes(t, &d, estado, trabalhando, barrado, cx);
     let recusa = (t.recusando && estado == Estado::Aguardando).then(|| campo_da_recusa(t, cx));
     v_flex()
         .id("pedidos-detalhe")
@@ -177,6 +186,7 @@ fn acoes(
     d: &DetalheDoPedido,
     estado: Estado,
     trabalhando: bool,
+    barrado: bool,
     cx: &mut Context<TelaPedidos>,
 ) -> AnyElement {
     if estado != Estado::Aguardando {
@@ -192,7 +202,7 @@ fn acoes(
                 .label("Confirmar")
                 .icon(IconName::Check)
                 .loading(trabalhando)
-                .disabled(trabalhando || recusando)
+                .disabled(trabalhando || recusando || barrado)
                 .when(!producao, |b| b.primary())
                 .when(producao, |b| botao_de_perigo(b, cx))
                 .on_click(cx.listener(|this, _, window, cx| this.pedir_confirmacao(window, cx))),

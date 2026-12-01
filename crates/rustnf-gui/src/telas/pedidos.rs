@@ -134,6 +134,8 @@ pub(super) struct TelaPedidos {
     pub(super) aviso: Option<(Gravidade, String)>,
     senha_da_sessao: Option<Segredo>,
     senha_pedida: Option<(Entity<DialogoSenha>, bool)>,
+    /// O limite que barra o pedido escolhido (id e texto), conferido ao abrir: Confirmar fica desligado.
+    pub(super) limite_do_pedido: Option<(String, String)>,
     sub_senha: Option<Subscription>,
     _subs: Vec<Subscription>,
 }
@@ -209,6 +211,7 @@ impl TelaPedidos {
             senha_da_sessao: None,
             senha_pedida: None,
             sub_senha: None,
+            limite_do_pedido: None,
             _subs: vec![s1, s2],
         }
     }
@@ -312,6 +315,48 @@ impl TelaPedidos {
         }
     }
 
+    /// Confere, fora da tela, se o limite barra o pedido: o que a previa guardada nao diz (o dia anda).
+    fn conferir_o_limite(&mut self, id: String, cx: &mut Context<Self>) {
+        self.limite_do_pedido = None;
+        let Some(a) = self.pedidos.iter().find(|a| a.id == id).cloned() else {
+            return;
+        };
+        let servicos = Arc::clone(&self.servicos);
+        let config = self.config.clone();
+        cx.spawn(async move |this, cx| {
+            let r = cx
+                .background_spawn(async move { servicos.limite_que_barra(&config, &a) })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.escolhido.as_deref() == Some(id.as_str()) {
+                    this.limite_do_pedido = r.map(|t| (id, t));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// O texto do limite que barra o pedido escolhido, se barra: o que a conferencia ao abrir achou ou o que a ultima
+    /// confirmacao recusou.
+    pub(super) fn texto_do_limite(&self) -> Option<String> {
+        let id = self.escolhido.as_deref()?;
+        if let Fase::Desfecho {
+            id: de,
+            desfecho: DesfechoDoPedido::AcimaDoLimite { texto },
+        } = &self.fase
+        {
+            if de == id {
+                return Some(texto.clone());
+            }
+        }
+        self.limite_do_pedido
+            .as_ref()
+            .filter(|(i, _)| i == id)
+            .map(|(_, t)| t.clone())
+    }
+
     /// O pedido escolhido, como esta guardado.
     pub(super) fn pedido_escolhido(&self) -> Option<&Aguardando> {
         let id = self.escolhido.as_deref()?;
@@ -335,9 +380,10 @@ impl TelaPedidos {
                 self.fase = Fase::Parada;
             }
         }
-        self.escolhido = Some(id);
+        self.escolhido = Some(id.clone());
         self.detalhe_aberto = true;
         self.refazer_o_detalhe();
+        self.conferir_o_limite(id, cx);
         self.foco.focus(window, cx);
         cx.notify();
     }

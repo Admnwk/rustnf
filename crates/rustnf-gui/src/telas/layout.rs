@@ -177,7 +177,7 @@ impl Raiz {
     /// "Pedidos do assistente", com o numero dos que esperam a confirmacao.
     fn item_dos_pedidos(&self, cx: &mut Context<Self>) -> SidebarMenuItem {
         let n = self.pedidos_aguardando;
-        let item = SidebarMenuItem::new("Pedidos do assistente")
+        let item = SidebarMenuItem::new("Pedidos")
             .icon(IconName::Bot)
             .active(self.tela == Tela::Pedidos)
             .on_click(cx.listener(|this, _, _, cx| {

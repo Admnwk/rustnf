@@ -148,7 +148,7 @@ fn nfe_mostra_os_itens_e_os_totais_da_conferencia() {
 #[test]
 fn a_segunda_confirmacao_diz_que_fica_no_registro() {
     let f = frase_do_acima_do_limite(
-        "Limite de valor por nota: esta nota e' de R$ 1500,00 e o limite e' R$ 1000,00",
+        "Limite de valor por nota: esta nota é de R$ 1.500,00 e o limite é R$ 1.000,00",
     );
     assert!(f.contains("fica registrado"), "{f}");
     assert!(f.starts_with("Limite de valor por nota"), "{f}");

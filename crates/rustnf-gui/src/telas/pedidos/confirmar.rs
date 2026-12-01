@@ -123,12 +123,8 @@ impl TelaPedidos {
 
     /// A segunda confirmacao de quem quer passar do limite: so' dela sai a confirmacao `acima_do_limite`.
     pub(super) fn pedir_acima_do_limite(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let texto = match &self.fase {
-            Fase::Desfecho {
-                desfecho: DesfechoDoPedido::AcimaDoLimite { texto },
-                ..
-            } => texto.clone(),
-            _ => return,
+        let Some(texto) = self.texto_do_limite() else {
+            return;
         };
         let frase = frase_do_acima_do_limite(texto.trim_end_matches('.'));
         let tela = cx.entity();
