@@ -223,12 +223,8 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         let m = caber(&m, 8.0, (XF - X4) * CM, false);
         p.t(X4, 0.45, &m, 8.0);
     }
-    p.t(
-        X4,
-        0.97,
-        &format!("Ambiente Gerador: {}", s(&cab["ambiente_gerador"])),
-        6.0,
-    );
+    let a = format!("Ambiente Gerador: {}", s(&cab["ambiente_gerador"]));
+    p.t(X4, 0.97, &caber(&a, 6.0, (XF - X4) * CM, false), 6.0);
     p.t(
         X4,
         1.22,
