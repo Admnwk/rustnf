@@ -205,8 +205,10 @@ intermediário); procuração e outra raiz de CNPJ não entram.
     * ~~confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
       quanto, tributos) e só emite depois da confirmação de uma pessoa~~ **feito** (veja o README, "Agente de IA com
       confirmação humana"): o token de preparar cria um pedido aguardando (`<pasta>/aguardando/`), devolve a prévia e o `id`, e
-      só uma pessoa confirma ou recusa, por `rustnf aguardando` ou pela API HTTP com o token de emitir; nenhuma ferramenta MCP
-      confirma;
+      só uma pessoa confirma ou recusa, por `rustnf aguardando`, pela API HTTP com o token de emitir ou pela janela (a tela
+      "Pedidos do assistente", com o número dos que esperam no menu e no Início, a prévia, o diálogo de confirmação, a recusa com
+      motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. Falta a janela
+      dos cadastros de clientes e de serviços;
     * ~~limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem~~ **feito**:
       três perfis de token (`leitura`, `preparar`, `emitir`), a classe de cada ferramenta e rota, e `[limites]` (valor por nota,
       valor e quantidade no dia, com as canceladas contando);

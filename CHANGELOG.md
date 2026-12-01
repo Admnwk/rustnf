@@ -2,6 +2,15 @@
 
 ## Próxima versão
 
+* **A janela confirma e recusa os pedidos do assistente.** A tela "Pedidos do assistente" lê a mesma pasta de notas que o servidor e o
+  `rustnf mcp`: a lista (o que espera primeiro, busca, o número no menu e uma linha no Início), o detalhe com a prévia e o
+  ambiente em destaque, Confirmar (diálogo com a frase do que vai acontecer, senha do certificado se preciso, passos e desfecho em
+  palavras; uma segunda pergunta para o que passa do limite), Recusar com motivo obrigatório e o Registro do mês. Quem confirma
+  pela janela deixa `face` `janela` no registro; as linhas antigas continuam valendo. Na demonstração, `--aguardando normal|vazio`.
+* **O caminho que executa um pedido confirmado desceu para a camada de aplicação** (`rustnf_app::agente`): o catálogo de ações, a
+  prévia, os limites, a confirmação, a recusa e o registro de cada passo. A linha de comando, o servidor HTTP e MCP e a janela
+  confirmam pelo mesmo código; nada mudou para quem usa a API ou o MCP.
+
 * **`rustnf mcp`: o servidor MCP local por stdio, para os aplicativos de IA de desktop.** O aplicativo abre o processo e
   conversa por `stdin` e `stdout` (uma mensagem JSON-RPC por linha, registro em `stderr`, o fim do `stdin` encerra com 0), com as
   mesmas ferramentas do `POST /mcp` e as duas revisões do protocolo (2026-07-28 por `_meta` em cada mensagem, 2025-11-25 por
