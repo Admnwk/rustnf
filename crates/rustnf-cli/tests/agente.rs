@@ -981,9 +981,9 @@ async fn mcp_com_preparar_vira_aguardando_e_com_leitura_e_403() {
     // o solicitante do `clientInfo` ficou registrado como declarado
     let linhas = linhas_da_trilha(&c);
     assert!(
-        linhas
-            .iter()
-            .any(|l| l["face"] == "mcp" && l["solicitante"]["nome"] == "AgenteDeTeste 2.0"),
+        linhas.iter().any(|l| l["face"] == "mcp"
+            && l["transporte"] == "http"
+            && l["solicitante"]["nome"] == "AgenteDeTeste 2.0"),
         "{linhas:?}"
     );
     // acompanhar
@@ -1190,6 +1190,24 @@ async fn rota_fora_da_tabela_de_classes_exige_o_token_de_emitir() {
         let (st, _) = chamar(&c.app, m, r, Some(TOKEN), None, &[]).await;
         assert_ne!(st, StatusCode::UNAUTHORIZED);
         assert_ne!(st, StatusCode::FORBIDDEN);
+    }
+}
+
+/// A especificacao manda o endpoint responder 405 a `GET` e `DELETE` (nao ha fluxo SSE aqui), com ou sem token: o
+/// portao de acesso nao pode trocar o 405 por 401 ou 403 (o cliente de terceiros abre o `GET` logo depois do initialize).
+#[tokio::test]
+async fn get_e_delete_no_endpoint_mcp_sao_405_com_emissao_e_com_qualquer_token() {
+    let c = cenario(vec![], &sem_limites());
+    for metodo in ["GET", "DELETE"] {
+        for token in [None, Some(TOKEN_LEITURA), Some(TOKEN_PREPARAR), Some(TOKEN)] {
+            let auth = token.map(|t| format!("Bearer {t}"));
+            let mut cab = vec![("accept", "text/event-stream")];
+            if let Some(a) = auth.as_deref() {
+                cab.push(("authorization", a));
+            }
+            let (st, _, _) = enviar(&c.app, requisicao(metodo, "/mcp", &cab, vec![])).await;
+            assert_eq!(st, StatusCode::METHOD_NOT_ALLOWED, "{metodo} com {token:?}");
+        }
     }
 }
 

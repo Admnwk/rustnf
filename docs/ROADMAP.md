@@ -212,8 +212,11 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       valor e quantidade no dia, com as canceladas contando);
     * ~~registro de quem pediu (qual agente, quando, o quê)~~ **feito**: `<pasta>/trilha/AAAA-MM.jsonl`, `rustnf trilha` e
       `GET /trilha`; o solicitante é o que o chamador declarou;
-    * autorização OAuth (item 3) e o transporte local (stdio) que os clientes MCP de desktop usam;
-    * teste com clientes MCP de terceiros.
+    * ~~o transporte local (stdio) que os clientes MCP de desktop usam~~ **feito** (veja o README, "Cliente de desktop (stdio)"):
+      `rustnf mcp`, com o perfil escolhido na linha de comando (`preparar` por padrão) e as duas revisões do protocolo;
+    * ~~teste com clientes MCP de terceiros~~ **feito** para o MCP Inspector em modo CLI e o SDK oficial de Python, em stdio e
+      em HTTP (tabela "Clientes testados" no README); falta testar os aplicativos de desktop que trazem o cliente embutido;
+    * autorização OAuth (item 3).
 
 ## Fora da v1
 

@@ -410,13 +410,7 @@ pub(super) async fn executar(
     ctx: &Contexto,
 ) -> Value {
     let linha = (f.classe == Classe::Cadastro).then(|| {
-        let mut l = rustnf_app::trilha::Linha::pedido(
-            chrono::Utc::now(),
-            ctx.face,
-            ctx.perfil_texto(),
-            &ctx.solicitante,
-            f.nome,
-        );
+        let mut l = ctx.linha(f.nome);
         if let Some(alvo) = ["apelido", "codigo"]
             .iter()
             .find_map(|k| args.get(k).and_then(Value::as_str))

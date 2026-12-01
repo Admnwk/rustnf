@@ -1386,6 +1386,60 @@ $ curl -s -X POST http://127.0.0.1:8080/mcp \
 Fora do que foi implementado: respostas em fluxo (SSE) e `subscriptions/listen`, `GET`/`DELETE` no endpoint (405),
 recursos, modelos de mensagem, logging, tarefas e autorização OAuth (as ferramentas de emissão usam o Bearer fixo do operador).
 
+### Cliente de desktop (stdio)
+
+Os aplicativos de IA de computador (os "clientes MCP de desktop") abrem o servidor como um processo seu e falam por
+`stdin` e `stdout`. É o `rustnf mcp`: o mesmo conjunto de ferramentas do `POST /mcp`, uma mensagem JSON-RPC por linha
+(<https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio>), o registro em `stderr` e o fim do `stdin`
+encerrando o processo. Serve as duas revisões no mesmo processo: o cliente que manda `_meta` com a versão em cada mensagem
+fala a **2026-07-28**; o que abre com `initialize` fala a **2025-11-25**. Como não há cabeçalhos, o `_meta` é a única fonte.
+
+Configuração de exemplo, no formato que esses aplicativos usam (`command`, `args`, `env`). O certificado, o ambiente e a
+pasta de notas vêm do arquivo de configuração (veja [Configuração](#configuração)) e a senha do certificado, do cofre do
+sistema (`rustnf senha guardar`), então o arquivo do aplicativo não leva segredo nenhum:
+
+```json
+{
+  "mcpServers": {
+    "rustnf": {
+      "command": "rustnf",
+      "args": ["--config", "/caminho/para/rustnf.toml", "mcp", "--permitir-emissao"],
+      "env": {}
+    }
+  }
+}
+```
+
+**Perfis no stdio.** Não há Bearer: quem abre o processo é o aplicativo da pessoa, e o que se limita é o **agente** que ele
+hospeda. Por isso o perfil vem da linha de comando:
+
+| como se abre | o que o agente alcança |
+|---|---|
+| `rustnf mcp` | só as ferramentas livres (calcular, conferir, montar, gerar o DANFSe e o DANFE), como o servidor HTTP sem token |
+| `rustnf mcp --permitir-emissao` | perfil **`preparar`** (o padrão): lê, grava cadastro, e o que tem efeito fiscal vira um pedido aguardando que a pessoa confirma por `rustnf aguardando confirmar`; exige a pasta de notas |
+| `... --perfil leitura` | só consulta, confere e lista |
+| `... --perfil emitir` | emite e cancela **sem confirmação**, dentro dos `[limites]`: o agente tem o mesmo poder da pessoa; só vale quando a pessoa o escreve |
+
+Confirmar, recusar e ler o registro continuam fora do MCP em qualquer perfil e transporte. `--token-env` não existe no
+`rustnf mcp` (recusa com a explicação) e a senha do certificado não pode vir de `--senha-stdin`, porque o `stdin` é do
+protocolo (use o cofre ou `--senha-env`). O registro de quem pediu o que ganhou o campo `transporte` (`http` ou `stdio`)
+nas linhas do MCP, e o solicitante declarado vem do `clientInfo` do `initialize` ou do `_meta` da mensagem.
+
+**Clientes testados.** Cada cliente abaixo listou as ferramentas e chamou uma ferramenta livre (`calcular_cbs_ibs`), uma de
+leitura (`listar_clientes`, com pasta de ensaio) e, no perfil `preparar`, `emitir_nfse` (devolveu a prévia e o `id`, sem
+enviar nada: o emissor ficou sem rede):
+
+| cliente | versão | transporte | revisão negociada | resultado |
+|---|---|---|---|---|
+| MCP Inspector (modo CLI) | 2.17.0 | stdio | 2025-11-25 | funcionou |
+| MCP Inspector (modo CLI) | 2.17.0 | Streamable HTTP | 2025-11-25 | funcionou |
+| SDK oficial de Python (`mcp`) | 2.3.0 | stdio | 2026-07-28 (modo automático) e 2025-11-25 (`initialize`) | funcionou |
+| SDK oficial de Python (`mcp`) | 2.3.0 | Streamable HTTP | 2026-07-28 (modo automático) e 2025-11-25 (`initialize`) | funcionou |
+| SDK oficial de Python (`mcp`) | 1.30.0 | stdio e Streamable HTTP | 2025-11-25 | funcionou |
+
+Nenhum aplicativo de desktop (os que trazem o cliente MCP embutido) foi testado: os clientes acima são os de linha de
+comando e os SDKs.
+
 ## Interface de desktop
 
 `rustnf-gui` é uma janela para configurar o rustnf sem editar o arquivo TOML. **Só existe para Windows** nesta versão

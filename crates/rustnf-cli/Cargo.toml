@@ -32,7 +32,7 @@ serde_json = "1"
 # o relogio do registro e dos pedidos aguardando (a mesma crate que a biblioteca e o rustnf-app ja usam)
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 subtle = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "io-std", "io-util"] }
 clap_complete = "4"
 
 [dev-dependencies]

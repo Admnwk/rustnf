@@ -18,6 +18,9 @@ pub(super) const ROTAS: &[(&str, &str, Classe)] = &[
     ("POST", "/dps/montar", Livre),
     ("POST", "/danfse", Livre),
     ("POST", "/mcp", Livre),
+    // o endpoint responde 405 (sem fluxo SSE); o portao nao pode trocar o 405 por 401 ou 403
+    ("GET", "/mcp", Livre),
+    ("DELETE", "/mcp", Livre),
     ("POST", "/nfe/conferir", Livre),
     ("POST", "/nfe/montar", Livre),
     ("POST", "/nfe/danfe", Livre),

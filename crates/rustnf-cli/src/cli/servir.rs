@@ -30,14 +30,35 @@ fn ajustes(args: &ArgServe, e: &Efetiva) -> Config {
         } else {
             args.origem_permitida.clone()
         },
-        folga_relogio: args.folga_relogio.unwrap_or(e.config.sefin.folga_relogio_s),
+        folga_relogio: args
+            .emissao
+            .folga_relogio
+            .unwrap_or(e.config.sefin.folga_relogio_s),
     }
+}
+
+/// O estado sem emissao: so' as ferramentas e rotas livres. E' o mesmo para o servidor HTTP e para o `rustnf mcp`.
+pub(super) fn estado_sem_emissao(config: Config, e: &Efetiva) -> Result<Estado, Erro> {
+    let nfe = ServidorNfe::sem_emissao(
+        e.config.clone(),
+        super::nfe::notas_da(e)?,
+        "o servidor nao foi iniciado com --permitir-emissao",
+    );
+    let nfce = ServidorNfce::sem_emissao(
+        &e.config,
+        super::nfce::pasta_se_ha(&e.config)?,
+        "o servidor nao foi iniciado com --permitir-emissao",
+    );
+    Ok(Estado::somente_leitura(config)
+        .com_aliquotas(e.config.publicadas())
+        .com_nfe(nfe)
+        .com_nfce(nfce))
 }
 
 fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Erro> {
     let config = ajustes(args, e);
-    if !args.permitir_emissao {
-        if args.pfx.is_some()
+    if !args.emissao.permitir_emissao {
+        if args.emissao.pfx.is_some()
             || args.token_env.is_some()
             || args.token_preparar_env.is_some()
             || args.token_leitura_env.is_some()
@@ -47,20 +68,7 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
                     .into(),
             ));
         }
-        let nfe = ServidorNfe::sem_emissao(
-            e.config.clone(),
-            super::nfe::notas_da(e)?,
-            "o servidor nao foi iniciado com --permitir-emissao",
-        );
-        let nfce = ServidorNfce::sem_emissao(
-            &e.config,
-            super::nfce::pasta_se_ha(&e.config)?,
-            "o servidor nao foi iniciado com --permitir-emissao",
-        );
-        return Ok(Estado::somente_leitura(config)
-            .com_aliquotas(e.config.publicadas())
-            .com_nfe(nfe)
-            .com_nfce(nfce));
+        return estado_sem_emissao(config, e);
     }
     let Some(variavel) = &args.token_env else {
         return Err(Erro::Uso(
@@ -74,12 +82,13 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
         cofre,
         config,
         &Certificado {
-            pfx: args.pfx.as_deref(),
-            senha: &args.senha,
-            ambiente: args.ambiente,
-            assinatura: args.assinatura,
+            pfx: args.emissao.pfx.as_deref(),
+            senha: &args.emissao.senha,
+            ambiente: args.emissao.ambiente,
+            assinatura: args.emissao.assinatura,
+            stdin_ocupado: false,
         },
-        tokens,
+        Some(tokens),
     )
 }
 
@@ -96,13 +105,21 @@ fn tokens_do_servidor(args: &ArgServe, emitir: &str, e: &Efetiva) -> Result<Toke
     };
     let preparar = args.token_preparar_env.as_deref().map(ler).transpose()?;
     let leitura = args.token_leitura_env.as_deref().map(ler).transpose()?;
-    if preparar.is_some() && configuracao::notas_da(e)?.is_none() {
+    if preparar.is_some() {
+        exigir_pasta_para_preparar(e)?;
+    }
+    Tokens::com(ler(emitir)?, preparar, leitura)
+}
+
+/// O perfil `preparar` guarda os pedidos aguardando na pasta de notas: sem ela, nao sobe.
+pub(super) fn exigir_pasta_para_preparar(e: &Efetiva) -> Result<(), Erro> {
+    if configuracao::notas_da(e)?.is_none() {
         return Err(Erro::Uso(
             "preparar precisa da pasta de notas para guardar os pedidos: configure [notas].pasta"
                 .into(),
         ));
     }
-    Tokens::com(ler(emitir)?, preparar, leitura)
+    Ok(())
 }
 
 /// O certificado e o ambiente que a emissao usa, como vieram das opcoes.
@@ -111,6 +128,8 @@ pub(super) struct Certificado<'a> {
     pub(super) senha: &'a ArgSenha,
     pub(super) ambiente: Option<Ambiente>,
     pub(super) assinatura: Option<Assinatura>,
+    /// O stdin pertence ao protocolo (`rustnf mcp`): a senha nao pode vir dele.
+    pub(super) stdin_ocupado: bool,
 }
 
 /// O servidor com emissao: certificado, NF-e, NFC-e, pasta de notas, limites. E' o MESMO estado que atende a rede e
@@ -120,11 +139,11 @@ pub(super) fn estado_com_emissao(
     cofre: &dyn Cofre,
     config: Config,
     cert: &Certificado<'_>,
-    tokens: Tokens,
+    tokens: Option<Tokens>,
 ) -> Result<Estado, Erro> {
     let pfx = resolver::pfx(e, cert.pfx)?;
     let ambiente = resolver::ambiente(e, cert.ambiente)?;
-    let senha = resolver::senha(e, cofre, cert.senha, &pfx, false)?;
+    let senha = resolver::senha(e, cofre, cert.senha, &pfx, cert.stdin_ocupado)?;
     let emissor = super::certificado::emissor(
         &pfx,
         &senha,
@@ -154,16 +173,19 @@ pub(super) fn estado_com_emissao(
                 .into(),
         ));
     }
-    Ok(
-        Estado::com_emissao(config, emissor, Token::novo("x".repeat(Token::MINIMO))?)
-            .com_tokens(tokens)
-            .com_nfce(nfce)
-            .com_aliquotas(e.config.publicadas())
-            .com_emitente(e.config.emitente.clone())
-            .com_notas(notas)
-            .com_nfe(nfe)
-            .com_agente(limites, e.config.agente.validade_horas),
-    )
+    // sem tokens (o stdio nao tem Bearer) o do emitir e' um valor sorteado que ninguem recebe
+    let estado = Estado::com_emissao(config, emissor, Token::sorteado()?);
+    let estado = match tokens {
+        Some(t) => estado.com_tokens(t),
+        None => estado,
+    };
+    Ok(estado
+        .com_nfce(nfce)
+        .com_aliquotas(e.config.publicadas())
+        .com_emitente(e.config.emitente.clone())
+        .com_notas(notas)
+        .com_nfe(nfe)
+        .com_agente(limites, e.config.agente.validade_horas))
 }
 
 /// A NFC-e do servidor: a `[nfce]` do mesmo arquivo de configuracao que a linha de comando le, o mesmo certificado, a pasta

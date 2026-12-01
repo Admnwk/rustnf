@@ -98,6 +98,10 @@ pub struct Linha {
     /// Codigo curto do desfecho (`recusa`, `limite`, `perfil`, `sefin`...).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub codigo: Option<String>,
+    /// So' na face `mcp`: por qual transporte o pedido chegou (`http` ou `stdio`). As linhas gravadas antes de o
+    /// campo existir nao o tem e continuam validas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transporte: Option<String>,
 }
 
 /// O que o chamador disse ser.
@@ -148,7 +152,15 @@ impl Linha {
             valor: None,
             resultado: None,
             codigo: None,
+            transporte: None,
         }
+    }
+
+    /// Com o transporte do MCP (`http` ou `stdio`); `None` nao muda nada.
+    #[must_use]
+    pub fn com_transporte(mut self, transporte: Option<&str>) -> Self {
+        self.transporte = transporte.map(str::to_string);
+        self
     }
 
     /// Com o alvo.
@@ -356,5 +368,40 @@ mod testes {
     fn resumo_mostra_o_declarado() {
         let v = serde_json::to_value(linha()).unwrap();
         assert!(resumo(&v).contains("agente de teste, declarado"));
+    }
+
+    #[test]
+    fn linha_antiga_sem_transporte_ainda_le_e_a_nova_convive_no_mesmo_arquivo() {
+        let antiga = r#"{"quando":"2026-11-30T12:00:00Z","fase":"pedido","face":"mcp","perfil":"preparar","solicitante":{"nome":"agente de teste","declarado":true},"acao":"emitir_nfse","alvo":"a1b2","valor":"150.00"}"#;
+        let l: Linha = serde_json::from_str(antiga).unwrap();
+        assert_eq!(l.transporte, None);
+        assert_eq!(l.face, Face::Mcp);
+        let p = PastaTemporaria::nova("trilha-antiga");
+        std::fs::create_dir_all(p.caminho().join("trilha")).unwrap();
+        std::fs::write(
+            p.caminho().join("trilha/2026-11.jsonl"),
+            format!(
+                "{antiga}
+"
+            ),
+        )
+        .unwrap();
+        let t = Trilha::abrir(p.caminho());
+        t.registrar(&linha().com_transporte(Some("stdio"))).unwrap();
+        let v = t.ler(None, agora()).unwrap();
+        assert_eq!(v.len(), 2);
+        assert!(v[0].get("transporte").is_none(), "{}", v[0]);
+        assert_eq!(v[1]["transporte"], "stdio");
+        // e a linha nova volta a ser uma `Linha`
+        let nova: Linha = serde_json::from_value(v[1].clone()).unwrap();
+        assert_eq!(nova.transporte.as_deref(), Some("stdio"));
+    }
+
+    #[test]
+    fn sem_transporte_o_campo_nem_aparece_no_arquivo() {
+        let texto = serde_json::to_string(&linha()).unwrap();
+        assert!(!texto.contains("transporte"), "{texto}");
+        let com = serde_json::to_string(&linha().com_transporte(Some("http"))).unwrap();
+        assert!(com.contains(r#""transporte":"http""#), "{com}");
     }
 }
