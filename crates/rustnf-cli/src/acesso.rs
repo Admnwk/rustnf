@@ -17,6 +17,7 @@
 //! e `leitura`.
 
 use axum::http::HeaderMap;
+use rustnf_app::agente::Quem;
 use rustnf_app::trilha::{Face, Linha, Solicitante};
 
 use crate::erro::Erro;
@@ -256,6 +257,18 @@ impl Contexto {
             acao,
         )
         .com_transporte(self.transporte)
+    }
+
+    /// O mesmo contexto como o `Quem` da camada de aplicacao, que confirma, recusa e registra.
+    #[must_use]
+    pub fn quem(&self) -> Quem {
+        Quem {
+            face: self.face,
+            perfil: self.perfil_texto(),
+            solicitante: self.solicitante.clone(),
+            acima_do_limite: self.acima_do_limite,
+            transporte: self.transporte,
+        }
     }
 
     /// O nome do perfil para o registro: `local` na linha de comando; nunca o token.

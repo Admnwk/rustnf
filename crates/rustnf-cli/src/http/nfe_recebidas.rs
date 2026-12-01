@@ -6,7 +6,6 @@
 //! metodo chama a MESMA funcao de `rustnf_app::nfe` que a linha de comando chama. `sincronizar`, `baixar` e `manifestar`
 //! falam com o Ambiente Nacional (e a manifestacao e' um evento fiscal); `listar` e `cursor` so' leem a pasta.
 
-use rustnf::nfe::sefaz::evento::TipoManifestacao;
 use rustnf_app::nfe::{self, FiltroRecebidas};
 use rustnf_app::notas::nfe::SituacaoRecebida;
 use serde::Deserialize;
@@ -14,6 +13,7 @@ use serde_json::{json, Value};
 
 use super::nfe::{Saida, ServidorNfe};
 use crate::erro::Erro;
+pub use rustnf_app::agente::{documentos, PedidoBaixar, PedidoManifestar, TipoPedido};
 
 /// `sincronizar_recebidas` / `POST /nfe/recebidas/sincronizar`.
 #[derive(Debug, Default, Deserialize)]
@@ -22,55 +22,6 @@ pub struct PedidoSincronizar {
     /// No maximo quantos lotes (de ate 50 documentos) ler; sem ele, 20.
     #[serde(default)]
     pub lotes: Option<usize>,
-}
-
-/// `baixar_recebida` / `POST /nfe/recebidas/baixar`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PedidoBaixar {
-    /// Chave de acesso (44 posicoes).
-    pub chave: String,
-    /// Registra a ciencia da operacao (evento fiscal 210210) antes, se a nota ainda nao tem manifestacao.
-    #[serde(default)]
-    pub ciencia: bool,
-}
-
-/// O tipo da manifestacao, como o pedido o escreve.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TipoPedido {
-    /// 210210.
-    Ciencia,
-    /// 210200.
-    Confirmacao,
-    /// 210220.
-    Desconhecimento,
-    /// 210240.
-    NaoRealizada,
-}
-
-impl From<TipoPedido> for TipoManifestacao {
-    fn from(t: TipoPedido) -> Self {
-        match t {
-            TipoPedido::Ciencia => Self::Ciencia,
-            TipoPedido::Confirmacao => Self::Confirmacao,
-            TipoPedido::Desconhecimento => Self::Desconhecimento,
-            TipoPedido::NaoRealizada => Self::NaoRealizada,
-        }
-    }
-}
-
-/// `manifestar_recebida` / `POST /nfe/recebidas/manifestar`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PedidoManifestar {
-    /// Chave de acesso (44 posicoes).
-    pub chave: String,
-    /// Qual manifestacao.
-    pub tipo: TipoPedido,
-    /// De 15 a 255 caracteres: obrigatoria na operacao nao realizada, opcional no desconhecimento, proibida nas outras.
-    #[serde(default)]
-    pub justificativa: Option<String>,
 }
 
 /// Os nomes de `situacao` aceitos no filtro da lista.
@@ -128,11 +79,7 @@ impl ServidorNfe {
     pub async fn baixar_recebida(&self, p: &PedidoBaixar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        let b = nfe::baixar(&ctx, &p.chave, p.ciencia).await?;
-        Ok(Saida {
-            corpo: b.para_json(),
-            erro: b.erro(),
-        })
+        documentos::baixar_recebida(&ctx, p).await
     }
 
     /// Registra a manifestacao do destinatario (evento fiscal).
@@ -143,11 +90,7 @@ impl ServidorNfe {
     pub async fn manifestar_recebida(&self, p: &PedidoManifestar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        let m = nfe::manifestar(&ctx, &p.chave, p.tipo.into(), p.justificativa.as_deref()).await?;
-        Ok(Saida {
-            corpo: m.para_json(),
-            erro: m.erro(),
-        })
+        documentos::manifestar_recebida(&ctx, p).await
     }
 
     /// As NF-e recebidas da pasta, sem rede.

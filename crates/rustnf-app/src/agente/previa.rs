@@ -1,0 +1,351 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A previa de um pedido, sem rede e sem gastar numero: o que a pessoa le antes de confirmar e o valor que os limites
+//! conferem. A previa do pedido guardado e' a que ja esta no pedido; esta aqui e' a que se monta ao PEDIR e ao conferir
+//! o limite de novo na confirmacao.
+
+use rustnf::nfse::Dps;
+use serde_json::{json, Map, Value};
+
+use super::pedidos::separar_modo;
+use super::{Acao, Saida};
+use crate::cadastros::mascarar;
+use crate::config::{aplicar_emitente, Config, Emitente};
+use crate::erro::Erro;
+use crate::limites::centavos_do_texto as centavos;
+use crate::nfce;
+use crate::nfe;
+use crate::notas::nfe::NotasNfe;
+use crate::notas::Notas;
+use crate::nucleo;
+
+/// O que a previa devolve: o que se mostra e o valor para os limites.
+#[derive(Debug)]
+pub struct Previa {
+    /// A previa, em palavras de quem nao e' contador.
+    pub corpo: Value,
+    /// O valor da nota em centavos, quando e' um documento novo.
+    pub valor: Option<i128>,
+    /// O ambiente em texto.
+    pub ambiente: String,
+}
+
+/// A configuracao e a pasta de um documento do modelo 55 ou 65.
+#[derive(Clone, Copy)]
+pub struct Documento<'a> {
+    /// A configuracao vista por esse documento.
+    pub config: &'a Config,
+    /// A pasta (`nfe/` ou `nfce/`) dele, se ha pasta de notas.
+    pub notas: Option<&'a NotasNfe>,
+}
+
+/// De onde a previa tira o que precisa: tudo emprestado de quem executa.
+#[derive(Clone, Copy)]
+pub struct Fontes<'a> {
+    /// O `[emitente]`: completa o pedido da NFS-e.
+    pub emitente: &'a Emitente,
+    /// A pasta de notas da NFS-e (so' para o proximo numero da DPS).
+    pub notas: Option<&'a Notas>,
+    /// Folga do relogio, em segundos, para o `dhEmi`.
+    pub folga_relogio: u32,
+    /// O ambiente do emissor da NFS-e: 1 producao, 2 producao restrita.
+    pub ambiente_nfse: u8,
+    /// A NF-e (modelo 55).
+    pub nfe: Documento<'a>,
+    /// A NFC-e (modelo 65).
+    pub nfce: Documento<'a>,
+}
+
+/// `producao: vale de verdade` ou `producao restrita: teste`.
+#[must_use]
+pub fn ambiente_em_palavras(producao: bool) -> String {
+    if producao {
+        "producao: vale de verdade".into()
+    } else {
+        "producao restrita: teste".into()
+    }
+}
+
+fn texto<'a>(v: &'a Value, caminho: &[&str]) -> &'a str {
+    caminho
+        .iter()
+        .try_fold(v, |acc, k| acc.get(k))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+}
+
+fn pessoa(nome: &str, documento: &str) -> Value {
+    json!({"nome": nome, "documento": mascarar(documento)})
+}
+
+fn em_producao(d: Documento<'_>) -> bool {
+    d.config.nfe.ambiente.eq_ignore_ascii_case("producao")
+}
+
+/// Confere o pedido da NF-e ou da NFC-e (regras do MOC e das NT) sem rede e sem gastar numero. A recusa vai dentro do
+/// JSON, com `ok: false`, e o erro vem em [`Saida::erro`].
+#[must_use]
+pub fn conferir_documento(d: Documento<'_>, pedido: Value, estrito: bool) -> Saida {
+    let r = nfe::montar_pedido(d.config, d.notas, pedido, estrito);
+    Saida {
+        corpo: nfe::conferencia_json(&r),
+        erro: r.err(),
+    }
+}
+
+const SEM_PASTA: &str =
+    "sem pasta de notas: configure [notas].pasta no arquivo ou RUSTNF_NOTAS_PASTA";
+
+/// As NF-e que seguem sem resultado (pendentes e em EPEC), sem rede.
+///
+/// # Errors
+///
+/// [`Erro::Uso`] sem pasta de notas.
+pub fn pendentes_nfe(notas: Option<&NotasNfe>) -> Result<Value, Erro> {
+    let notas = notas.ok_or_else(|| Erro::Uso(SEM_PASTA.into()))?;
+    Ok(json!({"notas": nfe::pendentes_json(&notas.a_resolver()?)?}))
+}
+
+/// O JSON da lista de pendentes da NFC-e: as notas, se o caixa pode fechar (nada pendente) e o aviso do que fazer e ate
+/// quando.
+#[must_use]
+pub fn resumo_das_pendentes_nfce(lista: &[nfce::Pendente]) -> Value {
+    json!({
+        "notas": lista.iter().map(nfce::Pendente::para_json).collect::<Vec<_>>(),
+        "pode_fechar_caixa": lista.is_empty(),
+        "aviso": nfce::aviso_de_fechamento(lista),
+    })
+}
+
+/// As NFC-e que ainda dependem da SEFAZ, sem rede.
+///
+/// # Errors
+///
+/// [`Erro::Uso`] sem pasta de notas.
+pub fn pendentes_nfce(notas: Option<&NotasNfe>) -> Result<Value, Erro> {
+    let notas = notas.ok_or_else(|| Erro::Uso(SEM_PASTA.into()))?;
+    Ok(resumo_das_pendentes_nfce(&nfce::listar_pendentes_agora(
+        notas,
+    )?))
+}
+
+/// A previa do pedido `acao` com os `args` guardados.
+///
+/// # Errors
+///
+/// A recusa da conferencia, como na emissao direta.
+pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
+    match acao {
+        Acao::EmitirNfse => da_nfse(args, f),
+        Acao::EmitirNfe | Acao::EpecNfe => {
+            let pedido = args["pedido"].clone();
+            let estrito = args["estrito"].as_bool().unwrap_or(true);
+            let s = conferir_documento(f.nfe, pedido.clone(), estrito);
+            da_nfe(acao, &s, &pedido, em_producao(f.nfe))
+        }
+        Acao::EmitirNfce => {
+            let (mut pedido, _modo) = separar_modo(args["pedido"].clone())?;
+            if let Some(o) = pedido.as_object_mut() {
+                o.entry("modelo").or_insert(json!(65));
+            }
+            let estrito = args["estrito"].as_bool().unwrap_or(true);
+            let s = conferir_documento(f.nfce, pedido.clone(), estrito);
+            da_nfe(acao, &s, &pedido, em_producao(f.nfce))
+        }
+        Acao::CancelarNfse | Acao::CancelarNfe | Acao::CancelarNfce => Ok(simples(
+            acao,
+            "cancelamento",
+            args,
+            &["chave", "motivo", "justificativa"],
+            f,
+        )),
+        Acao::RegistrarEvento => Ok(simples(
+            acao,
+            "evento do contribuinte",
+            args,
+            &["chave", "tipo", "motivo", "justificativa"],
+            f,
+        )),
+        Acao::CorrigirNfe => Ok(simples(
+            acao,
+            "carta de correcao da NF-e",
+            args,
+            &["chave", "texto"],
+            f,
+        )),
+        Acao::InutilizarNfe => Ok(simples(
+            acao,
+            "inutilizacao de numeracao da NF-e",
+            args,
+            &["serie", "inicio", "fim", "justificativa"],
+            f,
+        )),
+        Acao::ManifestarRecebida => Ok(simples(
+            acao,
+            "manifestacao do destinatario",
+            args,
+            &["chave", "tipo", "justificativa"],
+            f,
+        )),
+        Acao::BaixarComCiencia => Ok(simples(
+            acao,
+            "ciencia da operacao (evento 210210) e baixa da NF-e recebida",
+            args,
+            &["chave", "ciencia"],
+            f,
+        )),
+        Acao::RetomarNfe => Ok(Previa {
+            corpo: json!({
+                "documento": "retomada das NF-e pendentes",
+                "pendentes": pendentes_nfe(f.nfe.notas).unwrap_or(Value::Null),
+                "aviso": "reenvia a SEFAZ as notas que ficaram sem resposta",
+            }),
+            valor: None,
+            ambiente: ambiente_em_palavras(em_producao(f.nfe)),
+        }),
+        Acao::RetomarNfce => Ok(Previa {
+            corpo: json!({
+                "documento": "retomada das NFC-e pendentes",
+                "pendentes": pendentes_nfce(f.nfce.notas).unwrap_or(Value::Null),
+                "aviso": "reenvia a SEFAZ as notas que ficaram sem resposta",
+            }),
+            valor: None,
+            ambiente: ambiente_em_palavras(em_producao(f.nfce)),
+        }),
+    }
+}
+
+fn simples(acao: Acao, o_que: &str, args: &Value, campos: &[&str], f: &Fontes<'_>) -> Previa {
+    let producao = match acao {
+        Acao::CancelarNfe
+        | Acao::CorrigirNfe
+        | Acao::InutilizarNfe
+        | Acao::ManifestarRecebida
+        | Acao::BaixarComCiencia => em_producao(f.nfe),
+        Acao::CancelarNfce => em_producao(f.nfce),
+        _ => f.ambiente_nfse == 1,
+    };
+    let mut corpo = Map::new();
+    corpo.insert("documento".into(), json!(o_que));
+    for c in campos {
+        if let Some(v) = args.get(c) {
+            corpo.insert((*c).into(), v.clone());
+        }
+    }
+    Previa {
+        corpo: Value::Object(corpo),
+        valor: None,
+        ambiente: ambiente_em_palavras(producao),
+    }
+}
+
+fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
+    let ambiente = f.ambiente_nfse;
+    let mut pedido = args.clone();
+    aplicar_emitente(&mut pedido, f.emitente);
+    let sem_numero = pedido
+        .get("numero")
+        .is_none_or(|n| n.is_null() || n.as_str().is_some_and(|s| s.trim().is_empty()));
+    if sem_numero {
+        // so' para a conferencia; o numero verdadeiro sai na confirmacao
+        let serie = match pedido.get("serie") {
+            Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
+            Some(Value::Number(n)) => n.to_string(),
+            _ => "1".to_string(),
+        };
+        let n = f
+            .notas
+            .and_then(|n| n.proximo_numero(&serie).ok())
+            .unwrap_or(1);
+        pedido["numero"] = json!(n);
+    }
+    let mut dps: Dps = serde_json::from_value(pedido)?;
+    nucleo::preparar_emissao(&mut dps, ambiente, f.folga_relogio);
+    nucleo::conferir_dps(&dps)?;
+    let municipal = &dps.valores.municipal;
+    let mut iss = json!({
+        "tributacao": municipal.tributacao,
+        "retencao": municipal.retencao,
+    });
+    if let Some(a) = &municipal.aliquota {
+        iss["aliquota_percentual"] = json!(a.as_str());
+    }
+    let mut tributos = json!({"iss": iss});
+    if let Some(i) = &dps.ibscbs {
+        tributos["ibs_cbs"] =
+            json!({"cst": i.cst, "classificacao": i.cclass_trib, "operacao": i.cind_op});
+    }
+    let servico = &dps.servico;
+    let mut valores = json!({"servico": dps.valores.servico.as_str()});
+    if let Some(d) = &dps.valores.desconto_incondicionado {
+        valores["desconto_incondicionado"] = json!(d.as_str());
+    }
+    if let Some(d) = &dps.valores.desconto_condicionado {
+        valores["desconto_condicionado"] = json!(d.as_str());
+    }
+    let corpo = json!({
+        "documento": "NFS-e (nota fiscal de servico)",
+        "emitente": pessoa(&dps.prestador.pessoa.nome, &dps.prestador.pessoa.documento),
+        "cliente": dps.tomador.as_ref().map_or(Value::Null, |t| pessoa(&t.nome, &t.documento)),
+        "servico": {
+            "descricao": servico.descricao,
+            "codigo_tributacao_nacional": servico.ctribnac.as_str(),
+        },
+        "valores": valores,
+        "valor_total": dps.valores.servico.as_str(),
+        "tributos": tributos,
+    });
+    Ok(Previa {
+        valor: centavos(dps.valores.servico.as_str()),
+        corpo,
+        ambiente: ambiente_em_palavras(ambiente == 1),
+    })
+}
+
+fn da_nfe(acao: Acao, s: &Saida, pedido: &Value, producao: bool) -> Result<Previa, Erro> {
+    if let Some(e) = &s.erro {
+        return Err(e.clone());
+    }
+    let nome = if acao == Acao::EmitirNfce {
+        "NFC-e (nota ao consumidor)"
+    } else if acao == Acao::EpecNfe {
+        "NF-e em contingencia EPEC"
+    } else {
+        "NF-e (modelo 55)"
+    };
+    let itens: Vec<Value> = pedido["itens"]
+        .as_array()
+        .map(|l| {
+            l.iter()
+                .map(|i| {
+                    json!({
+                        "descricao": texto(i, &["descricao"]),
+                        "quantidade": i.get("quantidade").cloned().unwrap_or(Value::Null),
+                        "valor_unitario": i.get("valor_unitario").cloned().unwrap_or(Value::Null),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let total = texto(&s.corpo, &["totais", "vNF"]);
+    let corpo = json!({
+        "documento": nome,
+        "emitente": pessoa(texto(pedido, &["emit", "nome"]), texto(pedido, &["emit", "documento"])),
+        "cliente": if pedido.get("dest").is_some_and(Value::is_object) {
+            pessoa(texto(pedido, &["dest", "nome"]), texto(pedido, &["dest", "documento"]))
+        } else {
+            Value::Null
+        },
+        "itens": itens,
+        "valor_total": total,
+        "tributos": s.corpo.get("totais").cloned().unwrap_or(Value::Null),
+        "avisos": s.corpo.get("avisos").cloned().unwrap_or_else(|| json!([])),
+    });
+    Ok(Previa {
+        corpo,
+        valor: centavos(total),
+        ambiente: ambiente_em_palavras(producao),
+    })
+}

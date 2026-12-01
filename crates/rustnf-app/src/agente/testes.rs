@@ -1,0 +1,351 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A confirmacao e a recusa com um `Motor` falso: nada de rede, nem de cofre, nem de pasta do usuario.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use chrono::Utc;
+use serde_json::{json, Value};
+
+use super::*;
+use crate::aguardando::{Armazem, Estado};
+use crate::config::{Config, Emitente};
+use crate::erro::Erro;
+use crate::limites::Limites;
+use crate::nfce::Modo;
+use crate::nucleo::{PedidoCancelamento, PedidoEvento};
+use crate::testes_comuns::PastaTemporaria;
+use crate::trilha::{Face, Solicitante, Trilha};
+
+/// Um motor que conta quantas vezes a Sefin foi chamada.
+struct Falso {
+    raiz: PathBuf,
+    limites: Limites,
+    config: Config,
+    emitente: Emitente,
+    envios: AtomicUsize,
+}
+
+impl Falso {
+    fn novo(raiz: &Path, limites: Limites) -> Self {
+        Self {
+            raiz: raiz.to_path_buf(),
+            limites,
+            config: Config::default(),
+            emitente: Emitente::default(),
+            envios: AtomicUsize::new(0),
+        }
+    }
+
+    fn envios(&self) -> usize {
+        self.envios.load(Ordering::SeqCst)
+    }
+}
+
+impl Motor for Falso {
+    fn raiz(&self) -> Option<&Path> {
+        Some(&self.raiz)
+    }
+    fn limites(&self) -> &Limites {
+        &self.limites
+    }
+    fn validade_horas(&self) -> u32 {
+        24
+    }
+    fn pronto(&self) -> Result<(), Erro> {
+        Ok(())
+    }
+    fn fontes(&self) -> Result<Fontes<'_>, Erro> {
+        let doc = Documento {
+            config: &self.config,
+            notas: None,
+        };
+        Ok(Fontes {
+            emitente: &self.emitente,
+            notas: None,
+            folga_relogio: 60,
+            ambiente_nfse: 2,
+            nfe: doc,
+            nfce: doc,
+        })
+    }
+
+    async fn emitir_nfse(&self, _pedido: Value) -> Result<Value, Erro> {
+        self.envios.fetch_add(1, Ordering::SeqCst);
+        // a rede demora: quem chega na hora tem de ser barrado pelo pedido ja reservado
+        tokio::task::yield_now().await;
+        Ok(json!({"numero_nfse": "42", "chave": "CHAVE42"}))
+    }
+    async fn cancelar_nfse(&self, _p: &PedidoCancelamento) -> Result<Value, Erro> {
+        self.envios.fetch_add(1, Ordering::SeqCst);
+        Ok(json!({"chave": "CHAVE42"}))
+    }
+    async fn evento_nfse(&self, _p: &PedidoEvento) -> Result<Value, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn emitir_nfe(&self, _: Value, _: bool, _: bool) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn cancelar_nfe(&self, _: &PedidoCancelar) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn corrigir_nfe(&self, _: &PedidoCorrigir) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn inutilizar_nfe(&self, _: &PedidoInutilizar) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn retomar_nfe(&self) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn manifestar_recebida(&self, _: &PedidoManifestar) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn baixar_recebida(&self, _: &PedidoBaixar) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn emitir_nfce(&self, _: Value, _: bool, _: Modo) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn cancelar_nfce(&self, _: &PedidoCancelar) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+    async fn retomar_nfce(&self) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
+}
+
+fn pessoa() -> Quem {
+    Quem::janela(Solicitante::declarado("maria"))
+}
+
+fn dps() -> Value {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../rustnf/tests/casos/nfse_nacional.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    v["dps"][0]["entrada"].clone()
+}
+
+fn limite_de(texto: &str) -> Limites {
+    Limites::da_config(&crate::config::Limites {
+        valor_maximo_nota: texto.into(),
+        valor_maximo_dia: String::new(),
+        notas_maximo_dia: None,
+    })
+    .unwrap()
+}
+
+/// Guarda um pedido de emissao como o agente o guardaria.
+fn guardar_emissao(m: &Falso) -> String {
+    let args = dps();
+    let p = previa_do_pedido(m, Acao::EmitirNfse, &args).unwrap();
+    let agente = Quem {
+        face: Face::Mcp,
+        perfil: "preparar",
+        solicitante: Solicitante::declarado("assistente"),
+        acima_do_limite: false,
+        transporte: Some("stdio"),
+    };
+    guardar(m, &agente, Acao::EmitirNfse, args, p).unwrap().0.id
+}
+
+fn linhas(raiz: &Path) -> Vec<Value> {
+    Trilha::abrir(raiz).ler(None, Utc::now()).unwrap()
+}
+
+fn texto<'a>(l: &'a Value, campo: &str) -> &'a str {
+    l.get(campo).and_then(Value::as_str).unwrap_or("")
+}
+
+fn estado(raiz: &Path, id: &str) -> Estado {
+    Armazem::abrir(raiz).ler(id, Utc::now()).unwrap().0.estado
+}
+
+#[tokio::test]
+async fn duas_confirmacoes_em_seguida_enviam_uma_vez() {
+    let p = PastaTemporaria::nova("agente-2x");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    let (a, s) = confirmar(&m, &pessoa(), &id).await.unwrap();
+    assert_eq!(a.estado, Estado::Confirmado);
+    assert!(s.erro.is_none());
+    assert_eq!(a.documento.as_deref(), Some("CHAVE42"));
+    let e = confirmar(&m, &pessoa(), &id).await.unwrap_err();
+    assert!(e.to_string().contains("ja foi confirmado"), "{e}");
+    assert_eq!(m.envios(), 1);
+}
+
+#[tokio::test]
+async fn duas_confirmacoes_ao_mesmo_tempo_enviam_uma_vez() {
+    let p = PastaTemporaria::nova("agente-par");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    let (q1, q2) = (pessoa(), pessoa());
+    let (a, b) = tokio::join!(confirmar(&m, &q1, &id), confirmar(&m, &q2, &id));
+    assert_eq!([a.is_ok(), b.is_ok()].iter().filter(|x| **x).count(), 1);
+    assert_eq!(m.envios(), 1);
+}
+
+#[test]
+fn duas_confirmacoes_em_threads_diferentes_enviam_uma_vez() {
+    let p = PastaTemporaria::nova("agente-thr");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    let certos: usize = std::thread::scope(|s| {
+        let tarefas: Vec<_> = (0..2)
+            .map(|_| {
+                s.spawn(|| {
+                    tokio::runtime::Builder::new_current_thread()
+                        .build()
+                        .unwrap()
+                        .block_on(confirmar(&m, &pessoa(), &id))
+                        .is_ok()
+                })
+            })
+            .collect();
+        tarefas
+            .into_iter()
+            .map(|t| usize::from(t.join().unwrap()))
+            .sum()
+    });
+    assert_eq!(certos, 1);
+    assert_eq!(m.envios(), 1);
+}
+
+#[tokio::test]
+async fn pedido_recusado_expirado_ou_inexistente_nao_se_confirma() {
+    let p = PastaTemporaria::nova("agente-nao");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    recusar(&m, &pessoa(), &id, "nao era para emitir").unwrap();
+    let e = confirmar(&m, &pessoa(), &id).await.unwrap_err();
+    assert!(e.to_string().contains("recusado"), "{e}");
+
+    // expirado: o relogio do pedido ja passou
+    let outro = guardar_emissao(&m);
+    let z = Armazem::abrir(p.caminho());
+    let arquivo = p.caminho().join("aguardando").join(format!("{outro}.json"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+    v["valido_ate"] = json!("2020-01-01T00:00:00Z");
+    std::fs::write(&arquivo, serde_json::to_vec(&v).unwrap()).unwrap();
+    let e = confirmar(&m, &pessoa(), &outro).await.unwrap_err();
+    assert!(e.to_string().contains("expirou"), "{e}");
+    assert_eq!(
+        z.ler(&outro, Utc::now()).unwrap().0.estado,
+        Estado::Expirado
+    );
+
+    let e = confirmar(&m, &pessoa(), "0123456789abcdef")
+        .await
+        .unwrap_err();
+    assert!(matches!(e, Erro::NaoEncontrada(_)), "{e}");
+    assert_eq!(m.envios(), 0);
+}
+
+#[tokio::test]
+async fn limite_estourado_recusa_e_vai_ao_registro() {
+    let p = PastaTemporaria::nova("agente-lim");
+    let m = Falso::novo(p.caminho(), limite_de("0,50"));
+    let id = guardar_emissao_sem_limite(p.caminho());
+    let e = confirmar(&m, &pessoa(), &id).await.unwrap_err();
+    assert!(e.to_string().contains("limite de valor por nota"), "{e}");
+    assert_eq!(m.envios(), 0);
+    assert_eq!(estado(p.caminho(), &id), Estado::Aguardando);
+    let fim = linhas(p.caminho())
+        .into_iter()
+        .rfind(|l| texto(l, "acao") == "confirmar_aguardando")
+        .unwrap();
+    assert_eq!(texto(&fim, "resultado"), "recusado");
+    assert_eq!(texto(&fim, "codigo"), "limite");
+    assert_eq!(texto(&fim, "face"), "janela");
+}
+
+/// Guarda o pedido com um motor sem limite (o pedido nasce antes de o limite apertar).
+fn guardar_emissao_sem_limite(raiz: &Path) -> String {
+    guardar_emissao(&Falso::novo(raiz, Limites::default()))
+}
+
+#[tokio::test]
+async fn acima_do_limite_confirma_e_deixa_a_marca_no_registro() {
+    let p = PastaTemporaria::nova("agente-acima");
+    let m = Falso::novo(p.caminho(), limite_de("0,50"));
+    let id = guardar_emissao_sem_limite(p.caminho());
+    let mut quem = pessoa();
+    quem.acima_do_limite = true;
+    let (a, _) = confirmar(&m, &quem, &id).await.unwrap();
+    assert_eq!(a.estado, Estado::Confirmado);
+    assert_eq!(m.envios(), 1);
+    let todas = linhas(p.caminho());
+    let marca = todas
+        .iter()
+        .find(|l| texto(l, "acao") == "acima_do_limite")
+        .unwrap();
+    assert_eq!(texto(marca, "alvo"), id);
+    assert_eq!(texto(marca, "face"), "janela");
+    let ordem: Vec<&str> = todas.iter().map(|l| texto(l, "acao")).collect();
+    let ia = ordem.iter().position(|a| *a == "acima_do_limite").unwrap();
+    let ic = ordem
+        .iter()
+        .position(|a| *a == "confirmar_aguardando")
+        .unwrap();
+    assert!(ia < ic, "a marca vem antes de executar: {ordem:?}");
+}
+
+#[tokio::test]
+async fn recusa_guarda_o_motivo_e_deixa_duas_linhas_no_registro() {
+    let p = PastaTemporaria::nova("agente-rec");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&m);
+    let a = recusar(&m, &pessoa(), &id, "valor errado").unwrap();
+    assert_eq!(a.estado, Estado::Recusado);
+    assert_eq!(a.motivo.as_deref(), Some("valor errado"));
+    assert_eq!(a.decidido_por.as_deref(), Some("maria"));
+    let mias: Vec<Value> = linhas(p.caminho())
+        .into_iter()
+        .filter(|l| texto(l, "acao") == "recusar_aguardando")
+        .collect();
+    assert_eq!(mias.len(), 2);
+    assert_eq!(texto(&mias[0], "fase"), "pedido");
+    assert_eq!(texto(&mias[1], "resultado"), "ok");
+    // recusar de novo: ja nao esta aguardando
+    let e = recusar(&m, &pessoa(), &id, "outra vez").unwrap_err();
+    assert!(e.to_string().contains("nao esta mais aguardando"), "{e}");
+    assert_eq!(m.envios(), 0);
+}
+
+#[tokio::test]
+async fn erro_da_execucao_fecha_o_pedido_como_falhou() {
+    let p = PastaTemporaria::nova("agente-falha");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    // uma acao que o motor falso nao sabe fazer
+    let a = Armazem::abrir(p.caminho())
+        .criar(
+            crate::aguardando::Novo {
+                acao: "retomar_pendentes_nfe".into(),
+                argumentos: json!({}),
+                ambiente: "producao restrita: teste".into(),
+                previa: json!({}),
+                pediu: crate::aguardando::Origem {
+                    face: "mcp".into(),
+                    perfil: "preparar".into(),
+                    solicitante: String::new(),
+                },
+            },
+            24,
+            Utc::now(),
+        )
+        .unwrap();
+    assert!(confirmar(&m, &pessoa(), &a.id).await.is_err());
+    assert_eq!(estado(p.caminho(), &a.id), Estado::Falhou);
+}
+
+#[test]
+fn quem_da_janela_e_a_face_janela_com_perfil_local() {
+    let q = pessoa();
+    let l = q.linha("confirmar_aguardando");
+    assert_eq!((l.face, l.perfil.as_str()), (Face::Janela, "local"));
+    assert_eq!(l.face.texto(), "janela");
+}

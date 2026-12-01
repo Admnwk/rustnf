@@ -42,9 +42,10 @@ use serde_json::{json, Value};
 
 pub use aguardando::resumo as resumo_do_pedido;
 pub use auth::Token;
-pub use efeito::{corpo_do_pedido, Acao, Efeito};
+pub use efeito::Efeito;
 pub use nfce::ServidorNfce;
 pub use nfe::ServidorNfe;
+pub use rustnf_app::agente::{corpo_do_pedido, Acao};
 
 use crate::acesso::{solicitante_dos, Classe, Contexto, Perfil, Tokens};
 use crate::emissao::Emissor;

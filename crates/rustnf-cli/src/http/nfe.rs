@@ -11,11 +11,14 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte, TransporteHttps};
+use rustnf_app::agente::previa::{self, Documento};
+use rustnf_app::agente::{self, documentos};
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
-use serde::Deserialize;
 use serde_json::{json, Value};
+
+pub use rustnf_app::agente::{PedidoCancelar, PedidoCorrigir, PedidoInutilizar, Saida};
 
 use crate::erro::Erro;
 
@@ -55,16 +58,6 @@ pub(super) fn cliente_real(
     let transporte = TransporteHttps::novo(certificado, ca.as_deref(), sefaz.timeout)
         .map_err(|_| Erro::recusa("certificado", "o certificado nao serve para TLS"))?;
     Ok(ClienteSefaz::com_transporte(sefaz, dinamico(transporte))?)
-}
-
-/// O que uma acao da NF-e devolveu: o JSON completo e, se a nota nao ficou como o pedido queria, o erro (recusa de regra
-/// ou falha de rede) com a frase da SEFAZ.
-#[derive(Debug)]
-pub struct Saida {
-    /// O resultado em JSON (chave, cStat, protocolo, situacao na pasta...).
-    pub corpo: Value,
-    /// O erro do resultado; `None` = deu certo.
-    pub erro: Option<Erro>,
 }
 
 struct Motor {
@@ -159,11 +152,14 @@ impl ServidorNfe {
     /// `ok: false`, e o erro vem em [`Saida::erro`].
     #[must_use]
     pub fn conferir(&self, pedido: Value, estrito: bool) -> Saida {
-        let r = nfe::montar_pedido(&self.config, self.notas.as_ref(), pedido, estrito);
-        Saida {
-            corpo: nfe::conferencia_json(&r),
-            erro: r.err(),
-        }
+        previa::conferir_documento(
+            Documento {
+                config: &self.config,
+                notas: self.notas.as_ref(),
+            },
+            pedido,
+            estrito,
+        )
     }
 
     /// Monta o XML da NF-e. Nunca assina (a assinatura e' da emissao, que tem o certificado): serve com ou sem certificado.
@@ -214,20 +210,7 @@ impl ServidorNfe {
     pub async fn emitir(&self, pedido: Value, estrito: bool, epec: bool) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        if epec {
-            let mut pedido = pedido;
-            let substitui = nfe::separar_substitui(&mut pedido)?;
-            let r = nfe::epec_substituindo(&ctx, pedido, estrito, substitui.as_deref()).await?;
-            return Ok(Saida {
-                corpo: r.para_json(),
-                erro: r.erro(),
-            });
-        }
-        let e = nfe::emitir(&ctx, pedido, estrito).await?;
-        Ok(Saida {
-            corpo: e.para_json(),
-            erro: e.erro(),
-        })
+        documentos::emitir_nfe(&ctx, pedido, estrito, epec).await
     }
 
     /// Consulta a NF-e pela chave e atualiza a pasta.
@@ -249,12 +232,7 @@ impl ServidorNfe {
     ///
     /// Os de [`nfe::cancelar`].
     pub async fn cancelar(&self, p: &PedidoCancelar) -> Result<Saida, Erro> {
-        let ctx = self.contexto()?;
-        let r = nfe::cancelar(&ctx, &p.chave, &p.justificativa, p.protocolo.as_deref()).await?;
-        Ok(Saida {
-            corpo: r.para_json(),
-            erro: r.erro(),
-        })
+        documentos::cancelar_nfe(&self.contexto()?, p).await
     }
 
     /// Registra a carta de correcao (evento 110110).
@@ -263,12 +241,7 @@ impl ServidorNfe {
     ///
     /// Os de [`nfe::corrigir`].
     pub async fn corrigir(&self, p: &PedidoCorrigir) -> Result<Saida, Erro> {
-        let ctx = self.contexto()?;
-        let r = nfe::corrigir(&ctx, &p.chave, &p.texto, p.sequencia).await?;
-        Ok(Saida {
-            corpo: r.para_json(),
-            erro: r.erro(),
-        })
+        documentos::corrigir_nfe(&self.contexto()?, p).await
     }
 
     /// Inutiliza uma faixa de numeros.
@@ -279,12 +252,7 @@ impl ServidorNfe {
     pub async fn inutilizar(&self, p: &PedidoInutilizar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        let r =
-            nfe::inutilizar(&ctx, p.serie.as_deref(), p.inicio, p.fim, &p.justificativa).await?;
-        Ok(Saida {
-            corpo: r.para_json(),
-            erro: r.erro(),
-        })
+        documentos::inutilizar_nfe(&ctx, p).await
     }
 
     /// O estado do servico da SEFAZ (ou da SVC).
@@ -309,13 +277,7 @@ impl ServidorNfe {
     ///
     /// [`Erro::Uso`] sem pasta de notas.
     pub fn pendentes(&self) -> Result<Value, Erro> {
-        let notas = self.notas.as_ref().ok_or_else(|| {
-            Erro::Uso(
-                "sem pasta de notas: configure [notas].pasta no arquivo ou RUSTNF_NOTAS_PASTA"
-                    .into(),
-            )
-        })?;
-        Ok(json!({"notas": nfe::pendentes_json(&notas.a_resolver()?)?}))
+        agente::previa::pendentes_nfe(self.notas.as_ref())
     }
 
     /// Retoma as notas pendentes: consulta a SEFAZ pela MESMA chave, nunca gera outra nota.
@@ -326,68 +288,10 @@ impl ServidorNfe {
     pub async fn retomar(&self) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        let feitos = nfe::retomar(&ctx).await?;
-        Ok(Saida {
-            corpo: json!({"notas": feitos.iter().map(nfe::Retomada::para_json).collect::<Vec<_>>()}),
-            erro: nfe::erro_da_retomada(&feitos),
-        })
-    }
-}
-
-impl Saida {
-    /// O corpo para a resposta: o resultado e, se houver erro, o envelope `erro` junto, para a pessoa ver a chave e o
-    /// cStat mesmo quando a nota nao foi autorizada.
-    #[must_use]
-    pub fn corpo_com_erro(&self) -> Value {
-        let mut v = self.corpo.clone();
-        if let Some(e) = &self.erro {
-            v["erro"] = e.envelope()["erro"].clone();
-        }
-        v
+        documentos::retomar_nfe(&ctx).await
     }
 }
 
 /// O que falta para a NF-e falar com a SEFAZ quando `[nfe].uf` esta vazia.
 const SEM_UF: &str =
     "informe a UF do emitente em [nfe].uf do arquivo de configuracao (e [notas].pasta para numerar e guardar as notas)";
-
-/// `cancelar_nfe` / `POST /nfe/cancelar`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PedidoCancelar {
-    /// Chave de acesso (44 posicoes).
-    pub chave: String,
-    /// Justificativa (15 a 255 caracteres).
-    pub justificativa: String,
-    /// Protocolo de autorizacao, se a nota nao esta na pasta.
-    #[serde(default)]
-    pub protocolo: Option<String>,
-}
-
-/// `corrigir_nfe` / `POST /nfe/corrigir`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PedidoCorrigir {
-    /// Chave de acesso.
-    pub chave: String,
-    /// O texto da correcao (15 a 1000 caracteres).
-    pub texto: String,
-    /// Sequencia do evento; sem ela a pasta numera.
-    #[serde(default)]
-    pub sequencia: Option<u32>,
-}
-
-/// `inutilizar_nfe` / `POST /nfe/inutilizar`.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PedidoInutilizar {
-    /// Serie; sem ela vale `[nfe].serie`.
-    #[serde(default)]
-    pub serie: Option<String>,
-    /// Primeiro numero da faixa.
-    pub inicio: u64,
-    /// Ultimo numero da faixa.
-    pub fim: u64,
-    /// Justificativa (15 a 255 caracteres).
-    pub justificativa: String,
-}

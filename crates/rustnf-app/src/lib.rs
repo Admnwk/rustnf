@@ -20,6 +20,7 @@
 //!   na pasta `recebidas` da pasta de notas ([`notas::recebidas`]);
 //! * [`cadastros`] -- os cadastros de clientes e de servicos (`<pasta>/cadastros/`), para pedir a nota por apelido e codigo;
 //! * [`atualizacao`] -- a situacao das notas da pasta conferida contra a Sefin, em lote;
+//! * [`agente`] -- o agente de IA com confirmacao humana: acoes, previa, limites, confirmar e recusar (o que a linha de comando, o servidor e a janela compartilham);
 //! * [`aguardando`] -- os pedidos de agente que esperam a confirmacao de uma pessoa (`<pasta>/aguardando/`);
 //! * [`limites`] -- os tetos de valor e de quantidade do `[limites]`;
 //! * [`trilha`] -- o registro de quem pediu o que (`<pasta>/trilha/AAAA-MM.jsonl`);
@@ -28,6 +29,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod agente;
 pub mod aguardando;
 pub mod atomico;
 pub mod atualizacao;

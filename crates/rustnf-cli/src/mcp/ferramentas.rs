@@ -294,7 +294,7 @@ async fn efeito(
         Acao::EmitirNfce => {
             usados = estado.cliente_da_nfe(autenticado, &mut args, 65)?;
             crate::http::nfce::recusar_csc(&args)?;
-            crate::http::nfce::separar_modo(args.clone())?;
+            rustnf_app::agente::separar_modo(args.clone())?;
             args = json!({"pedido": args, "estrito": true});
         }
         Acao::RetomarNfe | Acao::RetomarNfce

@@ -1,0 +1,353 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Os passos de um pedido aguardando que nao dependem de transporte: guardar, listar, confirmar, recusar, conferir os
+//! limites e deixar cada passo no registro. HTTP, MCP, linha de comando e janela chamam estas funcoes; so' o
+//! [`Quem`] muda.
+//!
+//! A confirmacao: le o pedido (o vencido expira), confere os limites DE NOVO (outras notas podem ter saido), reserva
+//! o pedido como `executando` ANTES de chamar a rede, executa uma vez pelo [`executar`](super::executar) e fecha o
+//! pedido como `confirmado` ou `falhou`.
+
+use chrono::Utc;
+use serde_json::{json, Map, Value};
+
+use super::previa::{self, Previa};
+use super::{executar, Acao, Motor, Saida};
+use crate::aguardando::{Aguardando, Armazem, Estado, Novo, Origem, Reserva};
+use crate::erro::Erro;
+use crate::limites::{self, Consumo};
+use crate::trilha::{Desfecho, Face, Linha, Solicitante, Trilha};
+
+const FRASE: &str = "aguardando a confirmacao de uma pessoa";
+
+/// Quem esta pedindo ou decidindo, e por onde.
+#[derive(Debug, Clone)]
+pub struct Quem {
+    /// Por onde chegou.
+    pub face: Face,
+    /// `leitura`, `preparar`, `emitir` ou `local`; nunca o token.
+    pub perfil: &'static str,
+    /// Quem pediu, como declarado.
+    pub solicitante: Solicitante,
+    /// So' na confirmacao por quem esta na maquina (linha de comando e janela): a pessoa passa por cima dos limites.
+    pub acima_do_limite: bool,
+    /// So' na face `mcp`: `http` ou `stdio`.
+    pub transporte: Option<&'static str>,
+}
+
+impl Quem {
+    /// A pessoa diante da janela: perfil `local`, o usuario do sistema como solicitante declarado.
+    #[must_use]
+    pub fn janela(solicitante: Solicitante) -> Self {
+        Self {
+            face: Face::Janela,
+            perfil: "local",
+            solicitante,
+            acima_do_limite: false,
+            transporte: None,
+        }
+    }
+
+    /// A linha de intencao (fase `pedido`) de `acao`, agora.
+    #[must_use]
+    pub fn linha(&self, acao: &str) -> Linha {
+        Linha::pedido(Utc::now(), self.face, self.perfil, &self.solicitante, acao)
+            .com_transporte(self.transporte)
+    }
+}
+
+/// Em que se transforma um erro no registro: o desfecho e o codigo curto.
+#[must_use]
+pub fn codigo_do_erro(e: &Erro) -> (Desfecho, &'static str) {
+    match e {
+        Erro::Recusa { campo, .. } if campo == "limites" => (Desfecho::Recusado, "limite"),
+        Erro::Recusa { .. } | Erro::Entrada(_) | Erro::Uso(_) => (Desfecho::Recusado, "recusa"),
+        Erro::SemPermissao(_) | Erro::NaoAutorizado => (Desfecho::Recusado, "perfil"),
+        outro => (Desfecho::Erro, outro.codigo()),
+    }
+}
+
+/// Grava uma linha no registro. Sem pasta de notas nao ha registro (nada a gravar).
+///
+/// # Errors
+///
+/// [`Erro::Interno`] se nao der para gravar: quem chama NAO executa a acao.
+pub fn registrar<M: Motor>(m: &M, linha: &Linha) -> Result<(), Erro> {
+    match m.raiz() {
+        Some(raiz) => Trilha::abrir(raiz).registrar(linha),
+        None => Ok(()),
+    }
+}
+
+/// Como [`registrar`], para o desfecho (que nao desfaz nada se falhar).
+pub fn registrar_desfecho<M: Motor>(m: &M, linha: &Linha) {
+    if registrar(m, linha).is_err() {
+        eprintln!("rustnf: nao foi possivel gravar o desfecho no registro (trilha)");
+    }
+}
+
+fn armazem<M: Motor>(m: &M) -> Result<Armazem, Erro> {
+    m.raiz().map(Armazem::abrir).ok_or_else(|| {
+        Erro::Uso("preparar precisa da pasta de notas para guardar os pedidos".into())
+    })
+}
+
+/// O limite confere? `valor` em centavos.
+///
+/// # Errors
+///
+/// [`Erro::Recusa`] (campo `limites`) dizendo qual limite estoura.
+pub fn conferir_limites<M: Motor>(m: &M, valor: Option<i128>) -> Result<(), Erro> {
+    let (Some(valor), Some(raiz)) = (valor, m.raiz()) else {
+        return Ok(());
+    };
+    if !m.limites().ativo() {
+        return Ok(());
+    }
+    let ja = limites::consumo_do_dia(raiz, &limites::hoje())?;
+    m.limites().conferir(valor, ja)
+}
+
+/// Acrescenta a previa o que os limites dizem desta nota (so' com limite configurado).
+pub fn anotar_limites<M: Motor>(m: &M, previa: &mut Previa) {
+    let (Some(valor), Some(raiz)) = (previa.valor, m.raiz()) else {
+        return;
+    };
+    if !m.limites().ativo() {
+        return;
+    }
+    let ja: Consumo = limites::consumo_do_dia(raiz, &limites::hoje()).unwrap_or_default();
+    previa.corpo["limites"] = json!({
+        "ja_saiu_hoje": format!("R$ {}", limites::reais(ja.centavos)),
+        "notas_hoje": ja.notas,
+        "depois_desta_nota": format!("R$ {}", limites::reais(ja.centavos + valor)),
+        "esta_nota_cabe": true,
+    });
+}
+
+/// A previa do pedido, sem rede e sem gastar numero.
+///
+/// # Errors
+///
+/// A recusa da conferencia, como na emissao direta.
+pub fn previa_do_pedido<M: Motor>(m: &M, acao: Acao, args: &Value) -> Result<Previa, Erro> {
+    previa::montar(acao, args, &m.fontes()?)
+}
+
+/// Guarda o pedido aguardando e devolve o corpo que se mostra.
+///
+/// # Errors
+///
+/// [`Erro::Uso`] sem pasta de notas; [`Erro::Interno`] se nao der para gravar.
+pub fn guardar<M: Motor>(
+    m: &M,
+    quem: &Quem,
+    acao: Acao,
+    args: Value,
+    previa: Previa,
+) -> Result<(Aguardando, Value), Erro> {
+    let a = armazem(m)?.criar(
+        Novo {
+            acao: acao.nome().into(),
+            argumentos: args,
+            ambiente: previa.ambiente,
+            previa: previa.corpo,
+            pediu: Origem {
+                face: quem.face.texto().into(),
+                perfil: quem.perfil.into(),
+                solicitante: quem.solicitante.nome.clone(),
+            },
+        },
+        m.validade_horas(),
+        Utc::now(),
+    )?;
+    let corpo = corpo_do_pedido(&a);
+    Ok((a, corpo))
+}
+
+/// Os pedidos aguardando, do mais novo ao mais antigo (os vencidos viram `expirado` e vao ao registro).
+///
+/// # Errors
+///
+/// [`Erro::Uso`] sem pasta de notas.
+pub fn listar<M: Motor>(m: &M, quem: &Quem) -> Result<Vec<Aguardando>, Erro> {
+    let (todos, expirados) = armazem(m)?.listar(Utc::now())?;
+    registrar_expirados(m, quem, &expirados);
+    Ok(todos)
+}
+
+/// Um pedido aguardando.
+///
+/// # Errors
+///
+/// [`Erro::NaoEncontrada`] sem o pedido.
+pub fn mostrar<M: Motor>(m: &M, quem: &Quem, id: &str) -> Result<Aguardando, Erro> {
+    let (a, acabou) = armazem(m)?.ler(id, Utc::now())?;
+    if acabou {
+        registrar_expirados(m, quem, std::slice::from_ref(&a));
+    }
+    Ok(a)
+}
+
+fn registrar_expirados<M: Motor>(m: &M, quem: &Quem, expirados: &[Aguardando]) {
+    for a in expirados {
+        let l = quem.linha("expirar_aguardando").com_alvo(&a.id);
+        registrar_desfecho(m, &l.desfecho(Utc::now(), Desfecho::Ok, Some("expirado")));
+    }
+}
+
+/// Recusa um pedido aguardando (a pessoa decidiu que nao).
+///
+/// # Errors
+///
+/// Em palavras: ja decidido, expirado, sem pedido.
+pub fn recusar<M: Motor>(m: &M, quem: &Quem, id: &str, motivo: &str) -> Result<Aguardando, Erro> {
+    let linha = quem.linha("recusar_aguardando").com_alvo(id);
+    registrar(m, &linha)?;
+    let r = armazem(m)?.recusar(id, motivo, &quem.solicitante.nome, Utc::now());
+    let (d, c) = match &r {
+        Ok(_) => (Desfecho::Ok, None),
+        Err(e) => {
+            let (d, c) = codigo_do_erro(e);
+            (d, Some(c))
+        }
+    };
+    registrar_desfecho(m, &linha.desfecho(Utc::now(), d, c));
+    r
+}
+
+/// A pessoa confirma o pedido: confere os limites de novo (outras notas podem ter saido), grava `executando` ANTES
+/// de chamar a rede e executa o que ficou guardado pelo mesmo caminho da emissao direta, uma vez so'.
+///
+/// # Errors
+///
+/// Em palavras: expirado, recusado, ja confirmado, em andamento, limite; ou o erro da execucao.
+pub async fn confirmar<M: Motor>(
+    m: &M,
+    quem: &Quem,
+    id: &str,
+) -> Result<(Aguardando, Saida), Erro> {
+    let z = armazem(m)?;
+    let (a, acabou) = z.ler(id, Utc::now())?;
+    if acabou {
+        registrar_expirados(m, quem, std::slice::from_ref(&a));
+    }
+    let acao = Acao::de_nome(&a.acao).ok_or(Erro::Interno)?;
+    let mut linha = quem.linha("confirmar_aguardando").com_alvo(id);
+    if acao.emite_documento() && m.limites().ativo() && !a.estado.encerrado() {
+        let valor = previa_do_pedido(m, acao, &a.argumentos)?.valor;
+        if let Some(v) = valor {
+            linha = linha.com_valor(limites::reais(v));
+        }
+        if let Err(e) = conferir_limites(m, valor) {
+            if !quem.acima_do_limite {
+                registrar(m, &linha)?;
+                registrar_desfecho(
+                    m,
+                    &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("limite")),
+                );
+                return Err(e);
+            }
+            // a pessoa decidiu passar por cima: fica no registro
+            let por_cima = quem.linha("acima_do_limite").com_alvo(id);
+            registrar(m, &por_cima)?;
+        }
+    }
+    registrar(m, &linha)?;
+    let r = confirmar_reservado(m, &z, quem, id, acao).await;
+    let (d, c) = match &r {
+        Ok((_, s)) => s.erro.as_ref().map_or((Desfecho::Ok, None), |e| {
+            let (d, c) = codigo_do_erro(e);
+            (d, Some(c))
+        }),
+        Err(e) => {
+            let (d, c) = codigo_do_erro(e);
+            (d, Some(c))
+        }
+    };
+    registrar_desfecho(m, &linha.desfecho(Utc::now(), d, c));
+    r
+}
+
+async fn confirmar_reservado<M: Motor>(
+    m: &M,
+    z: &Armazem,
+    quem: &Quem,
+    id: &str,
+    acao: Acao,
+) -> Result<(Aguardando, Saida), Erro> {
+    // so' a emissao da NFS-e se repete sem risco: a Sefin devolve a nota que ja existe para o mesmo numero de DPS
+    let reserva = z.reservar(
+        id,
+        &quem.solicitante.nome,
+        acao == Acao::EmitirNfse,
+        Utc::now(),
+    )?;
+    let (Reserva::Nova(a) | Reserva::Repetida(a)) = reserva;
+    match executar(m, acao, a.argumentos.clone()).await {
+        Ok(saida) => match &saida.erro {
+            None => {
+                let documento = ["chave", "numero", "numero_nfse"]
+                    .iter()
+                    .find_map(|k| saida.corpo.get(k).and_then(Value::as_str))
+                    .map(str::to_string);
+                let a = z.concluir(id, saida.corpo.clone(), documento)?;
+                Ok((a, saida))
+            }
+            Some(e) => {
+                let a = z.falhar(id, &e.mensagem())?;
+                Ok((a, saida))
+            }
+        },
+        Err(e) => {
+            z.falhar(id, &e.mensagem())?;
+            Err(e)
+        }
+    }
+}
+
+fn objeto_de(v: &Value) -> Map<String, Value> {
+    v.as_object().cloned().unwrap_or_default()
+}
+
+/// O corpo de um pedido aguardando: a previa e o que a pessoa e o agente precisam saber.
+#[must_use]
+pub fn corpo_do_pedido(a: &Aguardando) -> Value {
+    let mut v = objeto_de(&a.previa);
+    v.insert("estado".into(), json!(a.estado.texto()));
+    let aguardando = a.estado == Estado::Aguardando;
+    v.insert(
+        "mensagem".into(),
+        json!(if aguardando { FRASE } else { a.estado.texto() }),
+    );
+    v.insert("id".into(), json!(a.id));
+    v.insert("acao".into(), json!(a.acao));
+    v.insert("ambiente".into(), json!(a.ambiente));
+    v.insert("criado_em".into(), json!(a.criado_em));
+    v.insert("valido_ate".into(), json!(a.valido_ate));
+    v.insert(
+        "pediu".into(),
+        json!({
+            "face": a.pediu.face,
+            "perfil": a.pediu.perfil,
+            "solicitante_declarado": a.pediu.solicitante,
+        }),
+    );
+    for (k, valor) in [
+        ("motivo", &a.motivo),
+        ("decidido_por", &a.decidido_por),
+        ("decidido_em", &a.decidido_em),
+        ("erro", &a.erro),
+        ("documento", &a.documento),
+    ] {
+        if let Some(t) = valor {
+            v.insert(k.into(), json!(t));
+        }
+    }
+    if let Some(r) = &a.resultado {
+        v.insert("resultado".into(), r.clone());
+    }
+    Value::Object(v)
+}

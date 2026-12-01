@@ -12,11 +12,13 @@
 use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::nfe::montagem::OpcoesQr;
 use rustnf::nfe::sefaz::ClienteSefaz;
+use rustnf_app::agente::previa::{self, Documento};
+use rustnf_app::agente::{self, documentos};
 use rustnf_app::config::Config;
-use rustnf_app::nfce::{self, danfce, Modo, Pendente};
+use rustnf_app::nfce::{danfce, Modo};
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::nfe::{cliente_real, PedidoCancelar, Saida, TransporteDin};
 use crate::erro::Erro;
@@ -42,9 +44,7 @@ pub struct ServidorNfce {
 const SEM_UF: &str =
     "informe a UF do emitente em [nfe].uf do arquivo de configuracao (a NFC-e usa o mesmo emitente, certificado e UF da NF-e; [notas].pasta guarda e numera as notas)";
 
-/// Pedido que traz o CSC por HTTP ou MCP: nunca.
-const CSC_SO_PELA_CLI: &str =
-    "o CSC nao se informa por HTTP nem MCP: guarde-o na maquina do servidor com `rustnf nfce csc guardar`";
+pub use rustnf_app::agente::documentos::recusar_csc;
 
 impl ServidorNfce {
     /// Sem emissao: so' o DANFC-e; as acoes que usam a SEFAZ respondem `motivo`.
@@ -132,15 +132,6 @@ impl ServidorNfce {
         .com_qr(m.qr.clone()))
     }
 
-    fn pasta(&self) -> Result<&NotasNfe, Erro> {
-        self.notas.as_ref().ok_or_else(|| {
-            Erro::Uso(
-                "sem pasta de notas: configure [notas].pasta no arquivo ou RUSTNF_NOTAS_PASTA"
-                    .into(),
-            )
-        })
-    }
-
     /// O DANFC-e do `nfeProc` (ou da NFe de contingencia off-line) em PDF de bobina ou, com `escpos`, em bytes ESC/POS. O que
     /// o pedido nao traz vem de `[nfce]`.
     ///
@@ -169,27 +160,26 @@ impl ServidorNfce {
     /// Confere o pedido da NFC-e (sem rede e sem gastar numero), como `ServidorNfe::conferir` faz com a NF-e.
     #[must_use]
     pub fn conferir(&self, pedido: Value, estrito: bool) -> Saida {
-        let r = nfe::montar_pedido(&self.config, self.notas.as_ref(), pedido, estrito);
-        Saida {
-            corpo: nfe::conferencia_json(&r),
-            erro: r.err(),
-        }
+        previa::conferir_documento(
+            Documento {
+                config: &self.config,
+                notas: self.notas.as_ref(),
+            },
+            pedido,
+            estrito,
+        )
     }
 
     /// Emite a NFC-e (normal ou em contingencia off-line). O pedido com campo de CSC e' recusado ANTES de tudo.
     ///
     /// # Errors
     ///
-    /// [`Erro::Recusa`] com CSC no pedido; os de [`nfce::emitir`].
+    /// [`Erro::Recusa`] com CSC no pedido; os de `rustnf_app::nfce::emitir`.
     pub async fn emitir(&self, pedido: Value, estrito: bool, modo: Modo) -> Result<Saida, Erro> {
         recusar_csc(&pedido)?;
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        let e = nfce::emitir(&ctx, pedido, estrito, modo).await?;
-        Ok(Saida {
-            corpo: e.para_json(),
-            erro: e.erro(),
-        })
+        documentos::emitir_nfce(&ctx, pedido, estrito, modo).await
     }
 
     /// Consulta a NFC-e pela chave e atualiza a pasta.
@@ -212,19 +202,7 @@ impl ServidorNfce {
     ///
     /// Os de [`nfe::cancelar`].
     pub async fn cancelar(&self, p: &PedidoCancelar) -> Result<Saida, Erro> {
-        let ctx = self.contexto()?;
-        let aviso = ctx
-            .notas
-            .and_then(|n| nfce::aviso_de_prazo(n, &p.chave, ctx.agora));
-        let r = nfe::cancelar(&ctx, &p.chave, &p.justificativa, p.protocolo.as_deref()).await?;
-        let mut corpo = r.para_json();
-        if let Some(a) = aviso {
-            corpo["aviso_prazo"] = json!(a);
-        }
-        Ok(Saida {
-            corpo,
-            erro: r.erro(),
-        })
+        documentos::cancelar_nfce(&self.contexto()?, p).await
     }
 
     /// O estado do servico de autorizacao da NFC-e da UF (a NFC-e nao tem SVC).
@@ -247,7 +225,7 @@ impl ServidorNfce {
     ///
     /// [`Erro::Uso`] sem pasta de notas.
     pub fn pendentes(&self) -> Result<Value, Erro> {
-        Ok(resumo(&nfce::listar_pendentes_agora(self.pasta()?)?))
+        agente::previa::pendentes_nfce(self.notas.as_ref())
     }
 
     /// Retoma as pendentes (consulta a SEFAZ pela MESMA chave; transmite as off-line) e diz o que sobrou.
@@ -258,114 +236,6 @@ impl ServidorNfce {
     pub async fn retomar(&self) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
         let _vez = self.fila.lock().await;
-        let feitos = nfe::retomar(&ctx).await?;
-        let mut corpo = match ctx.notas {
-            Some(notas) => resumo(&nfce::listar_pendentes(notas, ctx.agora)?),
-            None => json!({"notas": [], "pode_fechar_caixa": true, "aviso": null}),
-        };
-        corpo["retomadas"] = json!(feitos
-            .iter()
-            .map(nfe::Retomada::para_json)
-            .collect::<Vec<_>>());
-        Ok(Saida {
-            corpo,
-            erro: nfe::erro_da_retomada(&feitos),
-        })
-    }
-}
-
-/// O JSON da lista de pendentes: as notas, se o caixa pode fechar (nada pendente) e o aviso do que fazer e ate quando.
-fn resumo(lista: &[Pendente]) -> Value {
-    json!({
-        "notas": lista.iter().map(Pendente::para_json).collect::<Vec<_>>(),
-        "pode_fechar_caixa": lista.is_empty(),
-        "aviso": nfce::aviso_de_fechamento(lista),
-    })
-}
-
-/// Tira do pedido `offline` e `offline_se_necessario` (que nao sao campos da nota) e diz o modo de emitir.
-///
-/// # Errors
-///
-/// [`Erro::Entrada`] se o pedido nao e' um objeto ou o campo nao e' booleano; [`Erro::Uso`] se os dois vem ligados.
-pub fn separar_modo(mut pedido: Value) -> Result<(Value, Modo), Erro> {
-    let Some(raiz) = pedido.as_object_mut() else {
-        return Err(Erro::Entrada(
-            "o pedido da NFC-e tem de ser um objeto JSON".into(),
-        ));
-    };
-    let mut ligado = |nome: &str| -> Result<bool, Erro> {
-        match raiz.remove(nome) {
-            None => Ok(false),
-            Some(Value::Bool(b)) => Ok(b),
-            Some(_) => Err(Erro::Entrada(format!("{nome}: use true ou false"))),
-        }
-    };
-    let (offline, se_necessario) = (ligado("offline")?, ligado("offline_se_necessario")?);
-    let modo = match (offline, se_necessario) {
-        (true, true) => {
-            return Err(Erro::Uso(
-                "offline e offline_se_necessario nao andam juntos: escolha um".into(),
-            ))
-        }
-        (true, false) => Modo::Offline,
-        (false, true) => Modo::OfflineSeNecessario,
-        (false, false) => Modo::Normal,
-    };
-    Ok((pedido, modo))
-}
-
-/// Recusa o pedido que tem, em qualquer nivel, um campo cujo nome diz CSC (`csc`, `id_csc`, `idCSC`...). Vale mesmo com
-/// `estrito=false`: o CSC nunca entra por aqui, e a mensagem nao repete o valor.
-///
-/// # Errors
-///
-/// [`Erro::Recusa`] com o nome do campo.
-pub fn recusar_csc(pedido: &Value) -> Result<(), Erro> {
-    match pedido {
-        Value::Object(m) => {
-            for (nome, v) in m {
-                if nome.to_ascii_lowercase().contains("csc") {
-                    return Err(Erro::recusa(nome.as_str(), CSC_SO_PELA_CLI));
-                }
-                recusar_csc(v)?;
-            }
-            Ok(())
-        }
-        Value::Array(a) => a.iter().try_for_each(recusar_csc),
-        _ => Ok(()),
-    }
-}
-
-#[cfg(test)]
-mod testes {
-    use super::*;
-
-    #[test]
-    fn modo_sai_do_pedido_e_os_dois_juntos_nao_valem() {
-        let (p, m) = separar_modo(json!({"a": 1, "offline": true})).unwrap();
-        assert_eq!((m, p), (Modo::Offline, json!({"a": 1})));
-        let (_, m) = separar_modo(json!({"offline_se_necessario": true})).unwrap();
-        assert_eq!(m, Modo::OfflineSeNecessario);
-        let (_, m) = separar_modo(json!({"offline": false})).unwrap();
-        assert_eq!(m, Modo::Normal);
-        assert!(separar_modo(json!({"offline": true, "offline_se_necessario": true})).is_err());
-        assert!(separar_modo(json!({"offline": "sim"})).is_err());
-        assert!(separar_modo(json!([1])).is_err());
-    }
-
-    #[test]
-    fn campo_de_csc_em_qualquer_nivel_e_recusado_sem_repetir_o_valor() {
-        assert!(recusar_csc(&json!({"itens": [], "nat_op": "VENDA"})).is_ok());
-        for ruim in [
-            json!({"csc": "ZZVALORSECRETO"}),
-            json!({"id_csc": "1"}),
-            json!({"emit": {"idCSC": "1"}}),
-            json!({"itens": [{"CSC_valor": "ZZVALORSECRETO"}]}),
-        ] {
-            let e = recusar_csc(&ruim).unwrap_err().to_string();
-            assert!(!e.contains("ZZVALORSECRETO"), "{e}");
-            assert!(e.contains("nfce csc guardar"), "{e}");
-        }
+        documentos::retomar_nfce(&ctx).await
     }
 }
