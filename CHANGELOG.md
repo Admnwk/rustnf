@@ -1,5 +1,18 @@
 # Changelog
 
+## Próxima versão
+
+* **`rustnf mcp`: o servidor MCP local por stdio, para os aplicativos de IA de desktop.** O aplicativo abre o processo e
+  conversa por `stdin` e `stdout` (uma mensagem JSON-RPC por linha, registro em `stderr`, o fim do `stdin` encerra com 0), com as
+  mesmas ferramentas do `POST /mcp` e as duas revisões do protocolo (2026-07-28 por `_meta` em cada mensagem, 2025-11-25 por
+  `initialize`). Sem token: sem `--permitir-emissao` só as ferramentas livres; com ela, `--perfil leitura|preparar|emitir`, e o
+  padrão é `preparar` (o agente prepara, a pessoa confirma por `rustnf aguardando confirmar`); `emitir` só quando escrito.
+  `--token-env` e `--senha-stdin` são recusados com a explicação. O registro de quem pediu ganhou o campo `transporte`
+  (`http` ou `stdio`), sem quebrar as linhas já gravadas. O núcleo do protocolo foi separado do transporte HTTP. Testado com o MCP
+  Inspector 2.17.0 e com o SDK de Python 2.3.0 e 1.30.0 (tabela no README).
+* **`GET` e `DELETE` em `/mcp` respondem 405 com qualquer token.** Com a emissão ligada voltavam 401 ou 403, e o cliente MCP
+  oficial abre o `GET` logo depois do `initialize`.
+
 ## 0.11.0 - 2026-12-01
 
 * **Agente de IA com confirmação humana, perfis de token, limites e registro.** O agente pede, o programa devolve a prévia e só uma
