@@ -92,11 +92,11 @@ fn so_uma_reserva_passa() {
         Ok(Reserva::Nova(_))
     ));
     let e = z.reservar(&a.id, "pessoa", false, agora()).unwrap_err();
-    assert!(e.to_string().contains("ja esta sendo confirmado"), "{e}");
+    assert!(e.to_string().contains("já está sendo confirmado"), "{e}");
     z.concluir(&a.id, json!({"ok": true}), Some("CHAVE".into()))
         .unwrap();
     let e = z.reservar(&a.id, "pessoa", false, agora()).unwrap_err();
-    assert!(e.to_string().contains("ja foi confirmado"), "{e}");
+    assert!(e.to_string().contains("já foi confirmado"), "{e}");
 }
 
 #[test]

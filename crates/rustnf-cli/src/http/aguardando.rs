@@ -18,11 +18,11 @@ use rustnf_app::trilha::{self, Trilha};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::efeito::corpo_do_pedido;
 use super::rotas::{json_de, ler_corpo, parametro};
 use super::rotas_nfe::saida;
 use super::{resposta_json, Estado};
 use crate::erro::{Erro, ErroHttp};
+use rustnf_app::agente::corpo_do_pedido;
 
 type Resposta = Result<Response, ErroHttp>;
 

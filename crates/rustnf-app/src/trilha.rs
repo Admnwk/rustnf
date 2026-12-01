@@ -35,6 +35,8 @@ pub enum Face {
     Http,
     /// MCP.
     Mcp,
+    /// A janela do programa (interface de desktop), com a pessoa diante dela.
+    Janela,
 }
 
 impl Face {
@@ -45,6 +47,7 @@ impl Face {
             Self::Cli => "cli",
             Self::Http => "http",
             Self::Mcp => "mcp",
+            Self::Janela => "janela",
         }
     }
 }
@@ -403,5 +406,36 @@ mod testes {
         assert!(!texto.contains("transporte"), "{texto}");
         let com = serde_json::to_string(&linha().com_transporte(Some("http"))).unwrap();
         assert!(com.contains(r#""transporte":"http""#), "{com}");
+    }
+
+    #[test]
+    fn a_face_janela_convive_com_as_linhas_antigas_e_cada_uma_le_como_antes() {
+        let p = PastaTemporaria::nova("trilha-janela");
+        let t = Trilha::abrir(p.caminho());
+        // uma linha da linha de comando, gravada antes de a janela existir
+        t.registrar(&Linha::pedido(
+            agora(),
+            Face::Cli,
+            "local",
+            &Solicitante::declarado("maria"),
+            "confirmar_aguardando",
+        ))
+        .unwrap();
+        t.registrar(&Linha::pedido(
+            agora(),
+            Face::Janela,
+            "local",
+            &Solicitante::declarado("maria"),
+            "confirmar_aguardando",
+        ))
+        .unwrap();
+        let v = t.ler(None, agora()).unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0]["face"], "cli");
+        assert_eq!(v[1]["face"], "janela");
+        let antiga: Linha = serde_json::from_value(v[0].clone()).unwrap();
+        let da_janela: Linha = serde_json::from_value(v[1].clone()).unwrap();
+        assert_eq!((antiga.face, da_janela.face), (Face::Cli, Face::Janela));
+        assert_eq!(Face::Janela.texto(), "janela");
     }
 }

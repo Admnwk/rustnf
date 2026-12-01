@@ -28,6 +28,15 @@ use crate::modelo::ambiente::{Ambiente, CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRA
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::selo_do_ambiente_da_nfe;
 
+/// O numero do selo do menu: ate 99, e depois "99+".
+pub(super) fn texto_do_selo(n: usize) -> String {
+    if n > 99 {
+        "99+".to_string()
+    } else {
+        n.to_string()
+    }
+}
+
 impl Raiz {
     /// O ambiente em vigor, para o selo.
     fn ambiente_do_selo(&self) -> Ambiente {
@@ -136,6 +145,7 @@ impl Raiz {
                                     this.ir_para(Tela::Consultar, cx);
                                 })),
                         )
+                        .child(self.item_dos_pedidos(cx))
                         .child(
                             SidebarMenuItem::new("Prévia")
                                 .icon(IconName::ChartPie)
@@ -162,6 +172,32 @@ impl Raiz {
                         .child(format!("Versão {}", env!("CARGO_PKG_VERSION"))),
                 ),
             )
+    }
+
+    /// "Pedidos do assistente", com o numero dos que esperam a confirmacao.
+    fn item_dos_pedidos(&self, cx: &mut Context<Self>) -> SidebarMenuItem {
+        let n = self.pedidos_aguardando;
+        let item = SidebarMenuItem::new("Pedidos")
+            .icon(IconName::Bot)
+            .active(self.tela == Tela::Pedidos)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.ir_para(Tela::Pedidos, cx);
+            }));
+        if n == 0 {
+            return item;
+        }
+        item.suffix(move |_, cx| {
+            let tema = cx.theme();
+            div()
+                .id("selo-de-pedidos")
+                .px_1p5()
+                .rounded_full()
+                .text_xs()
+                .font_semibold()
+                .bg(tema.primary)
+                .text_color(tema.primary_foreground)
+                .child(texto_do_selo(n))
+        })
     }
 
     fn barra_de_estado(&self, cx: &mut Context<Self>) -> StatusBar {
@@ -246,6 +282,7 @@ impl Raiz {
                 Tela::Consultar => self.tela_consultar(cx),
                 Tela::Produtos => self.produtos.clone().into_any_element(),
                 Tela::Previa => self.previa.clone().into_any_element(),
+                Tela::Pedidos => self.pedidos.clone().into_any_element(),
                 Tela::Configuracoes => self.tela_configuracoes(window, cx),
             },
         }

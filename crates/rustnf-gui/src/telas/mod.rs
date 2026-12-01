@@ -28,13 +28,16 @@ mod nota;
 mod nota_vazia;
 mod notas;
 mod pecas;
+mod pedidos;
 mod previa;
 mod produtos;
 mod raiz;
 mod raiz_certificado;
+mod raiz_modelo;
 mod raiz_nfce;
 mod raiz_nfe;
 mod raiz_numero;
+mod raiz_pedidos;
 mod raiz_primeiro_uso;
 mod raiz_recebidas;
 mod recebidas;
@@ -57,6 +60,8 @@ mod testes_nfse_recebidas;
 mod testes_nota;
 #[cfg(test)]
 mod testes_notas;
+#[cfg(test)]
+mod testes_pedidos;
 #[cfg(test)]
 mod testes_recebidas;
 

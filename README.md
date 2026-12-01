@@ -1074,6 +1074,15 @@ $ curl -X POST -H "Authorization: Bearer $TOKEN_EMITIR" http://127.0.0.1:8080/ag
 $ curl -X POST -H "Authorization: Bearer $TOKEN_EMITIR" -d '{"motivo":"valor errado"}' .../aguardando/<id>/recusar
 ```
 
+**Ou pela janela** (a interface de desktop, tela "Pedidos do assistente"): a janela lê a **mesma pasta de notas** que o servidor e o
+`rustnf mcp`, então o que o assistente pede aparece ali, com o número dos que esperam no menu e no Início. Cada pedido mostra a
+prévia que o programa montou (quem emite, o cliente com o documento mascarado, o serviço ou os itens, o valor, os tributos, os
+avisos de limite), com o ambiente em destaque ("Produção: vale de verdade" ou "Produção restrita: é um teste"). **Confirmar** abre
+um diálogo que repete em uma frase o que vai acontecer; **Recusar** pede o motivo, que fica no pedido. Pedido que passa do limite
+só sai com uma segunda pergunta ("Confirmar mesmo assim"), e isso vai para o registro. A confirmação pela janela executa pelo mesmo
+caminho da linha de comando e deixa as mesmas linhas no registro, com `face` `janela`. A aba "Registro" lista o mês, da linha mais
+nova para a mais antiga.
+
 Confirmar duas vezes, ou em paralelo, deixa passar uma só: o estado `executando` é gravado, com a trava da pasta, antes da
 chamada de rede. Pedido expirado, recusado ou já confirmado é recusado em palavras. Se o programa cair no meio (`executando`
 há mais de 10 minutos): na NFS-e o pedido pode ser confirmado de novo, porque a Sefin devolve a nota que já existe para o mesmo
@@ -1100,7 +1109,7 @@ com a data que o índice da pasta guarda de cada nota; sem a pasta de notas, `[l
 **O registro de quem pediu o que:** `<pasta de notas>/trilha/AAAA-MM.jsonl`, uma linha JSON por fato, só acrescenta. Cada
 efeito e cada gravação de cadastro deixa uma linha `pedido` (gravada ANTES: se não puder ser gravada, a ação não acontece) e uma
 `resultado`; criação, confirmação, recusa e expiração de pedido aguardando e toda recusa por perfil ou limite também entram.
-Campos: `quando` (UTC), `fase`, `face` (`cli`, `http`, `mcp`), `perfil` (o nome, nunca o token), `solicitante` **declarado**
+Campos: `quando` (UTC), `fase`, `face` (`cli`, `http`, `mcp`, `janela`), `perfil` (o nome, nunca o token), `solicitante` **declarado**
 (cabeçalho `X-Rustnf-Solicitante` na HTTP, `clientInfo` do MCP, usuário do sistema na linha de comando: ninguém confere),
 `acao`, `alvo` (id do pedido, chave, apelido ou código), `valor`, `resultado` e `codigo`. Nunca entram CPF ou CNPJ inteiro, XML,
 senha, token nem endereço. Para ler: `rustnf trilha [--mes AAAA-MM] [--json]` ou `GET /trilha?mes=AAAA-MM` (só o token de emitir).
@@ -1452,7 +1461,7 @@ O que já faz: primeiro uso em três passos (emitente, certificado, pasta das no
 (emitente, Sefin Nacional com ambiente, certificado, senha, assinatura, tempo limite e folga do relógio, notas, canhoto do
 DANFSe, alíquotas por ano e tema); botões "Testar certificado" (abre o `.pfx`, sem rede) e "Testar conexão com a Sefin"
 (chamada real à Sefin Nacional, só quando você clica); selo fixo do ambiente (Produção ou Produção restrita) e estado
-do certificado no rodapé; a **Nova nota**, as **Notas** (com a conferência na Sefin, o histórico e os eventos), a **Consulta** e a **Prévia** (abaixo). O que ainda **não** faz:
+do certificado no rodapé; a **Nova nota**, as **Notas** (com a conferência na Sefin, o histórico e os eventos), a **Consulta** e a **Prévia** (abaixo); e os **Pedidos do assistente**, onde a pessoa confirma ou recusa o que um agente de IA preparou (a seção "Pedidos do assistente", abaixo). O que ainda **não** faz:
 os casos de emissão fora do caso comum (veja o fim da Nova nota), que seguem pela linha de comando. Nas Configurações,
 Ctrl+S salva e Ctrl+Shift+D descarta o que foi alterado e ainda não foi salvo.
 
@@ -1709,6 +1718,34 @@ de crates). O mapa da camada de janela: `crates/rustnf-gui/src/modelo` (estado d
 campo a campo, passos do primeiro uso, lista das notas, detalhe, cancelamento, consulta e prévia avulsa; sem janela e
 testável em qualquer sistema), `src/servicos.rs` e `src/servicos` (arquivo, cofre, certificado, conexão, pasta de notas,
 DANFSe, cancelar e consultar) e `src/telas` (só desenho).
+
+### Pedidos do assistente
+
+A tela dos pedidos que um agente de IA preparou (o token de preparar, ou o `rustnf mcp`, que prepara por padrão), no menu lateral com
+o número dos que esperam a sua confirmação; o Início tem uma linha com o mesmo número e o botão para abri-la. Ela lê a mesma pasta
+de notas que o servidor e o `rustnf mcp` (`<pasta>/aguardando/`), de novo ao abrir, pelo botão Atualizar e a cada 30 segundos (só
+lê a pasta; não fala com a rede). Sem pasta de notas configurada, a tela explica que os pedidos moram nela.
+
+* **A lista** mostra primeiro o que espera e depois o que já foi decidido, do mais novo para o mais antigo: quando foi pedido, o que
+  (emitir NFS-e, NF-e ou NFC-e, cancelar, evento...), o cliente (documento sempre mascarado), o valor, quem pediu (o nome que o
+  chamador **declarou**: ninguém confere) e por onde, até quando vale e a situação (aguardando, em andamento, confirmado, recusado,
+  expirado, falhou). Há busca. "Limpar decididos antigos" apaga só os decididos há mais de 30 dias.
+* **O detalhe** é a prévia que o programa montou ao preparar o pedido (nada é recalculado): o ambiente em destaque, o emitente, o
+  cliente, o serviço ou os itens, os valores, os tributos, os avisos e o que os limites dizem, e quem pediu, quando e até quando
+  vale. Em janela estreita ele é uma página.
+* **Confirmar** (só em pedido que espera) abre o diálogo com a frase do que vai acontecer; pede a senha do certificado se ela não
+  estiver no cofre; mostra os passos e termina em palavras: autorizada (com o número, a chave e o botão para ver em Notas),
+  recusada pela Sefin ou pela SEFAZ (com o motivo), sem resposta (com o que fazer) ou recusada antes de enviar. Clicar duas vezes
+  envia uma só: o pedido é reservado antes da rede. Se a nota passa do limite configurado em `[limites]`, o programa diz qual
+  estourou e oferece "Confirmar mesmo assim", que pergunta de novo antes de enviar e fica no registro.
+* **Recusar** pede o motivo (obrigatório) e o grava no pedido, que o assistente lê.
+* **Registro**: a segunda aba lista o mês escolhido, da linha mais nova para a mais antiga: quando (hora local), por onde (linha
+  de comando, API, assistente por MCP local ou em rede, janela), quem pediu, o que, o alvo, o valor e o resultado. Só leitura; o
+  arquivo nunca guarda CPF ou CNPJ inteiro.
+
+Na demonstração (`--features demonstracao`), `--aguardando normal|vazio` semeia a pasta de ensaio com pedidos criados pela própria
+camada de aplicação (uma NFS-e em produção restrita, uma NF-e em produção, um cancelamento, um já confirmado, um recusado, um
+expirado e um que estoura o limite de R$ 1.000,00 por nota); confirmar autoriza sem rede.
 
 ## Ambientes
 

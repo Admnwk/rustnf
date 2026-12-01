@@ -7,6 +7,10 @@
 //! rascunho e desfecho da emissao) e as telas de notas: lista, detalhe, "usar como modelo", cancelamento, consulta
 //! pela chave e previa avulsa. Nenhuma dependencia de janela: compila e testa em qualquer sistema.
 
+pub mod agente_desfecho;
+pub mod agente_detalhe;
+pub mod agente_pedidos;
+pub mod agente_registro;
 pub mod ambiente;
 pub mod argumentos;
 pub mod campo;

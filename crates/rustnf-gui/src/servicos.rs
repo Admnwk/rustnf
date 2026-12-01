@@ -34,6 +34,7 @@ use crate::modelo::mascara::frase;
 use crate::modelo::nota::DadosNota;
 use crate::modelo::rascunho;
 
+mod agente;
 mod emitir;
 mod eventos;
 mod nfce;
@@ -43,6 +44,7 @@ mod nfe_recebidas;
 mod nfse_recebidas;
 mod notas;
 
+pub use agente::{confirmar_pedido, MotorDaJanela, DIAS_DOS_DECIDIDOS};
 pub use emitir::{emitir, FabricaDeEmissor, FabricaReal, FabricaSemEmissor};
 pub use eventos::{
     conferir_evento, conferir_lote, consultar_dps_nota, historico_da_nota, registrar_evento_nota,

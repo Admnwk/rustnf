@@ -11,10 +11,13 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
+use super::lista_recebidas::aviso_com_botao;
 use super::pecas::{cabecalho, cartao, cor_da, icone_da, linha_de_resumo, Negrito as _};
 use super::raiz::{Raiz, Tela};
 use super::rolagem::revelar_foco;
+use crate::modelo::agente_pedidos::resumo_da_espera;
 use crate::modelo::ambiente::Ambiente;
+use crate::modelo::certificado::Gravidade;
 use crate::modelo::formulario::OPCOES_SIMPLES;
 use crate::modelo::mascara::{documento_para_resumo, rotulo_do_municipio, RotuloMunicipio};
 
@@ -197,6 +200,22 @@ impl Raiz {
                     )),
             );
 
+        let pedidos_esperando = self.pedidos_aguardando;
+        let aviso_dos_pedidos = aviso_com_botao(
+            "inicio-pedidos-esperando",
+            Gravidade::Aviso,
+            &resumo_da_espera(pedidos_esperando),
+            "Nada é emitido até você confirmar. Confira o que o assistente pediu e confirme ou recuse.",
+            Some(
+                Button::new("inicio-ver-pedidos")
+                    .label("Ver os pedidos")
+                    .icon(IconName::Bot)
+                    .primary()
+                    .small()
+                    .on_click(cx.listener(|this, _, _, cx| this.ir_para(Tela::Pedidos, cx))),
+            ),
+            cx,
+        );
         div()
             .id("inicio")
             .size_full()
@@ -222,6 +241,7 @@ impl Raiz {
                             cx,
                         ))
                     })
+                    .when(pedidos_esperando > 0, |d| d.child(aviso_dos_pedidos))
                     .child(
                         h_flex()
                             .gap_5()

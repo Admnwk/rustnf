@@ -201,7 +201,7 @@ impl Armazem {
 
     fn arquivo(&self, id: &str) -> Result<PathBuf, Erro> {
         if !id_valido(id) {
-            return Err(recusa("id do pedido invalido"));
+            return Err(recusa("id do pedido inválido"));
         }
         Ok(self.pasta().join(format!("{id}.json")))
     }
@@ -210,7 +210,7 @@ impl Armazem {
         let c = self.arquivo(id)?;
         let texto = std::fs::read_to_string(&c).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                Erro::NaoEncontrada("nao ha pedido aguardando com esse id".into())
+                Erro::NaoEncontrada("não há pedido aguardando com esse id".into())
             } else {
                 Erro::Interno
             }
@@ -334,7 +334,7 @@ impl Armazem {
         let mut a = self.ler_arquivo(id)?;
         if self.vencer(&mut a, agora)? {
             return Err(recusa(
-                "este pedido passou da validade e expirou; peca de novo",
+                "este pedido passou da validade e expirou; peça de novo",
             ));
         }
         match a.estado {
@@ -354,7 +354,7 @@ impl Armazem {
                     .is_none_or(|desde| agora - desde >= Duration::minutes(ABANDONADO_MINUTOS));
                 if !parado {
                     return Err(recusa(
-                        "este pedido ja esta sendo confirmado agora; espere o resultado",
+                        "este pedido já está sendo confirmado agora; espere o resultado",
                     ));
                 }
                 if pode_repetir {
@@ -364,21 +364,21 @@ impl Armazem {
                 }
                 a.estado = Estado::Falhou;
                 a.erro = Some(
-                    "a confirmacao foi interrompida no meio: confira a situacao do documento (consulta ou retomada das pendentes) antes de pedir outro"
+                    "a confirmação foi interrompida no meio: confira a situação do documento (consulta ou retomada das pendentes) antes de pedir outro"
                         .into(),
                 );
                 self.gravar(&a)?;
                 Err(recusa(
-                    "a confirmacao anterior foi interrompida no meio; confira a situacao do documento (consulta ou retomada das pendentes) antes de pedir outro",
+                    "a confirmação anterior foi interrompida no meio; confira a situação do documento (consulta ou retomada das pendentes) antes de pedir outro",
                 ))
             }
-            Estado::Confirmado => Err(recusa("este pedido ja foi confirmado")),
+            Estado::Confirmado => Err(recusa("este pedido já foi confirmado")),
             Estado::Recusado => Err(recusa("este pedido foi recusado")),
             Estado::Expirado => Err(recusa(
-                "este pedido passou da validade e expirou; peca de novo",
+                "este pedido passou da validade e expirou; peça de novo",
             )),
             Estado::Falhou => Err(recusa(
-                "a execucao deste pedido falhou; peca de novo depois de conferir o motivo",
+                "a execução deste pedido falhou; peça de novo depois de conferir o motivo",
             )),
         }
     }
@@ -432,11 +432,11 @@ impl Armazem {
         let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
         let mut a = self.ler_arquivo(id)?;
         if self.vencer(&mut a, agora)? {
-            return Err(recusa("este pedido ja expirou"));
+            return Err(recusa("este pedido já expirou"));
         }
         if a.estado != Estado::Aguardando {
             return Err(recusa(&format!(
-                "este pedido nao esta mais aguardando (esta {})",
+                "este pedido não está mais aguardando (está {})",
                 a.estado.texto()
             )));
         }

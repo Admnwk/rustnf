@@ -16,11 +16,11 @@ use axum::response::{IntoResponse, Response};
 use rustnf_app::nfce::danfce::Pedido as PedidoCupom;
 use serde_json::Value;
 
-use super::nfce::separar_modo;
 use super::rotas::{estrito, exigir_token, ler_corpo, parametro};
 use super::rotas_nfe::{booleano, corpo_json, do_efeito, saida};
 use super::{resposta_json, Acao, Estado};
 use crate::erro::{Erro, ErroHttp};
+use rustnf_app::agente::separar_modo;
 
 type Resposta = Result<Response, ErroHttp>;
 

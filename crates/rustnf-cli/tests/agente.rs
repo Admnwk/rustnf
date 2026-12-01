@@ -439,7 +439,7 @@ async fn confirmar_executa_uma_vez_em_sequencia_e_em_paralelo() {
         v["erro"]["mensagem"]
             .as_str()
             .unwrap()
-            .contains("ja foi confirmado"),
+            .contains("já foi confirmado"),
         "{v}"
     );
     assert_eq!(envios_da_nfse(&c.falso), 1);
@@ -616,7 +616,7 @@ async fn limite_do_dia_conta_a_cancelada() {
         v["erro"]["mensagem"]
             .as_str()
             .unwrap()
-            .contains("ja saiu R$ 100,00"),
+            .contains("já saiu R$ 100,00"),
         "{v}"
     );
     // sem a nota de hoje, cabe, e a previa diz quanto ja saiu
@@ -1368,4 +1368,26 @@ async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_previa_da_nfe_traz_o_emitente_da_configuracao_quando_o_pedido_nao_o_traz() {
+    use comum::nfe_falso::{app_nfe_agente, pedido_nfe};
+    let p = Pasta::nova();
+    let (app, falso) = app_nfe_agente(&p, Vec::new(), TOKEN_PREPARAR, TOKEN_LEITURA);
+    let pedido = pedido_nfe();
+    assert!(pedido.get("emit").is_none(), "o pedido nao traz o emitente");
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/emitir",
+        Some(TOKEN_PREPARAR),
+        Some(&pedido),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+    assert_eq!(v["emitente"]["nome"], "LOJA DE TESTE LTDA", "{v}");
+    assert_eq!(v["emitente"]["documento"], "11.***.***/****-81", "{v}");
+    assert_eq!(falso.restantes(), 0, "preparar nao fala com a SEFAZ");
 }

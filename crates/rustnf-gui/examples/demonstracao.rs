@@ -14,7 +14,8 @@
 //!     --config rustnf.toml [--resultado autorizada|rejeitada|sem-resposta] \
 //!     [--cancelamento registrado|rejeitado|sem-resposta] [--evento registrado|rejeitado|sem-resposta] \
 //!     [--nfe-evento registrado|rejeitado|sem-resposta] [--nfe-emissao autorizada|rejeitada|sem-resposta|fora] \
-//!     [--nfce-emissao autorizada|rejeitada|sem-resposta|fora] [--nfe-recebidas normal|espera|vazio] [--nfse-recebidas normal|espera|vazio] [--atraso-ms 1200]
+//!     [--nfce-emissao autorizada|rejeitada|sem-resposta|fora] [--nfe-recebidas normal|espera|vazio] [--nfse-recebidas normal|espera|vazio] \
+//!     [--aguardando normal|vazio] [--atraso-ms 1200]
 //! ```
 //!
 //! `--resultado` e' o roteiro da emissao: `autorizada` (padrao) autoriza a nota; `rejeitada` devolve duas mensagens de
@@ -63,6 +64,13 @@
 //! pasta de ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de mentira so' existe
 //! com o CNPJ ou o CPF do emitente configurado.
 //!
+//! `--aguardando` e' o roteiro do assistente de mentira (Pedidos do assistente): `normal` (padrao) semeia a pasta de ensaio com os
+//! pedidos que o assistente preparou, criados pela propria camada de aplicacao (a mesma do servidor e do `rustnf mcp`): uma NFS-e em
+//! producao restrita, uma NF-e em producao (so' com a `[nfe].uf` configurada), um cancelamento, um pedido ja confirmado, um recusado,
+//! um expirado e um que estoura o limite por nota; se o arquivo de ensaio nao tem nenhum `[limites]`, a demonstracao grava nele o
+//! teto de R$ 1.000,00 por nota. Confirmar na janela autoriza sem rede, com o emissor de demonstracao. `vazio` nao semeia nada e a
+//! tela mostra o estado vazio. A pasta que ja tem pedidos fica como esta.
+//!
 //! `--nfe-evento` e' o roteiro da SEFAZ de mentira da NF-e para o cancelamento, a carta de correcao e a inutilizacao:
 //! `registrado` (padrao); `rejeitado` recusa (o cancelamento com 501, o prazo; a carta e a inutilizacao com outro
 //! codigo); `sem-resposta` deixa a primeira tentativa sem resposta e registra na segunda. Com a `[nfe]` configurada
@@ -78,6 +86,10 @@ fn main() -> ExitCode {
 
     use rustnf_gui::demonstracao::{
         cancelamento_do_nome, roteiro_do_nome, EmissorDemonstracao, Ensaio, FabricaDemonstracao,
+    };
+    use rustnf_gui::demonstracao_agente::{
+        com_o_limite_da_demonstracao, roteiro_aguardando_do_nome, semear_aguardando,
+        PedidosDoEnsaio, RoteiroAguardando, LIMITE_DA_DEMONSTRACAO,
     };
     use rustnf_gui::demonstracao_eventos::evento_do_nome;
     use rustnf_gui::demonstracao_nfce::{roteiro_nfce_do_nome, semear_nfce};
@@ -101,6 +113,7 @@ fn main() -> ExitCode {
     let mut nfce_emissao = "autorizada".to_string();
     let mut nfe_recebidas = "normal".to_string();
     let mut nfse_recebidas = "normal".to_string();
+    let mut aguardando = "normal".to_string();
     let mut atraso_ms: u64 = 1200;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
@@ -149,6 +162,14 @@ fn main() -> ExitCode {
                 Some(v) => nfse_recebidas = v,
                 None => {
                     eprintln!("demonstracao: --nfse-recebidas precisa de um valor");
+                    return ExitCode::from(2);
+                }
+            }
+        } else if a == "--aguardando" {
+            match args.next() {
+                Some(v) => aguardando = v,
+                None => {
+                    eprintln!("demonstracao: --aguardando precisa de um valor");
                     return ExitCode::from(2);
                 }
             }
@@ -212,6 +233,10 @@ fn main() -> ExitCode {
     };
     let Some(roteiro_das_nfse_recebidas) = roteiro_nfse_recebidas_do_nome(&nfse_recebidas) else {
         eprintln!("demonstracao: --nfse-recebidas aceita normal, espera ou vazio");
+        return ExitCode::from(2);
+    };
+    let Some(roteiro_dos_pedidos) = roteiro_aguardando_do_nome(&aguardando) else {
+        eprintln!("demonstracao: --aguardando aceita normal ou vazio");
         return ExitCode::from(2);
     };
     let config = match argumentos::interpretar(resto) {
@@ -321,6 +346,26 @@ fn main() -> ExitCode {
             Err(e) => {
                 eprintln!("demonstracao: nao foi possivel semear as NFS-e recebidas de ensaio: {e}");
             }
+        }
+    }
+    if let Ok(mut carga) = base.carregar() {
+        if roteiro_dos_pedidos == RoteiroAguardando::Normal
+            && com_o_limite_da_demonstracao(&mut carga.config)
+        {
+            match base.salvar(&carga.config) {
+                Ok(()) => println!(
+                    "demonstracao: o arquivo de ensaio ganhou o limite de R$ {LIMITE_DA_DEMONSTRACAO} por nota ([limites])"
+                ),
+                Err(e) => eprintln!("demonstracao: nao foi possivel gravar o limite de ensaio: {e}"),
+            }
+        }
+        match semear_aguardando(&carga.config, roteiro_dos_pedidos, chrono::Utc::now()) {
+            Ok(n) if n == PedidosDoEnsaio::default() => {}
+            Ok(n) => println!(
+                "demonstracao: pedidos do assistente de ensaio: NFS-e restrita {}, NF-e em producao {}, cancelamento {}, acima do limite {}, confirmado {}, recusado {}, expirado {}",
+                n.nfse_restrita, n.nfe_producao, n.cancelamento, n.acima_do_limite, n.confirmado, n.recusado, n.expirado
+            ),
+            Err(e) => eprintln!("demonstracao: nao foi possivel semear os pedidos do assistente: {e}"),
         }
     }
     let servicos = base
