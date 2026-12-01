@@ -547,10 +547,9 @@ fn apelido_sugerido_tira_a_forma_juridica_e_cabe() {
         ("Padaria Exemplo LTDA", "Padaria Exemplo"),
         ("PADARIA PAO QUENTE ME", "PADARIA PAO QUENTE"),
         ("Maria de Ensaio", "Maria de Ensaio"),
-        (
-            "Acme Comercio de Alimentos e Bebidas SA",
-            "Acme Comercio de",
-        ),
+        ("Acme Comercio de Alimentos e Bebidas SA", "Acme Comercio"),
+        ("Revisão geral do equipamento", "Revisão geral"),
+        ("Consulta de rotina", "Consulta de rotina"),
         ("  Joao   da   Silva  ", "Joao da Silva"),
         ("A/B Servicos", "AB Servicos"),
         ("", ""),

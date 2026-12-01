@@ -406,6 +406,15 @@ pub fn apelido_sugerido(nome: &str) -> String {
             break;
         }
     }
+    // o apelido nao termina em "de", "da", "e"...: sobra de corte no meio do nome
+    while palavras.last().is_some_and(|p| {
+        matches!(
+            p.to_lowercase().as_str(),
+            "de" | "da" | "do" | "das" | "dos" | "e" | "a" | "o" | "para" | "com"
+        )
+    }) {
+        palavras.pop();
+    }
     let junto = palavras.join(" ");
     let limpo: String = junto
         .chars()
