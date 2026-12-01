@@ -168,6 +168,12 @@ pub(super) fn conferir_leiaute(dps: &Dps) -> R<&'static str> {
                 "bensMoveis so' existe no leiaute nt009",
             ));
         }
+        if g.is_some_and(|g| g.condominio.is_some()) {
+            return Err(ErroNfse::novo(
+                "infDPS/IBSCBS/condominios",
+                "o grupo condominios so' existe no leiaute nt009",
+            ));
+        }
         if dd.is_some_and(|d| d.comercio_exterior.is_some()) {
             return Err(ErroNfse::novo(
                 "infDPS/valores/vDedRed",
@@ -570,6 +576,136 @@ pub(super) fn regras_nt009(dps: &Dps) -> R<()> {
                       &format!("na locacao (99.03) {nome} e' o total da operacao x a copropriedade ({}.{:02})",
                                esperado / 100, esperado % 100))?;
             }
+        }
+    }
+    regras_condominio(dps, &ct)
+}
+
+/// Regra escrita na documentacao do XSD da Producao Restrita de 24/11/2026 que o Anexo I ainda nao tem (sem codigo
+/// do SEFIN).
+fn regra_xsd(cond: bool, campo: &str, msg: &str) -> R<()> {
+    if cond {
+        Err(ErroNfse::novo(
+            campo,
+            format!("{msg} (documentacao do XSD prodrest 24/11; o Anexo I ainda nao tem a regra)"),
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// Grupo `condominios` (TCRTCInfoCondominios, documentacao do XSD prodrest 24/11/2026). Desconto: confere so' o tipo
+/// que veio em gDesconto; xTpCobranca/xTpDetCobranca recusados fora de 99/999 e opcionais neles.
+fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
+    let v = &dps.valores;
+    let Some(cd) = dps.ibscbs.as_ref().and_then(|g| g.condominio.as_ref()) else {
+        return Ok(());
+    };
+    let c = "infDPS/IBSCBS/condominios";
+    regra_xsd(
+        ct.get(..4).unwrap_or(ct) != "9905",
+        c,
+        "o grupo condominios so' na atividade de condominio (cTribNac 99.05)",
+    )?;
+    condominio(cd, c)?; // estrutura antes das somas (as regras rodam antes da montagem)
+    let mut soma: u128 = 0;
+    for (i, cb) in cd.cobrancas.iter().enumerate() {
+        let cc = format!("{c}/gCobranca[{i}]");
+        let tp = codigo(
+            &cb.tipo,
+            TIPO_COBRANCA_CONDOMINIO,
+            2,
+            &format!("{cc}/tpCobranca"),
+        )?;
+        regra_xsd(
+            tp != "99" && !cb.descricao.trim().is_empty(),
+            &format!("{cc}/xTpCobranca"),
+            "a descricao do tipo da cobranca (xTpCobranca) so' com tpCobranca 99 (Outra Cobranca)",
+        )?;
+        let vc = centavos(cb.valor.as_str())?;
+        soma += vc;
+        let mut dets: u128 = 0;
+        let aceitos = DET_COBRANCA_POR_TIPO
+            .iter()
+            .find(|(k, _)| *k == tp)
+            .map(|(_, l)| *l);
+        for (j, dt) in cb.detalhes.iter().enumerate() {
+            let cdt = format!("{cc}/gDetCobranca[{j}]");
+            let td = codigo(
+                &dt.tipo,
+                TIPO_DET_COBRANCA,
+                3,
+                &format!("{cdt}/tpDetCobranca"),
+            )?;
+            if let Some(l) = aceitos {
+                regra_xsd(
+                    !l.contains(&td.as_str()),
+                    &format!("{cdt}/tpDetCobranca"),
+                    &format!(
+                        "tpDetCobranca {td} nao corresponde ao tpCobranca {tp} (aceitos: {})",
+                        l.join(", ")
+                    ),
+                )?;
+            }
+            regra_xsd(
+                td != "999" && !dt.descricao.trim().is_empty(),
+                &format!("{cdt}/xTpDetCobranca"),
+                "a descricao do detalhamento (xTpDetCobranca) so' com tpDetCobranca 999 (Outro)",
+            )?;
+            dets += centavos(dt.valor.as_str())?;
+        }
+        regra_xsd(
+            !cb.detalhes.is_empty() && dets != vc,
+            &format!("{cc}/vCobranca"),
+            &format!(
+                "vCobranca tem de ser a soma dos vDetCobranca ({}.{:02})",
+                dets / 100,
+                dets % 100
+            ),
+        )?;
+    }
+    regra_xsd(
+        soma != centavos(v.servico.as_str())?,
+        "infDPS/valores/vServPrest/vServ",
+        &format!(
+            "na atividade de condominio o vServ e' a soma dos vCobranca ({}.{:02})",
+            soma / 100,
+            soma % 100
+        ),
+    )?;
+    let cv = "infDPS/valores/vDescCondIncond";
+    for (tipo, campo, valor) in [
+        (
+            "1",
+            format!("{cv}/vDescIncond"),
+            v.desconto_incondicionado.as_ref(),
+        ),
+        (
+            "2",
+            format!("{cv}/vDescCond"),
+            v.desconto_condicionado.as_ref(),
+        ),
+    ] {
+        let mut t: u128 = 0;
+        let mut tem = false;
+        for d in cd
+            .descontos
+            .iter()
+            .filter(|d| d.tipo.as_str().trim() == tipo)
+        {
+            t += centavos(d.valor.as_str())?;
+            tem = true;
+        }
+        if tem {
+            regra_xsd(
+                t != centavos(valor.map_or("0", |x| x.as_str()))?,
+                &campo,
+                &format!(
+                    "o desconto da DPS tem de ser a soma dos gDesconto tipo {tipo} ({}.{:02})",
+                    t / 100,
+                    t % 100
+                ),
+            )?;
         }
     }
     Ok(())

@@ -6,6 +6,120 @@
 
 use super::*;
 
+/// Codigo de dominio com zeros a esquerda ("1" -> "01"); fora da tabela = erro.
+pub(super) fn codigo(v: &Valor, tabela: &[(&str, &str)], largura: usize, campo: &str) -> R<String> {
+    let s = v.as_str().trim();
+    let s = if !s.is_empty() && s.chars().all(|c| c.is_ascii_digit()) {
+        format!("{s:0>largura$}")
+    } else {
+        s.to_string()
+    };
+    if tabela.iter().any(|(k, _)| *k == s) {
+        Ok(s)
+    } else {
+        let aceitos: Vec<&str> = tabela.iter().map(|(k, _)| *k).collect();
+        Err(ErroNfse::novo(
+            campo,
+            format!(
+                "codigo {:?} fora da tabela (aceitos: {})",
+                v.as_str(),
+                aceitos.join(", ")
+            ),
+        ))
+    }
+}
+
+/// condominios do leiaute nt009 (TCRTCInfoCondominios, XSD prodrest 24/11/2026): dVencOrig, gCobranca (1 a 20, cada
+/// uma com 0 a 20 gDetCobranca) e gDesconto (0 a 10).
+pub(super) fn condominio(cd: &Condominio, c: &str) -> R<No> {
+    let mut n = No::new("condominios");
+    n.add(
+        "dVencOrig",
+        data(&cd.vencimento, &format!("{c}/dVencOrig"))?,
+    );
+    if !(1..=20).contains(&cd.cobrancas.len()) {
+        return Err(ErroNfse::novo(
+            format!("{c}/gCobranca"),
+            "informe de 1 a 20 cobrancas (gCobranca)",
+        ));
+    }
+    if cd.descontos.len() > 10 {
+        return Err(ErroNfse::novo(
+            format!("{c}/gDesconto"),
+            "no maximo 10 descontos (gDesconto)",
+        ));
+    }
+    for (i, cb) in cd.cobrancas.iter().enumerate() {
+        let cc = format!("{c}/gCobranca[{i}]");
+        let x = n.grupo("gCobranca");
+        x.add(
+            "tpCobranca",
+            codigo(
+                &cb.tipo,
+                TIPO_COBRANCA_CONDOMINIO,
+                2,
+                &format!("{cc}/tpCobranca"),
+            )?,
+        );
+        x.opc(
+            "xTpCobranca",
+            &texto(&cb.descricao, &format!("{cc}/xTpCobranca"), Txt::opc(150))?,
+        );
+        x.add(
+            "vCobranca",
+            dinheiro(cb.valor.as_str(), &format!("{cc}/vCobranca"), 15, true)?,
+        );
+        if cb.detalhes.len() > 20 {
+            return Err(ErroNfse::novo(
+                format!("{cc}/gDetCobranca"),
+                "no maximo 20 detalhamentos (gDetCobranca) por cobranca",
+            ));
+        }
+        for (j, dt) in cb.detalhes.iter().enumerate() {
+            let cdt = format!("{cc}/gDetCobranca[{j}]");
+            let y = x.grupo("gDetCobranca");
+            y.add(
+                "tpDetCobranca",
+                codigo(
+                    &dt.tipo,
+                    TIPO_DET_COBRANCA,
+                    3,
+                    &format!("{cdt}/tpDetCobranca"),
+                )?,
+            );
+            y.opc(
+                "xTpDetCobranca",
+                &texto(
+                    &dt.descricao,
+                    &format!("{cdt}/xTpDetCobranca"),
+                    Txt::opc(150),
+                )?,
+            );
+            y.add(
+                "vDetCobranca",
+                dinheiro(dt.valor.as_str(), &format!("{cdt}/vDetCobranca"), 15, true)?,
+            );
+        }
+    }
+    for (i, ds) in cd.descontos.iter().enumerate() {
+        let cds = format!("{c}/gDesconto[{i}]");
+        let x = n.grupo("gDesconto");
+        x.add(
+            "tpDesconto",
+            en(ds.tipo.as_str(), &["1", "2"], &format!("{cds}/tpDesconto"))?,
+        );
+        x.add(
+            "vDesconto",
+            dinheiro(ds.valor.as_str(), &format!("{cds}/vDesconto"), 15, true)?,
+        );
+        x.add(
+            "xTpDesconto",
+            texto(&ds.descricao, &format!("{cds}/xTpDesconto"), Txt::max(150))?,
+        );
+    }
+    Ok(n)
+}
+
 /// imovel do leiaute nt009 (TCRTCInfoImovel do XSD prodrest 20/10/2026): cMun, gLocacao, gUnidImob.
 pub(super) fn imovel(im: &Imovel, c: &str) -> R<No> {
     let mut n = No::new("imovel");
@@ -275,6 +389,9 @@ pub(super) fn ibscbs(g: &IbsCbs, leiaute: &str) -> R<No> {
                     "quantidade de 1 a 3 digitos",
                 )?,
             );
+        }
+        if let Some(cd) = &g.condominio {
+            n.anexar(condominio(cd, &format!("{c}/condominios"))?);
         }
     } else if !g.imovel_cib.is_empty() || g.imovel_endereco.is_some() {
         let ci = format!("{c}/imovel");

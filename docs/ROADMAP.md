@@ -155,8 +155,9 @@ Itens gerais:
 
 * conferir com o esquema de produção, quando for publicado, que ele é o da produção restrita de 24/11/2026 (nenhuma fonte lida
   diz se o leiaute 1.01 de antes segue aceito; os dois usam `versao="1.01"`, e o esquema de 24/11/2026 recusa o de antes);
-* o Release 3: o grupo de condomínios (subitem 99.05, `condominios` com cobranças e descontos, que o esquema de 24/11/2026 já
-  traz), os novos fatos geradores no emissor web e a série da DPS dentro da chave da NFS-e (a nova versão da NT ainda não saiu);
+* o Release 3: os novos fatos geradores no emissor web e a série da DPS dentro da chave da NFS-e (a nova versão da NT ainda não
+  saiu). O grupo de condomínios (subitem 99.05), que o esquema de 24/11/2026 já traz, está na biblioteca, com as regras da
+  documentação do esquema; falta conferir com o Anexo I quando ele trouxer o grupo, e levá-lo à janela;
 * o Release 4 (Simples Nacional), quando o esquema sair;
 * a interface de desktop deixar fixar o leiaute (hoje ela usa sempre o `auto`; a biblioteca, a linha de comando, a API e o MCP
   aceitam `producao` e `nt009`).

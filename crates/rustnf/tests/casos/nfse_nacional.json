@@ -2987,6 +2987,148 @@
     }
    },
    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990301</cTribNac><cNBS>110021000</cNBS><xDescServ>Aluguel residencial</xDescServ></cServ></serv><valores><vServPrest><vServ>999.99</vServ></vServPrest><vDescCondIncond><vDescIncond>50.00</vDescIncond></vDescCondIncond><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>020101</cIndOp><imovel><cMun>3550308</cMun><gLocacao><pCopropriedade>50.00</pCopropriedade><vTotOper>2000.00</vTotOper><vDescIncondTot>100.00</vDescIncondTot><dVencOrig>2026-10-10</dVencOrig></gLocacao><gUnidImob><inscImobFisc>IPTU-1</inscImobFisc><end><CEP>01001000</CEP><xLgr>Rua B</xLgr><nro>5</nro></end><gAjusteBCLocImoveis><tpAjusteBCLocImoveis>01</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>120.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis><gAjusteBCLocImoveis><tpAjusteBCLocImoveis>04</tpAjusteBCLocImoveis><vAjusteBCLocImoveis>600.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis><gAjusteBCLocImoveis><tpAjusteBCLocImoveis>99</tpAjusteBCLocImoveis><xTpAjusteBCLocImoveis>taxa de lixo</xTpAjusteBCLocImoveis><vAjusteBCLocImoveis>10.00</vAjusteBCLocImoveis></gAjusteBCLocImoveis></gUnidImob></imovel><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
+  },
+  {
+   "nome": "condominio",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990501</cTribNac><cNBS>123456789</cNBS><xDescServ>Taxa condominial</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><vDescCondIncond><vDescIncond>25.00</vDescIncond></vDescCondIncond><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>100301</cIndOp><condominios><dVencOrig>2026-10-10</dVencOrig><gCobranca><tpCobranca>01</tpCobranca><vCobranca>800.00</vCobranca><gDetCobranca><tpDetCobranca>001</tpDetCobranca><vDetCobranca>700.00</vDetCobranca></gDetCobranca><gDetCobranca><tpDetCobranca>018</tpDetCobranca><vDetCobranca>100.00</vDetCobranca></gDetCobranca></gCobranca><gCobranca><tpCobranca>02</tpCobranca><vCobranca>150.50</vCobranca><gDetCobranca><tpDetCobranca>008</tpDetCobranca><vDetCobranca>150.50</vDetCobranca></gDetCobranca></gCobranca><gCobranca><tpCobranca>99</tpCobranca><xTpCobranca>Rateio de obra</xTpCobranca><vCobranca>49.50</vCobranca><gDetCobranca><tpDetCobranca>999</tpDetCobranca><xTpDetCobranca>Cobertura</xTpDetCobranca><vDetCobranca>49.50</vDetCobranca></gDetCobranca></gCobranca><gDesconto><tpDesconto>1</tpDesconto><vDesconto>20.00</vDesconto><xTpDesconto>Pontualidade</xTpDesconto></gDesconto><gDesconto><tpDesconto>1</tpDesconto><vDesconto>5.00</vDesconto><xTpDesconto>Abono</xTpDesconto></gDesconto></condominios><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
+  },
+  {
+   "nome": "condominio_minimo",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "05",
+        "valor": "1000"
+       }
+      ],
+      "descontos": []
+     }
+    }
+   },
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990501</cTribNac><cNBS>123456789</cNBS><xDescServ>Taxa condominial</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>100301</cIndOp><condominios><dVencOrig>2026-10-10</dVencOrig><gCobranca><tpCobranca>05</tpCobranca><vCobranca>1000.00</vCobranca></gCobranca></condominios><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
   }
  ],
  "dps_nt009_erro": [
@@ -4863,6 +5005,1930 @@
    },
    "campo": "infDPS/valores/vDescCondIncond/vDescCond",
    "regra": "E0443"
+  },
+  {
+   "nome": "producao_com_condominio",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "producao",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios",
+   "regra": ""
+  },
+  {
+   "nome": "cond_fora_9905",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "140101",
+     "descricao": "x",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": true,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios",
+   "regra": ""
+  },
+  {
+   "nome": "cond_sem_cobranca",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_21_cobrancas",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       },
+       {
+        "tipo": "05",
+        "valor": "1"
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_11_descontos",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       },
+       {
+        "tipo": 1,
+        "valor": "1",
+        "descricao": "x"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gDesconto",
+   "regra": ""
+  },
+  {
+   "nome": "cond_21_detalhes",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         },
+         {
+          "tipo": "001",
+          "valor": "1"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/gDetCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_sem_vencimento",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/dVencOrig",
+   "regra": ""
+  },
+  {
+   "nome": "cond_tp_cobranca_fora",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "06",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/tpCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_tp_det_fora",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "037",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/gDetCobranca[0]/tpDetCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_det_nao_casa_com_tipo",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "007",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/gDetCobranca[0]/tpDetCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_det_nao_casa_tipo_05",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": "05",
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[1]/gDetCobranca[0]/tpDetCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_xtp_fora_do_99",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ],
+        "descricao": "Taxa"
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/xTpCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_xtpdet_fora_do_999",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700",
+          "descricao": "Taxa"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/gDetCobranca[0]/xTpDetCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_soma_det",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "99.99"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gCobranca[0]/vCobranca",
+   "regra": ""
+  },
+  {
+   "nome": "cond_soma_vserv",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000.01",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/valores/vServPrest/vServ",
+   "regra": ""
+  },
+  {
+   "nome": "cond_desconto_incond",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "20",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/valores/vDescCondIncond/vDescIncond",
+   "regra": ""
+  },
+  {
+   "nome": "cond_desconto_cond",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       },
+       {
+        "tipo": 2,
+        "valor": "3",
+        "descricao": "Acordo"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/valores/vDescCondIncond/vDescCond",
+   "regra": ""
+  },
+  {
+   "nome": "cond_tp_desconto_fora",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 3,
+        "valor": "20",
+        "descricao": "Pontualidade"
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gDesconto[0]/tpDesconto",
+   "regra": ""
+  },
+  {
+   "nome": "cond_desconto_sem_descricao",
+   "entrada": {
+    "prestador": {
+     "documento": "11222333000181",
+     "nome": "OFICINA TESTE",
+     "op_simples": 3,
+     "apuracao_sn": 1,
+     "im": "123456"
+    },
+    "servico": {
+     "ctribnac": "990501",
+     "descricao": "Taxa condominial",
+     "cnbs": "123456789"
+    },
+    "valores": {
+     "servico": "1000",
+     "desconto_incondicionado": "25",
+     "total": {
+      "percentual_sn": "6.00"
+     }
+    },
+    "cmun_emissor": "3550308",
+    "numero": 42,
+    "tomador": {
+     "nome": "Cliente",
+     "documento": "52998224725"
+    },
+    "emissao": "2026-10-02T10:00:00",
+    "competencia": "2026-10-01",
+    "leiaute": "nt009",
+    "ctribnac_estrito": false,
+    "ibscbs": {
+     "cind_op": "100301",
+     "cst": "000",
+     "cclass_trib": "000001",
+     "condominio": {
+      "vencimento": "2026-10-10",
+      "cobrancas": [
+       {
+        "tipo": "01",
+        "valor": "800",
+        "detalhes": [
+         {
+          "tipo": "001",
+          "valor": "700"
+         },
+         {
+          "tipo": "18",
+          "valor": "100"
+         }
+        ]
+       },
+       {
+        "tipo": 2,
+        "valor": "150.50",
+        "detalhes": [
+         {
+          "tipo": "008",
+          "valor": "150.50"
+         }
+        ]
+       },
+       {
+        "tipo": "99",
+        "valor": "49.50",
+        "descricao": "Rateio de obra",
+        "detalhes": [
+         {
+          "tipo": "999",
+          "valor": "49.50",
+          "descricao": "Cobertura"
+         }
+        ]
+       }
+      ],
+      "descontos": [
+       {
+        "tipo": 1,
+        "valor": "20",
+        "descricao": ""
+       },
+       {
+        "tipo": "1",
+        "valor": "5",
+        "descricao": "Abono"
+       }
+      ]
+     }
+    }
+   },
+   "campo": "infDPS/IBSCBS/condominios/gDesconto[0]/xTpDesconto",
+   "regra": ""
   }
  ],
  "c14n": [

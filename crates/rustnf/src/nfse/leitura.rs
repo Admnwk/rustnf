@@ -275,7 +275,8 @@ pub struct Mensagem {
 
 impl Mensagem {
     /// Orientacao para os retornos mais comuns de configuracao errada, ou vazio. A mensagem oficial nao diz o que
-    /// fazer: E0008 (Anexo I, `dhEmi` posterior ao processamento: relogio adiantado), E0037 (`cLocEmi`: municipio fora
+    /// fazer: E0008 (Anexo I, `dhEmi` posterior ao processamento: relogio adiantado), E0207 (CPF do tomador fora do
+    /// cadastro CPF na competencia, Anexo I de 24/11/2026 linha 263), E0037 (`cLocEmi`: municipio fora
     /// do cadastro de convenio) e E0312 (codigo de tributacao nacional nao administrado pelo municipio de incidencia na
     /// competencia).
     pub fn dica(&self) -> &'static str {
@@ -284,6 +285,11 @@ impl Mensagem {
                 "a hora de emissao ficou depois da hora da Sefin: o relogio deste computador esta adiantado. Acerte o ",
                 "relogio ou aumente a folga (`folga_relogio_s` em [sefin], padrao 60 s); com `dhEmi` no pedido, ",
                 "informe uma hora que ja passou"
+            ),
+            "E0207" => concat!(
+                "o CPF do tomador nao consta no cadastro da Receita Federal na data da competencia (a Sefin confere ",
+                "na base real, tambem na producao restrita: CPF de teste ou ficticio e' recusado). Confira o CPF com ",
+                "o cliente; em teste, use o CPF real de quem autorizou ou emita sem tomador"
             ),
             "E0037" => concat!(
                 "o municipio emissor (cLocEmi) nao esta ativo no sistema nacional NAQUELE ambiente: producao e ",

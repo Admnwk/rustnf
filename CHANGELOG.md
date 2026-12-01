@@ -2,6 +2,14 @@
 
 ## Próxima versão
 
+* **NFS-e, leiaute `nt009`: o grupo de condomínios (subitem 99.05).** `IbsCbs.condominio` monta `condominios` com o vencimento
+  original (`dVencOrig`), de 1 a 20 cobranças (`gCobranca`, cada uma com até 20 detalhamentos) e até 10 descontos (`gDesconto`),
+  na posição do esquema da produção restrita de 24/11/2026. O Anexo I ainda não tem o grupo: as recusas seguem a documentação do
+  esquema (grupo só no 99.05, tipo do detalhamento conforme o tipo da cobrança, descrição só nos tipos 99 e 999, soma das
+  cobranças igual ao `vServ`, soma dos detalhamentos igual à cobrança, soma dos descontos por tipo igual ao desconto da DPS) e
+  dizem isso na mensagem. No leiaute de produção o grupo é recusado.
+* **Dica para a recusa E0207** (CPF do tomador fora do cadastro da Receita na competência; a Sefin confere a base real também na
+  produção restrita, então CPF de teste é recusado).
 * **A janela cuida dos cadastros de clientes e de serviços.** A tela "Clientes e serviços" (duas abas, busca, formulário com o erro do cadastro ao lado do campo, apagar com confirmação, importar com a conferência antes e exportar) usa os mesmos cadastros da linha de comando, do servidor e do `rustnf mcp`. Na Nova nota, "Escolher cliente" e "Escolher serviço"; na Nova NF-e, "Escolher cliente"; "Guardar como cliente" e "Guardar como serviço" abrem o formulário preenchido. Na demonstração, `--cadastros normal|vazio`.
 * **O pedido por referência e a janela aplicam o serviço cadastrado pela mesma função** (`referencias::pedido_do_servico`), e a alíquota do ISS segue a ordem pedido, serviço cadastrado, emitente (antes o padrão do emitente chegava primeiro quando o pedido trazia `valores`). Nova `Conjunto::prever_importacao`: o que uma importação faria, sem gravar.
 * **A janela confirma e recusa os pedidos do assistente.** A tela "Pedidos do assistente" lê a mesma pasta de notas que o servidor e o

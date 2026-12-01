@@ -155,6 +155,23 @@
     "competencia",
     "desdobro"
    ]
+  },
+  {
+   "nome": "E0207 CPF do tomador fora do cadastro",
+   "json": {
+    "erros": [
+     {
+      "codigo": "E0207",
+      "descricao": "CPF do tomador nao encontrado no cadastro CPF."
+     }
+    ]
+   },
+   "contem": [
+    "E0207:",
+    "dica:",
+    "Receita Federal",
+    "emita sem tomador"
+   ]
   }
  ],
  "dicas_contraprova": [
@@ -176,6 +193,18 @@
     "erros": "DPS invalida"
    },
    "esperado": "DPS invalida"
+  },
+  {
+   "nome": "E0206 segue sem dica",
+   "json": {
+    "erros": [
+     {
+      "codigo": "E0206",
+      "descricao": "CPF do tomador invalido."
+     }
+    ]
+   },
+   "esperado": "E0206: CPF do tomador invalido."
   }
  ]
 }
