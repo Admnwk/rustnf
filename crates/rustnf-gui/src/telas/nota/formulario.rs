@@ -142,6 +142,7 @@ impl NovaNota {
         let travado = self.travado();
         let mut cartao = self
             .cartao_de_secao(SecaoNota::Tomador, Some("Quem recebe o serviço."), cx)
+            .child(self.barra_do_tomador(cx))
             .child(
                 Switch::new("sem-tomador")
                     .checked(sem)
@@ -428,6 +429,7 @@ impl NovaNota {
         let descricao_erro = self.erro_do(CampoNota::Descricao);
         let tamanho = self.dados.descricao.chars().count();
         self.cartao_de_secao(SecaoNota::Servico, Some("O que foi prestado."), cx)
+            .child(self.barra_do_servico(cx))
             .child(
                 v_flex()
                     .gap_2()

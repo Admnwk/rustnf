@@ -6,6 +6,7 @@
 //! rascunho e o desfecho da emissao moram em `modelo`; o que mexe em disco, no certificado e na rede mora em
 //! `servicos`. Tudo que pode demorar roda fora da linha da tela.
 
+mod cadastro;
 mod dialogos;
 mod emissao;
 mod formulario;
@@ -30,15 +31,18 @@ use crate::modelo::previa::{self, PreviaIbsCbs};
 use crate::modelo::sugestao::{self, Servico, Sugestao};
 use crate::modelo::tomador;
 use crate::servicos::Servicos;
+use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
 use crate::telas::senha::DialogoSenha;
 
 /// O que a tela pede a janela.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) enum EventoNota {
     /// Ir as Configuracoes, na aba das aliquotas.
     IrParaAliquotas,
     /// A Sefin autorizou uma nota (ou a achou ja emitida): a lista de notas deve ser lida de novo.
     NotaAutorizada,
+    /// Os cadastros: abrir a tela, ou abrir o formulario com o que esta na nota.
+    Cadastro(PedidoDeCadastro),
 }
 
 /// O que acontece quando outra tela pede para usar uma nota como modelo.
@@ -152,6 +156,16 @@ pub(super) struct NovaNota {
     tomador_buscado: Option<String>,
     /// Os dados do tomador vieram de uma nota anterior: a frase diz de qual.
     pub(super) tomador_preenchido: Option<String>,
+    /// O dialogo "Escolher cliente" e "Escolher servico".
+    pub(super) escolher: Entity<EscolherCadastro>,
+    /// "Do cadastro: padaria": o tomador foi escolhido do cadastro (some quando o documento muda).
+    pub(super) origem_do_tomador: Option<String>,
+    /// "Do cadastro: consulta".
+    pub(super) origem_do_servico: Option<String>,
+    /// O que o cadastro nao pode dar a nota (cliente do exterior), em palavras.
+    pub(super) aviso_do_tomador: Option<String>,
+    /// O que do servico do cadastro nao coube na nota.
+    pub(super) aviso_do_servico: Option<String>,
     carregada: bool,
     subs: Vec<Subscription>,
 }
@@ -235,6 +249,10 @@ impl NovaNota {
             InputState::new(window, cx).placeholder("Buscar o serviço por palavra ou código")
         });
         let dados = ctx.nota_nova();
+        let escolher = {
+            let s = Arc::clone(&servicos);
+            cx.new(|cx| EscolherCadastro::new(s, window, cx))
+        };
         let mut nova = Self {
             servicos,
             config,
@@ -269,6 +287,11 @@ impl NovaNota {
             aviso_cep: None,
             tomador_buscado: None,
             tomador_preenchido: None,
+            escolher,
+            origem_do_tomador: None,
+            origem_do_servico: None,
+            aviso_do_tomador: None,
+            aviso_do_servico: None,
             carregada: false,
             subs: Vec::new(),
         };
@@ -322,6 +345,7 @@ impl NovaNota {
             },
         );
         self.subs.push(s);
+        self.ligar_cadastro(window, cx);
     }
 
     /// Outra tela pede para usar uma nota como modelo. Tentativa de emissao pendente ou em curso: nao substitui. Com
@@ -496,6 +520,8 @@ impl NovaNota {
         self.marcas.remove(&campo);
         self.mudou(cx);
         if campo == CampoNota::TomadorDocumento {
+            // outro documento: o tomador ja nao e' o do cadastro
+            self.origem_do_tomador = None;
             self.procurar_tomador(window, cx);
         }
     }
@@ -653,6 +679,7 @@ impl NovaNota {
         self.dados = dados;
         self.tomador_buscado = None;
         self.tomador_preenchido = None;
+        self.esquecer_o_cadastro();
         self.sincronizar(window, cx);
         self.federais_abertas = !(self.dados.irrf.is_empty()
             && self.dados.csll.is_empty()
@@ -848,6 +875,7 @@ impl NovaNota {
         self.dados = self.ctx.nota_nova();
         self.tomador_buscado = None;
         self.tomador_preenchido = None;
+        self.esquecer_o_cadastro();
         self.sincronizar(window, cx);
         self.tocados.clear();
         self.marcas.clear();

@@ -35,6 +35,7 @@ use crate::modelo::nota::DadosNota;
 use crate::modelo::rascunho;
 
 mod agente;
+mod cadastros;
 mod emitir;
 mod eventos;
 mod nfce;
@@ -45,6 +46,7 @@ mod nfse_recebidas;
 mod notas;
 
 pub use agente::{confirmar_pedido, MotorDaJanela, DIAS_DOS_DECIDIDOS};
+pub use cadastros::{ErroDoCadastro, PrevisaoDoArquivo};
 pub use emitir::{emitir, FabricaDeEmissor, FabricaReal, FabricaSemEmissor};
 pub use eventos::{
     conferir_evento, conferir_lote, consultar_dps_nota, historico_da_nota, registrar_evento_nota,
