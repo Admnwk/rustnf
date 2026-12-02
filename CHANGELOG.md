@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.12.0 - 2026-12-02
 
 * **A janela passa para o `gpui-kit` 0.12.0.** Nada muda para quem usa; a árvore de dependências perde o `rustybuzz` (sem
   mantenedor) e ganha o `xxhash-rust` (licença BSL-1.0, permitida no `deny.toml`).
