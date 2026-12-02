@@ -696,11 +696,13 @@ fn imprimir_relatorio(r: &Relatorio, json: bool) -> Result<(), Erro> {
         return escrever_json(&r.para_json());
     }
     let mut texto = format!(
-        "{} nota(s) conferida(s): {} mudou(aram), {} igual(is), {} falha(s)\n",
-        r.conferidas,
+        "{}: {} {}, {} {}, {}\n",
+        rustnf::texto::quantas(r.conferidas, "nota conferida", "notas conferidas"),
         r.mudaram.len(),
+        rustnf::texto::plural(r.mudaram.len(), "mudou", "mudaram"),
         r.iguais,
-        r.falhas.len()
+        rustnf::texto::plural(r.iguais, "igual", "iguais"),
+        rustnf::texto::quantas(r.falhas.len(), "falha", "falhas")
     );
     for m in &r.mudaram {
         texto.push_str(&format!(
@@ -740,8 +742,12 @@ pub async fn atualizar_com(
         Ok(())
     } else {
         Err(Erro::Rede(format!(
-            "{} nota(s) nao puderam ser conferidas (veja as falhas acima)",
-            relatorio.falhas.len()
+            "{} (veja as falhas acima)",
+            rustnf::texto::quantas(
+                relatorio.falhas.len(),
+                "nota nao pode ser conferida",
+                "notas nao puderam ser conferidas"
+            )
         )))
     }
 }

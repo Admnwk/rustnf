@@ -849,7 +849,7 @@ fn notas_atualizar_sem_notas_nao_chama_a_sefin() {
     let s = rodar(&args, None, &env);
     assert_eq!(s.codigo, 0, "{}", s.err);
     let texto = String::from_utf8(s.out).unwrap();
-    assert!(texto.contains("0 nota(s) conferida(s)"), "{texto}");
+    assert!(texto.contains("0 notas conferidas"), "{texto}");
     args.push("--json");
     let s = rodar(&args, None, &env);
     assert_eq!(s.codigo, 0, "{}", s.err);

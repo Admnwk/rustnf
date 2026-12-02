@@ -397,9 +397,11 @@ impl DesfechoNfeEmissao {
             },
             DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {
                 texto: format!(
-                    "{} Há {} nota(s) em contingência ainda não transmitidas: transmita-as (Notas, aba NF-e, Retomar) antes de emitir outra em contingência.",
+                    "{} Há {} em contingência ainda não {}: {} (Notas, aba NF-e, Retomar) antes de emitir outra em contingência.",
                     frase(motivo),
-                    pendentes.len()
+                    rustnf::texto::quantas(pendentes.len(), "nota", "notas"),
+                    rustnf::texto::plural(pendentes.len(), "transmitida", "transmitidas"),
+                    rustnf::texto::plural(pendentes.len(), "transmita-a", "transmita-as")
                 ),
             },
             DesfechoEvento::Rejeitado { motivo, .. } | DesfechoEvento::PrazoVencido { motivo, .. } => {

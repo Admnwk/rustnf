@@ -21,6 +21,7 @@ use rustnf::nfe::sefaz::dfe::{
 use rustnf::nfe::sefaz::evento::{Manifestacao, TipoManifestacao};
 use rustnf::nfe::sefaz::{ResultadoEvento, Transporte};
 use rustnf::nfe::vigencias::Ambiente;
+use rustnf::texto::quantas;
 use serde_json::{json, Value};
 
 use super::resposta::{erro_do_evento, json_do_evento};
@@ -103,15 +104,19 @@ impl Contagem {
 
     fn em_palavras(&self) -> String {
         let partes: Vec<String> = [
-            (self.resumos, "resumo(s) de NF-e"),
-            (self.notas, "NF-e completa(s)"),
-            (self.eventos, "evento(s)"),
-            (self.outros, "de outro tipo"),
-            (self.ilegiveis, "que nao abriram (serao relidos)"),
+            (self.resumos, "resumo de NF-e", "resumos de NF-e"),
+            (self.notas, "NF-e completa", "NF-e completas"),
+            (self.eventos, "evento", "eventos"),
+            (self.outros, "de outro tipo", "de outro tipo"),
+            (
+                self.ilegiveis,
+                "que nao abriu (sera relido)",
+                "que nao abriram (serao relidos)",
+            ),
         ]
         .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(n, o)| format!("{n} {o}"))
+        .filter(|(n, ..)| *n > 0)
+        .map(|(n, um, varios)| quantas(n, um, varios))
         .collect();
         if partes.is_empty() {
             String::new()
@@ -227,8 +232,9 @@ impl Sincronizada {
 fn frase_da_sincronizacao(r: &ResultadoDfe, c: &Contagem) -> String {
     let total = c.total();
     let baixados = format!(
-        "{total} documento(s) baixado(s) em {} lote(s){}",
-        r.lotes,
+        "{} em {}{}",
+        quantas(total, "documento baixado", "documentos baixados"),
+        quantas(r.lotes, "lote", "lotes"),
         c.em_palavras()
     );
     let aviso_irrecuperavel = if r.irrecuperaveis.is_empty() {

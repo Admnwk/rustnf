@@ -461,8 +461,8 @@ fn recusa_da_importacao(problemas: &[String]) -> Erro {
         String::new()
     };
     Erro::Entrada(format!(
-        "importacao recusada, nada foi gravado ({} problema(s)): {mostrados}{mais}",
-        problemas.len()
+        "importacao recusada, nada foi gravado ({}): {mostrados}{mais}",
+        rustnf::texto::quantas(problemas.len(), "problema", "problemas")
     ))
 }
 

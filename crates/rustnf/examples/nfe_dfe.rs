@@ -125,9 +125,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|e| format!("{e:?}"))?;
     println!("{}", r.frase);
     println!(
-        "{} documento(s) em {} lote(s); cursor em {}",
-        r.documentos.len(),
-        r.lotes,
+        "{} em {}; cursor em {}",
+        rustnf::texto::quantas(r.documentos.len(), "documento", "documentos"),
+        rustnf::texto::quantas(r.lotes, "lote", "lotes"),
         r.cursor.ult_nsu
     );
     Ok(())

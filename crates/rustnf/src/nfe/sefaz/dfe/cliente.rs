@@ -308,7 +308,10 @@ impl<T: Transporte> ClienteSefaz<T> {
             ..ResultadoDfe::novo(
                 DesfechoDfe::Localizado,
                 novo,
-                format!("{n} documento(s) localizado(s) pelo {onde}."),
+                format!(
+                    "{} pelo {onde}.",
+                    crate::texto::quantas(n, "documento localizado", "documentos localizados")
+                ),
             )
         }
     }
@@ -375,8 +378,9 @@ impl<T: Transporte> ClienteSefaz<T> {
             (
                 DesfechoDfe::EmDia,
                 format!(
-                    "{n} documento(s) novo(s); a fila esta em dia. Peca de novo so' depois das {} (horario de Brasilia): o \
-                     Ambiente Nacional manda esperar uma hora.",
+                    "{}; a fila esta em dia. Peca de novo so' depois das {} (horario de Brasilia): o Ambiente Nacional \
+                     manda esperar uma hora.",
+                    crate::texto::quantas(n, "documento novo", "documentos novos"),
                     hora_de_brasilia(ate)
                 ),
             )
@@ -384,7 +388,10 @@ impl<T: Transporte> ClienteSefaz<T> {
             novo.espera = None;
             (
                 DesfechoDfe::Parcial,
-                format!("{n} documento(s) novo(s); ha mais na fila: peca de novo com o cursor devolvido."),
+                format!(
+                    "{}; ha mais na fila: peca de novo com o cursor devolvido.",
+                    crate::texto::quantas(n, "documento novo", "documentos novos")
+                ),
             )
         };
         let tem_lacuna = novo.tem_lacunas();
@@ -455,8 +462,9 @@ impl<T: Transporte> ClienteSefaz<T> {
                 r.cursor = cur;
                 if r.desfecho == DesfechoDfe::Parcial {
                     r.frase = format!(
-                        "{} documento(s) em {lotes} lote(s); ha mais na fila (proxima rodada).",
-                        todos.len()
+                        "{} em {}; ha mais na fila (proxima rodada).",
+                        crate::texto::quantas(todos.len(), "documento", "documentos"),
+                        crate::texto::quantas(lotes, "lote", "lotes")
                     );
                 }
                 r.documentos = todos;

@@ -301,14 +301,14 @@ fn importar_csv_exportar_e_voltar_da_igual() {
     );
     let s = c.rodar(&["clientes", "importar", &csv], None);
     assert_eq!(s.codigo, 0, "{}", s.err);
-    assert!(s.out.contains("2 cliente(s) novo(s)"), "{}", s.out);
+    assert!(s.out.contains("2 clientes novos"), "{}", s.out);
     // de novo: o apelido que existe recusa; --substituir troca
     let s = c.rodar(&["clientes", "importar", &csv], None);
     assert_eq!(s.codigo, 2);
     let s = c.rodar(&["clientes", "importar", &csv, "--substituir"], None);
     assert_eq!(s.codigo, 0, "{}", s.err);
     assert!(
-        s.out.contains("0 cliente(s) novo(s), 2 substituido(s)"),
+        s.out.contains("0 clientes novos, 2 substituidos"),
         "{}",
         s.out
     );

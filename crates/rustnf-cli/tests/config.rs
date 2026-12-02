@@ -761,7 +761,7 @@ fn notas_reindexar_refaz_o_indice_ilegivel() {
 
     let s = rodar(&p, &["notas", "reindexar", "--config", &cfg], None, &[]);
     assert_eq!(s.codigo, 0, "{}", s.err);
-    assert!(s.out.contains("indice refeito: 1 nota(s)"), "{}", s.out);
+    assert!(s.out.contains("indice refeito: 1 nota,"), "{}", s.out);
     assert!(
         s.err.contains("ilegivel") && s.err.contains("indice.anterior.json"),
         "{}",
