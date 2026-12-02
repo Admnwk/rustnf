@@ -26,10 +26,11 @@ use rustnf_app::config::Config;
 
 use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Operacao};
 use super::notas::{Carga, ALTURA_DA_LINHA, LARGURA_DO_DETALHE, LARGURA_PARA_DETALHE_AO_LADO};
+use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao_nfe, selo_de, Negrito as _};
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_lista::{FiltroNfe, ListaNfe};
-use crate::servicos::{Documento, Servicos};
+use crate::servicos::{Documento, ErroTela, Servicos};
 use crate::telas::LARGURA_DA_LATERAL;
 
 pub(super) mod detalhe;
@@ -57,6 +58,8 @@ pub(super) struct TelaNfe {
     pub(super) lista: ListaNfe,
     busca: Entity<InputState>,
     pub(super) dialogo: Entity<DialogoNfe>,
+    /// O dialogo "Pacote do mes para o contador" (o mesmo das tres telas).
+    pub(super) pacote: Entity<PacoteDoMes>,
     /// A chave da nota escolhida.
     pub(super) escolhida: Option<String>,
     em_foco: Option<usize>,
@@ -100,6 +103,10 @@ impl TelaNfe {
                 _ => {}
             },
         );
+        let pacote = {
+            let servicos = Arc::clone(&servicos);
+            cx.new(|cx| PacoteDoMes::new(servicos, window, cx))
+        };
         let s2 = cx.subscribe_in(&dialogo, window, |this, _, _: &EventoDialogoNfe, _, cx| {
             this.recarregar(cx);
             this.reler_o_detalhe(cx);
@@ -115,6 +122,7 @@ impl TelaNfe {
             lista: ListaNfe::default(),
             busca,
             dialogo,
+            pacote,
             escolhida: None,
             em_foco: None,
             detalhe_aberto: false,
@@ -139,6 +147,9 @@ impl TelaNfe {
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: a NF-e pode ser usada.
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
         let mudou = self.config.notas.pasta != config.notas.pasta;
+        let para_o_pacote = config.clone();
+        self.pacote
+            .update(cx, |p, _| p.definir_config(para_o_pacote));
         self.config = config;
         self.pronta = pronta;
         if pronta && (self.carga == Carga::Nova || mudou) {
@@ -454,6 +465,17 @@ impl TelaNfe {
                     .child(contagem),
             )
             .child(div().flex_1())
+            .child(
+                Button::new("nfe-pacote-do-mes")
+                    .label("Pacote do mês para o contador")
+                    .icon(IconName::FolderOpen)
+                    .outline()
+                    .small()
+                    .disabled(self.config.notas.pasta.trim().is_empty())
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.pacote.update(cx, |p, cx| p.abrir(window, cx));
+                    })),
+            )
             // a aplicacao so' inutiliza numeros da NF-e (o `inutNFe` que ela monta e' do modelo 55): a NFC-e nao oferece
             .when(self.documento == Documento::Nfe, |d| {
                 d.child(
@@ -517,6 +539,18 @@ impl TelaNfe {
                 )
                 .into_any_element(),
         )
+    }
+
+    /// A linha de totais acima da lista: o que esta na lista (busca e filtro ja aplicados).
+    fn linha_de_totais(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        (self.carga == Carga::Pronta && !self.lista.vazia()).then(|| {
+            div()
+                .id("nfe-totais")
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(self.lista.totais().frase())
+                .into_any_element()
+        })
     }
 
     fn corpo_da_lista(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -626,6 +660,19 @@ impl TelaNfe {
                 )
             })
             .child(self.barra(cx))
+            .when(self.config.notas.pasta.trim().is_empty(), |d| {
+                d.child(
+                    div()
+                        .id("nfe-pacote-sem-pasta")
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(format!(
+                            "Pacote do mês indisponível. {}",
+                            ErroTela::Pasta.texto()
+                        )),
+                )
+            })
+            .children(self.linha_de_totais(cx))
             .children(pendentes)
             .child(div().flex_1().min_h_0().child(corpo))
             .into_any_element()

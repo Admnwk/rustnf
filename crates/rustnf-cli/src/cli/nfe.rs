@@ -15,6 +15,7 @@ use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::{
     csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, LISTA_CSV,
 };
+use rustnf_app::notas::{quantas, Totais};
 use serde_json::{json, Value};
 
 use super::comandos::{escrever_json, escrever_stdout};
@@ -451,9 +452,10 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
             }
             escrever_stdout(
                 format!(
-                    "{} nota(s) na lista ({LISTA_CSV}), {} XML copiado(s)\n",
-                    lista.len(),
-                    feito.copiadas
+                    "{} na lista ({LISTA_CSV}), {}\nData do mês: pela data de emissão\n{}\n",
+                    quantas(lista.len(), "nota", "notas"),
+                    quantas(feito.copiadas, "XML copiado", "XML copiados"),
+                    Totais::da_nfe(&lista).frase()
                 )
                 .as_bytes(),
             )

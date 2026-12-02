@@ -27,11 +27,12 @@ use rustnf_app::notas::Situacao;
 use super::cancelar::Cancelamento;
 use super::conferir::{ConferirNaSefin, EventoConferir};
 use super::detalhe::{EventoDetalhe, VisaoDetalhe};
+use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao, Negrito as _};
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::lista::{contagem_de_notas, FiltroDeSituacao, ListaDeNotas, Periodo};
 use crate::modelo::nota::DadosNota;
-use crate::servicos::Servicos;
+use crate::servicos::{ErroTela, Servicos};
 use crate::telas::LARGURA_DA_LATERAL;
 
 mod exportar;
@@ -91,6 +92,8 @@ pub(super) struct TelaNotas {
     rolagem: UniformListScrollHandle,
     foco: FocusHandle,
     versao: u64,
+    /// O dialogo "Pacote do mes para o contador".
+    pub(super) pacote: Entity<PacoteDoMes>,
     /// "Exportar a lista" esta gravando.
     pub(super) exportando: bool,
     /// O que a ultima exportacao fez (ou por que falhou).
@@ -116,6 +119,10 @@ impl TelaNotas {
         let conferir = {
             let servicos = Arc::clone(&servicos);
             cx.new(|_| ConferirNaSefin::new(servicos))
+        };
+        let pacote = {
+            let servicos = Arc::clone(&servicos);
+            cx.new(|cx| PacoteDoMes::new(servicos, window, cx))
         };
         let s3 = cx.subscribe_in(
             &conferir,
@@ -172,6 +179,7 @@ impl TelaNotas {
             rolagem: UniformListScrollHandle::new(),
             foco: cx.focus_handle(),
             versao: 0,
+            pacote,
             exportando: false,
             exportacao: None,
             _subs: vec![s1, s2, s3],
@@ -191,6 +199,9 @@ impl TelaNotas {
         let para_conferir = config.clone();
         self.conferir
             .update(cx, |c, cx| c.definir_config(para_conferir, cx));
+        let para_o_pacote = config.clone();
+        self.pacote
+            .update(cx, |p, _| p.definir_config(para_o_pacote));
         self.detalhe
             .update(cx, |d, cx| d.definir_config(config, cx));
         if completa && (self.carga == Carga::Nova || mudou_a_pasta) {
@@ -554,6 +565,8 @@ impl TelaNotas {
                 }
             }));
         let sem_notas = self.lista.quantas() == 0;
+        let sem_pasta = self.config.notas.pasta.trim().is_empty();
+        let muted = cx.theme().muted_foreground;
         v_flex()
             .gap_2()
             .child(
@@ -563,6 +576,17 @@ impl TelaNotas {
                     .flex_wrap()
                     .child(periodo)
                     .child(div().flex_1())
+                    .child(
+                        Button::new("pacote-do-mes")
+                            .label("Pacote do mês para o contador")
+                            .icon(IconName::FolderOpen)
+                            .outline()
+                            .small()
+                            .disabled(sem_pasta)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.pacote.update(cx, |p, cx| p.abrir(window, cx));
+                            })),
+                    )
                     .child(
                         Button::new("exportar-notas")
                             .label("Exportar a lista")
@@ -574,10 +598,34 @@ impl TelaNotas {
                             .on_click(cx.listener(|this, _, window, cx| this.exportar(window, cx))),
                     ),
             )
+            .when(sem_pasta, |d| {
+                d.child(
+                    div()
+                        .id("pacote-sem-pasta")
+                        .text_xs()
+                        .text_color(muted)
+                        .child(format!(
+                            "Pacote do mês indisponível. {}",
+                            ErroTela::Pasta.texto()
+                        )),
+                )
+            })
             .when_some(self.exportacao.clone(), |d, (grav, texto)| {
                 d.child(faixa(grav, texto, cx).id("exportacao-de-notas"))
             })
             .into_any_element()
+    }
+
+    /// A linha de totais acima da lista: o que esta na lista (busca, filtro e periodo ja aplicados).
+    fn linha_de_totais(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        (self.carga == Carga::Pronta && !self.lista.vazia()).then(|| {
+            div()
+                .id("totais-de-notas")
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(self.lista.totais().frase())
+                .into_any_element()
+        })
     }
 
     fn corpo_da_lista(&mut self, cx: &mut Context<Self>) -> AnyElement {
@@ -676,6 +724,7 @@ impl TelaNotas {
             ))
             .child(self.barra(cx))
             .child(self.barra_do_periodo(cx))
+            .children(self.linha_de_totais(cx))
             .child(self.conferir.clone())
             .child(div().flex_1().min_h_0().child(corpo))
             .into_any_element()

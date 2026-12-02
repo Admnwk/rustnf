@@ -7,7 +7,7 @@
 //! lembra de uma vez para outra. Sem janela.
 
 use rustnf_app::notas::nfe::{Registro, Situacao};
-use rustnf_app::notas::sem_acento;
+use rustnf_app::notas::{sem_acento, Totais};
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{
@@ -296,6 +296,9 @@ impl LinhaNfe {
 #[derive(Debug, Clone, Default)]
 pub struct ListaNfe {
     linhas: Vec<LinhaNfe>,
+    /// Os registros do indice, na mesma ordem das linhas (para os totais).
+    registros: Vec<Registro>,
+    totais: Totais,
     busca: String,
     filtro: FiltroNfe,
     visiveis: Vec<usize>,
@@ -308,7 +311,8 @@ impl ListaNfe {
         let mut ordem: Vec<&Registro> = registros.iter().collect();
         ordem.sort_by(|a, b| (&b.emissao, &b.chave).cmp(&(&a.emissao, &a.chave)));
         let mut l = Self {
-            linhas: ordem.into_iter().map(LinhaNfe::do_registro).collect(),
+            linhas: ordem.iter().map(|r| LinhaNfe::do_registro(r)).collect(),
+            registros: ordem.into_iter().cloned().collect(),
             ..Self::default()
         };
         l.refazer();
@@ -342,6 +346,13 @@ impl ListaNfe {
             })
             .map(|(i, _)| i)
             .collect();
+        self.totais = Totais::da_nfe(self.visiveis.iter().filter_map(|i| self.registros.get(*i)));
+    }
+
+    /// Os totais das notas que a lista mostra (busca e filtro ja aplicados).
+    #[must_use]
+    pub fn totais(&self) -> Totais {
+        self.totais
     }
 
     /// Muda o texto da busca.

@@ -1,5 +1,18 @@
 # Changelog
 
+## Próxima versão
+
+* **Pacote do mês para o contador.** `rustnf notas exportar --mes AAAA-MM --zip ARQUIVO` e o botão "Pacote do mês para o
+  contador" das telas Notas, NF-e e NFC-e gravam UM `.zip` com os XML autorizados, os eventos que a pasta guarda e a lista
+  (`notas.csv`) de cada modelo do mês, de forma atômica. A NFS-e vai pela **competência** do serviço (lida do XML guardado, sem
+  campo novo no índice); a NF-e e a NFC-e, pela data de emissão. `--por competencia|emissao` escolhe a data da NFS-e (padrão:
+  `emissao` com `--para`, como antes, e `competencia` com `--zip`). Dependência nova no `rustnf-app`: `zip` 9.9.0 (MIT), só com a
+  compressão deflate sobre o `flate2` que o projeto já usa.
+* **Totais acima da lista.** As telas das NFS-e, NF-e e NFC-e mostram uma linha com a quantidade, o valor autorizado e o
+  cancelado do que está na lista (`12 notas · R$ 3.959,40 autorizadas · 1 cancelada (R$ 120,00)`), em decimal exato. O mesmo
+  fecho aparece na saída de `rustnf notas exportar` e `rustnf nfe notas exportar`.
+* **Plural certo** na saída de `notas exportar` ("1 nota na lista", "2 XML copiados") e no aviso "Exportar a lista" da janela.
+
 ## 0.12.0 - 2026-12-02
 
 * **A janela passa para o `gpui-kit` 0.12.0.** Nada muda para quem usa; a árvore de dependências perde o `rustybuzz` (sem

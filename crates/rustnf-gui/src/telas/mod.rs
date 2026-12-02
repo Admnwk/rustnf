@@ -29,6 +29,7 @@ mod nfse_recebidas;
 mod nota;
 mod nota_vazia;
 mod notas;
+mod pacote;
 mod pecas;
 mod pedidos;
 mod previa;
@@ -68,6 +69,8 @@ mod testes_nfse_recebidas;
 mod testes_nota;
 #[cfg(test)]
 mod testes_notas;
+#[cfg(test)]
+mod testes_pacote;
 #[cfg(test)]
 mod testes_pedidos;
 #[cfg(test)]

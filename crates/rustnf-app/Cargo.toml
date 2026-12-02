@@ -25,6 +25,7 @@ toml = "1"
 zeroize = "1"
 # busca do CEP (so' quando pedida); a mesma versao e as mesmas opcoes que a biblioteca ja usa
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce", "cert_a1_teste"] }

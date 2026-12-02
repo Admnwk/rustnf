@@ -26,7 +26,7 @@ use crate::demonstracao::{
 };
 use crate::demonstracao_eventos::RegistroDeEvento;
 use crate::modelo::nota::CampoNota;
-use crate::servicos::{Conexao, FuturoConexao, Preparo, Servicos};
+use crate::servicos::{Conexao, FuturoConexao, Preparo, Relogio, Servicos};
 use crate::testes_comuns::{AbridorDeTeste, PastaTemporaria};
 
 pub(super) const SENHA: &str = "senha-do-teste-123";
@@ -160,6 +160,50 @@ pub(super) fn cenario_de_eventos(
     largura: f32,
     altura: f32,
 ) -> Cenario {
+    cenario_de_eventos_no_dia(
+        cx,
+        ambiente,
+        roteiro,
+        cancelamento,
+        evento,
+        recebida,
+        completo,
+        largura,
+        altura,
+        Arc::new(chrono::Utc::now),
+    )
+}
+
+/// O cenario completo da NFS-e com o relogio fixo em `agora` (`AAAA-MM-DDThh:mm:ssZ`).
+pub(super) fn cenario_no_dia(cx: &mut TestAppContext, agora: &str, largura: f32) -> Cenario {
+    let agora: chrono::DateTime<chrono::Utc> = agora.parse().unwrap();
+    cenario_de_eventos_no_dia(
+        cx,
+        "restrita",
+        &[Desfecho::Autorizada],
+        &[],
+        &[],
+        false,
+        true,
+        largura,
+        5200.,
+        Arc::new(move || agora),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn cenario_de_eventos_no_dia(
+    cx: &mut TestAppContext,
+    ambiente: &str,
+    roteiro: &[Desfecho],
+    cancelamento: &[Cancelamento],
+    evento: &[RegistroDeEvento],
+    recebida: bool,
+    completo: bool,
+    largura: f32,
+    altura: f32,
+    relogio: Relogio,
+) -> Cenario {
     // a rede roda em outra linha (o runtime proprio): o agendador do teste precisa saber
     cx.executor().allow_parking();
     let pasta = PastaTemporaria::nova("janela-nota");
@@ -188,7 +232,7 @@ pub(super) fn cenario_de_eventos(
             cofre_dyn,
             false,
             Arc::new(SemConexao),
-            Arc::new(chrono::Utc::now),
+            relogio,
         )
         .com_fabrica(FabricaDemonstracao::nova(emissor.clone()))
         .com_abridor(abridor.clone())

@@ -371,15 +371,29 @@ pub enum AcaoNotas {
         #[arg(long, value_name = "TEXTO")]
         busca: Option<String>,
     },
-    /// Copia para uma pasta os XML das notas de um mes e a lista delas em CSV (`notas.csv`): o que se manda para a
-    /// contabilidade. Nada sai da pasta de notas.
+    /// Copia para uma pasta (`--para`) os XML das notas de servico de um mes e a lista delas em CSV (`notas.csv`), ou
+    /// grava um pacote `.zip` do mes (`--zip`) com os XML, os eventos e a lista das NFS-e, NF-e e NFC-e: o que se manda
+    /// para a contabilidade. Nada sai da pasta de notas.
     Exportar {
         /// O mes das notas.
         #[arg(long, value_name = "AAAA-MM")]
         mes: String,
-        /// A pasta de destino (criada se faltar).
-        #[arg(long, value_name = "PASTA")]
-        para: String,
+        /// A pasta de destino (criada se faltar). Use esta opcao OU `--zip`.
+        #[arg(
+            long,
+            value_name = "PASTA",
+            conflicts_with = "zip",
+            required_unless_present = "zip"
+        )]
+        para: Option<String>,
+        /// O arquivo `.zip` do pacote do mes (por exemplo `notas-2026-11.zip`), com os tres modelos. Use esta opcao OU
+        /// `--para`.
+        #[arg(long, value_name = "ARQUIVO")]
+        zip: Option<String>,
+        /// Por qual data a NFS-e e' do mes: `emissao` (a do indice) ou `competencia` (a do servico, lida do XML). A
+        /// NF-e e a NFC-e vao sempre pela emissao. Sem a opcao: `emissao` com `--para` e `competencia` com `--zip`.
+        #[arg(long, value_enum)]
+        por: Option<PorData>,
     },
     /// Refaz o indice da pasta de notas a partir dos XML guardados (indice perdido ou ilegivel). O indice anterior
     /// fica copiado ao lado; a numeracao da DPS nao muda.
@@ -437,6 +451,24 @@ pub struct ArgAtualizar {
     /// Saida em JSON.
     #[arg(long)]
     pub json: bool,
+}
+
+/// Por qual data uma nota de servico e' do mes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PorData {
+    /// A data de emissao da nota.
+    Emissao,
+    /// A competencia do servico, lida do XML guardado.
+    Competencia,
+}
+
+impl From<PorData> for rustnf_app::notas::Por {
+    fn from(p: PorData) -> Self {
+        match p {
+            PorData::Emissao => Self::Emissao,
+            PorData::Competencia => Self::Competencia,
+        }
+    }
 }
 
 /// Situacao de uma nota na pasta de notas.

@@ -478,7 +478,7 @@ fn notas_exportar_e_reindexar() {
     assert_eq!(s.codigo, 0, "{}", s.err);
     assert!(
         s.out
-            .contains("3 nota(s) na lista (notas.csv), 4 XML copiado(s)"),
+            .contains("3 notas na lista (notas.csv), 4 XML copiados"),
         "{}",
         s.out
     );

@@ -6,7 +6,7 @@
 //! CPF mascarado, valor e situacao), a busca por texto e o filtro por situacao. Sem janela: a tela so' desenha o que
 //! `visiveis` devolve.
 
-use rustnf_app::notas::{chave_da_busca, Registro, Situacao};
+use rustnf_app::notas::{chave_da_busca, Registro, Situacao, Totais};
 
 use super::mascara::{
     centavos_para_dinheiro, dinheiro_para_centavos, documento_para_resumo, iso_para_data_br,
@@ -271,6 +271,8 @@ pub struct ListaDeNotas {
     /// Hoje, `AAAA-MM-DD`: a referencia do periodo.
     hoje: String,
     visiveis: Vec<usize>,
+    /// Os totais das notas que passam (o que a linha acima da lista mostra).
+    totais: Totais,
 }
 
 impl ListaDeNotas {
@@ -313,6 +315,13 @@ impl ListaDeNotas {
             })
             .map(|(i, _)| i)
             .collect();
+        self.totais = Totais::da_nfse(self.visiveis.iter().filter_map(|i| self.registros.get(*i)));
+    }
+
+    /// Os totais das notas que a lista mostra (busca, filtro e periodo ja aplicados).
+    #[must_use]
+    pub fn totais(&self) -> Totais {
+        self.totais
     }
 
     /// Muda o periodo, contado a partir de `hoje` (`AAAA-MM-DD`).

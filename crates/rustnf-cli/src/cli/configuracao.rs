@@ -8,7 +8,9 @@ use std::path::Path;
 
 use rustnf_app::cofre::{chave_do_certificado, Cofre};
 use rustnf_app::config::{caminho_do_arquivo, Efetiva};
-use rustnf_app::notas::{Filtro, Notas, Situacao, INDICE_ANTERIOR, LISTA_CSV};
+use rustnf_app::notas::{
+    quantas, selecionar_mes, Filtro, Notas, Por, Situacao, Totais, INDICE_ANTERIOR, LISTA_CSV,
+};
 use serde_json::json;
 
 use super::comandos::{escrever_json, escrever_stdout};
@@ -138,25 +140,19 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             let n = notas.proximo_numero(&serie)?;
             escrever_stdout(format!("serie {serie}: proxima DPS {n}\n").as_bytes())
         }
-        AcaoNotas::Exportar { mes, para } => {
-            let lista = Filtro::do_mes(&mes)?.aplicar(notas.listar()?);
-            if lista.is_empty() {
-                eprintln!("nenhuma nota nesse mes: nada foi copiado");
-                return Ok(());
+        AcaoNotas::Exportar {
+            mes,
+            para,
+            zip,
+            por,
+        } => match (para, zip) {
+            (Some(pasta), None) => exportar_para_pasta(&notas, &mes, &pasta, por.map(Por::from)),
+            (None, Some(arquivo)) => {
+                exportar_zip(&notas, &mes, Path::new(&arquivo), por.map(Por::from))
             }
-            let feito = notas.exportar(&lista, Path::new(&para))?;
-            for chave in &feito.sem_xml {
-                eprintln!("aviso: a nota {chave} esta na lista, mas o XML dela nao esta na pasta de notas");
-            }
-            escrever_stdout(
-                format!(
-                    "{} nota(s) na lista ({LISTA_CSV}), {} XML copiado(s)\n",
-                    lista.len(),
-                    feito.copiadas
-                )
-                .as_bytes(),
-            )
-        }
+            // o clap exige exatamente uma das duas
+            _ => Err(Erro::Interno),
+        },
         AcaoNotas::Reindexar => {
             let feito = notas.reindexar()?;
             if feito.indice_ilegivel {
@@ -219,5 +215,75 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             }
             Ok(())
         }
+    }
+}
+
+/// `notas exportar --para`: copia os XML das NFS-e do mes e a lista para uma pasta.
+fn exportar_para_pasta(
+    notas: &Notas,
+    mes: &str,
+    pasta: &str,
+    por: Option<Por>,
+) -> Result<(), Erro> {
+    let por = por.unwrap_or(Por::Emissao);
+    let do_mes = notas.do_mes(mes, por)?;
+    if do_mes.registros.is_empty() {
+        eprintln!("nenhuma nota nesse mes: nada foi copiado");
+        return Ok(());
+    }
+    let feito = notas.exportar(&do_mes.registros, Path::new(pasta))?;
+    for chave in &feito.sem_xml {
+        eprintln!("aviso: a nota {chave} esta na lista, mas o XML dela nao esta na pasta de notas");
+    }
+    avisar_emissao(do_mes.por_emissao);
+    escrever_stdout(
+        format!(
+            "{} na lista ({LISTA_CSV}), {}
+Data do mês: {}
+{}
+",
+            quantas(do_mes.registros.len(), "nota", "notas"),
+            quantas(feito.copiadas, "XML copiado", "XML copiados"),
+            por.frase(),
+            Totais::da_nfse(&do_mes.registros).frase()
+        )
+        .as_bytes(),
+    )
+}
+
+/// `notas exportar --zip`: grava o pacote do mes (NFS-e, NF-e e NFC-e) num arquivo `.zip`.
+fn exportar_zip(notas: &Notas, mes: &str, arquivo: &Path, por: Option<Por>) -> Result<(), Erro> {
+    let por = por.unwrap_or(Por::Competencia);
+    let selecao = selecionar_mes(notas.pasta(), mes, por)?;
+    let Some(resumo) = selecao.gravar_zip(notas.pasta(), arquivo)? else {
+        eprintln!("nenhuma nota nesse mês: nenhum arquivo foi criado");
+        return Ok(());
+    };
+    for chave in &resumo.sem_xml {
+        eprintln!("aviso: a nota {chave} está na lista, mas o XML dela não está na pasta de notas");
+    }
+    avisar_emissao(resumo.por_emissao);
+    escrever_stdout(
+        format!(
+            "pacote gravado em {}: {} ({})
+Data do mês: {}
+{}
+",
+            arquivo.to_string_lossy(),
+            resumo.frase_dos_modelos(),
+            quantas(resumo.arquivos, "arquivo", "arquivos"),
+            por.frase(),
+            resumo.totais.frase()
+        )
+        .as_bytes(),
+    )
+}
+
+fn avisar_emissao(n: usize) {
+    if n > 0 {
+        eprintln!(
+            "aviso: {} sem o XML na pasta entraram pela data de emissão, porque a competência não pôde ser lida",
+            quantas(n, "nota de serviço", "notas de serviço")
+        );
     }
 }

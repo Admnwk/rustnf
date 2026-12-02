@@ -802,3 +802,21 @@ fn a_contingencia_svc_exige_o_motivo_antes_de_gravar(cx: &mut TestAppContext) {
     let motivo = cx.update(|cx| c.raiz.read(cx).motivo_sem_salvar());
     assert_eq!(motivo, None);
 }
+
+#[gpui_kit::test]
+fn a_nfe_mostra_a_linha_de_totais_e_abre_o_pacote_do_mes(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    mostrar_a_nfe(cx, &c, 3);
+    let n = c.nfe.clone();
+    let t = cx.update(|cx| n.read(cx).lista.totais());
+    // a autorizada soma, a cancelada vai a parte e a sem resposta fica fora das duas
+    assert_eq!(
+        (t.notas, t.autorizadas, t.canceladas, t.fora_da_soma),
+        (3, 1, 1, 1)
+    );
+    assert!(t.frase().starts_with("3 notas · R$ "), "{}", t.frase());
+    // o mesmo dialogo do pacote abre aqui, com os tres ultimos meses fechados
+    clicar(cx, &c, "nfe-pacote-do-mes");
+    cx.update(|cx| assert_eq!(n.read(cx).pacote.read(cx).meses.len(), 3));
+    assert!(existe(cx, &c, "pacote-mes-3"));
+}

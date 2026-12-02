@@ -30,6 +30,7 @@
 //!   emiti-lo depois, regra 3B08-100).
 //! * Nota PENDENTE (enviada sem resultado) conta como gasta ate se saber: ela pode ter sido autorizada.
 
+mod arquivos;
 mod manutencao;
 pub mod recebidas;
 mod registro;

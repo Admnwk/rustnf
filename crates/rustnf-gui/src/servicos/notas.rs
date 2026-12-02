@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use rustnf_app::config::Config;
 use rustnf_app::emissao::consultar_completa;
-use rustnf_app::notas::{Exportadas, Notas, Registro, Situacao};
+use rustnf_app::notas::{
+    selecionar_mes, Exportadas, Notas, Por, Registro, ResumoDoPacote, SelecaoDoMes, Situacao,
+};
 use rustnf_app::nucleo::gerar_danfse;
 use rustnf_app::pedido::cancelar_pedido_completo;
 
@@ -122,6 +124,35 @@ impl Servicos {
     ) -> Result<Exportadas, ErroTela> {
         self.notas_da(config)?
             .exportar(registros, destino)
+            .map_err(|_| ErroTela::GravacaoDoArquivo)
+    }
+
+    /// O que o pacote do mes `mes` (`AAAA-MM`) teria: as notas dos tres modelos, as NFS-e pela competencia. So' le a
+    /// pasta de notas; nada e' gravado.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] se a pasta nao serve; [`ErroTela::LeituraDaPasta`] se ela nao se le.
+    pub fn pacote_do_mes(&self, config: &Config, mes: &str) -> Result<SelecaoDoMes, ErroTela> {
+        let pasta = config.notas.pasta.trim();
+        Notas::abrir(pasta).map_err(|_| ErroTela::Pasta)?;
+        selecionar_mes(Path::new(pasta), mes, Por::Competencia)
+            .map_err(|_| ErroTela::LeituraDaPasta)
+    }
+
+    /// Grava em `destino` o pacote `.zip` de `selecao`. `None`: nao ha nota no mes e nenhum arquivo foi criado.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::GravacaoDoArquivo`] se o `.zip` nao se grava ou um arquivo da pasta nao se le.
+    pub fn gravar_pacote(
+        &self,
+        config: &Config,
+        selecao: &SelecaoDoMes,
+        destino: &Path,
+    ) -> Result<Option<ResumoDoPacote>, ErroTela> {
+        selecao
+            .gravar_zip(Path::new(config.notas.pasta.trim()), destino)
             .map_err(|_| ErroTela::GravacaoDoArquivo)
     }
 

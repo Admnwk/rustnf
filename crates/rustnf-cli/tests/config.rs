@@ -630,7 +630,7 @@ fn notas_exportar_copia_os_xml_do_mes_e_a_lista() {
     );
     assert_eq!(s.codigo, 0, "{}", s.err);
     assert!(
-        s.out.contains("1 nota(s)") && s.out.contains("1 XML"),
+        s.out.contains("1 nota na lista") && s.out.contains("1 XML copiado\n"),
         "{}",
         s.out
     );

@@ -19,7 +19,7 @@ pub const INDICE_ANTERIOR: &str = "indice.anterior.json";
 /// O nome da lista que [`Notas::exportar`] grava junto dos XML.
 pub const LISTA_CSV: &str = "notas.csv";
 /// Teto de leitura de um XML de nota ao refazer o indice: 16 MiB.
-const LIMITE_XML: u64 = 16 * 1024 * 1024;
+pub(super) const LIMITE_XML: u64 = 16 * 1024 * 1024;
 
 const TITULOS: &str =
     "emissao;numero;serie;numero_dps;valor_servico;situacao;tomador_documento;tomador_nome;chave";

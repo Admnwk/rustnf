@@ -12,6 +12,8 @@ use gpui_kit::{AppContext as _, Context, PathPromptOptions, Window};
 
 use super::TelaNotas;
 use crate::modelo::certificado::Gravidade;
+use rustnf_app::notas::plural;
+
 use crate::modelo::lista::contagem_de_notas;
 use crate::servicos::Destino;
 
@@ -68,17 +70,24 @@ impl TelaNotas {
                         }
                         (
                             Gravidade::Ok,
-                            format!("{} exportada(s) para a pasta {nome}: os XML e a lista notas.csv.", contagem_de_notas(quantas, quantas)),
+                            format!(
+                                "{} para a pasta {nome}: os XML e a lista notas.csv.",
+                                exportadas(quantas)
+                            ),
                         )
                     }
-                    Ok(feito) => (
-                        Gravidade::Aviso,
-                        format!(
-                            "{} exportada(s) para a pasta {nome}, mas {} sem o XML na pasta de notas: elas estão na lista notas.csv, sem o arquivo.",
-                            contagem_de_notas(quantas, quantas),
-                            contagem_de_notas(feito.sem_xml.len(), feito.sem_xml.len())
-                        ),
-                    ),
+                    Ok(feito) => {
+                        let sem = feito.sem_xml.len();
+                        (
+                            Gravidade::Aviso,
+                            format!(
+                                "{} para a pasta {nome}, mas {} sem o XML na pasta de notas: {} na lista notas.csv, sem o arquivo.",
+                                exportadas(quantas),
+                                contagem_de_notas(sem, sem),
+                                plural(sem, "ela está", "elas estão"),
+                            ),
+                        )
+                    }
                     Err(e) => (Gravidade::Erro, e.texto()),
                 });
                 cx.notify();
@@ -98,4 +107,13 @@ impl TelaNotas {
             cx.open_with_system(&pasta);
         }
     }
+}
+
+/// `1 nota exportada`, `2 notas exportadas`.
+fn exportadas(n: usize) -> String {
+    format!(
+        "{} {}",
+        contagem_de_notas(n, n),
+        plural(n, "exportada", "exportadas")
+    )
 }

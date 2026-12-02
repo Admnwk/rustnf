@@ -20,13 +20,22 @@
 
 mod filtro;
 mod manutencao;
+mod mes;
 pub mod nfe;
+mod pacote;
 pub mod recebidas;
 mod registro;
 #[cfg(test)]
 mod testes;
 #[cfg(test)]
 mod testes_manutencao;
+#[cfg(test)]
+mod testes_mes;
+#[cfg(test)]
+mod testes_pacote;
+#[cfg(test)]
+mod testes_totais;
+mod totais;
 pub(crate) mod trava;
 
 use std::collections::BTreeMap;
@@ -40,7 +49,10 @@ use serde::{Deserialize, Serialize};
 pub use filtro::{chave_da_busca, sem_acento, Filtro};
 pub(crate) use manutencao::campo as campo_csv;
 pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, LISTA_CSV};
+pub use mes::{NotasDoMes, Por};
+pub use pacote::{modelos_em_palavras, selecionar_mes, ResumoDoPacote, SelecaoDoMes};
 pub use registro::{Registro, Situacao};
+pub use totais::{dinheiro, plural, quantas, Totais};
 
 use crate::atomico;
 use crate::erro::Erro;

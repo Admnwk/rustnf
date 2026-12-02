@@ -128,7 +128,7 @@ Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um 
 | `rustnf config mostrar` / `caminho` | a configuração efetiva e de onde veio; o arquivo em uso |
 | `rustnf senha guardar` / `apagar` | guarda a senha do certificado no cofre do sistema (Windows) |
 | `rustnf notas listar` | lista as notas guardadas na pasta de notas, com filtro por período, situação e texto; em texto, JSON ou CSV |
-| `rustnf notas exportar` | copia para uma pasta os XML das notas de um mês e a lista delas em CSV (o que vai para a contabilidade) |
+| `rustnf notas exportar` | copia para uma pasta os XML das notas de um mês e a lista delas em CSV, ou (`--zip`) grava o pacote do mês em um `.zip` com os três modelos (o que vai para a contabilidade) |
 | `rustnf notas reindexar` | refaz o índice da pasta de notas a partir dos XML guardados |
 | `rustnf notas atualizar` | confere na Sefin a situação das notas da pasta (cancelada, substituída, em análise fiscal) e atualiza o índice |
 | `rustnf notas numero` | mostra a próxima DPS da série; com `--proximo`, continua a numeração de quem já emitia por outro sistema |
@@ -504,6 +504,7 @@ $ rustnf notas listar --de 2026-10-01 --ate 2026-10-31      # um periodo (os doi
 $ rustnf notas listar --situacao cancelada --busca "padaria"
 $ rustnf notas listar --csv > notas.csv                     # para planilha
 $ rustnf notas exportar --mes 2026-10 --para contador/2026-10
+$ rustnf notas exportar --mes 2026-11 --zip notas-2026-11.zip   # o pacote do mês: NFS-e, NF-e e NFC-e
 $ rustnf notas reindexar
 $ rustnf notas numero --proximo 1501                       # ja emitia por outro sistema: a ultima DPS foi a 1500
 ```
@@ -512,8 +513,18 @@ $ rustnf notas numero --proximo 1501                       # ja emitia por outro
   (`--busca`: nome do tomador sem acento, CPF/CNPJ dele, número da NFS-e ou da DPS, ou uma chave de acesso colada); os
   filtros valem juntos. `--json` e `--csv` trocam a saída. O CSV usa `;` como separador, vírgula decimal no valor e uma
   linha de títulos; texto que uma planilha leria como fórmula ganha um apóstrofo na frente.
-* **`exportar`** copia para a pasta de destino o XML de cada nota do mês (`<chave>.xml`) e a lista delas
-  (`notas.csv`). São cópias: nada sai da pasta de notas.
+* **`exportar`** copia para a pasta de destino (`--para`) o XML de cada nota de serviço do mês (`<chave>.xml`) e a lista delas
+  (`notas.csv`), ou grava com `--zip` o **pacote do mês**: UM arquivo `.zip` com as pastas `nfse/`, `nfe/` e `nfce/` (só as
+  que têm nota no mês), o XML autorizado de cada nota (na NF-e e na NFC-e, o `nfeProc` com o protocolo), os XML dos eventos
+  que a pasta guarda (cancelamento, carta de correção, EPEC; a pasta da NFS-e só marca a situação no índice e não guarda o XML
+  do evento) e a `notas.csv` de cada modelo. A nota cancelada entra, com a situação na lista. Nota sem o XML na pasta consta
+  da lista, sem o arquivo, e o comando avisa. Mês sem nota não cria arquivo. A gravação é atômica (o `.zip` aparece inteiro ou
+  não aparece). A saída diz quantas notas de cada modelo entraram, **qual data valeu** e termina com os totais (`12 notas · R$ 3.959,40
+  autorizadas · 1 cancelada (R$ 120,00)`; a cancelada nunca soma na autorizada). `--por competencia|emissao` escolhe a data da
+  NFS-e: o contador fecha o mês pela **competência** do serviço (lida do XML guardado), então o padrão é `competencia` com
+  `--zip` e `emissao` com `--para` (como sempre foi); **notas de serviço pela competência; NF-e e NFC-e pela data de
+  emissão**. A nota de serviço sem XML na pasta cai pela emissão e o comando diz quantas. São cópias: nada sai da pasta de
+  notas. O CSV leva o CPF/CNPJ do tomador inteiro (é o que a contabilidade precisa): trate o arquivo como dado pessoal.
 * **`reindexar`** refaz o `indice.json` a partir dos XML guardados, para quando o índice se perde ou fica ilegível. O
   índice que havia fica copiado como `indice.anterior.json`. O XML não diz se a nota foi cancelada: a marca de
   cancelada é aproveitada do índice anterior quando ele ainda é legível; se não for, todas voltam como autorizadas e o
@@ -1521,6 +1532,18 @@ o período ("Todo o período", "Este mês", "Mês passado", "Este ano", contados
 e o filtro, e "Exportar a lista" pergunta uma pasta e grava nela o XML de cada nota que está na lista e a lista em
 CSV (`notas.csv`, o mesmo formato de `rustnf notas listar --csv`): é o que se manda para a contabilidade no fim do
 mês. Nada sai da pasta de notas.
+
+Acima da lista, uma linha discreta dá os **totais do que está na lista** (a busca, o filtro e o período valem): `12 notas ·
+R$ 3.959,40 autorizadas · 1 cancelada (R$ 120,00)`. A soma é em decimal exato; a cancelada vai à parte e nunca soma na
+autorizada; a nota em análise fiscal conta como autorizada (ela segue valendo até o fisco decidir, como o DANFSe a imprime); a
+substituída e, na NF-e, a denegada e a sem resposta ficam fora das duas somas e aparecem como "não somadas"; valor ilegível
+é contado e fica fora da soma. A NF-e e a NFC-e têm a mesma linha.
+
+**Pacote do mês para o contador** (botão ao lado de "Exportar a lista", também nas telas da NF-e e da NFC-e): abre um diálogo
+com os três últimos meses fechados e "Outro mês", diz qual data vale (notas de serviço pela competência; NF-e e NFC-e pela
+data de emissão), mostra quantas notas de cada modelo e os totais do mês ANTES de gravar, e "Salvar..." abre o "salvar como"
+com o nome `notas-AAAA-MM.zip`. É o mesmo pacote de `rustnf notas exportar --zip`. Sem pasta de notas o botão fica desligado
+e a tela explica.
 
 **Conferir situação na Sefin** (botão da primeira linha): confere as notas que a lista mostra agora (a busca, o filtro e o
 período da tela), uma de cada vez e uma consulta por vez, com pausa entre elas (200 ms), fora da linha da tela. Mostra o

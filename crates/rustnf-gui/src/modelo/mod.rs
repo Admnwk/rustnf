@@ -58,6 +58,7 @@ pub mod nfe_resultados;
 pub mod nfse_recebidas;
 pub mod nfse_recebidas_resultados;
 pub mod nota;
+pub mod pacote;
 pub mod passos;
 pub mod pedido;
 pub mod previa;
