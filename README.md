@@ -1536,8 +1536,8 @@ mês. Nada sai da pasta de notas.
 Acima da lista, uma linha discreta dá os **totais do que está na lista** (a busca, o filtro e o período valem): `12 notas ·
 R$ 3.959,40 autorizadas · 1 cancelada (R$ 120,00)`. A soma é em decimal exato; a cancelada vai à parte e nunca soma na
 autorizada; a nota em análise fiscal conta como autorizada (ela segue valendo até o fisco decidir, como o DANFSe a imprime); a
-substituída e, na NF-e, a denegada e a sem resposta ficam fora das duas somas e aparecem como "não somadas"; valor ilegível
-é contado e fica fora da soma. A NF-e e a NFC-e têm a mesma linha.
+substituída e, na NF-e, a denegada e a sem resposta ficam fora das duas somas e aparecem pelo motivo
+(por exemplo "1 denegada e 2 sem resposta fora da soma"); valor ilegível é contado e fica fora da soma. A NF-e e a NFC-e têm a mesma linha.
 
 **Pacote do mês para o contador** (botão ao lado de "Exportar a lista", também nas telas da NF-e e da NFC-e): abre um diálogo
 com os três últimos meses fechados e "Outro mês", diz qual data vale (notas de serviço pela competência; NF-e e NFC-e pela

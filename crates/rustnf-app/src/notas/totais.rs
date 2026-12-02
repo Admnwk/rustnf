@@ -19,8 +19,18 @@ enum Classe {
     Autorizada,
     /// A nota foi cancelada: soma no valor cancelado, nunca no autorizado.
     Cancelada,
-    /// Nao entra em nenhuma soma (substituida, denegada, sem resposta da SEFAZ).
-    Fora,
+    /// Nao entra em nenhuma soma; o motivo vai para a frase.
+    Fora(Motivo),
+}
+
+/// Por que uma nota fica fora das somas. Cada tela so' fala do motivo que existe nela: a NFS-e so' tem a
+/// substituida; a NF-e e a NFC-e, a denegada, a sem resposta e a inutilizada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Motivo {
+    Substituida,
+    Denegada,
+    SemResposta,
+    Inutilizada,
 }
 
 impl Classe {
@@ -30,7 +40,7 @@ impl Classe {
         match s {
             Situacao::Autorizada | Situacao::AnaliseFiscal => Self::Autorizada,
             Situacao::Cancelada => Self::Cancelada,
-            Situacao::Substituida => Self::Fora,
+            Situacao::Substituida => Self::Fora(Motivo::Substituida),
         }
     }
 
@@ -39,10 +49,9 @@ impl Classe {
         match s {
             SituacaoNfe::Autorizada => Self::Autorizada,
             SituacaoNfe::Cancelada => Self::Cancelada,
-            SituacaoNfe::Denegada
-            | SituacaoNfe::Pendente
-            | SituacaoNfe::Inutilizada
-            | SituacaoNfe::Epec => Self::Fora,
+            SituacaoNfe::Denegada => Self::Fora(Motivo::Denegada),
+            SituacaoNfe::Pendente | SituacaoNfe::Epec => Self::Fora(Motivo::SemResposta),
+            SituacaoNfe::Inutilizada => Self::Fora(Motivo::Inutilizada),
         }
     }
 }
@@ -62,6 +71,14 @@ pub struct Totais {
     pub valor_cancelado: Decimal,
     /// Quantas nao entram em soma nenhuma (substituidas, denegadas, sem resposta).
     pub fora_da_soma: usize,
+    /// Das fora da soma: quantas foram substituidas (NFS-e).
+    pub substituidas: usize,
+    /// Das fora da soma: quantas foram denegadas.
+    pub denegadas: usize,
+    /// Das fora da soma: quantas ainda nao tem resposta (pendente ou EPEC).
+    pub sem_resposta: usize,
+    /// Das fora da soma: quantas foram inutilizadas.
+    pub inutilizadas: usize,
     /// Quantas notas, de qualquer situacao, tem o valor ilegivel: ficam de fora das somas e sao contadas aqui.
     pub ilegiveis: usize,
 }
@@ -73,7 +90,15 @@ impl Totais {
         match classe {
             Classe::Autorizada => self.autorizadas += 1,
             Classe::Cancelada => self.canceladas += 1,
-            Classe::Fora => self.fora_da_soma += 1,
+            Classe::Fora(motivo) => {
+                self.fora_da_soma += 1;
+                *match motivo {
+                    Motivo::Substituida => &mut self.substituidas,
+                    Motivo::Denegada => &mut self.denegadas,
+                    Motivo::SemResposta => &mut self.sem_resposta,
+                    Motivo::Inutilizada => &mut self.inutilizadas,
+                } += 1;
+            }
         }
         let Some(valor) = valor else {
             self.ilegiveis += 1;
@@ -82,7 +107,7 @@ impl Totais {
         match classe {
             Classe::Autorizada => self.valor_autorizado = self.valor_autorizado.mais(valor),
             Classe::Cancelada => self.valor_cancelado = self.valor_cancelado.mais(valor),
-            Classe::Fora => {}
+            Classe::Fora(_) => {}
         }
     }
 
@@ -116,6 +141,10 @@ impl Totais {
             canceladas: self.canceladas + o.canceladas,
             valor_cancelado: self.valor_cancelado.mais(o.valor_cancelado),
             fora_da_soma: self.fora_da_soma + o.fora_da_soma,
+            substituidas: self.substituidas + o.substituidas,
+            denegadas: self.denegadas + o.denegadas,
+            sem_resposta: self.sem_resposta + o.sem_resposta,
+            inutilizadas: self.inutilizadas + o.inutilizadas,
             ilegiveis: self.ilegiveis + o.ilegiveis,
         }
     }
@@ -140,10 +169,7 @@ impl Totais {
             ));
         }
         if self.fora_da_soma > 0 {
-            partes.push(format!(
-                "{} (substituídas, denegadas ou sem resposta)",
-                quantas(self.fora_da_soma, "não somada", "não somadas")
-            ));
+            partes.push(format!("{} fora da soma", self.motivos_fora()));
         }
         if self.ilegiveis > 0 {
             partes.push(format!(
@@ -152,6 +178,27 @@ impl Totais {
             ));
         }
         partes.join(" · ")
+    }
+}
+
+impl Totais {
+    /// Os motivos das notas fora da soma, so' os que existem: `1 substituída`, `1 denegada e 2 sem resposta`.
+    fn motivos_fora(&self) -> String {
+        let mut partes: Vec<String> = [
+            (self.substituidas, "substituída", "substituídas"),
+            (self.denegadas, "denegada", "denegadas"),
+            (self.sem_resposta, "sem resposta", "sem resposta"),
+            (self.inutilizadas, "inutilizada", "inutilizadas"),
+        ]
+        .into_iter()
+        .filter(|(n, ..)| *n > 0)
+        .map(|(n, um, varios)| quantas(n, um, varios))
+        .collect();
+        match partes.pop() {
+            Some(ultima) if partes.is_empty() => ultima,
+            Some(ultima) => format!("{} e {ultima}", partes.join(", ")),
+            None => String::new(),
+        }
     }
 }
 
