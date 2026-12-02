@@ -110,7 +110,11 @@ fn analise_fiscal_vale_e_substituida_fica_fora() {
     ]);
     assert_eq!((t.autorizadas, t.valor_autorizado), (2, d("40.00")));
     assert_eq!(t.fora_da_soma, 1);
-    assert!(t.frase().contains("1 não somada"), "{}", t.frase());
+    assert!(
+        t.frase().ends_with(" · 1 substituída fora da soma"),
+        "{}",
+        t.frase()
+    );
 }
 
 #[test]
@@ -126,6 +130,12 @@ fn nfe_so_autorizada_e_cancelada_somam() {
     assert_eq!((t.autorizadas, t.valor_autorizado), (1, d("100.10")));
     assert_eq!((t.canceladas, t.valor_cancelado), (1, d("5.00")));
     assert_eq!(t.fora_da_soma, 3);
+    assert!(
+        t.frase()
+            .ends_with(" · 1 denegada e 2 sem resposta fora da soma"),
+        "{}",
+        t.frase()
+    );
 }
 
 #[test]
