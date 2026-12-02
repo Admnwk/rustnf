@@ -8,7 +8,6 @@ ignore = [
     { id = "RUSTSEC-2024-0384", reason = "instant unmaintained; transitiva do GPUI (gpui-component, gpui-base)" },
     { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile unmaintained; transitiva do GPUI (gpui-pre-reqwest)" },
     { id = "RUSTSEC-2024-0436", reason = "paste unmaintained; transitiva do GPUI (gpui-component)" },
-    { id = "RUSTSEC-2026-0206", reason = "rustybuzz unmaintained; transitiva do GPUI (gpui-component > resvg > usvg)" },
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser unmaintained; transitiva do GPUI (cosmic-text > fontdb)" },
     # So' no lado Linux do GPUI (acessibilidade e portal por D-Bus), que o rustnf-gui, so' Windows, nao compila.
     { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained; so' no lado Linux do GPUI, que nao e' compilado" },
@@ -31,13 +30,13 @@ allow = [
     "MPL-2.0",
     # enum-iterator (transitiva do GPUI): BSD de zero clausulas, sem nenhuma exigencia
     "0BSD",
+    # xxhash-rust (transitiva do GPUI 0.12 via notify 9): Boost, permissiva; o aviso acompanha so' o codigo-fonte
+    "BSL-1.0",
     # webpki-roots (raizes de CA do rustls): licenca de DADOS permissiva
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.8
-# libfuzzer-sys (NCSA): o rav1e (AVIF do image, que o GPUI 0.11 liga) so' o declara em cfg(fuzzing); nao entra
-# no executavel. A excecao vale so' para esta crate.
-exceptions = [{ crate = "libfuzzer-sys", allow = ["NCSA"] }]
+# libfuzzer-sys (NCSA), excecao do GPUI 0.11, saiu do grafo com o 0.12 (`cargo tree -i libfuzzer-sys` vazio).
 
 [bans]
 multiple-versions = "warn"
