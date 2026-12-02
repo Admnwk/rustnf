@@ -657,7 +657,7 @@ impl TelaCadastros {
                                     this.buscar_cep(window, cx);
                                 })),
                         )
-                        .child(div().text_xs().text_color(muted).child(
+                        .child(div().flex_1().min_w_0().text_xs().text_color(muted).child(
                             match &self.aviso_cep {
                                 Some(a) => a.clone(),
                                 None => "O CEP é enviado ao ViaCEP (ou à BrasilAPI) só quando você clica.".to_string(),
