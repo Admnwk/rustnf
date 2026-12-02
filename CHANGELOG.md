@@ -4,6 +4,8 @@
 
 * **A janela passa para o `gpui-kit` 0.12.0.** Nada muda para quem usa; a árvore de dependências perde o `rustybuzz` (sem
   mantenedor) e ganha o `xxhash-rust` (licença BSL-1.0, permitida no `deny.toml`).
+* **O aviso ao lado de "Buscar endereço pelo CEP" quebra a linha em vez de ser cortado** na Nova nota (e no formulário de
+  cliente, quando a janela é estreita).
 * **NFS-e, leiaute `nt009`: o grupo de condomínios (subitem 99.05).** `IbsCbs.condominio` monta `condominios` com o vencimento
   original (`dVencOrig`), de 1 a 20 cobranças (`gCobranca`, cada uma com até 20 detalhamentos) e até 10 descontos (`gDesconto`),
   na posição do esquema da produção restrita de 24/11/2026. O Anexo I ainda não tem o grupo: as recusas seguem a documentação do
