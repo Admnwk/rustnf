@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.13.0 - 2026-12-02
 
 * **Pacote do mês para o contador.** `rustnf notas exportar --mes AAAA-MM --zip ARQUIVO` e o botão "Pacote do mês para o
   contador" das telas Notas, NF-e e NFC-e gravam UM `.zip` com os XML autorizados, os eventos que a pasta guarda e a lista
@@ -11,7 +11,13 @@
 * **Totais acima da lista.** As telas das NFS-e, NF-e e NFC-e mostram uma linha com a quantidade, o valor autorizado e o
   cancelado do que está na lista (`12 notas · R$ 3.959,40 autorizadas · 1 cancelada (R$ 120,00)`), em decimal exato. O mesmo
   fecho aparece na saída de `rustnf notas exportar` e `rustnf nfe notas exportar`.
-* **Plural certo** na saída de `notas exportar` ("1 nota na lista", "2 XML copiados") e no aviso "Exportar a lista" da janela.
+* **Nota fora da soma pelo motivo.** Na linha de totais, a nota que não entra em soma nenhuma aparece pelo motivo, só o que
+  existe na tela: "1 substituída fora da soma" na NFS-e, "1 denegada e 2 sem resposta fora da soma" na NF-e e na NFC-e.
+* **Plural certo** em todas as frases: "1 nota", "3 notas", nunca "nota(s)". Vale para a linha de comando (`notas exportar`,
+  `reindexar`, `notas atualizar`, `aguardando limpar`, importação de cadastros), as mensagens das filas de distribuição (DF-e e ADN),
+  a retomada da NF-e, o aviso de vencimento do certificado e a janela (contingência, itens do detalhe da NF-e, "Exportar a
+  lista"). A biblioteca ganha `rustnf::texto::{plural, quantas}`.
+* **README**: seção "Telas" com oito telas da interface de desktop, nos temas claro e escuro.
 
 ## 0.12.0 - 2026-12-02
 
