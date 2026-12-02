@@ -23,11 +23,20 @@ a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`). A 
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-![Nova nota: o formulário, a conferência e a prévia do IBS/CBS](docs/imagens/nova-nota.png)
+## Telas
 
-![Notas: a pasta de notas, com busca e filtro](docs/imagens/notas.png)
+| | |
+|---|---|
+| ![Início: emitente, ambiente, certificado e pedidos do assistente](docs/imagens/telas/01_inicio.png) | ![Nova nota de serviço com o cliente escolhido do cadastro](docs/imagens/telas/02_nova_nota.png) |
+| **Início**: o que o rustnf vai usar e o que espera a sua confirmação | **Nova nota (NFS-e)**: cliente do cadastro, conferência enquanto você digita |
+| ![Nova NF-e em cinco passos](docs/imagens/telas/03_nova_nfe.png) | ![Caixa da NFC-e com três produtos e pagamento por Pix](docs/imagens/telas/04_caixa.png) |
+| **Nova NF-e**: venda de mercadoria em cinco passos, em palavras de balcão | **Caixa (NFC-e)**: busca do produto, pagamento e o cupom na hora |
+| ![Notas de serviço com a linha de totais](docs/imagens/telas/05_notas.png) | ![Pacote do mês para o contador](docs/imagens/telas/06_pacote.png) |
+| **Notas**: busca, filtros e os totais do que está na lista | **Pacote do mês**: um .zip com os XML, os eventos e a lista, para o contador |
+| ![Clientes e serviços](docs/imagens/telas/07_clientes.png) | ![Pedidos do assistente de IA](docs/imagens/telas/08_pedidos.png) |
+| **Clientes e serviços**: guardados uma vez, escolhidos na nota | **Pedidos do assistente**: nada é emitido até você confirmar |
 
-As telas acima são da interface de desktop, com dados fictícios.
+As telas são da interface de desktop (Windows) no modo de demonstração, com dados fictícios, nos temas claro e escuro.
 
 ## Emitir uma NFS-e: passo a passo
 
