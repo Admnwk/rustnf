@@ -476,8 +476,8 @@ pub(in crate::telas) fn secoes_da_nota(d: &DetalheNfe, cx: &App) -> Vec<AnyEleme
     }
     if d.itens_a_mais > 0 {
         itens = itens.child(div().text_xs().text_color(muted).child(format!(
-            "e mais {} item(ns): o DANFE traz todos.",
-            d.itens_a_mais
+            "e mais {}: o DANFE traz todos.",
+            rustnf::texto::quantas(d.itens_a_mais, "item", "itens")
         )));
     }
     let mut totais = cartao(cx)

@@ -505,7 +505,7 @@ fn notas_exportar_e_reindexar() {
     let s = rodar(&p, &["--config", &cfg, "nfe", "notas", "reindexar"], None);
     assert_eq!(s.codigo, 0, "{}", s.err);
     assert!(
-        s.out.contains("indice refeito: 0 nota(s), 0 cancelada(s)"),
+        s.out.contains("indice refeito: 0 notas, 0 canceladas"),
         "{}",
         s.out
     );

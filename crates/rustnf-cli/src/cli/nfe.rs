@@ -15,7 +15,7 @@ use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::{
     csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, LISTA_CSV,
 };
-use rustnf_app::notas::{quantas, Totais};
+use rustnf_app::notas::{plural, quantas, Totais};
 use serde_json::{json, Value};
 
 use super::comandos::{escrever_json, escrever_stdout};
@@ -469,14 +469,21 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
             }
             if feito.ignorados > 0 {
                 eprintln!(
-                    "aviso: {} arquivo(s) .xml ficaram de fora (nao sao uma NF-e nem um evento legivel, ou estao fora do lugar)",
-                    feito.ignorados
+                    "aviso: {} de fora ({} uma NF-e nem um evento legivel, ou {} fora do lugar)",
+                    quantas(
+                        feito.ignorados,
+                        "arquivo .xml ficou",
+                        "arquivos .xml ficaram"
+                    ),
+                    plural(feito.ignorados, "nao e'", "nao sao"),
+                    plural(feito.ignorados, "esta", "estao")
                 );
             }
             escrever_stdout(
                 format!(
-                    "indice refeito: {} nota(s), {} cancelada(s)\n",
-                    feito.notas, feito.canceladas
+                    "indice refeito: {}, {}\n",
+                    quantas(feito.notas, "nota", "notas"),
+                    quantas(feito.canceladas, "cancelada", "canceladas")
                 )
                 .as_bytes(),
             )

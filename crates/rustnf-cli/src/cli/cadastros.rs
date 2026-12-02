@@ -125,10 +125,14 @@ fn importar<T: Item>(c: &Conjunto<T>, a: &ArgImportarCadastro) -> Result<(), Err
     let r = c.importar(&texto, formato, a.substituir)?;
     escrever_stdout(
         format!(
-            "{} {}(s) novo(s), {} substituido(s)\n",
+            "{} {}, {}\n",
             r.criados,
-            T::ROTULO,
-            r.substituidos
+            rustnf::texto::plural(
+                r.criados,
+                &format!("{} novo", T::ROTULO),
+                &format!("{}s novos", T::ROTULO)
+            ),
+            rustnf::texto::quantas(r.substituidos, "substituido", "substituidos")
         )
         .as_bytes(),
     )

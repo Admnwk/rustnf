@@ -180,7 +180,13 @@ pub(super) async fn executar(
         AcaoAguardando::Limpar(a) => {
             let n =
                 rustnf_app::aguardando::Armazem::abrir(pasta(&e)?).limpar(a.antes, Utc::now())?;
-            escrever_stdout(format!("{n} pedido(s) apagado(s)\n").as_bytes())
+            escrever_stdout(
+                format!(
+                    "{}\n",
+                    rustnf::texto::quantas(n, "pedido apagado", "pedidos apagados")
+                )
+                .as_bytes(),
+            )
         }
         AcaoAguardando::Confirmar(a) => {
             let mut ctx = ctx;

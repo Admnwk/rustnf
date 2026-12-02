@@ -337,7 +337,8 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .count();
     if sem > 0 {
         return Some(Erro::Rede(format!(
-            "{sem} nota(s) seguem sem resultado: tente de novo mais tarde e nao emita outra no lugar"
+            "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar",
+            rustnf::texto::quantas(sem, "nota segue", "notas seguem")
         )));
     }
     let recusadas = feitos
@@ -347,7 +348,14 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     (recusadas > 0).then(|| {
         Erro::recusa(
             "",
-            format!("{recusadas} nota(s) foram recusadas ou denegadas pela SEFAZ"),
+            format!(
+                "{} pela SEFAZ",
+                rustnf::texto::quantas(
+                    recusadas,
+                    "nota foi recusada ou denegada",
+                    "notas foram recusadas ou denegadas"
+                )
+            ),
         )
     })
 }

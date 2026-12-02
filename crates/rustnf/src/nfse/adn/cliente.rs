@@ -7,6 +7,7 @@
 //! A regra do cursor esta no `//!` do modulo (`nfse::adn`): descarta NSU menor ou igual ao `ult_nsu`, so' anda para o
 //! maior NSU recebido, nunca volta, fecha buraco por `lote=false` e espera uma hora depois do "nenhum documento".
 
+use crate::texto::quantas;
 use chrono::{DateTime, FixedOffset, Offset, Utc};
 use serde_json::Value;
 
@@ -139,7 +140,10 @@ impl<T: Transporte> ClienteNfse<T> {
                 let n = docs.len();
                 let mut r = ResultadoAdn::novo(
                     DesfechoAdn::Localizados,
-                    format!("{n} documento(s) localizado(s)."),
+                    format!(
+                        "{}.",
+                        quantas(n, "documento localizado", "documentos localizados")
+                    ),
                 );
                 r.documentos = docs;
                 r
@@ -327,15 +331,21 @@ impl<T: Transporte> ClienteNfse<T> {
 fn frase_final(r: &ResultadoAdn, documentos: usize, lotes: usize, agora: DateTime<Utc>) -> String {
     match &r.desfecho {
         DesfechoAdn::NenhumDocumento { .. } => format!(
-            "{documentos} documento(s) novo(s) em {lotes} lote(s); a fila esta em dia. Peca de novo so' depois das {} \
-             (horario de Brasilia): o ADN manda esperar uma hora.",
+            "{} em {}; a fila esta em dia. Peca de novo so' depois das {} (horario de Brasilia): o ADN manda esperar \
+             uma hora.",
+            quantas(documentos, "documento novo", "documentos novos"),
+            quantas(lotes, "lote", "lotes"),
             hora_de_brasilia(agora + ESPERA)
         ),
         DesfechoAdn::Localizados if r.ha_mais => format!(
-            "{documentos} documento(s) em {lotes} lote(s); ha mais na fila (proxima rodada)."
+            "{} em {}; ha mais na fila (proxima rodada).",
+            quantas(documentos, "documento", "documentos"),
+            quantas(lotes, "lote", "lotes")
         ),
         _ if documentos > 0 => format!(
-            "{documentos} documento(s) novo(s) em {lotes} lote(s) ja entregues; depois disso: {}",
+            "{} em {} ja entregues; depois disso: {}",
+            quantas(documentos, "documento novo", "documentos novos"),
+            quantas(lotes, "lote", "lotes"),
             r.frase
         ),
         _ => r.frase.clone(),

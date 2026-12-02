@@ -48,7 +48,10 @@ fn duracao(s: i64) -> String {
     match (m / 1440, (m / 60) % 24, m % 60) {
         (0, 0, m) => format!("{m} min"),
         (0, h, m) => format!("{h} h {m:02} min"),
-        (d, h, _) => format!("{d} dia(s) e {h} h"),
+        (d, h, _) => format!(
+            "{} e {h} h",
+            rustnf::texto::quantas(usize::try_from(d).unwrap_or(0), "dia", "dias")
+        ),
     }
 }
 

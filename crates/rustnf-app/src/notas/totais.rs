@@ -8,6 +8,7 @@
 //! A conta e' pura: recebe os registros do indice e nao le arquivo. A cancelada nunca entra na soma da autorizada.
 
 use rustnf::nfe::Decimal;
+pub use rustnf::texto::{plural, quantas};
 
 use super::nfe::{Registro as RegistroNfe, Situacao as SituacaoNfe};
 use super::{Registro, Situacao};
@@ -200,22 +201,6 @@ impl Totais {
             None => String::new(),
         }
     }
-}
-
-/// `palavra` no singular se `n` for 1, no plural nos demais casos (0 inclusive): `1 nota`, `0 notas`, `2 notas`.
-#[must_use]
-pub fn plural<'a>(n: usize, singular: &'a str, plural: &'a str) -> &'a str {
-    if n == 1 {
-        singular
-    } else {
-        plural
-    }
-}
-
-/// `n` com a palavra no numero certo: `1 nota`, `2 notas`.
-#[must_use]
-pub fn quantas(n: usize, singular: &str, plural_: &str) -> String {
-    format!("{n} {}", plural(n, singular, plural_))
 }
 
 /// O decimal como dinheiro brasileiro: milhar com ponto, centavos com virgula e sempre 2 casas (`3.959,40`).

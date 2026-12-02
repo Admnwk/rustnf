@@ -16,11 +16,7 @@ use super::mascara::frase;
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
 #[must_use]
 pub fn contagem(n: usize, um: &str, varios: &str) -> String {
-    if n == 1 {
-        format!("1 {um}")
-    } else {
-        format!("{n} {varios}")
-    }
+    rustnf::texto::quantas(n, um, varios)
 }
 
 /// O que a consulta achou.

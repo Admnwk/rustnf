@@ -221,8 +221,9 @@ impl Certificado {
         }
         let mut avisos = Vec::new();
         if self.situacao(agora, aviso_dias) == Situacao::VenceEmBreve {
-            avisos.push(format!("O certificado vence em {} dia(s), em {fim}. Providencie a renovacao antes: vencido, ele nao assina.",
-                                self.dias_restantes(agora)));
+            let dias = self.dias_restantes(agora);
+            let dias = crate::texto::quantas(usize::try_from(dias).unwrap_or(0), "dia", "dias");
+            avisos.push(format!("O certificado vence em {dias}, em {fim}. Providencie a renovacao antes: vencido, ele nao assina."));
         }
         if !self.icp_brasil {
             avisos.push("Este certificado nao e' da ICP-Brasil: serve so' para teste (sem validade juridica; o fisco recusa).".into());

@@ -331,7 +331,7 @@ async fn sincronizar_para_no_maximo_de_lotes_e_diz_que_ha_mais() {
     assert!(r.ha_mais());
     assert_eq!((r.lotes, r.documentos.len()), (2, 2));
     assert_eq!(r.cursor.ult_nsu, nsu(2));
-    assert!(r.frase.contains("2 lote(s)"), "{}", r.frase);
+    assert!(r.frase.contains("2 documentos em 2 lotes"), "{}", r.frase);
 }
 
 #[tokio::test]

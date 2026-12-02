@@ -32,3 +32,4 @@ mod https;
 pub mod nfe;
 pub mod nfse;
 pub mod reforma;
+pub mod texto;

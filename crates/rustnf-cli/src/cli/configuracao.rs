@@ -9,7 +9,8 @@ use std::path::Path;
 use rustnf_app::cofre::{chave_do_certificado, Cofre};
 use rustnf_app::config::{caminho_do_arquivo, Efetiva};
 use rustnf_app::notas::{
-    quantas, selecionar_mes, Filtro, Notas, Por, Situacao, Totais, INDICE_ANTERIOR, LISTA_CSV,
+    plural, quantas, selecionar_mes, Filtro, Notas, Por, Situacao, Totais, INDICE_ANTERIOR,
+    LISTA_CSV,
 };
 use serde_json::json;
 
@@ -162,14 +163,21 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             }
             if feito.ignorados > 0 {
                 eprintln!(
-                    "aviso: {} arquivo(s) .xml ficaram de fora (nao sao uma NFS-e legivel, ou estao fora da pasta do mes)",
-                    feito.ignorados
+                    "aviso: {} de fora ({} uma NFS-e legivel, ou {} fora da pasta do mes)",
+                    quantas(
+                        feito.ignorados,
+                        "arquivo .xml ficou",
+                        "arquivos .xml ficaram"
+                    ),
+                    plural(feito.ignorados, "nao e'", "nao sao"),
+                    plural(feito.ignorados, "esta", "estao")
                 );
             }
             escrever_stdout(
                 format!(
-                    "indice refeito: {} nota(s), {} cancelada(s)\n",
-                    feito.notas, feito.canceladas
+                    "indice refeito: {}, {}\n",
+                    quantas(feito.notas, "nota", "notas"),
+                    quantas(feito.canceladas, "cancelada", "canceladas")
                 )
                 .as_bytes(),
             )
