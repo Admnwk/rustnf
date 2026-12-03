@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.14.0 - 2026-12-03
 
 * **DANFSe: linha da Lei 12.741 pelo grupo do `totTrib`.** O formato sai do grupo que veio no XML (NT 008 v1.02, item
   2.4.5, notas 10 e 12), não mais de "algum valor maior que zero": `pTotTribSN` imprime "Simples Nacional: 6,00%;";
