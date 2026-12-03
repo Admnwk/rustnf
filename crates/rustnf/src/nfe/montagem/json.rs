@@ -17,6 +17,7 @@ use super::json_grupos::{
     regime_pis_cofins_de, transp_de,
 };
 use super::modelo::*;
+use super::partes::tabela_sn_vigente;
 use super::VER_PROC;
 
 /// Texto de um campo (numero vira texto); ausente ou de outro tipo, `None`.
@@ -80,7 +81,17 @@ pub(crate) fn opt_obj<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
 pub fn nota_de_json(v: &Value) -> Res<Nota> {
     let sem_g_ibscbs = {
         let e = v.get("emit").unwrap_or(&Value::Null);
-        i_(e, "crt") == Some(1) && i_(e, "tp_regime_ibscbs").is_none()
+        // a tabela da NT 2026.005 so' vale a partir do PL_010h no ambiente; sem data legivel, a montagem recusa adiante
+        let uf = e
+            .get("endereco")
+            .and_then(|x| s_(x, "uf"))
+            .unwrap_or_default()
+            .trim()
+            .to_uppercase();
+        let vigente = s_(v, "emissao")
+            .and_then(|s| data_hora(&s, "emissao", "dhEmi").ok())
+            .is_some_and(|d| tabela_sn_vigente(&d, &uf, i_(v, "tp_amb").unwrap_or(2)));
+        vigente && i_(e, "crt") == Some(1) && i_(e, "tp_regime_ibscbs").is_none()
     };
     let local_de = |k: &str| -> Res<Option<Local>> {
         let Some(l) = opt_obj(v, k) else {

@@ -7,6 +7,12 @@
   é a data do fornecimento do bem. A montagem recusa antes da SEFAZ, na ordem da NT 2025.002 v1.53: NFC-e (1153), mais
   de 3 meses da saída ou, sem ela, da emissão (1154), data anterior a ela (1155), finalidade fora de 1 e 4 (1156) e frete
   1, 4 ou 9 (1157). Depois vem o teto de 90 dias da emissão do § 10, I; vale a conta mais curta.
+* **Simples Nacional na NF-e pela data da NT 2026.005.** A tabela da seção 2.3 (Simples sem regime regular sem
+  `gIBSCBS` e com `gTribSN`, `gCBS` zerado no CRT 2, MEI sem o grupo IBSCBS) passa a valer só a partir da produção do
+  pacote PL_010h no ambiente da nota: 14/12/2026 em produção, pela NT 2026.005 v1.01 (Portal Nacional da NF-e,
+  02/12/2026); 26/10/2026 em homologação. Antes disso, em produção, o item segue a NT 2025.002: `gIBSCBS` pelo CST e
+  sem `gTribSN`. Até aqui a montagem recusava o `gIBSCBS` do CRT 1 sem `tpRegimeIBSCBS` em qualquer data, e o `gTribSN`
+  ainda não existe no schema de produção: o Simples só conseguia emitir sem o grupo IBSCBS.
 
 ## 0.14.0 - 2026-12-03
 
