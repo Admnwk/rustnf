@@ -197,7 +197,7 @@ fn limites(l: &Limites) -> Resultado {
             return Err(ErroConfig::invalido(
                 "limites",
                 campo,
-                "valor em reais maior que zero, com ate 2 casas (por exemplo 1500 ou 1500,50)",
+                "valor em reais maior que zero, com ate 2 casas e sem ponto de milhar (por exemplo 1500 ou 1500,50)",
             ));
         }
     }

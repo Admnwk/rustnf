@@ -107,8 +107,15 @@ fn documento(texto: &str) -> String {
 }
 
 /// Texto decimal (`150`, `150.5`, `150,50`) em centavos; `None` se nao for um valor com ate 2 casas.
+///
+/// Ponto seguido de exatamente 3 digitos (`10.000`, `12.450`) e' recusado: no costume brasileiro e' separador de
+/// milhar, e ler como decimal faria `10.000` valer R$ 10,00. Quem quer dez mil escreve `10000` ou `10000,00`.
 pub(crate) fn centavos(texto: &str) -> Option<i128> {
-    let t = texto.trim().replace(',', ".");
+    let bruto = texto.trim();
+    if !bruto.contains(',') && bruto.split_once('.').is_some_and(|(_, f)| f.len() == 3) {
+        return None;
+    }
+    let t = bruto.replace(',', ".");
     let (inteiro, fracao) = t.split_once('.').unwrap_or((&t, ""));
     let fracao = fracao.trim_end_matches('0');
     let so_numeros = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
@@ -581,9 +588,11 @@ mod testes {
         assert_eq!(centavos("150"), Some(15_000));
         assert_eq!(centavos("150.5"), Some(15_050));
         assert_eq!(centavos(" 150,50 "), Some(15_050));
-        assert_eq!(centavos("12.450"), Some(1_245));
+        assert_eq!(centavos("12,450"), Some(1_245));
+        assert_eq!(centavos("150.50"), Some(15_050));
         assert_eq!(centavos("0.07"), Some(7));
-        for ruim in ["", "abc", "1.234", ".5", "1.2.3", "-1"] {
+        // ponto com 3 casas e' milhar no costume brasileiro: ambiguo, recusado
+        for ruim in ["", "abc", "1.234", "10.000", "12.450", ".5", "1.2.3", "-1"] {
             assert_eq!(centavos(ruim), None, "{ruim}");
         }
     }
