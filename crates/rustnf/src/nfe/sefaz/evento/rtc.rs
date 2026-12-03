@@ -21,7 +21,7 @@ use super::super::erro::ErroSefaz;
 use super::super::pedidos::chave_valida;
 use super::super::tabela::uf_valida;
 use super::comum::{montar, protocolo, texto_curto, Cabecalho, Montado};
-use crate::nfe::montagem::{documento_cnpj_cpf, uf_codigo, Dec};
+use crate::nfe::montagem::{dh, documento_cnpj_cpf, uf_codigo, Dec};
 use crate::nfe::vigencias::Ambiente;
 use crate::reforma::credpres;
 
@@ -231,6 +231,12 @@ pub struct EventoRtc<'a> {
     pub evento_cancelado: &'a str,
     /// `nProtEvento` do 110001: o protocolo do evento que se cancela.
     pub protocolo_evento: &'a str,
+    /// So' no 112150, opcional: o dia da emissao da NF-e no fuso da UF (a chave so' traz o ano e o mes). Informado, a
+    /// nova data nao passa de 90 dias dele (Decreto 12.955/2026, art. 11, par. 10, I, redacao do Decreto 13.194/2026).
+    pub emissao_nota: Option<NaiveDate>,
+    /// So' no 112150, opcional: a data prevista que o evento troca. Informada, a prorrogacao so' sai ate ela (par. 10,
+    /// II, mesma redacao).
+    pub previsao_anterior: Option<NaiveDate>,
 }
 
 impl<'a> EventoRtc<'a> {
@@ -259,6 +265,8 @@ impl<'a> EventoRtc<'a> {
             data_entrega: None,
             evento_cancelado: "",
             protocolo_evento: "",
+            emissao_nota: None,
+            previsao_anterior: None,
         }
     }
 }
@@ -534,6 +542,52 @@ fn detalhe_do_cancelamento(e: &EventoRtc<'_>, cab: &str, va: &str) -> Result<Str
     ))
 }
 
+/// 112150 pelo Decreto 12.955/2026, art. 11, par. 10 (redacao do Decreto 13.194/2026): I = a data prevista vai ate 90
+/// dias da emissao; II = a prorrogacao sai "ate a data prevista antes da alteracao". So' confere o que foi informado.
+fn prorrogacao(e: &EventoRtc<'_>, nova: NaiveDate) -> Result<(), ErroSefaz> {
+    const FONTE: &str = "Decreto 12.955/2026, art. 11, par. 10";
+    let f = |x: NaiveDate| x.format("%Y-%m-%d").to_string();
+    if let Some(emi) = e.emissao_nota {
+        let c = chave_valida(e.chave)?;
+        let aamm = c.chave.get(2..6).unwrap_or("");
+        if emi.format("%y%m").to_string() != aamm {
+            return Err(ErroSefaz::novo(
+                format!(
+                    "emissao_nota {} fora do ano e mes da chave ({aamm})",
+                    f(emi)
+                ),
+                "dPrevEntrega",
+            ));
+        }
+        let teto = emi + chrono::Duration::days(90);
+        if nova > teto {
+            return Err(ErroSefaz::novo(
+                format!(
+                    "dPrevEntrega: {} passa de 90 dias da emissao (ate {}; {FONTE}, I)",
+                    f(nova),
+                    f(teto)
+                ),
+                "dPrevEntrega",
+            ));
+        }
+    }
+    if let Some(ant) = e.previsao_anterior {
+        let c = chave_valida(e.chave)?;
+        let hoje = dh(&e.quando, c.uf);
+        let dia_evento = hoje.get(..10).unwrap_or("");
+        if nova > ant && dia_evento > f(ant).as_str() {
+            return Err(ErroSefaz::novo(
+                format!(
+                    "dPrevEntrega: prorrogacao em {dia_evento} depois da data prevista {} (so' ate ela; {FONTE}, II)",
+                    f(ant)
+                ),
+                "dPrevEntrega",
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn detalhe_do_evento(
     e: &EventoRtc<'_>,
     tipo: &TipoRtc,
@@ -557,6 +611,7 @@ fn detalhe_do_evento(
                     "dPrevEntrega",
                 ));
             }
+            prorrogacao(e, data)?;
             d.push_str(&format!(
                 "<dPrevEntrega>{}</dPrevEntrega>",
                 data.format("%Y-%m-%d")

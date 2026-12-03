@@ -126,11 +126,15 @@ fn texto_complementar(inf: Option<No>, dps: Option<No>) -> String {
         .join(" | ")
 }
 
+/// NT 008 v1.02, item 2.4.5, nota 10. O formato sai do GRUPO do choice `TCTribTotal` que veio no XML, nao de "algum
+/// valor maior que zero": `vTotTrib` = reais (mesmo zerados); `pTotTrib` = percentuais (mesmo zerados); `pTotTribSN` =
+/// o percentual do Simples Nacional; `indTotTrib` (Decreto 8.264/2014, sem estimativa) ou `totTrib` ausente = traco,
+/// como a nota 12 manda para campo sem informacao no XML. Zero inventado afirmaria uma carga que o XML nao diz.
 fn linha_tributos(dps: Option<No>) -> String {
     let tt = el(dps, "valores/trib/totTrib");
-    let v = |x: &str| z(d(tt, &format!("vTotTrib/vTotTrib{x}")));
-    let (vf, ve, vm) = (v("Fed"), v("Est"), v("Mun"));
-    if vf.0 > 0 || ve.0 > 0 || vm.0 > 0 {
+    if el(tt, "vTotTrib").is_some() {
+        let v = |x: &str| z(d(tt, &format!("vTotTrib/vTotTrib{x}")));
+        let (vf, ve, vm) = (v("Fed"), v("Est"), v("Mun"));
         return format!(
             "{LEI_TRIBUTOS}Federais: {}; Estaduais: {}; Municipais: {};",
             moeda(Some(vf)),
@@ -138,9 +142,9 @@ fn linha_tributos(dps: Option<No>) -> String {
             moeda(Some(vm))
         );
     }
-    let p = |x: &str| z(d(tt, &format!("pTotTrib/pTotTrib{x}")));
-    let (pf, pe, pm) = (p("Fed"), p("Est"), p("Mun"));
-    if pf.0 > 0 || pe.0 > 0 || pm.0 > 0 {
+    if el(tt, "pTotTrib").is_some() {
+        let p = |x: &str| z(d(tt, &format!("pTotTrib/pTotTrib{x}")));
+        let (pf, pe, pm) = (p("Fed"), p("Est"), p("Mun"));
         return format!(
             "{LEI_TRIBUTOS}Federais: {}; Estaduais: {}; Municipais: {};",
             percentual(Some(pf), true),
@@ -148,7 +152,13 @@ fn linha_tributos(dps: Option<No>) -> String {
             percentual(Some(pm), true)
         );
     }
-    format!("{LEI_TRIBUTOS}Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;")
+    if el(tt, "pTotTribSN").is_some() {
+        return format!(
+            "{LEI_TRIBUTOS}Simples Nacional: {};",
+            percentual(Some(z(d(tt, "pTotTribSN"))), true)
+        );
+    }
+    format!("{LEI_TRIBUTOS}Federais: -; Estaduais: -; Municipais: -;")
 }
 
 fn compl_com_totais(base: &str, linha: &str) -> String {

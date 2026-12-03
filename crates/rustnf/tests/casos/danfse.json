@@ -12839,7 +12839,7 @@
     "federal.desc_ret": "-",
     "totais.valor_servico": "R$ 300,00",
     "totais.liquido": "R$ 300,00",
-    "complementares.texto": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;",
+    "complementares.texto": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: -; Estaduais: -; Municipais: -;",
     "leiaute.tomador": 6.92,
     "leiaute.destinatario": 7.32,
     "leiaute.intermediario": 7.72,
@@ -12951,8 +12951,8 @@
      "liquido_ibscbs": "-"
     },
     "complementares": {
-     "texto": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;",
-     "linha_tributos": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;"
+     "texto": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: -; Estaduais: -; Municipais: -;",
+     "linha_tributos": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: -; Estaduais: -; Municipais: -;"
     },
     "canhoto": true,
     "qr": {
@@ -15217,7 +15217,7 @@
       "Linha 2"
      ],
      "complementares_linhas": [
-      "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;"
+      "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: -; Estaduais: -; Municipais: -;"
      ]
     },
     "pagina": [
@@ -16523,7 +16523,7 @@
       "s": 6.5,
       "b": false,
       "cor": "preto",
-      "txt": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;"
+      "txt": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: -; Estaduais: -; Municipais: -;"
      },
      {
       "t": "lin",
