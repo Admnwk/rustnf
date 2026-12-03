@@ -192,6 +192,18 @@ fn acento_separado_da_letra_nao_vira_interrogacao() {
     }
 }
 
+/// MOC 7.00, Anexo I, I05-10/I05-20: oito zeros nao e' NCM (778); o de servico e' "00".
+#[test]
+fn ncm_de_oito_zeros_e_recusado_antes_da_sefaz() {
+    let mut p = pedido_basico();
+    p["itens"][0]["ncm"] = json!("0000.00.00");
+    let e = montar(&nota_de_json(&p).unwrap()).unwrap_err();
+    assert_eq!(e.regra, "778", "{e:?}");
+    assert!(e.to_string().contains("informa 00"), "{e}");
+    p["itens"][0]["ncm"] = json!("09012100");
+    assert!(montar(&nota_de_json(&p).unwrap()).is_ok());
+}
+
 #[test]
 fn a_mesma_entrada_da_o_mesmo_xml() {
     let nota = nota_de_json(&pedido_basico()).unwrap();
