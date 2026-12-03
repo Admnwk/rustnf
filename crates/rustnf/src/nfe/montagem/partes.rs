@@ -5,11 +5,11 @@
 //! Emitente, destinatario, retirada e entrega, e o que o regime do emitente (CRT e `tpRegimeIBSCBS`) permite no item
 //! do IBS/CBS.
 
-use chrono::NaiveDate;
+use chrono::{DateTime, FixedOffset, NaiveDate};
 
-use super::formato::{digitos, documento, erro, erro_r, txt, txt_ou_none, uf_codigo, Res};
+use super::formato::{digitos, documento, erro, erro_r, na_uf, txt, txt_ou_none, uf_codigo, Res};
 use super::modelo::{Endereco, Item, Local, Nota};
-use super::{vigencia, X};
+use super::{uf_nota, vigencia, X};
 
 /// Dominio de comprimento da inscricao estadual (2 a 14 digitos).
 fn tam_ie() -> Vec<usize> {
@@ -242,6 +242,9 @@ pub(crate) struct Regime {
     pub(crate) g_ibscbs: bool,
     /// O `gCBS` do item vai com a aliquota zerada (CRT 2 sem regime regular: a CBS da operacao e' a do `gCBSSN`).
     pub(crate) cbs_zerada: bool,
+    /// A tabela da secao 2.3 ja' vale na data e no ambiente da nota (pacote PL_010h). Antes disso o item segue a NT
+    /// 2025.002: `gIBSCBS` pelo CST, sem `gTribSN`, e o MEI pode informar o grupo IBSCBS.
+    pub(crate) tabela: bool,
 }
 
 impl Regime {
@@ -251,13 +254,36 @@ impl Regime {
             trib_sn,
             g_ibscbs: true,
             cbs_zerada: false,
+            tabela: true,
         }
     }
 }
 
+/// A tabela da secao 2.3 da NT 2026.005 vale a partir da producao do pacote PL_010h no ambiente (14/12/2026 em
+/// producao, NT 2026.005 v1.01; 26/10/2026 em homologacao). A data e' a do `dhEmi` no fuso da UF do emitente.
+pub(crate) fn tabela_sn_vigente(emissao: &DateTime<FixedOffset>, uf: &str, tp_amb: i64) -> bool {
+    na_uf(emissao, uf).date_naive() >= vigencia("pl_010h", tp_amb)
+}
+
 /// Resolve o regime do emitente. Combinacao fora da tabela (por exemplo CRT 1 com `tpRegimeIBSCBS` 2) e' erro: a NT
-/// manda nao informar a tag nas situacoes diversas das dela.
+/// manda nao informar a tag nas situacoes diversas das dela. Antes da vigencia da tabela, o Simples sem
+/// `tpRegimeIBSCBS` monta como na NT 2025.002 (o `tpRegimeIBSCBS` informado cai no portao do PL_010h).
 pub(crate) fn regime_sn(n: &Nota) -> Res<Regime> {
+    let r = regime_pela_tabela(n)?;
+    let vigente = tabela_sn_vigente(&n.emissao, &uf_nota(n)?, n.tp_amb);
+    if vigente || n.emit.tp_regime_ibscbs.is_some() {
+        return Ok(r);
+    }
+    Ok(Regime {
+        trib_sn: Sn::Nao,
+        g_ibscbs: true,
+        cbs_zerada: false,
+        tabela: false,
+        ..r
+    })
+}
+
+fn regime_pela_tabela(n: &Nota) -> Res<Regime> {
     let tp = n.emit.tp_regime_ibscbs;
     if let Some(t) = tp {
         if !(1..=4).contains(&t) {
@@ -359,7 +385,7 @@ pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> 
         }
     }
     let Some(ib) = &it.ibscbs else { return Ok(()) };
-    if n.emit.crt == 4 {
+    if n.emit.crt == 4 && regime.tabela {
         return Err(erro(
             format!("{k}MEI (CRT 4) nao informa o grupo IBSCBS -- NT 2026.005 secao 2.3"),
             "IBSCBS",
