@@ -2,7 +2,23 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Frases com o numero certo: `1 nota`, `2 notas`, nunca `nota(s)`.
+//! Frases com o numero certo (`1 nota`, `2 notas`, nunca `nota(s)`) e texto com os acentos na forma composta.
+
+use unicode_normalization::char::canonical_combining_class;
+use unicode_normalization::UnicodeNormalization;
+
+/// O texto na forma composta (Unicode NFC), sem as marcas soltas que nao se compoem com a letra anterior.
+///
+/// Texto colado de alguns sistemas (o do macOS, por exemplo) traz o acento separado da letra: `a` seguido do til
+/// combinante, em vez de `ã`. Quem troca letra acentuada por letra sem acento, ou compara sem acento, so' reconhece a
+/// forma composta; a marca solta viraria `?` no XML ou faria a busca falhar.
+#[must_use]
+pub fn composto(texto: &str) -> String {
+    texto
+        .nfc()
+        .filter(|&c| canonical_combining_class(c) == 0)
+        .collect()
+}
 
 /// `palavra` no singular se `n` for 1, no plural nos demais casos (0 inclusive): `1 nota`, `0 notas`, `2 notas`.
 #[must_use]
@@ -23,6 +39,15 @@ pub fn quantas(n: usize, singular: &str, plural_: &str) -> String {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn acento_separado_da_letra_vira_a_letra_acentuada() {
+        assert_eq!(composto("Joa\u{303}o"), "João");
+        assert_eq!(composto("Sa\u{303}o Jose\u{301}"), "São José");
+        assert_eq!(composto("João"), "João");
+        // marca que nao se compoe com a letra anterior sai
+        assert_eq!(composto("x\u{303}y"), "xy");
+    }
 
     #[test]
     fn um_e_singular_zero_e_mais_sao_plural() {

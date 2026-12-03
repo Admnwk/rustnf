@@ -173,6 +173,25 @@ fn pedido_basico() -> Value {
     })
 }
 
+/// Texto colado com o acento separado da letra (forma decomposta, NFD) sai como o composto: sem `?` no XML, com ou
+/// sem `remover_acento`.
+#[test]
+fn acento_separado_da_letra_nao_vira_interrogacao() {
+    for remover in [true, false] {
+        let mut p = pedido_basico();
+        p["remover_acento"] = json!(remover);
+        p["itens"][0]["descricao"] = json!("PA\u{303}O DE QUEIJO DA CONCEIC\u{327}A\u{303}O");
+        let xml = montar(&nota_de_json(&p).unwrap()).unwrap().xml;
+        let esperado = if remover {
+            "<xProd>PAO DE QUEIJO DA CONCEICAO</xProd>"
+        } else {
+            "<xProd>PÃO DE QUEIJO DA CONCEIÇÃO</xProd>"
+        };
+        assert!(xml.contains(esperado), "remover_acento {remover}: {xml}");
+        assert!(!xml.contains('?'), "remover_acento {remover}");
+    }
+}
+
 #[test]
 fn a_mesma_entrada_da_o_mesmo_xml() {
     let nota = nota_de_json(&pedido_basico()).unwrap();

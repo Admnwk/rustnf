@@ -320,12 +320,13 @@ pub(crate) fn tira_acento(ch: char) -> char {
 }
 
 /// Texto como o leiaute o quer: com `remover_acento`, so' ASCII; espacos repetidos viram um; quebra de linha vira `;`;
-/// sem espaco nas pontas.
+/// sem espaco nas pontas. O acento separado da letra (forma decomposta) e' recomposto antes ([`crate::texto::composto`]).
 pub(crate) fn filtrar(texto: &str, remover_acento: bool) -> String {
+    let texto = crate::texto::composto(texto);
     let mut s: String = if remover_acento {
         texto.chars().map(tira_acento).collect()
     } else {
-        texto.to_string()
+        texto
     };
     while s.contains("  ") {
         s = s.replace("  ", " ");
