@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, FixedOffset, NaiveDate};
 
 use crate::reforma::calculo::ItemIbsCbs;
 
@@ -535,6 +535,9 @@ pub struct Nota {
     pub codigo: Option<i64>,
     /// `dhSaiEnt`.
     pub saida: Option<DateTime<FixedOffset>>,
+    /// B10a `dPrevEntrega` (NT 2025.002): data prevista da entrega, so' na NF-e. Vale como a data do fornecimento do
+    /// bem (Decreto 12.955/2026, art. 11, par. 8, na redacao do Decreto 13.194/2026). Regras na montagem do `ide`.
+    pub previsao_entrega: Option<NaiveDate>,
     /// `cMunFGIBS`.
     pub cmun_fg_ibs: Option<String>,
     /// `dhCont`.
