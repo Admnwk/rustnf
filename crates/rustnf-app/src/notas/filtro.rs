@@ -25,10 +25,11 @@ struct Palavra {
     digitos: String,
 }
 
-/// Minusculas e sem acento (so' as letras do portugues): a busca nao distingue `Joao` de `JOÃO`.
+/// Minusculas e sem acento (so' as letras do portugues): a busca nao distingue `Joao` de `JOÃO`, nem do `JOÃO` com o
+/// acento separado da letra ([`rustnf::texto::composto`]).
 #[must_use]
 pub fn sem_acento(texto: &str) -> String {
-    texto
+    rustnf::texto::composto(texto)
         .chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {
@@ -167,5 +168,17 @@ impl Filtro {
     #[must_use]
     pub fn aplicar(&self, notas: Vec<Registro>) -> Vec<Registro> {
         notas.into_iter().filter(|r| self.aceita(r)).collect()
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::sem_acento;
+
+    #[test]
+    fn busca_sem_acento_iguala_o_acento_separado_da_letra() {
+        assert_eq!(sem_acento("JOA\u{303}O"), "joao");
+        assert_eq!(sem_acento("JOÃO"), "joao");
+        assert_eq!(sem_acento("Conceic\u{327}a\u{303}o"), "conceicao");
     }
 }

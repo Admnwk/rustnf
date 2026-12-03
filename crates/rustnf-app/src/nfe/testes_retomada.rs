@@ -73,6 +73,42 @@ async fn queda_depois_do_envio_a_pendente_e_retomada_e_vira_autorizada_sem_nota_
     assert!(retomar(&depois(&c, 10)).await.unwrap().is_empty());
 }
 
+/// A pasta que nao grava o resultado de uma nota nao derruba a retomada: a nota volta com o aviso e segue como estava;
+/// a proxima retomada (com a pasta boa) recupera o resultado pela consulta.
+#[tokio::test]
+async fn pasta_que_nao_grava_vira_aviso_da_nota_e_a_retomada_segue() {
+    let (c, chave) = com_pendente("nfe-retoma-sem-gravar").await;
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    // outro processo segurando a pasta: toda gravacao falha (a trava recente nao e' tida como abandonada)
+    let trava = c.notas.pasta().join(".trava");
+    std::fs::write(&trava, b"").unwrap();
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    std::fs::remove_file(&trava).unwrap();
+    assert_eq!(feitos.len(), 1);
+    assert_eq!(feitos[0].status, "autorizada", "a SEFAZ respondeu");
+    assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+    let aviso = feitos[0].aviso.clone().unwrap_or_default();
+    assert!(aviso.contains("nao gravou"), "{aviso}");
+    assert_eq!(
+        c.notas.registro(&chave).unwrap().situacao,
+        Situacao::Pendente
+    );
+    // de novo, com a pasta livre: a consulta traz o mesmo resultado e a pasta grava
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    let feitos = retomar(&depois(&c, 15)).await.unwrap();
+    assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
+    assert_eq!(
+        c.notas.registro(&chave).unwrap().situacao,
+        Situacao::Autorizada
+    );
+}
+
 #[tokio::test]
 async fn se_a_sefaz_diz_que_nao_recebeu_a_mesma_nfe_assinada_e_reenviada() {
     let (c, chave) = com_pendente("nfe-retoma-reenvia").await;

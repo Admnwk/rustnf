@@ -6,17 +6,24 @@
 //! modelos que a pasta de notas guarda.
 //!
 //! ```text
-//! nfse/<chave>.xml                       a NFS-e autorizada
+//! nfse/<chave>.xml                       a NFS-e
+//! nfse/<chave>-<tipo>-<sequencia>.xml    cada evento guardado da NFS-e (101101-1 = o cancelamento)
 //! nfse/notas.csv                         a lista das NFS-e do mes (a mesma de `Notas::exportar`)
 //! nfe/<chave>.xml                        o nfeProc da NF-e (com o protocolo)
 //! nfe/<chave>-<tipo>-<sequencia>.xml     cada evento da NF-e (cancelamento, carta de correcao, EPEC)
 //! nfe/notas.csv
 //! nfce/...                               o mesmo da NFC-e
+//! LEIA-ME.txt                            so' quando ha aviso: o que ficou fora e por que
 //! ```
 //!
-//! So' aparece a pasta do modelo que tem nota no mes. A nota cancelada ENTRA (o contador precisa dela). A NFS-e nao
-//! guarda o XML do evento de cancelamento: a pasta so' marca a situacao no indice, e ela vai na lista. Nota sem o XML
-//! na pasta consta da lista, sem o arquivo. O CSV leva o documento do tomador inteiro, como o de `Notas::exportar`.
+//! So' aparece a pasta do modelo que tem nota no mes. Nota de HOMOLOGACAO (ambiente de testes, sem valor fiscal) nao
+//! entra em lugar nenhum: nem XML, nem lista, nem totais; o aviso diz quantas ficaram fora.
+//!
+//! A nota cancelada entra, e o evento do cancelamento vai junto: quem le os XML ve o cancelamento e nao conta a nota
+//! como receita. O XML da NFS-e nao muda quando ela e' cancelada, entao a NFS-e cancelada SEM o evento guardado na pasta
+//! (cancelada antes de a pasta guardar eventos) fica so' na lista, marcada `cancelada`, sem o XML, e o aviso manda
+//! buscar o evento na Sefin ("Atualizar situacao"). Nota sem o XML na pasta consta da lista, sem o arquivo. O CSV leva
+//! o documento do tomador inteiro, como o de `Notas::exportar`.
 
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -25,7 +32,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
 
 use super::nfe::{self, NotasNfe};
-use super::{csv, quantas, ErroNotas, Notas, Por, Registro, Totais};
+use super::{csv, quantas, ErroNotas, Notas, Por, Registro, Situacao, Totais};
 use crate::atomico;
 
 /// As notas de um mes, dos tres modelos, escolhidas para o pacote.
@@ -43,6 +50,12 @@ pub struct SelecaoDoMes {
     pub nfce: Vec<nfe::Registro>,
     /// Quantas NFS-e entraram pela emissao porque a competencia delas nao se le (veja [`Notas::do_mes`]).
     pub por_emissao: usize,
+    /// Quantas notas do mes (dos tres modelos) sao de homologacao e ficaram fora.
+    pub homologacao: usize,
+    /// Quantas notas de homologacao entraram, porque o modelo delas esta configurado em teste ([`EmTeste`]).
+    pub homologacao_dentro: usize,
+    /// As NFS-e canceladas sem o evento do cancelamento guardado: entram so' na lista, sem o XML.
+    pub nfse_canceladas_sem_evento: Vec<String>,
 }
 
 /// O que o pacote gravado tem.
@@ -62,7 +75,13 @@ pub struct ResumoDoPacote {
     pub sem_xml: Vec<String>,
     /// Quantas NFS-e entraram pela emissao porque a competencia delas nao se le.
     pub por_emissao: usize,
-    /// Quantos arquivos o `.zip` tem (XML, eventos e listas).
+    /// Quantas notas de homologacao ficaram fora.
+    pub homologacao: usize,
+    /// Quantas notas de homologacao entraram (o modelo delas esta configurado em teste).
+    pub homologacao_dentro: usize,
+    /// As NFS-e canceladas que foram so' na lista, sem o XML (a pasta nao tem o evento do cancelamento).
+    pub nfse_canceladas_sem_evento: Vec<String>,
+    /// Quantos arquivos o `.zip` tem (XML, eventos, listas e o `LEIA-ME.txt`).
     pub arquivos: usize,
 }
 
@@ -96,23 +115,93 @@ pub fn modelos_em_palavras(nfse: usize, nfe: usize, nfce: usize) -> String {
     }
 }
 
-/// Escolhe as notas do mes `mes` (`AAAA-MM`) nas pastas de notas de `raiz` (a `[notas].pasta`).
+/// Que modelos estao configurados no ambiente de testes. A nota de homologacao de um modelo em producao fica fora do
+/// pacote (nao tem valor fiscal); a do modelo em teste entra, com aviso: quem esta testando ve o pacote como ele sera.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EmTeste {
+    /// A NFS-e (`[sefin].ambiente` diferente de `producao`).
+    pub nfse: bool,
+    /// A NF-e (`[nfe].ambiente` diferente de `producao`).
+    pub nfe: bool,
+    /// A NFC-e (`[nfce].ambiente` diferente de `producao`).
+    pub nfce: bool,
+}
+
+impl EmTeste {
+    /// O que a configuracao diz de cada modelo.
+    #[must_use]
+    pub fn da_config(c: &crate::config::Config) -> Self {
+        let teste = |a: &str| a.trim() != "producao";
+        Self {
+            nfse: teste(&c.sefin.ambiente),
+            nfe: teste(&c.nfe.ambiente),
+            nfce: teste(&c.nfce.ambiente),
+        }
+    }
+}
+
+/// Escolhe as notas do mes `mes` (`AAAA-MM`) nas pastas de notas de `raiz` (a `[notas].pasta`), com todos os modelos
+/// em producao: nota de homologacao fica fora (veja [`selecionar_mes_em`]).
 ///
 /// # Errors
 ///
 /// [`ErroNotas::DataInvalida`] se `mes` nao for `AAAA-MM`; erro da pasta ou do indice de cada modelo.
 pub fn selecionar_mes(raiz: &Path, mes: &str, por: Por) -> Result<SelecaoDoMes, ErroNotas> {
-    let do_mes = Notas::abrir(raiz)?.do_mes(mes, por)?;
+    selecionar_mes_em(raiz, mes, por, EmTeste::default())
+}
+
+/// Como [`selecionar_mes`], com a nota de homologacao dos modelos `em_teste` dentro do pacote.
+///
+/// # Errors
+///
+/// Os de [`selecionar_mes`].
+pub fn selecionar_mes_em(
+    raiz: &Path,
+    mes: &str,
+    por: Por,
+    em_teste: EmTeste,
+) -> Result<SelecaoDoMes, ErroNotas> {
+    let notas = Notas::abrir(raiz)?;
+    let do_mes = notas.do_mes(mes, por)?;
     let filtro = nfe::Filtro::do_mes(mes)?;
-    let nfe = filtro.aplicar(NotasNfe::abrir(raiz)?.listar()?);
-    let nfce = filtro.aplicar(NotasNfe::abrir_nfce(raiz)?.listar()?);
+    let mut de_teste_dentro = 0;
+    let (nfse, teste_nfse): (Vec<Registro>, Vec<Registro>) =
+        do_mes.registros.into_iter().partition(|r| {
+            let teste = notas.de_homologacao(r);
+            de_teste_dentro += usize::from(teste && em_teste.nfse);
+            !teste || em_teste.nfse
+        });
+    let mut de_producao =
+        |lista: Vec<nfe::Registro>, aceita: bool| -> (Vec<nfe::Registro>, usize) {
+            let (boas, teste): (Vec<_>, Vec<_>) = lista
+                .into_iter()
+                .partition(|r| r.ambiente != "homologacao" || aceita);
+            de_teste_dentro += boas.iter().filter(|r| r.ambiente == "homologacao").count();
+            (boas, teste.len())
+        };
+    let (nfe, teste_nfe) = de_producao(
+        filtro.aplicar(NotasNfe::abrir(raiz)?.listar()?),
+        em_teste.nfe,
+    );
+    let (nfce, teste_nfce) = de_producao(
+        filtro.aplicar(NotasNfe::abrir_nfce(raiz)?.listar()?),
+        em_teste.nfce,
+    );
+    let nfse_canceladas_sem_evento = nfse
+        .iter()
+        .filter(|r| r.situacao == Situacao::Cancelada && !notas.tem_evento_de_cancelamento(r))
+        .map(|r| r.chave.clone())
+        .collect();
     Ok(SelecaoDoMes {
         mes: mes.trim().to_string(),
         por,
-        nfse: do_mes.registros,
+        nfse,
         nfe,
         nfce,
         por_emissao: do_mes.por_emissao,
+        homologacao: teste_nfse.len() + teste_nfe + teste_nfce,
+        homologacao_dentro: de_teste_dentro,
+        nfse_canceladas_sem_evento,
     })
 }
 
@@ -200,12 +289,19 @@ impl SelecaoDoMes {
 
         let notas = Notas::abrir(raiz)?;
         for r in &self.nfse {
+            if self.nfse_canceladas_sem_evento.contains(&r.chave) {
+                continue;
+            }
             let origem = notas.caminho_do_xml(&r.chave, &r.emissao)?;
             match std::fs::read(&origem) {
                 Ok(xml) => {
                     montagem.adicionar(&format!("nfse/{}.xml", r.chave), &xml, &r.emissao)?;
                 }
                 Err(_) => sem_xml.push(r.chave.clone()),
+            }
+            for e in notas.eventos_guardados(r) {
+                let nome = format!("nfse/{}-{}-{}.xml", r.chave, e.tipo, e.sequencia);
+                montagem.adicionar(&nome, &e.xml, &r.emissao)?;
             }
         }
         if !self.nfse.is_empty() {
@@ -225,6 +321,15 @@ impl SelecaoDoMes {
             )?;
         }
 
+        let avisos = self.avisos(&sem_xml);
+        if !avisos.is_empty() {
+            let texto = format!(
+                "Pacote do mes {}: o que ficou fora ou incompleto.\r\n\r\n{}\r\n",
+                self.mes,
+                avisos.join("\r\n\r\n")
+            );
+            montagem.adicionar("LEIA-ME.txt", texto.as_bytes(), &data_da_lista)?;
+        }
         let arquivos = montagem.arquivos;
         let bytes = montagem.terminar()?;
         atomico::gravar(destino, &bytes).map_err(|_| ErroNotas::Gravacao)?;
@@ -236,8 +341,70 @@ impl SelecaoDoMes {
             totais: self.totais(),
             sem_xml,
             por_emissao: self.por_emissao,
+            homologacao: self.homologacao,
+            homologacao_dentro: self.homologacao_dentro,
+            nfse_canceladas_sem_evento: self.nfse_canceladas_sem_evento.clone(),
             arquivos,
         }))
+    }
+
+    /// Os avisos do pacote, uma frase cada (vao no `LEIA-ME.txt`): os de [`SelecaoDoMes::avisos_da_selecao`],
+    /// nota sem XML na pasta e NFS-e escolhida pela emissao.
+    fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
+        let mut v = self.avisos_da_selecao();
+        if !sem_xml.is_empty() {
+            v.push(format!(
+                "{} sem o XML na pasta de notas (constam da lista):\r\n{}",
+                quantas(sem_xml.len(), "nota", "notas"),
+                sem_xml.join("\r\n")
+            ));
+        }
+        if self.por_emissao > 0 {
+            v.push(format!(
+                "{} pela data de emissão: a competência não se lê do XML guardado.",
+                quantas(
+                    self.por_emissao,
+                    "nota de serviço entrou",
+                    "notas de serviço entraram"
+                )
+            ));
+        }
+        v
+    }
+
+    /// O que fica fora do pacote ou entra so' por teste, uma frase cada (linhas separadas por `\r\n`): notas de
+    /// homologacao (fora, ou dentro com o modelo em teste) e NFS-e cancelada sem o evento do cancelamento (vai so' na
+    /// lista).
+    #[must_use]
+    pub fn avisos_da_selecao(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if self.homologacao_dentro > 0 {
+            v.push(format!(
+                "{} de homologação (ambiente de testes, sem valor fiscal) {} no pacote: a configuração está em teste. Não mande este pacote ao contador como movimento real.",
+                quantas(self.homologacao_dentro, "nota", "notas"),
+                if self.homologacao_dentro == 1 { "está" } else { "estão" }
+            ));
+        }
+        if self.homologacao > 0 {
+            v.push(format!(
+                "{} de homologação (ambiente de testes, sem valor fiscal) {} fora do pacote.",
+                quantas(self.homologacao, "nota", "notas"),
+                if self.homologacao == 1 {
+                    "ficou"
+                } else {
+                    "ficaram"
+                }
+            ));
+        }
+        if !self.nfse_canceladas_sem_evento.is_empty() {
+            v.push(format!(
+                "{} sem o evento do cancelamento na pasta: {} só na lista (nfse/notas.csv, situação cancelada), sem o XML, para não contar como receita. Para buscar o evento na Sefin, use \"Conferir situação na Sefin\" na tela Notas (ou `rustnf notas atualizar`) e gere o pacote de novo.\r\n{}",
+                quantas(self.nfse_canceladas_sem_evento.len(), "nota de serviço cancelada", "notas de serviço canceladas"),
+                if self.nfse_canceladas_sem_evento.len() == 1 { "vai" } else { "vão" },
+                self.nfse_canceladas_sem_evento.join("\r\n")
+            ));
+        }
+        v
     }
 
     /// Poe no pacote os XML (e eventos) das NF-e ou NFC-e de `lista`, na pasta `nome`, e a lista delas.

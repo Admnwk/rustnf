@@ -525,9 +525,11 @@ $ rustnf notas numero --proximo 1501                       # ja emitia por outro
 * **`exportar`** copia para a pasta de destino (`--para`) o XML de cada nota de serviço do mês (`<chave>.xml`) e a lista delas
   (`notas.csv`), ou grava com `--zip` o **pacote do mês**: UM arquivo `.zip` com as pastas `nfse/`, `nfe/` e `nfce/` (só as
   que têm nota no mês), o XML autorizado de cada nota (na NF-e e na NFC-e, o `nfeProc` com o protocolo), os XML dos eventos
-  que a pasta guarda (cancelamento, carta de correção, EPEC; a pasta da NFS-e só marca a situação no índice e não guarda o XML
-  do evento) e a `notas.csv` de cada modelo. A nota cancelada entra, com a situação na lista. Nota sem o XML na pasta consta
-  da lista, sem o arquivo, e o comando avisa. Mês sem nota não cria arquivo. A gravação é atômica (o `.zip` aparece inteiro ou
+  que a pasta guarda (cancelamento, carta de correção, EPEC; na NFS-e, o evento do cancelamento, `<chave>-101101-1.xml`)
+  e a `notas.csv` de cada modelo. A nota cancelada entra com o evento e a situação na lista; a NFS-e cancelada sem o
+  evento guardado vai só na lista, sem o XML (`rustnf notas atualizar` busca o evento na Sefin). Nota de homologação
+  fica fora quando o modelo está configurado em produção; com o modelo em teste, entra com aviso. O que ficou fora vai
+  explicado no `LEIA-ME.txt` do pacote. Nota sem o XML na pasta consta da lista, sem o arquivo, e o comando avisa. Mês sem nota não cria arquivo. A gravação é atômica (o `.zip` aparece inteiro ou
   não aparece). A saída diz quantas notas de cada modelo entraram, **qual data valeu** e termina com os totais (`12 notas · R$ 3.959,40
   autorizadas · 1 cancelada (R$ 120,00)`; a cancelada nunca soma na autorizada). `--por competencia|emissao` escolhe a data da
   NFS-e: o contador fecha o mês pela **competência** do serviço (lida do XML guardado), então o padrão é `competencia` com
@@ -536,8 +538,8 @@ $ rustnf notas numero --proximo 1501                       # ja emitia por outro
   notas. O CSV leva o CPF/CNPJ do tomador inteiro (é o que a contabilidade precisa): trate o arquivo como dado pessoal.
 * **`reindexar`** refaz o `indice.json` a partir dos XML guardados, para quando o índice se perde ou fica ilegível. O
   índice que havia fica copiado como `indice.anterior.json`. O XML não diz se a nota foi cancelada: a marca de
-  cancelada é aproveitada do índice anterior quando ele ainda é legível; se não for, todas voltam como autorizadas e o
-  comando avisa. A numeração da DPS não muda.
+  cancelada é aproveitada do índice anterior quando ele ainda é legível, e a NFS-e com o evento de cancelamento guardado
+  volta como cancelada mesmo sem ele; o resto volta como autorizada e o comando avisa. A numeração da DPS não muda.
 * **`numero`** mostra a próxima DPS da série (a do `[emitente]`, ou `--serie`). Quem já emitia por outro sistema passa
   `--proximo` com o número seguinte ao da última DPS de lá: a série continua dali. A numeração só anda para a frente,
   porque um número já usado faria a Sefin devolver a nota antiga em vez de autorizar a nova. Na interface:

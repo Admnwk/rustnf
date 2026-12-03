@@ -71,6 +71,17 @@ impl Notas {
         mes_da_competencia(&ler_xml_pequeno(&caminho)?)
     }
 
+    /// A nota foi emitida em ambiente de testes (`tpAmb` 2 da DPS, lido do XML guardado)? Sem XML legivel: `false`
+    /// (o indice da NFS-e nao guarda o ambiente).
+    #[must_use]
+    pub fn de_homologacao(&self, registro: &Registro) -> bool {
+        self.caminho_do_xml(&registro.chave, &registro.emissao)
+            .ok()
+            .and_then(|c| ler_xml_pequeno(&c))
+            .and_then(|xml| ler_nfse(&xml).ok())
+            .is_some_and(|n| n.ambiente.trim() == "2")
+    }
+
     /// As notas de servico do mes `mes` (`AAAA-MM`): pela data de emissao do indice ([`Por::Emissao`]) ou pela
     /// competencia lida do XML de cada nota ([`Por::Competencia`]). Na competencia, a nota cuja competencia nao se
     /// le cai pela emissao e e' contada em [`NotasDoMes::por_emissao`].

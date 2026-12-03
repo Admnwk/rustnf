@@ -159,12 +159,18 @@ fn o_dialogo_oferece_os_tres_meses_fechados_e_mostra_o_que_entra_antes_de_gravar
         assert!(existe(cx, &c, id), "falta o botao {id}");
     }
     esperar_a_previa(cx, &p);
-    // a contagem e os totais ANTES de gravar: 2 servicos (a competencia de novembro) e 1 NF-e
+    // a contagem e os totais ANTES de gravar: 2 servicos (a competencia de novembro) e 1 NF-e; o ensaio esta em
+    // homologacao (as notas entram, com o aviso) e a cancelada nao tem o evento guardado (vai so' na lista)
     assert_eq!(
         frases_da_previa(cx, &p),
         [
             "Em novembro de 2026: 2 notas de serviço e 1 NF-e.",
-            "3 notas · R$ 250,00 autorizadas · 1 cancelada (R$ 40,50)"
+            "3 notas · R$ 250,00 autorizadas · 1 cancelada (R$ 40,50)",
+            "3 notas de homologação (ambiente de testes, sem valor fiscal) estão no pacote: a configuração está em \
+             teste. Não mande este pacote ao contador como movimento real.",
+            "1 nota de serviço cancelada sem o evento do cancelamento na pasta: vai só na lista (nfse/notas.csv, \
+             situação cancelada), sem o XML, para não contar como receita. Para buscar o evento na Sefin, use \
+             \"Conferir situação na Sefin\" na tela Notas (ou `rustnf notas atualizar`) e gere o pacote de novo."
         ]
     );
     // ainda nao gravou nada: nem o pedido do "salvar como"
@@ -177,7 +183,9 @@ fn o_dialogo_oferece_os_tres_meses_fechados_e_mostra_o_que_entra_antes_de_gravar
         frases_da_previa(cx, &p),
         [
             "Em outubro de 2026: 1 nota de serviço.",
-            "1 nota · R$ 7,00 autorizada"
+            "1 nota · R$ 7,00 autorizada",
+            "1 nota de homologação (ambiente de testes, sem valor fiscal) está no pacote: a configuração está em \
+             teste. Não mande este pacote ao contador como movimento real."
         ]
     );
 
@@ -217,7 +225,8 @@ fn o_dialogo_oferece_os_tres_meses_fechados_e_mostra_o_que_entra_antes_de_gravar
     assert_eq!(
         frase,
         "Pacote notas-2026-11.zip gravado: 2 notas de serviço e 1 NF-e (5 arquivos). \
-         3 notas · R$ 250,00 autorizadas · 1 cancelada (R$ 40,50)."
+         3 notas · R$ 250,00 autorizadas · 1 cancelada (R$ 40,50). \
+         Veja o LEIA-ME.txt dentro do pacote: o que ficou fora e por quê."
     );
     assert!(existe(cx, &c, "pacote-abrir-pasta"));
     let chave_nfe = NotasNfe::abrir(&c.notas).unwrap().listar().unwrap()[0]
@@ -229,10 +238,14 @@ fn o_dialogo_oferece_os_tres_meses_fechados_e_mostra_o_que_entra_antes_de_gravar
             format!("nfe/{chave_nfe}.xml"),
             "nfe/notas.csv".into(),
             format!("nfse/{a}.xml"),
-            format!("nfse/{b}.xml"),
             "nfse/notas.csv".into(),
+            "LEIA-ME.txt".into(),
         ],
     );
+    // a cancelada sem o evento guardado vai so' na lista
+    let bytes = std::fs::read(&destino).unwrap();
+    let nome_b = format!("nfse/{b}.xml");
+    assert!(!bytes.windows(nome_b.len()).any(|w| w == nome_b.as_bytes()));
     clicar(cx, &c, "pacote-abrir-pasta");
     assert!(c
         .abridor

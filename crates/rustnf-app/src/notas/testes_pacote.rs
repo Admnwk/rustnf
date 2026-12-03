@@ -12,9 +12,31 @@ use rustnf::chave_dfe::{self, Montar};
 
 use super::nfe::{EventoGuardado, NotasNfe, Registro as RegistroNfe, Situacao as SituacaoNfe};
 use super::testes::chave;
-use super::testes_mes::guardar;
+use super::testes_mes::xml_da_nota;
 use super::*;
 use crate::testes_comuns::PastaTemporaria;
+use crate::testes_sefin::evento_xml;
+use rustnf::nfse::leitura::ler_nfse;
+
+/// Guarda a NFS-e `n` emitida em producao (`tpAmb` 1).
+fn guardar(notas: &Notas, n: u64, processada: &str, competencia: &str) -> Registro {
+    guardar_no(notas, n, processada, competencia, "1")
+}
+
+/// Guarda a NFS-e `n` com o `tpAmb` dado (1 producao, 2 homologacao).
+fn guardar_no(
+    notas: &Notas,
+    n: u64,
+    processada: &str,
+    competencia: &str,
+    tp_amb: &str,
+) -> Registro {
+    let xml = xml_da_nota(n, processada, competencia, "100.00")
+        .replace("<tpAmb>2</tpAmb>", &format!("<tpAmb>{tp_amb}</tpAmb>"));
+    let registro = Registro::da_nfse(&ler_nfse(&xml).unwrap());
+    notas.guardar(&registro, &xml).unwrap();
+    registro
+}
 
 fn chave_nfe(modelo: u32, numero: u64) -> String {
     chave_dfe::montar(&Montar {
@@ -45,7 +67,7 @@ fn guardar_nfe(
         numero: numero.to_string(),
         emissao: emissao.into(),
         valor: valor.into(),
-        ambiente: "homologacao".into(),
+        ambiente: "producao".into(),
         ..RegistroNfe::default()
     };
     pasta.guardar_pendente(&r, "<NFe>assinada</NFe>").unwrap();
@@ -121,7 +143,10 @@ impl Ensaio {
 fn novembro(e: &Ensaio) {
     guardar(&e.nfse, 1, "2026-12-02T09:00:00-03:00", "2026-11-30");
     guardar(&e.nfse, 2, "2026-11-10T09:00:00-03:00", "2026-11-10");
-    e.nfse.marcar_cancelada(&chave(2)).unwrap();
+    assert!(e
+        .nfse
+        .marcar_cancelada_com_evento(&chave(2), &evento_xml(&chave(2), "101101", 1))
+        .unwrap());
     guardar(&e.nfse, 3, "2026-11-05T09:00:00-03:00", "2026-10-28");
 
     let a = guardar_nfe(&e.nfe, 55, 1, "2026-11-03T10:00:00-03:00", "200.50");
@@ -153,6 +178,7 @@ fn o_zip_tem_os_xml_os_eventos_e_as_listas_byte_a_byte() {
     let mut esperados = vec![
         format!("nfse/{}.xml", chave(1)),
         format!("nfse/{}.xml", chave(2)),
+        format!("nfse/{}-101101-1.xml", chave(2)),
         "nfse/notas.csv".into(),
         format!("nfe/{a}.xml"),
         format!("nfe/{a}-110110-1.xml"),
@@ -357,4 +383,161 @@ fn mes_mal_escrito_e_recusado_e_a_competencia_so_vale_para_servico() {
     };
     assert_eq!(numeros(&por_comp.nfse), ["1", "2"]);
     assert_eq!(numeros(&por_emis.nfse), ["2", "3"]);
+}
+
+/// Nota de homologacao (ambiente de testes) nao entra: nem XML, nem lista, nem totais; o LEIA-ME diz quantas.
+#[test]
+fn nota_de_homologacao_fica_fora_do_pacote_e_o_leia_me_diz_quantas() {
+    let e = Ensaio::novo("pacote-homologacao");
+    novembro(&e);
+    let antes = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    guardar_no(&e.nfse, 4, "2026-11-12T09:00:00-03:00", "2026-11-12", "2");
+    guardar_nfe(&e.nfe, 55, 4, "2026-11-06T10:00:00-03:00", "77.00");
+    guardar_nfe(&e.nfce, 65, 2, "2026-11-21T18:00:00-03:00", "5.00");
+    // o registro da NF-e guarda o ambiente que a montagem disse; aqui o de teste e' trocado direto no indice
+    regravar_ambiente(&e.nfe, &chave_nfe(55, 4));
+    regravar_ambiente(&e.nfce, &chave_nfe(65, 2));
+
+    let sel = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    assert_eq!(sel.homologacao, 3, "{sel:?}");
+    assert_eq!(
+        (sel.nfse.len(), sel.nfe.len(), sel.nfce.len()),
+        (antes.nfse.len(), antes.nfe.len(), antes.nfce.len())
+    );
+    assert_eq!(sel.totais(), antes.totais(), "homologacao nao soma");
+    let resumo = sel.gravar_zip(&e.raiz(), &e.destino()).unwrap().unwrap();
+    assert_eq!(resumo.homologacao, 3);
+    let dentro = ler_zip(&e.destino());
+    for chave in [chave(4), chave_nfe(55, 4), chave_nfe(65, 2)] {
+        assert!(
+            dentro.keys().all(|k| !k.contains(&chave)),
+            "{chave} fora dos XML"
+        );
+        for lista in ["nfse/notas.csv", "nfe/notas.csv", "nfce/notas.csv"] {
+            let texto = String::from_utf8(dentro[lista].clone()).unwrap();
+            assert!(!texto.contains(&chave), "{chave} fora de {lista}");
+        }
+    }
+    let leia = String::from_utf8(dentro["LEIA-ME.txt"].clone()).unwrap();
+    assert!(leia.contains("3 notas de homologação"), "{leia}");
+}
+
+/// Troca o ambiente de uma nota do indice da NF-e para homologacao (como a montagem grava a nota de teste).
+fn regravar_ambiente(pasta: &NotasNfe, chave: &str) {
+    let indice = pasta.pasta().join("indice.json");
+    let texto = std::fs::read_to_string(&indice).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&texto).unwrap();
+    for n in v["notas"].as_array_mut().unwrap() {
+        if n["chave"] == chave {
+            n["ambiente"] = "homologacao".into();
+        }
+    }
+    std::fs::write(&indice, serde_json::to_vec(&v).unwrap()).unwrap();
+    assert_eq!(pasta.registro(chave).unwrap().ambiente, "homologacao");
+}
+
+/// NFS-e cancelada SEM o evento guardado (cancelada antes de a pasta guardar eventos): so' na lista, sem o XML, para
+/// quem le os XML nao contar a nota como receita; o LEIA-ME manda buscar o evento. Com o evento, vai a nota e o evento.
+#[test]
+fn nfse_cancelada_sem_o_evento_vai_so_na_lista_e_com_o_evento_vai_inteira() {
+    let e = Ensaio::novo("pacote-cancelada");
+    guardar(&e.nfse, 1, "2026-11-10T09:00:00-03:00", "2026-11-10");
+    guardar(&e.nfse, 2, "2026-11-11T09:00:00-03:00", "2026-11-11");
+    e.nfse.marcar_cancelada(&chave(2)).unwrap();
+
+    let sel = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    assert_eq!(sel.nfse_canceladas_sem_evento, [chave(2)]);
+    let resumo = sel.gravar_zip(&e.raiz(), &e.destino()).unwrap().unwrap();
+    assert_eq!(resumo.nfse_canceladas_sem_evento, [chave(2)]);
+    let dentro = ler_zip(&e.destino());
+    assert!(!dentro.contains_key(&format!("nfse/{}.xml", chave(2))));
+    assert!(dentro.contains_key(&format!("nfse/{}.xml", chave(1))));
+    let lista = String::from_utf8(dentro["nfse/notas.csv"].clone()).unwrap();
+    assert!(
+        lista.contains(&chave(2)) && lista.contains(";cancelada;"),
+        "{lista}"
+    );
+    let leia = String::from_utf8(dentro["LEIA-ME.txt"].clone()).unwrap();
+    assert!(
+        leia.contains(&chave(2)) && leia.contains("Conferir situação na Sefin"),
+        "{leia}"
+    );
+
+    // o evento chega (pela atualizacao): a nota e o evento vao, sem LEIA-ME
+    e.nfse
+        .guardar_evento(&chave(2), &evento_xml(&chave(2), "101101", 1))
+        .unwrap();
+    let sel = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    assert!(sel.nfse_canceladas_sem_evento.is_empty());
+    sel.gravar_zip(&e.raiz(), &e.destino()).unwrap().unwrap();
+    let dentro = ler_zip(&e.destino());
+    assert!(dentro.contains_key(&format!("nfse/{}.xml", chave(2))));
+    assert_eq!(
+        dentro[&format!("nfse/{}-101101-1.xml", chave(2))],
+        evento_xml(&chave(2), "101101", 1).into_bytes()
+    );
+    assert!(!dentro.contains_key("LEIA-ME.txt"));
+}
+
+/// O evento guardado: so' o registrado e so' o desta nota; o reindexar o reconhece (nao conta como arquivo estranho) e,
+/// sem o indice anterior, devolve a nota a cancelada por causa dele.
+#[test]
+fn evento_guardado_so_o_desta_nota_e_o_reindexar_devolve_a_cancelada() {
+    let e = Ensaio::novo("pacote-evento");
+    guardar(&e.nfse, 1, "2026-11-10T09:00:00-03:00", "2026-11-10");
+    guardar(&e.nfse, 2, "2026-11-11T09:00:00-03:00", "2026-11-11");
+    // de outra nota, ou so' o pedido (sem o processamento): recusado
+    assert_eq!(
+        e.nfse
+            .guardar_evento(&chave(1), &evento_xml(&chave(2), "101101", 1)),
+        Err(ErroNotas::Corrompido)
+    );
+    let so_pedido = evento_xml(&chave(1), "101101", 1)
+        .replace("<dhProc>2026-11-25T10:00:05-03:00</dhProc>", "");
+    assert_eq!(
+        e.nfse.guardar_evento(&chave(1), &so_pedido),
+        Err(ErroNotas::Corrompido)
+    );
+    assert!(!e.nfse.marcar_cancelada_com_evento(&chave(1), "").unwrap());
+    assert!(e
+        .nfse
+        .marcar_cancelada_com_evento(&chave(2), &evento_xml(&chave(2), "101101", 1))
+        .unwrap());
+
+    // o indice se perde: a 2 volta cancelada pelo evento, a 1 (sem evento) volta autorizada
+    std::fs::remove_file(e.nfse.pasta().join("indice.json")).unwrap();
+    let feito = e.nfse.reindexar().unwrap();
+    assert_eq!((feito.notas, feito.ignorados, feito.canceladas), (2, 0, 1));
+    let lista = e.nfse.listar().unwrap();
+    let situacao = |n| lista.iter().find(|r| r.chave == chave(n)).unwrap().situacao;
+    assert_eq!(situacao(2), Situacao::Cancelada);
+    assert_eq!(situacao(1), Situacao::Autorizada);
+}
+
+/// Com o modelo configurado em teste, a nota de homologacao dele entra, com aviso (quem testa ve o pacote como sera);
+/// a dos modelos em producao continua fora.
+#[test]
+fn com_o_modelo_em_teste_a_nota_de_homologacao_entra_com_aviso() {
+    let e = Ensaio::novo("pacote-em-teste");
+    guardar_no(&e.nfse, 4, "2026-11-12T09:00:00-03:00", "2026-11-12", "2");
+    guardar_nfe(&e.nfe, 55, 4, "2026-11-06T10:00:00-03:00", "77.00");
+    regravar_ambiente(&e.nfe, &chave_nfe(55, 4));
+    let so_servico = EmTeste {
+        nfse: true,
+        ..EmTeste::default()
+    };
+    let sel = selecionar_mes_em(&e.raiz(), "2026-11", Por::Competencia, so_servico).unwrap();
+    assert_eq!((sel.nfse.len(), sel.nfe.len()), (1, 0));
+    assert_eq!((sel.homologacao_dentro, sel.homologacao), (1, 1));
+    let avisos = sel.avisos_da_selecao().join("\n");
+    assert!(
+        avisos.contains("1 nota de homologação") && avisos.contains("está no pacote"),
+        "{avisos}"
+    );
+    assert!(avisos.contains("ficou fora do pacote"), "{avisos}");
+    let resumo = sel.gravar_zip(&e.raiz(), &e.destino()).unwrap().unwrap();
+    assert_eq!(resumo.homologacao_dentro, 1);
+    let dentro = ler_zip(&e.destino());
+    assert!(dentro.contains_key(&format!("nfse/{}.xml", chave(4))));
+    assert!(dentro.contains_key("LEIA-ME.txt"));
 }

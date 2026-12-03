@@ -66,6 +66,33 @@ async fn cada_linha_da_regra_da_situacao() {
     );
 }
 
+/// Achando o cancelamento, o XML do evento fica guardado ao lado da nota, tambem na nota que a pasta ja dava como
+/// cancelada (a que foi cancelada antes de a pasta guardar eventos): e' a prova que vai no pacote do mes.
+#[tokio::test]
+async fn o_evento_do_cancelamento_fica_guardado_mesmo_na_que_ja_era_cancelada() {
+    let (_p, notas) = pasta_com(
+        "atualizacao-evento",
+        &[
+            registro(1, Situacao::Autorizada, "Cancelada agora"),
+            registro(2, Situacao::Cancelada, "Cancelada antes"),
+            registro(3, Situacao::Autorizada, "Sem evento"),
+        ],
+    );
+    let falso = Falso::novo()
+        .com_evento(1, "101101", 1)
+        .com_evento(2, "101101", 1)
+        .com_nota(3);
+    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    assert!(r.falhas.is_empty(), "{:?}", r.falhas);
+    let lista = notas.listar().unwrap();
+    let de = |n| lista.iter().find(|r| r.chave == chave(n)).unwrap();
+    for n in [1, 2] {
+        assert!(notas.tem_evento_de_cancelamento(de(n)), "nota {n}");
+        assert_eq!(notas.eventos_guardados(de(n))[0].tipo, "101101");
+    }
+    assert!(notas.eventos_guardados(de(3)).is_empty());
+}
+
 #[tokio::test]
 async fn para_de_consultar_no_primeiro_evento_que_decide() {
     let (_p, notas) = pasta_com(

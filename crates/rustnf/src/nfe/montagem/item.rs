@@ -303,7 +303,17 @@ pub(crate) fn det(
         &it.descricao
     };
     x.t("xProd", &txt(xprod, &format!("{k}xProd"), 120, 1, ra)?);
-    x.t("NCM", &digitos(&it.ncm, &format!("{k}NCM"), &[2, 8])?);
+    let ncm = digitos(&it.ncm, &format!("{k}NCM"), &[2, 8])?;
+    // MOC 7.00, Anexo I, I05-10/I05-20: NCM completo (8) ou "00" para servico ou item sem produto. Oito zeros nao
+    // existe na tabela: a SEFAZ recusa (778).
+    if ncm == "00000000" {
+        return Err(erro_r(
+            format!("{k}NCM 00000000 nao existe (rejeicao 778); item de servico ou sem produto informa 00 (MOC 7.00, Anexo I, I05-20)"),
+            &format!("{k}NCM"),
+            "778",
+        ));
+    }
+    x.t("NCM", &ncm);
     if let Some(c) = it.cest.as_ref().filter(|s| !s.is_empty()) {
         x.t("CEST", &digitos(c, &format!("{k}CEST"), &[7])?);
     }

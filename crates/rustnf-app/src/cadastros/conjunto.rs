@@ -411,8 +411,12 @@ fn aplicar_importacao<T: Item>(
 type Lidos<T> = (Vec<(String, T)>, Vec<String>);
 
 fn ler_json<T: Item>(texto: &str) -> Result<Lidos<T>, String> {
-    let v: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}'))
-        .map_err(|e| format!("JSON invalido: {e}"))?;
+    let v: Value = serde_json::from_str(texto.trim_start_matches('\u{feff}')).map_err(|e| {
+        format!(
+            "JSON invalido: {}",
+            crate::erro::sem_o_valor(&e.to_string())
+        )
+    })?;
     let lista = match &v {
         Value::Array(a) => a,
         Value::Object(o) => o.get(T::LISTA).and_then(Value::as_array).ok_or_else(|| {
