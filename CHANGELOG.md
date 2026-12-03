@@ -1,5 +1,13 @@
 # Changelog
 
+## Próxima versão
+
+* **Data de previsão de entrega na NF-e (B10a `dPrevEntrega`).** O pedido ganha `previsao_entrega` (`AAAA-MM-DD`), que
+  vai no `ide` logo depois do `dhSaiEnt`. Pelo Decreto 12.955/2026, art. 11, § 8, na redação do Decreto 13.194/2026,
+  é a data do fornecimento do bem. A montagem recusa antes da SEFAZ, na ordem da NT 2025.002 v1.53: NFC-e (1153), mais
+  de 3 meses da saída ou, sem ela, da emissão (1154), data anterior a ela (1155), finalidade fora de 1 e 4 (1156) e frete
+  1, 4 ou 9 (1157). Depois vem o teto de 90 dias da emissão do § 10, I; vale a conta mais curta.
+
 ## 0.14.0 - 2026-12-03
 
 * **DANFSe: linha da Lei 12.741 pelo grupo do `totTrib`.** O formato sai do grupo que veio no XML (NT 008 v1.02, item

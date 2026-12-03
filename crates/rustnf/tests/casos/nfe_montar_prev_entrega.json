@@ -1,0 +1,2620 @@
+{
+ "_nota": "Casos da data de previsao de entrega (B10a dPrevEntrega) na montagem da NF-e. Pedidos com documentos e nomes ficticios; o XML esperado, a chave e os totais vieram de uma implementacao independente e o XML foi validado no XSD oficial da NF-e 4.00 (pacote PL_010h v1.03). As recusas seguem as regras B10a-10 a B10a-50 da NT 2025.002 v1.53 (rejeicoes 1153 a 1157) e o teto de 90 dias da emissao do Decreto 12.955/2026, art. 11, par. 10, I, na redacao do Decreto 13.194/2026 (regra vazia), com a conta de calendario feita a mao.",
+ "casos": [
+  {
+   "nome": "teto_exato_sem_saida",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2027-03-02",
+    "ver_proc": "rustnf teste"
+   },
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dPrevEntrega>2027-03-02</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "chave": "35261211222333000181550010000072011876543214",
+   "totais": {
+    "vBC": "10.00",
+    "vICMS": "1.20",
+    "vFCP": "0.00",
+    "vProd": "220.00",
+    "vFrete": "0.00",
+    "vSeg": "0.00",
+    "vDesc": "0.00",
+    "vOutro": "0.00",
+    "vIPI": "0.00",
+    "vPIS": "0.00",
+    "vCOFINS": "0.00",
+    "vTotTrib": "0.00",
+    "vNF": "220.00"
+   },
+   "conferir": []
+  },
+  {
+   "nome": "no_dia_da_saida",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": "2026-12-07T08:00:00-03:00",
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-07",
+    "ver_proc": "rustnf teste"
+   },
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dhSaiEnt>2026-12-07T08:00:00-03:00</dhSaiEnt><dPrevEntrega>2026-12-07</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "chave": "35261211222333000181550010000072011876543214",
+   "totais": {
+    "vBC": "10.00",
+    "vICMS": "1.20",
+    "vFCP": "0.00",
+    "vProd": "220.00",
+    "vFrete": "0.00",
+    "vSeg": "0.00",
+    "vDesc": "0.00",
+    "vOutro": "0.00",
+    "vIPI": "0.00",
+    "vPIS": "0.00",
+    "vCOFINS": "0.00",
+    "vTotTrib": "0.00",
+    "vNF": "220.00"
+   },
+   "conferir": []
+  },
+  {
+   "nome": "fuso_da_uf",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-03T01:30:00+00:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-02",
+    "ver_proc": "rustnf teste"
+   },
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T22:30:00-03:00</dhEmi><dPrevEntrega>2026-12-02</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "chave": "35261211222333000181550010000072011876543214",
+   "totais": {
+    "vBC": "10.00",
+    "vICMS": "1.20",
+    "vFCP": "0.00",
+    "vProd": "220.00",
+    "vFrete": "0.00",
+    "vSeg": "0.00",
+    "vDesc": "0.00",
+    "vOutro": "0.00",
+    "vIPI": "0.00",
+    "vPIS": "0.00",
+    "vCOFINS": "0.00",
+    "vTotTrib": "0.00",
+    "vNF": "220.00"
+   },
+   "conferir": []
+  },
+  {
+   "nome": "frete_fob_terceiro_2",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 2,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-20",
+    "ver_proc": "rustnf teste"
+   },
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dPrevEntrega>2026-12-20</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>2</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "chave": "35261211222333000181550010000072011876543214",
+   "totais": {
+    "vBC": "10.00",
+    "vICMS": "1.20",
+    "vFCP": "0.00",
+    "vProd": "220.00",
+    "vFrete": "0.00",
+    "vSeg": "0.00",
+    "vDesc": "0.00",
+    "vOutro": "0.00",
+    "vIPI": "0.00",
+    "vPIS": "0.00",
+    "vCOFINS": "0.00",
+    "vTotTrib": "0.00",
+    "vNF": "220.00"
+   },
+   "conferir": []
+  }
+ ],
+ "erros": [
+  {
+   "nome": "nfce_1153",
+   "entrada": {
+    "modelo": 65,
+    "serie": 1,
+    "numero": 101,
+    "emissao": "2026-10-03T10:30:00-03:00",
+    "nat_op": "VENDA",
+    "cmun_fg": "3550308",
+    "codigo": 24681357,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "LOJA DE TESTE LTDA",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111"
+    },
+    "itens": [
+     {
+      "codigo": "1",
+      "descricao": "Cafe torrado 500g",
+      "ncm": "09012100",
+      "cfop": "5102",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "15.90",
+      "icms": {
+       "codigo": "102"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "01",
+      "valor": "40.00"
+     }
+    ],
+    "troco": "8.20",
+    "previsao_entrega": "2026-10-04",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1153"
+  },
+  {
+   "nome": "tres_meses_fim_de_mes_1154",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2027-01-31T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2027-05-01",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1154"
+  },
+  {
+   "nome": "tres_meses_da_saida_1154",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": "2026-12-20T08:00:00-03:00",
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2027-03-21",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1154"
+  },
+  {
+   "nome": "antes_da_emissao_1155",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-01",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1155"
+  },
+  {
+   "nome": "antes_da_saida_1155",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": "2026-12-10T08:00:00-03:00",
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-05",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1155"
+  },
+  {
+   "nome": "complementar_1156",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "fin_nfe": 2,
+    "previsao_entrega": "2026-12-20",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1156"
+  },
+  {
+   "nome": "frete_fob_1157",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 1,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-20",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1157"
+  },
+  {
+   "nome": "frete_proprio_destinatario_1157",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 4,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-20",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1157"
+  },
+  {
+   "nome": "sem_frete_1157",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 9,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-20",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": "1157"
+  },
+  {
+   "nome": "decreto_90_dias_com_saida",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": "2026-12-20T08:00:00-03:00",
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2027-03-10",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  },
+  {
+   "nome": "decreto_90_dias_julho",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2027-07-01T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2027-09-30",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  },
+  {
+   "nome": "data_inexistente",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-13-01",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  },
+  {
+   "nome": "data_sem_hifen",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "20261220",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  },
+  {
+   "nome": "data_com_hora",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-20T10:00:00",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  },
+  {
+   "nome": "data_sem_zero",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2026-12-5",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  },
+  {
+   "nome": "ano_2100",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 7201,
+    "emissao": "2026-12-02T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "VENDA DE MERCADORIA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 1,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "S1",
+      "descricao": "Item SN101",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "100",
+      "icms": {
+       "codigo": "101",
+       "p_cred_sn": "2.56",
+       "v_cred_icms_sn": "5.12"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     },
+     {
+      "codigo": "S2",
+      "descricao": "Item SN500",
+      "ncm": "22021000",
+      "cfop": "6405",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "500",
+       "vbc_st_ret": "12",
+       "p_st": "18",
+       "v_icms_st_ret": "2.16"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      },
+      "cest": "0300700"
+     },
+     {
+      "codigo": "S3",
+      "descricao": "Item SN900",
+      "ncm": "84879000",
+      "cfop": "6101",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "10",
+      "icms": {
+       "codigo": "900",
+       "vbc": "10",
+       "p_icms": "12",
+       "v_icms": "1.20",
+       "p_cred_sn": "1.5",
+       "v_cred_icms_sn": "0.15"
+      },
+      "pis": {
+       "cst": "99"
+      },
+      "cofins": {
+       "cst": "99"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "99",
+      "x_pag": "Permuta",
+      "valor": "220.00"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": null,
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "previsao_entrega": "2100-01-01",
+    "ver_proc": "rustnf teste"
+   },
+   "campo": "dPrevEntrega",
+   "regra": ""
+  }
+ ]
+}

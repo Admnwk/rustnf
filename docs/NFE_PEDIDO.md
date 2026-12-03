@@ -92,6 +92,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `ver_proc` | `verProc`; o pedido JSON sem ele leva `rustnf <versao>`. |
 | `codigo` | `cNF` (8 digitos). Obrigatorio na montagem: ela nao sorteia, para a mesma entrada dar o mesmo XML (veja `chave_dfe::gerar_codigo`). |
 | `saida` | `dhSaiEnt`. |
+| `previsao_entrega` | `dPrevEntrega` (B10a), `AAAA-MM-DD`: a data prevista da entrega, so' na NF-e; vale como a data do fornecimento do bem (Decreto 12.955/2026, art. 11, par. 8, na redacao do Decreto 13.194/2026). Recusada na NFC-e (1153), depois de 3 meses da saida (sem saida, da emissao; 1154), antes dela (1155), fora da finalidade 1 ou 4 (1156) e com `mod_frete` 1, 4 ou 9 (1157), na ordem da NT 2025.002 v1.53; e depois de 90 dias da emissao (par. 10, I). Vale a conta mais curta. |
 | `cmun_fg_ibs` | `cMunFGIBS`. |
 | `dh_cont` | `dhCont`. |
 | `x_just` | `xJust`. |

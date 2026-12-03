@@ -412,6 +412,9 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         ver_proc: s_(v, "ver_proc").unwrap_or_else(|| VER_PROC.into()),
         codigo: i_(v, "codigo"),
         saida: dt("saida")?,
+        previsao_entrega: s_(v, "previsao_entrega")
+            .map(|s| data_xml(&s, "dPrevEntrega"))
+            .transpose()?,
         cmun_fg_ibs: s_(v, "cmun_fg_ibs"),
         dh_cont: dt("dh_cont")?,
         x_just: s_(v, "x_just"),

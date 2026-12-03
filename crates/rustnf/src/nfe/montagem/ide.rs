@@ -23,6 +23,10 @@ pub(crate) fn ide(x: &mut X, n: &Nota, chave: &str, uf: &str) -> Res<()> {
     if let Some(s) = &n.saida {
         x.t("dhSaiEnt", &dh(s, uf));
     }
+    if n.previsao_entrega.is_some() {
+        // B10a: logo depois do dhSaiEnt (XSD PL_010h)
+        x.t("dPrevEntrega", &prev_entrega(n, uf)?);
+    }
     x.t("tpNF", &n.tp_nf.to_string());
     x.t("idDest", &n.id_dest.to_string());
     x.t("cMunFG", &digitos(&n.cmun_fg, "cMunFG", &[7])?);
@@ -571,4 +575,101 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
         }
     }
     Ok(())
+}
+
+/// Decreto 12.955/2026, art. 11, par. 10, I, na redacao do Decreto 13.194/2026 (vigente na publicacao, 02/12/2026): a
+/// previsao de entrega "deve limitar-se ao periodo de ate noventa dias, contado da data de emissao". A SEFAZ confere
+/// outra conta (B10a-20: 3 meses da SAIDA); valem as duas, e a mais curta manda.
+pub(super) const PREV_ENTREGA_DIAS: i64 = 90;
+
+/// O mesmo dia `meses` adiante; o dia que nao existe no mes de chegada vira o ultimo (30/11 + 3 meses = 28/02).
+fn mais_meses(d: chrono::NaiveDate, meses: u32) -> chrono::NaiveDate {
+    use chrono::Datelike;
+    let m0 = d.month0() + meses;
+    let ano = d.year() + i32::try_from(m0 / 12).unwrap_or(0);
+    let mes = m0 % 12 + 1;
+    (1..=d.day())
+        .rev()
+        .find_map(|dia| chrono::NaiveDate::from_ymd_opt(ano, mes, dia))
+        .unwrap_or(d)
+}
+
+/// B10a `dPrevEntrega` pelas regras B10a-10 a B10a-50 da NT 2025.002 v1.53 (producao em 02/02/2026), na ordem da NT,
+/// e depois o teto de [`PREV_ENTREGA_DIAS`] do Decreto (regra vazia). As datas sao as do fuso da UF, sem a hora
+/// (B10a-30, obs. 02).
+fn prev_entrega(n: &Nota, uf: &str) -> Res<String> {
+    let Some(p) = n.previsao_entrega else {
+        return Err(erro(
+            "dPrevEntrega: informe a data (AAAA-MM-DD)",
+            "dPrevEntrega",
+        ));
+    };
+    if n.modelo == 65 {
+        return Err(erro_r(
+            "NFC-e com data de previsao de entrega",
+            "dPrevEntrega",
+            "1153",
+        ));
+    }
+    let f = |d: chrono::NaiveDate| d.format("%Y-%m-%d").to_string();
+    let emissao = na_uf(&n.emissao, uf).date_naive();
+    let (base, de) = match &n.saida {
+        Some(s) => (na_uf(s, uf).date_naive(), "saida"),
+        None => (emissao, "emissao"),
+    };
+    if p > mais_meses(base, 3) {
+        return Err(erro_r(
+            format!(
+                "Data de previsao de entrega posterior ao permitido: {} passa de 3 meses da {de} ({})",
+                f(p),
+                f(base)
+            ),
+            "dPrevEntrega",
+            "1154",
+        ));
+    }
+    if p < base {
+        return Err(erro_r(
+            format!(
+                "Data de previsao de entrega anterior ao permitido: {} antes da {de} ({})",
+                f(p),
+                f(base)
+            ),
+            "dPrevEntrega",
+            "1155",
+        ));
+    }
+    if !matches!(n.fin_nfe, 1 | 4) {
+        return Err(erro_r(
+            format!(
+                "Data de previsao de entrega nao permitida para a finalidade de emissao {} (so' 1 normal e 4 devolucao)",
+                n.fin_nfe
+            ),
+            "dPrevEntrega",
+            "1156",
+        ));
+    }
+    if matches!(n.mod_frete, 1 | 4 | 9) {
+        return Err(erro_r(
+            format!(
+                "Data de previsao de entrega nao permitida para a modalidade de frete {} (1, 4 e 9: o fornecedor nao leva)",
+                n.mod_frete
+            ),
+            "dPrevEntrega",
+            "1157",
+        ));
+    }
+    let teto = emissao + chrono::Duration::days(PREV_ENTREGA_DIAS);
+    if p > teto {
+        return Err(erro(
+            format!(
+                "dPrevEntrega: {} passa de {PREV_ENTREGA_DIAS} dias da emissao (ate {}; Decreto 12.955/2026, art. 11, \
+                 par. 10, I, na redacao do Decreto 13.194/2026)",
+                f(p),
+                f(teto)
+            ),
+            "dPrevEntrega",
+        ));
+    }
+    Ok(f(p))
 }

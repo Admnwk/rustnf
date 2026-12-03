@@ -381,6 +381,7 @@ const NOTA: &[Campo] = &[
     folha("ver_proc"),
     folha("codigo"),
     folha("saida"),
+    folha("previsao_entrega"),
     folha("cmun_fg_ibs"),
     folha("dh_cont"),
     folha("x_just"),
