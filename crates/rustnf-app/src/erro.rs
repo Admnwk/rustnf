@@ -190,8 +190,31 @@ impl From<ErroLeitura> for Erro {
 
 impl From<serde_json::Error> for Erro {
     fn from(e: serde_json::Error) -> Self {
-        Self::Entrada(format!("JSON invalido: {e}"))
+        Self::Entrada(format!("JSON invalido: {}", sem_o_valor(&e.to_string())))
     }
+}
+
+/// A mensagem do `serde_json` sem o valor que veio no pedido: `invalid type: string "123.456.789-09", expected u32`
+/// vira `invalid type: string, expected u32`. O valor pode ser um CPF ou outro dado do pedido, e a mensagem de erro
+/// pode parar num log ou num proxy; o tipo, o campo e a posicao bastam para corrigir.
+pub fn sem_o_valor(mensagem: &str) -> String {
+    let mut saida = mensagem.to_string();
+    for inicio in ["invalid type: ", "invalid value: ", "unknown variant "] {
+        let Some(p) = saida.find(inicio) else {
+            continue;
+        };
+        let de = p + inicio.len();
+        let resto = &saida[de..];
+        let fim = resto.find(", expected").unwrap_or(resto.len());
+        let tipo = resto[..fim]
+            .split(['"', '`'])
+            .next()
+            .unwrap_or("")
+            .trim_end()
+            .to_string();
+        saida.replace_range(de..de + fim, &tipo);
+    }
+    saida.replace("unknown variant ,", "unknown variant,")
 }
 
 #[cfg(test)]
@@ -204,6 +227,48 @@ mod testes {
         assert_eq!(Erro::recusa("a", "b").codigo_saida(), 3);
         assert_eq!(Erro::Rede("x".into()).codigo_saida(), 4);
         assert_eq!(Erro::Interno.codigo_saida(), 1);
+    }
+
+    /// O erro de JSON diz o tipo, o campo e a posicao, nunca o valor que veio (pode ser um CPF).
+    #[test]
+    fn json_invalido_nao_repete_o_valor() {
+        #[derive(Debug, serde::Deserialize)]
+        #[allow(dead_code)]
+        struct Pedido {
+            numero: u32,
+            #[serde(default)]
+            tipo: Option<Tipo>,
+        }
+        #[derive(Debug, serde::Deserialize)]
+        enum Tipo {
+            A,
+        }
+        for (corpo, deve_ter) in [
+            (
+                r#"{"numero": "52998224725"}"#,
+                "invalid type: string, expected u32",
+            ),
+            (
+                r#"{"numero": 52998224725}"#,
+                "invalid value: integer, expected u32",
+            ),
+            (
+                r#"{"numero": 1, "tipo": "52998224725"}"#,
+                "unknown variant, expected",
+            ),
+            (
+                r#"{"numero": -52998224725}"#,
+                "invalid value: integer, expected u32",
+            ),
+        ] {
+            let e: Erro = serde_json::from_str::<Pedido>(corpo).unwrap_err().into();
+            let texto = e.to_string();
+            assert!(!texto.contains("52998224725"), "{corpo}: {texto}");
+            assert!(texto.contains(deve_ter), "{corpo}: {texto}");
+        }
+        // sem valor no erro, a mensagem fica como veio
+        let e: Erro = serde_json::from_str::<Pedido>("{}").unwrap_err().into();
+        assert!(e.to_string().contains("missing field `numero`"), "{e}");
     }
 
     #[test]
