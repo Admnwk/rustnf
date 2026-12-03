@@ -13,7 +13,8 @@ use std::sync::Arc;
 use rustnf_app::config::Config;
 use rustnf_app::emissao::consultar_completa;
 use rustnf_app::notas::{
-    selecionar_mes, Exportadas, Notas, Por, Registro, ResumoDoPacote, SelecaoDoMes, Situacao,
+    selecionar_mes_em, EmTeste, Exportadas, Notas, Por, Registro, ResumoDoPacote, SelecaoDoMes,
+    Situacao,
 };
 use rustnf_app::nucleo::gerar_danfse;
 use rustnf_app::pedido::cancelar_pedido_completo;
@@ -136,8 +137,13 @@ impl Servicos {
     pub fn pacote_do_mes(&self, config: &Config, mes: &str) -> Result<SelecaoDoMes, ErroTela> {
         let pasta = config.notas.pasta.trim();
         Notas::abrir(pasta).map_err(|_| ErroTela::Pasta)?;
-        selecionar_mes(Path::new(pasta), mes, Por::Competencia)
-            .map_err(|_| ErroTela::LeituraDaPasta)
+        selecionar_mes_em(
+            Path::new(pasta),
+            mes,
+            Por::Competencia,
+            EmTeste::da_config(config),
+        )
+        .map_err(|_| ErroTela::LeituraDaPasta)
     }
 
     /// Grava em `destino` o pacote `.zip` de `selecao`. `None`: nao ha nota no mes e nenhum arquivo foi criado.
@@ -320,9 +326,10 @@ pub async fn conferir_cancelamento(
     };
     let r = emissor.cancelada(&chave).await;
     let marcada = if r.ok() {
-        Notas::abrir(config.notas.pasta.trim())
-            .ok()
-            .map(|n| n.marcar_cancelada(&chave).is_ok())
+        Notas::abrir(config.notas.pasta.trim()).ok().map(|n| {
+            n.marcar_cancelada_com_evento(&chave, &r.xml_retorno)
+                .is_ok()
+        })
     } else {
         None
     };

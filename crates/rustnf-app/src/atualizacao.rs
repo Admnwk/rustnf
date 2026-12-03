@@ -16,6 +16,9 @@
 //!
 //! Nota que a pasta da como cancelada ou substituida e que a Sefin nao mostra assim NUNCA volta para autorizada por
 //! aqui: vai para as falhas, como divergencia, para uma pessoa olhar.
+//!
+//! Achando o cancelamento, o XML do evento fica guardado ao lado da nota, se a pasta ainda nao o tem
+//! ([`Notas::guardar_evento`]): e' a prova que vai no pacote do mes.
 
 use std::time::Duration;
 
@@ -101,6 +104,8 @@ struct Vista {
     situacao: Situacao,
     /// Havia pedido de analise fiscal, ja decidido contra (105105): a nota segue autorizada.
     com_analise_indeferida: bool,
+    /// O XML do evento que cancelou a nota, quando e' o caso (a pasta o guarda ao lado da nota).
+    evento_de_cancelamento: Option<String>,
 }
 
 /// Marca o passo: espera `intervalo` antes de toda consulta, menos a primeira do lote.
@@ -127,11 +132,24 @@ async fn existe(
     tipo: &str,
     sequencia: u32,
 ) -> Result<bool, String> {
+    Ok(evento(emissor, ritmo, chave, tipo, sequencia)
+        .await?
+        .is_some())
+}
+
+/// O XML do evento registrado, se existe (`Ok(None)`: a Sefin diz que nao ha; `Err` como em [`existe`]).
+async fn evento(
+    emissor: &dyn Emissor,
+    ritmo: &mut Ritmo,
+    chave: &str,
+    tipo: &str,
+    sequencia: u32,
+) -> Result<Option<String>, String> {
     ritmo.passo().await;
     let r = emissor.consultar_evento(chave, tipo, sequencia).await;
     match r.status {
-        Status::Ok => Ok(true),
-        Status::NaoEncontrada => Ok(false),
+        Status::Ok => Ok(Some(r.xml_retorno)),
+        Status::NaoEncontrada => Ok(None),
         _ => Err(format!("evento {tipo}: {}", r.frase)),
     }
 }
@@ -159,10 +177,14 @@ async fn ver_na_sefin(
     let vista = |situacao| Vista {
         situacao,
         com_analise_indeferida: false,
+        evento_de_cancelamento: None,
     };
     for tipo in [CANCELAMENTO, CANCELAMENTO_DEFERIDO] {
-        if existe(emissor, ritmo, chave, tipo, 1).await? {
-            return Ok(vista(Situacao::Cancelada));
+        if let Some(xml) = evento(emissor, ritmo, chave, tipo, 1).await? {
+            return Ok(Vista {
+                evento_de_cancelamento: Some(xml),
+                ..vista(Situacao::Cancelada)
+            });
         }
     }
     if existe(emissor, ritmo, chave, SUBSTITUICAO, 1).await? {
@@ -177,6 +199,7 @@ async fn ver_na_sefin(
             Vista {
                 situacao: Situacao::Autorizada,
                 com_analise_indeferida: true,
+                evento_de_cancelamento: None,
             }
         });
     }
@@ -219,6 +242,13 @@ async fn conferir(
 ) -> Result<Option<Mudanca>, String> {
     let vista = ver_na_sefin(emissor, ritmo, &nota.chave).await?;
     let nova = transicao(nota.situacao, &vista)?;
+    // o evento do cancelamento que a pasta ainda nao tem (nota cancelada antes de a pasta guardar eventos, ou em
+    // outro lugar) fica guardado ao lado da nota; se nao grava, a situacao segue valendo
+    if let Some(xml) = &vista.evento_de_cancelamento {
+        if !notas.tem_evento_de_cancelamento(nota) {
+            let _ = notas.guardar_evento(&nota.chave, xml);
+        }
+    }
     if nova == nota.situacao {
         return Ok(None);
     }

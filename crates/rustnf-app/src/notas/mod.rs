@@ -18,6 +18,7 @@
 //! numero da DPS so' avanca em nota autorizada ou recuperada ([`Notas::confirmar_numero`]). O caminho de cada XML e'
 //! montado so' com a chave conferida: nada vindo de fora vira pedaco de caminho.
 
+mod eventos;
 mod filtro;
 mod manutencao;
 mod mes;
@@ -46,11 +47,14 @@ use std::path::{Path, PathBuf};
 use rustnf::chave_dfe;
 use serde::{Deserialize, Serialize};
 
+pub use eventos::{EventoGuardado, EVENTOS_DE_CANCELAMENTO};
 pub use filtro::{chave_da_busca, sem_acento, Filtro};
 pub(crate) use manutencao::campo as campo_csv;
 pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, LISTA_CSV};
 pub use mes::{NotasDoMes, Por};
-pub use pacote::{modelos_em_palavras, selecionar_mes, ResumoDoPacote, SelecaoDoMes};
+pub use pacote::{
+    modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste, ResumoDoPacote, SelecaoDoMes,
+};
 pub use registro::{Registro, Situacao};
 pub use totais::{dinheiro, plural, quantas, Totais};
 

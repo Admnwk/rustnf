@@ -112,8 +112,14 @@ pub fn frase_da_data(por: Por) -> String {
 #[must_use]
 pub fn linhas_da_previa(sel: &SelecaoDoMes) -> Vec<String> {
     let mes = rotulo_do_mes(&sel.mes);
+    let fora = sel
+        .avisos_da_selecao()
+        .into_iter()
+        .map(|a| a.split("\r\n").next().unwrap_or_default().to_string());
     if sel.vazia() {
-        return vec![format!("Não há nota em {mes}: nenhum arquivo será criado.")];
+        let mut linhas = vec![format!("Não há nota em {mes}: nenhum arquivo será criado.")];
+        linhas.extend(fora);
+        return linhas;
     }
     let mut linhas = vec![
         format!(
@@ -132,6 +138,7 @@ pub fn linhas_da_previa(sel: &SelecaoDoMes) -> Vec<String> {
             ),
         ));
     }
+    linhas.extend(fora);
     linhas
 }
 
@@ -158,6 +165,9 @@ pub fn frase_do_resumo(r: &ResumoDoPacote) -> String {
                 "constam"
             }
         ));
+    }
+    if r.homologacao + r.homologacao_dentro > 0 || !r.nfse_canceladas_sem_evento.is_empty() {
+        f.push_str(" Veja o LEIA-ME.txt dentro do pacote: o que ficou fora e por quê.");
     }
     f
 }

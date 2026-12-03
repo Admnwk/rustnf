@@ -9,6 +9,28 @@
 * **Evento 112150 (data de previsão de entrega).** `EventoRtc` ganha `emissao_nota` e `previsao_anterior`, opcionais.
   Informados, o evento confere o Decreto 12.955/2026, art. 11, § 10, na redação do Decreto 13.194/2026: a nova data vai
   até 90 dias da emissão (I) e a prorrogação só sai até a data prevista antes da alteração (II). Sem eles, nada muda.
+* **NFS-e cancelada no pacote do mês.** O cancelamento passa a guardar o XML do evento registrado ao lado da nota
+  (`<chave>-101101-1.xml`), seja pelo pedido, pela conferência na janela ou por "Conferir situação na Sefin" /
+  `rustnf notas atualizar` (que também busca o evento das notas canceladas antes desta versão). No pacote, a NFS-e
+  cancelada vai com o evento, como a NF-e; a cancelada sem o evento guardado vai só na lista (`notas.csv`), sem o XML,
+  para quem lê os XML não contar a nota como receita. `rustnf notas reindexar` reconhece o evento e devolve a nota a
+  cancelada mesmo sem o índice anterior.
+* **Homologação fora do pacote do mês.** Nota de homologação (sem valor fiscal) de um modelo configurado em produção
+  não entra no pacote (nem XML, nem lista, nem totais). Com o modelo configurado em teste, ela entra, com aviso.
+  O pacote ganha um `LEIA-ME.txt` quando há o que avisar; a linha de comando e a janela mostram os mesmos avisos.
+* **Acento separado da letra.** Texto colado com o acento em forma decomposta (Unicode NFD, comum em texto vindo do
+  macOS) virava `?` no XML da NF-e e da NFC-e e não era achado na busca de notas. Agora é recomposto
+  (`rustnf::texto::composto`).
+* **Ponto de milhar.** Valor como `10.000` no limite da configuração ou no pedido era lido como R$ 10,00; ponto
+  seguido de 3 dígitos (sem vírgula) passa a ser recusado, com a mensagem pedindo o valor sem ponto de milhar.
+* **NCM de oito zeros** é recusado na montagem da NF-e/NFC-e (rejeição 778), apontando o `00` do item de serviço ou
+  sem produto (MOC 7.00, Anexo I, I05-10/I05-20).
+* **Retomada da NF-e:** a pasta de notas que não grava o resultado de uma nota vira aviso daquela nota; as outras
+  pendentes, as substituídas e as em EPEC continuam.
+* **Erro de JSON inválido** deixa de repetir o valor que veio no pedido (que pode ser um CPF): fica o tipo, o campo e a
+  posição. Vale para a API, o MCP, a linha de comando e a importação de cadastros.
+* **CEP:** a resposta é lida até 64 KiB e redirecionamento não é seguido; com o ViaCEP fora do ar, o 404 da BrasilAPI
+  vira "serviço indisponível" em vez de "CEP não encontrado".
 
 ## 0.13.0 - 2026-12-02
 

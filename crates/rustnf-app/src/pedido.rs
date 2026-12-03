@@ -285,16 +285,23 @@ pub async fn cancelar_pedido_completo(
     notas: Option<&Notas>,
 ) -> Cancelada {
     let mut resultado = emissor.cancelar(chave, motivo, justificativa).await;
-    if resultado.status == Status::Rejeitada && emissor.cancelada(chave).await.status == Status::Ok
-    {
-        resultado.status = Status::Registrado;
-        resultado.recuperada = true;
-        resultado.frase = "A nota ja estava cancelada na Sefin.".into();
-        let recusa = std::mem::take(&mut resultado.erros);
-        resultado.alertas.extend(recusa);
+    // o XML do evento registrado: a prova do cancelamento, guardada ao lado da nota
+    let mut evento = resultado.xml_retorno.clone();
+    if resultado.status == Status::Rejeitada {
+        let ja = emissor.cancelada(chave).await;
+        if ja.status == Status::Ok {
+            resultado.status = Status::Registrado;
+            resultado.recuperada = true;
+            resultado.frase = "A nota ja estava cancelada na Sefin.".into();
+            let recusa = std::mem::take(&mut resultado.erros);
+            resultado.alertas.extend(recusa);
+            evento = ja.xml_retorno;
+        }
     }
     let marcada = match notas {
-        Some(notas) if resultado.ok() => Some(notas.marcar_cancelada(chave).is_ok()),
+        Some(notas) if resultado.ok() => {
+            Some(notas.marcar_cancelada_com_evento(chave, &evento).is_ok())
+        }
         _ => None,
     };
     Cancelada { resultado, marcada }
@@ -624,9 +631,12 @@ mod testes {
             r
         }
 
-        async fn cancelar(&self, _chave: &str, _motivo: &str, _justificativa: &str) -> Resultado {
+        async fn cancelar(&self, chave: &str, _motivo: &str, _justificativa: &str) -> Resultado {
             self.cancelamentos.fetch_add(1, Ordering::Relaxed);
             let mut r = resposta(self.status);
+            if self.status == Status::Registrado {
+                r.xml_retorno = crate::testes_sefin::evento_xml(chave, "101101", 1);
+            }
             if self.status == Status::Rejeitada {
                 r.erros = vec![Mensagem {
                     codigo: "E0001".into(),
@@ -637,8 +647,12 @@ mod testes {
             r
         }
 
-        async fn cancelada(&self, _chave: &str) -> Resultado {
-            resposta(self.cancelada)
+        async fn cancelada(&self, chave: &str) -> Resultado {
+            let mut r = resposta(self.cancelada);
+            if self.cancelada == Status::Ok {
+                r.xml_retorno = crate::testes_sefin::evento_xml(chave, "101101", 1);
+            }
+            r
         }
 
         async fn consultar_dps(&self, _id_dps: &str, _com_nota: bool) -> Resultado {
@@ -716,6 +730,12 @@ mod testes {
                 marca == Some(true),
                 "{status:?}"
             );
+            // o evento registrado fica guardado ao lado da nota: e' a prova que vai no pacote do mes
+            assert_eq!(
+                notas.tem_evento_de_cancelamento(&notas.listar().unwrap()[0]),
+                marca == Some(true),
+                "{status:?}"
+            );
             assert_eq!(emissor.cancelamentos.load(Ordering::Relaxed), 1);
             // a forma JSON de sempre: so' o registrado e' sucesso
             let json = bloquear(cancelar_pedido(
@@ -750,6 +770,7 @@ mod testes {
             notas.listar().unwrap()[0].situacao,
             crate::notas::Situacao::Cancelada
         );
+        assert!(notas.tem_evento_de_cancelamento(&notas.listar().unwrap()[0]));
         let json = bloquear(cancelar_pedido(
             &repetido,
             &chave,

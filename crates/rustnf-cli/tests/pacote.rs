@@ -123,10 +123,16 @@ fn zip_do_mes_vai_pela_competencia_e_diz_qual_data_valeu() {
         ],
     );
     assert_eq!(s.codigo, 0, "{}", s.err);
+    // a configuracao do ensaio esta em teste (o padrao): as notas de homologacao entram, com o aviso e o LEIA-ME
     assert!(
-        s.out.contains("2 notas de serviço e 1 NF-e (5 arquivos)"),
+        s.out.contains("2 notas de serviço e 1 NF-e (6 arquivos)"),
         "{}",
         s.out
+    );
+    assert!(
+        s.err.contains("aviso: 3 notas de homologação") && s.err.contains("estão no pacote"),
+        "{}",
+        s.err
     );
     assert!(
         s.out.contains(

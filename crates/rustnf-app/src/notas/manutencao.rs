@@ -10,8 +10,12 @@ use std::path::{Path, PathBuf};
 
 use rustnf::nfse::leitura::ler_nfse;
 
+use super::eventos::nome_de_evento;
 use super::trava::Trava;
-use super::{chave_estrita, gravar_json, ErroNotas, Indice, Notas, Registro, Situacao, INDICE};
+use super::{
+    chave_estrita, gravar_json, ErroNotas, Indice, Notas, Registro, Situacao,
+    EVENTOS_DE_CANCELAMENTO, INDICE,
+};
 use crate::atomico;
 
 /// O nome da copia do indice que [`Notas::reindexar`] deixa na pasta antes de gravar o novo.
@@ -80,7 +84,8 @@ pub struct Reindexado {
     pub notas: usize,
     /// Quantos arquivos `.xml` da pasta ficaram de fora (nao sao uma NFS-e legivel, ou estao fora do lugar).
     pub ignorados: usize,
-    /// Quantas notas continuaram marcadas como canceladas (a marca vem do indice anterior: o XML nao a traz).
+    /// Quantas notas ficaram como canceladas: a marca do indice anterior (o XML da nota nao a traz) ou o evento de
+    /// cancelamento guardado ao lado dela.
     pub canceladas: usize,
     /// O indice anterior nao pode ser lido: nenhuma marca de cancelamento foi aproveitada.
     pub indice_ilegivel: bool,
@@ -171,7 +176,8 @@ impl Notas {
     /// Refaz o `indice.json` a partir dos XML guardados em `<AAAA>/<MM>/<chave>.xml`: serve quando o indice se
     /// perdeu ou ficou ilegivel. O indice que havia fica copiado ao lado ([`INDICE_ANTERIOR`]). O XML da nota nao
     /// diz se ela foi cancelada: a situacao que nao e' autorizada (cancelada, substituida, em analise fiscal) e'
-    /// aproveitada do indice anterior, quando ele ainda e' legivel; sem ele, toda nota volta como autorizada e a
+    /// aproveitada do indice anterior, quando ele ainda e' legivel, e a nota com o evento de cancelamento guardado ao
+    /// lado ([`Notas::guardar_evento`]) volta como cancelada mesmo sem ele; o resto volta como autorizada e a
     /// situacao se confere na Sefin (`notas atualizar`). A numeracao da DPS
     /// (`estado.json`) nao muda.
     ///
@@ -194,6 +200,7 @@ impl Notas {
             .collect();
 
         let mut notas = Vec::new();
+        let mut com_cancelamento = std::collections::BTreeSet::new();
         for ano in subpastas(&self.pasta, 4)? {
             for mes in subpastas(&ano, 2)? {
                 for entrada in std::fs::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
@@ -204,13 +211,17 @@ impl Notas {
                     if oculto || caminho.extension().is_none_or(|e| e != "xml") {
                         continue;
                     }
+                    let nome = caminho.file_name().map(|n| n.to_string_lossy().to_string());
+                    if let Some((chave, tipo, _)) = nome.as_deref().and_then(nome_de_evento) {
+                        if EVENTOS_DE_CANCELAMENTO.contains(&tipo) {
+                            com_cancelamento.insert(chave.to_string());
+                        }
+                        continue;
+                    }
                     match self.registro_do_xml(&caminho) {
                         Some(mut registro) => {
                             if let Some(situacao) = marcadas.get(&registro.chave) {
                                 registro.situacao = *situacao;
-                                if *situacao == Situacao::Cancelada {
-                                    feito.canceladas += 1;
-                                }
                             }
                             notas.push(registro);
                         }
@@ -219,6 +230,16 @@ impl Notas {
                 }
             }
         }
+        // o evento de cancelamento guardado e' prova: vale mesmo sem o indice anterior
+        for r in &mut notas {
+            if r.situacao == Situacao::Autorizada && com_cancelamento.contains(&r.chave) {
+                r.situacao = Situacao::Cancelada;
+            }
+        }
+        feito.canceladas = notas
+            .iter()
+            .filter(|r| r.situacao == Situacao::Cancelada)
+            .count();
         notas.sort_by(|a, b| (&a.emissao, &a.chave).cmp(&(&b.emissao, &b.chave)));
         feito.notas = notas.len();
 

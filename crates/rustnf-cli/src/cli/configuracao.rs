@@ -9,8 +9,8 @@ use std::path::Path;
 use rustnf_app::cofre::{chave_do_certificado, Cofre};
 use rustnf_app::config::{caminho_do_arquivo, Efetiva};
 use rustnf_app::notas::{
-    plural, quantas, selecionar_mes, Filtro, Notas, Por, Situacao, Totais, INDICE_ANTERIOR,
-    LISTA_CSV,
+    plural, quantas, selecionar_mes_em, EmTeste, Filtro, Notas, Por, Situacao, Totais,
+    INDICE_ANTERIOR, LISTA_CSV,
 };
 use serde_json::json;
 
@@ -149,7 +149,14 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
         } => match (para, zip) {
             (Some(pasta), None) => exportar_para_pasta(&notas, &mes, &pasta, por.map(Por::from)),
             (None, Some(arquivo)) => {
-                exportar_zip(&notas, &mes, Path::new(&arquivo), por.map(Por::from))
+                let em_teste = EmTeste::da_config(&e.config);
+                exportar_zip(
+                    &notas,
+                    &mes,
+                    Path::new(&arquivo),
+                    por.map(Por::from),
+                    em_teste,
+                )
             }
             // o clap exige exatamente uma das duas
             _ => Err(Erro::Interno),
@@ -260,17 +267,34 @@ Data do mês: {}
 }
 
 /// `notas exportar --zip`: grava o pacote do mes (NFS-e, NF-e e NFC-e) num arquivo `.zip`.
-fn exportar_zip(notas: &Notas, mes: &str, arquivo: &Path, por: Option<Por>) -> Result<(), Erro> {
+fn exportar_zip(
+    notas: &Notas,
+    mes: &str,
+    arquivo: &Path,
+    por: Option<Por>,
+    em_teste: EmTeste,
+) -> Result<(), Erro> {
     let por = por.unwrap_or(Por::Competencia);
-    let selecao = selecionar_mes(notas.pasta(), mes, por)?;
+    let selecao = selecionar_mes_em(notas.pasta(), mes, por, em_teste)?;
     let Some(resumo) = selecao.gravar_zip(notas.pasta(), arquivo)? else {
-        eprintln!("nenhuma nota nesse mês: nenhum arquivo foi criado");
+        if selecao.homologacao > 0 {
+            eprintln!(
+                "nenhuma nota de produção nesse mês ({} de homologação ficaram fora): nenhum arquivo foi criado",
+                quantas(selecao.homologacao, "nota", "notas")
+            );
+        } else {
+            eprintln!("nenhuma nota nesse mês: nenhum arquivo foi criado");
+        }
         return Ok(());
     };
     for chave in &resumo.sem_xml {
         eprintln!("aviso: a nota {chave} está na lista, mas o XML dela não está na pasta de notas");
     }
     avisar_emissao(resumo.por_emissao);
+    // homologacao fora e NFS-e cancelada sem o evento: os mesmos avisos do LEIA-ME.txt
+    for aviso in selecao.avisos_da_selecao() {
+        eprintln!("aviso: {}", aviso.replace("\r\n", "\n"));
+    }
     escrever_stdout(
         format!(
             "pacote gravado em {}: {} ({})
