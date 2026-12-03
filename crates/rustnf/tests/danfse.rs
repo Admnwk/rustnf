@@ -108,6 +108,38 @@ fn recusas() {
     }
 }
 
+/// NT 008 v1.02, item 2.4.5, notas 10 e 12: a linha da Lei 12.741 sai do GRUPO do choice `TCTribTotal` que veio
+/// (valores, percentuais, percentual do Simples ou indicador), mesmo zerado; sem estimativa no XML = traco.
+#[test]
+fn linha_da_lei_12741_pelo_grupo_do_tottrib() {
+    let xml = xml_do_caso("pis_retido_dest_tomador_cancelada");
+    let ptot = "<pTotTrib><pTotTribFed>13.45</pTotTribFed><pTotTribEst>0</pTotTribEst><pTotTribMun>5</pTotTribMun></pTotTrib>";
+    assert_eq!(xml.matches(ptot).count(), 1, "caso base com pTotTrib");
+    let lei = "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: ";
+    for (grupo, linha) in [
+        ("<pTotTribSN>6.00</pTotTribSN>", "Simples Nacional: 6,00%;"),
+        (
+            "<pTotTrib><pTotTribFed>0.00</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>0.00</pTotTribMun></pTotTrib>",
+            "Federais: 0,00%; Estaduais: 0,00%; Municipais: 0,00%;",
+        ),
+        (
+            "<indTotTrib>0</indTotTrib>",
+            "Federais: -; Estaduais: -; Municipais: -;",
+        ),
+        (
+            "<vTotTrib><vTotTribFed>0.00</vTotTribFed><vTotTribEst>0.00</vTotTribEst><vTotTribMun>0.00</vTotTribMun></vTotTrib>",
+            "Federais: R$ 0,00; Estaduais: R$ 0,00; Municipais: R$ 0,00;",
+        ),
+    ] {
+        let d = danfse::dados(&xml.replace(ptot, grupo), &Opcoes::default()).expect(grupo);
+        let texto = d["complementares"]["texto"].as_str().expect("texto");
+        assert!(
+            texto.ends_with(&format!("{lei}{linha}")),
+            "{grupo}: {texto}"
+        );
+    }
+}
+
 /// NT 008 v1.02, item 2.4.5, nota 4: operacao sem incidencia do ISSQN (tribISSQN 4) = bloco so' com a frase; imunidade
 /// e exportacao seguem com o bloco inteiro.
 #[test]

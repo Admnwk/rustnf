@@ -1,5 +1,15 @@
 # Changelog
 
+## Próxima versão
+
+* **DANFSe: linha da Lei 12.741 pelo grupo do `totTrib`.** O formato sai do grupo que veio no XML (NT 008 v1.02, item
+  2.4.5, notas 10 e 12), não mais de "algum valor maior que zero": `pTotTribSN` imprime "Simples Nacional: 6,00%;";
+  percentuais ou valores zerados saem como percentuais ou reais; `indTotTrib` ou `totTrib` ausente saem com traço
+  ("Federais: -; Estaduais: -; Municipais: -;"), em vez de "R$ 0,00" que o XML não afirma.
+* **Evento 112150 (data de previsão de entrega).** `EventoRtc` ganha `emissao_nota` e `previsao_anterior`, opcionais.
+  Informados, o evento confere o Decreto 12.955/2026, art. 11, § 10, na redação do Decreto 13.194/2026: a nova data vai
+  até 90 dias da emissão (I) e a prorrogação só sai até a data prevista antes da alteração (II). Sem eles, nada muda.
+
 ## 0.13.0 - 2026-12-02
 
 * **Pacote do mês para o contador.** `rustnf notas exportar --mes AAAA-MM --zip ARQUIVO` e o botão "Pacote do mês para o

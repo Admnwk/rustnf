@@ -316,6 +316,46 @@ fn item(n: u32) -> ItemRtc {
     }
 }
 
+/// 112150 pelo Decreto 12.955/2026, art. 11, par. 10 (redacao do Decreto 13.194/2026): I = ate 90 dias da emissao;
+/// II = prorrogar so' ate a data prevista antes da alteracao. Os dois so' valem quando informados.
+fn prorrogacao_do_112150(chave: &str) {
+    use chrono::NaiveDate;
+    let dia = |a, m, d| NaiveDate::from_ymd_opt(a, m, d).unwrap();
+    let (aa, mm): (i32, u32) = (chave[2..4].parse().unwrap(), chave[4..6].parse().unwrap());
+    let emi = dia(2000 + aa, mm, 1);
+    let ev = |nova: NaiveDate, emissao: Option<NaiveDate>, anterior: Option<NaiveDate>| EventoRtc {
+        data_entrega: Some(nova),
+        emissao_nota: emissao,
+        previsao_anterior: anterior,
+        ..rtc(chave, "112150")
+    };
+    // I: 90 dias da emissao entram, 91 nao; emissao fora do ano-mes da chave nao confere
+    let noventa = emi + chrono::Duration::days(90);
+    assert!(evento_rtc(&ev(noventa, Some(emi), None)).is_ok());
+    let erro = evento_rtc(&ev(noventa + chrono::Duration::days(1), Some(emi), None)).unwrap_err();
+    assert_eq!(erro.campo, "dPrevEntrega");
+    assert!(erro.to_string().contains("passa de 90 dias"), "{erro}");
+    let outro_mes = emi + chrono::Duration::days(40);
+    let erro = evento_rtc(&ev(noventa, Some(outro_mes), None)).unwrap_err();
+    assert!(
+        erro.to_string().contains("fora do ano e mes da chave"),
+        "{erro}"
+    );
+    // II: o evento e' de 03/10/2026 no fuso de SP (quando()). Prorrogar depois da data anterior = recusa; prorrogar no
+    // proprio dia ou antes, e antecipar a qualquer tempo, passam.
+    let longe = dia(2026, 12, 1);
+    let erro = evento_rtc(&ev(longe, None, Some(dia(2026, 10, 2)))).unwrap_err();
+    assert_eq!(erro.campo, "dPrevEntrega");
+    assert!(
+        erro.to_string().contains("prorrogacao em 2026-10-03"),
+        "{erro}"
+    );
+    assert!(evento_rtc(&ev(longe, None, Some(dia(2026, 10, 3)))).is_ok());
+    assert!(evento_rtc(&ev(dia(2026, 9, 30), None, Some(dia(2026, 10, 2)))).is_ok());
+    // sem os opcionais, so' o ano (o comportamento de antes)
+    assert!(evento_rtc(&ev(dia(2099, 1, 1), None, None)).is_ok());
+}
+
 #[test]
 fn a_lista_de_eventos_da_apuracao_e_a_da_nt() {
     let tipos: Vec<&str> = EVENTOS.iter().map(|e| e.tipo).collect();
@@ -357,6 +397,7 @@ fn evento_de_apuracao_por_tipo_leva_o_cabecalho_o_autor_e_o_miolo_do_xsd() {
         evento_rtc(&rtc(&chave, "112150")).unwrap_err().campo,
         "dPrevEntrega"
     );
+    prorrogacao_do_112150(&chave);
     // 112120: item com estoque
     let e = EventoRtc {
         itens: vec![item(1)],
