@@ -136,34 +136,65 @@ pub fn ler_brasilapi(status: u16, corpo: &[u8]) -> Result<EnderecoDoCep, ErroCep
     })
 }
 
+/// O maior corpo de resposta que se le de um servico de CEP. A resposta de verdade tem menos de 1 KiB; o teto so'
+/// impede que um servidor fora do normal faca o programa ler sem fim.
+const LIMITE_CORPO: usize = 64 * 1024;
+
 async fn pedir(cliente: &reqwest::Client, url: &str) -> Option<(u16, Vec<u8>)> {
-    let r = cliente.get(url).send().await.ok()?;
+    let mut r = cliente.get(url).send().await.ok()?;
     let status = r.status().as_u16();
-    let corpo = r.bytes().await.ok()?.to_vec();
+    if r.content_length().is_some_and(|n| n > LIMITE_CORPO as u64) {
+        return None;
+    }
+    let mut corpo = Vec::new();
+    while let Some(pedaco) = r.chunk().await.ok()? {
+        if corpo.len() + pedaco.len() > LIMITE_CORPO {
+            return None;
+        }
+        corpo.extend_from_slice(&pedaco);
+    }
     Some((status, corpo))
 }
 
 /// Busca o endereco do CEP: ViaCEP e, se ele nao responder, BrasilAPI. Precisa de um runtime do tokio.
 ///
+/// "Nao encontrado" so' quando o ViaCEP diz que o CEP nao existe. A BrasilAPI responde 404 tanto para CEP inexistente
+/// quanto para os provedores dela fora do ar; com o ViaCEP sem resposta, esse 404 nao confirma nada e vira
+/// "indisponivel" (a pessoa preenche o endereco a mao). Redirecionamento nao e' seguido e o corpo tem teto.
+///
 /// # Errors
 ///
 /// [`ErroCep`]: formato, CEP inexistente ou nenhum servico respondeu.
 pub async fn buscar(cep: &str, tempo_limite: Duration) -> Result<EnderecoDoCep, ErroCep> {
+    buscar_em(cep, tempo_limite, URL_VIACEP, URL_BRASILAPI).await
+}
+
+async fn buscar_em(
+    cep: &str,
+    tempo_limite: Duration,
+    viacep: &str,
+    brasilapi: &str,
+) -> Result<EnderecoDoCep, ErroCep> {
     let cep = cep_limpo(cep)?;
+    // o proxy do sistema continua valendo: quem esta atras de um proxy na empresa precisa dele para sair
     let cliente = reqwest::Client::builder()
         .timeout(tempo_limite)
+        .redirect(reqwest::redirect::Policy::none())
         .user_agent(concat!("rustnf/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| ErroCep::Indisponivel)?;
-    if let Some((200, corpo)) = pedir(&cliente, &format!("{URL_VIACEP}/{cep}/json/")).await {
+    if let Some((200, corpo)) = pedir(&cliente, &format!("{viacep}/{cep}/json/")).await {
         match ler_viacep(&corpo) {
             Ok(e) => return Ok(e),
             Err(ErroCep::NaoEncontrado) => return Err(ErroCep::NaoEncontrado),
             Err(_) => {}
         }
     }
-    match pedir(&cliente, &format!("{URL_BRASILAPI}/{cep}")).await {
-        Some((status, corpo)) => ler_brasilapi(status, &corpo),
+    match pedir(&cliente, &format!("{brasilapi}/{cep}")).await {
+        Some((status, corpo)) => match ler_brasilapi(status, &corpo) {
+            Err(ErroCep::NaoEncontrado) => Err(ErroCep::Indisponivel),
+            outro => outro,
+        },
         None => Err(ErroCep::Indisponivel),
     }
 }
@@ -171,6 +202,125 @@ pub async fn buscar(cep: &str, tempo_limite: Duration) -> Result<EnderecoDoCep, 
 #[cfg(test)]
 mod testes {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// Um servidor HTTP local que responde `respostas` em ordem, uma por conexao, e devolve o endereco dele.
+    fn servidor(respostas: Vec<Vec<u8>>) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endereco = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for resposta in respostas {
+                let Ok((mut s, _)) = l.accept() else { return };
+                let mut buf = [0u8; 2048];
+                let _ = s.read(&mut buf);
+                let _ = s.write_all(&resposta);
+            }
+        });
+        endereco
+    }
+
+    fn http(status: &str, extra: &str, corpo: &[u8]) -> Vec<u8> {
+        let mut r = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n",
+            corpo.len()
+        )
+        .into_bytes();
+        r.extend_from_slice(corpo);
+        r
+    }
+
+    fn rodar<F: std::future::Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+            .block_on(f)
+    }
+
+    const VIACEP_OK: &[u8] = br#"{"cep":"01001-000","logradouro":"Praca da Se","bairro":"Se","localidade":"Sao Paulo","uf":"SP","ibge":"3550308"}"#;
+
+    /// ViaCEP fora do ar e BrasilAPI com 404: nao se sabe se o CEP existe, entao e' "indisponivel".
+    #[test]
+    fn brasilapi_404_com_o_viacep_fora_nao_afirma_que_o_cep_nao_existe() {
+        let viacep = servidor(vec![http("503 Service Unavailable", "", b"")]);
+        let brasilapi = servidor(vec![http("404 Not Found", "", b"{}")]);
+        let r = rodar(buscar_em(
+            "01001000",
+            Duration::from_secs(5),
+            &viacep,
+            &brasilapi,
+        ));
+        assert_eq!(r.unwrap_err(), ErroCep::Indisponivel);
+        // o ViaCEP dizendo que nao existe continua sendo "nao encontrado"
+        let viacep = servidor(vec![http("200 OK", "", br#"{"erro": true}"#)]);
+        let r = rodar(buscar_em(
+            "99999999",
+            Duration::from_secs(5),
+            &viacep,
+            "http://127.0.0.1:9",
+        ));
+        assert_eq!(r.unwrap_err(), ErroCep::NaoEncontrado);
+    }
+
+    /// Redirecionamento nao e' seguido: o endereco so' vem do servico pedido.
+    #[test]
+    fn redirecionamento_nao_e_seguido() {
+        let outro = servidor(vec![http("200 OK", "", VIACEP_OK)]);
+        let viacep = servidor(vec![http(
+            "302 Found",
+            &format!("Location: {outro}/ws/01001000/json/\r\n"),
+            b"",
+        )]);
+        let brasilapi = servidor(vec![http("500 Internal Server Error", "", b"")]);
+        let r = rodar(buscar_em(
+            "01001000",
+            Duration::from_secs(5),
+            &viacep,
+            &brasilapi,
+        ));
+        assert_eq!(r.unwrap_err(), ErroCep::Indisponivel);
+    }
+
+    /// Corpo acima do teto nao e' lido; o mesmo corpo pequeno da o endereco.
+    #[test]
+    fn corpo_acima_do_teto_nao_e_lido() {
+        let mut grande = VIACEP_OK[..VIACEP_OK.len() - 1].to_vec();
+        grande.extend_from_slice(br#","sobra":""#);
+        grande.extend(std::iter::repeat_n(b'x', LIMITE_CORPO));
+        grande.extend_from_slice(br#""}"#);
+        let viacep = servidor(vec![http("200 OK", "", &grande)]);
+        let brasilapi = servidor(vec![http("500 Internal Server Error", "", b"")]);
+        let r = rodar(buscar_em(
+            "01001000",
+            Duration::from_secs(5),
+            &viacep,
+            &brasilapi,
+        ));
+        assert_eq!(r.unwrap_err(), ErroCep::Indisponivel);
+        // sem Content-Length (corpo ate a conexao fechar): o teto vale na leitura
+        let mut sem_tamanho =
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
+                .to_vec();
+        sem_tamanho.extend_from_slice(&grande);
+        let viacep = servidor(vec![sem_tamanho]);
+        let brasilapi = servidor(vec![http("500 Internal Server Error", "", b"")]);
+        let r = rodar(buscar_em(
+            "01001000",
+            Duration::from_secs(5),
+            &viacep,
+            &brasilapi,
+        ));
+        assert_eq!(r.unwrap_err(), ErroCep::Indisponivel);
+        let viacep = servidor(vec![http("200 OK", "", VIACEP_OK)]);
+        let r = rodar(buscar_em(
+            "01001000",
+            Duration::from_secs(5),
+            &viacep,
+            "http://127.0.0.1:9",
+        ));
+        assert_eq!(r.unwrap().municipio, "3550308");
+    }
 
     #[test]
     fn cep_digitado_com_ou_sem_mascara() {
