@@ -45,6 +45,20 @@ pub struct Retomada {
 }
 
 impl Retomada {
+    /// A nota que nao andou, so' com o aviso: a situacao fica a da pasta.
+    fn so_aviso(r: &Registro, acao: &'static str, aviso: String) -> Self {
+        Self {
+            chave: r.chave.clone(),
+            serie: r.serie.clone(),
+            numero: r.numero.clone(),
+            acao,
+            resultado: Value::Null,
+            situacao: Some(r.situacao),
+            aviso: Some(aviso),
+            status: "",
+        }
+    }
+
     /// A chave do EPEC que substituiu esta nota (vazio = nao foi substituida). Vai no `resultado` da consulta.
     #[must_use]
     pub fn substituida_por(&self) -> &str {
@@ -105,8 +119,9 @@ fn local(r: &Registro, nfe_assinada: String) -> NotaLocal {
 ///
 /// # Errors
 ///
-/// [`Erro::Uso`] sem pasta de notas e erro de gravacao na pasta. Falha de uma nota (rede, erro de uso) nao interrompe as outras: volta no
-/// `aviso` dela.
+/// [`Erro::Uso`] sem pasta de notas, ou a pasta que nao le. Falha de uma nota (rede, erro de uso, a pasta que nao
+/// grava o resultado dela) nao interrompe as outras: volta no `aviso` dela. O que a SEFAZ respondeu e a pasta nao
+/// gravou se recupera na proxima retomada (a consulta devolve o mesmo resultado).
 pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomada>, Erro> {
     let notas = ctx.pasta()?;
     let todas = notas.a_resolver()?;
@@ -142,16 +157,22 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
         };
+        let mut aviso = passo.aviso;
         let (situacao, resultado, status) = match &passo.resultado {
             Some(res) => (
-                aplicar_resultado(notas, r, res)?,
+                aplicar_resultado(notas, r, res).unwrap_or_else(|e| {
+                    aviso = Some(nao_gravou(&r.chave, &e));
+                    Some(r.situacao)
+                }),
                 json_do_resultado(res),
                 nome_do_desfecho(&res.desfecho),
             ),
             None => (Some(r.situacao), Value::Null, ""),
         };
         if situacao == Some(Situacao::Pendente) {
-            notas.marcar_tentativa(&r.chave, agora)?;
+            if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
+                aviso.get_or_insert_with(|| nao_gravou(&r.chave, &e));
+            }
         }
         saida.push(Retomada {
             chave: r.chave.clone(),
@@ -164,17 +185,34 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             },
             resultado,
             situacao,
-            aviso: passo.aviso,
+            aviso,
             status,
         });
     }
     for r in substituidas {
-        saida.extend(consultar_substituida(ctx, r, agora, &politica).await?);
+        match consultar_substituida(ctx, r, agora, &politica).await {
+            Ok(feito) => saida.extend(feito),
+            Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
+        }
     }
     for r in todas.iter().filter(|r| r.situacao == Situacao::Epec) {
-        saida.push(transmitir(ctx, r).await?);
+        match transmitir(ctx, r).await {
+            Ok(feito) => saida.push(feito),
+            Err(e) => saida.push(Retomada::so_aviso(
+                r,
+                "transmitiu",
+                nao_gravou(&r.chave, &e),
+            )),
+        }
     }
     Ok(saida)
+}
+
+/// O aviso da nota cujo resultado a pasta nao gravou.
+fn nao_gravou(chave: &str, e: &dyn std::fmt::Display) -> String {
+    format!(
+        "Nota {chave}: a pasta de notas nao gravou o resultado ({e}); a nota segue como estava, retome de novo"
+    )
 }
 
 /// Consulta a pendente substituida pela chave, SEM reenvia-la, e diz o que a norma manda fazer com ela. A NF-e assinada so'
