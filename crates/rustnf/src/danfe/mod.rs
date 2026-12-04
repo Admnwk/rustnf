@@ -153,7 +153,8 @@ impl FromStr for Leiaute {
 pub struct Opcoes<'a> {
     /// Com o canhoto na primeira folha (item 3.3.1: o emitente pode suprimi-lo).
     pub canhoto: bool,
-    /// Logotipo do emitente, em PNG ou JPEG (item 3.1.3); sem ele, o quadro do emitente so' leva texto.
+    /// Logotipo do emitente, em PNG ou JPEG (item 3.1.3); sem ele, o quadro do emitente so' leva texto. No maximo
+    /// 2048 pixels de cada lado: maior que isso, [`ErroDanfe::Pdf`].
     pub logo: Option<&'a [u8]>,
     /// Protocolo do EPEC, `NNNNNNNNNNNNNNN dd/mm/aaaa hh:mm:ss`: obrigatorio na contingencia EPEC (`tpEmis` 4), que o
     /// XML da nota nao traz (item 3.9.3). Sai do evento registrado: `nfe::sefaz::protocolo_epec_danfe`.

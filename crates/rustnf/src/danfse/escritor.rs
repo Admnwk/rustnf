@@ -37,6 +37,10 @@ const SERIF_REGULAR: &[u8] = include_bytes!("../../dados/fontes/LiberationSerif-
 const SERIF_NEGRITO: &[u8] = include_bytes!("../../dados/fontes/LiberationSerif-Bold.ttf");
 /// Logotipo da NFS-e (NT 008 item 2.4.3).
 const LOGO: &[u8] = include_bytes!("../../dados/danfse_logo_nfse.png");
+/// Lado maximo, em pixels, do logotipo do chamador. O PNG so' e' decodificado ao fechar o PDF, e o decodificador
+/// reserva largura x altura x canais de uma vez, sem teto: um arquivo de poucos bytes pode declarar 60000 x 60000
+/// pixels. 2048 px na caixa do logotipo (26 mm) ja' passam de 2000 dpi; no pior caso (RGBA de 16 bits) sao 32 MiB.
+const LOGO_LADO_MAXIMO: u32 = 2048;
 /// A4 em pontos (210 x 297 mm).
 const LARGURA_A4: f32 = 595.276;
 const ALTURA_A4: f32 = 841.89;
@@ -222,7 +226,13 @@ fn logotipo(sup: &mut Surface, op: &Value, bytes: &[u8]) -> Result<(), ErroDanfs
         Image::from_jpeg(dados, true)
     }
     .map_err(erro)?;
+    // o tamanho vem do cabecalho; a decodificacao fica para o fechamento do PDF
     let (iw, ih) = figura.size();
+    if iw > LOGO_LADO_MAXIMO || ih > LOGO_LADO_MAXIMO {
+        return Err(erro(format!(
+            "logotipo de {iw} x {ih} pixels: o maximo e' {LOGO_LADO_MAXIMO} x {LOGO_LADO_MAXIMO}"
+        )));
+    }
     let (caixa_w, caixa_h) = (pt(&op["w"]), pt(&op["h"]));
     let escala = (caixa_w / iw as f32).min(caixa_h / ih as f32);
     let (w, h) = (iw as f32 * escala, ih as f32 * escala);
