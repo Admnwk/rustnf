@@ -504,3 +504,79 @@ fn issqn_so_aparece_quando_a_nota_tem_o_grupo() {
     let pdf = danfe::pdf_de(&d, &Opcoes::default()).expect("pdf");
     assert!(pdf.starts_with(b"%PDF-"));
 }
+
+/// PNG so' com o cabecalho (`IHDR` RGBA 8 bits de `largura` x `altura`) e um `IDAT` vazio: o tamanho declarado nao
+/// precisa de pixels para existir, e e' ele que o decodificador reservaria inteiro.
+fn png_declarado(largura: u32, altura: u32) -> Vec<u8> {
+    fn crc32(bytes: &[u8]) -> u32 {
+        let mut c = 0xFFFF_FFFFu32;
+        for &b in bytes {
+            c ^= u32::from(b);
+            for _ in 0..8 {
+                c = if c & 1 == 1 {
+                    0xEDB8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+            }
+        }
+        !c
+    }
+    fn bloco(saida: &mut Vec<u8>, tipo: &[u8; 4], dados: &[u8]) {
+        saida.extend_from_slice(&u32::try_from(dados.len()).expect("bloco").to_be_bytes());
+        let mut corpo = tipo.to_vec();
+        corpo.extend_from_slice(dados);
+        saida.extend_from_slice(&corpo);
+        saida.extend_from_slice(&crc32(&corpo).to_be_bytes());
+    }
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = largura.to_be_bytes().to_vec();
+    ihdr.extend_from_slice(&altura.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    bloco(&mut png, b"IHDR", &ihdr);
+    bloco(
+        &mut png,
+        b"IDAT",
+        &[0x78, 0x9C, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01],
+    );
+    bloco(&mut png, b"IEND", &[]);
+    png
+}
+
+#[test]
+fn logotipo_grande_demais_e_recusado_antes_de_decodificar() {
+    let g = golden();
+    let c = caso(&g, "simples");
+    // 60000 x 60000 RGBA = 14,4 GB de pixels declarados num arquivo de 70 bytes
+    for (w, h) in [(2049, 10), (10, 2049), (60_000, 60_000)] {
+        let png = png_declarado(w, h);
+        let r = danfe::pdf(
+            texto(c, "xml").as_bytes(),
+            &Opcoes {
+                logo: Some(&png),
+                ..Opcoes::default()
+            },
+        );
+        match r {
+            Err(ErroDanfe::Pdf(m)) => assert!(m.contains("2048"), "{w}x{h}: {m}"),
+            outro => panic!(
+                "{w}x{h}: esperava recusa do logotipo, veio {:?}",
+                outro.map(|p| p.len())
+            ),
+        }
+    }
+    // no limite passa pelo teto (o IDAT vazio falha depois, na decodificacao, com outro motivo)
+    for (w, h) in [(2048, 1), (1, 2048)] {
+        let png = png_declarado(w, h);
+        let r = danfe::pdf(
+            texto(c, "xml").as_bytes(),
+            &Opcoes {
+                logo: Some(&png),
+                ..Opcoes::default()
+            },
+        );
+        if let Err(ErroDanfe::Pdf(m)) = &r {
+            assert!(!m.contains("maximo"), "{w}x{h} recusado pelo teto: {m}");
+        }
+    }
+}

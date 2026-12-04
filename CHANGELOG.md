@@ -13,6 +13,10 @@
   02/12/2026); 26/10/2026 em homologação. Antes disso, em produção, o item segue a NT 2025.002: `gIBSCBS` pelo CST e
   sem `gTribSN`. Até aqui a montagem recusava o `gIBSCBS` do CRT 1 sem `tpRegimeIBSCBS` em qualquer data, e o `gTribSN`
   ainda não existe no schema de produção: o Simples só conseguia emitir sem o grupo IBSCBS.
+* **Logotipo do DANFE com teto de 2048 pixels por lado.** O PNG só é decodificado quando o PDF é fechado, e a
+  decodificação reserva a imagem inteira de uma vez: um arquivo de poucos bytes que declare 60000 x 60000 pixels pedia
+  dezenas de gigabytes. O tamanho agora é lido do cabeçalho e, acima de 2048 pixels em qualquer lado, `danfe::pdf`
+  devolve `ErroDanfe::Pdf` antes de decodificar. Na caixa do logotipo (26 mm), 2048 pixels passam de 2000 dpi.
 
 ## 0.14.0 - 2026-12-03
 
