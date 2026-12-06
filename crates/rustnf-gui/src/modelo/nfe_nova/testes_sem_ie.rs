@@ -118,3 +118,60 @@ fn classificacao_digitada_vale_e_a_incompleta_e_pendencia() {
     d.itens[0].class_trib = "000001".into();
     assert!(pedido(&d, &c).is_ok());
 }
+
+#[test]
+fn o_resumo_da_conferencia_mostra_a_cbs_e_o_ibs() {
+    let d = sem_icms(dados_basicos());
+    let p = pedido(&d, &ctx()).unwrap_or_else(|e| panic!("{e:?}"));
+    let pasta = PastaTemporaria::nova("nfe-sem-ie-resumo");
+    let config = config_sem_ie(&pasta, "");
+    let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
+    let c = crate::modelo::nfe_emissao::conferencia(montar_pedido(&config, Some(&notas), p, true));
+    assert!(c.limpa(), "{c:?}");
+    // R$ 31,80 em 2026: CBS 0,9% (LC 214, art. 346) e IBS estadual 0,1% (art. 343), na lista depois da COFINS
+    let par = |n: &str, v: &str| (n.to_string(), v.to_string());
+    assert_eq!(
+        c.impostos,
+        [
+            par("PIS", "0,52"),
+            par("COFINS", "2,42"),
+            par("CBS", "0,29"),
+            par("IBS", "0,03")
+        ],
+    );
+}
+
+#[test]
+fn cbs_zerada_fica_de_fora_e_o_ibs_vem_antes_dos_tributos_aproximados() {
+    let p = pedido(&sem_icms(dados_basicos()), &ctx()).unwrap();
+    let xml = montar(p).unwrap().xml;
+    let sem_cbs = xml.replace(
+        "<vCBS>0.29</vCBS><vCredPres>",
+        "<vCBS>0.00</vCBS><vCredPres>",
+    );
+    assert_ne!(sem_cbs, xml, "o total da CBS mudou de forma no XML");
+    let par = |n: &str, v: &str| (n.to_string(), v.to_string());
+    let antes = vec![par("COFINS", "2,42"), par("Tributos aproximados", "5,00")];
+    assert_eq!(
+        crate::modelo::nfe_emissao::com_ibs_e_cbs(antes.clone(), &sem_cbs),
+        [
+            par("COFINS", "2,42"),
+            par("IBS", "0,03"),
+            par("Tributos aproximados", "5,00")
+        ],
+    );
+    assert_eq!(
+        crate::modelo::nfe_emissao::com_ibs_e_cbs(antes.clone(), &xml),
+        [
+            par("COFINS", "2,42"),
+            par("CBS", "0,29"),
+            par("IBS", "0,03"),
+            par("Tributos aproximados", "5,00")
+        ],
+    );
+    // XML que nao se le: a lista fica como veio
+    assert_eq!(
+        crate::modelo::nfe_emissao::com_ibs_e_cbs(antes.clone(), "<x/>"),
+        antes
+    );
+}

@@ -9,6 +9,7 @@
 
 use rustnf::nfe::montagem::{Aviso, TipoAviso};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento};
+use rustnf::nfe::Decimal;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfe::{Emitida, Montado, Registrado};
 use rustnf_app::notas::nfe::Situacao;
@@ -71,6 +72,40 @@ const IMPOSTOS: [(&str, &str); 8] = [
     ("vTotTrib", "Tributos aproximados"),
 ];
 
+/// Os totais do `IBSCBSTot` que a tela mostra, com o nome de quem vende: (caminho no grupo, nome).
+const IBS_E_CBS: [(&str, &str); 2] = [("gCBS/vCBS", "CBS"), ("gIBS/vIBS", "IBS")];
+
+/// Os impostos do `ICMSTot` mais a CBS e o IBS do `IBSCBSTot` lido do XML montado (o mapa de totais da montagem so' traz
+/// o `ICMSTot`), antes dos tributos aproximados. XML que nao se le ou sem o grupo: a lista fica como veio.
+pub(crate) fn com_ibs_e_cbs(
+    mut impostos: Vec<(String, String)>,
+    xml: &str,
+) -> Vec<(String, String)> {
+    let Ok(n) = rustnf::nfe::ler(xml.as_bytes()) else {
+        return impostos;
+    };
+    let Some(g) = n.total.ibscbs_tot else {
+        return impostos;
+    };
+    let mut pos = impostos
+        .iter()
+        .position(|(nome, _)| nome == "Tributos aproximados")
+        .unwrap_or(impostos.len());
+    for (tag, nome) in IBS_E_CBS {
+        // o XML montado ja' leva 2 casas (`TDec_1302`)
+        let v = g.valor(tag);
+        if v == Decimal::ZERO {
+            continue;
+        }
+        impostos.insert(
+            pos,
+            ((*nome).to_string(), decimal_para_dinheiro(&v.to_string())),
+        );
+        pos += 1;
+    }
+    impostos
+}
+
 /// A conferencia de uma montagem.
 #[must_use]
 pub fn conferencia(r: Result<Montado, Erro>) -> ConferenciaNfe {
@@ -87,6 +122,7 @@ pub fn conferencia(r: Result<Montado, Erro>) -> ConferenciaNfe {
                     }
                 })
                 .collect();
+            let impostos = com_ibs_e_cbs(impostos, &m.xml);
             ConferenciaNfe {
                 erros: Vec::new(),
                 avisos: m.avisos.iter().map(aviso).collect(),
