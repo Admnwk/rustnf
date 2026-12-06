@@ -8,6 +8,7 @@
 use chrono::{DateTime, FixedOffset, NaiveDate};
 
 use super::formato::{digitos, documento, erro, erro_r, na_uf, txt, txt_ou_none, uf_codigo, Res};
+use super::ide::conferir_sem_ie;
 use super::modelo::{Endereco, Item, Local, Nota};
 use super::{uf_nota, vigencia, X};
 
@@ -172,7 +173,17 @@ pub(crate) fn emit(x: &mut X, n: &Nota) -> Res<()> {
         } else {
             digitos(&ie, "emit/IE", &tam_ie())?
         };
+        if v.chars().all(|c| c == '0') {
+            // C17-20 (NT 2026.007 v1.11): a IE so' com zeros segue recusada
+            return Err(erro_r(
+                "emit/IE so' com zeros: sem IE, deixe o campo vazio (contribuinte exclusivo do IBS/CBS) -- C17-20",
+                "emit/IE",
+                "209",
+            ));
+        }
         x.t("IE", &v);
+    } else {
+        conferir_sem_ie(n, tipo)?;
     }
     if let Some(s) = e.iest.as_ref().filter(|s| !s.is_empty()) {
         x.t("IEST", &digitos(s, "emit/IEST", &tam_ie())?);

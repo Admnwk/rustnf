@@ -84,7 +84,7 @@ fn os_casos_montam_o_xml_a_chave_e_os_totais_esperados() {
             n += 1;
         }
     }
-    assert_eq!(n, 206);
+    assert_eq!(n, 211);
 }
 
 #[test]
@@ -118,7 +118,30 @@ fn cada_erro_aponta_o_campo_e_a_rejeicao_esperados() {
             n += 1;
         }
     }
-    assert_eq!(n, 347);
+    assert_eq!(n, 357);
+}
+
+/// C17-42 (NT 2026.007 v1.11): a NFC-e sem IE e' recusada "ate 2033" -- 31/12/2032 recusa (156); 03/01/2033 monta, e
+/// com o ICMS (a N01-10 e' so' do modelo 55).
+#[test]
+fn nfce_sem_ie_so_a_partir_de_2033() {
+    let c: Value = serde_json::from_str(
+        &std::fs::read_to_string(pasta_casos().join("nfe_montar_sem_ie.json")).unwrap(),
+    )
+    .unwrap();
+    let mut ent = secao(&c, "erros")
+        .iter()
+        .find(|e| e["nome"] == "nfce_sem_ie_156")
+        .unwrap()["entrada"]
+        .clone();
+    ent["emissao"] = json!("2032-12-31T23:59:00-03:00");
+    let r = nota_de_json(&ent).and_then(|n| montar(&n));
+    assert_eq!(r.err().map(|e| e.regra), Some("156".to_string()));
+    ent["emissao"] = json!("2033-01-03T10:00:00-03:00");
+    let m = nota_de_json(&ent)
+        .and_then(|n| montar(&n))
+        .unwrap_or_else(|e| panic!("2033: {e}"));
+    assert!(!m.xml.contains("<IE>") && m.xml.contains("<ICMS>"), "2033");
 }
 
 /// O XML montado volta pela leitura que ja existe: a chave, os itens, os totais e as partes conferem, e a conferencia
@@ -150,7 +173,7 @@ fn o_xml_montado_volta_pela_leitura() {
             n += 1;
         }
     }
-    assert_eq!(n, 206);
+    assert_eq!(n, 211);
 }
 
 fn pedido_basico() -> Value {

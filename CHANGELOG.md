@@ -17,6 +17,13 @@
   decodificação reserva a imagem inteira de uma vez: um arquivo de poucos bytes que declare 60000 x 60000 pixels pedia
   dezenas de gigabytes. O tamanho agora é lido do cabeçalho e, acima de 2048 pixels em qualquer lado, `danfe::pdf`
   devolve `ErroDanfe::Pdf` antes de decodificar. Na caixa do logotipo (26 mm), 2048 pixels passam de 2000 dpi.
+* **Emitente sem inscrição estadual na NF-e (NT 2026.007 v1.11, produção 16/11/2026).** Sem `emit/IE`, o emitente é
+  contribuinte exclusivo do IBS/CBS. Até aqui a montagem omitia a IE mas cobrava o ICMS do item (1002): não havia
+  caminho. Agora o item da NF-e sem IE dispensa o ICMS (B25-90, exceção 2) e é recusado com ICMS, `vICMSPrevisto` ou
+  `ICMSUFDest` (N01-10, 161; a devolução e a nota de crédito 03 seguem levando) e sem `IBSCBS` (UB12-11, 162); o DIFAL
+  (694) não se cobra. No emitente: CNPJ obrigatório (C17-43, 157), sem IEST (C18-50, 158), IE só com zeros recusada
+  (C17-20, 209) e NFC-e sem IE recusada até 2032 (C17-42, 156). A tabela de CFOP permitidos (I08-191) e a autorização
+  só na SVRS ficam com a autorizadora.
 
 ## 0.14.0 - 2026-12-03
 

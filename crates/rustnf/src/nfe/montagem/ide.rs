@@ -488,6 +488,78 @@ fn nb01_30(tp_amb: i64) -> chrono::NaiveDate {
     vigencia("nt2026_008.nb01_30", tp_amb)
 }
 
+// NT 2026.007 v1.11 (producao 16/11/2026): o emitente SEM `emit/IE` e' contribuinte exclusivo do IBS/CBS. As regras
+// I08-191/159 (CFOP permitido, tabela do Portal) e C17-11/166 (so' a SVRS autoriza) ficam com a autorizadora.
+
+/// Emitente sem `emit/IE` (NT 2026.007, campo C17 com ocorrencia 0-1).
+pub(crate) fn sem_ie(n: &Nota) -> bool {
+    n.emit.ie.is_none()
+}
+
+/// N01-10/161: NF-e 55 sem IE nao leva ICMS nem ICMSUFDest, salvo a devolucao (finNFe 4, excecao 1) e a nota de
+/// credito 03 (retorno por recusa ou nao localizacao, excecao 2).
+pub(crate) fn n01_10(n: &Nota) -> Res<bool> {
+    Ok(n.modelo == 55 && sem_ie(n) && n.fin_nfe != 4 && tipos(n)?.1.as_deref() != Some("03"))
+}
+
+/// Emitente sem IE: C17-42/156 (NFC-e so' a partir de 2033), C17-43/157 (CNPJ) e C18-50/158 (sem IEST).
+pub(crate) fn conferir_sem_ie(n: &Nota, tipo_doc: &str) -> Res<()> {
+    if n.modelo == 65 {
+        if na_uf(&n.emissao, &uf_nota(n)?).year() < 2033 {
+            return Err(erro_r(
+                "NFC-e sem emit/IE: contribuinte exclusivo do IBS/CBS nao emite NFC-e ate 2032 -- C17-42",
+                "emit/IE",
+                "156",
+            ));
+        }
+        return Ok(());
+    }
+    if tipo_doc != "CNPJ" {
+        return Err(erro_r(
+            "emitente sem IE (contribuinte exclusivo do IBS/CBS) precisa de CNPJ -- C17-43",
+            "emit/CNPJ",
+            "157",
+        ));
+    }
+    if n.emit.iest.as_ref().is_some_and(|s| !s.is_empty()) {
+        return Err(erro_r(
+            "emitente sem IE (contribuinte exclusivo do IBS/CBS) nao informa IEST -- C18-50",
+            "emit/IEST",
+            "158",
+        ));
+    }
+    Ok(())
+}
+
+/// N01-10/161 e UB12-11/162 no item da NF-e sem IE.
+fn sem_ie_item(n: &Nota, it: &Item, k: &str) -> Res<()> {
+    if n01_10(n)? {
+        for (nome, tem) in [
+            ("ICMS", it.icms.is_some() || it.v_icms_previsto.is_some()),
+            ("ICMSUFDest", it.icms_uf_dest.is_some()),
+        ] {
+            if tem {
+                return Err(erro_r(
+                    format!("{k}{nome} proibido: emitente sem IE e' contribuinte exclusivo do IBS/CBS (so' a \
+                             devolucao ou a nota de credito 03 levam) -- N01-10"),
+                    nome,
+                    "161",
+                ));
+            }
+        }
+    }
+    if n.modelo == 55 && sem_ie(n) && it.ibscbs.is_none() {
+        return Err(erro_r(
+            format!(
+                "{k}sem IBSCBS: emitente sem IE e' contribuinte exclusivo do IBS/CBS -- UB12-11"
+            ),
+            "IBSCBS",
+            "162",
+        ));
+    }
+    Ok(())
+}
+
 /// Quais grupos de tributo classico o item leva: NB01-10/-20/-30, B25-80/1001, B25-90/1002, Q01-20/745, S01-20/748.
 pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
     let (deb, _) = tipos(n)?;
@@ -501,6 +573,7 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
             "ICMS",
         ));
     }
+    sem_ie_item(n, it, k)?;
     if prev && !antecipado {
         return Err(erro_r(
             format!("{k}ICMSPrevistoPagtoAntecip so' na nota de debito 06 (pagamento antecipado) ou no recebimento \
@@ -553,9 +626,11 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
         }
         return Ok(());
     }
-    if it.icms.is_none() && !prev {
+    if it.icms.is_none() && !prev && !(n.modelo == 55 && sem_ie(n)) {
+        // B25-90, excecao 2 (NT 2026.007 v1.11)
         return Err(erro_r(
-            format!("{k}sem ICMS: so' a nota de credito/debito (finNFe 5/6) dispensa -- B25-90"),
+            format!("{k}sem ICMS: so' a nota de credito/debito (finNFe 5/6) ou o emitente sem IE (NF-e) dispensa -- \
+                     B25-90"),
             "ICMS",
             "1002",
         ));

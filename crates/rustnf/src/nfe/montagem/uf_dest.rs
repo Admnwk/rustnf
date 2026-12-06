@@ -56,6 +56,9 @@ pub(crate) fn icms_uf_dest(x: &mut X, n: &Nota, it: &Item, ac: &mut Ac, k: &str)
         }
     }
     let Some(g) = g else {
+        if super::ide::n01_10(n)? {
+            return Ok(()); // N01-10 proibe o grupo (sem IE nao ha ICMS): a 694 nao se cobra
+        }
         c.tp_nf = n.tp_nf;
         c.fin_nfe = n.fin_nfe;
         c.crt = n.emit.crt;
