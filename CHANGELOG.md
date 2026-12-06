@@ -13,6 +13,8 @@
   cancelamento, carta de correção e inutilização vão à SVRS. O cliente recusa antes da rede a nota sem IE num cliente
   comum, a nota com IE num cliente `sem_ie`, a SVC para esse emitente e a NFC-e sem IE até 2032 (C17-42). Até aqui a
   nota sem IE ia à SEFAZ da UF.
+* **CBS e IBS no resumo do passo "Conferir e enviar" da Nova NF-e.** O resumo mostrava só os impostos do `ICMSTot`;
+  agora lista também a CBS e o IBS do `IBSCBSTot` da nota montada (só os que têm valor), antes dos tributos aproximados.
 
 ## 0.15.0 - 2026-12-06
 
