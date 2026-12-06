@@ -351,7 +351,7 @@ impl FormularioNfe {
         if !d.ie.is_empty() && !ie_ok {
             erro(
                 CampoNfe::Ie,
-                "A inscrição estadual tem de 2 a 14 dígitos; sem inscrição, escreva ISENTO.",
+                "A inscrição estadual tem de 2 a 14 dígitos (ou ISENTO). Se a empresa não tem inscrição, deixe o campo vazio.",
             );
         }
         if d.serie.is_empty() {

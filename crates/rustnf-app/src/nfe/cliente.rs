@@ -50,6 +50,8 @@ pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
     c.timeout = Duration::from_secs(n.tempo_limite_s);
     c.tentativas = n.tentativas_retorno as usize;
     c.intervalo = Duration::from_secs(n.intervalo_retorno_s);
+    // sem [nfe].ie o emitente e' contribuinte exclusivo do IBS/CBS: a NF-e dele e' da SVRS (NT 2026.007)
+    c.sem_ie = n.ie.trim().is_empty();
     for (nome, url) in &n.urls {
         if let Some(s) = servico(nome) {
             c.urls.insert(s, url.clone());

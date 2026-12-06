@@ -521,7 +521,14 @@ impl<T: Transporte> ClienteSefaz<T> {
             r.detalhe = detalhe;
             r
         };
-        let r = match self.chamar(Servico::Inutilizacao, &p.xml, self.uf).await? {
+        let r = match self
+            .chamar(
+                Servico::Inutilizacao,
+                &p.xml,
+                self.destino_do_emitente(Some(serie)),
+            )
+            .await?
+        {
             Resp::Ok(r) => r,
             Resp::Sem(s) if s.detalhe.starts_with("HTTP 404") => {
                 return Ok(sem(

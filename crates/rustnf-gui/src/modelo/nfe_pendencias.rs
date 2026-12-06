@@ -210,6 +210,13 @@ fn item_pendente(
             "Procure o NCM na tabela da Receita (TIPI); o programa não tem a tabela. Fica guardado no cadastro.",
         );
     }
+    if c.sem_ie && i.class_trib_efetiva().is_none() {
+        falta(
+            format!("A classificação do IBS/CBS de {nome} não serve."),
+            "Digite os 6 dígitos da tabela de classificação tributária (cClassTrib), ou deixe vazio para 000001 \
+             (tributação integral).",
+        );
+    }
     let Some(icms) = i.icms_efetivo(c.crt) else {
         falta(
             "O regime da empresa (CRT) não está na configuração.".to_string(),
@@ -217,14 +224,16 @@ fn item_pendente(
         );
         return;
     };
-    if i.icms_codigo.is_none() && icms.codigo(c.crt).is_none() {
+    // sem inscricao estadual a nota nao leva ICMS: as perguntas do ICMS nao valem (o CFOP segue a tabela)
+    if !c.sem_ie && i.icms_codigo.is_none() && icms.codigo(c.crt).is_none() {
         falta(
             format!("A opção de ICMS de {nome} não existe no regime da empresa."),
             "Abra os detalhes fiscais e escolha outra opção.",
         );
         return;
     }
-    if icms == Icms::Tributado
+    if !c.sem_ie
+        && icms == Icms::Tributado
         && i.icms_codigo.is_none()
         && centesimos_de_percentual(&i.aliquota_icms).is_none_or(|a| a == 0 || a > 10_000)
     {
@@ -233,7 +242,7 @@ fn item_pendente(
             "Digite a alíquota (por exemplo 18); o programa não chuta a alíquota do seu estado.",
         );
     }
-    if icms == Icms::JaCobradoAntes && i.icms_codigo.is_none() {
+    if !c.sem_ie && icms == Icms::JaCobradoAntes && i.icms_codigo.is_none() {
         for (texto, o_que, dinheiro) in [
             (&i.st_base, "a base", true),
             (&i.st_aliquota, "a alíquota", false),

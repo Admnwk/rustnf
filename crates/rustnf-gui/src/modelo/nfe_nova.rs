@@ -117,6 +117,9 @@ impl Consumo {
     }
 }
 
+/// A classificacao do IBS/CBS do item quando a pessoa nao digita outra: `000001`, tributacao integral (CST 000).
+pub const CLASS_TRIB_PADRAO: &str = "000001";
+
 /// Um produto da nota, com o que a pessoa disse e o que ela fixou.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -165,6 +168,9 @@ pub struct ItemNfe {
     pub icms_codigo: Option<String>,
     /// CST do PIS e da COFINS escolhido a mao.
     pub pis_cst: Option<String>,
+    /// Classificacao tributaria do IBS/CBS (`cClassTrib`, 6 digitos; o CST e' os 3 primeiros), so' para o emitente sem
+    /// inscricao estadual. Vazio = `000001` (tributacao integral).
+    pub class_trib: String,
     /// O produto veio do cadastro.
     pub do_cadastro: bool,
     /// Guardar este produto no cadastro quando a nota for autorizada.
@@ -195,6 +201,7 @@ impl Default for ItemNfe {
             difal_fcp: String::new(),
             icms_codigo: None,
             pis_cst: None,
+            class_trib: String::new(),
             do_cadastro: false,
             guardar: true,
         }
@@ -277,6 +284,17 @@ impl ItemNfe {
                 .filter(|e| varios.contains(&e.as_str()))
                 .cloned(),
         }
+    }
+
+    /// A classificacao do IBS/CBS que vale: a digitada (6 digitos) ou `000001`, tributacao integral. `None` = a digitada
+    /// nao tem 6 digitos.
+    #[must_use]
+    pub fn class_trib_efetiva(&self) -> Option<String> {
+        let t = self.class_trib.trim();
+        if t.is_empty() {
+            return Some(CLASS_TRIB_PADRAO.to_string());
+        }
+        (t.len() == 6 && t.bytes().all(|b| b.is_ascii_digit())).then(|| t.to_string())
     }
 
     /// O CST ou CSOSN que vale: o escolhido a mao ou o da tabela.
@@ -402,6 +420,9 @@ pub struct ContextoNfe {
     pub hoje: NaiveDate,
     /// O proximo numero da serie (so' para a fatura; quem numera de verdade e' a pasta de notas).
     pub numero_provisorio: u64,
+    /// A `[nfe].ie` esta vazia: o emitente e' contribuinte exclusivo do IBS/CBS (NT 2026.007). O item vai sem ICMS e
+    /// com o grupo IBSCBS.
+    pub sem_ie: bool,
 }
 
 impl ContextoNfe {
@@ -414,6 +435,7 @@ impl ContextoNfe {
             regime_pis: RegimePisCofins::da_config(&config.nfe.regime_pis_cofins),
             hoje,
             numero_provisorio: numero,
+            sem_ie: config.nfe.ie.trim().is_empty(),
         }
     }
 
@@ -678,3 +700,6 @@ pub(crate) mod testes;
 
 #[cfg(test)]
 mod testes_difal;
+
+#[cfg(test)]
+mod testes_sem_ie;

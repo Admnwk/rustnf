@@ -1,5 +1,19 @@
 # Changelog
 
+## Próxima versão
+
+* **Emitente sem inscrição estadual na Nova NF-e da janela.** Com a inscrição estadual vazia em Configurações (seção
+  NF-e), o assistente monta cada produto sem ICMS e com o grupo IBS/CBS (classificação `000001`, tributação integral,
+  trocável nos detalhes fiscais do produto), deixa de perguntar o ICMS e o DIFAL e explica o porquê. O campo da inscrição
+  deixa de ser obrigatório na tela e a mensagem de erro não manda mais escrever ISENTO para quem não tem inscrição. Na
+  0.15.0 a biblioteca já aceitava esse emitente, mas a janela montava o ICMS em todo produto (rejeição 161).
+* **SEFAZ do emitente sem inscrição estadual: a SVRS.** Pela NT 2026.007 v1.11 só a SVRS autoriza a NF-e desse
+  emitente (C17-11; a SEFAZ da UF rejeita com 166) e os eventos dele vão à SVRS (1P10-40, 188), salvo a série 890-919.
+  `sefaz::Config` ganha `sem_ie` (a aplicação o liga quando `[nfe].ie` está vazia): autorização, consulta, status,
+  cancelamento, carta de correção e inutilização vão à SVRS. O cliente recusa antes da rede a nota sem IE num cliente
+  comum, a nota com IE num cliente `sem_ie`, a SVC para esse emitente e a NFC-e sem IE até 2032 (C17-42). Até aqui a
+  nota sem IE ia à SEFAZ da UF.
+
 ## 0.15.0 - 2026-12-06
 
 * **Data de previsão de entrega na NF-e (B10a `dPrevEntrega`).** O pedido ganha `previsao_entrega` (`AAAA-MM-DD`), que

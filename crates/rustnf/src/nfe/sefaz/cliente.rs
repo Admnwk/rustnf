@@ -11,7 +11,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 
 use super::erro::ErroSefaz;
 use super::pedidos::{self, conferir_nfe, NfeConferida};
@@ -47,6 +47,10 @@ pub struct Config {
     /// Endereco que sobrepoe o da tabela para o servico (simulador local): `https`, ou `http` so' em `127.0.0.1`,
     /// `localhost` ou `[::1]`.
     pub urls: BTreeMap<Servico, String>,
+    /// Emitente SEM inscricao estadual (contribuinte exclusivo do IBS/CBS, NT 2026.007 v1.11): a NF-e 55 dele e' da
+    /// SVRS (C17-11, rejeicao 166 em outra autorizadora) e os eventos dele tambem (1P10-40, rejeicao 188), salvo a
+    /// serie 890-919. Status, consulta e inutilizacao a NT nao diz: vao a SVRS, onde a nota esta.
+    pub sem_ie: bool,
 }
 
 impl Config {
@@ -60,8 +64,22 @@ impl Config {
             tentativas: 5,
             intervalo: Duration::from_secs(3),
             urls: BTreeMap::new(),
+            sem_ie: false,
         }
     }
+}
+
+/// Serie da NF-e avulsa (890 a 919): fica fora do 1P10-40 (NT 2026.007 v1.11, excecao 1) e da SVRS do emitente sem IE.
+fn serie_avulsa(serie: u32) -> bool {
+    (890..920).contains(&serie)
+}
+
+/// O grupo `emit` da NF-e nao tem `IE` (contribuinte exclusivo do IBS/CBS). `IEST` nao conta.
+fn emit_sem_ie(nfe: &str) -> Result<bool, ErroSefaz> {
+    let falta = || ErroSefaz::novo("XML da NF-e sem o grupo emit", "emit");
+    let i = nfe.find("<emit>").ok_or_else(falta)?;
+    let f = nfe[i..].find("</emit>").ok_or_else(falta)? + i;
+    Ok(!nfe[i..f].contains("<IE>"))
 }
 
 // O relogio do cliente (troca-se no teste).
@@ -86,6 +104,7 @@ pub struct ClienteSefaz<T: Transporte> {
     pub(super) ambiente: Ambiente,
     pub(super) tentativas: usize,
     pub(super) intervalo: Duration,
+    pub(super) sem_ie: bool,
     urls: BTreeMap<Servico, String>,
     transporte: T,
     pub(super) dormir: Dormir,
@@ -128,6 +147,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             ambiente: config.ambiente,
             tentativas: config.tentativas.max(1),
             intervalo: config.intervalo.max(Duration::from_secs(1)),
+            sem_ie: config.sem_ie,
             urls,
             transporte,
             dormir: Box::new(|d| Box::pin(tokio::time::sleep(d))),
@@ -183,6 +203,9 @@ impl<T: Transporte> ClienteSefaz<T> {
         if chave.get(20..22) == Some("65") {
             return format!("{PREFIXO_NFCE}{uf}");
         }
+        if self.na_svrs(chave) {
+            return "SVRS".to_string();
+        }
         let tp = chave
             .as_bytes()
             .get(34)
@@ -190,6 +213,25 @@ impl<T: Transporte> ClienteSefaz<T> {
         match tp.and_then(Svc::do_tp_emis) {
             Some(svc) => svc.autorizador().to_string(),
             None => uf.to_string(),
+        }
+    }
+
+    /// A NF-e 55 dessa chave e' de emitente sem IE fora da serie avulsa: mora na SVRS (C17-11 e 1P10-40).
+    pub(super) fn na_svrs(&self, chave: &str) -> bool {
+        self.sem_ie
+            && chave.get(20..22) == Some("55")
+            && !chave
+                .get(22..25)
+                .and_then(|s| s.parse().ok())
+                .is_some_and(serie_avulsa)
+    }
+
+    /// Para onde vai o pedido do emitente (status e inutilizacao): a SVRS para o emitente sem IE, senao a UF.
+    pub(super) fn destino_do_emitente(&self, serie: Option<u32>) -> &'static str {
+        if self.sem_ie && !serie.is_some_and(serie_avulsa) {
+            "SVRS"
+        } else {
+            self.uf
         }
     }
 
@@ -262,7 +304,7 @@ impl<T: Transporte> ClienteSefaz<T> {
     ///
     /// [`ErroSefaz`] so' se o pedido nao monta; falha de rede volta como [`SituacaoServico::SemResposta`].
     pub async fn status(&self) -> Result<StatusServico, ErroSefaz> {
-        self.status_em(self.uf).await
+        self.status_em(self.destino_do_emitente(None)).await
     }
 
     /// O status da SVC que atende a UF do cliente (`NfeStatusServico` da SVC-AN ou da SVC-RS). Consulte-o so' quando o
@@ -273,6 +315,12 @@ impl<T: Transporte> ClienteSefaz<T> {
     ///
     /// [`ErroSefaz`] so' se o pedido nao monta; falha de rede volta como [`SituacaoServico::SemResposta`].
     pub async fn status_svc(&self) -> Result<StatusServico, ErroSefaz> {
+        if self.sem_ie {
+            return Err(ErroSefaz::novo(
+                "emitente sem inscricao estadual nao usa a SVC: so' a SVRS autoriza a nota dele (NT 2026.007 v1.11,                  C17-11, rejeicao 166)",
+                "tpEmis",
+            ));
+        }
         let svc = svc::svc_da_uf(self.uf)?;
         self.status_em(svc.autorizador()).await
     }
@@ -440,6 +488,30 @@ impl<T: Transporte> ClienteSefaz<T> {
                     pedidos::tp_amb(self.ambiente)
                 ),
                 "tpAmb",
+            ));
+        }
+        // NT 2026.007 v1.11: emitente sem IE so' na SVRS (C17-11), sem SVC; NFC-e dele so' a partir de 2033 (C17-42)
+        let nota_sem_ie = emit_sem_ie(c.texto)?;
+        if c.chave.modelo == "55" && nota_sem_ie != self.sem_ie {
+            return Err(ErroSefaz::novo(
+                if nota_sem_ie {
+                    "a nota nao tem a inscricao estadual do emitente (contribuinte exclusivo do IBS/CBS): so' a SVRS a                      autoriza (NT 2026.007 v1.11, C17-11, rejeicao 166); configure o cliente com sem_ie"
+                } else {
+                    "a nota tem a inscricao estadual do emitente e este cliente e' de emitente sem IE (SVRS): ela e' da                      SEFAZ da UF"
+                },
+                "IE",
+            ));
+        }
+        if c.chave.modelo == "55" && nota_sem_ie && matches!(c.chave.tp_emis, 6 | 7) {
+            return Err(ErroSefaz::novo(
+                "emitente sem inscricao estadual nao usa a SVC: so' a SVRS autoriza a nota dele (NT 2026.007 v1.11,                  C17-11, rejeicao 166)",
+                "tpEmis",
+            ));
+        }
+        if c.chave.modelo == "65" && nota_sem_ie && self.hoje().year() < 2033 {
+            return Err(ErroSefaz::novo(
+                "NFC-e sem a inscricao estadual do emitente: rejeicao 156 ate 2032 (NT 2026.007 v1.11, C17-42)",
+                "IE",
             ));
         }
         // a NFC-e nao e' autorizada pela SVC (rejeicao 783, MOC 7.00, Anexo I, grupo B)

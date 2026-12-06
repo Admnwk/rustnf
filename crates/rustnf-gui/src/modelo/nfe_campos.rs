@@ -270,11 +270,13 @@ pub enum CampoItem {
     DifalAliquota,
     /// DIFAL: adicional do Fundo de Combate a Pobreza da UF do cliente.
     DifalFcp,
+    /// Classificacao tributaria do IBS/CBS (emitente sem inscricao estadual).
+    ClassTrib,
 }
 
 impl CampoItem {
     /// Todos, na ordem da tela.
-    pub const TODOS: [CampoItem; 17] = [
+    pub const TODOS: [CampoItem; 18] = [
         Self::Codigo,
         Self::Descricao,
         Self::Unidade,
@@ -292,6 +294,7 @@ impl CampoItem {
         Self::PisCst,
         Self::DifalAliquota,
         Self::DifalFcp,
+        Self::ClassTrib,
     ];
 
     /// A dica do campo vazio.
@@ -310,6 +313,7 @@ impl CampoItem {
             Self::Cfop => "4 dígitos",
             Self::IcmsCodigo => "Ex.: 102 ou 00",
             Self::PisCst => "Ex.: 49",
+            Self::ClassTrib => "000001",
         }
     }
 
@@ -334,6 +338,7 @@ impl CampoItem {
             Self::PisCst => i.pis_cst.clone().unwrap_or_default(),
             Self::DifalAliquota => i.difal_aliquota.clone(),
             Self::DifalFcp => i.difal_fcp.clone(),
+            Self::ClassTrib => i.class_trib.clone(),
         }
     }
 
@@ -404,6 +409,10 @@ impl CampoItem {
             Self::Cfop => manual(&mut i.cfop, 4),
             Self::IcmsCodigo => manual(&mut i.icms_codigo, 3),
             Self::PisCst => manual(&mut i.pis_cst, 2),
+            Self::ClassTrib => {
+                i.class_trib = so_digitos(texto, 6);
+                i.class_trib.clone()
+            }
         }
     }
 }

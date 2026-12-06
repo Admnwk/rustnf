@@ -109,10 +109,18 @@ impl NovaNfe {
             None => "CFOP: depende do cliente (passo 1)".to_string(),
         };
         let tipo = if matches!(crt, 1 | 4) { "CSOSN" } else { "CST" };
-        let icms = item.icms_codigo_efetivo(crt).map_or_else(
-            || "ICMS: veja os detalhes".to_string(),
-            |c| format!("{tipo} {c}"),
-        );
+        let icms = if self.ctx.sem_ie {
+            // emitente sem inscricao estadual: sem ICMS, com IBS/CBS
+            item.class_trib_efetiva().map_or_else(
+                || "sem ICMS · IBS/CBS: veja os detalhes".to_string(),
+                |c| format!("sem ICMS · IBS/CBS {c}"),
+            )
+        } else {
+            item.icms_codigo_efetivo(crt).map_or_else(
+                || "ICMS: veja os detalhes".to_string(),
+                |c| format!("{tipo} {c}"),
+            )
+        };
         let pis = item
             .pis_cst
             .clone()
@@ -533,14 +541,34 @@ impl NovaNfe {
             .child(div().text_sm().font_semibold().child("Detalhes fiscais"))
             .child(div().text_xs().text_color(tema_muted).child(
                 "O programa escolheu pelas suas respostas (tabela de CFOP do Portal da NF-e; MOC 7.00, Anexo I). Quem sabe pode trocar: o que você digitar aqui vale no lugar da tabela e não é mudado sozinho.",
-            ))
-            .child(
+            ));
+        let sem_ie = self.ctx.sem_ie;
+        if sem_ie {
+            col = col
+                .child(div().text_xs().text_color(tema_muted).child(
+                    "Sua empresa está sem inscrição estadual nas Configurações (seção NF-e): ela é contribuinte só do IBS e da CBS. A nota sai sem ICMS e com o IBS/CBS de cada produto, calculado pelo programa (NT 2026.007). Se a empresa tem inscrição, digite-a nas Configurações.",
+                ))
+                .child(
+                    v_form().columns(2).child(
+                        campo(
+                            "Classificação do IBS/CBS (cClassTrib)",
+                            false,
+                            Some("Vazio = 000001, tributação integral. Outra classificação: pergunte ao seu contador.".into()),
+                            None,
+                            self.texto_do_item(i, CampoItem::ClassTrib),
+                        )
+                        .col_span(1),
+                    ),
+                );
+        } else {
+            col = col.child(
                 v_flex()
                     .gap_1p5()
                     .child(div().text_sm().child("Como o ICMS se comporta"))
                     .child(icms),
             );
-        if icms_atual == Some(Icms::Tributado) && item.icms_codigo.is_none() {
+        }
+        if !sem_ie && icms_atual == Some(Icms::Tributado) && item.icms_codigo.is_none() {
             col = col.child(
                 v_form().columns(2).child(
                     campo(
@@ -554,7 +582,7 @@ impl NovaNfe {
                 ),
             );
         }
-        if icms_atual == Some(Icms::JaCobradoAntes) && item.icms_codigo.is_none() {
+        if !sem_ie && icms_atual == Some(Icms::JaCobradoAntes) && item.icms_codigo.is_none() {
             col = col
                 .child(div().text_xs().text_color(tema_muted).child(
                     "O ICMS já cobrado antes vem da nota de compra da mercadoria: digite a base, a alíquota e o valor retidos.",
@@ -585,6 +613,19 @@ impl NovaNfe {
                 ),
             );
         }
+        let codigo_icms = (!sem_ie).then(|| {
+            campo(
+                format!("{tipo} do ICMS"),
+                false,
+                Some(SharedString::from(match &tabela_icms {
+                    Some(t) => format!("A tabela escolheu {t}. Vazio = a da tabela."),
+                    None => "Vazio = o da tabela.".to_string(),
+                })),
+                None,
+                self.texto_do_item(i, CampoItem::IcmsCodigo),
+            )
+            .col_span(1)
+        });
         col = col
             .child(
                 v_flex()
@@ -613,19 +654,7 @@ impl NovaNfe {
                         )
                         .col_span(1),
                     )
-                    .child(
-                        campo(
-                            format!("{tipo} do ICMS"),
-                            false,
-                            Some(SharedString::from(match &tabela_icms {
-                                Some(t) => format!("A tabela escolheu {t}. Vazio = a da tabela."),
-                                None => "Vazio = o da tabela.".to_string(),
-                            })),
-                            None,
-                            self.texto_do_item(i, CampoItem::IcmsCodigo),
-                        )
-                        .col_span(1),
-                    )
+                    .children(codigo_icms)
                     .child(
                         campo(
                             "CST do PIS e da COFINS",
