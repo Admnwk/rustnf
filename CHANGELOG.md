@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.15.0 - 2026-12-06
 
 * **Data de previsão de entrega na NF-e (B10a `dPrevEntrega`).** O pedido ganha `previsao_entrega` (`AAAA-MM-DD`), que
   vai no `ide` logo depois do `dhSaiEnt`. Pelo Decreto 12.955/2026, art. 11, § 8, na redação do Decreto 13.194/2026,
