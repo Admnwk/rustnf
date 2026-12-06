@@ -146,8 +146,8 @@ impl Raiz {
                     .child(self.campo_nfe(
                         CampoNfe::Ie,
                         "Inscrição estadual",
-                        true,
-                        Some("Só dígitos. Obrigatória para emitir."),
+                        false,
+                        Some("Só dígitos. Vazio = a empresa não tem inscrição (contribuinte só do IBS/CBS): a NF-e sai sem ICMS."),
                         "nfe-ie",
                     ))
                     .child(self.campo_nfe(

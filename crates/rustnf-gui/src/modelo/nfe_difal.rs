@@ -46,7 +46,9 @@ pub fn exige_o_grupo(d: &DadosNfe, i: &ItemNfe, c: &ContextoNfe) -> bool {
     let Some(destino) = d.destino(c) else {
         return false;
     };
-    if destino != Destino::OutroEstado
+    // emitente sem inscricao estadual (NT 2026.007): a nota nao tem ICMS, nem o DIFAL
+    if c.sem_ie
+        || destino != Destino::OutroEstado
         || d.consumo != Some(Consumo::Final)
         || d.contribuinte != Some(Contribuinte::Nao)
         || c.crt == 1

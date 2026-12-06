@@ -65,7 +65,24 @@ pub(super) fn item_json(
     if desconto > 0 {
         m.insert("desconto".into(), json!(decimal(desconto)));
     }
-    m.insert("icms".into(), icms_json(i, base, c));
+    if c.sem_ie {
+        // contribuinte exclusivo do IBS/CBS (NT 2026.007): sem ICMS (N01-10) e com o grupo IBSCBS (UB12-11); o CST e' o
+        // comeco da classificacao
+        let class = i
+            .class_trib_efetiva()
+            .unwrap_or_else(|| i.class_trib.trim().to_string());
+        m.insert(
+            "ibscbs".into(),
+            json!({
+                "cst": class.get(..3).unwrap_or_default(),
+                "cclass_trib": class,
+                "vbc": decimal(base),
+                "data": c.hoje.format("%Y-%m-%d").to_string(),
+            }),
+        );
+    } else {
+        m.insert("icms".into(), icms_json(i, base, c));
+    }
     let (pis, cofins) = pis_cofins_json(i, base, c, regime);
     m.insert("pis".into(), pis);
     m.insert("cofins".into(), cofins);

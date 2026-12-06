@@ -1,5 +1,13 @@
 # Changelog
 
+## Próxima versão
+
+* **Emitente sem inscrição estadual na Nova NF-e da janela.** Com a inscrição estadual vazia em Configurações (seção
+  NF-e), o assistente monta cada produto sem ICMS e com o grupo IBS/CBS (classificação `000001`, tributação integral,
+  trocável nos detalhes fiscais do produto), deixa de perguntar o ICMS e o DIFAL e explica o porquê. O campo da inscrição
+  deixa de ser obrigatório na tela e a mensagem de erro não manda mais escrever ISENTO para quem não tem inscrição. Na
+  0.15.0 a biblioteca já aceitava esse emitente, mas a janela montava o ICMS em todo produto (rejeição 161).
+
 ## 0.15.0 - 2026-12-06
 
 * **Data de previsão de entrega na NF-e (B10a `dPrevEntrega`).** O pedido ganha `previsao_entrega` (`AAAA-MM-DD`), que
