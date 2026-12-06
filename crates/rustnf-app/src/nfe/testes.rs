@@ -368,3 +368,13 @@ async fn aviso_da_montagem_volta_junto_e_nao_impede_a_nota() {
     );
     assert_eq!(e.para_json()["avisos"][0]["codigo"], "pis_cofins_regime");
 }
+
+/// Sem `[nfe].ie` o emitente e' contribuinte exclusivo do IBS/CBS (NT 2026.007): o cliente da SEFAZ vai a SVRS.
+#[test]
+fn sem_ie_na_configuracao_liga_o_cliente_da_svrs() {
+    let pasta = PastaTemporaria::nova("nfe-sem-ie-cliente");
+    let mut c = config(&pasta);
+    assert!(!super::config_sefaz(&c).unwrap().sem_ie);
+    c.nfe.ie = String::new();
+    assert!(super::config_sefaz(&c).unwrap().sem_ie);
+}
