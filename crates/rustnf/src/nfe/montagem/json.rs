@@ -294,6 +294,9 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                         if o.get("tp_nf_credito").is_none() {
                             e.tp_nf_credito = s_(v, "tp_nf_credito");
                         }
+                        if o.get("tp_nf_debito").is_none() {
+                            e.tp_nf_debito = s_(v, "tp_nf_debito");
+                        }
                         // Simples sem regime regular: a tabela da NT 2026.005 (secao 2.3) manda nao informar o gIBSCBS
                         e.sem_g_ibscbs = sem_g_ibscbs;
                         ibscbs_do_item(&e)

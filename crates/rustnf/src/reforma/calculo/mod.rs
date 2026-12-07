@@ -157,6 +157,15 @@ fn p4(s: &str, campo: &str) -> Resultado<i64> {
 }
 
 /// pEfet = p x (1 - red/100), 4 casas (p e red em x10000).
+/// `competApur` no formato AAAA-MM do XSD (TCompetApur), mes de 01 a 12.
+fn compet_valida(comp: &str) -> bool {
+    comp.len() == 7
+        && comp.as_bytes()[4] == b'-'
+        && comp[..4].bytes().all(|b| b.is_ascii_digit())
+        && comp[5..].bytes().all(|b| b.is_ascii_digit())
+        && (1..=12).contains(&comp[5..].parse::<u32>().unwrap_or(0))
+}
+
 fn efetiva(p: i64, red: i64) -> i64 {
     div_arred(p as i128 * (1_000_000 - red as i128), 1_000_000) as i64
 }
@@ -280,7 +289,14 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
         .tp_nf_credito
         .as_deref()
         .map(|x| format!("{:0>2}", x.trim()));
+    // debito 09 (retorno por recusa parcial, NT 2025.002 v1.60): excecao 2 da UB18-10, UB37-10 e UB56-20; so' existe
+    // no schema PL_010i, que a montagem confere pela data
+    let deb09 = e
+        .tp_nf_debito
+        .as_deref()
+        .is_some_and(|d| format!("{:0>2}", d.trim()) == "09");
     let exc2 = fin.is_some_and(|x| x.parse::<i64>().ok() == Some(4))
+        || deb09
         || cred
             .as_deref()
             .is_some_and(|c| TP_NF_CREDITO_SEM_ALIQ_DA_LEI.contains(&c));
@@ -575,13 +591,21 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                     "UB13-45/1132",
                 ));
             };
-            raiz.push(g(
-                "gTransfCred",
-                vec![
-                    f("vIBS", fmt2(c2(&t.ibs, "vIBS")?)),
-                    f("vCBS", fmt2(c2(&t.cbs, "vCBS")?)),
-                ],
-            ));
+            // UB106a (NT 2025.002 v1.60): competApur abre o grupo e e' obrigatorio no schema PL_010i; antes dele o
+            // schema nao o conhece. Quem decide pela data e' a montagem (`vigencia_pl010i`).
+            let mut filhos = Vec::new();
+            if !t.compet_apur.is_empty() {
+                if !compet_valida(&t.compet_apur) {
+                    return Err(ErroReforma::novo(
+                        "competApur da transferencia de credito invalida (AAAA-MM)",
+                        "competApur",
+                    ));
+                }
+                filhos.push(f("competApur", t.compet_apur.clone()));
+            }
+            filhos.push(f("vIBS", fmt2(c2(&t.ibs, "vIBS")?)));
+            filhos.push(f("vCBS", fmt2(c2(&t.cbs, "vCBS")?)));
+            raiz.push(g("gTransfCred", filhos));
         }
         Some(_) => {
             let Some(a) = &e.ajuste_compet else {
@@ -594,12 +618,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 ));
             };
             let comp = a.compet_apur.as_str();
-            let ok = comp.len() == 7
-                && comp.as_bytes()[4] == b'-'
-                && comp[..4].bytes().all(|b| b.is_ascii_digit())
-                && comp[5..].bytes().all(|b| b.is_ascii_digit())
-                && (1..=12).contains(&comp[5..].parse::<u32>().unwrap_or(0));
-            if !ok {
+            if !compet_valida(comp) {
                 return Err(ErroReforma::novo(
                     "competApur do ajuste invalida (AAAA-MM)",
                     "competApur",

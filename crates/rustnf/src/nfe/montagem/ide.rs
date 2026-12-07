@@ -149,8 +149,9 @@ pub(crate) fn ide(x: &mut X, n: &Nota, chave: &str, uf: &str) -> Res<()> {
     Ok(())
 }
 
-/// Dominio do `tpNFDebito` (XSD `TTpNFDebito`) e do `tpNFCredito` (`TTpNFCredito`).
-pub(crate) const TP_NF_DEBITO: [&str; 8] = ["01", "02", "03", "04", "05", "06", "07", "08"];
+/// Dominio do `tpNFDebito` (XSD `TTpNFDebito`; o 09 so' no PL_010i, ver [`debito_v160`]) e do `tpNFCredito`
+/// (`TTpNFCredito`).
+pub(crate) const TP_NF_DEBITO: [&str; 9] = ["01", "02", "03", "04", "05", "06", "07", "08", "09"];
 pub(crate) const TP_NF_CREDITO: [&str; 6] = ["01", "02", "03", "04", "05", "06"];
 
 /// (`tpNFDebito`, `tpNFCredito`) com 2 digitos, conferidos contra o `finNFe` (B25.1-10 e -20, B25.2-10 e -20).
@@ -381,6 +382,49 @@ pub(crate) fn finalidade(n: &Nota, ano: i32) -> Res<()> {
     Ok(())
 }
 
+/// `tpNFDebito` pela data do `dhEmi` (fuso da UF), NT 2025.002 v1.60: o 09 (retorno por recusa parcial na entrega,
+/// emitido pelo destinatario) so' existe no schema PL_010i (antes, rejeicao 225); o 03 e o 08 ficam bloqueados a
+/// partir do 1o lote de regras da v1.60 (B25.1-30, rejeicao 1289).
+pub(crate) fn debito_v160(n: &Nota, dia: NaiveDate) -> Res<()> {
+    let (deb, _) = tipos(n)?;
+    let amb = if n.tp_amb == 1 {
+        "producao"
+    } else {
+        "homologacao"
+    };
+    match deb.as_deref() {
+        Some("09") => {
+            let inicio = vigencia("pl_010i", n.tp_amb);
+            if dia < inicio {
+                return Err(erro_r(
+                    format!(
+                        "tpNFDebito 09 (retorno por recusa parcial na entrega) so' existe no schema da SEFAZ a partir \
+                         de {} ({amb}; NT 2025.002 v1.60, pacote PL_010i): antes disso e' a rejeicao 225",
+                        inicio.format("%d/%m/%Y")
+                    ),
+                    "tpNFDebito",
+                    "225",
+                ));
+            }
+        }
+        Some(d @ ("03" | "08")) => {
+            let inicio = vigencia("nt2025_002.v1_60", n.tp_amb);
+            if dia >= inicio {
+                return Err(erro_r(
+                    format!(
+                        "tpNFDebito {d} bloqueado a partir de {} ({amb}) -- NT 2025.002 v1.60 B25.1-30",
+                        inicio.format("%d/%m/%Y")
+                    ),
+                    "tpNFDebito",
+                    "1289",
+                ));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// B25-80 (1001): na nota de credito ou de debito (e no recebimento do pagamento da compra governamental) os grupos
 /// de tributo classico que o item PODE levar; `None` = sem restricao. Segue as excecoes 1 a 4 da regra (NT 2025.002 e
 /// NT 2026.008).
@@ -390,8 +434,10 @@ pub(crate) fn classicos_permitidos(n: &Nota, ano: i32) -> Res<Option<Vec<&'stati
     }
     let (deb, cred) = tipos(n)?;
     let (deb, cred) = (deb.as_deref(), cred.as_deref());
-    if matches!(cred, Some("03") | Some("04") | Some("06")) || deb == Some("07") {
-        return Ok(None); // excecao 1
+    if matches!(cred, Some("03") | Some("04") | Some("06"))
+        || matches!(deb, Some("07") | Some("09"))
+    {
+        return Ok(None); // excecao 1 (o debito 09 entra na v1.60)
     }
     if deb == Some("06") {
         let mut v = vec!["IPI", "ICMSPrevistoPagtoAntecip"]; // excecoes 3 e 4

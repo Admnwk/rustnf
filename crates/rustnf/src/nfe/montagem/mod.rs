@@ -99,7 +99,7 @@ pub(crate) use formato::{dh, esc, filtrar, uf_sigla, Dec};
 use formato::{documento, erro, erro_r};
 use ide::{finalidade, ide};
 use item::det;
-use partes::{dest, emit, local, regime_sn, vigencia_pl010h};
+use partes::{dest, emit, local, regime_sn, vigencia_pl010h, vigencia_pl010i};
 use total::{inf_adic, pag, resp_tec, total, Ac};
 use transp::transp;
 
@@ -265,6 +265,8 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
     ));
     let regime = regime_sn(n)?;
     vigencia_pl010h(n, emissao_uf.date_naive())?;
+    vigencia_pl010i(n, emissao_uf.date_naive())?;
+    ide::debito_v160(n, emissao_uf.date_naive())?;
     finalidade(n, emissao_uf.year())?;
     if com_total {
         // I08-140, I08-141 e I08-144 (327, 1179 e 328): CFOP x finalidade pela Tabela de CFOP (o `conferir` as lista a parte)
@@ -329,6 +331,8 @@ mod testes {
     fn as_chaves_de_vigencia_existem() {
         for chave in [
             "pl_010h",
+            "pl_010i",
+            "nt2025_002.v1_60",
             "nt2026_008.nb01_30",
             "nt2025_002.v1_53",
             "nt2025_002.vc02_14",
