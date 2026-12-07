@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.16.0 - 2026-12-07
 
 * **NF-e: NT 2025.002 v1.60 e pacote de esquemas PL_010i** (produção em 14/12/2026, homologação até 07/12/2026). A
   data que decide é a do `dhEmi` no fuso da UF, no ambiente da nota.
@@ -17,6 +17,10 @@
   * **Cancelamento de evento (110001):** a lista de eventos canceláveis passa a incluir também os tipos novos do
     pacote PL_010i (112124, 112160, 211122, 211158, 211170, 211190, 412150 e 412154). Nenhum tipo antigo é recusado
     aqui; a NT 2026.011 não diz quando a SEFAZ troca a lista.
+  * Biblioteca: `reforma::calculo::EntradaItem.transf_cred` passa de `Option<ParTxt>` a `Option<AjusteCompet>`
+    (`compet_apur` vazio = sem o `competApur`). Quem monta o item campo a campo troca o tipo.
+* **Dependências:** `serde_json` 1.0.157, com a correção dos avisos RUSTSEC-2026-0649 (`RawValue` lido de um mapa
+  sem validar o JSON) e RUSTSEC-2026-0650 (estouro de pilha ao ler `Value` de entrada não confiável).
 
 ## 0.15.1 - 2026-12-06
 
