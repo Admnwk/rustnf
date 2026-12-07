@@ -42,14 +42,24 @@ fn aceito_na_devolucao(it: &Item, c: &str, fin_nfe: i64) -> bool {
         || ((c == "5949" || c == "6949") && digitos(&it.ncm) == NCM_GAS_NATURAL)
 }
 
-/// As rejeicoes 327, 1179 e 328 da nota, por item; vazio fora do modelo 55.
+/// `tpNFDebito` com 2 digitos na nota de debito (`finNFe` 6); vazio fora dela ou sem o campo.
+fn tipo_debito(n: &Nota) -> String {
+    match (&n.tp_nf_debito, n.fin_nfe) {
+        (Some(d), 6) if !d.trim().is_empty() => format!("{:0>2}", d.trim()),
+        _ => String::new(),
+    }
+}
+
+/// As rejeicoes 327, 1179 e 328 da nota, por item; vazio fora do modelo 55. O debito 09 (retorno por recusa parcial,
+/// NT 2025.002 v1.60) entra no I08-140 e no I08-141; com isso fica fora do I08-144 (a excecao 2 dele).
 pub(crate) fn regras(n: &Nota) -> Vec<Rej> {
     let mut out = Vec::new();
     if n.modelo != 55 {
         return out;
     }
     let cred = tipo_credito(n);
-    let devolve = n.fin_nfe == 4 || cred == "03" || cred == "06";
+    let deb = tipo_debito(n);
+    let devolve = n.fin_nfe == 4 || cred == "03" || cred == "06" || deb == "09";
     for (i, it) in n.itens.iter().enumerate() {
         let (k, c) = (i + 1, digitos(&it.cfop));
         let e_dev = cfop::e_devolucao(&c);

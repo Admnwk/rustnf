@@ -130,7 +130,8 @@ pub struct EntradaItem {
     pub deduz_cred_pres: bool,
     pub estorno: Option<ParTxt>,
     pub mono: Option<Mono>,
-    pub transf_cred: Option<ParTxt>,
+    /// gTransfCred (CST 800); `compet_apur` vazio = sem o `competApur` (UB106a, obrigatorio no PL_010i).
+    pub transf_cred: Option<AjusteCompet>,
     pub ajuste_compet: Option<AjusteCompet>,
     pub cred_pres_zfm: Option<CredPresZfm>,
     pub ind_doacao: bool,
@@ -220,6 +221,15 @@ fn trib_mono(v: Option<&Value>) -> Option<MonoTrib> {
 fn par(v: Option<&Value>) -> Option<ParTxt> {
     let v = v.filter(|x| x.is_object())?;
     Some(ParTxt {
+        ibs: os(v, "ibs").unwrap_or_default(),
+        cbs: os(v, "cbs").unwrap_or_default(),
+    })
+}
+
+fn compet(v: Option<&Value>) -> Option<AjusteCompet> {
+    let v = v.filter(|x| x.is_object())?;
+    Some(AjusteCompet {
+        compet_apur: os(v, "compet_apur").unwrap_or_default(),
         ibs: os(v, "ibs").unwrap_or_default(),
         cbs: os(v, "cbs").unwrap_or_default(),
     })
@@ -329,15 +339,8 @@ impl EntradaItem {
                 ibs: trib_mono(m.get("ibs")),
                 cbs: trib_mono(m.get("cbs")),
             }),
-            transf_cred: par(v.get("transf_cred")),
-            ajuste_compet: v
-                .get("ajuste_compet")
-                .filter(|x| x.is_object())
-                .map(|a| AjusteCompet {
-                    compet_apur: os(a, "compet_apur").unwrap_or_default(),
-                    ibs: os(a, "ibs").unwrap_or_default(),
-                    cbs: os(a, "cbs").unwrap_or_default(),
-                }),
+            transf_cred: compet(v.get("transf_cred")),
+            ajuste_compet: compet(v.get("ajuste_compet")),
             cred_pres_zfm: v
                 .get("cred_pres_zfm")
                 .filter(|x| x.is_object())

@@ -1,5 +1,23 @@
 # Changelog
 
+## Próxima versão
+
+* **NF-e: NT 2025.002 v1.60 e pacote de esquemas PL_010i** (produção em 14/12/2026, homologação até 07/12/2026). A
+  data que decide é a do `dhEmi` no fuso da UF, no ambiente da nota.
+  * **`competApur` na transferência de crédito (CST 800).** O esquema novo abre o `gTransfCred` com o `competApur`
+    (AAAA-MM), obrigatório. O pedido ganha `itens[].ibscbs.transf_cred.compet_apur`. A partir da vigência a montagem
+    recusa a nota sem ele; antes dela recusa a nota com ele, porque o esquema antigo não o conhece (nos dois casos
+    seria a rejeição 225).
+  * **Nota de débito do tipo 09 (retorno por recusa parcial na entrega, emitida pelo destinatário).** Aceita a partir
+    da vigência do PL_010i. Ela só aceita CFOP de devolução (I08-140, rejeição 327; I08-141 para o MEI), entra na
+    exceção 1 da B25-80 (grupos de tributo clássico) e na exceção 2 da UB18-10, UB37-10 e UB56-20 (alíquota da lei).
+  * **Nota de débito dos tipos 03 e 08 bloqueada** (B25.1-30, rejeição 1289) a partir da vigência.
+  * **Eventos 212110 e 212120:** a partir da vigência o `descEvento` vai no plural ("em Operações de Sucessão"), como
+    o esquema novo exige.
+  * **Cancelamento de evento (110001):** a lista de eventos canceláveis passa a incluir também os tipos novos do
+    pacote PL_010i (112124, 112160, 211122, 211158, 211170, 211190, 412150 e 412154). Nenhum tipo antigo é recusado
+    aqui; a NT 2026.011 não diz quando a SEFAZ troca a lista.
+
 ## 0.15.1 - 2026-12-06
 
 * **Emitente sem inscrição estadual na Nova NF-e da janela.** Com a inscrição estadual vazia em Configurações (seção

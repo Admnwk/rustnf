@@ -155,12 +155,28 @@ pub const EVENTOS: &[TipoRtc] = &[
     ),
 ];
 
-/// `tpEventoAut` aceitos pelo `110001`: o enumerado do `e110001_v1.00.xsd` do pacote 010h v1.03.
+/// `tpEventoAut` aceitos pelo `110001`: o enumerado do `e110001_v1.00.xsd` do pacote 010h v1.03 somado ao do pacote
+/// PL_010i v1.02 (NT 2025.002 v1.60 e NT 2026.011 v1.00), que tira da lista os eventos "nao passiveis de cancelamento"
+/// e poe os novos. A data em que a SEFAZ troca o enumerado nao esta na NT (o lote 2 da NT 2026.011 e' de 05/04/2027):
+/// aqui nao se recusa nenhum dos dois, e quem decide e' a SEFAZ.
 pub const CANCELAVEIS: &[&str] = &[
-    "110300", "112110", "112120", "112130", "112140", "112150", "211110", "211120", "211124",
-    "211128", "211130", "211140", "211150", "212110", "212120", "412120", "412130", "412140",
-    "420110", "420120", "420130", "420140", "420150", "420160", "420170",
+    "110300", "112110", "112120", "112124", "112130", "112140", "112150", "112160", "211110",
+    "211120", "211122", "211124", "211128", "211130", "211140", "211150", "211158", "211170",
+    "211190", "212110", "212120", "412120", "412130", "412140", "412150", "412154", "420110",
+    "420120", "420130", "420140", "420150", "420160", "420170",
 ];
+
+/// `descEvento` no dia do evento: o enumerado do 212110 e do 212120 passa a "Operacoes de Sucessao" (plural) no
+/// pacote PL_010i (NT 2025.002 v1.60; `e212110_v1.00.xsd`); antes dele, "Operacao" (pacote da v1.40).
+fn descricao_no_dia(tipo: &TipoRtc, dia: NaiveDate, ambiente: Ambiente) -> String {
+    let novo = crate::nfe::vigencias::inicio("pl_010i", ambiente).is_some_and(|i| dia >= i);
+    if novo && matches!(tipo.tipo, "212110" | "212120") {
+        tipo.descricao
+            .replace("em Operação de Sucessão", "em Operações de Sucessão")
+    } else {
+        tipo.descricao.to_string()
+    }
+}
 
 /// O tipo de evento de apuracao, se `tipo` e' um.
 #[must_use]
@@ -687,9 +703,11 @@ pub fn evento_rtc(e: &EventoRtc<'_>) -> Result<Montado, ErroSefaz> {
     }
     let orgao_autor = c_orgao_autor(e, &c, e_emitente)?;
     let va = texto_curto(e.ver_aplic, "verAplic", 20)?;
+    let dia = NaiveDate::parse_from_str(dh(&e.quando, c.uf).get(..10).unwrap_or(""), "%Y-%m-%d")
+        .unwrap_or_else(|_| e.quando.date_naive());
     let cab = format!(
         "<descEvento>{}</descEvento><cOrgaoAutor>{orgao_autor}</cOrgaoAutor>",
-        tipo.descricao
+        descricao_no_dia(tipo, dia, e.ambiente)
     );
     let det = if cancelamento {
         detalhe_do_cancelamento(e, &cab, &va)?

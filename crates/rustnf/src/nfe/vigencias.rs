@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 16] = [
+const TABELA: [Vigencia; 18] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -154,6 +154,22 @@ const TABELA: [Vigencia; 16] = [
         "pacote de esquemas PL_010h (campos do Simples Nacional na NF-e e valor liquido do produto); producao adiada de          16/11 para 14/12/2026 pela NT 2026.005 v1.01 (Portal Nacional da NF-e, 02/12/2026)",
         d(2026, 12, 14),
         Some(d(2026, 10, 26)),
+    ),
+    v(
+        "pl_010i",
+        "NT 2025.002 v1.60",
+        "pacote de esquemas PL_010i: competApur obrigatorio no gTransfCred (UB106a), tpNFDebito 09 e campos novos \
+         opcionais; homologacao ate 07/12/2026",
+        d(2026, 12, 14),
+        Some(d(2026, 12, 7)),
+    ),
+    v(
+        "nt2025_002.v1_60",
+        "NT 2025.002 v1.60",
+        "regras do 1o lote da v1.60: B25.1-30 (tpNFDebito 03 e 08 bloqueados, rejeicao 1289), B25-80 e I08-144 com o \
+         tpNFDebito 09; homologacao ate 07/12/2026",
+        d(2026, 12, 14),
+        Some(d(2026, 12, 7)),
     ),
     v(
         "nt2026_008.nb01_30",

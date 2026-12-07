@@ -278,7 +278,10 @@ const IBSCBS: &[Campo] = &[
     folha("deduz_cred_pres"),
     obj("estorno", PAR),
     obj("mono", &[obj("ibs", MONO_TRIB), obj("cbs", MONO_TRIB)]),
-    obj("transf_cred", PAR),
+    obj(
+        "transf_cred",
+        &[folha("compet_apur"), folha("ibs"), folha("cbs")],
+    ),
     obj(
         "ajuste_compet",
         &[folha("compet_apur"), folha("ibs"), folha("cbs")],

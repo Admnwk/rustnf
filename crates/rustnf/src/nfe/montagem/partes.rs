@@ -375,6 +375,55 @@ pub(crate) fn vigencia_pl010h(n: &Nota, dia: NaiveDate) -> Res<()> {
     Ok(())
 }
 
+/// PL_010i (NT 2025.002 v1.60, UB106a): o `competApur` abre o `gTransfCred` e passa a ser obrigatorio; antes da
+/// vigencia o schema nao o conhece. Os dois lados sao a rejeicao 225 (falha de schema). A data e' a do `dhEmi` no fuso
+/// da UF.
+pub(crate) fn vigencia_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
+    let inicio = vigencia("pl_010i", n.tp_amb);
+    let amb = if n.tp_amb == 1 {
+        "producao"
+    } else {
+        "homologacao"
+    };
+    for (i, it) in n.itens.iter().enumerate() {
+        let Some(b) = it
+            .ibscbs
+            .as_ref()
+            .filter(|b| b.grupo == Some("gTransfCred"))
+        else {
+            continue;
+        };
+        let tem = b
+            .tags()
+            .iter()
+            .any(|(c, _)| c.ends_with("gTransfCred/competApur"));
+        let k = format!("item {}: ", i + 1);
+        if dia >= inicio && !tem {
+            return Err(erro_r(
+                format!(
+                    "{k}a transferencia de credito (CST 800) exige o competApur (AAAA-MM, em transf_cred.compet_apur) a \
+                     partir de {} ({amb}; NT 2025.002 v1.60, pacote PL_010i): sem ele e' a rejeicao 225 (falha de schema)",
+                    inicio.format("%d/%m/%Y")
+                ),
+                "competApur",
+                "225",
+            ));
+        }
+        if dia < inicio && tem {
+            return Err(erro_r(
+                format!(
+                    "{k}competApur no gTransfCred so' existe no schema da SEFAZ a partir de {} ({amb}; NT 2025.002 \
+                     v1.60, pacote PL_010i): antes disso e' a rejeicao 225 (falha de schema)",
+                    inicio.format("%d/%m/%Y")
+                ),
+                "competApur",
+                "225",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// O item conferido contra o regime do emitente (NT 2026.005): `cAtivSN`, MEI sem IBSCBS, o `gIBSCBS` onde a tabela
 /// manda nao informar, o `gCBS` zerado e o `gTribSN` que o regime leva.
 pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> Res<()> {

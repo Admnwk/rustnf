@@ -511,6 +511,7 @@ a tabela e' publicada a parte.
 
 | campo | o que e' |
 |---|---|
+| `itens[].ibscbs.transf_cred.compet_apur` | Competencia de apuracao (AAAA-MM). Obrigatoria a partir de 14/12/2026 (homologacao 07/12/2026), quando entra o pacote de esquemas PL_010i da NT 2025.002 v1.60; antes disso o esquema nao a aceita. |
 | `itens[].ibscbs.transf_cred.ibs` | Valor do IBS transferido. |
 | `itens[].ibscbs.transf_cred.cbs` | Valor da CBS transferida. |
 
