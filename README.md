@@ -21,8 +21,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.17
+## Novidades da 0.18 e da 0.17
 
+* **0.18.0: o restante da NT 2025.002 v1.60 na NF-e.** A partir de 14/12/2026 (homologação desde 07/12/2026), a nota
+  complementar, a nota de crédito 01 e a nota de débito 04 deixam de ser presas à alíquota do IBS e da CBS fixada em
+  lei; a 0.17 e as anteriores recusavam essas notas. Em homologação, 2026 aceita também a alíquota de 2027. De 2027 em
+  diante, a nota sem PIS e COFINS é aceita, e a CBS monofásica pode sair ad valorem na nota que referencia NF-e de
+  antes de 2027. Quem usa a biblioteca: `reforma::calculo::EntradaItem` ganhou três campos.
 * **0.17.1: NFS-e em produção no leiaute da NT 004.** A NT 009 entra em produção em endpoints novos, que ainda não
   foram publicados; os endpoints atuais seguem recebendo o leiaute da NT 004. Desde 07/12/2026 a 0.17.0 e as anteriores
   montavam, em produção, a DPS da NT 009. Atualize; na linha de comando da 0.17.0, `"leiaute": "producao"` na DPS em
@@ -53,7 +58,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (janela e SVRS na 0.15.1) |
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
-| NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1 |
+| NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0 |
 | NF-e: NT 2026.010 v1.00 | DANFE com o leiaute da Reforma Tributária | 01/12/2026 | pela data |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |

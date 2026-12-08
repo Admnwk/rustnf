@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.18.0 - 2026-12-08
 
 * **NF-e: o restante da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).
   * **Sem PIS e COFINS a partir de 2027.** A nota emitida de 2027 em diante não precisa mais dos grupos de PIS e
