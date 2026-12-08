@@ -32,6 +32,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   `rustnf nfe conferir --previsao` lista as datas em que a nota passa a ser recusada. O resultado em JSON do envio e da
   consulta (linha de comando, API HTTP e MCP) traz a `orientacao` quando a nota não é autorizada.
 
+![Caixa: a SEFAZ recusou a venda e o guia mostra o que houve, o que fazer, onde corrigir e a fonte](docs/imagens/telas/09_caixa_recusa_guia.png)
+
 Das versões de dezembro: as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
 pela data do PL_010h (0.15.0) e o pacote do mês para o contador (0.13.0). Tudo em [CHANGELOG.md](CHANGELOG.md).
