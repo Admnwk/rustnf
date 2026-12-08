@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.16.1 - 2026-12-08
 
 * **NF-e: regras da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).
   * **Pagamento e troco contra o `vNFTot`** (YA03-10/865, YA03-20/866, YA09-10/869). Quando a nota leva o `vNFTot`
