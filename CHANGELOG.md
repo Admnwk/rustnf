@@ -1,5 +1,20 @@
 # Changelog
 
+## Próxima versão
+
+* **NF-e: regras da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).
+  * **Pagamento e troco contra o `vNFTot`** (YA03-10/865, YA03-20/866, YA09-10/869). Quando a nota leva o `vNFTot`
+    (total com IBS/CBS/IS), a conferência mede o pagamento e o troco contra ele, não mais contra o `vNF`. Em 2026 os
+    dois valem o mesmo; a partir de 2027 o troco calculado pelo `vNF` seria a rejeição 869.
+  * **Sem folga de um centavo.** O `conferir` aceitava 1 centavo de diferença no troco e no pagamento a mais; agora a
+    conta é exata, como na SEFAZ.
+  * **NFC-e com pagamento menor que o total** (865) entra no `conferir`, fora as notas com meio de pagamento 90 (sem
+    pagamento) ou 91 (pagamento posterior).
+  * **Compra governamental:** a regra BB02-10 (rejeição 1008, alíquota dos outros entes zerada de 2027 em diante)
+    saiu da NT; a montagem não recusa mais por ela.
+  * **Perda em estoque (débito 07)** aceita também o cClassTrib 410029 (operação só com ICMS, sem estorno de
+    crédito) a partir da vigência (UB14-70). A UB116-20 passa a exigir o estorno de crédito só pelo cClassTrib.
+
 ## 0.16.0 - 2026-12-07
 
 * **NF-e: NT 2025.002 v1.60 e pacote de esquemas PL_010i** (produção em 14/12/2026, homologação até 07/12/2026). A

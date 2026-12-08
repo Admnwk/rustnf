@@ -15,9 +15,6 @@ use super::ide::tipos;
 use super::modelo::*;
 use super::*;
 
-/// Tolerancia de 0,01 (em centavos) que o MOC admite nas contas da nota.
-pub(crate) const TOL: i128 = 1;
-
 pub(crate) fn c(v: Dec) -> i128 {
     v.arred(2).m
 }
@@ -62,7 +59,9 @@ pub fn conferir(n: &Nota) -> Vec<String> {
                 &m.totais["vNF"],
             )));
             out.extend(grupo_bb(n, &m.chave));
-            Dec::parse(&m.totais["vNF"], "vNF").map(c).unwrap_or(0)
+            // NT 2025.002 v1.60 YA03-10/YA03-20/YA09-10: contra o vNFTot quando a nota o leva (o vNF saiu das tres).
+            let v = m.totais.get("vNFTot").unwrap_or(&m.totais["vNF"]);
+            Dec::parse(v, "vNFTot").map(c).unwrap_or(0)
         }
         Err(e) => {
             out.push(format!("entrada: {e}"));
@@ -75,11 +74,20 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     }
     let troco = dec(&n.troco, "vTroco").map(c).unwrap_or(0);
     let tpag = |pg: &Pagamento| format!("{:0>2}", pg.t_pag.trim());
+    // Exato no centavo: o MOC nao da folga.
     if n.fin_nfe == 1 || n.fin_nfe == 2 {
-        if troco.abs() < TOL && tot - vnf > TOL {
+        // 865 so' na NFC-e ("implementacao futura para modelo 55"); excecao 2: tPag 90 ou 91.
+        let sem_ou_posterior = n
+            .pagamentos
+            .iter()
+            .any(|pg| matches!(tpag(pg).as_str(), "90" | "91"));
+        if n.modelo == 65 && tot < vnf && !sem_ou_posterior {
+            out.push("865-Rejeicao: Total dos pagamentos menor que o total da nota".into());
+        }
+        if troco == 0 && tot > vnf {
             out.push("866-Rejeicao: Ausencia de troco quando o valor dos pagamentos informados for maior que o total da nota".into());
         }
-        if troco > TOL && (vnf - (tot - troco)).abs() > TOL {
+        if troco > 0 && vnf != tot - troco {
             out.push("869-Rejeicao: Valor do troco incorreto".into());
         }
     } else if n.fin_nfe == 4 && n.pagamentos.iter().any(|pg| tpag(pg) != "90") {
