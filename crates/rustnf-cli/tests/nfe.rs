@@ -251,6 +251,7 @@ fn conferir_com_previsao_lista_as_datas_de_mudanca_nos_dois_ambientes() {
         let d = m["dia"].as_str().unwrap();
         assert!(d > "2026-10-03" && d <= "2027-01-01", "{d}");
         assert!(m["novas"].is_array() && m["resolvidas"].is_array() && m["regras"].is_array());
+        assert!(m["parcial"].is_boolean(), "{m}");
     }
     assert!(lista.iter().any(|m| m["virada_do_ano"] == true));
     // sem --json: o "ok" e, depois, a linha da previsao

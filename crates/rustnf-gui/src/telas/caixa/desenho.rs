@@ -25,7 +25,9 @@ use crate::modelo::nfce_desfecho::{
     aviso_do_fechamento, frase_do_pendente, rotulo_do_pendente, DesfechoCaixa,
 };
 use crate::modelo::nfe_resultados::contagem;
-use crate::telas::pecas::{cabecalho, cartao, estado_vazio, faixa, selo_de, Negrito as _};
+use crate::telas::pecas::{
+    bloco_do_guia, cabecalho, cartao, estado_vazio, faixa, selo_de, Negrito as _,
+};
 
 fn dinheiro(c: i64) -> String {
     format!("R$ {}", centavos_para_dinheiro(c))
@@ -60,7 +62,10 @@ impl TelaCaixa {
                     .font_semibold()
                     .child(d.titulo()),
             )
-            .child(faixa(gravidade_do(d), d.texto(), cx).id("caixa-desfecho-texto"));
+            .child(faixa(gravidade_do(d), d.texto(), cx).id("caixa-desfecho-texto"))
+            .when_some(d.guia(), |c, g| {
+                c.child(bloco_do_guia(g, cx).id("caixa-desfecho-guia").px_3())
+            });
         if let DesfechoCaixa::Recusada { pendencias } = d {
             for (i, p) in pendencias.iter().skip(1).enumerate() {
                 col = col.child(

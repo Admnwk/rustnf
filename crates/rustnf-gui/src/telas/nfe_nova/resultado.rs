@@ -29,10 +29,11 @@ use crate::modelo::nfe_emissao::{
     depois_do_epec, por_que_nao_ha_epec, DesfechoNfeEmissao, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA,
     TEXTO_SEM_RESPOSTA,
 };
+use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_nova::{PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_resultados::contagem;
 use crate::telas::pecas::{
-    botao_de_perigo, cartao, cor_da, faixa, grupo, linha_de_resumo, Negrito as _,
+    bloco_do_guia, botao_de_perigo, cartao, cor_da, faixa, grupo, linha_de_resumo, Negrito as _,
 };
 
 impl NovaNfe {
@@ -70,6 +71,7 @@ impl NovaNfe {
                 cstat,
                 motivo,
                 o_que_fazer,
+                guia,
                 ..
             } => v_flex()
                 .gap_1()
@@ -83,7 +85,12 @@ impl NovaNfe {
                             .child(format!("Código {cstat}")),
                     )
                 })
-                .child(div().text_sm().child(o_que_fazer.clone()))
+                .when_some(guia.as_ref(), |d, g| {
+                    d.child(bloco_do_guia(g, cx).id("nfe-guia-da-rejeicao").pt_1())
+                })
+                .when(!o_que_fazer.is_empty(), |d| {
+                    d.child(div().text_sm().child(o_que_fazer.clone()))
+                })
                 .into_any_element(),
             DesfechoNfeEmissao::Recusada { pendencias } => {
                 let mut col = v_flex()
@@ -420,6 +427,20 @@ impl NovaNfe {
                 faixa(Gravidade::Aviso, "", cx).child(div().flex_1().min_w_0().child(lista)),
             );
         }
+        let previsao = self.conferencia.previsao.clone();
+        if !previsao.is_empty() {
+            let mut lista = v_flex().gap_1().id("nfe-previsao-da-conferencia").child(
+                div().font_semibold().child(format!(
+                    "Hoje a nota passa, mas uma regra que entra nos próximos {DIAS_DA_PREVISAO} dias vai recusá-la"
+                )),
+            );
+            for p in &previsao {
+                lista = lista.child(div().text_sm().child(p.clone()));
+            }
+            col = col.child(
+                faixa(Gravidade::Aviso, "", cx).child(div().flex_1().min_w_0().child(lista)),
+            );
+        }
         let cores = ambiente.cores();
         col = col.child(
             h_flex()
@@ -696,13 +717,17 @@ impl NovaNfe {
                     ))
                     .child(self.quadro_da_chave(chave, cx));
             }
-            DesfechoNfeEmissao::Denegada { motivo } => {
+            DesfechoNfeEmissao::Denegada { motivo, guia } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(IconName::CircleAlert, erro, "A SEFAZ negou o uso da nota".to_string(), cx))
                     .child(div().text_sm().child(motivo.clone()))
-                    .child(div().text_sm().child(
-                        "O número foi gasto e esta nota não vale. Fale com o seu contador sobre a situação do cliente ou do emitente na SEFAZ e emita outra nota depois.",
-                    ));
+                    // a orientacao do codigo diz de quem e' a irregularidade; sem ela, a frase geral
+                    .child(match guia {
+                        Some(g) => bloco_do_guia(g, cx).id("nfe-guia-da-denegacao").into_any_element(),
+                        None => div().text_sm().child(
+                            "O número foi gasto e esta nota não vale. Fale com o seu contador sobre a situação do cliente ou do emitente na SEFAZ e emita outra nota depois.",
+                        ).into_any_element(),
+                    });
             }
             DesfechoNfeEmissao::NumeroJaUsado { texto } => {
                 caixa = caixa

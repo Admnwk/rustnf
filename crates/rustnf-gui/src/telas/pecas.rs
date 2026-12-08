@@ -20,6 +20,7 @@ use rustnf_app::notas::Situacao;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::emissao::MensagemSefin;
 use crate::modelo::lista::rotulo_da_situacao;
+use crate::modelo::nfe_guia::GuiaSefaz;
 use crate::modelo::nfe_lista::rotulo_da_situacao as rotulo_da_situacao_nfe;
 use crate::modelo::previa::{PreviaIbsCbs, ValoresIbsCbs};
 
@@ -224,6 +225,37 @@ pub(super) fn faixa(gravidade: Gravidade, texto: impl Into<SharedString>, cx: &A
         // sem texto, quem chama poe o proprio corpo (que ocupa a largura toda)
         .when(!texto.is_empty(), |d| {
             d.child(div().flex_1().min_w_0().child(texto))
+        })
+}
+
+/// A orientacao da biblioteca para um retorno da SEFAZ: o que houve, o que fazer, onde e, pequena, a regra de onde
+/// vem. Sem moldura: vai dentro da faixa ou do desfecho que a mostra.
+pub(super) fn bloco_do_guia(g: &GuiaSefaz, cx: &App) -> Div {
+    let muted = cx.theme().muted_foreground;
+    let linha = |rotulo: &'static str, texto: &str| {
+        h_flex()
+            .gap_1()
+            .items_start()
+            .text_sm()
+            .child(div().font_semibold().flex_none().child(rotulo))
+            .child(div().flex_1().min_w_0().child(texto.to_string()))
+    };
+    v_flex()
+        .gap_1()
+        .when(!g.o_que_houve.is_empty(), |d| {
+            d.child(linha("O que houve:", &g.o_que_houve))
+        })
+        .when(!g.o_que_fazer.is_empty(), |d| {
+            d.child(linha("O que fazer:", &g.o_que_fazer))
+        })
+        .when(!g.onde.is_empty(), |d| d.child(linha("Onde:", &g.onde)))
+        .when(!g.regra.is_empty(), |d| {
+            d.child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(format!("Fonte: {}", g.regra)),
+            )
         })
 }
 

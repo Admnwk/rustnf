@@ -10,8 +10,10 @@
 //! listas e' o que a mudanca daquele dia faz com ela. Comparar com a vespera (e nao com hoje) separa a mudanca do
 //! calendario das regras que dependem da distancia entre datas (vencimento, saida, previsao de entrega).
 //!
-//! Limite: a montagem para na primeira recusa; numa nota que ja' e' recusada hoje, a recusa da montagem pode esconder a
-//! nova (e a escondida nao e' dada como resolvida). Corrija a nota primeiro.
+//! Limite: a conferencia para antes do fim quando a montagem recusa a nota (as regras do total, do grupo BB e do
+//! pagamento vem depois dela) e quando a NFC-e de varejo ja' tem recusa (as do resto nao sao conferidas). O dia em que
+//! a conferencia parou sai como [`Mudanca::parcial`] e nele nada e' dado como resolvido: a recusa da vespera pode so'
+//! ter ficado sem conferir. Numa nota que ja' e' recusada hoje, corrija a nota primeiro.
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
 
@@ -65,8 +67,12 @@ pub struct Mudanca {
     pub virada_do_ano: bool,
     /// Recusas que a nota passa a ter nesse dia (na vespera ela nao as tinha).
     pub novas: Vec<Recusa>,
-    /// Recusas que a nota deixa de ter nesse dia.
+    /// Recusas que a nota deixa de ter nesse dia. Vazia no dia em que a conferencia parou antes do fim.
     pub resolvidas: Vec<Recusa>,
+    /// A conferencia da vespera ou a do dia parou antes do fim (recusa da montagem ou da NFC-e de varejo): as regras
+    /// que viriam depois nao foram conferidas. Uma recusa "nova" pode ja' existir na vespera, so' que sem ter sido
+    /// conferida, e nada sai como resolvido no dia que parou.
+    pub parcial: bool,
 }
 
 impl Mudanca {
@@ -77,11 +83,12 @@ impl Mudanca {
     }
 }
 
-/// As recusas da nota, sem repetir, e a da montagem a parte (`"entrada: ..."` na conferencia, com o codigo dela). A
-/// montagem para na primeira recusa: a dela esconde as que viriam depois.
-fn recusas(n: &Nota) -> (Vec<Recusa>, Option<Recusa>) {
+/// As recusas da nota, sem repetir, e se a conferencia parou antes do fim: a montagem para na primeira recusa
+/// (`"entrada: ..."` na conferencia, que sai com o codigo dela) e o `conferir` nao passa das regras da NFC-e de varejo
+/// quando alguma recusa; em ambos as regras que viriam depois nao foram conferidas.
+fn recusas(n: &Nota) -> (Vec<Recusa>, bool) {
     let mut v: Vec<Recusa> = Vec::new();
-    let mut montagem = None;
+    let mut parou = !super::nfce::regras(n).is_empty();
     let linhas = conferir(n);
     let da_montagem = || {
         super::montar_interno(n, false).err().map(|e| Recusa {
@@ -92,9 +99,8 @@ fn recusas(n: &Nota) -> (Vec<Recusa>, Option<Recusa>) {
     for l in &linhas {
         let r = match l.strip_prefix("entrada: ") {
             Some(_) => {
-                let r = da_montagem().unwrap_or_else(|| Recusa::de_linha(l));
-                montagem = Some(r.clone());
-                r
+                parou = true;
+                da_montagem().unwrap_or_else(|| Recusa::de_linha(l))
             }
             None => Recusa::de_linha(l),
         };
@@ -102,7 +108,40 @@ fn recusas(n: &Nota) -> (Vec<Recusa>, Option<Recusa>) {
             v.push(r);
         }
     }
-    (v, montagem)
+    (v, parou)
+}
+
+/// A mudanca de um dia, das recusas da vespera e do dia: nova e' a do dia que a vespera nao tinha; resolvida, a da
+/// vespera que o dia nao tem, so' quando a conferencia do dia chegou ao fim.
+fn mudanca(
+    dia: NaiveDate,
+    ambiente: Ambiente,
+    regras: Vec<&'static Vigencia>,
+    (antes, parou_antes): (Vec<Recusa>, bool),
+    (depois, parou_depois): (Vec<Recusa>, bool),
+) -> Mudanca {
+    let resolvidas = if parou_depois {
+        Vec::new()
+    } else {
+        antes
+            .iter()
+            .filter(|r| !depois.contains(r))
+            .cloned()
+            .collect()
+    };
+    Mudanca {
+        dia,
+        ambiente,
+        virada_do_ano: dia.month() == 1 && dia.day() == 1,
+        novas: depois
+            .iter()
+            .filter(|r| !antes.contains(r))
+            .cloned()
+            .collect(),
+        resolvidas,
+        parcial: parou_antes || parou_depois,
+        regras,
+    }
 }
 
 /// A mesma nota com a emissao no `dia` (mesma hora, mesmo fuso da UF do emitente).
@@ -162,28 +201,13 @@ pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
             let Some(vespera) = dia.pred_opt() else {
                 continue;
             };
-            let (antes, montagem_antes) = recusas(&emitida_em(n, vespera, &uf, tp_amb));
-            let (depois, montagem_depois) = recusas(&emitida_em(n, dia, &uf, tp_amb));
-            // a recusa da montagem da vespera que sumiu porque outra da montagem passou a vir antes dela pode continuar
-            // la': nao conta como resolvida
-            let escondida =
-                |r: &Recusa| montagem_depois.is_some() && montagem_antes.as_ref() == Some(r);
-            out.push(Mudanca {
+            out.push(mudanca(
                 dia,
                 ambiente,
-                virada_do_ano: dia.month() == 1 && dia.day() == 1,
-                novas: depois
-                    .iter()
-                    .filter(|r| !antes.contains(r))
-                    .cloned()
-                    .collect(),
-                resolvidas: antes
-                    .iter()
-                    .filter(|r| !depois.contains(r) && !escondida(r))
-                    .cloned()
-                    .collect(),
                 regras,
-            });
+                recusas(&emitida_em(n, vespera, &uf, tp_amb)),
+                recusas(&emitida_em(n, dia, &uf, tp_amb)),
+            ));
         }
     }
     out.sort_by_key(|m| (m.dia, m.ambiente != Ambiente::Producao));
@@ -218,6 +242,58 @@ mod testes {
         // so' algarismos antes do separador contam como codigo
         let r = Recusa::de_linha("x1-Rejeicao: y");
         assert_eq!(r.cstat, "");
+    }
+
+    fn r(c: &str) -> Recusa {
+        Recusa {
+            cstat: c.into(),
+            texto: format!("texto {c}"),
+        }
+    }
+
+    fn cods(v: &[Recusa]) -> Vec<&str> {
+        v.iter().map(|x| x.cstat.as_str()).collect()
+    }
+
+    #[test]
+    fn o_dia_que_parou_antes_do_fim_nao_resolve_nada() {
+        let d = dia(2026, 12, 14);
+        // a vespera chegou ao fim com a 866; o dia parou na montagem (1289): a 866 so' deixou de ser conferida
+        let m = mudanca(
+            d,
+            Ambiente::Producao,
+            Vec::new(),
+            (vec![r("866")], false),
+            (vec![r("1289")], true),
+        );
+        assert_eq!(cods(&m.novas), ["1289"]);
+        assert!(m.resolvidas.is_empty() && m.parcial, "{m:?}");
+        // as duas pontas chegaram ao fim: a que sumiu e' resolvida
+        let m = mudanca(
+            d,
+            Ambiente::Producao,
+            Vec::new(),
+            (vec![r("866"), r("1038")], false),
+            (vec![r("1038"), r("1289")], false),
+        );
+        assert_eq!(
+            (cods(&m.novas), cods(&m.resolvidas)),
+            (vec!["1289"], vec!["866"])
+        );
+        assert!(!m.parcial && !m.virada_do_ano);
+        // so' a vespera parou: o que aparece no dia sai como novo, marcado parcial
+        let m = mudanca(
+            dia(2027, 1, 1),
+            Ambiente::Producao,
+            Vec::new(),
+            (vec![r("1200")], true),
+            (vec![r("866")], false),
+        );
+        assert_eq!(
+            (cods(&m.novas), cods(&m.resolvidas)),
+            (vec!["866"], vec!["1200"])
+        );
+        assert!(m.parcial && m.virada_do_ano);
     }
 
     #[test]

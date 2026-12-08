@@ -285,12 +285,14 @@ fn rejeitada_volta_ao_cupom_e_a_seguinte_sai_com_o_mesmo_numero(cx: &mut TestApp
         cstat,
         motivo,
         numero,
+        guia,
     } = d
     else {
         panic!("{d:?}")
     };
     assert_eq!(cstat, "778");
     assert!(motivo.contains("NCM"), "{motivo}");
+    assert!(guia.is_some_and(|g| g.o_que_fazer.contains("NCM")));
     assert!(notas_da_pasta(&c).is_empty(), "a rejeitada saiu da pasta");
     // o cupom continua para a correcao e a venda tenta de novo
     assert_eq!(cx.update(|cx| c.caixa.read(cx).cupom.itens.len()), 1);

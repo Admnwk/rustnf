@@ -347,6 +347,9 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
                 recusa_em_texto(r)
             ));
         }
+        if m.parcial {
+            s.push_str("  conferencia parcial: uma recusa parou a conferencia antes do fim; as regras seguintes nao foram vistas\n");
+        }
     }
     s
 }
@@ -654,4 +657,28 @@ fn listar_faixas(notas: &NotasNfe, json: bool, em_csv: bool) -> Result<(), Erro>
         escrever_stdout(linha.as_bytes())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod testes {
+    use rustnf::nfe::montagem::{Mudanca, Recusa};
+    use rustnf::nfe::vigencias::Ambiente;
+
+    #[test]
+    fn a_previsao_em_texto_avisa_o_dia_que_a_conferencia_parou() {
+        let m = |parcial| Mudanca {
+            dia: chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+            ambiente: Ambiente::Producao,
+            regras: Vec::new(),
+            virada_do_ano: false,
+            novas: vec![Recusa {
+                cstat: "1289".into(),
+                texto: "x".into(),
+            }],
+            resolvidas: Vec::new(),
+            parcial,
+        };
+        assert!(super::texto_da_previsao(30, &[m(true)]).contains("conferencia parcial"));
+        assert!(!super::texto_da_previsao(30, &[m(false)]).contains("conferencia parcial"));
+    }
 }

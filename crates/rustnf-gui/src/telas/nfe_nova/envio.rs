@@ -459,6 +459,7 @@ fn depois_da_retomada(
         Ok(n) if matches!(n.registro.situacao, Situacao::Denegada) => {
             Some(DesfechoNfeEmissao::Denegada {
                 motivo: "A SEFAZ negou o uso desta nota.".into(),
+                guia: None,
             })
         }
         Ok(_) => None,
@@ -473,6 +474,7 @@ fn depois_da_retomada(
             o_que_fazer: "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.".into(),
             passo: PassoNfe::Conferir,
             numero: String::new(),
+            guia: None,
         }),
         Err(_) => None,
     }
