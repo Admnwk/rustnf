@@ -20,8 +20,8 @@ use serde_json::{json, Value};
 
 use super::comandos::{escrever_json, escrever_stdout};
 use super::{
-    configuracao, resolver, AcaoNfe, AcaoNotasNfe, ArgConferirNfe, ArgDanfeNfe, ArgPedidoNfe,
-    SituacaoNfe,
+    configuracao, resolver, AcaoNfe, AcaoNotasNfe, ArgConferirNfe, ArgDanfeNfe, ArgExplicarNfe,
+    ArgPedidoNfe, SituacaoNfe,
 };
 use crate::entrada;
 use crate::erro::Erro;
@@ -93,6 +93,7 @@ fn localmente(acao: AcaoNfe, config: Option<&Path>) -> Result<(), Erro> {
     match acao {
         AcaoNfe::Montar(a) => montar(&a, config),
         AcaoNfe::Conferir(a) => conferir(&a, config),
+        AcaoNfe::Explicar(a) => explicar(&a),
         AcaoNfe::Danfe(a) => danfe(&a, config),
         AcaoNfe::Notas { acao } => notas(acao, config),
         AcaoNfe::Pendentes(a) => listar_pendentes(a.json, config),
@@ -266,6 +267,19 @@ fn conferir(a: &ArgConferirNfe, config: Option<&Path>) -> Result<(), Erro> {
     let mut pedido = ler_pedido(&a.pedido)?;
     let usados =
         referencias::resolver_nfe(&mut pedido, referencias::pasta_de(&efetiva.config), 55)?;
+    let previsao = match a.previsao {
+        Some(dias) => Some((
+            dias,
+            nfe::previsao_do_pedido(
+                &efetiva.config,
+                notas.as_ref(),
+                pedido.clone(),
+                !a.ignorar_desconhecidos,
+                dias,
+            )?,
+        )),
+        None => None,
+    };
     let r = nfe::montar_pedido(
         &efetiva.config,
         notas.as_ref(),
@@ -280,12 +294,102 @@ fn conferir(a: &ArgConferirNfe, config: Option<&Path>) -> Result<(), Erro> {
     if r.is_ok() {
         avisar(&v);
     }
+    if let Some((_, m)) = &previsao {
+        v["previsao"] = nfe::previsao_json(m);
+    }
     if a.json {
         escrever_json(&v)?;
-    } else if r.is_ok() {
-        escrever_stdout(b"ok\n")?;
+    } else {
+        if r.is_ok() {
+            escrever_stdout(b"ok\n")?;
+        }
+        if let Some((dias, m)) = &previsao {
+            escrever_stdout(texto_da_previsao(*dias, m).as_bytes())?;
+        }
     }
     r.map(|_| ())
+}
+
+/// A previsao em linhas: so' os dias que mudam algo para a nota.
+fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
+    let afetam: Vec<_> = mudancas.iter().filter(|m| m.afeta()).collect();
+    if afetam.is_empty() {
+        return format!(
+            "previsao: nada muda para esta nota nos proximos {dias} dias ({} conferida{})\n",
+            quantas(mudancas.len(), "data de mudanca", "datas de mudanca"),
+            if mudancas.len() == 1 { "" } else { "s" }
+        );
+    }
+    let mut s = format!("previsao para os proximos {dias} dias:\n");
+    for m in afetam {
+        // so' o nome das NT: o que cada uma muda esta no JSON (`--json`)
+        let mut origem: Vec<String> = Vec::new();
+        for v in &m.regras {
+            if !origem.iter().any(|o| o == v.nt) {
+                origem.push(v.nt.to_string());
+            }
+        }
+        if m.virada_do_ano {
+            origem.push("virada do ano".into());
+        }
+        s.push_str(&format!(
+            "{} em {}: {}\n",
+            m.dia,
+            nfe::nome_do_ambiente(m.ambiente),
+            origem.join("; ")
+        ));
+        for r in &m.novas {
+            s.push_str(&format!("  passa a ser recusada: {}\n", recusa_em_texto(r)));
+        }
+        for r in &m.resolvidas {
+            s.push_str(&format!(
+                "  deixa de ser recusada: {}\n",
+                recusa_em_texto(r)
+            ));
+        }
+    }
+    s
+}
+
+fn recusa_em_texto(r: &rustnf::nfe::montagem::Recusa) -> String {
+    if r.cstat.is_empty() {
+        r.texto.clone()
+    } else {
+        format!("{} {} (rustnf nfe explicar {})", r.cstat, r.texto, r.cstat)
+    }
+}
+
+fn explicar(a: &ArgExplicarNfe) -> Result<(), Erro> {
+    let cod = rustnf::nfe::cstat::normalizar(&a.cstat);
+    if cod.is_empty() {
+        return Err(Erro::Uso(format!("cStat sem algarismos: {:?}", a.cstat)));
+    }
+    let o = rustnf::nfe::orientacao::orientar(&cod, &a.motivo);
+    if a.json {
+        return escrever_json(&nfe::orientacao_json(&o));
+    }
+    let mut s = String::new();
+    if o.mensagem.is_empty() {
+        s.push_str(&format!(
+            "{}: codigo fora da tabela do MOC e das Notas Tecnicas\n",
+            o.cstat
+        ));
+    } else {
+        s.push_str(&format!("{}: {}\n", o.cstat, o.mensagem));
+    }
+    if let Some(i) = o.item {
+        s.push_str(&format!("item: {i}\n"));
+    }
+    if let Some(c) = &o.campo {
+        s.push_str(&format!("campo: {c}\n"));
+    }
+    s.push_str(&format!("o que houve: {}\n", o.o_que_houve));
+    s.push_str(&format!("o que fazer: {}\n", o.o_que_fazer));
+    s.push_str(&format!("passo: {}\n", o.passo.nome()));
+    if !o.regra.is_empty() {
+        s.push_str(&format!("fonte: {}\n", o.regra));
+    }
+    escrever_stdout(s.as_bytes())
 }
 
 async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>, json: bool) -> Result<(), Erro> {

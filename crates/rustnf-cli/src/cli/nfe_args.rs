@@ -20,6 +20,9 @@ pub enum AcaoNfe {
     /// So' confere as regras do MOC e das Notas Tecnicas: diz "ok" ou a recusa (campo e codigo da rejeicao), com os
     /// avisos. Nao usa a rede e nao grava nada.
     Conferir(ArgConferirNfe),
+    /// Explica um codigo de retorno da SEFAZ (`cStat`): a mensagem oficial, o que houve com a nota e o que fazer a seguir.
+    /// Nao usa a rede.
+    Explicar(ArgExplicarNfe),
     /// Completa, confere, monta, assina com o certificado A1, GRAVA como pendente na pasta de notas e so' entao envia a
     /// SEFAZ; o resultado fecha a nota na pasta. Se a resposta se perde, a nota fica pendente (nunca vira outra nota).
     Emitir(ArgEmitirNfe),
@@ -114,6 +117,23 @@ pub struct ArgConferirNfe {
     /// Aceita o campo desconhecido, com aviso.
     #[arg(long)]
     pub ignorar_desconhecidos: bool,
+    /// Diz tambem o que muda para esta nota nos proximos DIAS (padrao 60, maximo 400) pelo calendario das Notas Tecnicas
+    /// e pela virada do ano: as recusas que ela passa a ter (ou deixa de ter) em cada data, no ambiente dela e em producao.
+    #[arg(long, value_name = "DIAS", num_args = 0..=1, default_missing_value = "60")]
+    pub previsao: Option<u32>,
+    /// Saida em JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `rustnf nfe explicar`.
+#[derive(Debug, Args)]
+pub struct ArgExplicarNfe {
+    /// O `cStat` (`539`, `0539`...).
+    pub cstat: String,
+    /// O `xMotivo` que veio junto, quando ha: dele sai o item (`[nItem:3]`).
+    #[arg(long, default_value = "")]
+    pub motivo: String,
     /// Saida em JSON.
     #[arg(long)]
     pub json: bool,

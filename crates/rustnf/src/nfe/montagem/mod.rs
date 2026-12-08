@@ -63,6 +63,7 @@ mod json_grupos;
 mod modelo;
 mod nfce;
 mod partes;
+mod previsao;
 mod produto;
 mod qrcode;
 mod regras;
@@ -83,6 +84,7 @@ pub use modelo::{
     Cartao, CompraGov, Destinatario, Emitente, Endereco, Icms, Ipi, Item, Local, Montada, Nota,
     Pagamento, PisCofins, RespTec, Veiculo,
 };
+pub use previsao::{previsao, Mudanca, Recusa};
 pub use produto::{Medicamento, Rastro};
 pub use qrcode::{hash_v2, ufs_com_qrcode, url_chave, url_qrcode, Csc, OpcoesQr};
 pub use regras::conferir;

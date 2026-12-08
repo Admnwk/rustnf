@@ -1,0 +1,243 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Previsao de vigencia: o que muda para ESTA nota nos proximos dias, pelo calendario das Notas Tecnicas
+//! ([`vigencias`]) e pela virada do ano (aliquotas e regras da Reforma Tributaria que mudam por ano).
+//!
+//! Para cada dia em que uma regra passa a valer no ambiente da nota (e em producao, quando a nota e' de homologacao), a
+//! nota e' conferida como se fosse emitida na vespera e no proprio dia, com o mesmo pedido; a diferenca entre as duas
+//! listas e' o que a mudanca daquele dia faz com ela. Comparar com a vespera (e nao com hoje) separa a mudanca do
+//! calendario das regras que dependem da distancia entre datas (vencimento, saida, previsao de entrega).
+//!
+//! Limite: a montagem para na primeira recusa; numa nota que ja' e' recusada hoje, a recusa da montagem pode esconder a
+//! nova (e a escondida nao e' dada como resolvida). Corrija a nota primeiro.
+
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
+
+use super::formato::na_uf;
+use super::modelo::Nota;
+use super::regras::conferir;
+use super::uf_nota;
+use super::vigencias::{self, Ambiente, Vigencia};
+
+/// Uma recusa da conferencia, separada em codigo e texto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recusa {
+    /// `cStat` da rejeicao que a SEFAZ devolveria; vazio quando a conferencia nao da codigo.
+    pub cstat: String,
+    /// O texto da recusa.
+    pub texto: String,
+}
+
+impl Recusa {
+    /// `"<cStat>-Rejeicao: <texto>"` vira codigo e texto; o resto (`"entrada: ..."`) fica sem codigo.
+    fn de_linha(linha: &str) -> Self {
+        if let Some((cod, resto)) = linha.split_once("-Rejeicao: ") {
+            if !cod.is_empty() && cod.bytes().all(|b| b.is_ascii_digit()) {
+                return Self {
+                    cstat: cod.to_string(),
+                    texto: resto.trim().to_string(),
+                };
+            }
+        }
+        Self {
+            cstat: String::new(),
+            texto: linha
+                .strip_prefix("entrada: ")
+                .unwrap_or(linha)
+                .trim()
+                .to_string(),
+        }
+    }
+}
+
+/// O que acontece com a nota num dia de mudanca.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mudanca {
+    /// O dia em que a mudanca vale.
+    pub dia: NaiveDate,
+    /// O ambiente em que ela vale nesse dia.
+    pub ambiente: Ambiente,
+    /// As linhas do calendario que comecam nesse dia, nesse ambiente.
+    pub regras: Vec<&'static Vigencia>,
+    /// O dia e' 1o de janeiro: aliquotas e regras da Reforma que mudam por ano.
+    pub virada_do_ano: bool,
+    /// Recusas que a nota passa a ter nesse dia (na vespera ela nao as tinha).
+    pub novas: Vec<Recusa>,
+    /// Recusas que a nota deixa de ter nesse dia.
+    pub resolvidas: Vec<Recusa>,
+}
+
+impl Mudanca {
+    /// A mudanca afeta a nota (ganha ou perde recusa).
+    #[must_use]
+    pub fn afeta(&self) -> bool {
+        !self.novas.is_empty() || !self.resolvidas.is_empty()
+    }
+}
+
+/// As recusas da nota, sem repetir, e a da montagem a parte (`"entrada: ..."` na conferencia, com o codigo dela). A
+/// montagem para na primeira recusa: a dela esconde as que viriam depois.
+fn recusas(n: &Nota) -> (Vec<Recusa>, Option<Recusa>) {
+    let mut v: Vec<Recusa> = Vec::new();
+    let mut montagem = None;
+    let linhas = conferir(n);
+    let da_montagem = || {
+        super::montar_interno(n, false).err().map(|e| Recusa {
+            cstat: e.regra,
+            texto: e.mensagem,
+        })
+    };
+    for l in &linhas {
+        let r = match l.strip_prefix("entrada: ") {
+            Some(_) => {
+                let r = da_montagem().unwrap_or_else(|| Recusa::de_linha(l));
+                montagem = Some(r.clone());
+                r
+            }
+            None => Recusa::de_linha(l),
+        };
+        if !v.contains(&r) {
+            v.push(r);
+        }
+    }
+    (v, montagem)
+}
+
+/// A mesma nota com a emissao no `dia` (mesma hora, mesmo fuso da UF do emitente).
+fn emitida_em(n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Nota {
+    let local: DateTime<FixedOffset> = na_uf(&n.emissao, uf);
+    let mut c = n.clone();
+    c.emissao = local + Duration::days((dia - local.date_naive()).num_days());
+    c.tp_amb = tp_amb;
+    c
+}
+
+/// Os dias de mudanca em `(hoje, ate]` no ambiente, com as linhas do calendario de cada um.
+fn dias_de_mudanca(
+    ambiente: Ambiente,
+    hoje: NaiveDate,
+    ate: NaiveDate,
+) -> Vec<(NaiveDate, Vec<&'static Vigencia>)> {
+    let mut dias: Vec<(NaiveDate, Vec<&'static Vigencia>)> = Vec::new();
+    let mut por = |dia: NaiveDate, v: Option<&'static Vigencia>| {
+        if dia <= hoje || dia > ate {
+            return;
+        }
+        match dias.iter_mut().find(|(d, _)| *d == dia) {
+            Some((_, l)) => l.extend(v),
+            None => dias.push((dia, v.into_iter().collect())),
+        }
+    };
+    for v in vigencias::listar() {
+        por(v.inicio(ambiente), Some(v));
+    }
+    for ano in hoje.year() + 1..=ate.year() {
+        if let Some(d) = NaiveDate::from_ymd_opt(ano, 1, 1) {
+            por(d, None);
+        }
+    }
+    dias.sort_by_key(|(d, _)| *d);
+    dias
+}
+
+/// O que muda para a nota de `hoje` (exclusive) ate `hoje + dias` (inclusive): uma [`Mudanca`] por dia de mudanca e
+/// por ambiente, na ordem das datas, inclusive as que nao afetam a nota (veja [`Mudanca::afeta`]). Nota de
+/// homologacao (`tpAmb` 2) e' conferida tambem em producao, onde ela vai ser emitida de verdade. UF do emitente
+/// invalida: lista vazia (a conferencia ja' acusa).
+#[must_use]
+pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
+    let Ok(uf) = uf_nota(n) else {
+        return Vec::new();
+    };
+    let ate = hoje + Duration::days(i64::from(dias));
+    let mut ambientes = vec![(n.tp_amb, ambiente_de(n.tp_amb))];
+    if n.tp_amb != 1 {
+        ambientes.push((1, Ambiente::Producao));
+    }
+    let mut out = Vec::new();
+    for (tp_amb, ambiente) in ambientes {
+        for (dia, regras) in dias_de_mudanca(ambiente, hoje, ate) {
+            let Some(vespera) = dia.pred_opt() else {
+                continue;
+            };
+            let (antes, montagem_antes) = recusas(&emitida_em(n, vespera, &uf, tp_amb));
+            let (depois, montagem_depois) = recusas(&emitida_em(n, dia, &uf, tp_amb));
+            // a recusa da montagem da vespera que sumiu porque outra da montagem passou a vir antes dela pode continuar
+            // la': nao conta como resolvida
+            let escondida =
+                |r: &Recusa| montagem_depois.is_some() && montagem_antes.as_ref() == Some(r);
+            out.push(Mudanca {
+                dia,
+                ambiente,
+                virada_do_ano: dia.month() == 1 && dia.day() == 1,
+                novas: depois
+                    .iter()
+                    .filter(|r| !antes.contains(r))
+                    .cloned()
+                    .collect(),
+                resolvidas: antes
+                    .iter()
+                    .filter(|r| !depois.contains(r) && !escondida(r))
+                    .cloned()
+                    .collect(),
+                regras,
+            });
+        }
+    }
+    out.sort_by_key(|m| (m.dia, m.ambiente != Ambiente::Producao));
+    out
+}
+
+fn ambiente_de(tp_amb: i64) -> Ambiente {
+    if tp_amb == 1 {
+        Ambiente::Producao
+    } else {
+        Ambiente::Homologacao
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn dia(a: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(a, m, d).expect("data de teste")
+    }
+
+    #[test]
+    fn recusa_separa_codigo_e_texto() {
+        let r = Recusa::de_linha("1289-Rejeicao: Tipo de nota de debito nao permitido");
+        assert_eq!(
+            (r.cstat.as_str(), r.texto.as_str()),
+            ("1289", "Tipo de nota de debito nao permitido")
+        );
+        let r = Recusa::de_linha("entrada: cNF ausente");
+        assert_eq!((r.cstat.as_str(), r.texto.as_str()), ("", "cNF ausente"));
+        // so' algarismos antes do separador contam como codigo
+        let r = Recusa::de_linha("x1-Rejeicao: y");
+        assert_eq!(r.cstat, "");
+    }
+
+    #[test]
+    fn os_dias_ficam_dentro_da_janela_e_juntam_a_virada_do_ano() {
+        let hoje = dia(2026, 12, 8);
+        let ate = dia(2027, 1, 31);
+        let d = dias_de_mudanca(Ambiente::Producao, hoje, ate);
+        let datas: Vec<String> = d.iter().map(|(x, _)| x.to_string()).collect();
+        assert_eq!(datas, ["2026-12-14", "2027-01-01"], "{d:?}");
+        // 14/12 junta as tres linhas do calendario que comecam no dia
+        let chaves: Vec<&str> = d[0].1.iter().map(|v| v.chave).collect();
+        assert!(
+            chaves.contains(&"pl_010i") && chaves.contains(&"nt2025_002.v1_60"),
+            "{chaves:?}"
+        );
+        assert!(d[1].1.is_empty());
+        // hoje nao entra; o ultimo dia entra
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2026, 12, 14), ate);
+        assert_eq!(d.len(), 1);
+        let d = dias_de_mudanca(Ambiente::Producao, hoje, dia(2026, 12, 14));
+        assert_eq!(d.len(), 1);
+    }
+}

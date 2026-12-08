@@ -1,0 +1,517 @@
+{
+ "fonte": "O que fazer com cada retorno da SEFAZ, escrito a partir do MOC 7.00 (Visao Geral e Anexo I) e das Notas Tecnicas citadas em `regra`. Codigo fora desta tabela recebe a orientacao geral da classe (src/nfe/orientacao.rs). As rejeicoes escolhidas sao as que pedem outro caminho que nao o geral (duplicidade, certificado, prazo, consumo indevido) e as mais comuns na NFC-e segundo o Portal Nacional da NF-e (BP 2018.001, anexo unico).",
+ "passos": "concluido | corrigir | reenviar | consultar | aguardar | contingencia | encerrado",
+ "orientacao": {
+  "100": {
+   "o_que_houve": "A nota foi autorizada e vale como documento fiscal.",
+   "o_que_fazer": "Guarde o XML com o protocolo de autorizacao (nfeProc) e entregue o DANFE ao cliente.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Visao Geral, 5.1.6 (tabela 5-4)"
+  },
+  "101": {
+   "o_que_houve": "O cancelamento foi registrado: a nota nao vale mais.",
+   "o_que_fazer": "Guarde o XML do evento de cancelamento junto com o da nota.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "102": {
+   "o_que_houve": "A inutilizacao foi registrada: os numeros da faixa nao podem mais ser usados.",
+   "o_que_fazer": "Guarde o XML da inutilizacao; a proxima nota segue do numero depois da faixa.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "103": {
+   "o_que_houve": "O lote foi recebido, mas ainda nao foi processado (autorizacao assincrona).",
+   "o_que_fazer": "Consulte o recibo do lote para saber o resultado de cada nota; nao envie a nota de novo.",
+   "passo": "aguardar",
+   "regra": "MOC 7.00, Visao Geral, 5.2 (NfeRetAutorizacao)"
+  },
+  "104": {
+   "o_que_houve": "O lote foi processado: o resultado de cada nota vem no protocolo dela.",
+   "o_que_fazer": "Leia o cStat de cada nota no protocolo (protNFe).",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "105": {
+   "o_que_houve": "O lote ainda esta em processamento na SEFAZ.",
+   "o_que_fazer": "Espere alguns segundos e consulte o recibo de novo; nao envie a nota outra vez.",
+   "passo": "aguardar",
+   "regra": "MOC 7.00, Visao Geral, 5.2 (NfeRetAutorizacao)"
+  },
+  "106": {
+   "o_que_houve": "A SEFAZ nao achou o lote pelo recibo.",
+   "o_que_fazer": "Consulte a nota pela chave antes de reenviar: so' a consulta diz se ela foi autorizada.",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "107": {
+   "o_que_houve": "O servico da SEFAZ esta funcionando.",
+   "o_que_fazer": "Nada: pode emitir.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "108": {
+   "o_que_houve": "O servico da SEFAZ esta parado por pouco tempo.",
+   "o_que_fazer": "Espere alguns minutos e tente de novo, ou emita em contingencia. Se uma nota ficou sem resposta, consulte-a pela chave antes de emitir outra.",
+   "passo": "contingencia",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1; Visao Geral, 2.3.2.2 (contingencia)"
+  },
+  "109": {
+   "o_que_houve": "O servico da SEFAZ esta parado sem previsao de volta.",
+   "o_que_fazer": "Emita em contingencia (SVC ou EPEC). Se uma nota ficou sem resposta, consulte-a pela chave antes de emitir outra.",
+   "passo": "contingencia",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1; Visao Geral, 2.3.2.2 (contingencia)"
+  },
+  "110": {
+   "o_que_houve": "A SEFAZ denegou o uso: a nota ficou registrada com esse status, nao vale como documento fiscal e o numero foi consumido.",
+   "o_que_fazer": "Nao reenvie e nao cancele: guarde o XML. A irregularidade e' cadastral (emitente ou destinatario); a proxima nota usa outro numero.",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Visao Geral, 5.1.6 (tabela 5-4)"
+  },
+  "111": {
+   "o_que_houve": "A consulta de cadastro achou um contribuinte.",
+   "o_que_fazer": "Use os dados devolvidos para conferir o cadastro do cliente.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "112": {
+   "o_que_houve": "A consulta de cadastro achou mais de um contribuinte (mais de um estabelecimento ou inscricao).",
+   "o_que_fazer": "Escolha o estabelecimento certo pela inscricao estadual.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "124": {
+   "o_que_houve": "O EPEC foi autorizado no Ambiente Nacional: a nota em contingencia pode circular com o DANFE.",
+   "o_que_fazer": "Transmita a MESMA nota a SEFAZ da UF assim que o servico voltar (no rustnf: pendentes --retomar).",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Visao Geral, 3.3 (EPEC)"
+  },
+  "128": {
+   "o_que_houve": "O lote de eventos foi processado: o resultado de cada evento vem no retorno dele.",
+   "o_que_fazer": "Leia o cStat de cada evento (retEvento).",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "135": {
+   "o_que_houve": "O evento foi registrado e vinculado a nota.",
+   "o_que_fazer": "Guarde o XML do evento junto com o da nota.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "136": {
+   "o_que_houve": "O evento foi registrado, mas a nota ainda nao esta na base de quem o recebeu; o vinculo e' feito depois.",
+   "o_que_fazer": "Guarde o XML do evento; nao precisa enviar de novo.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Visao Geral, 5.8.5 (evento sem a NF-e no banco no momento do recebimento)"
+  },
+  "137": {
+   "o_que_houve": "Nao ha documento novo para a empresa na distribuicao.",
+   "o_que_fazer": "Espere uma hora antes de consultar de novo; consulta antes disso e' recusada como consumo indevido (656).",
+   "passo": "aguardar",
+   "regra": "NT 2014.002 v1.02d (distribuicao de DF-e)"
+  },
+  "138": {
+   "o_que_houve": "Ha documentos para a empresa na distribuicao.",
+   "o_que_fazer": "Guarde os documentos e continue do ultimo NSU recebido.",
+   "passo": "concluido",
+   "regra": "NT 2014.002 v1.02d (distribuicao de DF-e)"
+  },
+  "139": {
+   "o_que_houve": "O pedido de download foi processado: o resultado de cada nota vem no retorno.",
+   "o_que_fazer": "Leia o cStat de cada nota pedida.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "140": {
+   "o_que_houve": "O XML da nota pedida veio no retorno.",
+   "o_que_fazer": "Guarde o XML recebido.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "150": {
+   "o_que_houve": "A nota foi autorizada, mas fora do prazo (nota em contingencia transmitida depois do prazo).",
+   "o_que_fazer": "A nota vale: guarde o XML com o protocolo. Transmita as notas de contingencia dentro do prazo nas proximas vezes.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "151": {
+   "o_que_houve": "O cancelamento foi registrado fora do prazo: a nota nao vale mais.",
+   "o_que_fazer": "Guarde o XML do evento de cancelamento junto com o da nota.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
+  },
+  "155": {
+   "o_que_houve": "O cancelamento foi registrado fora do prazo: a nota nao vale mais.",
+   "o_que_fazer": "Guarde o XML do evento de cancelamento junto com o da nota.",
+   "passo": "concluido",
+   "regra": "MOC 7.00, Visao Geral, 5.9.4"
+  },
+  "203": {
+   "o_que_houve": "A empresa nao esta habilitada a emitir NF-e/NFC-e nesta SEFAZ (ou neste ambiente).",
+   "o_que_fazer": "Confira o credenciamento na SEFAZ da UF, a inscricao estadual informada e se o ambiente (producao ou homologacao) e' o mesmo do credenciamento.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "204": {
+   "o_que_houve": "Ja existe na SEFAZ uma nota autorizada com este modelo, serie e numero; em geral e' esta mesma nota, recebida num envio cuja resposta se perdeu.",
+   "o_que_fazer": "Nao emita outra nota: consulte esta chave e guarde o protocolo que a SEFAZ devolver (no rustnf: nfe consultar ou pendentes --retomar).",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Anexo I, 2B08-20"
+  },
+  "205": {
+   "o_que_houve": "A nota com este modelo, serie e numero esta denegada na SEFAZ: o numero foi consumido.",
+   "o_que_fazer": "Nao reenvie: consulte a chave para guardar o XML da denegacao; a venda sai em outra nota, com outro numero, depois de resolvida a irregularidade.",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Anexo I, 2B08-40"
+  },
+  "206": {
+   "o_que_houve": "O numero desta nota esta numa faixa ja inutilizada na SEFAZ.",
+   "o_que_fazer": "Emita a nota com um numero fora da faixa inutilizada.",
+   "passo": "corrigir",
+   "campo": "nNF",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "213": {
+   "o_que_houve": "O CNPJ da empresa na nota nao tem a mesma raiz (8 primeiros digitos) do CNPJ do certificado.",
+   "o_que_fazer": "Use o certificado da propria empresa emitente (ou da matriz, mesma raiz) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "emit/CNPJ",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "215": {
+   "o_que_houve": "O XML nao passou no esquema (formato) da SEFAZ.",
+   "o_que_fazer": "Confira o campo que o motivo aponta. Se a nota foi montada pelo rustnf com um pedido valido, relate o caso: a montagem devia ter recusado antes do envio.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (esquema XML)"
+  },
+  "217": {
+   "o_que_houve": "A SEFAZ nao tem nota com esta chave.",
+   "o_que_fazer": "A nota nao foi autorizada: pode transmitir a MESMA nota de novo (no rustnf: pendentes --retomar faz isso).",
+   "passo": "reenviar",
+   "regra": "MOC 7.00, Visao Geral, J03 e H142"
+  },
+  "218": {
+   "o_que_houve": "A nota ja esta cancelada na SEFAZ.",
+   "o_que_fazer": "Nada a reenviar: consulte a chave para guardar o XML do cancelamento.",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Anexo I, 2B08-30"
+  },
+  "220": {
+   "o_que_houve": "O destinatario tem o mesmo CNPJ/CPF do emitente.",
+   "o_que_fazer": "Corrija o destinatario da nota.",
+   "passo": "corrigir",
+   "campo": "dest",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "225": {
+   "o_que_houve": "O XML nao passou no esquema (formato) da SEFAZ.",
+   "o_que_fazer": "Confira o campo que o motivo aponta. Se a nota foi montada pelo rustnf com um pedido valido, relate o caso: a montagem devia ter recusado antes do envio.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (esquema XML)"
+  },
+  "226": {
+   "o_que_houve": "A nota foi enviada a SEFAZ de uma UF diferente da UF do emitente.",
+   "o_que_fazer": "Confira a UF configurada do emitente e envie a SEFAZ dessa UF.",
+   "passo": "corrigir",
+   "campo": "cUF",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "228": {
+   "o_que_houve": "A data de emissao esta antiga demais: na emissao normal a SEFAZ recusa nota emitida ha mais de 30 dias (ou outro limite da UF).",
+   "o_que_fazer": "Corrija a data e hora de emissao (dhEmi) para agora e transmita de novo; nota de contingencia segue o prazo da contingencia.",
+   "passo": "corrigir",
+   "campo": "dhEmi",
+   "regra": "MOC 7.00, Anexo I, regra da dhEmi (NT 2012.003)"
+  },
+  "237": {
+   "o_que_houve": "O CPF do destinatario esta errado (digito verificador).",
+   "o_que_fazer": "Confira o CPF com o cliente e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "dest/CPF",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "252": {
+   "o_que_houve": "O ambiente da nota (tpAmb) nao e' o do servico para onde ela foi enviada (producao x homologacao).",
+   "o_que_fazer": "Use o mesmo ambiente na nota e no envio (no rustnf: [nfe].ambiente ou --ambiente) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "tpAmb",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "280": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "281": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "282": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "283": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "284": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "285": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "286": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "290": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "291": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "292": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "293": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "294": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "295": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "296": {
+   "o_que_houve": "A SEFAZ recusou o certificado digital usado na conexao ou na assinatura.",
+   "o_que_fazer": "Confira o certificado A1 configurado: validade, se e' ICP-Brasil, se traz o CNPJ da empresa e se nao foi revogado. Troque o certificado se for preciso e transmita a nota de novo.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (certificado)"
+  },
+  "297": {
+   "o_que_houve": "A assinatura da nota nao confere com o conteudo: em geral, o XML foi alterado depois de assinado.",
+   "o_que_fazer": "Nao edite o XML assinado: monte e assine a nota de novo e transmita.",
+   "passo": "corrigir",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2 (assinatura)"
+  },
+  "301": {
+   "o_que_houve": "A SEFAZ denegou o uso por irregularidade fiscal do EMITENTE: a nota ficou registrada, nao vale e o numero foi consumido.",
+   "o_que_fazer": "Nao reenvie e nao cancele: guarde o XML. Regularize a inscricao da empresa na SEFAZ da UF antes de emitir de novo (com outro numero).",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Visao Geral, 5.1.6 (tabela 5-4); Anexo I, tabela 4.4.3"
+  },
+  "302": {
+   "o_que_houve": "A SEFAZ denegou o uso por irregularidade fiscal do DESTINATARIO: a nota ficou registrada, nao vale e o numero foi consumido.",
+   "o_que_fazer": "Nao reenvie e nao cancele: guarde o XML. A venda para esse cliente nao pode ser feita enquanto a inscricao dele estiver irregular; confira o cadastro dele na SEFAZ.",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Visao Geral, 5.1.6 (tabela 5-4); Anexo I, tabela 4.4.3"
+  },
+  "303": {
+   "o_que_houve": "A SEFAZ denegou o uso: o destinatario nao esta habilitado a operar na UF. A nota ficou registrada, nao vale e o numero foi consumido.",
+   "o_que_fazer": "Nao reenvie e nao cancele: guarde o XML. Confira a inscricao do cliente na SEFAZ da UF dele antes de vender de novo.",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Visao Geral, 5.1.6 (tabela 5-4); Anexo I, tabela 4.4.3"
+  },
+  "382": {
+   "o_que_houve": "O CFOP do item nao combina com o CST informado.",
+   "o_que_fazer": "Revise o par CFOP e CST do item com o contador e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "CFOP",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "383": {
+   "o_que_houve": "O CSOSN do item nao serve para esta operacao.",
+   "o_que_fazer": "Revise o CSOSN do item (Simples Nacional) com o contador e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "CSOSN",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "386": {
+   "o_que_houve": "O CFOP do item nao combina com o CSOSN informado.",
+   "o_que_fazer": "Revise o par CFOP e CSOSN do item com o contador e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "CFOP",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "391": {
+   "o_que_houve": "Pagamento com cartao sem os dados do cartao.",
+   "o_que_fazer": "Informe os dados do pagamento com cartao (grupo card) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "card",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "392": {
+   "o_que_houve": "Pagamento com cartao sem os dados do cartao.",
+   "o_que_fazer": "Informe os dados do pagamento com cartao (grupo card) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "card",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "397": {
+   "o_que_houve": "O QR-Code da NFC-e nao confere com o que a SEFAZ calcula ou tem cadastrado.",
+   "o_que_fazer": "Confira o identificador e o codigo do CSC configurados: sao os que a SEFAZ da UF deu para ESTE ambiente (producao e homologacao tem CSC diferentes).",
+   "passo": "corrigir",
+   "campo": "CSC",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "462": {
+   "o_que_houve": "O QR-Code da NFC-e nao confere com o que a SEFAZ calcula ou tem cadastrado.",
+   "o_que_fazer": "Confira o identificador e o codigo do CSC configurados: sao os que a SEFAZ da UF deu para ESTE ambiente (producao e homologacao tem CSC diferentes).",
+   "passo": "corrigir",
+   "campo": "CSC",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "464": {
+   "o_que_houve": "O QR-Code da NFC-e nao confere com o que a SEFAZ calcula ou tem cadastrado.",
+   "o_que_fazer": "Confira o identificador e o codigo do CSC configurados: sao os que a SEFAZ da UF deu para ESTE ambiente (producao e homologacao tem CSC diferentes).",
+   "passo": "corrigir",
+   "campo": "CSC",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "483": {
+   "o_que_houve": "O desconto do item e' maior que o valor do item.",
+   "o_que_fazer": "Corrija o desconto do item e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "vDesc",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "501": {
+   "o_que_houve": "O prazo para cancelar passou: o cancelamento normal vale ate 24 horas depois da autorizacao (a UF pode ter excecao) e o por substituicao ate 7 dias.",
+   "o_que_fazer": "A nota segue valida. Veja com o contador o que a legislacao da UF admite para desfazer a operacao.",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Visao Geral, 2P12-14 e 2P12-18"
+  },
+  "539": {
+   "o_que_houve": "Ja existe na SEFAZ uma nota com este modelo, serie e numero, mas com outra chave (outro codigo numerico ou outra data). O numero ja foi usado.",
+   "o_que_fazer": "Consulte a chave que a SEFAZ informou no motivo ([chNFe:...]): se ela e' desta venda, guarde o protocolo dela; se nao, emita esta nota com outro numero.",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Anexo I, 2B08-10 (NT 2011/004)"
+  },
+  "563": {
+   "o_que_houve": "Ja existe pedido de inutilizacao para esta mesma faixa.",
+   "o_que_fazer": "Nada a reenviar: a faixa ja esta inutilizada; guarde o XML da inutilizacao anterior.",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "569": {
+   "o_que_houve": "A nota entrou em contingencia ha tempo demais (data de entrada em contingencia muito atrasada).",
+   "o_que_fazer": "Confira a data e hora de entrada em contingencia (dhCont): ela e' a do inicio da falha, nao uma data antiga.",
+   "passo": "corrigir",
+   "campo": "dhCont",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "573": {
+   "o_que_houve": "Este evento (mesmo tipo e mesma sequencia) ja esta registrado para a nota.",
+   "o_que_fazer": "Nao reenvie: consulte a nota para guardar o evento que ja existe; para um evento novo, use a sequencia seguinte.",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Visao Geral, 3P15-10"
+  },
+  "580": {
+   "o_que_houve": "O evento so' vale para nota autorizada, e esta nota esta cancelada ou denegada.",
+   "o_que_fazer": "Nada a reenviar para esta nota.",
+   "passo": "encerrado",
+   "regra": "MOC 7.00, Visao Geral, 2P12-22"
+  },
+  "590": {
+   "o_que_houve": "A nota traz CST, mas o emitente esta no Simples Nacional (CRT 1).",
+   "o_que_fazer": "Confira o regime da empresa (CRT): no Simples, o item usa CSOSN, nao CST.",
+   "passo": "corrigir",
+   "campo": "CST",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "591": {
+   "o_que_houve": "A nota traz CSOSN, mas o emitente nao esta no Simples Nacional (CRT diferente de 1).",
+   "o_que_fazer": "Confira o regime da empresa (CRT): fora do Simples, o item usa CST, nao CSOSN.",
+   "passo": "corrigir",
+   "campo": "CSOSN",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "611": {
+   "o_que_houve": "O codigo de barras (GTIN/cEAN) do item esta errado.",
+   "o_que_fazer": "Corrija o GTIN do produto ou informe SEM GTIN quando o produto nao tem codigo de barras.",
+   "passo": "corrigir",
+   "campo": "cEAN",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "656": {
+   "o_que_houve": "A SEFAZ bloqueou o acesso por consumo indevido: o mesmo pedido foi repetido demais (por exemplo, a mesma nota rejeitada enviada de novo sem correcao).",
+   "o_que_fazer": "Pare de repetir o pedido e espere: o bloqueio dura ate uma hora. Corrija a nota antes de transmitir de novo.",
+   "passo": "aguardar",
+   "regra": "MOC 7.00, Visao Geral, 4.3.8 (NT 2018.002)"
+  },
+  "703": {
+   "o_que_houve": "A data e hora de emissao ficou depois da hora da SEFAZ (a tolerancia e' de 5 minutos): o relogio deste computador esta adiantado.",
+   "o_que_fazer": "Acerte o relogio do computador (ou o fuso) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "dhEmi",
+   "regra": "MOC 7.00, Anexo I, regra da dhEmi (tolerancia de 5 minutos)"
+  },
+  "704": {
+   "o_que_houve": "A data e hora de emissao da NFC-e esta antiga demais para o envio normal.",
+   "o_que_fazer": "Emita a NFC-e com a hora atual; venda feita sem a SEFAZ no ar vai em contingencia e segue o prazo da contingencia.",
+   "passo": "corrigir",
+   "campo": "dhEmi",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "750": {
+   "o_que_houve": "A NFC-e passou do valor que a UF aceita sem identificar o comprador.",
+   "o_que_fazer": "Identifique o comprador (CPF ou CNPJ) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "dest",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "777": {
+   "o_que_houve": "O item foi informado sem o NCM completo.",
+   "o_que_fazer": "Informe o NCM com os 8 algarismos no cadastro do produto e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "NCM",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "778": {
+   "o_que_houve": "O NCM do item nao existe na tabela oficial de NCM.",
+   "o_que_fazer": "Corrija o NCM do produto (8 algarismos da tabela vigente) e transmita de novo.",
+   "passo": "corrigir",
+   "campo": "NCM",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  },
+  "999": {
+   "o_que_houve": "A SEFAZ teve um erro interno que nao e' da nota.",
+   "o_que_fazer": "Consulte a nota pela chave antes de qualquer reenvio; se ela nao existir, transmita de novo mais tarde.",
+   "passo": "consultar",
+   "regra": "MOC 7.00, Anexo I, tabela 4.4.2"
+  }
+ }
+}

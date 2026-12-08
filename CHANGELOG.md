@@ -1,5 +1,21 @@
 # Changelog
 
+## Próxima versão
+
+* **Guia da emissão da NF-e e da NFC-e** (sem rede).
+  * **`rustnf nfe explicar <cStat>`.** O comando mostra a mensagem oficial, o que houve com a nota, o que fazer e o passo
+    seguinte (`corrigir`, `reenviar`, `consultar`, `aguardar`, `contingencia`, `encerrado` ou `concluido`), com a
+    regra do MOC ou da NT. Com `--motivo`, ele lê o item (`[nItem:3]`) que veio no `xMotivo`.
+  * **Códigos com orientação própria.** Os códigos de processamento e de denegação têm orientação própria, e algumas
+    rejeições também: as que pedem outro caminho (duplicidade 204/539, certificado, prazo de cancelamento, consumo
+    indevido 656) e as mais comuns na NFC-e. As demais rejeições recebem a orientação geral do MOC: a nota foi
+    descartada e o número continua livre.
+  * **Orientação no resultado em JSON.** O resultado em JSON do envio e da consulta (CLI, HTTP e MCP) traz a
+    `orientacao` quando a nota não foi autorizada.
+  * **`rustnf nfe conferir --previsao [DIAS]`** (padrão 60, máximo 400). Para cada data em que uma regra do calendário
+    das Notas Técnicas começa a valer, e para a virada do ano, a nota é conferida na véspera e no próprio dia. O
+    comando lista as recusas que ela ganha ou perde em cada data, no ambiente dela e em produção. Na biblioteca:
+    `nfe::montagem::previsao` e `nfe::orientacao`.
 ## 0.16.1 - 2026-12-08
 
 * **NF-e: regras da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).
