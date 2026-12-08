@@ -739,7 +739,9 @@ que falta, e a homologação é o lugar de tentar (veja [Estado](#estado)). A NF
    configuração: o emitente, a UF, o ambiente, a série, o número (o próximo da pasta), o `cNF` e a data de emissão.
 3. **Confira, sem rede e sem gastar número:** `rustnf nfe conferir pedido.json`. Diz "ok" ou a recusa com o campo e o
    código da rejeição que a SEFAZ devolveria, e mostra os avisos (por exemplo, PIS e COFINS que não combinam com o
-   regime). `rustnf nfe montar pedido.json` escreve só o XML, sem assinar.
+   regime). `rustnf nfe montar pedido.json` escreve só o XML, sem assinar. Com `--previsao` (60 dias, ou `--previsao 90`)
+   diz também o que muda para essa nota pelo calendário das Notas Técnicas: em que data, em que ambiente e por qual
+   rejeição ela passa a ser recusada.
 4. **Veja se o serviço está no ar:** `rustnf nfe status`.
 5. **Emita em homologação:** `rustnf nfe emitir pedido.json --senha-env SENHA_A1`. A NF-e assinada é gravada na pasta
    como **pendente antes** de ir à rede; a resposta da SEFAZ fecha a nota (`autorizada`, `denegada`) ou, se foi
@@ -762,7 +764,8 @@ Só depois de tudo certo em homologação troque o ambiente (`--ambiente produca
 | comando | o que faz |
 |---|---|
 | `rustnf nfe montar` | monta o XML da NF-e a partir do pedido (sem assinar, sem rede, sem gastar número) |
-| `rustnf nfe conferir` | confere as regras do MOC e das Notas Técnicas e mostra os avisos; sem rede |
+| `rustnf nfe conferir` | confere as regras do MOC e das Notas Técnicas e mostra os avisos; com `--previsao`, o que muda para a nota nos próximos dias; sem rede |
+| `rustnf nfe explicar` | explica um código de retorno da SEFAZ (`cStat`): o que houve com a nota e o que fazer a seguir; sem rede |
 | `rustnf nfe emitir` | completa, confere, monta, assina, grava como pendente, envia e grava o resultado |
 | `rustnf nfe consultar` | consulta a NF-e pela chave e põe a nota da pasta em dia com o que a SEFAZ diz |
 | `rustnf nfe cancelar` | cancela a NF-e (evento 110111) |

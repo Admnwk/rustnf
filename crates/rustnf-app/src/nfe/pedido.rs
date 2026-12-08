@@ -234,6 +234,24 @@ fn serie_do_pedido(pedido: &Value) -> String {
 pub fn preparar(
     config: &Config,
     notas: Option<&NotasNfe>,
+    pedido: Value,
+    agora: DateTime<Utc>,
+    estrito: bool,
+    epec: bool,
+) -> Result<Preparada, Erro> {
+    let p = completar_e_ler(config, notas, pedido, agora, estrito, epec)?;
+    let rejeicoes = montagem::conferir(&p.nota);
+    if !rejeicoes.is_empty() {
+        return Err(Erro::recusa("", rejeicoes.join("; ")));
+    }
+    Ok(p)
+}
+
+/// O [`preparar`] sem a conferencia das regras: o pedido completado e lido, mesmo que a SEFAZ o fosse recusar (a
+/// previsao do que muda nos proximos dias vale tambem para a nota que hoje e' recusada).
+pub(crate) fn completar_e_ler(
+    config: &Config,
+    notas: Option<&NotasNfe>,
     mut pedido: Value,
     agora: DateTime<Utc>,
     estrito: bool,
@@ -260,10 +278,6 @@ pub fn preparar(
         }
     }
     let nota = montagem::nota_de_json(&pedido)?;
-    let rejeicoes = montagem::conferir(&nota);
-    if !rejeicoes.is_empty() {
-        return Err(Erro::recusa("", rejeicoes.join("; ")));
-    }
     Ok(Preparada {
         serie: nota.serie.to_string(),
         numero: nota.numero.max(0) as u64,

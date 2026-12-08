@@ -217,6 +217,103 @@ fn conferir_diz_ok_ou_a_recusa_com_o_campo_e_o_codigo_da_saida() {
 }
 
 #[test]
+fn conferir_com_previsao_lista_as_datas_de_mudanca_nos_dois_ambientes() {
+    let p = Pasta::nova();
+    let cfg = configurar(&p, "");
+    let bom = p.escrever("bom.json", pedido().to_string().as_bytes());
+    let s = rodar(
+        &p,
+        &[
+            "--config",
+            &cfg,
+            "nfe",
+            "conferir",
+            &bom,
+            "--json",
+            "--previsao",
+            "90",
+        ],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(v["ok"], true);
+    let lista = v["previsao"].as_array().unwrap();
+    assert!(!lista.is_empty());
+    // a nota e' de homologacao: confere no ambiente dela e em producao, so' depois da emissao e dentro da janela
+    for amb in ["homologacao", "producao"] {
+        assert!(
+            lista.iter().any(|m| m["ambiente"] == amb),
+            "{amb}: {lista:?}"
+        );
+    }
+    for m in lista {
+        let d = m["dia"].as_str().unwrap();
+        assert!(d > "2026-10-03" && d <= "2027-01-01", "{d}");
+        assert!(m["novas"].is_array() && m["resolvidas"].is_array() && m["regras"].is_array());
+    }
+    assert!(lista.iter().any(|m| m["virada_do_ano"] == true));
+    // sem --json: o "ok" e, depois, a linha da previsao
+    let s = rodar(
+        &p,
+        &["--config", &cfg, "nfe", "conferir", &bom, "--previsao"],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.out.starts_with("ok\nprevisao"), "{}", s.out);
+    // janela acima do maximo: erro de uso
+    let s = rodar(
+        &p,
+        &[
+            "--config",
+            &cfg,
+            "nfe",
+            "conferir",
+            &bom,
+            "--previsao",
+            "401",
+        ],
+        None,
+    );
+    assert_eq!(s.codigo, 2, "{}", s.err);
+}
+
+#[test]
+fn explicar_diz_o_que_houve_e_o_que_fazer() {
+    let p = Pasta::nova();
+    let s = rodar(
+        &p,
+        &[
+            "nfe",
+            "explicar",
+            "0539",
+            "--motivo",
+            "Rejeicao: Duplicidade [nItem: 2]",
+        ],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.out.starts_with("539: Rejei"), "{}", s.out);
+    assert!(s.out.contains("\nitem: 2\n"), "{}", s.out);
+    assert!(s.out.contains("\npasso: consultar\n"), "{}", s.out);
+    assert!(s.out.contains("\nfonte: MOC 7.00"), "{}", s.out);
+    let s = rodar(&p, &["nfe", "explicar", "535", "--json"], None);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(
+        (
+            v["cstat"].as_str(),
+            v["passo"].as_str(),
+            v["especifica"].as_bool()
+        ),
+        (Some("535"), Some("corrigir"), Some(false))
+    );
+    let s = rodar(&p, &["nfe", "explicar", "1555"], None);
+    assert!(s.out.contains("fora da tabela"), "{}", s.out);
+    assert!(s.out.contains("passo: consultar"), "{}", s.out);
+    let s = rodar(&p, &["nfe", "explicar", "abc"], None);
+    assert_eq!(s.codigo, 2, "{}", s.err);
+}
+#[test]
 fn sem_a_uf_do_emitente_o_erro_diz_onde_informar() {
     let p = Pasta::nova();
     let cfg = p.escrever(

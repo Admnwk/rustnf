@@ -15,7 +15,9 @@
 //! * [`preparar`] -- o pedido completado, lido e conferido, sem rede e sem gastar numero;
 //! * [`sincronizar`], [`baixar`], [`manifestar`], [`listar`] e [`cursor`] -- os documentos RECEBIDOS (distribuicao de DF-e
 //!   do Ambiente Nacional) e a manifestacao do destinatario, na pasta `nfe/recebidas`;
-//! * [`config_sefaz`] e [`cliente_real`] -- o cliente da SEFAZ a partir da configuracao.
+//! * [`config_sefaz`] e [`cliente_real`] -- o cliente da SEFAZ a partir da configuracao;
+//! * [`orientacao_json`] e [`previsao_do_pedido`] -- o guia: o que fazer com um retorno da SEFAZ e o que muda
+//!   para o pedido nos proximos dias pelo calendario das Notas Tecnicas.
 //!
 //! A pasta e' a [`NotasNfe`], `nfe/` dentro da `[notas].pasta`.
 
@@ -23,6 +25,7 @@ mod cliente;
 mod consulta;
 mod emissao;
 mod eventos;
+mod guia;
 mod pedido;
 mod recebidas;
 mod resposta;
@@ -56,6 +59,9 @@ pub use emissao::{emitir, Emitida};
 pub use eventos::{
     cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, EpecRegistrado,
     Inutilizada, Registrado,
+};
+pub use guia::{
+    nome_do_ambiente, orientacao_json, previsao_do_pedido, previsao_json, DIAS_MAXIMO, DIAS_PADRAO,
 };
 pub(crate) use pedido::emissao_agora;
 pub use pedido::{

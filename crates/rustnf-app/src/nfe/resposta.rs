@@ -5,6 +5,7 @@
 //! O resultado da biblioteca em JSON e em codigo de saida. Nunca leva o XML assinado, o corpo da resposta nem o detalhe de
 //! rede (`detalhe`): so' o que a pessoa precisa para decidir.
 
+use rustnf::nfe::orientacao::orientar;
 use rustnf::nfe::sefaz::{
     Desfecho, DesfechoEvento, DesfechoInutilizacao, Resultado, ResultadoEvento,
 };
@@ -64,7 +65,8 @@ fn dados_do(d: &Desfecho) -> (String, String, String) {
 }
 
 /// O JSON do resultado de um envio ou de uma consulta: `status`, `frase`, `chave`, `cstat`, `motivo`, `protocolo`,
-/// `recuperada` (a resposta se perdeu e a consulta achou a nota) e `recibo`.
+/// `recuperada` (a resposta se perdeu e a consulta achou a nota), `recibo` e, quando a nota nao foi autorizada e a SEFAZ
+/// deu um `cStat`, a `orientacao` (o que houve e o que fazer; veja `rustnf::nfe::orientacao`).
 #[must_use]
 pub fn json_do_resultado(r: &Resultado) -> Value {
     let (cstat, motivo, protocolo) = dados_do(&r.desfecho);
@@ -86,6 +88,9 @@ pub fn json_do_resultado(r: &Resultado) -> Value {
     } = &r.desfecho
     {
         v["chave_existente"] = json!(c);
+    }
+    if !cstat.is_empty() && !matches!(r.desfecho, Desfecho::Autorizada { .. }) {
+        v["orientacao"] = super::orientacao_json(&orientar(&cstat, &motivo));
     }
     v
 }
@@ -194,5 +199,44 @@ pub(crate) fn erro_da_inutilizacao(r: &rustnf::nfe::sefaz::ResultadoInutilizacao
             Some(Erro::recusa("", r.frase.clone()))
         }
         _ => Some(Erro::Rede(r.frase.clone())),
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn resultado(desfecho: Desfecho) -> Resultado {
+        Resultado {
+            desfecho,
+            chave: "3".repeat(44),
+            recibo: None,
+            xml_retorno: String::new(),
+            xml_enviado: String::new(),
+            recuperada: false,
+            frase: "frase".into(),
+            detalhe: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_rejeitada_leva_a_orientacao_e_a_autorizada_nao() {
+        let v = json_do_resultado(&resultado(Desfecho::Rejeitada {
+            cstat: "778".into(),
+            motivo: "Rejeicao: Informado NCM inexistente [nItem:2]".into(),
+        }));
+        let o = &v["orientacao"];
+        assert_eq!(o["cstat"], "778");
+        assert_eq!(o["passo"], "corrigir");
+        assert_eq!(o["campo"], "NCM");
+        assert_eq!(o["item"], 2);
+        assert!(o["o_que_fazer"].as_str().is_some_and(|s| !s.is_empty()));
+        let v = json_do_resultado(&resultado(Desfecho::Autorizada {
+            cstat: "100".into(),
+            motivo: "Autorizado o uso da NF-e".into(),
+            protocolo: "135260000000001".into(),
+            nfe_proc: None,
+        }));
+        assert!(v.get("orientacao").is_none(), "{v}");
     }
 }

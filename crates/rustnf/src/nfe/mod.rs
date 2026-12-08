@@ -29,6 +29,7 @@ pub(crate) mod impressao;
 pub mod leitura;
 pub mod modelo;
 pub mod montagem;
+pub mod orientacao;
 #[cfg(feature = "nfe_sefaz")]
 pub mod sefaz;
 pub mod vigencias;

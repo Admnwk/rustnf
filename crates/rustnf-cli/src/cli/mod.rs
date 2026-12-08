@@ -58,8 +58,8 @@ pub use nfce_args::{
 pub use nfe::nfe_com;
 pub use nfe_args::{
     AcaoNfe, AcaoNotasNfe, AmbienteNfe, ArgCancelarNfe, ArgCertNfe, ArgConferirNfe,
-    ArgConsultarNfe, ArgCorrigirNfe, ArgDanfeNfe, ArgEmitirNfe, ArgInutilizarNfe, ArgPedidoNfe,
-    ArgPendentesNfe, ArgStatusNfe, SituacaoNfe,
+    ArgConsultarNfe, ArgCorrigirNfe, ArgDanfeNfe, ArgEmitirNfe, ArgExplicarNfe, ArgInutilizarNfe,
+    ArgPedidoNfe, ArgPendentesNfe, ArgStatusNfe, SituacaoNfe,
 };
 pub use nfe_recebidas_args::{
     AcaoRecebidas, ArgBaixarNfe, ArgListarRecebidas, ArgManifestarNfe, ArgSincronizarNfe,
