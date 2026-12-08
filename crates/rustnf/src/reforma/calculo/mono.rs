@@ -171,19 +171,45 @@ pub(crate) fn mono_trib(
     ))
 }
 
-pub(crate) fn mono(m: &Mono, ano: i32, k: &ClassTrib) -> Resultado<(Vec<No>, MonoTot)> {
+/// A outra modalidade (ad rem <-> ad valorem).
+fn outra(m: Modalidade) -> Modalidade {
+    if m == Modalidade::AdRem {
+        Modalidade::AdValorem
+    } else {
+        Modalidade::AdRem
+    }
+}
+
+/// Monofasia do item. `cbs_as_duas`: a CBS aceita tambem a modalidade que nao e' a do ano -- ad rem em 2026 na
+/// homologacao (excecao da UB95a-10 e da UB100-20) ou ad valorem de 2027 em diante quando a nota referencia NF-e de
+/// antes de 2027 (excecoes 1 e 2 da UB95a-20 e da UB100-10, NT 2025.002 v1.60). A modalidade usada e' a do subgrupo
+/// informado (`q` = ad rem).
+pub(crate) fn mono(
+    m: &Mono,
+    ano: i32,
+    k: &ClassTrib,
+    cbs_as_duas: bool,
+) -> Resultado<(Vec<No>, MonoTot)> {
     let (mi, mc) = mono_modalidade(ano);
     let mut nos = Vec::new();
     let mut tot = MonoTot::default();
-    for (trib, modal, mt) in [("ibs", mi, &m.ibs), ("cbs", mc, &m.cbs)] {
+    for (trib, modal_ano, mt) in [("ibs", mi, &m.ibs), ("cbs", mc, &m.cbs)] {
         let v = if let Some(mt) = mt.as_ref().filter(|m| !m.vazio()) {
-            for d in [&mt.padrao, &mt.reten].into_iter().flatten() {
+            let subs: Vec<_> = [&mt.padrao, &mt.reten].into_iter().flatten().collect();
+            let informada = subs.first().map(|d| {
+                if d.q.is_some() {
+                    Modalidade::AdRem
+                } else {
+                    Modalidade::AdValorem
+                }
+            });
+            let modal = match informada {
+                Some(x) if x != modal_ano && trib == "cbs" && cbs_as_duas => x,
+                _ => modal_ano,
+            };
+            for d in subs {
                 if d.q.is_some() != (modal == Modalidade::AdRem) {
-                    let errado = if modal == Modalidade::AdRem {
-                        Modalidade::AdValorem
-                    } else {
-                        Modalidade::AdRem
-                    };
+                    let errado = outra(modal);
                     let r = regra_mono(trib, errado, None, "10");
                     return Err(ErroReforma::novo(
                         format!(
@@ -198,12 +224,16 @@ pub(crate) fn mono(m: &Mono, ano: i32, k: &ClassTrib) -> Resultado<(Vec<No>, Mon
             nos.extend(n);
             v
         } else {
-            if k.ind_g_mono_padrao
-                || k.ind_g_mono_reten
-                || k.ind_g_mono_ret
-                || k.ind_gp_bio_diferenca
+            // de 2027 em diante, a nota que referencia NF-e de antes de 2027 nao e' obrigada ao grupo da CBS (excecoes
+            // da UB95a-20); em 2026 a homologacao so' dispensa o ad valorem com o ad rem informado (UB100-20)
+            let dispensada = trib == "cbs" && cbs_as_duas && ano > 2026;
+            if !dispensada
+                && (k.ind_g_mono_padrao
+                    || k.ind_g_mono_reten
+                    || k.ind_g_mono_ret
+                    || k.ind_gp_bio_diferenca)
             {
-                let r = regra_mono(trib, modal, None, "20");
+                let r = regra_mono(trib, modal_ano, None, "20");
                 return Err(ErroReforma::novo(
                     format!(
                         "cClassTrib {} exige a monofasia do {} -- NT 2025.002 {r}",

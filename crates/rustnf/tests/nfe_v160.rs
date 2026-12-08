@@ -5,8 +5,9 @@
 //! NT 2025.002 v1.60 e pacote de esquemas PL_010i (producao em 14/12/2026, homologacao ate 07/12/2026): o
 //! `competApur` obrigatorio no `gTransfCred`, o `tpNFDebito` 09, o bloqueio do 03 e do 08 (B25.1-30) e o `descEvento`
 //! do 212110 e do 212120, o pagamento e o troco pelo `vNFTot` (YA03-10/YA03-20/YA09-10), a BB02-10 removida, o
-//! 410029 na perda em estoque (UB14-70) e a UB116-20 sem o debito 07. Cada lado da data tem o seu caso. Pedidos com
-//! documentos e nomes ficticios.
+//! 410029 na perda em estoque (UB14-70), a UB116-20 sem o debito 07, a nota de 2027 sem PIS/COFINS (Q01-20 e S01-20)
+//! e o ambiente e o ano das notas referenciadas levados ao calculo do IBS/CBS. Cada lado da data tem o seu caso.
+//! Pedidos com documentos e nomes ficticios.
 
 mod nfe_sefaz_comum;
 
@@ -369,4 +370,110 @@ fn perda_em_estoque_com_410029_pela_data() {
         .remove("estorno");
     let e = montar_v(&v).unwrap_err();
     assert!(e.to_string().contains("UB116-20"), "{e}");
+}
+
+/// O caso `cumulativo_com_as_aliquotas_do_nao_cumulativo` de `nfe_montar_avisos.json` (nota de venda com PIS e
+/// COFINS), sem o PIS e a COFINS, emitida no dia dado.
+fn venda_sem_pis_cofins(dia: &str) -> Value {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/casos/nfe_montar_avisos.json");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let mut v = c["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["nome"] == "cumulativo_com_as_aliquotas_do_nao_cumulativo")
+        .unwrap()["entrada"]
+        .clone();
+    v["emissao"] = json!(format!("{dia}T10:00:00-03:00"));
+    let i = v["itens"][0].as_object_mut().unwrap();
+    i.remove("pis");
+    i.remove("cofins");
+    v
+}
+
+#[test]
+fn sem_pis_e_cofins_a_partir_de_2027_pela_q01_20_e_s01_20() {
+    // 2026: a nota normal sem PIS e' a 745 (e sem COFINS, a 748)
+    let e = montar_v(&venda_sem_pis_cofins("2026-12-31")).unwrap_err();
+    assert_eq!((e.campo.as_str(), e.regra.as_str()), ("PIS", "745"), "{e}");
+    assert!(e.to_string().contains("Q01-20"), "{e}");
+    let mut v = venda_sem_pis_cofins("2026-12-31");
+    v["itens"][0]["pis"] = json!({"cst": "01", "vbc": "100", "aliquota": "1.65", "valor": "1.65"});
+    let e = montar_v(&v).unwrap_err();
+    assert_eq!(
+        (e.campo.as_str(), e.regra.as_str()),
+        ("COFINS", "748"),
+        "{e}"
+    );
+    // 2027 (excecao 2): monta sem os dois grupos
+    let m = montar_v(&venda_sem_pis_cofins("2027-01-01")).unwrap();
+    assert!(
+        !m.xml.contains("<PIS>") && !m.xml.contains("<COFINS>"),
+        "{}",
+        m.xml
+    );
+}
+
+/// Chave ficticia de NF-e (modelo 55) emitida em AAMM; o DV nao importa para o ano.
+fn chave_nfe(aamm: &str) -> String {
+    format!("35{aamm}11222333000181550010000000011000000010")
+}
+
+#[test]
+fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
+    // devolucao de 2027 com a CBS monofasica ad valorem: so' passa se a NF-e referenciada for de antes de 2027
+    let pedido = |cab: Option<&str>, item: Option<&str>, tp_amb: i64| {
+        let mut v = venda_sem_pis_cofins("2027-01-10");
+        v["tp_amb"] = json!(tp_amb);
+        v["fin_nfe"] = json!(4);
+        if let Some(a) = cab {
+            v["refs_nfe"] = json!([chave_nfe(a)]);
+        }
+        if let Some(a) = item {
+            v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
+        }
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                     "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+        });
+        nota_de_json(&v)
+    };
+    assert!(pedido(Some("2612"), None, 1).is_ok());
+    assert!(pedido(None, Some("2612"), 1).is_ok());
+    for (cab, item) in [(Some("2701"), None), (None, Some("2701")), (None, None)] {
+        let e = pedido(cab, item, 1).unwrap_err();
+        assert!(e.to_string().contains("UB100-10"), "{cab:?} {item:?}: {e}");
+    }
+    // a mais antiga das referenciadas no cabecalho decide
+    let mut v = venda_sem_pis_cofins("2027-01-10");
+    v["fin_nfe"] = json!(4);
+    v["refs_nfe"] = json!([chave_nfe("2701"), chave_nfe("2612")]);
+    v["itens"][0]["ibscbs"] = json!({
+        "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+        "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                 "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+    });
+    assert!(nota_de_json(&v).is_ok());
+    // chave de CT-e (modelo 57) nao e' NF-e: nao conta
+    v["refs_nfe"] = json!([chave_nfe("2612").replacen("55", "57", 1)]);
+    assert!(nota_de_json(&v).is_err());
+}
+
+#[test]
+fn ambiente_da_nota_chega_ao_calculo_do_item() {
+    // homologacao de 2026 aceita o IBS da UF de 2027 (0,05%); producao nao
+    let pedido = |tp_amb: i64| {
+        let mut v = venda_sem_pis_cofins("2026-12-08");
+        v["tp_amb"] = json!(tp_amb);
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-08",
+            "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0", "cbs": "0.9"}
+        });
+        nota_de_json(&v)
+    };
+    assert!(pedido(2).is_ok());
+    let e = pedido(1).unwrap_err();
+    assert!(e.to_string().contains("UB18-10"), "{e}");
 }

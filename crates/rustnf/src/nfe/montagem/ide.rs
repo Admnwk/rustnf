@@ -660,6 +660,10 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
             "1002",
         ));
     }
+    if ano >= 2027 {
+        // Q01-20 e S01-20, excecao 2 (NT 2025.002 v1.60): emissao de 2027 em diante nao exige PIS nem COFINS
+        return Ok(());
+    }
     for (nome, falta, rej, rv) in [
         ("PIS", it.pis.is_none(), "745", "Q01-20"),
         ("COFINS", it.cofins.is_none(), "748", "S01-20"),
@@ -667,7 +671,8 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
         if falta {
             return Err(erro_r(
                 format!(
-                    "{k}sem {nome}: so' a nota de credito/debito (finNFe 5/6) dispensa -- {rv}"
+                    "{k}sem {nome}: so' a nota de credito/debito (finNFe 5/6) ou a emitida de 2027 em diante \
+                     dispensa -- {rv}"
                 ),
                 nome,
                 rej,

@@ -20,6 +20,16 @@ use super::modelo::*;
 use super::partes::tabela_sn_vigente;
 use super::VER_PROC;
 
+/// Ano de emissao (AA da posicao 3-4) da chave de uma NF-e ou NFC-e (modelo 55 ou 65 nas posicoes 21-22); outra
+/// chave ou texto que nao e' chave, `None`.
+pub(crate) fn ano_nfe_da_chave(chave: &str) -> Option<i32> {
+    let c = crate::chave_dfe::limpar(chave);
+    if c.len() != 44 || !matches!(c.get(20..22), Some("55" | "65")) {
+        return None;
+    }
+    c.get(2..4)?.parse::<i32>().ok().map(|aa| 2000 + aa)
+}
+
 /// Texto de um campo (numero vira texto); ausente ou de outro tipo, `None`.
 pub(crate) fn s_(v: &Value, k: &str) -> Option<String> {
     match v.get(k)? {
@@ -296,6 +306,27 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                         }
                         if o.get("tp_nf_debito").is_none() {
                             e.tp_nf_debito = s_(v, "tp_nf_debito");
+                        }
+                        // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
+                        // UB56-10, UB95a-20, UB100-10)
+                        if o.get("tp_amb").is_none() {
+                            e.homologacao = i_(v, "tp_amb").unwrap_or(2) == 2;
+                        }
+                        if o.get("ano_ref_cabecalho").is_none() {
+                            e.ano_ref_cabecalho = v
+                                .get("refs_nfe")
+                                .and_then(Value::as_array)
+                                .into_iter()
+                                .flatten()
+                                .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+                                .min();
+                        }
+                        if o.get("ano_ref_item").is_none() {
+                            e.ano_ref_item = opt_obj(it, "dfe_ref")
+                                .and_then(Value::as_array)
+                                .and_then(|a| a.first())
+                                .and_then(Value::as_str)
+                                .and_then(ano_nfe_da_chave);
                         }
                         // Simples sem regime regular: a tabela da NT 2026.005 (secao 2.3) manda nao informar o gIBSCBS
                         e.sem_g_ibscbs = sem_g_ibscbs;

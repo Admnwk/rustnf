@@ -139,15 +139,26 @@ pub struct EntradaItem {
     pub compra_gov: Option<Value>,
     pub validar_vigencia: bool,
     pub trib_sn: Option<TribSn>,
-    /// finNFe da nota: 4 (devolucao) dispensa a aliquota da lei (UB18-10/UB37-10/UB56-20 excecao 2).
+    /// finNFe da nota: 4 (devolucao) dispensa a aliquota da lei (UB18-10/UB37-10/UB56-20 excecao 2); 2 (complementar)
+    /// tambem, a partir da NT 2025.002 v1.60.
     pub fin_nfe: Option<String>,
-    /// tpNFCredito da nota: '03'/'04'/'06' dispensam a aliquota da lei (na CBS de 2026, so' a '04': UB56-10).
+    /// tpNFCredito da nota: '03'/'04'/'06' dispensam a aliquota da lei, e '01' a partir da NT 2025.002 v1.60 (na CBS de
+    /// 2026, so' a '04': UB56-10). O `tp_nf_debito` '09' tambem dispensa, e o '04' a partir da v1.60.
     pub tp_nf_credito: Option<String>,
     /// pCBS zero na mesma area incentivada ZFM/ALC (UB56-10 exc. 3) ou com gALCZFMCBS (UB56-20 exc. 3).
     pub cbs_zero_alc_zfm: bool,
     /// Simples Nacional sem regime regular do IBS/CBS (CRT 1 sem `tpRegimeIBSCBS`): a tabela da secao 2.3 da NT 2026.005
     /// manda NAO informar o `gIBSCBS`, mesmo que o CST o exija; o item leva so' CST, cClassTrib e `gTribSN`.
     pub sem_g_ibscbs: bool,
+    /// Nota em homologacao (`tpAmb` 2). Em 2026 a homologacao aceita tambem a aliquota de 2027 (UB18-10 exc. 3,
+    /// UB37-10 exc. 3, UB56-10 exc. 6, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10 e UB100-20).
+    pub homologacao: bool,
+    /// Ano de emissao mais antigo das NF-e/NFC-e referenciadas no cabecalho (`NFref/refNFe`). Antes de 2027, a
+    /// complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10 exc. 1).
+    pub ano_ref_cabecalho: Option<i32>,
+    /// Ano de emissao do documento referenciado no item (`DFeReferenciado`). Antes de 2027, a devolucao, o credito 06
+    /// e o debito 09 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10 exc. 2).
+    pub ano_ref_item: Option<i32>,
 }
 
 impl Default for EntradaItem {
@@ -179,6 +190,9 @@ impl Default for EntradaItem {
             tp_nf_credito: None,
             cbs_zero_alc_zfm: false,
             sem_g_ibscbs: false,
+            homologacao: false,
+            ano_ref_cabecalho: None,
+            ano_ref_item: None,
         }
     }
 }
@@ -193,6 +207,12 @@ fn s(v: &Value) -> String {
 
 pub(super) fn os(v: &Value, k: &str) -> Option<String> {
     v.get(k).filter(|x| !x.is_null()).map(s)
+}
+
+fn ano_json(v: &Value, k: &str) -> Option<i32> {
+    v.get(k)
+        .and_then(Value::as_i64)
+        .and_then(|a| i32::try_from(a).ok())
 }
 
 fn sub_mono(v: Option<&Value>) -> Option<MonoSub> {
@@ -364,6 +384,9 @@ impl EntradaItem {
             tp_nf_credito: os(v, "tp_nf_credito").filter(|x| !x.is_empty()),
             cbs_zero_alc_zfm: b("cbs_zero_alc_zfm"),
             sem_g_ibscbs: false,
+            homologacao: v.get("tp_amb").and_then(Value::as_i64) == Some(2),
+            ano_ref_cabecalho: ano_json(v, "ano_ref_cabecalho"),
+            ano_ref_item: ano_json(v, "ano_ref_item"),
         })
     }
 }

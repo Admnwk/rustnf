@@ -357,9 +357,9 @@ pub struct Item {
     pub valor_unitario: String,
     /// ICMS. Ausente so' na nota de credito ou de debito (`finNFe` 5 ou 6, B25-80); nas demais e' a rejeicao 1002.
     pub icms: Option<Icms>,
-    /// PIS. Ausente so' na nota de credito ou de debito; nas demais e' a rejeicao 745.
+    /// PIS. Ausente so' na nota de credito ou de debito ou na emitida de 2027 em diante; nas demais e' a rejeicao 745.
     pub pis: Option<PisCofins>,
-    /// COFINS. Ausente so' na nota de credito ou de debito; nas demais e' a rejeicao 748.
+    /// COFINS. Ausente so' na nota de credito ou de debito ou na emitida de 2027 em diante; nas demais e' a rejeicao 748.
     pub cofins: Option<PisCofins>,
     /// `vProd`; vazio = `qCom` x `vUnCom` arredondado a 2 casas.
     pub valor_produto: Option<String>,

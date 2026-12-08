@@ -1,5 +1,27 @@
 # Changelog
 
+## Próxima versão
+
+* **NF-e: o restante da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).
+  * **Sem PIS e COFINS a partir de 2027.** A nota emitida de 2027 em diante não precisa mais dos grupos de PIS e
+    COFINS (Q01-20 e S01-20, exceção 2). Até 2026, nada muda: rejeições 745 e 748.
+  * **Alíquota da lei: novas notas dispensadas.** A nota complementar, a nota de crédito 01 e a nota de débito 04
+    passam a ser dispensadas de seguir a alíquota fixada em lei (UB18-10, UB37-10 e UB56-20, exceção 2). A dispensa
+    vale a partir da data da v1.60 no ambiente da nota.
+  * **Homologação de 2026 aceita a alíquota de 2027.** Vale para o IBS da UF e o IBS municipal (0,05%, UB18-10 e
+    UB37-10, exceção 3) e para a CBS de 2027 (UB56-10, exceção 6). Para a CBS, só quando o número de 2027 estiver
+    publicado ou for informado em `publicadas`.
+  * **CBS monofásica de 2027 em diante, pela nota referenciada.** Se a nota referencia NF-e ou NFC-e emitida antes
+    de 2027, a CBS monofásica pode sair ad valorem, como em 2026 (UB95a-20 e UB100-10, exceções 1 e 2):
+    * pelo cabeçalho (`refs_nfe`): na complementar, na devolução e no crédito 03;
+    * pelo item (`dfe_ref`): na devolução, no crédito 06 e no débito 09.
+
+    O ano sai da chave da nota referenciada. Na homologação de 2026, a CBS monofásica ad rem passa a ser aceita
+    (exceção da UB95a-10).
+  * **Biblioteca.** `reforma::calculo::EntradaItem` ganha `homologacao`, `ano_ref_cabecalho` e `ano_ref_item`. No
+    pedido JSON do item, os campos são `tp_amb`, `ano_ref_cabecalho` e `ano_ref_item`; na NF-e, vêm da nota quando
+    ausentes. Quem monta a `EntradaItem` campo a campo, sem `..EntradaItem::default()`, precisa acrescentá-los.
+
 ## 0.17.1 - 2026-12-08
 
 * **NFS-e em produção volta ao leiaute da NT 004.** Desde 07/12/2026, o leiaute `auto` (o padrão) montava a DPS de
