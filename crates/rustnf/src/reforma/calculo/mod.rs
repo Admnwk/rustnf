@@ -655,10 +655,11 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         raiz.push(g("gTribSN", trib_sn(&mut it, sn, grupo)?));
     }
     let perda = matches!(e.tp_nf_debito.as_deref(), Some("07") | Some("7"));
-    if e.estorno.is_none() && (k.ind_g_estorno_cred || perda) {
+    // UB116-20 v1.60: so' o ind_gEstornoCred obriga (a nota de debito 07 saiu da regra; o 410029 nao leva o grupo).
+    if e.estorno.is_none() && k.ind_g_estorno_cred {
         return Err(ErroReforma::novo(
             format!(
-                "cClassTrib {} exige o grupo gEstornoCred (ind_gEstornoCred ou nota de debito 07) -- NT 2025.002 UB116-20, rejeicao 1173",
+                "cClassTrib {} exige o grupo gEstornoCred (ind_gEstornoCred) -- NT 2025.002 UB116-20, rejeicao 1173",
                 k.codigo
             ),
             "UB116-20",

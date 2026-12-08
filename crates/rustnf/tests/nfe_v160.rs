@@ -4,13 +4,15 @@
 
 //! NT 2025.002 v1.60 e pacote de esquemas PL_010i (producao em 14/12/2026, homologacao ate 07/12/2026): o
 //! `competApur` obrigatorio no `gTransfCred`, o `tpNFDebito` 09, o bloqueio do 03 e do 08 (B25.1-30) e o `descEvento`
-//! do 212110 e do 212120. Cada lado da data tem o seu caso. Pedidos com documentos e nomes ficticios.
+//! do 212110 e do 212120, o pagamento e o troco pelo `vNFTot` (YA03-10/YA03-20/YA09-10), a BB02-10 removida, o
+//! 410029 na perda em estoque (UB14-70) e a UB116-20 sem o debito 07. Cada lado da data tem o seu caso. Pedidos com
+//! documentos e nomes ficticios.
 
 mod nfe_sefaz_comum;
 
 use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use nfe_sefaz_comum::*;
-use rustnf::nfe::montagem::{montar, nota_de_json, ErroMontagem, Montada};
+use rustnf::nfe::montagem::{conferir, montar, nota_de_json, ErroMontagem, Montada};
 use rustnf::nfe::sefaz::evento::{evento_rtc, EventoRtc};
 use rustnf::nfe::vigencias::Ambiente::{Homologacao, Producao};
 use serde_json::{json, Value};
@@ -227,4 +229,144 @@ fn desc_evento_da_sucessao_no_plural_a_partir_do_pl_010i() {
     // os outros nao mudam
     let m = evento_rtc(&sucessao(&chave, "211128", em(2026, 12, 14), true)).unwrap();
     assert!(!m.xml.contains("Operações"), "{}", m.xml);
+}
+
+// ---------------------------------------------------------------------------------------- 1a onda: regras
+
+fn caso_fin(secao: &str, nome: &str) -> Value {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/casos/nfe_montar_fin.json");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    c[secao]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["nome"] == nome)
+        .unwrap_or_else(|| panic!("{nome}"))["entrada"]
+        .clone()
+}
+
+fn rejeicoes(v: &Value) -> Vec<String> {
+    conferir(&nota_de_json(v).unwrap())
+}
+
+/// YA03-20/866 e YA09-10/869 contra o vNFTot (114,55; o vNF e' 100,00), exato no centavo.
+#[test]
+fn troco_e_pagamento_contra_o_vnftot() {
+    let mut v = caso_fin("casos", "compra_gov_estado_2030_pago");
+    let m = montar_v(&v).unwrap();
+    assert_eq!(
+        (m.totais["vNF"].as_str(), m.totais["vNFTot"].as_str()),
+        ("100.00", "114.55")
+    );
+    v["pagamentos"] = json!([{"t_pag": "01", "valor": "114.55"}]);
+    assert_eq!(rejeicoes(&v), Vec::<String>::new());
+    v["pagamentos"] = json!([{"t_pag": "01", "valor": "120.00"}]);
+    v["troco"] = json!("5.45");
+    assert_eq!(rejeicoes(&v), Vec::<String>::new());
+    // troco pelo vNF (o de antes da v1.60) = 869
+    v["troco"] = json!("20.00");
+    assert!(rejeicoes(&v)[0].starts_with("869-"), "{:?}", rejeicoes(&v));
+    // 1 centavo a mais sem troco = 866 (a folga de 0,01 deixava passar)
+    v["troco"] = Value::Null;
+    v["pagamentos"] = json!([{"t_pag": "01", "valor": "114.56"}]);
+    assert!(rejeicoes(&v)[0].starts_with("866-"), "{:?}", rejeicoes(&v));
+    // troco com 1 centavo de diferenca = 869
+    v["pagamentos"] = json!([{"t_pag": "01", "valor": "120.00"}]);
+    v["troco"] = json!("5.44");
+    assert!(rejeicoes(&v)[0].starts_with("869-"), "{:?}", rejeicoes(&v));
+}
+
+/// YA03-10/865 na NFC-e (no modelo 55 "implementacao futura"): nao vale com tPag 90 ou 91 (excecao 2).
+#[test]
+fn pagamento_menor_que_o_total_na_nfce() {
+    let p =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/casos/nfce_montar.json");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let mut v = c["base"].clone();
+    assert_eq!(rejeicoes(&v), Vec::<String>::new());
+    v["pagamentos"] = json!([{"t_pag": "01", "valor": "31.79"}]);
+    assert_eq!(
+        rejeicoes(&v),
+        vec!["865-Rejeicao: Total dos pagamentos menor que o total da nota".to_string()]
+    );
+    v["pagamentos"] = json!([{"t_pag": "01", "valor": "1.00"}, {"t_pag": "91", "valor": "30.00"}]);
+    assert_eq!(rejeicoes(&v), Vec::<String>::new());
+}
+
+/// A BB02-10/1008 saiu na v1.60: a aliquota de outro ente na compra governamental ja' nao e' recusada na montagem.
+#[test]
+fn compra_governamental_sem_a_bb02_10() {
+    for nome in ["gov_bb02_uniao_2030_ibs_uf", "gov_bb02_estado_2033_cbs"] {
+        let v = caso_fin("sem_bb02", nome);
+        let m = montar_v(&v).unwrap_or_else(|e| panic!("{nome}: {e} [{}]", e.regra));
+        assert!(m.xml.contains("<gCompraGov>"), "{nome}");
+    }
+}
+
+/// Perda em estoque com o item 2 em 410029 (somente ICMS, sem gEstornoCred).
+fn perda_410029(dia: &str, tp_amb: i64) -> Value {
+    let mut v = caso_fin("casos", "debito_07_perda");
+    v["emissao"] = json!(format!("{dia}T10:00:00-03:00"));
+    v["tp_amb"] = json!(tp_amb);
+    let it = &mut v["itens"][1];
+    it["ibscbs"] = json!({"cst": "410", "cclass_trib": "410029", "vbc": "100.00", "data": dia, "tp_nf_debito": "07"});
+    it["icms"] = json!({"codigo": "00", "vbc": "100", "p_icms": "12", "v_icms": "12.00"});
+    for i in 0..2 {
+        v["itens"][i]["ibscbs"]["data"] = json!(dia);
+    }
+    v
+}
+
+/// UB14-70 v1.60: o debito 07 aceita o 410029 a partir da 1a onda; e a UB116-20 nao exige mais o gEstornoCred so'
+/// por ser debito 07 (o 410029 nao o tem).
+#[test]
+fn perda_em_estoque_com_410029_pela_data() {
+    for (dia, amb, aceita) in [
+        ("2026-12-14", 1, true),
+        ("2026-12-13", 1, false),
+        ("2026-12-07", 2, true),
+        ("2026-12-06", 2, false),
+    ] {
+        match montar_v(&perda_410029(dia, amb)) {
+            Ok(m) => {
+                assert!(aceita, "{dia} {amb}: montou");
+                assert!(
+                    m.xml.contains("<cClassTrib>410029</cClassTrib>"),
+                    "{}",
+                    m.xml
+                );
+            }
+            Err(e) => {
+                assert!(!aceita, "{dia} {amb}: {e}");
+                assert_eq!(
+                    (e.campo.as_str(), e.regra.as_str()),
+                    ("cClassTrib", "1200"),
+                    "{e}"
+                );
+            }
+        }
+    }
+    // so' o 410029 e so' no debito 07: outro cClassTrib na perda, ou o 410029 no debito 02, segue 1200
+    let mut v = perda_410029("2026-12-14", 1);
+    v["itens"][1]["ibscbs"]["cclass_trib"] = json!("410002");
+    let e = montar_v(&v).unwrap_err();
+    assert_eq!(e.regra, "1200", "{e} [{}]", e.campo);
+    let mut v = perda_410029("2026-12-14", 1);
+    v["tp_nf_debito"] = json!("02");
+    v["itens"][0]["ibscbs"] = v["itens"][1]["ibscbs"].clone();
+    for i in 0..2 {
+        v["itens"][i]["ibscbs"]["tp_nf_debito"] = json!("02");
+    }
+    let e = montar_v(&v).unwrap_err();
+    assert_eq!(e.regra, "1200", "{e}");
+    assert!(e.to_string().contains("811001"), "{e}");
+    // o 410030 segue exigindo o grupo (ind_gEstornoCred = 1): 1173
+    let mut v = perda_410029("2026-12-14", 1);
+    v["itens"][0]["ibscbs"]
+        .as_object_mut()
+        .unwrap()
+        .remove("estorno");
+    let e = montar_v(&v).unwrap_err();
+    assert!(e.to_string().contains("UB116-20"), "{e}");
 }

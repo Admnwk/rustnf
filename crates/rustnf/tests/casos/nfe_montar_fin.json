@@ -1,5 +1,5 @@
 {
- "_nota": "Casos da montagem da NF-e (modelo 55). Pedidos com documentos e nomes ficticios; o XML esperado, a chave, os totais e a lista do `conferir` vieram de uma implementacao independente e o XML foi validado no XSD oficial da NF-e 4.00 (pacote PL_010h v1.03).",
+ "_nota": "Casos da montagem da NF-e (modelo 55). Pedidos com documentos e nomes ficticios; o XML esperado, a chave, os totais e a lista do `conferir` vieram de uma implementacao independente e o XML foi validado no XSD oficial da NF-e 4.00 (pacote PL_010h v1.03). `sem_bb02`: pedidos que eram a rejeicao 1008 (BB02-10, removida na NT 2025.002 v1.60) e agora montam (`tests/nfe_v160.rs`).",
  "casos": [
   {
    "nome": "debito_06_previsto_2026",
@@ -10173,248 +10173,6 @@
    "regra": "1035"
   },
   {
-   "nome": "gov_bb02_uniao_2030_ibs_uf",
-   "entrada": {
-    "modelo": 55,
-    "serie": 1,
-    "numero": 5003,
-    "emissao": "2030-03-04T10:00:00-03:00",
-    "saida": null,
-    "nat_op": "DEVOLUCAO DE COMPRA",
-    "cmun_fg": "3550308",
-    "codigo": 87654321,
-    "emit": {
-     "documento": "11222333000181",
-     "nome": "INDUSTRIA TESTE S/A",
-     "endereco": {
-      "logradouro": "Rua das Flores",
-      "numero": "100",
-      "bairro": "Centro",
-      "cod_municipio": "3550308",
-      "municipio": "Sao Paulo",
-      "uf": "SP",
-      "cep": "01001000",
-      "fone": "1133334444"
-     },
-     "crt": 3,
-     "ie": "111111111111",
-     "fantasia": "TESTE & CIA"
-    },
-    "id_dest": 2,
-    "dest": {
-     "documento": "33444555000182",
-     "nome": "CLIENTE ATACADO LTDA",
-     "endereco": {
-      "logradouro": "Av. Brasil",
-      "numero": "2000",
-      "bairro": "Jardim América",
-      "cod_municipio": "3304557",
-      "municipio": "Rio de Janeiro",
-      "uf": "RJ",
-      "cep": "20040002",
-      "cod_pais": "1058",
-      "pais": "BRASIL"
-     },
-     "ind_ie_dest": 1,
-     "ie": "12345678",
-     "email": "compras@cliente.com.br"
-    },
-    "itens": [
-     {
-      "codigo": "A1",
-      "descricao": "Ajuste",
-      "ncm": "84879000",
-      "cfop": "5949",
-      "unidade": "UN",
-      "quantidade": "1",
-      "valor_unitario": "100",
-      "ibscbs": {
-       "cst": "000",
-       "cclass_trib": "000001",
-       "vbc": "100.00",
-       "data": "2030-03-04",
-       "aliquotas": {
-        "ibs_uf": "6.2",
-        "ibs_mun": "0",
-        "cbs": "8.8"
-       },
-       "compra_gov": {
-        "p_redutor": "3",
-        "trib": {
-         "ibs_uf": {
-          "p": "4.1",
-          "v": "3.98"
-         },
-         "ibs_mun": {
-          "p": "2.1",
-          "v": "2.04"
-         },
-         "cbs": {
-          "p": "8.8",
-          "v": "8.54"
-         }
-        }
-       }
-      },
-      "icms": {
-       "codigo": "00",
-       "vbc": "100",
-       "p_icms": "12",
-       "v_icms": "12.00"
-      },
-      "pis": {
-       "cst": "49"
-      },
-      "cofins": {
-       "cst": "49"
-      }
-     }
-    ],
-    "pagamentos": [
-     {
-      "t_pag": "90",
-      "valor": "0"
-     }
-    ],
-    "mod_frete": 0,
-    "inf_ad_fisco": "Fisco: ok",
-    "inf_cpl": "Pedido 77; obrigado & volte sempre",
-    "resp_tec": null,
-    "fin_nfe": 1,
-    "tp_nf": 1,
-    "compra_gov": {
-     "tp_ente": 1,
-     "p_redutor": "3",
-     "tp_oper": 1,
-     "refs": []
-    },
-    "ver_proc": "rustnf teste"
-   },
-   "campo": "gCompraGov",
-   "regra": "1008"
-  },
-  {
-   "nome": "gov_bb02_estado_2033_cbs",
-   "entrada": {
-    "modelo": 55,
-    "serie": 1,
-    "numero": 5003,
-    "emissao": "2033-03-04T10:00:00-03:00",
-    "saida": null,
-    "nat_op": "DEVOLUCAO DE COMPRA",
-    "cmun_fg": "3550308",
-    "codigo": 87654321,
-    "emit": {
-     "documento": "11222333000181",
-     "nome": "INDUSTRIA TESTE S/A",
-     "endereco": {
-      "logradouro": "Rua das Flores",
-      "numero": "100",
-      "bairro": "Centro",
-      "cod_municipio": "3550308",
-      "municipio": "Sao Paulo",
-      "uf": "SP",
-      "cep": "01001000",
-      "fone": "1133334444"
-     },
-     "crt": 3,
-     "ie": "111111111111",
-     "fantasia": "TESTE & CIA"
-    },
-    "id_dest": 2,
-    "dest": {
-     "documento": "33444555000182",
-     "nome": "CLIENTE ATACADO LTDA",
-     "endereco": {
-      "logradouro": "Av. Brasil",
-      "numero": "2000",
-      "bairro": "Jardim América",
-      "cod_municipio": "3304557",
-      "municipio": "Rio de Janeiro",
-      "uf": "RJ",
-      "cep": "20040002",
-      "cod_pais": "1058",
-      "pais": "BRASIL"
-     },
-     "ind_ie_dest": 1,
-     "ie": "12345678",
-     "email": "compras@cliente.com.br"
-    },
-    "itens": [
-     {
-      "codigo": "A1",
-      "descricao": "Ajuste",
-      "ncm": "84879000",
-      "cfop": "5949",
-      "unidade": "UN",
-      "quantidade": "1",
-      "valor_unitario": "100",
-      "ibscbs": {
-       "cst": "000",
-       "cclass_trib": "000001",
-       "vbc": "100.00",
-       "data": "2033-03-04",
-       "aliquotas": {
-        "ibs_uf": "6.2",
-        "ibs_mun": "0",
-        "cbs": "8.8"
-       },
-       "compra_gov": {
-        "p_redutor": "3",
-        "trib": {
-         "ibs_uf": {
-          "p": "4.1",
-          "v": "3.98"
-         },
-         "ibs_mun": {
-          "p": "2.1",
-          "v": "2.04"
-         },
-         "cbs": {
-          "p": "8.8",
-          "v": "8.54"
-         }
-        }
-       }
-      },
-      "icms": {
-       "codigo": "00",
-       "vbc": "100",
-       "p_icms": "12",
-       "v_icms": "12.00"
-      },
-      "pis": {
-       "cst": "49"
-      },
-      "cofins": {
-       "cst": "49"
-      }
-     }
-    ],
-    "pagamentos": [
-     {
-      "t_pag": "90",
-      "valor": "0"
-     }
-    ],
-    "mod_frete": 0,
-    "inf_ad_fisco": "Fisco: ok",
-    "inf_cpl": "Pedido 77; obrigado & volte sempre",
-    "resp_tec": null,
-    "fin_nfe": 1,
-    "tp_nf": 1,
-    "compra_gov": {
-     "tp_ente": 2,
-     "p_redutor": "3",
-     "tp_oper": 1,
-     "refs": []
-    },
-    "ver_proc": "rustnf teste"
-   },
-   "campo": "gCompraGov",
-   "regra": "1008"
-  },
-  {
    "nome": "gov_oper2_com_icms",
    "entrada": {
     "modelo": 55,
@@ -11132,6 +10890,246 @@
    },
    "campo": "tpNFDebito",
    "regra": "1289"
+  }
+ ],
+ "sem_bb02": [
+  {
+   "nome": "gov_bb02_uniao_2030_ibs_uf",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 5003,
+    "emissao": "2030-03-04T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "DEVOLUCAO DE COMPRA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 3,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "A1",
+      "descricao": "Ajuste",
+      "ncm": "84879000",
+      "cfop": "5949",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "100",
+      "ibscbs": {
+       "cst": "000",
+       "cclass_trib": "000001",
+       "vbc": "100.00",
+       "data": "2030-03-04",
+       "aliquotas": {
+        "ibs_uf": "6.2",
+        "ibs_mun": "0",
+        "cbs": "8.8"
+       },
+       "compra_gov": {
+        "p_redutor": "3",
+        "trib": {
+         "ibs_uf": {
+          "p": "4.1",
+          "v": "3.98"
+         },
+         "ibs_mun": {
+          "p": "2.1",
+          "v": "2.04"
+         },
+         "cbs": {
+          "p": "8.8",
+          "v": "8.54"
+         }
+        }
+       }
+      },
+      "icms": {
+       "codigo": "00",
+       "vbc": "100",
+       "p_icms": "12",
+       "v_icms": "12.00"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "90",
+      "valor": "0"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": "Fisco: ok",
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "fin_nfe": 1,
+    "tp_nf": 1,
+    "compra_gov": {
+     "tp_ente": 1,
+     "p_redutor": "3",
+     "tp_oper": 1,
+     "refs": []
+    },
+    "ver_proc": "rustnf teste"
+   }
+  },
+  {
+   "nome": "gov_bb02_estado_2033_cbs",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 5003,
+    "emissao": "2033-03-04T10:00:00-03:00",
+    "saida": null,
+    "nat_op": "DEVOLUCAO DE COMPRA",
+    "cmun_fg": "3550308",
+    "codigo": 87654321,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "INDUSTRIA TESTE S/A",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000",
+      "fone": "1133334444"
+     },
+     "crt": 3,
+     "ie": "111111111111",
+     "fantasia": "TESTE & CIA"
+    },
+    "id_dest": 2,
+    "dest": {
+     "documento": "33444555000182",
+     "nome": "CLIENTE ATACADO LTDA",
+     "endereco": {
+      "logradouro": "Av. Brasil",
+      "numero": "2000",
+      "bairro": "Jardim América",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002",
+      "cod_pais": "1058",
+      "pais": "BRASIL"
+     },
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "email": "compras@cliente.com.br"
+    },
+    "itens": [
+     {
+      "codigo": "A1",
+      "descricao": "Ajuste",
+      "ncm": "84879000",
+      "cfop": "5949",
+      "unidade": "UN",
+      "quantidade": "1",
+      "valor_unitario": "100",
+      "ibscbs": {
+       "cst": "000",
+       "cclass_trib": "000001",
+       "vbc": "100.00",
+       "data": "2033-03-04",
+       "aliquotas": {
+        "ibs_uf": "6.2",
+        "ibs_mun": "0",
+        "cbs": "8.8"
+       },
+       "compra_gov": {
+        "p_redutor": "3",
+        "trib": {
+         "ibs_uf": {
+          "p": "4.1",
+          "v": "3.98"
+         },
+         "ibs_mun": {
+          "p": "2.1",
+          "v": "2.04"
+         },
+         "cbs": {
+          "p": "8.8",
+          "v": "8.54"
+         }
+        }
+       }
+      },
+      "icms": {
+       "codigo": "00",
+       "vbc": "100",
+       "p_icms": "12",
+       "v_icms": "12.00"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "90",
+      "valor": "0"
+     }
+    ],
+    "mod_frete": 0,
+    "inf_ad_fisco": "Fisco: ok",
+    "inf_cpl": "Pedido 77; obrigado & volte sempre",
+    "resp_tec": null,
+    "fin_nfe": 1,
+    "tp_nf": 1,
+    "compra_gov": {
+     "tp_ente": 2,
+     "p_redutor": "3",
+     "tp_oper": 1,
+     "refs": []
+    },
+    "ver_proc": "rustnf teste"
+   }
   }
  ]
 }

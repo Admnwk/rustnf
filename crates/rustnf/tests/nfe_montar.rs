@@ -118,7 +118,7 @@ fn cada_erro_aponta_o_campo_e_a_rejeicao_esperados() {
             n += 1;
         }
     }
-    assert_eq!(n, 358);
+    assert_eq!(n, 356);
 }
 
 /// C17-42 (NT 2026.007 v1.11): a NFC-e sem IE e' recusada "ate 2033" -- 31/12/2032 recusa (156); 03/01/2033 monta, e

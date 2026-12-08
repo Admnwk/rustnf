@@ -294,21 +294,9 @@ pub(crate) fn tp_oper(n: &Nota) -> Option<i64> {
     n.compra_gov.as_ref().map(|c| c.tp_oper)
 }
 
-/// BB02-10: com compra governamental, a aliquota dos OUTROS entes no `gIBSCBS` e' zero (arts. 372 e 473, par. 1o,
-/// da LC 214/2025): de 2027 a 2032 so' o IBS; de 2033 em diante tambem a CBS. Consorcio publico (5) e CGIBS (6) ficam fora.
-fn bb02_zeros(ente: i64, ano: i32) -> &'static [&'static str] {
-    match (ano <= 2032, ente) {
-        (_, 1) => &["ibs_uf", "ibs_mun"],
-        (true, 2) | (true, 3) => &["ibs_mun"],
-        (true, 4) => &["ibs_uf"],
-        (false, 2) | (false, 3) => &["cbs", "ibs_mun"],
-        (false, 4) => &["ibs_uf", "cbs"],
-        _ => &[],
-    }
-}
-
-/// UB82a-10 (1141), UB82a-30 (1144), o mesmo `pRedutor` na nota e no item (UB28-10, 1035) e BB02-10 (1008).
-pub(crate) fn compra_gov_item(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
+/// UB82a-10 (1141), UB82a-30 (1144) e o mesmo `pRedutor` na nota e no item (UB28-10, 1035). A BB02-10 (1008, aliquota
+/// dos outros entes zerada de 2027 em diante) saiu na NT 2025.002 v1.60 (1a onda, producao 14/12/2026).
+pub(crate) fn compra_gov_item(n: &Nota, it: &Item, k: &str) -> Res<()> {
     let Some(ib) = &it.ibscbs else { return Ok(()) };
     let tem_trib = ib.trib_compra_gov.is_some();
     let Some(cg) = &n.compra_gov else {
@@ -338,20 +326,6 @@ pub(crate) fn compra_gov_item(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()>
         return Err(erro_r(format!("{k}pRedutor do item ({}) difere do gCompraGov ({}): o pAliqEfet sai errado -- UB28-10",
                                   red_item.fixo(4), cg.p_redutor.trim()),
                           "pRedutor", "1035"));
-    }
-    if com_grupo && ano >= 2027 {
-        for e in bb02_zeros(cg.tp_ente, ano) {
-            let (p, tag) = match *e {
-                "ibs_uf" => (ib.ibs_uf.p, "pIBSUF"),
-                "ibs_mun" => (ib.ibs_mun.p, "pIBSMun"),
-                _ => (ib.cbs.p, "pCBS"),
-            };
-            if p > 0 {
-                return Err(erro_r(format!("{k}compra governamental (tpEnteGov {}) em {ano}: a aliquota {tag} do outro ente \
-                                           tem de ser zero (art. 473 LC 214/2025) -- BB02-10", cg.tp_ente),
-                                  "gCompraGov", "1008"));
-            }
-        }
     }
     Ok(())
 }
@@ -483,13 +457,18 @@ pub(crate) fn cred_cclass(c: &str) -> Option<&'static str> {
 }
 
 /// UB14-70/1200, UB14-80/1201, UB14-60/1202. O UB13-30/UB13-40 (debito 07 sem gIBSCBS) cai por construcao: o UB14-70
-/// forca o 410030, CST 410, sem grupo.
+/// forca o 410030 (ou, a partir da NT 2025.002 v1.60, o 410029), CST 410, sem grupo.
 pub(crate) fn tipo_x_ibscbs(n: &Nota, it: &Item, k: &str) -> Res<()> {
     let Some(ib) = &it.ibscbs else { return Ok(()) };
     let (deb, cred) = tipos(n)?;
     let ct = ib.cclass_trib.as_str();
     if let Some(d) = &deb {
-        if let Some(q) = deb_cclass(d).filter(|q| *q != ct) {
+        // UB14-70 v1.60 (1a onda): a perda em estoque (07) tambem aceita o 410029 (somente ICMS).
+        let perda_so_icms = d == "07"
+            && ct == "410029"
+            && na_uf(&n.emissao, &uf_nota(n)?).date_naive()
+                >= vigencia("nt2025_002.v1_60", n.tp_amb);
+        if let Some(q) = deb_cclass(d).filter(|q| *q != ct && !perda_so_icms) {
             return Err(erro_r(
                 format!("{k}tpNFDebito {d} pede o cClassTrib {q} (veio {ct}) -- UB14-70"),
                 "cClassTrib",

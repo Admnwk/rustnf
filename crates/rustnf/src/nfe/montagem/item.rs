@@ -287,7 +287,7 @@ pub(crate) fn det(
     let k = format!("item {i}: ");
     conferir_sn_item(n, it, &k, regime)?;
     tipo_x_ibscbs(n, it, &k)?;
-    compra_gov_item(n, it, &k, ano)?;
+    compra_gov_item(n, it, &k)?;
     x.0.push_str(&format!("<det nItem=\"{i}\">"));
     x.abre("prod");
     x.t("cProd", &txt(&it.codigo, &format!("{k}cProd"), 60, 1, ra)?);
