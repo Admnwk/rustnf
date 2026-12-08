@@ -276,6 +276,48 @@ fn aliq_do_item(e: &EntradaItem, ano: i32) -> Resultado<Aliquotas> {
 
 pub const TP_NF_CREDITO_SEM_ALIQ_DA_LEI: [&str; 3] = ["03", "04", "06"];
 
+/// Inicio das regras da NT 2025.002 v1.60 (producao, homologacao): o mesmo da chave `nt2025_002.v1_60` do calendario
+/// da NF-e (`nfe::vigencias`), repetido aqui porque o calculo nao depende do modulo da NF-e.
+pub(crate) const V1_60_INICIO: (&str, &str) = ("2026-12-14", "2026-12-07");
+
+/// As regras da v1.60 valem na data do item, no ambiente dele?
+fn regras_v1_60(e: &EntradaItem) -> Resultado<bool> {
+    let dia = super::data_iso(&e.data)?;
+    let inicio = if e.homologacao {
+        V1_60_INICIO.1
+    } else {
+        V1_60_INICIO.0
+    };
+    Ok(dia.as_str() >= inicio)
+}
+
+fn dois(x: Option<&str>) -> Option<String> {
+    x.map(str::trim)
+        .filter(|x| !x.is_empty())
+        .map(|x| format!("{x:0>2}"))
+}
+
+/// A CBS monofasica aceita as duas modalidades? Em 2026, so' na homologacao (excecao da UB95a-10). De 2027 em diante,
+/// quando a nota referencia NF-e/NFC-e emitida antes de 2027: no cabecalho, a complementar, a devolucao e o credito 03
+/// (excecao 1 da UB95a-20 e da UB100-10); no item, a devolucao, o credito 06 e o debito 09 (excecao 2).
+fn cbs_mono_as_duas(e: &EntradaItem, ano: i32) -> bool {
+    if ano <= 2026 {
+        return e.homologacao;
+    }
+    let fin = e
+        .fin_nfe
+        .as_deref()
+        .and_then(|x| x.trim().parse::<i64>().ok());
+    let cred = dois(e.tp_nf_credito.as_deref());
+    let deb = dois(e.tp_nf_debito.as_deref());
+    let antes = |a: Option<i32>| a.is_some_and(|a| a < 2027);
+    let cab = antes(e.ano_ref_cabecalho)
+        && (fin == Some(2) || fin == Some(4) || cred.as_deref() == Some("03"));
+    let item = antes(e.ano_ref_item)
+        && (fin == Some(4) || cred.as_deref() == Some("06") || deb.as_deref() == Some("09"));
+    cab || item
+}
+
 fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
     if ano < 2026 || (e.compra_gov.is_some() && (2027..=2032).contains(&ano)) {
         return Ok(()); // compra governamental 2027-2032: BB02-10 (art. 473) -- a montagem da NF-e confere
@@ -283,30 +325,50 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
     let fin = e
         .fin_nfe
         .as_deref()
-        .map(str::trim)
-        .filter(|x| !x.is_empty());
-    let cred = e
-        .tp_nf_credito
-        .as_deref()
-        .map(|x| format!("{:0>2}", x.trim()));
-    // debito 09 (retorno por recusa parcial, NT 2025.002 v1.60): excecao 2 da UB18-10, UB37-10 e UB56-20; so' existe
-    // no schema PL_010i, que a montagem confere pela data
-    let deb09 = e
-        .tp_nf_debito
-        .as_deref()
-        .is_some_and(|d| format!("{:0>2}", d.trim()) == "09");
-    let exc2 = fin.is_some_and(|x| x.parse::<i64>().ok() == Some(4))
-        || deb09
+        .and_then(|x| x.trim().parse::<i64>().ok());
+    let cred = dois(e.tp_nf_credito.as_deref());
+    let deb = dois(e.tp_nf_debito.as_deref());
+    let v160 = regras_v1_60(e)?;
+    // excecao 2 da UB18-10, UB37-10 e UB56-20. O debito 09 so' existe no schema PL_010i, que a montagem confere pela
+    // data; a complementar, o credito 01 e o debito 04 entraram na lista pela v1.60
+    let exc2 = fin == Some(4)
+        || deb.as_deref() == Some("09")
         || cred
             .as_deref()
-            .is_some_and(|c| TP_NF_CREDITO_SEM_ALIQ_DA_LEI.contains(&c));
+            .is_some_and(|c| TP_NF_CREDITO_SEM_ALIQ_DA_LEI.contains(&c))
+        || (v160
+            && (fin == Some(2) || cred.as_deref() == Some("01") || deb.as_deref() == Some("04")));
     let lei = aliquotas::aliquotas(&e.data, e.publicadas.as_ref(), false)?;
+    // homologacao em 2026 aceita tambem a aliquota de 2027, para testes (UB18-10 e UB37-10 exc. 3, UB56-10 exc. 6)
+    let lei_2027 = if ano == 2026 && e.homologacao && v160 {
+        Some(aliquotas::aliquotas(
+            "2027-01-01",
+            e.publicadas.as_ref(),
+            false,
+        )?)
+    } else {
+        None
+    };
     if ano <= 2028 && !exc2 {
-        for (inf, fix, tag, regra, rej) in [
-            (a.ibs_uf, lei.ibs_uf, "pIBSUF", "UB18-10", "1026"),
-            (a.ibs_mun, lei.ibs_mun, "pIBSMun", "UB37-10", "1036"),
+        for (inf, fix, de_2027, tag, regra, rej) in [
+            (
+                a.ibs_uf,
+                lei.ibs_uf,
+                lei_2027.as_ref().map(|l| l.ibs_uf),
+                "pIBSUF",
+                "UB18-10",
+                "1026",
+            ),
+            (
+                a.ibs_mun,
+                lei.ibs_mun,
+                lei_2027.as_ref().map(|l| l.ibs_mun),
+                "pIBSMun",
+                "UB37-10",
+                "1036",
+            ),
         ] {
-            if inf != fix {
+            if inf != fix && de_2027 != Some(inf) {
                 return Err(ErroReforma::novo(
                     format!("{tag} {}% em {ano}: a lei fixa {}% (LC 214/2025 arts. 343/344) -- NT 2025.002 {regra}, rejeicao {rej}", fmt4(inf), fmt4(fix)),
                     format!("{regra}/{rej}"),
@@ -320,7 +382,10 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
         ("UB56-20", exc2 || !lei.confirmado)
     };
     let zero_ok = e.cbs_zero_alc_zfm || e.trib_sn.is_some();
-    if !dispensa && a.cbs != lei.cbs && !(zero_ok && a.cbs == 0) {
+    let cbs_2027 = lei_2027
+        .as_ref()
+        .is_some_and(|l| l.confirmado && l.cbs == a.cbs);
+    if !dispensa && a.cbs != lei.cbs && !(zero_ok && a.cbs == 0) && !cbs_2027 {
         return Err(ErroReforma::novo(
             format!("pCBS {}% em {ano}: a aliquota vigente e' {}% ({}) -- NT 2025.002 {regra}, rejeicao 1037", fmt4(a.cbs), fmt4(lei.cbs), lei.fonte),
             format!("{regra}/1037"),
@@ -577,7 +642,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                     "UB13-40/1116",
                 ));
             };
-            let (n, tot) = mono(m, ano, k)?;
+            let (n, tot) = mono(m, ano, k, cbs_mono_as_duas(e, ano))?;
             it.mono = tot;
             raiz.push(g("gIBSCBSMono", n));
         }

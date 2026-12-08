@@ -298,6 +298,9 @@ const IBSCBS: &[Campo] = &[
     folha("fin_nfe"),
     folha("tp_nf_credito"),
     folha("cbs_zero_alc_zfm"),
+    folha("tp_amb"),
+    folha("ano_ref_cabecalho"),
+    folha("ano_ref_item"),
 ];
 
 const ITEM: &[Campo] = &[

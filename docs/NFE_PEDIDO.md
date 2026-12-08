@@ -160,8 +160,8 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].quantidade` | `qCom`. |
 | `itens[].valor_unitario` | `vUnCom`. |
 | `itens[].icms` | ICMS. Ausente so' na nota de credito ou de debito (`finNFe` 5 ou 6, B25-80); nas demais e' a rejeicao 1002. |
-| `itens[].pis` | PIS. Ausente so' na nota de credito ou de debito; nas demais e' a rejeicao 745. |
-| `itens[].cofins` | COFINS. Ausente so' na nota de credito ou de debito; nas demais e' a rejeicao 748. |
+| `itens[].pis` | PIS. Ausente so' na nota de credito ou de debito ou na emitida de 2027 em diante; nas demais e' a rejeicao 745. |
+| `itens[].cofins` | COFINS. Ausente so' na nota de credito ou de debito ou na emitida de 2027 em diante; nas demais e' a rejeicao 748. |
 | `itens[].valor_produto` | `vProd`; vazio = `qCom` x `vUnCom` arredondado a 2 casas. |
 | `itens[].gtin` | `cEAN`; vazio = `SEM GTIN`. |
 | `itens[].gtin_trib` | `cEANTrib`; vazio = o `cEAN`. |
@@ -329,6 +329,9 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.fin_nfe` | `finNFe` da nota (vem dela quando ausente). |
 | `itens[].ibscbs.tp_nf_credito` | `tpNFCredito` da nota (vem dela quando ausente). |
 | `itens[].ibscbs.cbs_zero_alc_zfm` | pCBS zero na area incentivada ZFM/ALC (UB56-10, excecao 3). |
+| `itens[].ibscbs.tp_amb` | `tpAmb` da nota (vem dela quando ausente). Em 2026 a homologacao aceita tambem a aliquota de 2027 (UB18-10, UB37-10 e UB56-10, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10). |
+| `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente). Antes de 2027, a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
+| `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` do item (vem da chave quando ausente). Antes de 2027, a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
 
 ## itens[].ibscbs.aliquotas
 

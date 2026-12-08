@@ -167,7 +167,8 @@ const TABELA: [Vigencia; 18] = [
         "nt2025_002.v1_60",
         "NT 2025.002 v1.60",
         "regras do 1o lote da v1.60: B25.1-30 (tpNFDebito 03 e 08 bloqueados, rejeicao 1289), B25-80 e I08-144 com o \
-         tpNFDebito 09; homologacao ate 07/12/2026",
+         tpNFDebito 09, excecao 2 da UB18-10/UB37-10/UB56-20 com a complementar, o credito 01 e o debito 04, aliquota \
+         de 2027 aceita na homologacao de 2026; homologacao ate 07/12/2026",
         d(2026, 12, 14),
         Some(d(2026, 12, 7)),
     ),
@@ -230,6 +231,16 @@ pub fn listar() -> Vec<&'static Vigencia> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn o_calculo_do_ibs_cbs_usa_as_datas_da_v1_60() {
+        let (p, h) = crate::reforma::calculo::V1_60_INICIO;
+        let txt = |a| inicio("nt2025_002.v1_60", a).map(|d| d.to_string());
+        assert_eq!(
+            (txt(Ambiente::Producao), txt(Ambiente::Homologacao)),
+            (Some(p.to_string()), Some(h.to_string()))
+        );
+    }
 
     #[test]
     fn chaves_unicas_e_homologacao_nao_depois_da_producao() {
