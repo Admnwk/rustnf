@@ -23,6 +23,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.17
 
+* **0.17.1: NFS-e em produção no leiaute da NT 004.** A NT 009 entra em produção em endpoints novos, que ainda não
+  foram publicados; os endpoints atuais seguem recebendo o leiaute da NT 004. Desde 07/12/2026 a 0.17.0 e as anteriores
+  montavam, em produção, a DPS da NT 009. Atualize; na linha de comando da 0.17.0, `"leiaute": "producao"` na DPS em
+  JSON contorna.
 * **Guia da emissão na janela.** Quando a SEFAZ recusa ou denega uma NF-e ou uma venda do Caixa, a janela mostra o que
   houve, o que fazer, onde corrigir (o produto e o campo) e a fonte da orientação (MOC ou Nota Técnica). Quando o
   caminho não é corrigir a nota (duplicidade, consumo indevido), ela não diz mais que o número continua livre.
@@ -45,7 +49,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 
 | norma | o que muda | produção a partir de | no rustnf |
 |---|---|---|---|
-| NFS-e: NT 009, Releases 1 e 2 | leiaute novo da DPS, com o IBS e a CBS | 07/12/2026 (produção restrita desde 24/11/2026) | o leiaute `auto`, o padrão, troca sozinho no dia de cada ambiente (desde a 0.8.0) |
+| NFS-e: NT 009, Releases 1 a 3 | leiaute novo da DPS, com o IBS e a CBS | 08/12/2026, só nos endpoints novos (1.02), ainda não publicados; os endpoints atuais seguem no leiaute da NT 004, e a adequação sugerida vai até 01/01/2027 | na produção restrita, o leiaute `auto` usa o novo desde 24/11/2026; em produção, fica no da NT 004 até o rustnf passar aos endpoints novos (0.17.1) |
 | NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (janela e SVRS na 0.15.1) |
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
@@ -206,7 +210,7 @@ Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um 
 
 Nenhuma regra fiscal mora no binário: ele lê a entrada, chama a biblioteca (`crates/rustnf`) e escreve a saída. A
 biblioteca monta a DPS no leiaute que o ambiente recebe no dia (`"leiaute": "auto"`, o padrão: o da NT 009 com os
-Releases 1 e 2 na produção restrita desde 24/11/2026 e em produção desde 07/12/2026; antes, o 1.01 de produção; com
+Releases 1 e 2 na produção restrita desde 24/11/2026; em produção, o 1.01, que os endpoints em uso seguem recebendo; com
 `"producao"` ou `"nt009"` o leiaute fica fixo), confere as regras antes do envio,
 lê o retorno, calcula a prévia do IBS/CBS, gera o DANFSe e fala com a Sefin Nacional por mTLS com o A1 em memória.
 Valores e percentuais usam inteiros de ponto fixo, nunca ponto flutuante. A DPS não leva IBS/CBS calculado (quem

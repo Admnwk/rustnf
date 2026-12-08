@@ -429,20 +429,22 @@ pub const LEIAUTES: [&str; 3] = [LEIAUTE_AUTO, LEIAUTE_PRODUCAO, LEIAUTE_NT009];
 /// Primeiro dia (Brasilia) do nt009 na Producao Restrita: Release 2 em 24/11/2026. Desde entao o esquema dela exige
 /// o finNFSe no infDPS, que o leiaute de producao nao tem, com o mesmo `versao="1.01"`.
 pub const NT009_PRODUCAO_RESTRITA_DESDE: (i32, u32, u32) = (2026, 11, 24);
-/// Primeiro dia (Brasilia) do nt009 em producao: Releases 1 e 2 em 07/12/2026, pelo "Cronograma de implantacoes dos
-/// releases da Nota Tecnica 009" do Portal da NFS-e
-/// (<https://www.gov.br/nfse/pt-br/noticias/cgnfs-e-informa-disponibilizado-no-ambiente-de-testes-o-release-2-das-evolucoes-da-nota-tecnica-009>,
-/// atualizado em 27/11/2026). Mudou o cronograma, muda aqui.
-pub const NT009_PRODUCAO_DESDE: (i32, u32, u32) = (2026, 12, 7);
+/// Dia (Brasilia) em que os Releases 1, 2 e 3 da NT 009 entraram em producao: 08/12/2026, e so' nos endpoints NOVOS
+/// da Sefin Nacional e do ADN (leiaute 1.02). Os endpoints de producao em uso (1.01) seguem com o leiaute da NT 004
+/// (Anexo I v1.01 de 09/02/2026) ate uma NT futura marcar o fim deles; noticia da SE/CGNFS-e "Releases 1, 2 e 3 da Nota
+/// Tecnica 009 entram em producao em 08 de dezembro", atualizada em 07/12/2026
+/// (<https://www.gov.br/nfse/pt-br/noticias/releases-1-2-e-3-da-nota-tecnica-009-entram-em-producao-em-07-de-dezembro>).
+/// Por isso o `leiaute` "auto" nao usa esta data: em producao ele segue no leiaute de producao ([`leiaute_no_dia`]).
+pub const NT009_PRODUCAO_DESDE: (i32, u32, u32) = (2026, 12, 8);
 
-/// O leiaute que o ambiente (`tpAmb`) recebe em `dia`: nt009 a partir de [`NT009_PRODUCAO_DESDE`] em producao e de
-/// [`NT009_PRODUCAO_RESTRITA_DESDE`] na Producao Restrita; antes, o de producao. E' a escolha do `leiaute` "auto".
+/// O leiaute que o ambiente (`tpAmb`) recebe em `dia` nos endpoints que o rustnf usa: na Producao Restrita, nt009 a partir
+/// de [`NT009_PRODUCAO_RESTRITA_DESDE`] (antes, o de producao); em producao, sempre o de producao, porque o nt009 de
+/// producao so' e' recebido nos endpoints novos ([`NT009_PRODUCAO_DESDE`]). E' a escolha do `leiaute` "auto".
 pub fn leiaute_no_dia(ambiente: u8, dia: chrono::NaiveDate) -> &'static str {
-    let (a, m, d) = if ambiente == AMBIENTE_PRODUCAO {
-        NT009_PRODUCAO_DESDE
-    } else {
-        NT009_PRODUCAO_RESTRITA_DESDE
-    };
+    if ambiente == AMBIENTE_PRODUCAO {
+        return LEIAUTE_PRODUCAO;
+    }
+    let (a, m, d) = NT009_PRODUCAO_RESTRITA_DESDE;
     let desde = chrono::NaiveDate::from_ymd_opt(a, m, d).expect("data valida");
     if dia >= desde {
         LEIAUTE_NT009
