@@ -7,7 +7,7 @@
 //! (autorizada, rejeitada, sem resposta, SEFAZ fora do ar, recusada antes de enviar, EPEC) vira texto com o que fazer.
 //! Nenhuma frase leva caminho de arquivo, senha, XML assinado nem detalhe de rede. Sem janela.
 
-use rustnf::nfe::montagem::{Aviso, TipoAviso};
+use rustnf::nfe::montagem::{Aviso, Mudanca, TipoAviso};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento};
 use rustnf::nfe::Decimal;
 use rustnf_app::erro::Erro;
@@ -15,6 +15,7 @@ use rustnf_app::nfe::{Emitida, Montado, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::{decimal_para_dinheiro, frase};
+use super::nfe_guia::{avisos_da_previsao, GuiaSefaz};
 use super::nfe_nova::{PassoNfe, PendenciaNfe};
 
 /// Quanto tempo a NF-e em EPEC tem para ser transmitida a SEFAZ da UF depois do EPEC: 168 horas (MOC 7.00, Visao Geral,
@@ -47,6 +48,8 @@ pub struct ConferenciaNfe {
     pub numero: u64,
     /// A serie.
     pub serie: String,
+    /// As datas dos proximos dias em que esta nota passa a ser recusada, em frases (`nfe_guia::avisos_da_previsao`).
+    pub previsao: Vec<String>,
 }
 
 impl ConferenciaNfe {
@@ -54,6 +57,19 @@ impl ConferenciaNfe {
     #[must_use]
     pub fn limpa(&self) -> bool {
         self.erros.is_empty() && !self.total.is_empty()
+    }
+
+    /// A conferencia com a previsao das proximas datas, so' na nota que passa hoje: na recusada, a recusa de hoje
+    /// esconde as das proximas datas, e `previsao` nem e' chamada. A previsao e' aviso: se ela falhar, a conferencia
+    /// continua valendo sem ela.
+    #[must_use]
+    pub fn com_previsao(mut self, previsao: impl FnOnce() -> Result<Vec<Mudanca>, Erro>) -> Self {
+        if self.limpa() {
+            if let Ok(m) = previsao() {
+                self.previsao = avisos_da_previsao(&m);
+            }
+        }
+        self
     }
 }
 
@@ -134,6 +150,7 @@ pub fn conferencia(r: Result<Montado, Erro>) -> ConferenciaNfe {
                 impostos,
                 numero: m.numero,
                 serie: m.serie,
+                previsao: Vec::new(),
             }
         }
         Err(e) => ConferenciaNfe {
@@ -215,6 +232,23 @@ fn sem_codigo(texto: &str) -> String {
         .or_else(|| t.strip_prefix("Rejeição:"))
         .unwrap_or(t);
     frase(t)
+}
+
+/// O que fazer depois da recusa: sem orientacao propria, corrigir no passo do motivo; com ela, quando o caminho e'
+/// corrigir, so' o passo e o numero (o que corrigir a orientacao ja' diz); quando nao e', nada (a orientacao diz o
+/// caminho, e o numero pode nao estar livre: duplicidade, consumo indevido).
+fn o_que_fazer_na_rejeicao(guia: Option<&GuiaSefaz>, passo: PassoNfe, numero: &str) -> String {
+    match guia {
+        None => format!(
+            "A SEFAZ não aceitou a nota. Corrija o que ela apontou (passo \"{}\") e envie de novo: o número {numero} continua livre.",
+            passo.titulo()
+        ),
+        Some(g) if g.corrige() => format!(
+            "Corrija no passo \"{}\" e envie de novo: o número {numero} continua livre.",
+            passo.titulo()
+        ),
+        Some(_) => String::new(),
+    }
 }
 
 /// O passo onde o assunto se resolve, pelas palavras do texto.
@@ -306,11 +340,15 @@ pub enum DesfechoNfeEmissao {
         passo: PassoNfe,
         /// O numero que continua livre.
         numero: String,
+        /// A orientacao da biblioteca para o codigo, quando ha.
+        guia: Option<GuiaSefaz>,
     },
     /// A SEFAZ negou o uso da nota (denegada): o numero esta gasto e a nota nao vale.
     Denegada {
         /// O motivo.
         motivo: String,
+        /// A orientacao da biblioteca para o codigo, quando ha.
+        guia: Option<GuiaSefaz>,
     },
     /// O numero ja estava autorizado com outra chave.
     NumeroJaUsado {
@@ -381,19 +419,19 @@ impl DesfechoNfeEmissao {
             },
             Desfecho::Rejeitada { cstat, motivo } => {
                 let passo = passo_do(motivo);
+                let guia = GuiaSefaz::de(cstat, motivo);
                 Self::Rejeitada {
                     cstat: cstat.clone(),
                     motivo: sem_codigo(motivo),
-                    o_que_fazer: format!(
-                        "A SEFAZ não aceitou a nota. Corrija o que ela apontou (passo \"{}\") e envie de novo: o número {numero} continua livre.",
-                        passo.titulo()
-                    ),
+                    o_que_fazer: o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero),
                     passo,
                     numero,
+                    guia,
                 }
             }
-            Desfecho::Denegada { motivo, .. } => Self::Denegada {
+            Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
                 motivo: frase(motivo),
+                guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {
                 texto: format!(
@@ -521,4 +559,4 @@ pub fn por_que_nao_ha_epec(pendentes: usize) -> String {
 }
 
 #[cfg(test)]
-mod testes;
+pub(crate) mod testes;

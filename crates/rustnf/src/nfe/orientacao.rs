@@ -140,21 +140,21 @@ fn geral(classe: Classe) -> (&'static str, &'static str, Passo) {
             Passo::Concluido,
         ),
         Classe::Cancelada => (
-            "O cancelamento foi registrado: a nota nao vale mais.",
+            "O cancelamento foi registrado: a nota não vale mais.",
             "Guarde o XML do evento junto com o da nota.",
             Passo::Concluido,
         ),
         Classe::Denegada => (
-            "A SEFAZ denegou o uso: a nota ficou registrada com esse status, nao vale como documento fiscal e o numero foi \
+            "A SEFAZ denegou o uso: a nota ficou registrada com esse status, não vale como documento fiscal e o número foi \
              consumido.",
-            "Nao reenvie e nao cancele: guarde o XML. A operacao nao pode ser feita enquanto a irregularidade cadastral \
-             existir; a proxima nota usa outro numero.",
+            "Não reenvie e não cancele: guarde o XML. A operação não pode ser feita enquanto a irregularidade cadastral \
+             existir; a próxima nota usa outro número.",
             Passo::Encerrado,
         ),
         Classe::Rejeitada => (
-            "A SEFAZ recusou a nota: ela foi descartada, nao existe na SEFAZ e o numero continua livre.",
-            "Corrija o que a mensagem aponta e transmita de novo (pode ser o mesmo numero). Nao repita o envio sem \
-             corrigir: o envio repetido e' bloqueado como consumo indevido.",
+            "A SEFAZ recusou a nota: ela foi descartada, não existe na SEFAZ e o número continua livre.",
+            "Corrija o que a mensagem aponta e transmita de novo (pode ser o mesmo número). Não repita o envio sem \
+             corrigir: o envio repetido é bloqueado como consumo indevido.",
             Passo::Corrigir,
         ),
         Classe::Processamento => (
@@ -163,8 +163,8 @@ fn geral(classe: Classe) -> (&'static str, &'static str, Passo) {
             Passo::Aguardar,
         ),
         Classe::Desconhecida => (
-            "Codigo fora da tabela do MOC e das Notas Tecnicas conhecidas.",
-            "Consulte a nota pela chave antes de qualquer reenvio: so' a consulta diz se ela existe na SEFAZ.",
+            "Código fora da tabela do MOC e das Notas Técnicas conhecidas.",
+            "Consulte a nota pela chave antes de qualquer reenvio: só a consulta diz se ela existe na SEFAZ.",
             Passo::Consultar,
         ),
     }

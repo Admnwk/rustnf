@@ -14,8 +14,20 @@
     `orientacao` quando a nota não foi autorizada.
   * **`rustnf nfe conferir --previsao [DIAS]`** (padrão 60, máximo 400). Para cada data em que uma regra do calendário
     das Notas Técnicas começa a valer, e para a virada do ano, a nota é conferida na véspera e no próprio dia. O
-    comando lista as recusas que ela ganha ou perde em cada data, no ambiente dela e em produção. Na biblioteca:
+    comando lista as recusas que ela ganha ou perde em cada data, no ambiente dela e em produção. Quando uma recusa
+    para a conferência antes do fim (na montagem ou na NFC-e de varejo), o dia sai marcado como parcial
+    (`Mudanca::parcial`, `"parcial"` no JSON) e nada é dado como resolvido nele. Na biblioteca:
     `nfe::montagem::previsao` e `nfe::orientacao`.
+  * **Guia na janela.** Quando a SEFAZ recusa ou denega uma NF-e ou uma venda do caixa, a janela mostra o que houve,
+    o que fazer, o produto e o campo onde corrigir e a regra de onde vem a orientação. Quando o caminho não é corrigir
+    (consumo indevido, por exemplo), a janela não diz mais que o número continua livre. No passo "Conferir e enviar"
+    da Nova NF-e, a janela avisa quando uma regra que entra nos próximos 60 dias vai recusar a nota.
+  * **Orientação com acentos.** Os textos da orientação (`dados/nfe_orientacao.json` e a orientação geral de cada
+    classe) passaram a ter acentos, na janela e no `rustnf nfe explicar`.
+* **README e primeiro uso.** O README abre com o caminho de quem só quer baixar o programa e emitir, as novidades da
+  versão e a tabela das regras novas com a data de produção de cada uma; o "Estado" parte por parte fica recolhido. O
+  passo a passo pela janela, do download à produção, está em `docs/PRIMEIRO_USO.md`.
+
 ## 0.16.1 - 2026-12-08
 
 * **NF-e: regras da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).

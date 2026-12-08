@@ -19,6 +19,7 @@ use rustnf_app::notas::nfe::Situacao;
 use super::mascara::frase;
 use super::nfce_caixa::PendenciaCaixa;
 use super::nfe_emissao::erros_da_recusa;
+use super::nfe_guia::GuiaSefaz;
 use super::nfe_resultados::contagem;
 
 /// Como terminou a venda.
@@ -45,11 +46,15 @@ pub enum DesfechoCaixa {
         motivo: String,
         /// O numero que continua livre.
         numero: String,
+        /// A orientacao da biblioteca para o codigo, quando ha.
+        guia: Option<GuiaSefaz>,
     },
     /// A SEFAZ negou o uso: o numero foi gasto e a nota nao vale.
     Denegada {
         /// O motivo.
         motivo: String,
+        /// A orientacao da biblioteca para o codigo, quando ha.
+        guia: Option<GuiaSefaz>,
     },
     /// O numero ja estava autorizado com outra chave.
     NumeroJaUsado {
@@ -128,9 +133,11 @@ impl DesfechoCaixa {
                 cstat: cstat.clone(),
                 motivo: sem_codigo(motivo),
                 numero,
+                guia: GuiaSefaz::de(cstat, motivo),
             },
-            Desfecho::Denegada { motivo, .. } => Self::Denegada {
+            Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
                 motivo: frase(motivo),
+                guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {
                 texto: format!(
@@ -206,6 +213,15 @@ impl DesfechoCaixa {
         }
     }
 
+    /// A orientacao da biblioteca para o codigo da recusa ou da denegacao, quando ha.
+    #[must_use]
+    pub fn guia(&self) -> Option<&GuiaSefaz> {
+        match self {
+            Self::Rejeitada { guia, .. } | Self::Denegada { guia, .. } => guia.as_ref(),
+            _ => None,
+        }
+    }
+
     /// O titulo curto.
     #[must_use]
     pub fn titulo(&self) -> String {
@@ -231,10 +247,31 @@ impl DesfechoCaixa {
                 "A SEFAZ autorizou. O cupom já pode sair: abra-o para imprimir ou salve-o."
             }
             .into(),
-            Self::Rejeitada { cstat, motivo, numero } => format!(
+            // caminho que nao e' corrigir (duplicidade, consumo indevido): o numero pode nao estar livre, a orientacao diz
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                guia: Some(g),
+                ..
+            } if !g.corrige() => format!("{motivo} (código {cstat}). A venda continua no cupom."),
+            // com orientacao propria, o que corrigir vem logo abaixo, na orientacao
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                guia: Some(_),
+            } => format!(
+                "{motivo} (código {cstat}). Nada foi vendido fiscalmente e o número {numero} continua livre; a venda continua no cupom."
+            ),
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                ..
+            } => format!(
                 "{motivo} (código {cstat}). Nada foi vendido fiscalmente e o número {numero} continua livre. Corrija o que a SEFAZ apontou e emita de novo: a venda continua no cupom."
             ),
-            Self::Denegada { motivo } => format!("{motivo} A nota não vale e o número foi gasto."),
+            Self::Denegada { motivo, .. } => format!("{motivo} A nota não vale e o número foi gasto."),
             Self::NumeroJaUsado { texto } => texto.clone(),
             Self::SemResposta { .. } => "A SEFAZ não respondeu e não foi possível confirmar se a nota foi autorizada: ela PODE ter sido. A nota ficou guardada como pendente. Use Retomar: o programa consulta a SEFAZ pela MESMA chave e, só se ela não tiver recebido, reenvia a MESMA nota. Não emita outro cupom para esta venda.".into(),
             Self::SefazFora { motivo, .. } => format!(

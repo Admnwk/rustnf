@@ -65,8 +65,9 @@ fn previsao_acha_o_bloqueio_do_debito_03_no_dia_da_producao() {
         m.regras
     );
     assert!(m.afeta() && !m.virada_do_ano);
-    // a recusa da montagem da vespera (1200, UB14-70) so' ficou escondida atras da 1289: nao e' dada como resolvida
-    assert!(m.resolvidas.is_empty(), "{:?}", m.resolvidas);
+    // a montagem parou no dia (1289): a recusa da vespera (1200, UB14-70) pode so' ter ficado sem conferir, entao nada
+    // e' dado como resolvido e o dia sai parcial
+    assert!(m.resolvidas.is_empty() && m.parcial, "{m:?}");
     // so' a 1289 e' nova: a 1038 ja' vinha na vespera
     let novas: Vec<&str> = m.novas.iter().map(|r| r.cstat.as_str()).collect();
     assert_eq!(novas, ["1289"]);
@@ -126,6 +127,31 @@ fn so_o_primeiro_de_janeiro_e_virada_do_ano() {
         "{dias:?}"
     );
 }
+/// A NFC-e simples de `nfce_montar.json`.
+fn nfce() -> Value {
+    let p =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/casos/nfce_montar.json");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    c["base"].clone()
+}
+
+#[test]
+fn nfce_com_recusa_de_varejo_sai_parcial_em_todo_dia() {
+    let boa = nota_de_json(&nfce()).unwrap();
+    let ms = previsao(&boa, dia("2026-10-03"), 90);
+    assert!(ms.iter().any(|m| !m.parcial), "{ms:#?}");
+    // com data de saida (705) a conferencia da NFC-e para nas regras de varejo: nada depois delas foi visto
+    let mut v = nfce();
+    v["saida"] = json!("2026-10-03T09:00:00-03:00");
+    let ruim = nota_de_json(&v).unwrap();
+    let ms = previsao(&ruim, dia("2026-10-03"), 90);
+    assert!(!ms.is_empty());
+    assert!(
+        ms.iter().all(|m| m.parcial && m.resolvidas.is_empty()),
+        "{ms:#?}"
+    );
+}
+
 #[test]
 fn nota_sem_mudanca_nao_e_afetada() {
     // o debito 06 da base segue aceito depois de 14/12
@@ -146,7 +172,7 @@ fn orientacao_da_rejeicao_sem_tabela_vem_da_classe() {
     assert_eq!(o.item, Some(2));
     assert_eq!(o.passo, Passo::Corrigir);
     assert!(!o.mensagem.is_empty());
-    assert!(o.o_que_houve.contains("numero continua livre"), "{o:?}");
+    assert!(o.o_que_houve.contains("número continua livre"), "{o:?}");
     assert!(!o.especifica && o.regra.is_empty() && o.campo.is_none());
     // o 778 tem orientacao propria, com o campo
     let o = orientar("778", "");
@@ -160,7 +186,7 @@ fn orientacao_especifica_de_processamento_e_denegacao() {
     assert_eq!(o.passo, Passo::Aguardar);
     let o = orientar("301", "");
     assert_eq!((o.classe, o.passo), (Classe::Denegada, Passo::Encerrado));
-    assert!(o.o_que_fazer.contains("Nao reenvie"), "{o:?}");
+    assert!(o.o_que_fazer.contains("Não reenvie"), "{o:?}");
     let o = orientar("109", "");
     assert_eq!(o.passo, Passo::Contingencia);
 }

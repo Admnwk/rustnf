@@ -1,8 +1,62 @@
 # rustnf
 
-Emissor aberto de **NFS-e** do padrão nacional (Sefin Nacional / ADN) e de **NF-e** (modelo 55) e **NFC-e** (modelo 65,
-na biblioteca), com as SEFAZ, escrito em Rust: uma biblioteca, um binário (`rustnf`) que oferece **linha de comando**, **API HTTP** e **servidor MCP** no mesmo
-executável, e uma **interface de desktop** para Windows (`rustnf-gui`).
+Emissor aberto de notas fiscais eletrônicas, escrito em Rust: **NFS-e** do padrão nacional (Sefin Nacional / ADN),
+**NF-e** (modelo 55) e **NFC-e** (modelo 65), com as SEFAZ. Tem uma janela para Windows (`rustnf-gui`) e um binário
+(`rustnf`) com **linha de comando**, **API HTTP** e **servidor MCP** no mesmo executável; por baixo, uma biblioteca.
+
+## Baixar e emitir
+
+Para emitir notas pela janela, sem programar nada:
+
+1. Baixe o `.zip` para Windows da [versão mais recente](https://github.com/Admnwk/rustnf/releases/latest),
+   descompacte e abra o `rustnf-gui.exe`. Não há instalador.
+2. Tenha à mão o certificado A1 da empresa (o arquivo `.pfx`) e a senha dele.
+3. Siga o **[Primeiro uso](docs/PRIMEIRO_USO.md)**: configurar, emitir em teste (sem valor fiscal) e só depois passar
+   para produção.
+
+O resto deste arquivo é a referência completa: cada comando, a configuração, a API e o que foi conferido.
+
+> **Aviso: este projeto NÃO é software oficial** da Receita Federal, do Comitê Gestor da NFS-e, de qualquer
+> prefeitura nem de qualquer Secretaria da Fazenda. Ele segue a documentação pública (fontes em `docs/FONTES.md`); a
+> responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
+> fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
+
+## Novidades da 0.17
+
+* **Guia da emissão na janela.** Quando a SEFAZ recusa ou denega uma NF-e ou uma venda do Caixa, a janela mostra o que
+  houve, o que fazer, onde corrigir (o produto e o campo) e a fonte da orientação (MOC ou Nota Técnica). Quando o
+  caminho não é corrigir a nota (duplicidade, consumo indevido), ela não diz mais que o número continua livre.
+* **Aviso antes de enviar.** No passo "Conferir e enviar" da Nova NF-e, a janela avisa quando uma regra que entra nos
+  próximos 60 dias vai recusar a nota, com a data e o código da recusa.
+* **Na linha de comando:** `rustnf nfe explicar <código>` explica um código de retorno da SEFAZ, e
+  `rustnf nfe conferir --previsao` lista as datas em que a nota passa a ser recusada. O resultado em JSON do envio e da
+  consulta (linha de comando, API HTTP e MCP) traz a `orientacao` quando a nota não é autorizada.
+
+Das versões de dezembro: as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
+sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
+pela data do PL_010h (0.15.0) e o pacote do mês para o contador (0.13.0). Tudo em [CHANGELOG.md](CHANGELOG.md).
+
+## Em dia com as regras novas
+
+A data que decide é a da emissão da nota, no ambiente dela: a mesma nota pode seguir uma regra em homologação e
+outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe conferir pedido.json --previsao`.
+
+| norma | o que muda | produção a partir de | no rustnf |
+|---|---|---|---|
+| NFS-e: NT 009, Releases 1 e 2 | leiaute novo da DPS, com o IBS e a CBS | 07/12/2026 (produção restrita desde 24/11/2026) | o leiaute `auto`, o padrão, troca sozinho no dia de cada ambiente (desde a 0.8.0) |
+| NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (janela e SVRS na 0.15.1) |
+| NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
+| NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
+| NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1 |
+| NF-e: NT 2026.010 v1.00 | DANFE com o leiaute da Reforma Tributária | 01/12/2026 | pela data |
+| NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
+| NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |
+| NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
+
+As datas vêm do cronograma de cada Nota Técnica (Portal Nacional da NF-e e Portal da NFS-e) e estão em
+`crates/rustnf/src/nfe/vigencias.rs`.
+
+## O que emite
 
 | | NFS-e | NF-e (modelo 55) | NFC-e (modelo 65) |
 |---|---|---|---|
@@ -17,11 +71,6 @@ executável, e uma **interface de desktop** para Windows (`rustnf-gui`).
 A NFC-e tem a biblioteca (features `nfe`, `nfe_sefaz` e `danfce`: leitura do modelo 65, montagem, QR Code, envio, contingência
 off-line e o DANFC-e, `rustnf::danfce::{dados, pdf, escpos}`, veja `crates/rustnf/examples/danfce.rs`), a camada de aplicação,
 a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`). A interface de desktop tem o **Caixa** (veja [Caixa (NFC-e)](#caixa-nfc-e)).
-
-> **Aviso: este projeto NÃO é software oficial** da Receita Federal, do Comitê Gestor da NFS-e, de qualquer
-> prefeitura nem de qualquer Secretaria da Fazenda. Ele segue a documentação pública (fontes em `docs/FONTES.md`); a
-> responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
-> fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
 ## Telas
 
@@ -66,6 +115,9 @@ Os detalhes de cada passo estão em [Interface de desktop](#interface-de-desktop
 [Linha de comando](#linha-de-comando).
 
 ## Estado
+
+<details>
+<summary>O que foi conferido, parte por parte, e o que só o teste real prova</summary>
 
 O rustnf segue a documentação oficial, e cada parte foi conferida contra ela:
 
@@ -117,6 +169,8 @@ Parte por parte:
 
 Na NFS-e, se a assinatura for recusada, repita com `--assinatura sha1` e diga no relato qual das duas passou.
 Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um caso no contrato (veja `CONTRIBUTING.md`).
+
+</details>
 
 ## O que faz
 
@@ -710,8 +764,9 @@ certificado A1 e a mesma senha no cofre, a mesma pasta de notas e a mesma grava�
 envia e entende a resposta da SEFAZ; a linha de comando `rustnf nfe` completa o pedido com a configuração, numera pela
 pasta, guarda o que a SEFAZ devolve e diz o resultado em palavras.
 
-Foi conferida com transporte de teste e com um servidor simulado; a primeira NF-e aceita por uma SEFAZ real é a prova
-que falta, e a homologação é o lugar de tentar (veja [Estado](#estado)). A NF-e também tem API HTTP e MCP no mesmo servidor (veja [NF-e pela API](#nf-e-pela-api) e o [MCP](#mcp)); **a interface de desktop da NF-e emite por um assistente de cinco passos** (veja [Nova NF-e](#nova-nf-e-assistente-de-venda)). A NFC-e (modelo 65) tem a sua seção, [NFC-e (modelo 65)](#nfc-e-modelo-65): o `rustnf nfe` recusa o pedido do modelo 65 e diz que ele se emite por `rustnf nfce`.
+Foi conferida com transporte de teste e com um servidor simulado, e uma NF-e simples de venda interna foi autorizada,
+cancelada e consultada na homologação de uma SEFAZ (29/11/2026); o resto segue sem prova real, e a homologação é o
+lugar de tentar (veja [Estado](#estado)). A NF-e também tem API HTTP e MCP no mesmo servidor (veja [NF-e pela API](#nf-e-pela-api) e o [MCP](#mcp)); **a interface de desktop da NF-e emite por um assistente de cinco passos** (veja [Nova NF-e](#nova-nf-e-assistente-de-venda)). A NFC-e (modelo 65) tem a sua seção, [NFC-e (modelo 65)](#nfc-e-modelo-65): o `rustnf nfe` recusa o pedido do modelo 65 e diz que ele se emite por `rustnf nfce`.
 
 ### Passo a passo
 
@@ -1614,7 +1669,8 @@ uma vez para outra. A NF-e é um assistente de cinco passos, em palavras de quem
    na última parcela, as datas andam de mês em mês).
 4. **Como entrega**: balcão, o cliente busca, entrega própria ou transportadora (com os dados dela e os volumes).
 5. **Conferir e enviar**: o resumo em palavras, os erros e avisos que a montagem da aplicação devolve traduzidos com o que fazer
-   e um botão que leva ao passo, o ambiente em destaque e, **em produção, a marcação "Entendo que a nota tem efeito fiscal"**
+   e um botão que leva ao passo, o aviso das regras que entram nos próximos 60 dias e recusariam a nota (com a data e o
+   código), o ambiente em destaque e, **em produção, a marcação "Entendo que a nota tem efeito fiscal"**
    (sem ela o botão não habilita e nenhuma chamada sai). Sem senha no cofre, a tela a pede só para aquela operação.
 
 **O que o programa escolhe, e de onde vem** (a tabela está em `crates/rustnf-gui/src/modelo/nfe_fiscal.rs`, com um teste que
@@ -1677,7 +1733,8 @@ cliente na frente: tudo cabe numa tela e o teclado faz o caminho inteiro.
 * **Depois de autorizada**, o cupom (DANFC-e) sai como arquivo: "Abrir o cupom" (PDF de bobina, no programa do sistema) e "Salvar
   para a impressora (ESC/POS)". **O programa não fala com a impressora**: só gera o arquivo. O caixa já fica pronto para a
   próxima venda e o rascunho do cupom em andamento sobrevive a fechar a janela.
-* **Rejeitada**: o motivo em palavras; o número volta livre e o cupom continua para a correção. **Sem resposta**: a nota fica
+* **Rejeitada**: o motivo em palavras e, quando a biblioteca tem orientação para o código, o guia (o que houve, o que fazer,
+  o produto e o campo, a fonte); o número volta livre e o cupom continua para a correção. **Sem resposta**: a nota fica
   pendente e só o Retomar a resolve (consulta a mesma chave; nunca uma segunda NFC-e para o mesmo cupom). **SEFAZ fora antes de
   enviar**: a venda sai sozinha em **contingência off-line**; o cupom vale e a tela diz até quando a nota tem de ser transmitida
   (o prazo que a aplicação calcula, MOC 7.00, Anexo IV).

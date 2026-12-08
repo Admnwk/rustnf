@@ -42,6 +42,40 @@ fn a_conferencia_limpa_traz_o_total_e_o_numero() {
 }
 
 #[test]
+fn a_previsao_so_entra_na_conferencia_limpa_e_falhar_nao_a_derruba() {
+    use rustnf::nfe::montagem::{Mudanca, Recusa};
+    use rustnf::nfe::vigencias::Ambiente;
+    let mudanca = || Mudanca {
+        dia: chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+        ambiente: Ambiente::Producao,
+        regras: Vec::new(),
+        virada_do_ano: false,
+        novas: vec![Recusa {
+            cstat: "1289".into(),
+            texto: "nota de debito bloqueada".into(),
+        }],
+        resolvidas: Vec::new(),
+        parcial: false,
+    };
+    let (c, _p) = conferir_o_pedido(|_| {});
+    assert!(c.limpa(), "{c:?}");
+    let com = c.clone().com_previsao(|| Ok(vec![mudanca()]));
+    assert_eq!(com.previsao.len(), 1, "{com:?}");
+    assert!(com.previsao[0].contains("14/12/2026") && com.previsao[0].contains("1289"));
+    assert!(c
+        .com_previsao(|| Err(Erro::Uso("x".into())))
+        .previsao
+        .is_empty());
+    // a recusada nao chama a previsao
+    let (r, _p) = conferir_o_pedido(|p| p["itens"][0]["ncm"] = json!("1"));
+    assert!(!r.limpa(), "{r:?}");
+    assert!(r
+        .com_previsao(|| panic!("a previsao nao e' pedida na nota recusada"))
+        .previsao
+        .is_empty());
+}
+
+#[test]
 fn erro_da_montagem_vira_pendencia_em_portugues_com_o_que_fazer() {
     type Mutacao = fn(&mut serde_json::Value);
     let mutacoes: [(&str, Mutacao); 4] = [
@@ -120,7 +154,7 @@ fn o_numero_com_nota_pendente_manda_retomar() {
     );
 }
 
-fn emitida(desfecho: Desfecho, situacao: Option<Situacao>) -> Emitida {
+pub(crate) fn emitida(desfecho: Desfecho, situacao: Option<Situacao>) -> Emitida {
     Emitida {
         chave: "35261011222333000181550010000000051123456704".into(),
         serie: "1".into(),
@@ -198,6 +232,49 @@ fn cada_desfecho_do_envio_tem_o_seu_texto() {
     }
     assert!(!d.concluiu() && !d.deixa_pendente());
 
+    // com orientacao propria: o que fazer vem da biblioteca, a tela so' diz o passo e o numero
+    let d = DesfechoNfeEmissao::de(Ok(emitida(
+        Desfecho::Rejeitada {
+            cstat: "778".into(),
+            motivo: "Rejeicao: Informado NCM inexistente [nItem:2]".into(),
+        },
+        None,
+    )));
+    match &d {
+        DesfechoNfeEmissao::Rejeitada {
+            o_que_fazer,
+            guia: Some(g),
+            ..
+        } => {
+            assert_eq!(g.onde, "produto 2, NCM do produto");
+            assert!(g.o_que_fazer.contains("NCM"), "{g:?}");
+            assert_eq!(
+                o_que_fazer,
+                "Corrija no passo \"O que vendeu\" e envie de novo: o número 5 continua livre."
+            );
+        }
+        outro => panic!("{outro:?}"),
+    }
+    // caminho que nao e' corrigir (consumo indevido): a tela nao promete numero livre
+    let d = DesfechoNfeEmissao::de(Ok(emitida(
+        Desfecho::Rejeitada {
+            cstat: "656".into(),
+            motivo: "Rejeicao: Consumo Indevido".into(),
+        },
+        None,
+    )));
+    match &d {
+        DesfechoNfeEmissao::Rejeitada {
+            o_que_fazer,
+            guia: Some(g),
+            ..
+        } => {
+            assert!(o_que_fazer.is_empty(), "{o_que_fazer}");
+            assert!(g.o_que_fazer.contains("espere"), "{g:?}");
+        }
+        outro => panic!("{outro:?}"),
+    }
+
     let d = DesfechoNfeEmissao::de(Ok(emitida(Desfecho::SemResposta, Some(Situacao::Pendente))));
     assert!(matches!(&d, DesfechoNfeEmissao::SemResposta { numero, .. } if numero == "5"));
     assert!(d.deixa_pendente());
@@ -223,7 +300,12 @@ fn cada_desfecho_do_envio_tem_o_seu_texto() {
         },
         Some(Situacao::Denegada),
     )));
-    assert!(matches!(d, DesfechoNfeEmissao::Denegada { .. }));
+    match &d {
+        DesfechoNfeEmissao::Denegada { guia: Some(g), .. } => {
+            assert!(g.o_que_fazer.contains("Não reenvie"), "{g:?}");
+        }
+        outro => panic!("{outro:?}"),
+    }
 
     let d = DesfechoNfeEmissao::de(Err(Erro::recusa(
         "nNF",

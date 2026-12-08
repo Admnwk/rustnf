@@ -117,3 +117,69 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
         "Sem resposta"
     );
 }
+
+#[test]
+fn a_recusa_e_a_denegacao_levam_a_orientacao_e_so_prometem_numero_livre_quando_e_corrigir() {
+    let rejeitada = |cstat: &str, motivo: &str| DesfechoCaixa::Rejeitada {
+        cstat: cstat.into(),
+        motivo: motivo.into(),
+        numero: "41".into(),
+        guia: super::GuiaSefaz::de(cstat, motivo),
+    };
+    let d = rejeitada("778", "Rejeicao: Informado NCM inexistente [nItem:1]");
+    assert_eq!(
+        d.guia().map(|g| g.onde.as_str()),
+        Some("produto 1, NCM do produto")
+    );
+    let t = d.texto();
+    assert!(
+        t.contains("o número 41 continua livre") && !t.contains("Corrija"),
+        "{t}"
+    );
+    let sem_guia = DesfechoCaixa::Rejeitada {
+        cstat: "208".into(),
+        motivo: "CNPJ do destinatario invalido".into(),
+        numero: "41".into(),
+        guia: None,
+    };
+    assert!(sem_guia.texto().contains("Corrija o que a SEFAZ apontou"));
+
+    let d = rejeitada("656", "Rejeicao: Consumo Indevido");
+    assert!(d.guia().is_some());
+    let t = d.texto();
+    assert!(
+        !t.contains("continua livre") && t.contains("A venda continua no cupom"),
+        "{t}"
+    );
+
+    let d = DesfechoCaixa::Denegada {
+        motivo: "Uso Denegado.".into(),
+        guia: super::GuiaSefaz::de("302", "Uso Denegado: Irregularidade fiscal do destinatario"),
+    };
+    assert!(d.guia().is_some());
+    assert!(DesfechoCaixa::Offline {
+        chave: String::new(),
+        numero: "41".into(),
+        serie: "1".into(),
+        prazo: String::new(),
+    }
+    .guia()
+    .is_none());
+}
+
+#[test]
+fn a_denegada_enviada_leva_a_orientacao_do_codigo() {
+    use rustnf::nfe::sefaz::Desfecho;
+    let e = crate::modelo::nfe_emissao::testes::emitida(
+        Desfecho::Denegada {
+            cstat: "302".into(),
+            motivo: "Uso Denegado: Irregularidade fiscal do destinatario".into(),
+            protocolo: String::new(),
+            nfe_proc: None,
+        },
+        Some(rustnf_app::notas::nfe::Situacao::Denegada),
+    );
+    let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e))));
+    assert!(matches!(d, DesfechoCaixa::Denegada { .. }), "{d:?}");
+    assert!(d.guia().is_some_and(|g| !g.o_que_fazer.is_empty()), "{d:?}");
+}

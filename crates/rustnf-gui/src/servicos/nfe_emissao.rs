@@ -23,6 +23,7 @@ use super::{ErroTela, FabricaNfe, Preparo, Servicos};
 use crate::modelo::nfe_emissao::{
     conferencia, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
 };
+use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{ContextoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::{self, Cadastro, Lido, Produto};
@@ -262,7 +263,15 @@ impl Servicos {
     #[must_use]
     pub fn conferir_pedido_nfe(&self, config: &Config, pedido: Value) -> ConferenciaNfe {
         let notas = self.notas_nfe(config).ok();
-        conferencia(app::montar_pedido(config, notas.as_ref(), pedido, true))
+        conferencia(app::montar_pedido(
+            config,
+            notas.as_ref(),
+            pedido.clone(),
+            true,
+        ))
+        .com_previsao(|| {
+            app::previsao_do_pedido(config, notas.as_ref(), pedido, true, DIAS_DA_PREVISAO)
+        })
     }
 }
 

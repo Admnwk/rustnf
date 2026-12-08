@@ -51,7 +51,8 @@ fn recusa_json(r: &Recusa) -> Value {
 }
 
 /// A previsao em JSON: uma entrada por dia de mudanca e ambiente, com `dia`, `ambiente`, `regras` (chave, NT e o que
-/// muda), `virada_do_ano`, `afeta`, `novas` e `resolvidas` (as recusas que a nota ganha e perde nesse dia).
+/// muda), `virada_do_ano`, `afeta`, `novas` e `resolvidas` (as recusas que a nota ganha e perde nesse dia) e `parcial`
+/// (a conferencia da vespera ou a do dia parou antes do fim: nada sai como resolvido no dia que parou).
 #[must_use]
 pub fn previsao_json(mudancas: &[Mudanca]) -> Value {
     Value::Array(
@@ -70,6 +71,7 @@ pub fn previsao_json(mudancas: &[Mudanca]) -> Value {
                     "afeta": m.afeta(),
                     "novas": m.novas.iter().map(recusa_json).collect::<Vec<_>>(),
                     "resolvidas": m.resolvidas.iter().map(recusa_json).collect::<Vec<_>>(),
+                    "parcial": m.parcial,
                 })
             })
             .collect(),
@@ -98,4 +100,30 @@ pub fn previsao_do_pedido(
     let p = completar_e_ler(config, notas, pedido, chrono::Utc::now(), estrito, false)?;
     let hoje = p.nota.emissao.date_naive();
     Ok(montagem::previsao(&p.nota, hoje, dias))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn o_json_da_previsao_diz_quando_a_conferencia_parou() {
+        let m = |parcial| Mudanca {
+            dia: chrono::NaiveDate::from_ymd_opt(2026, 12, 14).unwrap(),
+            ambiente: Ambiente::Producao,
+            regras: Vec::new(),
+            virada_do_ano: false,
+            novas: vec![Recusa {
+                cstat: "1289".into(),
+                texto: "x".into(),
+            }],
+            resolvidas: Vec::new(),
+            parcial,
+        };
+        let v = previsao_json(&[m(true), m(false)]);
+        assert_eq!(
+            (&v[0]["parcial"], &v[1]["parcial"]),
+            (&json!(true), &json!(false))
+        );
+    }
 }
