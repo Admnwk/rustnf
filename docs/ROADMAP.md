@@ -152,18 +152,18 @@ Itens gerais:
 **NFS-e, NT 009 em produção.** Pela notícia da SE/CGNFS-e atualizada em 07/12/2026 (veja `docs/FONTES.md`), os Releases 1, 2 e
 3 entram em produção em 08/12/2026 em endpoints NOVOS da Sefin Nacional e do ADN (leiaute 1.02), que operam junto com os
 atuais; os atuais (1.01) seguem com o leiaute da NT 004 até uma Nota Técnica futura marcar o fim deles, e a adequação sugerida
-vai até 01/01/2027. O Release 4 (Simples Nacional) segue previsto para 24/12/2026. O leiaute `nt009` já segue o esquema da
-produção restrita de 24/11/2026 (Releases 1 e 2); o padrão `auto` o usa na produção restrita desde 24/11/2026 e, em produção,
-fica no leiaute da NT 004 (0.17.1). Falta:
+vai até 01/01/2027. O Release 4 (Simples Nacional) segue previsto para 24/12/2026. O leiaute `nt009` já segue o esquema 1.02 da
+produção restrita de 08/12/2026 (Releases 1 a 3); o padrão `auto` o usa na produção restrita e, em produção, fica no leiaute da
+NT 004 (0.17.1). Falta:
 
 * os endpoints novos (1.02) da Sefin Nacional e do ADN, quando forem publicados, com o esquema e o Anexo I 1.02: levar o
   `nt009` de produção a eles e só então trocar o `auto` em produção;
 
-* conferir com o esquema de produção, quando for publicado, que ele é o da produção restrita de 24/11/2026 (nenhuma fonte lida
-  diz se o leiaute 1.01 de antes segue aceito; os dois usam `versao="1.01"`, e o esquema de 24/11/2026 recusa o de antes);
-* o Release 3: os novos fatos geradores no emissor web e a série da DPS dentro da chave da NFS-e (a nova versão da NT ainda não
-  saiu). O grupo de condomínios (subitem 99.05), que o esquema de 24/11/2026 já traz, está na biblioteca, com as regras da
-  documentação do esquema; falta conferir com o Anexo I quando ele trouxer o grupo, e levá-lo à janela;
+* conferir com o esquema de produção, quando for publicado, que ele é o da produção restrita de 08/12/2026;
+* o grupo de condomínios (subitem 99.05) na janela (a biblioteca já tem o grupo e as regras do Anexo I 1.02). O Anexo I 1.02
+  exige o grupo do imóvel no 99.05 (E0927) e proíbe o imóvel quando o `cIndOp` não é de operação com imóvel (E0928): as duas
+  regras não cabem juntas no condomínio, e a biblioteca só confere a segunda; vale o que a Sefin Nacional responder;
+* o leitor de eventos com o representante do emitente (`emitRepres`), que a NFS-e já lê;
 * o Release 4 (Simples Nacional), quando o esquema sair;
 * a interface de desktop deixar fixar o leiaute (hoje ela usa sempre o `auto`; a biblioteca, a linha de comando, a API e o MCP
   aceitam `producao` e `nt009`).

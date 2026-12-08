@@ -79,6 +79,13 @@ pub struct Nfse {
     pub versao_calculadora: String,
     pub emitente_documento: String,
     pub emitente_nome: String,
+    /// `emitRepres/indRepresentacao` (leiaute 1.02, `tiposComplexos_v1.02.xsd:233-249`): 1 a 3 quando a NFS-e foi
+    /// emitida por representante do emitente. Vazio sem representante.
+    #[serde(default)]
+    pub representante_indicador: String,
+    /// CNPJ ou CPF do representante do emitente (`emitRepres`).
+    #[serde(default)]
+    pub representante_documento: String,
     pub id_dps: String,
     pub serie_dps: String,
     pub numero_dps: String,
@@ -157,6 +164,7 @@ pub fn ler_nfse(xml: &str) -> Result<Nfse, ErroLeitura> {
     let toma = caminho(dps, "toma");
     let interm = caminho(dps, "interm");
     let emit = filho(inf, "emit");
+    let repres = filho(inf, "emitRepres");
     let ibscbs = filho(inf, "IBSCBS")
         .map(|ib| {
             ib.descendants()
@@ -180,6 +188,8 @@ pub fn ler_nfse(xml: &str) -> Result<Nfse, ErroLeitura> {
         versao_calculadora: t(Some(inf), "verCalcIBSCBS"),
         emitente_documento: ou(t(emit, "CNPJ"), t(emit, "CPF")),
         emitente_nome: t(emit, "xNome"),
+        representante_indicador: t(repres, "indRepresentacao"),
+        representante_documento: ou(t(repres, "CNPJ"), t(repres, "CPF")),
         id_dps: dps
             .and_then(|n| n.attribute("Id"))
             .unwrap_or("")

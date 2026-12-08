@@ -273,7 +273,7 @@ pub fn dps() -> Value {
             ("emissao", texto("dhEmi em ISO 8601; sem fuso vale Brasilia. Vazio = agora, com folga do relogio.")),
             ("ver_aplic", texto("Versao do aplicativo emissor.")),
             ("ctribnac_estrito", json!({"type": "boolean", "description": "Confere o cTribNac contra a Lista Nacional."})),
-            ("leiaute", json!({"type": "string", "enum": ["auto", "producao", "nt009"], "description": "Leiaute do XML: auto (padrao: o que o ambiente recebe no dia; nt009 na Producao Restrita desde 24/11/2026; em producao, o de producao, porque os endpoints em uso seguem na NT 004), producao (o da NT 004) ou nt009 (Releases 1 e 2 da NT 009, XSD de 24/11/2026)."})),
+            ("leiaute", json!({"type": "string", "enum": ["auto", "producao", "nt009"], "description": "Leiaute do XML: auto (padrao: o que o ambiente recebe no dia; nt009 na Producao Restrita desde 24/11/2026; em producao, o de producao, porque os endpoints em uso seguem na NT 004), producao (o da NT 004, versao 1.01) ou nt009 (Releases 1 a 3 da NT 009, leiaute 1.02, XSD da Producao Restrita de 08/12/2026)."})),
         ],
     ) else {
         return Value::Null;

@@ -8,6 +8,7 @@
 
 use super::base::{
     casa_chave_evento, data_hora, documento, so_alnum, texto, ErroNfse, No, Txt, NS, R, VERSAO,
+    VERSAO_NT009,
 };
 use crate::chave_dfe;
 
@@ -100,7 +101,8 @@ pub const MOTIVOS_REJEICAO: &[(&str, &str)] = &[
 ];
 const REJEICOES: &[&str] = &["202205", "203206", "204207"];
 
-/// Chave de 50 que o pedRegEvento aceita (intersecao TSChaveNFSe x TSIdPedRegEvt) e com DV conferido.
+/// Chave de 50 que o pedRegEvento aceita (intersecao TSChaveNFSe x TSIdPedRegEvt) e com DV conferido: a antiga
+/// (codigo numerico) e a do leiaute 1.02 (serie da DPS + codigo alfanumerico de 4 antes do DV).
 pub fn chave_do_evento(chave: &str) -> R<String> {
     let ch = so_alnum(chave);
     if ch.len() != 50 {
@@ -109,11 +111,11 @@ pub fn chave_do_evento(chave: &str) -> R<String> {
             "a chave da NFS-e Nacional tem 50 posicoes",
         ));
     }
-    if !casa_chave_evento(&ch) {
+    if !casa_chave_evento(&ch, true) {
         return Err(ErroNfse::novo(
             "infPedReg/chNFSe",
             "chave fora do layout: municipio(7) + ambiente(1) + tipo de \
-            inscricao (1 CPF / 2 CNPJ) + inscricao(14) + digitos; letra so' no CNPJ",
+            inscricao (1 CPF / 2 CNPJ) + inscricao(14) + digitos; letra so' no CNPJ e nos 4 antes do DV",
         ));
     }
     if chave_dfe::conferir(&ch).is_err() {
@@ -204,6 +206,12 @@ pub fn montar(d: &DadosEvento) -> R<Pedido> {
     } = *d;
     let desc = tipo_do_contribuinte(tipo)?;
     let ch = chave_do_evento(chave)?;
+    if ambiente == 1 && !casa_chave_evento(&ch, false) {
+        return Err(ErroNfse::novo(
+            "infPedReg/chNFSe",
+            "chave com letra no codigo (leiaute 1.02): os endpoints de producao em uso so' recebem o leiaute 1.01",
+        ));
+    }
     let (tp_autor, doc) = documento(autor)
         .map_err(|_| ErroNfse::novo("infPedReg/CNPJAutor", "autor sem CPF/CNPJ valido"))?;
     let mot = motivo.trim();
@@ -216,7 +224,9 @@ pub fn montar(d: &DadosEvento) -> R<Pedido> {
         },
     )?;
     let ident = format!("PRE{ch}{tipo}");
-    let mut raiz = No::new("pedRegEvento").attr("versao", VERSAO);
+    // producao (1) segue nos endpoints 1.01; a Producao Restrita so' recebe 1.02 desde 08/12/2026
+    let versao = if ambiente == 1 { VERSAO } else { VERSAO_NT009 };
+    let mut raiz = No::new("pedRegEvento").attr("versao", versao);
     let mut inf = No::new("infPedReg").attr("Id", &ident);
     inf.add(
         "tpAmb",

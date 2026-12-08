@@ -13,7 +13,11 @@ use serde::de::{self, Deserializer, Visitor};
 use serde::{Deserialize, Serialize};
 
 pub const NS: &str = "http://www.sped.fazenda.gov.br/nfse";
+/// `versao` do leiaute de producao (NT 004, `tiposSimples_v1.01.xsd`): o que os endpoints de producao em uso recebem.
 pub const VERSAO: &str = "1.01";
+/// `versao` do leiaute nt009 (Releases 1 a 3 da NT 009, `tiposSimples_v1.02.xsd:10` do pacote da Producao Restrita de
+/// 08/12/2026, `TVerNFSe` = `1\.02`): a Producao Restrita so' recebe esta desde 08/12/2026.
+pub const VERSAO_NT009: &str = "1.02";
 
 /// Dado que o leiaute recusa. `campo` = caminho no XML; `mensagem` = frase de tela (nunca dado tecnico).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,7 +136,7 @@ pub fn casa(tipo: &str, v: &str) -> bool {
         "TSCodNBS" => n == 9 && todos(v, dig),
         "TSCodPaisISO" => n == 2 && todos(v, |c| c.is_ascii_uppercase()),
         "TSTelefone" => (6..=20).contains(&n) && todos(v, dig),
-        "TSChaveNFSe" => n == 50 && chave_xsd(v, 30),
+        "TSChaveNFSe" => n == 50 && chave_nfse(v),
         "TSChaveNFe" => n == 44 && chave_xsd(v, 24),
         "TSCAEPF" | "TSNumBM" => n == 14 && todos(v, dig),
         "TSNumProcesso" => n == 30 && todos(v, dig),
@@ -155,6 +159,20 @@ fn chave_xsd(v: &str, cauda: usize) -> bool {
         && c[20..].iter().all(|&x| dig(x))
 }
 
+/// TSChaveNFSe do leiaute 1.02 (`tiposSimples_v1.02.xsd:210`): `[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]` =
+/// municipio (7) + ambiente gerador (1) + tipo de inscricao (1) + inscricao (14) + numero (13) + AAMM (4) + serie da
+/// DPS (5) + codigo alfanumerico (4) + DV (1). Aceita tambem a chave antiga (codigo numerico de 9), que e' o caso so'
+/// de digitos do mesmo padrao.
+fn chave_nfse(v: &str) -> bool {
+    let c: Vec<char> = v.chars().collect();
+    c.len() == 50
+        && c[..9].iter().all(|&x| dig(x))
+        && c[9..23].iter().all(|&x| alnum_up(x))
+        && c[23..45].iter().all(|&x| dig(x))
+        && c[45..49].iter().all(|&x| alnum_up(x))
+        && dig(c[49])
+}
+
 /// TSIdDPS (`tiposSimples:54`): DPS[0-9]{7}(1[0-9]{14}|2[0-9A-Z]{14})[0-9]{20}.
 pub fn casa_id_dps(v: &str) -> bool {
     let c: Vec<char> = v.chars().collect();
@@ -173,13 +191,18 @@ fn casa_insc(c: &[char]) -> bool {
     }
 }
 
-/// Chave que o pedRegEvento aceita: TSChaveNFSe x TSIdPedRegEvt = [0-9]{7}[0-9](1[0-9]{14}|2[0-9A-Z]{14})[0-9]{27}.
-pub fn casa_chave_evento(v: &str) -> bool {
+/// Chave que o pedRegEvento aceita: TSChaveNFSe x TSIdPedRegEvt. Leiaute 1.01 (producao):
+/// `[0-9]{7}[0-9](1[0-9]{14}|2[0-9A-Z]{14})[0-9]{27}`; leiaute 1.02 (`tiposSimples_v1.02.xsd:1567`): os 4 antes do DV
+/// podem ser letra (codigo alfanumerico da chave nova). `alfanumerico` = leiaute 1.02.
+pub fn casa_chave_evento(v: &str, alfanumerico: bool) -> bool {
     let c: Vec<char> = v.chars().collect();
+    let codigo = |x: &char| if alfanumerico { alnum_up(*x) } else { dig(*x) };
     c.len() == 50
         && c[..8].iter().all(|&x| dig(x))
         && casa_insc(&c[8..23])
-        && c[23..].iter().all(|&x| dig(x))
+        && c[23..45].iter().all(|&x| dig(x))
+        && c[45..49].iter().all(codigo)
+        && dig(c[49])
 }
 
 pub fn confere(tipo: &str, valor: &str, campo: &str, explicacao: &str) -> R<String> {

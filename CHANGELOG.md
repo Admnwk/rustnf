@@ -1,5 +1,21 @@
 # Changelog
 
+## Próxima versão
+
+* **NFS-e: leiaute 1.02 da NT 009 (Releases 1 a 3) na produção restrita.** Desde 08/12/2026 a produção restrita só recebe
+  `versao="1.02"`. O leiaute `nt009` (o que o `auto` usa na produção restrita) passa a seguir o esquema de 08/12/2026:
+  * a DPS e o pedido de evento da produção restrita saem com `versao="1.02"`; em produção nada muda (1.01, NT 004);
+  * a chave da NFS-e aceita a série da DPS e o código alfanumérico de 4 posições antes do dígito verificador, na
+    conferência da chave, nos eventos e nas notas referenciadas; em produção, o evento recusa a chave com letra nesse código;
+  * a chave com CNPJ alfanumérico passa a aceitar letra na 12ª posição do CNPJ (antes, recusada por engano);
+  * no condomínio (99.05), o `gDesconto` sai com a descrição antes do valor, e as regras usam os códigos do Anexo I 1.02:
+    com o grupo IBS/CBS, o de condomínios passa a ser obrigatório no 99.05 (E0975), o tipo de cobrança não repete (E0977, exceto o 99), a descrição é
+    obrigatória no 99 e no 999 (E0978, E0983), cada valor não passa do total (E0980, E0985, E0986, E0987), e o desconto da
+    DPS precisa ser a soma dos `gDesconto` mesmo sem nenhum deles (E0456, E0457);
+  * no máximo 10 ajustes por unidade do imóvel (`gAjusteBCLocImoveis`);
+  * `tpOper` no `nt009`: obrigatório só na compra governamental (E0903) e permitido sem ela só nos itens 17.12 e 10.05 (E0904);
+  * a leitura da NFS-e traz o representante do emitente (`representante_indicador`, `representante_documento`).
+
 ## 0.18.0 - 2026-12-08
 
 * **NF-e: o restante da 1ª onda da NT 2025.002 v1.60** (produção em 14/12/2026, homologação desde 07/12/2026).

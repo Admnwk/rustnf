@@ -394,7 +394,7 @@ pub const TIPO_DET_COBRANCA: &[(&str, &str)] = &[
     ("999", "Outro"),
 ];
 
-/// tpDetCobranca aceito por tpCobranca (documentacao do tpDetCobranca no XSD); 99 aceita qualquer um.
+/// tpDetCobranca aceito por tpCobranca: regra E0982 do Anexo I PRODREST v1.02 de 08/12/2026 (linha 659; o 99 so' com 999).
 pub const DET_COBRANCA_POR_TIPO: &[(&str, &[&str])] = &[
     (
         "01",
@@ -412,22 +412,24 @@ pub const DET_COBRANCA_POR_TIPO: &[(&str, &[&str])] = &[
     ("03", &["018", "028", "999"]),
     ("04", &["015", "016", "020", "021", "022", "024", "999"]),
     ("05", &["018", "030", "999"]),
+    ("99", &["999"]),
 ];
 
 /// Leiaute de producao (XSD `nfse-esquemas_xsd-v1-01-20260209`) -- o padrao.
 pub const LEIAUTE_PRODUCAO: &str = "producao";
-/// XSD da Producao Restrita de 24/11/2026 (`esquemas-xsd-producao-restrita-20261124`, Releases 1 e 2 da NT 009
-/// v1.01). Release 1: finNFSe antes de cLocEmi, vAjusteBC, CST/cClassTrib direto em trib, imovel com
+/// Leiaute 1.02 da Producao Restrita de 08/12/2026 (`esquemas-xsd-producao-restrita-20261208`, Releases 1 a 3 da NT
+/// 009 v1.02; antes, o de 24/11/2026 com `versao="1.01"`). Release 1: finNFSe antes de cLocEmi, vAjusteBC, CST/cClassTrib direto em trib, imovel com
 /// gLocacao/gUnidImob, bensMoveis, xDescServ no fim do cServ. Release 2: indDest/dest saem do IBSCBS e vao para o
 /// infDPS depois do toma (indDest obrigatorio mesmo sem o grupo IBSCBS), comExt com nFatura/vFatura/nDUIMP/nDUE/
-/// nContCambio, atvEvento/cMun e vAjusteBCIBSCBSComExt. Regras: Anexo I PRODREST
-/// `anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-01-20261124.xlsx`.
+/// nContCambio, atvEvento/cMun e vAjusteBCIBSCBSComExt. Release 3 (1.02): `versao="1.02"`, xTpDesconto antes de
+/// vDesconto no gDesconto do condominio, no maximo 10 gAjusteBCLocImoveis, chave com serie da DPS + codigo
+/// alfanumerico, emitRepres na NFS-e. Regras: Anexo I PRODREST `anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-02-20261208.xlsx`.
 pub const LEIAUTE_NT009: &str = "nt009";
 /// O padrao: o leiaute que o ambiente recebe no dia em que a DPS e' montada ([`leiaute_no_dia`]).
 pub const LEIAUTE_AUTO: &str = "auto";
 pub const LEIAUTES: [&str; 3] = [LEIAUTE_AUTO, LEIAUTE_PRODUCAO, LEIAUTE_NT009];
 /// Primeiro dia (Brasilia) do nt009 na Producao Restrita: Release 2 em 24/11/2026. Desde entao o esquema dela exige
-/// o finNFSe no infDPS, que o leiaute de producao nao tem, com o mesmo `versao="1.01"`.
+/// o finNFSe no infDPS, que o leiaute de producao nao tem; desde 08/12/2026 (Release 3) ela so' recebe `versao="1.02"`.
 pub const NT009_PRODUCAO_RESTRITA_DESDE: (i32, u32, u32) = (2026, 11, 24);
 /// Dia (Brasilia) em que os Releases 1, 2 e 3 da NT 009 entraram em producao: 08/12/2026, e so' nos endpoints NOVOS
 /// da Sefin Nacional e do ADN (leiaute 1.02). Os endpoints de producao em uso (1.01) seguem com o leiaute da NT 004

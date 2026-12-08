@@ -215,7 +215,7 @@ Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um 
 
 Nenhuma regra fiscal mora no binário: ele lê a entrada, chama a biblioteca (`crates/rustnf`) e escreve a saída. A
 biblioteca monta a DPS no leiaute que o ambiente recebe no dia (`"leiaute": "auto"`, o padrão: o da NT 009 com os
-Releases 1 e 2 na produção restrita desde 24/11/2026; em produção, o 1.01, que os endpoints em uso seguem recebendo; com
+Releases 1 a 3 na produção restrita, leiaute 1.02 desde 08/12/2026; em produção, o 1.01, que os endpoints em uso seguem recebendo; com
 `"producao"` ou `"nt009"` o leiaute fica fixo), confere as regras antes do envio,
 lê o retorno, calcula a prévia do IBS/CBS, gera o DANFSe e fala com a Sefin Nacional por mTLS com o A1 em memória.
 Valores e percentuais usam inteiros de ponto fixo, nunca ponto flutuante. A DPS não leva IBS/CBS calculado (quem
