@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.17.0 - 2026-12-08
 
 * **Guia da emissão da NF-e e da NFC-e** (sem rede).
   * **`rustnf nfe explicar <cStat>`.** O comando mostra a mensagem oficial, o que houve com a nota, o que fazer e o passo
