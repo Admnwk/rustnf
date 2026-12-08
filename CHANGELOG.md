@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.1 - 2026-12-08
+
+* **NFS-e em produção volta ao leiaute da NT 004.** Desde 07/12/2026, o leiaute `auto` (o padrão) montava a DPS de
+  produção no leiaute da NT 009 (Releases 1 e 2: `finNFSe` e `indDest` no `infDPS`). A notícia da SE/CGNFS-e
+  atualizada em 07/12/2026 diz que a NT 009 entra em produção em 08/12/2026 só em endpoints NOVOS da Sefin Nacional e do
+  ADN (leiaute 1.02, ainda não publicados). Os endpoints atuais, que o rustnf usa, seguem com o leiaute da NT 004 até uma
+  Nota Técnica futura; a adequação sugerida vai até 01/01/2027. Agora o `auto` monta, em produção, o leiaute de
+  produção em qualquer data; na produção restrita, nada muda (NT 009 desde 24/11/2026). Quem fixou `"leiaute": "nt009"`
+  na DPS de produção deve voltar ao `auto` ou ao `producao`. `nfse::NT009_PRODUCAO_DESDE` passa a 08/12/2026 e não decide
+  mais o `auto`. Os endpoints novos entram numa versão futura, quando forem publicados.
+
 ## 0.17.0 - 2026-12-08
 
 * **Guia da emissão da NF-e e da NFC-e** (sem rede).

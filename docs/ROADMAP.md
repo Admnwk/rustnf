@@ -149,9 +149,15 @@ Itens gerais:
 6. A cada versão nova do `gpui-kit`, rever os oito crates sem mantenedor que ele traz e que estão registrados no
    `deny.toml` (três deles só no lado Linux do GPUI, que a interface não compila).
 
-**NFS-e, NT 009 em produção.** Pelo cronograma da SE/CGNFS-e (veja `docs/FONTES.md`), os Releases 1, 2 e 3 entram em produção em
-07/12/2026 e o 4 (Simples Nacional) em 24/12/2026. O leiaute `nt009` já segue o esquema da produção restrita de 24/11/2026
-(Releases 1 e 2), e o padrão `auto` passa a ele sozinho em 07/12/2026 (na produção restrita, desde 24/11/2026). Falta:
+**NFS-e, NT 009 em produção.** Pela notícia da SE/CGNFS-e atualizada em 07/12/2026 (veja `docs/FONTES.md`), os Releases 1, 2 e
+3 entram em produção em 08/12/2026 em endpoints NOVOS da Sefin Nacional e do ADN (leiaute 1.02), que operam junto com os
+atuais; os atuais (1.01) seguem com o leiaute da NT 004 até uma Nota Técnica futura marcar o fim deles, e a adequação sugerida
+vai até 01/01/2027. O Release 4 (Simples Nacional) segue previsto para 24/12/2026. O leiaute `nt009` já segue o esquema da
+produção restrita de 24/11/2026 (Releases 1 e 2); o padrão `auto` o usa na produção restrita desde 24/11/2026 e, em produção,
+fica no leiaute da NT 004 (0.17.1). Falta:
+
+* os endpoints novos (1.02) da Sefin Nacional e do ADN, quando forem publicados, com o esquema e o Anexo I 1.02: levar o
+  `nt009` de produção a eles e só então trocar o `auto` em produção;
 
 * conferir com o esquema de produção, quando for publicado, que ele é o da produção restrita de 24/11/2026 (nenhuma fonte lida
   diz se o leiaute 1.01 de antes segue aceito; os dois usam `versao="1.01"`, e o esquema de 24/11/2026 recusa o de antes);

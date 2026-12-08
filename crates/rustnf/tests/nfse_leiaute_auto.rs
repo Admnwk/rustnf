@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O `leiaute` "auto" (o padrao): o leiaute que o ambiente recebe no dia da montagem. nt009 na Producao Restrita desde
-//! 24/11/2026 e em producao desde 07/12/2026 (cronograma da NT 009 no Portal da NFS-e); antes, o de producao.
+//! 24/11/2026; em producao, o de producao: os endpoints de producao em uso seguem no leiaute da NT 004 (a NT 009 vai a
+//! producao em endpoints novos, ainda nao publicados; noticia da SE/CGNFS-e atualizada em 07/12/2026).
 
 use chrono::NaiveDate;
 use rustnf::nfse::{
@@ -44,10 +45,16 @@ fn o_padrao_e_auto() {
 }
 
 #[test]
-fn a_virada_e_no_dia_de_cada_ambiente() {
-    assert_eq!(leiaute_no_dia(PRODUCAO, dia(2026, 12, 6)), LEIAUTE_PRODUCAO);
-    assert_eq!(leiaute_no_dia(PRODUCAO, dia(2026, 12, 7)), LEIAUTE_NT009);
-    assert_eq!(leiaute_no_dia(PRODUCAO, dia(2027, 6, 1)), LEIAUTE_NT009);
+fn a_virada_e_so_na_producao_restrita() {
+    for d in [
+        dia(2026, 12, 6),
+        dia(2026, 12, 7),
+        dia(2026, 12, 8),
+        dia(2027, 1, 1),
+        dia(2027, 6, 1),
+    ] {
+        assert_eq!(leiaute_no_dia(PRODUCAO, d), LEIAUTE_PRODUCAO, "{d}");
+    }
     assert_eq!(
         leiaute_no_dia(RESTRITA, dia(2026, 11, 23)),
         LEIAUTE_PRODUCAO
@@ -57,27 +64,23 @@ fn a_virada_e_no_dia_de_cada_ambiente() {
 
 #[test]
 fn auto_monta_o_mesmo_xml_do_leiaute_do_dia() {
-    for (amb, antes, depois) in [
-        (PRODUCAO, dia(2026, 12, 6), dia(2026, 12, 7)),
-        (RESTRITA, dia(2026, 11, 23), dia(2026, 11, 24)),
-    ] {
-        let auto = com(caso("minima"), amb, LEIAUTE_AUTO);
-        let velho = montar_no_dia(&com(caso("minima"), amb, LEIAUTE_PRODUCAO), antes).unwrap();
-        let novo = montar_no_dia(&com(caso("minima"), amb, LEIAUTE_NT009), depois).unwrap();
-        assert_ne!(velho, novo, "os dois leiautes deveriam diferir");
-        assert!(novo.contains("<finNFSe>0</finNFSe>"), "{novo}");
-        assert!(!velho.contains("<finNFSe>"), "{velho}");
-        assert_eq!(
-            montar_no_dia(&auto, antes).unwrap(),
-            velho,
-            "ambiente {amb}"
-        );
-        assert_eq!(
-            montar_no_dia(&auto, depois).unwrap(),
-            novo,
-            "ambiente {amb}"
-        );
-    }
+    let (amb, antes, depois) = (RESTRITA, dia(2026, 11, 23), dia(2026, 11, 24));
+    let auto = com(caso("minima"), amb, LEIAUTE_AUTO);
+    let velho = montar_no_dia(&com(caso("minima"), amb, LEIAUTE_PRODUCAO), antes).unwrap();
+    let novo = montar_no_dia(&com(caso("minima"), amb, LEIAUTE_NT009), depois).unwrap();
+    assert_ne!(velho, novo, "os dois leiautes deveriam diferir");
+    assert!(novo.contains("<finNFSe>0</finNFSe>"), "{novo}");
+    assert!(!velho.contains("<finNFSe>"), "{velho}");
+    assert_eq!(
+        montar_no_dia(&auto, antes).unwrap(),
+        velho,
+        "ambiente {amb}"
+    );
+    assert_eq!(
+        montar_no_dia(&auto, depois).unwrap(),
+        novo,
+        "ambiente {amb}"
+    );
 }
 
 #[test]
@@ -102,11 +105,23 @@ fn montar_usa_o_dia_de_hoje() {
 }
 
 #[test]
+fn auto_em_producao_monta_o_leiaute_de_producao_depois_de_07_12() {
+    let auto = com(caso("minima"), PRODUCAO, LEIAUTE_AUTO);
+    let producao = com(caso("minima"), PRODUCAO, LEIAUTE_PRODUCAO);
+    for d in [dia(2026, 12, 8), dia(2027, 1, 2)] {
+        let xml = montar_no_dia(&auto, d).unwrap();
+        assert_eq!(xml, montar_no_dia(&producao, d).unwrap(), "{d}");
+        assert!(!xml.contains("<finNFSe>"), "{xml}");
+        assert!(!xml.contains("<indDest>"), "{xml}");
+    }
+}
+
+#[test]
 fn recusa_do_auto_diz_que_o_leiaute_veio_do_dia() {
     // "completa" usa imovel_cib, que so' existe no leiaute de producao
-    let d = com(caso("completa"), PRODUCAO, LEIAUTE_AUTO);
-    assert!(montar_no_dia(&d, dia(2026, 12, 6)).is_ok());
-    let e = montar_no_dia(&d, dia(2026, 12, 7)).unwrap_err();
+    let d = com(caso("completa"), RESTRITA, LEIAUTE_AUTO);
+    assert!(montar_no_dia(&d, dia(2026, 11, 23)).is_ok());
+    let e = montar_no_dia(&d, dia(2026, 11, 24)).unwrap_err();
     assert!(
         e.mensagem.contains("leiaute nt009 escolhido pelo dia"),
         "{e}"
