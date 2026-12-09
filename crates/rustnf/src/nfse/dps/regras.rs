@@ -933,12 +933,14 @@ pub(super) fn regras_cruzadas(dps: &Dps, ident: &str, dh_emi: &str) -> R<()> {
             "infDPS/subst/chSubstda",
             "a nota substituida tem de ser do mesmo municipio e da mesma inscricao desta DPS",
         )?;
-        regra(
-            chave_dfe::conferir(&ch).is_err(),
-            "E0042",
-            "infDPS/subst/chSubstda",
-            "digito verificador da chave substituida nao confere",
-        )?;
+        if let Err(e) = chave_dfe::conferir(&ch) {
+            regra(
+                true,
+                "E0042",
+                "infDPS/subst/chSubstda",
+                &format!("chave substituida: {e}"),
+            )?;
+        }
     }
     Ok(())
 }

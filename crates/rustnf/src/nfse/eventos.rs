@@ -118,10 +118,10 @@ pub fn chave_do_evento(chave: &str) -> R<String> {
             inscricao (1 CPF / 2 CNPJ) + inscricao(14) + digitos; letra so' no CNPJ e nos 4 antes do DV",
         ));
     }
-    if chave_dfe::conferir(&ch).is_err() {
+    if let Err(e) = chave_dfe::conferir(&ch) {
         return Err(ErroNfse::novo(
             "infPedReg/chNFSe",
-            "digito verificador da chave nao confere",
+            format!("chave da NFS-e: {e}"),
         ));
     }
     Ok(ch)

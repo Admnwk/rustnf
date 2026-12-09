@@ -327,3 +327,43 @@ fn le_o_representante_do_emitente() {
     assert_eq!(n.representante_indicador, "");
     assert_eq!(n.representante_documento, "");
 }
+
+// -- mensagem da chave: o erro de verdade, nao sempre o DV ----------------------------------------------------------
+
+/// `ch` com o AAMM trocado por `aamm` e o DV refeito (a chave segue com DV certo).
+fn com_aamm(ch: &str, aamm: &str) -> String {
+    let base = format!("{}{aamm}{}", &ch[..36], &ch[40..49]);
+    format!("{base}{}", dv(&base))
+}
+
+#[test]
+fn chave_do_evento_diz_o_erro_de_verdade() {
+    let boa = chave_102("11222333000181", "0000");
+    let mes = com_aamm(&boa, "2613");
+    let e = eventos::chave_do_evento(&mes).unwrap_err();
+    assert!(e.mensagem.contains("mes (AAMM)"), "{e}");
+    assert!(!e.mensagem.contains("digito"), "{e}");
+    // contraprova: DV errado segue dizendo DV
+    let mut dv_errado = boa.clone();
+    let u = dv_errado.pop().unwrap();
+    dv_errado.push(if u == '0' { '1' } else { '0' });
+    let e = eventos::chave_do_evento(&dv_errado).unwrap_err();
+    assert!(e.mensagem.contains("digito verificador"), "{e}");
+}
+
+#[test]
+fn chave_substituida_diz_o_erro_de_verdade() {
+    let mut e = entrada("dps", "completa");
+    e["leiaute"] = json!("producao");
+    let ch = e["substituicao"]["chave"].as_str().unwrap().to_string();
+    e["substituicao"]["chave"] = json!(com_aamm(&ch, "2613"));
+    recusa(e, "infDPS/subst/chSubstda", "mes (AAMM)");
+    // contraprova: DV errado segue dizendo DV
+    let mut e = entrada("dps", "completa");
+    e["leiaute"] = json!("producao");
+    let mut errada = ch.clone();
+    let u = errada.pop().unwrap();
+    errada.push(if u == '0' { '1' } else { '0' });
+    e["substituicao"]["chave"] = json!(errada);
+    recusa(e, "infDPS/subst/chSubstda", "digito verificador");
+}

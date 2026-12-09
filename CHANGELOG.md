@@ -13,6 +13,9 @@
   * Biblioteca: `ClienteNfse::no_leiaute`, o campo `ClienteNfse::leiaute`, a constante `sefin::SEFIN_PRODUCAO_102` e o
     campo `eventos::DadosEvento::leiaute` (quem monta `DadosEvento` campo a campo, sem `..Default::default()`, precisa
     acrescentá-lo). Na aplicação, `certificado::cliente` e `certificado::emissor` recebem o leiaute.
+* **NFS-e: a recusa da chave diz o erro de verdade.** Na chave do evento e na chave da nota substituída (E0042), a
+  mensagem dizia "dígito verificador não confere" para qualquer erro da chave; agora diz qual: mês (AAMM), UF do
+  município, ambiente gerador ou dígito verificador.
 * **NFS-e: E0927.** No condomínio (99.05), sem o imóvel e com um `cIndOp` que não é de operação com imóvel, a DPS é
   recusada com a E0927 (Anexo I 1.02). Com o `cIndOp` do condomínio (020201, Anexo VIII v1.02.00), a E0932 cobra o imóvel antes.
 * **NFS-e: leiaute 1.02 da NT 009 (Releases 1 a 3) na produção restrita.** Desde 08/12/2026 a produção restrita só recebe
