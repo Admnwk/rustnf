@@ -96,6 +96,7 @@ pub(super) fn emissor(
         assinatura(e, sefin.assinatura),
         tempo_sefin(e),
         &e.config.sefin.leiaute,
+        &e.config.notas.pasta,
     )
 }
 

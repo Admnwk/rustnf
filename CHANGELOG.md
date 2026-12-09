@@ -1,5 +1,14 @@
 # Changelog
 
+## Próxima versão
+
+* **NFS-e: em produção, cada nota é consultada e cancelada no leiaute em que foi emitida.** Com a pasta de notas, a
+  consulta, o cancelamento, os outros eventos e a conferência em lote de uma nota da pasta vão aos endpoints do leiaute
+  dela (1.01 ou 1.02, lido do `versao` do XML guardado), qualquer que seja o `[sefin] leiaute` do momento. A emissão,
+  a consulta da DPS e a nota que não está na pasta seguem a configuração. Na produção restrita nada muda (um endereço só).
+  Na aplicação, `certificado::emissor` recebe a pasta de notas, e `certificado::emissor_do_certificado` e o módulo
+  `por_leiaute` são novos.
+
 ## 0.19.0 - 2026-12-09
 
 * **NFS-e: produção no leiaute 1.02, por escolha.** A Sefin Nacional publicou em 08/12/2026 os endpoints de produção do

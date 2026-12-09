@@ -151,6 +151,7 @@ pub(super) fn estado_com_emissao(
         resolver::assinatura(e, cert.assinatura),
         resolver::tempo_sefin(e),
         &e.config.sefin.leiaute,
+        &e.config.notas.pasta,
     )?;
     // a NF-e usa o mesmo certificado e a `[nfe]` do mesmo arquivo de configuracao que a linha de comando le; o ambiente
     // dela e' o de `[nfe].ambiente`, que nao muda com o `--ambiente` da NFS-e

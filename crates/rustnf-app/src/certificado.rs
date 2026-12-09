@@ -12,11 +12,13 @@ use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::assinatura::xmldsig::Algoritmo;
+use rustnf::nfse::dps::{LEIAUTE_AUTO, LEIAUTE_NT009};
 use rustnf::nfse::sefin::ClienteNfse;
 use zeroize::Zeroizing;
 
 use crate::emissao::Emissor;
 use crate::erro::Erro;
+use crate::por_leiaute::EmissorPorLeiaute;
 use crate::segredo::Segredo;
 
 /// Teto do arquivo do certificado: 16 MiB.
@@ -85,7 +87,7 @@ pub fn cliente(
     Ok(cliente)
 }
 
-/// Abre o `.pfx` e monta o emissor da Sefin para o ambiente.
+/// Abre o `.pfx` e monta o emissor da Sefin para o ambiente (veja [`emissor_do_certificado`]).
 ///
 /// # Errors
 ///
@@ -97,15 +99,63 @@ pub fn emissor(
     algoritmo: Algoritmo,
     tempo_limite: Duration,
     leiaute: &str,
+    pasta_notas: Option<&Path>,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     let certificado = abrir(pfx, senha)?;
-    Ok(Arc::new(cliente(
+    emissor_do_certificado(
         certificado,
         ambiente,
         algoritmo,
         tempo_limite,
         leiaute,
-    )?))
+        pasta_notas,
+    )
+}
+
+/// Monta o emissor da Sefin com o certificado aberto. Em producao e com a pasta de notas, a consulta e os eventos de
+/// cada nota da pasta vao pelo leiaute em que ela foi emitida ([`EmissorPorLeiaute`]); sem a pasta, ou na producao
+/// restrita (um endereco so'), tudo vai pelo `leiaute` da configuracao.
+///
+/// # Errors
+///
+/// Os mesmos de [`cliente`].
+pub fn emissor_do_certificado(
+    certificado: Certificado,
+    ambiente: u8,
+    algoritmo: Algoritmo,
+    tempo_limite: Duration,
+    leiaute: &str,
+    pasta_notas: Option<&Path>,
+) -> Result<Arc<dyn Emissor>, Erro> {
+    let pasta = pasta_notas.filter(|p| ambiente == 1 && !p.as_os_str().is_empty());
+    let Some(pasta) = pasta else {
+        return Ok(Arc::new(cliente(
+            certificado,
+            ambiente,
+            algoritmo,
+            tempo_limite,
+            leiaute,
+        )?));
+    };
+    let outro_leiaute = if leiaute.trim() == LEIAUTE_NT009 {
+        LEIAUTE_AUTO
+    } else {
+        LEIAUTE_NT009
+    };
+    let outro = cliente(
+        certificado.clone(),
+        ambiente,
+        algoritmo,
+        tempo_limite,
+        outro_leiaute,
+    )?;
+    let padrao = cliente(certificado, ambiente, algoritmo, tempo_limite, leiaute)?;
+    Ok(Arc::new(EmissorPorLeiaute::novo(
+        Arc::new(padrao),
+        leiaute,
+        Arc::new(outro),
+        pasta.to_path_buf(),
+    )))
 }
 
 #[cfg(test)]

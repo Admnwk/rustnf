@@ -59,6 +59,7 @@ pub(super) fn emissor(
     algoritmo: Algoritmo,
     tempo_limite: Duration,
     leiaute: &str,
+    pasta_notas: &str,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     certificado::emissor(
         &arquivo(pfx)?,
@@ -67,6 +68,7 @@ pub(super) fn emissor(
         algoritmo,
         tempo_limite,
         leiaute,
+        Some(std::path::Path::new(pasta_notas)),
     )
 }
 
