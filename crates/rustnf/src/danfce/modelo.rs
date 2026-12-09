@@ -108,7 +108,7 @@ pub struct LinhaItem {
     pub quantidade: String,
     /// `uCom`.
     pub unidade: String,
-    /// `vUnCom`, ou o preco anunciado ([`PrecosAnunciados`]).
+    /// `vUnCom`, ou o preco anunciado ([`PrecosAnunciados`](super::PrecosAnunciados)).
     pub valor_unitario: String,
     /// `vProd`, ou a quantidade vezes o preco anunciado.
     pub valor_total: String,
