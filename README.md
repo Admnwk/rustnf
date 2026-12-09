@@ -21,8 +21,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.19, da 0.18 e da 0.17
+## Novidades da 0.20, da 0.19 e da 0.18
 
+* **0.20.0: DANFC-e no Manual do DANFE NFC-e e QR Code 6.1.** O cupom da NFC-e ganha o bloco "TRIBUTOS MERAMENTE
+  INFORMATIVOS", logo depois das formas de pagamento, com os totais de CBS, IBS e IS que vieram no XML (também no cupom
+  resumido), e o "Valor a Pagar" sai sempre e é o `vNFTot` quando a nota o traz. A 0.19 e as anteriores imprimem o
+  cupom sem o bloco e com o `vNF`. O QR Code não muda. Quem usa a biblioteca: `danfce::Totais::valor_a_pagar` passou de
+  `Option<String>` a `String`, e `Danfce` ganhou `tributos_informativos`.
 * **0.19.1: cada nota no endpoint em que foi emitida.** Em produção, com a pasta de notas, a consulta, o cancelamento e
   os outros eventos de uma nota da pasta vão aos endpoints do leiaute dela (1.01 ou 1.02, lido do XML guardado), qualquer
   que seja o `[sefin] leiaute` do momento. Quem passou a produção ao `nt009` continua cancelando as notas 1.01 de antes
@@ -38,22 +43,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   lei; a 0.17 e as anteriores recusavam essas notas. Em homologação, 2026 aceita também a alíquota de 2027. De 2027 em
   diante, a nota sem PIS e COFINS é aceita, e a CBS monofásica pode sair ad valorem na nota que referencia NF-e de
   antes de 2027. Quem usa a biblioteca: `reforma::calculo::EntradaItem` ganhou três campos.
-* **0.17.1: NFS-e em produção no leiaute da NT 004.** A NT 009 entra em produção em endpoints novos, que ainda não
-  foram publicados; os endpoints atuais seguem recebendo o leiaute da NT 004. Desde 07/12/2026 a 0.17.0 e as anteriores
-  montavam, em produção, a DPS da NT 009. Atualize; na linha de comando da 0.17.0, `"leiaute": "producao"` na DPS em
-  JSON contorna.
-* **Guia da emissão na janela.** Quando a SEFAZ recusa ou denega uma NF-e ou uma venda do Caixa, a janela mostra o que
-  houve, o que fazer, onde corrigir (o produto e o campo) e a fonte da orientação (MOC ou Nota Técnica). Quando o
-  caminho não é corrigir a nota (duplicidade, consumo indevido), ela não diz mais que o número continua livre.
-* **Aviso antes de enviar.** No passo "Conferir e enviar" da Nova NF-e, a janela avisa quando uma regra que entra nos
-  próximos 60 dias vai recusar a nota, com a data e o código da recusa.
-* **Na linha de comando:** `rustnf nfe explicar <código>` explica um código de retorno da SEFAZ, e
-  `rustnf nfe conferir --previsao` lista as datas em que a nota passa a ser recusada. O resultado em JSON do envio e da
-  consulta (linha de comando, API HTTP e MCP) traz a `orientacao` quando a nota não é autorizada.
-
-![Caixa: a SEFAZ recusou a venda e o guia mostra o que houve, o que fazer, onde corrigir e a fonte](docs/imagens/telas/09_caixa_recusa_guia.png)
-
-Das versões de dezembro: as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
+Das versões de dezembro: o guia da emissão na janela, o aviso antes de enviar, `rustnf nfe explicar` e
+`rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
 pela data do PL_010h (0.15.0) e o pacote do mês para o contador (0.13.0). Tudo em [CHANGELOG.md](CHANGELOG.md).
 
@@ -70,7 +61,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
 | NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0 |
 | NF-e: NT 2026.010 v1.00 | DANFE com o leiaute da Reforma Tributária | 01/12/2026 | pela data |
-| NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot` | publicação do Ato Técnico Conjunto 14 (03/12/2026) | na próxima versão |
+| NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot` | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0 |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
@@ -106,6 +97,8 @@ a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`). A 
 | **Notas**: busca, filtros e os totais do que está na lista | **Pacote do mês**: um .zip com os XML, os eventos e a lista, para o contador |
 | ![Clientes e serviços](docs/imagens/telas/07_clientes.png) | ![Pedidos do assistente de IA](docs/imagens/telas/08_pedidos.png) |
 | **Clientes e serviços**: guardados uma vez, escolhidos na nota | **Pedidos do assistente**: nada é emitido até você confirmar |
+| ![Caixa: a SEFAZ recusou a venda e o guia mostra o que houve, o que fazer, onde corrigir e a fonte](docs/imagens/telas/09_caixa_recusa_guia.png) | |
+| **Guia da emissão**: quando a SEFAZ recusa, o que houve, o que fazer, onde corrigir e a fonte | |
 
 As telas são da interface de desktop (Windows) no modo de demonstração, com dados fictícios, nos temas claro e escuro.
 
