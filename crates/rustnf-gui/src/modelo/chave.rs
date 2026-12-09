@@ -81,7 +81,7 @@ fn motivo(e: ErroChave) -> String {
     match e {
         ErroChave::Tamanho => format!("A chave tem {TAMANHO} posições."),
         ErroChave::Formato => {
-            "A chave não está no formato da NFS-e Nacional (50 posições; letra só no CNPJ alfanumérico).".into()
+            "A chave não está no formato da NFS-e Nacional (50 posições; letra só no CNPJ alfanumérico e nos 4 caracteres antes do último dígito).".into()
         }
         ErroChave::DigitoVerificador => {
             "O dígito verificador não confere: confira se a chave foi copiada inteira e sem troca de posição."

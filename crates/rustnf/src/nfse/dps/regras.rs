@@ -10,6 +10,8 @@ use super::*;
 /// AnexoVI NT009 v1.04.01, aba "RN DPS_NFS-e", linhas 705/706. So' pelo cTribNac (4 primeiros digitos = o item); a
 /// "correspondente na NBS" do texto nao tem tabela publicada para conferir.
 pub const ITENS_COM_TP_OPER: [&str; 4] = ["2505", "1509", "1712", "1005"];
+/// Os itens do E0904 no leiaute nt009 (Anexo I PRODREST v1.02 de 08/12/2026, linha 613: sairam 25.05 e 15.09).
+pub const ITENS_COM_TP_OPER_NT009: [&str; 2] = ["1712", "1005"];
 /// Subitens de OBRA: o imovel vai no grupo serv/obra, nunca no IBSCBS/imovel (E0931). Fonte: AnexoVI NT009 v1.04.01,
 /// aba "RN DPS_NFS-e", linhas 721-723 (v1.04.00 :684-686); a planilha escreve "07.05,01" = 07.05.01.
 pub const SUBITENS_OBRA: [&str; 11] = [
@@ -71,16 +73,37 @@ pub(super) fn regras_ibscbs(g: &IbsCbs, ctribnac: &str, competencia: &str, nt009
         ),
     )?;
     let d = so_digitos(ctribnac);
-    let no_item = d.len() >= 4 && ITENS_COM_TP_OPER.contains(&&d[..4]);
+    // Anexo I PRODREST v1.02 de 08/12/2026, linhas 612-613: no nt009 o tpOper so' e' obrigatorio na compra
+    // governamental (E0903) e sai 25.05/15.09 da lista do E0904; o leiaute de producao segue com os 4 itens.
+    let itens: &[&str] = if nt009 {
+        &ITENS_COM_TP_OPER_NT009
+    } else {
+        &ITENS_COM_TP_OPER
+    };
+    let lista = itens
+        .iter()
+        .map(|i| format!("{}.{}", &i[..2], &i[2..]))
+        .collect::<Vec<_>>()
+        .join("/");
+    let no_item = d.len() >= 4 && itens.contains(&&d[..4]);
     let tp = g.tp_oper;
     let campo_tp = format!("{c}/tpOper");
-    regra(tp.is_none() && (g.tp_ente_gov.is_some() || no_item), "E0903", &campo_tp,
-          "informe o tipo de operacao (tpOper): compra governamental ou servico 25.05/15.09/17.12/10.05")?;
+    let exige = g.tp_ente_gov.is_some() || (no_item && !nt009);
+    regra(
+        tp.is_none() && exige,
+        "E0903",
+        &campo_tp,
+        &if nt009 {
+            "informe o tipo de operacao (tpOper) na compra governamental".to_string()
+        } else {
+            format!("informe o tipo de operacao (tpOper): compra governamental ou servico {lista}")
+        },
+    )?;
     regra(
         tp.is_some() && g.tp_ente_gov.is_none() && !no_item,
         "E0904",
         &campo_tp,
-        "tpOper so' em compra governamental ou nos servicos 25.05/15.09/17.12/10.05",
+        &format!("tpOper so' em compra governamental ou nos servicos {lista}"),
     )?;
     let campo_ref = format!("{c}/gRefNFSe");
     let com_ref = matches!(tp, Some(2 | 3));
@@ -581,34 +604,36 @@ pub(super) fn regras_nt009(dps: &Dps) -> R<()> {
     regras_condominio(dps, &ct)
 }
 
-/// Regra escrita na documentacao do XSD da Producao Restrita de 24/11/2026 que o Anexo I ainda nao tem (sem codigo
-/// do SEFIN).
-fn regra_xsd(cond: bool, campo: &str, msg: &str) -> R<()> {
-    if cond {
-        Err(ErroNfse::novo(
-            campo,
-            format!("{msg} (documentacao do XSD prodrest 24/11; o Anexo I ainda nao tem a regra)"),
-        ))
-    } else {
-        Ok(())
-    }
-}
-
-/// Grupo `condominios` (TCRTCInfoCondominios, documentacao do XSD prodrest 24/11/2026). Desconto: confere so' o tipo
-/// que veio em gDesconto; xTpCobranca/xTpDetCobranca recusados fora de 99/999 e opcionais neles.
+/// Grupo `condominios` (TCRTCInfoCondominios) e o imovel no cTribNac 99.05: regras do Anexo I PRODREST v1.02 de
+/// 08/12/2026 (`anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-02-20261208.xlsx`, linhas 451, 455, 457, 649-666).
+/// O E0927 (linha 621: imovel obrigatorio no 99.05) nao e' conferido aqui: o mesmo Anexo proibe o imovel com cIndOp
+/// fora das operacoes com imovel (E0928, linha 620), e o condominio usa outro cIndOp. A Sefin decide.
 fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
     let v = &dps.valores;
-    let Some(cd) = dps.ibscbs.as_ref().and_then(|g| g.condominio.as_ref()) else {
+    let Some(g) = dps.ibscbs.as_ref() else {
         return Ok(());
     };
     let c = "infDPS/IBSCBS/condominios";
-    regra_xsd(
-        ct.get(..4).unwrap_or(ct) != "9905",
+    let e_condominio = ct.get(..4).unwrap_or(ct) == "9905";
+    regra(
+        e_condominio && g.condominio.is_none(),
+        "E0975",
+        c,
+        "na atividade de condominio (cTribNac 99.05) informe o grupo condominios",
+    )?;
+    let Some(cd) = g.condominio.as_ref() else {
+        return Ok(());
+    };
+    regra(
+        !e_condominio,
+        "E0976",
         c,
         "o grupo condominios so' na atividade de condominio (cTribNac 99.05)",
     )?;
     condominio(cd, c)?; // estrutura antes das somas (as regras rodam antes da montagem)
+    let vserv = centavos(v.servico.as_str())?;
     let mut soma: u128 = 0;
+    let mut tipos: Vec<String> = Vec::new();
     for (i, cb) in cd.cobrancas.iter().enumerate() {
         let cc = format!("{c}/gCobranca[{i}]");
         let tp = codigo(
@@ -617,12 +642,32 @@ fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
             2,
             &format!("{cc}/tpCobranca"),
         )?;
-        regra_xsd(
+        regra(
+            tp != "99" && tipos.contains(&tp),
+            "E0977",
+            &format!("{cc}/tpCobranca"),
+            &format!("o tipo de cobranca {tp} ja foi informado (so' o 99, Outra Cobranca, repete)"),
+        )?;
+        tipos.push(tp.clone());
+        regra(
+            tp == "99" && cb.descricao.trim().is_empty(),
+            "E0978",
+            &format!("{cc}/xTpCobranca"),
+            "com tpCobranca 99 (Outra Cobranca) informe a descricao (xTpCobranca)",
+        )?;
+        regra(
             tp != "99" && !cb.descricao.trim().is_empty(),
+            "E0979",
             &format!("{cc}/xTpCobranca"),
             "a descricao do tipo da cobranca (xTpCobranca) so' com tpCobranca 99 (Outra Cobranca)",
         )?;
         let vc = centavos(cb.valor.as_str())?;
+        regra(
+            vc > vserv,
+            "E0980",
+            &format!("{cc}/vCobranca"),
+            "o valor da cobranca nao pode passar do valor do servico (vServ)",
+        )?;
         soma += vc;
         let mut dets: u128 = 0;
         let aceitos = DET_COBRANCA_POR_TIPO
@@ -638,8 +683,9 @@ fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
                 &format!("{cdt}/tpDetCobranca"),
             )?;
             if let Some(l) = aceitos {
-                regra_xsd(
+                regra(
                     !l.contains(&td.as_str()),
+                    "E0982",
                     &format!("{cdt}/tpDetCobranca"),
                     &format!(
                         "tpDetCobranca {td} nao corresponde ao tpCobranca {tp} (aceitos: {})",
@@ -647,15 +693,30 @@ fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
                     ),
                 )?;
             }
-            regra_xsd(
+            regra(
+                td == "999" && dt.descricao.trim().is_empty(),
+                "E0983",
+                &format!("{cdt}/xTpDetCobranca"),
+                "com tpDetCobranca 999 (Outro) informe a descricao (xTpDetCobranca)",
+            )?;
+            regra(
                 td != "999" && !dt.descricao.trim().is_empty(),
+                "E0984",
                 &format!("{cdt}/xTpDetCobranca"),
                 "a descricao do detalhamento (xTpDetCobranca) so' com tpDetCobranca 999 (Outro)",
             )?;
-            dets += centavos(dt.valor.as_str())?;
+            let vd = centavos(dt.valor.as_str())?;
+            regra(
+                vd > vc,
+                "E0985",
+                &format!("{cdt}/vDetCobranca"),
+                "o valor detalhado nao pode passar do valor da cobranca (vCobranca)",
+            )?;
+            dets += vd;
         }
-        regra_xsd(
+        regra(
             !cb.detalhes.is_empty() && dets != vc,
+            "E0981",
             &format!("{cc}/vCobranca"),
             &format!(
                 "vCobranca tem de ser a soma dos vDetCobranca ({}.{:02})",
@@ -664,8 +725,9 @@ fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
             ),
         )?;
     }
-    regra_xsd(
-        soma != centavos(v.servico.as_str())?,
+    regra(
+        soma != vserv,
+        "E0438",
         "infDPS/valores/vServPrest/vServ",
         &format!(
             "na atividade de condominio o vServ e' a soma dos vCobranca ({}.{:02})",
@@ -674,39 +736,51 @@ fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
         ),
     )?;
     let cv = "infDPS/valores/vDescCondIncond";
-    for (tipo, campo, valor) in [
+    for (tipo, campo, valor, cod_item, cod_soma, nome) in [
         (
             "1",
             format!("{cv}/vDescIncond"),
             v.desconto_incondicionado.as_ref(),
+            "E0986",
+            "E0456",
+            "incondicionado",
         ),
         (
             "2",
             format!("{cv}/vDescCond"),
             v.desconto_condicionado.as_ref(),
+            "E0987",
+            "E0457",
+            "condicionado",
         ),
     ] {
+        let total = centavos(valor.map_or("0", |x| x.as_str()))?;
         let mut t: u128 = 0;
-        let mut tem = false;
-        for d in cd
-            .descontos
-            .iter()
-            .filter(|d| d.tipo.as_str().trim() == tipo)
-        {
-            t += centavos(d.valor.as_str())?;
-            tem = true;
-        }
-        if tem {
-            regra_xsd(
-                t != centavos(valor.map_or("0", |x| x.as_str()))?,
-                &campo,
+        for (i, d) in cd.descontos.iter().enumerate() {
+            if d.tipo.as_str().trim() != tipo {
+                continue;
+            }
+            let vd = centavos(d.valor.as_str())?;
+            regra(
+                vd > total,
+                cod_item,
+                &format!("{c}/gDesconto[{i}]/vDesconto"),
                 &format!(
-                    "o desconto da DPS tem de ser a soma dos gDesconto tipo {tipo} ({}.{:02})",
-                    t / 100,
-                    t % 100
+                    "o desconto {nome} do condominio nao pode passar do desconto {nome} da DPS"
                 ),
             )?;
+            t += vd;
         }
+        regra(
+            t != total,
+            cod_soma,
+            &campo,
+            &format!(
+                "o desconto {nome} da DPS tem de ser a soma dos gDesconto tipo {tipo} ({}.{:02})",
+                t / 100,
+                t % 100
+            ),
+        )?;
     }
     Ok(())
 }

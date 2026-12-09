@@ -10,7 +10,11 @@
 //! como valor ASCII menos 48 (Nota Tecnica conjunta do CNPJ alfanumerico, Receita Federal:
 //! <https://www.gov.br/receitafederal/pt-br/acesso-a-informacao/acoes-e-programas/programas-e-atividades/cnpj-alfanumerico>).
 //! A estrutura da chave vem do XSD publicado no portal da NFS-e (tipo `TSChaveNFSe`): municipio (7), ambiente
-//! gerador (1), tipo de inscricao (1), inscricao (14), numero (13), AAMM (4), codigo (9) e DV (1).
+//! gerador (1), tipo de inscricao (1), inscricao (14), numero (13), AAMM (4), codigo (9) e DV (1). No leiaute 1.02
+//! (`tiposSimples_v1.02.xsd:210`, Producao Restrita de 08/12/2026) o codigo vira serie da DPS (5) + codigo
+//! alfanumerico (4): `[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]`. A letra desses 4 entra no DV pelo mesmo
+//! `Ord(ch) - 48` (o XSD diz que o modulo 11 "admite o tratamento de caracteres alfanumericos por meio de sua
+//! representacao numerica", `tiposSimples_v1.02.xsd:37-40`).
 //!
 //! A chave da NF-e e da NFC-e tem 44 posicoes: UF (2), AAMM (4), CNPJ ou `000` + CPF do emitente (14), modelo (2),
 //! serie (3), numero (9), forma de emissao `tpEmis` (1), codigo numerico `cNF` (8) e DV (1) -- Anexo I do MOC 7.00,
@@ -185,12 +189,19 @@ pub(crate) fn dv(base: &str) -> Result<u32, ErroChave> {
 }
 
 fn formato(c: &str) -> bool {
-    if c.len() != 50 || !c.is_ascii() || !digitos(&c[..8]) || !digitos(&c[23..]) {
+    if c.len() != 50
+        || !c.is_ascii()
+        || !digitos(&c[..8])
+        || !digitos(&c[23..45])
+        || !c[45..49].chars().all(alnum_up)
+        || !digitos(&c[49..])
+    {
         return false;
     }
+    // CNPJ alfanumerico: 12 posicoes alfanumericas + 2 digitos verificadores
     match &c[8..9] {
         "1" => digitos(&c[9..23]),
-        "2" => c[9..20].chars().all(alnum_up) && digitos(&c[20..23]),
+        "2" => c[9..21].chars().all(alnum_up) && digitos(&c[21..23]),
         _ => false,
     }
 }

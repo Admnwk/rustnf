@@ -108,13 +108,14 @@ pub(super) fn condominio(cd: &Condominio, c: &str) -> R<No> {
             "tpDesconto",
             en(ds.tipo.as_str(), &["1", "2"], &format!("{cds}/tpDesconto"))?,
         );
-        x.add(
-            "vDesconto",
-            dinheiro(ds.valor.as_str(), &format!("{cds}/vDesconto"), 15, true)?,
-        );
+        // leiaute 1.02 (`tiposComplexos_v1.02.xsd:2723-2734`): a descricao vem antes do valor
         x.add(
             "xTpDesconto",
             texto(&ds.descricao, &format!("{cds}/xTpDesconto"), Txt::max(150))?,
+        );
+        x.add(
+            "vDesconto",
+            dinheiro(ds.valor.as_str(), &format!("{cds}/vDesconto"), 15, true)?,
         );
     }
     Ok(n)
@@ -228,10 +229,11 @@ pub(super) fn imovel(im: &Imovel, c: &str) -> R<No> {
                 "identifique a unidade: cCIB ou endereco",
             ));
         }
-        if u.ajustes.len() > 1000 {
+        // maxOccurs 10 no leiaute 1.02 (`tiposComplexos_v1.02.xsd:1377`; era 1000)
+        if u.ajustes.len() > 10 {
             return Err(ErroNfse::novo(
                 format!("{cu}/gAjusteBCLocImoveis"),
-                "no maximo 1000 ajustes",
+                "no maximo 10 ajustes",
             ));
         }
         for (j, a) in u.ajustes.iter().enumerate() {

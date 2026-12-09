@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use super::base::{
     casa_id_dps, centavos, confere, data, data_hora, dinheiro, dinheiro_com_sinal, documento,
-    regra, so_alnum, so_digitos, texto, ErroNfse, No, Txt, Valor, NS, R, VERSAO,
+    regra, so_alnum, so_digitos, texto, ErroNfse, No, Txt, Valor, NS, R, VERSAO, VERSAO_NT009,
 };
 use super::ctribnac;
 use crate::chave_dfe;
@@ -26,7 +26,7 @@ mod valores;
 
 pub use modelo::*;
 pub use partes::aliquota_iss;
-pub use regras::{CINDOP_IMOVEL, ITENS_COM_TP_OPER, SUBITENS_OBRA};
+pub use regras::{CINDOP_IMOVEL, ITENS_COM_TP_OPER, ITENS_COM_TP_OPER_NT009, SUBITENS_OBRA};
 
 use ibscbs::*;
 use partes::*;
@@ -144,7 +144,12 @@ fn montar_resolvido(dps: &Dps, auto: bool) -> R<String> {
     let ident_ = id_dps(&cmun, &doc_quem, dps.serie.as_str(), dps.numero.as_str())?;
     let dh_emi = data_hora(dps.emissao.as_deref(), "infDPS/dhEmi")?;
     regras_cruzadas(dps, &ident_, &dh_emi)?;
-    let mut raiz = No::new("DPS").attr("versao", VERSAO);
+    let versao = if lei == LEIAUTE_NT009 {
+        VERSAO_NT009
+    } else {
+        VERSAO
+    };
+    let mut raiz = No::new("DPS").attr("versao", versao);
     let mut inf = No::new("infDPS").attr("Id", &ident_);
     inf.add("tpAmb", en(dps.ambiente, &["1", "2"], "infDPS/tpAmb")?);
     inf.add("dhEmi", dh_emi);
