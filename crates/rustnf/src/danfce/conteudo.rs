@@ -10,10 +10,10 @@ use super::modelo::{
     SituacaoCupom, Totais, TributoInformativo, CANCELADA, CONTINGENCIA, HOMOLOGACAO, PENDENTE,
     TITULO, VIA_CONSUMIDOR, VIA_ESTABELECIMENTO,
 };
-use super::{ErroDanfce, Opcoes};
+use super::{ErroDanfce, Opcoes, PrecosAnunciados};
 use crate::chave_dfe;
 use crate::nfe::impressao::{brl, casas_unitario, documento, local, qtd};
-use crate::nfe::{Decimal, Endereco, Nfe, Participante, Situacao};
+use crate::nfe::{Decimal, Endereco, Grupo, Item, Nfe, Participante, Situacao};
 
 /// Nome do meio de pagamento (`tPag`, campo YA02 do MOC 7.00, Anexo I). O 99 usa o `xPag`. Codigo fora da tabela do
 /// MOC 7.00 sai com o `xPag`, se veio, ou com o numero.
@@ -87,41 +87,166 @@ fn cabecalho(nfe: &Nfe) -> Cabecalho {
     }
 }
 
-fn itens(nfe: &Nfe) -> Vec<LinhaItem> {
+/// CBS, IBS e IS do item como vieram no XML, inclusive os totais da tributacao monofasica do item (Manual 6.1, 3.1.2,
+/// figura 2C). O campo que o item nao traz fica de fora; o que traz sai mesmo com zero, como no bloco dos totais.
+fn tributos_do_item(i: &Item) -> Vec<TributoInformativo> {
+    let ibscbs = i.imposto.ibscbs.as_ref();
+    let is = i.imposto.seletivo.as_ref();
+    let campos: [(&str, Option<&Grupo>, &str); 5] = [
+        ("CBS", ibscbs, "gIBSCBS/gCBS/vCBS"),
+        ("IBS", ibscbs, "gIBSCBS/vIBS"),
+        ("IS", is, "vIS"),
+        ("CBS Monof.", ibscbs, "gIBSCBSMono/vTotCBSMonoItem"),
+        ("IBS Monof.", ibscbs, "gIBSCBSMono/vTotIBSMonoItem"),
+    ];
+    informativos(&campos)
+}
+
+fn informativos(campos: &[(&str, Option<&Grupo>, &str)]) -> Vec<TributoInformativo> {
+    campos
+        .iter()
+        .filter_map(|(rotulo, g, tag)| {
+            let v = g.and_then(|g| g.valores.get(*tag)).copied()?;
+            Some(TributoInformativo {
+                rotulo: (*rotulo).into(),
+                valor: format!("R$ {}", brl(Some(v), 2)),
+            })
+        })
+        .collect()
+}
+
+/// Unitario e total de cada item como o cupom os imprime: os do XML ou os do preco anunciado.
+fn valores_dos_itens(
+    nfe: &Nfe,
+    precos: Option<&PrecosAnunciados>,
+) -> Result<Vec<(Option<Decimal>, Decimal)>, ErroDanfce> {
+    let erro = |m: String| ErroDanfce::PrecosAnunciados(m);
+    if let Some(p) = precos {
+        if p.unitarios.len() != nfe.itens.len() {
+            return Err(erro(format!(
+                "{} unitario(s) para {} item(ns) da nota: um por item, na ordem do det",
+                p.unitarios.len(),
+                nfe.itens.len()
+            )));
+        }
+    }
     nfe.itens
         .iter()
-        .map(|i| LinhaItem {
+        .enumerate()
+        .map(|(k, i)| {
+            let anunciado = precos.and_then(|p| p.unitarios[k]);
+            let Some(u) = anunciado else {
+                return Ok((i.valor_unitario, i.valor_produto.unwrap_or(Decimal::ZERO)));
+            };
+            if u.negativo() {
+                return Err(erro(format!("o unitario do item {} e' negativo", k + 1)));
+            }
+            let q = i.quantidade.unwrap_or(Decimal::ZERO);
+            let total = q
+                .vezes(u, 2)
+                .ok_or_else(|| erro(format!("o total do item {} estoura a conta", k + 1)))?;
+            Ok((Some(u), total))
+        })
+        .collect()
+}
+
+fn itens(nfe: &Nfe, valores: &[(Option<Decimal>, Decimal)], op: &Opcoes) -> Vec<LinhaItem> {
+    nfe.itens
+        .iter()
+        .zip(valores)
+        .map(|(i, (u, total))| LinhaItem {
             codigo: i.codigo.trim().into(),
             descricao: i.descricao.trim().into(),
             quantidade: qtd(i.quantidade),
             unidade: i.unidade.trim().into(),
-            valor_unitario: brl(i.valor_unitario, casas_unitario(i.valor_unitario)),
-            valor_total: brl(i.valor_produto, 2),
+            valor_unitario: brl(*u, casas_unitario(*u)),
+            valor_total: brl(Some(*total), 2),
+            tributos: if op.tributos_por_item {
+                tributos_do_item(i)
+            } else {
+                Vec::new()
+            },
         })
         .collect()
 }
 
 /// Divisao III (Manual 6.1, 3.1.3): "Valor Total" e' a soma dos itens; acrescimos e desconto so' se existem; "Valor a
 /// Pagar" sai sempre e e' o valor cobrado: o `vNFTot` quando o XML o traz (o `vNF` mais o IBS, a CBS e o IS "por
-/// fora"), senao o `vNF`.
-fn totais(nfe: &Nfe) -> Totais {
+/// fora"), senao o `vNF`. Com o preco anunciado, itens, acrescimos e desconto sao os anunciados e a conta tem de fechar
+/// no valor a pagar do XML (Manual 6.1, 3.1.3: valores "conciliados com os totais do XML").
+fn totais(
+    nfe: &Nfe,
+    valores: &[(Option<Decimal>, Decimal)],
+    precos: Option<&PrecosAnunciados>,
+) -> Result<Totais, ErroDanfce> {
     let t = &nfe.total;
-    let soma: Decimal = nfe.itens.iter().filter_map(|i| i.valor_produto).sum();
-    let valor = if t.icms_tot.is_some() {
-        t.v("vProd")
-    } else {
-        soma
-    };
-    let acrescimos = t.v("vFrete").mais(t.v("vSeg")).mais(t.v("vOutro"));
-    let desconto = t.v("vDesc");
     let a_pagar = t.valor_total_com_tributos.unwrap_or_else(|| t.v("vNF"));
-    Totais {
+    let (frete, seguro, outras, desconto) =
+        (t.v("vFrete"), t.v("vSeg"), t.v("vOutro"), t.v("vDesc"));
+    let (valor, acrescimos, desconto) = match precos {
+        None => {
+            let soma: Decimal = nfe.itens.iter().filter_map(|i| i.valor_produto).sum();
+            let valor = if t.icms_tot.is_some() {
+                t.v("vProd")
+            } else {
+                soma
+            };
+            (valor, frete.mais(seguro).mais(outras), desconto)
+        }
+        Some(p) => {
+            let erro = |m: String| ErroDanfce::PrecosAnunciados(m);
+            for (nome, v) in [
+                ("frete", p.frete),
+                ("seguro", p.seguro),
+                ("outras despesas", p.outras),
+                ("desconto", p.desconto),
+            ] {
+                if v.is_some_and(Decimal::negativo) {
+                    return Err(erro(format!("{nome} negativo")));
+                }
+            }
+            let valor: Decimal = valores.iter().map(|(_, total)| *total).sum();
+            let acr = p
+                .frete
+                .unwrap_or(frete)
+                .mais(p.seguro.unwrap_or(seguro))
+                .mais(p.outras.unwrap_or(outras));
+            let desc = p.desconto.unwrap_or(desconto);
+            // o que o vNF tem alem de itens, acrescimos e desconto (ST, IPI, II...): entra igual nos dois lados
+            let resto = t.v("vNF").menos(
+                t.v("vProd")
+                    .mais(frete)
+                    .mais(seguro)
+                    .mais(outras)
+                    .menos(desconto),
+            );
+            let conta = valor.mais(acr).menos(desc).mais(resto);
+            if conta != a_pagar {
+                let tag = if t.valor_total_com_tributos.is_some() {
+                    "vNFTot"
+                } else {
+                    "vNF"
+                };
+                return Err(erro(format!(
+                    "a conta do cupom nao fecha: itens {} + acrescimos {} - desconto {} da {}, e o valor a pagar \
+                     ({tag} do XML) e' {}; acerte o desconto ou os acrescimos anunciados (Manual 6.1, 3.1.3)",
+                    brl(Some(valor), 2),
+                    brl(Some(acr), 2),
+                    brl(Some(desc), 2),
+                    brl(Some(conta.menos(resto)), 2),
+                    brl(Some(a_pagar), 2),
+                )));
+            }
+            (valor, acr, desc)
+        }
+    };
+    Ok(Totais {
         quantidade_itens: nfe.itens.len().to_string(),
         valor_total: brl(Some(valor), 2),
         acrescimos: positivo(acrescimos).then(|| brl(Some(acrescimos), 2)),
         desconto: positivo(desconto).then(|| brl(Some(desconto), 2)),
         valor_a_pagar: brl(Some(a_pagar), 2),
-    }
+    })
 }
 
 /// Bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (Manual 6.1, 3.1.3, figura E): os totais de IBS, CBS e IS da operacao,
@@ -133,7 +258,7 @@ fn tributos_informativos(nfe: &Nfe) -> Vec<TributoInformativo> {
     let t = &nfe.total;
     let ibscbs = t.ibscbs_tot.as_ref();
     let is = t.is_tot.as_ref();
-    let campos = [
+    let campos: [(&str, Option<&Grupo>, &str); 8] = [
         ("CBS", ibscbs, "gCBS/vCBS"),
         ("IBSUF", ibscbs, "gIBS/gIBSUF/vIBSUF"),
         ("IBSMun", ibscbs, "gIBS/gIBSMun/vIBSMun"),
@@ -143,16 +268,7 @@ fn tributos_informativos(nfe: &Nfe) -> Vec<TributoInformativo> {
         ("CBS Monof. Retenção", ibscbs, "gMono/vCBSMonoReten"),
         ("IBS Monof. Retenção", ibscbs, "gMono/vIBSMonoReten"),
     ];
-    campos
-        .into_iter()
-        .filter_map(|(rotulo, g, tag)| {
-            let v = g.and_then(|g| g.valores.get(tag)).copied()?;
-            Some(TributoInformativo {
-                rotulo: rotulo.into(),
-                valor: format!("R$ {}", brl(Some(v), 2)),
-            })
-        })
-        .collect()
+    informativos(&campos)
 }
 
 fn consumidor(nfe: &Nfe, op: &Opcoes) -> Consumidor {
@@ -267,14 +383,17 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
     };
     let inf = nfe.inf_adic.as_ref();
     let trib = nfe.total.v("vTotTrib");
+    let precos = op.precos_anunciados.as_ref();
+    let valores = valores_dos_itens(nfe, precos)?;
+    let totais = totais(nfe, &valores, precos)?;
     Ok(Danfce {
         chave: nfe.chave.clone(),
         homologacao: nfe.homologacao(),
         situacao: sit,
         cabecalho: cabecalho(nfe),
         destaque,
-        itens: (!op.resumido).then(|| itens(nfe)),
-        totais: totais(nfe),
+        itens: (!op.resumido).then(|| itens(nfe, &valores, op)),
+        totais,
         pagamentos: nfe
             .pagamentos
             .iter()

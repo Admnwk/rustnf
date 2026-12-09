@@ -28,6 +28,9 @@ pub struct Nfce {
     pub largura_danfce: u8,
     /// Colunas do ESC/POS: 0 = pela largura (48 na de 80 mm, 32 na de 58 mm), ou 48, 42, 32.
     pub colunas_escpos: u8,
+    /// Imprime, depois de cada item do cupom, a CBS, o IBS e o IS do item, "meramente informativos" (Manual do DANFE
+    /// NFC-e 6.1, 3.1.2; facultativo, a criterio de quem emite). Padrao: nao.
+    pub tributos_por_item: bool,
     /// Por que a nota saiu em contingencia off-line, de 15 a 255 caracteres (`xJust`); vazio = o texto padrao.
     pub motivo_offline: String,
 }
@@ -41,6 +44,7 @@ impl Default for Nfce {
             id_csc: String::new(),
             largura_danfce: 80,
             colunas_escpos: 0,
+            tributos_por_item: false,
             motivo_offline: String::new(),
         }
     }
@@ -173,6 +177,9 @@ mod testes {
         );
         // o valor do CSC nao tem campo no arquivo
         assert!(Config::de_texto("[nfce]\ncsc = \"x\"\n").is_err());
+        let t = Config::de_texto("[nfce]\ntributos_por_item = true\n").unwrap();
+        assert!(t.nfce.tributos_por_item && !c.nfce.tributos_por_item);
+        assert!(t.para_toml().unwrap().contains("tributos_por_item = true"));
         // a NF-e segue como estava
         assert_eq!(c.nfe.serie, "1");
     }

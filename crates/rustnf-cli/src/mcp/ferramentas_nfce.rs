@@ -89,6 +89,8 @@ struct PedidoDanfce {
     #[serde(default)]
     via_estabelecimento: bool,
     #[serde(default)]
+    tributos_por_item: Option<bool>,
+    #[serde(default)]
     cancelada: bool,
 }
 
@@ -114,6 +116,7 @@ async fn danfce(estado: &Estado, args: Value) -> Result<Value, Erro> {
         colunas: p.colunas,
         resumido: p.resumido,
         via_estabelecimento: p.via_estabelecimento,
+        tributos_por_item: p.tributos_por_item,
     };
     let bytes = estado
         .nfce

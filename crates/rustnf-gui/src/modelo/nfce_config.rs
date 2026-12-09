@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A secao "NFC-e (cupom do caixa)" das Configuracoes: o que se edita de `[nfce]` (ambiente, serie, `idCSC`, versao do QR
-//! Code, largura do cupom, colunas do ESC/POS e o motivo da contingencia off-line), com as conferencias campo a campo, e o
+//! Code, largura do cupom, colunas do ESC/POS, tributos por item no cupom e o motivo da contingencia off-line), com as conferencias campo a campo, e o
 //! estado do CSC no cofre (guardado ou nao, nunca o valor). Sem janela.
 //!
 //! O VALOR do CSC nunca entra aqui: o tipo [`EstadoCsc`] so' diz se ele esta guardado, e nenhum `Debug` deste modulo o
@@ -56,6 +56,8 @@ pub struct DadosNfce {
     pub largura: u8,
     /// Colunas do ESC/POS.
     pub colunas: u8,
+    /// A CBS, o IBS e o IS de cada item no cupom.
+    pub tributos_por_item: bool,
     /// Motivo da contingencia off-line.
     pub motivo: String,
 }
@@ -71,6 +73,7 @@ impl DadosNfce {
             id_csc: n.id_csc.clone(),
             largura: n.largura_danfce,
             colunas: n.colunas_escpos,
+            tributos_por_item: n.tributos_por_item,
             motivo: n.motivo_offline.clone(),
         }
     }
@@ -145,6 +148,7 @@ impl FormularioNfce {
         n.id_csc.clone_from(&d.id_csc);
         n.largura_danfce = d.largura;
         n.colunas_escpos = d.colunas;
+        n.tributos_por_item = d.tributos_por_item;
         n.motivo_offline = d.motivo.trim().to_string();
     }
 
@@ -287,6 +291,18 @@ mod testes {
         f.aplicar(&mut c2);
         assert_eq!(c2.nfce, c.nfce);
         assert!(!f.alterado());
+    }
+
+    #[test]
+    fn a_chave_dos_tributos_por_item_vai_e_volta_da_configuracao() {
+        let mut f = FormularioNfce::de_config(&Config::default());
+        assert!(!f.dados.tributos_por_item);
+        f.dados.tributos_por_item = true;
+        assert!(f.alterado());
+        let mut c = Config::default();
+        f.aplicar(&mut c);
+        assert!(c.nfce.tributos_por_item);
+        assert!(FormularioNfce::de_config(&c).dados.tributos_por_item);
     }
 
     #[test]

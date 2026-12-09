@@ -81,6 +81,7 @@ qr_versao = 3                    # 3 (padrao, sem CSC) | 2 (com o CSC que a SEFA
 id_csc = ""                      # idCSC, de 1 a 6 digitos: so' com qr_versao = 2
 largura_danfce = 80              # bobina do DANFC-e: 80 (padrao) | 58 mm
 colunas_escpos = 0               # ESC/POS: 0 = pela largura (48 ou 32) | 48 | 42 | 32
+tributos_por_item = false        # true = CBS, IBS e IS de cada item no cupom ("meramente informativo", facultativo)
 motivo_offline = ""              # xJust da contingencia off-line (15 a 255 caracteres); vazio = texto padrao
 
 [servidor]

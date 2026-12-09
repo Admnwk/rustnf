@@ -64,6 +64,31 @@ impl Decimal {
         let (a, b, e) = Self::alinhar(self, o);
         Decimal { m: a - b, e }
     }
+
+    /// Produto arredondado a `casas` casas, metade para longe do zero; `None` se a conta estoura.
+    pub(crate) fn vezes(self, o: Decimal, casas: u32) -> Option<Decimal> {
+        let m = self.m.checked_mul(o.m)?;
+        let e = self.e + o.e;
+        if e <= casas {
+            return Some(Decimal {
+                m: m.checked_mul(10i128.checked_pow(casas - e)?)?,
+                e: casas,
+            });
+        }
+        let d = 10i128.checked_pow(e - casas)?;
+        let (q, r) = (m / d, m % d);
+        let q = if r.unsigned_abs() * 2 >= d.unsigned_abs() {
+            q + m.signum()
+        } else {
+            q
+        };
+        Some(Decimal { m: q, e: casas })
+    }
+
+    /// Negativo.
+    pub(crate) fn negativo(self) -> bool {
+        self.m < 0
+    }
 }
 
 impl PartialEq for Decimal {
@@ -147,5 +172,21 @@ mod testes {
         assert!(Decimal::ler("1234567890123456789").is_none(), "19 inteiros");
         assert!(Decimal::ler("1.1234567890123").is_none(), "13 casas");
         assert!(Decimal::ler("999999999999999999.999999999999").is_some());
+    }
+
+    #[test]
+    fn produto_arredonda_metade_para_longe_do_zero() {
+        let v = |s| Decimal::ler(s).unwrap();
+        assert_eq!(v("2").vezes(v("500.00"), 2).unwrap().to_string(), "1000.00");
+        assert_eq!(v("3").vezes(v("0.335"), 2).unwrap().to_string(), "1.01"); // 1,005
+        assert_eq!(v("1.5").vezes(v("0.333"), 2).unwrap().to_string(), "0.50"); // 0,4995
+        assert_eq!(v("0.001").vezes(v("4.99"), 2).unwrap().to_string(), "0.00"); // 0,00499
+        assert_eq!(v("7").vezes(v("3"), 2).unwrap().to_string(), "21.00");
+        let neg = v("0").menos(v("1.005"));
+        assert!(neg.negativo());
+        assert_eq!(neg.vezes(v("1"), 2).unwrap().to_string(), "-1.01");
+        assert!(!v("0").negativo());
+        let grande = v("999999999999999999.999999999999");
+        assert!(grande.vezes(grande, 2).is_none(), "estouro");
     }
 }

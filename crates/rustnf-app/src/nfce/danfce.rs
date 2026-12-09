@@ -23,13 +23,16 @@ pub struct Pedido {
     pub resumido: bool,
     /// A via do estabelecimento (so' existe na contingencia off-line).
     pub via_estabelecimento: bool,
+    /// A CBS, o IBS e o IS de cada item; sem valor, `[nfce].tributos_por_item`.
+    pub tributos_por_item: Option<bool>,
 }
 
 fn erro_do_cupom(e: &danfce::ErroDanfce) -> Erro {
     Erro::Entrada(e.to_string())
 }
 
-/// As opcoes da biblioteca: o pedido, senao `[nfce].largura_danfce` e `[nfce].colunas_escpos`.
+/// As opcoes da biblioteca: o pedido, senao `[nfce].largura_danfce`, `[nfce].colunas_escpos` e
+/// `[nfce].tributos_por_item`.
 ///
 /// # Errors
 ///
@@ -52,6 +55,7 @@ pub fn opcoes(config: &Config, p: Pedido, cancelada: bool) -> Result<Opcoes, Err
         cancelada,
         via_estabelecimento: p.via_estabelecimento,
         colunas,
+        tributos_por_item: p.tributos_por_item.unwrap_or(config.nfce.tributos_por_item),
         ..Opcoes::default()
     })
 }

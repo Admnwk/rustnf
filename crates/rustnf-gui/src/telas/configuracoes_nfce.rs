@@ -9,6 +9,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup};
 use gpui_kit::component::form::{v_form, Field};
 use gpui_kit::component::input::Input;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, IconName};
 use gpui_kit::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -199,6 +200,7 @@ impl Raiz {
 
     fn secao_nfce_cupom(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let (largura, colunas) = (self.form_nfce.dados.largura, self.form_nfce.dados.colunas);
+        let por_item = self.form_nfce.dados.tributos_por_item;
         let larguras = ToggleGroup::new("nfce-largura")
             .segmented()
             .single()
@@ -249,6 +251,22 @@ impl Raiz {
                         None,
                         colunas_ui,
                     ))
+                    .child(
+                        campo(
+                            "Tributos por item",
+                            false,
+                            Some("Mostra a CBS, o IBS e o IS de cada item no cupom, como \"Meramente informativo\" (facultativo). O quadro com o total desses tributos sai sempre que a nota os tem.".into()),
+                            None,
+                            Switch::new("nfce-tributos-por-item")
+                                .checked(por_item)
+                                .label("Mostrar os tributos de cada item")
+                                .on_click(cx.listener(|this, marcado: &bool, _, cx| {
+                                    this.form_nfce.dados.tributos_por_item = *marcado;
+                                    cx.notify();
+                                })),
+                        )
+                        .col_span(2),
+                    )
                     .child(
                         self.campo_nfce(
                             CampoNfce::Motivo,
