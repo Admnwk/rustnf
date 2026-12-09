@@ -38,6 +38,10 @@ pub const AVISO_TRIBUTOS_INFORMATIVOS: [&str; 2] = [
     "Não alteram o valor total da NF-e nem o valor a pagar.",
 ];
 
+/// Abre a linha dos tributos do item, quando impressa (Manual 6.1, 3.1.2, figura 2C): o destaque e' adicional, o
+/// tributo ja' esta no preco e nao se soma de novo.
+pub const MERAMENTE_INFORMATIVO: &str = "Meramente informativo";
+
 /// Rotulos da divisao II (Manual, 3.1.2, figura 2).
 pub const COLUNAS_ITENS: [&str; 6] = ["Código", "Descrição", "Qtde", "UN", "Vl Unit", "Vl Total"];
 /// Rotulos da divisao III (Manual, 3.1.3, figura C).
@@ -104,10 +108,14 @@ pub struct LinhaItem {
     pub quantidade: String,
     /// `uCom`.
     pub unidade: String,
-    /// `vUnCom`.
+    /// `vUnCom`, ou o preco anunciado ([`PrecosAnunciados`]).
     pub valor_unitario: String,
-    /// `vProd`.
+    /// `vProd`, ou a quantidade vezes o preco anunciado.
     pub valor_total: String,
+    /// CBS, IBS e IS do item, inclusive os da tributacao monofasica, so' com
+    /// [`Opcoes::tributos_por_item`](super::Opcoes::tributos_por_item) (Manual 6.1, 3.1.2, figura 2C).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tributos: Vec<TributoInformativo>,
 }
 
 /// Divisao III: totais.
@@ -115,20 +123,21 @@ pub struct LinhaItem {
 pub struct Totais {
     /// Quantidade de itens distintos.
     pub quantidade_itens: String,
-    /// Soma dos valores dos itens (`vProd`).
+    /// Soma dos valores dos itens (`vProd`, ou a dos totais impressos com o preco anunciado).
     pub valor_total: String,
-    /// Frete, seguro e outras despesas (so' se houver).
+    /// Frete, seguro e outras despesas (so' se houver; com o preco anunciado, os valores anunciados).
     pub acrescimos: Option<String>,
-    /// Desconto (so' se houver), sem sinal.
+    /// Desconto (so' se houver), sem sinal (com o preco anunciado, o desconto anunciado).
     pub desconto: Option<String>,
     /// O valor cobrado: o `vNFTot`, quando o XML o traz, senao o `vNF` (Manual 6.1, 3.1.3: sai sempre).
     pub valor_a_pagar: String,
 }
 
-/// Divisao III: uma linha do bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (total de um tributo, como veio no XML).
+/// Um tributo "meramente informativo", como veio no XML: uma linha do bloco "TRIBUTOS MERAMENTE INFORMATIVOS" da
+/// divisao III (total da nota) ou uma parte da linha do item na divisao II.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct TributoInformativo {
-    /// `CBS`, `IBSUF`, `IBSMun`, `IS`, `CBS Monof.`...
+    /// `CBS`, `IBSUF`, `IBSMun`, `IS`, `CBS Monof.`... (no item: `CBS`, `IBS`, `IS`, `CBS Monof.`, `IBS Monof.`).
     pub rotulo: String,
     /// O valor, com `R$`.
     pub valor: String,

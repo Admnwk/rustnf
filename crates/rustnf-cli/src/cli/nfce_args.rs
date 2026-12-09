@@ -191,6 +191,12 @@ pub struct ArgDanfce {
     /// A via do estabelecimento (so' existe na contingencia off-line).
     #[arg(long)]
     pub via_estabelecimento: bool,
+    /// A CBS, o IBS e o IS de cada item, "meramente informativos". Sem a opcao vale `[nfce].tributos_por_item`.
+    #[arg(long, conflicts_with = "sem_tributos_por_item")]
+    pub tributos_por_item: bool,
+    /// Sem os tributos de cada item, mesmo com `[nfce].tributos_por_item = true`.
+    #[arg(long)]
+    pub sem_tributos_por_item: bool,
     /// Marca de nota cancelada num XML solto (com a chave da pasta ela vem sozinha).
     #[arg(long)]
     pub cancelada: bool,

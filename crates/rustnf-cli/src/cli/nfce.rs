@@ -271,6 +271,13 @@ fn danfce_arquivo(a: &ArgDanfce, config: Option<&Path>) -> Result<(), Erro> {
         colunas: a.colunas.as_deref().and_then(|c| c.parse().ok()),
         resumido: a.resumido,
         via_estabelecimento: a.via_estabelecimento,
+        tributos_por_item: if a.tributos_por_item {
+            Some(true)
+        } else if a.sem_tributos_por_item {
+            Some(false)
+        } else {
+            None
+        },
     };
     let (xml, cancelada) = match chave_do_alvo(&a.alvo) {
         Some(chave) => danfce::xml_da_pasta(&pasta_exigida(&efetiva.config)?, &chave)?,

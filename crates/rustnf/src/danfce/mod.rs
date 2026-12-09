@@ -20,7 +20,9 @@
 //!
 //! Norma: Manual de Padroes Tecnicos do DANFE NFC-e e QR Code, versao 6.1 (dezembro de 2026, Ato Tecnico Conjunto 14 de 03/12/2026), do Portal Nacional da NF-e:
 //! leiaute das divisoes (3.1, com o bloco de IBS, CBS e IS do 3.1.3), papel e margens (3.3), tamanho do QR Code (3.4) e nivel de correcao M (4.5.2). Texto e
-//! corpo da letra nao sao regulados pelo Manual; valores com virgula nos centavos e ponto no milhar.
+//! corpo da letra nao sao regulados pelo Manual; valores com virgula nos centavos e ponto no milhar. Os dois facultativos
+//! do 6.1 ficam a criterio de quem emite: os tributos de cada item ([`Opcoes::tributos_por_item`], figura 2C) e o
+//! preco anunciado ao consumidor com o IBS, a CBS e o IS ([`Opcoes::precos_anunciados`], figuras 2B e D).
 
 mod conteudo;
 mod escpos;
@@ -30,7 +32,7 @@ mod tabelas_escpos;
 
 use std::fmt;
 
-use crate::nfe::Nfe;
+use crate::nfe::{Decimal, Nfe};
 
 pub use modelo::*;
 
@@ -70,6 +72,8 @@ pub enum ErroDanfce {
     Qr(String),
     /// A montagem do PDF falhou.
     Pdf(String),
+    /// Os precos anunciados nao servem para esta nota (o motivo).
+    PrecosAnunciados(String),
 }
 
 impl fmt::Display for ErroDanfce {
@@ -102,6 +106,7 @@ impl fmt::Display for ErroDanfce {
             Self::Colunas(c) => write!(f, "{c} colunas: use 48, 42 ou 32"),
             Self::Qr(m) => write!(f, "QR Code: {m}"),
             Self::Pdf(m) => write!(f, "PDF: {m}"),
+            Self::PrecosAnunciados(m) => write!(f, "precos anunciados: {m}"),
         }
     }
 }
@@ -155,6 +160,36 @@ pub struct Opcoes {
     pub pagina_de_codigo: PaginaDeCodigo,
     /// So' no ESC/POS: corte parcial do papel no fim.
     pub cortar: bool,
+    /// Imprime, depois de cada item, a linha "Meramente informativo" com a CBS, o IBS e o IS do item, inclusive os da
+    /// tributacao monofasica, como vieram no XML (Manual 6.1, 3.1.2, figura 2C; facultativo). Tributo que o item nao
+    /// traz fica de fora. Nao sai no cupom resumido.
+    pub tributos_por_item: bool,
+    /// Preco anunciado ao consumidor (valor de gondola, com o IBS, a CBS e o IS) no lugar dos valores do XML
+    /// (Manual 6.1, 3.1.2 e 3.1.3, figuras 2B e D; facultativo ate o leiaute da NFC-e ter os campos). Sem valor, os do XML.
+    pub precos_anunciados: Option<PrecosAnunciados>,
+}
+
+/// O preco anunciado ao consumidor, que o XML nao tem: enquanto o leiaute da NFC-e nao traz o valor final do item, o
+/// Manual 6.1 (3.1.2 e 3.1.3, OBS. 2) permite imprimir o unitario, o total do item, os acrescimos e o desconto com o
+/// IBS, a CBS e o IS incluidos, mesmo diferentes do `vUnCom`, do `vProd` e dos totais do XML.
+///
+/// O "Valor a Pagar" continua o do XML (`vNFTot`, ou o `vNF` sem ele), e a conta do cupom tem de fechar nele: soma dos
+/// itens impressos + acrescimos - desconto + o que o `vNF` tem alem disso (`vNF` - (`vProd` + `vFrete` + `vSeg` +
+/// `vOutro` - `vDesc`)) = valor a pagar, no centavo. A diferenca de arredondamento se acerta no desconto ou nos
+/// acrescimos, como o Manual manda ("valores intermediarios").
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PrecosAnunciados {
+    /// Um por item, na ordem do `det`; `None` = o `vUnCom` e o `vProd` do item. O total do item e' a quantidade
+    /// (`qCom`) vezes o unitario, em 2 casas (metade para cima).
+    pub unitarios: Vec<Option<Decimal>>,
+    /// Frete anunciado; `None` = o `vFrete` do XML.
+    pub frete: Option<Decimal>,
+    /// Seguro anunciado; `None` = o `vSeg` do XML.
+    pub seguro: Option<Decimal>,
+    /// Outras despesas anunciadas; `None` = o `vOutro` do XML.
+    pub outras: Option<Decimal>,
+    /// Desconto anunciado; `None` = o `vDesc` do XML.
+    pub desconto: Option<Decimal>,
 }
 
 impl Default for Opcoes {
@@ -170,6 +205,8 @@ impl Default for Opcoes {
             colunas: None,
             pagina_de_codigo: PaginaDeCodigo::Pc850,
             cortar: true,
+            tributos_por_item: false,
+            precos_anunciados: None,
         }
     }
 }

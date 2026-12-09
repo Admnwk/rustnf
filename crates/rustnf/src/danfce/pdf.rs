@@ -12,6 +12,7 @@
 
 use serde_json::{json, Value};
 
+use super::escpos::blocos_do_item;
 use super::modelo::{
     Danfce, Destaque, AVISO_TRIBUTOS_INFORMATIVOS, CHAMADA_CONSULTA, COLUNAS_ITENS,
     ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO, ROTULO_DESCONTO, ROTULO_FORMA_PAGAMENTO,
@@ -109,6 +110,29 @@ impl Pagina {
         self.linha_de_texto(x, valor, tam, negrito);
     }
 
+    /// Blocos lado a lado em letra menor, sem partir um bloco entre linhas (so' o que nao cabe numa linha).
+    fn blocos(&mut self, blocos: &[String], tam: f64) {
+        let esp = self.larg(" ", tam, false);
+        let mut atual = String::new();
+        for b in blocos {
+            if atual.is_empty() {
+                atual.clone_from(b);
+            } else if self.larg(&atual, tam, false) + esp + self.larg(b, tam, false) <= self.util()
+            {
+                atual.push(' ');
+                atual.push_str(b);
+            } else {
+                let feita = std::mem::replace(&mut atual, b.clone());
+                for l in self.quebrado(&feita, tam, false) {
+                    self.linha_de_texto(MARGEM, &l, tam, false);
+                }
+            }
+        }
+        for l in self.quebrado(&atual, tam, false) {
+            self.linha_de_texto(MARGEM, &l, tam, false);
+        }
+    }
+
     fn destaque(&mut self, d: &Destaque) {
         self.y += 0.8;
         let g = self.p.destaque;
@@ -177,6 +201,9 @@ fn desenhar(d: &Danfce, largura: Largura, qr: &Value) -> (Vec<Value>, f64) {
                 &i.valor_total,
                 false,
             );
+            if !i.tributos.is_empty() {
+                p.blocos(&blocos_do_item(i), p.p.corpo * 0.85);
+            }
         }
         p.divisor();
     }

@@ -5,7 +5,8 @@
 //! DANFC-e em ESC/POS: bytes estaveis, comando do QR Code com o texto exato do `qrCode` do XML (nivel M), colunas e
 //! pagina de codigo. Um interpretador de teste converte os bytes em linhas de texto e comandos.
 
-use rustnf::danfce::{self, ErroDanfce, Largura, Opcoes, PaginaDeCodigo};
+use rustnf::danfce::{self, ErroDanfce, Largura, Opcoes, PaginaDeCodigo, PrecosAnunciados};
+use rustnf::nfe::Decimal;
 use serde_json::Value;
 
 fn casos() -> Value {
@@ -23,7 +24,22 @@ fn opcoes(o: &Value) -> Opcoes {
     op.cancelada = b("cancelada").unwrap_or(false);
     op.via_estabelecimento = b("via_estabelecimento").unwrap_or(false);
     op.consumidor_com_nome_e_endereco = b("consumidor_com_nome_e_endereco").unwrap_or(true);
+    op.tributos_por_item = b("tributos_por_item").unwrap_or(false);
+    op.precos_anunciados = precos(o);
     op
+}
+
+/// `precos_anunciados` do caso: `{"unitarios": ["16.09", null], "frete": "4.04", "desconto": "3.17"}`.
+fn precos(o: &Value) -> Option<PrecosAnunciados> {
+    let p = o.get("precos_anunciados")?;
+    let d = |v: &Value| v.as_str().map(|s| Decimal::ler(s).unwrap());
+    Some(PrecosAnunciados {
+        unitarios: p["unitarios"].as_array().unwrap().iter().map(d).collect(),
+        frete: d(&p["frete"]),
+        seguro: d(&p["seguro"]),
+        outras: d(&p["outras"]),
+        desconto: d(&p["desconto"]),
+    })
 }
 
 fn xml(c: &Value) -> &[u8] {

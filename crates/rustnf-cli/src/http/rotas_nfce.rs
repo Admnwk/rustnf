@@ -60,6 +60,7 @@ pub(super) async fn danfce(
         colunas: numero(&uri, "colunas")?,
         resumido: booleano(&uri, "resumido")?.unwrap_or(false),
         via_estabelecimento: booleano(&uri, "via_estabelecimento")?.unwrap_or(false),
+        tributos_por_item: booleano(&uri, "tributos_por_item")?,
     };
     let cancelada = booleano(&uri, "cancelada")?.unwrap_or(false);
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;

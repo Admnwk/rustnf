@@ -13,10 +13,11 @@
 //! passar de 22 mm a 203 dpi (Manual, 3.4: 25 mm com 3 mm de zona quieta). Colunas: 48 (80 mm), 42 e 32 (58 mm).
 
 use super::modelo::{
-    Danfce, Destaque, AVISO_TRIBUTOS_INFORMATIVOS, CHAMADA_CONSULTA, COLUNAS_ITENS,
-    ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO, ROTULO_DESCONTO, ROTULO_FORMA_PAGAMENTO,
-    ROTULO_PROTOCOLO, ROTULO_QTDE_ITENS, ROTULO_TROCO, ROTULO_VALOR_A_PAGAR, ROTULO_VALOR_PAGO,
-    ROTULO_VALOR_TOTAL, TITULO_TRIBUTOS_INFORMATIVOS, TRIBUTOS,
+    Danfce, Destaque, LinhaItem, AVISO_TRIBUTOS_INFORMATIVOS, CHAMADA_CONSULTA, COLUNAS_ITENS,
+    MERAMENTE_INFORMATIVO, ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO, ROTULO_DESCONTO,
+    ROTULO_FORMA_PAGAMENTO, ROTULO_PROTOCOLO, ROTULO_QTDE_ITENS, ROTULO_TROCO,
+    ROTULO_VALOR_A_PAGAR, ROTULO_VALOR_PAGO, ROTULO_VALOR_TOTAL, TITULO_TRIBUTOS_INFORMATIVOS,
+    TRIBUTOS,
 };
 use super::tabelas_escpos::{codificar, numero};
 use super::{ErroDanfce, Largura, Opcoes};
@@ -141,12 +142,43 @@ impl Cupom {
         });
     }
 
+    /// Blocos lado a lado, separados por espaco, sem partir um bloco entre linhas (so' o que nao cabe numa linha).
+    fn blocos(&mut self, blocos: &[String]) {
+        let mut atual = String::new();
+        for b in blocos {
+            let n = b.chars().count();
+            if atual.is_empty() {
+                atual.clone_from(b);
+            } else if atual.chars().count() + 1 + n <= self.cols {
+                atual.push(' ');
+                atual.push_str(b);
+            } else {
+                let feita = std::mem::replace(&mut atual, b.clone());
+                self.esq(&feita);
+            }
+        }
+        if !atual.is_empty() {
+            self.esq(&atual);
+        }
+    }
+
     fn destaque(&mut self, d: &Destaque) {
         self.texto(Alinha::Centro, true, true, &d.linha1);
         if let Some(l2) = &d.linha2 {
             self.texto(Alinha::Centro, true, false, l2);
         }
     }
+}
+
+/// "Meramente informativo" e cada tributo do item ("CBS R$ 9,00"), um bloco por tributo (Manual 6.1, figura 2C).
+pub(super) fn blocos_do_item(i: &LinhaItem) -> Vec<String> {
+    std::iter::once(MERAMENTE_INFORMATIVO.to_string())
+        .chain(
+            i.tributos
+                .iter()
+                .map(|t| format!("{} {}", t.rotulo, t.valor)),
+        )
+        .collect()
 }
 
 fn montar(d: &Danfce, cols: usize) -> Vec<Linha> {
@@ -191,6 +223,9 @@ fn montar(d: &Danfce, cols: usize) -> Vec<Linha> {
                 &format!("{} {} X {}", i.quantidade, i.unidade, i.valor_unitario),
                 &i.valor_total,
             );
+            if !i.tributos.is_empty() {
+                c.blocos(&blocos_do_item(i));
+            }
         }
     }
     // III: totais, pagamentos e troco

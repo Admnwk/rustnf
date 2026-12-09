@@ -295,6 +295,32 @@ async fn autorizada_guarda_a_nota_gasta_o_numero_e_o_cupom_sai_em_pdf_e_escpos()
         ..Pedido::default()
     };
     assert!(danfce::opcoes(&c.config, quarenta, false).is_err());
+    // tributos por item: o pedido manda; sem ele, [nfce].tributos_por_item (padrao: nao)
+    assert!(!op.tributos_por_item);
+    let mut config = c.config.clone();
+    config.nfce.tributos_por_item = true;
+    assert!(
+        danfce::opcoes(&config, Pedido::default(), false)
+            .unwrap()
+            .tributos_por_item
+    );
+    for (pedido, config_liga, esperado) in [
+        (Some(false), true, false),
+        (Some(true), false, true),
+        (None, false, false),
+    ] {
+        let mut config = c.config.clone();
+        config.nfce.tributos_por_item = config_liga;
+        let p = Pedido {
+            tributos_por_item: pedido,
+            ..Pedido::default()
+        };
+        assert_eq!(
+            danfce::opcoes(&config, p, false).unwrap().tributos_por_item,
+            esperado,
+            "{pedido:?} {config_liga}"
+        );
+    }
 }
 
 #[tokio::test]

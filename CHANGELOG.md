@@ -1,5 +1,22 @@
 # Changelog
 
+## Próxima versão
+
+* **DANFC-e: os dois facultativos do Manual do DANFE NFC-e e QR Code 6.1.**
+  * Tributos de cada item (item 3.1.2, figura 2C): com `Opcoes::tributos_por_item`, cada item ganha a linha
+    "Meramente informativo" com a CBS, o IBS e o IS do item, e os totais da tributação monofásica do item, como vieram
+    no XML (o tributo que o item não traz fica de fora). No ESC/POS e no PDF a linha quebra entre tributos, nunca no
+    meio de um. Não sai no cupom resumido. Desligado por padrão; na aplicação, `[nfce] tributos_por_item`, na linha de
+    comando `--tributos-por-item` e `--sem-tributos-por-item`, no HTTP e no MCP `tributos_por_item`, e na janela a
+    chave "Tributos por item" da seção NFC-e das Configurações.
+  * Preço anunciado (itens 3.1.2 e 3.1.3, figuras 2B e D): com `Opcoes::precos_anunciados` (tipo novo
+    `PrecosAnunciados`), o cupom imprime o unitário de gôndola com o IBS, a CBS e o IS, o total do item (quantidade vezes
+    esse unitário), e o frete, o seguro, as outras despesas e o desconto anunciados, no lugar dos valores do XML. O
+    "Valor a Pagar" continua o do XML e a conta do cupom tem de fechar nele, no centavo; se não fecha, o cupom é recusado
+    com a conta (`ErroDanfce::PrecosAnunciados`). Só na biblioteca: a aplicação não tem o preço de gôndola.
+  * Biblioteca: `LinhaItem::tributos`, `Opcoes::tributos_por_item`, `Opcoes::precos_anunciados`, o tipo
+    `PrecosAnunciados`, a variante `ErroDanfce::PrecosAnunciados` e a constante `MERAMENTE_INFORMATIVO` são novos.
+
 ## 0.20.0 - 2026-12-09
 
 * **DANFC-e no Manual do DANFE NFC-e e QR Code 6.1** (Ato Técnico Conjunto 14, de 03/12/2026). O QR Code não muda.

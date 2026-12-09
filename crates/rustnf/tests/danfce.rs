@@ -9,7 +9,11 @@
 use std::io::Read;
 
 use flate2::read::ZlibDecoder;
-use rustnf::danfce::{self, ErroDanfce, Largura, Opcoes, TITULO_TRIBUTOS_INFORMATIVOS};
+use rustnf::danfce::{
+    self, ErroDanfce, Largura, Opcoes, PrecosAnunciados, MERAMENTE_INFORMATIVO,
+    TITULO_TRIBUTOS_INFORMATIVOS,
+};
+use rustnf::nfe::Decimal;
 use serde_json::{to_value, Value};
 
 fn casos() -> Value {
@@ -34,7 +38,22 @@ fn opcoes(o: &Value) -> Opcoes {
         b("consumidor_com_nome_e_endereco").unwrap_or(op.consumidor_com_nome_e_endereco);
     op.tributos = b("tributos").unwrap_or(op.tributos);
     op.colunas = o.get("colunas").and_then(Value::as_u64).map(|c| c as u8);
+    op.tributos_por_item = b("tributos_por_item").unwrap_or(op.tributos_por_item);
+    op.precos_anunciados = precos(o);
     op
+}
+
+/// `precos_anunciados` do caso: `{"unitarios": ["16.09", null], "frete": "4.04", "desconto": "3.17"}`.
+fn precos(o: &Value) -> Option<PrecosAnunciados> {
+    let p = o.get("precos_anunciados")?;
+    let d = |v: &Value| v.as_str().map(|s| Decimal::ler(s).unwrap());
+    Some(PrecosAnunciados {
+        unitarios: p["unitarios"].as_array().unwrap().iter().map(d).collect(),
+        frete: d(&p["frete"]),
+        seguro: d(&p["seguro"]),
+        outras: d(&p["outras"]),
+        desconto: d(&p["desconto"]),
+    })
 }
 
 fn xml(c: &Value) -> &[u8] {
@@ -47,7 +66,7 @@ fn xml(c: &Value) -> &[u8] {
 fn o_conteudo_de_cada_caso_confere_com_o_manual() {
     let c = casos();
     let todos = c["casos"].as_array().unwrap();
-    assert_eq!(todos.len(), 14);
+    assert_eq!(todos.len(), 17);
     for x in todos {
         let nome = x["nome"].as_str().unwrap();
         let d =
@@ -68,7 +87,7 @@ fn o_conteudo_de_cada_caso_confere_com_o_manual() {
 fn as_recusas_dizem_o_motivo_em_palavras() {
     let c = casos();
     let todas = c["recusas"].as_array().unwrap();
-    assert_eq!(todas.len(), 10);
+    assert_eq!(todas.len(), 12);
     for x in todas {
         let nome = x["nome"].as_str().unwrap();
         let e = danfce::dados(xml(x), &opcoes(&x["opcoes"])).unwrap_err();
@@ -117,6 +136,154 @@ fn a_recusa_e_tipada() {
         por_nome("via_do_estabelecimento_fora_da_contingencia"),
         ErroDanfce::ViaSemContingencia
     );
+    assert!(matches!(
+        por_nome("preco_anunciado_que_nao_fecha"),
+        ErroDanfce::PrecosAnunciados(_)
+    ));
+}
+
+fn caso(c: &Value, nome: &str) -> Value {
+    c["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["nome"] == nome)
+        .unwrap()
+        .clone()
+}
+
+/// Manual 6.1, 3.1.2, figura 2C: a linha dos tributos do item e' facultativa; sem a opcao (o padrao) nao sai, e o
+/// cupom resumido nao tem itens.
+#[test]
+fn os_tributos_do_item_so_saem_com_a_opcao_e_nunca_no_resumido() {
+    let c = casos();
+    let x = caso(&c, "tributos_por_item");
+    let com = danfce::dados(xml(&x), &opcoes(&x["opcoes"])).unwrap();
+    assert!(com
+        .itens
+        .as_ref()
+        .unwrap()
+        .iter()
+        .all(|i| !i.tributos.is_empty()));
+    let sem = danfce::dados(xml(&x), &Opcoes::default()).unwrap();
+    assert!(sem
+        .itens
+        .as_ref()
+        .unwrap()
+        .iter()
+        .all(|i| i.tributos.is_empty()));
+    assert!(
+        to_value(&sem)
+            .unwrap()
+            .pointer("/itens/0/tributos")
+            .is_none(),
+        "json sem a chave"
+    );
+    let bytes = danfce::escpos(xml(&x), &Opcoes::default()).unwrap();
+    assert!(!decodificar_latin(&bytes).contains(MERAMENTE_INFORMATIVO));
+    let op = Opcoes {
+        resumido: true,
+        tributos_por_item: true,
+        ..Opcoes::default()
+    };
+    let resumido = danfce::dados(xml(&x), &op).unwrap();
+    assert!(resumido.itens.is_none());
+    assert!(
+        !decodificar_latin(&danfce::escpos(xml(&x), &op).unwrap()).contains(MERAMENTE_INFORMATIVO)
+    );
+    // o bloco dos totais nao muda com a opcao
+    assert_eq!(com.tributos_informativos, sem.tributos_informativos);
+    assert_eq!(com.totais, sem.totais);
+}
+
+/// Manual 6.1, 3.1.2 e 3.1.3: com o preco anunciado, a conta do cupom fecha no valor a pagar do XML; sem preco
+/// anunciado em item nenhum, o cupom e' o do XML.
+#[test]
+fn o_preco_anunciado_fecha_no_valor_a_pagar_do_xml() {
+    let c = casos();
+    let x = caso(&c, "preco_anunciado");
+    let base = caso(&c, "producao_cpf_com_acrescimo_desconto_e_tributos");
+    let v = |s: &str| Some(Decimal::ler(s).unwrap());
+    // sem vNFTot: os valores do XML fecham sozinhos (vNF 75,24)
+    let do_xml = Opcoes {
+        precos_anunciados: Some(PrecosAnunciados {
+            unitarios: vec![None, None, None],
+            ..PrecosAnunciados::default()
+        }),
+        ..Opcoes::default()
+    };
+    assert_eq!(
+        danfce::dados(xml(&base), &do_xml).unwrap(),
+        danfce::dados(xml(&base), &Opcoes::default()).unwrap()
+    );
+    // com vNFTot 75,98 > vNF, os valores do XML nao fecham: o cupom diria 75,24 de itens e cobraria 75,98
+    let e = danfce::dados(xml(&x), &do_xml).unwrap_err();
+    assert!(
+        e.to_string().contains("da 75,24") && e.to_string().contains("75,98"),
+        "{e}"
+    );
+    // um centavo a mais no desconto anunciado tambem nao fecha
+    let mut p = opcoes(&x["opcoes"]);
+    p.precos_anunciados.as_mut().unwrap().desconto = v("3.18");
+    assert!(matches!(
+        danfce::dados(xml(&x), &p),
+        Err(ErroDanfce::PrecosAnunciados(_))
+    ));
+    // negativo
+    for k in 0..5 {
+        let mut p = opcoes(&x["opcoes"]);
+        let neg = Some(Decimal::ZERO.menos(Decimal::ler("1").unwrap()));
+        let pa = p.precos_anunciados.as_mut().unwrap();
+        match k {
+            0 => pa.unitarios[1] = neg,
+            1 => pa.frete = neg,
+            2 => pa.seguro = neg,
+            3 => pa.outras = neg,
+            _ => pa.desconto = neg,
+        }
+        let e = danfce::dados(xml(&x), &p).unwrap_err();
+        assert!(e.to_string().contains("negativo"), "{k}: {e}");
+    }
+    // seguro e outras anunciados entram nos acrescimos (4,04 + 0,10 + 0,04 - 3,31 = 0,87 = 4,04 - 3,17)
+    let mut p = opcoes(&x["opcoes"]);
+    let pa = p.precos_anunciados.as_mut().unwrap();
+    (pa.seguro, pa.outras, pa.desconto) = (v("0.10"), v("0.04"), v("3.31"));
+    let d = danfce::dados(xml(&x), &p).unwrap();
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,18"));
+    assert_eq!(d.totais.desconto.as_deref(), Some("3,31"));
+    assert_eq!(d.totais.valor_a_pagar, "75,98");
+    // o total do item e' arredondado a 2 casas antes de somar: 6 x 5,0499 = 30,2994 -> 30,30, e a conta fecha
+    let mut p = opcoes(&x["opcoes"]);
+    p.precos_anunciados.as_mut().unwrap().unitarios[1] = v("5.0499");
+    let d = danfce::dados(xml(&x), &p).unwrap();
+    let it = &d.itens.as_ref().unwrap()[1];
+    assert_eq!(
+        (it.valor_unitario.as_str(), it.valor_total.as_str()),
+        ("5,0499", "30,30")
+    );
+    assert_eq!(d.totais.valor_total, "75,11");
+    // o que o vNF tem alem de itens, acrescimos e desconto (aqui 1,00 de IPI) entra na conta do mesmo jeito
+    let com_ipi = x["xml"]
+        .as_str()
+        .unwrap()
+        .replacen("<vIPI>0.00</vIPI>", "<vIPI>1.00</vIPI>", 1)
+        .replacen("<vNF>75.24</vNF>", "<vNF>76.24</vNF>", 1)
+        .replacen("<vNFTot>75.98</vNFTot>", "<vNFTot>76.98</vNFTot>", 1);
+    assert!(com_ipi.contains("<vNFTot>76.98</vNFTot>") && com_ipi.contains("<vIPI>1.00</vIPI>"));
+    let d = danfce::dados(com_ipi.as_bytes(), &opcoes(&x["opcoes"])).unwrap();
+    assert_eq!(
+        (
+            d.totais.valor_total.as_str(),
+            d.totais.valor_a_pagar.as_str()
+        ),
+        ("75,11", "76,98")
+    );
+    // a mesma conta vale no cupom resumido (sem os itens, com o Valor total anunciado)
+    let mut r = opcoes(&x["opcoes"]);
+    r.resumido = true;
+    let d = danfce::dados(xml(&x), &r).unwrap();
+    assert!(d.itens.is_none());
+    assert_eq!(d.totais.valor_total, "75,11");
 }
 
 /// Manual 6.1, 3.1.3: o "Valor a Pagar" sai sempre e e' o `vNFTot` quando o XML o traz, senao o `vNF`.

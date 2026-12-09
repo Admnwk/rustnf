@@ -43,6 +43,7 @@ pub fn danfce() -> Value {
             "colunas": {"type": "integer", "enum": [48, 42, 32], "description": "Colunas do ESC/POS; sem elas vale [nfce].colunas_escpos."},
             "resumido": {"type": "boolean", "description": "Cupom resumido, sem a divisao II (so' onde a UF permite); padrao false."},
             "via_estabelecimento": {"type": "boolean", "description": "A via do estabelecimento (so' existe na contingencia off-line); padrao false."},
+            "tributos_por_item": {"type": "boolean", "description": "A CBS, o IBS e o IS de cada item, 'meramente informativos' (Manual do DANFE NFC-e 6.1, facultativo); sem ele vale [nfce].tributos_por_item."},
             "cancelada": {"type": "boolean", "description": "Marca de nota cancelada; padrao false."}
         },
         "required": ["xml"],
