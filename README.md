@@ -23,9 +23,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.19, da 0.18 e da 0.17
 
-* **0.19.0: NFS-e no leiaute 1.02 na produção restrita.** Desde 08/12/2026 a produção restrita usa o esquema 1.02 da
-  NT 009 (Releases 1 a 3); a 0.18 e as anteriores montam a DPS e o pedido de evento no esquema anterior. Em produção
-  nada muda (1.01, leiaute da NT 004). A chave da NFS-e com CNPJ alfanumérico deixa de ser recusada quando o CNPJ tem
+* **0.19.0: NFS-e no leiaute 1.02.** Desde 08/12/2026 a produção restrita usa o esquema 1.02 da NT 009 (Releases 1 a
+  3); a 0.18 e as anteriores montam a DPS e o pedido de evento no esquema anterior. Em produção, os endpoints novos do
+  1.02 saíram em 08/12/2026 e correm junto com os atuais: com `[sefin] leiaute = "nt009"` no `rustnf.toml`, a emissão,
+  os eventos e as consultas de produção vão a eles; sem isso, a produção segue no 1.01 (leiaute da NT 004). A chave da NFS-e com CNPJ alfanumérico deixa de ser recusada quando o CNPJ tem
   letra na 12ª posição. Quem usa a biblioteca: `Nfse` ganhou `representante_indicador` e
   `representante_documento`.
 * **0.18.0: o restante da NT 2025.002 v1.60 na NF-e.** A partir de 14/12/2026 (homologação desde 07/12/2026), a nota
@@ -59,7 +60,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 
 | norma | o que muda | produção a partir de | no rustnf |
 |---|---|---|---|
-| NFS-e: NT 009, Releases 1 a 3 | leiaute novo da DPS, com o IBS e a CBS | 08/12/2026, só nos endpoints novos (1.02): a página de produção já lista o leiaute 1.02, mas os endereços e os arquivos ainda não foram publicados; os endpoints atuais seguem no leiaute da NT 004, e a adequação sugerida vai até 01/01/2027 | na produção restrita, o leiaute `auto` usa o novo desde 24/11/2026, na versão 1.02 desde a 0.19.0; em produção, fica no da NT 004 até o rustnf passar aos endpoints novos (0.17.1) |
+| NFS-e: NT 009, Releases 1 a 3 | leiaute novo da DPS, com o IBS e a CBS | 08/12/2026, só nos endpoints novos (1.02, `https://sefin.nfse.gov.br/v2`); os atuais seguem no leiaute da NT 004 até uma Nota Técnica marcar o fim deles, e a adequação sugerida vai até 01/01/2027 | na produção restrita, o leiaute `auto` usa o novo desde 24/11/2026, na versão 1.02 desde a 0.19.0; em produção, com `[sefin] leiaute = "nt009"` desde a 0.19.0 (o padrão segue no da NT 004) |
 | NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (janela e SVRS na 0.15.1) |
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
@@ -436,7 +437,7 @@ seção e o campo no erro.
 | seção | campos |
 |---|---|
 | `[emitente]` | `cnpj` ou `cpf`, `nome`, `inscricao_municipal`, `municipio` (IBGE, 7 dígitos), `op_simples` (1, 2 ou 3), `regime_apuracao` (0 = não informar), `regime_especial`, `serie`, `aliquota_iss` (vazio = não informar) |
-| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s` |
+| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção) |
 | `[notas]` | `pasta` (vazio = não guardar) |
 | `[danfse]` | `canhoto` |
 | `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |

@@ -155,6 +155,9 @@ pub struct DadosEvento<'a> {
     pub ambiente: u8,
     pub dh_evento: Option<&'a str>,
     pub ver_aplic: &'a str,
+    /// Leiaute do pedido em producao: `nt009` = 1.02 (endpoints novos da Sefin, `/v2`); qualquer outro = 1.01 (os
+    /// endpoints em uso, NT 004). Na Producao Restrita o pedido e' sempre 1.02.
+    pub leiaute: &'a str,
 }
 
 impl Default for DadosEvento<'_> {
@@ -168,6 +171,7 @@ impl Default for DadosEvento<'_> {
             ambiente: 2,
             dh_evento: None,
             ver_aplic: "rustnf",
+            leiaute: super::dps::LEIAUTE_AUTO,
         }
     }
 }
@@ -203,10 +207,13 @@ pub fn montar(d: &DadosEvento) -> R<Pedido> {
         ambiente,
         dh_evento,
         ver_aplic,
+        leiaute,
     } = *d;
+    // producao (1) no leiaute 1.01 = endpoints em uso; nt009 em producao e a Producao Restrita = 1.02
+    let v102 = ambiente != 1 || leiaute == super::dps::LEIAUTE_NT009;
     let desc = tipo_do_contribuinte(tipo)?;
     let ch = chave_do_evento(chave)?;
-    if ambiente == 1 && !casa_chave_evento(&ch, false) {
+    if !v102 && !casa_chave_evento(&ch, false) {
         return Err(ErroNfse::novo(
             "infPedReg/chNFSe",
             "chave com letra no codigo (leiaute 1.02): os endpoints de producao em uso so' recebem o leiaute 1.01",
@@ -224,8 +231,7 @@ pub fn montar(d: &DadosEvento) -> R<Pedido> {
         },
     )?;
     let ident = format!("PRE{ch}{tipo}");
-    // producao (1) segue nos endpoints 1.01; a Producao Restrita so' recebe 1.02 desde 08/12/2026
-    let versao = if ambiente == 1 { VERSAO } else { VERSAO_NT009 };
+    let versao = if v102 { VERSAO_NT009 } else { VERSAO };
     let mut raiz = No::new("pedRegEvento").attr("versao", versao);
     let mut inf = No::new("infPedReg").attr("Id", &ident);
     inf.add(

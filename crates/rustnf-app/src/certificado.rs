@@ -67,6 +67,7 @@ pub fn conferir(pfx: &Path, senha: &Segredo) -> Result<(), Erro> {
 }
 
 /// Monta o cliente real da Sefin Nacional (`ambiente` 1 producao, 2 producao restrita) com o certificado aberto.
+/// `leiaute` = o `[sefin].leiaute` (`auto` ou `nt009`): em producao, `nt009` usa os endpoints 1.02.
 ///
 /// # Errors
 ///
@@ -76,8 +77,10 @@ pub fn cliente(
     ambiente: u8,
     algoritmo: Algoritmo,
     tempo_limite: Duration,
+    leiaute: &str,
 ) -> Result<ClienteNfse<rustnf::nfse::sefin::TransporteHttps>, Erro> {
-    let mut cliente = ClienteNfse::real(certificado, ambiente, None, None, tempo_limite)?;
+    let mut cliente =
+        ClienteNfse::real(certificado, ambiente, None, None, tempo_limite)?.no_leiaute(leiaute)?;
     cliente.algoritmo = algoritmo;
     Ok(cliente)
 }
@@ -93,6 +96,7 @@ pub fn emissor(
     ambiente: u8,
     algoritmo: Algoritmo,
     tempo_limite: Duration,
+    leiaute: &str,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     let certificado = abrir(pfx, senha)?;
     Ok(Arc::new(cliente(
@@ -100,6 +104,7 @@ pub fn emissor(
         ambiente,
         algoritmo,
         tempo_limite,
+        leiaute,
     )?))
 }
 

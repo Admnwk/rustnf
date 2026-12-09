@@ -110,6 +110,14 @@ fn chave_com_cnpj_alfanumerico_ate_a_12a_posicao() {
 }
 
 fn evento(chave: &str, ambiente: u8) -> Result<eventos::Pedido, rustnf::nfse::ErroNfse> {
+    evento_no(chave, ambiente, "auto")
+}
+
+fn evento_no(
+    chave: &str,
+    ambiente: u8,
+    leiaute: &str,
+) -> Result<eventos::Pedido, rustnf::nfse::ErroNfse> {
     eventos::montar(&eventos::DadosEvento {
         tipo: "101101",
         chave,
@@ -119,6 +127,7 @@ fn evento(chave: &str, ambiente: u8) -> Result<eventos::Pedido, rustnf::nfse::Er
         ambiente,
         dh_evento: Some("2026-12-08T10:00:00-03:00"),
         ver_aplic: "rustnf",
+        leiaute,
     })
 }
 
@@ -252,6 +261,21 @@ fn e0456_desconto_da_dps_sem_gdesconto() {
     e["ibscbs"]["condominio"]["descontos"] = json!([]);
     e["valores"]["desconto_incondicionado"] = Value::Null;
     passa(e);
+}
+
+#[test]
+fn e0927_imovel_obrigatorio_no_99_05() {
+    // cIndOp que nao e' de operacao com imovel e sem o imovel: E0927 (Anexo I v1.02, linha 624)
+    let mut e = cond();
+    e["ibscbs"]["cind_op"] = json!("100301");
+    e["ibscbs"]["imovel"] = Value::Null;
+    recusa(e, "infDPS/IBSCBS/imovel", "E0927");
+    // com o cIndOp do condominio (020201, operacao com imovel) e sem o imovel, a E0932 cobra antes
+    let mut e = cond();
+    e["ibscbs"]["imovel"] = Value::Null;
+    recusa(e, "infDPS/IBSCBS/imovel", "E0932");
+    // contraprova: o caso-base (020201 com o imovel) passa
+    passa(cond());
 }
 
 // -- tpOper (E0903/E0904) -----------------------------------------------------------------------------------------

@@ -436,7 +436,9 @@ pub const NT009_PRODUCAO_RESTRITA_DESDE: (i32, u32, u32) = (2026, 11, 24);
 /// (Anexo I v1.01 de 09/02/2026) ate uma NT futura marcar o fim deles; noticia da SE/CGNFS-e "Releases 1, 2 e 3 da Nota
 /// Tecnica 009 entram em producao em 08 de dezembro", atualizada em 07/12/2026
 /// (<https://www.gov.br/nfse/pt-br/noticias/releases-1-2-e-3-da-nota-tecnica-009-entram-em-producao-em-07-de-dezembro>).
-/// Por isso o `leiaute` "auto" nao usa esta data: em producao ele segue no leiaute de producao ([`leiaute_no_dia`]).
+/// Por isso o `leiaute` "auto" nao usa esta data: em producao ele segue no leiaute de producao ([`leiaute_no_dia`]),
+/// salvo no cliente com `ClienteNfse::no_leiaute("nt009")`, que usa os endpoints 1.02 (`sefin::SEFIN_PRODUCAO_102`,
+/// publicados em 08/12/2026) e monta a DPS em "auto" no nt009.
 pub const NT009_PRODUCAO_DESDE: (i32, u32, u32) = (2026, 12, 8);
 
 /// O leiaute que o ambiente (`tpAmb`) recebe em `dia` nos endpoints que o rustnf usa: na Producao Restrita, nt009 a partir

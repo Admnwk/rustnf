@@ -126,6 +126,13 @@ fn sefin(s: &Sefin) -> Resultado {
             "no maximo 3600 segundos",
         ));
     }
+    if !matches!(s.leiaute.trim(), "auto" | "nt009") {
+        return Err(ErroConfig::invalido(
+            sec,
+            "leiaute",
+            "use \"auto\" (producao no leiaute 1.01) ou \"nt009\" (producao no leiaute 1.02)",
+        ));
+    }
     if Algoritmo::de_nome(&s.assinatura).is_none() {
         return Err(ErroConfig::invalido(
             sec,
@@ -313,6 +320,11 @@ mod testes {
         c.sefin.assinatura = "sha512".into();
         assert_eq!(campo_do_erro(&c), ("sefin".into(), "assinatura".into()));
         c.sefin.assinatura = "sha1".into();
+        assert!(c.validar().is_ok());
+        let mut c = Config::default();
+        c.sefin.leiaute = "1.02".into();
+        assert_eq!(campo_do_erro(&c), ("sefin".into(), "leiaute".into()));
+        c.sefin.leiaute = "nt009".into();
         assert!(c.validar().is_ok());
 
         let mut c = Config::default();

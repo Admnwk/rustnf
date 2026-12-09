@@ -46,8 +46,15 @@ impl FabricaDeEmissor for FabricaReal {
     fn criar(&self, preparo: Preparo) -> Result<Arc<dyn Emissor>, ErroTela> {
         let (ambiente, algoritmo, tempo) =
             (preparo.ambiente, preparo.algoritmo, preparo.tempo_limite);
-        let cliente = certificado::cliente(preparo.into_certificado(), ambiente, algoritmo, tempo)
-            .map_err(|e| ErroTela::Rede(frase(&e.to_string())))?;
+        let leiaute = preparo.leiaute.clone();
+        let cliente = certificado::cliente(
+            preparo.into_certificado(),
+            ambiente,
+            algoritmo,
+            tempo,
+            &leiaute,
+        )
+        .map_err(|e| ErroTela::Rede(frase(&e.to_string())))?;
         Ok(Arc::new(cliente))
     }
 }

@@ -19,8 +19,9 @@ use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 
 use super::adn::{ADN_PRODUCAO, ADN_RESTRITA};
+use super::base::VERSAO_NT009;
 use super::base::{casa_id_dps, so_alnum, ErroNfse};
-use super::dps::{montar, Dps};
+use super::dps::{montar, Dps, LEIAUTES, LEIAUTE_AUTO, LEIAUTE_NT009};
 use super::eventos::{self, Pedido};
 use super::leitura::{compactar, descompactar, ler_evento, ler_nfse, mensagens, Mensagem, Nfse};
 use crate::assinatura::cert_a1::Certificado;
@@ -28,6 +29,11 @@ use crate::assinatura::xmldsig::{self, Algoritmo};
 
 pub const SEFIN_PRODUCAO: &str = "https://sefin.nfse.gov.br/sefinnacional";
 pub const SEFIN_RESTRITA: &str = "https://sefin.producaorestrita.nfse.gov.br/SefinNacional";
+/// Sefin Nacional de producao no leiaute 1.02 (NT 009, Releases 1 a 3): o "Ambiente 2" da pagina "Documentacao Atual
+/// (Producao)", publicada em 08/12/2026, que corre em paralelo aos endpoints 1.01 ([`SEFIN_PRODUCAO`]); OpenAPI
+/// `basePath /v2/`, com as mesmas rotas (<https://sefin.nfse.gov.br/v2/docs/index>). A Producao Restrita tem um endereco
+/// so', que recebe so' o 1.02 desde 08/12/2026. O ADN do contribuinte e' o mesmo nos dois leiautes.
+pub const SEFIN_PRODUCAO_102: &str = "https://sefin.nfse.gov.br/v2";
 /// Servico parado / LCR do certificado inacessivel: nao e' da nota, reenviar o mesmo XML depois resolve.
 /// E1206 = Anexo I v1.01, aba RN_RECEPCAO_DPS. E1217 ("paralisado para manutencao") nao consta da aba conferida: e'
 /// tratado como transitorio por prudencia (reenviar o mesmo XML e' sempre seguro).
@@ -238,6 +244,11 @@ pub struct ClienteNfse<T: Transporte> {
     /// Algoritmo da assinatura da DPS e dos eventos. Padrao: SHA-256; troque o campo para usar SHA-1.
     pub algoritmo: Algoritmo,
     pub ver_aplic: String,
+    /// Leiaute dos documentos deste cliente em producao: `auto` (o padrao) = 1.01, nos endpoints em uso; `nt009` =
+    /// 1.02, na Sefin [`SEFIN_PRODUCAO_102`]. Troque por [`ClienteNfse::no_leiaute`]. Na Producao Restrita nao muda nada.
+    pub leiaute: String,
+    /// `true` quando a base da Sefin veio de fora (simulador): `no_leiaute` nao a troca.
+    sefin_proprio: bool,
     transporte: T,
 }
 
@@ -281,8 +292,44 @@ impl<T: Transporte> ClienteNfse<T> {
             relogio: Utc::now,
             algoritmo: Algoritmo::default(),
             ver_aplic: "rustnf".into(),
+            leiaute: LEIAUTE_AUTO.into(),
+            sefin_proprio: sefin.is_some(),
             transporte,
         })
+    }
+
+    /// Escolhe o leiaute dos documentos em producao: `nt009` passa a Sefin a [`SEFIN_PRODUCAO_102`] (salvo base passada
+    /// em `sefin`), a DPS em `auto` a sair no 1.02 e os eventos tambem; `auto` ou `producao` = 1.01 (o padrao). Uma
+    /// nota segue no leiaute em que foi emitida: consulta e evento de nota 1.01 por cliente 1.01, de nota 1.02 por
+    /// cliente 1.02. Na Producao Restrita so' guarda o nome (ela recebe so' o 1.02).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNfse`] com leiaute desconhecido.
+    pub fn no_leiaute(mut self, leiaute: &str) -> Result<Self, ErroNfse> {
+        let l = leiaute.trim();
+        if !LEIAUTES.contains(&l) {
+            return Err(ErroNfse::novo(
+                "leiaute",
+                format!("leiaute desconhecido: {l} (use {})", LEIAUTES.join(", ")),
+            ));
+        }
+        let nt009 = l == LEIAUTE_NT009;
+        self.leiaute = if nt009 { LEIAUTE_NT009 } else { LEIAUTE_AUTO }.into();
+        if self.ambiente == 1 && !self.sefin_proprio {
+            self.sefin = if nt009 {
+                SEFIN_PRODUCAO_102
+            } else {
+                SEFIN_PRODUCAO
+            }
+            .into();
+        }
+        Ok(self)
+    }
+
+    /// Em producao, o leiaute 1.02 so' vai aos endpoints 1.02, e o 1.01 aos em uso.
+    fn producao_102(&self) -> bool {
+        self.ambiente == 1 && self.leiaute == LEIAUTE_NT009
     }
 
     /// Sobrepoe a base do ADN (simulador local). Passa pelo mesmo conferidor da base da Sefin: `https`, ou `http` so' no
@@ -332,11 +379,14 @@ impl<T: Transporte> ClienteNfse<T> {
         if d.ver_aplic == "rustnf" {
             d.ver_aplic = self.ver_aplic.clone();
         }
+        if self.producao_102() && d.leiaute.trim() == LEIAUTE_AUTO {
+            d.leiaute = LEIAUTE_NT009.into();
+        }
         self.preparar_xml(&montar(&d)?)
     }
 
     pub fn preparar_xml(&self, xml: &str) -> Result<(String, String), ErroNfse> {
-        let (id, amb, assinado) = {
+        let (id, amb, assinado, versao) = {
             let doc = xmldsig::ler(xml).map_err(|e| ErroNfse::novo("", e.0))?;
             let inf = xmldsig::achar(&doc, "infDPS")
                 .filter(|n| n.attribute("Id").is_some())
@@ -350,12 +400,32 @@ impl<T: Transporte> ClienteNfse<T> {
             let assinado = doc
                 .descendants()
                 .any(|n| n.tag_name().name() == "Signature");
-            (inf.attribute("Id").unwrap_or("").to_string(), amb, assinado)
+            let versao = doc
+                .root_element()
+                .attribute("versao")
+                .unwrap_or("")
+                .to_string();
+            (
+                inf.attribute("Id").unwrap_or("").to_string(),
+                amb,
+                assinado,
+                versao,
+            )
         };
         if amb != self.ambiente.to_string() {
             return Err(ErroNfse::novo(
                 "infDPS/tpAmb",
                 "a DPS e' de outro ambiente que o deste cliente (E0006)",
+            ));
+        }
+        if self.ambiente == 1 && (versao == VERSAO_NT009) != self.producao_102() {
+            return Err(ErroNfse::novo(
+                "DPS/@versao",
+                if self.producao_102() {
+                    "a DPS e' do leiaute 1.01 e este cliente usa os endpoints 1.02 de producao: monte a DPS no leiaute nt009 (ou use o leiaute auto)"
+                } else {
+                    "a DPS e' do leiaute 1.02 e este cliente usa os endpoints 1.01 de producao: escolha o leiaute nt009 no cliente (sefin.leiaute) ou monte a DPS no leiaute producao"
+                },
             ));
         }
         let xml = if assinado {
@@ -668,6 +738,22 @@ impl<T: Transporte> ClienteNfse<T> {
 
     /// Assina o pedRegEvento e manda em `POST /nfse/{chave}/eventos`; sem resposta, consulta o evento antes.
     pub async fn registrar_evento(&self, pedido: &Pedido) -> Resultado {
+        if self.ambiente == 1 {
+            let v102 = pedido.xml.contains(&format!("versao=\"{VERSAO_NT009}\""));
+            if v102 != self.producao_102() {
+                let mut r = Resultado::novo(
+                    Status::Erro,
+                    if self.producao_102() {
+                        "o pedido de evento e' do leiaute 1.01 e este cliente usa os endpoints 1.02 de producao"
+                    } else {
+                        "o pedido de evento e' do leiaute 1.02 e este cliente usa os endpoints 1.01 de producao"
+                    }
+                    .to_string(),
+                );
+                r.chave = pedido.chave.clone();
+                return r;
+            }
+        }
         let xml = match xmldsig::assinar(
             &pedido.xml,
             &self.certificado.chave,
@@ -809,6 +895,7 @@ impl<T: Transporte> ClienteNfse<T> {
             justificativa,
             ambiente: self.ambiente,
             ver_aplic: &self.ver_aplic,
+            leiaute: &self.leiaute,
             ..Default::default()
         }) {
             Ok(p) => self.registrar_evento(&p).await,

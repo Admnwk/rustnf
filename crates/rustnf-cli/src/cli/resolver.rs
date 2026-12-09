@@ -95,6 +95,7 @@ pub(super) fn emissor(
         ambiente,
         assinatura(e, sefin.assinatura),
         tempo_sefin(e),
+        &e.config.sefin.leiaute,
     )
 }
 

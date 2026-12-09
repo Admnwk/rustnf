@@ -2,6 +2,19 @@
 
 ## 0.19.0 - 2026-12-08
 
+* **NFS-e: produção no leiaute 1.02, por escolha.** A Sefin Nacional publicou em 08/12/2026 os endpoints de produção do
+  leiaute 1.02 (`https://sefin.nfse.gov.br/v2`, com as mesmas rotas), que correm junto com os atuais (1.01, NT 004).
+  * `[sefin] leiaute = "nt009"` no `rustnf.toml` leva a produção ao 1.02: a DPS em `auto`, o pedido de evento e as
+    consultas vão aos endpoints novos. O padrão (`auto`) segue no 1.01, como antes. Uma nota segue no leiaute em que foi
+    emitida: consulte e cancele a nota 1.01 com o padrão, e a 1.02 com `nt009`.
+  * Em produção, a DPS ou o pedido de evento da versão do outro endpoint é recusado antes do envio, com a mensagem de
+    qual leiaute usar.
+  * O ADN do contribuinte (NFS-e recebidas) não muda de endereço.
+  * Biblioteca: `ClienteNfse::no_leiaute`, o campo `ClienteNfse::leiaute`, a constante `sefin::SEFIN_PRODUCAO_102` e o
+    campo `eventos::DadosEvento::leiaute` (quem monta `DadosEvento` campo a campo, sem `..Default::default()`, precisa
+    acrescentá-lo). Na aplicação, `certificado::cliente` e `certificado::emissor` recebem o leiaute.
+* **NFS-e: E0927.** No condomínio (99.05), sem o imóvel e com um `cIndOp` que não é de operação com imóvel, a DPS é
+  recusada com a E0927 (Anexo I 1.02). Com o `cIndOp` do condomínio (020201, Anexo VIII v1.02.00), a E0932 cobra o imóvel antes.
 * **NFS-e: leiaute 1.02 da NT 009 (Releases 1 a 3) na produção restrita.** Desde 08/12/2026 a produção restrita só recebe
   `versao="1.02"`. O leiaute `nt009` (o que o `auto` usa na produção restrita) passa a seguir o esquema de 08/12/2026:
   * a DPS e o pedido de evento da produção restrita saem com `versao="1.02"`; em produção nada muda (1.01, NT 004);

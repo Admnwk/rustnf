@@ -58,6 +58,7 @@ pub(super) fn emissor(
     ambiente: Ambiente,
     algoritmo: Algoritmo,
     tempo_limite: Duration,
+    leiaute: &str,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     certificado::emissor(
         &arquivo(pfx)?,
@@ -65,6 +66,7 @@ pub(super) fn emissor(
         ambiente.codigo(),
         algoritmo,
         tempo_limite,
+        leiaute,
     )
 }
 
