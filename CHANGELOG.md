@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.19.0 - 2026-12-08
 
 * **NFS-e: leiaute 1.02 da NT 009 (Releases 1 a 3) na produção restrita.** Desde 08/12/2026 a produção restrita só recebe
   `versao="1.02"`. O leiaute `nt009` (o que o `auto` usa na produção restrita) passa a seguir o esquema de 08/12/2026:
