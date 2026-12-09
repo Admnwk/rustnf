@@ -110,6 +110,14 @@ fn chave_com_cnpj_alfanumerico_ate_a_12a_posicao() {
 }
 
 fn evento(chave: &str, ambiente: u8) -> Result<eventos::Pedido, rustnf::nfse::ErroNfse> {
+    evento_no(chave, ambiente, "auto")
+}
+
+fn evento_no(
+    chave: &str,
+    ambiente: u8,
+    leiaute: &str,
+) -> Result<eventos::Pedido, rustnf::nfse::ErroNfse> {
     eventos::montar(&eventos::DadosEvento {
         tipo: "101101",
         chave,
@@ -119,6 +127,7 @@ fn evento(chave: &str, ambiente: u8) -> Result<eventos::Pedido, rustnf::nfse::Er
         ambiente,
         dh_evento: Some("2026-12-08T10:00:00-03:00"),
         ver_aplic: "rustnf",
+        leiaute,
     })
 }
 
@@ -254,6 +263,21 @@ fn e0456_desconto_da_dps_sem_gdesconto() {
     passa(e);
 }
 
+#[test]
+fn e0927_imovel_obrigatorio_no_99_05() {
+    // cIndOp que nao e' de operacao com imovel e sem o imovel: E0927 (Anexo I v1.02, linha 624)
+    let mut e = cond();
+    e["ibscbs"]["cind_op"] = json!("100301");
+    e["ibscbs"]["imovel"] = Value::Null;
+    recusa(e, "infDPS/IBSCBS/imovel", "E0927");
+    // com o cIndOp do condominio (020201, operacao com imovel) e sem o imovel, a E0932 cobra antes
+    let mut e = cond();
+    e["ibscbs"]["imovel"] = Value::Null;
+    recusa(e, "infDPS/IBSCBS/imovel", "E0932");
+    // contraprova: o caso-base (020201 com o imovel) passa
+    passa(cond());
+}
+
 // -- tpOper (E0903/E0904) -----------------------------------------------------------------------------------------
 
 fn com_item(leiaute: &str, ctribnac: &str, tp_oper: Option<u8>) -> Value {
@@ -302,4 +326,44 @@ fn le_o_representante_do_emitente() {
     let n = rustnf::nfse::ler_nfse(&nfse_com("")).unwrap();
     assert_eq!(n.representante_indicador, "");
     assert_eq!(n.representante_documento, "");
+}
+
+// -- mensagem da chave: o erro de verdade, nao sempre o DV ----------------------------------------------------------
+
+/// `ch` com o AAMM trocado por `aamm` e o DV refeito (a chave segue com DV certo).
+fn com_aamm(ch: &str, aamm: &str) -> String {
+    let base = format!("{}{aamm}{}", &ch[..36], &ch[40..49]);
+    format!("{base}{}", dv(&base))
+}
+
+#[test]
+fn chave_do_evento_diz_o_erro_de_verdade() {
+    let boa = chave_102("11222333000181", "0000");
+    let mes = com_aamm(&boa, "2613");
+    let e = eventos::chave_do_evento(&mes).unwrap_err();
+    assert!(e.mensagem.contains("mes (AAMM)"), "{e}");
+    assert!(!e.mensagem.contains("digito"), "{e}");
+    // contraprova: DV errado segue dizendo DV
+    let mut dv_errado = boa.clone();
+    let u = dv_errado.pop().unwrap();
+    dv_errado.push(if u == '0' { '1' } else { '0' });
+    let e = eventos::chave_do_evento(&dv_errado).unwrap_err();
+    assert!(e.mensagem.contains("digito verificador"), "{e}");
+}
+
+#[test]
+fn chave_substituida_diz_o_erro_de_verdade() {
+    let mut e = entrada("dps", "completa");
+    e["leiaute"] = json!("producao");
+    let ch = e["substituicao"]["chave"].as_str().unwrap().to_string();
+    e["substituicao"]["chave"] = json!(com_aamm(&ch, "2613"));
+    recusa(e, "infDPS/subst/chSubstda", "mes (AAMM)");
+    // contraprova: DV errado segue dizendo DV
+    let mut e = entrada("dps", "completa");
+    e["leiaute"] = json!("producao");
+    let mut errada = ch.clone();
+    let u = errada.pop().unwrap();
+    errada.push(if u == '0' { '1' } else { '0' });
+    e["substituicao"]["chave"] = json!(errada);
+    recusa(e, "infDPS/subst/chSubstda", "digito verificador");
 }

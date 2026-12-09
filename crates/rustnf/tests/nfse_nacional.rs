@@ -214,6 +214,7 @@ fn contrato_eventos() {
             ambiente: c["ambiente"].as_u64().unwrap() as u8,
             dh_evento: Some(&dh),
             ver_aplic: "rustnf",
+            leiaute: "auto",
         });
         match c.get("erro") {
             None => {

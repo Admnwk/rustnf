@@ -119,6 +119,9 @@ pub struct Sefin {
     pub folga_relogio_s: u32,
     /// Algoritmo da assinatura da DPS e dos eventos: `sha256` (padrao) ou `sha1`.
     pub assinatura: String,
+    /// Leiaute da NFS-e em producao: `auto` (padrao: 1.01, NT 004, nos endpoints em uso) ou `nt009` (1.02, NT 009, nos
+    /// endpoints novos da Sefin Nacional). Na producao restrita nao muda nada: ela recebe so' o 1.02.
+    pub leiaute: String,
 }
 
 impl Sefin {
@@ -138,6 +141,7 @@ impl Default for Sefin {
             tempo_limite_s: 60,
             folga_relogio_s: 60,
             assinatura: Algoritmo::default().nome().into(),
+            leiaute: rustnf::nfse::dps::LEIAUTE_AUTO.into(),
         }
     }
 }

@@ -260,6 +260,7 @@ async fn sefin_testar(a: &ArgTestar, config: Option<&Path>, cofre: &dyn Cofre) -
         ambiente.codigo(),
         resolver::assinatura(&efetiva, a.sefin.assinatura),
         resolver::tempo_sefin(&efetiva),
+        &efetiva.config.sefin.leiaute,
     )?;
     let v = testar_conexao(&cliente).await?;
     if a.json {

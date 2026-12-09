@@ -219,6 +219,8 @@ pub struct Preparo {
     pub algoritmo: Algoritmo,
     /// Tempo limite da chamada.
     pub tempo_limite: Duration,
+    /// O `[sefin].leiaute` (`auto` ou `nt009`).
+    pub leiaute: String,
 }
 
 /// Futuro do teste de conexao.
@@ -268,6 +270,7 @@ impl Conexao for ConexaoReal {
                 preparo.ambiente,
                 preparo.algoritmo,
                 preparo.tempo_limite,
+                &preparo.leiaute,
             ) {
                 Ok(cliente) => cliente.testar().await,
                 Err(e) => (false, frase(&e.to_string())),
@@ -290,6 +293,7 @@ impl Preparo {
             ambiente,
             algoritmo,
             tempo_limite,
+            leiaute: rustnf::nfse::dps::LEIAUTE_AUTO.into(),
         }
     }
 
@@ -628,12 +632,14 @@ impl Servicos {
         digitada: Option<&Segredo>,
     ) -> Result<Preparo, ErroTela> {
         let c = self.abrir(config, digitada)?;
-        Ok(Preparo::novo(
+        let mut p = Preparo::novo(
             c,
             Ambiente::de_config(&config.sefin.ambiente).codigo(),
             config.sefin.algoritmo(),
             Duration::from_secs(config.sefin.tempo_limite_s),
-        ))
+        );
+        p.leiaute = config.sefin.leiaute.clone();
+        Ok(p)
     }
 }
 

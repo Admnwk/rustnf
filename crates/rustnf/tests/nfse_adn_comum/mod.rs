@@ -120,6 +120,7 @@ pub fn evento_cancelamento() -> String {
         ambiente: 2,
         dh_evento: Some(&dh),
         ver_aplic: "rustnf",
+        leiaute: "auto",
     })
     .unwrap();
     let interno = p.xml.split_once("?>").map_or(p.xml.as_str(), |x| x.1);

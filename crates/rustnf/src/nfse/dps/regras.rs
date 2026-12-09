@@ -164,6 +164,14 @@ pub(super) fn regras_ibscbs(g: &IbsCbs, ctribnac: &str, competencia: &str, nt009
             ),
         )?;
     }
+    // Anexo I v1.02, linha 624, depois das 621-623: no condominio o cIndOp e' o 020201 (Anexo VIII v1.02.00, tabela
+    // geral, linha 1612), operacao com imovel, entao a E0932 ja' cobra o imovel; a E0927 so' aparece com outro cIndOp
+    regra(
+        nt009 && ct.get(..4) == Some("9905") && !tem_imovel,
+        "E0927",
+        &ci,
+        "na atividade de condominio (cTribNac 99.05) informe o imovel",
+    )?;
     Ok(())
 }
 
@@ -606,8 +614,7 @@ pub(super) fn regras_nt009(dps: &Dps) -> R<()> {
 
 /// Grupo `condominios` (TCRTCInfoCondominios) e o imovel no cTribNac 99.05: regras do Anexo I PRODREST v1.02 de
 /// 08/12/2026 (`anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-02-20261208.xlsx`, linhas 451, 455, 457, 649-666).
-/// O E0927 (linha 621: imovel obrigatorio no 99.05) nao e' conferido aqui: o mesmo Anexo proibe o imovel com cIndOp
-/// fora das operacoes com imovel (E0928, linha 620), e o condominio usa outro cIndOp. A Sefin decide.
+/// O E0927 (imovel obrigatorio no 99.05) fica com as regras do imovel em `regras_ibscbs`.
 fn regras_condominio(dps: &Dps, ct: &str) -> R<()> {
     let v = &dps.valores;
     let Some(g) = dps.ibscbs.as_ref() else {
@@ -926,12 +933,14 @@ pub(super) fn regras_cruzadas(dps: &Dps, ident: &str, dh_emi: &str) -> R<()> {
             "infDPS/subst/chSubstda",
             "a nota substituida tem de ser do mesmo municipio e da mesma inscricao desta DPS",
         )?;
-        regra(
-            chave_dfe::conferir(&ch).is_err(),
-            "E0042",
-            "infDPS/subst/chSubstda",
-            "digito verificador da chave substituida nao confere",
-        )?;
+        if let Err(e) = chave_dfe::conferir(&ch) {
+            regra(
+                true,
+                "E0042",
+                "infDPS/subst/chSubstda",
+                &format!("chave substituida: {e}"),
+            )?;
+        }
     }
     Ok(())
 }

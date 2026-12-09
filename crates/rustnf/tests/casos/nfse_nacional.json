@@ -3021,7 +3021,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -3076,10 +3076,18 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
-   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990501</cTribNac><cNBS>123456789</cNBS><xDescServ>Taxa condominial</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><vDescCondIncond><vDescIncond>25.00</vDescIncond></vDescCondIncond><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>100301</cIndOp><condominios><dVencOrig>2026-10-10</dVencOrig><gCobranca><tpCobranca>01</tpCobranca><vCobranca>800.00</vCobranca><gDetCobranca><tpDetCobranca>001</tpDetCobranca><vDetCobranca>700.00</vDetCobranca></gDetCobranca><gDetCobranca><tpDetCobranca>018</tpDetCobranca><vDetCobranca>100.00</vDetCobranca></gDetCobranca></gCobranca><gCobranca><tpCobranca>02</tpCobranca><vCobranca>150.50</vCobranca><gDetCobranca><tpDetCobranca>008</tpDetCobranca><vDetCobranca>150.50</vDetCobranca></gDetCobranca></gCobranca><gCobranca><tpCobranca>99</tpCobranca><xTpCobranca>Rateio de obra</xTpCobranca><vCobranca>49.50</vCobranca><gDetCobranca><tpDetCobranca>999</tpDetCobranca><xTpDetCobranca>Cobertura</xTpDetCobranca><vDetCobranca>49.50</vDetCobranca></gDetCobranca></gCobranca><gDesconto><tpDesconto>1</tpDesconto><xTpDesconto>Pontualidade</xTpDesconto><vDesconto>20.00</vDesconto></gDesconto><gDesconto><tpDesconto>1</tpDesconto><xTpDesconto>Abono</xTpDesconto><vDesconto>5.00</vDesconto></gDesconto></condominios><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990501</cTribNac><cNBS>123456789</cNBS><xDescServ>Taxa condominial</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><vDescCondIncond><vDescIncond>25.00</vDescIncond></vDescCondIncond><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>020201</cIndOp><imovel><cMun>3550308</cMun><gUnidImob><cCIB>12345678</cCIB></gUnidImob></imovel><condominios><dVencOrig>2026-10-10</dVencOrig><gCobranca><tpCobranca>01</tpCobranca><vCobranca>800.00</vCobranca><gDetCobranca><tpDetCobranca>001</tpDetCobranca><vDetCobranca>700.00</vDetCobranca></gDetCobranca><gDetCobranca><tpDetCobranca>018</tpDetCobranca><vDetCobranca>100.00</vDetCobranca></gDetCobranca></gCobranca><gCobranca><tpCobranca>02</tpCobranca><vCobranca>150.50</vCobranca><gDetCobranca><tpDetCobranca>008</tpDetCobranca><vDetCobranca>150.50</vDetCobranca></gDetCobranca></gCobranca><gCobranca><tpCobranca>99</tpCobranca><xTpCobranca>Rateio de obra</xTpCobranca><vCobranca>49.50</vCobranca><gDetCobranca><tpDetCobranca>999</tpDetCobranca><xTpDetCobranca>Cobertura</xTpDetCobranca><vDetCobranca>49.50</vDetCobranca></gDetCobranca></gCobranca><gDesconto><tpDesconto>1</tpDesconto><xTpDesconto>Pontualidade</xTpDesconto><vDesconto>20.00</vDesconto></gDesconto><gDesconto><tpDesconto>1</tpDesconto><xTpDesconto>Abono</xTpDesconto><vDesconto>5.00</vDesconto></gDesconto></condominios><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
   },
   {
    "nome": "condominio_minimo",
@@ -3113,7 +3121,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -3125,10 +3133,18 @@
        }
       ],
       "descontos": []
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
-   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990501</cTribNac><cNBS>123456789</cNBS><xDescServ>Taxa condominial</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>100301</cIndOp><condominios><dVencOrig>2026-10-10</dVencOrig><gCobranca><tpCobranca>05</tpCobranca><vCobranca>1000.00</vCobranca></gCobranca></condominios><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>990501</cTribNac><cNBS>123456789</cNBS><xDescServ>Taxa condominial</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>6.00</pTotTribSN></totTrib></trib></valores><IBSCBS><cIndOp>020201</cIndOp><imovel><cMun>3550308</cMun><gUnidImob><cCIB>12345678</cCIB></gUnidImob></imovel><condominios><dVencOrig>2026-10-10</dVencOrig><gCobranca><tpCobranca>05</tpCobranca><vCobranca>1000.00</vCobranca></gCobranca></condominios><valores><trib><CST>000</CST><cClassTrib>000001</cClassTrib></trib></valores></IBSCBS></infDPS></DPS>"
   }
  ],
  "dps_nt009_erro": [
@@ -5226,7 +5242,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5242,6 +5258,14 @@
         "tipo": "1",
         "valor": "5",
         "descricao": "Abono"
+       }
+      ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
        }
       ]
      }
@@ -5283,7 +5307,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5386,6 +5410,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -5425,7 +5457,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5525,6 +5557,14 @@
         "descricao": "x"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -5564,7 +5604,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5695,6 +5735,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -5734,7 +5782,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5789,6 +5837,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -5828,7 +5884,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5883,6 +5939,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -5922,7 +5986,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -5977,6 +6041,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6016,7 +6088,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6071,6 +6143,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6110,7 +6190,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6165,6 +6245,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6204,7 +6292,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6260,6 +6348,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6299,7 +6395,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6355,6 +6451,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6394,7 +6498,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6449,6 +6553,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6488,7 +6600,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6541,6 +6653,14 @@
         "tipo": "1",
         "valor": "5",
         "descricao": "Abono"
+       }
+      ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
        }
       ]
      }
@@ -6582,7 +6702,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6637,6 +6757,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6676,7 +6804,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6736,6 +6864,14 @@
         "descricao": "Acordo"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6775,7 +6911,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6830,6 +6966,14 @@
         "descricao": "Abono"
        }
       ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
+       }
+      ]
      }
     }
    },
@@ -6869,7 +7013,7 @@
     "leiaute": "nt009",
     "ctribnac_estrito": false,
     "ibscbs": {
-     "cind_op": "100301",
+     "cind_op": "020201",
      "cst": "000",
      "cclass_trib": "000001",
      "condominio": {
@@ -6922,6 +7066,14 @@
         "tipo": "1",
         "valor": "5",
         "descricao": "Abono"
+       }
+      ]
+     },
+     "imovel": {
+      "cmun": "3550308",
+      "unidades": [
+       {
+        "cib": "12345678"
        }
       ]
      }
