@@ -9,7 +9,7 @@
 use std::io::Read;
 
 use flate2::read::ZlibDecoder;
-use rustnf::danfce::{self, ErroDanfce, Largura, Opcoes};
+use rustnf::danfce::{self, ErroDanfce, Largura, Opcoes, TITULO_TRIBUTOS_INFORMATIVOS};
 use serde_json::{to_value, Value};
 
 fn casos() -> Value {
@@ -47,7 +47,7 @@ fn xml(c: &Value) -> &[u8] {
 fn o_conteudo_de_cada_caso_confere_com_o_manual() {
     let c = casos();
     let todos = c["casos"].as_array().unwrap();
-    assert_eq!(todos.len(), 12);
+    assert_eq!(todos.len(), 14);
     for x in todos {
         let nome = x["nome"].as_str().unwrap();
         let d =
@@ -119,14 +119,80 @@ fn a_recusa_e_tipada() {
     );
 }
 
+/// Manual 6.1, 3.1.3: o "Valor a Pagar" sai sempre e e' o `vNFTot` quando o XML o traz, senao o `vNF`.
 #[test]
-fn o_cupom_so_mostra_valor_a_pagar_com_acrescimo_ou_desconto() {
+fn o_valor_a_pagar_sai_sempre_e_e_o_vnftot_quando_ha() {
     let c = casos();
     for x in c["casos"].as_array().unwrap() {
+        let nome = x["nome"].as_str().unwrap();
         let d = danfce::dados(xml(x), &opcoes(&x["opcoes"])).unwrap();
-        let ajustes = d.totais.acrescimos.is_some() || d.totais.desconto.is_some();
-        assert_eq!(d.totais.valor_a_pagar.is_some(), ajustes, "{}", x["nome"]);
+        let s = x["xml"].as_str().unwrap();
+        let tag = if s.contains("<vNFTot>") {
+            "vNFTot"
+        } else {
+            "vNF"
+        };
+        let bruto = s
+            .split(&format!("<{tag}>"))
+            .nth(1)
+            .and_then(|r| r.split('<').next())
+            .unwrap();
+        assert_eq!(d.totais.valor_a_pagar, bruto.replace('.', ","), "{nome}");
+        assert!(
+            danfce::escpos(xml(x), &opcoes(&x["opcoes"]))
+                .unwrap()
+                .windows(16)
+                .any(|w| w == b"Valor a Pagar R$"),
+            "{nome}: escpos"
+        );
     }
+}
+
+/// Manual 6.1, figura E: o bloco sai so' com o grupo de totais da reforma no XML, logo depois das formas de pagamento
+/// e do troco e antes da consulta pela chave; cada linha e' um campo que o XML traz (o retido anteriormente, nao).
+#[test]
+fn o_bloco_de_tributos_informativos_sai_so_com_o_grupo_da_reforma_e_no_lugar_do_manual() {
+    let c = casos();
+    for x in c["casos"].as_array().unwrap() {
+        let nome = x["nome"].as_str().unwrap();
+        let s = x["xml"].as_str().unwrap();
+        let op = opcoes(&x["opcoes"]);
+        let d = danfce::dados(xml(x), &op).unwrap();
+        let tem_grupo = s.contains("<IBSCBSTot>") || s.contains("<ISTot>");
+        assert_eq!(!d.tributos_informativos.is_empty(), tem_grupo, "{nome}");
+        assert!(
+            d.tributos_informativos
+                .iter()
+                .all(|t| !t.rotulo.contains("Ret.") && t.valor.starts_with("R$ ")),
+            "{nome}"
+        );
+        let texto = decodificar_latin(&danfce::escpos(xml(x), &op).unwrap());
+        let pos = |t: &str| texto.find(t);
+        match pos(TITULO_TRIBUTOS_INFORMATIVOS) {
+            None => assert!(!tem_grupo, "{nome}: bloco ausente"),
+            Some(b) => {
+                let pagamento = pos("FORMA PAGAMENTO").unwrap();
+                let consulta = pos("Consulte pela Chave de Acesso").unwrap();
+                assert!(pagamento < b && b < consulta, "{nome}: ordem");
+                if let Some(t) = pos("Troco R$") {
+                    assert!(t < b, "{nome}: depois do troco");
+                }
+            }
+        }
+    }
+}
+
+/// O texto do ESC/POS com os comandos trocados por espaco (so' para achar a ordem das divisoes).
+fn decodificar_latin(b: &[u8]) -> String {
+    b.iter()
+        .map(|&c| {
+            if c.is_ascii_graphic() || c == b' ' {
+                c as char
+            } else {
+                ' '
+            }
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------- PDF

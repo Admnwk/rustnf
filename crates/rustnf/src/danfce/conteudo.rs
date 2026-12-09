@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Da NFC-e lida para o conteudo do DANFC-e, divisao por divisao (Manual do DANFE NFC-e e QR Code 6.0, item 3.1).
+//! Da NFC-e lida para o conteudo do DANFC-e, divisao por divisao (Manual do DANFE NFC-e e QR Code 6.1, item 3.1).
 //! Nada aqui imprime: o texto sai formatado e o PDF e o ESC/POS so' o dispõem no papel.
 
 use super::modelo::{
     Cabecalho, Consulta, Consumidor, Danfce, Destaque, Identificacao, LinhaItem, Pagamento,
-    SituacaoCupom, Totais, CANCELADA, CONTINGENCIA, HOMOLOGACAO, PENDENTE, TITULO, VIA_CONSUMIDOR,
-    VIA_ESTABELECIMENTO,
+    SituacaoCupom, Totais, TributoInformativo, CANCELADA, CONTINGENCIA, HOMOLOGACAO, PENDENTE,
+    TITULO, VIA_CONSUMIDOR, VIA_ESTABELECIMENTO,
 };
 use super::{ErroDanfce, Opcoes};
 use crate::chave_dfe;
@@ -101,9 +101,9 @@ fn itens(nfe: &Nfe) -> Vec<LinhaItem> {
         .collect()
 }
 
-/// Divisao III (Manual, 3.1.3): "Valor Total" e' a soma dos itens; acrescimos e desconto so' se existem; "Valor a Pagar"
-/// (`vNF`) so' com acrescimo ou desconto. Se o `vNF` nao fecha com soma, acrescimos e desconto (desoneracao do ICMS
-/// abatida no total), o "Valor a Pagar" tambem sai: o cupom nunca mostra contas que nao fecham.
+/// Divisao III (Manual 6.1, 3.1.3): "Valor Total" e' a soma dos itens; acrescimos e desconto so' se existem; "Valor a
+/// Pagar" sai sempre e e' o valor cobrado: o `vNFTot` quando o XML o traz (o `vNF` mais o IBS, a CBS e o IS "por
+/// fora"), senao o `vNF`.
 fn totais(nfe: &Nfe) -> Totais {
     let t = &nfe.total;
     let soma: Decimal = nfe.itens.iter().filter_map(|i| i.valor_produto).sum();
@@ -114,16 +114,45 @@ fn totais(nfe: &Nfe) -> Totais {
     };
     let acrescimos = t.v("vFrete").mais(t.v("vSeg")).mais(t.v("vOutro"));
     let desconto = t.v("vDesc");
-    let a_pagar = t.v("vNF");
-    let fecha = valor.mais(acrescimos).menos(desconto) == a_pagar;
-    let mostra = positivo(acrescimos) || positivo(desconto) || (!fecha && t.icms_tot.is_some());
+    let a_pagar = t.valor_total_com_tributos.unwrap_or_else(|| t.v("vNF"));
     Totais {
         quantidade_itens: nfe.itens.len().to_string(),
         valor_total: brl(Some(valor), 2),
         acrescimos: positivo(acrescimos).then(|| brl(Some(acrescimos), 2)),
         desconto: positivo(desconto).then(|| brl(Some(desconto), 2)),
-        valor_a_pagar: mostra.then(|| brl(Some(a_pagar), 2)),
+        valor_a_pagar: brl(Some(a_pagar), 2),
     }
+}
+
+/// Bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (Manual 6.1, 3.1.3, figura E): os totais de IBS, CBS e IS da operacao,
+/// inclusive os da tributacao monofasica, como vieram no XML (`IBSCBSTot` e `ISTot`). Cada linha sai so' se o campo
+/// esta no XML: o Manual deixa omitir o tributo sem valor informado e proibe valor estimado ou de tributo que o XML
+/// nao traz. O `vIBSMonoRet` e o `vCBSMonoRet` (retidos em operacao anterior) nao sao tributo desta operacao e ficam de
+/// fora; o ICMS, que a figura E mostra, nao e' pedido pelo texto e tambem fica.
+fn tributos_informativos(nfe: &Nfe) -> Vec<TributoInformativo> {
+    let t = &nfe.total;
+    let ibscbs = t.ibscbs_tot.as_ref();
+    let is = t.is_tot.as_ref();
+    let campos = [
+        ("CBS", ibscbs, "gCBS/vCBS"),
+        ("IBSUF", ibscbs, "gIBS/gIBSUF/vIBSUF"),
+        ("IBSMun", ibscbs, "gIBS/gIBSMun/vIBSMun"),
+        ("IS", is, "vIS"),
+        ("CBS Monof.", ibscbs, "gMono/vCBSMono"),
+        ("IBS Monof.", ibscbs, "gMono/vIBSMono"),
+        ("CBS Monof. Retenção", ibscbs, "gMono/vCBSMonoReten"),
+        ("IBS Monof. Retenção", ibscbs, "gMono/vIBSMonoReten"),
+    ];
+    campos
+        .into_iter()
+        .filter_map(|(rotulo, g, tag)| {
+            let v = g.and_then(|g| g.valores.get(tag)).copied()?;
+            Some(TributoInformativo {
+                rotulo: rotulo.into(),
+                valor: format!("R$ {}", brl(Some(v), 2)),
+            })
+        })
+        .collect()
 }
 
 fn consumidor(nfe: &Nfe, op: &Opcoes) -> Consumidor {
@@ -255,6 +284,7 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
             })
             .collect(),
         troco: nfe.troco.filter(|t| positivo(*t)).map(|t| brl(Some(t), 2)),
+        tributos_informativos: tributos_informativos(nfe),
         consulta: Consulta {
             url: nfe.url_chave.trim().into(),
             chave: chave_dfe::formatar(&nfe.chave),

@@ -21,7 +21,7 @@ pub const HOMOLOGACAO: &str = "EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALO
 pub const CONTINGENCIA: &str = "EMITIDA EM CONTINGÊNCIA";
 /// Segunda linha do aviso da contingencia off-line (Manual, 3.1.8).
 pub const PENDENTE: &str = "Pendente de autorização";
-/// Marca da nota cancelada (o Manual 6.0 nao traz o leiaute da cancelada).
+/// Marca da nota cancelada (o Manual 6.1 nao traz o leiaute da cancelada).
 pub const CANCELADA: &str = "NFC-e CANCELADA";
 /// Via do consumidor, na contingencia (Manual, 3.1.8, figura 6).
 pub const VIA_CONSUMIDOR: &str = "Via consumidor";
@@ -29,6 +29,14 @@ pub const VIA_CONSUMIDOR: &str = "Via consumidor";
 pub const VIA_ESTABELECIMENTO: &str = "Via do Estabelecimento";
 /// Frase da Lei 12.741/2012 (Manual, 3.1.9.1).
 pub const TRIBUTOS: &str = "Tributos Totais Incidentes (Lei Federal 12.741/2012):";
+/// Titulo do bloco dos totais de IBS, CBS e IS, logo depois do "Valor a Pagar" e das formas de pagamento (Manual 6.1,
+/// 3.1.3, figura E).
+pub const TITULO_TRIBUTOS_INFORMATIVOS: &str = "TRIBUTOS MERAMENTE INFORMATIVOS";
+/// As duas linhas que fecham o bloco (Manual 6.1, figura E e exemplo 0A).
+pub const AVISO_TRIBUTOS_INFORMATIVOS: [&str; 2] = [
+    "Valores exibidos apenas para transparência tributária.",
+    "Não alteram o valor total da NF-e nem o valor a pagar.",
+];
 
 /// Rotulos da divisao II (Manual, 3.1.2, figura 2).
 pub const COLUNAS_ITENS: [&str; 6] = ["Código", "Descrição", "Qtde", "UN", "Vl Unit", "Vl Total"];
@@ -113,8 +121,17 @@ pub struct Totais {
     pub acrescimos: Option<String>,
     /// Desconto (so' se houver), sem sinal.
     pub desconto: Option<String>,
-    /// `vNF` (so' com acrescimo ou desconto).
-    pub valor_a_pagar: Option<String>,
+    /// O valor cobrado: o `vNFTot`, quando o XML o traz, senao o `vNF` (Manual 6.1, 3.1.3: sai sempre).
+    pub valor_a_pagar: String,
+}
+
+/// Divisao III: uma linha do bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (total de um tributo, como veio no XML).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct TributoInformativo {
+    /// `CBS`, `IBSUF`, `IBSMun`, `IS`, `CBS Monof.`...
+    pub rotulo: String,
+    /// O valor, com `R$`.
+    pub valor: String,
 }
 
 /// Divisao III: uma forma de pagamento.
@@ -187,6 +204,9 @@ pub struct Danfce {
     pub pagamentos: Vec<Pagamento>,
     /// Divisao III: troco.
     pub troco: Option<String>,
+    /// Divisao III: totais de IBS, CBS e IS do XML (vazio = a nota nao tem `IBSCBSTot` nem `ISTot`, e o bloco nao sai).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tributos_informativos: Vec<TributoInformativo>,
     /// Divisao IV.
     pub consulta: Consulta,
     /// Divisao V: o `qrCode` do XML.

@@ -110,8 +110,11 @@
 * Faces, parte 2: API HTTP (`/nfe/`) e MCP da NF-e (11 ferramentas), sobre as mesmas funções da aplicação e no mesmo servidor. Feita nesta frente, com transporte falso e um simulador local: nenhuma NF-e real foi emitida, consultada nem cancelada pela API ou pelo MCP, nenhum certificado A1 real foi usado e nenhuma SEFAZ real foi chamada. Falta um cliente MCP de terceiros ler as ferramentas.
 * Faces, parte 3: documentos recebidos e manifestação do destinatário na aplicação (pasta `nfe/recebidas` com o cursor de NSU), na linha de comando (`rustnf nfe recebidas`), na API HTTP e no MCP (4 ferramentas), sobre a distribuição de DF-e da biblioteca. Feita nesta frente, com transporte falso e um simulador local: nenhuma chamada ao Ambiente Nacional real e nenhum certificado A1 real. **Fica para depois:** interface de desktop dos recebidos, o DANFE de uma NF-e recebida pela linha de comando (`rustnf nfe danfe` lê o XML, mas não a pasta dos recebidos) e a leitura dos eventos de manifestação que a consulta da NF-e devolve para repor a situação de uma pasta nova.
 * DANFC-e (feature `danfce`): leitura do modelo 65, conteúdo por divisão do Manual, PDF de bobina (80 e 58 mm) e ESC/POS. Feito
-  nesta frente. **Fica para depois:** o logotipo do emitente no cupom, o valor de tributos por item, os acréscimos e descontos
-  por item (a critério da UF), a mensagem `xMsg` do retorno da autorização e perfis de impressora de fabricante.
+  nesta frente; no Manual 6.1 desde a próxima versão (bloco "TRIBUTOS MERAMENTE INFORMATIVOS" e "Valor a Pagar" pelo
+  `vNFTot`). **Fica para depois:** o logotipo do emitente no cupom, o valor de tributos por item (inclusive o IBS, a CBS e o IS
+  "meramente informativos" do item, facultativos no 6.1), o preço anunciado com os tributos no item (o 6.1 permite, até o
+  leiaute ter o campo), os acréscimos e descontos por item (a critério da UF), a mensagem `xMsg` do retorno da autorização e
+  perfis de impressora de fabricante.
 * NFC-e, faces: **feitas a aplicação (`rustnf-app`), a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`)**:
   `[nfce]`, CSC no cofre (que só se guarda pela linha de comando), pasta `nfce/` de numeração própria, emissão normal e off-line,
   retomada, pendentes e fechamento do caixa, cancelamento com aviso de prazo e DANFC-e como arquivo. Feitas com transporte falso

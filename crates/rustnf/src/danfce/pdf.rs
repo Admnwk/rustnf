@@ -13,9 +13,10 @@
 use serde_json::{json, Value};
 
 use super::modelo::{
-    Danfce, Destaque, CHAMADA_CONSULTA, COLUNAS_ITENS, ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO,
-    ROTULO_DESCONTO, ROTULO_FORMA_PAGAMENTO, ROTULO_PROTOCOLO, ROTULO_QTDE_ITENS, ROTULO_TROCO,
-    ROTULO_VALOR_A_PAGAR, ROTULO_VALOR_PAGO, ROTULO_VALOR_TOTAL, TRIBUTOS,
+    Danfce, Destaque, AVISO_TRIBUTOS_INFORMATIVOS, CHAMADA_CONSULTA, COLUNAS_ITENS,
+    ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO, ROTULO_DESCONTO, ROTULO_FORMA_PAGAMENTO,
+    ROTULO_PROTOCOLO, ROTULO_QTDE_ITENS, ROTULO_TROCO, ROTULO_VALOR_A_PAGAR, ROTULO_VALOR_PAGO,
+    ROTULO_VALOR_TOTAL, TITULO_TRIBUTOS_INFORMATIVOS, TRIBUTOS,
 };
 use super::{ErroDanfce, Largura};
 use crate::danfse::escritor::pdf_paginas_com_tamanho;
@@ -189,9 +190,7 @@ fn desenhar(d: &Danfce, largura: Largura, qr: &Value) -> (Vec<Value>, f64) {
     if let Some(v) = &t.desconto {
         p.par(ROTULO_DESCONTO, v, false);
     }
-    if let Some(v) = &t.valor_a_pagar {
-        p.par(ROTULO_VALOR_A_PAGAR, v, true);
-    }
+    p.par(ROTULO_VALOR_A_PAGAR, &t.valor_a_pagar, true);
     p.y += 0.6;
     p.par(ROTULO_FORMA_PAGAMENTO, ROTULO_VALOR_PAGO, false);
     for g in &d.pagamentos {
@@ -199,6 +198,18 @@ fn desenhar(d: &Danfce, largura: Largura, qr: &Value) -> (Vec<Value>, f64) {
     }
     if let Some(v) = &d.troco {
         p.par(ROTULO_TROCO, v, false);
+    }
+    // III: tributos meramente informativos (Manual 6.1, figura E)
+    if !d.tributos_informativos.is_empty() {
+        p.divisor();
+        p.centro(TITULO_TRIBUTOS_INFORMATIVOS, true);
+        for x in &d.tributos_informativos {
+            p.par(&x.rotulo, &x.valor, false);
+        }
+        p.y += 0.4;
+        for l in AVISO_TRIBUTOS_INFORMATIVOS {
+            p.centro_com(l, p.p.corpo * 0.9, false);
+        }
     }
     p.divisor();
     // IV: consulta pela chave
