@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.19.0 - 2026-12-08
+## 0.19.0 - 2026-12-09
 
 * **NFS-e: produção no leiaute 1.02, por escolha.** A Sefin Nacional publicou em 08/12/2026 os endpoints de produção do
   leiaute 1.02 (`https://sefin.nfse.gov.br/v2`, com as mesmas rotas), que correm junto com os atuais (1.01, NT 004).
