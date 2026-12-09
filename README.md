@@ -23,6 +23,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.19, da 0.18 e da 0.17
 
+* **0.19.1: cada nota no endpoint em que foi emitida.** Em produção, com a pasta de notas, a consulta, o cancelamento e
+  os outros eventos de uma nota da pasta vão aos endpoints do leiaute dela (1.01 ou 1.02, lido do XML guardado), qualquer
+  que seja o `[sefin] leiaute` do momento. Quem passou a produção ao `nt009` continua cancelando as notas 1.01 de antes
+  sem mudar a configuração.
 * **0.19.0: NFS-e no leiaute 1.02.** Desde 08/12/2026 a produção restrita usa o esquema 1.02 da NT 009 (Releases 1 a
   3); a 0.18 e as anteriores montam a DPS e o pedido de evento no esquema anterior. Em produção, os endpoints novos do
   1.02 saíram em 08/12/2026 e correm junto com os atuais: com `[sefin] leiaute = "nt009"` no `rustnf.toml`, a emissão,

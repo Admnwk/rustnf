@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.19.1 - 2026-12-09
 
 * **NFS-e: em produção, cada nota é consultada e cancelada no leiaute em que foi emitida.** Com a pasta de notas, a
   consulta, o cancelamento, os outros eventos e a conferência em lote de uma nota da pasta vão aos endpoints do leiaute
