@@ -221,6 +221,9 @@ pub struct Preparo {
     pub tempo_limite: Duration,
     /// O `[sefin].leiaute` (`auto` ou `nt009`).
     pub leiaute: String,
+    /// O `[notas].pasta`: em producao, a consulta e os eventos de cada nota dela vao pelo leiaute em que ela foi
+    /// emitida. Vazio = tudo pelo `leiaute`.
+    pub pasta_notas: PathBuf,
 }
 
 /// Futuro do teste de conexao.
@@ -294,6 +297,7 @@ impl Preparo {
             algoritmo,
             tempo_limite,
             leiaute: rustnf::nfse::dps::LEIAUTE_AUTO.into(),
+            pasta_notas: PathBuf::new(),
         }
     }
 
@@ -639,6 +643,7 @@ impl Servicos {
             Duration::from_secs(config.sefin.tempo_limite_s),
         );
         p.leiaute = config.sefin.leiaute.clone();
+        p.pasta_notas = PathBuf::from(&config.notas.pasta);
         Ok(p)
     }
 }

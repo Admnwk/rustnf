@@ -155,11 +155,10 @@ atuais; os atuais (1.01) seguem com o leiaute da NT 004 até uma Nota Técnica f
 vai até 01/01/2027. O Release 4 (Simples Nacional) segue previsto para 24/12/2026. O leiaute `nt009` já segue o esquema 1.02 da
 produção restrita de 08/12/2026 (Releases 1 a 3); o padrão `auto` o usa na produção restrita e, em produção, fica no leiaute da
 NT 004 (0.17.1). Os endpoints de produção do 1.02 saíram em 08/12/2026 (`https://sefin.nfse.gov.br/v2`; esquema e Anexo I
-iguais aos da produção restrita, pelo SHA-256); desde a 0.19.0, `[sefin] leiaute = "nt009"` leva a produção a eles. Falta:
+iguais aos da produção restrita, pelo SHA-256); desde a 0.19.0, `[sefin] leiaute = "nt009"` leva a produção a eles; depois da 0.19.0, cada nota da pasta de notas
+passa a ser consultada e cancelada no endpoint do leiaute em que foi emitida (lido do XML guardado). Falta:
 
 * trocar o `auto` de produção para o 1.02 quando a Nota Técnica marcar o fim dos endpoints 1.01;
-* guardar o leiaute de cada nota na pasta de notas, para consultar e cancelar cada uma no endpoint em que foi emitida
-  sem depender da configuração do momento;
 * o grupo de condomínios (subitem 99.05) na janela (a biblioteca já tem o grupo e as regras do Anexo I 1.02, com a E0927);
 * o leitor de eventos com o representante do emitente (`emitRepres`), que a NFS-e já lê;
 * o Release 4 (Simples Nacional), quando o esquema sair;
