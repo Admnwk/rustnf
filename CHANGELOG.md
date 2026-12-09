@@ -1,5 +1,15 @@
 # Changelog
 
+## Próxima versão
+
+* **DANFC-e no Manual do DANFE NFC-e e QR Code 6.1** (Ato Técnico Conjunto 14, de 03/12/2026). O QR Code não muda.
+  * Bloco "TRIBUTOS MERAMENTE INFORMATIVOS" logo depois das formas de pagamento e do troco, no PDF e no ESC/POS, também
+    no cupom resumido: os totais de CBS, IBS da UF, IBS do município e IS do XML, e os da tributação monofásica. Cada
+    linha sai só se o campo está no XML; nota sem `IBSCBSTot` nem `ISTot` sai sem o bloco.
+  * "Valor a Pagar" sai sempre e é o `vNFTot` quando o XML o traz (antes: o `vNF`, e só com acréscimo ou desconto).
+  * Biblioteca: `Totais::valor_a_pagar` passa de `Option<String>` a `String`; `Danfce::tributos_informativos`, o tipo
+    `TributoInformativo` e as constantes `TITULO_TRIBUTOS_INFORMATIVOS` e `AVISO_TRIBUTOS_INFORMATIVOS` são novos.
+
 ## 0.19.1 - 2026-12-09
 
 * **NFS-e: em produção, cada nota é consultada e cancelada no leiaute em que foi emitida.** Com a pasta de notas, a

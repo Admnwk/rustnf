@@ -18,8 +18,8 @@
 //! let bytes = rustnf::danfce::escpos(proc_nfce.as_bytes(), &rustnf::danfce::Opcoes::default())?;
 //! ```
 //!
-//! Norma: Manual de Padroes Tecnicos do DANFE NFC-e e QR Code, versao 6.0 (marco de 2025), do Portal Nacional da NF-e:
-//! leiaute das divisoes (3.1), papel e margens (3.3), tamanho do QR Code (3.4) e nivel de correcao M (4.5.2). Texto e
+//! Norma: Manual de Padroes Tecnicos do DANFE NFC-e e QR Code, versao 6.1 (dezembro de 2026, Ato Tecnico Conjunto 14 de 03/12/2026), do Portal Nacional da NF-e:
+//! leiaute das divisoes (3.1, com o bloco de IBS, CBS e IS do 3.1.3), papel e margens (3.3), tamanho do QR Code (3.4) e nivel de correcao M (4.5.2). Texto e
 //! corpo da letra nao sao regulados pelo Manual; valores com virgula nos centavos e ponto no milhar.
 
 mod conteudo;

@@ -9,13 +9,14 @@
 //! QR Code nativo `GS ( k` (modelo 2, tamanho do modulo, nivel de correcao M, dados, impressao). Nao ha perfil de
 //! fabricante: so' o conjunto generico.
 //!
-//! O QR Code usa o nivel M (Manual do DANFE NFC-e 6.0, item 4.5.2) e o modulo com pontos suficientes para o conteudo
+//! O QR Code usa o nivel M (Manual do DANFE NFC-e 6.1, item 4.5.2) e o modulo com pontos suficientes para o conteudo
 //! passar de 22 mm a 203 dpi (Manual, 3.4: 25 mm com 3 mm de zona quieta). Colunas: 48 (80 mm), 42 e 32 (58 mm).
 
 use super::modelo::{
-    Danfce, Destaque, CHAMADA_CONSULTA, COLUNAS_ITENS, ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO,
-    ROTULO_DESCONTO, ROTULO_FORMA_PAGAMENTO, ROTULO_PROTOCOLO, ROTULO_QTDE_ITENS, ROTULO_TROCO,
-    ROTULO_VALOR_A_PAGAR, ROTULO_VALOR_PAGO, ROTULO_VALOR_TOTAL, TRIBUTOS,
+    Danfce, Destaque, AVISO_TRIBUTOS_INFORMATIVOS, CHAMADA_CONSULTA, COLUNAS_ITENS,
+    ROTULO_ACRESCIMOS, ROTULO_AUTORIZACAO, ROTULO_DESCONTO, ROTULO_FORMA_PAGAMENTO,
+    ROTULO_PROTOCOLO, ROTULO_QTDE_ITENS, ROTULO_TROCO, ROTULO_VALOR_A_PAGAR, ROTULO_VALOR_PAGO,
+    ROTULO_VALOR_TOTAL, TITULO_TRIBUTOS_INFORMATIVOS, TRIBUTOS,
 };
 use super::tabelas_escpos::{codificar, numero};
 use super::{ErroDanfce, Largura, Opcoes};
@@ -202,15 +203,23 @@ fn montar(d: &Danfce, cols: usize) -> Vec<Linha> {
     if let Some(v) = &t.desconto {
         c.par(false, ROTULO_DESCONTO, v);
     }
-    if let Some(v) = &t.valor_a_pagar {
-        c.par(true, ROTULO_VALOR_A_PAGAR, v);
-    }
+    c.par(true, ROTULO_VALOR_A_PAGAR, &t.valor_a_pagar);
     c.par(false, ROTULO_FORMA_PAGAMENTO, ROTULO_VALOR_PAGO);
     for p in &d.pagamentos {
         c.par(false, &p.forma, &p.valor);
     }
     if let Some(v) = &d.troco {
         c.par(false, ROTULO_TROCO, v);
+    }
+    // III: tributos meramente informativos (Manual 6.1, figura E)
+    if !d.tributos_informativos.is_empty() {
+        c.centro(true, TITULO_TRIBUTOS_INFORMATIVOS);
+        for x in &d.tributos_informativos {
+            c.par(false, &x.rotulo, &x.valor);
+        }
+        for l in AVISO_TRIBUTOS_INFORMATIVOS {
+            c.centro(false, l);
+        }
     }
     // IV: consulta pela chave
     c.centro(true, CHAMADA_CONSULTA);

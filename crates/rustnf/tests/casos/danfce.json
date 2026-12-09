@@ -1,5 +1,5 @@
 {
- "_nota": "Casos do DANFC-e: XML de NFC-e que a montagem e a assinatura do rustnf produzem (QR Code versao 3, sem CSC) com o protocolo ficticio. `dados` sao ponteiros JSON do conteudo; `pdf_texto`, trechos que o PDF desenha; `escpos`, linhas do cupom ESC/POS. Documentos e nomes ficticios.",
+ "_nota": "Casos do DANFC-e: XML de NFC-e que a montagem e a assinatura do rustnf produzem (QR Code versao 3, sem CSC) com o protocolo ficticio. `dados` sao ponteiros JSON do conteudo; `pdf_texto`, trechos que o PDF desenha; `escpos`, linhas do cupom ESC/POS. Documentos e nomes ficticios. Os casos producao_com_ibs_cbs_por_fora_e_vnftot e resumido_com_is_e_monofasico_sem_vnftot sao os XML de producao_cpf_com_acrescimo_desconto_e_tributos e resumido_sem_a_divisao_ii com o grupo de totais da reforma (IBSCBSTot, ISTot, vNFTot) acrescentado ao total depois da assinatura: o DANFC-e nao confere a assinatura.",
  "casos": [
   {
    "nome": "homologacao_nao_identificado_com_troco",
@@ -28,7 +28,7 @@
     "/totais/valor_total": "74,24",
     "/totais/acrescimos": null,
     "/totais/desconto": null,
-    "/totais/valor_a_pagar": null,
+    "/totais/valor_a_pagar": "74,24",
     "/pagamentos/0/forma": "Dinheiro",
     "/pagamentos/0/valor": "50,00",
     "/pagamentos/1/forma": "Cartão de Crédito",
@@ -351,6 +351,112 @@
     "Valor total R$             74,24",
     "Acréscimos (frete, seguro e",
     "outras despesas) R$         4,00"
+   ]
+  },
+  {
+   "nome": "producao_com_ibs_cbs_por_fora_e_vnftot",
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"><NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261011222333000181650010000001001123456706\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>12345670</cNF><natOp>VENDA</natOp><mod>65</mod><serie>1</serie><nNF>100</nNF><dhEmi>2026-10-03T09:00:00-03:00</dhEmi><tpNF>1</tpNF><idDest>1</idDest><cMunFG>3550308</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis><cDV>6</cDV><tpAmb>1</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal><indPres>1</indPres><procEmi>0</procEmi><verProc>rustnf 0.4.0</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>LOJA DE TESTE LTDA</xNome><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CPF>52998224725</CPF><indIEDest>9</indIEDest></dest><det nItem=\"1\"><prod><cProd>1</cProd><cEAN>SEM GTIN</cEAN><xProd>Cafe torrado 500g</xProd><NCM>09012100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>15.9000000000</vUnCom><vProd>31.80</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>15.9000000000</vUnTrib><vDesc>3.00</vDesc><indTot>1</indTot></prod><imposto><vTotTrib>2.10</vTotTrib><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>2</cProd><cEAN>SEM GTIN</cEAN><xProd>Leite integral 1L</xProd><NCM>09012100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>6.0000</qCom><vUnCom>4.9900000000</vUnCom><vProd>29.94</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>6.0000</qTrib><vUnTrib>4.9900000000</vUnTrib><vFrete>4.00</vFrete><indTot>1</indTot></prod><imposto><vTotTrib>1.20</vTotTrib><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>3</cProd><cEAN>SEM GTIN</cEAN><xProd>Pao de forma integral fatiado com sementes e descricao bem longa para quebrar linha</xProd><NCM>09012100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>12.5000000000</vUnCom><vProd>12.50</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>12.5000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>74.24</vProd><vFrete>4.00</vFrete><vSeg>0.00</vSeg><vDesc>3.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>75.24</vNF><vTotTrib>3.30</vTotTrib></ICMSTot><IBSCBSTot><vBCIBSCBS>74.24</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>0.07</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.07</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>0.67</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS></IBSCBSTot><vNFTot>75.98</vNFTot></total><transp><modFrete>9</modFrete></transp><pag><detPag><tPag>04</tPag><vPag>75.98</vPag></detPag></pag><infAdic><infAdFisco>Documento emitido por ME ou EPP optante pelo Simples Nacional</infAdFisco><infCpl>Obrigado pela preferencia. Troca em ate 7 dias com o cupom.</infCpl></infAdic></infNFe><infNFeSupl><qrCode>https://www.nfce.fazenda.sp.gov.br/qrcode?p=35261011222333000181650010000001001123456706|3|1</qrCode><urlChave>https://www.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><SignedInfo><CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/><SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/><Reference URI=\"#NFe35261011222333000181650010000001001123456706\"><Transforms><Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><Transform Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/></Transforms><DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/><DigestValue>wfQV9wXZ10Lm5sXDaxfJNh7L3Js=</DigestValue></Reference></SignedInfo><SignatureValue>CVLRR4Y2a/FJo/kfF6EK6bOTYCHu1KjwnQqrU0JM5MgTBuYbGFW5lnCbKSuoLj6t6nbOMiDlZoxEmTOZW68EnWI3gMdns0Nbr5HIlYkIjgSDJb+Zxgm2dMHboqawNwUPPT6BM6BgxjGvsctk39Gzn82FswkMyzYVCMssgbjSF5IDyy0MDjR0ib0ruOQ6pJ9N6Y6uPHZbxMRXFJqeLWBolsaNoQy09mjzobkOjc8dy+D80IGqQ3uvswo/fvO2dCX/0B7w8SABbRs2V8H75osbHtHvJYOv0E2n2r0n+w1TFK5ugXpFMDU30XWW+++jYKGmGL930kGnlcj0ppQ3MWSWzw==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIDizCCAnOgAwIBAgIEBJwc/DANBgkqhkiG9w0BAQsFADBLMQswCQYDVQQGEwJCUjETMBEGA1UECgwKSUNQLUJyYXNpbDEnMCUGA1UEAwweQUMgVEVTVEUgUlVTVE5GIChzZW0gdmFsaWRhZGUpMB4XDTI2MTEyNTE2MjgwNVoXDTI3MTEyNjE2MjgwNVowOjELMAkGA1UEBhMCQlIxEzARBgNVBAoMCklDUC1CcmFzaWwxFjAUBgNVBAMMDUxPSkEgREUgVEVTVEUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDavyd4JLHhqjSo+9HUwNkS7VYu5pWqwjptD5YHG4FSOztFZupkjGgn2jR6g1iQblHHNU1hxGdDmJtqRjV4nHt7ZZiDLT21fafT/Pz+8lVGMwDMGYHK1+32XwY2Qecn77On0HZ9EKYFkJAfyGfTohhJtTqH32nDWECatQYItZeKM+YUxUIYA8ds3v5xIuk/p0+b4djUbhljy1rFRqbYthFHA4s6g5BsdHLfIAWiQX2kGNlR507clEp5E2z6Uyr6r7iIh87Fwzt9BRK6M2CV4gr3pFPpn9TKX8y1aGLpvrwwYiNKZSzaz2plS3GB8+OpiWKO5XkaTwNvI9Vcgolk7aO1AgMBAAGjgYcwgYQwJAYDVR0RBB0wG6AZBgVgTAEDA6AQBA4xMTIyMjMzMzAwMDE4MTAdBgNVHQ4EFgQUc738aegVmsCOVM2fwz4y6p1zMOIwHwYDVR0jBBgwFoAU+QsgAQ4e/jD14vBAwt+IrZq+twgwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCBeAwDQYJKoZIhvcNAQELBQADggEBAKB+53XRj3qYG0mRGoXl9BQy1vO7Hc5alIGSbrhJzRB+QvsSJEm+epy6BiDQgIj94riZkKp+AlS6S12M4sWOOamkREA2Qo0YZPlVBBjM2RI6CgehLXY3aFpviNSRLfW28eYiGEaA+XADfaKUW8TKv7AgmuYDylqnNcO5jPvBXHoILBNG8p1A2LarN610jU87gE1hMlflVI0/RrLnHPWdZS+mMMS9CA1UxHnJ9qdib2AUQBWxpPmJ22nhZvuzPsh5s/MHtnRZRFKrBTETTD3VJTFTOiPXYlghdmqwpfsm9qAqLHmBjtcb8tBscTXuj7i7BZGANTIjlvBEA2aI0sLs24g=</X509Certificate></X509Data></KeyInfo></Signature></NFe><protNFe versao=\"4.00\"><infProt><tpAmb>1</tpAmb><verAplic>SVRS202610</verAplic><chNFe>35261011222333000181650010000001001123456706</chNFe><dhRecbto>2026-10-03T09:00:12-03:00</dhRecbto><nProt>135260000000100</nProt><digVal>wfQV9wXZ10Lm5sXDaxfJNh7L3Js=</digVal><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>",
+   "opcoes": {},
+   "dados": {
+    "/totais/valor_total": "74,24",
+    "/totais/valor_a_pagar": "75,98",
+    "/tributos_informativos": [
+     {
+      "rotulo": "CBS",
+      "valor": "R$ 0,67"
+     },
+     {
+      "rotulo": "IBSUF",
+      "valor": "R$ 0,07"
+     },
+     {
+      "rotulo": "IBSMun",
+      "valor": "R$ 0,00"
+     }
+    ],
+    "/tributos": "R$3,30",
+    "/pagamentos/0/valor": "75,98"
+   },
+   "pdf_texto": [
+    "Valor a Pagar R$",
+    "75,98",
+    "TRIBUTOS MERAMENTE INFORMATIVOS",
+    "CBS",
+    "R$ 0,67",
+    "IBSUF",
+    "R$ 0,07",
+    "IBSMun",
+    "R$ 0,00",
+    "Valores exibidos apenas para transparência tributária.",
+    "Não alteram o valor total da NF-e nem o valor a pagar.",
+    "Tributos Totais Incidentes (Lei Federal 12.741/2012): R$3,30"
+   ],
+   "escpos": [
+    "Valor a Pagar R$                           75,98",
+    "TRIBUTOS MERAMENTE INFORMATIVOS",
+    "CBS                                      R$ 0,67",
+    "IBSUF                                    R$ 0,07",
+    "IBSMun                                   R$ 0,00",
+    "Valores exibidos apenas para transparência",
+    "tributária.",
+    "Não alteram o valor total da NF-e nem o valor a",
+    "pagar."
+   ]
+  },
+  {
+   "nome": "resumido_com_is_e_monofasico_sem_vnftot",
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"><NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261011222333000181650010000001001123456706\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>12345670</cNF><natOp>VENDA</natOp><mod>65</mod><serie>1</serie><nNF>100</nNF><dhEmi>2026-10-03T09:00:00-03:00</dhEmi><tpNF>1</tpNF><idDest>1</idDest><cMunFG>3550308</cMunFG><tpImp>4</tpImp><tpEmis>1</tpEmis><cDV>6</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>1</indFinal><indPres>1</indPres><procEmi>0</procEmi><verProc>rustnf 0.4.0</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>LOJA DE TESTE LTDA</xNome><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><det nItem=\"1\"><prod><cProd>1</cProd><cEAN>SEM GTIN</cEAN><xProd>NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xProd><NCM>09012100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>15.9000000000</vUnCom><vProd>31.80</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>15.9000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>2</cProd><cEAN>SEM GTIN</cEAN><xProd>Leite integral 1L</xProd><NCM>09012100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>6.0000</qCom><vUnCom>4.9900000000</vUnCom><vProd>29.94</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>6.0000</qTrib><vUnTrib>4.9900000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>3</cProd><cEAN>SEM GTIN</cEAN><xProd>Pao de forma integral fatiado com sementes e descricao bem longa para quebrar linha</xProd><NCM>09012100</NCM><CFOP>5102</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>12.5000000000</vUnCom><vProd>12.50</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>12.5000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN102><orig>0</orig><CSOSN>102</CSOSN></ICMSSN102></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>0.00</vBC><vICMS>0.00</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>74.24</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>74.24</vNF></ICMSTot><ISTot><vIS>1.50</vIS></ISTot><IBSCBSTot><vBCIBSCBS>74.24</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>0.03</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.03</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>0.28</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS><gMono><vIBSMono>0.40</vIBSMono><vCBSMono>0.90</vCBSMono><vIBSMonoReten>0.00</vIBSMonoReten><vCBSMonoReten>0.00</vCBSMonoReten><vIBSMonoRet>0.12</vIBSMonoRet><vCBSMonoRet>0.34</vCBSMonoRet></gMono></IBSCBSTot></total><transp><modFrete>9</modFrete></transp><pag><detPag><tPag>01</tPag><vPag>50.00</vPag></detPag><detPag><tPag>03</tPag><vPag>30.00</vPag></detPag><vTroco>5.76</vTroco></pag></infNFe><infNFeSupl><qrCode>https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=35261011222333000181650010000001001123456706|3|2</qrCode><urlChave>https://www.homologacao.nfce.fazenda.sp.gov.br/consulta</urlChave></infNFeSupl><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><SignedInfo><CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/><SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/><Reference URI=\"#NFe35261011222333000181650010000001001123456706\"><Transforms><Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><Transform Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/></Transforms><DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/><DigestValue>EmFBiKHM/5Jeb43AVoQTGc5s1JM=</DigestValue></Reference></SignedInfo><SignatureValue>rl7xTutonmWlNxssu5wImHpl/PFf2vUP/nT5Tmh0oEa8sIxdLQmq/6PKEqZDC3pieaUzfhHacM8+RFAnvoKu2yY0b5f/c9+JdTgN20KJf2AxAQGpzJAqGbxkF+6PrURE2ZBqKDZYlFGvPoZFuSQ7RdkJ4MqI4z6DfhIHSMfU6/kv+XV3b3C+KSjuWq4LeSHiAXEgmwP1yRMc84+1Ik19b9P/0wLau0sRvHMrJHc65Lk0C5nVSnH9n9AT0vrJlNt07wqvolvD0vaQUx4qN8kX9U9WZIypx1J0oknr9i2dSujTLLbyWsgDPUBIU2G12G0hI54tclGzvuUFLri5inV6Lw==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIDizCCAnOgAwIBAgIEBJwc/DANBgkqhkiG9w0BAQsFADBLMQswCQYDVQQGEwJCUjETMBEGA1UECgwKSUNQLUJyYXNpbDEnMCUGA1UEAwweQUMgVEVTVEUgUlVTVE5GIChzZW0gdmFsaWRhZGUpMB4XDTI2MTEyNTE2MjgwNVoXDTI3MTEyNjE2MjgwNVowOjELMAkGA1UEBhMCQlIxEzARBgNVBAoMCklDUC1CcmFzaWwxFjAUBgNVBAMMDUxPSkEgREUgVEVTVEUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDavyd4JLHhqjSo+9HUwNkS7VYu5pWqwjptD5YHG4FSOztFZupkjGgn2jR6g1iQblHHNU1hxGdDmJtqRjV4nHt7ZZiDLT21fafT/Pz+8lVGMwDMGYHK1+32XwY2Qecn77On0HZ9EKYFkJAfyGfTohhJtTqH32nDWECatQYItZeKM+YUxUIYA8ds3v5xIuk/p0+b4djUbhljy1rFRqbYthFHA4s6g5BsdHLfIAWiQX2kGNlR507clEp5E2z6Uyr6r7iIh87Fwzt9BRK6M2CV4gr3pFPpn9TKX8y1aGLpvrwwYiNKZSzaz2plS3GB8+OpiWKO5XkaTwNvI9Vcgolk7aO1AgMBAAGjgYcwgYQwJAYDVR0RBB0wG6AZBgVgTAEDA6AQBA4xMTIyMjMzMzAwMDE4MTAdBgNVHQ4EFgQUc738aegVmsCOVM2fwz4y6p1zMOIwHwYDVR0jBBgwFoAU+QsgAQ4e/jD14vBAwt+IrZq+twgwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCBeAwDQYJKoZIhvcNAQELBQADggEBAKB+53XRj3qYG0mRGoXl9BQy1vO7Hc5alIGSbrhJzRB+QvsSJEm+epy6BiDQgIj94riZkKp+AlS6S12M4sWOOamkREA2Qo0YZPlVBBjM2RI6CgehLXY3aFpviNSRLfW28eYiGEaA+XADfaKUW8TKv7AgmuYDylqnNcO5jPvBXHoILBNG8p1A2LarN610jU87gE1hMlflVI0/RrLnHPWdZS+mMMS9CA1UxHnJ9qdib2AUQBWxpPmJ22nhZvuzPsh5s/MHtnRZRFKrBTETTD3VJTFTOiPXYlghdmqwpfsm9qAqLHmBjtcb8tBscTXuj7i7BZGANTIjlvBEA2aI0sLs24g=</X509Certificate></X509Data></KeyInfo></Signature></NFe><protNFe versao=\"4.00\"><infProt><tpAmb>2</tpAmb><verAplic>SVRS202610</verAplic><chNFe>35261011222333000181650010000001001123456706</chNFe><dhRecbto>2026-10-03T09:00:12-03:00</dhRecbto><nProt>135260000000100</nProt><digVal>EmFBiKHM/5Jeb43AVoQTGc5s1JM=</digVal><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>",
+   "opcoes": {
+    "resumido": true
+   },
+   "dados": {
+    "/itens": null,
+    "/totais/valor_a_pagar": "74,24",
+    "/tributos_informativos": [
+     {
+      "rotulo": "CBS",
+      "valor": "R$ 0,28"
+     },
+     {
+      "rotulo": "IBSUF",
+      "valor": "R$ 0,03"
+     },
+     {
+      "rotulo": "IBSMun",
+      "valor": "R$ 0,00"
+     },
+     {
+      "rotulo": "IS",
+      "valor": "R$ 1,50"
+     },
+     {
+      "rotulo": "CBS Monof.",
+      "valor": "R$ 0,90"
+     },
+     {
+      "rotulo": "IBS Monof.",
+      "valor": "R$ 0,40"
+     },
+     {
+      "rotulo": "CBS Monof. Retenção",
+      "valor": "R$ 0,00"
+     },
+     {
+      "rotulo": "IBS Monof. Retenção",
+      "valor": "R$ 0,00"
+     }
+    ]
+   },
+   "pdf_texto": [
+    "TRIBUTOS MERAMENTE INFORMATIVOS",
+    "IS",
+    "R$ 1,50",
+    "CBS Monof.",
+    "R$ 0,90"
+   ],
+   "escpos": [
+    "TRIBUTOS MERAMENTE INFORMATIVOS",
+    "IS                                       R$ 1,50"
    ]
   }
  ],
