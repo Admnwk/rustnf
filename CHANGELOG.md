@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.21.0 - 2026-12-09
 
 * **DANFC-e: os dois facultativos do Manual do DANFE NFC-e e QR Code 6.1.**
   * Tributos de cada item (item 3.1.2, figura 2C): com `Opcoes::tributos_por_item`, cada item ganha a linha
