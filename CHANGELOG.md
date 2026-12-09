@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.20.0 - 2026-12-09
 
 * **DANFC-e no Manual do DANFE NFC-e e QR Code 6.1** (Ato Técnico Conjunto 14, de 03/12/2026). O QR Code não muda.
   * Bloco "TRIBUTOS MERAMENTE INFORMATIVOS" logo depois das formas de pagamento e do troco, no PDF e no ESC/POS, também
