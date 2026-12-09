@@ -5691,9 +5691,9 @@ dependencies = [
 
 [[package]]
 name = "p12-keystore"
-version = "0.3.2"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59710c89ee68e5cd17e8bac17a18e0a674bf959b11317531f481e612f567283c"
+checksum = "eea566db3bb59e13f5476a86f540a1538b11311f644014e6a3d96307420c9bc4"
 dependencies = [
  "cbc 0.2.1",
  "cms",
@@ -6068,6 +6068,7 @@ dependencies = [
  "der",
  "pbkdf2 0.13.0",
  "scrypt",
+ "sha1",
  "sha2 0.11.1",
  "spki",
 ]
@@ -7825,7 +7826,7 @@ version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c2499c2d826531388872b2268718aed907a39bd785ab0dcfe57fab26283f92e"
 dependencies = [
- "skrifa 0.42.1",
+ "skrifa 0.44.0",
  "yazi",
  "zeno",
 ]
