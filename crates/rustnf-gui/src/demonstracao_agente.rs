@@ -102,7 +102,11 @@ fn pedido_da_nfse(
     tomador: (&str, &str),
     servico: (&str, &str),
 ) -> Value {
-    let hoje = agora.format("%d/%m/%Y").to_string();
+    // o dia de Brasilia, como o dhEmi: em UTC, das 21h a meia-noite a competencia cairia no dia seguinte (E0015)
+    let hoje = agora
+        .with_timezone(&rustnf::nfse::base::brasilia())
+        .format("%d/%m/%Y")
+        .to_string();
     let ctx = Contexto::de_config(config, agora);
     montar_pedido(&dados_da_nfse(&hoje, tomador, servico.0, servico.1), &ctx)
 }
