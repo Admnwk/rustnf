@@ -111,7 +111,7 @@
 * Faces, parte 3: documentos recebidos e manifestação do destinatário na aplicação (pasta `nfe/recebidas` com o cursor de NSU), na linha de comando (`rustnf nfe recebidas`), na API HTTP e no MCP (4 ferramentas), sobre a distribuição de DF-e da biblioteca. Feita nesta frente, com transporte falso e um simulador local: nenhuma chamada ao Ambiente Nacional real e nenhum certificado A1 real. **Fica para depois:** interface de desktop dos recebidos, o DANFE de uma NF-e recebida pela linha de comando (`rustnf nfe danfe` lê o XML, mas não a pasta dos recebidos) e a leitura dos eventos de manifestação que a consulta da NF-e devolve para repor a situação de uma pasta nova.
 * DANFC-e (feature `danfce`): leitura do modelo 65, conteúdo por divisão do Manual, PDF de bobina (80 e 58 mm) e ESC/POS. Feito
   nesta frente; no Manual 6.1 desde a 0.20.0 (bloco "TRIBUTOS MERAMENTE INFORMATIVOS" e "Valor a Pagar" pelo
-  `vNFTot`); os dois facultativos do 6.1 (tributos de cada item e preço anunciado com os tributos) depois da 0.20.0, o preço
+  `vNFTot`); os dois facultativos do 6.1 (tributos de cada item e preço anunciado com os tributos) desde a 0.21.0, o preço
   anunciado só na biblioteca. **Fica para depois:** o logotipo do emitente no cupom, o valor de tributos por item da Lei
   12.741/2012, o preço anunciado nas faces (o Caixa ainda não tem o preço de gôndola), os acréscimos e descontos por item (a critério da UF), a mensagem `xMsg` do retorno da autorização e
   perfis de impressora de fabricante.
