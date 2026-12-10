@@ -244,3 +244,14 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 * apuração por período e DARF de CBS/IBS;
 * cofre de certificados de vários clientes, contas, planos e login (o binário é de uso próprio, no servidor do usuário;
   o cofre do sistema guarda só a senha do certificado de quem usa).
+
+## Fora do rumo (não entra em versão nenhuma)
+
+O rustnf é o emissor fiscal; os cadastros só preenchem a nota (veja "O que o rustnf não é" no README). Pedido de
+funcionalidade que leve para a gestão da empresa é recusado com esta lista:
+
+* estoque, saldo e movimentação de mercadoria;
+* custo, margem, tabelas de preço e promoções;
+* fornecedor, categoria, grupo, foto e variação de produto;
+* contas a pagar e a receber, boleto, financeiro e comissão;
+* cálculo da base e do valor do ICMS, do PIS e da COFINS pela regra de cada empresa (o pedido traz; a montagem confere).

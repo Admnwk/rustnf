@@ -256,6 +256,24 @@ confere a assinatura XML.
 
 Com a mesma feature, a biblioteca **baixa os documentos de que um CNPJ ou CPF é interessado** (`rustnf::nfe::sefaz::dfe`, `NFeDistribuicaoDFe` do Ambiente Nacional) e **registra a manifestação do destinatário** (210200 confirmação, 210210 ciência, 210220 desconhecimento e 210240 operação não realizada, `ClienteSefaz::manifestar`). A distribuição devolve cada documento aberto (gzip com limite de tamanho) e lido: resumo da NF-e (`resNFe`), NF-e completa (lida pelo mesmo leitor da NF-e), resumo de evento e evento; o que não é reconhecido ou não abre volta cru, nunca é descartado. O `Cursor` guarda o último NSU, a espera de uma hora (depois do 137, do `ultNSU` igual ao `maxNSU` e do 656) e as lacunas: a biblioteca decide o próximo NSU e quando esperar, nunca pula nem repete um NSU e fecha a lacuna por `consNSU`; a aplicação só persiste o cursor, a cada lote, junto dos documentos (veja `crates/rustnf/examples/nfe_dfe.rs`). A aplicação, a linha de comando (`rustnf nfe recebidas`), a API HTTP e o MCP também as têm: veja [Documentos recebidos](#documentos-recebidos).
 
+## O que o rustnf não é
+
+O rustnf é a parte **fiscal**: monta, confere, assina, envia, consulta, cancela e guarda as notas, e explica a recusa. Os
+cadastros (clientes, serviços e produtos) existem só para preencher a nota: guardam o que vai para o XML e nada além.
+
+Não entram, nem como cadastro nem como tela:
+
+* estoque, saldo ou movimentação de mercadoria;
+* custo, margem, tabela de preços ou promoção (o `valor_unitario` e o `valor` do cadastro são só o padrão que preenche a
+  nota quando o pedido não traz);
+* fornecedor, categoria, grupo, foto ou variação de produto;
+* contas a pagar e a receber, boleto, financeiro, comissão;
+* cálculo de imposto que dependa da regra de cada empresa (a base e o valor do ICMS, do PIS e da COFINS vêm no pedido; o
+  programa confere as contas que o MOC manda conferir, mas não decide a base).
+
+Quem precisa disso usa um sistema de gestão e chama o rustnf pela [API HTTP](#api-http) ou pelo [MCP](#mcp) com o pedido
+completo: o rustnf continua sendo o emissor por trás dele.
+
 ## Instalação
 
 ### Baixar pronto
