@@ -10,6 +10,15 @@
     terceiros, depois do `pag`. No modelo 55 a montagem recusa o `indIntermed` 1 sem o grupo (438) e o grupo sem o
     `indIntermed` 1 (439); em qualquer modelo, o CNPJ do intermediador inválido (440).
   * Biblioteca: o tipo `Intermediador` e o campo `Nota::inf_intermed` são novos.
+* **NF-e e NFC-e: NT 2025.002 v1.61** (publicada em 09/12/2026, produção imediata; o esquema segue o PL_010i v1.02).
+  * Devolução de tributo da CBS (`p_dev_cbs`, grupo `gCBS/gDevTrib`): a SEFAZ passou a recusá-la também na NF-e (UB62-10,
+    1187), e a montagem a recusa com a explicação. O campo continua no pedido.
+  * `cCredPres` que só se apropria pelo evento 211110 ("Apropria via NF" = 0 na tabela: 01, 02, 03, 08, 09 e 12) é
+    recusado no item da nota (UB122-12, 1368), antes da conferência dos grupos do IBS e da CBS.
+  * Emitente com inscrição na Suframa e `cCredPres` 07, 10, 11 ou 13: o crédito presumido da operação passa mesmo onde o
+    cClassTrib não o permite (UB120-20, exceção 2). Campo novo `itens[].ibscbs.isuf_emit`, preenchido pelo `emit.isuf`
+    quando ausente; a recusa do UB120-20 passa a dizer a rejeição (1175).
+  * Calendário das NT: `nt2025_002.v1_61`.
 
 ## 0.21.0 - 2026-12-09
 

@@ -303,6 +303,7 @@ const IBSCBS: &[Campo] = &[
     folha("tp_amb"),
     folha("ano_ref_cabecalho"),
     folha("ano_ref_item"),
+    folha("isuf_emit"),
 ];
 
 const ITEM: &[Campo] = &[

@@ -313,7 +313,7 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.publicadas` | Aliquotas publicadas por ano (resolucao do Senado); objeto livre, veja `reforma::aliquotas`. |
 | `itens[].ibscbs.simples_nacional` | Operacao de optante do Simples Nacional (as aliquotas de 2026 nao se aplicam a ele). |
 | `itens[].ibscbs.p_dif` | Percentual de diferimento: texto (o mesmo para os tres entes) ou objeto com `ibs_uf`, `ibs_mun` e `cbs`. |
-| `itens[].ibscbs.p_dev_cbs` | Percentual de devolucao de tributo da CBS (`gDevTrib`). |
+| `itens[].ibscbs.p_dev_cbs` | Percentual de devolucao de tributo da CBS (`gDevTrib`). Desde a NT 2025.002 v1.61 (09/12/2026) a SEFAZ recusa o grupo na NF-e e na NFC-e (UB62-10, 1187), e a montagem tambem. |
 | `itens[].ibscbs.trib_regular` | Tributacao regular (`gTribRegular`), exigida por alguns cClassTrib. |
 | `itens[].ibscbs.cred_pres` | Credito presumido da operacao (`gCredPresOper`). |
 | `itens[].ibscbs.deduz_cred_pres` | O credito presumido deduz do valor do IBS/CBS do item. |
@@ -333,6 +333,7 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.tp_amb` | `tpAmb` da nota (vem dela quando ausente). Em 2026 a homologacao aceita tambem a aliquota de 2027 (UB18-10, UB37-10 e UB56-10, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10). |
 | `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente). Antes de 2027, a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
 | `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` do item (vem da chave quando ausente). Antes de 2027, a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
+| `itens[].ibscbs.isuf_emit` | O emitente tem inscricao na Suframa (vem de `emit.isuf` quando ausente). Com o cCredPres 07, 10, 11 ou 13 o credito presumido da operacao passa mesmo onde o cClassTrib nao o permite (UB120-20, excecao 2, NT 2025.002 v1.61). |
 
 ## itens[].ibscbs.aliquotas
 

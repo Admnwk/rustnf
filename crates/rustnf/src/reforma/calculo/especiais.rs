@@ -75,8 +75,19 @@ pub(crate) fn cred_pres(vbc: i64, cp: &CredPres) -> Resultado<(Vec<No>, ValCp)> 
             "cCredPres",
         ));
     }
-    // Tabela cCredPres: UB122-10/1055, UB123-10/1053, UB123-20/1054, UB127-10/1050 e UB127-20/1058 (NT 2025.002 v1.53).
+    // Tabela cCredPres: UB122-10/1055, UB122-12/1368 (v1.61), UB123-10/1053, UB123-20/1054, UB127-10/1050 e
+    // UB127-20/1058 (NT 2025.002 v1.53), na ordem da NT.
     let codigo = format!("{ccp:0>2}");
+    if let Some(linha) = credpres::registro(&codigo).filter(|l| !l.via_nf) {
+        return Err(ErroReforma::novo(
+            format!(
+                "cCredPres {codigo} nao se apropria pela nota (\"Apropria via NF\" = 0 na tabela; o credito vem pelo evento \
+                 211110): {} -- NT 2025.002 v1.61 UB122-12, rejeicao 1368",
+                linha.descricao
+            ),
+            "UB122-12/1368",
+        ));
+    }
     if let Some(v) = credpres::conferir_grupos(&codigo, cp.ibs.is_some(), cp.cbs.is_some()) {
         return Err(ErroReforma::novo(
             format!(

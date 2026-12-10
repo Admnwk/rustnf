@@ -553,19 +553,30 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 }
                 difs.push(d);
             }
-            let pdev = match &e.p_dev_cbs {
-                Some(x) => Some(p4(x, "pDevTrib")?),
-                None => None,
-            };
+            // NT 2025.002 v1.61 (producao imediata, 09/12/2026): o grupo de devolucao da CBS (gCBS/gDevTrib) passou a ser
+            // recusado tambem na NF-e (UB62-10, 1187; antes so' na NFC-e); as regras do percentual e do valor (UB62a-10 e
+            // UB63-10) sairam da NT.
+            if e.p_dev_cbs.is_some() {
+                return Err(ErroReforma::novo(
+                    "devolucao de tributo da CBS (p_dev_cbs, grupo gCBS/gDevTrib) nao e' mais aceita na NF-e nem na NFC-e \
+                     -- NT 2025.002 v1.61 UB62-10, rejeicao 1187: tire o campo do item",
+                    "UB62-10/1187",
+                ));
+            }
+            let pdev: Option<i64> = None;
             it.vbc = base;
             it.ibs_uf = esfera(base, puf, ri, difs[0], None, redutor);
             it.ibs_mun = esfera(base, pmun, ri, difs[1], None, redutor);
             it.cbs = esfera(base, pcbs, rc, difs[2], pdev, redutor);
             if let Some(cp) = &e.cred_pres {
-                if !k.ind_g_cred_pres_oper {
+                // UB120-20 excecao 2 (NT 2025.002 v1.61): emitente com inscricao na Suframa (ISUFEmit) e cCredPres 07, 10,
+                // 11 ou 13 (aquisicao na ZFM e nas ALC) passa mesmo com o indicador 0.
+                let ccp = format!("{:0>2}", cp.c_cred_pres.trim());
+                let suframa = e.isuf_emit && matches!(ccp.as_str(), "07" | "10" | "11" | "13");
+                if !k.ind_g_cred_pres_oper && !suframa {
                     return Err(ErroReforma::novo(
-                        format!("cClassTrib {} nao permite credito presumido da operacao (ind_gCredPresOper) -- NT 2025.002 UB120", k.codigo),
-                        "UB120",
+                        format!("cClassTrib {} nao permite credito presumido da operacao (ind_gCredPresOper) -- NT 2025.002 UB120-20, rejeicao 1175", k.codigo),
+                        "UB120-20/1175",
                     ));
                 }
                 let (n, v) = cred_pres(base, cp)?;
