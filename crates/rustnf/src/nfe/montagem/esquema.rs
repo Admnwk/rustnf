@@ -8,7 +8,9 @@
 
 use serde_json::Value;
 
-use super::esquema_grupos::{COBR, COMBUSTIVEL, COMPRA, EXPORTA, MED, RASTRO, TRANSP};
+use super::esquema_grupos::{
+    COBR, COMBUSTIVEL, COMPRA, EXPORTA, INF_INTERMED, MED, RASTRO, TRANSP,
+};
 use super::formato::{erro, Res};
 use super::json::nota_de_json;
 use super::modelo::Nota;
@@ -425,6 +427,7 @@ const NOTA: &[Campo] = &[
     obj("entrega", LOCAL),
     obj("transp", TRANSP),
     obj("cobr", COBR),
+    obj("inf_intermed", INF_INTERMED),
     obj("exporta", EXPORTA),
     obj("compra", COMPRA),
     folha("regime_pis_cofins"),

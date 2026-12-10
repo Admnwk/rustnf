@@ -1,5 +1,16 @@
 # Changelog
 
+## Próxima versão
+
+* **NF-e e NFC-e: indicador do intermediador e grupo do intermediador (NT 2020.006, MOC 7.00 Anexo I).**
+  * `ind_intermed` vazio passa a sair como `0` (sem intermediador ou site próprio) quando o `indPres` é 2, 3, 4 ou 9: a
+    SEFAZ recusa a nota sem ele (434). Antes o pedido sem `ind_intermed` saía sem o campo. Com outro `indPres`, o
+    `ind_intermed` informado é recusado na montagem (435); valor fora de 0 e 1 também.
+  * Campo novo `inf_intermed` (`cnpj` e `id_cad_int_tran`): o grupo `infIntermed` da venda em site ou plataforma de
+    terceiros, depois do `pag`. No modelo 55 a montagem recusa o `indIntermed` 1 sem o grupo (438) e o grupo sem o
+    `indIntermed` 1 (439); em qualquer modelo, o CNPJ do intermediador inválido (440).
+  * Biblioteca: o tipo `Intermediador` e o campo `Nota::inf_intermed` são novos.
+
 ## 0.21.0 - 2026-12-09
 
 * **DANFC-e: os dois facultativos do Manual do DANFE NFC-e e QR Code 6.1.**

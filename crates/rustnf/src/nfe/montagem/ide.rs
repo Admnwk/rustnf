@@ -48,8 +48,24 @@ pub(crate) fn ide(x: &mut X, n: &Nota, chave: &str, uf: &str) -> Res<()> {
     }
     x.t("indFinal", &ind_final(n).to_string());
     x.t("indPres", &ind_pres(n).to_string());
-    if let Some(i) = n.ind_intermed {
-        x.t("indIntermed", &i.to_string());
+    let pres = ind_pres(n);
+    let com_intermed = matches!(pres, 2 | 3 | 4 | 9);
+    match (super::ind_intermed(n), com_intermed) {
+        (Some(i), true) if i == 0 || i == 1 => x.t("indIntermed", &i.to_string()),
+        (Some(i), true) => {
+            return Err(erro(
+                format!("indIntermed invalido: {i} (0 sem intermediador ou site proprio, 1 site de terceiros)"),
+                "indIntermed",
+            ))
+        }
+        (Some(_), false) => {
+            return Err(erro_r(
+                format!("indIntermed so' vai com indPres 2, 3, 4 ou 9 (a nota tem {pres}) -- B25c-20"),
+                "indIntermed",
+                "435",
+            ))
+        }
+        (None, _) => {}
     }
     if let Some(c) = &n.c_ind_op {
         // B25d: depois do indIntermed (XSD PL_010h)

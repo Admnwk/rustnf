@@ -107,3 +107,5 @@ pub(super) const EXPORTA: &[Campo] = &[
 ];
 
 pub(super) const COMPRA: &[Campo] = &[folha("x_n_emp"), folha("x_ped"), folha("x_cont")];
+
+pub(super) const INF_INTERMED: &[Campo] = &[folha("cnpj"), folha("id_cad_int_tran")];

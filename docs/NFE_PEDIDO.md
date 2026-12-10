@@ -86,7 +86,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `fin_nfe` | `finNFe`. |
 | `ind_final` | `indFinal`; vazio = 0 na NF-e e 1 na NFC-e. |
 | `ind_pres` | `indPres`; vazio = 9 na NF-e e 1 (presencial) na NFC-e. |
-| `ind_intermed` | `indIntermed`. |
+| `ind_intermed` | `indIntermed`: 0 sem intermediador (ou site proprio), 1 site ou plataforma de terceiros. Vazio = 0 quando o `indPres` e' 2, 3, 4 ou 9 (434); com outro `indPres` nao vai (435). |
 | `tp_imp` | `tpImp`; vazio = 1 na NF-e e 4 (DANFE NFC-e) na NFC-e. O 6 (DANFE Simplificado Tipo 2) leva o QR Code, como a NFC-e. |
 | `proc_emi` | `procEmi`. |
 | `ver_proc` | `verProc`; o pedido JSON sem ele leva `rustnf <versao>`. |
@@ -112,6 +112,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `entrega` | G01: local de entrega. |
 | `transp` | X03 a X34: transportadora, retencao do ICMS do transporte, veiculo, reboques, vagao, balsa e volumes. O `modFrete` e' `mod_frete`. |
 | `cobr` | Y01 `cobr`: fatura e duplicatas. |
+| `inf_intermed` | YB01 `infIntermed`: o intermediador da venda em site de terceiros (com `indIntermed` 1; 438 e 439 no modelo 55). |
 | `exporta` | ZA01 `exporta`: obrigatorio na exportacao (`tpNF` 1 e `idDest` 3, rejeicao 355) e proibido fora dela (356). |
 | `compra` | ZB01 `compra`: nota de empenho, pedido e contrato. |
 | `regime_pis_cofins` | `cumulativo` ou `nao_cumulativo`: o regime do PIS e da COFINS do emitente (CRT 3). **Nao vai ao XML**: so' alimenta o aviso de CST ou aliquota que nao combinam com o regime. Sem ele, sem aviso. |
@@ -778,6 +779,13 @@ a tabela e' publicada a parte.
 | `cobr.dup[].n_dup` | Y08 `nDup`: tres algarismos sequenciais a partir de `001` (rejeicao 852). |
 | `cobr.dup[].d_venc` | Y09 `dVenc`: `AAAA-MM-DD`, em ordem crescente e nao antes da emissao (rejeicoes 900 e 850). |
 | `cobr.dup[].v_dup` | Y10 `vDup`: valor da parcela, maior que zero (2 casas). |
+
+## inf_intermed
+
+| campo | o que e' |
+|---|---|
+| `inf_intermed.cnpj` | YB02 `CNPJ`: CNPJ do intermediador (numerico ou alfanumerico, com DV; rejeicao 440). |
+| `inf_intermed.id_cad_int_tran` | YB03 `idCadIntTran`: nome do usuario ou identificacao do perfil do vendedor no site do intermediador, de 2 a 60 caracteres. |
 
 ## exporta
 

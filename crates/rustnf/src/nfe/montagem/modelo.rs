@@ -15,7 +15,7 @@ use super::avisos::{Aviso, RegimePisCofins};
 use super::cobr::Cobranca;
 use super::comb::Combustivel;
 use super::difal;
-use super::exporta::{Compra, Exportacao};
+use super::exporta::{Compra, Exportacao, Intermediador};
 use super::produto::{Medicamento, Rastro};
 use super::transp::Transporte;
 
@@ -522,7 +522,8 @@ pub struct Nota {
     pub ind_final: Option<i64>,
     /// `indPres`; vazio = 9 na NF-e e 1 (presencial) na NFC-e.
     pub ind_pres: Option<i64>,
-    /// `indIntermed`.
+    /// `indIntermed`: 0 sem intermediador (ou site proprio), 1 site ou plataforma de terceiros. Vazio = 0 quando o
+    /// `indPres` e' 2, 3, 4 ou 9 (434); com outro `indPres` nao vai (435).
     pub ind_intermed: Option<i64>,
     /// `tpImp`; vazio = 1 na NF-e e 4 (DANFE NFC-e) na NFC-e. O 6 (DANFE Simplificado Tipo 2) leva o QR Code, como a NFC-e.
     pub tp_imp: Option<i64>,
@@ -577,6 +578,8 @@ pub struct Nota {
     pub transp: Option<Transporte>,
     /// Y01 `cobr`: fatura e duplicatas.
     pub cobr: Option<Cobranca>,
+    /// YB01 `infIntermed`: o intermediador da venda em site de terceiros (com `indIntermed` 1; 438 e 439 no modelo 55).
+    pub inf_intermed: Option<Intermediador>,
     /// ZA01 `exporta`: obrigatorio na exportacao (`tpNF` 1 e `idDest` 3, rejeicao 355) e proibido fora dela (356).
     pub exporta: Option<Exportacao>,
     /// ZB01 `compra`: nota de empenho, pedido e contrato.

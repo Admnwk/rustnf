@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::avisos::RegimePisCofins;
 use super::cobr::{Cobranca, Duplicata, Fatura};
 use super::comb::{Cide, Combustivel, Encerrante, OrigemComb};
-use super::exporta::{Compra, Exportacao};
+use super::exporta::{Compra, Exportacao, Intermediador};
 use super::formato::{corta, erro, Res};
 use super::json::{opt_obj, s_, s_num};
 use super::produto::{Medicamento, Rastro};
@@ -208,6 +208,14 @@ pub(crate) fn exporta_de(pedido: &Value) -> Option<Exportacao> {
         uf_saida_pais: s_(e, "uf_saida_pais").unwrap_or_default(),
         x_loc_exporta: s_(e, "x_loc_exporta").unwrap_or_default(),
         x_loc_despacho: s_(e, "x_loc_despacho"),
+    })
+}
+
+/// `inf_intermed` do pedido.
+pub(crate) fn inf_intermed_de(pedido: &Value) -> Option<Intermediador> {
+    opt_obj(pedido, "inf_intermed").map(|g| Intermediador {
+        cnpj: s_(g, "cnpj").unwrap_or_default(),
+        id_cad_int_tran: s_(g, "id_cad_int_tran").unwrap_or_default(),
     })
 }
 
