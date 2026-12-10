@@ -1,5 +1,5 @@
 {
- "_doc": "Mensagens conferidas a mao contra o MOC 7.00 Anexo I (secao 4.4, linhas 9132-10455 do texto extraido), a NT 2023.002 v1.02 (secao 3.1 e 4.4) e a NT 2019.001 v1.70 (secao 5, Novos Codigos de Rejeicao: 507, 664, 665 e 666; o 507 oficial nao traz 'Rejeição:'). Classe: pela familia do codigo.",
+ "_doc": "Mensagens conferidas a mao contra o MOC 7.00 Anexo I (secao 4.4, linhas 9132-10455 do texto extraido), a NT 2023.002 v1.02 (secao 3.1 e 4.4) e a NT 2019.001 v1.70 (secao 5, Novos Codigos de Rejeicao: 507, 664, 665 e 666; o 507 oficial nao traz 'Rejeição:'). Classe: pela familia do codigo. Codigos da NT 2025.002 v1.60 e v1.61 conferidos contra o texto extraido e o PDF (texto tachado fora: o 1140 da B34-10 saiu na v1.60); o texto novo de um codigo da propria NT entra na mensagem e o anterior fica em outras.",
  "conferidos": [
   {
    "cstat": "100",
@@ -55,6 +55,31 @@
    "cstat": "665",
    "mensagem": "Rejeição: Não informado código de benefício fiscal de redução de BC (cBenefRBC) quando percentual de redução de BC for maior que zero no grupo de tributação de diferimento [nItem: nnn]",
    "origem": "NT 2019.001 v1.70"
+  },
+  {
+   "cstat": "1289",
+   "mensagem": "Rejeição: Tipo de nota de débito bloqueado",
+   "origem": "NT 2025.002 v1.60"
+  },
+  {
+   "cstat": "1322",
+   "mensagem": "Rejeição: cClassTrib incompatível com o cCredPres informado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  {
+   "cstat": "1346",
+   "mensagem": "Rejeição: Informado grupo de informações de Contranota de Produtor Rural para Destinatário não Produtor Rural",
+   "origem": "NT 2025.002 v1.60"
+  },
+  {
+   "cstat": "1368",
+   "mensagem": "Rejeição: Código de Crédito Presumido (cCredPres) da Operação não permitido [nItem: 999]",
+   "origem": "NT 2025.002 v1.61"
+  },
+  {
+   "cstat": "1146",
+   "mensagem": "Rejeição: Nota Fiscal de Antecipação de Pagamento referenciada indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.53"
   }
  ],
  "classes": [
@@ -119,7 +144,9 @@
     "142",
     "507",
     "664",
-    "666"
+    "666",
+    "1289",
+    "1368"
    ]
   },
   {
@@ -127,16 +154,17 @@
    "codigos": [
     "0",
     "9999",
-    "abc"
+    "abc",
+    "1140"
    ]
   }
  ],
- "total": 957,
+ "total": 1016,
  "contagem": {
   "autorizada": 2,
   "cancelada": 2,
   "denegada": 4,
   "processamento": 19,
-  "rejeitada": 930
+  "rejeitada": 989
  }
 }

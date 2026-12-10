@@ -165,7 +165,7 @@ mod testes {
 
     #[test]
     fn a_tabela_embutida_le_e_tem_o_tamanho_conferido() {
-        assert_eq!(tabela().len(), 957);
+        assert_eq!(tabela().len(), 1016);
     }
 
     #[test]
