@@ -77,7 +77,7 @@ pub use cobr::{Cobranca, Duplicata, Fatura};
 pub use comb::{Cide, Combustivel, Encerrante, OrigemComb};
 pub use contingencia::prazo_de_transmissao;
 pub use esquema::{campos_conhecidos, campos_desconhecidos, nota_de_json_estrito};
-pub use exporta::{Compra, Exportacao};
+pub use exporta::{Compra, Exportacao, Intermediador};
 pub use formato::{ErroMontagem, Res};
 pub use json::nota_de_json;
 pub use modelo::{
@@ -91,7 +91,7 @@ pub use regras::conferir;
 pub use transp::{RetencaoIcms, Transportadora, Transporte, VeiculoTransp, VolumeTransp};
 
 use cobr::cobr;
-use exporta::{compra, exporta};
+use exporta::{compra, exporta, inf_intermed};
 #[cfg(feature = "nfe_sefaz")]
 pub(crate) use formato::documento as documento_cnpj_cpf;
 pub(crate) use formato::na_uf;
@@ -153,6 +153,13 @@ pub(crate) fn ind_final(n: &Nota) -> i64 {
 /// `indPres` da nota: o do pedido ou o padrao do modelo (9, outros, na NF-e; 1, presencial, na NFC-e).
 pub(crate) fn ind_pres(n: &Nota) -> i64 {
     n.ind_pres.unwrap_or(if n.modelo == 65 { 1 } else { 9 })
+}
+
+/// `indIntermed` da nota (B25c): o do pedido; sem ele, 0 (sem intermediador ou site proprio) quando o `indPres` e' 2, 3,
+/// 4 ou 9, os que o pedem (regra 434 do MOC 7.00, Anexo I, NT 2020.006). Nos outros `indPres` fica de fora (435).
+pub(crate) fn ind_intermed(n: &Nota) -> Option<i64> {
+    n.ind_intermed
+        .or_else(|| matches!(ind_pres(n), 2 | 3 | 4 | 9).then_some(0))
 }
 
 /// Sigla da UF do emitente, conferida.
@@ -305,6 +312,7 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
     transp(&mut x, n)?;
     cobr(&mut x, n)?;
     pag(&mut x, n)?;
+    inf_intermed(&mut x, n)?;
     inf_adic(&mut x, n)?;
     exporta(&mut x, n)?;
     compra(&mut x, n)?;

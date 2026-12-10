@@ -2,13 +2,25 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Os grupos ZA `exporta` (comercio exterior: local de saida do pais) e ZB `compra` (nota de empenho, pedido e
-//! contrato), na ordem do XSD PL_010h. Fontes: MOC 7.00, Anexo I, grupo ZA (rejeicoes 355 e 356) e grupo ZB (as
+//! Os grupos YB `infIntermed` (intermediador da venda em site de terceiros), ZA `exporta` (comercio exterior: local de
+//! saida do pais) e ZB `compra` (nota de empenho, pedido e contrato), na ordem do XSD PL_010h. Fontes: MOC 7.00, Anexo
+//! I, grupo YB (NT 2020.006: rejeicoes 438, 439 e 440, so' do modelo 55), grupo ZA (rejeicoes 355 e 356) e grupo ZB (as
 //! rejeicoes 359 a 361, sobre a nota de empenho, sao opcionais a criterio de cada UF e dependem do cadastro dela).
 
 use super::formato::*;
 use super::modelo::Nota;
 use super::X;
+
+/// YB01 `infIntermed`: quem intermediou a venda feita em site ou plataforma de terceiros (marketplace, plataforma de
+/// delivery e similares). Vai com `indIntermed` 1 (obrigatorio no modelo 55, rejeicao 438) e so' com ele (439).
+#[derive(Debug, Clone, Default)]
+pub struct Intermediador {
+    /// YB02 `CNPJ`: CNPJ do intermediador (numerico ou alfanumerico, com DV; rejeicao 440).
+    pub cnpj: String,
+    /// YB03 `idCadIntTran`: nome do usuario ou identificacao do perfil do vendedor no site do intermediador, de 2 a 60
+    /// caracteres.
+    pub id_cad_int_tran: String,
+}
 
 /// ZA01 `exporta`: o local de embarque ou de transposicao de fronteira. E' obrigatorio na exportacao (`tpNF` 1 e `idDest`
 /// 3, rejeicao 355) e proibido fora dela (rejeicao 356).
@@ -31,6 +43,58 @@ pub struct Compra {
     pub x_ped: Option<String>,
     /// ZB04 `xCont`: contrato, de 1 a 60 caracteres.
     pub x_cont: Option<String>,
+}
+
+/// Escreve o `infIntermed`; no modelo 55 confere a presenca contra o `indIntermed` (438 e 439). O CNPJ e' conferido em
+/// qualquer modelo (440).
+pub(crate) fn inf_intermed(x: &mut X, n: &Nota) -> Res<()> {
+    let site_de_terceiros = super::ind_intermed(n) == Some(1);
+    if n.modelo == 55 {
+        match (&n.inf_intermed, site_de_terceiros) {
+            (None, true) => {
+                return Err(erro_r(
+                    "venda em site de terceiros (indIntermed 1) sem o intermediador (inf_intermed: CNPJ e idCadIntTran) -- YB01-10",
+                    "infIntermed",
+                    "438",
+                ))
+            }
+            (Some(_), false) => {
+                return Err(erro_r(
+                    "o intermediador (infIntermed) so' vai na venda em site de terceiros (indIntermed 1) -- YB01-20",
+                    "infIntermed",
+                    "439",
+                ))
+            }
+            _ => {}
+        }
+    }
+    let Some(g) = &n.inf_intermed else {
+        return Ok(());
+    };
+    let cnpj: String = g
+        .cnpj
+        .chars()
+        .filter(|c| !(c.is_whitespace() || "./-".contains(*c)))
+        .collect::<String>()
+        .to_uppercase();
+    if !crate::chave_dfe::cnpj_valido(&cnpj) {
+        return Err(erro_r(
+            format!(
+                "CNPJ do intermediador invalido: '{}' -- YB02-10",
+                corta(&g.cnpj, 30)
+            ),
+            "infIntermed/CNPJ",
+            "440",
+        ));
+    }
+    x.abre("infIntermed");
+    x.t("CNPJ", &cnpj);
+    x.t(
+        "idCadIntTran",
+        &txt(&g.id_cad_int_tran, "idCadIntTran", 60, 2, n.remover_acento)?,
+    );
+    x.fecha("infIntermed");
+    Ok(())
 }
 
 /// Escreve o `exporta`; confere a presenca contra a operacao (355 e 356).
