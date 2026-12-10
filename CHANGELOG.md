@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.22.0 - 2026-12-10
 
 * **NF-e e NFC-e: indicador do intermediador e grupo do intermediador (NT 2020.006, MOC 7.00 Anexo I).**
   * `ind_intermed` vazio passa a sair como `0` (sem intermediador ou site próprio) quando o `indPres` é 2, 3, 4 ou 9: a
