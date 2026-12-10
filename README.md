@@ -21,8 +21,17 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.21, da 0.20 e da 0.19
+## Novidades da 0.22, da 0.21 e da 0.20
 
+* **0.22.0: NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e.** Com a v1.61 (09/12/2026, produção imediata), a
+  montagem recusa, antes do envio, a devolução da CBS (`p_dev_cbs`) também na NF-e (1187) e o `cCredPres` que só se
+  apropria pelo evento 211110 no item da nota (1368), e aceita o crédito presumido do emitente com inscrição na Suframa
+  e `cCredPres` 07, 10, 11 ou 13 (campo novo `itens[].ibscbs.isuf_emit`, preenchido pelo `emit.isuf`). Venda pela internet,
+  por teleatendimento, NFC-e com entrega em domicílio ou com `indPres` 9 sem `ind_intermed` passa a sair com o
+  `indIntermed` 0, que a SEFAZ exige (a 0.21 e as anteriores mandavam a nota sem ele e levavam a rejeição 434); o grupo
+  do intermediador entra pelo campo novo `inf_intermed`. A tabela de `cStat` ganha os códigos da v1.60 e da v1.61
+  (1289 a 1346 e 1368), que antes saíam como desconhecidos em `rustnf nfe explicar` e no guia. Quem usa a biblioteca:
+  `Intermediador` e `Nota::inf_intermed` são novos.
 * **0.21.0: os dois facultativos do DANFC-e 6.1.** O cupom da NFC-e pode mostrar, depois de cada item, a CBS, o IBS e
   o IS do item como "Meramente informativo" (`[nfce] tributos_por_item = true`, `--tributos-por-item` na linha de
   comando, `tributos_por_item` no HTTP e no MCP, ou a chave "Tributos por item" nas Configurações da janela). Desligado,
@@ -34,17 +43,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   resumido), e o "Valor a Pagar" sai sempre e é o `vNFTot` quando a nota o traz. A 0.19 e as anteriores imprimem o
   cupom sem o bloco e com o `vNF`. O QR Code não muda. Quem usa a biblioteca: `danfce::Totais::valor_a_pagar` passou de
   `Option<String>` a `String`, e `Danfce` ganhou `tributos_informativos`.
-* **0.19.1: cada nota no endpoint em que foi emitida.** Em produção, com a pasta de notas, a consulta, o cancelamento e
-  os outros eventos de uma nota da pasta vão aos endpoints do leiaute dela (1.01 ou 1.02, lido do XML guardado), qualquer
-  que seja o `[sefin] leiaute` do momento. Quem passou a produção ao `nt009` continua cancelando as notas 1.01 de antes
-  sem mudar a configuração.
-* **0.19.0: NFS-e no leiaute 1.02.** Desde 08/12/2026 a produção restrita usa o esquema 1.02 da NT 009 (Releases 1 a
-  3); a 0.18 e as anteriores montam a DPS e o pedido de evento no esquema anterior. Em produção, os endpoints novos do
-  1.02 saíram em 08/12/2026 e correm junto com os atuais: com `[sefin] leiaute = "nt009"` no `rustnf.toml`, a emissão,
-  os eventos e as consultas de produção vão a eles; sem isso, a produção segue no 1.01 (leiaute da NT 004). A chave da NFS-e com CNPJ alfanumérico deixa de ser recusada quando o CNPJ tem
-  letra na 12ª posição. Quem usa a biblioteca: `Nfse` ganhou `representante_indicador` e
-  `representante_documento`.
-Das versões de dezembro: o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão na janela, o aviso antes de enviar, `rustnf nfe explicar` e
+Das versões de dezembro: a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão na janela, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
 pela data do PL_010h (0.15.0) e o pacote do mês para o contador (0.13.0). Tudo em [CHANGELOG.md](CHANGELOG.md).
@@ -61,6 +60,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
 | NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0 |
+| NF-e: NT 2025.002 v1.61 | devolução da CBS recusada também na NF-e (1187), `cCredPres` que só se apropria por evento recusado no item (1368), crédito presumido do emitente com inscrição na Suframa | 09/12/2026 (publicação, produção imediata) | desde a 0.22.0 |
 | NF-e: NT 2026.010 v1.00 | DANFE com o leiaute da Reforma Tributária | 01/12/2026 | pela data |
 | NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; facultativos: tributos de cada item e preço anunciado com os tributos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os facultativos desde a 0.21.0 |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
