@@ -19,6 +19,12 @@
     cClassTrib não o permite (UB120-20, exceção 2). Campo novo `itens[].ibscbs.isuf_emit`, preenchido pelo `emit.isuf`
     quando ausente; a recusa do UB120-20 passa a dizer a rejeição (1175).
   * Calendário das NT: `nt2025_002.v1_61`.
+* **NF-e e NFC-e: tabela de `cStat` com a NT 2025.002 v1.60 e v1.61.** Os 58 códigos de rejeição da v1.60 (1289 a
+  1346: nota de débito bloqueada, identificação adicional do emitente e do destinatário, contranota de produtor rural, DPI,
+  redução da base do IBS e da CBS, nota de perda em estoque, `DFeReferenciado`, antecipação de pagamento) e o 1368 da
+  v1.61 passam a ter mensagem e classe; antes caíam em "código desconhecido". Sete códigos da própria NT com texto novo
+  (1024, 1042, 1131, 1143, 1146, 1147 e 1194) trocam a mensagem e guardam a anterior em `outras`. O 1140 fica fora: a
+  regra B34-10 saiu na v1.60.
 
 ## 0.21.0 - 2026-12-09
 

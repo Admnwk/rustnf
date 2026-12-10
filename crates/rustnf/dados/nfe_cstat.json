@@ -5,6 +5,8 @@
   "NT 2019.001 v1.70",
   "NT 2023.002 v1.02",
   "NT 2025.002 v1.53",
+  "NT 2025.002 v1.60",
+  "NT 2025.002 v1.61",
   "NT 2026.002 v1.11",
   "NT 2026.005 v1.00",
   "NT 2026.006 v1.01",
@@ -91,11 +93,6 @@
    "efeito": "processamento",
    "mensagem": "Evento registrado, mas não vinculado a NF-e"
   },
-  "155": {
-   "efeito": "processamento",
-   "mensagem": "Cancelamento homologado fora de prazo",
-   "origem": "MOC 7.00, Visao Geral, item 5.9.4"
-  },
   "137": {
    "efeito": "processamento",
    "mensagem": "Nenhum documento localizado para o Destinatário"
@@ -123,6 +120,11 @@
   "151": {
    "efeito": "processamento",
    "mensagem": "Cancelamento de NF-e homologado fora de prazo"
+  },
+  "155": {
+   "efeito": "processamento",
+   "mensagem": "Cancelamento homologado fora de prazo",
+   "origem": "MOC 7.00, Visao Geral, item 5.9.4"
   },
   "156": {
    "efeito": "rejeicao",
@@ -2936,8 +2938,11 @@
   },
   "1024": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: Rejeição: Classificação Tributária do IBS e da CBS incompatível com o CST informado [nItem: 999]",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: Classificação Tributária do IBS e da CBS incompatível com o CST informado [nItem: 999]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: Rejeição: Classificação Tributária do IBS e da CBS incompatível com o CST informado [nItem: 999]"
+   ]
   },
   "1025": {
    "efeito": "rejeicao",
@@ -3026,8 +3031,11 @@
   },
   "1042": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: NF-e com referenciamento a nível de item informado indevidamente",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: NF-e com referenciamento a nível de item informado indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: NF-e com referenciamento a nível de item informado indevidamente"
+   ]
   },
   "1043": {
    "efeito": "rejeicao",
@@ -3475,8 +3483,11 @@
   },
   "1131": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: Grupo de transferência de crédito informado indevidamente [nItem: 999]",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: Grupo de transferência de crédito incompatível com o CST [nItem: 999]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: Grupo de transferência de crédito informado indevidamente [nItem: 999]"
+   ]
   },
   "1132": {
    "efeito": "rejeicao",
@@ -3530,8 +3541,11 @@
   },
   "1143": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: NF-e referenciada de pagamento antecipado deve ser do tipo débito, pagamento antecipado",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: NF-e referenciada de pagamento antecipado deve ser do tipo débito, pagamento antecipado [nOcor:nnn]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: NF-e referenciada de pagamento antecipado deve ser do tipo débito, pagamento antecipado"
+   ]
   },
   "1144": {
    "efeito": "rejeicao",
@@ -3545,13 +3559,19 @@
   },
   "1146": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: NF-e referenciada de pagamento antecipado informada indevidamente",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: Nota Fiscal de Antecipação de Pagamento referenciada indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: NF-e referenciada de pagamento antecipado informada indevidamente"
+   ]
   },
   "1147": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: NF-e referenciada de pagamento antecipado inexistente",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: NF-e referenciada de pagamento antecipado inexistente ou cancelada [nOcor:nnn]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: NF-e referenciada de pagamento antecipado inexistente"
+   ]
   },
   "1148": {
    "efeito": "rejeicao",
@@ -3760,8 +3780,11 @@
   },
   "1194": {
    "efeito": "rejeicao",
-   "mensagem": "Rejeição: Destinatário da NF-e deve ser o igual ao Emitente da NF referenciada [nItem: 999]",
-   "origem": "NT 2025.002 v1.53"
+   "mensagem": "Rejeição: Destinatário da NF-e deve ser igual ao Emitente da NF referenciada [nItem: 999]",
+   "origem": "NT 2025.002 v1.53",
+   "outras": [
+    "Rejeição: Destinatário da NF-e deve ser o igual ao Emitente da NF referenciada [nItem: 999]"
+   ]
   },
   "1195": {
    "efeito": "rejeicao",
@@ -4218,6 +4241,301 @@
    "efeito": "rejeicao",
    "mensagem": "Rejeição Total da CBS para o Simples Nacional difere da soma dos itens",
    "origem": "NT 2026.005 v1.00"
+  },
+  "1289": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Tipo de nota de débito bloqueado",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1290": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo de notas de antecipação de pagamento do cabeçalho informado indevidamente.",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1291": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CPF adicional do Emitente informado indevidamente",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1292": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CPF adicional do Emitente inválido",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1293": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CNPJ adicional do Emitente informado indevidamente",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1294": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CNPJ adicional do Emitente inválido",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1295": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Não é permitido o uso do Grupo de informações de Contranota de Produtor Rural na NFC-e modelo 65",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1296": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo de informações de Contranota de Produtor Rural informado indevidamente",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1297": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tipo de operação da contranota de produtor rural exige Nota Fiscal referenciada de saída",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1298": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CNPJ Base ou CPF do Emitente da NF-e Referenciada difere do CNPJ Base ou CPF do Destinatário da NF-e atual",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1299": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CPF adicional do Destinatário informado indevidamente",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1300": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CPF adicional do Destinatário inválido",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1301": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CNPJ adicional do Destinatário informado indevidamente",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1302": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: CNPJ adicional do Destinatário inválido",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1303": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Número do DPI não permitido na NFC-e modelo 65 [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1304": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Número do DPI inválido [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1305": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo do Imposto de Importação não informado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1306": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador de Bem Móvel Usado não permitido na NFC-e modelo 65 [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1307": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo IBSCBS informado indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1308": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo de Redução da Base de Cálculo informado indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1309": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo de Redução da Base de Cálculo não informado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1310": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Nenhum valor informado no Grupo de Redução da Base de Cálculo do IBS e CBS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1311": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Valor da Redução da Base de Cálculo do IBS maior que a base de cálculo do IBS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1312": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Valor da Redução da Base de Cálculo da CBS maior que a base de cálculo da CBS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1313": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Alíquota do IBS da UF inválida na compra governamental [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1314": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Alíquota do IBS do Município inválida na compra governamental [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1315": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador de enquadramento no Artigo 408 da LC 214/25 informado indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1316": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador de enquadramento no Artigo 408 da LC 214/25 não permitido para a finalidade de emissão informada [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1317": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Nota de Perda em Estoque sem informação de estorno de crédito e sem informação de ICMS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1318": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Data da perda não informada [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1319": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Data da perda informada indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1320": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Data da perda menor que a data permitida [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1321": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Data da perda maior que a data atual [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1322": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: cClassTrib incompatível com o cCredPres informado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1323": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: cCredPres informado exige indBemMovelUsado igual a 1 [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1324": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Declaração de pagamento ao fornecedor informada indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1325": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Declaração de pagamento ao fornecedor não informada [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1326": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Informado mais de uma ocorrência do grupo DFeReferenciado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1327": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: DFeReferenciado não informado para IBS/CBS na Nota de Perda em Estoque [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1328": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: DFe referenciado no item com a mesma Chave de Acesso do DFe atual [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1329": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Chave de Acesso do DFe referenciado no item inválida [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1330": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Emitente da NF-e deve ser igual ao Emitente da NF referenciada [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1331": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado informado indevidamente [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1332": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado não informado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1333": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado exige grupo IBSCBS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1334": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado incompatível com o cClassTrib [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1335": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado exige grupo ICMS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1336": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado incompatível com o grupo IBSCBS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1337": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Indicador do tributo a ser estornado do DF-e referenciado incompatível com o grupo ICMS [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1338": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Informada Nota Fiscal de Antecipação de Pagamento no item e no cabeçalho [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1339": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Informado mais de uma vez uma mesma chave de acesso de Antecipação de Pagamento [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1340": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Nota Fiscal de Antecipação de Pagamento com Chave de Acesso inválida [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1341": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Chave de Acesso da Nota Fiscal de Antecipação de Pagamento com modelo diferente de 55 [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1342": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Referenciada Nota Fiscal de antecipação de pagamento com a mesma Chave de Acesso da Nota Fiscal atual [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1343": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: DF-e Referenciado inexistente ou cancelado [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1344": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: NF-e de devolução referencia outra NF-e de devolução ou nota de débito ou nota de crédito ou nota cancelada [nItem: 999]",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1345": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Grupo de informações de Contranota de Produtor Rural não informado",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1346": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Informado grupo de informações de Contranota de Produtor Rural para Destinatário não Produtor Rural",
+   "origem": "NT 2025.002 v1.60"
+  },
+  "1368": {
+   "efeito": "rejeicao",
+   "mensagem": "Rejeição: Código de Crédito Presumido (cCredPres) da Operação não permitido [nItem: 999]",
+   "origem": "NT 2025.002 v1.61"
   }
  }
 }

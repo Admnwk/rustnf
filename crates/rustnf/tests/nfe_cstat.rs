@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Tabela de `cStat` da NF-e: `tests/casos/nfe_cstat.json`. As mensagens do caso foram conferidas a mao contra o
-//! texto do MOC 7.00 (Anexo I, secao 4.4) e da NT 2023.002 v1.02.
+//! texto do MOC 7.00 (Anexo I, secao 4.4), da NT 2023.002 v1.02 e da NT 2025.002 (v1.53 a v1.61).
 
 use rustnf::nfe::cstat::{classe, consultar, mensagem, normalizar, todos, Classe};
 use serde_json::Value;
@@ -92,4 +92,24 @@ fn codigo_escrito_de_dois_jeitos_guarda_as_duas_mensagens() {
         e.outras,
         vec!["Rejeição: CNPJ informado inválido (DV ou zeros) [nItem: 999]".to_string()]
     );
+}
+
+#[test]
+fn texto_novo_da_nt_guarda_o_anterior() {
+    // NT 2025.002 v1.60: o 1146 mudou de regra (11BC01-10 tachada, VD01-10 nova); a SEFAZ que ainda nao virou devolve o
+    // texto antigo
+    let e = consultar("1146").unwrap();
+    assert_eq!(
+        e.mensagem,
+        "Rejeição: Nota Fiscal de Antecipação de Pagamento referenciada indevidamente [nItem: 999]"
+    );
+    assert_eq!(
+        e.outras,
+        vec![
+            "Rejeição: NF-e referenciada de pagamento antecipado informada indevidamente"
+                .to_string()
+        ]
+    );
+    // o 1140 (B34-10) entrou e saiu antes da producao: nao volta na tabela
+    assert!(consultar("1140").is_none());
 }
