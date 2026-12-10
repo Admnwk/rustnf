@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 18] = [
+const TABELA: [Vigencia; 19] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -171,6 +171,14 @@ const TABELA: [Vigencia; 18] = [
          de 2027 aceita na homologacao de 2026; homologacao ate 07/12/2026",
         d(2026, 12, 14),
         Some(d(2026, 12, 7)),
+    ),
+    v(
+        "nt2025_002.v1_61",
+        "NT 2025.002 v1.61",
+        "ajuste de regras com producao imediata (publicada em 09/12/2026): UB62-10 (devolucao da CBS recusada tambem na \
+         NF-e, 1187), UB122-12 (cCredPres que nao se apropria pela nota, 1368), excecao 2 da UB120-20 (Suframa com cCredPres 07, 10, 11 ou 13); UB62a-10 e UB63-10 removidas",
+        d(2026, 12, 9),
+        Some(d(2026, 12, 9)),
     ),
     v(
         "nt2026_008.nb01_30",

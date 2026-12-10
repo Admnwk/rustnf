@@ -298,7 +298,8 @@ mod testes {
 
     #[test]
     fn os_dias_ficam_dentro_da_janela_e_juntam_a_virada_do_ano() {
-        let hoje = dia(2026, 12, 8);
+        // 09/12 (a NT 2025.002 v1.61, de producao imediata) e' o proprio hoje: nao entra
+        let hoje = dia(2026, 12, 9);
         let ate = dia(2027, 1, 31);
         let d = dias_de_mudanca(Ambiente::Producao, hoje, ate);
         let datas: Vec<String> = d.iter().map(|(x, _)| x.to_string()).collect();

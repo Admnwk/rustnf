@@ -159,6 +159,9 @@ pub struct EntradaItem {
     /// Ano de emissao do documento referenciado no item (`DFeReferenciado`). Antes de 2027, a devolucao, o credito 06
     /// e o debito 09 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10 exc. 2).
     pub ano_ref_item: Option<i32>,
+    /// O emitente tem inscricao na Suframa (`ISUFEmit`): com o cCredPres 07, 10, 11 ou 13 o credito presumido da
+    /// operacao passa mesmo onde o cClassTrib nao o permite (UB120-20 exc. 2, NT 2025.002 v1.61).
+    pub isuf_emit: bool,
 }
 
 impl Default for EntradaItem {
@@ -193,6 +196,7 @@ impl Default for EntradaItem {
             homologacao: false,
             ano_ref_cabecalho: None,
             ano_ref_item: None,
+            isuf_emit: false,
         }
     }
 }
@@ -387,6 +391,7 @@ impl EntradaItem {
             homologacao: v.get("tp_amb").and_then(Value::as_i64) == Some(2),
             ano_ref_cabecalho: ano_json(v, "ano_ref_cabecalho"),
             ano_ref_item: ano_json(v, "ano_ref_item"),
+            isuf_emit: b("isuf_emit"),
         })
     }
 }

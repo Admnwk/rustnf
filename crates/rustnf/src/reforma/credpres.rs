@@ -14,8 +14,9 @@
 //! informado onde o indicador e 0 (1053) ou ausente onde e 1 (1054); o mesmo para a CBS (1050 e 1058). Indicador
 //! vazio na planilha (o codigo nao tem o tributo) conta como "nao permite": so' o valor 1 exige o grupo.
 //!
-//! As colunas "apropria via NF", "apropria via evento", `indNFe` e a vigencia ficam na consulta ([`registro`]), mas
-//! nenhuma regra da NT 2025.002 v1.53 as converte em rejeicao; por isso [`conferir_grupos`] nao as usa.
+//! As colunas "apropria via NF", "apropria via evento", `indNFe` e a vigencia ficam na consulta ([`registro`]). A NT
+//! 2025.002 v1.61 criou a `UB122-12` (rejeicao 1368: no item da NF-e, so' codigo com "apropria via NF" = 1); ela e' so'
+//! da nota, por isso fica no calculo do item e nao em [`conferir_grupos`], que o evento 211110 tambem usa.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;

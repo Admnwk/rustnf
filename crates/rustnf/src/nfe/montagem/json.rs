@@ -328,6 +328,12 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                                 .and_then(Value::as_str)
                                 .and_then(ano_nfe_da_chave);
                         }
+                        // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
+                        if o.get("isuf_emit").is_none() {
+                            e.isuf_emit = opt_obj(v, "emit")
+                                .and_then(|x| s_(x, "isuf"))
+                                .is_some_and(|s| !s.trim().is_empty());
+                        }
                         // Simples sem regime regular: a tabela da NT 2026.005 (secao 2.3) manda nao informar o gIBSCBS
                         e.sem_g_ibscbs = sem_g_ibscbs;
                         ibscbs_do_item(&e)
