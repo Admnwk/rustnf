@@ -149,6 +149,31 @@ pub(crate) fn digito_verificador(numero: &str) -> Result<u32, String> {
     Ok((10 - soma % 10) % 10)
 }
 
+/// Confere um GTIN como o `cEAN` (ou o `cEANTrib`) do item: `SEM GTIN`, ou 8, 12, 13 ou 14 digitos com o digito
+/// verificador GS1 (rejeicao 611) e o prefixo da Tabela Prefixo GS1 (rejeicao 882). Quem guarda o GTIN antes da nota (um
+/// cadastro de produtos) recusa o codigo errado na entrada, com a mesma regra que a montagem aplica.
+///
+/// # Errors
+///
+/// O motivo, em palavras.
+pub fn conferir_gtin(gtin: &str) -> Result<(), String> {
+    let g = gtin.trim();
+    if g == super::SEM_GTIN {
+        return Ok(());
+    }
+    if !matches!(g.len(), 8 | 12 | 13 | 14) || !g.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("informe 8, 12, 13 ou 14 digitos, ou SEM GTIN".into());
+    }
+    let dv = digito_verificador(&g[..g.len() - 1])?;
+    if Some(dv) != g.bytes().last().map(|b| u32::from(b - b'0')) {
+        return Err(format!("digito verificador errado (o certo e' {dv})"));
+    }
+    if !prefixo_valido(g) {
+        return Err("prefixo fora da Tabela Prefixo GS1".into());
+    }
+    Ok(())
+}
+
 /// O prefixo GS1 do GTIN: 14 posicoes; com 6 zeros na frente (GTIN-8) o prefixo esta nas posicoes 7 a 9, senao nas
 /// posicoes 2 a 4. `None` quando nao e' GTIN de 8, 12, 13 ou 14 digitos.
 fn prefixo(gtin: &str) -> Option<u32> {
@@ -173,6 +198,18 @@ pub(crate) fn prefixo_valido(gtin: &str) -> bool {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn conferir_o_gtin_do_cadastro() {
+        assert_eq!(conferir_gtin("7891000100103"), Ok(()));
+        assert_eq!(conferir_gtin("SEM GTIN"), Ok(()));
+        assert!(matches!(conferir_gtin("7891000100104"), Err(m) if m.contains("(o certo e' 3)")));
+        assert!(conferir_gtin("789100010010").is_err());
+        assert!(conferir_gtin("78910001001a3").is_err());
+        assert!(conferir_gtin("").is_err());
+        // prefixo 140 fica fora das faixas (DV certo: 1400000000007)
+        assert!(matches!(conferir_gtin("1400000000007"), Err(m) if m.contains("prefixo")));
+    }
 
     #[test]
     fn digito_e_prefixo() {

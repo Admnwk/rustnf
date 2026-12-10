@@ -2,26 +2,26 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A execucao de `rustnf clientes ...` e `rustnf servicos ...`: ler a entrada, chamar `rustnf_app::cadastros`,
-//! escrever a saida. Nenhuma regra mora aqui; o cliente e o servico passam pelo mesmo caminho.
+//! A execucao de `rustnf clientes ...`, `rustnf servicos ...` e `rustnf produtos ...`: ler a entrada, chamar
+//! `rustnf_app::cadastros`, escrever a saida. Nenhuma regra mora aqui; os tres cadastros passam pelo mesmo caminho.
 
 use std::path::Path;
 
 use rustnf_app::cadastros::referencias::pasta_de;
 use rustnf_app::cadastros::{
-    item_do_json, sem_pasta, Cadastros, Cliente, Conjunto, Formato, Item, Modo, Servico,
+    item_do_json, sem_pasta, Cadastros, Cliente, Conjunto, Formato, Item, Modo, Produto, Servico,
 };
 use serde_json::Value;
 
 use super::comandos::{escrever_json, escrever_stdout};
 use super::{
-    configuracao, AcaoClientes, AcaoServicos, ArgExportarCadastro, ArgGravarCadastro,
+    configuracao, AcaoClientes, AcaoProdutos, AcaoServicos, ArgExportarCadastro, ArgGravarCadastro,
     ArgImportarCadastro, ArgListarCadastro, ArgMostrarCadastro,
 };
 use crate::entrada;
 use crate::erro::Erro;
 
-/// O cadastro `nao encontrado` e' recusa de entrada (saida 2), como o resto de `clientes` e `servicos`.
+/// O cadastro `nao encontrado` e' recusa de entrada (saida 2), como o resto de `clientes`, `servicos` e `produtos`.
 fn como_entrada(e: Erro) -> Erro {
     match e {
         Erro::NaoEncontrada(m) => Erro::Entrada(m),
@@ -66,6 +66,23 @@ pub(super) fn servicos(acao: AcaoServicos, config: Option<&Path>) -> Result<(), 
         AcaoServicos::Apagar(a) => apagar(&c, &a.codigo),
         AcaoServicos::Importar(a) => importar(&c, &a),
         AcaoServicos::Exportar(a) => exportar(&c, &a),
+    }
+}
+
+/// Executa `rustnf produtos <acao>`.
+///
+/// # Errors
+///
+/// Qualquer [`Erro`]; o codigo de saida sai de [`Erro::codigo_saida`].
+pub(super) fn produtos(acao: AcaoProdutos, config: Option<&Path>) -> Result<(), Erro> {
+    let c = conjunto::<Produto>(config)?;
+    match acao {
+        AcaoProdutos::Listar(a) => listar(&c, &a),
+        AcaoProdutos::Mostrar(a) => mostrar(&c, &a),
+        AcaoProdutos::Gravar(a) => gravar(&c, &a),
+        AcaoProdutos::Apagar(a) => apagar(&c, &a.codigo),
+        AcaoProdutos::Importar(a) => importar(&c, &a),
+        AcaoProdutos::Exportar(a) => exportar(&c, &a),
     }
 }
 

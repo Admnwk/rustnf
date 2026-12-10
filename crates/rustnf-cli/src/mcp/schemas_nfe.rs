@@ -20,6 +20,18 @@ fn lista(descricao: &str) -> Value {
     json!({"type": "array", "description": descricao})
 }
 
+/// A lista `itens`: cada item e' o objeto do leiaute (docs/NFE_PEDIDO.md) e pode pedir o cadastro de produtos (`produto`).
+fn itens(descricao: &str) -> Value {
+    json!({
+        "type": "array",
+        "description": descricao,
+        "items": {
+            "type": "object",
+            "properties": {"produto": super::schemas_cadastros::produto_do_item()}
+        }
+    })
+}
+
 /// Os campos da raiz do pedido da NF-e: nome e descricao. O que o pedido nao traz vem do `[emitente]`, do `[nfe]` e da
 /// pasta de notas do servidor.
 const CAMPOS_DA_RAIZ: [(&str, &str); 14] = [
@@ -39,7 +51,7 @@ const CAMPOS_DA_RAIZ: [(&str, &str); 14] = [
     ),
     (
         "itens",
-        "Itens da nota (de 1 a 990): produto, CFOP, valores e impostos.",
+        "Itens da nota (de 1 a 990): produto, CFOP, valores e impostos. Com o produto cadastrado, o item pode ser so' {\"produto\": \"cafe\", \"quantidade\": \"2\"} (veja listar_produtos).",
     ),
     ("pagamentos", "Pagamentos (de 1 a 100): t_pag e valor."),
     ("ind_final", "Consumidor final: 1 sim, 0 nao."),
@@ -68,7 +80,8 @@ pub fn pedido() -> Value {
     let mut props = serde_json::Map::new();
     for (nome, descricao) in CAMPOS_DA_RAIZ {
         let schema = match nome {
-            "itens" | "pagamentos" => lista(descricao),
+            "itens" => itens(descricao),
+            "pagamentos" => lista(descricao),
             n if CAMPOS_ESTRUTURADOS.contains(&n) => objeto(descricao),
             _ => json!({"type": ["string", "number"], "description": descricao}),
         };

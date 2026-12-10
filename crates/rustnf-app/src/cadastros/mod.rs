@@ -2,12 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Os cadastros de clientes e de servicos: quem pede a nota (uma pessoa ou um agente de IA) diz so' o apelido do
-//! cliente e o codigo do servico, e o programa completa o resto pelo cadastro.
+//! Os cadastros de clientes, de servicos e de produtos: quem pede a nota (uma pessoa ou um agente de IA) diz so' o
+//! apelido do cliente, o codigo do servico ou o do produto, e o programa completa o resto pelo cadastro.
 //!
 //! ```text
 //! <pasta>/cadastros/clientes.json   {"versao": 1, "clientes": [ {apelido, documento, nome, ...}, ... ]}
 //! <pasta>/cadastros/servicos.json   {"versao": 1, "servicos": [ {codigo, descricao, ctribnac, ...}, ... ]}
+//! <pasta>/cadastros/produtos.json   {"versao": 1, "produtos": [ {codigo, descricao, ncm, unidade, ...}, ... ]}
 //! ```
 //!
 //! `<pasta>` e' a pasta de notas: sem ela os cadastros nao existem e o pedido por referencia volta recusado, em
@@ -24,12 +25,14 @@
 //! # O pedido por referencia
 //!
 //! [`referencias`] completa o pedido da NFS-e (`cliente` vira o `tomador`; `servico` completa o servico, o valor, a
-//! aliquota e o IBS/CBS) e o da NF-e e da NFC-e (`cliente` vira o `dest`). O que o pedido traz vale sobre o cadastro.
+//! aliquota e o IBS/CBS) e o da NF-e e da NFC-e (`cliente` vira o `dest`; o `produto` de cada item completa o item). O
+//! que o pedido traz vale sobre o cadastro.
 
 mod cliente;
 mod conjunto;
 mod csv;
 mod item;
+mod produto;
 pub mod referencias;
 mod resolver;
 mod servico;
@@ -37,6 +40,8 @@ mod servico;
 mod testes;
 #[cfg(test)]
 mod testes_pedido;
+#[cfg(test)]
+mod testes_produtos;
 mod texto;
 
 use std::path::Path;
@@ -44,6 +49,7 @@ use std::path::Path;
 pub use cliente::{Cliente, Endereco};
 pub use conjunto::{item_do_json, Conjunto, Formato, Importacao, Modo, Previsao};
 pub use item::Item;
+pub use produto::{IbsCbsDoProduto, IcmsDoProduto, PisCofinsDoProduto, Produto};
 pub use resolver::resolver_em;
 pub use servico::{IbsCbsDoServico, Servico};
 pub use texto::mascarar;
@@ -87,6 +93,12 @@ impl Cadastros {
         self.conjunto()
     }
 
+    /// Os produtos (a mercadoria da NF-e e da NFC-e).
+    #[must_use]
+    pub fn produtos(&self) -> Conjunto<Produto> {
+        self.conjunto()
+    }
+
     /// O arquivo de um tipo de cadastro: o que `clientes` e `servicos` devolvem, para quem trata os dois do mesmo jeito.
     #[must_use]
     pub fn conjunto<T: Item>(&self) -> Conjunto<T> {
@@ -98,6 +110,6 @@ impl Cadastros {
 #[must_use]
 pub fn sem_pasta() -> Erro {
     Erro::Entrada(
-        "configure a pasta de notas para usar cadastros ([notas].pasta no arquivo de configuracao ou RUSTNF_NOTAS_PASTA): os cadastros de clientes e de servicos ficam dentro dela".into(),
+        "configure a pasta de notas para usar cadastros ([notas].pasta no arquivo de configuracao ou RUSTNF_NOTAS_PASTA): os cadastros de clientes, de servicos e de produtos ficam dentro dela".into(),
     )
 }

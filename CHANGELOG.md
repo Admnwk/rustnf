@@ -1,5 +1,23 @@
 # Changelog
 
+## Próxima versão
+
+* **Cadastro de produtos da NF-e e da NFC-e.** O item do pedido pode ser só `{"produto": "cafe", "quantidade": "2"}`: o
+  cadastro completa o código, a descrição, o NCM, o CFOP, a unidade, o valor unitário, o GTIN, o CEST, o cBenef, o EXTIPI e
+  os grupos de ICMS (CST ou CSOSN, origem, alíquota), PIS e COFINS (CST, alíquota), só onde o item não traz; um grupo que o
+  item traz é do item inteiro. O `ibscbs` do cadastro completa o CST e o cClassTrib do grupo que o item já traz com a base.
+  Nenhum valor de imposto é calculado: a base e o valor seguem no item. A referência se resolve como a do cliente (código
+  exato, depois parte da descrição) e nunca escolhe entre dois produtos: a recusa diz o item (`itens[2].produto: ...`) e
+  nada é alterado. O resultado devolve `produtos` (`item`, `codigo`, `descricao`).
+  * `rustnf produtos listar|mostrar|gravar|apagar|importar|exportar`, as rotas `/produtos` (só com emissão e o token) e as
+    ferramentas MCP `listar_produtos`, `mostrar_produto`, `gravar_produto`, `apagar_produto` e `importar_produtos`; o
+    schema de `itens[]` das ferramentas da NF-e e da NFC-e passa a descrever o `produto`.
+  * Importação de planilha CSV (colunas como `icms.codigo`, `icms.orig`, `pis.cst`; vírgula decimal e NCM com pontos
+    aceitos) ou JSON, tudo ou nada, e exportação que volta igual.
+  * O GTIN do cadastro é conferido na entrada pelo dígito verificador e pelo prefixo GS1, com a mesma regra da montagem
+    (611 e 882). Biblioteca: `nfe::montagem::conferir_gtin` é nova.
+  * A tela do cadastro de produtos na janela ainda não existe.
+
 ## 0.22.0 - 2026-12-10
 
 * **NF-e e NFC-e: indicador do intermediador e grupo do intermediador (NT 2020.006, MOC 7.00 Anexo I).**

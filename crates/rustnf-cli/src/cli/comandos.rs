@@ -20,8 +20,8 @@ use serde_json::{json, Value};
 
 use super::{
     configuracao, mcp_stdio, resolver, servir, AcaoCertificado, AcaoClientes, AcaoDps, AcaoEvento,
-    AcaoNfce, AcaoNfe, AcaoNotas, AcaoRecebidas, AcaoSefin, AcaoServicos, ArgAtualizar,
-    ArgCalcular, ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir,
+    AcaoNfce, AcaoNfe, AcaoNotas, AcaoProdutos, AcaoRecebidas, AcaoSefin, AcaoServicos,
+    ArgAtualizar, ArgCalcular, ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir,
     ArgEventoConsultar, ArgEventoRegistrar, ArgSefin, ArgTestar, Cli, Comando, SituacaoArg,
 };
 use crate::acesso::Contexto;
@@ -120,6 +120,12 @@ fn acao_registravel(c: &Comando) -> Option<&'static str> {
             AcaoServicos::Importar(_) => "importar_servicos",
             _ => return None,
         },
+        Comando::Produtos { acao } => match acao {
+            AcaoProdutos::Gravar(_) => "gravar_produto",
+            AcaoProdutos::Apagar(_) => "apagar_produto",
+            AcaoProdutos::Importar(_) => "importar_produtos",
+            _ => return None,
+        },
         _ => return None,
     })
 }
@@ -157,6 +163,7 @@ async fn despachar(comando: Comando, config: Option<&Path>, cofre: &dyn Cofre) -
         Comando::Trilha(a) => super::aguardando::trilha(&a, config),
         Comando::Clientes { acao } => super::cadastros::clientes(acao, config),
         Comando::Servicos { acao } => super::cadastros::servicos(acao, config),
+        Comando::Produtos { acao } => super::cadastros::produtos(acao, config),
         Comando::Config { acao } => configuracao::config(acao, config),
         Comando::Senha { acao } => configuracao::senha(acao, config, cofre),
         Comando::Notas {

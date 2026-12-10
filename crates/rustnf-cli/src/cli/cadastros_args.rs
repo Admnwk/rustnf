@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As definicoes do `clap` de `rustnf clientes` e `rustnf servicos`: os cadastros que deixam pedir a nota so' pelo
-//! apelido do cliente e pelo codigo do servico. A execucao esta em `cadastros`.
+//! As definicoes do `clap` de `rustnf clientes`, `rustnf servicos` e `rustnf produtos`: os cadastros que deixam pedir a
+//! nota so' pelo apelido do cliente, pelo codigo do servico e pelo codigo do produto. A execucao esta em `cadastros`.
 
 use clap::{Args, Subcommand};
 
@@ -59,6 +59,32 @@ pub enum AcaoServicos {
     Exportar(ArgExportarCadastro),
 }
 
+/// `rustnf produtos ...`: o cadastro da mercadoria da NF-e e da NFC-e. Com o produto cadastrado, cada item do pedido diz
+/// so' `{"produto": "cafe", "quantidade": "2"}` e o programa completa o codigo, a descricao, o NCM, o CFOP, a unidade, o
+/// valor unitario e os grupos de ICMS, PIS e COFINS. Nenhum valor de imposto e' calculado: a base e o valor do ICMS e do
+/// PIS/COFINS que o CST pede vao no item, como sempre. O cadastro fica na pasta de notas (`[notas].pasta`), em
+/// `cadastros/produtos.json`. Saida 0 ok; 2 uso ou entrada recusada (inclusive produto que nao existe); 1 o resto.
+#[derive(Debug, Subcommand)]
+pub enum AcaoProdutos {
+    /// Lista os produtos cadastrados, em ordem de codigo.
+    Listar(ArgListarCadastro),
+    /// Mostra um produto inteiro. A referencia pode ser o codigo ou parte da descricao; se casar com mais de um, o comando
+    /// lista os candidatos e sai com 2.
+    Mostrar(ArgMostrarCadastro),
+    /// Cadastra um produto a partir de um arquivo JSON (`-` le do stdin): codigo, descricao, ncm, unidade e, se quiser,
+    /// cfop, valor_unitario, gtin, cest, cbenef, extipi, icms (codigo, orig, p_icms), pis e cofins (cst, aliquota) e ibscbs
+    /// (cst, cclass_trib). O codigo ja usado e' recusado, a menos que seja `--trocar`, que troca o cadastro inteiro.
+    Gravar(ArgGravarCadastro),
+    /// Apaga o produto de codigo exato (sem diferenca de maiusculas e de acentos). Nunca apaga por aproximacao.
+    Apagar(ArgApagarProduto),
+    /// Importa uma lista de produtos de uma planilha CSV (cabecalho com os nomes dos campos, como `icms.codigo` e
+    /// `pis.cst`; separador `;` ou `,`; UTF-8) ou de um JSON. Tudo ou nada: se uma linha for recusada, nada e' gravado e
+    /// o comando diz cada linha e o motivo.
+    Importar(ArgImportarCadastro),
+    /// Exporta os produtos em JSON ou, com `--csv`, em planilha (separador `;`). O que se exporta se importa de volta.
+    Exportar(ArgExportarCadastro),
+}
+
 /// `listar`.
 #[derive(Debug, Args)]
 pub struct ArgListarCadastro {
@@ -102,6 +128,14 @@ pub struct ArgApagarCliente {
 #[derive(Debug, Args)]
 pub struct ArgApagarServico {
     /// O codigo do servico, exato.
+    #[arg(value_name = "CODIGO")]
+    pub codigo: String,
+}
+
+/// `rustnf produtos apagar`.
+#[derive(Debug, Args)]
+pub struct ArgApagarProduto {
+    /// O codigo do produto, exato.
     #[arg(value_name = "CODIGO")]
     pub codigo: String,
 }

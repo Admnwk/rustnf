@@ -211,8 +211,9 @@ Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um 
 | `rustnf notas reindexar` | refaz o índice da pasta de notas a partir dos XML guardados |
 | `rustnf notas atualizar` | confere na Sefin a situação das notas da pasta (cancelada, substituída, em análise fiscal) e atualiza o índice |
 | `rustnf notas numero` | mostra a próxima DPS da série; com `--proximo`, continua a numeração de quem já emitia por outro sistema |
-| `rustnf clientes listar` / `mostrar` / `gravar` / `apagar` / `importar` / `exportar` | o cadastro de clientes, para pedir a nota só pelo apelido: veja [Cadastros de clientes e de serviços](#cadastros-de-clientes-e-de-serviços) |
+| `rustnf clientes listar` / `mostrar` / `gravar` / `apagar` / `importar` / `exportar` | o cadastro de clientes, para pedir a nota só pelo apelido: veja [Cadastros de clientes, de serviços e de produtos](#cadastros-de-clientes-de-serviços-e-de-produtos) |
 | `rustnf servicos listar` / `mostrar` / `gravar` / `apagar` / `importar` / `exportar` | o cadastro de serviços, para pedir a NFS-e só pelo código do serviço |
+| `rustnf produtos listar` / `mostrar` / `gravar` / `apagar` / `importar` / `exportar` | o cadastro de produtos, para pedir cada item da NF-e e da NFC-e só pelo código do produto |
 | `rustnf recebidas sincronizar` / `listar` / `mostrar` / `cursor` / `danfse` | as NFS-e recebidas pelo ADN (a empresa como prestadora, tomadora ou intermediária) e o cancelamento delas; só lê: veja [NFS-e recebidas](#nfs-e-recebidas) |
 | `rustnf nfe montar` / `conferir` / `emitir` / `consultar` / `cancelar` / `corrigir` / `inutilizar` / `status` / `epec` / `pendentes` / `danfe` / `notas` | a NF-e (modelo 55): veja [NF-e](#nf-e-modelo-55) |
 | `rustnf certificado mostrar` | mostra o titular, o documento, a validade e os avisos do certificado A1 |
@@ -615,14 +616,15 @@ $ rustnf notas numero --proximo 1501                       # ja emitia por outro
   porque um número já usado faria a Sefin devolver a nota antiga em vez de autorizar a nova. Na interface:
   Configurações > Notas e DANFSe > "Continuar deste número".
 
-### Cadastros de clientes e de serviços
+### Cadastros de clientes, de serviços e de produtos
 
-Para pedir a nota em poucas palavras ("emita a nota de serviço do cliente padaria, serviço revisão"), o `rustnf` guarda dois
-cadastros dentro da pasta de notas, ao lado das notas:
+Para pedir a nota em poucas palavras ("emita a nota de serviço do cliente padaria, serviço revisão"; "venda 2 cafés para a
+padaria"), o `rustnf` guarda três cadastros dentro da pasta de notas, ao lado das notas:
 
 ```
 <pasta>/cadastros/clientes.json   {"versao": 1, "clientes": [ ... ]}
 <pasta>/cadastros/servicos.json   {"versao": 1, "servicos": [ ... ]}
+<pasta>/cadastros/produtos.json   {"versao": 1, "produtos": [ ... ]}
 ```
 
 Sem `[notas].pasta` os cadastros não existem, e o pedido por referência volta recusado com "configure a pasta de notas para
@@ -670,9 +672,37 @@ não tem documento: leva `nif` ou `sem_nif` (só na NFS-e).
 5) só entra onde o regime do emitente a leva na nota; `ibscbs` usa os mesmos nomes de campo do pedido; `valor` é o padrão,
 usado quando o pedido não traz o valor.
 
+**Produto** (a mercadoria da NF-e e da NFC-e), com os mesmos nomes de campo do item do pedido
+([docs/NFE_PEDIDO.md](docs/NFE_PEDIDO.md)):
+
+```json
+{
+  "codigo": "1001",
+  "descricao": "Café torrado 500g",
+  "ncm": "09012100",
+  "cfop": "5102",
+  "unidade": "UN",
+  "valor_unitario": "15.90",
+  "gtin": "7891000100103",
+  "icms": {"codigo": "102", "orig": 0},
+  "pis": {"cst": "49"},
+  "cofins": {"cst": "49"},
+  "ibscbs": {"cst": "000", "cclass_trib": "000001"}
+}
+```
+
+`codigo` vai para o `cProd` da nota; `ncm` tem 8 dígitos (`00` para o que não é mercadoria); o `gtin` é conferido pelo dígito
+verificador e pelo prefixo GS1 (as rejeições 611 e 882), e sem ele vale `SEM GTIN`; `cest`, `cbenef` e `extipi` também podem
+entrar. `icms` guarda o CST (regime normal) ou o CSOSN (Simples), a origem e, se quiser, a alíquota (`p_icms`); `pis` e
+`cofins`, o CST e a alíquota. **Nenhum valor de imposto é guardado nem calculado**: a base e o valor do ICMS, do PIS e da
+COFINS dependem do item (desconto, frete, outras despesas) e vão no pedido, como sempre. Um grupo (`icms`, `pis`, `cofins`)
+que o item traz é do item inteiro: o cadastro não mistura o seu grupo com o do pedido. O `ibscbs` do cadastro só completa o
+CST e o `cClassTrib` do grupo `ibscbs` que o item já traz (com a base, `vbc`, que é do item). O CFOP do cadastro vale como
+está: na venda para outra UF, informe o CFOP no item (a conferência recusa o CFOP que não casa com o destino).
+
 **O pedido por referência.** Nos pedidos de emissão da NFS-e (`rustnf emitir`, `POST /emitir`, `emitir_nfse`) e em
 `dps conferir`, `dps montar`, `POST /dps/conferir`, `POST /dps/montar`, `conferir_dps` e `montar_dps`, o pedido aceita `cliente`
-e `servico` no topo; na NF-e e na NFC-e, `cliente`:
+e `servico` no topo; na NF-e e na NFC-e, `cliente` no topo e `produto` em cada item:
 
 ```json
 {
@@ -682,11 +712,21 @@ e `servico` no topo; na NF-e e na NFC-e, `cliente`:
 }
 ```
 
+```json
+{
+  "cliente": "padaria",
+  "itens": [{"produto": "1001", "quantidade": "2"}, {"produto": "acucar", "quantidade": "1", "valor_unitario": "5.20"}],
+  "pagamentos": [{"t_pag": "01", "valor": "37.00"}]
+}
+```
+
 O cadastro preenche só o que o pedido NÃO traz (como o `[emitente]`): o que veio no pedido vale. Para mudar um campo do
 serviço só neste pedido, `servico` pode ser um objeto com o `codigo`: `{"codigo": "revisao", "descricao": "Revisão de 10 mil
 km"}`. Um `tomador` (ou `dest`) junto de `cliente` é recusado ("use cliente ou tomador, nao os dois"): o cadastro não se
 mistura com os dados de outra pessoa. Campo de nome errado continua recusado. O resultado da emissão devolve o que foi usado,
-com o documento mascarado: `"cliente": {"apelido", "nome", "documento"}` e `"servico": {"codigo", "descricao"}`. O que só
+com o documento mascarado: `"cliente": {"apelido", "nome", "documento"}`, `"servico": {"codigo", "descricao"}` e, na NF-e e na
+NFC-e, `"produtos": [{"item", "codigo", "descricao"}]` (um por item completado; `item` é o número do item na nota). A recusa de
+um produto diz o item: `itens[2].produto: ...`. O que só
 confere ou monta a DPS (que não envia nada) completa também com o `[emitente]` e com o próximo número da série, sem reservá-lo.
 
 **O programa nunca adivinha.** A referência se resolve, nesta ordem, pelo apelido (ou código) exato, pelo documento (só
@@ -701,18 +741,20 @@ $ rustnf clientes importar clientes.csv                 # CSV (`;` ou `,`, UTF-8
 $ rustnf clientes importar clientes.csv --substituir    # o apelido que ja existe troca o cadastro inteiro
 $ rustnf clientes exportar --csv --saida clientes.csv   # o que se exporta se importa de volta igual
 $ rustnf servicos gravar --arquivo revisao.json
+$ rustnf produtos importar produtos.csv                 # codigo;descricao;ncm;unidade;valor_unitario;icms.codigo;pis.cst;...
+$ rustnf nfe emitir venda.json                          # {"cliente": "padaria", "itens": [{"produto": "1001", ...}], ...}
 $ rustnf emitir pedido.json                             # {"cliente": "padaria", "servico": "revisao", ...}
 ```
 
 A planilha de importação tem uma linha de títulos com os nomes dos campos (`apelido;documento;nome;...`; os do endereço
-como `endereco.cmun`). Se uma linha for recusada, **nada é gravado** e o comando diz cada linha recusada e o motivo.
+como `endereco.cmun`; os do produto como `icms.codigo`, `icms.orig`, `pis.cst`, `cofins.aliquota`). Se uma linha for recusada, **nada é gravado** e o comando diz cada linha recusada e o motivo.
 Saídas: 0 ok; 2 entrada recusada (inclusive cliente que não existe ou referência ambígua). A lista (`listar`) mostra o
 CPF/CNPJ mascarado; só `mostrar` e `exportar` trazem o cadastro inteiro.
 
 Pela API HTTP e pelo MCP os cadastros só existem com `--permitir-emissao` e exigem o Bearer **também para ler** (têm CPF e
 endereço de pessoas); o pedido de `conferir`/`montar` que usa o cadastro exige o Bearer igualmente.
 
-**Pela janela.** A tela "Clientes e serviços" da interface de desktop cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. A janela, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Interface de desktop](#interface-de-desktop).
+**Pela janela.** A tela "Clientes e serviços" da interface de desktop cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. A janela, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Interface de desktop](#interface-de-desktop). O cadastro de produtos ainda não tem tela: por enquanto, use a linha de comando, a API ou o MCP.
 
 ### NFS-e recebidas
 
@@ -1248,6 +1290,7 @@ limpo.
 | `DELETE /clientes/{apelido}` | | `{"ok":true,"apagado":{...}}`: só o apelido exato (só com emissão) |
 | `POST /clientes/importar` | o arquivo, CSV ou JSON (`?formato=csv\|json`, `?substituir=true`) | `{"ok":true,"criados":N,"substituidos":M}`; tudo ou nada (só com emissão) |
 | `GET /servicos`, `GET`/`PUT`/`DELETE /servicos/{codigo}`, `POST /servicos/importar` | como os de clientes | o cadastro de serviços (só com emissão) |
+| `GET /produtos`, `GET`/`PUT`/`DELETE /produtos/{codigo}`, `POST /produtos/importar` | como os de clientes | o cadastro de produtos da NF-e e da NFC-e (só com emissão) |
 | `GET /aguardando`, `GET /aguardando/{id}` | | os pedidos que esperam a confirmação de uma pessoa e a prévia de um (token de qualquer perfil; só com emissão) |
 | `POST /aguardando/{id}/confirmar` | | executa o pedido, uma vez só; a resposta é a da emissão direta, mais `aguardando` (**só o token de emitir**; limites conferidos de novo) |
 | `POST /aguardando/{id}/recusar` | `{"motivo"}` | recusa o pedido (**só o token de emitir**) |
@@ -1256,7 +1299,7 @@ limpo.
 
 Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `/eventos`, `/nfe/emitir`, `/nfe/epec`, `/nfe/cancelar`, `/nfe/corrigir`, `/nfe/inutilizar`, `/nfe/pendentes/retomar`, `/nfe/recebidas/manifestar`, `/nfe/recebidas/baixar` com `"ciencia": true` (sem a flag é leitura), `/nfce/emitir`, `/nfce/cancelar`, `/nfce/pendentes/retomar`) respondem **202** com a prévia e o `id` em vez de executar; veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana). Token de leitura recebe 403 nelas. Cabeçalho `X-Rustnf-Solicitante: nome` (opcional) diz quem pede, para o registro.
 
-As rotas `/clientes` e `/servicos` estão em [Cadastros de clientes e de serviços](#cadastros-de-clientes-e-de-serviços), e as `/recebidas`, em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
+As rotas `/clientes`, `/servicos` e `/produtos` estão em [Cadastros de clientes, de serviços e de produtos](#cadastros-de-clientes-de-serviços-e-de-produtos), e as `/recebidas`, em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
 
 ```
 $ curl -s http://127.0.0.1:8080/health
@@ -1439,6 +1482,7 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `mostrar_nfse_recebida` | uma NFS-e recebida pela chave, com os eventos e o caminho do XML; não usa a rede; só com `--permitir-emissao` e o Bearer |
 | `listar_clientes` / `mostrar_cliente` / `gravar_cliente` / `apagar_cliente` / `importar_clientes` | o cadastro de clientes (`gravar_cliente` aceita `trocar: true`; `importar_clientes` recebe o conteúdo do CSV ou do JSON em `dados` e é tudo ou nada); **nenhuma emite nota**; só com `--permitir-emissao` e o Bearer |
 | `listar_servicos` / `mostrar_servico` / `gravar_servico` / `apagar_servico` / `importar_servicos` | o cadastro de serviços, do mesmo jeito; só com `--permitir-emissao` e o Bearer |
+| `listar_produtos` / `mostrar_produto` / `gravar_produto` / `apagar_produto` / `importar_produtos` | o cadastro de produtos da NF-e e da NFC-e, do mesmo jeito; só com `--permitir-emissao` e o Bearer |
 | `atualizar_situacoes` | confere a situação das notas da pasta, como o `POST /notas/atualizar`; só com `--permitir-emissao` e o Bearer |
 | `listar_aguardando` / `mostrar_aguardando` | acompanham os pedidos que esperam a confirmação de uma pessoa (estado, prévia, resultado, motivo da recusa); **não há ferramenta que confirme ou recuse**; qualquer perfil |
 | `conferir_nfe` | confere o pedido da NF-e (regras do MOC e das NT), sem rede e sem gastar número; recusa volta com `isError: true` |
@@ -1471,7 +1515,7 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 serviço, com `listar_servicos` e `gravar_servico`; (3) confira com `conferir_dps` passando `"cliente": "<apelido>"`,
 `"servico": "<codigo>"` e o `valores` (ou o valor padrão do cadastro), que devolve `cliente` e `servico` com o que o programa
 completou; (4) só então emita com `emitir_nfse` (na NF-e e na NFC-e, `conferir_nfe` e `emitir_nfe`/`emitir_nfce` com
-`"cliente"`). Se a referência casar com mais de um cadastro, a ferramenta devolve `isError: true` com a lista dos candidatos
+`"cliente"` e, em cada item, `"produto"`: `listar_produtos` e `gravar_produto` cuidam do cadastro). Se a referência casar com mais de um cadastro, a ferramenta devolve `isError: true` com a lista dos candidatos
 (apelido, nome e documento mascarado): repita com o apelido exato. O programa nunca escolhe entre dois cadastros parecidos.
 As instruções do `initialize` e do `server/discover` dizem isso ao agente, conforme o perfil do token (no `preparar`: mostre a prévia à pessoa, diga que ela confirma pelo programa, acompanhe por `mostrar_aguardando` e nunca tente confirmar). `conferir_dps` e `montar_dps` com `cliente` ou
 `servico` por referência só passam com o servidor iniciado com emissão e o Bearer, porque o cadastro tem dados de pessoas.
@@ -1834,7 +1878,7 @@ DANFSe, cancelar e consultar) e `src/telas` (só desenho).
 
 ### Clientes e serviços
 
-Item "Clientes e serviços" da barra lateral. É a janela dos [cadastros](#cadastros-de-clientes-e-de-serviços) que a linha de comando, o servidor e o assistente de IA também usam, na pasta de notas (sem ela, a tela explica e leva às Configurações). Duas abas, **Clientes** e **Serviços**, com a busca da aplicação, o documento **mascarado** na lista (inteiro só no formulário de edição) e "Cliente novo" e "Serviço novo". O formulário mostra o erro do cadastro ao lado do campo que ele nomeia (CPF/CNPJ com o dígito conferido ao sair do campo, e-mail, inscrição estadual, código de tributação...), sugere o apelido pelo nome, tem o botão de CEP (só no clique), a busca do código na Lista Nacional e a sugestão de NBS, cIndOp e cClassTrib da Nova nota, e o cliente do exterior (NIF no lugar do CPF/CNPJ). O apelido (ou código) de um cadastro que já existe não muda. "Importar ou exportar" mostra antes quantos cadastros entram ("12 clientes novos, 3 trocados"), com "substituir os que já existem" desligado de início; se uma linha for recusada, todas são listadas e nada entra.
+Item "Clientes e serviços" da barra lateral. É a janela dos [cadastros](#cadastros-de-clientes-de-serviços-e-de-produtos) que a linha de comando, o servidor e o assistente de IA também usam, na pasta de notas (sem ela, a tela explica e leva às Configurações). Duas abas, **Clientes** e **Serviços**, com a busca da aplicação, o documento **mascarado** na lista (inteiro só no formulário de edição) e "Cliente novo" e "Serviço novo". O formulário mostra o erro do cadastro ao lado do campo que ele nomeia (CPF/CNPJ com o dígito conferido ao sair do campo, e-mail, inscrição estadual, código de tributação...), sugere o apelido pelo nome, tem o botão de CEP (só no clique), a busca do código na Lista Nacional e a sugestão de NBS, cIndOp e cClassTrib da Nova nota, e o cliente do exterior (NIF no lugar do CPF/CNPJ). O apelido (ou código) de um cadastro que já existe não muda. "Importar ou exportar" mostra antes quantos cadastros entram ("12 clientes novos, 3 trocados"), com "substituir os que já existem" desligado de início; se uma linha for recusada, todas são listadas e nada entra.
 
 Na **Nova nota**, "Escolher cliente" e "Escolher serviço" abrem a busca do cadastro; a pessoa clica em um (a janela nunca escolhe sozinha) e os campos vêm pela mesma conversão do pedido por referência, com a pergunta "Trocar os dados do tomador pelos do cadastro Padaria?" quando algo digitado seria trocado. O valor digitado e a alíquota digitada ficam; a alíquota do ISS só vem quando o regime a leva na nota. Na **Nova NF-e**, "Escolher cliente" faz o mesmo (o indicador da inscrição estadual vira a escolha de contribuinte). "Guardar como cliente" e "Guardar como serviço" abrem o formulário já preenchido e não gravam nada sem Guardar. O pedido que sai continua sendo o dos campos preenchidos, sem referência ao cadastro: a nota não muda se o cadastro mudar depois. O cliente do exterior só cabe na NFS-e pelo assistente; a Nova nota e a Nova NF-e o recusam em palavras.
 

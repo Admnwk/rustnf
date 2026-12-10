@@ -21,7 +21,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
     Ferramenta {
         nome: "conferir_nfe",
         titulo: "Conferir a NF-e",
-        descricao: "Confere o pedido da NF-e (modelo 55) contra as regras do MOC e das Notas Tecnicas, sem rede e sem gastar numero. Recusa volta com isError, o campo e a rejeicao que a SEFAZ devolveria; campo que o leiaute nao conhece tambem recusa. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest; so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
+        descricao: "Confere o pedido da NF-e (modelo 55) contra as regras do MOC e das Notas Tecnicas, sem rede e sem gastar numero. Recusa volta com isError, o campo e a rejeicao que a SEFAZ devolveria; campo que o leiaute nao conhece tambem recusa. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest e, em cada item, produto (o codigo de um produto cadastrado; o cadastro completa o item); so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
         classe: Classe::Livre,
         schema: schemas::pedido,
     },
@@ -42,7 +42,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
     Ferramenta {
         nome: "emitir_nfe",
         titulo: "Emitir a NF-e",
-        descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest; a referencia ambigua e' recusada com a lista dos candidatos. Operacao com efeito fiscal.",
+        descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest e, em cada item, produto (o codigo de um produto cadastrado; o cadastro completa o item); a referencia ambigua e' recusada com a lista dos candidatos. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         schema: schemas::pedido,
     },

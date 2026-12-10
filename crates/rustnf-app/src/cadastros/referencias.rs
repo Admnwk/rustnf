@@ -8,17 +8,18 @@
 //! * NFS-e ([`resolver_nfse`]): `cliente` vira o `tomador`; `servico` completa a descricao e os codigos do servico, o
 //!   valor, a aliquota do ISSQN e o grupo IBS/CBS. `servico` tambem pode ser um objeto com o `codigo` do cadastro e
 //!   os campos do pedido que devem valer sobre ele (`{"codigo": "consulta", "descricao": "Revisao de 10 mil km"}`).
-//! * NF-e e NFC-e ([`resolver_nfe`]): `cliente` vira o `dest` (o destinatario; na NFC-e, o consumidor).
+//! * NF-e e NFC-e ([`resolver_nfe`]): `cliente` vira o `dest` (o destinatario; na NFC-e, o consumidor); o `produto` de
+//!   cada item (`"itens": [{"produto": "cafe", "quantidade": "2"}]`) completa o item com o cadastro do produto.
 //!
 //! O que o pedido traz vale sobre o cadastro. Um `tomador` (ou `dest`) explicito JUNTO de `cliente` e' recusado: o
 //! cadastro nao se mistura com os dados de outra pessoa. Os campos `cliente` e `servico` saem do pedido AQUI, antes da
-//! conferencia dos campos desconhecidos, que continua recusando o nome errado.
+//! conferencia dos campos desconhecidos, que continua recusando o nome errado (o `produto` de cada item tambem).
 
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use super::{sem_pasta, Cadastros, Item, Servico};
+use super::{resolver_em, sem_pasta, Cadastros, Item, Servico};
 use crate::config::{aplicar_emitente, ausente, completar_aliquota_iss, Config, Emitente};
 use crate::erro::Erro;
 use crate::notas::Notas;
@@ -37,16 +38,19 @@ pub struct Usados {
     pub cliente: Option<Value>,
     /// `{"codigo", "descricao"}`.
     pub servico: Option<Value>,
+    /// `{"item", "codigo", "descricao"}` de cada item da NF-e ou da NFC-e completado pelo cadastro de produtos (`item`
+    /// e' o numero do item na nota, de 1 em diante).
+    pub produtos: Vec<Value>,
 }
 
 impl Usados {
     /// Nada do cadastro foi usado.
     #[must_use]
     pub fn vazio(&self) -> bool {
-        self.cliente.is_none() && self.servico.is_none()
+        self.cliente.is_none() && self.servico.is_none() && self.produtos.is_empty()
     }
 
-    /// Poe `cliente` e `servico` na resposta (um objeto JSON), quando foram usados.
+    /// Poe `cliente`, `servico` e `produtos` na resposta (um objeto JSON), quando foram usados.
     pub fn acrescentar_a(&self, resposta: &mut Value) {
         let Some(objeto) = resposta.as_object_mut() else {
             return;
@@ -56,6 +60,9 @@ impl Usados {
         }
         if let Some(s) = &self.servico {
             objeto.insert("servico".into(), s.clone());
+        }
+        if !self.produtos.is_empty() {
+            objeto.insert("produtos".into(), Value::Array(self.produtos.clone()));
         }
     }
 }
@@ -76,10 +83,19 @@ fn com_referencia(raiz: &Map<String, Value>) -> bool {
     cliente || servico
 }
 
-/// O pedido da NF-e ou da NFC-e pede cadastro? Tem `cliente`.
+/// O pedido da NF-e ou da NFC-e pede cadastro? Tem `cliente`, ou um item com `produto`.
 #[must_use]
 pub fn tem_referencia_nfe(pedido: &Value) -> bool {
     pedido.get("cliente").is_some_and(|c| !c.is_null())
+        || pedido
+            .get("itens")
+            .and_then(Value::as_array)
+            .is_some_and(|itens| itens.iter().any(com_produto))
+}
+
+/// O item pede o cadastro de produtos?
+fn com_produto(item: &Value) -> bool {
+    item.get("produto").is_some_and(|p| !p.is_null())
 }
 
 /// Sem cadastro para a referencia, quem pede nota ouve "nao cadastrado" como recusa do pedido (nao como "rota
@@ -234,12 +250,14 @@ pub fn resolver_para_conferir(
     Ok(usados)
 }
 
-/// Resolve `cliente` do pedido da NF-e (`modelo` 55) ou da NFC-e (65) e o poe como `dest`. Pedido sem `cliente` fica
-/// como esta.
+/// Resolve `cliente` do pedido da NF-e (`modelo` 55) ou da NFC-e (65) e o poe como `dest`, e o `produto` de cada item,
+/// que completa o item ([`super::Produto::completar`]). Pedido sem referencia fica como esta. Nada e' alterado se alguma
+/// referencia falhar.
 ///
 /// # Errors
 ///
-/// Como [`resolver_nfse`]; e o cliente do exterior, que so' a NFS-e aceita por referencia.
+/// Como [`resolver_nfse`]; o cliente do exterior, que so' a NFS-e aceita por referencia; e a referencia de produto que
+/// falha, com o numero do item.
 pub fn resolver_nfe(pedido: &mut Value, pasta: Option<&Path>, modelo: u8) -> Result<Usados, Erro> {
     let Some(raiz) = pedido.as_object_mut() else {
         return Ok(Usados::default());
@@ -247,25 +265,68 @@ pub fn resolver_nfe(pedido: &mut Value, pasta: Option<&Path>, modelo: u8) -> Res
     if raiz.get("cliente").is_some_and(Value::is_null) {
         raiz.remove("cliente");
     }
-    let Some(valor) = raiz.get("cliente") else {
+    let ref_cliente = raiz
+        .get("cliente")
+        .map(|v| referencia(v, "cliente"))
+        .transpose()?;
+    let mut refs_produto = Vec::new();
+    if let Some(itens) = raiz.get_mut("itens").and_then(Value::as_array_mut) {
+        for (n, item) in itens.iter_mut().enumerate() {
+            let Some(objeto) = item.as_object_mut() else {
+                continue;
+            };
+            if objeto.get("produto").is_some_and(Value::is_null) {
+                objeto.remove("produto");
+            }
+            if let Some(v) = objeto.get("produto") {
+                refs_produto.push((n, referencia(v, &format!("itens[{}].produto", n + 1))?));
+            }
+        }
+    }
+    if ref_cliente.is_none() && refs_produto.is_empty() {
         return Ok(Usados::default());
-    };
-    let ref_cliente = referencia(valor, "cliente")?;
-    if raiz.get("dest").is_some_and(|d| !d.is_null()) {
+    }
+    if ref_cliente.is_some() && raiz.get("dest").is_some_and(|d| !d.is_null()) {
         return Err(Erro::Entrada(
             "use cliente ou dest, nao os dois: o cliente cadastrado nao se mistura com os dados de outra pessoa".into(),
         ));
     }
     let cadastros = Cadastros::abrir(pasta.ok_or_else(sem_pasta)?)?;
-    let cliente = cadastros
-        .clientes()
-        .resolver(&ref_cliente)
-        .map_err(do_pedido)?;
-    let dest = cliente.para_dest(modelo).map_err(Erro::Entrada)?;
-    raiz.remove("cliente");
-    raiz.insert("dest".into(), dest);
-    Ok(Usados {
-        cliente: Some(cliente.mostrar_usado()),
-        servico: None,
-    })
+    let dest = match &ref_cliente {
+        None => None,
+        Some(r) => {
+            let cliente = cadastros.clientes().resolver(r).map_err(do_pedido)?;
+            let dest = cliente.para_dest(modelo).map_err(Erro::Entrada)?;
+            Some((cliente.mostrar_usado(), dest))
+        }
+    };
+    let mut produtos = Vec::new();
+    if !refs_produto.is_empty() {
+        let lista = cadastros.produtos().listar("")?;
+        for (n, r) in &refs_produto {
+            let p = resolver_em(&lista, r).map_err(|e| match do_pedido(e) {
+                Erro::Entrada(m) => Erro::Entrada(format!("itens[{}].produto: {m}", n + 1)),
+                outro => outro,
+            })?;
+            produtos.push((*n, p.clone()));
+        }
+    }
+    let mut usados = Usados::default();
+    if let Some((usado, dest)) = dest {
+        raiz.remove("cliente");
+        raiz.insert("dest".into(), dest);
+        usados.cliente = Some(usado);
+    }
+    if let Some(itens) = raiz.get_mut("itens").and_then(Value::as_array_mut) {
+        for (n, p) in produtos {
+            if let Some(item) = itens.get_mut(n).and_then(Value::as_object_mut) {
+                item.remove("produto");
+                p.completar(item);
+                let mut usado = p.mostrar_usado();
+                usado["item"] = json!(n + 1);
+                usados.produtos.push(usado);
+            }
+        }
+    }
+    Ok(usados)
 }
