@@ -79,6 +79,7 @@ pub use contingencia::prazo_de_transmissao;
 pub use esquema::{campos_conhecidos, campos_desconhecidos, nota_de_json_estrito};
 pub use exporta::{Compra, Exportacao, Intermediador};
 pub use formato::{ErroMontagem, Res};
+pub use gtin::conferir_gtin;
 pub use json::nota_de_json;
 pub use modelo::{
     Cartao, CompraGov, Destinatario, Emitente, Endereco, Icms, Ipi, Item, Local, Montada, Nota,

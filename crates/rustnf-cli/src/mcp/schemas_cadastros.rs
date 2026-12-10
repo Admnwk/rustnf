@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `inputSchema` (JSON Schema 2020-12) das ferramentas dos cadastros de clientes e de servicos, e os campos que o pedido
+//! `inputSchema` (JSON Schema 2020-12) das ferramentas dos cadastros de clientes, de servicos e de produtos, e os campos que o pedido
 //! de emissao ganha para usar o cadastro. As descricoes sao escritas para quem le o schema para decidir o que mandar:
 //! um agente de IA.
 
@@ -58,7 +58,13 @@ pub fn cliente_da_nfe() -> Value {
     texto("Cliente cadastrado, no lugar do dest (o destinatario; na NFC-e, o consumidor). Informe o apelido (o melhor), o CPF/CNPJ ou parte do nome, por exemplo \"padaria\". O programa NUNCA escolhe: se casar com mais de um cliente, o pedido e' recusado com a lista dos candidatos; se nao casar com nenhum, cadastre o cliente (gravar_cliente) antes. Nao use junto com dest. Cliente do exterior so' na NFS-e.")
 }
 
-/// Schema de `listar_clientes` e `listar_servicos`.
+/// O campo `produto` de um item do pedido da NF-e e da NFC-e: o item vem do cadastro de produtos.
+#[must_use]
+pub fn produto_do_item() -> Value {
+    texto("Produto cadastrado, para este item: o codigo (o melhor) ou parte da descricao, por exemplo \"cafe\". O cadastro completa codigo, descricao, ncm, cfop, unidade, valor_unitario, gtin, cest e os grupos icms, pis e cofins so' onde o item nao traz (o grupo que o item traz e' do item inteiro); a quantidade e os valores de imposto (vbc, v_icms, valor) que o CST pede vao no item. O programa NUNCA escolhe: se casar com mais de um produto, o pedido e' recusado com a lista dos candidatos; se nao casar com nenhum, cadastre o produto (gravar_produto) antes.")
+}
+
+/// Schema de `listar_clientes`, `listar_servicos` e `listar_produtos`.
 #[must_use]
 pub fn lista(o_que: &str) -> Value {
     objeto(
@@ -72,7 +78,7 @@ pub fn lista(o_que: &str) -> Value {
     )
 }
 
-/// Schema de `mostrar_cliente` e `mostrar_servico`.
+/// Schema de `mostrar_cliente`, `mostrar_servico` e `mostrar_produto`.
 #[must_use]
 pub fn mostrar(o_que: &str) -> Value {
     let mut s = objeto(
@@ -110,6 +116,20 @@ pub fn apagar_servico() -> Value {
         vec![(
             "codigo",
             texto("O codigo exato do servico, por exemplo \"consulta\"."),
+        )],
+    );
+    s["required"] = json!(["codigo"]);
+    s
+}
+
+/// Schema de `apagar_produto`.
+#[must_use]
+pub fn apagar_produto() -> Value {
+    let mut s = objeto(
+        "Apaga o produto de codigo exato (nunca por aproximacao).",
+        vec![(
+            "codigo",
+            texto("O codigo exato do produto, por exemplo \"cafe\"."),
         )],
     );
     s["required"] = json!(["codigo"]);
@@ -178,13 +198,53 @@ pub fn servico() -> Value {
     s
 }
 
-/// Schema de `importar_clientes` e `importar_servicos`.
+/// Schema de `gravar_produto`: os campos do cadastro e o `trocar`.
+#[must_use]
+pub fn produto() -> Value {
+    let mut s = objeto(
+        "Cadastra um produto da NF-e e da NFC-e (ou, com trocar, troca o cadastro inteiro). Exemplo: {\"codigo\": \"cafe\", \"descricao\": \"Cafe torrado 500g\", \"ncm\": \"09012100\", \"cfop\": \"5102\", \"unidade\": \"UN\", \"valor_unitario\": \"15,90\", \"icms\": {\"codigo\": \"102\", \"orig\": 0}, \"pis\": {\"cst\": \"49\"}, \"cofins\": {\"cst\": \"49\"}}",
+        vec![
+            ("codigo", texto("Codigo do produto (vai para o cProd da nota), por exemplo \"cafe\" ou \"1001\". Unico, sem diferenca de maiusculas e acentos. Sem barra.")),
+            ("descricao", texto("Descricao do produto (xProd), ate 120 caracteres.")),
+            ("ncm", texto("NCM, 8 digitos (00 para o que nao e' mercadoria).")),
+            ("cfop", texto("CFOP padrao, 4 digitos, por exemplo 5102 (opcional; a venda para outra UF pede o CFOP no item).")),
+            ("unidade", texto("Unidade comercial, ate 6 caracteres: UN, KG, CX...")),
+            ("valor_unitario", texto("Valor unitario padrao, por exemplo 15,90 (opcional): vale quando o item nao traz.")),
+            ("gtin", texto("GTIN (codigo de barras), 8, 12, 13 ou 14 digitos; o digito verificador e o prefixo GS1 sao conferidos (opcional; sem ele, SEM GTIN).")),
+            ("cest", texto("CEST, 7 digitos (opcional; mercadoria com substituicao tributaria).")),
+            ("cbenef", texto("Codigo do beneficio fiscal da UF, 8 ou 10 caracteres (opcional).")),
+            ("extipi", texto("EXTIPI, 2 ou 3 digitos (opcional).")),
+            ("icms", objeto("ICMS do produto (opcional).", vec![
+                ("codigo", texto("CST (2 digitos, regime normal) ou CSOSN (3 digitos, Simples Nacional).")),
+                ("orig", json!({"type": ["integer", "string"], "description": "Origem da mercadoria, 0 a 8 (sem ela, 0)."})),
+                ("p_icms", texto("Aliquota do ICMS em percentual (opcional).")),
+            ])),
+            ("pis", objeto("PIS do produto (opcional).", vec![
+                ("cst", texto("CST do PIS, 2 digitos.")),
+                ("aliquota", texto("Aliquota em percentual (opcional).")),
+            ])),
+            ("cofins", objeto("COFINS do produto (opcional).", vec![
+                ("cst", texto("CST da COFINS, 2 digitos.")),
+                ("aliquota", texto("Aliquota em percentual (opcional).")),
+            ])),
+            ("ibscbs", objeto("Classificacao do IBS/CBS do produto (opcional): completa o grupo ibscbs que o item traz sem cst e cclass_trib (o vbc e' do item).", vec![
+                ("cst", texto("CST do IBS/CBS, 3 digitos.")),
+                ("cclass_trib", texto("Classificacao tributaria, 6 digitos (comeca pelo CST).")),
+            ])),
+            ("trocar", json!({"type": "boolean", "description": "true troca o cadastro inteiro de um codigo que ja existe; sem ele, o codigo que ja existe e' recusado."})),
+        ],
+    );
+    s["required"] = json!(["codigo", "descricao", "ncm", "unidade"]);
+    s
+}
+
+/// Schema de `importar_clientes`, `importar_servicos` e `importar_produtos`.
 #[must_use]
 pub fn importacao(o_que: &str) -> Value {
     let mut s = objeto(
         "Importa uma lista, TUDO OU NADA: se uma linha for recusada, nada e' gravado e o erro diz cada linha e o motivo.",
         vec![
-            ("dados", texto(&format!("O conteudo do arquivo: CSV (primeira linha com os nomes dos campos, separador ; ou ,; campos de endereco como endereco.cmun) ou uma lista JSON de {o_que}."))),
+            ("dados", texto(&format!("O conteudo do arquivo: CSV (primeira linha com os nomes dos campos, separador ; ou ,; campos de grupo com ponto, como endereco.cmun ou icms.codigo) ou uma lista JSON de {o_que}."))),
             ("formato", json!({"type": "string", "enum": ["csv", "json"], "description": "csv ou json; sem ele, o programa ve pelo comeco do texto."})),
             ("substituir", json!({"type": "boolean", "description": "true troca o cadastro inteiro de quem ja existe; sem ele, o que ja existe recusa a importacao."})),
         ],
@@ -222,8 +282,10 @@ mod testes {
             mostrar("cliente"),
             apagar_cliente(),
             apagar_servico(),
+            apagar_produto(),
             cliente(),
             servico(),
+            produto(),
             importacao("clientes"),
             dps_por_referencia(),
         ] {

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As ferramentas MCP dos cadastros de clientes e de servicos (`POST /mcp`) e o pedido por referencia nas ferramentas de
+//! As ferramentas MCP dos cadastros de clientes, de servicos e de produtos (`POST /mcp`) e o pedido por referencia nas ferramentas de
 //! emissao e de conferencia, sobre o emissor falso: quais aparecem com e sem o Bearer, uma chamada por ferramenta, o que o
 //! agente recebe quando a referencia e ambigua, e o fluxo listar, cadastrar, conferir e emitir. Nenhum teste chama a Sefin.
 
@@ -17,7 +17,7 @@ use rustnf_app::notas::Notas;
 use serde_json::{json, Value};
 
 const MODERNA: &str = "2026-07-28";
-const DE_CADASTRO: [&str; 10] = [
+const DE_CADASTRO: [&str; 15] = [
     "listar_clientes",
     "mostrar_cliente",
     "gravar_cliente",
@@ -28,6 +28,11 @@ const DE_CADASTRO: [&str; 10] = [
     "gravar_servico",
     "apagar_servico",
     "importar_servicos",
+    "listar_produtos",
+    "mostrar_produto",
+    "gravar_produto",
+    "apagar_produto",
+    "importar_produtos",
 ];
 
 fn requisicao_mcp(metodo: &str, mut params: Value, extra: &[(&str, &str)]) -> Request<Body> {
@@ -126,7 +131,7 @@ fn cenario(respostas: Vec<(&'static str, String, Resp)>) -> (Pasta, Router, Fals
 }
 
 #[tokio::test]
-async fn as_dez_ferramentas_so_aparecem_com_a_emissao_e_o_bearer_e_o_schema_explica() {
+async fn as_ferramentas_de_cadastro_so_aparecem_com_a_emissao_e_o_bearer_e_o_schema_explica() {
     let (_p, app, _, _) = cenario(vec![]);
     let (_, _, corpo) = enviar(&app, requisicao_mcp("tools/list", json!({}), &[])).await;
     let sem = json_do_corpo(&corpo)["result"]["tools"].clone();
@@ -199,7 +204,19 @@ async fn as_dez_ferramentas_so_aparecem_com_a_emissao_e_o_bearer_e_o_schema_expl
             achar(n)["inputSchema"]["properties"]["cliente"].is_object(),
             "{n}"
         );
+        // cada item pode pedir o produto cadastrado
+        assert!(
+            achar(n)["inputSchema"]["properties"]["itens"]["items"]["properties"]["produto"]
+                ["description"]
+                .as_str()
+                .is_some_and(|d| d.contains("NUNCA escolhe")),
+            "{n}"
+        );
     }
+    assert_eq!(
+        achar("gravar_produto")["inputSchema"]["required"],
+        json!(["codigo", "descricao", "ncm", "unidade"])
+    );
     // sem emissao no servidor, elas nao existem nem com o Bearer
     let leitura = app_leitura();
     let (_, _, corpo) = enviar(
@@ -452,4 +469,44 @@ async fn conferir_dps_sem_referencia_segue_aberto_sem_o_bearer() {
     let (st, v) = chamar_sem_token(&app, "conferir_dps", dps_valida()).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["result"]["isError"], false);
+}
+
+#[tokio::test]
+async fn uma_chamada_por_ferramenta_de_produto() {
+    let (_p, app, _, _) = cenario(vec![]);
+    let r = chamar(&app, "listar_produtos", json!({})).await;
+    assert_eq!(r["structuredContent"]["produtos"], json!([]), "{r}");
+    let r = chamar(
+        &app,
+        "gravar_produto",
+        json!({"codigo": "cafe", "descricao": "Cafe torrado 500g", "ncm": "0901.21.00", "unidade": "un",
+               "gtin": "7891000100103", "icms": {"codigo": "102", "orig": 0}, "pis": {"cst": "49"}, "cofins": {"cst": "49"}}),
+    )
+    .await;
+    assert_eq!(r["isError"], false, "{r}");
+    let r = chamar(&app, "mostrar_produto", json!({"referencia": "torrado"})).await;
+    assert_eq!(r["structuredContent"]["ncm"], "09012100", "{r}");
+    assert_eq!(r["structuredContent"]["icms"]["orig"], 0, "{r}");
+    // GTIN com o digito verificador errado: recusado em palavras
+    let r = chamar(
+        &app,
+        "gravar_produto",
+        json!({"codigo": "x", "descricao": "X", "ncm": "09012100", "unidade": "UN", "gtin": "7891000100104"}),
+    )
+    .await;
+    assert_eq!(r["isError"], true);
+    assert!(texto(&r).contains("gtin"), "{r}");
+    let csv = "codigo;descricao;ncm;unidade;icms.codigo;pis.cst;cofins.cst\nacucar;Acucar 1kg;17019900;UN;102;49;49\n";
+    let r = chamar(&app, "importar_produtos", json!({"dados": csv})).await;
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(r["structuredContent"]["criados"], 1);
+    let r = chamar(&app, "listar_produtos", json!({"busca": "1701"})).await;
+    assert_eq!(
+        r["structuredContent"]["produtos"][0]["codigo"], "acucar",
+        "{r}"
+    );
+    let r = chamar(&app, "apagar_produto", json!({"codigo": "acucar"})).await;
+    assert_eq!(r["isError"], false, "{r}");
+    let r = chamar(&app, "apagar_produto", json!({"codigo": "caf"})).await;
+    assert_eq!(r["isError"], true, "nunca apaga por aproximacao: {r}");
 }

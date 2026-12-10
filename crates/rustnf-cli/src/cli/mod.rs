@@ -42,8 +42,9 @@ pub use aguardando_args::{
     ArgTrilha,
 };
 pub use cadastros_args::{
-    AcaoClientes, AcaoServicos, ArgApagarCliente, ArgApagarServico, ArgExportarCadastro,
-    ArgGravarCadastro, ArgImportarCadastro, ArgListarCadastro, ArgMostrarCadastro,
+    AcaoClientes, AcaoProdutos, AcaoServicos, ArgApagarCliente, ArgApagarProduto, ArgApagarServico,
+    ArgExportarCadastro, ArgGravarCadastro, ArgImportarCadastro, ArgListarCadastro,
+    ArgMostrarCadastro,
 };
 pub use comandos::{
     atualizar_com, consultar_com, emitir_valor, evento_consultar_com, evento_registrar_com,
@@ -173,6 +174,14 @@ pub enum Comando {
         /// O que fazer.
         #[command(subcommand)]
         acao: AcaoServicos,
+    },
+    /// Os produtos cadastrados (a mercadoria da NF-e e da NFC-e): para pedir cada item so' pelo codigo do produto
+    /// ("produto": "cafe") e o programa completar a descricao, o NCM, o CFOP, a unidade, o valor e os codigos do ICMS, do
+    /// PIS e da COFINS. Ficam na pasta de notas.
+    Produtos {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoProdutos,
     },
     /// Notas autorizadas guardadas na pasta de notas.
     Notas {

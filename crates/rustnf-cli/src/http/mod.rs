@@ -32,7 +32,7 @@ use axum::Router;
 use rustnf::reforma::aliquotas::Publicadas;
 use rustnf_app::atualizacao::{self, Pedido as PedidoAtualizacao};
 use rustnf_app::cadastros::referencias::{self, Usados};
-use rustnf_app::cadastros::{Cliente, Servico};
+use rustnf_app::cadastros::{Cliente, Produto, Servico};
 use rustnf_app::config::Emitente;
 use rustnf_app::eventos;
 use rustnf_app::limites::Limites;
@@ -292,7 +292,7 @@ impl Estado {
         }
         if self.emissao.is_none() {
             return Err(Erro::Entrada(
-                "cliente por referencia so' funciona com o servidor iniciado com emissao e o token: os cadastros tem dados de pessoas".into(),
+                "cliente e produto por referencia so' funcionam com o servidor iniciado com emissao e o token: os cadastros tem dados de pessoas".into(),
             ));
         }
         if !autenticado {
@@ -464,6 +464,14 @@ pub fn roteador(estado: Estado) -> Router {
                     .put(cadastros::gravar::<Servico>)
                     .delete(cadastros::apagar::<Servico>),
             )
+            .route("/produtos", get(cadastros::listar::<Produto>))
+            .route("/produtos/importar", post(cadastros::importar::<Produto>))
+            .route(
+                "/produtos/{codigo}",
+                get(cadastros::mostrar::<Produto>)
+                    .put(cadastros::gravar::<Produto>)
+                    .delete(cadastros::apagar::<Produto>),
+            )
             .route("/emitir", post(rotas::emitir))
             .route("/cancelar", post(rotas::cancelar))
             .route("/nfse/{chave}", get(rotas::consultar))
@@ -497,14 +505,17 @@ pub fn roteador(estado: Estado) -> Router {
 
 /// O nome da acao de cadastro que a rota faz, para o registro.
 fn acao_de_cadastro(metodo: &axum::http::Method, padrao: &str) -> &'static str {
-    let clientes = padrao.starts_with("/clientes");
-    match (metodo.as_str(), padrao.ends_with("/importar"), clientes) {
-        ("POST", true, true) => "importar_clientes",
-        ("POST", true, false) => "importar_servicos",
-        ("DELETE", _, true) => "apagar_cliente",
-        ("DELETE", _, false) => "apagar_servico",
-        (_, _, true) => "gravar_cliente",
-        (_, _, false) => "gravar_servico",
+    let [importar, apagar, gravar] = if padrao.starts_with("/clientes") {
+        ["importar_clientes", "apagar_cliente", "gravar_cliente"]
+    } else if padrao.starts_with("/produtos") {
+        ["importar_produtos", "apagar_produto", "gravar_produto"]
+    } else {
+        ["importar_servicos", "apagar_servico", "gravar_servico"]
+    };
+    match (metodo.as_str(), padrao.ends_with("/importar")) {
+        ("POST", true) => importar,
+        ("DELETE", _) => apagar,
+        _ => gravar,
     }
 }
 
@@ -587,6 +598,8 @@ fn rota_para_log(caminho: &str) -> &str {
     } else if cadastros::e_cadastro_nominal(caminho) {
         if caminho.starts_with("/clientes/") {
             "/clientes/{apelido}"
+        } else if caminho.starts_with("/produtos/") {
+            "/produtos/{codigo}"
         } else {
             "/servicos/{codigo}"
         }

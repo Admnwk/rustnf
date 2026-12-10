@@ -212,8 +212,9 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       pelas ferramentas dele e os passa; o programa não acessa banco de terceiros)~~ **feito** (veja o README, "Cadastros de
       clientes e de serviços"): clientes e serviços na pasta de notas, `rustnf clientes` e `rustnf servicos`, as rotas
       `/clientes` e `/servicos`, as dez ferramentas do MCP e o pedido por `cliente` e `servico` na NFS-e e por `cliente` na
-      NF-e e na NFC-e. Falta o cadastro de produtos (mercadoria) da NF-e e da NFC-e: item com NCM, CFOP, unidade, valor e
-      os grupos de ICMS, PIS e COFINS por regime, que pedem o mesmo cuidado de "nunca adivinhar" e a conferência do MOC;
+      NF-e e na NFC-e. O cadastro de produtos (mercadoria) da NF-e e da NFC-e também está **feito** na linha de comando, na
+      API e no MCP (`rustnf produtos`, `/produtos`, `"produto"` em cada item; os códigos e as alíquotas do produto, nunca
+      os valores de imposto); falta a tela dele na janela;
     * ~~confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
       quanto, tributos) e só emite depois da confirmação de uma pessoa~~ **feito** (veja o README, "Agente de IA com
       confirmação humana"): o token de preparar cria um pedido aguardando (`<pasta>/aguardando/`), devolve a prévia e o `id`, e
@@ -221,7 +222,7 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       "Pedidos do assistente", com o número dos que esperam no menu e no Início, a prévia, o diálogo de confirmação, a recusa com
       motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. A janela dos
       cadastros também está **feita** (a tela "Clientes e serviços" e o "Escolher cliente/serviço" na Nova nota e na Nova NF-e).
-      Falta a autenticação OAuth (item 3) e os produtos da NF-e no cadastro da aplicação;
+      Falta a autenticação OAuth (item 3) e a tela do cadastro de produtos;
     * ~~limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem~~ **feito**:
       três perfis de token (`leitura`, `preparar`, `emitir`), a classe de cada ferramenta e rota, e `[limites]` (valor por nota,
       valor e quantidade no dia, com as canceladas contando);
@@ -243,3 +244,14 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 * apuração por período e DARF de CBS/IBS;
 * cofre de certificados de vários clientes, contas, planos e login (o binário é de uso próprio, no servidor do usuário;
   o cofre do sistema guarda só a senha do certificado de quem usa).
+
+## Fora do rumo (não entra em versão nenhuma)
+
+O rustnf é o emissor fiscal; os cadastros só preenchem a nota (veja "O que o rustnf não é" no README). Pedido de
+funcionalidade que leve para a gestão da empresa é recusado com esta lista:
+
+* estoque, saldo e movimentação de mercadoria;
+* custo, margem, tabelas de preço e promoções;
+* fornecedor, categoria, grupo, foto e variação de produto;
+* contas a pagar e a receber, boleto, financeiro e comissão;
+* cálculo da base e do valor do ICMS, do PIS e da COFINS pela regra de cada empresa (o pedido traz; a montagem confere).

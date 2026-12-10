@@ -229,9 +229,11 @@ pub(super) async fn importar<T: Item + 'static>(
 /// O caminho e' o de um cadastro (`/clientes/{apelido}`)? O apelido e' dado de pessoa e nao vai para o registro do
 /// servidor.
 pub(super) fn e_cadastro_nominal(caminho: &str) -> bool {
-    ["/clientes/", "/servicos/"].iter().any(|raiz| {
-        caminho
-            .strip_prefix(raiz)
-            .is_some_and(|resto| !resto.is_empty() && resto != "importar")
-    })
+    ["/clientes/", "/servicos/", "/produtos/"]
+        .iter()
+        .any(|raiz| {
+            caminho
+                .strip_prefix(raiz)
+                .is_some_and(|resto| !resto.is_empty() && resto != "importar")
+        })
 }

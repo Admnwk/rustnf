@@ -12,7 +12,7 @@ use axum::Router;
 use comum::nfce_falso::*;
 use comum::nfe_falso::*;
 use comum::*;
-use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Servico};
+use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Produto, Servico};
 use rustnf_app::notas::Notas;
 use rustnf_cli::http::{roteador, Config, Estado};
 use serde_json::{json, Value};
@@ -151,6 +151,11 @@ async fn todas_as_rotas_de_cadastro_exigem_o_token() {
         ("PUT", "/servicos/revisao"),
         ("DELETE", "/servicos/revisao"),
         ("POST", "/servicos/importar"),
+        ("GET", "/produtos"),
+        ("GET", "/produtos/cafe"),
+        ("PUT", "/produtos/cafe"),
+        ("DELETE", "/produtos/cafe"),
+        ("POST", "/produtos/importar"),
     ];
     for (metodo, rota) in rotas {
         // sem token e com token errado: 401 e nenhum dado
@@ -667,3 +672,96 @@ async fn nfce_por_cliente_completa_o_consumidor() {
 }
 
 const OK_NFE: &str = "Autorizado o uso da NF-e";
+
+/// O cafe do pedido de teste da NF-e, cadastrado como produto.
+fn cafe() -> Value {
+    json!({"codigo": "1", "descricao": "Cafe torrado 500g", "ncm": "09012100", "cfop": "5102", "unidade": "UN",
+           "valor_unitario": "15,90", "icms": {"codigo": "102"}, "pis": {"cst": "49"}, "cofins": {"cst": "49"}})
+}
+
+/// Cadastra o cafe direto na pasta de notas (o servidor de teste da NF-e le os cadastros pela configuracao da NF-e).
+fn cadastrar_cafe(pasta: &std::path::Path) {
+    Cadastros::abrir(pasta)
+        .unwrap()
+        .produtos()
+        .gravar(
+            serde_json::from_value::<Produto>(cafe()).unwrap(),
+            Modo::Criar,
+        )
+        .unwrap();
+}
+
+#[tokio::test]
+async fn produto_criado_lido_e_apagado_pelo_http() {
+    let c = cenario(vec![]);
+    let (st, v) = chamar(&c.app, "PUT", "/produtos/1", Some(&cafe())).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let (st, v) = chamar(&c.app, "GET", "/produtos?busca=torrado", None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["produtos"][0]["valor_unitario"], "15.90", "{v}");
+    let (st, v) = chamar(&c.app, "GET", "/produtos/1", None).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["icms"], json!({"codigo": "102"}), "{v}");
+    // o codigo do corpo tem de ser o da rota
+    let (st, v) = chamar(&c.app, "PUT", "/produtos/2", Some(&cafe())).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+    let (st, _) = chamar(&c.app, "DELETE", "/produtos/1", None).await;
+    assert_eq!(st, StatusCode::OK);
+    let (_, v) = chamar(&c.app, "GET", "/produtos", None).await;
+    assert_eq!(v["produtos"], json!([]));
+}
+
+#[tokio::test]
+async fn o_item_da_nfe_pelo_cadastro_de_produtos() {
+    let p = Pasta::nova();
+    semear(&p.caminho("notas"));
+    cadastrar_cafe(&p.caminho("notas"));
+    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
+    // o XML do item pelo cadastro e' o mesmo do item escrito por inteiro
+    // o codigo numerico fixo (cNF): sem ele, cada montagem sorteia o seu
+    let mut base = pedido_nfe();
+    base["codigo"] = json!(12_345_670);
+    let (st, inteiro) = chamar(&app, "POST", "/nfe/montar", Some(&base)).await;
+    assert_eq!(st, StatusCode::OK, "{inteiro}");
+    let mut pedido = base.clone();
+    pedido["itens"] = json!([{"produto": "cafe torrado", "quantidade": "2"}]);
+    // sem o token o pedido com produto nao confere: o cadastro so' abre com o token
+    let (st, _, _) = enviar(&app, post_json("/nfe/montar", &pedido)).await;
+    assert_eq!(st, StatusCode::UNAUTHORIZED);
+    let (st, v) = chamar(&app, "POST", "/nfe/montar", Some(&pedido)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["xml"], inteiro["xml"]);
+    assert_eq!(
+        v["produtos"],
+        json!([{"item": 1, "codigo": "1", "descricao": "Cafe torrado 500g"}])
+    );
+    // produto que nao existe: recusado antes do envio, com o numero do item
+    let mut ruim = pedido.clone();
+    ruim["itens"][0]["produto"] = json!("acucar");
+    let (st, v) = chamar(&app, "POST", "/nfe/emitir", Some(&ruim)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
+    assert!(v.to_string().contains("itens[1].produto"), "{v}");
+    assert_eq!(falso.restantes(), 1);
+    // emite
+    let (st, v) = chamar(&app, "POST", "/nfe/emitir", Some(&pedido)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["produtos"][0]["codigo"], "1", "{v}");
+    assert_eq!(falso.restantes(), 0);
+    assert_eq!(notas.listar().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn nfce_pelo_produto_completa_o_item() {
+    let p = Pasta::nova();
+    semear(&p.caminho("notas"));
+    cadastrar_cafe(&p.caminho("notas"));
+    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
+    let mut pedido = pedido_nfce();
+    pedido["itens"] = json!([{"produto": "1", "quantidade": "2"}]);
+    let (st, v) = chamar(&app, "POST", "/nfce/emitir", Some(&pedido)).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["status"], "autorizada", "{v}");
+    assert_eq!(v["produtos"][0]["item"], 1, "{v}");
+    assert_eq!(falso.restantes(), 0);
+    assert_eq!(notas.listar().unwrap().len(), 1);
+}

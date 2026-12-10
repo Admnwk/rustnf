@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `rustnf clientes` e `rustnf servicos` pelo binario de verdade (codigos de saida, JSON, CSV, o texto de ajuda) e o pedido
+//! `rustnf clientes`, `rustnf servicos` e `rustnf produtos` pelo binario de verdade (codigos de saida, JSON, CSV, o texto de ajuda) e o pedido
 //! por referencia em `rustnf dps conferir`, `dps montar` e `emitir` (que recusa antes de abrir o certificado). Nenhum teste
 //! chama a Sefin.
 
@@ -122,6 +122,12 @@ fn a_definicao_da_linha_de_comando_e_coerente_e_a_ajuda_fala_de_quem_presta_serv
         vec!["rustnf", "servicos", "apagar", "revisao"],
         vec!["rustnf", "servicos", "importar", "s.json"],
         vec!["rustnf", "servicos", "exportar"],
+        vec!["rustnf", "produtos", "listar", "--busca", "cafe"],
+        vec!["rustnf", "produtos", "mostrar", "cafe"],
+        vec!["rustnf", "produtos", "gravar", "--arquivo", "-", "--trocar"],
+        vec!["rustnf", "produtos", "apagar", "cafe"],
+        vec!["rustnf", "produtos", "importar", "p.csv"],
+        vec!["rustnf", "produtos", "exportar", "--csv"],
     ] {
         assert!(Cli::try_parse_from(&args).is_ok(), "{args:?}");
     }
@@ -137,9 +143,11 @@ fn a_definicao_da_linha_de_comando_e_coerente_e_a_ajuda_fala_de_quem_presta_serv
     );
     let s = c.rodar(&["servicos", "--help"], None);
     assert!(s.out.contains("\"servico\": \"consulta\""), "{}", s.out);
+    let s = c.rodar(&["produtos", "--help"], None);
+    assert!(s.out.contains("\"produto\": \"cafe\""), "{}", s.out);
     let s = c.rodar(&["--help"], None);
     assert!(
-        s.out.contains("clientes") && s.out.contains("servicos"),
+        s.out.contains("clientes") && s.out.contains("servicos") && s.out.contains("produtos"),
         "{}",
         s.out
     );
@@ -471,4 +479,98 @@ fn emitir_por_referencia_recusa_antes_de_abrir_o_certificado() {
     let s = emitir(json!({"cliente": "pao-quente", "servico": "revisao", "valorez": "10"}));
     assert_eq!(s.codigo, 3, "{}", s.err);
     assert!(s.err.contains("valorez"), "{}", s.err);
+}
+
+#[test]
+fn produtos_pelo_binario_e_o_item_da_nfe_pelo_cadastro() {
+    let p = Pasta::nova();
+    p.escrever(
+        "rustnf.toml",
+        format!(
+            "[emitente]
+cnpj = \"11222333000181\"
+nome = \"LOJA DE TESTE LTDA\"
+municipio = \"3550308\"
+             [notas]
+pasta = '{}'
+[nfe]
+uf = \"SP\"
+ie = \"111111111111\"
+crt = 1
+             [nfe.endereco]
+logradouro = \"Rua das Flores\"
+numero = \"100\"
+bairro = \"Centro\"
+             municipio = \"Sao Paulo\"
+cep = \"01001000\"
+",
+            p.caminho("notas").to_string_lossy()
+        )
+        .as_bytes(),
+    );
+    let c = Cenario { pasta: p };
+    // a planilha de quem cadastra: virgula decimal, NCM com pontos; tudo ou nada
+    let ruim = c.arquivo(
+        "ruim.csv",
+        "codigo;descricao;ncm;unidade
+1;Cafe;09012100;UN
+2;Sem NCM;;UN
+",
+    );
+    let s = c.rodar(&["produtos", "importar", &ruim], None);
+    assert_eq!(s.codigo, 2, "{}", s.err);
+    assert!(
+        s.err.contains("linha 3") && s.err.contains("ncm"),
+        "{}",
+        s.err
+    );
+    let bom = c.arquivo(
+        "produtos.csv",
+        "codigo;descricao;ncm;cfop;unidade;valor_unitario;icms.codigo;pis.cst;cofins.cst
+         1;Cafe torrado 500g;0901.21.00;5102;un;15,90;102;49;49
+",
+    );
+    let s = c.rodar(&["produtos", "importar", &bom], None);
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    let s = c.rodar(&["produtos", "listar"], None);
+    assert_eq!(s.out.trim(), "1	Cafe torrado 500g	09012100	UN	15.90");
+    let s = c.rodar(&["produtos", "mostrar", "torrado"], None);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(v["icms"], json!({"codigo": "102"}));
+    // o XML pelo cadastro e' o mesmo do item escrito por inteiro
+    let inteiro = json!({
+        "emissao": "2026-10-03T09:00:00-03:00", "nat_op": "VENDA", "codigo": 12_345_670,
+        "ind_final": 1, "ind_pres": 1,
+        "dest": {"documento": "52998224725", "nome": "CLIENTE TESTE", "ind_ie_dest": 9,
+                 "endereco": {"logradouro": "Rua A", "numero": "1", "bairro": "Centro",
+                              "cod_municipio": "3550308", "municipio": "Sao Paulo", "uf": "SP"}},
+        "itens": [{"codigo": "1", "descricao": "Cafe torrado 500g", "ncm": "09012100", "cfop": "5102",
+                   "unidade": "UN", "quantidade": "2", "valor_unitario": "15.90",
+                   "icms": {"codigo": "102"}, "pis": {"cst": "49"}, "cofins": {"cst": "49"}}],
+        "pagamentos": [{"t_pag": "01", "valor": "31.80"}]
+    });
+    let mut pelo_cadastro = inteiro.clone();
+    pelo_cadastro["itens"] = json!([{"produto": "1", "quantidade": "2"}]);
+    let a = c.arquivo("inteiro.json", &inteiro.to_string());
+    let b = c.arquivo("cadastro.json", &pelo_cadastro.to_string());
+    let s1 = c.rodar(&["nfe", "montar", &a], None);
+    assert_eq!(s1.codigo, 0, "{}", s1.err);
+    let s2 = c.rodar(&["nfe", "montar", &b], None);
+    assert_eq!(s2.codigo, 0, "{}", s2.err);
+    assert_eq!(s1.out, s2.out);
+    // produto que nao existe: 2, em palavras, com o numero do item
+    pelo_cadastro["itens"][0]["produto"] = json!("acucar");
+    let b = c.arquivo("cadastro.json", &pelo_cadastro.to_string());
+    let s = c.rodar(&["nfe", "conferir", &b], None);
+    assert_eq!(s.codigo, 2, "{}", s.err);
+    assert!(s.err.contains("itens[1].produto"), "{}", s.err);
+    let s = c.rodar(&["produtos", "exportar", "--csv"], None);
+    assert!(
+        s.out
+            .starts_with("codigo;descricao;ncm;cfop;unidade;valor_unitario;"),
+        "{}",
+        s.out
+    );
+    let s = c.rodar(&["produtos", "apagar", "1"], None);
+    assert_eq!(s.codigo, 0, "{}", s.err);
 }
