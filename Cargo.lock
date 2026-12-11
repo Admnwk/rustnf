@@ -7322,9 +7322,14 @@ dependencies = [
 name = "rustnf-ffi"
 version = "0.23.0"
 dependencies = [
+ "chrono",
  "openssl",
  "rustnf",
+ "rustnf-app",
+ "serde_json",
+ "tokio",
  "uniffi",
+ "zeroize",
 ]
 
 [[package]]

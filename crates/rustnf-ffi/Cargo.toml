@@ -33,5 +33,15 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce"] }
+rustnf-app = { path = "../rustnf-app" }
 openssl = "0.10"
 uniffi = "0.33"
+serde_json = "1"
+# a data da competencia (relogio local do aparelho); a mesma crate que a biblioteca ja usa
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# as chamadas a Sefin sao assincronas; o app chama de uma linha de fundo e espera o resultado
+tokio = { version = "1", default-features = false, features = ["rt", "time"] }
+zeroize = "1"
+
+[dev-dependencies]
+rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce", "cert_a1_teste"] }

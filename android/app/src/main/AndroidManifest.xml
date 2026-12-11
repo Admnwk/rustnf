@@ -5,6 +5,8 @@
 
     <application
         android:label="rustnf"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/sem_copia"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"
