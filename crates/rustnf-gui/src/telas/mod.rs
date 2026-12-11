@@ -183,15 +183,12 @@ pub fn iniciar(cx: &mut App) {
     registrar_atalhos(cx);
 }
 
-/// Abre a janela principal.
-///
-/// # Errors
-///
-/// O erro do GPUI se a janela nao puder ser aberta.
+/// Pede a janela principal. A janela abre numa volta seguinte do laco do GPUI: a tarefa termina quando ela estiver
+/// aberta, com o erro do GPUI se nao puder abrir. Largar a tarefa antes disso cancela o pedido.
 pub fn abrir_janela(
     servicos: Arc<Servicos>,
     cx: &mut App,
-) -> gpui_kit::Result<(gpui_kit::AnyWindowHandle, Entity<Raiz>)> {
+) -> gpui_kit::Task<gpui_kit::Result<(gpui_kit::AnyWindowHandle, Entity<Raiz>)>> {
     let opcoes = opcoes_da_janela(cx, servicos.demonstracao());
     gpui_kit::open_window(opcoes, cx, move |window, cx| {
         cx.new(|cx: &mut Context<Raiz>| Raiz::new(servicos, window, cx))
@@ -215,11 +212,15 @@ pub fn executar_com(servicos: Arc<Servicos>) {
                 }
             })
             .detach();
-            if abrir_janela(servicos, cx).is_err() {
-                eprintln!("rustnf-gui: nao foi possivel abrir a janela.");
-                cx.quit();
-                return;
-            }
-            cx.activate(true);
+            let janela = abrir_janela(servicos, cx);
+            cx.spawn(async move |cx| {
+                if janela.await.is_err() {
+                    eprintln!("rustnf-gui: nao foi possivel abrir a janela.");
+                    cx.update(|cx| cx.quit());
+                    return;
+                }
+                cx.update(|cx| cx.activate(true));
+            })
+            .detach();
         });
 }

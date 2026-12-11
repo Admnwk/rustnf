@@ -38,14 +38,15 @@ jobs:
         run: cargo run -p rustnf --example montar_e_assinar --features cert_a1_teste
 
   versao-minima:
-    # O `rust-version` declarado no Cargo.toml: o workspace tem de compilar nele, nao so' no Rust estavel.
+    # O `rust-version` declarado no Cargo.toml: o workspace tem de compilar nele, nao so' no Rust estavel. A interface
+    # declara o dela (o do GPUI) e fica de fora: o job `interface` a compila.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@1.92
       - uses: Swatinem/rust-cache@v2
       - name: Compilar na versao minima
-        run: cargo check --workspace --all-targets --all-features
+        run: cargo check --workspace --exclude rustnf-gui --all-targets --all-features
 
   segredos:
     # Varre o historico inteiro procurando chave, senha ou token. O binario oficial e' conferido pelo SHA-256 da
