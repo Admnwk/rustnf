@@ -1,14 +1,28 @@
-# App Android (em construcao)
+# App Android
 
 O app roda o rustnf no proprio celular: a tela e' Kotlin com Jetpack Compose e o motor e' a mesma camada de
 aplicacao da CLI e da janela, compilada para o Android e chamada pelo UniFFI (crate `uniffi`).
 Nao ha servidor nem pareamento com computador. O publico e' quem emite pelo celular (MEI e autonomos); a primeira
 versao cuida so' da NFS-e.
 
-Estado: em construcao, ainda sem versao publicada. O app ja' cadastra a empresa (MEI, serie e numero da proxima
+Estado: primeira versao publicada na 0.24.0. O app cadastra a empresa (MEI, serie e numero da proxima
 nota, producao restrita por padrao), importa o certificado A1 (a senha fica cifrada com uma chave do Android
 Keystore e o arquivo so' na pasta privada do app, sem copia na nuvem), testa a conexao com o SEFIN e emite a NFS-e.
 Lista de notas, DANFSe e a versao para a Play Store vem nas proximas etapas.
+
+## Instalar
+
+1. Na [versao mais recente](https://github.com/Admnwk/rustnf/releases/latest), baixe o
+   `rustnf-vX.Y.Z-android-arm64.apk` (celulares com Android 8 ou mais novo).
+2. Confira o SHA-256 com o `SHA256SUMS.txt` da mesma release (e, se quiser, o atestado:
+   `gh attestation verify <arquivo> --repo Admnwk/rustnf`).
+3. Abra o `.apk` no celular e permita a instalacao pelo aplicativo que o abriu (Arquivos ou o navegador): o Android
+   pede isso para app de fora da Play Store.
+4. No app: Empresa, Certificado (escolha o `.pfx` com toque longo e "Selecionar") e emita primeiro na producao
+   restrita, que nao tem valor fiscal.
+
+Cada versao do APK e' assinada com a mesma chave do projeto: a versao nova instala por cima da anterior, sem perder
+a empresa, o certificado nem as notas.
 
 ## Pecas
 
@@ -43,8 +57,14 @@ O APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`. As bibliotecas
 A versao do app (`versionName`) e' a do workspace Rust, lida do `Cargo.toml` da raiz; o `versionCode` sai dela
 (0.23.1 vira 23001).
 
+Versao publicada: `pwsh android/construir.ps1 -Abis arm64-v8a -Release` monta o APK assinado em
+`android/app/build/outputs/apk/release/app-release.apk`, com a chave em `RUSTNF_ANDROID_KEYSTORE` (PKCS12) e a senha
+em `RUSTNF_ANDROID_KEYSTORE_SENHA` (alias em `RUSTNF_ANDROID_CHAVE`, padrao `rustnf`).
+
 ## Integracao continua
 
 O job `android` do CI faz o mesmo em Linux a cada envio: instala o NDK e o `cargo-ndk`, roda o `construir.ps1`
 (OpenSSL compilado do fonte), confere o alinhamento de 16 KB e guarda o APK de depuracao como artefato da execucao
 (`rustnf-android-debug`).
+Na tag de versao, o fluxo de release monta o APK assinado com a chave do projeto (segredos do repositorio), confere a
+assinatura e o alinhamento e o publica junto dos outros arquivos.

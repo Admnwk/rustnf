@@ -25,8 +25,30 @@ android {
         versionCode = codigoVersao
         versionName = versaoRust
         ndk {
-            // o celular (arm64-v8a) e o emulador do PC (x86_64)
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // o celular (arm64-v8a) e o emulador do PC (x86_64); o `construir.ps1` passa so' os alvos que compilou
+            // (`-Pabis=...`), para o APK nao levar biblioteca de terceiro de um alvo sem o motor
+            abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,x86_64").split(',').map(String::trim)
+        }
+    }
+
+    // Assinatura da versao publicada: a chave vem do ambiente (o fluxo de release a recebe dos segredos do
+    // repositorio). Sem ela, o `assembleRelease` sai sem assinatura e o `construir.ps1 -Release` recusa.
+    val chave = System.getenv("RUSTNF_ANDROID_KEYSTORE")?.takeIf { it.isNotBlank() }
+    signingConfigs {
+        if (chave != null) {
+            create("publicada") {
+                storeFile = file(chave)
+                storeType = "PKCS12"
+                storePassword = System.getenv("RUSTNF_ANDROID_KEYSTORE_SENHA")
+                keyAlias = System.getenv("RUSTNF_ANDROID_CHAVE") ?: "rustnf"
+                keyPassword = System.getenv("RUSTNF_ANDROID_KEYSTORE_SENHA")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (chave != null) signingConfig = signingConfigs.getByName("publicada")
         }
     }
 

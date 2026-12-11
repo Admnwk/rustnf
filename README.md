@@ -1,8 +1,9 @@
 # rustnf
 
 Emissor aberto de notas fiscais eletrônicas, escrito em Rust: **NFS-e** do padrão nacional (Sefin Nacional / ADN),
-**NF-e** (modelo 55) e **NFC-e** (modelo 65), com as SEFAZ. Tem um programa para Windows (`rustnf-gui`) e um binário
-(`rustnf`) com **linha de comando**, **API HTTP** e **servidor MCP** no mesmo executável; por baixo, uma biblioteca.
+**NF-e** (modelo 55) e **NFC-e** (modelo 65), com as SEFAZ. Tem um programa para Windows (`rustnf-gui`), um
+binário (`rustnf`) com **linha de comando**, **API HTTP** e **servidor MCP** no mesmo executável e um **app Android**
+que emite a NFS-e pelo celular; por baixo, uma biblioteca.
 
 ## Baixar e emitir
 
@@ -14,6 +15,8 @@ Para emitir notas pelo programa para Windows, sem escrever código:
 3. Siga o **[Primeiro uso](docs/PRIMEIRO_USO.md)**: configurar, emitir em teste (sem valor fiscal) e só depois passar
    para produção.
 
+No celular (Android 8 ou mais novo), o `.apk` da mesma página emite a NFS-e: veja [App Android](docs/ANDROID.md).
+
 O resto deste arquivo é a referência completa: cada comando, a configuração, a API e o que foi conferido.
 
 > **Aviso: este projeto NÃO é software oficial** da Receita Federal, do Comitê Gestor da NFS-e, de qualquer
@@ -21,7 +24,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.23, da 0.22 e da 0.21
+## Novidades da 0.24, da 0.23 e da 0.22
+
+* **0.24.0: app Android para a NFS-e.** O rustnf passa a rodar no celular: o app cadastra a empresa (MEI, série e
+  número da próxima nota, produção restrita por padrão), importa o certificado A1 (a senha fica cifrada por uma chave do
+  Android Keystore e o arquivo só na pasta privada do app, sem cópia na nuvem), testa a conexão com o SEFIN e emite a
+  NFS-e. O motor é o mesmo da linha de comando e do programa para Windows. A release traz o APK para celular
+  (`arm64-v8a`), assinado; o CI monta o APK a cada envio. Detalhes em [docs/ANDROID.md](docs/ANDROID.md).
 
 * **0.23.1: certificado recusado na emissão é recusa.** O HTTP 401 ou 403 da Sefin no envio da NFS-e passa a dizer que
   o certificado foi recusado e nenhuma nota foi emitida (antes: "a nota pode ter sido emitida"). O resultado sem
@@ -45,13 +54,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   do intermediador entra pelo campo novo `inf_intermed`. A tabela de `cStat` ganha os códigos da v1.60 e da v1.61
   (1289 a 1346 e 1368), que antes saíam como desconhecidos em `rustnf nfe explicar` e no guia. Quem usa a biblioteca:
   `Intermediador` e `Nota::inf_intermed` são novos.
-* **0.21.0: os dois facultativos do DANFC-e 6.1.** O cupom da NFC-e pode mostrar, depois de cada item, a CBS, o IBS e
-  o IS do item como "Meramente informativo" (`[nfce] tributos_por_item = true`, `--tributos-por-item` na linha de
-  comando, `tributos_por_item` no HTTP e no MCP, ou a chave "Tributos por item" nas Configurações do programa para
-  Windows). Desligado, o cupom sai igual ao da 0.20. Quem usa a biblioteca: `danfce::Opcoes` ganhou `tributos_por_item` e
-  `precos_anunciados` (o preço de gôndola com os tributos, no lugar dos valores do XML, com a conta fechando no "Valor a
-  Pagar" do XML), e `LinhaItem` ganhou `tributos`.
-Das versões de dezembro: o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
@@ -288,7 +291,9 @@ completo: o rustnf continua sendo o emissor por trás dele.
 ### Baixar pronto
 
 Cada versão publicada traz, na página de Releases, um `.zip` para Windows (64 bits) com `rustnf.exe` (linha de comando)
-e `rustnf-gui.exe` (programa para Windows), e um `.tar.gz` com a linha de comando para Linux. Não há instalador:
+e `rustnf-gui.exe` (programa para Windows), um `.tar.gz` com a linha de comando para Linux e, desde a 0.24.0, um
+`.apk` para celular Android (8 ou mais novo, `arm64-v8a`; instale permitindo a origem, como em [App
+Android](docs/ANDROID.md)). Não há instalador:
 descompacte e execute. As versões anteriores continuam na mesma página, para quem preferir. No Windows (10 ou 11)
 não é preciso instalar mais nada: a biblioteca C vai dentro do executável. Para emitir você precisa do seu certificado
 A1 (`.pfx`) e da senha dele.

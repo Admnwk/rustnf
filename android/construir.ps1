@@ -9,10 +9,14 @@
 #                       (OpenSSL 3 ou 4 estatico compilado para o Android). Sem elas, o OpenSSL e' compilado
 #                       a partir do fonte, o que exige perl e make.
 #
-# Uso: pwsh android/construir.ps1 [-Abis arm64-v8a,x86_64] [-SoRust]
+# Versao publicada (-Release): APK assinado com a chave apontada por RUSTNF_ANDROID_KEYSTORE (PKCS12) e
+# RUSTNF_ANDROID_KEYSTORE_SENHA (loja e chave); alias em RUSTNF_ANDROID_CHAVE, padrao `rustnf`.
+#
+# Uso: pwsh android/construir.ps1 [-Abis arm64-v8a,x86_64] [-SoRust] [-Release]
 param(
     [string[]]$Abis = @('arm64-v8a', 'x86_64'),
-    [switch]$SoRust
+    [switch]$SoRust,
+    [switch]$Release
 )
 $ErrorActionPreference = 'Stop'
 $Abis = $Abis -split ',' | Where-Object { $_ }   # `pwsh -File` entrega a lista como um texto so'
@@ -31,6 +35,8 @@ foreach ($p in 'AARCH64_LINUX_ANDROID', 'X86_64_LINUX_ANDROID') {
 
 Push-Location $raiz
 try {
+    # sem sobra de outra rodada: o APK leva so' os alvos pedidos agora
+    if (Test-Path $jni) { Remove-Item -Recurse -Force $jni }
     $alvos = foreach ($a in $Abis) { '-t'; $a }
     cargo ndk @alvos --platform 26 -o $jni build -p rustnf-ffi --release
     if ($LASTEXITCODE) { throw "cargo ndk falhou ($LASTEXITCODE)" }
@@ -48,9 +54,16 @@ if ($SoRust) { return }
 Push-Location $android
 try {
     $gradlew = if ($IsWindows -or $env:OS -eq 'Windows_NT') { '.\gradlew.bat' } else { './gradlew' }
-    & $gradlew assembleDebug --no-daemon
-    if ($LASTEXITCODE) { throw "gradle falhou ($LASTEXITCODE)" }
-    Get-Item (Join-Path $android 'app/build/outputs/apk/debug/app-debug.apk')
+    if ($Release) {
+        if (-not $env:RUSTNF_ANDROID_KEYSTORE) { throw 'versao publicada sem chave: defina RUSTNF_ANDROID_KEYSTORE' }
+        & $gradlew assembleRelease "-Pabis=$($Abis -join ',')" --no-daemon
+        if ($LASTEXITCODE) { throw "gradle falhou ($LASTEXITCODE)" }
+        Get-Item (Join-Path $android 'app/build/outputs/apk/release/app-release.apk')
+    } else {
+        & $gradlew assembleDebug "-Pabis=$($Abis -join ',')" --no-daemon
+        if ($LASTEXITCODE) { throw "gradle falhou ($LASTEXITCODE)" }
+        Get-Item (Join-Path $android 'app/build/outputs/apk/debug/app-debug.apk')
+    }
 } finally {
     Pop-Location
 }
