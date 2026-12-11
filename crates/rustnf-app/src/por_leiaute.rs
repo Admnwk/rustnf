@@ -131,6 +131,13 @@ impl Emissor for EmissorPorLeiaute {
         self.padrao.titular()
     }
 
+    async fn primeiro_nsu_recebidas(
+        &self,
+        data: chrono::NaiveDate,
+    ) -> rustnf::nfse::adn::PrimeiroNsuAdn {
+        self.padrao.primeiro_nsu_recebidas(data).await
+    }
+
     async fn sincronizar_recebidas(
         &self,
         cursor: &mut CursorAdn,

@@ -165,8 +165,7 @@ Nacional 1.02; depois da 0.19.0, cada nota da pasta de notas passa a ser consult
 
 * trocar o `auto` de produção para o 1.02 quando a Nota Técnica marcar o fim dos endpoints 1.01;
 * o DANFSe especial dos subitens 99.02 a 99.05, quando sair a versão nova da NT 008;
-* NFS-e recebidas: começar a leitura por data com `GET /DFe/PrimeiroNSU/{data}` do ADN, em vez de percorrer desde o
-  NSU 0;
+* NFS-e recebidas na janela: o "começar numa data" (`--desde`, já na linha de comando, na API e no MCP);
 * o grupo de condomínios (subitem 99.05) na janela (a biblioteca já tem o grupo e as regras do Anexo I 1.02, com a E0927);
 * o leitor de eventos com o representante do emitente (`emitRepres`), que a NFS-e já lê;
 * o Release 4 (Simples Nacional, NT 009 item 2.4), previsto para 24/12/2026 nos dois ambientes, quando o esquema sair;
@@ -214,7 +213,8 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       `/clientes` e `/servicos`, as dez ferramentas do MCP e o pedido por `cliente` e `servico` na NFS-e e por `cliente` na
       NF-e e na NFC-e. O cadastro de produtos (mercadoria) da NF-e e da NFC-e também está **feito** na linha de comando, na
       API e no MCP (`rustnf produtos`, `/produtos`, `"produto"` em cada item; os códigos e as alíquotas do produto, nunca
-      os valores de imposto); falta a tela dele na janela;
+      os valores de imposto), e a janela usa o MESMO cadastro (a tela Produtos, a Nova NF-e e o Caixa; o arquivo antigo dela
+      passa sozinho na primeira leitura); falta importar e exportar produtos pela janela;
     * ~~confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
       quanto, tributos) e só emite depois da confirmação de uma pessoa~~ **feito** (veja o README, "Agente de IA com
       confirmação humana"): o token de preparar cria um pedido aguardando (`<pasta>/aguardando/`), devolve a prévia e o `id`, e
@@ -222,7 +222,7 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       "Pedidos do assistente", com o número dos que esperam no menu e no Início, a prévia, o diálogo de confirmação, a recusa com
       motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. A janela dos
       cadastros também está **feita** (a tela "Clientes e serviços" e o "Escolher cliente/serviço" na Nova nota e na Nova NF-e).
-      Falta a autenticação OAuth (item 3) e a tela do cadastro de produtos;
+      Falta a autenticação OAuth (item 3) e importar e exportar produtos pela janela;
     * ~~limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem~~ **feito**:
       três perfis de token (`leitura`, `preparar`, `emitir`), a classe de cada ferramenta e rota, e `[limites]` (valor por nota,
       valor e quantidade no dia, com as canceladas contando);

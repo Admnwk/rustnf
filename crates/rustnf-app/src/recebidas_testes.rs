@@ -611,3 +611,71 @@ async fn danfse_da_recebida_sai_do_xml_guardado() {
         Err(Erro::NaoEncontrada(_))
     ));
 }
+
+#[tokio::test]
+async fn comecar_numa_data_poe_o_cursor_antes_do_primeiro_nsu_e_nunca_volta() {
+    let p = PastaTemporaria::nova("recebidas-desde");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    let dia = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let hoje = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+    let (ch, xml) = xml_tomador(5);
+    let (c, falso) = cliente(vec![
+        Resp::json(
+            200,
+            json!({"StatusProcessamento": "DOCUMENTOS_LOCALIZADOS", "PrimeiroNSU": 500}),
+        ),
+        lote(vec![item_nfse(500, &ch, &xml)]),
+        nenhum(),
+    ]);
+    let frase = comecar_em(&c, &notas, dia, hoje).await.unwrap();
+    assert!(frase.contains("500"), "{frase}");
+    assert_eq!(ult_nsu(&notas), 499);
+    let s = rodar(&c, &notas, None).await.unwrap();
+    assert_eq!(s.ult_nsu, 500);
+    let urls = falso.urls();
+    assert!(urls[0].ends_with("/DFe/PrimeiroNSU/2026-12-01"), "{urls:?}");
+    assert!(
+        urls[1].contains("/DFe/499?"),
+        "a distribuicao pede a partir de 499 (exclusive): {urls:?}"
+    );
+    // o cursor andou: a data nao vale mais, e nada sai para a rede
+    let antes = falso.urls().len();
+    let e = comecar_em(&c, &notas, dia, hoje).await.unwrap_err();
+    assert!(
+        matches!(e, Erro::Uso(ref m) if m.contains("nunca volta")),
+        "{e:?}"
+    );
+    assert_eq!(falso.urls().len(), antes);
+    assert_eq!(ult_nsu(&notas), 500);
+}
+
+#[tokio::test]
+async fn comecar_numa_data_sem_documento_futura_ou_recusada_nao_mexe_no_cursor() {
+    let p = PastaTemporaria::nova("recebidas-desde-nada");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    let dia = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let hoje = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
+    let (c, falso) = cliente(vec![
+        Resp::json(
+            404,
+            json!({"StatusProcessamento": "NENHUM_DOCUMENTO_LOCALIZADO"}),
+        ),
+        recusa(400, "E2210", "Certificado de transmissao invalido."),
+    ]);
+    assert!(matches!(
+        comecar_em(&c, &notas, dia, hoje).await,
+        Err(Erro::NaoEncontrada(_))
+    ));
+    assert!(matches!(
+        comecar_em(&c, &notas, dia, hoje).await,
+        Err(Erro::Rede(_))
+    ));
+    let futura = NaiveDate::from_ymd_opt(2026, 12, 12).unwrap();
+    assert!(matches!(
+        comecar_em(&c, &notas, futura, hoje).await,
+        Err(Erro::Uso(_))
+    ));
+    assert_eq!(falso.urls().len(), 2, "a data futura nao chama a rede");
+    assert_eq!(ult_nsu(&notas), 0);
+    assert!(!arquivo_do_cursor(&notas).exists());
+}

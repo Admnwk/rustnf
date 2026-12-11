@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A emissao da NF-e fora da tela: o contexto do assistente (regime, UF, proximo numero), a conferencia do pedido, o
-//! envio, a contingencia EPEC, o cadastro de produtos, o rascunho e a procura do cliente ja usado. Tudo que fala com a
+//! envio, a contingencia EPEC, o rascunho e a procura do cliente ja usado. Tudo que fala com a
 //! SEFAZ passa pela camada de aplicacao (`rustnf_app::nfe`), a mesma da linha de comando; aqui so' se monta o cliente,
 //! se abre o certificado e se traduz o resultado em tipos da tela. Tudo bloqueia (disco) ou fala com a rede: quem chama
 //! roda fora da linha da tela. Nenhum teste toca a rede, o cofre nem a pasta do usuario.
@@ -26,7 +26,6 @@ use crate::modelo::nfe_emissao::{
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{ContextoNfe, PendenciaNfe};
-use crate::modelo::nfe_produtos::{self, Cadastro, Lido, Produto};
 use crate::modelo::nfe_rascunho::{self, Rascunho};
 
 /// Le o arquivo da pasta de notas ate o limite; `None` se nao existe, nao le ou passa do limite.
@@ -72,101 +71,6 @@ impl Servicos {
                     .filter(|r| matches!(r.situacao, Situacao::Pendente | Situacao::Epec))
                     .count()
             })
-    }
-
-    // ---------------------------------------------------------------- cadastro de produtos
-
-    /// Le o cadastro de produtos da pasta de notas. Sem pasta ou sem arquivo: vazio, sem aviso; arquivo ruim: vazio, com
-    /// o aviso.
-    #[must_use]
-    pub fn ler_produtos(&self, config: &Config) -> Lido {
-        match ler_arquivo(
-            &config.notas.pasta,
-            nfe_produtos::ARQUIVO,
-            nfe_produtos::LIMITE,
-        ) {
-            Some(bytes) => Cadastro::ler(&bytes),
-            None => {
-                let existe = !config.notas.pasta.trim().is_empty()
-                    && Path::new(config.notas.pasta.trim())
-                        .join(nfe_produtos::ARQUIVO)
-                        .exists();
-                Lido {
-                    cadastro: Cadastro::default(),
-                    aviso: existe.then(|| nfe_produtos::AVISO_ARQUIVO_RUIM.to_string()),
-                }
-            }
-        }
-    }
-
-    /// Grava o cadastro de produtos (de forma atomica).
-    ///
-    /// # Errors
-    ///
-    /// [`ErroTela::Pasta`] se nao ha pasta ou nao foi possivel gravar.
-    pub fn gravar_produtos(&self, config: &Config, cadastro: &Cadastro) -> Result<(), ErroTela> {
-        let pasta = config.notas.pasta.trim();
-        if pasta.is_empty() {
-            return Err(ErroTela::Pasta);
-        }
-        rustnf_app::atomico::gravar(
-            &Path::new(pasta).join(nfe_produtos::ARQUIVO),
-            &cadastro.codificar(),
-        )
-        .map_err(|_| ErroTela::Pasta)
-    }
-
-    /// Guarda os produtos novos de uma nota autorizada no cadastro. Arquivo que nao se le nao e' trocado (a pessoa nao
-    /// perde o que tinha por causa de um arquivo ruim). Devolve quantos produtos entraram ou mudaram.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroTela::Pasta`] se nao foi possivel gravar.
-    pub fn guardar_produtos(
-        &self,
-        config: &Config,
-        novos: Vec<Produto>,
-    ) -> Result<usize, ErroTela> {
-        if novos.is_empty() {
-            return Ok(0);
-        }
-        let lido = self.ler_produtos(config);
-        if lido.aviso.is_some() {
-            return Err(ErroTela::Pasta);
-        }
-        let mut cadastro = lido.cadastro;
-        let n = novos.len();
-        for p in novos {
-            cadastro.guardar(p);
-        }
-        self.gravar_produtos(config, &cadastro)?;
-        Ok(n)
-    }
-
-    /// Apaga um produto do cadastro (le o arquivo de novo, tira o que tem o mesmo codigo ou, sem codigo, a mesma
-    /// descricao, e grava). Arquivo que nao se le nao e' trocado.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroTela::Pasta`] se o arquivo nao se le ou nao foi possivel gravar.
-    pub fn apagar_produto(&self, config: &Config, produto: &Produto) -> Result<(), ErroTela> {
-        let lido = self.ler_produtos(config);
-        if lido.aviso.is_some() {
-            return Err(ErroTela::Pasta);
-        }
-        let mut cadastro = lido.cadastro;
-        let mesmo = |p: &Produto| {
-            if produto.codigo.is_empty() {
-                p.codigo.is_empty() && p.descricao == produto.descricao
-            } else {
-                p.codigo == produto.codigo
-            }
-        };
-        if let Some(i) = cadastro.produtos.iter().position(mesmo) {
-            cadastro.apagar(i);
-            self.gravar_produtos(config, &cadastro)?;
-        }
-        Ok(())
     }
 
     // ---------------------------------------------------------------- rascunho

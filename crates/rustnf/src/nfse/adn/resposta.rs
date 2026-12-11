@@ -22,6 +22,8 @@ pub(super) enum Corpo {
     Certificado,
     /// Recusa da consulta (qualquer outro erro, ou `REJEICAO` sem codigo).
     Rejeitada,
+    /// `DOCUMENTOS_LOCALIZADOS` de `GET /DFe/PrimeiroNSU/{data}`: o primeiro NSU gerado na data.
+    Primeiro(u64),
     /// O corpo nao e' o esquema (HTML de proxy, texto, lote torto): nada a concluir.
     Ilegivel(String),
 }
@@ -85,11 +87,35 @@ fn tem_codigo(erros: &[Mensagem], lista: &[&str]) -> bool {
 
 /// Le o corpo (ja JSON, objeto) e decide pelo `StatusProcessamento`.
 pub(super) fn ler(corpo: &Value) -> Resposta {
+    ler_com(corpo, lote)
+}
+
+/// Le a resposta de `GET /DFe/PrimeiroNSU/{data}`: o mesmo `StatusProcessamento`, e no lugar do lote o `PrimeiroNSU`
+/// (inteiro, ou texto so' de algarismos, maior que zero).
+pub(super) fn ler_primeiro(corpo: &Value) -> Resposta {
+    ler_com(corpo, |c| {
+        match campo(c, &["PrimeiroNSU", "primeiroNSU", "primeiroNsu"]) {
+            Some(Value::Number(n)) => n.as_u64().filter(|n| *n > 0).map_or_else(
+                || Corpo::Ilegivel("PrimeiroNSU invalido".into()),
+                Corpo::Primeiro,
+            ),
+            Some(Value::String(s)) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => {
+                s.parse().ok().filter(|n| *n > 0).map_or_else(
+                    || Corpo::Ilegivel("PrimeiroNSU invalido".into()),
+                    Corpo::Primeiro,
+                )
+            }
+            _ => Corpo::Ilegivel("DOCUMENTOS_LOCALIZADOS sem PrimeiroNSU".into()),
+        }
+    })
+}
+
+fn ler_com(corpo: &Value, localizados: impl Fn(&Value) -> Corpo) -> Resposta {
     let (erros, alertas) = mensagens(corpo);
     let tipo_consulta = texto(corpo, &["TipoConsulta", "tipoConsulta"]);
     let status = texto(corpo, &["StatusProcessamento", "statusProcessamento"]).to_ascii_uppercase();
     let c = match status.as_str() {
-        "DOCUMENTOS_LOCALIZADOS" => lote(corpo),
+        "DOCUMENTOS_LOCALIZADOS" => localizados(corpo),
         "NENHUM_DOCUMENTO_LOCALIZADO" => nenhum(&erros),
         "REJEICAO" => recusa(&erros),
         "" if !erros.is_empty() => recusa(&erros),

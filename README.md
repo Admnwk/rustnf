@@ -603,6 +603,7 @@ $ rustnf notas listar --situacao cancelada --busca "padaria"
 $ rustnf notas listar --csv > notas.csv                     # para planilha
 $ rustnf notas exportar --mes 2026-10 --para contador/2026-10
 $ rustnf notas exportar --mes 2026-11 --zip notas-2026-11.zip   # o pacote do mês: NFS-e, NF-e e NFC-e
+$ rustnf notas totais --mes 2026-11                        # os totais do mês por modelo, sem gravar nada
 $ rustnf notas reindexar
 $ rustnf notas numero --proximo 1501                       # ja emitia por outro sistema: a ultima DPS foi a 1500
 ```
@@ -625,6 +626,11 @@ $ rustnf notas numero --proximo 1501                       # ja emitia por outro
   `--zip` e `emissao` com `--para` (como sempre foi); **notas de serviço pela competência; NF-e e NFC-e pela data de
   emissão**. A nota de serviço sem XML na pasta cai pela emissão e o comando diz quantas. São cópias: nada sai da pasta de
   notas. O CSV leva o CPF/CNPJ do tomador inteiro (é o que a contabilidade precisa): trate o arquivo como dado pessoal.
+* **`totais`** mostra os totais do mês sem gravar nada: uma linha por modelo que teve nota (notas de serviço, NF-e, NFC-e)
+  e o total, com a mesma frase do pacote (`2 notas · R$ 150,50 autorizadas · 1 cancelada (R$ 120,00)`). As notas e a data
+  são as do pacote do mês: a de serviço pela competência (`--por emissao` troca), a NF-e e a NFC-e pela emissão, a de
+  homologação fora quando o modelo está em produção, com os mesmos avisos. `--json` dá `nfse`, `nfe`, `nfce` e `total`
+  (contagens e valores como `"150.50"`), `data_do_mes` e `avisos`.
 * **`reindexar`** refaz o `indice.json` a partir dos XML guardados, para quando o índice se perde ou fica ilegível. O
   índice que havia fica copiado como `indice.anterior.json`. O XML não diz se a nota foi cancelada: a marca de
   cancelada é aproveitada do índice anterior quando ele ainda é legível, e a NFS-e com o evento de cancelamento guardado
@@ -716,7 +722,10 @@ entrar. `icms` guarda o CST (regime normal) ou o CSOSN (Simples), a origem e, se
 COFINS dependem do item (desconto, frete, outras despesas) e vão no pedido, como sempre. Um grupo (`icms`, `pis`, `cofins`)
 que o item traz é do item inteiro: o cadastro não mistura o seu grupo com o do pedido. O `ibscbs` do cadastro só completa o
 CST e o `cClassTrib` do grupo `ibscbs` que o item já traz (com a base, `vbc`, que é do item). O CFOP do cadastro vale como
-está: na venda para outra UF, informe o CFOP no item (a conferência recusa o CFOP que não casa com o destino).
+está: na venda para outra UF, informe o CFOP no item (a conferência recusa o CFOP que não casa com o destino). O `icms` pode
+guardar só a origem (`{"orig": 1}`, sem o CST): ela completa o grupo `icms` que o item traz sem `orig` e nunca cria o grupo.
+`producao_propria` (`true` ou `false`; no CSV, `sim` ou `nao`) diz se o produto é fabricado pelo emitente ou comprado para
+revender: só a janela o usa, para escolher o CFOP pelo destino quando o cadastro não fixa o `cfop`.
 
 **O pedido por referência.** Nos pedidos de emissão da NFS-e (`rustnf emitir`, `POST /emitir`, `emitir_nfse`) e em
 `dps conferir`, `dps montar`, `POST /dps/conferir`, `POST /dps/montar`, `conferir_dps` e `montar_dps`, o pedido aceita `cliente`
@@ -772,7 +781,7 @@ CPF/CNPJ mascarado; só `mostrar` e `exportar` trazem o cadastro inteiro.
 Pela API HTTP e pelo MCP os cadastros só existem com `--permitir-emissao` e exigem o Bearer **também para ler** (têm CPF e
 endereço de pessoas); o pedido de `conferir`/`montar` que usa o cadastro exige o Bearer igualmente.
 
-**Pela janela.** A tela "Clientes e serviços" da interface de desktop cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. A janela, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Interface de desktop](#interface-de-desktop). O cadastro de produtos ainda não tem tela: por enquanto, use a linha de comando, a API ou o MCP.
+**Pela janela.** A tela "Clientes e serviços" da interface de desktop cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. A janela, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Interface de desktop](#interface-de-desktop). Os produtos ficam na tela **Produtos** da janela (a mesma que a Nova NF-e e o Caixa usam), que lê e grava este mesmo cadastro; importar e exportar produtos, por enquanto, só pela linha de comando, pela API ou pelo MCP.
 
 ### NFS-e recebidas
 
@@ -784,6 +793,7 @@ nada é emitido.
 
 ```
 $ rustnf recebidas sincronizar                  # baixa o que ha de novo (o certificado e o ambiente, como na emissao)
+$ rustnf recebidas sincronizar --desde 2026-12-01   # a primeira vez: comeca nesse dia, sem baixar o historico de antes
 $ rustnf recebidas listar                       # da mais recente para a mais antiga
 $ rustnf recebidas listar --papel tomador --situacao cancelada --de 2026-08 --ate 2026-10 --busca padaria
 $ rustnf recebidas listar --csv > recebidas.csv
@@ -792,6 +802,11 @@ $ rustnf recebidas cursor                       # ate onde a fila foi baixada e 
 $ rustnf recebidas danfse <chave> -o nota.pdf   # o DANFSe do XML guardado
 ```
 
+* **Começar numa data.** Na primeira sincronização, `--desde AAAA-MM-DD` pergunta ao ADN o primeiro NSU gerado para você
+  nesse dia (`GET /DFe/PrimeiroNSU/{data}`) e começa nele: o que chegou antes fica fora. A data é a de chegada ao ADN, quase
+  sempre a da emissão (a nota enviada com atraso cai no dia em que chegou). Dia sem documento sai com código 4 e a frase pede
+  outro dia; depois que o cursor andou, `--desde` é recusado (código 2): o cursor nunca volta. A API (`"desde"` no corpo do
+  `POST /recebidas/sincronizar`) e o MCP (`desde` em `sincronizar_nfse_recebidas`) fazem o mesmo; a resposta traz `comeco`.
 * **A espera de uma hora.** Quando a fila está em dia o ADN manda esperar uma hora: o comando diz até que horas (horário de
   Brasília) e, antes da hora, nem chama a rede. "Ainda não é hora" sai com código 0.
 * **O que fica no disco**, dentro da `[notas].pasta`, separado das notas emitidas:
@@ -1298,7 +1313,7 @@ limpo.
 | `GET /nfse/{chave}/eventos/{tipo}/{sequencia}` | | o evento, conferido com a chave e o tipo (só com emissão) |
 | `POST /eventos` | `{"chave","tipo","motivo","justificativa"}` | JSON do resultado (só com emissão) |
 | `POST /notas/atualizar` | filtro: `{"de","ate","situacao","busca","intervalo_ms"}` (todos opcionais) | relatório: `conferidas`, `mudaram`, `iguais`, `falhas` (só com emissão) |
-| `POST /recebidas/sincronizar` | `{"lotes"?}` (o corpo é opcional) | JSON da sincronização das NFS-e recebidas: `status`, `frase`, `tipos`, `papeis`, `avisos`, `espera_ate` (só com emissão; **rede**, só lê) |
+| `POST /recebidas/sincronizar` | `{"lotes"?, "desde"?}` (o corpo é opcional) | JSON da sincronização das NFS-e recebidas: `status`, `frase`, `tipos`, `papeis`, `avisos`, `espera_ate` (só com emissão; **rede**, só lê) |
 | `GET /recebidas` | (`?papel=`, `?situacao=`, `?de=`, `?ate=`, `?busca=`) | `{"notas":[...]}` das NFS-e recebidas, sem rede (só com emissão) |
 | `GET /recebidas/{chave}` | | a nota, os eventos e o caminho do XML, sem rede (só com emissão) |
 | `GET /recebidas/cursor` | | o cursor de cada titular e ambiente, sem rede (só com emissão) |
@@ -1773,10 +1788,16 @@ normal (cumulativo ou não, se a configuração não diz), o ICMS (as opções d
 frete por transportadora (quem paga), o CFOP quando o cliente é isento de inscrição ou compra mercadoria com ICMS já cobrado antes sem ser contribuinte (a tabela tem duas opções). **Detalhes fiscais**: CFOP, CST ou CSOSN e CST do PIS e da COFINS podem ser digitados;
 o que a pessoa digita vale no lugar da tabela e **nunca é sobrescrito** (mudar a origem, o ICMS ou o cliente não o desfaz).
 
-**Cadastro de produtos** (`produtos.json` na pasta de notas, lido com tolerância e gravado de forma atômica; arquivo ruim abre
-vazio com aviso e não é trocado). Os produtos novos de uma nota **autorizada** entram nele (a pessoa pode desmarcar "Guardar
-este produto"), com o NCM, a origem e o detalhe fiscal que ela fixou. A tela **Produtos** (barra lateral) lista, busca, edita e
-apaga. **Nota anterior como modelo**: no detalhe da NF-e, "Usar como modelo" lê o XML guardado e preenche o assistente
+**Cadastro de produtos**: o mesmo de `rustnf produtos`, da API e do assistente (`cadastros/produtos.json` na pasta de notas,
+veja [Cadastros de clientes, de serviços e de produtos](#cadastros-de-clientes-de-serviços-e-de-produtos)). Os produtos novos de
+uma nota **autorizada** entram nele (a pessoa pode desmarcar "Guardar este produto"), com o NCM, a origem e o detalhe fiscal
+que ela fixou; o produto sem código ganha o código da descrição. O ICMS escolhido em palavras ("sem destaque", "já cobrado
+antes"...) vira o CST ou o CSOSN do regime da `[nfe]`, e volta a ser a mesma escolha na tela; o que a tela não mostra (GTIN,
+cBenef, EXTIPI, IBS/CBS, alíquotas do PIS e da COFINS) fica como a linha de comando gravou. O preço com mais de 2 casas
+aparece vazio na tela, que não arredonda calada. A tela **Produtos** (barra lateral) lista, busca, edita e apaga. Até a 0.22 a
+janela tinha um cadastro só dela (`produtos.json` na raiz da pasta de notas): na primeira leitura ele passa sozinho ao cadastro
+comum (o que o cadastro comum já tem vence; código com barra vira hífen, e a tela avisa) e fica guardado como
+`produtos.json.migrado`. **Nota anterior como modelo**: no detalhe da NF-e, "Usar como modelo" lê o XML guardado e preenche o assistente
 (cliente, produtos, pagamento, entrega); número, data e protocolo não se copiam e o que não dá para ler fica vazio, para a
 conferência apontar. Com o assistente preenchido, pergunta antes de substituir.
 

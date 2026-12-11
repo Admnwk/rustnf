@@ -115,6 +115,28 @@ pub(super) fn u8_flexivel<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u8>,
     }
 }
 
+/// Le um sim/nao do JSON (`true`) ou do CSV (texto): `true`, `sim`, `s` ou `1` e' sim; `false`, `nao`, `n`, `0` ou vazio
+/// e' nao. Outra coisa e' recusada (nunca vira `false` calada).
+pub(super) fn bool_flexivel<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Cru {
+        Logico(bool),
+        Texto(String),
+    }
+    match Option::<Cru>::deserialize(d)? {
+        None => Ok(false),
+        Some(Cru::Logico(b)) => Ok(b),
+        Some(Cru::Texto(t)) => match sem_acento(t.trim()).as_str() {
+            "true" | "sim" | "s" | "1" => Ok(true),
+            "false" | "nao" | "n" | "0" | "" => Ok(false),
+            _ => Err(serde::de::Error::custom(
+                "esperado sim ou nao (true ou false)",
+            )),
+        },
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;

@@ -2,18 +2,25 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O cadastro de produtos da NF-e: o que a loja vende, com o NCM, a origem e o detalhe fiscal que a pessoa fixou, para
-//! a proxima nota nao pedir tudo de novo. Fica num arquivo JSON proprio na pasta de notas, lido com tolerancia (arquivo
-//! ruim = lista vazia e um aviso, nunca panico) e gravado de forma atomica. Sem janela.
+//! O cadastro de produtos como a tela o ve: o que a loja vende, com o NCM, a origem e o detalhe fiscal que a pessoa
+//! fixou, para a proxima nota nao pedir tudo de novo. O cadastro gravado e' o COMUM da aplicacao
+//! (`<pasta>/cadastros/produtos.json`, o mesmo da linha de comando, da API e do `rustnf mcp`): aqui so' se traduz um no
+//! outro ([`Produto::do_cadastro`], [`Produto::para_cadastro`]). O arquivo antigo da janela (`<pasta>/produtos.json`,
+//! [`Cadastro::ler`]) so' e' lido para passar os produtos dele ao cadastro comum, uma vez. Sem janela.
 
+use rustnf_app::cadastros::{IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro};
 use rustnf_app::notas::sem_acento;
 use serde::{Deserialize, Serialize};
 
-use super::nfe_fiscal::{Icms, Origem};
+use super::mascara::{dinheiro_para_decimal, formatar_dinheiro};
+use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_nova::ItemNfe;
 
-/// O nome do arquivo, na pasta de notas.
+/// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
 pub const ARQUIVO: &str = "produtos.json";
+
+/// O nome que o arquivo antigo ganha depois de passar ao cadastro comum (fica guardado, nunca e' apagado).
+pub const ARQUIVO_MIGRADO: &str = "produtos.json.migrado";
 
 /// A versao do formato do arquivo.
 pub const VERSAO: u32 = 1;
@@ -294,6 +301,170 @@ impl Cadastro {
     }
 }
 
+// ------------------------------------------------------------------------------------- o cadastro comum da aplicacao
+
+/// O comportamento do ICMS que o codigo diz, quando o codigo e' do regime (CRT) da configuracao. Codigo de outro regime,
+/// ou fora das escolhas da tela: `None` (a tela o mostra como codigo escolhido a mao).
+fn icms_do_codigo(codigo: &str, crt: u8) -> Option<Icms> {
+    opcoes_de_icms(crt)
+        .iter()
+        .copied()
+        .find(|i| i.codigo(crt) == Some(codigo))
+}
+
+/// O decimal do cadastro (`15.9`, `18.0000`) com no maximo 2 casas e virgula; com casa diferente de zero depois da segunda,
+/// `None` (a tela trabalha com centavos e nao arredonda calada).
+fn duas_casas(decimal: &str) -> Option<String> {
+    let d = decimal.trim();
+    match d.split_once('.') {
+        Some((_, f)) if f.len() > 2 && f[2..].bytes().any(|b| b != b'0') => None,
+        Some((i, f)) => Some(format!("{i},{}", &f[..f.len().min(2)])),
+        None => Some(d.to_string()),
+    }
+}
+
+/// O codigo que o cadastro comum aceita a partir do texto da tela: sem caractere de controle, barra trocada por hifen
+/// (a barra e' recusada pelo cadastro), ate 60 caracteres. Sem codigo, a descricao faz as vezes dele (o produto sem
+/// codigo era achado pela descricao).
+#[must_use]
+pub fn codigo_para_o_cadastro(codigo: &str, descricao: &str) -> String {
+    let fonte = if codigo.trim().is_empty() {
+        descricao
+    } else {
+        codigo
+    };
+    let limpo: String = fonte
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if matches!(c, '/' | '\\') { '-' } else { c })
+        .collect();
+    limpo
+        .trim()
+        .chars()
+        .take(60)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+impl Produto {
+    /// O produto da tela que o cadastro comum diz. O comportamento do ICMS sai do codigo quando o codigo e' do regime
+    /// (`crt` da `[nfe]`); senao o codigo fica como escolhido a mao. O PIS da tela e' o CST do PIS (ou da COFINS).
+    #[must_use]
+    pub fn do_cadastro(p: &ProdutoDoCadastro, crt: u8) -> Self {
+        let mut fixado = Fixado {
+            cfop: (!p.cfop.is_empty()).then(|| p.cfop.clone()),
+            pis_cst: p.pis.as_ref().or(p.cofins.as_ref()).map(|g| g.cst.clone()),
+            ..Fixado::default()
+        };
+        let mut origem_mercadoria = 0;
+        if let Some(g) = &p.icms {
+            origem_mercadoria = g.orig.unwrap_or(0);
+            if !g.codigo.is_empty() {
+                match icms_do_codigo(&g.codigo, crt) {
+                    Some(i) => fixado.icms = Some(i),
+                    None => fixado.icms_codigo = Some(g.codigo.clone()),
+                }
+                fixado.aliquota_icms = duas_casas(&g.p_icms).unwrap_or_else(|| g.p_icms.clone());
+            }
+        }
+        Self {
+            codigo: p.codigo.clone(),
+            descricao: p.descricao.clone(),
+            unidade: p.unidade.clone(),
+            valor: if p.valor_unitario.is_empty() {
+                String::new()
+            } else {
+                // sempre com os centavos (`15` e `15.9` viram `15,00` e `15,90`), como a tela os digita
+                duas_casas(&p.valor_unitario)
+                    .map(|v| {
+                        let (i, f) = v.split_once(',').unwrap_or((&v, ""));
+                        formatar_dinheiro(&format!("{i},{f:0<2}"))
+                    })
+                    .unwrap_or_default()
+            },
+            ncm: p.ncm.clone(),
+            cest: p.cest.clone(),
+            origem_mercadoria,
+            origem: if p.producao_propria {
+                Origem::Fabricou
+            } else {
+                Origem::Revende
+            },
+            fixado,
+        }
+    }
+
+    /// O cadastro comum que este produto da tela vira, sobre o que ja estava gravado (`base`): o que a tela nao mostra
+    /// (GTIN, cBenef, EXTIPI, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
+    /// tambem (o ICMS, o PIS e a COFINS so' sao refeitos quando a escolha da tela mudou; o valor, quando o valor mudou).
+    #[must_use]
+    pub fn para_cadastro(
+        &self,
+        codigo: String,
+        base: Option<&ProdutoDoCadastro>,
+        crt: u8,
+    ) -> ProdutoDoCadastro {
+        let antes = base.map(|b| Self::do_cadastro(b, crt));
+        let mut c = base.cloned().unwrap_or_default();
+        c.codigo = codigo;
+        c.descricao = self.descricao.trim().to_string();
+        c.unidade = self.unidade.trim().to_uppercase();
+        c.ncm = self.ncm.chars().filter(char::is_ascii_digit).collect();
+        c.cest = self.cest.chars().filter(char::is_ascii_digit).collect();
+        if antes.as_ref().map(|a| &a.valor) != Some(&self.valor) {
+            c.valor_unitario = dinheiro_para_decimal(&self.valor).unwrap_or_default();
+        }
+        c.producao_propria = self.origem == Origem::Fabricou;
+        c.cfop = self.fixado.cfop.clone().unwrap_or_default();
+        let icms_igual = antes.as_ref().is_some_and(|a| {
+            a.origem_mercadoria == self.origem_mercadoria
+                && a.fixado.icms == self.fixado.icms
+                && a.fixado.icms_codigo == self.fixado.icms_codigo
+                && a.fixado.aliquota_icms == self.fixado.aliquota_icms
+        });
+        if !icms_igual {
+            let codigo = self
+                .fixado
+                .icms_codigo
+                .as_ref()
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty())
+                .or_else(|| {
+                    self.fixado
+                        .icms
+                        .and_then(|i| i.codigo(crt))
+                        .map(str::to_string)
+                })
+                .unwrap_or_default();
+            c.icms = (!codigo.is_empty() || self.origem_mercadoria != 0).then(|| IcmsDoProduto {
+                orig: Some(self.origem_mercadoria),
+                p_icms: if codigo.is_empty() {
+                    String::new()
+                } else {
+                    self.fixado.aliquota_icms.trim().to_string()
+                },
+                codigo,
+            });
+        }
+        if antes.as_ref().map(|a| &a.fixado.pis_cst) != Some(&self.fixado.pis_cst) {
+            let g = self
+                .fixado
+                .pis_cst
+                .as_ref()
+                .map(|c| c.trim().to_string())
+                .filter(|c| !c.is_empty())
+                .map(|cst| PisCofinsDoProduto {
+                    cst,
+                    aliquota: String::new(),
+                });
+            c.pis.clone_from(&g);
+            c.cofins = g;
+        }
+        c
+    }
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -403,6 +574,61 @@ mod testes {
         assert_eq!(item.cfop.as_deref(), Some("5949"));
         assert_eq!(item.valor, "15,90");
         assert_eq!(Produto::do_item(&item), p);
+    }
+
+    #[test]
+    fn o_comportamento_do_icms_sai_do_codigo_so_no_regime_dele() {
+        let com = |codigo: &str| ProdutoDoCadastro {
+            codigo: "C1".into(),
+            icms: Some(IcmsDoProduto {
+                codigo: codigo.into(),
+                orig: None,
+                p_icms: String::new(),
+            }),
+            ..ProdutoDoCadastro::default()
+        };
+        for (codigo, crt, icms, manual) in [
+            ("102", 1, Some(Icms::SemDestaque), None),
+            ("500", 4, Some(Icms::JaCobradoAntes), None),
+            ("60", 3, Some(Icms::JaCobradoAntes), None),
+            ("40", 2, Some(Icms::Isento), None),
+            // codigo de outro regime: fica como escolhido a mao (a biblioteca o recusa na nota, nada e' trocado calado)
+            ("60", 1, None, Some("60")),
+            ("102", 3, None, Some("102")),
+            ("20", 3, None, Some("20")),
+            ("102", 0, None, Some("102")),
+        ] {
+            let p = Produto::do_cadastro(&com(codigo), crt);
+            assert_eq!(
+                (p.fixado.icms, p.fixado.icms_codigo.as_deref()),
+                (icms, manual),
+                "{codigo} crt {crt}"
+            );
+            // e volta ao mesmo codigo
+            let de_volta = p.para_cadastro("C1".into(), None, crt);
+            assert_eq!(de_volta.icms.unwrap().codigo, codigo, "{codigo} crt {crt}");
+        }
+    }
+
+    #[test]
+    fn o_valor_do_cadastro_vira_dinheiro_sem_arredondar() {
+        for (decimal, tela) in [
+            ("15.9", "15,90"),
+            ("15", "15,00"),
+            ("1234.5", "1.234,50"),
+            ("15.9000", "15,90"),
+            ("15.9001", ""),
+            ("", ""),
+        ] {
+            let p = ProdutoDoCadastro {
+                valor_unitario: decimal.into(),
+                ..ProdutoDoCadastro::default()
+            };
+            assert_eq!(Produto::do_cadastro(&p, 1).valor, tela, "{decimal}");
+        }
+        assert_eq!(codigo_para_o_cadastro("CX/12\\a", "x"), "CX-12-a");
+        assert_eq!(codigo_para_o_cadastro("  ", " Sacola  "), "Sacola");
+        assert_eq!(codigo_para_o_cadastro("", &"a".repeat(80)).len(), 60);
     }
 
     #[test]

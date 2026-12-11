@@ -16,7 +16,8 @@ pub fn sincronizacao() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "lotes": {"type": "integer", "minimum": 1, "maximum": 200, "description": "No maximo quantos lotes ler; padrao 20."}
+            "lotes": {"type": "integer", "minimum": 1, "maximum": 200, "description": "No maximo quantos lotes ler; padrao 20."},
+            "desde": {"type": "string", "description": "AAAA-MM-DD. So' na PRIMEIRA sincronizacao: comeca no primeiro documento que o ADN gerou nessa data, sem baixar o historico de antes. Com o cursor ja andando, e' recusado (o cursor nunca volta)."}
         },
         "additionalProperties": false
     })

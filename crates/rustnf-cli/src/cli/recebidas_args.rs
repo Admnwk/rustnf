@@ -42,6 +42,11 @@ pub struct ArgSincronizarNfse {
     /// No maximo quantos lotes ler nesta chamada, de 1 a 200. O padrao e' 20.
     #[arg(long, value_name = "N")]
     pub lotes: Option<usize>,
+    /// Na PRIMEIRA sincronizacao: comeca no primeiro documento que o ADN gerou para voce nesta data, sem baixar o
+    /// historico de antes. A data e' a de chegada ao ADN (quase sempre a da emissao). Depois que o cursor andou, e'
+    /// recusada: o cursor nunca volta.
+    #[arg(long, value_name = "AAAA-MM-DD")]
+    pub desde: Option<String>,
     /// Certificado, senha e ambiente.
     #[command(flatten)]
     pub sefin: ArgSefin,

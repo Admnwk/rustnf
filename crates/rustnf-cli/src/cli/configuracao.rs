@@ -161,6 +161,20 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             // o clap exige exatamente uma das duas
             _ => Err(Erro::Interno),
         },
+        AcaoNotas::Totais { mes, por, json } => {
+            let por = por.map_or(Por::Competencia, Por::from);
+            let selecao =
+                selecionar_mes_em(notas.pasta(), &mes, por, EmTeste::da_config(&e.config))?;
+            let v = selecao.totais_para_json();
+            if json {
+                return escrever_json(&v);
+            }
+            for aviso in selecao.avisos_da_selecao() {
+                eprintln!("aviso: {}", aviso.replace("\r\n", "\n"));
+            }
+            avisar_emissao(selecao.por_emissao);
+            escrever_stdout(texto_dos_totais(&v).as_bytes())
+        }
         AcaoNotas::Reindexar => {
             let feito = notas.reindexar()?;
             if feito.indice_ilegivel {
@@ -309,6 +323,33 @@ Data do mês: {}
         )
         .as_bytes(),
     )
+}
+
+/// O texto de `notas totais`: o mes, a data que valeu, uma linha por modelo que tem nota e o total.
+fn texto_dos_totais(v: &serde_json::Value) -> String {
+    let frase = |chave: &str| v[chave]["frase"].as_str().unwrap_or("").to_string();
+    let mut t = format!(
+        "mês {}\nData do mês: {}\n",
+        v["mes"].as_str().unwrap_or(""),
+        v["data_do_mes"].as_str().unwrap_or("")
+    );
+    let mut modelos = 0;
+    for (chave, rotulo) in [
+        ("nfse", "notas de serviço"),
+        ("nfe", "NF-e"),
+        ("nfce", "NFC-e"),
+    ] {
+        if v[chave]["notas"].as_u64().unwrap_or(0) > 0 {
+            modelos += 1;
+            t.push_str(&format!("{rotulo}: {}\n", frase(chave)));
+        }
+    }
+    if modelos == 0 {
+        t.push_str("nenhuma nota nesse mês\n");
+    } else if modelos > 1 {
+        t.push_str(&format!("total: {}\n", frase("total")));
+    }
+    t
 }
 
 fn avisar_emissao(n: usize) {

@@ -1,0 +1,297 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O cadastro de produtos da janela e' o cadastro comum da aplicacao: o que a janela guarda, a linha de comando le, e o
+//! contrario; o arquivo antigo da janela passa ao cadastro comum uma vez.
+
+use std::sync::Arc;
+
+use rustnf_app::cadastros::{
+    Cadastros, Conjunto, IbsCbsDoProduto, IcmsDoProduto, Modo, PisCofinsDoProduto,
+    Produto as ProdutoDoCadastro,
+};
+use rustnf_app::config::Config;
+
+use super::*;
+use crate::modelo::nfe_fiscal::{Icms, Origem};
+use crate::modelo::nfe_produtos::{self, Fixado, Produto, ARQUIVO_MIGRADO};
+use crate::testes_comuns::{servicos_de_teste, PastaTemporaria};
+
+struct Ensaio {
+    pasta: PastaTemporaria,
+    servicos: Servicos,
+    config: Config,
+}
+
+fn ensaio(crt: u8) -> Ensaio {
+    let pasta = PastaTemporaria::nova("produtos");
+    let notas = pasta.caminho().join("notas");
+    std::fs::create_dir_all(&notas).unwrap();
+    let mut config = Config::default();
+    config.notas.pasta = notas.to_string_lossy().into_owned();
+    config.nfe.crt = crt;
+    let (servicos, _) = servicos_de_teste(
+        &pasta.caminho().join("rustnf.toml"),
+        Arc::new(super::ConexaoReal),
+    );
+    Ensaio {
+        pasta,
+        servicos,
+        config,
+    }
+}
+
+impl Ensaio {
+    fn comum(&self) -> Conjunto<ProdutoDoCadastro> {
+        Cadastros::abrir(&self.config.notas.pasta)
+            .unwrap()
+            .conjunto()
+    }
+
+    fn notas(&self) -> std::path::PathBuf {
+        self.pasta.caminho().join("notas")
+    }
+}
+
+fn da_janela(codigo: &str, descricao: &str) -> Produto {
+    Produto {
+        codigo: codigo.into(),
+        descricao: descricao.into(),
+        valor: "15,90".into(),
+        ncm: "09012100".into(),
+        ..Produto::default()
+    }
+}
+
+#[test]
+fn o_que_a_janela_guarda_a_linha_de_comando_le_e_o_contrario() {
+    let e = ensaio(1);
+    let mut p = da_janela("C1", "Cafe torrado 500g");
+    p.origem = Origem::Fabricou;
+    p.origem_mercadoria = 1;
+    p.fixado = Fixado {
+        icms: Some(Icms::SemDestaque),
+        pis_cst: Some("49".into()),
+        ..Fixado::default()
+    };
+    assert_eq!(e.servicos.guardar_produtos(&e.config, vec![p]).unwrap(), 1);
+    let gravado = e.comum().resolver("C1").unwrap();
+    assert_eq!(gravado.valor_unitario, "15.90");
+    assert!(gravado.producao_propria);
+    assert_eq!(
+        gravado.icms,
+        Some(IcmsDoProduto {
+            codigo: "102".into(),
+            orig: Some(1),
+            p_icms: String::new(),
+        }),
+        "o comportamento vira o CSOSN do regime"
+    );
+    assert_eq!(gravado.pis.as_ref().unwrap().cst, "49");
+    assert_eq!(gravado.cofins.as_ref().unwrap().cst, "49");
+    // o que a linha de comando guarda, a janela ve
+    e.comum()
+        .gravar(
+            ProdutoDoCadastro {
+                codigo: "A1".into(),
+                descricao: "Acucar 1kg".into(),
+                ncm: "17019900".into(),
+                unidade: "UN".into(),
+                valor_unitario: "5.2".into(),
+                icms: Some(IcmsDoProduto {
+                    codigo: "500".into(),
+                    ..IcmsDoProduto::default()
+                }),
+                ..ProdutoDoCadastro::default()
+            },
+            Modo::Criar,
+        )
+        .unwrap();
+    let lido = e.servicos.ler_produtos(&e.config);
+    assert_eq!(lido.aviso, None);
+    let a1 = lido
+        .cadastro
+        .produtos
+        .iter()
+        .find(|p| p.codigo == "A1")
+        .unwrap();
+    assert_eq!(a1.valor, "5,20");
+    assert_eq!(a1.fixado.icms, Some(Icms::JaCobradoAntes));
+    assert_eq!(a1.origem, Origem::Revende);
+}
+
+#[test]
+fn editar_na_janela_nao_perde_o_que_ela_nao_mostra() {
+    let e = ensaio(3);
+    let completo = ProdutoDoCadastro {
+        codigo: "C1".into(),
+        descricao: "Cafe torrado 500g".into(),
+        ncm: "09012100".into(),
+        unidade: "UN".into(),
+        valor_unitario: "15.1234".into(),
+        gtin: "7891000100103".into(),
+        cbenef: "SP123456".into(),
+        icms: Some(IcmsDoProduto {
+            codigo: "20".into(),
+            orig: Some(0),
+            p_icms: "18".into(),
+        }),
+        pis: Some(PisCofinsDoProduto {
+            cst: "01".into(),
+            aliquota: "1.65".into(),
+        }),
+        cofins: Some(PisCofinsDoProduto {
+            cst: "02".into(),
+            aliquota: "7.6".into(),
+        }),
+        ibscbs: Some(IbsCbsDoProduto {
+            cst: "000".into(),
+            cclass_trib: "000001".into(),
+        }),
+        ..ProdutoDoCadastro::default()
+    };
+    let gravado = e.comum().gravar(completo, Modo::Criar).unwrap();
+    let mut na_tela = e
+        .servicos
+        .ler_produtos(&e.config)
+        .cadastro
+        .produtos
+        .remove(0);
+    assert_eq!(
+        na_tela.valor, "",
+        "o preco com centavo quebrado nao se arredonda calado"
+    );
+    assert_eq!(na_tela.fixado.icms_codigo.as_deref(), Some("20"));
+    assert_eq!(na_tela.fixado.aliquota_icms, "18");
+    // a pessoa so' troca a descricao: o resto fica como a linha de comando gravou
+    na_tela.descricao = "Cafe torrado 500 g".into();
+    e.servicos
+        .guardar_produtos(&e.config, vec![na_tela])
+        .unwrap();
+    let depois = e.comum().resolver("C1").unwrap();
+    assert_eq!(
+        depois,
+        ProdutoDoCadastro {
+            descricao: "Cafe torrado 500 g".into(),
+            ..gravado.clone()
+        }
+    );
+    // trocar o PIS na tela refaz os dois grupos (a tela tem um CST so' para os dois)
+    let mut na_tela = e
+        .servicos
+        .ler_produtos(&e.config)
+        .cadastro
+        .produtos
+        .remove(0);
+    na_tela.fixado.pis_cst = Some("49".into());
+    na_tela.valor = "16,00".into();
+    e.servicos
+        .guardar_produtos(&e.config, vec![na_tela])
+        .unwrap();
+    let depois = e.comum().resolver("C1").unwrap();
+    assert_eq!(depois.valor_unitario, "16.00");
+    assert_eq!(
+        (depois.pis.unwrap().cst, depois.cofins.unwrap().cst),
+        ("49".to_string(), "49".to_string())
+    );
+    assert_eq!(depois.gtin, gravado.gtin);
+    assert_eq!(depois.icms, gravado.icms);
+}
+
+#[test]
+fn o_arquivo_antigo_passa_uma_vez_e_fica_guardado() {
+    let e = ensaio(1);
+    // o cadastro comum ja tem o C1: ele vence o do arquivo antigo
+    e.comum()
+        .gravar(
+            ProdutoDoCadastro {
+                codigo: "c1".into(),
+                descricao: "Cafe do comum".into(),
+                ncm: "09012100".into(),
+                unidade: "UN".into(),
+                ..ProdutoDoCadastro::default()
+            },
+            Modo::Criar,
+        )
+        .unwrap();
+    let mut antigo = nfe_produtos::Cadastro::default();
+    antigo.guardar(da_janela("C1", "Cafe do arquivo antigo"));
+    antigo.guardar(da_janela("CX/12", "Caixa com 12"));
+    antigo.guardar(da_janela("", "Sacola"));
+    let mut fixado = da_janela("F9", "Filtro");
+    fixado.fixado.icms = Some(Icms::NaoTributado);
+    fixado.origem_mercadoria = 2;
+    antigo.guardar(fixado);
+    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+
+    let lido = e.servicos.ler_produtos(&e.config);
+    let aviso = lido.aviso.unwrap();
+    assert!(aviso.contains("CX/12 → CX-12"), "{aviso}");
+    let codigos: Vec<String> = e
+        .comum()
+        .listar("")
+        .unwrap()
+        .into_iter()
+        .map(|p| p.codigo)
+        .collect();
+    assert_eq!(codigos, ["c1", "CX-12", "F9", "Sacola"]);
+    assert_eq!(e.comum().resolver("c1").unwrap().descricao, "Cafe do comum");
+    assert_eq!(
+        e.comum().resolver("F9").unwrap().icms,
+        Some(IcmsDoProduto {
+            codigo: "400".into(),
+            orig: Some(2),
+            p_icms: String::new(),
+        })
+    );
+    assert!(!e.notas().join(nfe_produtos::ARQUIVO).exists());
+    assert!(
+        e.notas().join(ARQUIVO_MIGRADO).exists(),
+        "o arquivo antigo fica guardado"
+    );
+    // apagado no cadastro comum, nao volta na leitura seguinte
+    e.servicos
+        .apagar_produto(&e.config, &da_janela("Sacola", "Sacola"))
+        .unwrap();
+    let lido = e.servicos.ler_produtos(&e.config);
+    assert_eq!(lido.aviso, None);
+    assert!(!lido.cadastro.produtos.iter().any(|p| p.codigo == "Sacola"));
+    assert_eq!(lido.cadastro.produtos.len(), 3);
+}
+
+#[test]
+fn arquivo_antigo_ilegivel_nao_e_mexido_e_produto_sem_codigo_ganha_o_da_descricao() {
+    let e = ensaio(1);
+    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), b"{ nao e json").unwrap();
+    let lido = e.servicos.ler_produtos(&e.config);
+    assert_eq!(lido.aviso.as_deref(), Some(produtos::AVISO_ANTIGO_ILEGIVEL));
+    assert!(e.notas().join(nfe_produtos::ARQUIVO).exists());
+    std::fs::remove_file(e.notas().join(nfe_produtos::ARQUIVO)).unwrap();
+    // outro produto ja usa o codigo que a descricao daria: o novo ganha um numero
+    e.servicos
+        .guardar_produtos(&e.config, vec![da_janela("sacola", "Sacola de papel")])
+        .unwrap();
+    e.servicos
+        .guardar_produtos(&e.config, vec![da_janela("", "Sacola")])
+        .unwrap();
+    // o mesmo produto sem codigo, de novo: e' o mesmo (troca), nao um terceiro
+    e.servicos
+        .guardar_produtos(&e.config, vec![da_janela("", "Sacola")])
+        .unwrap();
+    let codigos: Vec<String> = e
+        .comum()
+        .listar("")
+        .unwrap()
+        .into_iter()
+        .map(|p| p.codigo)
+        .collect();
+    assert_eq!(codigos, ["sacola", "Sacola 2"]);
+    // codigo com barra digitado na tela: a recusa do cadastro, em palavras
+    let erro = e
+        .servicos
+        .guardar_produtos(&e.config, vec![da_janela("A/B", "Barra")])
+        .unwrap_err()
+        .texto();
+    assert!(erro.contains("barra"), "{erro}");
+}

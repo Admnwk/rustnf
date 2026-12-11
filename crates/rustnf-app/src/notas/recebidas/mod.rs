@@ -296,6 +296,31 @@ impl PastaRecebidas {
 
     // ------------------------------------------------------------------------------------------------- gravacao
 
+    /// Poe o cursor que ainda nao recebeu nada logo antes do NSU `primeiro` (o primeiro NSU de uma data, lido do ADN):
+    /// a distribuicao comeca nele, sem baixar o historico de antes. Sob a trava da pasta: se o cursor ja andou (ou tem
+    /// lacunas), nada muda e volta `false` -- o cursor nunca volta.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Gravacao`], [`ErroNotas::Bloqueada`], [`ErroNotas::CursorDaNfseIlegivel`] ou [`ErroNotas::Leitura`].
+    pub fn comecar_em(
+        &self,
+        ambiente: &str,
+        documento: &str,
+        primeiro: u64,
+    ) -> Result<bool, ErroNotas> {
+        let alvo = self.arquivo_do_cursor(ambiente, documento)?;
+        let _trava = Trava::obter(&self.pasta)?;
+        let atual = self.cursor(ambiente, documento)?;
+        if atual.ult_nsu != 0 || !atual.lacunas.is_empty() {
+            return Ok(false);
+        }
+        let mut novo = CursorAdn::novo();
+        novo.ult_nsu = primeiro.saturating_sub(1);
+        atomico::gravar(&alvo, novo.para_json().as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+        Ok(true)
+    }
+
     /// Grava os documentos do lote e o indice, acompanha nas notas emitidas o cancelamento do que e' delas e, so' depois,
     /// o cursor (veja o inicio deste modulo). Chamar de novo com o mesmo lote regrava os mesmos arquivos e nao duplica
     /// nada.

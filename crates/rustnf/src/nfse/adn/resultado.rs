@@ -47,6 +47,16 @@ pub enum DesfechoAdn {
     Indisponivel,
 }
 
+/// O resultado de `ClienteNfse::primeiro_nsu`: o NSU (so' com o desfecho `Localizados`) e o resultado da chamada, com a
+/// frase, o codigo HTTP, os erros e os alertas (sem documentos).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PrimeiroNsuAdn {
+    /// O primeiro NSU gerado na data; `None` em qualquer outro desfecho.
+    pub nsu: Option<u64>,
+    /// O desfecho e o resto da resposta.
+    pub resultado: ResultadoAdn,
+}
+
 /// O resultado de `distribuir`, `sincronizar` e `sincronizar_gravando`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ResultadoAdn {

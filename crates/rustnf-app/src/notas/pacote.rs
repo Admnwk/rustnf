@@ -260,6 +260,29 @@ impl SelecaoDoMes {
         self.nfse.is_empty() && self.nfe.is_empty() && self.nfce.is_empty()
     }
 
+    /// Os totais do mes, por modelo e juntos, com a data que valeu e os avisos da selecao, sem gravar nada (o
+    /// `rustnf notas totais`): `mes`, `por`, `data_do_mes`, `nfse`, `nfe`, `nfce`, `total` (cada um como
+    /// [`Totais::para_json`]), `por_emissao`, `homologacao_fora`, `homologacao_dentro` e `avisos`.
+    #[must_use]
+    pub fn totais_para_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "mes": self.mes,
+            "por": match self.por {
+                Por::Competencia => "competencia",
+                Por::Emissao => "emissao",
+            },
+            "data_do_mes": self.por.frase(),
+            "nfse": Totais::da_nfse(&self.nfse).para_json(),
+            "nfe": Totais::da_nfe(&self.nfe).para_json(),
+            "nfce": Totais::da_nfe(&self.nfce).para_json(),
+            "total": self.totais().para_json(),
+            "por_emissao": self.por_emissao,
+            "homologacao_fora": self.homologacao,
+            "homologacao_dentro": self.homologacao_dentro,
+            "avisos": self.avisos_da_selecao(),
+        })
+    }
+
     /// Os totais das tres listas juntas.
     #[must_use]
     pub fn totais(&self) -> Totais {

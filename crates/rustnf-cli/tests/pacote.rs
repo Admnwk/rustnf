@@ -295,3 +295,61 @@ fn zip_ou_pasta_nunca_os_dois_nem_nenhum() {
     assert_eq!(s.codigo, 2, "{}", s.err);
     assert!(!p.caminho("a.zip").exists() && !p.caminho("a").exists());
 }
+
+#[test]
+fn totais_do_mes_por_modelo_sem_gravar_nada_com_a_mesma_selecao_do_pacote() {
+    let p = Pasta::nova();
+    let cfg = pasta_de_novembro(&p);
+    let s = rodar(
+        &p,
+        &["notas", "totais", "--mes", "2026-11", "--config", &cfg],
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert_eq!(
+        s.out.lines().collect::<Vec<_>>(),
+        [
+            "mês 2026-11",
+            "Data do mês: notas de serviço pela competência; NF-e e NFC-e pela data de emissão",
+            "notas de serviço: 2 notas · R$ 150,50 autorizadas",
+            "NF-e: 1 nota · R$ 150,00 autorizada",
+            "total: 3 notas · R$ 300,50 autorizadas",
+        ],
+        "{}",
+        s.out
+    );
+    // a mesma selecao do pacote: os mesmos avisos
+    assert!(s.err.contains("aviso: 3 notas de homologação"), "{}", s.err);
+    // pela emissao, a NFS-e de 30/11 emitida em 02/12 sai do mes
+    let j = rodar(
+        &p,
+        &[
+            "notas", "totais", "--mes", "2026-11", "--por", "emissao", "--json", "--config", &cfg,
+        ],
+    );
+    assert_eq!(j.codigo, 0, "{}", j.err);
+    let v: serde_json::Value = serde_json::from_str(&j.out).unwrap();
+    assert_eq!(v["por"], "emissao");
+    assert_eq!(v["nfse"]["notas"], 1);
+    assert_eq!(v["nfse"]["valor_autorizado"], "50.50");
+    assert_eq!(v["nfce"]["notas"], 0);
+    assert_eq!(v["total"]["valor_autorizado"], "200.50");
+    assert_eq!(v["total"]["frase"], "2 notas · R$ 200,50 autorizadas");
+    // nada foi gravado: so' a pasta de notas e a configuracao
+    let mut nomes: Vec<String> = std::fs::read_dir(&p.0)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    nomes.sort();
+    assert!(nomes.iter().all(|n| !n.ends_with(".zip")), "{nomes:?}");
+    // mes sem nota
+    let vazio = rodar(
+        &p,
+        &["notas", "totais", "--mes", "2026-01", "--config", &cfg],
+    );
+    assert_eq!(vazio.codigo, 0, "{}", vazio.err);
+    assert!(
+        vazio.out.ends_with("nenhuma nota nesse mês\n"),
+        "{}",
+        vazio.out
+    );
+}

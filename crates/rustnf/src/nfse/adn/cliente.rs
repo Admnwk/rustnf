@@ -8,7 +8,7 @@
 //! maior NSU recebido, nunca volta, fecha buraco por `lote=false` e espera uma hora depois do "nenhum documento".
 
 use crate::texto::quantas;
-use chrono::{DateTime, FixedOffset, Offset, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Offset, Utc};
 use serde_json::Value;
 
 use super::super::leitura::{mensagens, Mensagem};
@@ -16,7 +16,7 @@ use super::super::sefin::{ClienteNfse, Transporte};
 use super::cursor::{CursorAdn, FaixaNsuAdn, ESPERA};
 use super::documento::{abrir_doc, DocAdn};
 use super::resposta::{self, Corpo};
-use super::resultado::{DesfechoAdn, ResultadoAdn};
+use super::resultado::{DesfechoAdn, PrimeiroNsuAdn, ResultadoAdn};
 
 /// A faixa de NSU que falta e e' maior que isto nao entra no cursor: um salto grande nao e' uma falha de entrega que se
 /// conserte buscando um a um. Vai em [`ResultadoAdn::irrecuperaveis`]. Prudencia da biblioteca; a norma nao fixa o numero.
@@ -101,7 +101,7 @@ impl<T: Transporte> ClienteNfse<T> {
         };
         let url = format!("{}/DFe/{nsu}?{parametro}={titular}&lote={lote}", self.adn);
         let (st, _, corpo, rede) = self.chamar("GET", &url, None, "application/json").await;
-        let mut r = self.desfecho_da_resposta(st, corpo.as_ref());
+        let mut r = self.desfecho_da_resposta(st, corpo.as_ref(), resposta::ler);
         r.http = st;
         if !rede.is_empty() {
             r.detalhe = rede;
@@ -109,7 +109,54 @@ impl<T: Transporte> ClienteNfse<T> {
         r
     }
 
-    fn desfecho_da_resposta(&self, st: u16, corpo: Option<&Value>) -> ResultadoAdn {
+    /// UMA chamada: `GET {adn}/DFe/PrimeiroNSU/{data}`, o primeiro NSU que o ADN gerou para o titular do certificado
+    /// na data (a data de GERACAO do NSU, quando o documento ficou disponivel para distribuicao; quase sempre a da
+    /// emissao, mas nao garantido: a nota enviada com atraso cai no dia em que chegou). Serve para comecar a
+    /// distribuicao numa data em vez de baixar o historico inteiro: o cursor recebe `nsu - 1`, porque `GET /DFe/{NSU}`
+    /// entrega a partir do NSU seguinte ao pedido.
+    ///
+    /// A rota nao tem `cnpjConsulta` nem `cpfConsulta` (Swagger dos contribuintes, producao e producao restrita, lido em
+    /// 09/12/2026): o titular e' o do certificado. Le o corpo em 200, 400 e 404 e decide pelo `StatusProcessamento`:
+    /// `DOCUMENTOS_LOCALIZADOS` com o `PrimeiroNSU` vira `Localizados` e `nsu`; `NENHUM_DOCUMENTO_LOCALIZADO`,
+    /// `NenhumDocumento` (nenhum documento gerado nessa data); a recusa e a falha, como em `distribuir`. Nao mexe em
+    /// cursor nenhum.
+    pub async fn primeiro_nsu(&self, data: NaiveDate) -> PrimeiroNsuAdn {
+        let url = format!("{}/DFe/PrimeiroNSU/{}", self.adn, data.format("%Y-%m-%d"));
+        let (st, _, corpo, rede) = self.chamar("GET", &url, None, "application/json").await;
+        let mut r = self.desfecho_da_resposta(st, corpo.as_ref(), resposta::ler_primeiro);
+        r.http = st;
+        if !rede.is_empty() {
+            r.detalhe = rede;
+        }
+        let dia = data.format("%d/%m/%Y");
+        let nsu = match (&r.desfecho, corpo.as_ref().map(resposta::ler_primeiro)) {
+            (
+                DesfechoAdn::Localizados,
+                Some(resposta::Resposta {
+                    corpo: Corpo::Primeiro(n),
+                    ..
+                }),
+            ) => {
+                r.frase = format!("O primeiro documento gerado em {dia} tem o NSU {n}.");
+                Some(n)
+            }
+            (DesfechoAdn::NenhumDocumento { .. }, _) => {
+                r.frase = format!(
+                    "Nenhum documento foi gerado para o titular do certificado em {dia}: escolha outro dia."
+                );
+                None
+            }
+            _ => None,
+        };
+        PrimeiroNsuAdn { nsu, resultado: r }
+    }
+
+    fn desfecho_da_resposta(
+        &self,
+        st: u16,
+        corpo: Option<&Value>,
+        ler: fn(&Value) -> resposta::Resposta,
+    ) -> ResultadoAdn {
         let sem_resposta = |detalhe: String| {
             let mut r = ResultadoAdn::novo(
                 DesfechoAdn::Indisponivel,
@@ -124,7 +171,7 @@ impl<T: Transporte> ClienteNfse<T> {
             r.erros = corpo.map(mensagens).unwrap_or_default().0;
             return r;
         };
-        let lida = resposta::ler(corpo);
+        let lida = ler(corpo);
         let motivo = juntar(&lida.erros);
         let codigo = lida
             .erros
@@ -169,6 +216,10 @@ impl<T: Transporte> ClienteNfse<T> {
                 } else {
                     format!("O ADN recusou a consulta: {motivo}")
                 },
+            ),
+            Corpo::Primeiro(n) => ResultadoAdn::novo(
+                DesfechoAdn::Localizados,
+                format!("Primeiro NSU da data: {n}."),
             ),
             Corpo::Ilegivel(m) => sem_resposta(m),
         };
