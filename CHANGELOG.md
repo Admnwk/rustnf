@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.23.1 - 2026-12-11
+
+* **NFS-e: certificado recusado na emissão não vira "a nota pode ter sido emitida".** O HTTP 401 ou 403 sem erro de
+  negócio no envio da DPS quer dizer que o certificado foi barrado antes de a DPS chegar à Sefin: o resultado agora é a
+  recusa ("nenhuma nota foi emitida"), sem a consulta da DPS, com a mesma frase do teste de conexão. Antes ficava
+  pendente, pedindo para consultar ou reenviar.
+* **NFS-e: o resultado sem confirmação traz os erros da Sefin.** Quando o envio volta com E0014 (série e número já
+  usados) e a consulta da DPS não confirma nada, o pendente diz o E0014 e o motivo da consulta. Todo desfecho depois da
+  consulta (a recusa por numeração e o pendente) leva os erros e os alertas da resposta do envio, e o HTTP 5xx com erros
+  diz o código no motivo (`HTTP 500: E999 ...`).
+
 ## 0.23.0 - 2026-12-11
 
 * **`rustnf notas totais --mes AAAA-MM`**: os totais do mês por modelo (notas de serviço, NF-e e NFC-e) e juntos, sem

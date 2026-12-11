@@ -23,6 +23,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.23, da 0.22 e da 0.21
 
+* **0.23.1: certificado recusado na emissão é recusa.** O HTTP 401 ou 403 da Sefin no envio da NFS-e passa a dizer que
+  o certificado foi recusado e nenhuma nota foi emitida (antes: "a nota pode ter sido emitida"). O resultado sem
+  confirmação (E0014 com a consulta inconclusiva, HTTP 5xx) mostra os erros que a Sefin mandou.
 * **0.23.0: cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data.** O item
   do pedido pode trazer só `{"produto": "cafe", "quantidade": "2"}`: o cadastro completa os códigos, o NCM, o CFOP, a
   unidade, o valor unitário e os grupos de ICMS, PIS e COFINS (nenhum valor de imposto é calculado). O cadastro é o mesmo

@@ -376,6 +376,125 @@ async fn e0014_com_nota_existente_recupera_e_e1217_e_indisponivel() {
 }
 
 #[tokio::test]
+async fn certificado_recusado_na_emissao_e_recusa_e_nao_consulta() {
+    for st in [401, 403] {
+        let (c, f) = cli(vec![(
+            "POST",
+            "/nfse".into(),
+            Resp::R(st, b"forbidden".to_vec()),
+        )]);
+        let r = c.emitir(&dps()).await;
+        assert!(
+            r.status == Status::Rejeitada
+                && !r.pode_reenviar()
+                && r.frase
+                    .contains(&format!("recusou o certificado (HTTP {st})"))
+                && r.frase.contains("nenhuma nota foi emitida")
+                && r.http == st,
+            "{}",
+            r.frase
+        );
+        // a consulta da DPS com o mesmo certificado so' repetiria a recusa: nao sai
+        assert_eq!(f.pedidos().len(), 1);
+    }
+    // 403 COM erro de negocio continua sendo a rejeicao da DPS, com o codigo
+    let (c, _) = cli(vec![(
+        "POST",
+        "/nfse".into(),
+        j(
+            403,
+            json!({"erros": [{"codigo": "E0004", "descricao": "emitente nao habilitado"}]}),
+        ),
+    )]);
+    let r = c.emitir(&dps()).await;
+    assert!(
+        r.status == Status::Rejeitada && r.frase.contains("E0004") && r.erros.len() == 1,
+        "{}",
+        r.frase
+    );
+}
+
+#[tokio::test]
+async fn e0014_e_5xx_sem_confirmacao_levam_os_erros_do_envio() {
+    // E0014 e a consulta da DPS falha (nem achou nem negou): pendente, com o E0014 na frase e nos erros
+    let (c, _) = cli(vec![
+        (
+            "POST",
+            "/nfse".into(),
+            j(
+                400,
+                json!({"erros": [{"codigo": "E0014", "descricao": "Serie/Numero ja existe"}]}),
+            ),
+        ),
+        (
+            "GET",
+            format!("/dps/{ID}"),
+            j(
+                500,
+                json!({"erros": [{"codigo": "E999", "descricao": "nao catalogado"}]}),
+            ),
+        ),
+    ]);
+    let r = c.emitir(&dps()).await;
+    assert!(
+        r.status == Status::Pendente
+            && r.pode_reenviar()
+            && r.frase.contains("E0014")
+            && r.frase.contains("ja foi usada")
+            && r.frase.contains("E999")
+            && r.erros.iter().any(|e| e.codigo == "E0014"),
+        "{}",
+        r.frase
+    );
+
+    // E0014 e a consulta diz que nao ha nota: continua a recusa de numeracao, agora com os erros
+    let (c, _) = cli(vec![
+        (
+            "POST",
+            "/nfse".into(),
+            j(
+                400,
+                json!({"erros": [{"codigo": "E0014", "descricao": "ja existe"}]}),
+            ),
+        ),
+        (
+            "GET",
+            format!("/dps/{ID}"),
+            j(404, json!({"erro": {"codigo": "E", "descricao": "nao"}})),
+        ),
+    ]);
+    let r = c.emitir(&dps()).await;
+    assert!(
+        r.status == Status::Rejeitada && r.erros.iter().any(|e| e.codigo == "E0014"),
+        "{}",
+        r.frase
+    );
+
+    // 500 com E999 e consulta sem resposta: pendente, o motivo diz o codigo e os erros vao junto
+    let (c, _) = cli(vec![
+        (
+            "POST",
+            "/nfse".into(),
+            j(
+                500,
+                json!({"erros": [{"codigo": "E999", "descricao": "Erro nao catalogado"}]}),
+            ),
+        ),
+        ("GET", "/dps/".into(), Resp::F(FalhaRede::Tempo)),
+    ]);
+    let r = c.emitir(&dps()).await;
+    assert!(
+        r.status == Status::Pendente
+            && r.frase.contains("nao confirmou")
+            && r.frase.contains("HTTP 500: E999")
+            && r.frase.contains("nunca emita outra")
+            && r.erros.len() == 1,
+        "{}",
+        r.frase
+    );
+}
+
+#[tokio::test]
 async fn html_de_proxy_nao_vira_sucesso_e_ambiente_trocado_nao_sai() {
     let (c, _) = cli(vec![
         (
