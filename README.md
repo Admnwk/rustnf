@@ -23,9 +23,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.23, da 0.22 e da 0.21
 
-* **0.23.0: um cadastro de produtos só, os totais do mês e as NFS-e recebidas a partir de uma data.** A tela Produtos, a
-  Nova NF-e e o Caixa do programa para Windows passam a usar o mesmo cadastro de produtos da linha de comando, da API e do
-  MCP (`cadastros/produtos.json`); o cadastro antigo do programa passa sozinho para ele na primeira leitura. `rustnf notas
+* **0.23.0: cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data.** O item
+  do pedido pode trazer só `{"produto": "cafe", "quantidade": "2"}`: o cadastro completa os códigos, o NCM, o CFOP, a
+  unidade, o valor unitário e os grupos de ICMS, PIS e COFINS (nenhum valor de imposto é calculado). O cadastro é o mesmo
+  em `rustnf produtos`, nas rotas `/produtos`, nas ferramentas do MCP e nas telas Produtos, Nova NF-e e Caixa do programa
+  para Windows (o cadastro antigo do programa passa sozinho para ele na primeira leitura), com importação de planilha CSV
+  ou JSON e o GTIN conferido na entrada. `rustnf notas
   totais --mes AAAA-MM` dá os totais do mês por modelo, sem gravar nada (`--json` para as contagens e os valores).
   `rustnf recebidas sincronizar --desde AAAA-MM-DD` começa a primeira busca das NFS-e recebidas no primeiro documento
   daquele dia, sem baixar o histórico de antes. O programa para Windows passa para o `gpui-kit` 0.13 (compilá-lo pede o
