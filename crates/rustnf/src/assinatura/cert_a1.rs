@@ -5,7 +5,7 @@
 //! Certificado A1 ICP-Brasil (.pfx/.p12): carregar, titular pelo campo oficial, vencimento, Testar e a identidade
 //! mTLS EM MEMORIA (cadeia e chave em PEM para o cliente HTTPS, nada no disco).
 //!
-//! PKCS#12 pelo `p12-keystore` 0.3 (PBES2/AES, 3DES e RC2). CNPJ/CPF pelo otherName 2.16.76.1.3.3 / 2.16.76.1.3.1
+//! PKCS#12 pelo `p12-keystore` 0.4 (PBES2/AES, 3DES e RC2). CNPJ/CPF pelo otherName 2.16.76.1.3.3 / 2.16.76.1.3.1
 //! (DOC-ICP-04); o CN "NOME:DOCUMENTO" fica de reserva.
 //!
 //! Norma em mudanca (Res. CG/ICP-Brasil 211/2024): o tipo A1 foi extinto (art. 3;
