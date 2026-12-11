@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Interface de desktop do `rustnf`, em GPUI.
+//! Programa para Windows do `rustnf`, em GPUI.
 //!
 //! * [`modelo`] -- estado dos formularios, mascaras, conferencia campo a campo, estado do certificado e passos do
 //!   primeiro uso, sem janela;

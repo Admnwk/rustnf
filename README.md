@@ -1,12 +1,12 @@
 # rustnf
 
 Emissor aberto de notas fiscais eletrônicas, escrito em Rust: **NFS-e** do padrão nacional (Sefin Nacional / ADN),
-**NF-e** (modelo 55) e **NFC-e** (modelo 65), com as SEFAZ. Tem uma janela para Windows (`rustnf-gui`) e um binário
+**NF-e** (modelo 55) e **NFC-e** (modelo 65), com as SEFAZ. Tem um programa para Windows (`rustnf-gui`) e um binário
 (`rustnf`) com **linha de comando**, **API HTTP** e **servidor MCP** no mesmo executável; por baixo, uma biblioteca.
 
 ## Baixar e emitir
 
-Para emitir notas pela janela, sem programar nada:
+Para emitir notas pelo programa para Windows, sem escrever código:
 
 1. Baixe o `.zip` para Windows da [versão mais recente](https://github.com/Admnwk/rustnf/releases/latest),
    descompacte e abra o `rustnf-gui.exe`. Não há instalador.
@@ -21,8 +21,18 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.22, da 0.21 e da 0.20
+## Novidades da 0.23, da 0.22 e da 0.21
 
+* **0.23.0: cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data.** O item
+  do pedido pode trazer só `{"produto": "cafe", "quantidade": "2"}`: o cadastro completa os códigos, o NCM, o CFOP, a
+  unidade, o valor unitário e os grupos de ICMS, PIS e COFINS (nenhum valor de imposto é calculado). O cadastro é o mesmo
+  em `rustnf produtos`, nas rotas `/produtos`, nas ferramentas do MCP e nas telas Produtos, Nova NF-e e Caixa do programa
+  para Windows (o cadastro antigo do programa passa sozinho para ele na primeira leitura), com importação de planilha CSV
+  ou JSON e o GTIN conferido na entrada. `rustnf notas
+  totais --mes AAAA-MM` dá os totais do mês por modelo, sem gravar nada (`--json` para as contagens e os valores).
+  `rustnf recebidas sincronizar --desde AAAA-MM-DD` começa a primeira busca das NFS-e recebidas no primeiro documento
+  daquele dia, sem baixar o histórico de antes. O programa para Windows passa para o `gpui-kit` 0.13 (compilá-lo pede o
+  Rust 1.100; o resto continua no 1.92).
 * **0.22.0: NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e.** Com a v1.61 (09/12/2026, produção imediata), a
   montagem recusa, antes do envio, a devolução da CBS (`p_dev_cbs`) também na NF-e (1187) e o `cCredPres` que só se
   apropria pelo evento 211110 no item da nota (1368), e aceita o crédito presumido do emitente com inscrição na Suframa
@@ -34,16 +44,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   `Intermediador` e `Nota::inf_intermed` são novos.
 * **0.21.0: os dois facultativos do DANFC-e 6.1.** O cupom da NFC-e pode mostrar, depois de cada item, a CBS, o IBS e
   o IS do item como "Meramente informativo" (`[nfce] tributos_por_item = true`, `--tributos-por-item` na linha de
-  comando, `tributos_por_item` no HTTP e no MCP, ou a chave "Tributos por item" nas Configurações da janela). Desligado,
-  o cupom sai igual ao da 0.20. Quem usa a biblioteca: `danfce::Opcoes` ganhou `tributos_por_item` e
+  comando, `tributos_por_item` no HTTP e no MCP, ou a chave "Tributos por item" nas Configurações do programa para
+  Windows). Desligado, o cupom sai igual ao da 0.20. Quem usa a biblioteca: `danfce::Opcoes` ganhou `tributos_por_item` e
   `precos_anunciados` (o preço de gôndola com os tributos, no lugar dos valores do XML, com a conta fechando no "Valor a
   Pagar" do XML), e `LinhaItem` ganhou `tributos`.
-* **0.20.0: DANFC-e no Manual do DANFE NFC-e e QR Code 6.1.** O cupom da NFC-e ganha o bloco "TRIBUTOS MERAMENTE
-  INFORMATIVOS", logo depois das formas de pagamento, com os totais de CBS, IBS e IS que vieram no XML (também no cupom
-  resumido), e o "Valor a Pagar" sai sempre e é o `vNFTot` quando a nota o traz. A 0.19 e as anteriores imprimem o
-  cupom sem o bloco e com o `vNF`. O QR Code não muda. Quem usa a biblioteca: `danfce::Totais::valor_a_pagar` passou de
-  `Option<String>` a `String`, e `Danfce` ganhou `tributos_informativos`.
-Das versões de dezembro: a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão na janela, o aviso antes de enviar, `rustnf nfe explicar` e
+Das versões de dezembro: o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
 pela data do PL_010h (0.15.0) e o pacote do mês para o contador (0.13.0). Tudo em [CHANGELOG.md](CHANGELOG.md).
@@ -56,7 +62,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | norma | o que muda | produção a partir de | no rustnf |
 |---|---|---|---|
 | NFS-e: NT 009, Releases 1 a 3 | leiaute novo da DPS, com o IBS e a CBS | 08/12/2026, só nos endpoints novos (1.02, `https://sefin.nfse.gov.br/v2`); os atuais seguem no leiaute da NT 004 até uma Nota Técnica marcar o fim deles, e a adequação sugerida vai até 01/01/2027 | na produção restrita, o leiaute `auto` usa o novo desde 24/11/2026, na versão 1.02 desde a 0.19.0; em produção, com `[sefin] leiaute = "nt009"` desde a 0.19.0 (o padrão segue no da NT 004) |
-| NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (janela e SVRS na 0.15.1) |
+| NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (programa para Windows e SVRS na 0.15.1) |
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
 | NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0 |
@@ -80,11 +86,11 @@ As datas vêm do cronograma de cada Nota Técnica (Portal Nacional da NF-e e Por
 | documento auxiliar | DANFSe (PDF) | DANFE (PDF, A4 retrato) | DANFC-e (PDF de bobina de 80 e 58 mm e bytes ESC/POS, feature `danfce`); o DANFE Simplificado Tipo 2 da NF-e (`tpImp` 6) sai da assinatura com o QR Code, sem o PDF |
 | notas recebidas de terceiros | baixa as notas e os cancelamentos em que a empresa figura (só lê) | distribuição de DF-e e manifestação do destinatário | não se aplica |
 | linha de comando, API HTTP e MCP | sim | sim | sim |
-| interface de desktop | sim | sim, em um assistente por passos (emitir com EPEC, produtos, nota anterior como modelo, configurar, ver, DANFE, conferir, cancelar, carta, inutilizar, retomar) | sim: o **Caixa** (venda rápida pelo teclado, cupom, contingência off-line, fechar o caixa) e a NFC-e na lista de Notas (cupom, conferir, cancelar, retomar) |
+| programa para Windows | sim | sim, em um assistente por passos (emitir com EPEC, produtos, nota anterior como modelo, configurar, ver, DANFE, conferir, cancelar, carta, inutilizar, retomar) | sim: o **Caixa** (venda rápida pelo teclado, cupom, contingência off-line, fechar o caixa) e a NFC-e na lista de Notas (cupom, conferir, cancelar, retomar) |
 
 A NFC-e tem a biblioteca (features `nfe`, `nfe_sefaz` e `danfce`: leitura do modelo 65, montagem, QR Code, envio, contingência
 off-line e o DANFC-e, `rustnf::danfce::{dados, pdf, escpos}`, veja `crates/rustnf/examples/danfce.rs`), a camada de aplicação,
-a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`). A interface de desktop tem o **Caixa** (veja [Caixa (NFC-e)](#caixa-nfc-e)).
+a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`). O programa para Windows tem o **Caixa** (veja [Caixa (NFC-e)](#caixa-nfc-e)).
 
 ## Telas
 
@@ -101,11 +107,11 @@ a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`). A 
 | ![Caixa: a SEFAZ recusou a venda e o guia mostra o que houve, o que fazer, onde corrigir e a fonte](docs/imagens/telas/09_caixa_recusa_guia.png) | |
 | **Guia da emissão**: quando a SEFAZ recusa, o que houve, o que fazer, onde corrigir e a fonte | |
 
-As telas são da interface de desktop (Windows) no modo de demonstração, com dados fictícios, nos temas claro e escuro.
+As telas são do programa para Windows no modo de demonstração, com dados fictícios, nos temas claro e escuro.
 
 ## Emitir uma NFS-e: passo a passo
 
-Para a NF-e, veja o [passo a passo da NF-e](#passo-a-passo). Pela interface de desktop (Windows):
+Para a NF-e, veja o [passo a passo da NF-e](#passo-a-passo). Pelo programa para Windows:
 
 1. Baixe o `.zip` da versão mais recente em [Releases](https://github.com/Admnwk/rustnf/releases), descompacte e abra o
    `rustnf-gui.exe` (sobre o aviso do Windows no primeiro uso, veja [Baixar pronto](#baixar-pronto)).
@@ -127,7 +133,7 @@ $ rustnf dps conferir pedido.json
 $ rustnf emitir pedido.json --pfx certificado.pfx --senha-env SENHA_A1 --ambiente restrita
 ```
 
-Os detalhes de cada passo estão em [Interface de desktop](#interface-de-desktop) e em
+Os detalhes de cada passo estão em [Programa para Windows](#programa-para-windows) e em
 [Linha de comando](#linha-de-comando).
 
 ## Estado
@@ -173,15 +179,15 @@ Parte por parte:
 | DANFC-e (feature `danfce`) | 17 casos de conteúdo por divisão do Manual (consumidor identificado e não identificado, vários itens, pagamentos com troco, acréscimo e desconto, homologação, contingência off-line pendente nas duas vias, cancelada, resumido, 58 mm, tributos da reforma no total e em cada item, preço anunciado) e 12 recusas com o motivo; PDF com bytes estáveis, uma página, texto extraível e QR decodificado de volta no `qrCode` do XML (leitor independente); ESC/POS com bytes estáveis, colunas 48, 42 e 32, páginas de código e o comando do QR (nível M) com o texto exato | nenhuma impressão em impressora real, nenhum DANFC-e conferido por fiscal ou SEFAZ e nenhum QR lido por aplicativo de consulta de SEFAZ |
 | NFC-e (modelo 65, features `nfe` e `nfe_sefaz`) | 8 XML de contrato (a NFC-e simples, com consumidor, off-line, de entrega e a NF-e com `tpImp` 6) e os 202 da NF-e, 210 ao todo, validados no esquema oficial 4.00 (pacote PL_010h v1.03); 38 regras do MOC e da NT 2026.002 com o código da rejeição; o QR Code (versões 2 e 3, on-line e off-line) com o hash SHA-1 e a assinatura RSA conferidos por um cálculo independente (Python, fora do repositório) e o `infNFeSupl` aceito pelo esquema; transporte falso (autorização síncrona no endereço da NFC-e, consulta, cancelamento, status, lote assíncrono recusado, contingência off-line) e um simulador local (fora do repositório), que aceitou a NFC-e on-line (QR versões 2 e 3), a off-line, a consulta e o cancelamento | nenhum envio a uma SEFAZ real, nenhum certificado A1 real e nenhum CSC real; nenhum QR Code lido por um aplicativo de consulta de SEFAZ; os endereços do QR Code e da consulta por chave vêm das páginas do Portal Nacional da NFC-e (AM, MA e a homologação de RR ficam fora da tabela), a da consulta por chave é de 2018; os endereços dos webservices da NFC-e e o mapa UF-autorizador não foram conferidos num WSDL nem numa chamada; o cancelamento por substituição (110112) e a inutilização da NFC-e não foram feitos |
 | faces da NF-e (camada `rustnf-app`, `rustnf nfe`, API HTTP `/nfe/` e MCP) | transporte falso (autorizada, denegada, rejeitada que não gasta número, número já autorizado com outra chave, resposta perdida com a nota pendente e retomada sem nota gêmea, reenvio da mesma NF-e, cancelamento, carta de correção numerada pela pasta, inutilização, EPEC e sua transmissão, status), pasta de notas e configuração; DANFE gerado da nota guardada; um simulador local, fora do repositório, pela linha de comando, pela API (curl) e por um cliente MCP mínimo escrito para o teste; rotas e ferramentas por requisição em memória, com transporte falso | nenhuma NF-e real foi emitida, consultada nem cancelada por estas faces, nenhum certificado A1 real foi usado e nenhuma SEFAZ real foi chamada (nem a de homologação); nenhum cliente MCP de terceiros leu as ferramentas |
-| faces da NFC-e (camada `rustnf-app` e `rustnf nfce`: CSC no cofre, pasta `nfce/` de numeração própria, emissão, off-line, retomada, pendentes e fechamento do caixa, cancelamento com aviso de prazo, DANFC-e como arquivo) | transporte falso (autorizada, rejeitada que não gasta número, denegada, resposta perdida com a nota pendente e retomada da mesma chave, off-line com o prazo, transmissão da off-line e a recusa dela anotada, decisão automática antes do envio, cancelamento, pendentes e `--fechar-caixa` com o código de saída, CSC que não vaza para JSON, `Debug` nem arquivo da pasta, numeração do 65 separada do 55 e pasta antiga do 55 lida igual), cofre em memória, DANFC-e gerado da pasta e do XML (PDF e ESC/POS com bytes estáveis) e um simulador local, fora do repositório, pela linha de comando | nenhuma NFC-e real, nenhuma SEFAZ real (nem a de homologação), nenhum certificado A1 real, nenhum CSC real e nenhuma impressão em impressora real; o prazo de cancelamento de cada UF (só o nacional de 24 horas tem fonte), o cancelamento por substituição (110112) e a inutilização da NFC-e não foram feitos; a interface de desktop da NFC-e tem a linha própria abaixo |
+| faces da NFC-e (camada `rustnf-app` e `rustnf nfce`: CSC no cofre, pasta `nfce/` de numeração própria, emissão, off-line, retomada, pendentes e fechamento do caixa, cancelamento com aviso de prazo, DANFC-e como arquivo) | transporte falso (autorizada, rejeitada que não gasta número, denegada, resposta perdida com a nota pendente e retomada da mesma chave, off-line com o prazo, transmissão da off-line e a recusa dela anotada, decisão automática antes do envio, cancelamento, pendentes e `--fechar-caixa` com o código de saída, CSC que não vaza para JSON, `Debug` nem arquivo da pasta, numeração do 65 separada do 55 e pasta antiga do 55 lida igual), cofre em memória, DANFC-e gerado da pasta e do XML (PDF e ESC/POS com bytes estáveis) e um simulador local, fora do repositório, pela linha de comando | nenhuma NFC-e real, nenhuma SEFAZ real (nem a de homologação), nenhum certificado A1 real, nenhum CSC real e nenhuma impressão em impressora real; o prazo de cancelamento de cada UF (só o nacional de 24 horas tem fonte), o cancelamento por substituição (110112) e a inutilização da NFC-e não foram feitos; o programa para Windows tem, para a NFC-e, a linha própria abaixo |
 | API HTTP e MCP da NFC-e (`/nfce/` e as 7 ferramentas `*_nfce`, no mesmo servidor da NF-e) | rotas e ferramentas sobre o transporte falso e uma pasta temporária: um teste por rota e ferramenta e desfecho (autorizada, rejeitada, sem resposta e retomada da mesma chave, off-line e transmissão, cancelamento com aviso de prazo, status, pendentes e fechamento do caixa), 404 sem `--permitir-emissao`, 401 sem o Bearer, `tools/list` com e sem o Bearer, campo desconhecido e CSC recusados sem envio, CSC que não aparece em resposta, no schema nem na pasta de notas, duas NFC-e e uma NFC-e com uma NF-e ao mesmo tempo, NFC-e sem configuração utilizável; e o servidor de verdade contra um simulador local (fora do repositório), por `curl` e por um cliente MCP mínimo | nenhuma NFC-e real, nenhuma SEFAZ real, nenhum CSC real e nenhum cliente MCP de terceiros |
-| faces dos documentos recebidos e da manifestação (`rustnf nfe recebidas`, `/nfe/recebidas/` e 4 ferramentas do MCP) | transporte falso (vários lotes até o 137, queda no meio de um lote sem pular NSU, 656 gravado e a chamada seguinte que diz a hora sem ir à rede, documento que não abre e é relido, ciência, confirmação e as recusas antes da rede, baixa por chave com e sem ciência, pasta e configuração da 0.4.0) e um simulador local (fora do repositório) pela linha de comando, pela API e por um cliente MCP mínimo | nenhuma chamada ao Ambiente Nacional real e nenhum certificado A1 real; não há interface de desktop para os recebidos |
-| interface de desktop, NF-e (`rustnf-gui`, só Windows: assistente de emissão em cinco passos, cadastro de produtos, nota anterior como modelo, contingência EPEC, configurar, lista, detalhe, DANFE, conferir, cancelar, carta de correção, inutilizar e retomar) | testes do modelo (a tabela das escolhas fiscais com o CFOP conferido na tabela da biblioteca, o pedido que o assistente monta passando pela montagem da aplicação nos casos típicos do Simples e do regime normal, o que a pessoa editou à mão nunca sobrescrito, cadastro com arquivo ruim, rascunho, a nota anterior lida do XML, texto de cada erro e desfecho) e da janela no ambiente de teste do GPUI com uma SEFAZ de mentira (transporte roteirizado, sem rede): o assistente do início ao fim (autorizada, com o produto novo entrando no cadastro), o produto do cadastro, a rejeitada que se corrige e sai com o mesmo número, a nota sem resposta que só o Retomar resolve (um único envio, nenhuma nota gêmea), a SEFAZ fora e o EPEC (que não é oferecido com nota sem resposta na pasta), a produção sem a marcação (nenhuma chamada), o clique duplo, a nota anterior como modelo e a tela de produtos; uso manual pelo exemplo de demonstração | nenhuma NF-e real, nenhuma SEFAZ real (nem a de homologação), nenhum EPEC real e nenhum certificado real pela interface; a venda ao exterior, o IPI, a venda por intermediador e o valor unitário com mais de duas casas não passam pelo assistente (vão pela linha de comando); o DANFE aberto no leitor de PDF de outra máquina; o lado Linux só pelo CI |
+| faces dos documentos recebidos e da manifestação (`rustnf nfe recebidas`, `/nfe/recebidas/` e 4 ferramentas do MCP) | transporte falso (vários lotes até o 137, queda no meio de um lote sem pular NSU, 656 gravado e a chamada seguinte que diz a hora sem ir à rede, documento que não abre e é relido, ciência, confirmação e as recusas antes da rede, baixa por chave com e sem ciência, pasta e configuração da 0.4.0) e um simulador local (fora do repositório) pela linha de comando, pela API e por um cliente MCP mínimo | nenhuma chamada ao Ambiente Nacional real e nenhum certificado A1 real; o programa para Windows tem a linha própria abaixo |
+| programa para Windows, NF-e (`rustnf-gui`: assistente de emissão em cinco passos, cadastro de produtos, nota anterior como modelo, contingência EPEC, configurar, lista, detalhe, DANFE, conferir, cancelar, carta de correção, inutilizar e retomar) | testes do modelo (a tabela das escolhas fiscais com o CFOP conferido na tabela da biblioteca, o pedido que o assistente monta passando pela montagem da aplicação nos casos típicos do Simples e do regime normal, o que a pessoa editou à mão nunca sobrescrito, cadastro com arquivo ruim, rascunho, a nota anterior lida do XML, texto de cada erro e desfecho) e do programa no ambiente de teste do GPUI com uma SEFAZ de mentira (transporte roteirizado, sem rede): o assistente do início ao fim (autorizada, com o produto novo entrando no cadastro), o produto do cadastro, a rejeitada que se corrige e sai com o mesmo número, a nota sem resposta que só o Retomar resolve (um único envio, nenhuma nota gêmea), a SEFAZ fora e o EPEC (que não é oferecido com nota sem resposta na pasta), a produção sem a marcação (nenhuma chamada), o clique duplo, a nota anterior como modelo e a tela de produtos; uso manual pelo exemplo de demonstração | nenhuma NF-e real, nenhuma SEFAZ real (nem a de homologação), nenhum EPEC real e nenhum certificado real pela interface; a venda ao exterior, o IPI, a venda por intermediador e o valor unitário com mais de duas casas não passam pelo assistente (vão pela linha de comando); o DANFE aberto no leitor de PDF de outra máquina; o lado Linux só pelo CI |
 | NFS-e recebidas (`rustnf recebidas`, `/recebidas` e 3 ferramentas do MCP, sobre `nfse::adn`) | transporte falso, de ponta a ponta: duas notas (empresa tomadora e empresa prestadora) e um cancelamento gravados no lugar certo, com o cursor só depois dos documentos; o mesmo lote duas vezes sem duplicar nada; queda na gravação que deixa o cursor no lote anterior; "nenhum documento" que grava a espera de uma hora e a chamada seguinte que não vai à rede; evento que chega antes da nota; cancelamento que chega à nota da pasta de emitidas e nunca desfaz um cancelamento; aviso de numeração com a DPS usada fora do programa (e sem aviso com número menor); cursor ilegível que é erro e não apaga nada; recusa, certificado recusado e sem resposta, cada um com o seu código de saída; lista com filtro por papel, situação, competência e texto; 401 sem o Bearer e 404 sem `--permitir-emissao`. A regra de cada documento foi lida nos manuais oficiais do ADN. Na produção restrita do ADN (29/11/2026), com certificado A1 real: a consulta sem `cnpjConsulta` é recusada (HTTP 400, `REJEICAO` sem código) e com o documento do próprio certificado é aceita (`TipoConsulta` `CnpjBase`); fila vazia respondida com HTTP 404 e E2220 a partir do NSU 0, e E2230 na consulta pontual | a leitura de notas e eventos reais (a fila do certificado usado estava vazia), o endereço de produção (o manual só traz o da produção restrita), o tamanho do lote, a espera de uma hora aplicada ao contribuinte (vem do manual dos municípios), a continuidade do NSU e se o cancelamento vem como evento na fila do titular |
-| interface de desktop, NFC-e (`rustnf-gui`, só Windows: o Caixa pelo teclado com cupom, desconto, CPF opcional e pagamento com troco, o cupom como arquivo, a contingência off-line, "Fechar o caixa", a seção NFC-e das Configurações com o CSC no cofre, e a NFC-e na lista de Notas com detalhe, conferir, cancelar e retomar) | testes do modelo (o pedido do cupom passando pelo `montar_pedido` estrito da aplicação com o contexto da NFC-e: dinheiro com troco, Pix, cartão, duas formas, desconto rateado, com e sem CPF, Simples e regime normal; troco e totais; o CSC fora de texto de tela e de `Debug`; o texto de cada desfecho; o prazo da off-line e o aviso de fechamento vindos da aplicação) e da janela no ambiente de teste do GPUI com uma SEFAZ de mentira: a venda do início ao fim pelo teclado até o cupom em PDF e ESC/POS, a rejeitada que sai com o mesmo número, a sem resposta que só o Retomar resolve (um único envio), a SEFAZ fora antes de enviar (off-line, Fechar o caixa e Transmitir com a MESMA chave), a produção sem a marcação (nenhuma chamada), o CSC sem cofre e o CSC guardado no cofre sem tocar o arquivo nem a nota, o rascunho que sobrevive, o cancelamento com o aviso do prazo e o Retomar da off-line pela lista; uso manual pelo exemplo de demonstração | nenhuma NFC-e real, nenhuma SEFAZ real (nem a de homologação), nenhum certificado real e nenhum CSC real pela interface; a impressão em impressora real (o programa só gera o arquivo do cupom); a inutilização e a carta de correção (a NFC-e não tem carta, e a aplicação não inutiliza o modelo 65) e a via do estabelecimento da off-line não estão na janela; o cupom aberto no leitor de PDF de outra máquina; o lado Linux só pelo CI |
-| interface de desktop, NF-e recebidas (`rustnf-gui`, só Windows: a opção Recebidas (compras) em Notas, buscar notas novas com a última busca e a espera, o detalhe do resumo e da nota completa, baixar com a ciência, o DANFE e as quatro respostas à nota) | testes do modelo (a lista com situação da nota e resposta da empresa separadas, busca e filtro, 2 mil registros; o texto de cada resultado de buscar, baixar e responder; as regras do diálogo conferidas contra a função da biblioteca em todas as combinações) e da janela no ambiente de teste do GPUI com um Ambiente Nacional de mentira: buscar traz as notas novas, a espera desliga o botão com o horário e clicar não chama nada, o resumo baixado com a ciência vira a nota completa com DANFE, cada uma das quatro respostas, o que a aplicação recusa antes de enviar, a produção sem a marcação (nenhuma chamada), a recusa do Ambiente Nacional e a resposta sem retorno; uso manual pelo exemplo de demonstração | nenhuma chamada real ao Ambiente Nacional (nem a de homologação) e nenhum certificado real pela interface; o prazo da resposta (o programa não o calcula e nenhuma fonte dele foi usada); a busca de documentos que o Ambiente Nacional guarda há mais de 90 dias; o lado Linux só pelo CI |
-| interface de desktop, NFS-e recebidas (`rustnf-gui`, só Windows: a opção Serviços (recebidas) em Notas, com a lista por papel e situação, buscar notas novas com a última busca e a espera, o aviso da numeração com o botão que ajusta, o detalhe e o DANFSe) | testes do modelo (a linha e o filtro por papel a partir das notas da pasta, a busca por nome, documento, número e chave, o texto de cada resultado da busca: notas novas, nada novo, espera com o horário, certificado recusado, recusa do ADN, sem resposta, e o aviso da numeração) e da janela no ambiente de teste do GPUI com um ADN de mentira (o cliente real da biblioteca sobre um transporte falso): buscar traz as notas novas, a espera desliga o botão com o horário e clicar não chama nada, o aviso da numeração aparece com o botão que ajusta, o filtro por papel, o detalhe, o DANFSe com a marca de cancelada, a janela estreita; uso manual pelo exemplo de demonstração | nenhuma consulta real ao ADN pela interface (nem a de homologação) e nenhum certificado real; notas com intermediário e a leitura de notas reais (a fila do certificado usado estava vazia); o lado Linux só pelo CI |
-| interface de desktop (`rustnf-gui`, só Windows) | testes do modelo (máscaras, conferência, pedido, prévia, sugestão, rascunho, lista das notas, detalhe, cancelamento, conferência em lote, histórico de eventos, pedido de análise fiscal, confirmação e recusa de nota recebida, consulta pela chave e pela DPS e prévia avulsa), dos fluxos com emissor de demonstração e pasta temporária e da janela no ambiente de teste do GPUI; uso manual da janela em modo de depuração e pelo exemplo de demonstração | emitir, consultar ou cancelar uma nota real pela janela: nenhuma nota real foi emitida, consultada nem cancelada por esta interface, e nenhuma consulta de DPS ou de evento, nenhuma conferência de situação e nenhum evento (análise fiscal, confirmação, recusa) foi feito por ela contra a Sefin; só o emissor de demonstração respondeu; o DANFSe aberto no leitor de PDF de outra máquina; uma chamada real à Sefin pelo botão "Testar conexão"; exame da janela em outras escalas de tela; o executável de release aberto numa máquina sem as ferramentas de desenvolvimento |
+| programa para Windows, NFC-e (`rustnf-gui`: o Caixa pelo teclado com cupom, desconto, CPF opcional e pagamento com troco, o cupom como arquivo, a contingência off-line, "Fechar o caixa", a seção NFC-e das Configurações com o CSC no cofre, e a NFC-e na lista de Notas com detalhe, conferir, cancelar e retomar) | testes do modelo (o pedido do cupom passando pelo `montar_pedido` estrito da aplicação com o contexto da NFC-e: dinheiro com troco, Pix, cartão, duas formas, desconto rateado, com e sem CPF, Simples e regime normal; troco e totais; o CSC fora de texto de tela e de `Debug`; o texto de cada desfecho; o prazo da off-line e o aviso de fechamento vindos da aplicação) e do programa no ambiente de teste do GPUI com uma SEFAZ de mentira: a venda do início ao fim pelo teclado até o cupom em PDF e ESC/POS, a rejeitada que sai com o mesmo número, a sem resposta que só o Retomar resolve (um único envio), a SEFAZ fora antes de enviar (off-line, Fechar o caixa e Transmitir com a MESMA chave), a produção sem a marcação (nenhuma chamada), o CSC sem cofre e o CSC guardado no cofre sem tocar o arquivo nem a nota, o rascunho que sobrevive, o cancelamento com o aviso do prazo e o Retomar da off-line pela lista; uso manual pelo exemplo de demonstração | nenhuma NFC-e real, nenhuma SEFAZ real (nem a de homologação), nenhum certificado real e nenhum CSC real pela interface; a impressão em impressora real (o programa só gera o arquivo do cupom); a inutilização e a carta de correção (a NFC-e não tem carta, e a aplicação não inutiliza o modelo 65) e a via do estabelecimento da off-line não estão no programa; o cupom aberto no leitor de PDF de outra máquina; o lado Linux só pelo CI |
+| programa para Windows, NF-e recebidas (`rustnf-gui`: a opção Recebidas (compras) em Notas, buscar notas novas com a última busca e a espera, o detalhe do resumo e da nota completa, baixar com a ciência, o DANFE e as quatro respostas à nota) | testes do modelo (a lista com situação da nota e resposta da empresa separadas, busca e filtro, 2 mil registros; o texto de cada resultado de buscar, baixar e responder; as regras do diálogo conferidas contra a função da biblioteca em todas as combinações) e do programa no ambiente de teste do GPUI com um Ambiente Nacional de mentira: buscar traz as notas novas, a espera desliga o botão com o horário e clicar não chama nada, o resumo baixado com a ciência vira a nota completa com DANFE, cada uma das quatro respostas, o que a aplicação recusa antes de enviar, a produção sem a marcação (nenhuma chamada), a recusa do Ambiente Nacional e a resposta sem retorno; uso manual pelo exemplo de demonstração | nenhuma chamada real ao Ambiente Nacional (nem a de homologação) e nenhum certificado real pela interface; o prazo da resposta (o programa não o calcula e nenhuma fonte dele foi usada); a busca de documentos que o Ambiente Nacional guarda há mais de 90 dias; o lado Linux só pelo CI |
+| programa para Windows, NFS-e recebidas (`rustnf-gui`: a opção Serviços (recebidas) em Notas, com a lista por papel e situação, buscar notas novas com a última busca e a espera, o aviso da numeração com o botão que ajusta, o detalhe e o DANFSe) | testes do modelo (a linha e o filtro por papel a partir das notas da pasta, a busca por nome, documento, número e chave, o texto de cada resultado da busca: notas novas, nada novo, espera com o horário, certificado recusado, recusa do ADN, sem resposta, e o aviso da numeração) e do programa no ambiente de teste do GPUI com um ADN de mentira (o cliente real da biblioteca sobre um transporte falso): buscar traz as notas novas, a espera desliga o botão com o horário e clicar não chama nada, o aviso da numeração aparece com o botão que ajusta, o filtro por papel, o detalhe, o DANFSe com a marca de cancelada, a janela estreita; uso manual pelo exemplo de demonstração | nenhuma consulta real ao ADN pela interface (nem a de homologação) e nenhum certificado real; notas com intermediário e a leitura de notas reais (a fila do certificado usado estava vazia); o lado Linux só pelo CI |
+| programa para Windows (`rustnf-gui`) | testes do modelo (máscaras, conferência, pedido, prévia, sugestão, rascunho, lista das notas, detalhe, cancelamento, conferência em lote, histórico de eventos, pedido de análise fiscal, confirmação e recusa de nota recebida, consulta pela chave e pela DPS e prévia avulsa), dos fluxos com emissor de demonstração e pasta temporária e do programa no ambiente de teste do GPUI; uso manual do programa em modo de depuração e pelo exemplo de demonstração | emitir, consultar ou cancelar uma nota real pelo programa: nenhuma nota real foi emitida, consultada nem cancelada por esta interface, e nenhuma consulta de DPS ou de evento, nenhuma conferência de situação e nenhum evento (análise fiscal, confirmação, recusa) foi feito por ela contra a Sefin; só o emissor de demonstração respondeu; o DANFSe aberto no leitor de PDF de outra máquina; uma chamada real à Sefin pelo botão "Testar conexão"; exame do programa em outras escalas de tela; o executável de release aberto numa máquina sem as ferramentas de desenvolvimento |
 
 Na NFS-e, se a assinatura for recusada, repita com `--assinatura sha1` e diga no relato qual das duas passou.
 Correção é bem-vinda por pedido de mudança, com a fonte oficial citada e um caso no contrato (veja `CONTRIBUTING.md`).
@@ -250,8 +256,8 @@ diz se a UF ainda tem o serviço). **Envia à contingência SVC**: a nota com `t
 da SVC-RS da UF (Ato COTEPE/ICMS 39/12), e a consulta e o cancelamento dela também (a SVC não registra carta de
 correção nem inutiliza: MOC 7.00, Anexo III). Com a feature `danfe`, **gera o DANFE em PDF**
 (`rustnf::danfe::pdf`, A4 retrato, várias folhas, MOC 7.00 Anexo II e o leiaute da NT 2026.010; veja
-`crates/rustnf/examples/danfe.rs`). A NF-e tem a camada de aplicação (`rustnf-app`), a linha de comando (`rustnf nfe`, veja [NF-e](#nf-e-modelo-55)), a API HTTP (`/nfe/`) e o MCP, e a
-interface de desktop (veja [Nova NF-e](#nova-nf-e-assistente-de-venda)); o modelo 65 (NFC-e) tem o seu caminho. A leitura não
+`crates/rustnf/examples/danfe.rs`). A NF-e tem a camada de aplicação (`rustnf-app`), a linha de comando (`rustnf nfe`, veja [NF-e](#nf-e-modelo-55)), a API HTTP (`/nfe/`) e o MCP, e o
+programa para Windows (veja [Nova NF-e](#nova-nf-e-assistente-de-venda)); o modelo 65 (NFC-e) tem o seu caminho. A leitura não
 confere a assinatura XML.
 
 Com a mesma feature, a biblioteca **baixa os documentos de que um CNPJ ou CPF é interessado** (`rustnf::nfe::sefaz::dfe`, `NFeDistribuicaoDFe` do Ambiente Nacional) e **registra a manifestação do destinatário** (210200 confirmação, 210210 ciência, 210220 desconhecimento e 210240 operação não realizada, `ClienteSefaz::manifestar`). A distribuição devolve cada documento aberto (gzip com limite de tamanho) e lido: resumo da NF-e (`resNFe`), NF-e completa (lida pelo mesmo leitor da NF-e), resumo de evento e evento; o que não é reconhecido ou não abre volta cru, nunca é descartado. O `Cursor` guarda o último NSU, a espera de uma hora (depois do 137, do `ultNSU` igual ao `maxNSU` e do 656) e as lacunas: a biblioteca decide o próximo NSU e quando esperar, nunca pula nem repete um NSU e fecha a lacuna por `consNSU`; a aplicação só persiste o cursor, a cada lote, junto dos documentos (veja `crates/rustnf/examples/nfe_dfe.rs`). A aplicação, a linha de comando (`rustnf nfe recebidas`), a API HTTP e o MCP também as têm: veja [Documentos recebidos](#documentos-recebidos).
@@ -279,7 +285,7 @@ completo: o rustnf continua sendo o emissor por trás dele.
 ### Baixar pronto
 
 Cada versão publicada traz, na página de Releases, um `.zip` para Windows (64 bits) com `rustnf.exe` (linha de comando)
-e `rustnf-gui.exe` (interface de desktop), e um `.tar.gz` com a linha de comando para Linux. Não há instalador:
+e `rustnf-gui.exe` (programa para Windows), e um `.tar.gz` com a linha de comando para Linux. Não há instalador:
 descompacte e execute. As versões anteriores continuam na mesma página, para quem preferir. No Windows (10 ou 11)
 não é preciso instalar mais nada: a biblioteca C vai dentro do executável. Para emitir você precisa do seu certificado
 A1 (`.pfx`) e da senha dele.
@@ -303,8 +309,8 @@ cd rustnf
 cargo build --release -p rustnf-cli
 ```
 
-O executável fica em `target/release/rustnf` (`rustnf.exe` no Windows). A interface de desktop é outro executável, só
-para Windows (veja [Interface de desktop](#interface-de-desktop)). A biblioteca e a camada de aplicação
+O executável fica em `target/release/rustnf` (`rustnf.exe` no Windows). O programa para Windows é outro executável
+(veja [Programa para Windows](#programa-para-windows)). A biblioteca e a camada de aplicação
 (`crates/rustnf-app`: operações, configuração, cofre e pasta de notas, sem tela nem servidor) são compartilhadas pelo
 binário e por qualquer interface que use o mesmo arquivo de configuração. Não é preciso nenhum programa externo: o
 DANFSe em PDF é escrito pelo próprio binário, com as fontes embutidas.
@@ -460,7 +466,7 @@ seção e o campo no erro.
 | `[danfse]` | `canhoto` |
 | `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |
 | `[servidor]` | `endereco`, `porta`, `limite_corpo`, `tempo_limite_s`, `origens_permitidas` |
-| `[interface]` | `tema` (`sistema`, `claro` ou `escuro`; padrão `sistema`): preferência da interface de desktop, a linha de comando não a usa |
+| `[interface]` | `tema` (`sistema`, `claro` ou `escuro`; padrão `sistema`): preferência do programa para Windows, a linha de comando não a usa |
 | `[[aliquotas]]` | `ano`, `cbs_referencia`, `cbs`, `ibs_uf`, `ibs_mun`, `fonte` (uma tabela por ano) |
 
 * **`[emitente]`** completa o pedido da DPS no `emitir` (linha de comando, API HTTP e MCP), só nos campos que o pedido
@@ -472,7 +478,7 @@ seção e o campo no erro.
 * **`[[aliquotas]]`** valem no `calcular` (linha de comando, API HTTP e MCP) quando o JSON não traz `publicadas`: sem
   elas, a prévia de 2027 em diante usa o que a biblioteca assume; com elas, usa o número publicado.
 * **`[servidor]`** é o que `rustnf serve` usa quando a opção não é dada.
-* **`[interface]`** guarda só o tema da interface de desktop; `sistema` segue o tema do Windows.
+* **`[interface]`** guarda só o tema do programa para Windows; `sistema` segue o tema do Windows.
 * **Sem segredo no arquivo.** Não existe campo de senha nem de token; `senha` ou `token` no arquivo é recusado como
   campo desconhecido.
 
@@ -725,7 +731,7 @@ CST e o `cClassTrib` do grupo `ibscbs` que o item já traz (com a base, `vbc`, q
 está: na venda para outra UF, informe o CFOP no item (a conferência recusa o CFOP que não casa com o destino). O `icms` pode
 guardar só a origem (`{"orig": 1}`, sem o CST): ela completa o grupo `icms` que o item traz sem `orig` e nunca cria o grupo.
 `producao_propria` (`true` ou `false`; no CSV, `sim` ou `nao`) diz se o produto é fabricado pelo emitente ou comprado para
-revender: só a janela o usa, para escolher o CFOP pelo destino quando o cadastro não fixa o `cfop`.
+revender: só o programa para Windows o usa, para escolher o CFOP pelo destino quando o cadastro não fixa o `cfop`.
 
 **O pedido por referência.** Nos pedidos de emissão da NFS-e (`rustnf emitir`, `POST /emitir`, `emitir_nfse`) e em
 `dps conferir`, `dps montar`, `POST /dps/conferir`, `POST /dps/montar`, `conferir_dps` e `montar_dps`, o pedido aceita `cliente`
@@ -781,7 +787,7 @@ CPF/CNPJ mascarado; só `mostrar` e `exportar` trazem o cadastro inteiro.
 Pela API HTTP e pelo MCP os cadastros só existem com `--permitir-emissao` e exigem o Bearer **também para ler** (têm CPF e
 endereço de pessoas); o pedido de `conferir`/`montar` que usa o cadastro exige o Bearer igualmente.
 
-**Pela janela.** A tela "Clientes e serviços" da interface de desktop cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. A janela, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Interface de desktop](#interface-de-desktop). Os produtos ficam na tela **Produtos** da janela (a mesma que a Nova NF-e e o Caixa usam), que lê e grava este mesmo cadastro; importar e exportar produtos, por enquanto, só pela linha de comando, pela API ou pelo MCP.
+**Pelo programa para Windows.** A tela "Clientes e serviços" cuida dos **mesmos** cadastros: duas abas (clientes e serviços), busca (a mesma da API), formulário com a conferência do próprio cadastro ao lado de cada campo, apagar com confirmação, importar (CSV ou JSON, com a conferência antes e tudo ou nada) e exportar. O programa para Windows, o servidor e o `rustnf mcp` escrevem no mesmo arquivo, sob a trava da pasta de notas. Veja "Clientes e serviços" em [Programa para Windows](#programa-para-windows). Os produtos ficam na tela **Produtos** do programa para Windows (a mesma que a Nova NF-e e o Caixa usam), que lê e grava este mesmo cadastro; importar e exportar produtos, por enquanto, só pela linha de comando, pela API ou pelo MCP.
 
 ### NFS-e recebidas
 
@@ -835,9 +841,9 @@ A mesma operação sai pela [API HTTP](#api-http) (`POST /recebidas/sincronizar`
 `GET /recebidas/cursor`) e pelo [MCP](#mcp) (`sincronizar_nfse_recebidas`, `listar_nfse_recebidas`, `mostrar_nfse_recebida`);
 as três exigem `--permitir-emissao` e o Bearer. Foi conferida contra os manuais oficiais do ADN e com transporte de teste;
 **nenhuma chamada ao ADN real foi feita** (veja [Estado](#estado)). Se você testar na produção restrita, o relato é
-bem-vindo. A interface de desktop tem a opção **Serviços (recebidas)** na tela Notas (veja abaixo).
+bem-vindo. O programa para Windows tem a opção **Serviços (recebidas)** na tela Notas (veja abaixo).
 
-**Pela interface de desktop (Windows):** em Notas, escolha **Serviços (recebidas)**. A lista mostra, para cada nota, a data e a
+**Pelo programa para Windows:** em Notas, escolha **Serviços (recebidas)**. A lista mostra, para cada nota, a data e a
 competência, a outra parte (o prestador, quando você contratou o serviço; o cliente, quando a nota foi emitida em seu nome), o
 valor, o seu papel (**Contratado**, **Em seu nome** ou **Intermediário**) e a situação (autorizada, cancelada ou substituída), com
 busca por nome, CPF/CNPJ, número ou chave e filtro por papel: "Serviços que você contratou", "Emitidas fora deste programa" e
@@ -857,7 +863,7 @@ pasta, guarda o que a SEFAZ devolve e diz o resultado em palavras.
 
 Foi conferida com transporte de teste e com um servidor simulado, e uma NF-e simples de venda interna foi autorizada,
 cancelada e consultada na homologação de uma SEFAZ (29/11/2026); o resto segue sem prova real, e a homologação é o
-lugar de tentar (veja [Estado](#estado)). A NF-e também tem API HTTP e MCP no mesmo servidor (veja [NF-e pela API](#nf-e-pela-api) e o [MCP](#mcp)); **a interface de desktop da NF-e emite por um assistente de cinco passos** (veja [Nova NF-e](#nova-nf-e-assistente-de-venda)). A NFC-e (modelo 65) tem a sua seção, [NFC-e (modelo 65)](#nfc-e-modelo-65): o `rustnf nfe` recusa o pedido do modelo 65 e diz que ele se emite por `rustnf nfce`.
+lugar de tentar (veja [Estado](#estado)). A NF-e também tem API HTTP e MCP no mesmo servidor (veja [NF-e pela API](#nf-e-pela-api) e o [MCP](#mcp)); **o programa para Windows emite a NF-e por um assistente de cinco passos** (veja [Nova NF-e](#nova-nf-e-assistente-de-venda)). A NFC-e (modelo 65) tem a sua seção, [NFC-e (modelo 65)](#nfc-e-modelo-65): o `rustnf nfe` recusa o pedido do modelo 65 e diz que ele se emite por `rustnf nfce`.
 
 ### Passo a passo
 
@@ -1005,9 +1011,9 @@ As NF-e que OUTRAS empresas emitiram contra o CNPJ do `[emitente]` (a empresa é
 Nacional pela distribuição de DF-e (`NFeDistribuicaoDFe`, NT 2014.002). A mesma camada de aplicação, a mesma pasta de notas
 e o mesmo certificado A1 servem: `rustnf nfe recebidas ...`. Foi conferido com transporte de
 teste e com um servidor simulado; a chamada ao Ambiente Nacional real é o que o teste real prova (veja
-[Estado](#estado)). A interface de desktop tem a opção **Recebidas (compras)** na tela Notas (veja abaixo).
+[Estado](#estado)). O programa para Windows tem a opção **Recebidas (compras)** na tela Notas (veja abaixo).
 
-**Pela interface de desktop (Windows):** em Notas, escolha **Recebidas (compras)**. A lista mostra, para cada nota, a data, o
+**Pelo programa para Windows:** em Notas, escolha **Recebidas (compras)**. A lista mostra, para cada nota, a data, o
 fornecedor (nome e CNPJ), o valor, o que aconteceu com a nota (autorizada, cancelada pelo emitente, uso negado) e o que a empresa já
 respondeu (sem resposta, ciência, confirmada, desconhecida, não realizada). **Buscar notas novas** pede ao Ambiente Nacional as
 notas novas e diz em palavras o que veio; se ele mandou esperar, o botão fica desligado e a tela mostra até que horas (a espera é da
@@ -1078,7 +1084,7 @@ camada de aplicação, o mesmo arquivo de configuração, o mesmo certificado A1
 palavras e avisa o que falta enviar ao fechar o caixa.
 
 Foi conferida com transporte de teste e com um servidor simulado; a NFC-e aceita por uma SEFAZ real, com o CSC de
-verdade, e o cupom numa impressora real são o que o teste real prova (veja [Estado](#estado)). Na interface de desktop a NFC-e é o
+verdade, e o cupom numa impressora real são o que o teste real prova (veja [Estado](#estado)). No programa para Windows a NFC-e é o
 [Caixa](#caixa-nfc-e); a API HTTP e o MCP estão em [NFC-e pela API](#nfc-e-pela-api).
 
 | | NFS-e | NF-e (55) | NFC-e (65) |
@@ -1190,7 +1196,7 @@ retransmissão corrigida sozinho.**
 * inutilização da NFC-e: o `inutNFe` da biblioteca é só do modelo 55;
 * prazo de cancelamento de cada UF: o aviso usa o prazo nacional (MOC 7.00, Visao Geral, regra 2P12-14); a lista por UF não
   está nas fontes oficiais que o projeto usa;
-* na interface de desktop, a via do estabelecimento do cupom off-line (a camada de aplicação já a gera).
+* no programa para Windows, a via do estabelecimento do cupom off-line (a camada de aplicação já a gera).
 
 ## Agente de IA com confirmação humana
 
@@ -1248,12 +1254,12 @@ $ curl -X POST -H "Authorization: Bearer $TOKEN_EMITIR" http://127.0.0.1:8080/ag
 $ curl -X POST -H "Authorization: Bearer $TOKEN_EMITIR" -d '{"motivo":"valor errado"}' .../aguardando/<id>/recusar
 ```
 
-**Ou pela janela** (a interface de desktop, tela "Pedidos do assistente"): a janela lê a **mesma pasta de notas** que o servidor e o
+**Ou pelo programa para Windows** (tela "Pedidos do assistente"): o programa lê a **mesma pasta de notas** que o servidor e o
 `rustnf mcp`, então o que o assistente pede aparece ali, com o número dos que esperam no menu e no Início. Cada pedido mostra a
 prévia que o programa montou (quem emite, o cliente com o documento mascarado, o serviço ou os itens, o valor, os tributos, os
 avisos de limite), com o ambiente em destaque ("Produção: vale de verdade" ou "Produção restrita: é um teste"). **Confirmar** abre
 um diálogo que repete em uma frase o que vai acontecer; **Recusar** pede o motivo, que fica no pedido. Pedido que passa do limite
-só sai com uma segunda pergunta ("Confirmar mesmo assim"), e isso vai para o registro. A confirmação pela janela executa pelo mesmo
+só sai com uma segunda pergunta ("Confirmar mesmo assim"), e isso vai para o registro. A confirmação pelo programa executa pelo mesmo
 caminho da linha de comando e deixa as mesmas linhas no registro, com `face` `janela`. A aba "Registro" lista o mês, da linha mais
 nova para a mais antiga.
 
@@ -1625,13 +1631,13 @@ enviar nada: o emissor ficou sem rede):
 Nenhum aplicativo de desktop (os que trazem o cliente MCP embutido) foi testado: os clientes acima são os de linha de
 comando e os SDKs.
 
-## Interface de desktop
+## Programa para Windows
 
-`rustnf-gui` é uma janela para configurar o rustnf sem editar o arquivo TOML. **Só existe para Windows** nesta versão
-(o GPUI usado só tem janela no Windows); em outro sistema o executável avisa e sai com código 2. Ela lê e grava o **mesmo
+`rustnf-gui` é o programa com telas, para usar o rustnf sem editar o arquivo TOML. **Só existe para Windows** nesta versão
+(o GPUI usado só abre janela no Windows); em outro sistema o executável avisa e sai com código 2. Ele lê e grava o **mesmo
 arquivo de configuração** da linha de comando (`--config <arquivo>`, depois `RUSTNF_CONFIG`, depois o local padrão) e
 guarda a senha do certificado no Gerenciador de Credenciais do Windows, nunca no arquivo. Aceita só `--config`,
-`--version` e `--help`; `RUSTNF_COFRE=desligado` desliga o cofre (a janela avisa que a senha não será guardada).
+`--version` e `--help`; `RUSTNF_COFRE=desligado` desliga o cofre (o programa avisa que a senha não será guardada).
 
 O que já faz: primeiro uso em três passos (emitente, certificado, pasta das notas); Início com o resumo; Configurações
 (emitente, Sefin Nacional com ambiente, certificado, senha, assinatura, tempo limite e folga do relógio, notas, canhoto do
@@ -1794,8 +1800,8 @@ uma nota **autorizada** entram nele (a pessoa pode desmarcar "Guardar este produ
 que ela fixou; o produto sem código ganha o código da descrição. O ICMS escolhido em palavras ("sem destaque", "já cobrado
 antes"...) vira o CST ou o CSOSN do regime da `[nfe]`, e volta a ser a mesma escolha na tela; o que a tela não mostra (GTIN,
 cBenef, EXTIPI, IBS/CBS, alíquotas do PIS e da COFINS) fica como a linha de comando gravou. O preço com mais de 2 casas
-aparece vazio na tela, que não arredonda calada. A tela **Produtos** (barra lateral) lista, busca, edita e apaga. Até a 0.22 a
-janela tinha um cadastro só dela (`produtos.json` na raiz da pasta de notas): na primeira leitura ele passa sozinho ao cadastro
+aparece vazio na tela, que não arredonda calada. A tela **Produtos** (barra lateral) lista, busca, edita e apaga. Até a 0.22 o
+programa tinha um cadastro só dele (`produtos.json` na raiz da pasta de notas): na primeira leitura ele passa sozinho ao cadastro
 comum (o que o cadastro comum já tem vence; código com barra vira hífen, e a tela avisa) e fica guardado como
 `produtos.json.migrado`. **Nota anterior como modelo**: no detalhe da NF-e, "Usar como modelo" lê o XML guardado e preenche o assistente
 (cliente, produtos, pagamento, entrega); número, data e protocolo não se copiam e o que não dá para ler fica vazio, para a
@@ -1812,7 +1818,7 @@ a gêmea da primeira, que a SEFAZ pode já ter recebido; a aplicação hoje não
 
 Na tela Notas, a NF-e mantém lista, detalhe, DANFE, "Conferir na SEFAZ", cancelar, carta de correção e inutilizar. Nas
 Configurações, a seção **NF-e** tem o ambiente próprio, UF, IE, regime, série, endereço, contingência SVC, canhoto e tempos, e o
-botão "Testar conexão com a SEFAZ"; o certificado é o da NFS-e. A janela não conta o prazo de cancelamento: o prazo vencido volta
+botão "Testar conexão com a SEFAZ"; o certificado é o da NFS-e. O programa não conta o prazo de cancelamento: o prazo vencido volta
 da SEFAZ como recusa 501. Exemplo de demonstração (sem rede): `--nfe-evento registrado|rejeitado|sem-resposta` e
 `--nfe-emissao autorizada|rejeitada|sem-resposta|fora`; a pasta de ensaio ganha NF-e de exemplo e um cadastro com três produtos.
 A primeira NF-e real pela interface é a prova que falta (veja [Estado](#estado)). Fora do assistente (vão pela linha de comando): venda ao exterior, IPI,
@@ -1910,16 +1916,16 @@ A compilação **release** no Windows precisa do `fxc.exe` (compilador de shader
 aponte a variável `GPUI_FXC_PATH` para ele. O modo de depuração não precisa. Para o executável não depender do
 Visual C++ Redistributable, compile com `RUSTFLAGS="-C target-feature=+crt-static"` (é o que o fluxo de release
 faz, e ele confere as dependências do executável antes de empacotar). A primeira compilação é demorada (centenas
-de crates). O mapa da camada de janela: `crates/rustnf-gui/src/modelo` (estado dos formulários, máscaras, conferência
+de crates). O mapa do programa para Windows: `crates/rustnf-gui/src/modelo` (estado dos formulários, máscaras, conferência
 campo a campo, passos do primeiro uso, lista das notas, detalhe, cancelamento, consulta e prévia avulsa; sem janela e
 testável em qualquer sistema), `src/servicos.rs` e `src/servicos` (arquivo, cofre, certificado, conexão, pasta de notas,
 DANFSe, cancelar e consultar) e `src/telas` (só desenho).
 
 ### Clientes e serviços
 
-Item "Clientes e serviços" da barra lateral. É a janela dos [cadastros](#cadastros-de-clientes-de-serviços-e-de-produtos) que a linha de comando, o servidor e o assistente de IA também usam, na pasta de notas (sem ela, a tela explica e leva às Configurações). Duas abas, **Clientes** e **Serviços**, com a busca da aplicação, o documento **mascarado** na lista (inteiro só no formulário de edição) e "Cliente novo" e "Serviço novo". O formulário mostra o erro do cadastro ao lado do campo que ele nomeia (CPF/CNPJ com o dígito conferido ao sair do campo, e-mail, inscrição estadual, código de tributação...), sugere o apelido pelo nome, tem o botão de CEP (só no clique), a busca do código na Lista Nacional e a sugestão de NBS, cIndOp e cClassTrib da Nova nota, e o cliente do exterior (NIF no lugar do CPF/CNPJ). O apelido (ou código) de um cadastro que já existe não muda. "Importar ou exportar" mostra antes quantos cadastros entram ("12 clientes novos, 3 trocados"), com "substituir os que já existem" desligado de início; se uma linha for recusada, todas são listadas e nada entra.
+Item "Clientes e serviços" da barra lateral. É a tela dos [cadastros](#cadastros-de-clientes-de-serviços-e-de-produtos) que a linha de comando, o servidor e o assistente de IA também usam, na pasta de notas (sem ela, a tela explica e leva às Configurações). Duas abas, **Clientes** e **Serviços**, com a busca da aplicação, o documento **mascarado** na lista (inteiro só no formulário de edição) e "Cliente novo" e "Serviço novo". O formulário mostra o erro do cadastro ao lado do campo que ele nomeia (CPF/CNPJ com o dígito conferido ao sair do campo, e-mail, inscrição estadual, código de tributação...), sugere o apelido pelo nome, tem o botão de CEP (só no clique), a busca do código na Lista Nacional e a sugestão de NBS, cIndOp e cClassTrib da Nova nota, e o cliente do exterior (NIF no lugar do CPF/CNPJ). O apelido (ou código) de um cadastro que já existe não muda. "Importar ou exportar" mostra antes quantos cadastros entram ("12 clientes novos, 3 trocados"), com "substituir os que já existem" desligado de início; se uma linha for recusada, todas são listadas e nada entra.
 
-Na **Nova nota**, "Escolher cliente" e "Escolher serviço" abrem a busca do cadastro; a pessoa clica em um (a janela nunca escolhe sozinha) e os campos vêm pela mesma conversão do pedido por referência, com a pergunta "Trocar os dados do tomador pelos do cadastro Padaria?" quando algo digitado seria trocado. O valor digitado e a alíquota digitada ficam; a alíquota do ISS só vem quando o regime a leva na nota. Na **Nova NF-e**, "Escolher cliente" faz o mesmo (o indicador da inscrição estadual vira a escolha de contribuinte). "Guardar como cliente" e "Guardar como serviço" abrem o formulário já preenchido e não gravam nada sem Guardar. O pedido que sai continua sendo o dos campos preenchidos, sem referência ao cadastro: a nota não muda se o cadastro mudar depois. O cliente do exterior só cabe na NFS-e pelo assistente; a Nova nota e a Nova NF-e o recusam em palavras.
+Na **Nova nota**, "Escolher cliente" e "Escolher serviço" abrem a busca do cadastro; a pessoa clica em um (o programa nunca escolhe sozinho) e os campos vêm pela mesma conversão do pedido por referência, com a pergunta "Trocar os dados do tomador pelos do cadastro Padaria?" quando algo digitado seria trocado. O valor digitado e a alíquota digitada ficam; a alíquota do ISS só vem quando o regime a leva na nota. Na **Nova NF-e**, "Escolher cliente" faz o mesmo (o indicador da inscrição estadual vira a escolha de contribuinte). "Guardar como cliente" e "Guardar como serviço" abrem o formulário já preenchido e não gravam nada sem Guardar. O pedido que sai continua sendo o dos campos preenchidos, sem referência ao cadastro: a nota não muda se o cadastro mudar depois. O cliente do exterior só cabe na NFS-e pelo assistente; a Nova nota e a Nova NF-e o recusam em palavras.
 
 ### Pedidos do assistente
 
@@ -1942,7 +1948,7 @@ lê a pasta; não fala com a rede). Sem pasta de notas configurada, a tela expli
   estourou e oferece "Confirmar mesmo assim", que pergunta de novo antes de enviar e fica no registro.
 * **Recusar** pede o motivo (obrigatório) e o grava no pedido, que o assistente lê.
 * **Registro**: a segunda aba lista o mês escolhido, da linha mais nova para a mais antiga: quando (hora local), por onde (linha
-  de comando, API, assistente por MCP local ou em rede, janela), quem pediu, o que, o alvo, o valor e o resultado. Só leitura; o
+  de comando, API, assistente por MCP local ou em rede, programa para Windows), quem pediu, o que, o alvo, o valor e o resultado. Só leitura; o
   arquivo nunca guarda CPF ou CNPJ inteiro.
 
 Na demonstração (`--features demonstracao`), `--aguardando normal|vazio` semeia a pasta de ensaio com pedidos criados pela própria

@@ -1,6 +1,6 @@
 # Primeiro uso
 
-Este guia é para quem quer só baixar o programa e emitir notas pela janela, sem linha de comando. A referência
+Este guia é para quem quer só baixar o programa e emitir notas por ele, sem linha de comando. A referência
 completa está no [README](../README.md).
 
 O rustnf **não é software oficial** e a responsabilidade pelo uso em produção é de quem o opera. Por isso o caminho
@@ -8,7 +8,7 @@ abaixo começa sempre no ambiente de teste, onde a nota não tem valor fiscal.
 
 ## 1. O que você precisa
 
-* Um computador com **Windows 10 ou 11** (64 bits). A janela só existe para Windows.
+* Um computador com **Windows 10 ou 11** (64 bits). O programa (`rustnf-gui.exe`) só existe para Windows.
 * O **certificado digital A1** da empresa (o arquivo `.pfx`) e a senha dele. O certificado A3 (cartão ou token) não é
   usado.
 * Para a NFC-e (cupom do Caixa) com o QR Code versão 2: o **CSC** e o número dele (`idCSC`), que se pegam no portal da
@@ -25,7 +25,7 @@ abaixo começa sempre no ambiente de teste, onde a nota não tem valor fiscal.
 
 ## 3. Configurar (uma vez)
 
-No primeiro uso a janela pede três passos:
+No primeiro uso o programa pede três passos:
 
 1. **Emitente**: os dados da empresa que emite.
 2. **Certificado**: o arquivo `.pfx` e a senha. O botão **Testar certificado** abre o arquivo sem ir à internet. A senha
@@ -33,7 +33,7 @@ No primeiro uso a janela pede três passos:
 3. **Pasta das notas**: onde ficam os XML, os PDF e a numeração. Guarde um backup dela.
 
 Para a NF-e e a NFC-e, complete em **Configurações** a seção **NF-e** (UF, inscrição estadual, regime e endereço) e,
-para o cupom, a seção **NFC-e**. Sem inscrição estadual, deixe o campo vazio: a janela explica o que muda.
+para o cupom, a seção **NFC-e**. Sem inscrição estadual, deixe o campo vazio: o programa explica o que muda.
 
 ## 4. Emitir em teste
 
@@ -51,7 +51,7 @@ A nota autorizada aparece em **Notas**, onde se abre o PDF (DANFSe, DANFE ou cup
 
 ## 5. Quando a SEFAZ recusa
 
-A janela mostra o motivo e o código que a SEFAZ devolveu e, logo abaixo, o guia:
+O programa mostra o motivo e o código que a SEFAZ devolveu e, logo abaixo, o guia:
 
 * **O que houve** e **o que fazer**, em palavras;
 * **Onde**: o produto e o campo a corrigir;
@@ -60,19 +60,19 @@ A janela mostra o motivo e o código que a SEFAZ devolveu e, logo abaixo, o guia
 Na recusa comum o número da nota continua livre: corrija e envie de novo, sem criar outra nota. Quando o caminho é outro
 (por exemplo, uma nota já autorizada com o mesmo número), o guia diz qual.
 
-No passo **Conferir e enviar** da NF-e, a janela também avisa quando uma regra nova, que entra nos próximos 60 dias,
+No passo **Conferir e enviar** da NF-e, o programa também avisa quando uma regra nova, que entra nos próximos 60 dias,
 vai recusar a nota: emita antes da data ou ajuste a nota.
 
 ## 6. Se a internet cair no meio
 
 **Não emita outra nota no lugar.** A nota fica pendente e o botão **Retomar** consulta a SEFAZ pela mesma nota: se ela
 foi autorizada, fica autorizada; se não chegou, o programa reenvia a mesma. No Caixa, com a SEFAZ fora do ar antes do
-envio, o cupom sai em contingência e a janela diz até quando ele tem de ser transmitido.
+envio, o cupom sai em contingência e o programa diz até quando ele tem de ser transmitido.
 
 ## 7. Passar para produção
 
-Só depois de tudo certo em teste, troque o ambiente em **Configurações**. A partir daí cada nota tem valor fiscal, e a
-janela pede a marcação **"Entendo que a nota tem efeito fiscal"** antes de enviar.
+Só depois de tudo certo em teste, troque o ambiente em **Configurações**. A partir daí cada nota tem valor fiscal, e o
+programa pede a marcação **"Entendo que a nota tem efeito fiscal"** antes de enviar.
 
 ## Ajuda
 
