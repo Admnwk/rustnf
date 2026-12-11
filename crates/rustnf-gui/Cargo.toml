@@ -1,6 +1,6 @@
 [package]
 name = "rustnf-gui"
-description = "Interface de desktop do rustnf (GPUI): configuracao, certificado e primeiro uso. Somente Windows nesta versao."
+description = "Programa para Windows do rustnf (GPUI): configurar, emitir e consultar notas sem a linha de comando."
 version.workspace = true
 edition.workspace = true
 rust-version = "1.100"

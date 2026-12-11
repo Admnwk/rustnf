@@ -1,6 +1,6 @@
 # Changelog
 
-## Próxima versão
+## 0.23.0 - 2026-12-11
 
 * **`rustnf notas totais --mes AAAA-MM`**: os totais do mês por modelo (notas de serviço, NF-e e NFC-e) e juntos, sem
   gravar nada, com a mesma seleção do pacote do mês (`--por emissao|competencia`, homologação, avisos) e a mesma frase;
@@ -31,12 +31,20 @@
   * Campo `producao_propria` (fabricação própria ou revenda; só a janela o usa, para escolher o CFOP pelo destino) e
     `icms` só com a origem (`{"orig": 1}`): completa o grupo `icms` que o item traz sem `orig`, nunca o cria. No CSV, a
     coluna `producao_propria` vem por último (as colunas que já existiam não mudam de lugar).
-* **Janela: um cadastro de produtos só.** A tela Produtos, a Nova NF-e e o Caixa passam a ler e gravar o cadastro comum
+* **Programa para Windows: um cadastro de produtos só.** A tela Produtos, a Nova NF-e e o Caixa passam a ler e gravar o cadastro comum
   (`cadastros/produtos.json`, o mesmo da linha de comando, da API e do MCP). O ICMS escolhido em palavras vira o CST ou o
   CSOSN do regime da `[nfe]` e volta igual; o que a tela não mostra (GTIN, cBenef, EXTIPI, IBS/CBS, alíquotas do PIS e da
   COFINS) não se perde ao editar; o produto sem código ganha o da descrição; o preço com mais de 2 casas aparece vazio em
-  vez de arredondado. O `produtos.json` antigo da janela passa sozinho ao cadastro comum na primeira leitura (o que já está
+  vez de arredondado. O `produtos.json` antigo do programa passa sozinho ao cadastro comum na primeira leitura (o que já está
   no cadastro comum vence; código com barra vira hífen, com aviso) e fica guardado como `produtos.json.migrado`.
+* **O programa para Windows passa para o `gpui-kit` 0.13.0** (GPUI 0.3.16). As telas saem iguais. A janela agora abre de
+  forma assíncrona: se não puder abrir, o programa diz isso e sai, como antes. Compilar o `rustnf-gui` pede o Rust 1.100
+  (o mínimo do `gpui-kit` 0.13); a biblioteca, a aplicação e a linha de comando continuam no Rust 1.92.
+* **Dependências:** `p12-keystore` 0.4.2 (no `.pfx` com dois itens de mesmo nome, os dois passam a ser lidos; o certificado
+  A1 continua sendo a primeira chave com a cadeia, e a senha errada continua com a mesma frase) e `sha2` 0.11.3.
+* **README e Primeiro uso:** o `rustnf-gui` passa a ser chamado de "programa para Windows" (antes, "janela" e "interface de
+  desktop"); a seção "Interface de desktop" agora se chama "Programa para Windows". A linha do Estado sobre os documentos
+  recebidos da NF-e dizia que não havia tela para eles; há desde a 0.6.0, na linha própria logo abaixo.
 
 ## 0.22.0 - 2026-12-10
 
