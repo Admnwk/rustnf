@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- fundo do icone e da janela antes do Compose desenhar; as cores do tema ficam em Tema.kt -->
+    <color name="marca">#006879</color>
+    <color name="fundo_claro">#F5FAFC</color>
+    <color name="fundo_escuro">#0F1416</color>
+</resources>

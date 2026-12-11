@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- so' a janela: a tela e' Compose (Tema.kt). O fundo segue o claro/escuro do aparelho para nao piscar branco. -->
+    <style name="Tema.Rustnf" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/fundo_claro</item>
+    </style>
+</resources>
