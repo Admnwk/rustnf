@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -37,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -502,10 +504,17 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     var codigo by remember { mutableStateOf("") }
     var descricao by remember { mutableStateOf("") }
     var valor by remember { mutableStateOf("") }
+    var salvar by remember { mutableStateOf(true) }
     var ocupado by remember { mutableStateOf(false) }
     var resultado by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var confirmar by remember { mutableStateOf(false) }
+    // muda a cada gravacao ou exclusao de cadastro: os botoes "salvos" releem a contagem
+    var versaoSalvos by remember { mutableIntStateOf(0) }
+    var escolhendoCliente by remember { mutableStateOf(false) }
+    var escolhendoServico by remember { mutableStateOf(false) }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
+    val temClientes = remember(versaoSalvos) { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
+    val temServicos = remember(versaoSalvos) { runCatching { motor.servicos("").isNotEmpty() }.getOrDefault(false) }
 
     Aviso(stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste), producao)
     val docOk = when (documento.length) {
@@ -515,6 +524,11 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
         else -> false
     }
     Text(stringResource(R.string.tomador), style = MaterialTheme.typography.titleSmall)
+    if (temClientes) {
+        OutlinedButton(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.escolher_cliente))
+        }
+    }
     Campo(
         documento, { documento = it.filter(Char::isLetterOrDigit).uppercase().take(14) }, stringResource(R.string.cpf_cnpj),
         stringResource(if (!docOk) R.string.documento_invalido else R.string.documento_ajuda),
@@ -522,6 +536,11 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     )
     Campo(nome, { nome = it.take(150) }, stringResource(R.string.nome_cliente))
     Text(stringResource(R.string.servico), style = MaterialTheme.typography.titleSmall)
+    if (temServicos) {
+        OutlinedButton(onClick = { escolhendoServico = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.escolher_servico))
+        }
+    }
     Campo(
         codigo, { codigo = it.filter(Char::isDigit).take(6) }, stringResource(R.string.codigo_servico),
         stringResource(R.string.codigo_servico_ajuda), numerico = true,
@@ -531,6 +550,15 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
         valor, { valor = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(15) }, stringResource(R.string.valor),
         stringResource(R.string.valor_ajuda), numerico = true,
     )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected = salvar, onClick = { salvar = !salvar }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = salvar, onCheckedChange = { salvar = it })
+        Text(stringResource(R.string.salvar_para_proximas))
+    }
     val pronto = docOk && (documento.isEmpty() || nome.isNotBlank()) && codigo.length == 6 &&
         descricao.isNotBlank() && valor.isNotBlank()
     Button(
@@ -556,9 +584,15 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
                     }
                     ocupado = true
                     resultado = null
+                    val pedido = PedidoServico(documento, nome, codigo, descricao, valor)
+                    val guardar = salvar
                     escopo.launch {
-                        val r = withContext(Dispatchers.IO) {
-                            runCatching { motor.emitir(s, PedidoServico(documento, nome, codigo, descricao, valor)) }
+                        val r = withContext(Dispatchers.IO) { runCatching { motor.emitir(s, pedido) } }
+                        // so' a nota autorizada salva: o cliente recusado pela Receita nao entra na lista
+                        val avisoSalvar = if (r.isSuccess && guardar) {
+                            withContext(Dispatchers.IO) { salvarDoPedido(motor, pedido, contexto.getString(R.string.falha_generica)) }
+                        } else {
+                            null
                         }
                         resultado = r.fold(
                             { e ->
@@ -567,15 +601,60 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
                                     if (e.numero.isNotEmpty()) append("\n" + contexto.getString(R.string.nota_numero, e.numero))
                                     append("\n" + contexto.getString(R.string.nota_chave, e.chave))
                                     if (e.resumo.isNotBlank()) append("\n${e.resumo}")
+                                    when {
+                                        avisoSalvar == null -> {}
+                                        avisoSalvar.isEmpty() -> append("\n\n" + contexto.getString(R.string.salvos_ok))
+                                        else -> append("\n\n" + contexto.getString(R.string.salvos_falha, avisoSalvar))
+                                    }
                                 } to true
                             },
                             { mensagem(it, contexto.getString(R.string.falha_generica)) to false },
                         )
+                        versaoSalvos++
                         ocupado = false
                     }
                 }) { Text(stringResource(R.string.emitir)) }
             },
             dismissButton = { TextButton(onClick = { confirmar = false }) { Text(stringResource(R.string.revisar)) } },
+        )
+    }
+    if (escolhendoCliente) {
+        EscolherSalvo(
+            titulo = stringResource(R.string.escolher_cliente),
+            buscar = { motor.clientes(it) },
+            chave = { it.apelido },
+            linha1 = { it.nome },
+            linha2 = { documentoParaTela(it.documento) },
+            escolher = { c ->
+                documento = c.documento
+                nome = c.nome
+                escolhendoCliente = false
+            },
+            apagar = { c -> motor.apagarCliente(c.apelido); versaoSalvos++ },
+            fechar = { escolhendoCliente = false },
+        )
+    }
+    if (escolhendoServico) {
+        EscolherSalvo(
+            titulo = stringResource(R.string.escolher_servico),
+            buscar = { motor.servicos(it) },
+            chave = { it.codigo },
+            linha1 = { it.descricao },
+            linha2 = {
+                if (it.valor.isEmpty()) {
+                    stringResource(R.string.servico_salvo_codigo, it.codigoServico)
+                } else {
+                    stringResource(R.string.servico_salvo_codigo_valor, it.codigoServico, it.valor)
+                }
+            },
+            escolher = { sv ->
+                codigo = sv.codigoServico
+                descricao = sv.descricao
+                if (sv.valor.isNotEmpty()) valor = sv.valor
+                escolhendoServico = false
+            },
+            apagar = { sv -> motor.apagarServico(sv.codigo); versaoSalvos++ },
+            fechar = { escolhendoServico = false },
         )
     }
     if (ocupado) {
@@ -585,4 +664,115 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
         }
     }
     resultado?.let { (texto, ok) -> Aviso(texto, !ok) }
+}
+
+/**
+ * Salva o cliente (quando identificado) e o servico da nota autorizada. Devolve vazio se deu certo, ou a
+ * mensagem do que nao foi salvo (a nota ja foi emitida: a falha aqui nao a desfaz).
+ */
+private fun salvarDoPedido(motor: Motor, p: PedidoServico, generico: String): String {
+    val falhas = mutableListOf<String>()
+    if (p.tomadorDocumento.isNotEmpty() && p.tomadorNome.isNotBlank()) {
+        runCatching { motor.salvarCliente(p.tomadorDocumento, p.tomadorNome) }
+            .onFailure { falhas += mensagem(it, generico) }
+    }
+    runCatching { motor.salvarServico(p.codigoServico, p.descricao, p.valor) }
+        .onFailure { falhas += mensagem(it, generico) }
+    return falhas.joinToString("; ")
+}
+
+/** CPF com o meio a mostra (LGPD); CNPJ inteiro, com pontuacao. */
+private fun documentoParaTela(d: String): String = when (d.length) {
+    11 -> "***.${d.substring(3, 6)}.${d.substring(6, 9)}-**"
+    14 -> "${d.substring(0, 2)}.${d.substring(2, 5)}.${d.substring(5, 8)}/${d.substring(8, 12)}-${d.substring(12)}"
+    else -> d
+}
+
+/** A lista de cadastros salvos, com busca: tocar escolhe; a lixeira apaga, depois de confirmar. */
+@Composable
+private fun <T> EscolherSalvo(
+    titulo: String,
+    buscar: (String) -> List<T>,
+    chave: (T) -> String,
+    linha1: (T) -> String,
+    linha2: @Composable (T) -> String,
+    escolher: (T) -> Unit,
+    apagar: (T) -> Unit,
+    fechar: () -> Unit,
+) {
+    var busca by remember { mutableStateOf("") }
+    var versao by remember { mutableIntStateOf(0) }
+    var lista by remember { mutableStateOf<List<T>>(emptyList()) }
+    var paraApagar by remember { mutableStateOf<T?>(null) }
+    androidx.compose.runtime.LaunchedEffect(busca, versao) {
+        lista = withContext(Dispatchers.IO) { runCatching { buscar(busca) }.getOrDefault(emptyList()) }
+    }
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text(titulo) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = busca,
+                    onValueChange = { busca = it.take(60) },
+                    label = { Text(stringResource(R.string.buscar)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Column(
+                    Modifier
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (lista.isEmpty()) {
+                        Text(
+                            stringResource(R.string.nada_encontrado),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                    lista.forEach { item ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { escolher(item) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(linha1(item), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    linha2(item),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { paraApagar = item }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.apagar_item, chave(item)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.fechar)) } },
+    )
+    paraApagar?.let { item ->
+        AlertDialog(
+            onDismissRequest = { paraApagar = null },
+            title = { Text(stringResource(R.string.apagar_titulo)) },
+            text = { Text(linha1(item)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching { apagar(item) }
+                    paraApagar = null
+                    versao++
+                }) { Text(stringResource(R.string.apagar)) }
+            },
+            dismissButton = { TextButton(onClick = { paraApagar = null }) { Text(stringResource(R.string.cancelar)) } },
+        )
+    }
 }

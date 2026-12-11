@@ -6,6 +6,12 @@
   (com a versão monocromática do Android 13+); cores próprias no claro e no escuro, também na janela antes de a tela
   desenhar; barra superior com o título da tela e a seta de voltar; cada passo da tela inicial mostra o número ou o
   visto de pronto. As mensagens que vêm do motor (certificado, retorno da Sefin) seguem como estão.
+* **App Android: clientes e serviços salvos.** A nota autorizada salva o cliente e o serviço (caixa marcada por
+  padrão), e a nota seguinte os escolhe numa lista com busca, sem digitar de novo; a lixeira tira da lista, depois de
+  confirmar. É o cadastro de clientes e de serviços da camada de aplicação (`cadastros/clientes.json` e
+  `servicos.json`), na pasta do app e fora da pasta de cada ambiente: o que foi salvo no teste segue na produção. O
+  mesmo documento atualiza o cliente que já existe, e a mesma descrição com o mesmo código atualiza o serviço e o
+  valor. Na lista, o CPF aparece mascarado.
 
 ## 0.24.0 - 2026-12-11
 
