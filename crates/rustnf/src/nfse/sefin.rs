@@ -500,13 +500,28 @@ impl<T: Transporte> ClienteNfse<T> {
             r.erros = erros;
             return r;
         }
-        let motivo = if rede.is_empty() {
+        // 401/403 sem erro de negocio = o gateway barrou o certificado no mTLS: a DPS nao entrou, nada foi
+        // emitido (o mesmo diagnostico do `testar`). Consultar a DPS com o mesmo certificado so' repetiria a recusa.
+        if erros.is_empty() && (st == 401 || st == 403) {
+            let mut r = base(Resultado::novo(
+                Status::Rejeitada,
+                format!(
+                    "O SEFIN recusou o certificado (HTTP {st}): a DPS nao foi recebida e nenhuma nota foi \
+                emitida. Confira o certificado (validade, CNPJ da empresa) com o teste de conexao."
+                ),
+            ));
+            r.alertas = alertas;
+            return r;
+        }
+        let motivo = if !rede.is_empty() {
+            rede
+        } else if !erros.is_empty() {
+            format!("HTTP {st}: {}", juntar(&erros))
+        } else {
             format!(
                 "HTTP {st}{}",
                 if corpo.is_some() { "" } else { " sem JSON" }
             )
-        } else {
-            rede
         };
         let mut achou = self.consultar_dps(&id, true).await;
         if achou.status == Status::Autorizada {
@@ -516,17 +531,27 @@ impl<T: Transporte> ClienteNfse<T> {
             achou.frase = "NFS-e autorizada (a resposta do envio se perdeu; a nota foi achada pela consulta).".into();
             return achou;
         }
+        // daqui em diante a resposta do envio (erros e alertas) acompanha o desfecho: a tela mostra o motivo
         let mut r = if achou.status == Status::NaoEncontrada && ja_existe {
-            let mut r = Resultado::novo(
+            Resultado::novo(
                 Status::Rejeitada,
                 format!(
                     "O SEFIN diz que esta serie/numero ja foi usada, mas a \
                 consulta pela DPS nao achou a nota: confira a numeracao ({}).",
                     juntar(&erros)
                 ),
-            );
-            r.erros = erros;
-            r
+            )
+        } else if ja_existe {
+            Resultado::novo(
+                Status::Pendente,
+                format!(
+                    "O SEFIN diz que esta serie/numero ja foi usada ({}), e a consulta pela DPS nao \
+                confirmou agora ({}). Consulte de novo: se a nota for desta DPS, ela e' recuperada. Reenvie a \
+                MESMA DPS -- nunca emita outra com este numero.",
+                    juntar(&erros),
+                    achou.frase
+                ),
+            )
         } else if achou.status == Status::NaoEncontrada {
             Resultado::novo(
                 Status::Pendente,
@@ -538,11 +563,18 @@ impl<T: Transporte> ClienteNfse<T> {
             Resultado::novo(
                 Status::Pendente,
                 format!(
-                    "Sem resposta do SEFIN ({motivo}) e sem como confirmar agora. A nota pode \
-                ter sido emitida: consulte de novo ou reenvie a MESMA DPS -- nunca emita outra."
+                    "{} ({motivo}) e sem como confirmar agora. A nota pode \
+                ter sido emitida: consulte de novo ou reenvie a MESMA DPS -- nunca emita outra.",
+                    if st == 0 {
+                        "Sem resposta do SEFIN"
+                    } else {
+                        "O SEFIN nao confirmou a emissao"
+                    }
                 ),
             )
         };
+        r.erros = erros;
+        r.alertas = alertas;
         r.detalhe = motivo;
         base(r)
     }
