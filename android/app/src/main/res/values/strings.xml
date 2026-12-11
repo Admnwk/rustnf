@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos do app em pt-BR. As mensagens que vem do motor Rust (certificado, retorno da Receita) chegam prontas. -->
+<resources>
+    <string name="app_name" translatable="false">rustnf</string>
+
+    <string name="voltar">Voltar</string>
+    <string name="falha_generica">Algo deu errado. Tente de novo.</string>
+
+    <!-- tela inicial -->
+    <string name="inicio_subtitulo">Emissor de NFS-e no celular. Siga os passos na ordem.</string>
+    <string name="ambiente_producao">Ambiente: PRODUÇÃO (nota com valor fiscal)</string>
+    <string name="ambiente_teste">Ambiente: teste (produção restrita, sem valor fiscal)</string>
+    <string name="passo1_titulo">Sua empresa</string>
+    <string name="passo1_pronto">%1$s · CNPJ %2$s</string>
+    <string name="passo1_falta">Informe CNPJ, nome e município</string>
+    <string name="passo2_titulo">Certificado digital</string>
+    <string name="passo2_sem_certificado">Importe o certificado A1 (.pfx)</string>
+    <string name="passo2_sem_senha">Certificado importado; falta guardar a senha</string>
+    <string name="passo2_pronto">Certificado pronto</string>
+    <string name="passo3_titulo">Emitir nota</string>
+    <string name="passo3_pronto">Preencha o serviço e emita</string>
+    <string name="passo3_falta">Conclua os passos 1 e 2 primeiro</string>
+    <string name="versao">versão %1$s</string>
+
+    <!-- empresa -->
+    <string name="cnpj">CNPJ</string>
+    <string name="cnpj_errado">CNPJ com dígito errado</string>
+    <string name="cnpj_ajuda">Só números (ou letras, no CNPJ novo)</string>
+    <string name="razao_social">Razão social ou nome</string>
+    <string name="municipio">Município (código IBGE)</string>
+    <string name="municipio_ajuda">7 dígitos; ex.: São Paulo = 3550308</string>
+    <string name="inscricao_municipal">Inscrição municipal</string>
+    <string name="inscricao_municipal_ajuda">Deixe em branco se não tiver</string>
+    <string name="regime">Regime</string>
+    <string name="regime_mei">MEI</string>
+    <string name="regime_simples">Simples Nacional (ME/EPP)</string>
+    <string name="regime_nao_optante">Não optante do Simples</string>
+    <string name="ambiente">Ambiente</string>
+    <string name="ambiente_opcao_teste">Teste (produção restrita): a nota não vale</string>
+    <string name="ambiente_opcao_producao">Produção: a nota vale e vai para o seu cliente</string>
+    <string name="producao_confirmar_titulo">Emitir valendo?</string>
+    <string name="producao_confirmar_texto">Em produção cada nota emitida tem valor fiscal. Teste antes no ambiente de teste.</string>
+    <string name="producao_confirmar_sim">Sim, produção</string>
+    <string name="producao_confirmar_nao">Continuar no teste</string>
+    <string name="numeracao">Numeração das notas</string>
+    <string name="serie">Série</string>
+    <string name="serie_ajuda">Normalmente 1</string>
+    <string name="proximo_numero">Número da próxima nota</string>
+    <string name="proximo_numero_ajuda">Já emitia em outro lugar (como o emissor do governo)? Use o número seguinte ao da última nota de lá.</string>
+    <string name="salvar">Salvar</string>
+
+    <!-- certificado -->
+    <string name="certificado_explicacao">Use o certificado A1 da empresa (arquivo .pfx ou .p12). Ele fica guardado só neste aparelho, na área privada do app; a senha fica cifrada pelo cofre do Android.</string>
+    <string name="certificado_escolher">Escolher o arquivo do certificado</string>
+    <string name="certificado_trocar">Arquivo escolhido (trocar)</string>
+    <string name="certificado_dica_toque">Na lista de arquivos, toque e SEGURE o certificado e depois toque em Selecionar. Um toque simples pode abrir o instalador de certificados do Android, que não serve aqui.</string>
+    <string name="certificado_senha">Senha do certificado</string>
+    <string name="certificado_guardar_senha">Guardar a senha neste aparelho</string>
+    <string name="certificado_importar">Importar certificado</string>
+    <string name="certificado_conferir">Conferir a senha</string>
+    <string name="certificado_guarde_antes">Guarde a senha primeiro (campo acima).</string>
+    <string name="certificado_testar">Testar conexão com a Receita</string>
+
+    <!-- emitir -->
+    <string name="emitir_aviso_producao">PRODUÇÃO: esta nota terá valor fiscal.</string>
+    <string name="emitir_aviso_teste">Teste: esta nota não tem valor fiscal.</string>
+    <string name="tomador">Cliente (tomador)</string>
+    <string name="cpf_cnpj">CPF ou CNPJ</string>
+    <string name="documento_invalido">Documento inválido</string>
+    <string name="documento_ajuda">Deixe em branco se o cliente não quis se identificar</string>
+    <string name="nome_cliente">Nome do cliente</string>
+    <string name="servico">Serviço</string>
+    <string name="codigo_servico">Código do serviço</string>
+    <string name="codigo_servico_ajuda">6 dígitos da lista nacional (ex.: 140101)</string>
+    <string name="descricao_servico">O que foi feito</string>
+    <string name="valor">Valor (R$)</string>
+    <string name="valor_ajuda">Ex.: 150,00</string>
+    <string name="emitir">Emitir</string>
+    <string name="emitir_confirmar_titulo">Emitir a nota?</string>
+    <string name="emitir_confirmar_texto">Serviço de R$ %1$s para %2$s.</string>
+    <string name="cliente_nao_identificado">cliente não identificado</string>
+    <string name="revisar">Revisar</string>
+    <string name="emitir_sem_senha">A senha do certificado não está guardada: volte ao passo 2.</string>
+    <string name="emitir_enviando">Enviando para a Receita…</string>
+    <string name="nota_autorizada">Nota autorizada.</string>
+    <string name="nota_numero">Número: %1$s</string>
+    <string name="nota_chave">Chave: %1$s</string>
+</resources>

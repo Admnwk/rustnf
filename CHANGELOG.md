@@ -1,5 +1,12 @@
 # Changelog
 
+## Ainda sem versão
+
+* **App Android: cara própria.** Textos acentuados, saídos do código para `res/values/strings.xml`; ícone adaptativo
+  (com a versão monocromática do Android 13+); cores próprias no claro e no escuro, também na janela antes de a tela
+  desenhar; barra superior com o título da tela e a seta de voltar; cada passo da tela inicial mostra o número ou o
+  visto de pronto. As mensagens que vêm do motor (certificado, retorno da Sefin) seguem como estão.
+
 ## 0.24.0 - 2026-12-11
 
 * **App Android para a NFS-e.** Tela em Kotlin com Jetpack Compose sobre a camada de aplicação do rustnf, compilada

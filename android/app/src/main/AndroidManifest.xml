@@ -4,10 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:label="rustnf"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/sem_copia"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Tema.Rustnf">
         <activity
             android:name=".MainActivity"
             android:exported="true">
