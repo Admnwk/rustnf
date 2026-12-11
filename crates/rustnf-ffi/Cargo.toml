@@ -1,0 +1,37 @@
+[package]
+name = "rustnf-ffi"
+description = "Ponte do rustnf para o app Android (UniFFI): expoe a camada de aplicacao ao Kotlin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+# As mesmas regras do workspace, menos `unsafe_code = "forbid"`: o codigo que o UniFFI gera para a
+# fronteira C usa `unsafe`. O codigo escrito aqui nao usa `unsafe`.
+[lints.rust]
+unreachable_pub = "warn"
+
+[lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[[bin]]
+# gera as ligacoes Kotlin a partir da biblioteca compilada (`--library`)
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce"] }
+openssl = "0.10"
+uniffi = "0.33"

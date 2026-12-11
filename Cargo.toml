@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rustnf", "crates/rustnf-app", "crates/rustnf-cli", "crates/rustnf-gui"]
+members = ["crates/rustnf", "crates/rustnf-app", "crates/rustnf-cli", "crates/rustnf-gui", "crates/rustnf-ffi"]
 
 [workspace.package]
 version = "0.23.0"
