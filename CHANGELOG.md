@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.24.0 - 2026-12-11
+
+* **App Android para a NFS-e.** Tela em Kotlin com Jetpack Compose sobre a camada de aplicação do rustnf, compilada
+  para o Android e ligada pelo UniFFI (crate nova `rustnf-ffi`, que não é publicada). O app cadastra a empresa (MEI,
+  série e número da próxima nota, que só anda para a frente, produção restrita por padrão, pasta de notas separada por
+  ambiente), importa o certificado A1 só se a senha o abre (a senha fica cifrada com AES-GCM por uma chave do Android
+  Keystore; o arquivo, na pasta privada do app, sem cópia na nuvem nem na transferência entre aparelhos), testa a
+  conexão com o SEFIN e emite a NFS-e. Quando a resposta da Sefin não vira mensagem, a tela mostra o detalhe técnico.
+* **APK na release.** O fluxo de release monta o APK para celular (`arm64-v8a`), assinado com a chave do projeto, e o
+  confere (`apksigner`, alinhamento de 16 KB); ele entra no `SHA256SUMS.txt` e no atestado de procedência como os
+  outros arquivos. O CI monta o APK de depuração (celular e emulador) a cada envio.
+* A versão do app (`versionName`, `versionCode`) sai da versão do workspace.
+
 ## 0.23.1 - 2026-12-11
 
 * **NFS-e: certificado recusado na emissão não vira "a nota pode ter sido emitida".** O HTTP 401 ou 403 sem erro de
