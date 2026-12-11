@@ -5,8 +5,10 @@ aplicacao da CLI e da janela, compilada para o Android e chamada pelo UniFFI (cr
 Nao ha servidor nem pareamento com computador. O publico e' quem emite pelo celular (MEI e autonomos); a primeira
 versao cuida so' da NFS-e.
 
-Estado: prova de conceito. O app mostra a versao do rustnf e do OpenSSL e confere um CNPJ, tudo calculado no
-motor em Rust. Emissao, cofre do certificado (Android Keystore) e as telas vem nas proximas etapas.
+Estado: em construcao, ainda sem versao publicada. O app ja' cadastra a empresa (MEI, serie e numero da proxima
+nota, producao restrita por padrao), importa o certificado A1 (a senha fica cifrada com uma chave do Android
+Keystore e o arquivo so' na pasta privada do app, sem copia na nuvem), testa a conexao com o SEFIN e emite a NFS-e.
+Lista de notas, DANFSe e a versao para a Play Store vem nas proximas etapas.
 
 ## Pecas
 
@@ -37,3 +39,12 @@ pwsh android/construir.ps1 -Abis x86_64    # so' o emulador
 O APK sai em `android/app/build/outputs/apk/debug/app-debug.apk`. As bibliotecas nativas saem alinhadas em
 16 KB (exigencia do Android 15 e da Play Store), o que se confere com
 `zipalign -c -P 16 -v 4 app-debug.apk`.
+
+A versao do app (`versionName`) e' a do workspace Rust, lida do `Cargo.toml` da raiz; o `versionCode` sai dela
+(0.23.1 vira 23001).
+
+## Integracao continua
+
+O job `android` do CI faz o mesmo em Linux a cada envio: instala o NDK e o `cargo-ndk`, roda o `construir.ps1`
+(OpenSSL compilado do fonte), confere o alinhamento de 16 KB e guarda o APK de depuracao como artefato da execucao
+(`rustnf-android-debug`).

@@ -4,6 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// A versao do app e' a do workspace Rust (`[workspace.package]` do Cargo.toml da raiz): os dois andam juntos.
+// O versionCode sai dela (0.23.1 -> 23001), sempre crescente entre versoes publicadas.
+val versaoRust: String = rootDir.parentFile.resolve("Cargo.toml").readText()
+    .substringAfter("[workspace.package]")
+    .let { Regex("""(?m)^version\s*=\s*"([^"]+)"""").find(it) }
+    ?.groupValues?.get(1)
+    ?: error("versao do workspace nao encontrada no Cargo.toml da raiz")
+val codigoVersao: Int = versaoRust.split('.').map { it.takeWhile(Char::isDigit).toInt() }
+    .let { (maior, menor, correcao) -> maior * 1_000_000 + menor * 1_000 + correcao }
+
 android {
     namespace = "io.github.admnwk.rustnf"
     compileSdk = 36
@@ -12,8 +22,8 @@ android {
         applicationId = "io.github.admnwk.rustnf"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.23.0"
+        versionCode = codigoVersao
+        versionName = versaoRust
         ndk {
             // o celular (arm64-v8a) e o emulador do PC (x86_64)
             abiFilters += listOf("arm64-v8a", "x86_64")
