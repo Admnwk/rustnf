@@ -338,6 +338,7 @@ fn historico_sem_termo_proibido() {
         return;
     };
     let texto = String::from_utf8_lossy(&saida).to_string();
+    let publicadas = versoes_publicadas();
     let mut problemas = Vec::new();
     for registro in texto
         .split('\u{1e}')
@@ -345,13 +346,39 @@ fn historico_sem_termo_proibido() {
         .filter(|r| !r.is_empty())
     {
         let (hash, msg) = registro.split_once('\u{1f}').unwrap_or((registro, ""));
-        problemas.extend(achados(
+        problemas.extend(achados_fora_de(
             &sem_o_rodape_de_autoria(msg),
             &format!("commit {}", &hash[..hash.len().min(10)]),
             &termos,
+            &publicadas,
         ));
     }
     reprovar("termos proibidos em mensagens de commit", &problemas);
+}
+
+/// As tags deste repositorio (`v1.2.3`, ...): citar uma versao publicada dele numa mensagem de commit nao e' rastro.
+/// So' a tag exata fica de fora; qualquer outro numero de versao continua sob os termos.
+fn versoes_publicadas() -> Vec<Regex> {
+    let Some(saida) = git(&["tag", "--list"]) else {
+        return Vec::new();
+    };
+    String::from_utf8_lossy(&saida)
+        .lines()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| Regex::new(&format!(r"\b{}\b", regex::escape(t))).expect("tag vira expressao"))
+        .collect()
+}
+
+#[test]
+fn a_versao_publicada_so_libera_a_propria_tag() {
+    let termos = vec![("versao".to_string(), Regex::new(r"\bv9\.\d+\.\d+").unwrap())];
+    let publicadas = vec![Regex::new(&format!(r"\b{}\b", regex::escape("v9.22.0"))).unwrap()];
+    let acha = |texto: &str| achados_fora_de(texto, "x", &termos, &publicadas).len();
+    assert_eq!(acha("entrou depois da tag v9.22.0"), 0);
+    assert_eq!(acha("pino em v9.533.0"), 1);
+    assert_eq!(acha("v9.22.0 e v9.533.0"), 1);
+    assert_eq!(acha("v9.22.01"), 1);
 }
 
 #[test]
