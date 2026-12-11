@@ -83,8 +83,10 @@ pub(super) fn abrir_janela(
     altura: f32,
 ) -> (WindowHandle<gpui_kit::base::Root>, Entity<Raiz>) {
     cx.update(iniciar);
-    cx.update(|cx| {
-        let (janela, raiz) = gpui_kit::open_window(
+    // a janela abre numa volta seguinte do laco: o pedido sai pelo mesmo `open_window` da producao, o laco roda
+    // ate parar e a tarefa ja' terminou
+    let pedido = cx.update(|cx| {
+        gpui_kit::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
                     origin: Point::default(),
@@ -95,9 +97,23 @@ pub(super) fn abrir_janela(
             cx,
             move |window, cx| cx.new(|cx| Raiz::new(servicos, window, cx)),
         )
-        .unwrap();
-        (janela.downcast::<gpui_kit::base::Root>().unwrap(), raiz)
-    })
+    });
+    cx.run_until_parked();
+    let (janela, raiz) = pronta(pedido).unwrap();
+    (janela.downcast::<gpui_kit::base::Root>().unwrap(), raiz)
+}
+
+/// O resultado de uma tarefa que o laco ja' rodou ate o fim (`run_until_parked`).
+fn pronta<T: 'static>(tarefa: gpui_kit::Task<T>) -> T {
+    use std::future::Future as _;
+    let mut tarefa = std::pin::pin!(tarefa);
+    match tarefa
+        .as_mut()
+        .poll(&mut std::task::Context::from_waker(std::task::Waker::noop()))
+    {
+        std::task::Poll::Ready(saida) => saida,
+        std::task::Poll::Pending => panic!("a janela ainda nao abriu: rode o laco antes"),
+    }
 }
 
 /// Alto o bastante para o formulario inteiro aparecer sem rolar.

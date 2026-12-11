@@ -11,15 +11,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{
-    px, size, AppContext as _, Bounds, Entity, Point, TestAppContext, WindowBounds, WindowHandle,
-    WindowOptions,
-};
+use gpui_kit::{AppContext as _, Entity, Point, TestAppContext, WindowHandle};
 use rustnf::nfse::sefin::{ClienteNfse, FalhaRede, Transporte};
 use rustnf_app::cofre::{Cofre, CofreEmMemoria};
 use rustnf_app::config::Config;
 
-use super::{iniciar, Raiz, Tela};
+use super::testes_nota::abrir_janela;
+use super::{Raiz, Tela};
 use crate::servicos::{Conexao, FuturoConexao, Preparo, Servicos};
 use crate::testes_comuns::PastaTemporaria;
 
@@ -46,23 +44,8 @@ fn abrir(
     cx: &mut TestAppContext,
     servicos: Arc<Servicos>,
 ) -> (WindowHandle<gpui_kit::base::Root>, Entity<Raiz>) {
-    cx.update(iniciar);
-    cx.update(|cx| {
-        let (janela, raiz) = gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Point::default(),
-                    // alto o bastante para o formulario inteiro aparecer sem rolar
-                    size: size(px(1120.), px(1500.)),
-                })),
-                ..Default::default()
-            },
-            cx,
-            move |window, cx| cx.new(|cx| Raiz::new(servicos, window, cx)),
-        )
-        .unwrap();
-        (janela.downcast::<gpui_kit::base::Root>().unwrap(), raiz)
-    })
+    // alto o bastante para o formulario inteiro aparecer sem rolar
+    abrir_janela(cx, servicos, 1120., 1500.)
 }
 
 type Resposta = Result<(u16, Vec<u8>), FalhaRede>;
@@ -544,22 +527,7 @@ fn abrir_baixa(
     cx: &mut TestAppContext,
     servicos: Arc<Servicos>,
 ) -> (WindowHandle<gpui_kit::base::Root>, Entity<Raiz>) {
-    cx.update(iniciar);
-    cx.update(|cx| {
-        let (janela, raiz) = gpui_kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds {
-                    origin: Point::default(),
-                    size: size(px(1120.), px(480.)),
-                })),
-                ..Default::default()
-            },
-            cx,
-            move |window, cx| cx.new(|cx| Raiz::new(servicos, window, cx)),
-        )
-        .unwrap();
-        (janela.downcast::<gpui_kit::base::Root>().unwrap(), raiz)
-    })
+    abrir_janela(cx, servicos, 1120., 480.)
 }
 
 fn deslocamento(cx: &mut TestAppContext, raiz: &Entity<Raiz>) -> f32 {
