@@ -225,6 +225,8 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
     var im by remember { mutableStateOf(atual?.inscricaoMunicipal ?: "") }
     var regime by remember { mutableStateOf(atual?.opSimples ?: 2.toUByte()) }
     var producao by remember { mutableStateOf(atual?.producao ?: false) }
+    var serie by remember { mutableStateOf(atual?.serie ?: "1") }
+    var proximo by remember { mutableStateOf((atual?.proximoNumero ?: 1uL).toString()) }
     var confirmarProducao by remember { mutableStateOf(false) }
     var falhaTexto by remember { mutableStateOf<String?>(null) }
 
@@ -271,11 +273,20 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmarProducao = false }) { Text("Continuar no teste") } },
         )
     }
+    Text("Numeracao das notas", style = MaterialTheme.typography.titleSmall)
+    Campo(serie, { serie = it.filter(Char::isDigit).take(5) }, "Serie", "Normalmente 1", numerico = true)
+    Campo(
+        proximo, { proximo = it.filter(Char::isDigit).take(15) }, "Numero da proxima nota",
+        "Ja emitia em outro lugar (como o emissor do governo)? Use o numero seguinte ao da ultima nota de la.",
+        numerico = true,
+    )
     falhaTexto?.let { Aviso(it, true) }
     Button(
         onClick = {
             falhaTexto = try {
-                motor.salvarEmpresa(Empresa(cnpj, nome, im, municipio, regime, producao))
+                motor.salvarEmpresa(
+                    Empresa(cnpj, nome, im, municipio, regime, producao, serie, proximo.toULongOrNull() ?: 1uL),
+                )
                 voltar()
                 null
             } catch (e: Exception) {

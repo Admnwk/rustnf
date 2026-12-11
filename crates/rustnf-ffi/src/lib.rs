@@ -16,8 +16,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::{self, Certificado};
+use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::notas::Notas;
+use rustnf_app::pedido::Emitida;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
@@ -88,6 +90,15 @@ pub struct Empresa {
     pub op_simples: u8,
     /// `true` = producao (nota com valor fiscal); `false` = producao restrita (teste).
     pub producao: bool,
+    /// Serie da DPS (ate 5 digitos); vazio = 1.
+    pub serie: String,
+    /// O numero da proxima nota nesta serie e neste ambiente. So' anda para a frente.
+    pub proximo_numero: u64,
+}
+
+fn serie_ou_padrao(serie: &str) -> String {
+    let s = serie.trim();
+    if s.is_empty() { "1" } else { s }.to_owned()
 }
 
 /// O certificado aberto, para a tela. Nunca leva a chave nem a senha.
@@ -186,6 +197,20 @@ impl Motor {
             .map_err(|_| falha("nao foi possivel preparar a conexao"))
     }
 
+    /// Uma pasta de notas por ambiente: os numeros gastos em teste nao empurram a numeracao de producao.
+    fn pasta_notas(&self, config: &Config) -> PathBuf {
+        let ambiente = if Self::ambiente(config) == 1 {
+            "producao"
+        } else {
+            "restrita"
+        };
+        self.pasta.join(PASTA_NOTAS).join(ambiente)
+    }
+
+    fn notas(&self, config: &Config) -> Result<Notas, ErroMotor> {
+        Notas::abrir(self.pasta_notas(config)).map_err(falha)
+    }
+
     fn ambiente(config: &Config) -> u8 {
         if config.sefin.ambiente == "producao" {
             1
@@ -230,6 +255,11 @@ impl Motor {
             municipio: c.emitente.municipio.clone(),
             op_simples: if novo { 2 } else { c.emitente.op_simples },
             producao: Self::ambiente(&c) == 1,
+            serie: serie_ou_padrao(&c.emitente.serie),
+            proximo_numero: self
+                .notas(&c)?
+                .proximo_numero(&serie_ou_padrao(&c.emitente.serie))
+                .map_err(falha)?,
         })
     }
 
@@ -242,6 +272,7 @@ impl Motor {
             inscricao_municipal: empresa.inscricao_municipal.trim().to_owned(),
             municipio: empresa.municipio.trim().to_owned(),
             op_simples: empresa.op_simples,
+            serie: serie_ou_padrao(&empresa.serie),
             ..c.emitente
         };
         c.sefin.ambiente = if empresa.producao {
@@ -251,10 +282,24 @@ impl Motor {
         }
         .into();
         c.sefin.pfx = self.caminho_pfx().to_string_lossy().into_owned();
-        c.notas.pasta = self.pasta.join(PASTA_NOTAS).to_string_lossy().into_owned();
+        c.notas.pasta = self.pasta_notas(&c).to_string_lossy().into_owned();
         c.validar().map_err(falha)?;
         std::fs::create_dir_all(&self.pasta)
             .map_err(|_| falha("nao foi possivel criar a pasta do app"))?;
+        // a numeracao: so' anda para a frente (quem ja emitia por outro sistema continua de la)
+        let notas = self.notas(&c)?;
+        let serie = c.emitente.serie.clone();
+        let atual = notas.proximo_numero(&serie).map_err(falha)?;
+        if empresa.proximo_numero < atual {
+            return Err(falha(format!(
+                "o proximo numero nao pode voltar: neste aparelho a serie {serie} ja esta no {atual}"
+            )));
+        }
+        if empresa.proximo_numero > atual {
+            notas
+                .definir_proximo(&serie, empresa.proximo_numero)
+                .map_err(falha)?;
+        }
         c.salvar(&self.caminho_config()).map_err(falha)
     }
 
@@ -336,13 +381,13 @@ impl Motor {
             config.sefin.algoritmo(),
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
-            Some(&self.pasta.join(PASTA_NOTAS)),
+            Some(&self.pasta_notas(&config)),
         )
         .map_err(falha)?;
-        let notas = Notas::abrir(self.pasta.join(PASTA_NOTAS)).map_err(falha)?;
+        let notas = self.notas(&config)?;
         let json = montar_pedido(&pedido);
-        let v = Self::runtime()?
-            .block_on(rustnf_app::pedido::emitir_pedido(
+        let emitida = Self::runtime()?
+            .block_on(rustnf_app::pedido::emitir_pedido_completo(
                 emissor.as_ref(),
                 json,
                 &config.emitente,
@@ -350,7 +395,7 @@ impl Motor {
                 Some(&notas),
             ))
             .map_err(falha)?;
-        Ok(emissao_de(&v))
+        emissao_de(&emitida)
     }
 }
 
@@ -381,28 +426,63 @@ fn montar_pedido(p: &PedidoServico) -> Value {
     pedido
 }
 
-fn texto(v: &Value, chave: &str) -> String {
-    v.get(chave)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned()
+/// Teto do detalhe tecnico (a resposta crua da Sefin) anexado a uma falha.
+const TETO_DETALHE: usize = 1500;
+
+/// O que a Sefin respondeu, cru, para quem precisa pedir ajuda: so' quando a resposta nao virou uma
+/// mensagem que a tela ja mostra.
+fn detalhe_tecnico(r: &Resultado) -> Option<String> {
+    let mut d = match &r.corpo {
+        Some(c) => c.to_string(),
+        None if !r.detalhe.is_empty() => r.detalhe.clone(),
+        None => return None,
+    };
+    if d.len() > TETO_DETALHE {
+        let mut corte = TETO_DETALHE;
+        while !d.is_char_boundary(corte) {
+            corte -= 1;
+        }
+        d.truncate(corte);
+        d.push_str("...");
+    }
+    Some(d)
 }
 
-fn emissao_de(v: &Value) -> Emissao {
-    let mut resumo = texto(v, "frase");
-    if let Some(aviso) = v.get("aviso").and_then(Value::as_str) {
+fn emissao_de(e: &Emitida) -> Result<Emissao, ErroMotor> {
+    let r = &e.resultado;
+    if r.status != Status::Autorizada {
+        let mut texto = r.frase.clone();
+        if r.erros.is_empty() {
+            if let Some(d) = detalhe_tecnico(r) {
+                texto = format!("{texto}\n\nDetalhe tecnico (HTTP {}): {d}", r.http);
+            }
+        }
+        return Err(falha(texto));
+    }
+    let mut resumo = r.frase.clone();
+    if let Some(aviso) = e.aviso {
         resumo = format!("{resumo}\n{aviso}");
     }
-    Emissao {
-        situacao: texto(v, "status"),
-        chave: texto(v, "chave"),
-        numero: v
-            .get("nfse")
-            .map(|n| texto(n, "numero"))
+    if !e.diferencas.is_empty() {
+        resumo = format!(
+            "{resumo}\nATENCAO: a nota que ja existia difere do pedido em: {}",
+            e.diferencas.join(", ")
+        );
+    }
+    let json = rustnf_app::emissao::resultado_json(r)
+        .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
+        .unwrap_or_default();
+    Ok(Emissao {
+        situacao: "autorizada".into(),
+        chave: r.chave.clone(),
+        numero: r
+            .nfse
+            .as_ref()
+            .map(|n| n.numero.clone())
             .unwrap_or_default(),
         resumo,
-        json: serde_json::to_string_pretty(v).unwrap_or_default(),
-    }
+        json,
+    })
 }
 
 #[cfg(test)]
@@ -445,6 +525,8 @@ mod testes {
         let e = motor.empresa().unwrap();
         assert_eq!(e.op_simples, 2);
         assert!(!e.producao);
+        assert_eq!(e.serie, "1");
+        assert_eq!(e.proximo_numero, 1);
         let e = Empresa {
             cnpj: "11222333000181".into(),
             nome: "EMPRESA TESTE".into(),
@@ -452,12 +534,43 @@ mod testes {
             municipio: "3550308".into(),
             op_simples: 2,
             producao: false,
+            serie: String::new(),
+            proximo_numero: 1,
         };
-        motor.salvar_empresa(e).unwrap();
+        motor.salvar_empresa(e.clone()).unwrap();
         let lida = motor.empresa().unwrap();
         assert_eq!(lida.cnpj, "11222333000181");
         assert_eq!(lida.municipio, "3550308");
         assert_eq!(lida.op_simples, 2);
+        assert_eq!(lida.serie, "1");
+
+        // quem ja emitia por outro sistema continua de la; voltar e' recusado
+        motor
+            .salvar_empresa(Empresa {
+                proximo_numero: 42,
+                ..e.clone()
+            })
+            .unwrap();
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 42);
+        let erro = motor
+            .salvar_empresa(Empresa {
+                proximo_numero: 5,
+                ..e.clone()
+            })
+            .unwrap_err();
+        assert!(erro.to_string().contains("nao pode voltar"));
+
+        // a producao tem numeracao propria
+        let p = motor
+            .salvar_empresa(Empresa {
+                producao: true,
+                proximo_numero: 1,
+                ..e
+            })
+            .and_then(|()| motor.empresa())
+            .unwrap();
+        assert!(p.producao);
+        assert_eq!(p.proximo_numero, 1);
     }
 
     #[test]
