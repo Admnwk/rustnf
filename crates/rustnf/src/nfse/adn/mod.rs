@@ -9,8 +9,8 @@
 //! * [`DocAdn`], [`ConteudoAdn`]: cada documento do lote, aberto (GZip e Base64) e lido (`ler_nfse`, `ler_evento`); o que
 //!   nao abre ou nao le volta cru, nunca descartado;
 //! * [`ResultadoAdn`], [`DesfechoAdn`]: o desfecho em palavras;
-//! * `ClienteNfse::distribuir`, `sincronizar` e `sincronizar_gravando`: a chamada, sobre o mesmo
-//!   [`Transporte`](super::sefin::Transporte) (mTLS com o A1) da Sefin Nacional.
+//! * `ClienteNfse::distribuir`, `sincronizar`, `sincronizar_gravando` e `primeiro_nsu` ([`PrimeiroNsuAdn`]): a
+//!   chamada, sobre o mesmo [`Transporte`](super::sefin::Transporte) (mTLS com o A1) da Sefin Nacional.
 //!
 //! So' o titular do certificado e' consultado: a biblioteca informa `cnpjConsulta` (ou `cpfConsulta`) com o documento do
 //! PROPRIO certificado. O Manual dos Contribuintes (secao 1.1.1) diz que sem o parametro vem o titular, mas o ADN da
@@ -56,7 +56,7 @@ mod resultado;
 pub use cliente::{LACUNAS_POR_RODADA, LACUNA_MAXIMA};
 pub use cursor::{CursorAdn, FaixaNsuAdn, ESPERA};
 pub use documento::{ConteudoAdn, DocAdn, PapelTitular, TipoDocumentoAdn, TipoEventoAdn};
-pub use resultado::{DesfechoAdn, ResultadoAdn};
+pub use resultado::{DesfechoAdn, PrimeiroNsuAdn, ResultadoAdn};
 
 /// A base do ADN (rota dos contribuintes) em producao.
 pub const ADN_PRODUCAO: &str = "https://adn.nfse.gov.br/contribuintes";

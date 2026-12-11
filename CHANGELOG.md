@@ -2,6 +2,18 @@
 
 ## Próxima versão
 
+* **`rustnf notas totais --mes AAAA-MM`**: os totais do mês por modelo (notas de serviço, NF-e e NFC-e) e juntos, sem
+  gravar nada, com a mesma seleção do pacote do mês (`--por emissao|competencia`, homologação, avisos) e a mesma frase;
+  `--json` com as contagens e os valores. Aplicação: `Totais::para_json` e `SelecaoDoMes::totais_para_json` são novos.
+
+* **NFS-e recebidas: começar numa data.** `rustnf recebidas sincronizar --desde AAAA-MM-DD` (e `"desde"` no
+  `POST /recebidas/sincronizar` e em `sincronizar_nfse_recebidas`) pergunta ao ADN o primeiro NSU gerado para o titular
+  nesse dia (`GET /DFe/PrimeiroNSU/{data}`) e começa a distribuição nele, sem baixar o histórico de antes. Só na primeira
+  sincronização: com o cursor já andando é recusado (o cursor nunca volta); dia sem documento sai com a frase pedindo
+  outro dia; a resposta traz `comeco`. Biblioteca: `ClienteNfse::primeiro_nsu` e o tipo `PrimeiroNsuAdn` são novos; a
+  rota não leva `cnpjConsulta` (o Swagger dos contribuintes não tem o parâmetro). Sem prova no ADN real: só a
+  especificação.
+
 * **Cadastro de produtos da NF-e e da NFC-e.** O item do pedido pode ser só `{"produto": "cafe", "quantidade": "2"}`: o
   cadastro completa o código, a descrição, o NCM, o CFOP, a unidade, o valor unitário, o GTIN, o CEST, o cBenef, o EXTIPI e
   os grupos de ICMS (CST ou CSOSN, origem, alíquota), PIS e COFINS (CST, alíquota), só onde o item não traz; um grupo que o
@@ -16,7 +28,15 @@
     aceitos) ou JSON, tudo ou nada, e exportação que volta igual.
   * O GTIN do cadastro é conferido na entrada pelo dígito verificador e pelo prefixo GS1, com a mesma regra da montagem
     (611 e 882). Biblioteca: `nfe::montagem::conferir_gtin` é nova.
-  * A tela do cadastro de produtos na janela ainda não existe.
+  * Campo `producao_propria` (fabricação própria ou revenda; só a janela o usa, para escolher o CFOP pelo destino) e
+    `icms` só com a origem (`{"orig": 1}`): completa o grupo `icms` que o item traz sem `orig`, nunca o cria. No CSV, a
+    coluna `producao_propria` vem por último (as colunas que já existiam não mudam de lugar).
+* **Janela: um cadastro de produtos só.** A tela Produtos, a Nova NF-e e o Caixa passam a ler e gravar o cadastro comum
+  (`cadastros/produtos.json`, o mesmo da linha de comando, da API e do MCP). O ICMS escolhido em palavras vira o CST ou o
+  CSOSN do regime da `[nfe]` e volta igual; o que a tela não mostra (GTIN, cBenef, EXTIPI, IBS/CBS, alíquotas do PIS e da
+  COFINS) não se perde ao editar; o produto sem código ganha o da descrição; o preço com mais de 2 casas aparece vazio em
+  vez de arredondado. O `produtos.json` antigo da janela passa sozinho ao cadastro comum na primeira leitura (o que já está
+  no cadastro comum vence; código com barra vira hífen, com aviso) e fica guardado como `produtos.json.migrado`.
 
 ## 0.22.0 - 2026-12-10
 

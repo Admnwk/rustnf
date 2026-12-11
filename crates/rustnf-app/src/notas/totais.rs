@@ -9,6 +9,7 @@
 
 use rustnf::nfe::Decimal;
 pub use rustnf::texto::{plural, quantas};
+use serde_json::{json, Value};
 
 use super::nfe::{Registro as RegistroNfe, Situacao as SituacaoNfe};
 use super::{Registro, Situacao};
@@ -85,6 +86,26 @@ pub struct Totais {
 }
 
 impl Totais {
+    /// O JSON dos totais: as contagens, os valores como texto decimal com 2 casas e ponto (`"3959.40"`) e a `frase`.
+    #[must_use]
+    pub fn para_json(&self) -> Value {
+        let decimal = |v: Decimal| dinheiro(v).replace('.', "").replace(',', ".");
+        json!({
+            "notas": self.notas,
+            "autorizadas": self.autorizadas,
+            "valor_autorizado": decimal(self.valor_autorizado),
+            "canceladas": self.canceladas,
+            "valor_cancelado": decimal(self.valor_cancelado),
+            "fora_da_soma": self.fora_da_soma,
+            "substituidas": self.substituidas,
+            "denegadas": self.denegadas,
+            "sem_resposta": self.sem_resposta,
+            "inutilizadas": self.inutilizadas,
+            "ilegiveis": self.ilegiveis,
+            "frase": self.frase(),
+        })
+    }
+
     fn somar(&mut self, classe: Classe, valor: &str) {
         self.notas += 1;
         let valor = Decimal::ler(valor.trim());

@@ -21,7 +21,7 @@ use rustnf_app::nfe::{self as app, Contexto};
 use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use serde_json::{json, Value};
 
-use crate::modelo::nfe_produtos::{Cadastro, Produto};
+use crate::modelo::nfe_produtos::Produto;
 use crate::servicos::{ClienteNfe, ErroTela, FabricaNfe, TransporteDin};
 
 pub(crate) const NS: &str = "http://www.portalfiscal.inf.br/nfe";
@@ -604,15 +604,19 @@ pub(crate) fn pedido(dias_atras: i64, destinatario: (&str, &str), item: (&str, u
     })
 }
 
-/// Poe na pasta de ensaio um cadastro de produtos (tres, com NCM), se ela ainda nao tem o arquivo. Sem pasta ou com o
-/// arquivo ja la, nao faz nada.
+/// Poe na pasta de ensaio um cadastro de produtos (tres, com NCM), pelo cadastro comum da aplicacao, se ele ainda esta
+/// vazio. Sem pasta ou com produtos ja la, nao faz nada.
 pub(crate) fn semear_produtos(config: &Config) {
+    use rustnf_app::cadastros::{Cadastros, Modo, Produto as ProdutoDoCadastro};
     let pasta = config.notas.pasta.trim();
     if pasta.is_empty() {
         return;
     }
-    let arquivo = std::path::Path::new(pasta).join(crate::modelo::nfe_produtos::ARQUIVO);
-    if arquivo.exists() {
+    let Ok(cadastros) = Cadastros::abrir(pasta) else {
+        return;
+    };
+    let conj = cadastros.conjunto::<ProdutoDoCadastro>();
+    if conj.listar("").map_or(true, |l| !l.is_empty()) {
         return;
     }
     let p = |codigo: &str, descricao: &str, valor: &str, ncm: &str| Produto {
@@ -622,14 +626,16 @@ pub(crate) fn semear_produtos(config: &Config) {
         ncm: ncm.into(),
         ..Produto::default()
     };
-    let cadastro = Cadastro {
-        produtos: vec![
-            p("C1", "Cafe torrado 500g", "15,90", "09012100"),
-            p("C2", "Cafe moido 250g", "12,00", "09012100"),
-            p("F103", "Filtro de papel 103", "8,99", "48119090"),
-        ],
-    };
-    let _ = rustnf_app::atomico::gravar(&arquivo, &cadastro.codificar());
+    for produto in [
+        p("C1", "Cafe torrado 500g", "15,90", "09012100"),
+        p("C2", "Cafe moido 250g", "12,00", "09012100"),
+        p("F103", "Filtro de papel 103", "8,99", "48119090"),
+    ] {
+        let _ = conj.gravar(
+            produto.para_cadastro(produto.codigo.clone(), None, config.nfe.crt),
+            Modo::Criar,
+        );
+    }
 }
 
 /// Semeia a pasta de ensaio com uma NF-e autorizada, uma cancelada e uma sem resposta, pela mesma camada de aplicacao

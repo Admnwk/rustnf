@@ -404,6 +404,21 @@ pub enum AcaoNotas {
         #[arg(long, value_enum)]
         por: Option<PorData>,
     },
+    /// Os totais de um mes, sem gravar nada: quantas notas de servico, NF-e e NFC-e, quanto valem as autorizadas e as
+    /// canceladas (a cancelada nunca soma na autorizada) e o total dos tres modelos. As mesmas notas e a mesma data do
+    /// pacote do mes (`exportar --zip`): a nota de servico pela competencia (ou `--por emissao`), a NF-e e a NFC-e pela
+    /// emissao; nota de homologacao fora quando o modelo esta em producao.
+    Totais {
+        /// O mes das notas.
+        #[arg(long, value_name = "AAAA-MM")]
+        mes: String,
+        /// Por qual data a NFS-e e' do mes; sem a opcao, `competencia` (como no pacote do mes).
+        #[arg(long, value_enum)]
+        por: Option<PorData>,
+        /// Saida em JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Refaz o indice da pasta de notas a partir dos XML guardados (indice perdido ou ilegivel). O indice anterior
     /// fica copiado ao lado; a numeracao da DPS nao muda.
     Reindexar,

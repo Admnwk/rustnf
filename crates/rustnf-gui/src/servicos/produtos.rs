@@ -1,0 +1,292 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O cadastro de produtos da janela (tela Produtos, Nova NF-e e Caixa) e' o cadastro COMUM da aplicacao,
+//! `<pasta>/cadastros/produtos.json`: o mesmo que `rustnf produtos`, a API (`/produtos`) e o `rustnf mcp` usam, gravado
+//! por `rustnf_app::cadastros` sob a trava da pasta de notas (quem confere cada campo e' ele). Aqui so' se le e se grava
+//! pela traducao de `modelo::nfe_produtos`, e se passa ao cadastro comum, uma vez, o arquivo antigo da janela
+//! (`<pasta>/produtos.json`), que depois ganha o nome `produtos.json.migrado` e fica guardado. Tudo bloqueia (disco):
+//! quem chama roda fora da linha da tela.
+
+use std::io::Read as _;
+use std::path::Path;
+use std::sync::Mutex;
+
+use rustnf_app::cadastros::{Cadastros, Conjunto, Modo, Produto as ProdutoDoCadastro};
+use rustnf_app::config::Config;
+use rustnf_app::erro::Erro;
+use rustnf_app::notas::sem_acento;
+
+use super::{ErroTela, Servicos};
+use crate::modelo::cadastro_form::erro_geral;
+use crate::modelo::nfe_produtos::{
+    self, codigo_para_o_cadastro, Cadastro, Lido, Produto, ARQUIVO_MIGRADO,
+};
+
+/// Uma passagem do arquivo antigo de cada vez (a Nova NF-e, o Caixa e a tela Produtos leem o cadastro ao mesmo tempo).
+static MIGRANDO: Mutex<()> = Mutex::new(());
+
+/// O que a janela diz do arquivo antigo que nao pode ser lido.
+pub(super) const AVISO_ANTIGO_ILEGIVEL: &str = "O arquivo antigo de produtos da janela (produtos.json, na pasta de notas) está ilegível: os produtos dele não passaram para o cadastro, e ele não foi mexido.";
+
+/// A chave com que o cadastro compara dois codigos: sem diferenca de maiusculas e de acentos.
+fn chave(codigo: &str) -> String {
+    sem_acento(codigo.trim())
+}
+
+/// O cadastro comum da configuracao: `None` sem pasta de notas; o erro em palavras se a pasta nao abre.
+fn conjunto(config: &Config) -> Option<Result<Conjunto<ProdutoDoCadastro>, String>> {
+    let pasta = config.notas.pasta.trim();
+    if pasta.is_empty() {
+        return None;
+    }
+    Some(
+        Cadastros::abrir(pasta)
+            .map(|c| c.conjunto())
+            .map_err(|e| erro_geral(&e.mensagem())),
+    )
+}
+
+/// O codigo para um produto sem codigo: o que sai da descricao, e, se outro produto (de outra descricao) ja o usa, com um
+/// numero no fim. Um produto de mesma descricao e' o mesmo produto (como a janela sempre achou o produto sem codigo).
+fn codigo_livre(descricao: &str, existentes: &[ProdutoDoCadastro]) -> String {
+    let base = codigo_para_o_cadastro("", descricao);
+    let ocupado = |codigo: &str| {
+        existentes
+            .iter()
+            .any(|e| chave(&e.codigo) == chave(codigo) && chave(&e.descricao) != chave(descricao))
+    };
+    if !ocupado(&base) {
+        return base;
+    }
+    (2..)
+        .map(|n| {
+            let sufixo = format!(" {n}");
+            let raiz: String = base.chars().take(60 - sufixo.len()).collect();
+            format!("{}{sufixo}", raiz.trim_end())
+        })
+        .find(|c| !ocupado(c))
+        .unwrap_or(base)
+}
+
+/// Le o arquivo antigo da pasta ate o limite; `None` se nao le ou passa do limite.
+fn ler_antigo(caminho: &Path) -> Option<Vec<u8>> {
+    let arquivo = std::fs::File::open(caminho).ok()?;
+    let mut bytes = Vec::new();
+    arquivo
+        .take(nfe_produtos::LIMITE + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= nfe_produtos::LIMITE).then_some(bytes)
+}
+
+/// Passa os produtos do arquivo antigo da janela ao cadastro comum e renomeia o arquivo. O que o cadastro comum ja tem
+/// (mesmo codigo) fica como esta. Devolve o aviso para a tela quando algo nao saiu como o esperado: codigo trocado,
+/// produto recusado, arquivo ilegivel ou que nao se renomeou.
+fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<String> {
+    let antigo = Path::new(pasta).join(nfe_produtos::ARQUIVO);
+    if !antigo.exists() {
+        return None;
+    }
+    let _vez = MIGRANDO
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // outra leitura pode ter passado o arquivo enquanto esta esperava a vez
+    if !antigo.exists() {
+        return None;
+    }
+    let lido = match ler_antigo(&antigo) {
+        Some(bytes) => Cadastro::ler(&bytes),
+        None => return Some(AVISO_ANTIGO_ILEGIVEL.into()),
+    };
+    if lido.aviso.is_some() {
+        return Some(AVISO_ANTIGO_ILEGIVEL.into());
+    }
+    let mut existentes = match conj.listar("") {
+        Ok(l) => l,
+        Err(e) => return Some(erro_geral(&e.mensagem())),
+    };
+    let (mut trocados, mut recusados) = (Vec::new(), Vec::new());
+    for p in &lido.cadastro.produtos {
+        let original = p.codigo.trim();
+        let codigo = if original.is_empty() {
+            codigo_livre(&p.descricao, &existentes)
+        } else {
+            codigo_para_o_cadastro(original, &p.descricao)
+        };
+        // o cadastro comum vence: o produto que ele ja tem nao e' trocado pelo do arquivo antigo
+        if existentes
+            .iter()
+            .any(|e| chave(&e.codigo) == chave(&codigo))
+        {
+            continue;
+        }
+        match conj.gravar(p.para_cadastro(codigo.clone(), None, crt), Modo::Criar) {
+            Ok(g) => {
+                if !original.is_empty() && g.codigo != original {
+                    trocados.push(format!("{original} → {}", g.codigo));
+                }
+                existentes.push(g);
+            }
+            Err(e) => recusados.push(format!("{}: {}", p.descricao, erro_geral(&e.mensagem()))),
+        }
+    }
+    // renomeia sempre (o arquivo fica guardado): se ficasse, um produto apagado do cadastro voltaria na leitura seguinte
+    let renomeou = std::fs::rename(&antigo, Path::new(pasta).join(ARQUIVO_MIGRADO)).is_ok();
+    let mut partes = Vec::new();
+    if !trocados.is_empty() {
+        partes.push(format!(
+            "O cadastro não aceita barra no código: {} {} trocado ({}).",
+            trocados.len(),
+            if trocados.len() == 1 {
+                "código foi"
+            } else {
+                "códigos foram"
+            },
+            trocados.join("; ")
+        ));
+    }
+    if !recusados.is_empty() {
+        partes.push(format!(
+            "{} do arquivo antigo não {} no cadastro: {}. O arquivo antigo ficou guardado como {ARQUIVO_MIGRADO} na pasta de notas.",
+            if recusados.len() == 1 {
+                "1 produto".to_string()
+            } else {
+                format!("{} produtos", recusados.len())
+            },
+            if recusados.len() == 1 {
+                "entrou"
+            } else {
+                "entraram"
+            },
+            recusados.join("; ")
+        ));
+    }
+    if !renomeou {
+        partes.push(format!(
+            "Não foi possível renomear o arquivo antigo (produtos.json) para {ARQUIVO_MIGRADO}: feche o programa que o usa. Enquanto ele estiver lá, um produto apagado do cadastro pode voltar."
+        ));
+    }
+    (!partes.is_empty()).then(|| {
+        format!(
+            "Os produtos da janela passaram para o cadastro comum (o mesmo da linha de comando e do assistente). {}",
+            partes.join(" ")
+        )
+    })
+}
+
+impl Servicos {
+    /// Le o cadastro de produtos (o comum, da pasta de notas), como a tela o ve. Sem pasta: vazio, sem aviso; cadastro
+    /// ilegivel: vazio, com o aviso. Na primeira leitura, o arquivo antigo da janela passa ao cadastro comum.
+    #[must_use]
+    pub fn ler_produtos(&self, config: &Config) -> Lido {
+        let conj = match conjunto(config) {
+            None => {
+                return Lido {
+                    cadastro: Cadastro::default(),
+                    aviso: None,
+                }
+            }
+            Some(Err(t)) => {
+                return Lido {
+                    cadastro: Cadastro::default(),
+                    aviso: Some(t),
+                }
+            }
+            Some(Ok(c)) => c,
+        };
+        let crt = config.nfe.crt;
+        let aviso = migrar(config.notas.pasta.trim(), &conj, crt);
+        match conj.listar("") {
+            Ok(lista) => Lido {
+                cadastro: Cadastro {
+                    produtos: lista.iter().map(|p| Produto::do_cadastro(p, crt)).collect(),
+                },
+                aviso,
+            },
+            Err(e) => Lido {
+                cadastro: Cadastro::default(),
+                aviso: Some(erro_geral(&e.mensagem())),
+            },
+        }
+    }
+
+    /// Guarda produtos da tela no cadastro comum: o de mesmo codigo e' trocado (sem perder o que a tela nao mostra), o
+    /// novo e' criado; o produto sem codigo ganha o codigo da descricao. Devolve quantos entraram ou mudaram.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::Valor`] com a recusa do cadastro (a primeira), em palavras.
+    /// Os outros produtos da lista sao guardados mesmo assim.
+    pub fn guardar_produtos(
+        &self,
+        config: &Config,
+        novos: Vec<Produto>,
+    ) -> Result<usize, ErroTela> {
+        if novos.is_empty() {
+            return Ok(0);
+        }
+        let conj = conjunto(config)
+            .ok_or(ErroTela::Pasta)?
+            .map_err(ErroTela::Valor)?;
+        let crt = config.nfe.crt;
+        // o arquivo antigo passa antes, para o produto dele nao voltar depois por cima deste
+        let _ = migrar(config.notas.pasta.trim(), &conj, crt);
+        let mut existentes = conj
+            .listar("")
+            .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))?;
+        let (mut n, mut recusa) = (0, None);
+        for p in novos {
+            let codigo = if p.codigo.trim().is_empty() {
+                codigo_livre(&p.descricao, &existentes)
+            } else {
+                p.codigo.trim().to_string()
+            };
+            let posicao = existentes
+                .iter()
+                .position(|e| chave(&e.codigo) == chave(&codigo));
+            let modo = if posicao.is_some() {
+                Modo::Trocar
+            } else {
+                Modo::Criar
+            };
+            let item = p.para_cadastro(codigo, posicao.map(|i| &existentes[i]), crt);
+            match conj.gravar(item, modo) {
+                Ok(g) => {
+                    match posicao {
+                        Some(i) => existentes[i] = g,
+                        None => existentes.push(g),
+                    }
+                    n += 1;
+                }
+                Err(e) => {
+                    recusa.get_or_insert_with(|| erro_geral(&e.mensagem()));
+                }
+            }
+        }
+        match recusa {
+            Some(t) => Err(ErroTela::Valor(t)),
+            None => Ok(n),
+        }
+    }
+
+    /// Apaga o produto do cadastro comum pelo codigo exato (sem diferenca de maiusculas e de acentos). O que ja nao esta
+    /// la (outro processo apagou) nao e' erro.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::Valor`] se o cadastro nao se le ou nao grava.
+    pub fn apagar_produto(&self, config: &Config, produto: &Produto) -> Result<(), ErroTela> {
+        let conj = conjunto(config)
+            .ok_or(ErroTela::Pasta)?
+            .map_err(ErroTela::Valor)?;
+        if produto.codigo.trim().is_empty() {
+            return Ok(());
+        }
+        match conj.apagar(&produto.codigo) {
+            Ok(_) | Err(Erro::NaoEncontrada(_)) => Ok(()),
+            Err(e) => Err(ErroTela::Valor(erro_geral(&e.mensagem()))),
+        }
+    }
+}

@@ -18,7 +18,7 @@
 //! numeracao: quem decide e' a pessoa (`rustnf notas numero --proximo`). A serie e o numero vem da DPS dentro da nota
 //! (`infDPS/serie` e `infDPS/nDPS`, `nfse::leitura::ler_nfse`).
 
-use chrono::{DateTime, FixedOffset, Offset, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Offset, Utc};
 use rustnf::nfse::adn::{ConteudoAdn, DesfechoAdn, DocAdn, FaixaNsuAdn};
 use serde_json::{json, Value};
 
@@ -143,6 +143,8 @@ pub struct Sincronizada {
     pub fora_do_alcance: Vec<FaixaNsuAdn>,
     /// Os NSU dos documentos que nao abriram: ficam em `recebidas/outros`.
     pub crus: Vec<u64>,
+    /// Com `desde` ([`sincronizar_desde`]): onde a distribuicao comecou, em palavras.
+    pub comeco: Option<String>,
 }
 
 impl Sincronizada {
@@ -171,6 +173,9 @@ impl Sincronizada {
             "espera_ate": self.espera_ate.map(|t| t.to_rfc3339()),
             "ult_nsu": self.ult_nsu.to_string(),
         });
+        if let Some(c) = &self.comeco {
+            v["comeco"] = json!(c);
+        }
         if !self.crus.is_empty() {
             v["crus"] = json!(self
                 .crus
@@ -372,7 +377,88 @@ pub async fn sincronizar(
         espera_ate,
         ult_nsu: cursor.ult_nsu,
         fora_do_alcance: r.irrecuperaveis,
+        comeco: None,
     })
+}
+
+/// [`sincronizar`], e antes, com `desde` (`AAAA-MM-DD`), [`comecar_em`] nessa data (hoje = a data de Brasilia). O que
+/// as tres faces (`rustnf recebidas sincronizar --desde`, `POST /recebidas/sincronizar` e `sincronizar_nfse_recebidas`)
+/// chamam.
+///
+/// # Errors
+///
+/// [`Erro::Uso`] com a data que nao e' `AAAA-MM-DD`; os de [`comecar_em`] e de [`sincronizar`].
+pub async fn sincronizar_desde(
+    emissor: &dyn Emissor,
+    notas: &Notas,
+    emitente: &Emitente,
+    lotes: Option<usize>,
+    desde: Option<&str>,
+) -> Result<Sincronizada, Erro> {
+    let comeco = match desde.map(str::trim).filter(|d| !d.is_empty()) {
+        None => None,
+        Some(texto) => {
+            let data = NaiveDate::parse_from_str(texto, "%Y-%m-%d")
+                .ok()
+                .filter(|_| texto.len() == 10)
+                .ok_or_else(|| Erro::Uso("desde: use a data no formato AAAA-MM-DD".into()))?;
+            let hoje = em_brasilia(Utc::now()).date_naive();
+            Some(comecar_em(emissor, notas, data, hoje).await?)
+        }
+    };
+    let mut s = sincronizar(emissor, notas, emitente, lotes).await?;
+    s.comeco = comeco;
+    Ok(s)
+}
+
+/// Comeca a distribuicao das NFS-e recebidas numa data, sem baixar o historico de antes: pergunta ao ADN o primeiro NSU
+/// gerado para o titular nesse dia (`GET /DFe/PrimeiroNSU/{data}`) e poe o cursor logo antes dele. So' com o cursor que
+/// ainda nao recebeu nada: o cursor nunca volta. A data e' a de GERACAO do NSU (quando o documento chegou ao ADN), quase
+/// sempre a da emissao. Devolve a frase do que foi feito; a sincronizacao vem depois, como sempre.
+///
+/// # Errors
+///
+/// [`Erro::Uso`] se o cursor ja andou, a data e' futura ou o certificado nao traz CNPJ/CPF; [`Erro::NaoEncontrada`] se nao
+/// ha documento gerado nesse dia; [`Erro::Rede`] com a recusa ou a falta de resposta do ADN; [`Erro::Entrada`] se a pasta
+/// nao grava ou o cursor esta ilegivel.
+pub async fn comecar_em(
+    emissor: &dyn Emissor,
+    notas: &Notas,
+    data: NaiveDate,
+    hoje: NaiveDate,
+) -> Result<String, Erro> {
+    if data > hoje {
+        return Err(Erro::Uso(
+            "desde: a data e' futura; use um dia ate hoje (AAAA-MM-DD)".into(),
+        ));
+    }
+    let titular = titular_de(emissor)?;
+    let ambiente = ambiente_de(emissor)?;
+    let pasta = PastaRecebidas::abrir(notas)?;
+    let antes = pasta.cursor(ambiente, &titular)?;
+    if antes.ult_nsu != 0 || !antes.lacunas.is_empty() {
+        return Err(Erro::Uso(format!(
+            "desde: o cursor das recebidas ja esta no NSU {} e nunca volta; a data so' vale antes da primeira              sincronizacao (veja rustnf recebidas cursor)",
+            antes.ult_nsu
+        )));
+    }
+    let p = emissor.primeiro_nsu_recebidas(data).await;
+    let r = p.resultado;
+    let Some(nsu) = p.nsu else {
+        return Err(match r.desfecho {
+            DesfechoAdn::NenhumDocumento { .. } => Erro::NaoEncontrada(r.frase),
+            _ => Erro::Rede(r.frase),
+        });
+    };
+    if !pasta.comecar_em(ambiente, &titular, nsu)? {
+        return Err(Erro::Uso(
+            "desde: outra sincronizacao andou o cursor agora mesmo; ele nunca volta".into(),
+        ));
+    }
+    Ok(format!(
+        "{} A distribuicao comeca nele (os documentos de antes ficam fora).",
+        r.frase
+    ))
 }
 
 /// O filtro de [`listar`]. Sem nada preenchido, todas as notas.

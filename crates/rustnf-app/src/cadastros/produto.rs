@@ -12,14 +12,15 @@
 //! frete, seguro, outras despesas) e da operacao, e vao no pedido como sempre foram. O cadastro guarda o que e' do
 //! PRODUTO: os codigos (CST ou CSOSN, origem) e as aliquotas padrao. Um grupo que o item traz e' do item inteiro: o
 //! cadastro nao mistura o seu grupo com o do pedido. O CFOP do cadastro vale como esta: a venda para outra UF pede o CFOP
-//! do item (a conferencia recusa o CFOP que nao casa com o destino).
+//! do item (a conferencia recusa o CFOP que nao casa com o destino). O ICMS pode guardar so' a origem da mercadoria
+//! (sem o CST): ela completa o grupo `icms` que o item traz sem `orig`, e nunca cria o grupo.
 
 use rustnf::nfe::montagem::conferir_gtin;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::item::Item;
-use super::texto::{apelido, chave_normal, decimal, digitos, livre, u8_flexivel};
+use super::texto::{apelido, bool_flexivel, chave_normal, decimal, digitos, livre, u8_flexivel};
 
 /// CST do ICMS do regime normal (tabela B do Anexo do Convenio s/n de 1970, com os CST 02, 15, 53 e 61 do monofasico).
 const CST_ICMS: [&str; 15] = [
@@ -60,11 +61,13 @@ fn percentual(texto: &str, o_que: &str) -> Result<String, String> {
     Ok(p)
 }
 
-/// O ICMS do produto: o CST (regime normal) ou o CSOSN (Simples), a origem e, se quiser, a aliquota padrao.
+/// O ICMS do produto: o CST (regime normal) ou o CSOSN (Simples), a origem e, se quiser, a aliquota padrao. Sem o
+/// codigo, so' a origem (a do produto importado, por exemplo) e nenhuma aliquota.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct IcmsDoProduto {
-    /// CST (2 digitos) ou CSOSN (3 digitos), o mesmo `icms.codigo` do pedido.
+    /// CST (2 digitos) ou CSOSN (3 digitos), o mesmo `icms.codigo` do pedido. Vazio: o grupo guarda so' a origem.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub codigo: String,
     /// Origem da mercadoria (`orig`), 0 a 8. Sem ela, 0 (nacional), como no pedido.
     #[serde(
@@ -84,7 +87,13 @@ impl IcmsDoProduto {
 
     fn normalizar(&mut self) -> Result<(), String> {
         let c = self.codigo.trim().to_string();
-        if !(CST_ICMS.contains(&c.as_str()) || CSOSN.contains(&c.as_str())) {
+        if c.is_empty() {
+            if self.orig.is_none() || !self.p_icms.trim().is_empty() {
+                return Err(
+                    "icms.codigo: informe o CST ou o CSOSN (sem ele, o grupo guarda so' a origem, icms.orig)".into(),
+                );
+            }
+        } else if !(CST_ICMS.contains(&c.as_str()) || CSOSN.contains(&c.as_str())) {
             return Err(
                 "icms.codigo: informe o CST (2 digitos, regime normal) ou o CSOSN (3 digitos, Simples Nacional)".into(),
             );
@@ -196,6 +205,14 @@ pub struct Produto {
     /// CFOP padrao (4 digitos). Sem ele, o item do pedido informa.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub cfop: String,
+    /// O produto e' de fabricacao propria (sim) ou comprado para revender (nao, o padrao). So' a janela usa: com ele ela
+    /// escolhe o CFOP da venda pelo destino (5101/6101 contra 5102/6102) quando o cadastro nao fixa o `cfop`. Na linha de
+    /// comando, na API e no MCP o item (ou o `cfop` do cadastro) informa o CFOP, como sempre.
+    #[serde(
+        skip_serializing_if = "std::ops::Not::not",
+        deserialize_with = "bool_flexivel"
+    )]
+    pub producao_propria: bool,
     /// Unidade comercial (`uCom`, ate 6 caracteres).
     pub unidade: String,
     /// Valor unitario padrao (`vUnCom`, ate 10 casas), quando o item nao traz.
@@ -251,7 +268,13 @@ impl Produto {
             }
         }
         let grupos = [
-            ("icms", self.icms.as_ref().map(IcmsDoProduto::para_pedido)),
+            (
+                "icms",
+                self.icms
+                    .as_ref()
+                    .filter(|g| !g.codigo.is_empty())
+                    .map(IcmsDoProduto::para_pedido),
+            ),
             (
                 "pis",
                 self.pis.as_ref().map(PisCofinsDoProduto::para_pedido),
@@ -264,6 +287,20 @@ impl Produto {
         for (chave, grupo) in grupos {
             if let Some(g) = grupo {
                 completar(item, chave, g);
+            }
+        }
+        // so' a origem: completa o grupo que o item traz sem ela, nunca cria o grupo
+        if let (
+            Some(IcmsDoProduto {
+                codigo,
+                orig: Some(o),
+                ..
+            }),
+            Some(Value::Object(destino)),
+        ) = (&self.icms, item.get_mut("icms"))
+        {
+            if codigo.is_empty() && !destino.contains_key("orig") {
+                destino.insert("orig".into(), json!(o));
             }
         }
         if let (Some(g), Some(Value::Object(destino))) = (&self.ibscbs, item.get_mut("ibscbs")) {
@@ -300,6 +337,7 @@ impl Item for Produto {
         "cofins.aliquota",
         "ibscbs.cst",
         "ibscbs.cclass_trib",
+        "producao_propria",
     ];
 
     fn chave(&self) -> &str {
@@ -613,6 +651,80 @@ mod testes {
         assert_eq!(item["ncm"], "09012100");
         assert_eq!(item["unidade"], "UN");
         assert!(item.get("gtin").is_none());
+    }
+
+    #[test]
+    fn icms_so_com_a_origem_completa_o_grupo_do_item_e_nunca_o_cria() {
+        let mut p = produto();
+        p.icms = Some(IcmsDoProduto {
+            codigo: " ".into(),
+            orig: Some(1),
+            p_icms: String::new(),
+        });
+        p.normalizar().unwrap();
+        assert_eq!(
+            serde_json::to_value(&p).unwrap()["icms"],
+            json!({"orig": 1}),
+            "sem codigo, o JSON guarda so' a origem"
+        );
+        let mut sem = json!({"quantidade": "1"});
+        p.completar(sem.as_object_mut().unwrap());
+        assert!(sem.get("icms").is_none(), "o grupo do item nao se cria");
+        let mut com = json!({"icms": {"codigo": "102"}});
+        p.completar(com.as_object_mut().unwrap());
+        assert_eq!(com["icms"], json!({"codigo": "102", "orig": 1}));
+        let mut com_orig = json!({"icms": {"codigo": "102", "orig": 0}});
+        p.completar(com_orig.as_object_mut().unwrap());
+        assert_eq!(com_orig["icms"], json!({"codigo": "102", "orig": 0}));
+        // sem codigo, a aliquota nao tem a que se referir; e sem a origem nao sobra nada a guardar
+        for g in [
+            IcmsDoProduto {
+                codigo: String::new(),
+                orig: Some(0),
+                p_icms: "18".into(),
+            },
+            IcmsDoProduto {
+                codigo: String::new(),
+                orig: None,
+                p_icms: "18".into(),
+            },
+        ] {
+            let mut p = produto();
+            p.icms = Some(g);
+            assert!(p.normalizar().unwrap_err().starts_with("icms.codigo"));
+        }
+    }
+
+    #[test]
+    fn producao_propria_le_sim_e_nao_do_json_e_do_csv() {
+        for (valor, esperado) in [
+            (json!(true), Some(true)),
+            (json!(false), Some(false)),
+            (json!("sim"), Some(true)),
+            (json!("Não"), Some(false)),
+            (json!("TRUE"), Some(true)),
+            (json!("1"), Some(true)),
+            (json!(""), Some(false)),
+            (json!("talvez"), None),
+            (json!(2), None),
+        ] {
+            let lido = serde_json::from_value::<Produto>(json!({
+                "codigo": "x", "descricao": "x", "ncm": "00", "unidade": "UN", "producao_propria": valor
+            }));
+            assert_eq!(lido.ok().map(|p| p.producao_propria), esperado, "{valor}");
+        }
+        let mut p = produto();
+        p.normalizar().unwrap();
+        assert!(serde_json::to_value(&p)
+            .unwrap()
+            .get("producao_propria")
+            .is_none());
+        p.producao_propria = true;
+        assert_eq!(serde_json::to_value(&p).unwrap()["producao_propria"], true);
+        // a linha de comando nao usa: o item fica como estava
+        let mut item = json!({"quantidade": "1"});
+        p.completar(item.as_object_mut().unwrap());
+        assert!(item.get("producao_propria").is_none());
     }
 
     #[test]

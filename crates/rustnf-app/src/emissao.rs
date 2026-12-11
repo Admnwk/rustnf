@@ -6,7 +6,8 @@
 //! transporte. A idempotencia (resposta perdida, 5xx, E0014) e' do cliente da biblioteca.
 
 use async_trait::async_trait;
-use rustnf::nfse::adn::{CursorAdn, DesfechoAdn, DocAdn, ResultadoAdn};
+use chrono::NaiveDate;
+use rustnf::nfse::adn::{CursorAdn, DesfechoAdn, DocAdn, PrimeiroNsuAdn, ResultadoAdn};
 use rustnf::nfse::eventos::{self, TIPOS};
 use rustnf::nfse::leitura::{ler_evento, Mensagem};
 use rustnf::nfse::sefin::{ClienteNfse, Resultado, Status, Transporte};
@@ -52,6 +53,16 @@ pub trait Emissor: Send + Sync {
         String::new()
     }
 
+    /// O primeiro NSU que o ADN gerou para o titular do certificado na data (`ClienteNfse::primeiro_nsu`). O padrao e'
+    /// dizer que este emissor nao le o ADN: nenhum NSU.
+    async fn primeiro_nsu_recebidas(&self, data: NaiveDate) -> PrimeiroNsuAdn {
+        let _ = data;
+        PrimeiroNsuAdn {
+            nsu: None,
+            resultado: sem_adn(),
+        }
+    }
+
     /// Le do ADN as NFS-e e os eventos em que o titular do certificado figura (so' le: nenhum evento e' registrado),
     /// a partir do `cursor`, e chama `gravar(documentos, cursor_novo)` a cada lote, a cada lacuna fechada e no "nenhum
     /// documento" (para a espera ficar gravada). O `cursor` so' anda para o lote que o `gravar` aceitou; erro do `gravar`
@@ -71,25 +82,34 @@ pub trait Emissor: Send + Sync {
                   + Send),
     ) -> Result<ResultadoAdn, ErroNotas> {
         let _ = (cursor, max_lotes, gravar);
-        Ok(ResultadoAdn {
-            desfecho: DesfechoAdn::Indisponivel,
-            documentos: Vec::new(),
-            frase: "Este emissor nao le as NFS-e recebidas do ADN: nada foi consultado.".into(),
-            http: 0,
-            erros: Vec::new(),
-            alertas: Vec::new(),
-            tipo_consulta: String::new(),
-            lotes: 0,
-            repetidos: Vec::new(),
-            irrecuperaveis: Vec::new(),
-            ha_mais: false,
-            detalhe: String::new(),
-        })
+        Ok(sem_adn())
+    }
+}
+
+/// O resultado do emissor que nao le o ADN: nada consultado.
+fn sem_adn() -> ResultadoAdn {
+    ResultadoAdn {
+        desfecho: DesfechoAdn::Indisponivel,
+        documentos: Vec::new(),
+        frase: "Este emissor nao le as NFS-e recebidas do ADN: nada foi consultado.".into(),
+        http: 0,
+        erros: Vec::new(),
+        alertas: Vec::new(),
+        tipo_consulta: String::new(),
+        lotes: 0,
+        repetidos: Vec::new(),
+        irrecuperaveis: Vec::new(),
+        ha_mais: false,
+        detalhe: String::new(),
     }
 }
 
 #[async_trait]
 impl<T: Transporte + 'static> Emissor for ClienteNfse<T> {
+    async fn primeiro_nsu_recebidas(&self, data: NaiveDate) -> PrimeiroNsuAdn {
+        self.primeiro_nsu(data).await
+    }
+
     fn ambiente(&self) -> u8 {
         self.ambiente
     }

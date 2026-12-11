@@ -80,7 +80,8 @@ pub async fn sincronizar_com(
     notas: &Notas,
     emitente: &Emitente,
 ) -> Result<(), Erro> {
-    let s = recebidas::sincronizar(emissor, notas, emitente, a.lotes).await?;
+    let s =
+        recebidas::sincronizar_desde(emissor, notas, emitente, a.lotes, a.desde.as_deref()).await?;
     for aviso in &s.avisos {
         eprintln!("aviso: {aviso}");
     }
@@ -93,7 +94,11 @@ pub async fn sincronizar_com(
 }
 
 fn texto_da_sincronizacao(s: &Sincronizada) -> String {
-    let mut t = format!("{}\n", s.frase);
+    let mut t = s
+        .comeco
+        .as_ref()
+        .map_or_else(String::new, |c| format!("{c}\n"));
+    t.push_str(&format!("{}\n", s.frase));
     if s.tipos.total() > 0 {
         t.push_str(&format!(
             "documentos novos: {} (notas: {}, eventos: {}, de outro tipo: {}, que nao abriram: {})\n",

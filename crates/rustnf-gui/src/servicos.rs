@@ -44,6 +44,7 @@ mod nfe_emissao;
 mod nfe_recebidas;
 mod nfse_recebidas;
 mod notas;
+mod produtos;
 
 pub use agente::{confirmar_pedido, MotorDaJanela, DIAS_DOS_DECIDIDOS};
 pub use cadastros::{ErroDoCadastro, PrevisaoDoArquivo};
@@ -679,5 +680,7 @@ mod testes;
 mod testes_emissao;
 #[cfg(test)]
 mod testes_nfse_recebidas;
+#[cfg(test)]
+mod testes_produtos;
 #[cfg(test)]
 mod testes_recebidas;

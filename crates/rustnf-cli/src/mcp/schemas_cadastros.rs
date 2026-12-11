@@ -214,8 +214,9 @@ pub fn produto() -> Value {
             ("cest", texto("CEST, 7 digitos (opcional; mercadoria com substituicao tributaria).")),
             ("cbenef", texto("Codigo do beneficio fiscal da UF, 8 ou 10 caracteres (opcional).")),
             ("extipi", texto("EXTIPI, 2 ou 3 digitos (opcional).")),
+            ("producao_propria", json!({"type": "boolean", "description": "true: fabricado pelo emitente; false (o padrao): comprado para revender. So' a interface de desktop o usa, para escolher o CFOP pelo destino; no pedido, o CFOP vem do item ou do cfop do cadastro."})),
             ("icms", objeto("ICMS do produto (opcional).", vec![
-                ("codigo", texto("CST (2 digitos, regime normal) ou CSOSN (3 digitos, Simples Nacional).")),
+                ("codigo", texto("CST (2 digitos, regime normal) ou CSOSN (3 digitos, Simples Nacional). Sem ele, o grupo guarda so' a origem, que completa o icms do item que nao a traz.")),
                 ("orig", json!({"type": ["integer", "string"], "description": "Origem da mercadoria, 0 a 8 (sem ela, 0)."})),
                 ("p_icms", texto("Aliquota do ICMS em percentual (opcional).")),
             ])),

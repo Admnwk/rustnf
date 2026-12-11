@@ -45,6 +45,9 @@ pub struct PedidoSincronizar {
     /// No maximo quantos lotes ler; sem ele, 20.
     #[serde(default)]
     pub lotes: Option<usize>,
+    /// `AAAA-MM-DD`: na primeira sincronizacao, comeca no primeiro documento gerado nessa data.
+    #[serde(default)]
+    pub desde: Option<String>,
 }
 
 /// O filtro de `listar_nfse_recebidas` / `GET /recebidas`: os mesmos nomes da linha de comando.
@@ -134,7 +137,14 @@ impl Estado {
     ) -> Result<Saida, Erro> {
         let notas = self.notas_das_recebidas()?;
         let _vez = self.fila.lock().await;
-        let s = recebidas::sincronizar(em.emissor.as_ref(), notas, &self.emitente, p.lotes).await?;
+        let s = recebidas::sincronizar_desde(
+            em.emissor.as_ref(),
+            notas,
+            &self.emitente,
+            p.lotes,
+            p.desde.as_deref(),
+        )
+        .await?;
         Ok(Saida {
             corpo: s.para_json(),
             erro: s.erro(),

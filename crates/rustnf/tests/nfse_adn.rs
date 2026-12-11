@@ -364,3 +364,76 @@ async fn a_rede_que_falhou_deixa_o_motivo_no_detalhe_sem_url() {
     assert!(r.detalhe.contains("reset"));
     assert!(!r.frase.contains("http"), "{}", r.frase);
 }
+
+// ------------------------------------------------------------------------------------------------ primeiro NSU da data
+
+#[tokio::test]
+async fn primeiro_nsu_da_data_vai_sem_parametro_de_consulta_e_le_cada_desfecho() {
+    let dia = chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+    let (c, f) = cliente(vec![
+        Resp::json(
+            200,
+            json!({"StatusProcessamento": "DOCUMENTOS_LOCALIZADOS", "PrimeiroNSU": 123456, "Alertas": [], "Erros": []}),
+        ),
+        Resp::json(
+            200,
+            json!({"StatusProcessamento": "DOCUMENTOS_LOCALIZADOS", "PrimeiroNSU": "77"}),
+        ),
+        Resp::json(
+            404,
+            json!({"StatusProcessamento": "NENHUM_DOCUMENTO_LOCALIZADO", "Alertas": [], "Erros": []}),
+        ),
+        recusa(400, "E2210", "Certificado de transmissao invalido."),
+        Resp::json(
+            200,
+            json!({"StatusProcessamento": "DOCUMENTOS_LOCALIZADOS"}),
+        ),
+        Resp::json(
+            200,
+            json!({"StatusProcessamento": "DOCUMENTOS_LOCALIZADOS", "PrimeiroNSU": 0}),
+        ),
+        Resp::texto(502, "<html>proxy</html>"),
+    ]);
+    let r = c.primeiro_nsu(dia).await;
+    assert_eq!(r.nsu, Some(123_456));
+    assert_eq!(r.resultado.desfecho, DesfechoAdn::Localizados);
+    assert!(
+        r.resultado.frase.contains("01/12/2026"),
+        "{}",
+        r.resultado.frase
+    );
+    assert!(r.resultado.documentos.is_empty());
+    assert_eq!(
+        f.urls(),
+        vec!["https://adn.producaorestrita.nfse.gov.br/contribuintes/DFe/PrimeiroNSU/2026-12-01"],
+        "a rota nao tem cnpjConsulta: o titular e' o do certificado"
+    );
+    assert_eq!(c.primeiro_nsu(dia).await.nsu, Some(77));
+
+    let r = c.primeiro_nsu(dia).await;
+    assert_eq!(r.nsu, None);
+    assert_eq!(
+        r.resultado.desfecho,
+        DesfechoAdn::NenhumDocumento {
+            codigo: String::new()
+        }
+    );
+    assert!(
+        r.resultado.frase.contains("outro dia"),
+        "{}",
+        r.resultado.frase
+    );
+
+    let r = c.primeiro_nsu(dia).await;
+    assert!(matches!(
+        r.resultado.desfecho,
+        DesfechoAdn::Certificado { .. }
+    ));
+    assert_eq!(r.nsu, None);
+    // sem o PrimeiroNSU, NSU zero ou proxy: nada a concluir, e nenhum NSU inventado
+    for _ in 0..3 {
+        let r = c.primeiro_nsu(dia).await;
+        assert_eq!(r.resultado.desfecho, DesfechoAdn::Indisponivel);
+        assert_eq!(r.nsu, None);
+    }
+}

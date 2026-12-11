@@ -2,9 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A tela Produtos: o cadastro que a Nova NF-e usa (lista, busca, editar, apagar). Os produtos novos entram sozinhos quando
-//! uma NF-e e' autorizada; aqui a pessoa corrige o que precisar (NCM, valor, origem) e apaga o que nao vende mais. O
-//! detalhe fiscal que ela fixou numa nota aparece e pode ser limpo, mas nao e' editado aqui (isso se faz na nota).
+//! A tela Produtos: o cadastro que a Nova NF-e e o Caixa usam (lista, busca, editar, apagar). E' o cadastro COMUM da
+//! aplicacao, o mesmo de `rustnf produtos`, da API e do assistente (`servicos::produtos`). Os produtos novos entram
+//! sozinhos quando uma NF-e e' autorizada; aqui a pessoa corrige o que precisar (NCM, valor, origem) e apaga o que nao
+//! vende mais. O detalhe fiscal que ela fixou numa nota aparece e pode ser limpo, mas nao e' editado aqui (isso se faz na
+//! nota). O que a tela nao mostra (GTIN, beneficio fiscal, IBS/CBS) fica como a linha de comando gravou.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -247,7 +249,7 @@ impl TelaProdutos {
             let (tela, p) = (tela.clone(), p.clone());
             alerta
                 .title(format!("Apagar \"{}\" do cadastro?", p.descricao))
-                .description("As notas já emitidas não mudam. O produto só deixa de aparecer na busca da Nova NF-e.")
+                .description("As notas já emitidas não mudam. O produto deixa de aparecer na busca da Nova NF-e e do Caixa, e o assistente de IA deixa de achá-lo pelo código.")
                 .confirm()
                 .ok_text("Apagar")
                 .cancel_text("Manter")
@@ -337,7 +339,7 @@ impl TelaProdutos {
                         campo(
                             "Código",
                             false,
-                            Some("Chave do produto no cadastro.".into()),
+                            Some("Chave do produto no cadastro, a mesma que o assistente usa. Vazio: a descrição faz as vezes dele.".into()),
                             None,
                             campo_de(CampoItem::Codigo, self),
                         )
@@ -460,7 +462,7 @@ impl Render for TelaProdutos {
         let achados = self.cadastro.indices(&termo, usize::MAX);
         let mut coluna = v_flex().gap_4().child(cabecalho(
             "Produtos",
-            "O que a loja vende, com NCM e origem, para a próxima NF-e não pedir tudo de novo. Os produtos novos entram aqui quando a nota é autorizada.",
+            "O que a loja vende, com NCM e origem, para a próxima nota não pedir tudo de novo. Os produtos novos entram aqui quando a nota é autorizada. É o mesmo cadastro da linha de comando e do assistente de IA.",
             cx,
         ));
         if let Some(a) = self.aviso.clone() {
