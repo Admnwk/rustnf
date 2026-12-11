@@ -36,6 +36,8 @@ const URLS_ACEITAS: &[&str] = &[
     // espaco de nomes do WSDL de cada servico da NF-e e o envelope SOAP 1.1 (identificadores, nao enderecos acessados)
     r"^http://www\.portalfiscal\.inf\.br/nfe/wsdl/",
     r"^http://schemas\.xmlsoap\.org/soap/envelope/$",
+    // espaco de nomes obrigatorio do AndroidManifest.xml (identificador, nao e' endereco acessado)
+    r"^http://schemas\.android\.com/apk/res/android$",
     r"^https?://www\.w3\.org(/|$)",
     r"^https://www\.rfc-editor\.org/",
     r"^https://mozilla\.org/MPL/",

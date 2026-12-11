@@ -1,0 +1,7 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+# gerados pelo construir.ps1
+app/src/main/jniLibs/
+app/src/main/java/uniffi/

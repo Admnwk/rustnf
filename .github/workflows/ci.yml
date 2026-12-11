@@ -90,6 +90,44 @@ jobs:
             Where-Object name -eq 'rustnf-gui' | Select-Object -ExpandProperty version
           ./.github/conferir_recursos.ps1 -Exe target/debug/rustnf-gui.exe -Versao $versao
 
+  android:
+    # O app Android: o motor em Rust compilado pelo NDK para o celular (arm64-v8a) e o emulador (x86_64), as
+    # ligacoes Kotlin geradas pelo UniFFI e o APK de depuracao montado pelo Gradle. O OpenSSL sai do fonte
+    # (`vendored`). O APK fica como artefato da execucao.
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSAO: 28.2.13676358
+      CARGO_NDK_VERSAO: 4.1.2
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: NDK e cargo-ndk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${NDK_VERSAO}" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSAO}" >> "$GITHUB_ENV"
+          cargo install cargo-ndk --version "${CARGO_NDK_VERSAO}" --locked
+      - name: Motor, ligacoes e APK
+        shell: pwsh
+        run: ./android/construir.ps1
+      - name: Bibliotecas nativas alinhadas em 16 KB
+        run: |
+          zipalign="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/zipalign"
+          "$zipalign" -c -P 16 -v 4 android/app/build/outputs/apk/debug/app-debug.apk | grep '\.so'
+          "$zipalign" -c -P 16 4 android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rustnf-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
   deny:
     runs-on: ubuntu-latest
     steps:
