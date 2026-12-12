@@ -115,11 +115,17 @@ fn local_compl(e: Option<No>, rot: &str, out: &mut Vec<String>) {
 fn texto_complementar(inf: Option<No>, dps: Option<No>, especial: bool) -> (String, String) {
     let serv = filho(dps, "serv");
     let ic = filho(serv, "infoCompl");
-    let obra = filho(serv, "obra");
-    let imovel = if especial {
-        None
+    // NT 008 v1.03, item 3.4.1: o Especial so' lista Inf. Cont., NFS-e Subst., Doc. Ref., Doc. Tec., Num. Ped. e
+    // Item Ped. (o imovel ja' tem bloco proprio); obra, evento e o xOutInf ficam so' no Padrao (item 2.4.5)
+    let (obra, imovel, inf) = if especial {
+        (None, None, None)
     } else {
-        el(dps, "IBSCBS/imovel")
+        (filho(serv, "obra"), el(dps, "IBSCBS/imovel"), inf)
+    };
+    let evento = if especial {
+        String::new()
+    } else {
+        g(serv, "atvEvento/idAtvEvt")
     };
     let mut unidades = vec![imovel];
     unidades.extend(filhos(imovel, "gUnidImob").into_iter().map(Some));
@@ -149,7 +155,7 @@ fn texto_complementar(inf: Option<No>, dps: Option<No>, especial: bool) -> (Stri
     }
     for (r, v) in [
         ("Insc. Imob.:", insc.join(", ")),
-        ("Cod. Evt.:", g(serv, "atvEvento/idAtvEvt")),
+        ("Cod. Evt.:", evento),
         ("Doc. Tec.:", g(ic, "idDocTec")),
         ("Núm. Ped.:", g(ic, "xPed")),
         ("Item Ped.:", itens.join(", ")),

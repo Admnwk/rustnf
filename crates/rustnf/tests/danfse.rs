@@ -330,6 +330,11 @@ fn atividade_do_simples_empurra_o_resto() {
     for (c, t) in [
         ("14", "Prestação de serviços - Anexo IV"),
         ("90", "Operações não tributadas"),
+        // Anexo VI v1.04.02: aspas curvas e meia-risca so' no 09
+        (
+            "09",
+            "Prestação de serviços - Sujeitos ao Fator \u{201C}R\u{201D} \u{2013} Anexo III ou V",
+        ),
         ("99", "99"),
     ] {
         let d = rtc_com(&[("</cServ>", &format!("<cAtvSN>{c}</cAtvSN></cServ>"))]);
@@ -951,6 +956,65 @@ fn imoveis_objeto_da_operacao() {
     let d = especial_com("990201", "", &[]);
     assert_eq!(d["objeto"]["imovel"]["visivel"], false);
     assert_eq!(d["leiaute"]["federal"], d["leiaute"]["municipal"]);
+}
+
+/// NT 008 v1.03, item 3.4.1, INFORMACOES COMPLEMENTARES do Especial: so' Inf. Cont.; NFS-e Subst.; Doc. Ref.;
+/// Doc. Tec.; Num. Ped.; Item Ped. (sem obra, evento, inscricao imobiliaria nem informacao da administracao
+/// municipal, que o Padrao do item 2.4.5 tem).
+#[test]
+fn complementares_do_especial_so_com_os_campos_da_secao_3() {
+    let extras: [(&str, &str); 3] = [
+        (
+            "</cServ>",
+            "</cServ><obra><cObra>OBRA-9</cObra></obra><atvEvento><idAtvEvt>EVT-5</idAtvEvt></atvEvento>",
+        ),
+        (
+            "<xPed>PED-9</xPed>",
+            "<idDocTec>TEC-2</idDocTec><docRef>REF-1</docRef><xPed>PED-9</xPed>",
+        ),
+        (
+            "</valores><IBSCBS><cLocalidadeIncid>",
+            "</valores><xOutInf>USO DA PREFEITURA 123</xOutInf><IBSCBS><cLocalidadeIncid>",
+        ),
+    ];
+    let texto = |d: &serde_json::Value| {
+        d["complementares"]["texto"]
+            .as_str()
+            .expect("texto")
+            .to_string()
+    };
+    let t = texto(&especial_com("990301", IMOVEL, &extras));
+    let mut pos = 0;
+    for x in [
+        "Inf. Cont.: Pagamento em 30 dias",
+        "Doc. Ref.: REF-1",
+        "Doc. Tec.: TEC-2",
+        "Núm. Ped.: PED-9",
+        "Item Ped.: 10, 20",
+    ] {
+        let i = t[pos..]
+            .find(x)
+            .unwrap_or_else(|| panic!("falta `{x}` em ordem: {t}"));
+        pos += i + x.len();
+    }
+    for x in [
+        "Inf. Obra",
+        "Cod. Evt.",
+        "Inf. A. T. Mun.",
+        "Insc. Imob.",
+        "Inf. Imóvel",
+    ] {
+        assert!(!t.contains(x), "`{x}` no Especial: {t}");
+    }
+    // o Padrao segue com eles
+    let p = texto(&rtc_com(&extras));
+    for x in [
+        "Inf. Obra - Cód. Obra: OBRA-9",
+        "Cod. Evt.: EVT-5",
+        "Inf. A. T. Mun.: USO DA PREFEITURA 123",
+    ] {
+        assert!(p.contains(x), "falta `{x}` no Padrao: {p}");
+    }
 }
 
 /// NT 008 v1.03, item 3.4.1, notas 5 e 6: ate' 5 unidades/cobrancas/descontos e 10 bens moveis, um por linha; acima
