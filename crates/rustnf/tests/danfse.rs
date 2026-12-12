@@ -165,6 +165,70 @@ fn nao_incidencia_reduz_o_bloco_municipal() {
     }
 }
 
+/// Leiaute nt009 (XSD prodrest 24/11, `TCInfDPS`): `indDest` e `dest` saem do `IBSCBS` e vao para o `infDPS`, depois do
+/// `toma`. NT 008 v1.03, item 2.3.2: `indDest` 0 (o destinatario e' o proprio tomador) = bloco so' com a frase; sem
+/// tomador a frase seria falsa e fica a do item 2.3.1.
+#[test]
+fn destinatario_nos_dois_leiautes() {
+    let producao = xml_do_caso("rtc_2027_completa");
+    let (i, f) = (
+        producao.find("<dest>").expect("dest no caso base"),
+        producao.find("</dest>").expect("fim do dest") + "</dest>".len(),
+    );
+    let dest = &producao[i..f];
+    assert!(
+        producao[..i].ends_with("<cIndOp>100301</cIndOp>"),
+        "caso base com o dest no IBSCBS (producao)"
+    );
+    let sem_dest = format!("{}{}", &producao[..i], &producao[f..]);
+    let nt009 = |ind: &str, com_dest: bool| {
+        sem_dest.replacen(
+            "</toma>",
+            &format!(
+                "</toma><indDest>{ind}</indDest>{}",
+                if com_dest { dest } else { "" }
+            ),
+            1,
+        )
+    };
+    let d = danfse::dados(&nt009("1", true), &Opcoes::default()).expect("nt009 indDest 1");
+    let p = &d["partes"]["destinatario"];
+    assert_eq!(p["visivel"], true, "nt009 indDest 1: {p}");
+    assert_eq!(p["nome"], "DESTINO FINAL LTDA");
+    assert_eq!(p["documento"], "55.666.777/0001-40");
+
+    let d = danfse::dados(&nt009("0", false), &Opcoes::default()).expect("nt009 indDest 0");
+    let p = &d["partes"]["destinatario"];
+    assert_eq!(p["visivel"], false);
+    assert_eq!(
+        p["mensagem"],
+        "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
+    );
+
+    let a = nt009("0", false).find("<toma>").expect("toma");
+    let b = nt009("0", false).find("</toma>").expect("fim do toma") + "</toma>".len();
+    let x = nt009("0", false);
+    let d = danfse::dados(&format!("{}{}", &x[..a], &x[b..]), &Opcoes::default())
+        .expect("nt009 sem tomador");
+    assert_eq!(
+        d["partes"]["destinatario"]["mensagem"],
+        "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
+    );
+
+    let d = danfse::dados(&producao, &Opcoes::default()).expect("producao");
+    assert_eq!(d["partes"]["destinatario"]["nome"], "DESTINO FINAL LTDA");
+    let x = sem_dest.replacen(
+        "<cIndOp>100301</cIndOp>",
+        "<cIndOp>100301</cIndOp><indDest>0</indDest>",
+        1,
+    );
+    let d = danfse::dados(&x, &Opcoes::default()).expect("producao indDest 0");
+    assert_eq!(
+        d["partes"]["destinatario"]["mensagem"],
+        "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
+    );
+}
+
 /// NT 009 v1.01, item 2.16: no leiaute novo CST e cClassTrib ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS`
 /// passa a opcional (XSD `TCRTCInfoTribIBSCBS`); no de producao ficam em `trib/gIBSCBS`. O DANFSe le os dois, com ou
 /// sem prefixo de namespace.

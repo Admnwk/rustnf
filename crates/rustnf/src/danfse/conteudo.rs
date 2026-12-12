@@ -263,9 +263,16 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
     } else {
         suprimida("TOMADOR / ADQUIRENTE", SEM_TOMADOR)
     };
-    let dest = el(dps, "IBSCBS/dest");
+    // nt009 (XSD prodrest 24/11, TCInfDPS): indDest e dest no infDPS; producao: no IBSCBS. NT 008 v1.03, item 2.3.2:
+    // indDest 0 = o destinatario e' o proprio tomador (sem tomador fica a frase do item 2.3.1).
+    let dest = el(dps, "dest").or_else(|| el(dps, "IBSCBS/dest"));
+    let ind_dest = primeiro(&[g(dps, "indDest"), g(dps, "IBSCBS/indDest")]);
     let destinatario = if dest.is_none() {
-        suprimida("DESTINATÁRIO DA OPERAÇÃO", SEM_DESTINATARIO)
+        if ind_dest.trim() == "0" && toma.is_some() {
+            suprimida("DESTINATÁRIO DA OPERAÇÃO", DEST_TOMADOR)
+        } else {
+            suprimida("DESTINATÁRIO DA OPERAÇÃO", SEM_DESTINATARIO)
+        }
     } else if toma.is_some()
         && ["CNPJ", "CPF", "NIF"]
             .iter()
