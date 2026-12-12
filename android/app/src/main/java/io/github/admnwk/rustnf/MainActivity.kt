@@ -236,7 +236,7 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
     Passo(
         1, stringResource(R.string.passo1_titulo),
         if (empresa != null && empresaPronta) {
-            stringResource(R.string.passo1_pronto, empresa.nome, empresa.cnpj)
+            stringResource(R.string.passo1_pronto, empresa.nome, Mascaras.documento(empresa.cnpj))
         } else {
             stringResource(R.string.passo1_falta)
         },

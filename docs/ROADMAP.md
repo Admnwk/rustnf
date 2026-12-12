@@ -234,6 +234,20 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       em HTTP (tabela "Clientes testados" no README); falta testar os aplicativos de desktop que trazem o cliente embutido;
     * autorização OAuth (item 3).
 
+**App do celular (Nota no Bolso)**, para quem emite pelo telefone, nesta ordem:
+
+* ~~município pelo nome, código de serviço por palavra e máscaras~~ **feito**: "Procurar o município pelo nome",
+  "Procurar o código pelo tipo de serviço", o nome da cidade e a descrição oficial embaixo do código, e máscara de CNPJ,
+  CPF, código e valor;
+* cancelar e substituir a nota pelo celular (hoje o app só emite, mostra a situação e envia o PDF e o XML);
+* controle do limite do MEI: o faturamento do ano, somado das notas do aparelho, contra o teto, com aviso perto dele;
+* "Repetir esta nota" e o cliente de todo mês, com lembrete;
+* o pacote do mês para o contador (XML e totais num ZIP), enviado pelo WhatsApp ou e-mail;
+* celular e computador com a mesma pasta de notas, sincronizada por uma pasta do próprio usuário (Drive, OneDrive), sem
+  servidor do projeto;
+* a nota descrita em texto livre ("corte de cabelo 50 reais para Ana"), interpretada no próprio aparelho, sempre com a
+  revisão antes de emitir.
+
 ## Fora da v1
 
 * Rotas municipais do ADN (distribuição de DF-e para o município) e a consulta de outro contribuinte, por procuração ou por
