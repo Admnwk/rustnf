@@ -239,10 +239,16 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 * ~~município pelo nome, código de serviço por palavra e máscaras~~ **feito**: "Procurar o município pelo nome",
   "Procurar o código pelo tipo de serviço", o nome da cidade e a descrição oficial embaixo do código, e máscara de CNPJ,
   CPF, código e valor;
-* cancelar e substituir a nota pelo celular (hoje o app só emite, mostra a situação e envia o PDF e o XML);
-* controle do limite do MEI: o faturamento do ano, somado das notas do aparelho, contra o teto, com aviso perto dele;
-* "Repetir esta nota" e o cliente de todo mês, com lembrete;
-* o pacote do mês para o contador (XML e totais num ZIP), enviado pelo WhatsApp ou e-mail;
+* ~~cancelar e substituir a nota pelo celular~~ **feito**: em Notas emitidas, "Cancelar a nota" (motivo e
+  justificativa; sem resposta da Receita, "Conferir o cancelamento") e "Corrigir", que emite a nota substituta com os
+  dados da antiga para editar e o motivo da substituição; a antiga sai das que valem quando a substituta é autorizada;
+  falta a prova com uma nota de verdade na produção restrita;
+* ~~controle do limite do MEI~~ **feito**: na tela inicial, o faturamento do ano (pela competência das notas que valem
+  neste aparelho) contra o teto da LC 123/2006, art. 18-A, com os valores da LC 238/2026 para 2027 e 2028, e o aviso
+  perto do teto e acima dele (até 20% e mais de 20%);
+* ~~"Repetir esta nota"~~ **feito** ("Nova nota com estes dados"); falta o cliente de todo mês, com lembrete;
+* ~~o pacote do mês para o contador~~ **feito**: em Notas emitidas, escolher o mês e enviar o ZIP (XML, eventos e
+  lista) pelo app que a pessoa quiser;
 * celular e computador com a mesma pasta de notas, sincronizada por uma pasta do próprio usuário (Drive, OneDrive), sem
   servidor do projeto;
 * a nota descrita em texto livre ("corte de cabelo 50 reais para Ana"), interpretada no próprio aparelho, sempre com a

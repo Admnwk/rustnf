@@ -21,6 +21,18 @@ Quem nao sabe os codigos procura pelo nome: "Procurar o municipio pelo nome" (se
 conferir. CNPJ, CPF, codigo do servico e valor ganham mascara enquanto se digita (`11.222.333/0001-81`, `14.01.01`,
 `1.234,50`); o que vai para a nota continua so' os digitos.
 
+Na nota que vale, em "Notas emitidas": "Corrigir" abre Emitir com os dados dela para editar e emite a nota que a
+substitui (com o motivo da substituicao; autorizada a nova, a antiga deixa de valer) e "Cancelar a nota" pede o motivo
+e a justificativa. Sem resposta da Receita ao cancelamento, "Conferir o cancelamento" pergunta a ela antes de pedir de
+novo. "Nova nota com estes dados" comeca uma nota nova igual a qualquer outra da lista.
+
+Para o MEI, a tela inicial mostra o faturamento do ano contra o teto (LC 123/2006, art. 18-A; R$ 81 mil em 2026,
+R$ 110 mil em 2027 e R$ 140 mil de 2028 em diante pela LC 238/2026), pela competencia das notas que valem neste
+aparelho, com aviso perto do teto e acima dele. O que foi faturado sem nota ou por outro emissor nao entra na soma.
+
+"Enviar o mes ao contador", em "Notas emitidas", monta um ZIP com os XML, os eventos e a lista das notas do mes (pela
+competencia) e o entrega ao app que a pessoa escolher.
+
 "Notas emitidas", na tela inicial, lista as notas do ambiente em uso. Tocar numa nota abre o resumo e as acoes:
 enviar o DANFSe em PDF (WhatsApp, e-mail...), ver o PDF e enviar o XML. O PDF sai na hora, da biblioteca (com a
 marca d'agua quando cancelada ou substituida); para o outro app vai uma copia com nome legivel em
