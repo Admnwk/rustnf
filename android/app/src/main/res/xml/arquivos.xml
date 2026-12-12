@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O que o FileProvider pode entregar a outro app: so' as copias em cache/compartilhar (PDF e XML de uma nota).
+     A pasta privada do app (certificado, configuracao, notas originais) fica fora. -->
+<paths>
+    <cache-path name="compartilhar" path="compartilhar/" />
+</paths>

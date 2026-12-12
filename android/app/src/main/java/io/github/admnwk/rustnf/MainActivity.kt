@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -68,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -79,6 +81,7 @@ import kotlinx.coroutines.withContext
 import uniffi.rustnf_ffi.Empresa
 import uniffi.rustnf_ffi.ErroMotor
 import uniffi.rustnf_ffi.Motor
+import uniffi.rustnf_ffi.NotaEmitida
 import uniffi.rustnf_ffi.PedidoServico
 import uniffi.rustnf_ffi.ResumoCertificado
 import uniffi.rustnf_ffi.cnpjValido
@@ -105,6 +108,7 @@ private enum class Tela(@get:StringRes val titulo: Int) {
     EMPRESA(R.string.passo1_titulo),
     CERTIFICADO(R.string.passo2_titulo),
     EMITIR(R.string.passo3_titulo),
+    NOTAS(R.string.notas_titulo),
 }
 
 /** A mensagem de uma falha do motor, ou o texto generico para o que nao veio dele. */
@@ -158,6 +162,7 @@ private fun App(motor: Motor, senhas: Senhas) {
                 Tela.EMPRESA -> TelaEmpresa(motor, voltar)
                 Tela.CERTIFICADO -> TelaCertificado(motor, senhas)
                 Tela.EMITIR -> TelaEmitir(motor, senhas)
+                Tela.NOTAS -> TelaNotas(motor)
             }
         }
     }
@@ -244,11 +249,45 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         temCertificado && temSenha, true,
     ) { ir(Tela.CERTIFICADO) }
     val podeEmitir = empresaPronta && temCertificado && temSenha
+    val pendente = remember(versaoEstado) { runCatching { motor.pendente() }.getOrNull() }
+    val quantasNotas = remember(versaoEstado) { runCatching { motor.notasEmitidas().size }.getOrDefault(0) }
+    if (pendente != null) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = podeEmitir) { ir(Tela.EMITIR) },
+        ) {
+            Text(stringResource(R.string.pendente_inicio), modifier = Modifier.padding(14.dp))
+        }
+    }
     Passo(
         3, stringResource(R.string.passo3_titulo),
         stringResource(if (podeEmitir) R.string.passo3_pronto else R.string.passo3_falta),
         false, podeEmitir,
     ) { ir(Tela.EMITIR) }
+    if (empresaPronta) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { ir(Tela.NOTAS) },
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.notas_titulo), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (quantasNotas == 0) {
+                            stringResource(R.string.notas_nenhuma)
+                        } else {
+                            pluralStringResource(R.plurals.notas_contagem, quantasNotas, quantasNotas)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            }
+        }
+    }
     Text(
         stringResource(R.string.versao, versao()),
         style = MaterialTheme.typography.labelSmall,
@@ -276,10 +315,12 @@ private fun Campo(
     ajuda: String? = null,
     numerico: Boolean = false,
     erro: Boolean = false,
+    habilitado: Boolean = true,
 ) {
     OutlinedTextField(
         value = valor,
         onValueChange = mudar,
+        enabled = habilitado,
         label = { Text(rotulo) },
         supportingText = ajuda?.let { { Text(it) } },
         isError = erro,
@@ -495,6 +536,9 @@ private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertifi
     }
 }
 
+/** Como terminou a ultima tentativa na tela Emitir: o texto e, se autorizada, a nota para ver e enviar. */
+private data class Desfecho(val texto: String, val ok: Boolean, val chave: String = "", val numero: String = "")
+
 @Composable
 private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     val contexto = LocalContext.current
@@ -506,8 +550,11 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     var valor by remember { mutableStateOf("") }
     var salvar by remember { mutableStateOf(true) }
     var ocupado by remember { mutableStateOf(false) }
-    var resultado by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var resultado by remember { mutableStateOf<Desfecho?>(null) }
     var confirmar by remember { mutableStateOf(false) }
+    var confirmarDesistir by remember { mutableStateOf(false) }
+    // a nota sem confirmacao da Receita: enquanto existir, o formulario fica congelado com os dados dela
+    var pendente by remember { mutableStateOf(runCatching { motor.pendente() }.getOrNull()) }
     // muda a cada gravacao ou exclusao de cadastro: os botoes "salvos" releem a contagem
     var versaoSalvos by remember { mutableIntStateOf(0) }
     var escolhendoCliente by remember { mutableStateOf(false) }
@@ -515,8 +562,85 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val temClientes = remember(versaoSalvos) { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
     val temServicos = remember(versaoSalvos) { runCatching { motor.servicos("").isNotEmpty() }.getOrDefault(false) }
+    val generico = stringResource(R.string.falha_generica)
+
+    // o formulario mostra o pedido congelado
+    androidx.compose.runtime.LaunchedEffect(pendente) {
+        pendente?.pedido?.let { p ->
+            documento = p.tomadorDocumento
+            nome = p.tomadorNome
+            codigo = p.codigoServico
+            descricao = p.descricao
+            valor = p.valor
+        }
+    }
+    val livre = pendente == null && !ocupado
+
+    /** Envia (nova ou de novo) e mostra o desfecho; a nota autorizada salva o cliente e o servico se pedido. */
+    fun enviar(pedido: PedidoServico, chamada: (String) -> uniffi.rustnf_ffi.Emissao) {
+        val s = senhas.ler()
+        if (s == null) {
+            resultado = Desfecho(contexto.getString(R.string.emitir_sem_senha), false)
+            return
+        }
+        ocupado = true
+        resultado = null
+        val guardar = salvar
+        escopo.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
+            // so' a nota autorizada salva: o cliente recusado pela Receita nao entra na lista
+            val avisoSalvar = if (r.isSuccess && guardar) {
+                withContext(Dispatchers.IO) { salvarDoPedido(motor, pedido, generico) }
+            } else {
+                null
+            }
+            resultado = r.fold(
+                { e ->
+                    Desfecho(
+                        buildString {
+                            append(contexto.getString(R.string.nota_autorizada))
+                            if (e.numero.isNotEmpty()) append("\n" + contexto.getString(R.string.nota_numero, e.numero))
+                            append("\n" + contexto.getString(R.string.nota_chave, e.chave))
+                            if (e.resumo.isNotBlank()) append("\n${e.resumo}")
+                            when {
+                                avisoSalvar == null -> {}
+                                avisoSalvar.isEmpty() -> append("\n\n" + contexto.getString(R.string.salvos_ok))
+                                else -> append("\n\n" + contexto.getString(R.string.salvos_falha, avisoSalvar))
+                            }
+                        },
+                        true, e.chave, e.numero,
+                    )
+                },
+                { Desfecho(mensagem(it, generico), false) },
+            )
+            pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
+            versaoSalvos++
+            ocupado = false
+        }
+    }
 
     Aviso(stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste), producao)
+    pendente?.let { p ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.pendente_titulo), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.pendente_texto, p.numeroDps.toString(), p.serie, p.motivo))
+                Button(
+                    enabled = !ocupado,
+                    onClick = { enviar(p.pedido) { s -> motor.reenviarPendente(s) } },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.pendente_tentar)) }
+                OutlinedButton(
+                    enabled = !ocupado,
+                    onClick = { confirmarDesistir = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.pendente_desistir)) }
+            }
+        }
+    }
     val docOk = when (documento.length) {
         0 -> true
         11 -> cpfValido(documento)
@@ -524,7 +648,7 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
         else -> false
     }
     Text(stringResource(R.string.tomador), style = MaterialTheme.typography.titleSmall)
-    if (temClientes) {
+    if (temClientes && livre) {
         OutlinedButton(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.escolher_cliente))
         }
@@ -532,23 +656,23 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     Campo(
         documento, { documento = it.filter(Char::isLetterOrDigit).uppercase().take(14) }, stringResource(R.string.cpf_cnpj),
         stringResource(if (!docOk) R.string.documento_invalido else R.string.documento_ajuda),
-        erro = !docOk,
+        erro = !docOk, habilitado = livre,
     )
-    Campo(nome, { nome = it.take(150) }, stringResource(R.string.nome_cliente))
+    Campo(nome, { nome = it.take(150) }, stringResource(R.string.nome_cliente), habilitado = livre)
     Text(stringResource(R.string.servico), style = MaterialTheme.typography.titleSmall)
-    if (temServicos) {
+    if (temServicos && livre) {
         OutlinedButton(onClick = { escolhendoServico = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.escolher_servico))
         }
     }
     Campo(
         codigo, { codigo = it.filter(Char::isDigit).take(6) }, stringResource(R.string.codigo_servico),
-        stringResource(R.string.codigo_servico_ajuda), numerico = true,
+        stringResource(R.string.codigo_servico_ajuda), numerico = true, habilitado = livre,
     )
-    Campo(descricao, { descricao = it.take(2000) }, stringResource(R.string.descricao_servico))
+    Campo(descricao, { descricao = it.take(2000) }, stringResource(R.string.descricao_servico), habilitado = livre)
     Campo(
         valor, { valor = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(15) }, stringResource(R.string.valor),
-        stringResource(R.string.valor_ajuda), numerico = true,
+        stringResource(R.string.valor_ajuda), numerico = true, habilitado = livre,
     )
     Row(
         Modifier
@@ -561,11 +685,13 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     }
     val pronto = docOk && (documento.isEmpty() || nome.isNotBlank()) && codigo.length == 6 &&
         descricao.isNotBlank() && valor.isNotBlank()
-    Button(
-        enabled = pronto && !ocupado,
-        onClick = { confirmar = true },
-        modifier = Modifier.fillMaxWidth(),
-    ) { Text(stringResource(R.string.emitir)) }
+    if (pendente == null) {
+        Button(
+            enabled = pronto && !ocupado,
+            onClick = { confirmar = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.emitir)) }
+    }
     if (confirmar) {
         AlertDialog(
             onDismissRequest = { confirmar = false },
@@ -577,45 +703,34 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmar = false
-                    val s = senhas.ler()
-                    if (s == null) {
-                        resultado = contexto.getString(R.string.emitir_sem_senha) to false
-                        return@TextButton
-                    }
-                    ocupado = true
-                    resultado = null
                     val pedido = PedidoServico(documento, nome, codigo, descricao, valor)
-                    val guardar = salvar
-                    escopo.launch {
-                        val r = withContext(Dispatchers.IO) { runCatching { motor.emitir(s, pedido) } }
-                        // so' a nota autorizada salva: o cliente recusado pela Receita nao entra na lista
-                        val avisoSalvar = if (r.isSuccess && guardar) {
-                            withContext(Dispatchers.IO) { salvarDoPedido(motor, pedido, contexto.getString(R.string.falha_generica)) }
-                        } else {
-                            null
-                        }
-                        resultado = r.fold(
-                            { e ->
-                                buildString {
-                                    append(contexto.getString(R.string.nota_autorizada))
-                                    if (e.numero.isNotEmpty()) append("\n" + contexto.getString(R.string.nota_numero, e.numero))
-                                    append("\n" + contexto.getString(R.string.nota_chave, e.chave))
-                                    if (e.resumo.isNotBlank()) append("\n${e.resumo}")
-                                    when {
-                                        avisoSalvar == null -> {}
-                                        avisoSalvar.isEmpty() -> append("\n\n" + contexto.getString(R.string.salvos_ok))
-                                        else -> append("\n\n" + contexto.getString(R.string.salvos_falha, avisoSalvar))
-                                    }
-                                } to true
-                            },
-                            { mensagem(it, contexto.getString(R.string.falha_generica)) to false },
-                        )
-                        versaoSalvos++
-                        ocupado = false
-                    }
+                    enviar(pedido) { s -> motor.emitir(s, pedido) }
                 }) { Text(stringResource(R.string.emitir)) }
             },
             dismissButton = { TextButton(onClick = { confirmar = false }) { Text(stringResource(R.string.revisar)) } },
+        )
+    }
+    if (confirmarDesistir) {
+        val p = pendente
+        AlertDialog(
+            onDismissRequest = { confirmarDesistir = false },
+            title = { Text(stringResource(R.string.pendente_desistir_titulo)) },
+            text = {
+                Text(stringResource(R.string.pendente_desistir_texto, p?.numeroDps?.toString() ?: "", p?.serie ?: ""))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmarDesistir = false
+                    // a mensagem da tentativa abandonada sai junto
+                    resultado = null
+                    runCatching { motor.desistirPendente() }
+                        .onFailure { resultado = Desfecho(mensagem(it, generico), false) }
+                    pendente = runCatching { motor.pendente() }.getOrNull()
+                }) { Text(stringResource(R.string.pendente_desistir_sim)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmarDesistir = false }) { Text(stringResource(R.string.pendente_desistir_nao)) }
+            },
         )
     }
     if (escolhendoCliente) {
@@ -663,7 +778,169 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
             Text(stringResource(R.string.emitir_enviando))
         }
     }
-    resultado?.let { (texto, ok) -> Aviso(texto, !ok) }
+    resultado?.let { d ->
+        Aviso(d.texto, !d.ok)
+        if (d.ok && d.chave.isNotEmpty()) AcoesDaNota(motor, d.chave, d.numero)
+    }
+}
+
+/** A lista das notas emitidas neste aparelho, no ambiente configurado: tocar abre o PDF e o envio. */
+@Composable
+private fun TelaNotas(motor: Motor) {
+    var notas by remember { mutableStateOf<List<NotaEmitida>?>(null) }
+    var falha by remember { mutableStateOf<String?>(null) }
+    var aberta by remember { mutableStateOf<NotaEmitida?>(null) }
+    val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
+    val generico = stringResource(R.string.falha_generica)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { runCatching { motor.notasEmitidas() } }
+            .onSuccess { notas = it }
+            .onFailure { falha = mensagem(it, generico) }
+    }
+    Text(
+        stringResource(if (producao) R.string.notas_explicacao_producao else R.string.notas_explicacao_teste),
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    falha?.let { Aviso(it, true) }
+    val lista = notas
+    when {
+        lista == null && falha == null -> CircularProgressIndicator()
+        lista.isNullOrEmpty() -> if (falha == null) Text(stringResource(R.string.notas_nenhuma))
+        else -> {
+            Text(
+                stringResource(R.string.notas_toque),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            lista.forEach { n -> LinhaDaNota(n) { aberta = n } }
+        }
+    }
+    aberta?.let { n ->
+        AlertDialog(
+            onDismissRequest = { aberta = null },
+            title = { Text(stringResource(R.string.nota_dialogo_titulo, n.numero)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.nota_dialogo_texto, dataParaTela(n.data), clienteParaTela(n), n.valor))
+                    if (n.situacao != "autorizada") {
+                        Text(
+                            stringResource(R.string.nota_situacao, n.situacao),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.nota_chave, n.chave),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AcoesDaNota(motor, n.chave, n.numero)
+                }
+            },
+            confirmButton = { TextButton(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
+        )
+    }
+}
+
+@Composable
+private fun LinhaDaNota(n: NotaEmitida, abrir: () -> Unit) {
+    val cores = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = abrir),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    stringResource(R.string.nota_linha_titulo, n.numero, dataParaTela(n.data)),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(clienteParaTela(n), style = MaterialTheme.typography.bodyMedium)
+                if (n.situacao != "autorizada") {
+                    Text(
+                        stringResource(R.string.nota_situacao, n.situacao),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cores.error,
+                    )
+                }
+            }
+            Text(stringResource(R.string.nota_valor, n.valor), style = MaterialTheme.typography.titleSmall)
+        }
+    }
+}
+
+/** Ver o PDF, enviar o PDF e enviar o XML de uma nota. O PDF e' gerado na hora (marca d'agua se cancelada). */
+@Composable
+private fun AcoesDaNota(motor: Motor, chave: String, numero: String) {
+    val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    var ocupado by remember { mutableStateOf(false) }
+    var falha by remember { mutableStateOf<String?>(null) }
+    val generico = stringResource(R.string.falha_generica)
+
+    /** Prepara o arquivo fora da linha da tela e entrega a `usar`. */
+    fun comArquivo(pdf: Boolean, usar: (android.net.Uri) -> Unit) {
+        ocupado = true
+        falha = null
+        escopo.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val caminho = if (pdf) motor.danfse(chave) else motor.xmlDaNota(chave)
+                    Arquivos.preparar(contexto, caminho, Arquivos.nome(numero, chave, if (pdf) "pdf" else "xml"))
+                }
+            }
+            ocupado = false
+            r.onSuccess(usar).onFailure { falha = mensagem(it, generico) }
+        }
+    }
+
+    fun compartilhar(uri: android.net.Uri, tipo: String) = Arquivos.compartilhar(
+        contexto, uri, tipo,
+        contexto.getString(R.string.nota_compartilhar_assunto, numero),
+        contexto.getString(R.string.nota_compartilhar_texto, numero, chave),
+        contexto.getString(R.string.nota_compartilhar_titulo),
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            enabled = !ocupado,
+            onClick = { comArquivo(true) { compartilhar(it, "application/pdf") } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.nota_compartilhar_pdf)) }
+        OutlinedButton(
+            enabled = !ocupado,
+            onClick = {
+                comArquivo(true) {
+                    if (!Arquivos.abrirPdf(contexto, it)) falha = contexto.getString(R.string.nota_sem_visualizador)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.nota_ver_pdf)) }
+        OutlinedButton(
+            enabled = !ocupado,
+            onClick = { comArquivo(false) { compartilhar(it, "text/xml") } },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.nota_compartilhar_xml)) }
+        if (ocupado) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(24.dp))
+                Text(stringResource(R.string.nota_preparando))
+            }
+        }
+        falha?.let { Aviso(it, true) }
+    }
+}
+
+/** `AAAA-MM-DD` -> `DD/MM/AAAA`; outro formato volta como veio. */
+private fun dataParaTela(d: String): String =
+    if (d.length == 10 && d[4] == '-' && d[7] == '-') "${d.substring(8)}/${d.substring(5, 7)}/${d.substring(0, 4)}" else d
+
+/** O nome do cliente da nota, ou o documento mascarado, ou "cliente nao identificado". */
+@Composable
+private fun clienteParaTela(n: NotaEmitida): String = when {
+    n.tomadorNome.isNotBlank() -> n.tomadorNome
+    n.tomadorDocumento.isNotEmpty() -> documentoParaTela(n.tomadorDocumento)
+    else -> stringResource(R.string.cliente_nao_identificado)
 }
 
 /**

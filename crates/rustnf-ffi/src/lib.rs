@@ -8,6 +8,11 @@
 //! aparelho: nao ha servidor nem pareamento. Tudo fica na pasta privada do app ([`Motor::novo`]):
 //! a configuracao (`rustnf.toml`), o certificado (`certificado.pfx`) e as notas (`notas/`).
 //!
+//! Nota sem confirmacao: quando a Sefin nao responde, o pedido fica CONGELADO em `pendente.json`, na pasta de notas
+//! do ambiente (mesmo numero de DPS, mesma data e hora de emissao, mesmos dados). Enquanto ele existir, so' se sai
+//! dele tentando de novo ([`Motor::reenviar_pendente`]) ou desistindo ([`Motor::desistir_pendente`]); outra nota
+//! nao e' emitida. O reenvio do mesmo pedido nao duplica: se a primeira tentativa chegou, a Sefin devolve a nota.
+//!
 //! A senha do certificado nao fica aqui: o app a guarda cifrada pelo Android Keystore e a entrega
 //! a cada chamada que precisa dela.
 
@@ -16,10 +21,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::{self, Certificado};
+use rustnf::nfse::base::agora_com_folga;
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Servico};
 use rustnf_app::config::{Config, Emitente};
-use rustnf_app::notas::Notas;
+use rustnf_app::emissao::Emissor;
+use rustnf_app::notas::{Notas, Registro};
 use rustnf_app::pedido::Emitida;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
@@ -29,6 +36,8 @@ uniffi::setup_scaffolding!();
 const ARQUIVO_CONFIG: &str = "rustnf.toml";
 const ARQUIVO_PFX: &str = "certificado.pfx";
 const PASTA_NOTAS: &str = "notas";
+/// O pedido congelado da nota que ficou sem confirmacao, dentro da pasta de notas do ambiente.
+const ARQUIVO_PENDENTE: &str = "pendente.json";
 
 /// Versao do rustnf compilada no app.
 #[uniffi::export]
@@ -183,6 +192,42 @@ pub struct ServicoSalvo {
     pub valor: String,
 }
 
+/// Uma nota da pasta, para a lista de notas emitidas.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NotaEmitida {
+    /// Chave de acesso, 50 posicoes.
+    pub chave: String,
+    /// Numero da NFS-e.
+    pub numero: String,
+    /// Serie da DPS.
+    pub serie: String,
+    /// Numero da DPS.
+    pub numero_dps: String,
+    /// Dia da emissao, `AAAA-MM-DD`.
+    pub data: String,
+    /// Valor do servico para a tela (`1.234,50`).
+    pub valor: String,
+    /// `autorizada`, `cancelada`, `substituida` ou `em analise fiscal`.
+    pub situacao: String,
+    /// CPF ou CNPJ do tomador, sem mascara (vazio = nao identificado).
+    pub tomador_documento: String,
+    pub tomador_nome: String,
+}
+
+/// A nota que ficou sem confirmacao da Sefin: o pedido congelado.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct NotaPendente {
+    /// Os dados do formulario, como foram enviados.
+    pub pedido: PedidoServico,
+    pub serie: String,
+    /// O numero da DPS, o mesmo em cada reenvio.
+    pub numero_dps: u64,
+    /// Data e hora de emissao (`dhEmi`), a mesma em cada reenvio.
+    pub emissao: String,
+    /// O que aconteceu na ultima tentativa.
+    pub motivo: String,
+}
+
 /// O motor do app: tudo dentro de uma pasta privada.
 #[derive(uniffi::Object)]
 pub struct Motor {
@@ -249,6 +294,169 @@ impl Motor {
             2
         }
     }
+
+    fn config_para_emitir(&self) -> Result<Config, ErroMotor> {
+        let config = self.config()?;
+        if config.emitente.cnpj.is_empty() && config.emitente.cpf.is_empty() {
+            return Err(falha("preencha os dados da empresa antes de emitir"));
+        }
+        Ok(config)
+    }
+
+    fn emissor(&self, senha: String, config: &Config) -> Result<Arc<dyn Emissor>, ErroMotor> {
+        rustnf_app::certificado::emissor(
+            &self.caminho_pfx(),
+            &Segredo::novo(senha),
+            Self::ambiente(config),
+            config.sefin.algoritmo(),
+            Duration::from_secs(config.sefin.tempo_limite_s),
+            &config.sefin.leiaute,
+            Some(&self.pasta_notas(config)),
+        )
+        .map_err(falha)
+    }
+
+    fn caminho_pendente(&self, config: &Config) -> PathBuf {
+        self.pasta_notas(config).join(ARQUIVO_PENDENTE)
+    }
+
+    /// O pedido congelado, o formulario e o motivo; `None` sem nota pendente.
+    fn ler_pendente(
+        &self,
+        config: &Config,
+    ) -> Result<Option<(Value, PedidoServico, String)>, ErroMotor> {
+        let texto = match std::fs::read_to_string(self.caminho_pendente(config)) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(falha("nao foi possivel ler a nota pendente")),
+        };
+        let ilegivel =
+            || falha("a nota pendente esta ilegivel: desista dela e confira as notas na Sefin");
+        let v: Value = serde_json::from_str(&texto).map_err(|_| ilegivel())?;
+        let congelado = v
+            .get("pedido")
+            .filter(|p| p.is_object())
+            .ok_or_else(ilegivel)?;
+        let campo = |nome: &str| {
+            v["formulario"][nome]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(ilegivel)
+        };
+        let pedido = PedidoServico {
+            tomador_documento: campo("tomador_documento")?,
+            tomador_nome: campo("tomador_nome")?,
+            codigo_servico: campo("codigo_servico")?,
+            descricao: campo("descricao")?,
+            valor: campo("valor")?,
+        };
+        let motivo = v["motivo"].as_str().unwrap_or_default().to_owned();
+        Ok(Some((congelado.clone(), pedido, motivo)))
+    }
+
+    fn gravar_pendente(
+        &self,
+        config: &Config,
+        congelado: &Value,
+        pedido: &PedidoServico,
+        motivo: &str,
+    ) -> Result<(), ErroMotor> {
+        let v = serde_json::json!({
+            "versao": 1,
+            "pedido": congelado,
+            "formulario": {
+                "tomador_documento": pedido.tomador_documento,
+                "tomador_nome": pedido.tomador_nome,
+                "codigo_servico": pedido.codigo_servico,
+                "descricao": pedido.descricao,
+                "valor": pedido.valor,
+            },
+            "motivo": motivo,
+        });
+        let texto = serde_json::to_string_pretty(&v).unwrap_or_default();
+        escrever_atomico(
+            &self.caminho_pendente(config),
+            texto.as_bytes(),
+            "a nota pendente",
+        )
+    }
+
+    fn apagar_pendente(&self, config: &Config) -> Result<(), ErroMotor> {
+        match std::fs::remove_file(self.caminho_pendente(config)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(falha("nao foi possivel apagar a nota pendente")),
+        }
+    }
+
+    fn recusar_se_pendente(&self, config: &Config) -> Result<(), ErroMotor> {
+        if self.ler_pendente(config)?.is_some() {
+            return Err(falha(
+                "ha uma nota sem confirmacao da Sefin: tente de novo ou desista dela antes de emitir outra",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Congela o pedido (proximo numero da serie, `dhEmi` de agora com a folga do relogio) e envia.
+    fn emitir_com(
+        &self,
+        emissor: &dyn Emissor,
+        config: &Config,
+        pedido: &PedidoServico,
+    ) -> Result<Emissao, ErroMotor> {
+        let notas = self.notas(config)?;
+        let serie = serie_ou_padrao(&config.emitente.serie);
+        let numero = notas.proximo_numero(&serie).map_err(falha)?;
+        let mut congelado = montar_pedido(pedido);
+        congelado["serie"] = Value::from(serie);
+        congelado["numero"] = Value::from(numero);
+        congelado["emissao"] = Value::from(agora_com_folga(config.sefin.folga_relogio_s));
+        self.enviar(emissor, config, &notas, congelado, pedido)
+    }
+
+    fn reenviar_com(&self, emissor: &dyn Emissor, config: &Config) -> Result<Emissao, ErroMotor> {
+        let (congelado, pedido, _) = self
+            .ler_pendente(config)?
+            .ok_or_else(|| falha("nao ha nota pendente"))?;
+        let notas = self.notas(config)?;
+        self.enviar(emissor, config, &notas, congelado, &pedido)
+    }
+
+    /// Envia o pedido congelado. Sem resposta da Sefin: grava (ou mantem) a pendente. Autorizada ou rejeitada: a
+    /// pendente sai (a rejeitada nao gasta o numero). Recusa antes de enviar: nada muda.
+    fn enviar(
+        &self,
+        emissor: &dyn Emissor,
+        config: &Config,
+        notas: &Notas,
+        congelado: Value,
+        pedido: &PedidoServico,
+    ) -> Result<Emissao, ErroMotor> {
+        let emitida = Self::runtime()?
+            .block_on(rustnf_app::pedido::emitir_pedido_completo(
+                emissor,
+                congelado.clone(),
+                &config.emitente,
+                config.sefin.folga_relogio_s,
+                Some(notas),
+            ))
+            .map_err(falha)?;
+        let r = &emitida.resultado;
+        match r.status {
+            Status::Autorizada | Status::Rejeitada => self.apagar_pendente(config)?,
+            _ if sem_resposta(r) => {
+                self.gravar_pendente(config, &congelado, pedido, &r.frase)?;
+                let texto = emissao_de(&emitida)
+                    .err()
+                    .map(|e| e.to_string())
+                    .unwrap_or_default();
+                return Err(falha(format!("{texto}\n\n{AVISO_PENDENTE}")));
+            }
+            _ => {}
+        }
+        emissao_de(&emitida)
+    }
 }
 
 fn documento_da_empresa(config: &Config) -> Option<&str> {
@@ -257,12 +465,11 @@ fn documento_da_empresa(config: &Config) -> Option<&str> {
     (!d.is_empty()).then_some(d.as_str())
 }
 
-fn escrever_atomico(destino: &Path, bytes: &[u8]) -> Result<(), ErroMotor> {
+fn escrever_atomico(destino: &Path, bytes: &[u8], o_que: &str) -> Result<(), ErroMotor> {
     let temporario = destino.with_extension("novo");
-    std::fs::write(&temporario, bytes)
-        .map_err(|_| falha("nao foi possivel gravar o certificado"))?;
-    std::fs::rename(&temporario, destino)
-        .map_err(|_| falha("nao foi possivel gravar o certificado"))
+    let erro = || falha(format!("nao foi possivel gravar {o_que}"));
+    std::fs::write(&temporario, bytes).map_err(|_| erro())?;
+    std::fs::rename(&temporario, destino).map_err(|_| erro())
 }
 
 #[uniffi::export]
@@ -355,7 +562,7 @@ impl Motor {
         let resumo = ResumoCertificado::de(&certificado, documento_da_empresa(&config));
         std::fs::create_dir_all(&self.pasta)
             .map_err(|_| falha("nao foi possivel criar a pasta do app"))?;
-        escrever_atomico(&self.caminho_pfx(), &pfx)?;
+        escrever_atomico(&self.caminho_pfx(), &pfx, "o certificado")?;
         Ok(resumo)
     }
 
@@ -399,34 +606,75 @@ impl Motor {
         }
     }
 
-    /// Emite a NFS-e do servico, com a numeracao da pasta de notas.
+    /// Emite a NFS-e do servico, com a numeracao da pasta de notas. Sem resposta da Sefin, o pedido fica congelado
+    /// como [`NotaPendente`] e a falha diz o que fazer.
     pub fn emitir(&self, senha: String, pedido: PedidoServico) -> Result<Emissao, ErroMotor> {
+        let config = self.config_para_emitir()?;
+        self.recusar_se_pendente(&config)?;
+        let emissor = self.emissor(senha, &config)?;
+        self.emitir_com(emissor.as_ref(), &config, &pedido)
+    }
+
+    /// As notas emitidas neste aparelho, no ambiente configurado, da mais recente para a mais antiga.
+    pub fn notas_emitidas(&self) -> Result<Vec<NotaEmitida>, ErroMotor> {
         let config = self.config()?;
-        if config.emitente.cnpj.is_empty() && config.emitente.cpf.is_empty() {
-            return Err(falha("preencha os dados da empresa antes de emitir"));
-        }
-        let emissor = rustnf_app::certificado::emissor(
-            &self.caminho_pfx(),
-            &Segredo::novo(senha),
-            Self::ambiente(&config),
-            config.sefin.algoritmo(),
-            Duration::from_secs(config.sefin.tempo_limite_s),
-            &config.sefin.leiaute,
-            Some(&self.pasta_notas(&config)),
+        let lista = self.notas(&config)?.listar().map_err(falha)?;
+        Ok(lista.iter().map(nota_emitida).collect())
+    }
+
+    /// Gera o DANFSe (PDF) da nota, guarda ao lado do XML dela e devolve o caminho do arquivo. Nota cancelada ou
+    /// substituida sai com a marca d'agua.
+    pub fn danfse(&self, chave: String) -> Result<String, ErroMotor> {
+        let config = self.config()?;
+        let notas = self.notas(&config)?;
+        let registro = notas
+            .listar()
+            .map_err(falha)?
+            .into_iter()
+            .find(|r| r.chave == chave)
+            .ok_or_else(|| falha("nota nao encontrada neste aparelho"))?;
+        let xml = notas.ler_xml(&chave).map_err(falha)?;
+        let pdf = rustnf_app::nucleo::gerar_danfse(
+            &xml,
+            registro.situacao.para_danfse(),
+            config.danfse.canhoto,
         )
         .map_err(falha)?;
-        let notas = self.notas(&config)?;
-        let json = montar_pedido(&pedido);
-        let emitida = Self::runtime()?
-            .block_on(rustnf_app::pedido::emitir_pedido_completo(
-                emissor.as_ref(),
-                json,
-                &config.emitente,
-                config.sefin.folga_relogio_s,
-                Some(&notas),
-            ))
+        let caminho = notas.guardar_danfse(&chave, &pdf).map_err(falha)?;
+        Ok(caminho.to_string_lossy().into_owned())
+    }
+
+    /// O caminho do XML guardado da nota (o arquivo que o contador pede).
+    pub fn xml_da_nota(&self, chave: String) -> Result<String, ErroMotor> {
+        let config = self.config()?;
+        let caminho = self
+            .notas(&config)?
+            .caminho_do_xml_guardado(&chave)
             .map_err(falha)?;
-        emissao_de(&emitida)
+        Ok(caminho.to_string_lossy().into_owned())
+    }
+
+    /// A nota que ficou sem confirmacao da Sefin no ambiente configurado, se houver.
+    pub fn pendente(&self) -> Result<Option<NotaPendente>, ErroMotor> {
+        let config = self.config()?;
+        Ok(self
+            .ler_pendente(&config)?
+            .map(|(congelado, pedido, motivo)| nota_pendente(&congelado, pedido, motivo)))
+    }
+
+    /// Tenta de novo a nota sem confirmacao: o MESMO pedido (mesmo numero de DPS, mesma data e hora). Se a primeira
+    /// tentativa tiver chegado a Sefin, a nota volta como autorizada, sem duplicar.
+    pub fn reenviar_pendente(&self, senha: String) -> Result<Emissao, ErroMotor> {
+        let config = self.config_para_emitir()?;
+        let emissor = self.emissor(senha, &config)?;
+        self.reenviar_com(emissor.as_ref(), &config)
+    }
+
+    /// Desiste da nota sem confirmacao. O numero da DPS nao avanca: a proxima nota usa o mesmo, e se a anterior
+    /// existir na Sefin e' ela que volta (com o aviso do que difere).
+    pub fn desistir_pendente(&self) -> Result<(), ErroMotor> {
+        let config = self.config()?;
+        self.apagar_pendente(&config)
     }
 
     /// Os clientes salvos, em ordem de nome. `busca` filtra pelo nome (sem acento nem maiusculas) ou pelo documento.
@@ -559,6 +807,73 @@ fn servico_salvo(s: Servico) -> ServicoSalvo {
         codigo_servico: s.ctribnac,
         valor: s.valor.replace('.', ","),
     }
+}
+
+/// O que a tela acrescenta quando a nota fica sem confirmacao.
+const AVISO_PENDENTE: &str =
+    "A nota PODE ter sido emitida. Ela ficou guardada como pendente: use Tentar de novo \
+     (o mesmo pedido, sem duplicar) antes de emitir outra.";
+
+/// A Sefin nao respondeu (ou nao confirmou): a nota PODE ter sido emitida. Recusa local (nada saiu: sem HTTP e sem
+/// detalhe) nao conta.
+fn sem_resposta(r: &Resultado) -> bool {
+    match r.status {
+        Status::Pendente | Status::Indisponivel | Status::NaoEncontrada => true,
+        Status::Erro => !(r.http == 0 && r.detalhe.is_empty()),
+        _ => false,
+    }
+}
+
+fn nota_pendente(congelado: &Value, pedido: PedidoServico, motivo: String) -> NotaPendente {
+    let texto = |campo: &str| match &congelado[campo] {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => String::new(),
+    };
+    NotaPendente {
+        pedido,
+        serie: texto("serie"),
+        numero_dps: texto("numero").parse().unwrap_or_default(),
+        emissao: texto("emissao"),
+        motivo,
+    }
+}
+
+fn nota_emitida(r: &Registro) -> NotaEmitida {
+    NotaEmitida {
+        chave: r.chave.clone(),
+        numero: r.numero.clone(),
+        serie: r.serie.clone(),
+        numero_dps: r.numero_dps.clone(),
+        data: r.emissao.chars().take(10).collect(),
+        valor: valor_para_tela(&r.valor_servico),
+        situacao: r.situacao.texto().to_owned(),
+        tomador_documento: r.tomador_documento.clone(),
+        tomador_nome: r.tomador_nome.clone(),
+    }
+}
+
+/// `1234.5` -> `1.234,50`. O que nao for numero volta como veio.
+fn valor_para_tela(valor: &str) -> String {
+    let v = valor.trim();
+    let (inteiro, fracao) = v.split_once('.').unwrap_or((v, ""));
+    if inteiro.is_empty()
+        || fracao.len() > 2
+        || !inteiro.bytes().all(|b| b.is_ascii_digit())
+        || !fracao.bytes().all(|b| b.is_ascii_digit())
+    {
+        return v.to_owned();
+    }
+    let inteiro = inteiro.trim_start_matches('0');
+    let inteiro = if inteiro.is_empty() { "0" } else { inteiro };
+    let mut agrupado = String::new();
+    for (i, c) in inteiro.chars().enumerate() {
+        if i > 0 && (inteiro.len() - i) % 3 == 0 {
+            agrupado.push('.');
+        }
+        agrupado.push(c);
+    }
+    format!("{agrupado},{fracao:0<2}")
 }
 
 fn clientes_chaves(
@@ -922,6 +1237,248 @@ mod testes {
         assert_eq!(motor.servicos("CONDICIONADO".into()).unwrap().len(), 1);
         motor.apagar_servico(s.codigo).unwrap();
         assert_eq!(motor.servicos(String::new()).unwrap().len(), 1);
+    }
+
+    const NFSE_BASE: &str = include_str!("../../rustnf-cli/exemplos/nfse.xml");
+
+    /// A NFS-e de exemplo com uma chave de digito verificador certo (a do exemplo nao tem).
+    fn nfse_valida() -> String {
+        let chave = rustnf::chave_dfe::montar_nfse(
+            1_400_159,
+            "11222333000181",
+            22,
+            "2609",
+            Some(97_579_757),
+            2,
+        )
+        .unwrap();
+        NFSE_BASE.replace("14001591299999999999999000000000000022097579757684", &chave)
+    }
+
+    /// O que o emissor falso recebeu de cada DPS: serie, numero, `dhEmi` e competencia.
+    type Recebida = (String, String, Option<String>, Option<String>);
+
+    /// Responde, em ordem, os status da fila (sem rede) e anota cada DPS recebida.
+    struct Falso {
+        fila: std::sync::Mutex<Vec<(Status, u16, &'static str)>>,
+        recebidas: std::sync::Mutex<Vec<Recebida>>,
+    }
+
+    impl Falso {
+        fn novo(fila: &[(Status, u16, &'static str)]) -> Self {
+            Self {
+                fila: std::sync::Mutex::new(fila.iter().rev().copied().collect()),
+                recebidas: std::sync::Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Emissor for Falso {
+        fn ambiente(&self) -> u8 {
+            2
+        }
+
+        async fn emitir(&self, dps: &rustnf::nfse::Dps) -> Resultado {
+            self.recebidas.lock().unwrap().push((
+                dps.serie.as_str().to_owned(),
+                dps.numero.as_str().to_owned(),
+                dps.emissao.clone(),
+                dps.competencia.clone(),
+            ));
+            let (status, http, detalhe) = self.fila.lock().unwrap().pop().expect("fila vazia");
+            let autorizada = status == Status::Autorizada;
+            let xml = nfse_valida();
+            let nfse = rustnf::nfse::leitura::ler_nfse(&xml).unwrap();
+            Resultado {
+                status,
+                frase: format!("resposta de teste {status:?}"),
+                chave: if autorizada {
+                    nfse.chave.clone()
+                } else {
+                    String::new()
+                },
+                id_dps: String::new(),
+                nfse: autorizada.then_some(nfse),
+                xml_assinado: String::new(),
+                xml_retorno: if autorizada { xml } else { String::new() },
+                erros: Vec::new(),
+                alertas: Vec::new(),
+                http,
+                recuperada: false,
+                corpo: None,
+                detalhe: detalhe.to_owned(),
+            }
+        }
+
+        async fn consultar(&self, _chave: &str) -> Resultado {
+            unreachable!("os testes nao consultam")
+        }
+
+        async fn cancelar(&self, _chave: &str, _motivo: &str, _justificativa: &str) -> Resultado {
+            unreachable!("os testes nao cancelam")
+        }
+
+        async fn cancelada(&self, _chave: &str) -> Resultado {
+            unreachable!("os testes nao conferem cancelamento")
+        }
+
+        async fn consultar_dps(&self, _id_dps: &str, _com_nota: bool) -> Resultado {
+            unreachable!("os testes nao consultam a DPS")
+        }
+
+        async fn consultar_evento(&self, _chave: &str, _tipo: &str, _sequencia: u32) -> Resultado {
+            unreachable!("os testes nao consultam evento")
+        }
+
+        async fn registrar_evento(
+            &self,
+            _tipo: &str,
+            _chave: &str,
+            _motivo: &str,
+            _justificativa: &str,
+        ) -> Resultado {
+            unreachable!("os testes nao registram evento")
+        }
+    }
+
+    fn com_empresa(nome: &str) -> (Pasta, Arc<Motor>, Config) {
+        let pasta = Pasta::nova(nome);
+        let motor = Motor::novo(pasta.texto());
+        motor
+            .salvar_empresa(Empresa {
+                cnpj: "11222333000181".into(),
+                nome: "EMPRESA TESTE".into(),
+                inscricao_municipal: String::new(),
+                municipio: "3550308".into(),
+                op_simples: 2,
+                producao: false,
+                serie: String::new(),
+                proximo_numero: 1,
+            })
+            .unwrap();
+        let config = motor.config().unwrap();
+        (pasta, motor, config)
+    }
+
+    fn servico() -> PedidoServico {
+        PedidoServico {
+            tomador_documento: String::new(),
+            tomador_nome: String::new(),
+            codigo_servico: "140101".into(),
+            descricao: "Revisao".into(),
+            valor: "10,00".into(),
+        }
+    }
+
+    #[test]
+    fn sem_resposta_congela_e_o_reenvio_usa_o_mesmo_pedido() {
+        let (_p, motor, config) = com_empresa("pendente");
+        let falso = Falso::novo(&[
+            (Status::Pendente, 0, "tempo esgotado"),
+            (Status::Indisponivel, 503, "E1217"),
+            (Status::Autorizada, 200, ""),
+        ]);
+        let erro = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        assert!(erro.to_string().contains("Tentar de novo"), "{erro}");
+        let p = motor.pendente().unwrap().expect("a nota ficou pendente");
+        assert_eq!((p.serie.as_str(), p.numero_dps), ("1", 1));
+        assert_eq!(p.pedido.valor, "10,00");
+        assert!(p.motivo.contains("Pendente"), "{}", p.motivo);
+        assert!(!p.emissao.is_empty());
+
+        // com a pendente, outra nota e' recusada antes de abrir o certificado
+        let recusa = motor.emitir("qualquer".into(), servico()).unwrap_err();
+        assert!(recusa.to_string().contains("sem confirmacao"), "{recusa}");
+
+        // a Sefin parada mantem a pendente; o reenvio seguinte autoriza e a tira
+        assert!(motor.reenviar_com(&falso, &config).is_err());
+        assert!(motor.pendente().unwrap().is_some());
+        let e = motor.reenviar_com(&falso, &config).unwrap();
+        assert_eq!(e.situacao, "autorizada");
+        assert!(motor.pendente().unwrap().is_none());
+
+        // as tres tentativas levaram o MESMO pedido: serie, numero, dhEmi e competencia
+        let recebidas = falso.recebidas.lock().unwrap();
+        assert_eq!(recebidas.len(), 3);
+        assert!(
+            recebidas.iter().all(|r| r == &recebidas[0]),
+            "{recebidas:?}"
+        );
+        assert_eq!(recebidas[0].2.as_deref(), Some(p.emissao.as_str()));
+
+        // o numero foi gasto; a nota esta na lista, com PDF e XML
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
+        let lista = motor.notas_emitidas().unwrap();
+        assert_eq!(lista.len(), 1);
+        assert_eq!(lista[0].chave, e.chave);
+        assert_eq!(lista[0].situacao, "autorizada");
+        assert_eq!(lista[0].data.len(), 10);
+        let pdf = std::fs::read(motor.danfse(e.chave.clone()).unwrap()).unwrap();
+        assert!(pdf.starts_with(b"%PDF"));
+        let xml = std::fs::read_to_string(motor.xml_da_nota(e.chave.clone()).unwrap()).unwrap();
+        assert!(xml.contains(&e.chave));
+        assert!(motor.danfse("0".repeat(50)).is_err());
+    }
+
+    #[test]
+    fn rejeitada_tira_a_pendente_sem_gastar_o_numero() {
+        let (_p, motor, config) = com_empresa("rejeitada");
+        let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Rejeitada, 400, "")]);
+        assert!(motor.emitir_com(&falso, &config, &servico()).is_err());
+        assert!(motor.pendente().unwrap().is_some());
+        let erro = motor.reenviar_com(&falso, &config).unwrap_err();
+        assert!(!erro.to_string().contains("Tentar de novo"), "{erro}");
+        assert!(motor.pendente().unwrap().is_none());
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 1);
+        assert!(motor.notas_emitidas().unwrap().is_empty());
+    }
+
+    #[test]
+    fn recusa_antes_de_enviar_nao_congela() {
+        let (_p, motor, config) = com_empresa("recusa");
+        let falso = Falso::novo(&[(Status::Erro, 0, "")]);
+        let erro = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        assert!(!erro.to_string().contains("Tentar de novo"), "{erro}");
+        assert!(motor.pendente().unwrap().is_none());
+        // erro com rede (HTTP ou detalhe) congela
+        let falso = Falso::novo(&[(Status::Erro, 500, "")]);
+        assert!(motor.emitir_com(&falso, &config, &servico()).is_err());
+        assert!(motor.pendente().unwrap().is_some());
+    }
+
+    #[test]
+    fn desistir_libera_e_pendente_ilegivel_nao_trava() {
+        let (_p, motor, config) = com_empresa("desistir");
+        let falso = Falso::novo(&[(Status::Pendente, 0, "x")]);
+        assert!(motor.emitir_com(&falso, &config, &servico()).is_err());
+        motor.desistir_pendente().unwrap();
+        assert!(motor.pendente().unwrap().is_none());
+        // sem pendente, a emissao segue ate o certificado (que este teste nao tem)
+        let erro = motor.emitir("x".into(), servico()).unwrap_err();
+        assert!(!erro.to_string().contains("sem confirmacao"), "{erro}");
+        assert!(motor.reenviar_com(&falso, &config).is_err());
+
+        std::fs::write(motor.caminho_pendente(&config), "{nao e json").unwrap();
+        assert!(motor
+            .pendente()
+            .unwrap_err()
+            .to_string()
+            .contains("ilegivel"));
+        assert!(motor.emitir("x".into(), servico()).is_err());
+        motor.desistir_pendente().unwrap();
+        assert!(motor.pendente().unwrap().is_none());
+        motor.desistir_pendente().unwrap();
+    }
+
+    #[test]
+    fn valor_com_milhar_e_centavos() {
+        assert_eq!(valor_para_tela("10"), "10,00");
+        assert_eq!(valor_para_tela("10.5"), "10,50");
+        assert_eq!(valor_para_tela("1234.56"), "1.234,56");
+        assert_eq!(valor_para_tela("1234567"), "1.234.567,00");
+        assert_eq!(valor_para_tela("0.99"), "0,99");
+        assert_eq!(valor_para_tela("abc"), "abc");
     }
 
     #[test]

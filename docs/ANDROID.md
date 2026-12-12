@@ -13,7 +13,17 @@ nota, producao restrita por padrao), importa o certificado A1 (a senha fica cifr
 Keystore e o arquivo so' na pasta privada do app, sem copia na nuvem), testa a conexao com o SEFIN e emite a NFS-e.
 A nota autorizada salva o cliente e o servico (pode desmarcar): na nota seguinte, "Escolher cliente salvo" e
 "Escolher servico salvo" preenchem os campos, e a lixeira tira da lista. Os salvos ficam no aparelho e valem nos
-dois ambientes (o cliente salvo no teste segue na producao). Lista de notas, DANFSe e a versao para a Play Store vem nas proximas etapas.
+dois ambientes (o cliente salvo no teste segue na producao).
+
+"Notas emitidas", na tela inicial, lista as notas do ambiente em uso. Tocar numa nota abre o resumo e as acoes:
+enviar o DANFSe em PDF (WhatsApp, e-mail...), ver o PDF e enviar o XML. O PDF sai na hora, da biblioteca (com a
+marca d'agua quando cancelada ou substituida); para o outro app vai uma copia com nome legivel em
+`cache/compartilhar/`, entregue pelo `FileProvider` (`res/xml/arquivos.xml` so' expoe essa pasta).
+
+Sem resposta da Sefin, a nota fica PENDENTE: o pedido congelado (numero da DPS, data e hora de emissao, dados) em
+`notas/<ambiente>/pendente.json`. "Tentar de novo" reenvia o mesmo pedido, e a Sefin devolve a nota se a primeira
+tentativa tiver chegado; "Desistir desta nota" apaga a pendente, e a proxima nota usa o mesmo numero. Enquanto houver
+pendente, outra nota nao e' emitida. A versao para a Play Store vem nas proximas etapas.
 
 ## Instalar
 
