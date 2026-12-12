@@ -63,13 +63,22 @@ fn diferencas(a: &Value, b: &Value, caminho: &str, out: &mut Vec<String>) {
     }
 }
 
+/// Com `RUSTNF_DANFSE_FOTO=<arquivo>`, grava ali a foto obtida de cada caso (`{nome: dados}`) antes de comparar: e' o
+/// que se usa para regerar o contrato depois de uma mudanca lida e aceita.
 #[test]
 fn foto_guardada_campo_a_campo() {
+    let mut fotos = serde_json::Map::new();
     for c in golden()["casos"].as_array().expect("casos") {
         let nome = texto(c, "nome");
-        let obtido = sem_desenho_do_qr(
-            danfse::dados(texto(c, "xml"), &op(c).expect("opcoes")).expect("dados"),
-        );
+        let obtido = danfse::dados(texto(c, "xml"), &op(c).expect("opcoes")).expect("dados");
+        fotos.insert(nome.to_string(), obtido);
+    }
+    if let Some(p) = std::env::var_os("RUSTNF_DANFSE_FOTO") {
+        std::fs::write(p, Value::Object(fotos.clone()).to_string()).expect("gravar a foto");
+    }
+    for c in golden()["casos"].as_array().expect("casos") {
+        let nome = texto(c, "nome");
+        let obtido = sem_desenho_do_qr(fotos[nome].clone());
         let guardado = sem_desenho_do_qr(c["dados"].clone());
         let mut dif = Vec::new();
         diferencas(&obtido, &guardado, nome, &mut dif);
@@ -108,8 +117,9 @@ fn recusas() {
     }
 }
 
-/// NT 008 v1.02, item 2.4.5, notas 10 e 12: a linha da Lei 12.741 sai do GRUPO do choice `TCTribTotal` que veio
-/// (valores, percentuais, percentual do Simples ou indicador), mesmo zerado; sem estimativa no XML = traco.
+/// NT 008 v1.02, item 2.4.5, notas 10 e 12 (v1.03: notas 12 e 14, o Simples como "Aliquota no Simples Nacional"):
+/// a linha da Lei 12.741 sai do GRUPO do choice `TCTribTotal` que veio (valores, percentuais, percentual do Simples ou
+/// indicador), mesmo zerado; sem estimativa no XML = traco.
 #[test]
 fn linha_da_lei_12741_pelo_grupo_do_tottrib() {
     let xml = xml_do_caso("pis_retido_dest_tomador_cancelada");
@@ -117,7 +127,7 @@ fn linha_da_lei_12741_pelo_grupo_do_tottrib() {
     assert_eq!(xml.matches(ptot).count(), 1, "caso base com pTotTrib");
     let lei = "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: ";
     for (grupo, linha) in [
-        ("<pTotTribSN>6.00</pTotTribSN>", "Simples Nacional: 6,00%;"),
+        ("<pTotTribSN>6.00</pTotTribSN>", "Alíquota no Simples Nacional: 6,00%;"),
         (
             "<pTotTrib><pTotTribFed>0.00</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>0.00</pTotTribMun></pTotTrib>",
             "Federais: 0,00%; Estaduais: 0,00%; Municipais: 0,00%;",
@@ -163,6 +173,282 @@ fn nao_incidencia_reduz_o_bloco_municipal() {
             );
         }
     }
+}
+
+/// Leiaute nt009 (XSD prodrest 24/11, `TCInfDPS`): `indDest` e `dest` saem do `IBSCBS` e vao para o `infDPS`, depois do
+/// `toma`. NT 008 v1.03, item 2.3.2: `indDest` 0 (o destinatario e' o proprio tomador) = bloco so' com a frase; sem
+/// tomador a frase seria falsa e fica a do item 2.3.1.
+#[test]
+fn destinatario_nos_dois_leiautes() {
+    let producao = xml_do_caso("rtc_2027_completa");
+    let (i, f) = (
+        producao.find("<dest>").expect("dest no caso base"),
+        producao.find("</dest>").expect("fim do dest") + "</dest>".len(),
+    );
+    let dest = &producao[i..f];
+    assert!(
+        producao[..i].ends_with("<cIndOp>100301</cIndOp>"),
+        "caso base com o dest no IBSCBS (producao)"
+    );
+    let sem_dest = format!("{}{}", &producao[..i], &producao[f..]);
+    let nt009 = |ind: &str, com_dest: bool| {
+        sem_dest.replacen(
+            "</toma>",
+            &format!(
+                "</toma><indDest>{ind}</indDest>{}",
+                if com_dest { dest } else { "" }
+            ),
+            1,
+        )
+    };
+    let d = danfse::dados(&nt009("1", true), &Opcoes::default()).expect("nt009 indDest 1");
+    let p = &d["partes"]["destinatario"];
+    assert_eq!(p["visivel"], true, "nt009 indDest 1: {p}");
+    assert_eq!(p["nome"], "DESTINO FINAL LTDA");
+    assert_eq!(p["documento"], "55.666.777/0001-40");
+
+    let d = danfse::dados(&nt009("0", false), &Opcoes::default()).expect("nt009 indDest 0");
+    let p = &d["partes"]["destinatario"];
+    assert_eq!(p["visivel"], false);
+    assert_eq!(
+        p["mensagem"],
+        "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
+    );
+
+    let a = nt009("0", false).find("<toma>").expect("toma");
+    let b = nt009("0", false).find("</toma>").expect("fim do toma") + "</toma>".len();
+    let x = nt009("0", false);
+    let d = danfse::dados(&format!("{}{}", &x[..a], &x[b..]), &Opcoes::default())
+        .expect("nt009 sem tomador");
+    assert_eq!(
+        d["partes"]["destinatario"]["mensagem"],
+        "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e"
+    );
+
+    let d = danfse::dados(&producao, &Opcoes::default()).expect("producao");
+    assert_eq!(d["partes"]["destinatario"]["nome"], "DESTINO FINAL LTDA");
+    let x = sem_dest.replacen(
+        "<cIndOp>100301</cIndOp>",
+        "<cIndOp>100301</cIndOp><indDest>0</indDest>",
+        1,
+    );
+    let d = danfse::dados(&x, &Opcoes::default()).expect("producao indDest 0");
+    assert_eq!(
+        d["partes"]["destinatario"]["mensagem"],
+        "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
+    );
+}
+
+fn rtc_com(trocas: &[(&str, &str)]) -> serde_json::Value {
+    let mut x = xml_do_caso("rtc_2027_completa");
+    for (de, para) in trocas {
+        assert_eq!(x.matches(de).count(), 1, "`{de}` no caso base");
+        x = x.replacen(de, para, 1);
+    }
+    danfse::dados(&x, &Opcoes::default()).expect("dados")
+}
+
+fn tem_texto(d: &serde_json::Value, t: &str) -> bool {
+    d["pagina"]
+        .as_array()
+        .expect("pagina")
+        .iter()
+        .any(|o| o["txt"] == t)
+}
+
+fn num(v: &serde_json::Value) -> f64 {
+    v.as_f64().expect("numero")
+}
+
+/// NT 008 v1.03 (DANFSe v2.1), itens 2.1.3, 2.1.11, 2.3.3 e 2.4.5; opcoes do Anexo VI v1.04.02 da NT 009: regime do
+/// IBS/CBS no Simples na linha do prestador, `opSimpNac` 4 e o bloco SIMPLES NACIONAL (suprimido so' para quem nao e'
+/// optante; a 2a linha, do `gTribSN`, some sem dado).
+#[test]
+fn simples_nacional_do_danfse_v21() {
+    let d = rtc_com(&[]);
+    assert_eq!(d["simples"]["visivel"], true, "caso base ME/EPP");
+    assert_eq!(d["simples"]["receita_bruta"], "-");
+    assert_eq!(d["simples"]["linha_tributos"], false);
+    let l = &d["leiaute"];
+    assert!((num(&l["totais"]) - num(&l["simples"]) - 0.65).abs() < 1e-6);
+    assert!(tem_texto(&d, "SIMPLES NACIONAL"));
+    assert!(tem_texto(&d, "Reg. Apur. Tributária pelo SN para IBS/CBS"));
+    assert!(!tem_texto(&d, "Alíq. Total do IBS no Simples Nacional"));
+    for (n, t) in [
+        ("1", "IBS e CBS apurados pelo SN"),
+        ("2", "CBS apurada pelo SN e IBS apurado pelo regime regular"),
+        ("3", "IBS e CBS apurados pelo regime regular"),
+    ] {
+        let d = rtc_com(&[(
+            "<regApTribSN>1</regApTribSN>",
+            &format!("<regApTribSN>1</regApTribSN><regApIBSCBSSN>{n}</regApIBSCBSSN>"),
+        )]);
+        assert_eq!(
+            d["partes"]["prestador"]["regime_ibscbs_sn"], t,
+            "regApIBSCBSSN {n}"
+        );
+    }
+    let d = rtc_com(&[("<opSimpNac>3</opSimpNac>", "<opSimpNac>4</opSimpNac>")]);
+    assert_eq!(
+        d["partes"]["prestador"]["simples_nacional"],
+        "4 - Optante Pendente"
+    );
+    assert_eq!(d["simples"]["visivel"], true);
+    let d = rtc_com(&[("<opSimpNac>3</opSimpNac>", "<opSimpNac>1</opSimpNac>")]);
+    assert_eq!(d["simples"]["visivel"], false, "nao optante");
+    assert_eq!(d["leiaute"]["totais"], d["leiaute"]["simples"]);
+    assert!(!tem_texto(&d, "SIMPLES NACIONAL"));
+
+    let d = rtc_com(&[
+        ("<vBC>931.00</vBC>", "<vBC>931.00</vBC><vReceitaBrutaSN>931.00</vReceitaBrutaSN>"),
+        (
+            "<vTotNF>8775.66</vTotNF>",
+            "<vTotNF>8775.66</vTotNF><gTribSN><pIBSSN>1.50</pIBSSN><vIBSSN>13.97</vIBSSN><pCBSSN>2.50</pCBSSN>\
+             <vCBSSN>23.28</vCBSSN></gTribSN>",
+        ),
+    ]);
+    let sn = &d["simples"];
+    assert_eq!(sn["receita_bruta"], "R$ 931,00");
+    assert_eq!(sn["aliq_ibs"], "1,50%");
+    assert_eq!(sn["valor_ibs"], "R$ 13,97");
+    assert_eq!(sn["aliq_cbs"], "2,50%");
+    assert_eq!(sn["valor_cbs"], "R$ 23,28");
+    assert_eq!(sn["linha_tributos"], true);
+    let l = &d["leiaute"];
+    assert!((num(&l["totais"]) - num(&l["simples"]) - 1.30).abs() < 1e-6);
+    assert!(tem_texto(&d, "Valor Apurado da CBS no Simples Nacional"));
+    assert!(tem_texto(&d, "R$ 23,28"));
+}
+
+/// NT 008 v1.03, item 2.4.5: "Codigo da Atividade do Simples Nacional" (`cAtvSN`, Anexo VI v1.04.02 da NT 009) entra
+/// entre a descricao do codigo de tributacao e a do servico e empurra o resto 0,66 cm; sem `cAtvSN` some (nota 6).
+#[test]
+fn atividade_do_simples_empurra_o_resto() {
+    let base = rtc_com(&[]);
+    assert_eq!(base["servico"]["atividade_sn"], "");
+    assert!(!tem_texto(&base, "Código da Atividade do Simples Nacional"));
+    for (c, t) in [
+        ("14", "Prestação de serviços - Anexo IV"),
+        ("90", "Operações não tributadas"),
+        ("99", "99"),
+    ] {
+        let d = rtc_com(&[("</cServ>", &format!("<cAtvSN>{c}</cAtvSN></cServ>"))]);
+        assert_eq!(d["servico"]["atividade_sn"], t, "cAtvSN {c}");
+        let dy = num(&d["leiaute"]["municipal"]) - num(&base["leiaute"]["municipal"]);
+        assert!((dy - 0.66).abs() < 1e-6, "cAtvSN {c}: {dy}");
+        assert!(tem_texto(&d, "Código da Atividade do Simples Nacional"));
+        assert!(tem_texto(&d, t), "cAtvSN {c} na pagina");
+        let y_desc = |d: &serde_json::Value| {
+            num(&d["pagina"]
+                .as_array()
+                .expect("pagina")
+                .iter()
+                .find(|o| o["txt"] == "Descrição do Serviço" && o["b"] == true)
+                .expect("rotulo da descricao")["y"])
+        };
+        assert!(
+            (y_desc(&d) - y_desc(&base) - 0.66).abs() < 1e-3,
+            "cAtvSN {c}: rotulo da descricao"
+        );
+    }
+    let d = rtc_com(&[("</cServ>", "<cAtvSN>07</cAtvSN></cServ>")]);
+    assert!(d["servico"]["atividade_sn"]
+        .as_str()
+        .expect("texto")
+        .starts_with("Prestação de serviços, cessão de direitos"));
+}
+
+/// NT 008 v1.03, item 2.4.5: "Ajustes da Base de Calculo" soma tambem o `vAjusteBCIBSCBSComExt` (pode ser negativo,
+/// XSD `TSDec15V2Neg`) e sai sem sinal.
+#[test]
+fn ajustes_do_ibscbs_somam_o_ajuste_com_exterior_sem_sinal() {
+    assert_eq!(rtc_com(&[])["ibscbs"]["exclusoes"], "R$ 434,00");
+    let com = |v: &str| {
+        rtc_com(&[(
+            "</vServPrest>",
+            &format!("</vServPrest><vAjusteBC><vAjusteBCIBSCBSComExt>{v}</vAjusteBCIBSCBSComExt></vAjusteBC>"),
+        )])["ibscbs"]["exclusoes"]
+            .clone()
+    };
+    assert_eq!(com("100.00"), "R$ 534,00");
+    assert_eq!(com("-534.00"), "R$ 100,00");
+}
+
+/// NT 008 v1.03, item 2.4.5, notas 9 e 10: Obra e Imovel nas informacoes complementares como "Inf. Obra - CIB: ...",
+/// "Inf. Imovel - CEP: ..." e a inscricao imobiliaria como "Insc. Imob.: ...", na ordem da tabela.
+#[test]
+fn obra_e_imovel_nas_informacoes_complementares() {
+    let resto = |d: serde_json::Value| {
+        d["complementares"]["resto"]
+            .as_str()
+            .expect("resto")
+            .to_string()
+    };
+    assert_eq!(
+        resto(rtc_com(&[])),
+        "Inf. Obra - Cód. Obra: OBRA-77 | Núm. Ped.: PED-9 | Item Ped.: 10, 20"
+    );
+    let obra = "<obra><cObra>OBRA-77</cObra></obra>";
+    assert_eq!(
+        resto(rtc_com(&[(
+            obra,
+            "<obra><inscImobFisc>IMOB-1</inscImobFisc><cCIB>CIB-OBRA</cCIB></obra>"
+        )])),
+        "Inf. Obra - CIB: CIB-OBRA | Insc. Imob.: IMOB-1 | Núm. Ped.: PED-9 | Item Ped.: 10, 20"
+    );
+    assert!(resto(rtc_com(&[(
+        obra,
+        "<obra><end><CEP>01001000</CEP><xLgr>R</xLgr><nro>1</nro></end></obra>"
+    )]))
+    .starts_with("Inf. Obra - CEP: 01001000 |"));
+    assert!(resto(rtc_com(&[(
+        obra,
+        "<obra><end><endExt><cEndPost>SW1A1AA</cEndPost><xCidade>Londres</xCidade><xEstProvReg>L</xEstProvReg>\
+         </endExt><xLgr>R</xLgr><nro>1</nro></end></obra>"
+    )]))
+    .starts_with("Inf. Obra - CEP Ext.: SW1A1AA |"));
+    let imovel = "<imovel><cMun>3170206</cMun><gUnidImob><inscImobFisc>IMOB-2</inscImobFisc><cCIB>CIB-1</cCIB>\
+                  </gUnidImob><gUnidImob><end><CEP>38400100</CEP><xLgr>R</xLgr><nro>1</nro></end></gUnidImob></imovel>";
+    assert_eq!(
+        resto(rtc_com(&[
+            (obra, ""),
+            ("<cIndOp>100301</cIndOp>", &format!("<cIndOp>100301</cIndOp>{imovel}")),
+        ])),
+        "Inf. Imóvel - CIB: CIB-1 | Inf. Imóvel - CEP: 38400100 | Insc. Imob.: IMOB-2 | Núm. Ped.: PED-9 | \
+         Item Ped.: 10, 20"
+    );
+}
+
+/// NT 008 v1.03, item 2.4.5: os campos das informacoes complementares saem por completo e o `xInfComp` e' o que
+/// abrevia, tanto no limite de caracteres quanto no de linhas da pagina.
+#[test]
+fn inf_cont_abrevia_primeiro() {
+    let longo = "MMMMMMM ".repeat(600);
+    let d = rtc_com(&[(
+        "<xInfComp>Pagamento em 30 dias</xInfComp>",
+        &format!("<xInfComp>{}</xInfComp>", longo.trim_end()),
+    )]);
+    let fim = "| Inf. Obra - Cód. Obra: OBRA-77 | Núm. Ped.: PED-9 | Item Ped.: 10, 20 | Totais aproximados dos Tributos";
+    let texto = d["complementares"]["texto"].as_str().expect("texto");
+    assert!(texto.starts_with("Inf. Cont.: MMMMMMM MMMMMMM"), "{texto}");
+    assert!(texto.contains(&format!("... {fim}")), "{texto}");
+    let linhas: Vec<&str> = d["leiaute"]["complementares_linhas"]
+        .as_array()
+        .expect("linhas")
+        .iter()
+        .map(|v| v.as_str().expect("linha"))
+        .collect();
+    let junto = linhas.join(" ");
+    assert!(junto.contains("Item Ped.: 10, 20"), "{junto}");
+    assert!(junto.contains("Municipais: R$ 19,00;"), "{junto}");
+    // letra larga: os ~2000 caracteres passam das linhas da pagina e o leiaute abrevia o xInfComp de novo, sem
+    // cortar o resto
+    assert!(
+        junto.matches("MMMMMMM").count() < texto.matches("MMMMMMM").count(),
+        "{} linhas: {junto}",
+        linhas.len()
+    );
+    assert!(junto.contains("..."), "{junto}");
 }
 
 /// NT 009 v1.01, item 2.16: no leiaute novo CST e cClassTrib ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS`
@@ -481,6 +767,285 @@ fn situacao_desconhecida_e_recusada() {
     assert_eq!("cancelada".parse::<Situacao>(), Ok(Situacao::Cancelada));
 }
 
+// ---------------------------------------------------------------- DANFSe Especial
+
+/// O caso base trocado para um novo fato gerador (NT 007, item 3.a): cTribNac 99.03.01, sem codigo municipal, com a
+/// descricao da NBS e o que vier em `grupos` logo depois do `cIndOp`.
+fn especial_com(ctrib: &str, grupos: &str, trocas: &[(&str, &str)]) -> serde_json::Value {
+    let mut t: Vec<(&str, String)> = vec![
+        (
+            "<cTribNac>140101</cTribNac><cTribMun>001</cTribMun>",
+            format!("<cTribNac>{ctrib}</cTribNac>"),
+        ),
+        (
+            "<xTribMun>Manutenção de ar condicionado</xTribMun>",
+            "<xNBS>Serviços de aluguel de imóveis residenciais próprios</xNBS>".into(),
+        ),
+        (
+            "<xTribNac>Manutenção e reparação de máquinas</xTribNac>",
+            "<xTribNac>Locação de Bens Imóveis</xTribNac>".into(),
+        ),
+        (
+            "<cIndOp>100301</cIndOp>",
+            format!("<cIndOp>100301</cIndOp>{grupos}"),
+        ),
+        ("<obra><cObra>OBRA-77</cObra></obra>", String::new()),
+    ];
+    t.extend(trocas.iter().map(|(a, b)| (*a, (*b).to_string())));
+    let t: Vec<(&str, &str)> = t.iter().map(|(a, b)| (*a, b.as_str())).collect();
+    rtc_com(&t)
+}
+
+const IMOVEL: &str = "<imovel><cMun>3170206</cMun><gLocacao><pCopropriedade>50.00</pCopropriedade>\
+    <vTotOper>2400.00</vTotOper><vDescIncondTot>100.00</vDescIncondTot><dVencOrig>2027-03-05</dVencOrig></gLocacao>\
+    <gUnidImob><inscImobFisc>IMOB-2</inscImobFisc><cCIB>12345678901234567890</cCIB></gUnidImob>\
+    <gUnidImob><end><CEP>38400100</CEP><xLgr>RUA DAS FLORES</xLgr><nro>45</nro><xBairro>CENTRO</xBairro></end>\
+    </gUnidImob></imovel>";
+
+fn unidades(n: usize) -> String {
+    format!(
+        "<imovel><cMun>3170206</cMun>{}</imovel>",
+        (1..=n)
+            .map(|i| format!("<gUnidImob><cCIB>CIB-{i}</cCIB></gUnidImob>"))
+            .collect::<String>()
+    )
+}
+
+fn condominio(cob: usize, desc: usize) -> String {
+    let c: String = (1..=cob)
+        .map(|i| format!("<gCobranca><tpCobranca>0{}</tpCobranca><vCobranca>{i}00.00</vCobranca></gCobranca>", 1 + i % 5))
+        .collect();
+    let d: String = (1..=desc)
+        .map(|i| format!("<gDesconto><tpDesconto>1</tpDesconto><xTpDesconto>Pontualidade {i}</xTpDesconto><vDesconto>1.00</vDesconto></gDesconto>"))
+        .collect();
+    format!("<condominios><dVencOrig>2027-03-10</dVencOrig>{c}{d}</condominios>")
+}
+
+fn textos(d: &serde_json::Value) -> Vec<String> {
+    d["pagina"]
+        .as_array()
+        .expect("pagina")
+        .iter()
+        .filter_map(|o| o["txt"].as_str().map(str::to_string))
+        .collect()
+}
+
+/// NT 007, item 3.a, e NT 008 v1.03, secao 3: os novos fatos geradores (99.02.01, 99.03.01 a 99.03.05, 99.04.01 e o
+/// 99.05.01 dos condominios) saem no DANFSe Especial; o 99.01.01, que ja' existia, e os demais codigos no Padrao.
+#[test]
+fn especial_so_nos_novos_fatos_geradores() {
+    for c in ["990201", "990301", "990305", "990401", "990501"] {
+        assert_eq!(especial_com(c, "", &[])["especial"], true, "{c}");
+    }
+    for c in ["990101", "140101"] {
+        let d = especial_com(c, "", &[]);
+        assert_eq!(d["especial"], false, "{c}");
+        assert!(d.get("objeto").is_none(), "{c}");
+        assert!(tem_texto(&d, "DANFSe v2.1"), "{c}");
+    }
+    assert_eq!(rtc_com(&[])["especial"], false);
+}
+
+/// NT 008 v1.03, itens 3.1, 3.1.1 e 3.4 (Anexo II): cabecalho "DANFSe Especial v1.0" com "Operacao Nao Sujeita ao
+/// ISSQN" e o tipo de ambiente; Fornecedor e Adquirente sem Indicador Municipal; "Operacao / Fornecimento" so' com o
+/// codigo nacional e as descricoes do codigo e da NBS; sem bloco do ISSQN nem a frase dele; totais da operacao.
+#[test]
+fn cabecalho_partes_e_operacao_do_especial() {
+    let d = especial_com("990301", IMOVEL, &[]);
+    let t = textos(&d);
+    for x in [
+        "DANFSe Especial v1.0",
+        "Operação Não Sujeita ao ISSQN",
+        "Tipo de Ambiente: Produção",
+        "FORNECEDOR",
+        "ADQUIRENTE",
+        "OPERAÇÃO / FORNECIMENTO",
+        "Código de Tributação Nacional",
+        "99.03.01",
+        "Local da Operação / Sigla UF / País",
+        "Locação de Bens Imóveis",
+        "Serviços de aluguel de imóveis residenciais próprios",
+        "Descrição da Operação",
+        "VALOR DA OPER. / FORNECIMENTO",
+        "Total das Retenções Federais",
+    ] {
+        assert!(t.iter().any(|y| y == x), "falta `{x}`");
+    }
+    for x in [
+        "DANFSe v2.1",
+        "Indicador Municipal (Inscrição)",
+        "SERVIÇO PRESTADO",
+        "TRIBUTAÇÃO MUNICIPAL (ISSQN)",
+        "Ambiente Gerador: Sistema Nacional da NFS-e",
+        "Município: Uberlândia / MG",
+    ] {
+        assert!(!t.iter().any(|y| y == x), "sobra `{x}`");
+    }
+    assert!(!t.iter().any(|y| y.contains("NÃO SUJEITA AO ISSQN")));
+    assert_eq!(d["municipal"]["visivel"], false);
+    assert_eq!(d["partes"]["prestador"]["titulo"], "FORNECEDOR");
+    assert_eq!(d["partes"]["prestador"]["im"], "");
+    assert_eq!(d["servico"]["codigo_trib"], "99.03.01");
+    // o imovel tem bloco proprio: nao se repete nas informacoes complementares
+    assert_eq!(
+        d["complementares"]["resto"],
+        "Núm. Ped.: PED-9 | Item Ped.: 10, 20"
+    );
+}
+
+/// NT 008 v1.03, item 3.1.2 e 3.4.1: municipio, vencimento, copropriedade e valores do `gLocacao`, um CIB ou endereco
+/// por unidade e a inscricao imobiliaria; o bloco ocupa o lugar do ISSQN (15,10 a 17,05 no Anexo II).
+#[test]
+fn imoveis_objeto_da_operacao() {
+    let d = especial_com("990301", IMOVEL, &[]);
+    let im = &d["objeto"]["imovel"];
+    assert_eq!(im["municipio"], "3170206 / UBERLÂNDIA / MG");
+    assert_eq!(im["vencimento"], "05/03/2027");
+    assert_eq!(im["copropriedade"], "50,00%");
+    assert_eq!(im["valor_operacao"], "R$ 2.400,00");
+    assert_eq!(im["desconto_incond"], "R$ 100,00");
+    assert_eq!(im["desconto_cond"], "-");
+    assert_eq!(im["unidades"][0]["local"], "12345678901234567890");
+    assert_eq!(im["unidades"][0]["inscricao"], "IMOB-2");
+    assert_eq!(
+        im["unidades"][1]["local"],
+        "RUA DAS FLORES, 45, CENTRO, CEP 38.400-100"
+    );
+    assert_eq!(im["unidades"][1]["inscricao"], "-");
+    let l = &d["leiaute"];
+    assert_eq!(l["objeto"]["imovel"], l["municipal"]);
+    // 3 linhas de 0,65 e a 2a unidade numa linha de texto a mais
+    let alt = num(&l["federal"]) - num(&l["objeto"]["imovel"]);
+    assert!(
+        (alt - (1.95 + 7.0 * 1.2 / (72.0 / 2.54))).abs() < 1e-3,
+        "{alt}"
+    );
+    let t = textos(&d);
+    for x in [
+        "IMÓVEIS OBJETO DA OPERAÇÃO",
+        "Percentual de Copropriedade",
+        "CIB(s) / Endereço(s)",
+        "Inscrição(ões) Imobiliária(s)",
+        "RUA DAS FLORES, 45, CENTRO, CEP 38.400-100",
+    ] {
+        assert!(t.iter().any(|y| y == x), "falta `{x}`");
+    }
+    assert!(!t.iter().any(|y| y == "BENS MÓVEIS OBJETO DA OPERAÇÃO"));
+    assert!(!t.iter().any(|y| y == "OPERAÇÕES DE CONDOMÍNIOS"));
+
+    // sem gLocacao (condominio, exemplo b do item 3.4.1.1) a linha da copropriedade some; sem imovel, o bloco todo
+    let d = especial_com("990501", &unidades(1), &[]);
+    let alt = num(&d["leiaute"]["federal"]) - num(&d["leiaute"]["objeto"]["imovel"]);
+    assert!((alt - 1.30).abs() < 1e-6, "{alt}");
+    assert!(!tem_texto(&d, "Percentual de Copropriedade"));
+    let d = especial_com("990201", "", &[]);
+    assert_eq!(d["objeto"]["imovel"]["visivel"], false);
+    assert_eq!(d["leiaute"]["federal"], d["leiaute"]["municipal"]);
+}
+
+/// NT 008 v1.03, item 3.4.1, notas 5 e 6: ate' 5 unidades/cobrancas/descontos e 10 bens moveis, um por linha; acima
+/// disso os primeiros e "(...)".
+#[test]
+fn listas_do_especial_com_o_limite_da_nota() {
+    let d = especial_com("990301", &unidades(7), &[]);
+    let im = &d["objeto"]["imovel"];
+    assert_eq!(im["unidades"].as_array().expect("unidades").len(), 5);
+    assert_eq!(im["mais"], true);
+    let t = textos(&d);
+    assert!(t.iter().any(|y| y == "CIB-5"));
+    assert!(!t.iter().any(|y| y == "CIB-6"));
+    assert_eq!(
+        t.iter().filter(|y| *y == "(...)").count(),
+        2,
+        "CIB e inscricao"
+    );
+    let alt = num(&d["leiaute"]["federal"]) - num(&d["leiaute"]["objeto"]["imovel"]);
+    assert!(
+        (alt - (1.30 + 5.0 * 7.0 * 1.2 / (72.0 / 2.54))).abs() < 1e-3,
+        "{alt}"
+    );
+
+    let bens: String = (1..=12)
+        .map(|i| format!("<bensMoveis><cNCMBemMovel>84295190</cNCMBemMovel><xNCMBemMovel>Escavadeira {i}</xNCMBemMovel><qtdNCMBemMovel>{i}</qtdNCMBemMovel></bensMoveis>"))
+        .collect();
+    let d = especial_com("990401", &bens, &[]);
+    let bm = &d["objeto"]["bens"];
+    assert_eq!(bm["itens"].as_array().expect("itens").len(), 10);
+    assert_eq!(bm["itens"][0]["ncm"], "8429.51.90");
+    assert_eq!(bm["mais"], true);
+    let t = textos(&d);
+    assert!(t.iter().any(|y| y == "BENS MÓVEIS OBJETO DA OPERAÇÃO"));
+    assert!(t.iter().any(|y| y == "Escavadeira 10"));
+    assert!(!t.iter().any(|y| y == "Escavadeira 11"));
+    assert_eq!(d["leiaute"]["objeto"]["itens"], 10);
+
+    let d = especial_com("990501", &condominio(2, 1), &[]);
+    let cd = &d["objeto"]["condominio"];
+    assert_eq!(cd["vencimento"], "10/03/2027");
+    assert_eq!(cd["cobrancas"][0]["tipo"], "Condomínio Privativo");
+    assert_eq!(cd["cobrancas"][0]["descricao"], "-");
+    assert_eq!(cd["cobrancas"][1]["valor"], "R$ 200,00");
+    assert_eq!(cd["descontos"][0]["tipo"], "Desconto Incondicionado");
+    assert_eq!(cd["descontos"][0]["descricao"], "Pontualidade 1");
+    let alt = num(&d["leiaute"]["federal"]) - num(&d["leiaute"]["objeto"]["condominio"]);
+    assert!(
+        (alt - (1.94 + 7.0 * 1.2 / (72.0 / 2.54))).abs() < 1e-3,
+        "{alt}"
+    );
+    for x in [
+        "OPERAÇÕES DE CONDOMÍNIOS",
+        "Tipo(s) de Cobrança",
+        "Valor do(s) Desconto(s)",
+        "Pontualidade 1",
+    ] {
+        assert!(tem_texto(&d, x), "falta `{x}`");
+    }
+    // sem desconto, a linha dele some
+    let d = especial_com("990501", &condominio(1, 0), &[]);
+    let alt = num(&d["leiaute"]["federal"]) - num(&d["leiaute"]["objeto"]["condominio"]);
+    assert!((alt - 1.30).abs() < 1e-6, "{alt}");
+    assert!(!tem_texto(&d, "Tipo(s) de Desconto"));
+}
+
+/// Imovel com 5+ unidades, condominio com 20 cobrancas e 10 descontos e o bloco do Simples: a pagina nao comporta tudo,
+/// e cada lista mostra menos registros (e "(...)"); as informacoes complementares saem inteiras, com a linha da Lei
+/// 12.741, antes do canhoto.
+#[test]
+fn especial_cheio_cabe_na_pagina() {
+    let d = especial_com(
+        "990501",
+        &format!("{}{}", unidades(9), condominio(20, 10)),
+        &[],
+    );
+    let l = &d["leiaute"];
+    let passo = 6.5 * 1.2 / (72.0 / 2.54);
+    let topo = num(&l["complementares"]) + num(&l["desloc"]) + 0.41;
+    let linhas = l["complementares_linhas"].as_array().expect("linhas");
+    assert!(
+        topo + linhas.len() as f64 * passo + 0.10 <= 28.14 + 1e-9,
+        "{topo} {l}"
+    );
+    let compl: Vec<&str> = linhas
+        .iter()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    assert!(compl.iter().all(|x| !x.ends_with("...")), "{compl:?}");
+    assert!(compl.join(" ").contains("Item Ped.: 10, 20"), "{compl:?}");
+    assert!(
+        compl.join(" ").ends_with("Municipais: R$ 19,00;"),
+        "{compl:?}"
+    );
+    let o = &l["objeto"];
+    assert!(num(&o["unidades"]) + num(&o["cobrancas"]) + num(&o["descontos"]) < 15.0);
+    for k in ["unidades", "cobrancas", "descontos"] {
+        assert!(num(&o[k]) >= 1.0, "{k}");
+    }
+    assert!(
+        textos(&d).iter().filter(|y| *y == "(...)").count() >= 6,
+        "(...) em cada coluna cortada"
+    );
+}
+
 // ---------------------------------------------------------------- PDF
 
 /// Os fluxos do PDF, descomprimidos quando sao zlib; o resto fica como esta.
@@ -792,7 +1357,7 @@ fn o_texto_do_pdf_e_extraivel() {
         "1234",
         "MARIA DE TESTE",
         "CLIMA SERVICOS LTDA",
-        "DANFSe v2.0",
+        "DANFSe v2.1",
     ] {
         assert!(
             linhas.iter().any(|l| l == esperado),
