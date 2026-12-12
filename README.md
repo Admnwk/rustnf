@@ -26,6 +26,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.28, da 0.27 e da 0.26
 
+* **0.28.1: informações complementares do DANFSe Especial.** O DANFSe Especial passa a listar só os campos do item
+  3.4.1 da NT 008 v1.03 (Inf. Cont., NFS-e Subst., Doc. Ref., Doc. Tec., Núm. Ped. e Item Ped.); obra, evento e a
+  informação da administração municipal ficam no DANFSe Padrão. E o código 09 da atividade do Simples sai com o texto
+  do Anexo VI. A emissão não muda.
+
 * **0.28.0: DANFSe v2.1 e DANFSe Especial v1.0 (NT 008 v1.03).** O DANFSe Padrão segue o Anexo I da v1.03: regime
   de apuração do Simples para IBS/CBS, código da atividade do Simples, o bloco SIMPLES NACIONAL (só para optante e só
   com dado na nota) e os rótulos novos dos ajustes da base. As notas dos novos fatos geradores (99.02 a 99.05) saem no
