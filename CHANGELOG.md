@@ -1,5 +1,12 @@
 # Changelog
 
+## Ainda sem versão
+
+* **Leitura da NF-e: todos os `DFeReferenciado` do item.** O pacote de esquemas PL_010i (NT 2025.002 v1.60, produção
+  em 14/12/2026) aceita até 99 documentos referenciados por item, e a leitura trazia só o primeiro: uma nota recebida
+  com mais de um perdia os demais sem aviso. Agora vêm todos, na ordem do XML. Na biblioteca, `Item::dfe_referenciado`
+  passa de `Folhas` para `Vec<Folhas>` (no JSON da leitura, de objeto para lista; item sem o grupo = lista vazia).
+
 ## 0.26.0 - 2026-12-12
 
 * **App Android: notas emitidas, PDF e envio.** A tela inicial ganha "Notas emitidas", com as notas do ambiente em uso

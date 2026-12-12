@@ -395,7 +395,7 @@ fn ler_item(det: No, posicao: u64) -> R<Item> {
         informacao_adicional: t(Some(det), "infAdProd"),
         observacoes: folhas(filho(Some(det), "obsItem")),
         valor_item: decimal(Some(det), "vItem")?,
-        dfe_referenciado: folhas(filho(Some(det), "DFeReferenciado")),
+        dfe_referenciado: folhas_de_cada(det, "DFeReferenciado"),
     })
 }
 
