@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Textos do app em pt-BR. As mensagens que vem do motor Rust (certificado, retorno da Receita) chegam prontas. -->
 <resources>
-    <string name="app_name" translatable="false">rustnf</string>
+    <string name="app_name" translatable="false">Nota no Bolso</string>
 
     <string name="voltar">Voltar</string>
     <string name="falha_generica">Algo deu errado. Tente de novo.</string>
@@ -20,7 +20,7 @@
     <string name="passo3_titulo">Emitir nota</string>
     <string name="passo3_pronto">Preencha o serviço e emita</string>
     <string name="passo3_falta">Conclua os passos 1 e 2 primeiro</string>
-    <string name="versao">versão %1$s</string>
+    <string name="versao">versão %1$s · motor rustnf</string>
 
     <!-- empresa -->
     <string name="cnpj">CNPJ</string>
