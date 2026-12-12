@@ -1,6 +1,6 @@
 # Changelog
 
-## Ainda sem versão
+## 0.25.0 - 2026-12-11
 
 * **O app Android se chama Nota no Bolso.** O nome aparece no celular e na barra da tela inicial; o pacote
   (`io.github.admnwk.rustnf`) não muda, então a versão nova instala por cima da anterior sem perder nada.

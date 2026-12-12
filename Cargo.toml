@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/rustnf", "crates/rustnf-app", "crates/rustnf-cli", "crates/rustnf-gui", "crates/rustnf-ffi"]
 
 [workspace.package]
-version = "0.24.0"
+version = "0.25.0"
 edition = "2021"
 rust-version = "1.92"
 license = "MPL-2.0"
