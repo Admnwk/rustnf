@@ -24,7 +24,14 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.25, da 0.24 e da 0.23
+## Novidades da 0.26, da 0.25 e da 0.24
+
+* **0.26.0: o app Android lista as notas, gera o PDF e envia, e não perde a nota sem confirmação.** "Notas emitidas",
+  na tela inicial, mostra as notas do aparelho; cada uma tem Enviar PDF (WhatsApp, e-mail ou outro app), Ver PDF e
+  Enviar XML para o contador. O DANFSe sai na hora, com a marca d'água quando a nota foi cancelada ou substituída.
+  Quando a Sefin não responde, a nota fica pendente com o pedido congelado (mesmo número de DPS, mesma data e hora):
+  "Tentar de novo" reenvia esse pedido sem duplicar, e outra nota só sai depois de resolver a pendente. A linha de
+  comando, a API, o MCP e o programa para Windows não mudam.
 
 * **0.25.0: o app Android se chama Nota no Bolso e guarda clientes e serviços.** A nota autorizada salva o cliente e o
   serviço, e a próxima os escolhe numa lista com busca, sem digitar de novo (a lixeira tira da lista). O app ganha
@@ -38,20 +45,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   NFS-e. O motor é o mesmo da linha de comando e do programa para Windows. A release traz o APK para celular
   (`arm64-v8a`), assinado; o CI monta o APK a cada envio. Detalhes em [docs/ANDROID.md](docs/ANDROID.md).
 
-* **0.23.1: certificado recusado na emissão é recusa.** O HTTP 401 ou 403 da Sefin no envio da NFS-e passa a dizer que
-  o certificado foi recusado e nenhuma nota foi emitida (antes: "a nota pode ter sido emitida"). O resultado sem
-  confirmação (E0014 com a consulta inconclusiva, HTTP 5xx) mostra os erros que a Sefin mandou.
-* **0.23.0: cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data.** O item
-  do pedido pode trazer só `{"produto": "cafe", "quantidade": "2"}`: o cadastro completa os códigos, o NCM, o CFOP, a
-  unidade, o valor unitário e os grupos de ICMS, PIS e COFINS (nenhum valor de imposto é calculado). O cadastro é o mesmo
-  em `rustnf produtos`, nas rotas `/produtos`, nas ferramentas do MCP e nas telas Produtos, Nova NF-e e Caixa do programa
-  para Windows (o cadastro antigo do programa passa sozinho para ele na primeira leitura), com importação de planilha CSV
-  ou JSON e o GTIN conferido na entrada. `rustnf notas
-  totais --mes AAAA-MM` dá os totais do mês por modelo, sem gravar nada (`--json` para as contagens e os valores).
-  `rustnf recebidas sincronizar --desde AAAA-MM-DD` começa a primeira busca das NFS-e recebidas no primeiro documento
-  daquele dia, sem baixar o histórico de antes. O programa para Windows passa para o `gpui-kit` 0.13 (compilá-lo pede o
-  Rust 1.100; o resto continua no 1.92).
-Das versões de dezembro: a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
