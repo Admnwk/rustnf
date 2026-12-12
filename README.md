@@ -24,7 +24,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.27, da 0.26 e da 0.25
+## Novidades da 0.28, da 0.27 e da 0.26
+
+* **0.28.0: DANFSe v2.1 e DANFSe Especial v1.0 (NT 008 v1.03).** O DANFSe Padrão segue o Anexo I da v1.03: regime
+  de apuração do Simples para IBS/CBS, código da atividade do Simples, o bloco SIMPLES NACIONAL (só para optante e só
+  com dado na nota) e os rótulos novos dos ajustes da base. As notas dos novos fatos geradores (99.02 a 99.05) saem no
+  DANFSe Especial do Anexo II, com imóveis, bens móveis e condomínios. E a nota no leiaute nt009 com destinatário deixa
+  de sair com o destinatário "não identificado". A emissão não muda.
 
 * **0.27.0: a leitura da NF-e traz todos os documentos referenciados do item.** O pacote de esquemas PL_010i (produção
   em 14/12/2026) aceita até 99 `DFeReferenciado` por item, e a leitura trazia só o primeiro: uma nota recebida com mais
@@ -38,13 +44,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   "Tentar de novo" reenvia esse pedido sem duplicar, e outra nota só sai depois de resolver a pendente. A linha de
   comando, a API, o MCP e o programa para Windows não mudam.
 
-* **0.25.0: o app Android se chama Nota no Bolso e guarda clientes e serviços.** A nota autorizada salva o cliente e o
-  serviço, e a próxima os escolhe numa lista com busca, sem digitar de novo (a lixeira tira da lista). O app ganha
-  ícone, cores próprias no claro e no escuro, barra com a seta de voltar e os textos acentuados. O pacote não muda: a
-  0.25 instala por cima da 0.24 sem perder a empresa, o certificado nem as notas. A linha de comando, a API, o MCP e o
-  programa para Windows não mudam.
-
-Das versões de dezembro: o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional

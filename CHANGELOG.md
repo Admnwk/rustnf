@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.28.0 - 2026-12-12
+
+* **DANFSe v2.1 (NT 008 v1.03).** O DANFSe Padrão passa ao modelo do Anexo I da v1.03: cabeçalho "DANFSe v2.1"; no
+  prestador, a linha "Reg. Apur. Tributária pelo SN para IBS/CBS" e a opção 4 (Optante Pendente) do Simples; a linha
+  "Código da Atividade do Simples Nacional", que some sem dado; o bloco SIMPLES NACIONAL (receita bruta e tributos do
+  `gTribSN`), suprimido para quem não é optante; os rótulos novos dos ajustes da base de cálculo; Obra e Imóvel nas
+  informações complementares no formato das notas 9 e 10, com o `xInfComp` abreviado primeiro; e a linha da Lei
+  12.741 do Simples como "Alíquota no Simples Nacional". Os campos do Simples só aparecem quando a nota os traz.
+* **DANFSe Especial v1.0 (NT 008 v1.03, seção 3).** As notas dos novos fatos geradores (código de tributação nacional
+  99.02 a 99.05) saem no modelo do Anexo II: cabeçalho "DANFSe Especial v1.0" com "Operação Não Sujeita ao ISSQN",
+  Fornecedor e Adquirente sem indicador municipal, sem o bloco do ISSQN, e os blocos de imóveis, bens móveis e
+  operações de condomínios, suprimidos sem dado, com até 5 ou 10 registros e "(...)" quando há mais. O 99.01.01 segue
+  no DANFSe Padrão.
+* **DANFSe: destinatário no leiaute nt009.** No leiaute nt009 o destinatário (`dest`) e o `indDest` ficam no
+  `infDPS`, e o DANFSe só lia o grupo do IBS/CBS: a nota saía com o destinatário "não identificado". Agora lê os dois
+  caminhos e, sem destinatário com `indDest` 0, mostra a frase do item 2.3.2.
+
 ## 0.27.0 - 2026-12-12
 
 * **Leitura da NF-e: todos os `DFeReferenciado` do item.** O pacote de esquemas PL_010i (NT 2025.002 v1.60, produção
