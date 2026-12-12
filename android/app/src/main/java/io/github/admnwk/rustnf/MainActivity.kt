@@ -49,6 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -81,6 +82,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.rustnf_ffi.Empresa
 import uniffi.rustnf_ffi.ErroMotor
+import uniffi.rustnf_ffi.LimiteMei
 import uniffi.rustnf_ffi.Motor
 import uniffi.rustnf_ffi.NotaEmitida
 import uniffi.rustnf_ffi.PedidoServico
@@ -133,9 +135,10 @@ private fun App(motor: Motor, senhas: Senhas) {
     var tela by remember { mutableStateOf(Tela.INICIO) }
     // muda a cada gravacao para a tela inicial reler o estado
     var versaoEstado by remember { mutableIntStateOf(0) }
-    // a nota que a tela Emitir vai substituir (vinda de Notas emitidas); fora dela, nenhuma
-    var substituindo by remember { mutableStateOf<NotaEmitida?>(null) }
-    val voltar = { versaoEstado++; substituindo = null; tela = Tela.INICIO }
+    // a nota cujos dados a tela Emitir usa (vinda de Notas emitidas) e se a nota nova a substitui ou so' a repete
+    var base by remember { mutableStateOf<NotaEmitida?>(null) }
+    var substituir by remember { mutableStateOf(false) }
+    val voltar = { versaoEstado++; base = null; tela = Tela.INICIO }
     BackHandler(enabled = tela != Tela.INICIO) { voltar() }
     val cores = MaterialTheme.colorScheme
     val escuro = isSystemInDarkTheme()
@@ -173,8 +176,8 @@ private fun App(motor: Motor, senhas: Senhas) {
                 Tela.INICIO -> Inicio(motor, senhas, versaoEstado) { tela = it }
                 Tela.EMPRESA -> TelaEmpresa(motor, voltar)
                 Tela.CERTIFICADO -> TelaCertificado(motor, senhas)
-                Tela.EMITIR -> TelaEmitir(motor, senhas, substituindo)
-                Tela.NOTAS -> TelaNotas(motor, senhas) { n -> substituindo = n; tela = Tela.EMITIR }
+                Tela.EMITIR -> TelaEmitir(motor, senhas, base, substituir)
+                Tela.NOTAS -> TelaNotas(motor, senhas) { n, trocar -> base = n; substituir = trocar; tela = Tela.EMITIR }
             }
         }
     }
@@ -278,6 +281,10 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         stringResource(if (podeEmitir) R.string.passo3_pronto else R.string.passo3_falta),
         false, podeEmitir,
     ) { ir(Tela.EMITIR) }
+    if (empresaPronta && empresa?.opSimples?.toInt() == 2) {
+        val limite = remember(versaoEstado) { runCatching { motor.limiteMei() }.getOrNull() }
+        limite?.let { CartaoLimiteMei(it, empresa.producao) }
+    }
     if (empresaPronta) {
         Card(
             modifier = Modifier
@@ -305,6 +312,42 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+}
+
+/** O faturamento do ano contra o teto do MEI: barra, frase da faixa e o que a soma nao enxerga. */
+@Composable
+private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
+    val cores = MaterialTheme.colorScheme
+    val (fundo, frente, frase) = when (l.faixa) {
+        "folga" -> Triple(cores.surfaceVariant, cores.onSurfaceVariant, stringResource(R.string.mei_folga, l.falta))
+        "perto" -> Triple(cores.secondaryContainer, cores.onSecondaryContainer, stringResource(R.string.mei_perto, l.falta))
+        "acima" -> Triple(cores.errorContainer, cores.onErrorContainer, stringResource(R.string.mei_acima))
+        else -> Triple(cores.errorContainer, cores.onErrorContainer, stringResource(R.string.mei_muito_acima))
+    }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = fundo, contentColor = frente),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.mei_titulo, l.ano), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mei_valores, l.faturado, l.teto, l.percentual.toInt()))
+            LinearProgressIndicator(
+                progress = { (l.percentual.toFloat() / 100f).coerceIn(0f, 1f) },
+                color = if (l.faixa == "folga") cores.primary else cores.error,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(frase, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                buildString {
+                    append(stringResource(R.string.mei_so_deste_aparelho))
+                    if (!producao) append(" " + stringResource(R.string.mei_ambiente_teste))
+                    append(" " + stringResource(R.string.mei_abertura, l.mensalAbertura))
+                    append(" (" + l.fonte + ")")
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
 }
 
 @Composable
@@ -581,7 +624,8 @@ private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertifi
 private data class Desfecho(val texto: String, val ok: Boolean, val chave: String = "", val numero: String = "")
 
 @Composable
-private fun TelaEmitir(motor: Motor, senhas: Senhas, substituida: NotaEmitida? = null) {
+/** `base`: a nota cujos dados preenchem o formulario; com `substituir`, a nota nova a substitui. */
+private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, substituir: Boolean = false) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     var documento by remember { mutableStateOf("") }
@@ -602,7 +646,7 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, substituida: NotaEmitida? =
     var escolhendoServico by remember { mutableStateOf(false) }
     var procurandoCodigo by remember { mutableStateOf(false) }
     // a nota que esta emissao substitui; sai depois que a substituta e' autorizada
-    var substituta by remember { mutableStateOf(substituida) }
+    var substituta by remember { mutableStateOf(base.takeIf { substituir }) }
     var motivoSubst by remember { mutableStateOf("99") }
     var textoSubst by remember { mutableStateOf("") }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
@@ -620,9 +664,9 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, substituida: NotaEmitida? =
             valor = Mascaras.limparValor(p.valor)
         }
     }
-    // a substituta comeca com os dados da nota substituida (sem pendente: a pendente manda no formulario)
+    // a nota nova comeca com os dados da nota base (sem pendente: a pendente manda no formulario)
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        val sub = substituida ?: return@LaunchedEffect
+        val sub = base ?: return@LaunchedEffect
         if (pendente != null) return@LaunchedEffect
         withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(sub.chave) } }.onSuccess { p ->
             documento = p.tomadorDocumento
@@ -906,7 +950,7 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, substituida: NotaEmitida? =
  * corrigir (emitir a substituta, pela tela Emitir) ou cancelar.
  */
 @Composable
-private fun TelaNotas(motor: Motor, senhas: Senhas, substituir: (NotaEmitida) -> Unit) {
+private fun TelaNotas(motor: Motor, senhas: Senhas, usarDados: (NotaEmitida, substituir: Boolean) -> Unit) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     var notas by remember { mutableStateOf<List<NotaEmitida>?>(null) }
@@ -1006,6 +1050,10 @@ private fun TelaNotas(motor: Motor, senhas: Senhas, substituir: (NotaEmitida) ->
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     AcoesDaNota(motor, n.chave, n.numero)
+                    OutlinedButton(
+                        onClick = { aberta = null; usarDados(n, false) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.nota_repetir)) }
                     if (n.situacao == "autorizada") {
                         Text(
                             stringResource(R.string.nota_corrigir_dica),
@@ -1013,7 +1061,7 @@ private fun TelaNotas(motor: Motor, senhas: Senhas, substituir: (NotaEmitida) ->
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         OutlinedButton(
-                            onClick = { aberta = null; substituir(n) },
+                            onClick = { aberta = null; usarDados(n, true) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_substituir)) }
                         OutlinedButton(

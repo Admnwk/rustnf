@@ -181,6 +181,55 @@ fn justificativa_normal(texto: &str) -> String {
     texto.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// O faturamento do MEI no ano contra o teto, pelas notas deste aparelho no ambiente configurado.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LimiteMei {
+    pub ano: i32,
+    /// Somado das notas que valem, para a tela (`12.345,00`).
+    pub faturado: String,
+    /// O teto do ano, para a tela (`81.000,00`).
+    pub teto: String,
+    /// Quanto falta ate o teto, para a tela; `0,00` se ja passou.
+    pub falta: String,
+    /// O faturado em % do teto, arredondado para baixo.
+    pub percentual: u32,
+    /// `folga` (abaixo de 80%), `perto` (de 80% ao teto), `acima` (ate 20% acima) ou `muito_acima`.
+    pub faixa: String,
+    /// A norma do teto, para a tela citar.
+    pub fonte: String,
+    /// O mensal do ano de abertura, para a tela (`6.750,00`).
+    pub mensal_abertura: String,
+    /// Quantas notas entraram na soma.
+    pub notas: u32,
+}
+
+/// Centavos como a tela mostra o dinheiro (`1.234,50`).
+fn centavos_para_tela(c: i64) -> String {
+    valor_para_tela(&format!("{}.{:02}", c / 100, c % 100))
+}
+
+fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
+    use rustnf_app::mei::{faixa, teto, Faixa};
+    let t = teto(ano);
+    LimiteMei {
+        ano,
+        faturado: centavos_para_tela(f.total),
+        teto: centavos_para_tela(t.anual),
+        falta: centavos_para_tela((t.anual - f.total).max(0)),
+        percentual: u32::try_from(f.total.saturating_mul(100) / t.anual).unwrap_or(u32::MAX),
+        faixa: match faixa(f.total, t.anual) {
+            Faixa::Folga => "folga",
+            Faixa::Perto => "perto",
+            Faixa::Acima => "acima",
+            Faixa::MuitoAcima => "muito_acima",
+        }
+        .into(),
+        fonte: t.fonte.into(),
+        mensal_abertura: centavos_para_tela(t.mensal),
+        notas: u32::try_from(f.notas).unwrap_or(u32::MAX),
+    }
+}
+
 /// Falha que a tela mostra como esta: a mensagem ja vem em portugues e nunca leva senha nem caminho.
 #[derive(Debug, uniffi::Error)]
 pub enum ErroMotor {
@@ -936,6 +985,19 @@ impl Motor {
         let config = self.config_para_emitir()?;
         let emissor = self.emissor(senha, &config)?;
         self.conferir_cancelamento_com(emissor.as_ref(), &config, &chave)
+    }
+
+    /// O faturamento do ano corrente (relogio do aparelho) contra o teto do MEI, pela competencia das notas que
+    /// valem neste aparelho, no ambiente configurado. O que foi faturado sem nota ou por outro emissor nao entra.
+    pub fn limite_mei(&self) -> Result<LimiteMei, ErroMotor> {
+        use chrono::Datelike;
+        let ano = chrono::Local::now().year();
+        let config = self.config()?;
+        let f = self
+            .notas(&config)?
+            .faturamento_do_ano(ano)
+            .map_err(falha)?;
+        Ok(limite_mei_de(ano, &f))
     }
 
     /// Os dados da nota deste aparelho no formato do formulario, para comecar a substituta com eles.
@@ -1855,6 +1917,41 @@ mod testes {
         );
         assert_eq!(situacao(&motor, &antiga.chave), "substituida");
         assert_eq!(situacao(&motor, &nova.chave), "autorizada");
+    }
+
+    #[test]
+    fn limite_do_mei_para_a_tela() {
+        let f = |total| rustnf_app::mei::Faturamento {
+            total,
+            notas: 3,
+            ..Default::default()
+        };
+        let l = limite_mei_de(2026, &f(6_480_000));
+        assert_eq!(
+            (
+                l.faturado.as_str(),
+                l.teto.as_str(),
+                l.falta.as_str(),
+                l.percentual,
+                l.faixa.as_str()
+            ),
+            ("64.800,00", "81.000,00", "16.200,00", 80, "perto")
+        );
+        assert_eq!(l.mensal_abertura, "6.750,00");
+        let l = limite_mei_de(2026, &f(9_720_001));
+        assert_eq!(
+            (l.falta.as_str(), l.faixa.as_str()),
+            ("0,00", "muito_acima")
+        );
+        let l = limite_mei_de(2027, &f(5));
+        assert_eq!(
+            (l.teto.as_str(), l.faturado.as_str(), l.faixa.as_str()),
+            ("110.000,00", "0,05", "folga")
+        );
+        // sem notas o motor responde com zero
+        let (_p, motor, _) = com_empresa("limite");
+        let l = motor.limite_mei().unwrap();
+        assert_eq!((l.faturado.as_str(), l.notas, l.percentual), ("0,00", 0, 0));
     }
 
     #[test]

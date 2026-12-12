@@ -22,6 +22,17 @@
     <string name="passo3_falta">Conclua os passos 1 e 2 primeiro</string>
     <string name="versao">versão %1$s · motor rustnf</string>
 
+    <!-- limite do MEI -->
+    <string name="mei_titulo">Limite do MEI em %1$d</string>
+    <string name="mei_valores">R$ %1$s de R$ %2$s (%3$d%%)</string>
+    <string name="mei_folga">Faltam R$ %1$s para o limite do ano.</string>
+    <string name="mei_perto">Atenção: faltam só R$ %1$s para o limite do ano. Passar dele tira a empresa do MEI.</string>
+    <string name="mei_acima">Passou do limite em até 20%: a empresa sai do MEI a partir de 1º de janeiro do ano que vem e paga a diferença sobre o excesso. Fale com o contador.</string>
+    <string name="mei_muito_acima">Passou do limite em mais de 20%: a empresa sai do MEI desde 1º de janeiro deste ano. Fale com o contador já.</string>
+    <string name="mei_so_deste_aparelho">Soma só as notas deste aparelho; o que foi faturado sem nota ou por outro emissor não entra.</string>
+    <string name="mei_ambiente_teste">Ambiente de teste: estas notas não têm valor fiscal.</string>
+    <string name="mei_abertura">Abriu o MEI este ano? O limite é proporcional: R$ %1$s por mês de atividade.</string>
+
     <!-- empresa -->
     <string name="cnpj">CNPJ</string>
     <string name="cnpj_errado">CNPJ com dígito errado</string>
@@ -136,6 +147,7 @@
     <string name="nota_compartilhar_texto">Segue a nota fiscal de serviço (NFS-e) nº %1$s.\nChave de acesso: %2$s</string>
 
     <!-- cancelar e substituir -->
+    <string name="nota_repetir">Nova nota com estes dados</string>
     <string name="nota_cancelar">Cancelar a nota</string>
     <string name="nota_substituir">Corrigir: emitir uma nota que substitui esta</string>
     <string name="nota_conferir_cancelamento">Conferir o cancelamento</string>
