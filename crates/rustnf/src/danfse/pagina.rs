@@ -169,20 +169,29 @@ fn parte_pagina(p: &mut Pagina, topo: f64, pt: &Value, variante: &str) {
     p.campo(0, topo + 1.28, 2, "Endereço", s(&pt["endereco"]), false);
     p.campo(2, topo + 1.28, 2, "E-mail", s(&pt["email"]), false);
     if variante == "prest" {
+        // NT 008 v1.03, Anexo I: SN (col 1), regime do SN (cols 2-3) e regime do IBS/CBS no SN (col 4)
         p.campo(
             0,
             topo + 1.92,
-            2,
+            1,
             "Simples Nacional na Data de Competência",
             s(&pt["simples_nacional"]),
             false,
         );
         p.campo(
-            2,
+            1,
             topo + 1.92,
             2,
             "Regime de Apuração Tributária pelo SN",
             s(&pt["regime_sn"]),
+            false,
+        );
+        p.campo(
+            3,
+            topo + 1.92,
+            1,
+            "Reg. Apur. Tributária pelo SN para IBS/CBS",
+            s(&pt["regime_ibscbs_sn"]),
             false,
         );
     }
@@ -194,7 +203,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
     p.ret(X0, 0.30, 20.40, 1.16, true, 0.0);
     p.ops
         .push(json!({"t": "img", "nome": "logo", "x": 0.49, "y": 0.44, "w": 4.00, "h": 0.85}));
-    p.txt(X2, 0.35, "DANFSe v2.0", 9.0, true, "preto", Some(10.19));
+    p.txt(X2, 0.35, "DANFSe v2.1", 9.0, true, "preto", Some(10.19));
     p.txt(
         X2,
         0.65,
@@ -332,6 +341,22 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         false,
     );
     p.t(X0 + RECUO, y + 0.65, &dt, T_VAL);
+    // NT 008 v1.03, item 2.4.5: "Codigo da Atividade do Simples Nacional" (13,80), suprimida sem cAtvSN (nota 6)
+    let atv = f(&l["servico_atividade"]);
+    if atv > 0.0 {
+        p.celula(
+            X0,
+            y + 1.05,
+            XF - X0,
+            "Código da Atividade do Simples Nacional",
+            s(&sv["atividade_sn"]),
+            T_ROT,
+            0.0,
+            0.30,
+            None,
+        );
+    }
+    let y = y + atv;
     p.txt(
         X0 + RECUO,
         y + 1.05,
@@ -381,7 +406,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
                 [
                     ("Benefício Municipal", "beneficio"),
                     ("Cálculo do BM", "calculo_bm"),
-                    ("Total Deduções/Reduções", "deducoes"),
+                    ("Total de Ajustes (Deduções/Reduções)", "deducoes"),
                     ("Desconto Incondicionado", "desconto_incond"),
                 ],
             ),
@@ -461,8 +486,8 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         (
             0.64,
             [
-                ("Exclusões e Reduções da Base de Cálculo", "exclusoes"),
-                ("Base de Cálculo Após Exclusões e Reduções", "bc"),
+                ("Ajustes da Base de Cálculo", "exclusoes"),
+                ("Base de Cálculo Após Ajustes", "bc"),
                 ("Red. Alíquota IBS / Red. Alíquota CBS", "red_aliq"),
                 ("Alíquota IBS UF / IBS Mun", "aliq_uf_mun"),
             ],
@@ -489,6 +514,33 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
     for (dy, campos) in linhas {
         for (col, (rot, k)) in campos.iter().enumerate() {
             p.campo(col, y + dy, 1, rot, s(&ib[*k]), false);
+        }
+    }
+    // NT 008 v1.03, itens 2.1.11 e 2.4.5: bloco SIMPLES NACIONAL (suprimido para o nao optante, item 2.3.3)
+    let sn = &c["simples"];
+    if sn["visivel"].as_bool().unwrap_or(false) {
+        let y = f(&l["simples"]) + d;
+        p.secao(y, "SIMPLES NACIONAL", 0.63, true);
+        p.campo(
+            1,
+            y,
+            1,
+            "Receita Bruta no Simples Nacional",
+            s(&sn["receita_bruta"]),
+            false,
+        );
+        if sn["linha_tributos"].as_bool().unwrap_or(false) {
+            for (col, (rot, k)) in [
+                ("Alíq. Total do IBS no Simples Nacional", "aliq_ibs"),
+                ("Valor Apurado do IBS no Simples Nacional", "valor_ibs"),
+                ("Alíq. da CBS no Simples Nacional", "aliq_cbs"),
+                ("Valor Apurado da CBS no Simples Nacional", "valor_cbs"),
+            ]
+            .iter()
+            .enumerate()
+            {
+                p.campo(col, y + 0.65, 1, rot, s(&sn[*k]), false);
+            }
         }
     }
     let (to, y) = (&c["totais"], f(&l["totais"]) + d);
@@ -565,7 +617,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         }
         p.txt(
             X0 + 2.0 / CM,
-            28.17,
+            28.21,
             "DATA CIENTIFICAÇÃO:",
             6.0,
             true,
@@ -574,7 +626,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         );
         p.txt(
             X2 + 2.0 / CM,
-            28.17,
+            28.21,
             "IDENTIFICAÇÃO E ASSINATURA",
             6.0,
             true,
@@ -583,7 +635,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         );
         p.txt(
             X3 + 2.0 / CM,
-            28.17,
+            28.21,
             "Nº NFS-e / CHAVE NFS-e",
             6.0,
             true,
@@ -602,7 +654,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
             w,
         );
         for (i, t) in linhas.iter().enumerate() {
-            p.t(X3 + 2.0 / CM, 28.47 + i as f64 * 6.5 * 1.2 / CM, t, 6.5);
+            p.t(X3 + 2.0 / CM, 28.51 + i as f64 * 6.5 * 1.2 / CM, t, 6.5);
         }
     }
     p.ret(0.15, 0.15, 20.70, 29.40, false, 1.0);

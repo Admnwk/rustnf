@@ -18,10 +18,12 @@ pub(super) const TRIB_ISSQN: [(i64, &str); 4] = [
     (3, "Exportação de Serviço"),
     (4, "Não Incidência"),
 ];
-pub(super) const OP_SIMPLES: [(i64, &str); 3] = [
+/// 4 = Optante Pendente: NT 009 v1.02, "Evolucoes para o Simples Nacional" (Anexo VI v1.04.02, `opSimpNac`).
+pub(super) const OP_SIMPLES: [(i64, &str); 4] = [
     (1, "1 - Não Optante"),
     (2, "2 - Optante - MEI"),
     (3, "3 - Optante - ME/EPP"),
+    (4, "4 - Optante Pendente"),
 ];
 pub(super) const SUSPENSAO: [(i64, &str); 2] = [
     (1, "Exigibilidade Suspensa por Decisão Judicial"),
@@ -89,6 +91,31 @@ pub(super) const REG_AP_SN: [(i64, &str); 3] = [
         "3 - Regime de apuração dos tributos federais e municipal por fora do SN conforme respectivas legislações \
          federal e municipal de cada tributo",
     ),
+];
+/// `prest/regTrib/regApIBSCBSSN` (Anexo VI v1.04.02 da NT 009). NT 008 v1.03, item 2.4.5: a descricao, com reticencias
+/// acima de 37 caracteres ("Ex.: IBS e CBS apurados pelo SN").
+pub(super) const REG_AP_IBSCBS_SN: [(i64, &str); 3] = [
+    (1, "IBS e CBS apurados pelo SN"),
+    (2, "CBS apurada pelo SN e IBS apurado pelo regime regular"),
+    (3, "IBS e CBS apurados pelo regime regular"),
+];
+/// `serv/cServ/cAtvSN` (Anexo VI v1.04.02 da NT 009, LC 123/2006). A NT 008 v1.03 cita 99 para a ultima opcao; o
+/// leiaute diz 90: codigo fora da tabela sai como veio.
+pub(super) const ATV_SN: [(i64, &str); 9] = [
+    (7, "Prestação de serviços, cessão de direitos, de uso ou de espaço com incidência do ISS, tributados \
+         exclusivamente pelo Anexo III"),
+    (8, "Prestação de serviços contábeis autorizados a pagar o ISS em valor fixo em guia do Município - Anexo III"),
+    (9, "Prestação de serviços - Sujeitos ao Fator \"R\" - Anexo III ou V"),
+    (10, "Prestação de serviços de transporte municipal rodoviário, metroviário, ferroviário e aquaviário de \
+          passageiros relacionados no subitem 16.01 da lista anexa à LC 116/2003 - Anexo III"),
+    (11, "Locação de bens móveis e operações com serviços, bens imateriais e direitos, inclusive com bens imóveis, \
+          sem incidência de ISS - Anexo III"),
+    (12, "Prestação de serviços da área da construção civil relacionados nos subitens 7.02 e 7.05 da lista anexa à \
+          LC 116/2003 - Anexo III"),
+    (13, "Prestação de serviços da área da construção civil relacionados nos subitens 7.02 e 7.05 da lista anexa à \
+          LC 116/2003 - Anexo IV"),
+    (14, "Prestação de serviços - Anexo IV"),
+    (90, "Operações não tributadas"),
 ];
 pub(super) const TP_EMIT: [(i64, &str); 3] =
     [(1, "Prestador"), (2, "Tomador"), (3, "Intermediário")];

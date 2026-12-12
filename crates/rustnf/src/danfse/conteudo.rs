@@ -93,40 +93,91 @@ fn suprimida(titulo: &str, msg: &str) -> Value {
     json!({"titulo": titulo, "visivel": false, "mensagem": msg})
 }
 
-fn texto_complementar(inf: Option<No>, dps: Option<No>) -> String {
+/// Uma unidade do grupo Obra (`serv/obra`) ou Imovel (`IBSCBS/imovel` e cada `gUnidImob`): NT 008 v1.03, item 2.4.5,
+/// notas 9 e 10 ("Inf. Obra - Cod. Obra: ...", "Inf. Imovel - CIB: ...").
+fn local_compl(e: Option<No>, rot: &str, out: &mut Vec<String>) {
+    let end = filho(e, "end");
+    let cep = primeiro(&[g(end, "CEP"), g(end, "endNac/CEP")]);
+    for (r, v) in [
+        ("Cód. Obra", g(e, "cObra")),
+        ("CIB", g(e, "cCIB")),
+        ("CEP", cep),
+        ("CEP Ext.", g(end, "endExt/cEndPost")),
+    ] {
+        if !v.is_empty() {
+            out.push(format!("{rot} - {r}: {v}"));
+        }
+    }
+}
+
+/// Informacoes complementares, na ordem da NT 008 v1.03, item 2.4.5: o `xInfComp` (que abrevia primeiro, item 2.1.13)
+/// e o resto, ja' unido por pipes.
+fn texto_complementar(inf: Option<No>, dps: Option<No>) -> (String, String) {
     let serv = filho(dps, "serv");
     let ic = filho(serv, "infoCompl");
-    let mut insc = g(serv, "obra/inscImobFisc");
-    if insc.is_empty() {
-        insc = g(dps, "IBSCBS/imovel/inscImobFisc");
-    }
+    let obra = filho(serv, "obra");
+    let imovel = el(dps, "IBSCBS/imovel");
+    let mut unidades = vec![imovel];
+    unidades.extend(filhos(imovel, "gUnidImob").into_iter().map(Some));
+    let mut insc: Vec<String> = std::iter::once(obra)
+        .chain(unidades.iter().copied())
+        .map(|u| g(u, "inscImobFisc"))
+        .filter(|x| !x.is_empty())
+        .collect();
+    insc.dedup();
     let itens: Vec<String> = filhos(ic, "gItemPed")
         .into_iter()
         .map(|e| g(Some(e), "xItemPed"))
         .filter(|x| !x.is_empty())
         .collect();
-    let grupos: Vec<(&str, String)> = vec![
-        ("Inf. Cont.:", g(ic, "xInfComp")),
+    let mut resto = Vec::new();
+    for (r, v) in [
         ("NFS-e Subst.:", g(dps, "subst/chSubstda")),
         ("Doc. Ref.:", g(ic, "docRef")),
-        ("Cod. Obra:", g(serv, "obra/cObra")),
-        ("Insc. Imob.:", insc),
+    ] {
+        if !v.is_empty() {
+            resto.push(format!("{r} {v}"));
+        }
+    }
+    local_compl(obra, "Inf. Obra", &mut resto);
+    for u in &unidades {
+        local_compl(*u, "Inf. Imóvel", &mut resto);
+    }
+    for (r, v) in [
+        ("Insc. Imob.:", insc.join(", ")),
         ("Cod. Evt.:", g(serv, "atvEvento/idAtvEvt")),
         ("Doc. Tec.:", g(ic, "idDocTec")),
         ("Núm. Ped.:", g(ic, "xPed")),
         ("Item Ped.:", itens.join(", ")),
         // o xOutInf so' existe em NFSe/infNFSe (TCInfNFSe), nao no infoCompl da DPS
         ("Inf. A. T. Mun.:", g(inf, "xOutInf")),
-    ];
-    grupos
+    ] {
+        if !v.is_empty() {
+            resto.push(format!("{r} {v}"));
+        }
+    }
+    (g(ic, "xInfComp"), resto.join(" | "))
+}
+
+/// Junta o `xInfComp` (abreviado com reticencias a `n` caracteres, se pedido) ao resto.
+pub(super) fn montar_compl(inf_cont: &str, n: Option<usize>, resto: &str) -> String {
+    let ic = match n {
+        Some(n) if inf_cont.chars().count() > n => truncar(inf_cont, n),
+        _ => inf_cont.to_string(),
+    };
+    let ic = if ic.is_empty() {
+        ic
+    } else {
+        format!("Inf. Cont.: {ic}")
+    };
+    [ic, resto.to_string()]
         .into_iter()
-        .filter(|(_, v)| !v.is_empty())
-        .map(|(r, v)| format!("{r} {v}"))
+        .filter(|x| !x.is_empty())
         .collect::<Vec<_>>()
         .join(" | ")
 }
 
-/// NT 008 v1.02, item 2.4.5, nota 10. O formato sai do GRUPO do choice `TCTribTotal` que veio no XML, nao de "algum
+/// NT 008 v1.02, item 2.4.5, nota 10 (v1.03: nota 12, o Simples como "Aliquota no Simples Nacional: %"). O formato sai do GRUPO do choice `TCTribTotal` que veio no XML, nao de "algum
 /// valor maior que zero": `vTotTrib` = reais (mesmo zerados); `pTotTrib` = percentuais (mesmo zerados); `pTotTribSN` =
 /// o percentual do Simples Nacional; `indTotTrib` (Decreto 8.264/2014, sem estimativa) ou `totTrib` ausente = traco,
 /// como a nota 12 manda para campo sem informacao no XML. Zero inventado afirmaria uma carga que o XML nao diz.
@@ -154,14 +205,29 @@ fn linha_tributos(dps: Option<No>) -> String {
     }
     if el(tt, "pTotTribSN").is_some() {
         return format!(
-            "{LEI_TRIBUTOS}Simples Nacional: {};",
+            "{LEI_TRIBUTOS}Alíquota no Simples Nacional: {};",
             percentual(Some(z(d(tt, "pTotTribSN"))), true)
         );
     }
     format!("{LEI_TRIBUTOS}Federais: -; Estaduais: -; Municipais: -;")
 }
 
-fn compl_com_totais(base: &str, linha: &str) -> String {
+/// Texto das informacoes complementares com a linha da Lei 12.741 no fim. Acima de `MAX_COMPLEMENTAR` abrevia o
+/// `xInfComp` primeiro (NT 008 v1.03, item 2.4.5: os demais campos saem por completo); `n` abrevia o `xInfComp` a `n`
+/// caracteres (o leiaute pede quando falta linha).
+pub(super) fn compl_com_totais(
+    inf_cont: &str,
+    n: Option<usize>,
+    resto: &str,
+    linha: &str,
+) -> String {
+    let lim = MAX_COMPLEMENTAR - 3;
+    let mut base = montar_compl(inf_cont, n, resto);
+    let tam = base.chars().count();
+    if tam > lim && !inf_cont.is_empty() {
+        let ic = n.unwrap_or(usize::MAX).min(inf_cont.chars().count());
+        base = montar_compl(inf_cont, Some(ic.saturating_sub(tam - lim + 3)), resto);
+    }
     if base.is_empty() {
         return linha.into();
     }
@@ -178,6 +244,20 @@ fn compl_com_totais(base: &str, linha: &str) -> String {
     } else {
         format!("{corpo} | {linha}")
     }
+}
+
+/// NT 008 v1.03, item 2.4.5: descricao do `cAtvSN`, com reticencias acima de 167 caracteres; sem codigo = vazio (a
+/// linha some, nota 6); codigo fora da tabela sai como veio.
+fn atividade_sn(c: &str) -> String {
+    let c = c.trim();
+    if c.is_empty() {
+        return String::new();
+    }
+    let t = match c.parse::<i64>() {
+        Ok(n) if ATV_SN.iter().any(|x| x.0 == n) => tab(&ATV_SN, n),
+        _ => c.to_string(),
+    };
+    truncar(&t, 164)
 }
 
 fn exibir_pis_cofins(dcompet: &str) -> bool {
@@ -257,6 +337,12 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
     } else {
         "-".into()
     });
+    // NT 008 v1.03, item 2.4.5 (Anexo VI v1.04.02 da NT 009): regime do IBS/CBS no Simples, ainda fora do XSD 1.02
+    prest["regime_ibscbs_sn"] = json!(if tem_prest {
+        tab(&REG_AP_IBSCBS_SN, int(dps, "prest/regTrib/regApIBSCBSSN"))
+    } else {
+        "-".into()
+    });
     let toma = filho(dps, "toma");
     let tomador = if toma.is_some() {
         parte_dps(toma, op, "TOMADOR / ADQUIRENTE", true)
@@ -306,6 +392,7 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
                                        pais(&g(dps, "serv/locPrest/cPaisPrestacao"))]),
         "descricao_trib": traco(&primeiro(&[g(inf, "xTribMun"), g(inf, "xTribNac")])),
         "descricao": truncar(&g(dps, "serv/cServ/xDescServ"), MAX_DESCRICAO - 3),
+        "atividade_sn": atividade_sn(&g(dps, "serv/cServ/cAtvSN")),
     });
 
     // tributacao municipal
@@ -435,7 +522,8 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         .filter(|x| !x.is_empty())
         .unwrap_or_else(|| g(ib, "uf"));
     // a base do IBS/CBS desconta descIncond, o ajuste proprio dela (vCalcReeRepRes; no nt009 vCalcAjusteBCIBSCBS ou
-    // vCalcAjusteBCLocImoveis), vISSQN, vPIS e vCOFINS; o ajuste do ISSQN (vCalcDR) nao entra (XSD, TCRTCValoresIBSCBS/vBC)
+    // vCalcAjusteBCLocImoveis), vISSQN, vPIS e vCOFINS; o ajuste do ISSQN (vCalcDR) nao entra (XSD, TCRTCValoresIBSCBS/vBC).
+    // NT 008 v1.03, item 2.4.5: soma tambem o vAjusteBCIBSCBSComExt (pode ser negativo) e sai sem sinal.
     let excl = [
         z(v_desc_inc),
         z(d(vinf, "vISSQN")),
@@ -444,9 +532,11 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         z(d(ib, "valores/vCalcAjusteBCLocImoveis")),
         z(d(pc, "vPis")),
         z(d(pc, "vCofins")),
+        z(d(dps, "valores/vAjusteBC/vAjusteBCIBSCBSComExt")),
     ]
     .into_iter()
     .fold(Dec(0), add);
+    let excl = Dec(excl.0.abs());
     let p = |c: &str| percentual_ou_traco(d(ib, c), true);
     let ibscbs = json!({
         "cst_cclasstrib": valores_com_barra(&[cst, cclass]),
@@ -465,6 +555,27 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         "valor_cbs": moeda_ou_traco(d(ib, "totCIBS/gCBS/vCBS")),
     });
 
+    // NT 008 v1.03, item 2.1.11 e 2.4.5: bloco SIMPLES NACIONAL; suprimido para o nao optante (item 2.3.3, nota 5) e,
+    // por coerencia, sem opSimpNac. A 2a linha (gTribSN) sai sem dado nenhum (nota 6). Campos ainda fora do XSD 1.02.
+    let op_sn = int(dps, "prest/regTrib/opSimpNac");
+    let gsn = el(ib, "totCIBS/gTribSN");
+    let linha_sn = ["pIBSSN", "vIBSSN", "pCBSSN", "vCBSSN"]
+        .iter()
+        .any(|c| d(gsn, c).is_some());
+    let simples = if (2..=4).contains(&op_sn) {
+        json!({
+            "visivel": true,
+            "receita_bruta": moeda_ou_traco(d(ib, "valores/vReceitaBrutaSN")),
+            "aliq_ibs": percentual_ou_traco(d(gsn, "pIBSSN"), true),
+            "valor_ibs": moeda_ou_traco(d(gsn, "vIBSSN")),
+            "aliq_cbs": percentual_ou_traco(d(gsn, "pCBSSN"), true),
+            "valor_cbs": moeda_ou_traco(d(gsn, "vCBSSN")),
+            "linha_tributos": linha_sn,
+        })
+    } else {
+        json!({"visivel": false})
+    };
+
     // totais
     let soma = add(
         z(d(ib, "totCIBS/gIBS/vIBSTot")),
@@ -480,7 +591,7 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         "liquido_ibscbs": if ib.is_none() { "-".into() } else { moeda_ou_traco(d(ib, "totCIBS/vTotNF")) },
     });
 
-    let base = texto_complementar(inf, dps);
+    let (inf_cont, resto) = texto_complementar(inf, dps);
     let linha = linha_tributos(dps);
     // NT 009 v1.01 item 2.2: o finNFSe sai do IBSCBS para o infDPS, e 1/2 passam a credito/debito
     let (fin, tabela_fin) = match g(dps, "finNFSe") {
@@ -509,8 +620,12 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
             } else { "-".into() },
         },
         "partes": {"prestador": prest, "tomador": tomador, "destinatario": destinatario, "intermediario": intermediario},
-        "servico": servico, "municipal": municipal, "federal": federal, "ibscbs": ibscbs, "totais": totais,
-        "complementares": {"texto": compl_com_totais(&base, &linha), "linha_tributos": linha},
+        "servico": servico, "municipal": municipal, "federal": federal, "ibscbs": ibscbs, "simples": simples,
+        "totais": totais,
+        "complementares": {
+            "texto": compl_com_totais(&inf_cont, None, &resto, &linha), "linha_tributos": linha,
+            "inf_cont": inf_cont, "resto": resto,
+        },
     }))
 }
 

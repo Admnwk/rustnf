@@ -108,8 +108,9 @@ fn recusas() {
     }
 }
 
-/// NT 008 v1.02, item 2.4.5, notas 10 e 12: a linha da Lei 12.741 sai do GRUPO do choice `TCTribTotal` que veio
-/// (valores, percentuais, percentual do Simples ou indicador), mesmo zerado; sem estimativa no XML = traco.
+/// NT 008 v1.02, item 2.4.5, notas 10 e 12 (v1.03: notas 12 e 14, o Simples como "Aliquota no Simples Nacional"):
+/// a linha da Lei 12.741 sai do GRUPO do choice `TCTribTotal` que veio (valores, percentuais, percentual do Simples ou
+/// indicador), mesmo zerado; sem estimativa no XML = traco.
 #[test]
 fn linha_da_lei_12741_pelo_grupo_do_tottrib() {
     let xml = xml_do_caso("pis_retido_dest_tomador_cancelada");
@@ -117,7 +118,7 @@ fn linha_da_lei_12741_pelo_grupo_do_tottrib() {
     assert_eq!(xml.matches(ptot).count(), 1, "caso base com pTotTrib");
     let lei = "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: ";
     for (grupo, linha) in [
-        ("<pTotTribSN>6.00</pTotTribSN>", "Simples Nacional: 6,00%;"),
+        ("<pTotTribSN>6.00</pTotTribSN>", "Alíquota no Simples Nacional: 6,00%;"),
         (
             "<pTotTrib><pTotTribFed>0.00</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>0.00</pTotTribMun></pTotTrib>",
             "Federais: 0,00%; Estaduais: 0,00%; Municipais: 0,00%;",
@@ -227,6 +228,218 @@ fn destinatario_nos_dois_leiautes() {
         d["partes"]["destinatario"]["mensagem"],
         "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO"
     );
+}
+
+fn rtc_com(trocas: &[(&str, &str)]) -> serde_json::Value {
+    let mut x = xml_do_caso("rtc_2027_completa");
+    for (de, para) in trocas {
+        assert_eq!(x.matches(de).count(), 1, "`{de}` no caso base");
+        x = x.replacen(de, para, 1);
+    }
+    danfse::dados(&x, &Opcoes::default()).expect("dados")
+}
+
+fn tem_texto(d: &serde_json::Value, t: &str) -> bool {
+    d["pagina"]
+        .as_array()
+        .expect("pagina")
+        .iter()
+        .any(|o| o["txt"] == t)
+}
+
+fn num(v: &serde_json::Value) -> f64 {
+    v.as_f64().expect("numero")
+}
+
+/// NT 008 v1.03 (DANFSe v2.1), itens 2.1.3, 2.1.11, 2.3.3 e 2.4.5; opcoes do Anexo VI v1.04.02 da NT 009: regime do
+/// IBS/CBS no Simples na linha do prestador, `opSimpNac` 4 e o bloco SIMPLES NACIONAL (suprimido so' para quem nao e'
+/// optante; a 2a linha, do `gTribSN`, some sem dado).
+#[test]
+fn simples_nacional_do_danfse_v21() {
+    let d = rtc_com(&[]);
+    assert_eq!(d["simples"]["visivel"], true, "caso base ME/EPP");
+    assert_eq!(d["simples"]["receita_bruta"], "-");
+    assert_eq!(d["simples"]["linha_tributos"], false);
+    let l = &d["leiaute"];
+    assert!((num(&l["totais"]) - num(&l["simples"]) - 0.65).abs() < 1e-6);
+    assert!(tem_texto(&d, "SIMPLES NACIONAL"));
+    assert!(tem_texto(&d, "Reg. Apur. Tributária pelo SN para IBS/CBS"));
+    assert!(!tem_texto(&d, "Alíq. Total do IBS no Simples Nacional"));
+    for (n, t) in [
+        ("1", "IBS e CBS apurados pelo SN"),
+        ("2", "CBS apurada pelo SN e IBS apurado pelo regime regular"),
+        ("3", "IBS e CBS apurados pelo regime regular"),
+    ] {
+        let d = rtc_com(&[(
+            "<regApTribSN>1</regApTribSN>",
+            &format!("<regApTribSN>1</regApTribSN><regApIBSCBSSN>{n}</regApIBSCBSSN>"),
+        )]);
+        assert_eq!(
+            d["partes"]["prestador"]["regime_ibscbs_sn"], t,
+            "regApIBSCBSSN {n}"
+        );
+    }
+    let d = rtc_com(&[("<opSimpNac>3</opSimpNac>", "<opSimpNac>4</opSimpNac>")]);
+    assert_eq!(
+        d["partes"]["prestador"]["simples_nacional"],
+        "4 - Optante Pendente"
+    );
+    assert_eq!(d["simples"]["visivel"], true);
+    let d = rtc_com(&[("<opSimpNac>3</opSimpNac>", "<opSimpNac>1</opSimpNac>")]);
+    assert_eq!(d["simples"]["visivel"], false, "nao optante");
+    assert_eq!(d["leiaute"]["totais"], d["leiaute"]["simples"]);
+    assert!(!tem_texto(&d, "SIMPLES NACIONAL"));
+
+    let d = rtc_com(&[
+        ("<vBC>931.00</vBC>", "<vBC>931.00</vBC><vReceitaBrutaSN>931.00</vReceitaBrutaSN>"),
+        (
+            "<vTotNF>8775.66</vTotNF>",
+            "<vTotNF>8775.66</vTotNF><gTribSN><pIBSSN>1.50</pIBSSN><vIBSSN>13.97</vIBSSN><pCBSSN>2.50</pCBSSN>\
+             <vCBSSN>23.28</vCBSSN></gTribSN>",
+        ),
+    ]);
+    let sn = &d["simples"];
+    assert_eq!(sn["receita_bruta"], "R$ 931,00");
+    assert_eq!(sn["aliq_ibs"], "1,50%");
+    assert_eq!(sn["valor_ibs"], "R$ 13,97");
+    assert_eq!(sn["aliq_cbs"], "2,50%");
+    assert_eq!(sn["valor_cbs"], "R$ 23,28");
+    assert_eq!(sn["linha_tributos"], true);
+    let l = &d["leiaute"];
+    assert!((num(&l["totais"]) - num(&l["simples"]) - 1.30).abs() < 1e-6);
+    assert!(tem_texto(&d, "Valor Apurado da CBS no Simples Nacional"));
+    assert!(tem_texto(&d, "R$ 23,28"));
+}
+
+/// NT 008 v1.03, item 2.4.5: "Codigo da Atividade do Simples Nacional" (`cAtvSN`, Anexo VI v1.04.02 da NT 009) entra
+/// entre a descricao do codigo de tributacao e a do servico e empurra o resto 0,66 cm; sem `cAtvSN` some (nota 6).
+#[test]
+fn atividade_do_simples_empurra_o_resto() {
+    let base = rtc_com(&[]);
+    assert_eq!(base["servico"]["atividade_sn"], "");
+    assert!(!tem_texto(&base, "Código da Atividade do Simples Nacional"));
+    for (c, t) in [
+        ("14", "Prestação de serviços - Anexo IV"),
+        ("90", "Operações não tributadas"),
+        ("99", "99"),
+    ] {
+        let d = rtc_com(&[("</cServ>", &format!("<cAtvSN>{c}</cAtvSN></cServ>"))]);
+        assert_eq!(d["servico"]["atividade_sn"], t, "cAtvSN {c}");
+        let dy = num(&d["leiaute"]["municipal"]) - num(&base["leiaute"]["municipal"]);
+        assert!((dy - 0.66).abs() < 1e-6, "cAtvSN {c}: {dy}");
+        assert!(tem_texto(&d, "Código da Atividade do Simples Nacional"));
+        assert!(tem_texto(&d, t), "cAtvSN {c} na pagina");
+        let y_desc = |d: &serde_json::Value| {
+            num(&d["pagina"]
+                .as_array()
+                .expect("pagina")
+                .iter()
+                .find(|o| o["txt"] == "Descrição do Serviço" && o["b"] == true)
+                .expect("rotulo da descricao")["y"])
+        };
+        assert!(
+            (y_desc(&d) - y_desc(&base) - 0.66).abs() < 1e-3,
+            "cAtvSN {c}: rotulo da descricao"
+        );
+    }
+    let d = rtc_com(&[("</cServ>", "<cAtvSN>07</cAtvSN></cServ>")]);
+    assert!(d["servico"]["atividade_sn"]
+        .as_str()
+        .expect("texto")
+        .starts_with("Prestação de serviços, cessão de direitos"));
+}
+
+/// NT 008 v1.03, item 2.4.5: "Ajustes da Base de Calculo" soma tambem o `vAjusteBCIBSCBSComExt` (pode ser negativo,
+/// XSD `TSDec15V2Neg`) e sai sem sinal.
+#[test]
+fn ajustes_do_ibscbs_somam_o_ajuste_com_exterior_sem_sinal() {
+    assert_eq!(rtc_com(&[])["ibscbs"]["exclusoes"], "R$ 434,00");
+    let com = |v: &str| {
+        rtc_com(&[(
+            "</vServPrest>",
+            &format!("</vServPrest><vAjusteBC><vAjusteBCIBSCBSComExt>{v}</vAjusteBCIBSCBSComExt></vAjusteBC>"),
+        )])["ibscbs"]["exclusoes"]
+            .clone()
+    };
+    assert_eq!(com("100.00"), "R$ 534,00");
+    assert_eq!(com("-534.00"), "R$ 100,00");
+}
+
+/// NT 008 v1.03, item 2.4.5, notas 9 e 10: Obra e Imovel nas informacoes complementares como "Inf. Obra - CIB: ...",
+/// "Inf. Imovel - CEP: ..." e a inscricao imobiliaria como "Insc. Imob.: ...", na ordem da tabela.
+#[test]
+fn obra_e_imovel_nas_informacoes_complementares() {
+    let resto = |d: serde_json::Value| {
+        d["complementares"]["resto"]
+            .as_str()
+            .expect("resto")
+            .to_string()
+    };
+    assert_eq!(
+        resto(rtc_com(&[])),
+        "Inf. Obra - Cód. Obra: OBRA-77 | Núm. Ped.: PED-9 | Item Ped.: 10, 20"
+    );
+    let obra = "<obra><cObra>OBRA-77</cObra></obra>";
+    assert_eq!(
+        resto(rtc_com(&[(
+            obra,
+            "<obra><inscImobFisc>IMOB-1</inscImobFisc><cCIB>CIB-OBRA</cCIB></obra>"
+        )])),
+        "Inf. Obra - CIB: CIB-OBRA | Insc. Imob.: IMOB-1 | Núm. Ped.: PED-9 | Item Ped.: 10, 20"
+    );
+    assert!(resto(rtc_com(&[(
+        obra,
+        "<obra><end><CEP>01001000</CEP><xLgr>R</xLgr><nro>1</nro></end></obra>"
+    )]))
+    .starts_with("Inf. Obra - CEP: 01001000 |"));
+    assert!(resto(rtc_com(&[(
+        obra,
+        "<obra><end><endExt><cEndPost>SW1A1AA</cEndPost><xCidade>Londres</xCidade><xEstProvReg>L</xEstProvReg>\
+         </endExt><xLgr>R</xLgr><nro>1</nro></end></obra>"
+    )]))
+    .starts_with("Inf. Obra - CEP Ext.: SW1A1AA |"));
+    let imovel = "<imovel><cMun>3170206</cMun><gUnidImob><inscImobFisc>IMOB-2</inscImobFisc><cCIB>CIB-1</cCIB>\
+                  </gUnidImob><gUnidImob><end><CEP>38400100</CEP><xLgr>R</xLgr><nro>1</nro></end></gUnidImob></imovel>";
+    assert_eq!(
+        resto(rtc_com(&[
+            (obra, ""),
+            ("<cIndOp>100301</cIndOp>", &format!("<cIndOp>100301</cIndOp>{imovel}")),
+        ])),
+        "Inf. Imóvel - CIB: CIB-1 | Inf. Imóvel - CEP: 38400100 | Insc. Imob.: IMOB-2 | Núm. Ped.: PED-9 | \
+         Item Ped.: 10, 20"
+    );
+}
+
+/// NT 008 v1.03, item 2.4.5: os campos das informacoes complementares saem por completo e o `xInfComp` e' o que
+/// abrevia, tanto no limite de caracteres quanto no de linhas da pagina.
+#[test]
+fn inf_cont_abrevia_primeiro() {
+    let longo = "MMMMMMM ".repeat(600);
+    let d = rtc_com(&[(
+        "<xInfComp>Pagamento em 30 dias</xInfComp>",
+        &format!("<xInfComp>{}</xInfComp>", longo.trim_end()),
+    )]);
+    let fim = "| Inf. Obra - Cód. Obra: OBRA-77 | Núm. Ped.: PED-9 | Item Ped.: 10, 20 | Totais aproximados dos Tributos";
+    let texto = d["complementares"]["texto"].as_str().expect("texto");
+    assert!(texto.starts_with("Inf. Cont.: MMMMMMM MMMMMMM"), "{texto}");
+    assert!(texto.contains(&format!("... {fim}")), "{texto}");
+    let linhas: Vec<&str> = d["leiaute"]["complementares_linhas"]
+        .as_array()
+        .expect("linhas")
+        .iter()
+        .map(|v| v.as_str().expect("linha"))
+        .collect();
+    let junto = linhas.join(" ");
+    assert!(junto.contains("Item Ped.: 10, 20"), "{junto}");
+    assert!(junto.contains("Municipais: R$ 19,00;"), "{junto}");
+    // letra larga: os ~2000 caracteres passam das linhas da pagina e o leiaute abrevia o xInfComp de novo, sem
+    // cortar o resto
+    assert!(
+        junto.matches("MMMMMMM").count() < texto.matches("MMMMMMM").count(),
+        "{} linhas: {junto}",
+        linhas.len()
+    );
+    assert!(junto.contains("..."), "{junto}");
 }
 
 /// NT 009 v1.01, item 2.16: no leiaute novo CST e cClassTrib ficam direto em `IBSCBS/valores/trib` e o `gIBSCBS`
@@ -856,7 +1069,7 @@ fn o_texto_do_pdf_e_extraivel() {
         "1234",
         "MARIA DE TESTE",
         "CLIMA SERVICOS LTDA",
-        "DANFSe v2.0",
+        "DANFSe v2.1",
     ] {
         assert!(
             linhas.iter().any(|l| l == esperado),
