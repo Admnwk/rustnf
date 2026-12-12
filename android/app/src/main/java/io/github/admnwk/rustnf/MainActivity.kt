@@ -69,6 +69,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -994,6 +995,7 @@ private fun TelaNotas(motor: Motor, senhas: Senhas, usarDados: (NotaEmitida, sub
         stringResource(if (producao) R.string.notas_explicacao_producao else R.string.notas_explicacao_teste),
         style = MaterialTheme.typography.bodyMedium,
     )
+    PacoteParaOContador(motor)
     falha?.let { Aviso(it, true) }
     if (ocupado) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1078,6 +1080,65 @@ private fun TelaNotas(motor: Motor, senhas: Senhas, usarDados: (NotaEmitida, sub
         DialogoCancelar(n, producao, fechar = { cancelando = null }) { motivo, justificativa ->
             cancelando = null
             naReceita(n) { s -> motor.cancelar(s, n.chave, motivo, justificativa) }
+        }
+    }
+}
+
+/** O pacote do mes (XML e lista num ZIP) para mandar ao contador: escolhe o mes e envia pelo app que a pessoa quiser. */
+@Composable
+private fun PacoteParaOContador(motor: Motor) {
+    val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
+    // comeca no mes passado: o contador pede o mes que fechou
+    var mes by remember { mutableStateOf(java.time.YearMonth.now().minusMonths(1)) }
+    var ocupado by remember { mutableStateOf(false) }
+    var desfecho by remember { mutableStateOf<Desfecho?>(null) }
+    val generico = stringResource(R.string.falha_generica)
+    val nomeDoMes = mes.format(java.time.format.DateTimeFormatter.ofPattern("MMMM 'de' yyyy", java.util.Locale.forLanguageTag("pt-BR")))
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.pacote_titulo), style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { mes = mes.minusMonths(1); desfecho = null }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.pacote_mes_anterior))
+                }
+                Text(nomeDoMes, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                IconButton(
+                    enabled = mes < java.time.YearMonth.now(),
+                    onClick = { mes = mes.plusMonths(1); desfecho = null },
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.pacote_mes_seguinte))
+                }
+            }
+            Button(
+                enabled = !ocupado,
+                onClick = {
+                    ocupado = true
+                    desfecho = null
+                    val escolhido = mes.toString()
+                    escopo.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val p = motor.pacoteDoMes(escolhido)
+                                p to Arquivos.preparar(contexto, p.caminho, "notas-$escolhido.zip")
+                            }
+                        }
+                        ocupado = false
+                        r.onSuccess { (p, uri) ->
+                            desfecho = Desfecho((listOf(p.resumo) + p.avisos).joinToString("\n"), true)
+                            Arquivos.compartilhar(
+                                contexto, uri, "application/zip",
+                                contexto.getString(R.string.pacote_assunto, nomeDoMes),
+                                contexto.getString(R.string.pacote_texto, nomeDoMes, p.resumo),
+                                contexto.getString(R.string.nota_compartilhar_titulo),
+                            )
+                        }.onFailure { desfecho = Desfecho(mensagem(it, generico), false) }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.pacote_enviar)) }
+            if (ocupado) CircularProgressIndicator(Modifier.size(24.dp))
+            desfecho?.let { Text(it.texto, style = MaterialTheme.typography.bodySmall, color = if (it.ok) Color.Unspecified else MaterialTheme.colorScheme.error) }
         }
     }
 }

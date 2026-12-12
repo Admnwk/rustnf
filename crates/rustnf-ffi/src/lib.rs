@@ -203,6 +203,17 @@ pub struct LimiteMei {
     pub notas: u32,
 }
 
+/// O pacote do mes para o contador, gravado na pasta do app.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PacoteDoMes {
+    /// O `.zip` gravado (XML, eventos e `notas.csv`).
+    pub caminho: String,
+    /// Quantas notas e quanto somam, em palavras.
+    pub resumo: String,
+    /// O que ficou fora ou merece atencao (vai tambem no `LEIA-ME.txt` do pacote).
+    pub avisos: Vec<String>,
+}
+
 /// Centavos como a tela mostra o dinheiro (`1.234,50`).
 fn centavos_para_tela(c: i64) -> String {
     valor_para_tela(&format!("{}.{:02}", c / 100, c % 100))
@@ -998,6 +1009,38 @@ impl Motor {
             .faturamento_do_ano(ano)
             .map_err(falha)?;
         Ok(limite_mei_de(ano, &f))
+    }
+
+    /// Grava o pacote do mes `mes` (`AAAA-MM`) para o contador: as notas de servico pela competencia, com os XML, os
+    /// eventos e a lista. Mes sem nota: falha que diz isso. No ambiente de teste as notas de teste entram, com aviso.
+    pub fn pacote_do_mes(&self, mes: String) -> Result<PacoteDoMes, ErroMotor> {
+        use rustnf_app::notas::{selecionar_mes_em, EmTeste, Por};
+        let config = self.config()?;
+        let raiz = self.pasta_notas(&config);
+        self.notas(&config)?;
+        let selecao = selecionar_mes_em(
+            &raiz,
+            mes.trim(),
+            Por::Competencia,
+            EmTeste::da_config(&config),
+        )
+        .map_err(falha)?;
+        let avisos = selecao.avisos_da_selecao();
+        let destino = self
+            .pasta
+            .join("pacotes")
+            .join(format!("notas-{}.zip", mes.trim()));
+        std::fs::create_dir_all(destino.parent().unwrap_or(&self.pasta))
+            .map_err(|_| falha("nao foi possivel criar a pasta dos pacotes"))?;
+        let resumo = selecao
+            .gravar_zip(&raiz, &destino)
+            .map_err(falha)?
+            .ok_or_else(|| falha("nenhuma nota neste mes"))?;
+        Ok(PacoteDoMes {
+            caminho: resumo.caminho.to_string_lossy().into_owned(),
+            resumo: resumo.totais.frase(),
+            avisos,
+        })
     }
 
     /// Os dados da nota deste aparelho no formato do formulario, para comecar a substituta com eles.
@@ -1917,6 +1960,32 @@ mod testes {
         );
         assert_eq!(situacao(&motor, &antiga.chave), "substituida");
         assert_eq!(situacao(&motor, &nova.chave), "autorizada");
+    }
+
+    #[test]
+    fn pacote_do_mes_grava_o_zip_da_competencia_e_recusa_mes_vazio() {
+        let (_p, motor, config) = com_empresa("pacote");
+        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
+        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let xml = std::fs::read_to_string(motor.xml_da_nota(nota.chave).unwrap()).unwrap();
+        let mes: String = rustnf::nfse::leitura::ler_nfse(&xml)
+            .unwrap()
+            .competencia
+            .chars()
+            .take(7)
+            .collect();
+        let p = motor.pacote_do_mes(mes.clone()).unwrap();
+        assert!(
+            p.caminho.ends_with(&format!("notas-{mes}.zip")),
+            "{}",
+            p.caminho
+        );
+        let bytes = std::fs::read(&p.caminho).unwrap();
+        assert_eq!(&bytes[..2], b"PK");
+        assert!(p.resumo.contains("1 nota"), "{}", p.resumo);
+        let e = motor.pacote_do_mes("2001-01".into()).unwrap_err();
+        assert!(e.to_string().contains("nenhuma nota"), "{e}");
+        assert!(motor.pacote_do_mes("2001-13".into()).is_err());
     }
 
     #[test]

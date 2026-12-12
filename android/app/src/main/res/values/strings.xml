@@ -146,6 +146,14 @@
     <string name="nota_compartilhar_assunto">Nota fiscal de serviço nº %1$s</string>
     <string name="nota_compartilhar_texto">Segue a nota fiscal de serviço (NFS-e) nº %1$s.\nChave de acesso: %2$s</string>
 
+    <!-- pacote do mes -->
+    <string name="pacote_titulo">Enviar o mês ao contador</string>
+    <string name="pacote_mes_anterior">Mês anterior</string>
+    <string name="pacote_mes_seguinte">Mês seguinte</string>
+    <string name="pacote_enviar">Enviar as notas do mês (ZIP)</string>
+    <string name="pacote_assunto">Notas fiscais de serviço de %1$s</string>
+    <string name="pacote_texto">Segue o arquivo com as notas fiscais de serviço de %1$s (XML e lista).\n%2$s</string>
+
     <!-- cancelar e substituir -->
     <string name="nota_repetir">Nova nota com estes dados</string>
     <string name="nota_cancelar">Cancelar a nota</string>
