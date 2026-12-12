@@ -1,6 +1,6 @@
 # Changelog
 
-## Ainda sem versão
+## 0.27.0 - 2026-12-12
 
 * **Leitura da NF-e: todos os `DFeReferenciado` do item.** O pacote de esquemas PL_010i (NT 2025.002 v1.60, produção
   em 14/12/2026) aceita até 99 documentos referenciados por item, e a leitura trazia só o primeiro: uma nota recebida
