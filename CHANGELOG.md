@@ -1,6 +1,6 @@
 # Changelog
 
-## Ainda sem versão
+## 0.26.0 - 2026-12-12
 
 * **App Android: notas emitidas, PDF e envio.** A tela inicial ganha "Notas emitidas", com as notas do ambiente em uso
   (número, dia, cliente, valor e a situação quando não está autorizada). Tocar numa nota mostra o resumo e três ações:
