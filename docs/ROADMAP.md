@@ -164,7 +164,7 @@ do contribuinte, que o rustnf usa nas NFS-e recebidas e nos eventos, não tem ve
 Nacional 1.02; depois da 0.19.0, cada nota da pasta de notas passa a ser consultada e cancelada no endpoint do leiaute em que foi emitida (lido do XML guardado). Falta:
 
 * trocar o `auto` de produção para o 1.02 quando a Nota Técnica marcar o fim dos endpoints 1.01;
-* o DANFSe especial dos subitens 99.02 a 99.05, quando sair a versão nova da NT 008;
+* o DANFSe especial dos subitens 99.02 a 99.05 (NT 008 v1.03, seção 3 e Anexo II; o DANFSe padrão já está na v2.1);
 * NFS-e recebidas na janela: o "começar numa data" (`--desde`, já na linha de comando, na API e no MCP);
 * o grupo de condomínios (subitem 99.05) na janela (a biblioteca já tem o grupo e as regras do Anexo I 1.02, com a E0927);
 * o leitor de eventos com o representante do emitente (`emitRepres`), que a NFS-e já lê;
