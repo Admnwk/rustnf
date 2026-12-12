@@ -85,7 +85,12 @@ import uniffi.rustnf_ffi.Motor
 import uniffi.rustnf_ffi.NotaEmitida
 import uniffi.rustnf_ffi.PedidoServico
 import uniffi.rustnf_ffi.ResumoCertificado
+import uniffi.rustnf_ffi.Motivo
 import uniffi.rustnf_ffi.cnpjValido
+import uniffi.rustnf_ffi.justificativaMaximo
+import uniffi.rustnf_ffi.justificativaMinimo
+import uniffi.rustnf_ffi.motivosCancelamento
+import uniffi.rustnf_ffi.motivosSubstituicao
 import uniffi.rustnf_ffi.codigoServico as codigoServicoNacional
 import uniffi.rustnf_ffi.cpfValido
 import uniffi.rustnf_ffi.municipio as municipioDoCodigo
@@ -128,8 +133,10 @@ private fun App(motor: Motor, senhas: Senhas) {
     var tela by remember { mutableStateOf(Tela.INICIO) }
     // muda a cada gravacao para a tela inicial reler o estado
     var versaoEstado by remember { mutableIntStateOf(0) }
-    BackHandler(enabled = tela != Tela.INICIO) { tela = Tela.INICIO }
-    val voltar = { versaoEstado++; tela = Tela.INICIO }
+    // a nota que a tela Emitir vai substituir (vinda de Notas emitidas); fora dela, nenhuma
+    var substituindo by remember { mutableStateOf<NotaEmitida?>(null) }
+    val voltar = { versaoEstado++; substituindo = null; tela = Tela.INICIO }
+    BackHandler(enabled = tela != Tela.INICIO) { voltar() }
     val cores = MaterialTheme.colorScheme
     val escuro = isSystemInDarkTheme()
     Scaffold(
@@ -166,8 +173,8 @@ private fun App(motor: Motor, senhas: Senhas) {
                 Tela.INICIO -> Inicio(motor, senhas, versaoEstado) { tela = it }
                 Tela.EMPRESA -> TelaEmpresa(motor, voltar)
                 Tela.CERTIFICADO -> TelaCertificado(motor, senhas)
-                Tela.EMITIR -> TelaEmitir(motor, senhas)
-                Tela.NOTAS -> TelaNotas(motor)
+                Tela.EMITIR -> TelaEmitir(motor, senhas, substituindo)
+                Tela.NOTAS -> TelaNotas(motor, senhas) { n -> substituindo = n; tela = Tela.EMITIR }
             }
         }
     }
@@ -574,7 +581,7 @@ private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertifi
 private data class Desfecho(val texto: String, val ok: Boolean, val chave: String = "", val numero: String = "")
 
 @Composable
-private fun TelaEmitir(motor: Motor, senhas: Senhas) {
+private fun TelaEmitir(motor: Motor, senhas: Senhas, substituida: NotaEmitida? = null) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     var documento by remember { mutableStateOf("") }
@@ -594,6 +601,10 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     var escolhendoCliente by remember { mutableStateOf(false) }
     var escolhendoServico by remember { mutableStateOf(false) }
     var procurandoCodigo by remember { mutableStateOf(false) }
+    // a nota que esta emissao substitui; sai depois que a substituta e' autorizada
+    var substituta by remember { mutableStateOf(substituida) }
+    var motivoSubst by remember { mutableStateOf("99") }
+    var textoSubst by remember { mutableStateOf("") }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val temClientes = remember(versaoSalvos) { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
     val temServicos = remember(versaoSalvos) { runCatching { motor.servicos("").isNotEmpty() }.getOrDefault(false) }
@@ -602,6 +613,18 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     // o formulario mostra o pedido congelado
     androidx.compose.runtime.LaunchedEffect(pendente) {
         pendente?.pedido?.let { p ->
+            documento = p.tomadorDocumento
+            nome = p.tomadorNome
+            codigo = p.codigoServico
+            descricao = p.descricao
+            valor = Mascaras.limparValor(p.valor)
+        }
+    }
+    // a substituta comeca com os dados da nota substituida (sem pendente: a pendente manda no formulario)
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val sub = substituida ?: return@LaunchedEffect
+        if (pendente != null) return@LaunchedEffect
+        withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(sub.chave) } }.onSuccess { p ->
             documento = p.tomadorDocumento
             nome = p.tomadorNome
             codigo = p.codigoServico
@@ -649,12 +672,28 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
                 { Desfecho(mensagem(it, generico), false) },
             )
             pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
+            // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
+            if (r.isSuccess) substituta = null
             versaoSalvos++
             ocupado = false
         }
     }
 
     Aviso(stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste), producao)
+    substituta?.takeIf { pendente == null }?.let { sub ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.substituindo_titulo, sub.numero), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.substituindo_texto, sub.numero))
+                Text(stringResource(R.string.substituir_motivo), style = MaterialTheme.typography.titleSmall)
+                EscolherMotivo(motivosSubstituicao(), motivoSubst, livre) { motivoSubst = it }
+                CampoJustificativa(textoSubst, { textoSubst = it }, stringResource(R.string.substituir_texto), livre, opcional = true)
+            }
+        }
+    }
     pendente?.let { p ->
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -732,14 +771,15 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
         Checkbox(checked = salvar, onCheckedChange = { salvar = it })
         Text(stringResource(R.string.salvar_para_proximas))
     }
+    val textoOk = textoSubst.isBlank() || justificativaOk(textoSubst)
     val pronto = docOk && (documento.isEmpty() || nome.isNotBlank()) && codigo.length == 6 &&
-        descricao.isNotBlank() && valor.any { it in '1'..'9' }
+        descricao.isNotBlank() && valor.any { it in '1'..'9' } && (substituta == null || textoOk)
     if (pendente == null) {
         Button(
             enabled = pronto && !ocupado,
             onClick = { confirmar = true },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text(stringResource(R.string.emitir)) }
+        ) { Text(stringResource(if (substituta != null) R.string.substituir_emitir else R.string.emitir)) }
     }
     if (confirmar) {
         AlertDialog(
@@ -747,13 +787,25 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
             title = { Text(stringResource(R.string.emitir_confirmar_titulo)) },
             text = {
                 val para = if (nome.isBlank()) stringResource(R.string.cliente_nao_identificado) else nome
-                Text(stringResource(R.string.emitir_confirmar_texto, Mascaras.valorCompleto(valor), para))
+                val sub = substituta
+                Text(
+                    if (sub == null) {
+                        stringResource(R.string.emitir_confirmar_texto, Mascaras.valorCompleto(valor), para)
+                    } else {
+                        stringResource(R.string.substituir_confirmar_texto, Mascaras.valorCompleto(valor), para, sub.numero)
+                    },
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmar = false
                     val pedido = PedidoServico(documento, nome, codigo, descricao, valor)
-                    enviar(pedido) { s -> motor.emitir(s, pedido) }
+                    val sub = substituta
+                    if (sub == null) {
+                        enviar(pedido) { s -> motor.emitir(s, pedido) }
+                    } else {
+                        enviar(pedido) { s -> motor.substituir(s, sub.chave, motivoSubst, textoSubst, pedido) }
+                    }
                 }) { Text(stringResource(R.string.emitir)) }
             },
             dismissButton = { TextButton(onClick = { confirmar = false }) { Text(stringResource(R.string.revisar)) } },
@@ -849,24 +901,76 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas) {
     }
 }
 
-/** A lista das notas emitidas neste aparelho, no ambiente configurado: tocar abre o PDF e o envio. */
+/**
+ * A lista das notas emitidas neste aparelho, no ambiente configurado: tocar abre o PDF e o envio e, na nota que vale,
+ * corrigir (emitir a substituta, pela tela Emitir) ou cancelar.
+ */
 @Composable
-private fun TelaNotas(motor: Motor) {
+private fun TelaNotas(motor: Motor, senhas: Senhas, substituir: (NotaEmitida) -> Unit) {
+    val contexto = LocalContext.current
+    val escopo = rememberCoroutineScope()
     var notas by remember { mutableStateOf<List<NotaEmitida>?>(null) }
     var falha by remember { mutableStateOf<String?>(null) }
     var aberta by remember { mutableStateOf<NotaEmitida?>(null) }
+    var cancelando by remember { mutableStateOf<NotaEmitida?>(null) }
+    // o desfecho do ultimo cancelamento ou conferencia; `podeConferir` = sem resposta da Receita
+    var desfecho by remember { mutableStateOf<Desfecho?>(null) }
+    var podeConferir by remember { mutableStateOf<NotaEmitida?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+    var versao by remember { mutableIntStateOf(0) }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val generico = stringResource(R.string.falha_generica)
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    androidx.compose.runtime.LaunchedEffect(versao) {
         withContext(Dispatchers.IO) { runCatching { motor.notasEmitidas() } }
             .onSuccess { notas = it }
             .onFailure { falha = mensagem(it, generico) }
     }
+
+    /** Chama a Receita fora da linha da tela, com a senha guardada, e relê a lista no fim. */
+    fun naReceita(n: NotaEmitida, chamada: (String) -> String) {
+        val s = senhas.ler()
+        if (s == null) {
+            desfecho = Desfecho(contexto.getString(R.string.emitir_sem_senha), false)
+            return
+        }
+        ocupado = true
+        desfecho = null
+        podeConferir = null
+        escopo.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
+            desfecho = r.fold({ Desfecho(it, true) }, { Desfecho(mensagem(it, generico), false) })
+            // so' a falha sem resposta deixa conferir depois (a mensagem do motor ja diz isso)
+            if (r.isFailure && r.exceptionOrNull()?.message?.contains("Conferir") == true) podeConferir = n
+            ocupado = false
+            versao++
+        }
+    }
+
     Text(
         stringResource(if (producao) R.string.notas_explicacao_producao else R.string.notas_explicacao_teste),
         style = MaterialTheme.typography.bodyMedium,
     )
     falha?.let { Aviso(it, true) }
+    if (ocupado) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CircularProgressIndicator()
+            Text(stringResource(R.string.cancelar_enviando))
+        }
+    }
+    desfecho?.let { Aviso(it.texto, !it.ok) }
+    podeConferir?.let { n ->
+        OutlinedButton(
+            enabled = !ocupado,
+            onClick = {
+                naReceita(n) { s ->
+                    contexto.getString(
+                        if (motor.conferirCancelamento(s, n.chave)) R.string.conferir_atualizada else R.string.conferir_ainda_vale,
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.nota_conferir_cancelamento)) }
+    }
     val lista = notas
     when {
         lista == null && falha == null -> CircularProgressIndicator()
@@ -885,7 +989,10 @@ private fun TelaNotas(motor: Motor) {
             onDismissRequest = { aberta = null },
             title = { Text(stringResource(R.string.nota_dialogo_titulo, n.numero)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     Text(stringResource(R.string.nota_dialogo_texto, dataParaTela(n.data), clienteParaTela(n), n.valor))
                     if (n.situacao != "autorizada") {
                         Text(
@@ -899,11 +1006,129 @@ private fun TelaNotas(motor: Motor) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     AcoesDaNota(motor, n.chave, n.numero)
+                    if (n.situacao == "autorizada") {
+                        Text(
+                            stringResource(R.string.nota_corrigir_dica),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(
+                            onClick = { aberta = null; substituir(n) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.nota_substituir)) }
+                        OutlinedButton(
+                            onClick = { aberta = null; cancelando = n },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.nota_cancelar), color = MaterialTheme.colorScheme.error) }
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
         )
     }
+    cancelando?.let { n ->
+        DialogoCancelar(n, producao, fechar = { cancelando = null }) { motivo, justificativa ->
+            cancelando = null
+            naReceita(n) { s -> motor.cancelar(s, n.chave, motivo, justificativa) }
+        }
+    }
+}
+
+/** Motivo e justificativa do cancelamento; o botao so' liga com os dois certos. */
+@Composable
+private fun DialogoCancelar(
+    n: NotaEmitida,
+    producao: Boolean,
+    fechar: () -> Unit,
+    cancelar: (motivo: String, justificativa: String) -> Unit,
+) {
+    val motivos = remember { motivosCancelamento() }
+    var motivo by remember { mutableStateOf<String?>(null) }
+    var justificativa by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text(stringResource(R.string.cancelar_titulo, n.numero)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (producao) {
+                    Text(stringResource(R.string.cancelar_producao), color = MaterialTheme.colorScheme.error)
+                }
+                Text(stringResource(R.string.cancelar_motivo), style = MaterialTheme.typography.titleSmall)
+                EscolherMotivo(motivos, motivo, true) { motivo = it }
+                CampoJustificativa(justificativa, { justificativa = it }, stringResource(R.string.cancelar_justificativa), true)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = motivo != null && justificativaOk(justificativa),
+                onClick = { cancelar(motivo ?: return@TextButton, justificativa) },
+            ) { Text(stringResource(R.string.cancelar_confirmar), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.cancelar_voltar)) } },
+    )
+}
+
+/** O texto do motivo como a tela mostra (com acento); codigo desconhecido usa o texto da biblioteca. */
+@Composable
+private fun rotuloDoMotivo(m: Motivo): String = when (m.codigo) {
+    "1" -> stringResource(R.string.motivo_canc_1)
+    "2" -> stringResource(R.string.motivo_canc_2)
+    "9" -> stringResource(R.string.motivo_canc_9)
+    "01" -> stringResource(R.string.motivo_subst_01)
+    "02" -> stringResource(R.string.motivo_subst_02)
+    "03" -> stringResource(R.string.motivo_subst_03)
+    "04" -> stringResource(R.string.motivo_subst_04)
+    "05" -> stringResource(R.string.motivo_subst_05)
+    "99" -> stringResource(R.string.motivo_subst_99)
+    else -> m.texto
+}
+
+@Composable
+private fun EscolherMotivo(motivos: List<Motivo>, escolhido: String?, habilitado: Boolean, escolher: (String) -> Unit) {
+    motivos.forEach { m ->
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = escolhido == m.codigo, enabled = habilitado, onClick = { escolher(m.codigo) }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = escolhido == m.codigo, enabled = habilitado, onClick = { escolher(m.codigo) })
+            Text(rotuloDoMotivo(m))
+        }
+    }
+}
+
+/** Quantos caracteres a Receita conta: espacos repetidos e das pontas nao valem. */
+private fun caracteresDaJustificativa(texto: String): Int = texto.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    .joinToString(" ").length
+
+private fun justificativaOk(texto: String): Boolean =
+    caracteresDaJustificativa(texto).toUInt() in justificativaMinimo()..justificativaMaximo()
+
+@Composable
+private fun CampoJustificativa(
+    valor: String,
+    mudar: (String) -> Unit,
+    rotulo: String,
+    habilitado: Boolean,
+    opcional: Boolean = false,
+) {
+    val n = caracteresDaJustificativa(valor)
+    val minimo = justificativaMinimo().toInt()
+    val maximo = justificativaMaximo().toInt()
+    OutlinedTextField(
+        value = valor,
+        onValueChange = { mudar(it.take(maximo + 40)) },
+        enabled = habilitado,
+        label = { Text(rotulo) },
+        supportingText = { Text(stringResource(R.string.justificativa_contador, n, minimo, maximo)) },
+        isError = (n > 0 || !opcional) && valor.isNotEmpty() && n !in minimo..maximo,
+        minLines = 2,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable

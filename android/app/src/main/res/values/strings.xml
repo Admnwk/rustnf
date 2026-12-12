@@ -135,6 +135,37 @@
     <string name="nota_compartilhar_assunto">Nota fiscal de serviço nº %1$s</string>
     <string name="nota_compartilhar_texto">Segue a nota fiscal de serviço (NFS-e) nº %1$s.\nChave de acesso: %2$s</string>
 
+    <!-- cancelar e substituir -->
+    <string name="nota_cancelar">Cancelar a nota</string>
+    <string name="nota_substituir">Corrigir: emitir uma nota que substitui esta</string>
+    <string name="nota_conferir_cancelamento">Conferir o cancelamento</string>
+    <string name="nota_corrigir_dica">Errou algum dado? Substituir emite uma nota nova, corrigida, no lugar desta. Cancelar só serve quando o serviço não vale mais.</string>
+    <string name="cancelar_titulo">Cancelar a NFS-e nº %1$s?</string>
+    <string name="cancelar_motivo">Motivo</string>
+    <string name="cancelar_justificativa">Justificativa</string>
+    <string name="justificativa_contador">%1$d caracteres (de %2$d a %3$d)</string>
+    <string name="cancelar_producao">Em produção o cancelamento tem efeito fiscal e não se desfaz.</string>
+    <string name="cancelar_confirmar">Cancelar a nota</string>
+    <string name="cancelar_voltar">Voltar</string>
+    <string name="cancelar_enviando">Enviando o cancelamento para a Receita…</string>
+    <string name="conferir_ainda_vale">A Receita não tem cancelamento desta nota: ela continua valendo.</string>
+    <string name="conferir_atualizada">A nota já saiu de valer na Receita: a lista foi atualizada.</string>
+    <string name="motivo_canc_1">Erro na emissão</string>
+    <string name="motivo_canc_2">Serviço não prestado</string>
+    <string name="motivo_canc_9">Outros</string>
+    <string name="substituindo_titulo">Substituindo a nota nº %1$s</string>
+    <string name="substituindo_texto">Confira e corrija os dados abaixo. Autorizada a nota nova, a de nº %1$s deixa de valer.</string>
+    <string name="substituir_motivo">Motivo da substituição</string>
+    <string name="substituir_texto">Explique a correção (opcional)</string>
+    <string name="substituir_emitir">Emitir a nota que substitui</string>
+    <string name="substituir_confirmar_texto">Emitir a nota nova, de R$ %1$s para %2$s, no lugar da nº %3$s?</string>
+    <string name="motivo_subst_01">Desenquadramento do Simples Nacional</string>
+    <string name="motivo_subst_02">Enquadramento no Simples Nacional</string>
+    <string name="motivo_subst_03">Inclusão retroativa de imunidade ou isenção</string>
+    <string name="motivo_subst_04">Exclusão retroativa de imunidade ou isenção</string>
+    <string name="motivo_subst_05">Rejeição da nota pelo tomador ou intermediário</string>
+    <string name="motivo_subst_99">Outros (correção de dados)</string>
+
     <!-- nota sem confirmacao -->
     <string name="pendente_inicio">Uma nota ficou sem confirmação da Receita. Abra Emitir nota e use Tentar de novo.</string>
     <string name="pendente_titulo">Nota sem confirmação</string>

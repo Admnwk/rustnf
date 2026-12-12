@@ -205,7 +205,10 @@ fn montar_resolvido(dps: &Dps, auto: bool) -> R<String> {
             "cMotivo",
             en(
                 format!("{:0>2}", s.motivo.as_str()),
-                &["01", "02", "03", "04", "05", "99"],
+                &modelo::MOTIVOS_SUBSTITUICAO
+                    .iter()
+                    .map(|(c, _)| *c)
+                    .collect::<Vec<_>>(),
                 "infDPS/subst/cMotivo",
             )?,
         );

@@ -25,8 +25,8 @@ pub use dps::{
     DetCobrancaCondominio, DocAjusteBC, DocDeducao, DocReembolso, Dps, Endereco, EnderecoSimples,
     IbsCbs, Imovel, InfoComplementar, LocacaoImovel, Obra, Pessoa, PisCofins, Prestador, Servico,
     Substituicao, TotalTributos, TributacaoFederal, TributacaoMunicipal, UnidadeImobiliaria,
-    Valores, LEIAUTES, LEIAUTE_AUTO, LEIAUTE_NT009, LEIAUTE_PRODUCAO, NT009_PRODUCAO_DESDE,
-    NT009_PRODUCAO_RESTRITA_DESDE,
+    Valores, LEIAUTES, LEIAUTE_AUTO, LEIAUTE_NT009, LEIAUTE_PRODUCAO, MOTIVOS_SUBSTITUICAO,
+    NT009_PRODUCAO_DESDE, NT009_PRODUCAO_RESTRITA_DESDE,
 };
 pub use leitura::{
     compactar, descompactar, ler_evento, ler_nfse, mensagens, Evento, Mensagem, Nfse,
