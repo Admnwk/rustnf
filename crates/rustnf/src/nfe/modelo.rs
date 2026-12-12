@@ -316,8 +316,8 @@ pub struct Item {
     pub observacoes: Folhas,
     /// `vItem` (valor total do item, NT 2026.008).
     pub valor_item: Option<Decimal>,
-    /// `DFeReferenciado`.
-    pub dfe_referenciado: Folhas,
+    /// Cada `DFeReferenciado` do item, na ordem (ate 99 no PL_010i, NT 2025.002 v1.60).
+    pub dfe_referenciado: Vec<Folhas>,
 }
 
 /// Volume transportado (`vol`).

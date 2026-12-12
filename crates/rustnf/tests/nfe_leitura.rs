@@ -176,3 +176,29 @@ fn a_leitura_nao_confere_a_assinatura() {
     let nfe = ler(x["xml"].as_str().unwrap().as_bytes()).unwrap();
     assert!(nfe.autorizada() && nfe.chave_valida());
 }
+
+#[test]
+fn le_todos_os_dfe_referenciados_do_item() {
+    // PL_010i (NT 2025.002 v1.60, producao 14/12/2026): ate 99 `DFeReferenciado` por item (leiauteNFe_v4.00.xsd,
+    // maxOccurs 99); a leitura traz todos, na ordem, e o item sem o grupo fica com a lista vazia
+    let c = casos();
+    let base = caso(&c, "proc_autorizada")["xml"].as_str().unwrap();
+    let refs = "<DFeReferenciado><chaveAcesso>35261011222333000181550010000040011123456789</chaveAcesso>\
+                <nItem>1</nItem></DFeReferenciado><DFeReferenciado>\
+                <chaveAcesso>35261011222333000181550010000040021123456786</chaveAcesso></DFeReferenciado>";
+    let xml = base.replacen("</det>", &format!("{refs}</det>"), 1);
+    let nfe = ler(xml.as_bytes()).unwrap();
+    let r = &nfe.itens[0].dfe_referenciado;
+    assert_eq!(r.len(), 2, "{r:?}");
+    assert_eq!(
+        r[0]["chaveAcesso"],
+        "35261011222333000181550010000040011123456789"
+    );
+    assert_eq!(r[0]["nItem"], "1");
+    assert_eq!(
+        r[1]["chaveAcesso"],
+        "35261011222333000181550010000040021123456786"
+    );
+    assert!(!r[1].contains_key("nItem"));
+    assert!(nfe.itens[1].dfe_referenciado.is_empty());
+}
