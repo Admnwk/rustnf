@@ -131,6 +131,22 @@ pub(super) const FIN_NFSE_NT009: [(i64, &str); 3] = [
     (2, "NFS-e de débito"),
 ];
 pub(super) const TP_AMB: [(i64, &str); 2] = [(1, "Produção"), (2, "Homologação")];
+/// `condominios/gCobranca/tpCobranca` (XSD 1.02, `TCRTCCobrancaCondominio`).
+pub(super) const TP_COBRANCA: [(i64, &str); 6] = [
+    (1, "Condomínio Ordinário"),
+    (2, "Condomínio Privativo"),
+    (3, "Fundo De Promoção E Propaganda (FPP)"),
+    (4, "Impostos e Taxas"),
+    (5, "Fundo de Reserva"),
+    (99, "Outra Cobrança"),
+];
+/// `condominios/gDesconto/tpDesconto` (XSD 1.02, `TCRTCDescontoCondominio`).
+pub(super) const TP_DESCONTO: [(i64, &str); 2] =
+    [(1, "Desconto Incondicionado"), (2, "Desconto Condicionado")];
+/// NT 008 v1.03, itens 3.1.2 a 3.1.4, notas 5 e 6 do item 3.4.1: ate' 5 (imoveis, condominios) ou 10 (bens moveis)
+/// registros, um por linha; acima disso, os primeiros e uma linha "(...)".
+pub(super) const MAX_REG_5: usize = 5;
+pub(super) const MAX_REG_10: usize = 10;
 pub(super) const SEM_TOMADOR: &str = "TOMADOR/ADQUIRENTE DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e";
 pub(super) const SEM_DESTINATARIO: &str = "DESTINATÁRIO DA OPERAÇÃO NÃO IDENTIFICADO NA NFS-e";
 pub(super) const DEST_TOMADOR: &str = "O DESTINATÁRIO É O PRÓPRIO TOMADOR/ADQUIRENTE DA OPERAÇÃO";

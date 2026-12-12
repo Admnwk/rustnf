@@ -13,6 +13,9 @@
 //! let pdf = rustnf::danfse::pdf(&xml_nfse, &rustnf::danfse::Opcoes::default())?;
 //! ```
 //!
+//! Os novos fatos geradores do IBS/CBS (`cTribNac` 99.02 a 99.05; NT 007 item 3.a) saem no DANFSe Especial v1.0 (NT
+//! 008 v1.03, secao 3 e Anexo II): sem o bloco do ISSQN e com imoveis, bens moveis e operacoes de condominios.
+//!
 //! Norma: Nota Tecnica 008 v1.03 do Comite Gestor da NFS-e (DANFSe v2.1), publicada em <https://www.gov.br/nfse>. A
 //! tabela de larguras da Liberation Sans (metrica da Arial, NT 008 item 2.4) decide a quebra de linha e o corte
 //! com "..." antes do desenho. Onde o XSD da NFS-e e a NT divergem de outro gerador, vale o XSD/NT.

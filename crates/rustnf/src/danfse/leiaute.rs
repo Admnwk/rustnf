@@ -60,6 +60,100 @@ fn abreviar_inf_cont(co: &Value, linhas: Vec<String>, n: usize) -> Vec<String> {
     texto(ok)
 }
 
+/// Linhas de uma lista com `n` registros mostrados de `total`: um por linha e, se ficou algum de fora, a linha "(...)"
+/// (NT 008 v1.03, item 3.4.1, notas 5 e 6).
+pub(super) fn linhas_lista(n: usize, total: usize, mais: bool) -> usize {
+    n + usize::from(n < total || mais)
+}
+
+fn tam(v: &Value) -> usize {
+    v.as_array().map_or(0, Vec::len)
+}
+
+fn vis(v: &Value) -> bool {
+    v["visivel"].as_bool().unwrap_or(false)
+}
+
+/// As listas do DANFSe Especial (unidades imobiliarias, bens moveis, cobrancas, descontos): quantos registros cabem.
+struct Listas {
+    total: [usize; 4],
+    mais: [bool; 4],
+    n: [usize; 4],
+}
+
+impl Listas {
+    fn de(o: &Value) -> Self {
+        let v = [
+            &o["imovel"]["unidades"],
+            &o["bens"]["itens"],
+            &o["condominio"]["cobrancas"],
+            &o["condominio"]["descontos"],
+        ];
+        let total = v.map(tam);
+        Listas {
+            total,
+            mais: [
+                o["imovel"]["mais"].as_bool().unwrap_or(false),
+                o["bens"]["mais"].as_bool().unwrap_or(false),
+                o["condominio"]["mais_cobrancas"].as_bool().unwrap_or(false),
+                o["condominio"]["mais_descontos"].as_bool().unwrap_or(false),
+            ],
+            n: total,
+        }
+    }
+
+    fn extra(&self, i: usize) -> f64 {
+        let l = linhas_lista(self.n[i], self.total[i], self.mais[i]);
+        l.saturating_sub(1) as f64 * passo_linha()
+    }
+
+    /// Alturas dos blocos imoveis, bens moveis e condominios (item 3.4.1: linhas de 0,65 cm; cada registro a mais,
+    /// uma linha de texto).
+    fn alturas(&self, o: &Value) -> [f64; 3] {
+        let im = &o["imovel"];
+        let a_im = if vis(im) {
+            0.65 + if im["locacao"].as_bool().unwrap_or(false) {
+                0.65
+            } else {
+                0.0
+            } + if self.total[0] > 0 {
+                0.65 + self.extra(0)
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+        let a_bens = if vis(&o["bens"]) {
+            0.64 + 0.65 + self.extra(1)
+        } else {
+            0.0
+        };
+        let a_cd = if vis(&o["condominio"]) {
+            0.65 + 0.65
+                + self.extra(2)
+                + if self.total[3] > 0 {
+                    0.64 + self.extra(3)
+                } else {
+                    0.0
+                }
+        } else {
+            0.0
+        };
+        [a_im, a_bens, a_cd]
+    }
+
+    /// Tira um registro da lista mais longa (fica ao menos 1); `false` quando nada mais se tira.
+    fn encolher(&mut self) -> bool {
+        let i = (0..4).max_by_key(|&i| (self.n[i], 4 - i)).unwrap_or(0);
+        if self.n[i] <= 1 {
+            return false;
+        }
+        self.n[i] -= 1;
+        true
+    }
+}
+
 pub(super) fn leiaute(c: &Value, canhoto: bool) -> Value {
     let alt = |v: bool| if v { 1.94 } else { 0.40 };
     let pt = &c["partes"];
@@ -76,15 +170,11 @@ pub(super) fn leiaute(c: &Value, canhoto: bool) -> Value {
         14.46 - 13.80
     };
     let municipal = servico + (14.43 - 12.74) + atividade;
-    let federal = municipal
-        + if c["municipal"]["visivel"].as_bool().unwrap_or(false) {
-            2.59
-        } else {
-            0.32
-        };
-    let ibscbs = federal + (18.32 - 17.02);
+    let especial = c["especial"].as_bool().unwrap_or(false);
+    let o = &c["objeto"];
+    let mut listas = Listas::de(o);
+    let fim = if canhoto { Y_CANHOTO } else { Y_CANHOTO_FIM };
     let sn = &c["simples"];
-    let simples = ibscbs + (21.57 - 18.99);
     let alt_sn = match (
         sn["visivel"].as_bool().unwrap_or(false),
         sn["linha_tributos"].as_bool().unwrap_or(false),
@@ -93,6 +183,30 @@ pub(super) fn leiaute(c: &Value, canhoto: bool) -> Value {
         (true, false) => 22.22 - 21.57,
         (true, true) => 22.87 - 21.57,
     };
+    // do federal ao inicio do texto das informacoes complementares
+    let ate_compl = (18.32 - 17.02) + (21.57 - 18.99) + alt_sn + (22.27 - 20.90) + 0.41;
+    // NT 008 v1.03, item 3.1: o Especial nao tem o bloco do ISSQN; no lugar entram imoveis, bens moveis e condominios.
+    // Faltando pagina, cada lista mostra menos registros (sempre 1 ao menos) e a linha "(...)", e as informacoes
+    // complementares ficam com 2 linhas no minimo.
+    let mut alt = listas.alturas(o);
+    while especial
+        && municipal + alt.iter().sum::<f64>() + ate_compl + 2.0 * passo_compl() + FOLGA_INFO > fim
+        && listas.encolher()
+    {
+        alt = listas.alturas(o);
+    }
+    let federal = if especial {
+        municipal + alt.iter().sum::<f64>()
+    } else {
+        municipal
+            + if c["municipal"]["visivel"].as_bool().unwrap_or(false) {
+                2.59
+            } else {
+                0.32
+            }
+    };
+    let ibscbs = federal + (18.32 - 17.02);
+    let simples = ibscbs + (21.57 - 18.99);
     let totais = simples + alt_sn;
     let complementares = totais + (22.27 - 20.90);
 
@@ -102,7 +216,6 @@ pub(super) fn leiaute(c: &Value, canhoto: bool) -> Value {
     let mut n_desc = desc.len().max(1);
     let n_compl = compl.len().max(1);
     let reserva = n_compl.min(MIN_LINHAS_COMPL);
-    let fim = if canhoto { Y_CANHOTO } else { Y_CANHOTO_FIM };
     let base = complementares + 0.41;
     let disp = (fim - base - FOLGA_INFO).max(0.0);
     let extra = (n_desc - 1) as f64 * passo_linha();
@@ -115,12 +228,19 @@ pub(super) fn leiaute(c: &Value, canhoto: bool) -> Value {
     let desloc = (n_desc - 1) as f64 * passo_linha();
     let topo_c = base + desloc;
     let n_c = (((fim - topo_c - FOLGA_INFO) / passo_compl() + 1e-9).floor() as i64).max(1) as usize;
-    json!({
+    let mut l = json!({
         "tomador": r4(tomador), "destinatario": r4(destinatario), "intermediario": r4(intermediario),
         "servico": r4(servico), "municipal": r4(municipal), "federal": r4(federal), "ibscbs": r4(ibscbs),
         "servico_atividade": r4(atividade), "simples": r4(simples),
         "totais": r4(totais), "complementares": r4(complementares), "desloc": r4(desloc),
         "descricao": limitar(desc, n_desc, T_VAL, larg_texto()),
         "complementares_linhas": ajustar_compl(abreviar_inf_cont(co, compl, n_c), s(&co["linha_tributos"]), n_c),
-    })
+    });
+    if especial {
+        l["objeto"] = json!({
+            "imovel": r4(municipal), "bens": r4(municipal + alt[0]), "condominio": r4(municipal + alt[0] + alt[1]),
+            "unidades": listas.n[0], "itens": listas.n[1], "cobrancas": listas.n[2], "descontos": listas.n[3],
+        });
+    }
+    l
 }

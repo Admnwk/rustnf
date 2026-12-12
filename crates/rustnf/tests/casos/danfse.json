@@ -83,6 +83,7 @@
    },
    "dados": {
     "marca_dagua": "",
+    "especial": false,
     "cabecalho": {
      "municipio": "Bonfim",
      "uf": "RR",
@@ -3996,6 +3997,7 @@
    },
    "dados": {
     "marca_dagua": "",
+    "especial": false,
     "cabecalho": {
      "municipio": "Uberlândia",
      "uf": "MG",
@@ -8176,6 +8178,7 @@
    },
    "dados": {
     "marca_dagua": "CANCELADA",
+    "especial": false,
     "cabecalho": {
      "municipio": "São Paulo",
      "uf": "SP",
@@ -12022,6 +12025,7 @@
    },
    "dados": {
     "marca_dagua": "",
+    "especial": false,
     "cabecalho": {
      "municipio": "",
      "uf": "",
@@ -15474,6 +15478,4045 @@
      "complementares_linhas": [
       "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: -; Estaduais: -; Municipais: -;"
      ]
+    }
+   }
+  },
+  {
+   "nome": "especial_locacao_imovel",
+   "xml": "<NFSe xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infNFSe Id=\"NFS31702062211222333000181000000000001230000000001234\"><xLocEmi>Uberlândia</xLocEmi><xLocPrestacao>Uberlândia</xLocPrestacao><nNFSe>1234</nNFSe><cLocIncid>3170206</cLocIncid><xLocIncid>Uberlândia</xLocIncid><xTribNac>Locação de Bens Imóveis</xTribNac><xNBS>Serviços de aluguel de imóveis residenciais próprios</xNBS><ambGer>2</ambGer><tpEmis>1</tpEmis><cStat>107</cStat><dhProc>2027-02-10T14:05:09-03:00</dhProc><emit><CNPJ>11222333000181</CNPJ><IM>12345</IM><xNome>CLIMA SERVICOS LTDA</xNome><fone>34999998888</fone><email>contato@clima.example</email><enderNac><xLgr>AV BRASIL</xLgr><nro>1500</nro><xCpl>SALA 2</xCpl><xBairro>BRASIL</xBairro><cMun>3170206</cMun><UF>MG</UF><CEP>38400000</CEP></enderNac></emit><valores><vBC>950.00</vBC><pAliqAplic>2.00</pAliqAplic><vISSQN>19.00</vISSQN><vTotalRet>1234.56</vTotalRet><vLiq>8765.44</vLiq></valores><IBSCBS><cLocalidadeIncid>3170206</cLocalidadeIncid><xLocalidadeIncid>Uberlândia</xLocalidadeIncid><valores><vBC>931.00</vBC><uf><pIBSUF>0.10</pIBSUF><pAliqEfetUF>0.10</pAliqEfetUF></uf><mun><pIBSMun>0.05</pIBSMun><pRedAliqMun>40.00</pRedAliqMun><pAliqEfetMun>0.03</pAliqEfetMun></mun><fed><pCBS>0.90</pCBS><pAliqEfetCBS>0.90</pAliqEfetCBS></fed></valores><totCIBS><vTotNF>8775.66</vTotNF><gIBS><vIBSTot>1.21</vIBSTot><gIBSUFTot><vIBSUF>0.93</vIBSUF></gIBSUFTot><gIBSMunTot><vIBSMun>0.28</vIBSMun></gIBSMunTot></gIBS><gCBS><vCBS>8.38</vCBS></gCBS></totCIBS></IBSCBS><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infDPS Id=\"DPS317020621122233300018100001000000000001234\"><tpAmb>1</tpAmb><dhEmi>2027-02-10T14:00:00-03:00</dhEmi><serie>1</serie><nDPS>1234</nDPS><dCompet>2027-02-10</dCompet><tpEmit>1</tpEmit><cLocEmi>3170206</cLocEmi><prest><CNPJ>11222333000181</CNPJ><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>12345678909</CPF><xNome>MARIA DE TESTE</xNome><fone>3432101234</fone><email>maria@teste.example</email><end><endNac><cMun>3170206</cMun><CEP>38400100</CEP></endNac><xLgr>RUA DAS FLORES</xLgr><nro>45</nro><xBairro>CENTRO</xBairro></end></toma><interm><CNPJ>44555666000105</CNPJ><IM>777</IM><xNome>INTERMEDIA NEGOCIOS E PARTICIPACOES EM SERVICOS DE MANUTENCAO PREDIAL E CLIMATIZACAO DO TRIANGULO MINEIRO LTDA</xNome><end><endNac><cMun>3550308</cMun><CEP>01001000</CEP></endNac><xLgr>PRACA DA SE</xLgr><nro>1</nro><xBairro>SE</xBairro></end></interm><serv><locPrest><cLocPrestacao>3170206</cLocPrestacao></locPrest><cServ><cTribNac>990301</cTribNac><xDescServ>Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. </xDescServ><cNBS>120011000</cNBS></cServ><infoCompl><xInfComp>Pagamento em 30 dias</xInfComp><xPed>PED-9</xPed><gItemPed><xItemPed>10</xItemPed></gItemPed><gItemPed><xItemPed>20</xItemPed></gItemPed></infoCompl></serv><valores><vServPrest><vServ>10000.00</vServ></vServPrest><vDescCondIncond><vDescIncond>50.00</vDescIncond><vDescCond>25.00</vDescCond></vDescCondIncond><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>2</tpRetISSQN></tribMun><tribFed><vRetIRRF>150.00</vRetIRRF><vRetCSLL>100.00</vRetCSLL><piscofins><vPis>65.00</vPis><vCofins>300.00</vCofins><tpRetPisCofins>2</tpRetPisCofins></piscofins></tribFed><totTrib><vTotTrib><vTotTribFed>465.00</vTotTribFed><vTotTribEst>0.00</vTotTribEst><vTotTribMun>19.00</vTotTribMun></vTotTrib></totTrib></trib></valores><IBSCBS><finNFSe>0</finNFSe><cIndOp>100301</cIndOp><imovel><cMun>3170206</cMun><gLocacao><pCopropriedade>50.00</pCopropriedade><vTotOper>2400.00</vTotOper><vDescIncondTot>100.00</vDescIncondTot><dVencOrig>2027-03-05</dVencOrig></gLocacao><gUnidImob><inscImobFisc>IMOB-2</inscImobFisc><cCIB>12345678901234567890</cCIB></gUnidImob><gUnidImob><end><CEP>38400100</CEP><xLgr>RUA DAS FLORES</xLgr><nro>45</nro><xBairro>CENTRO</xBairro></end></gUnidImob></imovel><dest><CNPJ>55666777000140</CNPJ><xNome>DESTINO FINAL LTDA</xNome><end><endNac><cMun>3106200</cMun><CEP>30130010</CEP></endNac><xLgr>AV AFONSO PENA</xLgr><nro>100</nro><xBairro>CENTRO</xBairro></end></dest><valores><trib><gIBSCBS><CST>200</CST><cClassTrib>200001</cClassTrib></gIBSCBS></trib></valores></IBSCBS></infDPS></DPS></infNFSe></NFSe>",
+   "opcoes": {},
+   "esperado": {
+    "especial": true,
+    "servico.codigo_trib": "99.03.01",
+    "servico.descricao_trib": "Locação de Bens Imóveis",
+    "servico.descricao_nbs": "Serviços de aluguel de imóveis residenciais próprios",
+    "municipal.visivel": false,
+    "partes.prestador.titulo": "FORNECEDOR",
+    "partes.prestador.im": "",
+    "partes.tomador.titulo": "ADQUIRENTE",
+    "objeto.imovel.municipio": "3170206 / UBERLÂNDIA / MG",
+    "objeto.imovel.vencimento": "05/03/2027",
+    "objeto.imovel.copropriedade": "50,00%",
+    "objeto.imovel.valor_operacao": "R$ 2.400,00",
+    "objeto.bens.visivel": false,
+    "objeto.condominio.visivel": false,
+    "complementares.resto": "Núm. Ped.: PED-9 | Item Ped.: 10, 20",
+    "leiaute.objeto.imovel": 14.43
+   },
+   "dados": {
+    "marca_dagua": "",
+    "especial": true,
+    "cabecalho": {
+     "municipio": "",
+     "uf": "",
+     "ambiente_gerador": "Sistema Nacional da NFS-e",
+     "tipo_ambiente": "Produção",
+     "sem_validade": false
+    },
+    "acesso": {
+     "chave": "31702062211222333000181000000000001230000000001234",
+     "qr_url": "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=31702062211222333000181000000000001230000000001234",
+     "numero": "1234",
+     "competencia": "10/02/2027",
+     "emissao_nfse": "10/02/2027 14:05:09",
+     "numero_dps": "1234",
+     "serie_dps": "1",
+     "emissao_dps": "10/02/2027 14:00:00",
+     "emitente": "Prestador",
+     "situacao": "NFS-e MEI",
+     "finalidade": "NFS-e regular"
+    },
+    "partes": {
+     "prestador": {
+      "titulo": "FORNECEDOR",
+      "visivel": true,
+      "mensagem": "",
+      "documento": "11.222.333/0001-81",
+      "im": "",
+      "telefone": "(34) 99999-8888",
+      "nome": "CLIMA SERVICOS LTDA",
+      "municipio_uf": "Uberlândia / MG",
+      "ibge_cep": "3170206 / 38.400-000",
+      "endereco": "AV BRASIL, 1500, SALA 2, BRASIL",
+      "email": "contato@clima.example",
+      "simples_nacional": "3 - Optante - ME/EPP",
+      "regime_sn": "1 - Regime de apuração dos tributos federais e municipal pelo SN",
+      "regime_ibscbs_sn": "-"
+     },
+     "tomador": {
+      "titulo": "ADQUIRENTE",
+      "visivel": true,
+      "mensagem": "",
+      "documento": "123.456.789-09",
+      "im": "",
+      "telefone": "(34) 3210-1234",
+      "nome": "MARIA DE TESTE",
+      "municipio_uf": "UBERLÂNDIA / MG",
+      "ibge_cep": "3170206 / 38.400-100",
+      "endereco": "RUA DAS FLORES, 45, CENTRO",
+      "email": "maria@teste.example"
+     },
+     "destinatario": {
+      "titulo": "DESTINATÁRIO DA OPERAÇÃO",
+      "visivel": true,
+      "mensagem": "",
+      "documento": "55.666.777/0001-40",
+      "im": "",
+      "telefone": "-",
+      "nome": "DESTINO FINAL LTDA",
+      "municipio_uf": "BELO HORIZONTE / MG",
+      "ibge_cep": "3106200 / 30.130-010",
+      "endereco": "AV AFONSO PENA, 100, CENTRO",
+      "email": "-"
+     },
+     "intermediario": {
+      "titulo": "INTERMEDIÁRIO DA OPERAÇÃO",
+      "visivel": true,
+      "mensagem": "",
+      "documento": "44.555.666/0001-05",
+      "im": "",
+      "telefone": "-",
+      "nome": "INTERMEDIA NEGOCIOS E PARTICIPACOES EM SERVICOS DE MANUTENCAO PREDIAL E CLIMATIZACAO DO TRIANGULO MINEIRO LTDA",
+      "municipio_uf": "SÃO PAULO / SP",
+      "ibge_cep": "3550308 / 01.001-000",
+      "endereco": "PRACA DA SE, 1, SE",
+      "email": "-"
+     }
+    },
+    "servico": {
+     "codigo_trib": "99.03.01",
+     "nbs": "1.2001.10.00",
+     "local_prestacao": "Uberlândia / MG / BR",
+     "descricao_trib": "Locação de Bens Imóveis",
+     "descricao": "Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo.",
+     "atividade_sn": "",
+     "descricao_nbs": "Serviços de aluguel de imóveis residenciais próprios"
+    },
+    "municipal": {
+     "visivel": false,
+     "mensagem": ""
+    },
+    "federal": {
+     "irrf": "R$ 150,00",
+     "cp": "-",
+     "csll_ret": "R$ 100,00",
+     "pis": "R$ 65,00",
+     "cofins": "R$ 300,00",
+     "desc_ret": "PIS/COFINS Não Retidos",
+     "exibir_pis_cofins": false
+    },
+    "ibscbs": {
+     "cst_cclasstrib": "200 / 200001",
+     "indop_local": "100301 / 3170206 / Uberlândia / MG",
+     "exclusoes": "R$ 434,00",
+     "bc": "R$ 931,00",
+     "red_aliq": "- / 40,00% / -",
+     "aliq_uf_mun": "0,10% / 0,05%",
+     "aliq_efet_mun": "0,03%",
+     "valor_mun": "R$ 0,28",
+     "aliq_efet_uf": "0,10%",
+     "valor_uf": "R$ 0,93",
+     "valor_ibs": "R$ 1,21",
+     "aliq_cbs": "0,90%",
+     "aliq_efet_cbs": "0,90%",
+     "valor_cbs": "R$ 8,38"
+    },
+    "simples": {
+     "visivel": true,
+     "receita_bruta": "-",
+     "aliq_ibs": "-",
+     "valor_ibs": "-",
+     "aliq_cbs": "-",
+     "valor_cbs": "-",
+     "linha_tributos": false
+    },
+    "totais": {
+     "valor_servico": "R$ 10.000,00",
+     "desconto_incond": "R$ 50,00",
+     "desconto_cond": "R$ 25,00",
+     "retencoes": "R$ 1.234,56",
+     "liquido": "R$ 8.765,44",
+     "ibscbs": "R$ 9,59",
+     "liquido_ibscbs": "R$ 8.775,66"
+    },
+    "complementares": {
+     "texto": "Inf. Cont.: Pagamento em 30 dias | Núm. Ped.: PED-9 | Item Ped.: 10, 20 | Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 465,00; Estaduais: R$ 0,00; Municipais: R$ 19,00;",
+     "linha_tributos": "Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 465,00; Estaduais: R$ 0,00; Municipais: R$ 19,00;",
+     "inf_cont": "Pagamento em 30 dias",
+     "resto": "Núm. Ped.: PED-9 | Item Ped.: 10, 20"
+    },
+    "objeto": {
+     "imovel": {
+      "visivel": true,
+      "municipio": "3170206 / UBERLÂNDIA / MG",
+      "vencimento": "05/03/2027",
+      "locacao": true,
+      "copropriedade": "50,00%",
+      "valor_operacao": "R$ 2.400,00",
+      "desconto_incond": "R$ 100,00",
+      "desconto_cond": "-",
+      "unidades": [
+       {
+        "local": "12345678901234567890",
+        "inscricao": "IMOB-2"
+       },
+       {
+        "local": "RUA DAS FLORES, 45, CENTRO, CEP 38.400-100",
+        "inscricao": "-"
+       }
+      ],
+      "mais": false
+     },
+     "bens": {
+      "visivel": false
+     },
+     "condominio": {
+      "visivel": false
+     }
+    },
+    "canhoto": true,
+    "qr": {
+     "texto": "https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=31702062211222333000181000000000001230000000001234",
+     "n": 37,
+     "corridas": [
+      [
+       0,
+       0,
+       7
+      ],
+      [
+       0,
+       9,
+       2
+      ],
+      [
+       0,
+       12,
+       1
+      ],
+      [
+       0,
+       14,
+       1
+      ],
+      [
+       0,
+       16,
+       1
+      ],
+      [
+       0,
+       18,
+       1
+      ],
+      [
+       0,
+       21,
+       1
+      ],
+      [
+       0,
+       24,
+       1
+      ],
+      [
+       0,
+       28,
+       1
+      ],
+      [
+       0,
+       30,
+       7
+      ],
+      [
+       1,
+       0,
+       1
+      ],
+      [
+       1,
+       6,
+       1
+      ],
+      [
+       1,
+       9,
+       2
+      ],
+      [
+       1,
+       13,
+       1
+      ],
+      [
+       1,
+       16,
+       1
+      ],
+      [
+       1,
+       24,
+       1
+      ],
+      [
+       1,
+       26,
+       1
+      ],
+      [
+       1,
+       30,
+       1
+      ],
+      [
+       1,
+       36,
+       1
+      ],
+      [
+       2,
+       0,
+       1
+      ],
+      [
+       2,
+       2,
+       3
+      ],
+      [
+       2,
+       6,
+       1
+      ],
+      [
+       2,
+       8,
+       1
+      ],
+      [
+       2,
+       10,
+       1
+      ],
+      [
+       2,
+       14,
+       2
+      ],
+      [
+       2,
+       21,
+       2
+      ],
+      [
+       2,
+       24,
+       1
+      ],
+      [
+       2,
+       26,
+       1
+      ],
+      [
+       2,
+       28,
+       1
+      ],
+      [
+       2,
+       30,
+       1
+      ],
+      [
+       2,
+       32,
+       3
+      ],
+      [
+       2,
+       36,
+       1
+      ],
+      [
+       3,
+       0,
+       1
+      ],
+      [
+       3,
+       2,
+       3
+      ],
+      [
+       3,
+       6,
+       1
+      ],
+      [
+       3,
+       8,
+       2
+      ],
+      [
+       3,
+       13,
+       1
+      ],
+      [
+       3,
+       15,
+       3
+      ],
+      [
+       3,
+       20,
+       1
+      ],
+      [
+       3,
+       22,
+       1
+      ],
+      [
+       3,
+       24,
+       2
+      ],
+      [
+       3,
+       27,
+       1
+      ],
+      [
+       3,
+       30,
+       1
+      ],
+      [
+       3,
+       32,
+       3
+      ],
+      [
+       3,
+       36,
+       1
+      ],
+      [
+       4,
+       0,
+       1
+      ],
+      [
+       4,
+       2,
+       3
+      ],
+      [
+       4,
+       6,
+       1
+      ],
+      [
+       4,
+       8,
+       1
+      ],
+      [
+       4,
+       10,
+       2
+      ],
+      [
+       4,
+       17,
+       5
+      ],
+      [
+       4,
+       28,
+       1
+      ],
+      [
+       4,
+       30,
+       1
+      ],
+      [
+       4,
+       32,
+       3
+      ],
+      [
+       4,
+       36,
+       1
+      ],
+      [
+       5,
+       0,
+       1
+      ],
+      [
+       5,
+       6,
+       1
+      ],
+      [
+       5,
+       8,
+       1
+      ],
+      [
+       5,
+       13,
+       2
+      ],
+      [
+       5,
+       16,
+       2
+      ],
+      [
+       5,
+       21,
+       1
+      ],
+      [
+       5,
+       27,
+       2
+      ],
+      [
+       5,
+       30,
+       1
+      ],
+      [
+       5,
+       36,
+       1
+      ],
+      [
+       6,
+       0,
+       7
+      ],
+      [
+       6,
+       8,
+       1
+      ],
+      [
+       6,
+       10,
+       1
+      ],
+      [
+       6,
+       12,
+       1
+      ],
+      [
+       6,
+       14,
+       1
+      ],
+      [
+       6,
+       16,
+       1
+      ],
+      [
+       6,
+       18,
+       1
+      ],
+      [
+       6,
+       20,
+       1
+      ],
+      [
+       6,
+       22,
+       1
+      ],
+      [
+       6,
+       24,
+       1
+      ],
+      [
+       6,
+       26,
+       1
+      ],
+      [
+       6,
+       28,
+       1
+      ],
+      [
+       6,
+       30,
+       7
+      ],
+      [
+       7,
+       8,
+       2
+      ],
+      [
+       7,
+       12,
+       3
+      ],
+      [
+       7,
+       16,
+       3
+      ],
+      [
+       7,
+       21,
+       1
+      ],
+      [
+       7,
+       23,
+       1
+      ],
+      [
+       7,
+       25,
+       2
+      ],
+      [
+       8,
+       0,
+       1
+      ],
+      [
+       8,
+       2,
+       5
+      ],
+      [
+       8,
+       11,
+       3
+      ],
+      [
+       8,
+       16,
+       1
+      ],
+      [
+       8,
+       20,
+       2
+      ],
+      [
+       8,
+       23,
+       2
+      ],
+      [
+       8,
+       26,
+       2
+      ],
+      [
+       8,
+       30,
+       5
+      ],
+      [
+       9,
+       1,
+       1
+      ],
+      [
+       9,
+       4,
+       1
+      ],
+      [
+       9,
+       7,
+       3
+      ],
+      [
+       9,
+       12,
+       1
+      ],
+      [
+       9,
+       15,
+       1
+      ],
+      [
+       9,
+       18,
+       1
+      ],
+      [
+       9,
+       24,
+       2
+      ],
+      [
+       9,
+       31,
+       1
+      ],
+      [
+       9,
+       34,
+       2
+      ],
+      [
+       10,
+       0,
+       1
+      ],
+      [
+       10,
+       3,
+       1
+      ],
+      [
+       10,
+       5,
+       3
+      ],
+      [
+       10,
+       9,
+       1
+      ],
+      [
+       10,
+       11,
+       2
+      ],
+      [
+       10,
+       15,
+       4
+      ],
+      [
+       10,
+       20,
+       1
+      ],
+      [
+       10,
+       22,
+       1
+      ],
+      [
+       10,
+       24,
+       7
+      ],
+      [
+       10,
+       32,
+       1
+      ],
+      [
+       10,
+       35,
+       2
+      ],
+      [
+       11,
+       2,
+       4
+      ],
+      [
+       11,
+       7,
+       1
+      ],
+      [
+       11,
+       9,
+       1
+      ],
+      [
+       11,
+       12,
+       2
+      ],
+      [
+       11,
+       15,
+       1
+      ],
+      [
+       11,
+       18,
+       1
+      ],
+      [
+       11,
+       21,
+       2
+      ],
+      [
+       11,
+       24,
+       1
+      ],
+      [
+       11,
+       27,
+       3
+      ],
+      [
+       11,
+       31,
+       1
+      ],
+      [
+       11,
+       33,
+       1
+      ],
+      [
+       11,
+       36,
+       1
+      ],
+      [
+       12,
+       4,
+       3
+      ],
+      [
+       12,
+       9,
+       1
+      ],
+      [
+       12,
+       12,
+       2
+      ],
+      [
+       12,
+       15,
+       3
+      ],
+      [
+       12,
+       20,
+       1
+      ],
+      [
+       12,
+       22,
+       1
+      ],
+      [
+       12,
+       24,
+       9
+      ],
+      [
+       12,
+       34,
+       3
+      ],
+      [
+       13,
+       3,
+       3
+      ],
+      [
+       13,
+       7,
+       1
+      ],
+      [
+       13,
+       9,
+       2
+      ],
+      [
+       13,
+       12,
+       1
+      ],
+      [
+       13,
+       14,
+       1
+      ],
+      [
+       13,
+       16,
+       1
+      ],
+      [
+       13,
+       18,
+       1
+      ],
+      [
+       13,
+       20,
+       2
+      ],
+      [
+       13,
+       23,
+       2
+      ],
+      [
+       13,
+       28,
+       2
+      ],
+      [
+       13,
+       31,
+       1
+      ],
+      [
+       13,
+       35,
+       1
+      ],
+      [
+       14,
+       0,
+       1
+      ],
+      [
+       14,
+       6,
+       1
+      ],
+      [
+       14,
+       8,
+       1
+      ],
+      [
+       14,
+       10,
+       1
+      ],
+      [
+       14,
+       12,
+       1
+      ],
+      [
+       14,
+       14,
+       3
+      ],
+      [
+       14,
+       18,
+       1
+      ],
+      [
+       14,
+       20,
+       2
+      ],
+      [
+       14,
+       24,
+       1
+      ],
+      [
+       14,
+       27,
+       1
+      ],
+      [
+       14,
+       29,
+       5
+      ],
+      [
+       14,
+       36,
+       1
+      ],
+      [
+       15,
+       0,
+       1
+      ],
+      [
+       15,
+       2,
+       1
+      ],
+      [
+       15,
+       4,
+       1
+      ],
+      [
+       15,
+       7,
+       5
+      ],
+      [
+       15,
+       13,
+       1
+      ],
+      [
+       15,
+       16,
+       1
+      ],
+      [
+       15,
+       21,
+       1
+      ],
+      [
+       15,
+       23,
+       3
+      ],
+      [
+       15,
+       28,
+       5
+      ],
+      [
+       15,
+       35,
+       1
+      ],
+      [
+       16,
+       0,
+       4
+      ],
+      [
+       16,
+       5,
+       4
+      ],
+      [
+       16,
+       13,
+       2
+      ],
+      [
+       16,
+       18,
+       1
+      ],
+      [
+       16,
+       20,
+       1
+      ],
+      [
+       16,
+       24,
+       1
+      ],
+      [
+       16,
+       26,
+       2
+      ],
+      [
+       16,
+       30,
+       3
+      ],
+      [
+       16,
+       34,
+       1
+      ],
+      [
+       16,
+       36,
+       1
+      ],
+      [
+       17,
+       2,
+       1
+      ],
+      [
+       17,
+       8,
+       3
+      ],
+      [
+       17,
+       14,
+       4
+      ],
+      [
+       17,
+       19,
+       1
+      ],
+      [
+       17,
+       22,
+       1
+      ],
+      [
+       17,
+       24,
+       1
+      ],
+      [
+       17,
+       26,
+       2
+      ],
+      [
+       17,
+       29,
+       1
+      ],
+      [
+       17,
+       31,
+       1
+      ],
+      [
+       17,
+       33,
+       1
+      ],
+      [
+       17,
+       35,
+       1
+      ],
+      [
+       18,
+       1,
+       6
+      ],
+      [
+       18,
+       11,
+       3
+      ],
+      [
+       18,
+       22,
+       1
+      ],
+      [
+       18,
+       24,
+       8
+      ],
+      [
+       18,
+       35,
+       2
+      ],
+      [
+       19,
+       1,
+       1
+      ],
+      [
+       19,
+       3,
+       1
+      ],
+      [
+       19,
+       8,
+       3
+      ],
+      [
+       19,
+       12,
+       3
+      ],
+      [
+       19,
+       16,
+       1
+      ],
+      [
+       19,
+       18,
+       1
+      ],
+      [
+       19,
+       21,
+       1
+      ],
+      [
+       19,
+       24,
+       1
+      ],
+      [
+       19,
+       26,
+       4
+      ],
+      [
+       19,
+       33,
+       1
+      ],
+      [
+       19,
+       36,
+       1
+      ],
+      [
+       20,
+       0,
+       4
+      ],
+      [
+       20,
+       5,
+       2
+      ],
+      [
+       20,
+       10,
+       3
+      ],
+      [
+       20,
+       14,
+       1
+      ],
+      [
+       20,
+       16,
+       2
+      ],
+      [
+       20,
+       22,
+       2
+      ],
+      [
+       20,
+       25,
+       2
+      ],
+      [
+       20,
+       29,
+       2
+      ],
+      [
+       20,
+       32,
+       3
+      ],
+      [
+       21,
+       1,
+       1
+      ],
+      [
+       21,
+       3,
+       2
+      ],
+      [
+       21,
+       7,
+       2
+      ],
+      [
+       21,
+       10,
+       1
+      ],
+      [
+       21,
+       12,
+       3
+      ],
+      [
+       21,
+       17,
+       7
+      ],
+      [
+       21,
+       25,
+       1
+      ],
+      [
+       21,
+       28,
+       2
+      ],
+      [
+       21,
+       33,
+       1
+      ],
+      [
+       22,
+       0,
+       2
+      ],
+      [
+       22,
+       6,
+       1
+      ],
+      [
+       22,
+       8,
+       3
+      ],
+      [
+       22,
+       12,
+       2
+      ],
+      [
+       22,
+       15,
+       3
+      ],
+      [
+       22,
+       21,
+       1
+      ],
+      [
+       22,
+       24,
+       4
+      ],
+      [
+       22,
+       29,
+       1
+      ],
+      [
+       22,
+       31,
+       3
+      ],
+      [
+       22,
+       35,
+       2
+      ],
+      [
+       23,
+       1,
+       1
+      ],
+      [
+       23,
+       3,
+       1
+      ],
+      [
+       23,
+       5,
+       1
+      ],
+      [
+       23,
+       8,
+       2
+      ],
+      [
+       23,
+       12,
+       1
+      ],
+      [
+       23,
+       14,
+       1
+      ],
+      [
+       23,
+       16,
+       3
+      ],
+      [
+       23,
+       20,
+       5
+      ],
+      [
+       23,
+       26,
+       1
+      ],
+      [
+       23,
+       28,
+       5
+      ],
+      [
+       23,
+       36,
+       1
+      ],
+      [
+       24,
+       3,
+       1
+      ],
+      [
+       24,
+       6,
+       8
+      ],
+      [
+       24,
+       16,
+       1
+      ],
+      [
+       24,
+       24,
+       1
+      ],
+      [
+       24,
+       26,
+       1
+      ],
+      [
+       24,
+       28,
+       1
+      ],
+      [
+       24,
+       30,
+       1
+      ],
+      [
+       24,
+       32,
+       1
+      ],
+      [
+       24,
+       34,
+       1
+      ],
+      [
+       24,
+       36,
+       1
+      ],
+      [
+       25,
+       0,
+       1
+      ],
+      [
+       25,
+       3,
+       3
+      ],
+      [
+       25,
+       8,
+       2
+      ],
+      [
+       25,
+       14,
+       2
+      ],
+      [
+       25,
+       17,
+       2
+      ],
+      [
+       25,
+       21,
+       1
+      ],
+      [
+       25,
+       23,
+       4
+      ],
+      [
+       25,
+       29,
+       3
+      ],
+      [
+       26,
+       0,
+       1
+      ],
+      [
+       26,
+       3,
+       4
+      ],
+      [
+       26,
+       10,
+       1
+      ],
+      [
+       26,
+       14,
+       3
+      ],
+      [
+       26,
+       18,
+       1
+      ],
+      [
+       26,
+       23,
+       8
+      ],
+      [
+       26,
+       33,
+       4
+      ],
+      [
+       27,
+       0,
+       1
+      ],
+      [
+       27,
+       2,
+       1
+      ],
+      [
+       27,
+       5,
+       1
+      ],
+      [
+       27,
+       7,
+       3
+      ],
+      [
+       27,
+       12,
+       1
+      ],
+      [
+       27,
+       15,
+       1
+      ],
+      [
+       27,
+       21,
+       2
+      ],
+      [
+       27,
+       26,
+       2
+      ],
+      [
+       27,
+       29,
+       1
+      ],
+      [
+       27,
+       32,
+       1
+      ],
+      [
+       27,
+       35,
+       2
+      ],
+      [
+       28,
+       0,
+       1
+      ],
+      [
+       28,
+       3,
+       1
+      ],
+      [
+       28,
+       6,
+       2
+      ],
+      [
+       28,
+       10,
+       3
+      ],
+      [
+       28,
+       14,
+       2
+      ],
+      [
+       28,
+       17,
+       1
+      ],
+      [
+       28,
+       20,
+       1
+      ],
+      [
+       28,
+       22,
+       5
+      ],
+      [
+       28,
+       28,
+       9
+      ],
+      [
+       29,
+       8,
+       1
+      ],
+      [
+       29,
+       10,
+       1
+      ],
+      [
+       29,
+       12,
+       1
+      ],
+      [
+       29,
+       18,
+       3
+      ],
+      [
+       29,
+       22,
+       2
+      ],
+      [
+       29,
+       26,
+       3
+      ],
+      [
+       29,
+       32,
+       2
+      ],
+      [
+       29,
+       35,
+       1
+      ],
+      [
+       30,
+       0,
+       7
+      ],
+      [
+       30,
+       9,
+       5
+      ],
+      [
+       30,
+       15,
+       2
+      ],
+      [
+       30,
+       18,
+       1
+      ],
+      [
+       30,
+       21,
+       2
+      ],
+      [
+       30,
+       24,
+       2
+      ],
+      [
+       30,
+       28,
+       1
+      ],
+      [
+       30,
+       30,
+       1
+      ],
+      [
+       30,
+       32,
+       1
+      ],
+      [
+       30,
+       34,
+       3
+      ],
+      [
+       31,
+       0,
+       1
+      ],
+      [
+       31,
+       6,
+       1
+      ],
+      [
+       31,
+       8,
+       2
+      ],
+      [
+       31,
+       11,
+       5
+      ],
+      [
+       31,
+       20,
+       2
+      ],
+      [
+       31,
+       23,
+       1
+      ],
+      [
+       31,
+       25,
+       1
+      ],
+      [
+       31,
+       28,
+       1
+      ],
+      [
+       31,
+       32,
+       2
+      ],
+      [
+       31,
+       36,
+       1
+      ],
+      [
+       32,
+       0,
+       1
+      ],
+      [
+       32,
+       2,
+       3
+      ],
+      [
+       32,
+       6,
+       1
+      ],
+      [
+       32,
+       8,
+       1
+      ],
+      [
+       32,
+       12,
+       4
+      ],
+      [
+       32,
+       18,
+       2
+      ],
+      [
+       32,
+       21,
+       1
+      ],
+      [
+       32,
+       23,
+       1
+      ],
+      [
+       32,
+       27,
+       6
+      ],
+      [
+       32,
+       34,
+       3
+      ],
+      [
+       33,
+       0,
+       1
+      ],
+      [
+       33,
+       2,
+       3
+      ],
+      [
+       33,
+       6,
+       1
+      ],
+      [
+       33,
+       8,
+       4
+      ],
+      [
+       33,
+       13,
+       1
+      ],
+      [
+       33,
+       15,
+       2
+      ],
+      [
+       33,
+       21,
+       1
+      ],
+      [
+       33,
+       24,
+       1
+      ],
+      [
+       33,
+       27,
+       2
+      ],
+      [
+       33,
+       30,
+       1
+      ],
+      [
+       33,
+       32,
+       2
+      ],
+      [
+       33,
+       35,
+       1
+      ],
+      [
+       34,
+       0,
+       1
+      ],
+      [
+       34,
+       2,
+       3
+      ],
+      [
+       34,
+       6,
+       1
+      ],
+      [
+       34,
+       8,
+       1
+      ],
+      [
+       34,
+       10,
+       1
+      ],
+      [
+       34,
+       14,
+       1
+      ],
+      [
+       34,
+       17,
+       2
+      ],
+      [
+       34,
+       21,
+       2
+      ],
+      [
+       34,
+       24,
+       3
+      ],
+      [
+       34,
+       28,
+       1
+      ],
+      [
+       34,
+       34,
+       1
+      ],
+      [
+       34,
+       36,
+       1
+      ],
+      [
+       35,
+       0,
+       1
+      ],
+      [
+       35,
+       6,
+       1
+      ],
+      [
+       35,
+       12,
+       2
+      ],
+      [
+       35,
+       16,
+       1
+      ],
+      [
+       35,
+       21,
+       2
+      ],
+      [
+       35,
+       24,
+       1
+      ],
+      [
+       35,
+       27,
+       1
+      ],
+      [
+       35,
+       30,
+       1
+      ],
+      [
+       35,
+       32,
+       1
+      ],
+      [
+       35,
+       36,
+       1
+      ],
+      [
+       36,
+       0,
+       7
+      ],
+      [
+       36,
+       8,
+       2
+      ],
+      [
+       36,
+       11,
+       3
+      ],
+      [
+       36,
+       17,
+       1
+      ],
+      [
+       36,
+       22,
+       1
+      ],
+      [
+       36,
+       24,
+       2
+      ],
+      [
+       36,
+       28,
+       1
+      ],
+      [
+       36,
+       30,
+       1
+      ],
+      [
+       36,
+       32,
+       5
+      ]
+     ]
+    },
+    "pagina": [
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 0.3,
+      "w": 20.4,
+      "h": 1.16,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "img",
+      "nome": "logo",
+      "x": 0.49,
+      "y": 0.44,
+      "w": 4.0,
+      "h": 0.85
+     },
+     {
+      "t": "txt",
+      "x": 8.8285,
+      "y": 0.6383,
+      "s": 9.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "DANFSe Especial v1.0"
+     },
+     {
+      "t": "txt",
+      "x": 8.2734,
+      "y": 0.9383,
+      "s": 9.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Documento Auxiliar da NFS-e"
+     },
+     {
+      "t": "txt",
+      "x": 15.62,
+      "y": 0.7063,
+      "s": 8.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Operação Não Sujeita ao ISSQN"
+     },
+     {
+      "t": "txt",
+      "x": 15.62,
+      "y": 1.2922,
+      "s": 6.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Tipo de Ambiente: Produção"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 1.48,
+      "x2": 20.7,
+      "y2": 1.48,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 1.7042,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CHAVE DE ACESSO DA NFS-E"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 2.0042,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "31702062211222333000181000000000001230000000001234"
+     },
+     {
+      "t": "qr",
+      "x": 17.39,
+      "y": 1.58,
+      "lado": 1.9
+     },
+     {
+      "t": "txt",
+      "x": 15.98,
+      "y": 3.7222,
+      "s": 6.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "A autenticidade desta NFS-e pode ser verificada"
+     },
+     {
+      "t": "txt",
+      "x": 15.98,
+      "y": 3.9322,
+      "s": 6.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "pela leitura deste código QR ou pela consulta da"
+     },
+     {
+      "t": "txt",
+      "x": 15.98,
+      "y": 4.1422,
+      "s": 6.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "chave de acesso no portal nacional da NFS-e"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 2.4942,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "NÚMERO DA NFS-E"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 2.7942,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "1234"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 2.4942,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "COMPETÊNCIA DA NFS-E"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 2.7942,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "10/02/2027"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 2.4942,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "DATA E HORA DA EMISSÃO DA NFS-E"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 2.7942,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "10/02/2027 14:05:09"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 3.1842,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "NÚMERO DA DPS"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 3.4842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "1234"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 3.1842,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "SÉRIE DA DPS"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 3.4842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "1"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 3.1842,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "DATA E HORA DA EMISSÃO DA DPS"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 3.4842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "10/02/2027 14:00:00"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 3.665,
+      "w": 5.11,
+      "h": 0.675,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 3.9342,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "EMITENTE DA NFS-e"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 4.2342,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Prestador"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 3.9342,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "SITUAÇÃO DA NFS-e"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 4.2342,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "NFS-e MEI"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 3.9342,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "FINALIDADE"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 4.2342,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "NFS-e regular"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 4.34,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 4.6342,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "FORNECEDOR"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 4.34,
+      "x2": 20.7,
+      "y2": 4.34,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 4.5322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CNPJ / CPF / NIF"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 4.8642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "11.222.333/0001-81"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 4.5322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Telefone"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 4.8642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "(34) 99999-8888"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 5.1722,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Nome / Nome Empresarial"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 5.5042,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "CLIMA SERVICOS LTDA"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 5.1722,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Município / Sigla UF"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 5.5042,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Uberlândia / MG"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 5.1722,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código IBGE / CEP"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 5.5042,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "3170206 / 38.400-000"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 5.8122,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Endereço"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 6.1442,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "AV BRASIL, 1500, SALA 2, BRASIL"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 5.8122,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "E-mail"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 6.1442,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "contato@clima.example"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 6.4522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Simples Nacional na Data de Competência"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 6.7842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "3 - Optante - ME/EPP"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 6.4522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Regime de Apuração Tributária pelo SN"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 6.7842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "1 - Regime de apuração dos tributos federais e municipal pelo SN"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 6.4522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Reg. Apur. Tributária pelo SN para IBS/CBS"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 6.7842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 6.92,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 7.2142,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "ADQUIRENTE"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 6.92,
+      "x2": 20.7,
+      "y2": 6.92,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 7.1122,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CNPJ / CPF / NIF"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 7.4442,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "123.456.789-09"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 7.1122,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Telefone"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 7.4442,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "(34) 3210-1234"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 7.7522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Nome / Nome Empresarial"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 8.0842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "MARIA DE TESTE"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 7.7522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Município / Sigla UF"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 8.0842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "UBERLÂNDIA / MG"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 7.7522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código IBGE / CEP"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 8.0842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "3170206 / 38.400-100"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 8.3922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Endereço"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 8.7242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "RUA DAS FLORES, 45, CENTRO"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 8.3922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "E-mail"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 8.7242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "maria@teste.example"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 8.86,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 9.1542,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "DESTINATÁRIO DA OPERAÇÃO"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 8.86,
+      "x2": 20.7,
+      "y2": 8.86,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 9.0522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CNPJ / CPF / NIF"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 9.3842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "55.666.777/0001-40"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 9.0522,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Telefone"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 9.3842,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 9.6922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Nome / Nome Empresarial"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 10.0242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "DESTINO FINAL LTDA"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 9.6922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Município / Sigla UF"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 10.0242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "BELO HORIZONTE / MG"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 9.6922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código IBGE / CEP"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 10.0242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "3106200 / 30.130-010"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 10.3322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Endereço"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 10.6642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "AV AFONSO PENA, 100, CENTRO"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 10.3322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "E-mail"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 10.6642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 10.8,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 11.0942,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "INTERMEDIÁRIO DA OPERAÇÃO"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 10.8,
+      "x2": 20.7,
+      "y2": 10.8,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 10.9922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CNPJ / CPF / NIF"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 11.3242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "44.555.666/0001-05"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 10.9922,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Telefone"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 11.3242,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 11.6322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Nome / Nome Empresarial"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 11.9642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "INTERMEDIA NEGOCIOS E PARTICIPACOES EM SERVICOS DE MANUTENCAO PRE..."
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 11.6322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Município / Sigla UF"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 11.9642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "SÃO PAULO / SP"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 11.6322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código IBGE / CEP"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 11.9642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "3550308 / 01.001-000"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 12.2722,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Endereço"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 12.6042,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "PRACA DA SE, 1, SE"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 12.2722,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "E-mail"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 12.6042,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 12.74,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 13.0342,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "OPERAÇÃO / FORNECIMENTO"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 12.74,
+      "x2": 20.7,
+      "y2": 12.74,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 12.9322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código de Tributação Nacional"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 13.2642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "99.03.01"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 12.9322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código da NBS"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 13.2642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "1.2001.10.00"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 12.9322,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Local da Operação / Sigla UF / País"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 13.2642,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Uberlândia / MG / BR"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 13.6142,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Locação de Bens Imóveis"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 13.6142,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Serviços de aluguel de imóveis residenciais próprios"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 13.9822,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Descrição da Operação"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 14.3142,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 14.6106,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo,"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 14.9069,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 15.2032,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 15.4996,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo."
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 15.6153,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 15.9095,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "IMÓVEIS OBJETO DA OPERAÇÃO"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 15.6153,
+      "x2": 20.7,
+      "y2": 15.6153,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 15.8075,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Código IBGE / Município / Sigla UF"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 16.1395,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "3170206 / UBERLÂNDIA / MG"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 15.8075,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Data de Vencimento Original"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 16.1395,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "05/03/2027"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 16.4575,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Percentual de Copropriedade"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 16.7895,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "50,00%"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 16.4575,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Total da Operação com Bem Imóvel"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 16.7895,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 2.400,00"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 16.4575,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Total do Desconto Incondicionado"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 16.7895,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 100,00"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 16.4575,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Total do Desconto Condicionado"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 16.7895,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 17.1075,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CIB(s) / Endereço(s)"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 17.4395,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "12345678901234567890"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 17.7359,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "RUA DAS FLORES, 45, CENTRO, CEP 38.400-100"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 17.1075,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Inscrição(ões) Imobiliária(s)"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 17.4395,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "IMOB-2"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 17.7359,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 17.8616,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 18.1558,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "TRIBUTAÇÃO FEDERAL (EXCETO CBS)"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 17.8616,
+      "x2": 20.7,
+      "y2": 17.8616,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 18.0538,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "IRRF"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 18.3858,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 150,00"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 18.0538,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Contribuição Previdenciária - Retida"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 18.3858,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 18.0538,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Contribuições Sociais - Retidas"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 18.3858,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 100,00"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 19.1616,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 19.4558,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "TRIBUTAÇÃO IBS / CBS"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 19.1616,
+      "x2": 20.7,
+      "y2": 19.1616,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 19.3538,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "CST / cClassTrib"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 19.6858,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "200 / 200001"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 19.3538,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Indicador de Operação / Código IBGE Incidência / Município Incidência / Sigla UF"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 19.6858,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "100301 / 3170206 / Uberlândia / MG"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 19.9938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Ajustes da Base de Cálculo"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 20.3258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 434,00"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 19.9938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Base de Cálculo Após Ajustes"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 20.3258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 931,00"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 19.9938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Red. Alíquota IBS / Red. Alíquota CBS"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 20.3258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "- / 40,00% / -"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 19.9938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Alíquota IBS UF / IBS Mun"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 20.3258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "0,10% / 0,05%"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 20.6438,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Alíq. Efetiva Municipal - IBS"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 20.9758,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "0,03%"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 20.6438,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Apurado Municipal - IBS"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 20.9758,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 0,28"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 20.6438,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Alíq. Efetiva Estadual - IBS"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 20.9758,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "0,10%"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 20.6438,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Apurado Estadual - IBS"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 20.9758,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 0,93"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 21.2938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Total Apurado - IBS"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 21.6258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 1,21"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 21.2938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Alíquota - CBS"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 21.6258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "0,90%"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 21.2938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Alíquota Efetiva - CBS"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 21.6258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "0,90%"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 21.2938,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Valor Total Apurado - CBS"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 21.6258,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 8,38"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 21.7416,
+      "w": 5.11,
+      "h": 0.63,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 22.0358,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "SIMPLES NACIONAL"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 21.7416,
+      "x2": 20.7,
+      "y2": 21.7416,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 21.9338,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Receita Bruta no Simples Nacional"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 22.2658,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "-"
+     },
+     {
+      "t": "ret",
+      "x": 0.3,
+      "y": 22.3916,
+      "w": 5.11,
+      "h": 0.67,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 22.6858,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "VALOR TOTAL DA NFS-E"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 22.3916,
+      "x2": 20.7,
+      "y2": 22.3916,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 22.5838,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "VALOR DA OPER. / FORNECIMENTO"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 22.9158,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 10.000,00"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 22.5838,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Desconto Incondicionado"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 22.9158,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 50,00"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 22.5838,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Desconto Condicionado"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 22.9158,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 25,00"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 23.2738,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Total das Retenções Federais"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 23.6058,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 1.234,56"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 23.2738,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "VALOR LÍQUIDO DA NFS-e"
+     },
+     {
+      "t": "txt",
+      "x": 5.49,
+      "y": 23.6058,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 8.765,44"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 23.2738,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Total do IBS/CBS"
+     },
+     {
+      "t": "txt",
+      "x": 10.59,
+      "y": 23.6058,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 9,59"
+     },
+     {
+      "t": "ret",
+      "x": 15.62,
+      "y": 23.0966,
+      "w": 5.08,
+      "h": 0.625,
+      "cinza": true,
+      "borda": 0.0
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 23.2738,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "VALOR LÍQUIDO DA NFS-e + IBS/CBS"
+     },
+     {
+      "t": "txt",
+      "x": 15.7,
+      "y": 23.6058,
+      "s": 7.0,
+      "b": false,
+      "cor": "preto",
+      "txt": "R$ 8.775,66"
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 24.0558,
+      "s": 7.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "INFORMAÇÕES COMPLEMENTARES"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 23.7616,
+      "x2": 20.7,
+      "y2": 23.7616,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 0.38,
+      "y": 24.3798,
+      "s": 6.5,
+      "b": false,
+      "cor": "preto",
+      "txt": "Inf. Cont.: Pagamento em 30 dias | Núm. Ped.: PED-9 | Item Ped.: 10, 20 | Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 465,00; Estaduais: R$ 0,00; Municipais: R$ 19,00;"
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 28.14,
+      "x2": 20.7,
+      "y2": 28.14,
+      "esp": 0.5
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 28.81,
+      "x2": 20.7,
+      "y2": 28.81,
+      "esp": 0.5
+     },
+     {
+      "t": "lin",
+      "x1": 0.3,
+      "y1": 28.14,
+      "x2": 0.3,
+      "y2": 28.81,
+      "esp": 0.5
+     },
+     {
+      "t": "lin",
+      "x1": 5.41,
+      "y1": 28.14,
+      "x2": 5.41,
+      "y2": 28.81,
+      "esp": 0.5
+     },
+     {
+      "t": "lin",
+      "x1": 10.51,
+      "y1": 28.14,
+      "x2": 10.51,
+      "y2": 28.81,
+      "esp": 0.5
+     },
+     {
+      "t": "lin",
+      "x1": 20.7,
+      "y1": 28.14,
+      "x2": 20.7,
+      "y2": 28.81,
+      "esp": 0.5
+     },
+     {
+      "t": "txt",
+      "x": 0.3706,
+      "y": 28.4022,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "DATA CIENTIFICAÇÃO:"
+     },
+     {
+      "t": "txt",
+      "x": 5.4806,
+      "y": 28.4022,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "IDENTIFICAÇÃO E ASSINATURA"
+     },
+     {
+      "t": "txt",
+      "x": 10.5806,
+      "y": 28.4022,
+      "s": 6.0,
+      "b": true,
+      "cor": "preto",
+      "txt": "Nº NFS-e / CHAVE NFS-e"
+     },
+     {
+      "t": "txt",
+      "x": 10.5806,
+      "y": 28.7182,
+      "s": 6.5,
+      "b": false,
+      "cor": "preto",
+      "txt": "1234 / 31702062211222333000181000000000001230000000001234"
+     },
+     {
+      "t": "ret",
+      "x": 0.15,
+      "y": 0.15,
+      "w": 20.7,
+      "h": 29.4,
+      "cinza": false,
+      "borda": 1.0
+     }
+    ],
+    "leiaute": {
+     "tomador": 6.92,
+     "destinatario": 8.86,
+     "intermediario": 10.8,
+     "servico": 12.74,
+     "municipal": 14.43,
+     "federal": 16.6763,
+     "ibscbs": 17.9763,
+     "servico_atividade": 0.0,
+     "simples": 20.5563,
+     "totais": 21.2063,
+     "complementares": 22.5763,
+     "desloc": 1.1853,
+     "descricao": [
+      "Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao",
+      "dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo,",
+      "incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma",
+      "anexo. Manutencao preventiva e corretiva do sistema de climatizacao do predio administrativo, incluindo limpeza de filtros, verificacao de gas refrigerante, troca de correias e",
+      "lubrificacao dos motores das unidades condensadoras, conforme contrato 145/2026 e cronograma anexo."
+     ],
+     "complementares_linhas": [
+      "Inf. Cont.: Pagamento em 30 dias | Núm. Ped.: PED-9 | Item Ped.: 10, 20 | Totais aproximados dos Tributos cfe. Lei nº 12.741/2012: Federais: R$ 465,00; Estaduais: R$ 0,00; Municipais: R$ 19,00;"
+     ],
+     "objeto": {
+      "imovel": 14.43,
+      "bens": 16.6763,
+      "condominio": 16.6763,
+      "unidades": 2,
+      "itens": 0,
+      "cobrancas": 0,
+      "descontos": 0
+     }
     }
    }
   }

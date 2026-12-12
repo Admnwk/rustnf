@@ -88,6 +88,42 @@ impl Pagina {
         );
     }
 
+    /// Campo de lista do DANFSe Especial (NT 008 v1.03, item 3.4.1, notas 5 e 6): um registro por linha, os `n`
+    /// primeiros, e "(...)" na linha seguinte quando ficou algum de fora.
+    #[allow(clippy::too_many_arguments)]
+    fn lista(
+        &mut self,
+        col: usize,
+        topo: f64,
+        qtd: usize,
+        rot: &str,
+        vals: &[String],
+        n: usize,
+        mais: bool,
+    ) {
+        let n = n.min(vals.len());
+        self.campo(
+            col,
+            topo,
+            qtd,
+            rot,
+            vals.first().map_or("", String::as_str),
+            false,
+        );
+        let lg = larg(col, qtd) * CM - 2.0 * RECUO * CM;
+        let resto = vals[1.min(n)..n].iter().map(String::as_str);
+        let sobra = (n < vals.len() || mais).then_some("(...)");
+        for (i, v) in resto.chain(sobra).enumerate() {
+            let v = caber(&traco(v), T_VAL, lg, false);
+            self.t(
+                COLS[col] + RECUO,
+                topo + 0.30 + (i + 1) as f64 * passo_linha(),
+                &v,
+                T_VAL,
+            );
+        }
+    }
+
     fn secao(&mut self, topo: f64, titulo: &str, h: f64, sombra: bool) {
         if sombra {
             self.ret(X0, topo, X2 - X0, h, true, 0.0);
@@ -121,17 +157,22 @@ impl Pagina {
     }
 }
 
-fn parte_pagina(p: &mut Pagina, topo: f64, pt: &Value, variante: &str) {
+/// `especial`: NT 008 v1.03, item 3.1 e 3.4.1: sem o Indicador Municipal e com o documento numa coluna so'.
+fn parte_pagina(p: &mut Pagina, topo: f64, pt: &Value, variante: &str, especial: bool) {
     p.secao(topo, s(&pt["titulo"]), 0.63, true);
     p.campo(
         1,
         topo,
-        if variante == "dest" { 2 } else { 1 },
+        if variante == "dest" && !especial {
+            2
+        } else {
+            1
+        },
         "CNPJ / CPF / NIF",
         s(&pt["documento"]),
         false,
     );
-    if variante != "dest" {
+    if variante != "dest" && !especial {
         p.campo(
             2,
             topo,
@@ -197,13 +238,197 @@ fn parte_pagina(p: &mut Pagina, topo: f64, pt: &Value, variante: &str) {
     }
 }
 
+fn coluna(v: &Value, k: &str) -> Vec<String> {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .map(|r| s(&r[k]).to_string())
+        .collect()
+}
+
+fn n(v: &Value) -> usize {
+    v.as_u64()
+        .and_then(|x| usize::try_from(x).ok())
+        .unwrap_or(0)
+}
+
+fn b(v: &Value) -> bool {
+    v.as_bool().unwrap_or(false)
+}
+
+/// NT 008 v1.03, itens 3.1.2 a 3.1.4 e 3.4.1 (Anexo II): imoveis, bens moveis e operacoes de condominios. `d` e' o
+/// deslocamento da descricao da operacao.
+fn objeto_pagina(p: &mut Pagina, o: &Value, lo: &Value, d: f64) {
+    let im = &o["imovel"];
+    if b(&im["visivel"]) {
+        let mut y = f(&lo["imovel"]) + d;
+        p.secao(y, "IMÓVEIS OBJETO DA OPERAÇÃO", 0.63, true);
+        p.campo(
+            1,
+            y,
+            2,
+            "Código IBGE / Município / Sigla UF",
+            s(&im["municipio"]),
+            false,
+        );
+        p.campo(
+            3,
+            y,
+            1,
+            "Data de Vencimento Original",
+            s(&im["vencimento"]),
+            false,
+        );
+        if b(&im["locacao"]) {
+            y += 0.65;
+            for (col, (rot, k)) in [
+                ("Percentual de Copropriedade", "copropriedade"),
+                ("Valor Total da Operação com Bem Imóvel", "valor_operacao"),
+                ("Valor Total do Desconto Incondicionado", "desconto_incond"),
+                ("Valor Total do Desconto Condicionado", "desconto_cond"),
+            ]
+            .iter()
+            .enumerate()
+            {
+                p.campo(col, y, 1, rot, s(&im[*k]), false);
+            }
+        }
+        let u = &im["unidades"];
+        if u.as_array().is_some_and(|a| !a.is_empty()) {
+            y += 0.65;
+            let (q, mais) = (n(&lo["unidades"]), b(&im["mais"]));
+            p.lista(
+                0,
+                y,
+                3,
+                "CIB(s) / Endereço(s)",
+                &coluna(u, "local"),
+                q,
+                mais,
+            );
+            p.lista(
+                3,
+                y,
+                1,
+                "Inscrição(ões) Imobiliária(s)",
+                &coluna(u, "inscricao"),
+                q,
+                mais,
+            );
+        }
+    }
+    let bm = &o["bens"];
+    if b(&bm["visivel"]) {
+        let y = f(&lo["bens"]) + d;
+        p.secao(y, "BENS MÓVEIS OBJETO DA OPERAÇÃO", 0.63, true);
+        let (it, q, mais) = (&bm["itens"], n(&lo["itens"]), b(&bm["mais"]));
+        let y = y + 0.64;
+        p.lista(
+            0,
+            y,
+            1,
+            "Código NCM do(s) Bem(ns) Móvel(is)",
+            &coluna(it, "ncm"),
+            q,
+            mais,
+        );
+        p.lista(
+            1,
+            y,
+            2,
+            "Descrição do(s) Bem(ns) Móvel(is)",
+            &coluna(it, "descricao"),
+            q,
+            mais,
+        );
+        p.lista(
+            3,
+            y,
+            1,
+            "Quantidade do(s) Bem(ns) Móvel(is)",
+            &coluna(it, "quantidade"),
+            q,
+            mais,
+        );
+    }
+    let cd = &o["condominio"];
+    if b(&cd["visivel"]) {
+        let y = f(&lo["condominio"]) + d;
+        p.secao(y, "OPERAÇÕES DE CONDOMÍNIOS", 0.63, true);
+        p.campo(
+            3,
+            y,
+            1,
+            "Data de Vencimento Original",
+            s(&cd["vencimento"]),
+            false,
+        );
+        let (cb, q, mais) = (
+            &cd["cobrancas"],
+            n(&lo["cobrancas"]),
+            b(&cd["mais_cobrancas"]),
+        );
+        let y = y + 0.65;
+        p.lista(0, y, 1, "Tipo(s) de Cobrança", &coluna(cb, "tipo"), q, mais);
+        p.lista(
+            1,
+            y,
+            2,
+            "Descrição do(s) Tipo(s) de Cobrança",
+            &coluna(cb, "descricao"),
+            q,
+            mais,
+        );
+        p.lista(
+            3,
+            y,
+            1,
+            "Valor da(s) Cobrança(s)",
+            &coluna(cb, "valor"),
+            q,
+            mais,
+        );
+        let ds = &cd["descontos"];
+        if ds.as_array().is_some_and(|a| !a.is_empty()) {
+            let linhas = super::leiaute::linhas_lista(q, cb.as_array().map_or(0, Vec::len), mais);
+            let y = y + 0.65 + linhas.saturating_sub(1) as f64 * passo_linha();
+            let (q, mais) = (n(&lo["descontos"]), b(&cd["mais_descontos"]));
+            p.lista(0, y, 1, "Tipo(s) de Desconto", &coluna(ds, "tipo"), q, mais);
+            p.lista(
+                1,
+                y,
+                2,
+                "Descrição do(s) Tipo(s) de Desconto",
+                &coluna(ds, "descricao"),
+                q,
+                mais,
+            );
+            p.lista(
+                3,
+                y,
+                1,
+                "Valor do(s) Desconto(s)",
+                &coluna(ds, "valor"),
+                q,
+                mais,
+            );
+        }
+    }
+}
+
 pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
     let mut p = Pagina { ops: Vec::new() };
     let (cab, ac) = (&c["cabecalho"], &c["acesso"]);
+    let especial = c["especial"].as_bool().unwrap_or(false);
     p.ret(X0, 0.30, 20.40, 1.16, true, 0.0);
     p.ops
         .push(json!({"t": "img", "nome": "logo", "x": 0.49, "y": 0.44, "w": 4.00, "h": 0.85}));
-    p.txt(X2, 0.35, "DANFSe v2.1", 9.0, true, "preto", Some(10.19));
+    let titulo = if especial {
+        "DANFSe Especial v1.0"
+    } else {
+        "DANFSe v2.1"
+    };
+    p.txt(X2, 0.35, titulo, 9.0, true, "preto", Some(10.19));
     p.txt(
         X2,
         0.65,
@@ -224,22 +449,34 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
             Some(10.19),
         );
     }
-    if !s(&cab["municipio"]).is_empty() || !s(&cab["uf"]).is_empty() {
-        let m = format!(
-            "Município: {}",
-            municipio_uf(s(&cab["municipio"]), s(&cab["uf"]))
+    if especial {
+        // NT 008 v1.03, item 3.4 e 3.4.1: "Operacao Nao Sujeita ao ISSQN" (8 pt, quadro em 0,30) e o tipo de ambiente
+        // (6 pt, quadro em 0,90); sem municipio e sem ambiente gerador
+        p.t(X4, 0.45, "Operação Não Sujeita ao ISSQN", 8.0);
+        p.t(
+            X4,
+            1.10,
+            &format!("Tipo de Ambiente: {}", s(&cab["tipo_ambiente"])),
+            6.0,
         );
-        let m = caber(&m, 8.0, (XF - X4) * CM, false);
-        p.t(X4, 0.45, &m, 8.0);
+    } else {
+        if !s(&cab["municipio"]).is_empty() || !s(&cab["uf"]).is_empty() {
+            let m = format!(
+                "Município: {}",
+                municipio_uf(s(&cab["municipio"]), s(&cab["uf"]))
+            );
+            let m = caber(&m, 8.0, (XF - X4) * CM, false);
+            p.t(X4, 0.45, &m, 8.0);
+        }
+        let a = format!("Ambiente Gerador: {}", s(&cab["ambiente_gerador"]));
+        p.t(X4, 0.97, &caber(&a, 6.0, (XF - X4) * CM, false), 6.0);
+        p.t(
+            X4,
+            1.22,
+            &format!("Tipo de Ambiente: {}", s(&cab["tipo_ambiente"])),
+            6.0,
+        );
     }
-    let a = format!("Ambiente Gerador: {}", s(&cab["ambiente_gerador"]));
-    p.t(X4, 0.97, &caber(&a, 6.0, (XF - X4) * CM, false), 6.0);
-    p.t(
-        X4,
-        1.22,
-        &format!("Tipo de Ambiente: {}", s(&cab["tipo_ambiente"])),
-        6.0,
-    );
     p.lin(X0, 1.48, XF, 1.48);
     p.celula(
         X0,
@@ -303,25 +540,36 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         );
     }
     let pt = &c["partes"];
-    parte_pagina(&mut p, 4.34, &pt["prestador"], "prest");
+    parte_pagina(&mut p, 4.34, &pt["prestador"], "prest", especial);
     for (k, var) in [
         ("tomador", "toma"),
         ("destinatario", "dest"),
         ("intermediario", "interm"),
     ] {
         if pt[k]["visivel"].as_bool().unwrap_or(false) {
-            parte_pagina(&mut p, f(&l[k]), &pt[k], var);
+            parte_pagina(&mut p, f(&l[k]), &pt[k], var, especial);
         } else {
             p.suprimido(f(&l[k]), s(&pt[k]["mensagem"]), 0.40);
         }
     }
     let (sv, y) = (&c["servico"], f(&l["servico"]));
-    p.secao(y, "SERVIÇO PRESTADO", 0.63, true);
+    // NT 008 v1.03, item 3.1.1 e 3.4.1: no Especial, "Operacao / Fornecimento", so' o codigo nacional, e as descricoes
+    // do codigo (cols 1-2) e da NBS (cols 3-4)
+    let rot = |padrao: &'static str, esp: &'static str| if especial { esp } else { padrao };
+    p.secao(
+        y,
+        rot("SERVIÇO PRESTADO", "OPERAÇÃO / FORNECIMENTO"),
+        0.63,
+        true,
+    );
     p.campo(
         1,
         y,
         1,
-        "Código de Tributação Nacional / Municipal",
+        rot(
+            "Código de Tributação Nacional / Municipal",
+            "Código de Tributação Nacional",
+        ),
         s(&sv["codigo_trib"]),
         false,
     );
@@ -330,17 +578,27 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         3,
         y,
         1,
-        "Local da Prestação / Sigla UF / País",
+        rot(
+            "Local da Prestação / Sigla UF / País",
+            "Local da Operação / Sigla UF / País",
+        ),
         s(&sv["local_prestacao"]),
         false,
     );
-    let dt = caber(
-        s(&sv["descricao_trib"]),
-        T_VAL,
-        (XF - X0) * CM - 0.15 * CM,
-        false,
-    );
-    p.t(X0 + RECUO, y + 0.65, &dt, T_VAL);
+    if especial {
+        for (x, k) in [(X0, "descricao_trib"), (X3, "descricao_nbs")] {
+            let t = caber(s(&sv[k]), T_VAL, (X3 - X0) * CM - 0.15 * CM, false);
+            p.t(x + RECUO, y + 0.65, &t, T_VAL);
+        }
+    } else {
+        let dt = caber(
+            s(&sv["descricao_trib"]),
+            T_VAL,
+            (XF - X0) * CM - 0.15 * CM,
+            false,
+        );
+        p.t(X0 + RECUO, y + 0.65, &dt, T_VAL);
+    }
     // NT 008 v1.03, item 2.4.5: "Codigo da Atividade do Simples Nacional" (13,80), suprimida sem cAtvSN (nota 6)
     let atv = f(&l["servico_atividade"]);
     if atv > 0.0 {
@@ -360,7 +618,7 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
     p.txt(
         X0 + RECUO,
         y + 1.05,
-        "Descrição do Serviço",
+        rot("Descrição do Serviço", "Descrição da Operação"),
         T_ROT,
         true,
         "preto",
@@ -371,7 +629,9 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
     }
     let d = f(&l["desloc"]);
     let (mu, y) = (&c["municipal"], f(&l["municipal"]) + d);
-    if !mu["visivel"].as_bool().unwrap_or(false) {
+    if especial {
+        objeto_pagina(&mut p, &c["objeto"], &l["objeto"], d);
+    } else if !mu["visivel"].as_bool().unwrap_or(false) {
         p.suprimido(y, s(&mu["mensagem"]), 0.32);
     } else {
         p.secao(y, "TRIBUTAÇÃO MUNICIPAL (ISSQN)", 0.63, true);
@@ -549,7 +809,10 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         1,
         y,
         1,
-        "VALOR DA OPERAÇÃO / SERVIÇO",
+        rot(
+            "VALOR DA OPERAÇÃO / SERVIÇO",
+            "VALOR DA OPER. / FORNECIMENTO",
+        ),
         s(&to["valor_servico"]),
         false,
     );
@@ -573,7 +836,10 @@ pub(super) fn operacoes(c: &Value, l: &Value, canhoto: bool) -> Vec<Value> {
         0,
         y + 0.69,
         1,
-        "Total das Retenções (ISSQN / Federais)",
+        rot(
+            "Total das Retenções (ISSQN / Federais)",
+            "Total das Retenções Federais",
+        ),
         s(&to["retencoes"]),
         false,
     );
