@@ -2,6 +2,8 @@
 
 ## Ainda sem versão
 
+* **O app Android se chama Nota no Bolso.** O nome aparece no celular e na barra da tela inicial; o pacote
+  (`io.github.admnwk.rustnf`) não muda, então a versão nova instala por cima da anterior sem perder nada.
 * **App Android: cara própria.** Textos acentuados, saídos do código para `res/values/strings.xml`; ícone adaptativo
   (com a versão monocromática do Android 13+); cores próprias no claro e no escuro, também na janela antes de a tela
   desenhar; barra superior com o título da tela e a seta de voltar; cada passo da tela inicial mostra o número ou o

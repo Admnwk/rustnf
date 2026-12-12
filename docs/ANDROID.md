@@ -1,4 +1,7 @@
-# App Android
+# App Android: Nota no Bolso
+
+No celular o app se chama **Nota no Bolso**. O pacote segue `io.github.admnwk.rustnf`: a versao nova instala por
+cima da 0.24.0, sem perder nada.
 
 O app roda o rustnf no proprio celular: a tela e' Kotlin com Jetpack Compose e o motor e' a mesma camada de
 aplicacao da CLI e da janela, compilada para o Android e chamada pelo UniFFI (crate `uniffi`).

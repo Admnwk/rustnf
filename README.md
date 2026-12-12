@@ -15,7 +15,7 @@ Para emitir notas pelo programa para Windows, sem escrever código:
 3. Siga o **[Primeiro uso](docs/PRIMEIRO_USO.md)**: configurar, emitir em teste (sem valor fiscal) e só depois passar
    para produção.
 
-No celular (Android 8 ou mais novo), o `.apk` da mesma página emite a NFS-e: veja [App Android](docs/ANDROID.md).
+No celular (Android 8 ou mais novo), o `.apk` da mesma página instala o app **Nota no Bolso**, que emite a NFS-e: veja [App Android](docs/ANDROID.md).
 
 O resto deste arquivo é a referência completa: cada comando, a configuração, a API e o que foi conferido.
 
