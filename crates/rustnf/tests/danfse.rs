@@ -837,7 +837,7 @@ fn especial_so_nos_novos_fatos_geradores() {
     for c in ["990201", "990301", "990305", "990401", "990501"] {
         assert_eq!(especial_com(c, "", &[])["especial"], true, "{c}");
     }
-    for c in ["990101", "140101"] {
+    for c in ["990101", "140101", "9903"] {
         let d = especial_com(c, "", &[]);
         assert_eq!(d["especial"], false, "{c}");
         assert!(d.get("objeto").is_none(), "{c}");
@@ -886,6 +886,16 @@ fn cabecalho_partes_e_operacao_do_especial() {
     assert_eq!(d["partes"]["prestador"]["titulo"], "FORNECEDOR");
     assert_eq!(d["partes"]["prestador"]["im"], "");
     assert_eq!(d["servico"]["codigo_trib"], "99.03.01");
+    // com codigo municipal no XML, o Especial segue so' com o nacional (item 3.1.1)
+    let d2 = especial_com(
+        "990301",
+        IMOVEL,
+        &[(
+            "<cTribNac>990301</cTribNac>",
+            "<cTribNac>990301</cTribNac><cTribMun>001</cTribMun>",
+        )],
+    );
+    assert_eq!(d2["servico"]["codigo_trib"], "99.03.01");
     // o imovel tem bloco proprio: nao se repete nas informacoes complementares
     assert_eq!(
         d["complementares"]["resto"],
@@ -964,6 +974,12 @@ fn listas_do_especial_com_o_limite_da_nota() {
         (alt - (1.30 + 5.0 * 7.0 * 1.2 / (72.0 / 2.54))).abs() < 1e-3,
         "{alt}"
     );
+
+    // exatamente 5: todos, sem "(...)"
+    let d = especial_com("990301", &unidades(5), &[]);
+    assert_eq!(d["objeto"]["imovel"]["mais"], false);
+    assert!(!tem_texto(&d, "(...)"));
+    assert!(tem_texto(&d, "CIB-5"));
 
     let bens: String = (1..=12)
         .map(|i| format!("<bensMoveis><cNCMBemMovel>84295190</cNCMBemMovel><xNCMBemMovel>Escavadeira {i}</xNCMBemMovel><qtdNCMBemMovel>{i}</qtdNCMBemMovel></bensMoveis>"))
@@ -1044,6 +1060,69 @@ fn especial_cheio_cabe_na_pagina() {
         textos(&d).iter().filter(|y| *y == "(...)").count() >= 6,
         "(...) em cada coluna cortada"
     );
+}
+
+/// Listas no limite da nota (5 e 10, sem excedente no XML), todos os grupos e as 2 linhas do Simples: a pagina corta
+/// registros mesmo sem excedente, cada lista cortada ganha "(...)" dentro do proprio bloco e nenhuma fica sem registro.
+#[test]
+fn especial_apertado_corta_e_marca_dentro_do_bloco() {
+    let bens: String = (1..=10)
+        .map(|i| format!("<bensMoveis><cNCMBemMovel>84295190</cNCMBemMovel><xNCMBemMovel>Bem {i}</xNCMBemMovel><qtdNCMBemMovel>1</qtdNCMBemMovel></bensMoveis>"))
+        .collect();
+    let imovel = IMOVEL.replace(
+        "</imovel>",
+        &(3..=5)
+            .map(|i| format!("<gUnidImob><cCIB>CIB-{i}</cCIB></gUnidImob>"))
+            .collect::<String>(),
+    ) + "</imovel>";
+    let d = especial_com(
+        "990501",
+        &format!("{imovel}{bens}{}", condominio(5, 5)),
+        &[(
+            "<vTotNF>8775.66</vTotNF>",
+            "<vTotNF>8775.66</vTotNF><gTribSN><pIBSSN>1.50</pIBSSN><vIBSSN>13.97</vIBSSN></gTribSN>",
+        )],
+    );
+    let o = &d["objeto"];
+    assert_eq!(o["imovel"]["unidades"].as_array().expect("u").len(), 5);
+    assert_eq!(o["imovel"]["mais"], false);
+    assert_eq!(o["condominio"]["mais_cobrancas"], false);
+    let lo = &d["leiaute"]["objeto"];
+    for k in ["unidades", "itens", "cobrancas", "descontos"] {
+        assert!(num(&lo[k]) >= 1.0, "{k} {lo}");
+    }
+    assert!(
+        num(&lo["unidades"]) + num(&lo["itens"]) + num(&lo["cobrancas"]) + num(&lo["descontos"])
+            < 25.0,
+        "cortou: {lo}"
+    );
+    let ops = d["pagina"].as_array().expect("pagina");
+    let y_de = |t: &str| {
+        ops.iter()
+            .filter(|o| o["txt"] == t)
+            .map(|o| num(&o["y"]))
+            .collect::<Vec<f64>>()
+    };
+    let mut titulos: Vec<f64> = [
+        "IMÓVEIS OBJETO DA OPERAÇÃO",
+        "BENS MÓVEIS OBJETO DA OPERAÇÃO",
+        "OPERAÇÕES DE CONDOMÍNIOS",
+        "TRIBUTAÇÃO FEDERAL (EXCETO CBS)",
+    ]
+    .iter()
+    .map(|t| y_de(t)[0])
+    .collect();
+    titulos.sort_by(f64::total_cmp);
+    let marcas = y_de("(...)");
+    assert!(!marcas.is_empty(), "lista cortada sem (...)");
+    // a linha "(...)" conta na altura do bloco: fica longe do titulo do bloco seguinte
+    for y in &marcas {
+        let prox = titulos.iter().find(|t| *t > y).expect("bloco seguinte");
+        assert!(
+            *y < prox - 0.15,
+            "(...) em {y} encosta no bloco seguinte ({prox})"
+        );
+    }
 }
 
 // ---------------------------------------------------------------- PDF
