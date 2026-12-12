@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.1 - 2026-12-12
+
+* **DANFSe Especial: informações complementares do item 3.4.1.** O Especial trazia também a obra, o código do evento,
+  a inscrição imobiliária e a informação da administração municipal, que a NT 008 v1.03 só lista no DANFSe Padrão.
+  Agora sai só com Inf. Cont., NFS-e Subst., Doc. Ref., Doc. Tec., Núm. Ped. e Item Ped., nessa ordem; o Padrão não
+  muda.
+* **DANFSe: texto do código 09 da atividade do Simples.** Aspas curvas e meia-risca, como no Anexo VI v1.04.02 da
+  NT 009.
+
 ## 0.28.0 - 2026-12-12
 
 * **DANFSe v2.1 (NT 008 v1.03).** O DANFSe Padrão passa ao modelo do Anexo I da v1.03: cabeçalho "DANFSe v2.1"; no
