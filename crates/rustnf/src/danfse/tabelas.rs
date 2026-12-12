@@ -105,7 +105,8 @@ pub(super) const ATV_SN: [(i64, &str); 9] = [
     (7, "Prestação de serviços, cessão de direitos, de uso ou de espaço com incidência do ISS, tributados \
          exclusivamente pelo Anexo III"),
     (8, "Prestação de serviços contábeis autorizados a pagar o ISS em valor fixo em guia do Município - Anexo III"),
-    (9, "Prestação de serviços - Sujeitos ao Fator \"R\" - Anexo III ou V"),
+    // aspas curvas e meia-risca como no Anexo VI (so' o 09 as usa)
+    (9, "Prestação de serviços - Sujeitos ao Fator \u{201C}R\u{201D} \u{2013} Anexo III ou V"),
     (10, "Prestação de serviços de transporte municipal rodoviário, metroviário, ferroviário e aquaviário de \
           passageiros relacionados no subitem 16.01 da lista anexa à LC 116/2003 - Anexo III"),
     (11, "Locação de bens móveis e operações com serviços, bens imateriais e direitos, inclusive com bens imóveis, \
