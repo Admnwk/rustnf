@@ -24,7 +24,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.26, da 0.25 e da 0.24
+## Novidades da 0.27, da 0.26 e da 0.25
+
+* **0.27.0: a leitura da NF-e traz todos os documentos referenciados do item.** O pacote de esquemas PL_010i (produção
+  em 14/12/2026) aceita até 99 `DFeReferenciado` por item, e a leitura trazia só o primeiro: uma nota recebida com mais
+  de um perdia os demais sem aviso. Agora vêm todos, na ordem do XML. Quem usa a biblioteca ou o JSON da leitura recebe
+  uma lista em `dfe_referenciado` (antes, um objeto). A emissão não muda.
 
 * **0.26.0: o app Android lista as notas, gera o PDF e envia, e não perde a nota sem confirmação.** "Notas emitidas",
   na tela inicial, mostra as notas do aparelho; cada uma tem Enviar PDF (WhatsApp, e-mail ou outro app), Ver PDF e
@@ -39,13 +44,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   0.25 instala por cima da 0.24 sem perder a empresa, o certificado nem as notas. A linha de comando, a API, o MCP e o
   programa para Windows não mudam.
 
-* **0.24.0: app Android para a NFS-e.** O rustnf passa a rodar no celular: o app cadastra a empresa (MEI, série e
-  número da próxima nota, produção restrita por padrão), importa o certificado A1 (a senha fica cifrada por uma chave do
-  Android Keystore e o arquivo só na pasta privada do app, sem cópia na nuvem), testa a conexão com o SEFIN e emite a
-  NFS-e. O motor é o mesmo da linha de comando e do programa para Windows. A release traz o APK para celular
-  (`arm64-v8a`), assinado; o CI monta o APK a cada envio. Detalhes em [docs/ANDROID.md](docs/ANDROID.md).
-
-Das versões de dezembro: o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
