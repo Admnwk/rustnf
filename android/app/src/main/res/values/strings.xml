@@ -85,4 +85,20 @@
     <string name="nota_autorizada">Nota autorizada.</string>
     <string name="nota_numero">Número: %1$s</string>
     <string name="nota_chave">Chave: %1$s</string>
+
+    <!-- clientes e servicos salvos -->
+    <string name="escolher_cliente">Escolher cliente salvo</string>
+    <string name="escolher_servico">Escolher serviço salvo</string>
+    <string name="salvar_para_proximas">Salvar cliente e serviço para as próximas notas</string>
+    <string name="salvos_ok">Cliente e serviço salvos: na próxima nota, é só escolher.</string>
+    <string name="salvos_falha">A nota foi emitida, mas não deu para salvar: %1$s</string>
+    <string name="servico_salvo_codigo">Código %1$s</string>
+    <string name="servico_salvo_codigo_valor">Código %1$s · R$ %2$s</string>
+    <string name="buscar">Buscar</string>
+    <string name="nada_encontrado">Nada encontrado.</string>
+    <string name="fechar">Fechar</string>
+    <string name="apagar">Apagar</string>
+    <string name="apagar_item">Apagar %1$s</string>
+    <string name="apagar_titulo">Apagar da lista?</string>
+    <string name="cancelar">Cancelar</string>
 </resources>

@@ -8,7 +8,9 @@ versao cuida so' da NFS-e.
 Estado: primeira versao publicada na 0.24.0. O app cadastra a empresa (MEI, serie e numero da proxima
 nota, producao restrita por padrao), importa o certificado A1 (a senha fica cifrada com uma chave do Android
 Keystore e o arquivo so' na pasta privada do app, sem copia na nuvem), testa a conexao com o SEFIN e emite a NFS-e.
-Lista de notas, DANFSe e a versao para a Play Store vem nas proximas etapas.
+A nota autorizada salva o cliente e o servico (pode desmarcar): na nota seguinte, "Escolher cliente salvo" e
+"Escolher servico salvo" preenchem os campos, e a lixeira tira da lista. Os salvos ficam no aparelho e valem nos
+dois ambientes (o cliente salvo no teste segue na producao). Lista de notas, DANFSe e a versao para a Play Store vem nas proximas etapas.
 
 ## Instalar
 
@@ -22,7 +24,7 @@ Lista de notas, DANFSe e a versao para a Play Store vem nas proximas etapas.
    restrita, que nao tem valor fiscal.
 
 Cada versao do APK e' assinada com a mesma chave do projeto: a versao nova instala por cima da anterior, sem perder
-a empresa, o certificado nem as notas.
+a empresa, o certificado, as notas nem os clientes e servicos salvos.
 
 ## Pecas
 

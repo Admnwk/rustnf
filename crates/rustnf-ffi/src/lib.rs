@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::nfse::sefin::{Resultado, Status};
+use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Servico};
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::notas::Notas;
 use rustnf_app::pedido::Emitida;
@@ -160,6 +161,28 @@ pub struct Emissao {
     pub json: String,
 }
 
+/// Um cliente salvo, para a lista da tela de emissao.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ClienteSalvo {
+    /// A chave do cadastro (o nome, ou o nome com o final do documento quando ha dois iguais).
+    pub apelido: String,
+    /// CPF ou CNPJ, sem mascara.
+    pub documento: String,
+    pub nome: String,
+}
+
+/// Um servico salvo, para a lista da tela de emissao.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ServicoSalvo {
+    /// A chave do cadastro (a descricao encurtada).
+    pub codigo: String,
+    pub descricao: String,
+    /// Codigo de tributacao nacional, 6 digitos.
+    pub codigo_servico: String,
+    /// Valor de costume, com virgula (`150,50`); vazio = sem valor salvo.
+    pub valor: String,
+}
+
 /// O motor do app: tudo dentro de uma pasta privada.
 #[derive(uniffi::Object)]
 pub struct Motor {
@@ -209,6 +232,14 @@ impl Motor {
 
     fn notas(&self, config: &Config) -> Result<Notas, ErroMotor> {
         Notas::abrir(self.pasta_notas(config)).map_err(falha)
+    }
+
+    /// Os cadastros ficam na raiz do app, fora da pasta de notas de cada ambiente: o cliente salvo no teste segue
+    /// valendo na producao.
+    fn cadastros(&self) -> Result<Cadastros, ErroMotor> {
+        std::fs::create_dir_all(&self.pasta)
+            .map_err(|_| falha("nao foi possivel criar a pasta do app"))?;
+        Cadastros::abrir(&self.pasta).map_err(falha)
     }
 
     fn ambiente(config: &Config) -> u8 {
@@ -397,6 +428,208 @@ impl Motor {
             .map_err(falha)?;
         emissao_de(&emitida)
     }
+
+    /// Os clientes salvos, em ordem de nome. `busca` filtra pelo nome (sem acento nem maiusculas) ou pelo documento.
+    pub fn clientes(&self, busca: String) -> Result<Vec<ClienteSalvo>, ErroMotor> {
+        let lista = self.cadastros()?.clientes().listar(&busca).map_err(falha)?;
+        Ok(lista.into_iter().map(cliente_salvo).collect())
+    }
+
+    /// Salva o tomador para as proximas notas. O mesmo documento troca o cadastro que ja existe (o nome novo vale);
+    /// documento novo cria um, com o nome como apelido.
+    pub fn salvar_cliente(
+        &self,
+        documento: String,
+        nome: String,
+    ) -> Result<ClienteSalvo, ErroMotor> {
+        let clientes = self.cadastros()?.clientes();
+        let documento: String = documento
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .to_uppercase();
+        let nome = nome.trim().to_owned();
+        let existente = clientes
+            .listar(&documento)
+            .map_err(falha)?
+            .into_iter()
+            .find(|c| !documento.is_empty() && c.documento == documento);
+        let (apelido, modo) = match existente {
+            Some(c) => (c.apelido, Modo::Trocar),
+            None => (
+                apelido_livre(&nome, &documento, &clientes_chaves(&clientes)?),
+                Modo::Criar,
+            ),
+        };
+        let gravado = clientes
+            .gravar(
+                Cliente {
+                    apelido,
+                    documento,
+                    nome,
+                    ..Cliente::default()
+                },
+                modo,
+            )
+            .map_err(falha)?;
+        Ok(cliente_salvo(gravado))
+    }
+
+    /// Apaga o cliente salvo de apelido exato.
+    pub fn apagar_cliente(&self, apelido: String) -> Result<(), ErroMotor> {
+        self.cadastros()?
+            .clientes()
+            .apagar(&apelido)
+            .map(|_| ())
+            .map_err(falha)
+    }
+
+    /// Os servicos salvos, em ordem de descricao. `busca` filtra pela descricao (sem acento nem maiusculas).
+    pub fn servicos(&self, busca: String) -> Result<Vec<ServicoSalvo>, ErroMotor> {
+        let lista = self.cadastros()?.servicos().listar(&busca).map_err(falha)?;
+        Ok(lista.into_iter().map(servico_salvo).collect())
+    }
+
+    /// Salva o servico para as proximas notas. A mesma descricao com o mesmo codigo troca o que ja existe (o valor
+    /// novo vale); senao cria um, com a descricao encurtada como chave.
+    pub fn salvar_servico(
+        &self,
+        codigo_servico: String,
+        descricao: String,
+        valor: String,
+    ) -> Result<ServicoSalvo, ErroMotor> {
+        let servicos = self.cadastros()?.servicos();
+        let ctribnac: String = codigo_servico
+            .chars()
+            .filter(char::is_ascii_digit)
+            .collect();
+        let descricao = descricao.trim().to_owned();
+        let existente = servicos.listar("").map_err(falha)?.into_iter().find(|s| {
+            s.ctribnac == ctribnac && s.descricao.to_lowercase() == descricao.to_lowercase()
+        });
+        let (codigo, modo) = match existente {
+            Some(s) => (s.codigo, Modo::Trocar),
+            None => {
+                let chaves: Vec<String> = servicos
+                    .listar("")
+                    .map_err(falha)?
+                    .into_iter()
+                    .map(|s| s.codigo)
+                    .collect();
+                (apelido_livre(&descricao, &ctribnac, &chaves), Modo::Criar)
+            }
+        };
+        let gravado = servicos
+            .gravar(
+                Servico {
+                    codigo,
+                    descricao,
+                    ctribnac,
+                    valor: valor.trim().replace(',', "."),
+                    ..Servico::default()
+                },
+                modo,
+            )
+            .map_err(falha)?;
+        Ok(servico_salvo(gravado))
+    }
+
+    /// Apaga o servico salvo de chave exata.
+    pub fn apagar_servico(&self, codigo: String) -> Result<(), ErroMotor> {
+        self.cadastros()?
+            .servicos()
+            .apagar(&codigo)
+            .map(|_| ())
+            .map_err(falha)
+    }
+}
+
+fn cliente_salvo(c: Cliente) -> ClienteSalvo {
+    ClienteSalvo {
+        apelido: c.apelido,
+        documento: c.documento,
+        nome: c.nome,
+    }
+}
+
+fn servico_salvo(s: Servico) -> ServicoSalvo {
+    ServicoSalvo {
+        codigo: s.codigo,
+        descricao: s.descricao,
+        codigo_servico: s.ctribnac,
+        valor: s.valor.replace('.', ","),
+    }
+}
+
+fn clientes_chaves(
+    clientes: &rustnf_app::cadastros::Conjunto<Cliente>,
+) -> Result<Vec<String>, ErroMotor> {
+    Ok(clientes
+        .listar("")
+        .map_err(falha)?
+        .into_iter()
+        .map(|c| c.apelido)
+        .collect())
+}
+
+/// Teto da chave de um cadastro (o `apelido` da lib aceita ate 60 caracteres).
+const TETO_CHAVE: usize = 60;
+
+/// Uma chave de cadastro a partir de um texto (o nome do cliente, a descricao do servico): sem barra nem quebra de
+/// linha, encurtada, e com o final de `distintivo` quando ja ha outra igual (sem diferenca de maiusculas).
+fn apelido_livre(texto: &str, distintivo: &str, existentes: &[String]) -> String {
+    let limpo: String = texto
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let encurtar = |t: &str, teto: usize| {
+        t.chars()
+            .take(teto)
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    };
+    let ocupado = |t: &str| {
+        existentes
+            .iter()
+            .any(|e| e.to_lowercase() == t.to_lowercase())
+    };
+    let base = encurtar(&limpo, TETO_CHAVE);
+    if !ocupado(&base) {
+        return base;
+    }
+    let fim: String = distintivo
+        .chars()
+        .rev()
+        .take(4)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .collect();
+    for n in 1u32.. {
+        let sufixo = if n == 1 {
+            format!(" ({fim})")
+        } else {
+            format!(" ({fim}-{n})")
+        };
+        let candidato = format!(
+            "{}{sufixo}",
+            encurtar(&limpo, TETO_CHAVE - sufixo.chars().count())
+        );
+        if !ocupado(&candidato) {
+            return candidato;
+        }
+    }
+    unreachable!("ha sempre um sufixo livre")
 }
 
 fn montar_pedido(p: &PedidoServico) -> Value {
@@ -618,5 +851,91 @@ mod testes {
             ..p
         });
         assert!(sem.get("tomador").is_none());
+    }
+
+    #[test]
+    fn cliente_salvo_pelo_documento_troca_e_nao_duplica() {
+        let pasta = Pasta::nova("clientes");
+        let motor = Motor::novo(pasta.texto());
+        assert!(motor.clientes(String::new()).unwrap().is_empty());
+        let a = motor
+            .salvar_cliente("529.982.247-25".into(), " Maria Silva ".into())
+            .unwrap();
+        assert_eq!(
+            (a.apelido.as_str(), a.documento.as_str(), a.nome.as_str()),
+            ("Maria Silva", "52998224725", "Maria Silva")
+        );
+        // o mesmo documento de novo: troca o nome, nao cria outro
+        let b = motor
+            .salvar_cliente("52998224725".into(), "Maria S. Souza".into())
+            .unwrap();
+        assert_eq!(b.apelido, "Maria Silva");
+        let lista = motor.clientes(String::new()).unwrap();
+        assert_eq!(lista.len(), 1);
+        assert_eq!(lista[0].nome, "Maria S. Souza");
+        // outro documento com o mesmo nome: outra chave, com o final do documento
+        let c = motor
+            .salvar_cliente("11222333000181".into(), "maria silva".into())
+            .unwrap();
+        assert_eq!(c.apelido, "maria silva (0181)");
+        assert_eq!(motor.clientes("0181".into()).unwrap().len(), 1);
+        assert_eq!(motor.clientes("MARIA".into()).unwrap().len(), 2);
+        // documento errado volta em palavras, sem gravar
+        assert!(motor
+            .salvar_cliente("52998224700".into(), "X".into())
+            .is_err());
+        motor.apagar_cliente("Maria Silva".into()).unwrap();
+        assert_eq!(motor.clientes(String::new()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn servico_salvo_pela_descricao_troca_o_valor() {
+        let pasta = Pasta::nova("servicos");
+        let motor = Motor::novo(pasta.texto());
+        let s = motor
+            .salvar_servico(
+                "14.01.01".into(),
+                "Revisao do ar-condicionado".into(),
+                "150,5".into(),
+            )
+            .unwrap();
+        assert_eq!(s.codigo_servico, "140101");
+        assert_eq!(s.valor, "150,5");
+        let t = motor
+            .salvar_servico(
+                "140101".into(),
+                "revisao do ar-condicionado".into(),
+                "180,00".into(),
+            )
+            .unwrap();
+        assert_eq!(t.codigo, s.codigo);
+        let lista = motor.servicos(String::new()).unwrap();
+        assert_eq!(lista.len(), 1);
+        assert_eq!(lista[0].valor, "180,00");
+        // sem valor de costume tambem serve; codigo de servico errado e' recusado
+        assert!(motor
+            .salvar_servico("140101".into(), "Limpeza".into(), String::new())
+            .is_ok());
+        assert!(motor
+            .salvar_servico("1401".into(), "Outro".into(), String::new())
+            .is_err());
+        assert_eq!(motor.servicos("CONDICIONADO".into()).unwrap().len(), 1);
+        motor.apagar_servico(s.codigo).unwrap();
+        assert_eq!(motor.servicos(String::new()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn chave_do_cadastro_sem_barra_curta_e_sem_repetir() {
+        assert_eq!(apelido_livre("Servico a/b\nc", "1", &[]), "Servico a b c");
+        let longo = "x".repeat(80);
+        assert_eq!(apelido_livre(&longo, "1", &[]).chars().count(), TETO_CHAVE);
+        let existentes = vec!["Ana".to_string(), "ana (9999)".to_string()];
+        assert_eq!(
+            apelido_livre("ANA", "123459999", &existentes),
+            "ANA (9999-2)"
+        );
+        let cheio = vec!["x".repeat(TETO_CHAVE)];
+        let c = apelido_livre(&longo, "1234", &cheio);
+        assert!(c.ends_with(" (1234)") && c.chars().count() == TETO_CHAVE);
     }
 }
