@@ -101,4 +101,40 @@
     <string name="apagar_item">Apagar %1$s</string>
     <string name="apagar_titulo">Apagar da lista?</string>
     <string name="cancelar">Cancelar</string>
+
+    <!-- notas emitidas -->
+    <string name="notas_titulo">Notas emitidas</string>
+    <string name="notas_nenhuma">Nenhuma nota emitida neste aparelho ainda.</string>
+    <plurals name="notas_contagem">
+        <item quantity="one">%1$d nota neste aparelho</item>
+        <item quantity="many">%1$d notas neste aparelho</item>
+        <item quantity="other">%1$d notas neste aparelho</item>
+    </plurals>
+    <string name="notas_explicacao_teste">Notas do ambiente de teste (sem valor fiscal). As de produção aparecem quando o ambiente for produção.</string>
+    <string name="notas_explicacao_producao">Notas de produção emitidas por este aparelho.</string>
+    <string name="notas_toque">Toque numa nota para ver o PDF ou enviar ao cliente.</string>
+    <string name="nota_linha_titulo">Nº %1$s · %2$s</string>
+    <string name="nota_valor">R$ %1$s</string>
+    <string name="nota_situacao">Situação: %1$s</string>
+    <string name="nota_dialogo_titulo">NFS-e nº %1$s</string>
+    <string name="nota_dialogo_texto">Emitida em %1$s\nCliente: %2$s\nValor: R$ %3$s</string>
+    <string name="nota_ver_pdf">Ver PDF</string>
+    <string name="nota_compartilhar_pdf">Enviar PDF (WhatsApp, e-mail…)</string>
+    <string name="nota_compartilhar_xml">Enviar XML (para o contador)</string>
+    <string name="nota_preparando">Preparando o arquivo…</string>
+    <string name="nota_sem_visualizador">Nenhum app deste aparelho abre PDF. Use Enviar PDF para mandar a nota.</string>
+    <string name="nota_compartilhar_titulo">Enviar a nota por</string>
+    <string name="nota_compartilhar_assunto">Nota fiscal de serviço nº %1$s</string>
+    <string name="nota_compartilhar_texto">Segue a nota fiscal de serviço (NFS-e) nº %1$s.\nChave de acesso: %2$s</string>
+
+    <!-- nota sem confirmacao -->
+    <string name="pendente_inicio">Uma nota ficou sem confirmação da Receita. Abra Emitir nota e use Tentar de novo.</string>
+    <string name="pendente_titulo">Nota sem confirmação</string>
+    <string name="pendente_texto">A Receita não confirmou a nota abaixo (DPS nº %1$s, série %2$s). Ela PODE ter sido emitida. Tentar de novo reenvia exatamente o mesmo pedido: se a nota já existir, ela volta, sem duplicar.\n\nÚltima tentativa: %3$s</string>
+    <string name="pendente_tentar">Tentar de novo</string>
+    <string name="pendente_desistir">Desistir desta nota</string>
+    <string name="pendente_desistir_titulo">Desistir da nota?</string>
+    <string name="pendente_desistir_texto">A nota PODE ter sido emitida (DPS nº %1$s, série %2$s). A próxima nota usa esse mesmo número: se a anterior existir na Receita, é ela que volta, e o app avisa quando os dados dela não são os do formulário.</string>
+    <string name="pendente_desistir_sim">Desistir</string>
+    <string name="pendente_desistir_nao">Voltar</string>
 </resources>

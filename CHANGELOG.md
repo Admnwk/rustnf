@@ -1,5 +1,22 @@
 # Changelog
 
+## Ainda sem versão
+
+* **App Android: notas emitidas, PDF e envio.** A tela inicial ganha "Notas emitidas", com as notas do ambiente em uso
+  (número, dia, cliente, valor e a situação quando não está autorizada). Tocar numa nota mostra o resumo e três ações:
+  enviar o DANFSe em PDF (WhatsApp, e-mail ou outro app do celular), ver o PDF e enviar o XML para o contador. O PDF é
+  gerado na hora pela biblioteca, com a marca d'água quando a nota foi cancelada ou substituída, e guardado ao lado do
+  XML. A nota recém-autorizada traz as mesmas ações na tela de emissão. O arquivo vai para o outro app como uma cópia
+  com nome legível (`NFS-e 25.pdf`), pelo `FileProvider`, que só enxerga essa cópia; o certificado e o resto da pasta
+  privada ficam fora do alcance.
+* **App Android: nota sem confirmação.** Quando a Sefin não responde (rede, indisponibilidade, consulta sem desfecho), o
+  pedido fica congelado na pasta de notas do ambiente (`pendente.json`): o mesmo número de DPS, a mesma data e hora de
+  emissão e os mesmos dados. A tela de emissão mostra o aviso com "Tentar de novo", que reenvia exatamente esse pedido
+  (se a nota já existir na Sefin, ela volta, sem duplicar), e "Desistir desta nota", que pede confirmação e explica
+  que a próxima nota usa o mesmo número. Enquanto a pendente existir, o formulário fica travado e outra nota não é
+  emitida; a tela inicial também avisa. A nota autorizada ou rejeitada tira a pendente (a rejeitada não gasta o
+  número); a recusa antes do envio não cria pendente.
+
 ## 0.25.0 - 2026-12-11
 
 * **O app Android se chama Nota no Bolso.** O nome aparece no celular e na barra da tela inicial; o pacote
