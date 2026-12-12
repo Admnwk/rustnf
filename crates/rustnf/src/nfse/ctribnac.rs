@@ -73,14 +73,7 @@ pub fn desdobros(item4: &str) -> Vec<&'static str> {
         .collect()
 }
 
-fn sem_acento(s: &str) -> String {
-    use unicode_normalization::char::canonical_combining_class;
-    use unicode_normalization::UnicodeNormalization;
-    s.to_lowercase()
-        .nfkd()
-        .filter(|c| canonical_combining_class(*c) == 0)
-        .collect()
-}
+use crate::texto::sem_acento;
 
 /// Codigos cuja descricao contem todas as palavras do termo (sem acento, sem caixa).
 pub fn buscar(termo: &str, limite: usize) -> Vec<&'static Codigo> {

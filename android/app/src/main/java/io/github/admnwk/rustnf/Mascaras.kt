@@ -1,0 +1,130 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package io.github.admnwk.rustnf
+
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+
+/**
+ * Mascaras de digitacao. O campo guarda o valor LIMPO (o que vai ao motor: `52998224725`, `140101`, `1234,5`) e a
+ * mascara so' muda o que a tela mostra (`529.982.247-25`, `14.01.01`, `1.234,5`): a mascara apenas insere
+ * separadores entre os caracteres do valor limpo, nunca tira nem troca nenhum.
+ */
+object Mascaras {
+    /** Letras e digitos, em maiusculas (o CNPJ novo tem letras), no maximo 14. */
+    fun limparDocumento(texto: String): String = texto.filter { it.isAsciiLetraOuDigito() }.uppercase().take(14)
+
+    /** Ate 11 digitos: CPF (`999.999.999-99`); com letra ou a partir do 12o caractere: CNPJ (`99.999.999/9999-99`). */
+    fun documento(limpo: String): String =
+        if (limpo.length <= 11 && limpo.all { it in '0'..'9' }) {
+            comSeparadores(limpo, mapOf(3 to '.', 6 to '.', 9 to '-'))
+        } else {
+            comSeparadores(limpo, mapOf(2 to '.', 5 to '.', 8 to '/', 12 to '-'))
+        }
+
+    /** Codigo da Lista Nacional de Servicos: `140101` -> `14.01.01`. */
+    fun codigoServico(limpo: String): String = comSeparadores(limpo, mapOf(2 to '.', 4 to '.'))
+
+    /**
+     * O valor em reais como o motor o recebe: digitos e uma virgula, ate 2 centavos e 13 digitos inteiros, sem zero a
+     * esquerda. O ponto digitado vira a virgula (o teclado numerico de muitos aparelhos so' tem o ponto).
+     */
+    fun limparValor(texto: String): String {
+        val inteira = StringBuilder()
+        var centavos: StringBuilder? = null
+        for (c in texto) {
+            when {
+                c in '0'..'9' -> {
+                    val cv = centavos
+                    if (cv == null) {
+                        if (inteira.length < 13) inteira.append(c)
+                    } else if (cv.length < 2) {
+                        cv.append(c)
+                    }
+                }
+                (c == ',' || c == '.') && centavos == null -> centavos = StringBuilder()
+            }
+        }
+        var i = inteira.toString().trimStart('0')
+        if (i.isEmpty() && (centavos != null || inteira.isNotEmpty())) i = "0"
+        return if (centavos == null) i else "$i,$centavos"
+    }
+
+    /** O valor limpo com o ponto de milhar: `1234567,8` -> `1.234.567,8`. */
+    fun valor(limpo: String): String {
+        val inteira = limpo.substringBefore(',')
+        val resto = limpo.substring(inteira.length)
+        val agrupada = StringBuilder()
+        inteira.forEachIndexed { i, c ->
+            if (i > 0 && (inteira.length - i) % 3 == 0) agrupada.append('.')
+            agrupada.append(c)
+        }
+        return agrupada.toString() + resto
+    }
+
+    /** O valor para ler, sempre com centavos: `1234,5` -> `1.234,50`; vazio continua vazio. */
+    fun valorCompleto(limpo: String): String {
+        if (limpo.isEmpty()) return ""
+        val inteira = limpo.substringBefore(',').ifEmpty { "0" }
+        val centavos = limpo.substringAfter(',', "").padEnd(2, '0')
+        return valor("$inteira,$centavos")
+    }
+
+    private fun comSeparadores(limpo: String, antesDe: Map<Int, Char>): String = buildString {
+        limpo.forEachIndexed { i, c ->
+            antesDe[i]?.let { if (i > 0) append(it) }
+            append(c)
+        }
+    }
+
+    /**
+     * A ida e a volta do cursor entre o texto limpo e o mostrado, quando `mostrado` e' `limpo` com separadores
+     * inseridos: `ida[i]` = posicao no mostrado de quem esta na posicao `i` do limpo; `volta[j]` = quantos
+     * caracteres do limpo ha antes da posicao `j` do mostrado.
+     */
+    fun mapa(limpo: String, mostrado: String): Pair<IntArray, IntArray> {
+        val ida = IntArray(limpo.length + 1)
+        val volta = IntArray(mostrado.length + 1)
+        var i = 0
+        for (j in mostrado.indices) {
+            volta[j] = i
+            if (i < limpo.length && mostrado[j] == limpo[i]) {
+                ida[i] = j
+                i++
+            }
+        }
+        volta[mostrado.length] = i
+        // o cursor depois do ultimo caractere fica no fim do texto mostrado
+        ida[limpo.length] = mostrado.length
+        return ida to volta
+    }
+
+    private fun Char.isAsciiLetraOuDigito() = this in '0'..'9' || this in 'a'..'z' || this in 'A'..'Z'
+}
+
+/** A mascara de um campo: mostra `formatar(valor limpo)` com o cursor no lugar certo. */
+class Mascara(private val formatar: (String) -> String) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val limpo = text.text
+        val mostrado = formatar(limpo)
+        val (ida, volta) = Mascaras.mapa(limpo, mostrado)
+        return TransformedText(
+            AnnotatedString(mostrado),
+            object : OffsetMapping {
+                override fun originalToTransformed(offset: Int) = ida[offset.coerceIn(0, limpo.length)]
+                override fun transformedToOriginal(offset: Int) = volta[offset.coerceIn(0, mostrado.length)]
+            },
+        )
+    }
+
+    // instancias unicas: a tela compara a mascara por identidade entre uma recomposicao e outra
+    companion object {
+        val DOCUMENTO = Mascara(Mascaras::documento)
+        val CODIGO_SERVICO = Mascara(Mascaras::codigoServico)
+        val VALOR = Mascara(Mascaras::valor)
+    }
+}

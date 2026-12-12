@@ -298,36 +298,11 @@ pub fn rotulo_do_municipio(ibge: &str) -> RotuloMunicipio {
     }
     match municipio::buscar(ibge) {
         Some((nome, uf)) => RotuloMunicipio::Encontrado {
-            nome: nome_proprio(&nome),
+            nome: municipio::nome_proprio(&nome),
             uf,
         },
         None => RotuloMunicipio::NaoConsta,
     }
-}
-
-/// `SAO JOSE DO RIO PRETO` -> `Sao Jose do Rio Preto` (preposicoes em minuscula, apos apostrofo em maiuscula).
-fn nome_proprio(maiusculas: &str) -> String {
-    const MINUSCULAS: [&str; 6] = ["de", "da", "do", "das", "dos", "e"];
-    let mut palavras = Vec::new();
-    for (i, palavra) in maiusculas.split_whitespace().enumerate() {
-        let baixa = palavra.to_lowercase();
-        if i > 0 && MINUSCULAS.contains(&baixa.as_str()) {
-            palavras.push(baixa);
-            continue;
-        }
-        let mut saida = String::new();
-        let mut inicio = true;
-        for c in baixa.chars() {
-            if inicio {
-                saida.extend(c.to_uppercase());
-            } else {
-                saida.push(c);
-            }
-            inicio = c == '\'' || c == '-';
-        }
-        palavras.push(saida);
-    }
-    palavras.join(" ")
 }
 
 #[cfg(test)]
@@ -492,17 +467,5 @@ mod testes {
         assert_eq!(data_br_para_iso("21/11/1999"), None);
         assert_eq!(iso_para_data_br("2026-11-21"), "21/11/2026");
         assert_eq!(iso_para_data_br("lixo"), "lixo");
-    }
-
-    #[test]
-    fn nome_proprio_trata_preposicao_e_apostrofo() {
-        assert_eq!(
-            nome_proprio("SÃO JOSÉ DO RIO PRETO"),
-            "São José do Rio Preto"
-        );
-        assert_eq!(
-            nome_proprio("ALTA FLORESTA D'OESTE"),
-            "Alta Floresta D'Oeste"
-        );
     }
 }

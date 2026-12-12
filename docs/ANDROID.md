@@ -15,6 +15,12 @@ A nota autorizada salva o cliente e o servico (pode desmarcar): na nota seguinte
 "Escolher servico salvo" preenchem os campos, e a lixeira tira da lista. Os salvos ficam no aparelho e valem nos
 dois ambientes (o cliente salvo no teste segue na producao).
 
+Quem nao sabe os codigos procura pelo nome: "Procurar o municipio pelo nome" (sem acento, com a UF se quiser:
+`uberaba mg`) e "Procurar o codigo pelo tipo de servico" (uma palavra da Lista Nacional de Servicos: `cabeleireiro`,
+`limpeza`). Com o codigo completo, o nome da cidade ou a descricao oficial do servico aparece embaixo do campo, para
+conferir. CNPJ, CPF, codigo do servico e valor ganham mascara enquanto se digita (`11.222.333/0001-81`, `14.01.01`,
+`1.234,50`); o que vai para a nota continua so' os digitos.
+
 "Notas emitidas", na tela inicial, lista as notas do ambiente em uso. Tocar numa nota abre o resumo e as acoes:
 enviar o DANFSe em PDF (WhatsApp, e-mail...), ver o PDF e enviar o XML. O PDF sai na hora, da biblioteca (com a
 marca d'agua quando cancelada ou substituida); para o outro app vai uma copia com nome legivel em

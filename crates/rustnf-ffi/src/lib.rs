@@ -63,6 +63,78 @@ pub fn cpf_valido(cpf: String) -> bool {
     rustnf::chave_dfe::cpf_valido(&cpf)
 }
 
+/// Um municipio da tabela embutida, com o nome como a tela o mostra (`Sao Jose do Rio Preto`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MunicipioAchado {
+    /// Codigo IBGE de 7 digitos.
+    pub codigo: String,
+    pub nome: String,
+    pub uf: String,
+}
+
+fn municipio_achado(m: rustnf::danfse::municipio::Municipio) -> MunicipioAchado {
+    MunicipioAchado {
+        codigo: m.ibge.to_owned(),
+        nome: rustnf::danfse::municipio::nome_proprio(m.nome),
+        uf: m.uf.to_owned(),
+    }
+}
+
+/// Municipios pelo nome (sem acento, sem caixa; `uberaba mg` filtra pela UF) ou pelo inicio do codigo IBGE: os
+/// nomes que comecam pelo termo vem primeiro. No maximo 30.
+#[uniffi::export]
+pub fn procurar_municipios(termo: String) -> Vec<MunicipioAchado> {
+    rustnf::danfse::municipio::procurar(&termo, 30)
+        .into_iter()
+        .map(municipio_achado)
+        .collect()
+}
+
+/// O municipio do codigo IBGE de 7 digitos, se constar da tabela.
+#[uniffi::export]
+pub fn municipio(codigo: String) -> Option<MunicipioAchado> {
+    let codigo = codigo.trim();
+    rustnf::danfse::municipio::buscar(codigo).map(|(nome, uf)| MunicipioAchado {
+        codigo: codigo.to_owned(),
+        nome: rustnf::danfse::municipio::nome_proprio(&nome),
+        uf,
+    })
+}
+
+/// Um codigo da Lista Nacional de Servicos (cTribNac), com a descricao oficial.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CodigoServico {
+    /// 6 digitos, sem pontos (`140101`).
+    pub codigo: String,
+    pub descricao: String,
+}
+
+fn codigo_servico_de(c: &rustnf::nfse::ctribnac::Codigo) -> CodigoServico {
+    CodigoServico {
+        codigo: c.ctribnac.clone(),
+        descricao: c.descricao.clone(),
+    }
+}
+
+/// Codigos de servico cuja descricao oficial tem todas as palavras do termo (sem acento, sem caixa), ou cujo
+/// codigo as contem (`1401`). No maximo 40, na ordem da lista oficial.
+#[uniffi::export]
+pub fn procurar_codigos_servico(termo: String) -> Vec<CodigoServico> {
+    if termo.trim().is_empty() {
+        return Vec::new();
+    }
+    rustnf::nfse::ctribnac::buscar(&termo, 40)
+        .into_iter()
+        .map(codigo_servico_de)
+        .collect()
+}
+
+/// O codigo de servico de 6 digitos, se constar da Lista Nacional.
+#[uniffi::export]
+pub fn codigo_servico(codigo: String) -> Option<CodigoServico> {
+    rustnf::nfse::ctribnac::achar(codigo.trim()).map(codigo_servico_de)
+}
+
 /// Falha que a tela mostra como esta: a mensagem ja vem em portugues e nunca leva senha nem caminho.
 #[derive(Debug, uniffi::Error)]
 pub enum ErroMotor {
@@ -1469,6 +1541,45 @@ mod testes {
         motor.desistir_pendente().unwrap();
         assert!(motor.pendente().unwrap().is_none());
         motor.desistir_pendente().unwrap();
+    }
+
+    #[test]
+    fn municipio_pelo_nome_ou_pelo_codigo() {
+        let r = procurar_municipios("uberaba".into());
+        assert_eq!(
+            r,
+            [MunicipioAchado {
+                codigo: "3170107".into(),
+                nome: "Uberaba".into(),
+                uf: "MG".into()
+            }]
+        );
+        assert_eq!(
+            procurar_municipios("sao jose rio preto".into())[0].nome,
+            "São José do Rio Preto"
+        );
+        assert_eq!(procurar_municipios("a".into()).len(), 30);
+        assert!(procurar_municipios(" ".into()).is_empty());
+        assert_eq!(municipio("3170107".into()).unwrap().nome, "Uberaba");
+        assert_eq!(municipio(" 3550308 ".into()).unwrap().uf, "SP");
+        assert!(municipio("317010".into()).is_none());
+        assert!(municipio("0000000".into()).is_none());
+    }
+
+    #[test]
+    fn codigo_de_servico_por_palavra_ou_pelo_codigo() {
+        let r = procurar_codigos_servico("cabeleireiro".into());
+        assert!(!r.is_empty());
+        assert!(r.iter().all(|c| c.codigo.len() == 6));
+        assert!(r
+            .iter()
+            .all(|c| rustnf::texto::sem_acento(&c.descricao).contains("cabeleireiro")));
+        assert!(procurar_codigos_servico("  ".into()).is_empty());
+        assert!(procurar_codigos_servico("1401".into())
+            .iter()
+            .all(|c| c.codigo.contains("1401")));
+        assert_eq!(codigo_servico("140101".into()).unwrap().codigo, "140101");
+        assert!(codigo_servico("140100".into()).is_none());
     }
 
     #[test]

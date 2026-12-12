@@ -28,7 +28,12 @@
     <string name="cnpj_ajuda">Só números (ou letras, no CNPJ novo)</string>
     <string name="razao_social">Razão social ou nome</string>
     <string name="municipio">Município (código IBGE)</string>
-    <string name="municipio_ajuda">7 dígitos; ex.: São Paulo = 3550308</string>
+    <string name="municipio_ajuda">7 dígitos. Não sabe? Procure pelo nome no botão abaixo.</string>
+    <string name="municipio_achado">%1$s - %2$s</string>
+    <string name="municipio_nao_consta">Código fora da tabela de municípios: confira</string>
+    <string name="municipio_procurar">Procurar o município pelo nome</string>
+    <string name="municipio_busca_dica">Digite o nome da cidade (ex.: uberaba mg)</string>
+    <string name="municipio_linha_codigo">Código IBGE %1$s</string>
     <string name="inscricao_municipal">Inscrição municipal</string>
     <string name="inscricao_municipal_ajuda">Deixe em branco se não tiver</string>
     <string name="regime">Regime</string>
@@ -71,7 +76,10 @@
     <string name="nome_cliente">Nome do cliente</string>
     <string name="servico">Serviço</string>
     <string name="codigo_servico">Código do serviço</string>
-    <string name="codigo_servico_ajuda">6 dígitos da lista nacional (ex.: 140101)</string>
+    <string name="codigo_servico_ajuda">6 dígitos da lista nacional. Não sabe? Procure pelo tipo de serviço.</string>
+    <string name="codigo_servico_nao_consta">Código fora da lista nacional: confira</string>
+    <string name="codigo_servico_procurar">Procurar o código pelo tipo de serviço</string>
+    <string name="codigo_servico_busca_dica">Digite uma palavra do serviço (ex.: cabeleireiro, manutenção, limpeza)</string>
     <string name="descricao_servico">O que foi feito</string>
     <string name="valor">Valor (R$)</string>
     <string name="valor_ajuda">Ex.: 150,00</string>
