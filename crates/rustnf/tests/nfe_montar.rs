@@ -118,7 +118,7 @@ fn cada_erro_aponta_o_campo_e_a_rejeicao_esperados() {
             n += 1;
         }
     }
-    assert_eq!(n, 362);
+    assert_eq!(n, 367);
 }
 
 /// C17-42 (NT 2026.007 v1.11): a NFC-e sem IE e' recusada "ate 2033" -- 31/12/2032 recusa (156); 03/01/2033 monta, e
@@ -181,7 +181,7 @@ fn pedido_basico() -> Value {
         "modelo": 55, "serie": 1, "numero": 10, "emissao": "2026-10-03T09:00:00-03:00",
         "nat_op": "VENDA", "cmun_fg": "3550308", "codigo": 12345670,
         "emit": {"documento": "11222333000181", "nome": "LOJA DE TESTE LTDA", "crt": 1,
-                 "ie": "111111111111",
+                 "ie": "000180374400",
                  "endereco": {"logradouro": "Rua das Flores", "numero": "100", "bairro": "Centro",
                               "cod_municipio": "3550308", "municipio": "Sao Paulo", "uf": "SP",
                               "cep": "01001000"}},

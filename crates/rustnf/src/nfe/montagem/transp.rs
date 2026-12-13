@@ -162,6 +162,8 @@ fn transportadora(x: &mut X, t: &Transportadora, ra: bool) -> Res<()> {
         } else {
             digitos(&ie, "transporta/IE", &(2..15).collect::<Vec<_>>())?
         };
+        // X07-20: a IE conforme a UF do transportador
+        super::partes::ie_da_uf(&v, cheio(&t.uf).unwrap_or_default(), "transporta/IE", "544")?;
         x.t("IE", &v);
     }
     x.o(
