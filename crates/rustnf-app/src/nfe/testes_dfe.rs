@@ -108,7 +108,7 @@ pub(crate) fn proc_nfe(config: &Config, numero: u64) -> (String, String) {
 pub(crate) fn res_nfe(chave: &str, situacao: u8) -> String {
     format!(
         "<resNFe xmlns=\"{NS}\" versao=\"1.01\"><chNFe>{chave}</chNFe><CNPJ>11222333000181</CNPJ>\
-         <xNome>LOJA DE TESTE LTDA</xNome><IE>111111111111</IE><dhEmi>2026-10-03T09:00:00-03:00</dhEmi>\
+         <xNome>LOJA DE TESTE LTDA</xNome><IE>000180374400</IE><dhEmi>2026-10-03T09:00:00-03:00</dhEmi>\
          <tpNF>1</tpNF><vNF>31.80</vNF><digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal>\
          <dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto><nProt>{NPROT}</nProt><cSitNFe>{situacao}</cSitNFe></resNFe>"
     )

@@ -1,0 +1,314 @@
+{
+ "_nota": "Inscricao estadual conferida pela UF (MOC 7.00, Anexo I: erro no tamanho, na composicao ou no digito verificador) em cada grupo que a leva; o transportador (544) esta em nfe_montar_transp.json. Pedidos com documentos e nomes ficticios.",
+ "casos": [],
+ "regras": [],
+ "erros": [
+  {
+   "nome": "ie_do_emitente_invalida_para_a_uf_209",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 10,
+    "emissao": "2026-10-03T09:00:00-03:00",
+    "nat_op": "VENDA",
+    "cmun_fg": "3550308",
+    "codigo": 12345670,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "LOJA DE TESTE LTDA",
+     "crt": 1,
+     "ie": "111111111111",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000"
+     }
+    },
+    "dest": {
+     "documento": "52998224725",
+     "nome": "CLIENTE TESTE",
+     "ind_ie_dest": 9,
+     "endereco": {
+      "logradouro": "Rua A",
+      "numero": "1",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP"
+     }
+    },
+    "ind_final": 1,
+    "ind_pres": 1,
+    "ver_proc": "rustnf teste",
+    "itens": [
+     {
+      "codigo": "1",
+      "descricao": "Cafe torrado 500g",
+      "ncm": "09012100",
+      "cfop": "5102",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "50.00",
+      "icms": {
+       "codigo": "102"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "15",
+      "valor": "100.00",
+      "ind_pag": 1
+     }
+    ]
+   },
+   "campo": "emit/IE",
+   "regra": "209"
+  },
+  {
+   "nome": "ie_do_destinatario_invalida_para_a_uf_210",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 10,
+    "emissao": "2026-10-03T09:00:00-03:00",
+    "nat_op": "VENDA",
+    "cmun_fg": "3550308",
+    "codigo": 12345670,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "LOJA DE TESTE LTDA",
+     "crt": 1,
+     "ie": "000180374400",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000"
+     }
+    },
+    "dest": {
+     "documento": "11222333000181",
+     "nome": "CLIENTE TESTE",
+     "ind_ie_dest": 1,
+     "ie": "12345678",
+     "endereco": {
+      "logradouro": "Rua A",
+      "numero": "1",
+      "bairro": "Centro",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002"
+     }
+    },
+    "ind_final": 0,
+    "ind_pres": 1,
+    "ver_proc": "rustnf teste",
+    "itens": [
+     {
+      "codigo": "1",
+      "descricao": "Cafe torrado 500g",
+      "ncm": "09012100",
+      "cfop": "6102",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "50.00",
+      "icms": {
+       "codigo": "102"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "15",
+      "valor": "100.00",
+      "ind_pag": 1
+     }
+    ]
+   },
+   "campo": "dest/IE",
+   "regra": "210"
+  },
+  {
+   "nome": "iest_invalida_para_a_uf_do_destinatario_211",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 10,
+    "emissao": "2026-10-03T09:00:00-03:00",
+    "nat_op": "VENDA",
+    "cmun_fg": "3550308",
+    "codigo": 12345670,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "LOJA DE TESTE LTDA",
+     "crt": 1,
+     "ie": "000180374400",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000"
+     },
+     "iest": "123456789"
+    },
+    "dest": {
+     "documento": "11222333000181",
+     "nome": "CLIENTE TESTE",
+     "ind_ie_dest": 1,
+     "ie": "90204700",
+     "endereco": {
+      "logradouro": "Rua A",
+      "numero": "1",
+      "bairro": "Centro",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002"
+     }
+    },
+    "ind_final": 0,
+    "ind_pres": 1,
+    "ver_proc": "rustnf teste",
+    "itens": [
+     {
+      "codigo": "1",
+      "descricao": "Cafe torrado 500g",
+      "ncm": "09012100",
+      "cfop": "6102",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "50.00",
+      "icms": {
+       "codigo": "102"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "15",
+      "valor": "100.00",
+      "ind_pag": 1
+     }
+    ]
+   },
+   "campo": "emit/IEST",
+   "regra": "211"
+  },
+  {
+   "nome": "ie_do_local_de_entrega_invalida_para_a_uf_971",
+   "entrada": {
+    "modelo": 55,
+    "serie": 1,
+    "numero": 10,
+    "emissao": "2026-10-03T09:00:00-03:00",
+    "nat_op": "VENDA",
+    "cmun_fg": "3550308",
+    "codigo": 12345670,
+    "emit": {
+     "documento": "11222333000181",
+     "nome": "LOJA DE TESTE LTDA",
+     "crt": 1,
+     "ie": "000180374400",
+     "endereco": {
+      "logradouro": "Rua das Flores",
+      "numero": "100",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP",
+      "cep": "01001000"
+     }
+    },
+    "dest": {
+     "documento": "52998224725",
+     "nome": "CLIENTE TESTE",
+     "ind_ie_dest": 9,
+     "endereco": {
+      "logradouro": "Rua A",
+      "numero": "1",
+      "bairro": "Centro",
+      "cod_municipio": "3550308",
+      "municipio": "Sao Paulo",
+      "uf": "SP"
+     }
+    },
+    "ind_final": 1,
+    "ind_pres": 1,
+    "ver_proc": "rustnf teste",
+    "itens": [
+     {
+      "codigo": "1",
+      "descricao": "Cafe torrado 500g",
+      "ncm": "09012100",
+      "cfop": "5102",
+      "unidade": "UN",
+      "quantidade": "2",
+      "valor_unitario": "50.00",
+      "icms": {
+       "codigo": "102"
+      },
+      "pis": {
+       "cst": "49"
+      },
+      "cofins": {
+       "cst": "49"
+      }
+     }
+    ],
+    "pagamentos": [
+     {
+      "t_pag": "15",
+      "valor": "100.00",
+      "ind_pag": 1
+     }
+    ],
+    "entrega": {
+     "documento": "11222333000181",
+     "nome": "DEPOSITO",
+     "ie": "87654321",
+     "endereco": {
+      "logradouro": "Rua B",
+      "numero": "2",
+      "bairro": "Centro",
+      "cod_municipio": "3304557",
+      "municipio": "Rio de Janeiro",
+      "uf": "RJ",
+      "cep": "20040002"
+     }
+    }
+   },
+   "campo": "entrega/IE",
+   "regra": "971"
+  }
+ ]
+}

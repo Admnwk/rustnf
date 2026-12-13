@@ -125,9 +125,9 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `emit.nome` | `xNome`. |
 | `emit.endereco` | `enderEmit`. |
 | `emit.crt` | `CRT`: 1 Simples Nacional, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI. |
-| `emit.ie` | `IE`. |
+| `emit.ie` | `IE`: tamanho, composicao e digito verificador conferidos pela UF do endereco do emitente (rejeicao 209); `ISENTO` passa. |
 | `emit.fantasia` | `xFant`. |
-| `emit.iest` | `IEST`. |
+| `emit.iest` | `IEST`: tamanho, composicao e digito verificador conferidos pela UF do destinatario, ou do local de entrega no faturamento direto de veiculo novo (`tp_op` 2) (rejeicao 211). |
 | `emit.im` | `IM`. |
 | `emit.cnae` | `CNAE`, so' sai com a inscricao municipal. |
 | `emit.tp_regime_ibscbs` | C21a, NT 2026.005: 1 Simples com regime regular do IBS/CBS; 2, 3 e 4 regime normal (CRT 3) com a opcao pelo Simples pendente. Ausente para os demais. |
@@ -713,7 +713,7 @@ a tabela e' publicada a parte.
 |---|---|
 | `transp.transporta.documento` | X04 `CNPJ` ou X05 `CPF`, com digito verificador valido (rejeicoes 542 e 543). |
 | `transp.transporta.nome` | X06 `xNome`: de 2 a 60 caracteres. |
-| `transp.transporta.ie` | X07 `IE`: de 2 a 14 digitos ou `ISENTO`; com ela a UF e' obrigatoria (rejeicao 559). A validade da IE na UF (544) e' do cadastro e nao e' conferida. |
+| `transp.transporta.ie` | X07 `IE`: de 2 a 14 digitos ou `ISENTO`; com ela a UF e' obrigatoria (rejeicao 559); tamanho, composicao e digito verificador conferidos pela UF do transportador (X07-20, rejeicao 544). Se a IE esta ativa no cadastro da SEFAZ, so' a SEFAZ diz. |
 | `transp.transporta.endereco` | X08 `xEnder`: endereco completo, de 1 a 60 caracteres. |
 | `transp.transporta.municipio` | X09 `xMun`: de 1 a 60 caracteres. |
 | `transp.transporta.uf` | X10 `UF`: sigla, ou `EX` para o exterior. |
@@ -832,7 +832,7 @@ a tabela e' publicada a parte.
 | `dest.nome` | `xNome`. |
 | `dest.endereco` | `enderDest`. |
 | `dest.ind_ie_dest` | `indIEDest`: 1, 2 ou 9. |
-| `dest.ie` | `IE`. |
+| `dest.ie` | `IE`: tamanho, composicao e digito verificador conferidos pela UF do destinatario (rejeicao 210). |
 | `dest.isuf` | `ISUF`. |
 | `dest.im` | `IM`. |
 | `dest.email` | `email`. |
@@ -881,7 +881,7 @@ a tabela e' publicada a parte.
 | `retirada.endereco` | Endereco. |
 | `retirada.nome` | `xNome`. |
 | `retirada.email` | `email`. |
-| `retirada.ie` | `IE`. |
+| `retirada.ie` | `IE`: tamanho, composicao e digito verificador conferidos pela UF do local (rejeicao 971). |
 
 ## retirada.endereco
 
@@ -907,7 +907,7 @@ a tabela e' publicada a parte.
 | `entrega.endereco` | Endereco. |
 | `entrega.nome` | `xNome`. |
 | `entrega.email` | `email`. |
-| `entrega.ie` | `IE`. |
+| `entrega.ie` | `IE`: tamanho, composicao e digito verificador conferidos pela UF do local (rejeicao 971). |
 
 ## entrega.endereco
 

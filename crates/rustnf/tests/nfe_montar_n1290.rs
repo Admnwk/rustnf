@@ -35,6 +35,7 @@ fn em_go(mut p: Value) -> Value {
     e["municipio"] = json!("Goiania");
     e["cep"] = json!("74000000");
     p["cmun_fg"] = json!("5208707");
+    p["emit"]["ie"] = json!("109876547");
     p
 }
 
@@ -46,6 +47,7 @@ fn em_rj(mut p: Value) -> Value {
     e["municipio"] = json!("Rio de Janeiro");
     e["cep"] = json!("20040002");
     p["cmun_fg"] = json!("3304557");
+    p["emit"]["ie"] = json!("99999993");
     let d = &mut p["dest"]["endereco"];
     d["uf"] = json!("SP");
     d["cod_municipio"] = json!("3550308");

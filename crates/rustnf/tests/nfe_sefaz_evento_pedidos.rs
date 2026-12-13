@@ -236,7 +236,7 @@ fn epec_sai_da_nfe_vai_ao_ambiente_nacional_e_leva_os_campos_da_nota() {
             k.dest_uf.as_str(),
             k.dest_tag.as_str()
         ),
-        ("1", "111111111111", "SP", "CPF")
+        ("1", "000180374400", "SP", "CPF")
     );
     assert_eq!(
         (k.v_nf.as_str(), k.v_icms.as_str(), k.v_st.as_str()),
@@ -251,7 +251,7 @@ fn epec_sai_da_nfe_vai_ao_ambiente_nacional_e_leva_os_campos_da_nota() {
         .contains("<cOrgao>91</cOrgao><tpAmb>2</tpAmb><CNPJ>11222333000181</CNPJ>"));
     assert!(m.xml.contains(&format!(
         "<descEvento>EPEC</descEvento><cOrgaoAutor>35</cOrgaoAutor><tpAutor>1</tpAutor><verAplic>rustnf 0.4</verAplic>\
-         <dhEmi>{}</dhEmi><tpNF>1</tpNF><IE>111111111111</IE><dest><UF>SP</UF><CPF>52998224725</CPF>\
+         <dhEmi>{}</dhEmi><tpNF>1</tpNF><IE>000180374400</IE><dest><UF>SP</UF><CPF>52998224725</CPF>\
          <vNF>31.80</vNF><vICMS>0.00</vICMS><vST>0.00</vST></dest>",
         k.dh_emi
     )));

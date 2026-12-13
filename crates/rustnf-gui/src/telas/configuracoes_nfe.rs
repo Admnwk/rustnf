@@ -32,7 +32,11 @@ impl Raiz {
         ajuda: Option<&'static str>,
         id: &'static str,
     ) -> Field {
-        let erro = self.form_nfe.erros().remove(&c);
+        let erro = self
+            .form_nfe
+            .erros()
+            .remove(&c)
+            .or_else(|| self.form_nfe.aviso(c));
         let controle = match self.entrada_nfe(c) {
             Some(e) => Input::new(e).id(id).into_any_element(),
             None => div().into_any_element(),

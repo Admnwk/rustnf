@@ -30,7 +30,7 @@ pub const CSC_TESTE: &str = "ZZTESTECSC0123456789ABCDEF000000";
 pub fn config_nfce(p: &Pasta, v2: bool) -> ConfigApp {
     let texto = format!(
         "[emitente]\ncnpj = \"11222333000181\"\nnome = \"LOJA DE TESTE LTDA\"\nmunicipio = \"3550308\"\n\
-         [notas]\npasta = '{}'\n[nfe]\nuf = \"SP\"\nie = \"111111111111\"\ncrt = 1\n\
+         [notas]\npasta = '{}'\n[nfe]\nuf = \"SP\"\nie = \"000180374400\"\ncrt = 1\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\n\
          municipio = \"Sao Paulo\"\ncep = \"01001000\"\n[nfce]\nid_csc = \"1\"\nqr_versao = {}\n",
         p.caminho("notas").to_string_lossy(),

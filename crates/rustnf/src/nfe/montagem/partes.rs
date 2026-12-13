@@ -17,6 +17,23 @@ fn tam_ie() -> Vec<usize> {
     (2..15).collect()
 }
 
+/// IE invalida para a UF (MOC 7.00, Anexo I: erro no tamanho, na composicao ou no digito verificador): `regra` e' a
+/// rejeicao do campo. Sem UF, com `EX` ou com UF desconhecida nao confere (a UF tem a sua propria regra).
+pub(crate) fn ie_da_uf(ie: &str, uf: &str, campo: &str, regra: &str) -> Res<()> {
+    let uf = uf.trim().to_ascii_uppercase();
+    if uf.is_empty() || uf == "EX" {
+        return Ok(());
+    }
+    match crate::ie::validar(ie, &uf) {
+        Ok(()) | Err(crate::ie::ErroIe::Uf(_)) => Ok(()),
+        Err(e) => Err(erro_r(
+            format!("{campo} invalida para {uf}: {e} (rejeicao {regra})"),
+            campo,
+            regra,
+        )),
+    }
+}
+
 pub(crate) fn endereco(x: &mut X, tag: &str, e: &Endereco, ra: bool, cep_obrig: bool) -> Res<()> {
     x.abre(tag);
     campos_endereco(x, tag, e, ra, cep_obrig, true)?;
@@ -50,6 +67,7 @@ pub(crate) fn local(x: &mut X, tag: &str, lc: Option<&Local>, ra: bool) -> Res<(
         } else {
             digitos(&ie, &format!("{tag}/IE"), &tam_ie())?
         };
+        ie_da_uf(&v, &lc.endereco.uf, &format!("{tag}/IE"), "971")?;
         x.t("IE", &v);
     }
     x.fecha(tag);
@@ -181,12 +199,29 @@ pub(crate) fn emit(x: &mut X, n: &Nota) -> Res<()> {
                 "209",
             ));
         }
+        ie_da_uf(&v, &e.endereco.uf, "emit/IE", "209")?;
         x.t("IE", &v);
     } else {
         conferir_sem_ie(n, tipo)?;
     }
     if let Some(s) = e.iest.as_ref().filter(|s| !s.is_empty()) {
-        x.t("IEST", &digitos(s, "emit/IEST", &tam_ie())?);
+        let v = digitos(s, "emit/IEST", &tam_ie())?;
+        // UF da IEST: a do local de entrega no faturamento direto de veiculo novo (tpOp 2), a do destinatario nos
+        // demais casos (MOC 7.00, Anexo I, rejeicao 211)
+        let direto = n
+            .itens
+            .iter()
+            .any(|it| it.veiculo.as_ref().is_some_and(|v| v.tp_op.trim() == "2"));
+        let uf = match (
+            &n.entrega,
+            n.dest.as_ref().and_then(|d| d.endereco.as_ref()),
+        ) {
+            (Some(en), _) if direto => en.endereco.uf.clone(),
+            (_, Some(ed)) => ed.uf.clone(),
+            _ => String::new(),
+        };
+        ie_da_uf(&v, &uf, "emit/IEST", "211")?;
+        x.t("IEST", &v);
     }
     if let Some(im) = e.im.as_ref().filter(|s| !s.is_empty()) {
         x.t("IM", &txt(im, "emit/IM", 15, 1, true)?);
@@ -556,7 +591,11 @@ pub(crate) fn dest(x: &mut X, n: &Nota) -> Res<()> {
     }
     x.t("indIEDest", &d.ind_ie_dest.to_string());
     if let Some(ie) = d.ie.as_ref().filter(|s| !s.is_empty()) {
-        x.t("IE", &digitos(ie, "dest/IE", &tam_ie())?);
+        let v = digitos(ie, "dest/IE", &tam_ie())?;
+        if let Some(e) = &d.endereco {
+            ie_da_uf(&v, &e.uf, "dest/IE", "210")?;
+        }
+        x.t("IE", &v);
     }
     if let Some(s) = d.isuf.as_ref().filter(|s| !s.is_empty()) {
         x.t("ISUF", &digitos(s, "dest/ISUF", &[8, 9])?);

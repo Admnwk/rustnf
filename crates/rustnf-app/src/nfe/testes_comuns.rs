@@ -57,7 +57,7 @@ pub(crate) fn config_com(pasta: &PastaTemporaria, extra: &str) -> Config {
     let texto = format!(
         "[emitente]\ncnpj = \"11222333000181\"\nnome = \"LOJA DE TESTE LTDA\"\nmunicipio = \"3550308\"\n\
          [notas]\npasta = '{}'\n\
-         [nfe]\nuf = \"SP\"\nie = \"111111111111\"\ncrt = 1\nserie = \"1\"\n\
+         [nfe]\nuf = \"SP\"\nie = \"000180374400\"\ncrt = 1\nserie = \"1\"\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\n\
          municipio = \"Sao Paulo\"\ncep = \"01001000\"\n{extra}",
         pasta.caminho().join("notas").to_string_lossy()

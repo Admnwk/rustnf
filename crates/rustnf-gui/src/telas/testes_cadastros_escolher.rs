@@ -255,7 +255,7 @@ fn escolher_cliente_na_nfe_preenche_pela_conversao_do_pedido(cx: &mut TestAppCon
     let d = cx.update(|cx| c.nova_nfe.read(cx).dados.clone());
     assert_eq!(d.documento, "11222333000181");
     assert_eq!(d.nome, "Mercado Bom Preco LTDA");
-    assert_eq!(d.ie, "111111111111");
+    assert_eq!(d.ie, "000180374400");
     assert_eq!(d.contribuinte, Some(Contribuinte::ComIe));
     assert_eq!(d.cod_municipio, "3550308");
     assert_eq!(
@@ -270,7 +270,7 @@ fn escolher_cliente_na_nfe_preenche_pela_conversao_do_pedido(cx: &mut TestAppCon
             .tela
             .read(cx)
             .texto_do_cliente(CampoCliente::InscricaoEstadual)),
-        "111111111111"
+        "000180374400"
     );
     assert_eq!(
         cx.update(|cx| c.tela.read(cx).form_cliente.indicador_ie),

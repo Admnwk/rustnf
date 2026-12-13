@@ -57,7 +57,7 @@ fn o_contexto_sem_ie_vem_da_ie_vazia_na_configuracao() {
     let pasta = PastaTemporaria::nova("nfe-sem-ie-ctx");
     let hoje = chrono::Utc::now().date_naive();
     assert!(ContextoNfe::de_config(&config_sem_ie(&pasta, ""), hoje, 1).sem_ie);
-    assert!(!ContextoNfe::de_config(&config_sem_ie(&pasta, "111111111111"), hoje, 1).sem_ie);
+    assert!(!ContextoNfe::de_config(&config_sem_ie(&pasta, "000180374400"), hoje, 1).sem_ie);
     assert!(!ContextoNfe::de_config(&config_sem_ie(&pasta, "ISENTO"), hoje, 1).sem_ie);
 }
 

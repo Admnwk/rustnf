@@ -173,7 +173,7 @@ fn contribuinte_com_ie_fora_da_uf_continua_6102_sem_o_grupo() {
     d.nome = "COMERCIO DE TESTE LTDA".into();
     d.consumo = Some(Consumo::Revenda);
     d.contribuinte = Some(Contribuinte::ComIe);
-    d.ie = "12345678".into();
+    d.ie = "90204700".into();
     d.cod_municipio = "3304557".into();
     d.cep = "20040002".into();
     d.logradouro = "Avenida Brasil".into();
@@ -295,7 +295,7 @@ fn cliente_isento_e_st_a_nao_contribuinte_pedem_a_escolha_do_cfop() {
     assert_eq!(pedido(&d, &c).unwrap()["itens"][0]["cfop"], "6108");
     // a escolha de outro cliente nao vale: voltando a contribuinte com IE, a tabela decide de novo
     d.contribuinte = Some(Contribuinte::ComIe);
-    d.ie = "12345678".into();
+    d.ie = "90204700".into();
     assert_eq!(pedido(&d, &c).unwrap()["itens"][0]["cfop"], "6102");
     d.itens[0].cfop_escolhido = Some("6108".into());
     assert_eq!(pedido(&d, &c).unwrap()["itens"][0]["cfop"], "6102");
@@ -332,7 +332,7 @@ impl Combinacao {
         d.consumo = Some(self.consumo);
         d.contribuinte = Some(self.cliente);
         if self.cliente == Contribuinte::ComIe {
-            d.ie = "12345678".into();
+            d.ie = "90204700".into();
         }
         let it = &mut d.itens[0];
         it.icms = Some(self.icms);

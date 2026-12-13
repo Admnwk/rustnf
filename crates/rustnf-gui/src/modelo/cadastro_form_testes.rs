@@ -412,7 +412,7 @@ fn o_cliente_vai_e_volta_pelo_formulario_sem_perder_nada() {
         (CampoCliente::Documento, "11222333000181"),
         (CampoCliente::Nome, "Padaria Exemplo LTDA"),
         (CampoCliente::InscricaoMunicipal, "4455"),
-        (CampoCliente::InscricaoEstadual, "111111111111"),
+        (CampoCliente::InscricaoEstadual, "000180374400"),
         (CampoCliente::Email, "contato@exemplo.com.br"),
         (CampoCliente::Telefone, "11988887777"),
         (CampoCliente::Cep, "01001000"),
@@ -539,6 +539,32 @@ fn a_conferencia_de_um_campo_so_olha_aquele_campo() {
         Some("O ISS vai até 5%")
     );
     assert_eq!(s.conferir_campo(CampoServico::Descricao), None);
+}
+
+#[test]
+fn a_inscricao_que_nao_confere_na_uf_avisa_sem_impedir_salvar() {
+    let mut f = FormCliente::novo();
+    f.definir(CampoCliente::Nome, "Cliente Teste");
+    f.definir(CampoCliente::Apelido, "cliente");
+    f.definir(CampoCliente::Documento, "11222333000181");
+    f.definir(CampoCliente::InscricaoEstadual, "123456789");
+    // sem municipio nao ha UF: nada a dizer
+    assert_eq!(f.conferir_campo(CampoCliente::InscricaoEstadual), None);
+    f.definir(CampoCliente::Municipio, "3550308");
+    let aviso = f
+        .conferir_campo(CampoCliente::InscricaoEstadual)
+        .unwrap_or_default();
+    assert!(
+        aviso.starts_with("Confira a inscrição") && aviso.contains("SP"),
+        "{aviso}"
+    );
+    // o aviso nao impede: o cadastro aceita a inscricao como esta
+    let mut c = f.para_cliente();
+    assert_eq!(c.normalizar(), Ok(()));
+    f.definir(CampoCliente::InscricaoEstadual, "110.042.490.114");
+    assert_eq!(f.conferir_campo(CampoCliente::InscricaoEstadual), None);
+    f.definir(CampoCliente::InscricaoEstadual, "isento");
+    assert_eq!(f.conferir_campo(CampoCliente::InscricaoEstadual), None);
 }
 
 #[test]

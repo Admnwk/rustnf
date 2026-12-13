@@ -204,7 +204,7 @@ pub(crate) fn res_nfe(
     let tag = if emitente.len() == 11 { "CPF" } else { "CNPJ" };
     format!(
         "<resNFe xmlns=\"{NS}\" versao=\"1.01\"><chNFe>{chave}</chNFe><{tag}>{emitente}</{tag}>\
-         <xNome>{nome}</xNome><IE>111111111111</IE><dhEmi>{emissao}</dhEmi><tpNF>1</tpNF><vNF>{valor}</vNF>\
+         <xNome>{nome}</xNome><IE>000180374400</IE><dhEmi>{emissao}</dhEmi><tpNF>1</tpNF><vNF>{valor}</vNF>\
          <digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><dhRecbto>{emissao}</dhRecbto>\
          <nProt>135260000000001</nProt><cSitNFe>{situacao}</cSitNFe></resNFe>"
     )

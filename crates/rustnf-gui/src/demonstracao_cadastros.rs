@@ -90,7 +90,7 @@ fn clientes_de_ensaio() -> Vec<Cliente> {
             apelido: "mercado".into(),
             documento: "11222333000181".into(),
             nome: "Mercado Bom Preco LTDA".into(),
-            inscricao_estadual: "111111111111".into(),
+            inscricao_estadual: "000180374400".into(),
             indicador_ie: Some(1),
             email: "compras@bompreco.example".into(),
             endereco: Some(Endereco {

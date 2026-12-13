@@ -19,7 +19,7 @@ fn padaria() -> Cliente {
         documento: "11222333000181".into(),
         nome: "Padaria Pao Quente LTDA".into(),
         inscricao_municipal: "4455".into(),
-        inscricao_estadual: "111111111111".into(),
+        inscricao_estadual: "000180374400".into(),
         email: "contato@padaria.com.br".into(),
         telefone: "11988887777".into(),
         endereco: Some(Endereco {
@@ -338,7 +338,7 @@ fn o_cliente_da_nfe_vem_pela_conversao_do_pedido_e_o_indicador_vira_a_escolha() 
     assert_eq!(campos.len(), 10);
     assert_eq!(d.documento, "11222333000181");
     assert_eq!(d.nome, "Padaria Pao Quente LTDA");
-    assert_eq!(d.ie, "111111111111");
+    assert_eq!(d.ie, "000180374400");
     assert_eq!(d.cep, "01001000");
     assert_eq!(d.cod_municipio, "3550308");
     assert_eq!(d.contribuinte, Some(Contribuinte::ComIe));
@@ -443,7 +443,7 @@ fn guardar_o_cliente_da_nfe_leva_o_indicador_e_a_inscricao() {
     let mut d = DadosNfe::default();
     cliente_para_nfe(&padaria(), &mut d).unwrap();
     let f = cliente_da_nfe(&d);
-    assert_eq!(f.texto(CampoCliente::InscricaoEstadual), "111111111111");
+    assert_eq!(f.texto(CampoCliente::InscricaoEstadual), "000180374400");
     assert_eq!(f.indicador_ie, Some(1));
     assert_eq!(f.texto(CampoCliente::Apelido), "Padaria Pao Quente");
     let pasta = PastaTemporaria::nova("escolha-guardar-nfe");

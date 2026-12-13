@@ -15,6 +15,22 @@ use rustnf_app::config::{Config, Nfe};
 use super::ambiente::Ambiente;
 use super::mascara::{formatar_cep, formatar_telefone, frase, so_digitos};
 
+/// Aviso (nao bloqueia salvar) para a inscricao estadual que nao confere com a regra da UF: a SEFAZ recusa a NF-e com
+/// ela (209 no emitente, 210 no destinatario). `None` com a IE vazia, `ISENTO`, valida ou sem UF.
+#[must_use]
+pub fn aviso_da_ie(ie: &str, uf: &str) -> Option<String> {
+    let uf = uf.trim().to_ascii_uppercase();
+    if ie.trim().is_empty() || uf.is_empty() {
+        return None;
+    }
+    match rustnf::ie::validar(ie, &uf) {
+        Ok(()) | Err(rustnf::ie::ErroIe::Uf(_)) => None,
+        Err(e) => Some(format!(
+            "Confira a inscrição: {e} pela regra de {uf}. Dá para salvar, mas a SEFAZ recusa a NF-e com ela."
+        )),
+    }
+}
+
 /// Os campos de texto da secao.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CampoNfe {
@@ -398,6 +414,14 @@ impl FormularioNfe {
         e
     }
 
+    /// O aviso de um campo que nao impede salvar (hoje, so' a inscricao estadual pela regra da UF).
+    #[must_use]
+    pub fn aviso(&self, c: CampoNfe) -> Option<String> {
+        (c == CampoNfe::Ie && !self.erros().contains_key(&c))
+            .then(|| aviso_da_ie(&self.dados.ie, &self.dados.uf))
+            .flatten()
+    }
+
     /// Por que a secao nao pode ser gravada, ou `None`.
     #[must_use]
     pub fn motivo_sem_salvar(&self, config: &Config) -> Option<String> {
@@ -544,6 +568,29 @@ mod testes {
             assert!(e.contains_key(&c), "{c:?}: {e:?}");
         }
         assert!(f.alterado());
+    }
+
+    #[test]
+    fn a_ie_que_nao_confere_na_uf_avisa_sem_virar_erro() {
+        let mut f = FormularioNfe::de_config(&config());
+        f.definir(CampoNfe::Uf, "SP");
+        f.definir(CampoNfe::Ie, "123456789");
+        assert!(f.erros().is_empty(), "{:?}", f.erros());
+        let aviso = f.aviso(CampoNfe::Ie).unwrap_or_default();
+        assert!(
+            aviso.contains("SEFAZ recusa") && aviso.contains("SP"),
+            "{aviso}"
+        );
+        assert_eq!(f.aviso(CampoNfe::Uf), None);
+        f.definir(CampoNfe::Ie, "110042490114");
+        assert_eq!(f.aviso(CampoNfe::Ie), None);
+        // erro de tamanho continua erro, sem aviso por cima
+        f.definir(CampoNfe::Ie, "1");
+        assert!(f.erros().contains_key(&CampoNfe::Ie));
+        assert_eq!(f.aviso(CampoNfe::Ie), None);
+        f.definir(CampoNfe::Ie, "123456789");
+        f.definir(CampoNfe::Uf, "");
+        assert_eq!(f.aviso(CampoNfe::Ie), None);
     }
 
     #[test]
