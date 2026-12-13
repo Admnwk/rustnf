@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.30.0 - 2026-12-13
+
+* **App Android: notas de todo mês, com lembrete.** O cliente que paga todo mês fica numa nota mensal (cliente,
+  serviço, valor ou "valor a confirmar" e o dia). O aviso chega no dia, no próximo dia útil (fora sábado, domingo e
+  feriado nacional) sem passar do mês; tocar nele abre a nota preenchida para revisar e emitir. A nota do mês conta
+  como feita quando sai por ali, quando a pessoa marca, ou quando o aparelho tem uma nota que vale para o mesmo cliente
+  na competência do mês. "Repetir todo mês" numa nota emitida começa a nota mensal. Aplicação: cadastro `mensais.json`
+  (`cadastros::Mensal`), módulo `mensal` (dia do lembrete, feriados nacionais, a nota do mês) e
+  `Conjunto::obter` (cadastro de chave exata).
+
 ## 0.29.0 - 2026-12-12
 
 * **App Android: município pelo nome e código de serviço por palavra.** "Procurar o município pelo nome" (sem acento,
