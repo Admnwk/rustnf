@@ -9,6 +9,7 @@
 //! <pasta>/cadastros/clientes.json   {"versao": 1, "clientes": [ {apelido, documento, nome, ...}, ... ]}
 //! <pasta>/cadastros/servicos.json   {"versao": 1, "servicos": [ {codigo, descricao, ctribnac, ...}, ... ]}
 //! <pasta>/cadastros/produtos.json   {"versao": 1, "produtos": [ {codigo, descricao, ncm, unidade, ...}, ... ]}
+//! <pasta>/cadastros/mensais.json    {"versao": 1, "mensais": [ {apelido, tomador_documento, ctribnac, dia, ...}, ... ]}
 //! ```
 //!
 //! `<pasta>` e' a pasta de notas: sem ela os cadastros nao existem e o pedido por referencia volta recusado, em
@@ -32,6 +33,7 @@ mod cliente;
 mod conjunto;
 mod csv;
 mod item;
+mod mensal;
 mod produto;
 pub mod referencias;
 mod resolver;
@@ -49,6 +51,7 @@ use std::path::Path;
 pub use cliente::{Cliente, Endereco};
 pub use conjunto::{item_do_json, Conjunto, Formato, Importacao, Modo, Previsao};
 pub use item::Item;
+pub use mensal::{mes_valido, Mensal};
 pub use produto::{IbsCbsDoProduto, IcmsDoProduto, PisCofinsDoProduto, Produto};
 pub use resolver::resolver_em;
 pub use servico::{IbsCbsDoServico, Servico};
@@ -96,6 +99,12 @@ impl Cadastros {
     /// Os produtos (a mercadoria da NF-e e da NFC-e).
     #[must_use]
     pub fn produtos(&self) -> Conjunto<Produto> {
+        self.conjunto()
+    }
+
+    /// As notas mensais (o servico de todo mes a um cliente, com o dia do lembrete).
+    #[must_use]
+    pub fn mensais(&self) -> Conjunto<Mensal> {
         self.conjunto()
     }
 

@@ -23,7 +23,7 @@ use std::time::Duration;
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::nfse::base::agora_com_folga;
 use rustnf::nfse::sefin::{Resultado, Status};
-use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Servico};
+use rustnf_app::cadastros::{Cadastros, Cliente, Mensal, Modo, Servico};
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
 use rustnf_app::notas::{Notas, Registro, Situacao};
@@ -317,6 +317,54 @@ impl ResumoCertificado {
             valido_ate: r.valido_ate,
             dias_restantes: r.dias_restantes,
         }
+    }
+}
+
+/// Uma nota mensal no mes de hoje (em Brasilia), para a tela e para o lembrete.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NotaMensal {
+    /// A chave do cadastro.
+    pub apelido: String,
+    /// CPF ou CNPJ do tomador, sem mascara; vazio = tomador nao identificado.
+    pub tomador_documento: String,
+    pub tomador_nome: String,
+    /// Codigo de tributacao nacional, 6 digitos.
+    pub codigo_servico: String,
+    pub descricao: String,
+    /// Valor com virgula (`150,5`); vazio = a confirmar a cada mes.
+    pub valor: String,
+    /// O dia cadastrado, de 1 a 31.
+    pub dia: u8,
+    /// O mes, `AAAA-MM`.
+    pub mes: String,
+    /// O dia do lembrete neste mes (o proximo dia util, sem sair do mes), `AAAA-MM-DD`.
+    pub lembrete: String,
+    /// A nota do mes ja foi feita (marcada ou achada nas notas deste aparelho).
+    pub feita: bool,
+    /// Ja passou do dia do lembrete e a nota nao foi feita.
+    pub devida: bool,
+}
+
+fn hoje_em_brasilia() -> chrono::NaiveDate {
+    chrono::Utc::now()
+        .with_timezone(&rustnf::nfse::base::brasilia())
+        .date_naive()
+}
+
+fn nota_mensal(d: &rustnf_app::mensal::DoMes, hoje: chrono::NaiveDate) -> NotaMensal {
+    let m = &d.mensal;
+    NotaMensal {
+        apelido: m.apelido.clone(),
+        tomador_documento: m.tomador_documento.clone(),
+        tomador_nome: m.tomador_nome.clone(),
+        codigo_servico: m.ctribnac.clone(),
+        descricao: m.descricao.clone(),
+        valor: m.valor.replace('.', ","),
+        dia: m.dia,
+        mes: d.mes.clone(),
+        lembrete: d.lembrete.format("%Y-%m-%d").to_string(),
+        feita: d.feita,
+        devida: d.devida(hoje),
     }
 }
 
@@ -750,6 +798,26 @@ impl Motor {
             .ok_or_else(|| falha("nao ha nota pendente"))?;
         let notas = self.notas(config)?;
         self.enviar(emissor, config, &notas, congelado, &pedido)
+    }
+
+    /// As notas mensais no mes de `hoje`, procurando a nota do mes nas notas do ambiente configurado.
+    fn mensais_em(&self, hoje: chrono::NaiveDate) -> Result<Vec<NotaMensal>, ErroMotor> {
+        let lista = self.cadastros()?.mensais().listar("").map_err(falha)?;
+        let config = self.config()?;
+        // pasta de notas que ainda nao existe = nenhuma nota: so' a marca vale
+        let notas = Notas::abrir(self.pasta_notas(&config)).ok();
+        let do_mes = rustnf_app::mensal::do_mes(lista, notas.as_ref(), hoje).map_err(falha)?;
+        Ok(do_mes.iter().map(|d| nota_mensal(d, hoje)).collect())
+    }
+
+    fn marcar_mensal_em(&self, apelido: &str, hoje: chrono::NaiveDate) -> Result<(), ErroMotor> {
+        let mensais = self.cadastros()?.mensais();
+        let mut m = mensais
+            .obter(apelido)
+            .map_err(falha)?
+            .ok_or_else(|| falha("nota mensal nao encontrada"))?;
+        m.feita = rustnf_app::mensal::mes_de(hoje);
+        mensais.gravar(m, Modo::Trocar).map(|_| ()).map_err(falha)
     }
 
     /// Envia o pedido congelado. Sem resposta da Sefin: grava (ou mantem) a pendente. Autorizada ou rejeitada: a
@@ -1227,6 +1295,74 @@ impl Motor {
             .map(|_| ())
             .map_err(falha)
     }
+
+    /// As notas mensais no mes de hoje (em Brasilia), na ordem do dia do lembrete. O lembrete do aparelho mostra as
+    /// `devida`; a nota nunca e' emitida daqui: a tela abre o formulario preenchido para a pessoa revisar.
+    pub fn mensais(&self) -> Result<Vec<NotaMensal>, ErroMotor> {
+        self.mensais_em(hoje_em_brasilia())
+    }
+
+    /// Cria ou troca uma nota mensal. `apelido_antigo` vazio = nova; o mesmo apelido = troca os dados (o mes ja
+    /// feito continua feito); outro apelido = renomeia. `valor` vazio = a confirmar a cada mes.
+    #[allow(clippy::too_many_arguments)]
+    pub fn salvar_mensal(
+        &self,
+        apelido_antigo: String,
+        apelido: String,
+        tomador_documento: String,
+        tomador_nome: String,
+        codigo_servico: String,
+        descricao: String,
+        valor: String,
+        dia: u8,
+    ) -> Result<(), ErroMotor> {
+        let mensais = self.cadastros()?.mensais();
+        let antigo = if apelido_antigo.trim().is_empty() {
+            None
+        } else {
+            Some(
+                mensais
+                    .obter(&apelido_antigo)
+                    .map_err(falha)?
+                    .ok_or_else(|| falha("nota mensal nao encontrada"))?,
+            )
+        };
+        let nova = Mensal {
+            apelido,
+            tomador_documento,
+            tomador_nome,
+            ctribnac: codigo_servico,
+            descricao,
+            valor,
+            dia,
+            feita: antigo.as_ref().map(|a| a.feita.clone()).unwrap_or_default(),
+        };
+        match antigo {
+            None => mensais.gravar(nova, Modo::Criar).map(|_| ()),
+            Some(a) if mensais.obter(&nova.apelido).map_err(falha)?.as_ref() == Some(&a) => {
+                mensais.gravar(nova, Modo::Trocar).map(|_| ())
+            }
+            Some(a) => mensais
+                .gravar(nova, Modo::Criar)
+                .and_then(|_| mensais.apagar(&a.apelido).map(|_| ())),
+        }
+        .map_err(falha)
+    }
+
+    /// Apaga a nota mensal de apelido exato.
+    pub fn apagar_mensal(&self, apelido: String) -> Result<(), ErroMotor> {
+        self.cadastros()?
+            .mensais()
+            .apagar(&apelido)
+            .map(|_| ())
+            .map_err(falha)
+    }
+
+    /// Da a nota mensal deste mes (em Brasilia) como feita: o lembrete para ate o mes que vem. A tela chama depois
+    /// da nota autorizada, e quando a pessoa diz que ja fez (por outro emissor, por exemplo).
+    pub fn marcar_mensal_feita(&self, apelido: String) -> Result<(), ErroMotor> {
+        self.marcar_mensal_em(&apelido, hoje_em_brasilia())
+    }
 }
 
 fn cliente_salvo(c: Cliente) -> ClienteSalvo {
@@ -1498,6 +1634,101 @@ mod testes {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn dia(a: i32, m: u32, d: u32) -> chrono::NaiveDate {
+        chrono::NaiveDate::from_ymd_opt(a, m, d).unwrap()
+    }
+
+    #[test]
+    fn nota_mensal_salva_marca_renomeia_e_apaga() {
+        let pasta = Pasta::nova("mensais");
+        let motor = Motor::novo(pasta.texto());
+        motor
+            .salvar_mensal(
+                String::new(),
+                "Ana corte".into(),
+                "529.982.247-25".into(),
+                "Ana Souza".into(),
+                "06.01.01".into(),
+                "Corte de cabelo".into(),
+                String::new(),
+                31,
+            )
+            .unwrap();
+        // 31/10/2026 e' sabado e a frente sairia do mes: volta para sexta 30/10
+        let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(l.len(), 1);
+        let m = &l[0];
+        assert_eq!(
+            (
+                m.lembrete.as_str(),
+                m.valor.as_str(),
+                m.codigo_servico.as_str()
+            ),
+            ("2026-10-30", "", "060101")
+        );
+        assert!(m.devida && !m.feita);
+        assert!(!motor.mensais_em(dia(2026, 10, 29)).unwrap()[0].devida);
+
+        motor
+            .marcar_mensal_em("ANA CORTE", dia(2026, 10, 30))
+            .unwrap();
+        let m = &motor.mensais_em(dia(2026, 10, 30)).unwrap()[0];
+        assert!(m.feita && !m.devida);
+        // o mes seguinte comeca sem a marca
+        assert!(!motor.mensais_em(dia(2026, 11, 30)).unwrap()[0].feita);
+
+        // trocar os dados mantem o mes feito; renomear tambem
+        motor
+            .salvar_mensal(
+                "Ana corte".into(),
+                "Ana corte".into(),
+                "52998224725".into(),
+                "Ana Souza".into(),
+                "060101".into(),
+                "Corte e escova".into(),
+                "80,5".into(),
+                5,
+            )
+            .unwrap();
+        motor
+            .salvar_mensal(
+                "Ana corte".into(),
+                "Ana".into(),
+                "52998224725".into(),
+                "Ana Souza".into(),
+                "060101".into(),
+                "Corte e escova".into(),
+                "80,5".into(),
+                5,
+            )
+            .unwrap();
+        let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(l.len(), 1);
+        assert_eq!(
+            (l[0].apelido.as_str(), l[0].valor.as_str(), l[0].feita),
+            ("Ana", "80,5", true)
+        );
+
+        // o mesmo apelido de novo como nota nova e' recusado; apagar some com ela
+        assert!(motor
+            .salvar_mensal(
+                String::new(),
+                "ana".into(),
+                String::new(),
+                String::new(),
+                "060101".into(),
+                "Outra".into(),
+                String::new(),
+                1,
+            )
+            .is_err());
+        assert!(motor
+            .marcar_mensal_em("Ninguem", dia(2026, 10, 30))
+            .is_err());
+        motor.apagar_mensal("Ana".into()).unwrap();
+        assert!(motor.mensais().unwrap().is_empty());
     }
 
     #[test]
