@@ -78,6 +78,20 @@ impl Default for Prestador {
     }
 }
 
+/// Os motivos da substituicao (`infDPS/subst/cMotivo`, tipo `TSCodJustSubst` dos esquemas 1.01 e 1.02 do portal da
+/// NFS-e, <https://www.gov.br/nfse>), com o texto do esquema.
+pub const MOTIVOS_SUBSTITUICAO: &[(&str, &str)] = &[
+    ("01", "Desenquadramento de NFS-e do Simples Nacional"),
+    ("02", "Enquadramento de NFS-e no Simples Nacional"),
+    ("03", "Inclusao retroativa de imunidade/isencao para NFS-e"),
+    ("04", "Exclusao retroativa de imunidade/isencao para NFS-e"),
+    (
+        "05",
+        "Rejeicao de NFS-e pelo tomador ou pelo intermediario se responsavel pelo recolhimento do tributo",
+    ),
+    ("99", "Outros"),
+];
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Substituicao {

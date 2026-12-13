@@ -26,7 +26,7 @@ use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Servico};
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
-use rustnf_app::notas::{Notas, Registro};
+use rustnf_app::notas::{Notas, Registro, Situacao};
 use rustnf_app::pedido::Emitida;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
@@ -61,6 +61,184 @@ pub fn cnpj_valido(cnpj: String) -> bool {
 #[uniffi::export]
 pub fn cpf_valido(cpf: String) -> bool {
     rustnf::chave_dfe::cpf_valido(&cpf)
+}
+
+/// Um municipio da tabela embutida, com o nome como a tela o mostra (`Sao Jose do Rio Preto`).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MunicipioAchado {
+    /// Codigo IBGE de 7 digitos.
+    pub codigo: String,
+    pub nome: String,
+    pub uf: String,
+}
+
+fn municipio_achado(m: rustnf::danfse::municipio::Municipio) -> MunicipioAchado {
+    MunicipioAchado {
+        codigo: m.ibge.to_owned(),
+        nome: rustnf::danfse::municipio::nome_proprio(m.nome),
+        uf: m.uf.to_owned(),
+    }
+}
+
+/// Municipios pelo nome (sem acento, sem caixa; `uberaba mg` filtra pela UF) ou pelo inicio do codigo IBGE: os
+/// nomes que comecam pelo termo vem primeiro. No maximo 30.
+#[uniffi::export]
+pub fn procurar_municipios(termo: String) -> Vec<MunicipioAchado> {
+    rustnf::danfse::municipio::procurar(&termo, 30)
+        .into_iter()
+        .map(municipio_achado)
+        .collect()
+}
+
+/// O municipio do codigo IBGE de 7 digitos, se constar da tabela.
+#[uniffi::export]
+pub fn municipio(codigo: String) -> Option<MunicipioAchado> {
+    let codigo = codigo.trim();
+    rustnf::danfse::municipio::buscar(codigo).map(|(nome, uf)| MunicipioAchado {
+        codigo: codigo.to_owned(),
+        nome: rustnf::danfse::municipio::nome_proprio(&nome),
+        uf,
+    })
+}
+
+/// Um codigo da Lista Nacional de Servicos (cTribNac), com a descricao oficial.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CodigoServico {
+    /// 6 digitos, sem pontos (`140101`).
+    pub codigo: String,
+    pub descricao: String,
+}
+
+fn codigo_servico_de(c: &rustnf::nfse::ctribnac::Codigo) -> CodigoServico {
+    CodigoServico {
+        codigo: c.ctribnac.clone(),
+        descricao: c.descricao.clone(),
+    }
+}
+
+/// Codigos de servico cuja descricao oficial tem todas as palavras do termo (sem acento, sem caixa), ou cujo
+/// codigo as contem (`1401`). No maximo 40, na ordem da lista oficial.
+#[uniffi::export]
+pub fn procurar_codigos_servico(termo: String) -> Vec<CodigoServico> {
+    if termo.trim().is_empty() {
+        return Vec::new();
+    }
+    rustnf::nfse::ctribnac::buscar(&termo, 40)
+        .into_iter()
+        .map(codigo_servico_de)
+        .collect()
+}
+
+/// O codigo de servico de 6 digitos, se constar da Lista Nacional.
+#[uniffi::export]
+pub fn codigo_servico(codigo: String) -> Option<CodigoServico> {
+    rustnf::nfse::ctribnac::achar(codigo.trim()).map(codigo_servico_de)
+}
+
+/// Um motivo de cancelamento ou de substituicao: o codigo que vai no XML e o texto oficial.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct Motivo {
+    pub codigo: String,
+    pub texto: String,
+}
+
+fn motivos(lista: &[(&str, &str)]) -> Vec<Motivo> {
+    lista
+        .iter()
+        .map(|(codigo, texto)| Motivo {
+            codigo: (*codigo).to_owned(),
+            texto: (*texto).to_owned(),
+        })
+        .collect()
+}
+
+/// Os motivos do cancelamento (evento 101101).
+#[uniffi::export]
+pub fn motivos_cancelamento() -> Vec<Motivo> {
+    motivos(rustnf::nfse::eventos::MOTIVOS_CANCELAMENTO)
+}
+
+/// Os motivos da substituicao (`subst/cMotivo` da DPS substituta).
+#[uniffi::export]
+pub fn motivos_substituicao() -> Vec<Motivo> {
+    motivos(rustnf::nfse::MOTIVOS_SUBSTITUICAO)
+}
+
+/// Menor numero de caracteres da justificativa do cancelamento e do motivo da substituicao.
+#[uniffi::export]
+pub fn justificativa_minimo() -> u32 {
+    rustnf::nfse::eventos::MOTIVO_MIN as u32
+}
+
+/// Maior numero de caracteres da justificativa do cancelamento e do motivo da substituicao.
+#[uniffi::export]
+pub fn justificativa_maximo() -> u32 {
+    rustnf::nfse::eventos::MOTIVO_MAX as u32
+}
+
+/// A justificativa como a Sefin a conta: espacos repetidos e das pontas nao valem.
+fn justificativa_normal(texto: &str) -> String {
+    texto.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// O faturamento do MEI no ano contra o teto, pelas notas deste aparelho no ambiente configurado.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct LimiteMei {
+    pub ano: i32,
+    /// Somado das notas que valem, para a tela (`12.345,00`).
+    pub faturado: String,
+    /// O teto do ano, para a tela (`81.000,00`).
+    pub teto: String,
+    /// Quanto falta ate o teto, para a tela; `0,00` se ja passou.
+    pub falta: String,
+    /// O faturado em % do teto, arredondado para baixo.
+    pub percentual: u32,
+    /// `folga` (abaixo de 80%), `perto` (de 80% ao teto), `acima` (ate 20% acima) ou `muito_acima`.
+    pub faixa: String,
+    /// A norma do teto, para a tela citar.
+    pub fonte: String,
+    /// O mensal do ano de abertura, para a tela (`6.750,00`).
+    pub mensal_abertura: String,
+    /// Quantas notas entraram na soma.
+    pub notas: u32,
+}
+
+/// O pacote do mes para o contador, gravado na pasta do app.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct PacoteDoMes {
+    /// O `.zip` gravado (XML, eventos e `notas.csv`).
+    pub caminho: String,
+    /// Quantas notas e quanto somam, em palavras.
+    pub resumo: String,
+    /// O que ficou fora ou merece atencao (vai tambem no `LEIA-ME.txt` do pacote).
+    pub avisos: Vec<String>,
+}
+
+/// Centavos como a tela mostra o dinheiro (`1.234,50`).
+fn centavos_para_tela(c: i64) -> String {
+    valor_para_tela(&format!("{}.{:02}", c / 100, c % 100))
+}
+
+fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
+    use rustnf_app::mei::{faixa, teto, Faixa};
+    let t = teto(ano);
+    LimiteMei {
+        ano,
+        faturado: centavos_para_tela(f.total),
+        teto: centavos_para_tela(t.anual),
+        falta: centavos_para_tela((t.anual - f.total).max(0)),
+        percentual: u32::try_from(f.total.saturating_mul(100) / t.anual).unwrap_or(u32::MAX),
+        faixa: match faixa(f.total, t.anual) {
+            Faixa::Folga => "folga",
+            Faixa::Perto => "perto",
+            Faixa::Acima => "acima",
+            Faixa::MuitoAcima => "muito_acima",
+        }
+        .into(),
+        fonte: t.fonte.into(),
+        mensal_abertura: centavos_para_tela(t.mensal),
+        notas: u32::try_from(f.notas).unwrap_or(u32::MAX),
+    }
 }
 
 /// Falha que a tela mostra como esta: a mensagem ja vem em portugues e nunca leva senha nem caminho.
@@ -405,14 +583,165 @@ impl Motor {
         config: &Config,
         pedido: &PedidoServico,
     ) -> Result<Emissao, ErroMotor> {
+        self.emitir_substituindo(emissor, config, pedido, None, None)
+    }
+
+    /// Como [`Self::emitir_com`]; com `substituicao`, a DPS leva o grupo `subst` e substitui a nota dele, com a
+    /// `competencia` da nota substituida (a Sefin nao deixa muda-la: E0061).
+    fn emitir_substituindo(
+        &self,
+        emissor: &dyn Emissor,
+        config: &Config,
+        pedido: &PedidoServico,
+        substituicao: Option<Value>,
+        competencia: Option<String>,
+    ) -> Result<Emissao, ErroMotor> {
         let notas = self.notas(config)?;
         let serie = serie_ou_padrao(&config.emitente.serie);
         let numero = notas.proximo_numero(&serie).map_err(falha)?;
         let mut congelado = montar_pedido(pedido);
         congelado["serie"] = Value::from(serie);
         congelado["numero"] = Value::from(numero);
-        congelado["emissao"] = Value::from(agora_com_folga(config.sefin.folga_relogio_s));
+        let emissao = agora_com_folga(config.sefin.folga_relogio_s);
+        // a competencia e' o dia do dhEmi (Brasilia), nao o do relogio do aparelho: noutro fuso, perto da meia-noite,
+        // o dia local passaria do da emissao e a Sefin recusaria (E0015)
+        congelado["competencia"] = Value::from(emissao.chars().take(10).collect::<String>());
+        congelado["emissao"] = Value::from(emissao);
+        if let Some(s) = substituicao {
+            congelado["substituicao"] = s;
+        }
+        if let Some(c) = competencia.filter(|c| !c.trim().is_empty()) {
+            congelado["competencia"] = Value::from(c.trim().chars().take(10).collect::<String>());
+        }
         self.enviar(emissor, config, &notas, congelado, pedido)
+    }
+
+    /// A nota deste aparelho que ainda vale (autorizada): so' ela se cancela ou se substitui.
+    fn nota_que_vale(&self, notas: &Notas, chave: &str) -> Result<Registro, ErroMotor> {
+        let registro = notas
+            .listar()
+            .map_err(falha)?
+            .into_iter()
+            .find(|r| r.chave == chave)
+            .ok_or_else(|| falha("nota nao encontrada neste aparelho"))?;
+        if registro.situacao != Situacao::Autorizada {
+            return Err(falha(format!(
+                "esta nota ja esta {}: so' a nota autorizada pode ser cancelada ou substituida",
+                registro.situacao.texto()
+            )));
+        }
+        Ok(registro)
+    }
+
+    fn substituir_com(
+        &self,
+        emissor: &dyn Emissor,
+        config: &Config,
+        chave: &str,
+        motivo: &str,
+        texto: &str,
+        pedido: &PedidoServico,
+    ) -> Result<Emissao, ErroMotor> {
+        self.recusar_se_pendente(config)?;
+        let notas = self.notas(config)?;
+        self.nota_que_vale(&notas, chave)?;
+        let original = rustnf::nfse::leitura::ler_nfse(&notas.ler_xml(chave).map_err(falha)?)
+            .map_err(falha)?;
+        // E0061 da Sefin: nota original de MEI nao muda o valor nem o tomador identificado na substituta
+        if config.emitente.op_simples == 2 {
+            let doc = |s: &str| -> String {
+                s.chars()
+                    .filter(char::is_ascii_alphanumeric)
+                    .collect::<String>()
+                    .to_uppercase()
+            };
+            let mesmo_valor = rustnf_app::mei::centavos_do_texto(&original.valor_servico)
+                == rustnf_app::mei::centavos_do_texto(&pedido.valor.replace(',', "."));
+            let mesmo_tomador = doc(&original.tomador_documento).is_empty()
+                || doc(&original.tomador_documento) == doc(&pedido.tomador_documento);
+            if !mesmo_valor || !mesmo_tomador {
+                return Err(falha(
+                    "MEI: a nota que substitui nao pode mudar o valor do servico nem o cliente identificado \
+                     (regra E0061 da Sefin). Para corrigir o valor ou o cliente, cancele esta nota e emita outra.",
+                ));
+            }
+        }
+        let texto = justificativa_normal(texto);
+        let substituicao = serde_json::json!({
+            "chave": chave,
+            "motivo": motivo.trim(),
+            "texto": texto,
+        });
+        self.emitir_substituindo(
+            emissor,
+            config,
+            pedido,
+            Some(substituicao),
+            Some(original.competencia),
+        )
+    }
+
+    fn cancelar_com(
+        &self,
+        emissor: &dyn Emissor,
+        config: &Config,
+        chave: &str,
+        motivo: &str,
+        justificativa: &str,
+    ) -> Result<String, ErroMotor> {
+        let notas = self.notas(config)?;
+        self.nota_que_vale(&notas, chave)?;
+        let c = Self::runtime()?.block_on(rustnf_app::pedido::cancelar_pedido_completo(
+            emissor,
+            chave,
+            motivo.trim(),
+            &justificativa_normal(justificativa),
+            Some(&notas),
+        ));
+        let r = &c.resultado;
+        if r.ok() {
+            let mut frase = r.frase.clone();
+            if c.marcada == Some(false) {
+                frase.push_str(
+                    "\nA lista deste aparelho nao foi atualizada: use Conferir o cancelamento.",
+                );
+            }
+            return Ok(frase);
+        }
+        let texto = texto_da_falha(r);
+        if sem_resposta(r) {
+            return Err(falha(format!("{texto}\n\n{AVISO_CANCELAMENTO}")));
+        }
+        Err(falha(texto))
+    }
+
+    fn conferir_cancelamento_com(
+        &self,
+        emissor: &dyn Emissor,
+        config: &Config,
+        chave: &str,
+    ) -> Result<bool, ErroMotor> {
+        let notas = self.notas(config)?;
+        let r = Self::runtime()?.block_on(emissor.cancelada(chave));
+        match r.status {
+            Status::Ok => {
+                // o evento achado pode ser o da substituicao (105102): a nota sai da lista das que valem do mesmo jeito
+                let situacao = match rustnf::nfse::leitura::ler_evento(&r.xml_retorno) {
+                    Ok(e) if e.tipo == rustnf::nfse::eventos::SUBSTITUICAO => Situacao::Substituida,
+                    _ => Situacao::Cancelada,
+                };
+                if situacao == Situacao::Cancelada {
+                    notas
+                        .marcar_cancelada_com_evento(chave, &r.xml_retorno)
+                        .map_err(falha)?;
+                } else {
+                    notas.definir_situacao(chave, situacao).map_err(falha)?;
+                }
+                Ok(true)
+            }
+            Status::NaoEncontrada => Ok(false),
+            _ => Err(falha(texto_da_falha(&r))),
+        }
     }
 
     fn reenviar_com(&self, emissor: &dyn Emissor, config: &Config) -> Result<Emissao, ErroMotor> {
@@ -443,6 +772,12 @@ impl Motor {
             ))
             .map_err(falha)?;
         let r = &emitida.resultado;
+        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha)
+        if r.status == Status::Autorizada {
+            if let Some(substituida) = congelado["substituicao"]["chave"].as_str() {
+                let _ = notas.definir_situacao(substituida, Situacao::Substituida);
+            }
+        }
         match r.status {
             Status::Autorizada | Status::Rejeitada => self.apagar_pendente(config)?,
             _ if sem_resposta(r) => {
@@ -677,6 +1012,108 @@ impl Motor {
         self.apagar_pendente(&config)
     }
 
+    /// Cancela a nota autorizada deste aparelho (evento 101101, `motivo` de [`motivos_cancelamento`]). Devolve a
+    /// frase do registro; a nota passa a cancelada na lista. Se a Sefin ja tinha o cancelamento (de um pedido cuja
+    /// resposta se perdeu), tambem da certo. Sem resposta: a falha pede para conferir antes de pedir de novo.
+    pub fn cancelar(
+        &self,
+        senha: String,
+        chave: String,
+        motivo: String,
+        justificativa: String,
+    ) -> Result<String, ErroMotor> {
+        let config = self.config_para_emitir()?;
+        let emissor = self.emissor(senha, &config)?;
+        self.cancelar_com(emissor.as_ref(), &config, &chave, &motivo, &justificativa)
+    }
+
+    /// Confere na Sefin se a nota ja saiu de autorizada (cancelamento ou substituicao registrados). `true`: a lista
+    /// deste aparelho foi atualizada; `false`: a nota segue valendo.
+    pub fn conferir_cancelamento(&self, senha: String, chave: String) -> Result<bool, ErroMotor> {
+        let config = self.config_para_emitir()?;
+        let emissor = self.emissor(senha, &config)?;
+        self.conferir_cancelamento_com(emissor.as_ref(), &config, &chave)
+    }
+
+    /// O faturamento do ano corrente (em Brasilia) contra o teto do MEI, pela competencia das notas que
+    /// valem neste aparelho, no ambiente configurado. O que foi faturado sem nota ou por outro emissor nao entra.
+    pub fn limite_mei(&self) -> Result<LimiteMei, ErroMotor> {
+        use chrono::Datelike;
+        // o ano-calendario do Brasil, mesmo com o aparelho noutro fuso
+        let ano = chrono::Utc::now()
+            .with_timezone(&rustnf::nfse::base::brasilia())
+            .year();
+        let config = self.config()?;
+        let f = self
+            .notas(&config)?
+            .faturamento_do_ano(ano)
+            .map_err(falha)?;
+        Ok(limite_mei_de(ano, &f))
+    }
+
+    /// Grava o pacote do mes `mes` (`AAAA-MM`) para o contador: as notas de servico pela competencia, com os XML, os
+    /// eventos e a lista. Mes sem nota: falha que diz isso. No ambiente de teste as notas de teste entram, com aviso.
+    pub fn pacote_do_mes(&self, mes: String) -> Result<PacoteDoMes, ErroMotor> {
+        use rustnf_app::notas::{selecionar_mes_em, EmTeste, Por};
+        let config = self.config()?;
+        let raiz = self.pasta_notas(&config);
+        self.notas(&config)?;
+        let selecao = selecionar_mes_em(
+            &raiz,
+            mes.trim(),
+            Por::Competencia,
+            EmTeste::da_config(&config),
+        )
+        .map_err(falha)?;
+        let avisos = selecao.avisos_da_selecao();
+        let destino = self
+            .pasta
+            .join("pacotes")
+            .join(format!("notas-{}.zip", mes.trim()));
+        std::fs::create_dir_all(destino.parent().unwrap_or(&self.pasta))
+            .map_err(|_| falha("nao foi possivel criar a pasta dos pacotes"))?;
+        let resumo = selecao
+            .gravar_zip(&raiz, &destino)
+            .map_err(falha)?
+            .ok_or_else(|| falha("nenhuma nota neste mes"))?;
+        Ok(PacoteDoMes {
+            caminho: resumo.caminho.to_string_lossy().into_owned(),
+            resumo: resumo.totais.frase(),
+            avisos,
+        })
+    }
+
+    /// Os dados da nota deste aparelho no formato do formulario, para comecar a substituta com eles.
+    pub fn pedido_da_nota(&self, chave: String) -> Result<PedidoServico, ErroMotor> {
+        let config = self.config()?;
+        let xml = self.notas(&config)?.ler_xml(&chave).map_err(falha)?;
+        let n = rustnf::nfse::leitura::ler_nfse(&xml).map_err(falha)?;
+        Ok(PedidoServico {
+            tomador_documento: n.tomador_documento,
+            tomador_nome: n.tomador_nome,
+            codigo_servico: n.ctribnac,
+            descricao: n.descricao_servico,
+            valor: n.valor_servico.trim().replace('.', ","),
+        })
+    }
+
+    /// Emite a nota que substitui a nota `chave` (autorizada, deste aparelho): uma DPS nova com o grupo de
+    /// substituicao (`motivo` de [`motivos_substituicao`]; `texto` opcional, de 15 a 255 caracteres). Autorizada a
+    /// substituta, a Sefin registra a substituicao da antiga, que sai da lista das que valem. Sem resposta, fica
+    /// pendente como qualquer nota, com a substituicao junto.
+    pub fn substituir(
+        &self,
+        senha: String,
+        chave: String,
+        motivo: String,
+        texto: String,
+        pedido: PedidoServico,
+    ) -> Result<Emissao, ErroMotor> {
+        let config = self.config_para_emitir()?;
+        let emissor = self.emissor(senha, &config)?;
+        self.substituir_com(emissor.as_ref(), &config, &chave, &motivo, &texto, &pedido)
+    }
+
     /// Os clientes salvos, em ordem de nome. `busca` filtra pelo nome (sem acento nem maiusculas) ou pelo documento.
     pub fn clientes(&self, busca: String) -> Result<Vec<ClienteSalvo>, ErroMotor> {
         let lista = self.cadastros()?.clientes().listar(&busca).map_err(falha)?;
@@ -810,6 +1247,20 @@ fn servico_salvo(s: Servico) -> ServicoSalvo {
 }
 
 /// O que a tela acrescenta quando a nota fica sem confirmacao.
+const AVISO_CANCELAMENTO: &str =
+    "O cancelamento PODE ter sido registrado. Use Conferir o cancelamento antes de pedir de novo.";
+
+/// O que a tela mostra de um resultado que nao deu certo: a frase e, sem mensagens da Sefin, o detalhe tecnico.
+fn texto_da_falha(r: &Resultado) -> String {
+    let mut texto = r.frase.clone();
+    if r.erros.is_empty() {
+        if let Some(d) = detalhe_tecnico(r) {
+            texto = format!("{texto}\n\nDetalhe tecnico (HTTP {}): {d}", r.http);
+        }
+    }
+    texto
+}
+
 const AVISO_PENDENTE: &str =
     "A nota PODE ter sido emitida. Ela ficou guardada como pendente: use Tentar de novo \
      (o mesmo pedido, sem duplicar) antes de emitir outra.";
@@ -948,9 +1399,7 @@ fn apelido_livre(texto: &str, distintivo: &str, existentes: &[String]) -> String
 }
 
 fn montar_pedido(p: &PedidoServico) -> Value {
-    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
     let mut pedido = serde_json::json!({
-        "competencia": hoje,
         "servico": {
             "ctribnac": p.codigo_servico.trim(),
             "descricao": p.descricao.trim(),
@@ -999,13 +1448,7 @@ fn detalhe_tecnico(r: &Resultado) -> Option<String> {
 fn emissao_de(e: &Emitida) -> Result<Emissao, ErroMotor> {
     let r = &e.resultado;
     if r.status != Status::Autorizada {
-        let mut texto = r.frase.clone();
-        if r.erros.is_empty() {
-            if let Some(d) = detalhe_tecnico(r) {
-                texto = format!("{texto}\n\nDetalhe tecnico (HTTP {}): {d}", r.http);
-            }
-        }
-        return Err(falha(texto));
+        return Err(falha(texto_da_falha(r)));
     }
     let mut resumo = r.frase.clone();
     if let Some(aviso) = e.aviso {
@@ -1241,18 +1684,21 @@ mod testes {
 
     const NFSE_BASE: &str = include_str!("../../rustnf-cli/exemplos/nfse.xml");
 
-    /// A NFS-e de exemplo com uma chave de digito verificador certo (a do exemplo nao tem).
-    fn nfse_valida() -> String {
+    /// A NFS-e de exemplo com uma chave de digito verificador certo (a do exemplo nao tem). Cada nota autorizada do emissor falso tem numero (e chave) proprio.
+    fn nfse_numero(numero: u64) -> String {
         let chave = rustnf::chave_dfe::montar_nfse(
             1_400_159,
             "11222333000181",
-            22,
+            numero,
             "2609",
             Some(97_579_757),
             2,
         )
         .unwrap();
-        NFSE_BASE.replace("14001591299999999999999000000000000022097579757684", &chave)
+        // o tomador do exemplo tem CNPJ de digito errado: a substituta o repete e a montagem o recusaria (vai o CPF ficticio)
+        NFSE_BASE
+            .replace("14001591299999999999999000000000000022097579757684", &chave)
+            .replace("<CNPJ>33444555000172</CNPJ>", "<CPF>52998224725</CPF>")
     }
 
     /// O que o emissor falso recebeu de cada DPS: serie, numero, `dhEmi` e competencia.
@@ -1262,6 +1708,12 @@ mod testes {
     struct Falso {
         fila: std::sync::Mutex<Vec<(Status, u16, &'static str)>>,
         recebidas: std::sync::Mutex<Vec<Recebida>>,
+        /// a chave da nota substituida de cada DPS recebida (vazia = nao substitui)
+        substituidas: std::sync::Mutex<Vec<String>>,
+        /// quantas notas ja autorizou: cada uma sai com numero (e chave) proprio
+        autorizadas: std::sync::atomic::AtomicU64,
+        /// respostas do cancelamento e da conferencia, em ordem
+        eventos: std::sync::Mutex<Vec<Resultado>>,
     }
 
     impl Falso {
@@ -1269,7 +1721,42 @@ mod testes {
             Self {
                 fila: std::sync::Mutex::new(fila.iter().rev().copied().collect()),
                 recebidas: std::sync::Mutex::new(Vec::new()),
+                substituidas: std::sync::Mutex::new(Vec::new()),
+                autorizadas: std::sync::atomic::AtomicU64::new(0),
+                eventos: std::sync::Mutex::new(Vec::new()),
             }
+        }
+
+        fn com_eventos(mut self, eventos: Vec<Resultado>) -> Self {
+            self.eventos = std::sync::Mutex::new(eventos.into_iter().rev().collect());
+            self
+        }
+
+        fn evento(&self) -> Resultado {
+            self.eventos
+                .lock()
+                .unwrap()
+                .pop()
+                .expect("sem resposta de evento")
+        }
+    }
+
+    /// Uma resposta de evento sem nota: so' o status, a frase e, se houver, o XML do evento.
+    fn resposta(status: Status, xml: &str) -> Resultado {
+        Resultado {
+            status,
+            frase: format!("evento de teste {status:?}"),
+            chave: String::new(),
+            id_dps: String::new(),
+            nfse: None,
+            xml_assinado: String::new(),
+            xml_retorno: xml.to_owned(),
+            erros: Vec::new(),
+            alertas: Vec::new(),
+            http: if status == Status::Pendente { 0 } else { 200 },
+            recuperada: false,
+            corpo: None,
+            detalhe: String::new(),
         }
     }
 
@@ -1286,9 +1773,21 @@ mod testes {
                 dps.emissao.clone(),
                 dps.competencia.clone(),
             ));
+            self.substituidas.lock().unwrap().push(
+                dps.substituicao
+                    .as_ref()
+                    .map(|s| s.chave.clone())
+                    .unwrap_or_default(),
+            );
             let (status, http, detalhe) = self.fila.lock().unwrap().pop().expect("fila vazia");
             let autorizada = status == Status::Autorizada;
-            let xml = nfse_valida();
+            let n = if autorizada {
+                self.autorizadas
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            } else {
+                0
+            };
+            let xml = nfse_numero(22 + n);
             let nfse = rustnf::nfse::leitura::ler_nfse(&xml).unwrap();
             Resultado {
                 status,
@@ -1316,11 +1815,11 @@ mod testes {
         }
 
         async fn cancelar(&self, _chave: &str, _motivo: &str, _justificativa: &str) -> Resultado {
-            unreachable!("os testes nao cancelam")
+            self.evento()
         }
 
         async fn cancelada(&self, _chave: &str) -> Resultado {
-            unreachable!("os testes nao conferem cancelamento")
+            self.evento()
         }
 
         async fn consultar_dps(&self, _id_dps: &str, _com_nota: bool) -> Resultado {
@@ -1369,6 +1868,262 @@ mod testes {
             descricao: "Revisao".into(),
             valor: "10,00".into(),
         }
+    }
+
+    fn situacao(motor: &Motor, chave: &str) -> String {
+        motor
+            .notas_emitidas()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.chave == chave)
+            .map(|n| n.situacao)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn cancelar_marca_a_nota_e_nao_cancela_duas_vezes() {
+        let (_p, motor, config) = com_empresa("cancelar");
+        let falso = Falso::novo(&[(Status::Autorizada, 200, "")])
+            .com_eventos(vec![resposta(Status::Registrado, "")]);
+        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let frase = motor
+            .cancelar_com(
+                &falso,
+                &config,
+                &nota.chave,
+                "1",
+                "  emitida   com valor errado ",
+            )
+            .unwrap();
+        assert!(frase.contains("Registrado"), "{frase}");
+        assert_eq!(situacao(&motor, &nota.chave), "cancelada");
+        // a cancelada nao se cancela de novo nem se substitui: recusa antes de ir a Sefin (a fila de eventos esta
+        // vazia: se chamasse, o falso entraria em panico)
+        let e = motor
+            .cancelar_com(
+                &falso,
+                &config,
+                &nota.chave,
+                "1",
+                "emitida com valor errado",
+            )
+            .unwrap_err();
+        assert!(e.to_string().contains("ja esta cancelada"), "{e}");
+        let e = motor
+            .substituir_com(&falso, &config, &nota.chave, "99", "", &servico())
+            .unwrap_err();
+        assert!(e.to_string().contains("ja esta cancelada"), "{e}");
+        assert!(motor
+            .cancelar_com(
+                &falso,
+                &config,
+                "1".repeat(50).as_str(),
+                "1",
+                "x".repeat(20).as_str()
+            )
+            .unwrap_err()
+            .to_string()
+            .contains("nao encontrada"));
+    }
+
+    #[test]
+    fn cancelamento_sem_resposta_pede_para_conferir_e_a_conferencia_atualiza() {
+        let (_p, motor, config) = com_empresa("conferir");
+        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]).com_eventos(vec![
+            resposta(Status::Pendente, ""),
+            resposta(Status::NaoEncontrada, ""),
+            resposta(Status::Ok, ""),
+        ]);
+        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let e = motor
+            .cancelar_com(&falso, &config, &nota.chave, "2", "servico nao foi feito")
+            .unwrap_err();
+        assert!(e.to_string().contains("Conferir o cancelamento"), "{e}");
+        assert_eq!(situacao(&motor, &nota.chave), "autorizada");
+        // a Sefin ainda nao tem o cancelamento: a nota segue valendo
+        assert!(!motor
+            .conferir_cancelamento_com(&falso, &config, &nota.chave)
+            .unwrap());
+        assert_eq!(situacao(&motor, &nota.chave), "autorizada");
+        // agora tem: a lista atualiza
+        assert!(motor
+            .conferir_cancelamento_com(&falso, &config, &nota.chave)
+            .unwrap());
+        assert_eq!(situacao(&motor, &nota.chave), "cancelada");
+    }
+
+    #[test]
+    fn substituta_leva_a_chave_e_a_antiga_sai_das_que_valem() {
+        let (_p, motor, _) = com_empresa("substituir");
+        // a substituta tem de ser do municipio da nota de exemplo (E0042): Boa Vista
+        motor
+            .salvar_empresa(Empresa {
+                municipio: "1400159".into(),
+                ..motor.empresa().unwrap()
+            })
+            .unwrap();
+        let config = motor.config().unwrap();
+        let falso = Falso::novo(&[
+            (Status::Autorizada, 200, ""),
+            (Status::Pendente, 0, "tempo esgotado"),
+            (Status::Autorizada, 200, ""),
+        ]);
+        let antiga = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        // o formulario da substituta comeca com os dados da antiga
+        let p = motor.pedido_da_nota(antiga.chave.clone()).unwrap();
+        assert!(
+            !p.codigo_servico.is_empty() && !p.valor.contains('.'),
+            "{p:?}"
+        );
+        // MEI (E0061): valor ou cliente diferente da original e' recusado ANTES de ir a Sefin (a fila nao anda)
+        for errado in [
+            PedidoServico {
+                valor: "999,99".into(),
+                ..p.clone()
+            },
+            PedidoServico {
+                tomador_documento: "11222333000181".into(),
+                ..p.clone()
+            },
+        ] {
+            let e = motor
+                .substituir_com(&falso, &config, &antiga.chave, "99", "", &errado)
+                .unwrap_err();
+            assert!(e.to_string().contains("E0061"), "{e}");
+        }
+        assert_eq!(falso.substituidas.lock().unwrap().len(), 1);
+        assert!(cpf_valido(p.tomador_documento.clone()), "{p:?}");
+        // a descricao corrigida passa; a competencia e' a da original, nao a de hoje
+        let pedido = PedidoServico {
+            descricao: "Revisao corrigida".into(),
+            ..p.clone()
+        };
+        let original = rustnf::nfse::leitura::ler_nfse(
+            &std::fs::read_to_string(motor.xml_da_nota(antiga.chave.clone()).unwrap()).unwrap(),
+        )
+        .unwrap();
+        // sem resposta: fica pendente COM a substituicao, e o reenvio a leva de novo
+        let e = motor
+            .substituir_com(
+                &falso,
+                &config,
+                &antiga.chave,
+                "99",
+                "valor   corrigido de 10 para 12",
+                &pedido,
+            )
+            .unwrap_err();
+        assert!(e.to_string().contains("Tentar de novo"), "{e}");
+        assert_eq!(situacao(&motor, &antiga.chave), "autorizada");
+        let nova = motor.reenviar_com(&falso, &config).unwrap();
+        assert_ne!(nova.chave, antiga.chave);
+        let subst = falso.substituidas.lock().unwrap().clone();
+        assert_eq!(
+            subst,
+            ["".to_string(), antiga.chave.clone(), antiga.chave.clone()]
+        );
+        assert_eq!(situacao(&motor, &antiga.chave), "substituida");
+        let competencias: Vec<Option<String>> = falso
+            .recebidas
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.3.clone())
+            .collect();
+        assert_eq!(
+            competencias[1].as_deref(),
+            Some(&original.competencia[..10])
+        );
+        assert_eq!(competencias[2], competencias[1]);
+        assert_eq!(situacao(&motor, &nova.chave), "autorizada");
+    }
+
+    #[test]
+    fn competencia_e_o_dia_da_emissao_em_brasilia_nao_o_do_relogio_local() {
+        let (_p, motor, config) = com_empresa("competencia");
+        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
+        motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let (_, _, emissao, competencia) = falso.recebidas.lock().unwrap()[0].clone();
+        let emissao = emissao.unwrap();
+        assert!(emissao.ends_with("-03:00"), "{emissao}");
+        assert_eq!(competencia.as_deref(), Some(&emissao[..10]));
+    }
+
+    #[test]
+    fn pacote_do_mes_grava_o_zip_da_competencia_e_recusa_mes_vazio() {
+        let (_p, motor, config) = com_empresa("pacote");
+        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
+        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let xml = std::fs::read_to_string(motor.xml_da_nota(nota.chave).unwrap()).unwrap();
+        let mes: String = rustnf::nfse::leitura::ler_nfse(&xml)
+            .unwrap()
+            .competencia
+            .chars()
+            .take(7)
+            .collect();
+        let p = motor.pacote_do_mes(mes.clone()).unwrap();
+        assert!(
+            p.caminho.ends_with(&format!("notas-{mes}.zip")),
+            "{}",
+            p.caminho
+        );
+        let bytes = std::fs::read(&p.caminho).unwrap();
+        assert_eq!(&bytes[..2], b"PK");
+        assert!(p.resumo.contains("1 nota"), "{}", p.resumo);
+        let e = motor.pacote_do_mes("2001-01".into()).unwrap_err();
+        assert!(e.to_string().contains("nenhuma nota"), "{e}");
+        assert!(motor.pacote_do_mes("2001-13".into()).is_err());
+    }
+
+    #[test]
+    fn limite_do_mei_para_a_tela() {
+        let f = |total| rustnf_app::mei::Faturamento {
+            total,
+            notas: 3,
+            ..Default::default()
+        };
+        let l = limite_mei_de(2026, &f(6_480_000));
+        assert_eq!(
+            (
+                l.faturado.as_str(),
+                l.teto.as_str(),
+                l.falta.as_str(),
+                l.percentual,
+                l.faixa.as_str()
+            ),
+            ("64.800,00", "81.000,00", "16.200,00", 80, "perto")
+        );
+        assert_eq!(l.mensal_abertura, "6.750,00");
+        let l = limite_mei_de(2026, &f(9_720_001));
+        assert_eq!(
+            (l.falta.as_str(), l.faixa.as_str()),
+            ("0,00", "muito_acima")
+        );
+        let l = limite_mei_de(2027, &f(5));
+        assert_eq!(
+            (l.teto.as_str(), l.faturado.as_str(), l.faixa.as_str()),
+            ("110.000,00", "0,05", "folga")
+        );
+        // sem notas o motor responde com zero
+        let (_p, motor, _) = com_empresa("limite");
+        let l = motor.limite_mei().unwrap();
+        assert_eq!((l.faturado.as_str(), l.notas, l.percentual), ("0,00", 0, 0));
+    }
+
+    #[test]
+    fn motivos_e_limites_sao_os_da_biblioteca() {
+        let c: Vec<String> = motivos_cancelamento()
+            .into_iter()
+            .map(|m| m.codigo)
+            .collect();
+        assert_eq!(c, ["1", "2", "9"]);
+        let s: Vec<String> = motivos_substituicao()
+            .into_iter()
+            .map(|m| m.codigo)
+            .collect();
+        assert_eq!(s, ["01", "02", "03", "04", "05", "99"]);
+        assert_eq!((justificativa_minimo(), justificativa_maximo()), (15, 255));
+        assert_eq!(justificativa_normal("  a   b \n c "), "a b c");
     }
 
     #[test]
@@ -1469,6 +2224,45 @@ mod testes {
         motor.desistir_pendente().unwrap();
         assert!(motor.pendente().unwrap().is_none());
         motor.desistir_pendente().unwrap();
+    }
+
+    #[test]
+    fn municipio_pelo_nome_ou_pelo_codigo() {
+        let r = procurar_municipios("uberaba".into());
+        assert_eq!(
+            r,
+            [MunicipioAchado {
+                codigo: "3170107".into(),
+                nome: "Uberaba".into(),
+                uf: "MG".into()
+            }]
+        );
+        assert_eq!(
+            procurar_municipios("sao jose rio preto".into())[0].nome,
+            "São José do Rio Preto"
+        );
+        assert_eq!(procurar_municipios("a".into()).len(), 30);
+        assert!(procurar_municipios(" ".into()).is_empty());
+        assert_eq!(municipio("3170107".into()).unwrap().nome, "Uberaba");
+        assert_eq!(municipio(" 3550308 ".into()).unwrap().uf, "SP");
+        assert!(municipio("317010".into()).is_none());
+        assert!(municipio("0000000".into()).is_none());
+    }
+
+    #[test]
+    fn codigo_de_servico_por_palavra_ou_pelo_codigo() {
+        let r = procurar_codigos_servico("cabeleireiro".into());
+        assert!(!r.is_empty());
+        assert!(r.iter().all(|c| c.codigo.len() == 6));
+        assert!(r
+            .iter()
+            .all(|c| rustnf::texto::sem_acento(&c.descricao).contains("cabeleireiro")));
+        assert!(procurar_codigos_servico("  ".into()).is_empty());
+        assert!(procurar_codigos_servico("1401".into())
+            .iter()
+            .all(|c| c.codigo.contains("1401")));
+        assert_eq!(codigo_servico("140101".into()).unwrap().codigo, "140101");
+        assert!(codigo_servico("140100".into()).is_none());
     }
 
     #[test]

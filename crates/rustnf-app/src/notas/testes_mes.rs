@@ -153,3 +153,28 @@ fn competencia_de_mil_notas_mede_o_tempo() {
     assert_eq!(nov_emissao.registros.len(), 1000 - 333);
     assert!(competencia.as_secs() < 30, "{competencia:?}");
 }
+
+#[test]
+fn faturamento_do_ano_soma_pela_competencia_e_tira_cancelada_e_substituida() {
+    let p = PastaTemporaria::nova("mei-ano");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    // competencia de dezembro de 2025, emitida em janeiro de 2026: e' de 2025
+    guardar(&notas, 1, "2026-01-05T09:00:00-03:00", "2025-12-30");
+    guardar(&notas, 2, "2026-01-10T09:00:00-03:00", "2026-01-10");
+    guardar(&notas, 3, "2026-03-10T09:00:00-03:00", "2026-03-10");
+    let cancelada = guardar(&notas, 4, "2026-03-11T09:00:00-03:00", "2026-03-11");
+    let substituida = guardar(&notas, 5, "2026-04-01T09:00:00-03:00", "2026-04-01");
+    notas.marcar_cancelada(&cancelada.chave).unwrap();
+    notas
+        .definir_situacao(&substituida.chave, Situacao::Substituida)
+        .unwrap();
+    let f = notas.faturamento_do_ano(2026).unwrap();
+    assert_eq!((f.total, f.notas, f.por_emissao), (20_000, 2, 0));
+    assert_eq!(
+        (f.por_mes[0], f.por_mes[2], f.por_mes[3]),
+        (10_000, 10_000, 0)
+    );
+    let f = notas.faturamento_do_ano(2025).unwrap();
+    assert_eq!((f.total, f.por_mes[11]), (10_000, 10_000));
+    assert_eq!(notas.faturamento_do_ano(2024).unwrap().total, 0);
+}

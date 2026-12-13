@@ -20,6 +20,17 @@ pub fn composto(texto: &str) -> String {
         .collect()
 }
 
+/// O texto em minusculas e sem acento (decomposto, marcas fora), para comparar o que se digita com uma lista:
+/// `sao` acha `SÃO`.
+#[must_use]
+pub fn sem_acento(texto: &str) -> String {
+    texto
+        .to_lowercase()
+        .nfkd()
+        .filter(|c| canonical_combining_class(*c) == 0)
+        .collect()
+}
+
 /// `palavra` no singular se `n` for 1, no plural nos demais casos (0 inclusive): `1 nota`, `0 notas`, `2 notas`.
 #[must_use]
 pub fn plural<'a>(n: usize, singular: &'a str, plural: &'a str) -> &'a str {
@@ -47,6 +58,13 @@ mod testes {
         assert_eq!(composto("João"), "João");
         // marca que nao se compoe com a letra anterior sai
         assert_eq!(composto("x\u{303}y"), "xy");
+    }
+
+    #[test]
+    fn sem_acento_compara_sem_caixa_nem_acento() {
+        assert_eq!(sem_acento("SÃO JOSÉ"), "sao jose");
+        assert_eq!(sem_acento("Joa\u{303}o"), "joao");
+        assert_eq!(sem_acento("Pará D'Oeste"), "para d'oeste");
     }
 
     #[test]

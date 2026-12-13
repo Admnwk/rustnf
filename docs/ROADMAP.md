@@ -234,6 +234,26 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       em HTTP (tabela "Clientes testados" no README); falta testar os aplicativos de desktop que trazem o cliente embutido;
     * autorização OAuth (item 3).
 
+**App do celular (Nota no Bolso)**, para quem emite pelo telefone, nesta ordem:
+
+* ~~município pelo nome, código de serviço por palavra e máscaras~~ **feito**: "Procurar o município pelo nome",
+  "Procurar o código pelo tipo de serviço", o nome da cidade e a descrição oficial embaixo do código, e máscara de CNPJ,
+  CPF, código e valor;
+* ~~cancelar e substituir a nota pelo celular~~ **feito**: em Notas emitidas, "Cancelar a nota" (motivo e
+  justificativa; sem resposta da Receita, "Conferir o cancelamento") e "Corrigir", que emite a nota substituta com os
+  dados da antiga para editar e o motivo da substituição; a antiga sai das que valem quando a substituta é autorizada;
+  falta a prova com uma nota de verdade na produção restrita;
+* ~~controle do limite do MEI~~ **feito**: na tela inicial, o faturamento do ano (pela competência das notas que valem
+  neste aparelho) contra o teto da LC 123/2006, art. 18-A, com os valores da LC 238/2026 para 2027 e 2028, e o aviso
+  perto do teto e acima dele (até 20% e mais de 20%);
+* ~~"Repetir esta nota"~~ **feito** ("Nova nota com estes dados"); falta o cliente de todo mês, com lembrete;
+* ~~o pacote do mês para o contador~~ **feito**: em Notas emitidas, escolher o mês e enviar o ZIP (XML, eventos e
+  lista) pelo app que a pessoa quiser;
+* celular e computador com a mesma pasta de notas, sincronizada por uma pasta do próprio usuário (Drive, OneDrive), sem
+  servidor do projeto;
+* a nota descrita em texto livre ("corte de cabelo 50 reais para Ana"), interpretada no próprio aparelho, sempre com a
+  revisão antes de emitir.
+
 ## Fora da v1
 
 * Rotas municipais do ADN (distribuição de DF-e para o município) e a consulta de outro contribuinte, por procuração ou por

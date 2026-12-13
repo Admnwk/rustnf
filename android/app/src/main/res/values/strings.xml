@@ -22,13 +22,29 @@
     <string name="passo3_falta">Conclua os passos 1 e 2 primeiro</string>
     <string name="versao">versão %1$s · motor rustnf</string>
 
+    <!-- limite do MEI -->
+    <string name="mei_titulo">Limite do MEI em %1$d</string>
+    <string name="mei_valores">R$ %1$s de R$ %2$s (%3$d%%)</string>
+    <string name="mei_folga">Faltam R$ %1$s para o limite do ano.</string>
+    <string name="mei_perto">Atenção: faltam só R$ %1$s para o limite do ano. Passar dele tira a empresa do MEI.</string>
+    <string name="mei_acima">Passou do limite em até 20%: a empresa sai do MEI a partir de 1º de janeiro do ano que vem e paga a diferença sobre o excesso. Fale com o contador.</string>
+    <string name="mei_muito_acima">Passou do limite em mais de 20%: a empresa sai do MEI desde 1º de janeiro deste ano. Fale com o contador já.</string>
+    <string name="mei_so_deste_aparelho">Soma só as notas deste aparelho; o que foi faturado sem nota ou por outro emissor não entra.</string>
+    <string name="mei_ambiente_teste">Ambiente de teste: estas notas não têm valor fiscal.</string>
+    <string name="mei_abertura">Abriu o MEI este ano? O limite é proporcional: R$ %1$s por mês de atividade.</string>
+
     <!-- empresa -->
     <string name="cnpj">CNPJ</string>
     <string name="cnpj_errado">CNPJ com dígito errado</string>
     <string name="cnpj_ajuda">Só números (ou letras, no CNPJ novo)</string>
     <string name="razao_social">Razão social ou nome</string>
     <string name="municipio">Município (código IBGE)</string>
-    <string name="municipio_ajuda">7 dígitos; ex.: São Paulo = 3550308</string>
+    <string name="municipio_ajuda">7 dígitos. Não sabe? Procure pelo nome no botão abaixo.</string>
+    <string name="municipio_achado">%1$s - %2$s</string>
+    <string name="municipio_nao_consta">Código fora da tabela de municípios: confira</string>
+    <string name="municipio_procurar">Procurar o município pelo nome</string>
+    <string name="municipio_busca_dica">Digite o nome da cidade (ex.: uberaba mg)</string>
+    <string name="municipio_linha_codigo">Código IBGE %1$s</string>
     <string name="inscricao_municipal">Inscrição municipal</string>
     <string name="inscricao_municipal_ajuda">Deixe em branco se não tiver</string>
     <string name="regime">Regime</string>
@@ -71,7 +87,10 @@
     <string name="nome_cliente">Nome do cliente</string>
     <string name="servico">Serviço</string>
     <string name="codigo_servico">Código do serviço</string>
-    <string name="codigo_servico_ajuda">6 dígitos da lista nacional (ex.: 140101)</string>
+    <string name="codigo_servico_ajuda">6 dígitos da lista nacional. Não sabe? Procure pelo tipo de serviço.</string>
+    <string name="codigo_servico_nao_consta">Código fora da lista nacional: confira</string>
+    <string name="codigo_servico_procurar">Procurar o código pelo tipo de serviço</string>
+    <string name="codigo_servico_busca_dica">Digite uma palavra do serviço (ex.: cabeleireiro, manutenção, limpeza)</string>
     <string name="descricao_servico">O que foi feito</string>
     <string name="valor">Valor (R$)</string>
     <string name="valor_ajuda">Ex.: 150,00</string>
@@ -126,6 +145,47 @@
     <string name="nota_compartilhar_titulo">Enviar a nota por</string>
     <string name="nota_compartilhar_assunto">Nota fiscal de serviço nº %1$s</string>
     <string name="nota_compartilhar_texto">Segue a nota fiscal de serviço (NFS-e) nº %1$s.\nChave de acesso: %2$s</string>
+
+    <!-- pacote do mes -->
+    <string name="pacote_titulo">Enviar o mês ao contador</string>
+    <string name="pacote_mes_anterior">Mês anterior</string>
+    <string name="pacote_mes_seguinte">Mês seguinte</string>
+    <string name="pacote_enviar">Enviar as notas do mês (ZIP)</string>
+    <string name="pacote_assunto">Notas fiscais de serviço de %1$s</string>
+    <string name="pacote_texto">Segue o arquivo com as notas fiscais de serviço de %1$s (XML e lista).\n%2$s</string>
+
+    <!-- cancelar e substituir -->
+    <string name="nota_repetir">Nova nota com estes dados</string>
+    <string name="nota_cancelar">Cancelar a nota</string>
+    <string name="nota_substituir">Corrigir: emitir uma nota que substitui esta</string>
+    <string name="nota_conferir_cancelamento">Conferir o cancelamento</string>
+    <string name="nota_corrigir_dica">Errou algum dado? Corrigir emite uma nota nova, corrigida, no lugar desta (no MEI, o valor e o cliente não mudam: para isso, cancele e emita outra). Cancelar serve quando o serviço não vale mais.</string>
+    <string name="cancelar_titulo">Cancelar a NFS-e nº %1$s?</string>
+    <string name="cancelar_motivo">Motivo</string>
+    <string name="cancelar_justificativa">Justificativa</string>
+    <string name="justificativa_contador">%1$d caracteres (de %2$d a %3$d)</string>
+    <string name="cancelar_producao">Em produção o cancelamento tem efeito fiscal e não se desfaz.</string>
+    <string name="cancelar_confirmar">Cancelar a nota</string>
+    <string name="cancelar_voltar">Voltar</string>
+    <string name="cancelar_enviando">Enviando o cancelamento para a Receita…</string>
+    <string name="conferir_ainda_vale">A Receita não tem cancelamento desta nota: ela continua valendo.</string>
+    <string name="conferir_atualizada">A nota já saiu de valer na Receita: a lista foi atualizada.</string>
+    <string name="motivo_canc_1">Erro na emissão</string>
+    <string name="motivo_canc_2">Serviço não prestado</string>
+    <string name="motivo_canc_9">Outros</string>
+    <string name="substituindo_titulo">Substituindo a nota nº %1$s</string>
+    <string name="substituindo_texto">Confira e corrija os dados abaixo. Autorizada a nota nova, a de nº %1$s deixa de valer.</string>
+    <string name="substituir_motivo">Motivo da substituição</string>
+    <string name="substituir_texto">Explique a correção (opcional)</string>
+    <string name="substituir_mei_travado">MEI: na nota que substitui, o valor e o cliente não mudam (regra da Receita). Para mudar, cancele a nota e emita outra.</string>
+    <string name="substituir_emitir">Emitir a nota que substitui</string>
+    <string name="substituir_confirmar_texto">Emitir a nota nova, de R$ %1$s para %2$s, no lugar da nº %3$s?</string>
+    <string name="motivo_subst_01">Desenquadramento do Simples Nacional</string>
+    <string name="motivo_subst_02">Enquadramento no Simples Nacional</string>
+    <string name="motivo_subst_03">Inclusão retroativa de imunidade ou isenção</string>
+    <string name="motivo_subst_04">Exclusão retroativa de imunidade ou isenção</string>
+    <string name="motivo_subst_05">Rejeição da nota pelo tomador ou intermediário</string>
+    <string name="motivo_subst_99">Outros (correção de dados)</string>
 
     <!-- nota sem confirmacao -->
     <string name="pendente_inicio">Uma nota ficou sem confirmação da Receita. Abra Emitir nota e use Tentar de novo.</string>

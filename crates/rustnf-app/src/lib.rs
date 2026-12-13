@@ -43,6 +43,7 @@ pub mod emissao;
 pub mod erro;
 pub mod eventos;
 pub mod limites;
+pub mod mei;
 pub mod nfce;
 pub mod nfe;
 pub mod notas;

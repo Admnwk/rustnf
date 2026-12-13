@@ -80,4 +80,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // as ligacoes geradas pelo UniFFI chamam a biblioteca Rust pelo JNA
     implementation("net.java.dev.jna:jna:5.19.1@aar")
+    // testes de unidade na JVM (mascaras de digitacao): `gradlew testDebugUnitTest`
+    testImplementation("junit:junit:4.13.2")
 }
