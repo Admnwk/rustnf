@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.29.0 - 2026-12-12
+
+* **App Android: município pelo nome e código de serviço por palavra.** "Procurar o município pelo nome" (sem acento,
+  com a UF se quiser) e "Procurar o código pelo tipo de serviço" (Lista Nacional de Serviços); com o código completo, o
+  nome da cidade ou a descrição oficial aparece embaixo do campo. Biblioteca: `danfse::municipio::procurar` e
+  `nome_proprio`, `texto::sem_acento`.
+* **App Android: máscaras.** CNPJ, CPF, código do serviço (`14.01.01`) e valor (`1.234,50`) enquanto se digita; o
+  que vai para a nota continua só os dígitos.
+* **App Android: cancelar e corrigir a nota.** Em "Notas emitidas", "Cancelar a nota" (motivo e justificativa; sem
+  resposta da Sefin, "Conferir o cancelamento") e "Corrigir", que emite a nota substituta com os dados da antiga. A
+  substituta mantém a competência da original e, quando a original é de MEI, não muda o valor nem o cliente
+  identificado (regra E0061 da Sefin). Biblioteca: `nfse::MOTIVOS_SUBSTITUICAO`.
+* **App Android: limite do MEI.** Na tela inicial, o faturamento do ano (pela competência das notas que valem no
+  aparelho) contra o teto da LC 123/2006, art. 18-A, com os valores da LC 238/2026 para 2027 e 2028, e o aviso perto
+  do teto e acima dele. Aplicação: módulo `mei` e `Notas::faturamento_do_ano`.
+* **App Android: "Nova nota com estes dados" e "Enviar o mês ao contador"** (ZIP com os XML, os eventos e a lista).
+* **App Android: competência pelo dia da emissão.** A competência vinha do relógio do aparelho e a data de emissão,
+  do horário de Brasília: num fuso adiante, perto da meia-noite, a competência passava do dia da emissão e a nota era
+  recusada (E0015). Agora é o dia da própria emissão.
+
 ## 0.28.1 - 2026-12-12
 
 * **DANFSe Especial: informações complementares do item 3.4.1.** O Especial trazia também a obra, o código do evento,
