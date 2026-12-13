@@ -1035,11 +1035,14 @@ impl Motor {
         self.conferir_cancelamento_com(emissor.as_ref(), &config, &chave)
     }
 
-    /// O faturamento do ano corrente (relogio do aparelho) contra o teto do MEI, pela competencia das notas que
+    /// O faturamento do ano corrente (em Brasilia) contra o teto do MEI, pela competencia das notas que
     /// valem neste aparelho, no ambiente configurado. O que foi faturado sem nota ou por outro emissor nao entra.
     pub fn limite_mei(&self) -> Result<LimiteMei, ErroMotor> {
         use chrono::Datelike;
-        let ano = chrono::Local::now().year();
+        // o ano-calendario do Brasil, mesmo com o aparelho noutro fuso
+        let ano = chrono::Utc::now()
+            .with_timezone(&rustnf::nfse::base::brasilia())
+            .year();
         let config = self.config()?;
         let f = self
             .notas(&config)?
