@@ -197,4 +197,38 @@
     <string name="pendente_desistir_texto">A nota PODE ter sido emitida (DPS nº %1$s, série %2$s). A próxima nota usa esse mesmo número: se a anterior existir na Receita, é ela que volta, e o app avisa quando os dados dela não são os do formulário.</string>
     <string name="pendente_desistir_sim">Desistir</string>
     <string name="pendente_desistir_nao">Voltar</string>
+
+    <!-- notas de todo mes -->
+    <string name="mensais_titulo">Notas de todo mês</string>
+    <string name="mensais_nenhuma">Tem cliente que paga todo mês? Cadastre e receba o lembrete no dia.</string>
+    <string name="mensais_em_dia">%1$d de %2$d feitas neste mês</string>
+    <string name="mensais_faltam">Falta a nota deste mês: %1$s</string>
+    <string name="mensais_explica">O app avisa no dia de cada nota (no próximo dia útil, sem passar do mês). A nota nunca sai sozinha: o aviso abre o formulário preenchido para você conferir e emitir.</string>
+    <string name="mensais_sem_aviso">Os avisos do app estão desligados: sem eles, o lembrete não aparece. Veja as notas que faltam aqui e na tela inicial.</string>
+    <string name="mensais_permitir_aviso">Permitir os avisos</string>
+    <string name="mensal_nova">Nova nota mensal</string>
+    <string name="mensal_editar">Editar</string>
+    <string name="mensal_apagar">Apagar</string>
+    <string name="mensal_apagar_texto">Apagar a nota mensal de %1$s? As notas já emitidas continuam como estão.</string>
+    <string name="mensal_emitir">Emitir a nota deste mês</string>
+    <string name="mensal_ja_fiz">Já fiz a deste mês</string>
+    <string name="mensal_feita">Feita neste mês</string>
+    <string name="mensal_devida">Falta a nota deste mês</string>
+    <string name="mensal_lembrete">Lembrete em %1$s</string>
+    <string name="mensal_linha">%1$s · R$ %2$s · dia %3$d</string>
+    <string name="mensal_linha_sem_valor">%1$s · valor a confirmar · dia %2$d</string>
+    <string name="mensal_apelido">Nome da nota mensal</string>
+    <string name="mensal_apelido_ajuda">Para achar na lista (ex.: \"Ana corte\")</string>
+    <string name="mensal_valor_ajuda">Deixe vazio se o valor muda a cada mês: o app pergunta na hora</string>
+    <string name="mensal_dia">Dia do mês</string>
+    <string name="mensal_dia_ajuda">De 1 a 31. Em mês mais curto, vale o último dia</string>
+    <string name="mensal_emitindo">Nota de todo mês de %1$s (%2$s). Confira os dados e emita.</string>
+    <string name="mensal_emitindo_sem_valor">Nota de todo mês de %1$s (%2$s). Informe o valor deste mês, confira e emita.</string>
+    <string name="mensal_marcar_falhou">A nota saiu, mas o app não conseguiu marcar a nota mensal como feita (%1$s). Use \"Já fiz a deste mês\" em Notas de todo mês.</string>
+    <string name="nota_repetir_todo_mes">Repetir todo mês</string>
+    <string name="lembrete_canal">Notas de todo mês</string>
+    <string name="lembrete_canal_descricao">Avisa no dia da nota de cada cliente de todo mês</string>
+    <string name="lembrete_titulo">Nota do mês: %1$s</string>
+    <string name="lembrete_texto">%1$s · R$ %2$s. Toque para conferir e emitir.</string>
+    <string name="lembrete_texto_sem_valor">%1$s · informe o valor deste mês. Toque para emitir.</string>
 </resources>

@@ -215,6 +215,20 @@ impl<T: Item> Conjunto<T> {
         resolver_em(&self.ler()?, referencia).cloned()
     }
 
+    /// O cadastro de apelido (ou codigo) exato, sem diferenca de maiusculas e acentos; `None` se nao ha. Nunca acha
+    /// por aproximacao (para isso, [`Self::resolver`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] se o arquivo estiver ilegivel.
+    pub fn obter(&self, chave: &str) -> Result<Option<T>, Erro> {
+        let alvo = chave_normal(chave);
+        Ok(self
+            .ler()?
+            .into_iter()
+            .find(|i| chave_normal(i.chave()) == alvo))
+    }
+
     /// Cria ou troca um cadastro inteiro. Devolve o que ficou gravado (limpo).
     ///
     /// # Errors

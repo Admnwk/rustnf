@@ -444,7 +444,7 @@ impl Item for Cliente {
 }
 
 /// CPF (11) ou CNPJ (14), com o digito verificador.
-fn conferir_documento(documento: &str) -> Result<(), String> {
+pub(super) fn conferir_documento(documento: &str) -> Result<(), String> {
     let ok = match documento.len() {
         11 => cpf_valido(documento),
         14 => cnpj_valido(documento),

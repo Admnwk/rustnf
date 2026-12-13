@@ -246,7 +246,8 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 * ~~controle do limite do MEI~~ **feito**: na tela inicial, o faturamento do ano (pela competência das notas que valem
   neste aparelho) contra o teto da LC 123/2006, art. 18-A, com os valores da LC 238/2026 para 2027 e 2028, e o aviso
   perto do teto e acima dele (até 20% e mais de 20%);
-* ~~"Repetir esta nota"~~ **feito** ("Nova nota com estes dados"); falta o cliente de todo mês, com lembrete;
+* ~~"Repetir esta nota"~~ **feito** ("Nova nota com estes dados"); ~~o cliente de todo mês, com lembrete~~ **feito**
+  ("Notas de todo mês": o aviso no dia, no próximo dia útil sem sair do mês, abre a nota preenchida para revisar);
 * ~~o pacote do mês para o contador~~ **feito**: em Notas emitidas, escolher o mês e enviar o ZIP (XML, eventos e
   lista) pelo app que a pessoa quiser;
 * celular e computador com a mesma pasta de notas, sincronizada por uma pasta do próprio usuário (Drive, OneDrive), sem
