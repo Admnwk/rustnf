@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.31.0 - 2026-12-13
+
+* **NF-e: inscrição estadual conferida pela UF.** A montagem confere o tamanho, a composição e o dígito verificador da
+  IE do emitente (rejeição 209), do destinatário (210), do substituto tributário (211), do transportador (544) e dos
+  locais de retirada e de entrega (971), pela regra de cada UF; antes só o tamanho era conferido e a SEFAZ recusava a
+  nota. Zeros à esquerda não contam (MOC 7.00, nota (*2)); `ISENTO` passa. Biblioteca: módulo `ie` (`validar`,
+  `valida`, `ErroIe`), pelos roteiros das 27 UF publicados no SINTEGRA, com a regra mais nova de Goiás e a IE de 9
+  dígitos do Tocantins.
+* **Janela: aviso da inscrição estadual.** Na seção NF-e das Configurações e no cadastro de cliente, a IE que não
+  confere com a regra da UF ganha um aviso embaixo do campo, sem impedir salvar.
+
 ## 0.30.0 - 2026-12-13
 
 * **App Android: notas de todo mês, com lembrete.** O cliente que paga todo mês fica numa nota mensal (cliente,
