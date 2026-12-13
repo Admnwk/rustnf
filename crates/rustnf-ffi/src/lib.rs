@@ -602,7 +602,11 @@ impl Motor {
         let mut congelado = montar_pedido(pedido);
         congelado["serie"] = Value::from(serie);
         congelado["numero"] = Value::from(numero);
-        congelado["emissao"] = Value::from(agora_com_folga(config.sefin.folga_relogio_s));
+        let emissao = agora_com_folga(config.sefin.folga_relogio_s);
+        // a competencia e' o dia do dhEmi (Brasilia), nao o do relogio do aparelho: noutro fuso, perto da meia-noite,
+        // o dia local passaria do da emissao e a Sefin recusaria (E0015)
+        congelado["competencia"] = Value::from(emissao.chars().take(10).collect::<String>());
+        congelado["emissao"] = Value::from(emissao);
         if let Some(s) = substituicao {
             congelado["substituicao"] = s;
         }
@@ -1392,9 +1396,7 @@ fn apelido_livre(texto: &str, distintivo: &str, existentes: &[String]) -> String
 }
 
 fn montar_pedido(p: &PedidoServico) -> Value {
-    let hoje = chrono::Local::now().format("%Y-%m-%d").to_string();
     let mut pedido = serde_json::json!({
-        "competencia": hoje,
         "servico": {
             "ctribnac": p.codigo_servico.trim(),
             "descricao": p.descricao.trim(),
@@ -2031,6 +2033,17 @@ mod testes {
         );
         assert_eq!(competencias[2], competencias[1]);
         assert_eq!(situacao(&motor, &nova.chave), "autorizada");
+    }
+
+    #[test]
+    fn competencia_e_o_dia_da_emissao_em_brasilia_nao_o_do_relogio_local() {
+        let (_p, motor, config) = com_empresa("competencia");
+        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
+        motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let (_, _, emissao, competencia) = falso.recebidas.lock().unwrap()[0].clone();
+        let emissao = emissao.unwrap();
+        assert!(emissao.ends_with("-03:00"), "{emissao}");
+        assert_eq!(competencia.as_deref(), Some(&emissao[..10]));
     }
 
     #[test]
