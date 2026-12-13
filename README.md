@@ -24,7 +24,14 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.30, da 0.29 e da 0.28
+## Novidades da 0.31, da 0.30 e da 0.29
+
+* **0.31.0: a NF-e e a NFC-e conferem a inscrição estadual pela UF.** Antes só o tamanho da IE era conferido e a nota
+  com dígito errado ia à SEFAZ e voltava recusada. Agora a recusa sai antes do envio, com o campo e o código: emitente
+  (209), destinatário (210), substituto tributário (211), transportador (544), retirada e entrega (971), pela regra de
+  cada UF (roteiros publicados no SINTEGRA, com a regra mais nova de Goiás e a IE de 9 dígitos do Tocantins). No
+  programa para Windows, a IE que não confere ganha um aviso nas Configurações e no cadastro de cliente, sem impedir
+  salvar. Na biblioteca, o módulo `ie`.
 
 * **0.30.0: o app Android lembra a nota do cliente de todo mês.** "Notas de todo mês", na tela inicial, guarda o
   cliente, o serviço, o valor (ou "valor a confirmar") e o dia. O aviso chega no dia, ou no próximo dia útil sem passar
@@ -39,18 +46,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   valores da LC 238/2026 para 2027 e 2028). E a competência passa a ser o dia da emissão, mesmo com o aparelho noutro
   fuso. A linha de comando, a API, o MCP e o programa para Windows não mudam no uso.
 
-* **0.28.1: informações complementares do DANFSe Especial.** O DANFSe Especial passa a listar só os campos do item
-  3.4.1 da NT 008 v1.03 (Inf. Cont., NFS-e Subst., Doc. Ref., Doc. Tec., Núm. Ped. e Item Ped.); obra, evento e a
-  informação da administração municipal ficam no DANFSe Padrão. E o código 09 da atividade do Simples sai com o texto
-  do Anexo VI. A emissão não muda.
-
-* **0.28.0: DANFSe v2.1 e DANFSe Especial v1.0 (NT 008 v1.03).** O DANFSe Padrão segue o Anexo I da v1.03: regime
-  de apuração do Simples para IBS/CBS, código da atividade do Simples, o bloco SIMPLES NACIONAL (só para optante e só
-  com dado na nota) e os rótulos novos dos ajustes da base. As notas dos novos fatos geradores (99.02 a 99.05) saem no
-  DANFSe Especial do Anexo II, com imóveis, bens móveis e condomínios. E a nota no leiaute nt009 com destinatário deixa
-  de sair com o destinatário "não identificado". A emissão não muda.
-
-Das versões de dezembro: a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
