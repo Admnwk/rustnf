@@ -26,6 +26,10 @@ substitui (com o motivo da substituicao; autorizada a nova, a antiga deixa de va
 e a justificativa. Sem resposta da Receita ao cancelamento, "Conferir o cancelamento" pergunta a ela antes de pedir de
 novo. "Nova nota com estes dados" comeca uma nota nova igual a qualquer outra da lista.
 
+A nota que substitui mantem a data de competencia da original. Quando a original e' de MEI, a Sefin tambem nao deixa
+mudar o valor do servico nem o cliente identificado (regra E0061): o app trava esses dois campos e diz que, para
+corrigi-los, o caminho e' cancelar a nota e emitir outra.
+
 Para o MEI, a tela inicial mostra o faturamento do ano contra o teto (LC 123/2006, art. 18-A; R$ 81 mil em 2026,
 R$ 110 mil em 2027 e R$ 140 mil de 2028 em diante pela LC 238/2026), pela competencia das notas que valem neste
 aparelho, com aviso perto do teto e acima dele. O que foi faturado sem nota ou por outro emissor nao entra na soma.

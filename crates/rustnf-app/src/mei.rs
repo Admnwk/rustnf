@@ -100,8 +100,10 @@ pub struct Faturamento {
     pub por_emissao: usize,
 }
 
-/// `1234.5` -> 123450. Valor que nao se le vale zero.
-fn centavos(valor: &str) -> i64 {
+/// `1234.5` -> 123450, para comparar valores escritos de jeitos diferentes (`10`, `10.0`, `10.00`). Valor que nao se
+/// le vale zero.
+#[must_use]
+pub fn centavos_do_texto(valor: &str) -> i64 {
     let v = valor.trim();
     let (inteiro, fracao) = v.split_once('.').unwrap_or((v, ""));
     if inteiro.is_empty() || !inteiro.bytes().all(|b| b.is_ascii_digit()) || fracao.len() > 2 {
@@ -143,7 +145,7 @@ impl Notas {
             else {
                 continue;
             };
-            let v = centavos(&r.valor_servico);
+            let v = centavos_do_texto(&r.valor_servico);
             f.total += v;
             f.por_mes[m - 1] += v;
             f.notas += 1;
@@ -198,13 +200,13 @@ mod testes {
     }
 
     #[test]
-    fn centavos_do_valor_do_indice() {
-        assert_eq!(centavos("1234.5"), 123_450);
-        assert_eq!(centavos("10"), 1_000);
-        assert_eq!(centavos("0.99"), 99);
-        assert_eq!(centavos(" 7.05 "), 705);
-        assert_eq!(centavos("abc"), 0);
-        assert_eq!(centavos("1.234"), 0);
-        assert_eq!(centavos(""), 0);
+    fn centavos_do_valor_escrito() {
+        assert_eq!(centavos_do_texto("1234.5"), 123_450);
+        assert_eq!(centavos_do_texto("10"), 1_000);
+        assert_eq!(centavos_do_texto("0.99"), 99);
+        assert_eq!(centavos_do_texto(" 7.05 "), 705);
+        assert_eq!(centavos_do_texto("abc"), 0);
+        assert_eq!(centavos_do_texto("1.234"), 0);
+        assert_eq!(centavos_do_texto(""), 0);
     }
 }

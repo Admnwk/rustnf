@@ -583,16 +583,18 @@ impl Motor {
         config: &Config,
         pedido: &PedidoServico,
     ) -> Result<Emissao, ErroMotor> {
-        self.emitir_substituindo(emissor, config, pedido, None)
+        self.emitir_substituindo(emissor, config, pedido, None, None)
     }
 
-    /// Como [`Self::emitir_com`]; com `substituicao`, a DPS leva o grupo `subst` e substitui a nota dele.
+    /// Como [`Self::emitir_com`]; com `substituicao`, a DPS leva o grupo `subst` e substitui a nota dele, com a
+    /// `competencia` da nota substituida (a Sefin nao deixa muda-la: E0061).
     fn emitir_substituindo(
         &self,
         emissor: &dyn Emissor,
         config: &Config,
         pedido: &PedidoServico,
         substituicao: Option<Value>,
+        competencia: Option<String>,
     ) -> Result<Emissao, ErroMotor> {
         let notas = self.notas(config)?;
         let serie = serie_ou_padrao(&config.emitente.serie);
@@ -603,6 +605,9 @@ impl Motor {
         congelado["emissao"] = Value::from(agora_com_folga(config.sefin.folga_relogio_s));
         if let Some(s) = substituicao {
             congelado["substituicao"] = s;
+        }
+        if let Some(c) = competencia.filter(|c| !c.trim().is_empty()) {
+            congelado["competencia"] = Value::from(c.trim().chars().take(10).collect::<String>());
         }
         self.enviar(emissor, config, &notas, congelado, pedido)
     }
@@ -634,14 +639,42 @@ impl Motor {
         pedido: &PedidoServico,
     ) -> Result<Emissao, ErroMotor> {
         self.recusar_se_pendente(config)?;
-        self.nota_que_vale(&self.notas(config)?, chave)?;
+        let notas = self.notas(config)?;
+        self.nota_que_vale(&notas, chave)?;
+        let original = rustnf::nfse::leitura::ler_nfse(&notas.ler_xml(chave).map_err(falha)?)
+            .map_err(falha)?;
+        // E0061 da Sefin: nota original de MEI nao muda o valor nem o tomador identificado na substituta
+        if config.emitente.op_simples == 2 {
+            let doc = |s: &str| -> String {
+                s.chars()
+                    .filter(char::is_ascii_alphanumeric)
+                    .collect::<String>()
+                    .to_uppercase()
+            };
+            let mesmo_valor = rustnf_app::mei::centavos_do_texto(&original.valor_servico)
+                == rustnf_app::mei::centavos_do_texto(&pedido.valor.replace(',', "."));
+            let mesmo_tomador = doc(&original.tomador_documento).is_empty()
+                || doc(&original.tomador_documento) == doc(&pedido.tomador_documento);
+            if !mesmo_valor || !mesmo_tomador {
+                return Err(falha(
+                    "MEI: a nota que substitui nao pode mudar o valor do servico nem o cliente identificado \
+                     (regra E0061 da Sefin). Para corrigir o valor ou o cliente, cancele esta nota e emita outra.",
+                ));
+            }
+        }
         let texto = justificativa_normal(texto);
         let substituicao = serde_json::json!({
             "chave": chave,
             "motivo": motivo.trim(),
             "texto": texto,
         });
-        self.emitir_substituindo(emissor, config, pedido, Some(substituicao))
+        self.emitir_substituindo(
+            emissor,
+            config,
+            pedido,
+            Some(substituicao),
+            Some(original.competencia),
+        )
     }
 
     fn cancelar_com(
@@ -1657,7 +1690,10 @@ mod testes {
             2,
         )
         .unwrap();
-        NFSE_BASE.replace("14001591299999999999999000000000000022097579757684", &chave)
+        // o tomador do exemplo tem CNPJ de digito errado: a substituta o repete e a montagem o recusaria (vai o CPF ficticio)
+        NFSE_BASE
+            .replace("14001591299999999999999000000000000022097579757684", &chave)
+            .replace("<CNPJ>33444555000172</CNPJ>", "<CPF>52998224725</CPF>")
     }
 
     /// O que o emissor falso recebeu de cada DPS: serie, numero, `dhEmi` e competencia.
@@ -1934,10 +1970,33 @@ mod testes {
             !p.codigo_servico.is_empty() && !p.valor.contains('.'),
             "{p:?}"
         );
+        // MEI (E0061): valor ou cliente diferente da original e' recusado ANTES de ir a Sefin (a fila nao anda)
+        for errado in [
+            PedidoServico {
+                valor: "999,99".into(),
+                ..p.clone()
+            },
+            PedidoServico {
+                tomador_documento: "11222333000181".into(),
+                ..p.clone()
+            },
+        ] {
+            let e = motor
+                .substituir_com(&falso, &config, &antiga.chave, "99", "", &errado)
+                .unwrap_err();
+            assert!(e.to_string().contains("E0061"), "{e}");
+        }
+        assert_eq!(falso.substituidas.lock().unwrap().len(), 1);
+        assert!(cpf_valido(p.tomador_documento.clone()), "{p:?}");
+        // a descricao corrigida passa; a competencia e' a da original, nao a de hoje
         let pedido = PedidoServico {
-            valor: "12,00".into(),
-            ..servico()
+            descricao: "Revisao corrigida".into(),
+            ..p.clone()
         };
+        let original = rustnf::nfse::leitura::ler_nfse(
+            &std::fs::read_to_string(motor.xml_da_nota(antiga.chave.clone()).unwrap()).unwrap(),
+        )
+        .unwrap();
         // sem resposta: fica pendente COM a substituicao, e o reenvio a leva de novo
         let e = motor
             .substituir_com(
@@ -1959,6 +2018,18 @@ mod testes {
             ["".to_string(), antiga.chave.clone(), antiga.chave.clone()]
         );
         assert_eq!(situacao(&motor, &antiga.chave), "substituida");
+        let competencias: Vec<Option<String>> = falso
+            .recebidas
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|r| r.3.clone())
+            .collect();
+        assert_eq!(
+            competencias[1].as_deref(),
+            Some(&original.competencia[..10])
+        );
+        assert_eq!(competencias[2], competencias[1]);
         assert_eq!(situacao(&motor, &nova.chave), "autorizada");
     }
 

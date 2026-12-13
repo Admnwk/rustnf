@@ -649,6 +649,7 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
     // a nota que esta emissao substitui; sai depois que a substituta e' autorizada
     var substituta by remember { mutableStateOf(base.takeIf { substituir }) }
     var motivoSubst by remember { mutableStateOf("99") }
+    val mei = remember { runCatching { motor.empresa().opSimples.toInt() == 2 }.getOrDefault(false) }
     var textoSubst by remember { mutableStateOf("") }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val temClientes = remember(versaoSalvos) { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
@@ -767,15 +768,21 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
         else -> false
     }
     Text(stringResource(R.string.tomador), style = MaterialTheme.typography.titleSmall)
-    if (temClientes && livre) {
+    // MEI (regra E0061 da Sefin): a substituta nao muda o valor nem o cliente identificado
+    val travadoMei = mei && substituta != null
+    if (temClientes && livre && !travadoMei) {
         OutlinedButton(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.escolher_cliente))
         }
     }
     Campo(
         documento, { documento = Mascaras.limparDocumento(it) }, stringResource(R.string.cpf_cnpj),
-        stringResource(if (!docOk) R.string.documento_invalido else R.string.documento_ajuda),
-        erro = !docOk, habilitado = livre, mascara = Mascara.DOCUMENTO,
+        when {
+            travadoMei -> stringResource(R.string.substituir_mei_travado)
+            !docOk -> stringResource(R.string.documento_invalido)
+            else -> stringResource(R.string.documento_ajuda)
+        },
+        erro = !docOk, habilitado = livre && !travadoMei, mascara = Mascara.DOCUMENTO,
     )
     Campo(nome, { nome = it.take(150) }, stringResource(R.string.nome_cliente), habilitado = livre)
     Text(stringResource(R.string.servico), style = MaterialTheme.typography.titleSmall)
@@ -804,7 +811,8 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
     Campo(descricao, { descricao = it.take(2000) }, stringResource(R.string.descricao_servico), habilitado = livre)
     Campo(
         valor, { valor = Mascaras.limparValor(it) }, stringResource(R.string.valor),
-        stringResource(R.string.valor_ajuda), habilitado = livre, mascara = Mascara.VALOR,
+        stringResource(if (travadoMei) R.string.substituir_mei_travado else R.string.valor_ajuda),
+        habilitado = livre && !travadoMei, mascara = Mascara.VALOR,
         teclado = KeyboardType.Decimal,
     )
     Row(

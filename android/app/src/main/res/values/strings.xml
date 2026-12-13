@@ -159,7 +159,7 @@
     <string name="nota_cancelar">Cancelar a nota</string>
     <string name="nota_substituir">Corrigir: emitir uma nota que substitui esta</string>
     <string name="nota_conferir_cancelamento">Conferir o cancelamento</string>
-    <string name="nota_corrigir_dica">Errou algum dado? Substituir emite uma nota nova, corrigida, no lugar desta. Cancelar só serve quando o serviço não vale mais.</string>
+    <string name="nota_corrigir_dica">Errou algum dado? Corrigir emite uma nota nova, corrigida, no lugar desta (no MEI, o valor e o cliente não mudam: para isso, cancele e emita outra). Cancelar serve quando o serviço não vale mais.</string>
     <string name="cancelar_titulo">Cancelar a NFS-e nº %1$s?</string>
     <string name="cancelar_motivo">Motivo</string>
     <string name="cancelar_justificativa">Justificativa</string>
@@ -177,6 +177,7 @@
     <string name="substituindo_texto">Confira e corrija os dados abaixo. Autorizada a nota nova, a de nº %1$s deixa de valer.</string>
     <string name="substituir_motivo">Motivo da substituição</string>
     <string name="substituir_texto">Explique a correção (opcional)</string>
+    <string name="substituir_mei_travado">MEI: na nota que substitui, o valor e o cliente não mudam (regra da Receita). Para mudar, cancele a nota e emita outra.</string>
     <string name="substituir_emitir">Emitir a nota que substitui</string>
     <string name="substituir_confirmar_texto">Emitir a nota nova, de R$ %1$s para %2$s, no lugar da nº %3$s?</string>
     <string name="motivo_subst_01">Desenquadramento do Simples Nacional</string>
