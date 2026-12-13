@@ -5,6 +5,7 @@
 package io.github.admnwk.rustnf
 
 import android.graphics.Color as CorAndroid
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -61,6 +62,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +88,7 @@ import uniffi.rustnf_ffi.ErroMotor
 import uniffi.rustnf_ffi.LimiteMei
 import uniffi.rustnf_ffi.Motor
 import uniffi.rustnf_ffi.NotaEmitida
+import uniffi.rustnf_ffi.NotaMensal
 import uniffi.rustnf_ffi.PedidoServico
 import uniffi.rustnf_ffi.ResumoCertificado
 import uniffi.rustnf_ffi.Motivo
@@ -102,17 +105,27 @@ import uniffi.rustnf_ffi.procurarMunicipios
 import uniffi.rustnf_ffi.versao
 
 class MainActivity : ComponentActivity() {
+    // o apelido da nota mensal cujo aviso foi tocado: a tela Emitir abre com ela
+    private val avisoTocado = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // a barra de cima e' sempre escura (azul-petroleo): icones claros na barra de status nos dois temas
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(CorAndroid.TRANSPARENT))
         val motor = Motor.novo(filesDir.absolutePath)
         val senhas = Senhas(applicationContext)
+        Lembrete.agendar(applicationContext)
+        if (savedInstanceState == null) avisoTocado.value = intent?.getStringExtra(Lembrete.EXTRA_MENSAL)
         setContent {
             TemaRustnf {
-                App(motor, senhas)
+                App(motor, senhas, avisoTocado)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(Lembrete.EXTRA_MENSAL)?.let { avisoTocado.value = it }
     }
 }
 
@@ -122,24 +135,47 @@ private enum class Tela(@get:StringRes val titulo: Int) {
     CERTIFICADO(R.string.passo2_titulo),
     EMITIR(R.string.passo3_titulo),
     NOTAS(R.string.notas_titulo),
+    MENSAIS(R.string.mensais_titulo),
 }
 
 /** A mensagem de uma falha do motor, ou o texto generico para o que nao veio dele. */
-private fun mensagem(e: Throwable, generico: String): String = when (e) {
+internal fun mensagem(e: Throwable, generico: String): String = when (e) {
     is ErroMotor.Falha -> e.mensagem
     else -> generico
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun App(motor: Motor, senhas: Senhas) {
+private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>) {
+    val contexto = LocalContext.current
     var tela by remember { mutableStateOf(Tela.INICIO) }
     // muda a cada gravacao para a tela inicial reler o estado
     var versaoEstado by remember { mutableIntStateOf(0) }
     // a nota cujos dados a tela Emitir usa (vinda de Notas emitidas) e se a nota nova a substitui ou so' a repete
     var base by remember { mutableStateOf<NotaEmitida?>(null) }
     var substituir by remember { mutableStateOf(false) }
-    val voltar = { versaoEstado++; base = null; tela = Tela.INICIO }
+    // a nota de todo mes que a tela Emitir preenche, e os dados de uma nota emitida para comecar uma nota mensal
+    var mensal by remember { mutableStateOf<NotaMensal?>(null) }
+    var semente by remember { mutableStateOf<PedidoServico?>(null) }
+    val voltar = { versaoEstado++; base = null; mensal = null; semente = null; tela = Tela.INICIO }
+    // o aviso tocado abre a tela Emitir com a nota mensal dele
+    androidx.compose.runtime.LaunchedEffect(avisoTocado.value) {
+        val apelido = avisoTocado.value ?: return@LaunchedEffect
+        // zerar o aviso so' no fim: a troca da chave reinicia este efeito e cancelaria a busca abaixo
+        Lembrete.tirar(contexto, apelido)
+        val achada = withContext(Dispatchers.IO) {
+            runCatching { motor.mensais() }.getOrDefault(emptyList()).firstOrNull { it.apelido == apelido }
+        }
+        if (achada != null) {
+            base = null
+            substituir = false
+            mensal = achada
+            tela = Tela.EMITIR
+        } else {
+            tela = Tela.MENSAIS
+        }
+        avisoTocado.value = null
+    }
     BackHandler(enabled = tela != Tela.INICIO) { voltar() }
     val cores = MaterialTheme.colorScheme
     val escuro = isSystemInDarkTheme()
@@ -177,8 +213,20 @@ private fun App(motor: Motor, senhas: Senhas) {
                 Tela.INICIO -> Inicio(motor, senhas, versaoEstado) { tela = it }
                 Tela.EMPRESA -> TelaEmpresa(motor, voltar)
                 Tela.CERTIFICADO -> TelaCertificado(motor, senhas)
-                Tela.EMITIR -> TelaEmitir(motor, senhas, base, substituir)
-                Tela.NOTAS -> TelaNotas(motor, senhas) { n, trocar -> base = n; substituir = trocar; tela = Tela.EMITIR }
+                Tela.EMITIR -> TelaEmitir(motor, senhas, base, substituir, mensal)
+                Tela.NOTAS -> TelaNotas(
+                    motor, senhas,
+                    repetirTodoMes = { n ->
+                        semente = runCatching { motor.pedidoDaNota(n.chave) }.getOrNull()
+                        tela = Tela.MENSAIS
+                    },
+                ) { n, trocar -> base = n; substituir = trocar; mensal = null; tela = Tela.EMITIR }
+                Tela.MENSAIS -> TelaMensais(motor, semente) { m ->
+                    base = null
+                    substituir = false
+                    mensal = m
+                    tela = Tela.EMITIR
+                }
             }
         }
     }
@@ -307,6 +355,7 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
             }
         }
+        CartaoMensais(motor, versaoEstado) { ir(Tela.MENSAIS) }
     }
     Text(
         stringResource(R.string.versao, versao()),
@@ -352,7 +401,7 @@ private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
 }
 
 @Composable
-private fun Aviso(texto: String, erro: Boolean) {
+internal fun Aviso(texto: String, erro: Boolean) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (erro) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
@@ -364,7 +413,7 @@ private fun Aviso(texto: String, erro: Boolean) {
 }
 
 @Composable
-private fun Campo(
+internal fun Campo(
     valor: String,
     mudar: (String) -> Unit,
     rotulo: String,
@@ -625,8 +674,17 @@ private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertifi
 private data class Desfecho(val texto: String, val ok: Boolean, val chave: String = "", val numero: String = "")
 
 @Composable
-/** `base`: a nota cujos dados preenchem o formulario; com `substituir`, a nota nova a substitui. */
-private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, substituir: Boolean = false) {
+/**
+ * `base`: a nota cujos dados preenchem o formulario; com `substituir`, a nota nova a substitui. `mensal`: a nota de
+ * todo mes que preenche o formulario; autorizada a nota, ela fica feita no mes.
+ */
+private fun TelaEmitir(
+    motor: Motor,
+    senhas: Senhas,
+    base: NotaEmitida? = null,
+    substituir: Boolean = false,
+    mensal: NotaMensal? = null,
+) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     var documento by remember { mutableStateOf("") }
@@ -666,10 +724,20 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
             valor = Mascaras.limparValor(p.valor)
         }
     }
-    // a nota nova comeca com os dados da nota base (sem pendente: a pendente manda no formulario)
+    // a nota de todo mes ainda nao feita; sai depois da nota autorizada
+    var daMensal by remember { mutableStateOf(mensal) }
+    // a nota nova comeca com os dados da nota mensal ou da nota base (sem pendente: a pendente manda no formulario)
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        val sub = base ?: return@LaunchedEffect
         if (pendente != null) return@LaunchedEffect
+        mensal?.let { m ->
+            documento = m.tomadorDocumento
+            nome = m.tomadorNome
+            codigo = m.codigoServico
+            descricao = m.descricao
+            valor = Mascaras.limparValor(m.valor)
+            return@LaunchedEffect
+        }
+        val sub = base ?: return@LaunchedEffect
         withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(sub.chave) } }.onSuccess { p ->
             documento = p.tomadorDocumento
             nome = p.tomadorNome
@@ -698,6 +766,12 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
             } else {
                 null
             }
+            // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe)
+            val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
+                withContext(Dispatchers.IO) { runCatching { motor.marcarMensalFeita(m.apelido) } }
+                    .onSuccess { Lembrete.tirar(contexto, m.apelido); daMensal = null }
+                    .exceptionOrNull()?.let { mensagem(it, generico) }
+            }
             resultado = r.fold(
                 { e ->
                     Desfecho(
@@ -711,6 +785,7 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
                                 avisoSalvar.isEmpty() -> append("\n\n" + contexto.getString(R.string.salvos_ok))
                                 else -> append("\n\n" + contexto.getString(R.string.salvos_falha, avisoSalvar))
                             }
+                            avisoMensal?.let { append("\n\n" + contexto.getString(R.string.mensal_marcar_falhou, it)) }
                         },
                         true, e.chave, e.numero,
                     )
@@ -726,6 +801,16 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
     }
 
     Aviso(stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste), producao)
+    daMensal?.takeIf { pendente == null }?.let { m ->
+        Aviso(
+            if (m.valor.isEmpty()) {
+                stringResource(R.string.mensal_emitindo_sem_valor, m.tomadorNome.ifBlank { m.apelido }, mesParaTela(m.mes))
+            } else {
+                stringResource(R.string.mensal_emitindo, m.tomadorNome.ifBlank { m.apelido }, mesParaTela(m.mes))
+            },
+            false,
+        )
+    }
     substituta?.takeIf { pendente == null }?.let { sub ->
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
@@ -959,7 +1044,12 @@ private fun TelaEmitir(motor: Motor, senhas: Senhas, base: NotaEmitida? = null, 
  * corrigir (emitir a substituta, pela tela Emitir) ou cancelar.
  */
 @Composable
-private fun TelaNotas(motor: Motor, senhas: Senhas, usarDados: (NotaEmitida, substituir: Boolean) -> Unit) {
+private fun TelaNotas(
+    motor: Motor,
+    senhas: Senhas,
+    repetirTodoMes: (NotaEmitida) -> Unit,
+    usarDados: (NotaEmitida, substituir: Boolean) -> Unit,
+) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     var notas by remember { mutableStateOf<List<NotaEmitida>?>(null) }
@@ -1064,6 +1154,10 @@ private fun TelaNotas(motor: Motor, senhas: Senhas, usarDados: (NotaEmitida, sub
                         onClick = { aberta = null; usarDados(n, false) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.nota_repetir)) }
+                    OutlinedButton(
+                        onClick = { aberta = null; repetirTodoMes(n) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(stringResource(R.string.nota_repetir_todo_mes)) }
                     if (n.situacao == "autorizada") {
                         Text(
                             stringResource(R.string.nota_corrigir_dica),
@@ -1339,7 +1433,7 @@ private fun AcoesDaNota(motor: Motor, chave: String, numero: String) {
 }
 
 /** `AAAA-MM-DD` -> `DD/MM/AAAA`; outro formato volta como veio. */
-private fun dataParaTela(d: String): String =
+internal fun dataParaTela(d: String): String =
     if (d.length == 10 && d[4] == '-' && d[7] == '-') "${d.substring(8)}/${d.substring(5, 7)}/${d.substring(0, 4)}" else d
 
 /** O nome do cliente da nota, ou o documento mascarado, ou "cliente nao identificado". */
@@ -1366,7 +1460,7 @@ private fun salvarDoPedido(motor: Motor, p: PedidoServico, generico: String): St
 }
 
 /** CPF com o meio a mostra (LGPD); CNPJ inteiro, com pontuacao. */
-private fun documentoParaTela(d: String): String = when (d.length) {
+internal fun documentoParaTela(d: String): String = when (d.length) {
     11 -> "***.${d.substring(3, 6)}.${d.substring(6, 9)}-**"
     14 -> "${d.substring(0, 2)}.${d.substring(2, 5)}.${d.substring(5, 8)}/${d.substring(8, 12)}-${d.substring(12)}"
     else -> d
@@ -1377,7 +1471,7 @@ private fun documentoParaTela(d: String): String = when (d.length) {
  * `dica` (tabelas, que so' mostram o que se procura), a dica aparece enquanto a busca esta vazia.
  */
 @Composable
-private fun <T> EscolherSalvo(
+internal fun <T> EscolherSalvo(
     titulo: String,
     buscar: (String) -> List<T>,
     chave: (T) -> String,

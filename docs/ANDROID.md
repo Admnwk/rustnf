@@ -34,6 +34,17 @@ Para o MEI, a tela inicial mostra o faturamento do ano contra o teto (LC 123/200
 R$ 110 mil em 2027 e R$ 140 mil de 2028 em diante pela LC 238/2026), pela competencia das notas que valem neste
 aparelho, com aviso perto do teto e acima dele. O que foi faturado sem nota ou por outro emissor nao entra na soma.
 
+"Notas de todo mes", na tela inicial, guarda o servico que se presta todo mes ao mesmo cliente: o cliente, o codigo,
+a descricao, o valor (vazio = "valor a confirmar", perguntado na hora) e o dia do mes. O app avisa no dia: no proximo
+dia util se o dia cair em sabado, domingo ou feriado nacional, sem passar do mes (dia 31 num sabado avisa na sexta 30);
+no mes mais curto, o dia 29 a 31 vale o ultimo dia. Tocar no aviso abre Emitir preenchido: a nota nunca sai sozinha.
+A nota do mes conta como feita quando sai por ali, quando a pessoa toca "Ja fiz a deste mes" ou quando a lista do
+aparelho tem uma nota que vale, com a competencia do mes, para o mesmo CPF ou CNPJ (so' se esse cliente tiver uma nota
+mensal so'). "Repetir todo mes", numa nota emitida, comeca a nota mensal com os dados dela. O aviso vem de um alarme do
+sistema entre 9h e 12h, reagendado a cada dia e depois de reiniciar o aparelho; no Android 13 ou mais novo o app pede a
+permissao de avisar ao salvar a primeira nota mensal (sem ela, as que faltam aparecem na tela inicial). Feriado
+estadual e municipal nao entram.
+
 "Enviar o mes ao contador", em "Notas emitidas", monta um ZIP com os XML, os eventos e a lista das notas do mes (pela
 competencia) e o entrega ao app que a pessoa escolher.
 

@@ -1,0 +1,137 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+package io.github.admnwk.rustnf
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import java.util.Calendar
+import uniffi.rustnf_ffi.Motor
+
+/**
+ * O lembrete da nota de todo mes: um alarme do sistema por dia (por volta das 9h, sem hora exata: o Android junta os
+ * alarmes para poupar bateria) olha as notas mensais e avisa as que ja passaram do dia e nao foram feitas. Tocar no
+ * aviso abre a nota preenchida; o app nunca emite sozinho.
+ */
+object Lembrete {
+    const val CANAL = "notas_mensais"
+    const val EXTRA_MENSAL = "io.github.admnwk.rustnf.MENSAL"
+    private const val ACAO = "io.github.admnwk.rustnf.LEMBRETE"
+    private const val HORA = 9
+
+    /**
+     * Agenda (ou reagenda) o alarme do proximo dia: entre 9h e 12h, quando o sistema achar melhor (o alarme diario
+     * repetido ganha uma janela de 18 horas e podia avisar de madrugada). Um alarme por vez: o disparo agenda o
+     * seguinte. Chamado ao abrir o app, ao salvar uma nota mensal, depois do boot e a cada disparo.
+     */
+    fun agendar(contexto: Context) {
+        val alarmes = contexto.getSystemService(AlarmManager::class.java) ?: return
+        val proximo = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, HORA)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_MONTH, 1)
+        }
+        alarmes.setWindow(AlarmManager.RTC_WAKEUP, proximo.timeInMillis, JANELA_MS, disparo(contexto))
+    }
+
+    private const val JANELA_MS = 3L * 60 * 60 * 1000
+
+    private fun disparo(contexto: Context): PendingIntent = PendingIntent.getBroadcast(
+        contexto,
+        0,
+        Intent(contexto, LembreteReceiver::class.java).setAction(ACAO),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    /** O aparelho deixa o app avisar? (Android 13+ pede a permissao; antes, o usuario pode desligar nas configuracoes.) */
+    fun podeAvisar(contexto: Context): Boolean =
+        (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(contexto, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED) &&
+            NotificationManagerCompat.from(contexto).areNotificationsEnabled()
+
+    private fun criarCanal(contexto: Context) {
+        val canal = NotificationChannel(
+            CANAL,
+            contexto.getString(R.string.lembrete_canal),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply { description = contexto.getString(R.string.lembrete_canal_descricao) }
+        contexto.getSystemService(NotificationManager::class.java)?.createNotificationChannel(canal)
+    }
+
+    /** Olha as notas mensais e avisa as devidas: um aviso por nota, trocado a cada dia (o mesmo id). */
+    fun conferir(contexto: Context) {
+        if (!podeAvisar(contexto)) return
+        val devidas = runCatching { Motor.novo(contexto.filesDir.absolutePath).mensais() }
+            .getOrDefault(emptyList())
+            .filter { it.devida }
+        if (devidas.isEmpty()) return
+        criarCanal(contexto)
+        val gestor = NotificationManagerCompat.from(contexto)
+        for (m in devidas) {
+            val abrir = PendingIntent.getActivity(
+                contexto,
+                m.apelido.hashCode(),
+                Intent(contexto, MainActivity::class.java)
+                    .putExtra(EXTRA_MENSAL, m.apelido)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val quem = m.tomadorNome.ifBlank { m.apelido }
+            val aviso = NotificationCompat.Builder(contexto, CANAL)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle(contexto.getString(R.string.lembrete_titulo, quem))
+                .setContentText(
+                    if (m.valor.isEmpty()) {
+                        contexto.getString(R.string.lembrete_texto_sem_valor, m.descricao)
+                    } else {
+                        contexto.getString(R.string.lembrete_texto, m.descricao, Mascaras.valorCompleto(Mascaras.limparValor(m.valor)))
+                    },
+                )
+                .setContentIntent(abrir)
+                .setAutoCancel(true)
+                .build()
+            try {
+                gestor.notify(m.apelido.hashCode(), aviso)
+            } catch (_: SecurityException) {
+                return // a permissao foi tirada entre a conferencia e o aviso
+            }
+        }
+    }
+
+    /** Tira o aviso de uma nota mensal (feita, apagada ou aberta). */
+    fun tirar(contexto: Context, apelido: String) {
+        NotificationManagerCompat.from(contexto).cancel(apelido.hashCode())
+    }
+}
+
+/** Recebe o alarme do dia e o fim do boot (o Android esquece os alarmes ao desligar). */
+class LembreteReceiver : BroadcastReceiver() {
+    override fun onReceive(contexto: Context, intent: Intent) {
+        val pendente = goAsync()
+        Thread {
+            try {
+                Lembrete.agendar(contexto)
+                if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    Lembrete.conferir(contexto)
+                }
+            } finally {
+                pendente.finish()
+            }
+        }.start()
+    }
+}
