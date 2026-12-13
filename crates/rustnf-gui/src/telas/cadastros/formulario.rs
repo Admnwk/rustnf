@@ -164,12 +164,20 @@ impl TelaCadastros {
         if !self.edicao.e_de_cliente() {
             return;
         }
-        match self.form_cliente.conferir_campo(c) {
-            Some(m) => {
-                self.erros_cliente.insert(c, m);
-            }
-            None => {
-                self.erros_cliente.remove(&c);
+        // o municipio muda a UF: a inscricao volta a ser conferida pela regra da nova UF
+        let campos: &[CampoCliente] = if c == CampoCliente::Municipio {
+            &[CampoCliente::Municipio, CampoCliente::InscricaoEstadual]
+        } else {
+            &[c]
+        };
+        for &c in campos {
+            match self.form_cliente.conferir_campo(c) {
+                Some(m) => {
+                    self.erros_cliente.insert(c, m);
+                }
+                None => {
+                    self.erros_cliente.remove(&c);
+                }
             }
         }
         cx.notify();

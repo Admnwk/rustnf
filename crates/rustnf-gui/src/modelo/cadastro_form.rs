@@ -372,9 +372,20 @@ impl FormCliente {
             sonda.uf.clone_from(&self.uf);
         }
         let mut c = sonda.para_cliente();
-        let erro = c.normalizar().err()?;
+        let Err(erro) = c.normalizar() else {
+            return self.aviso_da_ie(campo);
+        };
         let e = erro_do_cliente(&erro);
         (e.campo == Some(campo)).then_some(e.texto)
+    }
+
+    /// A inscricao que passa no cadastro mas nao confere com a regra da UF do municipio escolhido: aviso que nao
+    /// impede salvar (a SEFAZ recusa a NF-e com ela).
+    fn aviso_da_ie(&self, campo: CampoCliente) -> Option<String> {
+        if campo != CampoCliente::InscricaoEstadual || self.exterior {
+            return None;
+        }
+        super::nfe_config::aviso_da_ie(&self.texto(campo), &self.uf)
     }
 
     /// Um formulario em que nada erra: serve de base para conferir um campo so'.
