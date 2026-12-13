@@ -51,7 +51,7 @@ fn ensaio(recebidas: RoteiroRecebidas, nfe: RoteiroNfe) -> Ensaio {
     let texto = format!(
         "[emitente]\ncnpj = \"{CNPJ}\"\nnome = \"LOJA DE TESTE LTDA\"\ninscricao_municipal = \"123456\"\nmunicipio = \"3550308\"\nop_simples = 3\nregime_apuracao = 1\n\
          [sefin]\npfx = '{}'\n[notas]\npasta = '{}'\n\
-         [nfe]\nambiente = \"homologacao\"\nuf = \"SP\"\nie = \"111111111111\"\ncrt = 1\nserie = \"1\"\n\
+         [nfe]\nambiente = \"homologacao\"\nuf = \"SP\"\nie = \"000180374400\"\ncrt = 1\nserie = \"1\"\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\nmunicipio = \"Sao Paulo\"\ncep = \"01001000\"\n",
         pfx.to_string_lossy(),
         pasta.caminho().join("notas").to_string_lossy()

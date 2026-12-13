@@ -46,7 +46,7 @@ canhoto = true                   # canhoto de cientificacao no rodape
 [nfe]
 ambiente = "homologacao"         # homologacao (padrao) | producao: a NF-e de homologacao nao vale
 uf = "SP"                        # UF do emitente: escolhe o autorizador da SEFAZ
-ie = "111111111111"              # inscricao estadual, so' digitos
+ie = "000180374400"              # inscricao estadual, so' digitos
 crt = 1                          # 1 Simples Nacional, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI
 regime_pis_cofins = ""           # cumulativo | nao_cumulativo (CRT 3); vazio = sem o aviso de CST que nao combina
 serie = "1"                      # serie da NF-e, de 0 a 999

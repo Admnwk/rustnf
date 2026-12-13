@@ -45,7 +45,7 @@ pub fn pedido(numero: i64, tp_amb: i64) -> Value {
         "tp_amb": tp_amb,
         "nat_op": "VENDA", "cmun_fg": "3550308", "codigo": 12345670,
         "emit": {"documento": "11222333000181", "nome": "LOJA DE TESTE LTDA", "crt": 1,
-                 "ie": "111111111111",
+                 "ie": "000180374400",
                  "endereco": {"logradouro": "Rua das Flores", "numero": "100", "bairro": "Centro",
                               "cod_municipio": "3550308", "municipio": "Sao Paulo", "uf": "SP",
                               "cep": "01001000"}},

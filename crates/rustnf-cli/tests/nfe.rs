@@ -53,7 +53,7 @@ fn rodar_com_env(vazia: &Pasta, args: &[&str], stdin: Option<&str>, env: &[(&str
 fn configurar(p: &Pasta, nfe_extra: &str) -> String {
     let texto = format!(
         "[emitente]\ncnpj = \"11222333000181\"\nnome = \"LOJA DE TESTE LTDA\"\nmunicipio = \"3550308\"\n\
-         [notas]\npasta = '{}'\n[nfe]\nuf = \"SP\"\nie = \"111111111111\"\ncrt = 1\n{nfe_extra}\
+         [notas]\npasta = '{}'\n[nfe]\nuf = \"SP\"\nie = \"000180374400\"\ncrt = 1\n{nfe_extra}\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\n\
          municipio = \"Sao Paulo\"\ncep = \"01001000\"\n",
         p.caminho("notas").to_string_lossy()
@@ -122,7 +122,7 @@ fn montar_completa_o_pedido_com_a_configuracao_e_escreve_o_xml() {
         "<CNPJ>11222333000181</CNPJ>",
         "<xNome>LOJA DE TESTE LTDA</xNome>",
         "<UF>SP</UF>",
-        "<IE>111111111111</IE>",
+        "<IE>000180374400</IE>",
         "<CRT>1</CRT>",
         "<nNF>1</nNF>",
         "<tpAmb>2</tpAmb>",

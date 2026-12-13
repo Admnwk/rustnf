@@ -33,7 +33,7 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
     let pasta = Pasta::nova();
     let texto = format!(
         "[emitente]\ncnpj = \"11222333000181\"\nnome = \"LOJA DE TESTE LTDA\"\nmunicipio = \"3550308\"\n\
-         [notas]\npasta = '{}'\n[nfe]\nuf = \"SP\"\nie = \"111111111111\"\ncrt = 1\n\
+         [notas]\npasta = '{}'\n[nfe]\nuf = \"SP\"\nie = \"000180374400\"\ncrt = 1\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\n\
          municipio = \"Sao Paulo\"\ncep = \"01001000\"\n",
         pasta.caminho("notas").to_string_lossy()

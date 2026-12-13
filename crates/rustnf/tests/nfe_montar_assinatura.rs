@@ -16,7 +16,7 @@ fn pedido(tp_imp: Option<i64>) -> Value {
         "modelo": 55, "serie": 1, "numero": 10, "emissao": "2026-10-03T09:00:00-03:00",
         "nat_op": "VENDA", "cmun_fg": "3550308", "codigo": 12345670,
         "emit": {"documento": "11222333000181", "nome": "LOJA DE TESTE LTDA", "crt": 1,
-                 "ie": "111111111111",
+                 "ie": "000180374400",
                  "endereco": {"logradouro": "Rua das Flores", "numero": "100", "bairro": "Centro",
                               "cod_municipio": "3550308", "municipio": "Sao Paulo", "uf": "SP",
                               "cep": "01001000"}},

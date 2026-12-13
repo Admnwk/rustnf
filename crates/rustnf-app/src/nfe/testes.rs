@@ -21,7 +21,7 @@ fn o_pedido_e_completado_com_o_emitente_a_uf_o_ambiente_e_o_numero_da_pasta() {
     assert_eq!(p["emit"]["documento"], "11222333000181");
     assert_eq!(p["emit"]["nome"], "LOJA DE TESTE LTDA");
     assert_eq!(p["emit"]["crt"], 1);
-    assert_eq!(p["emit"]["ie"], "111111111111");
+    assert_eq!(p["emit"]["ie"], "000180374400");
     assert_eq!(p["emit"]["endereco"]["uf"], "SP");
     assert_eq!(p["emit"]["endereco"]["cod_municipio"], "3550308");
     assert_eq!(p["cmun_fg"], "3550308");
@@ -122,7 +122,7 @@ async fn autorizada_guarda_o_nfeproc_gasta_o_numero_e_manda_o_emitente_da_config
     let corpo = &c.falso.corpos()[0];
     for trecho in [
         "<CNPJ>11222333000181</CNPJ>",
-        "<IE>111111111111</IE>",
+        "<IE>000180374400</IE>",
         "<UF>SP</UF>",
         "<CRT>1</CRT>",
         "<tpAmb>2</tpAmb>",

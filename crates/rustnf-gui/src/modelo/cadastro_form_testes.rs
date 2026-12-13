@@ -412,7 +412,7 @@ fn o_cliente_vai_e_volta_pelo_formulario_sem_perder_nada() {
         (CampoCliente::Documento, "11222333000181"),
         (CampoCliente::Nome, "Padaria Exemplo LTDA"),
         (CampoCliente::InscricaoMunicipal, "4455"),
-        (CampoCliente::InscricaoEstadual, "111111111111"),
+        (CampoCliente::InscricaoEstadual, "000180374400"),
         (CampoCliente::Email, "contato@exemplo.com.br"),
         (CampoCliente::Telefone, "11988887777"),
         (CampoCliente::Cep, "01001000"),

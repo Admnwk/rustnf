@@ -19,7 +19,7 @@ fn pedido_difal() -> Value {
     json!({
         "modelo": 55, "serie": 1, "numero": 7001, "emissao": "2026-11-16T10:00:00-03:00",
         "nat_op": "VENDA A CONSUMIDOR", "cmun_fg": "3550308", "codigo": 87654321,
-        "emit": {"documento": "11222333000181", "nome": "INDUSTRIA TESTE S/A", "crt": 3, "ie": "111111111111",
+        "emit": {"documento": "11222333000181", "nome": "INDUSTRIA TESTE S/A", "crt": 3, "ie": "000180374400",
                  "endereco": {"logradouro": "Rua das Flores", "numero": "100", "bairro": "Centro",
                               "cod_municipio": "3550308", "municipio": "Sao Paulo", "uf": "SP", "cep": "01001000"}},
         "id_dest": 2, "ind_final": 1, "ind_pres": 1, "tp_nf": 1, "fin_nfe": 1, "ver_proc": "rustnf teste",

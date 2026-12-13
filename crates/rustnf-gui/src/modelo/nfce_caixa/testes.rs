@@ -15,7 +15,7 @@ use crate::testes_comuns::PastaTemporaria;
 fn config(crt: u8) -> Config {
     let texto = format!(
         "[emitente]\ncnpj = \"11222333000181\"\nnome = \"LOJA DE TESTE LTDA\"\ninscricao_municipal = \"123456\"\nmunicipio = \"3550308\"\nop_simples = 3\nregime_apuracao = 1\n\
-         [nfe]\nuf = \"SP\"\nie = \"111111111111\"\ncrt = {crt}\nregime_pis_cofins = \"nao_cumulativo\"\n\
+         [nfe]\nuf = \"SP\"\nie = \"000180374400\"\ncrt = {crt}\nregime_pis_cofins = \"nao_cumulativo\"\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\nmunicipio = \"Sao Paulo\"\ncep = \"01001000\"\n"
     );
     Config::de_texto(&texto).unwrap()

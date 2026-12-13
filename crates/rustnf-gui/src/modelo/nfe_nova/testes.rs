@@ -21,7 +21,7 @@ pub(crate) fn config_de(pasta: &PastaTemporaria, crt: u8, regime: &str) -> Confi
     let texto = format!(
         "[emitente]\ncnpj = \"{CNPJ}\"\nnome = \"LOJA DE TESTE LTDA\"\ninscricao_municipal = \"123456\"\nmunicipio = \"3550308\"\nop_simples = 3\nregime_apuracao = 1\n\
          [notas]\npasta = '{}'\n\
-         [nfe]\nuf = \"SP\"\nie = \"111111111111\"\ncrt = {crt}\nserie = \"1\"\nregime_pis_cofins = \"{regime}\"\n\
+         [nfe]\nuf = \"SP\"\nie = \"000180374400\"\ncrt = {crt}\nserie = \"1\"\nregime_pis_cofins = \"{regime}\"\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\nmunicipio = \"Sao Paulo\"\ncep = \"01001000\"\n",
         pasta.caminho().join("notas").to_string_lossy()
     );
@@ -125,7 +125,7 @@ fn outro_estado_para_revenda_com_ie_usa_cfop_6102() {
     d.nome = "COMERCIO DE TESTE LTDA".into();
     d.consumo = Some(Consumo::Revenda);
     d.contribuinte = Some(Contribuinte::ComIe);
-    d.ie = "12345678".into();
+    d.ie = "90204700".into();
     d.cod_municipio = "3304557".into();
     d.logradouro = "Avenida Brasil".into();
     d.bairro = "Jardim America".into();

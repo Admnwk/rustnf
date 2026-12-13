@@ -106,7 +106,7 @@ pub fn nada(ult: u64) -> Resp {
 pub fn res_nfe(chave: &str, situacao: u8) -> String {
     format!(
         "<resNFe xmlns=\"{NS}\" versao=\"1.01\"><chNFe>{chave}</chNFe><CNPJ>{CNPJ}</CNPJ><xNome>LOJA DE TESTE LTDA</xNome>\
-         <IE>111111111111</IE><dhEmi>2026-10-03T09:00:00-03:00</dhEmi><tpNF>1</tpNF><vNF>31.80</vNF>\
+         <IE>000180374400</IE><dhEmi>2026-10-03T09:00:00-03:00</dhEmi><tpNF>1</tpNF><vNF>31.80</vNF>\
          <digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>\
          <nProt>135260000000001</nProt><cSitNFe>{situacao}</cSitNFe></resNFe>"
     )

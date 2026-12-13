@@ -26,7 +26,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -45,7 +45,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -129,7 +129,7 @@
     "previsao_entrega": "2027-03-02",
     "ver_proc": "rustnf teste"
    },
-   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dPrevEntrega>2027-03-02</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dPrevEntrega>2027-03-02</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>000180374400</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>90204700</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
    "chave": "35261211222333000181550010000072011876543214",
    "totais": {
     "vBC": "10.00",
@@ -173,7 +173,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -192,7 +192,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -276,7 +276,7 @@
     "previsao_entrega": "2026-12-07",
     "ver_proc": "rustnf teste"
    },
-   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dhSaiEnt>2026-12-07T08:00:00-03:00</dhSaiEnt><dPrevEntrega>2026-12-07</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dhSaiEnt>2026-12-07T08:00:00-03:00</dhSaiEnt><dPrevEntrega>2026-12-07</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>000180374400</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>90204700</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
    "chave": "35261211222333000181550010000072011876543214",
    "totais": {
     "vBC": "10.00",
@@ -320,7 +320,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -339,7 +339,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -423,7 +423,7 @@
     "previsao_entrega": "2026-12-02",
     "ver_proc": "rustnf teste"
    },
-   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T22:30:00-03:00</dhEmi><dPrevEntrega>2026-12-02</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T22:30:00-03:00</dhEmi><dPrevEntrega>2026-12-02</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>000180374400</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>90204700</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
    "chave": "35261211222333000181550010000072011876543214",
    "totais": {
     "vBC": "10.00",
@@ -467,7 +467,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -486,7 +486,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -570,7 +570,7 @@
     "previsao_entrega": "2026-12-20",
     "ver_proc": "rustnf teste"
    },
-   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dPrevEntrega>2026-12-20</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>2</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
+   "xml": "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000072011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>7201</nNF><dhEmi>2026-12-02T10:00:00-03:00</dhEmi><dPrevEntrega>2026-12-20</dPrevEntrega><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><indIntermed>0</indIntermed><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>000180374400</IE><CRT>1</CRT></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>90204700</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>S1</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN101</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>2.0000</qCom><vUnCom>100.0000000000</vUnCom><vProd>200.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>2.0000</qTrib><vUnTrib>100.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN101><orig>0</orig><CSOSN>101</CSOSN><pCredSN>2.5600</pCredSN><vCredICMSSN>5.12</vCredICMSSN></ICMSSN101></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"2\"><prod><cProd>S2</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN500</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6405</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN500><orig>0</orig><CSOSN>500</CSOSN><vBCSTRet>12.00</vBCSTRet><pST>18.0000</pST><vICMSSTRet>2.16</vICMSSTRet></ICMSSN500></ICMS><PIS><PISOutr><CST>49</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>49</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><det nItem=\"3\"><prod><cProd>S3</cProd><cEAN>SEM GTIN</cEAN><xProd>Item SN900</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>10.0000000000</vUnCom><vProd>10.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>10.0000000000</vUnTrib><indTot>1</indTot></prod><imposto><ICMS><ICMSSN900><orig>0</orig><CSOSN>900</CSOSN><modBC>3</modBC><vBC>10.00</vBC><pICMS>12.0000</pICMS><vICMS>1.20</vICMS><pCredSN>1.5000</pCredSN><vCredICMSSN>0.15</vCredICMSSN></ICMSSN900></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>0.00</vBC><pCOFINS>0.0000</pCOFINS><vCOFINS>0.00</vCOFINS></COFINSOutr></COFINS></imposto></det><total><ICMSTot><vBC>10.00</vBC><vICMS>1.20</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>0.00</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>220.00</vProd><vFrete>0.00</vFrete><vSeg>0.00</vSeg><vDesc>0.00</vDesc><vII>0.00</vII><vIPI>0.00</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>0.00</vPIS><vCOFINS>0.00</vCOFINS><vOutro>0.00</vOutro><vNF>220.00</vNF></ICMSTot></total><transp><modFrete>2</modFrete></transp><pag><detPag><tPag>99</tPag><xPag>Permuta</xPag><vPag>220.00</vPag></detPag></pag><infAdic><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic></infNFe></NFe>",
    "chave": "35261211222333000181550010000072011876543214",
    "totais": {
     "vBC": "10.00",
@@ -615,7 +615,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111"
+     "ie": "000180374400"
     },
     "itens": [
      {
@@ -675,7 +675,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -694,7 +694,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -806,7 +806,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -825,7 +825,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -937,7 +937,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -956,7 +956,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1068,7 +1068,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1087,7 +1087,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1199,7 +1199,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1218,7 +1218,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1331,7 +1331,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1350,7 +1350,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1462,7 +1462,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1481,7 +1481,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1593,7 +1593,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1612,7 +1612,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1724,7 +1724,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1743,7 +1743,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1855,7 +1855,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -1874,7 +1874,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -1986,7 +1986,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -2005,7 +2005,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -2117,7 +2117,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -2136,7 +2136,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -2248,7 +2248,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -2267,7 +2267,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -2379,7 +2379,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -2398,7 +2398,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [
@@ -2510,7 +2510,7 @@
       "fone": "1133334444"
      },
      "crt": 1,
-     "ie": "111111111111",
+     "ie": "000180374400",
      "fantasia": "TESTE & CIA"
     },
     "id_dest": 2,
@@ -2529,7 +2529,7 @@
       "pais": "BRASIL"
      },
      "ind_ie_dest": 1,
-     "ie": "12345678",
+     "ie": "90204700",
      "email": "compras@cliente.com.br"
     },
     "itens": [

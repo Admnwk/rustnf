@@ -495,7 +495,7 @@ municipio = \"3550308\"
 pasta = '{}'
 [nfe]
 uf = \"SP\"
-ie = \"111111111111\"
+ie = \"000180374400\"
 crt = 1
              [nfe.endereco]
 logradouro = \"Rua das Flores\"
