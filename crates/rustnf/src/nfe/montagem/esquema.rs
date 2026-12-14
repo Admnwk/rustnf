@@ -226,7 +226,7 @@ const ICMS_UF_DEST: &[Campo] = &[
 ];
 
 const ALIQ: &[Campo] = &[folha("ibs_uf"), folha("ibs_mun"), folha("cbs")];
-const PAR: &[Campo] = &[folha("ibs"), folha("cbs")];
+const ESTORNO: &[Campo] = &[folha("ibs"), folha("cbs"), folha("d_perda")];
 const PV: &[Campo] = &[folha("p"), folha("v")];
 const TRIB_PV: &[Campo] = &[obj("ibs_uf", PV), obj("ibs_mun", PV), obj("cbs", PV)];
 const CRED_PRES_TRIB: &[Campo] = &[folha("p"), folha("cond_sus")];
@@ -278,7 +278,7 @@ const IBSCBS: &[Campo] = &[
         ],
     ),
     folha("deduz_cred_pres"),
-    obj("estorno", PAR),
+    obj("estorno", ESTORNO),
     obj("mono", &[obj("ibs", MONO_TRIB), obj("cbs", MONO_TRIB)]),
     obj(
         "transf_cred",

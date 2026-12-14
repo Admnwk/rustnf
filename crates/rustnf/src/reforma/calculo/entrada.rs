@@ -129,6 +129,9 @@ pub struct EntradaItem {
     pub cred_pres: Option<CredPres>,
     pub deduz_cred_pres: bool,
     pub estorno: Option<ParTxt>,
+    /// `gEstornoCred/dPerda` (AAAA-MM-DD, UB118a): a data da perda na nota de debito 07. So' no schema PL_010i (NT 2025.002
+    /// v1.60); no JSON, `estorno.d_perda`. Quem confere o schema e as regras pela data e' a montagem da NF-e.
+    pub estorno_d_perda: Option<String>,
     pub mono: Option<Mono>,
     /// gTransfCred (CST 800); `compet_apur` vazio = sem o `competApur` (UB106a, obrigatorio no PL_010i).
     pub transf_cred: Option<AjusteCompet>,
@@ -199,6 +202,7 @@ impl Default for EntradaItem {
             cred_pres: None,
             deduz_cred_pres: false,
             estorno: None,
+            estorno_d_perda: None,
             mono: None,
             transf_cred: None,
             ajuste_compet: None,
@@ -394,6 +398,11 @@ impl EntradaItem {
                 }),
             deduz_cred_pres: b("deduz_cred_pres"),
             estorno: par(v.get("estorno")),
+            estorno_d_perda: v
+                .get("estorno")
+                .filter(|x| x.is_object())
+                .and_then(|t| os(t, "d_perda"))
+                .filter(|c| !c.trim().is_empty()),
             mono: v.get("mono").filter(|x| x.is_object()).map(|m| Mono {
                 ibs: trib_mono(m.get("ibs")),
                 cbs: trib_mono(m.get("cbs")),

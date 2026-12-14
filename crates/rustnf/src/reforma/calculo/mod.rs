@@ -117,6 +117,8 @@ pub struct ItemIbsCbs {
     pub v_cred_pres_cond_sus_cbs: i64,
     pub v_estorno_ibs: i64,
     pub v_estorno_cbs: i64,
+    /// `gEstornoCred/dPerda` (UB118a, schema PL_010i): a data da perda, AAAA-MM-DD; None = tag ausente.
+    pub d_perda: Option<String>,
     /// gTribSN (NT 2026.005 UB115a); `tem_ibs_sn` = veio o gIBSSN (0-1 no XSD TTribSN; o gCBSSN e' 1-1).
     pub tem_trib_sn: bool,
     pub tem_ibs_sn: bool,
@@ -174,6 +176,21 @@ fn p4(s: &str, campo: &str) -> Resultado<i64> {
 
 /// pEfet = p x (1 - red/100), 4 casas (p e red em x10000).
 /// `competApur` no formato AAAA-MM do XSD (TCompetApur), mes de 01 a 12.
+/// `gEstornoCred/dPerda`: TDataRTC AAAA-MM-DD, um dia que existe (XSD PL_010i `DFeTiposBasicos_v1.00.xsd:1435`).
+fn data_perda(v: &str) -> Resultado<String> {
+    let d = v.trim();
+    let ok = d.len() == 10
+        && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d")
+            .is_ok_and(|x| x.format("%Y-%m-%d").to_string() == d);
+    if !ok {
+        return Err(ErroReforma::novo(
+            "dPerda do estorno de credito invalida (AAAA-MM-DD)",
+            "dPerda",
+        ));
+    }
+    Ok(d.to_string())
+}
+
 fn compet_valida(comp: &str) -> bool {
     comp.len() == 7
         && comp.as_bytes()[4] == b'-'
@@ -675,6 +692,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         v_cred_pres_cond_sus_cbs: 0,
         v_estorno_ibs: 0,
         v_estorno_cbs: 0,
+        d_perda: None,
         tem_trib_sn: false,
         tem_ibs_sn: false,
         v_ibs_sn: 0,
@@ -1008,13 +1026,18 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 "UB116-30",
             ));
         }
-        raiz.push(g(
-            "gEstornoCred",
-            vec![
-                f("vIBSEstCred", fmt2(it.v_estorno_ibs)),
-                f("vCBSEstCred", fmt2(it.v_estorno_cbs)),
-            ],
-        ));
+        let mut nos = vec![
+            f("vIBSEstCred", fmt2(it.v_estorno_ibs)),
+            f("vCBSEstCred", fmt2(it.v_estorno_cbs)),
+        ];
+        // dPerda (UB118a): ultimo filho do TEstornoCred_NFe (XSD PL_010i `DFeTiposBasicos_v1.00.xsd:1420-1435`); o
+        // schema e as regras pela data (225, 1172, 1317-1321) a montagem confere
+        if let Some(dp) = &e.estorno_d_perda {
+            let dp = data_perda(dp)?;
+            nos.push(f("dPerda", dp.clone()));
+            it.d_perda = Some(dp);
+        }
+        raiz.push(g("gEstornoCred", nos));
     }
     if grupo == Some("gIBSCBS") && e.cred_pres.is_some() {
         raiz.push(g("gCredPresOper", cp_nos));

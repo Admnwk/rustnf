@@ -620,6 +620,53 @@ pub(crate) fn dfe_ref_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
     Ok(())
 }
 
+/// `gEstornoCred/dPerda` (UB118a) so' existe no schema PL_010i (1a onda da NT 2025.002 v1.60, `DFeTiposBasicos_v1.00.xsd`
+/// :1435): antes e' a rejeicao 225. A data e' a do `dhEmi` no fuso da UF. E' a data da perda da nota de debito 07, que a
+/// NFC-e nao emite: nela o pedido e' recusado (o XSD aceitaria; a SEFAZ recusaria pela UB118a-20, 1319).
+pub(crate) fn d_perda_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
+    if n.modelo != 55 {
+        if let Some(i) = n
+            .itens
+            .iter()
+            .position(|it| it.ibscbs.as_ref().is_some_and(|b| b.d_perda.is_some()))
+        {
+            return Err(erro_r(
+                format!(
+                    "item {}: dPerda (data da perda) so' na NF-e de debito 07 (perda em estoque) -- NT 2025.002 v1.60 \
+                     UB118a-20, rejeicao 1319",
+                    i + 1
+                ),
+                "dPerda",
+                "1319",
+            ));
+        }
+    }
+    let inicio = vigencia("pl_010i", n.tp_amb);
+    if dia >= inicio {
+        return Ok(());
+    }
+    let amb = if n.tp_amb == 1 {
+        "producao"
+    } else {
+        "homologacao"
+    };
+    for (i, it) in n.itens.iter().enumerate() {
+        if it.ibscbs.as_ref().is_some_and(|b| b.d_perda.is_some()) {
+            return Err(erro_r(
+                format!(
+                    "item {}: gEstornoCred/dPerda so' existe no schema PL_010i, a partir de {} ({amb}; NT 2025.002 \
+                     v1.60) -- antes e' a rejeicao 225 (falha de schema)",
+                    i + 1,
+                    inicio.format("%d/%m/%Y")
+                ),
+                "dPerda",
+                "225",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// O item conferido contra o regime do emitente (NT 2026.005): `cAtivSN`, MEI sem IBSCBS, o `gIBSCBS` onde a tabela
 /// manda nao informar, o `gCBS` zerado e o `gTribSN` que o regime leva.
 pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> Res<()> {
