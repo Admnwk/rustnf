@@ -9,7 +9,7 @@ use chrono::{DateTime, FixedOffset, NaiveDate};
 
 use super::formato::{digitos, documento, erro, erro_r, na_uf, txt, txt_ou_none, uf_codigo, Res};
 use super::ide::conferir_sem_ie;
-use super::modelo::{Endereco, Item, Local, Nota};
+use super::modelo::{DfeRef, Endereco, Item, Local, Nota};
 use super::{uf_nota, vigencia, X};
 
 /// Dominio de comprimento da inscricao estadual (2 a 14 digitos).
@@ -542,6 +542,79 @@ pub(crate) fn red_bc_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
                 "indTransicao408",
                 "1316",
             ));
+        }
+    }
+    Ok(())
+}
+
+/// XSD PL_010i `leiauteNFe_v4.00.xsd`: `DFeReferenciado` com `maxOccurs` 99 (no PL_010h, 1).
+pub(crate) const DFE_REF_MAX: usize = 99;
+/// VC04 `indRefPerda` (NT 2025.002 v1.60): 1 IBS/CBS, 2 ICMS, 3 os dois.
+pub(crate) const IND_REF_PERDA: [&str; 3] = ["1", "2", "3"];
+
+/// As ocorrencias do `DFeReferenciado` do item, de `dfe_ref` (uma) ou de `dfe_refs` (0 a 99). Os dois no mesmo item
+/// sao recusados: qual valeria seria adivinhar.
+pub(crate) fn refs_do_item(it: &Item, k: &str) -> Res<Vec<DfeRef>> {
+    if it.dfe_ref.is_some() && !it.dfe_refs.is_empty() {
+        return Err(erro(
+            format!("{k}dfe_ref e dfe_refs no mesmo item: use so' dfe_refs"),
+            "DFeReferenciado",
+        ));
+    }
+    if let Some((ch, ni)) = &it.dfe_ref {
+        return Ok(vec![DfeRef {
+            chave: ch.clone(),
+            n_item: *ni,
+            ind_ref_perda: None,
+        }]);
+    }
+    Ok(it
+        .dfe_refs
+        .iter()
+        .map(|r| DfeRef {
+            chave: r.chave.clone(),
+            n_item: r.n_item,
+            ind_ref_perda: r.ind_ref_perda.as_deref().map(|s| s.trim().to_string()),
+        })
+        .collect())
+}
+
+/// Mais de um `DFeReferenciado` no item e o `indRefPerda` (VC04) so' existem no schema PL_010i (1a onda da NT 2025.002
+/// v1.60): antes e' a rejeicao 225 (no PL_010h o grupo vai de 0 a 1, sem o `indRefPerda`). A data e' a do `dhEmi` no
+/// fuso da UF.
+pub(crate) fn dfe_ref_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
+    let inicio = vigencia("pl_010i", n.tp_amb);
+    let amb = if n.tp_amb == 1 {
+        "producao"
+    } else {
+        "homologacao"
+    };
+    if dia >= inicio {
+        return Ok(());
+    }
+    for (i, it) in n.itens.iter().enumerate() {
+        let i = i + 1;
+        let refs = refs_do_item(it, &format!("item {i}: "))?;
+        let com_ind = refs.iter().any(|r| r.ind_ref_perda.is_some());
+        for (usa, tag, nome) in [
+            (
+                refs.len() > 1,
+                "DFeReferenciado",
+                "mais de um DFeReferenciado",
+            ),
+            (com_ind, "indRefPerda", "indRefPerda"),
+        ] {
+            if usa {
+                return Err(erro_r(
+                    format!(
+                        "item {i}: {nome} so' existe no schema PL_010i, a partir de {} ({amb}; NT 2025.002 v1.60) -- \
+                         antes e' a rejeicao 225 (falha de schema)",
+                        inicio.format("%d/%m/%Y")
+                    ),
+                    tag,
+                    "225",
+                ));
+            }
         }
     }
     Ok(())

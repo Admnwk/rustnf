@@ -338,6 +338,17 @@ pub struct Ipi {
     pub valor: Option<String>,
 }
 
+/// Uma ocorrencia do `DFeReferenciado` do item (VC01, NT 2025.002 v1.60).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DfeRef {
+    /// VC02 `chaveAcesso`.
+    pub chave: String,
+    /// VC03 `nItem`.
+    pub n_item: Option<i64>,
+    /// VC04 `indRefPerda`: 1 (IBS/CBS), 2 (ICMS) ou 3 (os dois); so' na nota de debito 07 (perda em estoque).
+    pub ind_ref_perda: Option<String>,
+}
+
 /// Item da nota (`det`).
 #[derive(Debug, Clone, Default)]
 pub struct Item {
@@ -401,8 +412,12 @@ pub struct Item {
     pub x_ped: Option<String>,
     /// `nItemPed`.
     pub n_item_ped: Option<String>,
-    /// `DFeReferenciado`: chave do documento e `nItem` dele (devolucao, VC02-14).
+    /// `DFeReferenciado`: chave do documento e `nItem` dele (devolucao, VC02-14). Uma ocorrencia so'; para mais de uma
+    /// ou com o `indRefPerda`, use [`Item::dfe_refs`] (nunca os dois no mesmo item).
     pub dfe_ref: Option<(String, Option<i64>)>,
+    /// `DFeReferenciado` de 0 a 99 (schema PL_010i, NT 2025.002 v1.60): mais de um so' na nota de debito 07 (perda em
+    /// estoque, VC01-60), cada um com o `indRefPerda` (VC04).
+    pub dfe_refs: Vec<DfeRef>,
     /// I11b `vUnComLiq` (NT 2026.008): valor unitario sem tributo; abre a sequencia I11a.
     pub valor_unitario_liquido: Option<String>,
     /// I11c `vProdLiq`; vazio = `qCom` x `vUnComLiq` arredondado a 2 casas.

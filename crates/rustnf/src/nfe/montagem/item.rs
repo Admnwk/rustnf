@@ -11,7 +11,7 @@ use super::icms::icms;
 use super::icms_regras::cod_benef;
 use super::ide::{classicos, compra_gov_item, tipo_x_ibscbs};
 use super::modelo::*;
-use super::partes::{conferir_sn_item, Regime};
+use super::partes::{conferir_sn_item, refs_do_item, Regime, DFE_REF_MAX, IND_REF_PERDA};
 use super::produto::{medicamento, rastros, um_grupo_so};
 use super::total::{Ac, DESON_DEDUZ};
 use super::uf_dest::icms_uf_dest;
@@ -578,17 +578,40 @@ pub(crate) fn det(
     if tem_ibscbs {
         x.t("vItem", &num(v_item, 2, "vItem")?);
     }
-    if let Some((ch, nitem)) = &it.dfe_ref {
-        if let Some(e) = erro_chave(ch) {
+    let refs = refs_do_item(it, &k)?;
+    if refs.len() > DFE_REF_MAX {
+        return Err(erro(
+            format!(
+                "{k}{} DFeReferenciado (XSD: no maximo {DFE_REF_MAX})",
+                refs.len()
+            ),
+            "DFeReferenciado",
+        ));
+    }
+    for r in &refs {
+        if let Some(e) = erro_chave(&r.chave) {
             return Err(erro(
                 format!("{k}DFeReferenciado/chaveAcesso invalida: {e}"),
                 "DFeReferenciado",
             ));
         }
+        if let Some(ind) = &r.ind_ref_perda {
+            if !IND_REF_PERDA.contains(&ind.as_str()) {
+                return Err(erro(
+                    format!(
+                        "{k}DFeReferenciado/indRefPerda \"{ind}\": 1 (IBS/CBS), 2 (ICMS) ou 3 (os dois)"
+                    ),
+                    "indRefPerda",
+                ));
+            }
+        }
         x.abre("DFeReferenciado");
-        x.t("chaveAcesso", &chave_dfe::limpar(ch));
-        if let Some(ni) = nitem {
+        x.t("chaveAcesso", &chave_dfe::limpar(&r.chave));
+        if let Some(ni) = r.n_item {
             x.t("nItem", &ni.to_string());
+        }
+        if let Some(ind) = &r.ind_ref_perda {
+            x.t("indRefPerda", ind);
         }
         x.fecha("DFeReferenciado");
     }

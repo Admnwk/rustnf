@@ -13,6 +13,7 @@ use super::formato::*;
 use super::gtin;
 use super::ide::tipos;
 use super::modelo::*;
+use super::partes::refs_do_item;
 use super::*;
 
 pub(crate) fn c(v: Dec) -> i128 {
@@ -59,6 +60,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
                 &m.totais["vNF"],
             )));
             out.extend(grupo_bb(n, &m.chave));
+            out.extend(vc02_02(n, &m.chave));
             // NT 2025.002 v1.60 YA03-10/YA03-20/YA09-10: contra o vNFTot quando a nota o leva (o vNF saiu das tres).
             let v = m.totais.get("vNFTot").unwrap_or(&m.totais["vNF"]);
             Dec::parse(v, "vNFTot").map(c).unwrap_or(0)
@@ -312,13 +314,10 @@ pub(crate) fn modelo_referenciado(n: &Nota) -> Vec<String> {
         }
         if !matches!(deb.as_deref(), Some("03") | Some("04")) {
             for (i, it) in n.itens.iter().enumerate() {
-                if it
-                    .dfe_ref
-                    .as_ref()
-                    .and_then(|r| ref_(&r.0))
-                    .is_some_and(|r| vedado(&r.3))
-                {
-                    out.push(format!("679-Rejeicao: Chave de Acesso referenciada com Modelo invalido [nItem: {}]", i + 1));
+                for r in refs(it) {
+                    if ref_(&r.chave).is_some_and(|r| vedado(&r.3)) {
+                        out.push(format!("679-Rejeicao: Chave de Acesso referenciada com Modelo invalido [nItem: {}]", i + 1));
+                    }
                 }
             }
         }
@@ -348,9 +347,10 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
     let vc02_14 = vigencia("nt2025_002.vc02_14", 1);
     let vc02_40 = vigencia("nt2025_002.vc02_40", 1);
     let vc02_04_t2 = vigencia("nt2026_002.vc02_04_tpimp6", 1);
+    let rr: Vec<Vec<DfeRef>> = n.itens.iter().map(refs).collect(); // por item, as ocorrencias
     if tp_imp(n) == 6 && dia >= vc02_04_t2 {
-        for (i, it) in n.itens.iter().enumerate() {
-            if it.dfe_ref.is_some() {
+        for (i, r) in rr.iter().enumerate() {
+            if !r.is_empty() {
                 out.push(format!(
                     "708-Rejeicao: NFC-e ou NF-e com DANFE Simplificado Tipo 2 nao pode referenciar documento fiscal [nItem: {}]",
                     i + 1
@@ -362,15 +362,16 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
         return out;
     }
     let fin = n.fin_nfe;
-    if fin == 5 && cred != Some("06") && n.itens.iter().any(|i| i.dfe_ref.is_some()) {
+    if fin == 5 && cred != Some("06") && rr.iter().any(|r| !r.is_empty()) {
         out.push(
             "1042-Rejeicao: NF-e com referenciamento a nivel de item informado indevidamente"
                 .into(),
         );
     }
-    if matches!(deb, Some("03") | Some("04")) || cred == Some("06") {
-        for (i, it) in n.itens.iter().enumerate() {
-            if it.dfe_ref.is_none() {
+    // VC01-30 (NT 2025.002 v1.60): debito 03, 04 e 09 e credito 06
+    if matches!(deb, Some("03") | Some("04") | Some("09")) || cred == Some("06") {
+        for (i, r) in rr.iter().enumerate() {
+            if r.is_empty() {
                 out.push(format!(
                     "1038-Rejeicao: DFeReferenciado nao informado [nItem: {}]",
                     i + 1
@@ -379,8 +380,8 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
         }
     }
     if deb == Some("03") {
-        for (i, it) in n.itens.iter().enumerate() {
-            if it.dfe_ref.as_ref().is_some_and(|r| r.1.is_some()) {
+        for (i, r) in rr.iter().enumerate() {
+            for _ in r.iter().filter(|x| x.n_item.is_some()) {
                 out.push(format!(
                     "1039-Rejeicao: nItem do DFeReferenciado informado indevidamente [nItem: {}]",
                     i + 1
@@ -391,8 +392,8 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
     let nova = v153(n, dia);
     if fin == 4 && nova {
         if n.refs_nfe.is_empty() {
-            for (i, it) in n.itens.iter().enumerate() {
-                if it.dfe_ref.is_none() && !matches!(it.cfop.trim(), "5921" | "6921") {
+            for (i, (r, it)) in rr.iter().zip(&n.itens).enumerate() {
+                if r.is_empty() && !matches!(it.cfop.trim(), "5921" | "6921") {
                     out.push(format!("321-Rejeicao: NF-e de devolucao de mercadoria nao possui documento fiscal referenciado por item [nItem: {}]", i + 1));
                 }
             }
@@ -401,28 +402,27 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
         if !n.refs_nfe.is_empty() {
             out.push("321-Rejeicao: NF-e de devolucao de mercadoria nao pode referenciar a nota em refNFe (VC02-14, use DFeReferenciado)".into());
         }
-        for (i, it) in n.itens.iter().enumerate() {
-            if it.dfe_ref.is_none() {
+        for (i, r) in rr.iter().enumerate() {
+            if r.is_empty() {
                 out.push(format!("321-Rejeicao: NF-e de devolucao de mercadoria nao possui documento fiscal referenciado por item [nItem: {}]", i + 1));
             }
         }
     }
-    let mut vistos: HashSet<(String, Option<i64>)> = HashSet::new();
-    for (i, it) in n.itens.iter().enumerate() {
-        if let Some((ch, ni)) = &it.dfe_ref {
-            if !vistos.insert((ch.clone(), *ni)) {
-                out.push(format!(
-                    "1072-Rejeicao: DFe/Item referenciado em duplicidade [nItem: {}]",
-                    i + 1
-                ));
+    // VC02-20: o debito 07 sai da regra so' na 2a onda da v1.60
+    if !(deb == Some("07") && desde(n, dia, "nt2025_002.v1_60_onda2")) {
+        let mut vistos: HashSet<(String, Option<i64>)> = HashSet::new();
+        for (i, r) in rr.iter().enumerate() {
+            for x in r {
+                if !vistos.insert((x.chave.clone(), x.n_item)) {
+                    out.push(format!(
+                        "1072-Rejeicao: DFe/Item referenciado em duplicidade [nItem: {}]",
+                        i + 1
+                    ));
+                }
             }
         }
     }
-    let chaves: HashSet<&String> = n
-        .itens
-        .iter()
-        .filter_map(|i| i.dfe_ref.as_ref().map(|r| &r.0))
-        .collect();
+    let chaves: HashSet<&String> = rr.iter().flatten().map(|x| &x.chave).collect();
     if chaves.len() > 1 && fin != 4 && !matches!(deb, Some("03") | Some("07")) {
         out.push("1130-Rejeicao: Mais de um documento fiscal referenciado".into());
     }
@@ -446,6 +446,106 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
                 "1193-Rejeicao: Emitente das NFe Referenciadas deve ser o mesmo em todos os itens"
                     .into(),
             );
+        }
+    }
+    out.extend(perda_estoque(n, dia, deb, &rr));
+    out
+}
+
+/// As ocorrencias do `DFeReferenciado` do item; `dfe_ref` com `dfe_refs` da vazio aqui (o `montar` recusa).
+fn refs(it: &Item) -> Vec<DfeRef> {
+    refs_do_item(it, "").unwrap_or_default()
+}
+
+fn desde(n: &Nota, dia: NaiveDate, chave: &str) -> bool {
+    dia >= vigencia(chave, n.tp_amb)
+}
+
+const R_IND: &str = "-Rejeicao: Indicador do tributo a ser estornado do DF-e referenciado ";
+
+/// VC01-60/-70 e VC04 (NT 2025.002 v1.60): mais de um `DFeReferenciado` so' na nota de debito 07 (perda em estoque), e
+/// nela o `indRefPerda` (1 IBS/CBS, 2 ICMS, 3 os dois). As regras da 2a onda (VC01-60, VC04-10/30/32/40) valem desde o
+/// PL_010i (o `montar` da 225 antes): recusa a mais antes da data, nunca XML que a SEFAZ recuse depois. As da 3a onda
+/// (VC01-70, VC04-20/50/60) pela data. "Grupo ICMS" = item com `icms`; "grupo IBSCBS" = item com `ibscbs`.
+fn perda_estoque(n: &Nota, dia: NaiveDate, deb: Option<&str>, rr: &[Vec<DfeRef>]) -> Vec<String> {
+    let mut out = Vec::new();
+    let onda3 = desde(n, dia, "nt2025_002.v1_60_onda3");
+    for (i, (r, it)) in rr.iter().zip(&n.itens).enumerate() {
+        let i = i + 1;
+        if r.len() > 1 && deb != Some("07") {
+            out.push(format!(
+                "1326-Rejeicao: Informado mais de uma ocorrencia do grupo DFeReferenciado [nItem: {i}]"
+            ));
+        }
+        let inds: Vec<Option<&str>> = r.iter().map(|x| x.ind_ref_perda.as_deref()).collect();
+        if deb != Some("07") {
+            for _ in inds.iter().filter(|x| x.is_some()) {
+                out.push(format!("1331{R_IND}informado indevidamente [nItem: {i}]"));
+            }
+            continue;
+        }
+        let ib = it.ibscbs.as_ref();
+        let so_icms = ib.is_some_and(|b| b.cclass_trib == "410029"); // VC04-32 e VC04-50
+        for x in &inds {
+            let ibs = matches!(x, Some("1") | Some("3"));
+            if ibs && ib.is_none() {
+                out.push(format!("1333{R_IND}exige grupo IBSCBS [nItem: {i}]"));
+            }
+            if ibs && so_icms {
+                out.push(format!(
+                    "1334{R_IND}incompativel com o cClassTrib [nItem: {i}]"
+                ));
+            }
+            if matches!(x, Some("2") | Some("3")) && it.icms.is_none() {
+                out.push(format!("1335{R_IND}exige grupo ICMS [nItem: {i}]"));
+            }
+        }
+        if !onda3 {
+            continue;
+        }
+        for _ in inds.iter().filter(|x| x.is_none()) {
+            out.push(format!("1332{R_IND}nao informado [nItem: {i}]"));
+        }
+        let tem_ibs = inds.iter().any(|x| matches!(x, Some("1") | Some("3")));
+        let estorno = ib.is_some_and(|b| {
+            b.tags()
+                .iter()
+                .any(|(c, _)| c.ends_with("/gEstornoCred") || c.contains("/gEstornoCred/"))
+        });
+        if estorno && !tem_ibs {
+            out.push(format!(
+                "1327-Rejeicao: DFeReferenciado nao informado para IBS/CBS na Nota de Perda em Estoque [nItem: {i}]"
+            ));
+        }
+        if ib.is_some() && !so_icms && !tem_ibs {
+            out.push(format!(
+                "1336{R_IND}incompativel com o grupo IBSCBS [nItem: {i}]"
+            ));
+        }
+        if it.icms.is_some() && !inds.iter().any(|x| matches!(x, Some("2") | Some("3"))) {
+            out.push(format!(
+                "1337{R_IND}incompativel com o grupo ICMS [nItem: {i}]"
+            ));
+        }
+    }
+    out
+}
+
+/// VC02-02 (1328, 3a onda da NT 2025.002 v1.60): o item nao referencia a propria nota.
+pub(crate) fn vc02_02(n: &Nota, chave: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(dia) = dia_uf(n) else { return out };
+    if n.modelo != 55 || !desde(n, dia, "nt2025_002.v1_60_onda3") {
+        return out;
+    }
+    for (i, it) in n.itens.iter().enumerate() {
+        for r in refs(it) {
+            if chave_dfe::limpar(&r.chave) == chave {
+                out.push(format!(
+                    "1328-Rejeicao: DFe referenciado no item com a mesma Chave de Acesso do DFe atual [nItem: {}]",
+                    i + 1
+                ));
+            }
         }
     }
     out
