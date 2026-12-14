@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.32.0 - 2026-12-14
+
+* **NF-e: eventos do 1o lote da NT 2026.011 (homologação 11/01/2027, produção 18/01/2027).**
+  * **211122, crédito de CBS na devolução de venda anterior a 2027** (art. 379 da LC 214/2025): um `gCreditoCBS` por
+    item com o `vCredCBS`; quem registra é o emitente (nota de entrada) ou o destinatário (nota de saída). Vai ao
+    Ambiente Nacional (`cOrgao` 91), não à SVRS, e o cancelamento dele (110001) também.
+  * **211134, aceite de crédito por nota de débito:** só o destinatário, com o `indAceitacao`, na SVRS.
+  * Antes da data do ambiente os dois são recusados na montagem, sem ir à SEFAZ, e também o cancelamento de um 211122.
+  * Biblioteca: `nfe::sefaz::evento::autorizador_rtc` (onde o evento é autorizado), `LOTE1_NT2026_011`,
+    `NO_AMBIENTE_NACIONAL` e a linha `nt2026_011.lote1` de `nfe::vigencias` (que a previsão de `rustnf nfe conferir
+    --previsao` passa a mostrar em 18/01/2027).
+
 ## 0.31.0 - 2026-12-13
 
 * **NF-e: inscrição estadual conferida pela UF.** A montagem confere o tamanho, a composição e o dígito verificador da
