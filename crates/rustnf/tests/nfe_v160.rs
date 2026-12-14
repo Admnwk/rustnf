@@ -205,27 +205,33 @@ fn sucessao<'a>(
 }
 
 #[test]
-fn desc_evento_da_sucessao_no_plural_a_partir_do_pl_010i() {
+fn desc_evento_da_sucessao_no_plural_so_no_2o_lote_da_nt2026_011_e_nao_no_pl_010i() {
     let (_, chave) = nfe(40, 2);
+    let desc = |tipo: &str, d: (i32, u32, u32), prod: bool| {
+        let m = evento_rtc(&sucessao(&chave, tipo, em(d.0, d.1, d.2), prod)).unwrap();
+        let ini = m.xml.find("<descEvento>").unwrap() + 12;
+        let fim = m.xml.find("</descEvento>").unwrap();
+        m.xml[ini..fim].to_string()
+    };
     for tipo in ["212110", "212120"] {
-        let antes = evento_rtc(&sucessao(&chave, tipo, em(2026, 12, 13), true)).unwrap();
-        assert!(
-            antes.xml.contains("em Operação de Sucessão</descEvento>"),
-            "{tipo}: {}",
-            antes.xml
-        );
-        let depois = evento_rtc(&sucessao(&chave, tipo, em(2026, 12, 14), true)).unwrap();
-        assert!(
-            depois.xml.contains("em Operações de Sucessão</descEvento>"),
-            "{tipo}: {}",
-            depois.xml
-        );
-        let hml = evento_rtc(&sucessao(&chave, tipo, em(2026, 12, 7), false)).unwrap();
-        assert!(
-            hml.xml.contains("em Operações de Sucessão</descEvento>"),
-            "{tipo}: {}",
-            hml.xml
-        );
+        // o PL_010i (14/12/2026 em producao, 07/12 em homologacao) nao muda a descricao
+        for (d, prod) in [
+            ((2026, 12, 14), true),
+            ((2027, 4, 4), true),
+            ((2027, 3, 7), false),
+        ] {
+            assert!(
+                desc(tipo, d, prod).ends_with("em Operação de Sucessão"),
+                "{tipo} {d:?}"
+            );
+        }
+        // o 2o lote da NT 2026.011: 05/04/2027 em producao, 08/03/2027 em homologacao
+        for (d, prod) in [((2027, 4, 5), true), ((2027, 3, 8), false)] {
+            assert!(
+                desc(tipo, d, prod).ends_with("em Operações de Sucessão"),
+                "{tipo} {d:?}"
+            );
+        }
     }
     // os outros nao mudam
     let m = evento_rtc(&sucessao(&chave, "211128", em(2026, 12, 14), true)).unwrap();

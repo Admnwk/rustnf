@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 21] = [
+const TABELA: [Vigencia; 22] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -194,6 +194,15 @@ const TABELA: [Vigencia; 21] = [
         "NB01-30",
         d(2027, 3, 1),
         Some(d(2027, 2, 1)),
+    ),
+    v(
+        "nt2026_011.lote2",
+        "NT 2026.011 v1.00",
+        "eventos RTC do 2o lote (112124, 112160, 211114, 211118, 211144, 211154, 211158, 211170, 211180 e 211190; \
+         o 211150 e os estornos 211154/211158 tambem na NFC-e) e leiaute ou regras novas de 110001, 112110, 112130, \
+         112150, 211110, 211124 e 211140",
+        d(2027, 4, 5),
+        Some(d(2027, 3, 8)),
     ),
     v(
         "nt2025_002.v1_60_onda3",

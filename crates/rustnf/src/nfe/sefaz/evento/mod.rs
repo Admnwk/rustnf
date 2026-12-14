@@ -27,6 +27,7 @@ pub use manifestacao::{
     DESCONHECIMENTO, NAO_REALIZADA,
 };
 pub use rtc::{
-    autorizador_rtc, evento_rtc, tipo_rtc, EventoRtc, ItemRtc, TipoRtc, CANCELAMENTO_DE_EVENTO,
-    CANCELAVEIS, EVENTOS, LOTE1_NT2026_011, NO_AMBIENTE_NACIONAL,
+    autorizador_rtc, evento_rtc, modelo_aceito, tipo_rtc, EstornoCred, EventoRtc, ItemRtc,
+    Participacao, TipoRtc, CANCELAMENTO_DE_EVENTO, CANCELAVEIS, CANCELAVEIS_LOTE2, ESTORNA,
+    EVENTOS, LOTE1_NT2026_011, LOTE2_NT2026_011, MODELO_65_LOTE2, NO_AMBIENTE_NACIONAL, X_DEC_PAG,
 };

@@ -19,7 +19,7 @@
 
 use chrono::Datelike;
 
-use super::cliente::{ClienteSefaz, Resp};
+use super::cliente::{ClienteSefaz, Resp, NFCE_SVRS};
 use super::dfe::pedido::interessado;
 use super::erro::ErroSefaz;
 use super::evento::{
@@ -183,7 +183,8 @@ impl<T: Transporte> ClienteSefaz<T> {
         cert: &Certificado,
         e: &EventoRtc<'_>,
     ) -> Result<ResultadoEvento, ErroSefaz> {
-        let c = chave_valida(e.chave)?;
+        // a NFC-e so' nos estornos e no 211150 do 2o lote da NT 2026.011: `evento_rtc` confere o tipo e a data
+        let c = chave_valida_qualquer(e.chave)?;
         let ev = EventoRtc {
             chave: &c.chave,
             ambiente: self.ambiente,
@@ -191,7 +192,12 @@ impl<T: Transporte> ClienteSefaz<T> {
             ..e.clone()
         };
         let m = evento::evento_rtc(&ev)?;
-        let destino = evento::autorizador_rtc(ev.tipo, ev.evento_cancelado);
+        let destino = match evento::autorizador_rtc(ev.tipo, ev.evento_cancelado) {
+            // o endereco da SVRS sai pelo modelo da chave: a NFC-e vai a SVRS da tabela da NFC-e (ainda nao conferido
+            // contra a SVRS)
+            "SVRS" if c.modelo == "65" => NFCE_SVRS,
+            outro => outro,
+        };
         self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
             .await
     }
@@ -381,7 +387,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         deve_existir: bool,
     ) -> Result<ResultadoEvento, ErroSefaz> {
         // o evento que foi a uma UF ou a SVC se procura la; o do Ambiente Nacional e o da SVRS, onde a nota esta
-        let onde = if matches!(destino, "AN" | "SVRS") {
+        let onde = if matches!(destino, "AN" | "SVRS" | NFCE_SVRS) {
             self.destino_da_chave(&p.chave, uf)
         } else {
             destino.to_string()

@@ -332,14 +332,19 @@ pub fn autorizador_nfce_da_uf(uf: &str) -> Result<&'static str, ErroSefaz> {
         })
 }
 
-/// O endereco da chamada de um servico da NFC-e para a UF no ambiente: UF -> autorizador -> linha da tabela, sem o
+/// O endereco da chamada de um servico da NFC-e para a UF (ou `SVRS`) no ambiente: UF -> autorizador -> linha da tabela, sem o
 /// `?wsdl`. A NFC-e usa tabela propria (os enderecos do modelo 65 sao outros que os do 55).
 ///
 /// # Errors
 ///
 /// [`ErroSefaz`] se a UF e' desconhecida ou o autorizador nao oferece o servico no ambiente.
 pub fn url_nfce(uf: &str, ambiente: Ambiente, servico: Servico) -> Result<String, ErroSefaz> {
-    let aut = autorizador_nfce_da_uf(uf)?;
+    // `SVRS` direto: os eventos de apuracao do IBS/CBS da NFC-e vao a ela mesmo na UF de autorizador proprio
+    let aut = if uf == "SVRS" {
+        "SVRS"
+    } else {
+        autorizador_nfce_da_uf(uf)?
+    };
     let a = arquivo_nfce().autorizadores.get(aut).ok_or_else(|| {
         ErroSefaz::novo(
             format!("autorizador '{aut}' fora da tabela da NFC-e"),
