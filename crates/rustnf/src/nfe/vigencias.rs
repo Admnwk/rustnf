@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 19] = [
+const TABELA: [Vigencia; 20] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -179,6 +179,14 @@ const TABELA: [Vigencia; 19] = [
          NF-e, 1187), UB122-12 (cCredPres que nao se apropria pela nota, 1368), excecao 2 da UB120-20 (Suframa com cCredPres 07, 10, 11 ou 13); UB62a-10 e UB63-10 removidas",
         d(2026, 12, 9),
         Some(d(2026, 12, 9)),
+    ),
+    v(
+        "nt2026_011.lote1",
+        "NT 2026.011 v1.00",
+        "eventos RTC do 1o lote: 211122 (credito de CBS na devolucao de venda anterior a 2027, no Ambiente \
+         Nacional) e 211134 (aceite de credito por nota de debito)",
+        d(2027, 1, 18),
+        Some(d(2027, 1, 11)),
     ),
     v(
         "nt2026_008.nb01_30",

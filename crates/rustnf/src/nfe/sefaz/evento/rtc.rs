@@ -11,7 +11,14 @@
 //!
 //! O `cOrgao` do `infEvento` e' a UF da chave (P08: "Informar o codigo da UF para este evento").
 //!
-//! Ficaram **fora**: `211120` (eliminado pela propria NT, versao 1.40), `412120` e `412130` (autor Fisco) e `110300`
+//! NT 2026.011 v1.00 (Portal Nacional da NF-e, 07/12/2026), que tira os eventos da NT 2025.002 e os consolida, 1o lote
+//! (homologacao 11/01/2027, producao 18/01/2027; linha `nt2026_011.lote1` de [`crate::nfe::vigencias`]): `211122`
+//! (credito de CBS na devolucao de venda anterior a 2027, item 2.13, autorizado no Ambiente Nacional, `cOrgao` 91) e
+//! `211134` (aceite de credito por nota de debito, item 2.17, SVRS). Leiaute: `e211122_v1.00.xsd` e
+//! `e211134_v1.00.xsd` do pacote PL_010i v1.02. Antes da data do ambiente os dois sao recusados aqui, e tambem o
+//! `110001` que cancela um `211122`.
+//!
+//! Ficaram **fora**: `412150` e `412154` (1o lote da NT 2026.011, autor Fisco), `211120` (eliminado pela propria NT, versao 1.40), `412120` e `412130` (autor Fisco) e `110300`
 //! (vinculacao de pagamento, NT 2026.006, evento que a NF-e de hoje nao usa aqui): nenhum e' evento que o contribuinte
 //! emitente ou destinatario registre pelos eventos desta NT.
 
@@ -59,7 +66,8 @@ const fn t(
     }
 }
 
-/// Os 13 eventos de apuracao e o cancelamento generico, com a descricao do XSD.
+/// Os 13 eventos de apuracao da NT 2025.002, os 2 do contribuinte no 1o lote da NT 2026.011 e o cancelamento generico,
+/// com a descricao do XSD.
 pub const EVENTOS: &[TipoRtc] = &[
     t("110001", "Cancelamento de Evento", &[], None, None),
     t(
@@ -105,6 +113,13 @@ pub const EVENTOS: &[TipoRtc] = &[
         None,
     ),
     t(
+        "211122",
+        "Solicitação de Apropriação de Crédito de CBS relativo a bens recebidos em devolução de vendas anteriores a janeiro/2027",
+        &["1", "2"],
+        Some("gCreditoCBS"),
+        None,
+    ),
+    t(
         "211124",
         "Perecimento, perda, roubo ou furto durante o transporte contratado pelo adquirente",
         &["2"],
@@ -124,6 +139,13 @@ pub const EVENTOS: &[TipoRtc] = &[
         &["2"],
         Some("gImobilizacao"),
         Some(("qImobilizado", "uImobilizado")),
+    ),
+    t(
+        "211134",
+        "Aceite de crédito na apuração por emissão de nota de débito",
+        &["2"],
+        None,
+        None,
     ),
     t(
         "211140",
@@ -166,6 +188,37 @@ pub const CANCELAVEIS: &[&str] = &[
     "420120", "420130", "420140", "420150", "420160", "420170",
 ];
 
+/// Eventos do 1o lote da NT 2026.011 (`NT_2026.011_v1.00_Eventos_RTC`, cronograma da versao 1.00): nao existem antes
+/// da linha `nt2026_011.lote1` de [`crate::nfe::vigencias`] no ambiente.
+pub const LOTE1_NT2026_011: &[&str] = &["211122", "211134"];
+
+/// Eventos autorizados no Ambiente Nacional, nao na SVRS (NT 2026.011 v1.00, item 2.1 e P23-10 do 211122, rejeicao
+/// 1355); o `110001` que cancela um deles tambem vai ao Ambiente Nacional (P23-20 do item 2.32).
+pub const NO_AMBIENTE_NACIONAL: &[&str] = &["211122"];
+
+/// Onde o evento e' autorizado: `"AN"` (Ambiente Nacional) ou `"SVRS"`. No `110001` vale o evento que se cancela.
+#[must_use]
+pub fn autorizador_rtc(tipo: &str, evento_cancelado: &str) -> &'static str {
+    let alvo = if tipo == CANCELAMENTO_DE_EVENTO {
+        evento_cancelado.trim()
+    } else {
+        tipo
+    };
+    if NO_AMBIENTE_NACIONAL.contains(&alvo) {
+        "AN"
+    } else {
+        "SVRS"
+    }
+}
+
+/// O evento (ou o que o `110001` cancela) ainda nao existe no `dia` e no ambiente?
+fn antes_do_lote(alvo: &str, dia: NaiveDate, ambiente: Ambiente) -> Option<NaiveDate> {
+    if !LOTE1_NT2026_011.contains(&alvo) {
+        return None;
+    }
+    crate::nfe::vigencias::inicio("nt2026_011.lote1", ambiente).filter(|i| dia < *i)
+}
+
 /// `descEvento` no dia do evento: o enumerado do 212110 e do 212120 passa a "Operacoes de Sucessao" (plural) no
 /// pacote PL_010i (NT 2025.002 v1.60; `e212110_v1.00.xsd`); antes dele, "Operacao" (pacote da v1.40).
 fn descricao_no_dia(tipo: &TipoRtc, dia: NaiveDate, ambiente: Ambiente) -> String {
@@ -190,9 +243,9 @@ pub fn tipo_rtc(tipo: &str) -> Option<&'static TipoRtc> {
 pub struct ItemRtc {
     /// `nItem`: o item da NF-e, de 1 a 990.
     pub item: u32,
-    /// `vIBS` (ou `vCredIBS` no 211150).
+    /// `vIBS` (ou `vCredIBS` no 211150; nao existe no 211122).
     pub v_ibs: Option<String>,
-    /// `vCBS` (ou `vCredCBS` no 211150).
+    /// `vCBS` (ou `vCredCBS` no 211150 e no 211122).
     pub v_cbs: Option<String>,
     /// Quantidade (`qtde`, `qPerecimento`...), ate 11 inteiros e 4 casas.
     pub quantidade: Option<String>,
@@ -239,7 +292,7 @@ pub struct EventoRtc<'a> {
     pub tp_autor: Option<&'a str>,
     /// Os itens, nos eventos por item.
     pub itens: Vec<ItemRtc>,
-    /// `indAceitacao` do 211128, 212110 e 212120.
+    /// `indAceitacao` do 211128, 211134, 212110 e 212120.
     pub aceite: Option<bool>,
     /// `dPrevEntrega` do 112150.
     pub data_entrega: Option<NaiveDate>,
@@ -359,6 +412,7 @@ fn campos_que_sobram(tipo: &str, grupo: &str, it: &ItemRtc) -> Vec<&'static str>
                         | "v_cred_cbs"
                 ),
                 "gCredito" => matches!(*k, "v_ibs" | "v_cbs"),
+                "gCreditoCBS" => *k == "v_cbs",
                 _ => {
                     matches!(*k, "v_ibs" | "v_cbs" | "quantidade" | "unidade")
                         || (tipo == "112130" && matches!(*k, "v_ibs_estorno" | "v_cbs_estorno"))
@@ -486,6 +540,10 @@ fn itens(
             "gCredito" => format!(
                 "<vCredIBS>{}</vCredIBS><vCredCBS>{}</vCredCBS>",
                 valor(it.v_ibs.as_ref(), "vCredIBS", 13, 2, None)?,
+                valor(it.v_cbs.as_ref(), "vCredCBS", 13, 2, None)?
+            ),
+            "gCreditoCBS" => format!(
+                "<vCredCBS>{}</vCredCBS>",
                 valor(it.v_cbs.as_ref(), "vCredCBS", 13, 2, None)?
             ),
             _ => com_estoque(tipo, quantidade, it)?,
@@ -633,7 +691,7 @@ fn detalhe_do_evento(
                 data.format("%Y-%m-%d")
             ));
         }
-        "211128" | "212110" | "212120" => {
+        "211128" | "211134" | "212110" | "212120" => {
             let Some(a) = e.aceite else {
                 return Err(ErroSefaz::novo(
                     "indAceitacao: informe aceite (true) ou nao aceite (false)",
@@ -705,6 +763,28 @@ pub fn evento_rtc(e: &EventoRtc<'_>) -> Result<Montado, ErroSefaz> {
     let va = texto_curto(e.ver_aplic, "verAplic", 20)?;
     let dia = NaiveDate::parse_from_str(dh(&e.quando, c.uf).get(..10).unwrap_or(""), "%Y-%m-%d")
         .unwrap_or_else(|_| e.quando.date_naive());
+    let alvo = if cancelamento {
+        e.evento_cancelado.trim()
+    } else {
+        e.tipo
+    };
+    if let Some(inicio) = antes_do_lote(alvo, dia, e.ambiente) {
+        let amb = match e.ambiente {
+            Ambiente::Producao => "producao",
+            Ambiente::Homologacao => "homologacao",
+        };
+        return Err(ErroSefaz::novo(
+            format!(
+                "evento {alvo} so' existe a partir de {} em {amb} (NT 2026.011 v1.00, 1o lote)",
+                inicio.format("%d/%m/%Y")
+            ),
+            if cancelamento {
+                "tpEventoAut"
+            } else {
+                "tpEvento"
+            },
+        ));
+    }
     let cab = format!(
         "<descEvento>{}</descEvento><cOrgaoAutor>{orgao_autor}</cOrgaoAutor>",
         descricao_no_dia(tipo, dia, e.ambiente)
@@ -716,7 +796,11 @@ pub fn evento_rtc(e: &EventoRtc<'_>) -> Result<Montado, ErroSefaz> {
     };
     Ok(montar(
         &Cabecalho {
-            c_orgao: c.cuf,
+            c_orgao: if autorizador_rtc(e.tipo, e.evento_cancelado) == "AN" {
+                super::epec::ORGAO_AMBIENTE_NACIONAL
+            } else {
+                c.cuf
+            },
             ambiente: e.ambiente,
             autor_tag,
             autor: &autor_doc,
