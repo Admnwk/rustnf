@@ -1,0 +1,1002 @@
+{
+ "_nota": "IBS/CBS do item com o gRedBC (UB16a-c), o indTransicao408 (UB56a) e a excecao 1 da UB120-20 (bem movel usado), NT 2025.002 v1.60 e v1.61; e a reducao da base da venda de bem de capital usado pelo art. 406 da LC 214/2025 (`red_bc_art406`). Esperado de uma implementacao independente; a CBS de 2027 sem `aliquotas` usa a referencia 10,5 em `publicadas` (CBS 10,4, art. 347).",
+ "item": [
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2026-12-10",
+    "cred_pres": {
+     "c_cred_pres": "04",
+     "ibs": {
+      "p": "1"
+     },
+     "cbs": {
+      "p": "1"
+     }
+    },
+    "isuf_emit": false,
+    "bem_movel_usado": true
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.1000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "0.9000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "0.90"
+    ],
+    [
+     "IBSCBS/gCredPresOper/vBCCredPres",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gCredPresOper/cCredPres",
+     "04"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gIBSCredPres/pCredPres",
+     "1.0000"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gIBSCredPres/vCredPres",
+     "1.00"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gCBSCredPres/pCredPres",
+     "1.0000"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gCBSCredPres/vCredPres",
+     "1.00"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "0.90",
+   "v_ibs_uf": "0.10",
+   "v_ibs_mun": "0.00",
+   "grupo": "gIBSCBS",
+   "cred_pres_suframa": false,
+   "cred_pres_bem_movel": true
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2026-12-10",
+    "cred_pres": {
+     "c_cred_pres": "07",
+     "ibs": {
+      "p": "1"
+     }
+    },
+    "isuf_emit": false,
+    "bem_movel_usado": true
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.1000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "0.9000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "0.90"
+    ],
+    [
+     "IBSCBS/gCredPresOper/vBCCredPres",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gCredPresOper/cCredPres",
+     "07"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gIBSCredPres/pCredPres",
+     "1.0000"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gIBSCredPres/vCredPres",
+     "1.00"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "0.90",
+   "v_ibs_uf": "0.10",
+   "v_ibs_mun": "0.00",
+   "grupo": "gIBSCBS",
+   "cred_pres_suframa": false,
+   "cred_pres_bem_movel": true
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2026-12-10",
+    "cred_pres": {
+     "c_cred_pres": "07",
+     "ibs": {
+      "p": "1"
+     }
+    },
+    "isuf_emit": true,
+    "bem_movel_usado": true
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.1000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "0.9000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "0.90"
+    ],
+    [
+     "IBSCBS/gCredPresOper/vBCCredPres",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gCredPresOper/cCredPres",
+     "07"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gIBSCredPres/pCredPres",
+     "1.0000"
+    ],
+    [
+     "IBSCBS/gCredPresOper/gIBSCredPres/vCredPres",
+     "1.00"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "0.90",
+   "v_ibs_uf": "0.10",
+   "v_ibs_mun": "0.00",
+   "grupo": "gIBSCBS",
+   "cred_pres_suframa": true,
+   "cred_pres_bem_movel": true
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2026-12-10",
+    "cred_pres": {
+     "c_cred_pres": "04",
+     "ibs": {
+      "p": "1"
+     },
+     "cbs": {
+      "p": "1"
+     }
+    },
+    "isuf_emit": false,
+    "bem_movel_usado": false
+   },
+   "erro": "UB120-20/1175"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2026-12-10",
+    "cred_pres": {
+     "c_cred_pres": "12",
+     "ibs": {
+      "p": "1"
+     }
+    },
+    "isuf_emit": false,
+    "bem_movel_usado": true
+   },
+   "erro": "UB122-12/1368"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "cbs": "80"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gRedBC/vRedBCCBS",
+     "80.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "10.4000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "2.08"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "2.08",
+   "v_ibs_uf": "0.05",
+   "v_ibs_mun": "0.05",
+   "grupo": "gIBSCBS",
+   "tem_red_bc": true,
+   "ind_transicao_408": false
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "1000",
+    "data": "2027-03-25",
+    "red_bc": {
+     "ibs": "400",
+     "cbs": "600"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "1000.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gRedBC/vRedBCIBS",
+     "400.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gRedBC/vRedBCCBS",
+     "600.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.30"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.30"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.60"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "10.4000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "41.60"
+    ]
+   ],
+   "v_ibs": "0.60",
+   "v_cbs": "41.60",
+   "v_ibs_uf": "0.30",
+   "v_ibs_mun": "0.30",
+   "grupo": "gIBSCBS",
+   "tem_red_bc": true,
+   "ind_transicao_408": false
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "ibs": "100"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gRedBC/vRedBCIBS",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "10.4000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "10.40"
+    ]
+   ],
+   "v_ibs": "0.00",
+   "v_cbs": "10.40",
+   "v_ibs_uf": "0.00",
+   "v_ibs_mun": "0.00",
+   "grupo": "gIBSCBS",
+   "tem_red_bc": true,
+   "ind_transicao_408": false
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {},
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "UB16a-30/1310"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "ibs": null,
+     "cbs": ""
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "UB16a-30/1310"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "ibs": "100.01"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "UB16b-10/1311"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "cbs": "100.01"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "UB16c-10/1312"
+  },
+  {
+   "entrada": {
+    "cst": "510",
+    "cclass_trib": "510001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "ibs": "1"
+    },
+    "p_dif": "10",
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "gRedBC"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "x": "1"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "gRedBC"
+  },
+  {
+   "entrada": {
+    "cst": "410",
+    "cclass_trib": "410001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "cbs": "1"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "UB13"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "red_bc": {
+     "cbs": "-1"
+    },
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "erro": "gRedBC"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "ind_transicao_408": true,
+    "aliquotas": {
+     "ibs_uf": "0.05",
+     "ibs_mun": "0.05",
+     "cbs": "0"
+    },
+    "fin_nfe": 1
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "0.0000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/indTransicao408",
+     "1"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "0.00"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "0.00",
+   "v_ibs_uf": "0.05",
+   "v_ibs_mun": "0.05",
+   "grupo": "gIBSCBS",
+   "tem_red_bc": false,
+   "ind_transicao_408": true
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "ind_transicao_408": true,
+    "fin_nfe": 1,
+    "publicadas": {
+     "2027": {
+      "cbs_referencia": "10.5"
+     }
+    }
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "10.4000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/indTransicao408",
+     "1"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "10.40"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "10.40",
+   "v_ibs_uf": "0.05",
+   "v_ibs_mun": "0.05",
+   "grupo": "gIBSCBS",
+   "tem_red_bc": false,
+   "ind_transicao_408": true
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "ind_transicao_408": true,
+    "aliquotas": {
+     "ibs_uf": "0.05",
+     "ibs_mun": "0.05",
+     "cbs": "0"
+    },
+    "fin_nfe": 4
+   },
+   "erro": "UB56a-20/1316"
+  },
+  {
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "100",
+    "data": "2027-03-25",
+    "ind_transicao_408": true,
+    "aliquotas": {
+     "ibs_uf": "0.05",
+     "ibs_mun": "0.05",
+     "cbs": "0"
+    },
+    "fin_nfe": 2
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "000"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "000001"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vBC",
+     "100.00"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/pIBSUF",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSUF/vIBSUF",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/pIBSMun",
+     "0.0500"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gIBSMun/vIBSMun",
+     "0.05"
+    ],
+    [
+     "IBSCBS/gIBSCBS/vIBS",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/pCBS",
+     "0.0000"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/indTransicao408",
+     "1"
+    ],
+    [
+     "IBSCBS/gIBSCBS/gCBS/vCBS",
+     "0.00"
+    ]
+   ],
+   "v_ibs": "0.10",
+   "v_cbs": "0.00",
+   "v_ibs_uf": "0.05",
+   "v_ibs_mun": "0.05",
+   "grupo": "gIBSCBS",
+   "tem_red_bc": false,
+   "ind_transicao_408": true
+  }
+ ],
+ "red_bc_art406": [
+  {
+   "entrada": {
+    "v_liq_aquisicao": "800",
+    "ano_aquisicao": 2020,
+    "data_venda": "2027-05-01",
+    "vbc": "1000"
+   },
+   "ok": {
+    "cbs": "800.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "800",
+    "ano_aquisicao": 2030,
+    "data_venda": "2031-05-01",
+    "vbc": "1000"
+   },
+   "ok": {
+    "ibs": "640.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1500",
+    "ano_aquisicao": 2026,
+    "data_venda": "2029-05-01",
+    "vbc": "1000"
+   },
+   "ok": {
+    "cbs": "1000.00",
+    "ibs": "1000.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "800",
+    "ano_aquisicao": 2027,
+    "data_venda": "2028-05-01",
+    "vbc": "1000"
+   },
+   "ok": null
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "800",
+    "ano_aquisicao": 2033,
+    "data_venda": "2034-05-01",
+    "vbc": "1000"
+   },
+   "ok": null
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1000",
+    "ano_aquisicao": 2032,
+    "data_venda": "2033-01-01",
+    "vbc": "2000"
+   },
+   "ok": {
+    "ibs": "600.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1000",
+    "ano_aquisicao": 2028,
+    "data_venda": "2029-01-01",
+    "vbc": "2000"
+   },
+   "ok": {
+    "ibs": "1000.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1000",
+    "ano_aquisicao": 2026,
+    "data_venda": "2026-12-20",
+    "vbc": "2000"
+   },
+   "ok": null
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "333.33",
+    "ano_aquisicao": 2031,
+    "data_venda": "2031-06-01",
+    "vbc": "1000"
+   },
+   "ok": {
+    "ibs": "233.33"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1000",
+    "ano_aquisicao": 2029,
+    "data_venda": "2029-06-01",
+    "vbc": "500"
+   },
+   "ok": {
+    "ibs": "500.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1000",
+    "ano_aquisicao": 2029,
+    "data_venda": "2029-06-01",
+    "vbc": "2000"
+   },
+   "ok": {
+    "ibs": "900.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "1000",
+    "ano_aquisicao": 2031,
+    "data_venda": "2032-06-01",
+    "vbc": "2000"
+   },
+   "ok": {
+    "ibs": "700.00"
+   }
+  },
+  {
+   "entrada": {
+    "v_liq_aquisicao": "-1",
+    "ano_aquisicao": 2020,
+    "data_venda": "2027-05-01",
+    "vbc": "1000"
+   },
+   "erro": "gRedBC"
+  }
+ ]
+}

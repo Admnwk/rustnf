@@ -459,6 +459,94 @@ pub(crate) fn vigencia_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
     Ok(())
 }
 
+/// `indBemMovelUsado` 2 e 3 com o `gRedBC` (UB16a) e o `indTransicao408` (UB56a), NT 2025.002 v1.60 e v1.61. Os tres
+/// so' existem no schema PL_010i (antes e' a rejeicao 225). A UB16a-10 (1308) e' da 1a onda; a UB16a-20 (1309), a
+/// UB56a-10 (1315) e a UB56a-20 (1316) sao da 2a onda (producao 22/03/2027) e valem aqui desde o PL_010i: recusa a mais
+/// antes da data, nunca XML que a SEFAZ recuse depois. A data e' a do `dhEmi` no fuso da UF.
+pub(crate) fn red_bc_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
+    let inicio = vigencia("pl_010i", n.tp_amb);
+    let amb = if n.tp_amb == 1 {
+        "producao"
+    } else {
+        "homologacao"
+    };
+    for (i, it) in n.itens.iter().enumerate() {
+        let i = i + 1;
+        let bmu = it.ind_bem_movel_usado.as_deref().map(str::trim);
+        let b23 = matches!(bmu, Some("2") | Some("3"));
+        let ib = it.ibscbs.as_ref();
+        let red = ib.is_some_and(|b| b.tem_red_bc);
+        let t408 = ib.is_some_and(|b| b.ind_transicao_408);
+        let tag_bmu = format!("indBemMovelUsado {}", bmu.unwrap_or_default());
+        for (usa, tag) in [
+            (b23, tag_bmu.as_str()),
+            (red, "gRedBC"),
+            (t408, "indTransicao408"),
+        ] {
+            if usa && dia < inicio {
+                return Err(erro_r(
+                    format!(
+                        "item {i}: {tag} so' existe no schema PL_010i, a partir de {} ({amb}; NT 2025.002 v1.60) -- \
+                         antes e' a rejeicao 225 (falha de schema)",
+                        inicio.format("%d/%m/%Y")
+                    ),
+                    tag.split(' ').next().unwrap_or(tag),
+                    "225",
+                ));
+            }
+        }
+        if red && n.modelo != 55 {
+            return Err(erro(
+                format!(
+                    "item {i}: gRedBC (reducao da base, arts. 406 e 407) so' na NF-e: na NFC-e o indBemMovelUsado que o \
+                     sustenta e' vedado (NT 2025.002 v1.60 I17c-10, rejeicao 1306)"
+                ),
+                "gRedBC",
+            ));
+        }
+        if red && !b23 {
+            return Err(erro_r(
+                format!(
+                    "item {i}: gRedBC sem indBemMovelUsado 2 (venda de bem de capital) ou 3 (revenda) -- NT 2025.002 \
+                     v1.60 UB16a-10, rejeicao 1308"
+                ),
+                "gRedBC",
+                "1308",
+            ));
+        }
+        if b23 && ib.is_some_and(|b| b.grupo == Some("gIBSCBS")) && !red {
+            return Err(erro_r(
+                format!(
+                    "item {i}: indBemMovelUsado {} com o gIBSCBS exige o gRedBC (ibscbs.red_bc; o valor da lei: \
+                     reforma::calculo::red_bc_art406) -- NT 2025.002 v1.60 UB16a-20, rejeicao 1309",
+                    bmu.unwrap_or_default()
+                ),
+                "gRedBC",
+                "1309",
+            ));
+        }
+        if t408 && n.modelo != 55 {
+            return Err(erro_r(
+                format!("item {i}: indTransicao408 na NFC-e -- NT 2025.002 v1.60 UB56a-10, rejeicao 1315"),
+                "indTransicao408",
+                "1315",
+            ));
+        }
+        if t408 && !matches!(n.fin_nfe, 1 | 2) {
+            return Err(erro_r(
+                format!(
+                    "item {i}: indTransicao408 com finNFe {} (so' 1, normal, ou 2, complementar) -- NT 2025.002 v1.60 \
+                     UB56a-20, rejeicao 1316",
+                    n.fin_nfe
+                ),
+                "indTransicao408",
+                "1316",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// O item conferido contra o regime do emitente (NT 2026.005): `cAtivSN`, MEI sem IBSCBS, o `gIBSCBS` onde a tabela
 /// manda nao informar, o `gCBS` zerado e o `gTribSN` que o regime leva.
 pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> Res<()> {

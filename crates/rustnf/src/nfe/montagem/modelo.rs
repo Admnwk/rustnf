@@ -407,6 +407,10 @@ pub struct Item {
     pub valor_unitario_liquido: Option<String>,
     /// I11c `vProdLiq`; vazio = `qCom` x `vUnComLiq` arredondado a 2 casas.
     pub valor_produto_liquido: Option<String>,
+    /// I17c `indBemMovelUsado`: 1 (bem movel usado, art. 171 da LC 214/2025; libera a excecao 1 da UB120-20), 2 (venda de
+    /// bem de capital usado, art. 406) ou 3 (revenda, art. 407). O 2 e o 3 so' existem no schema PL_010i e pedem o
+    /// `gRedBC` do IBS/CBS (UB16a).
+    pub ind_bem_movel_usado: Option<String>,
     /// I17d `cAtivSN` (NT 2026.005): 01, 02, 03, 04 ou 90; so' emitente do Simples ou com a opcao pendente.
     pub c_ativ_sn: Option<String>,
     /// NB02 `vICMSPrevisto` (NT 2026.008): ICMS do fornecimento futuro, no lugar do grupo de ICMS; so' com

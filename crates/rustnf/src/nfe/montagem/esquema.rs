@@ -307,6 +307,9 @@ const IBSCBS: &[Campo] = &[
     folha("ano_ref_cabecalho"),
     folha("ano_ref_item"),
     folha("isuf_emit"),
+    folha("bem_movel_usado"),
+    obj("red_bc", &[folha("ibs"), folha("cbs")]),
+    folha("ind_transicao_408"),
 ];
 
 const ITEM: &[Campo] = &[
@@ -343,6 +346,7 @@ const ITEM: &[Campo] = &[
     folha("dfe_ref"),
     folha("valor_unitario_liquido"),
     folha("valor_produto_liquido"),
+    folha("ind_bem_movel_usado"),
     folha("c_ativ_sn"),
     folha("v_icms_previsto"),
     obj("icms_uf_dest", ICMS_UF_DEST),

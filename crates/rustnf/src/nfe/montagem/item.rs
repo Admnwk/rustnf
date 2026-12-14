@@ -288,6 +288,43 @@ pub(crate) fn det(
     conferir_sn_item(n, it, &k, regime)?;
     tipo_x_ibscbs(n, it, &k)?;
     compra_gov_item(n, it, &k)?;
+    let bmu = it.ind_bem_movel_usado.as_deref().map(str::trim);
+    // XSD PL_010i I17c: 1, 2 ou 3 (o PL_010h so' o 1: a data do 2 e do 3 confere o `red_bc_pl010i`)
+    if bmu.is_some_and(|b| !matches!(b, "1" | "2" | "3")) {
+        return Err(erro(
+            format!(
+                "{k}indBemMovelUsado \"{}\": 1 (bem movel usado, art. 171), 2 (venda de bem de capital usado, art. \
+                 406) ou 3 (revenda, art. 407) -- LC 214/2025",
+                bmu.unwrap_or_default()
+            ),
+            "indBemMovelUsado",
+        ));
+    }
+    // UB120-20 (NT 2025.002 v1.61): o credito presumido em cClassTrib sem o indicador so' passa pela excecao 1 (item
+    // com indBemMovelUsado 1) ou pela 2 (emitente com ISUFEmit); vale a que a nota sustentar
+    let exc_bm = it.ibscbs.as_ref().is_some_and(|ib| ib.cred_pres_bem_movel);
+    let exc_sf = it.ibscbs.as_ref().is_some_and(|ib| ib.cred_pres_suframa);
+    let isuf = n.emit.isuf.as_ref().is_some_and(|s| !s.trim().is_empty());
+    if (exc_bm || exc_sf) && !((exc_bm && bmu == Some("1")) || (exc_sf && isuf)) {
+        if exc_bm {
+            return Err(erro_r(
+                format!(
+                    "{k}credito presumido pela excecao 1 da UB120-20 (bem movel usado) e o item sem indBemMovelUsado \
+                     1 -- NT 2025.002 v1.61 UB120-20, rejeicao 1175"
+                ),
+                "indBemMovelUsado",
+                "1175",
+            ));
+        }
+        return Err(erro_r(
+            format!(
+                "{k}credito presumido pela excecao 2 da UB120-20 (Suframa) e o emitente sem ISUFEmit -- NT 2025.002 \
+                 v1.61 UB120-20, rejeicao 1175"
+            ),
+            "ISUFEmit",
+            "1175",
+        ));
+    }
     x.0.push_str(&format!("<det nItem=\"{i}\">"));
     x.abre("prod");
     x.t("cProd", &txt(&it.codigo, &format!("{k}cProd"), 60, 1, ra)?);
@@ -404,6 +441,10 @@ pub(crate) fn det(
         return Err(erro(format!("{k}indTot 0 ou 1"), "indTot"));
     }
     x.t("indTot", &it.ind_tot.to_string());
+    if let Some(b) = bmu {
+        // XSD PL_010h: indTot, indBemMovelUsado, cAtivSN
+        x.t("indBemMovelUsado", b);
+    }
     if let Some(c) = &it.c_ativ_sn {
         // PL_010h: depois do indTot, antes de xPed
         x.t("cAtivSN", c.trim());
