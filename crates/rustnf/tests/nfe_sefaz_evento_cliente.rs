@@ -818,3 +818,109 @@ async fn evento_211122_da_nt2026_011_vai_ao_ambiente_nacional_e_nao_a_svrs() {
     assert_eq!(e.campo, "tpEvento");
     assert!(f2.chamadas().is_empty());
 }
+
+// ------------------------------------------------------------------------------- NT 2026.011, 2o lote, NFC-e na SVRS
+
+#[tokio::test]
+async fn estorno_de_credito_da_nfce_do_2o_lote_vai_a_svrs_da_nfce_mesmo_em_uf_com_autorizador_proprio(
+) {
+    // SP autoriza a propria NFC-e, mas os eventos de apuracao vao a SVRS (NT 2026.011 v1.00, item 2.1)
+    let chave = rustnf::chave_dfe::montar(&rustnf::chave_dfe::Montar {
+        cuf: 35,
+        aamm: "2703",
+        emitente: "11222333000181",
+        modelo: 65,
+        numero: 77,
+        codigo: Some(31415926),
+        ..rustnf::chave_dfe::Montar::default()
+    })
+    .unwrap();
+    let base = EventoRtc {
+        autor: Some("52998224725"),
+        uf_autor: Some("SP"),
+        itens: vec![ItemRtc {
+            item: 1,
+            v_ibs: Some("1".into()),
+            v_cbs: Some("2".into()),
+            ..ItemRtc::default()
+        }],
+        ..EventoRtc::novo(
+            &chave,
+            "211158",
+            1,
+            rustnf::nfe::vigencias::Ambiente::Homologacao,
+            chrono::Utc::now().fixed_offset(),
+            "rustnf 0.34",
+        )
+    };
+    let f = Falso::novo(vec![(
+        EVT,
+        ok(
+            EVT,
+            &ret_lote(
+                &chave,
+                "211158",
+                1,
+                "135",
+                "Evento registrado e vinculado a NF-e",
+                NPROT_EVT,
+            ),
+        ),
+    )]);
+    let (c, _) = cliente_em(
+        "SP",
+        rustnf::nfe::vigencias::Ambiente::Homologacao,
+        (2027, 3, 8),
+        f.clone(),
+    );
+    let r = c.registrar_evento_rtc(&certificado(), &base).await.unwrap();
+    assert!(r.registrado(), "{r:?}");
+    let ch = f.chamadas();
+    assert_eq!(
+        ch[0].url,
+        "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx"
+    );
+    assert!(ch[0].corpo.contains("<cOrgao>35</cOrgao>"));
+    // a NF-e do mesmo evento vai a SVRS da NF-e
+    let (_, nfe55) = nfe(78, 2);
+    let base55 = EventoRtc {
+        chave: &nfe55,
+        ..base.clone()
+    };
+    let f55 = Falso::novo(vec![(
+        EVT,
+        ok(
+            EVT,
+            &ret_lote(&nfe55, "211158", 1, "135", "Evento registrado", NPROT_EVT),
+        ),
+    )]);
+    let (c55, _) = cliente_em(
+        "SP",
+        rustnf::nfe::vigencias::Ambiente::Homologacao,
+        (2027, 3, 8),
+        f55.clone(),
+    );
+    c55.registrar_evento_rtc(&certificado(), &base55)
+        .await
+        .unwrap();
+    assert!(
+        f55.chamadas()[0]
+            .url
+            .contains("nfe-homologacao.svrs.rs.gov.br"),
+        "{}",
+        f55.chamadas()[0].url
+    );
+    // antes do 2o lote o pedido nem sai
+    let f2 = Falso::novo(vec![]);
+    let (c2, _) = cliente_em(
+        "SP",
+        rustnf::nfe::vigencias::Ambiente::Homologacao,
+        (2027, 3, 7),
+        f2.clone(),
+    );
+    assert!(c2
+        .registrar_evento_rtc(&certificado(), &base)
+        .await
+        .is_err());
+    assert!(f2.chamadas().is_empty());
+}

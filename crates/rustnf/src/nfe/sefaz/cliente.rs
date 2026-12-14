@@ -31,6 +31,10 @@ pub(super) const ESPERA_MAXIMA_RECIBO: Duration = Duration::from_secs(30);
 /// Marca do destino que pede a tabela de enderecos da NFC-e em vez da da NF-e (`NFCE:SP`).
 const PREFIXO_NFCE: &str = "NFCE:";
 
+/// A SVRS na tabela da NFC-e: onde vao os eventos de apuracao do IBS/CBS da NFC-e (NT 2026.011 v1.00, item 2.1), seja
+/// qual for o autorizador da NFC-e na UF.
+pub(super) const NFCE_SVRS: &str = "NFCE:SVRS";
+
 /// Parametros do cliente (um por emitente/UF/ambiente).
 #[derive(Debug, Clone)]
 pub struct Config {
