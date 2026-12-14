@@ -124,6 +124,8 @@ pub struct ItemIbsCbs {
     pub mono: MonoTot,
     /// gCompraGov/pRedutor usado no pAliqEfet (x10000); None = sem compra governamental.
     pub p_redutor: Option<i64>,
+    /// gCompraGov/tpEnteGov com que o item foi calculado (art. 473 em 2027-2028); None = sem o `tp_ente`.
+    pub tp_ente_gov: Option<i64>,
     /// gTribCompraGov: [(p x10000, v centavos)] de IBS UF, IBS municipal e CBS; None = sem o grupo.
     pub trib_compra_gov: Option<TribCompraGov>,
     pub arvore: Vec<No>,
@@ -280,15 +282,43 @@ pub const TP_NF_CREDITO_SEM_ALIQ_DA_LEI: [&str; 3] = ["03", "04", "06"];
 /// da NF-e (`nfe::vigencias`), repetido aqui porque o calculo nao depende do modulo da NF-e.
 pub(crate) const V1_60_INICIO: (&str, &str) = ("2026-12-14", "2026-12-07");
 
+/// Inicio da 3a onda da NT 2025.002 v1.60 (producao, homologacao): UB18-20/1313 e UB37-20/1314, a aliquota do IBS na
+/// compra governamental de 2027-2028 (chave `nt2025_002.v1_60_onda3` de `nfe::vigencias`; cronograma no txt da v1.60
+/// :306-313).
+pub(crate) const V1_60_ONDA3_INICIO: (&str, &str) = ("2027-04-26", "2027-03-29");
+
+/// O dia do item ja' alcancou o inicio dado (producao, homologacao), no ambiente dele?
+fn a_partir_de(e: &EntradaItem, inicio: (&str, &str)) -> Resultado<bool> {
+    let dia = super::data_iso(&e.data)?;
+    let i = if e.homologacao { inicio.1 } else { inicio.0 };
+    Ok(dia.as_str() >= i)
+}
+
 /// As regras da v1.60 valem na data do item, no ambiente dele?
 fn regras_v1_60(e: &EntradaItem) -> Resultado<bool> {
-    let dia = super::data_iso(&e.data)?;
-    let inicio = if e.homologacao {
-        V1_60_INICIO.1
-    } else {
-        V1_60_INICIO.0
-    };
-    Ok(dia.as_str() >= inicio)
+    a_partir_de(e, V1_60_INICIO)
+}
+
+/// Aviso do item de compra governamental de 2027 em diante calculado sem o ente.
+pub const AVISO_COMPRA_GOV_SEM_ENTE: &str = "compra governamental em {ano} sem compra_gov.tp_ente: a aliquota do art. 473 \
+     (por ente, 2027-2028) nao foi aplicada nem conferida -- NT 2025.002 v1.60 UB18-20/UB37-20/UB56-20 exc. 6; a \
+     montagem da NF-e recusa o item sem o ente da nota";
+
+/// Art. 473 da LC 214/2025 na NT 2025.002 v1.60 (UB18-20, UB37-20 e UB56-20 exc. 6): na compra de ente 1 a 4 em
+/// 2027-2028, a aliquota da lei vai toda para o ente comprador -- Uniao: IBS zero e CBS = UF + Mun + CBS; Estado e DF:
+/// IBS da UF = UF + Mun, municipal zero; Municipio: IBS da UF zero, municipal = UF + Mun. (ibs_uf, ibs_mun, cbs) x10000;
+/// fora disso (consorcio, CGIBS, outros anos), inalterada.
+#[must_use]
+pub fn art473(ibs_uf: i64, ibs_mun: i64, cbs: i64, tp_ente: i64, ano: i32) -> (i64, i64, i64) {
+    if !(1..=4).contains(&tp_ente) || !(2027..=2028).contains(&ano) {
+        return (ibs_uf, ibs_mun, cbs);
+    }
+    let ibs = ibs_uf + ibs_mun;
+    match tp_ente {
+        1 => (0, 0, cbs + ibs),
+        2 | 3 => (ibs, 0, cbs),
+        _ => (0, ibs, cbs),
+    }
 }
 
 fn dois(x: Option<&str>) -> Option<String> {
@@ -318,10 +348,18 @@ fn cbs_mono_as_duas(e: &EntradaItem, ano: i32) -> bool {
     cab || item
 }
 
-fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
-    if ano < 2026 || (e.compra_gov.is_some() && (2027..=2032).contains(&ano)) {
-        return Ok(()); // compra governamental 2027-2032: BB02-10 (art. 473) -- a montagem da NF-e confere
+fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) -> Resultado<()> {
+    if ano < 2026 {
+        return Ok(());
     }
+    // v1.60: a UB18-10/UB37-10 nao valem na compra de ente 1 a 4 de 2027 em diante; no lugar, a UB18-20/UB37-20
+    // (2027-2028, 3a onda) e a UB56-20 exc. 6 (Uniao). Consorcio (5) e CGIBS (6) seguem a regra geral; sem o ente nao
+    // ha regra a aplicar (o aviso do item; a montagem da NF-e exige o ente).
+    let compra = e.compra_gov.is_some() && ano >= 2027;
+    if compra && ente.is_none() {
+        return Ok(());
+    }
+    let gov = compra && ente.is_some_and(|x| (1..=4).contains(&x));
     let fin = e
         .fin_nfe
         .as_deref()
@@ -349,7 +387,26 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
     } else {
         None
     };
-    if ano <= 2028 && !exc2 {
+    let alvo = if gov {
+        art473(lei.ibs_uf, lei.ibs_mun, lei.cbs, ente.unwrap_or(0), ano)
+    } else {
+        (lei.ibs_uf, lei.ibs_mun, lei.cbs)
+    };
+    if gov && ano <= 2028 && !exc2 && a_partir_de(e, V1_60_ONDA3_INICIO)? {
+        for (inf, fix, tag, regra, rej) in [
+            (a.ibs_uf, alvo.0, "pIBSUF", "UB18-20", "1313"),
+            (a.ibs_mun, alvo.1, "pIBSMun", "UB37-20", "1314"),
+        ] {
+            if inf != fix {
+                return Err(ErroReforma::novo(
+                    format!("{tag} {}% na compra governamental (tpEnteGov {}) em {ano}: o art. 473 leva a {}% -- NT 2025.002 {regra}, rejeicao {rej}",
+                            fmt4(inf), ente.unwrap_or(0), fmt4(fix)),
+                    format!("{regra}/{rej}"),
+                ));
+            }
+        }
+    }
+    if !gov && ano <= 2028 && !exc2 {
         for (inf, fix, de_2027, tag, regra, rej) in [
             (
                 a.ibs_uf,
@@ -385,9 +442,14 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32) -> Resultado<()> {
     let cbs_2027 = lei_2027
         .as_ref()
         .is_some_and(|l| l.confirmado && l.cbs == a.cbs);
-    if !dispensa && a.cbs != lei.cbs && !(zero_ok && a.cbs == 0) && !cbs_2027 {
+    if !dispensa && a.cbs != alvo.2 && !(zero_ok && a.cbs == 0) && !cbs_2027 {
+        let exc6 = if alvo.2 == lei.cbs {
+            ""
+        } else {
+            " exc. 6 (Uniao: UF + Mun + CBS, art. 473)"
+        };
         return Err(ErroReforma::novo(
-            format!("pCBS {}% em {ano}: a aliquota vigente e' {}% ({}) -- NT 2025.002 {regra}, rejeicao 1037", fmt4(a.cbs), fmt4(lei.cbs), lei.fonte),
+            format!("pCBS {}% em {ano}: a aliquota vigente e' {}% ({}) -- NT 2025.002 {regra}{exc6}, rejeicao 1037", fmt4(a.cbs), fmt4(alvo.2), lei.fonte),
             format!("{regra}/1037"),
         ));
     }
@@ -406,11 +468,11 @@ pub fn ibscbs_do_item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
 
 fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
     let doc = "nfe";
-    let (redutor, trib_gov) = match &e.compra_gov {
-        None => (None, None),
+    let (redutor, trib_gov, ente_gov) = match &e.compra_gov {
+        None => (None, None, None),
         Some(cg) => {
-            let (r, t) = compra_gov_de(cg)?;
-            (Some(r), t)
+            let (r, t, en) = compra_gov_de(cg)?;
+            (Some(r), t, en)
         }
     };
     let (c, k) = tabela::validar(
@@ -461,10 +523,15 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         v_cbs_sn: 0,
         mono: MonoTot::default(),
         p_redutor: None,
+        tp_ente_gov: None,
         trib_compra_gov: None,
         arvore: vec![],
         avisos: vec![],
     };
+    if redutor.is_some() && ente_gov.is_none() && ano >= 2027 {
+        it.avisos
+            .push(AVISO_COMPRA_GOV_SEM_ENTE.replace("{ano}", &ano.to_string()));
+    }
     let mut raiz = vec![f("CST", c.cst.clone()), f("cClassTrib", k.codigo.clone())];
     if e.ind_doacao {
         raiz.push(f("indDoacao", "1".into()));
@@ -496,7 +563,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
             it.avisos.extend(al.avisos.iter().cloned());
             let treg = k.ind_g_trib_regular;
             if e.aliquotas.is_some() && !treg {
-                conferir_da_lei(e, &al, ano)?; // tributacao regular: p = 0 (excecao 1), nao ha o que conferir
+                conferir_da_lei(e, &al, ano, ente_gov)?; // tributacao regular: p = 0 (excecao 1), nao ha o que conferir
             }
             if treg && e.trib_regular.is_none() {
                 return Err(ErroReforma::novo(
@@ -512,6 +579,8 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
             }
             let (puf, pmun, pcbs) = if treg {
                 (0, 0, 0)
+            } else if let (None, Some(en)) = (&e.aliquotas, ente_gov) {
+                art473(al.ibs_uf, al.ibs_mun, al.cbs, en, ano) // aliquota da lei: o art. 473 leva ao comprador
             } else {
                 (al.ibs_uf, al.ibs_mun, al.cbs)
             };
@@ -727,6 +796,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         ));
     }
     it.p_redutor = redutor;
+    it.tp_ente_gov = ente_gov;
     if let Some(sn) = &e.trib_sn {
         raiz.push(g("gTribSN", trib_sn(&mut it, sn, grupo)?));
     }

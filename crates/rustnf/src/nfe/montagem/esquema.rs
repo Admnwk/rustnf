@@ -294,7 +294,10 @@ const IBSCBS: &[Campo] = &[
     ),
     folha("ind_doacao"),
     folha("tp_nf_debito"),
-    obj("compra_gov", &[folha("p_redutor"), obj("trib", TRIB_PV)]),
+    obj(
+        "compra_gov",
+        &[folha("p_redutor"), folha("tp_ente"), obj("trib", TRIB_PV)],
+    ),
     folha("validar_vigencia"),
     obj("trib_sn", &[obj("ibs", PV), obj("cbs", PV)]),
     folha("fin_nfe"),

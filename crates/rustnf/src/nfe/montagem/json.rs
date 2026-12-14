@@ -334,6 +334,15 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                                 .and_then(|x| s_(x, "isuf"))
                                 .is_some_and(|s| !s.trim().is_empty());
                         }
+                        // o tpEnteGov da nota decide o art. 473 do item (2027-2028, NT 2025.002 v1.60)
+                        if let (Some(Value::Object(cg)), Some(ente)) = (
+                            e.compra_gov.as_mut(),
+                            opt_obj(v, "compra_gov")
+                                .and_then(|c| c.get("tp_ente"))
+                                .filter(|x| !x.is_null()),
+                        ) {
+                            cg.entry("tp_ente").or_insert_with(|| ente.clone());
+                        }
                         // Simples sem regime regular: a tabela da NT 2026.005 (secao 2.3) manda nao informar o gIBSCBS
                         e.sem_g_ibscbs = sem_g_ibscbs;
                         ibscbs_do_item(&e)

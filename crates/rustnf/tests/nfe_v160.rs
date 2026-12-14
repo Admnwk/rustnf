@@ -305,6 +305,62 @@ fn compra_governamental_sem_a_bb02_10() {
     }
 }
 
+/// Compra governamental de 2027 (pagamento feito, redutor 3%), item pela aliquota da lei (CBS de referencia 8,8).
+fn compra_gov_2027(tp_ente: i64) -> Value {
+    let mut v = caso_fin("casos", "compra_gov_estado_2030_pago");
+    v["emissao"] = json!("2027-05-03T10:00:00-03:00");
+    v["compra_gov"]["tp_ente"] = json!(tp_ente);
+    sem_classicos(&mut v);
+    let ib = &mut v["itens"][0]["ibscbs"];
+    ib["data"] = json!("2027-05-03");
+    ib.as_object_mut().unwrap().remove("aliquotas");
+    ib["publicadas"] = json!({"2027": {"cbs_referencia": "8.8"}});
+    ib["compra_gov"]["trib"] = json!({"ibs_uf": {"p": "0.05", "v": "0.05"}, "ibs_mun": {"p": "0.05", "v": "0.05"},
+                                      "cbs": {"p": "8.7", "v": "8.44"}});
+    v
+}
+
+/// Art. 473 (NT 2025.002 v1.60): o pedido leva o tpEnteGov da nota ao item, e a aliquota da lei vai ao comprador.
+#[test]
+fn compra_governamental_de_2027_pelo_ente_da_nota() {
+    for (ente, uf, mun, cbs) in [
+        (1, "0.0000", "0.0000", "8.8000"),
+        (2, "0.1000", "0.0000", "8.7000"),
+        (4, "0.0000", "0.1000", "8.7000"),
+        (5, "0.0500", "0.0500", "8.7000"),
+    ] {
+        let v = compra_gov_2027(ente);
+        let m = montar_v(&v).unwrap_or_else(|e| panic!("{ente}: {e} [{}]", e.regra));
+        for (tag, p) in [("pIBSUF", uf), ("pIBSMun", mun), ("pCBS", cbs)] {
+            assert!(
+                m.xml.contains(&format!("<{tag}>{p}</{tag}>")),
+                "{ente} {tag}: {}",
+                m.xml
+            );
+        }
+    }
+    // o item calculado com outro ente que o da nota
+    let mut v = compra_gov_2027(1);
+    v["itens"][0]["ibscbs"]["compra_gov"]["tp_ente"] = json!(2);
+    let e = montar_v(&v).unwrap_err();
+    assert_eq!(e.campo, "tpEnteGov", "{e}");
+    // antes de 2027 o ente do item nao importa
+    let mut v = caso_fin("casos", "compra_gov_estado_2030_pago");
+    v["emissao"] = json!("2026-12-14T10:00:00-03:00");
+    v["itens"][0]["ibscbs"]["data"] = json!("2026-12-14");
+    v["itens"][0]["ibscbs"]["compra_gov"]["tp_ente"] = json!(4);
+    v["itens"][0]["ibscbs"]
+        .as_object_mut()
+        .unwrap()
+        .remove("aliquotas");
+    let r = montar_v(&v);
+    assert!(
+        r.as_ref().map_or_else(|e| e.campo != "tpEnteGov", |_| true),
+        "{:?}",
+        r.err()
+    );
+}
+
 /// Perda em estoque com o item 2 em 410029 (somente ICMS, sem gEstornoCred).
 fn perda_410029(dia: &str, tp_amb: i64) -> Value {
     let mut v = caso_fin("casos", "debito_07_perda");

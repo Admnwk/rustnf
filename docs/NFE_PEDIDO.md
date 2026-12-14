@@ -541,7 +541,8 @@ a tabela e' publicada a parte.
 | campo | o que e' |
 |---|---|
 | `itens[].ibscbs.compra_gov.p_redutor` | Redutor do art. 472 da LC 214/2025 (o mesmo da nota). |
-| `itens[].ibscbs.compra_gov.trib` | Aliquota e valor de cada ente. |
+| `itens[].ibscbs.compra_gov.tp_ente` | Ente comprador (1 a 6, o mesmo da nota; omitido, vem o `compra_gov.tp_ente` da nota). Em 2027-2028 decide a aliquota do art. 473 da LC 214/2025: sem `aliquotas`, a da lei vai toda para o ente (Uniao: IBS zero e CBS = IBS da UF + municipal + CBS; Estado e DF: o IBS inteiro na UF; Municipio: no municipal); com `aliquotas`, sao conferidas (NT 2025.002 v1.60 UB56-20 exc. 6 desde 14/12/2026; UB18-20 e UB37-20 a partir de 26/04/2027, homologacao 29/03/2027). |
+| `itens[].ibscbs.compra_gov.trib` | Aliquota e valor de cada ente, sem o art. 473 (a composicao). |
 
 ## itens[].ibscbs.compra_gov.trib
 
