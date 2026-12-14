@@ -24,7 +24,16 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.34, da 0.33 e da 0.32
+## Novidades da 0.35, da 0.34 e da 0.33
+
+* **0.35.0: a CBS de 2027 já vem no rustnf, e a NF-e do bem de capital usado.** A Resolução do Senado Federal n.
+  61/2026 fixou a CBS de 2027 (referência de 10,5%, CBS de 10,4%): a nota e a prévia de 2027 deixam de pedir o número
+  publicado, e a CBS informada é conferida contra ele, como a SEFAZ confere (1037). Quem informa outro número em
+  `publicadas` ou no arquivo de configuração continua valendo, com aviso. Na NF-e: o indicador de bem móvel usado no
+  item (1 libera o crédito presumido da operação; 2 e 3, venda e revenda de bem de capital usado, levam a redução da
+  base do IBS e da CBS, com o valor da venda pelo art. 406 da LC 214/2025 em `red_bc_art406`) e o indicador do art. 408,
+  que aceita a CBS zero. Os dois só existem no pacote de esquemas PL_010i. O exemplo `rustnf.toml` deixou de trazer
+  uma CBS de 2027 ilustrativa, que passaria por cima do número real.
 
 * **0.34.0: os eventos do 2o lote da NT 2026.011 na biblioteca.** Dez eventos novos de apuração do IBS e da CBS: os
   estornos de crédito (presumido, de combustível, de bens e serviços e o genérico), a declaração do tributo na área
@@ -42,13 +51,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   conferida: a CBS da União desde já, o IBS a partir de 29/03/2027 em homologação e de 26/04/2027 em produção. No
   pedido JSON basta o `compra_gov.tp_ente` da nota.
 
-* **0.32.0: os eventos do 1o lote da NT 2026.011 na biblioteca.** O 211122 (crédito de CBS na devolução de venda
-  anterior a 2027, por item, do emitente ou do destinatário) vai ao Ambiente Nacional, e o cancelamento dele também; o
-  211134 (aceite do destinatário ao crédito de uma nota de débito) vai à SVRS. Os dois só a partir de 11/01/2027 em
-  homologação e de 18/01/2027 em produção: antes disso a recusa sai sem ir à SEFAZ. A linha de comando, a API, o MCP e
-  os programas não mudam no uso.
-
-Das versões de dezembro: a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
@@ -65,7 +68,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS | 16/11/2026 | desde a 0.15.0 (programa para Windows e SVRS na 0.15.1) |
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
-| NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0 |
+| NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0; bem de capital usado (`gRedBC`) e art. 408 (`indTransicao408`) desde a 0.35.0 |
 | NF-e: NT 2025.002 v1.61 | devolução da CBS recusada também na NF-e (1187), `cCredPres` que só se apropria por evento recusado no item (1368), crédito presumido do emitente com inscrição na Suframa | 09/12/2026 (publicação, produção imediata) | desde a 0.22.0 |
 | NF-e: NT 2026.010 v1.00 | DANFE com o leiaute da Reforma Tributária | 01/12/2026 | pela data |
 | NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; facultativos: tributos de cada item e preço anunciado com os tributos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os facultativos desde a 0.21.0 |
