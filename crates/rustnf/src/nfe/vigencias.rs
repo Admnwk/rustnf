@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 22] = [
+const TABELA: [Vigencia; 23] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -203,6 +203,15 @@ const TABELA: [Vigencia; 22] = [
          112150, 211110, 211124 e 211140",
         d(2027, 4, 5),
         Some(d(2027, 3, 8)),
+    ),
+    v(
+        "nt2025_002.v1_60_onda2",
+        "NT 2025.002 v1.60",
+        "2a onda da v1.60: a VC02-20 (1072) deixa de valer na nota de debito 07 (perda em estoque, varios \
+         DFeReferenciado); as regras novas da onda (VC01-60, VC04-10, VC04-30, VC04-32 e VC04-40) a montagem aplica \
+         desde o PL_010i",
+        d(2027, 3, 22),
+        Some(d(2027, 2, 22)),
     ),
     v(
         "nt2025_002.v1_60_onda3",

@@ -508,6 +508,22 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
         let e = pedido(cab, item, 1).unwrap_err();
         assert!(e.to_string().contains("UB100-10"), "{cab:?} {item:?}: {e}");
     }
+    // pelo `dfe_refs`, a mais antiga das chaves do item
+    let refs = |anos: &[&str]| {
+        let mut v = venda_sem_pis_cofins("2027-01-10");
+        v["fin_nfe"] = json!(4);
+        v["itens"][0]["dfe_refs"] =
+            Value::Array(anos.iter().map(|a| json!([chave_nfe(a), 1])).collect());
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                     "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+        });
+        nota_de_json(&v)
+    };
+    assert!(refs(&["2701", "2612"]).is_ok());
+    let e = refs(&["2701", "2702"]).unwrap_err();
+    assert!(e.to_string().contains("UB100-10"), "{e}");
     // a mais antiga das referenciadas no cabecalho decide
     let mut v = venda_sem_pis_cofins("2027-01-10");
     v["fin_nfe"] = json!(4);

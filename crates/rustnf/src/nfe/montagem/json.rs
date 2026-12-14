@@ -322,11 +322,20 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                                 .min();
                         }
                         if o.get("ano_ref_item").is_none() {
+                            // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
                             e.ano_ref_item = opt_obj(it, "dfe_ref")
                                 .and_then(Value::as_array)
                                 .and_then(|a| a.first())
-                                .and_then(Value::as_str)
-                                .and_then(ano_nfe_da_chave);
+                                .into_iter()
+                                .chain(
+                                    opt_obj(it, "dfe_refs")
+                                        .and_then(Value::as_array)
+                                        .into_iter()
+                                        .flatten()
+                                        .filter_map(|r| r.get(0)),
+                                )
+                                .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+                                .min();
                         }
                         // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
                         if o.get("bem_movel_usado").is_none() {
@@ -364,6 +373,27 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                 a.get(1).and_then(Value::as_i64),
             )
         });
+        // dfe_refs: [[chave, nItem|null, indRefPerda|null], ...]; a lista curta completa com null
+        let dfe_refs = opt_obj(it, "dfe_refs")
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .map(|r| DfeRef {
+                        chave: r
+                            .get(0)
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string(),
+                        n_item: r.get(1).and_then(Value::as_i64),
+                        ind_ref_perda: r.get(2).and_then(|v| {
+                            v.as_str()
+                                .map(str::to_string)
+                                .or_else(|| v.as_i64().map(|n| n.to_string()))
+                        }),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
         itens.push(Item {
             codigo: s_(it, "codigo").unwrap_or_default(),
             descricao: s_(it, "descricao").unwrap_or_default(),
@@ -396,6 +426,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             x_ped: s_(it, "x_ped"),
             n_item_ped: s_(it, "n_item_ped"),
             dfe_ref,
+            dfe_refs,
             valor_unitario_liquido: n2(it, "valor_unitario_liquido")?,
             valor_produto_liquido: n2(it, "valor_produto_liquido")?,
             ind_bem_movel_usado: s_(it, "ind_bem_movel_usado"),

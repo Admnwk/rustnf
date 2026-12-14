@@ -186,7 +186,7 @@ fn item(i: usize, it: &Item, n: &Nota, uf: &str, out: &mut Vec<Rej>) {
         out.push(r("807", "ICMSUFDest", "NFC-e ou NF-e com DANFE Simplificado Tipo 2 com grupo de ICMS para a UF do destinatario"));
     }
     // na NF-e com tpImp 6 o item referenciado e' conferido pela regra VC02-04 (com a data de vigencia), em `regras`
-    if n.modelo == 65 && it.dfe_ref.is_some() {
+    if n.modelo == 65 && (it.dfe_ref.is_some() || !it.dfe_refs.is_empty()) {
         out.push(r(
             "708",
             "DFeReferenciado",
