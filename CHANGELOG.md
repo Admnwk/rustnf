@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.36.0 - 2026-12-14
+
+* **NF-e: vários `DFeReferenciado` no item e o `indRefPerda` (NT 2025.002 v1.60, schema PL_010i).**
+  * O item aceita de 0 a 99 documentos referenciados (`dfe_refs` no pedido: `[[chave, nItem ou null, indRefPerda ou
+    null], ...]`), cada um com o indicador do tributo a estornar: 1 (IBS/CBS), 2 (ICMS) ou 3 (os dois). O `dfe_ref`
+    antigo continua valendo para uma ocorrência; os dois no mesmo item são recusados.
+  * Mais de um documento ou o indicador antes do PL_010i (produção 14/12/2026, homologação 07/12/2026): rejeição 225 na
+    montagem. Mais de 99, indicador fora de 1 a 3 ou chave inválida em qualquer ocorrência: recusado na montagem.
+  * `conferir` da nota de débito 07 (perda em estoque): mais de um documento fora dela (VC01-60, 1326), indicador fora
+    dela (VC04-10, 1331), indicador sem o grupo IBSCBS (1333), com o `cClassTrib` 410029 (1334) ou sem o ICMS (1335),
+    desde o PL_010i; a 3a onda (26/04/2027, homologação 29/03/2027) pela data: indicador ausente (1332), estorno de
+    crédito sem referência de IBS/CBS (1327), item sem a referência do tributo que leva (1336 e 1337) e o item que
+    referencia a própria nota (VC02-02, 1328). A duplicidade (VC02-20, 1072) deixa de valer no débito 07 na 2a onda
+    (22/03/2027, homologação 22/02/2027).
+  * As regras de antes contam cada ocorrência: modelo vedado (679), duplicidade (1072), mais de um documento (1130),
+    NFC-e (708), referência na nota e no item ao mesmo tempo (1010).
+  * A nota de débito 09 (retorno por recusa parcial na entrega) sem documento referenciado no item passa a constar do
+    `conferir` (VC01-30, 1038), como o débito 03 e 04 e o crédito 06.
+  * O ano do documento referenciado no item (exceção 2 da CBS monofásica ad valorem) vem da chave mais antiga do
+    `dfe_refs` quando o pedido não o traz.
+  * Biblioteca: `nfe::montagem::DfeRef` novo; `Item` da montagem ganha `dfe_refs` (campo público novo); vigência
+    `nt2025_002.v1_60_onda2` em `nfe::vigencias`.
+
 ## 0.35.0 - 2026-12-14
 
 * **CBS de 2027 na biblioteca (Resolução do Senado Federal n. 61/2026).** A alíquota de referência de 2027 (10,5%, CBS
