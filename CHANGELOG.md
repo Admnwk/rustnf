@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.33.0 - 2026-12-14
+
+* **NF-e: compra governamental de 2027-2028 pelo ente comprador (art. 473 da LC 214/2025, NT 2025.002 v1.60).**
+  * Sem `aliquotas` no item, a alíquota da lei vai toda para o ente: União, IBS zero e CBS = IBS da UF + municipal +
+    CBS; Estado e DF, o IBS inteiro na UF; Município, no municipal. Consórcio público e CGIBS seguem a regra geral.
+  * Com `aliquotas`, são conferidas: a CBS da União pela UB56-20 exceção 6 (rejeição 1037, em vigor desde
+    14/12/2026); o IBS pela UB18-20 (1313) e pela UB37-20 (1314) a partir da 3a onda (homologação 29/03/2027,
+    produção 26/04/2027). Antes, a nota da União de 2027 com a CBS normal saía e voltava 1037.
+  * O pedido JSON leva o `compra_gov.tp_ente` da nota ao item; a montagem recusa o item de 2027 em diante calculado
+    com outro ente (campo `tpEnteGov`). O cálculo sem o ente avisa no item e não aplica nem confere o art. 473.
+  * Biblioteca: `reforma::calculo::art473`, `ItemIbsCbs::tp_ente_gov` (campo novo), `compra_gov.tp_ente` na entrada
+    do item e a linha `nt2025_002.v1_60_onda3` de `nfe::vigencias`.
+* Build só com a feature `nfe` sem aviso de código não usado.
+
 ## 0.32.0 - 2026-12-14
 
 * **NF-e: eventos do 1o lote da NT 2026.011 (homologação 11/01/2027, produção 18/01/2027).**

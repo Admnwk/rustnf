@@ -24,7 +24,14 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.32, da 0.31 e da 0.30
+## Novidades da 0.33, da 0.32 e da 0.31
+
+* **0.33.0: a compra governamental de 2027 e 2028 pelo ente comprador** (art. 473 da LC 214/2025, NT 2025.002
+  v1.60). Na nota para a União, o Estado, o DF ou o Município, a alíquota da lei vai toda para quem compra: União com o
+  IBS zero e a CBS somando as três alíquotas; Estado e DF com o IBS inteiro na UF; Município com o IBS inteiro no
+  municipal. Antes, a nota da União de 2027 saía com a CBS normal e voltava recusada (1037). A alíquota informada é
+  conferida: a CBS da União desde já, o IBS a partir de 29/03/2027 em homologação e de 26/04/2027 em produção. No
+  pedido JSON basta o `compra_gov.tp_ente` da nota.
 
 * **0.32.0: os eventos do 1o lote da NT 2026.011 na biblioteca.** O 211122 (crédito de CBS na devolução de venda
   anterior a 2027, por item, do emitente ou do destinatário) vai ao Ambiente Nacional, e o cancelamento dele também; o
@@ -39,12 +46,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   programa para Windows, a IE que não confere ganha um aviso nas Configurações e no cadastro de cliente, sem impedir
   salvar. Na biblioteca, o módulo `ie`.
 
-* **0.30.0: o app Android lembra a nota do cliente de todo mês.** "Notas de todo mês", na tela inicial, guarda o
-  cliente, o serviço, o valor (ou "valor a confirmar") e o dia. O aviso chega no dia, ou no próximo dia útil sem passar
-  do mês, e abre a nota preenchida para conferir e emitir: a nota nunca sai sozinha. A tela inicial mostra quantas
-  notas do mês saíram e quais faltam. A linha de comando, a API, o MCP e o programa para Windows não mudam no uso.
-
-Das versões de dezembro: o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
@@ -68,6 +70,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.011 v1.00, 1o lote | eventos 211122 (crédito de CBS na devolução, no Ambiente Nacional) e 211134 (aceite de crédito por nota de débito) | 18/01/2027 (homologação 11/01/2027) | pela data, na biblioteca, desde a 0.32.0 |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |
+| NF-e: NT 2025.002 v1.60, 3a onda | alíquota do IBS na compra governamental de 2027-2028 pelo ente comprador (UB18-20, 1313; UB37-20, 1314) | 26/04/2027 (homologação 29/03/2027) | pela data, desde a 0.33.0 |
 | NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
 
 As datas vêm do cronograma de cada Nota Técnica (Portal Nacional da NF-e e Portal da NFS-e) e estão em
