@@ -5,7 +5,8 @@
 //! IBS/CBS do ITEM de mercadoria (grupo `IBSCBS` da NF-e) e o total (`IBSCBSTot`, `vNFTot`).
 //!
 //! Formulas da NT 2025.002: `pAliqEfet` = p x (1 - pRedAliq/100) com 4 casas (UB28-10); `vDif` = vBC x pEfet x pDif
-//! (UB23-10); `vIBSUF`, `vIBSMun` e `vCBS` = vBC x pEfet - vDif - vDevTrib (UB35-10, UB54-10 e UB67-10); `vIBS` =
+//! (UB23-10); `vIBSUF`, `vIBSMun` e `vCBS` = (vBC - vRedBC) x pEfet - vDif - vDevTrib (UB35-10, UB54-10 e UB67-10 da
+//! v1.60; o `vRedBC` do `gRedBC` so' existe na venda e na revenda de bem de capital usado); `vIBS` =
 //! vIBSUF + vIBSMun - vCredPres, se o credito presumido deduz (UB54a-10); na tributacao regular a aliquota do item e' zero
 //! (excecao 1 da UB18-10) e o `gTribRegular` leva a aliquota regular (UB72-10); `vTotIBSMonoItem` = vIBSMono +
 //! vIBSMonoReten (UB105a-10 e UB105b-10). O total e' a soma dos itens (W35-10 a W59g-10) e cada grupo do total so' sai
@@ -26,7 +27,7 @@ mod total;
 
 pub use entrada::{
     AjusteCompet, AliqInformada, CredPres, CredPresTrib, CredPresZfm, EntradaItem, Mono, MonoSub,
-    MonoTrib, PDif, PValor, ParTxt, TribRegular, TribSn,
+    MonoTrib, PDif, PValor, ParTxt, RedBc, TribRegular, TribSn,
 };
 pub use especiais::TribCompraGov;
 use especiais::{compra_gov_de, cred_pres, sem_g_ibscbs, trib_regular, trib_sn, TOL_COMPRA_GOV};
@@ -126,6 +127,19 @@ pub struct ItemIbsCbs {
     pub p_redutor: Option<i64>,
     /// gCompraGov/tpEnteGov com que o item foi calculado (art. 473 em 2027-2028); None = sem o `tp_ente`.
     pub tp_ente_gov: Option<i64>,
+    /// Credito presumido pela excecao 2 da UB120-20 (Suframa, NT 2025.002 v1.61): a montagem exige o `ISUF` do emitente.
+    pub cred_pres_suframa: bool,
+    /// Credito presumido pela excecao 1 da UB120-20 (bem movel usado, NT 2025.002 v1.61): a montagem exige o
+    /// `indBemMovelUsado` 1 no item. Pode sair junto com o [`ItemIbsCbs::cred_pres_suframa`]: vale a que a nota sustentar.
+    pub cred_pres_bem_movel: bool,
+    /// `gRedBC/vRedBCIBS` (UB16b, centavos; arts. 406 e 407 da LC 214/2025); None = tag ausente.
+    pub v_red_bc_ibs: Option<i64>,
+    /// `gRedBC/vRedBCCBS` (UB16c, centavos); None = tag ausente.
+    pub v_red_bc_cbs: Option<i64>,
+    /// O item leva o `gRedBC`: a montagem exige o `indBemMovelUsado` 2 ou 3 (UB16a-10 e UB16a-20) e o schema PL_010i.
+    pub tem_red_bc: bool,
+    /// `gCBS/indTransicao408` 1 (UB56a, art. 408): a montagem exige o modelo 55, o finNFe 1 ou 2 e o schema PL_010i.
+    pub ind_transicao_408: bool,
     /// gTribCompraGov: [(p x10000, v centavos)] de IBS UF, IBS municipal e CBS; None = sem o grupo.
     pub trib_compra_gov: Option<TribCompraGov>,
     pub arvore: Vec<No>,
@@ -185,6 +199,8 @@ fn efetiva_gov(p: i64, red: i64, redutor: i64) -> i64 {
     ) as i64
 }
 
+/// `red_bc` = vRedBCIBS ou vRedBCCBS (`gRedBC`): sai do vBC so' no valor do tributo -- UB35-10, UB54-10 e UB67-10 da
+/// NT 2025.002 v1.60: v = ((vBC - vRedBC) x pEfet/100) - vDif - vDevTrib (`gRedBC` com diferimento e' recusado antes).
 fn esfera(
     vbc: i64,
     p: i64,
@@ -192,6 +208,7 @@ fn esfera(
     p_dif: Option<i64>,
     p_dev: Option<i64>,
     redutor: Option<i64>,
+    red_bc: Option<i64>,
 ) -> Esfera {
     let mut e = Esfera {
         p,
@@ -208,7 +225,7 @@ fn esfera(
         }
         None => e.p_efet = p,
     }
-    let bruto = vbc as i128 * e.p_efet as i128; // centavos x1e6
+    let bruto = (vbc - red_bc.unwrap_or(0)) as i128 * e.p_efet as i128; // centavos x1e6
     if let Some(d) = p_dif {
         e.p_dif = d;
         e.v_dif = div_arred(bruto * d as i128, 1_000_000 * 1_000_000) as i64;
@@ -221,8 +238,12 @@ fn esfera(
     e
 }
 
-fn nos_esfera(tag_p: &str, tag_v: &str, e: &Esfera, tem_dif: bool) -> Vec<No> {
+fn nos_esfera(tag_p: &str, tag_v: &str, e: &Esfera, tem_dif: bool, transicao_408: bool) -> Vec<No> {
     let mut v = vec![f(tag_p, fmt4(e.p))];
+    if transicao_408 {
+        // XSD PL_010i, gCBS: pCBS, indTransicao408, gDif... (DFeTiposBasicos_v1.00.xsd)
+        v.push(f("indTransicao408", "1".into()));
+    }
     if tem_dif {
         v.push(g(
             "gDif",
@@ -438,7 +459,8 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
     } else {
         ("UB56-20", exc2 || !lei.confirmado)
     };
-    let zero_ok = e.cbs_zero_alc_zfm || e.trib_sn.is_some();
+    // pCBS zero: area incentivada (exc. 3), Simples (gTribSN) e art. 408 (exc. 5, indTransicao408)
+    let zero_ok = e.cbs_zero_alc_zfm || e.trib_sn.is_some() || e.ind_transicao_408;
     let cbs_2027 = lei_2027
         .as_ref()
         .is_some_and(|l| l.confirmado && l.cbs == a.cbs);
@@ -454,6 +476,126 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
         ));
     }
     Ok(())
+}
+
+/// `gRedBC` (XSD PL_010i, `TCIBS`: logo depois do vBC) -> (nos, vRedBCIBS, vRedBCCBS).
+fn red_bc_do_item(
+    rb: Option<&RedBc>,
+    vbc: i64,
+    tem_dif: bool,
+) -> Resultado<(Vec<No>, Option<i64>, Option<i64>)> {
+    let Some(rb) = rb else {
+        return Ok((vec![], None, None));
+    };
+    let vi = match &rb.ibs {
+        Some(x) => Some(c2(x, "vRedBCIBS")?),
+        None => None,
+    };
+    let vc = match &rb.cbs {
+        Some(x) => Some(c2(x, "vRedBCCBS")?),
+        None => None,
+    };
+    if vi.is_none() && vc.is_none() {
+        return Err(ErroReforma::novo(
+            "gRedBC sem vRedBCIBS e sem vRedBCCBS -- NT 2025.002 v1.60 UB16a-30, rejeicao 1310",
+            "UB16a-30/1310",
+        ));
+    }
+    for (v, tag, regra, rej) in [
+        (vi, "vRedBCIBS", "UB16b-10", "1311"),
+        (vc, "vRedBCCBS", "UB16c-10", "1312"),
+    ] {
+        let Some(v) = v else { continue };
+        if v < 0 {
+            return Err(ErroReforma::novo(
+                format!("{tag} negativo ({})", fmt2(v)),
+                "gRedBC",
+            ));
+        }
+        if v > vbc {
+            return Err(ErroReforma::novo(
+                format!(
+                    "{tag} {} maior que o vBC {} -- NT 2025.002 v1.60 {regra}, rejeicao {rej}",
+                    fmt2(v),
+                    fmt2(vbc)
+                ),
+                format!("{regra}/{rej}"),
+            ));
+        }
+    }
+    if tem_dif {
+        return Err(ErroReforma::novo(
+            "gRedBC com diferimento (gDif): a NT 2025.002 v1.61 tira o vDif do vBC cheio (UB23-10, UB42-10 e UB61-10) e o \
+             vIBSUF/vCBS do vBC menos o vRedBC (UB35-10, UB54-10 e UB67-10) -- as duas contas nao fecham juntas; o item \
+             nao e' montado ate a NT conciliar",
+            "gRedBC",
+        ));
+    }
+    let mut nos = vec![];
+    if let Some(v) = vi {
+        nos.push(f("vRedBCIBS", fmt2(v)));
+    }
+    if let Some(v) = vc {
+        nos.push(f("vRedBCCBS", fmt2(v)));
+    }
+    Ok((vec![g("gRedBC", nos)], vi, vc))
+}
+
+/// Reducao da base do art. 406 da LC 214/2025 (centavos): o resultado de [`red_bc_art406`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RedBcArt406 {
+    /// vRedBCIBS; None = o IBS nao reduz.
+    pub ibs: Option<i64>,
+    /// vRedBCCBS; None = a CBS nao reduz.
+    pub cbs: Option<i64>,
+}
+
+/// O `red_bc` da VENDA de bem de capital usado (`indBemMovelUsado` 2) pela LC 214/2025 art. 406, par. 1o a 4o, ou None
+/// quando nenhum tributo reduz:
+///   * CBS (par. 1o, I, e par. 2o): aquisicao ate 2026 e venda de 2027 em diante -> min(vLiq, vBC);
+///   * IBS (par. 3o, I, e par. 4o): aquisicao ate 2032 e venda de 2029 em diante -> min(vLiq x fator, vBC), fator 1 ate
+///     2028 e 0,9, 0,8, 0,7 e 0,6 para a aquisicao em 2029, 2030, 2031 e 2032 (o fator da NT, UB16b orientacao 1; o ano
+///     da venda e' o da lei);
+///   * aquisicao depois de 2032: fora do caput.
+///
+/// Fica com o chamador: o valor liquido da aquisicao (par. 6o e 7o), as condicoes do caput (documento idoneo, mais de 12
+/// meses no ativo imobilizado) e dos par. 1o, II, e 3o, II (PIS/Cofins e ICMS com aliquota positiva na aquisicao). Na
+/// revenda (art. 407, `indBemMovelUsado` 3) o `red_bc` e' o da nota de aquisicao (UB16b orientacao 2).
+///
+/// # Errors
+///
+/// [`ErroReforma`] com valor negativo ou fora do formato, ou a data da venda invalida.
+pub fn red_bc_art406(
+    v_liq_aquisicao: &str,
+    ano_aquisicao: i32,
+    data_venda: &str,
+    vbc: &str,
+) -> Resultado<Option<RedBcArt406>> {
+    let (v_liq, base) = (c2(v_liq_aquisicao, "v_liq_aquisicao")?, c2(vbc, "vBC")?);
+    if v_liq < 0 || base < 0 {
+        return Err(ErroReforma::novo(
+            "v_liq_aquisicao e vbc nao podem ser negativos",
+            "gRedBC",
+        ));
+    }
+    let venda = ano_de(data_venda)?;
+    if ano_aquisicao > 2032 {
+        return Ok(None);
+    }
+    let cbs = (ano_aquisicao <= 2026 && venda >= 2027).then(|| v_liq.min(base));
+    let fator: i128 = match ano_aquisicao {
+        2029 => 9,
+        2030 => 8,
+        2031 => 7,
+        2032 => 6,
+        _ => 10,
+    };
+    let ibs = (venda >= 2029).then(|| (div_arred(v_liq as i128 * fator, 10) as i64).min(base));
+    Ok(if ibs.is_none() && cbs.is_none() {
+        None
+    } else {
+        Some(RedBcArt406 { ibs, cbs })
+    })
 }
 
 /// IBS/CBS de UM item de NF-e: os valores e a arvore de tags do grupo `IBSCBS`.
@@ -492,6 +634,22 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
     } else {
         grupo
     };
+    if e.ind_transicao_408 {
+        if let Some(fin) = e
+            .fin_nfe
+            .as_deref()
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+        {
+            if !matches!(fin.parse::<i64>(), Ok(1) | Ok(2)) {
+                return Err(ErroReforma::novo(
+                    format!("indTransicao408 com finNFe {fin}: so' NF-e normal (1) ou complementar (2) -- NT 2025.002 \
+                             v1.60 UB56a-20, rejeicao 1316"),
+                    "UB56a-20/1316",
+                ));
+            }
+        }
+    }
     let ano = ano_de(&e.data)?;
     let base = c2(&e.vbc, "vBC")?;
     if base < 0 {
@@ -524,6 +682,12 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         mono: MonoTot::default(),
         p_redutor: None,
         tp_ente_gov: None,
+        cred_pres_suframa: false,
+        cred_pres_bem_movel: false,
+        v_red_bc_ibs: None,
+        v_red_bc_cbs: None,
+        tem_red_bc: false,
+        ind_transicao_408: false,
         trib_compra_gov: None,
         arvore: vec![],
         avisos: vec![],
@@ -539,7 +703,11 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
     let pedidos = [
         (
             "gIBSCBS",
-            e.p_dif.is_some() || e.p_dev_cbs.is_some() || e.trib_regular.is_some(),
+            e.p_dif.is_some()
+                || e.p_dev_cbs.is_some()
+                || e.trib_regular.is_some()
+                || e.red_bc.is_some()
+                || e.ind_transicao_408,
         ),
         ("gIBSCBSMono", e.mono.is_some()),
         ("gTransfCred", e.transf_cred.is_some()),
@@ -633,20 +801,30 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 ));
             }
             let pdev: Option<i64> = None;
+            let (rbc_nos, rbc_i, rbc_c) = red_bc_do_item(e.red_bc.as_ref(), base, c.ind_g_dif)?;
             it.vbc = base;
-            it.ibs_uf = esfera(base, puf, ri, difs[0], None, redutor);
-            it.ibs_mun = esfera(base, pmun, ri, difs[1], None, redutor);
-            it.cbs = esfera(base, pcbs, rc, difs[2], pdev, redutor);
+            it.ibs_uf = esfera(base, puf, ri, difs[0], None, redutor, rbc_i);
+            it.ibs_mun = esfera(base, pmun, ri, difs[1], None, redutor, rbc_i);
+            it.cbs = esfera(base, pcbs, rc, difs[2], pdev, redutor, rbc_c);
+            (it.v_red_bc_ibs, it.v_red_bc_cbs, it.tem_red_bc) = (rbc_i, rbc_c, e.red_bc.is_some());
+            it.ind_transicao_408 = e.ind_transicao_408;
             if let Some(cp) = &e.cred_pres {
-                // UB120-20 excecao 2 (NT 2025.002 v1.61): emitente com inscricao na Suframa (ISUFEmit) e cCredPres 07, 10,
-                // 11 ou 13 (aquisicao na ZFM e nas ALC) passa mesmo com o indicador 0.
+                // UB120-20 (NT 2025.002 v1.61), cClassTrib sem o indicador: exc. 1, bem movel usado (indBemMovelUsado 1)
+                // com qualquer cCredPres; exc. 2, emitente com inscricao na Suframa (ISUFEmit) e cCredPres 07, 10, 11 ou
+                // 13 (aquisicao na ZFM e nas ALC). As duas podem valer: a montagem aceita a que a nota sustentar.
                 let ccp = format!("{:0>2}", cp.c_cred_pres.trim());
-                let suframa = e.isuf_emit && matches!(ccp.as_str(), "07" | "10" | "11" | "13");
-                if !k.ind_g_cred_pres_oper && !suframa {
-                    return Err(ErroReforma::novo(
-                        format!("cClassTrib {} nao permite credito presumido da operacao (ind_gCredPresOper) -- NT 2025.002 UB120-20, rejeicao 1175", k.codigo),
-                        "UB120-20/1175",
-                    ));
+                if !k.ind_g_cred_pres_oper {
+                    let bem_movel = e.bem_movel_usado;
+                    let suframa = e.isuf_emit && matches!(ccp.as_str(), "07" | "10" | "11" | "13");
+                    if !bem_movel && !suframa {
+                        return Err(ErroReforma::novo(
+                            format!("cClassTrib {} nao permite credito presumido da operacao (ind_gCredPresOper; excecao 1: \
+                                     bem movel usado, indBemMovelUsado 1; excecao 2: emitente com ISUFEmit e cCredPres \
+                                     07/10/11/13) -- NT 2025.002 v1.61 UB120-20, rejeicao 1175", k.codigo),
+                            "UB120-20/1175",
+                        ));
+                    }
+                    (it.cred_pres_bem_movel, it.cred_pres_suframa) = (bem_movel, suframa);
                 }
                 let (n, v) = cred_pres(base, cp)?;
                 cp_nos = n;
@@ -665,19 +843,23 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 } else {
                     0
                 };
-            let mut gr = vec![
-                f("vBC", fmt2(base)),
+            let mut gr = vec![f("vBC", fmt2(base))];
+            gr.extend(rbc_nos);
+            gr.extend([
                 g(
                     "gIBSUF",
-                    nos_esfera("pIBSUF", "vIBSUF", &it.ibs_uf, c.ind_g_dif),
+                    nos_esfera("pIBSUF", "vIBSUF", &it.ibs_uf, c.ind_g_dif, false),
                 ),
                 g(
                     "gIBSMun",
-                    nos_esfera("pIBSMun", "vIBSMun", &it.ibs_mun, c.ind_g_dif),
+                    nos_esfera("pIBSMun", "vIBSMun", &it.ibs_mun, c.ind_g_dif, false),
                 ),
                 f("vIBS", fmt2(it.v_ibs)),
-                g("gCBS", nos_esfera("pCBS", "vCBS", &it.cbs, c.ind_g_dif)),
-            ];
+                g(
+                    "gCBS",
+                    nos_esfera("pCBS", "vCBS", &it.cbs, c.ind_g_dif, it.ind_transicao_408),
+                ),
+            ]);
             if let (true, Some(t)) = (treg, e.trib_regular.as_ref()) {
                 gr.push(g("gTribRegular", trib_regular(base, t, &al)?));
             }

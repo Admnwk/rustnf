@@ -328,6 +328,11 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                                 .and_then(Value::as_str)
                                 .and_then(ano_nfe_da_chave);
                         }
+                        // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
+                        if o.get("bem_movel_usado").is_none() {
+                            e.bem_movel_usado =
+                                s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
+                        }
                         // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
                         if o.get("isuf_emit").is_none() {
                             e.isuf_emit = opt_obj(v, "emit")
@@ -393,6 +398,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             dfe_ref,
             valor_unitario_liquido: n2(it, "valor_unitario_liquido")?,
             valor_produto_liquido: n2(it, "valor_produto_liquido")?,
+            ind_bem_movel_usado: s_(it, "ind_bem_movel_usado"),
             c_ativ_sn: s_(it, "c_ativ_sn"),
             v_icms_previsto: n2(it, "v_icms_previsto")?,
             icms_uf_dest: match opt_obj(it, "icms_uf_dest") {

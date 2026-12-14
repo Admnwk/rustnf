@@ -186,6 +186,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].dfe_ref` | `DFeReferenciado`: chave do documento e `nItem` dele (devolucao, VC02-14). |
 | `itens[].valor_unitario_liquido` | I11b `vUnComLiq` (NT 2026.008): valor unitario sem tributo; abre a sequencia I11a. |
 | `itens[].valor_produto_liquido` | I11c `vProdLiq`; vazio = `qCom` x `vUnComLiq` arredondado a 2 casas. |
+| `itens[].ind_bem_movel_usado` | I17c `indBemMovelUsado`: 1 (bem movel usado, art. 171 da LC 214/2025; libera o credito presumido da operacao pela excecao 1 da UB120-20), 2 (venda de bem de capital usado, art. 406) ou 3 (revenda, art. 407). O 2 e o 3 so' existem no schema PL_010i (producao 14/12/2026, homologacao 07/12/2026) e exigem o `ibscbs.red_bc` quando o item leva o `gIBSCBS` (UB16a-20, 1309). |
 | `itens[].c_ativ_sn` | I17d `cAtivSN` (NT 2026.005): 01, 02, 03, 04 ou 90; so' emitente do Simples ou com a opcao pendente. |
 | `itens[].v_icms_previsto` | NB02 `vICMSPrevisto` (NT 2026.008): ICMS do fornecimento futuro, no lugar do grupo de ICMS; so' com `tpNFDebito` 06 ou recebimento antecipado de compra governamental. |
 | `itens[].icms_uf_dest` | NA01 `ICMSUFDest` (DIFAL), calculado por [`difal::calcular`]. |
@@ -333,6 +334,9 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.tp_amb` | `tpAmb` da nota (vem dela quando ausente). Em 2026 a homologacao aceita tambem a aliquota de 2027 (UB18-10, UB37-10 e UB56-10, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10). |
 | `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente). Antes de 2027, a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
 | `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` do item (vem da chave quando ausente). Antes de 2027, a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
+| `itens[].ibscbs.bem_movel_usado` | Fornecimento de bem movel usado (vem de `itens[].ind_bem_movel_usado` 1 quando ausente): o credito presumido da operacao passa com qualquer cCredPres mesmo onde o cClassTrib nao o permite (UB120-20, excecao 1, NT 2025.002 v1.61). |
+| `itens[].ibscbs.red_bc` | `gRedBC` (venda ou revenda de bem de capital usado, arts. 406 e 407 da LC 214/2025; schema PL_010i): a reducao sai do `vBC` so' na conta do tributo (UB35-10, UB54-10 e UB67-10). So' com `itens[].ind_bem_movel_usado` 2 ou 3 (UB16a-10, 1308), sem diferimento. O valor da venda pela lei: `reforma::calculo::red_bc_art406`; na revenda, o da nota de aquisicao. |
+| `itens[].ibscbs.ind_transicao_408` | `indTransicao408` (art. 408 da LC 214/2025, fornecimento ainda tributado pelo PIS/Cofins; schema PL_010i): aceita o pCBS zero (UB56-10 e UB56-20, excecao 5). So' NF-e (UB56a-10, 1315) com `fin_nfe` 1 ou 2 (UB56a-20, 1316). |
 | `itens[].ibscbs.isuf_emit` | O emitente tem inscricao na Suframa (vem de `emit.isuf` quando ausente). Com o cCredPres 07, 10, 11 ou 13 o credito presumido da operacao passa mesmo onde o cClassTrib nao o permite (UB120-20, excecao 2, NT 2025.002 v1.61). |
 
 ## itens[].ibscbs.aliquotas
@@ -593,6 +597,13 @@ a tabela e' publicada a parte.
 |---|---|
 | `itens[].ibscbs.trib_sn.cbs.p` | Aliquota efetiva do Simples (percentual). |
 | `itens[].ibscbs.trib_sn.cbs.v` | Valor. |
+
+## itens[].ibscbs.red_bc
+
+| campo | o que e' |
+|---|---|
+| `itens[].ibscbs.red_bc.ibs` | `vRedBCIBS`: ate o `vBC` (UB16b-10, 1311). |
+| `itens[].ibscbs.red_bc.cbs` | `vRedBCCBS`: ate o `vBC` (UB16c-10, 1312). Sem nenhum dos dois e' a rejeicao 1310 (UB16a-30). |
 
 ## itens[].icms_uf_dest
 

@@ -162,6 +162,25 @@ pub struct EntradaItem {
     /// O emitente tem inscricao na Suframa (`ISUFEmit`): com o cCredPres 07, 10, 11 ou 13 o credito presumido da
     /// operacao passa mesmo onde o cClassTrib nao o permite (UB120-20 exc. 2, NT 2025.002 v1.61).
     pub isuf_emit: bool,
+    /// Fornecimento de bem movel usado (`indBemMovelUsado` 1, I17c, art. 171 da LC 214/2025): libera o credito presumido
+    /// da operacao em cClassTrib sem `ind_gCredPresOper`, com qualquer cCredPres (UB120-20 exc. 1, NT 2025.002 v1.61).
+    /// O item sai com [`super::ItemIbsCbs::cred_pres_bem_movel`] e a montagem exige o `indBemMovelUsado` 1.
+    pub bem_movel_usado: bool,
+    /// Grupo `gRedBC` (UB16a-c, PL_010i; venda ou revenda de bem de capital usado, arts. 406 e 407 da LC 214/2025): o
+    /// vRedBCIBS e o vRedBCCBS saem do vBC SO' na conta do tributo (UB35-10, UB54-10 e UB67-10). Pelo menos um
+    /// (UB16a-30, 1310), cada um ate o vBC (UB16b-10/1311, UB16c-10/1312), so' no `gIBSCBS` e sem diferimento. O valor
+    /// da venda pela lei: [`super::red_bc_art406`]. No JSON, `red_bc: {ibs?, cbs?}`.
+    pub red_bc: Option<RedBc>,
+    /// `gCBS/indTransicao408` 1 (UB56a, art. 408 da LC 214/2025, fornecimento ainda tributado pelo PIS/Cofins): aceita
+    /// o pCBS zero (UB56-10/UB56-20 exc. 5); so' NF-e (UB56a-10, 1315) com finNFe 1 ou 2 (UB56a-20, 1316).
+    pub ind_transicao_408: bool,
+}
+
+/// `red_bc` do item: vRedBCIBS e vRedBCCBS em texto decimal (None ou vazio = tag ausente).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RedBc {
+    pub ibs: Option<String>,
+    pub cbs: Option<String>,
 }
 
 impl Default for EntradaItem {
@@ -197,6 +216,9 @@ impl Default for EntradaItem {
             ano_ref_cabecalho: None,
             ano_ref_item: None,
             isuf_emit: false,
+            bem_movel_usado: false,
+            red_bc: None,
+            ind_transicao_408: false,
         }
     }
 }
@@ -297,6 +319,19 @@ fn trib_sn_de_json(v: &Value) -> Resultado<TribSn> {
     })
 }
 
+/// `red_bc` do JSON: `{ibs?, cbs?}`; outra forma e' recusada.
+fn red_bc_de_json(v: &Value) -> Resultado<RedBc> {
+    let forma = || ErroReforma::novo("red_bc: use {ibs?: vRedBCIBS, cbs?: vRedBCCBS}", "gRedBC");
+    let o = v.as_object().ok_or_else(forma)?;
+    if o.keys().any(|k| k != "ibs" && k != "cbs") {
+        return Err(forma());
+    }
+    Ok(RedBc {
+        ibs: os(v, "ibs").filter(|x| !x.is_empty()),
+        cbs: os(v, "cbs").filter(|x| !x.is_empty()),
+    })
+}
+
 impl EntradaItem {
     pub fn de_json(v: &Value) -> Resultado<EntradaItem> {
         if !v.is_object() {
@@ -392,6 +427,12 @@ impl EntradaItem {
             ano_ref_cabecalho: ano_json(v, "ano_ref_cabecalho"),
             ano_ref_item: ano_json(v, "ano_ref_item"),
             isuf_emit: b("isuf_emit"),
+            bem_movel_usado: b("bem_movel_usado"),
+            red_bc: match v.get("red_bc") {
+                None | Some(Value::Null) => None,
+                Some(x) => Some(red_bc_de_json(x)?),
+            },
+            ind_transicao_408: b("ind_transicao_408"),
         })
     }
 }

@@ -102,7 +102,7 @@ pub(crate) use formato::{dh, esc, filtrar, uf_sigla, Dec};
 use formato::{documento, erro, erro_r};
 use ide::{finalidade, ide};
 use item::det;
-use partes::{dest, emit, local, regime_sn, vigencia_pl010h, vigencia_pl010i};
+use partes::{dest, emit, local, red_bc_pl010i, regime_sn, vigencia_pl010h, vigencia_pl010i};
 use total::{inf_adic, pag, resp_tec, total, Ac};
 use transp::transp;
 
@@ -276,6 +276,7 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
     let regime = regime_sn(n)?;
     vigencia_pl010h(n, emissao_uf.date_naive())?;
     vigencia_pl010i(n, emissao_uf.date_naive())?;
+    red_bc_pl010i(n, emissao_uf.date_naive())?;
     ide::debito_v160(n, emissao_uf.date_naive())?;
     finalidade(n, emissao_uf.year())?;
     if com_total {

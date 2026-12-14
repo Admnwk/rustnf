@@ -45,6 +45,7 @@ const TEXTOS_FISCAIS: &[&str] = &[
     "cEnq",
     "cClassTrib",
     "indDoacao",
+    "indTransicao408",
     "CSTReg",
     "cClassTribReg",
     "tpALCZFMCBS",
