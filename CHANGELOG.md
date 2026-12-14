@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.35.0 - 2026-12-14
+
+* **CBS de 2027 na biblioteca (Resolução do Senado Federal n. 61/2026).** A alíquota de referência de 2027 (10,5%, CBS
+  de 10,4% pelo art. 347 da LC 214/2025) passa a vir embutida: a nota e a prévia de 2027 sem `aliquotas` nem
+  `publicadas` deixam de ser recusadas com `aliquota_nao_publicada`, e a montagem confere a CBS informada contra a de 10,4%
+  (UB56-20, rejeição 1037). O número informado em `publicadas` ou no `[[aliquotas]]` do arquivo continua valendo, com
+  aviso quando difere. 2028 segue sem número publicado.
+  * `reforma::aliquotas::redutor_compra_gov`: o redutor da compra governamental de 2027 (39,7%, art. 2o da mesma
+    resolução), para preencher o `pRedutor`; as exceções do parágrafo único do art. 472 ficam com quem compra.
+  * O exemplo `rustnf.toml` deixa de trazer uma CBS de 2027 ilustrativa (8,8%), que agora sobreporia o número real: o
+    exemplo passou para 2028.
+* **NF-e: venda e revenda de bem de capital usado e o art. 408 (NT 2025.002 v1.60 e v1.61, schema PL_010i).**
+  * **Bem móvel usado:** o item aceita o `indBemMovelUsado` (`ind_bem_movel_usado` no pedido): 1 (bem móvel usado,
+    art. 171 da LC 214/2025), 2 (venda de bem de capital usado, art. 406) ou 3 (revenda, art. 407). O 1 libera o crédito
+    presumido da operação com qualquer `cCredPres` onde o `cClassTrib` não o permite (UB120-20, exceção 1); sem a tag no
+    item, a montagem recusa com a rejeição 1175, salvo se a exceção da Suframa também vale.
+  * **Redução da base (`gRedBC`):** `ibscbs.red_bc` com `ibs` e/ou `cbs` põe o grupo logo depois do `vBC` e tira a
+    redução da base só na conta do tributo (UB35-10, UB54-10 e UB67-10); o `vBC` da nota fica cheio. Conferidos: pelo
+    menos um valor (1310), cada um até o `vBC` (1311 e 1312), só com o `indBemMovelUsado` 2 ou 3 (1308) e, com o
+    `gIBSCBS`, o 2 e o 3 exigem o grupo (1309). Com diferimento o item é recusado: a NT tira o `vDif` da base cheia e o
+    tributo da base reduzida, e as duas contas não fecham.
+  * **`reforma::calculo::red_bc_art406`:** o valor da redução na venda pela lei (CBS para bem adquirido até 2026 e
+    vendido de 2027 em diante; IBS de 2029 em diante, com o fator de 0,9 a 0,6 para a aquisição de 2029 a 2032). As
+    condições do caput e o valor líquido da aquisição ficam com quem chama; na revenda vale a redução da nota de
+    aquisição.
+  * **Art. 408 (`ibscbs.ind_transicao_408`):** a tag sai depois do `pCBS` e aceita a CBS zero (UB56-10 e UB56-20,
+    exceção 5); só na NF-e (1315) normal ou complementar (1316).
+  * Os três só existem no schema PL_010i (produção 14/12/2026, homologação 07/12/2026): antes da data, rejeição 225 na
+    montagem. A leitura guarda o `indTransicao408` como texto.
+  * Biblioteca: `EntradaItem` ganha `bem_movel_usado`, `red_bc` (`RedBc`) e `ind_transicao_408`; `ItemIbsCbs` ganha
+    `cred_pres_suframa`, `cred_pres_bem_movel`, `v_red_bc_ibs`, `v_red_bc_cbs`, `tem_red_bc` e `ind_transicao_408`;
+    `Item` da montagem ganha `ind_bem_movel_usado`; `red_bc_art406` e `RedBcArt406` novos. A montagem passa a recusar o
+    crédito presumido da exceção 2 (Suframa) quando a nota não traz o `ISUF` do emitente (1175).
+
 ## 0.34.0 - 2026-12-14
 
 * **NF-e: eventos do 2o lote da NT 2026.011 (homologação 08/03/2027, produção 05/04/2027).** Antes da data do
