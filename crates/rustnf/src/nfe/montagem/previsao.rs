@@ -303,7 +303,7 @@ mod testes {
         let ate = dia(2027, 1, 31);
         let d = dias_de_mudanca(Ambiente::Producao, hoje, ate);
         let datas: Vec<String> = d.iter().map(|(x, _)| x.to_string()).collect();
-        assert_eq!(datas, ["2026-12-14", "2027-01-01"], "{d:?}");
+        assert_eq!(datas, ["2026-12-14", "2027-01-01", "2027-01-18"], "{d:?}");
         // 14/12 junta as tres linhas do calendario que comecam no dia
         let chaves: Vec<&str> = d[0].1.iter().map(|v| v.chave).collect();
         assert!(
@@ -311,9 +311,12 @@ mod testes {
             "{chaves:?}"
         );
         assert!(d[1].1.is_empty());
+        // 18/01/2027: 1o lote da NT 2026.011 em producao
+        let chaves: Vec<&str> = d[2].1.iter().map(|v| v.chave).collect();
+        assert_eq!(chaves, ["nt2026_011.lote1"]);
         // hoje nao entra; o ultimo dia entra
         let d = dias_de_mudanca(Ambiente::Producao, dia(2026, 12, 14), ate);
-        assert_eq!(d.len(), 1);
+        assert_eq!(d.len(), 2);
         let d = dias_de_mudanca(Ambiente::Producao, hoje, dia(2026, 12, 14));
         assert_eq!(d.len(), 1);
     }

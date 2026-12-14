@@ -12,8 +12,8 @@ use nfe_sefaz_comum::eventos::*;
 use nfe_sefaz_comum::*;
 use rustnf::assinatura::xmldsig;
 use rustnf::nfe::sefaz::evento::{
-    campos_epec, cancelamento, carta_correcao, epec, evento_rtc, tipo_rtc, Cancelamento,
-    CartaCorrecao, Epec, EventoRtc, ItemRtc, CANCELAVEIS, COND_USO, EVENTOS,
+    autorizador_rtc, campos_epec, cancelamento, carta_correcao, epec, evento_rtc, tipo_rtc,
+    Cancelamento, CartaCorrecao, Epec, EventoRtc, ItemRtc, CANCELAVEIS, COND_USO, EVENTOS,
 };
 use rustnf::nfe::vigencias::Ambiente::Homologacao;
 
@@ -362,8 +362,8 @@ fn a_lista_de_eventos_da_apuracao_e_a_da_nt() {
     assert_eq!(
         tipos,
         [
-            "110001", "112110", "112120", "112130", "112140", "112150", "211110", "211124",
-            "211128", "211130", "211140", "211150", "212110", "212120"
+            "110001", "112110", "112120", "112130", "112140", "112150", "211110", "211122",
+            "211124", "211128", "211130", "211134", "211140", "211150", "212110", "212120"
         ]
     );
     // o 211120 foi eliminado pela NT, mas ainda e' cancelavel (esta no XSD do 110001)
@@ -713,4 +713,197 @@ fn evento_que_nao_e_de_apuracao_e_a_sequencia_fora_de_1_a_99_sao_recusados() {
         ..rtc(&chave, "112110")
     };
     assert_eq!(evento_rtc(&e).unwrap_err().campo, "nSeqEvento");
+}
+
+// ------------------------------------------------------------------------------------------- NT 2026.011, 1o lote
+
+/// 13h UTC = 10h em Sao Paulo, mesmo dia.
+fn dia_utc(a: i32, m: u32, d: u32) -> DateTime<FixedOffset> {
+    Utc.with_ymd_and_hms(a, m, d, 13, 0, 0)
+        .unwrap()
+        .fixed_offset()
+}
+
+fn lote1<'a>(chave: &'a str, tipo: &'a str) -> EventoRtc<'a> {
+    EventoRtc {
+        quando: dia_utc(2027, 1, 11),
+        ..rtc(chave, tipo)
+    }
+}
+
+fn credito_cbs(n: u32, v: &str) -> ItemRtc {
+    ItemRtc {
+        item: n,
+        v_cbs: Some(v.into()),
+        ..ItemRtc::default()
+    }
+}
+
+#[test]
+fn nt2026_011_211122_vai_ao_ambiente_nacional_com_o_credito_de_cbs_por_item() {
+    let (_, chave) = nfe(46, 2);
+    // e211122_v1.00.xsd: gCreditoCBS 1-990 com nItem e vCredCBS (13v2); tpAutor 1 ou 2
+    let e = EventoRtc {
+        itens: vec![credito_cbs(1, "4"), credito_cbs(3, "0,5")],
+        ..lote1(&chave, "211122")
+    };
+    let m = evento_rtc(&e).unwrap();
+    assert_eq!(m.id, format!("ID211122{chave}01"));
+    assert!(m.xml.contains("<cOrgao>91</cOrgao>"), "{}", m.xml);
+    assert!(m.xml.contains(
+        "<descEvento>Solicitação de Apropriação de Crédito de CBS relativo a bens recebidos em devolução de vendas \
+         anteriores a janeiro/2027</descEvento><cOrgaoAutor>35</cOrgaoAutor><tpAutor>1</tpAutor>"
+    ));
+    assert!(m.xml.contains(
+        "<gCreditoCBS nItem=\"1\"><vCredCBS>4.00</vCredCBS></gCreditoCBS>\
+         <gCreditoCBS nItem=\"3\"><vCredCBS>0.50</vCredCBS></gCreditoCBS></detEvento>"
+    ));
+    assert_eq!(autorizador_rtc("211122", ""), "AN");
+    // o destinatario tambem registra (tpAutor 2, NF-e de saida)
+    let d = EventoRtc {
+        autor: Some("52998224725"),
+        uf_autor: Some("RJ"),
+        ..e.clone()
+    };
+    let m = evento_rtc(&d).unwrap();
+    assert!(m
+        .xml
+        .contains("<cOrgaoAutor>33</cOrgaoAutor><tpAutor>2</tpAutor>"));
+    assert!(m.xml.contains("<cOrgao>91</cOrgao>"));
+    // so' o vCredCBS: vIBS e quantidade nao existem no grupo; sem item e' erro
+    let trocado = EventoRtc {
+        itens: vec![ItemRtc {
+            v_ibs: Some("1".into()),
+            ..credito_cbs(1, "4")
+        }],
+        ..e.clone()
+    };
+    let x = evento_rtc(&trocado).unwrap_err();
+    assert_eq!(x.campo, "gCreditoCBS");
+    assert!(x.mensagem.contains("v_ibs"), "{}", x.mensagem);
+    let vazio = EventoRtc {
+        itens: vec![],
+        ..e.clone()
+    };
+    assert_eq!(evento_rtc(&vazio).unwrap_err().campo, "gCreditoCBS");
+    let sem_valor = EventoRtc {
+        itens: vec![ItemRtc {
+            item: 1,
+            ..ItemRtc::default()
+        }],
+        ..e
+    };
+    assert_eq!(evento_rtc(&sem_valor).unwrap_err().campo, "vCredCBS");
+}
+
+#[test]
+fn nt2026_011_211134_e_o_aceite_do_destinatario_na_svrs() {
+    let (_, chave) = nfe(47, 2);
+    let base = lote1(&chave, "211134");
+    // so' o destinatario (tpAutor 2): sem autor informado seria o emitente
+    assert_eq!(evento_rtc(&base).unwrap_err().campo, "CNPJ");
+    let e = EventoRtc {
+        autor: Some("52998224725"),
+        uf_autor: Some("SP"),
+        ..base
+    };
+    assert_eq!(evento_rtc(&e).unwrap_err().campo, "indAceitacao");
+    let e = EventoRtc {
+        aceite: Some(true),
+        ..e
+    };
+    let m = evento_rtc(&e).unwrap();
+    assert!(m.xml.contains("<cOrgao>35</cOrgao>"));
+    assert!(m.xml.ends_with(
+        "<descEvento>Aceite de crédito na apuração por emissão de nota de débito</descEvento>\
+         <cOrgaoAutor>35</cOrgaoAutor><tpAutor>2</tpAutor><verAplic>rustnf 0.4</verAplic>\
+         <indAceitacao>1</indAceitacao></detEvento></infEvento></evento>"
+    ));
+    assert_eq!(autorizador_rtc("211134", ""), "SVRS");
+    let e1 = EventoRtc {
+        tp_autor: Some("1"),
+        ..e
+    };
+    assert_eq!(evento_rtc(&e1).unwrap_err().campo, "tpAutor");
+}
+
+#[test]
+fn nt2026_011_lote1_so_existe_a_partir_da_data_do_ambiente() {
+    use rustnf::nfe::vigencias::Ambiente::Producao;
+    let (_, chave) = nfe(48, 2);
+    let e = EventoRtc {
+        itens: vec![credito_cbs(1, "4")],
+        ..rtc(&chave, "211122")
+    };
+    // homologacao 11/01/2027, producao 18/01/2027 (cronograma da v1.00)
+    for (amb, d, ok) in [
+        (Homologacao, dia_utc(2027, 1, 10), false),
+        (Homologacao, dia_utc(2027, 1, 11), true),
+        (Producao, dia_utc(2027, 1, 17), false),
+        (Producao, dia_utc(2027, 1, 18), true),
+    ] {
+        let x = EventoRtc {
+            ambiente: amb,
+            quando: d,
+            ..e.clone()
+        };
+        match evento_rtc(&x) {
+            Ok(_) => assert!(ok, "{amb:?} {d}"),
+            Err(y) => {
+                assert!(!ok, "{amb:?} {d}: {}", y.mensagem);
+                assert_eq!(y.campo, "tpEvento");
+                assert!(y.mensagem.contains("NT 2026.011"), "{}", y.mensagem);
+            }
+        }
+    }
+    // a virada e' no dia do fuso da UF: 11/01 02:30 UTC ainda e' 10/01 em SP
+    let cedo = EventoRtc {
+        quando: Utc
+            .with_ymd_and_hms(2027, 1, 11, 2, 30, 0)
+            .unwrap()
+            .fixed_offset(),
+        ..e.clone()
+    };
+    assert!(evento_rtc(&cedo).is_err());
+    let aceite = EventoRtc {
+        autor: Some("52998224725"),
+        uf_autor: Some("SP"),
+        aceite: Some(true),
+        quando: dia_utc(2027, 1, 10),
+        ..rtc(&chave, "211134")
+    };
+    assert!(evento_rtc(&aceite)
+        .unwrap_err()
+        .mensagem
+        .contains("11/01/2027"));
+}
+
+#[test]
+fn nt2026_011_cancelar_o_211122_tambem_vai_ao_ambiente_nacional() {
+    let (_, chave) = nfe(49, 2);
+    let e = EventoRtc {
+        evento_cancelado: "211122",
+        protocolo_evento: "891270000000099",
+        ..lote1(&chave, "110001")
+    };
+    let m = evento_rtc(&e).unwrap();
+    assert!(m.xml.contains("<cOrgao>91</cOrgao>"), "{}", m.xml);
+    assert!(m.xml.contains("<tpEventoAut>211122</tpEventoAut>"));
+    assert_eq!(autorizador_rtc("110001", " 211122 "), "AN");
+    // antes do lote, o cancelamento dele tambem nao existe
+    let antes = EventoRtc {
+        quando: quando(),
+        ..e.clone()
+    };
+    assert_eq!(evento_rtc(&antes).unwrap_err().campo, "tpEventoAut");
+    // o cancelamento dos outros segue na SVRS com a UF da chave
+    let outro = EventoRtc {
+        evento_cancelado: "112110",
+        ..e
+    };
+    assert!(evento_rtc(&outro)
+        .unwrap()
+        .xml
+        .contains("<cOrgao>35</cOrgao>"));
+    assert_eq!(autorizador_rtc("110001", "112110"), "SVRS");
 }

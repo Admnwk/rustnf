@@ -13,7 +13,8 @@
 //! Onde cada evento e' recebido: cancelamento, no autorizador da chave (a UF, ou a SVC se a chave tem `tpEmis` 6 ou 7);
 //! carta de correcao, sempre na UF (a SVC nao a registra, MOC 7.00, Anexo III, 2.1.3.4); EPEC e manifestacao do
 //! destinatario, no Ambiente Nacional (MOC 7.00, Visao Geral, 3.3 e 5.11); eventos da apuracao do IBS/CBS, na SVRS (NT
-//! 2025.002 v1.53, item 8.1). A inutilizacao vai ao
+//! 2025.002 v1.53, item 8.1), menos o 211122 e o 110001 que o cancela, no Ambiente Nacional (NT 2026.011 v1.00, item
+//! 2.1). A inutilizacao vai ao
 //! autorizador da UF do emitente (a SVC nao a oferece, item e).
 
 use chrono::Datelike;
@@ -170,7 +171,8 @@ impl<T: Transporte> ClienteSefaz<T> {
             .await
     }
 
-    /// Registra um evento da apuracao do IBS/CBS na SVRS. O ambiente e a hora do evento sao os do cliente (os de `e` sao
+    /// Registra um evento da apuracao do IBS/CBS na SVRS (o 211122 e o cancelamento dele, no Ambiente Nacional:
+    /// [`evento::autorizador_rtc`]). O ambiente e a hora do evento sao os do cliente (os de `e` sao
     /// trocados).
     ///
     /// # Errors
@@ -189,7 +191,8 @@ impl<T: Transporte> ClienteSefaz<T> {
             ..e.clone()
         };
         let m = evento::evento_rtc(&ev)?;
-        self.registrar(m.assinar(cert, &self.id_lote())?, "SVRS", c.uf)
+        let destino = evento::autorizador_rtc(ev.tipo, ev.evento_cancelado);
+        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
             .await
     }
 

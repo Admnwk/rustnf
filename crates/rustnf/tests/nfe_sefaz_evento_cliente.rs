@@ -751,3 +751,70 @@ async fn consulta_com_so_o_epec_124_diz_que_a_nota_ainda_precisa_ser_transmitida
         "Na SEFAZ consta so' o EPEC (124), sem a NF-e: a nota ainda precisa ser transmitida."
     );
 }
+
+// ------------------------------------------------------------------------------------- NT 2026.011, 211122 no AN
+
+#[tokio::test]
+async fn evento_211122_da_nt2026_011_vai_ao_ambiente_nacional_e_nao_a_svrs() {
+    let (_, chave) = nfe(31, 2);
+    let it = ItemRtc {
+        item: 1,
+        v_cbs: Some("2".into()),
+        ..ItemRtc::default()
+    };
+    let base = EventoRtc {
+        itens: vec![it],
+        ..EventoRtc::novo(
+            &chave,
+            "211122",
+            1,
+            rustnf::nfe::vigencias::Ambiente::Homologacao,
+            chrono::Utc::now().fixed_offset(),
+            "rustnf 0.4",
+        )
+    };
+    let f = Falso::novo(vec![(
+        EVT,
+        ok(
+            EVT,
+            &ret_lote(
+                &chave,
+                "211122",
+                1,
+                "135",
+                "Evento registrado e vinculado a NF-e",
+                NPROT_EVT,
+            ),
+        ),
+    )]);
+    // homologacao do 1o lote: 11/01/2027
+    let (c, _) = cliente_em(
+        "SP",
+        rustnf::nfe::vigencias::Ambiente::Homologacao,
+        (2027, 1, 11),
+        f.clone(),
+    );
+    let r = c.registrar_evento_rtc(&certificado(), &base).await.unwrap();
+    assert!(r.registrado(), "{r:?}");
+    assert_eq!(r.autorizador, "AN");
+    let ch = f.chamadas();
+    assert_eq!(
+        ch[0].url,
+        "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx"
+    );
+    assert!(ch[0].corpo.contains("<cOrgao>91</cOrgao>"));
+    // no dia anterior o pedido nem sai
+    let f2 = Falso::novo(vec![]);
+    let (c2, _) = cliente_em(
+        "SP",
+        rustnf::nfe::vigencias::Ambiente::Homologacao,
+        (2027, 1, 10),
+        f2.clone(),
+    );
+    let e = c2
+        .registrar_evento_rtc(&certificado(), &base)
+        .await
+        .unwrap_err();
+    assert_eq!(e.campo, "tpEvento");
+    assert!(f2.chamadas().is_empty());
+}
