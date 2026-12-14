@@ -103,8 +103,8 @@ use formato::{documento, erro, erro_r};
 use ide::{finalidade, ide};
 use item::det;
 use partes::{
-    dest, dfe_ref_pl010i, emit, local, red_bc_pl010i, refs_do_item, regime_sn, vigencia_pl010h,
-    vigencia_pl010i,
+    d_perda_pl010i, dest, dfe_ref_pl010i, emit, local, red_bc_pl010i, refs_do_item, regime_sn,
+    vigencia_pl010h, vigencia_pl010i,
 };
 use total::{inf_adic, pag, resp_tec, total, Ac};
 use transp::transp;
@@ -281,6 +281,7 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
     vigencia_pl010i(n, emissao_uf.date_naive())?;
     red_bc_pl010i(n, emissao_uf.date_naive())?;
     dfe_ref_pl010i(n, emissao_uf.date_naive())?;
+    d_perda_pl010i(n, emissao_uf.date_naive())?;
     ide::debito_v160(n, emissao_uf.date_naive())?;
     finalidade(n, emissao_uf.year())?;
     if com_total {

@@ -470,8 +470,10 @@ const R_IND: &str = "-Rejeicao: Indicador do tributo a ser estornado do DF-e ref
 fn perda_estoque(n: &Nota, dia: NaiveDate, deb: Option<&str>, rr: &[Vec<DfeRef>]) -> Vec<String> {
     let mut out = Vec::new();
     let onda3 = desde(n, dia, "nt2025_002.v1_60_onda3");
+    let pl010i = desde(n, dia, "pl_010i");
     for (i, (r, it)) in rr.iter().zip(&n.itens).enumerate() {
         let i = i + 1;
+        out.extend(estorno_perda(it, i, dia, deb, pl010i, onda3));
         if r.len() > 1 && deb != Some("07") {
             out.push(format!(
                 "1326-Rejeicao: Informado mais de uma ocorrencia do grupo DFeReferenciado [nItem: {i}]"
@@ -507,11 +509,7 @@ fn perda_estoque(n: &Nota, dia: NaiveDate, deb: Option<&str>, rr: &[Vec<DfeRef>]
             out.push(format!("1332{R_IND}nao informado [nItem: {i}]"));
         }
         let tem_ibs = inds.iter().any(|x| matches!(x, Some("1") | Some("3")));
-        let estorno = ib.is_some_and(|b| {
-            b.tags()
-                .iter()
-                .any(|(c, _)| c.ends_with("/gEstornoCred") || c.contains("/gEstornoCred/"))
-        });
+        let estorno = ib.is_some_and(tem_estorno);
         if estorno && !tem_ibs {
             out.push(format!(
                 "1327-Rejeicao: DFeReferenciado nao informado para IBS/CBS na Nota de Perda em Estoque [nItem: {i}]"
@@ -525,6 +523,71 @@ fn perda_estoque(n: &Nota, dia: NaiveDate, deb: Option<&str>, rr: &[Vec<DfeRef>]
         if it.icms.is_some() && !inds.iter().any(|x| matches!(x, Some("2") | Some("3"))) {
             out.push(format!(
                 "1337{R_IND}incompativel com o grupo ICMS [nItem: {i}]"
+            ));
+        }
+    }
+    out
+}
+
+fn tem_estorno(ib: &crate::reforma::calculo::ItemIbsCbs) -> bool {
+    ib.tags()
+        .iter()
+        .any(|(c, _)| c.ends_with("/gEstornoCred") || c.contains("/gEstornoCred/"))
+}
+
+/// O `gEstornoCred` na nota de debito 07 (perda em estoque), NT 2025.002 v1.60 UB116 e UB118a: a UB116-10 (1172) perde a
+/// excecao do debito 07 e a UB118a-20/-30/-40 (1319-1321) conferem o `dPerda`, ambas da 2a onda e aqui desde o PL_010i
+/// (recusa a mais antes da data, nunca XML que a SEFAZ recuse depois); a UB116-40 (1317) e a UB118a-10 (1318) pela data
+/// da 3a onda. A "data atual" da UB118a-40 e' o dia da emissao na UF.
+fn estorno_perda(
+    it: &Item,
+    i: usize,
+    dia: NaiveDate,
+    deb: Option<&str>,
+    pl010i: bool,
+    onda3: bool,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(ib) = it.ibscbs.as_ref() else {
+        return out;
+    };
+    let est = tem_estorno(ib);
+    let perda = deb == Some("07");
+    let dp = ib.d_perda.as_deref();
+    if perda && est && pl010i {
+        let veda = crate::reforma::tabela::classificacao(&ib.cclass_trib)
+            .is_ok_and(|k| !k.ind_g_estorno_cred);
+        if veda {
+            out.push(format!(
+                "1172-Rejeicao: Grupo de Estorno de Credito informado indevidamente [nItem: {i}]"
+            ));
+        }
+    }
+    if perda && onda3 && !est && it.icms.is_none() {
+        out.push(format!(
+            "1317-Rejeicao: Nota de Perda em Estoque sem informacao de estorno de credito e sem informacao de ICMS \
+             [nItem: {i}]"
+        ));
+    }
+    if perda && onda3 && est && dp.is_none() {
+        out.push(format!(
+            "1318-Rejeicao: Data da perda nao informada [nItem: {i}]"
+        ));
+    }
+    if let (true, Some(dp)) = (est, dp) {
+        if !perda {
+            out.push(format!(
+                "1319-Rejeicao: Data da perda informada indevidamente [nItem: {i}]"
+            ));
+        }
+        if dp < "2027-01-01" {
+            out.push(format!(
+                "1320-Rejeicao: Data da perda menor que a data permitida [nItem: {i}]"
+            ));
+        }
+        if dp > dia.format("%Y-%m-%d").to_string().as_str() {
+            out.push(format!(
+                "1321-Rejeicao: Data da perda maior que a data atual [nItem: {i}]"
             ));
         }
     }

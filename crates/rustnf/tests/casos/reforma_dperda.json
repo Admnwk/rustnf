@@ -1,0 +1,128 @@
+{
+ "_nota": "IBS/CBS do item com o gEstornoCred/dPerda (UB118a, NT 2025.002 v1.60, schema PL_010i): a data sai como ultimo filho do grupo; texto vazio = sem dPerda; fora de AAAA-MM-DD ou dia que nao existe = recusa. Os valores esperados vieram de uma implementacao independente.",
+ "item": [
+  {
+   "entrada": {
+    "cst": "410",
+    "cclass_trib": "410030",
+    "vbc": "100",
+    "data": "2027-05-03",
+    "tp_nf_debito": "07",
+    "estorno": {
+     "ibs": "0.10",
+     "cbs": "0.90",
+     "d_perda": "2027-05-02"
+    }
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "410"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "410030"
+    ],
+    [
+     "IBSCBS/gEstornoCred/vIBSEstCred",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gEstornoCred/vCBSEstCred",
+     "0.90"
+    ],
+    [
+     "IBSCBS/gEstornoCred/dPerda",
+     "2027-05-02"
+    ]
+   ],
+   "v_ibs": "0.00",
+   "v_cbs": "0.00",
+   "v_ibs_uf": "0.00",
+   "v_ibs_mun": "0.00",
+   "grupo": null
+  },
+  {
+   "entrada": {
+    "cst": "410",
+    "cclass_trib": "410030",
+    "vbc": "100",
+    "data": "2027-05-03",
+    "tp_nf_debito": "07",
+    "estorno": {
+     "ibs": "0.10",
+     "cbs": "0.90",
+     "d_perda": " "
+    }
+   },
+   "tags": [
+    [
+     "IBSCBS/CST",
+     "410"
+    ],
+    [
+     "IBSCBS/cClassTrib",
+     "410030"
+    ],
+    [
+     "IBSCBS/gEstornoCred/vIBSEstCred",
+     "0.10"
+    ],
+    [
+     "IBSCBS/gEstornoCred/vCBSEstCred",
+     "0.90"
+    ]
+   ],
+   "v_ibs": "0.00",
+   "v_cbs": "0.00",
+   "v_ibs_uf": "0.00",
+   "v_ibs_mun": "0.00",
+   "grupo": null
+  },
+  {
+   "entrada": {
+    "cst": "410",
+    "cclass_trib": "410030",
+    "vbc": "100",
+    "data": "2027-05-03",
+    "tp_nf_debito": "07",
+    "estorno": {
+     "ibs": "0.10",
+     "cbs": "0.90",
+     "d_perda": "2027-02-30"
+    }
+   },
+   "erro": "dPerda"
+  },
+  {
+   "entrada": {
+    "cst": "410",
+    "cclass_trib": "410030",
+    "vbc": "100",
+    "data": "2027-05-03",
+    "tp_nf_debito": "07",
+    "estorno": {
+     "ibs": "0.10",
+     "cbs": "0.90",
+     "d_perda": "02/05/2027"
+    }
+   },
+   "erro": "dPerda"
+  },
+  {
+   "entrada": {
+    "cst": "410",
+    "cclass_trib": "410030",
+    "vbc": "100",
+    "data": "2027-05-03",
+    "tp_nf_debito": "07",
+    "estorno": {
+     "ibs": "0.10",
+     "cbs": "0.90",
+     "d_perda": "2027-5-2"
+    }
+   },
+   "erro": "dPerda"
+  }
+ ]
+}
