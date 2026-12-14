@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 20] = [
+const TABELA: [Vigencia; 21] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -196,6 +196,14 @@ const TABELA: [Vigencia; 20] = [
         Some(d(2027, 2, 1)),
     ),
     v(
+        "nt2025_002.v1_60_onda3",
+        "NT 2025.002 v1.60",
+        "3a onda da v1.60: UB18-20 (1313) e UB37-20 (1314), a aliquota do IBS na compra governamental de 2027-2028 \
+         pelo ente comprador (art. 473 da LC 214/2025)",
+        d(2027, 4, 26),
+        Some(d(2027, 3, 29)),
+    ),
+    v(
         "nt2023_002.inutilizacao_ac_ba_sp",
         "NT 2023.002 v1.02",
         "servico de inutilizacao eliminado em AC, BA e SP",
@@ -252,6 +260,12 @@ mod testes {
     fn o_calculo_do_ibs_cbs_usa_as_datas_da_v1_60() {
         let (p, h) = crate::reforma::calculo::V1_60_INICIO;
         let txt = |a| inicio("nt2025_002.v1_60", a).map(|d| d.to_string());
+        assert_eq!(
+            (txt(Ambiente::Producao), txt(Ambiente::Homologacao)),
+            (Some(p.to_string()), Some(h.to_string()))
+        );
+        let (p, h) = crate::reforma::calculo::V1_60_ONDA3_INICIO;
+        let txt = |a| inicio("nt2025_002.v1_60_onda3", a).map(|d| d.to_string());
         assert_eq!(
             (txt(Ambiente::Producao), txt(Ambiente::Homologacao)),
             (Some(p.to_string()), Some(h.to_string()))

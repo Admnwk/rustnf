@@ -310,8 +310,10 @@ pub(crate) fn tp_oper(n: &Nota) -> Option<i64> {
     n.compra_gov.as_ref().map(|c| c.tp_oper)
 }
 
-/// UB82a-10 (1141), UB82a-30 (1144) e o mesmo `pRedutor` na nota e no item (UB28-10, 1035). A BB02-10 (1008, aliquota
-/// dos outros entes zerada de 2027 em diante) saiu na NT 2025.002 v1.60 (1a onda, producao 14/12/2026).
+/// UB82a-10 (1141), UB82a-30 (1144), o mesmo `pRedutor` (UB28-10, 1035) e, de 2027 em diante, o mesmo `tpEnteGov` na
+/// nota e no item. A BB02-10 (1008, aliquota dos outros entes zerada de 2027 em diante) saiu na NT 2025.002 v1.60 (1a
+/// onda, producao 14/12/2026); no lugar, o art. 473 por ente de 2027-2028 (UB18-20/UB37-20/UB56-20 exc. 6), que o
+/// `reforma::calculo` aplica e confere com o ente: aqui so' se confere que o item foi calculado com o ente da nota.
 pub(crate) fn compra_gov_item(n: &Nota, it: &Item, k: &str) -> Res<()> {
     let Some(ib) = &it.ibscbs else { return Ok(()) };
     let tem_trib = ib.trib_compra_gov.is_some();
@@ -342,6 +344,15 @@ pub(crate) fn compra_gov_item(n: &Nota, it: &Item, k: &str) -> Res<()> {
         return Err(erro_r(format!("{k}pRedutor do item ({}) difere do gCompraGov ({}): o pAliqEfet sai errado -- UB28-10",
                                   red_item.fixo(4), cg.p_redutor.trim()),
                           "pRedutor", "1035"));
+    }
+    if com_grupo && ib.ano >= 2027 && ib.tp_ente_gov != Some(cg.tp_ente) {
+        let item = ib
+            .tp_ente_gov
+            .map_or_else(|| "nenhum".to_string(), |x| x.to_string());
+        return Err(erro(format!("{k}item calculado com tpEnteGov {item} e a nota tem {}: a aliquota do art. 473 (2027-2028) \
+                                 depende do ente -- informe compra_gov.tp_ente no item ou monte pelo pedido JSON -- NT \
+                                 2025.002 v1.60 UB18-20/UB37-20/UB56-20 exc. 6", cg.tp_ente),
+                        "tpEnteGov"));
     }
     Ok(())
 }

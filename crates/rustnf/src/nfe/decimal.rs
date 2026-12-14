@@ -65,7 +65,8 @@ impl Decimal {
         Decimal { m: a - b, e }
     }
 
-    /// Produto arredondado a `casas` casas, metade para longe do zero; `None` se a conta estoura.
+    /// Produto arredondado a `casas` casas, metade para longe do zero; `None` se a conta estoura. So' o DANFC-e usa.
+    #[cfg_attr(not(feature = "danfce"), allow(dead_code))]
     pub(crate) fn vezes(self, o: Decimal, casas: u32) -> Option<Decimal> {
         let m = self.m.checked_mul(o.m)?;
         let e = self.e + o.e;
@@ -85,7 +86,8 @@ impl Decimal {
         Some(Decimal { m: q, e: casas })
     }
 
-    /// Negativo.
+    /// Negativo. So' o DANFC-e usa.
+    #[cfg_attr(not(feature = "danfce"), allow(dead_code))]
     pub(crate) fn negativo(self) -> bool {
         self.m < 0
     }

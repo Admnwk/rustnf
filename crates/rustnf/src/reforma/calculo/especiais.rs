@@ -189,15 +189,22 @@ pub type TribCompraGov = [(i64, i64); 3];
 /// UB82a-20: tolerancia de 0,04 (centavos).
 pub(crate) const TOL_COMPRA_GOV: i64 = 4;
 
-pub(crate) fn compra_gov_de(cg: &Value) -> Resultado<(i64, Option<TribCompraGov>)> {
+/// (pRedutor x10000, gTribCompraGov, tpEnteGov) de `compra_gov`.
+pub(crate) type CompraGovDe = (i64, Option<TribCompraGov>, Option<i64>);
+
+/// `compra_gov` = `{p_redutor, tp_ente?, trib?: {ibs_uf, ibs_mun, cbs: {p, v}}}`. O `tp_ente` (tpEnteGov 1 a 6) decide
+/// a aliquota do art. 473 em 2027-2028 (NT 2025.002 v1.60 UB18-20/UB37-20/UB56-20 exc. 6).
+pub(crate) fn compra_gov_de(cg: &Value) -> Resultado<CompraGovDe> {
     let forma = || {
         ErroReforma::novo(
-            "compra_gov: use {p_redutor, trib: {ibs_uf: {p, v}, ibs_mun: {p, v}, cbs: {p, v}}}",
+            "compra_gov: use {p_redutor, tp_ente, trib: {ibs_uf: {p, v}, ibs_mun: {p, v}, cbs: {p, v}}}",
             "compra_gov",
         )
     };
     let o = cg.as_object().ok_or_else(forma)?;
-    if o.keys().any(|k| k != "p_redutor" && k != "trib") {
+    if o.keys()
+        .any(|k| k != "p_redutor" && k != "trib" && k != "tp_ente")
+    {
         return Err(forma());
     }
     let red = p4(&os(cg, "p_redutor").ok_or_else(forma)?, "pRedutor")?;
@@ -210,8 +217,25 @@ pub(crate) fn compra_gov_de(cg: &Value) -> Resultado<(i64, Option<TribCompraGov>
             "pRedutor",
         ));
     }
+    let ente = match cg.get("tp_ente").filter(|x| !x.is_null()) {
+        None => None,
+        Some(v) => {
+            let t = match v {
+                Value::Number(n) => n.to_string(),
+                Value::String(s) => s.trim().to_string(),
+                _ => String::new(),
+            };
+            if !["1", "2", "3", "4", "5", "6"].contains(&t.as_str()) {
+                return Err(ErroReforma::novo(
+                    format!("compra_gov tp_ente {v}: tpEnteGov 1 Uniao, 2 Estado, 3 DF, 4 Municipio, 5 consorcio publico, 6 CGIBS (XSD TEnteGov)"),
+                    "tp_ente",
+                ));
+            }
+            t.parse::<i64>().ok()
+        }
+    };
     let Some(t) = cg.get("trib").filter(|x| !x.is_null()) else {
-        return Ok((red, None));
+        return Ok((red, None, ente));
     };
     let tr = || {
         ErroReforma::novo("gTribCompraGov: informe ibs_uf, ibs_mun e cbs, cada um {p, v} (XSD TTribCompraGov, os 6 campos 1-1)",
@@ -247,7 +271,7 @@ pub(crate) fn compra_gov_de(cg: &Value) -> Resultado<(i64, Option<TribCompraGov>
         }
         out[i] = (p, v);
     }
-    Ok((red, Some(out)))
+    Ok((red, Some(out), ente))
 }
 
 /// No Simples sem regime regular o item nao leva o `gIBSCBS` (NT 2026.005, secao 2.3): o que so' existe dentro dele
