@@ -481,7 +481,9 @@ seção e o campo no erro.
   município não for conveniado ao sistema nacional (ou se for ME/EPP com ISS retido): em município conveniado a Sefin
   usa a alíquota do município e recusa a informada. Na interface, a Nova nota mostra o ISS estimado no resumo.
 * **`[[aliquotas]]`** valem no `calcular` (linha de comando, API HTTP e MCP) quando o JSON não traz `publicadas`: sem
-  elas, a prévia de 2027 em diante usa o que a biblioteca assume; com elas, usa o número publicado.
+  elas, a prévia de 2027 em diante usa o que a biblioteca assume; com elas, usa o número publicado. A CBS de 2027 já
+  vem na biblioteca: referência de 10,5% (CBS de 10,4%) da Resolução do Senado Federal n. 61/2026; o redutor da compra
+  governamental de 2027 (39,7%, art. 2o) está em `reforma::aliquotas::redutor_compra_gov`.
 * **`[servidor]`** é o que `rustnf serve` usa quando a opção não é dada.
 * **`[interface]`** guarda só o tema do programa para Windows; `sistema` segue o tema do Windows.
 * **Sem segredo no arquivo.** Não existe campo de senha nem de token; `senha` ou `token` no arquivo é recusado como

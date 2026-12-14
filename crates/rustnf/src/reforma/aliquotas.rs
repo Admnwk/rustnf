@@ -198,11 +198,43 @@ fn p4(s: &str, campo: &str) -> Resultado<i64> {
     Ok(escala(s, 4, campo)? as i64)
 }
 
-/// O que o crate embarca de numero publicado (resolucao do Senado / TCU), com `fonte` OBRIGATORIA (ato + data do
-/// DOU). Vazio = nada publicado (PRS 50/2026 na CAE ao escrever esta tabela; TCU acordao 2.933/2026 = 11,3468% so'
-/// vale se nao sair resolucao ate 22/12, art. 349 par. 2o). Golden: `tests/casos/reforma_embarcadas.json`.
+/// Fonte da CBS de 2027 que o crate embarca: Resolucao do Senado Federal n. 61/2026 (promulgada em 11/12/2026).
+pub const FONTE_RES_SF_61_2026: &str =
+    "Resolucao do Senado Federal n. 61/2026, art. 1o (aliquota de referencia da CBS de 2027)";
+
+/// Fonte do redutor da compra governamental de 2027: a mesma resolucao, art. 2o.
+pub const FONTE_REDUTOR_2027: &str =
+    "Resolucao do Senado Federal n. 61/2026, art. 2o (redutor das compras da administracao publica em 2027)";
+
+/// O que o crate embarca de numero publicado (resolucao do Senado / TCU), com `fonte` OBRIGATORIA (o ato). 2027 =
+/// Resolucao do Senado Federal n. 61/2026, art. 1o: referencia 10,5% (CBS final 10,4% pelo art. 347 da LC 214/2025);
+/// 2028 nao embarcado (a resolucao vale "para o exercicio de 2027"). O numero que o integrador informa em `publicadas`
+/// prevalece, com aviso quando difere. Golden: `tests/casos/reforma_embarcadas.json`.
 pub fn embarcadas() -> Publicadas {
-    Publicadas::new()
+    let mut p = Publicadas::new();
+    p.insert(
+        2027,
+        Publicada {
+            cbs_referencia: Some("10.5".into()),
+            fonte: Some(FONTE_RES_SF_61_2026.into()),
+            ..Default::default()
+        },
+    );
+    p
+}
+
+/// O redutor da compra governamental (`gCompraGov/pRedutor`, art. 472 da LC 214/2025) publicado para o ano da `data`:
+/// (percentual em texto, fonte), ou None quando nao ha numero publicado. 2027 = 39,7% (Resolucao do Senado Federal n.
+/// 61/2026, art. 2o, observadas as excecoes do paragrafo unico do art. 472: quem compra decide se o caso e' excecao).
+///
+/// # Errors
+///
+/// [`ErroReforma`] com a data fora do formato AAAA-MM-DD.
+pub fn redutor_compra_gov(data: &str) -> Resultado<Option<(&'static str, &'static str)>> {
+    Ok(match ano_de(data)? {
+        2027 => Some(("39.7", FONTE_REDUTOR_2027)),
+        _ => None,
+    })
 }
 
 /// As aliquotas que valem na `data` (do fato gerador). Ver o modulo para a regra de cada ano. Ano que o integrador

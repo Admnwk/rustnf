@@ -55,7 +55,9 @@ fn o_exemplo_carrega_e_valida() {
     assert_eq!(c.sefin.ambiente, "restrita");
     assert!(c.danfse.canhoto);
     assert_eq!(c.servidor.porta, 8080);
-    assert!(c.publicadas().contains_key(&2027));
+    // 2027 ja vem na biblioteca: o exemplo mostra um ano ainda sem numero publicado
+    assert!(c.publicadas().contains_key(&2028));
+    assert!(!c.publicadas().contains_key(&2027));
     // o exemplo diz o que o programa assume quando nao ha arquivo, fora os dados do emitente
     assert_eq!(c.servidor, Config::default().servidor);
     assert_eq!(
@@ -192,10 +194,10 @@ fn valor_invalido_no_arquivo_aponta_secao_e_campo() {
 }
 
 #[test]
-fn calcular_2027_so_calcula_com_as_aliquotas_do_arquivo() {
+fn calcular_2028_so_calcula_com_as_aliquotas_do_arquivo() {
     let p = Pasta::nova();
     let op = json!({"tributos": {
-        "data": "2027-06-01", "cst": "000", "cclass_trib": "000001", "base": "100.00"
+        "data": "2028-06-01", "cst": "000", "cclass_trib": "000001", "base": "100.00"
     }})
     .to_string();
     let sem = rodar(&p, &["calcular", "-"], Some(&op), &[]);
@@ -208,9 +210,9 @@ fn calcular_2027_so_calcula_com_as_aliquotas_do_arquivo() {
     assert_eq!(com.codigo, 0, "{}", com.err);
     let v: Value = serde_json::from_str(&com.out).unwrap();
     assert_eq!(v["tributos"]["cbs"]["aliquota"], "8.70", "{}", com.out);
-    // sem o arquivo a previa recusa (saida 3): o numero publicado da CBS de 2027 nao foi informado
+    // sem o arquivo a previa recusa (saida 3): o numero publicado da CBS de 2028 nao foi informado
     assert_eq!(sem.codigo, 3, "{}", sem.err);
-    assert!(sem.err.contains("2027"), "{}", sem.err);
+    assert!(sem.err.contains("2028"), "{}", sem.err);
 
     // o que o pedido traz vale sobre o arquivo
     let op = json!({"tributos": {

@@ -44,10 +44,10 @@
     "ano": 2027,
     "ibs_uf": "0.05",
     "ibs_mun": "0.05",
-    "cbs": "0",
-    "confirmado": false,
+    "cbs": "10.4",
+    "confirmado": true,
     "aplica": true,
-    "motivo": "a CBS de 2027 e' a aliquota de referencia fixada pelo Senado menos 0,1 p.p. (LC 214/2025 arts. 347 e 349) e ela nao foi informada -- cadastre o numero publicado antes de emitir ou apurar"
+    "motivo": ""
    }
   },
   {

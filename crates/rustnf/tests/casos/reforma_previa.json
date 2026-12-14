@@ -187,8 +187,8 @@
    "esperado": {"ibs": "5.00", "cbs": {"devido": "15.00"}, "ibs_uf": {"devido": "2.00"}, "ibs_mun": {"devido": "3.00"}}
   },
   {
-   "nome": "proprio: 2027 sem aliquota publicada",
-   "entrada": {"data": "2027-03-15", "cst": "000", "cclass_trib": "000001", "base": "100"},
+   "nome": "proprio: 2028 sem aliquota publicada",
+   "entrada": {"data": "2028-03-15", "cst": "000", "cclass_trib": "000001", "base": "100"},
    "recusa": "AliquotaNaoPublicada"
   },
   {

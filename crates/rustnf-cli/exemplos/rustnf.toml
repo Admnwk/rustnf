@@ -97,8 +97,9 @@ tema = "sistema"                 # sistema (segue o do Windows) | claro | escuro
 
 # Aliquotas publicadas por ano (percentual, texto decimal), usadas pela previa do IBS/CBS (`rustnf calcular`) quando o
 # pedido nao traz `publicadas`. 2027-2028: cbs_referencia (a biblioteca tira 0,1 ponto percentual) ou cbs;
-# 2029 em diante: cbs, ibs_uf e ibs_mun. Os numeros abaixo sao de exemplo.
+# 2029 em diante: cbs, ibs_uf e ibs_mun. A CBS de 2027 ja vem na biblioteca (Resolucao do Senado Federal n. 61/2026:
+# referencia 10,5%); informe 2027 aqui so' se ela mudar. Os numeros abaixo sao de exemplo.
 [[aliquotas]]
-ano = 2027
+ano = 2028
 cbs_referencia = "8.8"
 fonte = "exemplo: norma ficticia de aliquotas"
