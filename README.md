@@ -24,7 +24,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.31, da 0.30 e da 0.29
+## Novidades da 0.32, da 0.31 e da 0.30
+
+* **0.32.0: os eventos do 1o lote da NT 2026.011 na biblioteca.** O 211122 (crédito de CBS na devolução de venda
+  anterior a 2027, por item, do emitente ou do destinatário) vai ao Ambiente Nacional, e o cancelamento dele também; o
+  211134 (aceite do destinatário ao crédito de uma nota de débito) vai à SVRS. Os dois só a partir de 11/01/2027 em
+  homologação e de 18/01/2027 em produção: antes disso a recusa sai sem ir à SEFAZ. A linha de comando, a API, o MCP e
+  os programas não mudam no uso.
 
 * **0.31.0: a NF-e e a NFC-e conferem a inscrição estadual pela UF.** Antes só o tamanho da IE era conferido e a nota
   com dígito errado ia à SEFAZ e voltava recusada. Agora a recusa sai antes do envio, com o campo e o código: emitente
@@ -38,15 +44,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   do mês, e abre a nota preenchida para conferir e emitir: a nota nunca sai sozinha. A tela inicial mostra quantas
   notas do mês saíram e quais faltam. A linha de comando, a API, o MCP e o programa para Windows não mudam no uso.
 
-* **0.29.0: o app Android procura os códigos, corrige e cancela a nota e mostra o limite do MEI.** Município pelo
-  nome e código de serviço por palavra, com o nome da cidade e a descrição oficial embaixo do código; máscaras de
-  CNPJ, CPF, código e valor. Em "Notas emitidas": corrigir (a nota substituta, com os dados da antiga; no MEI o valor
-  e o cliente não mudam, regra E0061 da Sefin), cancelar, "Nova nota com estes dados" e o ZIP do mês para o
-  contador. Para o MEI, a tela inicial mostra o faturamento do ano contra o teto (LC 123/2006, art. 18-A, com os
-  valores da LC 238/2026 para 2027 e 2028). E a competência passa a ser o dia da emissão, mesmo com o aparelho noutro
-  fuso. A linha de comando, a API, o MCP e o programa para Windows não mudam no uso.
-
-Das versões de dezembro: as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
@@ -67,6 +65,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2025.002 v1.61 | devolução da CBS recusada também na NF-e (1187), `cCredPres` que só se apropria por evento recusado no item (1368), crédito presumido do emitente com inscrição na Suframa | 09/12/2026 (publicação, produção imediata) | desde a 0.22.0 |
 | NF-e: NT 2026.010 v1.00 | DANFE com o leiaute da Reforma Tributária | 01/12/2026 | pela data |
 | NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; facultativos: tributos de cada item e preço anunciado com os tributos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os facultativos desde a 0.21.0 |
+| NF-e: NT 2026.011 v1.00, 1o lote | eventos 211122 (crédito de CBS na devolução, no Ambiente Nacional) e 211134 (aceite de crédito por nota de débito) | 18/01/2027 (homologação 11/01/2027) | pela data, na biblioteca, desde a 0.32.0 |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
