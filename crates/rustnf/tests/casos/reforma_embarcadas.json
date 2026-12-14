@@ -1,5 +1,5 @@
 {
- "_doc": "Contrato da tabela EMBARCADAS (rustnf::reforma::aliquotas, `aliquotas_com`): o que a biblioteca embarca de numero publicado (Senado/TCU) x o que o integrador informa em `publicadas`. NUMEROS DE EXEMPLO (a resolucao do Senado para 2027 ainda nao estava publicada ao escrever os casos; PRS 50/2026 na CAE). e = o resultado sem o campo motivo, ou a regra do ErroReforma; n_avisos = quantos avisos; aviso = trecho que um deles contem; fonte = trecho da fonte.",
+ "_doc": "Contrato da tabela EMBARCADAS (rustnf::reforma::aliquotas, `aliquotas_com`): o que a biblioteca embarca de numero publicado (Senado/TCU) x o que o integrador informa em `publicadas`. NUMEROS DE EXEMPLO (a resolucao do Senado para 2027 ainda nao estava publicada ao escrever os casos; PRS 50/2026 na CAE). e = o resultado sem o campo motivo, ou a regra do ErroReforma; n_avisos = quantos avisos; aviso = trecho que um deles contem; fonte = trecho da fonte. 'lib' = a tabela DO CRATE (Resolucao do Senado Federal n. 61/2026 art. 1o: CBS de referencia de 2027 = 10,5%, final 10,4% pelo art. 347; 2028 fora); 'redutor' = redutor_compra_gov (art. 2o, 39,7% so' em 2027); 'compra_gov_2027' = ibscbs_do_item SEM publicadas (usa o embarcado) com o redutor de 2027 e o art. 473 por ente, vBC 1000, esperado a mao: Uniao pCBS 10,5 x (1 - 0,397) = 6,3315; Estado/DF pIBSUF 0,1 -> 0,0603 e pCBS 10,4 -> 6,2712; Municipio pIBSMun 0,1 -> 0,0603.",
  "casos": [
   {
    "nome": "nada embarcado nem informado: 2027 recusa (estado de hoje)",
@@ -172,6 +172,257 @@
    "pub": {},
    "data": "2027-01-01",
    "e": "fixado_em_lei"
+  }
+ ],
+ "lib": [
+  {
+   "nome": "lib 2027 sem o integrador: CBS 10,4 (10,5 - 0,1) da Res. SF 61/2026",
+   "data": "2027-01-01",
+   "pub": {},
+   "e": {
+    "ano": 2027,
+    "ibs_uf": "0.05",
+    "ibs_mun": "0.05",
+    "cbs": "10.4",
+    "confirmado": true,
+    "aplica": true
+   },
+   "n_avisos": 0,
+   "fonte": "Resolucao do Senado Federal n. 61/2026, art. 1o"
+  },
+  {
+   "nome": "lib 2027 ultimo dia",
+   "data": "2027-12-31",
+   "pub": {},
+   "e": {
+    "ano": 2027,
+    "ibs_uf": "0.05",
+    "ibs_mun": "0.05",
+    "cbs": "10.4",
+    "confirmado": true,
+    "aplica": true
+   },
+   "n_avisos": 0
+  },
+  {
+   "nome": "lib 2028 nao embarcado: recusa",
+   "data": "2028-01-01",
+   "pub": {},
+   "e": {
+    "ano": 2028,
+    "ibs_uf": "0.05",
+    "ibs_mun": "0.05",
+    "cbs": "0",
+    "confirmado": false,
+    "aplica": true
+   },
+   "n_avisos": 0
+  },
+  {
+   "nome": "lib 2026 intocado",
+   "data": "2026-12-31",
+   "pub": {},
+   "e": {
+    "ano": 2026,
+    "ibs_uf": "0.1",
+    "ibs_mun": "0",
+    "cbs": "0.9",
+    "confirmado": true,
+    "aplica": true
+   },
+   "n_avisos": 0
+  },
+  {
+   "nome": "integrador com o numero do TCU (11,3): vale o do integrador, com aviso do embarcado",
+   "data": "2027-03-01",
+   "pub": {
+    "2027": {
+     "cbs_referencia": "11.3"
+    }
+   },
+   "e": {
+    "ano": 2027,
+    "ibs_uf": "0.05",
+    "ibs_mun": "0.05",
+    "cbs": "11.2",
+    "confirmado": true,
+    "aplica": true
+   },
+   "n_avisos": 1,
+   "aviso": "difere da publicada que a lib embarcou"
+  }
+ ],
+ "redutor": [
+  {
+   "data": "2027-01-01",
+   "e": "39.7",
+   "fonte": "Resolucao do Senado Federal n. 61/2026, art. 2o"
+  },
+  {
+   "data": "2027-12-31",
+   "e": "39.7"
+  },
+  {
+   "data": "2026-12-31",
+   "e": null
+  },
+  {
+   "data": "2028-01-01",
+   "e": null
+  }
+ ],
+ "compra_gov_2027": [
+  {
+   "ente": 1,
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "1000",
+    "data": "2027-05-03",
+    "compra_gov": {
+     "p_redutor": "39.7",
+     "tp_ente": 1,
+     "trib": {
+      "ibs_uf": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "ibs_mun": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "cbs": {
+       "p": "10.4",
+       "v": "62.71"
+      }
+     }
+    }
+   },
+   "e": {
+    "gIBSUF/pIBSUF": "0.0000",
+    "gIBSUF/gRed/pAliqEfet": "0.0000",
+    "gIBSUF/vIBSUF": "0.00",
+    "gIBSMun/pIBSMun": "0.0000",
+    "gIBSMun/gRed/pAliqEfet": "0.0000",
+    "gIBSMun/vIBSMun": "0.00",
+    "gCBS/pCBS": "10.5000",
+    "gCBS/gRed/pAliqEfet": "6.3315",
+    "gCBS/vCBS": "63.32"
+   }
+  },
+  {
+   "ente": 2,
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "1000",
+    "data": "2027-05-03",
+    "compra_gov": {
+     "p_redutor": "39.7",
+     "tp_ente": 2,
+     "trib": {
+      "ibs_uf": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "ibs_mun": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "cbs": {
+       "p": "10.4",
+       "v": "62.71"
+      }
+     }
+    }
+   },
+   "e": {
+    "gIBSUF/pIBSUF": "0.1000",
+    "gIBSUF/gRed/pAliqEfet": "0.0603",
+    "gIBSUF/vIBSUF": "0.60",
+    "gIBSMun/pIBSMun": "0.0000",
+    "gIBSMun/gRed/pAliqEfet": "0.0000",
+    "gIBSMun/vIBSMun": "0.00",
+    "gCBS/pCBS": "10.4000",
+    "gCBS/gRed/pAliqEfet": "6.2712",
+    "gCBS/vCBS": "62.71"
+   }
+  },
+  {
+   "ente": 3,
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "1000",
+    "data": "2027-05-03",
+    "compra_gov": {
+     "p_redutor": "39.7",
+     "tp_ente": 3,
+     "trib": {
+      "ibs_uf": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "ibs_mun": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "cbs": {
+       "p": "10.4",
+       "v": "62.71"
+      }
+     }
+    }
+   },
+   "e": {
+    "gIBSUF/pIBSUF": "0.1000",
+    "gIBSUF/gRed/pAliqEfet": "0.0603",
+    "gIBSUF/vIBSUF": "0.60",
+    "gIBSMun/pIBSMun": "0.0000",
+    "gIBSMun/gRed/pAliqEfet": "0.0000",
+    "gIBSMun/vIBSMun": "0.00",
+    "gCBS/pCBS": "10.4000",
+    "gCBS/gRed/pAliqEfet": "6.2712",
+    "gCBS/vCBS": "62.71"
+   }
+  },
+  {
+   "ente": 4,
+   "entrada": {
+    "cst": "000",
+    "cclass_trib": "000001",
+    "vbc": "1000",
+    "data": "2027-05-03",
+    "compra_gov": {
+     "p_redutor": "39.7",
+     "tp_ente": 4,
+     "trib": {
+      "ibs_uf": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "ibs_mun": {
+       "p": "0.05",
+       "v": "0.30"
+      },
+      "cbs": {
+       "p": "10.4",
+       "v": "62.71"
+      }
+     }
+    }
+   },
+   "e": {
+    "gIBSUF/pIBSUF": "0.0000",
+    "gIBSUF/gRed/pAliqEfet": "0.0000",
+    "gIBSUF/vIBSUF": "0.00",
+    "gIBSMun/pIBSMun": "0.1000",
+    "gIBSMun/gRed/pAliqEfet": "0.0603",
+    "gIBSMun/vIBSMun": "0.60",
+    "gCBS/pCBS": "10.4000",
+    "gCBS/gRed/pAliqEfet": "6.2712",
+    "gCBS/vCBS": "62.71"
+   }
   }
  ]
 }

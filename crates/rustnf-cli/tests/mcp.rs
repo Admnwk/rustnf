@@ -572,19 +572,27 @@ async fn consultar_nfse_e_ferramenta_de_emissao() {
 
 #[tokio::test]
 async fn calcular_cbs_ibs_usa_as_aliquotas_da_configuracao() {
-    let args = json!({"tributos": {"data": "2027-06-01", "cst": "000", "cclass_trib": "000001", "base": "100.00"}});
-    let chamada = || {
+    let chamada_em = |data: &str| {
+        let args = json!({"tributos": {"data": data, "cst": "000", "cclass_trib": "000001", "base": "100.00"}});
         moderna(
             "tools/call",
             json!({"name": "calcular_cbs_ibs", "arguments": args}),
             &[],
         )
     };
-    // sem aliquotas na configuracao, a previa de 2027 recusa
+    let chamada = || chamada_em("2027-06-01");
+    // sem aliquotas na configuracao, a previa de 2027 usa a CBS embutida (Res. SF 61/2026: 10,5 - 0,1 = 10,4)
     let (_, _, corpo) = enviar(&app_leitura(), chamada()).await;
+    let r = &json_do_corpo(&corpo)["result"];
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(
+        r["structuredContent"]["tributos"]["cbs"]["aliquota"],
+        "10.40"
+    );
+    // 2028 ainda sem numero publicado: sem a configuracao recusa; com a do exemplo (cbs_referencia 8,8), 8,8 - 0,1 = 8,7
+    let (_, _, corpo) = enviar(&app_leitura(), chamada_em("2028-06-01")).await;
     assert_eq!(json_do_corpo(&corpo)["result"]["isError"], true);
-    // com as do arquivo (cbs_referencia 8,8): 8,8 - 0,1 = 8,7
-    let (_, _, corpo) = enviar(&app_leitura_com_aliquotas(), chamada()).await;
+    let (_, _, corpo) = enviar(&app_leitura_com_aliquotas(), chamada_em("2028-06-01")).await;
     let r = &json_do_corpo(&corpo)["result"];
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(

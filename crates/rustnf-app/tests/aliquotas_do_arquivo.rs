@@ -34,16 +34,15 @@ fn o_arquivo_vira_as_publicadas_da_previa() {
 }
 
 #[test]
-fn ano_de_2027_sem_o_arquivo_nao_tem_o_numero_publicado_e_com_ele_calcula() {
+fn ano_de_2027_sem_o_arquivo_usa_a_cbs_embutida_e_com_ele_vale_o_arquivo() {
     let op = ler_operacao(PEDIDO_2027).unwrap();
-    let erro = calcular(&op).unwrap_err();
+    let sem = calcular(&op).unwrap();
     let publicadas = Config::de_texto(ARQUIVO).unwrap().publicadas();
     let com = calcular_com(&op, &publicadas).unwrap();
 
-    // sem o arquivo a previa recusa: o numero publicado da CBS de 2027 nao foi informado
-    assert_eq!(erro.codigo_saida(), 3, "{erro}");
-    assert!(erro.to_string().contains("2027"), "{erro}");
-    // com ele, 8,8 - 0,1 = 8,7
+    // sem o arquivo, a CBS que a biblioteca embute (Res. SF 61/2026: 10,5 - 0,1 = 10,4)
+    assert_eq!(sem["tributos"]["cbs"]["aliquota"], "10.40", "{sem}");
+    // com ele, vale o numero do arquivo: 8,8 - 0,1 = 8,7
     assert_eq!(com["tributos"]["cbs"]["aliquota"], "8.70", "{com}");
     assert_eq!(com["tributos"]["cbs"]["devido"], "8.70", "{com}");
     assert_eq!(com["recusado"], false);

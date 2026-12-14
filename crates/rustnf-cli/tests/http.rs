@@ -450,10 +450,17 @@ async fn emitir_recusa_o_campo_desconhecido_e_com_estrito_false_emite_e_avisa() 
 #[tokio::test]
 async fn calcular_usa_as_aliquotas_da_configuracao() {
     let pedido = json!({"tributos": {"data": "2027-06-01", "cst": "000", "cclass_trib": "000001", "base": "100.00"}});
-    // sem aliquotas na configuracao, a previa de 2027 recusa: falta o numero publicado da CBS
+    // sem aliquotas na configuracao, a previa de 2027 usa a CBS embutida (Res. SF 61/2026: 10,5 - 0,1 = 10,4)
+    let (st, _, corpo) = enviar(&app_leitura(), post_json("/calcular", &pedido)).await;
+    assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
+    assert_eq!(
+        json_do_corpo(&corpo)["tributos"]["cbs"]["aliquota"],
+        "10.40"
+    );
+    // 2028 ainda sem numero publicado: sem a configuracao recusa; com a do exemplo (cbs_referencia 8,8), 8,8 - 0,1 = 8,7
+    let pedido = json!({"tributos": {"data": "2028-06-01", "cst": "000", "cclass_trib": "000001", "base": "100.00"}});
     let (st, _, _) = enviar(&app_leitura(), post_json("/calcular", &pedido)).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
-    // com as do arquivo (cbs_referencia 8,8): 8,8 - 0,1 = 8,7
     let (st, _, corpo) = enviar(
         &app_leitura_com_aliquotas(),
         post_json("/calcular", &pedido),
