@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.34.0 - 2026-12-14
+
+* **NF-e: eventos do 2o lote da NT 2026.011 (homologação 08/03/2027, produção 05/04/2027).** Antes da data do
+  ambiente, os tipos novos são recusados na montagem, sem ir à SEFAZ, e os que já existiam saem no leiaute de hoje.
+  * **10 eventos novos:** 112124 (tributo de bem não internalizado em área incentivada, com a retificação por item
+    opcional), 112160 (notas de pagamento antecipado, de 1 a 99 chaves de NF-e por item), 211114 e 211118 (estorno do
+    crédito presumido apropriado pela nota e pelo evento), 211144 (estorno do crédito de combustível), 211154 e 211158
+    (estorno do crédito de bens e serviços apropriado por solicitação e automaticamente), 211170 (IBS na entrada em
+    área incentivada; em produção só de 2029 em diante), 211180 (percentuais dos entes do consórcio, soma 100) e 211190
+    (estorno de crédito genérico, com o motivo). Os estornos 211118, 211144 e 211154 levam o `idEvento` do evento
+    estornado, conferido contra a chave (rejeição 1350) e o tipo (1351).
+  * **O que muda nos que já existiam:** o 112130 leva a data da perda (`dPerda`), o `vIS` opcional e o estorno por nota
+    de aquisição (`gEstornoCred`, com a chave); o 211124 leva a data da perda; o 211110 leva a declaração de pagamento
+    ao fornecedor quando o `cCredPres` exige (1324 e 1325) e confere o crédito pela base vezes o percentual, com um
+    centavo de folga (1358 e 1359); o 112110 aceita o destinatário na nota de entrada (em produção, de 2028 em diante);
+    o 112150 fica entre a emissão e 3 meses dela (1154 e 1155); o 211140 e o 211144 com IBS zero até 2028 (1357); o
+    cancelamento (110001) só aceita os 13 eventos da lista nova.
+  * **NFC-e:** o 211150, o 211154 e o 211158 passam a valer também para a NFC-e, enviados à SVRS da NFC-e mesmo na UF
+    que autoriza a própria NFC-e.
+  * Biblioteca: `EventoRtc` ganha `tp_nf` (confere o autor pela nota de entrada ou de saída, rejeição 1347),
+    `data_perda`, `id_evento`, `declaracao_pagamento`, `sem_acento` e `participacoes`; `ItemRtc` ganha os campos dos
+    grupos novos; `EstornoCred`, `Participacao`, `modelo_aceito`, `LOTE2_NT2026_011`, `CANCELAVEIS_LOTE2`,
+    `MODELO_65_LOTE2`, `ESTORNA`, `X_DEC_PAG` e a linha `nt2026_011.lote2` de `nfe::vigencias`.
+* **Correção: eventos 212110 e 212120 voltam ao singular até o 2o lote da NT 2026.011.** Desde a 0.16.0 o
+  `descEvento` ia no plural ("em Operações de Sucessão") a partir do PL_010i (14/12/2026 em produção). O cronograma da
+  NT 2026.011 põe essa descrição no 2o lote: até 07/03/2027 em homologação e 04/04/2027 em produção vale "em Operação de
+  Sucessão".
+
 ## 0.33.0 - 2026-12-14
 
 * **NF-e: compra governamental de 2027-2028 pelo ente comprador (art. 473 da LC 214/2025, NT 2025.002 v1.60).**
