@@ -99,7 +99,7 @@ pub(crate) use formato::na_uf;
 pub(crate) use formato::uf_codigo;
 #[cfg(feature = "nfe_sefaz")]
 pub(crate) use formato::{dh, esc, filtrar, uf_sigla, Dec};
-use formato::{documento, erro, erro_r};
+use formato::{erro, erro_r};
 use ide::{finalidade, ide};
 use item::det;
 use partes::{
@@ -261,7 +261,12 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
         ));
     }
     let aamm = format!("{:02}{:02}", emissao_uf.year() % 100, emissao_uf.month());
-    let (_, doc) = documento(&n.emit.documento, "emit/CNPJ")?;
+    let (_, doc) = partes::documento_valido(
+        &n.emit.documento,
+        "emit/CNPJ",
+        "do emitente",
+        ("401", "207"),
+    )?;
     let chave = chave_dfe::montar(&chave_dfe::Montar {
         cuf: uf_codigo(&uf).unwrap_or(0),
         aamm: &aamm,

@@ -184,10 +184,13 @@ pub async fn emitir_pedido_completo(
 ) -> Result<Emitida, Erro> {
     aplicar_emitente(&mut pedido, emitente);
     let mut numero_da_pasta = None;
+    // a reserva do numero vale ate' o fim desta emissao (depois do `confirmar` da autorizada)
+    let mut _reserva = None;
     if let (Some(notas), true) = (notas, pedido.is_object() && ausente(&pedido, "numero")) {
-        let numero = notas.proximo_numero(&serie_do_pedido(&pedido))?;
-        pedido["numero"] = json!(numero);
-        numero_da_pasta = Some(numero);
+        let r = notas.reservar_numero(&serie_do_pedido(&pedido))?;
+        pedido["numero"] = json!(r.numero);
+        numero_da_pasta = Some(r.numero);
+        _reserva = Some(r);
     }
     let dps: Dps = serde_json::from_value(pedido)?;
     let serie = dps.serie.as_str().to_string();

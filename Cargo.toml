@@ -23,3 +23,8 @@ unimplemented = "deny"
 # build passa de 15 GB e a ligacao dos binarios fica lenta. O codigo do proprio workspace continua depuravel.
 [profile.dev.package."*"]
 debug = false
+
+# Conta de dinheiro que estoura para o programa com erro, tambem na versao de entrega, em vez de seguir com um valor
+# errado (o padrao do release e' dar a volta calado).
+[profile.release]
+overflow-checks = true

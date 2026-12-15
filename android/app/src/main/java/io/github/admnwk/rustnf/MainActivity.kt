@@ -750,6 +750,8 @@ private fun TelaEmitir(
 
     /** Envia (nova ou de novo) e mostra o desfecho; a nota autorizada salva o cliente e o servico se pedido. */
     fun enviar(pedido: PedidoServico, chamada: (String) -> uniffi.rustnf_ffi.Emissao) {
+        // o segundo toque (no mesmo quadro, antes de a tela redesenhar o botao desligado) nao envia de novo
+        if (ocupado) return
         val s = senhas.ler()
         if (s == null) {
             resultado = Desfecho(contexto.getString(R.string.emitir_sem_senha), false)
@@ -1071,6 +1073,8 @@ private fun TelaNotas(
 
     /** Chama a Receita fora da linha da tela, com a senha guardada, e relê a lista no fim. */
     fun naReceita(n: NotaEmitida, chamada: (String) -> String) {
+        // um pedido a Receita por vez: o segundo toque nao manda o mesmo evento de novo
+        if (ocupado) return
         val s = senhas.ler()
         if (s == null) {
             desfecho = Desfecho(contexto.getString(R.string.emitir_sem_senha), false)

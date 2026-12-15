@@ -69,6 +69,25 @@ pub(crate) const LIMITE_LEITURA: u64 = 64 * 1024 * 1024;
 /// Maior nDPS: 15 digitos.
 const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
 
+/// Reserva de numero de DPS mais velha que isto e' de um processo que morreu no meio da emissao.
+pub const RESERVA_NUMERO_ABANDONADA: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+/// Um numero de DPS reservado para uma emissao (ver [`Notas::reservar_numero`]); a reserva some ao sair do escopo.
+#[derive(Debug)]
+pub struct NumeroReservado {
+    arquivo: Option<PathBuf>,
+    /// O numero.
+    pub numero: u64,
+}
+
+impl Drop for NumeroReservado {
+    fn drop(&mut self) {
+        if let Some(p) = self.arquivo.take() {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
 /// Por que a pasta de notas nao serviu. A mensagem nunca leva caminho de arquivo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -399,6 +418,54 @@ impl Notas {
             .max()
             .unwrap_or(0);
         Ok(confirmado.max(guardado).saturating_add(1))
+    }
+
+    /// O proximo numero de DPS da serie, RESERVADO para esta emissao: um arquivo por numero criado com exclusividade
+    /// (vale entre processos), de modo que duas emissoes ao mesmo tempo nunca pegam o mesmo numero (a Sefin devolveria
+    /// a segunda como a nota da primeira). A reserva some quando o [`NumeroReservado`] sai do escopo; o numero so'
+    /// avanca de vez em [`Notas::confirmar_numero`]. Reserva de processo que morreu sai depois de
+    /// [`RESERVA_NUMERO_ABANDONADA`].
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::NumeroInvalido`] ou erro de pasta.
+    pub fn reservar_numero(&self, serie: &str) -> Result<NumeroReservado, ErroNotas> {
+        let s = serie_normal(serie)?;
+        let pasta = self.pasta.join("reservas");
+        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Gravacao)?;
+        let mut n = self.proximo_numero(&s)?;
+        for _ in 0..10_000 {
+            if n > NUMERO_MAXIMO {
+                break;
+            }
+            let arquivo = pasta.join(format!("{s}-{n}.reserva"));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&arquivo)
+            {
+                Ok(_) => {
+                    return Ok(NumeroReservado {
+                        arquivo: Some(arquivo),
+                        numero: n,
+                    })
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                    let velha = std::fs::metadata(&arquivo)
+                        .and_then(|m| m.modified())
+                        .ok()
+                        .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
+                        .is_some_and(|idade| idade > RESERVA_NUMERO_ABANDONADA);
+                    if velha {
+                        let _ = std::fs::remove_file(&arquivo);
+                    } else {
+                        n += 1;
+                    }
+                }
+                Err(_) => return Err(ErroNotas::Gravacao),
+            }
+        }
+        Err(ErroNotas::NumeroInvalido)
     }
 
     /// Registra que o `numero` de DPS foi usado numa nota autorizada ou recuperada. Nunca volta atras: numero menor

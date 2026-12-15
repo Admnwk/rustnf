@@ -110,6 +110,23 @@ pub fn conferir_limites<M: Motor>(m: &M, valor: Option<i128>) -> Result<(), Erro
     m.limites().conferir(valor, ja)
 }
 
+/// Confere o limite e reserva o valor no mesmo passo, entre processos ([`limites::reservar`]); a reserva vale ate' sair
+/// do escopo (a emissao terminou). Sem valor, sem pasta ou sem limite ligado: nada a reservar.
+///
+/// # Errors
+///
+/// [`Erro::Recusa`] (campo `limites`) se nao cabe; os de ler a pasta.
+pub fn reservar_limite<M: Motor>(
+    m: &M,
+    valor: Option<i128>,
+    por_cima: bool,
+) -> Result<Option<limites::Reserva>, Erro> {
+    let (Some(valor), Some(raiz)) = (valor, m.raiz()) else {
+        return Ok(None);
+    };
+    limites::reservar(raiz, m.limites(), valor, por_cima, Utc::now()).map(Some)
+}
+
 /// Acrescenta a previa o que os limites dizem desta nota (so' com limite configurado).
 pub fn anotar_limites<M: Motor>(m: &M, previa: &mut Previa) {
     let (Some(valor), Some(raiz)) = (previa.valor, m.raiz()) else {
@@ -236,23 +253,29 @@ pub async fn confirmar<M: Motor>(
     }
     let acao = Acao::de_nome(&a.acao).ok_or(Erro::Interno)?;
     let mut linha = quem.linha("confirmar_aguardando").com_alvo(id);
+    // a reserva no limite do dia vale ate' o fim da emissao (sai do escopo no fim desta funcao)
+    let mut _reserva = None;
     if acao.emite_documento() && m.limites().ativo() && !a.estado.encerrado() {
         let valor = previa_do_pedido(m, acao, &a.argumentos)?.valor;
         if let Some(v) = valor {
             linha = linha.com_valor(limites::reais(v));
         }
-        if let Err(e) = conferir_limites(m, valor) {
-            if !quem.acima_do_limite {
-                registrar(m, &linha)?;
-                registrar_desfecho(
-                    m,
-                    &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("limite")),
-                );
-                return Err(e);
+        match reservar_limite(m, valor, false) {
+            Ok(r) => _reserva = r,
+            Err(e) => {
+                if !quem.acima_do_limite {
+                    registrar(m, &linha)?;
+                    registrar_desfecho(
+                        m,
+                        &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("limite")),
+                    );
+                    return Err(e);
+                }
+                // a pessoa decidiu passar por cima: fica no registro, e a nota conta para as outras
+                let por_cima = quem.linha("acima_do_limite").com_alvo(id);
+                registrar(m, &por_cima)?;
+                _reserva = reservar_limite(m, valor, true)?;
             }
-            // a pessoa decidiu passar por cima: fica no registro
-            let por_cima = quem.linha("acima_do_limite").com_alvo(id);
-            registrar(m, &por_cima)?;
         }
     }
     registrar(m, &linha)?;

@@ -241,7 +241,10 @@ impl Recebida {
         de(&self.competencia)
             .or_else(|| de(&self.emissao))
             .or_else(|| {
-                let aamm = self.chave.get(36..40)?;
+                let aamm = self
+                    .chave
+                    .get(36..40)
+                    .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))?;
                 Some(format!("20{}-{}", &aamm[..2], &aamm[2..]))
             })
             .unwrap_or_default()

@@ -458,9 +458,33 @@ pub struct NotaPendente {
 #[derive(uniffi::Object)]
 pub struct Motor {
     pasta: PathBuf,
+    /// Um pedido a Receita por vez (emitir, substituir, reenviar, cancelar): o segundo toque que escape da tela recebe
+    /// a recusa em vez de virar uma segunda nota ou um segundo evento.
+    na_receita: std::sync::atomic::AtomicBool,
+}
+
+/// A vez do pedido a Receita; solta ao sair do escopo.
+struct Vez<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for Vez<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 impl Motor {
+    fn vez(&self) -> Result<Vez<'_>, ErroMotor> {
+        if self
+            .na_receita
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(falha(
+                "ja ha um pedido sendo enviado a Receita: espere o resultado",
+            ));
+        }
+        Ok(Vez(&self.na_receita))
+    }
+
     fn caminho_config(&self) -> PathBuf {
         self.pasta.join(ARQUIVO_CONFIG)
     }
@@ -882,6 +906,7 @@ impl Motor {
     pub fn novo(pasta: String) -> Arc<Self> {
         Arc::new(Self {
             pasta: PathBuf::from(pasta),
+            na_receita: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -1012,6 +1037,7 @@ impl Motor {
     /// Emite a NFS-e do servico, com a numeracao da pasta de notas. Sem resposta da Sefin, o pedido fica congelado
     /// como [`NotaPendente`] e a falha diz o que fazer.
     pub fn emitir(&self, senha: String, pedido: PedidoServico) -> Result<Emissao, ErroMotor> {
+        let _vez = self.vez()?;
         let config = self.config_para_emitir()?;
         self.recusar_se_pendente(&config)?;
         let emissor = self.emissor(senha, &config)?;
@@ -1068,6 +1094,7 @@ impl Motor {
     /// Tenta de novo a nota sem confirmacao: o MESMO pedido (mesmo numero de DPS, mesma data e hora). Se a primeira
     /// tentativa tiver chegado a Sefin, a nota volta como autorizada, sem duplicar.
     pub fn reenviar_pendente(&self, senha: String) -> Result<Emissao, ErroMotor> {
+        let _vez = self.vez()?;
         let config = self.config_para_emitir()?;
         let emissor = self.emissor(senha, &config)?;
         self.reenviar_com(emissor.as_ref(), &config)
@@ -1090,6 +1117,7 @@ impl Motor {
         motivo: String,
         justificativa: String,
     ) -> Result<String, ErroMotor> {
+        let _vez = self.vez()?;
         let config = self.config_para_emitir()?;
         let emissor = self.emissor(senha, &config)?;
         self.cancelar_com(emissor.as_ref(), &config, &chave, &motivo, &justificativa)
@@ -1177,6 +1205,7 @@ impl Motor {
         texto: String,
         pedido: PedidoServico,
     ) -> Result<Emissao, ErroMotor> {
+        let _vez = self.vez()?;
         let config = self.config_para_emitir()?;
         let emissor = self.emissor(senha, &config)?;
         self.substituir_com(emissor.as_ref(), &config, &chave, &motivo, &texto, &pedido)
@@ -2519,5 +2548,27 @@ mod testes {
         let cheio = vec!["x".repeat(TETO_CHAVE)];
         let c = apelido_livre(&longo, "1234", &cheio);
         assert!(c.ends_with(" (1234)") && c.chars().count() == TETO_CHAVE);
+    }
+
+    /// Um pedido a Receita por vez: com outro em andamento, emitir, substituir, reenviar e cancelar recusam na hora,
+    /// sem tocar na pasta nem na rede; terminado o primeiro, a vez volta.
+    #[test]
+    fn um_pedido_a_receita_por_vez() {
+        let p = Pasta::nova("vez");
+        let m = Motor::novo(p.texto());
+        let vez = m.vez().unwrap();
+        let ocupado = |e: ErroMotor| assert!(e.to_string().contains("espere o resultado"), "{e}");
+        ocupado(m.emitir("x".into(), servico()).unwrap_err());
+        ocupado(m.reenviar_pendente("x".into()).unwrap_err());
+        ocupado(
+            m.cancelar("x".into(), "c".into(), "1".into(), "j".into())
+                .unwrap_err(),
+        );
+        ocupado(
+            m.substituir("x".into(), "c".into(), "1".into(), "t".into(), servico())
+                .unwrap_err(),
+        );
+        drop(vez);
+        assert!(m.vez().is_ok());
     }
 }

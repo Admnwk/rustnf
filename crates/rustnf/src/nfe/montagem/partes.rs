@@ -11,6 +11,7 @@ use super::formato::{digitos, documento, erro, erro_r, na_uf, txt, txt_ou_none, 
 use super::ide::conferir_sem_ie;
 use super::modelo::{DfeRef, Endereco, Item, Local, Nota};
 use super::{uf_nota, vigencia, X};
+use crate::chave_dfe;
 
 /// Dominio de comprimento da inscricao estadual (2 a 14 digitos).
 fn tam_ie() -> Vec<usize> {
@@ -41,11 +42,40 @@ pub(crate) fn endereco(x: &mut X, tag: &str, e: &Endereco, ra: bool, cep_obrig: 
     Ok(())
 }
 
+/// O CPF ou o CNPJ com o digito verificador conferido, antes da SEFAZ: `quem` diz de quem e' na mensagem e `regras`
+/// sao as rejeicoes (CPF, CNPJ) daquela tag.
+pub(crate) fn documento_valido(
+    v: &str,
+    campo: &str,
+    quem: &str,
+    regras: (&str, &str),
+) -> Res<(&'static str, String)> {
+    let (tipo, doc) = documento(v, campo)?;
+    let (ok, regra) = if tipo == "CPF" {
+        (chave_dfe::cpf_valido(&doc), regras.0)
+    } else {
+        (chave_dfe::cnpj_valido(&doc), regras.1)
+    };
+    if !ok {
+        return Err(erro_r(
+            format!("{tipo} {quem} invalido (zeros, repetido ou digito verificador): {doc}"),
+            campo,
+            regra,
+        ));
+    }
+    Ok((tipo, doc))
+}
+
 /// Retirada ou entrega (`TLocal`): CNPJ ou CPF, `xNome`, endereco, CEP, pais, fone, `email` e `IE`, na ordem do XSD.
 pub(crate) fn local(x: &mut X, tag: &str, lc: Option<&Local>, ra: bool) -> Res<()> {
     let Some(lc) = lc else { return Ok(()) };
     x.abre(tag);
-    let (tipo, doc) = documento(&lc.documento, &format!("{tag}/CNPJ"))?;
+    let (quem, regras) = if tag == "retirada" {
+        ("do local de retirada", ("540", "512"))
+    } else {
+        ("do local de entrega", ("541", "514"))
+    };
+    let (tipo, doc) = documento_valido(&lc.documento, &format!("{tag}/CNPJ"), quem, regras)?;
     x.t(tipo, &doc);
     x.o(
         "xNome",
@@ -179,7 +209,7 @@ pub(crate) fn emit(x: &mut X, n: &Nota) -> Res<()> {
     let e = &n.emit;
     let ra = n.remover_acento;
     x.abre("emit");
-    let (tipo, doc) = documento(&e.documento, "emit/CNPJ")?;
+    let (tipo, doc) = documento_valido(&e.documento, "emit/CNPJ", "do emitente", ("401", "207"))?;
     x.t(tipo, &doc);
     x.t("xNome", &txt(&e.nome, "emit/xNome", 60, 2, ra)?);
     x.o("xFant", &txt_ou_none(&e.fantasia, "emit/xFant", 60, 1, ra)?);
@@ -769,7 +799,7 @@ pub(crate) fn dest(x: &mut X, n: &Nota) -> Res<()> {
         };
         x.t("idEstrangeiro", &v);
     } else if let Some(doc) = d.documento.as_ref().filter(|s| !s.is_empty()) {
-        let (tipo, doc) = documento(doc, "dest/CNPJ")?;
+        let (tipo, doc) = documento_valido(doc, "dest/CNPJ", "do destinatario", ("237", "208"))?;
         x.t(tipo, &doc);
     } else {
         return Err(erro(

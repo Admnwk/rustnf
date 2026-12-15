@@ -549,6 +549,26 @@ fn com_nota_sem_resposta_a_contingencia_nao_e_oferecida_e_nada_sai(cx: &mut Test
     assert!(matches!(fase(cx, &c), Fase::Editando));
 }
 
+/// Com a verificacao da SEFAZ no ar, o envio nao comeca (nem pelo botao, nem chamado por baixo dos panos): a volta da
+/// verificacao poria a fase de antes por cima do envio e o botao Enviar voltaria a valer no meio dele.
+#[gpui_kit::test]
+fn com_a_verificacao_no_ar_o_envio_nao_comeca(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    assert!(cx.update(|cx| c.nova.read(cx).pode_enviar()));
+    cx.update(|cx| c.nova.update(cx, |n, _| n.verificando = true));
+    assert!(!cx.update(|cx| c.nova.read(cx).pode_enviar()));
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.enviar(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    assert!(matches!(fase(cx, &c), Fase::Editando));
+    assert_eq!(c.transporte.chamadas_de(AUT), 0);
+    cx.update(|cx| c.nova.update(cx, |n, _| n.verificando = false));
+    assert!(cx.update(|cx| c.nova.read(cx).pode_enviar()));
+}
+
 // ---------------------------------------------------------------- producao
 
 #[gpui_kit::test]
