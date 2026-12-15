@@ -90,6 +90,29 @@ async fn salto_maior_que_o_limite_nao_e_perseguido_e_vai_no_resultado() {
     assert_eq!(r.cursor.ult_nsu, nsu(9000));
 }
 
+/// Dois lotes com salto grande cada um: o resultado de `sincronizar` traz as duas faixas (antes so' a do ultimo lote
+/// chegava ao chamador, e o aviso do que venceu sumia).
+#[tokio::test]
+async fn sincronizar_devolve_as_faixas_irrecuperaveis_de_todos_os_lotes() {
+    let (_, chave) = nfe(6, 2);
+    let f = Falso::novo(vec![
+        (DIST, lote(9000, 20000, &[resumo_no(9000, &chave)])),
+        (DIST, lote(20000, 20000, &[resumo_no(20000, &chave)])),
+    ]);
+    let (c, _) = cliente_dist(f);
+    let r = c
+        .sincronizar(
+            CNPJ,
+            &cursor_em(10),
+            |_: &[Doc], _: &Cursor| -> Result<(), String> { Ok(()) },
+            20,
+        )
+        .await
+        .unwrap();
+    assert_eq!(r.lotes, 2);
+    assert_eq!(r.irrecuperaveis, vec![faixa(11, 8999), faixa(9001, 19999)]);
+}
+
 #[tokio::test]
 async fn sincronizar_fecha_a_lacuna_por_consnsu_e_grava_cada_passo() {
     let (_, chave) = nfe(5, 2);

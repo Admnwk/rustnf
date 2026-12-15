@@ -95,6 +95,8 @@ type Dormir = Box<dyn Fn(Duration) -> Pin<Box<dyn Future<Output = ()> + Send>> +
 pub(super) struct SemResposta {
     /// So' para o registro.
     pub(super) detalhe: String,
+    /// O status HTTP, quando houve resposta HTTP (sem ela, a falha de rede): a decisao olha o numero, nao o texto.
+    pub(super) http: Option<u16>,
 }
 
 pub(super) enum Resp {
@@ -283,6 +285,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             Err(f) => {
                 return Ok(Resp::Sem(SemResposta {
                     detalhe: f.to_string(),
+                    http: None,
                 }))
             }
         };
@@ -290,12 +293,14 @@ impl<T: Transporte> ClienteSefaz<T> {
         if !(200..300).contains(&st) && st != 500 {
             return Ok(Resp::Sem(SemResposta {
                 detalhe: format!("HTTP {st}: {}", http_em_palavras(st)),
+                http: Some(st),
             }));
         }
         Ok(match resposta::desembrulhar(&corpo) {
             Ok(r) => Resp::Ok(r),
             Err(e) => Resp::Sem(SemResposta {
                 detalhe: format!("HTTP {st}: {e}"),
+                http: Some(st),
             }),
         })
     }

@@ -40,6 +40,36 @@ impl Trava {
         }
         Err(ErroNotas::Bloqueada)
     }
+
+    /// A trava da pasta se esta livre AGORA, sem esperar (para quem nao pode parar, como um `Drop` dentro de tarefa
+    /// assincrona). `None` se outro a segura ou o arquivo nao abre.
+    pub(crate) fn se_livre(pasta: &Path) -> Option<Self> {
+        let arquivo = abrir(&pasta.join(".trava")).ok()?;
+        arquivo.try_lock().ok().map(|()| Self(arquivo))
+    }
+}
+
+/// Uma busca dos recebidos (distribuicao de DF-e ou do ADN) por vez, para o mesmo interessado no mesmo ambiente: duas
+/// janelas ou processos que leem o mesmo cursor e pedem a mesma faixa ao mesmo tempo gastam a consulta (o Ambiente
+/// Nacional bloqueia com 656) e o que termina por ultimo regravava o cursor de antes. Sem espera: quem chega com outra busca
+/// no ar recebe [`ErroNotas::BuscaEmAndamento`] na hora.
+#[derive(Debug)]
+pub struct BuscaExclusiva(#[allow(dead_code)] File);
+
+impl BuscaExclusiva {
+    /// Segura a trava `caminho` (o arquivo do cursor com `.busca` no fim) enquanto a busca durar.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::BuscaEmAndamento`] se outra busca a segura; [`ErroNotas::Gravacao`] se o arquivo nao abre.
+    pub(crate) fn obter(caminho: &Path) -> Result<Self, ErroNotas> {
+        let arquivo = abrir(caminho)?;
+        match arquivo.try_lock() {
+            Ok(()) => Ok(Self(arquivo)),
+            Err(TryLockError::WouldBlock) => Err(ErroNotas::BuscaEmAndamento),
+            Err(TryLockError::Error(_)) => Err(ErroNotas::Gravacao),
+        }
+    }
 }
 
 /// Abre (criando se faltar) um arquivo de trava, sem apagar o que houver nele.

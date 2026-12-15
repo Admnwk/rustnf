@@ -57,6 +57,7 @@ pub use pacote::{
 };
 pub use registro::{Registro, Situacao};
 pub use totais::{dinheiro, plural, quantas, Totais};
+pub use trava::BuscaExclusiva;
 
 use crate::atomico;
 use crate::erro::Erro;
@@ -67,7 +68,7 @@ const ESTADO: &str = "estado.json";
 /// Teto de leitura do indice e do estado: 64 MiB.
 pub(crate) const LIMITE_LEITURA: u64 = 64 * 1024 * 1024;
 /// Maior nDPS: 15 digitos.
-const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
+pub(crate) const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
 
 /// Um numero de DPS reservado para uma emissao (ver [`Notas::reservar_numero`] e [`Notas::reservar_este`]): o arquivo
 /// `reservas/<serie>-<numero>.reserva` travado pelo sistema. A reserva some ao sair do escopo, e tambem quando o
@@ -76,8 +77,29 @@ const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
 pub struct NumeroReservado {
     arquivo: Option<(PathBuf, std::fs::File)>,
     pasta: PathBuf,
+    serie: String,
     /// O numero.
     pub numero: u64,
+}
+
+tokio::task_local! {
+    /// A reserva que quem chamou segura enquanto o futuro de [`NumeroReservado::valer_durante`] roda: `(pasta, serie,
+    /// numero)`.
+    static RESERVA_DO_CHAMADOR: (PathBuf, String, u64);
+}
+
+impl NumeroReservado {
+    /// Roda `trabalho` com esta reserva valendo para ele: o [`Notas::reservar_este`] do mesmo numero, de dentro do
+    /// `trabalho`, reconhece a reserva de quem chamou em vez de esbarrar nela. A reserva fica segura do comeco ao fim (antes
+    /// ela era solta e reservada de novo, e outra emissao podia pegar o numero no meio).
+    pub async fn valer_durante<F: std::future::Future>(&self, trabalho: F) -> F::Output {
+        RESERVA_DO_CHAMADOR
+            .scope(
+                (self.pasta.clone(), self.serie.clone(), self.numero),
+                trabalho,
+            )
+            .await
+    }
 }
 
 impl Drop for NumeroReservado {
@@ -86,10 +108,12 @@ impl Drop for NumeroReservado {
             return;
         };
         // o arquivo so' se apaga sob a trava da pasta, onde toda reserva o abre: ninguem fica com o arquivo velho
-        // aberto enquanto outro cria o novo no mesmo nome. Sem a trava, solta so' a reserva e o arquivo fica.
-        let trava = Trava::obter(&self.pasta);
+        // aberto enquanto outro cria o novo no mesmo nome. Sem esperar por ela (o Drop roda dentro de tarefa assincrona
+        // e segurava o fio ate' 5 s): ocupada, solta so' a reserva e o arquivo vazio fica, sem efeito (reservar o mesmo
+        // numero reabre e trava o mesmo arquivo).
+        let trava = Trava::se_livre(&self.pasta);
         drop(arquivo);
-        if trava.is_ok() {
+        if trava.is_some() {
             let _ = std::fs::remove_file(caminho);
         }
     }
@@ -129,6 +153,8 @@ pub enum ErroNotas {
     CursorIlegivel,
     /// O arquivo do cursor das NFS-e recebidas (`recebidas/cursor-*.json`) nao e' um cursor.
     CursorDaNfseIlegivel,
+    /// Outra busca dos recebidos do mesmo interessado esta no ar (outra janela ou processo).
+    BuscaEmAndamento,
 }
 
 impl fmt::Display for ErroNotas {
@@ -160,6 +186,9 @@ impl fmt::Display for ErroNotas {
             }
             Self::CursorDaNfseIlegivel => {
                 "notas: o cursor das NFS-e recebidas (recebidas/cursor-*.json) esta ilegivel; nao o apague (recomecar do NSU zero rele tudo o que ja foi gravado): restaure a copia ou peca ajuda"
+            }
+            Self::BuscaEmAndamento => {
+                "notas: outra busca dos documentos recebidos deste certificado esta em andamento (outra janela ou processo); espere ela terminar e tente de novo"
             }
         })
     }
@@ -464,6 +493,18 @@ impl Notas {
         if numero == 0 || numero > NUMERO_MAXIMO {
             return Err(ErroNotas::NumeroInvalido);
         }
+        let do_chamador = RESERVA_DO_CHAMADOR
+            .try_with(|(pasta, serie, n)| *pasta == self.pasta && *serie == s && *n == numero)
+            .unwrap_or(false);
+        if do_chamador {
+            // quem chamou ja' segura este numero (ver `NumeroReservado::valer_durante`): nada a travar de novo
+            return Ok(NumeroReservado {
+                arquivo: None,
+                pasta: self.pasta.clone(),
+                serie: s,
+                numero,
+            });
+        }
         let _trava = Trava::obter(&self.pasta)?;
         self.tentar_reservar(&s, numero)?
             .ok_or(ErroNotas::NumeroEmUso)
@@ -479,6 +520,7 @@ impl Notas {
             Ok(()) => Ok(Some(NumeroReservado {
                 arquivo: Some((caminho, arquivo)),
                 pasta: self.pasta.clone(),
+                serie: serie.to_string(),
                 numero: n,
             })),
             Err(std::fs::TryLockError::WouldBlock) => Ok(None),

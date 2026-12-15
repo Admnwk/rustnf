@@ -131,3 +131,20 @@ pub fn devolucoes_de(cfop: &str) -> Vec<String> {
         .map(|(k, _)| k.clone())
         .collect()
 }
+
+#[cfg(test)]
+mod testes_dados {
+    /// `vigente` le as datas da tabela e ignora a que nao abre (o CFOP valeria sempre); a garantia e' a tabela embutida:
+    /// toda data abre.
+    #[test]
+    fn toda_data_da_tabela_embutida_abre() {
+        for (codigo, c) in super::tabela() {
+            for d in [&c.inicio, &c.fim].into_iter().flatten() {
+                assert!(
+                    chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok(),
+                    "{codigo} data {d:?}"
+                );
+            }
+        }
+    }
+}

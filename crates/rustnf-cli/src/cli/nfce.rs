@@ -255,7 +255,7 @@ fn gravar(saida: &str, bytes: &[u8], o_que: &str) -> Result<(), Erro> {
     if saida == "-" {
         return escrever_stdout(bytes);
     }
-    std::fs::write(saida, bytes).map_err(|_| {
+    rustnf_app::atomico::gravar(std::path::Path::new(saida), bytes).map_err(|_| {
         Erro::Entrada(format!(
             "nao foi possivel gravar o arquivo de saida do {o_que}"
         ))

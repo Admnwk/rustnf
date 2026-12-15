@@ -353,6 +353,13 @@ impl NovaNfe {
     }
 
     /// Le de novo, fora da tela, o proximo numero e quantas notas estao sem resposta.
+    /// O dia de hoje AGORA, posto no contexto: a janela aberta de um dia para o outro guardava o "hoje" de quando abriu (a
+    /// 1a parcela vencida passava, o vencimento padrao e o ano do DIFAL saiam do dia velho).
+    pub(super) fn hoje(&mut self) -> chrono::NaiveDate {
+        self.ctx.hoje = self.servicos.hoje_em_brasilia();
+        self.ctx.hoje
+    }
+
     pub(super) fn atualizar_o_contexto(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
             return;

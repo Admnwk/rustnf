@@ -528,6 +528,36 @@ fn numero_dado_em_uso_por_outra_emissao_e_recusado() {
     );
 }
 
+/// A reserva que passa adiante (`valer_durante`): dentro do trabalho, o `reservar_este` do mesmo numero e' de quem
+/// chamou; fora dele (outra tarefa, outro numero, outra serie) a reserva continua barrando. Antes a reserva era solta e
+/// pedida de novo, e outra emissao podia pegar o numero no meio.
+#[tokio::test]
+async fn reserva_passada_adiante_vale_so_dentro_do_trabalho() {
+    let p = PastaTemporaria::nova("numero-adiante");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    let r = notas.reservar_numero("1").unwrap();
+    let dentro = r
+        .valer_durante(async {
+            (
+                notas.reservar_este("1", r.numero).map(|x| x.numero),
+                notas.reservar_este("1", r.numero + 1).is_ok(),
+                notas.reservar_este("2", r.numero).is_ok(),
+            )
+        })
+        .await;
+    assert_eq!(dentro, (Ok(r.numero), true, true));
+    // fora do trabalho, a reserva segue de quem a tem
+    assert_eq!(
+        notas.reservar_este("1", r.numero).unwrap_err(),
+        ErroNotas::NumeroEmUso
+    );
+    // e o que se pegou la' dentro nao soltou a reserva de quem chamou
+    assert!(matches!(
+        notas.reservar_numero("1").map(|x| x.numero),
+        Ok(n) if n != r.numero
+    ));
+}
+
 /// Corrida: reservar, confirmar e soltar em laco, 8 fios na mesma pasta. A escolha do numero e a confirmacao vao sob a
 /// mesma trava: quem chega depois da confirmacao de outro nunca pega o numero ja' confirmado.
 #[test]

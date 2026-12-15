@@ -755,11 +755,11 @@ pub(super) fn conteudo(xml: &str, op: &Opcoes) -> Result<Value, ErroDanfse> {
         z(d(ib, "totCIBS/gCBS/vCBS")),
     );
     let totais = json!({
-        "valor_servico": moeda(d(dps, "valores/vServPrest/vServ")),
+        "valor_servico": moeda_ou_ausente(d(dps, "valores/vServPrest/vServ")),
         "desconto_incond": moeda_ou_traco(v_desc_inc),
         "desconto_cond": moeda_ou_traco(d(dps, "valores/vDescCondIncond/vDescCond")),
         "retencoes": moeda_ou_traco(d(vinf, "vTotalRet")),
-        "liquido": moeda(d(vinf, "vLiq")),
+        "liquido": moeda_ou_ausente(d(vinf, "vLiq")),
         "ibscbs": if ib.is_none() || soma.0 == 0 { "-".into() } else { moeda(Some(soma)) },
         "liquido_ibscbs": if ib.is_none() { "-".into() } else { moeda_ou_traco(d(ib, "totCIBS/vTotNF")) },
     });

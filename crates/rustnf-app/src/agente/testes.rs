@@ -32,6 +32,8 @@ struct Falso {
     pedidos: Mutex<Vec<Value>>,
     /// A proxima emissao fica presa na rede (para o teste derrubar a confirmacao no meio).
     prender: AtomicBool,
+    /// Em cada emissao com numero, na "rede": (a emissao reserva o proprio numero, outro processo o pegaria).
+    na_rede: Mutex<Vec<(bool, bool)>>,
 }
 
 impl Falso {
@@ -44,6 +46,7 @@ impl Falso {
             envios: AtomicUsize::new(0),
             pedidos: Mutex::new(Vec::new()),
             prender: AtomicBool::new(false),
+            na_rede: Mutex::new(Vec::new()),
         }
     }
 
@@ -82,6 +85,22 @@ impl Motor for Falso {
 
     async fn emitir_nfse(&self, pedido: Value) -> Result<Value, Erro> {
         self.envios.fetch_add(1, Ordering::SeqCst);
+        if let Some(n) = pedido.get("numero").and_then(Value::as_u64) {
+            // como a emissao de verdade (`pedido.rs`): reserva o numero que o pedido traz; e outro processo (outro fio,
+            // sem a reserva passada adiante) tenta o mesmo numero
+            let notas = crate::notas::Notas::abrir(&self.raiz).unwrap();
+            let propria = notas.reservar_este("1", n).is_ok();
+            let raiz = self.raiz.clone();
+            let outro = std::thread::spawn(move || {
+                crate::notas::Notas::abrir(&raiz)
+                    .unwrap()
+                    .reservar_este("1", n)
+                    .is_ok()
+            })
+            .join()
+            .unwrap();
+            self.na_rede.lock().unwrap().push((propria, outro));
+        }
         self.pedidos.lock().unwrap().push(pedido);
         if self.prender.swap(false, Ordering::SeqCst) {
             std::future::pending::<()>().await;
@@ -409,4 +428,34 @@ async fn confirmacao_interrompida_e_repetida_manda_o_mesmo_numero_de_dps() {
         numero(&pedidos[1]),
         "a repeticao manda a mesma DPS"
     );
+}
+
+/// O numero de DPS que o agente fixou fica reservado ate' o fim da emissao: a propria emissao o reserva de novo sem
+/// esbarrar, e outro processo nao o pega no meio (antes a reserva era solta entre o fixar e a emissao).
+#[tokio::test]
+async fn o_numero_fixado_segue_reservado_ate_o_fim_da_emissao() {
+    let p = PastaTemporaria::nova("agente-reserva-adiante");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let mut args = dps();
+    args.as_object_mut().unwrap().remove("numero");
+    let previa = previa_do_pedido(&m, Acao::EmitirNfse, &args).unwrap();
+    let agente = Quem {
+        face: Face::Mcp,
+        perfil: "preparar",
+        solicitante: Solicitante::declarado("assistente"),
+        acima_do_limite: false,
+        transporte: Some("stdio"),
+    };
+    let id = guardar(&m, &agente, Acao::EmitirNfse, args, previa)
+        .unwrap()
+        .0
+        .id;
+    let (a, _) = confirmar(&m, &pessoa(), &id).await.unwrap();
+    assert_eq!(a.estado, Estado::Confirmado);
+    assert_eq!(*m.na_rede.lock().unwrap(), vec![(true, false)]);
+    // terminada a emissao, a reserva sai
+    assert!(crate::notas::Notas::abrir(p.caminho())
+        .unwrap()
+        .reservar_este("1", 1)
+        .is_ok());
 }

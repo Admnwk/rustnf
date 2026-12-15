@@ -26,8 +26,8 @@ use crate::modelo::chave::em_grupos;
 use crate::modelo::mascara::{centavos_para_dinheiro, documento_para_resumo};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{
-    depois_do_epec, por_que_nao_ha_epec, DesfechoNfeEmissao, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA,
-    TEXTO_SEM_RESPOSTA,
+    aviso_de_pendentes_ao_enviar, depois_do_epec, por_que_nao_ha_epec, DesfechoNfeEmissao,
+    O_QUE_E_EPEC, TEXTO_SEFAZ_FORA, TEXTO_SEM_RESPOSTA,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_nova::{PassoNfe, PendenciaNfe};
@@ -470,6 +470,16 @@ impl NovaNfe {
         );
         if let Some(m) = self.marcacao_de_producao(cx) {
             col = col.child(m);
+        }
+        if self.pendentes > 0 {
+            col = col.child(
+                faixa(
+                    Gravidade::Aviso,
+                    aviso_de_pendentes_ao_enviar(self.pendentes),
+                    cx,
+                )
+                .id("nfe-enviar-com-pendente"),
+            );
         }
         col = col
             .child(

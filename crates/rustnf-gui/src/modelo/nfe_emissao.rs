@@ -558,5 +558,16 @@ pub fn por_que_nao_ha_epec(pendentes: usize) -> String {
     )
 }
 
+/// O aviso junto do Enviar quando ha nota sem resposta na pasta: enviar de novo a MESMA venda cria uma nota gemea (outro
+/// numero, outra chave) enquanto a SEFAZ pode ja' ter autorizado a primeira. Nao bloqueia: outra venda pode ir.
+#[must_use]
+pub fn aviso_de_pendentes_ao_enviar(pendentes: usize) -> String {
+    let notas =
+        super::nfe_resultados::contagem(pendentes, "nota sem resposta", "notas sem resposta");
+    format!(
+        "Há {notas} na pasta. Se esta nota é da mesma venda, não envie: use Retomar na lista de notas (filtro Pendentes), porque a SEFAZ pode já ter autorizado a primeira. Para outra venda, pode enviar."
+    )
+}
+
 #[cfg(test)]
 pub(crate) mod testes;

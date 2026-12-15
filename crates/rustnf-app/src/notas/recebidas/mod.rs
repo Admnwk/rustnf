@@ -42,7 +42,7 @@ use serde::{Deserialize, Serialize};
 pub use registro::{EventoVisto, Papel, Recebida, SituacaoRecebida};
 
 use super::manutencao::campo;
-use super::trava::Trava;
+use super::trava::{BuscaExclusiva, Trava};
 use super::{chave_estrita, gravar_json, ler_json, ErroNotas, Notas, Situacao};
 use crate::atomico;
 
@@ -294,6 +294,21 @@ impl PastaRecebidas {
         Ok(destino)
     }
 
+    /// A trava da busca deste titular neste ambiente (veja [`BuscaExclusiva`]): segure-a do ler do cursor ate' o ultimo
+    /// lote gravado.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::BuscaEmAndamento`] se outra busca esta no ar; [`ErroNotas::Gravacao`] se a pasta nao grava.
+    pub fn busca_exclusiva(
+        &self,
+        ambiente: &str,
+        documento: &str,
+    ) -> Result<BuscaExclusiva, ErroNotas> {
+        let cursor = self.arquivo_do_cursor(ambiente, documento)?;
+        BuscaExclusiva::obter(&cursor.with_extension("busca"))
+    }
+
     // ------------------------------------------------------------------------------------------------- gravacao
 
     /// Poe o cursor que ainda nao recebeu nada logo antes do NSU `primeiro` (o primeiro NSU de uma data, lido do ADN):
@@ -339,6 +354,10 @@ impl PastaRecebidas {
         let _trava = Trava::obter(&self.pasta)?;
         self.gravar_docs(ambiente, docs)?;
         self.acompanhar_emitidas(docs)?;
+        // o cursor nunca volta: se o da pasta ja esta adiante (outra busca gravou depois desta ler), fica o da pasta
+        if self.cursor(ambiente, documento)?.ult_nsu > cursor.ult_nsu {
+            return Ok(());
+        }
         atomico::gravar(&alvo, cursor.para_json().as_bytes()).map_err(|_| ErroNotas::Gravacao)
     }
 

@@ -107,9 +107,42 @@ pub struct Estado {
     /// Uma emissao por vez: o numero da DPS so' avanca quando a nota e' autorizada, entao duas emissoes
     /// simultaneas pegariam o mesmo numero.
     fila: tokio::sync::Mutex<()>,
+    /// Uma vaga por requisicao que ainda corre (inclusive depois do tempo limite, ver [`limite_de_tempo`]): o servidor
+    /// so' para quando elas terminam ([`Estado::fim_das_requisicoes`]).
+    em_voo: Arc<tokio::sync::Semaphore>,
+}
+
+/// Vagas de [`Estado::em_voo`]: bem acima de qualquer numero de requisicoes simultaneas de verdade.
+const EM_VOO_MAXIMO: u32 = 1 << 20;
+
+/// Espera as requisicoes que ainda correm terminarem (ou o `limite`): o que o servidor chama depois de parar de aceitar
+/// conexoes. Devolve `false` se o limite venceu com alguma ainda no ar.
+pub struct FimDasRequisicoes(Arc<tokio::sync::Semaphore>);
+
+impl FimDasRequisicoes {
+    /// Espera ate' `limite`.
+    pub async fn esperar(self, limite: std::time::Duration) -> bool {
+        matches!(
+            tokio::time::timeout(limite, self.0.acquire_many(EM_VOO_MAXIMO)).await,
+            Ok(Ok(_))
+        )
+    }
+
+    /// Quantas requisicoes ainda correm agora.
+    #[must_use]
+    pub fn no_ar(&self) -> usize {
+        (EM_VOO_MAXIMO as usize).saturating_sub(self.0.available_permits())
+    }
 }
 
 impl Estado {
+    /// O que o servidor espera ao parar: as requisicoes que seguem depois da resposta (uma emissao que passou do tempo
+    /// limite) terminam antes do processo sair.
+    #[must_use]
+    pub fn fim_das_requisicoes(&self) -> FimDasRequisicoes {
+        FimDasRequisicoes(Arc::clone(&self.em_voo))
+    }
+
     fn novo(config: Config, emissao: Option<Emissao>) -> Self {
         Self {
             config,
@@ -130,6 +163,7 @@ impl Estado {
             limites: Limites::default(),
             validade_horas: rustnf_app::config::VALIDADE_PADRAO_HORAS,
             fila: tokio::sync::Mutex::new(()),
+            em_voo: Arc::new(tokio::sync::Semaphore::new(EM_VOO_MAXIMO as usize)),
         }
     }
 
@@ -545,12 +579,12 @@ async fn portao(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Respo
             &ctx.solicitante,
             &format!("{} {padrao}", req.method()),
         );
-        let _ = e.registrar(&linha);
-        let _ = e.registrar(&linha.desfecho(
+        rustnf_app::trilha::avisar_se_nao_gravou(e.registrar(&linha));
+        rustnf_app::trilha::avisar_se_nao_gravou(e.registrar(&linha.desfecho(
             chrono::Utc::now(),
             rustnf_app::trilha::Desfecho::Recusado,
             Some("perfil"),
-        ));
+        )));
         return crate::erro::ErroHttp(perfil.recusa(classe)).into_response();
     }
     if classe != Classe::Cadastro {
@@ -581,7 +615,11 @@ async fn portao(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Respo
         400..=499 => (rustnf_app::trilha::Desfecho::Recusado, Some("recusa")),
         _ => (rustnf_app::trilha::Desfecho::Erro, Some("erro")),
     };
-    let _ = e.registrar(&linha.desfecho(chrono::Utc::now(), d, c));
+    rustnf_app::trilha::avisar_se_nao_gravou(e.registrar(&linha.desfecho(
+        chrono::Utc::now(),
+        d,
+        c,
+    )));
     resposta
 }
 
@@ -646,7 +684,12 @@ pub(crate) async fn vez(
 /// SEFAZ talvez ja' tendo autorizado; quem repetia o pedido emitia outra nota com o numero seguinte.
 async fn limite_de_tempo(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
     let prazo = tokio::time::Instant::now() + e.config.tempo_limite;
-    let tarefa = tokio::spawn(PRAZO.scope(prazo, next.run(req)));
+    // a vaga vai com a tarefa: o servidor que para espera ela terminar (sem vaga, so' acima de EM_VOO_MAXIMO, corre igual)
+    let vaga = Arc::clone(&e.em_voo).try_acquire_owned().ok();
+    let tarefa = tokio::spawn(async move {
+        let _vaga = vaga;
+        PRAZO.scope(prazo, next.run(req)).await
+    });
     match tokio::time::timeout_at(prazo, tarefa).await {
         Ok(Ok(r)) => r,
         Ok(Err(_)) => resposta_json(

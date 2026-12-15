@@ -119,3 +119,48 @@ async fn a_pasta_das_emitidas_da_0_4_0_segue_lida_e_a_reindexacao_ignora_os_rece
         SituacaoRecebida::Completa
     );
 }
+
+/// Duas buscas do mesmo interessado leram o mesmo cursor; a que termina por ultimo vinha de tras e regravava o cursor de
+/// antes (o NSU ja' lido era pedido de novo). Agora o cursor da pasta, se ja esta adiante, fica.
+#[test]
+fn o_cursor_gravado_nunca_volta() {
+    let p = PastaTemporaria::nova("recebidas-cursor-volta");
+    let r = NotasNfe::abrir(p.caminho()).unwrap().recebidas().unwrap();
+    let em = |v: &str| {
+        let mut c = Cursor::novo();
+        c.ult_nsu = rustnf::nfe::sefaz::dfe::Nsu::ler(v).unwrap();
+        c
+    };
+    r.gravar_lote("homologacao", "11222333000181", &[], &em("200"))
+        .unwrap();
+    r.gravar_lote("homologacao", "11222333000181", &[], &em("100"))
+        .unwrap();
+    let ult = |r: &crate::notas::nfe::NotasRecebidas| {
+        r.cursor("homologacao", "11222333000181")
+            .unwrap()
+            .ult_nsu
+            .valor()
+    };
+    assert_eq!(ult(&r), 200);
+    r.gravar_lote("homologacao", "11222333000181", &[], &em("201"))
+        .unwrap();
+    assert_eq!(ult(&r), 201);
+}
+
+/// Uma busca por vez para o mesmo interessado e ambiente: a segunda e' recusada na hora; outro interessado busca junto;
+/// solta a primeira, a segunda passa.
+#[test]
+fn uma_busca_por_vez_do_mesmo_interessado() {
+    let p = PastaTemporaria::nova("recebidas-busca-exclusiva");
+    let r = NotasNfe::abrir(p.caminho()).unwrap().recebidas().unwrap();
+    let primeira = r.busca_exclusiva("homologacao", "11222333000181").unwrap();
+    assert_eq!(
+        r.busca_exclusiva("homologacao", "11222333000181")
+            .unwrap_err(),
+        ErroNotas::BuscaEmAndamento
+    );
+    assert!(r.busca_exclusiva("producao", "11222333000181").is_ok());
+    assert!(r.busca_exclusiva("homologacao", "52998224725").is_ok());
+    drop(primeira);
+    assert!(r.busca_exclusiva("homologacao", "11222333000181").is_ok());
+}

@@ -469,7 +469,7 @@ fn gravar_pdf(saida: &str, pdf: &[u8]) -> Result<(), Erro> {
     if saida == "-" {
         return escrever_stdout(pdf);
     }
-    std::fs::write(saida, pdf)
+    rustnf_app::atomico::gravar(std::path::Path::new(saida), pdf)
         .map_err(|_| Erro::Entrada("nao foi possivel gravar o PDF no arquivo de saida".into()))?;
     eprintln!("DANFE gravado: {} bytes", pdf.len());
     Ok(())

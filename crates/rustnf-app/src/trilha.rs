@@ -240,7 +240,9 @@ impl Trilha {
             .map_err(|_| Erro::Interno)
     }
 
-    /// As linhas de um mes (`AAAA-MM`; sem ele, o mes de `agora`), da mais antiga para a mais nova.
+    /// As linhas de um mes (`AAAA-MM`; sem ele, o mes de `agora`), da mais antiga para a mais nova. O mes e' o do
+    /// `quando` das linhas, em UTC (o arquivo onde [`Trilha::registrar`] as pos). Linha que nao abre (arquivo mexido ou
+    /// cortado) nao some: vem como `{"ilegivel": true, "linha": N}`.
     ///
     /// # Errors
     ///
@@ -267,14 +269,33 @@ impl Trilha {
         };
         Ok(texto
             .lines()
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .enumerate()
+            .filter(|(_, l)| !l.trim().is_empty())
+            .map(|(i, l)| {
+                serde_json::from_str::<Value>(l)
+                    .unwrap_or_else(|_| serde_json::json!({"ilegivel": true, "linha": i + 1}))
+            })
             .collect())
+    }
+}
+
+/// Para a linha que nao barra nada (o desfecho de algo que ja' aconteceu, a recusa por perfil): se nao gravou, avisa no
+/// stderr em vez de seguir calado, para quem cuida do servidor saber que o registro ficou incompleto.
+pub fn avisar_se_nao_gravou<E>(gravou: Result<(), E>) {
+    if gravou.is_err() {
+        eprintln!("rustnf: nao foi possivel gravar no registro (trilha); confira a pasta de notas");
     }
 }
 
 /// O texto de uma linha para a tela: `quando perfil/face solicitante acao alvo resultado`.
 #[must_use]
 pub fn resumo(linha: &Value) -> String {
+    if linha.get("ilegivel").and_then(Value::as_bool) == Some(true) {
+        let n = linha.get("linha").and_then(Value::as_u64).unwrap_or(0);
+        return format!(
+            "linha {n} do arquivo ilegivel (corrompida ou cortada): confira o arquivo da trilha"
+        );
+    }
     let g = |k: &str| linha.get(k).and_then(Value::as_str).unwrap_or("");
     let quem = linha
         .get("solicitante")
@@ -341,6 +362,23 @@ mod testes {
         assert_eq!(v[1]["resultado"], "ok");
         assert_eq!(v[0]["solicitante"]["declarado"], true);
         assert_eq!(v[0]["perfil"], "preparar");
+    }
+
+    /// Linha cortada no meio (queda durante a gravacao, arquivo mexido) nao some calada da leitura: vem marcada.
+    #[test]
+    fn linha_corrompida_aparece_marcada() {
+        let p = PastaTemporaria::nova("trilha-corrompida");
+        let t = Trilha::abrir(p.caminho());
+        t.registrar(&linha()).unwrap();
+        let arquivo = p.caminho().join("trilha/2026-11.jsonl");
+        let mut texto = std::fs::read_to_string(&arquivo).unwrap();
+        texto.push_str("{\"quando\": \"2026-11\n");
+        std::fs::write(&arquivo, texto).unwrap();
+        let v = t.ler(None, agora()).unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[1]["ilegivel"], true);
+        assert_eq!(v[1]["linha"], 2);
+        assert!(resumo(&v[1]).contains("linha 2"), "{}", resumo(&v[1]));
     }
 
     #[test]

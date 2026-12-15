@@ -135,7 +135,15 @@ pub fn anotar_limites<M: Motor>(m: &M, previa: &mut Previa) {
     if !m.limites().ativo() {
         return;
     }
-    let ja: Consumo = limites::consumo_do_dia(raiz, &limites::hoje()).unwrap_or_default();
+    // o consumo que nao se le nao vira "nada saiu hoje" na previa: ela diz que nao deu para conferir (a confirmacao
+    // confere de novo e recusa, fail-closed)
+    let Ok(ja) = limites::consumo_do_dia(raiz, &limites::hoje()) else {
+        previa.corpo["limites"] = json!({
+            "aviso": "nao foi possivel ler o que ja saiu hoje na pasta de notas; a confirmacao confere de novo",
+        });
+        return;
+    };
+    let ja: Consumo = ja;
     previa.corpo["limites"] = json!({
         "ja_saiu_hoje": format!("R$ {}", limites::reais(ja.centavos)),
         "notas_hoje": ja.notas,
@@ -310,9 +318,9 @@ async fn confirmar_reservado<M: Motor>(
     )?;
     let repetida = matches!(reserva, Reserva::Repetida(_));
     let (Reserva::Nova(a) | Reserva::Repetida(a)) = reserva;
-    let argumentos = if acao == Acao::EmitirNfse {
+    let (argumentos, reserva) = if acao == Acao::EmitirNfse {
         match fixar_numero_da_dps(m, z, id, a.argumentos.clone(), repetida) {
-            Ok(args) => args,
+            Ok(fixado) => fixado,
             Err(e) => {
                 // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero)
                 let _ = z.falhar(id, &e.mensagem());
@@ -320,9 +328,15 @@ async fn confirmar_reservado<M: Motor>(
             }
         }
     } else {
-        a.argumentos.clone()
+        (a.argumentos.clone(), None)
     };
-    match executar(m, acao, argumentos).await {
+    let execucao = executar(m, acao, argumentos);
+    let feito = match &reserva {
+        Some(r) => r.valer_durante(execucao).await,
+        None => execucao.await,
+    };
+    drop(reserva);
+    match feito {
         Ok(saida) => match &saida.erro {
             None => {
                 let documento = ["chave", "numero", "numero_nfse"]
@@ -353,12 +367,12 @@ fn fixar_numero_da_dps<M: Motor>(
     id: &str,
     mut args: Value,
     repetida: bool,
-) -> Result<Value, Erro> {
+) -> Result<(Value, Option<crate::notas::NumeroReservado>), Erro> {
     if !crate::pedido::ausente(&args, "numero") {
-        return Ok(args);
+        return Ok((args, None));
     }
     let Some(raiz) = m.raiz() else {
-        return Ok(args);
+        return Ok((args, None));
     };
     if repetida {
         // pedido interrompido sem o numero guardado: nao ha como saber qual DPS saiu
@@ -371,8 +385,8 @@ fn fixar_numero_da_dps<M: Motor>(
     let reserva = notas.reservar_numero(&crate::pedido::serie_do_pedido(&args))?;
     args["numero"] = json!(reserva.numero);
     z.fixar_argumentos(id, &args)?;
-    // a reserva sai aqui: a emissao reserva este mesmo numero de novo (`reservar_este`) enquanto vai a Sefin
-    Ok(args)
+    // a reserva segue com quem chamou ate' o fim da emissao (`NumeroReservado::valer_durante`)
+    Ok((args, Some(reserva)))
 }
 
 fn objeto_de(v: &Value) -> Map<String, Value> {

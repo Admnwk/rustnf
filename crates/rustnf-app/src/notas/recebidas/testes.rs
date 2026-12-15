@@ -415,3 +415,34 @@ fn o_mes_da_linha_vem_da_competencia_e_cai_na_chave() {
     r.chave = format!("{}aç1{}", &r.chave[..36], &r.chave[40..]);
     assert_eq!(r.mes(), "");
 }
+
+/// O cursor das NFS-e recebidas nunca volta: a busca que termina por ultimo vindo de tras nao regrava o de antes.
+#[test]
+fn o_cursor_gravado_nunca_volta() {
+    let (_p, _notas, pasta) = abrir("recebidas-adn-cursor-volta");
+    pasta
+        .gravar_lote(AMB, TITULAR, &[], &cursor_em(200))
+        .unwrap();
+    pasta
+        .gravar_lote(AMB, TITULAR, &[], &cursor_em(100))
+        .unwrap();
+    assert_eq!(pasta.cursor(AMB, TITULAR).unwrap().ult_nsu, 200);
+    pasta
+        .gravar_lote(AMB, TITULAR, &[], &cursor_em(201))
+        .unwrap();
+    assert_eq!(pasta.cursor(AMB, TITULAR).unwrap().ult_nsu, 201);
+}
+
+/// Uma busca do ADN por vez para o mesmo titular e ambiente.
+#[test]
+fn uma_busca_por_vez_do_mesmo_titular() {
+    let (_p, _notas, pasta) = abrir("recebidas-adn-busca-exclusiva");
+    let primeira = pasta.busca_exclusiva(AMB, TITULAR).unwrap();
+    assert_eq!(
+        pasta.busca_exclusiva(AMB, TITULAR).unwrap_err(),
+        ErroNotas::BuscaEmAndamento
+    );
+    assert!(pasta.busca_exclusiva(AMB, TERCEIRO).is_ok());
+    drop(primeira);
+    assert!(pasta.busca_exclusiva(AMB, TITULAR).is_ok());
+}

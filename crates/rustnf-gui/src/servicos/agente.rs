@@ -11,7 +11,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::Utc;
 use rustnf_app::agente::{
     self, documentos, Acao, Documento as DocumentoDaPrevia, Fontes, Motor, PedidoBaixar,
     PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar, Quem, Saida,
@@ -348,7 +347,7 @@ impl Servicos {
             return Err(ErroTela::Pasta);
         }
         Trilha::abrir(pasta)
-            .ler(mes, Utc::now())
+            .ler(mes, self.agora())
             .map_err(|_| ErroTela::LeituraDaPasta)
     }
 
@@ -367,12 +366,9 @@ impl Servicos {
                     (b.len() == 7 && b[4] == b'-').then_some(mes)
                 })
                 .collect();
-        meses.push(
-            self.agora()
-                .with_timezone(&chrono::Local)
-                .format("%Y-%m")
-                .to_string(),
-        );
+        // o mes dos arquivos e' o do `quando` das linhas, em UTC (o mesmo do `ler` sem mes): com a hora local, perto da
+        // virada do mes a lista oferecia um mes e a leitura abria outro
+        meses.push(self.agora().format("%Y-%m").to_string());
         meses.sort();
         meses.dedup();
         meses.reverse();

@@ -412,7 +412,8 @@ impl<T: Transporte> ClienteSefaz<T> {
     /// cada `consNSU`) chama `gravar(documentos, cursor_novo)`: grave os dois na MESMA transacao; erro em `gravar` para o
     /// laco sem avancar. O 656 tambem passa por `gravar` (sem documentos), para a espera ficar gravada.
     ///
-    /// Devolve o resultado do ultimo lote, com TODOS os documentos lidos e o cursor final.
+    /// Devolve o resultado do ultimo lote, com TODOS os documentos lidos, TODAS as faixas irrecuperaveis (de todos os
+    /// lotes) e o cursor final.
     ///
     /// # Errors
     ///
@@ -426,6 +427,7 @@ impl<T: Transporte> ClienteSefaz<T> {
     ) -> Result<ResultadoDfe, ErroSincronizacao<E>> {
         let mut cur = cursor.clone();
         let mut todos: Vec<Doc> = Vec::new();
+        let mut irrecuperaveis: Vec<FaixaNsu> = Vec::new();
         let mut lotes = 0;
         let mut lacunas_buscadas = 0;
         loop {
@@ -437,6 +439,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 gravar(&r.documentos, &r.cursor).map_err(ErroSincronizacao::Gravar)?;
                 cur = r.cursor.clone();
                 todos.append(&mut r.documentos);
+                irrecuperaveis.append(&mut r.irrecuperaveis);
                 lotes += 1;
             }
             // a espera da fila nao barra o consNSU: as lacunas se fecham mesmo com a distribuicao em espera
@@ -468,6 +471,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                     );
                 }
                 r.documentos = todos;
+                r.irrecuperaveis = irrecuperaveis;
                 return Ok(r);
             }
         }

@@ -234,14 +234,14 @@ pub fn montar(d: &DadosEvento) -> R<Pedido> {
     let versao = if v102 { VERSAO_NT009 } else { VERSAO };
     let mut raiz = No::new("pedRegEvento").attr("versao", versao);
     let mut inf = No::new("infPedReg").attr("Id", &ident);
-    inf.add(
-        "tpAmb",
-        if ambiente == 1 || ambiente == 2 {
-            ambiente.to_string()
-        } else {
-            "2".into()
-        },
-    );
+    // fora de 1|2 e' recusado: virar homologacao calado mandava o evento de uma nota de producao ao ambiente errado
+    if ambiente != 1 && ambiente != 2 {
+        return Err(ErroNfse::novo(
+            "infPedReg/tpAmb",
+            format!("ambiente {ambiente}: use 1 (producao) ou 2 (homologacao)"),
+        ));
+    }
+    inf.add("tpAmb", ambiente.to_string());
     inf.add(
         "verAplic",
         texto(ver_aplic, "infPedReg/verAplic", Txt::max(20))?,

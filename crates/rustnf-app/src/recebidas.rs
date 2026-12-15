@@ -349,6 +349,7 @@ pub async fn sincronizar(
     let titular = titular_de(emissor)?;
     let ambiente = ambiente_de(emissor)?;
     let pasta = PastaRecebidas::abrir(notas)?;
+    let _so_esta = pasta.busca_exclusiva(ambiente, &titular)?;
     let mut cursor = pasta.cursor(ambiente, &titular)?;
     let r = emissor
         .sincronizar_recebidas(&mut cursor, lotes, &mut |docs, novo| {

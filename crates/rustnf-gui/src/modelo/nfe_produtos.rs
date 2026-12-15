@@ -195,10 +195,17 @@ impl Cadastro {
         match serde_json::from_slice::<Leitura>(bytes) {
             Ok(l) if l.versao == VERSAO => {
                 let mut produtos = l.produtos;
+                // acima do maximo a lista abre com os primeiros e diz que cortou (antes cortava calada)
+                let aviso = (produtos.len() > MAXIMO).then(|| {
+                    format!(
+                        "O arquivo de produtos tem {} produtos; a lista mostra os primeiros {MAXIMO}.",
+                        produtos.len()
+                    )
+                });
                 produtos.truncate(MAXIMO);
                 Lido {
                     cadastro: Self { produtos },
-                    aviso: None,
+                    aviso,
                 }
             }
             _ => ruim(),

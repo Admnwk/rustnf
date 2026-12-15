@@ -203,8 +203,11 @@ pub async fn emitir_pedido_completo(
             pedido["numero"] = json!(r.numero);
             numero_da_pasta = Some(r.numero);
             _reserva = Some(r);
-        } else if let Some(n) = numero_do_pedido(&pedido) {
-            // o pedido ja' traz o numero (a janela que congelou a DPS, uma nova tentativa): outra emissao com o mesmo
+        } else if let Some(n) =
+            numero_do_pedido(&pedido).filter(|n| (1..=crate::notas::NUMERO_MAXIMO).contains(n))
+        {
+            // fora de 1..15 digitos nao ha o que reservar: a montagem recusa o campo `nDPS` com a mensagem dele.
+            // O pedido ja' traz o numero (a janela que congelou a DPS, uma nova tentativa): outra emissao com o mesmo
             // numero ao mesmo tempo, aqui ou em outro processo, e' recusada antes de sair
             _reserva = Some(notas.reservar_este(&serie, n)?);
         }

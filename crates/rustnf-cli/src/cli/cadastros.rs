@@ -160,7 +160,7 @@ fn exportar<T: Item>(c: &Conjunto<T>, a: &ArgExportarCadastro) -> Result<(), Err
     match &a.saida {
         None => escrever_stdout(texto.as_bytes()),
         Some(arquivo) => {
-            std::fs::write(arquivo, texto.as_bytes())
+            rustnf_app::atomico::gravar(std::path::Path::new(arquivo), texto.as_bytes())
                 .map_err(|_| Erro::Entrada("nao foi possivel gravar o arquivo de saida".into()))?;
             eprintln!("{}s exportados para o arquivo de saida", T::ROTULO);
             Ok(())

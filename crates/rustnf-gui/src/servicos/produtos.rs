@@ -100,7 +100,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
         Some(bytes) => Cadastro::ler(&bytes),
         None => return Some(AVISO_ANTIGO_ILEGIVEL.into()),
     };
-    if lido.aviso.is_some() {
+    if lido.aviso.as_deref() == Some(nfe_produtos::AVISO_ARQUIVO_RUIM) {
         return Some(AVISO_ANTIGO_ILEGIVEL.into());
     }
     let mut existentes = match conj.listar("") {
@@ -135,6 +135,12 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
     // renomeia sempre (o arquivo fica guardado): se ficasse, um produto apagado do cadastro voltaria na leitura seguinte
     let renomeou = std::fs::rename(&antigo, Path::new(pasta).join(ARQUIVO_MIGRADO)).is_ok();
     let mut partes = Vec::new();
+    // o arquivo acima do maximo passou so' os primeiros: o resto segue no arquivo antigo guardado
+    if let Some(cortou) = &lido.aviso {
+        partes.push(format!(
+            "{cortou} Os demais ficaram no arquivo antigo, guardado como {ARQUIVO_MIGRADO} na pasta de notas."
+        ));
+    }
     if !trocados.is_empty() {
         partes.push(format!(
             "O cadastro não aceita barra no código: {} {} trocado ({}).",

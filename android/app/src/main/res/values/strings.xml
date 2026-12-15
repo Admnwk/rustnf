@@ -74,6 +74,7 @@
     <string name="certificado_senha">Senha do certificado</string>
     <string name="certificado_guardar_senha">Guardar a senha neste aparelho</string>
     <string name="certificado_importar">Importar certificado</string>
+    <string name="certificado_senha_nao_guardada">O certificado está pronto, mas a senha não pôde ser guardada neste aparelho: digite-a quando for emitir.</string>
     <string name="certificado_conferir">Conferir a senha</string>
     <string name="certificado_guarde_antes">Guarde a senha primeiro (campo acima).</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>

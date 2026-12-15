@@ -193,7 +193,7 @@ fn pagamento_json(d: &DadosNfe, total: i64) -> Value {
     json!([Value::Object(p)])
 }
 
-fn cobranca_json(d: &DadosNfe, c: &ContextoNfe) -> Option<Value> {
+fn cobranca_json(d: &DadosNfe) -> Option<Value> {
     if d.pagamento != Pagamento::APrazo {
         return None;
     }
@@ -214,7 +214,8 @@ fn cobranca_json(d: &DadosNfe, c: &ContextoNfe) -> Option<Value> {
         })
         .collect();
     Some(json!({
-        "fat": {"n_fat": c.numero_provisorio.max(1).to_string(), "v_orig": decimal(total), "v_liq": decimal(total)},
+        // sem n_fat: a pasta numera a nota e a fatura leva o mesmo numero (o provisorio desta tela pode ser de outra)
+        "fat": {"v_orig": decimal(total), "v_liq": decimal(total)},
         "dup": dups,
     }))
 }
@@ -284,7 +285,7 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
     m.insert("dest".into(), dest_json(d, c));
     m.insert("itens".into(), Value::Array(itens));
     m.insert("pagamentos".into(), pagamento_json(d, total));
-    if let Some(cobr) = cobranca_json(d, c) {
+    if let Some(cobr) = cobranca_json(d) {
         m.insert("cobr".into(), cobr);
     }
     if let Some(t) = transporte_json(d) {

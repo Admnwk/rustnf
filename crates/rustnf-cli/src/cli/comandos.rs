@@ -77,7 +77,11 @@ pub async fn executar_com(cli: Cli, cofre: &dyn Cofre) -> Result<(), Erro> {
             }
             Err(outro) => (Desfecho::Erro, Some(outro.codigo())),
         };
-        let _ = t.registrar(&l.desfecho(chrono::Utc::now(), d, c));
+        rustnf_app::trilha::avisar_se_nao_gravou(t.registrar(&l.desfecho(
+            chrono::Utc::now(),
+            d,
+            c,
+        )));
     }
     r
 }
@@ -417,7 +421,7 @@ pub(super) fn gravar_pdf(saida: &str, pdf: &[u8]) -> Result<(), Erro> {
     if saida == "-" {
         return escrever_stdout(pdf);
     }
-    std::fs::write(saida, pdf)
+    rustnf_app::atomico::gravar(std::path::Path::new(saida), pdf)
         .map_err(|_| Erro::Entrada("nao foi possivel gravar o PDF no arquivo de saida".into()))?;
     eprintln!("DANFSe gravado: {} bytes", pdf.len());
     Ok(())

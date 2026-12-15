@@ -458,7 +458,11 @@ impl TelaCaixa {
             if cupom.vazio() {
                 servicos.apagar_rascunho_caixa(&config);
             } else {
-                let _ = servicos.gravar_rascunho_caixa(&config, &cupom);
+                // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela e o aviso
+                // fica no stderr (a linha de erro do caixa e' das vendas)
+                if servicos.gravar_rascunho_caixa(&config, &cupom).is_err() {
+                    eprintln!("rustnf-gui: nao foi possivel guardar o rascunho do caixa na pasta de notas");
+                }
             }
         })
         .detach();

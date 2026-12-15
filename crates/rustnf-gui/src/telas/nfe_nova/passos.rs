@@ -427,7 +427,7 @@ impl NovaNfe {
         }
         self.dados.pagamento = p;
         if p == Pagamento::APrazo && self.dados.primeiro_vencimento.trim().is_empty() {
-            let v = (self.ctx.hoje + Duration::days(30))
+            let v = (self.hoje() + Duration::days(30))
                 .format("%Y-%m-%d")
                 .to_string();
             let texto = iso_para_data_br(&v);
