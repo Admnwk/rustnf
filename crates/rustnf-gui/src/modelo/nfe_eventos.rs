@@ -489,6 +489,8 @@ impl DesfechoNfe {
                 recuperado: r.resultado.recuperado,
                 aviso: if *fora_do_prazo {
                     Some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).".into())
+                } else if r.aviso.is_some() {
+                    Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".into())
                 } else {
                     sem_pasta
                 },

@@ -21,6 +21,7 @@ use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{EventoGuardado, Inutilizacao, Ocupante, Registro, Situacao};
+use crate::notas::ErroNotas;
 
 /// O resultado de um evento e o que ficou na pasta.
 #[derive(Debug, Clone)]
@@ -35,7 +36,19 @@ pub struct Registrado {
     pub situacao: Option<Situacao>,
     /// Os avisos da montagem (so' no EPEC).
     pub avisos: Vec<Aviso>,
+    /// A SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a situacao de antes.
+    pub aviso: Option<&'static str>,
 }
+
+/// Texto de [`Registrado::aviso`] quando o EPEC foi registrado e a pasta nao ligou a ele a nota sem resposta.
+pub(crate) const AVISO_EPEC_SEM_VINCULO: &str = "o EPEC foi registrado, mas a pasta de notas nao ligou a ele a nota sem resposta \
+     que ele substitui: NAO retome os pendentes nem repita o EPEC; consulte a nota sem resposta na SEFAZ e, se ela saiu \
+     autorizada, cancele-a";
+
+/// O evento registrado que a pasta nao gravou. Nao vira erro: o evento EXISTE na SEFAZ, e quem recebe erro repete o pedido
+/// (o cancelamento repetido e' recusado; a carta repetida gasta outra sequencia) ou acha que nada aconteceu.
+pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
+     NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
 impl Registrado {
     /// O JSON do evento: o do resultado mais `guardado`, `situacao` e `avisos`.
@@ -44,6 +57,9 @@ impl Registrado {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
+        if let Some(a) = self.aviso {
+            v["aviso"] = json!(a);
+        }
         if !self.avisos.is_empty() {
             v["avisos"] = avisos_json(&self.avisos);
         }
@@ -126,14 +142,17 @@ fn guardar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: &str,
     r: &ResultadoEvento,
-) -> Result<(bool, Option<Situacao>), Erro> {
+) -> (bool, Option<Situacao>, Option<&'static str>) {
     let (Some(notas), Some(proc), DesfechoEvento::Registrado { protocolo, .. }) =
         (ctx.notas, r.proc_evento.as_deref(), &r.desfecho)
     else {
-        return Ok((false, local(ctx, chave).map(|x| x.situacao)));
+        return (false, local(ctx, chave).map(|x| x.situacao), None);
     };
-    if notas.registro(chave).is_err() {
-        return Ok((false, None));
+    match notas.registro(chave) {
+        Ok(_) => {}
+        Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return (false, None, None),
+        // o indice que nao le: a nota pode estar la; o evento existe na SEFAZ e a pasta nao sabe
+        Err(_) => return (false, None, Some(AVISO_EVENTO_SEM_PASTA)),
     }
     let epec = if r.tp_evento == EPEC {
         crate::notas::nfe::protocolo_epec(proc).unwrap_or_default()
@@ -145,8 +164,11 @@ fn guardar<T: Transporte>(
         sequencia: r.seq,
         protocolo: protocolo.clone(),
     };
-    notas.guardar_evento(chave, &evento, proc, &epec)?;
-    Ok((true, notas.registro(chave).ok().map(|x| x.situacao)))
+    let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
+    match notas.guardar_evento(chave, &evento, proc, &epec) {
+        Ok(()) => (true, situacao(notas), None),
+        Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),
+    }
 }
 
 /// Cancela a NF-e (evento 110111). O protocolo da AUTORIZACAO vem da pasta; para a nota que nao esta nela,
@@ -186,13 +208,14 @@ pub async fn cancelar<T: Transporte>(
         .cliente
         .cancelar(ctx.certificado, &chave, &nprot, justificativa)
         .await?;
-    let (guardado, situacao) = guardar(ctx, &chave, &r)?;
+    let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     Ok(Registrado {
         chave,
         resultado: r,
         guardado,
         situacao,
         avisos: Vec::new(),
+        aviso,
     })
 }
 
@@ -240,13 +263,14 @@ pub async fn corrigir<T: Transporte>(
         .cliente
         .corrigir(ctx.certificado, &chave, correcao, seq)
         .await?;
-    let (guardado, situacao) = guardar(ctx, &chave, &r)?;
+    let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     Ok(Registrado {
         chave,
         resultado: r,
         guardado,
         situacao,
         avisos: Vec::new(),
+        aviso,
     })
 }
 
@@ -311,15 +335,23 @@ pub async fn epec_substituindo<T: Transporte>(
                 guardado: false,
                 situacao: None,
                 avisos: montagem::avisos(&p.nota),
+                aviso: None,
             },
             substitui: String::new(),
         });
     }
-    let (guardado, situacao) = guardar(ctx, &registro.chave, &r)?;
+    let (guardado, situacao, mut aviso) = guardar(ctx, &registro.chave, &r);
     let mut ligada = String::new();
     if let (Some(pendente), Some(Situacao::Epec | Situacao::Pendente)) = (substituida, situacao) {
-        notas.vincular_substituicao(&pendente.chave, &registro.chave)?;
-        ligada = pendente.chave;
+        // o EPEC ja existe no Ambiente Nacional: a falha de ligar a pendente nao pode esconder isso
+        if notas
+            .vincular_substituicao(&pendente.chave, &registro.chave)
+            .is_ok()
+        {
+            ligada = pendente.chave;
+        } else {
+            aviso = Some(AVISO_EPEC_SEM_VINCULO);
+        }
     }
     Ok(EpecRegistrado {
         registrado: Registrado {
@@ -328,6 +360,7 @@ pub async fn epec_substituindo<T: Transporte>(
             guardado,
             situacao,
             avisos: montagem::avisos(&p.nota),
+            aviso,
         },
         substitui: ligada,
     })
