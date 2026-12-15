@@ -166,7 +166,7 @@ pub async fn registrar_evento_nota(
         Ok(e) => e,
         Err(e) => return recusado(e.texto()),
     };
-    let notas = Notas::abrir(config.notas.pasta.trim()).ok();
+    let (notas, falhou) = super::notas::abrir_pasta(&config);
     match registrar_evento_completo(
         &*emissor,
         tipo.codigo(),
@@ -178,7 +178,14 @@ pub async fn registrar_evento_nota(
     .await
     {
         Ok(r) => {
-            DesfechoDoCancelamento::do_resultado(&r.resultado, r.marcada, &tipo.sem_resposta())
+            // o pedido de analise fiscal registrado com a pasta que nao abriu: a nota da lista nao mudou e a tela avisa
+            let marcada = match r.marcada {
+                None if falhou && r.resultado.ok() && tipo == TipoDeEvento::AnaliseFiscal => {
+                    Some(false)
+                }
+                m => m,
+            };
+            DesfechoDoCancelamento::do_resultado(&r.resultado, marcada, &tipo.sem_resposta())
         }
         Err(e) => recusado(frase(&e.mensagem())),
     }
@@ -202,10 +209,9 @@ pub async fn conferir_evento(
     };
     let r = emissor.consultar_evento(&chave, tipo.codigo(), 1).await;
     let marcada = (r.ok() && tipo == TipoDeEvento::AnaliseFiscal)
-        .then(|| {
-            Notas::abrir(config.notas.pasta.trim())
-                .ok()
-                .map(|n| marcar_analise_fiscal(&n, &chave))
+        .then(|| match super::notas::abrir_pasta(&config) {
+            (Some(n), _) => Some(marcar_analise_fiscal(&n, &chave)),
+            (None, falhou) => falhou.then_some(false),
         })
         .flatten();
     DesfechoDoCancelamento::da_conferencia(r.status, marcada)

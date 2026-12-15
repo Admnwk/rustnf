@@ -281,6 +281,8 @@ impl Servicos {
             .map_err(|_| ErroTela::GravacaoDoArquivo)?;
         if let Ok(numero) = nota.registro.numero_dps.trim().parse::<u64>() {
             if !nota.registro.serie.trim().is_empty() {
+                // a falha aqui nao reusa o numero: a nota ja esta no indice, e o proximo numero conta o maior
+                // `numero_dps` guardado (`Notas::proximo_numero`)
                 let _ = notas.confirmar_numero(nota.registro.serie.trim(), numero);
             }
         }
@@ -290,6 +292,20 @@ impl Servicos {
 
 fn recusa_antes_de_enviar(texto: String) -> DesfechoDoCancelamento {
     DesfechoDoCancelamento::Recusado { texto }
+}
+
+/// A pasta de notas da configuracao, aberta, e se ela esta configurada e NAO abriu. Sem pasta configurada nao ha o que
+/// marcar; com a pasta configurada que nao abre, o evento registrado na Sefin nao chega a nota da lista e a tela tem de
+/// avisar (antes isso virava "nada a marcar" e a nota seguia autorizada na lista sem aviso).
+pub(super) fn abrir_pasta(config: &Config) -> (Option<Notas>, bool) {
+    let pasta = config.notas.pasta.trim();
+    if pasta.is_empty() {
+        return (None, false);
+    }
+    match Notas::abrir(pasta) {
+        Ok(n) => (Some(n), false),
+        Err(_) => (None, true),
+    }
 }
 
 /// Pede o cancelamento da nota e devolve como terminou. Roda fora da linha da tela (`fora::rede`): monta o emissor, e
@@ -306,9 +322,12 @@ pub async fn cancelar_nota(
         Ok(e) => e,
         Err(e) => return recusa_antes_de_enviar(e.texto()),
     };
-    let notas = Notas::abrir(config.notas.pasta.trim()).ok();
-    let c =
+    let (notas, falhou) = abrir_pasta(&config);
+    let mut c =
         cancelar_pedido_completo(&*emissor, &chave, &motivo, &justificativa, notas.as_ref()).await;
+    if falhou && c.resultado.ok() {
+        c.marcada = Some(false);
+    }
     DesfechoDoCancelamento::de(c)
 }
 
@@ -326,10 +345,10 @@ pub async fn conferir_cancelamento(
     };
     let r = emissor.cancelada(&chave).await;
     let marcada = if r.ok() {
-        Notas::abrir(config.notas.pasta.trim()).ok().map(|n| {
-            n.marcar_cancelada_com_evento(&chave, &r.xml_retorno)
-                .is_ok()
-        })
+        match abrir_pasta(&config) {
+            (Some(n), _) => Some(n.marcar_cancelada_com_evento(&chave, &r.xml_retorno).is_ok()),
+            (None, falhou) => falhou.then_some(false),
+        }
     } else {
         None
     };

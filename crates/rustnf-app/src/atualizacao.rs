@@ -261,9 +261,16 @@ async fn conferir(
         }
         return Ok(None);
     }
-    notas
-        .definir_situacao(&nota.chave, nova)
+    // so' se a nota ainda esta como foi lida: outro programa pode te-la cancelado no meio da consulta
+    let trocou = notas
+        .trocar_situacao(&nota.chave, &[nota.situacao], nova)
         .map_err(|_| "nao foi possivel gravar a situacao na pasta de notas".to_string())?;
+    if !trocou {
+        return Err(
+            "a situacao da nota mudou na pasta durante a conferencia (outro programa); a proxima atualizacao confere de novo"
+                .into(),
+        );
+    }
     Ok(Some(Mudanca {
         chave: nota.chave.clone(),
         de: nota.situacao,

@@ -614,7 +614,28 @@ mod testes {
             guardado: true,
             situacao: None,
             avisos: Vec::new(),
+            aviso: None,
         })
+    }
+
+    /// B1 (erros-basicos 15/12): o evento registrado que a pasta nao gravou vira aviso na tela, nao erro.
+    #[test]
+    fn evento_registrado_que_a_pasta_nao_gravou_avisa_para_nao_pedir_de_novo() {
+        let mut r = evento(DesfechoEvento::Registrado {
+            cstat: "135".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: false,
+        })
+        .unwrap();
+        r.guardado = false;
+        r.aviso = Some("a pasta nao gravou");
+        let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
+        assert!(d.registrado());
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("não peça de novo")),
+            "{d:?}"
+        );
     }
 
     #[test]
