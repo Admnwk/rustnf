@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.37.0 - 2026-12-14
+
+* **NF-e: a data da perda no estorno de crédito e as regras do estorno na nota de perda em estoque (NT 2025.002 v1.60,
+  schema PL_010i).**
+  * O `gEstornoCred` do item aceita o `dPerda` (`estorno.d_perda` no pedido, AAAA-MM-DD), que sai como último filho do
+    grupo. Data fora do formato ou dia que não existe: recusado no pedido. Antes do PL_010i (produção 14/12/2026,
+    homologação 07/12/2026): rejeição 225 na montagem. Na NFC-e, que não emite a nota de débito 07: recusado na
+    montagem (1319).
+  * `conferir` da nota de débito 07 (perda em estoque), desde o PL_010i: estorno de crédito com `cClassTrib` que não o
+    permite, como o 410029 (UB116-10, 1172; a exceção do débito 07 saiu na 2a onda); data da perda fora da nota de débito
+    07 (UB118a-20, 1319), antes de 01/01/2027 (1320) ou depois do dia da emissão (1321). Na 3a onda (26/04/2027,
+    homologação 29/03/2027), pela data: item sem estorno de crédito e sem ICMS (UB116-40, 1317) e estorno sem a data da
+    perda (UB118a-10, 1318). Quem emite a nota de débito 07 a partir da 3a onda precisa mandar o `d_perda` em todo item
+    com estorno.
+  * Biblioteca: `reforma::calculo::EntradaItem::estorno_d_perda` e `ItemIbsCbs::d_perda` (campos públicos novos).
+* **Entrada conferida antes da conta.** Número JSON com casas decimais e mais de 15 dígitos significativos é recusado
+  (mande o valor como texto); valor fora do limite da conta é recusado; quantidade e valor unitário limitados aos dígitos
+  do XSD; CPF/CNPJ do emitente, do destinatário e dos locais de retirada e entrega com o dígito verificador conferido na
+  NF-e (207/401, 208/237, 512/540, 514/541); o limite do dia e o número da DPS são reservados no mesmo passo da
+  conferência quando mais de um programa usa a pasta; o dia do limite e o ano da inutilização seguem o horário de
+  Brasília; no app Android, um pedido à Receita por vez.
+
 ## 0.36.0 - 2026-12-14
 
 * **NF-e: vários `DFeReferenciado` no item e o `indRefPerda` (NT 2025.002 v1.60, schema PL_010i).**
