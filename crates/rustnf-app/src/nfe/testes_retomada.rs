@@ -82,11 +82,10 @@ async fn pasta_que_nao_grava_vira_aviso_da_nota_e_a_retomada_segue() {
         CON,
         consulta("100", "Autorizado o uso da NF-e", NPROT),
     )]);
-    // outro processo segurando a pasta: toda gravacao falha (a trava recente nao e' tida como abandonada)
-    let trava = c.notas.pasta().join(".trava");
-    std::fs::write(&trava, b"").unwrap();
+    // outro processo segurando a pasta: toda gravacao falha
+    let trava = crate::notas::trava::segurar(c.notas.pasta());
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
-    std::fs::remove_file(&trava).unwrap();
+    drop(trava);
     assert_eq!(feitos.len(), 1);
     assert_eq!(feitos[0].status, "autorizada", "a SEFAZ respondeu");
     assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));

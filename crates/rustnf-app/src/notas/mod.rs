@@ -69,21 +69,28 @@ pub(crate) const LIMITE_LEITURA: u64 = 64 * 1024 * 1024;
 /// Maior nDPS: 15 digitos.
 const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
 
-/// Reserva de numero de DPS mais velha que isto e' de um processo que morreu no meio da emissao.
-pub const RESERVA_NUMERO_ABANDONADA: std::time::Duration = std::time::Duration::from_secs(15 * 60);
-
-/// Um numero de DPS reservado para uma emissao (ver [`Notas::reservar_numero`]); a reserva some ao sair do escopo.
+/// Um numero de DPS reservado para uma emissao (ver [`Notas::reservar_numero`] e [`Notas::reservar_este`]): o arquivo
+/// `reservas/<serie>-<numero>.reserva` travado pelo sistema. A reserva some ao sair do escopo, e tambem quando o
+/// processo morre (o sistema solta a trava).
 #[derive(Debug)]
 pub struct NumeroReservado {
-    arquivo: Option<PathBuf>,
+    arquivo: Option<(PathBuf, std::fs::File)>,
+    pasta: PathBuf,
     /// O numero.
     pub numero: u64,
 }
 
 impl Drop for NumeroReservado {
     fn drop(&mut self) {
-        if let Some(p) = self.arquivo.take() {
-            let _ = std::fs::remove_file(p);
+        let Some((caminho, arquivo)) = self.arquivo.take() else {
+            return;
+        };
+        // o arquivo so' se apaga sob a trava da pasta, onde toda reserva o abre: ninguem fica com o arquivo velho
+        // aberto enquanto outro cria o novo no mesmo nome. Sem a trava, solta so' a reserva e o arquivo fica.
+        let trava = Trava::obter(&self.pasta);
+        drop(arquivo);
+        if trava.is_ok() {
+            let _ = std::fs::remove_file(caminho);
         }
     }
 }
@@ -116,6 +123,8 @@ pub enum ErroNotas {
     NumeroJaUsado,
     /// O numero da NF-e ja esta com outra nota ou faixa inutilizada (ou a nota nao esta pendente).
     NumeroNfeOcupado,
+    /// O numero de DPS pedido esta reservado agora por outra emissao (deste ou de outro processo).
+    NumeroEmUso,
     /// O arquivo do cursor da distribuicao de DF-e nao e' um cursor.
     CursorIlegivel,
     /// O arquivo do cursor das NFS-e recebidas (`recebidas/cursor-*.json`) nao e' um cursor.
@@ -139,6 +148,9 @@ impl fmt::Display for ErroNotas {
             Self::Bloqueada => "notas: a pasta esta em uso por outro processo; tente de novo",
             Self::NumeroJaUsado => {
                 "notas: esse numero de DPS ja foi usado nesta serie; o proximo so' pode ir para a frente"
+            }
+            Self::NumeroEmUso => {
+                "notas: esse numero de DPS esta sendo emitido agora por outra emissao; espere ela terminar e confira a lista antes de tentar de novo"
             }
             Self::NumeroNfeOcupado => {
                 "notas: esse numero de NF-e ja esta com uma nota (autorizada, denegada, cancelada, pendente ou em EPEC) ou inutilizado nesta serie"
@@ -420,52 +432,62 @@ impl Notas {
         Ok(confirmado.max(guardado).saturating_add(1))
     }
 
-    /// O proximo numero de DPS da serie, RESERVADO para esta emissao: um arquivo por numero criado com exclusividade
-    /// (vale entre processos), de modo que duas emissoes ao mesmo tempo nunca pegam o mesmo numero (a Sefin devolveria
-    /// a segunda como a nota da primeira). A reserva some quando o [`NumeroReservado`] sai do escopo; o numero so'
-    /// avanca de vez em [`Notas::confirmar_numero`]. Reserva de processo que morreu sai depois de
-    /// [`RESERVA_NUMERO_ABANDONADA`].
+    /// O proximo numero de DPS da serie, RESERVADO para esta emissao: duas emissoes ao mesmo tempo, deste ou de outro
+    /// processo, nunca pegam o mesmo numero (a Sefin devolveria a segunda como a nota da primeira). A escolha e a
+    /// reserva sao feitas sob a trava da pasta, a mesma do [`Notas::confirmar_numero`]: o numero que outra emissao
+    /// acabou de confirmar ja' conta. A reserva some quando o [`NumeroReservado`] sai do escopo (ou o processo morre);
+    /// o numero so' avanca de vez em [`Notas::confirmar_numero`].
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::NumeroInvalido`] ou erro de pasta.
+    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::NumeroInvalido`], [`ErroNotas::Bloqueada`] ou erro de pasta.
     pub fn reservar_numero(&self, serie: &str) -> Result<NumeroReservado, ErroNotas> {
         let s = serie_normal(serie)?;
-        let pasta = self.pasta.join("reservas");
-        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Gravacao)?;
+        let _trava = Trava::obter(&self.pasta)?;
         let mut n = self.proximo_numero(&s)?;
         for _ in 0..10_000 {
             if n > NUMERO_MAXIMO {
                 break;
             }
-            let arquivo = pasta.join(format!("{s}-{n}.reserva"));
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&arquivo)
-            {
-                Ok(_) => {
-                    return Ok(NumeroReservado {
-                        arquivo: Some(arquivo),
-                        numero: n,
-                    })
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let velha = std::fs::metadata(&arquivo)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
-                        .is_some_and(|idade| idade > RESERVA_NUMERO_ABANDONADA);
-                    if velha {
-                        let _ = std::fs::remove_file(&arquivo);
-                    } else {
-                        n += 1;
-                    }
-                }
-                Err(_) => return Err(ErroNotas::Gravacao),
+            if let Some(r) = self.tentar_reservar(&s, n)? {
+                return Ok(r);
             }
+            n += 1;
         }
         Err(ErroNotas::NumeroInvalido)
+    }
+
+    /// Reserva o `numero` de DPS dado (o do pedido que ja' traz numero, ou o de uma nova tentativa da mesma DPS).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::NumeroEmUso`] se outra emissao o segura agora; [`ErroNotas::SerieInvalida`],
+    /// [`ErroNotas::NumeroInvalido`], [`ErroNotas::Bloqueada`] ou erro de pasta.
+    pub fn reservar_este(&self, serie: &str, numero: u64) -> Result<NumeroReservado, ErroNotas> {
+        let s = serie_normal(serie)?;
+        if numero == 0 || numero > NUMERO_MAXIMO {
+            return Err(ErroNotas::NumeroInvalido);
+        }
+        let _trava = Trava::obter(&self.pasta)?;
+        self.tentar_reservar(&s, numero)?
+            .ok_or(ErroNotas::NumeroEmUso)
+    }
+
+    /// Com a trava da pasta segura: trava o arquivo de reserva do numero, ou `None` se outra emissao o segura.
+    fn tentar_reservar(&self, serie: &str, n: u64) -> Result<Option<NumeroReservado>, ErroNotas> {
+        let pasta = self.pasta.join("reservas");
+        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Gravacao)?;
+        let caminho = pasta.join(format!("{serie}-{n}.reserva"));
+        let arquivo = trava::abrir(&caminho)?;
+        match arquivo.try_lock() {
+            Ok(()) => Ok(Some(NumeroReservado {
+                arquivo: Some((caminho, arquivo)),
+                pasta: self.pasta.clone(),
+                numero: n,
+            })),
+            Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+            Err(std::fs::TryLockError::Error(_)) => Err(ErroNotas::Gravacao),
+        }
     }
 
     /// Registra que o `numero` de DPS foi usado numa nota autorizada ou recuperada. Nunca volta atras: numero menor

@@ -2,55 +2,112 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Trava da pasta de notas: um arquivo criado com exclusividade, para dois processos nao reescreverem o indice ao
-//! mesmo tempo.
+//! Trava da pasta de notas: o arquivo `.trava` travado pelo sistema operacional, para dois processos nao reescreverem
+//! o indice ao mesmo tempo.
+//!
+//! A trava e' do sistema (`File::try_lock`), nao a existencia do arquivo: o processo que morre solta a trava junto, e
+//! ninguem precisa adivinhar pela idade do arquivo se o dono ainda vive. Por isso nao ha "trava abandonada" a tomar a
+//! forca (o que deixava dois esperadores apagarem um a trava do outro) nem prazo que vence no meio de uma gravacao
+//! longa. O arquivo fica na pasta depois de solto: apaga-lo abriria a corrida de quem o abriu antes de sumir.
 
-use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::fs::{File, OpenOptions, TryLockError};
+use std::path::Path;
+use std::time::Duration;
 
 use super::ErroNotas;
 
 const ESPERA: Duration = Duration::from_millis(50);
 const TENTATIVAS: u32 = 100;
-/// Trava mais velha que isto e' de um processo que morreu.
-const ABANDONADA: Duration = Duration::from_secs(60);
 
-pub(crate) struct Trava(PathBuf);
+/// A trava da pasta, segura ate' sair do escopo.
+#[derive(Debug)]
+pub(crate) struct Trava(#[allow(dead_code)] File);
 
 impl Trava {
+    /// Espera a trava da pasta (ate' uns 5 s) e a segura.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Bloqueada`] se outro processo nao a soltou a tempo; [`ErroNotas::Gravacao`] se o arquivo nao abre.
     pub(crate) fn obter(pasta: &Path) -> Result<Self, ErroNotas> {
-        let caminho = pasta.join(".trava");
+        let arquivo = abrir(&pasta.join(".trava"))?;
         for _ in 0..TENTATIVAS {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&caminho)
-            {
-                Ok(_) => return Ok(Self(caminho)),
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    if abandonada(&caminho) {
-                        let _ = std::fs::remove_file(&caminho);
-                    } else {
-                        std::thread::sleep(ESPERA);
-                    }
-                }
-                Err(_) => return Err(ErroNotas::Gravacao),
+            match arquivo.try_lock() {
+                Ok(()) => return Ok(Self(arquivo)),
+                Err(TryLockError::WouldBlock) => std::thread::sleep(ESPERA),
+                Err(TryLockError::Error(_)) => return Err(ErroNotas::Gravacao),
             }
         }
         Err(ErroNotas::Bloqueada)
     }
 }
 
-fn abandonada(caminho: &Path) -> bool {
-    std::fs::metadata(caminho)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| SystemTime::now().duration_since(t).ok())
-        .is_some_and(|idade| idade > ABANDONADA)
+/// Abre (criando se faltar) um arquivo de trava, sem apagar o que houver nele.
+pub(crate) fn abrir(caminho: &Path) -> Result<File, ErroNotas> {
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(caminho)
+        .map_err(|_| ErroNotas::Gravacao)
 }
 
-impl Drop for Trava {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+/// Para os testes: segura a trava da pasta como outro processo seguraria, ate' o arquivo devolvido sair do escopo.
+#[cfg(test)]
+pub(crate) fn segurar(pasta: &Path) -> File {
+    let f = abrir(&pasta.join(".trava")).expect("abrir .trava");
+    f.try_lock().expect("travar .trava");
+    f
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::testes_comuns::PastaTemporaria;
+
+    /// Antes, uma trava com mais de 60 s era tida como abandonada e apagada: dois esperadores apagavam um a trava do
+    /// outro e o dono antigo, ao sair, apagava a do novo. Agora quem segura a trava continua dono enquanto vive.
+    #[test]
+    fn trava_velha_de_dono_vivo_nao_e_tomada() {
+        let p = PastaTemporaria::nova("trava-velha");
+        let dono = Trava::obter(p.caminho()).unwrap();
+        let arquivo = p.caminho().join(".trava");
+        let ha_dois_minutos = std::time::SystemTime::now() - Duration::from_secs(120);
+        File::options()
+            .write(true)
+            .open(&arquivo)
+            .unwrap()
+            .set_modified(ha_dois_minutos)
+            .unwrap();
+        assert!(matches!(
+            Trava::obter(p.caminho()),
+            Err(ErroNotas::Bloqueada)
+        ));
+        drop(dono);
+        assert!(Trava::obter(p.caminho()).is_ok());
+    }
+
+    /// 8 fios disputando a trava: nunca dois dentro ao mesmo tempo.
+    #[test]
+    fn um_dono_por_vez() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let p = PastaTemporaria::nova("trava-corrida");
+        let dentro = AtomicU32::new(0);
+        let maximo = AtomicU32::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..10 {
+                        let _t = Trava::obter(p.caminho()).unwrap();
+                        let agora = dentro.fetch_add(1, Ordering::SeqCst) + 1;
+                        maximo.fetch_max(agora, Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(2));
+                        dentro.fetch_sub(1, Ordering::SeqCst);
+                    }
+                });
+            }
+        });
+        assert_eq!(maximo.load(Ordering::SeqCst), 1);
     }
 }

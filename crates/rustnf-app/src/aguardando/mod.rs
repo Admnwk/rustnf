@@ -403,6 +403,22 @@ impl Armazem {
         Ok(a)
     }
 
+    /// Troca os argumentos do pedido `executando` (o numero de DPS fixado antes de ir a Sefin).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] se o pedido nao esta `executando`; [`Erro::Interno`] se nao der para gravar.
+    pub fn fixar_argumentos(&self, id: &str, argumentos: &Value) -> Result<Aguardando, Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a = self.ler_arquivo(id)?;
+        if a.estado != Estado::Executando {
+            return Err(recusa("este pedido não está sendo confirmado"));
+        }
+        a.argumentos = argumentos.clone();
+        self.gravar(&a)?;
+        Ok(a)
+    }
+
     /// Fecha o pedido `executando` como `falhou`, com o erro.
     ///
     /// # Errors

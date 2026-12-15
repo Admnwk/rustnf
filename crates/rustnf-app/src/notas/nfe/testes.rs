@@ -431,12 +431,12 @@ fn gravacao_atomica_nao_deixa_temporario_nem_trava() {
             }
         }
     }
-    assert!(
-        achados
-            .iter()
-            .all(|a| !a.ends_with(".tmp") && a != ".trava"),
-        "{achados:?}"
-    );
+    assert!(achados.iter().all(|a| !a.ends_with(".tmp")), "{achados:?}");
+    // a trava fica na pasta, mas solta
+    assert!(crate::notas::trava::abrir(&n.pasta().join(".trava"))
+        .unwrap()
+        .try_lock()
+        .is_ok());
 }
 
 #[test]

@@ -308,8 +308,21 @@ async fn confirmar_reservado<M: Motor>(
         acao == Acao::EmitirNfse,
         Utc::now(),
     )?;
+    let repetida = matches!(reserva, Reserva::Repetida(_));
     let (Reserva::Nova(a) | Reserva::Repetida(a)) = reserva;
-    match executar(m, acao, a.argumentos.clone()).await {
+    let argumentos = if acao == Acao::EmitirNfse {
+        match fixar_numero_da_dps(m, z, id, a.argumentos.clone(), repetida) {
+            Ok(args) => args,
+            Err(e) => {
+                // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero)
+                let _ = z.falhar(id, &e.mensagem());
+                return Err(e);
+            }
+        }
+    } else {
+        a.argumentos.clone()
+    };
+    match executar(m, acao, argumentos).await {
         Ok(saida) => match &saida.erro {
             None => {
                 let documento = ["chave", "numero", "numero_nfse"]
@@ -329,6 +342,37 @@ async fn confirmar_reservado<M: Motor>(
             Err(e)
         }
     }
+}
+
+/// A NFS-e do pedido vai a Sefin com o numero de DPS ja' gravado no pedido: se a confirmacao cair no meio (o processo
+/// morre, a gravacao do resultado falha) e for repetida, a repeticao manda a MESMA DPS e a Sefin devolve a nota que ja'
+/// existe, em vez de autorizar outra com o numero seguinte.
+fn fixar_numero_da_dps<M: Motor>(
+    m: &M,
+    z: &Armazem,
+    id: &str,
+    mut args: Value,
+    repetida: bool,
+) -> Result<Value, Erro> {
+    if !crate::pedido::ausente(&args, "numero") {
+        return Ok(args);
+    }
+    let Some(raiz) = m.raiz() else {
+        return Ok(args);
+    };
+    if repetida {
+        // pedido interrompido sem o numero guardado: nao ha como saber qual DPS saiu
+        return Err(Erro::Entrada(
+            "a confirmação anterior foi interrompida no meio; confira a situação do documento (consulta) antes de pedir outro"
+                .into(),
+        ));
+    }
+    let notas = crate::notas::Notas::abrir(raiz)?;
+    let reserva = notas.reservar_numero(&crate::pedido::serie_do_pedido(&args))?;
+    args["numero"] = json!(reserva.numero);
+    z.fixar_argumentos(id, &args)?;
+    // a reserva sai aqui: a emissao reserva este mesmo numero de novo (`reservar_este`) enquanto vai a Sefin
+    Ok(args)
 }
 
 fn objeto_de(v: &Value) -> Map<String, Value> {

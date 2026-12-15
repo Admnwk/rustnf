@@ -17,7 +17,7 @@ use crate::notas::{Notas, Registro};
 use crate::nucleo;
 
 /// Campo ausente do pedido: nao existe, e' `null` ou e' texto vazio.
-fn ausente(pedido: &Value, chave: &str) -> bool {
+pub(crate) fn ausente(pedido: &Value, chave: &str) -> bool {
     match pedido.get(chave) {
         None | Some(Value::Null) => true,
         Some(Value::String(s)) => s.trim().is_empty(),
@@ -31,6 +31,16 @@ pub(crate) fn serie_do_pedido(pedido: &Value) -> String {
         Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
         Some(Value::Number(n)) => n.to_string(),
         _ => "1".to_string(),
+    }
+}
+
+/// O numero da DPS que o pedido traz, se e' um numero (texto ou inteiro JSON). O que nao e' fica para a montagem
+/// recusar.
+fn numero_do_pedido(pedido: &Value) -> Option<u64> {
+    match pedido.get("numero")? {
+        Value::String(s) => s.trim().parse().ok(),
+        Value::Number(n) => n.as_u64(),
+        _ => None,
     }
 }
 
@@ -186,11 +196,18 @@ pub async fn emitir_pedido_completo(
     let mut numero_da_pasta = None;
     // a reserva do numero vale ate' o fim desta emissao (depois do `confirmar` da autorizada)
     let mut _reserva = None;
-    if let (Some(notas), true) = (notas, pedido.is_object() && ausente(&pedido, "numero")) {
-        let r = notas.reservar_numero(&serie_do_pedido(&pedido))?;
-        pedido["numero"] = json!(r.numero);
-        numero_da_pasta = Some(r.numero);
-        _reserva = Some(r);
+    if let (Some(notas), true) = (notas, pedido.is_object()) {
+        let serie = serie_do_pedido(&pedido);
+        if ausente(&pedido, "numero") {
+            let r = notas.reservar_numero(&serie)?;
+            pedido["numero"] = json!(r.numero);
+            numero_da_pasta = Some(r.numero);
+            _reserva = Some(r);
+        } else if let Some(n) = numero_do_pedido(&pedido) {
+            // o pedido ja' traz o numero (a janela que congelou a DPS, uma nova tentativa): outra emissao com o mesmo
+            // numero ao mesmo tempo, aqui ou em outro processo, e' recusada antes de sair
+            _reserva = Some(notas.reservar_este(&serie, n)?);
+        }
     }
     let dps: Dps = serde_json::from_value(pedido)?;
     let serie = dps.serie.as_str().to_string();
