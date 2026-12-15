@@ -358,7 +358,10 @@ pub fn texto(v: &str, campo: &str, o: Txt) -> R<String> {
     if n > o.maximo {
         return Err(ErroNfse::novo(
             campo,
-            format!("passa de {} caracteres (tem {n}); encurte o texto", o.maximo),
+            format!(
+                "passa de {} caracteres (tem {n}); encurte o texto",
+                o.maximo
+            ),
         ));
     }
     Ok(s)

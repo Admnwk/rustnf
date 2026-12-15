@@ -193,7 +193,13 @@ fn pedido_ilegivel_nao_some_da_lista_calado() {
     let p = PastaTemporaria::nova("aguardando-ilegivel");
     let z = Armazem::abrir(p.caminho());
     let a = z.criar(novo(), 24, agora()).unwrap();
-    std::fs::write(p.caminho().join("aguardando").join(format!("{}.json", a.id)), "{ruim").unwrap();
+    std::fs::write(
+        p.caminho()
+            .join("aguardando")
+            .join(format!("{}.json", a.id)),
+        "{ruim",
+    )
+    .unwrap();
     let e = z.listar(agora()).unwrap_err();
     assert!(e.to_string().contains(&a.id), "{e}");
     // a limpeza o poe de lado (guardado) e a lista volta

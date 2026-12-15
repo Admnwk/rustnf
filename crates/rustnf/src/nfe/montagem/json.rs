@@ -146,15 +146,15 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
     let dest = opt_obj(v, "dest")
         .map(|d| -> Res<Destinatario> {
             Ok(Destinatario {
-        documento: s_(d, "documento"),
-        id_estrangeiro: s_(d, "id_estrangeiro"),
-        nome: s_(d, "nome"),
-        endereco: opt_obj(d, "endereco").map(endereco_de),
-        ind_ie_dest: i_(d, "ind_ie_dest")?.unwrap_or(9),
-        ie: s_(d, "ie"),
-        isuf: s_(d, "isuf"),
-        im: s_(d, "im"),
-        email: s_(d, "email"),
+                documento: s_(d, "documento"),
+                id_estrangeiro: s_(d, "id_estrangeiro"),
+                nome: s_(d, "nome"),
+                endereco: opt_obj(d, "endereco").map(endereco_de),
+                ind_ie_dest: i_(d, "ind_ie_dest")?.unwrap_or(9),
+                ie: s_(d, "ie"),
+                isuf: s_(d, "isuf"),
+                im: s_(d, "im"),
+                email: s_(d, "email"),
             })
         })
         .transpose()?;
@@ -484,7 +484,12 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             t_pag: s_(&p, "t_pag").unwrap_or_default(),
             valor: s_num(&p, "valor", "vPag")?
                 .filter(|x| !x.trim().is_empty())
-                .ok_or_else(|| erro("valor do pagamento: obrigatorio (use 0.00 para sem pagamento)", "vPag"))?,
+                .ok_or_else(|| {
+                    erro(
+                        "valor do pagamento: obrigatorio (use 0.00 para sem pagamento)",
+                        "vPag",
+                    )
+                })?,
             ind_pag: i_(&p, "ind_pag")?,
             x_pag: s_(&p, "x_pag"),
             cartao,
@@ -493,12 +498,12 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
     let resp_tec = opt_obj(v, "resp_tec")
         .map(|r| -> Res<RespTec> {
             Ok(RespTec {
-        cnpj: s_(r, "cnpj").unwrap_or_default(),
-        contato: s_(r, "contato").unwrap_or_default(),
-        email: s_(r, "email").unwrap_or_default(),
-        fone: s_(r, "fone").unwrap_or_default(),
-        id_csrt: i_(r, "id_csrt")?,
-        csrt: s_(r, "csrt"),
+                cnpj: s_(r, "cnpj").unwrap_or_default(),
+                contato: s_(r, "contato").unwrap_or_default(),
+                email: s_(r, "email").unwrap_or_default(),
+                fone: s_(r, "fone").unwrap_or_default(),
+                id_csrt: i_(r, "id_csrt")?,
+                csrt: s_(r, "csrt"),
             })
         })
         .transpose()?;

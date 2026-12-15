@@ -147,8 +147,8 @@ impl Notas {
             else {
                 continue;
             };
-            let Some(v) = crate::pedido::centavos(&r.valor_servico)
-                .and_then(|c| i64::try_from(c).ok())
+            let Some(v) =
+                crate::pedido::centavos(&r.valor_servico).and_then(|c| i64::try_from(c).ok())
             else {
                 // antes entrava como zero, calado: o faturamento saia menor que o real
                 f.ilegiveis += 1;

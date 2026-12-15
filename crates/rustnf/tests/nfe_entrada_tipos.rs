@@ -78,7 +78,10 @@ fn valor_obrigatorio_ausente_e_recusado() {
     assert!(erro(&v).contains("valor do pagamento"), "{}", erro(&v));
 
     let mut v = pedido();
-    v["itens"][0].as_object_mut().unwrap().remove("valor_unitario");
+    v["itens"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("valor_unitario");
     assert!(erro(&v).contains("valor_unitario"), "{}", erro(&v));
 
     let mut v = pedido();

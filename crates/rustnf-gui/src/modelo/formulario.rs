@@ -833,13 +833,23 @@ mod testes {
         f.dados.folga_relogio = String::new();
         f.dados.tempo_limite = "  ".into();
         let c = f.para_config();
-        assert_eq!(c.sefin.folga_relogio_s, Config::default().sefin.folga_relogio_s);
-        assert_eq!(c.sefin.tempo_limite_s, Config::default().sefin.tempo_limite_s);
+        assert_eq!(
+            c.sefin.folga_relogio_s,
+            Config::default().sefin.folga_relogio_s
+        );
+        assert_eq!(
+            c.sefin.tempo_limite_s,
+            Config::default().sefin.tempo_limite_s
+        );
         assert!(!f.erros().campos.contains_key(&Campo::FolgaRelogio));
         f.dados.folga_relogio = "abc".into();
         assert!(f.erros().campos.contains_key(&Campo::FolgaRelogio));
         f.dados.folga_relogio = "0".into();
-        assert_eq!(f.para_config().sefin.folga_relogio_s, 0, "zero digitado e' escolha");
+        assert_eq!(
+            f.para_config().sefin.folga_relogio_s,
+            0,
+            "zero digitado e' escolha"
+        );
     }
 
     #[test]

@@ -503,9 +503,12 @@ mod testes {
     fn valor_ilegivel_no_indice_nao_conta_zero() {
         let p = PastaTemporaria::nova("limite-ilegivel");
         let notas = Notas::abrir(p.caminho()).unwrap();
+        let chave =
+            rustnf::chave_dfe::montar_nfse(3_550_308, "11222333000181", 71, "2611", Some(1), 2)
+                .unwrap();
         notas
             .guardar(
-                &nota(&chave(1), "2026-11-30", "1.234,5x", Situacao::Autorizada),
+                &nota(&chave, "2026-11-30", "1.234,5x", Situacao::Autorizada),
                 "<a/>",
             )
             .unwrap();

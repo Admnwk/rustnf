@@ -444,15 +444,11 @@ impl Notas {
     pub fn reservar_numero(&self, serie: &str) -> Result<NumeroReservado, ErroNotas> {
         let s = serie_normal(serie)?;
         let _trava = Trava::obter(&self.pasta)?;
-        let mut n = self.proximo_numero(&s)?;
-        for _ in 0..10_000 {
-            if n > NUMERO_MAXIMO {
-                break;
-            }
+        let inicio = self.proximo_numero(&s)?;
+        for n in (inicio..=NUMERO_MAXIMO).take(10_000) {
             if let Some(r) = self.tentar_reservar(&s, n)? {
                 return Ok(r);
             }
-            n += 1;
         }
         Err(ErroNotas::NumeroInvalido)
     }

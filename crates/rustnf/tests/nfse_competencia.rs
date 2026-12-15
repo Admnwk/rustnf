@@ -61,7 +61,10 @@ fn texto_acima_do_maximo_e_recusado_e_no_maximo_passa() {
     let no_limite = "a".repeat(300);
     assert_eq!(texto(&no_limite, "x", Txt::max(300)).unwrap(), no_limite);
     let e = texto(&"a".repeat(301), "x", Txt::max(300)).unwrap_err();
-    assert!(e.to_string().contains("300") && e.to_string().contains("301"), "{e}");
+    assert!(
+        e.to_string().contains("300") && e.to_string().contains("301"),
+        "{e}"
+    );
     // os espacos das pontas saem antes de contar
     assert!(texto(&format!("  {no_limite}  "), "x", Txt::max(300)).is_ok());
 }
