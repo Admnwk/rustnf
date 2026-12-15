@@ -245,10 +245,11 @@ impl TelaNfseRecebidas {
     fn cartao_do_resumo(n: &NfseRecebidaDaPasta, l: &LinhaNfseRecebida, cx: &App) -> AnyElement {
         let r = &n.registro;
         let parte = |nome: &str, doc: &str| {
+            // CPF mascarado, como em toda tela (LGPD); o CNPJ segue inteiro. O XML guardado tem o documento completo
             let doc = if doc.is_empty() {
                 String::new()
             } else {
-                crate::modelo::mascara::formatar_documento(doc)
+                crate::modelo::mascara::documento_para_resumo(doc)
             };
             match (nome.trim().is_empty(), doc.is_empty()) {
                 (true, true) => "-".to_string(),
@@ -292,7 +293,7 @@ impl TelaNfseRecebidas {
                 .child(titulo_do_bloco("Intermediário", cx))
                 .child(linha_de_resumo(
                     "Documento",
-                    crate::modelo::mascara::formatar_documento(&r.intermediario),
+                    crate::modelo::mascara::documento_para_resumo(&r.intermediario),
                     cx,
                 ));
         }

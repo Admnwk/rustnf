@@ -273,6 +273,20 @@ fn main() -> ExitCode {
         }
     };
     let base = Servicos::do_sistema(config);
+    // a demonstracao semeia a pasta de notas e regrava o arquivo (o limite de ensaio): com um modelo em producao o
+    // arquivo e' o de verdade, e ela nao mexe nele
+    if let Ok(carga) = base.carregar() {
+        let c = &carga.config;
+        let producao = [&c.sefin.ambiente, &c.nfe.ambiente, &c.nfce.ambiente]
+            .iter()
+            .any(|a| a.trim() == "producao");
+        if producao {
+            eprintln!(
+                "demonstracao: o arquivo de configuracao tem um modelo em producao; a demonstracao so' roda com um arquivo de ensaio (ambientes de teste), porque semeia a pasta de notas e grava o limite de ensaio"
+            );
+            return ExitCode::from(2);
+        }
+    }
     // o emissor de demonstracao fala o mesmo ambiente que a configuracao (o selo mostra "Demonstracao" por cima)
     let (ambiente, pasta, documento) = base.carregar().map_or((2, None, None), |carga| {
         let pasta = carga.config.notas.pasta.trim().to_string();
