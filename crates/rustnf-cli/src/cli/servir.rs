@@ -254,7 +254,7 @@ pub async fn servir(args: ArgServe, config: Option<&Path>, cofre: &dyn Cofre) ->
 const ESPERA_AO_PARAR: std::time::Duration = std::time::Duration::from_secs(180);
 
 /// Como [`servir`], com a condicao de parada dada por quem chama. Ao parar, espera as requisicoes que ainda correm (ate'
-/// [`ESPERA_AO_PARAR`]).
+/// 180 s).
 ///
 /// # Errors
 ///
