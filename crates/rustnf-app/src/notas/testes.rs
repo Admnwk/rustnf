@@ -598,16 +598,25 @@ fn trocar_situacao_confere_a_de_agora_sob_a_trava() {
     // lida autorizada; outro programa cancela; a marcacao de analise fiscal chega depois
     notas.marcar_cancelada(&chave(1)).unwrap();
     assert!(!crate::eventos::marcar_analise_fiscal(&notas, &chave(1)));
-    assert_eq!(notas.registro(&chave(1)).unwrap().situacao, Situacao::Cancelada);
+    assert_eq!(
+        notas.registro(&chave(1)).unwrap().situacao,
+        Situacao::Cancelada
+    );
     assert!(!notas
         .trocar_situacao(&chave(1), &[Situacao::Autorizada], Situacao::Substituida)
         .unwrap());
-    assert_eq!(notas.registro(&chave(1)).unwrap().situacao, Situacao::Cancelada);
+    assert_eq!(
+        notas.registro(&chave(1)).unwrap().situacao,
+        Situacao::Cancelada
+    );
     // a autorizada troca; a que ja esta no destino conta como trocada
     notas.guardar(&registro(2), "<NFSe>2</NFSe>").unwrap();
     assert!(crate::eventos::marcar_analise_fiscal(&notas, &chave(2)));
     assert!(crate::eventos::marcar_analise_fiscal(&notas, &chave(2)));
-    assert_eq!(notas.registro(&chave(2)).unwrap().situacao, Situacao::AnaliseFiscal);
+    assert_eq!(
+        notas.registro(&chave(2)).unwrap().situacao,
+        Situacao::AnaliseFiscal
+    );
     assert_eq!(
         notas
             .trocar_situacao(&chave(99), &[Situacao::Autorizada], Situacao::Cancelada)

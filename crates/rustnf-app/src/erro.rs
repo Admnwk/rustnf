@@ -41,8 +41,8 @@ pub enum Erro {
     SemPermissao(String),
     /// Corpo maior que o limite, em bytes (HTTP 413).
     Grande(usize),
-    /// O pedido esbarra em outro do mesmo dono: a chave de idempotencia em uso por outra chamada, ou ja usada com outro
-    /// pedido (saida 2, HTTP 409).
+    /// O pedido esbarra em outro com a mesma chave de idempotencia: ela esta em uso por outra chamada, ou ja foi usada
+    /// com outro pedido (saida 2, HTTP 409).
     Conflito(String),
     /// Falha do proprio programa (saida 1); o detalhe nao sai daqui.
     Interno,

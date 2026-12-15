@@ -706,7 +706,10 @@ fn cupom_reaberto_depois_de_enviar_nao_vira_segunda_nfce(cx: &mut TestAppContext
     tecla(cx, &c, "ctrl-enter");
     let d = esperar_o_desfecho(cx, &c);
     assert!(!d.tem_cupom(), "{d:?}");
-    assert!(format!("{d:?}").contains(&chave), "a recusa nomeia a nota: {d:?}");
+    assert!(
+        format!("{d:?}").contains(&chave),
+        "a recusa nomeia a nota: {d:?}"
+    );
     assert_eq!(notas_da_pasta(&c).len(), 1, "nenhuma nota gemea");
     assert_eq!(c.transporte.chamadas_de(AUT), 1, "so' o envio original");
 }

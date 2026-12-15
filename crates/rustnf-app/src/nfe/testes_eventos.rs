@@ -459,7 +459,9 @@ async fn cancelamento_registrado_que_a_pasta_nao_grava_volta_com_aviso_e_nao_com
         .unwrap();
     assert!(r.erro().is_none(), "{:?}", r.resultado.frase);
     assert!(!r.guardado);
-    assert!(r.aviso.is_some_and(|a| a.contains("pasta de notas nao pode ser atualizada")));
+    assert!(r
+        .aviso
+        .is_some_and(|a| a.contains("pasta de notas nao pode ser atualizada")));
     let j = r.para_json();
     assert_eq!(j["status"], "registrado");
     assert_eq!(j["protocolo"], NPROT_EVT);

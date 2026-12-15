@@ -346,7 +346,10 @@ pub async fn conferir_cancelamento(
     let r = emissor.cancelada(&chave).await;
     let marcada = if r.ok() {
         match abrir_pasta(&config) {
-            (Some(n), _) => Some(n.marcar_cancelada_com_evento(&chave, &r.xml_retorno).is_ok()),
+            (Some(n), _) => Some(
+                n.marcar_cancelada_com_evento(&chave, &r.xml_retorno)
+                    .is_ok(),
+            ),
             (None, falhou) => falhou.then_some(false),
         }
     } else {

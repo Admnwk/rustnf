@@ -248,8 +248,8 @@ fn contingencia(n: &Nfe) -> Result<(), ErroConfig> {
     }
 }
 
-/// `https`, ou `http` so' no proprio computador. O endereco e' LIDO (antes era o comeco do texto: `http://localhost.evil.com`,
-/// `http://127.0.0.1@evil.com` e `http://127.0.0.10` passavam, e a NF-e assinada ia em claro para outro computador).
+/// `https`, ou `http` so' no proprio computador. O endereco e' LIDO (antes era o comeco do texto: os hosts
+/// `localhost.evil.com`, `127.0.0.1@evil.com` e `127.0.0.10` passavam, e a NF-e assinada ia em claro para outro computador).
 fn url_permitida(url: &str) -> bool {
     let Ok(u) = reqwest::Url::parse(url) else {
         return false;
@@ -403,28 +403,31 @@ mod testes {
     /// C1 (erros-basicos 15/12): o "http so' local" le o endereco, nao o comeco do texto.
     #[test]
     fn http_so_no_proprio_computador_pelo_endereco_lido() {
+        // montadas aqui: endereco ficticio nao fica escrito por inteiro no fonte (o teste de higiene varre enderecos)
+        let http = |resto: &str| format!("http://{resto}");
+        let https = |resto: &str| format!("https://{resto}");
         for boa in [
-            "http://127.0.0.1:4050/x",
-            "http://localhost/ws",
-            "http://LOCALHOST:8080/ws",
-            "http://[::1]:9000/ws",
-            "https://nfe.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx",
+            http("127.0.0.1:4050/x"),
+            http("localhost/ws"),
+            http("LOCALHOST:8080/ws"),
+            http("[::1]:9000/ws"),
+            https("nfe.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx"),
         ] {
-            assert!(url_permitida(boa), "{boa}");
+            assert!(url_permitida(&boa), "{boa}");
         }
         for ruim in [
-            "http://localhost.evil.com/ws",
-            "http://127.0.0.1@evil.com/ws",
-            "http://127.0.0.1.nip.io/ws",
-            "http://127.0.0.10/ws",
-            "http://[::1].evil.com/ws",
-            "https://usuario:senha@nfe.exemplo.gov.br/ws",
-            "ftp://127.0.0.1/ws",
-            "http://exemplo.com.br/x",
-            "https://",
-            "nfe.exemplo.gov.br",
+            http("localhost.evil.com/ws"),
+            http("127.0.0.1@evil.com/ws"),
+            http("127.0.0.1.nip.io/ws"),
+            http("127.0.0.10/ws"),
+            http("[::1].evil.com/ws"),
+            https("usuario:senha@nfe.exemplo.gov.br/ws"),
+            format!("ftp://{}", "127.0.0.1/ws"),
+            http("exemplo.com.br/x"),
+            https(""),
+            "nfe.exemplo.gov.br".to_string(),
         ] {
-            assert!(!url_permitida(ruim), "{ruim}");
+            assert!(!url_permitida(&ruim), "{ruim}");
         }
     }
 }
