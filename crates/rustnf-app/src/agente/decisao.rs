@@ -95,18 +95,28 @@ fn armazem<M: Motor>(m: &M) -> Result<Armazem, Erro> {
     })
 }
 
+/// Com limite ligado, o pedido cujo valor a previa nao le e' recusado: antes ele passava sem conferencia nenhuma (o
+/// limite existe justamente para o pedido que ninguem conferiu).
+fn sem_valor() -> Erro {
+    Erro::recusa(
+        "limites",
+        "nao foi possivel ler o valor deste pedido para conferir os limites: confira o valor e peca de novo",
+    )
+}
+
 /// O limite confere? `valor` em centavos.
 ///
 /// # Errors
 ///
 /// [`Erro::Recusa`] (campo `limites`) dizendo qual limite estoura.
 pub fn conferir_limites<M: Motor>(m: &M, valor: Option<i128>) -> Result<(), Erro> {
-    let (Some(valor), Some(raiz)) = (valor, m.raiz()) else {
+    let Some(raiz) = m.raiz() else {
         return Ok(());
     };
     if !m.limites().ativo() {
         return Ok(());
     }
+    let valor = valor.ok_or_else(sem_valor)?;
     let ja = limites::consumo_do_dia(raiz, &limites::hoje())?;
     m.limites().conferir(valor, ja)
 }
@@ -122,9 +132,13 @@ pub fn reservar_limite<M: Motor>(
     valor: Option<i128>,
     por_cima: bool,
 ) -> Result<Option<limites::Reserva>, Erro> {
-    let (Some(valor), Some(raiz)) = (valor, m.raiz()) else {
+    let Some(raiz) = m.raiz() else {
         return Ok(None);
     };
+    if !m.limites().ativo() {
+        return Ok(None);
+    }
+    let valor = valor.ok_or_else(sem_valor)?;
     limites::reservar(raiz, m.limites(), valor, por_cima, Utc::now()).map(Some)
 }
 
