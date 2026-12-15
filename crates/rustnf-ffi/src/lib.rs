@@ -959,6 +959,8 @@ impl Motor {
 
     /// Grava a empresa, conferindo os campos antes.
     pub fn salvar_empresa(&self, empresa: Empresa) -> Result<(), ErroMotor> {
+        // a numeracao e o ambiente nao mudam no meio de um pedido a Receita (a nota no ar usa os de antes)
+        let _vez = self.vez()?;
         let mut c = self.config()?;
         c.emitente = Emitente {
             cnpj: empresa.cnpj.trim().to_uppercase(),
@@ -1131,6 +1133,8 @@ impl Motor {
     /// Desiste da nota sem confirmacao. O numero da DPS nao avanca: a proxima nota usa o mesmo, e se a anterior
     /// existir na Sefin e' ela que volta (com o aviso do que difere).
     pub fn desistir_pendente(&self) -> Result<(), ErroMotor> {
+        // com o reenvio no ar, desistir apagava o pendente que ele ainda podia precisar regravar
+        let _vez = self.vez()?;
         let config = self.config()?;
         self.apagar_pendente(&config)
     }
@@ -1154,6 +1158,8 @@ impl Motor {
     /// Confere na Sefin se a nota ja saiu de autorizada (cancelamento ou substituicao registrados). `true`: a lista
     /// deste aparelho foi atualizada; `false`: a nota segue valendo.
     pub fn conferir_cancelamento(&self, senha: String, chave: String) -> Result<bool, ErroMotor> {
+        // a lista nao e' remarcada enquanto um cancelamento ou uma substituicao da mesma nota esta no ar
+        let _vez = self.vez()?;
         let config = self.config_para_emitir()?;
         let emissor = self.emissor(senha, &config)?;
         self.conferir_cancelamento_com(emissor.as_ref(), &config, &chave)
@@ -2596,6 +2602,10 @@ mod testes {
             m.substituir("x".into(), "c".into(), "1".into(), "t".into(), servico())
                 .unwrap_err(),
         );
+        // P2 1.3/1.4 (varredura de 15/12): desistir, conferir o cancelamento e salvar a empresa tambem esperam a vez
+        ocupado(m.desistir_pendente().unwrap_err());
+        ocupado(m.conferir_cancelamento("x".into(), "c".into()).unwrap_err());
+        ocupado(m.salvar_empresa(m.empresa().unwrap()).unwrap_err());
         drop(vez);
         assert!(m.vez().is_ok());
     }
