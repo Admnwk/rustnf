@@ -82,12 +82,20 @@ pub fn registrar<M: Motor>(m: &M, linha: &Linha) -> Result<(), Erro> {
     }
 }
 
-/// Como [`registrar`], para o desfecho (que nao desfaz nada se falhar).
-pub fn registrar_desfecho<M: Motor>(m: &M, linha: &Linha) {
-    if registrar(m, linha).is_err() {
+/// Como [`registrar`], para o desfecho (que nao desfaz nada se falhar). Diz se gravou: quem responde a alguem poe o
+/// aviso na resposta ([`AVISO_DESFECHO`]); o stderr sozinho so' quem cuida do servidor via.
+pub fn registrar_desfecho<M: Motor>(m: &M, linha: &Linha) -> bool {
+    let gravou = registrar(m, linha).is_ok();
+    if !gravou {
         eprintln!("rustnf: nao foi possivel gravar o desfecho no registro (trilha)");
     }
+    gravou
 }
+
+/// O aviso da resposta quando o desfecho nao foi gravado no registro.
+pub const AVISO_DESFECHO: &str =
+    "o resultado acima vale, mas o registro (trilha) nao gravou o desfecho: confira a pasta \
+     de notas; o registro mostra so' a intencao deste pedido";
 
 fn armazem<M: Motor>(m: &M) -> Result<Armazem, Erro> {
     m.raiz().map(Armazem::abrir).ok_or_else(|| {
