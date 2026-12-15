@@ -958,3 +958,53 @@ async fn ferramentas_novas_exigem_o_bearer_e_nao_existem_sem_emissao() {
         assert!(!n.contains(&nome.to_string()), "{nome} sem emissao: {n:?}");
     }
 }
+
+/// `chave_idempotencia` no `emitir_nfse`: sai do pedido antes da conferencia dos campos (nao e' campo da DPS) e a
+/// repeticao com a mesma chave manda a MESMA DPS; a mesma chave com outro pedido volta como erro.
+#[tokio::test]
+async fn emitir_nfse_com_chave_idempotencia_repete_o_mesmo_numero() {
+    let p = Pasta::nova();
+    let pasta = p.caminho("notas");
+    let notas = Notas::abrir(&pasta).unwrap();
+    notas.confirmar_numero("1", 41).unwrap();
+    let (_, r1) = autorizada_completa(42);
+    let (_, r2) = autorizada_completa(42);
+    let falso = Falso::novo(vec![
+        ("POST", "/nfse".into(), r1),
+        ("POST", "/nfse".into(), r2),
+    ]);
+    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let mut pedido = pedido_sem_emitente();
+    pedido["chave_idempotencia"] = json!("pedido-mcp-1");
+    for _ in 0..2 {
+        let r = chamar(&app, "emitir_nfse", pedido.clone()).await;
+        assert_eq!(r["isError"], false, "{r}");
+        assert_eq!(r["structuredContent"]["numero_dps"], 42, "{r}");
+    }
+    assert!(dps_enviada(&falso, 1).contains("<nDPS>42</nDPS>"));
+    assert_eq!(notas.proximo_numero("1").unwrap(), 43);
+    pedido["valores"]["servico"] = json!("999.00");
+    let r = chamar(&app, "emitir_nfse", pedido).await;
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(r.to_string().contains("outro pedido"), "{r}");
+    // o schema anuncia o campo
+    let a = auth();
+    let (_, _, corpo) = enviar(
+        &app,
+        moderna("tools/list", json!({}), &[("authorization", a.as_str())]),
+    )
+    .await;
+    let lista = json_do_corpo(&corpo);
+    for nome in ["emitir_nfse", "emitir_nfe", "emitir_nfce", "registrar_epec"] {
+        let f = lista["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == nome)
+            .unwrap_or_else(|| panic!("{nome}"));
+        assert!(
+            f["inputSchema"]["properties"]["chave_idempotencia"].is_object(),
+            "{nome}"
+        );
+    }
+}

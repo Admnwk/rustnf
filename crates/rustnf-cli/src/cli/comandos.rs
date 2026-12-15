@@ -8,11 +8,13 @@ use std::io::Write;
 use std::path::Path;
 
 use rustnf::nfse::sefin::{ClienteNfse, Transporte};
+use rustnf_app::agente::Acao;
 use rustnf_app::atualizacao::{atualizar_pedido, Pedido, Relatorio};
 use rustnf_app::cadastros::referencias::{self, Usados};
 use rustnf_app::cofre::{cofre_do_ambiente, Cofre};
 use rustnf_app::config::Efetiva;
 use rustnf_app::eventos;
+use rustnf_app::idempotencia;
 use rustnf_app::notas::Notas;
 use rustnf_app::pedido;
 use rustnf_app::trilha::{Desfecho, Linha, Trilha};
@@ -559,7 +561,15 @@ async fn emitir(a: ArgEmitir, config: Option<&Path>, cofre: &dyn Cofre) -> Resul
         None => configuracao::carregar(config)?,
     };
     let emissor = emissor_de(&a.sefin, &efetiva, cofre, a.pedido == "-")?;
-    let mut v = emitir_valor(emissor.as_ref(), pedido, &efetiva, a.folga_relogio).await?;
+    let corpo = pedido.clone();
+    let mut v = idempotencia::com_chave(
+        referencias::pasta_de(&efetiva.config),
+        a.chave_idempotencia.as_deref(),
+        Acao::EmitirNfse.nome(),
+        &corpo,
+        emitir_valor(emissor.as_ref(), pedido, &efetiva, a.folga_relogio),
+    )
+    .await?;
     usados.acrescentar_a(&mut v);
     imprimir(&v, a.json)
 }

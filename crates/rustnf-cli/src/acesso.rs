@@ -219,6 +219,9 @@ pub struct Contexto {
     pub acima_do_limite: bool,
     /// So' na face `mcp`: `http` ou `stdio`.
     pub transporte: Option<&'static str>,
+    /// A chave de idempotencia do pedido (HTTP `Idempotency-Key`, MCP `chave_idempotencia`): o mesmo pedido repetido com
+    /// ela nunca vira segunda nota (`rustnf_app::idempotencia`).
+    pub idempotencia: Option<String>,
 }
 
 impl Contexto {
@@ -231,6 +234,7 @@ impl Contexto {
             solicitante,
             acima_do_limite: false,
             transporte: None,
+            idempotencia: None,
         }
     }
 
@@ -243,6 +247,7 @@ impl Contexto {
             solicitante: usuario_do_sistema(),
             acima_do_limite: false,
             transporte: None,
+            idempotencia: None,
         }
     }
 

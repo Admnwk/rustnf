@@ -104,7 +104,8 @@ impl Acao {
     }
 
     /// Os argumentos trazem um `pedido` (e `estrito`) de NF-e ou NFC-e?
-    pub(super) fn com_pedido(self) -> bool {
+    #[must_use]
+    pub fn com_pedido(self) -> bool {
         matches!(self, Self::EmitirNfe | Self::EpecNfe | Self::EmitirNfce)
     }
 

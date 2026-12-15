@@ -9,9 +9,11 @@ use std::io::BufRead;
 use std::path::Path;
 
 use rustnf::nfe::sefaz::Transporte;
+use rustnf_app::agente::Acao;
 use rustnf_app::cadastros::referencias;
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::{Config, Efetiva};
+use rustnf_app::idempotencia;
 use rustnf_app::nfce::{self, danfce, Emissao, Modo};
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
@@ -142,7 +144,15 @@ async fn emitir<T: Transporte>(ctx: &Contexto<'_, T>, a: &ArgEmitirNfce) -> Resu
         (_, true) => Modo::OfflineSeNecessario,
         _ => Modo::Normal,
     };
-    let e = nfce::emitir(ctx, pedido, !a.ignorar_desconhecidos, modo).await?;
+    let corpo = pedido.clone();
+    let e = idempotencia::com_chave(
+        referencias::pasta_de(ctx.config),
+        a.chave_idempotencia.as_deref(),
+        Acao::EmitirNfce.nome(),
+        &corpo,
+        nfce::emitir(ctx, pedido, !a.ignorar_desconhecidos, modo),
+    )
+    .await?;
     if let Emissao::Offline(g) = &e {
         eprintln!(
             "aviso: NFC-e em CONTINGENCIA OFF-LINE ({}). Entregue o DANFC-e ao consumidor e transmita ate {}.",

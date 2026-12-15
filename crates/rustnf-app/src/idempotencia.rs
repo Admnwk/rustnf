@@ -54,6 +54,8 @@ pub struct Registro {
     pub numero: Option<u64>,
     /// Chave de acesso da NF-e / NFC-e gravada como pendente.
     pub chave: Option<String>,
+    /// O pedido aguardando que esta chave criou (perfil `preparar`): a repeticao devolve o mesmo, nao cria outro.
+    pub aguardando: Option<String>,
 }
 
 /// A chave de idempotencia tomada por uma emissao: segura a trava da chave ate' sair do escopo.
@@ -123,7 +125,9 @@ fn ler(caminho: &Path) -> Result<Option<Registro>, Erro> {
     if bytes.len() as u64 > LIMITE_LEITURA {
         return Err(ilegivel());
     }
-    serde_json::from_slice(&bytes).map(Some).map_err(|_| ilegivel())
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| ilegivel())
 }
 
 fn ilegivel() -> Erro {
@@ -138,7 +142,8 @@ fn gravar(caminho: &Path, r: &Registro) -> Result<(), Erro> {
     let texto = serde_json::to_string_pretty(r).map_err(|_| Erro::Interno)?;
     atomico::gravar(caminho, format!("{texto}\n").as_bytes()).map_err(|_| {
         Erro::Entrada(
-            "nao foi possivel gravar a chave de idempotencia na pasta de notas: nada foi enviado".into(),
+            "nao foi possivel gravar a chave de idempotencia na pasta de notas: nada foi enviado"
+                .into(),
         )
     })
 }
@@ -152,7 +157,12 @@ impl Idempotencia {
     /// [`Erro::Uso`] para a chave fora do formato ou sem pasta de notas; [`Erro::Conflito`] quando outra chamada com a
     /// mesma chave esta no ar ou quando a chave ja foi usada com outro tipo ou outro corpo; [`Erro::Entrada`] para o
     /// registro ilegivel ou a pasta que nao grava.
-    pub fn tomar(raiz: Option<&Path>, chave: &str, tipo: &str, corpo: &Value) -> Result<Self, Erro> {
+    pub fn tomar(
+        raiz: Option<&Path>,
+        chave: &str,
+        tipo: &str,
+        corpo: &Value,
+    ) -> Result<Self, Erro> {
         conferir_chave(chave)?;
         let Some(raiz) = raiz else {
             return Err(Erro::Uso(
@@ -163,7 +173,10 @@ impl Idempotencia {
         let nome = hex(&Sha256::digest(chave.as_bytes()));
         let pasta = raiz.join(PASTA);
         std::fs::create_dir_all(&pasta).map_err(|_| {
-            Erro::Entrada("nao foi possivel criar a pasta das chaves de idempotencia na pasta de notas".into())
+            Erro::Entrada(
+                "nao foi possivel criar a pasta das chaves de idempotencia na pasta de notas"
+                    .into(),
+            )
         })?;
         let caminho_trava = pasta.join(format!("{nome}.trava"));
         // aberta e travada sob a trava da pasta, onde o `Drop` a apaga: ninguem fica com o arquivo velho aberto enquanto
@@ -216,6 +229,19 @@ impl Idempotencia {
         self.anterior.as_ref()
     }
 
+    /// Grava que esta chave criou o pedido aguardando `id` (perfil `preparar`): a repeticao devolve o mesmo pedido.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] se nao gravar.
+    pub fn anotar_aguardando(&self, id: &str) -> Result<(), Erro> {
+        let r = Registro {
+            aguardando: Some(id.to_string()),
+            ..self.registro.clone()
+        };
+        gravar(&self.caminho, &r)
+    }
+
     /// Roda a emissao com esta chave valendo para ela: o numero decidido la dentro e' gravado na chave antes do envio, e
     /// a repeticao reusa o que a chamada anterior gravou.
     pub async fn valer_durante<F: Future>(&self, trabalho: F) -> F::Output {
@@ -242,6 +268,31 @@ impl Drop for Idempotencia {
     }
 }
 
+/// Roda `trabalho` com a `chave` de idempotencia (sem chave, roda como sempre): o atalho de quem emite uma vez so', como a
+/// linha de comando.
+///
+/// # Errors
+///
+/// Os de [`Idempotencia::tomar`] e os do `trabalho`.
+pub async fn com_chave<T, F: Future<Output = Result<T, Erro>>>(
+    raiz: Option<&Path>,
+    chave: Option<&str>,
+    tipo: &str,
+    corpo: &Value,
+    trabalho: F,
+) -> Result<T, Erro> {
+    // na pilha, o futuro da emissao entrava duas vezes neste (com e sem chave) e estourava a pilha do `main` da linha de
+    // comando no Windows (1 MiB): no heap ele entra uma vez so'
+    let trabalho = Box::pin(trabalho);
+    match chave {
+        Some(k) => {
+            let i = Idempotencia::tomar(raiz, k, tipo, corpo)?;
+            i.valer_durante(trabalho).await
+        }
+        None => trabalho.await,
+    }
+}
+
 /// O que a chamada anterior com a chave em curso deixou (`None` sem chave ou na primeira vez).
 pub(crate) fn anterior() -> Option<Registro> {
     EM_CURSO.try_with(|a| a.anterior.clone()).ok().flatten()
@@ -254,7 +305,8 @@ pub(crate) fn anterior() -> Option<Registro> {
 ///
 /// [`Erro::Entrada`] se nao gravar: quem chama NAO envia (a repeticao nao saberia qual numero saiu).
 pub(crate) fn anotar(serie: &str, numero: u64, chave: Option<&str>) -> Result<(), Erro> {
-    let Ok((caminho, mut r)) = EM_CURSO.try_with(|a| (a.caminho.clone(), a.registro.clone())) else {
+    let Ok((caminho, mut r)) = EM_CURSO.try_with(|a| (a.caminho.clone(), a.registro.clone()))
+    else {
         return Ok(());
     };
     r.serie = Some(serie.to_string());

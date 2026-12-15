@@ -1386,6 +1386,16 @@ nos casos descritos em [Pasta de notas](#pasta-de-notas)). No `/cancelar`, o can
 pasta. O servidor emite uma nota por vez, para duas emissões simultâneas não pegarem o mesmo número; o `/eventos` e o `/notas/atualizar` entram na mesma fila, e a atualização consulta uma nota e uma consulta por vez. `POST /eventos` recusa (422) o 101101 e os eventos do fisco antes de qualquer envio. `POST /notas/atualizar` responde 200 com o relatório mesmo havendo `falhas` (quem chama confere a lista); num lote grande ela passa do tempo limite da requisição, e o que foi conferido até lá já está gravado: use o filtro (período, situação) para dividir o trabalho. Sem `[emitente]`
 e sem pasta de notas, o pedido precisa vir completo, com o `numero`.
 
+**Chave de idempotência.** Nas emissões (`/emitir`, `/nfe/emitir`, `/nfe/epec`, `/nfce/emitir`), o cabeçalho
+`Idempotency-Key: <chave>` (1 a 255 caracteres ASCII visíveis: um UUID, o id da venda) garante que o mesmo pedido repetido
+nunca vira segunda nota, mesmo depois de um 504 ou de uma conexão que caiu. Com a primeira chamada ainda no ar, a
+repetição recebe 409 (`conflito`); depois dela, a NFS-e sai com o mesmo número de DPS (a Sefin devolve a nota que já
+existe) e a NF-e e a NFC-e que já estão na pasta são recusadas (409) com a chave de acesso delas; a nota rejeitada sai da
+pasta, e a repetição emite de novo. A mesma chave com outro pedido é recusada (409). Com o perfil `preparar`, a repetição
+devolve o mesmo pedido aguardando. A chave mora em `<pasta de notas>/idempotencia/` (o nome do arquivo é o sha256 da
+chave) e precisa da pasta de notas. No MCP é o campo `chave_idempotencia` das ferramentas de emissão; na linha de
+comando, `--chave-idempotencia` em `rustnf emitir`, `rustnf nfe emitir`, `rustnf nfe epec` e `rustnf nfce emitir`.
+
 Campo que a DPS não conhece: o `/emitir` recusa o pedido (422, com o campo) antes de qualquer envio; com
 `?estrito=false` ele emite sem o campo e a resposta traz a lista em `campos_desconhecidos`. `/dps/conferir` e
 `/dps/montar` só devolvem a lista, a menos que a rota leve `?estrito=true`.
@@ -1398,7 +1408,7 @@ comparado em tempo constante; o PDF é gerado fora do laço assíncrono. Todo er
 {"erro": {"codigo": "recusa", "mensagem": "...", "campo": "infDPS/serie"}}
 ```
 
-Códigos: `entrada_invalida` (400), `nao_autorizado` (401), `nao_encontrada` (404), `corpo_grande` (413),
+Códigos: `entrada_invalida` (400), `nao_autorizado` (401), `nao_encontrada` (404), `conflito` (409), `corpo_grande` (413),
 `recusa` (422), `sefin` (502), `tempo_esgotado` (504), `erro_interno` (500). A mensagem nunca traz caminho de arquivo,
 senha, token, chave de acesso nem o XML assinado, e nada disso vai para o registro do servidor (stderr).
 

@@ -21,11 +21,13 @@ use std::path::Path;
 
 use chrono::Utc;
 use rustnf_app::agente::{
-    self, anotar_limites, codigo_do_erro, conferir_limites, executar, guardar, previa_do_pedido,
-    registrar_desfecho, reservar_limite, Acao, Documento, Fontes, Motor, PedidoBaixar,
-    PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar, Previa, Saida,
+    self, anotar_limites, codigo_do_erro, conferir_limites, corpo_do_pedido, executar, guardar,
+    previa_do_pedido, registrar_desfecho, reservar_limite, Acao, Documento, Fontes, Motor,
+    PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar, Previa,
+    Saida,
 };
 use rustnf_app::aguardando::Aguardando;
+use rustnf_app::idempotencia::Idempotencia;
 use rustnf_app::limites::{self, Limites};
 use rustnf_app::nfce::Modo;
 use rustnf_app::trilha::{Desfecho, Linha};
@@ -94,6 +96,34 @@ impl Estado {
             return Err(p.recusa(Classe::Efeito));
         }
         let prepara = ctx.prepara();
+        // a chave de idempotencia: tomada antes de qualquer previa, limite ou registro, e segura ate' o fim
+        let idem = match ctx.idempotencia.as_deref() {
+            Some(k) => {
+                let corpo = if acao.com_pedido() {
+                    &args["pedido"]
+                } else {
+                    &args
+                };
+                Some(Idempotencia::tomar(self.raiz(), k, acao.nome(), corpo)?)
+            }
+            None => None,
+        };
+        // a repeticao de um pedido que virou aguardando devolve o MESMO pedido aguardando (a pessoa confirma um so')
+        if let Some(id) = idem
+            .as_ref()
+            .and_then(Idempotencia::anterior)
+            .and_then(|a| a.aguardando.clone())
+            .filter(|_| prepara)
+        {
+            let a = agente::mostrar(self, &quem, &id)?;
+            return Ok(Efeito {
+                saida: Saida {
+                    corpo: corpo_do_pedido(&a),
+                    erro: None,
+                },
+                aguardando: true,
+            });
+        }
         let quer_limite = acao.emite_documento() && self.limites.ativo();
         let mut previa = if prepara || quer_limite {
             Some(self.previa(acao, &args)?)
@@ -133,17 +163,26 @@ impl Estado {
         self.registrar(&linha)?;
         let r = if prepara {
             let previa = previa.ok_or(Erro::Interno)?;
-            guardar(self, &quem, acao, args, previa).map(|(a, corpo)| {
-                (
+            guardar(self, &quem, acao, args, previa).and_then(|(a, corpo)| {
+                if let Some(i) = &idem {
+                    i.anotar_aguardando(&a.id)?;
+                }
+                Ok((
                     Efeito {
                         saida: Saida { corpo, erro: None },
                         aguardando: true,
                     },
                     Some(a.id),
-                )
+                ))
             })
         } else {
-            executar(self, acao, args).await.map(|saida| {
+            // no heap: com e sem chave o futuro entraria duas vezes neste (o MCP por stdio roda na pilha do `main`)
+            let execucao = Box::pin(executar(self, acao, args));
+            let feito = match &idem {
+                Some(i) => i.valer_durante(execucao).await,
+                None => execucao.await,
+            };
+            feito.map(|saida| {
                 (
                     Efeito {
                         saida,

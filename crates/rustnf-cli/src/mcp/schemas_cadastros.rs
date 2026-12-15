@@ -49,7 +49,7 @@ pub fn dps_por_referencia() -> Value {
 pub fn dps_de_emissao_por_referencia() -> Value {
     let mut s = propriedades_do_pedido(&super::schemas::dps_de_emissao());
     s["required"] = json!(["servico"]);
-    s
+    super::schemas::com_idempotencia(s)
 }
 
 /// O campo `cliente` do pedido da NF-e e da NFC-e: o destinatario (o consumidor, na NFC-e) vem do cadastro.

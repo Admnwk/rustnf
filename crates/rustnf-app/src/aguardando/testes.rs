@@ -167,7 +167,9 @@ fn falha_da_execucao_antiga_nao_desfaz_o_confirmado() {
     assert_eq!(f.estado, Estado::Confirmado);
     assert_eq!(f.documento.as_deref(), Some("CHAVE"));
     // a segunda conclusao tambem nao troca o resultado gravado
-    let c = z.concluir(&a.id, json!({"ok": 2}), Some("OUTRA".into())).unwrap();
+    let c = z
+        .concluir(&a.id, json!({"ok": 2}), Some("OUTRA".into()))
+        .unwrap();
     assert_eq!(c.documento.as_deref(), Some("CHAVE"));
     let e = z.reservar(&a.id, "pessoa", true, depois).unwrap_err();
     assert!(e.to_string().contains("já foi confirmado"), "{e}");
@@ -182,7 +184,9 @@ fn conclusao_tardia_vence_a_interrupcao_suposta() {
     z.reservar(&a.id, "pessoa", false, agora()).unwrap();
     let depois = agora() + Duration::minutes(ABANDONADO_MINUTOS + 1);
     z.reservar(&a.id, "pessoa", false, depois).unwrap_err();
-    let c = z.concluir(&a.id, json!({"ok": true}), Some("CHAVE".into())).unwrap();
+    let c = z
+        .concluir(&a.id, json!({"ok": true}), Some("CHAVE".into()))
+        .unwrap();
     assert_eq!(c.estado, Estado::Confirmado);
     assert!(c.erro.is_none());
 }
