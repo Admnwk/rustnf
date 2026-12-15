@@ -713,3 +713,26 @@ fn cupom_reaberto_depois_de_enviar_nao_vira_segunda_nfce(cx: &mut TestAppContext
     assert_eq!(notas_da_pasta(&c).len(), 1, "nenhuma nota gemea");
     assert_eq!(c.transporte.chamadas_de(AUT), 1, "so' o envio original");
 }
+
+/// P2 1.7 (varredura de 15/12): com o cupom indo para a SEFAZ, tirar item, mudar quantidade, tirar pagamento ou por
+/// produto nao mexe nele; a rejeitada volta com o cupom exatamente como foi enviado.
+#[gpui_kit::test]
+fn o_cupom_nao_muda_durante_o_envio(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Rejeitada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let antes = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    tecla(cx, &c, "ctrl-enter");
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            assert!(!k.vendendo(), "o envio comecou");
+            k.mudar_quantidade(0, 1000, cx);
+            k.tirar_pagamento(0, cx);
+            k.tirar_item(0, cx);
+        });
+    });
+    let _ = esperar_o_desfecho(cx, &c);
+    let depois = cx.update(|cx| c.caixa.read(cx).cupom.clone());
+    assert_eq!(depois.itens, antes.itens);
+    assert_eq!(depois.pagamentos, antes.pagamentos);
+}

@@ -497,6 +497,9 @@ impl TelaCaixa {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.vendendo() {
+            return;
+        }
         let Some(p) = self.cadastro.produtos.get(i).cloned() else {
             return;
         };
@@ -516,6 +519,12 @@ impl TelaCaixa {
         self.mudou(cx);
     }
 
+    /// O cupom so' muda vendendo: durante o envio ele e' o que esta indo para a SEFAZ (antes um item posto ou tirado no
+    /// meio sumia com a venda feita, ou entrava calado na nova tentativa).
+    pub(super) fn vendendo(&self) -> bool {
+        matches!(self.fase, Fase::Vendendo)
+    }
+
     /// Uma venda nova apaga o aviso da anterior, menos o que ainda pede acao (nota sem resposta ou off-line).
     fn desfecho_some_se_nao_pendente(&mut self) {
         if self.desfecho.as_ref().is_some_and(|d| !d.deixa_pendente()) {
@@ -524,18 +533,24 @@ impl TelaCaixa {
     }
 
     pub(super) fn mudar_quantidade(&mut self, i: usize, delta: i64, cx: &mut Context<Self>) {
+        if !self.vendendo() {
+            return;
+        }
         self.cupom.mudar_quantidade(i, delta);
         self.mudou(cx);
     }
 
     pub(super) fn tirar_item(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.vendendo() {
+            return;
+        }
         self.cupom.tirar(i);
         self.mudou(cx);
     }
 
     /// Lanca um pagamento: o valor do campo "recebido" ou, vazio, o que falta.
     pub(super) fn pagar(&mut self, forma: Pagamento, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.fase, Fase::Vendendo) {
+        if !self.vendendo() {
             return;
         }
         let texto = self.e.recebido.read(cx).value().to_string();
@@ -559,6 +574,9 @@ impl TelaCaixa {
     }
 
     pub(super) fn tirar_pagamento(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.vendendo() {
+            return;
+        }
         self.cupom.tirar_pagamento(i);
         self.mudou(cx);
     }
