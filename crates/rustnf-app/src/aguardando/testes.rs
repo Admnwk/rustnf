@@ -150,6 +150,55 @@ fn queda_no_meio_repete_so_se_o_chamador_pode() {
 }
 
 #[test]
+fn falha_da_execucao_antiga_nao_desfaz_o_confirmado() {
+    // a repeticao (apos ABANDONADO_MINUTOS) confirma; a execucao original termina depois com erro
+    let p = PastaTemporaria::nova("ag-falha-tardia");
+    let z = Armazem::abrir(p.caminho());
+    let a = z.criar(novo(), 24, agora()).unwrap();
+    z.reservar(&a.id, "pessoa", true, agora()).unwrap();
+    let depois = agora() + Duration::minutes(ABANDONADO_MINUTOS + 1);
+    assert!(matches!(
+        z.reservar(&a.id, "pessoa", true, depois),
+        Ok(Reserva::Repetida(_))
+    ));
+    z.concluir(&a.id, json!({"ok": true}), Some("CHAVE".into()))
+        .unwrap();
+    let f = z.falhar(&a.id, "sem resposta").unwrap();
+    assert_eq!(f.estado, Estado::Confirmado);
+    assert_eq!(f.documento.as_deref(), Some("CHAVE"));
+    // a segunda conclusao tambem nao troca o resultado gravado
+    let c = z.concluir(&a.id, json!({"ok": 2}), Some("OUTRA".into())).unwrap();
+    assert_eq!(c.documento.as_deref(), Some("CHAVE"));
+    let e = z.reservar(&a.id, "pessoa", true, depois).unwrap_err();
+    assert!(e.to_string().contains("já foi confirmado"), "{e}");
+}
+
+#[test]
+fn conclusao_tardia_vence_a_interrupcao_suposta() {
+    // sem poder repetir, a reserva atrasada marca `falhou`; a execucao original ainda emite e conclui
+    let p = PastaTemporaria::nova("ag-conclusao-tardia");
+    let z = Armazem::abrir(p.caminho());
+    let a = z.criar(novo(), 24, agora()).unwrap();
+    z.reservar(&a.id, "pessoa", false, agora()).unwrap();
+    let depois = agora() + Duration::minutes(ABANDONADO_MINUTOS + 1);
+    z.reservar(&a.id, "pessoa", false, depois).unwrap_err();
+    let c = z.concluir(&a.id, json!({"ok": true}), Some("CHAVE".into())).unwrap();
+    assert_eq!(c.estado, Estado::Confirmado);
+    assert!(c.erro.is_none());
+}
+
+#[test]
+fn concluir_o_que_nunca_executou_e_recusado() {
+    let p = PastaTemporaria::nova("ag-concluir-sem-reserva");
+    let z = Armazem::abrir(p.caminho());
+    let a = z.criar(novo(), 24, agora()).unwrap();
+    assert!(z.concluir(&a.id, json!({}), None).is_err());
+    let r = z.recusar(&a.id, "x", "p", agora()).unwrap();
+    assert!(z.concluir(&r.id, json!({}), None).is_err());
+    assert_eq!(z.falhar(&r.id, "x").unwrap().estado, Estado::Recusado);
+}
+
+#[test]
 fn limpar_so_apaga_o_encerrado_e_antigo() {
     let p = PastaTemporaria::nova("ag-limpar");
     let z = Armazem::abrir(p.caminho());

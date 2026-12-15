@@ -417,11 +417,14 @@ impl Armazem {
         }
     }
 
-    /// Fecha o pedido `executando` como `confirmado`, com o resultado.
+    /// Fecha o pedido `executando` como `confirmado`, com o resultado. Tambem fecha o que a repeticao deu como
+    /// `falhou` por interrupcao: o documento saiu, e isso vale mais que a suposicao de queda. O ja' `confirmado` fica
+    /// como esta (uma execucao repetida que termina depois nao troca o resultado gravado).
     ///
     /// # Errors
     ///
-    /// [`Erro::Interno`] se nao der para gravar.
+    /// [`Erro::Entrada`] se o pedido nunca foi executado (aguardando, recusado, expirado); [`Erro::Interno`] se nao
+    /// der para gravar.
     pub fn concluir(
         &self,
         id: &str,
@@ -430,7 +433,15 @@ impl Armazem {
     ) -> Result<Aguardando, Erro> {
         let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
         let mut a = self.ler_arquivo(id)?;
+        match a.estado {
+            Estado::Executando | Estado::Falhou => {}
+            Estado::Confirmado => return Ok(a),
+            Estado::Aguardando | Estado::Recusado | Estado::Expirado => {
+                return Err(recusa("este pedido não está sendo confirmado"));
+            }
+        }
         a.estado = Estado::Confirmado;
+        a.erro = None;
         a.resultado = Some(resultado);
         a.documento = documento;
         self.gravar(&a)?;
@@ -453,7 +464,9 @@ impl Armazem {
         Ok(a)
     }
 
-    /// Fecha o pedido `executando` como `falhou`, com o erro.
+    /// Fecha o pedido `executando` como `falhou`, com o erro. Pedido em outro estado fica como esta: a falha de uma
+    /// execucao antiga nunca desfaz o `confirmado` que outra (a repeticao) ja' gravou, o que liberaria pedir de novo
+    /// um documento ja' emitido.
     ///
     /// # Errors
     ///
@@ -461,6 +474,9 @@ impl Armazem {
     pub fn falhar(&self, id: &str, erro: &str) -> Result<Aguardando, Erro> {
         let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
         let mut a = self.ler_arquivo(id)?;
+        if a.estado != Estado::Executando {
+            return Ok(a);
+        }
         a.estado = Estado::Falhou;
         a.erro = Some(erro.to_string());
         self.gravar(&a)?;
