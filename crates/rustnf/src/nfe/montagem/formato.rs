@@ -294,11 +294,12 @@ pub(crate) fn exige<'a>(v: &'a Option<String>, campo: &str) -> Res<&'a Option<St
 
 // ----------------------------------------------------------------------------------------------------- texto
 
-/// Troca a letra acentuada (ISO 8859-1) pela sem acento; fora da faixa do ASCII imprimivel vira espaco ou `?`.
+/// Troca a letra acentuada (ISO 8859-1) pela sem acento; fora da faixa do ASCII imprimivel vira espaco ou `?`. A quebra
+/// de linha passa (o [`filtrar`] a troca por `;`); o controle (tab, backspace...) vira espaco: o XSD nao o aceita.
 pub(crate) fn tira_acento(ch: char) -> char {
     let o = ch as u32;
     if o < 0x80 {
-        return if (32..=126).contains(&o) || o == 13 || o == 10 || o == 8 {
+        return if (32..=126).contains(&o) || o == 13 || o == 10 {
             ch
         } else {
             ' '
@@ -338,15 +339,45 @@ pub(crate) fn tira_acento(ch: char) -> char {
     }
 }
 
-/// Texto como o leiaute o quer: com `remover_acento`, so' ASCII; espacos repetidos viram um; quebra de linha vira `;`;
-/// sem espaco nas pontas. O acento separado da letra (forma decomposta) e' recomposto antes ([`crate::texto::composto`]).
+/// A pontuacao tipografica comum (editor de texto, celular), que fica fora do Latin-1, pela equivalente de dentro dele.
+fn pontuacao(ch: char) -> Option<&'static str> {
+    Some(match ch {
+        '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{2032}' => "'",
+        '\u{201C}' | '\u{201D}' | '\u{201E}' | '\u{2033}' => "\"",
+        '\u{2013}' | '\u{2014}' | '\u{2212}' | '\u{2022}' => "-",
+        '\u{2026}' => "...",
+        '\u{20AC}' => "EUR",
+        '\u{2122}' => "TM",
+        _ => return None,
+    })
+}
+
+/// Sem `remover_acento`: o Latin-1 imprimivel passa como esta; o controle vira espaco e o resto (fora de U+0020 a U+00FF,
+/// a faixa do `TString` do XSD) vira `?`. Antes passava tudo, e o XSD recusava a nota (ou o XML nem era XML 1.0).
+fn latin1(ch: char) -> char {
+    let o = ch as u32;
+    match o {
+        10 | 13 | 32..=126 | 0xA0..=0xFF => ch,
+        0..=31 | 127..=0x9F => ' ',
+        _ => '?',
+    }
+}
+
+/// Texto como o leiaute o quer: com `remover_acento`, so' ASCII; sem ele, so' o Latin-1 que o XSD aceita; a pontuacao
+/// tipografica (aspas curvas, travessao) vira a simples; espacos repetidos viram um; quebra de linha vira `;`; sem espaco
+/// nas pontas. O acento separado da letra (forma decomposta) e' recomposto antes ([`crate::texto::composto`]).
 pub(crate) fn filtrar(texto: &str, remover_acento: bool) -> String {
     let texto = crate::texto::composto(texto);
-    let mut s: String = if remover_acento {
-        texto.chars().map(tira_acento).collect()
-    } else {
-        texto
-    };
+    let mut s = String::with_capacity(texto.len());
+    for ch in texto.chars() {
+        if let Some(p) = pontuacao(ch) {
+            s.push_str(p);
+        } else if remover_acento {
+            s.push(tira_acento(ch));
+        } else {
+            s.push(latin1(ch));
+        }
+    }
     while s.contains("  ") {
         s = s.replace("  ", " ");
     }
@@ -549,4 +580,22 @@ pub(crate) fn data_hora(s: &str, campo: &str, campo_fuso: &str) -> Res<DateTime<
         format!("{campo}: data/hora ISO 8601 com fuso ('2026-10-03T10:30:00-03:00')"),
         campo,
     ))
+}
+
+#[cfg(test)]
+mod testes_do_texto {
+    use super::*;
+
+    /// P2 7.1 e P3 (varredura de 15/12): so' o que o `TString` do XSD aceita vai ao XML, com ou sem `remover_acento`.
+    #[test]
+    fn so_o_latin1_imprimivel_vai_ao_xml() {
+        let entrada =
+            "Caf\u{e9} \u{201C}especial\u{201D} \u{2013} 1\u{2026} \u{1F600}\u{8}\u{9}fim";
+        assert_eq!(
+            filtrar(entrada, false),
+            "Caf\u{e9} \"especial\" - 1... ? fim"
+        );
+        assert_eq!(filtrar(entrada, true), "Cafe \"especial\" - 1... ? fim");
+        assert_eq!(filtrar("linha 1\nlinha 2", false), "linha 1;linha 2");
+    }
 }
