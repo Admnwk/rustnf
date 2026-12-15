@@ -56,13 +56,18 @@ object Mascaras {
     }
 
     /**
-     * Onde estao os centavos no texto (o indice do separador), ou -1. Com virgula, a primeira virgula: os pontos antes
+     * Onde estao os centavos no texto (o indice do separador), ou -1. Com virgula e um ponto depois dela, esse ponto
+     * (`1,234.56`). Com virgula, a primeira virgula: os pontos antes
      * dela sao de milhar (`1.234,56`, colado de outro app). So' com pontos: ponto seguido de exatamente 3 digitos em
      * todos os grupos e' milhar (`1.234`, `1.234.567`); senao o ultimo ponto e' o dos centavos (`150.5`, `1234.50`).
      * Antes o primeiro ponto abria os centavos e `1.234,56` virava `1,23`.
      */
     private fun separadorDecimal(t: String): Int {
         val virgula = t.indexOf(',')
+        // com virgula E ponto, o separador dos centavos e' o que vem por ultimo: `1,234.56` (colado de um app em ingles)
+        // e' 1234,56, nao 1,23
+        val ultimoPonto = t.lastIndexOf('.')
+        if (virgula >= 0 && ultimoPonto > virgula) return ultimoPonto
         if (virgula >= 0) return virgula
         val pontos = t.indices.filter { t[it] == '.' }
         if (pontos.isEmpty()) return -1

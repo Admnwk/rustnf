@@ -151,12 +151,29 @@ pub(crate) fn num9(n: u64) -> String {
     format!("{}.{}.{}", &s[..3], &s[3..6], &s[6..])
 }
 
-/// `dd/mm/aaaa hh:mm:ss` no horario da UF; sem data, vazio.
+/// `dd/mm/aaaa hh:mm:ss` como a nota a escreveu (a hora local, no fuso do proprio XML); so' a hora em UTC (`Z`,
+/// `+00:00`) vai para o fuso da UF. Sem data, vazio. Antes toda hora ia para o fuso fixo da UF: a nota do horario de
+/// verao (`-02:00`, ate 2019) saia com uma hora a menos e, perto da meia-noite, com o dia errado.
 #[must_use]
 pub(crate) fn local(d: Option<&DataHora>, uf: &str) -> String {
     d.map_or_else(String::new, |d| {
-        na_uf(&d.0, uf).format("%d/%m/%Y %H:%M:%S").to_string()
+        hora_da_nota(&d.0, uf)
+            .format("%d/%m/%Y %H:%M:%S")
+            .to_string()
     })
+}
+
+/// A data e a hora como a nota as escreveu; a de UTC, no fuso da UF.
+#[must_use]
+pub(crate) fn hora_da_nota(
+    d: &chrono::DateTime<chrono::FixedOffset>,
+    uf: &str,
+) -> chrono::DateTime<chrono::FixedOffset> {
+    if d.offset().local_minus_utc() == 0 {
+        na_uf(d, uf)
+    } else {
+        *d
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +205,26 @@ mod testes {
         assert_eq!(casas_unitario(d("15.90")), 2);
         assert_eq!(casas_unitario(d("5.499")), 3);
         assert_eq!(casas_unitario(d("0.1234567")), 4);
+    }
+
+    /// P2 4.1 (varredura de 15/12): a hora impressa e' a do XML no fuso dele (horario de verao incluso); so' a de UTC
+    /// vai para o fuso da UF.
+    #[test]
+    fn a_hora_impressa_e_a_da_nota() {
+        let dh = |s: &str| DataHora(chrono::DateTime::parse_from_rfc3339(s).unwrap());
+        assert_eq!(
+            local(Some(&dh("2018-11-10T23:30:00-02:00")), "SP"),
+            "10/11/2018 23:30:00"
+        );
+        assert_eq!(
+            local(Some(&dh("2026-10-03T09:00:00-04:00")), "AM"),
+            "03/10/2026 09:00:00"
+        );
+        assert_eq!(
+            local(Some(&dh("2026-10-04T01:30:00Z")), "SP"),
+            "03/10/2026 22:30:00"
+        );
+        assert_eq!(local(None, "SP"), "");
     }
 
     #[test]
