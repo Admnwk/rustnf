@@ -368,7 +368,8 @@ pub fn texto(v: &str, campo: &str, o: Txt) -> R<String> {
 }
 
 // -- numeros e datas ----------------------------------------------------------------------------------------------
-/// TSDec15V2 e afins: arredonda meio-para-cima em 2 casas, sem ponto flutuante. `inteiros` = digitos antes do ponto.
+/// TSDec15V2 e afins: ate' 2 casas decimais (a 3a em diante so' zero), sem ponto flutuante. `inteiros` = digitos antes do
+/// ponto.
 pub fn dinheiro(v: &str, campo: &str, inteiros: usize, permite_zero: bool) -> R<String> {
     let invalido = || ErroNfse::novo(campo, format!("valor invalido ({v:?})"));
     let t = v.trim();
@@ -393,8 +394,13 @@ pub fn dinheiro(v: &str, campo: &str, inteiros: usize, permite_zero: bool) -> R<
             .and_then(|x| x.checked_add(c as u128 - '0' as u128))
             .ok_or_else(invalido)?;
     }
-    if frac.chars().nth(2).is_some_and(|c| c >= '5') {
-        cent += 1;
+    // a 3a casa em diante so' pode ser zero: o valor com mais de 2 casas era arredondado calado (1.005 virava 1.01),
+    // e a nota saia com um valor que ninguem digitou
+    if frac.chars().skip(2).any(|c| c != '0') {
+        return Err(ErroNfse::novo(
+            campo,
+            format!("valor com mais de 2 casas decimais ({v:?}): informe ate' os centavos"),
+        ));
     }
     if neg && cent > 0 {
         return Err(ErroNfse::novo(campo, "valor negativo"));
