@@ -34,9 +34,10 @@ object Mascaras {
      * esquerda. O ponto digitado vira a virgula (o teclado numerico de muitos aparelhos so' tem o ponto).
      */
     fun limparValor(texto: String): String {
+        val decimal = separadorDecimal(texto)
         val inteira = StringBuilder()
         var centavos: StringBuilder? = null
-        for (c in texto) {
+        for ((i, c) in texto.withIndex()) {
             when {
                 c in '0'..'9' -> {
                     val cv = centavos
@@ -46,12 +47,27 @@ object Mascaras {
                         cv.append(c)
                     }
                 }
-                (c == ',' || c == '.') && centavos == null -> centavos = StringBuilder()
+                i == decimal -> centavos = StringBuilder()
             }
         }
         var i = inteira.toString().trimStart('0')
         if (i.isEmpty() && (centavos != null || inteira.isNotEmpty())) i = "0"
         return if (centavos == null) i else "$i,$centavos"
+    }
+
+    /**
+     * Onde estao os centavos no texto (o indice do separador), ou -1. Com virgula, a primeira virgula: os pontos antes
+     * dela sao de milhar (`1.234,56`, colado de outro app). So' com pontos: ponto seguido de exatamente 3 digitos em
+     * todos os grupos e' milhar (`1.234`, `1.234.567`); senao o ultimo ponto e' o dos centavos (`150.5`, `1234.50`).
+     * Antes o primeiro ponto abria os centavos e `1.234,56` virava `1,23`.
+     */
+    private fun separadorDecimal(t: String): Int {
+        val virgula = t.indexOf(',')
+        if (virgula >= 0) return virgula
+        val pontos = t.indices.filter { t[it] == '.' }
+        if (pontos.isEmpty()) return -1
+        val milhar = pontos.all { p -> t.drop(p + 1).takeWhile { it in '0'..'9' }.length == 3 }
+        return if (milhar) -1 else pontos.last()
     }
 
     /** O valor limpo com o ponto de milhar: `1234567,8` -> `1.234.567,8`. */

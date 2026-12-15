@@ -618,12 +618,20 @@ async fn registrar(req: Request, next: Next) -> Response {
     resposta
 }
 
+/// O tempo limite responde a quem pediu, mas NAO interrompe o que ja' comecou: a requisicao corre numa tarefa propria
+/// e termina mesmo depois da resposta. Cortar uma emissao no meio deixava a nota pendente com o numero gasto e a
+/// SEFAZ talvez ja' tendo autorizado; quem repetia o pedido emitia outra nota com o numero seguinte.
 async fn limite_de_tempo(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
-    match tokio::time::timeout(e.config.tempo_limite, next.run(req)).await {
-        Ok(r) => r,
+    let tarefa = tokio::spawn(next.run(req));
+    match tokio::time::timeout(e.config.tempo_limite, tarefa).await {
+        Ok(Ok(r)) => r,
+        Ok(Err(_)) => resposta_json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &json!({"erro": {"codigo": "erro_interno", "mensagem": "falha interna do programa"}}),
+        ),
         Err(_) => resposta_json(
             StatusCode::GATEWAY_TIMEOUT,
-            &json!({"erro": {"codigo": "tempo_esgotado", "mensagem": "a requisicao passou do tempo limite"}}),
+            &json!({"erro": {"codigo": "tempo_esgotado", "mensagem": "a requisicao passou do tempo limite, mas o que ja tinha comecado continua ate o fim; uma emissao pode ter saido: confira as notas (lista ou retomada das pendentes) antes de pedir de novo"}}),
         ),
     }
 }

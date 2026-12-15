@@ -535,10 +535,20 @@ async fn tempo_limite_vira_504() {
         tempo_limite: Duration::from_millis(50),
         ..Config::default()
     };
+    let espia = falso.clone();
     let app = app_emissao_com(falso, config);
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert_eq!(st, StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(json_do_corpo(&corpo)["erro"]["codigo"], "tempo_esgotado");
+    // a resposta saiu, mas a emissao NAO foi cortada no meio: ela segue ate' o fim (aqui, a Sefin falsa responde 404 e o
+    // cliente vai consultar). Antes, o tempo limite derrubava a emissao com a nota pendente e o numero gasto.
+    let antes = espia.chamadas().len();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(
+        espia.chamadas().len() > antes,
+        "a emissao parou no tempo limite: {:?}",
+        espia.chamadas()
+    );
 }
 
 #[tokio::test]

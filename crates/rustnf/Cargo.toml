@@ -144,6 +144,10 @@ name = "nfe_montar"
 required-features = ["nfe"]
 
 [[test]]
+name = "nfe_entrada_tipos"
+required-features = ["nfe"]
+
+[[test]]
 name = "nfe_montar_n1290"
 required-features = ["nfe"]
 
