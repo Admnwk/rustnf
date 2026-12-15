@@ -332,13 +332,23 @@ async fn conectar(host: &str, porta: u16) -> Result<TcpStream, FalhaRede> {
     }
 }
 
-/// Proxy HTTP do ambiente (tunel CONNECT).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Proxy HTTP do ambiente (tunel CONNECT). O `Debug` nao mostra a credencial.
+#[derive(Clone, PartialEq, Eq)]
 struct Proxy {
     host: String,
     porta: u16,
     /// `Proxy-Authorization` pronto (Basic), quando a URL traz usuario.
     autorizacao: Option<String>,
+}
+
+impl std::fmt::Debug for Proxy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Proxy")
+            .field("host", &self.host)
+            .field("porta", &self.porta)
+            .field("autorizacao", &self.autorizacao.as_ref().map(|_| "***"))
+            .finish()
+    }
 }
 
 /// `HTTPS_PROXY`/`https_proxy`, senao `ALL_PROXY`/`all_proxy`; e a lista do `NO_PROXY`/`no_proxy`.
@@ -491,6 +501,19 @@ async fn tunel(p: &Proxy, host: &str, porta: u16) -> Result<TcpStream, FalhaRede
 #[allow(clippy::unwrap_used)]
 mod testes {
     use super::*;
+
+    /// P3 (varredura de 15/12): o `Debug` do proxy nao mostra a credencial.
+    #[test]
+    fn debug_do_proxy_sem_credencial() {
+        let p = Proxy {
+            host: "proxy".into(),
+            porta: 3128,
+            autorizacao: Some("Basic dXN1YXJpbzpzZW5oYQ==".into()),
+        };
+        let texto = format!("{p:?}");
+        assert!(!texto.contains("dXN1"), "{texto}");
+        assert!(texto.contains("***"), "{texto}");
+    }
 
     fn amb(pares: &'static [(&'static str, &'static str)]) -> impl Fn(&str) -> Option<String> {
         move |n| {

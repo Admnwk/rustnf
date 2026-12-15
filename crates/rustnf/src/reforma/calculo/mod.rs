@@ -674,6 +674,13 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         }
     }
     let ano = ano_de(&e.data)?;
+    // o CST que pede o grupo de tributos pede a base: sem ela, recusa (antes a base ausente valia 0,00 calada)
+    if grupo.is_some() && e.vbc.trim().is_empty() {
+        return Err(ErroReforma::novo(
+            format!("vbc: a base do IBS/CBS e' obrigatoria com o CST {}", c.cst),
+            "vbc",
+        ));
+    }
     let base = c2(&e.vbc, "vBC")?;
     if base < 0 {
         return Err(ErroReforma::novo(

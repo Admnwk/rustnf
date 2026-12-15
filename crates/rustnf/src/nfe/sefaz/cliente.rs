@@ -79,11 +79,17 @@ fn serie_avulsa(serie: u32) -> bool {
 }
 
 /// O grupo `emit` da NF-e nao tem `IE` (contribuinte exclusivo do IBS/CBS). `IEST` nao conta.
+/// Le o XML (antes procurava o texto `<IE>`, e o XML com prefixo de namespace, `<ns:IE>`, saia "sem IE").
 fn emit_sem_ie(nfe: &str) -> Result<bool, ErroSefaz> {
     let falta = || ErroSefaz::novo("XML da NF-e sem o grupo emit", "emit");
-    let i = nfe.find("<emit>").ok_or_else(falta)?;
-    let f = nfe[i..].find("</emit>").ok_or_else(falta)? + i;
-    Ok(!nfe[i..f].contains("<IE>"))
+    let doc = roxmltree::Document::parse(nfe).map_err(|_| falta())?;
+    let emit = doc
+        .descendants()
+        .find(|n| n.is_element() && n.tag_name().name() == "emit")
+        .ok_or_else(falta)?;
+    Ok(!emit
+        .children()
+        .any(|n| n.is_element() && n.tag_name().name() == "IE"))
 }
 
 // O relogio do cliente (troca-se no teste).
@@ -158,7 +164,8 @@ impl<T: Transporte> ClienteSefaz<T> {
             transporte,
             dormir: Box::new(|d| Box::pin(tokio::time::sleep(d))),
             relogio: Box::new(Utc::now),
-            lote: AtomicU32::new(0),
+            // dois processos no mesmo segundo nao comecam no mesmo lote (o idLote so' tem 15 digitos: nao cabe o pid)
+            lote: AtomicU32::new(std::process::id() % 1000),
         })
     }
 
@@ -241,7 +248,9 @@ impl<T: Transporte> ClienteSefaz<T> {
         }
     }
 
-    /// 15 digitos no maximo: relogio (AAMMDDhhmmss) + contador. Unico dentro do processo.
+    /// 15 digitos no maximo: relogio (AAMMDDhhmmss) + contador. Unico dentro do processo; entre processos o contador
+    /// comeca num ponto que depende do processo (o idLote e' so' controle do contribuinte: a SEFAZ o devolve, nao o
+    /// confere).
     pub(super) fn id_lote(&self) -> String {
         let n = (self.lote.fetch_add(1, Ordering::SeqCst) + 1) % 1000;
         let base: u64 = (self.relogio)()
@@ -672,6 +681,16 @@ fn base_segura(url: &str) -> Result<String, ErroSefaz> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// P3 (varredura de 15/12): a IE do emitente se acha com ou sem prefixo de namespace.
+    #[test]
+    fn ie_do_emitente_com_prefixo() {
+        let com = r#"<n:NFe xmlns:n="http://www.portalfiscal.inf.br/nfe"><n:emit><n:CNPJ>1</n:CNPJ><n:IE>2</n:IE></n:emit></n:NFe>"#;
+        assert_eq!(emit_sem_ie(com).ok(), Some(false));
+        let sem = r#"<NFe><emit><CNPJ>1</CNPJ><IEST>3</IEST></emit><dest><IE>4</IE></dest></NFe>"#;
+        assert_eq!(emit_sem_ie(sem).ok(), Some(true));
+        assert!(emit_sem_ie("<NFe/>").is_err());
+    }
 
     #[test]
     fn http_so_no_proprio_computador() {

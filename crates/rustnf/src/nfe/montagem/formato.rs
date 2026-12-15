@@ -146,7 +146,10 @@ impl Dec {
         }
     }
 
-    /// Arredonda para `casas` pelo criterio comercial (meio para cima, em modulo).
+    /// Arredonda para `casas` pelo criterio comercial (meio para cima, em modulo). O MOC 7.0 manda arredondar a duas casas
+    /// sem dizer o criterio e aceita R$ 0,01 de diferenca (Anexo I, notas *4 das regras de vProd e dos totais,
+    /// `_referencias/fiscal_nfe/moc70/moc7-anexo-i-leiaute-e-rv.txt:7387,8936`): a tolerancia cobre a diferenca entre o
+    /// meio para cima e o meio para o par (ABNT NBR 5891).
     pub(crate) fn arred(self, casas: u32) -> Dec {
         if self.e <= casas {
             return Dec {

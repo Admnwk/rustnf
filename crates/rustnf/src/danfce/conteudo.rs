@@ -15,8 +15,8 @@ use crate::chave_dfe;
 use crate::nfe::impressao::{brl, casas_unitario, documento, local, qtd};
 use crate::nfe::{Decimal, Endereco, Grupo, Item, Nfe, Participante, Situacao};
 
-/// Nome do meio de pagamento (`tPag`, campo YA02 do MOC 7.00, Anexo I). O 99 usa o `xPag`. Codigo fora da tabela do
-/// MOC 7.00 sai com o `xPag`, se veio, ou com o numero.
+/// Nome do meio de pagamento (`tPag`, campo YA02 do MOC 7.00, Anexo I, com o IT 2024.002). O 99 usa o `xPag`. Codigo
+/// fora da tabela sai com o `xPag`, se veio, ou com o numero.
 fn forma(meio: &str, descricao: &str) -> String {
     let nome = match meio {
         "01" => "Dinheiro",
@@ -34,6 +34,11 @@ fn forma(meio: &str, descricao: &str) -> String {
         "17" => "Pagamento Instantâneo (PIX)",
         "18" => "Transferência bancária, Carteira Digital",
         "19" => "Programa de fidelidade, Cashback, Crédito Virtual",
+        // Informe Tecnico 2024.002 v1.00 (ENCAT, vigencia 01/07/2024), texto conferido em espelhos (ACBr, Senior,
+        // Tecnospeed); o PDF do portal nao foi aberto
+        "20" => "Pagamento Instantâneo (PIX) - Estático",
+        "21" => "Crédito em Loja",
+        "22" => "Pagamento Eletrônico não Informado - falha de hardware do sistema emissor",
         "90" => "Sem pagamento",
         "99" => "Outros",
         _ => "",

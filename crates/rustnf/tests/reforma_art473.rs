@@ -220,3 +220,13 @@ fn antes_da_3a_onda_o_ibs_nao_se_confere_mas_a_cbs_da_uniao_sim() {
     let v = item("2027-04-25", Some(2), Some(("0.1", "0", "8.8")));
     assert_eq!(regra(&v), "UB56-20/1037");
 }
+
+/// P3 (varredura de 15/12): o CST tributado sem `vbc` e' recusado (antes a base valia 0,00 calada).
+#[test]
+fn cst_tributado_sem_base_e_recusado() {
+    let mut v = item("2027-05-03", None, None);
+    assert!(calcular(&v).is_ok());
+    v.as_object_mut().unwrap().remove("vbc");
+    let e = calcular(&v).unwrap_err();
+    assert_eq!(e.regra, "vbc", "{e:?}");
+}

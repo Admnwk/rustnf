@@ -21,6 +21,7 @@ pub(crate) fn ide(x: &mut X, n: &Nota, chave: &str, uf: &str) -> Res<()> {
     x.t("nNF", &n.numero.to_string());
     x.t("dhEmi", &dh(&n.emissao, uf));
     if let Some(s) = &n.saida {
+        conferir_saida(n, s, uf)?;
         x.t("dhSaiEnt", &dh(s, uf));
     }
     if n.previsao_entrega.is_some() {
@@ -724,6 +725,40 @@ fn mais_meses(d: chrono::NaiveDate, meses: u32) -> chrono::NaiveDate {
         .rev()
         .find_map(|dia| chrono::NaiveDate::from_ymd_opt(ano, mes, dia))
         .unwrap_or(d)
+}
+
+/// A data de entrada/saida contra a de emissao, nas regras que a montagem consegue conferir sem a data de autorizacao
+/// (MOC 7.0, Anexo I, B10-xx, rejeicoes 505 e 506, facultativas da UF; `_referencias/fiscal_nfe/moc70/
+/// moc7-anexo-i-leiaute-e-rv.txt`, busca por "504 Rej"): a saida (tpNF 1) antes do dia da emissao (506), e qualquer
+/// data mais de 30 dias antes da emissao, logo antes da autorizacao (505). A 504 (mais de 30 dias DEPOIS da
+/// autorizacao) depende de quando a SEFAZ autoriza e fica com ela.
+fn conferir_saida(n: &Nota, s: &chrono::DateTime<chrono::FixedOffset>, uf: &str) -> Res<()> {
+    let saida = na_uf(s, uf).date_naive();
+    let emissao = na_uf(&n.emissao, uf).date_naive();
+    let f = |d: chrono::NaiveDate| d.format("%d/%m/%Y").to_string();
+    if n.tp_nf == 1 && saida < emissao {
+        return Err(erro_r(
+            format!(
+                "Data de Saida menor que a Data de Emissao: {} antes de {}",
+                f(saida),
+                f(emissao)
+            ),
+            "dhSaiEnt",
+            "506",
+        ));
+    }
+    if emissao.signed_duration_since(saida).num_days() > 30 {
+        return Err(erro_r(
+            format!(
+                "Data de Entrada/Saida anterior ao permitido: {} e' mais de 30 dias antes da emissao ({})",
+                f(saida),
+                f(emissao)
+            ),
+            "dhSaiEnt",
+            "505",
+        ));
+    }
+    Ok(())
 }
 
 /// B10a `dPrevEntrega` pelas regras B10a-10 a B10a-50 da NT 2025.002 v1.53 (producao em 02/02/2026), na ordem da NT,

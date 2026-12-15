@@ -98,9 +98,11 @@ fn conferir_certificado(cert: &Certificado, documento: &str) -> Result<(), ErroS
 }
 
 /// O `retEvento` que e' deste pedido: mesmo tipo, mesma sequencia, mesma chave (o que a SEFAZ nao mandou nao conta).
+/// Ao menos um dos tres tem de vir: o `retEvento` em branco nao casa com o pedido (antes casava com o primeiro).
 fn do_pedido<'a>(eventos: &'a [InfRetEvento], p: &PedidoEvento) -> Option<&'a InfRetEvento> {
     eventos.iter().find(|e| {
-        (e.tp_evento.is_empty() || e.tp_evento == p.tp_evento)
+        !(e.tp_evento.is_empty() && e.seq.is_none() && e.chave.is_empty())
+            && (e.tp_evento.is_empty() || e.tp_evento == p.tp_evento)
             && (e.seq.is_none() || e.seq == Some(p.seq))
             && (e.chave.is_empty() || e.chave == p.chave)
     })

@@ -81,6 +81,16 @@ pub(crate) fn icms_uf_dest(x: &mut X, n: &Nota, it: &Item, ac: &mut Ac, k: &str)
                           "ICMSUFDest", "695"));
     }
     let p_inter = Dec::parse(&g.p_icms_inter, "pICMSInter")?;
+    // o pICMSInter e' 4, 7 ou 12 (NA09): com mais casas que nao sejam zero, recusa (antes `3.996` virava `4.00` calado)
+    if !p_inter.menos(p_inter.arred(2)).eh_zero() {
+        return Err(erro(
+            format!(
+                "{k}pICMSInter {} com mais de 2 casas decimais (use 4.00, 7.00 ou 12.00)",
+                g.p_icms_inter.trim()
+            ),
+            "pICMSInter",
+        ));
+    }
     let p_txt = p_inter.fixo(2);
     let orig = it.icms.as_ref().map_or(0, |i| i.orig);
     if (p_txt == "4.00") != ORIG_IMPORTADO.contains(&orig) {

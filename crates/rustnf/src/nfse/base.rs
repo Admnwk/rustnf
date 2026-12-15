@@ -442,9 +442,16 @@ pub fn centavos(v: &str) -> R<u128> {
     Ok(a.parse::<u128>().unwrap_or(0) * 100 + b.parse::<u128>().unwrap_or(0))
 }
 
-/// TSData AAAA-MM-DD (aceita AAAA-MM -> dia 1, e texto mais longo cortado em 10). Ano 2000-2099.
+/// TSData AAAA-MM-DD (aceita AAAA-MM -> dia 1, e data com hora, `AAAA-MM-DDThh...` ou com espaco, cortada em 10). Ano
+/// 2000-2099. Outro texto depois do dia e' recusado (antes `2026-12-15lixo` passava).
 pub fn data(v: &str, campo: &str) -> R<String> {
     let s = v.trim();
+    if s.len() > 10 && !matches!(s.as_bytes().get(10), Some(b'T' | b' ')) {
+        return Err(ErroNfse::novo(
+            campo,
+            format!("data invalida ({v:?}); use AAAA-MM-DD"),
+        ));
+    }
     let base = if s.len() >= 10 {
         s.get(..10).unwrap_or(s).to_string()
     } else if s.len() == 7 {
@@ -610,5 +617,25 @@ impl No {
         s.push_str("</");
         s.push_str(&self.tag);
         s.push('>');
+    }
+}
+
+#[cfg(test)]
+mod testes_da_data {
+    use super::*;
+
+    /// P3 (varredura de 15/12): so' hora (`T` ou espaco) pode vir depois do dia.
+    #[test]
+    fn data_recusa_texto_depois_do_dia() {
+        assert_eq!(data("2026-12-15", "d").ok().as_deref(), Some("2026-12-15"));
+        assert_eq!(
+            data("2026-12-15T10:00:00-03:00", "d").ok().as_deref(),
+            Some("2026-12-15")
+        );
+        assert_eq!(
+            data("2026-12-15 10:00", "d").ok().as_deref(),
+            Some("2026-12-15")
+        );
+        assert!(data("2026-12-15lixo", "d").is_err());
     }
 }
