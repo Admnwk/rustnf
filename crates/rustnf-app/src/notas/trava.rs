@@ -6,7 +6,7 @@
 //! o indice ao mesmo tempo.
 //!
 //! A trava e' do sistema (`File::try_lock`), nao a existencia do arquivo: o processo que morre solta a trava junto, e
-//! ninguem precisa adivinhar pela idade do arquivo se o dono ainda vive. Por isso nao ha "trava abandonada" a tomar a
+//! ninguem precisa adivinhar pela idade do arquivo se quem a segura ainda vive. Por isso nao ha "trava abandonada" a tomar a
 //! forca (o que deixava dois esperadores apagarem um a trava do outro) nem prazo que vence no meio de uma gravacao
 //! longa. O arquivo fica na pasta depois de solto: apaga-lo abriria a corrida de quem o abriu antes de sumir.
 
@@ -67,11 +67,11 @@ mod testes {
     use crate::testes_comuns::PastaTemporaria;
 
     /// Antes, uma trava com mais de 60 s era tida como abandonada e apagada: dois esperadores apagavam um a trava do
-    /// outro e o dono antigo, ao sair, apagava a do novo. Agora quem segura a trava continua dono enquanto vive.
+    /// outro e o antigo titular, ao sair, apagava a do novo. Agora quem segura a trava continua com ela enquanto vive.
     #[test]
     fn trava_velha_de_dono_vivo_nao_e_tomada() {
         let p = PastaTemporaria::nova("trava-velha");
-        let dono = Trava::obter(p.caminho()).unwrap();
+        let titular = Trava::obter(p.caminho()).unwrap();
         let arquivo = p.caminho().join(".trava");
         let ha_dois_minutos = std::time::SystemTime::now() - Duration::from_secs(120);
         File::options()
@@ -84,7 +84,7 @@ mod testes {
             Trava::obter(p.caminho()),
             Err(ErroNotas::Bloqueada)
         ));
-        drop(dono);
+        drop(titular);
         assert!(Trava::obter(p.caminho()).is_ok());
     }
 
