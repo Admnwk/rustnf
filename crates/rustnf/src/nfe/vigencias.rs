@@ -272,6 +272,7 @@ pub fn listar() -> Vec<&'static Vigencia> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod testes {
     use super::*;
 
