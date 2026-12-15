@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.38.0 - 2026-12-15
+
+* **Mais de um programa na mesma pasta.** A trava da pasta passa a ser a trava do sistema (o processo que morre a solta;
+  quem a segura não a perde). O número da DPS é escolhido e reservado sob ela, e o pedido que já traz o número o reserva
+  (`NumeroEmUso` se outra emissão o segura); no pedido confirmado pelo agente, o número é gravado antes de ir à Sefin e
+  a reserva vale até o fim da emissão. A busca dos documentos recebidos (NF-e e NFS-e) é uma por vez por interessado e
+  ambiente, e o cursor gravado nunca volta.
+* **Servidor HTTP:** o tempo limite responde 504 sem cortar a emissão que já começou (a mensagem manda conferir as
+  notas antes de repetir); quem esperava a vez desiste no mesmo prazo; ao parar, o servidor espera as requisições em
+  andamento.
+* **Entrada da NF-e:** inteiro com tipo errado é recusado com o nome do campo; valor do pagamento, quantidade e valor
+  unitário são obrigatórios; série e `tpEmis` fora do leiaute são recusados; texto acima do máximo é recusado; data da
+  reforma com mês e dia validados.
+* **Datas:** competência da NFS-e = dia do `dhEmi`; A1 vencido não assina; o programa para Windows refaz o dia de hoje
+  na nota nova e no envio.
+* **Erros que não ficam mais calados:** linha ilegível da trilha, pedido aguardando ilegível, valor ilegível no limite
+  do dia e no MEI, XML do cancelamento que não grava, XML de evento ilegível na resposta da Sefin, faixas de NSU vencidas
+  de todos os lotes, pasta ilegível na manifestação.
+* **Outros:** nFat = número da NF-e no programa para Windows; aviso de nota sem resposta antes de enviar outra; saída
+  `-o` da linha de comando gravada de forma atômica; DANFE e DANFSe imprimem "-" para valor ausente; evento da NFS-e
+  com ambiente fora de 1|2 recusado; teto proporcional do MEI limitado ao anual; no app Android, valor com milhar lido
+  certo, lembrete do dia mantido e falha ao guardar a senha sem fechar o app.
+* **Aplicação (`rustnf-app`):** `ErroNotas::BuscaEmAndamento`, `BuscaExclusiva`, `busca_exclusiva` nas pastas de
+  recebidos, `NumeroReservado::valer_durante`, `Notas::reservar_este` e `trilha::avisar_se_nao_gravou` (novos).
+
 ## 0.37.0 - 2026-12-14
 
 * **NF-e: a data da perda no estorno de crédito e as regras do estorno na nota de perda em estoque (NT 2025.002 v1.60,
