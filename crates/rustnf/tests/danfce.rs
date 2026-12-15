@@ -591,3 +591,26 @@ fn o_pdf_de_58_mm_cabe_na_largura_do_papel() {
     assert!(linhas.iter().any(|l| l.contains("Acréscimos")));
     assert!(linhas.iter().all(|l| l.chars().count() < 60), "{linhas:?}");
 }
+
+/// P2 2.8 (varredura de 15/12): sem o `vNF` do `ICMSTot` ou sem o `vProd` de um item, o cupom imprimia R$ 0,00 como o
+/// valor da venda; agora o XML incompleto e' recusado com o motivo.
+#[test]
+fn xml_sem_vnf_ou_sem_vprod_e_recusado() {
+    let c = casos();
+    let x = &c["casos"][0];
+    let texto = x["xml"].as_str().unwrap();
+    let o = opcoes(&x["opcoes"]);
+    let tirar = |t: &str, tag: &str| {
+        let ini = t.find(&format!("<{tag}>")).unwrap();
+        let fim = t[ini..].find(&format!("</{tag}>")).unwrap() + ini + tag.len() + 3;
+        format!("{}{}", &t[..ini], &t[fim..])
+    };
+    // o vNF do ICMSTot (o ultimo do XML; o vProd de cada item vem antes)
+    let ini_tot = texto.find("<ICMSTot>").unwrap();
+    let sem_vnf = format!("{}{}", &texto[..ini_tot], tirar(&texto[ini_tot..], "vNF"));
+    let e = danfce::dados(sem_vnf.as_bytes(), &o).unwrap_err();
+    assert!(e.to_string().contains("vNF"), "{e}");
+    let sem_vprod = tirar(texto, "vProd");
+    let e = danfce::dados(sem_vprod.as_bytes(), &o).unwrap_err();
+    assert!(e.to_string().contains("vProd"), "{e}");
+}

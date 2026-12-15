@@ -449,6 +449,14 @@ pub struct Total {
 }
 
 impl Total {
+    /// O `ICMSTot` traz o campo `tag`?
+    #[must_use]
+    pub fn tem(&self, tag: &str) -> bool {
+        self.icms_tot
+            .as_ref()
+            .is_some_and(|g| g.valores.contains_key(tag))
+    }
+
     /// Campo do `ICMSTot` (`vProd`, `vNF`, `vICMS`...); ausente = zero.
     #[must_use]
     pub fn v(&self, tag: &str) -> Decimal {

@@ -383,6 +383,18 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
     };
     let inf = nfe.inf_adic.as_ref();
     let trib = nfe.total.v("vTotTrib");
+    // o XSD exige o vNF e o vProd de cada item: sem eles o cupom imprimia R$ 0,00 como se fosse o valor da venda
+    if !nfe.total.tem("vNF") {
+        return Err(ErroDanfce::Leitura(
+            "o XML nao tem o vNF (ICMSTot): nao e' uma NFC-e completa".into(),
+        ));
+    }
+    if let Some(k) = nfe.itens.iter().position(|i| i.valor_produto.is_none()) {
+        return Err(ErroDanfce::Leitura(format!(
+            "o item {} do XML nao tem o vProd: nao e' uma NFC-e completa",
+            k + 1
+        )));
+    }
     let precos = op.precos_anunciados.as_ref();
     let valores = valores_dos_itens(nfe, precos)?;
     let totais = totais(nfe, &valores, precos)?;

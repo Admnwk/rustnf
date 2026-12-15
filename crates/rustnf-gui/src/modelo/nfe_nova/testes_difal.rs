@@ -264,6 +264,11 @@ fn a_aliquota_do_difal_vira_pendencia_com_o_que_fazer() {
         .any(|p| p.mensagem.contains("combate à pobreza")));
     d.itens[0].difal_fcp = String::new();
     assert!(pendencias(&d, &c).is_empty());
+    // P2 2.4 (varredura de 15/12): sem a aliquota interestadual o grupo nao se monta; antes a nota saia sem ele, calada
+    d.itens[0].origem_mercadoria = 9;
+    assert!(pendencias(&d, &c)
+        .iter()
+        .any(|p| p.mensagem.contains("alíquota interestadual")));
 }
 
 #[test]

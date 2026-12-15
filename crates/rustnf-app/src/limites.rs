@@ -256,8 +256,12 @@ pub fn reservar(
         .map(|b| format!("{b:02x}"))
         .collect();
     let arquivo = pasta.join(format!("{id}.reserva"));
-    std::fs::write(&arquivo, format!("{} {valor}", agora.to_rfc3339()))
-        .map_err(|_| Erro::Interno)?;
+    // gravacao atomica: a queda no meio nunca deixa uma reserva truncada (o valor ilegivel contava zero)
+    crate::atomico::gravar(
+        &arquivo,
+        format!("{} {valor}", agora.to_rfc3339()).as_bytes(),
+    )
+    .map_err(|_| Erro::Interno)?;
     Ok(Reserva(Some(arquivo)))
 }
 

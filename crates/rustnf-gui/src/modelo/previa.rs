@@ -338,6 +338,12 @@ pub(super) fn conta(base: Value, t: &Tributos, publicadas: &Publicadas) -> Previ
     }
 }
 
+/// Os centavos com `R$`, ou `-` quando a previa nao calculou o valor (nunca `R$ 0,00` no lugar de um valor que falta).
+#[must_use]
+pub fn reais_ou_traco(centavos: Option<i64>) -> String {
+    centavos.map_or_else(|| "-".to_string(), |c| format!("R$ {}", mostrar(c)))
+}
+
 /// O valor em centavos como a tela o mostra.
 #[must_use]
 pub fn mostrar(centavos: i64) -> String {
@@ -347,6 +353,16 @@ pub fn mostrar(centavos: i64) -> String {
 #[cfg(test)]
 mod testes_do_iss {
     use super::*;
+
+    /// P2 2.6 (varredura de 15/12): o valor que falta aparece como "-", nao como R$ 0,00.
+    #[test]
+    fn valor_que_falta_e_traco() {
+        assert_eq!(reais_ou_traco(None), "-");
+        assert_eq!(
+            reais_ou_traco(Some(15000)),
+            format!("R$ {}", mostrar(15000))
+        );
+    }
 
     fn emitente(op: u8, padrao: &str) -> Emitente {
         Emitente {
