@@ -454,3 +454,36 @@ fn o_indice_da_versao_anterior_continua_sendo_lido() {
         Situacao::AnaliseFiscal
     );
 }
+
+/// Corrida: 8 emissoes pegando numero de DPS ao mesmo tempo na mesma pasta recebem 8 numeros diferentes (o arquivo de
+/// reserva e' criado com exclusividade: vale igual entre processos). Terminadas sem autorizar, os numeros voltam.
+#[test]
+fn reserva_de_numero_de_dps_nunca_repete_e_nao_deixa_buraco() {
+    let p = PastaTemporaria::nova("numero-corrida");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    let barreira = std::sync::Barrier::new(8);
+    let reservas: Vec<NumeroReservado> = std::thread::scope(|s| {
+        let fios: Vec<_> = (0..8)
+            .map(|_| {
+                s.spawn(|| {
+                    barreira.wait();
+                    Notas::abrir(p.caminho())
+                        .unwrap()
+                        .reservar_numero("1")
+                        .unwrap()
+                })
+            })
+            .collect();
+        fios.into_iter().map(|f| f.join().unwrap()).collect()
+    });
+    let mut numeros: Vec<u64> = reservas.iter().map(|r| r.numero).collect();
+    numeros.sort_unstable();
+    assert_eq!(numeros, (1..=8).collect::<Vec<_>>());
+    drop(reservas);
+    assert_eq!(notas.reservar_numero("1").unwrap().numero, 1);
+    // a autorizada confirma o numero: o proximo segue dele
+    let r = notas.reservar_numero("1").unwrap();
+    notas.confirmar_numero("1", r.numero).unwrap();
+    drop(r);
+    assert_eq!(notas.reservar_numero("1").unwrap().numero, 2);
+}

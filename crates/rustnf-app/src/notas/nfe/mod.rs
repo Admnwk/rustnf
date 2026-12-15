@@ -519,6 +519,10 @@ impl NotasNfe {
             atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         }
         self.alterar(chave, |r, estado| {
+            // conferido sob a trava: um cancelamento gravado por outro processo no meio nao se desfaz
+            if r.situacao == Situacao::Cancelada && situacao == Situacao::Autorizada {
+                return Ok(());
+            }
             r.situacao = situacao;
             r.recusa.clear();
             r.cstat = cstat.to_string();
@@ -544,9 +548,16 @@ impl NotasNfe {
     /// [`ErroNotas::NaoEncontrada`], os de gravacao, ou [`ErroNotas::NumeroNfeOcupado`] se a nota nao e' pendente
     /// (autorizada nao se descarta).
     pub fn descartar_pendente(&self, chave: &str) -> Result<(), ErroNotas> {
-        let atual = self.registro(chave)?;
+        let chave = self.chave(chave)?;
         let _trava = Trava::obter(&self.pasta)?;
         let mut indice = self.indice()?;
+        // conferido sob a trava: a nota que outro processo concluiu no meio nao se descarta
+        let atual = indice
+            .notas
+            .iter()
+            .find(|r| r.chave == chave)
+            .cloned()
+            .ok_or(ErroNotas::NaoEncontrada)?;
         if atual.situacao != Situacao::Pendente {
             return Err(ErroNotas::NumeroNfeOcupado);
         }

@@ -146,8 +146,8 @@ impl Notas {
                 continue;
             };
             let v = centavos_do_texto(&r.valor_servico);
-            f.total += v;
-            f.por_mes[m - 1] += v;
+            f.total = f.total.saturating_add(v);
+            f.por_mes[m - 1] = f.por_mes[m - 1].saturating_add(v);
             f.notas += 1;
             if pela_emissao {
                 f.por_emissao += 1;

@@ -344,6 +344,8 @@ impl EntradaItem {
                 "entrada",
             ));
         }
+        super::super::conferir_numeros_json(v, "ibscbs")
+            .map_err(|m| ErroReforma::novo(m, "numero JSON"))?;
         let b = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
         Ok(EntradaItem {
             cst: os(v, "cst").unwrap_or_default(),

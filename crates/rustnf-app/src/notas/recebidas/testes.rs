@@ -411,4 +411,7 @@ fn o_mes_da_linha_vem_da_competencia_e_cai_na_chave() {
     assert_eq!(r.mes(), "2026-10", "do processamento");
     r.emissao.clear();
     assert_eq!(r.mes(), "2026-10", "da chave");
+    // chave estragada (acento no lugar do ano e mes): sem mes, sem parar o programa
+    r.chave = format!("{}aç1{}", &r.chave[..36], &r.chave[40..]);
+    assert_eq!(r.mes(), "");
 }

@@ -8,6 +8,7 @@ use super::testes_comuns::*;
 use super::{cancelar, corrigir, emitir, epec, inutilizar};
 use crate::erro::Erro;
 use crate::notas::nfe::{EventoGuardado, Situacao};
+use chrono::{TimeZone, Utc};
 
 const NPROT_EVT: &str = "135260000000077";
 
@@ -320,6 +321,34 @@ async fn inutilizar_guarda_a_faixa_e_recusa_antes_da_rede_a_faixa_que_tem_nota()
         .unwrap();
     assert_eq!(r.para_json()["status"], "ja_inutilizada");
     assert!(r.guardada);
+}
+
+/// 31/12 as 22h de Brasilia ja' e' 1o/01 em UTC: o ano da inutilizacao e' o de Brasilia, o da SEFAZ.
+#[tokio::test]
+async fn o_ano_da_inutilizacao_e_o_de_brasilia() {
+    let c = Cenario::novo(
+        "nfe-inutiliza-ano",
+        vec![(
+            INU,
+            inutilizacao(
+                "102",
+                "Inutilizacao de numero homologado",
+                "135260000000301",
+            ),
+        )],
+    );
+    let virada = Utc.with_ymd_and_hms(2027, 1, 1, 1, 0, 0).unwrap();
+    let r = inutilizar(
+        &c.ctx().com_agora(virada),
+        None,
+        1,
+        1,
+        "Numero pulado por falha do sistema",
+    )
+    .await
+    .unwrap();
+    assert!(r.guardada, "{:?}", r.para_json());
+    assert_eq!(c.notas.inutilizacoes().unwrap()[0].ano, "2026");
 }
 
 #[tokio::test]

@@ -406,7 +406,13 @@ pub fn de_pem(pem: &str) -> Result<Certificado, ErroCertificado> {
         let rotulo = r[..f].trim().to_string();
         let fim = format!("-----END {rotulo}-----");
         let j = r.find(&fim).ok_or_else(ilegivel)?;
-        let corpo: String = r[f + 5..j].chars().filter(|c| !c.is_whitespace()).collect();
+        // o END pode vir colado no proprio BEGIN ("-----BEGIN -----END -----"): sem corpo, ilegivel
+        let corpo: String = r
+            .get(f + 5..j)
+            .ok_or_else(ilegivel)?
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect();
         resto = &r[j + fim.len()..];
         let der = base64::engine::general_purpose::STANDARD
             .decode(corpo.as_bytes())

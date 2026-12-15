@@ -103,7 +103,9 @@ impl<'de> Deserialize<'de> for Valor {
                 Ok(Valor(v.to_string()))
             }
             fn visit_f64<E: de::Error>(self, v: f64) -> Result<Valor, E> {
-                Ok(Valor(v.to_string()))
+                crate::reforma::texto_de_f64(v)
+                    .map(Valor)
+                    .map_err(E::custom)
             }
         }
         d.deserialize_any(V)

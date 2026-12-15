@@ -108,24 +108,40 @@ impl Dec {
         }
     }
 
+    // A conta satura em vez de dar a volta (ou parar o programa) no valor absurdo: o absurdo continua absurdo e cai na
+    // conferencia dos digitos do XSD na saida (`num_lim`), nunca vira um valor plausivel e errado.
+    fn escalar(m: i128, casas: u32) -> i128 {
+        10i128
+            .checked_pow(casas)
+            .map_or(if m == 0 { 0 } else { i128::MAX * m.signum() }, |p| {
+                m.saturating_mul(p)
+            })
+    }
+
     fn alinha(a: Dec, b: Dec) -> (i128, i128, u32) {
         let e = a.e.max(b.e);
-        (a.m * 10i128.pow(e - a.e), b.m * 10i128.pow(e - b.e), e)
+        (Dec::escalar(a.m, e - a.e), Dec::escalar(b.m, e - b.e), e)
     }
 
     pub(crate) fn mais(self, o: Dec) -> Dec {
         let (a, b, e) = Dec::alinha(self, o);
-        Dec { m: a + b, e }
+        Dec {
+            m: a.saturating_add(b),
+            e,
+        }
     }
 
     pub(crate) fn menos(self, o: Dec) -> Dec {
         let (a, b, e) = Dec::alinha(self, o);
-        Dec { m: a - b, e }
+        Dec {
+            m: a.saturating_sub(b),
+            e,
+        }
     }
 
     pub(crate) fn vezes(self, o: Dec) -> Dec {
         Dec {
-            m: self.m * o.m,
+            m: self.m.saturating_mul(o.m),
             e: self.e + o.e,
         }
     }
@@ -134,14 +150,17 @@ impl Dec {
     pub(crate) fn arred(self, casas: u32) -> Dec {
         if self.e <= casas {
             return Dec {
-                m: self.m * 10i128.pow(casas - self.e),
+                m: Dec::escalar(self.m, casas - self.e),
                 e: casas,
             };
         }
-        let d = 10i128.pow(self.e - casas);
-        let q = self.m.abs() / d;
-        let r = self.m.abs() % d;
-        let q = if r * 2 >= d { q + 1 } else { q };
+        let Some(d) = 10i128.checked_pow(self.e - casas) else {
+            return Dec { m: 0, e: casas };
+        };
+        let q = self.m.unsigned_abs() / d.unsigned_abs();
+        let r = self.m.unsigned_abs() % d.unsigned_abs();
+        let q =
+            i128::try_from(if r * 2 >= d.unsigned_abs() { q + 1 } else { q }).unwrap_or(i128::MAX);
         Dec {
             m: if self.m < 0 { -q } else { q },
             e: casas,

@@ -195,7 +195,7 @@ impl Aliquotas {
 }
 
 fn p4(s: &str, campo: &str) -> Resultado<i64> {
-    Ok(escala(s, 4, campo)? as i64)
+    super::cabe(escala(s, 4, campo)?, campo)
 }
 
 /// Fonte da CBS de 2027 que o crate embarca: Resolucao do Senado Federal n. 61/2026 (promulgada em 11/12/2026).

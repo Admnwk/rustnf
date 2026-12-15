@@ -367,13 +367,14 @@ pub(crate) fn det(
     if q.cmp_zero() != std::cmp::Ordering::Greater {
         return Err(erro(format!("{k}qCom deve ser > 0"), "qCom"));
     }
-    x.t("qCom", &num(q, 4, "qCom")?);
-    x.t("vUnCom", &num(vu, 10, "vUnCom")?);
+    // XSD TDec_1104v e TDec_1110v: ate' 11 digitos antes da virgula (o produto qCom x vUnCom cabe na conta)
+    x.t("qCom", &num_lim(q, 11, 4, "qCom")?);
+    x.t("vUnCom", &num_lim(vu, 11, 10, "vUnCom")?);
     let vprod = match &it.valor_produto {
         Some(v) => Dec::parse(v, "vProd")?,
         None => q.vezes(vu).arred(2),
     };
-    x.t("vProd", &num(vprod, 2, "vProd")?);
+    x.t("vProd", &num_lim(vprod, 13, 2, "vProd")?);
     if let Some((vul, vpl)) = liquido(n, it, q, &k)? {
         // XSD PL_010h: depois do vProd
         x.t("vUnComLiq", &num(vul, 10, "vUnComLiq")?);
@@ -407,22 +408,24 @@ pub(crate) fn det(
     );
     x.t(
         "qTrib",
-        &num(
+        &num_lim(
             match &it.quantidade_trib {
                 Some(v) => Dec::parse(v, "qTrib")?,
                 None => q,
             },
+            11,
             4,
             "qTrib",
         )?,
     );
     x.t(
         "vUnTrib",
-        &num(
+        &num_lim(
             match &it.valor_unitario_trib {
                 Some(v) => Dec::parse(v, "vUnTrib")?,
                 None => vu,
             },
+            11,
             10,
             "vUnTrib",
         )?,

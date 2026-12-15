@@ -22,8 +22,8 @@ use std::path::Path;
 use chrono::Utc;
 use rustnf_app::agente::{
     self, anotar_limites, codigo_do_erro, conferir_limites, executar, guardar, previa_do_pedido,
-    registrar_desfecho, Acao, Documento, Fontes, Motor, PedidoBaixar, PedidoCancelar,
-    PedidoCorrigir, PedidoInutilizar, PedidoManifestar, Previa, Saida,
+    registrar_desfecho, reservar_limite, Acao, Documento, Fontes, Motor, PedidoBaixar,
+    PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar, Previa, Saida,
 };
 use rustnf_app::aguardando::Aguardando;
 use rustnf_app::limites::{self, Limites};
@@ -107,8 +107,17 @@ impl Estado {
         if let Some(valor) = previa.as_ref().and_then(|p| p.valor) {
             linha = linha.com_valor(limites::reais(valor));
         }
+        // quem emite agora reserva no limite do dia no mesmo passo da conferencia (entre processos), ate' o fim da
+        // emissao; quem so' prepara confere (a confirmacao reserva depois)
+        let mut _reserva = None;
         if quer_limite {
-            if let Err(e) = conferir_limites(self, previa.as_ref().and_then(|p| p.valor)) {
+            let valor = previa.as_ref().and_then(|p| p.valor);
+            let conferido = if prepara {
+                conferir_limites(self, valor)
+            } else {
+                reservar_limite(self, valor, false).map(|r| _reserva = r)
+            };
+            if let Err(e) = conferido {
                 self.registrar(&linha)?;
                 registrar_desfecho(
                     self,

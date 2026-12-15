@@ -439,7 +439,11 @@ pub async fn inutilizar<T: Transporte>(
             format!("o numero {numero} da serie {serie_n} ja esta com {quem}: nao se inutiliza numero usado"),
         ));
     }
-    let ano = ctx.agora.year();
+    // o ano de Brasilia, o da SEFAZ (em UTC, 31/12 a partir das 21h ja' seria o ano seguinte: rejeicao 453)
+    let ano = ctx
+        .agora
+        .with_timezone(&rustnf::nfse::base::brasilia())
+        .year();
     let faixa = PedidoInutilizar {
         cnpj,
         serie: serie_n,

@@ -567,7 +567,7 @@
    }
   },
   "PR": {
-   "nome": "Sefaz ParanÃ¡ - (PR)",
+   "nome": "Sefaz Paraná - (PR)",
    "producao": {
     "NfeInutilizacao": {
      "versao": "4.00",
@@ -693,7 +693,7 @@
    }
   },
   "SP": {
-   "nome": "Sefaz SÃ£o Paulo - (SP)",
+   "nome": "Sefaz São Paulo - (SP)",
    "producao": {
     "NfeInutilizacao": {
      "versao": "4.00",
@@ -811,7 +811,7 @@
    }
   },
   "SVC-AN": {
-   "nome": "Sefaz Virtual de ContingÃªncia Ambiente Nacional - (SVC-AN)",
+   "nome": "Sefaz Virtual de Contingência Ambiente Nacional - (SVC-AN)",
    "producao": {
     "NfeInutilizacao": {
      "versao": "4.00",
@@ -866,7 +866,7 @@
    }
   },
   "SVC-RS": {
-   "nome": "Sefaz Virtual de ContingÃªncia Rio Grande do Sul - (SVC-RS)",
+   "nome": "Sefaz Virtual de Contingência Rio Grande do Sul - (SVC-RS)",
    "producao": {
     "NfeConsultaProtocolo": {
      "versao": "4.00",

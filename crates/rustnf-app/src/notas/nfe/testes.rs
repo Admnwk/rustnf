@@ -174,6 +174,33 @@ fn autorizada_e_denegada_consomem_o_numero_e_nao_se_descartam() {
     assert_eq!(n.a_resolver().unwrap().len(), 0);
 }
 
+/// A retomada que chega atrasada com "autorizada" nao desfaz o cancelamento que outro processo gravou no meio: a
+/// conferencia e' feita sob a trava, no proprio indice.
+#[test]
+fn autorizada_atrasada_nao_desfaz_o_cancelamento() {
+    let (_p, n) = abrir("nfe-cancelada-fica");
+    let a = registro(1, 1);
+    n.guardar_pendente(&a, "<NFe/>").unwrap();
+    n.concluir(
+        &a.chave,
+        Situacao::Cancelada,
+        None,
+        "135260000000009",
+        "101",
+    )
+    .unwrap();
+    n.concluir(
+        &a.chave,
+        Situacao::Autorizada,
+        Some("<nfeProc>a</nfeProc>"),
+        "135260000000001",
+        "100",
+    )
+    .unwrap();
+    let r = n.registro(&a.chave).unwrap();
+    assert_eq!((r.situacao, r.cstat.as_str()), (Situacao::Cancelada, "101"));
+}
+
 #[test]
 fn numero_com_outra_chave_na_sefaz_e_consumido_sem_nota_na_pasta() {
     let (_p, n) = abrir("nfe-539");

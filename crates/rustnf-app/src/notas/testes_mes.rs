@@ -154,6 +154,25 @@ fn competencia_de_mil_notas_mede_o_tempo() {
     assert!(competencia.as_secs() < 30, "{competencia:?}");
 }
 
+/// Valor absurdo em notas guardadas: o faturamento satura no maior valor, nunca da' a volta para um numero pequeno.
+#[test]
+fn faturamento_com_valor_absurdo_nao_da_a_volta() {
+    let p = PastaTemporaria::nova("mei-absurdo");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    for n in 1..=2 {
+        let xml = xml_da_nota(
+            n,
+            "2026-01-05T09:00:00-03:00",
+            "2026-01-05",
+            "92233720368547758.07",
+        );
+        let registro = Registro::da_nfse(&ler_nfse(&xml).unwrap());
+        notas.guardar(&registro, &xml).unwrap();
+    }
+    let f = notas.faturamento_do_ano(2026).unwrap();
+    assert_eq!((f.total, f.por_mes[0], f.notas), (i64::MAX, i64::MAX, 2));
+}
+
 #[test]
 fn faturamento_do_ano_soma_pela_competencia_e_tira_cancelada_e_substituida() {
     let p = PastaTemporaria::nova("mei-ano");

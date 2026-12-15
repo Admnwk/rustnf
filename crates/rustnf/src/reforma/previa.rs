@@ -568,6 +568,9 @@ fn publicadas_opcionais<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<Publicadas>, D::Error> {
     let v = Option::<serde_json::Value>::deserialize(d)?;
+    if let Some(x) = &v {
+        super::conferir_numeros_json(x, "publicadas").map_err(serde::de::Error::custom)?;
+    }
     Ok(v.as_ref().map(aliquotas::publicadas_de_json))
 }
 

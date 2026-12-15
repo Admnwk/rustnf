@@ -33,6 +33,56 @@ pub mod tabela;
 
 use std::fmt;
 
+/// Texto exato de um numero JSON com casas decimais, que o `serde_json` entrega ja' em `f64`. Ate' 15 digitos
+/// significativos e abaixo de 10^15 o `f64` guarda o literal sem perda e o texto mais curto que volta ao mesmo `f64` e'
+/// o proprio literal; acima disso o valor pode ter mudado no caminho, e e' recusado: valor de dinheiro vai como texto.
+pub(crate) fn texto_de_f64(x: f64) -> Result<String, String> {
+    let t = x.to_string();
+    let digitos = t
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .skip_while(|b| *b == b'0')
+        .count();
+    if !x.is_finite() || x.abs() >= 1e15 || digitos > 15 {
+        return Err(format!(
+            "o numero {t} passa de 15 digitos significativos e o numero JSON nao guarda o valor exato -- mande o \
+             valor como texto, entre aspas"
+        ));
+    }
+    Ok(t)
+}
+
+/// Confere todo numero de um JSON de entrada pelo [`texto_de_f64`] (os inteiros o `serde_json` guarda exatos);
+/// o erro diz o caminho do campo.
+pub(crate) fn conferir_numeros_json(v: &serde_json::Value, caminho: &str) -> Result<(), String> {
+    use serde_json::Value;
+    match v {
+        Value::Number(n) if !(n.is_i64() || n.is_u64()) => {
+            texto_de_f64(n.as_f64().unwrap_or(f64::NAN))
+                .map(|_| ())
+                .map_err(|m| format!("{caminho}: {m}"))
+        }
+        Value::Object(m) => m.iter().try_for_each(|(k, x)| {
+            let c = if caminho.is_empty() {
+                k.clone()
+            } else {
+                format!("{caminho}.{k}")
+            };
+            conferir_numeros_json(x, &c)
+        }),
+        Value::Array(l) => l
+            .iter()
+            .enumerate()
+            .try_for_each(|(i, x)| conferir_numeros_json(x, &format!("{caminho}[{i}]"))),
+        _ => Ok(()),
+    }
+}
+
+/// O inteiro escalado pelo [`escala`] cabe no `i64` (o valor gigante nao da' a volta em silencio).
+pub(crate) fn cabe(v: i128, campo: &str) -> Resultado<i64> {
+    i64::try_from(v).map_err(|_| ErroReforma::novo(format!("{campo}: valor fora do limite"), ""))
+}
+
 /// Erro de negocio com mensagem pronta para mostrar a quem emite; `regra` = regra/rejeicao da NT quando ha (ex.: `UB14-20/1024`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErroReforma {

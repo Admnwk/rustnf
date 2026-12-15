@@ -18,7 +18,7 @@
 
 use super::aliquotas::{self, Aliquotas};
 use super::tabela;
-use super::{ano_de, div_arred, escala, fmt2, fmt4, ErroReforma, Resultado};
+use super::{ano_de, cabe, div_arred, escala, fmt2, fmt4, ErroReforma, Resultado};
 
 mod entrada;
 mod especiais;
@@ -62,7 +62,13 @@ fn achatar(nos: &[No], prefixo: &str, out: &mut Vec<(String, String)>) {
 fn xml(nos: &[No], out: &mut String) {
     for n in nos {
         match n {
-            No::Folha(t, v) => out.push_str(&format!("<{t}>{v}</{t}>")),
+            // os valores ja' sairam conferidos; o escape fica de guarda para texto que escape da conferencia
+            No::Folha(t, v) => out.push_str(&format!(
+                "<{t}>{}</{t}>",
+                v.replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+            )),
             No::Grupo(t, filhos) => {
                 out.push_str(&format!("<{t}>"));
                 xml(filhos, out);
@@ -167,11 +173,11 @@ impl ItemIbsCbs {
 // ----------------------------------------------------------------------------------- calculo
 
 fn c2(s: &str, campo: &str) -> Resultado<i64> {
-    Ok(escala(s, 2, campo)? as i64)
+    cabe(escala(s, 2, campo)?, campo)
 }
 
 fn p4(s: &str, campo: &str) -> Resultado<i64> {
-    Ok(escala(s, 4, campo)? as i64)
+    cabe(escala(s, 4, campo)?, campo)
 }
 
 /// pEfet = p x (1 - red/100), 4 casas (p e red em x10000).
@@ -1056,6 +1062,12 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
             return Err(ErroReforma::novo(
                 "gCredPresOper e gCredPresIBSZFM sao excludentes (xs:choice do TTribNFe)",
                 "TTribNFe",
+            ));
+        }
+        if !compet_valida(&z.compet_apur) {
+            return Err(ErroReforma::novo(
+                "competApur do credito presumido da ZFM invalida (AAAA-MM)",
+                "competApur",
             ));
         }
         if !matches!(z.tp.as_str(), "0" | "1" | "2" | "3" | "4") {
