@@ -65,6 +65,7 @@ pub fn codigo_do_erro(e: &Erro) -> (Desfecho, &'static str) {
         Erro::Recusa { campo, .. } if campo == "limites" => (Desfecho::Recusado, "limite"),
         Erro::Recusa { .. } | Erro::Entrada(_) | Erro::Uso(_) => (Desfecho::Recusado, "recusa"),
         Erro::SemPermissao(_) | Erro::NaoAutorizado => (Desfecho::Recusado, "perfil"),
+        Erro::Conflito(_) => (Desfecho::Recusado, "conflito"),
         outro => (Desfecho::Erro, outro.codigo()),
     }
 }

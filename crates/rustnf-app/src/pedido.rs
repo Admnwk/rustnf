@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use crate::config::{aplicar_emitente, Emitente};
 use crate::emissao::{self, Emissor};
 use crate::erro::Erro;
+use crate::idempotencia;
 use crate::notas::{Notas, Registro};
 use crate::nucleo;
 
@@ -198,10 +199,22 @@ pub async fn emitir_pedido_completo(
     let mut _reserva = None;
     if let (Some(notas), true) = (notas, pedido.is_object()) {
         let serie = serie_do_pedido(&pedido);
+        // a repeticao com a mesma chave de idempotencia sai com o numero de DPS que a primeira chamada tomou: a Sefin
+        // devolve a nota que ja existe em vez de autorizar outra com o numero seguinte
+        if ausente(&pedido, "numero") {
+            if let Some(n) = idempotencia::anterior()
+                .filter(|a| a.serie.as_deref() == Some(serie.as_str()))
+                .and_then(|a| a.numero)
+            {
+                pedido["numero"] = json!(n);
+                numero_da_pasta = Some(n);
+            }
+        }
         if ausente(&pedido, "numero") {
             let r = notas.reservar_numero(&serie)?;
             pedido["numero"] = json!(r.numero);
             numero_da_pasta = Some(r.numero);
+            idempotencia::anotar(&serie, r.numero, None)?;
             _reserva = Some(r);
         } else if let Some(n) =
             numero_do_pedido(&pedido).filter(|n| (1..=crate::notas::NUMERO_MAXIMO).contains(n))
@@ -210,6 +223,7 @@ pub async fn emitir_pedido_completo(
             // O pedido ja' traz o numero (a janela que congelou a DPS, uma nova tentativa): outra emissao com o mesmo
             // numero ao mesmo tempo, aqui ou em outro processo, e' recusada antes de sair
             _reserva = Some(notas.reservar_este(&serie, n)?);
+            idempotencia::anotar(&serie, n, None)?;
         }
     }
     let dps: Dps = serde_json::from_value(pedido)?;
@@ -538,6 +552,65 @@ mod testes {
         .unwrap();
         assert_eq!(sem.guardada, None);
         assert_eq!(sem.numero_dps, None);
+    }
+
+    /// A repeticao com a mesma chave de idempotencia (o 504 e o pedido de novo) sai com o MESMO numero de DPS: a Sefin
+    /// devolve a nota que ja existe e nenhum numero novo e' gasto. Sem a chave, a repeticao pegava o numero seguinte.
+    #[test]
+    fn nfse_repetida_com_a_mesma_chave_usa_o_mesmo_numero() {
+        let emitente = Emitente::default();
+        let pasta = PastaTemporaria::nova("pedido-idem");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let emitir_com_chave = |emissor: &Falso| {
+            let i = crate::idempotencia::Idempotencia::tomar(
+                Some(pasta.caminho()),
+                "pedido-77",
+                "emitir_nfse",
+                &pedido_sem_numero(),
+            )
+            .unwrap();
+            bloquear(i.valer_durante(emitir_pedido_completo(
+                emissor,
+                pedido_sem_numero(),
+                &emitente,
+                60,
+                Some(&notas),
+            )))
+            .unwrap()
+        };
+        let e = emitir_com_chave(&Falso {
+            status: Status::Autorizada,
+            recuperada: false,
+            chamadas: AtomicUsize::new(0),
+        });
+        assert_eq!(e.numero_dps, Some(1));
+        let de_novo = emitir_com_chave(&recuperador());
+        assert_eq!(de_novo.numero_dps, Some(1), "o mesmo numero de DPS");
+        assert!(de_novo.resultado.recuperada);
+        assert_eq!(notas.proximo_numero("1").unwrap(), 2, "um numero so'");
+        // a primeira rejeitada (numero nao gasto) e a repeticao: tambem o mesmo numero
+        let rej = Falso {
+            status: Status::Rejeitada,
+            recuperada: false,
+            chamadas: AtomicUsize::new(0),
+        };
+        let i = crate::idempotencia::Idempotencia::tomar(
+            Some(pasta.caminho()),
+            "pedido-78",
+            "emitir_nfse",
+            &pedido_sem_numero(),
+        )
+        .unwrap();
+        let r = bloquear(i.valer_durante(emitir_pedido_completo(
+            &rej,
+            pedido_sem_numero(),
+            &emitente,
+            60,
+            Some(&notas),
+        )))
+        .unwrap();
+        assert_eq!(r.numero_dps, Some(2));
+        assert_eq!(i.anterior(), None);
     }
 
     fn recuperador() -> Falso {

@@ -1,0 +1,202 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A chave de idempotencia: a trava, o registro e a NF-e repetida com a mesma chave (a NFS-e mora em `pedido.rs`, junto
+//! do emissor falso dela).
+
+use serde_json::json;
+
+use super::*;
+use crate::nfe::testes_comuns::*;
+use crate::nfe::emitir;
+use crate::notas::nfe::Situacao;
+use crate::testes_comuns::PastaTemporaria;
+
+fn tomar_em(p: &PastaTemporaria, chave: &str, corpo: &Value) -> Result<Idempotencia, Erro> {
+    Idempotencia::tomar(Some(p.caminho()), chave, "emitir_nfse", corpo)
+}
+
+#[test]
+fn chave_fora_do_formato_e_sem_pasta_sao_recusadas_antes_de_tudo() {
+    let p = PastaTemporaria::nova("idem-formato");
+    for ruim in ["", "com espaco", "acentuação", &"x".repeat(256), "tab\there"] {
+        let e = tomar_em(&p, ruim, &json!({})).unwrap_err();
+        assert!(matches!(e, Erro::Uso(_)), "{ruim:?}: {e:?}");
+    }
+    assert!(tomar_em(&p, &"x".repeat(255), &json!({})).is_ok());
+    let e = Idempotencia::tomar(None, "abc", "emitir_nfse", &json!({})).unwrap_err();
+    assert!(matches!(&e, Erro::Uso(m) if m.contains("pasta de notas")), "{e:?}");
+}
+
+/// A segunda chamada com a mesma chave enquanto a primeira esta no ar (o 504 seguido da repeticao) e' recusada na hora,
+/// tambem de outro fio; solta a primeira, a chave volta a valer.
+#[test]
+fn em_andamento_recusa_a_segunda_e_solta_ao_sair_do_escopo() {
+    let p = PastaTemporaria::nova("idem-andamento");
+    let corpo = json!({"valor": "10.00"});
+    let primeira = tomar_em(&p, "pedido-1", &corpo).unwrap();
+    let de_outro_fio = std::thread::scope(|s| {
+        s.spawn(|| tomar_em(&p, "pedido-1", &corpo))
+            .join()
+            .unwrap()
+    });
+    let e = de_outro_fio.unwrap_err();
+    assert!(matches!(&e, Erro::Conflito(m) if m.contains("em andamento")), "{e:?}");
+    assert_eq!(e.codigo(), "conflito");
+    // outra chave nao esbarra
+    assert!(tomar_em(&p, "pedido-2", &corpo).is_ok());
+    drop(primeira);
+    let segunda = tomar_em(&p, "pedido-1", &corpo).unwrap();
+    assert!(segunda.anterior().is_some(), "a primeira deixou o registro");
+}
+
+#[test]
+fn mesma_chave_com_outro_corpo_ou_outro_tipo_e_recusada() {
+    let p = PastaTemporaria::nova("idem-corpo");
+    drop(tomar_em(&p, "k", &json!({"valor": "10.00"})).unwrap());
+    let e = tomar_em(&p, "k", &json!({"valor": "11.00"})).unwrap_err();
+    assert!(matches!(&e, Erro::Conflito(m) if m.contains("outro pedido")), "{e:?}");
+    let e = Idempotencia::tomar(Some(p.caminho()), "k", "emitir_nfe", &json!({"valor": "10.00"}))
+        .unwrap_err();
+    assert!(matches!(e, Erro::Conflito(_)), "{e:?}");
+    assert!(tomar_em(&p, "k", &json!({"valor": "10.00"})).is_ok());
+}
+
+/// O nome do arquivo e' o sha256 da chave: nenhum texto da chave vira caminho; a trava some ao soltar.
+#[test]
+fn arquivo_e_o_resumo_da_chave_e_a_trava_nao_fica() {
+    let p = PastaTemporaria::nova("idem-arquivo");
+    let i = tomar_em(&p, "../../fora", &json!({})).unwrap();
+    let pasta = p.caminho().join("idempotencia");
+    let mut nomes: Vec<String> = std::fs::read_dir(&pasta)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    nomes.sort();
+    assert_eq!(nomes.len(), 2, "{nomes:?}");
+    assert!(nomes.iter().all(|n| n.len() == 64 + 5 || n.len() == 64 + 6), "{nomes:?}");
+    drop(i);
+    let restam: Vec<_> = std::fs::read_dir(&pasta).unwrap().collect();
+    assert_eq!(restam.len(), 1, "so' o .json fica");
+}
+
+#[test]
+fn registro_ilegivel_recusa_sem_emitir() {
+    let p = PastaTemporaria::nova("idem-ilegivel");
+    drop(tomar_em(&p, "k", &json!({})).unwrap());
+    let pasta = p.caminho().join("idempotencia");
+    let json = std::fs::read_dir(&pasta)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|c| c.extension().is_some_and(|x| x == "json"))
+        .unwrap();
+    std::fs::write(&json, b"{ meio arquivo").unwrap();
+    let e = tomar_em(&p, "k", &json!({})).unwrap_err();
+    assert!(matches!(&e, Erro::Entrada(m) if m.contains("ilegivel")), "{e:?}");
+}
+
+#[tokio::test]
+async fn anotar_sem_chave_em_curso_nao_faz_nada_e_com_chave_grava_o_numero() {
+    assert!(anotar("1", 7, None).is_ok());
+    assert!(anterior().is_none());
+    let p = PastaTemporaria::nova("idem-anotar");
+    let i = tomar_em(&p, "k", &json!({})).unwrap();
+    i.valer_durante(async { anotar("1", 7, Some("ABC")).unwrap() })
+        .await;
+    drop(i);
+    let i = tomar_em(&p, "k", &json!({})).unwrap();
+    let a = i.anterior().unwrap();
+    assert_eq!((a.serie.as_deref(), a.numero, a.chave.as_deref()), (Some("1"), Some(7), Some("ABC")));
+    let visto = i.valer_durante(async { anterior() }).await;
+    assert_eq!(visto.as_ref(), Some(a));
+}
+
+// -- NF-e ---------------------------------------------------------------------------------------------------------
+
+fn chave_nfe(c: &Cenario, chave: &str) -> Result<Idempotencia, Erro> {
+    Idempotencia::tomar(
+        Some(&c.pasta.caminho().join("notas")),
+        chave,
+        "emitir_nfe",
+        &pedido(),
+    )
+}
+
+/// Autorizada na primeira; a repeticao com a mesma chave nao envia nada e diz qual nota ja saiu.
+#[tokio::test]
+async fn nfe_repetida_com_a_mesma_chave_nao_emite_segunda_nota() {
+    let c = Cenario::novo(
+        "idem-nfe-aut",
+        vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))],
+    );
+    let i = chave_nfe(&c, "venda-42").unwrap();
+    let e = i.valer_durante(emitir(&c.ctx(), pedido(), true)).await.unwrap();
+    drop(i);
+    assert_eq!(e.situacao, Some(Situacao::Autorizada));
+    let enviados = c.falso.servicos().len();
+
+    let i = chave_nfe(&c, "venda-42").unwrap();
+    assert_eq!(i.anterior().unwrap().chave.as_deref(), Some(e.chave.as_str()));
+    let erro = i.valer_durante(emitir(&c.ctx(), pedido(), true)).await.unwrap_err();
+    assert!(
+        matches!(&erro, Erro::Conflito(m) if m.contains(&e.chave) && m.contains("autorizada")),
+        "{erro:?}"
+    );
+    assert_eq!(c.falso.servicos().len(), enviados, "nada foi a SEFAZ");
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
+    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2, "um numero so'");
+}
+
+/// Sem resposta da SEFAZ a nota fica pendente: a repeticao com a chave manda retomar, nunca emite outra.
+#[tokio::test]
+async fn nfe_pendente_repetida_manda_retomar() {
+    let c = Cenario::novo("idem-nfe-pend", vec![(AUT, tempo()), (CON, tempo())]);
+    let i = chave_nfe(&c, "venda-43").unwrap();
+    let e = i.valer_durante(emitir(&c.ctx(), pedido(), true)).await.unwrap();
+    drop(i);
+    assert_eq!(e.situacao, Some(Situacao::Pendente));
+    let i = chave_nfe(&c, "venda-43").unwrap();
+    let erro = i.valer_durante(emitir(&c.ctx(), pedido(), true)).await.unwrap_err();
+    assert!(
+        matches!(&erro, Erro::Conflito(m) if m.contains(&e.chave) && m.contains("retome")),
+        "{erro:?}"
+    );
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
+}
+
+/// A rejeitada sai da pasta: a repeticao com a chave emite de novo (nao ha nota a proteger) e regrava a chave.
+#[tokio::test]
+async fn nfe_rejeitada_repetida_emite_de_novo() {
+    let c = Cenario::novo(
+        "idem-nfe-rej",
+        vec![(AUT, envio("225", "Rejeicao: Falha no Schema XML do lote de NFe", ""))],
+    );
+    let i = chave_nfe(&c, "venda-44").unwrap();
+    let e = i.valer_durante(emitir(&c.ctx(), pedido(), true)).await.unwrap();
+    drop(i);
+    assert_eq!(e.situacao, None);
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    let i = chave_nfe(&c, "venda-44").unwrap();
+    let e2 = i.valer_durante(emitir(&c.ctx(), pedido(), true)).await.unwrap();
+    drop(i);
+    assert_eq!(e2.situacao, Some(Situacao::Autorizada));
+    assert_eq!(e2.numero, 1);
+    let i = chave_nfe(&c, "venda-44").unwrap();
+    assert_eq!(i.anterior().unwrap().chave.as_deref(), Some(e2.chave.as_str()));
+}
+
+/// Sem chave, nada muda: dois pedidos iguais sao duas notas (o comportamento de sempre).
+#[tokio::test]
+async fn nfe_sem_chave_continua_como_antes() {
+    let c = Cenario::novo(
+        "idem-nfe-sem",
+        vec![
+            (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+            (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+        ],
+    );
+    emitir(&c.ctx(), pedido(), true).await.unwrap();
+    emitir(&c.ctx(), pedido(), true).await.unwrap();
+    assert_eq!(c.notas.proximo_numero("1").unwrap(), 3);
+}

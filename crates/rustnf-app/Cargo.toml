@@ -25,6 +25,8 @@ toml = "1"
 zeroize = "1"
 # busca do CEP (so' quando pedida); a mesma versao e as mesmas opcoes que a biblioteca ja usa
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+# o nome do arquivo da chave de idempotencia e o resumo do pedido; a mesma crate que a biblioteca ja usa
+sha2 = "0.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
