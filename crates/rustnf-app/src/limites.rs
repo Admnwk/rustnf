@@ -82,6 +82,16 @@ pub fn hoje() -> String {
     dia_em_brasilia(Utc::now())
 }
 
+/// A nota de `emissao` (data e hora com fuso) saiu no dia `dia` de Brasilia? O dia e' o de Brasilia, como o de
+/// [`hoje`]: a nota das 23h30 de Manaus (-04:00) e' do dia seguinte em Brasilia (antes contava pelo texto, no dia do
+/// fuso dela). Emissao sem hora legivel conta pelo prefixo `AAAA-MM-DD`.
+fn no_dia(emissao: &str, dia: &str) -> bool {
+    DateTime::parse_from_rfc3339(emissao.trim()).map_or_else(
+        |_| emissao.starts_with(dia),
+        |d| dia_em_brasilia(d.with_timezone(&Utc)) == dia,
+    )
+}
+
 fn dia_em_brasilia(agora: DateTime<Utc>) -> String {
     agora
         .with_timezone(&rustnf::nfse::base::brasilia())
@@ -161,7 +171,7 @@ fn recusa(mensagem: String) -> Erro {
 pub fn consumo_do_dia(raiz: &Path, dia: &str) -> Result<Consumo, Erro> {
     let mut c = Consumo::default();
     for r in Notas::abrir(raiz)?.listar()? {
-        if r.emissao.starts_with(dia) {
+        if no_dia(&r.emissao, dia) {
             c.notas += 1;
             c.centavos += centavos(&r.valor_servico).ok_or_else(|| ilegivel(&r.chave))?;
         }
@@ -175,7 +185,7 @@ pub fn consumo_do_dia(raiz: &Path, dia: &str) -> Result<Consumo, Erro> {
                     | SituacaoNfe::Pendente
                     | SituacaoNfe::Epec
             );
-            if conta && r.emissao.starts_with(dia) {
+            if conta && no_dia(&r.emissao, dia) {
                 c.notas += 1;
                 c.centavos += centavos(&r.valor).ok_or_else(|| ilegivel(&r.chave))?;
             }
@@ -376,6 +386,15 @@ mod testes {
             tomador_documento: String::new(),
             tomador_nome: String::new(),
         }
+    }
+
+    /// P3 (varredura de 15/12): o dia da nota e' o de Brasilia, como o de `hoje()`.
+    #[test]
+    fn o_dia_da_nota_e_o_de_brasilia() {
+        assert!(no_dia("2026-12-15T23:30:00-04:00", "2026-12-16"));
+        assert!(!no_dia("2026-12-15T23:30:00-04:00", "2026-12-15"));
+        assert!(no_dia("2026-12-15T23:30:00-03:00", "2026-12-15"));
+        assert!(no_dia("2026-12-15", "2026-12-15"));
     }
 
     #[test]

@@ -117,13 +117,14 @@ pub fn cofre_do_ambiente() -> Box<dyn Cofre> {
     cofre_conforme(std::env::var(VARIAVEL_COFRE).ok().as_deref())
 }
 
-/// O cofre para o valor de `RUSTNF_COFRE`: `desligado` recusa tudo; qualquer outro valor (ou nenhum) usa o do
-/// sistema.
+/// O cofre para o valor de `RUSTNF_COFRE`: sem a variavel (ou vazia, ou `sistema`), o do sistema; `desligado` recusa
+/// tudo. Outro valor tambem desliga: quem pos a variavel quis mudar o cofre, e um erro de digitacao (`desligad`) nao
+/// pode cair calado no cofre do sistema (antes caia).
 #[must_use]
 pub fn cofre_conforme(valor: Option<&str>) -> Box<dyn Cofre> {
-    match valor {
-        Some("desligado") => Box::new(CofreDesligado),
-        _ => Box::new(CofreDoSistema),
+    match valor.map(str::trim) {
+        None | Some("" | "sistema") => Box::new(CofreDoSistema),
+        Some(_) => Box::new(CofreDesligado),
     }
 }
 
@@ -284,6 +285,9 @@ mod testes {
             Err(ErroCofre::Desligado)
         );
         assert_eq!(c.apagar("x"), Err(ErroCofre::Desligado));
+        // P3 (varredura de 15/12): o valor desconhecido (erro de digitacao) tambem desliga
+        let c = cofre_conforme(Some("desligad"));
+        assert_eq!(c.ler("x").map(|_| ()), Err(ErroCofre::Desligado));
     }
 
     #[test]

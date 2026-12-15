@@ -535,8 +535,11 @@ impl NotasNfe {
             Ok(())
         })?;
         if nfe_proc.is_some() && situacao != Situacao::Epec {
-            // o nfeProc contem a NF-e: a copia assinada de antes nao faz mais falta
-            let _ = std::fs::remove_file(self.caminho_da_assinada(&atual)?);
+            // o nfeProc contem a NF-e: a copia assinada de antes nao faz mais falta. A nota ja esta concluida: sem o
+            // caminho, a copia fica (a reindexacao a acha), e o concluir nao vira erro depois de gravado
+            if let Ok(assinada) = self.caminho_da_assinada(&atual) {
+                let _ = std::fs::remove_file(assinada);
+            }
         }
         Ok(())
     }

@@ -265,7 +265,7 @@ impl Armazem {
             decidido_em: None,
             erro: None,
         };
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         self.gravar(&a)?;
         Ok(a)
     }
@@ -280,7 +280,7 @@ impl Armazem {
         if a.estado != Estado::Aguardando {
             return Ok((a, false));
         }
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut a2 = self.ler_arquivo(id)?;
         let acabou = self.vencer(&mut a2, agora)?;
         a = a2;
@@ -364,7 +364,7 @@ impl Armazem {
         pode_repetir: bool,
         agora: DateTime<Utc>,
     ) -> Result<Reserva, Erro> {
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut a = self.ler_arquivo(id)?;
         if self.vencer(&mut a, agora)? {
             return Err(recusa(
@@ -431,7 +431,7 @@ impl Armazem {
         resultado: Value,
         documento: Option<String>,
     ) -> Result<Aguardando, Erro> {
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut a = self.ler_arquivo(id)?;
         match a.estado {
             Estado::Executando | Estado::Falhou => {}
@@ -454,7 +454,7 @@ impl Armazem {
     ///
     /// [`Erro::Entrada`] se o pedido nao esta `executando`; [`Erro::Interno`] se nao der para gravar.
     pub fn fixar_argumentos(&self, id: &str, argumentos: &Value) -> Result<Aguardando, Erro> {
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut a = self.ler_arquivo(id)?;
         if a.estado != Estado::Executando {
             return Err(recusa("este pedido não está sendo confirmado"));
@@ -472,7 +472,7 @@ impl Armazem {
     ///
     /// [`Erro::Interno`] se nao der para gravar.
     pub fn falhar(&self, id: &str, erro: &str) -> Result<Aguardando, Erro> {
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut a = self.ler_arquivo(id)?;
         if a.estado != Estado::Executando {
             return Ok(a);
@@ -495,7 +495,7 @@ impl Armazem {
         quem: &str,
         agora: DateTime<Utc>,
     ) -> Result<Aguardando, Erro> {
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut a = self.ler_arquivo(id)?;
         if self.vencer(&mut a, agora)? {
             return Err(recusa("este pedido já expirou"));
@@ -530,7 +530,7 @@ impl Armazem {
         let (todos, _, ilegiveis) = self.varrer(agora)?;
         let corte = agora - Duration::days(i64::from(dias));
         let mut apagados = 0;
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         // o ilegivel sai da lista para `aguardando/ilegiveis/` (guardado, nao apagado): a lista volta a funcionar
         if !ilegiveis.is_empty() {
             let lado = self.pasta().join("ilegiveis");

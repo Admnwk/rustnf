@@ -228,7 +228,7 @@ impl Trilha {
         let mut texto = serde_json::to_string(linha).map_err(|_| Erro::Interno)?;
         texto.push('\n');
         std::fs::create_dir_all(self.pasta()).map_err(|_| Erro::Interno)?;
-        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut arquivo = std::fs::OpenOptions::new()
             .create(true)
             .append(true)

@@ -258,10 +258,11 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
             Some(Value::Number(n)) => n.to_string(),
             _ => "1".to_string(),
         };
-        let n = f
-            .notas
-            .and_then(|n| n.proximo_numero(&serie).ok())
-            .unwrap_or(1);
+        // sem pasta, 1; com a pasta ilegivel, o erro (antes a previa mostrava 1, calada)
+        let n = match f.notas {
+            Some(n) => n.proximo_numero(&serie)?,
+            None => 1,
+        };
         pedido["numero"] = json!(n);
     }
     let mut dps: Dps = serde_json::from_value(pedido)?;

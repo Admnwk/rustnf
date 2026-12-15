@@ -345,9 +345,15 @@ async fn confirmar_reservado<M: Motor>(
         match fixar_numero_da_dps(m, z, id, a.argumentos.clone(), repetida) {
             Ok(fixado) => fixado,
             Err(e) => {
-                // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero)
-                let _ = z.falhar(id, &e.mensagem());
-                return Err(e);
+                // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero); se nem isso
+                // grava, a pessoa sabe que o pedido ficou preso (antes o erro de `falhar` sumia calado)
+                return Err(match z.falhar(id, &e.mensagem()) {
+                    Ok(_) => e,
+                    Err(f) => e.com_mais(&format!(
+                        "e o pedido {id} ficou em execucao sem registro da falha ({})",
+                        f.mensagem()
+                    )),
+                });
             }
         }
     } else {

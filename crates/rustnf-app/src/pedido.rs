@@ -88,8 +88,10 @@ impl Enviado {
         if self.tomador != documento(&nfse.tomador_documento) {
             saida.push("tomador");
         }
-        if centavos(&self.valor) != centavos(&nfse.valor_servico) {
-            saida.push("valor do servico");
+        // valor ilegivel de qualquer lado e' diferenca (antes dois ilegiveis davam `None == None`, "iguais")
+        match (centavos(&self.valor), centavos(&nfse.valor_servico)) {
+            (Some(a), Some(b)) if a == b => {}
+            _ => saida.push("valor do servico"),
         }
         if self.servico != so_digitos(&nfse.ctribnac) {
             saida.push("codigo do servico");
