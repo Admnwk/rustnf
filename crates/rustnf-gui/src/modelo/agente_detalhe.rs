@@ -256,6 +256,7 @@ fn limites(previa: &Value) -> Option<Bloco> {
         ("ja_saiu_hoje", "Já saiu hoje"),
         ("notas_hoje", "Notas de hoje"),
         ("depois_desta_nota", "Depois desta nota"),
+        ("aviso", "Aviso"),
     ] {
         let t = como_texto(&l[chave]);
         if !t.is_empty() {

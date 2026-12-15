@@ -44,6 +44,19 @@ class MascarasTest {
     }
 
     @Test
+    fun valorColadoComMilharNaoPerdeDigitos() {
+        assertEquals("1234,56", Mascaras.limparValor("1.234,56"))
+        assertEquals("1234,56", Mascaras.limparValor("R$ 1.234,56"))
+        assertEquals("1234567,89", Mascaras.limparValor("1.234.567,89"))
+        assertEquals("1234", Mascaras.limparValor("1.234"))
+        assertEquals("1234567", Mascaras.limparValor("1.234.567"))
+        // o valor guardado pelo motor (ponto decimal, sem milhar) continua o mesmo
+        assertEquals("1234,50", Mascaras.limparValor("1234.50"))
+        assertEquals("1234,5", Mascaras.limparValor("1.234.5"))
+        assertEquals("0,50", Mascaras.limparValor("0.500"))
+    }
+
+    @Test
     fun valorMostraOMilharEOCompletoMostraOsCentavos() {
         assertEquals("", Mascaras.valor(""))
         assertEquals("150", Mascaras.valor("150"))

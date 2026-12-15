@@ -378,3 +378,27 @@ fn sem_ie_na_configuracao_liga_o_cliente_da_svrs() {
     c.nfe.ie = String::new();
     assert!(super::config_sefaz(&c).unwrap().sem_ie);
 }
+
+/// A1 vencido nao assina: a emissao recusa antes de montar, sem gravar a pendente nem gastar o numero (antes a nota ia
+/// assinada a SEFAZ, que a recusava, e a pendente ficava na pasta).
+#[tokio::test]
+async fn certificado_vencido_recusa_antes_de_gravar_a_pendente() {
+    use chrono::TimeZone;
+    let c = Cenario::novo("nfe-a1-vencido", vec![]);
+    let pfx = rustnf::assinatura::cert_a1::gerar_teste(
+        "11222333000181",
+        "LOJA DE TESTE",
+        "teste",
+        30,
+        true,
+        false,
+        chrono::Utc.with_ymd_and_hms(2025, 1, 1, 0, 0, 0).unwrap(),
+    )
+    .unwrap();
+    let vencido = rustnf::assinatura::cert_a1::carregar(&pfx, "teste").unwrap();
+    let ctx = Contexto::novo(&c.cliente, &vencido, &c.config, Some(&c.notas)).com_agora(agora());
+    let erro = emitir(&ctx, pedido(), true).await.unwrap_err();
+    assert!(erro.to_string().contains("vencido"), "{erro}");
+    assert!(c.falso.servicos().is_empty());
+    assert!(c.notas.listar().unwrap().is_empty());
+}

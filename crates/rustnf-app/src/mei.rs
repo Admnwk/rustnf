@@ -49,12 +49,13 @@ pub fn teto(ano: i32) -> Teto {
 }
 
 /// O teto do ano, ou o proporcional se a atividade comecou nele (`inicio` = mes de 1 a 12): o mensal vezes os meses
-/// do inicio ate dezembro, contando o mes do inicio inteiro.
+/// do inicio ate dezembro, contando o mes do inicio inteiro. Nunca acima do anual: com o mensal arredondado (R$ 9.166,67
+/// em 2027), 12 meses dariam R$ 110.000,04, 4 centavos acima do teto da lei.
 #[must_use]
 pub fn teto_do_ano(ano: i32, inicio: Option<u32>) -> i64 {
     let t = teto(ano);
     match inicio {
-        Some(m @ 1..=12) => t.mensal * i64::from(13 - m),
+        Some(m @ 1..=12) => (t.mensal * i64::from(13 - m)).min(t.anual),
         _ => t.anual,
     }
 }
@@ -98,6 +99,8 @@ pub struct Faturamento {
     pub notas: usize,
     /// Quantas entraram pela data de emissao porque a competencia nao pode ser lida do XML.
     pub por_emissao: usize,
+    /// Quantas notas do ano ficaram FORA da soma porque o valor no indice nao se le (a soma esta abaixo do real).
+    pub ilegiveis: usize,
 }
 
 /// `1234.5` -> 123450, para comparar valores escritos de jeitos diferentes (`10`, `10.0`, `10.00`). Valor que nao se
@@ -145,7 +148,13 @@ impl Notas {
             else {
                 continue;
             };
-            let v = centavos_do_texto(&r.valor_servico);
+            let Some(v) =
+                crate::pedido::centavos(&r.valor_servico).and_then(|c| i64::try_from(c).ok())
+            else {
+                // antes entrava como zero, calado: o faturamento saia menor que o real
+                f.ilegiveis += 1;
+                continue;
+            };
             f.total = f.total.saturating_add(v);
             f.por_mes[m - 1] = f.por_mes[m - 1].saturating_add(v);
             f.notas += 1;
@@ -182,6 +191,8 @@ mod testes {
         // abriu em outubro: outubro, novembro e dezembro
         assert_eq!(teto_do_ano(2026, Some(10)), 675_000 * 3);
         assert_eq!(teto_do_ano(2027, Some(12)), 916_667);
+        // 2027 de janeiro: o mensal arredondado vezes 12 passaria 4 centavos do anual; fica o anual
+        assert_eq!(teto_do_ano(2027, Some(1)), 11_000_000);
         // sem inicio no ano, ou mes invalido: o anual
         assert_eq!(teto_do_ano(2026, None), 8_100_000);
         assert_eq!(teto_do_ano(2026, Some(13)), 8_100_000);

@@ -530,15 +530,60 @@ async fn falha_de_rede_vira_502_e_nao_encontrada_404() {
 
 #[tokio::test]
 async fn tempo_limite_vira_504() {
-    let falso = Falso::default().com_atraso(Duration::from_millis(400));
+    // o envio cai na rede: o cliente consulta a DPS em seguida (uma 2a chamada), o que so' acontece se a emissao seguiu
+    let falso = Falso::novo(vec![(
+        "POST",
+        "/nfse".into(),
+        Resp::F(rustnf::nfse::sefin::FalhaRede::Rede("caiu".into())),
+    )])
+    .com_atraso(Duration::from_millis(400));
     let config = Config {
         tempo_limite: Duration::from_millis(50),
         ..Config::default()
     };
+    let espia = falso.clone();
     let app = app_emissao_com(falso, config);
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert_eq!(st, StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(json_do_corpo(&corpo)["erro"]["codigo"], "tempo_esgotado");
+    // a resposta saiu, mas a emissao NAO foi cortada no meio: ela segue ate' o fim (aqui, o envio cai e o cliente vai
+    // consultar a DPS). Antes, o tempo limite derrubava a emissao com a nota pendente e o numero gasto.
+    let antes = espia.chamadas().len();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(
+        espia.chamadas().len() > antes,
+        "a emissao parou no tempo limite: {:?}",
+        espia.chamadas()
+    );
+}
+
+/// O pedido que estourou o tempo limite ESPERANDO a vez na fila (atras de uma emissao lenta) recebe o 504 e nunca chega a
+/// Sefin depois: quem repete o pedido nao emite duas notas.
+#[tokio::test]
+async fn quem_estoura_o_tempo_na_fila_nao_emite_depois() {
+    let falso = Falso::default().com_atraso(Duration::from_millis(600));
+    let espia = falso.clone();
+    let config = Config {
+        tempo_limite: Duration::from_millis(300),
+        ..Config::default()
+    };
+    let app = app_emissao_com(falso, config);
+    let (a, b) = tokio::join!(
+        enviar(&app, post_json_token("/emitir", &dps_valida())),
+        async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            enviar(&app, post_json_token("/emitir", &dps_valida())).await
+        }
+    );
+    assert_eq!(a.0, StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(b.0, StatusCode::GATEWAY_TIMEOUT);
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    let envios = espia
+        .chamadas()
+        .iter()
+        .filter(|(m, u)| m == "POST" && u.contains("/nfse"))
+        .count();
+    assert_eq!(envios, 1, "{:?}", espia.chamadas());
 }
 
 #[tokio::test]

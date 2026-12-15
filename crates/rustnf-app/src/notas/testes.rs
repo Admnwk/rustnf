@@ -60,10 +60,19 @@ fn guardar_listar_e_ler() {
         notas.ler_xml(&chave(44)).unwrap_err(),
         ErroNotas::NaoEncontrada
     );
-    // nada de temporario nem de trava sobrando
+    // a trava (arquivo `.trava` travado pelo sistema) fica na pasta, mas solta
+    assert!(super::trava::abrir(&notas.pasta().join(".trava"))
+        .unwrap()
+        .try_lock()
+        .is_ok());
+    // nada de temporario sobrando
     assert_eq!(
         nomes(notas.pasta()),
-        vec!["2026".to_string(), "indice.json".to_string()]
+        vec![
+            ".trava".to_string(),
+            "2026".to_string(),
+            "indice.json".to_string()
+        ]
     );
 }
 
@@ -246,7 +255,15 @@ fn falha_de_gravacao_nao_deixa_temporario_nem_trava() {
         nomes(destino.parent().unwrap()),
         vec![format!("{}.xml", chave(42))]
     );
-    assert_eq!(nomes(notas.pasta()), vec!["2026".to_string()]);
+    // a trava (arquivo `.trava` travado pelo sistema) fica na pasta, mas solta
+    assert!(super::trava::abrir(&notas.pasta().join(".trava"))
+        .unwrap()
+        .try_lock()
+        .is_ok());
+    assert_eq!(
+        nomes(notas.pasta()),
+        vec![".trava".to_string(), "2026".to_string()]
+    );
     assert!(notas.listar().unwrap().is_empty());
 }
 #[test]
@@ -486,4 +503,87 @@ fn reserva_de_numero_de_dps_nunca_repete_e_nao_deixa_buraco() {
     notas.confirmar_numero("1", r.numero).unwrap();
     drop(r);
     assert_eq!(notas.reservar_numero("1").unwrap().numero, 2);
+}
+
+/// O pedido que ja' traz o numero (a janela congela a DPS antes de enviar) reserva esse numero: outra emissao com o
+/// mesmo numero ao mesmo tempo, aqui ou em outro processo, e' recusada antes de sair.
+#[test]
+fn numero_dado_em_uso_por_outra_emissao_e_recusado() {
+    let p = PastaTemporaria::nova("numero-dado");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    let r = notas.reservar_numero("1").unwrap();
+    assert_eq!(r.numero, 1);
+    assert_eq!(
+        notas.reservar_este("1", 1).unwrap_err(),
+        ErroNotas::NumeroEmUso
+    );
+    // outro numero da mesma serie e o mesmo numero de outra serie seguem livres
+    assert!(notas.reservar_este("1", 2).is_ok());
+    assert!(notas.reservar_este("2", 1).is_ok());
+    drop(r);
+    assert!(notas.reservar_este("1", 1).is_ok());
+    assert_eq!(
+        notas.reservar_este("1", 0).unwrap_err(),
+        ErroNotas::NumeroInvalido
+    );
+}
+
+/// A reserva que passa adiante (`valer_durante`): dentro do trabalho, o `reservar_este` do mesmo numero e' de quem
+/// chamou; fora dele (outra tarefa, outro numero, outra serie) a reserva continua barrando. Antes a reserva era solta e
+/// pedida de novo, e outra emissao podia pegar o numero no meio.
+#[tokio::test]
+async fn reserva_passada_adiante_vale_so_dentro_do_trabalho() {
+    let p = PastaTemporaria::nova("numero-adiante");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    let r = notas.reservar_numero("1").unwrap();
+    let dentro = r
+        .valer_durante(async {
+            (
+                notas.reservar_este("1", r.numero).map(|x| x.numero),
+                notas.reservar_este("1", r.numero + 1).is_ok(),
+                notas.reservar_este("2", r.numero).is_ok(),
+            )
+        })
+        .await;
+    assert_eq!(dentro, (Ok(r.numero), true, true));
+    // fora do trabalho, a reserva segue de quem a tem
+    assert_eq!(
+        notas.reservar_este("1", r.numero).unwrap_err(),
+        ErroNotas::NumeroEmUso
+    );
+    // e o que se pegou la' dentro nao soltou a reserva de quem chamou
+    assert!(matches!(
+        notas.reservar_numero("1").map(|x| x.numero),
+        Ok(n) if n != r.numero
+    ));
+}
+
+/// Corrida: reservar, confirmar e soltar em laco, 8 fios na mesma pasta. A escolha do numero e a confirmacao vao sob a
+/// mesma trava: quem chega depois da confirmacao de outro nunca pega o numero ja' confirmado.
+#[test]
+fn reservar_e_confirmar_em_laco_nunca_repetem_numero() {
+    let p = PastaTemporaria::nova("numero-laco");
+    let barreira = std::sync::Barrier::new(8);
+    let usados: Vec<u64> = std::thread::scope(|s| {
+        let fios: Vec<_> = (0..8)
+            .map(|_| {
+                s.spawn(|| {
+                    let notas = Notas::abrir(p.caminho()).unwrap();
+                    barreira.wait();
+                    (0..15)
+                        .map(|_| {
+                            let r = notas.reservar_numero("1").unwrap();
+                            notas.confirmar_numero("1", r.numero).unwrap();
+                            r.numero
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        fios.into_iter().flat_map(|f| f.join().unwrap()).collect()
+    });
+    let mut unicos = usados.clone();
+    unicos.sort_unstable();
+    unicos.dedup();
+    assert_eq!(unicos.len(), usados.len(), "numero repetido: {usados:?}");
 }

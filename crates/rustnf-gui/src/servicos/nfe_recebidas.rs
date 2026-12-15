@@ -141,11 +141,20 @@ impl Servicos {
     }
 }
 
-fn chaves(notas: Option<&rustnf_app::notas::nfe::NotasNfe>) -> BTreeSet<String> {
+/// As chaves da lista; `None` se a lista nao abre (sem ela nao se sabe quais sao novas).
+fn chaves(notas: Option<&rustnf_app::notas::nfe::NotasNfe>) -> Option<BTreeSet<String>> {
     notas
         .and_then(|n| app::listar(n, &FiltroRecebidas::default()).ok())
         .map(|v| v.into_iter().map(|r| r.chave).collect())
-        .unwrap_or_default()
+}
+
+/// Quantas chaves a lista ganhou. Lista que nao abriu antes ou depois: zero (antes, a lista vazia por falha de leitura
+/// fazia todas as notas da pasta contarem como novas).
+fn quantas_novas(antes: Option<BTreeSet<String>>, depois: Option<BTreeSet<String>>) -> usize {
+    match (antes, depois) {
+        (Some(a), Some(d)) => d.difference(&a).count(),
+        _ => 0,
+    }
 }
 
 /// "Buscar notas novas": a distribuicao de DF-e do Ambiente Nacional, do ultimo NSU ate o fim da fila. A biblioteca decide
@@ -161,7 +170,7 @@ pub async fn buscar_notas(
     };
     let antes = chaves(s.notas.as_ref());
     let r = app::sincronizar(&s.contexto(), None).await;
-    let novas = chaves(s.notas.as_ref()).difference(&antes).count();
+    let novas = quantas_novas(antes, chaves(s.notas.as_ref()));
     DesfechoBusca::da_busca(r, novas)
 }
 
@@ -205,4 +214,19 @@ pub async fn responder_nota(
         .await,
         resposta.tipo(),
     )
+}
+
+#[cfg(test)]
+mod testes_novas {
+    use super::*;
+
+    /// A lista que nao abriu nao vira "todas novas": sem saber, zero.
+    #[test]
+    fn lista_que_nao_abriu_nao_conta_novas() {
+        let um: BTreeSet<String> = ["A".to_string()].into();
+        let dois: BTreeSet<String> = ["A".to_string(), "B".to_string()].into();
+        assert_eq!(quantas_novas(Some(um.clone()), Some(dois.clone())), 1);
+        assert_eq!(quantas_novas(None, Some(dois)), 0);
+        assert_eq!(quantas_novas(Some(um), None), 0);
+    }
 }

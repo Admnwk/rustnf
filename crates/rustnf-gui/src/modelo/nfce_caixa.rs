@@ -236,7 +236,12 @@ impl Cupom {
             .collect();
         let mut partes: Vec<i64> = produtos
             .iter()
-            .map(|p| t.desconto * p / t.produtos)
+            // em i128: desconto x produto passa do i64 com valores grandes (o release confere estouro e cairia); a
+            // parte e' no maximo o produto, entao volta ao i64 sem perda
+            .map(|p| {
+                i64::try_from(i128::from(t.desconto) * i128::from(*p) / i128::from(t.produtos))
+                    .unwrap_or(*p)
+            })
             .collect();
         let mut resto = t.desconto - partes.iter().sum::<i64>();
         for (parte, produto) in partes.iter_mut().zip(&produtos) {

@@ -136,6 +136,8 @@ impl NovaNfe {
             self.rejeicao = None;
         }
         cx.notify();
+        // o pedido sai com o dia de AGORA (parcela vencida, ano do DIFAL), nao o de quando a janela abriu
+        self.hoje();
         let pedido_json = match acao {
             Acao::Enviar | Acao::Epec => match pedido(&self.dados, &self.ctx) {
                 Ok(mut p) => {
@@ -144,9 +146,25 @@ impl NovaNfe {
                     }
                     Some(p)
                 }
-                Err(_) => {
-                    self.fase = anterior;
-                    cx.notify();
+                // o clique nao fica mudo: as pendencias aparecem como numa recusa local (nada saiu da maquina)
+                Err(pendencias) => {
+                    let pendencias = if pendencias.is_empty() {
+                        vec![crate::modelo::nfe_nova::PendenciaNfe {
+                            passo: PassoNfe::Conferir,
+                            item: None,
+                            mensagem:
+                                "Faltam dados da nota (destino da operacao ou consumidor final)."
+                                    .into(),
+                            como_resolver: "Volte aos passos e preencha o que falta.".into(),
+                        }]
+                    } else {
+                        pendencias
+                    };
+                    self.terminou(
+                        Feito::Desfecho(DesfechoNfeEmissao::Recusada { pendencias }),
+                        anterior,
+                        cx,
+                    );
                     return;
                 }
             },

@@ -433,7 +433,11 @@ pub(super) async fn executar(
             }
             Err(_) => (rustnf_app::trilha::Desfecho::Erro, Some("erro")),
         };
-        let _ = estado.registrar(&l.desfecho(chrono::Utc::now(), d, c));
+        rustnf_app::trilha::avisar_se_nao_gravou(estado.registrar(&l.desfecho(
+            chrono::Utc::now(),
+            d,
+            c,
+        )));
     }
     r.unwrap_or_else(|e| falha(&e))
 }

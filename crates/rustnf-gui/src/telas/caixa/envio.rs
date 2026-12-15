@@ -35,7 +35,15 @@ impl TelaCaixa {
         }
         let pedido = match self.cupom.pedido(&self.contexto) {
             Ok(p) => p,
-            Err(_) => return,
+            // o clique nao fica mudo: a primeira pendencia vai para a linha de erro do caixa
+            Err(pendencias) => {
+                self.erro = Some(pendencias.first().map_or_else(
+                    || "Faltam dados no cupom: confira os itens e o pagamento.".to_string(),
+                    |p| format!("{} {}", p.mensagem, p.como_resolver),
+                ));
+                cx.notify();
+                return;
+            }
         };
         self.fase = Fase::Enviando(Etapa::Certificado);
         self.erro = None;

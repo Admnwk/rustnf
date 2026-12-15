@@ -91,6 +91,17 @@ pub fn completar_pedido(
         raiz.insert("numero".into(), json!(n));
     }
     let n = numero_do_pedido(raiz);
+    // a fatura sem numero leva o da nota (nFat = nNF): quem monta o pedido antes de a pasta numerar (a janela) so'
+    // adivinhava o proximo, e com outra emissao na mesma pasta a fatura saia com o numero de outra nota
+    if let Some(fat) = raiz
+        .get_mut("cobr")
+        .and_then(|c| c.get_mut("fat"))
+        .and_then(Value::as_object_mut)
+    {
+        if n > 0 && ausente(fat, "n_fat") {
+            fat.insert("n_fat".into(), json!(n.to_string()));
+        }
+    }
     if ausente(raiz, "codigo") {
         raiz.insert("codigo".into(), json!(chave_dfe::gerar_codigo(n)));
     }

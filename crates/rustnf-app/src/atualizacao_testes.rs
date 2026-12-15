@@ -93,6 +93,28 @@ async fn o_evento_do_cancelamento_fica_guardado_mesmo_na_que_ja_era_cancelada() 
     assert!(notas.eventos_guardados(de(3)).is_empty());
 }
 
+/// O XML do cancelamento que nao grava nao some calado: com a situacao ja' igual, a nota vai para as falhas do relatorio
+/// (e a proxima atualizacao tenta de novo).
+#[tokio::test]
+async fn o_evento_do_cancelamento_que_nao_grava_vai_para_as_falhas() {
+    let (_p, notas) = pasta_com(
+        "atualizacao-evento-falha",
+        &[registro(2, Situacao::Cancelada, "Cancelada antes")],
+    );
+    // no lugar do arquivo do evento, uma pasta: a gravacao atomica nao consegue trocar
+    let nota = notas.caminho_do_xml_guardado(&chave(2)).unwrap();
+    std::fs::create_dir(nota.with_file_name(format!("{}-101101-1.xml", chave(2)))).unwrap();
+    let falso = Falso::novo().com_evento(2, "101101", 1);
+    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    assert_eq!(r.iguais, 0);
+    assert_eq!(r.falhas.len(), 1, "{:?}", r.falhas);
+    assert!(
+        r.falhas[0].motivo.contains("XML do evento"),
+        "{}",
+        r.falhas[0].motivo
+    );
+}
+
 #[tokio::test]
 async fn para_de_consultar_no_primeiro_evento_que_decide() {
     let (_p, notas) = pasta_com(

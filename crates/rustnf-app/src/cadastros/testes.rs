@@ -494,7 +494,7 @@ fn a_trava_da_pasta_protege_a_gravacao() {
     let pasta = PastaTemporaria::nova("cad-trava");
     let c = abrir(&pasta).clientes();
     // uma trava recente de outro processo faz a gravacao esperar e, passado o tempo, recusar sem gravar
-    std::fs::write(pasta.caminho().join(".trava"), "").unwrap();
+    let _outro = crate::notas::trava::segurar(pasta.caminho());
     let e = c
         .gravar(cliente("a", "52998224725", "A"), Modo::Criar)
         .unwrap_err();

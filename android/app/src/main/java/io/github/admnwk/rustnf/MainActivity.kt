@@ -387,6 +387,13 @@ private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(frase, style = MaterialTheme.typography.bodyMedium)
+            if (l.ilegiveis > 0u) {
+                Text(
+                    stringResource(R.string.mei_ilegiveis, l.ilegiveis.toInt()),
+                    color = cores.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             Text(
                 buildString {
                     append(stringResource(R.string.mei_so_deste_aparelho))
@@ -568,6 +575,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     }
 
     val falhaGenerica = stringResource(R.string.falha_generica)
+    val senhaNaoGuardada = stringResource(R.string.certificado_senha_nao_guardada)
     val guardeAntes = stringResource(R.string.certificado_guarde_antes)
     LaunchedResumo(motor, senhas) { resumo = it }
 
@@ -627,7 +635,10 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
                 r.onSuccess {
                     resumo = it
                     arquivo = null
-                    if (guardar) senhas.guardar(senha) else senhas.apagar()
+                    // o Keystore que falha (aparelho sem trava de tela, chave invalidada) nao derruba o app: o certificado
+                    // ja' esta importado, so' a senha fica sem guardar
+                    runCatching { if (guardar) senhas.guardar(senha) else senhas.apagar() }
+                        .onFailure { falhaTexto = senhaNaoGuardada }
                     senha = ""
                 }.onFailure { falhaTexto = mensagem(it, falhaGenerica) }
                 ocupado = false
@@ -1195,8 +1206,10 @@ private fun TelaNotas(
 private fun PacoteParaOContador(motor: Motor) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
-    // comeca no mes passado: o contador pede o mes que fechou
-    var mes by remember { mutableStateOf(java.time.YearMonth.now().minusMonths(1)) }
+    // comeca no mes passado: o contador pede o mes que fechou. O mes e' o de Brasilia (o das notas), nao o do fuso do
+    // aparelho: perto da virada, noutro fuso, o "mes que fechou" seria outro
+    val brasilia = java.time.ZoneOffset.ofHours(-3)
+    var mes by remember { mutableStateOf(java.time.YearMonth.now(brasilia).minusMonths(1)) }
     var ocupado by remember { mutableStateOf(false) }
     var desfecho by remember { mutableStateOf<Desfecho?>(null) }
     val generico = stringResource(R.string.falha_generica)
@@ -1210,7 +1223,7 @@ private fun PacoteParaOContador(motor: Motor) {
                 }
                 Text(nomeDoMes, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 IconButton(
-                    enabled = mes < java.time.YearMonth.now(),
+                    enabled = mes < java.time.YearMonth.now(brasilia),
                     onClick = { mes = mes.plusMonths(1); desfecho = null },
                 ) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.pacote_mes_seguinte))

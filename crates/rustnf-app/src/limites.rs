@@ -163,7 +163,7 @@ pub fn consumo_do_dia(raiz: &Path, dia: &str) -> Result<Consumo, Erro> {
     for r in Notas::abrir(raiz)?.listar()? {
         if r.emissao.starts_with(dia) {
             c.notas += 1;
-            c.centavos += centavos(&r.valor_servico).unwrap_or(0);
+            c.centavos += centavos(&r.valor_servico).ok_or_else(|| ilegivel(&r.chave))?;
         }
     }
     for pasta in [NotasNfe::abrir(raiz)?, NotasNfe::abrir_nfce(raiz)?] {
@@ -177,11 +177,19 @@ pub fn consumo_do_dia(raiz: &Path, dia: &str) -> Result<Consumo, Erro> {
             );
             if conta && r.emissao.starts_with(dia) {
                 c.notas += 1;
-                c.centavos += centavos(&r.valor).unwrap_or(0);
+                c.centavos += centavos(&r.valor).ok_or_else(|| ilegivel(&r.chave))?;
             }
         }
     }
     Ok(c)
+}
+
+/// Valor de nota ilegivel no indice: o limite do dia nao pode ser conferido, e a emissao e' recusada (antes a nota
+/// contava zero e o limite cedia).
+fn ilegivel(chave: &str) -> Erro {
+    Erro::Entrada(format!(
+        "a nota {chave} tem o valor ilegivel na pasta de notas; o limite do dia nao pode ser conferido: refaca o indice da pasta"
+    ))
 }
 
 /// A reserva de uma emissao no limite do dia: vale enquanto existir e some ao sair do escopo (a nota, se saiu, ja
@@ -488,5 +496,23 @@ mod testes {
         let p = PastaTemporaria::nova("limite-sem");
         let _r = reservar(p.caminho(), &Limites::default(), 1, false, Utc::now()).unwrap();
         assert!(!p.caminho().join("limites").exists());
+    }
+
+    /// Nota com o valor ilegivel na pasta: o limite do dia nao se confere e recusa (antes contava zero e cedia).
+    #[test]
+    fn valor_ilegivel_no_indice_nao_conta_zero() {
+        let p = PastaTemporaria::nova("limite-ilegivel");
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        let chave =
+            rustnf::chave_dfe::montar_nfse(3_550_308, "11222333000181", 71, "2611", Some(1), 2)
+                .unwrap();
+        notas
+            .guardar(
+                &nota(&chave, "2026-11-30", "1.234,5x", Situacao::Autorizada),
+                "<a/>",
+            )
+            .unwrap();
+        let e = consumo_do_dia(p.caminho(), "2026-11-30").unwrap_err();
+        assert!(e.to_string().contains("ilegivel"), "{e}");
     }
 }

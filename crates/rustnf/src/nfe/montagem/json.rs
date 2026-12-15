@@ -53,12 +53,23 @@ pub(crate) fn s_num(v: &Value, k: &str, campo: &str) -> Res<Option<String>> {
     }
 }
 
-pub(crate) fn i_(v: &Value, k: &str) -> Option<i64> {
-    match v.get(k)? {
-        Value::Number(n) => n.as_i64(),
-        Value::String(s) => s.trim().parse().ok(),
-        _ => None,
+/// Inteiro do pedido: numero inteiro JSON ou texto com o inteiro. Ausente ou `null` = `None` (vale o padrao do campo);
+/// presente com outro tipo (`2.0`, `"A"`, `true`) e' recusado com o nome do campo, em vez de virar o padrao calado
+/// (`"serie": 2.0` saia na serie 0; `"orig": 1.0`, na origem nacional).
+pub(crate) fn i_(v: &Value, k: &str) -> Res<Option<i64>> {
+    let ruim = || Err(erro(format!("{k}: esperado numero inteiro"), k));
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Number(n)) => n.as_i64().map_or_else(ruim, |i| Ok(Some(i))),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) => s.trim().parse().map_or_else(|_| ruim(), |i| Ok(Some(i))),
+        Some(_) => ruim(),
     }
+}
+
+/// Como [`i_`], sem recusa: so' para olhar o pedido antes da leitura de verdade (que recusa o tipo errado).
+fn i_solto(v: &Value, k: &str) -> Option<i64> {
+    i_(v, k).ok().flatten()
 }
 
 pub(crate) fn endereco_de(v: &Value) -> Endereco {
@@ -100,8 +111,8 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             .to_uppercase();
         let vigente = s_(v, "emissao")
             .and_then(|s| data_hora(&s, "emissao", "dhEmi").ok())
-            .is_some_and(|d| tabela_sn_vigente(&d, &uf, i_(v, "tp_amb").unwrap_or(2)));
-        vigente && i_(e, "crt") == Some(1) && i_(e, "tp_regime_ibscbs").is_none()
+            .is_some_and(|d| tabela_sn_vigente(&d, &uf, i_solto(v, "tp_amb").unwrap_or(2)));
+        vigente && i_solto(e, "crt") == Some(1) && i_solto(e, "tp_regime_ibscbs").is_none()
     };
     let local_de = |k: &str| -> Res<Option<Local>> {
         let Some(l) = opt_obj(v, k) else {
@@ -123,26 +134,30 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         documento: s_(e, "documento").unwrap_or_default(),
         nome: s_(e, "nome").unwrap_or_default(),
         endereco: endereco_de(e.get("endereco").unwrap_or(&Value::Null)),
-        crt: i_(e, "crt").unwrap_or(0),
+        crt: i_(e, "crt")?.unwrap_or(0),
         ie: s_(e, "ie"),
         fantasia: s_(e, "fantasia"),
         iest: s_(e, "iest"),
         im: s_(e, "im"),
         cnae: s_(e, "cnae"),
-        tp_regime_ibscbs: i_(e, "tp_regime_ibscbs"),
+        tp_regime_ibscbs: i_(e, "tp_regime_ibscbs")?,
         isuf: s_(e, "isuf"),
     };
-    let dest = opt_obj(v, "dest").map(|d| Destinatario {
-        documento: s_(d, "documento"),
-        id_estrangeiro: s_(d, "id_estrangeiro"),
-        nome: s_(d, "nome"),
-        endereco: opt_obj(d, "endereco").map(endereco_de),
-        ind_ie_dest: i_(d, "ind_ie_dest").unwrap_or(9),
-        ie: s_(d, "ie"),
-        isuf: s_(d, "isuf"),
-        im: s_(d, "im"),
-        email: s_(d, "email"),
-    });
+    let dest = opt_obj(v, "dest")
+        .map(|d| -> Res<Destinatario> {
+            Ok(Destinatario {
+                documento: s_(d, "documento"),
+                id_estrangeiro: s_(d, "id_estrangeiro"),
+                nome: s_(d, "nome"),
+                endereco: opt_obj(d, "endereco").map(endereco_de),
+                ind_ie_dest: i_(d, "ind_ie_dest")?.unwrap_or(9),
+                ie: s_(d, "ie"),
+                isuf: s_(d, "isuf"),
+                im: s_(d, "im"),
+                email: s_(d, "email"),
+            })
+        })
+        .transpose()?;
     let mut itens = Vec::new();
     for (i, it) in v
         .get("itens")
@@ -207,8 +222,8 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                 };
                 Some(Icms {
                     codigo: s_(ic, "codigo").unwrap_or_default(),
-                    orig: i_(ic, "orig").unwrap_or(0),
-                    mod_bc: i_(ic, "mod_bc").unwrap_or(3),
+                    orig: i_(ic, "orig")?.unwrap_or(0),
+                    mod_bc: i_(ic, "mod_bc")?.unwrap_or(3),
                     vbc: n2(ic, "vbc")?,
                     p_red_bc: n2(ic, "p_red_bc")?,
                     p_icms: n2(ic, "p_icms")?,
@@ -222,7 +237,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                     v_icms_st_ret: n2(ic, "v_icms_st_ret")?,
                     p_cred_sn: n2(ic, "p_cred_sn")?,
                     v_cred_icms_sn: n2(ic, "v_cred_icms_sn")?,
-                    mod_bc_st: i_(ic, "mod_bc_st"),
+                    mod_bc_st: i_(ic, "mod_bc_st")?,
                     p_mva_st: n2(ic, "p_mva_st")?,
                     p_red_bc_st: n2(ic, "p_red_bc_st")?,
                     vbc_st: n2(ic, "vbc_st")?,
@@ -310,7 +325,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                         // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
                         // UB56-10, UB95a-20, UB100-10)
                         if o.get("tp_amb").is_none() {
-                            e.homologacao = i_(v, "tp_amb").unwrap_or(2) == 2;
+                            e.homologacao = i_solto(v, "tp_amb").unwrap_or(2) == 2;
                         }
                         if o.get("ano_ref_cabecalho").is_none() {
                             e.ano_ref_cabecalho = v
@@ -400,8 +415,13 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             ncm: s_(it, "ncm").unwrap_or_default(),
             cfop: s_(it, "cfop").unwrap_or_default(),
             unidade: s_(it, "unidade").unwrap_or_default(),
-            quantidade: n2(it, "quantidade")?.unwrap_or_default(),
-            valor_unitario: n2(it, "valor_unitario")?.unwrap_or_default(),
+            // ausente e' recusado (zero explicito passa para as regras do item): vazio nao vira 0 calado
+            quantidade: n2(it, "quantidade")?
+                .filter(|x| !x.trim().is_empty())
+                .ok_or_else(|| erro("quantidade do item: obrigatoria", "qCom"))?,
+            valor_unitario: n2(it, "valor_unitario")?
+                .filter(|x| !x.trim().is_empty())
+                .ok_or_else(|| erro("valor_unitario do item: obrigatorio", "vUnCom"))?,
             icms,
             pis: pc("pis")?,
             cofins: pc("cofins")?,
@@ -418,7 +438,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             seguro: n2(it, "seguro")?,
             desconto: n2(it, "desconto")?,
             outros: n2(it, "outros")?,
-            ind_tot: i_(it, "ind_tot").unwrap_or(1),
+            ind_tot: i_(it, "ind_tot")?.unwrap_or(1),
             ipi,
             ibscbs,
             v_tot_trib: n2(it, "v_tot_trib")?,
@@ -450,28 +470,43 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         .cloned()
         .unwrap_or_default()
     {
-        let cartao = opt_obj(&p, "cartao").map(|c| Cartao {
-            tp_integra: i_(c, "tp_integra").unwrap_or(0),
-            cnpj: s_(c, "cnpj"),
-            t_band: s_(c, "t_band"),
-            c_aut: s_(c, "c_aut"),
-        });
+        let cartao = opt_obj(&p, "cartao")
+            .map(|c| -> Res<Cartao> {
+                Ok(Cartao {
+                    tp_integra: i_(c, "tp_integra")?.unwrap_or(0),
+                    cnpj: s_(c, "cnpj"),
+                    t_band: s_(c, "t_band"),
+                    c_aut: s_(c, "c_aut"),
+                })
+            })
+            .transpose()?;
         pagamentos.push(Pagamento {
             t_pag: s_(&p, "t_pag").unwrap_or_default(),
-            valor: s_num(&p, "valor", "vPag")?.unwrap_or_default(),
-            ind_pag: i_(&p, "ind_pag"),
+            valor: s_num(&p, "valor", "vPag")?
+                .filter(|x| !x.trim().is_empty())
+                .ok_or_else(|| {
+                    erro(
+                        "valor do pagamento: obrigatorio (use 0.00 para sem pagamento)",
+                        "vPag",
+                    )
+                })?,
+            ind_pag: i_(&p, "ind_pag")?,
             x_pag: s_(&p, "x_pag"),
             cartao,
         });
     }
-    let resp_tec = opt_obj(v, "resp_tec").map(|r| RespTec {
-        cnpj: s_(r, "cnpj").unwrap_or_default(),
-        contato: s_(r, "contato").unwrap_or_default(),
-        email: s_(r, "email").unwrap_or_default(),
-        fone: s_(r, "fone").unwrap_or_default(),
-        id_csrt: i_(r, "id_csrt"),
-        csrt: s_(r, "csrt"),
-    });
+    let resp_tec = opt_obj(v, "resp_tec")
+        .map(|r| -> Res<RespTec> {
+            Ok(RespTec {
+                cnpj: s_(r, "cnpj").unwrap_or_default(),
+                contato: s_(r, "contato").unwrap_or_default(),
+                email: s_(r, "email").unwrap_or_default(),
+                fone: s_(r, "fone").unwrap_or_default(),
+                id_csrt: i_(r, "id_csrt")?,
+                csrt: s_(r, "csrt"),
+            })
+        })
+        .transpose()?;
     let dt = |k: &str| -> Res<Option<DateTime<FixedOffset>>> {
         match s_(v, k) {
             None => Ok(None),
@@ -486,9 +521,9 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         }
     };
     Ok(Nota {
-        modelo: i_(v, "modelo").unwrap_or(0),
-        serie: i_(v, "serie").unwrap_or(0),
-        numero: i_(v, "numero").unwrap_or(0),
+        modelo: i_(v, "modelo")?.unwrap_or(0),
+        serie: i_(v, "serie")?.unwrap_or(0),
+        numero: i_(v, "numero")?.unwrap_or(0),
         emissao: dt("emissao")?.ok_or_else(|| erro("emissao: obrigatoria", "emissao"))?,
         nat_op: s_(v, "nat_op").unwrap_or_default(),
         cmun_fg: s_(v, "cmun_fg").unwrap_or_default(),
@@ -496,18 +531,18 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         itens,
         pagamentos,
         dest,
-        tp_amb: i_(v, "tp_amb").unwrap_or(2),
-        tp_emis: i_(v, "tp_emis").unwrap_or(1),
-        tp_nf: i_(v, "tp_nf").unwrap_or(1),
-        id_dest: i_(v, "id_dest").unwrap_or(1),
-        fin_nfe: i_(v, "fin_nfe").unwrap_or(1),
-        ind_final: i_(v, "ind_final"),
-        ind_pres: i_(v, "ind_pres"),
-        ind_intermed: i_(v, "ind_intermed"),
-        tp_imp: i_(v, "tp_imp"),
-        proc_emi: i_(v, "proc_emi").unwrap_or(0),
+        tp_amb: i_(v, "tp_amb")?.unwrap_or(2),
+        tp_emis: i_(v, "tp_emis")?.unwrap_or(1),
+        tp_nf: i_(v, "tp_nf")?.unwrap_or(1),
+        id_dest: i_(v, "id_dest")?.unwrap_or(1),
+        fin_nfe: i_(v, "fin_nfe")?.unwrap_or(1),
+        ind_final: i_(v, "ind_final")?,
+        ind_pres: i_(v, "ind_pres")?,
+        ind_intermed: i_(v, "ind_intermed")?,
+        tp_imp: i_(v, "tp_imp")?,
+        proc_emi: i_(v, "proc_emi")?.unwrap_or(0),
         ver_proc: s_(v, "ver_proc").unwrap_or_else(|| VER_PROC.into()),
-        codigo: i_(v, "codigo"),
+        codigo: i_(v, "codigo")?,
         saida: dt("saida")?,
         previsao_entrega: s_(v, "previsao_entrega")
             .map(|s| data_xml(&s, "dPrevEntrega"))
@@ -525,7 +560,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             })
             .unwrap_or_default(),
         troco: s_num(v, "troco", "vTroco")?,
-        mod_frete: i_(v, "mod_frete").unwrap_or(9),
+        mod_frete: i_(v, "mod_frete")?.unwrap_or(9),
         inf_ad_fisco: s_(v, "inf_ad_fisco"),
         inf_cpl: s_(v, "inf_cpl"),
         resp_tec,
@@ -547,9 +582,9 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         compra_gov: match opt_obj(v, "compra_gov") {
             None => None,
             Some(c) => Some(CompraGov {
-                tp_ente: i_(c, "tp_ente").unwrap_or(0),
+                tp_ente: i_(c, "tp_ente")?.unwrap_or(0),
                 p_redutor: s_num(c, "p_redutor", "pRedutor")?.unwrap_or_default(),
-                tp_oper: i_(c, "tp_oper").unwrap_or(0),
+                tp_oper: i_(c, "tp_oper")?.unwrap_or(0),
                 refs: c
                     .get("refs")
                     .and_then(Value::as_array)

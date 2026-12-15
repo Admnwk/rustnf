@@ -285,6 +285,7 @@ pub async fn sincronizar<T: Transporte>(
     }
     let (documento, (ambiente, _)) = (interessado(ctx.config)?, ambiente_do(ctx.config));
     let pasta = pasta_de(ctx)?;
+    let _so_esta = pasta.busca_exclusiva(ambiente, &documento)?;
     let cursor = pasta.cursor(ambiente, &documento)?;
     let r = ctx
         .cliente
@@ -432,6 +433,7 @@ async fn consultar_chave<T: Transporte>(
     ambiente: &str,
     chave: &str,
 ) -> Result<ResultadoDfe, Erro> {
+    let _so_esta = pasta.busca_exclusiva(ambiente, documento)?;
     let cursor = pasta.cursor(ambiente, documento)?;
     let r = ctx
         .cliente
@@ -569,7 +571,16 @@ pub async fn manifestar<T: Transporte>(
     let chave = chave_limpa(chave);
     let (documento, (ambiente, amb)) = (interessado(ctx.config)?, ambiente_do(ctx.config));
     let pasta = pasta_de(ctx)?;
-    let linha = pasta.registro(&chave).ok();
+    // a nota fora da pasta (ou a chave que a biblioteca vai recusar com a mensagem dela) segue sem as conferencias
+    // locais; a pasta que nao abre NAO: antes ela virava "nota fora da pasta" e a manifestacao saia sem conferir a
+    // situacao nem a manifestacao anterior
+    let linha = match pasta.registro(&chave) {
+        Ok(x) => Some(x),
+        Err(crate::notas::ErroNotas::NaoEncontrada | crate::notas::ErroNotas::ChaveInvalida) => {
+            None
+        }
+        Err(e) => return Err(e.into()),
+    };
     let situacao_nfe = linha.as_ref().and_then(|x| match x.situacao {
         SituacaoRecebida::Cancelada => Some(SituacaoResumo::Cancelada),
         SituacaoRecebida::Denegada => Some(SituacaoResumo::Denegada),

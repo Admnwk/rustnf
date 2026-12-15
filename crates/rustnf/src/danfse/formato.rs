@@ -86,6 +86,11 @@ pub(super) fn moeda(v: Option<Dec>) -> String {
     format!("R$ {sinal}{a}")
 }
 
+/// Valor que o XML deveria trazer: ausente vira "-" (nao "R$ 0,00", um valor que a nota nao diz); zero e' zero.
+pub(super) fn moeda_ou_ausente(v: Option<Dec>) -> String {
+    v.map_or_else(|| "-".into(), |x| moeda(Some(x)))
+}
+
 pub(super) fn moeda_ou_traco(v: Option<Dec>) -> String {
     match v {
         None | Some(Dec(0)) => "-".into(),

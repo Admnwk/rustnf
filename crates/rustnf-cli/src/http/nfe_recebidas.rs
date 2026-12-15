@@ -63,7 +63,7 @@ impl ServidorNfe {
     /// Os de [`nfe::sincronizar`].
     pub async fn sincronizar_recebidas(&self, p: &PedidoSincronizar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         let s = nfe::sincronizar(&ctx, p.lotes).await?;
         Ok(Saida {
             corpo: s.para_json(),
@@ -78,7 +78,7 @@ impl ServidorNfe {
     /// Os de [`nfe::baixar`].
     pub async fn baixar_recebida(&self, p: &PedidoBaixar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::baixar_recebida(&ctx, p).await
     }
 
@@ -89,7 +89,7 @@ impl ServidorNfe {
     /// Os de [`nfe::manifestar`].
     pub async fn manifestar_recebida(&self, p: &PedidoManifestar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::manifestar_recebida(&ctx, p).await
     }
 

@@ -209,7 +209,7 @@ impl ServidorNfe {
     /// Os de [`nfe::emitir`] e [`nfe::epec_substituindo`].
     pub async fn emitir(&self, pedido: Value, estrito: bool, epec: bool) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::emitir_nfe(&ctx, pedido, estrito, epec).await
     }
 
@@ -251,7 +251,7 @@ impl ServidorNfe {
     /// Os de [`nfe::inutilizar`].
     pub async fn inutilizar(&self, p: &PedidoInutilizar) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::inutilizar_nfe(&ctx, p).await
     }
 
@@ -287,7 +287,7 @@ impl ServidorNfe {
     /// Os de [`nfe::retomar`].
     pub async fn retomar(&self) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::retomar_nfe(&ctx).await
     }
 }

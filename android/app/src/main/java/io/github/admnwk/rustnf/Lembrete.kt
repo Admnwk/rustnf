@@ -36,19 +36,47 @@ object Lembrete {
      * repetido ganha uma janela de 18 horas e podia avisar de madrugada). Um alarme por vez: o disparo agenda o
      * seguinte. Chamado ao abrir o app, ao salvar uma nota mensal, depois do boot e a cada disparo.
      */
-    fun agendar(contexto: Context) {
+    fun agendar(contexto: Context, disparou: Boolean = false) {
         val alarmes = contexto.getSystemService(AlarmManager::class.java) ?: return
-        val proximo = Calendar.getInstance().apply {
+        val prefs = contexto.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val hoje = java.time.LocalDate.now().toString()
+        if (disparou) prefs.edit().putString(ULTIMO_DIA, hoje).commit()
+        val inicioHoje = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, HORA)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_MONTH, 1)
-        }
-        alarmes.setWindow(AlarmManager.RTC_WAKEUP, proximo.timeInMillis, JANELA_MS, disparo(contexto))
+        }.timeInMillis
+        val umDia = Calendar.getInstance().apply {
+            timeInMillis = inicioHoje
+            add(Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis - inicioHoje
+        val (comeco, janela) = proximaJanela(
+            System.currentTimeMillis(),
+            inicioHoje,
+            umDia,
+            prefs.getString(ULTIMO_DIA, null) == hoje,
+        )
+        alarmes.setWindow(AlarmManager.RTC_WAKEUP, comeco, janela, disparo(contexto))
     }
 
-    private const val JANELA_MS = 3L * 60 * 60 * 1000
+    /**
+     * Quando o proximo alarme comeca e quanto dura a janela. Abrir o app (ou ligar o aparelho) DENTRO da janela de hoje,
+     * antes de ela avisar, mantem o aviso de hoje: antes, o alarme de hoje era trocado pelo de amanha e o dia ficava sem
+     * aviso. Depois do aviso de hoje (ou da janela), o de amanha.
+     */
+    internal fun proximaJanela(agora: Long, inicioHoje: Long, umDia: Long, jaAvisouHoje: Boolean): Pair<Long, Long> {
+        val fimHoje = inicioHoje + JANELA_MS
+        return when {
+            agora < inicioHoje -> inicioHoje to JANELA_MS
+            agora < fimHoje && !jaAvisouHoje -> agora to (fimHoje - agora)
+            else -> (inicioHoje + umDia) to JANELA_MS
+        }
+    }
+
+    internal const val JANELA_MS = 3L * 60 * 60 * 1000
+    private const val PREFS = "lembrete"
+    private const val ULTIMO_DIA = "ultimo_dia_avisado"
 
     private fun disparo(contexto: Context): PendingIntent = PendingIntent.getBroadcast(
         contexto,
@@ -125,8 +153,9 @@ class LembreteReceiver : BroadcastReceiver() {
         val pendente = goAsync()
         Thread {
             try {
-                Lembrete.agendar(contexto)
-                if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) {
+                val disparo = intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED
+                Lembrete.agendar(contexto, disparou = disparo)
+                if (disparo) {
                     Lembrete.conferir(contexto)
                 }
             } finally {

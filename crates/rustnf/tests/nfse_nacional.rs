@@ -228,6 +228,38 @@ fn contrato_eventos() {
     }
 }
 
+/// Ambiente fora de 1|2 e' recusado no campo (antes virava 2 calado: o evento de uma nota de producao ia a homologacao).
+#[test]
+fn evento_com_ambiente_fora_de_1_e_2_e_recusado() {
+    let c = &casos()["eventos"][0];
+    let (tipo, chave, autor, motivo, texto, dh) = (
+        txt(&c["tipo"]),
+        txt(&c["chave"]),
+        txt(&c["autor"]),
+        txt(&c["motivo"]),
+        txt(&c["texto"]),
+        txt(&c["dh_evento"]),
+    );
+    for ambiente in [0u8, 3, 9] {
+        let r = eventos::montar(&eventos::DadosEvento {
+            tipo: &tipo,
+            chave: &chave,
+            autor: &autor,
+            motivo: &motivo,
+            justificativa: &texto,
+            ambiente,
+            dh_evento: Some(&dh),
+            ver_aplic: "rustnf",
+            leiaute: "auto",
+        });
+        assert_eq!(
+            r.unwrap_err().campo,
+            "infPedReg/tpAmb",
+            "ambiente {ambiente}"
+        );
+    }
+}
+
 #[test]
 fn dhemi_sem_fracao_e_sem_fuso_e_brasilia() {
     assert_eq!(

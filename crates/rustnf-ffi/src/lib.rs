@@ -201,6 +201,8 @@ pub struct LimiteMei {
     pub mensal_abertura: String,
     /// Quantas notas entraram na soma.
     pub notas: u32,
+    /// Quantas notas do ano ficaram fora da soma por valor ilegivel (a tela avisa: o faturado esta abaixo do real).
+    pub ilegiveis: u32,
 }
 
 /// O pacote do mes para o contador, gravado na pasta do app.
@@ -238,6 +240,7 @@ fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
         fonte: t.fonte.into(),
         mensal_abertura: centavos_para_tela(t.mensal),
         notas: u32::try_from(f.notas).unwrap_or(u32::MAX),
+        ilegiveis: u32::try_from(f.ilegiveis).unwrap_or(u32::MAX),
     }
 }
 
@@ -864,14 +867,28 @@ impl Motor {
             ))
             .map_err(falha)?;
         let r = &emitida.resultado;
+        let mut avisos = Vec::new();
         // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha)
         if r.status == Status::Autorizada {
             if let Some(substituida) = congelado["substituicao"]["chave"].as_str() {
-                let _ = notas.definir_situacao(substituida, Situacao::Substituida);
+                if notas
+                    .definir_situacao(substituida, Situacao::Substituida)
+                    .is_err()
+                {
+                    avisos.push(
+                        "a nota substituida nao foi marcada como substituida neste aparelho: nao a cancele nem a substitua de novo",
+                    );
+                }
             }
         }
         match r.status {
-            Status::Autorizada | Status::Rejeitada => self.apagar_pendente(config)?,
+            Status::Autorizada => {
+                // a nota ja' saiu: nao apagar o pendente vira aviso, nunca erro (a tela diria que nao emitiu)
+                if self.apagar_pendente(config).is_err() {
+                    avisos.push("o pedido pendente nao foi apagado deste aparelho: toque em 'Desistir desta nota' no aviso de pendente (a nota ja foi emitida)");
+                }
+            }
+            Status::Rejeitada => self.apagar_pendente(config)?,
             _ if sem_resposta(r) => {
                 self.gravar_pendente(config, &congelado, pedido, &r.frase)?;
                 let texto = emissao_de(&emitida)
@@ -882,7 +899,11 @@ impl Motor {
             }
             _ => {}
         }
-        emissao_de(&emitida)
+        let mut e = emissao_de(&emitida)?;
+        for a in avisos {
+            e.resumo = format!("{}\n{a}", e.resumo);
+        }
+        Ok(e)
     }
 }
 
@@ -892,11 +913,11 @@ fn documento_da_empresa(config: &Config) -> Option<&str> {
     (!d.is_empty()).then_some(d.as_str())
 }
 
+/// Grava pela gravacao atomica da camada de aplicacao: temporario de nome unico, ida ao disco antes de trocar de nome.
+/// Uma queda de energia no meio deixa o arquivo antigo inteiro, nunca vazio (o pedido pendente, o certificado).
 fn escrever_atomico(destino: &Path, bytes: &[u8], o_que: &str) -> Result<(), ErroMotor> {
-    let temporario = destino.with_extension("novo");
-    let erro = || falha(format!("nao foi possivel gravar {o_que}"));
-    std::fs::write(&temporario, bytes).map_err(|_| erro())?;
-    std::fs::rename(&temporario, destino).map_err(|_| erro())
+    rustnf_app::atomico::gravar(destino, bytes)
+        .map_err(|_| falha(format!("nao foi possivel gravar {o_que}")))
 }
 
 #[uniffi::export]

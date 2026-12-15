@@ -331,3 +331,11 @@ fn o_epec_diz_o_prazo_que_a_aplicacao_anota_e_o_que_fazer() {
     );
     let _ = ItemNfe::default();
 }
+
+/// Com nota sem resposta na pasta, o Enviar avisa que a mesma venda se retoma (antes a nota nova saia calada, gemea).
+#[test]
+fn com_pendente_na_pasta_o_enviar_manda_retomar_a_mesma_venda() {
+    let t = aviso_de_pendentes_ao_enviar(2);
+    assert!(t.contains("2 notas sem resposta"), "{t}");
+    assert!(t.contains("Retomar"), "{t}");
+}

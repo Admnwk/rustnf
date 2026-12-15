@@ -550,7 +550,10 @@ pub fn centesimos_de_percentual(texto: &str) -> Option<i64> {
 
 /// `base x percentual`, em centavos, arredondado para cima a partir de meio centavo.
 pub(super) fn imposto_centavos(base: i64, percentual_centesimos: i64) -> i64 {
-    (base * percentual_centesimos + 5_000) / 10_000
+    // em i128: base x percentual passa do i64 com base grande (o release confere estouro e a janela cairia); o valor
+    // fora do i64 vai ao teto e a montagem o recusa pelo tamanho do campo
+    let v = (i128::from(base) * i128::from(percentual_centesimos) + 5_000) / 10_000;
+    i64::try_from(v).unwrap_or(if v < 0 { i64::MIN } else { i64::MAX })
 }
 
 /// Centavos como decimal com ponto, no formato do pedido (`1234.50`).

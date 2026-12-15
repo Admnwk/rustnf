@@ -31,6 +31,7 @@
     <string name="mei_muito_acima">Passou do limite em mais de 20%: a empresa sai do MEI desde 1º de janeiro deste ano. Fale com o contador já.</string>
     <string name="mei_so_deste_aparelho">Soma só as notas deste aparelho; o que foi faturado sem nota ou por outro emissor não entra.</string>
     <string name="mei_ambiente_teste">Ambiente de teste: estas notas não têm valor fiscal.</string>
+    <string name="mei_ilegiveis">%1$d nota(s) deste ano ficaram fora da soma porque o valor não pôde ser lido: o faturado real é maior.</string>
     <string name="mei_abertura">Abriu o MEI este ano? O limite é proporcional: R$ %1$s por mês de atividade.</string>
 
     <!-- empresa -->
@@ -73,6 +74,7 @@
     <string name="certificado_senha">Senha do certificado</string>
     <string name="certificado_guardar_senha">Guardar a senha neste aparelho</string>
     <string name="certificado_importar">Importar certificado</string>
+    <string name="certificado_senha_nao_guardada">O certificado está pronto, mas a senha não pôde ser guardada neste aparelho: digite-a quando for emitir.</string>
     <string name="certificado_conferir">Conferir a senha</string>
     <string name="certificado_guarde_antes">Guarde a senha primeiro (campo acima).</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>

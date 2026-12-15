@@ -312,7 +312,7 @@ impl Txt {
     }
 }
 
-/// Texto do leiaute: sem controle, sem espaco nas pontas, CRLF -> LF (so' onde o tipo aceita quebra), cortado no
+/// Texto do leiaute: sem controle, sem espaco nas pontas, CRLF -> LF (so' onde o tipo aceita quebra), recusado acima do
 /// maximo, Latin-1 onde o tipo e' TSString. Vazio e opcional = "".
 pub fn texto(v: &str, campo: &str, o: Txt) -> R<String> {
     let mut s = v.replace("\r\n", "\n").replace('\r', "\n");
@@ -353,8 +353,18 @@ pub fn texto(v: &str, campo: &str, o: Txt) -> R<String> {
             format!("precisa de pelo menos {} caracteres (tem {n})", o.minimo),
         ));
     }
-    let cortado: String = s.chars().take(o.maximo).collect();
-    Ok(cortado.trim_end_matches(espaco).to_string())
+    // acima do maximo e' recusado, nunca cortado: o texto vai assinado num documento fiscal e o corte calado mudava o
+    // que a pessoa escreveu (a descricao do servico com 2.001 caracteres saia com 2.000)
+    if n > o.maximo {
+        return Err(ErroNfse::novo(
+            campo,
+            format!(
+                "passa de {} caracteres (tem {n}); encurte o texto",
+                o.maximo
+            ),
+        ));
+    }
+    Ok(s)
 }
 
 // -- numeros e datas ----------------------------------------------------------------------------------------------

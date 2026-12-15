@@ -828,7 +828,13 @@ impl<T: Transporte> ClienteNfse<T> {
             );
             r.chave = pedido.chave.clone();
             r.xml_assinado = xml;
-            r.xml_retorno = descompactar(&b64).unwrap_or_default();
+            // registrado e' registrado; mas o XML do evento que nao abre nao some calado: a frase manda busca-lo de novo
+            match descompactar(&b64) {
+                Ok(x) => r.xml_retorno = x,
+                Err(_) => r.frase.push_str(
+                    " O XML do evento veio ilegivel na resposta: consulte o evento para guardar a prova.",
+                ),
+            }
             r.http = st;
             r.corpo = corpo;
             return r;

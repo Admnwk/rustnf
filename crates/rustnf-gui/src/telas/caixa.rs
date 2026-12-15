@@ -458,7 +458,11 @@ impl TelaCaixa {
             if cupom.vazio() {
                 servicos.apagar_rascunho_caixa(&config);
             } else {
-                let _ = servicos.gravar_rascunho_caixa(&config, &cupom);
+                // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela e o aviso
+                // fica no stderr (a linha de erro do caixa e' das vendas)
+                if servicos.gravar_rascunho_caixa(&config, &cupom).is_err() {
+                    eprintln!("rustnf-gui: nao foi possivel guardar o rascunho do caixa na pasta de notas");
+                }
             }
         })
         .detach();
@@ -535,7 +539,17 @@ impl TelaCaixa {
             return;
         }
         let texto = self.e.recebido.read(cx).value().to_string();
-        let centavos = dinheiro_para_centavos(&texto).unwrap_or(0);
+        // vazio ou 0 = o que falta; texto que nao e' valor e' recusado (antes virava 0 e lancava o que falta, calado)
+        let centavos = if texto.trim().is_empty() {
+            0
+        } else if let Some(c) = dinheiro_para_centavos(&texto).filter(|c| *c >= 0) {
+            c
+        } else {
+            self.erro = Some("O valor recebido não é um valor em reais (ex.: 50 ou 50,00).".into());
+            cx.notify();
+            return;
+        };
+        self.erro = None;
         if self.cupom.pagar(forma, centavos) {
             self.e
                 .recebido

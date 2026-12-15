@@ -208,27 +208,48 @@ pub fn ano_de(data: &str) -> Resultado<i32> {
     }
 }
 
-/// 'AAAA-MM-DD' (dia 01 quando vem so' AAAA-MM; 01-01 quando vem so' o ano) -- para comparar com vigencia.
+/// 'AAAA-MM-DD' (dia 01 quando vem so' AAAA-MM; 01-01 quando vem so' o ano) -- para comparar com vigencia. Mes e dia
+/// com 1 ou 2 digitos; depois do dia pode vir a hora (`T...` ou espaco). Data que nao existe ou fora do formato e'
+/// recusada: antes "2027-7-15" virava "2027-01-01" e "2027-13-45" passava, e o calculo pegava a aliquota de outro dia.
 pub fn data_iso(data: &str) -> Resultado<String> {
     let t = data.trim();
     let ano = ano_de(t)?;
-    let dois = |s: Option<&str>| {
-        s.filter(|x| x.len() == 2 && x.bytes().all(|b| b.is_ascii_digit()))
-            .map(String::from)
+    let invalida = || {
+        let curto: String = data.chars().take(20).collect();
+        ErroReforma::novo(
+            format!("data/competencia invalida: '{curto}' (use AAAA-MM-DD ou AAAA-MM)"),
+            "",
+        )
     };
-    let mut mes = None;
-    let mut dia = None;
-    if t.as_bytes().get(4) == Some(&b'-') {
-        mes = dois(t.get(5..7));
-        if mes.is_some() && t.as_bytes().get(7) == Some(&b'-') {
-            dia = dois(t.get(8..10));
-        }
+    // ano_de garantiu 4 digitos ASCII no comeco
+    let resto = &t[4..];
+    if resto.is_empty() {
+        return Ok(format!("{ano:04}-01-01"));
     }
-    Ok(format!(
-        "{ano:04}-{}-{}",
-        mes.unwrap_or_else(|| "01".into()),
-        dia.unwrap_or_else(|| "01".into())
-    ))
+    let numero = |s: &str| -> Option<(u32, usize)> {
+        let n = s.bytes().take_while(u8::is_ascii_digit).count();
+        if (1..=2).contains(&n) {
+            s[..n].parse().ok().map(|v| (v, n))
+        } else {
+            None
+        }
+    };
+    let resto = resto.strip_prefix('-').ok_or_else(invalida)?;
+    let (mes, n) = numero(resto).ok_or_else(invalida)?;
+    let resto = &resto[n..];
+    let dia = if resto.is_empty() {
+        1
+    } else {
+        let resto = resto.strip_prefix('-').ok_or_else(invalida)?;
+        let (dia, n) = numero(resto).ok_or_else(invalida)?;
+        let depois = &resto[n..];
+        if !(depois.is_empty() || depois.starts_with('T') || depois.starts_with(' ')) {
+            return Err(invalida());
+        }
+        dia
+    };
+    chrono::NaiveDate::from_ymd_opt(ano, mes, dia).ok_or_else(invalida)?;
+    Ok(format!("{ano:04}-{mes:02}-{dia:02}"))
 }
 
 #[cfg(test)]
@@ -259,5 +280,21 @@ mod testes {
         assert_eq!(fmt_norm4(0), "0");
         assert_eq!(data_iso("2026-1").unwrap(), "2026-01-01");
         assert_eq!(data_iso("2026-10-03T10:00").unwrap(), "2026-10-03");
+        assert_eq!(data_iso("2027-7-15").unwrap(), "2027-07-15");
+        assert_eq!(data_iso("2027").unwrap(), "2027-01-01");
+        assert_eq!(data_iso("2027-02").unwrap(), "2027-02-01");
+        assert_eq!(data_iso("2027-03-22 10:00").unwrap(), "2027-03-22");
+        for torta in [
+            "2027-13-45",
+            "2027-13",
+            "2027-02-30",
+            "20271003",
+            "2027/10/03",
+            "2027-123",
+            "2027-10-03x",
+            "2027-",
+        ] {
+            assert!(data_iso(torta).is_err(), "{torta}");
+        }
     }
 }

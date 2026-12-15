@@ -104,6 +104,8 @@ impl CursorAdn {
     /// O cursor em texto JSON, para a aplicacao guardar.
     #[must_use]
     pub fn para_json(&self) -> String {
+        // nao falha: o serde_json so' recusa mapa com chave que nao e' texto ou um Serialize que decide falhar, e o
+        // cursor e' feito de inteiros, uma data e uma lista de faixas de inteiros
         serde_json::to_string(self).unwrap_or_default()
     }
 

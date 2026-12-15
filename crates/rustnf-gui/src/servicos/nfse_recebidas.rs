@@ -178,10 +178,11 @@ impl Servicos {
     }
 }
 
-fn chaves(notas: &Notas) -> BTreeSet<String> {
+/// As chaves da lista; `None` se a lista nao abre (sem ela nao se sabe quais sao novas).
+fn chaves(notas: &Notas) -> Option<BTreeSet<String>> {
     app::listar(notas, &FiltroRecebidas::default())
+        .ok()
         .map(|v| v.into_iter().map(|r| r.chave).collect())
-        .unwrap_or_default()
 }
 
 /// "Buscar notas novas": a distribuicao de DF-e do ADN, do ultimo NSU ate o fim da fila. A biblioteca decide o proximo NSU e
@@ -202,6 +203,10 @@ pub async fn buscar_nfse_recebidas(
     };
     let antes = chaves(&notas);
     let r = app::sincronizar(&*emissor, &notas, &config.emitente, None).await;
-    let novas = chaves(&notas).difference(&antes).count();
+    // lista que nao abriu antes ou depois: zero (a lista vazia por falha fazia todas contarem como novas)
+    let novas = match (antes, chaves(&notas)) {
+        (Some(a), Some(d)) => d.difference(&a).count(),
+        _ => 0,
+    };
     DesfechoBuscaNfse::da_busca(r, novas)
 }

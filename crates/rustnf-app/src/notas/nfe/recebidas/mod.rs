@@ -36,7 +36,7 @@ pub use registro::{Recebida, SituacaoRecebida};
 
 use super::{chave_estrita, gravar_json, EventoGuardado};
 use crate::atomico;
-use crate::notas::trava::Trava;
+use crate::notas::trava::{BuscaExclusiva, Trava};
 use crate::notas::{ler_json, ErroNotas};
 
 const INDICE: &str = "indice.json";
@@ -238,6 +238,21 @@ impl NotasRecebidas {
         Some(feita.into())
     }
 
+    /// A trava da busca deste interessado neste ambiente (veja [`BuscaExclusiva`]): segure-a do ler do cursor ate' o
+    /// ultimo lote gravado.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::BuscaEmAndamento`] se outra busca esta no ar; [`ErroNotas::Gravacao`] se a pasta nao grava.
+    pub fn busca_exclusiva(
+        &self,
+        ambiente: &str,
+        documento: &str,
+    ) -> Result<BuscaExclusiva, ErroNotas> {
+        let cursor = self.arquivo_do_cursor(ambiente, documento)?;
+        BuscaExclusiva::obter(&cursor.with_extension("busca"))
+    }
+
     // ------------------------------------------------------------------------------------------------- gravacao
 
     /// Grava os documentos do lote e o indice e, so' depois, o cursor (veja o inicio deste modulo). Chamar de novo com o
@@ -246,6 +261,7 @@ impl NotasRecebidas {
     /// # Errors
     ///
     /// [`ErroNotas::Gravacao`], [`ErroNotas::Bloqueada`] ou os de leitura do indice. Com erro, o cursor NAO foi gravado.
+    /// O cursor nunca volta: se o da pasta ja esta adiante (outra busca gravou depois desta ler), fica o da pasta.
     pub fn gravar_lote(
         &self,
         ambiente: &str,
@@ -256,6 +272,9 @@ impl NotasRecebidas {
         let alvo = self.arquivo_do_cursor(ambiente, documento)?;
         let _trava = Trava::obter(&self.pasta)?;
         self.gravar_docs(ambiente, docs)?;
+        if self.cursor(ambiente, documento)?.ult_nsu > cursor.ult_nsu {
+            return Ok(());
+        }
         atomico::gravar(&alvo, cursor.para_json().as_bytes()).map_err(|_| ErroNotas::Gravacao)
     }
 

@@ -307,12 +307,12 @@ async fn chamar(
         };
         if classe == Classe::Decisao || !perfil.alcanca(classe) {
             let linha = ctx.linha(nome);
-            let _ = estado.registrar(&linha);
-            let _ = estado.registrar(&linha.desfecho(
+            rustnf_app::trilha::avisar_se_nao_gravou(estado.registrar(&linha));
+            rustnf_app::trilha::avisar_se_nao_gravou(estado.registrar(&linha.desfecho(
                 chrono::Utc::now(),
                 rustnf_app::trilha::Desfecho::Recusado,
                 Some("perfil"),
-            ));
+            )));
             return env.recusa(era, id, perfil.recusa(classe));
         }
     }

@@ -73,10 +73,15 @@ fn competencia(dps: &Dps) -> String {
         .filter(|s| !s.is_empty())
     {
         Some(c) => c.to_string(),
-        None => chrono::Utc::now()
-            .with_timezone(&super::base::brasilia())
-            .format("%Y-%m-%d")
-            .to_string(),
+        // sem competencia: o dia do dhEmi (o `montar` ja' o fixou). Ler o relogio de novo aqui dava, no primeiro minuto
+        // do dia e com a folga do relogio no dhEmi, a competencia de hoje com a emissao de ontem (E0015).
+        None => match dps.emissao.as_deref().and_then(|e| e.trim().get(..10)) {
+            Some(dia) => dia.to_string(),
+            None => chrono::Utc::now()
+                .with_timezone(&super::base::brasilia())
+                .format("%Y-%m-%d")
+                .to_string(),
+        },
     }
 }
 
@@ -91,14 +96,16 @@ pub fn montar(dps: &Dps) -> R<String> {
 
 /// [`montar`] com o `leiaute` "auto" resolvido para `dia` ([`leiaute_no_dia`]); "producao" e "nt009" nao mudam.
 pub fn montar_no_dia(dps: &Dps, dia: chrono::NaiveDate) -> R<String> {
-    if dps.leiaute.trim() != LEIAUTE_AUTO {
-        return montar_resolvido(dps, false);
+    let mut d = dps.clone();
+    // o relogio e' lido uma vez so': sem `emissao`, o dhEmi e a competencia padrao saem do mesmo instante
+    if d.emissao.as_deref().is_none_or(|e| e.trim().is_empty()) {
+        d.emissao = Some(data_hora(None, "infDPS/dhEmi")?);
     }
-    let resolvido = Dps {
-        leiaute: leiaute_no_dia(dps.ambiente, dia).to_string(),
-        ..dps.clone()
-    };
-    montar_resolvido(&resolvido, true)
+    if d.leiaute.trim() != LEIAUTE_AUTO {
+        return montar_resolvido(&d, false);
+    }
+    d.leiaute = leiaute_no_dia(d.ambiente, dia).to_string();
+    montar_resolvido(&d, true)
 }
 
 fn montar_resolvido(dps: &Dps, auto: bool) -> R<String> {

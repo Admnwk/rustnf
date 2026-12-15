@@ -41,12 +41,18 @@ fn ler_arquivo(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
 }
 
 impl Servicos {
+    /// O dia de hoje em Brasilia pelo relogio dos servicos (o da SEFAZ, qualquer que seja o fuso da maquina).
+    #[must_use]
+    pub fn hoje_em_brasilia(&self) -> chrono::NaiveDate {
+        let brasilia = FixedOffset::west_opt(3 * 3600).unwrap_or(chrono::Utc.fix());
+        self.agora().with_timezone(&brasilia).date_naive()
+    }
+
     /// O que o assistente da NF-e precisa da configuracao e do relogio: regime, UF, o regime do PIS e da COFINS, hoje (em
     /// Brasilia) e o proximo numero da serie (so' para a fatura: quem numera de verdade e' a pasta de notas).
     #[must_use]
     pub fn contexto_da_nfe(&self, config: &Config) -> ContextoNfe {
-        let brasilia = FixedOffset::west_opt(3 * 3600).unwrap_or(chrono::Utc.fix());
-        let hoje = self.agora().with_timezone(&brasilia).date_naive();
+        let hoje = self.hoje_em_brasilia();
         let serie = if config.nfe.serie.trim().is_empty() {
             "1"
         } else {

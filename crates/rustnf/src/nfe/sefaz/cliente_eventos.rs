@@ -539,7 +539,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             .await?
         {
             Resp::Ok(r) => r,
-            Resp::Sem(s) if s.detalhe.starts_with("HTTP 404") => {
+            Resp::Sem(s) if s.http == Some(404) => {
                 return Ok(sem(
                     s.detalhe,
                     DesfechoInutilizacao::ServicoDesativado {

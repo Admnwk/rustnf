@@ -105,8 +105,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    // o cursor guardado da vez anterior (vazio na primeira)
-    let guardado = std::fs::read_to_string(&arquivo_cursor).unwrap_or_default();
+    // o cursor guardado da vez anterior (sem arquivo na primeira). Arquivo que existe e nao abre NAO vira "recomece do
+    // zero": recomecar e' o caminho do bloqueio 656
+    let guardado = match std::fs::read_to_string(&arquivo_cursor) {
+        Ok(texto) => texto,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("cursor {arquivo_cursor}: {e}").into()),
+    };
     let cursor = Cursor::de_json(&guardado)?;
     let r = cliente
         .sincronizar(
@@ -116,8 +121,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for d in docs {
                     println!("{}", linha(d));
                 }
-                // numa aplicacao de verdade: os documentos e o cursor na MESMA transacao
-                std::fs::write(&arquivo_cursor, novo.para_json())
+                // numa aplicacao de verdade: os documentos e o cursor na MESMA transacao. Aqui, ao menos, o cursor
+                // troca inteiro (grava ao lado e renomeia): uma queda no meio nao deixa meio arquivo
+                let temporario = format!("{arquivo_cursor}.novo");
+                std::fs::write(&temporario, novo.para_json())?;
+                std::fs::rename(&temporario, &arquivo_cursor)
             },
             20,
         )

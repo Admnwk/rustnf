@@ -452,7 +452,11 @@ fn transporte(nfe: &Nfe) -> Value {
         }
         vistos.join(" / ")
     };
-    let quantidade: u64 = vols.iter().filter_map(|v| v.quantidade).sum();
+    // soma que satura: muitos volumes com qVol grande estouravam o u64 (o release confere estouro e o DANFE cairia)
+    let quantidade: u64 = vols
+        .iter()
+        .filter_map(|v| v.quantidade)
+        .fold(0, u64::saturating_add);
     let soma = |f: fn(&crate::nfe::Volume) -> Option<crate::nfe::Decimal>| {
         if vols.iter().any(|v| f(v).is_some()) {
             brl(Some(vols.iter().filter_map(f).sum()), 3)
@@ -489,12 +493,17 @@ fn fatura(nfe: &Nfe) -> Value {
         return Value::Null;
     };
     let texto = if !c.fatura_numero.is_empty() || c.fatura_original.is_some() {
+        // vOrig e vLiq ausentes (opcionais no leiaute) saem "-", nao "R$ 0,00", um valor que a nota nao diz; o desconto
+        // ausente e' desconto zero. Com os valores presentes o texto e' o de sempre
+        let ou_traco = |v: Option<crate::nfe::Decimal>| {
+            v.map_or_else(|| "-".to_string(), |v| format!("R$ {}", brl(Some(v), 2)))
+        };
         format!(
-            "Fatura: {}   Valor original: R$ {}   Desconto: R$ {}   Valor líquido: R$ {}",
+            "Fatura: {}   Valor original: {}   Desconto: R$ {}   Valor líquido: {}",
             c.fatura_numero,
-            brl(c.fatura_original, 2),
+            ou_traco(c.fatura_original),
             brl(c.fatura_desconto, 2),
-            brl(c.fatura_liquido, 2)
+            ou_traco(c.fatura_liquido)
         )
     } else {
         String::new()

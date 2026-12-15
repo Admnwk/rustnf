@@ -250,7 +250,11 @@ pub async fn servir(args: ArgServe, config: Option<&Path>, cofre: &dyn Cofre) ->
     .await
 }
 
-/// Como [`servir`], com a condicao de parada dada por quem chama.
+/// Quanto o servidor espera, ao parar, as requisicoes que ainda correm (uma emissao com as novas tentativas da SEFAZ).
+const ESPERA_AO_PARAR: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// Como [`servir`], com a condicao de parada dada por quem chama. Ao parar, espera as requisicoes que ainda correm (ate'
+/// 180 s).
 ///
 /// # Errors
 ///
@@ -279,10 +283,19 @@ pub async fn servir_ate(
             ""
         }
     );
+    let fim = estado.fim_das_requisicoes();
     axum::serve(listener, roteador(estado))
         .with_graceful_shutdown(parada)
         .await
         .map_err(|_| Erro::Interno)?;
+    // a emissao que passou do tempo limite segue depois da resposta: o processo nao sai no meio dela
+    let no_ar = fim.no_ar();
+    if no_ar > 0 {
+        eprintln!("rustnf: esperando {no_ar} requisicao(oes) em andamento terminar");
+    }
+    if !fim.esperar(ESPERA_AO_PARAR).await {
+        eprintln!("rustnf: ainda havia requisicao em andamento ao parar; confira as notas pendentes (retomada) antes de emitir de novo");
+    }
     eprintln!("rustnf: servidor parado");
     Ok(())
 }

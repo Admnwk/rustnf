@@ -215,7 +215,8 @@ impl Armazem {
                 Erro::Interno
             }
         })?;
-        serde_json::from_str(&texto).map_err(|_| Erro::Interno)
+        serde_json::from_str(&texto)
+            .map_err(|_| Erro::Entrada(format!("o pedido aguardando {id} está ilegível")))
     }
 
     fn gravar(&self, a: &Aguardando) -> Result<(), Erro> {
@@ -293,25 +294,58 @@ impl Armazem {
     ///
     /// [`Erro::Interno`] se a pasta nao puder ser lida.
     pub fn listar(&self, agora: DateTime<Utc>) -> Result<(Vec<Aguardando>, Vec<Aguardando>), Erro> {
-        let Ok(entradas) = std::fs::read_dir(self.pasta()) else {
-            return Ok((Vec::new(), Vec::new()));
+        let (todos, expirados, ilegiveis) = self.varrer(agora)?;
+        if !ilegiveis.is_empty() {
+            // nunca some calado: a lista recusa dizendo quais e como tira-los (`limpar` os poe de lado)
+            return Err(Erro::Entrada(format!(
+                "pedido(s) aguardando ilegivel(is): {}; a limpeza dos pedidos (aguardando limpar) os tira da lista e os guarda em aguardando/ilegiveis",
+                ilegiveis.join(", ")
+            )));
+        }
+        Ok((todos, expirados))
+    }
+
+    /// Le todos os pedidos: os legiveis, os que expiraram agora e os ids dos ilegiveis. Falha de leitura que nao e' do
+    /// arquivo (pasta, trava em uso) e' erro.
+    #[allow(clippy::type_complexity)]
+    fn varrer(
+        &self,
+        agora: DateTime<Utc>,
+    ) -> Result<(Vec<Aguardando>, Vec<Aguardando>, Vec<String>), Erro> {
+        let entradas = match std::fs::read_dir(self.pasta()) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Vec::new(), Vec::new(), Vec::new()));
+            }
+            Err(_) => return Err(Erro::Interno),
         };
         let mut todos = Vec::new();
         let mut expirados = Vec::new();
+        let mut ilegiveis = Vec::new();
         for e in entradas.flatten() {
             let nome = e.file_name().to_string_lossy().into_owned();
             let Some(id) = nome.strip_suffix(".json").filter(|i| id_valido(i)) else {
                 continue;
             };
-            if let Ok((a, acabou)) = self.ler(id, agora) {
-                if acabou {
-                    expirados.push(a.clone());
+            let (a, acabou) = match self.ler(id, agora) {
+                Ok(x) => x,
+                // sumiu entre a listagem e a leitura (limpeza)
+                Err(Erro::NaoEncontrada(_)) => continue,
+                // o id ja' foi conferido: Entrada aqui e' o JSON ilegivel
+                Err(Erro::Entrada(_)) => {
+                    ilegiveis.push(id.to_string());
+                    continue;
                 }
-                todos.push(a);
+                Err(e) => return Err(e),
+            };
+            if acabou {
+                expirados.push(a.clone());
             }
+            todos.push(a);
         }
         todos.sort_by(|a, b| b.criado_em.cmp(&a.criado_em).then(a.id.cmp(&b.id)));
-        Ok((todos, expirados))
+        ilegiveis.sort();
+        Ok((todos, expirados, ilegiveis))
     }
 
     /// Passa o pedido de `aguardando` para `executando`, gravando ANTES de qualquer chamada de rede. So' uma
@@ -403,6 +437,22 @@ impl Armazem {
         Ok(a)
     }
 
+    /// Troca os argumentos do pedido `executando` (o numero de DPS fixado antes de ir a Sefin).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] se o pedido nao esta `executando`; [`Erro::Interno`] se nao der para gravar.
+    pub fn fixar_argumentos(&self, id: &str, argumentos: &Value) -> Result<Aguardando, Erro> {
+        let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        let mut a = self.ler_arquivo(id)?;
+        if a.estado != Estado::Executando {
+            return Err(recusa("este pedido não está sendo confirmado"));
+        }
+        a.argumentos = argumentos.clone();
+        self.gravar(&a)?;
+        Ok(a)
+    }
+
     /// Fecha o pedido `executando` como `falhou`, com o erro.
     ///
     /// # Errors
@@ -455,16 +505,27 @@ impl Armazem {
     }
 
     /// Apaga os pedidos `expirado`, `recusado`, `confirmado` e `falhou` criados ha mais de `dias`. Nunca apaga
-    /// `aguardando` nem `executando`.
+    /// `aguardando` nem `executando`. O pedido ilegivel sai para `aguardando/ilegiveis/` (e conta como tirado).
     ///
     /// # Errors
     ///
     /// [`Erro::Interno`] se a pasta nao puder ser lida.
     pub fn limpar(&self, dias: u32, agora: DateTime<Utc>) -> Result<usize, Erro> {
-        let (todos, _) = self.listar(agora)?;
+        let (todos, _, ilegiveis) = self.varrer(agora)?;
         let corte = agora - Duration::days(i64::from(dias));
         let mut apagados = 0;
         let _trava = Trava::obter(&self.raiz).map_err(|_| Erro::Interno)?;
+        // o ilegivel sai da lista para `aguardando/ilegiveis/` (guardado, nao apagado): a lista volta a funcionar
+        if !ilegiveis.is_empty() {
+            let lado = self.pasta().join("ilegiveis");
+            std::fs::create_dir_all(&lado).map_err(|_| Erro::Interno)?;
+            for id in &ilegiveis {
+                let nome = format!("{id}.json");
+                if std::fs::rename(self.pasta().join(&nome), lado.join(&nome)).is_ok() {
+                    apagados += 1;
+                }
+            }
+        }
         for a in todos {
             let velho = instante(&a.criado_em).is_some_and(|c| c < corte);
             if a.estado.encerrado() && velho && std::fs::remove_file(self.arquivo(&a.id)?).is_ok() {

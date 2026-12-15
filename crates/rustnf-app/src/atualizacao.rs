@@ -243,13 +243,22 @@ async fn conferir(
     let vista = ver_na_sefin(emissor, ritmo, &nota.chave).await?;
     let nova = transicao(nota.situacao, &vista)?;
     // o evento do cancelamento que a pasta ainda nao tem (nota cancelada antes de a pasta guardar eventos, ou em
-    // outro lugar) fica guardado ao lado da nota; se nao grava, a situacao segue valendo
-    if let Some(xml) = &vista.evento_de_cancelamento {
-        if !notas.tem_evento_de_cancelamento(nota) {
-            let _ = notas.guardar_evento(&nota.chave, xml);
+    // outro lugar) fica guardado ao lado da nota: e' a prova do cancelamento. Se nao grava, a situacao nova segue
+    // valendo e a proxima atualizacao tenta de novo; com a situacao ja' igual, a falha vai para o relatorio (antes era
+    // descartada calada e a nota ficava sem o XML sem ninguem saber)
+    let evento_nao_gravou = match &vista.evento_de_cancelamento {
+        Some(xml) if !notas.tem_evento_de_cancelamento(nota) => {
+            notas.guardar_evento(&nota.chave, xml).is_err()
         }
-    }
+        _ => false,
+    };
     if nova == nota.situacao {
+        if evento_nao_gravou {
+            return Err(
+                "a situacao confere, mas nao foi possivel guardar na pasta o XML do evento de cancelamento; a proxima atualizacao tenta de novo"
+                    .into(),
+            );
+        }
         return Ok(None);
     }
     notas

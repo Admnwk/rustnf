@@ -44,6 +44,26 @@ impl Raiz {
         .detach();
     }
 
+    /// Reavalia o rodape do certificado a cada hora, enquanto a janela existir: o estado (vence em N dias, vencido) muda
+    /// com o tempo, nao so' quando a configuracao muda.
+    pub(super) fn ligar_o_relogio_do_certificado(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.relogio_do_certificado, true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| loop {
+            cx.background_executor()
+                .timer(std::time::Duration::from_secs(60 * 60))
+                .await;
+            if this
+                .update(cx, |t, cx| t.atualizar_certificado(cx))
+                .is_err()
+            {
+                break;
+            }
+        })
+        .detach();
+    }
+
     pub(super) fn testar_certificado(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.ocupado.certificado {
             return;

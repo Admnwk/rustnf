@@ -381,3 +381,31 @@ pub fn credito_adquirente(cclass_trib: &str) -> Resultado<Credito> {
             "LC 214/2025 art. 49 (derivado do CST e da reducao; codigo ausente na Calculadora RFB)",
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod testes_dados {
+    use super::*;
+
+    /// `p_red` e `vigente` tratam o texto ilegivel como zero/erro sem aviso; a garantia e' a tabela embutida: toda linha
+    /// abre (percentuais e datas). Uma tabela nova que quebre isto falha aqui, nao no calculo de um cliente.
+    #[test]
+    fn toda_linha_da_tabela_embutida_abre() {
+        for c in dados().cclass.values() {
+            for (campo, texto) in [("pRedIBS", &c.p_red_ibs), ("pRedCBS", &c.p_red_cbs)] {
+                assert!(
+                    crate::reforma::escala(texto, 4, campo).is_ok(),
+                    "{} {campo}={texto:?}",
+                    c.codigo
+                );
+            }
+            for d in [&c.ini_vig, &c.fim_vig].into_iter().flatten() {
+                assert!(
+                    crate::reforma::data_iso(d).is_ok(),
+                    "{} data {d:?}",
+                    c.codigo
+                );
+            }
+        }
+    }
+}
