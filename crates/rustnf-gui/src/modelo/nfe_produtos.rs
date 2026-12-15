@@ -181,10 +181,32 @@ pub struct Lido {
 /// O aviso do arquivo que nao serviu.
 pub const AVISO_ARQUIVO_RUIM: &str = "O arquivo de produtos está ilegível ou é de outra versao do programa: a lista abriu vazia e o arquivo não foi mexido. Ele só é trocado quando você guardar um produto.";
 
+/// O que [`Cadastro::guardar`] fez.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Guardado {
+    /// Acrescentou o produto.
+    Novo,
+    /// Trocou o produto do mesmo codigo (ou da mesma descricao, sem codigo).
+    Trocado,
+    /// O cadastro esta cheio: nada mudou.
+    Cheio,
+}
+
 impl Cadastro {
     /// Le os bytes do arquivo. Arquivo ilegivel, de outra versao ou grande demais: lista vazia e um aviso.
     #[must_use]
     pub fn ler(bytes: &[u8]) -> Lido {
+        Self::ler_com(bytes, MAXIMO)
+    }
+
+    /// Como [`Cadastro::ler`], com TODOS os produtos do arquivo: a migracao para o cadastro comum leva a lista inteira
+    /// (antes ela passava so' os primeiros [`MAXIMO`] e o resto ficava no arquivo antigo guardado).
+    #[must_use]
+    pub fn ler_tudo(bytes: &[u8]) -> Lido {
+        Self::ler_com(bytes, usize::MAX)
+    }
+
+    fn ler_com(bytes: &[u8], maximo: usize) -> Lido {
         let ruim = || Lido {
             cadastro: Self::default(),
             aviso: Some(AVISO_ARQUIVO_RUIM.into()),
@@ -196,13 +218,13 @@ impl Cadastro {
             Ok(l) if l.versao == VERSAO => {
                 let mut produtos = l.produtos;
                 // acima do maximo a lista abre com os primeiros e diz que cortou (antes cortava calada)
-                let aviso = (produtos.len() > MAXIMO).then(|| {
+                let aviso = (produtos.len() > maximo).then(|| {
                     format!(
-                        "O arquivo de produtos tem {} produtos; a lista mostra os primeiros {MAXIMO}.",
+                        "O arquivo de produtos tem {} produtos; a lista mostra os primeiros {maximo}.",
                         produtos.len()
                     )
                 });
-                produtos.truncate(MAXIMO);
+                produtos.truncate(maximo);
                 Lido {
                     cadastro: Self { produtos },
                     aviso,
@@ -259,8 +281,9 @@ impl Cadastro {
     }
 
     /// Guarda o produto: troca o que tem o mesmo codigo (ou, sem codigo, a mesma descricao) e acrescenta o que e' novo.
-    /// Devolve `true` se acrescentou. O cadastro cheio recusa o novo.
-    pub fn guardar(&mut self, produto: Produto) -> bool {
+    /// Diz o que fez: acrescentou, trocou o do mesmo codigo (ou da mesma descricao, sem codigo) ou recusou porque o
+    /// cadastro esta cheio (antes `false` servia aos dois ultimos).
+    pub fn guardar(&mut self, produto: Produto) -> Guardado {
         let mesmo = |p: &Produto| {
             if produto.codigo.is_empty() {
                 p.codigo.is_empty() && sem_acento(&p.descricao) == sem_acento(&produto.descricao)
@@ -270,13 +293,13 @@ impl Cadastro {
         };
         if let Some(existente) = self.produtos.iter_mut().find(|p| mesmo(p)) {
             *existente = produto;
-            return false;
+            return Guardado::Trocado;
         }
         if self.produtos.len() >= MAXIMO {
-            return false;
+            return Guardado::Cheio;
         }
         self.produtos.push(produto);
-        true
+        Guardado::Novo
     }
 
     /// Apaga o produto da posicao `i`.
@@ -497,7 +520,7 @@ mod testes {
             icms_codigo: None,
             pis_cst: Some("01".into()),
         };
-        assert!(c.guardar(p));
+        assert_eq!(c.guardar(p), Guardado::Novo);
         let lido = Cadastro::ler(&c.codificar());
         assert_eq!(lido.aviso, None);
         assert_eq!(lido.cadastro, c);
@@ -532,8 +555,8 @@ mod testes {
     #[test]
     fn a_busca_acha_por_descricao_sem_acento_codigo_e_ncm() {
         let mut c = Cadastro::default();
-        c.guardar(cafe());
-        c.guardar(Produto {
+        let _ = c.guardar(cafe());
+        let _ = c.guardar(Produto {
             codigo: "F9".into(),
             descricao: "Filtro de papel 103".into(),
             ncm: "48119090".into(),
@@ -548,13 +571,33 @@ mod testes {
         assert!(c.buscar("nada disso", 10).is_empty());
     }
 
+    /// P2 5.2 (varredura de 15/12): a migracao le a lista inteira; so' a lista da tela corta no maximo (com aviso).
+    #[test]
+    fn a_migracao_le_todos_os_produtos() {
+        let mut c = Cadastro::default();
+        for i in 0..=MAXIMO {
+            c.produtos.push(Produto {
+                codigo: format!("P{i}"),
+                descricao: "x".into(),
+                ..Produto::default()
+            });
+        }
+        let bytes = c.codificar();
+        let tela = Cadastro::ler(&bytes);
+        assert_eq!(tela.cadastro.produtos.len(), MAXIMO);
+        assert!(tela.aviso.is_some());
+        let tudo = Cadastro::ler_tudo(&bytes);
+        assert_eq!(tudo.cadastro.produtos.len(), MAXIMO + 1);
+        assert!(tudo.aviso.is_none());
+    }
+
     #[test]
     fn guardar_troca_o_do_mesmo_codigo_e_acrescenta_o_novo() {
         let mut c = Cadastro::default();
-        assert!(c.guardar(cafe()));
+        assert_eq!(c.guardar(cafe()), Guardado::Novo);
         let mut mais_caro = cafe();
         mais_caro.valor = "17,00".into();
-        assert!(!c.guardar(mais_caro));
+        assert_eq!(c.guardar(mais_caro), Guardado::Trocado);
         assert_eq!(c.produtos.len(), 1);
         assert_eq!(c.produtos[0].valor, "17,00");
         // sem codigo: a mesma descricao e' o mesmo produto
@@ -563,8 +606,8 @@ mod testes {
             ncm: "39232100".into(),
             ..Produto::default()
         };
-        assert!(c.guardar(sem_codigo.clone()));
-        assert!(!c.guardar(sem_codigo));
+        assert_eq!(c.guardar(sem_codigo.clone()), Guardado::Novo);
+        assert_eq!(c.guardar(sem_codigo), Guardado::Trocado);
         assert_eq!(c.produtos.len(), 2);
         assert!(c.apagar(5).is_none());
         assert_eq!(c.apagar(0).unwrap().codigo, "C1");
@@ -641,7 +684,7 @@ mod testes {
     #[test]
     fn produto_novo_da_nota_entra_se_marcado_e_completo() {
         let mut c = Cadastro::default();
-        c.guardar(cafe());
+        let _ = c.guardar(cafe());
         let novo = ItemNfe {
             codigo: "N1".into(),
             descricao: "Moedor".into(),

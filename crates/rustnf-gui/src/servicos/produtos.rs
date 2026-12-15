@@ -97,7 +97,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
         return None;
     }
     let lido = match ler_antigo(&antigo) {
-        Some(bytes) => Cadastro::ler(&bytes),
+        Some(bytes) => Cadastro::ler_tudo(&bytes),
         None => return Some(AVISO_ANTIGO_ILEGIVEL.into()),
     };
     if lido.aviso.as_deref() == Some(nfe_produtos::AVISO_ARQUIVO_RUIM) {
