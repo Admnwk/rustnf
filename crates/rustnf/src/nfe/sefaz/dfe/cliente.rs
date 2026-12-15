@@ -37,6 +37,28 @@ pub enum ErroSincronizacao<E> {
     Sefaz(ErroSefaz),
     /// O `gravar` da aplicacao falhou: o laco parou SEM avancar o cursor desse lote.
     Gravar(E),
+    /// Como [`ErroSincronizacao::Gravar`], depois de lotes ja gravados nesta chamada que pularam faixas de NSU que o
+    /// Ambiente Nacional ja nao guarda: o cursor andou por cima delas, e so' este erro ainda as conhece (antes elas se
+    /// perdiam com o erro, e ninguem ficava sabendo dos documentos que nao podem mais ser baixados).
+    GravarComFaixasPerdidas {
+        /// O erro do `gravar`.
+        erro: E,
+        /// As faixas puladas pelos lotes ja gravados.
+        irrecuperaveis: Vec<FaixaNsu>,
+    },
+}
+
+/// O erro do `gravar` com as faixas irrecuperaveis dos lotes ja gravados, se houve.
+fn com_as_faixas<E>(e: ErroSincronizacao<E>, faixas: &[FaixaNsu]) -> ErroSincronizacao<E> {
+    match e {
+        ErroSincronizacao::Gravar(erro) if !faixas.is_empty() => {
+            ErroSincronizacao::GravarComFaixasPerdidas {
+                erro,
+                irrecuperaveis: faixas.to_vec(),
+            }
+        }
+        outro => outro,
+    }
 }
 
 impl<E> From<ErroSefaz> for ErroSincronizacao<E> {
@@ -436,7 +458,8 @@ impl<T: Transporte> ClienteSefaz<T> {
                 r.desfecho,
                 DesfechoDfe::Parcial | DesfechoDfe::EmDia | DesfechoDfe::ConsumoIndevido { .. }
             ) {
-                gravar(&r.documentos, &r.cursor).map_err(ErroSincronizacao::Gravar)?;
+                gravar(&r.documentos, &r.cursor)
+                    .map_err(|e| com_as_faixas(ErroSincronizacao::Gravar(e), &irrecuperaveis))?;
                 cur = r.cursor.clone();
                 todos.append(&mut r.documentos);
                 irrecuperaveis.append(&mut r.irrecuperaveis);
@@ -455,7 +478,8 @@ impl<T: Transporte> ClienteSefaz<T> {
                         &mut gravar,
                         &mut lacunas_buscadas,
                     )
-                    .await?;
+                    .await
+                    .map_err(|e| com_as_faixas(e, &irrecuperaveis))?;
                 if let Some(f) = falha {
                     r.detalhe = format!("{} | lacuna: {f}", r.detalhe);
                 }

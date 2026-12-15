@@ -298,6 +298,16 @@ pub async fn sincronizar<T: Transporte>(
         .await
         .map_err(|e| match e {
             ErroSincronizacao::Gravar(e) => Erro::from(e),
+            ErroSincronizacao::GravarComFaixasPerdidas { erro, irrecuperaveis } => Erro::Entrada(format!(
+                "{} Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser \
+                 baixado.",
+                Erro::from(erro).mensagem(),
+                irrecuperaveis
+                    .iter()
+                    .map(|f| format!("{} a {}", f.inicio, f.fim))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
             ErroSincronizacao::Sefaz(e) => Erro::from(e),
             _ => Erro::Interno,
         })?;
