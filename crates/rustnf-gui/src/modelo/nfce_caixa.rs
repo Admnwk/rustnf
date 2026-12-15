@@ -92,13 +92,31 @@ pub struct Cupom {
     pub cpf: String,
     /// Os pagamentos ja lancados.
     pub pagamentos: Vec<PagamentoCupom>,
+    /// A identidade da venda, dada no primeiro envio e guardada no rascunho: e' a chave de idempotencia da NFC-e. O
+    /// programa que cai depois de enviar reabre o cupom com a MESMA venda, e o novo envio e' recusado nomeando a nota que
+    /// ja saiu (antes ele virava uma segunda NFC-e para a mesma venda). Vazia ate' o primeiro envio.
+    pub venda: String,
 }
 
 impl Cupom {
-    /// Nada foi lancado (o rascunho nao precisa existir).
+    /// Nada foi lancado (o rascunho nao precisa existir). A identidade da venda sozinha nao e' lancamento.
     #[must_use]
     pub fn vazio(&self) -> bool {
-        *self == Self::default()
+        self.itens.is_empty()
+            && self.desconto.is_empty()
+            && self.cpf.is_empty()
+            && self.pagamentos.is_empty()
+    }
+
+    /// A identidade da venda; a primeira chamada a cria (o instante em nanossegundos e o processo: unica nesta maquina).
+    pub fn venda(&mut self) -> &str {
+        if self.venda.is_empty() {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            self.venda = format!("caixa-{nanos}-{}", std::process::id());
+        }
+        &self.venda
     }
 
     /// Poe um produto do cadastro (ou um item pronto) no cupom, na quantidade dada em milesimos. O mesmo codigo, com o mesmo

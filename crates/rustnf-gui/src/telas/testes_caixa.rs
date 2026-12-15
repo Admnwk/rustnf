@@ -678,3 +678,35 @@ fn conferir_na_sefaz_e_retomar_a_off_line_pela_lista(cx: &mut TestAppContext) {
     clicar(cx, &c, "nfe-conferir");
     esperar_o_dialogo(cx, &c);
 }
+
+/// A4 (erros-basicos 15/12): o programa cai DEPOIS de enviar e reabre o cupom pelo rascunho. O rascunho foi gravado com a
+/// identidade da venda antes do envio; o novo envio da mesma venda e' recusado nomeando a nota que ja saiu (antes virava
+/// uma segunda NFC-e para a mesma venda).
+#[gpui_kit::test]
+fn cupom_reaberto_depois_de_enviar_nao_vira_segunda_nfce(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::SemResposta, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    // o rascunho com a venda ja esta no disco antes da resposta
+    let salvo = c.servicos.ler_rascunho_caixa(&c.config).unwrap();
+    assert!(!salvo.venda.is_empty());
+    let d = esperar_o_desfecho(cx, &c);
+    let DesfechoCaixa::SemResposta { chave, .. } = d else {
+        panic!("{d:?}")
+    };
+    // "reabre" o cupom como o rascunho o guardou e manda de novo
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.cupom = salvo.clone();
+            k.desfecho = None;
+            cx.notify();
+        });
+    });
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    assert!(!d.tem_cupom(), "{d:?}");
+    assert!(format!("{d:?}").contains(&chave), "a recusa nomeia a nota: {d:?}");
+    assert_eq!(notas_da_pasta(&c).len(), 1, "nenhuma nota gemea");
+    assert_eq!(c.transporte.chamadas_de(AUT), 1, "so' o envio original");
+}

@@ -219,10 +219,7 @@ pub(super) fn validar(n: &Nfe) -> Result<(), ErroConfig> {
                 "servico desconhecido: use status, autorizacao, retorno, consulta, eventos, inutilizacao ou distribuicao",
             ));
         }
-        let local = ["http://127.0.0.1", "http://localhost", "http://[::1]"]
-            .iter()
-            .any(|p| url.starts_with(p));
-        if !(url.starts_with("https://") || local) || url.contains(char::is_whitespace) {
+        if !url_permitida(url) || url.contains(char::is_whitespace) {
             return Err(ErroConfig::invalido(
                 "nfe.urls",
                 nome.as_str(),
@@ -248,6 +245,22 @@ fn contingencia(n: &Nfe) -> Result<(), ErroConfig> {
             }
         }
         _ => Err(invalido("contingencia", "use \"normal\" ou \"svc\"")),
+    }
+}
+
+/// `https`, ou `http` so' no proprio computador. O endereco e' LIDO (antes era o comeco do texto: `http://localhost.evil.com`,
+/// `http://127.0.0.1@evil.com` e `http://127.0.0.10` passavam, e a NF-e assinada ia em claro para outro computador).
+fn url_permitida(url: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    if !u.username().is_empty() || u.password().is_some() {
+        return false;
+    }
+    match u.scheme() {
+        "https" => u.host_str().is_some_and(|h| !h.is_empty()),
+        "http" => matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]")),
+        _ => false,
     }
 }
 
@@ -385,5 +398,33 @@ mod testes {
         n.urls
             .insert("autorizacao".into(), "http://127.0.0.1:4050/x".into());
         assert_eq!(validar(&n), Ok(()));
+    }
+
+    /// C1 (erros-basicos 15/12): o "http so' local" le o endereco, nao o comeco do texto.
+    #[test]
+    fn http_so_no_proprio_computador_pelo_endereco_lido() {
+        for boa in [
+            "http://127.0.0.1:4050/x",
+            "http://localhost/ws",
+            "http://LOCALHOST:8080/ws",
+            "http://[::1]:9000/ws",
+            "https://nfe.fazenda.sp.gov.br/ws/NFeAutorizacao4.asmx",
+        ] {
+            assert!(url_permitida(boa), "{boa}");
+        }
+        for ruim in [
+            "http://localhost.evil.com/ws",
+            "http://127.0.0.1@evil.com/ws",
+            "http://127.0.0.1.nip.io/ws",
+            "http://127.0.0.10/ws",
+            "http://[::1].evil.com/ws",
+            "https://usuario:senha@nfe.exemplo.gov.br/ws",
+            "ftp://127.0.0.1/ws",
+            "http://exemplo.com.br/x",
+            "https://",
+            "nfe.exemplo.gov.br",
+        ] {
+            assert!(!url_permitida(ruim), "{ruim}");
+        }
     }
 }
