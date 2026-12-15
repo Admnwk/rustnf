@@ -65,3 +65,14 @@ fn texto_acima_do_maximo_e_recusado_e_no_maximo_passa() {
     // os espacos das pontas saem antes de contar
     assert!(texto(&format!("  {no_limite}  "), "x", Txt::max(300)).is_ok());
 }
+
+/// `emissao` em outro fuso: o dhEmi guarda o fuso dado, e a competencia padrao e' o dia DELE (nunca depois do dhEmi).
+#[test]
+fn emissao_em_outro_fuso_a_competencia_e_o_dia_do_dhemi() {
+    let mut d = minima();
+    d.competencia = None;
+    d.emissao = Some("2026-10-04T01:00:00Z".into());
+    let xml = montar(&d).unwrap();
+    let i = xml.find("<dhEmi>").unwrap() + "<dhEmi>".len();
+    assert_eq!(dcompet(&xml), &xml[i..i + 10]);
+}

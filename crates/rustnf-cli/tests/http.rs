@@ -551,6 +551,35 @@ async fn tempo_limite_vira_504() {
     );
 }
 
+/// O pedido que estourou o tempo limite ESPERANDO a vez na fila (atras de uma emissao lenta) recebe o 504 e nunca chega a
+/// Sefin depois: quem repete o pedido nao emite duas notas.
+#[tokio::test]
+async fn quem_estoura_o_tempo_na_fila_nao_emite_depois() {
+    let falso = Falso::default().com_atraso(Duration::from_millis(600));
+    let espia = falso.clone();
+    let config = Config {
+        tempo_limite: Duration::from_millis(300),
+        ..Config::default()
+    };
+    let app = app_emissao_com(falso, config);
+    let (a, b) = tokio::join!(
+        enviar(&app, post_json_token("/emitir", &dps_valida())),
+        async {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            enviar(&app, post_json_token("/emitir", &dps_valida())).await
+        }
+    );
+    assert_eq!(a.0, StatusCode::GATEWAY_TIMEOUT);
+    assert_eq!(b.0, StatusCode::GATEWAY_TIMEOUT);
+    tokio::time::sleep(Duration::from_millis(2000)).await;
+    let envios = espia
+        .chamadas()
+        .iter()
+        .filter(|(m, u)| m == "POST" && u.contains("/nfse"))
+        .count();
+    assert_eq!(envios, 1, "{:?}", espia.chamadas());
+}
+
 #[tokio::test]
 async fn nunca_ha_cabecalho_cors() {
     let app = app_emissao(Falso::default());

@@ -196,4 +196,13 @@ fn pedido_ilegivel_nao_some_da_lista_calado() {
     std::fs::write(p.caminho().join("aguardando").join(format!("{}.json", a.id)), "{ruim").unwrap();
     let e = z.listar(agora()).unwrap_err();
     assert!(e.to_string().contains(&a.id), "{e}");
+    // a limpeza o poe de lado (guardado) e a lista volta
+    assert_eq!(z.limpar(30, agora()).unwrap(), 1);
+    assert!(z.listar(agora()).unwrap().0.is_empty());
+    assert!(p
+        .caminho()
+        .join("aguardando")
+        .join("ilegiveis")
+        .join(format!("{}.json", a.id))
+        .exists());
 }

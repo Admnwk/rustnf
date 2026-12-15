@@ -20,7 +20,7 @@ use async_trait::async_trait;
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode};
 use axum::Router;
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::chave_dfe;
 use rustnf::nfse::compactar;
@@ -76,15 +76,17 @@ fn nfse_xml(ch: &str) -> String {
              <infDPS Id=\"{ID_DPS}\"><tpAmb>2</tpAmb><serie>1</serie><nDPS>42</nDPS></infDPS></DPS></infNFSe></NFSe>")
 }
 
+/// O A1 de teste: vale de 2026 a 2036, cobrindo o relogio fixo dos testes de NF-e/NFC-e (03/10/2026) e o real (a
+/// emissao confere a validade pelo relogio do contexto).
 pub fn a1() -> Certificado {
     let pfx = cert_a1::gerar_teste(
         "11222333000181",
         "OFICINA TESTE",
         "teste",
-        365,
+        3650,
         true,
         false,
-        Utc::now(),
+        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
     )
     .unwrap();
     cert_a1::carregar(&pfx, "teste").unwrap()

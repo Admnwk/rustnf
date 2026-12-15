@@ -178,7 +178,7 @@ impl ServidorNfce {
     pub async fn emitir(&self, pedido: Value, estrito: bool, modo: Modo) -> Result<Saida, Erro> {
         recusar_csc(&pedido)?;
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::emitir_nfce(&ctx, pedido, estrito, modo).await
     }
 
@@ -235,7 +235,7 @@ impl ServidorNfce {
     /// Os de [`nfe::retomar`].
     pub async fn retomar(&self) -> Result<Saida, Erro> {
         let ctx = self.contexto()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         documentos::retomar_nfce(&ctx).await
     }
 }

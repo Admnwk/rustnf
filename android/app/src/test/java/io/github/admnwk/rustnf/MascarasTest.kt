@@ -53,6 +53,7 @@ class MascarasTest {
         // o valor guardado pelo motor (ponto decimal, sem milhar) continua o mesmo
         assertEquals("1234,50", Mascaras.limparValor("1234.50"))
         assertEquals("1234,5", Mascaras.limparValor("1.234.5"))
+        assertEquals("0,50", Mascaras.limparValor("0.500"))
     }
 
     @Test

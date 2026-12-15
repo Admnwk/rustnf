@@ -535,10 +535,10 @@ impl TelaCaixa {
             return;
         }
         let texto = self.e.recebido.read(cx).value().to_string();
-        // vazio = o que falta; texto que nao e' valor nao vira 0 (que tambem lancaria o que falta, calado)
+        // vazio ou 0 = o que falta; texto que nao e' valor e' recusado (antes virava 0 e lancava o que falta, calado)
         let centavos = if texto.trim().is_empty() {
             0
-        } else if let Some(c) = dinheiro_para_centavos(&texto).filter(|c| *c > 0) {
+        } else if let Some(c) = dinheiro_para_centavos(&texto).filter(|c| *c >= 0) {
             c
         } else {
             self.erro = Some("O valor recebido não é um valor em reais (ex.: 50 ou 50,00).".into());

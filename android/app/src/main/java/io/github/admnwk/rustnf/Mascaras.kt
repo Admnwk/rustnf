@@ -66,7 +66,10 @@ object Mascaras {
         if (virgula >= 0) return virgula
         val pontos = t.indices.filter { t[it] == '.' }
         if (pontos.isEmpty()) return -1
-        val milhar = pontos.all { p -> t.drop(p + 1).takeWhile { it in '0'..'9' }.length == 3 }
+        // o grupo antes do 1o ponto tem de ser de milhar tambem (1 a 3 digitos, sem ser "0"): `0.500` sao centavos
+        val primeiro = t.take(pontos.first()).takeLastWhile { it in '0'..'9' }
+        val milhar = primeiro.length in 1..3 && primeiro != "0" &&
+            pontos.all { p -> t.drop(p + 1).takeWhile { it in '0'..'9' }.length == 3 }
         return if (milhar) -1 else pontos.last()
     }
 

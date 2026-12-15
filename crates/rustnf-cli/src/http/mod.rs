@@ -313,7 +313,7 @@ impl Estado {
     ///
     /// Como [`pedido::emitir_pedido`].
     pub(crate) async fn emitir(&self, em: &Emissao, pedido: Value) -> Result<Value, Erro> {
-        let _vez = self.fila.lock().await;
+        let _vez = vez(&self.fila).await?;
         pedido::emitir_pedido(
             em.emissor.as_ref(),
             pedido,
@@ -335,7 +335,7 @@ impl Estado {
         em: &Emissao,
         p: &PedidoEvento,
     ) -> Result<Value, Erro> {
-        let _vez = self.fila.lock().await;
+        let _vez = vez(&self.fila).await?;
         eventos::registrar_evento_pedido(
             em.emissor.as_ref(),
             &p.tipo,
@@ -365,7 +365,7 @@ impl Estado {
                     .into(),
             )
         })?;
-        let _vez = self.fila.lock().await;
+        let _vez = vez(&self.fila).await?;
         let relatorio = atualizacao::atualizar_pedido(em.emissor.as_ref(), notas, p).await?;
         Ok(relatorio.para_json())
     }
@@ -618,12 +618,36 @@ async fn registrar(req: Request, next: Next) -> Response {
     resposta
 }
 
+tokio::task_local! {
+    /// O fim do prazo da requisicao HTTP em curso (ver [`limite_de_tempo`]).
+    static PRAZO: tokio::time::Instant;
+}
+
+/// A vez na fila de quem fala com a Receita, mas so' ate' o prazo da requisicao: quem passou do prazo ainda esperando ja'
+/// recebeu o 504 e nao pode emitir depois (o cliente que repete o pedido emitiria duas notas). Fora do HTTP (MCP por
+/// stdio) nao ha prazo.
+pub(crate) async fn vez(
+    fila: &tokio::sync::Mutex<()>,
+) -> Result<tokio::sync::MutexGuard<'_, ()>, Erro> {
+    match PRAZO.try_with(|p| *p) {
+        Ok(prazo) => tokio::time::timeout_at(prazo, fila.lock())
+            .await
+            .map_err(|_| {
+                Erro::Entrada(
+                    "a requisicao passou do tempo limite esperando a vez: nada foi enviado".into(),
+                )
+            }),
+        Err(_) => Ok(fila.lock().await),
+    }
+}
+
 /// O tempo limite responde a quem pediu, mas NAO interrompe o que ja' comecou: a requisicao corre numa tarefa propria
-/// e termina mesmo depois da resposta. Cortar uma emissao no meio deixava a nota pendente com o numero gasto e a
+/// e termina mesmo depois da resposta. A que ainda esperava a vez na fila desiste no mesmo prazo ([`vez`]). Cortar uma emissao no meio deixava a nota pendente com o numero gasto e a
 /// SEFAZ talvez ja' tendo autorizado; quem repetia o pedido emitia outra nota com o numero seguinte.
 async fn limite_de_tempo(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
-    let tarefa = tokio::spawn(next.run(req));
-    match tokio::time::timeout(e.config.tempo_limite, tarefa).await {
+    let prazo = tokio::time::Instant::now() + e.config.tempo_limite;
+    let tarefa = tokio::spawn(PRAZO.scope(prazo, next.run(req)));
+    match tokio::time::timeout_at(prazo, tarefa).await {
         Ok(Ok(r)) => r,
         Ok(Err(_)) => resposta_json(
             StatusCode::INTERNAL_SERVER_ERROR,

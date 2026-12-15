@@ -136,7 +136,7 @@ impl Estado {
         p: &PedidoSincronizar,
     ) -> Result<Saida, Erro> {
         let notas = self.notas_das_recebidas()?;
-        let _vez = self.fila.lock().await;
+        let _vez = super::vez(&self.fila).await?;
         let s = recebidas::sincronizar_desde(
             em.emissor.as_ref(),
             notas,
