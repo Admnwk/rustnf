@@ -267,6 +267,16 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
         "do emitente",
         ("401", "207"),
     )?;
+    // a chave e a tag saem do mesmo numero: fora do leiaute e' recusado aqui (antes a chave levava 0 e a tag o negativo)
+    if !(0..=999).contains(&n.serie) {
+        return Err(erro("serie: de 0 a 999 (TSerie)", "serie"));
+    }
+    if ![1, 2, 3, 4, 5, 6, 7, 9].contains(&n.tp_emis) {
+        return Err(erro(
+            "tp_emis: 1 a 7 ou 9 (tpEmis do leiaute)",
+            "tpEmis",
+        ));
+    }
     let chave = chave_dfe::montar(&chave_dfe::Montar {
         cuf: uf_codigo(&uf).unwrap_or(0),
         aamm: &aamm,

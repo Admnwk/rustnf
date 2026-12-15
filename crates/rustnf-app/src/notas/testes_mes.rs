@@ -197,3 +197,17 @@ fn faturamento_do_ano_soma_pela_competencia_e_tira_cancelada_e_substituida() {
     assert_eq!((f.total, f.por_mes[11]), (10_000, 10_000));
     assert_eq!(notas.faturamento_do_ano(2024).unwrap().total, 0);
 }
+
+/// Valor ilegivel nao entra como zero calado: fica fora da soma e e' contado, para a tela avisar.
+#[test]
+fn faturamento_do_ano_conta_o_valor_ilegivel() {
+    let p = PastaTemporaria::nova("mei-ilegivel");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    guardar(&notas, 1, "2026-01-10T09:00:00-03:00", "2026-01-10");
+    let xml = xml_da_nota(2, "2026-01-11T09:00:00-03:00", "2026-01-11", "50.00");
+    let mut registro = Registro::da_nfse(&ler_nfse(&xml).unwrap());
+    registro.valor_servico = "abc".into();
+    notas.guardar(&registro, &xml).unwrap();
+    let f = notas.faturamento_do_ano(2026).unwrap();
+    assert_eq!((f.total, f.notas, f.ilegiveis), (10_000, 1, 1));
+}

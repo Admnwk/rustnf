@@ -114,6 +114,23 @@ fn conferir_o_numero(notas: &NotasNfe, p: &Preparada) -> Result<(), Erro> {
     Err(Erro::recusa("nNF", msg))
 }
 
+/// O A1 vale agora? Vencido (ou antes do inicio) ele nao assina: a SEFAZ recusaria a nota, e a pendente ficaria gravada
+/// com o numero gasto. Recusa antes de montar, pelo relogio do contexto.
+fn conferir_o_certificado<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<(), Erro> {
+    use rustnf::assinatura::cert_a1::Situacao;
+    match ctx.certificado.situacao(ctx.agora, 0) {
+        Situacao::Vencido => Err(Erro::recusa(
+            "certificado",
+            "o certificado A1 esta vencido: renove-o com a certificadora antes de emitir",
+        )),
+        Situacao::AindaNaoValido => Err(Erro::recusa(
+            "certificado",
+            "o certificado A1 ainda nao comecou a valer: confira a data e a hora do computador",
+        )),
+        Situacao::Valido | Situacao::VenceEmBreve => Ok(()),
+    }
+}
+
 /// Monta, assina e GRAVA como pendente a nota do pedido. Devolve o pedido preparado, a NF-e assinada e a linha.
 pub(crate) fn preparar_e_gravar<T: Transporte>(
     ctx: &Contexto<'_, T>,
@@ -132,6 +149,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
         )));
     }
     conferir_o_numero(notas, &p)?;
+    conferir_o_certificado(ctx)?;
     let montada = montagem::montar(&p.nota)?;
     let assinada = montagem::assinar_com(&montada, ctx.certificado, &ctx.qr)?;
     let lida = rustnf::nfe::ler(assinada.as_bytes()).map_err(|_| Erro::Interno)?;

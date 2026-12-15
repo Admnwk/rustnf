@@ -201,6 +201,8 @@ pub struct LimiteMei {
     pub mensal_abertura: String,
     /// Quantas notas entraram na soma.
     pub notas: u32,
+    /// Quantas notas do ano ficaram fora da soma por valor ilegivel (a tela avisa: o faturado esta abaixo do real).
+    pub ilegiveis: u32,
 }
 
 /// O pacote do mes para o contador, gravado na pasta do app.
@@ -238,6 +240,7 @@ fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
         fonte: t.fonte.into(),
         mensal_abertura: centavos_para_tela(t.mensal),
         notas: u32::try_from(f.notas).unwrap_or(u32::MAX),
+        ilegiveis: u32::try_from(f.ilegiveis).unwrap_or(u32::MAX),
     }
 }
 

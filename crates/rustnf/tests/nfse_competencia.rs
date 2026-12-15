@@ -53,3 +53,15 @@ fn competencia_informada_nao_muda() {
     d.emissao = Some("2026-12-14T23:59:30-03:00".into());
     assert_eq!(dcompet(&montar(&d).unwrap()), "2026-12-01");
 }
+
+/// Texto acima do maximo do leiaute e' recusado com o tamanho, nunca cortado calado (vai assinado na DPS).
+#[test]
+fn texto_acima_do_maximo_e_recusado_e_no_maximo_passa() {
+    use rustnf::nfse::base::{texto, Txt};
+    let no_limite = "a".repeat(300);
+    assert_eq!(texto(&no_limite, "x", Txt::max(300)).unwrap(), no_limite);
+    let e = texto(&"a".repeat(301), "x", Txt::max(300)).unwrap_err();
+    assert!(e.to_string().contains("300") && e.to_string().contains("301"), "{e}");
+    // os espacos das pontas saem antes de contar
+    assert!(texto(&format!("  {no_limite}  "), "x", Txt::max(300)).is_ok());
+}

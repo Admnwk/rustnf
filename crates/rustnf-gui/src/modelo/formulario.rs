@@ -245,8 +245,17 @@ fn separar_documento(texto: &str) -> (String, String) {
     }
 }
 
-fn numero<T: std::str::FromStr + Default>(texto: &str) -> T {
-    texto.trim().parse().unwrap_or_default()
+/// O numero do campo; vazio = o padrao da configuracao (nunca 0 calado: a folga do relogio 0 aceitava e o dhEmi
+/// de um relogio adiantado saia no futuro). Texto que nao e' numero tambem cai no padrao aqui, mas a tela o recusa no
+/// campo (ver [`numero_invalido`]).
+fn numero<T: std::str::FromStr>(texto: &str, padrao: T) -> T {
+    texto.trim().parse().unwrap_or(padrao)
+}
+
+/// O campo tem texto que nao e' um numero inteiro sem sinal.
+fn numero_invalido(texto: &str) -> bool {
+    let t = texto.trim();
+    !t.is_empty() && t.parse::<u64>().is_err()
 }
 
 /// A primeira recusa de `Config::validar` numa configuracao padrao alterada por `ajuste`.
@@ -504,8 +513,9 @@ impl Formulario {
         c.emitente.regime_especial = d.regime_especial;
         c.sefin.ambiente = d.ambiente.para_config().into();
         c.sefin.pfx = d.pfx.trim().to_string();
-        c.sefin.tempo_limite_s = numero(&d.tempo_limite);
-        c.sefin.folga_relogio_s = numero(&d.folga_relogio);
+        let padrao = Config::default();
+        c.sefin.tempo_limite_s = numero(&d.tempo_limite, padrao.sefin.tempo_limite_s);
+        c.sefin.folga_relogio_s = numero(&d.folga_relogio, padrao.sefin.folga_relogio_s);
         c.sefin.assinatura = d.assinatura.para_config().into();
         c.notas.pasta = d.notas_pasta.trim().to_string();
         c.danfse.canhoto = d.canhoto;
@@ -577,14 +587,28 @@ impl Formulario {
             isolar(|c| c.emitente.aliquota_iss = d.aliquota_iss.trim().replace(',', ".")),
         );
         registrar(Campo::Pfx, isolar(|c| c.sefin.pfx.clone_from(&d.pfx)));
+        let padrao = Config::default();
         registrar(
             Campo::TempoLimite,
-            isolar(|c| c.sefin.tempo_limite_s = numero(&d.tempo_limite)),
+            isolar(|c| {
+                c.sefin.tempo_limite_s = numero(&d.tempo_limite, padrao.sefin.tempo_limite_s);
+            }),
         );
         registrar(
             Campo::FolgaRelogio,
-            isolar(|c| c.sefin.folga_relogio_s = numero(&d.folga_relogio)),
+            isolar(|c| {
+                c.sefin.folga_relogio_s = numero(&d.folga_relogio, padrao.sefin.folga_relogio_s);
+            }),
         );
+        for (campo, texto) in [
+            (Campo::TempoLimite, &d.tempo_limite),
+            (Campo::FolgaRelogio, &d.folga_relogio),
+        ] {
+            if numero_invalido(texto) {
+                e.campos
+                    .insert(campo, "Use um número inteiro de segundos.".to_string());
+            }
+        }
         for (i, linha) in d.aliquotas.iter().enumerate() {
             self.erros_da_linha(i, linha, &mut e);
         }
@@ -799,6 +823,23 @@ mod testes {
             "2027"
         );
         assert_eq!(f.definir(Campo::Nome, "Ana & Cia"), "Ana & Cia");
+    }
+
+    /// Campo de segundos vazio volta ao padrao (antes virava 0: a folga do relogio 0 era aceita e gravada); texto que
+    /// nao e' numero e' recusado no proprio campo.
+    #[test]
+    fn segundos_vazios_voltam_ao_padrao_e_texto_e_recusado() {
+        let mut f = Formulario::de_config(&Config::default());
+        f.dados.folga_relogio = String::new();
+        f.dados.tempo_limite = "  ".into();
+        let c = f.para_config();
+        assert_eq!(c.sefin.folga_relogio_s, Config::default().sefin.folga_relogio_s);
+        assert_eq!(c.sefin.tempo_limite_s, Config::default().sefin.tempo_limite_s);
+        assert!(!f.erros().campos.contains_key(&Campo::FolgaRelogio));
+        f.dados.folga_relogio = "abc".into();
+        assert!(f.erros().campos.contains_key(&Campo::FolgaRelogio));
+        f.dados.folga_relogio = "0".into();
+        assert_eq!(f.para_config().sefin.folga_relogio_s, 0, "zero digitado e' escolha");
     }
 
     #[test]

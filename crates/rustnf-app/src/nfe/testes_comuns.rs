@@ -33,15 +33,17 @@ pub(crate) fn agora() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap()
 }
 
+/// O A1 de teste: vale de 2026 a 2036, cobrindo o relogio dos testes ([`agora`]) e as datas das ondas da reforma (a
+/// emissao confere a validade pelo relogio do contexto).
 pub(crate) fn certificado() -> Certificado {
     let pfx = cert_a1::gerar_teste(
         "11222333000181",
         "LOJA DE TESTE",
         "teste",
-        365,
+        3650,
         true,
         false,
-        Utc::now(),
+        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
     )
     .unwrap();
     cert_a1::carregar(&pfx, "teste").unwrap()

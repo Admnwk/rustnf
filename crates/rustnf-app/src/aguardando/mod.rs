@@ -215,7 +215,8 @@ impl Armazem {
                 Erro::Interno
             }
         })?;
-        serde_json::from_str(&texto).map_err(|_| Erro::Interno)
+        serde_json::from_str(&texto)
+            .map_err(|_| Erro::Entrada(format!("o pedido aguardando {id} está ilegível")))
     }
 
     fn gravar(&self, a: &Aguardando) -> Result<(), Erro> {
@@ -293,8 +294,12 @@ impl Armazem {
     ///
     /// [`Erro::Interno`] se a pasta nao puder ser lida.
     pub fn listar(&self, agora: DateTime<Utc>) -> Result<(Vec<Aguardando>, Vec<Aguardando>), Erro> {
-        let Ok(entradas) = std::fs::read_dir(self.pasta()) else {
-            return Ok((Vec::new(), Vec::new()));
+        let entradas = match std::fs::read_dir(self.pasta()) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Ok((Vec::new(), Vec::new()));
+            }
+            Err(_) => return Err(Erro::Interno),
         };
         let mut todos = Vec::new();
         let mut expirados = Vec::new();
@@ -303,12 +308,17 @@ impl Armazem {
             let Some(id) = nome.strip_suffix(".json").filter(|i| id_valido(i)) else {
                 continue;
             };
-            if let Ok((a, acabou)) = self.ler(id, agora) {
-                if acabou {
-                    expirados.push(a.clone());
-                }
-                todos.push(a);
+            // o pedido que sumiu entre a listagem e a leitura (limpeza) sai da lista; qualquer outra falha (pasta em
+            // uso, arquivo ilegivel) e' erro: antes o pedido sumia da lista calado
+            let (a, acabou) = match self.ler(id, agora) {
+                Ok(x) => x,
+                Err(Erro::NaoEncontrada(_)) => continue,
+                Err(e) => return Err(e),
+            };
+            if acabou {
+                expirados.push(a.clone());
             }
+            todos.push(a);
         }
         todos.sort_by(|a, b| b.criado_em.cmp(&a.criado_em).then(a.id.cmp(&b.id)));
         Ok((todos, expirados))

@@ -98,6 +98,8 @@ pub struct Faturamento {
     pub notas: usize,
     /// Quantas entraram pela data de emissao porque a competencia nao pode ser lida do XML.
     pub por_emissao: usize,
+    /// Quantas notas do ano ficaram FORA da soma porque o valor no indice nao se le (a soma esta abaixo do real).
+    pub ilegiveis: usize,
 }
 
 /// `1234.5` -> 123450, para comparar valores escritos de jeitos diferentes (`10`, `10.0`, `10.00`). Valor que nao se
@@ -145,7 +147,13 @@ impl Notas {
             else {
                 continue;
             };
-            let v = centavos_do_texto(&r.valor_servico);
+            let Some(v) = crate::pedido::centavos(&r.valor_servico)
+                .and_then(|c| i64::try_from(c).ok())
+            else {
+                // antes entrava como zero, calado: o faturamento saia menor que o real
+                f.ilegiveis += 1;
+                continue;
+            };
             f.total = f.total.saturating_add(v);
             f.por_mes[m - 1] = f.por_mes[m - 1].saturating_add(v);
             f.notas += 1;

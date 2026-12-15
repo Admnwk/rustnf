@@ -387,6 +387,13 @@ private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(frase, style = MaterialTheme.typography.bodyMedium)
+            if (l.ilegiveis > 0u) {
+                Text(
+                    stringResource(R.string.mei_ilegiveis, l.ilegiveis.toInt()),
+                    color = cores.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             Text(
                 buildString {
                     append(stringResource(R.string.mei_so_deste_aparelho))

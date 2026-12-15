@@ -85,3 +85,19 @@ fn valor_obrigatorio_ausente_e_recusado() {
     v["itens"][0].as_object_mut().unwrap().remove("quantidade");
     assert!(erro(&v).contains("quantidade"), "{}", erro(&v));
 }
+
+/// Serie e tipo de emissao fora do leiaute sao recusados antes da chave (antes a chave levava 0 e a tag o negativo).
+#[test]
+fn serie_e_tp_emis_fora_do_leiaute_sao_recusados() {
+    for (campo, valor) in [
+        ("serie", json!(-1)),
+        ("serie", json!(1000)),
+        ("tp_emis", json!(8)),
+        ("tp_emis", json!(0)),
+    ] {
+        let mut v = pedido();
+        v[campo] = valor.clone();
+        let e = erro(&v);
+        assert!(e.contains(campo), "{campo}={valor}: {e}");
+    }
+}

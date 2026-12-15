@@ -376,7 +376,7 @@ impl NovaNota {
                 // a nota que acabou de sair e' a do formulario: nada a perder. Uma recuperada de outra tentativa deixa o
                 // formulario como a pessoa o tinha
                 if c.diferencas.is_empty() {
-                    self.dados = self.ctx.nota_nova();
+                    self.dados = self.nota_nova_de_hoje();
                 }
                 self.fase = Fase::Editando;
             }
@@ -867,12 +867,19 @@ impl NovaNota {
         .detach();
     }
 
+    /// Uma nota nova com a competencia de HOJE: o contexto e' refeito pelo relogio agora (a janela aberta de um dia para o
+    /// outro guardava o "hoje" de quando abriu e a nota nova saia com a competencia de ontem).
+    fn nota_nova_de_hoje(&mut self) -> DadosNota {
+        self.ctx = self.servicos.contexto_da_nota(&self.config);
+        self.ctx.nota_nova()
+    }
+
     /// Esvazia o formulario (e apaga o rascunho).
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.travado() {
             return;
         }
-        self.dados = self.ctx.nota_nova();
+        self.dados = self.nota_nova_de_hoje();
         self.tomador_buscado = None;
         self.tomador_preenchido = None;
         self.esquecer_o_cadastro();
