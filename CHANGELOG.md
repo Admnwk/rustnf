@@ -1,6 +1,6 @@
 # Changelog
 
-## Em andamento (varredura erros-basicos 15/12)
+## 0.39.0 - 2026-12-15
 
 * **Chave de idempotência na emissão** (HTTP `Idempotency-Key`, MCP `chave_idempotencia`, `--chave-idempotencia` na
   linha de comando): o mesmo pedido repetido depois de um 504 ou de uma queda nunca vira segunda nota. A NFS-e sai com o
