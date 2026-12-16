@@ -344,6 +344,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             .as_ref()
             .filter(|p| p.chave == chave)
             .map(|p| p.alertas.clone())
+            // CALADO-OK: sem protocolo desta chave nao ha alerta; o desfecho (sem resposta, rejeitada...) diz o resto
             .unwrap_or_default();
         let mut res = Resultado::novo(Self::desfecho_da_consulta(&ret, chave, nfe), chave)
             .com_alertas(&alertas);

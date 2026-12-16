@@ -379,10 +379,12 @@ fn alertas(inf: No<'_, '_>) -> Vec<Alerta> {
         .children()
         .filter(|c| c.is_element() && c.tag_name().namespace() == Some(NS))
     {
+        // CALADO-OK: elemento vazio (<xMsg/>) e' texto vazio, nao erro; a frase mostra o alerta como veio
         let texto = c.text().unwrap_or("").trim().to_string();
         match c.tag_name().name() {
             "cMsg" => codigo = Some(texto),
             "xMsg" => out.push(Alerta {
+                // CALADO-OK: o cMsg e' opcional (PR14, 0-1): sem ele o alerta sai so' com o texto
                 codigo: codigo.take().unwrap_or_default(),
                 mensagem: texto,
             }),
