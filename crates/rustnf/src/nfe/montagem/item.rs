@@ -393,10 +393,12 @@ pub(crate) fn det(
     };
     // MOC 7.0, Anexo I, I11-10 (rejeicao 629, nota *4): com finNFe 1, o vProd informado nao pode diferir de vUnCom x qCom
     // em mais de R$ 0,01. Antes o vProd digitado ia como estava
+    // o leiaute do vProd (negativo, digitos demais) e' conferido antes da conta: a recusa diz o que ha de errado no campo
+    let vprod_xml = num_lim(vprod, 13, 2, "vProd")?;
     if n.fin_nfe == 1 && it.valor_produto.is_some() {
         conferir_o_produto(vprod, q, vu, &k, "vUnCom x qCom", "629")?;
     }
-    x.t("vProd", &num_lim(vprod, 13, 2, "vProd")?);
+    x.t("vProd", &vprod_xml);
     if let Some((vul, vpl)) = liquido(n, it, q, &k)? {
         // XSD PL_010h: depois do vProd
         x.t("vUnComLiq", &num(vul, 10, "vUnComLiq")?);

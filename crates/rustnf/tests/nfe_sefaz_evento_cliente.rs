@@ -575,7 +575,17 @@ async fn duplicidade_573_a_consulta_devolve_o_registro_que_ja_existe() {
                     &format!(
                         "{}{}",
                         prot_ok(&chave),
-                        proc_na_consulta(&chave, "110110", 1, "135", NPROT_EVT)
+                        // a consulta real traz o detEvento da carta; sem ele nao ha o que conferir (revisao cega
+                        // 16/12: o vazio fica sem resposta, `duplicidade_573_com_o_registrado_sem_detalhe_...`)
+                        proc_na_consulta_com(
+                            &chave,
+                            "110110",
+                            1,
+                            "135",
+                            NPROT_EVT,
+                            "<descEvento>Carta de Correcao</descEvento>\
+                             <xCorrecao>Corrigir o endereco de entrega da nota</xCorrecao>"
+                        )
                     ),
                 ),
             ),
@@ -591,7 +601,7 @@ async fn duplicidade_573_a_consulta_devolve_o_registro_que_ja_existe() {
         )
         .await
         .unwrap();
-    assert!(r.registrado() && r.recuperado);
+    assert!(r.registrado() && r.recuperado, "{:?}", r.desfecho);
     // a consulta que ainda nao mostra o evento (sincronismo) NAO vira "nao registrado": manda consultar de novo
     let f = Falso::novo(vec![
         (EVT, ok(EVT, &dup)),
@@ -689,6 +699,44 @@ async fn duplicidade_573_com_outro_texto_na_mesma_sequencia_nao_e_recuperado() {
         .await
         .unwrap();
     assert!(r.registrado() && r.recuperado, "{:?}", r.desfecho);
+}
+
+/// Revisao cega 16/12: o evento achado na consulta sem `detEvento` legivel contava como o mesmo do pedido e voltava
+/// "registrado, recuperado" sem ninguem conferir o texto. Agora fica sem resposta (a pessoa consulta).
+#[tokio::test]
+async fn duplicidade_573_com_o_registrado_sem_detalhe_nao_e_recuperado() {
+    let (_, chave) = nfe(45, 2);
+    let dup = ret_lote(
+        &chave,
+        "110110",
+        1,
+        "573",
+        "Rejeicao: Duplicidade de evento",
+        "",
+    );
+    let consulta = ret_sit(
+        &chave,
+        "100",
+        "Autorizado o uso da NF-e",
+        &format!(
+            "{}{}",
+            prot_ok(&chave),
+            proc_na_consulta_com(&chave, "110110", 1, "135", NPROT_EVT, "")
+        ),
+    );
+    let f = Falso::novo(vec![(EVT, ok(EVT, &dup)), (CON, ok(CON, &consulta))]);
+    let (c, _) = cliente(f);
+    let r = c
+        .corrigir(
+            &certificado(),
+            &chave,
+            "Corrigir o endereco de entrega da nota",
+            1,
+        )
+        .await
+        .unwrap();
+    assert!(!r.registrado() && !r.recuperado, "{:?}", r.desfecho);
+    assert!(r.deve_consultar(), "{:?}", r.desfecho);
 }
 
 #[tokio::test]

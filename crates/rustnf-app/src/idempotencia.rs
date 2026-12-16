@@ -315,6 +315,24 @@ pub(crate) fn anotar(serie: &str, numero: u64, chave: Option<&str>) -> Result<()
     gravar(&caminho, &r)
 }
 
+/// Tira da chave em curso o numero anotado: a nota foi REJEITADA e o numero voltou a ficar livre. Sem isso, a repeticao
+/// com a mesma chave mandava o numero velho mesmo que outra emissao o tivesse tomado no meio, e a Sefin devolvia a nota
+/// DELA. Sem o numero, a repeticao reserva o proximo livre (o mesmo, se ninguem o tomou). Sem chave em curso, nada.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] se nao gravar.
+pub(crate) fn esquecer_numero() -> Result<(), Erro> {
+    let Ok((caminho, mut r)) = EM_CURSO.try_with(|a| (a.caminho.clone(), a.registro.clone()))
+    else {
+        return Ok(());
+    };
+    r.serie = None;
+    r.numero = None;
+    r.chave = None;
+    gravar(&caminho, &r)
+}
+
 #[cfg(test)]
 #[path = "idempotencia_testes.rs"]
 mod testes;

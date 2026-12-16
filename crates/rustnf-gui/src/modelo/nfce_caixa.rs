@@ -108,13 +108,16 @@ impl Cupom {
             && self.pagamentos.is_empty()
     }
 
-    /// A identidade da venda; a primeira chamada a cria (o instante em nanossegundos e o processo: unica nesta maquina).
+    /// A identidade da venda; a primeira chamada a cria (o instante em nanossegundos, o processo e um contador do
+    /// processo: unica nesta maquina mesmo no mesmo tique do relogio ou com o relogio antes de 1970).
     pub fn venda(&mut self) -> &str {
+        static CONTADOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         if self.venda.is_empty() {
             let nanos = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_nanos());
-            self.venda = format!("caixa-{nanos}-{}", std::process::id());
+            let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.venda = format!("caixa-{nanos}-{}-{n}", std::process::id());
         }
         &self.venda
     }

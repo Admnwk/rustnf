@@ -20,7 +20,7 @@ use super::pedido::avisos_json;
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
-use crate::notas::nfe::{EventoGuardado, Inutilizacao, Ocupante, Registro, Situacao};
+use crate::notas::nfe::{EventoGuardado, Inutilizacao, NotasNfe, Ocupante, Registro, Situacao};
 use crate::notas::ErroNotas;
 
 /// O resultado de um evento e o que ficou na pasta.
@@ -296,6 +296,30 @@ pub async fn epec<T: Transporte>(
         .registrado)
 }
 
+/// Liga a pendente substituida ao EPEC que nao foi recusado. Com a situacao do EPEC na pasta (`Epec`, `Pendente`) ou
+/// desconhecida (`None`: o indice nao leu), tenta o vinculo; se ele nao grava, o aviso e' o de NAO retomar: o EPEC pode
+/// existir no Ambiente Nacional e a pendente reenviada seria a segunda nota. Antes, com a situacao desconhecida, o vinculo
+/// nem era tentado e o aviso ficava o da pasta, sem o "NAO retome".
+pub(super) fn ligar_a_substituida(
+    notas: &NotasNfe,
+    pendente: Option<String>,
+    epec: &str,
+    situacao: Option<Situacao>,
+    aviso: Option<&'static str>,
+) -> (String, Option<&'static str>) {
+    let Some(pendente) = pendente else {
+        return (String::new(), aviso);
+    };
+    if !matches!(situacao, None | Some(Situacao::Epec | Situacao::Pendente)) {
+        return (String::new(), aviso);
+    }
+    if notas.vincular_substituicao(&pendente, epec).is_ok() {
+        (pendente, aviso)
+    } else {
+        (String::new(), Some(AVISO_EPEC_SEM_VINCULO))
+    }
+}
+
 /// Como [`epec`], para a venda de uma NF-e que ficou SEM RESPOSTA: com `substitui` (a chave dessa NF-e pendente), o EPEC
 /// sai com numero NOVO, o proximo livre, como manda o Manual de Contingencia da NF-e (MOC 7.00, Anexo III, item 2.3.3: a
 /// pendente de retorno recebe nova numeracao para a contingencia nao ser rejeitada se a original saiu autorizada), e a
@@ -345,19 +369,14 @@ pub async fn epec_substituindo<T: Transporte>(
             substitui: String::new(),
         });
     }
-    let (guardado, situacao, mut aviso) = guardar(ctx, &registro.chave, &r);
-    let mut ligada = String::new();
-    if let (Some(pendente), Some(Situacao::Epec | Situacao::Pendente)) = (substituida, situacao) {
-        // o EPEC ja existe no Ambiente Nacional: a falha de ligar a pendente nao pode esconder isso
-        if notas
-            .vincular_substituicao(&pendente.chave, &registro.chave)
-            .is_ok()
-        {
-            ligada = pendente.chave;
-        } else {
-            aviso = Some(AVISO_EPEC_SEM_VINCULO);
-        }
-    }
+    let (guardado, situacao, aviso) = guardar(ctx, &registro.chave, &r);
+    let (ligada, aviso) = ligar_a_substituida(
+        notas,
+        substituida.map(|p| p.chave),
+        &registro.chave,
+        situacao,
+        aviso,
+    );
     Ok(EpecRegistrado {
         registrado: Registrado {
             chave: registro.chave,

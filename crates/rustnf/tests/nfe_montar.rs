@@ -433,3 +433,23 @@ fn vprod_informado_confere_com_o_unitario_vezes_a_quantidade() {
     let e = montar(&nota_de_json(&p).unwrap()).unwrap_err();
     assert_eq!(e.regra, "630", "{e:?}");
 }
+
+/// Revisao cega 16/12: o vProd negativo de 29 digitos saturava a conta em `i128::MIN` e o modulo estourava (parava o
+/// programa tambem na versao de entrega, que liga `overflow-checks`). Agora e' recusado pelo campo.
+#[test]
+fn vprod_absurdo_e_recusado_sem_parar_o_programa() {
+    for v in [
+        "-99999999999999999999999999999",
+        "99999999999999999999999999999",
+        "-0.0000000000000000000000000001",
+    ] {
+        let mut p = pedido_basico();
+        // 4 + 10 casas: a conta alinha o vProd por 10^14 e satura
+        p["itens"][0]["quantidade"] = json!("1.0000");
+        p["itens"][0]["valor_unitario"] = json!("1.0000000000");
+        p["itens"][0]["valor_produto"] = json!(v);
+        let r = std::panic::catch_unwind(|| nota_de_json(&p).and_then(|n| montar(&n)));
+        let r = r.unwrap_or_else(|_| panic!("{v}: parou o programa"));
+        assert!(r.is_err(), "{v}: montou");
+    }
+}

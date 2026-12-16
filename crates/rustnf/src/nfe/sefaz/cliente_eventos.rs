@@ -426,7 +426,19 @@ impl<T: Transporte> ClienteSefaz<T> {
         if let Some((d, e)) = achado {
             // a mesma sequencia com OUTRO texto (outra carta de correcao, outro evento da reforma): o 573 era desse outro,
             // e o pedido de agora nao foi registrado. Antes voltava "registrado, recuperado" com o texto antigo
-            if p.tp_evento != evento::CANCELAMENTO && !mesmo_detalhe(&p.evento, &e.cru) {
+            let detalhe = if p.tp_evento == evento::CANCELAMENTO {
+                Some(true)
+            } else {
+                mesmo_detalhe(&p.evento, &e.cru)
+            };
+            // o registrado que nao se le nao comprova que e' o pedido de agora: fica sem resposta (a pessoa consulta),
+            // nunca "registrado, recuperado" com um conteudo que ninguem conferiu
+            if detalhe.is_none() {
+                let mut r = Self::resultado_do_evento(p, destino, DesfechoEvento::SemResposta);
+                r.xml_retorno.clone_from(&c.xml_retorno);
+                return r;
+            }
+            if detalhe == Some(false) {
                 let d = DesfechoEvento::Rejeitado {
                     cstat: "573".into(),
                     motivo: format!(
@@ -651,9 +663,9 @@ pub fn protocolo_epec_danfe(r: &ResultadoEvento) -> Result<String, ErroSefaz> {
 
 /// O `detEvento` dos dois XML diz a mesma coisa? Compara cada elemento folha (nome e texto aparado), na ordem, menos os
 /// textos fixos do esquema (`descEvento`, `xCondUso`: o XSD da carta aceita duas grafias): a SEFAZ pode reescrever espacos
-/// de nomes e quebras de linha, nunca o conteudo. Sem `detEvento` com conteudo legivel em um dos dois, conta como igual
-/// (nao ha como afirmar que e' outro evento).
-fn mesmo_detalhe(enviado: &str, registrado: &str) -> bool {
+/// de nomes e quebras de linha, nunca o conteudo. Sem `detEvento` com conteudo legivel em um dos dois: `None` (nao ha
+/// como afirmar nem que e' o mesmo nem que e' outro; antes contava como igual e o evento saia "registrado, recuperado").
+fn mesmo_detalhe(enviado: &str, registrado: &str) -> Option<bool> {
     fn folhas(xml: &str) -> Option<Vec<(String, String)>> {
         let doc = roxmltree::Document::parse(xml).ok()?;
         let det = doc
@@ -677,7 +689,7 @@ fn mesmo_detalhe(enviado: &str, registrado: &str) -> bool {
         )
     }
     match (folhas(enviado), folhas(registrado)) {
-        (Some(a), Some(b)) => a == b,
-        _ => true,
+        (Some(a), Some(b)) => Some(a == b),
+        _ => None,
     }
 }

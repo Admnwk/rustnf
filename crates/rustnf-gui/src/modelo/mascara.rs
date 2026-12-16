@@ -105,10 +105,8 @@ fn partes_brutas(texto: &str) -> (String, Option<String>) {
     let decimal = match (virgula, ponto) {
         (Some(v), Some(p)) => Some(v.max(p)),
         (Some(v), None) => Some(v),
-        (None, Some(p)) => {
-            let depois = limpo.len() - p - 1;
-            ((1..=2).contains(&depois) && p > 0).then_some(p)
-        }
+        // `.50` e' 0,50 (antes o ponto no inicio virava milhar e o valor saia 50)
+        (None, Some(p)) => (1..=2).contains(&(limpo.len() - p - 1)).then_some(p),
         (None, None) => None,
     };
     let (inteira, centavos) = match decimal {
@@ -155,13 +153,31 @@ pub fn formatar_dinheiro(texto: &str) -> String {
     }
 }
 
-/// O dinheiro digitado (`1.234,56`) como decimal com ponto (`1234.56`), no formato do pedido. Vazio ou sem digito
-/// nenhum: `None`.
+/// So' com ponto, sem ser decimal (1 ou 2 digitos no fim) nem milhar bem formado (1 a 3 digitos, depois grupos de 3):
+/// `12.3456`, `10.5000`, `1234.567`. A mascara de digitacao reagrupa isso (`123.456`, quem digita ve), mas na conversao
+/// o texto e' ambiguo: antes virava 10.000 vezes o valor.
+fn milhar_irregular(texto: &str) -> bool {
+    let limpo: String = texto
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+        .collect();
+    if limpo.contains(',') || !limpo.contains('.') {
+        return false;
+    }
+    let grupos: Vec<&str> = limpo.split('.').collect();
+    if grupos.last().is_some_and(|g| (1..=2).contains(&g.len())) {
+        return false;
+    }
+    !((1..=3).contains(&grupos[0].len()) && grupos[1..].iter().all(|g| g.len() == 3))
+}
+
+/// O dinheiro digitado (`1.234,56`) como decimal com ponto (`1234.56`), no formato do pedido. Vazio, sem digito
+/// nenhum ou ambiguo (`12.3456`): `None`.
 #[must_use]
 pub fn dinheiro_para_decimal(texto: &str) -> Option<String> {
     // o valor que perderia algo na conversao e' invalido, nunca cortado calado: o sinal (dinheiro da nota nao e'
     // negativo), o 14o digito inteiro e a 3a casa decimal que nao e' zero
-    if texto.contains('-') {
+    if texto.contains('-') || milhar_irregular(texto) {
         return None;
     }
     let (inteira, centavos) = partes_brutas(texto);
@@ -461,6 +477,27 @@ mod testes {
             Some("1234567890123")
         );
         assert_eq!(dinheiro_para_centavos("1,234.56"), Some(123_456));
+    }
+
+    /// Revisao cega 16/12: o ponto no inicio e o ponto com 4+ digitos depois viravam milhar (`.50` saia 50 e `12.3456`
+    /// saia 123456).
+    #[test]
+    fn ponto_ambiguo_nao_multiplica_o_valor() {
+        assert_eq!(dinheiro_para_decimal(".50").as_deref(), Some("0.50"));
+        assert_eq!(dinheiro_para_decimal(".5").as_deref(), Some("0.50"));
+        assert_eq!(formatar_dinheiro(".5"), "0,5");
+        for t in ["12.3456", "10.5000", "1234.567", "1.23.456", "."] {
+            assert_eq!(dinheiro_para_decimal(t), None, "{t}");
+        }
+        // o milhar bem formado e o decimal seguem como antes
+        assert_eq!(dinheiro_para_decimal("1.234").as_deref(), Some("1234"));
+        assert_eq!(
+            dinheiro_para_decimal("12.345.678").as_deref(),
+            Some("12345678")
+        );
+        assert_eq!(dinheiro_para_decimal("12.5").as_deref(), Some("12.50"));
+        // quem digita depois do milhar ve o valor reagrupado (a mascara nao recusa no meio da digitacao)
+        assert_eq!(formatar_dinheiro("12.3456"), "123.456");
     }
 
     #[test]

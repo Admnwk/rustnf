@@ -231,3 +231,13 @@ fn nao_se_lanca_pagamento_em_cupom_sem_total() {
     assert!(!c.pagar(Pagamento::Dinheiro, 5000));
     assert_eq!((c.pago(), c.troco()), (0, 0));
 }
+
+/// Revisao cega 16/12: duas vendas criadas em seguida (mesmo tique do relogio) tinham a mesma identidade e a segunda era
+/// recusada como repeticao da primeira.
+#[test]
+fn duas_vendas_seguidas_tem_identidades_diferentes() {
+    let (mut a, mut b) = (Cupom::default(), Cupom::default());
+    let (va, vb) = (a.venda().to_string(), b.venda().to_string());
+    assert_ne!(va, vb);
+    assert_eq!(a.venda(), va, "a identidade nao muda depois de criada");
+}

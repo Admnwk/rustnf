@@ -48,11 +48,7 @@ impl TelaCaixa {
         // a venda ganha a identidade e o rascunho vai ao disco COM ela antes de qualquer envio: se o programa cair no meio,
         // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
         let venda = self.cupom.venda().to_string();
-        if self
-            .servicos
-            .gravar_rascunho_caixa(&self.config, &self.cupom)
-            .is_err()
-        {
+        if !self.gravar_rascunho_agora() {
             self.erro = Some(
                 "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado."
                     .into(),

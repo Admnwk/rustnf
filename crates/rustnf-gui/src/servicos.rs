@@ -464,22 +464,28 @@ impl Servicos {
         let destino = self
             .local_do_arquivo()
             .ok_or(ErroTela::SemLocalDeConfiguracao)?;
-        {
-            let lido = self
-                .lido
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if let Some(antes) = lido.as_ref() {
-                if std::fs::read(&destino).ok() != *antes {
-                    return Err(ErroTela::Valor(AVISO_CONFIG_MUDOU.into()));
-                }
+        // conferir, gravar e lembrar sob a MESMA trava: duas gravacoes desta janela nao passam juntas pela conferencia
+        // (antes a trava saia antes de gravar e a segunda sobrescrevia a primeira)
+        let mut lido = self
+            .lido
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(antes) = lido.as_ref() {
+            // arquivo que nao le NAO e' arquivo ausente: antes os dois viravam `None` e a gravacao passava
+            let agora = match std::fs::read(&destino) {
+                Ok(b) => Some(b),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return Err(ErroTela::Gravacao),
+            };
+            if agora != *antes {
+                return Err(ErroTela::Valor(AVISO_CONFIG_MUDOU.into()));
             }
         }
         config.salvar(&destino).map_err(|e| match e {
             ErroConfig::Invalido { .. } => ErroTela::Valor(texto_da_configuracao(&e)),
             _ => ErroTela::Gravacao,
         })?;
-        self.lembrar_o_arquivo();
+        *lido = Some(std::fs::read(&destino).ok());
         Ok(())
     }
 

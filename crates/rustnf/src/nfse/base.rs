@@ -442,11 +442,44 @@ pub fn centavos(v: &str) -> R<u128> {
     Ok(a.parse::<u128>().unwrap_or(0) * 100 + b.parse::<u128>().unwrap_or(0))
 }
 
+/// `hh:mm`, `hh:mm:ss` ou `hh:mm:ss.fff`, com fuso opcional (`Z`, `-03:00`, `+0300`).
+fn hora_com_fuso(t: &str) -> bool {
+    let hora = if let Some(h) = t.strip_suffix('Z') {
+        h
+    } else {
+        match t.rfind(['+', '-']) {
+            Some(i) => {
+                // `hh:mm` ou `hhmm`, ate' 14 horas
+                let fuso = &t[i + 1..];
+                let digitos: String = fuso.chars().filter(|c| *c != ':').collect();
+                let forma = fuso.len() == 4 || (fuso.len() == 5 && fuso.as_bytes()[2] == b':');
+                let ok = forma
+                    && digitos.len() == 4
+                    && digitos.bytes().all(|b| b.is_ascii_digit())
+                    && digitos[..2] <= *"14"
+                    && digitos[2..] < *"60";
+                if !ok {
+                    return false;
+                }
+                &t[..i]
+            }
+            None => t,
+        }
+    };
+    ["%H:%M:%S%.f", "%H:%M:%S", "%H:%M"]
+        .iter()
+        .any(|f| chrono::NaiveTime::parse_from_str(hora, f).is_ok())
+}
+
 /// TSData AAAA-MM-DD (aceita AAAA-MM -> dia 1, e data com hora, `AAAA-MM-DDThh...` ou com espaco, cortada em 10). Ano
 /// 2000-2099. Outro texto depois do dia e' recusado (antes `2026-12-15lixo` passava).
 pub fn data(v: &str, campo: &str) -> R<String> {
     let s = v.trim();
-    if s.len() > 10 && !matches!(s.as_bytes().get(10), Some(b'T' | b' ')) {
+    // depois do dia, so' a hora (e o fuso): `2026-12-15 lixo` e `2026-12-15Tlixo` passavam cortados em 10
+    if s.len() > 10
+        && (!matches!(s.as_bytes().get(10), Some(b'T' | b' '))
+            || !hora_com_fuso(s.get(11..).unwrap_or("")))
+    {
         return Err(ErroNfse::novo(
             campo,
             format!("data invalida ({v:?}); use AAAA-MM-DD"),
@@ -637,5 +670,23 @@ mod testes_da_data {
             Some("2026-12-15")
         );
         assert!(data("2026-12-15lixo", "d").is_err());
+        // revisao cega 16/12: depois do T ou do espaco, so' hora valida (e fuso)
+        for ruim in [
+            "2026-12-15 lixo",
+            "2026-12-15Tlixo",
+            "2026-12-15T25:00",
+            "2026-12-15T10:00-3",
+            "2026-12-15T10:00:00+15:00",
+            "2026-12-15T",
+        ] {
+            assert!(data(ruim, "d").is_err(), "{ruim}");
+        }
+        for bom in [
+            "2026-12-15T10:00:00Z",
+            "2026-12-15T10:00:00.123-03:00",
+            "2026-12-15T10:00+0300",
+        ] {
+            assert_eq!(data(bom, "d").ok().as_deref(), Some("2026-12-15"), "{bom}");
+        }
     }
 }

@@ -191,9 +191,11 @@ impl Dec {
         self.m.cmp(&0)
     }
 
+    /// O modulo. Satura (a conta saturada pode chegar a `i128::MIN`, cujo modulo nao cabe): `abs()` estourava, e com
+    /// `overflow-checks` ligado tambem na versao de entrega o programa parava.
     pub(crate) fn abs(self) -> Dec {
         Dec {
-            m: self.m.abs(),
+            m: self.m.saturating_abs(),
             e: self.e,
         }
     }

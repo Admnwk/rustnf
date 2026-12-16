@@ -487,12 +487,21 @@ impl DesfechoNfe {
             } => Self::Registrado {
                 protocolo: protocolo.clone(),
                 recuperado: r.resultado.recuperado,
-                aviso: if *fora_do_prazo {
-                    Some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).".into())
-                } else if r.aviso.is_some() {
-                    Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".into())
-                } else {
-                    sem_pasta
+                // os dois avisos podem valer juntos: o fora do prazo nao esconde a pasta que nao foi atualizada (antes
+                // escondia, e quem via so' o 155 pedia de novo)
+                aviso: {
+                    let prazo = fora_do_prazo
+                        .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
+                    let pasta = if r.aviso.is_some() {
+                        Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
+                    } else {
+                        sem_pasta
+                    };
+                    match (prazo, pasta) {
+                        (Some(a), Some(b)) => Some(format!("{a} {b}")),
+                        (Some(a), None) => Some(a.to_string()),
+                        (None, b) => b,
+                    }
                 },
             },
             DesfechoEvento::SemVinculo { motivo, .. } => Self::Rejeitado {
@@ -764,6 +773,22 @@ mod testes {
         assert!(reg.registrado());
         assert!(
             matches!(&reg, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("155"))
+        );
+        // revisao cega 16/12: fora do prazo E a pasta que nao gravou: os dois avisos (antes so' o 155)
+        let mut r = evento(DesfechoEvento::Registrado {
+            cstat: "155".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: true,
+        })
+        .unwrap();
+        r.guardado = false;
+        r.aviso = Some("pasta");
+        let ambos = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
+        assert!(
+            matches!(&ambos, DesfechoNfe::Registrado { aviso: Some(a), .. }
+                if a.contains("155") && a.contains("não peça de novo")),
+            "{ambos:?}"
         );
         let prazo = DesfechoNfe::do_evento(
             evento(DesfechoEvento::PrazoVencido {

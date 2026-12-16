@@ -62,6 +62,8 @@ pub struct Emitida {
     pub diferencas: Vec<&'static str>,
 }
 
+const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
+     emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
 /// O que do pedido se compara com a nota recuperada.
@@ -244,6 +246,14 @@ pub async fn emitir_pedido_completo(
         aviso: None,
         diferencas,
     };
+    // rejeitada: o numero da pasta voltou a ficar livre e a chave de idempotencia nao o segura mais (a repeticao reserva
+    // de novo; se outra emissao o tomou no meio, ela nao recebe a nota da outra)
+    if numero_da_pasta.is_some()
+        && emitida.resultado.status == Status::Rejeitada
+        && idempotencia::esquecer_numero().is_err()
+    {
+        emitida.aviso = Some(AVISO_CHAVE_REJEITADA);
+    }
     if let (Some(notas), Status::Autorizada) = (notas, emitida.resultado.status) {
         // o numero foi gasto na Sefin mesmo que a guarda do XML falhe
         let confirmado = confirmar(notas, &serie, &numero);
@@ -613,6 +623,55 @@ mod testes {
         .unwrap();
         assert_eq!(r.numero_dps, Some(2));
         assert_eq!(i.anterior(), None);
+    }
+
+    /// Revisao cega 16/12: A (chave kA) rejeitada deixa o numero livre; B o toma e sai autorizada; a repeticao de A com kA
+    /// mandava o numero de B e recebia a nota DELA. Agora a rejeicao tira o numero da chave e a repeticao reserva outro.
+    #[test]
+    fn repeticao_depois_da_rejeitada_nao_toma_o_numero_que_outra_nota_usou() {
+        let emitente = Emitente::default();
+        let pasta = PastaTemporaria::nova("pedido-idem-rejeitada");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let com_chave = |emissor: &Falso| {
+            let i = crate::idempotencia::Idempotencia::tomar(
+                Some(pasta.caminho()),
+                "pedido-a",
+                "emitir_nfse",
+                &pedido_sem_numero(),
+            )
+            .unwrap();
+            bloquear(i.valer_durante(emitir_pedido_completo(
+                emissor,
+                pedido_sem_numero(),
+                &emitente,
+                60,
+                Some(&notas),
+            )))
+            .unwrap()
+        };
+        let autorizada = || Falso {
+            status: Status::Autorizada,
+            recuperada: false,
+            chamadas: AtomicUsize::new(0),
+        };
+        let a = com_chave(&Falso {
+            status: Status::Rejeitada,
+            recuperada: false,
+            chamadas: AtomicUsize::new(0),
+        });
+        assert_eq!(a.numero_dps, Some(1));
+        // B, sem chave, toma o numero que a rejeitada deixou livre
+        let b = bloquear(emitir_pedido_completo(
+            &autorizada(),
+            pedido_sem_numero(),
+            &emitente,
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert_eq!(b.numero_dps, Some(1));
+        let de_novo = com_chave(&autorizada());
+        assert_eq!(de_novo.numero_dps, Some(2), "nao reusa o numero de B");
     }
 
     fn recuperador() -> Falso {
