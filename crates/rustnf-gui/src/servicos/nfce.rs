@@ -13,7 +13,6 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use chrono::{FixedOffset, Offset as _};
 use rustnf::nfe::montagem::OpcoesQr;
 use rustnf_app::config::Config;
 use rustnf_app::erro::Erro;
@@ -220,7 +219,7 @@ impl Servicos {
     /// O que o caixa precisa da configuracao e do relogio: o regime, a UF e a hora (Brasilia).
     #[must_use]
     pub fn contexto_do_caixa(&self, config: &Config) -> ContextoNfe {
-        let brasilia = FixedOffset::west_opt(3 * 3600).unwrap_or(chrono::Utc.fix());
+        let brasilia = rustnf::nfse::base::brasilia();
         let hoje = self.agora().with_timezone(&brasilia).date_naive();
         let c = config.como_nfce();
         let numero = self

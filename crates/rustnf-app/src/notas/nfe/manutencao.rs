@@ -23,6 +23,8 @@ use crate::atomico;
 
 /// O nome da copia do indice que [`NotasNfe::reindexar`] deixa na pasta antes de gravar o novo.
 pub const INDICE_ANTERIOR: &str = "indice.anterior.json";
+/// O nome da copia do indice ilegivel que [`NotasNfe::reindexar`] substituiu (a [`INDICE_ANTERIOR`] fica como estava).
+pub const INDICE_ILEGIVEL: &str = "indice.ilegivel.json";
 /// O nome da lista que [`NotasNfe::exportar`] grava junto dos XML.
 pub const LISTA_CSV: &str = "notas.csv";
 /// Teto de leitura de um XML ao refazer o indice: 16 MiB.
@@ -271,7 +273,11 @@ impl NotasNfe {
             indice_ilegivel: anterior.is_err(),
             ..Reindexado::default()
         };
-        let anterior = anterior.unwrap_or_default();
+        // com o indice ilegivel, o que os XML nao dizem (a substituicao, as tentativas) vem da copia que a reindexacao
+        // anterior deixou, se ela se le (antes ficava em branco, e a retomada reenviaria a pendente ja substituida)
+        let anterior = anterior.unwrap_or_else(|_| {
+            super::super::ler_json::<Indice>(&self.pasta.join(INDICE_ANTERIOR)).unwrap_or_default()
+        });
         let mut notas: BTreeMap<String, Registro> = BTreeMap::new();
         let mut assinadas: Vec<(String, PathBuf)> = Vec::new();
         let mut eventos: Vec<(String, EventoGuardado, String)> = Vec::new();
@@ -357,8 +363,13 @@ impl NotasNfe {
 
         let caminho_do_indice = self.pasta.join(super::INDICE);
         if let Ok(bytes) = std::fs::read(&caminho_do_indice) {
-            atomico::gravar(&self.pasta.join(INDICE_ANTERIOR), &bytes)
-                .map_err(|_| ErroNotas::Gravacao)?;
+            // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
+            let copia = if feito.indice_ilegivel {
+                INDICE_ILEGIVEL
+            } else {
+                INDICE_ANTERIOR
+            };
+            atomico::gravar(&self.pasta.join(copia), &bytes).map_err(|_| ErroNotas::Gravacao)?;
         }
         let mut novo = Indice {
             versao: 1,

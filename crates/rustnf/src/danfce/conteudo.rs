@@ -34,8 +34,7 @@ fn forma(meio: &str, descricao: &str) -> String {
         "17" => "Pagamento Instantâneo (PIX)",
         "18" => "Transferência bancária, Carteira Digital",
         "19" => "Programa de fidelidade, Cashback, Crédito Virtual",
-        // Informe Tecnico 2024.002 v1.00 (ENCAT, vigencia 01/07/2024), texto conferido em espelhos (ACBr, Senior,
-        // Tecnospeed); o PDF do portal nao foi aberto
+        // Informe Tecnico 2024.002 v1.00 (Portal da NF-e, vigencia 01/07/2024)
         "20" => "Pagamento Instantâneo (PIX) - Estático",
         "21" => "Crédito em Loja",
         "22" => "Pagamento Eletrônico não Informado - falha de hardware do sistema emissor",

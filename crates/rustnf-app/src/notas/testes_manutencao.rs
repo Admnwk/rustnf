@@ -358,9 +358,9 @@ fn reindexar_com_o_indice_ilegivel_avisa_que_a_marca_de_cancelada_se_perdeu() {
     let lista = notas.listar().unwrap();
     assert_eq!(lista.len(), 2);
     assert!(lista.iter().all(|r| r.situacao == Situacao::Autorizada));
-    // o arquivo ilegivel ficou guardado ao lado
+    // o arquivo ilegivel ficou guardado ao lado, com outro nome (a copia boa de antes nao e' apagada)
     assert_eq!(
-        std::fs::read_to_string(notas.pasta().join(INDICE_ANTERIOR)).unwrap(),
+        std::fs::read_to_string(notas.pasta().join(crate::notas::INDICE_ILEGIVEL)).unwrap(),
         "{ isto nao e' JSON"
     );
 }

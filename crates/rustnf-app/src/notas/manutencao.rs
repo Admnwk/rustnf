@@ -20,6 +20,8 @@ use crate::atomico;
 
 /// O nome da copia do indice que [`Notas::reindexar`] deixa na pasta antes de gravar o novo.
 pub const INDICE_ANTERIOR: &str = "indice.anterior.json";
+/// O nome da copia do indice ilegivel que [`Notas::reindexar`] substituiu (a [`INDICE_ANTERIOR`] fica como estava).
+pub const INDICE_ILEGIVEL: &str = "indice.ilegivel.json";
 /// O nome da lista que [`Notas::exportar`] grava junto dos XML.
 pub const LISTA_CSV: &str = "notas.csv";
 /// Teto de leitura de um XML de nota ao refazer o indice: 16 MiB.
@@ -245,8 +247,13 @@ impl Notas {
 
         let caminho_do_indice = self.pasta.join(INDICE);
         if let Ok(bytes) = std::fs::read(&caminho_do_indice) {
-            atomico::gravar(&self.pasta.join(INDICE_ANTERIOR), &bytes)
-                .map_err(|_| ErroNotas::Gravacao)?;
+            // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
+            let copia = if feito.indice_ilegivel {
+                INDICE_ILEGIVEL
+            } else {
+                INDICE_ANTERIOR
+            };
+            atomico::gravar(&self.pasta.join(copia), &bytes).map_err(|_| ErroNotas::Gravacao)?;
         }
         gravar_json(&caminho_do_indice, &Indice { versao: 1, notas })?;
         Ok(feito)

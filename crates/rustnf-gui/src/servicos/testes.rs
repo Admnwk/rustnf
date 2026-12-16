@@ -97,6 +97,30 @@ fn arquivo_indicado_que_nao_existe_comeca_vazio_e_e_criado_ao_salvar() {
     assert_eq!(lido.arquivo.as_deref(), Some(arquivo.as_path()));
 }
 
+/// P3 (varredura de 15/12): o arquivo mudado por outro programa depois da leitura nao e' gravado por cima.
+#[test]
+fn salvar_nao_apaga_a_mudanca_de_outro_programa() {
+    let pasta = PastaTemporaria::nova("carga-conflito");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[servidor]\nporta = 9001\n").unwrap();
+    let (s, _) = servicos_de_teste(&arquivo, Arc::new(ConexaoReal));
+    let carga = s.carregar().unwrap();
+    // a propria gravacao nao conta como mudanca de fora
+    s.salvar(&carga.config).unwrap();
+    s.salvar(&carga.config).unwrap();
+    // outro programa grava
+    std::fs::write(&arquivo, "[servidor]\nporta = 9002\n").unwrap();
+    let erro = s.salvar(&carga.config).unwrap_err();
+    assert!(
+        matches!(erro, ErroTela::Valor(ref m) if m == crate::servicos::AVISO_CONFIG_MUDOU),
+        "{erro:?}"
+    );
+    assert_eq!(Config::ler(&arquivo).unwrap().servidor.porta, 9002);
+    // lida de novo, grava
+    let carga = s.carregar().unwrap();
+    s.salvar(&carga.config).unwrap();
+}
+
 #[test]
 fn a_configuracao_vem_do_mesmo_arquivo_da_linha_de_comando_e_o_ambiente_em_vigor_vem_da_variavel() {
     let pasta = PastaTemporaria::nova("carga-env");

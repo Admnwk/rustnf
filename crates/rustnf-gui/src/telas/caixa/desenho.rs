@@ -250,6 +250,9 @@ impl TelaCaixa {
         if let Some(a) = &self.aviso_cadastro {
             col = col.child(faixa(Gravidade::Aviso, a.clone(), cx));
         }
+        if let Some(a) = &self.aviso_rascunho {
+            col = col.child(faixa(Gravidade::Aviso, a.clone(), cx));
+        }
         col.into_any_element()
     }
 

@@ -728,10 +728,9 @@ fn mais_meses(d: chrono::NaiveDate, meses: u32) -> chrono::NaiveDate {
 }
 
 /// A data de entrada/saida contra a de emissao, nas regras que a montagem consegue conferir sem a data de autorizacao
-/// (MOC 7.0, Anexo I, B10-xx, rejeicoes 505 e 506, facultativas da UF; `_referencias/fiscal_nfe/moc70/
-/// moc7-anexo-i-leiaute-e-rv.txt`, busca por "504 Rej"): a saida (tpNF 1) antes do dia da emissao (506), e qualquer
-/// data mais de 30 dias antes da emissao, logo antes da autorizacao (505). A 504 (mais de 30 dias DEPOIS da
-/// autorizacao) depende de quando a SEFAZ autoriza e fica com ela.
+/// (MOC 7.0, Anexo I, regras do dhSaiEnt, rejeicoes 505 e 506, facultativas da UF): a saida (tpNF 1) antes do dia da
+/// emissao (506), e qualquer data mais de 30 dias antes da emissao, logo antes da autorizacao (505). A 504 (mais de 30
+/// dias DEPOIS da autorizacao) depende de quando a SEFAZ autoriza e fica com ela.
 fn conferir_saida(n: &Nota, s: &chrono::DateTime<chrono::FixedOffset>, uf: &str) -> Res<()> {
     let saida = na_uf(s, uf).date_naive();
     let emissao = na_uf(&n.emissao, uf).date_naive();

@@ -46,7 +46,7 @@ use rustnf::chave_dfe;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use manutencao::protocolo_epec;
-pub use manutencao::{csv, Exportadas, Filtro, INDICE_ANTERIOR, LISTA_CSV};
+pub use manutencao::{csv, Exportadas, Filtro, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use recebidas::{NotasRecebidas, Recebida, SituacaoRecebida};
 pub use registro::{EventoGuardado, Inutilizacao, Registro, Situacao};
 
@@ -420,6 +420,23 @@ impl NotasNfe {
         Ok((base + 1..=ultimo)
             .filter(|n| ocupante_em(&indice, &serie, *n).is_none())
             .collect())
+    }
+
+    /// A vez das cartas de correcao da pasta, do ler a sequencia ate guardar o evento: duas cartas ao mesmo tempo (a
+    /// janela e a linha de comando) pegariam a mesma sequencia e a SEFAZ recusaria a segunda. Sem esperar: a outra
+    /// recebe [`ErroNotas::CartaEmEnvio`] na hora.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::CartaEmEnvio`] se outra carta segura a vez; [`ErroNotas::Gravacao`] se a trava nao abre.
+    pub(crate) fn vez_da_carta(&self) -> Result<super::trava::BuscaExclusiva, ErroNotas> {
+        super::trava::BuscaExclusiva::obter(&self.pasta.join(".carta.trava")).map_err(|e| {
+            if e == ErroNotas::BuscaEmAndamento {
+                ErroNotas::CartaEmEnvio
+            } else {
+                e
+            }
+        })
     }
 
     /// A proxima sequencia do evento (`nSeqEvento`) do tipo na nota: 1 mais a maior ja registrada.

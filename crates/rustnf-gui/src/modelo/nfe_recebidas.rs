@@ -395,7 +395,7 @@ impl ListaRecebidas {
 /// O fuso de Brasilia: o Ambiente Nacional conta a espera em horas, e a frase e' para quem trabalha no horario do pais
 /// (sem horario de verao desde 2019; o mesmo fuso fixo que a camada de aplicacao usa em `recebidas`).
 fn brasilia() -> Option<FixedOffset> {
-    FixedOffset::west_opt(3 * 3600)
+    Some(rustnf::nfse::base::brasilia())
 }
 
 /// `HH:MM` (horario de Brasilia) de um instante.

@@ -15,7 +15,7 @@ use rustnf_app::config::Efetiva;
 use rustnf_app::idempotencia;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::{
-    csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, LISTA_CSV,
+    csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
 };
 use rustnf_app::notas::{plural, quantas, Totais};
 use serde_json::{json, Value};
@@ -588,7 +588,7 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
             let feito = notas.reindexar()?;
             if feito.indice_ilegivel {
                 eprintln!(
-                    "aviso: o indice que havia estava ilegivel (ficou guardado como {INDICE_ANTERIOR}); o que so' ele sabia (quantas consultas a retomada fez) se perdeu"
+                    "aviso: o indice que havia estava ilegivel (ficou guardado como {INDICE_ILEGIVEL}); o que so' ele sabia (a substituicao por EPEC, quantas consultas a retomada fez) veio da copia {INDICE_ANTERIOR}, se ela havia, e senao se perdeu"
                 );
             }
             if feito.ignorados > 0 {

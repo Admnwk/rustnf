@@ -95,6 +95,7 @@ impl VisaoDetalhe {
             return;
         };
         self.erro = None;
+        let versao = self.versao;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
@@ -102,6 +103,10 @@ impl VisaoDetalhe {
                 .background_spawn(async move { servicos.caminho_do_xml(&config, &chave) })
                 .await;
             this.update(cx, |this, cx| {
+                // outra nota foi aberta no meio: nao mostra o arquivo da anterior
+                if this.versao != versao {
+                    return;
+                }
                 match r {
                     Ok(caminho) => this.pedir_ao_sistema(Destino::Mostrar, &caminho, cx),
                     Err(e) => this.erro = Some(e.texto()),
@@ -138,6 +143,7 @@ impl VisaoDetalhe {
         self.danfse = Danfse::Gerando;
         self.erro = None;
         cx.notify();
+        let versao = self.versao;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         if da_pasta {
@@ -146,7 +152,8 @@ impl VisaoDetalhe {
                 let r = cx
                     .background_spawn(async move { servicos.danfse_da_pasta(&c2, &chave) })
                     .await;
-                this.update(cx, |this, cx| this.danfse_pronto(r, cx)).ok();
+                this.update(cx, |this, cx| this.danfse_da_versao(versao, r, cx))
+                    .ok();
             })
             .detach();
             return;
@@ -161,6 +168,7 @@ impl VisaoDetalhe {
                 .background_spawn(async move { s2.gerar_pdf(&c2, &xml, situacao) })
                 .await;
             this.update_in(cx, |this, window, cx| match pdf {
+                _ if this.versao != versao => {}
                 Ok(bytes) => this.salvar_como(&chave, bytes, &config, window, cx),
                 Err(e) => this.danfse_pronto(Err(e), cx),
             })
@@ -182,13 +190,16 @@ impl VisaoDetalhe {
         let nome = format!("{chave}.pdf");
         let recebe = cx.prompt_for_new_path(&pasta, Some(&nome));
         let servicos = Arc::clone(&self.servicos);
+        let versao = self.versao;
         cx.spawn_in(window, async move |this, cx| {
             let escolhido = match recebe.await {
                 Ok(Ok(Some(caminho))) => caminho,
                 _ => {
                     this.update(cx, |this, cx| {
-                        this.danfse = Danfse::Parado;
-                        cx.notify();
+                        if this.versao == versao {
+                            this.danfse = Danfse::Parado;
+                            cx.notify();
+                        }
                     })
                     .ok();
                     return;
@@ -200,9 +211,23 @@ impl VisaoDetalhe {
                     servicos.gravar_arquivo(&destino, &bytes).map(|()| destino)
                 })
                 .await;
-            this.update(cx, |this, cx| this.danfse_pronto(r, cx)).ok();
+            this.update(cx, |this, cx| this.danfse_da_versao(versao, r, cx))
+                .ok();
         })
         .detach();
+    }
+
+    /// [`Self::danfse_pronto`] so' se a nota ainda e' a mesma (`versao`): o DANFSe da nota anterior nao aparece no
+    /// painel da nova, nem e' aberto depois da troca (antes so' o "copiar XML" conferia).
+    fn danfse_da_versao(
+        &mut self,
+        versao: u64,
+        r: Result<PathBuf, ErroTela>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.versao == versao {
+            self.danfse_pronto(r, cx);
+        }
     }
 
     pub(super) fn danfse_pronto(&mut self, r: Result<PathBuf, ErroTela>, cx: &mut Context<Self>) {

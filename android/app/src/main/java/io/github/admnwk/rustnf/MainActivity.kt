@@ -554,7 +554,8 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         onClick = {
             falhaTexto = try {
                 motor.salvarEmpresa(
-                    Empresa(cnpj, nome, im, municipio, regime, producao, serie, proximo.toULongOrNull() ?: 1uL),
+                    // o campo vazio nao salva (o botao fica desligado): antes virava o numero 1, calado
+                    Empresa(cnpj, nome, im, municipio, regime, producao, serie, proximo.toULong()),
                 )
                 voltar()
                 null
@@ -562,7 +563,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
                 mensagem(e, falhaGenerica)
             }
         },
-        enabled = cnpjOk && nome.isNotBlank() && municipio.length == 7,
+        enabled = cnpjOk && nome.isNotBlank() && municipio.length == 7 && proximo.toULongOrNull() != null,
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.salvar)) }
 }
@@ -1513,6 +1514,8 @@ internal fun <T> EscolherSalvo(
     var paraApagar by remember { mutableStateOf<T?>(null) }
     // a lista que nao se le aparece como falha, nao como "nenhum salvo"
     var falhaDaLista by remember { mutableStateOf<String?>(null) }
+    // o item que nao se apaga diz por que (antes o dialogo fechava como se tivesse apagado)
+    var falhaAoApagar by remember { mutableStateOf<String?>(null) }
     val generico = stringResource(R.string.falha_generica)
     androidx.compose.runtime.LaunchedEffect(busca, versao) {
         val lida = withContext(Dispatchers.IO) { runCatching { buscar(busca) } }
@@ -1532,6 +1535,7 @@ internal fun <T> EscolherSalvo(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 falhaDaLista?.let { Aviso(it, true) }
+                falhaAoApagar?.let { Aviso(it, true) }
                 Column(
                     Modifier
                         .heightIn(max = 360.dp)
@@ -1582,7 +1586,7 @@ internal fun <T> EscolherSalvo(
             text = { Text(linha1(item)) },
             confirmButton = {
                 TextButton(onClick = {
-                    runCatching { apagar?.invoke(item) }
+                    falhaAoApagar = runCatching { apagar?.invoke(item) }.exceptionOrNull()?.let { mensagem(it, generico) }
                     paraApagar = null
                     versao++
                 }) { Text(stringResource(R.string.apagar)) }

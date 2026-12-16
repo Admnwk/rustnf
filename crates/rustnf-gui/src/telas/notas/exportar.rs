@@ -23,6 +23,9 @@ impl TelaNotas {
         if self.exportando || self.lista.quantas() == 0 {
             return;
         }
+        // a lista que a pessoa viu ao clicar (antes era lida depois do seletor de pasta, e a recarga da lista no meio
+        // mudava o que saia)
+        let registros = self.lista.registros_visiveis();
         let recebe = cx.prompt_for_paths(PathPromptOptions {
             files: false,
             directories: true,
@@ -32,7 +35,7 @@ impl TelaNotas {
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(caminhos))) = recebe.await {
                 if let Some(destino) = caminhos.into_iter().next() {
-                    this.update(cx, |this, cx| this.exportar_para(destino, cx))
+                    this.update(cx, |this, cx| this.exportar_estes(destino, registros, cx))
                         .ok();
                 }
             }
@@ -42,8 +45,12 @@ impl TelaNotas {
 
     /// Grava em `destino`, fora da linha da tela, o XML de cada nota da lista e a lista em CSV (`notas.csv`); depois
     /// abre a pasta. Nada sai da pasta de notas.
-    pub(in crate::telas) fn exportar_para(&mut self, destino: PathBuf, cx: &mut Context<Self>) {
-        let registros = self.lista.registros_visiveis();
+    fn exportar_estes(
+        &mut self,
+        destino: PathBuf,
+        registros: Vec<rustnf_app::notas::Registro>,
+        cx: &mut Context<Self>,
+    ) {
         if self.exportando || registros.is_empty() {
             return;
         }

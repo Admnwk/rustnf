@@ -12,7 +12,6 @@ use std::io::Read as _;
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{FixedOffset, Offset as _};
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app};
 use rustnf_app::notas::nfe::Situacao;
@@ -44,7 +43,7 @@ impl Servicos {
     /// O dia de hoje em Brasilia pelo relogio dos servicos (o da SEFAZ, qualquer que seja o fuso da maquina).
     #[must_use]
     pub fn hoje_em_brasilia(&self) -> chrono::NaiveDate {
-        let brasilia = FixedOffset::west_opt(3 * 3600).unwrap_or(chrono::Utc.fix());
+        let brasilia = rustnf::nfse::base::brasilia();
         self.agora().with_timezone(&brasilia).date_naive()
     }
 

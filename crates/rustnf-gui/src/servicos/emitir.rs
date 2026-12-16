@@ -106,7 +106,7 @@ impl Servicos {
     /// [`ErroTela::Pasta`] se a pasta nao serve ou o numero nao pode ser lido.
     pub fn proximo_numero(&self, config: &Config) -> Result<u64, ErroTela> {
         let serie = self.contexto_da_nota(config).serie();
-        Notas::abrir(&config.notas.pasta)
+        Notas::abrir(config.notas.pasta.trim())
             .and_then(|n| n.proximo_numero(&serie))
             .map_err(|_| ErroTela::Pasta)
     }
@@ -120,7 +120,7 @@ impl Servicos {
     /// pasta nao pode ser usada.
     pub fn definir_proximo(&self, config: &Config, proximo: u64) -> Result<u64, ErroTela> {
         let serie = self.contexto_da_nota(config).serie();
-        let notas = Notas::abrir(&config.notas.pasta).map_err(|_| ErroTela::Pasta)?;
+        let notas = Notas::abrir(config.notas.pasta.trim()).map_err(|_| ErroTela::Pasta)?;
         match notas.definir_proximo(&serie, proximo) {
             Ok(()) => {}
             Err(ErroNotas::NumeroJaUsado) => {
@@ -187,7 +187,7 @@ pub async fn emitir(
         Ok(e) => e,
         Err(e) => return antes_de_enviar(e.texto()),
     };
-    let notas = match Notas::abrir(&config.notas.pasta) {
+    let notas = match Notas::abrir(config.notas.pasta.trim()) {
         Ok(n) => n,
         Err(_) => return antes_de_enviar(ErroTela::Pasta.texto()),
     };
