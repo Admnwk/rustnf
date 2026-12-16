@@ -71,12 +71,29 @@ pub fn cep_limpo(texto: &str) -> Result<String, ErroCep> {
     }
 }
 
+/// O texto do campo, aparado e com no maximo [`TETO_DO_CAMPO`] caracteres (o maior campo de endereco do leiaute,
+/// `xLgr`, tem 60).
 fn texto(v: &Value, chave: &str) -> String {
     v.get(chave)
         .and_then(Value::as_str)
         .unwrap_or_default()
         .trim()
-        .to_string()
+        .chars()
+        .take(TETO_DO_CAMPO)
+        .collect()
+}
+
+/// O teto de caracteres de um campo vindo do servico de CEP.
+const TETO_DO_CAMPO: usize = 60;
+
+/// A UF do servico, ou `Indisponivel` se nao sao 2 letras (o servico fora do normal nao preenche o formulario).
+fn uf(v: &Value, chave: &str) -> Result<String, ErroCep> {
+    let uf = texto(v, chave).to_uppercase();
+    if uf.len() == 2 && uf.bytes().all(|b| b.is_ascii_uppercase()) {
+        Ok(uf)
+    } else {
+        Err(ErroCep::Indisponivel)
+    }
 }
 
 fn ibge_valido(s: &str) -> bool {
@@ -105,7 +122,7 @@ pub fn ler_viacep(corpo: &[u8]) -> Result<EnderecoDoCep, ErroCep> {
         bairro: texto(&v, "bairro"),
         municipio,
         cidade: texto(&v, "localidade"),
-        uf: texto(&v, "uf"),
+        uf: uf(&v, "uf")?,
     })
 }
 
@@ -132,7 +149,7 @@ pub fn ler_brasilapi(status: u16, corpo: &[u8]) -> Result<EnderecoDoCep, ErroCep
         bairro: texto(&v, "neighborhood"),
         municipio,
         cidade: texto(&v, "city"),
-        uf: texto(&v, "state"),
+        uf: uf(&v, "state")?,
     })
 }
 
@@ -202,6 +219,23 @@ async fn buscar_em(
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// P3 (varredura de 15/12): UF que nao sao 2 letras recusa; campo longo e' cortado.
+    #[test]
+    fn uf_e_tamanho_dos_campos() {
+        let corpo = |uf: &str, rua: &str| {
+            format!(
+                r#"{{"ibge":"3550308","uf":"{uf}","logradouro":"{rua}","localidade":"Sao Paulo"}}"#
+            )
+        };
+        let e = ler_viacep(corpo("sp", &"R".repeat(200)).as_bytes()).unwrap();
+        assert_eq!(e.uf, "SP");
+        assert_eq!(e.logradouro.chars().count(), TETO_DO_CAMPO);
+        assert_eq!(
+            ler_viacep(corpo("XYZ", "Rua").as_bytes()),
+            Err(ErroCep::Indisponivel)
+        );
+    }
     use std::io::{Read, Write};
     use std::net::TcpListener;
 

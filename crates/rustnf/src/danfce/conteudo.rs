@@ -15,8 +15,8 @@ use crate::chave_dfe;
 use crate::nfe::impressao::{brl, casas_unitario, documento, local, qtd};
 use crate::nfe::{Decimal, Endereco, Grupo, Item, Nfe, Participante, Situacao};
 
-/// Nome do meio de pagamento (`tPag`, campo YA02 do MOC 7.00, Anexo I). O 99 usa o `xPag`. Codigo fora da tabela do
-/// MOC 7.00 sai com o `xPag`, se veio, ou com o numero.
+/// Nome do meio de pagamento (`tPag`, campo YA02 do MOC 7.00, Anexo I, com o IT 2024.002). O 99 usa o `xPag`. Codigo
+/// fora da tabela sai com o `xPag`, se veio, ou com o numero.
 fn forma(meio: &str, descricao: &str) -> String {
     let nome = match meio {
         "01" => "Dinheiro",
@@ -34,6 +34,10 @@ fn forma(meio: &str, descricao: &str) -> String {
         "17" => "Pagamento Instantâneo (PIX)",
         "18" => "Transferência bancária, Carteira Digital",
         "19" => "Programa de fidelidade, Cashback, Crédito Virtual",
+        // Informe Tecnico 2024.002 v1.00 (Portal da NF-e, vigencia 01/07/2024)
+        "20" => "Pagamento Instantâneo (PIX) - Estático",
+        "21" => "Crédito em Loja",
+        "22" => "Pagamento Eletrônico não Informado - falha de hardware do sistema emissor",
         "90" => "Sem pagamento",
         "99" => "Outros",
         _ => "",
@@ -383,6 +387,18 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
     };
     let inf = nfe.inf_adic.as_ref();
     let trib = nfe.total.v("vTotTrib");
+    // o XSD exige o vNF e o vProd de cada item: sem eles o cupom imprimia R$ 0,00 como se fosse o valor da venda
+    if !nfe.total.tem("vNF") {
+        return Err(ErroDanfce::Leitura(
+            "o XML nao tem o vNF (ICMSTot): nao e' uma NFC-e completa".into(),
+        ));
+    }
+    if let Some(k) = nfe.itens.iter().position(|i| i.valor_produto.is_none()) {
+        return Err(ErroDanfce::Leitura(format!(
+            "o item {} do XML nao tem o vProd: nao e' uma NFC-e completa",
+            k + 1
+        )));
+    }
     let precos = op.precos_anunciados.as_ref();
     let valores = valores_dos_itens(nfe, precos)?;
     let totais = totais(nfe, &valores, precos)?;

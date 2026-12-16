@@ -459,3 +459,44 @@ async fn o_numero_fixado_segue_reservado_ate_o_fim_da_emissao() {
         .reservar_este("1", 1)
         .is_ok());
 }
+
+/// P2 1.8 (varredura de 15/12): com limite ligado, o pedido sem valor legivel e' recusado (antes passava sem conferencia);
+/// sem limite ligado, segue como antes.
+#[test]
+fn limite_ligado_recusa_o_pedido_sem_valor() {
+    let p = PastaTemporaria::nova("agente-sem-valor");
+    let m = Falso::novo(p.caminho(), limite_de("100.00"));
+    for e in [
+        conferir_limites(&m, None).unwrap_err(),
+        reservar_limite(&m, None, false).unwrap_err(),
+    ] {
+        assert!(
+            matches!(&e, Erro::Recusa { campo, mensagem } if campo == "limites" && mensagem.contains("valor")),
+            "{e:?}"
+        );
+    }
+    assert!(conferir_limites(&m, Some(5000)).is_ok());
+    let livre = Falso::novo(p.caminho(), Limites::default());
+    assert!(conferir_limites(&livre, None).is_ok());
+    assert!(reservar_limite(&livre, None, false).unwrap().is_none());
+}
+
+/// P2 2.3 (varredura de 15/12): `registrar_desfecho` diz se gravou, para quem responde por o aviso na resposta.
+#[test]
+fn registrar_desfecho_diz_se_gravou() {
+    let p = PastaTemporaria::nova("agente-desfecho");
+    let m = Falso::novo(p.caminho(), Limites::default());
+    let l = pessoa().linha("emitir_nfse");
+    assert!(registrar_desfecho(
+        &m,
+        &l.desfecho(Utc::now(), crate::trilha::Desfecho::Ok, None)
+    ));
+    // a pasta da trilha virou um arquivo: nada grava
+    let ruim = PastaTemporaria::nova("agente-desfecho-ruim");
+    std::fs::write(ruim.caminho().join("trilha"), b"x").unwrap();
+    let m = Falso::novo(ruim.caminho(), Limites::default());
+    assert!(!registrar_desfecho(
+        &m,
+        &l.desfecho(Utc::now(), crate::trilha::Desfecho::Ok, None)
+    ));
+}

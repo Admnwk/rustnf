@@ -27,6 +27,7 @@ pub use acao::Acao;
 pub use decisao::{
     anotar_limites, codigo_do_erro, conferir_limites, confirmar, corpo_do_pedido, guardar, listar,
     mostrar, previa_do_pedido, recusar, registrar, registrar_desfecho, reservar_limite, Quem,
+    AVISO_DESFECHO,
 };
 pub use motor::{executar, Motor, Saida};
 pub use pedidos::{

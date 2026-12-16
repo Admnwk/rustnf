@@ -19,7 +19,7 @@ use super::{Fase, NovaNota};
 use crate::modelo::ambiente::{CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO};
 use crate::modelo::mascara::documento_para_resumo;
 use crate::modelo::pedido::PedidoCongelado;
-use crate::modelo::previa::mostrar;
+use crate::modelo::previa::reais_ou_traco;
 use crate::telas::pecas::{botao_de_perigo, linha_de_resumo, Negrito as _};
 use crate::telas::senha::{DialogoSenha, EventoSenha};
 
@@ -60,8 +60,9 @@ impl NovaNota {
         ResumoDaConfirmacao {
             tomador,
             servico,
-            valor: format!("R$ {}", mostrar(t.servico.unwrap_or(0))),
-            liquido: format!("R$ {}", mostrar(t.liquido.unwrap_or(0))),
+            // o valor que a previa nao calculou aparece como "-" (antes R$ 0,00 na confirmacao da nota)
+            valor: reais_ou_traco(t.servico),
+            liquido: reais_ou_traco(t.liquido),
             dps: format!(
                 "DPS nº {}, série {}",
                 self.numero_provisorio,

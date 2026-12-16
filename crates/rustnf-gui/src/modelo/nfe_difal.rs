@@ -103,6 +103,20 @@ pub(super) fn pendencias_do_item(
             .do_item(n),
         );
     }
+    // sem a aliquota interestadual o grupo nao se monta (`grupo_json` devolve `None`): sem esta pendencia a nota saia
+    // sem o DIFAL, calada, e a SEFAZ recusava
+    if let Err(motivo) =
+        difal::aliquota_interestadual(&c.uf_emitente, &uf, i64::from(i.origem_mercadoria))
+    {
+        p.push(
+            PendenciaNfe::nova(
+                PassoNfe::OQueVendeu,
+                format!("Não foi possível achar a alíquota interestadual de {nome}."),
+                format!("Confira o estado da empresa nas Configurações, o estado do cliente e a origem da mercadoria ({motivo})."),
+            )
+            .do_item(n),
+        );
+    }
     if !i.difal_fcp.trim().is_empty()
         && centesimos_de_percentual(&i.difal_fcp).is_none_or(|f| f > 200)
     {

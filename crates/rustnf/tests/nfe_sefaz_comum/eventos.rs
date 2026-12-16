@@ -71,11 +71,23 @@ pub fn proc_na_consulta(
     cstat: &str,
     nprot: &str,
 ) -> String {
+    proc_na_consulta_com(chave, tp_evento, seq, cstat, nprot, "")
+}
+
+/// Como [`proc_na_consulta`], com o miolo do `detEvento` (vazio = sem conteudo).
+pub fn proc_na_consulta_com(
+    chave: &str,
+    tp_evento: &str,
+    seq: u32,
+    cstat: &str,
+    nprot: &str,
+    det: &str,
+) -> String {
     format!(
         "<procEventoNFe versao=\"1.00\"><evento versao=\"1.00\"><infEvento Id=\"ID{tp_evento}{chave}{seq:02}\">\
          <cOrgao>35</cOrgao><tpAmb>2</tpAmb><CNPJ>11222333000181</CNPJ><chNFe>{chave}</chNFe>\
          <dhEvento>2026-10-03T09:00:00-03:00</dhEvento><tpEvento>{tp_evento}</tpEvento>\
-         <nSeqEvento>{seq}</nSeqEvento><verEvento>1.00</verEvento><detEvento versao=\"1.00\"/></infEvento></evento>\
+         <nSeqEvento>{seq}</nSeqEvento><verEvento>1.00</verEvento><detEvento versao=\"1.00\">{det}</detEvento></infEvento></evento>\
          {}</procEventoNFe>",
         ret_evento(chave, tp_evento, seq, cstat, "Evento registrado", nprot, "")
     )

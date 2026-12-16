@@ -16,7 +16,7 @@ use gpui_kit::{
 
 use super::{EstadoDoRascunho, Etapa, Fase, NovaNota};
 use crate::modelo::certificado::Gravidade;
-use crate::modelo::previa::{iss_estimado, mostrar, totais};
+use crate::modelo::previa::{iss_estimado, mostrar, reais_ou_traco, totais};
 use crate::telas::pecas::{
     cor_da, corpo_da_previa, faixa, icone_da, linha_de_numero, titulo_do_bloco,
 };
@@ -128,7 +128,7 @@ impl NovaNota {
             .child(titulo_do_bloco("Valores", cx))
             .child(linha_de_numero(
                 "Serviço",
-                format!("R$ {}", mostrar(t.servico.unwrap_or(0))),
+                reais_ou_traco(t.servico),
                 false,
                 cx,
             ));
@@ -190,7 +190,7 @@ impl NovaNota {
             .child(linha_de_numero(
                 "Valor líquido",
                 if tem_servico {
-                    format!("R$ {}", mostrar(liquido.unwrap_or(0)))
+                    reais_ou_traco(liquido)
                 } else {
                     "-".into()
                 },

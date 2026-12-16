@@ -41,6 +41,9 @@ const SEQUENCIAS_MAXIMAS: u32 = 20;
 /// O intervalo padrao entre duas consultas a Sefin: 200 ms. E' cortesia com o servico, nao uma exigencia dele.
 pub const INTERVALO_PADRAO: Duration = Duration::from_millis(200);
 
+/// O maior intervalo pedido entre duas consultas, em milissegundos (um minuto).
+pub const INTERVALO_MAXIMO_MS: u64 = 60_000;
+
 /// O que atualizar e com que intervalo, como o pedem a linha de comando, a API e o MCP. Sem nada preenchido: todas as
 /// notas da pasta, com o intervalo padrao.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
@@ -345,9 +348,16 @@ pub async fn atualizar_pedido(
         pedido.situacao,
         pedido.busca.as_deref().unwrap_or(""),
     )?;
-    let intervalo = pedido
-        .intervalo_ms
-        .map_or(INTERVALO_PADRAO, Duration::from_millis);
+    let intervalo = match pedido.intervalo_ms {
+        None => INTERVALO_PADRAO,
+        Some(ms) if ms <= INTERVALO_MAXIMO_MS => Duration::from_millis(ms),
+        // antes ia direto ao `sleep`: um numero enorme prendia a atualizacao
+        Some(_) => {
+            return Err(Erro::Entrada(format!(
+                "intervalo_ms: no maximo {INTERVALO_MAXIMO_MS} (um minuto entre duas consultas)"
+            )))
+        }
+    };
     atualizar_situacoes(emissor, notas, &filtro, intervalo).await
 }
 

@@ -91,34 +91,42 @@ pub fn filtrar_decimal(texto: &str) -> String {
     saida
 }
 
-/// Separa o texto digitado de um valor em dinheiro em (parte inteira, centavos). Os centavos so' existem se houver
-/// virgula, ou um unico ponto seguido de 1 ou 2 digitos (`12.5`, colado de outro programa); o ponto de milhar
-/// (`1.234`, depois de 3 digitos) e' descartado.
-fn partes_do_dinheiro(texto: &str) -> (String, Option<String>) {
+/// Separa o texto de um valor em dinheiro em (parte inteira sem zeros a esquerda, digitos depois do separador decimal),
+/// sem cortar nada. O separador decimal e' a virgula; com virgula E ponto, o que vem por ultimo (`1,234.56`, colado de um
+/// programa em ingles, e' 1234,56: antes virava 1,23). So' com ponto, ele e' decimal quando seguido de 1 ou 2 digitos
+/// (`12.5`); depois de 3 digitos e' milhar (`1.234`).
+fn partes_brutas(texto: &str) -> (String, Option<String>) {
     let limpo: String = texto
         .chars()
         .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
         .collect();
-    let (inteira, centavos) = if let Some((i, c)) = limpo.split_once(',') {
-        (i.to_string(), Some(c.to_string()))
-    } else if let Some((i, c)) = limpo.rsplit_once('.') {
-        if (1..=2).contains(&c.len()) && !i.is_empty() {
-            (i.to_string(), Some(c.to_string()))
-        } else {
-            (limpo.clone(), None)
+    let virgula = limpo.rfind(',');
+    let ponto = limpo.rfind('.');
+    let decimal = match (virgula, ponto) {
+        (Some(v), Some(p)) => Some(v.max(p)),
+        (Some(v), None) => Some(v),
+        (None, Some(p)) => {
+            let depois = limpo.len() - p - 1;
+            ((1..=2).contains(&depois) && p > 0).then_some(p)
         }
-    } else {
-        (limpo.clone(), None)
+        (None, None) => None,
+    };
+    let (inteira, centavos) = match decimal {
+        Some(d) => (&limpo[..d], Some(&limpo[d + 1..])),
+        None => (limpo.as_str(), None),
     };
     let inteira: String = inteira.chars().filter(char::is_ascii_digit).collect();
-    let inteira = inteira.trim_start_matches('0').to_string();
-    let centavos = centavos.map(|c| {
-        c.chars()
-            .filter(char::is_ascii_digit)
-            .take(2)
-            .collect::<String>()
-    });
-    (inteira.chars().take(13).collect(), centavos)
+    let centavos = centavos.map(|c| c.chars().filter(char::is_ascii_digit).collect::<String>());
+    (inteira.trim_start_matches('0').to_string(), centavos)
+}
+
+/// As partes para a mascara de digitacao: ate' 13 digitos inteiros e 2 de centavos (o resto nao aparece no campo).
+fn partes_do_dinheiro(texto: &str) -> (String, Option<String>) {
+    let (inteira, centavos) = partes_brutas(texto);
+    (
+        inteira.chars().take(13).collect(),
+        centavos.map(|c| c.chars().take(2).collect()),
+    )
 }
 
 /// O dinheiro como a tela o mostra enquanto se digita: milhar com ponto e centavos com virgula (`1.234,56`). Ate 13
@@ -151,7 +159,20 @@ pub fn formatar_dinheiro(texto: &str) -> String {
 /// nenhum: `None`.
 #[must_use]
 pub fn dinheiro_para_decimal(texto: &str) -> Option<String> {
-    let (inteira, centavos) = partes_do_dinheiro(texto);
+    // o valor que perderia algo na conversao e' invalido, nunca cortado calado: o sinal (dinheiro da nota nao e'
+    // negativo), o 14o digito inteiro e a 3a casa decimal que nao e' zero
+    if texto.contains('-') {
+        return None;
+    }
+    let (inteira, centavos) = partes_brutas(texto);
+    if inteira.len() > 13
+        || centavos
+            .as_deref()
+            .is_some_and(|c| c.chars().skip(2).any(|d| d != '0'))
+    {
+        return None;
+    }
+    let centavos = centavos.map(|c| c.chars().take(2).collect::<String>());
     let centavos = centavos.filter(|c| !c.is_empty());
     if inteira.is_empty() && centavos.is_none() {
         return None;
@@ -417,6 +438,29 @@ mod testes {
         assert_eq!(decimal_para_dinheiro("1234.56"), "1.234,56");
         assert_eq!(decimal_para_dinheiro("150"), "150");
         assert_eq!(decimal_para_dinheiro("0.50"), "0,50");
+    }
+
+    /// P2 3.3 (varredura de 15/12): o valor colado de um programa em ingles se le certo, e o que perderia algo na
+    /// conversao (sinal, 14o digito, 3a casa que nao e' zero) e' invalido, nunca cortado calado.
+    #[test]
+    fn dinheiro_nao_perde_nada_calado() {
+        assert_eq!(
+            dinheiro_para_decimal("1,234.56").as_deref(),
+            Some("1234.56")
+        );
+        assert_eq!(
+            dinheiro_para_decimal("1.234.567").as_deref(),
+            Some("1234567")
+        );
+        assert_eq!(dinheiro_para_decimal("10,500").as_deref(), Some("10.50"));
+        assert_eq!(dinheiro_para_decimal("-50"), None);
+        assert_eq!(dinheiro_para_decimal("12.345,678"), None);
+        assert_eq!(dinheiro_para_decimal("12345678901234"), None);
+        assert_eq!(
+            dinheiro_para_decimal("1234567890123").as_deref(),
+            Some("1234567890123")
+        );
+        assert_eq!(dinheiro_para_centavos("1,234.56"), Some(123_456));
     }
 
     #[test]

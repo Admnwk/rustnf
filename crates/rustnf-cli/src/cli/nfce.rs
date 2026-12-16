@@ -276,9 +276,18 @@ fn gravar(saida: &str, bytes: &[u8], o_que: &str) -> Result<(), Erro> {
 
 fn danfce_arquivo(a: &ArgDanfce, config: Option<&Path>) -> Result<(), Erro> {
     let efetiva = configuracao::carregar(config)?;
+    // o numero ilegivel e' erro (antes virava o padrao calado, e a pessoa achava que tinha escolhido)
+    let numero = |v: Option<&str>, o_que: &str| {
+        v.map(|t| {
+            t.trim()
+                .parse()
+                .map_err(|_| Erro::Uso(format!("{o_que}: informe um numero ({t:?})")))
+        })
+        .transpose()
+    };
     let pedido = danfce::Pedido {
-        largura: a.largura.as_deref().and_then(|l| l.parse().ok()),
-        colunas: a.colunas.as_deref().and_then(|c| c.parse().ok()),
+        largura: numero(a.largura.as_deref(), "--largura")?,
+        colunas: numero(a.colunas.as_deref(), "--colunas")?,
         resumido: a.resumido,
         via_estabelecimento: a.via_estabelecimento,
         tributos_por_item: if a.tributos_por_item {

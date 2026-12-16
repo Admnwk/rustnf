@@ -112,6 +112,8 @@ pub(super) struct TelaCaixa {
     pub(super) cupom: Cupom,
     pub(super) cadastro: Cadastro,
     pub(super) aviso_cadastro: Option<String>,
+    /// O rascunho do cupom nao foi guardado na ultima vez (a janela nao tem console para o aviso).
+    pub(super) aviso_rascunho: Option<String>,
     pub(super) contexto: ContextoNfe,
     pub(super) e: Entradas,
     pub(super) novo_aberto: bool,
@@ -129,6 +131,9 @@ pub(super) struct TelaCaixa {
     pub(super) rolagem: ScrollHandle,
     pub(super) foco: FocusHandle,
     versao: u64,
+    /// A maior `versao` ja gravada no rascunho: a gravacao em segundo plano que chega atrasada (mais velha) nao passa
+    /// por cima da nova, nem ressuscita o rascunho apagado.
+    rascunho_gravado: Arc<std::sync::Mutex<u64>>,
     carregado: bool,
     senha_pedida: Option<Entity<DialogoSenha>>,
     sub_senha: Option<Subscription>,
@@ -262,6 +267,7 @@ impl TelaCaixa {
             cupom: Cupom::default(),
             cadastro: Cadastro::default(),
             aviso_cadastro: None,
+            aviso_rascunho: None,
             contexto: ContextoNfe::de_config(&Config::default(), chrono::NaiveDate::default(), 1),
             e,
             novo_aberto: false,
@@ -279,6 +285,7 @@ impl TelaCaixa {
             rolagem: ScrollHandle::new(),
             foco: cx.focus_handle(),
             versao: 0,
+            rascunho_gravado: Arc::default(),
             carregado: false,
             senha_pedida: None,
             sub_senha: None,
@@ -449,21 +456,44 @@ impl TelaCaixa {
         if !self.pronta {
             return;
         }
-        let (servicos, config, cupom) = (
+        let (servicos, config, cupom, versao, gravado) = (
             Arc::clone(&self.servicos),
             self.config.clone(),
             self.cupom.clone(),
+            self.versao,
+            Arc::clone(&self.rascunho_gravado),
         );
-        cx.background_spawn(async move {
-            if cupom.vazio() {
-                servicos.apagar_rascunho_caixa(&config);
-            } else {
-                // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela e o aviso
-                // fica no stderr (a linha de erro do caixa e' das vendas)
-                if servicos.gravar_rascunho_caixa(&config, &cupom).is_err() {
-                    eprintln!("rustnf-gui: nao foi possivel guardar o rascunho do caixa na pasta de notas");
+        cx.spawn(async move |this, cx| {
+            let falhou = cx
+                .background_spawn(async move {
+                    // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
+                    let mut ultima = gravado
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if versao < *ultima {
+                        return false;
+                    }
+                    *ultima = versao;
+                    if cupom.vazio() {
+                        servicos.apagar_rascunho_caixa(&config);
+                        false
+                    } else {
+                        servicos.gravar_rascunho_caixa(&config, &cupom).is_err()
+                    }
+                })
+                .await;
+            // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela com um aviso
+            // (antes ia ao stderr, que a janela nao mostra)
+            this.update(cx, |this, cx| {
+                let aviso = falhou.then(|| {
+                    "Não foi possível guardar o rascunho do cupom na pasta de notas: se a janela fechar agora, o cupom aberto se perde.".to_string()
+                });
+                if this.aviso_rascunho != aviso {
+                    this.aviso_rascunho = aviso;
+                    cx.notify();
                 }
-            }
+            })
+            .ok();
         })
         .detach();
     }
@@ -497,6 +527,9 @@ impl TelaCaixa {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.vendendo() {
+            return;
+        }
         let Some(p) = self.cadastro.produtos.get(i).cloned() else {
             return;
         };
@@ -516,6 +549,12 @@ impl TelaCaixa {
         self.mudou(cx);
     }
 
+    /// O cupom so' muda vendendo: durante o envio ele e' o que esta indo para a SEFAZ (antes um item posto ou tirado no
+    /// meio sumia com a venda feita, ou entrava calado na nova tentativa).
+    pub(super) fn vendendo(&self) -> bool {
+        matches!(self.fase, Fase::Vendendo)
+    }
+
     /// Uma venda nova apaga o aviso da anterior, menos o que ainda pede acao (nota sem resposta ou off-line).
     fn desfecho_some_se_nao_pendente(&mut self) {
         if self.desfecho.as_ref().is_some_and(|d| !d.deixa_pendente()) {
@@ -524,18 +563,24 @@ impl TelaCaixa {
     }
 
     pub(super) fn mudar_quantidade(&mut self, i: usize, delta: i64, cx: &mut Context<Self>) {
+        if !self.vendendo() {
+            return;
+        }
         self.cupom.mudar_quantidade(i, delta);
         self.mudou(cx);
     }
 
     pub(super) fn tirar_item(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.vendendo() {
+            return;
+        }
         self.cupom.tirar(i);
         self.mudou(cx);
     }
 
     /// Lanca um pagamento: o valor do campo "recebido" ou, vazio, o que falta.
     pub(super) fn pagar(&mut self, forma: Pagamento, window: &mut Window, cx: &mut Context<Self>) {
-        if !matches!(self.fase, Fase::Vendendo) {
+        if !self.vendendo() {
             return;
         }
         let texto = self.e.recebido.read(cx).value().to_string();
@@ -559,6 +604,9 @@ impl TelaCaixa {
     }
 
     pub(super) fn tirar_pagamento(&mut self, i: usize, cx: &mut Context<Self>) {
+        if !self.vendendo() {
+            return;
+        }
         self.cupom.tirar_pagamento(i);
         self.mudou(cx);
     }

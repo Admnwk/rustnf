@@ -616,6 +616,81 @@ async fn duplicidade_573_a_consulta_devolve_o_registro_que_ja_existe() {
     assert!(r.deve_consultar());
 }
 
+/// P2 1.1 (varredura de 15/12): o 573 da carta com a sequencia pedida, mas a carta registrada nessa sequencia tem OUTRO
+/// texto. Antes voltava "registrado, recuperado" e a correcao nova se dava por feita; agora volta recusada (nada mudou).
+#[tokio::test]
+async fn duplicidade_573_com_outro_texto_na_mesma_sequencia_nao_e_recuperado() {
+    let (_, chave) = nfe(45, 2);
+    let dup = ret_lote(
+        &chave,
+        "110110",
+        1,
+        "573",
+        "Rejeicao: Duplicidade de evento",
+        "",
+    );
+    let consulta = |texto: &str| {
+        ret_sit(
+            &chave,
+            "100",
+            "Autorizado o uso da NF-e",
+            &format!(
+                "{}{}",
+                prot_ok(&chave),
+                proc_na_consulta_com(
+                    &chave,
+                    "110110",
+                    1,
+                    "135",
+                    NPROT_EVT,
+                    &format!(
+                        "<descEvento>Carta de Correção</descEvento><xCorrecao>{texto}</xCorrecao><xCondUso>outra grafia</xCondUso>"
+                    ),
+                )
+            ),
+        )
+    };
+    let f = Falso::novo(vec![
+        (EVT, ok(EVT, &dup)),
+        (CON, ok(CON, &consulta("Corrigir o nome da transportadora"))),
+    ]);
+    let (c, _) = cliente(f);
+    let r = c
+        .corrigir(
+            &certificado(),
+            &chave,
+            "Corrigir o endereco de entrega da nota",
+            1,
+        )
+        .await
+        .unwrap();
+    assert!(!r.registrado() && !r.recuperado, "{:?}", r.desfecho);
+    assert!(
+        format!("{:?}", r.desfecho).contains("sequencia seguinte"),
+        "{:?}",
+        r.desfecho
+    );
+    // o mesmo texto (descEvento e xCondUso com outra grafia nao contam): recuperado
+    let f = Falso::novo(vec![
+        (EVT, ok(EVT, &dup)),
+        (
+            CON,
+            ok(CON, &consulta("Corrigir o endereco de entrega da nota")),
+        ),
+    ]);
+    let (c, _) = cliente(f);
+    let r = c
+        .corrigir(
+            &certificado(),
+            &chave,
+            "Corrigir o endereco de entrega da nota",
+            1,
+        )
+        .await
+        .unwrap();
+    assert!(r.registrado() && r.recuperado, "{:?}", r.desfecho);
+}
+
 #[tokio::test]
 async fn resposta_ilegivel_do_evento_tambem_vai_para_a_consulta() {
     let (_, chave) = nfe(45, 2);

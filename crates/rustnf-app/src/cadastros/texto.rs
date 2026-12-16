@@ -66,7 +66,8 @@ pub(super) fn digitos(texto: &str) -> String {
     texto.chars().filter(char::is_ascii_digit).collect()
 }
 
-/// Um numero decimal positivo ou zero, com ate `casas` casas: aceita virgula, devolve com ponto.
+/// Um numero decimal positivo ou zero, com ate `casas` casas e ate 13 digitos inteiros: aceita virgula, devolve com
+/// ponto. O separador sem casa depois (`5.`) e' recusado (antes passava como `5.` ao cadastro).
 pub(super) fn decimal(texto: &str, o_que: &str, casas: usize) -> Result<String, String> {
     let t = texto.trim().replace(',', ".");
     let (inteiro, fracao) = t.split_once('.').unwrap_or((&t, ""));
@@ -75,11 +76,15 @@ pub(super) fn decimal(texto: &str, o_que: &str, casas: usize) -> Result<String, 
         || !so_digitos(inteiro)
         || !so_digitos(fracao)
         || t.matches('.').count() > 1
+        || (t.contains('.') && fracao.is_empty())
     {
         return Err(format!("{o_que}: informe um numero, como 150 ou 150,50"));
     }
     if fracao.len() > casas {
         return Err(format!("{o_que}: no maximo {casas} casas decimais"));
+    }
+    if inteiro.trim_start_matches('0').len() > 13 {
+        return Err(format!("{o_que}: no maximo 13 digitos antes da virgula"));
     }
     Ok(t)
 }
@@ -140,6 +145,18 @@ pub(super) fn bool_flexivel<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// P3 (varredura de 15/12): `5.` e inteiro de 14 digitos sao recusados.
+    #[test]
+    fn decimal_recusa_separador_sem_casa_e_inteiro_longo() {
+        assert_eq!(decimal("5,5", "v", 2).as_deref(), Ok("5.5"));
+        assert!(decimal("5.", "v", 2).is_err());
+        assert!(decimal("12345678901234", "v", 2).is_err());
+        assert_eq!(
+            decimal("1234567890123", "v", 2).as_deref(),
+            Ok("1234567890123")
+        );
+    }
 
     #[test]
     fn apelido_compara_sem_caixa_e_sem_acento() {

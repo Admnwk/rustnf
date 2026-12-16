@@ -39,7 +39,7 @@ pub fn aviso_de_prazo(notas: &NotasNfe, chave: &str, agora: DateTime<Utc>) -> Op
     if agora <= fim {
         return None;
     }
-    let fuso = chrono::FixedOffset::west_opt(3 * 3600)?;
+    let fuso = rustnf::nfse::base::brasilia();
     Some(format!(
         "o prazo nacional para cancelar a NFC-e ({PRAZO_NACIONAL_HORAS} horas depois da autorizacao) acabou em {} (horario de \
          Brasilia; MOC 7.00, Visao Geral, regra 2P12-14). A SEFAZ da sua UF pode ter outro prazo (legislacao estadual) e e' ela \

@@ -50,7 +50,7 @@ use serde::{Deserialize, Serialize};
 pub use eventos::{EventoGuardado, EVENTOS_DE_CANCELAMENTO};
 pub use filtro::{chave_da_busca, sem_acento, Filtro};
 pub(crate) use manutencao::campo as campo_csv;
-pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, LISTA_CSV};
+pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use mes::{NotasDoMes, Por};
 pub use pacote::{
     modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste, ResumoDoPacote, SelecaoDoMes,
@@ -155,6 +155,8 @@ pub enum ErroNotas {
     CursorDaNfseIlegivel,
     /// Outra busca dos recebidos do mesmo interessado esta no ar (outra janela ou processo).
     BuscaEmAndamento,
+    /// Outra carta de correcao desta pasta esta em envio (outra janela ou processo).
+    CartaEmEnvio,
 }
 
 impl fmt::Display for ErroNotas {
@@ -186,6 +188,9 @@ impl fmt::Display for ErroNotas {
             }
             Self::CursorDaNfseIlegivel => {
                 "notas: o cursor das NFS-e recebidas (recebidas/cursor-*.json) esta ilegivel; nao o apague (recomecar do NSU zero rele tudo o que ja foi gravado): restaure a copia ou peca ajuda"
+            }
+            Self::CartaEmEnvio => {
+                "notas: outra carta de correcao esta sendo enviada agora (outra janela ou processo); espere ela terminar e tente de novo"
             }
             Self::BuscaEmAndamento => {
                 "notas: outra busca dos documentos recebidos deste certificado esta em andamento (outra janela ou processo); espere ela terminar e tente de novo"

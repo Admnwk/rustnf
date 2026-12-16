@@ -17,6 +17,23 @@ use super::total::{Ac, DESON_DEDUZ};
 use super::uf_dest::icms_uf_dest;
 use super::*;
 
+/// O vProd difere de `unitario x quantidade` em mais de R$ 0,01 (MOC 7.0, Anexo I, nota *4 das regras I11-10 e I11-20)?
+fn conferir_o_produto(vprod: Dec, q: Dec, vu: Dec, k: &str, conta: &str, regra: &str) -> Res<()> {
+    let exato = q.vezes(vu);
+    if vprod.menos(exato).abs().maior(Dec::centavos(1)) {
+        return Err(erro_r(
+            format!(
+                "{k}vProd {} difere de {conta} ({}) em mais de R$ 0,01 -- MOC 7.0 Anexo I, rejeicao {regra}",
+                vprod.fixo(2),
+                exato.arred(2).fixo(2)
+            ),
+            "vProd",
+            regra,
+        ));
+    }
+    Ok(())
+}
+
 /// (`vUnComLiq`, `vProdLiq`) da NT 2026.008 (I11a a I11c), ou `None`. A sequencia do XSD e' opcional, mas os dois
 /// campos vao juntos.
 fn liquido(n: &Nota, it: &Item, q: Dec, k: &str) -> Res<Option<(Dec, Dec)>> {
@@ -374,6 +391,11 @@ pub(crate) fn det(
         Some(v) => Dec::parse(v, "vProd")?,
         None => q.vezes(vu).arred(2),
     };
+    // MOC 7.0, Anexo I, I11-10 (rejeicao 629, nota *4): com finNFe 1, o vProd informado nao pode diferir de vUnCom x qCom
+    // em mais de R$ 0,01. Antes o vProd digitado ia como estava
+    if n.fin_nfe == 1 && it.valor_produto.is_some() {
+        conferir_o_produto(vprod, q, vu, &k, "vUnCom x qCom", "629")?;
+    }
     x.t("vProd", &num_lim(vprod, 13, 2, "vProd")?);
     if let Some((vul, vpl)) = liquido(n, it, q, &k)? {
         // XSD PL_010h: depois do vProd
@@ -406,30 +428,24 @@ pub(crate) fn det(
             ra,
         )?,
     );
-    x.t(
-        "qTrib",
-        &num_lim(
-            match &it.quantidade_trib {
-                Some(v) => Dec::parse(v, "qTrib")?,
-                None => q,
-            },
-            11,
-            4,
-            "qTrib",
-        )?,
-    );
-    x.t(
-        "vUnTrib",
-        &num_lim(
-            match &it.valor_unitario_trib {
-                Some(v) => Dec::parse(v, "vUnTrib")?,
-                None => vu,
-            },
-            11,
-            10,
-            "vUnTrib",
-        )?,
-    );
+    let q_trib = match &it.quantidade_trib {
+        Some(v) => Dec::parse(v, "qTrib")?,
+        None => q,
+    };
+    let vu_trib = match &it.valor_unitario_trib {
+        Some(v) => Dec::parse(v, "vUnTrib")?,
+        None => vu,
+    };
+    // I11-20 (rejeicao 630), a mesma conta na unidade tributavel
+    if n.fin_nfe == 1
+        && (it.valor_produto.is_some()
+            || it.quantidade_trib.is_some()
+            || it.valor_unitario_trib.is_some())
+    {
+        conferir_o_produto(vprod, q_trib, vu_trib, &k, "vUnTrib x qTrib", "630")?;
+    }
+    x.t("qTrib", &num_lim(q_trib, 11, 4, "qTrib")?);
+    x.t("vUnTrib", &num_lim(vu_trib, 11, 10, "vUnTrib")?);
     let mut parc: BTreeMap<&str, Dec> = BTreeMap::new();
     for (tag, v) in [
         ("vFrete", &it.frete),

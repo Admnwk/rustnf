@@ -272,8 +272,54 @@ pub fn listar() -> Vec<&'static Vigencia> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod testes {
     use super::*;
+
+    /// `vigente` e `inicio` devolvem `None` para chave que nao esta na tabela, e quem chama le `None` como "ainda nao
+    /// vale" (`unwrap_or(false)`): uma chave escrita errada abriria o portao calada. Toda chave citada no codigo do
+    /// workspace tem de existir.
+    #[test]
+    fn toda_chave_usada_no_codigo_existe_na_tabela() {
+        fn varrer(pasta: &std::path::Path, achadas: &mut Vec<(String, String)>) {
+            for e in std::fs::read_dir(pasta).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if p.file_name().is_some_and(|n| n != "target") {
+                        varrer(&p, achadas);
+                    }
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    let texto = std::fs::read_to_string(&p).unwrap_or_default();
+                    // tambem os atalhos da montagem (`vigencia(..)` e `desde(..)`), que caem em `NaiveDate::MIN`
+                    for marca in [
+                        "vigencias::vigente(\"",
+                        "vigencias::inicio(\"",
+                        "vigencia(\"",
+                        "desde(n, dia, \"",
+                    ] {
+                        for (i, _) in texto.match_indices(marca) {
+                            let resto = &texto[i + marca.len()..];
+                            let chave = &resto[..resto.find('"').unwrap()];
+                            achadas.push((p.display().to_string(), chave.to_string()));
+                        }
+                    }
+                }
+            }
+        }
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut achadas = Vec::new();
+        varrer(&crates, &mut achadas);
+        assert!(
+            achadas.len() >= 4,
+            "a varredura nao achou o codigo: {achadas:?}"
+        );
+        for (onde, chave) in achadas {
+            assert!(
+                buscar(&chave).is_some(),
+                "{onde}: chave de vigencia que nao existe: {chave}"
+            );
+        }
+    }
 
     #[test]
     fn o_calculo_do_ibs_cbs_usa_as_datas_da_v1_60() {

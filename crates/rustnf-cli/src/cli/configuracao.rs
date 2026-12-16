@@ -10,7 +10,7 @@ use rustnf_app::cofre::{chave_do_certificado, Cofre};
 use rustnf_app::config::{caminho_do_arquivo, Efetiva};
 use rustnf_app::notas::{
     plural, quantas, selecionar_mes_em, EmTeste, Filtro, Notas, Por, Situacao, Totais,
-    INDICE_ANTERIOR, LISTA_CSV,
+    INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
 };
 use serde_json::json;
 
@@ -179,7 +179,7 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             let feito = notas.reindexar()?;
             if feito.indice_ilegivel {
                 eprintln!(
-                    "aviso: o indice que havia estava ilegivel (ficou guardado como {INDICE_ANTERIOR}). O XML nao diz se a nota foi cancelada: todas voltaram como autorizadas; confira a situacao na Sefin com `rustnf notas atualizar`"
+                    "aviso: o indice que havia estava ilegivel (ficou guardado como {INDICE_ILEGIVEL}; a copia boa de antes, se havia, segue em {INDICE_ANTERIOR}). O XML nao diz se a nota foi cancelada: todas voltaram como autorizadas; confira a situacao na Sefin com `rustnf notas atualizar`"
                 );
             }
             if feito.ignorados > 0 {

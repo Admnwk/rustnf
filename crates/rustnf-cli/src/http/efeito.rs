@@ -209,8 +209,15 @@ impl Estado {
         if let Some(id) = alvo {
             fim = fim.com_alvo(id);
         }
-        registrar_desfecho(self, &fim);
-        r.map(|(e, _)| e)
+        let mut r = r.map(|(e, _)| e);
+        if !registrar_desfecho(self, &fim) {
+            if let Ok(e) = r.as_mut() {
+                if e.saida.corpo.is_object() {
+                    e.saida.corpo["aviso_registro"] = serde_json::json!(agente::AVISO_DESFECHO);
+                }
+            }
+        }
+        r
     }
 
     /// Os pedidos aguardando, do mais novo ao mais antigo (os vencidos viram `expirado` e vao ao registro).

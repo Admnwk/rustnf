@@ -976,7 +976,18 @@ impl<T: Transporte> ClienteNfse<T> {
             .as_ref()
             .map(|c| xml_do_evento(c, tipo, sequencia))
             .unwrap_or_default();
-        if st == 200 && !b64.is_empty() {
+        if st == 200 && b64.is_empty() {
+            // antes caia na falha da consulta: "Falha ao consultar o evento: HTTP 200"
+            let mut r = Resultado::novo(
+                Status::Erro,
+                "O SEFIN respondeu sem o evento pedido (corpo ilegivel ou sem o XML do evento).",
+            );
+            r.chave = ch;
+            r.http = st;
+            r.corpo = corpo;
+            return r;
+        }
+        if st == 200 {
             let xml = descompactar(&b64).unwrap_or_default();
             let confere =
                 ler_evento(&xml).is_ok_and(|e| so_alnum(&e.chave) == ch && e.tipo == tipo);

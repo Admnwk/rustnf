@@ -234,6 +234,11 @@ pub async fn corrigir<T: Transporte>(
     sequencia: Option<u32>,
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
+    // a vez das cartas da pasta, ate o evento ficar guardado (a sequencia sai da pasta)
+    let _vez = ctx
+        .notas
+        .map(crate::notas::nfe::NotasNfe::vez_da_carta)
+        .transpose()?;
     let seq = match (local(ctx, &chave), ctx.notas, sequencia) {
         (Some(r), Some(notas), dada) if r.situacao == Situacao::Autorizada => {
             dada.map_or_else(|| notas.proxima_sequencia(&chave, CARTA_CORRECAO), Ok)?

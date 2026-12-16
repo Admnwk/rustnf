@@ -6,7 +6,7 @@
 //! numero, `cNF`, data de emissao, contingencia) vem do `[emitente]`, do `[nfe]` e da pasta de notas; o que o pedido
 //! traz nunca e' sobrescrito.
 
-use chrono::{DateTime, Duration, FixedOffset, Offset, SecondsFormat, Utc};
+use chrono::{DateTime, Duration, FixedOffset, SecondsFormat, Utc};
 use rustnf::chave_dfe;
 use rustnf::nfe::montagem::{self, Aviso, Nota};
 use rustnf::nfe::sefaz::svc;
@@ -33,7 +33,7 @@ pub struct Preparada {
 
 /// Horario de Brasilia (UTC-3, sem horario de verao desde 2019): o fuso em que se escreve o `dhEmi` que o pedido nao traz.
 fn brasilia() -> FixedOffset {
-    FixedOffset::west_opt(3 * 3600).unwrap_or(Utc.fix())
+    rustnf::nfse::base::brasilia()
 }
 
 /// O instante em ISO 8601 com fuso, na precisao de segundos.

@@ -393,3 +393,43 @@ fn simples_em_producao_antes_de_14_12_monta_o_gibscbs_pelo_cst() {
         }
     }
 }
+
+/// P2 3.1 (varredura de 15/12): o vProd informado que difere de vUnCom x qCom em mais de R$ 0,01 e' recusado (MOC 7.0,
+/// Anexo I, I11-10, rejeicao 629); ate' R$ 0,01 passa (nota *4). Antes ele ia para a nota como estava.
+#[test]
+fn a_saida_nao_vem_antes_da_emissao() {
+    // P3 (varredura de 15/12): MOC 7.0 Anexo I, rejeicoes 506 e 505
+    let mut p = pedido_basico();
+    p["saida"] = json!("2026-10-03T14:00:00-03:00");
+    assert!(montar(&nota_de_json(&p).unwrap()).is_ok());
+    p["saida"] = json!("2026-10-02T14:00:00-03:00");
+    let e = montar(&nota_de_json(&p).unwrap()).unwrap_err();
+    assert_eq!((e.campo.as_str(), e.regra.as_str()), ("dhSaiEnt", "506"));
+    // entrada (tpNF 0): so' os 30 dias antes da emissao
+    p["tp_nf"] = json!(0);
+    assert!(montar(&nota_de_json(&p).unwrap())
+        .err()
+        .is_none_or(|e| e.regra != "506"));
+    p["saida"] = json!("2026-08-20T14:00:00-03:00");
+    let e = montar(&nota_de_json(&p).unwrap()).unwrap_err();
+    assert_eq!((e.campo.as_str(), e.regra.as_str()), ("dhSaiEnt", "505"));
+}
+
+#[test]
+fn vprod_informado_confere_com_o_unitario_vezes_a_quantidade() {
+    let mut p = pedido_basico();
+    p["itens"][0]["valor_produto"] = json!("31.81");
+    assert!(
+        montar(&nota_de_json(&p).unwrap()).is_ok(),
+        "R$ 0,01 de tolerancia"
+    );
+    p["itens"][0]["valor_produto"] = json!("31.90");
+    let e = montar(&nota_de_json(&p).unwrap()).unwrap_err();
+    assert_eq!(e.regra, "629", "{e:?}");
+    // a unidade tributavel com outra conta: 630
+    let mut p = pedido_basico();
+    p["itens"][0]["quantidade_trib"] = json!("1");
+    p["itens"][0]["valor_unitario_trib"] = json!("15.90");
+    let e = montar(&nota_de_json(&p).unwrap()).unwrap_err();
+    assert_eq!(e.regra, "630", "{e:?}");
+}

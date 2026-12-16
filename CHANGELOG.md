@@ -7,6 +7,22 @@
   mesmo número de DPS; a NF-e e a NFC-e já na pasta são recusadas com a chave de acesso; a repetição com a primeira no
   ar e a chave usada com outro pedido recebem 409 (`conflito`, `Erro::Conflito`, novo).
 * **Pedido aguardando:** a falha tardia não desfaz o confirmado; a conclusão tardia vence a interrupção.
+* **Montagem da NF-e (recusa antes da SEFAZ):** `vProd` diferente de `vUnCom` x `qCom` (629) ou de `vUnTrib` x `qTrib`
+  (630) além de R$ 0,01; data de saída antes da emissão (506) ou mais de 30 dias antes dela (505); `pICMSInter` com mais
+  de 2 casas; base do IBS/CBS ausente no CST que pede o grupo de tributos. Só o Latin-1 imprimível vai ao XML: aspas
+  curvas e travessão viram os simples, o caractere de controle vira espaço e o resto vira `?`.
+* **NFS-e:** valor com a terceira casa diferente de zero é recusado (antes arredondava); o XML compactado tem teto de
+  20 MiB descompactado; data com texto depois do dia é recusada.
+* **Limite do dia:** a nota conta no dia de Brasília (a nota das 23h30 de Manaus é do dia seguinte).
+* **`RUSTNF_COFRE`:** valor desconhecido desliga o cofre (antes caía no cofre do sistema).
+* **Linha de comando e servidor:** `--largura`/`--colunas` ilegível é erro de uso; `intervalo_ms` vai até 60000; CEP
+  com UF de 2 letras; trava ocupada responde "pasta em uso" em vez de erro interno.
+* **Programa para Windows:** não grava a configuração por cima da mudança de outro programa; CPF mascarado no detalhe da
+  NFS-e recebida; prévia do ISS com até 4 casas na alíquota; pendência dos dois descontos somados acima do serviço;
+  aviso na tela quando o rascunho do caixa não é guardado; DANFSe e "mostrar na pasta" não aparecem na nota trocada.
+* **Pasta de notas:** a reindexação com o índice ilegível recupera a substituição e as tentativas da cópia anterior e
+  guarda o ilegível como `indice.ilegivel.json`, sem apagar a cópia boa; carta de correção uma por vez por pasta.
+* **DANFC-e:** formas de pagamento 20, 21 e 22 (IT 2024.002) com o nome.
 
 ## 0.38.0 - 2026-12-15
 

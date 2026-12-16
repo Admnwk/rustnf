@@ -315,6 +315,9 @@ impl Preparo {
     }
 }
 
+/// O arquivo de configuracao mudou fora da janela depois que ela o leu (antes a janela gravava por cima, calada).
+pub const AVISO_CONFIG_MUDOU: &str = "O arquivo de configuração foi mudado por outro programa depois que a janela o leu. Para não apagar essa mudança, nada foi gravado: feche e abra a janela (ou descarte as alterações) e faça de novo.";
+
 /// Os servicos da interface.
 pub struct Servicos {
     explicito: Option<PathBuf>,
@@ -328,6 +331,9 @@ pub struct Servicos {
     abridor: Arc<dyn AbrirArquivos>,
     cep: Arc<dyn BuscaCep>,
     intervalo: Duration,
+    /// O arquivo de configuracao como estava na ultima leitura ou gravacao desta janela (`None` dentro = nao existia):
+    /// salvar por cima de um arquivo que outro programa mudou depois disso perderia a mudanca dele.
+    lido: Arc<std::sync::Mutex<Option<Option<Vec<u8>>>>>,
 }
 
 impl Servicos {
@@ -335,7 +341,9 @@ impl Servicos {
     /// relogio do sistema e conexao real.
     #[must_use]
     pub fn do_sistema(config: Option<PathBuf>) -> Self {
-        let desligado = std::env::var(VARIAVEL_COFRE).is_ok_and(|v| v == "desligado");
+        // o mesmo criterio de `cofre_conforme`: so' sem a variavel (ou vazia, ou `sistema`) o cofre esta ligado
+        let desligado =
+            std::env::var(VARIAVEL_COFRE).is_ok_and(|v| !matches!(v.trim(), "" | "sistema"));
         Self {
             explicito: config,
             env: Arc::new(|nome| std::env::var_os(nome)),
@@ -348,6 +356,7 @@ impl Servicos {
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
             intervalo: INTERVALO_PADRAO,
+            lido: Arc::default(),
         }
     }
 
@@ -386,6 +395,7 @@ impl Servicos {
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
             intervalo: INTERVALO_PADRAO,
+            lido: Arc::default(),
         }
     }
 
@@ -431,6 +441,7 @@ impl Servicos {
             }
             Err(e) => return Err(ErroTela::Configuracao(texto_da_configuracao(&e))),
         };
+        self.lembrar_o_arquivo();
         let (ambiente, variaveis) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
             Ok(e) => (Ambiente::de_config(&e.config.sefin.ambiente), e.variaveis),
             Err(_) => (Ambiente::de_config(&config.sefin.ambiente), Vec::new()),
@@ -453,10 +464,32 @@ impl Servicos {
         let destino = self
             .local_do_arquivo()
             .ok_or(ErroTela::SemLocalDeConfiguracao)?;
+        {
+            let lido = self
+                .lido
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if let Some(antes) = lido.as_ref() {
+                if std::fs::read(&destino).ok() != *antes {
+                    return Err(ErroTela::Valor(AVISO_CONFIG_MUDOU.into()));
+                }
+            }
+        }
         config.salvar(&destino).map_err(|e| match e {
             ErroConfig::Invalido { .. } => ErroTela::Valor(texto_da_configuracao(&e)),
             _ => ErroTela::Gravacao,
-        })
+        })?;
+        self.lembrar_o_arquivo();
+        Ok(())
+    }
+
+    /// Guarda o arquivo de configuracao como esta agora (ver `lido`).
+    fn lembrar_o_arquivo(&self) {
+        let agora = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
+        *self
+            .lido
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = agora;
     }
 
     /// A configuracao que vale de verdade: o arquivo com as variaveis `RUSTNF_*` por cima, como a linha de comando a

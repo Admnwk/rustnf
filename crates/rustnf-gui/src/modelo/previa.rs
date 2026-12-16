@@ -89,12 +89,16 @@ pub fn iss_estimado(d: &DadosNota, emitente: &Emitente) -> Option<IssEstimado> {
     } else {
         (d.aliquota_iss.trim().to_string(), false)
     };
-    let pct = dinheiro_para_centavos(&texto).filter(|p| (0..=500).contains(p))?;
+    // a mesma leitura da conta do IBS/CBS (ate 4 casas): antes esta lia como dinheiro, 2 casas, e `2,125` sumia daqui
+    // e valia na outra conta
+    let pct = aliquota_x10000(&texto).filter(|p| (0..=50_000).contains(p))?;
     let servico = dinheiro_para_centavos(&d.valor_servico)?;
-    let base = servico.saturating_sub(dinheiro_para_centavos(&d.desc_incondicionado).unwrap_or(0));
-    let valor = (i128::from(base) * i128::from(pct) + 5_000) / 10_000;
+    let base = servico
+        .saturating_sub(dinheiro_para_centavos(&d.desc_incondicionado).unwrap_or(0))
+        .max(0);
+    let valor = (i128::from(base) * i128::from(pct) + 500_000) / 1_000_000;
     Some(IssEstimado {
-        aliquota: centavos_para_dinheiro(pct),
+        aliquota: aliquota_por_extenso(pct),
         padrao,
         valor: i64::try_from(valor).unwrap_or(0),
         retido: matches!(d.retencao, 2 | 3),
@@ -151,22 +155,37 @@ pub enum PreviaIbsCbs {
     Calculada(Box<ValoresIbsCbs>),
 }
 
-/// O valor do ISS em centavos: `base` x `aliquota` (percentual, ate 4 casas), arredondado para cima na metade.
-fn iss_em_centavos(base: i64, aliquota: &str) -> Option<i64> {
+/// A aliquota (percentual, ate 4 casas) em dez-milesimos de ponto: `2,125` -> 21250.
+fn aliquota_x10000(aliquota: &str) -> Option<i64> {
     let p = percentual(aliquota)?;
     let (inteira, fracao) = p.split_once('.').unwrap_or((&p, ""));
     if fracao.len() > 4 {
         return None;
     }
-    let x10000: i128 = i128::from(inteira.parse::<u64>().ok()?) * 10_000
-        + i128::from(format!("{fracao:0<4}").parse::<u64>().ok()?);
-    let produto = i128::from(base) * x10000;
+    let inteira: i64 = inteira.parse().ok()?;
+    let fracao: i64 = format!("{fracao:0<4}").parse().ok()?;
+    inteira.checked_mul(10_000)?.checked_add(fracao)
+}
+
+/// `21250` -> `2,125`; ao menos 2 casas (`25000` -> `2,50`).
+fn aliquota_por_extenso(x10000: i64) -> String {
+    let fracao = format!("{:04}", x10000 % 10_000);
+    let fracao = fracao.trim_end_matches('0');
+    format!("{},{fracao:0<2}", x10000 / 10_000)
+}
+
+/// O valor do ISS em centavos: `base` x `aliquota` (percentual, ate 4 casas), arredondado para cima na metade.
+fn iss_em_centavos(base: i64, aliquota: &str) -> Option<i64> {
+    let produto = i128::from(base) * i128::from(aliquota_x10000(aliquota)?);
     let q = (produto + 500_000) / 1_000_000;
     i64::try_from(q).ok()
 }
 
+/// Centavos em texto decimal com ponto, com o sinal na frente: `-5` -> `-0.05` (antes saia `0.-5`).
 fn decimal(centavos: i64) -> String {
-    format!("{}.{:02}", centavos / 100, centavos % 100)
+    let sinal = if centavos < 0 { "-" } else { "" };
+    let c = centavos.unsigned_abs();
+    format!("{sinal}{}.{:02}", c / 100, c % 100)
 }
 
 /// O valor de um tributo da DPS informado para a base do IBS/CBS (ISSQN ate 2032; PIS e COFINS so' em 2026).
@@ -267,8 +286,9 @@ pub fn ibscbs(d: &DadosNota, ctx: &Contexto) -> PreviaIbsCbs {
         }
         base["regime_apuracao"] = json!(ctx.emitente.regime_apuracao);
     }
+    // a base nao fica negativa com o desconto maior que o servico (a conferencia ja acusa o desconto)
     let (issqn, pis_cofins) =
-        tributos_da_base(d, servico.saturating_sub(t.desc_incondicionado), ctx);
+        tributos_da_base(d, servico.saturating_sub(t.desc_incondicionado).max(0), ctx);
     base["issqn"] = json!(decimal(issqn));
     base["pis"] = json!(decimal(pis_cofins));
     conta(
@@ -338,6 +358,12 @@ pub(super) fn conta(base: Value, t: &Tributos, publicadas: &Publicadas) -> Previ
     }
 }
 
+/// Os centavos com `R$`, ou `-` quando a previa nao calculou o valor (nunca `R$ 0,00` no lugar de um valor que falta).
+#[must_use]
+pub fn reais_ou_traco(centavos: Option<i64>) -> String {
+    centavos.map_or_else(|| "-".to_string(), |c| format!("R$ {}", mostrar(c)))
+}
+
 /// O valor em centavos como a tela o mostra.
 #[must_use]
 pub fn mostrar(centavos: i64) -> String {
@@ -347,6 +373,16 @@ pub fn mostrar(centavos: i64) -> String {
 #[cfg(test)]
 mod testes_do_iss {
     use super::*;
+
+    /// P2 2.6 (varredura de 15/12): o valor que falta aparece como "-", nao como R$ 0,00.
+    #[test]
+    fn valor_que_falta_e_traco() {
+        assert_eq!(reais_ou_traco(None), "-");
+        assert_eq!(
+            reais_ou_traco(Some(15000)),
+            format!("R$ {}", mostrar(15000))
+        );
+    }
 
     fn emitente(op: u8, padrao: &str) -> Emitente {
         Emitente {
@@ -380,6 +416,11 @@ mod testes_do_iss {
         d.desc_incondicionado = "100,00".into();
         let i = iss_estimado(&d, &emitente(1, "")).unwrap();
         assert_eq!((i.valor, i.retido), (1800, true));
+        // P3 (varredura de 15/12): ate 4 casas, como na conta do IBS/CBS
+        let i = iss_estimado(&nota("1.000,00", "2,125", 1), &emitente(1, "")).unwrap();
+        assert_eq!((i.aliquota.as_str(), i.valor), ("2,125", 2125));
+        assert_eq!(decimal(-5), "-0.05");
+        assert_eq!(decimal(123_456), "1234.56");
     }
 
     #[test]

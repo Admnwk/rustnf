@@ -20,7 +20,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{FixedOffset, Offset as _};
 use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::{
     AppContext as _, Context, Entity, EventEmitter, ScrollHandle, Subscription, Window,
@@ -184,7 +183,7 @@ impl EventEmitter<EventoNovaNfe> for NovaNfe {}
 
 /// Hoje, em Brasilia, a partir do instante.
 fn hoje_em_brasilia(agora: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
-    let brasilia = FixedOffset::west_opt(3 * 3600).unwrap_or(chrono::Utc.fix());
+    let brasilia = rustnf::nfse::base::brasilia();
     agora.with_timezone(&brasilia).date_naive()
 }
 

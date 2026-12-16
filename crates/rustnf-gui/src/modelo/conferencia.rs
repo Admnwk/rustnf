@@ -251,6 +251,19 @@ fn dos_valores(d: &DadosNota, saida: &mut Vec<Pendencia>) {
         servico,
         saida,
     );
+    // cada desconto cabe no servico, mas os dois juntos tambem tem de caber (o liquido nao fica negativo)
+    if let (Some(s), Some(i), Some(c)) = (
+        servico,
+        dinheiro_para_centavos(&d.desc_incondicionado),
+        dinheiro_para_centavos(&d.desc_condicionado),
+    ) {
+        if i <= s && c <= s && i.saturating_add(c) > s {
+            saida.push(Pendencia::de_campo(
+                CampoNota::DescontoCondicionado,
+                "Os dois descontos somados não podem passar do valor do serviço.",
+            ));
+        }
+    }
     if data_br_para_iso(&d.competencia).is_none() {
         saida.push(Pendencia::de_campo(
             CampoNota::Competencia,
@@ -1024,6 +1037,24 @@ mod testes {
         let p = da_biblioteca(&nota_do_caso(), &ctx, 1).unwrap();
         assert_eq!(p.campo, None);
         let _ = json!(null);
+    }
+
+    /// P3 (varredura de 15/12): os dois descontos juntos nao passam do servico.
+    #[test]
+    fn os_descontos_somados_cabem_no_servico() {
+        let mut d = nota_do_caso();
+        d.valor_servico = "100,00".into();
+        d.desc_incondicionado = "60,00".into();
+        d.desc_condicionado = "60,00".into();
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert!(
+            c.do_campo(CampoNota::DescontoCondicionado).is_some(),
+            "{:?}",
+            c.pendencias
+        );
+        d.desc_condicionado = "40,00".into();
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert!(c.do_campo(CampoNota::DescontoCondicionado).is_none());
     }
 
     #[test]

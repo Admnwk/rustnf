@@ -120,6 +120,26 @@ impl Erro {
             Self::Interno => "falha interna do programa".into(),
         }
     }
+
+    /// O mesmo erro (mesmo codigo e saida) com `mais` acrescentado a mensagem; `NaoAutorizado`, `Grande` e `Interno`,
+    /// que nao levam texto, ficam como estao.
+    #[must_use]
+    pub(crate) fn com_mais(self, mais: &str) -> Self {
+        let junta = |m: String| format!("{m}; {mais}");
+        match self {
+            Self::Uso(m) => Self::Uso(junta(m)),
+            Self::Entrada(m) => Self::Entrada(junta(m)),
+            Self::Rede(m) => Self::Rede(junta(m)),
+            Self::NaoEncontrada(m) => Self::NaoEncontrada(junta(m)),
+            Self::SemPermissao(m) => Self::SemPermissao(junta(m)),
+            Self::Conflito(m) => Self::Conflito(junta(m)),
+            Self::Recusa { campo, mensagem } => Self::Recusa {
+                campo,
+                mensagem: junta(mensagem),
+            },
+            outro => outro,
+        }
+    }
 }
 
 impl fmt::Display for Erro {

@@ -98,9 +98,11 @@ fn conferir_certificado(cert: &Certificado, documento: &str) -> Result<(), ErroS
 }
 
 /// O `retEvento` que e' deste pedido: mesmo tipo, mesma sequencia, mesma chave (o que a SEFAZ nao mandou nao conta).
+/// Ao menos um dos tres tem de vir: o `retEvento` em branco nao casa com o pedido (antes casava com o primeiro).
 fn do_pedido<'a>(eventos: &'a [InfRetEvento], p: &PedidoEvento) -> Option<&'a InfRetEvento> {
     eventos.iter().find(|e| {
-        (e.tp_evento.is_empty() || e.tp_evento == p.tp_evento)
+        !(e.tp_evento.is_empty() && e.seq.is_none() && e.chave.is_empty())
+            && (e.tp_evento.is_empty() || e.tp_evento == p.tp_evento)
             && (e.seq.is_none() || e.seq == Some(p.seq))
             && (e.chave.is_empty() || e.chave == p.chave)
     })
@@ -422,6 +424,21 @@ impl<T: Transporte> ClienteSefaz<T> {
                 .map(|d| (d, e))
         });
         if let Some((d, e)) = achado {
+            // a mesma sequencia com OUTRO texto (outra carta de correcao, outro evento da reforma): o 573 era desse outro,
+            // e o pedido de agora nao foi registrado. Antes voltava "registrado, recuperado" com o texto antigo
+            if p.tp_evento != evento::CANCELAMENTO && !mesmo_detalhe(&p.evento, &e.cru) {
+                let d = DesfechoEvento::Rejeitado {
+                    cstat: "573".into(),
+                    motivo: format!(
+                        "a sequencia {} deste evento ja esta registrada com outro conteudo: o pedido de agora NAO foi \
+                         registrado; peca de novo com a sequencia seguinte",
+                        p.seq
+                    ),
+                };
+                let mut r = Self::resultado_do_evento(p, destino, d);
+                r.xml_retorno.clone_from(&c.xml_retorno);
+                return r;
+            }
             let mut r = Self::resultado_do_evento(p, destino, d);
             r.proc_evento = Some(format!("{DECLARACAO}{}", e.cru));
             r.xml_retorno.clone_from(&c.xml_retorno);
@@ -630,4 +647,37 @@ pub fn protocolo_epec_danfe(r: &ResultadoEvento) -> Result<String, ErroSefaz> {
         &d[0..4],
         &d[11..19]
     ))
+}
+
+/// O `detEvento` dos dois XML diz a mesma coisa? Compara cada elemento folha (nome e texto aparado), na ordem, menos os
+/// textos fixos do esquema (`descEvento`, `xCondUso`: o XSD da carta aceita duas grafias): a SEFAZ pode reescrever espacos
+/// de nomes e quebras de linha, nunca o conteudo. Sem `detEvento` com conteudo legivel em um dos dois, conta como igual
+/// (nao ha como afirmar que e' outro evento).
+fn mesmo_detalhe(enviado: &str, registrado: &str) -> bool {
+    fn folhas(xml: &str) -> Option<Vec<(String, String)>> {
+        let doc = roxmltree::Document::parse(xml).ok()?;
+        let det = doc
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == "detEvento")?;
+        if !det.children().any(|f| f.is_element()) {
+            return None;
+        }
+        Some(
+            det.descendants()
+                .skip(1)
+                .filter(|n| n.is_element() && !n.children().any(|f| f.is_element()))
+                .filter(|n| !matches!(n.tag_name().name(), "descEvento" | "xCondUso"))
+                .map(|n| {
+                    (
+                        n.tag_name().name().to_string(),
+                        n.text().unwrap_or("").trim().to_string(),
+                    )
+                })
+                .collect(),
+        )
+    }
+    match (folhas(enviado), folhas(registrado)) {
+        (Some(a), Some(b)) => a == b,
+        _ => true,
+    }
 }

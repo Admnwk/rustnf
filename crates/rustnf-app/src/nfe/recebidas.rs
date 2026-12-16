@@ -13,7 +13,7 @@
 //! manifestar (ciencia, confirmacao ou operacao nao realizada); antes disso recebe o resumo. O desconhecimento nao libera
 //! a nota. Por isso [`baixar`] tem a opcao de dar a ciencia antes.
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, Utc};
 use rustnf::nfe::sefaz::dfe::SituacaoResumo;
 use rustnf::nfe::sefaz::dfe::{
     Conteudo, Cursor, DesfechoDfe, Doc, ErroSincronizacao, Espera, ResultadoDfe,
@@ -151,10 +151,9 @@ fn nome_do_desfecho(d: &DesfechoDfe) -> &'static str {
 /// A hora de Brasilia (`HH:MM`) de um instante: o Ambiente Nacional conta em horas, e a frase e' para quem trabalha no
 /// horario do pais.
 fn hora_de_brasilia(t: DateTime<Utc>) -> String {
-    FixedOffset::west_opt(3 * 3600).map_or_else(
-        || t.format("%H:%M UTC").to_string(),
-        |f| t.with_timezone(&f).format("%H:%M").to_string(),
-    )
+    t.with_timezone(&rustnf::nfse::base::brasilia())
+        .format("%H:%M")
+        .to_string()
 }
 
 /// O erro do resultado da distribuicao: `None` se deu certo (inclusive "ainda nao e' hora", que nao e' falha).
@@ -298,6 +297,16 @@ pub async fn sincronizar<T: Transporte>(
         .await
         .map_err(|e| match e {
             ErroSincronizacao::Gravar(e) => Erro::from(e),
+            ErroSincronizacao::GravarComFaixasPerdidas { erro, irrecuperaveis } => Erro::Entrada(format!(
+                "{} Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser \
+                 baixado.",
+                Erro::from(erro).mensagem(),
+                irrecuperaveis
+                    .iter()
+                    .map(|f| format!("{} a {}", f.inicio, f.fim))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
             ErroSincronizacao::Sefaz(e) => Erro::from(e),
             _ => Erro::Interno,
         })?;

@@ -216,9 +216,23 @@ pub struct PacoteDoMes {
     pub avisos: Vec<String>,
 }
 
-/// Centavos como a tela mostra o dinheiro (`1.234,50`).
+/// Centavos como a tela mostra o dinheiro (`1.234,50`; negativo com o sinal na frente, antes `0.-5`).
 fn centavos_para_tela(c: i64) -> String {
-    valor_para_tela(&format!("{}.{:02}", c / 100, c % 100))
+    let sinal = if c < 0 { "-" } else { "" };
+    let a = c.unsigned_abs();
+    format!(
+        "{sinal}{}",
+        valor_para_tela(&format!("{}.{:02}", a / 100, a % 100))
+    )
+}
+
+/// Uma alteracao das notas mensais por vez neste processo (o app e' um processo so').
+static MENSAIS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn mensais_vez() -> std::sync::MutexGuard<'static, ()> {
+    MENSAIS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
@@ -846,6 +860,7 @@ impl Motor {
     }
 
     fn marcar_mensal_em(&self, apelido: &str, hoje: chrono::NaiveDate) -> Result<(), ErroMotor> {
+        let _vez = mensais_vez();
         let mensais = self.cadastros()?.mensais();
         let mut m = mensais
             .obter(apelido)
@@ -959,6 +974,8 @@ impl Motor {
 
     /// Grava a empresa, conferindo os campos antes.
     pub fn salvar_empresa(&self, empresa: Empresa) -> Result<(), ErroMotor> {
+        // a numeracao e o ambiente nao mudam no meio de um pedido a Receita (a nota no ar usa os de antes)
+        let _vez = self.vez()?;
         let mut c = self.config()?;
         c.emitente = Emitente {
             cnpj: empresa.cnpj.trim().to_uppercase(),
@@ -1131,6 +1148,8 @@ impl Motor {
     /// Desiste da nota sem confirmacao. O numero da DPS nao avanca: a proxima nota usa o mesmo, e se a anterior
     /// existir na Sefin e' ela que volta (com o aviso do que difere).
     pub fn desistir_pendente(&self) -> Result<(), ErroMotor> {
+        // com o reenvio no ar, desistir apagava o pendente que ele ainda podia precisar regravar
+        let _vez = self.vez()?;
         let config = self.config()?;
         self.apagar_pendente(&config)
     }
@@ -1154,6 +1173,8 @@ impl Motor {
     /// Confere na Sefin se a nota ja saiu de autorizada (cancelamento ou substituicao registrados). `true`: a lista
     /// deste aparelho foi atualizada; `false`: a nota segue valendo.
     pub fn conferir_cancelamento(&self, senha: String, chave: String) -> Result<bool, ErroMotor> {
+        // a lista nao e' remarcada enquanto um cancelamento ou uma substituicao da mesma nota esta no ar
+        let _vez = self.vez()?;
         let config = self.config_para_emitir()?;
         let emissor = self.emissor(senha, &config)?;
         self.conferir_cancelamento_com(emissor.as_ref(), &config, &chave)
@@ -1373,6 +1394,8 @@ impl Motor {
         valor: String,
         dia: u8,
     ) -> Result<(), ErroMotor> {
+        // ler, conferir e gravar de uma vez so' (marcar o mes feito no meio perderia a marca)
+        let _vez = mensais_vez();
         let mensais = self.cadastros()?.mensais();
         let antigo = if apelido_antigo.trim().is_empty() {
             None
@@ -1399,9 +1422,15 @@ impl Motor {
             Some(a) if mensais.obter(&nova.apelido).map_err(falha)?.as_ref() == Some(&a) => {
                 mensais.gravar(nova, Modo::Trocar).map(|_| ())
             }
-            Some(a) => mensais
-                .gravar(nova, Modo::Criar)
-                .and_then(|_| mensais.apagar(&a.apelido).map(|_| ())),
+            // renomear: a nova entra e a antiga sai; se a antiga nao sai, a nova sai de volta (antes ficavam as duas)
+            Some(a) => {
+                let novo_apelido = nova.apelido.clone();
+                mensais.gravar(nova, Modo::Criar).and_then(|_| {
+                    mensais.apagar(&a.apelido).map(|_| ()).inspect_err(|_| {
+                        let _ = mensais.apagar(&novo_apelido);
+                    })
+                })
+            }
         }
         .map_err(falha)
     }
@@ -2596,6 +2625,10 @@ mod testes {
             m.substituir("x".into(), "c".into(), "1".into(), "t".into(), servico())
                 .unwrap_err(),
         );
+        // P2 1.3/1.4 (varredura de 15/12): desistir, conferir o cancelamento e salvar a empresa tambem esperam a vez
+        ocupado(m.desistir_pendente().unwrap_err());
+        ocupado(m.conferir_cancelamento("x".into(), "c".into()).unwrap_err());
+        ocupado(m.salvar_empresa(m.empresa().unwrap()).unwrap_err());
         drop(vez);
         assert!(m.vez().is_ok());
     }

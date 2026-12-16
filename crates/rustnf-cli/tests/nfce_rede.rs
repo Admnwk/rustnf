@@ -315,6 +315,10 @@ async fn danfce_pelo_binario_gera_pdf_e_escpos_com_bytes_estaveis() {
     ]);
     assert_eq!(codigo, 0, "{err}");
     assert_eq!(escpos, std::fs::read(&bin2).unwrap());
+    // P3 (varredura de 15/12): a largura ilegivel e' erro, nao o padrao calado
+    let (codigo, _, err) = c.binario(&["danfce", &xml, "--escpos", &bin2, "--largura", "abc"]);
+    assert_eq!(codigo, 2, "{err}");
+    assert!(err.contains("--largura"), "{err}");
     // chave que nao esta na pasta, e NF-e (55) que nao tem cupom
     let (codigo, _, _) = c.binario(&["danfce", &"1".repeat(44), "--pdf", &pdf]);
     assert_ne!(codigo, 0);

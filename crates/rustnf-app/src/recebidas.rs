@@ -18,7 +18,7 @@
 //! numeracao: quem decide e' a pessoa (`rustnf notas numero --proximo`). A serie e o numero vem da DPS dentro da nota
 //! (`infDPS/serie` e `infDPS/nDPS`, `nfse::leitura::ler_nfse`).
 
-use chrono::{DateTime, FixedOffset, NaiveDate, Offset, Utc};
+use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 use rustnf::nfse::adn::{ConteudoAdn, DesfechoAdn, DocAdn, FaixaNsuAdn};
 use serde_json::{json, Value};
 
@@ -45,8 +45,7 @@ fn chave_limpa(chave: &str) -> String {
 
 /// A hora de Brasilia: o ADN conta em horas, e quem usa trabalha no horario do pais.
 fn em_brasilia(t: DateTime<Utc>) -> DateTime<FixedOffset> {
-    let fuso = FixedOffset::west_opt(3 * 3600).unwrap_or_else(|| Utc.fix());
-    t.with_timezone(&fuso)
+    t.with_timezone(&rustnf::nfse::base::brasilia())
 }
 
 /// Quantos documentos de cada tipo.
@@ -249,7 +248,8 @@ impl NumeracaoFora {
     /// O numero que a proxima DPS da serie deve ter para nao repetir um usado fora: o seguinte ao maior.
     #[must_use]
     pub fn proximo(&self) -> u64 {
-        self.maior + 1
+        // o nDPS vem de XML recebido: no maximo do u64 fica no maximo (antes, panico)
+        self.maior.saturating_add(1)
     }
 
     /// O aviso em palavras, com o comando que ajusta a numeracao.
@@ -294,9 +294,9 @@ fn numeracao_da_pasta(
     let Some(normal) = serie_normal(serie) else {
         return Ok(None);
     };
-    let Ok(proximo) = notas.proximo_numero(serie) else {
-        return Ok(None);
-    };
+    // o indice ilegivel e' erro, como nos outros caminhos (antes a conferencia sumia calada e a numeracao usada fora
+    // do programa deixava de ser avisada)
+    let proximo = notas.proximo_numero(serie)?;
     let (mut maior, mut quantas) = (0_u64, 0_usize);
     for r in pasta.listar()? {
         if r.papel != Papel::Emitente || serie_normal(&r.serie_dps) != Some(normal) {

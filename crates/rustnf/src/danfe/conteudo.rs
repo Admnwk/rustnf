@@ -14,7 +14,7 @@ use super::formato::{brl, casas_unitario, cep, documento, fone, local, num9, qtd
 use super::{ErroDanfe, Opcoes};
 use crate::chave_dfe;
 use crate::nfe::modelo::{Endereco, Item, Nfe, Participante};
-use crate::nfe::montagem::{na_uf, uf_codigo};
+use crate::nfe::montagem::uf_codigo;
 use crate::nfe::Situacao;
 
 /// Consulta de autenticidade impressa no campo 1 (Anexo II, item 3.9.1).
@@ -203,7 +203,9 @@ pub(super) fn dados_contingencia(nfe: &Nfe) -> Result<String, ErroDanfe> {
     let Some(emissao) = nfe.ide.emissao.as_ref() else {
         return Err(ErroDanfe::SemEmissao);
     };
-    let dia = na_uf(&emissao.0, uf_emitente(nfe)).format("%d").to_string();
+    let dia = crate::nfe::impressao::hora_da_nota(&emissao.0, uf_emitente(nfe))
+        .format("%d")
+        .to_string();
     let destaque = |tag: &str| {
         let v = nfe.total.v(tag).to_string();
         if v.bytes().any(|c| (b'1'..=b'9').contains(&c)) && !v.starts_with('-') {

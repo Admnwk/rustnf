@@ -108,11 +108,20 @@ async fn reindexar_refaz_o_indice_dos_arquivos_e_guarda_o_que_so_o_indice_sabia(
     // o indice anterior ficou ao lado
     assert!(c.notas.pasta().join(INDICE_ANTERIOR).is_file());
 
-    // indice ilegivel: refeito mesmo assim, e o aviso diz que a marca de antes se perdeu
+    // indice ilegivel: refeito mesmo assim; o que so' o indice sabia vem da copia da vez anterior (P3, varredura de
+    // 15/12), e a copia boa nao e' apagada pelo ilegivel
     std::fs::write(&indice, "{ isto nao e' json").unwrap();
     let feito = c.notas.reindexar().unwrap();
     assert!(feito.indice_ilegivel);
     assert_eq!(resumo(&c.notas), antes);
+    let r = c.notas.registro(&pendente).unwrap();
+    assert_eq!((r.tentativas, r.ultima), (1, Some(777)));
+    assert!(c.notas.pasta().join(INDICE_ILEGIVEL).is_file());
+    assert!(
+        std::fs::read_to_string(c.notas.pasta().join(INDICE_ANTERIOR))
+            .unwrap()
+            .contains(&pendente)
+    );
 }
 
 #[tokio::test]

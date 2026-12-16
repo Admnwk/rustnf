@@ -73,7 +73,12 @@
   {
    "entrada": "0.005",
    "inteiros": 15,
-   "ok": "0.01"
+   "erro": "x"
+  },
+  {
+   "entrada": "10.500",
+   "inteiros": 15,
+   "ok": "10.50"
   },
   {
    "entrada": "10.5",
@@ -83,7 +88,7 @@
   {
    "entrada": "1234567.891",
    "inteiros": 15,
-   "ok": "1234567.89"
+   "erro": "x"
   },
   {
    "entrada": "-1",

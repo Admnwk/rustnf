@@ -183,6 +183,15 @@ async fn a_carta_de_correcao_numera_1_2_3_pela_pasta_e_a_recusada_nao_gasta_a_se
         assert!(r.erro().is_none());
         assert_eq!(r.para_json()["sequencia"], esperada);
     }
+    // P3 (varredura de 15/12): com outra carta em envio (a vez da pasta presa), a carta e' recusada na hora, sem rede
+    {
+        let ctx = c.ctx();
+        let _outra = ctx.notas.unwrap().vez_da_carta().unwrap();
+        let e = corrigir(&ctx, &chave, "Corrigir o complemento do endereco", None)
+            .await
+            .unwrap_err();
+        assert!(e.mensagem().contains("carta de correcao"), "{e:?}");
+    }
     // a quarta e' recusada: nada guardado, a sequencia 4 continua livre
     let recusada = corrigir(&c.ctx(), &chave, "Corrigir o complemento do endereco", None)
         .await

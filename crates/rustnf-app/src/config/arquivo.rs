@@ -147,13 +147,16 @@ impl Config {
         let Some(caminho) = caminho else {
             return Ok((Self::default(), None));
         };
-        if !caminho.is_file() {
-            return match indicado {
+        // so' o arquivo que NAO EXISTE vira a configuracao padrao: o que existe e nao se le (permissao, pasta no lugar do
+        // arquivo) e' erro. Antes `is_file()` falso por permissao caia no padrao, sem os `[limites]` do arquivo
+        match std::fs::metadata(&caminho) {
+            Ok(m) if m.is_file() => Ok((Self::ler(&caminho)?, Some(caminho))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => match indicado {
                 Some(i) => Err(ErroConfig::NaoEncontrado(i)),
                 None => Ok((Self::default(), None)),
-            };
+            },
+            _ => Err(ErroConfig::Leitura),
         }
-        Ok((Self::ler(&caminho)?, Some(caminho)))
     }
 
     /// Grava o arquivo (depois de conferir os valores), de forma atomica: um arquivo temporario na mesma pasta e um
@@ -231,6 +234,24 @@ mod testes {
         let (c, origem) = Config::carregar_com(None, &env).unwrap();
         assert_eq!(c, Config::default());
         assert_eq!(origem, None);
+    }
+
+    /// P2 2.2 (varredura de 15/12): o arquivo do lugar padrao que existe e nao se le (aqui, uma pasta no lugar dele) e'
+    /// erro; antes virava a configuracao padrao, sem os `[limites]`.
+    #[test]
+    fn padrao_que_existe_e_nao_se_le_e_erro() {
+        let pasta = PastaTemporaria::nova("cfg-padrao-ilegivel");
+        let env = ambiente(&[
+            ("APPDATA", pasta.texto()),
+            ("XDG_CONFIG_HOME", pasta.texto()),
+            ("HOME", pasta.texto()),
+        ]);
+        let (padrao, _) = localizar(None, &env);
+        std::fs::create_dir_all(padrao.unwrap()).unwrap();
+        assert_eq!(
+            Config::carregar_com(None, &env).unwrap_err(),
+            ErroConfig::Leitura
+        );
     }
 
     #[test]

@@ -389,6 +389,52 @@ async fn erro_ao_gravar_para_o_laco_sem_avancar_o_cursor_daquele_lote() {
     assert_eq!(f.chamadas().len(), 2);
 }
 
+/// P2 1.9 (varredura de 15/12): o 1o lote pula NSU que o Ambiente Nacional ja nao guarda (faixa acima de
+/// `LACUNA_MAXIMA`) e e' gravado; o 2o falha ao gravar. O erro leva a faixa perdida (antes ela sumia com o erro).
+#[tokio::test]
+async fn erro_ao_gravar_depois_de_faixa_perdida_leva_a_faixa() {
+    let (_, chave) = nfe(14, 2);
+    let f = Falso::novo(vec![
+        (
+            DIST,
+            lote(700, 900, &[resumo_no(1, &chave), resumo_no(700, &chave)]),
+        ),
+        (DIST, lote(701, 900, &[resumo_no(701, &chave)])),
+    ]);
+    let (c, _) = cliente_dist(f.clone());
+    let mut chamadas = 0;
+    let e = c
+        .sincronizar(
+            CNPJ,
+            &Cursor::novo(),
+            |_: &[Doc], _: &Cursor| -> Result<(), String> {
+                chamadas += 1;
+                if chamadas == 2 {
+                    Err("disco cheio".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+            20,
+        )
+        .await
+        .unwrap_err();
+    match e {
+        ErroSincronizacao::GravarComFaixasPerdidas {
+            erro,
+            irrecuperaveis,
+        } => {
+            assert_eq!(erro, "disco cheio");
+            assert_eq!(irrecuperaveis.len(), 1, "{irrecuperaveis:?}");
+            assert_eq!(
+                (irrecuperaveis[0].inicio, irrecuperaveis[0].fim),
+                (nsu(2), nsu(699))
+            );
+        }
+        outro => panic!("{outro:?}"),
+    }
+}
+
 #[tokio::test]
 async fn o_656_no_meio_do_laco_grava_a_espera_sem_documentos_e_para() {
     let (_, chave) = nfe(13, 2);

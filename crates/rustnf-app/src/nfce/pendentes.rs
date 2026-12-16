@@ -10,7 +10,7 @@
 //! o calcula, so' sabado e domingo contam como dia nao util). Depois dele a SEFAZ ainda autoriza (cStat 150, autorizada
 //! fora de prazo, NT 2026.002 v1.11, regra B09-40, excecao 2), mas o emitente fica em falta.
 
-use chrono::{DateTime, FixedOffset, Offset, Utc};
+use chrono::{DateTime, Utc};
 use serde_json::{json, Value};
 
 use crate::erro::Erro;
@@ -152,8 +152,8 @@ impl Pendente {
 }
 
 pub(super) fn limite_por_extenso(r: &Registro, fim: i64) -> String {
-    let brasilia = FixedOffset::west_opt(3 * 3600).unwrap_or_else(|| Utc.fix());
-    let fuso = DateTime::parse_from_rfc3339(&r.emissao).map_or(brasilia, |d| *d.offset());
+    let fuso = DateTime::parse_from_rfc3339(&r.emissao)
+        .map_or_else(|_| rustnf::nfse::base::brasilia(), |d| *d.offset());
     DateTime::from_timestamp(fim, 0)
         .map(|d| d.with_timezone(&fuso).format("%d/%m/%Y %H:%M").to_string())
         .unwrap_or_default()

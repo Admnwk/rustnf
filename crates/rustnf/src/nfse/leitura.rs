@@ -29,7 +29,11 @@ pub fn compactar(xml: &str) -> String {
     base64::engine::general_purpose::STANDARD.encode(gz.finish().expect("gzip em memoria"))
 }
 
-/// base64 -> gunzip -> texto UTF-8.
+/// Teto do XML descompactado: uma NFS-e tem dezenas de KB; o teto e' o mesmo da leitura da NF-e.
+pub const LIMITE_DESCOMPACTADO: usize = 20 * 1024 * 1024;
+
+/// base64 -> gunzip -> texto UTF-8, com teto na SAIDA ([`LIMITE_DESCOMPACTADO`]): o conteudo que vem da rede (Sefin,
+/// ADN) nao enche a memoria com uma bomba de descompressao (antes a leitura ia ate' o fim, sem teto).
 pub fn descompactar(b64: &str) -> Result<String, ErroLeitura> {
     let ilegivel = || ErroLeitura("conteudo compactado ilegivel".into());
     let bruto = base64::engine::general_purpose::STANDARD
@@ -37,8 +41,14 @@ pub fn descompactar(b64: &str) -> Result<String, ErroLeitura> {
         .map_err(|_| ilegivel())?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(bruto.as_slice())
+        .take(LIMITE_DESCOMPACTADO as u64 + 1)
         .read_to_string(&mut s)
         .map_err(|_| ilegivel())?;
+    if s.len() > LIMITE_DESCOMPACTADO {
+        return Err(ErroLeitura(format!(
+            "conteudo compactado passa de {LIMITE_DESCOMPACTADO} bytes descompactado"
+        )));
+    }
     Ok(s)
 }
 
@@ -391,4 +401,20 @@ pub fn mensagens(corpo: &serde_json::Value) -> (Vec<Mensagem>, Vec<Mensagem>) {
         lista(&["erros", "Erros", "erro", "Erro"]),
         lista(&["alertas", "Alertas"]),
     )
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod testes_do_teto {
+    use super::*;
+
+    /// P2 5.1 (varredura de 15/12): a bomba de descompressao para no teto, sem ler o resto para a memoria.
+    #[test]
+    fn descompactar_tem_teto_na_saida() {
+        let grande = "a".repeat(LIMITE_DESCOMPACTADO + 1);
+        let e = descompactar(&compactar(&grande)).unwrap_err();
+        assert!(e.0.contains("passa de"), "{e:?}");
+        let ok = "<NFSe/>";
+        assert_eq!(descompactar(&compactar(ok)).unwrap(), ok);
+    }
 }

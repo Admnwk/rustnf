@@ -18,6 +18,7 @@ use axum::response::Response;
 use rustnf_app::cadastros::{item_do_json, sem_pasta, Cadastros, Conjunto, Formato, Item, Modo};
 use serde_json::{json, Map, Value};
 
+use super::nfe_recebidas::sem_codificacao;
 use super::rotas::{exigir_token, ler_corpo};
 use super::{resposta_json, Estado};
 use crate::erro::{Erro, ErroHttp};
@@ -114,32 +115,10 @@ fn parametros(uri: &Uri) -> HashMap<String, String> {
         .filter(|par| !par.is_empty())
         .map(|par| {
             let (nome, valor) = par.split_once('=').unwrap_or((par, ""));
-            (desfazer(nome), desfazer(valor))
+            // um decodificador so' para as rotas (antes havia dois iguais)
+            (sem_codificacao(nome), sem_codificacao(valor))
         })
         .collect()
-}
-
-/// `a%20b+c` vira `a b c`.
-fn desfazer(texto: &str) -> String {
-    let bytes = texto.as_bytes();
-    let mut saida = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |j: usize| bytes.get(j).and_then(|b| char::from(*b).to_digit(16));
-        match bytes[i] {
-            b'+' => saida.push(b' '),
-            b'%' => match (hex(i + 1), hex(i + 2)) {
-                (Some(alto), Some(baixo)) => {
-                    saida.push(u8::try_from(alto * 16 + baixo).unwrap_or(b'?'));
-                    i += 2;
-                }
-                _ => saida.push(b'%'),
-            },
-            outro => saida.push(outro),
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&saida).into_owned()
 }
 
 /// `?nome=true|false`; ausente = `false`.

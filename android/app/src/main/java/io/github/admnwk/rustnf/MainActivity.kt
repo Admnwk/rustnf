@@ -280,11 +280,19 @@ private fun Passo(numero: Int, titulo: String, estado: String, pronto: Boolean, 
 
 @Composable
 private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -> Unit) {
-    val empresa = remember(versaoEstado) { runCatching { motor.empresa() }.getOrNull() }
+    val generico = stringResource(R.string.falha_generica)
+    val empresaLida = remember(versaoEstado) { runCatching { motor.empresa() } }
+    val pendenteLido = remember(versaoEstado) { runCatching { motor.pendente() } }
+    val notasLidas = remember(versaoEstado) { runCatching { motor.notasEmitidas().size } }
+    val empresa = empresaLida.getOrNull()
     val temCertificado = remember(versaoEstado) { motor.temCertificado() }
     val temSenha = remember(versaoEstado) { senhas.ler() != null }
     val empresaPronta = empresa != null && empresa.cnpj.isNotEmpty()
     Text(stringResource(R.string.inicio_subtitulo), style = MaterialTheme.typography.bodyLarge)
+    // a leitura que falhou nao vira "empresa nao configurada", "0 notas" ou a falta do aviso de pendente, calada
+    listOf(empresaLida, pendenteLido, notasLidas)
+        .firstNotNullOfOrNull { it.exceptionOrNull() }
+        ?.let { Aviso(mensagem(it, generico), true) }
     if (empresa != null && empresaPronta) {
         Text(
             stringResource(if (empresa.producao) R.string.ambiente_producao else R.string.ambiente_teste),
@@ -313,8 +321,8 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         temCertificado && temSenha, true,
     ) { ir(Tela.CERTIFICADO) }
     val podeEmitir = empresaPronta && temCertificado && temSenha
-    val pendente = remember(versaoEstado) { runCatching { motor.pendente() }.getOrNull() }
-    val quantasNotas = remember(versaoEstado) { runCatching { motor.notasEmitidas().size }.getOrDefault(0) }
+    val pendente = pendenteLido.getOrNull()
+    val quantasNotas = notasLidas.getOrDefault(0)
     if (pendente != null) {
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
@@ -546,7 +554,8 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         onClick = {
             falhaTexto = try {
                 motor.salvarEmpresa(
-                    Empresa(cnpj, nome, im, municipio, regime, producao, serie, proximo.toULongOrNull() ?: 1uL),
+                    // o campo vazio nao salva (o botao fica desligado): antes virava o numero 1, calado
+                    Empresa(cnpj, nome, im, municipio, regime, producao, serie, proximo.toULong()),
                 )
                 voltar()
                 null
@@ -554,7 +563,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
                 mensagem(e, falhaGenerica)
             }
         },
-        enabled = cnpjOk && nome.isNotBlank() && municipio.length == 7,
+        enabled = cnpjOk && nome.isNotBlank() && municipio.length == 7 && proximo.toULongOrNull() != null,
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.salvar)) }
 }
@@ -1503,8 +1512,15 @@ internal fun <T> EscolherSalvo(
     var versao by remember { mutableIntStateOf(0) }
     var lista by remember { mutableStateOf<List<T>>(emptyList()) }
     var paraApagar by remember { mutableStateOf<T?>(null) }
+    // a lista que nao se le aparece como falha, nao como "nenhum salvo"
+    var falhaDaLista by remember { mutableStateOf<String?>(null) }
+    // o item que nao se apaga diz por que (antes o dialogo fechava como se tivesse apagado)
+    var falhaAoApagar by remember { mutableStateOf<String?>(null) }
+    val generico = stringResource(R.string.falha_generica)
     androidx.compose.runtime.LaunchedEffect(busca, versao) {
-        lista = withContext(Dispatchers.IO) { runCatching { buscar(busca) }.getOrDefault(emptyList()) }
+        val lida = withContext(Dispatchers.IO) { runCatching { buscar(busca) } }
+        lista = lida.getOrDefault(emptyList())
+        falhaDaLista = lida.exceptionOrNull()?.let { mensagem(it, generico) }
     }
     AlertDialog(
         onDismissRequest = fechar,
@@ -1518,6 +1534,8 @@ internal fun <T> EscolherSalvo(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                falhaDaLista?.let { Aviso(it, true) }
+                falhaAoApagar?.let { Aviso(it, true) }
                 Column(
                     Modifier
                         .heightIn(max = 360.dp)
@@ -1568,7 +1586,7 @@ internal fun <T> EscolherSalvo(
             text = { Text(linha1(item)) },
             confirmButton = {
                 TextButton(onClick = {
-                    runCatching { apagar?.invoke(item) }
+                    falhaAoApagar = runCatching { apagar?.invoke(item) }.exceptionOrNull()?.let { mensagem(it, generico) }
                     paraApagar = null
                     versao++
                 }) { Text(stringResource(R.string.apagar)) }

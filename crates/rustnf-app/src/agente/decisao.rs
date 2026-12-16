@@ -82,17 +82,34 @@ pub fn registrar<M: Motor>(m: &M, linha: &Linha) -> Result<(), Erro> {
     }
 }
 
-/// Como [`registrar`], para o desfecho (que nao desfaz nada se falhar).
-pub fn registrar_desfecho<M: Motor>(m: &M, linha: &Linha) {
-    if registrar(m, linha).is_err() {
+/// Como [`registrar`], para o desfecho (que nao desfaz nada se falhar). Diz se gravou: quem responde a alguem poe o
+/// aviso na resposta ([`AVISO_DESFECHO`]); o stderr sozinho so' quem cuida do servidor via.
+pub fn registrar_desfecho<M: Motor>(m: &M, linha: &Linha) -> bool {
+    let gravou = registrar(m, linha).is_ok();
+    if !gravou {
         eprintln!("rustnf: nao foi possivel gravar o desfecho no registro (trilha)");
     }
+    gravou
 }
+
+/// O aviso da resposta quando o desfecho nao foi gravado no registro.
+pub const AVISO_DESFECHO: &str =
+    "o resultado acima vale, mas o registro (trilha) nao gravou o desfecho: confira a pasta \
+     de notas; o registro mostra so' a intencao deste pedido";
 
 fn armazem<M: Motor>(m: &M) -> Result<Armazem, Erro> {
     m.raiz().map(Armazem::abrir).ok_or_else(|| {
         Erro::Uso("preparar precisa da pasta de notas para guardar os pedidos".into())
     })
+}
+
+/// Com limite ligado, o pedido cujo valor a previa nao le e' recusado: antes ele passava sem conferencia nenhuma (o
+/// limite existe justamente para o pedido que ninguem conferiu).
+fn sem_valor() -> Erro {
+    Erro::recusa(
+        "limites",
+        "nao foi possivel ler o valor deste pedido para conferir os limites: confira o valor e peca de novo",
+    )
 }
 
 /// O limite confere? `valor` em centavos.
@@ -101,12 +118,13 @@ fn armazem<M: Motor>(m: &M) -> Result<Armazem, Erro> {
 ///
 /// [`Erro::Recusa`] (campo `limites`) dizendo qual limite estoura.
 pub fn conferir_limites<M: Motor>(m: &M, valor: Option<i128>) -> Result<(), Erro> {
-    let (Some(valor), Some(raiz)) = (valor, m.raiz()) else {
+    let Some(raiz) = m.raiz() else {
         return Ok(());
     };
     if !m.limites().ativo() {
         return Ok(());
     }
+    let valor = valor.ok_or_else(sem_valor)?;
     let ja = limites::consumo_do_dia(raiz, &limites::hoje())?;
     m.limites().conferir(valor, ja)
 }
@@ -122,9 +140,13 @@ pub fn reservar_limite<M: Motor>(
     valor: Option<i128>,
     por_cima: bool,
 ) -> Result<Option<limites::Reserva>, Erro> {
-    let (Some(valor), Some(raiz)) = (valor, m.raiz()) else {
+    let Some(raiz) = m.raiz() else {
         return Ok(None);
     };
+    if !m.limites().ativo() {
+        return Ok(None);
+    }
+    let valor = valor.ok_or_else(sem_valor)?;
     limites::reservar(raiz, m.limites(), valor, por_cima, Utc::now()).map(Some)
 }
 
@@ -323,9 +345,15 @@ async fn confirmar_reservado<M: Motor>(
         match fixar_numero_da_dps(m, z, id, a.argumentos.clone(), repetida) {
             Ok(fixado) => fixado,
             Err(e) => {
-                // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero)
-                let _ = z.falhar(id, &e.mensagem());
-                return Err(e);
+                // o pedido nao fica `executando` sem ter executado (a repeticao o acharia sem numero); se nem isso
+                // grava, a pessoa sabe que o pedido ficou preso (antes o erro de `falhar` sumia calado)
+                return Err(match z.falhar(id, &e.mensagem()) {
+                    Ok(_) => e,
+                    Err(f) => e.com_mais(&format!(
+                        "e o pedido {id} ficou em execucao sem registro da falha ({})",
+                        f.mensagem()
+                    )),
+                });
             }
         }
     } else {
