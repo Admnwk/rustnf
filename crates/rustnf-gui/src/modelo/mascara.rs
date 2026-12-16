@@ -165,10 +165,18 @@ fn milhar_irregular(texto: &str) -> bool {
         return false;
     }
     let grupos: Vec<&str> = limpo.split('.').collect();
-    if grupos.last().is_some_and(|g| (1..=2).contains(&g.len())) {
+    let ultimo_decimal = grupos.last().is_some_and(|g| (1..=2).contains(&g.len()));
+    // um ponto so' e o fim com 1 ou 2 digitos: decimal (`12.5`, `.50`, `1234.56`)
+    if ultimo_decimal && grupos.len() == 2 {
         return false;
     }
-    !((1..=3).contains(&grupos[0].len()) && grupos[1..].iter().all(|g| g.len() == 3))
+    // com mais pontos, o que vem antes do decimal tem de ser milhar bem formado (`1.234.56` sim; `10.50.00` nao)
+    let inteiros = if ultimo_decimal {
+        &grupos[..grupos.len() - 1]
+    } else {
+        &grupos[..]
+    };
+    !((1..=3).contains(&inteiros[0].len()) && inteiros[1..].iter().all(|g| g.len() == 3))
 }
 
 /// O dinheiro digitado (`1.234,56`) como decimal com ponto (`1234.56`), no formato do pedido. Vazio, sem digito
@@ -486,11 +494,17 @@ mod testes {
         assert_eq!(dinheiro_para_decimal(".50").as_deref(), Some("0.50"));
         assert_eq!(dinheiro_para_decimal(".5").as_deref(), Some("0.50"));
         assert_eq!(formatar_dinheiro(".5"), "0,5");
-        for t in ["12.3456", "10.5000", "1234.567", "1.23.456", "."] {
+        for t in [
+            "12.3456", "10.5000", "1234.567", "1.23.456", ".", "10.50.00", "1.23.45", "..50",
+        ] {
             assert_eq!(dinheiro_para_decimal(t), None, "{t}");
         }
         // o milhar bem formado e o decimal seguem como antes
         assert_eq!(dinheiro_para_decimal("1.234").as_deref(), Some("1234"));
+        assert_eq!(
+            dinheiro_para_decimal("1.234.56").as_deref(),
+            Some("1234.56")
+        );
         assert_eq!(
             dinheiro_para_decimal("12.345.678").as_deref(),
             Some("12345678")

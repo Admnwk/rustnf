@@ -391,7 +391,15 @@ fn consulta_com(chave: &str, tp: &str, nprot: &str) -> String {
     let miolo = format!(
         "{}{}",
         prot_ok(chave),
-        proc_na_consulta(chave, tp, 1, "135", nprot)
+        // a consulta real traz o detEvento (o descEvento ao menos); vazio nao comprova o evento
+        proc_na_consulta_com(
+            chave,
+            tp,
+            1,
+            "135",
+            nprot,
+            "<descEvento>Confirmacao da Operacao</descEvento>"
+        )
     );
     ret_sit(chave, "100", "Autorizado o uso da NF-e", &miolo)
 }

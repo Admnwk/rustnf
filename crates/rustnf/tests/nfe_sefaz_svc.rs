@@ -316,7 +316,16 @@ async fn carta_da_nota_da_svc_sem_resposta_consulta_na_sefaz_de_origem_onde_ela_
     let miolo = format!(
         "{}{}",
         prot_ok(&chave),
-        proc_na_consulta(&chave, "110110", 1, "135", NPROT_EVT)
+        // a consulta real traz o detEvento da carta; vazio nao comprova o evento
+        proc_na_consulta_com(
+            &chave,
+            "110110",
+            1,
+            "135",
+            NPROT_EVT,
+            "<descEvento>Carta de Correcao</descEvento>\
+             <xCorrecao>Corrigir o endereco de entrega da nota</xCorrecao>"
+        )
     );
     let f = Falso::novo(vec![
         (EVT, tempo()),
