@@ -685,10 +685,12 @@ impl<T: Transporte> ClienteNfse<T> {
             r.id_dps = id.into();
             return r;
         }
+        // a rota quer os 42 caracteres SEM o prefixo `DPS` (o Id inteiro volta 400 E2400 "O ID da DPS deve conter 42
+        // numeros" na Sefin real); `casa_id_dps` garante o prefixo
         let (st, _, corpo, rede) = self
             .chamar(
                 "GET",
-                &format!("{}/dps/{id}", self.sefin),
+                &format!("{}/dps/{}", self.sefin, &id[3..]),
                 None,
                 "application/json",
             )

@@ -256,7 +256,7 @@ async fn resposta_perdida_e_nota_emitida_vira_autorizada_recuperada() {
         ("POST", "/nfse".into(), Resp::F(FalhaRede::Tempo)),
         (
             "GET",
-            format!("/dps/{ID}"),
+            format!("/dps/{}", &ID[3..]),
             j(200, json!({"idDps": ID, "chaveAcesso": ch})),
         ),
         (
@@ -278,6 +278,13 @@ async fn resposta_perdida_e_nota_emitida_vira_autorizada_recuperada() {
         f.pedidos().iter().map(|p| p.0.clone()).collect::<Vec<_>>(),
         vec!["POST", "GET", "GET"]
     );
+    // a Sefin real quer os 42 caracteres sem o prefixo `DPS`: com ele volta 400 E2400 (medido na producao restrita,
+    // 16/12) e a nota emitida nao era recuperada
+    let url = &f.pedidos()[1].1;
+    assert!(
+        url.ends_with(&format!("/dps/{}", &ID[3..])) && !url.contains("/dps/DPS"),
+        "{url}"
+    );
 }
 
 #[tokio::test]
@@ -291,7 +298,7 @@ async fn resposta_perdida_sem_nota_manda_reenviar_o_mesmo_xml() {
         ),
         (
             "GET",
-            format!("/dps/{ID}"),
+            format!("/dps/{}", &ID[3..]),
             j(404, json!({"erro": {"codigo": "E", "descricao": "nao"}})),
         ),
     ]);
@@ -338,7 +345,7 @@ async fn e0014_com_nota_existente_recupera_e_e1217_e_indisponivel() {
         ),
         (
             "GET",
-            format!("/dps/{ID}"),
+            format!("/dps/{}", &ID[3..]),
             j(200, json!({"chaveAcesso": ch})),
         ),
         (
@@ -428,7 +435,7 @@ async fn e0014_e_5xx_sem_confirmacao_levam_os_erros_do_envio() {
         ),
         (
             "GET",
-            format!("/dps/{ID}"),
+            format!("/dps/{}", &ID[3..]),
             j(
                 500,
                 json!({"erros": [{"codigo": "E999", "descricao": "nao catalogado"}]}),
@@ -459,7 +466,7 @@ async fn e0014_e_5xx_sem_confirmacao_levam_os_erros_do_envio() {
         ),
         (
             "GET",
-            format!("/dps/{ID}"),
+            format!("/dps/{}", &ID[3..]),
             j(404, json!({"erro": {"codigo": "E", "descricao": "nao"}})),
         ),
     ]);
@@ -517,7 +524,7 @@ async fn html_de_proxy_nao_vira_sucesso_e_ambiente_trocado_nao_sai() {
 async fn consultar_dps_200_sem_chave_nao_e_sucesso() {
     let (c, _) = cli(vec![(
         "GET",
-        format!("/dps/{ID}"),
+        format!("/dps/{}", &ID[3..]),
         j(200, json!({"idDps": ID})),
     )]);
     assert_eq!(

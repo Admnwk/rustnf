@@ -677,8 +677,16 @@ fn get_com_token(rota: &str) -> axum::http::Request<axum::body::Body> {
 async fn consulta_da_dps_pelo_id() {
     let ch = chave();
     let falso = Falso::novo(vec![
-        ("GET", format!("/dps/{ID_DPS}"), dps_achada(ID_DPS, &ch)),
-        ("GET", format!("/dps/{ID_DPS}"), dps_achada(ID_DPS, &ch)),
+        (
+            "GET",
+            format!("/dps/{}", &ID_DPS[3..]),
+            dps_achada(ID_DPS, &ch),
+        ),
+        (
+            "GET",
+            format!("/dps/{}", &ID_DPS[3..]),
+            dps_achada(ID_DPS, &ch),
+        ),
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
     ]);
     let app = app_emissao(falso.clone());

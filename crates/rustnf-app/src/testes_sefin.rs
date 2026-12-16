@@ -222,11 +222,21 @@ impl Falso {
         }
         let partes: Vec<&str> = url.split('/').collect();
         if let Some(i) = partes.iter().position(|p| *p == "dps") {
-            if d.mudos.contains(partes[i + 1]) {
+            // como a Sefin real (producao restrita, 16/12): a rota quer os 42 numeros; com o prefixo `DPS`, 400 E2400
+            let seg = partes[i + 1];
+            if seg.starts_with("DPS") {
+                return json_de(
+                    400,
+                    &json!({"erros": [{"codigo": "E2400",
+                        "descricao": "Identificador mal formado. O ID da DPS deve conter 42 numeros."}]}),
+                );
+            }
+            let id = format!("DPS{seg}");
+            if d.mudos.contains(&id) {
                 return Err(FalhaRede::Tempo);
             }
-            return match d.dps.get(partes[i + 1]) {
-                Some(ch) => json_de(200, &json!({"chaveAcesso": ch, "idDps": partes[i + 1]})),
+            return match d.dps.get(&id) {
+                Some(ch) => json_de(200, &json!({"chaveAcesso": ch, "idDps": id})),
                 None => nao_achado("sem DPS"),
             };
         }

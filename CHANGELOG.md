@@ -1,5 +1,13 @@
 # Changelog
 
+## Ainda sem versão
+
+* **NFS-e: a nota emitida volta a ser recuperada quando a resposta se perde.** A consulta da DPS (`GET /dps/{id}`) ia
+  com o Id inteiro (`DPS` + 42 números) e a Sefin Nacional responde 400 E2400 ("O ID da DPS deve conter 42 números"):
+  depois de um tempo esgotado, de uma queda ou do E0014, a nota que saiu não era achada e a emissão terminava pedindo
+  para consultar de novo (nenhuma segunda nota era emitida). Agora a rota leva os 42 números, como a Sefin pede
+  (conferido na produção restrita); `rustnf consultar --dps` e a API seguem recebendo o Id inteiro.
+
 ## 0.39.1 - 2026-12-16
 
 Consertos sobre a 0.39.0 (#63), cada um com teste.
