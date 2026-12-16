@@ -1,6 +1,6 @@
 # Changelog
 
-## Ainda sem versão
+## 0.39.2 - 2026-12-16
 
 * **NFS-e: a nota emitida volta a ser recuperada quando a resposta se perde.** A consulta da DPS (`GET /dps/{id}`) ia
   com o Id inteiro (`DPS` + 42 números) e a Sefin Nacional responde 400 E2400 ("O ID da DPS deve conter 42 números"):
