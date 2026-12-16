@@ -18,8 +18,9 @@ use serde::Deserialize;
 
 const TABELA: &str = include_str!("../../dados/nfe_cstat.json");
 
-/// `cStat` que o protocolo de uma NF-e autorizada traz: 100 (autorizado) e 150 (autorizado fora do prazo).
-pub const AUTORIZADA: [&str; 2] = ["100", "150"];
+/// `cStat` que o protocolo de uma NF-e autorizada traz: 100 (autorizado), 120 (autorizado com alerta; NT 2026.002
+/// v1.11, item 2.1, de inicio so' na NFC-e, tambem quando fora do prazo) e 150 (autorizado fora do prazo).
+pub const AUTORIZADA: [&str; 3] = ["100", "120", "150"];
 /// `cStat` de cancelamento homologado: 101 e 151 (fora do prazo).
 pub const CANCELADA: [&str; 2] = ["101", "151"];
 /// `cStat` de uso denegado: 110, 301, 302 e 303.
@@ -29,7 +30,7 @@ pub const DENEGADA: [&str; 4] = ["110", "301", "302", "303"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Classe {
-    /// 100 e 150: uso autorizado.
+    /// 100, 120 e 150: uso autorizado.
     Autorizada,
     /// 101 e 151: cancelamento homologado.
     Cancelada,
@@ -165,7 +166,7 @@ mod testes {
 
     #[test]
     fn a_tabela_embutida_le_e_tem_o_tamanho_conferido() {
-        assert_eq!(tabela().len(), 1016);
+        assert_eq!(tabela().len(), 1017);
     }
 
     #[test]

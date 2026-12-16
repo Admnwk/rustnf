@@ -65,7 +65,8 @@ fn dados_do(d: &Desfecho) -> (String, String, String) {
 }
 
 /// O JSON do resultado de um envio ou de uma consulta: `status`, `frase`, `chave`, `cstat`, `motivo`, `protocolo`,
-/// `recuperada` (a resposta se perdeu e a consulta achou a nota), `recibo` e, quando a nota nao foi autorizada e a SEFAZ
+/// `recuperada` (a resposta se perdeu e a consulta achou a nota), `recibo`, `alertas` (autorizada com alerta, cStat 120:
+/// `codigo` e `mensagem` de cada um) e, quando a nota nao foi autorizada e a SEFAZ
 /// deu um `cStat`, a `orientacao` (o que houve e o que fazer; veja `rustnf::nfe::orientacao`).
 #[must_use]
 pub fn json_do_resultado(r: &Resultado) -> Value {
@@ -88,6 +89,14 @@ pub fn json_do_resultado(r: &Resultado) -> Value {
     } = &r.desfecho
     {
         v["chave_existente"] = json!(c);
+    }
+    // cStat 120 (NT 2026.002 v1.11): autorizada com alerta; a nota vale, o alerta diz o que conferir
+    if !r.alertas.is_empty() {
+        v["alertas"] = r
+            .alertas
+            .iter()
+            .map(|a| json!({"codigo": a.codigo, "mensagem": a.mensagem}))
+            .collect();
     }
     if !cstat.is_empty() && !matches!(r.desfecho, Desfecho::Autorizada { .. }) {
         v["orientacao"] = super::orientacao_json(&orientar(&cstat, &motivo));
@@ -216,6 +225,7 @@ mod testes {
             recuperada: false,
             frase: "frase".into(),
             detalhe: String::new(),
+            alertas: Vec::new(),
         }
     }
 
@@ -238,5 +248,26 @@ mod testes {
             nfe_proc: None,
         }));
         assert!(v.get("orientacao").is_none(), "{v}");
+        assert!(v.get("alertas").is_none(), "{v}");
+    }
+
+    /// cStat 120: a autorizada leva os alertas no JSON (codigo e mensagem de cada um).
+    #[test]
+    fn a_autorizada_com_alerta_leva_os_alertas() {
+        let mut r = resultado(Desfecho::Autorizada {
+            cstat: "120".into(),
+            motivo: "Autorizado o uso da NF-e, com alerta".into(),
+            protocolo: "135260000000001".into(),
+            nfe_proc: None,
+        });
+        r.alertas = vec![rustnf::nfe::sefaz::resposta::Alerta {
+            codigo: "1001".into(),
+            mensagem: "Conferir o NCM do item 1".into(),
+        }];
+        let v = json_do_resultado(&r);
+        assert_eq!(v["status"], "autorizada", "{v}");
+        assert_eq!(v["alertas"][0]["codigo"], "1001");
+        assert_eq!(v["alertas"][0]["mensagem"], "Conferir o NCM do item 1");
+        assert!(erro_do_resultado(&r).is_none());
     }
 }

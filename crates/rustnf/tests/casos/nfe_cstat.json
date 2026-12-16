@@ -80,6 +80,11 @@
    "cstat": "1146",
    "mensagem": "Rejeição: Nota Fiscal de Antecipação de Pagamento referenciada indevidamente [nItem: 999]",
    "origem": "NT 2025.002 v1.53"
+  },
+  {
+   "cstat": "120",
+   "mensagem": "Autorizado o uso da NF-e, com alerta",
+   "origem": "NT 2026.002 v1.11"
   }
  ],
  "classes": [
@@ -87,6 +92,7 @@
    "classe": "autorizada",
    "codigos": [
     "100",
+    "120",
     "150"
    ]
   },
@@ -159,9 +165,9 @@
    ]
   }
  ],
- "total": 1016,
+ "total": 1017,
  "contagem": {
-  "autorizada": 2,
+  "autorizada": 3,
   "cancelada": 2,
   "denegada": 4,
   "processamento": 19,

@@ -249,7 +249,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             }
         };
         Ok(fechar(
-            Resultado::novo(desfecho, ctx.chave),
+            Resultado::novo(desfecho, ctx.chave).com_alertas(&p.alertas),
             ctx,
             retorno,
             recibo,
@@ -339,7 +339,14 @@ impl<T: Transporte> ClienteSefaz<T> {
             Ok(x) => x,
             Err(e) => return Ok(sem(e.to_string())),
         };
-        let mut res = Resultado::novo(Self::desfecho_da_consulta(&ret, chave, nfe), chave);
+        let alertas = ret
+            .protocolo
+            .as_ref()
+            .filter(|p| p.chave == chave)
+            .map(|p| p.alertas.clone())
+            .unwrap_or_default();
+        let mut res = Resultado::novo(Self::desfecho_da_consulta(&ret, chave, nfe), chave)
+            .com_alertas(&alertas);
         res.xml_retorno = r.texto;
         res.detalhe = format!("cStat {}", ret.cab.cstat);
         Ok(res)

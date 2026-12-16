@@ -168,6 +168,7 @@ pub(crate) fn emitida(desfecho: Desfecho, situacao: Option<Situacao>) -> Emitida
             recuperada: false,
             frase: "frase".into(),
             detalhe: String::new(),
+            alertas: Vec::new(),
         },
         avisos: vec![Aviso {
             tipo: TipoAviso::SimplesSemGIbscbs,

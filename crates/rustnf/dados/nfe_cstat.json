@@ -67,6 +67,11 @@
    "efeito": "processamento",
    "mensagem": "Consulta cadastro com mais de uma ocorrência"
   },
+  "120": {
+   "efeito": "processamento",
+   "mensagem": "Autorizado o uso da NF-e, com alerta",
+   "origem": "NT 2026.002 v1.11"
+  },
   "124": {
    "efeito": "processamento",
    "mensagem": "EPEC Autorizado"

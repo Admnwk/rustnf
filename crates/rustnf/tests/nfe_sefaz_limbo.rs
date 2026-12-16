@@ -226,6 +226,7 @@ fn res(d: Desfecho, chave: &str) -> Resultado {
         recuperada: false,
         frase: String::new(),
         detalhe: String::new(),
+        alertas: Vec::new(),
     }
 }
 
