@@ -478,7 +478,8 @@ pub fn data(v: &str, campo: &str) -> R<String> {
     // depois do dia, so' a hora (e o fuso): `2026-12-15 lixo` e `2026-12-15Tlixo` passavam cortados em 10
     if s.len() > 10
         && (!matches!(s.as_bytes().get(10), Some(b'T' | b' '))
-            || !hora_com_fuso(s.get(11..).unwrap_or("")))
+            // fora da fronteira de caractere (acento no byte 11) tambem nao e' hora
+            || s.get(11..).is_none_or(|t| !hora_com_fuso(t)))
     {
         return Err(ErroNfse::novo(
             campo,
