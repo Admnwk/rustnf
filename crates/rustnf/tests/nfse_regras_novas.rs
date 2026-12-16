@@ -134,6 +134,16 @@ fn fuso_do_municipio_pela_uf() {
     assert_eq!(h(fuso_do_municipio("1501402")), -3);
     assert_eq!(h(fuso_do_municipio("")), -3);
     assert_eq!(h(fuso_do_municipio("xx")), -3);
+    // excecoes dentro da UF: oeste do AM com o Acre (Tabatinga, Eirunepe, Amatura), Boca do Acre com Manaus, e
+    // Fernando de Noronha (PE) em -02:00, com o resto de PE em -03:00 (Recife)
+    assert_eq!(h(fuso_do_municipio("1304062")), -5);
+    assert_eq!(h(fuso_do_municipio("1301407")), -5);
+    assert_eq!(h(fuso_do_municipio(" 1300060 ")), -5);
+    assert_eq!(h(fuso_do_municipio("1300706")), -4);
+    assert_eq!(h(fuso_do_municipio("2605459")), -2);
+    assert_eq!(h(fuso_do_municipio("2611606")), -3);
+    let noronha = rustnf::nfse::base::agora_com_folga_no_municipio(0, "2605459");
+    assert!(noronha.ends_with("-02:00"), "{noronha}");
     for (uf, esperado) in [
         ("AC", -5),
         ("AM", -4),

@@ -508,7 +508,8 @@ pub fn brasilia() -> FixedOffset {
 
 /// Fuso da UF pelo codigo IBGE dela (os 2 primeiros digitos do codigo do municipio): Brasilia, ou 1 a 2 horas a menos
 /// no Norte e no Centro-Oeste (AC -05:00; AM, RR, RO, MT e MS -04:00); sem horario de verao. Codigo desconhecido =
-/// Brasilia. E' o fuso por UF (o oeste do AM, em -05:00, sai -04:00): o mesmo que a NF-e usa no `dhEmi`.
+/// Brasilia. E' o fuso por UF, o mesmo que a NF-e usa no `dhEmi`: o oeste do AM (-05:00) e Fernando de Noronha (-02:00)
+/// so' o [`fuso_do_municipio`] distingue.
 #[must_use]
 pub fn fuso_da_uf(codigo_ibge: u32) -> FixedOffset {
     let h = match codigo_ibge {
@@ -534,11 +535,35 @@ pub fn fuso_da_sigla(uf: &str) -> FixedOffset {
     fuso_da_uf(codigo)
 }
 
-/// Fuso do municipio (codigo IBGE de 7 digitos) pela UF dele ([`fuso_da_uf`]); codigo invalido = Brasilia.
+/// Municipios com a hora legal diferente da UF deles: o oeste do Amazonas em -05:00, com o Acre, e Fernando de Noronha
+/// em -02:00. A Lei 12.876/2013 (que altera o Decreto 2.784/1913) traca a linha Tabatinga-Porto Acre e nao lista
+/// municipios; a lista e' a que o TRE-AM publicou para a eleicao de 04/10/2026 (11 municipios no horario do Acre, alguns
+/// a leste da linha), a mesma da base de fusos da IANA (`southamerica`, zona America/Eirunepe; Boca do Acre fica com
+/// Manaus). Codigos do IBGE conferidos em `dados/municipios.csv`.
+const FUSO_DO_MUNICIPIO: [(&str, i32); 12] = [
+    ("1300060", 5), // Amatura
+    ("1300201", 5), // Atalaia do Norte
+    ("1300607", 5), // Benjamin Constant
+    ("1301407", 5), // Eirunepe
+    ("1301506", 5), // Envira
+    ("1301654", 5), // Guajara
+    ("1301803", 5), // Ipixuna
+    ("1301951", 5), // Itamarati
+    ("1302306", 5), // Jutai
+    ("1303908", 5), // Sao Paulo de Olivenca
+    ("1304062", 5), // Tabatinga
+    ("2605459", 2), // Fernando de Noronha (PE)
+];
+
+/// Fuso do municipio (codigo IBGE de 7 digitos): a excecao do proprio municipio (oeste do AM, Fernando de Noronha) ou
+/// o da UF dele ([`fuso_da_uf`]); codigo invalido = Brasilia.
 #[must_use]
 pub fn fuso_do_municipio(cmun: &str) -> FixedOffset {
-    cmun.trim()
-        .get(..2)
+    let cmun = cmun.trim();
+    if let Some((_, h)) = FUSO_DO_MUNICIPIO.iter().find(|(c, _)| *c == cmun) {
+        return FixedOffset::west_opt(h * 3600).expect("fuso fixo");
+    }
+    cmun.get(..2)
         .and_then(|uf| uf.parse::<u32>().ok())
         .map_or_else(brasilia, fuso_da_uf)
 }
@@ -582,7 +607,8 @@ pub fn agora_com_folga_no_municipio(folga_s: u32, cmun: &str) -> String {
 }
 
 /// `agora` menos `folga_s` segundos, no `fuso`, no formato do `dhEmi`/`dhEvento`. So' recebe os fusos de
-/// [`fuso_da_uf`] (hora cheia, -05:00 a -03:00), que `de_datahora` sempre aceita: por isso nao e' publica.
+/// [`fuso_da_uf`] e de [`fuso_do_municipio`] (hora cheia, -05:00 a -02:00), que `de_datahora` sempre aceita: por isso
+/// nao e' publica.
 pub(crate) fn folga_de(agora: DateTime<Utc>, folga_s: u32, fuso: FixedOffset) -> String {
     let dt = (agora - chrono::Duration::seconds(i64::from(folga_s))).with_timezone(&fuso);
     de_datahora(&dt, "infDPS/dhEmi").unwrap_or_default()
