@@ -522,7 +522,7 @@ pub fn fuso_da_uf(codigo_ibge: u32) -> FixedOffset {
 /// [`fuso_da_uf`] pela sigla (`AC`, `SP`...); sigla desconhecida = Brasilia.
 #[must_use]
 pub fn fuso_da_sigla(uf: &str) -> FixedOffset {
-    let codigo = match uf.trim() {
+    let codigo = match uf.trim().to_ascii_uppercase().as_str() {
         "RO" => 11,
         "AC" => 12,
         "AM" => 13,
@@ -569,22 +569,22 @@ pub fn data_hora(v: Option<&str>, campo: &str) -> R<String> {
 /// A Sefin recusa a DPS cuja data de emissao seja POSTERIOR ao processamento (Anexo I v1.01, E0008); um relogio
 /// local adiantado de poucos segundos basta para isso. A biblioteca recebe o `dhEmi` explicito (`Dps.emissao`); quem
 /// emite "agora" (CLI, HTTP) usa esta funcao com a folga configurada (padrao 60 s). Para o dia sair no fuso do
-/// emitente, use [`agora_com_folga_em`].
+/// emitente, use [`agora_com_folga_no_municipio`].
 pub fn agora_com_folga(folga_s: u32) -> String {
-    agora_com_folga_em(folga_s, brasilia())
+    folga_de(Utc::now(), folga_s, brasilia())
 }
 
-/// [`agora_com_folga`] no `fuso` dado (o do municipio emissor: [`fuso_do_municipio`]). O instante e' o mesmo; muda o
+/// [`agora_com_folga`] no fuso do municipio emissor `cmun` ([`fuso_do_municipio`]). O instante e' o mesmo; muda o
 /// dia do `dhEmi` e da competencia padrao perto da meia-noite: em Rio Branco, 23h30 de 31/12 e' 01h30 de 1o/01 em
 /// Brasilia, e a competencia sairia no ano seguinte.
-pub fn agora_com_folga_em(folga_s: u32, fuso: FixedOffset) -> String {
-    folga_de(Utc::now(), folga_s, fuso)
+pub fn agora_com_folga_no_municipio(folga_s: u32, cmun: &str) -> String {
+    folga_de(Utc::now(), folga_s, fuso_do_municipio(cmun))
 }
 
-/// `agora` menos `folga_s` segundos, no `fuso`, no formato do `dhEmi`/`dhEvento`.
+/// `agora` menos `folga_s` segundos, no `fuso`, no formato do `dhEmi`/`dhEvento`. So' recebe os fusos de
+/// [`fuso_da_uf`] (hora cheia, -05:00 a -03:00), que `de_datahora` sempre aceita: por isso nao e' publica.
 pub(crate) fn folga_de(agora: DateTime<Utc>, folga_s: u32, fuso: FixedOffset) -> String {
     let dt = (agora - chrono::Duration::seconds(i64::from(folga_s))).with_timezone(&fuso);
-    // os fusos daqui sao de hora cheia entre -05:00 e -03:00: `de_datahora` nao recusa
     de_datahora(&dt, "infDPS/dhEmi").unwrap_or_default()
 }
 

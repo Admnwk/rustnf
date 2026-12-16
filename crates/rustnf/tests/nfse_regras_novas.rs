@@ -147,6 +147,9 @@ fn fuso_do_municipio_pela_uf() {
     ] {
         assert_eq!(h(fuso_da_sigla(uf)), esperado, "{uf}");
     }
+    // a sigla em minusculo ou com espaco e' a mesma UF (antes caia em Brasilia)
+    assert_eq!(h(fuso_da_sigla("ac")), -5);
+    assert_eq!(h(fuso_da_sigla(" am ")), -4);
 }
 
 /// Sem `emissao`, o `dhEmi` e a competencia padrao saem no fuso do municipio emissor: em Rio Branco o `dhEmi` vai com
@@ -175,9 +178,6 @@ fn sem_emissao_o_dhemi_e_a_competencia_sao_do_fuso_do_emitente() {
         .next()
         .unwrap();
     assert_eq!(comp, &dh[..10]);
-    let folga = rustnf::nfse::base::agora_com_folga_em(
-        60,
-        rustnf::nfse::base::fuso_do_municipio("1200401"),
-    );
+    let folga = rustnf::nfse::base::agora_com_folga_no_municipio(60, "1200401");
     assert!(folga.ends_with("-05:00"), "{folga}");
 }
