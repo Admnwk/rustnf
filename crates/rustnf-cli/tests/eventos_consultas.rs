@@ -33,8 +33,16 @@ fn efetiva() -> Efetiva {
 async fn consultar_pelo_id_da_dps_e_por_serie_e_numero() {
     let ch = chave();
     let falso = Falso::novo(vec![
-        ("GET", format!("/dps/{ID_DPS}"), dps_achada(ID_DPS, &ch)),
-        ("GET", format!("/dps/{ID_DPS}"), dps_achada(ID_DPS, &ch)),
+        (
+            "GET",
+            format!("/dps/{}", &ID_DPS[3..]),
+            dps_achada(ID_DPS, &ch),
+        ),
+        (
+            "GET",
+            format!("/dps/{}", &ID_DPS[3..]),
+            dps_achada(ID_DPS, &ch),
+        ),
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
     ]);
     let emissor = emissor_falso(falso.clone());
@@ -54,7 +62,10 @@ async fn consultar_pelo_id_da_dps_e_por_serie_e_numero() {
         .unwrap();
     let urls: Vec<String> = falso.chamadas().into_iter().map(|c| c.1).collect();
     assert_eq!(urls.len(), 3, "{urls:?}");
-    assert!(urls[1].ends_with(&format!("/dps/{ID_DPS}")), "{urls:?}");
+    assert!(
+        urls[1].ends_with(&format!("/dps/{}", &ID_DPS[3..])),
+        "{urls:?}"
+    );
     assert!(urls[2].ends_with(&format!("/nfse/{ch}")), "{urls:?}");
 }
 

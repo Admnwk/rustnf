@@ -814,8 +814,16 @@ async fn id_de_sessao_enviado_e_ignorado() {
 async fn consultar_dps_pelo_id_ou_pelo_numero() {
     let ch = chave();
     let falso = Falso::novo(vec![
-        ("GET", format!("/dps/{ID_DPS}"), dps_achada(ID_DPS, &ch)),
-        ("GET", format!("/dps/{ID_DPS}"), dps_achada(ID_DPS, &ch)),
+        (
+            "GET",
+            format!("/dps/{}", &ID_DPS[3..]),
+            dps_achada(ID_DPS, &ch),
+        ),
+        (
+            "GET",
+            format!("/dps/{}", &ID_DPS[3..]),
+            dps_achada(ID_DPS, &ch),
+        ),
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
     ]);
     let p = Pasta::nova();
