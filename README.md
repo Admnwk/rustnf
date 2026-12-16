@@ -26,6 +26,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.39, da 0.38 e da 0.37
 
+* **0.39.2: a NFS-e emitida volta a ser recuperada quando a resposta se perde.** A consulta da DPS passa a ir com os 42
+  números do Id, como a Sefin Nacional pede (com o Id inteiro ela respondia 400 E2400 e a nota que saiu não era achada).
+  Conferido na produção restrita. Detalhes no CHANGELOG.
 * **0.39.1: consertos sobre a 0.39.0.** O `vProd` negativo com muitos dígitos não para mais o programa; no programa para
   Windows, `.50` é R$ 0,50 e o valor com ponto ambíguo é recusado em vez de multiplicado; a repetição com a mesma chave
   de idempotência não emite segunda nota com o registro danificado nem toma o número de outra NFS-e; avisos que sumiam
