@@ -52,6 +52,7 @@ pub(super) fn abrir(pfx: &str, senha: &Segredo) -> Result<Certificado, Erro> {
 }
 
 /// Abre o .pfx e monta o cliente da Sefin para o ambiente.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn emissor(
     pfx: &str,
     senha: &Segredo,
@@ -59,6 +60,7 @@ pub(super) fn emissor(
     algoritmo: Algoritmo,
     tempo_limite: Duration,
     leiaute: &str,
+    folga_relogio_s: u32,
     pasta_notas: &str,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     certificado::emissor(
@@ -68,6 +70,7 @@ pub(super) fn emissor(
         algoritmo,
         tempo_limite,
         leiaute,
+        folga_relogio_s,
         Some(std::path::Path::new(pasta_notas)),
     )
 }

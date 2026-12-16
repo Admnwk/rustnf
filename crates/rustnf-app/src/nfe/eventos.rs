@@ -496,10 +496,11 @@ pub async fn inutilizar<T: Transporte>(
             format!("o numero {numero} da serie {serie_n} ja esta com {quem}: nao se inutiliza numero usado"),
         ));
     }
-    // o ano de Brasilia, o da SEFAZ (em UTC, 31/12 a partir das 21h ja' seria o ano seguinte: rejeicao 453)
+    // MOC 7.00, I02b (453): o ano nao pode passar do ano atual. O da UF do emitente nunca passa do de Brasilia nem do
+    // da UF (em UTC, 31/12 a partir das 21h ja' seria o ano seguinte; em Brasilia, a partir das 22h de Rio Branco)
     let ano = ctx
         .agora
-        .with_timezone(&rustnf::nfse::base::brasilia())
+        .with_timezone(&rustnf::nfse::base::fuso_da_sigla(ctx.cliente.uf()))
         .year();
     let faixa = PedidoInutilizar {
         cnpj,

@@ -268,11 +268,13 @@ pub fn gerar_danfse(xml: &str, situacao: SituacaoNota, canhoto: bool) -> Result<
     Ok(danfse::pdf(xml, &opcoes)?)
 }
 
-/// Prepara a DPS para emitir: ambiente do servico e `dhEmi` com a folga do relogio quando o pedido nao traz.
+/// Prepara a DPS para emitir: ambiente do servico e `dhEmi` com a folga do relogio quando o pedido nao traz, no fuso
+/// do municipio emissor (o dia do `dhEmi` e da competencia padrao e' o do emitente).
 pub fn preparar_emissao(dps: &mut Dps, ambiente: u8, folga_segundos: u32) {
     dps.ambiente = ambiente;
     if dps.emissao.as_deref().is_none_or(|e| e.trim().is_empty()) {
-        dps.emissao = Some(base::agora_com_folga(folga_segundos));
+        let fuso = base::fuso_do_municipio(&dps.cmun_emissor.0);
+        dps.emissao = Some(base::agora_com_folga_em(folga_segundos, fuso));
     }
 }
 

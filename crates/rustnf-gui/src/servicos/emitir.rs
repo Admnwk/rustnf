@@ -48,12 +48,14 @@ impl FabricaDeEmissor for FabricaReal {
             (preparo.ambiente, preparo.algoritmo, preparo.tempo_limite);
         let leiaute = preparo.leiaute.clone();
         let pasta = preparo.pasta_notas.clone();
+        let folga = preparo.folga_relogio_s;
         certificado::emissor_do_certificado(
             preparo.into_certificado(),
             ambiente,
             algoritmo,
             tempo,
             &leiaute,
+            folga,
             Some(&pasta),
         )
         .map_err(|e| ErroTela::Rede(frase(&e.to_string())))

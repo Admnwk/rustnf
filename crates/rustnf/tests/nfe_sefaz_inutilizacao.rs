@@ -466,3 +466,32 @@ async fn a_563_sem_o_protocolo_do_pedido_anterior_nao_inventa_numero() {
     );
     assert!(r.inutilizada() && r.proc_inut.is_some());
 }
+
+/// MOC 7.00, I02b (453): o ano nao pode passar do ano atual. 00h30 de 1o/01/2027 em Brasilia e' 23h30 de 31/12/2026
+/// em Cuiaba: sem `ano`, o pedido de MT vai com 26 (antes ia 27, o ano de Brasilia, a frente do da UF).
+#[tokio::test]
+async fn sem_ano_o_pedido_vai_com_o_ano_da_uf() {
+    use chrono::{TimeZone, Utc};
+    let f = Falso::novo(vec![(
+        INU,
+        ok(
+            INU,
+            &ret_inut(
+                "102",
+                "Inutilizacao de numero homologado",
+                1,
+                10,
+                25,
+                "135260000000501",
+            ),
+        ),
+    )]);
+    let c = rustnf::nfe::sefaz::ClienteSefaz::com_transporte(
+        rustnf::nfe::sefaz::Config::novo("MT", Homologacao),
+        f.clone(),
+    )
+    .unwrap()
+    .com_relogio(|| Utc.with_ymd_and_hms(2027, 1, 1, 3, 30, 0).unwrap());
+    let r = c.inutilizar(&certificado(), &faixa(10, 25)).await.unwrap();
+    assert!(r.id.starts_with("ID5126"), "{}", r.id);
+}

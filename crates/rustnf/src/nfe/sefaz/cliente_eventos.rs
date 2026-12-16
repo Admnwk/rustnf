@@ -523,7 +523,11 @@ impl<T: Transporte> ClienteSefaz<T> {
                 inicio: faixa.inicio,
                 fim: faixa.fim,
                 justificativa: faixa.justificativa,
-                ano: faixa.ano.unwrap_or_else(|| hoje.year()),
+                // MOC 7.00, I02b (453): o ano nao pode passar do ano atual. No fuso da UF ele nunca passa do de Brasilia
+                // nem do da UF: em Rio Branco, 22h de 31/12 ja' e' o ano seguinte em Brasilia
+                ano: faixa
+                    .ano
+                    .unwrap_or_else(|| crate::nfe::montagem::na_uf(&self.agora(), self.uf).year()),
             },
             hoje,
         )?;

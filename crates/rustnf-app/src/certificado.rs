@@ -69,7 +69,8 @@ pub fn conferir(pfx: &Path, senha: &Segredo) -> Result<(), Erro> {
 }
 
 /// Monta o cliente real da Sefin Nacional (`ambiente` 1 producao, 2 producao restrita) com o certificado aberto.
-/// `leiaute` = o `[sefin].leiaute` (`auto` ou `nt009`): em producao, `nt009` usa os endpoints 1.02.
+/// `leiaute` = o `[sefin].leiaute` (`auto` ou `nt009`): em producao, `nt009` usa os endpoints 1.02. `folga_relogio_s` =
+/// o `[sefin].folga_relogio_s`: o `dhEvento` dos eventos recua essa folga, como o `dhEmi` (E1843).
 ///
 /// # Errors
 ///
@@ -80,10 +81,12 @@ pub fn cliente(
     algoritmo: Algoritmo,
     tempo_limite: Duration,
     leiaute: &str,
+    folga_relogio_s: u32,
 ) -> Result<ClienteNfse<rustnf::nfse::sefin::TransporteHttps>, Erro> {
     let mut cliente =
         ClienteNfse::real(certificado, ambiente, None, None, tempo_limite)?.no_leiaute(leiaute)?;
     cliente.algoritmo = algoritmo;
+    cliente.folga_relogio_s = folga_relogio_s;
     Ok(cliente)
 }
 
@@ -92,6 +95,7 @@ pub fn cliente(
 /// # Errors
 ///
 /// Os mesmos de [`abrir`] e de [`cliente`].
+#[allow(clippy::too_many_arguments)]
 pub fn emissor(
     pfx: &Path,
     senha: &Segredo,
@@ -99,6 +103,7 @@ pub fn emissor(
     algoritmo: Algoritmo,
     tempo_limite: Duration,
     leiaute: &str,
+    folga_relogio_s: u32,
     pasta_notas: Option<&Path>,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     let certificado = abrir(pfx, senha)?;
@@ -108,6 +113,7 @@ pub fn emissor(
         algoritmo,
         tempo_limite,
         leiaute,
+        folga_relogio_s,
         pasta_notas,
     )
 }
@@ -125,6 +131,7 @@ pub fn emissor_do_certificado(
     algoritmo: Algoritmo,
     tempo_limite: Duration,
     leiaute: &str,
+    folga_relogio_s: u32,
     pasta_notas: Option<&Path>,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     let pasta = pasta_notas.filter(|p| ambiente == 1 && !p.as_os_str().is_empty());
@@ -135,6 +142,7 @@ pub fn emissor_do_certificado(
             algoritmo,
             tempo_limite,
             leiaute,
+            folga_relogio_s,
         )?));
     };
     let outro_leiaute = if leiaute.trim() == LEIAUTE_NT009 {
@@ -148,8 +156,16 @@ pub fn emissor_do_certificado(
         algoritmo,
         tempo_limite,
         outro_leiaute,
+        folga_relogio_s,
     )?;
-    let padrao = cliente(certificado, ambiente, algoritmo, tempo_limite, leiaute)?;
+    let padrao = cliente(
+        certificado,
+        ambiente,
+        algoritmo,
+        tempo_limite,
+        leiaute,
+        folga_relogio_s,
+    )?;
     Ok(Arc::new(EmissorPorLeiaute::novo(
         Arc::new(padrao),
         leiaute,

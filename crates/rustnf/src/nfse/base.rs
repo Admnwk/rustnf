@@ -506,6 +506,43 @@ pub fn brasilia() -> FixedOffset {
     FixedOffset::west_opt(3 * 3600).expect("fuso fixo")
 }
 
+/// Fuso da UF pelo codigo IBGE dela (os 2 primeiros digitos do codigo do municipio): Brasilia, ou 1 a 2 horas a menos
+/// no Norte e no Centro-Oeste (AC -05:00; AM, RR, RO, MT e MS -04:00); sem horario de verao. Codigo desconhecido =
+/// Brasilia. E' o fuso por UF (o oeste do AM, em -05:00, sai -04:00): o mesmo que a NF-e usa no `dhEmi`.
+#[must_use]
+pub fn fuso_da_uf(codigo_ibge: u32) -> FixedOffset {
+    let h = match codigo_ibge {
+        12 => 5,
+        11 | 13 | 14 | 50 | 51 => 4,
+        _ => 3,
+    };
+    FixedOffset::west_opt(h * 3600).expect("fuso fixo")
+}
+
+/// [`fuso_da_uf`] pela sigla (`AC`, `SP`...); sigla desconhecida = Brasilia.
+#[must_use]
+pub fn fuso_da_sigla(uf: &str) -> FixedOffset {
+    let codigo = match uf.trim() {
+        "RO" => 11,
+        "AC" => 12,
+        "AM" => 13,
+        "RR" => 14,
+        "MS" => 50,
+        "MT" => 51,
+        _ => 0,
+    };
+    fuso_da_uf(codigo)
+}
+
+/// Fuso do municipio (codigo IBGE de 7 digitos) pela UF dele ([`fuso_da_uf`]); codigo invalido = Brasilia.
+#[must_use]
+pub fn fuso_do_municipio(cmun: &str) -> FixedOffset {
+    cmun.trim()
+        .get(..2)
+        .and_then(|uf| uf.parse::<u32>().ok())
+        .map_or_else(brasilia, fuso_da_uf)
+}
+
 /// TSDateTimeUTC (`:146`): AAAA-MM-DDThh:mm:ss+hh:00 -- offset obrigatorio, hora cheia de -11 a +12, SEM fracao.
 /// `v` em ISO 8601; sem fuso = Brasilia; `None` = agora em Brasilia.
 pub fn data_hora(v: Option<&str>, campo: &str) -> R<String> {
@@ -531,11 +568,23 @@ pub fn data_hora(v: Option<&str>, campo: &str) -> R<String> {
 ///
 /// A Sefin recusa a DPS cuja data de emissao seja POSTERIOR ao processamento (Anexo I v1.01, E0008); um relogio
 /// local adiantado de poucos segundos basta para isso. A biblioteca recebe o `dhEmi` explicito (`Dps.emissao`); quem
-/// emite "agora" (CLI, HTTP) usa esta funcao com a folga configurada (padrao 60 s).
+/// emite "agora" (CLI, HTTP) usa esta funcao com a folga configurada (padrao 60 s). Para o dia sair no fuso do
+/// emitente, use [`agora_com_folga_em`].
 pub fn agora_com_folga(folga_s: u32) -> String {
-    let dt =
-        (Utc::now() - chrono::Duration::seconds(i64::from(folga_s))).with_timezone(&brasilia());
-    // o fuso de Brasilia e' fixo (-03:00): `de_datahora` nao recusa
+    agora_com_folga_em(folga_s, brasilia())
+}
+
+/// [`agora_com_folga`] no `fuso` dado (o do municipio emissor: [`fuso_do_municipio`]). O instante e' o mesmo; muda o
+/// dia do `dhEmi` e da competencia padrao perto da meia-noite: em Rio Branco, 23h30 de 31/12 e' 01h30 de 1o/01 em
+/// Brasilia, e a competencia sairia no ano seguinte.
+pub fn agora_com_folga_em(folga_s: u32, fuso: FixedOffset) -> String {
+    folga_de(Utc::now(), folga_s, fuso)
+}
+
+/// `agora` menos `folga_s` segundos, no `fuso`, no formato do `dhEmi`/`dhEvento`.
+pub(crate) fn folga_de(agora: DateTime<Utc>, folga_s: u32, fuso: FixedOffset) -> String {
+    let dt = (agora - chrono::Duration::seconds(i64::from(folga_s))).with_timezone(&fuso);
+    // os fusos daqui sao de hora cheia entre -05:00 e -03:00: `de_datahora` nao recusa
     de_datahora(&dt, "infDPS/dhEmi").unwrap_or_default()
 }
 

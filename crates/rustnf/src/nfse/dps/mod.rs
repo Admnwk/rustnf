@@ -78,7 +78,7 @@ fn competencia(dps: &Dps) -> String {
         None => match dps.emissao.as_deref().and_then(|e| e.trim().get(..10)) {
             Some(dia) => dia.to_string(),
             None => chrono::Utc::now()
-                .with_timezone(&super::base::brasilia())
+                .with_timezone(&super::base::fuso_do_municipio(&dps.cmun_emissor.0))
                 .format("%Y-%m-%d")
                 .to_string(),
         },
@@ -97,9 +97,13 @@ pub fn montar(dps: &Dps) -> R<String> {
 /// [`montar`] com o `leiaute` "auto" resolvido para `dia` ([`leiaute_no_dia`]); "producao" e "nt009" nao mudam.
 pub fn montar_no_dia(dps: &Dps, dia: chrono::NaiveDate) -> R<String> {
     let mut d = dps.clone();
-    // o relogio e' lido uma vez so': sem `emissao`, o dhEmi e a competencia padrao saem do mesmo instante
+    // o relogio e' lido uma vez so': sem `emissao`, o dhEmi e a competencia padrao saem do mesmo instante, no fuso do
+    // municipio emissor (o dia da competencia e' o do emitente, nao o de Brasilia)
     if d.emissao.as_deref().is_none_or(|e| e.trim().is_empty()) {
-        d.emissao = Some(data_hora(None, "infDPS/dhEmi")?);
+        d.emissao = Some(super::base::agora_com_folga_em(
+            0,
+            super::base::fuso_do_municipio(&d.cmun_emissor.0),
+        ));
     }
     if d.leiaute.trim() != LEIAUTE_AUTO {
         return montar_resolvido(&d, false);

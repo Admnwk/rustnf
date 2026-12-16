@@ -836,3 +836,36 @@ async fn registrar_recusa_antes_da_rede_o_evento_de_outro_autor() {
     }
     assert!(f.pedidos().is_empty(), "nada saiu para a rede");
 }
+
+/// E1843 (Anexo II v1.02): o `dhEvento` nao pode passar do recebimento na Sefin. O evento recua a folga do relogio
+/// (padrao 60 s, como o `dhEmi`); antes saia com o relogio cru e um relogio adiantado de segundos era recusado.
+#[tokio::test]
+async fn o_dhevento_recua_a_folga_do_relogio() {
+    fn meio_dia() -> chrono::DateTime<chrono::Utc> {
+        use chrono::TimeZone;
+        chrono::Utc
+            .with_ymd_and_hms(2026, 12, 16, 12, 0, 0)
+            .unwrap()
+    }
+    let ch = chave();
+    let evento = j(201, json!({"eventoXmlGZipB64": compactar("<evento/>")}));
+    let (mut c, f) = cli(vec![("POST", "/eventos".into(), evento.clone())]);
+    c.relogio = meio_dia;
+    assert_eq!(c.folga_relogio_s, 60);
+    c.cancelar(&ch, "1", "Valor digitado errado na nota").await;
+    let pedido = enviado(&f, "pedidoRegistroEventoXmlGZipB64");
+    assert!(
+        pedido.contains("<dhEvento>2026-12-16T08:59:00-03:00</dhEvento>"),
+        "{pedido}"
+    );
+
+    let (mut c, f) = cli(vec![("POST", "/eventos".into(), evento)]);
+    c.relogio = meio_dia;
+    c.folga_relogio_s = 300;
+    c.cancelar(&ch, "1", "Valor digitado errado na nota").await;
+    let pedido = enviado(&f, "pedidoRegistroEventoXmlGZipB64");
+    assert!(
+        pedido.contains("<dhEvento>2026-12-16T08:55:00-03:00</dhEvento>"),
+        "{pedido}"
+    );
+}
