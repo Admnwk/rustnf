@@ -437,3 +437,33 @@ async fn epec_registrado_deixa_a_nota_em_epec_e_o_recusado_nao_gasta_numero() {
         "{erro}"
     );
 }
+
+/// B1 (erros-basicos 15/12): a SEFAZ registrou o cancelamento e a pasta nao grava o `procEventoNFe`. Antes, o `?` virava
+/// erro e o resultado se perdia (a pessoa repetia o cancelamento ou achava que a nota seguia valendo); agora o resultado
+/// volta registrado, com o protocolo e o aviso de que a pasta ficou para tras.
+#[tokio::test]
+async fn cancelamento_registrado_que_a_pasta_nao_grava_volta_com_aviso_e_nao_como_erro() {
+    let (c, chave) = com_nota(
+        "nfe-cancela-sem-pasta",
+        vec![(
+            EVT,
+            evento("135", "Evento registrado e vinculado a NF-e", NPROT_EVT),
+        )],
+    )
+    .await;
+    // o destino do procEventoNFe e' uma PASTA: a gravacao atomica falha no rename
+    let dir = c.pasta.caminho().join("notas/nfe/2026/10");
+    std::fs::create_dir_all(dir.join(format!("{chave}-110111-1-procEventoNFe.xml"))).unwrap();
+    let r = cancelar(&c.ctx(), &chave, "Cancelamento por erro no pedido", None)
+        .await
+        .unwrap();
+    assert!(r.erro().is_none(), "{:?}", r.resultado.frase);
+    assert!(!r.guardado);
+    assert!(r
+        .aviso
+        .is_some_and(|a| a.contains("pasta de notas nao pode ser atualizada")));
+    let j = r.para_json();
+    assert_eq!(j["status"], "registrado");
+    assert_eq!(j["protocolo"], NPROT_EVT);
+    assert!(j["aviso"].as_str().unwrap().contains("NAO repita"), "{j}");
+}

@@ -414,6 +414,7 @@ pub(super) async fn processar(
                 solicitante: solicitante_mcp(env, params),
                 acima_do_limite: false,
                 transporte: Some(env.transporte()),
+                idempotencia: None,
             };
             chamar(estado, env, era, id, params, &ctx).await
         }

@@ -441,6 +441,38 @@ impl Notas {
         gravar_json(&self.pasta.join(INDICE), &indice)
     }
 
+    /// Troca a situacao da nota para `para` so' se a de AGORA, lida sob a trava da pasta, esta em `de` (ou ja e' `para`).
+    /// E' o que usa quem leu a situacao antes e decidiu por ela: entre a leitura e a gravacao outro programa pode ter
+    /// cancelado a nota, e a gravacao cega a devolvia a valer. Diz se a nota ficou em `para`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::ChaveInvalida`], [`ErroNotas::NaoEncontrada`] e os de leitura e gravacao.
+    pub fn trocar_situacao(
+        &self,
+        chave: &str,
+        de: &[Situacao],
+        para: Situacao,
+    ) -> Result<bool, ErroNotas> {
+        let chave = chave_estrita(chave)?;
+        let _trava = Trava::obter(&self.pasta)?;
+        let mut indice = self.indice()?;
+        let registro = indice
+            .notas
+            .iter_mut()
+            .find(|r| r.chave == chave)
+            .ok_or(ErroNotas::NaoEncontrada)?;
+        if registro.situacao == para {
+            return Ok(true);
+        }
+        if !de.contains(&registro.situacao) {
+            return Ok(false);
+        }
+        registro.situacao = para;
+        gravar_json(&self.pasta.join(INDICE), &indice)?;
+        Ok(true)
+    }
+
     /// O proximo numero de DPS da serie: um acima do maior ja confirmado ou guardado; 1 numa serie nova. Nao
     /// reserva nada: o numero so' avanca em [`Notas::confirmar_numero`].
     ///

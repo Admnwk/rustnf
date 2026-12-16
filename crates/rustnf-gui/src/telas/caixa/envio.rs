@@ -45,6 +45,21 @@ impl TelaCaixa {
                 return;
             }
         };
+        // a venda ganha a identidade e o rascunho vai ao disco COM ela antes de qualquer envio: se o programa cair no meio,
+        // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
+        let venda = self.cupom.venda().to_string();
+        if self
+            .servicos
+            .gravar_rascunho_caixa(&self.config, &self.cupom)
+            .is_err()
+        {
+            self.erro = Some(
+                "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado."
+                    .into(),
+            );
+            cx.notify();
+            return;
+        }
         self.fase = Fase::Enviando(Etapa::Certificado);
         self.erro = None;
         self.desfecho = None;
@@ -109,6 +124,7 @@ impl TelaCaixa {
                 qr,
                 pedido,
                 Modo::OfflineSeNecessario,
+                Some(venda),
             );
             let d = match fora::rede(trabalho) {
                 Some(tarefa) => tarefa.await.unwrap_or_else(|_| DesfechoCaixa::Recusada {

@@ -285,6 +285,22 @@ pub fn dps() -> Value {
     Value::Object(s)
 }
 
+/// O schema de uma ferramenta de emissao com o campo `chave_idempotencia`.
+#[must_use]
+pub(super) fn com_idempotencia(mut s: Value) -> Value {
+    s["properties"]["chave_idempotencia"] = json!({
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "description": "Chave de idempotencia (1 a 255 caracteres ASCII visiveis, por exemplo um UUID ou o id da venda). Repetir o \
+            pedido com a MESMA chave (depois de um tempo esgotado, por exemplo) nunca emite segunda nota: a NFS-e sai com o mesmo \
+            numero de DPS e a Sefin devolve a nota que ja existe; a NF-e e a NFC-e que ja estao na pasta sao recusadas com a chave \
+            de acesso delas; com a primeira chamada ainda no ar, a repeticao e' recusada (conflito). A mesma chave com outro \
+            pedido e' recusada. Use uma chave nova para cada documento."
+    });
+    s
+}
+
 /// Schema de `emitir_nfse`: a DPS, sem exigir o que a configuracao do servidor pode completar (os dados do
 /// prestador e o municipio emissor, pelo emitente; o numero, pela pasta de notas). O que faltar de verdade e'
 /// recusado pela montagem da DPS, com o campo.

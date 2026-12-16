@@ -8,9 +8,11 @@
 use std::path::Path;
 
 use rustnf::nfe::sefaz::Transporte;
+use rustnf_app::agente::Acao;
 use rustnf_app::cadastros::referencias;
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::Efetiva;
+use rustnf_app::idempotencia;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::{
     csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, LISTA_CSV,
@@ -114,7 +116,15 @@ pub async fn nfe_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfe) -> Res
             let mut pedido = ler_pedido(&a.pedido)?;
             let usados =
                 referencias::resolver_nfe(&mut pedido, referencias::pasta_de(ctx.config), 55)?;
-            let e = nfe::emitir(ctx, pedido, !a.ignorar_desconhecidos).await?;
+            let corpo = pedido.clone();
+            let e = idempotencia::com_chave(
+                referencias::pasta_de(ctx.config),
+                a.chave_idempotencia.as_deref(),
+                Acao::EmitirNfe.nome(),
+                &corpo,
+                nfe::emitir(ctx, pedido, !a.ignorar_desconhecidos),
+            )
+            .await?;
             let mut v = e.para_json();
             usados.acrescentar_a(&mut v);
             concluir(&v, a.json, e.erro())
@@ -125,11 +135,18 @@ pub async fn nfe_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfe) -> Res
                 referencias::resolver_nfe(&mut pedido, referencias::pasta_de(ctx.config), 55)?;
             let do_pedido = nfe::separar_substitui(&mut pedido)?;
             let substitui = a.substitui.or(do_pedido);
-            let r = nfe::epec_substituindo(
-                ctx,
-                pedido,
-                !a.emitir.ignorar_desconhecidos,
-                substitui.as_deref(),
+            let corpo = pedido.clone();
+            let r = idempotencia::com_chave(
+                referencias::pasta_de(ctx.config),
+                a.emitir.chave_idempotencia.as_deref(),
+                Acao::EpecNfe.nome(),
+                &corpo,
+                nfe::epec_substituindo(
+                    ctx,
+                    pedido,
+                    !a.emitir.ignorar_desconhecidos,
+                    substitui.as_deref(),
+                ),
             )
             .await?;
             let mut v = r.para_json();

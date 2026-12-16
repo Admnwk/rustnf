@@ -467,10 +467,12 @@ impl PastaRecebidas {
                 SituacaoRecebida::Substituida => Situacao::Substituida,
                 SituacaoRecebida::Autorizada => continue,
             };
-            match self.emitidas.registro(chave) {
-                Ok(r) if matches!(r.situacao, Situacao::Autorizada | Situacao::AnaliseFiscal) => {
-                    self.emitidas.definir_situacao(chave, nova)?;
-                }
+            // conferido e gravado sob a mesma trava: a nota que outro programa cancelou ou substituiu no meio fica como esta
+            match self.emitidas.trocar_situacao(
+                chave,
+                &[Situacao::Autorizada, Situacao::AnaliseFiscal],
+                nova,
+            ) {
                 Ok(_) | Err(ErroNotas::NaoEncontrada) => {}
                 Err(e) => return Err(e),
             }

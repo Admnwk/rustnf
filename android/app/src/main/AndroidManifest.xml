@@ -13,8 +13,11 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/sem_copia"
         android:theme="@style/Tema.Rustnf">
+        <!-- girar a tela, mudar o tema ou o teclado NAO recria a Activity: o app e' so' Compose e se redesenha sozinho;
+             recriada, ela perdia o formulario e o resultado de um pedido a Receita ainda no ar (erros-basicos A2) -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

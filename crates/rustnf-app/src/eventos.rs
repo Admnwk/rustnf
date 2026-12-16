@@ -117,11 +117,9 @@ pub async fn registrar_evento_pedido(
 /// substituida nao volta atras por um pedido novo. Diz se a nota ficou marcada.
 #[must_use]
 pub fn marcar_analise_fiscal(notas: &Notas, chave: &str) -> bool {
-    match notas.registro(chave).map(|r| r.situacao) {
-        Ok(Situacao::AnaliseFiscal) => true,
-        Ok(Situacao::Autorizada) => notas
-            .definir_situacao(chave, Situacao::AnaliseFiscal)
-            .is_ok(),
-        _ => false,
-    }
+    // conferido e gravado sob a mesma trava: a nota cancelada entre a leitura e a gravacao nao volta a valer
+    matches!(
+        notas.trocar_situacao(chave, &[Situacao::Autorizada], Situacao::AnaliseFiscal),
+        Ok(true)
+    )
 }

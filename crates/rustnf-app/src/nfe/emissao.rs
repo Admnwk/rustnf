@@ -16,6 +16,7 @@ use super::pedido::{avisos_json, preparar, Preparada};
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::Contexto;
 use crate::erro::Erro;
+use crate::idempotencia;
 use crate::notas::nfe::{NotasNfe, Ocupante, Registro, Situacao};
 use crate::notas::ErroNotas;
 
@@ -139,6 +140,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     epec: bool,
 ) -> Result<(Preparada, String, Registro), Erro> {
     let notas = ctx.pasta()?;
+    conferir_a_chave_anterior(notas)?;
     let p = preparar(ctx.config, Some(notas), pedido, ctx.agora, estrito, epec)?;
     // cada modelo tem a sua pasta, a sua numeracao e as suas regras: o 55 vai por `nfe`, o 65 por `nfce`
     if p.nota.modelo.to_string() != notas.modelo() {
@@ -165,7 +167,38 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
         ..Registro::da_nfe(&lida, Situacao::Pendente)
     };
     notas.guardar_pendente(&registro, &assinada)?;
+    // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
+    if let Err(e) = idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave)) {
+        // sem a chave gravada a repeticao nao saberia desta nota: ela sai da pasta e nada vai a SEFAZ
+        let _ = notas.descartar_pendente(&registro.chave);
+        return Err(e);
+    }
     Ok((p, assinada, registro))
+}
+
+/// A repeticao com a mesma chave de idempotencia: a nota que a chamada anterior gravou ainda esta na pasta (pendente,
+/// autorizada, denegada, cancelada, em EPEC)? Entao nao se emite outra; a recusa diz qual e' ela. A nota rejeitada saiu
+/// da pasta (o numero voltou a ficar livre) e a repeticao emite de novo.
+fn conferir_a_chave_anterior(notas: &NotasNfe) -> Result<(), Erro> {
+    let Some(chave) = idempotencia::anterior().and_then(|a| a.chave) else {
+        return Ok(());
+    };
+    let r = match notas.registro(&chave) {
+        Ok(r) => r,
+        Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    let mais = if r.situacao == Situacao::Pendente {
+        "; ela ainda espera a resposta da SEFAZ: retome os pendentes para saber o desfecho"
+    } else {
+        ""
+    };
+    Err(Erro::Conflito(format!(
+        "esta chave de idempotencia ja emitiu a nota {} da serie {} (chave {chave}, {}){mais}: consulte-a em vez de emitir de novo",
+        r.numero,
+        r.serie,
+        r.situacao.texto()
+    )))
 }
 
 /// Emite a NF-e do pedido. O pedido e' completado com `[emitente]` e `[nfe]` (o que ele traz vale) e numerado pela pasta

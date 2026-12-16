@@ -28,7 +28,7 @@ pub fn pedido() -> Value {
         );
     }
     s["required"] = json!(["itens", "pagamentos"]);
-    s
+    super::schemas::com_idempotencia(s)
 }
 
 /// Schema de `gerar_danfce`.

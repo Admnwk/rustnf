@@ -293,6 +293,9 @@ impl Servicos {
 /// Emite a NFC-e do cupom: o pedido e' completado, conferido, assinado, GRAVADO como pendente e so' entao enviado. Com
 /// `Modo::OfflineSeNecessario`, a SEFAZ que nao responde ANTES do envio vira contingencia off-line; depois de enviar sem
 /// resposta a nota fica pendente (nunca vira uma segunda NFC-e para o mesmo cupom, ver `rustnf_app::nfce::emitir`).
+///
+/// Com `venda` (a identidade do cupom), ela e' a chave de idempotencia (`rustnf_app::idempotencia`): a venda que ja tem
+/// NFC-e na pasta nao ganha outra, e o novo envio e' recusado nomeando a nota.
 pub async fn emitir_nfce(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
@@ -300,10 +303,23 @@ pub async fn emitir_nfce(
     qr: OpcoesQr,
     pedido: Value,
     modo: Modo,
+    venda: Option<String>,
 ) -> DesfechoCaixa {
+    let pasta = PathBuf::from(config.notas.pasta.trim());
     let s = match montar_doc(Documento::Nfce, &fabrica, preparo, config, Some(qr)) {
         Ok(s) => s,
         Err(e) => return DesfechoCaixa::do_erro(&Erro::Uso(e.texto())),
     };
-    DesfechoCaixa::de(nfce::emitir(&s.contexto(), pedido, true, modo).await)
+    // o corpo da chave e' a venda, nao o pedido: o cupom corrigido depois de uma rejeicao segue sendo a mesma venda
+    let corpo = serde_json::json!({ "venda": venda });
+    DesfechoCaixa::de(
+        rustnf_app::idempotencia::com_chave(
+            (!pasta.as_os_str().is_empty()).then_some(pasta.as_path()),
+            venda.as_deref(),
+            rustnf_app::agente::Acao::EmitirNfce.nome(),
+            &corpo,
+            nfce::emitir(&s.contexto(), pedido, true, modo),
+        )
+        .await,
+    )
 }

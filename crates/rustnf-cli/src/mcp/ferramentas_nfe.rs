@@ -44,7 +44,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Emitir a NF-e",
         descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest e, em cada item, produto (o codigo de um produto cadastrado; o cadastro completa o item); a referencia ambigua e' recusada com a lista dos candidatos. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
-        schema: schemas::pedido,
+        schema: schemas::pedido_emissao,
     },
     Ferramenta {
         nome: "consultar_nfe",

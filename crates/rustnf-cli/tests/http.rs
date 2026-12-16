@@ -13,7 +13,7 @@ use axum::http::StatusCode;
 use comum::*;
 use rustnf::chave_dfe;
 use rustnf_app::notas::Notas;
-use rustnf_cli::http::Config;
+use rustnf_cli::http::{roteador, Config, Estado, Token};
 use serde_json::{json, Value};
 
 #[tokio::test]
@@ -831,4 +831,116 @@ async fn atualizacao_sem_pasta_de_notas_e_pedido_invalido() {
         .as_str()
         .unwrap()
         .contains("pasta de notas"));
+}
+
+fn post_com_chave(rota: &str, corpo: &Value, chave: &str) -> axum::http::Request<axum::body::Body> {
+    let auth = format!("Bearer {TOKEN}");
+    requisicao(
+        "POST",
+        rota,
+        &[
+            ("content-type", "application/json"),
+            ("authorization", auth.as_str()),
+            ("idempotency-key", chave),
+        ],
+        corpo.to_string().into_bytes(),
+    )
+}
+
+/// O caso que motivou a chave (A1 da varredura erros-basicos 15/12): a emissao passa do tempo limite (504) e continua;
+/// quem pede de novo com a MESMA `Idempotency-Key` recebe 409 enquanto a primeira esta no ar e, depois, a repeticao sai
+/// com o MESMO numero de DPS. Sem a chave, a repeticao pegava o numero seguinte: segunda nota.
+#[tokio::test]
+async fn idempotency_key_repetida_depois_do_504_nao_emite_segunda_nota() {
+    let p = Pasta::nova();
+    let pasta = p.caminho("notas");
+    let notas = Notas::abrir(&pasta).unwrap();
+    notas.confirmar_numero("1", 41).unwrap();
+    let (_, r1) = autorizada_completa(42);
+    let (_, r2) = autorizada_completa(42);
+    let falso = Falso::novo(vec![
+        ("POST", "/nfse".into(), r1),
+        ("POST", "/nfse".into(), r2),
+    ])
+    .com_atraso(Duration::from_millis(400));
+    let config = Config {
+        tempo_limite: Duration::from_millis(100),
+        ..Config::default()
+    };
+    let app = roteador(
+        Estado::com_emissao(
+            config,
+            emissor_falso(falso.clone()),
+            Token::novo(TOKEN.into()).unwrap(),
+        )
+        .com_emitente(config_de_exemplo().emitente)
+        .com_notas(Some(Notas::abrir(&pasta).unwrap())),
+    );
+    let pedido = pedido_sem_emitente();
+
+    let (st, _, _) = enviar(&app, post_com_chave("/emitir", &pedido, "venda-1")).await;
+    assert_eq!(st, StatusCode::GATEWAY_TIMEOUT);
+    // a primeira segue no ar: a repeticao e' recusada na hora, sem chegar a Sefin
+    let (st, _, corpo) = enviar(&app, post_com_chave("/emitir", &pedido, "venda-1")).await;
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "{}",
+        String::from_utf8_lossy(&corpo)
+    );
+    let v = json_do_corpo(&corpo);
+    assert_eq!(v["erro"]["codigo"], "conflito", "{v}");
+    assert!(
+        v["erro"]["mensagem"]
+            .as_str()
+            .unwrap()
+            .contains("em andamento"),
+        "{v}"
+    );
+
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(
+        notas.proximo_numero("1").unwrap(),
+        43,
+        "a primeira terminou"
+    );
+    // terminada a primeira, a repeticao manda a MESMA DPS (a Sefin devolve a nota que ja existe)
+    let config = Config::default();
+    let app = roteador(
+        Estado::com_emissao(
+            config,
+            emissor_falso(falso.clone()),
+            Token::novo(TOKEN.into()).unwrap(),
+        )
+        .com_emitente(config_de_exemplo().emitente)
+        .com_notas(Some(Notas::abrir(&pasta).unwrap())),
+    );
+    let (st, _, corpo) = enviar(&app, post_com_chave("/emitir", &pedido, "venda-1")).await;
+    assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
+    assert_eq!(json_do_corpo(&corpo)["numero_dps"], 42);
+    assert!(dps_enviada(&falso, 0).contains("<nDPS>42</nDPS>"));
+    let envios: Vec<usize> = (0..falso.corpos.lock().unwrap().len()).collect();
+    assert!(
+        envios
+            .iter()
+            .all(|&i| dps_enviada(&falso, i).contains("<nDPS>42</nDPS>")),
+        "toda DPS enviada foi a 42"
+    );
+    assert_eq!(notas.proximo_numero("1").unwrap(), 43, "nenhum numero novo");
+
+    // a mesma chave com outro pedido: 409, nada enviado
+    let antes = falso.chamadas().len();
+    let mut outro = pedido.clone();
+    outro["valores"]["servico"] = json!("999.00");
+    let (st, _, corpo) = enviar(&app, post_com_chave("/emitir", &outro, "venda-1")).await;
+    assert_eq!(
+        st,
+        StatusCode::CONFLICT,
+        "{}",
+        String::from_utf8_lossy(&corpo)
+    );
+    assert_eq!(falso.chamadas().len(), antes);
+    // chave fora do formato: 400
+    let (st, _, _) = enviar(&app, post_com_chave("/emitir", &pedido, "com espaco")).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
 }

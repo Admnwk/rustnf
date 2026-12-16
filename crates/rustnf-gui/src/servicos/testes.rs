@@ -478,3 +478,22 @@ fn nenhuma_mensagem_de_erro_leva_senha_nem_caminho() {
         assert!(!t.is_empty());
     }
 }
+
+/// B2 (erros-basicos 15/12): a pasta configurada que nao abre e' "falhou" (a tela avisa que a nota nao foi marcada); sem
+/// pasta configurada nao ha o que marcar.
+#[test]
+fn abrir_pasta_distingue_sem_pasta_de_pasta_que_nao_abre() {
+    let pasta = PastaTemporaria::nova("abrir-pasta");
+    let mut config = Config::default();
+    let (n, falhou) = notas::abrir_pasta(&config);
+    assert!(n.is_none() && !falhou);
+    // um ARQUIVO onde devia estar a pasta: nao abre
+    let arquivo = pasta.caminho().join("arquivo.txt");
+    std::fs::write(&arquivo, b"x").unwrap();
+    config.notas.pasta = arquivo.to_string_lossy().into_owned();
+    let (n, falhou) = notas::abrir_pasta(&config);
+    assert!(n.is_none() && falhou);
+    config.notas.pasta = pasta.caminho().join("notas").to_string_lossy().into_owned();
+    let (n, falhou) = notas::abrir_pasta(&config);
+    assert!(n.is_some() && !falhou);
+}

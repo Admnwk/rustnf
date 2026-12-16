@@ -280,6 +280,29 @@ async fn efeito(
 ) -> Result<Value, Erro> {
     let autenticado = ctx.perfil.is_some();
     let mut usados = rustnf_app::cadastros::referencias::Usados::default();
+    // a chave de idempotencia e' do pedido MCP, nao do documento: sai antes da conferencia dos campos desconhecidos
+    let chave = match args
+        .as_object_mut()
+        .and_then(|o| o.remove("chave_idempotencia"))
+    {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s),
+        Some(_) => {
+            return Err(Erro::Uso(
+                "chave_idempotencia tem de ser texto (de 1 a 255 caracteres ASCII visiveis)".into(),
+            ))
+        }
+    };
+    let com_chave;
+    let ctx = if chave.is_some() {
+        com_chave = Contexto {
+            idempotencia: chave,
+            ..ctx.clone()
+        };
+        &com_chave
+    } else {
+        ctx
+    };
     match acao {
         Acao::EmitirNfse => {
             // `cliente` e `servico` por referencia saem do pedido aqui, antes da conferencia dos campos desconhecidos

@@ -305,7 +305,13 @@ impl Estado {
 
     /// Quem pede por HTTP: o perfil do token e o solicitante declarado.
     pub(crate) fn contexto(&self, cabecalhos: &axum::http::HeaderMap) -> Contexto {
-        Contexto::http(self.perfil(cabecalhos), solicitante_dos(cabecalhos))
+        let mut ctx = Contexto::http(self.perfil(cabecalhos), solicitante_dos(cabecalhos));
+        // o cabecalho que nao e' texto ASCII vira uma chave que a conferencia recusa (nunca e' ignorado em silencio)
+        ctx.idempotencia = cabecalhos.get("idempotency-key").map(|v| {
+            v.to_str()
+                .map_or_else(|_| "\u{fffd}".to_string(), str::to_string)
+        });
+        ctx
     }
 
     /// Resolve `cliente` do pedido da NF-e (`modelo` 55) ou da NFC-e (65) pelos cadastros da pasta de notas. Como a

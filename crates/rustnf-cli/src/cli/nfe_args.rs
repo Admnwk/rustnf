@@ -150,6 +150,11 @@ pub struct ArgEmitirNfe {
     /// Aceita o campo desconhecido, com aviso. Sem a opcao, ele e' recusado antes de qualquer envio.
     #[arg(long)]
     pub ignorar_desconhecidos: bool,
+    /// Chave de idempotencia (1 a 255 caracteres ASCII visiveis, como um UUID ou o id da venda). Repetir o comando com a
+    /// MESMA chave nunca emite segunda nota: a NFS-e sai com o mesmo numero de DPS (a Sefin devolve a que ja existe); a
+    /// NF-e e a NFC-e que ja estao na pasta sao recusadas com a chave de acesso delas. Precisa da pasta de notas.
+    #[arg(long, value_name = "CHAVE")]
+    pub chave_idempotencia: Option<String>,
     /// Saida em JSON.
     #[arg(long)]
     pub json: bool,

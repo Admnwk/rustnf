@@ -41,6 +41,9 @@ pub enum Erro {
     SemPermissao(String),
     /// Corpo maior que o limite, em bytes (HTTP 413).
     Grande(usize),
+    /// O pedido esbarra em outro com a mesma chave de idempotencia: ela esta em uso por outra chamada, ou ja foi usada
+    /// com outro pedido (saida 2, HTTP 409).
+    Conflito(String),
     /// Falha do proprio programa (saida 1); o detalhe nao sai daqui.
     Interno,
 }
@@ -55,7 +58,8 @@ impl Erro {
             | Self::Entrada(_)
             | Self::NaoAutorizado
             | Self::SemPermissao(_)
-            | Self::Grande(_) => 2,
+            | Self::Grande(_)
+            | Self::Conflito(_) => 2,
             Self::Recusa { .. } => 3,
             Self::Rede(_) | Self::NaoEncontrada(_) => 4,
             Self::Interno => 1,
@@ -74,6 +78,7 @@ impl Erro {
             Self::NaoAutorizado => "nao_autorizado",
             Self::SemPermissao(_) => "sem_permissao",
             Self::Grande(_) => "corpo_grande",
+            Self::Conflito(_) => "conflito",
             Self::Interno => "erro_interno",
         }
     }
@@ -107,7 +112,8 @@ impl Erro {
             | Self::Entrada(m)
             | Self::Rede(m)
             | Self::NaoEncontrada(m)
-            | Self::SemPermissao(m) => m.clone(),
+            | Self::SemPermissao(m)
+            | Self::Conflito(m) => m.clone(),
             Self::Recusa { mensagem, .. } => mensagem.clone(),
             Self::NaoAutorizado => "token ausente ou invalido".into(),
             Self::Grande(limite) => format!("corpo maior que o limite de {limite} bytes"),

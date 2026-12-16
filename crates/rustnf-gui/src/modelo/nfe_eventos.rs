@@ -489,6 +489,8 @@ impl DesfechoNfe {
                 recuperado: r.resultado.recuperado,
                 aviso: if *fora_do_prazo {
                     Some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).".into())
+                } else if r.aviso.is_some() {
+                    Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".into())
                 } else {
                     sem_pasta
                 },
@@ -612,7 +614,28 @@ mod testes {
             guardado: true,
             situacao: None,
             avisos: Vec::new(),
+            aviso: None,
         })
+    }
+
+    /// B1 (erros-basicos 15/12): o evento registrado que a pasta nao gravou vira aviso na tela, nao erro.
+    #[test]
+    fn evento_registrado_que_a_pasta_nao_gravou_avisa_para_nao_pedir_de_novo() {
+        let mut r = evento(DesfechoEvento::Registrado {
+            cstat: "135".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: false,
+        })
+        .unwrap();
+        r.guardado = false;
+        r.aviso = Some("a pasta nao gravou");
+        let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
+        assert!(d.registrado());
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("não peça de novo")),
+            "{d:?}"
+        );
     }
 
     #[test]

@@ -1,5 +1,13 @@
 # Changelog
 
+## Em andamento (varredura erros-basicos 15/12)
+
+* **Chave de idempotência na emissão** (HTTP `Idempotency-Key`, MCP `chave_idempotencia`, `--chave-idempotencia` na
+  linha de comando): o mesmo pedido repetido depois de um 504 ou de uma queda nunca vira segunda nota. A NFS-e sai com o
+  mesmo número de DPS; a NF-e e a NFC-e já na pasta são recusadas com a chave de acesso; a repetição com a primeira no
+  ar e a chave usada com outro pedido recebem 409 (`conflito`, `Erro::Conflito`, novo).
+* **Pedido aguardando:** a falha tardia não desfaz o confirmado; a conclusão tardia vence a interrupção.
+
 ## 0.38.0 - 2026-12-15
 
 * **Mais de um programa na mesma pasta.** A trava da pasta passa a ser a trava do sistema (o processo que morre a solta;

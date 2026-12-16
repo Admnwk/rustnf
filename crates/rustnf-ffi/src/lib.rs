@@ -461,31 +461,39 @@ pub struct NotaPendente {
 #[derive(uniffi::Object)]
 pub struct Motor {
     pasta: PathBuf,
-    /// Um pedido a Receita por vez (emitir, substituir, reenviar, cancelar): o segundo toque que escape da tela recebe
-    /// a recusa em vez de virar uma segunda nota ou um segundo evento.
-    na_receita: std::sync::atomic::AtomicBool,
 }
 
-/// A vez do pedido a Receita; solta ao sair do escopo.
-struct Vez<'a>(&'a std::sync::atomic::AtomicBool);
+/// Um pedido a Receita por vez (emitir, substituir, reenviar, cancelar) POR PASTA, no processo inteiro: o segundo toque
+/// que escape da tela recebe a recusa em vez de virar uma segunda nota ou um segundo evento. Antes a guarda era do
+/// `Motor`, e a Activity recriada (girar a tela) criava outro `Motor` com a guarda livre enquanto o pedido do primeiro
+/// seguia no ar.
+static NA_RECEITA: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-impl Drop for Vez<'_> {
+/// A vez do pedido a Receita nesta pasta; solta ao sair do escopo.
+struct Vez(PathBuf);
+
+impl Drop for Vez {
     fn drop(&mut self) {
-        self.0.store(false, std::sync::atomic::Ordering::SeqCst);
+        NA_RECEITA
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.0);
     }
 }
 
 impl Motor {
-    fn vez(&self) -> Result<Vez<'_>, ErroMotor> {
-        if self
-            .na_receita
-            .swap(true, std::sync::atomic::Ordering::SeqCst)
-        {
+    fn vez(&self) -> Result<Vez, ErroMotor> {
+        let livre = NA_RECEITA
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(self.pasta.clone());
+        if !livre {
             return Err(falha(
                 "ja ha um pedido sendo enviado a Receita: espere o resultado",
             ));
         }
-        Ok(Vez(&self.na_receita))
+        Ok(Vez(self.pasta.clone()))
     }
 
     fn caminho_config(&self) -> PathBuf {
@@ -927,7 +935,6 @@ impl Motor {
     pub fn novo(pasta: String) -> Arc<Self> {
         Arc::new(Self {
             pasta: PathBuf::from(pasta),
-            na_receita: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -2591,5 +2598,21 @@ mod testes {
         );
         drop(vez);
         assert!(m.vez().is_ok());
+    }
+
+    /// A2 (erros-basicos 15/12): a Activity recriada (girar a tela) cria OUTRO `Motor` sobre a mesma pasta enquanto o
+    /// pedido do primeiro segue no ar. A vez e' da pasta, nao do `Motor`: o segundo recusa; outra pasta nao esbarra.
+    #[test]
+    fn a_vez_e_da_pasta_e_vale_para_outro_motor() {
+        let p = Pasta::nova("vez-recriada");
+        let primeiro = Motor::novo(p.texto());
+        let vez = primeiro.vez().unwrap();
+        let recriado = Motor::novo(p.texto());
+        let e = recriado.emitir("x".into(), servico()).unwrap_err();
+        assert!(e.to_string().contains("espere o resultado"), "{e}");
+        let outra = Pasta::nova("vez-outra");
+        assert!(Motor::novo(outra.texto()).vez().is_ok());
+        drop(vez);
+        assert!(recriado.vez().is_ok());
     }
 }
