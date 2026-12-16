@@ -61,6 +61,11 @@ pub struct Pedido {
     pub intervalo_ms: Option<u64>,
 }
 
+/// O XML do evento de cancelamento que a Sefin mostrou e a pasta nao gravou.
+const AVISO_EVENTO_NAO_GRAVOU: &str =
+    "nao foi possivel guardar na pasta o XML do evento de cancelamento; a proxima \
+     atualizacao tenta de novo";
+
 /// Uma nota cuja situacao mudou.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Mudanca {
@@ -70,6 +75,9 @@ pub struct Mudanca {
     pub de: Situacao,
     /// A situacao que a Sefin mostra e que a pasta passou a ter.
     pub para: Situacao,
+    /// O que a mudanca deixou por fazer (o XML do evento de cancelamento que a pasta nao gravou); None = nada.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aviso: Option<String>,
 }
 
 /// Uma nota que nao deu para conferir, ou cuja conferencia contradiz a pasta. O indice dela nao muda.
@@ -257,10 +265,7 @@ async fn conferir(
     };
     if nova == nota.situacao {
         if evento_nao_gravou {
-            return Err(
-                "a situacao confere, mas nao foi possivel guardar na pasta o XML do evento de cancelamento; a proxima atualizacao tenta de novo"
-                    .into(),
-            );
+            return Err(format!("a situacao confere, mas {AVISO_EVENTO_NAO_GRAVOU}"));
         }
         return Ok(None);
     }
@@ -278,6 +283,8 @@ async fn conferir(
         chave: nota.chave.clone(),
         de: nota.situacao,
         para: nova,
+        // antes a mudanca saia sem aviso e so' a PROXIMA atualizacao dizia que o XML faltava
+        aviso: evento_nao_gravou.then(|| AVISO_EVENTO_NAO_GRAVOU.to_string()),
     }))
 }
 

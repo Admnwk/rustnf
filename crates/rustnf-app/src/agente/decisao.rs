@@ -325,6 +325,20 @@ pub async fn confirmar<M: Motor>(
     r
 }
 
+/// O erro de quando nem `falhar` grava: o pedido ficou `executando` sem ter executado, e a pessoa precisa saber. O
+/// `Interno` nao leva texto (`com_mais` o deixaria como esta e o aviso sumia): vira `Conflito`, o estado que a repeticao
+/// do pedido vai encontrar.
+pub(super) fn pedido_preso(e: Erro, id: &str, f: &Erro) -> Erro {
+    let mais = format!(
+        "e o pedido {id} ficou em execucao sem registro da falha ({})",
+        f.mensagem()
+    );
+    match e {
+        Erro::Interno => Erro::Conflito(format!("{}; {mais}", Erro::Interno.mensagem())),
+        outro => outro.com_mais(&mais),
+    }
+}
+
 async fn confirmar_reservado<M: Motor>(
     m: &M,
     z: &Armazem,
@@ -349,10 +363,7 @@ async fn confirmar_reservado<M: Motor>(
                 // grava, a pessoa sabe que o pedido ficou preso (antes o erro de `falhar` sumia calado)
                 return Err(match z.falhar(id, &e.mensagem()) {
                     Ok(_) => e,
-                    Err(f) => e.com_mais(&format!(
-                        "e o pedido {id} ficou em execucao sem registro da falha ({})",
-                        f.mensagem()
-                    )),
+                    Err(f) => pedido_preso(e, id, &f),
                 });
             }
         }

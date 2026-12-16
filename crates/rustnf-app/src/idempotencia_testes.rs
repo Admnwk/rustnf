@@ -239,6 +239,68 @@ async fn nfe_rejeitada_repetida_emite_de_novo() {
     );
 }
 
+/// Revisao cega 16/12: o registro da chave com a chave da nota estragada (nao e' chave de NF-e) era lido como "nada
+/// emitido" e a repeticao emitia outra nota. Agora recusa sem enviar.
+#[tokio::test]
+async fn nfe_chave_anotada_invalida_recusa_sem_emitir() {
+    let c = Cenario::novo(
+        "idem-nfe-estragada",
+        vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))],
+    );
+    drop(chave_nfe(&c, "venda-45").unwrap());
+    let pasta = c.pasta.caminho().join("notas").join("idempotencia");
+    let json = std::fs::read_dir(&pasta)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "json"))
+        .unwrap();
+    let mut r: Registro = serde_json::from_slice(&std::fs::read(&json).unwrap()).unwrap();
+    r.serie = Some("1".into());
+    r.numero = Some(1);
+    r.chave = Some("123".into());
+    std::fs::write(&json, serde_json::to_vec(&r).unwrap()).unwrap();
+    let i = chave_nfe(&c, "venda-45").unwrap();
+    let erro = i
+        .valer_durante(emitir(&c.ctx(), pedido(), true))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&erro, Erro::Conflito(m) if m.contains("danificado")),
+        "{erro:?}"
+    );
+    assert_eq!(c.falso.servicos().len(), 0, "nada foi a SEFAZ");
+    assert!(c.notas.listar().unwrap().is_empty());
+}
+
+/// Revisao cega 16/12: a chave que nao grava o numero tira a pendente da pasta e nada vai a SEFAZ (o retomar nao a
+/// acharia). O ramo em que nem a pendente sai devolve `Conflito` mandando NAO retomar (`emissao.rs`).
+#[tokio::test]
+async fn nfe_chave_que_nao_grava_tira_a_pendente_e_nada_e_enviado() {
+    let c = Cenario::novo(
+        "idem-nfe-nao-grava",
+        vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))],
+    );
+    let i = chave_nfe(&c, "venda-46").unwrap();
+    let pasta = c.pasta.caminho().join("notas").join("idempotencia");
+    let json = std::fs::read_dir(&pasta)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .find(|p| p.extension().is_some_and(|x| x == "json"))
+        .unwrap();
+    // o registro vira pasta: a gravacao atomica do numero falha
+    std::fs::remove_file(&json).unwrap();
+    std::fs::create_dir(&json).unwrap();
+    let erro = i
+        .valer_durante(emitir(&c.ctx(), pedido(), true))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&erro, Erro::Entrada(m) if m.contains("nada foi enviado")),
+        "{erro:?}"
+    );
+    assert_eq!(c.falso.servicos().len(), 0, "nada foi a SEFAZ");
+    assert!(c.notas.listar().unwrap().is_empty(), "a pendente saiu");
+}
 /// Sem chave, nada muda: dois pedidos iguais sao duas notas (o comportamento de sempre).
 #[tokio::test]
 async fn nfe_sem_chave_continua_como_antes() {

@@ -544,3 +544,28 @@ async fn o_indice_antigo_le_igual_e_o_vinculo_sobrevive_ao_indice_refeito() {
     );
     assert_eq!(c.notas.registro(&epec).unwrap().substitui, pendente);
 }
+
+/// Revisao cega 16/12: com o indice que nao le, a situacao do EPEC vinha `None`, o vinculo nem era tentado e o aviso
+/// ficava o da pasta, sem o "NAO retome os pendentes" (a pendente retomada seria a segunda nota).
+#[tokio::test]
+async fn epec_com_situacao_desconhecida_tenta_o_vinculo_e_avisa_para_nao_retomar() {
+    let c = Cenario::novo("epec-situacao-desconhecida", vec![]);
+    let (ligada, aviso) = super::eventos::ligar_a_substituida(
+        &c.notas,
+        Some(chave_de("11222333000181", 7)),
+        &chave_de("11222333000181", 8),
+        None,
+        Some(super::eventos::AVISO_EVENTO_SEM_PASTA),
+    );
+    assert!(ligada.is_empty());
+    assert_eq!(aviso, Some(super::eventos::AVISO_EPEC_SEM_VINCULO));
+    // EPEC com outra situacao (nao ficou na pasta como EPEC nem pendente): nada a ligar, o aviso fica
+    let (ligada, aviso) = super::eventos::ligar_a_substituida(
+        &c.notas,
+        Some(chave_de("11222333000181", 7)),
+        &chave_de("11222333000181", 8),
+        Some(Situacao::Autorizada),
+        None,
+    );
+    assert!(ligada.is_empty() && aviso.is_none());
+}

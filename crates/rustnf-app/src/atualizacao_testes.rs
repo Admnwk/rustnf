@@ -115,6 +115,30 @@ async fn o_evento_do_cancelamento_que_nao_grava_vai_para_as_falhas() {
     );
 }
 
+/// Revisao cega 16/12: a nota que MUDA para cancelada e cujo XML do evento nao grava saia como mudanca sem aviso (so' a
+/// proxima atualizacao dizia que faltava o XML).
+#[tokio::test]
+async fn a_mudanca_para_cancelada_sem_o_xml_do_evento_vem_com_aviso() {
+    let (_p, notas) = pasta_com(
+        "atualizacao-muda-sem-evento",
+        &[registro(1, Situacao::Autorizada, "Cancelada agora")],
+    );
+    let nota = notas.caminho_do_xml_guardado(&chave(1)).unwrap();
+    std::fs::create_dir(nota.with_file_name(format!("{}-101101-1.xml", chave(1)))).unwrap();
+    let falso = Falso::novo().com_evento(1, "101101", 1);
+    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    assert_eq!(r.mudaram.len(), 1, "{:?}", r.falhas);
+    assert_eq!(r.mudaram[0].para, Situacao::Cancelada);
+    assert!(
+        r.mudaram[0]
+            .aviso
+            .as_deref()
+            .is_some_and(|a| a.contains("XML do evento")),
+        "{:?}",
+        r.mudaram[0]
+    );
+}
+
 #[tokio::test]
 async fn para_de_consultar_no_primeiro_evento_que_decide() {
     let (_p, notas) = pasta_com(

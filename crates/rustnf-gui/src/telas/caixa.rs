@@ -451,6 +451,21 @@ impl TelaCaixa {
         .detach();
     }
 
+    /// Grava o rascunho AGORA, como a gravacao mais nova (antes do envio, com a identidade da venda): sobe a `versao` (o
+    /// agendamento pendente nao grava) e marca `rascunho_gravado` sob a mesma trava, para a tarefa de segundo plano que
+    /// ainda leva o cupom antigo (sem a venda) ser descartada em vez de sobrescrever o arquivo.
+    pub(super) fn gravar_rascunho_agora(&mut self) -> bool {
+        self.versao += 1;
+        let mut ultima = self
+            .rascunho_gravado
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *ultima = self.versao;
+        self.servicos
+            .gravar_rascunho_caixa(&self.config, &self.cupom)
+            .is_ok()
+    }
+
     /// Grava (ou apaga, se o cupom voltou a ficar vazio) o rascunho, fora da tela.
     fn gravar_rascunho(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
@@ -471,17 +486,21 @@ impl TelaCaixa {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     if versao < *ultima {
-                        return false;
+                        // descartada: nao diz nada sobre o rascunho (o aviso e' da gravacao mais nova)
+                        return None;
                     }
                     *ultima = versao;
-                    if cupom.vazio() {
+                    Some(if cupom.vazio() {
                         servicos.apagar_rascunho_caixa(&config);
                         false
                     } else {
                         servicos.gravar_rascunho_caixa(&config, &cupom).is_err()
-                    }
+                    })
                 })
                 .await;
+            let Some(falhou) = falhou else {
+                return;
+            };
             // o rascunho e' so' a rede de seguranca do cupom aberto: se nao grava, o cupom segue na tela com um aviso
             // (antes ia ao stderr, que a janela nao mostra)
             this.update(cx, |this, cx| {

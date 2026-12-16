@@ -169,9 +169,18 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     notas.guardar_pendente(&registro, &assinada)?;
     // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
     if let Err(e) = idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave)) {
-        // sem a chave gravada a repeticao nao saberia desta nota: ela sai da pasta e nada vai a SEFAZ
-        let _ = notas.descartar_pendente(&registro.chave);
-        return Err(e);
+        // sem a chave gravada a repeticao nao saberia desta nota: ela sai da pasta e nada vai a SEFAZ. Se nem sair ela
+        // consegue, a pessoa precisa saber: a pendente assinada ficou e o retomar a enviaria
+        return Err(match notas.descartar_pendente(&registro.chave) {
+            Ok(()) => e,
+            Err(_) => Erro::Conflito(format!(
+                "{}; e a NF-e {} (chave {}) ficou pendente na pasta sem a chave de idempotencia: nada foi enviado, \
+                 NAO retome os pendentes antes de descarta-la",
+                e.mensagem(),
+                registro.numero,
+                registro.chave
+            )),
+        });
     }
     Ok((p, assinada, registro))
 }
@@ -185,7 +194,16 @@ fn conferir_a_chave_anterior(notas: &NotasNfe) -> Result<(), Erro> {
     };
     let r = match notas.registro(&chave) {
         Ok(r) => r,
-        Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return Ok(()),
+        Err(ErroNotas::NaoEncontrada) => return Ok(()),
+        // a chave anotada nao e' chave de NF-e (registro de idempotencia estragado): nao ha como saber se a chamada
+        // anterior emitiu, e emitir de novo pode fazer a segunda nota
+        Err(ErroNotas::ChaveInvalida) => {
+            return Err(Erro::Conflito(
+                "o registro desta chave de idempotencia esta danificado (a chave da nota anotada nao e' valida): \
+                 confira na pasta de notas se a chamada anterior emitiu antes de pedir com outra chave"
+                    .into(),
+            ))
+        }
         Err(e) => return Err(e.into()),
     };
     let mais = if r.situacao == Situacao::Pendente {

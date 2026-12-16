@@ -500,3 +500,18 @@ fn registrar_desfecho_diz_se_gravou() {
         &l.desfecho(Utc::now(), crate::trilha::Desfecho::Ok, None)
     ));
 }
+
+/// Revisao cega 16/12: o `Interno` de `fixar_numero_da_dps` com `falhar` tambem falhando perdia o aviso de que o pedido
+/// ficou `executando` (o `com_mais` deixa o `Interno` sem texto).
+#[test]
+fn pedido_preso_nao_perde_o_aviso_no_erro_interno() {
+    let f = Erro::Entrada("disco cheio".into());
+    let e = super::decisao::pedido_preso(Erro::Interno, "p1", &f);
+    assert!(matches!(e, Erro::Conflito(_)), "{e:?}");
+    assert!(
+        e.mensagem().contains("p1") && e.mensagem().contains("execucao"),
+        "{e:?}"
+    );
+    let e = super::decisao::pedido_preso(Erro::Rede("caiu".into()), "p2", &f);
+    assert!(matches!(&e, Erro::Rede(m) if m.contains("p2")), "{e:?}");
+}

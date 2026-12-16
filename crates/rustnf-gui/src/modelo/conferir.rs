@@ -102,6 +102,8 @@ pub struct NotaQueMudou {
     pub de: Situacao,
     /// A que a Sefin mostra.
     pub para: Situacao,
+    /// O que a mudanca deixou por fazer (o XML do cancelamento que a pasta nao gravou).
+    pub aviso: Option<String>,
 }
 
 impl NotaQueMudou {
@@ -113,8 +115,12 @@ impl NotaQueMudou {
         } else {
             format!(", {}", self.tomador)
         };
+        let aviso = self
+            .aviso
+            .as_deref()
+            .map_or(String::new(), |a| format!(" (atenção: {a})"));
         format!(
-            "nº {}{quem}: de {} para {}",
+            "nº {}{quem}: de {} para {}{aviso}",
             self.numero,
             rotulo_da_situacao(self.de),
             rotulo_da_situacao(self.para)
@@ -229,6 +235,7 @@ impl ResultadoDoLote {
                         tomador,
                         de: m.de,
                         para: m.para,
+                        aviso: m.aviso.clone(),
                     }
                 })
                 .collect(),
@@ -446,6 +453,7 @@ mod testes {
                 chave: "A".into(),
                 de: Situacao::Autorizada,
                 para: Situacao::Cancelada,
+                aviso: None,
             }],
             iguais: 2,
             falhas: vec![Falha {
