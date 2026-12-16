@@ -26,6 +26,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.39, da 0.38 e da 0.37
 
+* **0.39.1: consertos sobre a 0.39.0.** O `vProd` negativo com muitos dígitos não para mais o programa; no programa para
+  Windows, `.50` é R$ 0,50 e o valor com ponto ambíguo é recusado em vez de multiplicado; a repetição com a mesma chave
+  de idempotência não emite segunda nota com o registro danificado nem toma o número de outra NFS-e; avisos que sumiam
+  (cancelamento fora do prazo com a pasta não atualizada, EPEC sem vínculo, pedido preso, XML do cancelamento não
+  gravado) passam a aparecer. Detalhes no CHANGELOG.
 * **0.39.0: o pedido repetido não vira segunda nota, e a nota errada para antes da SEFAZ.** A emissão aceita uma chave
   de idempotência (cabeçalho `Idempotency-Key` no servidor, `chave_idempotencia` no MCP, `--chave-idempotencia` na linha
   de comando): o mesmo pedido repetido depois de um 504 ou de uma queda devolve a nota já emitida, e a chave usada com

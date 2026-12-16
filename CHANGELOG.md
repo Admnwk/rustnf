@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.39.1 - 2026-12-16
+
+Consertos sobre a 0.39.0 (#63), cada um com teste.
+
+* **Montagem da NF-e:** `vProd` negativo com muitos dígitos parava o programa (também na versão de entrega); agora é
+  recusado pelo campo.
+* **Dinheiro digitado ou colado (programa para Windows):** `.50` é R$ 0,50 (antes virava 50); texto só com ponto e
+  agrupamento irregular (`12.3456`, `10.50.00`) é recusado na conversão (antes multiplicava o valor).
+* **Chave de idempotência:** na NF-e, o registro da chave com a chave da nota danificada recusa em vez de emitir outra, e
+  a pendente que não sai da pasta depois da falha da chave avisa para NÃO retomar; na NFS-e, a rejeitada tira o número da
+  chave e a repetição não toma o número que outra nota usou no meio.
+* **EPEC substituindo a nota sem resposta:** com a situação desconhecida na pasta, o vínculo é tentado e, se não grava,
+  o aviso é o de NÃO retomar a pendente.
+* **Eventos:** o evento achado na consulta sem `detEvento` legível fica sem resposta, nunca "registrado, recuperado".
+* **Avisos que sumiam:** cancelamento fora do prazo com a pasta não atualizada mostra os dois avisos; o pedido do agente
+  preso em execução no erro interno vem na mensagem; a atualização que muda a nota para cancelada sem gravar o XML do
+  evento traz o aviso na própria mudança (`Mudanca.aviso`, novo).
+* **Caixa e configuração:** o rascunho gravado antes do envio entra na ordem das gravações (a antiga não apaga a
+  identidade da venda); a gravação descartada não apaga o aviso da mais nova; a identidade da venda ganha um contador;
+  a configuração confere e grava sob a mesma trava.
+* **NFS-e:** data com texto depois do dia que não é hora (`2026-12-15 lixo`, `2026-12-15T25:00`) é recusada.
+
 ## 0.39.0 - 2026-12-15
 
 * **Chave de idempotência na emissão** (HTTP `Idempotency-Key`, MCP `chave_idempotencia`, `--chave-idempotencia` na
