@@ -24,8 +24,16 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.38, da 0.37 e da 0.36
+## Novidades da 0.39, da 0.38 e da 0.37
 
+* **0.39.0: o pedido repetido não vira segunda nota, e a nota errada para antes da SEFAZ.** A emissão aceita uma chave
+  de idempotência (cabeçalho `Idempotency-Key` no servidor, `chave_idempotencia` no MCP, `--chave-idempotencia` na linha
+  de comando): o mesmo pedido repetido depois de um 504 ou de uma queda devolve a nota já emitida, e a chave usada com
+  outro pedido recebe 409 (`conflito`). A montagem da NF-e passa a recusar o que a SEFAZ rejeitaria (`vProd` fora de
+  valor unitário x quantidade, data de saída antes da emissão, `pICMSInter` com mais de 2 casas, base do IBS/CBS
+  ausente) e a NFS-e recusa valor com a terceira casa diferente de zero: quem mandava esses pedidos passa a receber a
+  recusa. O limite do dia conta a nota no dia de Brasília; o programa para Windows não grava a configuração por cima
+  da mudança de outro programa. Detalhes no CHANGELOG.
 * **0.38.0: mais de um programa na mesma pasta, entrada conferida e erros que não ficam calados.** A linha de comando,
   o servidor, o programa para Windows e o app podem usar a mesma pasta de notas ao mesmo tempo sem repetir número de
   DPS nem andar o cursor dos documentos recebidos para trás; o tempo limite do servidor não corta mais uma emissão
@@ -39,15 +47,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   estorno e sem ICMS (1317) e o estorno sem a data da perda (1318). Quem emite essa nota a partir de 26/04/2027 precisa
   mandar a data em todo item com estorno. Só no pacote de esquemas PL_010i. A linha de comando, a API, o MCP e os
   programas não mudam no uso.
-* **0.36.0: vários documentos referenciados no item da NF-e e o indicador de perda.** O item aceita até 99
-  documentos referenciados (`dfe_refs` no pedido), cada um com o `indRefPerda`: na nota de débito por perda em estoque,
-  diz se o documento estorna o IBS e a CBS (1), o ICMS (2) ou os dois (3). O `dfe_ref` de antes continua valendo para um
-  documento. O `conferir` passa a cobrar as regras novas da nota de perda (1326 a 1328 e 1331 a 1337), cada uma na data da
-  NT 2025.002 v1.60, e conta cada documento nas regras de antes. Correção: a nota de débito 09 sem documento
-  referenciado no item passa a constar do `conferir` (1038). Só no pacote de esquemas PL_010i. A linha de comando, a
-  API, o MCP e os programas não mudam no uso.
 
-Das versões de dezembro: a CBS de 2027 embutida e a NF-e do bem de capital usado (0.35.0), os eventos do 2o lote da NT 2026.011 na biblioteca (0.34.0), a compra governamental de 2027 e 2028 pelo ente comprador (0.33.0), os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: vários documentos referenciados no item da NF-e e o indicador de perda (0.36.0), a CBS de 2027 embutida e a NF-e do bem de capital usado (0.35.0), os eventos do 2o lote da NT 2026.011 na biblioteca (0.34.0), a compra governamental de 2027 e 2028 pelo ente comprador (0.33.0), os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
