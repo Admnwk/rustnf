@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.40.0 - 2026-12-16
+
+* **NFC-e autorizada com alerta (cStat 120) é autorizada.** A NT 2026.002 v1.11 criou o cStat 120, "Autorizado o uso
+  da NF-e, com alerta" (de início só na NFC-e, também quando a nota sai fora do prazo). Ele caía como rejeição: a NFC-e
+  valia na SEFAZ, mas ficava sem `nfeProc`, e o reenvio voltava 204/539. Agora é autorização no envio e na consulta pela
+  chave, como o 100 e o 150. Os alertas do protocolo (`cMsg`/`xMsg`, até 5) vão na frase ("Alerta da SEFAZ (a nota vale;
+  confira o que ela aponta): ..."), em `Resultado::alertas` e no JSON da linha de comando, do HTTP e do MCP (`alertas`,
+  com `codigo` e `mensagem`). Biblioteca: `nfe::sefaz::resposta::Alerta`, `ProtNfe::alertas` e `Resultado::alertas`
+  (novos); `cstat::AUTORIZADA` passa a ter 3 códigos (#69).
+* **NFS-e: data de emissão e competência no fuso do emitente.** Sem `dhEmi` no pedido, a data de emissão e a competência
+  padrão saíam sempre em -03:00. Agora saem no fuso do município emissor: AC -05:00; AM, RR, RO, MT e MS -04:00; o oeste
+  do Amazonas no horário do Acre (-05:00, os 11 municípios que o TRE-AM lista e a base de fusos da IANA segue); Fernando
+  de Noronha -02:00; o resto do país -03:00. O instante é o mesmo; muda o dia perto da meia-noite: antes, uma nota de Rio
+  Branco às 23h30 de 31/12 saía com competência do ano seguinte (#68).
+* **NFS-e: o `dhEvento` recua a folga do relógio.** O cancelamento e os outros eventos usam a mesma folga do `dhEmi`
+  (`[sefin].folga_relogio_s`, padrão 60 s): a Sefin recusa evento com data posterior ao recebimento (E1843), e um
+  relógio adiantado de poucos segundos bastava para a recusa (#68).
+* **NF-e: ano padrão da inutilização no fuso da UF**, que nunca passa do ano atual (rejeição 453) (#68).
+* **Android: salvar e apagar clientes e serviços um por vez.** Salvamentos simultâneos do mesmo documento criavam
+  cadastros repetidos (#68).
+* Biblioteca: `nfse::base::fuso_da_uf`, `fuso_da_sigla`, `fuso_do_municipio`, `agora_com_folga_no_municipio` e o
+  campo `ClienteNfse::folga_relogio_s` (novos); `rustnf_app::certificado::{cliente, emissor, emissor_do_certificado}`
+  recebem `folga_relogio_s` (#68).
+
 ## 0.39.2 - 2026-12-16
 
 * **NFS-e: a nota emitida volta a ser recuperada quando a resposta se perde.** A consulta da DPS (`GET /dps/{id}`) ia
