@@ -26,6 +26,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.40, da 0.39 e da 0.38
 
+* **0.40.1: emissões simultâneas sem "pasta bloqueada" à toa.** Vários pedidos ao mesmo tempo no mesmo programa (o
+  servidor HTTP, por exemplo) passam a esperar a trava da pasta de notas por ordem de chegada; antes, quem esperava
+  podia perder a vez até esgotar os 5 s e receber `Bloqueada` com a pasta livre. Detalhes no CHANGELOG.
 * **0.40.0: NFC-e autorizada com alerta e datas no fuso do emitente.** A NFC-e com cStat 120 ("Autorizado o uso da
   NF-e, com alerta", NT 2026.002) passa a ser autorizada, com o `nfeProc` guardado e os alertas da SEFAZ na frase e no
   JSON (`alertas`); antes caía como rejeição. Na NFS-e, a data de emissão e a competência padrão saem no fuso do

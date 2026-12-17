@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.40.1 - 2026-12-17
+
+* **Emissões simultâneas no mesmo programa não caem mais em "pasta bloqueada" com a pasta livre.** A trava da pasta de
+  notas era tentada a cada 50 ms, por até 5 s: com vários pedidos ao mesmo tempo no mesmo processo (o servidor HTTP,
+  por exemplo), quem esperava perdia a vez para quem chegava depois e podia esgotar o prazo com a pasta sendo solta a
+  todo instante (`Bloqueada`). Agora os pedidos do mesmo processo esperam numa fila, por ordem de chegada, e só o
+  primeiro disputa a trava do sistema com outros programas; o prazo de 5 s segue, contado da entrada na fila. Medido em
+  8 emissões simultâneas reservando e confirmando o número da DPS: pior espera de 4,4 s para 0,37 s, sem nenhum
+  `Bloqueada`. Sem mudança de API (#71).
+
 ## 0.40.0 - 2026-12-16
 
 * **NFC-e autorizada com alerta (cStat 120) é autorizada.** A NT 2026.002 v1.11 criou o cStat 120, "Autorizado o uso
