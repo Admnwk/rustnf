@@ -26,6 +26,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.40, da 0.39 e da 0.38
 
+* **0.40.3: número da DPS reservado na janela e assinatura mais estrita.** O número da DPS em envio pela janela fica
+  reservado até o fim, e outra emissão na mesma pasta pega o seguinte; a conferência da assinatura recusa um elemento
+  falso de mesmo nome posto antes do assinado; o .pfx abre com o titular da chave. Detalhes no CHANGELOG.
 * **0.40.2: município de UF inexistente recusado na hora.** A DPS com código do IBGE de UF que não existe (ex.
   `9900000`) é recusada na montagem, em `infDPS/cLocEmi`, em vez de ir à Sefin e voltar recusada. Detalhes no CHANGELOG.
 * **0.40.1: emissões simultâneas sem "pasta bloqueada" à toa.** Vários pedidos ao mesmo tempo no mesmo programa (o
