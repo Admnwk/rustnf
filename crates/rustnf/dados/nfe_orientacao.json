@@ -80,6 +80,12 @@
    "passo": "concluido",
    "regra": "MOC 7.00, Anexo I, tabela 4.4.1"
   },
+  "120": {
+   "o_que_houve": "A nota foi autorizada com alerta: vale como documento fiscal, mas a SEFAZ aponta uma inconsistência a verificar.",
+   "o_que_fazer": "A nota vale e não se reenvia: guarde o XML com o protocolo (nfeProc), entregue o DANFE e confira o que o alerta aponta para as próximas notas.",
+   "passo": "concluido",
+   "regra": "NT 2026.002 v1.11, itens 2.1 a 2.3"
+  },
   "124": {
    "o_que_houve": "O EPEC foi autorizado no Ambiente Nacional: a nota em contingência pode circular com o DANFE.",
    "o_que_fazer": "Transmita a MESMA nota a SEFAZ da UF assim que o serviço voltar (no rustnf: pendentes --retomar).",

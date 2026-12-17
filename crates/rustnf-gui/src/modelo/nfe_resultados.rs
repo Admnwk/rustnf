@@ -393,6 +393,7 @@ mod testes {
             recuperada: false,
             frase: String::new(),
             detalhe: String::new(),
+            alertas: Vec::new(),
         };
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,

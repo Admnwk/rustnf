@@ -110,6 +110,9 @@ pub struct Resultado {
     pub frase: String,
     /// So' para o registro (HTTP, tempo esgotado, o que a consulta respondeu...).
     pub detalhe: String,
+    /// Os alertas do protocolo da nota autorizada (cStat 120, NT 2026.002 v1.11): a nota vale e nao se reenvia; o
+    /// alerta aponta o que conferir. Tambem vao na `frase`.
+    pub alertas: Vec<super::resposta::Alerta>,
 }
 
 impl Resultado {
@@ -128,7 +131,30 @@ impl Resultado {
             recuperada: false,
             frase,
             detalhe: String::new(),
+            alertas: Vec::new(),
         }
+    }
+
+    /// Junta os alertas do protocolo da nota autorizada (e os poe na frase). Fora da autorizada nao muda nada.
+    pub(crate) fn com_alertas(mut self, alertas: &[super::resposta::Alerta]) -> Self {
+        if self.autorizada() && !alertas.is_empty() {
+            let lista: Vec<String> = alertas
+                .iter()
+                .map(|a| {
+                    if a.codigo.is_empty() {
+                        a.mensagem.clone()
+                    } else {
+                        format!("{} - {}", a.codigo, a.mensagem)
+                    }
+                })
+                .collect();
+            self.frase.push_str(&format!(
+                " Alerta da SEFAZ (a nota vale; confira o que ela aponta): {}.",
+                lista.join("; ")
+            ));
+            self.alertas = alertas.to_vec();
+        }
+        self
     }
 
     /// A nota esta autorizada.

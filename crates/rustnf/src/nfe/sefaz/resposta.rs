@@ -357,6 +357,41 @@ pub struct ProtNfe {
     pub data: String,
     /// O `protNFe` como a SEFAZ o mandou: e' o que vai dentro do `nfeProc`.
     pub cru: String,
+    /// Os alertas do protocolo (`cMsg`/`xMsg`, ate' 5): a nota foi autorizada (cStat 120), mas a SEFAZ aponta uma
+    /// inconsistencia a verificar (NT 2026.002 v1.11, itens 2.1 a 2.3).
+    pub alertas: Vec<Alerta>,
+}
+
+/// Um alerta do protocolo de autorizacao (grupo PR13 do `protNFe`).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Alerta {
+    /// `cMsg`: o codigo da regra (pode faltar).
+    pub codigo: String,
+    /// `xMsg`: o texto da SEFAZ.
+    pub mensagem: String,
+}
+
+/// Os pares `cMsg`/`xMsg` do `infProt`, na ordem (o `cMsg` e' opcional e vem antes do seu `xMsg`).
+fn alertas(inf: No<'_, '_>) -> Vec<Alerta> {
+    let mut out = Vec::new();
+    let mut codigo: Option<String> = None;
+    for c in inf
+        .children()
+        .filter(|c| c.is_element() && c.tag_name().namespace() == Some(NS))
+    {
+        // CALADO-OK: elemento vazio (<xMsg/>) e' texto vazio, nao erro; a frase mostra o alerta como veio
+        let texto = c.text().unwrap_or("").trim().to_string();
+        match c.tag_name().name() {
+            "cMsg" => codigo = Some(texto),
+            "xMsg" => out.push(Alerta {
+                // CALADO-OK: o cMsg e' opcional (PR14, 0-1): sem ele o alerta sai so' com o texto
+                codigo: codigo.take().unwrap_or_default(),
+                mensagem: texto,
+            }),
+            _ => {}
+        }
+    }
+    out
 }
 
 fn protocolo(no: No<'_, '_>, texto: &str) -> Result<ProtNfe, ErroResposta> {
@@ -377,6 +412,7 @@ fn protocolo(no: No<'_, '_>, texto: &str) -> Result<ProtNfe, ErroResposta> {
         motivo: texto_filho(inf, "xMotivo"),
         data: texto_filho(inf, "dhRecbto"),
         cru: recortar(no, texto)?,
+        alertas: alertas(inf),
     })
 }
 

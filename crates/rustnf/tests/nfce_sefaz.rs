@@ -234,3 +234,73 @@ async fn a_nfce_off_line_transmitida_diz_o_passo_seguinte() {
         }
     );
 }
+
+/// O protocolo de autorizacao com alerta (cStat 120, NT 2026.002 v1.11): um alerta com `cMsg` e outro so' com `xMsg`.
+fn prot_com_alerta(chave: &str) -> String {
+    nfe_sefaz_comum::prot(chave, "120", "Autorizado o uso da NF-e, com alerta", NPROT).replace(
+        "</infProt>",
+        "<cMsg>1001</cMsg><xMsg>Conferir o NCM do item 1</xMsg><xMsg>Mensagem sem codigo</xMsg></infProt>",
+    )
+}
+
+/// NT 2026.002 v1.11, item 2.1: o 120 e' AUTORIZACAO (a nota vale e nao se reenvia). Antes caia em rejeitada: a NFC-e
+/// valida ficava sem nfeProc e o reenvio voltava 204/539.
+#[tokio::test]
+async fn nfce_autorizada_com_alerta_120_e_autorizada_e_mostra_o_alerta() {
+    let (xml, chave) = nfce(json!({}));
+    let f = Falso::novo(vec![(
+        AUT,
+        ok(AUT, &ret_envi_sinc(&prot_com_alerta(&chave))),
+    )]);
+    let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 6), f);
+    let r = c.autorizar(&xml).await.unwrap();
+    assert!(r.autorizada(), "{r:?}");
+    let Desfecho::Autorizada {
+        cstat,
+        nfe_proc: Some(proc_),
+        ..
+    } = &r.desfecho
+    else {
+        panic!("{r:?}");
+    };
+    assert_eq!(cstat, "120");
+    assert!(proc_.contains("<xMsg>Conferir o NCM do item 1</xMsg>"));
+    assert_eq!(r.alertas.len(), 2);
+    assert_eq!(
+        (r.alertas[0].codigo.as_str(), r.alertas[0].mensagem.as_str()),
+        ("1001", "Conferir o NCM do item 1")
+    );
+    assert_eq!(r.alertas[1].codigo, "");
+    assert!(
+        r.frase
+            .starts_with(&format!("NFC-e autorizada: protocolo {NPROT}."))
+            && r.frase
+                .contains("1001 - Conferir o NCM do item 1; Mensagem sem codigo"),
+        "{}",
+        r.frase
+    );
+    assert_eq!(passo_offline(&r), PassoOffline::Concluida);
+}
+
+/// A consulta pela chave tambem reconhece o 120 (a recuperacao da resposta perdida e do 204 passa por ela).
+#[tokio::test]
+async fn consulta_com_120_e_autorizada() {
+    let (xml, chave) = nfce(json!({}));
+    let f = Falso::novo(vec![(
+        CON,
+        ok(
+            CON,
+            &ret_sit(
+                &chave,
+                "120",
+                "Autorizado o uso da NF-e, com alerta",
+                &prot_com_alerta(&chave),
+            ),
+        ),
+    )]);
+    let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 6), f);
+    let r = c.consultar(&chave, Some(&xml)).await.unwrap();
+    assert!(r.autorizada(), "{r:?}");
+    assert!(r.nfe_proc().is_some());
+    assert_eq!(r.alertas.len(), 2);
+}
