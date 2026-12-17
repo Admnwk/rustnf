@@ -40,6 +40,12 @@ pub fn id_dps(cmun: &str, inscricao: &str, serie: &str, numero: &str) -> R<Strin
     let s = serie.trim();
     let n = numero.trim();
     confere("TSCodMunIBGE", cmun, "infDPS/cLocEmi", "")?;
+    if !super::base::uf_do_municipio_existe(cmun) {
+        return Err(ErroNfse::novo(
+            "infDPS/cLocEmi",
+            "Codigo de municipio do IBGE com UF inexistente (os 2 primeiros digitos sao a UF: 11 a 53).",
+        ));
+    }
     confere(
         "TSSerieDPS",
         s,

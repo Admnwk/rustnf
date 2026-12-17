@@ -50,6 +50,34 @@
    "erro": "infDPS/cLocEmi"
   },
   {
+   "cmun": "9900000",
+   "inscricao": "11222333000181",
+   "serie": 1,
+   "numero": 1,
+   "erro": "infDPS/cLocEmi"
+  },
+  {
+   "cmun": "2000000",
+   "inscricao": "11222333000181",
+   "serie": 1,
+   "numero": 1,
+   "erro": "infDPS/cLocEmi"
+  },
+  {
+   "cmun": "1100015",
+   "inscricao": "11222333000181",
+   "serie": 1,
+   "numero": 1,
+   "ok": "DPS110001521122233300018100001000000000000001"
+  },
+  {
+   "cmun": "5300108",
+   "inscricao": "11222333000181",
+   "serie": 1,
+   "numero": 1,
+   "ok": "DPS530010821122233300018100001000000000000001"
+  },
+  {
    "cmun": "3550308",
    "inscricao": "123",
    "serie": 1,
