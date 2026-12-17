@@ -117,3 +117,77 @@ fn agora_com_folga_fica_no_passado_e_no_formato_do_leiaute() {
 fn montar(d: &Dps) -> Result<String, rustnf::nfse::ErroNfse> {
     montar_no_dia(d, chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap())
 }
+
+/// O fuso do emitente pela UF do municipio: Rio Branco (AC) -05:00, Manaus (AM) e Cuiaba (MT) -04:00, Sao Paulo
+/// -03:00; codigo invalido = Brasilia. O instante nao muda, so' o dia perto da meia-noite.
+#[test]
+fn fuso_do_municipio_pela_uf() {
+    use rustnf::nfse::base::{fuso_da_sigla, fuso_do_municipio};
+    let h = |f: chrono::FixedOffset| f.local_minus_utc() / 3600;
+    assert_eq!(h(fuso_do_municipio("1200401")), -5);
+    assert_eq!(h(fuso_do_municipio("1302603")), -4);
+    assert_eq!(h(fuso_do_municipio("5103403")), -4);
+    assert_eq!(h(fuso_do_municipio("1100205")), -4);
+    assert_eq!(h(fuso_do_municipio("1400100")), -4);
+    assert_eq!(h(fuso_do_municipio("5002704")), -4);
+    assert_eq!(h(fuso_do_municipio("3550308")), -3);
+    assert_eq!(h(fuso_do_municipio("1501402")), -3);
+    assert_eq!(h(fuso_do_municipio("")), -3);
+    assert_eq!(h(fuso_do_municipio("xx")), -3);
+    // excecoes dentro da UF: oeste do AM com o Acre (Tabatinga, Eirunepe, Amatura), Boca do Acre com Manaus, e
+    // Fernando de Noronha (PE) em -02:00, com o resto de PE em -03:00 (Recife)
+    assert_eq!(h(fuso_do_municipio("1304062")), -5);
+    assert_eq!(h(fuso_do_municipio("1301407")), -5);
+    assert_eq!(h(fuso_do_municipio(" 1300060 ")), -5);
+    assert_eq!(h(fuso_do_municipio("1300706")), -4);
+    assert_eq!(h(fuso_do_municipio("2605459")), -2);
+    assert_eq!(h(fuso_do_municipio("2611606")), -3);
+    let noronha = rustnf::nfse::base::agora_com_folga_no_municipio(0, "2605459");
+    assert!(noronha.ends_with("-02:00"), "{noronha}");
+    for (uf, esperado) in [
+        ("AC", -5),
+        ("AM", -4),
+        ("RR", -4),
+        ("RO", -4),
+        ("MT", -4),
+        ("MS", -4),
+        ("SP", -3),
+        ("PA", -3),
+        ("", -3),
+    ] {
+        assert_eq!(h(fuso_da_sigla(uf)), esperado, "{uf}");
+    }
+    // a sigla em minusculo ou com espaco e' a mesma UF (antes caia em Brasilia)
+    assert_eq!(h(fuso_da_sigla("ac")), -5);
+    assert_eq!(h(fuso_da_sigla(" am ")), -4);
+}
+
+/// Sem `emissao`, o `dhEmi` e a competencia padrao saem no fuso do municipio emissor: em Rio Branco o `dhEmi` vai com
+/// -05:00 e a competencia e' o dia dele (antes, -03:00: 23h30 de 31/12 em Rio Branco saia competencia do ano seguinte).
+#[test]
+fn sem_emissao_o_dhemi_e_a_competencia_sao_do_fuso_do_emitente() {
+    let mut d: Dps =
+        serde_json::from_value(ler("nfse_nacional.json")["dps"][0]["entrada"].clone()).unwrap();
+    d.cmun_emissor = rustnf::nfse::base::Valor("1200401".into());
+    d.emissao = None;
+    d.competencia = None;
+    let xml = montar(&d).unwrap_or_else(|e| panic!("{e}"));
+    let dh = xml
+        .split("<dhEmi>")
+        .nth(1)
+        .unwrap()
+        .split('<')
+        .next()
+        .unwrap();
+    assert!(dh.ends_with("-05:00"), "{dh}");
+    let comp = xml
+        .split("<dCompet>")
+        .nth(1)
+        .unwrap()
+        .split('<')
+        .next()
+        .unwrap();
+    assert_eq!(comp, &dh[..10]);
+    let folga = rustnf::nfse::base::agora_com_folga_no_municipio(60, "1200401");
+    assert!(folga.ends_with("-05:00"), "{folga}");
+}

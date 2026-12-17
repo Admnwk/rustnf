@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, Offset, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime};
 
 // ------------------------------------------------------------------------------------------------------- erro
 
@@ -532,14 +532,7 @@ pub(crate) fn uf_sigla(c: u32) -> Option<&'static str> {
 
 /// Fuso da UF (horario de Brasilia, ou 1 a 2 horas a menos no Norte e no Centro-Oeste; sem horario de verao).
 pub(crate) fn fuso_uf(uf: &str) -> FixedOffset {
-    let h = if uf == "AC" {
-        5
-    } else if ["AM", "RR", "RO", "MT", "MS"].contains(&uf) {
-        4
-    } else {
-        3
-    };
-    FixedOffset::west_opt(h * 3600).unwrap_or_else(|| Utc.fix())
+    crate::nfse::base::fuso_da_sigla(uf)
 }
 
 pub(crate) fn na_uf(quando: &DateTime<FixedOffset>, uf: &str) -> DateTime<FixedOffset> {

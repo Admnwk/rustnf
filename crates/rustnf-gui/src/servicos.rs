@@ -225,6 +225,8 @@ pub struct Preparo {
     /// O `[notas].pasta`: em producao, a consulta e os eventos de cada nota dela vao pelo leiaute em que ela foi
     /// emitida. Vazio = tudo pelo `leiaute`.
     pub pasta_notas: PathBuf,
+    /// O `[sefin].folga_relogio_s`: o `dhEvento` dos eventos recua essa folga, como o `dhEmi`.
+    pub folga_relogio_s: u32,
 }
 
 /// Futuro do teste de conexao.
@@ -275,6 +277,7 @@ impl Conexao for ConexaoReal {
                 preparo.algoritmo,
                 preparo.tempo_limite,
                 &preparo.leiaute,
+                preparo.folga_relogio_s,
             ) {
                 Ok(cliente) => cliente.testar().await,
                 Err(e) => (false, frase(&e.to_string())),
@@ -299,6 +302,7 @@ impl Preparo {
             tempo_limite,
             leiaute: rustnf::nfse::dps::LEIAUTE_AUTO.into(),
             pasta_notas: PathBuf::new(),
+            folga_relogio_s: 60,
         }
     }
 
@@ -684,6 +688,7 @@ impl Servicos {
         );
         p.leiaute = config.sefin.leiaute.clone();
         p.pasta_notas = PathBuf::from(&config.notas.pasta);
+        p.folga_relogio_s = config.sefin.folga_relogio_s;
         Ok(p)
     }
 }

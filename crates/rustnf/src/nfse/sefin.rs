@@ -238,8 +238,8 @@ pub struct ClienteNfse<T: Transporte> {
     /// Base do Ambiente de Dados Nacional (distribuicao de DF-e ao contribuinte, `nfse::adn`), escolhida pelo ambiente.
     /// `com_adn` a sobrepoe (simulador local).
     pub adn: String,
-    /// O relogio das esperas da distribuicao (uma hora depois do "nenhum documento"). Padrao: o do sistema; o teste
-    /// troca por um instante fixo.
+    /// O relogio das esperas da distribuicao (uma hora depois do "nenhum documento") e do `dhEvento` de
+    /// [`ClienteNfse::registrar`]. Padrao: o do sistema; o teste troca por um instante fixo.
     pub relogio: fn() -> DateTime<Utc>,
     /// Algoritmo da assinatura da DPS e dos eventos. Padrao: SHA-256; troque o campo para usar SHA-1.
     pub algoritmo: Algoritmo,
@@ -247,6 +247,10 @@ pub struct ClienteNfse<T: Transporte> {
     /// Leiaute dos documentos deste cliente em producao: `auto` (o padrao) = 1.01, nos endpoints em uso; `nt009` =
     /// 1.02, na Sefin [`SEFIN_PRODUCAO_102`]. Troque por [`ClienteNfse::no_leiaute`]. Na Producao Restrita nao muda nada.
     pub leiaute: String,
+    /// Segundos que o `dhEvento` dos eventos pedidos por [`ClienteNfse::registrar`] recua do relogio local (padrao 60,
+    /// o mesmo do `dhEmi`): a Sefin recusa o evento com data POSTERIOR ao recebimento (Anexo II v1.02, E1843), e um
+    /// relogio adiantado de poucos segundos basta para isso.
+    pub folga_relogio_s: u32,
     /// `true` quando a base da Sefin veio de fora (simulador): `no_leiaute` nao a troca.
     sefin_proprio: bool,
     transporte: T,
@@ -293,6 +297,7 @@ impl<T: Transporte> ClienteNfse<T> {
             algoritmo: Algoritmo::default(),
             ver_aplic: "rustnf".into(),
             leiaute: LEIAUTE_AUTO.into(),
+            folga_relogio_s: 60,
             sefin_proprio: sefin.is_some(),
             transporte,
         })
@@ -927,6 +932,12 @@ impl<T: Transporte> ClienteNfse<T> {
         motivo: &str,
         justificativa: &str,
     ) -> Resultado {
+        // E1843: o dhEvento nao pode passar do recebimento na Sefin; recua a folga, como o dhEmi
+        let dh_evento = super::base::folga_de(
+            (self.relogio)(),
+            self.folga_relogio_s,
+            super::base::brasilia(),
+        );
         match eventos::montar(&eventos::DadosEvento {
             tipo,
             chave,
@@ -936,7 +947,7 @@ impl<T: Transporte> ClienteNfse<T> {
             ambiente: self.ambiente,
             ver_aplic: &self.ver_aplic,
             leiaute: &self.leiaute,
-            ..Default::default()
+            dh_evento: Some(&dh_evento),
         }) {
             Ok(p) => self.registrar_evento(&p).await,
             Err(e) => {

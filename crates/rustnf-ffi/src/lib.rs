@@ -235,6 +235,16 @@ fn mensais_vez() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// Uma alteracao dos clientes e servicos salvos por vez neste processo: o salvar le a lista, escolhe criar ou trocar
+/// e grava; duas telas ao mesmo tempo liam a lista sem o tomador e criavam dois com o mesmo documento.
+static CADASTROS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn cadastros_vez() -> std::sync::MutexGuard<'static, ()> {
+    CADASTROS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
     use rustnf_app::mei::{faixa, teto, Faixa};
     let t = teto(ano);
@@ -586,6 +596,7 @@ impl Motor {
             config.sefin.algoritmo(),
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
+            config.sefin.folga_relogio_s,
             Some(&self.pasta_notas(config)),
         )
         .map_err(falha)
@@ -1069,6 +1080,7 @@ impl Motor {
             config.sefin.algoritmo(),
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
+            config.sefin.folga_relogio_s,
         )
         .map_err(falha)?;
         let (ok, frase) = Self::runtime()?.block_on(cliente.testar());
@@ -1273,6 +1285,7 @@ impl Motor {
         documento: String,
         nome: String,
     ) -> Result<ClienteSalvo, ErroMotor> {
+        let _vez = cadastros_vez();
         let clientes = self.cadastros()?.clientes();
         let documento: String = documento
             .chars()
@@ -1308,6 +1321,7 @@ impl Motor {
 
     /// Apaga o cliente salvo de apelido exato.
     pub fn apagar_cliente(&self, apelido: String) -> Result<(), ErroMotor> {
+        let _vez = cadastros_vez();
         self.cadastros()?
             .clientes()
             .apagar(&apelido)
@@ -1329,6 +1343,7 @@ impl Motor {
         descricao: String,
         valor: String,
     ) -> Result<ServicoSalvo, ErroMotor> {
+        let _vez = cadastros_vez();
         let servicos = self.cadastros()?.servicos();
         let ctribnac: String = codigo_servico
             .chars()
@@ -1367,6 +1382,7 @@ impl Motor {
 
     /// Apaga o servico salvo de chave exata.
     pub fn apagar_servico(&self, codigo: String) -> Result<(), ErroMotor> {
+        let _vez = cadastros_vez();
         self.cadastros()?
             .servicos()
             .apagar(&codigo)
@@ -1437,6 +1453,8 @@ impl Motor {
 
     /// Apaga a nota mensal de apelido exato.
     pub fn apagar_mensal(&self, apelido: String) -> Result<(), ErroMotor> {
+        // no meio de um renomear (`salvar_mensal`) o apagar levava a nota nova ou a antiga
+        let _vez = mensais_vez();
         self.cadastros()?
             .mensais()
             .apagar(&apelido)
@@ -1961,6 +1979,34 @@ mod testes {
             .is_err());
         motor.apagar_cliente("Maria Silva".into()).unwrap();
         assert_eq!(motor.clientes(String::new()).unwrap().len(), 1);
+    }
+
+    /// Duas telas salvando o mesmo tomador novo ao mesmo tempo: ler-conferir-gravar de uma vez so'. Sem a trava, as
+    /// duas liam a lista sem ele, as duas pediam "criar" e a segunda voltava "ja existe" em vez de trocar.
+    #[test]
+    fn cliente_e_servico_salvos_ao_mesmo_tempo_nao_falham() {
+        let pasta = Pasta::nova("clientes-juntos");
+        let motor = Motor::novo(pasta.texto());
+        let resultados: Vec<bool> = std::thread::scope(|s| {
+            let tarefas: Vec<_> = (0..16)
+                .map(|i| {
+                    let motor = &motor;
+                    s.spawn(move || {
+                        let c = motor.salvar_cliente("52998224725".into(), format!("Maria {i}"));
+                        let v = motor.salvar_servico(
+                            "14.01.01".into(),
+                            "Revisao do ar-condicionado".into(),
+                            format!("{i}.00"),
+                        );
+                        c.is_ok() && v.is_ok()
+                    })
+                })
+                .collect();
+            tarefas.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(resultados.iter().all(|ok| *ok), "{resultados:?}");
+        assert_eq!(motor.clientes(String::new()).unwrap().len(), 1);
+        assert_eq!(motor.servicos(String::new()).unwrap().len(), 1);
     }
 
     #[test]
