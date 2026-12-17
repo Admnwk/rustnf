@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.40.2 - 2026-12-17
+
+* **DPS com código de município de UF inexistente é recusada antes do envio.** O tipo `TSCodMunIBGE` do XSD só pede 7
+  dígitos: um código como `9900000` passava na montagem, o fuso da emissão caía em Brasília e a Sefin recusava a DPS
+  pelo município depois de transmitida. Agora o Id da DPS confere os 2 primeiros dígitos contra as 27 UFs do IBGE e
+  recusa em `infDPS/cLocEmi`. Nenhuma nota com código válido muda (#73).
+
 ## 0.40.1 - 2026-12-17
 
 * **Emissões simultâneas no mesmo programa não caem mais em "pasta bloqueada" com a pasta livre.** A trava da pasta de
