@@ -10,42 +10,175 @@
 //! forca (o que deixava dois esperadores apagarem um a trava do outro) nem prazo que vence no meio de uma gravacao
 //! longa. O arquivo fica na pasta depois de solto: apaga-lo abriria a corrida de quem o abriu antes de sumir.
 
+use std::collections::VecDeque;
 use std::fs::{File, OpenOptions, TryLockError};
-use std::path::Path;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use super::ErroNotas;
 
+/// Quanto se espera pela trava antes de [`ErroNotas::Bloqueada`].
+const PRAZO: Duration = Duration::from_secs(5);
+/// Intervalo entre as tentativas na trava do sistema, quando outro PROCESSO a segura.
 const ESPERA: Duration = Duration::from_millis(50);
-const TENTATIVAS: u32 = 100;
 
-/// A trava da pasta, segura ate' sair do escopo.
+/// A trava da pasta, segura ate' sair do escopo. A ordem dos campos e' a da soltura: primeiro a trava do sistema, depois
+/// a vez na fila, para o proximo da fila ja' achar a trava livre quando acordar.
 #[derive(Debug)]
-pub(crate) struct Trava(#[allow(dead_code)] File);
+pub(crate) struct Trava {
+    _arquivo: File,
+    _senha: Senha,
+}
 
 impl Trava {
-    /// Espera a trava da pasta (ate' uns 5 s) e a segura.
+    /// Espera a trava da pasta (ate' uns 5 s) e a segura. Os fios deste processo sao atendidos por ordem de chegada
+    /// ([`Senha`]); so' o primeiro da fila disputa a trava do sistema com os outros processos.
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::Bloqueada`] se outro processo nao a soltou a tempo; [`ErroNotas::Gravacao`] se o arquivo nao abre.
+    /// [`ErroNotas::Bloqueada`] se a trava nao veio a tempo; [`ErroNotas::Gravacao`] se o arquivo nao abre.
     pub(crate) fn obter(pasta: &Path) -> Result<Self, ErroNotas> {
-        let arquivo = abrir(&pasta.join(".trava"))?;
-        for _ in 0..TENTATIVAS {
+        let limite = Instant::now() + PRAZO;
+        let caminho = pasta.join(".trava");
+        let senha = Senha::no_fim(&caminho);
+        if !senha.esperar_a_vez(limite) {
+            return Err(ErroNotas::Bloqueada);
+        }
+        let arquivo = abrir(&caminho)?;
+        loop {
             match arquivo.try_lock() {
-                Ok(()) => return Ok(Self(arquivo)),
-                Err(TryLockError::WouldBlock) => std::thread::sleep(ESPERA),
+                Ok(()) => {
+                    return Ok(Self {
+                        _arquivo: arquivo,
+                        _senha: senha,
+                    })
+                }
+                Err(TryLockError::WouldBlock) => {
+                    let falta = limite.saturating_duration_since(Instant::now());
+                    if falta.is_zero() {
+                        return Err(ErroNotas::Bloqueada);
+                    }
+                    std::thread::sleep(ESPERA.min(falta));
+                }
                 Err(TryLockError::Error(_)) => return Err(ErroNotas::Gravacao),
             }
         }
-        Err(ErroNotas::Bloqueada)
     }
 
     /// A trava da pasta se esta livre AGORA, sem esperar (para quem nao pode parar, como um `Drop` dentro de tarefa
     /// assincrona). `None` se outro a segura ou o arquivo nao abre.
+    /// Quem ja' espera na fila deste processo passa na frente: a trava so' e' "livre" se a fila esta vazia.
     pub(crate) fn se_livre(pasta: &Path) -> Option<Self> {
-        let arquivo = abrir(&pasta.join(".trava")).ok()?;
-        arquivo.try_lock().ok().map(|()| Self(arquivo))
+        let caminho = pasta.join(".trava");
+        let senha = Senha::se_ninguem_espera(&caminho)?;
+        let arquivo = abrir(&caminho).ok()?;
+        arquivo.try_lock().ok().map(|()| Self {
+            _arquivo: arquivo,
+            _senha: senha,
+        })
+    }
+}
+
+/// A vez de cada fio deste processo na trava de cada pasta, por ordem de chegada. Sem ela os fios do mesmo processo
+/// disputavam o `try_lock` a cada 50 ms: quem dormia perdia a vez para quem chegava acordado e, com a maquina ocupada,
+/// esgotava os 5 s com a pasta livre a cada pouco (o servidor HTTP com varias emissoes ao mesmo tempo respondia
+/// `Bloqueada`). Na fila, o fio espera parado e acorda quando o da frente solta; a trava do sistema segue valendo contra
+/// os outros processos.
+static FILAS: Mutex<Vec<Fila>> = Mutex::new(Vec::new());
+static VEZ: Condvar = Condvar::new();
+
+struct Fila {
+    arquivo: PathBuf,
+    senhas: VecDeque<u64>,
+    proxima: u64,
+}
+
+fn filas() -> MutexGuard<'static, Vec<Fila>> {
+    // a fila so' guarda numeros: um fio que entrou em panico com ela na mao nao a deixou pela metade
+    FILAS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// O lugar de um fio na fila da trava de `arquivo`; sai da fila quando sai do escopo.
+#[derive(Debug)]
+struct Senha {
+    arquivo: PathBuf,
+    numero: u64,
+}
+
+impl Senha {
+    /// Entra no fim da fila.
+    fn no_fim(arquivo: &Path) -> Self {
+        Self::entrar(&mut filas(), arquivo)
+    }
+
+    /// Entra so' se ninguem deste processo espera nem segura a trava.
+    fn se_ninguem_espera(arquivo: &Path) -> Option<Self> {
+        let mut filas = filas();
+        let ocupada = filas
+            .iter()
+            .any(|f| f.arquivo == arquivo && !f.senhas.is_empty());
+        (!ocupada).then(|| Self::entrar(&mut filas, arquivo))
+    }
+
+    fn entrar(filas: &mut Vec<Fila>, arquivo: &Path) -> Self {
+        let i = match filas.iter().position(|f| f.arquivo == arquivo) {
+            Some(i) => i,
+            None => {
+                filas.push(Fila {
+                    arquivo: arquivo.to_path_buf(),
+                    senhas: VecDeque::new(),
+                    proxima: 0,
+                });
+                filas.len() - 1
+            }
+        };
+        let fila = &mut filas[i];
+        let numero = fila.proxima;
+        fila.proxima = fila.proxima.wrapping_add(1);
+        fila.senhas.push_back(numero);
+        Self {
+            arquivo: arquivo.to_path_buf(),
+            numero,
+        }
+    }
+
+    /// Espera ser a primeira da fila ate' `limite`. `false` = o prazo acabou antes.
+    fn esperar_a_vez(&self, limite: Instant) -> bool {
+        let mut filas = filas();
+        loop {
+            let primeira = filas
+                .iter()
+                .find(|f| f.arquivo == self.arquivo)
+                .and_then(|f| f.senhas.front())
+                == Some(&self.numero);
+            if primeira {
+                return true;
+            }
+            let falta = limite.saturating_duration_since(Instant::now());
+            if falta.is_zero() {
+                return false;
+            }
+            filas = VEZ
+                .wait_timeout(filas, falta)
+                .unwrap_or_else(PoisonError::into_inner)
+                .0;
+        }
+    }
+}
+
+impl Drop for Senha {
+    /// Sai da fila (soltou a trava ou desistiu de esperar) e acorda quem espera.
+    fn drop(&mut self) {
+        let mut filas = filas();
+        if let Some(i) = filas.iter().position(|f| f.arquivo == self.arquivo) {
+            filas[i].senhas.retain(|n| *n != self.numero);
+            if filas[i].senhas.is_empty() {
+                filas.swap_remove(i);
+            }
+        }
+        drop(filas);
+        VEZ.notify_all();
     }
 }
 
@@ -139,5 +272,46 @@ mod testes {
             }
         });
         assert_eq!(maximo.load(Ordering::SeqCst), 1);
+    }
+
+    /// Os fios do processo pegam a trava por ordem de chegada. Antes cada um tentava a cada 50 ms e quem dormia perdia
+    /// a vez para quem chegava acordado: no laco de reservar e confirmar com 8 fios, com a maquina ocupada, a pior espera
+    /// chegava a 4,4 s e 2 fios caiam em `Bloqueada` (5 s) com a pasta livre a cada pouco; na fila, a pior ficou em 0,37 s.
+    #[test]
+    fn a_vez_e_por_ordem_de_chegada() {
+        let p = PastaTemporaria::nova("trava-ordem");
+        let caminho = p.caminho().join(".trava");
+        let na_fila = |n: usize| {
+            let inicio = std::time::Instant::now();
+            while filas()
+                .iter()
+                .find(|f| f.arquivo == caminho)
+                .map_or(0, |f| f.senhas.len())
+                < n
+            {
+                assert!(inicio.elapsed() < PRAZO, "a fila nao chegou a {n}");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let ordem = Mutex::new(Vec::new());
+        let titular = Trava::obter(p.caminho()).unwrap();
+        // sem fila, so' o titular: quem nao espera tambem nao fura
+        assert!(Trava::se_livre(p.caminho()).is_none());
+        let (ordem_, pasta) = (&ordem, p.caminho());
+        std::thread::scope(|s| {
+            for quem in 1..=4 {
+                s.spawn(move || {
+                    let _t = Trava::obter(pasta).unwrap();
+                    ordem_.lock().unwrap().push(quem);
+                });
+                na_fila(quem + 1);
+                // chegadas espacadas: tentando a cada 50 ms, a fase de cada fio sairia fora da ordem de chegada
+                std::thread::sleep(Duration::from_millis(30));
+            }
+            drop(titular);
+        });
+        assert_eq!(*ordem.lock().unwrap(), [1, 2, 3, 4]);
+        // todos sairam da fila: a trava esta livre de novo para quem nao espera
+        assert!(Trava::se_livre(p.caminho()).is_some());
     }
 }
