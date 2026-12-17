@@ -474,20 +474,43 @@ fn texto_de(n: Option<Node>) -> String {
         .unwrap_or_default()
 }
 
-/// O elemento assinado esta onde a assinatura do documento fiscal o poe: a `Signature` dentro dele ou ao lado dele
-/// (filha do mesmo pai), e sem outro elemento de mesmo nome ao lado. Assim quem le o documento pelo nome (o 1o
-/// `infDPS`, o `infNFe` do `NFe`) le o que foi assinado, e nao um igual posto antes dele.
-fn amarrado(sig: Node, alvo: Node) -> bool {
+fn id_de<'a>(n: Node<'a, '_>) -> Option<&'a str> {
+    n.attribute("Id")
+        .or_else(|| n.attribute("id"))
+        .or_else(|| n.attribute("ID"))
+}
+
+/// O elemento assinado esta onde a assinatura do documento fiscal o poe (a `Signature` dentro dele ou ao lado dele,
+/// filha do mesmo pai) e nenhum outro elemento com o mesmo nome local (em qualquer namespace) antes dele no documento,
+/// ou ao lado dele, fica sem uma `Reference` que o aponte. Assim quem le o documento pelo nome (o 1o `infDPS`, o `infNFe`
+/// do `NFe`) le um elemento assinado, e nao um igual posto antes dele. No lote, cada `infNFe` tem a sua assinatura.
+fn amarrado(doc: &Document, sig: Node, alvo: Node) -> bool {
     let no_lugar =
         sig.parent() == Some(alvo) || (sig.parent().is_some() && sig.parent() == alvo.parent());
-    let Some(pai) = alvo.parent() else {
-        return no_lugar;
-    };
-    let iguais = pai
-        .children()
-        .filter(|c| c.is_element() && c.tag_name() == alvo.tag_name())
-        .count();
-    no_lugar && iguais == 1
+    if !no_lugar {
+        return false;
+    }
+    let referenciados: Vec<&str> = doc
+        .descendants()
+        .filter(|n| {
+            n.is_element()
+                && n.tag_name().name() == "Reference"
+                && n.tag_name().namespace() == Some(DS)
+        })
+        .filter_map(|n| n.attribute("URI")?.strip_prefix('#'))
+        .collect();
+    let nome = alvo.tag_name().name();
+    let mesmo_nome = |n: &Node| n.is_element() && n.tag_name().name() == nome;
+    // os de antes, na ordem do documento, e os irmaos de depois; o de mesmo nome mais adiante, em outro grupo, e'
+    // outra coisa (o `infEvento` do `retEvento`, sem assinatura, depois do `evento` assinado)
+    let antes = doc
+        .descendants()
+        .take_while(|n| n.id() != alvo.id())
+        .filter(|n| mesmo_nome(n) && !n.ancestors().any(|a| a.id() == alvo.id()));
+    let depois_ao_lado = alvo.next_siblings().filter(|n| mesmo_nome(n));
+    antes
+        .chain(depois_ao_lado)
+        .all(|n| id_de(n).is_some_and(|i| referenciados.contains(&i)))
 }
 
 fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
@@ -558,7 +581,7 @@ fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
         return falha(r, "Reference externa nao e' aceita");
     };
     let alvo = alvo.expect("definido acima");
-    if !uri.is_empty() && !amarrado(sig, alvo) {
+    if !uri.is_empty() && !amarrado(doc, sig, alvo) {
         return falha(
             r,
             "o elemento assinado nao e' o do documento (fora do lugar ou com outro igual ao lado)",

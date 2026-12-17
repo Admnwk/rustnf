@@ -49,8 +49,18 @@ fn outro_infdps_ao_lado_do_assinado_e_recusado() {
     let a = a1();
     let s = dps_assinada(&a);
     assert!(xmldsig::conferido(&s));
-    let original = inf_dps(&s).to_string();
     // um segundo infDPS, com outro Id e outro valor, antes do assinado: quem le o primeiro le o falso
+    let (original, falso) = assinado_e_falso(&s);
+    assert_ne!(falso, original);
+    let embrulhado = s.replacen(&original, &format!("{falso}{original}"), 1);
+    let r = xmldsig::conferir(&embrulhado);
+    assert_eq!(r.len(), 1);
+    assert!(!r[0].ok, "o falso passou ao lado do assinado");
+}
+
+/// O infDPS assinado e um falso de mesmo nome, com outro Id e outro valor.
+fn assinado_e_falso(s: &str) -> (String, String) {
+    let original = inf_dps(s).to_string();
     let id = original
         .split("Id=\"")
         .nth(1)
@@ -61,11 +71,54 @@ fn outro_infdps_ao_lado_do_assinado_e_recusado() {
     let falso = original
         .replace(id, &format!("{}9", &id[..id.len() - 1]))
         .replace("<vServ>150.00</vServ>", "<vServ>15.00</vServ>");
-    assert_ne!(falso, original);
+    (original, falso)
+}
+
+#[test]
+fn falso_de_mesmo_nome_em_outro_namespace_e_recusado() {
+    let a = a1();
+    let s = dps_assinada(&a);
+    let (original, falso) = assinado_e_falso(&s);
+    let falso = falso.replacen("<infDPS ", "<infDPS xmlns=\"\" ", 1);
     let embrulhado = s.replacen(&original, &format!("{falso}{original}"), 1);
-    let r = xmldsig::conferir(&embrulhado);
-    assert_eq!(r.len(), 1);
-    assert!(!r[0].ok, "o falso passou ao lado do assinado");
+    assert!(
+        !xmldsig::conferido(&embrulhado),
+        "o falso sem namespace passou"
+    );
+}
+
+#[test]
+fn falso_fora_do_grupo_do_assinado_e_recusado() {
+    let a = a1();
+    let s = dps_assinada(&a);
+    let (original, falso) = assinado_e_falso(&s);
+    // o assinado e a Signature dentro de um grupo; o falso fica como 1o filho do DPS
+    let embrulhado = s
+        .replacen(&original, &format!("{falso}<g>{original}"), 1)
+        .replacen("</Signature></DPS>", "</Signature></g></DPS>", 1);
+    assert_ne!(embrulhado, s);
+    assert!(
+        embrulhado.contains("</g></DPS>"),
+        "a montagem do caso mudou"
+    );
+    assert!(
+        !xmldsig::conferido(&embrulhado),
+        "o falso fora do grupo passou"
+    );
+}
+
+#[test]
+fn outro_de_mesmo_nome_depois_em_outro_grupo_nao_atrapalha() {
+    // como o `infEvento` do `retEvento` (sem assinatura) depois do `evento` assinado no `procEventoNFe`
+    let a = a1();
+    let s = dps_assinada(&a);
+    let corpo = &s[s.find("<DPS").unwrap()..];
+    let proc = format!("<proc>{corpo}<ret><infDPS>resposta</infDPS></ret></proc>");
+    assert!(
+        xmldsig::conferido(&proc),
+        "{:?}",
+        xmldsig::conferir(&proc)[0].motivo
+    );
 }
 
 #[test]
