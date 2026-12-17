@@ -474,6 +474,50 @@ fn texto_de(n: Option<Node>) -> String {
         .unwrap_or_default()
 }
 
+fn id_de<'a>(n: Node<'a, '_>) -> Option<&'a str> {
+    n.attribute("Id")
+        .or_else(|| n.attribute("id"))
+        .or_else(|| n.attribute("ID"))
+}
+
+/// O elemento assinado esta onde a assinatura do documento fiscal o poe (a `Signature` dentro dele ou ao lado dele,
+/// filha do mesmo pai) e nenhum outro elemento com o mesmo nome local (em qualquer namespace) antes dele no documento,
+/// ou ao lado dele, fica sem uma `Reference` que o aponte. Assim quem le o documento pelo nome (o 1o `infDPS`, o `infNFe`
+/// do `NFe`) le um elemento assinado, e nao um igual posto antes dele. No lote, cada `infNFe` tem a sua assinatura.
+fn amarrado(doc: &Document, sig: Node, alvo: Node) -> bool {
+    let no_lugar =
+        sig.parent() == Some(alvo) || (sig.parent().is_some() && sig.parent() == alvo.parent());
+    if !no_lugar {
+        return false;
+    }
+    // so' a Reference de uma assinatura (Signature/SignedInfo/Reference) conta; uma solta no documento, nao
+    let e_ds = |n: Node, nome: &str| {
+        n.is_element() && n.tag_name().name() == nome && n.tag_name().namespace() == Some(DS)
+    };
+    let referenciados: Vec<&str> = doc
+        .descendants()
+        .filter(|n| {
+            e_ds(*n, "Reference")
+                && n.parent().is_some_and(|si| {
+                    e_ds(si, "SignedInfo") && si.parent().is_some_and(|sig| e_ds(sig, "Signature"))
+                })
+        })
+        .filter_map(|n| n.attribute("URI")?.strip_prefix('#'))
+        .collect();
+    let nome = alvo.tag_name().name();
+    let mesmo_nome = |n: &Node| n.is_element() && n.tag_name().name() == nome;
+    // os de antes, na ordem do documento, e os irmaos de depois; o de mesmo nome mais adiante, em outro grupo, e'
+    // outra coisa (o `infEvento` do `retEvento`, sem assinatura, depois do `evento` assinado)
+    let antes = doc
+        .descendants()
+        .take_while(|n| n.id() != alvo.id())
+        .filter(|n| mesmo_nome(n) && !n.ancestors().any(|a| a.id() == alvo.id()));
+    let depois_ao_lado = alvo.next_siblings().filter(|n| mesmo_nome(n));
+    antes
+        .chain(depois_ao_lado)
+        .all(|n| id_de(n).is_some_and(|i| referenciados.contains(&i)))
+}
+
 fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
     let mut r = Conferencia::default();
     let falha = |mut r: Conferencia, m: &str| -> Conferencia {
@@ -490,6 +534,18 @@ fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
     ) else {
         return falha(r, "SignedInfo incompleto");
     };
+    // documento fiscal assina UM elemento: uma 2a Reference ficaria sem conferir
+    let referencias = si
+        .children()
+        .filter(|c| {
+            c.is_element()
+                && c.tag_name().name() == "Reference"
+                && c.tag_name().namespace() == Some(DS)
+        })
+        .count();
+    if referencias != 1 {
+        return falha(r, "SignedInfo com mais de uma Reference");
+    }
     let uri = rf.attribute("URI").unwrap_or("");
     r.referencia = uri.trim_start_matches('#').to_string();
     r.algoritmo = alg_assinatura(sm.attribute("Algorithm").unwrap_or("")).to_string();
@@ -530,6 +586,12 @@ fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
         return falha(r, "Reference externa nao e' aceita");
     };
     let alvo = alvo.expect("definido acima");
+    if !uri.is_empty() && !amarrado(doc, sig, alvo) {
+        return falha(
+            r,
+            "o elemento assinado nao e' o do documento (fora do lugar ou com outro igual ao lado)",
+        );
+    }
     let mut c14n_ref = (false, false);
     if let Some(tr) = filho(rf, "Transforms") {
         for t in tr.children().filter(|c| c.is_element()) {

@@ -132,6 +132,47 @@ fn autorizada_guarda_o_xml_entra_no_indice_e_o_numero_avanca() {
 }
 
 #[test]
+fn o_numero_congelado_fica_reservado_e_outra_emissao_da_pasta_pega_o_seguinte() {
+    let e = ensaio(&[Desfecho::Autorizada]);
+    let t = e
+        .servicos
+        .congelar_pedido(&e.config, &nota_do_caso())
+        .unwrap();
+    assert_eq!(t.numero, 1);
+    // a linha de comando, o HTTP ou o MCP na mesma pasta, enquanto a janela segura o pedido congelado
+    let outra = notas(&e).reservar_numero("1").unwrap();
+    assert_eq!(outra.numero, 2, "o 1 e' da janela");
+    assert!(matches!(
+        notas(&e).reservar_este("1", 1),
+        Err(rustnf_app::notas::ErroNotas::NumeroEmUso)
+    ));
+    drop(outra);
+    // a janela envia o numero dela: a reserva e' a dela mesma, nao NumeroEmUso
+    let DesfechoEmissao::Autorizada { numero, .. } = emitir_pedido(&e, &t) else {
+        panic!("esperava autorizada");
+    };
+    assert_eq!(numero, "1");
+}
+
+#[test]
+fn soltar_o_pedido_congelado_solta_o_numero() {
+    let e = ensaio(&[]);
+    let t = e
+        .servicos
+        .congelar_pedido(&e.config, &nota_do_caso())
+        .unwrap();
+    let copia = t.clone();
+    drop(t);
+    assert_eq!(
+        notas(&e).reservar_numero("1").unwrap().numero,
+        2,
+        "a copia (fase Pendente) ainda segura"
+    );
+    drop(copia);
+    assert_eq!(notas(&e).reservar_numero("1").unwrap().numero, 1);
+}
+
+#[test]
 fn rejeitada_nao_gasta_numero_e_marca_o_campo_que_a_sefin_apontou() {
     let e = ensaio(&[Desfecho::Rejeitada]);
     let t = e
@@ -147,7 +188,8 @@ fn rejeitada_nao_gasta_numero_e_marca_o_campo_que_a_sefin_apontou() {
     assert_eq!(mensagens[1].campo, None);
     assert_eq!(notas(&e).proximo_numero("1").unwrap(), 1);
     assert!(notas(&e).listar().unwrap().is_empty());
-    // o proximo congelamento usa o MESMO numero
+    // a tela volta a editar e solta o pedido: o proximo congelamento usa o MESMO numero
+    drop(t);
     let outra = e
         .servicos
         .congelar_pedido(&e.config, &nota_do_caso())
