@@ -26,6 +26,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.40, da 0.39 e da 0.38
 
+* **0.40.2: município de UF inexistente recusado na hora.** A DPS com código do IBGE de UF que não existe (ex.
+  `9900000`) é recusada na montagem, em `infDPS/cLocEmi`, em vez de ir à Sefin e voltar recusada. Detalhes no CHANGELOG.
 * **0.40.1: emissões simultâneas sem "pasta bloqueada" à toa.** Vários pedidos ao mesmo tempo no mesmo programa (o
   servidor HTTP, por exemplo) passam a esperar a trava da pasta de notas por ordem de chegada; antes, quem esperava
   podia perder a vez até esgotar os 5 s e receber `Bloqueada` com a pasta livre. Detalhes no CHANGELOG.
