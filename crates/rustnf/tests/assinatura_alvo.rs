@@ -108,6 +108,24 @@ fn falso_fora_do_grupo_do_assinado_e_recusado() {
 }
 
 #[test]
+fn reference_solta_fora_da_assinatura_nao_vale_para_o_falso() {
+    let a = a1();
+    let s = dps_assinada(&a);
+    let (original, falso) = assinado_e_falso(&s);
+    let id = falso
+        .split("Id=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .to_string();
+    let solta = format!("<Reference xmlns=\"http://www.w3.org/2000/09/xmldsig#\" URI=\"#{id}\"/>");
+    let embrulhado = s.replacen(&original, &format!("{falso}{solta}{original}"), 1);
+    assert!(!xmldsig::conferido(&embrulhado), "a Reference solta valeu");
+}
+
+#[test]
 fn outro_de_mesmo_nome_depois_em_outro_grupo_nao_atrapalha() {
     // como o `infEvento` do `retEvento` (sem assinatura) depois do `evento` assinado no `procEventoNFe`
     let a = a1();

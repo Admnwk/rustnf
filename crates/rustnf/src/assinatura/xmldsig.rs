@@ -490,12 +490,17 @@ fn amarrado(doc: &Document, sig: Node, alvo: Node) -> bool {
     if !no_lugar {
         return false;
     }
+    // so' a Reference de uma assinatura (Signature/SignedInfo/Reference) conta; uma solta no documento, nao
+    let e_ds = |n: Node, nome: &str| {
+        n.is_element() && n.tag_name().name() == nome && n.tag_name().namespace() == Some(DS)
+    };
     let referenciados: Vec<&str> = doc
         .descendants()
         .filter(|n| {
-            n.is_element()
-                && n.tag_name().name() == "Reference"
-                && n.tag_name().namespace() == Some(DS)
+            e_ds(*n, "Reference")
+                && n.parent().is_some_and(|si| {
+                    e_ds(si, "SignedInfo") && si.parent().is_some_and(|sig| e_ds(sig, "Signature"))
+                })
         })
         .filter_map(|n| n.attribute("URI")?.strip_prefix('#'))
         .collect();
