@@ -6,9 +6,12 @@
 //! sem o prestador (quem o completa e' `rustnf_app::config::aplicar_emitente`). A tela nao monta `Dps` na mao nem
 //! repete regra fiscal: campo vazio nao entra no JSON, e a biblioteca confere o resto.
 
+use std::sync::Arc;
+
 use chrono::{DateTime, Duration, Utc};
 use rustnf::reforma::aliquotas::Publicadas;
 use rustnf_app::config::{Config, Emitente};
+use rustnf_app::notas::NumeroReservado;
 use serde_json::{json, Map, Value};
 
 use super::ambiente::Ambiente;
@@ -249,7 +252,7 @@ pub fn montar_pedido(d: &DadosNota, ctx: &Contexto) -> Value {
 
 /// O pedido de uma tentativa de emissao, congelado: o mesmo numero, a mesma serie, a mesma data e hora de emissao
 /// e os mesmos dados, em cada reenvio.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct PedidoCongelado {
     /// O JSON completo (com `numero`, `serie` e `emissao`), como vai para `emitir_pedido_completo`.
     pub pedido: Value,
@@ -259,6 +262,20 @@ pub struct PedidoCongelado {
     pub serie: String,
     /// `dhEmi`.
     pub emissao: String,
+    /// A reserva do numero na pasta de notas, segura enquanto houver uma copia deste pedido (enviando, pendente ou
+    /// pedindo a senha): outra emissao da mesma pasta (linha de comando, HTTP, MCP) pega o numero seguinte. Sem
+    /// reserva so' o pedido montado fora da pasta (`congelar` puro, nos testes do modelo).
+    pub reserva: Option<Arc<NumeroReservado>>,
+}
+
+/// Dois pedidos sao o mesmo pedido pelo conteudo; a reserva nao entra.
+impl PartialEq for PedidoCongelado {
+    fn eq(&self, outro: &Self) -> bool {
+        self.pedido == outro.pedido
+            && self.numero == outro.numero
+            && self.serie == outro.serie
+            && self.emissao == outro.emissao
+    }
 }
 
 /// Congela o pedido da nota com o `numero` (da pasta de notas) e o `dhEmi` dados.
@@ -276,6 +293,7 @@ pub fn congelar(d: &DadosNota, ctx: &Contexto, numero: u64, emissao: &str) -> Pe
         numero,
         serie,
         emissao: emissao.to_string(),
+        reserva: None,
     }
 }
 

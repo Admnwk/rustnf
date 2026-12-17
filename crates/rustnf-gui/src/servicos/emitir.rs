@@ -141,8 +141,9 @@ impl Servicos {
         notas.proximo_numero(&serie).map_err(|_| ErroTela::Pasta)
     }
 
-    /// Congela o pedido da nota: o proximo numero da pasta de notas e a data e hora de emissao de agora (menos a
-    /// folga do relogio). Cada reenvio da mesma tentativa usa este mesmo pedido.
+    /// Congela o pedido da nota: o proximo numero da pasta de notas, RESERVADO enquanto o pedido existir, e a data e
+    /// hora de emissao de agora (menos a folga do relogio). Cada reenvio da mesma tentativa usa este mesmo pedido; a
+    /// linha de comando, o HTTP ou o MCP na mesma pasta, enquanto isso, pegam o numero seguinte.
     ///
     /// # Errors
     ///
@@ -153,11 +154,16 @@ impl Servicos {
         dados: &DadosNota,
     ) -> Result<PedidoCongelado, ErroTela> {
         let ctx = self.contexto_da_nota(config);
-        let numero = self.proximo_numero(config)?;
+        let notas = Notas::abrir(config.notas.pasta.trim()).map_err(|_| ErroTela::Pasta)?;
+        let reserva = notas
+            .reservar_numero(&ctx.serie())
+            .map_err(|_| ErroTela::Pasta)?;
         let agora = (self.agora() - Duration::seconds(i64::from(config.sefin.folga_relogio_s)))
             .with_timezone(&brasilia());
         let emissao = de_datahora(&agora, "infDPS/dhEmi").map_err(|_| ErroTela::Pasta)?;
-        Ok(congelar(dados, &ctx, numero, &emissao))
+        let mut pedido = congelar(dados, &ctx, reserva.numero, &emissao);
+        pedido.reserva = Some(Arc::new(reserva));
+        Ok(pedido)
     }
 
     /// Abre o certificado e reune o que a emissao precisa (o mesmo da conexao: certificado, ambiente, assinatura e
@@ -193,14 +199,18 @@ pub async fn emitir(
         Ok(n) => n,
         Err(_) => return antes_de_enviar(ErroTela::Pasta.texto()),
     };
-    let r = emitir_pedido_completo(
+    let envio = emitir_pedido_completo(
         &*emissor,
         tentativa.pedido,
         &config.emitente,
         config.sefin.folga_relogio_s,
         Some(&notas),
-    )
-    .await;
+    );
+    // o numero ja' e' deste pedido: a emissao reconhece a reserva da janela em vez de esbarrar nela (NumeroEmUso)
+    let r = match &tentativa.reserva {
+        Some(reserva) => reserva.valer_durante(envio).await,
+        None => envio.await,
+    };
     DesfechoEmissao::de(r, op)
 }
 
