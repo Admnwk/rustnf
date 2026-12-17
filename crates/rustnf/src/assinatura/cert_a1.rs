@@ -375,17 +375,55 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
     let chave = RsaPrivateKey::from_pkcs8_der(cadeia.key().as_der()).map_err(|_| {
         ErroCertificado("A chave do certificado nao e' RSA (o padrao do A1 ICP-Brasil).".into())
     })?;
-    let certs = cadeia.certs();
-    let titular_der = certs
-        .first()
-        .ok_or_else(|| ErroCertificado("O arquivo nao traz o certificado do titular.".into()))?
-        .as_der()
-        .to_vec();
-    montar(
-        chave,
-        titular_der,
-        certs.iter().skip(1).map(|x| x.as_der().to_vec()).collect(),
-    )
+    let mut certs: Vec<Vec<u8>> = cadeia.certs().iter().map(|c| c.as_der().to_vec()).collect();
+    // o titular e' o certificado da CHAVE (mesmo modulo RSA), como no `de_pem`: o vinculo do arquivo (localKeyId)
+    // pode estar no certificado errado (a AC) ou faltar; ai' o titular sai de todos os certificados do arquivo
+    let titular_der = match certs.iter().position(|d| e_da_chave(&chave, d)) {
+        Some(i) => certs.remove(i),
+        None => {
+            let todos = p12_keystore::Pkcs12Archive::from_pkcs12(pfx, senha)
+                .map_err(|_| {
+                    ErroCertificado("O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into())
+                })?
+                .certs;
+            let achado = todos
+                .iter()
+                .map(|b| b.cert.as_der())
+                .find(|d| e_da_chave(&chave, d))
+                .map(<[u8]>::to_vec);
+            match achado {
+                Some(d) => d,
+                None if certs.is_empty() && todos.is_empty() => {
+                    return Err(ErroCertificado(
+                        "O arquivo nao traz o certificado do titular.".into(),
+                    ))
+                }
+                None => {
+                    return Err(ErroCertificado(
+                        "Nenhum certificado do arquivo e' o da chave privada.".into(),
+                    ))
+                }
+            }
+        }
+    };
+    certs.retain(|d| *d != titular_der);
+    montar(chave, titular_der, certs)
+}
+
+/// O certificado `der` e' o da `chave` (mesmo modulo RSA).
+fn e_da_chave(chave: &RsaPrivateKey, der: &[u8]) -> bool {
+    use rsa::traits::PublicKeyParts;
+    let n = chave.n().as_ref().to_be_bytes();
+    x509_parser::parse_x509_certificate(der)
+        .ok()
+        .is_some_and(|(_, c)| match c.public_key().parsed() {
+            Ok(x509_parser::public_key::PublicKey::RSA(k)) => k
+                .modulus
+                .iter()
+                .skip_while(|b| **b == 0)
+                .eq(n.iter().skip_while(|b| **b == 0)),
+            _ => false,
+        })
 }
 
 /// Abre o A1 guardado em PEM (cofre que salva chave + certificados em texto): chave `PRIVATE KEY` (PKCS#8) ou
@@ -395,7 +433,6 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
 pub fn de_pem(pem: &str) -> Result<Certificado, ErroCertificado> {
     use base64::Engine;
     use rsa::pkcs1::DecodeRsaPrivateKey;
-    use rsa::traits::PublicKeyParts;
     let ilegivel = || ErroCertificado("O texto PEM do certificado esta ilegivel.".into());
     let mut chave = None;
     let mut ders = Vec::new();
@@ -444,22 +481,12 @@ pub fn de_pem(pem: &str) -> Result<Certificado, ErroCertificado> {
             "O PEM nao traz o certificado do titular.".into(),
         ));
     }
-    let n = chave.n().as_ref().to_be_bytes();
-    let da_chave = |der: &Vec<u8>| {
-        x509_parser::parse_x509_certificate(der)
-            .ok()
-            .is_some_and(|(_, c)| match c.public_key().parsed() {
-                Ok(x509_parser::public_key::PublicKey::RSA(k)) => k
-                    .modulus
-                    .iter()
-                    .skip_while(|b| **b == 0)
-                    .eq(n.iter().skip_while(|b| **b == 0)),
-                _ => false,
-            })
-    };
-    let i = ders.iter().position(da_chave).ok_or_else(|| {
-        ErroCertificado("Nenhum certificado do PEM e' o da chave privada.".into())
-    })?;
+    let i = ders
+        .iter()
+        .position(|d| e_da_chave(&chave, d))
+        .ok_or_else(|| {
+            ErroCertificado("Nenhum certificado do PEM e' o da chave privada.".into())
+        })?;
     let titular_der = ders.remove(i);
     montar(chave, titular_der, ders)
 }

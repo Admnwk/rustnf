@@ -474,6 +474,22 @@ fn texto_de(n: Option<Node>) -> String {
         .unwrap_or_default()
 }
 
+/// O elemento assinado esta onde a assinatura do documento fiscal o poe: a `Signature` dentro dele ou ao lado dele
+/// (filha do mesmo pai), e sem outro elemento de mesmo nome ao lado. Assim quem le o documento pelo nome (o 1o
+/// `infDPS`, o `infNFe` do `NFe`) le o que foi assinado, e nao um igual posto antes dele.
+fn amarrado(sig: Node, alvo: Node) -> bool {
+    let no_lugar =
+        sig.parent() == Some(alvo) || (sig.parent().is_some() && sig.parent() == alvo.parent());
+    let Some(pai) = alvo.parent() else {
+        return no_lugar;
+    };
+    let iguais = pai
+        .children()
+        .filter(|c| c.is_element() && c.tag_name() == alvo.tag_name())
+        .count();
+    no_lugar && iguais == 1
+}
+
 fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
     let mut r = Conferencia::default();
     let falha = |mut r: Conferencia, m: &str| -> Conferencia {
@@ -490,6 +506,18 @@ fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
     ) else {
         return falha(r, "SignedInfo incompleto");
     };
+    // documento fiscal assina UM elemento: uma 2a Reference ficaria sem conferir
+    let referencias = si
+        .children()
+        .filter(|c| {
+            c.is_element()
+                && c.tag_name().name() == "Reference"
+                && c.tag_name().namespace() == Some(DS)
+        })
+        .count();
+    if referencias != 1 {
+        return falha(r, "SignedInfo com mais de uma Reference");
+    }
     let uri = rf.attribute("URI").unwrap_or("");
     r.referencia = uri.trim_start_matches('#').to_string();
     r.algoritmo = alg_assinatura(sm.attribute("Algorithm").unwrap_or("")).to_string();
@@ -530,6 +558,12 @@ fn conferir_uma(doc: &Document, sig: Node) -> Conferencia {
         return falha(r, "Reference externa nao e' aceita");
     };
     let alvo = alvo.expect("definido acima");
+    if !uri.is_empty() && !amarrado(sig, alvo) {
+        return falha(
+            r,
+            "o elemento assinado nao e' o do documento (fora do lugar ou com outro igual ao lado)",
+        );
+    }
     let mut c14n_ref = (false, false);
     if let Some(tr) = filho(rf, "Transforms") {
         for t in tr.children().filter(|c| c.is_element()) {
