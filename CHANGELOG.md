@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.40.3 - 2026-12-17
+
+* **Janela: o número da DPS em envio fica reservado até o fim da tentativa.** A janela fixava o próximo número sem
+  reservá-lo: a linha de comando, o HTTP ou o MCP na mesma pasta podiam emitir e confirmar o mesmo número antes do envio,
+  e a Sefin devolvia a nota do outro como recuperada. Agora o número fica reservado enquanto a tentativa existir
+  (enviando, pendente, pedindo a senha); a outra emissão pega o seguinte (#75).
+* **`xmldsig::conferir` amarra a assinatura ao documento.** `SignedInfo` com mais de uma `Reference` é recusado (a 2ª
+  ficava sem conferir). O elemento assinado tem de estar onde a assinatura fiscal o põe, e nenhum elemento de mesmo nome
+  antes dele no documento, ou ao lado dele, pode ficar sem uma `Reference` de uma `Signature`: um `infDPS` falso posto
+  antes do assinado passava como conferido. O de mesmo nome mais adiante, em outro grupo (o `infEvento` do
+  `retEvento`), segue aceito (#75).
+* **`cert_a1::carregar` escolhe o titular pela chave.** Um .pfx com o vínculo no certificado da AC abria com a AC de
+  titular; agora o titular é o certificado do mesmo módulo RSA da chave, como no `de_pem`. Arquivo comum não muda (#75).
+
 ## 0.40.2 - 2026-12-17
 
 * **DPS com código de município de UF inexistente é recusada antes do envio.** O tipo `TSCodMunIBGE` do XSD só pede 7
