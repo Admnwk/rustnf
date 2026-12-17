@@ -520,6 +520,23 @@ pub fn fuso_da_uf(codigo_ibge: u32) -> FixedOffset {
     FixedOffset::west_opt(h * 3600).expect("fuso fixo")
 }
 
+/// Os 27 codigos de UF do IBGE (os 2 primeiros digitos do codigo do municipio): 11-17 Norte, 21-29 Nordeste, 31-33 e 35
+/// Sudeste, 41-43 Sul, 50-53 Centro-Oeste.
+const UFS_IBGE: [u32; 27] = [
+    11, 12, 13, 14, 15, 16, 17, 21, 22, 23, 24, 25, 26, 27, 28, 29, 31, 32, 33, 35, 41, 42, 43, 50,
+    51, 52, 53,
+];
+
+/// true se os 2 primeiros digitos de `cmun` sao uma UF do IBGE. O `TSCodMunIBGE` do XSD so' pede 7 digitos; sem esta
+/// conferencia um codigo como 9900000 passava, o fuso caia em Brasilia e a Sefin recusava a DPS pelo municipio.
+#[must_use]
+pub fn uf_do_municipio_existe(cmun: &str) -> bool {
+    cmun.trim()
+        .get(..2)
+        .and_then(|uf| uf.parse::<u32>().ok())
+        .is_some_and(|uf| UFS_IBGE.contains(&uf))
+}
+
 /// [`fuso_da_uf`] pela sigla (`AC`, `SP`...); sigla desconhecida = Brasilia.
 #[must_use]
 pub fn fuso_da_sigla(uf: &str) -> FixedOffset {
