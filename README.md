@@ -24,8 +24,14 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
-## Novidades da 0.39, da 0.38 e da 0.37
+## Novidades da 0.40, da 0.39 e da 0.38
 
+* **0.40.0: NFC-e autorizada com alerta e datas no fuso do emitente.** A NFC-e com cStat 120 ("Autorizado o uso da
+  NF-e, com alerta", NT 2026.002) passa a ser autorizada, com o `nfeProc` guardado e os alertas da SEFAZ na frase e no
+  JSON (`alertas`); antes caía como rejeição. Na NFS-e, a data de emissão e a competência padrão saem no fuso do
+  município emissor (Acre e oeste do Amazonas -05:00, Fernando de Noronha -02:00...), e o `dhEvento` dos eventos recua a
+  folga do relógio (recusa E1843). O ano padrão da inutilização da NF-e é o da UF, e o app Android não repete cadastro
+  salvo duas vezes ao mesmo tempo. Detalhes no CHANGELOG.
 * **0.39.2: a NFS-e emitida volta a ser recuperada quando a resposta se perde.** A consulta da DPS passa a ir com os 42
   números do Id, como a Sefin Nacional pede (com o Id inteiro ela respondia 400 E2400 e a nota que saiu não era achada).
   Conferido na produção restrita. Detalhes no CHANGELOG.
@@ -48,15 +54,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   em andamento. Campo da NF-e com tipo errado ou valor obrigatório ausente é recusado com o nome do campo, em vez de
   virar zero: quem mandava esses pedidos passa a receber a recusa. Arquivo ilegível, gravação que falhou e valor
   ausente passam a aparecer como erro ou aviso. Detalhes no CHANGELOG.
-* **0.37.0: a data da perda no estorno de crédito da NF-e.** O estorno de crédito do item aceita a data da perda
-  (`estorno.d_perda` no pedido), e o `conferir` passa a cobrar as regras do estorno na nota de débito por perda em
-  estoque: o estorno com `cClassTrib` que não o permite (1172) e a data da perda fora dessa nota, antes de 2027 ou
-  depois do dia da emissão (1319 a 1321), desde já; a partir de 26/04/2027 (29/03/2027 em homologação), o item sem
-  estorno e sem ICMS (1317) e o estorno sem a data da perda (1318). Quem emite essa nota a partir de 26/04/2027 precisa
-  mandar a data em todo item com estorno. Só no pacote de esquemas PL_010i. A linha de comando, a API, o MCP e os
-  programas não mudam no uso.
-
-Das versões de dezembro: vários documentos referenciados no item da NF-e e o indicador de perda (0.36.0), a CBS de 2027 embutida e a NF-e do bem de capital usado (0.35.0), os eventos do 2o lote da NT 2026.011 na biblioteca (0.34.0), a compra governamental de 2027 e 2028 pelo ente comprador (0.33.0), os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: a data da perda no estorno de crédito da NF-e (0.37.0), vários documentos referenciados no item da NF-e e o indicador de perda (0.36.0), a CBS de 2027 embutida e a NF-e do bem de capital usado (0.35.0), os eventos do 2o lote da NT 2026.011 na biblioteca (0.34.0), a compra governamental de 2027 e 2028 pelo ente comprador (0.33.0), os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional
