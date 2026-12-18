@@ -24,6 +24,15 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
+## Feito com
+
+* **Programa para Windows:** telas em [GPUI](https://crates.io/crates/gpui) 0.3, o framework de interface
+  da Zed Industries, com os componentes do [gpui-kit](https://crates.io/crates/gpui-kit) 1.0 (Longbridge).
+* **App Android (Nota no Bolso):** telas em Kotlin com Jetpack Compose e Material 3; o motor em Rust chega ao app
+  pelo [UniFFI](https://crates.io/crates/uniffi).
+* **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
+  no app; só as telas mudam.
+
 ## Novidades da 0.41, da 0.40 e da 0.39
 
 * **0.41.0: pagamento antecipado no item da NF-e e programa para Windows sobre o GPUI oficial.** As chaves das notas de
@@ -1663,7 +1672,7 @@ comando e os SDKs.
 ## Programa para Windows
 
 `rustnf-gui` é o programa com telas, para usar o rustnf sem editar o arquivo TOML. **Só existe para Windows** nesta versão
-(o GPUI usado só abre janela no Windows); em outro sistema o executável avisa e sai com código 2. Ele lê e grava o **mesmo
+(o GPUI também tem Linux e macOS, mas o `rustnf-gui` só é construído e conferido para Windows); em outro sistema o executável avisa e sai com código 2. Ele lê e grava o **mesmo
 arquivo de configuração** da linha de comando (`--config <arquivo>`, depois `RUSTNF_CONFIG`, depois o local padrão) e
 guarda a senha do certificado no Gerenciador de Credenciais do Windows, nunca no arquivo. Aceita só `--config`,
 `--version` e `--help`; `RUSTNF_COFRE=desligado` desliga o cofre (o programa avisa que a senha não será guardada).
