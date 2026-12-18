@@ -24,6 +24,15 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 > responsabilidade pelo uso em produção é de quem o opera. Emitir, cancelar ou manifestar nota em produção tem efeito
 > fiscal. Teste antes na produção restrita (NFS-e) ou em homologação (NF-e).
 
+## Feito com
+
+* **Programa para Windows:** telas em [GPUI](https://github.com/zed-industries/gpui) 0.3, o framework de interface
+  da Zed Industries, com os componentes do [gpui-kit](https://github.com/longbridge/gpui-kit) 1.0 (Longbridge).
+* **App Android (Nota no Bolso):** telas em Kotlin com Jetpack Compose e Material 3; o motor em Rust chega ao app
+  pelo [UniFFI](https://github.com/mozilla/uniffi-rs).
+* **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
+  no app; só as telas mudam.
+
 ## Novidades da 0.41, da 0.40 e da 0.39
 
 * **0.41.0: pagamento antecipado no item da NF-e e programa para Windows sobre o GPUI oficial.** As chaves das notas de
