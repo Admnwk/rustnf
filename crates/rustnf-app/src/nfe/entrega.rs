@@ -144,6 +144,27 @@ fn sequencia_nova<T: Transporte>(
     Ok(seq)
 }
 
+/// A vez dos eventos de entrega da pasta, ate o evento ficar guardado (sem pasta, nada a travar).
+pub(super) fn vez<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+) -> Result<Option<crate::notas::trava::BuscaExclusiva>, Erro> {
+    Ok(ctx
+        .notas
+        .map(crate::notas::nfe::NotasNfe::vez_da_entrega)
+        .transpose()?)
+}
+
+/// A imagem vazia daria um hash so' da chave, que nao prova imagem nenhuma.
+fn imagem_com_conteudo(imagem: &[u8]) -> Result<(), Erro> {
+    if imagem.is_empty() {
+        return Err(Erro::recusa(
+            "imagem",
+            "a imagem da entrega esta vazia: o hash que vai a SEFAZ tem de vir da imagem capturada",
+        ));
+    }
+    Ok(())
+}
+
 fn registrado<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: String,
@@ -174,6 +195,8 @@ pub async fn comprovar_entrega<T: Transporte>(
     sequencia: Option<u32>,
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
+    imagem_com_conteudo(d.imagem)?;
+    let _vez = vez(ctx)?;
     let seq = sequencia_nova(ctx, &chave, TipoEntrega::Comprovante, sequencia)?;
     let hash = hash_entrega(&chave, d.imagem);
     let pedido = ComprovanteEntrega {
@@ -209,6 +232,8 @@ pub async fn registrar_insucesso<T: Transporte>(
     sequencia: Option<u32>,
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
+    imagem_com_conteudo(d.imagem)?;
+    let _vez = vez(ctx)?;
     let seq = sequencia_nova(ctx, &chave, TipoEntrega::Insucesso, sequencia)?;
     let hash = hash_entrega(&chave, d.imagem);
     let pedido = InsucessoEntrega {
@@ -247,6 +272,7 @@ pub async fn cancelar_entrega<T: Transporte>(
     sequencia: Option<u32>,
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
+    let _vez = vez(ctx)?;
     let (seq, nprot) = match local(ctx, &chave) {
         Some(r) => {
             let (s, p) = ativo(&r, tipo).ok_or_else(|| {

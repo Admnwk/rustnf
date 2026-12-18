@@ -439,6 +439,23 @@ impl NotasNfe {
         })
     }
 
+    /// A vez dos eventos de entrega e do cancelamento da NF-e, do ler a pasta ate guardar o evento: dois comprovantes ao
+    /// mesmo tempo pegariam a mesma sequencia, e o cancelamento da nota conferiria a entrega valendo antes de o comprovante
+    /// em envio ser guardado. Sem esperar: o outro recebe [`ErroNotas::EntregaEmEnvio`] na hora.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::EntregaEmEnvio`] se outro envio segura a vez; [`ErroNotas::Gravacao`] se a trava nao abre.
+    pub(crate) fn vez_da_entrega(&self) -> Result<super::trava::BuscaExclusiva, ErroNotas> {
+        super::trava::BuscaExclusiva::obter(&self.pasta.join(".entrega.trava")).map_err(|e| {
+            if e == ErroNotas::BuscaEmAndamento {
+                ErroNotas::EntregaEmEnvio
+            } else {
+                e
+            }
+        })
+    }
+
     /// A proxima sequencia do evento (`nSeqEvento`) do tipo na nota: 1 mais a maior ja registrada.
     ///
     /// # Errors

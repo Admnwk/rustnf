@@ -220,3 +220,52 @@ async fn fora_da_pasta_exige_sequencia_e_o_cancelamento_exige_protocolo_e_sequen
         .unwrap_err();
     assert_eq!(campo(&e), "nSeqEvento");
 }
+
+#[tokio::test]
+async fn imagem_vazia_e_recusada_antes_da_rede() {
+    let (c, chave) = com_nota("nfe-entrega-vazia", vec![]).await;
+    let d = DadosComprovante {
+        imagem: b"",
+        ..dados()
+    };
+    let e = comprovar_entrega(&c.ctx(), &chave, &d, None)
+        .await
+        .unwrap_err();
+    assert_eq!(campo(&e), "imagem");
+    let d = DadosInsucesso {
+        imagem: b"",
+        ..dados_insucesso()
+    };
+    let e = registrar_insucesso(&c.ctx(), &chave, &d, None)
+        .await
+        .unwrap_err();
+    assert_eq!(campo(&e), "imagem");
+    assert_eq!(c.falso.corpos().len(), 1, "so' a emissao foi a rede");
+}
+
+#[tokio::test]
+async fn com_outro_envio_de_entrega_no_ar_o_evento_e_o_cancelamento_da_nota_esperam_a_vez() {
+    let (c, chave) = com_nota("nfe-entrega-vez", vec![(EVT, reg())]).await;
+    {
+        let ctx = c.ctx();
+        let _outro = ctx.notas.unwrap().vez_da_entrega().unwrap();
+        let e = comprovar_entrega(&ctx, &chave, &dados(), None)
+            .await
+            .unwrap_err();
+        assert!(e.mensagem().contains("evento de entrega"), "{e:?}");
+        let e = cancelar_entrega(&ctx, &chave, TipoEntrega::Comprovante, None, None)
+            .await
+            .unwrap_err();
+        assert!(e.mensagem().contains("evento de entrega"), "{e:?}");
+        let e = cancelar(&ctx, &chave, "Cancelamento por erro no pedido", None)
+            .await
+            .unwrap_err();
+        assert!(e.mensagem().contains("evento de entrega"), "{e:?}");
+        assert_eq!(c.falso.corpos().len(), 1, "nada foi a rede");
+    }
+    // a vez solta: o comprovante sai
+    let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    assert!(r.erro().is_none());
+}

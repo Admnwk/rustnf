@@ -186,6 +186,8 @@ pub async fn cancelar<T: Transporte>(
     protocolo: Option<&str>,
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
+    // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
+    let _vez = super::entrega::vez(ctx)?;
     let nprot = match local(ctx, &chave) {
         Some(r) if r.situacao == Situacao::Autorizada => {
             let ativas = super::entrega::entregas_ativas(&r);
