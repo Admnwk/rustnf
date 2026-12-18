@@ -91,7 +91,7 @@ Para atualizar:
    SHA-256 como no passo 2.
 4. Descompacte numa pasta nova, ao lado da antiga, e abra o `rustnf-gui.exe` dela.
 5. Confira que as notas aparecem em **Notas** e que o ambiente no alto da janela é o de sempre. Depois disso, pode
-   apagar a pasta do programa antigo. **Nunca apague a pasta das notas.**
+   apagar a pasta do programa antigo, **se a pasta das notas não estiver dentro dela**. Nunca apague a pasta das notas.
 
 Uma nota que ficou pendente na versão antiga continua na pasta: use **Retomar** na versão nova, nunca emita outra no
 lugar. Depois de usar a versão nova, não volte para a antiga: ela pode não ler o que a nova gravou na pasta.
