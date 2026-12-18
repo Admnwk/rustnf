@@ -182,6 +182,7 @@ pub async fn nfe_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfe) -> Res
         }
         AcaoNfe::Pendentes(a) => retomar(ctx, a.json).await,
         AcaoNfe::Recebidas { acao } => super::nfe_recebidas::com(ctx, acao).await,
+        AcaoNfe::Entrega { acao } => super::nfe_entrega::com(ctx, acao).await,
         _ => Err(Erro::Interno),
     }
 }

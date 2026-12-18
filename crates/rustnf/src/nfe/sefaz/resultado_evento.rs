@@ -127,6 +127,10 @@ pub(super) fn nome_do_evento(tp_evento: &str) -> String {
         "210210" => "Evento de ciencia da operacao".to_string(),
         "210220" => "Evento de desconhecimento da operacao".to_string(),
         "210240" => "Evento de operacao nao realizada".to_string(),
+        "110130" => "Comprovante de entrega".to_string(),
+        "110131" => "Cancelamento do comprovante de entrega".to_string(),
+        "110192" => "Insucesso na entrega".to_string(),
+        "110193" => "Cancelamento do insucesso na entrega".to_string(),
         outro => format!("Evento {outro}"),
     }
 }

@@ -279,6 +279,187 @@ async fn cancelar_corrigir_e_inutilizar_registram_e_guardam() {
 }
 
 #[tokio::test]
+async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
+    let reg = |nprot: &'static str| {
+        (
+            "NFeRecepcaoEvento4",
+            evento("135", "Evento registrado e vinculado a NF-e", nprot),
+        )
+    };
+    let c = cenario(vec![
+        (
+            "NFeAutorizacao4",
+            envio("100", "Autorizado o uso da NF-e", NPROT),
+        ),
+        reg("135260000000060"),
+        reg("135260000000061"),
+        reg("135260000000062"),
+    ]);
+    c.rodar(&["emitir", &c.pedido], 0).await.unwrap();
+    let chave = c.notas.listar().unwrap()[0].chave.clone();
+    let imagem = c
+        .pasta
+        .escrever("assinatura.png", b"assinatura do recebedor");
+    let comprovar = [
+        "entrega",
+        "comprovar",
+        "--chave",
+        &chave,
+        "--imagem",
+        &imagem,
+        "--documento",
+        "123456789",
+        "--nome",
+        "Maria da Conceicao",
+        "--latitude",
+        "-23.55052",
+        "--longitude",
+        "-46.633308",
+    ];
+    c.rodar(&comprovar, 0).await.unwrap();
+    let r = c.notas.registro(&chave).unwrap();
+    assert!(r
+        .eventos
+        .iter()
+        .any(|e| e.tipo == "110130" && e.sequencia == 1));
+    // o segundo comprovante com o primeiro valendo: recusa antes da rede (saida 3)
+    let erro = c.rodar(&comprovar, 0).await.unwrap_err();
+    assert_eq!(erro.codigo_saida(), 3, "{erro}");
+    // a NF-e com o comprovante valendo nao se cancela (826), sem rede
+    let erro = c
+        .rodar(
+            &[
+                "cancelar",
+                "--chave",
+                &chave,
+                "--justificativa",
+                "Cancelamento por erro de digitacao",
+            ],
+            0,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(erro.codigo_saida(), 3);
+    assert!(erro.to_string().contains("826"), "{erro}");
+    c.rodar(
+        &[
+            "entrega",
+            "cancelar",
+            "--chave",
+            &chave,
+            "--tipo",
+            "comprovante",
+        ],
+        0,
+    )
+    .await
+    .unwrap();
+    // insucesso com motivo "outro" sem justificativa: recusa antes da rede
+    let erro = c
+        .rodar(
+            &[
+                "entrega",
+                "insucesso",
+                "--chave",
+                &chave,
+                "--imagem",
+                &imagem,
+                "--motivo",
+                "outro",
+            ],
+            0,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(erro.codigo_saida(), 3, "{erro}");
+    c.rodar(
+        &[
+            "entrega",
+            "insucesso",
+            "--chave",
+            &chave,
+            "--imagem",
+            &imagem,
+            "--motivo",
+            "recusa",
+            "--tentativa",
+            "2",
+            "--tentativa-em",
+            "2026-10-03T08:00:00-03:00",
+        ],
+        0,
+    )
+    .await
+    .unwrap();
+    let r = c.notas.registro(&chave).unwrap();
+    let tipos: Vec<&str> = r.eventos.iter().map(|e| e.tipo.as_str()).collect();
+    assert_eq!(tipos, ["110130", "110131", "110192"]);
+    assert_eq!(c.falso.restantes(), 0);
+    // a imagem que nao abre e a data sem fuso sao recusadas antes da rede
+    let erro = c
+        .rodar(
+            &[
+                "entrega",
+                "comprovar",
+                "--chave",
+                &chave,
+                "--imagem",
+                "nao-existe.png",
+                "--documento",
+                "123",
+                "--nome",
+                "Maria",
+            ],
+            0,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(erro.codigo_saida(), 2);
+    let erro = c
+        .rodar(
+            &[
+                "entrega",
+                "comprovar",
+                "--chave",
+                &chave,
+                "--imagem",
+                &imagem,
+                "--documento",
+                "123",
+                "--nome",
+                "Maria",
+                "--entregue-em",
+                "2026-10-03 08:00",
+            ],
+            0,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(erro.codigo_saida(), 2);
+}
+
+#[test]
+fn entrega_latitude_sem_longitude_e_erro_de_uso() {
+    let r = Cli::try_parse_from([
+        "rustnf",
+        "nfe",
+        "entrega",
+        "comprovar",
+        "--chave",
+        "1",
+        "--imagem",
+        "a",
+        "--documento",
+        "12",
+        "--nome",
+        "Mo",
+        "--latitude",
+        "-23.5",
+    ]);
+    assert!(r.is_err());
+}
+
+#[tokio::test]
 async fn cancelar_fora_do_prazo_sai_3_e_justificativa_curta_sai_3_sem_rede() {
     let c = cenario(vec![
         (

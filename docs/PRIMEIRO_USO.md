@@ -74,6 +74,31 @@ envio, o cupom sai em contingência e o programa diz até quando ele tem de ser 
 Só depois de tudo certo em teste, troque o ambiente em **Configurações**. A partir daí cada nota tem valor fiscal, e o
 programa pede a marcação **"Entendo que a nota tem efeito fiscal"** antes de enviar.
 
+## 8. Atualizar para uma versão nova
+
+A versão nova não apaga nada do que você já tem. Três coisas ficam **fora** da pasta do programa, e a versão nova as
+encontra sozinha:
+
+* a **configuração** (emitente, certificado, ambiente): no arquivo `%APPDATA%\rustnf\rustnf.toml`;
+* a **senha do certificado**: no Gerenciador de Credenciais do Windows;
+* as **notas** (XML, PDF e numeração): na pasta das notas que você escolheu no passo 3.
+
+Para atualizar:
+
+1. **Faça um backup da pasta das notas** (copie a pasta inteira para outro lugar).
+2. Feche o programa.
+3. Baixe o `.zip` da [versão mais recente](https://github.com/Admnwk/rustnf/releases/latest) e, se quiser, confira o
+   SHA-256 como no passo 2.
+4. Descompacte numa pasta nova, ao lado da antiga, e abra o `rustnf-gui.exe` dela.
+5. Confira que as notas aparecem em **Notas** e que o ambiente no alto da janela é o de sempre. Depois disso, pode
+   apagar a pasta do programa antigo. **Nunca apague a pasta das notas.**
+
+Uma nota que ficou pendente na versão antiga continua na pasta: use **Retomar** na versão nova, nunca emita outra no
+lugar. Depois de usar a versão nova, não volte para a antiga: ela pode não ler o que a nova gravou na pasta.
+
+No Android, a versão nova do APK instala por cima da anterior e mantém a empresa, o certificado, as notas e os clientes
+e serviços salvos ([Android](ANDROID.md)).
+
 ## Ajuda
 
 Conte como foi pelo modelo **"Relato de emissão"** na aba Issues do repositório: o relato de quem conseguiu vale tanto

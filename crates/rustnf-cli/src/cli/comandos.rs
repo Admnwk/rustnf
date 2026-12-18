@@ -21,8 +21,8 @@ use rustnf_app::trilha::{Desfecho, Linha, Trilha};
 use serde_json::{json, Value};
 
 use super::{
-    configuracao, mcp_stdio, resolver, servir, AcaoCertificado, AcaoClientes, AcaoDps, AcaoEvento,
-    AcaoNfce, AcaoNfe, AcaoNotas, AcaoProdutos, AcaoRecebidas, AcaoSefin, AcaoServicos,
+    configuracao, mcp_stdio, resolver, servir, AcaoCertificado, AcaoClientes, AcaoDps, AcaoEntrega,
+    AcaoEvento, AcaoNfce, AcaoNfe, AcaoNotas, AcaoProdutos, AcaoRecebidas, AcaoSefin, AcaoServicos,
     ArgAtualizar, ArgCalcular, ArgCancelar, ArgCertificado, ArgConsultar, ArgDanfse, ArgEmitir,
     ArgEventoConsultar, ArgEventoRegistrar, ArgSefin, ArgTestar, Cli, Comando, SituacaoArg,
 };
@@ -106,6 +106,11 @@ fn acao_registravel(c: &Comando) -> Option<&'static str> {
             AcaoNfe::Recebidas {
                 acao: AcaoRecebidas::Manifestar(_),
             } => "manifestar_recebida",
+            AcaoNfe::Entrega { acao } => match acao {
+                AcaoEntrega::Comprovar(_) => "comprovar_entrega_nfe",
+                AcaoEntrega::Insucesso(_) => "registrar_insucesso_nfe",
+                AcaoEntrega::Cancelar(_) => "cancelar_entrega_nfe",
+            },
             _ => return None,
         },
         Comando::Nfce { acao } => match acao {

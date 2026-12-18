@@ -133,12 +133,12 @@ impl Inutilizada {
 }
 
 /// A nota da pasta, se a pasta existe e a nota consta dela.
-fn local<T: Transporte>(ctx: &Contexto<'_, T>, chave: &str) -> Option<Registro> {
+pub(super) fn local<T: Transporte>(ctx: &Contexto<'_, T>, chave: &str) -> Option<Registro> {
     ctx.notas.and_then(|n| n.registro(chave).ok())
 }
 
 /// Guarda o evento registrado ao lado da nota (se ela esta na pasta) e devolve a situacao dela.
-fn guardar<T: Transporte>(
+pub(super) fn guardar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: &str,
     r: &ResultadoEvento,
@@ -186,8 +186,22 @@ pub async fn cancelar<T: Transporte>(
     protocolo: Option<&str>,
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
+    // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
+    let _vez = super::entrega::vez(ctx)?;
     let nprot = match local(ctx, &chave) {
-        Some(r) if r.situacao == Situacao::Autorizada => r.protocolo,
+        Some(r) if r.situacao == Situacao::Autorizada => {
+            let ativas = super::entrega::entregas_ativas(&r);
+            if !ativas.is_empty() {
+                return Err(Erro::recusa(
+                    "tpEvento",
+                    format!(
+                        "a nota tem {} registrado: cancele esse evento antes de cancelar a nota (rejeicao 826)",
+                        ativas.join(" e ")
+                    ),
+                ));
+            }
+            r.protocolo
+        }
         Some(r) => {
             return Err(Erro::recusa(
                 "chNFe",
