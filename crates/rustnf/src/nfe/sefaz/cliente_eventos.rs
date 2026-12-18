@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Os eventos no cliente: `cancelar`, `corrigir`, `manifestar`, `registrar_evento_rtc`, `registrar_epec` e `inutilizar`.
+//! Os eventos no cliente: `cancelar`, `corrigir`, `manifestar`, `registrar_evento_rtc`, `registrar_epec`, os de entrega
+//! (`comprovar_entrega`, `registrar_insucesso_entrega`, `cancelar_entrega`) e `inutilizar`.
 //!
 //! A regra que o cliente nao quebra, a mesma da nota: resposta perdida NAO quer dizer evento nao registrado. Antes de
 //! qualquer reenvio o cliente consulta a NF-e (`consSitNFe` devolve os eventos dela): achou o evento, devolve-o
@@ -14,8 +15,9 @@
 //! carta de correcao, sempre na UF (a SVC nao a registra, MOC 7.00, Anexo III, 2.1.3.4); EPEC e manifestacao do
 //! destinatario, no Ambiente Nacional (MOC 7.00, Visao Geral, 3.3 e 5.11); eventos da apuracao do IBS/CBS, na SVRS (NT
 //! 2025.002 v1.53, item 8.1), menos o 211122 e o 110001 que o cancela, no Ambiente Nacional (NT 2026.011 v1.00, item
-//! 2.1). A inutilizacao vai ao
-//! autorizador da UF do emitente (a SVC nao a oferece, item e).
+//! 2.1); o comprovante de entrega e o cancelamento dele, no Ambiente Nacional (NT 2021.001 v1.01, item 2.1), e o
+//! insucesso na entrega e o cancelamento dele, na SVRS (NT 2023.005 v1.02, item 2.1). A inutilizacao vai ao autorizador
+//! da UF do emitente (a SVC nao a oferece, item e).
 
 use chrono::Datelike;
 
@@ -23,7 +25,8 @@ use super::cliente::{ClienteSefaz, Resp, NFCE_SVRS};
 use super::dfe::pedido::interessado;
 use super::erro::ErroSefaz;
 use super::evento::{
-    self, Cancelamento, CartaCorrecao, Epec, EventoRtc, Manifestacao, PedidoEvento,
+    self, CancelamentoEntrega, Cancelamento, CartaCorrecao, ComprovanteEntrega, Epec, EventoRtc,
+    InsucessoEntrega, Manifestacao, PedidoEvento, TipoEntrega,
 };
 use super::inutilizacao::{self, Inutilizacao, PedidoInutilizacao, PedidoInutilizar};
 use super::pedidos::{chave_valida, chave_valida_qualquer};
@@ -77,22 +80,39 @@ fn registrado_do(ev: &InfRetEvento, tp_evento: &str) -> Option<DesfechoEvento> {
 /// So' recusa quando o certificado DIZ de quem e' e nao bate: o que nao traz CNPJ nem CPF legivel fica para o Ambiente
 /// Nacional decidir.
 fn conferir_certificado(cert: &Certificado, documento: &str) -> Result<(), ErroSefaz> {
+    if certificado_de(cert, documento)? {
+        return Ok(());
+    }
+    Err(ErroSefaz::novo(
+        "o certificado nao e' do destinatario: a manifestacao e' assinada com o certificado do mesmo CNPJ-base (ou CPF) \
+         do destinatario (MOC 7.00, Visao Geral, 5.11)",
+        "certificado",
+    ))
+}
+
+/// O certificado e' do CNPJ-base (ou do CPF) de `documento`. O que nao traz CNPJ nem CPF legivel passa: quem decide e' a
+/// SEFAZ.
+fn certificado_de(cert: &Certificado, documento: &str) -> Result<bool, ErroSefaz> {
     let (tag, doc) = interessado(documento)?;
     let sem_identidade = cert.cnpj.is_empty() && cert.cpf.is_empty();
-    let bate = sem_identidade
+    Ok(sem_identidade
         || if tag == "CNPJ" {
             cert.cnpj
                 .get(..8)
                 .is_some_and(|base| base.eq_ignore_ascii_case(&doc[..8]))
         } else {
             cert.cpf == doc
-        };
-    if bate {
+        })
+}
+
+/// Os eventos de entrega sao do EMITENTE: o certificado tem de ser do CNPJ-base (ou do CPF) da chave (rejeicao 213).
+fn conferir_certificado_emitente(cert: &Certificado, emitente: &str) -> Result<(), ErroSefaz> {
+    if certificado_de(cert, emitente)? {
         return Ok(());
     }
     Err(ErroSefaz::novo(
-        "o certificado nao e' do destinatario: a manifestacao e' assinada com o certificado do mesmo CNPJ-base (ou CPF) \
-         do destinatario (MOC 7.00, Visao Geral, 5.11)",
+        "o certificado nao e' do emitente da NF-e: os eventos de entrega sao assinados com o certificado do mesmo \
+         CNPJ-base (ou CPF) do emitente (rejeicao 213)",
         "certificado",
     ))
 }
@@ -255,6 +275,89 @@ impl<T: Transporte> ClienteSefaz<T> {
         })?;
         let uf = chave_valida(&m.chave)?.uf;
         self.registrar(m.assinar(cert, &self.id_lote())?, "AN", uf)
+            .await
+    }
+
+    /// Registra o Comprovante de Entrega (110130) da NF-e no Ambiente Nacional. O ambiente e a hora do evento sao os do
+    /// cliente (os de `e` sao trocados). Guarde a imagem de que saiu o hash: a SEFAZ so' recebe o hash.
+    ///
+    /// Um novo comprovante para a mesma nota so' depois de cancelar o anterior ([`ClienteSefaz::cancelar_entrega`];
+    /// rejeicao 825), com a sequencia seguinte. Resposta perdida: o cliente consulta a NF-e antes de qualquer reenvio,
+    /// como nos outros eventos.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroSefaz`] se o pedido nao monta ([`evento::comprovante_entrega`]), o certificado e' de outro CNPJ-base ou nao
+    /// assina.
+    pub async fn comprovar_entrega(
+        &self,
+        cert: &Certificado,
+        e: &ComprovanteEntrega<'_>,
+    ) -> Result<ResultadoEvento, ErroSefaz> {
+        let c = chave_valida(e.chave)?;
+        let m = evento::comprovante_entrega(&ComprovanteEntrega {
+            chave: &c.chave,
+            ambiente: self.ambiente,
+            quando: self.agora(),
+            ..e.clone()
+        })?;
+        conferir_certificado_emitente(cert, &c.emitente)?;
+        let destino = TipoEntrega::Comprovante.autorizador();
+        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+            .await
+    }
+
+    /// Registra o Insucesso na Entrega (110192) da NF-e na SVRS. O ambiente e a hora do evento sao os do cliente (os de
+    /// `e` sao trocados). Guarde a imagem de que saiu o hash: a SEFAZ so' recebe o hash.
+    ///
+    /// Um novo insucesso para a mesma nota so' depois de cancelar o anterior ([`ClienteSefaz::cancelar_entrega`];
+    /// rejeicao 825), com a sequencia seguinte.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroSefaz`] se o pedido nao monta ([`evento::insucesso_entrega`]), o certificado e' de outro CNPJ-base ou nao
+    /// assina.
+    pub async fn registrar_insucesso_entrega(
+        &self,
+        cert: &Certificado,
+        e: &InsucessoEntrega<'_>,
+    ) -> Result<ResultadoEvento, ErroSefaz> {
+        let c = chave_valida(e.chave)?;
+        let m = evento::insucesso_entrega(&InsucessoEntrega {
+            chave: &c.chave,
+            ambiente: self.ambiente,
+            quando: self.agora(),
+            ..e.clone()
+        })?;
+        conferir_certificado_emitente(cert, &c.emitente)?;
+        let destino = TipoEntrega::Insucesso.autorizador();
+        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+            .await
+    }
+
+    /// Cancela um Comprovante de Entrega (110131, no Ambiente Nacional) ou um Insucesso na Entrega (110193, na SVRS).
+    /// `protocolo_evento` e' o protocolo do REGISTRO do evento que se cancela. E' o que libera um novo comprovante (ou
+    /// insucesso) e o cancelamento da propria NF-e (rejeicao 826).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroSefaz`] se o pedido nao monta ([`evento::cancelamento_entrega`]), o certificado e' de outro CNPJ-base ou
+    /// nao assina.
+    pub async fn cancelar_entrega(
+        &self,
+        cert: &Certificado,
+        e: &CancelamentoEntrega<'_>,
+    ) -> Result<ResultadoEvento, ErroSefaz> {
+        let c = chave_valida(e.chave)?;
+        let m = evento::cancelamento_entrega(&CancelamentoEntrega {
+            chave: &c.chave,
+            ambiente: self.ambiente,
+            quando: self.agora(),
+            ..e.clone()
+        })?;
+        conferir_certificado_emitente(cert, &c.emitente)?;
+        let destino = e.tipo.autorizador();
+        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
             .await
     }
 

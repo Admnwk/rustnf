@@ -24,6 +24,7 @@
 mod cliente;
 mod consulta;
 mod emissao;
+mod entrega;
 mod eventos;
 mod guia;
 mod pedido;
@@ -36,6 +37,8 @@ mod testes;
 pub(crate) mod testes_comuns;
 #[cfg(test)]
 pub(crate) mod testes_dfe;
+#[cfg(test)]
+mod testes_entrega;
 #[cfg(test)]
 mod testes_eventos;
 #[cfg(test)]
@@ -56,6 +59,9 @@ pub use consulta::{
 };
 pub(crate) use emissao::preparar_e_gravar;
 pub use emissao::{emitir, Emitida};
+pub use entrega::{
+    cancelar_entrega, comprovar_entrega, registrar_insucesso, DadosComprovante, DadosInsucesso,
+};
 pub use eventos::{
     cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, EpecRegistrado,
     Inutilizada, Registrado,
