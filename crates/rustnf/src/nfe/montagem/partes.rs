@@ -650,6 +650,119 @@ pub(crate) fn dfe_ref_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
     Ok(())
 }
 
+/// XSD PL_010i `leiauteNFe_v4.00.xsd`: `gRefNFe` do `det/gPagAntecipado` com `maxOccurs` 99.
+pub(crate) const PAG_ANTECIPADO_MAX: usize = 99;
+
+/// `gPagAntecipado` da NT 2025.002 v1.60: o grupo sai do cabecalho (BC01) e vai para o item (VD01), com as chaves em
+/// `gRefNFe/refNFe`. O do item so' existe no schema PL_010i (antes e' a rejeicao 225). As regras do grupo do item
+/// (VD01-10, VD01-20, VD03-05 a VD03-30) sao da 2a onda (producao 22/03/2027) e valem aqui desde o PL_010i: recusa a
+/// mais antes da data, nunca XML que a SEFAZ recuse depois. A BC01-10 (1290, o grupo do cabecalho) e' da 3a onda e vale
+/// pela data. A NFC-e nao abate antecipacao em nenhum dos dois (11BC01-10 ate a 3a onda, VD01-10 depois: 1146). `chave`
+/// e' a da nota sendo montada (VD03-30); a data, a do `dhEmi` no fuso da UF.
+pub(crate) fn pag_antecipado(n: &Nota, chave: &str, dia: NaiveDate) -> Res<()> {
+    let com_item = n.itens.iter().position(|it| !it.pag_antecipado.is_empty());
+    let amb = if n.tp_amb == 1 {
+        "producao"
+    } else {
+        "homologacao"
+    };
+    if n.modelo == 65 && (com_item.is_some() || !n.pag_antecipado.is_empty()) {
+        return Err(erro_r(
+            "gPagAntecipado: a NFC-e nao referencia nota de antecipacao de pagamento (NT 2025.002 11BC01-10 e VD01-10, \
+             rejeicao 1146)",
+            "gPagAntecipado",
+            "1146",
+        ));
+    }
+    if !n.pag_antecipado.is_empty() {
+        if com_item.is_some() {
+            return Err(erro_r(
+                "gPagAntecipado no cabecalho e no item ao mesmo tempo: informe so' nos itens (NT 2025.002 v1.60 \
+                 VD01-20, rejeicao 1338)",
+                "gPagAntecipado",
+                "1338",
+            ));
+        }
+        let onda3 = vigencia("nt2025_002.v1_60_onda3", n.tp_amb);
+        if dia >= onda3 {
+            return Err(erro_r(
+                format!(
+                    "gPagAntecipado no cabecalho nao e' mais aceito a partir de {} ({amb}; NT 2025.002 v1.60 BC01-10, \
+                     rejeicao 1290): informe as chaves em cada item (pag_antecipado do item)",
+                    onda3.format("%d/%m/%Y")
+                ),
+                "gPagAntecipado",
+                "1290",
+            ));
+        }
+    }
+    let Some(primeiro) = com_item else {
+        return Ok(());
+    };
+    let inicio = vigencia("pl_010i", n.tp_amb);
+    if dia < inicio {
+        return Err(erro_r(
+            format!(
+                "item {}: gPagAntecipado no item so' existe no schema PL_010i, a partir de {} ({amb}; NT 2025.002 \
+                 v1.60) -- antes e' a rejeicao 225 (falha de schema); ate' la, use o do cabecalho",
+                primeiro + 1,
+                inicio.format("%d/%m/%Y")
+            ),
+            "gPagAntecipado",
+            "225",
+        ));
+    }
+    for (i, it) in n.itens.iter().enumerate() {
+        let k = format!("item {}: ", i + 1);
+        if it.pag_antecipado.len() > PAG_ANTECIPADO_MAX {
+            return Err(erro(
+                format!(
+                    "{k}{} chaves em gPagAntecipado (XSD: no maximo {PAG_ANTECIPADO_MAX})",
+                    it.pag_antecipado.len()
+                ),
+                "gPagAntecipado",
+            ));
+        }
+        let mut vistas: Vec<String> = Vec::new();
+        for c in &it.pag_antecipado {
+            if let Some(e) = super::erro_chave(c) {
+                return Err(erro_r(
+                    format!("{k}gPagAntecipado/refNFe invalida: {e} (VD03-10, rejeicao 1340)"),
+                    "gPagAntecipado",
+                    "1340",
+                ));
+            }
+            let c = chave_dfe::limpar(c);
+            if c.get(20..22) != Some("55") {
+                return Err(erro_r(
+                    format!(
+                        "{k}gPagAntecipado/refNFe de modelo {}: so' NF-e modelo 55 (VD03-20, rejeicao 1341)",
+                        c.get(20..22).unwrap_or("?")
+                    ),
+                    "gPagAntecipado",
+                    "1341",
+                ));
+            }
+            if c == chave {
+                return Err(erro_r(
+                    format!("{k}gPagAntecipado/refNFe igual a chave desta nota (VD03-30, rejeicao 1342)"),
+                    "gPagAntecipado",
+                    "1342",
+                ));
+            }
+            if vistas.contains(&c) {
+                return Err(erro_r(
+                    format!("{k}gPagAntecipado/refNFe {c} informada mais de uma vez (VD03-05, rejeicao 1339)"),
+                    "gPagAntecipado",
+                    "1339",
+                ));
+            }
+            vistas.push(c);
+        }
+    }
+    Ok(())
+}
+
 /// `gEstornoCred/dPerda` (UB118a) so' existe no schema PL_010i (1a onda da NT 2025.002 v1.60, `DFeTiposBasicos_v1.00.xsd`
 /// :1435): antes e' a rejeicao 225. A data e' a do `dhEmi` no fuso da UF. E' a data da perda da nota de debito 07, que a
 /// NFC-e nao emite: nela o pedido e' recusado (o XSD aceitaria; a SEFAZ recusaria pela UB118a-20, 1319).

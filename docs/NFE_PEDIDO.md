@@ -105,7 +105,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `remover_acento` | Tira acento e caractere fora do ASCII dos textos (padrao do pedido JSON: sim). |
 | `tp_nf_debito` | B25.1 `tpNFDebito` (NT 2025.002): "01" a "08", so' com `finNFe` 6. |
 | `tp_nf_credito` | B25.2 `tpNFCredito`: "01" a "06", so' com `finNFe` 5. |
-| `pag_antecipado` | BC02 `gPagAntecipado/refNFe`: chaves das notas de debito 06 a abater (de 1 a 99). |
+| `pag_antecipado` | BC02 `gPagAntecipado/refNFe` do cabecalho: chaves das notas de debito 06 a abater (de 1 a 99). A NT 2025.002 v1.60 o move para o item (`itens[].pag_antecipado`): no cabecalho e' recusado a partir da 3a onda (BC01-10, 1290: 26/04/2027 em producao, 29/03/2027 em homologacao) e junto com o do item (VD01-20, 1338). A NFC-e nao leva (1146). |
 | `compra_gov` | BB01 `gCompraGov`. O item leva o `gTribCompraGov` com o mesmo `pRedutor`. |
 | `c_ind_op` | B25d `cIndOp` (NT 2025.002): so' codigo que o Anexo VII admite na NF-e ([`crate::reforma::indop`]). |
 | `retirada` | F01: local de retirada (obrigatorio com `cIndOp` 010104 ou 010105, B25d-30). |
@@ -185,6 +185,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].n_item_ped` | `nItemPed`. |
 | `itens[].dfe_ref` | `DFeReferenciado`: chave do documento e `nItem` dele (devolucao, VC02-14). |
 | `itens[].dfe_refs` | `DFeReferenciado` de 0 a 99 (schema PL_010i, NT 2025.002 v1.60): `[[chave, nItem ou null, indRefPerda ou null], ...]`. Mais de um so' na nota de debito 07 (perda em estoque, VC01-60); o `indRefPerda` (1 IBS/CBS, 2 ICMS, 3 os dois) so' nela (VC04). Antes do PL_010i, mais de um ou o `indRefPerda` e' a rejeicao 225. Use `dfe_ref` ou `dfe_refs`, nunca os dois no mesmo item. |
+| `itens[].pag_antecipado` | VD01 `gPagAntecipado/gRefNFe/refNFe` do item (schema PL_010i, NT 2025.002 v1.60): chaves das NF-e de antecipacao de pagamento (debito 06) que o item abate, de 1 a 99. Antes do PL_010i e' a rejeicao 225 (use o do cabecalho). So' NF-e modelo 55 (1341), chave valida (1340), sem repetir no item (1339), nunca a chave da propria nota (1342); a NFC-e nao leva (1146). |
 | `itens[].valor_unitario_liquido` | I11b `vUnComLiq` (NT 2026.008): valor unitario sem tributo; abre a sequencia I11a. |
 | `itens[].valor_produto_liquido` | I11c `vProdLiq`; vazio = `qCom` x `vUnComLiq` arredondado a 2 casas. |
 | `itens[].ind_bem_movel_usado` | I17c `indBemMovelUsado`: 1 (bem movel usado, art. 171 da LC 214/2025; libera o credito presumido da operacao pela excecao 1 da UB120-20), 2 (venda de bem de capital usado, art. 406) ou 3 (revenda, art. 407). O 2 e o 3 so' existem no schema PL_010i (producao 14/12/2026, homologacao 07/12/2026) e exigem o `ibscbs.red_bc` quando o item leva o `gIBSCBS` (UB16a-20, 1309). |

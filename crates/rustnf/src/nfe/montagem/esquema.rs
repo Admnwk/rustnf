@@ -345,6 +345,7 @@ const ITEM: &[Campo] = &[
     folha("n_item_ped"),
     folha("dfe_ref"),
     folha("dfe_refs"),
+    folha("pag_antecipado"),
     folha("valor_unitario_liquido"),
     folha("valor_produto_liquido"),
     folha("ind_bem_movel_usado"),

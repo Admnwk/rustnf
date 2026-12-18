@@ -209,7 +209,8 @@ const TABELA: [Vigencia; 23] = [
         "NT 2025.002 v1.60",
         "2a onda da v1.60: a VC02-20 (1072) deixa de valer na nota de debito 07 (perda em estoque, varios \
          DFeReferenciado); as regras novas da onda (VC01-60, VC04-10, VC04-30, VC04-32, VC04-40, UB116-10 sem a \
-         excecao do debito 07 e UB118a-20/-30/-40 do dPerda) a montagem aplica desde o PL_010i",
+         excecao do debito 07, UB118a-20/-30/-40 do dPerda e VD01-10/-20 e VD03-05/-10/-20/-30 do gPagAntecipado do \
+         item) a montagem aplica desde o PL_010i",
         d(2027, 3, 22),
         Some(d(2027, 2, 22)),
     ),
@@ -218,7 +219,8 @@ const TABELA: [Vigencia; 23] = [
         "NT 2025.002 v1.60",
         "3a onda da v1.60: UB18-20 (1313) e UB37-20 (1314), a aliquota do IBS na compra governamental de 2027-2028 \
          pelo ente comprador (art. 473 da LC 214/2025); na nota de debito 07 (perda em estoque), o estorno de credito ou \
-         o ICMS no item (UB116-40, 1317) e o dPerda no estorno (UB118a-10, 1318)",
+         o ICMS no item (UB116-40, 1317) e o dPerda no estorno (UB118a-10, 1318); o gPagAntecipado do cabecalho deixa de \
+         ser aceito (BC01-10, 1290: so' o do item)",
         d(2027, 4, 26),
         Some(d(2027, 3, 29)),
     ),

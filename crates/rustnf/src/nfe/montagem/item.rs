@@ -636,6 +636,17 @@ pub(crate) fn det(
         }
         x.fecha("DFeReferenciado");
     }
+    if !it.pag_antecipado.is_empty() {
+        // XSD PL_010i: ultimo filho do det (VD01), depois do DFeReferenciado; as chaves ja' conferidas em
+        // `partes::pag_antecipado` (VD03)
+        x.abre("gPagAntecipado");
+        for c in &it.pag_antecipado {
+            x.abre("gRefNFe");
+            x.t("refNFe", &chave_dfe::limpar(c));
+            x.fecha("gRefNFe");
+        }
+        x.fecha("gPagAntecipado");
+    }
     x.fecha("det");
 
     if it.ind_tot == 1 {
