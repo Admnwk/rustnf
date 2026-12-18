@@ -69,7 +69,11 @@ async fn comprovante_guarda_o_evento_com_o_hash_da_imagem_e_nao_muda_a_situacao(
     assert_eq!(r.situacao, Some(Situacao::Autorizada));
     let j = r.para_json();
     assert_eq!(
-        (j["tipo"].as_str(), j["sequencia"].as_u64(), j["protocolo"].as_str()),
+        (
+            j["tipo"].as_str(),
+            j["sequencia"].as_u64(),
+            j["protocolo"].as_str()
+        ),
         (Some("110130"), Some(1), Some(NPROT_EVT))
     );
     let corpo = c.falso.corpos().last().unwrap().clone();
@@ -80,7 +84,10 @@ async fn comprovante_guarda_o_evento_com_o_hash_da_imagem_e_nao_muda_a_situacao(
     )));
     assert!(corpo.contains("<verAplic>rustnf "));
     let reg = c.notas.registro(&chave).unwrap();
-    assert!(reg.eventos.iter().any(|e| e.tipo == "110130" && e.sequencia == 1));
+    assert!(reg
+        .eventos
+        .iter()
+        .any(|e| e.tipo == "110130" && e.sequencia == 1));
     let dir = c.pasta.caminho().join("notas/nfe/2026/10");
     assert!(dir
         .join(format!("{chave}-110130-1-procEventoNFe.xml"))
@@ -143,7 +150,10 @@ async fn insucesso_vai_a_svrs_e_a_nota_com_entrega_nao_se_cancela_antes_de_cance
     let e = cancelar(&c.ctx(), &chave, "Cancelamento por erro no pedido", None)
         .await
         .unwrap_err();
-    assert!(e.mensagem().contains("826") && e.mensagem().contains("insucesso"), "{e:?}");
+    assert!(
+        e.mensagem().contains("826") && e.mensagem().contains("insucesso"),
+        "{e:?}"
+    );
     assert_eq!(c.falso.corpos().len(), antes);
     cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Insucesso, None, None)
         .await
@@ -167,7 +177,11 @@ async fn evento_rejeitado_nao_guarda_e_a_sequencia_fica_livre() {
         vec![
             (
                 EVT,
-                evento("821", "Rejeicao: Data-Hora de Entrega superior a data de emissao do evento", ""),
+                evento(
+                    "821",
+                    "Rejeicao: Data-Hora de Entrega superior a data de emissao do evento",
+                    "",
+                ),
             ),
             (EVT, reg()),
         ],
@@ -191,9 +205,15 @@ async fn fora_da_pasta_exige_sequencia_e_o_cancelamento_exige_protocolo_e_sequen
         .await
         .unwrap_err();
     assert!(matches!(e, Erro::Uso(_)), "{e:?}");
-    let e = cancelar_entrega(&c.ctx(), chave, TipoEntrega::Comprovante, Some(NPROT_EVT), None)
-        .await
-        .unwrap_err();
+    let e = cancelar_entrega(
+        &c.ctx(),
+        chave,
+        TipoEntrega::Comprovante,
+        Some(NPROT_EVT),
+        None,
+    )
+    .await
+    .unwrap_err();
     assert!(matches!(e, Erro::Uso(_)), "{e:?}");
     let e = registrar_insucesso(&c.ctx(), chave, &dados_insucesso(), Some(21))
         .await

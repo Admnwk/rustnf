@@ -22,7 +22,8 @@ use rustnf::nfe::sefaz::DesfechoEvento;
 use rustnf::nfe::vigencias::Ambiente::Homologacao;
 
 const URL_AN: &str = "https://hom1.nfe.fazenda.gov.br/NFeRecepcaoEvento4/NFeRecepcaoEvento4.asmx";
-const URL_SVRS: &str = "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx";
+const URL_SVRS: &str =
+    "https://nfe-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx";
 const IMAGEM: &[u8] = b"\x89PNG assinatura do recebedor";
 const JUST_OUTRO: &str = "Portaria fechada e ninguem atendeu o interfone";
 
@@ -166,7 +167,11 @@ fn comprovante_o_nome_guarda_o_acento_e_e_escapado() {
         ..comprovante(&chave, &h)
     })
     .unwrap();
-    assert!(m.xml.contains("<xNome>Joao &amp; Conceição</xNome>"), "{}", m.xml);
+    assert!(
+        m.xml.contains("<xNome>Joao &amp; Conceição</xNome>"),
+        "{}",
+        m.xml
+    );
 }
 
 #[test]
@@ -207,7 +212,12 @@ fn comprovante_documento_e_nome_vao_de_2_a_20_e_de_2_a_60() {
 fn comprovante_o_hash_tem_28_caracteres_de_20_bytes_em_base64() {
     let (_, chave) = nfe(6, 2);
     // 20 caracteres (o tamanho que o esquema recusa), base64 de 21 bytes, texto que nao e' base64
-    for ruim in ["JYTtApeeSkUqPvpa/uPA", "JYTtApeeSkUqPvpa/uPAnt+cx5Ix", "JYTtApeeSkUqPvpa/uPAnt+cx5I!", ""] {
+    for ruim in [
+        "JYTtApeeSkUqPvpa/uPA",
+        "JYTtApeeSkUqPvpa/uPAnt+cx5Ix",
+        "JYTtApeeSkUqPvpa/uPAnt+cx5I!",
+        "",
+    ] {
         let e = comprovante_entrega(&comprovante(&chave, ruim)).unwrap_err();
         assert_eq!(e.campo, "hashComprovante", "{ruim}");
     }
@@ -340,8 +350,16 @@ fn eventos_de_entrega_sao_so_da_nf_e_modelo_55() {
         }
     };
     let h = hash_entrega(&chave, IMAGEM);
-    assert_eq!(comprovante_entrega(&comprovante(&chave, &h)).unwrap_err().campo, "chNFe");
-    assert_eq!(insucesso_entrega(&insucesso(&chave, &h)).unwrap_err().campo, "chNFe");
+    assert_eq!(
+        comprovante_entrega(&comprovante(&chave, &h))
+            .unwrap_err()
+            .campo,
+        "chNFe"
+    );
+    assert_eq!(
+        insucesso_entrega(&insucesso(&chave, &h)).unwrap_err().campo,
+        "chNFe"
+    );
     let canc = cancelamento_entrega(&cancelamento(&chave, TipoEntrega::Comprovante));
     assert_eq!(canc.unwrap_err().campo, "chNFe");
 }
@@ -365,7 +383,9 @@ fn insucesso_vai_a_svrs_sem_tp_autor_e_com_os_campos_na_ordem() {
     })
     .unwrap();
     assert_eq!(m.id, format!("ID110192{chave}01"));
-    assert!(m.xml.contains("<cOrgao>92</cOrgao><tpAmb>2</tpAmb><CNPJ>11222333000181</CNPJ>"));
+    assert!(m
+        .xml
+        .contains("<cOrgao>92</cOrgao><tpAmb>2</tpAmb><CNPJ>11222333000181</CNPJ>"));
     assert!(
         m.xml.ends_with(&format!(
             "<detEvento versao=\"1.00\"><descEvento>Insucesso na Entrega da NF-e</descEvento>\
@@ -397,7 +417,9 @@ fn insucesso_motivos_1_a_3_sem_justificativa_e_4_com_ela() {
             ..insucesso(&chave, &h)
         })
         .unwrap();
-        assert!(m.xml.contains(&format!("<tpMotivo>{cod}</tpMotivo><hashTentativaEntrega>")));
+        assert!(m
+            .xml
+            .contains(&format!("<tpMotivo>{cod}</tpMotivo><hashTentativaEntrega>")));
         let e = insucesso_entrega(&InsucessoEntrega {
             motivo,
             justificativa: Some(JUST_OUTRO),
@@ -470,7 +492,9 @@ fn insucesso_as_datas_da_tentativa_e_do_hash() {
     assert_eq!(e.campo, "dhHashTentativaEntrega");
     assert!(e.mensagem.contains("824"));
     assert_eq!(
-        insucesso_entrega(&insucesso(&chave, "curto")).unwrap_err().campo,
+        insucesso_entrega(&insucesso(&chave, "curto"))
+            .unwrap_err()
+            .campo,
         "hashTentativaEntrega"
     );
 }
@@ -540,7 +564,10 @@ fn tipos_e_autorizadores() {
     assert_eq!(autorizador_entrega("110111"), None);
     assert_eq!(TipoEntrega::Comprovante.codigo_cancelamento(), "110131");
     assert_eq!(TipoEntrega::Insucesso.codigo_cancelamento(), "110193");
-    assert_eq!(TipoEntrega::de_codigo("110193"), Some(TipoEntrega::Insucesso));
+    assert_eq!(
+        TipoEntrega::de_codigo("110193"),
+        Some(TipoEntrega::Insucesso)
+    );
 }
 
 #[test]
@@ -567,7 +594,14 @@ async fn cliente_comprovante_135_no_ambiente_nacional_guarda_o_proc_evento() {
         EVT,
         ok(
             EVT,
-            &ret_lote(&chave, "110130", 1, "135", "Evento registrado e vinculado a NF-e", NPROT_EVT),
+            &ret_lote(
+                &chave,
+                "110130",
+                1,
+                "135",
+                "Evento registrado e vinculado a NF-e",
+                NPROT_EVT,
+            ),
         ),
     )]);
     let (c, _) = cliente(f.clone());
@@ -581,7 +615,10 @@ async fn cliente_comprovante_135_no_ambiente_nacional_guarda_o_proc_evento() {
     let r = c.comprovar_entrega(&certificado(), &pedido).await.unwrap();
     assert!(r.registrado());
     assert_eq!(r.autorizador, "AN");
-    assert_eq!(r.frase, format!("Comprovante de entrega registrado: protocolo {NPROT_EVT}."));
+    assert_eq!(
+        r.frase,
+        format!("Comprovante de entrega registrado: protocolo {NPROT_EVT}.")
+    );
     let ch = f.chamadas();
     assert_eq!(ch.len(), 1);
     assert_eq!(ch[0].url, URL_AN);
@@ -601,7 +638,14 @@ async fn cliente_insucesso_vai_a_svrs_e_o_136_fica_sem_vinculo() {
         EVT,
         ok(
             EVT,
-            &ret_lote(&chave, "110192", 1, "136", "Evento registrado, mas nao vinculado a NF-e", NPROT_EVT),
+            &ret_lote(
+                &chave,
+                "110192",
+                1,
+                "136",
+                "Evento registrado, mas nao vinculado a NF-e",
+                NPROT_EVT,
+            ),
         ),
     )]);
     let (c, _) = cliente(f.clone());
@@ -612,7 +656,12 @@ async fn cliente_insucesso_vai_a_svrs_e_o_136_fica_sem_vinculo() {
     assert!(matches!(r.desfecho, DesfechoEvento::SemVinculo { .. }));
     assert_eq!(r.autorizador, "SVRS");
     assert_eq!(f.chamadas()[0].url, URL_SVRS);
-    assert!(r.frase.starts_with("Insucesso na entrega guardado SEM vinculo"), "{}", r.frase);
+    assert!(
+        r.frase
+            .starts_with("Insucesso na entrega guardado SEM vinculo"),
+        "{}",
+        r.frase
+    );
 }
 
 #[tokio::test]
@@ -624,7 +673,17 @@ async fn cliente_cancelamentos_vao_cada_um_ao_seu_autorizador() {
     ] {
         let f = Falso::novo(vec![(
             EVT,
-            ok(EVT, &ret_lote(&chave, tp, 1, "135", "Evento registrado e vinculado a NF-e", NPROT_EVT)),
+            ok(
+                EVT,
+                &ret_lote(
+                    &chave,
+                    tp,
+                    1,
+                    "135",
+                    "Evento registrado e vinculado a NF-e",
+                    NPROT_EVT,
+                ),
+            ),
         )]);
         let (c, _) = cliente(f.clone());
         let r = c
@@ -678,7 +737,13 @@ async fn cliente_sem_resposta_a_consulta_acha_o_comprovante_e_devolve_o_registro
     );
     let f = Falso::novo(vec![
         (EVT, tempo()),
-        (CON, ok(CON, &ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo))),
+        (
+            CON,
+            ok(
+                CON,
+                &ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo),
+            ),
+        ),
     ]);
     let (c, _) = cliente(f.clone());
     let r = c
@@ -746,7 +811,10 @@ fn os_quatro_assinados_no_envevento_com_e_sem_os_opcionais() {
     });
     let hash_em = Some(hora("2026-10-03T08:31:00-03:00"));
     let montados = [
-        ("110130_minimo", comprovante_entrega(&comprovante(&chave, &h))),
+        (
+            "110130_minimo",
+            comprovante_entrega(&comprovante(&chave, &h)),
+        ),
         (
             "110130_completo",
             comprovante_entrega(&ComprovanteEntrega {

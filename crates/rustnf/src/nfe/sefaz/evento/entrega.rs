@@ -288,7 +288,12 @@ fn sequencia(seq: u32) -> Result<u32, ErroSefaz> {
 }
 
 /// Texto que o esquema deixa com acento, com tamanho minimo e maximo.
-fn texto_latino(valor: &str, campo: &str, minimo: usize, maximo: usize) -> Result<String, ErroSefaz> {
+fn texto_latino(
+    valor: &str,
+    campo: &str,
+    minimo: usize,
+    maximo: usize,
+) -> Result<String, ErroSefaz> {
     let n = filtrar(valor, false).chars().count();
     if n < minimo {
         return Err(ErroSefaz::novo(

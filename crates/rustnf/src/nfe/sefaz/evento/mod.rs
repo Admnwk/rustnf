@@ -23,10 +23,10 @@ pub use cancelamento::{
 };
 pub use comum::{Montado, PedidoEvento, VERSAO_EVENTO};
 pub use entrega::{
-    autorizador_entrega, cancelamento_entrega, comprovante_entrega, hash_entrega, insucesso_entrega,
-    CancelamentoEntrega, ComprovanteEntrega, InsucessoEntrega, MotivoInsucesso, Posicao, TipoEntrega,
-    CANC_COMPROVANTE_ENTREGA, CANC_INSUCESSO_ENTREGA, COMPROVANTE_ENTREGA, INSUCESSO_ENTREGA,
-    MAX_SEQ_ENTREGA, ORGAO_SVRS,
+    autorizador_entrega, cancelamento_entrega, comprovante_entrega, hash_entrega,
+    insucesso_entrega, CancelamentoEntrega, ComprovanteEntrega, InsucessoEntrega, MotivoInsucesso,
+    Posicao, TipoEntrega, CANC_COMPROVANTE_ENTREGA, CANC_INSUCESSO_ENTREGA, COMPROVANTE_ENTREGA,
+    INSUCESSO_ENTREGA, MAX_SEQ_ENTREGA, ORGAO_SVRS,
 };
 pub use epec::{campos_epec, epec, CamposEpec, Epec, EPEC, ORGAO_AMBIENTE_NACIONAL};
 pub use manifestacao::{

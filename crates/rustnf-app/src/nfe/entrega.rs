@@ -258,12 +258,10 @@ pub async fn cancelar_entrega<T: Transporte>(
         }
         None => match (protocolo, sequencia) {
             (Some(p), Some(s)) => (s, p.to_string()),
-            _ => {
-                return Err(Erro::Uso(format!(
-                    "a nota nao esta na pasta de notas: informe o protocolo do {} e a sequencia dele",
-                    nome(tipo)
-                )))
-            }
+            _ => return Err(Erro::Uso(format!(
+                "a nota nao esta na pasta de notas: informe o protocolo do {} e a sequencia dele",
+                nome(tipo)
+            ))),
         },
     };
     let pedido = CancelamentoEntrega {
@@ -275,6 +273,9 @@ pub async fn cancelar_entrega<T: Transporte>(
         ambiente: ctx.cliente.ambiente(),
         quando: ctx.agora.fixed_offset(),
     };
-    let r = ctx.cliente.cancelar_entrega(ctx.certificado, &pedido).await?;
+    let r = ctx
+        .cliente
+        .cancelar_entrega(ctx.certificado, &pedido)
+        .await?;
     Ok(registrado(ctx, chave, r))
 }

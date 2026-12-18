@@ -25,7 +25,7 @@ use super::cliente::{ClienteSefaz, Resp, NFCE_SVRS};
 use super::dfe::pedido::interessado;
 use super::erro::ErroSefaz;
 use super::evento::{
-    self, CancelamentoEntrega, Cancelamento, CartaCorrecao, ComprovanteEntrega, Epec, EventoRtc,
+    self, Cancelamento, CancelamentoEntrega, CartaCorrecao, ComprovanteEntrega, Epec, EventoRtc,
     InsucessoEntrega, Manifestacao, PedidoEvento, TipoEntrega,
 };
 use super::inutilizacao::{self, Inutilizacao, PedidoInutilizacao, PedidoInutilizar};
