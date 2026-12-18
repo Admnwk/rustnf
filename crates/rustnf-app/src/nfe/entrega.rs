@@ -121,6 +121,7 @@ fn sequencia_nova<T: Transporte>(
                 .filter(|e| e.tipo == tipo.codigo())
                 .map(|e| e.sequencia)
                 .max()
+                // CALADO-OK: sem evento deste tipo na pasta, o primeiro sai com a sequencia 1
                 .unwrap_or(0);
             sequencia.unwrap_or(maior + 1)
         }

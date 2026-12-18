@@ -265,8 +265,9 @@ pub fn hash_entrega(chave: &str, imagem: &[u8]) -> String {
 
 fn hash_valido(valor: &str, campo: &str) -> Result<String, ErroSefaz> {
     let s = valor.trim();
-    let bytes = base64::engine::general_purpose::STANDARD.decode(s).ok();
-    if s.len() != 28 || bytes.is_none_or(|b| b.len() != 20) {
+    let vinte_bytes =
+        matches!(base64::engine::general_purpose::STANDARD.decode(s), Ok(b) if b.len() == 20);
+    if s.len() != 28 || !vinte_bytes {
         return Err(ErroSefaz::novo(
             format!(
                 "{campo}: o hash e' o SHA-1 em Base64 (28 caracteres) da chave + Base64 da imagem; use hash_entrega"
