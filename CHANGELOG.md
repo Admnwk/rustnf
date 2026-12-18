@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.42.0 - 2026-12-18
+
+* **NF-e: eventos de entrega (facultativos, do emitente).** Agora é possível registrar o Comprovante de Entrega
+  (110130, NT 2021.001 v1.01, no Ambiente Nacional) e o Insucesso na Entrega (110192, NT 2023.005 v1.02, na SVRS), e
+  cancelar cada um (110131 e 110193). A biblioteca tem `ClienteSefaz::comprovar_entrega`,
+  `registrar_insucesso_entrega` e `cancelar_entrega`, e a linha de comando tem `rustnf nfe entrega comprovar |
+  insucesso | cancelar`. A imagem da entrega (assinatura de quem recebeu, foto) não vai à SEFAZ, só o hash dela; quem
+  guarda a imagem é a empresa. A pasta de notas dá a sequência, o evento que está valendo e o protocolo do cancelamento.
+  Um segundo comprovante só sai depois de cancelar o primeiro (825). O cancelamento da NF-e com um evento de entrega
+  valendo é recusado antes da rede (826): cancele o evento de entrega antes (#81).
+* **Primeiro uso: como atualizar.** `docs/PRIMEIRO_USO.md` ganhou a seção "Atualizar para uma versão nova". A
+  configuração e a senha do certificado ficam fora da pasta do programa, e a versão nova as encontra junto com a pasta
+  das notas que você escolheu; a pasta do programa antigo só se apaga se a das notas não estiver dentro dela (#81).
+
 ## 0.41.0 - 2026-12-18
 
 * **NF-e: pagamento antecipado no item (`gPagAntecipado`, NT 2025.002 v1.60).** O grupo de notas de antecipação de
