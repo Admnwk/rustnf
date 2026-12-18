@@ -256,13 +256,18 @@ pub async fn cancelar_entrega<T: Transporte>(
             })?;
             (sequencia.unwrap_or(s), protocolo.map_or(p, str::to_string))
         }
-        None => match (protocolo, sequencia) {
-            (Some(p), Some(s)) => (s, p.to_string()),
-            _ => return Err(Erro::Uso(format!(
-                "a nota nao esta na pasta de notas: informe o protocolo do {} e a sequencia dele",
-                nome(tipo)
-            ))),
-        },
+        None => {
+            let falta = || {
+                Erro::Uso(format!(
+                    "a nota nao esta na pasta de notas: informe o protocolo do {} e a sequencia dele",
+                    nome(tipo)
+                ))
+            };
+            (
+                sequencia.ok_or_else(falta)?,
+                protocolo.ok_or_else(falta)?.to_string(),
+            )
+        }
     };
     let pedido = CancelamentoEntrega {
         chave: &chave,

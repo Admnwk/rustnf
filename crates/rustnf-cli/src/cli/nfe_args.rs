@@ -6,6 +6,7 @@
 
 use clap::{Args, Subcommand, ValueEnum};
 
+use super::nfe_entrega_args::AcaoEntrega;
 use super::nfe_recebidas_args::AcaoRecebidas;
 use super::ArgSenha;
 
@@ -61,6 +62,13 @@ pub enum AcaoNfe {
         /// O que fazer.
         #[command(subcommand)]
         acao: AcaoRecebidas,
+    },
+    /// Eventos de ENTREGA da NF-e emitida (facultativos, do emitente): comprovante de entrega, insucesso na entrega e o
+    /// cancelamento de cada um. A imagem (assinatura, foto) nao vai a SEFAZ: vai o hash dela.
+    Entrega {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoEntrega,
     },
 }
 
@@ -385,6 +393,7 @@ impl AcaoNfe {
             Self::Status(a) => Some(&a.cert),
             Self::Pendentes(a) if a.retomar => Some(&a.cert),
             Self::Recebidas { acao } => acao.cert(),
+            Self::Entrega { acao } => Some(acao.cert()),
             _ => None,
         }
     }
