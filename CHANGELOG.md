@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.41.0 - 2026-12-18
+
+* **NF-e: pagamento antecipado no item (`gPagAntecipado`, NT 2025.002 v1.60).** O grupo de notas de antecipação de
+  pagamento saiu do cabeçalho e foi para o item no pacote de esquemas PL_010i (produção desde 14/12/2026). O pedido
+  ganha `itens[].pag_antecipado` (de 1 a 99 chaves de NF-e modelo 55), que sai em `det/gPagAntecipado/gRefNFe/refNFe`;
+  a leitura devolve as chaves em `pagamento_antecipado` do item. As regras da SEFAZ para o grupo do item (chave válida,
+  só modelo 55, sem repetir, nunca a própria nota, não junto com o do cabeçalho, NFC-e não leva; rejeições 1146 e
+  1338 a 1342) valem desde já. O `pag_antecipado` do cabeçalho segue aceito até a 3ª onda da NT (26/04/2027 em
+  produção, 29/03/2027 em homologação), quando a SEFAZ passa a recusá-lo (1290); a partir daí a montagem também
+  recusa. A NFC-e com o do cabeçalho passa a ser recusada (1146). Lista de chaves com valor que não é texto passa a ser
+  recusada com o nome do campo, em vez de ignorar o valor (#77).
+* **Programa para Windows sobre o GPUI oficial.** O `rustnf-gui` passa ao gpui-kit 1.0.0, que usa o GPUI 0.3.0 oficial
+  no lugar dos snapshots de pré-lançamento. As telas e o uso não mudam. Sete dependências sem mantenedor saem da
+  árvore, junto com as exceções que o `deny.toml` mantinha para elas (#78).
+
 ## 0.40.3 - 2026-12-17
 
 * **Janela: o número da DPS em envio fica reservado até o fim da tentativa.** A janela fixava o próximo número sem
