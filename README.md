@@ -1672,7 +1672,7 @@ comando e os SDKs.
 ## Programa para Windows
 
 `rustnf-gui` é o programa com telas, para usar o rustnf sem editar o arquivo TOML. **Só existe para Windows** nesta versão
-(o GPUI usado só abre janela no Windows); em outro sistema o executável avisa e sai com código 2. Ele lê e grava o **mesmo
+(o GPUI também tem Linux e macOS, mas o `rustnf-gui` só é construído e conferido para Windows); em outro sistema o executável avisa e sai com código 2. Ele lê e grava o **mesmo
 arquivo de configuração** da linha de comando (`--config <arquivo>`, depois `RUSTNF_CONFIG`, depois o local padrão) e
 guarda a senha do certificado no Gerenciador de Credenciais do Windows, nunca no arquivo. Aceita só `--config`,
 `--version` e `--help`; `RUSTNF_COFRE=desligado` desliga o cofre (o programa avisa que a senha não será guardada).
