@@ -397,6 +397,10 @@ fn ler_item(det: No, posicao: u64) -> R<Item> {
         observacoes: folhas(filho(Some(det), "obsItem")),
         valor_item: decimal(Some(det), "vItem")?,
         dfe_referenciado: folhas_de_cada(det, "DFeReferenciado"),
+        pagamento_antecipado: filhos(filho(Some(det), "gPagAntecipado"), Some("gRefNFe"))
+            .into_iter()
+            .map(|g| t(Some(g), "refNFe"))
+            .collect(),
     })
 }
 

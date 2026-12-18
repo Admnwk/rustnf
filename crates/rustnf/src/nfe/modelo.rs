@@ -161,7 +161,7 @@ pub struct Ide {
     pub referencias: Vec<Folhas>,
     /// `gCompraGov`.
     pub compra_governamental: Folhas,
-    /// Cada `refNFe` de `gPagAntecipado`.
+    /// Cada `refNFe` do `gPagAntecipado` do cabecalho (BC01); o do item (VD01, PL_010i) fica no item.
     pub pagamento_antecipado: Vec<String>,
 }
 
@@ -318,6 +318,9 @@ pub struct Item {
     pub valor_item: Option<Decimal>,
     /// Cada `DFeReferenciado` do item, na ordem (ate 99 no PL_010i, NT 2025.002 v1.60).
     pub dfe_referenciado: Vec<Folhas>,
+    /// Cada `gRefNFe/refNFe` do `gPagAntecipado` do item (VD01, PL_010i, NT 2025.002 v1.60): as notas de antecipacao
+    /// de pagamento que o item abate. O grupo do cabecalho (BC01) fica em `pagamento_antecipado` da identificacao.
+    pub pagamento_antecipado: Vec<String>,
 }
 
 /// Volume transportado (`vol`).

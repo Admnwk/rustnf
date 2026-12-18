@@ -418,6 +418,10 @@ pub struct Item {
     /// `DFeReferenciado` de 0 a 99 (schema PL_010i, NT 2025.002 v1.60): mais de um so' na nota de debito 07 (perda em
     /// estoque, VC01-60), cada um com o `indRefPerda` (VC04).
     pub dfe_refs: Vec<DfeRef>,
+    /// VD01 `gPagAntecipado` do item (schema PL_010i, NT 2025.002 v1.60): chaves das NF-e de antecipacao de pagamento
+    /// (nota de debito 06) que este item abate, de 1 a 99, cada uma num `gRefNFe`. Substitui o grupo do cabecalho
+    /// ([`Nota::pag_antecipado`]), que a SEFAZ recusa a partir da 3a onda da v1.60 (BC01-10, rejeicao 1290).
+    pub pag_antecipado: Vec<String>,
     /// I11b `vUnComLiq` (NT 2026.008): valor unitario sem tributo; abre a sequencia I11a.
     pub valor_unitario_liquido: Option<String>,
     /// I11c `vProdLiq`; vazio = `qCom` x `vUnComLiq` arredondado a 2 casas.
@@ -582,7 +586,9 @@ pub struct Nota {
     pub tp_nf_debito: Option<String>,
     /// B25.2 `tpNFCredito`: "01" a "06", so' com `finNFe` 5.
     pub tp_nf_credito: Option<String>,
-    /// BC02 `gPagAntecipado/refNFe`: chaves das notas de debito 06 a abater (de 1 a 99).
+    /// BC02 `gPagAntecipado/refNFe` do cabecalho: chaves das notas de debito 06 a abater (de 1 a 99). A NT 2025.002 v1.60
+    /// o move para o item ([`Item::pag_antecipado`], VD01): no cabecalho e' recusado a partir da 3a onda (BC01-10, 1290)
+    /// e junto com o do item desde o PL_010i (VD01-20, 1338).
     pub pag_antecipado: Vec<String>,
     /// BB01 `gCompraGov`. O item leva o `gTribCompraGov` com o mesmo `pRedutor`.
     pub compra_gov: Option<CompraGov>,

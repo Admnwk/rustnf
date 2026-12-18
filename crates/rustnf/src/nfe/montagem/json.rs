@@ -67,6 +67,20 @@ pub(crate) fn i_(v: &Value, k: &str) -> Res<Option<i64>> {
     }
 }
 
+/// Lista de chaves de acesso em texto (`pag_antecipado` da nota e do item). Ausente ou `null` = vazia; outro tipo, ou
+/// item que nao e' texto, e' recusado com o nome do campo (antes o item de outro tipo sumia calado da lista).
+pub(crate) fn chaves(v: &Value, k: &str) -> Res<Vec<String>> {
+    let ruim = || erro(format!("{k}: esperada lista de chaves de acesso em texto"), k);
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::Array(a)) => a
+            .iter()
+            .map(|x| x.as_str().map(String::from).ok_or_else(ruim))
+            .collect(),
+        Some(_) => Err(ruim()),
+    }
+}
+
 /// Como [`i_`], sem recusa: so' para olhar o pedido antes da leitura de verdade (que recusa o tipo errado).
 fn i_solto(v: &Value, k: &str) -> Option<i64> {
     i_(v, k).ok().flatten()
@@ -447,6 +461,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             n_item_ped: s_(it, "n_item_ped"),
             dfe_ref,
             dfe_refs,
+            pag_antecipado: chaves(it, "pag_antecipado")?,
             valor_unitario_liquido: n2(it, "valor_unitario_liquido")?,
             valor_produto_liquido: n2(it, "valor_produto_liquido")?,
             ind_bem_movel_usado: s_(it, "ind_bem_movel_usado"),
@@ -570,15 +585,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             .unwrap_or(true),
         tp_nf_debito: s_(v, "tp_nf_debito"),
         tp_nf_credito: s_(v, "tp_nf_credito"),
-        pag_antecipado: v
-            .get("pag_antecipado")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
+        pag_antecipado: chaves(v, "pag_antecipado")?,
         compra_gov: match opt_obj(v, "compra_gov") {
             None => None,
             Some(c) => Some(CompraGov {
