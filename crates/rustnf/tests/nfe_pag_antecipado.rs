@@ -79,8 +79,13 @@ fn o_grupo_do_item_sai_no_fim_do_det_e_volta_pela_leitura() {
 #[test]
 fn a_chave_sai_so_com_os_digitos() {
     let com_mascara = "3526 1011 2223 3300 0181 5500 1000 0040 0111 2345 6789";
-    let m = montar(&nota_de_json(&no_item("2026-12-15T10:00:00-03:00", &[com_mascara])).unwrap()).unwrap();
-    assert!(m.xml.contains(&format!("<refNFe>{K1}</refNFe>")), "{}", m.xml);
+    let m = montar(&nota_de_json(&no_item("2026-12-15T10:00:00-03:00", &[com_mascara])).unwrap())
+        .unwrap();
+    assert!(
+        m.xml.contains(&format!("<refNFe>{K1}</refNFe>")),
+        "{}",
+        m.xml
+    );
 }
 
 /// Antes do PL_010i o schema nao conhece o grupo no item: rejeicao 225. No dia do PL_010i, monta.
@@ -150,9 +155,15 @@ fn nfce_com_antecipacao_e_1146() {
 fn as_chaves_do_item_sao_conferidas() {
     let dia = "2026-12-15T10:00:00-03:00";
     let dv_errado = "35261011222333000181550010000040011123456788";
-    assert_eq!(regra(&no_item(dia, &[K1, dv_errado])), r("gPagAntecipado", "1340"));
+    assert_eq!(
+        regra(&no_item(dia, &[K1, dv_errado])),
+        r("gPagAntecipado", "1340")
+    );
     assert_eq!(regra(&no_item(dia, &[K65])), r("gPagAntecipado", "1341"));
-    assert_eq!(regra(&no_item(dia, &[K1, K2, K1])), r("gPagAntecipado", "1339"));
+    assert_eq!(
+        regra(&no_item(dia, &[K1, K2, K1])),
+        r("gPagAntecipado", "1339")
+    );
     let cem: Vec<String> = (1..=100)
         .map(|i| {
             let b = format!("3526101122233300018155001{i:09}112345678");
@@ -172,7 +183,10 @@ fn as_chaves_do_item_sao_conferidas() {
     let mut v = no_item(dia, &[]);
     v["itens"][0]["pag_antecipado"] = json!(cem[..99]);
     assert_eq!(regra(&v), r("aceito", ""));
-    gravar("b_99_no_item", &montar(&nota_de_json(&v).unwrap()).unwrap().xml);
+    gravar(
+        "b_99_no_item",
+        &montar(&nota_de_json(&v).unwrap()).unwrap().xml,
+    );
     v["itens"][0]["pag_antecipado"] = json!(cem);
     assert_eq!(regra(&v), r("gPagAntecipado", ""));
 }

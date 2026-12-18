@@ -70,7 +70,12 @@ pub(crate) fn i_(v: &Value, k: &str) -> Res<Option<i64>> {
 /// Lista de chaves de acesso em texto (`pag_antecipado` da nota e do item). Ausente ou `null` = vazia; outro tipo, ou
 /// item que nao e' texto, e' recusado com o nome do campo (antes o item de outro tipo sumia calado da lista).
 pub(crate) fn chaves(v: &Value, k: &str) -> Res<Vec<String>> {
-    let ruim = || erro(format!("{k}: esperada lista de chaves de acesso em texto"), k);
+    let ruim = || {
+        erro(
+            format!("{k}: esperada lista de chaves de acesso em texto"),
+            k,
+        )
+    };
     match v.get(k) {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::Array(a)) => a
