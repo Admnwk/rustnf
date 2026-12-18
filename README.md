@@ -26,10 +26,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Feito com
 
-* **Programa para Windows:** telas em [GPUI](https://github.com/zed-industries/gpui) 0.3, o framework de interface
-  da Zed Industries, com os componentes do [gpui-kit](https://github.com/longbridge/gpui-kit) 1.0 (Longbridge).
+* **Programa para Windows:** telas em [GPUI](https://crates.io/crates/gpui) 0.3, o framework de interface
+  da Zed Industries, com os componentes do [gpui-kit](https://crates.io/crates/gpui-kit) 1.0 (Longbridge).
 * **App Android (Nota no Bolso):** telas em Kotlin com Jetpack Compose e Material 3; o motor em Rust chega ao app
-  pelo [UniFFI](https://github.com/mozilla/uniffi-rs).
+  pelo [UniFFI](https://crates.io/crates/uniffi).
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
