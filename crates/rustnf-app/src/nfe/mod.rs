@@ -60,7 +60,8 @@ pub use consulta::{
 pub(crate) use emissao::preparar_e_gravar;
 pub use emissao::{emitir, Emitida};
 pub use entrega::{
-    cancelar_entrega, comprovar_entrega, registrar_insucesso, DadosComprovante, DadosInsucesso,
+    cancelar_entrega, comprovar_entrega, entregas_valendo, registrar_insucesso, DadosComprovante,
+    DadosInsucesso,
 };
 pub use eventos::{
     cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, EpecRegistrado,

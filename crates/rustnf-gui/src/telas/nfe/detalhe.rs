@@ -18,6 +18,7 @@ use gpui_kit::{
     div, px, rgb, AnyElement, App, AppContext as _, ClipboardItem, Context,
     InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, Window,
 };
+use rustnf::nfe::sefaz::evento::TipoEntrega;
 use rustnf_app::notas::nfe::Situacao;
 
 use super::TelaNfe;
@@ -229,6 +230,11 @@ impl TelaNfe {
 
     fn acoes(&mut self, n: &NotaNfeDaPasta, cx: &mut Context<Self>) -> AnyElement {
         let s = n.registro.situacao;
+        let entregas = n.leitura.detalhe().entregas.clone();
+        let (comprovante, insucesso) = (
+            entregas.contains(&TipoEntrega::Comprovante),
+            entregas.contains(&TipoEntrega::Insucesso),
+        );
         let gerando = self.danfe == EstadoDoDanfe::Gerando;
         let previa = s == Situacao::Pendente || s == Situacao::Epec;
         h_flex()
@@ -272,6 +278,34 @@ impl TelaNfe {
             .when(s == Situacao::Autorizada, |d| {
                 // a NFC-e nao tem carta de correcao (o evento 110110 e' so' da NF-e)
                 d.when(self.documento == Documento::Nfe, |d| {
+                    // os eventos de entrega sao so' da NF-e e do emitente: com um valendo, o botao passa a cancelar
+                    // ele (a NF-e com entrega valendo nao se cancela, 826)
+                    let (op_c, rot_c, id_c) = if comprovante {
+                        (
+                            Operacao::CancelarComprovante,
+                            "Cancelar o comprovante de entrega",
+                            "nfe-cancelar-comprovante",
+                        )
+                    } else {
+                        (
+                            Operacao::ComprovarEntrega,
+                            "Comprovar a entrega",
+                            "nfe-comprovar-entrega",
+                        )
+                    };
+                    let (op_i, rot_i, id_i) = if insucesso {
+                        (
+                            Operacao::CancelarInsucesso,
+                            "Cancelar a entrega não realizada",
+                            "nfe-cancelar-insucesso",
+                        )
+                    } else {
+                        (
+                            Operacao::InsucessoEntrega,
+                            "Entrega não realizada",
+                            "nfe-insucesso-entrega",
+                        )
+                    };
                     d.child(
                         Button::new("nfe-corrigir")
                             .label("Carta de correção")
@@ -279,6 +313,32 @@ impl TelaNfe {
                             .outline()
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.pedir(Operacao::Corrigir, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(id_c)
+                            .label(rot_c)
+                            .icon(if comprovante {
+                                IconName::Close
+                            } else {
+                                IconName::CircleCheck
+                            })
+                            .outline()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.pedir(op_c, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(id_i)
+                            .label(rot_i)
+                            .icon(if insucesso {
+                                IconName::Close
+                            } else {
+                                IconName::TriangleAlert
+                            })
+                            .outline()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.pedir(op_i, window, cx);
                             })),
                     )
                 })

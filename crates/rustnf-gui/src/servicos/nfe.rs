@@ -25,6 +25,7 @@ use super::{Documento, ErroTela, Preparo, Servicos};
 use crate::modelo::mascara::frase;
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_detalhe::LeituraNfe;
+use crate::modelo::nfe_entrega::EnvioDeEntrega;
 use crate::modelo::nfe_eventos::{DesfechoNfe, Faixa, PedidoNfe};
 use crate::modelo::nfe_lista::{
     codificar_escolha, decodificar_escolha, EscolhaDeNotas, ARQUIVO_DE_PREFERENCIAS,
@@ -428,6 +429,61 @@ pub async fn corrigir_nfe(
         app::corrigir(&s.contexto(), &chave, &correcao, None).await,
         PedidoNfe::Corrigir,
     )
+}
+
+/// Um evento de entrega (comprovante, insucesso ou o cancelamento de um deles): o envio ja conferido pelo formulario;
+/// a biblioteca confere de novo antes da rede.
+pub async fn entrega_nfe(
+    fabrica: Arc<dyn FabricaNfe>,
+    preparo: Preparo,
+    config: Config,
+    chave: String,
+    pedido: PedidoNfe,
+    envio: EnvioDeEntrega,
+) -> DesfechoNfe {
+    let s = match montar(&fabrica, preparo, config) {
+        Ok(s) => s,
+        Err(e) => return recusado(&e),
+    };
+    let ctx = s.contexto();
+    let r = match &envio {
+        EnvioDeEntrega::Comprovar {
+            imagem,
+            documento,
+            nome,
+            quando,
+        } => {
+            let d = app::DadosComprovante {
+                entregue_em: *quando,
+                documento_recebedor: documento,
+                nome_recebedor: nome,
+                imagem,
+                posicao: None,
+            };
+            app::comprovar_entrega(&ctx, &chave, &d, None).await
+        }
+        EnvioDeEntrega::Insucesso {
+            imagem,
+            motivo,
+            justificativa,
+            tentativa,
+            quando,
+        } => {
+            let d = app::DadosInsucesso {
+                tentativa_em: *quando,
+                tentativa: *tentativa,
+                motivo: *motivo,
+                justificativa: justificativa.as_deref(),
+                imagem,
+                posicao: None,
+            };
+            app::registrar_insucesso(&ctx, &chave, &d, None).await
+        }
+        EnvioDeEntrega::Cancelar(tipo) => {
+            app::cancelar_entrega(&ctx, &chave, *tipo, None, None).await
+        }
+    };
+    DesfechoNfe::do_evento(r, pedido)
 }
 
 /// Inutiliza a faixa de numeros.

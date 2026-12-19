@@ -29,6 +29,7 @@ use super::{Raiz, Secao, Tela};
 use crate::demonstracao_nfe::{
     semear, FabricaNfeDemonstracao, NotasDoEnsaio, RoteiroNfe, TransporteNfeDemonstracao,
 };
+use crate::modelo::nfe_entrega::ImagemDaEntrega;
 use crate::modelo::nfe_eventos::DesfechoNfe;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::servicos::{Destino, Servicos};
@@ -513,6 +514,153 @@ fn carta_de_correcao_registra_e_conta_as_cartas(cx: &mut TestAppContext) {
         aviso.contains("SUBSTITUI") && aviso.contains("1 carta"),
         "{aviso}"
     );
+}
+
+// ---------------------------------------------------------------- eventos de entrega
+
+fn eventos_de(c: &CenarioNfe, chave: &str) -> Vec<String> {
+    NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .registro(chave)
+        .unwrap()
+        .eventos
+        .iter()
+        .map(|e| e.tipo.clone())
+        .collect()
+}
+
+/// O dialogo de arquivo do sistema nao roda no teste: a imagem entra pelo modelo, como o dialogo a poria.
+fn escolher_imagem(cx: &mut TestAppContext, c: &CenarioNfe) {
+    cx.update(|cx| {
+        c.dialogo.update(cx, |d, cx| {
+            d.entrega.imagem = Some(
+                ImagemDaEntrega::nova("assinatura.png".into(), b"assinatura".to_vec()).unwrap(),
+            );
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+}
+
+fn reabrir_o_detalhe(cx: &mut TestAppContext, c: &CenarioNfe) {
+    let nfe = c.nfe.clone();
+    esperar_ate(cx, "o detalhe lido de novo", move |cx| {
+        cx.update(|cx| nfe.read(cx).detalhe_pronto())
+    });
+    cx.update_window(c.janela.into(), |_, window, cx| window.close_dialog(cx))
+        .unwrap();
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn comprovante_de_entrega_registra_troca_o_botao_e_cancela(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    assert!(existe(cx, &c, "nfe-comprovar-entrega") && existe(cx, &c, "nfe-insucesso-entrega"));
+    assert!(!existe(cx, &c, "nfe-cancelar-comprovante"));
+    clicar(cx, &c, "nfe-comprovar-entrega");
+    // sem a imagem e sem quem recebeu, nada sai, e o botao diz por que
+    digitar(cx, &c, "nfe-entrega-documento", "123456789");
+    digitar(cx, &c, "nfe-entrega-nome", "Maria da Conceição");
+    let (pode, motivo) = cx.update(|cx| {
+        let d = c.dialogo.read(cx);
+        (
+            d.pode_enviar(),
+            d.entrega.motivo_de_nao_enviar(
+                crate::modelo::nfe_eventos::PedidoNfe::ComprovarEntrega,
+                false,
+            ),
+        )
+    });
+    assert!(!pode && motivo.unwrap().contains("imagem"));
+    escolher_imagem(cx, &c);
+    assert!(cx.update(|cx| c.dialogo.read(cx).pode_enviar()));
+    let antes = c.transporte.chamadas_de("NFeRecepcaoEvento4");
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(r, Resposta::Pedido(DesfechoNfe::Registrado { .. })),
+        "{r:?}"
+    );
+    assert_eq!(c.transporte.chamadas_de("NFeRecepcaoEvento4"), antes + 1);
+    assert!(eventos_de(&c, &e.autorizada).contains(&"110130".to_string()));
+    assert_eq!(situacao_de(&c, &e.autorizada), Situacao::Autorizada);
+    // com o comprovante valendo, o botao passa a cancelar ele
+    reabrir_o_detalhe(cx, &c);
+    assert!(existe(cx, &c, "nfe-cancelar-comprovante"));
+    assert!(!existe(cx, &c, "nfe-comprovar-entrega"));
+    clicar(cx, &c, "nfe-cancelar-comprovante");
+    assert!(
+        cx.update(|cx| c.dialogo.read(cx).pode_enviar()),
+        "homologacao: so' o botao"
+    );
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(r, Resposta::Pedido(DesfechoNfe::Registrado { .. })),
+        "{r:?}"
+    );
+    assert!(eventos_de(&c, &e.autorizada).contains(&"110131".to_string()));
+    reabrir_o_detalhe(cx, &c);
+    assert!(existe(cx, &c, "nfe-comprovar-entrega"));
+}
+
+#[gpui_kit::test]
+fn entrega_nao_realizada_com_outro_motivo_pede_a_justificativa(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-insucesso-entrega");
+    escolher_imagem(cx, &c);
+    assert!(
+        !cx.update(|cx| c.dialogo.read(cx).pode_enviar()),
+        "falta o motivo"
+    );
+    cx.update(|cx| {
+        c.dialogo.update(cx, |d, cx| {
+            d.entrega.motivo = Some(rustnf::nfe::sefaz::evento::MotivoInsucesso::Outro);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        !cx.update(|cx| c.dialogo.read(cx).pode_enviar()),
+        "falta a justificativa"
+    );
+    escrever_no_dialogo(
+        cx,
+        &c,
+        "Portaria fechada e ninguem atendeu no horario combinado",
+    );
+    digitar(cx, &c, "nfe-entrega-tentativa", "2");
+    assert!(cx.update(|cx| c.dialogo.read(cx).pode_enviar()));
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(r, Resposta::Pedido(DesfechoNfe::Registrado { .. })),
+        "{r:?}"
+    );
+    assert!(eventos_de(&c, &e.autorizada).contains(&"110192".to_string()));
+    reabrir_o_detalhe(cx, &c);
+    assert!(existe(cx, &c, "nfe-cancelar-insucesso"));
+}
+
+#[gpui_kit::test]
+fn em_producao_o_registro_de_entrega_exige_a_marcacao(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "producao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-comprovar-entrega");
+    escolher_imagem(cx, &c);
+    digitar(cx, &c, "nfe-entrega-documento", "123456789");
+    digitar(cx, &c, "nfe-entrega-nome", "Maria da Conceição");
+    assert!(!cx.update(|cx| c.dialogo.read(cx).pode_enviar()));
+    clicar(cx, &c, "nfe-entendo-efeito-fiscal");
+    assert!(cx.update(|cx| c.dialogo.read(cx).pode_enviar()));
 }
 
 // ---------------------------------------------------------------- inutilizar

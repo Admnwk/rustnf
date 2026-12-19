@@ -6,6 +6,7 @@
 //! totais, protocolo) e o que o indice sabe (situacao, eventos, tentativas). O destinatario aparece inteiro, como
 //! no DANFE. Sem janela.
 
+use rustnf::nfe::sefaz::evento::TipoEntrega;
 use rustnf::nfe::{self, Decimal, Item, Nfe};
 use rustnf_app::notas::nfe::{Recebida, Registro, Situacao};
 
@@ -72,6 +73,8 @@ pub struct DetalheNfe {
     pub protocolo_do_cancelamento: String,
     /// Quantas cartas de correcao a nota ja tem.
     pub correcoes: usize,
+    /// Os eventos de entrega valendo (registrados e nao cancelados): o que a tela oferece cancelar.
+    pub entregas: Vec<TipoEntrega>,
     /// A nota e' de producao.
     pub producao: bool,
     /// O que aconteceu e o que fazer (so' pendente, EPEC e denegada).
@@ -163,6 +166,7 @@ fn do_registro(r: &Registro) -> DetalheNfe {
             .map(|e| e.protocolo.clone())
             .unwrap_or_default(),
         correcoes: r.eventos.iter().filter(|e| e.tipo == CARTA).count(),
+        entregas: rustnf_app::nfe::entregas_valendo(r),
         producao: r.ambiente == "producao",
         aviso: aviso_da_situacao(r),
     }
@@ -216,6 +220,8 @@ fn da_recebida(r: &Recebida) -> DetalheNfe {
             .map(|e| e.protocolo.clone())
             .unwrap_or_default(),
         correcoes: r.eventos.iter().filter(|e| e.tipo == CARTA).count(),
+        // a NF-e recebida e' de outro emitente: o evento de entrega e' dele
+        entregas: Vec::new(),
         producao: r.ambiente == "producao",
         aviso: None,
     }

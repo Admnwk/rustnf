@@ -5,7 +5,7 @@
 //! O desenho do dialogo da NF-e: o formulario de cada pedido e o desfecho de cada resposta. So' desenho; o estado e o
 //! envio moram em `nfe_dialogo`.
 
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonVariants as _, Toggle, ToggleGroup};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, Textarea};
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName};
@@ -20,6 +20,7 @@ use super::{DialogoNfe, Operacao, Resposta};
 use crate::modelo::ambiente::{Ambiente, CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO};
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::{ambiente_da_nfe, selo_do_ambiente_da_nfe};
+use crate::modelo::nfe_entrega::{ImagemDaEntrega, MOTIVOS};
 use crate::modelo::nfe_eventos::{
     DesfechoNfe, PedidoNfe, O_QUE_A_CARTA_NAO_CORRIGE, TEXTO_OFICIAL_DA_CARTA,
 };
@@ -81,7 +82,8 @@ impl DialogoNfe {
                         Operacao::Cancelar => c.cancelar.efeito_fiscal_entendido = *marcou,
                         Operacao::Corrigir => c.corrigir.efeito_fiscal_entendido = *marcou,
                         Operacao::Inutilizar => c.inutilizar.efeito_fiscal_entendido = *marcou,
-                        _ => c.retomar_entendido = *marcou,
+                        Operacao::Retomar | Operacao::Conferir => c.retomar_entendido = *marcou,
+                        _ => c.entrega.efeito_fiscal_entendido = *marcou,
                     }
                     cx.notify();
                 });
@@ -118,7 +120,8 @@ impl DialogoNfe {
             Operacao::Cancelar => self.cancelar.efeito_fiscal_entendido,
             Operacao::Corrigir => self.corrigir.efeito_fiscal_entendido,
             Operacao::Inutilizar => self.inutilizar.efeito_fiscal_entendido,
-            _ => self.retomar_entendido,
+            Operacao::Retomar | Operacao::Conferir => self.retomar_entendido,
+            _ => self.entrega.efeito_fiscal_entendido,
         };
         let marcacao = self.operacao.pedido().map_or(
             "Entendo que as notas pendentes podem ser autorizadas pela SEFAZ",
@@ -234,12 +237,131 @@ impl DialogoNfe {
                     )),
                 );
             }
-            Operacao::Conferir => {}
+            Operacao::Conferir | Operacao::CancelarComprovante | Operacao::CancelarInsucesso => {}
+            Operacao::ComprovarEntrega => {
+                c = c
+                    .child(self.campo_da_imagem(dialogo, cx))
+                    .child(campo(
+                        "Nome de quem recebeu",
+                        true,
+                        None,
+                        None,
+                        Input::new(&self.nome_recebedor).id("nfe-entrega-nome"),
+                    ))
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .items_start()
+                            .child(div().w(px(240.)).child(campo(
+                                "Documento de quem recebeu",
+                                true,
+                                None,
+                                None,
+                                Input::new(&self.documento_recebedor).id("nfe-entrega-documento"),
+                            )))
+                            .child(div().w(px(200.)).child(campo(
+                                "Entregue em",
+                                true,
+                                None,
+                                None,
+                                Input::new(&self.quando).id("nfe-entrega-quando"),
+                            ))),
+                    );
+            }
+            Operacao::InsucessoEntrega => {
+                let d = dialogo.clone();
+                let atual = self.entrega.motivo;
+                c = c
+                    .child(self.campo_da_imagem(dialogo, cx))
+                    .child(
+                        h_flex()
+                            .gap_3()
+                            .items_start()
+                            .child(div().w(px(200.)).child(campo(
+                                "Tentativa em",
+                                true,
+                                None,
+                                None,
+                                Input::new(&self.quando).id("nfe-entrega-quando"),
+                            )))
+                            .child(div().w(px(150.)).child(campo(
+                                "Nº da tentativa",
+                                false,
+                                None,
+                                None,
+                                Input::new(&self.tentativa).id("nfe-entrega-tentativa"),
+                            ))),
+                    )
+                    .child(campo(
+                        "Por que a entrega não aconteceu",
+                        true,
+                        None,
+                        None,
+                        ToggleGroup::new("nfe-entrega-motivo")
+                            .segmented()
+                            .single()
+                            .children(MOTIVOS.iter().enumerate().map(|(n, (m, rotulo))| {
+                                Toggle::new(SharedString::from(format!("nfe-entrega-motivo-{n}")))
+                                    .label(*rotulo)
+                                    .checked(atual == Some(*m))
+                            }))
+                            .on_click(move |estados: &Vec<bool>, window, cx| {
+                                if let Some((m, _)) =
+                                    estados.iter().position(|e| *e).and_then(|n| MOTIVOS.get(n))
+                                {
+                                    d.update(cx, |c, cx| c.escolher_motivo(*m, cx));
+                                    window.refresh();
+                                }
+                            }),
+                    ))
+                    // a justificativa (so' no "outro motivo") fica por ultimo: e' o campo que aparece e some
+                    .when(self.entrega.pede_justificativa(), |c| {
+                        c.child(self.campo_de_texto("Justificativa", None, self.entrega.contador()))
+                    });
+            }
         }
         if producao && self.operacao != Operacao::Conferir {
             c = c.child(self.marcacao(dialogo, marcado, marcacao));
         }
         c.into_any_element()
+    }
+
+    /// A imagem da entrega: o botao que abre o dialogo de arquivo e o que foi escolhido (ou o problema do arquivo).
+    fn campo_da_imagem(&self, dialogo: &Entity<Self>, cx: &App) -> AnyElement {
+        let d = dialogo.clone();
+        let escolhida = self.entrega.imagem.as_ref().map(ImagemDaEntrega::descricao);
+        campo(
+            "Imagem da entrega",
+            true,
+            Some(SharedString::from(
+                "Só um código calculado da imagem vai à SEFAZ: guarde a imagem.",
+            )),
+            self.entrega.erro_da_imagem.clone(),
+            h_flex()
+                .id("nfe-entrega-imagem")
+                .gap_3()
+                .items_center()
+                .child(
+                    Button::new("nfe-entrega-escolher-imagem")
+                        .label(if escolhida.is_some() {
+                            "Trocar a imagem"
+                        } else {
+                            "Escolher a imagem"
+                        })
+                        .icon(IconName::FolderOpen)
+                        .outline()
+                        .on_click(move |_, window, cx| {
+                            d.update(cx, |c, cx| c.escolher_imagem(window, cx));
+                        }),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(escolhida.unwrap_or_else(|| "Nenhuma imagem escolhida".into())),
+                ),
+        )
+        .into_any_element()
     }
 
     pub(super) fn o_que_a_carta_nao_corrige(&self, cx: &App) -> AnyElement {
