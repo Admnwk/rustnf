@@ -95,7 +95,9 @@ fn cabecalho(nfe: &Nfe) -> Cabecalho {
 /// figura 2C). O campo que o item nao traz fica de fora; o que traz sai mesmo com zero, como no bloco dos totais.
 fn tributos_do_item(i: &Item) -> Vec<TributoInformativo> {
     let ibscbs = i.imposto.ibscbs.as_ref();
-    let is = i.imposto.seletivo.as_ref();
+    // NT 2026.013: o vIS dentro do gIS
+    let is_plano = i.imposto.seletivo_plano();
+    let is = is_plano.as_ref();
     let campos: [(&str, Option<&Grupo>, &str); 5] = [
         ("CBS", ibscbs, "gIBSCBS/gCBS/vCBS"),
         ("IBS", ibscbs, "gIBSCBS/vIBS"),

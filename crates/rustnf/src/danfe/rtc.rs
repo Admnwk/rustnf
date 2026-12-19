@@ -67,10 +67,12 @@ fn par(r1: &str, v1: String, r2: &str, v2: String) -> Value {
 /// `[NCM x] [cClassTrib y]` (NT 2026.010, item 4.3). Grupo ausente = zero.
 fn tributos_item(it: &Item) -> Value {
     let imp = &it.imposto;
+    // NT 2026.013: os valores do IS dentro do gIS
+    let is_plano = imp.seletivo_plano();
     let (icms, ipi, is, ib) = (
         imp.icms.as_ref(),
         imp.ipi.as_ref(),
-        imp.seletivo.as_ref(),
+        is_plano.as_ref(),
         imp.ibscbs.as_ref(),
     );
     let mut clas = Vec::new();
