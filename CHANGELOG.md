@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.45.0 - 2026-12-19
+
+* **DANFE no leiaute da NT 2026.010 v1.10.** O item com tributação monofásica do IBS e da CBS (`gIBSCBSMono`) imprime
+  as bases, alíquotas e valores do grupo monofásico no lugar do IBS/CBS geral: na modalidade Ad Rem a base sai em
+  quantidade e a alíquota em reais por unidade, sem `%`; retenção, retido anteriormente e diferença do biocombustível
+  também. O Imposto Seletivo com alíquota específica (`adRemIS`) ganha linha própria com a quantidade e a unidade
+  tributáveis, separada do percentual (#89).
+* **DANFE: valores comerciais com os tributos (regra transitória da NT 2026.010 v1.10, itens 4.8 a 4.11).** Quando a
+  nota soma o IBS, a CBS e o IS por fora do `vProd` (de 2027, `vNFTot` maior que o `vNF`), o preço unitário, o valor
+  do item e os totais de frete, seguro, desconto e outras despesas saem já com os tributos, derivados do próprio XML;
+  o valor total da nota e o do canhoto passam a ser o `vNFTot`. Bases, alíquotas e tributos continuam os do XML.
+  Nota cujos tributos dos itens não fecham com `vNFTot - vNF`: valores do XML (#89).
+* **DANFE (leiaute da Reforma): campos facultativos pela existência no XML.** Na linha que aparece, o campo sem
+  informação fica em branco em vez de `0,00`; DIFAL, FCP da UF de destino e ICMS monofásico aparecem quando
+  informados, mesmo zerados; a retenção da monofasia do IBS/CBS, só quando há (#89).
+* **NF-e: a carta de correção do emitente sem inscrição estadual vai à SVRS.** A NT 2026.007 v1.11 (regra 1P10-40,
+  rejeição 188) manda todo evento de autoria do contribuinte exclusivo do IBS/CBS à SVRS, salvo a série 890-919; a
+  carta ia à SEFAZ da UF (#88).
+
 ## 0.44.0 - 2026-12-19
 
 * **Programa para Windows: eventos de entrega no detalhe da NF-e.** A NF-e autorizada ganha "Comprovar a entrega"
