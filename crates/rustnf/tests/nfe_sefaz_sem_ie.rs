@@ -133,6 +133,46 @@ async fn status_consulta_e_cancelamento_do_emitente_sem_ie_vao_a_svrs() {
     assert_eq!(c.status_svc().await.unwrap_err().campo, "tpEmis");
 }
 
+/// NT 2026.007 v1.11, 1P10-40 (rejeicao 188): a carta de correcao e' evento de autoria do emitente e vai a SVRS
+/// como o cancelamento; a da serie avulsa (890-919) e a do emitente com IE ficam na UF.
+#[tokio::test]
+async fn carta_de_correcao_do_emitente_sem_ie_vai_a_svrs_e_a_da_serie_avulsa_fica_na_uf() {
+    let resposta = |chave: &str| {
+        (
+            EVT,
+            ok(
+                EVT,
+                &ret_lote(
+                    chave,
+                    "110110",
+                    1,
+                    "135",
+                    "Evento registrado e vinculado a NF-e",
+                    NPROT_EVT,
+                ),
+            ),
+        )
+    };
+    let texto = "Corrigir o numero do pedido para 1234";
+    let (_, chave) = nfe_sem_ie(75);
+    let (_, avulsa) = nfe_de(&pedido_sem_ie(76, 890));
+    let (_, com_ie) = nfe(77, 2);
+    let f = Falso::novo(vec![resposta(&chave), resposta(&avulsa)]);
+    let c = cliente_de("SP", true, f.clone());
+    let r = c.corrigir(&certificado(), &chave, texto, 1).await.unwrap();
+    assert!(r.registrado(), "{r:?}");
+    c.corrigir(&certificado(), &avulsa, texto, 1).await.unwrap();
+    let f2 = Falso::novo(vec![resposta(&com_ie)]);
+    cliente_de("SP", false, f2.clone())
+        .corrigir(&certificado(), &com_ie, texto, 1)
+        .await
+        .unwrap();
+    let uf = tabela::url("SP", Homologacao, Servico::RecepcaoEvento).unwrap();
+    let urls: Vec<String> = f.chamadas().into_iter().map(|c| c.url).collect();
+    assert_eq!(urls, vec![url_svrs(Servico::RecepcaoEvento), uf.clone()]);
+    assert_eq!(f2.chamadas()[0].url, uf);
+}
+
 #[tokio::test]
 async fn serie_avulsa_890_a_919_fica_na_uf() {
     let (_, chave) = nfe_de(&pedido_sem_ie(74, 890));
