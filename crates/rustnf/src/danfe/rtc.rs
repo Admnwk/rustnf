@@ -125,10 +125,8 @@ fn mono(g: &Grupo) -> Linhas {
             let r = format!("{t} MONO");
             if ad_rem {
                 l.bases.push(campo(&r, qtd(x("gMonoPadrao/qBCMono"))));
-                l.aliquotas.push(um(
-                    &r,
-                    especifica(x(&format!("gMonoPadrao/adRem{t}")), ""),
-                ));
+                l.aliquotas
+                    .push(um(&r, especifica(x(&format!("gMonoPadrao/adRem{t}")), "")));
                 l.valores
                     .push(um(&r, brl(x(&format!("gMonoPadrao/v{t}Mono")), 2)));
             } else if t == "IBS" {
@@ -144,8 +142,7 @@ fn mono(g: &Grupo) -> Linhas {
                 }
             } else {
                 l.bases.push(campo(&r, brl(x("gMonoPadrao/vBCMono"), 2)));
-                l.aliquotas
-                    .push(um(&r, pct(x("gMonoPadrao/pAliqMonoCBS"))));
+                l.aliquotas.push(um(&r, pct(x("gMonoPadrao/pAliqMonoCBS"))));
                 l.valores.push(um(&r, brl(x("gMonoPadrao/vCBSMono"), 2)));
             }
         }
@@ -173,12 +170,9 @@ fn mono(g: &Grupo) -> Linhas {
         }
         if ha("gpBioDiferenca") {
             let r = format!("{t} DIF. BIO");
-            l.bases
-                .push(campo(&r, qtd(x("gpBioDiferenca/qBCBioComb"))));
-            l.valores.push(um(
-                &r,
-                brl(x(&format!("gpBioDiferenca/v{t}Diferenca")), 2),
-            ));
+            l.bases.push(campo(&r, qtd(x("gpBioDiferenca/qBCBioComb"))));
+            l.valores
+                .push(um(&r, brl(x(&format!("gpBioDiferenca/v{t}Diferenca")), 2)));
         }
     }
     l
@@ -218,14 +212,39 @@ fn tributos_item(it: &Item) -> Value {
         None => Linhas {
             bases: vec![campo("IBS / CBS", d(ib, "gIBSCBS/vBC")), base_is],
             aliquotas: vec![
-                par("ICMS", pct(v(icms, "pICMS")), "CBS", pct(aliquota(ib, "gCBS", "pCBS"))),
-                par("IBS UF", pct(aliquota(ib, "gIBSUF", "pIBSUF")), "IPI", pct(v(ipi, "pIPI"))),
-                par("IBS MUN", pct(aliquota(ib, "gIBSMun", "pIBSMun")), "IS", pct(v(is, "pIS"))),
+                par(
+                    "ICMS",
+                    pct(v(icms, "pICMS")),
+                    "CBS",
+                    pct(aliquota(ib, "gCBS", "pCBS")),
+                ),
+                par(
+                    "IBS UF",
+                    pct(aliquota(ib, "gIBSUF", "pIBSUF")),
+                    "IPI",
+                    pct(v(ipi, "pIPI")),
+                ),
+                par(
+                    "IBS MUN",
+                    pct(aliquota(ib, "gIBSMun", "pIBSMun")),
+                    "IS",
+                    pct(v(is, "pIS")),
+                ),
             ],
             valores: vec![
                 par("ICMS", d(icms, "vICMS"), "CBS", d(ib, "gIBSCBS/gCBS/vCBS")),
-                par("IBS UF", d(ib, "gIBSCBS/gIBSUF/vIBSUF"), "IPI", d(ipi, "vIPI")),
-                par("IBS MUN", d(ib, "gIBSCBS/gIBSMun/vIBSMun"), "IS", d(is, "vIS")),
+                par(
+                    "IBS UF",
+                    d(ib, "gIBSCBS/gIBSUF/vIBSUF"),
+                    "IPI",
+                    d(ipi, "vIPI"),
+                ),
+                par(
+                    "IBS MUN",
+                    d(ib, "gIBSCBS/gIBSMun/vIBSMun"),
+                    "IS",
+                    d(is, "vIS"),
+                ),
             ],
         },
         Some(g) => {
@@ -303,12 +322,28 @@ pub(super) fn dados(nfe: &Nfe) -> Result<Value, ErroDanfe> {
     let fcp = linha(vec![
         facultativo("Valor do FCP", pos("vFCP"), b("vFCP")),
         facultativo("Valor do FCP retido por ST", pos("vFCPST"), b("vFCPST")),
-        facultativo("Valor do DIFAL na UF de destino", t.tem("vICMSUFDest"), b("vICMSUFDest")),
-        facultativo("Valor do FCP na UF de destino", t.tem("vFCPUFDest"), b("vFCPUFDest")),
+        facultativo(
+            "Valor do DIFAL na UF de destino",
+            t.tem("vICMSUFDest"),
+            b("vICMSUFDest"),
+        ),
+        facultativo(
+            "Valor do FCP na UF de destino",
+            t.tem("vFCPUFDest"),
+            b("vFCPUFDest"),
+        ),
     ]);
     let mono_icms = linha(vec![
-        facultativo("BC do ICMS monofásico", t.tem("qBCMono"), qtd(Some(t.v("qBCMono")))),
-        facultativo("Valor do ICMS monofásico", t.tem("vICMSMono"), b("vICMSMono")),
+        facultativo(
+            "BC do ICMS monofásico",
+            t.tem("qBCMono"),
+            qtd(Some(t.v("qBCMono"))),
+        ),
+        facultativo(
+            "Valor do ICMS monofásico",
+            t.tem("vICMSMono"),
+            b("vICMSMono"),
+        ),
         facultativo(
             "BC do ICMS monofásico por retenção",
             t.tem("qBCMonoReten"),
@@ -336,8 +371,16 @@ pub(super) fn dados(nfe: &Nfe) -> Result<Value, ErroDanfe> {
     let mono_ibs = linha(vec![
         facultativo("Valor do IBS monofásico", g_mono, tv("gMono/vIBSMono")),
         facultativo("Valor da CBS monofásica", g_mono, tv("gMono/vCBSMono")),
-        facultativo("Valor do IBS monofásico por retenção", reten, tv("gMono/vIBSMonoReten")),
-        facultativo("Valor da CBS monofásica por retenção", reten, tv("gMono/vCBSMonoReten")),
+        facultativo(
+            "Valor do IBS monofásico por retenção",
+            reten,
+            tv("gMono/vIBSMonoReten"),
+        ),
+        facultativo(
+            "Valor da CBS monofásica por retenção",
+            reten,
+            tv("gMono/vCBSMonoReten"),
+        ),
     ]);
     let ver_issqn = t.issqn_tot.as_ref().is_some_and(|g| {
         ["vServ", "vBC", "vISS"]
@@ -376,7 +419,13 @@ pub(super) fn dados(nfe: &Nfe) -> Result<Value, ErroDanfe> {
     let totais = match &com {
         Some(c) => {
             let f = |d: Decimal| brl(Some(d), 2);
-            [f(c.produtos), f(c.frete), f(c.seguro), f(c.desconto), f(c.outros)]
+            [
+                f(c.produtos),
+                f(c.frete),
+                f(c.seguro),
+                f(c.desconto),
+                f(c.outros),
+            ]
         }
         None => [b("vProd"), b("vFrete"), b("vSeg"), b("vDesc"), b("vOutro")],
     };

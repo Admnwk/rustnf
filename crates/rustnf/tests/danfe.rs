@@ -80,9 +80,9 @@ fn diferencas(a: &Value, b: &Value, caminho: &str, out: &mut Vec<String>) {
         // o parser padrao do serde_json (sem `float_roundtrip`) pode ler o decimal guardado 1 ulp ao lado do que o
         // `to_string` escreveu (191.89999999999998 volta 191.9): medida compara com tolerancia relativa
         (Value::Number(x), Value::Number(y))
-            if x.as_f64().zip(y.as_f64()).is_some_and(|(p, q)| {
-                (p - q).abs() <= 1e-12 * p.abs().max(q.abs()).max(1.0)
-            }) => {}
+            if x.as_f64()
+                .zip(y.as_f64())
+                .is_some_and(|(p, q)| (p - q).abs() <= 1e-12 * p.abs().max(q.abs()).max(1.0)) => {}
         _ if a != b => out.push(format!("{caminho}: obtido {a} != guardado {b}")),
         _ => {}
     }
@@ -618,7 +618,7 @@ fn o_is_dentro_do_gis_sai_no_quadro_do_item_como_o_do_pl_010i() {
 
 /// `1.234,56` em centavos.
 fn centavos(v: &Value) -> i64 {
-    let s = v.as_str().expect("valor").replace('.', "").replace(',', "");
+    let s = v.as_str().expect("valor").replace(['.', ','], "");
     s.parse().expect("numero")
 }
 
@@ -645,7 +645,10 @@ fn os_valores_comerciais_fecham_no_vnftot_e_vao_ao_canhoto() {
     assert!(texto(&d, "canhoto_texto").contains("VALOR TOTAL: R$ 1.430,87"));
     // item 4.12: os tributos continuam os do XML
     let auto = gerar(caso(&g, "ibscbs_auto_rtc"));
-    for (a, b) in itens.iter().zip(auto["rtc"]["itens"].as_array().expect("itens")) {
+    for (a, b) in itens
+        .iter()
+        .zip(auto["rtc"]["itens"].as_array().expect("itens"))
+    {
         assert_eq!(a["trib"], b["trib"]);
     }
 }
@@ -670,6 +673,16 @@ fn nota_que_nao_fecha_imprime_os_valores_do_xml() {
     let fora = x.replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
     assert_ne!(fora, x);
     xml_puro(&rtc_de(c, &fora), "1.430,87");
+    // item com tributo e sem valor a repartir (desconto de 100% e acima do valor do item)
+    for desc in ["50.00", "60.00"] {
+        let ruim = x.replacen(
+            "<vUnTrib>50.0000000000</vUnTrib><indTot>",
+            &format!("<vUnTrib>50.0000000000</vUnTrib><vDesc>{desc}</vDesc><indTot>"),
+            1,
+        );
+        assert_ne!(ruim, x);
+        xml_puro(&rtc_de(c, &ruim), "1.430,87");
+    }
     let sem = x.replacen("<vNFTot>1430.87</vNFTot>", "", 1);
     assert_ne!(sem, x);
     let d = rtc_de(c, &sem);

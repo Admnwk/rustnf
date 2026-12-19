@@ -87,7 +87,8 @@ fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
         .mais(frete)
         .mais(seguro)
         .mais(outros);
-    if s.negativo() || s == Decimal::ZERO {
+    // S zero: o `proporcional` recusa o divisor zero
+    if s.negativo() {
         return None;
     }
     let com = s.mais(e);

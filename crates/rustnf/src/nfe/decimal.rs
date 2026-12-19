@@ -233,7 +233,10 @@ mod testes {
         let v = |s| Decimal::ler(s).unwrap();
         let p = |a, n, d, c| v(a).proporcional(v(n), v(d), c).map(|x| x.to_string());
         // 10,00 x 1.010,00 / 1.000,00 = 10,10
-        assert_eq!(p("10.00", "1010.00", "1000.00", 2).as_deref(), Some("10.10"));
+        assert_eq!(
+            p("10.00", "1010.00", "1000.00", 2).as_deref(),
+            Some("10.10")
+        );
         // 1 x 2 / 3 = 0,666.. -> 0,67; 1 x 1 / 3 -> 0,33
         assert_eq!(p("1", "2", "3", 2).as_deref(), Some("0.67"));
         assert_eq!(p("1", "1", "3", 2).as_deref(), Some("0.33"));
@@ -242,10 +245,19 @@ mod testes {
         // casas do resultado maiores que as dos operandos
         assert_eq!(p("123.4567", "1.1", "1", 4).as_deref(), Some("135.8024"));
         // zeros a direita nao mudam a conta
-        assert_eq!(p("2.5000000000", "3.000", "1.50", 2).as_deref(), Some("5.00"));
+        assert_eq!(
+            p("2.5000000000", "3.000", "1.50", 2).as_deref(),
+            Some("5.00")
+        );
         let neg = v("0").menos(v("1"));
-        assert_eq!(neg.proporcional(v("1"), v("8"), 2).unwrap().to_string(), "-0.13");
-        assert!(v("1").proporcional(v("1"), v("0.00"), 2).is_none(), "divisor zero");
+        assert_eq!(
+            neg.proporcional(v("1"), v("8"), 2).unwrap().to_string(),
+            "-0.13"
+        );
+        assert!(
+            v("1").proporcional(v("1"), v("0.00"), 2).is_none(),
+            "divisor zero"
+        );
         let grande = v("999999999999999999.999999999999");
         assert!(grande.proporcional(grande, v("1"), 2).is_none(), "estouro");
     }
