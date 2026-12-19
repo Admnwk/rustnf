@@ -70,6 +70,16 @@ fn ativo(r: &Registro, tipo: TipoEntrega) -> Option<(u32, String)> {
         .map(|e| (e.sequencia, e.protocolo.clone()))
 }
 
+/// Os eventos de entrega que estao valendo na nota (registrados e nao cancelados), na ordem comprovante, insucesso: o
+/// que a tela oferece cancelar.
+#[must_use]
+pub fn entregas_valendo(r: &Registro) -> Vec<TipoEntrega> {
+    [TipoEntrega::Comprovante, TipoEntrega::Insucesso]
+        .into_iter()
+        .filter(|t| ativo(r, *t).is_some())
+        .collect()
+}
+
 /// Os eventos de entrega da nota que nao foram cancelados (impedem o cancelamento da NF-e, rejeicao 826).
 pub(crate) fn entregas_ativas(r: &Registro) -> Vec<&'static str> {
     [TipoEntrega::Comprovante, TipoEntrega::Insucesso]

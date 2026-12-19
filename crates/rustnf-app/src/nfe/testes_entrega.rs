@@ -6,7 +6,9 @@
 //! nao se cancela com entrega registrada (826).
 
 use super::testes_comuns::*;
-use super::{cancelar, cancelar_entrega, comprovar_entrega, emitir, registrar_insucesso};
+use super::{
+    cancelar, cancelar_entrega, comprovar_entrega, emitir, entregas_valendo, registrar_insucesso,
+};
 use super::{DadosComprovante, DadosInsucesso};
 use crate::erro::Erro;
 use crate::notas::nfe::Situacao;
@@ -101,9 +103,12 @@ async fn segundo_comprovante_so_depois_de_cancelar_e_a_sequencia_sobe() {
         vec![(EVT, reg()), (EVT, reg()), (EVT, reg())],
     )
     .await;
+    let valendo = |c: &Cenario| entregas_valendo(&c.notas.registro(&chave).unwrap());
+    assert!(valendo(&c).is_empty());
     comprovar_entrega(&c.ctx(), &chave, &dados(), None)
         .await
         .unwrap();
+    assert_eq!(valendo(&c), [TipoEntrega::Comprovante]);
     // o segundo, com o primeiro valendo: recusado antes da rede (825)
     let antes = c.falso.corpos().len();
     let e = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
@@ -119,11 +124,13 @@ async fn segundo_comprovante_so_depois_de_cancelar_e_a_sequencia_sobe() {
     let corpo = c.falso.corpos().last().unwrap().clone();
     assert!(corpo.contains("<tpEvento>110131</tpEvento><nSeqEvento>1</nSeqEvento>"));
     assert!(corpo.contains(&format!("<nProtEvento>{NPROT_EVT}</nProtEvento>")));
+    assert!(valendo(&c).is_empty(), "cancelado nao vale");
     // agora o segundo sai com a sequencia 2
     let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
         .await
         .unwrap();
     assert_eq!(r.para_json()["sequencia"], 2);
+    assert_eq!(valendo(&c), [TipoEntrega::Comprovante]);
     // e nao ha o que cancelar de insucesso
     let e = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Insucesso, None, None)
         .await

@@ -47,6 +47,14 @@ pub enum PedidoNfe {
     Corrigir,
     /// Inutilizar uma faixa de numeros.
     Inutilizar,
+    /// Comprovante de Entrega (110130).
+    ComprovarEntrega,
+    /// Insucesso na Entrega (110192).
+    InsucessoEntrega,
+    /// Cancelar o comprovante de entrega (110131).
+    CancelarComprovante,
+    /// Cancelar o insucesso na entrega (110193).
+    CancelarInsucesso,
 }
 
 impl PedidoNfe {
@@ -57,6 +65,10 @@ impl PedidoNfe {
             Self::Cancelar => "Cancelar a NF-e",
             Self::Corrigir => "Carta de correção",
             Self::Inutilizar => "Inutilizar números",
+            Self::ComprovarEntrega => "Comprovante de entrega",
+            Self::InsucessoEntrega => "Entrega não realizada",
+            Self::CancelarComprovante => "Cancelar o comprovante de entrega",
+            Self::CancelarInsucesso => "Cancelar o registro de entrega não realizada",
         }
     }
 
@@ -70,6 +82,14 @@ impl PedidoNfe {
             (Self::Corrigir, false) => "Enviar a correção",
             (Self::Inutilizar, true) => "Inutilizar em produção",
             (Self::Inutilizar, false) => "Inutilizar os números",
+            (Self::ComprovarEntrega, true) => "Registrar a entrega em produção",
+            (Self::ComprovarEntrega, false) => "Registrar a entrega",
+            (Self::InsucessoEntrega, true) => "Registrar em produção",
+            (Self::InsucessoEntrega, false) => "Registrar a entrega não realizada",
+            (Self::CancelarComprovante | Self::CancelarInsucesso, true) => {
+                "Cancelar o registro em produção"
+            }
+            (Self::CancelarComprovante | Self::CancelarInsucesso, false) => "Cancelar o registro",
         }
     }
 
@@ -80,6 +100,11 @@ impl PedidoNfe {
             Self::Cancelar => "Enviando o cancelamento à SEFAZ...",
             Self::Corrigir => "Enviando a carta de correção à SEFAZ...",
             Self::Inutilizar => "Enviando a inutilização à SEFAZ...",
+            Self::ComprovarEntrega => "Enviando o comprovante de entrega à SEFAZ...",
+            Self::InsucessoEntrega => "Enviando o registro de entrega não realizada à SEFAZ...",
+            Self::CancelarComprovante | Self::CancelarInsucesso => {
+                "Enviando o cancelamento do registro à SEFAZ..."
+            }
         }
     }
 
@@ -90,6 +115,10 @@ impl PedidoNfe {
             Self::Cancelar => "O cancelamento faz a nota deixar de valer perante a SEFAZ. Não tem volta.",
             Self::Corrigir => "A carta de correção fica registrada junto da nota. Ela corrige só o que a lei permite.",
             Self::Inutilizar => "Inutilizar é avisar a SEFAZ de que estes números foram pulados e não viraram nota. Use quando a numeração pulou (uma nota que deu erro antes de sair, por exemplo). Número já usado por uma nota não se inutiliza.",
+            Self::ComprovarEntrega => "Registra na SEFAZ que a mercadoria foi entregue, para quem e quando. É facultativo.",
+            Self::InsucessoEntrega => "Registra na SEFAZ que a entrega não aconteceu e por quê. É facultativo.",
+            Self::CancelarComprovante => "Cancela o comprovante de entrega registrado. Depois dá para registrar outro. Enquanto ele valer, a nota não pode ser cancelada.",
+            Self::CancelarInsucesso => "Cancela o registro de entrega não realizada. Depois dá para registrar outro. Enquanto ele valer, a nota não pode ser cancelada.",
         }
     }
 
@@ -100,6 +129,12 @@ impl PedidoNfe {
             Self::Cancelar => "Entendo que o cancelamento tem efeito fiscal e não tem volta",
             Self::Corrigir => "Entendo que a carta fica registrada na nota, com efeito fiscal",
             Self::Inutilizar => "Entendo que a inutilização tem efeito fiscal e não tem volta",
+            Self::ComprovarEntrega | Self::InsucessoEntrega => {
+                "Entendo que o registro fica na SEFAZ junto da nota, com efeito fiscal"
+            }
+            Self::CancelarComprovante | Self::CancelarInsucesso => {
+                "Entendo que o cancelamento do registro tem efeito fiscal"
+            }
         }
     }
 
@@ -116,7 +151,25 @@ impl PedidoNfe {
             Self::Inutilizar => {
                 "Em produção, marque que você entende o efeito fiscal da inutilização."
             }
+            Self::ComprovarEntrega | Self::InsucessoEntrega => {
+                "Em produção, marque que você entende que o registro fica na SEFAZ."
+            }
+            Self::CancelarComprovante | Self::CancelarInsucesso => {
+                "Em produção, marque que você entende o efeito fiscal do cancelamento do registro."
+            }
         }
+    }
+
+    /// E' um evento de entrega (os quatro usam o [`FormularioDeEntrega`](super::nfe_entrega::FormularioDeEntrega)).
+    #[must_use]
+    pub fn de_entrega(self) -> bool {
+        matches!(
+            self,
+            Self::ComprovarEntrega
+                | Self::InsucessoEntrega
+                | Self::CancelarComprovante
+                | Self::CancelarInsucesso
+        )
     }
 
     /// A mensagem de sucesso.
@@ -126,6 +179,12 @@ impl PedidoNfe {
             Self::Cancelar => "A SEFAZ registrou o cancelamento: a nota deixou de valer.",
             Self::Corrigir => "A SEFAZ registrou a carta de correção.",
             Self::Inutilizar => "A SEFAZ inutilizou os números.",
+            Self::ComprovarEntrega => {
+                "A SEFAZ registrou o comprovante de entrega. Guarde a imagem."
+            }
+            Self::InsucessoEntrega => "A SEFAZ registrou a entrega não realizada. Guarde a imagem.",
+            Self::CancelarComprovante => "A SEFAZ cancelou o comprovante de entrega.",
+            Self::CancelarInsucesso => "A SEFAZ cancelou o registro de entrega não realizada.",
         }
     }
 
@@ -136,6 +195,8 @@ impl PedidoNfe {
             Self::Cancelar => "A SEFAZ não confirmou o cancelamento e a consulta da nota também não o achou. Ele pode ter sido registrado.",
             Self::Corrigir => "A SEFAZ não confirmou a carta e a consulta da nota também não a achou. Ela pode ter sido registrada.",
             Self::Inutilizar => "A SEFAZ não confirmou a inutilização. Ela pode ter sido registrada.",
+            Self::ComprovarEntrega | Self::InsucessoEntrega => "A SEFAZ não confirmou o registro e a consulta também não o achou. Ele pode ter sido registrado.",
+            Self::CancelarComprovante | Self::CancelarInsucesso => "A SEFAZ não confirmou o cancelamento do registro. Ele pode ter sido registrado.",
         }
     }
 }

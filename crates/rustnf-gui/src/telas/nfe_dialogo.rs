@@ -7,6 +7,7 @@
 //! marcacao explicita em producao, desfecho com o que fazer, sem clique duplo, senha pedida so' se nao esta no cofre),
 //! generalizado para os pedidos da NF-e. Nada sai da maquina sem o botao; em producao, nem com ele sem a marcacao.
 
+use std::io::Read as _;
 use std::sync::Arc;
 
 use gpui_kit::component::button::Button;
@@ -19,9 +20,10 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, AnyElement, App, AppContext as _, Context, Entity, EventEmitter,
-    InteractiveElement as _, IntoElement, ParentElement as _, StatefulInteractiveElement as _,
-    Styled as _, Subscription, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window,
 };
+use rustnf::nfe::sefaz::evento::MotivoInsucesso;
 use rustnf_app::config::Config;
 use rustnf_app::segredo::Segredo;
 
@@ -31,14 +33,15 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::ambiente_da_nfe;
+use crate::modelo::nfe_entrega::{FormularioDeEntrega, ImagemDaEntrega, IMAGEM_MAXIMA};
 use crate::modelo::nfe_eventos::{
     DesfechoNfe, FormularioDeCancelamentoNfe, FormularioDeCorrecao, FormularioDeInutilizacao,
     PedidoNfe,
 };
 use crate::modelo::nfe_resultados::{ConsultaNfe, ResumoDaRetomada};
 use crate::servicos::{
-    cancelar_doc, conferir_cancelamento_doc, consultar_doc, corrigir_nfe, inutilizar_nfe,
-    retomar_doc, Documento, Servicos,
+    cancelar_doc, conferir_cancelamento_doc, consultar_doc, corrigir_nfe, entrega_nfe,
+    inutilizar_nfe, retomar_doc, Documento, Servicos,
 };
 
 /// A nota de que o dialogo trata, com o que ele mostra dela.
@@ -71,6 +74,14 @@ pub(super) enum Operacao {
     Retomar,
     /// Conferir uma nota na SEFAZ.
     Conferir,
+    /// Comprovante de Entrega.
+    ComprovarEntrega,
+    /// Entrega nao realizada (Insucesso na Entrega).
+    InsucessoEntrega,
+    /// Cancelar o comprovante que esta valendo.
+    CancelarComprovante,
+    /// Cancelar o insucesso que esta valendo.
+    CancelarInsucesso,
 }
 
 impl Operacao {
@@ -83,6 +94,10 @@ impl Operacao {
             Self::Retomar if doc == Documento::Nfce => "Transmitir as NFC-e pendentes".into(),
             Self::Retomar => "Retomar as notas sem resposta".into(),
             Self::Conferir => format!("Conferir a {nome} nº {numero} na SEFAZ"),
+            op => format!(
+                "{} da {nome} nº {numero}",
+                op.pedido().map_or("", PedidoNfe::titulo)
+            ),
         }
     }
 
@@ -91,6 +106,10 @@ impl Operacao {
             Self::Cancelar => Some(PedidoNfe::Cancelar),
             Self::Corrigir => Some(PedidoNfe::Corrigir),
             Self::Inutilizar => Some(PedidoNfe::Inutilizar),
+            Self::ComprovarEntrega => Some(PedidoNfe::ComprovarEntrega),
+            Self::InsucessoEntrega => Some(PedidoNfe::InsucessoEntrega),
+            Self::CancelarComprovante => Some(PedidoNfe::CancelarComprovante),
+            Self::CancelarInsucesso => Some(PedidoNfe::CancelarInsucesso),
             Self::Retomar | Self::Conferir => None,
         }
     }
@@ -154,6 +173,8 @@ pub(super) struct DialogoNfe {
     pub(super) cancelar: FormularioDeCancelamentoNfe,
     pub(super) corrigir: FormularioDeCorrecao,
     pub(super) inutilizar: FormularioDeInutilizacao,
+    /// Os eventos de entrega.
+    pub(super) entrega: FormularioDeEntrega,
     /// Em producao: marcou "Entendo..." na retomada.
     pub(super) retomar_entendido: bool,
     /// Quantas notas a retomada vai tratar.
@@ -165,6 +186,10 @@ pub(super) struct DialogoNfe {
     serie: Entity<InputState>,
     inicio: Entity<InputState>,
     fim: Entity<InputState>,
+    documento_recebedor: Entity<InputState>,
+    nome_recebedor: Entity<InputState>,
+    quando: Entity<InputState>,
+    tentativa: Entity<InputState>,
     senha_da_sessao: Option<Segredo>,
     senha_pedida: Option<(Entity<DialogoSenha>, Passo)>,
     sub_senha: Option<Subscription>,
@@ -204,6 +229,7 @@ impl DialogoNfe {
                             Operacao::Cancelar => this.cancelar.justificativa = t,
                             Operacao::Corrigir => this.corrigir.texto = t,
                             Operacao::Inutilizar => this.inutilizar.justificativa = t,
+                            Operacao::InsucessoEntrega => this.entrega.justificativa = t,
                             _ => {}
                         }
                         this.tocada = true;
@@ -229,6 +255,31 @@ impl DialogoNfe {
                 }),
             );
         }
+        let documento_recebedor = entrada(window, cx, "RG ou CPF");
+        let nome_recebedor = entrada(window, cx, "Nome de quem recebeu");
+        let quando = entrada(window, cx, "dd/mm/aaaa hh:mm");
+        let tentativa = entrada(window, cx, "Opcional");
+        for (i, e) in [&documento_recebedor, &nome_recebedor, &quando, &tentativa]
+            .into_iter()
+            .enumerate()
+        {
+            subs.push(
+                cx.subscribe_in(e, window, move |this, e, ev: &InputEvent, window, cx| {
+                    if matches!(ev, InputEvent::Change) {
+                        let t = e.read(cx).value().to_string();
+                        let f = &mut this.entrega;
+                        match i {
+                            0 => f.documento = t,
+                            1 => f.nome = t,
+                            2 => f.quando = t,
+                            _ => f.tentativa = t,
+                        }
+                        window.refresh();
+                        cx.notify();
+                    }
+                }),
+            );
+        }
         Self {
             servicos,
             documento,
@@ -239,6 +290,7 @@ impl DialogoNfe {
             cancelar: FormularioDeCancelamentoNfe::default(),
             corrigir: FormularioDeCorrecao::default(),
             inutilizar: FormularioDeInutilizacao::default(),
+            entrega: FormularioDeEntrega::default(),
             retomar_entendido: false,
             a_retomar: 0,
             texto_oficial_aberto: false,
@@ -248,6 +300,10 @@ impl DialogoNfe {
             serie,
             inicio,
             fim,
+            documento_recebedor,
+            nome_recebedor,
+            quando,
+            tentativa,
             senha_da_sessao: None,
             senha_pedida: None,
             sub_senha: None,
@@ -274,6 +330,8 @@ impl DialogoNfe {
         self.cancelar = FormularioDeCancelamentoNfe::default();
         self.corrigir = FormularioDeCorrecao::da_nota(alvo.as_ref().map_or(0, |a| a.cartas));
         self.inutilizar = FormularioDeInutilizacao::default();
+        // a data comeca em agora, no relogio da maquina (o fuso que a pessoa ve)
+        self.entrega = FormularioDeEntrega::novo(chrono::Local::now().fixed_offset());
         self.retomar_entendido = false;
         self.texto_oficial_aberto = false;
         self.aviso_de_prazo = match (&alvo, op, self.documento) {
@@ -287,9 +345,19 @@ impl DialogoNfe {
         self.fase = Fase::Preenchendo;
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
-        for e in [&self.serie, &self.inicio, &self.fim] {
+        for e in [
+            &self.serie,
+            &self.inicio,
+            &self.fim,
+            &self.documento_recebedor,
+            &self.nome_recebedor,
+            &self.tentativa,
+        ] {
             e.update(cx, |e, cx| e.set_value("", window, cx));
         }
+        let agora = self.entrega.quando.clone();
+        self.quando
+            .update(cx, |e, cx| e.set_value(agora, window, cx));
     }
 
     fn ocupado(&self) -> bool {
@@ -332,6 +400,9 @@ impl DialogoNfe {
                     .to_string()
             }),
             Operacao::Conferir => Some("A conferência roda sozinha.".into()),
+            op => op
+                .pedido()
+                .and_then(|p| self.entrega.motivo_de_nao_enviar(p, producao)),
         }
     }
 
@@ -384,6 +455,10 @@ impl DialogoNfe {
             self.corrigir.para_enviar(),
             self.inutilizar.clone(),
         );
+        let entrega = op
+            .pedido()
+            .filter(|p| p.de_entrega())
+            .map(|p| (p, self.entrega.para_enviar(p)));
         let usada = digitada.or_else(|| {
             self.senha_da_sessao
                 .as_ref()
@@ -446,6 +521,22 @@ impl DialogoNfe {
                         ),
                         Err(texto) => Resposta::Pedido(DesfechoNfe::Recusado { texto }),
                     },
+                    (
+                        Operacao::ComprovarEntrega
+                        | Operacao::InsucessoEntrega
+                        | Operacao::CancelarComprovante
+                        | Operacao::CancelarInsucesso,
+                        Passo::Enviar,
+                    ) => Resposta::Pedido(match entrega {
+                        Some((pedido, Ok(envio))) => {
+                            entrega_nfe(fabrica, preparo, config, chave, pedido, envio).await
+                        }
+                        Some((_, Err(texto))) => DesfechoNfe::Recusado { texto },
+                        // o `op` destes quatro sempre tem pedido de entrega: so' por completude
+                        None => DesfechoNfe::Recusado {
+                            texto: "O pedido de entrega não foi montado.".into(),
+                        },
+                    }),
                     (Operacao::Retomar, _) => {
                         Resposta::Retomada(retomar_doc(doc, fabrica, preparo, config).await)
                     }
@@ -453,11 +544,17 @@ impl DialogoNfe {
                         consultar_doc(doc, fabrica, preparo, config, chave).await,
                     ),
                     // so' o cancelamento tem resposta definitiva na consulta; a carta nao aparece nela
-                    (Operacao::Corrigir | Operacao::Inutilizar, Passo::ConferirCancelamento) => {
-                        Resposta::Consulta(
-                            consultar_doc(doc, fabrica, preparo, config, chave).await,
-                        )
-                    }
+                    (
+                        Operacao::Corrigir
+                        | Operacao::Inutilizar
+                        | Operacao::ComprovarEntrega
+                        | Operacao::InsucessoEntrega
+                        | Operacao::CancelarComprovante
+                        | Operacao::CancelarInsucesso,
+                        Passo::ConferirCancelamento,
+                    ) => Resposta::Consulta(
+                        consultar_doc(doc, fabrica, preparo, config, chave).await,
+                    ),
                     (Operacao::Cancelar, Passo::ConferirCancelamento) => Resposta::Pedido(
                         conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await,
                     ),
@@ -477,6 +574,59 @@ impl DialogoNfe {
                 .ok();
         })
         .detach();
+    }
+
+    /// O dialogo de arquivo do sistema: a pessoa escolhe a imagem da entrega, lida fora da tela.
+    fn escolher_imagem(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let recebe = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Escolher a imagem".into()),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(caminhos))) = recebe.await else {
+                return;
+            };
+            let Some(caminho) = caminhos.into_iter().next() else {
+                return;
+            };
+            let lida = cx
+                .background_spawn(async move {
+                    let nome = caminho
+                        .file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                    // so' le ate' um byte a mais que o teto: o arquivo enorme nao vai inteiro para a memoria
+                    let mut bytes = Vec::new();
+                    std::fs::File::open(&caminho)
+                        .and_then(|f| f.take(IMAGEM_MAXIMA as u64 + 1).read_to_end(&mut bytes))
+                        .map_err(|_| "Não foi possível ler o arquivo escolhido.".to_string())
+                        .and_then(|_| ImagemDaEntrega::nova(nome, bytes))
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                match lida {
+                    Ok(i) => {
+                        this.entrega.imagem = Some(i);
+                        this.entrega.erro_da_imagem = None;
+                    }
+                    Err(e) => {
+                        this.entrega.imagem = None;
+                        this.entrega.erro_da_imagem = Some(e);
+                    }
+                }
+                window.refresh();
+                cx.notify();
+            })
+            // CALADO-OK: o dialogo fechou enquanto o arquivo era lido; nao ha formulario onde mostrar a imagem
+            .ok();
+        })
+        .detach();
+    }
+
+    fn escolher_motivo(&mut self, motivo: MotivoInsucesso, cx: &mut Context<Self>) {
+        self.entrega.motivo = Some(motivo);
+        cx.notify();
     }
 
     fn aplicar(&mut self, resposta: Resposta, window: &mut Window, cx: &mut Context<Self>) {

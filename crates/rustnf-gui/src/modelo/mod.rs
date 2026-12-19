@@ -42,6 +42,7 @@ pub mod nfe_config;
 pub mod nfe_detalhe;
 pub mod nfe_difal;
 pub mod nfe_emissao;
+pub mod nfe_entrega;
 pub mod nfe_eventos;
 pub mod nfe_fiscal;
 pub mod nfe_guia;

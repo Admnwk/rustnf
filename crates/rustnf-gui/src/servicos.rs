@@ -56,9 +56,9 @@ pub use eventos::{
 pub use nfce::{emitir_nfce, Documento};
 pub use nfe::{
     cancelar_doc, cancelar_nfe, conferir_cancelamento_doc, conferir_cancelamento_nfe,
-    consultar_doc, consultar_nfe, corrigir_nfe, inutilizar_nfe, retomar_doc, retomar_nfe,
-    testar_sefaz, ClienteNfe, FabricaNfe, FabricaNfeReal, FabricaNfeSemTransporte, NotaNfeDaPasta,
-    TransporteDin,
+    consultar_doc, consultar_nfe, corrigir_nfe, entrega_nfe, inutilizar_nfe, retomar_doc,
+    retomar_nfe, testar_sefaz, ClienteNfe, FabricaNfe, FabricaNfeReal, FabricaNfeSemTransporte,
+    NotaNfeDaPasta, TransporteDin,
 };
 pub use nfe_emissao::{emitir_nfe, epec_nfe};
 pub use nfe_recebidas::{baixar_nota, buscar_notas, responder_nota, RecebidaDaPasta};
