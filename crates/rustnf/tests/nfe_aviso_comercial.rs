@@ -75,6 +75,15 @@ fn o_pedido_desliga_o_aviso() {
     assert_eq!(fisco(&montar_v(&v).xml), None);
     // o campo e' do leiaute do pedido: o pedido estrito o aceita
     assert!(nota_de_json_estrito(&v).is_ok());
+    // em texto tambem desliga; outro valor e' recusado com o nome do campo (antes ligava o aviso calado)
+    let mut v = de_2030();
+    v["aviso_valor_comercial"] = json!("false");
+    assert_eq!(fisco(&montar_v(&v).xml), Some("Fisco: ok"));
+    for ruim in [json!(0), json!("nao"), json!([])] {
+        v["aviso_valor_comercial"] = ruim.clone();
+        let e = nota_de_json(&v).unwrap_err();
+        assert_eq!(e.campo, "aviso_valor_comercial", "{ruim}: {e}");
+    }
 }
 
 #[test]

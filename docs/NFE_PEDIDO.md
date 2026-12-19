@@ -9,6 +9,9 @@ A montagem NAO envia a nota a SEFAZ.
 * Valor monetario e percentual vao em texto (`"10.50"`) ou inteiro; numero com ponto flutuante e' recusado. Os campos que
   a tabela diz "em centavos" sao inteiros.
 * Data e hora em ISO 8601 COM fuso (`2026-10-03T09:00:00-03:00`); sem fuso e' erro (nao se chuta o horario de Brasilia).
+* Sim/nao (`remover_acento`, `aviso_valor_comercial`, `itens[].icms.partilha`, `itens[].icms.repasse`) em `true`/`false`
+  ou no texto `"true"`/`"false"`; ausente vale o padrao do campo; outro valor (`0`, `"nao"`) e' recusado com o nome do
+  campo.
 * `codigo` (o `cNF`, 8 digitos) vem no pedido: a mesma entrada da o mesmo XML. Quem nao tem um gera com
   `chave_dfe::gerar_codigo`.
 * O texto e' filtrado como manda o leiaute (sem espaco repetido, sem quebra de linha) e, com `remover_acento` (padrao: sim),

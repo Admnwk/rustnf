@@ -434,6 +434,43 @@ fn vprod_informado_confere_com_o_unitario_vezes_a_quantidade() {
     assert_eq!(e.regra, "630", "{e:?}");
 }
 
+/// Sim/nao do pedido com valor que nao e' `true`/`false` e' recusado pelo campo; antes virava o padrao calado
+/// (`"remover_acento": "false"` tirava os acentos; `"partilha": 1` saia sem a partilha). O texto `"true"`/`"false"` vale.
+#[test]
+fn sim_nao_com_outro_valor_e_recusado_pelo_campo() {
+    let mut p = pedido_basico();
+    p["remover_acento"] = json!("false");
+    p["itens"][0]["descricao"] = json!("P\u{c3}O");
+    assert!(montar(&nota_de_json(&p).unwrap())
+        .unwrap()
+        .xml
+        .contains("<xProd>P\u{c3}O</xProd>"));
+    // o texto vale o mesmo que o booleano
+    for k in ["partilha", "repasse"] {
+        let lida = |b: Value| {
+            let mut p = pedido_basico();
+            p["itens"][0]["icms"][k] = b;
+            format!("{:?}", nota_de_json(&p).unwrap())
+        };
+        assert_eq!(lida(json!("true")), lida(json!(true)), "{k}");
+        assert_ne!(lida(json!("true")), lida(json!(false)), "{k}");
+    }
+    for ruim in [json!(0), json!("nao")] {
+        let mut p = pedido_basico();
+        p["remover_acento"] = ruim.clone();
+        assert_eq!(
+            nota_de_json(&p).unwrap_err().campo,
+            "remover_acento",
+            "{ruim}"
+        );
+        for k in ["partilha", "repasse"] {
+            let mut p = pedido_basico();
+            p["itens"][0]["icms"][k] = ruim.clone();
+            assert_eq!(nota_de_json(&p).unwrap_err().campo, k, "{ruim}");
+        }
+    }
+}
+
 /// Revisao cega 16/12: o vProd negativo de 29 digitos saturava a conta em `i128::MIN` e o modulo estourava (parava o
 /// programa tambem na versao de entrega, que liga `overflow-checks`). Agora e' recusado pelo campo.
 #[test]
