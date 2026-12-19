@@ -582,6 +582,10 @@ pub struct Nota {
     pub resp_tec: Option<RespTec>,
     /// Tira acento e caractere fora do ASCII dos textos (padrao do pedido JSON: sim).
     pub remover_acento: bool,
+    /// NT 2026.010 v1.10, item 4.13 (facultativo ao emitente): poe no `infAdFisco`, depois do texto do emitente, o
+    /// [`super::AVISO_VALOR_COMERCIAL`] quando o DANFE imprime valores comerciais diferentes dos do XML (NF-e com
+    /// `vNFTot` diferente do `vNF` e todo item no total). Padrao do pedido JSON: sim.
+    pub aviso_valor_comercial: bool,
     /// B25.1 `tpNFDebito` (NT 2025.002): "01" a "08", so' com `finNFe` 6.
     pub tp_nf_debito: Option<String>,
     /// B25.2 `tpNFCredito`: "01" a "06", so' com `finNFe` 5.

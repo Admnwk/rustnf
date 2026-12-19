@@ -67,6 +67,23 @@ pub(crate) fn i_(v: &Value, k: &str) -> Res<Option<i64>> {
     }
 }
 
+/// Sim/nao do pedido: `true`/`false` JSON ou o texto `"true"`/`"false"`. Ausente, `null` ou texto vazio = `None` (vale
+/// o padrao do campo); presente com outro valor (`0`, `"nao"`) e' recusado com o nome do campo, em vez de virar o padrao
+/// calado (`"aviso_valor_comercial": "false"` ligava o aviso).
+pub(crate) fn b_(v: &Value, k: &str) -> Res<Option<bool>> {
+    match v.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        Some(Value::String(s)) => match s.trim() {
+            "" => Ok(None),
+            "true" => Ok(Some(true)),
+            "false" => Ok(Some(false)),
+            _ => Err(erro(format!("{k}: esperado true ou false"), k)),
+        },
+        Some(_) => Err(erro(format!("{k}: esperado true ou false"), k)),
+    }
+}
+
 /// Lista de chaves de acesso em texto (`pag_antecipado` da nota e do item). Ausente ou `null` = vazia; outro tipo, ou
 /// item que nao e' texto, e' recusado com o nome do campo (antes o item de outro tipo sumia calado da lista).
 pub(crate) fn chaves(v: &Value, k: &str) -> Res<Vec<String>> {
@@ -276,10 +293,10 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
                     ind_deduz_deson: ind,
                     v_icms_st_deson: n2(ic, "v_icms_st_deson")?,
                     mot_des_icms_st: mot("mot_des_icms_st"),
-                    partilha: ic.get("partilha").and_then(Value::as_bool).unwrap_or(false),
+                    partilha: b_(ic, "partilha")?.unwrap_or(false),
                     p_bc_op: n2(ic, "p_bc_op")?,
                     uf_st: s_(ic, "uf_st"),
-                    repasse: ic.get("repasse").and_then(Value::as_bool).unwrap_or(false),
+                    repasse: b_(ic, "repasse")?.unwrap_or(false),
                     vbc_st_dest: n2(ic, "vbc_st_dest")?,
                     v_icms_st_dest: n2(ic, "v_icms_st_dest")?,
                     vbc_fcp_st_ret: n2(ic, "vbc_fcp_st_ret")?,
@@ -584,10 +601,8 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         inf_ad_fisco: s_(v, "inf_ad_fisco"),
         inf_cpl: s_(v, "inf_cpl"),
         resp_tec,
-        remover_acento: v
-            .get("remover_acento")
-            .and_then(Value::as_bool)
-            .unwrap_or(true),
+        remover_acento: b_(v, "remover_acento")?.unwrap_or(true),
+        aviso_valor_comercial: b_(v, "aviso_valor_comercial")?.unwrap_or(true),
         tp_nf_debito: s_(v, "tp_nf_debito"),
         tp_nf_credito: s_(v, "tp_nf_credito"),
         pag_antecipado: chaves(v, "pag_antecipado")?,

@@ -9,6 +9,9 @@ A montagem NAO envia a nota a SEFAZ.
 * Valor monetario e percentual vao em texto (`"10.50"`) ou inteiro; numero com ponto flutuante e' recusado. Os campos que
   a tabela diz "em centavos" sao inteiros.
 * Data e hora em ISO 8601 COM fuso (`2026-10-03T09:00:00-03:00`); sem fuso e' erro (nao se chuta o horario de Brasilia).
+* Sim/nao (`remover_acento`, `aviso_valor_comercial`, `itens[].icms.partilha`, `itens[].icms.repasse`) em `true`/`false`
+  ou no texto `"true"`/`"false"`; ausente vale o padrao do campo; outro valor (`0`, `"nao"`) e' recusado com o nome do
+  campo.
 * `codigo` (o `cNF`, 8 digitos) vem no pedido: a mesma entrada da o mesmo XML. Quem nao tem um gera com
   `chave_dfe::gerar_codigo`.
 * O texto e' filtrado como manda o leiaute (sem espaco repetido, sem quebra de linha) e, com `remover_acento` (padrao: sim),
@@ -103,6 +106,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `inf_cpl` | `infCpl`. |
 | `resp_tec` | `infRespTec`. |
 | `remover_acento` | Tira acento e caractere fora do ASCII dos textos (padrao do pedido JSON: sim). |
+| `aviso_valor_comercial` | NT 2026.010 v1.10, item 4.13 (padrao: sim): quando o DANFE imprime os valores comerciais com o IBS, a CBS e o IS (NF-e com `vNFTot` diferente do `vNF` e todo item com `indTot` 1), o `infAdFisco` leva, depois do texto do emitente e de `; `, o aviso de que esses valores podem divergir dos campos do XML. O maximo de 2000 caracteres vale para o texto com o aviso. `false` desliga. |
 | `tp_nf_debito` | B25.1 `tpNFDebito` (NT 2025.002): "01" a "08", so' com `finNFe` 6. |
 | `tp_nf_credito` | B25.2 `tpNFCredito`: "01" a "06", so' com `finNFe` 5. |
 | `pag_antecipado` | BC02 `gPagAntecipado/refNFe` do cabecalho: chaves das notas de debito 06 a abater (de 1 a 99). A NT 2025.002 v1.60 o move para o item (`itens[].pag_antecipado`): no cabecalho e' recusado a partir da 3a onda (BC01-10, 1290: 26/04/2027 em producao, 29/03/2027 em homologacao) e junto com o do item (VD01-20, 1338). A NFC-e nao leva (1146). |

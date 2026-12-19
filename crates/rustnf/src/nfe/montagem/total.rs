@@ -225,9 +225,45 @@ pub(crate) fn pag(x: &mut X, n: &Nota) -> Res<()> {
     Ok(())
 }
 
-/// Grupo `infAdic`: so' sai com `infAdFisco` ou `infCpl`.
-pub(crate) fn inf_adic(x: &mut X, n: &Nota) -> Res<()> {
-    let fisco = txt_ou_none(&n.inf_ad_fisco, "infAdFisco", 2000, 1, n.remover_acento)?;
+/// O aviso do item 4.13 da NT 2026.010 v1.10 no `infAdFisco` ([`Nota::aviso_valor_comercial`]). So' ASCII: sai igual com
+/// ou sem `remover_acento`.
+pub const AVISO_VALOR_COMERCIAL: &str =
+    "Os valores comerciais do DANFE contemplam o IBS, a CBS e o IS, quando \
+     incidentes, e podem divergir dos respectivos campos do XML da NF-e (NT 2026.010, item 4.13).";
+
+/// O DANFE da nota imprime valores comerciais diferentes dos do XML (NT 2026.010 v1.10, itens 4.8 a 4.11): NF-e com o
+/// `vNFTot` diferente do `vNF` (os tributos somam por fora do `vProd`) e nenhum item fora do total (`indTot` 0, que
+/// deixa o DANFE nos valores do XML).
+fn danfe_com_valor_comercial(n: &Nota, totais: &BTreeMap<String, String>) -> bool {
+    n.modelo == 55
+        && n.itens.iter().all(|it| it.ind_tot != 0)
+        && totais
+            .get("vNFTot")
+            .is_some_and(|t| Some(t) != totais.get("vNF"))
+}
+
+/// Grupo `infAdic`: so' sai com `infAdFisco` ou `infCpl`. O `infAdFisco` leva, depois do texto do emitente, o
+/// [`AVISO_VALOR_COMERCIAL`] quando o pedido o quer e o DANFE imprime valores diferentes dos do XML; o maximo de 2000
+/// caracteres vale para o texto com o aviso.
+pub(crate) fn inf_adic(x: &mut X, n: &Nota, totais: &BTreeMap<String, String>) -> Res<()> {
+    let mut fisco = txt_ou_none(&n.inf_ad_fisco, "infAdFisco", 2000, 1, n.remover_acento)?;
+    if n.aviso_valor_comercial && danfe_com_valor_comercial(n, totais) {
+        let s = match fisco {
+            Some(t) => format!("{t}; {AVISO_VALOR_COMERCIAL}"),
+            None => AVISO_VALOR_COMERCIAL.to_string(),
+        };
+        let tam = s.chars().count();
+        if tam > 2000 {
+            return Err(erro(
+                format!(
+                    "infAdFisco: {tam} caracteres com o aviso dos valores comerciais do DANFE (NT 2026.010, item \
+                     4.13), maximo 2000; encurte o texto ou desligue `aviso_valor_comercial`"
+                ),
+                "infAdFisco",
+            ));
+        }
+        fisco = Some(s);
+    }
     let cpl = txt_ou_none(&n.inf_cpl, "infCpl", 5000, 1, n.remover_acento)?;
     if fisco.is_none() && cpl.is_none() {
         return Ok(());

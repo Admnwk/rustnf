@@ -89,6 +89,7 @@ pub use previsao::{previsao, Mudanca, Recusa};
 pub use produto::{Medicamento, Rastro};
 pub use qrcode::{hash_v2, ufs_com_qrcode, url_chave, url_qrcode, Csc, OpcoesQr};
 pub use regras::conferir;
+pub use total::AVISO_VALOR_COMERCIAL;
 pub use transp::{RetencaoIcms, Transportadora, Transporte, VeiculoTransp, VolumeTransp};
 
 use cobr::cobr;
@@ -337,7 +338,7 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
     cobr(&mut x, n)?;
     pag(&mut x, n)?;
     inf_intermed(&mut x, n)?;
-    inf_adic(&mut x, n)?;
+    inf_adic(&mut x, n, &totais)?;
     exporta(&mut x, n)?;
     compra(&mut x, n)?;
     resp_tec(&mut x, n, &chave)?;
