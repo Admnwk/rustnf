@@ -3073,7 +3073,9 @@
       "opcoes": {},
       "esperado": {
         "/leiaute": "rtc",
-        "/rtc/crt": "3 - REGIME NORMAL"
+        "/rtc/crt": "3 - REGIME NORMAL",
+        "/rtc/valores_comerciais": false,
+        "/rtc/fcp/1/1": ""
       },
       "dados": {
         "titulo": "DANFE 35261211222333000181550010000050011876543214",
@@ -3305,6 +3307,7 @@
         "leiaute": "rtc",
         "rtc": {
           "crt": "3 - REGIME NORMAL",
+          "valores_comerciais": false,
           "totais": [
             [
               "Valor total dos produtos",
@@ -3357,15 +3360,15 @@
             ],
             [
               "Valor do FCP retido por ST",
-              "0,00"
+              ""
             ],
             [
               "Valor do DIFAL na UF de destino",
-              "0,00"
+              ""
             ],
             [
               "Valor do FCP na UF de destino",
-              "0,00"
+              ""
             ]
           ],
           "mono_icms": null,
@@ -3789,7 +3792,1638 @@
         "paginas": null
       },
       "ops_sha256": [
-        "6781527da036748ef5eea32e2678cc8efc93cd42441dcd19cef9779f5f0a7d9f"
+        "c6a50aa83c8be5b0bd660a1b59362f55bb6ba46436a057656e250e97a3834a35"
+      ]
+    },
+    {
+      "nome": "rtc_valores_comerciais",
+      "origem": "ibscbs_auto_rtc com dhEmi em 2027 e vNFTot = vNF + vIBS + vCBS dos itens (NT 2026.008 VB01-10, W60-10); XML editado a mao",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"><NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000050011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>5001</nNF><dhEmi>2027-01-11T10:00:00-03:00</dhEmi><dhSaiEnt>2026-10-03T14:00:00-03:00</dhSaiEnt><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>3</CRT><tpRegimeIBSCBS>2</tpRegimeIBSCBS></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>A1</cProd><cEAN>7891000100103</cEAN><xProd>Peca usinada \"tipo A\" aco</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>PC</uCom><qCom>10.0000</qCom><vUnCom>123.4567000000</vUnCom><vProd>1234.57</vProd><cEANTrib>7891000100103</cEANTrib><uTrib>PC</uTrib><qTrib>10.0000</qTrib><vUnTrib>123.4567000000</vUnTrib><vFrete>10.00</vFrete><vSeg>2.50</vSeg><vDesc>4.57</vDesc><vOutro>1.00</vOutro><indTot>1</indTot><cAtivSN>01</cAtivSN><xPed>PED-77</xPed><nItemPed>1</nItemPed></prod><imposto><ICMS><ICMS20><orig>0</orig><CST>20</CST><modBC>3</modBC><pRedBC>33.3300</pRedBC><vBC>823.11</vBC><pICMS>12.0000</pICMS><vICMS>98.77</vICMS><vBCFCP>823.11</vBCFCP><pFCP>2.0000</pFCP><vFCP>16.46</vFCP></ICMS20></ICMS><IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vBC>1234.57</vBC><pIPI>5.0000</pIPI><vIPI>61.73</vIPI></IPITrib></IPI><PIS><PISAliq><CST>01</CST><vBC>1230.00</vBC><pPIS>1.6500</pPIS><vPIS>20.30</vPIS></PISAliq></PIS><COFINS><COFINSAliq><CST>01</CST><vBC>1230.00</vBC><pCOFINS>7.6000</pCOFINS><vCOFINS>93.48</vCOFINS></COFINSAliq></COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>1000.00</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>1.00</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.00</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>9.00</vCBS></gCBS></gIBSCBS><gTribSN><gIBSSN><pIBSSN>1.2500</pIBSSN><vIBSSN>12.50</vIBSSN></gIBSSN><gCBSSN><pCBSSN>3.1000</pCBSSN><vCBSSN>31.00</vCBSSN></gCBSSN></gTribSN></IBSCBS></imposto><infAdProd>Lote 42;Validade 12/2027</infAdProd><vItem>1305.23</vItem></det><det nItem=\"2\"><prod><cProd>B2</cProd><cEAN>SEM GTIN</cEAN><xProd>Embalagem retornavel</xProd><NCM>39231090</NCM><CFOP>6949</CFOP><uCom>UN</uCom><qCom>1.5000</qCom><vUnCom>3.0000000000</vUnCom><vProd>4.50</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.5000</qTrib><vUnTrib>3.0000000000</vUnTrib><indTot>1</indTot><cAtivSN>02</cAtivSN></prod><imposto><ICMS><ICMS40><orig>2</orig><CST>41</CST></ICMS40></ICMS><IPI><cEnq>999</cEnq><IPINT><CST>53</CST></IPINT></IPI><PIS><PISNT><CST>07</CST></PISNT></PIS><COFINS><COFINSNT><CST>07</CST></COFINSNT></COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>4.50</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.00</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.00</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.04</vCBS></gCBS></gIBSCBS><gTribSN><gIBSSN><pIBSSN>1.2500</pIBSSN><vIBSSN>0.06</vIBSSN></gIBSSN><gCBSSN><pCBSSN>3.1000</pCBSSN><vCBSSN>0.14</vCBSSN></gCBSSN></gTribSN></IBSCBS></imposto><vItem>4.50</vItem></det><det nItem=\"3\"><prod><cProd>C3</cProd><cEAN>SEM GTIN</cEAN><xProd>Revenda com ST</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6403</CFOP><uCom>CX</uCom><qCom>3.0000</qCom><vUnCom>20.0000000000</vUnCom><vProd>60.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>CX</uTrib><qTrib>3.0000</qTrib><vUnTrib>20.0000000000</vUnTrib><indTot>1</indTot><cAtivSN>01</cAtivSN></prod><imposto><ICMS><ICMS60><orig>0</orig><CST>60</CST><vBCSTRet>70.00</vBCSTRet><pST>18.0000</pST><vICMSSubstituto>5.00</vICMSSubstituto><vICMSSTRet>7.60</vICMSSTRet></ICMS60></ICMS><PIS><PISNT><CST>04</CST></PISNT></PIS><COFINS><COFINSNT><CST>04</CST></COFINSNT></COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>60.00</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.06</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.06</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.54</vCBS></gCBS></gIBSCBS></IBSCBS></imposto><vItem>60.00</vItem></det><det nItem=\"4\"><prod><cProd>D4</cProd><cEAN>SEM GTIN</cEAN><xProd>Outros</xProd><NCM>84879000</NCM><CFOP>6102</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>50.0000000000</vUnCom><vProd>50.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>50.0000000000</vUnTrib><indTot>1</indTot><cAtivSN>90</cAtivSN></prod><imposto><ICMS><ICMS90><orig>0</orig><CST>90</CST><modBC>3</modBC><vBC>50.00</vBC><pICMS>12.0000</pICMS><vICMS>6.00</vICMS></ICMS90></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>50.00</vBC><pCOFINS>3.0000</pCOFINS><vCOFINS>1.50</vCOFINS></COFINSOutr></COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>50.00</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.05</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.05</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.45</vCBS></gCBS></gIBSCBS></IBSCBS></imposto><vItem>50.00</vItem></det><total><ICMSTot><vBC>873.11</vBC><vICMS>104.77</vICMS><vICMSDeson>0.00</vICMSDeson><vFCP>16.46</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><vProd>1349.07</vProd><vFrete>10.00</vFrete><vSeg>2.50</vSeg><vDesc>4.57</vDesc><vII>0.00</vII><vIPI>61.73</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>20.30</vPIS><vCOFINS>94.98</vCOFINS><vOutro>1.00</vOutro><vNF>1419.73</vNF></ICMSTot><IBSCBSTot><vBCIBSCBS>1114.50</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>1.11</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.11</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>10.03</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS><gTribSN><vIBSSN>12.56</vIBSSN><vCBSSN>31.14</vCBSSN></gTribSN></IBSCBSTot><vNFTot>1430.87</vNFTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><indPag>1</indPag><tPag>15</tPag><vPag>1419.73</vPag></detPag></pag><infAdic><infAdFisco>Fisco: ok</infAdFisco><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic><infRespTec><CNPJ>99888777000101</CNPJ><xContato>Suporte Teste</xContato><email>suporte@exemplo.com.br</email><fone>11999998888</fone></infRespTec></infNFe><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><SignedInfo><CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/><SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/><Reference URI=\"#NFe35261211222333000181550010000050011876543214\"><Transforms><Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><Transform Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/></Transforms><DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/><DigestValue>jRT7Jtmf07jUrIOpTsLe4M7eK30=</DigestValue></Reference></SignedInfo><SignatureValue>QKAmT7uyN1ipIazJBHPjJZR7GfcHQ1yyIirAIzL2Ea1trzASNmUhtpNaF9wWkOWPDQ2hze7dadpx9i2G7d+T9Ct91Do+wpMcSB+hL5PvYOTYKMgW38sUAlP5erGh26swso7QvDiFseEzxE/4bMzt0C8+HALEhSuHVaJ8v1BCIS0wcFZ9Hi9fdiRqUdZYN1DKv4YGQAQBt4vRp3VmxgANXgrQRxXX4P5yU/fknMoKA8EsrcT7cHylSaLSOiko9UaQt15dMRpimoNlIm5QYk+KXEvVcvc8vs84h/Vw+0Urhr6F9vpRvTRswIpQoSOXBDkRlAD4sHte8/SHQVUJl9/ouQ==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIDizCCAnOgAwIBAgIEN1uB3DANBgkqhkiG9w0BAQsFADBLMQswCQYDVQQGEwJCUjETMBEGA1UECgwKSUNQLUJyYXNpbDEnMCUGA1UEAwweQUMgVEVTVEUgUlVTVE5GIChzZW0gdmFsaWRhZGUpMB4XDTI2MTEyNTA4NDUyNloXDTI3MTEyNjA4NDUyNlowOjELMAkGA1UEBhMCQlIxEzARBgNVBAoMCklDUC1CcmFzaWwxFjAUBgNVBAMMDUxPSkEgREUgVEVTVEUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC2b5YyVZbk5K3Q9ltBvQcdcdIZdwO4Fc0ygY3nAonBlZttqWxBdb1HuWbKxibb1SFdSNVIgvSjQKUztyy/5g9GFniRQEgkxqS9W+u/ky3PHkmvzp2gXcYpr/qliGGm23xQ/UXhZntylFz/OhIsSd9q6UNXvr520RyXS7ZnTmUrhMrJ4275kd2imRKYiVQhzgRk1JnAn2i1zTJzC8pROLDsKOGCu8ToVPPdVNIswHHhTB563ll7ZmvjXqdddqNAoPToR3J4/JtxCtb0kRXGT6vIhdelAxDtiV1VAvAf/Y4qm+LXUE+CFEgFjazH56Wdgj8RGWydDu5c7BkjsE/7g2QxAgMBAAGjgYcwgYQwJAYDVR0RBB0wG6AZBgVgTAEDA6AQBA4xMTIyMjMzMzAwMDE4MTAdBgNVHQ4EFgQUmiTHQkXJTGalW1B8cry1cB+NmYIwHwYDVR0jBBgwFoAUx7L7+PKFvU6fDoOXgs0aSSC6imYwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCBeAwDQYJKoZIhvcNAQELBQADggEBAHYE/8giLZZss5P3HRzicwE7jOI/zGNLuWGQwaJzwqzC48pdrx4H1EdTNMxu497vXYbR7X9MSwrsY2Yzy8XqqGJG+TlYMy4BOyAMG4Q7qIe20Sn0+v1NzcNY0M9Vel9q3dF2AODpH11wimzcomDGLlcs/Vl0jiXpYMO9zdbtmLspjyTS/w2+trKjXQZhVt/g24e6obrsQm9+Pn16hSCpvhSd4l26ZIvx+Pddbz7DnsTYd+PM4gr5oOfcRdMUjY3PrrqtAGoEttTck6CQRrNuUpN0QZjgoHleBWTQIj/nd31CCcFkcFAqC939pBTt+VeCGuGcGRGqw7BLgHaWwltm9Iw=</X509Certificate></X509Data></KeyInfo></Signature></NFe><protNFe versao=\"4.00\"><infProt><tpAmb>1</tpAmb><verAplic>SP_NFE_PL_009_V4</verAplic><chNFe>35261211222333000181550010000050011876543214</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto><nProt>135260000000001</nProt><digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>",
+      "opcoes": {},
+      "esperado": {
+        "/leiaute": "rtc",
+        "/rtc/valores_comerciais": true,
+        "/rtc/vnf": "1.430,87",
+        "/rtc/itens/0/vun": "124,4495",
+        "/rtc/itens/0/vtot": "1.244,50",
+        "/rtc/itens/1/vun": "3,027",
+        "/rtc/itens/1/vtot": "4,54",
+        "/rtc/itens/2/vun": "20,20",
+        "/rtc/itens/3/vtot": "50,50",
+        "/rtc/totais/0/1": "1.360,14",
+        "/rtc/totais/1/1": "10,08",
+        "/rtc/totais/2/1": "2,52",
+        "/rtc/totais/3/1": "4,61",
+        "/rtc/totais/4/1": "1,01",
+        "/rtc/itens/0/trib/valores/0/1": [
+          "CBS",
+          "9,00"
+        ]
+      },
+      "dados": {
+        "titulo": "DANFE 35261211222333000181550010000050011876543214",
+        "situacao": "autorizada",
+        "ambiente": "homologacao",
+        "tipo_emissao": "1",
+        "canhoto": true,
+        "logo": false,
+        "marca": [
+          [
+            "SEM VALOR FISCAL",
+            48.0
+          ],
+          [
+            "AMBIENTE DE HOMOLOGAÇÃO",
+            30.0
+          ]
+        ],
+        "canhoto_texto": "RECEBEMOS DE INDUSTRIA TESTE S/A OS PRODUTOS E/OU SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO. EMISSÃO: 11/01/2027 VALOR TOTAL: R$ 1.430,87 DESTINATÁRIO: NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL",
+        "numero": "000.005.001",
+        "serie": "001",
+        "tipo_nf": "1",
+        "emitente": {
+          "nome": "INDUSTRIA TESTE S/A",
+          "linhas": "Rua das Flores, 100\nCentro - CEP 01001-000\nSao Paulo - SP\nFone: (11) 3333-4444",
+          "ie": "111111111111",
+          "iest": "",
+          "cnpj": "11.222.333/0001-81",
+          "im": ""
+        },
+        "chave": "3526 1211 2223 3300 0181 5500 1000 0050 0118 7654 3214",
+        "chave_barras": "2112321313213212211122322312122231123121311113232122222221221211423113212122222213122122222122222311312221222232112211143111232321211222312113312331112",
+        "campo1": {
+          "texto": "Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal ou no site da Sefaz Autorizadora"
+        },
+        "campo2": [
+          "Protocolo de autorização de uso",
+          "135260000000001 03/10/2026 09:00:05"
+        ],
+        "natureza": "VENDA DE MERCADORIA",
+        "emissao": "11/01/2027",
+        "saida_data": "03/10/2026",
+        "saida_hora": "14:00:00",
+        "destinatario": {
+          "nome": "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL",
+          "doc": "33.444.555/0001-82",
+          "ie": "12345678",
+          "endereco": "Av. Brasil, 2000",
+          "bairro": "Jardim America",
+          "cep": "20040-002",
+          "municipio": "Rio de Janeiro",
+          "uf": "RJ",
+          "fone": ""
+        },
+        "retirada": null,
+        "entrega": null,
+        "fatura": null,
+        "imposto": {
+          "vBC": "873,11",
+          "vICMS": "104,77",
+          "vBCST": "0,00",
+          "vST": "0,00",
+          "vProd": "1.349,07",
+          "vFrete": "10,00",
+          "vSeg": "2,50",
+          "vDesc": "4,57",
+          "vOutro": "1,00",
+          "vIPI": "61,73",
+          "vNF": "1.419,73"
+        },
+        "transporte": {
+          "nome": "",
+          "frete": "0-Remetente",
+          "antt": "",
+          "placa": "",
+          "uf_veiculo": "",
+          "doc": "",
+          "endereco": "",
+          "municipio": "",
+          "uf": "",
+          "ie": "",
+          "quantidade": "",
+          "especie": "",
+          "marca": "",
+          "numeracao": "",
+          "peso_bruto": "",
+          "peso_liquido": ""
+        },
+        "colunas": [
+          [
+            "CÓDIGO PRODUTO",
+            16.0,
+            "E"
+          ],
+          [
+            "DESCRIÇÃO DO PRODUTO / SERVIÇO",
+            54.69999999999999,
+            "E"
+          ],
+          [
+            "NCM/SH",
+            11.0,
+            "C"
+          ],
+          [
+            "O/CST",
+            10.0,
+            "C"
+          ],
+          [
+            "CFOP",
+            7.0,
+            "C"
+          ],
+          [
+            "UN",
+            7.0,
+            "C"
+          ],
+          [
+            "QUANT.",
+            14.0,
+            "D"
+          ],
+          [
+            "VALOR UNIT.",
+            15.0,
+            "D"
+          ],
+          [
+            "VALOR TOTAL",
+            15.0,
+            "D"
+          ],
+          [
+            "B.CÁLC. ICMS",
+            15.0,
+            "D"
+          ],
+          [
+            "VALOR ICMS",
+            13.0,
+            "D"
+          ],
+          [
+            "VALOR IPI",
+            12.0,
+            "D"
+          ],
+          [
+            "ALÍQ. ICMS",
+            8.0,
+            "D"
+          ],
+          [
+            "ALÍQ. IPI",
+            8.0,
+            "D"
+          ]
+        ],
+        "itens": [
+          [
+            "A1",
+            "Peca usinada \"tipo A\" aco\nLote 42;Validade 12/2027",
+            "84879000",
+            "020",
+            "6101",
+            "PC",
+            "10",
+            "123,4567\nDesc. 4,57",
+            "1.234,57",
+            "823,11",
+            "98,77",
+            "61,73",
+            "12,00",
+            "5,00"
+          ],
+          [
+            "B2",
+            "Embalagem retornavel",
+            "39231090",
+            "241",
+            "6949",
+            "UN",
+            "1,5",
+            "3,00",
+            "4,50",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          [
+            "C3",
+            "Revenda com ST",
+            "22021000",
+            "060",
+            "6403",
+            "CX",
+            "3",
+            "20,00",
+            "60,00",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          [
+            "D4",
+            "Outros",
+            "84879000",
+            "090",
+            "6102",
+            "UN",
+            "1",
+            "50,00",
+            "50,00",
+            "50,00",
+            "6,00",
+            "",
+            "12,00",
+            ""
+          ]
+        ],
+        "complementares": "Inf. Fisco: Fisco: ok\nInf. Contribuinte: Pedido 77; obrigado & volte sempre",
+        "issqn": null,
+        "leiaute": "rtc",
+        "rtc": {
+          "crt": "3 - REGIME NORMAL",
+          "valores_comerciais": true,
+          "totais": [
+            [
+              "Valor total dos produtos",
+              "1.360,14"
+            ],
+            [
+              "Valor do frete",
+              "10,08"
+            ],
+            [
+              "Valor do seguro",
+              "2,52"
+            ],
+            [
+              "Desconto",
+              "4,61"
+            ],
+            [
+              "Outras despesas acessórias",
+              "1,01"
+            ]
+          ],
+          "vnf": "1.430,87",
+          "icmsipi": [
+            [
+              "Base de cálculo do ICMS",
+              "873,11"
+            ],
+            [
+              "Valor do ICMS",
+              "104,77"
+            ],
+            [
+              "Base de cálculo do ICMS ST",
+              "0,00"
+            ],
+            [
+              "Valor do ICMS ST",
+              "0,00"
+            ],
+            [
+              "Valor do IPI",
+              "61,73"
+            ]
+          ],
+          "fcp": [
+            [
+              "Valor do FCP",
+              "16,46"
+            ],
+            [
+              "Valor do FCP retido por ST",
+              ""
+            ],
+            [
+              "Valor do DIFAL na UF de destino",
+              ""
+            ],
+            [
+              "Valor do FCP na UF de destino",
+              ""
+            ]
+          ],
+          "mono_icms": null,
+          "ibscbs": [
+            [
+              "Valor da CBS",
+              "10,03"
+            ],
+            [
+              "Valor do IBS UF",
+              "1,11"
+            ],
+            [
+              "Valor do IBS município",
+              "0,00"
+            ],
+            [
+              "Valor do imposto seletivo",
+              "0,00"
+            ]
+          ],
+          "mono_ibs": null,
+          "issqn": false,
+          "transporte": false,
+          "fatura": false,
+          "itens": [
+            {
+              "desc": "Peca usinada \"tipo A\" aco",
+              "adic": "Lote 42;Validade 12/2027",
+              "cst": "020",
+              "cfop": "6101",
+              "qtd": "10",
+              "un": "PC",
+              "vun": "124,4495",
+              "vtot": "1.244,50",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "823,11"
+                  ],
+                  [
+                    "IBS / CBS",
+                    "1.000,00"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "1.234,57"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "12,00%"
+                    ],
+                    [
+                      "CBS",
+                      "0,90%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,10%"
+                    ],
+                    [
+                      "IPI",
+                      "5,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00%"
+                    ],
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "98,77"
+                    ],
+                    [
+                      "CBS",
+                      "9,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "1,00"
+                    ],
+                    [
+                      "IPI",
+                      "61,73"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00"
+                    ],
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 84879000] [cClassTrib 000001]"
+              }
+            },
+            {
+              "desc": "Embalagem retornavel",
+              "adic": "",
+              "cst": "241",
+              "cfop": "6949",
+              "qtd": "1,5",
+              "un": "UN",
+              "vun": "3,027",
+              "vtot": "4,54",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "0,00"
+                  ],
+                  [
+                    "IBS / CBS",
+                    "4,50"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "0,00"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00%"
+                    ],
+                    [
+                      "CBS",
+                      "0,90%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,10%"
+                    ],
+                    [
+                      "IPI",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00%"
+                    ],
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00"
+                    ],
+                    [
+                      "CBS",
+                      "0,04"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,00"
+                    ],
+                    [
+                      "IPI",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00"
+                    ],
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 39231090] [cClassTrib 000001]"
+              }
+            },
+            {
+              "desc": "Revenda com ST",
+              "adic": "",
+              "cst": "060",
+              "cfop": "6403",
+              "qtd": "3",
+              "un": "CX",
+              "vun": "20,20",
+              "vtot": "60,60",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "0,00"
+                  ],
+                  [
+                    "IBS / CBS",
+                    "60,00"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "0,00"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00%"
+                    ],
+                    [
+                      "CBS",
+                      "0,90%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,10%"
+                    ],
+                    [
+                      "IPI",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00%"
+                    ],
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00"
+                    ],
+                    [
+                      "CBS",
+                      "0,54"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,06"
+                    ],
+                    [
+                      "IPI",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00"
+                    ],
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 22021000] [cClassTrib 000001]"
+              }
+            },
+            {
+              "desc": "Outros",
+              "adic": "",
+              "cst": "090",
+              "cfop": "6102",
+              "qtd": "1",
+              "un": "UN",
+              "vun": "50,50",
+              "vtot": "50,50",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "50,00"
+                  ],
+                  [
+                    "IBS / CBS",
+                    "50,00"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "0,00"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "12,00%"
+                    ],
+                    [
+                      "CBS",
+                      "0,90%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,10%"
+                    ],
+                    [
+                      "IPI",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00%"
+                    ],
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "6,00"
+                    ],
+                    [
+                      "CBS",
+                      "0,45"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,05"
+                    ],
+                    [
+                      "IPI",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00"
+                    ],
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 84879000] [cClassTrib 000001]"
+              }
+            }
+          ]
+        },
+        "plano": {
+          "folhas": 1,
+          "topo_itens": 174.89999999999998,
+          "fim_itens": 259.1,
+          "altura_cabecalho": 64.7,
+          "itens_por_folha": [
+            4
+          ],
+          "continuacao_por_folha": [
+            0
+          ]
+        },
+        "paginas": null
+      },
+      "ops_sha256": [
+        "e38039e9d6439d666aeda7e58f4a150d3223140dd2404cf1f3b0a0286858ed64"
+      ]
+    },
+    {
+      "nome": "rtc_monofasico_is_ad_rem",
+      "origem": "ibscbs_auto_rtc com gIBSCBSMono nos itens 3 (IBS Ad Rem com retencao, CBS Ad Valorem) e 4 (IBS Ad Valorem com retido anteriormente e biocombustivel, CBS Ad Rem), IS Ad Valorem + Ad Rem no item 1, ISTot, gMono no total, vICMSUFDest e ICMS monofasico zerados mas informados; XML editado a mao",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><nfeProc xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"><NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe Id=\"NFe35261211222333000181550010000050011876543214\" versao=\"4.00\"><ide><cUF>35</cUF><cNF>87654321</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>5001</nNF><dhEmi>2026-12-10T10:00:00-03:00</dhEmi><dhSaiEnt>2026-10-03T14:00:00-03:00</dhSaiEnt><tpNF>1</tpNF><idDest>2</idDest><cMunFG>3550308</cMunFG><tpImp>1</tpImp><tpEmis>1</tpEmis><cDV>4</cDV><tpAmb>2</tpAmb><finNFe>1</finNFe><indFinal>0</indFinal><indPres>9</indPres><procEmi>0</procEmi><verProc>rustnf teste</verProc></ide><emit><CNPJ>11222333000181</CNPJ><xNome>INDUSTRIA TESTE S/A</xNome><xFant>TESTE &amp; CIA</xFant><enderEmit><xLgr>Rua das Flores</xLgr><nro>100</nro><xBairro>Centro</xBairro><cMun>3550308</cMun><xMun>Sao Paulo</xMun><UF>SP</UF><CEP>01001000</CEP><cPais>1058</cPais><xPais>BRASIL</xPais><fone>1133334444</fone></enderEmit><IE>111111111111</IE><CRT>3</CRT><tpRegimeIBSCBS>2</tpRegimeIBSCBS></emit><dest><CNPJ>33444555000182</CNPJ><xNome>NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xNome><enderDest><xLgr>Av. Brasil</xLgr><nro>2000</nro><xBairro>Jardim America</xBairro><cMun>3304557</cMun><xMun>Rio de Janeiro</xMun><UF>RJ</UF><CEP>20040002</CEP><cPais>1058</cPais><xPais>BRASIL</xPais></enderDest><indIEDest>1</indIEDest><IE>12345678</IE><email>compras@cliente.com.br</email></dest><det nItem=\"1\"><prod><cProd>A1</cProd><cEAN>7891000100103</cEAN><xProd>Peca usinada \"tipo A\" aco</xProd><NCM>84879000</NCM><CFOP>6101</CFOP><uCom>PC</uCom><qCom>10.0000</qCom><vUnCom>123.4567000000</vUnCom><vProd>1234.57</vProd><cEANTrib>7891000100103</cEANTrib><uTrib>PC</uTrib><qTrib>10.0000</qTrib><vUnTrib>123.4567000000</vUnTrib><vFrete>10.00</vFrete><vSeg>2.50</vSeg><vDesc>4.57</vDesc><vOutro>1.00</vOutro><indTot>1</indTot><cAtivSN>01</cAtivSN><xPed>PED-77</xPed><nItemPed>1</nItemPed></prod><imposto><ICMS><ICMS20><orig>0</orig><CST>20</CST><modBC>3</modBC><pRedBC>33.3300</pRedBC><vBC>823.11</vBC><pICMS>12.0000</pICMS><vICMS>98.77</vICMS><vBCFCP>823.11</vBCFCP><pFCP>2.0000</pFCP><vFCP>16.46</vFCP></ICMS20></ICMS><IPI><cEnq>999</cEnq><IPITrib><CST>50</CST><vBC>1234.57</vBC><pIPI>5.0000</pIPI><vIPI>61.73</vIPI></IPITrib></IPI><PIS><PISAliq><CST>01</CST><vBC>1230.00</vBC><pPIS>1.6500</pPIS><vPIS>20.30</vPIS></PISAliq></PIS><COFINS><COFINSAliq><CST>01</CST><vBC>1230.00</vBC><pCOFINS>7.6000</pCOFINS><vCOFINS>93.48</vCOFINS></COFINSAliq></COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>1000.00</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>1.00</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.00</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>9.00</vCBS></gCBS></gIBSCBS><gTribSN><gIBSSN><pIBSSN>1.2500</pIBSSN><vIBSSN>12.50</vIBSSN></gIBSSN><gCBSSN><pCBSSN>3.1000</pCBSSN><vCBSSN>31.00</vCBSSN></gCBSSN></gTribSN></IBSCBS><IS><CSTIS>000</CSTIS><cClassTribIS>000001</cClassTribIS><gIS><vBCIS>100.00</vBCIS><pIS>5.0000</pIS><adRemIS>0.5000</adRemIS><uTrib>LT</uTrib><qTrib>12.5000</qTrib><vIS>11.25</vIS></gIS></IS></imposto><infAdProd>Lote 42;Validade 12/2027</infAdProd><vItem>1305.23</vItem></det><det nItem=\"2\"><prod><cProd>B2</cProd><cEAN>SEM GTIN</cEAN><xProd>Embalagem retornavel</xProd><NCM>39231090</NCM><CFOP>6949</CFOP><uCom>UN</uCom><qCom>1.5000</qCom><vUnCom>3.0000000000</vUnCom><vProd>4.50</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.5000</qTrib><vUnTrib>3.0000000000</vUnTrib><indTot>1</indTot><cAtivSN>02</cAtivSN></prod><imposto><ICMS><ICMS40><orig>2</orig><CST>41</CST></ICMS40></ICMS><IPI><cEnq>999</cEnq><IPINT><CST>53</CST></IPINT></IPI><PIS><PISNT><CST>07</CST></PISNT></PIS><COFINS><COFINSNT><CST>07</CST></COFINSNT></COFINS><IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>4.50</vBC><gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.00</vIBSUF></gIBSUF><gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.00</vIBS><gCBS><pCBS>0.9000</pCBS><vCBS>0.04</vCBS></gCBS></gIBSCBS><gTribSN><gIBSSN><pIBSSN>1.2500</pIBSSN><vIBSSN>0.06</vIBSSN></gIBSSN><gCBSSN><pCBSSN>3.1000</pCBSSN><vCBSSN>0.14</vCBSSN></gCBSSN></gTribSN></IBSCBS></imposto><vItem>4.50</vItem></det><det nItem=\"3\"><prod><cProd>C3</cProd><cEAN>SEM GTIN</cEAN><xProd>Revenda com ST</xProd><NCM>22021000</NCM><CEST>0300700</CEST><CFOP>6403</CFOP><uCom>CX</uCom><qCom>3.0000</qCom><vUnCom>20.0000000000</vUnCom><vProd>60.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>CX</uTrib><qTrib>3.0000</qTrib><vUnTrib>20.0000000000</vUnTrib><indTot>1</indTot><cAtivSN>01</cAtivSN></prod><imposto><ICMS><ICMS60><orig>0</orig><CST>60</CST><vBCSTRet>70.00</vBCSTRet><pST>18.0000</pST><vICMSSubstituto>5.00</vICMSSubstituto><vICMSSTRet>7.60</vICMSSTRet></ICMS60></ICMS><PIS><PISNT><CST>04</CST></PISNT></PIS><COFINS><COFINSNT><CST>04</CST></COFINSNT></COFINS><IBSCBS><CST>620</CST><cClassTrib>620001</cClassTrib><gIBSCBSMono><gIBSMonoAdRem><gMonoPadrao><qBCMono>3.0000</qBCMono><adRemIBS>1.1700</adRemIBS><vIBSMono>3.51</vIBSMono></gMonoPadrao><gMonoReten><qBCMonoReten>3.0000</qBCMonoReten><adRemIBSReten>0.5000</adRemIBSReten><vIBSMonoReten>1.50</vIBSMonoReten></gMonoReten></gIBSMonoAdRem><gCBSMonoAdValorem><gMonoPadrao><vBCMono>60.00</vBCMono><pAliqMonoCBS>0.9000</pAliqMonoCBS><vCBSMono>0.54</vCBSMono></gMonoPadrao></gCBSMonoAdValorem><vTotIBSMonoItem>5.01</vTotIBSMonoItem><vTotCBSMonoItem>0.54</vTotCBSMonoItem></gIBSCBSMono></IBSCBS></imposto><vItem>60.00</vItem></det><det nItem=\"4\"><prod><cProd>D4</cProd><cEAN>SEM GTIN</cEAN><xProd>Outros</xProd><NCM>84879000</NCM><CFOP>6102</CFOP><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>50.0000000000</vUnCom><vProd>50.00</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>1.0000</qTrib><vUnTrib>50.0000000000</vUnTrib><indTot>1</indTot><cAtivSN>90</cAtivSN></prod><imposto><ICMS><ICMS90><orig>0</orig><CST>90</CST><modBC>3</modBC><vBC>50.00</vBC><pICMS>12.0000</pICMS><vICMS>6.00</vICMS></ICMS90></ICMS><PIS><PISOutr><CST>99</CST><vBC>0.00</vBC><pPIS>0.0000</pPIS><vPIS>0.00</vPIS></PISOutr></PIS><COFINS><COFINSOutr><CST>99</CST><vBC>50.00</vBC><pCOFINS>3.0000</pCOFINS><vCOFINS>1.50</vCOFINS></COFINSOutr></COFINS><IBSCBS><CST>620</CST><cClassTrib>620001</cClassTrib><gIBSCBSMono><gIBSMonoAdValorem><gMonoPadrao><vBCMono>50.00</vBCMono><pAliqMonoUF>0.1000</pAliqMonoUF><vIBSMonoUF>0.05</vIBSMonoUF><pAliqMonoMun>0.0500</pAliqMonoMun><vIBSMonoMun>0.03</vIBSMonoMun><vIBSMono>0.08</vIBSMono></gMonoPadrao><gMonoRet><vIBSMonoRet>0.20</vIBSMonoRet></gMonoRet><gpBioDiferenca><qBCBioComb>2.5000</qBCBioComb><vIBSDiferenca>0.10</vIBSDiferenca></gpBioDiferenca></gIBSMonoAdValorem><gCBSMonoAdRem><gMonoPadrao><qBCMono>1.0000</qBCMono><adRemCBS>0.4500</adRemCBS><vCBSMono>0.45</vCBSMono></gMonoPadrao></gCBSMonoAdRem><vTotIBSMonoItem>0.18</vTotIBSMonoItem><vTotCBSMonoItem>0.45</vTotCBSMonoItem></gIBSCBSMono></IBSCBS></imposto><vItem>50.00</vItem></det><total><ICMSTot><vBC>873.11</vBC><vICMS>104.77</vICMS><vICMSDeson>0.00</vICMSDeson><vICMSUFDest>0.00</vICMSUFDest><vFCP>16.46</vFCP><vBCST>0.00</vBCST><vST>0.00</vST><vFCPST>0.00</vFCPST><vFCPSTRet>0.00</vFCPSTRet><qBCMono>3.0000</qBCMono><vICMSMono>0.00</vICMSMono><vProd>1349.07</vProd><vFrete>10.00</vFrete><vSeg>2.50</vSeg><vDesc>4.57</vDesc><vII>0.00</vII><vIPI>61.73</vIPI><vIPIDevol>0.00</vIPIDevol><vPIS>20.30</vPIS><vCOFINS>94.98</vCOFINS><vOutro>1.00</vOutro><vNF>1419.73</vNF></ICMSTot><ISTot><vIS>11.25</vIS></ISTot><IBSCBSTot><vBCIBSCBS>1114.50</vBCIBSCBS><gIBS><gIBSUF><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSUF>1.11</vIBSUF></gIBSUF><gIBSMun><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>1.11</vIBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gIBS><gCBS><vDif>0.00</vDif><vDevTrib>0.00</vDevTrib><vCBS>10.03</vCBS><vCredPres>0.00</vCredPres><vCredPresCondSus>0.00</vCredPresCondSus></gCBS><gMono><vIBSMono>3.59</vIBSMono><vCBSMono>0.99</vCBSMono><vIBSMonoReten>1.50</vIBSMonoReten><vCBSMonoReten>0.00</vCBSMonoReten><vIBSMonoRet>0.20</vIBSMonoRet><vCBSMonoRet>0.00</vCBSMonoRet></gMono><gTribSN><vIBSSN>12.56</vIBSSN><vCBSSN>31.14</vCBSSN></gTribSN></IBSCBSTot><vNFTot>1419.73</vNFTot></total><transp><modFrete>0</modFrete></transp><pag><detPag><indPag>1</indPag><tPag>15</tPag><vPag>1419.73</vPag></detPag></pag><infAdic><infAdFisco>Fisco: ok</infAdFisco><infCpl>Pedido 77; obrigado &amp; volte sempre</infCpl></infAdic><infRespTec><CNPJ>99888777000101</CNPJ><xContato>Suporte Teste</xContato><email>suporte@exemplo.com.br</email><fone>11999998888</fone></infRespTec></infNFe><Signature xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><SignedInfo><CanonicalizationMethod Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/><SignatureMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#rsa-sha1\"/><Reference URI=\"#NFe35261211222333000181550010000050011876543214\"><Transforms><Transform Algorithm=\"http://www.w3.org/2000/09/xmldsig#enveloped-signature\"/><Transform Algorithm=\"http://www.w3.org/TR/2001/REC-xml-c14n-20010315\"/></Transforms><DigestMethod Algorithm=\"http://www.w3.org/2000/09/xmldsig#sha1\"/><DigestValue>jRT7Jtmf07jUrIOpTsLe4M7eK30=</DigestValue></Reference></SignedInfo><SignatureValue>QKAmT7uyN1ipIazJBHPjJZR7GfcHQ1yyIirAIzL2Ea1trzASNmUhtpNaF9wWkOWPDQ2hze7dadpx9i2G7d+T9Ct91Do+wpMcSB+hL5PvYOTYKMgW38sUAlP5erGh26swso7QvDiFseEzxE/4bMzt0C8+HALEhSuHVaJ8v1BCIS0wcFZ9Hi9fdiRqUdZYN1DKv4YGQAQBt4vRp3VmxgANXgrQRxXX4P5yU/fknMoKA8EsrcT7cHylSaLSOiko9UaQt15dMRpimoNlIm5QYk+KXEvVcvc8vs84h/Vw+0Urhr6F9vpRvTRswIpQoSOXBDkRlAD4sHte8/SHQVUJl9/ouQ==</SignatureValue><KeyInfo><X509Data><X509Certificate>MIIDizCCAnOgAwIBAgIEN1uB3DANBgkqhkiG9w0BAQsFADBLMQswCQYDVQQGEwJCUjETMBEGA1UECgwKSUNQLUJyYXNpbDEnMCUGA1UEAwweQUMgVEVTVEUgUlVTVE5GIChzZW0gdmFsaWRhZGUpMB4XDTI2MTEyNTA4NDUyNloXDTI3MTEyNjA4NDUyNlowOjELMAkGA1UEBhMCQlIxEzARBgNVBAoMCklDUC1CcmFzaWwxFjAUBgNVBAMMDUxPSkEgREUgVEVTVEUwggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQC2b5YyVZbk5K3Q9ltBvQcdcdIZdwO4Fc0ygY3nAonBlZttqWxBdb1HuWbKxibb1SFdSNVIgvSjQKUztyy/5g9GFniRQEgkxqS9W+u/ky3PHkmvzp2gXcYpr/qliGGm23xQ/UXhZntylFz/OhIsSd9q6UNXvr520RyXS7ZnTmUrhMrJ4275kd2imRKYiVQhzgRk1JnAn2i1zTJzC8pROLDsKOGCu8ToVPPdVNIswHHhTB563ll7ZmvjXqdddqNAoPToR3J4/JtxCtb0kRXGT6vIhdelAxDtiV1VAvAf/Y4qm+LXUE+CFEgFjazH56Wdgj8RGWydDu5c7BkjsE/7g2QxAgMBAAGjgYcwgYQwJAYDVR0RBB0wG6AZBgVgTAEDA6AQBA4xMTIyMjMzMzAwMDE4MTAdBgNVHQ4EFgQUmiTHQkXJTGalW1B8cry1cB+NmYIwHwYDVR0jBBgwFoAUx7L7+PKFvU6fDoOXgs0aSSC6imYwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCBeAwDQYJKoZIhvcNAQELBQADggEBAHYE/8giLZZss5P3HRzicwE7jOI/zGNLuWGQwaJzwqzC48pdrx4H1EdTNMxu497vXYbR7X9MSwrsY2Yzy8XqqGJG+TlYMy4BOyAMG4Q7qIe20Sn0+v1NzcNY0M9Vel9q3dF2AODpH11wimzcomDGLlcs/Vl0jiXpYMO9zdbtmLspjyTS/w2+trKjXQZhVt/g24e6obrsQm9+Pn16hSCpvhSd4l26ZIvx+Pddbz7DnsTYd+PM4gr5oOfcRdMUjY3PrrqtAGoEttTck6CQRrNuUpN0QZjgoHleBWTQIj/nd31CCcFkcFAqC939pBTt+VeCGuGcGRGqw7BLgHaWwltm9Iw=</X509Certificate></X509Data></KeyInfo></Signature></NFe><protNFe versao=\"4.00\"><infProt><tpAmb>1</tpAmb><verAplic>SP_NFE_PL_009_V4</verAplic><chNFe>35261211222333000181550010000050011876543214</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto><nProt>135260000000001</nProt><digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>",
+      "opcoes": {},
+      "esperado": {
+        "/leiaute": "rtc",
+        "/rtc/valores_comerciais": false,
+        "/rtc/vnf": "1.419,73",
+        "/rtc/fcp/0/1": "16,46",
+        "/rtc/fcp/1/1": "",
+        "/rtc/fcp/2/1": "0,00",
+        "/rtc/fcp/3/1": "",
+        "/rtc/mono_icms/0/1": "3",
+        "/rtc/mono_icms/1/1": "0,00",
+        "/rtc/mono_icms/2/1": "",
+        "/rtc/mono_ibs/0/1": "3,59",
+        "/rtc/mono_ibs/2/1": "1,50",
+        "/rtc/mono_ibs/3/1": "0,00",
+        "/rtc/ibscbs/3/1": "11,25",
+        "/rtc/itens/0/trib/bases/3": [
+          "IS ESPEC.",
+          "12,5 LT"
+        ],
+        "/rtc/itens/0/trib/aliquotas/3": [
+          [
+            "IS ESPEC.",
+            "R$ 0,50/LT"
+          ]
+        ],
+        "/rtc/itens/0/trib/valores/2/1": [
+          "IS",
+          "11,25"
+        ],
+        "/rtc/itens/2/trib/bases/1": [
+          "IBS MONO",
+          "3"
+        ],
+        "/rtc/itens/2/trib/aliquotas/2": [
+          [
+            "IBS MONO",
+            "R$ 1,17"
+          ]
+        ],
+        "/rtc/itens/2/trib/aliquotas/4": [
+          [
+            "CBS MONO",
+            "0,90%"
+          ]
+        ],
+        "/rtc/itens/2/trib/valores/3": [
+          [
+            "IBS RETENÇÃO",
+            "1,50"
+          ]
+        ],
+        "/rtc/itens/3/trib/aliquotas/2": [
+          [
+            "IBS MONO UF",
+            "0,10%"
+          ]
+        ],
+        "/rtc/itens/3/trib/valores/4": [
+          [
+            "IBS RETIDO ANT.",
+            "0,20"
+          ]
+        ],
+        "/rtc/itens/3/trib/bases/2": [
+          "IBS DIF. BIO",
+          "2,5"
+        ],
+        "/rtc/itens/3/trib/aliquotas/4": [
+          [
+            "CBS MONO",
+            "R$ 0,45"
+          ]
+        ]
+      },
+      "dados": {
+        "titulo": "DANFE 35261211222333000181550010000050011876543214",
+        "situacao": "autorizada",
+        "ambiente": "homologacao",
+        "tipo_emissao": "1",
+        "canhoto": true,
+        "logo": false,
+        "marca": [
+          [
+            "SEM VALOR FISCAL",
+            48.0
+          ],
+          [
+            "AMBIENTE DE HOMOLOGAÇÃO",
+            30.0
+          ]
+        ],
+        "canhoto_texto": "RECEBEMOS DE INDUSTRIA TESTE S/A OS PRODUTOS E/OU SERVIÇOS CONSTANTES DA NOTA FISCAL ELETRÔNICA INDICADA AO LADO. EMISSÃO: 10/12/2026 VALOR TOTAL: R$ 1.419,73 DESTINATÁRIO: NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL",
+        "numero": "000.005.001",
+        "serie": "001",
+        "tipo_nf": "1",
+        "emitente": {
+          "nome": "INDUSTRIA TESTE S/A",
+          "linhas": "Rua das Flores, 100\nCentro - CEP 01001-000\nSao Paulo - SP\nFone: (11) 3333-4444",
+          "ie": "111111111111",
+          "iest": "",
+          "cnpj": "11.222.333/0001-81",
+          "im": ""
+        },
+        "chave": "3526 1211 2223 3300 0181 5500 1000 0050 0118 7654 3214",
+        "chave_barras": "2112321313213212211122322312122231123121311113232122222221221211423113212122222213122122222122222311312221222232112211143111232321211222312113312331112",
+        "campo1": {
+          "texto": "Consulta de autenticidade no portal nacional da NF-e www.nfe.fazenda.gov.br/portal ou no site da Sefaz Autorizadora"
+        },
+        "campo2": [
+          "Protocolo de autorização de uso",
+          "135260000000001 03/10/2026 09:00:05"
+        ],
+        "natureza": "VENDA DE MERCADORIA",
+        "emissao": "10/12/2026",
+        "saida_data": "03/10/2026",
+        "saida_hora": "14:00:00",
+        "destinatario": {
+          "nome": "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL",
+          "doc": "33.444.555/0001-82",
+          "ie": "12345678",
+          "endereco": "Av. Brasil, 2000",
+          "bairro": "Jardim America",
+          "cep": "20040-002",
+          "municipio": "Rio de Janeiro",
+          "uf": "RJ",
+          "fone": ""
+        },
+        "retirada": null,
+        "entrega": null,
+        "fatura": null,
+        "imposto": {
+          "vBC": "873,11",
+          "vICMS": "104,77",
+          "vBCST": "0,00",
+          "vST": "0,00",
+          "vProd": "1.349,07",
+          "vFrete": "10,00",
+          "vSeg": "2,50",
+          "vDesc": "4,57",
+          "vOutro": "1,00",
+          "vIPI": "61,73",
+          "vNF": "1.419,73"
+        },
+        "transporte": {
+          "nome": "",
+          "frete": "0-Remetente",
+          "antt": "",
+          "placa": "",
+          "uf_veiculo": "",
+          "doc": "",
+          "endereco": "",
+          "municipio": "",
+          "uf": "",
+          "ie": "",
+          "quantidade": "",
+          "especie": "",
+          "marca": "",
+          "numeracao": "",
+          "peso_bruto": "",
+          "peso_liquido": ""
+        },
+        "colunas": [
+          [
+            "CÓDIGO PRODUTO",
+            16.0,
+            "E"
+          ],
+          [
+            "DESCRIÇÃO DO PRODUTO / SERVIÇO",
+            54.69999999999999,
+            "E"
+          ],
+          [
+            "NCM/SH",
+            11.0,
+            "C"
+          ],
+          [
+            "O/CST",
+            10.0,
+            "C"
+          ],
+          [
+            "CFOP",
+            7.0,
+            "C"
+          ],
+          [
+            "UN",
+            7.0,
+            "C"
+          ],
+          [
+            "QUANT.",
+            14.0,
+            "D"
+          ],
+          [
+            "VALOR UNIT.",
+            15.0,
+            "D"
+          ],
+          [
+            "VALOR TOTAL",
+            15.0,
+            "D"
+          ],
+          [
+            "B.CÁLC. ICMS",
+            15.0,
+            "D"
+          ],
+          [
+            "VALOR ICMS",
+            13.0,
+            "D"
+          ],
+          [
+            "VALOR IPI",
+            12.0,
+            "D"
+          ],
+          [
+            "ALÍQ. ICMS",
+            8.0,
+            "D"
+          ],
+          [
+            "ALÍQ. IPI",
+            8.0,
+            "D"
+          ]
+        ],
+        "itens": [
+          [
+            "A1",
+            "Peca usinada \"tipo A\" aco\nLote 42;Validade 12/2027",
+            "84879000",
+            "020",
+            "6101",
+            "PC",
+            "10",
+            "123,4567\nDesc. 4,57",
+            "1.234,57",
+            "823,11",
+            "98,77",
+            "61,73",
+            "12,00",
+            "5,00"
+          ],
+          [
+            "B2",
+            "Embalagem retornavel",
+            "39231090",
+            "241",
+            "6949",
+            "UN",
+            "1,5",
+            "3,00",
+            "4,50",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          [
+            "C3",
+            "Revenda com ST",
+            "22021000",
+            "060",
+            "6403",
+            "CX",
+            "3",
+            "20,00",
+            "60,00",
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          [
+            "D4",
+            "Outros",
+            "84879000",
+            "090",
+            "6102",
+            "UN",
+            "1",
+            "50,00",
+            "50,00",
+            "50,00",
+            "6,00",
+            "",
+            "12,00",
+            ""
+          ]
+        ],
+        "complementares": "Inf. Fisco: Fisco: ok\nInf. Contribuinte: Pedido 77; obrigado & volte sempre",
+        "issqn": null,
+        "leiaute": "rtc",
+        "rtc": {
+          "crt": "3 - REGIME NORMAL",
+          "valores_comerciais": false,
+          "totais": [
+            [
+              "Valor total dos produtos",
+              "1.349,07"
+            ],
+            [
+              "Valor do frete",
+              "10,00"
+            ],
+            [
+              "Valor do seguro",
+              "2,50"
+            ],
+            [
+              "Desconto",
+              "4,57"
+            ],
+            [
+              "Outras despesas acessórias",
+              "1,00"
+            ]
+          ],
+          "vnf": "1.419,73",
+          "icmsipi": [
+            [
+              "Base de cálculo do ICMS",
+              "873,11"
+            ],
+            [
+              "Valor do ICMS",
+              "104,77"
+            ],
+            [
+              "Base de cálculo do ICMS ST",
+              "0,00"
+            ],
+            [
+              "Valor do ICMS ST",
+              "0,00"
+            ],
+            [
+              "Valor do IPI",
+              "61,73"
+            ]
+          ],
+          "fcp": [
+            [
+              "Valor do FCP",
+              "16,46"
+            ],
+            [
+              "Valor do FCP retido por ST",
+              ""
+            ],
+            [
+              "Valor do DIFAL na UF de destino",
+              "0,00"
+            ],
+            [
+              "Valor do FCP na UF de destino",
+              ""
+            ]
+          ],
+          "mono_icms": [
+            [
+              "BC do ICMS monofásico",
+              "3"
+            ],
+            [
+              "Valor do ICMS monofásico",
+              "0,00"
+            ],
+            [
+              "BC do ICMS monofásico por retenção",
+              ""
+            ],
+            [
+              "Valor do ICMS monofásico por retenção",
+              ""
+            ]
+          ],
+          "ibscbs": [
+            [
+              "Valor da CBS",
+              "10,03"
+            ],
+            [
+              "Valor do IBS UF",
+              "1,11"
+            ],
+            [
+              "Valor do IBS município",
+              "0,00"
+            ],
+            [
+              "Valor do imposto seletivo",
+              "11,25"
+            ]
+          ],
+          "mono_ibs": [
+            [
+              "Valor do IBS monofásico",
+              "3,59"
+            ],
+            [
+              "Valor da CBS monofásica",
+              "0,99"
+            ],
+            [
+              "Valor do IBS monofásico por retenção",
+              "1,50"
+            ],
+            [
+              "Valor da CBS monofásica por retenção",
+              "0,00"
+            ]
+          ],
+          "issqn": false,
+          "transporte": false,
+          "fatura": false,
+          "itens": [
+            {
+              "desc": "Peca usinada \"tipo A\" aco",
+              "adic": "Lote 42;Validade 12/2027",
+              "cst": "020",
+              "cfop": "6101",
+              "qtd": "10",
+              "un": "PC",
+              "vun": "123,4567",
+              "vtot": "1.234,57",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "823,11"
+                  ],
+                  [
+                    "IBS / CBS",
+                    "1.000,00"
+                  ],
+                  [
+                    "IS",
+                    "100,00"
+                  ],
+                  [
+                    "IS ESPEC.",
+                    "12,5 LT"
+                  ],
+                  [
+                    "IPI",
+                    "1.234,57"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "12,00%"
+                    ],
+                    [
+                      "CBS",
+                      "0,90%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,10%"
+                    ],
+                    [
+                      "IPI",
+                      "5,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00%"
+                    ],
+                    [
+                      "IS",
+                      "5,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IS ESPEC.",
+                      "R$ 0,50/LT"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "98,77"
+                    ],
+                    [
+                      "CBS",
+                      "9,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "1,00"
+                    ],
+                    [
+                      "IPI",
+                      "61,73"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00"
+                    ],
+                    [
+                      "IS",
+                      "11,25"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 84879000] [cClassTrib 000001]"
+              }
+            },
+            {
+              "desc": "Embalagem retornavel",
+              "adic": "",
+              "cst": "241",
+              "cfop": "6949",
+              "qtd": "1,5",
+              "un": "UN",
+              "vun": "3,00",
+              "vtot": "4,50",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "0,00"
+                  ],
+                  [
+                    "IBS / CBS",
+                    "4,50"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "0,00"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00%"
+                    ],
+                    [
+                      "CBS",
+                      "0,90%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,10%"
+                    ],
+                    [
+                      "IPI",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00%"
+                    ],
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00"
+                    ],
+                    [
+                      "CBS",
+                      "0,04"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS UF",
+                      "0,00"
+                    ],
+                    [
+                      "IPI",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MUN",
+                      "0,00"
+                    ],
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 39231090] [cClassTrib 000001]"
+              }
+            },
+            {
+              "desc": "Revenda com ST",
+              "adic": "",
+              "cst": "060",
+              "cfop": "6403",
+              "qtd": "3",
+              "un": "CX",
+              "vun": "20,00",
+              "vtot": "60,00",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "0,00"
+                  ],
+                  [
+                    "IBS MONO",
+                    "3"
+                  ],
+                  [
+                    "IBS RETENÇÃO",
+                    "3"
+                  ],
+                  [
+                    "CBS MONO",
+                    "60,00"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "0,00"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00%"
+                    ],
+                    [
+                      "IPI",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MONO",
+                      "R$ 1,17"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS RETENÇÃO",
+                      "R$ 0,50"
+                    ]
+                  ],
+                  [
+                    [
+                      "CBS MONO",
+                      "0,90%"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "0,00"
+                    ],
+                    [
+                      "IPI",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MONO",
+                      "3,51"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS RETENÇÃO",
+                      "1,50"
+                    ]
+                  ],
+                  [
+                    [
+                      "CBS MONO",
+                      "0,54"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 22021000] [cClassTrib 620001]"
+              }
+            },
+            {
+              "desc": "Outros",
+              "adic": "",
+              "cst": "090",
+              "cfop": "6102",
+              "qtd": "1",
+              "un": "UN",
+              "vun": "50,00",
+              "vtot": "50,00",
+              "trib": {
+                "bases": [
+                  [
+                    "ICMS",
+                    "50,00"
+                  ],
+                  [
+                    "IBS MONO",
+                    "50,00"
+                  ],
+                  [
+                    "IBS DIF. BIO",
+                    "2,5"
+                  ],
+                  [
+                    "CBS MONO",
+                    "1"
+                  ],
+                  [
+                    "IS",
+                    "0,00"
+                  ],
+                  [
+                    "IPI",
+                    "0,00"
+                  ]
+                ],
+                "aliquotas": [
+                  [
+                    [
+                      "ICMS",
+                      "12,00%"
+                    ],
+                    [
+                      "IPI",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IS",
+                      "0,00%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MONO UF",
+                      "0,10%"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MONO MUN",
+                      "0,05%"
+                    ]
+                  ],
+                  [
+                    [
+                      "CBS MONO",
+                      "R$ 0,45"
+                    ]
+                  ]
+                ],
+                "valores": [
+                  [
+                    [
+                      "ICMS",
+                      "6,00"
+                    ],
+                    [
+                      "IPI",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IS",
+                      "0,00"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MONO UF",
+                      "0,05"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS MONO MUN",
+                      "0,03"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS RETIDO ANT.",
+                      "0,20"
+                    ]
+                  ],
+                  [
+                    [
+                      "IBS DIF. BIO",
+                      "0,10"
+                    ]
+                  ],
+                  [
+                    [
+                      "CBS MONO",
+                      "0,45"
+                    ]
+                  ]
+                ],
+                "classificacao": "[NCM 84879000] [cClassTrib 620001]"
+              }
+            }
+          ]
+        },
+        "plano": {
+          "folhas": 2,
+          "topo_itens": 191.89999999999998,
+          "fim_itens": 259.1,
+          "altura_cabecalho": 64.7,
+          "itens_por_folha": [
+            3,
+            1
+          ],
+          "continuacao_por_folha": [
+            0,
+            0
+          ]
+        },
+        "paginas": null
+      },
+      "ops_sha256": [
+        "38d54e9d4b24ffa5b94f1f1141df7968960574db51b39196c3390bacbe20eb16",
+        "0a72a6b611e6a57a8205bb5c18fdb75534af0b0b7334ec0e4ca2dc1c0ffc00b1"
       ]
     },
     {
@@ -4303,6 +5937,7 @@
         "leiaute": "rtc",
         "rtc": {
           "crt": "3 - REGIME NORMAL",
+          "valores_comerciais": false,
           "totais": [
             [
               "Valor total dos produtos",
@@ -4355,15 +5990,15 @@
             ],
             [
               "Valor do FCP retido por ST",
-              "0,00"
+              ""
             ],
             [
               "Valor do DIFAL na UF de destino",
-              "0,00"
+              ""
             ],
             [
               "Valor do FCP na UF de destino",
-              "0,00"
+              ""
             ]
           ],
           "mono_icms": null,
@@ -4787,7 +6422,7 @@
         "paginas": null
       },
       "ops_sha256": [
-        "a8dce345297d78fddcdf05cdd5d7f36decc916e370e4510fdfe63572ae4c51fa"
+        "d75602b5e0f5565001760104e3a999ce64fe5052012e59fcf9d623ddf5e10538"
       ]
     },
     {

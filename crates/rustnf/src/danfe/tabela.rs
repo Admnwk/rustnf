@@ -118,7 +118,17 @@ pub(super) fn preparar_rtc(cols: &[Coluna], it: &Value) -> ItemPronto {
     let adic = quebrar(s(&it["adic"]), w0, T_ITEM - 0.5, false);
     let clas = quebrar(s(&it["trib"]["classificacao"]), w0, T_ITEM - 0.5, false);
     let n = desc.len() + adic.len() + clas.len();
-    let h = (n as f64 * LH).max(2.0 * LH).max(4.0 * LH_TRIBUTO) + 1.0;
+    // as linhas de tributo: 4 no item comum; o monofasico e o IS Ad Rem (NT 2026.010 v1.10, 4.4 e 4.5) acrescentam
+    let tributos = ["bases", "aliquotas", "valores"]
+        .iter()
+        .map(|k| it["trib"][*k].as_array().map_or(0, Vec::len))
+        .max()
+        .unwrap_or(0)
+        .max(4);
+    let h = (n as f64 * LH)
+        .max(2.0 * LH)
+        .max(tributos as f64 * LH_TRIBUTO)
+        + 1.0;
     ItemPronto {
         linhas: vec![desc, adic, clas],
         h,
@@ -129,7 +139,7 @@ pub(super) fn preparar_rtc(cols: &[Coluna], it: &Value) -> ItemPronto {
 /// `rotulo....valor` com pontos ate ocupar `w` mm (o pontilhado do modelo da NT 2026.010).
 fn pontilhado(rotulo: &str, valor: &str, w: f64, tam: f64) -> String {
     let mut pontos = String::new();
-    while larg(&format!("{rotulo}{pontos}.{valor}"), tam, false) <= w && pontos.len() < 60 {
+    while larg(&format!("{rotulo}{pontos}.{valor}"), tam, false) <= w && pontos.len() < 200 {
         pontos.push('.');
     }
     format!("{rotulo}{pontos}{valor}")
@@ -218,14 +228,20 @@ fn item_rtc(c: &mut Caneta, y: f64, cols: &[Coluna], it: &ItemPronto) {
             .iter()
             .enumerate()
         {
-            let a = pontilhado(s(&p[0][0]), s(&p[0][1]), por_metade, T_TRIBUTO);
-            let b = pontilhado(s(&p[1][0]), s(&p[1][1]), por_metade, T_TRIBUTO);
+            // linha de um campo so' (monofasico, IS Ad Rem): a largura inteira
+            let texto = if p.as_array().map_or(0, Vec::len) == 1 {
+                pontilhado(s(&p[0][0]), s(&p[0][1]), largura, T_TRIBUTO)
+            } else {
+                let a = pontilhado(s(&p[0][0]), s(&p[0][1]), por_metade, T_TRIBUTO);
+                let b = pontilhado(s(&p[1][0]), s(&p[1][1]), por_metade, T_TRIBUTO);
+                format!("{a} / {b}")
+            };
             c.celula(
                 xs[col] + 0.5,
                 pt + j as f64 * LH_TRIBUTO,
                 largura,
                 LH_TRIBUTO,
-                &format!("{a} / {b}"),
+                &texto,
                 T_TRIBUTO,
                 false,
                 Al::E,

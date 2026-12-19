@@ -15,7 +15,7 @@ use super::{ErroDanfe, Opcoes};
 use crate::chave_dfe;
 use crate::nfe::modelo::{Endereco, Item, Nfe, Participante};
 use crate::nfe::montagem::uf_codigo;
-use crate::nfe::Situacao;
+use crate::nfe::{Decimal, Situacao};
 
 /// Consulta de autenticidade impressa no campo 1 (Anexo II, item 3.9.1).
 const CONSULTA: &str =
@@ -527,8 +527,14 @@ fn fatura(nfe: &Nfe) -> Value {
     json!({ "texto": texto, "duplicatas": duplicatas })
 }
 
-/// Conteudo comum aos dois leiautes. O leiaute RTC acrescenta o seu bloco em `rtc`.
-pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes, largura_util: f64) -> Result<Value, ErroDanfe> {
+/// Conteudo comum aos dois leiautes. O leiaute RTC acrescenta o seu bloco em `rtc`. `valor_total` e' o do canhoto: o
+/// `vNF` no leiaute do MOC; no RTC, o mesmo "valor total da nota" do quadro dos totais (NT 2026.010 v1.10, item 4.11).
+pub(super) fn conteudo(
+    nfe: &Nfe,
+    op: &Opcoes,
+    largura_util: f64,
+    valor_total: Decimal,
+) -> Result<Value, ErroDanfe> {
     conferir(nfe, op)?;
     let uf = uf_emitente(nfe);
     let (campo1, campo2) = campos_1_e_2(nfe, op)?;
@@ -564,7 +570,7 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes, largura_util: f64) -> Result<Valu
              EMISSÃO: {} VALOR TOTAL: R$ {} DESTINATÁRIO: {dest_nome}",
             nfe.emit.nome.to_uppercase(),
             emissao.get(..10).unwrap_or(""),
-            brl(Some(t.v("vNF")), 2)
+            brl(Some(valor_total), 2)
         ),
         "numero": num9(nfe.ide.numero),
         "serie": format!("{:03}", nfe.ide.serie),

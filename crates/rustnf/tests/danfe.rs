@@ -77,6 +77,12 @@ fn diferencas(a: &Value, b: &Value, caminho: &str, out: &mut Vec<String>) {
                 diferencas(p, q, &format!("{caminho}[{i}]"), out);
             }
         }
+        // o parser padrao do serde_json (sem `float_roundtrip`) pode ler o decimal guardado 1 ulp ao lado do que o
+        // `to_string` escreveu (191.89999999999998 volta 191.9): medida compara com tolerancia relativa
+        (Value::Number(x), Value::Number(y))
+            if x.as_f64().zip(y.as_f64()).is_some_and(|(p, q)| {
+                (p - q).abs() <= 1e-12 * p.abs().max(q.abs()).max(1.0)
+            }) => {}
         _ if a != b => out.push(format!("{caminho}: obtido {a} != guardado {b}")),
         _ => {}
     }
@@ -608,4 +614,92 @@ fn o_is_dentro_do_gis_sai_no_quadro_do_item_como_o_do_pl_010i() {
     assert_eq!(novo["valores"][2][1], serde_json::json!(["IS", "0,50"]));
     assert_eq!(novo["aliquotas"][2][1][0], "IS");
     assert_ne!(novo["aliquotas"][2][1], trib("")["aliquotas"][2][1]);
+}
+
+/// `1.234,56` em centavos.
+fn centavos(v: &Value) -> i64 {
+    let s = v.as_str().expect("valor").replace('.', "").replace(',', "");
+    s.parse().expect("numero")
+}
+
+fn rtc_de(c: &Value, xml: &str) -> Value {
+    danfe::dados(xml.as_bytes(), &op(&c["opcoes"], None)).expect("dados")
+}
+
+/// NT 2026.010 v1.10, itens 4.9 a 4.11: o total impresso e' o `vNFTot`; as parcelas comerciais do quadro (com o IPI,
+/// que fica fora dele) o reconstituem sem centavo de sobra neste caso, cada item e' a quantidade vezes o unitario
+/// impresso e o canhoto traz o mesmo total.
+#[test]
+fn os_valores_comerciais_fecham_no_vnftot_e_vao_ao_canhoto() {
+    let g = golden();
+    let d = gerar(caso(&g, "rtc_valores_comerciais"));
+    let r = &d["rtc"];
+    let t: Vec<i64> = (0..5).map(|i| centavos(&r["totais"][i][1])).collect();
+    let ipi = centavos(&r["icmsipi"][4][1]);
+    assert_eq!(t[0] + t[1] + t[2] - t[3] + t[4] + ipi, centavos(&r["vnf"]));
+    let itens = r["itens"].as_array().expect("itens");
+    assert_eq!(
+        itens.iter().map(|it| centavos(&it["vtot"])).sum::<i64>(),
+        t[0]
+    );
+    assert!(texto(&d, "canhoto_texto").contains("VALOR TOTAL: R$ 1.430,87"));
+    // item 4.12: os tributos continuam os do XML
+    let auto = gerar(caso(&g, "ibscbs_auto_rtc"));
+    for (a, b) in itens.iter().zip(auto["rtc"]["itens"].as_array().expect("itens")) {
+        assert_eq!(a["trib"], b["trib"]);
+    }
+}
+
+/// Sem fechamento (soma dos tributos dos itens diferente de `vNFTot - vNF`), com item fora do total ou sem `vNFTot`, o
+/// DANFE imprime os valores do XML; o total da nota segue o `vNFTot` quando ele existe (item 4.11).
+#[test]
+fn nota_que_nao_fecha_imprime_os_valores_do_xml() {
+    let g = golden();
+    let c = caso(&g, "rtc_valores_comerciais");
+    let x = texto(c, "xml");
+    let xml_puro = |d: &Value, vnf: &str| {
+        assert_eq!(d["rtc"]["valores_comerciais"], false);
+        assert_eq!(d["rtc"]["itens"][0]["vun"], "123,4567");
+        assert_eq!(d["rtc"]["itens"][0]["vtot"], "1.234,57");
+        assert_eq!(d["rtc"]["totais"][0][1], "1.349,07");
+        assert_eq!(d["rtc"]["totais"][3][1], "4,57");
+        assert_eq!(d["rtc"]["vnf"], vnf);
+    };
+    let um_centavo = x.replacen("<vNFTot>1430.87</vNFTot>", "<vNFTot>1430.88</vNFTot>", 1);
+    xml_puro(&rtc_de(c, &um_centavo), "1.430,88");
+    let fora = x.replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
+    assert_ne!(fora, x);
+    xml_puro(&rtc_de(c, &fora), "1.430,87");
+    let sem = x.replacen("<vNFTot>1430.87</vNFTot>", "", 1);
+    assert_ne!(sem, x);
+    let d = rtc_de(c, &sem);
+    xml_puro(&d, "1.419,73");
+    assert!(texto(&d, "canhoto_texto").contains("VALOR TOTAL: R$ 1.419,73"));
+}
+
+/// NT 2026.010 v1.10, item 4.4: o grupo monofasico toma o lugar do IBS/CBS geral no item; Ad Rem com a aliquota em
+/// reais, sem `%`, e Ad Valorem com `%`. Item 4.5: o IS Ad Rem so' aparece com o `adRemIS`.
+#[test]
+fn o_monofasico_toma_o_lugar_do_ibs_cbs_geral_e_o_ad_rem_sai_sem_porcento() {
+    let g = golden();
+    let d = gerar(caso(&g, "rtc_monofasico_is_ad_rem"));
+    let itens = d["rtc"]["itens"].as_array().expect("itens");
+    for it in &itens[2..] {
+        let t = it["trib"].to_string();
+        for geral in ["\"IBS / CBS\"", "\"IBS UF\"", "\"IBS MUN\"", "\"CBS\""] {
+            assert!(!t.contains(geral), "{geral} no item monofasico: {t}");
+        }
+        for linha in it["trib"]["aliquotas"].as_array().expect("aliquotas") {
+            for p in linha.as_array().expect("linha") {
+                let v = p[1].as_str().expect("valor");
+                assert!(
+                    v.starts_with("R$ ") != v.ends_with('%'),
+                    "aliquota ou em reais ou em %: {p}"
+                );
+            }
+        }
+    }
+    let sem_rem = itens[1]["trib"]["bases"].to_string();
+    assert!(!sem_rem.contains("IS ESPEC."), "{sem_rem}");
+    assert!(itens[0]["trib"]["bases"].to_string().contains("IS ESPEC."));
 }

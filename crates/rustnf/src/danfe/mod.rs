@@ -28,6 +28,7 @@
 pub mod barras;
 mod blocos;
 mod blocos_rtc;
+mod comercial;
 mod conteudo;
 mod desenho;
 mod folhas;
@@ -219,7 +220,12 @@ pub fn dados_da_nfe(nfe: &Nfe, op: &Opcoes) -> Result<Value, ErroDanfe> {
         Leiaute::Moc => false,
         Leiaute::Rtc => true,
     };
-    let mut d = conteudo::conteudo(nfe, op, medidas::LARG)?;
+    let total = if rtc {
+        rtc::valor_total(nfe)
+    } else {
+        nfe.total.v("vNF")
+    };
+    let mut d = conteudo::conteudo(nfe, op, medidas::LARG, total)?;
     d["leiaute"] = json!(if rtc { "rtc" } else { "moc" });
     if rtc {
         d["rtc"] = rtc::dados(nfe)?;
