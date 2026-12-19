@@ -23,8 +23,8 @@ use chrono::Utc;
 use rustnf_app::agente::{
     self, anotar_limites, codigo_do_erro, conferir_limites, corpo_do_pedido, executar, guardar,
     previa_do_pedido, registrar_desfecho, reservar_limite, Acao, Documento, Fontes, Motor,
-    PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar, Previa,
-    Saida,
+    PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoEntrega, PedidoInutilizar,
+    PedidoManifestar, Previa, Saida,
 };
 use rustnf_app::aguardando::Aguardando;
 use rustnf_app::idempotencia::Idempotencia;
@@ -339,6 +339,10 @@ impl Motor for Estado {
 
     async fn baixar_recebida(&self, p: &PedidoBaixar) -> Result<Saida, Erro> {
         self.nfe.baixar_recebida(p).await
+    }
+
+    async fn entrega_nfe(&self, p: &PedidoEntrega) -> Result<Saida, Erro> {
+        self.nfe.entrega(p).await
     }
 
     async fn emitir_nfce(&self, pedido: Value, estrito: bool, modo: Modo) -> Result<Saida, Erro> {

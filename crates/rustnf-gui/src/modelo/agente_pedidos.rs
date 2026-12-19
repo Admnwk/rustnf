@@ -94,6 +94,9 @@ pub fn o_que_faz(acao: &str) -> &'static str {
         "cancelar_nfce" => "Cancelar NFC-e",
         "retomar_pendentes_nfce" => "Retomar NFC-e pendentes",
         "baixar_recebida_com_ciencia" => "Dar ciência e baixar NF-e recebida",
+        "comprovar_entrega_nfe" => "Comprovante de entrega da NF-e",
+        "registrar_insucesso_nfe" => "Insucesso na entrega da NF-e",
+        "cancelar_entrega_nfe" => "Cancelar evento de entrega da NF-e",
         _ => "Pedido do assistente",
     }
 }

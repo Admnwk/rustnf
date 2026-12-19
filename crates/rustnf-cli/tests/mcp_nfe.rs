@@ -21,8 +21,11 @@ const OK: &str = "Autorizado o uso da NF-e";
 const REGISTRADO: &str = "Evento registrado e vinculado a NF-e";
 
 const LEITURA: [&str; 3] = ["conferir_nfe", "montar_nfe", "gerar_danfe"];
-const EFEITO: [&str; 8] = [
+const EFEITO: [&str; 11] = [
     "emitir_nfe",
+    "comprovar_entrega_nfe",
+    "registrar_insucesso_nfe",
+    "cancelar_entrega_nfe",
     "consultar_nfe",
     "cancelar_nfe",
     "corrigir_nfe",
@@ -118,6 +121,9 @@ async fn tools_list_sem_bearer_so_mostra_a_leitura_e_com_bearer_mostra_tudo() {
             "inutilizar_nfe",
             "registrar_epec",
             "retomar_pendentes_nfe",
+            "comprovar_entrega_nfe",
+            "registrar_insucesso_nfe",
+            "cancelar_entrega_nfe",
         ]
         .contains(&nome)
         {
@@ -498,4 +504,62 @@ fn os_campos_do_schema_do_pedido_existem_no_leiaute() {
         desconhecidos.is_empty(),
         "o schema declara campos que o leiaute nao conhece: {desconhecidos:?}"
     );
+}
+
+#[tokio::test]
+async fn entrega_pelo_mcp_comprova_e_cancela_e_recusa_sem_rede() {
+    let p = Pasta::nova();
+    let evt = |n: &'static str| ("NFeRecepcaoEvento4", evento("135", REGISTRADO, n));
+    let (app, falso, _) = app_nfe(
+        &p,
+        vec![
+            ("NFeAutorizacao4", envio("100", OK, NPROT)),
+            evt("135260000000060"),
+            evt("135260000000061"),
+        ],
+    );
+    let r = chamar(&app, "emitir_nfe", pedido_nfe()).await;
+    let chave = r["structuredContent"]["chave"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let imagem = base64::engine::general_purpose::STANDARD.encode(b"assinatura do recebedor");
+    let comprovar = json!({"chave": chave, "imagem_base64": imagem, "documento": "123456789", "nome": "Maria da Conceicao", "entregue_em": "2026-10-03T08:30:00-03:00"});
+    let r = chamar(&app, "comprovar_entrega_nfe", comprovar.clone()).await;
+    assert_eq!(
+        (
+            r["isError"].as_bool(),
+            r["structuredContent"]["tipo"].as_str()
+        ),
+        (Some(false), Some("110130")),
+        "{r}"
+    );
+    // campo que o schema nao tem e o motivo fora da lista: recusa sem rede
+    let mut extra = comprovar;
+    extra["foto"] = json!("x");
+    let r = chamar(&app, "comprovar_entrega_nfe", extra).await;
+    assert_eq!(r["isError"], true, "{r}");
+    let r = chamar(
+        &app,
+        "registrar_insucesso_nfe",
+        json!({"chave": chave, "imagem_base64": imagem, "motivo": "chuva", "tentativa_em": "2026-10-03T08:30:00-03:00"}),
+    )
+    .await;
+    assert_eq!(r["isError"], true, "{r}");
+    assert_eq!(falso.restantes(), 1, "uma recusa foi a SEFAZ");
+    let r = chamar(
+        &app,
+        "cancelar_entrega_nfe",
+        json!({"chave": chave, "tipo": "comprovante"}),
+    )
+    .await;
+    assert_eq!(
+        (
+            r["isError"].as_bool(),
+            r["structuredContent"]["tipo"].as_str()
+        ),
+        (Some(false), Some("110131")),
+        "{r}"
+    );
+    assert_eq!(falso.restantes(), 0);
 }

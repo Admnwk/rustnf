@@ -200,7 +200,7 @@ async fn tools_list_com_emissao_so_mostra_as_de_emissao_com_o_bearer() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let n = nomes(&json_do_corpo(&corpo));
-    assert_eq!(n.len(), 53); // 46 + listar_aguardando e mostrar_aguardando + as 5 do cadastro de produtos
+    assert_eq!(n.len(), 56); // 46 + listar_aguardando e mostrar_aguardando + as 5 do cadastro de produtos + as 3 de entrega da NF-e
     for nome in [
         "emitir_nfse",
         "consultar_nfse",

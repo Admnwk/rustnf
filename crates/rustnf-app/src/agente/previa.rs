@@ -10,7 +10,7 @@ use chrono::Utc;
 use rustnf::nfse::Dps;
 use serde_json::{json, Map, Value};
 
-use super::pedidos::separar_modo;
+use super::pedidos::{imagem_do_pedido, separar_modo, PedidoEntrega, TipoEntregaPedido};
 use super::{Acao, Saida};
 use crate::cadastros::mascarar;
 use crate::config::{aplicar_emitente, Config, Emitente};
@@ -199,6 +199,9 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             &["chave", "ciencia"],
             f,
         )),
+        Acao::ComprovarEntregaNfe | Acao::InsucessoEntregaNfe | Acao::CancelarEntregaNfe => {
+            da_entrega(acao, args, f)
+        }
         Acao::RetomarNfe => Ok(Previa {
             corpo: json!({
                 "documento": "retomada das NF-e pendentes",
@@ -218,6 +221,46 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             ambiente: ambiente_em_palavras(em_producao(f.nfce)),
         }),
     }
+}
+
+/// A previa do evento de entrega. A imagem NAO aparece (so' o tamanho: ela nao vai a SEFAZ) e o documento de quem
+/// recebeu sai mascarado.
+fn da_entrega(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
+    let tamanho = |b64: &str| imagem_do_pedido(b64).map(|b| format!("{} bytes", b.len()));
+    let corpo = match PedidoEntrega::de(acao, args.clone())? {
+        PedidoEntrega::Comprovar(p) => json!({
+            "documento": "comprovante de entrega da NF-e (evento 110130)",
+            "chave": p.chave,
+            "recebedor": {"nome": p.nome, "documento": mascarar(&p.documento)},
+            "entregue_em": p.entregue_em.unwrap_or_else(|| "agora".into()),
+            "com_ponto": p.latitude.is_some(),
+            "imagem": tamanho(&p.imagem_base64)?,
+            "aviso": "so' o hash da imagem vai a SEFAZ: guarde a imagem",
+        }),
+        PedidoEntrega::Insucesso(p) => json!({
+            "documento": "insucesso na entrega da NF-e (evento 110192)",
+            "chave": p.chave,
+            "motivo": args["motivo"],
+            "justificativa": p.justificativa,
+            "tentativa": p.tentativa,
+            "tentativa_em": p.tentativa_em.unwrap_or_else(|| "agora".into()),
+            "com_ponto": p.latitude.is_some(),
+            "imagem": tamanho(&p.imagem_base64)?,
+            "aviso": "so' o hash da imagem vai a SEFAZ: guarde a imagem",
+        }),
+        PedidoEntrega::Cancelar(p) => json!({
+            "documento": match p.tipo {
+                TipoEntregaPedido::Comprovante => "cancelamento do comprovante de entrega da NF-e (evento 110131)",
+                TipoEntregaPedido::Insucesso => "cancelamento do insucesso na entrega da NF-e (evento 110193)",
+            },
+            "chave": p.chave,
+        }),
+    };
+    Ok(Previa {
+        corpo,
+        valor: None,
+        ambiente: ambiente_em_palavras(em_producao(f.nfe)),
+    })
 }
 
 fn simples(acao: Acao, o_que: &str, args: &Value, campos: &[&str], f: &Fontes<'_>) -> Previa {

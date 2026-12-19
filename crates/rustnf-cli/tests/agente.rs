@@ -1391,3 +1391,90 @@ async fn a_previa_da_nfe_traz_o_emitente_da_configuracao_quando_o_pedido_nao_o_t
     assert_eq!(v["emitente"]["documento"], "11.***.***/****-81", "{v}");
     assert_eq!(falso.restantes(), 0, "preparar nao fala com a SEFAZ");
 }
+
+#[tokio::test]
+async fn comprovante_de_entrega_preparado_mascara_o_recebedor_e_nao_mostra_a_imagem() {
+    use base64::Engine;
+    use comum::nfe_falso::{app_nfe_agente, envio, evento, pedido_nfe, NPROT};
+    let p = Pasta::nova();
+    let (app, falso) = app_nfe_agente(
+        &p,
+        vec![
+            (
+                "NFeAutorizacao4",
+                envio("100", "Autorizado o uso da NF-e", NPROT),
+            ),
+            (
+                "NFeRecepcaoEvento4",
+                evento(
+                    "135",
+                    "Evento registrado e vinculado a NF-e",
+                    "135260000000060",
+                ),
+            ),
+        ],
+        TOKEN_PREPARAR,
+        TOKEN_LEITURA,
+    );
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/emitir",
+        Some(TOKEN),
+        Some(&pedido_nfe()),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    let chave = v["chave"].as_str().unwrap().to_string();
+    let imagem = base64::engine::general_purpose::STANDARD.encode(b"assinatura do recebedor");
+    let corpo = json!({"chave": chave, "imagem_base64": imagem, "documento": "52998224725", "nome": "Maria da Conceicao", "entregue_em": "2026-10-03T08:30:00-03:00"});
+    // leitura: 403
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/entrega/comprovar",
+        Some(TOKEN_LEITURA),
+        Some(&corpo),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
+    // preparar: aguardando, nada vai a SEFAZ
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        "/nfe/entrega/comprovar",
+        Some(TOKEN_PREPARAR),
+        Some(&corpo),
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+    assert_eq!(v["acao"], "comprovar_entrega_nfe");
+    assert_eq!(v["recebedor"]["documento"], "529.***.***-25", "{v}");
+    assert_eq!(v["imagem"], "23 bytes", "{v}");
+    assert!(
+        !v.to_string().contains("52998224725"),
+        "documento inteiro: {v}"
+    );
+    assert!(!v.to_string().contains(&imagem), "a imagem na previa: {v}");
+    assert_eq!(
+        falso.restantes(),
+        1,
+        "o token de preparar registrou o evento"
+    );
+    // a pessoa confirma: o evento sai, pelo mesmo caminho
+    let id = v["id"].as_str().unwrap();
+    let (st, v) = chamar(
+        &app,
+        "POST",
+        &format!("/aguardando/{id}/confirmar"),
+        Some(TOKEN),
+        None,
+        &[],
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(falso.restantes(), 0);
+}

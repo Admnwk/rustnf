@@ -28,13 +28,14 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 # o nome do arquivo da chave de idempotencia e o resumo do pedido; a mesma crate que a biblioteca ja usa
 sha2 = "0.11"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
+# a imagem do evento de entrega que chega por HTTP e MCP; a mesma crate que a biblioteca ja usa
+base64 = "0.23"
 
 [dev-dependencies]
 rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce", "cert_a1_teste"] }
 tokio = { version = "1", features = ["rt", "time", "macros"] }
-# so' os testes: o gzip e o base64 do docZip dos documentos ficticios (as mesmas crates que a biblioteca ja usa)
+# so' os testes: o gzip do docZip dos documentos ficticios (a mesma crate que a biblioteca ja usa)
 flate2 = "1"
-base64 = "0.23"
 
 [target.'cfg(windows)'.dependencies]
 keyring-core = "1"
