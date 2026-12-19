@@ -614,3 +614,38 @@ fn xml_sem_vnf_ou_sem_vprod_e_recusado() {
     let e = danfce::dados(sem_vprod.as_bytes(), &o).unwrap_err();
     assert!(e.to_string().contains("vProd"), "{e}");
 }
+
+/// NT 2026.013 v1.00 (campos em producao em 02/02/2027): o `vIS` do item dentro do `gIS` sai na linha dos tributos do
+/// item como o do PL_010i (filho direto do `IS`), nunca de fora. Valores ficticios.
+#[test]
+fn o_vis_do_item_dentro_do_gis_sai_como_o_do_pl_010i() {
+    let c = casos();
+    let x = caso(&c, "tributos_por_item");
+    let o = opcoes(&x["opcoes"]);
+    // o caso traz 1 IS no leiaute do PL_010i; o mesmo, com os valores dentro do gIS
+    let velho = x["xml"].as_str().unwrap();
+    let plano = "<vBCIS>29.94</vBCIS><pIS>1.6700</pIS><vIS>0.50</vIS></IS>";
+    assert_eq!(velho.matches(plano).count(), 1);
+    let novo = velho.replace(
+        plano,
+        &format!("<gIS>{}</gIS></IS>", &plano[..plano.len() - 5]),
+    );
+    let is_dos_itens = |t: &str| -> Vec<Option<String>> {
+        let d = danfce::dados(t.as_bytes(), &o).unwrap();
+        d.itens
+            .unwrap()
+            .iter()
+            .map(|i| {
+                i.tributos
+                    .iter()
+                    .find(|t| t.rotulo == "IS")
+                    .map(|t| t.valor.clone())
+            })
+            .collect()
+    };
+    let antes = is_dos_itens(velho);
+    assert!(antes.contains(&Some("R$ 0,50".into())), "{antes:?}");
+    assert_eq!(is_dos_itens(&novo), antes);
+    let todos = |t: &str| to_value(danfce::dados(t.as_bytes(), &o).unwrap()).unwrap();
+    assert_eq!(todos(&novo), todos(velho));
+}
