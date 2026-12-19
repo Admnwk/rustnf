@@ -17,7 +17,7 @@ use super::decimal::Decimal;
 use super::erro::ErroLeitura;
 use super::modelo::{
     Cobranca, Duplicata, Endereco, Folhas, FormaPagamento, Grupo, Ide, Imposto, InfAdic, Item, Nfe,
-    Obs, Participante, Protocolo, Rastro, Total, Transporte, Volume,
+    Obs, Participante, Protocolo, Rastro, Total, Transporte, Volume, GIS,
 };
 use super::xml::{
     abrir, corta, data, data_hora, decimal, filho, filhos, inteiro, nome, t, tem_filhos, texto_de,
@@ -55,6 +55,9 @@ const TEXTOS_FISCAIS: &[&str] = &[
     "tpCredPresIBSZFM",
     "CSTIS",
     "cClassTribIS",
+    // NT 2026.013 v1.00, UB11b/UB11c (gTribRegular do IS)
+    "CSTRegIS",
+    "cClassTribRegIS",
     "uTrib",
     "cMunFG",
     "cListServ",
@@ -138,6 +141,27 @@ fn grupo(n: Option<No>) -> R<Option<Grupo>> {
     let mut g = novo_grupo(nome(&n));
     achatar(n, &mut g, "")?;
     Ok(Some(g))
+}
+
+/// `IS` do item. NT 2026.013 v1.00 (UB04): os valores passam para dentro do `gIS`; o mesmo campo dentro e fora dele
+/// nao e' nenhum dos dois leiautes e e' recusado (quem imprime le os dois por [`Imposto::seletivo_plano`]).
+fn grupo_is(n: Option<No>) -> R<Option<Grupo>> {
+    let Some(g) = grupo(n)? else { return Ok(None) };
+    let mut rep: Vec<&str> = g
+        .textos
+        .keys()
+        .filter_map(|k| k.strip_prefix(GIS).filter(|c| g.textos.contains_key(*c)))
+        .chain(
+            g.valores
+                .keys()
+                .filter_map(|k| k.strip_prefix(GIS).filter(|c| g.valores.contains_key(*c))),
+        )
+        .collect();
+    if rep.is_empty() {
+        return Ok(Some(g));
+    }
+    rep.sort_unstable();
+    Err(ErroLeitura::SeletivoRepetido(rep.join(", ")))
 }
 
 fn folhas_em(n: No, prefixo: &str, d: &mut Folhas) {
@@ -318,7 +342,7 @@ fn ler_imposto(n: Option<No>) -> R<Imposto> {
         cofins: grupo_unico(filho(n, "COFINS"))?,
         cofins_st: grupo(filho(n, "COFINSST"))?,
         issqn: grupo(filho(n, "ISSQN"))?,
-        seletivo: grupo(filho(n, "IS"))?,
+        seletivo: grupo_is(filho(n, "IS"))?,
         ibscbs: grupo(filho(n, "IBSCBS"))?,
     })
 }

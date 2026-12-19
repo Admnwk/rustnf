@@ -580,3 +580,32 @@ fn logotipo_grande_demais_e_recusado_antes_de_decodificar() {
         }
     }
 }
+
+/// NT 2026.013 v1.00 (campos em producao em 02/02/2027): base, aliquota e valor do IS dentro do `gIS` saem no quadro
+/// do item igual ao leiaute do PL_010i (filhos diretos do `IS`), nunca zerados. Valores ficticios.
+#[test]
+fn o_is_dentro_do_gis_sai_no_quadro_do_item_como_o_do_pl_010i() {
+    let g = golden();
+    let c = caso(&g, "ibscbs_auto_rtc");
+    let trib = |is: &str| {
+        let x = texto(c, "xml");
+        assert!(x.contains("</imposto>") && !x.contains("<IS>"));
+        let x = x.replacen("</imposto>", &format!("{is}</imposto>"), 1);
+        let d = danfe::dados(x.as_bytes(), &op(&c["opcoes"], None)).expect("dados");
+        d["rtc"]["itens"][0]["trib"].clone()
+    };
+    let velho = trib(
+        "<IS><CSTIS>000</CSTIS><cClassTribIS>000001</cClassTribIS><vBCIS>10.00</vBCIS><pIS>5.0000</pIS>\
+         <vIS>0.50</vIS></IS>",
+    );
+    let novo = trib(
+        "<IS><CSTIS>000</CSTIS><cClassTribIS>000001</cClassTribIS><gIS><vBCIS>10.00</vBCIS><pIS>5.0000</pIS>\
+         <vIS>0.50</vIS><gTribRegular><CSTRegIS>200</CSTRegIS><cClassTribRegIS>200001</cClassTribRegIS>\
+         <pAliqEfetRegIS>5.0000</pAliqEfetRegIS><vTribRegIS>0.50</vTribRegIS></gTribRegular></gIS></IS>",
+    );
+    assert_eq!(novo, velho);
+    assert_eq!(novo["bases"][2], serde_json::json!(["IS", "10,00"]));
+    assert_eq!(novo["valores"][2][1], serde_json::json!(["IS", "0,50"]));
+    assert_eq!(novo["aliquotas"][2][1][0], "IS");
+    assert_ne!(novo["aliquotas"][2][1], trib("")["aliquotas"][2][1]);
+}

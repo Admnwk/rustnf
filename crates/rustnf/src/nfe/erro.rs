@@ -75,6 +75,9 @@ pub enum ErroLeitura {
         /// O que veio, cortado em 30 caracteres.
         lido: String,
     },
+    /// Campo do `IS` dentro e fora do `gIS` na mesma nota (NT 2026.013 v1.00, UB04: um leiaute ou o outro). Os campos
+    /// repetidos, separados por virgula.
+    SeletivoRepetido(String),
 }
 
 impl fmt::Display for ErroLeitura {
@@ -104,6 +107,10 @@ impl fmt::Display for ErroLeitura {
             Self::IdeIncompleto => f.write_str("ide sem serie ou numero"),
             Self::ItemSemProd(n) => write!(f, "item {n} sem o grupo prod"),
             Self::Campo { tipo, onde, lido } => write!(f, "{tipo} invalido em {onde}: '{lido}'"),
+            Self::SeletivoRepetido(c) => write!(
+                f,
+                "imposto seletivo com {c} dentro e fora do gIS (NT 2026.013, UB04)"
+            ),
         }
     }
 }

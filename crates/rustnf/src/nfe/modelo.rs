@@ -223,6 +223,41 @@ impl Imposto {
             format!("{}{cst}", g.texto("orig"))
         }
     }
+
+    /// O `IS` com os campos do `gIS` como filhos diretos, como no leiaute do PL_010i: `gIS/vBCIS` -> `vBCIS`,
+    /// `gIS/gRed/pAliqEfetIS` -> `gRed/pAliqEfetIS`, `gIS/gTribRegular/CSTRegIS` -> `gTribRegular/CSTRegIS`.
+    ///
+    /// NT 2026.013 v1.00 (Imposto Seletivo; campos em producao em 02/02/2027): `vBCIS`, `pIS`, `adRemIS`, `uTrib`,
+    /// `qTrib` e `vIS` passam para dentro do `gIS` (UB04), junto de `gInfAlcool`, `gRed` e `gTribRegular`. Quem imprime
+    /// le o mesmo campo nos dois leiautes por aqui. Sem `gIS`, o proprio grupo. A leitura recusa o mesmo campo dentro e
+    /// fora do `gIS` ([`ErroLeitura::SeletivoRepetido`](super::ErroLeitura::SeletivoRepetido)); num [`Grupo`] montado a
+    /// mao com os dois, vale o do `gIS` (o leiaute novo).
+    #[must_use]
+    pub fn seletivo_plano(&self) -> Option<Grupo> {
+        let g = self.seletivo.as_ref()?;
+        Some(Grupo {
+            nome: g.nome.clone(),
+            textos: sem_gis(&g.textos),
+            valores: sem_gis(&g.valores),
+        })
+    }
+}
+
+/// Prefixo das folhas do `gIS` no [`Grupo`] do `IS` (NT 2026.013, UB04).
+pub(crate) const GIS: &str = "gIS/";
+
+/// As folhas sem o prefixo `gIS/`; as de fora do `gIS` primeiro, para que as de dentro valham na repeticao.
+fn sem_gis<V: Clone>(m: &BTreeMap<String, V>) -> BTreeMap<String, V> {
+    let mut p: BTreeMap<String, V> = m
+        .iter()
+        .filter(|(k, _)| !k.starts_with(GIS))
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    p.extend(
+        m.iter()
+            .filter_map(|(k, v)| k.strip_prefix(GIS).map(|c| (c.to_string(), v.clone()))),
+    );
+    p
 }
 
 /// Item da nota (`det`).
