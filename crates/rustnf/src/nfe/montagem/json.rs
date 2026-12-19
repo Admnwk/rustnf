@@ -588,6 +588,10 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
             .get("remover_acento")
             .and_then(Value::as_bool)
             .unwrap_or(true),
+        aviso_valor_comercial: v
+            .get("aviso_valor_comercial")
+            .and_then(Value::as_bool)
+            .unwrap_or(true),
         tp_nf_debito: s_(v, "tp_nf_debito"),
         tp_nf_credito: s_(v, "tp_nf_credito"),
         pag_antecipado: chaves(v, "pag_antecipado")?,

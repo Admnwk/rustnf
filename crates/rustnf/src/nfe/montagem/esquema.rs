@@ -420,6 +420,7 @@ const NOTA: &[Campo] = &[
         ],
     ),
     folha("remover_acento"),
+    folha("aviso_valor_comercial"),
     folha("tp_nf_debito"),
     folha("tp_nf_credito"),
     folha("pag_antecipado"),
