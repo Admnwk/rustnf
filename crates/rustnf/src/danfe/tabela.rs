@@ -122,9 +122,7 @@ pub(super) fn preparar_rtc(cols: &[Coluna], it: &Value) -> ItemPronto {
     let tributos = ["bases", "aliquotas", "valores"]
         .iter()
         .map(|k| it["trib"][*k].as_array().map_or(0, Vec::len))
-        .max()
-        .unwrap_or(0)
-        .max(4);
+        .fold(4, usize::max);
     let h = (n as f64 * LH)
         .max(2.0 * LH)
         .max(tributos as f64 * LH_TRIBUTO)
