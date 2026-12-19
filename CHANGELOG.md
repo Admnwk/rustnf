@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.44.0 - 2026-12-19
+
+* **Programa para Windows: eventos de entrega no detalhe da NF-e.** A NF-e autorizada ganha "Comprovar a entrega"
+  (imagem, nome e documento de quem recebeu, data e hora) e "Entrega não realizada" (imagem, motivo, justificativa
+  no "outro motivo", número da tentativa). Com um evento valendo, o botão passa a cancelar ele. A imagem é escolhida
+  pelo diálogo de arquivo, até 20 MB, e só o hash dela vai à SEFAZ; em produção, o envio exige a marcação do efeito
+  fiscal (#85).
+* **Imposto Seletivo no leiaute da NT 2026.013.** Na NT 2026.013 v1.00 (campos em produção em 02/02/2027) a base, a
+  alíquota e o valor do IS passam para dentro do grupo `gIS`. O DANFE e o DANFC-e liam o leiaute anterior e
+  imprimiriam o IS zerado; agora leem os dois. A biblioteca ganha `Imposto::seletivo_plano()`; a leitura trata o
+  código da tributação regular do IS (`CSTRegIS`, `cClassTribRegIS`) como código e recusa a nota com o mesmo campo
+  do IS dentro e fora do `gIS` (`ErroLeitura::SeletivoRepetido`) (#86).
+
 ## 0.43.0 - 2026-12-18
 
 * **NF-e: eventos de entrega na API HTTP e no MCP.** O Comprovante de Entrega (110130), o Insucesso na Entrega (110192)
