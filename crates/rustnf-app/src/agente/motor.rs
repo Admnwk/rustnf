@@ -13,7 +13,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::pedidos::{
-    separar_modo, PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar,
+    separar_modo, PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoEntrega, PedidoInutilizar,
+    PedidoManifestar,
 };
 use super::previa::Fontes;
 use super::Acao;
@@ -103,6 +104,8 @@ pub trait Motor: Sync {
     /// Ciencia da operacao e baixa da NF-e recebida.
     fn baixar_recebida(&self, p: &PedidoBaixar)
         -> impl Future<Output = Result<Saida, Erro>> + Send;
+    /// Um evento de entrega da NF-e (comprovante, insucesso ou o cancelamento de um deles).
+    fn entrega_nfe(&self, p: &PedidoEntrega) -> impl Future<Output = Result<Saida, Erro>> + Send;
 
     /// Emite a NFC-e.
     fn emitir_nfce(
@@ -166,5 +169,8 @@ pub async fn executar<M: Motor>(m: &M, acao: Acao, args: Value) -> Result<Saida,
         Acao::BaixarComCiencia => m.baixar_recebida(&tipado::<PedidoBaixar>(args)?).await,
         Acao::CancelarNfce => m.cancelar_nfce(&tipado::<PedidoCancelar>(args)?).await,
         Acao::RetomarNfce => m.retomar_nfce().await,
+        Acao::ComprovarEntregaNfe | Acao::InsucessoEntregaNfe | Acao::CancelarEntregaNfe => {
+            m.entrega_nfe(&PedidoEntrega::de(acao, args)?).await
+        }
     }
 }

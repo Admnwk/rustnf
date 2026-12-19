@@ -17,7 +17,7 @@ use crate::http::nfe::Saida;
 use crate::http::nfe_recebidas::{situacao_do_filtro, PedidoBaixar, PedidoSincronizar};
 use crate::http::Estado;
 
-pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
+pub(super) const FERRAMENTAS: [Ferramenta; 18] = [
     Ferramenta {
         nome: "conferir_nfe",
         titulo: "Conferir a NF-e",
@@ -66,6 +66,27 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         descricao: "Registra a carta de correcao (evento 110110) da NF-e autorizada; a sequencia vem da pasta de notas. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         schema: schemas::correcao,
+    },
+    Ferramenta {
+        nome: "comprovar_entrega_nfe",
+        titulo: "Comprovar a entrega da NF-e",
+        descricao: "Registra o Comprovante de Entrega (evento 110130, facultativo, no Ambiente Nacional) da NF-e autorizada: quem recebeu, quando e, se houver, o ponto. A imagem (assinatura, foto) vai em base64 e NAO vai a SEFAZ: vai so' o hash dela, e quem guarda a imagem e' a empresa. A sequencia vem da pasta de notas; um segundo comprovante so' depois de cancelar o primeiro (cancelar_entrega_nfe). Operacao com efeito fiscal.",
+        classe: Classe::Efeito,
+        schema: schemas::comprovante_entrega,
+    },
+    Ferramenta {
+        nome: "registrar_insucesso_nfe",
+        titulo: "Registrar o insucesso na entrega da NF-e",
+        descricao: "Registra o Insucesso na Entrega (evento 110192, facultativo, na SVRS): a mercadoria nao foi entregue (recebedor nao encontrado, recusa, endereco inexistente ou outro, este com justificativa). A imagem (foto da fachada, por exemplo) vai em base64 e NAO vai a SEFAZ: vai so' o hash dela. Operacao com efeito fiscal.",
+        classe: Classe::Efeito,
+        schema: schemas::insucesso_entrega,
+    },
+    Ferramenta {
+        nome: "cancelar_entrega_nfe",
+        titulo: "Cancelar o evento de entrega da NF-e",
+        descricao: "Cancela o comprovante (evento 110131) ou o insucesso (110193) que esta valendo; a sequencia e o protocolo saem da pasta de notas. A NF-e com um deles valendo nao se cancela (rejeicao 826): cancele o evento de entrega antes. Operacao com efeito fiscal.",
+        classe: Classe::Efeito,
+        schema: schemas::cancelamento_entrega,
     },
     Ferramenta {
         nome: "inutilizar_nfe",

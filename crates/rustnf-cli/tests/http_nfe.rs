@@ -476,6 +476,101 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
     assert_eq!(notas.registro(&pendente).unwrap().cstat, "217");
 }
 
+fn imagem() -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(b"assinatura do recebedor")
+}
+
+#[tokio::test]
+async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
+    let p = Pasta::nova();
+    let evt = |n: &'static str| ("NFeRecepcaoEvento4", evento("135", REGISTRADO, n));
+    let (app, falso, notas) = app_nfe(
+        &p,
+        vec![
+            ("NFeAutorizacao4", envio("100", OK, NPROT)),
+            evt("135260000000060"),
+            evt("135260000000061"),
+            evt("135260000000062"),
+        ],
+    );
+    let chave = emitir_uma(&app).await["chave"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let comprovar = json!({
+        "chave": chave, "imagem_base64": imagem(), "documento": "123456789",
+        "nome": "Maria da Conceicao", "latitude": -23.55052, "longitude": -46.633308,
+        "entregue_em": "2026-10-03T08:30:00-03:00"
+    });
+    let (st, _, resp) = enviar(&app, post_json_token("/nfe/entrega/comprovar", &comprovar)).await;
+    let v = json_do_corpo(&resp);
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(
+        (
+            v["status"].as_str(),
+            v["tipo"].as_str(),
+            v["sequencia"].as_u64()
+        ),
+        (Some("registrado"), Some("110130"), Some(1))
+    );
+    assert!(!v.to_string().contains(&imagem()), "a imagem voltou: {v}");
+
+    // sem rede: o segundo comprovante, a NF-e com a entrega valendo (826), a imagem ruim, um ponto pela metade e o
+    // insucesso "outro" sem justificativa
+    let restantes = falso.restantes();
+    let mut errados = vec![
+        ("/nfe/entrega/comprovar", comprovar.clone()),
+        (
+            "/nfe/cancelar",
+            json!({"chave": chave, "justificativa": "Cancelamento por erro de digitacao"}),
+        ),
+        (
+            "/nfe/entrega/insucesso",
+            json!({"chave": chave, "imagem_base64": imagem(), "motivo": "outro", "tentativa_em": "2026-10-03T08:30:00-03:00"}),
+        ),
+    ];
+    let mut ruim = comprovar.clone();
+    ruim["imagem_base64"] = json!("nao e base64!");
+    errados.push(("/nfe/entrega/comprovar", ruim));
+    let mut vazia = comprovar.clone();
+    vazia["imagem_base64"] = json!("");
+    errados.push(("/nfe/entrega/comprovar", vazia));
+    let mut metade = comprovar.clone();
+    metade.as_object_mut().unwrap().remove("longitude");
+    errados.push(("/nfe/entrega/comprovar", metade));
+    let mut data = comprovar.clone();
+    data["entregue_em"] = json!("03/10/2026");
+    errados.push(("/nfe/entrega/comprovar", data));
+    for (rota, corpo) in errados {
+        let (st, _, resp) = enviar(&app, post_json_token(rota, &corpo)).await;
+        assert!(
+            st.is_client_error(),
+            "{rota} {st}: {}",
+            String::from_utf8_lossy(&resp)
+        );
+    }
+    assert_eq!(falso.restantes(), restantes, "algum erro foi a SEFAZ");
+
+    let corpo = json!({"chave": chave, "tipo": "comprovante"});
+    let (st, _, resp) = enviar(&app, post_json_token("/nfe/entrega/cancelar", &corpo)).await;
+    let v = json_do_corpo(&resp);
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["tipo"], "110131");
+
+    let corpo = json!({"chave": chave, "imagem_base64": imagem(), "motivo": "recusa", "tentativa": 2, "tentativa_em": "2026-10-03T08:30:00-03:00"});
+    let (st, _, resp) = enviar(&app, post_json_token("/nfe/entrega/insucesso", &corpo)).await;
+    let v = json_do_corpo(&resp);
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(v["tipo"], "110192");
+    let r = notas.registro(&chave).unwrap();
+    let tipos: Vec<_> = r.eventos.iter().map(|e| e.tipo.as_str()).collect();
+    for t in ["110130", "110131", "110192"] {
+        assert!(tipos.contains(&t), "{t} fora da pasta: {tipos:?}");
+    }
+    assert_eq!(falso.restantes(), 0);
+}
+
 #[tokio::test]
 async fn sem_permitir_emissao_as_rotas_de_efeito_fiscal_nem_existem() {
     let p = Pasta::nova();
@@ -485,6 +580,9 @@ async fn sem_permitir_emissao_as_rotas_de_efeito_fiscal_nem_existem() {
         ("POST", "/nfe/epec"),
         ("POST", "/nfe/cancelar"),
         ("POST", "/nfe/corrigir"),
+        ("POST", "/nfe/entrega/comprovar"),
+        ("POST", "/nfe/entrega/insucesso"),
+        ("POST", "/nfe/entrega/cancelar"),
         ("POST", "/nfe/inutilizar"),
         ("GET", "/nfe/status"),
         ("GET", "/nfe/pendentes"),
@@ -508,6 +606,9 @@ async fn sem_o_bearer_ou_com_bearer_errado_e_401_e_nada_e_enviado() {
         ("POST", "/nfe/epec"),
         ("POST", "/nfe/cancelar"),
         ("POST", "/nfe/corrigir"),
+        ("POST", "/nfe/entrega/comprovar"),
+        ("POST", "/nfe/entrega/insucesso"),
+        ("POST", "/nfe/entrega/cancelar"),
         ("POST", "/nfe/inutilizar"),
         ("GET", "/nfe/status"),
         ("GET", "/nfe/pendentes"),

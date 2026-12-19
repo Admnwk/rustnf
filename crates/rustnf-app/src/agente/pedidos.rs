@@ -5,10 +5,12 @@
 //! Os argumentos de cada acao do agente, como o pedido os escreve (HTTP, MCP e o que fica guardado no pedido
 //! aguardando). Sao so' formato: quem executa e' o [`Motor`](super::Motor).
 
-use rustnf::nfe::sefaz::evento::TipoManifestacao;
+use chrono::{DateTime, FixedOffset};
+use rustnf::nfe::sefaz::evento::{MotivoInsucesso, Posicao, TipoEntrega, TipoManifestacao};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::Acao;
 use crate::erro::Erro;
 use crate::nfce::Modo;
 
@@ -100,6 +102,226 @@ pub struct PedidoManifestar {
     /// De 15 a 255 caracteres: obrigatoria na operacao nao realizada, opcional no desconhecimento, proibida nas outras.
     #[serde(default)]
     pub justificativa: Option<String>,
+}
+
+/// O motivo do insucesso na entrega, como o pedido o escreve.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MotivoPedido {
+    /// 1.
+    RecebedorNaoEncontrado,
+    /// 2.
+    Recusa,
+    /// 3.
+    EnderecoInexistente,
+    /// 4 (exige a justificativa).
+    Outro,
+}
+
+impl From<MotivoPedido> for MotivoInsucesso {
+    fn from(m: MotivoPedido) -> Self {
+        match m {
+            MotivoPedido::RecebedorNaoEncontrado => Self::RecebedorNaoEncontrado,
+            MotivoPedido::Recusa => Self::RecusaDoRecebedor,
+            MotivoPedido::EnderecoInexistente => Self::EnderecoInexistente,
+            MotivoPedido::Outro => Self::Outro,
+        }
+    }
+}
+
+/// Qual evento de entrega se cancela, como o pedido o escreve.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TipoEntregaPedido {
+    /// O comprovante (cancelamento 110131).
+    Comprovante,
+    /// O insucesso (cancelamento 110193).
+    Insucesso,
+}
+
+impl From<TipoEntregaPedido> for TipoEntrega {
+    fn from(t: TipoEntregaPedido) -> Self {
+        match t {
+            TipoEntregaPedido::Comprovante => Self::Comprovante,
+            TipoEntregaPedido::Insucesso => Self::Insucesso,
+        }
+    }
+}
+
+/// `comprovar_entrega_nfe`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PedidoComprovarEntrega {
+    /// Chave de acesso (44 posicoes).
+    pub chave: String,
+    /// A imagem capturada na entrega (assinatura, foto), em base64: so' o hash dela vai a SEFAZ.
+    pub imagem_base64: String,
+    /// Documento de identificacao de quem recebeu (2 a 20 caracteres).
+    pub documento: String,
+    /// Nome de quem recebeu (2 a 60 caracteres).
+    pub nome: String,
+    /// Quando a entrega terminou (`AAAA-MM-DDThh:mm:ss-03:00`). Obrigatoria: o pedido pode esperar a confirmacao de
+    /// uma pessoa, e "agora" seria a hora da confirmacao, nao a da entrega.
+    pub entregue_em: String,
+    /// Latitude do ponto (com a longitude).
+    #[serde(default)]
+    pub latitude: Option<f64>,
+    /// Longitude do ponto (com a latitude).
+    #[serde(default)]
+    pub longitude: Option<f64>,
+    /// Sequencia: so' para a nota que nao esta na pasta.
+    #[serde(default)]
+    pub sequencia: Option<u32>,
+}
+
+/// `registrar_insucesso_nfe`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PedidoInsucessoEntrega {
+    /// Chave de acesso (44 posicoes).
+    pub chave: String,
+    /// A imagem capturada na tentativa (foto da fachada, por exemplo), em base64: so' o hash dela vai a SEFAZ.
+    pub imagem_base64: String,
+    /// Por que a entrega nao aconteceu.
+    pub motivo: MotivoPedido,
+    /// Justificativa (25 a 250 caracteres): so' e sempre no motivo `outro`.
+    #[serde(default)]
+    pub justificativa: Option<String>,
+    /// Numero da tentativa (1 a 999).
+    #[serde(default)]
+    pub tentativa: Option<u32>,
+    /// Quando a tentativa terminou (`AAAA-MM-DDThh:mm:ss-03:00`). Obrigatoria, pelo mesmo motivo da `entregue_em`.
+    pub tentativa_em: String,
+    /// Latitude do ponto (com a longitude).
+    #[serde(default)]
+    pub latitude: Option<f64>,
+    /// Longitude do ponto (com a latitude).
+    #[serde(default)]
+    pub longitude: Option<f64>,
+    /// Sequencia: so' para a nota que nao esta na pasta.
+    #[serde(default)]
+    pub sequencia: Option<u32>,
+}
+
+/// `cancelar_entrega_nfe`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PedidoCancelarEntrega {
+    /// Chave de acesso (44 posicoes).
+    pub chave: String,
+    /// Qual evento se cancela.
+    pub tipo: TipoEntregaPedido,
+    /// Protocolo do REGISTRO do evento: so' para a nota que nao esta na pasta.
+    #[serde(default)]
+    pub protocolo: Option<String>,
+    /// Sequencia do evento: so' para a nota que nao esta na pasta.
+    #[serde(default)]
+    pub sequencia: Option<u32>,
+}
+
+/// Um dos eventos de entrega da NF-e.
+#[derive(Debug)]
+pub enum PedidoEntrega {
+    /// Comprovante de Entrega (110130).
+    Comprovar(PedidoComprovarEntrega),
+    /// Insucesso na Entrega (110192).
+    Insucesso(PedidoInsucessoEntrega),
+    /// Cancelamento do comprovante (110131) ou do insucesso (110193).
+    Cancelar(PedidoCancelarEntrega),
+}
+
+/// A imagem do pedido, decodificada. Vazia ou fora do base64: recusa (o hash de nada nao prova entrega).
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] com o motivo.
+pub fn imagem_do_pedido(base64: &str) -> Result<Vec<u8>, Erro> {
+    use base64::Engine;
+    let b = base64::engine::general_purpose::STANDARD
+        .decode(base64.trim())
+        .map_err(|_| Erro::Entrada("imagem_base64: nao e' base64 valido".into()))?;
+    if b.is_empty() {
+        return Err(Erro::Entrada("imagem_base64: a imagem esta vazia".into()));
+    }
+    Ok(b)
+}
+
+/// A data e hora do pedido.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] se nao e' `AAAA-MM-DDThh:mm:ss` com o fuso.
+pub fn data_hora_do_pedido(v: &str, campo: &str) -> Result<DateTime<FixedOffset>, Erro> {
+    DateTime::parse_from_rfc3339(v.trim()).map_err(|_| {
+        Erro::Entrada(format!(
+            "{campo}: '{v}' nao e' data e hora AAAA-MM-DDThh:mm:ss com o fuso (-03:00)"
+        ))
+    })
+}
+
+/// O ponto do pedido: as duas coordenadas juntas, ou nenhuma.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] se veio so' uma, ou fora da faixa (latitude de -90 a 90, longitude de -180 a 180).
+pub fn posicao_do_pedido(
+    latitude: Option<f64>,
+    longitude: Option<f64>,
+) -> Result<Option<Posicao>, Erro> {
+    let fora = |v: f64, limite: f64, campo: &str| {
+        (!(-limite..=limite).contains(&v)).then(|| {
+            Erro::Entrada(format!(
+                "{campo}: {v} fora da faixa de -{limite} a {limite} graus"
+            ))
+        })
+    };
+    match (latitude, longitude) {
+        (Some(latitude), Some(longitude)) => {
+            if let Some(e) =
+                fora(latitude, 90.0, "latitude").or_else(|| fora(longitude, 180.0, "longitude"))
+            {
+                return Err(e);
+            }
+            Ok(Some(Posicao {
+                latitude,
+                longitude,
+            }))
+        }
+        (None, None) => Ok(None),
+        _ => Err(Erro::Entrada(
+            "latitude e longitude vao juntas: informe as duas ou nenhuma".into(),
+        )),
+    }
+}
+
+impl PedidoEntrega {
+    /// O pedido da acao `acao` (uma das tres de entrega).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Entrada`] se os argumentos nao servem: campo que falta ou sobra, imagem que nao decodifica, data fora do
+    /// formato ou so' uma coordenada. Nada disso precisa de rede: o pedido aguardando so' guarda o que vai executar.
+    pub fn de(acao: Acao, args: Value) -> Result<Self, Erro> {
+        let p = match acao {
+            Acao::ComprovarEntregaNfe => {
+                let p: PedidoComprovarEntrega = serde_json::from_value(args)?;
+                imagem_do_pedido(&p.imagem_base64)?;
+                data_hora_do_pedido(&p.entregue_em, "entregue_em")?;
+                posicao_do_pedido(p.latitude, p.longitude)?;
+                Self::Comprovar(p)
+            }
+            Acao::InsucessoEntregaNfe => {
+                let p: PedidoInsucessoEntrega = serde_json::from_value(args)?;
+                imagem_do_pedido(&p.imagem_base64)?;
+                data_hora_do_pedido(&p.tentativa_em, "tentativa_em")?;
+                posicao_do_pedido(p.latitude, p.longitude)?;
+                Self::Insucesso(p)
+            }
+            Acao::CancelarEntregaNfe => Self::Cancelar(serde_json::from_value(args)?),
+            _ => return Err(Erro::Interno),
+        };
+        Ok(p)
+    }
 }
 
 /// Tira do pedido `offline` e `offline_se_necessario` (que nao sao campos da nota) e diz o modo de emitir.

@@ -120,7 +120,10 @@ impl MotorDaJanela {
             | Acao::InutilizarNfe
             | Acao::RetomarNfe
             | Acao::ManifestarRecebida
-            | Acao::BaixarComCiencia => {
+            | Acao::BaixarComCiencia
+            | Acao::ComprovarEntregaNfe
+            | Acao::InsucessoEntregaNfe
+            | Acao::CancelarEntregaNfe => {
                 m.nfe = Some(montar_doc(
                     Documento::Nfe,
                     &servicos.fabrica_nfe(),
@@ -244,6 +247,10 @@ impl Motor for MotorDaJanela {
 
     async fn baixar_recebida(&self, p: &PedidoBaixar) -> Result<Saida, Erro> {
         documentos::baixar_recebida(&self.nfe()?.contexto(), p).await
+    }
+
+    async fn entrega_nfe(&self, p: &agente::PedidoEntrega) -> Result<Saida, Erro> {
+        documentos::entrega_nfe(&self.nfe()?.contexto(), p).await
     }
 
     async fn emitir_nfce(&self, pedido: Value, estrito: bool, modo: Modo) -> Result<Saida, Erro> {

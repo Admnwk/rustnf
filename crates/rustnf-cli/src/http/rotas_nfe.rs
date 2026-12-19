@@ -195,6 +195,37 @@ pub(super) async fn corrigir(
     ))
 }
 
+async fn entrega(estado: &Estado, cabecalhos: &HeaderMap, corpo: Body, acao: Acao) -> Resposta {
+    exigir_token(estado, cabecalhos)?;
+    let ctx = estado.contexto(cabecalhos);
+    let args: Value = corpo_json(estado, cabecalhos, corpo).await?;
+    Ok(do_efeito(&estado.efeito(&ctx, acao, args).await?))
+}
+
+pub(super) async fn entrega_comprovar(
+    State(estado): State<Arc<Estado>>,
+    cabecalhos: HeaderMap,
+    corpo: Body,
+) -> Resposta {
+    entrega(&estado, &cabecalhos, corpo, Acao::ComprovarEntregaNfe).await
+}
+
+pub(super) async fn entrega_insucesso(
+    State(estado): State<Arc<Estado>>,
+    cabecalhos: HeaderMap,
+    corpo: Body,
+) -> Resposta {
+    entrega(&estado, &cabecalhos, corpo, Acao::InsucessoEntregaNfe).await
+}
+
+pub(super) async fn entrega_cancelar(
+    State(estado): State<Arc<Estado>>,
+    cabecalhos: HeaderMap,
+    corpo: Body,
+) -> Resposta {
+    entrega(&estado, &cabecalhos, corpo, Acao::CancelarEntregaNfe).await
+}
+
 pub(super) async fn inutilizar(
     State(estado): State<Arc<Estado>>,
     cabecalhos: HeaderMap,

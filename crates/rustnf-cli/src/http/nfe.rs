@@ -18,7 +18,9 @@ use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
 use serde_json::{json, Value};
 
-pub use rustnf_app::agente::{PedidoCancelar, PedidoCorrigir, PedidoInutilizar, Saida};
+pub use rustnf_app::agente::{
+    PedidoCancelar, PedidoCorrigir, PedidoEntrega, PedidoInutilizar, Saida,
+};
 
 use crate::erro::Erro;
 
@@ -242,6 +244,15 @@ impl ServidorNfe {
     /// Os de [`nfe::corrigir`].
     pub async fn corrigir(&self, p: &PedidoCorrigir) -> Result<Saida, Erro> {
         documentos::corrigir_nfe(&self.contexto()?, p).await
+    }
+
+    /// Um evento de entrega (comprovante, insucesso ou o cancelamento de um deles).
+    ///
+    /// # Errors
+    ///
+    /// Os de [`documentos::entrega_nfe`].
+    pub async fn entrega(&self, p: &PedidoEntrega) -> Result<Saida, Erro> {
+        documentos::entrega_nfe(&self.contexto()?, p).await
     }
 
     /// Inutiliza uma faixa de numeros.

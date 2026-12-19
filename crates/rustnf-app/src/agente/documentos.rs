@@ -10,7 +10,8 @@ use rustnf::nfe::sefaz::Transporte;
 use serde_json::{json, Value};
 
 use super::pedidos::{
-    PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar,
+    data_hora_do_pedido, imagem_do_pedido, posicao_do_pedido, PedidoBaixar, PedidoCancelar,
+    PedidoCorrigir, PedidoEntrega, PedidoInutilizar, PedidoManifestar,
 };
 use super::Saida;
 use crate::erro::Erro;
@@ -97,6 +98,58 @@ pub async fn corrigir_nfe<T: Transporte>(
     p: &PedidoCorrigir,
 ) -> Result<Saida, Erro> {
     let r = nfe::corrigir(ctx, &p.chave, &p.texto, p.sequencia).await?;
+    Ok(Saida {
+        corpo: r.para_json(),
+        erro: r.erro(),
+    })
+}
+
+/// Um evento de entrega (110130, 110192, ou o cancelamento de um deles): a imagem vira o hash que vai a SEFAZ e
+/// nao fica guardada aqui; a sequencia e o protocolo saem da pasta.
+///
+/// # Errors
+///
+/// Os de [`nfe::comprovar_entrega`], [`nfe::registrar_insucesso`] e [`nfe::cancelar_entrega`]; [`Erro::Entrada`] se a
+/// imagem, a data ou o ponto nao servem.
+pub async fn entrega_nfe<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    p: &PedidoEntrega,
+) -> Result<Saida, Erro> {
+    let r = match p {
+        PedidoEntrega::Comprovar(p) => {
+            let imagem = imagem_do_pedido(&p.imagem_base64)?;
+            let d = nfe::DadosComprovante {
+                entregue_em: data_hora_do_pedido(&p.entregue_em, "entregue_em")?,
+                documento_recebedor: &p.documento,
+                nome_recebedor: &p.nome,
+                imagem: &imagem,
+                posicao: posicao_do_pedido(p.latitude, p.longitude)?,
+            };
+            nfe::comprovar_entrega(ctx, &p.chave, &d, p.sequencia).await?
+        }
+        PedidoEntrega::Insucesso(p) => {
+            let imagem = imagem_do_pedido(&p.imagem_base64)?;
+            let d = nfe::DadosInsucesso {
+                tentativa_em: data_hora_do_pedido(&p.tentativa_em, "tentativa_em")?,
+                tentativa: p.tentativa,
+                motivo: p.motivo.into(),
+                justificativa: p.justificativa.as_deref(),
+                imagem: &imagem,
+                posicao: posicao_do_pedido(p.latitude, p.longitude)?,
+            };
+            nfe::registrar_insucesso(ctx, &p.chave, &d, p.sequencia).await?
+        }
+        PedidoEntrega::Cancelar(p) => {
+            nfe::cancelar_entrega(
+                ctx,
+                &p.chave,
+                p.tipo.into(),
+                p.protocolo.as_deref(),
+                p.sequencia,
+            )
+            .await?
+        }
+    };
     Ok(Saida {
         corpo: r.para_json(),
         erro: r.erro(),

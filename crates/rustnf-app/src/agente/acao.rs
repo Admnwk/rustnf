@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::pedidos::{
-    PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar,
+    PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoEntrega, PedidoInutilizar, PedidoManifestar,
 };
 use crate::erro::Erro;
 use crate::nucleo::{PedidoCancelamento, PedidoEvento};
@@ -46,11 +46,17 @@ pub enum Acao {
     /// `baixar_recebida` com `ciencia: true`: registra a ciencia da operacao (evento fiscal 210210) e baixa. Sem a
     /// ciencia o baixar e' so' leitura e nao passa por aqui; por isso esta acao nao e' uma ferramenta propria.
     BaixarComCiencia,
+    /// `comprovar_entrega_nfe`: Comprovante de Entrega (110130).
+    ComprovarEntregaNfe,
+    /// `registrar_insucesso_nfe`: Insucesso na Entrega (110192).
+    InsucessoEntregaNfe,
+    /// `cancelar_entrega_nfe`: cancelamento do comprovante (110131) ou do insucesso (110193).
+    CancelarEntregaNfe,
 }
 
 impl Acao {
     /// Todas.
-    pub const TODAS: [Self; 14] = [
+    pub const TODAS: [Self; 17] = [
         Self::EmitirNfse,
         Self::CancelarNfse,
         Self::RegistrarEvento,
@@ -65,6 +71,9 @@ impl Acao {
         Self::CancelarNfce,
         Self::RetomarNfce,
         Self::BaixarComCiencia,
+        Self::ComprovarEntregaNfe,
+        Self::InsucessoEntregaNfe,
+        Self::CancelarEntregaNfe,
     ];
 
     /// O nome (o da ferramenta MCP).
@@ -85,6 +94,9 @@ impl Acao {
             Self::CancelarNfce => "cancelar_nfce",
             Self::RetomarNfce => "retomar_pendentes_nfce",
             Self::BaixarComCiencia => "baixar_recebida_com_ciencia",
+            Self::ComprovarEntregaNfe => "comprovar_entrega_nfe",
+            Self::InsucessoEntregaNfe => "registrar_insucesso_nfe",
+            Self::CancelarEntregaNfe => "cancelar_entrega_nfe",
         }
     }
 
@@ -143,6 +155,9 @@ impl Acao {
                 }
             }
             Self::RetomarNfe | Self::RetomarNfce => Ok(()),
+            Self::ComprovarEntregaNfe | Self::InsucessoEntregaNfe | Self::CancelarEntregaNfe => {
+                PedidoEntrega::de(self, args.clone()).map(|_| ())
+            }
         }
     }
 }
@@ -180,5 +195,56 @@ mod testes {
         assert!(Acao::EmitirNfe.validar(&json!({"pedido": 3})).is_err());
         assert!(Acao::EmitirNfse.validar(&json!([1])).is_err());
         assert!(Acao::RetomarNfe.validar(&json!({})).is_ok());
+    }
+
+    #[test]
+    fn entrega_recusa_imagem_data_e_ponto_que_nao_servem_antes_de_guardar() {
+        let bom = json!({"chave": "1", "imagem_base64": "aW1hZ2Vt", "documento": "123", "nome": "Maria",
+            "entregue_em": "2026-10-03T08:30:00-03:00"});
+        assert!(Acao::ComprovarEntregaNfe.validar(&bom).is_ok());
+        let com = |campo: &str, v: Value| {
+            let mut a = bom.clone();
+            a[campo] = v;
+            Acao::ComprovarEntregaNfe.validar(&a)
+        };
+        assert!(com("imagem_base64", json!("nao e base64!")).is_err());
+        assert!(com("imagem_base64", json!("")).is_err());
+        assert!(com("entregue_em", json!("2026-10-03 08:30")).is_err());
+        // sem a data: o pedido pode esperar a confirmacao, e "agora" seria a hora dela
+        let mut sem_data = bom.clone();
+        sem_data.as_object_mut().unwrap().remove("entregue_em");
+        assert!(Acao::ComprovarEntregaNfe.validar(&sem_data).is_err());
+        assert!(com("latitude", json!(-23.5)).is_err(), "sem a longitude");
+        let ponto = |lat: f64, lon: f64| {
+            let mut a = bom.clone();
+            a["latitude"] = json!(lat);
+            a["longitude"] = json!(lon);
+            Acao::ComprovarEntregaNfe.validar(&a)
+        };
+        assert!(ponto(-23.5, -46.6).is_ok());
+        assert!(ponto(90.0, 180.0).is_ok());
+        assert!(ponto(-90.0, -180.0).is_ok());
+        for (lat, lon) in [(91.0, 0.0), (-91.0, 0.0), (0.0, 181.0), (0.0, -181.0)] {
+            assert!(ponto(lat, lon).is_err(), "{lat} {lon}");
+        }
+        let insucesso = |motivo: &str| {
+            json!({"chave": "1", "imagem_base64": "aW1hZ2Vt", "motivo": motivo,
+                "tentativa_em": "2026-10-03T08:30:00-03:00"})
+        };
+        assert!(Acao::InsucessoEntregaNfe
+            .validar(&insucesso("recusa"))
+            .is_ok());
+        assert!(Acao::InsucessoEntregaNfe
+            .validar(&insucesso("chuva"))
+            .is_err());
+        let mut sem_data = insucesso("recusa");
+        sem_data.as_object_mut().unwrap().remove("tentativa_em");
+        assert!(Acao::InsucessoEntregaNfe.validar(&sem_data).is_err());
+        assert!(Acao::CancelarEntregaNfe
+            .validar(&json!({"chave": "1", "tipo": "insucesso"}))
+            .is_ok());
+        assert!(Acao::CancelarEntregaNfe
+            .validar(&json!({"chave": "1", "tipo": "outro"}))
+            .is_err());
     }
 }

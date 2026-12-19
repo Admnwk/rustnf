@@ -137,6 +137,9 @@ impl Motor for Falso {
     async fn baixar_recebida(&self, _: &PedidoBaixar) -> Result<Saida, Erro> {
         Err(Erro::Interno)
     }
+    async fn entrega_nfe(&self, _: &super::PedidoEntrega) -> Result<Saida, Erro> {
+        Err(Erro::Interno)
+    }
     async fn emitir_nfce(&self, _: Value, _: bool, _: Modo) -> Result<Saida, Erro> {
         Err(Erro::Interno)
     }

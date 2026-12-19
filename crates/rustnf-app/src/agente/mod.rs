@@ -31,7 +31,9 @@ pub use decisao::{
 };
 pub use motor::{executar, Motor, Saida};
 pub use pedidos::{
-    separar_modo, PedidoBaixar, PedidoCancelar, PedidoCorrigir, PedidoInutilizar, PedidoManifestar,
+    data_hora_do_pedido, imagem_do_pedido, posicao_do_pedido, separar_modo, MotivoPedido,
+    PedidoBaixar, PedidoCancelar, PedidoCancelarEntrega, PedidoComprovarEntrega, PedidoCorrigir,
+    PedidoEntrega, PedidoInsucessoEntrega, PedidoInutilizar, PedidoManifestar, TipoEntregaPedido,
     TipoPedido,
 };
 pub use previa::{Documento, Fontes, Previa};
