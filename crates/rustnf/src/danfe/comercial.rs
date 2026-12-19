@@ -12,12 +12,13 @@
 //! valor comercial e' o fiscal vezes `(S + E) / S`: o tributo do item se reparte na proporcao em que cada parcela
 //! compoe a base dele. O valor total do item e' a quantidade vezes o unitario impresso (item 4.9), com o unitario nas
 //! casas do `vUnCom` ou em mais (ate 4) quando so' assim o produto da' o `vProd` com o tributo; os totais sao as somas
-//! dos itens (item 4.11) e o total da nota, o `vNFTot`. Sobram so' os centavos do arredondamento de frete, seguro,
-//! desconto e outras despesas de cada item ("diferencas intermediarias"; o valor final e' o `vNFTot`).
+//! dos itens (item 4.11) e o total da nota, o `vNFTot`. Os centavos que o arredondamento deixa vao para a maior parcela
+//! de frete, seguro, outras despesas ou desconto da nota, de modo que o quadro feche no que a nota cobra pelos itens.
 //!
 //! So' deriva quando a nota fecha: `vNFTot` informado, diferente do `vNF`, e a soma dos `E` igual a `vNFTot - vNF`
 //! (W60-10: `vNFTot` = soma dos `vItem`). Em 2026 os tributos nao somam (VB01-10, excecao 1) e `vNFTot` = `vNF`: nada
-//! muda. Nota que nao fecha, item fora do total (`indTot` 0) ou item com tributo e sem valor positivo: valores do XML.
+//! muda. Nota que nao fecha, item fora do total (`indTot` 0), item com tributo e sem valor positivo ou centavo de
+//! arredondamento sem parcela que o receba: valores do XML.
 
 use super::formato::casas_unitario;
 use crate::nfe::modelo::{Item, Nfe};
@@ -139,7 +140,15 @@ pub(super) fn derivar(nfe: &Nfe) -> Option<Comercial> {
         desconto: Decimal::ZERO,
         outros: Decimal::ZERO,
     };
+    // o que a nota cobra pelos itens: a soma dos S com os tributos por fora
+    let mut alvo = por_fora;
     for (it, e) in nfe.itens.iter().zip(es) {
+        alvo = alvo
+            .mais(z(it.valor_produto))
+            .menos(z(it.desconto))
+            .mais(z(it.frete))
+            .mais(z(it.seguro))
+            .mais(z(it.outros));
         let (ic, [frete, seguro, desconto, outros]) = item(it, e)?;
         c.produtos = c.produtos.mais(ic.total);
         c.frete = c.frete.mais(frete);
@@ -147,6 +156,44 @@ pub(super) fn derivar(nfe: &Nfe) -> Option<Comercial> {
         c.desconto = c.desconto.mais(desconto);
         c.outros = c.outros.mais(outros);
         c.itens.push(ic);
+    }
+    fechar(c, alvo)
+}
+
+/// Os centavos que o arredondamento de cada parcela deixou entre o que se imprime e o que a nota cobra pelos itens
+/// vao para a maior das parcelas nao zeradas da nota (frete, seguro, outras despesas ou desconto): no DANFE elas so'
+/// aparecem como total, entao isso so' reparte o arredondamento. Sem parcela que os receba (o valor do item nao fecha
+/// com o unitario impresso e a nota nao tem acrescimo nem desconto), valores do XML.
+fn fechar(mut c: Comercial, alvo: Decimal) -> Option<Comercial> {
+    let impresso = c
+        .produtos
+        .mais(c.frete)
+        .mais(c.seguro)
+        .mais(c.outros)
+        .menos(c.desconto);
+    let sobra = alvo.menos(impresso);
+    if sobra == Decimal::ZERO {
+        return Some(c);
+    }
+    let maior = [c.frete, c.seguro, c.outros, c.desconto]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, v)| *v != Decimal::ZERO)
+        .reduce(|a, b| if a.1.menos(b.1).negativo() { b } else { a })?
+        .0;
+    let parcela = match maior {
+        0 => &mut c.frete,
+        1 => &mut c.seguro,
+        2 => &mut c.outros,
+        _ => &mut c.desconto,
+    };
+    *parcela = if maior == 3 {
+        parcela.menos(sobra)
+    } else {
+        parcela.mais(sobra)
+    };
+    if parcela.negativo() {
+        return None;
     }
     Some(c)
 }
