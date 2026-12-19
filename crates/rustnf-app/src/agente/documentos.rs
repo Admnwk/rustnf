@@ -115,12 +115,11 @@ pub async fn entrega_nfe<T: Transporte>(
     ctx: &Contexto<'_, T>,
     p: &PedidoEntrega,
 ) -> Result<Saida, Erro> {
-    let agora = ctx.agora.fixed_offset();
     let r = match p {
         PedidoEntrega::Comprovar(p) => {
             let imagem = imagem_do_pedido(&p.imagem_base64)?;
             let d = nfe::DadosComprovante {
-                entregue_em: data_hora_do_pedido(p.entregue_em.as_deref(), "entregue_em", agora)?,
+                entregue_em: data_hora_do_pedido(&p.entregue_em, "entregue_em")?,
                 documento_recebedor: &p.documento,
                 nome_recebedor: &p.nome,
                 imagem: &imagem,
@@ -131,11 +130,7 @@ pub async fn entrega_nfe<T: Transporte>(
         PedidoEntrega::Insucesso(p) => {
             let imagem = imagem_do_pedido(&p.imagem_base64)?;
             let d = nfe::DadosInsucesso {
-                tentativa_em: data_hora_do_pedido(
-                    p.tentativa_em.as_deref(),
-                    "tentativa_em",
-                    agora,
-                )?,
+                tentativa_em: data_hora_do_pedido(&p.tentativa_em, "tentativa_em")?,
                 tentativa: p.tentativa,
                 motivo: p.motivo.into(),
                 justificativa: p.justificativa.as_deref(),

@@ -1448,8 +1448,8 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `GET /nfe/{chave}` | | JSON da consulta; atualiza a pasta (só com emissão) | `consultar` |
 | `POST /nfe/cancelar` | `{"chave","justificativa","protocolo"?}` | JSON do evento (só com emissão) | `cancelar` |
 | `POST /nfe/corrigir` | `{"chave","texto","sequencia"?}` | JSON do evento (só com emissão) | `corrigir` |
-| `POST /nfe/entrega/comprovar` | `{"chave","imagem_base64","documento","nome","entregue_em"?,"latitude"?,"longitude"?,"sequencia"?}` | JSON do evento 110130 (só com emissão); só o hash da imagem vai à SEFAZ | `nfe entrega comprovar` |
-| `POST /nfe/entrega/insucesso` | `{"chave","imagem_base64","motivo","justificativa"?,"tentativa"?,"tentativa_em"?,"latitude"?,"longitude"?,"sequencia"?}` | JSON do evento 110192 (só com emissão); `motivo`: `recebedor_nao_encontrado`, `recusa`, `endereco_inexistente` ou `outro` (com justificativa) | `nfe entrega insucesso` |
+| `POST /nfe/entrega/comprovar` | `{"chave","imagem_base64","documento","nome","entregue_em","latitude"?,"longitude"?,"sequencia"?}` | JSON do evento 110130 (só com emissão); só o hash da imagem vai à SEFAZ | `nfe entrega comprovar` |
+| `POST /nfe/entrega/insucesso` | `{"chave","imagem_base64","motivo","justificativa"?,"tentativa"?,"tentativa_em","latitude"?,"longitude"?,"sequencia"?}` | JSON do evento 110192 (só com emissão); `motivo`: `recebedor_nao_encontrado`, `recusa`, `endereco_inexistente` ou `outro` (com justificativa) | `nfe entrega insucesso` |
 | `POST /nfe/entrega/cancelar` | `{"chave","tipo","protocolo"?,"sequencia"?}` | JSON do evento 110131 ou 110193 (só com emissão); `tipo`: `comprovante` ou `insucesso` | `nfe entrega cancelar` |
 | `POST /nfe/inutilizar` | `{"serie"?,"inicio","fim","justificativa"}` | JSON da inutilização (só com emissão) | `inutilizar` |
 | `GET /nfe/status` | (`?svc=true` pergunta a SVC) | estado do serviço (só com emissão) | `status` |

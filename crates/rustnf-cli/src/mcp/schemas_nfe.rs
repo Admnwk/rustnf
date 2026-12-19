@@ -196,12 +196,12 @@ pub fn comprovante_entrega() -> Value {
             "imagem_base64": texto("A imagem capturada na entrega (assinatura de quem recebeu, foto), em base64. So' o hash dela vai a SEFAZ: GUARDE a imagem."),
             "documento": texto("Documento de identificacao de quem recebeu (2 a 20 caracteres)."),
             "nome": texto("Nome de quem recebeu (2 a 60 caracteres)."),
-            "entregue_em": texto("Quando a entrega terminou, AAAA-MM-DDThh:mm:ss com o fuso (-03:00); sem ele, agora."),
+            "entregue_em": texto("Quando a entrega terminou, AAAA-MM-DDThh:mm:ss com o fuso (-03:00). Obrigatorio: o pedido pode esperar a confirmacao de uma pessoa."),
             "latitude": lat,
             "longitude": lon,
             "sequencia": sequencia_fora_da_pasta()
         },
-        "required": ["chave", "imagem_base64", "documento", "nome"],
+        "required": ["chave", "imagem_base64", "documento", "nome", "entregue_em"],
         "additionalProperties": false
     })
 }
@@ -218,12 +218,12 @@ pub fn insucesso_entrega() -> Value {
             "motivo": {"type": "string", "enum": ["recebedor_nao_encontrado", "recusa", "endereco_inexistente", "outro"], "description": "Por que a entrega nao aconteceu; `outro` exige a justificativa."},
             "justificativa": texto("Justificativa, de 25 a 250 caracteres: so' e sempre com o motivo `outro`."),
             "tentativa": {"type": "integer", "minimum": 1, "maximum": 999, "description": "Numero da tentativa que nao deu certo."},
-            "tentativa_em": texto("Quando a tentativa terminou, AAAA-MM-DDThh:mm:ss com o fuso (-03:00); sem ele, agora."),
+            "tentativa_em": texto("Quando a tentativa terminou, AAAA-MM-DDThh:mm:ss com o fuso (-03:00). Obrigatorio: o pedido pode esperar a confirmacao de uma pessoa."),
             "latitude": lat,
             "longitude": lon,
             "sequencia": sequencia_fora_da_pasta()
         },
-        "required": ["chave", "imagem_base64", "motivo"],
+        "required": ["chave", "imagem_base64", "motivo", "tentativa_em"],
         "additionalProperties": false
     })
 }

@@ -5,7 +5,7 @@
 //! Os argumentos de cada acao do agente, como o pedido os escreve (HTTP, MCP e o que fica guardado no pedido
 //! aguardando). Sao so' formato: quem executa e' o [`Motor`](super::Motor).
 
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, FixedOffset};
 use rustnf::nfe::sefaz::evento::{MotivoInsucesso, Posicao, TipoEntrega, TipoManifestacao};
 use serde::Deserialize;
 use serde_json::Value;
@@ -160,9 +160,9 @@ pub struct PedidoComprovarEntrega {
     pub documento: String,
     /// Nome de quem recebeu (2 a 60 caracteres).
     pub nome: String,
-    /// Quando a entrega terminou (`AAAA-MM-DDThh:mm:ss-03:00`); sem ela, agora.
-    #[serde(default)]
-    pub entregue_em: Option<String>,
+    /// Quando a entrega terminou (`AAAA-MM-DDThh:mm:ss-03:00`). Obrigatoria: o pedido pode esperar a confirmacao de
+    /// uma pessoa, e "agora" seria a hora da confirmacao, nao a da entrega.
+    pub entregue_em: String,
     /// Latitude do ponto (com a longitude).
     #[serde(default)]
     pub latitude: Option<f64>,
@@ -190,9 +190,8 @@ pub struct PedidoInsucessoEntrega {
     /// Numero da tentativa (1 a 999).
     #[serde(default)]
     pub tentativa: Option<u32>,
-    /// Quando a tentativa terminou (`AAAA-MM-DDThh:mm:ss-03:00`); sem ela, agora.
-    #[serde(default)]
-    pub tentativa_em: Option<String>,
+    /// Quando a tentativa terminou (`AAAA-MM-DDThh:mm:ss-03:00`). Obrigatoria, pelo mesmo motivo da `entregue_em`.
+    pub tentativa_em: String,
     /// Latitude do ponto (com a longitude).
     #[serde(default)]
     pub latitude: Option<f64>,
@@ -247,40 +246,47 @@ pub fn imagem_do_pedido(base64: &str) -> Result<Vec<u8>, Erro> {
     Ok(b)
 }
 
-/// A data e hora do pedido, ou `agora` quando nao veio.
+/// A data e hora do pedido.
 ///
 /// # Errors
 ///
 /// [`Erro::Entrada`] se nao e' `AAAA-MM-DDThh:mm:ss` com o fuso.
-pub fn data_hora_do_pedido(
-    v: Option<&str>,
-    campo: &str,
-    agora: DateTime<FixedOffset>,
-) -> Result<DateTime<FixedOffset>, Erro> {
-    match v {
-        None => Ok(agora),
-        Some(s) => DateTime::parse_from_rfc3339(s.trim()).map_err(|_| {
-            Erro::Entrada(format!(
-                "{campo}: '{s}' nao e' data e hora AAAA-MM-DDThh:mm:ss com o fuso (-03:00)"
-            ))
-        }),
-    }
+pub fn data_hora_do_pedido(v: &str, campo: &str) -> Result<DateTime<FixedOffset>, Erro> {
+    DateTime::parse_from_rfc3339(v.trim()).map_err(|_| {
+        Erro::Entrada(format!(
+            "{campo}: '{v}' nao e' data e hora AAAA-MM-DDThh:mm:ss com o fuso (-03:00)"
+        ))
+    })
 }
 
 /// O ponto do pedido: as duas coordenadas juntas, ou nenhuma.
 ///
 /// # Errors
 ///
-/// [`Erro::Entrada`] se veio so' uma.
+/// [`Erro::Entrada`] se veio so' uma, ou fora da faixa (latitude de -90 a 90, longitude de -180 a 180).
 pub fn posicao_do_pedido(
     latitude: Option<f64>,
     longitude: Option<f64>,
 ) -> Result<Option<Posicao>, Erro> {
+    let fora = |v: f64, limite: f64, campo: &str| {
+        (!(-limite..=limite).contains(&v)).then(|| {
+            Erro::Entrada(format!(
+                "{campo}: {v} fora da faixa de -{limite} a {limite} graus"
+            ))
+        })
+    };
     match (latitude, longitude) {
-        (Some(latitude), Some(longitude)) => Ok(Some(Posicao {
-            latitude,
-            longitude,
-        })),
+        (Some(latitude), Some(longitude)) => {
+            if let Some(e) =
+                fora(latitude, 90.0, "latitude").or_else(|| fora(longitude, 180.0, "longitude"))
+            {
+                return Err(e);
+            }
+            Ok(Some(Posicao {
+                latitude,
+                longitude,
+            }))
+        }
         (None, None) => Ok(None),
         _ => Err(Erro::Entrada(
             "latitude e longitude vao juntas: informe as duas ou nenhuma".into(),
@@ -296,19 +302,18 @@ impl PedidoEntrega {
     /// [`Erro::Entrada`] se os argumentos nao servem: campo que falta ou sobra, imagem que nao decodifica, data fora do
     /// formato ou so' uma coordenada. Nada disso precisa de rede: o pedido aguardando so' guarda o que vai executar.
     pub fn de(acao: Acao, args: Value) -> Result<Self, Erro> {
-        let sem_rede = DateTime::<Utc>::MIN_UTC.fixed_offset();
         let p = match acao {
             Acao::ComprovarEntregaNfe => {
                 let p: PedidoComprovarEntrega = serde_json::from_value(args)?;
                 imagem_do_pedido(&p.imagem_base64)?;
-                data_hora_do_pedido(p.entregue_em.as_deref(), "entregue_em", sem_rede)?;
+                data_hora_do_pedido(&p.entregue_em, "entregue_em")?;
                 posicao_do_pedido(p.latitude, p.longitude)?;
                 Self::Comprovar(p)
             }
             Acao::InsucessoEntregaNfe => {
                 let p: PedidoInsucessoEntrega = serde_json::from_value(args)?;
                 imagem_do_pedido(&p.imagem_base64)?;
-                data_hora_do_pedido(p.tentativa_em.as_deref(), "tentativa_em", sem_rede)?;
+                data_hora_do_pedido(&p.tentativa_em, "tentativa_em")?;
                 posicao_do_pedido(p.latitude, p.longitude)?;
                 Self::Insucesso(p)
             }

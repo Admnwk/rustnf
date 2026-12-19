@@ -199,8 +199,8 @@ mod testes {
 
     #[test]
     fn entrega_recusa_imagem_data_e_ponto_que_nao_servem_antes_de_guardar() {
-        let bom =
-            json!({"chave": "1", "imagem_base64": "aW1hZ2Vt", "documento": "123", "nome": "Maria"});
+        let bom = json!({"chave": "1", "imagem_base64": "aW1hZ2Vt", "documento": "123", "nome": "Maria",
+            "entregue_em": "2026-10-03T08:30:00-03:00"});
         assert!(Acao::ComprovarEntregaNfe.validar(&bom).is_ok());
         let com = |campo: &str, v: Value| {
             let mut a = bom.clone();
@@ -210,20 +210,36 @@ mod testes {
         assert!(com("imagem_base64", json!("nao e base64!")).is_err());
         assert!(com("imagem_base64", json!("")).is_err());
         assert!(com("entregue_em", json!("2026-10-03 08:30")).is_err());
-        assert!(com("entregue_em", json!("2026-10-03T08:30:00-03:00")).is_ok());
+        // sem a data: o pedido pode esperar a confirmacao, e "agora" seria a hora dela
+        let mut sem_data = bom.clone();
+        sem_data.as_object_mut().unwrap().remove("entregue_em");
+        assert!(Acao::ComprovarEntregaNfe.validar(&sem_data).is_err());
         assert!(com("latitude", json!(-23.5)).is_err(), "sem a longitude");
-        let mut par = bom.clone();
-        par["latitude"] = json!(-23.5);
-        par["longitude"] = json!(-46.6);
-        assert!(Acao::ComprovarEntregaNfe.validar(&par).is_ok());
-        let insucesso =
-            |motivo: &str| json!({"chave": "1", "imagem_base64": "aW1hZ2Vt", "motivo": motivo});
+        let ponto = |lat: f64, lon: f64| {
+            let mut a = bom.clone();
+            a["latitude"] = json!(lat);
+            a["longitude"] = json!(lon);
+            Acao::ComprovarEntregaNfe.validar(&a)
+        };
+        assert!(ponto(-23.5, -46.6).is_ok());
+        assert!(ponto(90.0, 180.0).is_ok());
+        assert!(ponto(-90.0, -180.0).is_ok());
+        for (lat, lon) in [(91.0, 0.0), (-91.0, 0.0), (0.0, 181.0), (0.0, -181.0)] {
+            assert!(ponto(lat, lon).is_err(), "{lat} {lon}");
+        }
+        let insucesso = |motivo: &str| {
+            json!({"chave": "1", "imagem_base64": "aW1hZ2Vt", "motivo": motivo,
+                "tentativa_em": "2026-10-03T08:30:00-03:00"})
+        };
         assert!(Acao::InsucessoEntregaNfe
             .validar(&insucesso("recusa"))
             .is_ok());
         assert!(Acao::InsucessoEntregaNfe
             .validar(&insucesso("chuva"))
             .is_err());
+        let mut sem_data = insucesso("recusa");
+        sem_data.as_object_mut().unwrap().remove("tentativa_em");
+        assert!(Acao::InsucessoEntregaNfe.validar(&sem_data).is_err());
         assert!(Acao::CancelarEntregaNfe
             .validar(&json!({"chave": "1", "tipo": "insucesso"}))
             .is_ok());
