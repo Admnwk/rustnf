@@ -86,6 +86,42 @@ impl Decimal {
         Some(Decimal { m: q, e: casas })
     }
 
+    /// `self * num / den` arredondado a `casas` casas, metade para longe do zero, sem `f64`; `None` se `den` e' zero ou a
+    /// conta estoura. So' o DANFE usa (valores comerciais da NT 2026.010 v1.10).
+    #[cfg_attr(not(feature = "danfe"), allow(dead_code))]
+    pub(crate) fn proporcional(self, num: Decimal, den: Decimal, casas: u32) -> Option<Decimal> {
+        let (a, n, d) = (self.enxuto(), num.enxuto(), den.enxuto());
+        if d.m == 0 {
+            return None;
+        }
+        let topo = a.m.checked_mul(n.m)?;
+        // valor = topo * 10^-(a.e+n.e) / (d.m * 10^-d.e); mantissa a `casas` = topo * 10^(casas+d.e-a.e-n.e) / d.m
+        let (sobe, desce) = (casas + d.e, a.e + n.e);
+        let (num_m, den_m) = if sobe >= desce {
+            (topo.checked_mul(10i128.checked_pow(sobe - desce)?)?, d.m)
+        } else {
+            (topo, d.m.checked_mul(10i128.checked_pow(desce - sobe)?)?)
+        };
+        let (q, r) = (num_m / den_m, num_m % den_m);
+        let q = if r.unsigned_abs() * 2 >= den_m.unsigned_abs() {
+            q + num_m.signum() * den_m.signum()
+        } else {
+            q
+        };
+        Some(Decimal { m: q, e: casas })
+    }
+
+    /// O mesmo valor sem os zeros a direita da fracao (a mantissa menor adia o estouro das contas).
+    #[cfg_attr(not(feature = "danfe"), allow(dead_code))]
+    fn enxuto(self) -> Decimal {
+        let mut x = self;
+        while x.e > 0 && x.m % 10 == 0 {
+            x.m /= 10;
+            x.e -= 1;
+        }
+        x
+    }
+
     /// Negativo. So' o DANFC-e usa.
     #[cfg_attr(not(feature = "danfce"), allow(dead_code))]
     pub(crate) fn negativo(self) -> bool {
@@ -190,5 +226,39 @@ mod testes {
         assert!(!v("0").negativo());
         let grande = v("999999999999999999.999999999999");
         assert!(grande.vezes(grande, 2).is_none(), "estouro");
+    }
+
+    #[test]
+    fn proporcional_arredonda_metade_para_longe_do_zero() {
+        let v = |s| Decimal::ler(s).unwrap();
+        let p = |a, n, d, c| v(a).proporcional(v(n), v(d), c).map(|x| x.to_string());
+        // 10,00 x 1.010,00 / 1.000,00 = 10,10
+        assert_eq!(
+            p("10.00", "1010.00", "1000.00", 2).as_deref(),
+            Some("10.10")
+        );
+        // 1 x 2 / 3 = 0,666.. -> 0,67; 1 x 1 / 3 -> 0,33
+        assert_eq!(p("1", "2", "3", 2).as_deref(), Some("0.67"));
+        assert_eq!(p("1", "1", "3", 2).as_deref(), Some("0.33"));
+        // meio exato sobe: 1 x 1 / 8 = 0,125 -> 0,13
+        assert_eq!(p("1", "1", "8", 2).as_deref(), Some("0.13"));
+        // casas do resultado maiores que as dos operandos
+        assert_eq!(p("123.4567", "1.1", "1", 4).as_deref(), Some("135.8024"));
+        // zeros a direita nao mudam a conta
+        assert_eq!(
+            p("2.5000000000", "3.000", "1.50", 2).as_deref(),
+            Some("5.00")
+        );
+        let neg = v("0").menos(v("1"));
+        assert_eq!(
+            neg.proporcional(v("1"), v("8"), 2).unwrap().to_string(),
+            "-0.13"
+        );
+        assert!(
+            v("1").proporcional(v("1"), v("0.00"), 2).is_none(),
+            "divisor zero"
+        );
+        let grande = v("999999999999999999.999999999999");
+        assert!(grande.proporcional(grande, v("1"), 2).is_none(), "estouro");
     }
 }

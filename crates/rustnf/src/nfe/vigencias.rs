@@ -240,8 +240,8 @@ const TABELA: [Vigencia; 23] = [
     ),
     v(
         "nt2026_010.danfe_rtc",
-        "NT 2026.010 v1.00",
-        "DANFE com o leiaute da Reforma Tributaria",
+        "NT 2026.010 v1.10",
+        "DANFE com o leiaute da Reforma Tributaria (v1.10: monofasia e IS Ad Rem no item, valores comerciais)",
         d(2026, 12, 1),
         None,
     ),

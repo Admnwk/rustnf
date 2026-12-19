@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Blocos que so' o leiaute da Reforma Tributaria tem (NT 2026.010 v1.00, itens 4.1, 4.4 e 4.5): os totais em tres
+//! Blocos que so' o leiaute da Reforma Tributaria tem (NT 2026.010 v1.10, itens 4.1, 4.6 e 4.7): os totais em tres
 //! quadros (produtos e nota, ICMS/IPI, IBS/CBS/IS) com as linhas facultativas e o QR Code ao lado dos dados
 //! adicionais.
 
@@ -50,7 +50,7 @@ pub(super) fn totais(c: &mut Caneta, y: f64, d: &Value) -> f64 {
     )
 }
 
-/// Total do ICMS e do IPI, com as linhas do FCP e da monofasia do ICMS so' quando o XML as traz (item 4.4).
+/// Total do ICMS e do IPI, com as linhas do FCP e da monofasia do ICMS so' quando o XML as traz (item 4.6).
 pub(super) fn icms_ipi(c: &mut Caneta, y: f64, d: &Value) -> f64 {
     let r = &d["rtc"];
     let mut linhas = vec![igual(lista(&r["icmsipi"]), None)];
@@ -72,7 +72,7 @@ pub(super) fn ibscbs(c: &mut Caneta, y: f64, d: &Value) -> f64 {
     bloco(c, y, "TOTAL DO IBS / CBS / IS", &linhas)
 }
 
-/// Dados adicionais com o quadro do QR Code (item 4.5), que so' existe quando o XML traz o `qrCode`. Com QR, o
+/// Dados adicionais com o quadro do QR Code (item 4.7), que so' existe quando o XML traz o `qrCode`. Com QR, o
 /// quadro das informacoes ocupa 60% do que sobra e o resto vai para o reservado ao fisco.
 pub(super) fn dados_adicionais(
     c: &mut Caneta,
