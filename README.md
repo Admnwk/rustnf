@@ -33,8 +33,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.42, da 0.41 e da 0.40
+## Novidades da 0.43, da 0.42 e da 0.41
 
+* **0.43.0: eventos de entrega da NF-e na API HTTP e no MCP.** O Comprovante de Entrega e o Insucesso na Entrega, e o
+  cancelamento de cada um, chegam ao servidor (`POST /nfe/entrega/comprovar | insucesso | cancelar`) e ao MCP
+  (`comprovar_entrega_nfe`, `registrar_insucesso_nfe`, `cancelar_entrega_nfe`), com a confirmação humana dos outros
+  eventos fiscais. A imagem vai em base64 e só o hash dela segue para a SEFAZ; a prévia mostra o documento de quem
+  recebeu mascarado e nunca a imagem. Detalhes no CHANGELOG.
 * **0.42.0: eventos de entrega da NF-e.** O emitente pode registrar o Comprovante de Entrega (110130, no Ambiente
   Nacional) e o Insucesso na Entrega (110192, na SVRS), e cancelar cada um, pela biblioteca e por
   `rustnf nfe entrega`. A imagem da entrega não vai à SEFAZ, só o hash dela. A NF-e com um evento de entrega valendo
@@ -44,21 +49,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   antecipação de pagamento vão em cada item (`itens[].pag_antecipado`), como pede a NT 2025.002 v1.60, com as regras da
   SEFAZ conferidas antes do envio; o do cabeçalho segue aceito até 26/04/2027. O programa para Windows passa ao
   gpui-kit 1.0 sobre o GPUI 0.3.0 oficial, sem mudar as telas. Detalhes no CHANGELOG.
-* **0.40.3: número da DPS reservado na janela e assinatura mais estrita.** O número da DPS em envio pela janela fica
-  reservado até o fim, e outra emissão na mesma pasta pega o seguinte; a conferência da assinatura recusa um elemento
-  falso de mesmo nome posto antes do assinado; o .pfx abre com o titular da chave. Detalhes no CHANGELOG.
-* **0.40.2: município de UF inexistente recusado na hora.** A DPS com código do IBGE de UF que não existe (ex.
-  `9900000`) é recusada na montagem, em `infDPS/cLocEmi`, em vez de ir à Sefin e voltar recusada. Detalhes no CHANGELOG.
-* **0.40.1: emissões simultâneas sem "pasta bloqueada" à toa.** Vários pedidos ao mesmo tempo no mesmo programa (o
-  servidor HTTP, por exemplo) passam a esperar a trava da pasta de notas por ordem de chegada; antes, quem esperava
-  podia perder a vez até esgotar os 5 s e receber `Bloqueada` com a pasta livre. Detalhes no CHANGELOG.
-* **0.40.0: NFC-e autorizada com alerta e datas no fuso do emitente.** A NFC-e com cStat 120 ("Autorizado o uso da
-  NF-e, com alerta", NT 2026.002) passa a ser autorizada, com o `nfeProc` guardado e os alertas da SEFAZ na frase e no
-  JSON (`alertas`); antes caía como rejeição. Na NFS-e, a data de emissão e a competência padrão saem no fuso do
-  município emissor (Acre e oeste do Amazonas -05:00, Fernando de Noronha -02:00...), e o `dhEvento` dos eventos recua a
-  folga do relógio (recusa E1843). O ano padrão da inutilização da NF-e é o da UF, e o app Android não repete cadastro
-  salvo duas vezes ao mesmo tempo. Detalhes no CHANGELOG.
-Das versões de dezembro: a consulta da DPS com os 42 números (0.39.2), consertos sobre a 0.39.0 (0.39.1), a chave de idempotência e a NF-e errada parada antes da SEFAZ (0.39.0), mais de um programa na mesma pasta, a entrada da NF-e conferida e os erros que não ficam calados (0.38.0), a data da perda no estorno de crédito da NF-e (0.37.0), vários documentos referenciados no item da NF-e e o indicador de perda (0.36.0), a CBS de 2027 embutida e a NF-e do bem de capital usado (0.35.0), os eventos do 2o lote da NT 2026.011 na biblioteca (0.34.0), a compra governamental de 2027 e 2028 pelo ente comprador (0.33.0), os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
+Das versões de dezembro: o número da DPS reservado na janela e a assinatura mais estrita (0.40.3), o município de UF inexistente recusado na hora (0.40.2), as emissões simultâneas sem "pasta bloqueada" à toa (0.40.1), a NFC-e autorizada com alerta e as datas no fuso do emitente (0.40.0), a consulta da DPS com os 42 números (0.39.2), consertos sobre a 0.39.0 (0.39.1), a chave de idempotência e a NF-e errada parada antes da SEFAZ (0.39.0), mais de um programa na mesma pasta, a entrada da NF-e conferida e os erros que não ficam calados (0.38.0), a data da perda no estorno de crédito da NF-e (0.37.0), vários documentos referenciados no item da NF-e e o indicador de perda (0.36.0), a CBS de 2027 embutida e a NF-e do bem de capital usado (0.35.0), os eventos do 2o lote da NT 2026.011 na biblioteca (0.34.0), a compra governamental de 2027 e 2028 pelo ente comprador (0.33.0), os eventos do 1o lote da NT 2026.011 na biblioteca (0.32.0), a inscrição estadual conferida pela UF na NF-e e na NFC-e (0.31.0), o app Android com as notas de todo mês e o lembrete (0.30.0), o app Android com a busca dos códigos, a nota corrigida e cancelada e o limite do MEI (0.29.0), as informações complementares do DANFSe Especial (0.28.1), o DANFSe v2.1 e o DANFSe Especial v1.0 da NT 008 v1.03 (0.28.0), a leitura da NF-e com todos os documentos referenciados do item (0.27.0), o app Android com a lista das notas, o PDF e a nota sem confirmação (0.26.0), o app Android com o nome Nota no Bolso e a lista de clientes e serviços (0.25.0), o app Android para a NFS-e, com o APK assinado na release (0.24.0), o certificado recusado na emissão da NFS-e como recusa (0.23.1), o cadastro de produtos da NF-e e da NFC-e, os totais do mês e as NFS-e recebidas a partir de uma data (0.23.0), a NT 2025.002 v1.61 e o intermediador na NF-e e na NFC-e (0.22.0), os dois facultativos do DANFC-e 6.1, os tributos por item e os preços anunciados (0.21.0), o DANFC-e no Manual do DANFE NFC-e e QR Code 6.1, com o bloco "TRIBUTOS MERAMENTE
 INFORMATIVOS" e o "Valor a Pagar" pelo `vNFTot` (0.20.0), a NFS-e no leiaute 1.02 e cada nota no endpoint em que foi emitida (0.19.0 e 0.19.1), o restante da NT 2025.002 v1.60 na NF-e (0.18.0), o guia da emissão no programa para Windows, o aviso antes de enviar, `rustnf nfe explicar` e
 `rustnf nfe conferir --previsao` (0.17.0), a NFS-e de produção no leiaute da NT 004 (0.17.1), as regras da NT 2025.002 v1.60 e o pacote de esquemas PL_010i (0.16.0 e 0.16.1), o emitente
 sem inscrição estadual com autorização na SVRS (0.15.0 e 0.15.1), a data de previsão de entrega e o Simples Nacional

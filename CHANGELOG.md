@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.43.0 - 2026-12-18
+
+* **NF-e: eventos de entrega na API HTTP e no MCP.** O Comprovante de Entrega (110130), o Insucesso na Entrega (110192)
+  e o cancelamento de cada um (110131 e 110193) chegam ao servidor, em `POST /nfe/entrega/comprovar`,
+  `/nfe/entrega/insucesso` e `/nfe/entrega/cancelar`, e ao MCP, nas ferramentas `comprovar_entrega_nfe`,
+  `registrar_insucesso_nfe` e `cancelar_entrega_nfe`. Passam pelo mesmo caminho dos outros eventos fiscais: com o token
+  de preparar viram pedido aguardando, e só a confirmação de uma pessoa os registra. A imagem chega em `imagem_base64`
+  e só o hash dela vai à SEFAZ. A prévia mostra o documento de quem recebeu mascarado e o tamanho da imagem, nunca a
+  imagem. `entregue_em` e `tentativa_em` são obrigatórios no servidor (o pedido pode esperar a confirmação, e "agora"
+  seria a hora dela). A imagem vazia ou fora do base64, a data fora do formato e a coordenada sozinha ou fora da faixa
+  são recusadas antes de guardar o pedido e antes da rede (#83).
+
 ## 0.42.0 - 2026-12-18
 
 * **NF-e: eventos de entrega (facultativos, do emitente).** Agora é possível registrar o Comprovante de Entrega
