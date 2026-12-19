@@ -661,6 +661,8 @@ fn conferir_na_sefaz_e_retomar_a_off_line_pela_lista(cx: &mut TestAppContext) {
     mostrar_a_lista(cx, &c, 4);
     abrir_a_nota(cx, &c, &e.offline);
     assert!(existe(cx, &c, "nfe-retomar-esta"));
+    // a retomada so' consulta a nota depois de 1 segundo na pasta (o minimo da biblioteca); o ensaio a acabou de gravar
+    std::thread::sleep(Duration::from_millis(1300));
     clicar(cx, &c, "nfe-retomar-esta");
     clicar(cx, &c, "nfe-dialogo-enviar");
     esperar_o_dialogo(cx, &c);
