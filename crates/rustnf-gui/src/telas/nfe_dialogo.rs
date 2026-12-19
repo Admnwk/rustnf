@@ -618,6 +618,7 @@ impl DialogoNfe {
                 window.refresh();
                 cx.notify();
             })
+            // CALADO-OK: o dialogo fechou enquanto o arquivo era lido; nao ha formulario onde mostrar a imagem
             .ok();
         })
         .detach();
