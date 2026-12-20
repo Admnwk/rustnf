@@ -18,11 +18,20 @@ use super::comandos::{escrever_json, escrever_stdout};
 use super::{certificado, resolver, AcaoConfig, AcaoNotas, AcaoSenha, ArgCofre, ArgGuardar};
 use crate::erro::Erro;
 
-/// Acha o arquivo, aplica o ambiente, confere os valores e troca o inicio da cobranca do IBS/CBS pelo configurado
-/// (vale para o processo inteiro: todo comando que monta ou calcula nota carrega a configuracao por aqui).
+/// Acha o arquivo, aplica o ambiente, confere os valores, troca o inicio da cobranca do IBS/CBS pelo configurado e poe
+/// em uso a tabela da NCM baixada na pasta de notas, se for mais nova que a embutida (vale para o processo inteiro:
+/// todo comando que monta ou calcula nota carrega a configuracao por aqui).
 pub(super) fn carregar(explicito: Option<&Path>) -> Result<Efetiva, Erro> {
     let e = Efetiva::carregar(explicito)?;
     e.config.aplicar_calendario()?;
+    if let Err(erro) = rustnf_app::ncm::carregar_da_pasta(&e.config.notas.pasta) {
+        // a tabela de agora segue: a busca e o aviso da montagem dizem a data da tabela em uso
+        eprintln!(
+            "aviso: a tabela da NCM da pasta de notas ({}) nao foi lida ({}); segue a embutida no programa",
+            rustnf_app::ncm::ARQUIVO,
+            erro.codigo()
+        );
+    }
     Ok(e)
 }
 

@@ -882,3 +882,62 @@ crt = 3
     assert_eq!(s.codigo, 2);
     assert!(s.err.contains("[nfe] ambiente"), "{}", s.err);
 }
+
+/// A tabela da NCM baixada na pasta de notas (`tabelas/ncm.json`, a que `--atualizar` grava) vale no lugar da embutida
+/// quando e' mais nova: na busca e no aviso da montagem. `--atualizar` sem pasta recusa antes da rede e nao junta com
+/// a busca.
+#[test]
+fn ncm_da_pasta_vale_por_cima_e_atualizar_precisa_da_pasta() {
+    let p = Pasta::nova();
+    let cfg = configurar(&p, "");
+    let tabela = p.caminho("notas").join("tabelas");
+    std::fs::create_dir_all(&tabela).unwrap();
+    std::fs::write(
+        tabela.join("ncm.json"),
+        r#"{"Data_Ultima_Atualizacao_NCM":"Vigente em 01/03/2027","Ato":"Resolucao Gecex n 999/2027","Nomenclaturas":[
+            {"Codigo":"12","Descricao":"Sementes de teste.","Data_Inicio":"01/01/2020","Data_Fim":"31/12/9999"},
+            {"Codigo":"1234.56.78","Descricao":"-- Grao novo de teste","Data_Inicio":"01/01/2020","Data_Fim":"31/12/9999"}]}"#,
+    )
+    .unwrap();
+    let s = rodar(
+        &p,
+        &["--config", &cfg, "nfe", "ncm", "12345678", "--json", "--data", "2026-12-20"],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(
+        (v["situacao"].as_str(), v["tabela"]["vigente_em"].as_str()),
+        (Some("ok"), Some("2027-03-01"))
+    );
+    // sem a configuracao, a embutida
+    let s = rodar(&p, &["nfe", "ncm", "12345678", "--json", "--data", "2026-12-20"], None);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(v["tabela"]["vigente_em"].as_str(), Some("2026-12-20"));
+    // arquivo estragado: avisa e segue a embutida
+    std::fs::write(tabela.join("ncm.json"), "nao e' a tabela").unwrap();
+    let s = rodar(
+        &p,
+        &["--config", &cfg, "nfe", "ncm", "2203", "--data", "2026-12-20"],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.err.contains("aviso: a tabela da NCM da pasta de notas (tabelas/ncm.json) nao foi lida (formato)"), "{}", s.err);
+    assert!(s.out.contains("(tabela de 20/12/2026)"), "{}", s.out);
+
+    // --atualizar sem pasta de notas: recusa sem ir a rede
+    let sem_pasta = p.caminho("sem_pasta.toml");
+    std::fs::write(&sem_pasta, "[emitente]\ncnpj = \"11222333000181\"\n").unwrap();
+    let s = rodar(
+        &p,
+        &["--config", &sem_pasta.to_string_lossy(), "nfe", "ncm", "--atualizar"],
+        None,
+    );
+    assert_eq!(s.codigo, 2, "{}", s.err);
+    assert!(s.err.contains("Configure a pasta de notas"), "{}", s.err);
+    // nao junta com a busca
+    let s = rodar(&p, &["nfe", "ncm", "cerveja", "--atualizar"], None);
+    assert_eq!(s.codigo, 2, "{}", s.err);
+    let s = rodar(&p, &["nfe", "ncm"], None);
+    assert_eq!(s.codigo, 2, "{}", s.err);
+}

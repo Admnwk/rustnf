@@ -6,6 +6,7 @@
 //! Nenhuma regra fiscal mora aqui.
 
 use std::path::Path;
+use std::time::Duration;
 
 use rustnf::nfe::sefaz::Transporte;
 use rustnf_app::agente::Acao;
@@ -68,6 +69,11 @@ pub(super) async fn executar(
     config: Option<&Path>,
     cofre: &dyn Cofre,
 ) -> Result<(), Erro> {
+    if let AcaoNfe::Ncm(a) = &acao {
+        if a.atualizar {
+            return atualizar_ncm(a.json, config).await;
+        }
+    }
     if acao.cert().is_none() {
         return localmente(acao, config);
     }
@@ -96,7 +102,7 @@ fn localmente(acao: AcaoNfe, config: Option<&Path>) -> Result<(), Erro> {
         AcaoNfe::Montar(a) => montar(&a, config),
         AcaoNfe::Conferir(a) => conferir(&a, config),
         AcaoNfe::Explicar(a) => explicar(&a),
-        AcaoNfe::Ncm(a) => ncm(&a),
+        AcaoNfe::Ncm(a) => ncm(&a, config),
         AcaoNfe::Danfe(a) => danfe(&a, config),
         AcaoNfe::Notas { acao } => notas(acao, config),
         AcaoNfe::Pendentes(a) => listar_pendentes(a.json, config),
@@ -412,8 +418,42 @@ fn explicar(a: &ArgExplicarNfe) -> Result<(), Erro> {
     escrever_stdout(s.as_bytes())
 }
 
-fn ncm(a: &ArgNcmNfe) -> Result<(), Erro> {
+/// `rustnf nfe ncm --atualizar`: baixa do portal e grava na pasta de notas, so' a tabela mais nova.
+async fn atualizar_ncm(json: bool, config: Option<&Path>) -> Result<(), Erro> {
+    use rustnf_app::ncm::{atualizar, Atualizacao, ErroAtualizacao, URL_NCM};
+    let efetiva = configuracao::carregar(config)?;
+    let r = atualizar(&efetiva.config.notas.pasta, URL_NCM, Duration::from_secs(120))
+        .await
+        .map_err(|e| match e {
+            ErroAtualizacao::SemPasta => Erro::Uso(e.frase()),
+            ErroAtualizacao::Gravar(_) => Erro::Entrada(e.frase()),
+            _ => Erro::Rede(e.frase()),
+        })?;
+    if !json {
+        return escrever_stdout(format!("{}\n", r.frase()).as_bytes());
+    }
+    let dia = |d: Option<chrono::NaiveDate>| d.map(|d| d.to_string());
+    escrever_json(&match &r {
+        Atualizacao::Atualizada {
+            de,
+            para,
+            ato,
+            folhas,
+        } => serde_json::json!({
+            "situacao": "atualizada", "de": dia(*de), "vigente_em": para.to_string(), "ato": ato,
+            "folhas": folhas, "mensagem": r.frase(),
+        }),
+        Atualizacao::JaEmDia { vigente } => serde_json::json!({
+            "situacao": "em_dia", "vigente_em": dia(*vigente), "mensagem": r.frase(),
+        }),
+    })
+}
+
+fn ncm(a: &ArgNcmNfe, config: Option<&Path>) -> Result<(), Erro> {
     use rustnf::ncm;
+    // CALADO-OK: sem configuracao (ou com uma que nao serve) a busca usa a tabela embutida; a saida diz a data da tabela
+    // em uso, e os comandos que precisam da configuracao mostram o erro dela
+    let _ = configuracao::carregar(config);
     let texto = a.texto.join(" ");
     let data = a.data.unwrap_or_else(nfe::hoje_em_brasilia);
     if a.json {
