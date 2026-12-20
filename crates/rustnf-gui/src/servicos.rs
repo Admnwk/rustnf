@@ -462,22 +462,17 @@ impl Servicos {
             }
             Err(e) => return Err(ErroTela::Configuracao(texto_da_configuracao(&e))),
         };
+        // `[reforma]` nao tem campo na tela para mostrar o erro: o inicio da cobranca que nao serve (do arquivo ou da
+        // variavel) impede a carga, em vez de as notas seguirem outro inicio caladas. Ele vale sozinho: outra variavel
+        // ruim nao tira a dele
+        let inicio = self
+            .inicio_cobranca(&config)
+            .map_err(|e| ErroTela::Configuracao(texto_da_configuracao(&e)))?;
         self.lembrar_o_arquivo();
+        self.aplicar_calendario(inicio)?;
         let (ambiente, variaveis) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
-            Ok(e) => {
-                self.aplicar_calendario(&e.config)?;
-                (Ambiente::de_config(&e.config.sefin.ambiente), e.variaveis)
-            }
-            // `[reforma]` nao tem campo na tela para mostrar o erro: o inicio da cobranca que nao serve (do arquivo ou
-            // da variavel) impede a carga, em vez de as notas seguirem outro inicio caladas
-            Err(e) if matches!(&e, ErroConfig::Invalido { secao, .. } if secao == "reforma") => {
-                return Err(ErroTela::Configuracao(texto_da_configuracao(&e)));
-            }
-            // outro valor ou variavel que nao serve: vale o arquivo, como em `efetiva` (a tela mostra o erro no campo)
-            Err(_) => {
-                self.aplicar_calendario(&config)?;
-                (Ambiente::de_config(&config.sefin.ambiente), Vec::new())
-            }
+            Ok(e) => (Ambiente::de_config(&e.config.sefin.ambiente), e.variaveis),
+            Err(_) => (Ambiente::de_config(&config.sefin.ambiente), Vec::new()),
         };
         Ok(Carga {
             config,
@@ -497,6 +492,11 @@ impl Servicos {
         let destino = self
             .local_do_arquivo()
             .ok_or(ErroTela::SemLocalDeConfiguracao)?;
+        // o inicio da cobranca e' conferido ANTES de gravar (com a variavel por cima): valor que nao serve nao chega ao
+        // arquivo
+        let inicio = self
+            .inicio_cobranca(config)
+            .map_err(|e| ErroTela::Valor(texto_da_configuracao(&e)))?;
         // conferir, gravar e lembrar sob a MESMA trava: duas gravacoes desta janela nao passam juntas pela conferencia
         // (antes a trava saia antes de gravar e a segunda sobrescrevia a primeira)
         let mut lido = self
@@ -519,15 +519,17 @@ impl Servicos {
             _ => ErroTela::Gravacao,
         })?;
         *lido = Some(std::fs::read(&destino).ok());
-        // o inicio da cobranca gravado vale ja' (com a variavel por cima, se houver)
-        self.aplicar_calendario(&self.efetiva(config))
+        // o inicio da cobranca gravado vale ja'
+        self.aplicar_calendario(inicio)
     }
 
-    /// Troca o inicio da cobranca do processo pelo da configuracao `c` (ja' a efetiva).
-    fn aplicar_calendario(&self, c: &Config) -> Result<(), ErroTela> {
-        let inicio = c
-            .inicio_cobranca()
-            .map_err(|e| ErroTela::Configuracao(texto_da_configuracao(&e)))?;
+    /// O inicio da cobranca que vale para `c`: a variavel `RUSTNF_INICIO_COBRANCA` por cima do arquivo.
+    fn inicio_cobranca(&self, c: &Config) -> Result<Option<NaiveDate>, ErroConfig> {
+        Efetiva::inicio_cobranca_com(c, &*self.env)
+    }
+
+    /// Troca o inicio da cobranca do processo (ja' conferido).
+    fn aplicar_calendario(&self, inicio: Option<NaiveDate>) -> Result<(), ErroTela> {
         (self.calendario)(inicio).map_err(|e| {
             ErroTela::Configuracao(format!(
                 "Valor inválido em [reforma] inicio_cobranca: {}.",

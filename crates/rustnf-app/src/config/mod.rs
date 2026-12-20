@@ -26,7 +26,7 @@ use std::collections::BTreeMap;
 use rustnf::reforma::aliquotas::{Publicada, Publicadas};
 
 pub use arquivo::{caminho_do_arquivo, caminho_padrao, LerAmbiente, VARIAVEL_CONFIG};
-pub use efetiva::{Efetiva, VARIAVEIS};
+pub use efetiva::{Efetiva, VARIAVEIS, VARIAVEL_INICIO_COBRANCA};
 pub use emitente::aplicar_emitente;
 pub(crate) use emitente::completar_aliquota_iss;
 pub(crate) use emitente::{ausente, completar, texto};

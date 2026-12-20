@@ -652,3 +652,78 @@ fn variavel_do_inicio_que_nao_serve_impede_a_carga() {
     assert!(matches!(s.carregar(), Err(ErroTela::Configuracao(_))));
     assert!(inicios.lock().unwrap().is_empty());
 }
+
+/// Revisao cega f8c30f1 (achados 1 e 2): outra variavel ruim (a tela segue com o arquivo) nao tira a do inicio.
+#[test]
+fn outra_variavel_ruim_nao_tira_a_do_inicio_da_cobranca() {
+    let pasta = PastaTemporaria::nova("carga-reforma-env-outra");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+    let (cal, inicios) = calendario_anotado();
+    let env: LerAmbiente = Arc::new(|nome| match nome {
+        "RUSTNF_INICIO_COBRANCA" => Some(OsString::from("2027-02-01")),
+        "RUSTNF_PORTA" => Some(OsString::from("abc")),
+        _ => None,
+    });
+    let s = Servicos::com(
+        Some(arquivo),
+        env,
+        Arc::new(CofreEmMemoria::novo()),
+        false,
+        Arc::new(ConexaoReal),
+        Arc::new(Utc::now),
+    )
+    .com_calendario(cal);
+    let carga = s.carregar().unwrap();
+    // a porta ruim faz a tela seguir com o arquivo (sem variaveis aplicadas)...
+    assert!(carga.variaveis.is_empty());
+    s.salvar(&carga.config).unwrap();
+    // ...mas o inicio da variavel vale ao carregar e ao salvar
+    assert_eq!(
+        *inicios.lock().unwrap(),
+        vec![dia("2027-02-01"), dia("2027-02-01")]
+    );
+}
+
+/// Revisao cega f8c30f1 (achado 3): o inicio que nao serve e' recusado ANTES de gravar.
+#[test]
+fn salvar_com_o_inicio_que_nao_serve_nao_grava() {
+    let pasta = PastaTemporaria::nova("carga-reforma-salvar-ruim");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[servidor]\nporta = 9001\n").unwrap();
+    let (cal, inicios) = calendario_anotado();
+    let (s, _) = servicos_de_teste(&arquivo, Arc::new(ConexaoReal));
+    let s = s.com_calendario(cal);
+    let mut c = s.carregar().unwrap().config;
+    c.reforma.inicio_cobranca = "2027-03-02".into();
+    let erro = s.salvar(&c).unwrap_err();
+    assert!(
+        matches!(erro, ErroTela::Valor(ref t) if t.contains("[reforma] inicio_cobranca")),
+        "{erro:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&arquivo).unwrap(),
+        "[servidor]\nporta = 9001\n"
+    );
+    // a variavel ruim tambem: com o arquivo bom, nada e' gravado
+    let env: LerAmbiente =
+        Arc::new(|nome| (nome == "RUSTNF_INICIO_COBRANCA").then(|| OsString::from("2028-01-01")));
+    let (cal2, inicios2) = calendario_anotado();
+    let s2 = Servicos::com(
+        Some(arquivo.clone()),
+        env,
+        Arc::new(CofreEmMemoria::novo()),
+        false,
+        Arc::new(ConexaoReal),
+        Arc::new(Utc::now),
+    )
+    .com_calendario(cal2);
+    c.reforma.inicio_cobranca = "2027-03-01".into();
+    assert!(matches!(s2.salvar(&c), Err(ErroTela::Valor(_))));
+    assert!(!std::fs::read_to_string(&arquivo)
+        .unwrap()
+        .contains("[reforma]"));
+    // so' a carga do comeco anotou (sem valor)
+    assert_eq!(*inicios.lock().unwrap(), vec![None]);
+    assert!(inicios2.lock().unwrap().is_empty());
+}
