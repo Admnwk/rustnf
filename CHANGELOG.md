@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.47.0 - 2026-12-20
+
+* **NCM: a tabela oficial embutida, com busca (`rustnf::ncm`).** A tabela da NCM do Portal Único Siscomex (vigente em
+  20/12/2026, Resolução Gecex nº 948/2026) vai dentro do programa: busca pela descrição, sem acento, com a árvore de
+  descrições do capítulo ao subitem, validação do código e vigência por data. `rustnf nfe ncm <palavras|código>`. A
+  montagem da NF-e avisa (rejeição 778) quando o NCM não está na tabela ou não vale na data de emissão, sem recusar: a
+  tabela envelhece e a SEFAZ decide (#100).
+* **NCM e explicação do retorno da SEFAZ na API HTTP e no MCP.** `GET /nfe/ncm` e `GET /nfe/explicar/{cstat}`, sem
+  token e sem rede, e as ferramentas `buscar_ncm` e `explicar_retorno_nfe` do MCP, com o mesmo JSON da linha de comando
+  (#101).
+* **Programa para Windows: "Buscar NCM".** No cartão do produto da Nova NF-e e na tela Produtos, a busca já abre com a
+  descrição do produto, mostra todas as opções e só preenche o que a pessoa clica; embaixo do campo aparece o que o
+  código é, ou por que ele não serve (#102).
+* **Programa para Windows: "Buscar classificação" no produto da NF-e do emitente sem IE.** A `cClassTrib` se acha por
+  palavras ou pelos primeiros dígitos, só com as classificações que valem na NF-e no dia; o campo diz o nome oficial do
+  código ou por que ele não serve (fora da tabela, só de outro documento, fora de vigência) (#103).
+* **NCM: a tabela atualizada pelo Portal Único.** `rustnf nfe ncm --atualizar` e "Atualizar a tabela" no diálogo Buscar
+  NCM baixam a tabela do portal e, se for mais nova que a em uso, gravam em `tabelas/ncm.json` na pasta de notas; a
+  linha de comando, a API, o MCP e o programa para Windows passam a usar a mais nova entre a baixada e a embutida. Na
+  parada programada do portal (todo dia, 01:00-03:00), na resposta fora do formato ou sem data, nada muda. A gravação é
+  atômica, sob a trava da pasta de notas também entre programas, e a tabela mais nova já gravada por outro programa
+  fica. Na biblioteca: `ncm::embutida`, `ncm::usar_mais_nova` e `Tabela::mais_nova_que` (#104).
+* **Reforma: a classificação sugerida pelo NCM (`reforma::anexos`).** Os itens dos anexos da LC 214/2025 que citam NCM
+  (I, IV a XIII e XV), do texto compilado oficial do Planalto, com as exceções escritas em cada item; o Anexo XIV foi
+  revogado pela LC 227/2026 e fica de fora. Cada anexo liga às `cClassTrib` da tabela oficial pelo campo `anexo`. No
+  diálogo "Buscar classificação", na saída de `rustnf nfe ncm <código>` e no JSON do NCM (`lc214`, também na API e no
+  MCP), o programa mostra o item da lei com o texto (as condições que o código não decide) e as classificações do
+  anexo; a pessoa escolhe (#105).
+* **NF-e: CRT 2 sem `tpRegimeIBSCBS` (exceção 4 da UB56-10/UB56-20, NT 2025.002 v1.60).** O emitente no Simples com
+  excesso de sublimite e sem o regime do IBS/CBS emite com o pCBS zero da NT 2026.005 sem a recusa 1037; campo
+  `ibscbs.crt2_sem_regime` no pedido, vindo do emitente com a tabela vigente na data de emissão (#99).
+* **Dependências:** chrono, serde, roxmltree, getrandom, x509-cert, rand, hyper, hyper-util e tokio em versões de
+  correção (#97).
+
 ## 0.46.0 - 2026-12-20
 
 * **Configuração: `[reforma] inicio_cobranca` e `RUSTNF_INICIO_COBRANCA`.** O início da cobrança do IBS/CBS deixa de
