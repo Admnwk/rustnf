@@ -265,7 +265,7 @@ fn o_assistente_do_inicio_ao_fim_autoriza_a_nota_e_guarda_o_produto_novo(cx: &mu
     );
     digitar(cx, &c, &format!("nfe-item-{id}-Codigo"), "M7");
     digitar(cx, &c, &format!("nfe-item-{id}-Valor"), "50");
-    digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "82100000");
+    digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "82100090");
     clicar(cx, &c, "nfe-continuar");
     assert_eq!(passo(cx, &c), PassoNfe::ComoRecebeu);
     // Pix
@@ -319,7 +319,7 @@ fn o_assistente_do_inicio_ao_fim_autoriza_a_nota_e_guarda_o_produto_novo(cx: &mu
             .cadastro
             .produtos
             .iter()
-            .any(|p| p.codigo == "M7" && p.ncm == "82100000")
+            .any(|p| p.codigo == "M7" && p.ncm == "82100090")
     });
     // o rascunho some com a nota feita
     let r = c.servicos.ler_rascunho_nfe(&c.config);

@@ -62,7 +62,7 @@ pub use nfe::nfe_com;
 pub use nfe_args::{
     AcaoNfe, AcaoNotasNfe, AmbienteNfe, ArgCancelarNfe, ArgCertNfe, ArgConferirNfe,
     ArgConsultarNfe, ArgCorrigirNfe, ArgDanfeNfe, ArgEmitirNfe, ArgExplicarNfe, ArgInutilizarNfe,
-    ArgPedidoNfe, ArgPendentesNfe, ArgStatusNfe, SituacaoNfe,
+    ArgNcmNfe, ArgPedidoNfe, ArgPendentesNfe, ArgStatusNfe, SituacaoNfe,
 };
 pub use nfe_entrega_args::{
     AcaoEntrega, ArgCancelarEntrega, ArgComprovarEntrega, ArgInsucessoEntrega, ArgPosicao,

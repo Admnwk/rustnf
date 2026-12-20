@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Canal de avisos da montagem: o que a nota tem de estranho sem ser recusado. Aviso nunca impede a montagem (a recusa
-//! continua sendo [`super::ErroMontagem`]) e nao muda o XML. Quatro avisos:
+//! continua sendo [`super::ErroMontagem`]) e nao muda o XML. Cinco avisos:
 //!
 //! * **PIS/COFINS por regime** (`regime_pis_cofins` do pedido, que nao vai ao XML): o CST ou a aliquota do item nao
 //!   combina com o regime informado. Fontes: Lei 10.637/2002, art. 2o (1,65%), art. 3o (credito) e art. 8o (quem fica
@@ -18,6 +18,9 @@
 //!   emissao. A montagem nao recusa o que a UF pode aceitar.
 //! * **CFOP de combustivel sem o grupo `comb`** (LA01-20, rejeicao 660, facultativa): CFOP com `indComb` 1 ou 2 e o item
 //!   sem o grupo de combustivel.
+//! * **NCM fora da tabela da NCM** (rejeicao 778, "NCM inexistente"): o NCM de 8 digitos nao esta na tabela embutida
+//!   ([`crate::ncm`]) ou esta fora da vigencia na data de emissao. A tabela embutida envelhece (a Gecex a muda algumas
+//!   vezes por ano): um NCM criado depois dela seria aceito pela SEFAZ, e por isso a montagem avisa e nao recusa.
 
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
@@ -68,6 +71,8 @@ pub enum TipoAviso {
     CfopForaDaTabela,
     /// CFOP de combustivel (`indComb` 1 ou 2) sem o grupo `comb` no item (LA01-20, 660, facultativa).
     CfopCombustivelSemGrupo,
+    /// O NCM de 8 digitos nao esta na tabela da NCM embutida ou esta fora da vigencia na data de emissao (778).
+    NcmForaDaTabela,
 }
 
 impl TipoAviso {
@@ -79,6 +84,7 @@ impl TipoAviso {
             Self::SimplesSemGIbscbs => "simples_sem_gibscbs",
             Self::CfopForaDaTabela => "cfop_fora_da_tabela",
             Self::CfopCombustivelSemGrupo => "cfop_combustivel_sem_grupo",
+            Self::NcmForaDaTabela => "ncm_fora_da_tabela",
         }
     }
 }
@@ -109,7 +115,37 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     pis_cofins(n, &mut v);
     simples(n, &mut v);
     cfop(n, &mut v);
+    ncm(n, &mut v);
     v
+}
+
+fn ncm(n: &Nota, v: &mut Vec<Aviso>) {
+    let Ok(uf) = uf_nota(n) else { return };
+    let dia = na_uf(&n.emissao, &uf).date_naive();
+    let tabela = crate::ncm::tabela();
+    let quando = tabela
+        .vigente_em()
+        .map_or_else(String::new, |d| format!(" de {}", d.format("%d/%m/%Y")));
+    for (i, it) in n.itens.iter().enumerate() {
+        let k = i + 1;
+        let c: String = it.ncm.chars().filter(char::is_ascii_digit).collect();
+        if c.len() != 8 {
+            continue;
+        }
+        match tabela.validar(&c, dia).situacao {
+            crate::ncm::Situacao::Inexistente => v.push(aviso(
+                TipoAviso::NcmForaDaTabela,
+                Some(k),
+                format!("item {k}: o NCM {} nao esta na tabela da NCM{quando} (rejeicao 778, NCM inexistente); se o codigo for mais novo que a tabela, confira no Portal Unico Siscomex", crate::ncm::formatar(&c)),
+            )),
+            crate::ncm::Situacao::ForaDeVigencia => v.push(aviso(
+                TipoAviso::NcmForaDaTabela,
+                Some(k),
+                format!("item {k}: o NCM {} nao esta vigente em {dia} na tabela da NCM (rejeicao 778, NCM inexistente)", crate::ncm::formatar(&c)),
+            )),
+            _ => {}
+        }
+    }
 }
 
 fn cfop(n: &Nota, v: &mut Vec<Aviso>) {

@@ -24,6 +24,9 @@ pub enum AcaoNfe {
     /// Explica um codigo de retorno da SEFAZ (`cStat`): a mensagem oficial, o que houve com a nota e o que fazer a seguir.
     /// Nao usa a rede.
     Explicar(ArgExplicarNfe),
+    /// Procura o NCM do produto na tabela da NCM embutida: pela descricao (`camiseta algodao`) lista os codigos, com a
+    /// descricao de cada nivel; pelo codigo (`2203.00.00`) diz se vale e o que e'. Nao usa a rede.
+    Ncm(ArgNcmNfe),
     /// Completa, confere, monta, assina com o certificado A1, GRAVA como pendente na pasta de notas e so' entao envia a
     /// SEFAZ; o resultado fecha a nota na pasta. Se a resposta se perde, a nota fica pendente (nunca vira outra nota).
     Emitir(ArgEmitirNfe),
@@ -142,6 +145,23 @@ pub struct ArgExplicarNfe {
     /// O `xMotivo` que veio junto, quando ha: dele sai o item (`[nItem:3]`).
     #[arg(long, default_value = "")]
     pub motivo: String,
+    /// Saida em JSON.
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// `rustnf nfe ncm`.
+#[derive(Debug, Args)]
+pub struct ArgNcmNfe {
+    /// Palavras da descricao (`camiseta algodao`) ou o codigo, com ou sem pontos (`2203.00.00`, `2203`).
+    #[arg(required = true, num_args = 1..)]
+    pub texto: Vec<String>,
+    /// A data em que o NCM deve valer (AAAA-MM-DD); sem a opcao, hoje.
+    #[arg(long, value_name = "AAAA-MM-DD")]
+    pub data: Option<chrono::NaiveDate>,
+    /// Quantos codigos a busca lista, no maximo.
+    #[arg(long, default_value_t = 50)]
+    pub limite: usize,
     /// Saida em JSON.
     #[arg(long)]
     pub json: bool,

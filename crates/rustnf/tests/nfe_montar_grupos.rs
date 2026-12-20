@@ -26,7 +26,7 @@ fn pedido_difal() -> Value {
         "dest": {"documento": "12345678909", "nome": "MARIA CONSUMIDORA", "ind_ie_dest": 9,
                  "endereco": {"logradouro": "Rua Chile", "numero": "10", "bairro": "Centro",
                               "cod_municipio": "2927408", "municipio": "Salvador", "uf": "BA", "cep": "40020000"}},
-        "itens": [{"codigo": "P1", "descricao": "Cadeira de escritorio", "ncm": "94013000", "cfop": "6108",
+        "itens": [{"codigo": "P1", "descricao": "Cadeira de escritorio", "ncm": "94013900", "cfop": "6108",
                    "unidade": "UN", "quantidade": "1", "valor_unitario": "1000",
                    "icms": {"codigo": "00", "orig": 0, "vbc": "1000", "p_icms": "7", "v_icms": "70.00"},
                    "pis": {"cst": "49"}, "cofins": {"cst": "49"},
