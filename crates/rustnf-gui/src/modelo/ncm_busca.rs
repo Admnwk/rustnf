@@ -93,9 +93,9 @@ pub fn ajuda_do_ncm(codigo: &str, data: NaiveDate) -> String {
     match r.situacao {
         Situacao::Valido => format!("{formatado}: {}", r.descricao),
         Situacao::Inexistente => {
-            let quando = tabela
-                .vigente_em()
-                .map_or_else(String::new, |d| format!(" (vigente em {})", d.format("%d/%m/%Y")));
+            let quando = tabela.vigente_em().map_or_else(String::new, |d| {
+                format!(" (vigente em {})", d.format("%d/%m/%Y"))
+            });
             format!(
                 "O NCM {formatado} não está na tabela do programa{quando}. Confira o código ou use a busca; se for \
                  mais novo que a tabela, a SEFAZ decide."
@@ -127,7 +127,11 @@ mod testes {
             .expect("6109.10.00 na lista");
         assert_eq!(camiseta.formatado, "6109.10.00");
         // A arvore inteira, nao so' o subitem: o leigo reconhece "camisetas" no nivel de cima.
-        assert!(camiseta.descricao.contains(ncm::SEPARADOR), "{}", camiseta.descricao);
+        assert!(
+            camiseta.descricao.contains(ncm::SEPARADOR),
+            "{}",
+            camiseta.descricao
+        );
         assert!(r.total >= r.opcoes.len());
         assert!(r.buscou);
     }
@@ -143,7 +147,9 @@ mod testes {
         let mut ordenados = codigos.clone();
         ordenados.sort_unstable();
         assert_eq!(codigos, ordenados);
-        assert!(codigos.iter().all(|c| c.len() == 8 && c.starts_with("6109")));
+        assert!(codigos
+            .iter()
+            .all(|c| c.len() == 8 && c.starts_with("6109")));
     }
 
     #[test]
@@ -185,7 +191,9 @@ mod testes {
         assert_eq!(ajuda_do_ncm("2203.00.00", hoje), ok);
         let fora = ajuda_do_ncm("12345678", hoje);
         assert!(
-            fora.starts_with("O NCM 1234.56.78 não está na tabela do programa (vigente em 20/12/2026)."),
+            fora.starts_with(
+                "O NCM 1234.56.78 não está na tabela do programa (vigente em 20/12/2026)."
+            ),
             "{fora}"
         );
         let como = "8 dígitos. Não sabe? Clique em \"Buscar NCM\" e escreva o que é o produto.";

@@ -181,6 +181,13 @@ fn aviso(a: &Aviso) -> AvisoNfe {
                 frase(&a.mensagem)
             ),
         ),
+        TipoAviso::NcmForaDaTabela => (
+            PassoNfe::OQueVendeu,
+            format!(
+                "O NCM não está na tabela do programa: {} Use \"Buscar NCM\" no produto para conferir o código.",
+                frase(&a.mensagem)
+            ),
+        ),
         _ => (PassoNfe::OQueVendeu, frase(&a.mensagem)),
     };
     AvisoNfe { item, passo, texto }

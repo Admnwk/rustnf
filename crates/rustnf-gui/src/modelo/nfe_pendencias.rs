@@ -207,7 +207,7 @@ fn item_pendente(
     if so_digitos(&i.ncm, 8).len() != 8 {
         falta(
             format!("Falta o NCM de {nome} (8 dígitos)."),
-            "Procure o NCM na tabela da Receita (TIPI); o programa não tem a tabela. Fica guardado no cadastro.",
+            "Clique em \"Buscar NCM\" no produto e escreva o que ele é. Fica guardado no cadastro.",
         );
     }
     if c.sem_ie && i.class_trib_efetiva().is_none() {

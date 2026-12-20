@@ -6,6 +6,7 @@
 //! em `modelo`; o que mexe em disco, cofre e rede mora em `servicos`.
 
 mod assistente;
+mod buscar_ncm;
 mod cadastros;
 mod caixa;
 mod campos;

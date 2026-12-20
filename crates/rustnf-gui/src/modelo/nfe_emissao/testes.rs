@@ -340,3 +340,25 @@ fn com_pendente_na_pasta_o_enviar_manda_retomar_a_mesma_venda() {
     assert!(t.contains("2 notas sem resposta"), "{t}");
     assert!(t.contains("Retomar"), "{t}");
 }
+
+#[test]
+fn ncm_fora_da_tabela_e_aviso_com_o_caminho_da_busca_e_nao_impede() {
+    let (c, _p) = conferir_o_pedido(|p| p["itens"][0]["ncm"] = json!("12345678"));
+    assert!(c.erros.is_empty(), "{c:?}");
+    let a = c
+        .avisos
+        .iter()
+        .find(|a| {
+            a.texto
+                .starts_with("O NCM não está na tabela do programa: Item 1: o NCM 1234.56.78")
+        })
+        .unwrap_or_else(|| panic!("{:?}", c.avisos));
+    assert_eq!(a.item, Some(0));
+    assert_eq!(a.passo, PassoNfe::OQueVendeu);
+    assert!(
+        a.texto
+            .ends_with("Use \"Buscar NCM\" no produto para conferir o código."),
+        "{}",
+        a.texto
+    );
+}

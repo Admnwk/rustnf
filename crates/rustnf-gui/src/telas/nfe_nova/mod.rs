@@ -34,6 +34,7 @@ use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, Pende
 use crate::modelo::nfe_produtos::Cadastro;
 use crate::modelo::nfe_resultados::ResumoDaRetomada;
 use crate::servicos::Servicos;
+use crate::telas::buscar_ncm::{BuscarNcm, EventoNcm};
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
 use crate::telas::senha::DialogoSenha;
 
@@ -150,6 +151,9 @@ pub(super) struct NovaNfe {
     pub(super) cliente_preenchido: Option<String>,
     /// O dialogo "Escolher cliente".
     pub(super) escolher: Entity<EscolherCadastro>,
+    /// O dialogo "Buscar NCM" e o produto (id da linha) para quem ele foi aberto.
+    pub(super) buscar_ncm: Entity<BuscarNcm>,
+    ncm_da_linha: Option<u64>,
     /// "Do cadastro: padaria": o cliente foi escolhido do cadastro (some quando o documento muda).
     pub(super) origem_do_cliente: Option<String>,
     /// O que o cadastro nao pode dar a nota (cliente do exterior), em palavras.
@@ -182,7 +186,7 @@ pub(super) struct NovaNfe {
 impl EventEmitter<EventoNovaNfe> for NovaNfe {}
 
 /// Hoje, em Brasilia, a partir do instante.
-fn hoje_em_brasilia(agora: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
+pub(super) fn hoje_em_brasilia(agora: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
     let brasilia = rustnf::nfse::base::brasilia();
     agora.with_timezone(&brasilia).date_naive()
 }
@@ -212,6 +216,7 @@ impl NovaNfe {
             let s = Arc::clone(&servicos);
             cx.new(|cx| EscolherCadastro::new(s, window, cx))
         };
+        let buscar_ncm = cx.new(|cx| BuscarNcm::new(window, cx));
         let mut nova = Self {
             servicos,
             config,
@@ -235,6 +240,8 @@ impl NovaNfe {
             cliente_buscado: None,
             cliente_preenchido: None,
             escolher,
+            buscar_ncm,
+            ncm_da_linha: None,
             origem_do_cliente: None,
             aviso_do_cliente: None,
             buscando_cep: false,
@@ -283,6 +290,15 @@ impl NovaNfe {
                 cx.notify();
             }
         });
+        self.subs.push(s);
+        let buscar_ncm = self.buscar_ncm.clone();
+        let s = cx.subscribe_in(
+            &buscar_ncm,
+            window,
+            |this, _, evento: &EventoNcm, window, cx| match evento {
+                EventoNcm::Escolheu(codigo) => this.escolheu_ncm(codigo, window, cx),
+            },
+        );
         self.subs.push(s);
         self.ligar_cadastro(window, cx);
     }

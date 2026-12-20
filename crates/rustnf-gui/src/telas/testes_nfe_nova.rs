@@ -759,3 +759,82 @@ fn o_rascunho_da_nfe_sobrevive_a_fechar_a_janela(cx: &mut TestAppContext) {
     // o rascunho da NFS-e e' outro arquivo
     assert!(c.servicos.ler_rascunho(&c.config).is_none());
 }
+
+// ---------------------------------------------------------------- Buscar NCM
+
+/// O dialogo "Buscar NCM" da tela `buscar` mostra a lista (a busca roda fora da tela).
+fn esperar_a_lista_do_ncm(
+    cx: &mut TestAppContext,
+    buscar: Entity<super::buscar_ncm::BuscarNcm>,
+    pronto: impl Fn(&[String]) -> bool + 'static,
+) {
+    esperar_ate(cx, "a lista do Buscar NCM", move |cx| {
+        cx.update(|cx| pronto(&buscar.read(cx).codigos()))
+    });
+    cx.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn o_buscar_ncm_do_produto_mostra_as_opcoes_e_so_preenche_o_que_a_pessoa_clica(
+    cx: &mut TestAppContext,
+) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    let ncm = |cx: &mut TestAppContext| cx.update(|cx| c.nova.read(cx).dados.itens[0].ncm.clone());
+    assert_eq!(ncm(cx), "09012100");
+    clicar(cx, &c, "nfe-buscar-ncm-0");
+    // o dialogo abre buscando pela descricao do produto
+    assert!(existe(cx, &c, "buscar-ncm-busca"));
+    let buscar = cx.update(|cx| c.nova.read(cx).buscar_ncm.clone());
+    digitar(cx, &c, "buscar-ncm-busca", "camiseta algodao");
+    esperar_a_lista_do_ncm(cx, buscar.clone(), |l| l.iter().any(|n| n == "61091000"));
+    // varias opcoes: nada e' escolhido sozinho
+    assert_eq!(ncm(cx), "09012100");
+    digitar(cx, &c, "buscar-ncm-busca", "2203");
+    esperar_a_lista_do_ncm(cx, buscar, |l| l == ["22030000"]);
+    // nem quando a busca devolve um so'
+    assert_eq!(ncm(cx), "09012100");
+    clicar(cx, &c, "buscar-ncm-0");
+    assert_eq!(ncm(cx), "22030000");
+    assert!(!existe(cx, &c, "buscar-ncm-busca"), "o dialogo fecha");
+    let campo = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::Ncm]
+            .read(cx)
+            .value()
+            .to_string()
+    });
+    assert_eq!(campo, "2203.00.00");
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+#[gpui_kit::test]
+fn o_buscar_ncm_do_cadastro_de_produtos_preenche_e_guarda(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    clicar(cx, &c, "produto-buscar-ncm");
+    let buscar = cx.update(|cx| c.produtos.read(cx).buscar_ncm.clone());
+    digitar(cx, &c, "buscar-ncm-busca", "2203");
+    esperar_a_lista_do_ncm(cx, buscar, |l| l == ["22030000"]);
+    clicar(cx, &c, "buscar-ncm-0");
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o NCM escolhido gravado", move |_| {
+        servicos
+            .ler_produtos(&config)
+            .cadastro
+            .produtos
+            .iter()
+            .any(|p| p.ncm == "22030000")
+    });
+    assert!(c.transporte.chamadas().is_empty());
+}

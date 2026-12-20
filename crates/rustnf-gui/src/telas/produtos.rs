@@ -26,8 +26,11 @@ use gpui_kit::{
 };
 use rustnf_app::config::Config;
 
+use super::buscar_ncm::{BuscarNcm, EventoNcm};
+use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{cabecalho, campo, cartao, estado_vazio, faixa, Negrito as _, LARGURA_FORM};
 use crate::modelo::certificado::Gravidade;
+use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::{formatar_ncm, CampoItem};
 use crate::modelo::nfe_fiscal::Origem;
 use crate::modelo::nfe_nova::ItemNfe;
@@ -70,6 +73,8 @@ pub(super) struct TelaProdutos {
     entradas: BTreeMap<CampoItem, Entity<InputState>>,
     erro: Option<String>,
     salvando: bool,
+    /// O dialogo "Buscar NCM".
+    pub(super) buscar_ncm: Entity<BuscarNcm>,
     _subs: Vec<Subscription>,
 }
 
@@ -108,6 +113,14 @@ impl TelaProdutos {
             ));
             entradas.insert(c, e);
         }
+        let buscar_ncm = cx.new(|cx| BuscarNcm::new(window, cx));
+        subs.push(cx.subscribe_in(
+            &buscar_ncm,
+            window,
+            |this, _, ev: &EventoNcm, window, cx| match ev {
+                EventoNcm::Escolheu(codigo) => this.escolheu_ncm(codigo, window, cx),
+            },
+        ));
         Self {
             servicos,
             config: Config::default(),
@@ -121,6 +134,7 @@ impl TelaProdutos {
             entradas,
             erro: None,
             salvando: false,
+            buscar_ncm,
             _subs: subs,
         }
     }
@@ -201,7 +215,9 @@ impl TelaProdutos {
             return;
         }
         if !produto.completo() {
-            self.erro = Some("O NCM precisa de 8 dígitos. O programa não tem a tabela do NCM: procure na TIPI da Receita.".into());
+            self.erro = Some(
+                "O NCM precisa de 8 dígitos. Não sabe? Clique em \"Buscar NCM\" e escreva o que é o produto.".into(),
+            );
             cx.notify();
             return;
         }
@@ -290,6 +306,30 @@ impl TelaProdutos {
         .detach();
     }
 
+    /// Abre o dialogo "Buscar NCM", ja buscando pela descricao do produto em edicao.
+    fn abrir_busca_ncm(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edicao == Edicao::Nenhuma {
+            return;
+        }
+        let termo = self.buffer.descricao.clone();
+        let hoje = hoje_em_brasilia(self.servicos.agora());
+        self.buscar_ncm
+            .update(cx, |b, cx| b.abrir(&termo, hoje, window, cx));
+    }
+
+    /// A pessoa clicou num NCM do dialogo: vai para o produto em edicao.
+    fn escolheu_ncm(&mut self, codigo: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.edicao == Edicao::Nenhuma {
+            return;
+        }
+        let normal = CampoItem::Ncm.definir(&mut self.buffer, codigo);
+        if let Some(e) = self.entradas.get(&CampoItem::Ncm) {
+            e.update(cx, |e, cx| e.set_value(normal, window, cx));
+        }
+        self.erro = None;
+        cx.notify();
+    }
+
     fn limpar_o_fixado(&mut self, cx: &mut Context<Self>) {
         self.buffer.icms = None;
         self.buffer.aliquota_icms.clear();
@@ -309,6 +349,7 @@ impl TelaProdutos {
             }
         };
         let muted = cx.theme().muted_foreground;
+        let hoje = hoje_em_brasilia(self.servicos.agora());
         let origem = self.buffer.origem;
         let fixado = self.buffer.icms.is_some()
             || self.buffer.cfop.is_some()
@@ -369,16 +410,26 @@ impl TelaProdutos {
                         campo(
                             "NCM",
                             true,
-                            Some("8 dígitos (TIPI da Receita).".into()),
+                            Some(ajuda_do_ncm(&self.buffer.ncm, hoje).into()),
                             None,
                             campo_de(CampoItem::Ncm, self),
                         )
-                        .col_span(1),
+                        .col_span(2),
                     )
                     .child(
                         campo("CEST", false, None, None, campo_de(CampoItem::Cest, self))
                             .col_span(1),
                     ),
+            )
+            .child(
+                h_flex().child(
+                    Button::new("produto-buscar-ncm")
+                        .label("Buscar NCM")
+                        .icon(IconName::Search)
+                        .outline()
+                        .small()
+                        .on_click(cx.listener(|this, _, window, cx| this.abrir_busca_ncm(window, cx))),
+                ),
             )
             .child(
                 h_flex()
