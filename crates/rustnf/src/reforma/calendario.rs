@@ -16,6 +16,7 @@
 //! 19/12/2026), que so' vale se o STF homologar. As regras de validacao da SEFAZ (NT 2025.002) tambem citam o ano:
 //! troque o inicio quando a mudanca valer E a SEFAZ orientar a emissao desses meses.
 
+use std::cell::Cell;
 use std::sync::RwLock;
 
 use chrono::{Datelike, NaiveDate};
@@ -44,18 +45,45 @@ const ANO_TESTES: i32 = 2026;
 
 static INICIO: RwLock<Option<NaiveDate>> = RwLock::new(None);
 
+thread_local! {
+    /// O inicio fixado nesta thread por [`com_inicio_fixo`] (a operacao em curso).
+    static FIXO: Cell<Option<NaiveDate>> = const { Cell::new(None) };
+}
+
 /// O inicio da cobranca em vigor no processo: o definido por [`definir_inicio_cobranca`], ou o
 /// [`INICIO_COBRANCA_PADRAO`].
 #[must_use]
 pub fn inicio_cobranca() -> NaiveDate {
+    if let Some(d) = FIXO.with(Cell::get) {
+        return d;
+    }
     let g = INICIO
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     g.unwrap_or(INICIO_COBRANCA_PADRAO)
 }
 
-/// Troca o inicio da cobranca para todo o processo (`None` volta ao [`INICIO_COBRANCA_PADRAO`]). Chame uma vez,
-/// antes de montar ou calcular qualquer nota: a nota montada antes da troca segue o inicio de antes.
+/// Roda `f` com o inicio da cobranca de agora fixo nesta thread: uma troca por [`definir_inicio_cobranca`] vinda de
+/// outra thread durante `f` nao muda o meio da operacao (uma nota sai inteira por um inicio so'). Aninhado, vale o de
+/// fora. A montagem e a leitura da NF-e ja' se fixam sozinhas; use para juntar varias chamadas numa operacao so'.
+pub fn com_inicio_fixo<T>(f: impl FnOnce() -> T) -> T {
+    /// Devolve o fixo de antes ao sair, mesmo com `panic`.
+    struct Volta(Option<NaiveDate>);
+    impl Drop for Volta {
+        fn drop(&mut self) {
+            FIXO.with(|c| c.set(self.0));
+        }
+    }
+    let _volta = Volta(FIXO.with(Cell::get));
+    // aninhado, `inicio_cobranca` ja' devolve o fixo de fora
+    let agora = inicio_cobranca();
+    FIXO.with(|c| c.set(Some(agora)));
+    f()
+}
+
+/// Troca o inicio da cobranca para todo o processo (`None` volta ao [`INICIO_COBRANCA_PADRAO`]). Chame no comeco,
+/// antes de montar ou calcular qualquer nota: a nota montada antes da troca segue o inicio de antes, e a que esta'
+/// sendo montada em outra thread termina pelo de antes ([`com_inicio_fixo`]).
 ///
 /// # Errors
 ///

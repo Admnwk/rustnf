@@ -190,6 +190,11 @@ pub fn calcular(op: &Operacao) -> Result<Value, Erro> {
 ///
 /// Os mesmos de [`calcular`].
 pub fn calcular_com(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
+    // o inicio da cobranca fica o mesmo no calculo inteiro, mesmo que outra thread o troque agora
+    rustnf::reforma::calendario::com_inicio_fixo(|| calcular_fixo(op, padrao))
+}
+
+fn calcular_fixo(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
     if op.base.is_none() && op.tributos.is_none() {
         return Err(Erro::Entrada(
             "informe \"base\" e/ou \"tributos\" no JSON".into(),

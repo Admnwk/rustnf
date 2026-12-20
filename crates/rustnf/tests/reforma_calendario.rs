@@ -14,9 +14,9 @@ use chrono::NaiveDate;
 use rustnf::nfe::montagem::{montar, nota_de_json, AVISO_VALOR_COMERCIAL};
 use rustnf::reforma::aliquotas::{aliquotas, redutor_compra_gov};
 use rustnf::reforma::calendario::{
-    ano_da_reforma, ano_da_reforma_no_mes, conferir_inicio, definir_inicio_cobranca,
-    inicio_cobranca, ler_inicio, testes_estendidos_em, INICIO_COBRANCA_LEI,
-    INICIO_COBRANCA_PROPOSTO,
+    ano_da_reforma, ano_da_reforma_no_mes, com_inicio_fixo, conferir_inicio,
+    definir_inicio_cobranca, inicio_cobranca, ler_inicio, testes_estendidos_em,
+    INICIO_COBRANCA_LEI, INICIO_COBRANCA_PROPOSTO,
 };
 use serde_json::{json, Value};
 
@@ -335,4 +335,46 @@ fn ler_e_conferir_o_inicio_sem_troca_lo() {
         assert!(conferir_inicio(ruim.parse().unwrap()).is_err(), "{ruim}");
     }
     assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
+}
+
+/// Revisao cega b709997 (2a opiniao): a troca do inicio vinda de outra thread no meio de uma operacao nao a muda; ao
+/// sair, vale o novo. Aninhado, vale o de fora; `panic` dentro devolve a thread ao inicio do processo.
+#[test]
+fn o_inicio_fica_fixo_na_operacao_em_curso() {
+    use std::sync::{Arc, Barrier};
+    let _g = Inicio::com(None);
+    let entrou = Arc::new(Barrier::new(2));
+    let trocou = Arc::new(Barrier::new(2));
+    let (e, t) = (Arc::clone(&entrou), Arc::clone(&trocou));
+    let operacao = std::thread::spawn(move || {
+        com_inicio_fixo(|| {
+            e.wait();
+            t.wait();
+            // a outra thread ja' trocou para marco: aqui segue o da lei
+            let dentro = (inicio_cobranca(), ano_da_reforma("2027-02-10").unwrap());
+            let aninhado = com_inicio_fixo(inicio_cobranca);
+            (dentro, aninhado)
+        })
+    });
+    entrou.wait();
+    definir_inicio_cobranca(Some(INICIO_COBRANCA_PROPOSTO)).unwrap();
+    trocou.wait();
+    let (dentro, aninhado) = operacao.join().unwrap();
+    assert_eq!(dentro, (INICIO_COBRANCA_LEI, 2027));
+    assert_eq!(aninhado, INICIO_COBRANCA_LEI);
+    // fora da operacao, o novo
+    assert_eq!(inicio_cobranca(), INICIO_COBRANCA_PROPOSTO);
+    assert_eq!(com_inicio_fixo(inicio_cobranca), INICIO_COBRANCA_PROPOSTO);
+    // panic dentro: a thread volta a seguir o processo
+    let r = std::panic::catch_unwind(|| com_inicio_fixo(|| panic!("de proposito")));
+    assert!(r.is_err());
+    definir_inicio_cobranca(None).unwrap();
+    assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
+    // a montagem e a leitura do pedido nao deixam a thread presa ao inicio delas
+    definir_inicio_cobranca(Some(INICIO_COBRANCA_PROPOSTO)).unwrap();
+    let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
+    assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
+    definir_inicio_cobranca(None).unwrap();
+    let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
+    assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
 }
