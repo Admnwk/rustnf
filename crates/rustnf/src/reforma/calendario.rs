@@ -16,6 +16,7 @@
 //! 19/12/2026), que so' vale se o STF homologar. As regras de validacao da SEFAZ (NT 2025.002) tambem citam o ano:
 //! troque o inicio quando a mudanca valer E a SEFAZ orientar a emissao desses meses.
 
+use std::cell::Cell;
 use std::sync::RwLock;
 
 use chrono::{Datelike, NaiveDate};
@@ -44,18 +45,51 @@ const ANO_TESTES: i32 = 2026;
 
 static INICIO: RwLock<Option<NaiveDate>> = RwLock::new(None);
 
+thread_local! {
+    /// O inicio fixado nesta thread por [`com_inicio_fixo`] (a operacao em curso).
+    static FIXO: Cell<Option<NaiveDate>> = const { Cell::new(None) };
+}
+
 /// O inicio da cobranca em vigor no processo: o definido por [`definir_inicio_cobranca`], ou o
 /// [`INICIO_COBRANCA_PADRAO`].
 #[must_use]
 pub fn inicio_cobranca() -> NaiveDate {
+    if let Some(d) = FIXO.with(Cell::get) {
+        return d;
+    }
     let g = INICIO
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     g.unwrap_or(INICIO_COBRANCA_PADRAO)
 }
 
-/// Troca o inicio da cobranca para todo o processo (`None` volta ao [`INICIO_COBRANCA_PADRAO`]). Chame uma vez,
-/// antes de montar ou calcular qualquer nota: a nota montada antes da troca segue o inicio de antes.
+/// Roda `f` com o inicio da cobranca de agora fixo nesta thread: uma troca por [`definir_inicio_cobranca`] vinda de
+/// outra thread durante `f` nao muda o meio da operacao (uma nota sai inteira por um inicio so'). Aninhado, vale o de
+/// fora. A montagem e a leitura da NF-e ja' se fixam sozinhas; use para juntar varias chamadas numa operacao so'.
+pub fn com_inicio_fixo<T>(f: impl FnOnce() -> T) -> T {
+    // aninhado, `inicio_cobranca` ja' devolve o fixo de fora
+    com_inicio_fixo_em(inicio_cobranca(), f)
+}
+
+/// Roda `f` com o inicio da cobranca `inicio` fixo nesta thread, sem conferir nem trocar o do processo: o de uma nota
+/// ja' lida ([`crate::nfe::montagem::Nota::inicio_cobranca`]). Ao sair, mesmo com `panic`, volta o de antes.
+pub fn com_inicio_fixo_em<T>(inicio: NaiveDate, f: impl FnOnce() -> T) -> T {
+    /// Devolve o fixo de antes ao sair, mesmo com `panic`.
+    struct Volta(Option<NaiveDate>);
+    impl Drop for Volta {
+        fn drop(&mut self) {
+            FIXO.with(|c| c.set(self.0));
+        }
+    }
+    let _volta = Volta(FIXO.with(Cell::get));
+    FIXO.with(|c| c.set(Some(inicio)));
+    f()
+}
+
+/// Troca o inicio da cobranca para todo o processo (`None` volta ao [`INICIO_COBRANCA_PADRAO`]). Chame no comeco,
+/// antes de montar ou calcular qualquer nota: a nota lida ou montada antes da troca segue o inicio de antes, e a que esta'
+/// sendo montada em outra thread termina pelo de antes ([`com_inicio_fixo`]). A NF-e segue o inicio de quando o pedido
+/// foi lido ([`crate::nfe::montagem::Nota::inicio_cobranca`]).
 ///
 /// # Errors
 ///
@@ -63,20 +97,67 @@ pub fn inicio_cobranca() -> NaiveDate {
 /// chave de acesso, que so' tem o mes).
 pub fn definir_inicio_cobranca(inicio: Option<NaiveDate>) -> Resultado<()> {
     if let Some(d) = inicio {
-        if d.year() != 2027 || d.day() != 1 {
-            return Err(ErroReforma::novo(
-                format!(
-                    "inicio da cobranca {d}: use o dia 1o de um mes de 2027 (o da lei e' {INICIO_COBRANCA_LEI})"
-                ),
-                "inicio_cobranca",
-            ));
-        }
+        conferir_inicio(d)?;
     }
     let mut g = INICIO
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     *g = inicio;
     Ok(())
+}
+
+/// Confere um inicio da cobranca sem troca-lo: o dia 1o de um mes de 2027 (o ano das notas referenciadas sai da chave
+/// de acesso, que so' tem o mes). E' a regra de [`definir_inicio_cobranca`], para quem quer recusar o valor antes (ao
+/// ler uma configuracao, por exemplo).
+///
+/// # Errors
+///
+/// [`ErroReforma`] com data fora de 2027 ou que nao seja o dia 1o de um mes.
+pub fn conferir_inicio(inicio: NaiveDate) -> Resultado<()> {
+    if inicio.year() != 2027 || inicio.day() != 1 {
+        return Err(ErroReforma::novo(
+            format!(
+                "inicio da cobranca {inicio}: use o dia 1o de um mes de 2027 (o da lei e' {INICIO_COBRANCA_LEI})"
+            ),
+            "inicio_cobranca",
+        ));
+    }
+    Ok(())
+}
+
+/// Le o inicio da cobranca em texto `AAAA-MM-DD` e o confere ([`conferir_inicio`]). Texto vazio (ou so' espacos) =
+/// `None`: vale o [`INICIO_COBRANCA_PADRAO`].
+///
+/// # Errors
+///
+/// [`ErroReforma`] com texto fora de `AAAA-MM-DD`, data inexistente ou que [`conferir_inicio`] recusa.
+pub fn ler_inicio(texto: &str) -> Resultado<Option<NaiveDate>> {
+    let t = texto.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let ruim = || {
+        let curto: String = t.chars().take(20).collect();
+        ErroReforma::novo(
+            format!("inicio da cobranca '{curto}': use AAAA-MM-DD, o dia 1o de um mes de 2027"),
+            "inicio_cobranca",
+        )
+    };
+    // AAAA-MM-DD exato: o chrono aceita mes e dia sem o zero ("2027-3-1")
+    let formato = t.len() == 10
+        && t.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if !formato {
+        return Err(ruim());
+    }
+    let d = NaiveDate::parse_from_str(t, "%Y-%m-%d").map_err(|_| ruim())?;
+    conferir_inicio(d)?;
+    Ok(Some(d))
 }
 
 /// O ano de regime de uma data ja' validada: 2026 entre 1o/1/2027 e a vespera do inicio da cobranca; senao, o ano

@@ -511,6 +511,9 @@ pub struct CompraGov {
 /// A NF-e (modelo 55) ou a NFC-e (modelo 65) pedida.
 #[derive(Debug, Clone)]
 pub struct Nota {
+    /// O inicio da cobranca do IBS/CBS em vigor quando o pedido foi lido ([`super::nota_de_json`]): a montagem segue
+    /// este, mesmo que o do processo mude depois ([`crate::reforma::calendario`]).
+    pub inicio_cobranca: NaiveDate,
     /// Modelo: 55 (NF-e) ou 65 (NFC-e).
     pub modelo: i64,
     /// `serie`.

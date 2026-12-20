@@ -14,7 +14,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::assinatura::xmldsig::Algoritmo;
 use rustnf_app::atualizacao::INTERVALO_PADRAO;
@@ -73,6 +73,12 @@ pub type LerAmbiente = Arc<dyn Fn(&str) -> Option<OsString> + Send + Sync>;
 
 /// O relogio (os testes fixam o instante).
 pub type Relogio = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+
+/// Quem troca o inicio da cobranca do IBS/CBS do processo (`None` = o da biblioteca). O de verdade e'
+/// [`rustnf::reforma::calendario::definir_inicio_cobranca`]; os testes anotam o pedido sem mexer no processo, onde
+/// outros testes montam notas de 2027 em paralelo.
+pub type Calendario =
+    Arc<dyn Fn(Option<NaiveDate>) -> rustnf::reforma::Resultado<()> + Send + Sync>;
 
 /// Por que uma operacao nao deu certo, ja em frase para a tela. Nunca leva senha, caminho de arquivo nem XML.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -335,6 +341,7 @@ pub struct Servicos {
     abridor: Arc<dyn AbrirArquivos>,
     cep: Arc<dyn BuscaCep>,
     intervalo: Duration,
+    calendario: Calendario,
     /// O arquivo de configuracao como estava na ultima leitura ou gravacao desta janela (`None` dentro = nao existia):
     /// salvar por cima de um arquivo que outro programa mudou depois disso perderia a mudanca dele.
     lido: Arc<std::sync::Mutex<Option<Option<Vec<u8>>>>>,
@@ -360,8 +367,16 @@ impl Servicos {
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
             intervalo: INTERVALO_PADRAO,
+            calendario: Arc::new(rustnf::reforma::calendario::definir_inicio_cobranca),
             lido: Arc::default(),
         }
+    }
+
+    /// Troca quem aplica o inicio da cobranca (os testes anotam, sem mexer no processo).
+    #[must_use]
+    pub fn com_calendario(mut self, calendario: Calendario) -> Self {
+        self.calendario = calendario;
+        self
     }
 
     /// Troca a busca de CEP (os testes usam uma falsa, sem rede).
@@ -399,6 +414,8 @@ impl Servicos {
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
             intervalo: INTERVALO_PADRAO,
+            // os testes rodam em paralelo no mesmo processo: o inicio da cobranca so' muda com `com_calendario`
+            calendario: Arc::new(|_| Ok(())),
             lido: Arc::default(),
         }
     }
@@ -435,6 +452,12 @@ impl Servicos {
     /// [`ErroTela::Configuracao`] se o arquivo existe e nao pode ser lido.
     pub fn carregar(&self) -> Result<Carga, ErroTela> {
         let env = &*self.env;
+        // ler, lembrar e aplicar o inicio da cobranca sob a MESMA trava de `salvar`: uma carga que leu o arquivo antes
+        // de uma gravacao nao aplica o inicio velho por cima do novo
+        let mut lido = self
+            .lido
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (config, arquivo, novo) = match Config::carregar_com(self.explicito.as_deref(), env) {
             Ok((c, a)) => {
                 let novo = a.is_none();
@@ -445,7 +468,15 @@ impl Servicos {
             }
             Err(e) => return Err(ErroTela::Configuracao(texto_da_configuracao(&e))),
         };
-        self.lembrar_o_arquivo();
+        // `[reforma]` nao tem campo na tela para mostrar o erro: o inicio da cobranca que nao serve (do arquivo ou da
+        // variavel) impede a carga, em vez de as notas seguirem outro inicio caladas. Ele vale sozinho: outra variavel
+        // ruim nao tira a dele
+        let inicio = self
+            .inicio_cobranca(&config)
+            .map_err(|e| ErroTela::Configuracao(texto_da_configuracao(&e)))?;
+        *lido = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
+        self.aplicar_calendario(inicio)?;
+        drop(lido);
         let (ambiente, variaveis) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
             Ok(e) => (Ambiente::de_config(&e.config.sefin.ambiente), e.variaveis),
             Err(_) => (Ambiente::de_config(&config.sefin.ambiente), Vec::new()),
@@ -468,6 +499,11 @@ impl Servicos {
         let destino = self
             .local_do_arquivo()
             .ok_or(ErroTela::SemLocalDeConfiguracao)?;
+        // o inicio da cobranca e' conferido ANTES de gravar (com a variavel por cima): valor que nao serve nao chega ao
+        // arquivo
+        let inicio = self
+            .inicio_cobranca(config)
+            .map_err(|e| ErroTela::Valor(texto_da_configuracao(&e)))?;
         // conferir, gravar e lembrar sob a MESMA trava: duas gravacoes desta janela nao passam juntas pela conferencia
         // (antes a trava saia antes de gravar e a segunda sobrescrevia a primeira)
         let mut lido = self
@@ -490,16 +526,28 @@ impl Servicos {
             _ => ErroTela::Gravacao,
         })?;
         *lido = Some(std::fs::read(&destino).ok());
-        Ok(())
+        // o inicio da cobranca gravado vale ja'; se nao der, a tela diz que o arquivo FOI gravado
+        self.aplicar_calendario(inicio).map_err(|e| {
+            ErroTela::Configuracao(format!(
+                "A configuração foi gravada, mas o início da cobrança não pôde valer agora ({}). Feche e abra o programa.",
+                e.texto()
+            ))
+        })
     }
 
-    /// Guarda o arquivo de configuracao como esta agora (ver `lido`).
-    fn lembrar_o_arquivo(&self) {
-        let agora = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
-        *self
-            .lido
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = agora;
+    /// O inicio da cobranca que vale para `c`: a variavel `RUSTNF_INICIO_COBRANCA` por cima do arquivo.
+    fn inicio_cobranca(&self, c: &Config) -> Result<Option<NaiveDate>, ErroConfig> {
+        Efetiva::inicio_cobranca_com(c, &*self.env)
+    }
+
+    /// Troca o inicio da cobranca do processo (ja' conferido).
+    fn aplicar_calendario(&self, inicio: Option<NaiveDate>) -> Result<(), ErroTela> {
+        (self.calendario)(inicio).map_err(|e| {
+            ErroTela::Configuracao(format!(
+                "Valor inválido em [reforma] inicio_cobranca: {}.",
+                e.mensagem
+            ))
+        })
     }
 
     /// A configuracao que vale de verdade: o arquivo com as variaveis `RUSTNF_*` por cima, como a linha de comando a

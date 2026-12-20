@@ -18,9 +18,12 @@ use super::comandos::{escrever_json, escrever_stdout};
 use super::{certificado, resolver, AcaoConfig, AcaoNotas, AcaoSenha, ArgCofre, ArgGuardar};
 use crate::erro::Erro;
 
-/// Acha o arquivo, aplica o ambiente e confere os valores.
+/// Acha o arquivo, aplica o ambiente, confere os valores e troca o inicio da cobranca do IBS/CBS pelo configurado
+/// (vale para o processo inteiro: todo comando que monta ou calcula nota carrega a configuracao por aqui).
 pub(super) fn carregar(explicito: Option<&Path>) -> Result<Efetiva, Erro> {
-    Ok(Efetiva::carregar(explicito)?)
+    let e = Efetiva::carregar(explicito)?;
+    e.config.aplicar_calendario()?;
+    Ok(e)
 }
 
 /// A pasta de notas, se a configuracao tiver uma.

@@ -12,7 +12,7 @@ use super::arquivo::{LerAmbiente, VARIAVEL_CONFIG};
 use super::{Config, ErroConfig};
 
 /// Variaveis de ambiente que sobrescrevem o arquivo, uma por parametro. `RUSTNF_CONFIG` indica o proprio arquivo.
-pub const VARIAVEIS: [&str; 18] = [
+pub const VARIAVEIS: [&str; 19] = [
     "RUSTNF_AMBIENTE",
     "RUSTNF_PFX",
     "RUSTNF_TEMPO_LIMITE_SEFIN",
@@ -31,7 +31,11 @@ pub const VARIAVEIS: [&str; 18] = [
     "RUSTNF_NFE_SERIE",
     "RUSTNF_NFE_CONTINGENCIA",
     "RUSTNF_NFE_TEMPO_LIMITE",
+    VARIAVEL_INICIO_COBRANCA,
 ];
+
+/// A variavel do inicio da cobranca do IBS/CBS (`[reforma] inicio_cobranca`).
+pub const VARIAVEL_INICIO_COBRANCA: &str = "RUSTNF_INICIO_COBRANCA";
 
 /// A configuracao depois da precedencia ambiente > arquivo > padrao.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,12 +164,45 @@ impl Efetiva {
             "RUSTNF_NFE_TEMPO_LIMITE",
             &mut config.nfe.tempo_limite_s,
         )?;
+        if let Some(v) = le(VARIAVEL_INICIO_COBRANCA)? {
+            // so' espacos e' como ausente: vale o arquivo, e nao o padrao da biblioteca calado
+            if v.trim().is_empty() {
+                variaveis.pop();
+            } else {
+                config.reforma.inicio_cobranca = v;
+            }
+        }
         config.validar()?;
         Ok(Self {
             config,
             arquivo,
             variaveis,
         })
+    }
+
+    /// O inicio da cobranca do IBS/CBS que vale para `config`: [`VARIAVEL_INICIO_COBRANCA`] por cima do
+    /// `[reforma] inicio_cobranca`, conferido. Nao depende das outras variaveis: quem segue com o arquivo quando alguma
+    /// delas nao serve (a interface) nao perde a do inicio.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroConfig::Variavel`] com texto invalido na variavel; [`ErroConfig::Invalido`] se o valor nao serve.
+    pub fn inicio_cobranca_com(
+        config: &Config,
+        env: LerAmbiente<'_>,
+    ) -> Result<Option<chrono::NaiveDate>, ErroConfig> {
+        let mut reforma = config.reforma.clone();
+        if let Some(v) = env(VARIAVEL_INICIO_COBRANCA) {
+            let v = v.into_string().map_err(|_| ErroConfig::Variavel {
+                nome: VARIAVEL_INICIO_COBRANCA.into(),
+                motivo: "texto invalido".into(),
+            })?;
+            // vazia ou so' espacos e' como ausente, como em `Efetiva::de`
+            if !v.trim().is_empty() {
+                reforma.inicio_cobranca = v;
+            }
+        }
+        super::validar::inicio_cobranca(&reforma)
     }
 
     /// `true` se `variavel` mudou algum valor.
@@ -275,5 +312,77 @@ mod testes {
         )
         .unwrap_err();
         assert!(matches!(erro, ErroConfig::Invalido { .. }));
+    }
+
+    #[test]
+    fn a_variavel_do_inicio_da_cobranca_vence_o_arquivo_e_e_conferida() {
+        let c = Config::de_texto("[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+        let e = Efetiva::de(c.clone(), None, &env(&[])).unwrap();
+        assert_eq!(e.config.reforma.inicio_cobranca, "2027-03-01");
+        let e = Efetiva::de(
+            c.clone(),
+            None,
+            &env(&[("RUSTNF_INICIO_COBRANCA", "2027-02-01")]),
+        )
+        .unwrap();
+        assert_eq!(e.config.reforma.inicio_cobranca, "2027-02-01");
+        assert!(e.por_variavel("RUSTNF_INICIO_COBRANCA"));
+        assert!(VARIAVEIS.contains(&"RUSTNF_INICIO_COBRANCA"));
+        let erro =
+            Efetiva::de(c, None, &env(&[("RUSTNF_INICIO_COBRANCA", "2027-02-02")])).unwrap_err();
+        assert!(
+            matches!(erro, ErroConfig::Invalido { ref secao, ref campo, .. }
+                if secao == "reforma" && campo == "inicio_cobranca"),
+            "{erro:?}"
+        );
+    }
+
+    #[test]
+    fn o_inicio_da_cobranca_vale_sozinho_mesmo_com_outra_variavel_ruim() {
+        let c = Config::de_texto("[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+        let dia = |t: &str| Some(t.parse::<chrono::NaiveDate>().unwrap());
+        assert_eq!(
+            Efetiva::inicio_cobranca_com(&c, &env(&[])).unwrap(),
+            dia("2027-03-01")
+        );
+        assert_eq!(
+            Efetiva::inicio_cobranca_com(&Config::default(), &env(&[])).unwrap(),
+            None
+        );
+        let com_porta_ruim = env(&[
+            ("RUSTNF_INICIO_COBRANCA", "2027-02-01"),
+            ("RUSTNF_PORTA", "abc"),
+        ]);
+        assert!(Efetiva::de(c.clone(), None, &com_porta_ruim).is_err());
+        assert_eq!(
+            Efetiva::inicio_cobranca_com(&c, &com_porta_ruim).unwrap(),
+            dia("2027-02-01")
+        );
+        // vazia = ausente, como nas outras
+        assert_eq!(
+            Efetiva::inicio_cobranca_com(&c, &env(&[("RUSTNF_INICIO_COBRANCA", "")])).unwrap(),
+            dia("2027-03-01")
+        );
+        let erro =
+            Efetiva::inicio_cobranca_com(&c, &env(&[("RUSTNF_INICIO_COBRANCA", "2027-02-02")]))
+                .unwrap_err();
+        assert!(
+            matches!(erro, ErroConfig::Invalido { ref secao, .. } if secao == "reforma"),
+            "{erro:?}"
+        );
+    }
+
+    /// Revisao cega 070e190: a variavel so' com espacos e' como ausente (vale o arquivo), e nao o padrao calado.
+    #[test]
+    fn a_variavel_do_inicio_so_com_espacos_e_como_ausente() {
+        let c = Config::de_texto("[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+        let brancos = env(&[("RUSTNF_INICIO_COBRANCA", "  ")]);
+        assert_eq!(
+            Efetiva::inicio_cobranca_com(&c, &brancos).unwrap(),
+            "2027-03-01".parse().ok()
+        );
+        let e = Efetiva::de(c, None, &brancos).unwrap();
+        assert_eq!(e.config.reforma.inicio_cobranca, "2027-03-01");
+        assert!(!e.por_variavel("RUSTNF_INICIO_COBRANCA"));
     }
 }

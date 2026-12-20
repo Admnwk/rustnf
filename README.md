@@ -75,7 +75,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.011 v1.00, 2o lote | dez eventos novos de apuração (estornos de crédito, área incentivada, pagamento antecipado, consórcio), campos novos no 112130, 211124 e 211110, estornos de bens e serviços também na NFC-e | 05/04/2027 (homologação 08/03/2027) | pela data, na biblioteca, desde a 0.34.0 |
 | NF-e: NT 2025.002 v1.60, 3a onda | alíquota do IBS na compra governamental de 2027-2028 pelo ente comprador (UB18-20, 1313; UB37-20, 1314) | 26/04/2027 (homologação 29/03/2027) | pela data, desde a 0.33.0 |
 | NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
-| LC 214/2025: início da cobrança do IBS e da CBS | fim do período de testes de 2026: alíquotas da lei, PIS e COFINS dispensados, IBS/CBS no `vNFTot` | 01/01/2027; a proposta de acordo nas ADIs 8.053 e 8.071 (19/12/2026) leva para 01/03/2027 se o STF homologar | pela data de 2027 em diante; o início troca, para o processo inteiro, por `reforma::calendario::definir_inicio_cobranca` (os meses antes dele seguem as regras de 2026) |
+| LC 214/2025: início da cobrança do IBS e da CBS | fim do período de testes de 2026: alíquotas da lei, PIS e COFINS dispensados, IBS/CBS no `vNFTot` | 01/01/2027; a proposta de acordo nas ADIs 8.053 e 8.071 (19/12/2026) leva para 01/03/2027 se o STF homologar | pela data de 2027 em diante; o início troca, para o processo inteiro, por `reforma::calendario::definir_inicio_cobranca` na biblioteca ou por `[reforma] inicio_cobranca` no `rustnf.toml` (os meses antes dele seguem as regras de 2026) |
 
 As datas vêm do cronograma de cada Nota Técnica (Portal Nacional da NF-e e Portal da NFS-e) e estão em
 `crates/rustnf/src/nfe/vigencias.rs`.
@@ -461,7 +461,7 @@ existir, valem os padrões e nada muda em relação a usar só opções. `rustnf
 **Precedência**, em todo parâmetro: opção da chamada > variável de ambiente `RUSTNF_*` > arquivo > padrão. As
 variáveis: `RUSTNF_AMBIENTE`, `RUSTNF_PFX`, `RUSTNF_ASSINATURA`, `RUSTNF_TEMPO_LIMITE_SEFIN`, `RUSTNF_FOLGA_RELOGIO`,
 `RUSTNF_SERIE`, `RUSTNF_NOTAS_PASTA`, `RUSTNF_CANHOTO`, `RUSTNF_ENDERECO`, `RUSTNF_PORTA`, `RUSTNF_LIMITE_CORPO`,
-`RUSTNF_TEMPO_LIMITE` e `RUSTNF_ORIGENS_PERMITIDAS` (separadas por vírgula); para a NF-e, `RUSTNF_NFE_AMBIENTE`, `RUSTNF_NFE_SERIE`, `RUSTNF_NFE_CONTINGENCIA` e `RUSTNF_NFE_TEMPO_LIMITE`. Campo desconhecido no arquivo é recusado,
+`RUSTNF_TEMPO_LIMITE` e `RUSTNF_ORIGENS_PERMITIDAS` (separadas por vírgula); para a NF-e, `RUSTNF_NFE_AMBIENTE`, `RUSTNF_NFE_SERIE`, `RUSTNF_NFE_CONTINGENCIA` e `RUSTNF_NFE_TEMPO_LIMITE`; para a Reforma, `RUSTNF_INICIO_COBRANCA`. Campo desconhecido no arquivo é recusado,
 e os valores são conferidos (ambiente, código do município, CNPJ/CPF, números, anos de alíquota repetidos...) com a
 seção e o campo no erro.
 
@@ -474,6 +474,7 @@ seção e o campo no erro.
 | `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |
 | `[servidor]` | `endereco`, `porta`, `limite_corpo`, `tempo_limite_s`, `origens_permitidas` |
 | `[interface]` | `tema` (`sistema`, `claro` ou `escuro`; padrão `sistema`): preferência do programa para Windows, a linha de comando não a usa |
+| `[reforma]` | `inicio_cobranca` (`AAAA-MM-DD`, dia 1º de um mês de 2027; vazio = 01/01/2027, o da LC 214/2025) |
 | `[[aliquotas]]` | `ano`, `cbs_referencia`, `cbs`, `ibs_uf`, `ibs_mun`, `fonte` (uma tabela por ano) |
 
 * **`[emitente]`** completa o pedido da DPS no `emitir` (linha de comando, API HTTP e MCP), só nos campos que o pedido
@@ -486,6 +487,13 @@ seção e o campo no erro.
   elas, a prévia de 2027 em diante usa o que a biblioteca assume; com elas, usa o número publicado. A CBS de 2027 já
   vem na biblioteca: referência de 10,5% (CBS de 10,4%) da Resolução do Senado Federal n. 61/2026; o redutor da compra
   governamental de 2027 (39,7%, art. 2o) está em `reforma::aliquotas::redutor_compra_gov`.
+* **`[reforma] inicio_cobranca`** troca o início da cobrança do IBS/CBS (o fim do período de testes de 2026) em tudo
+  que o programa monta e calcula: linha de comando, API HTTP, MCP e o programa para Windows (que o aplica ao abrir e ao
+  salvar a configuração). Os meses de 2027 antes dele seguem as regras de 2026 (alíquotas de teste, PIS/COFINS
+  exigidos, IBS/CBS fora do `vNFTot`). Sem a seção vale 01/01/2027, o da LC 214/2025. Troque só se o início mudar de
+  verdade e a SEFAZ orientar a emissão desses meses (a proposta de acordo nas ADIs 8.053 e 8.071, de 19/12/2026, leva
+  para 01/03/2027 se o STF homologar). Valor que não serve é recusado com o campo, também no programa para Windows,
+  que não abre a configuração até ele ser corrigido. O app Android não depende dele: emite só a NFS-e.
 * **`[servidor]`** é o que `rustnf serve` usa quando a opção não é dada.
 * **`[interface]`** guarda só o tema do programa para Windows; `sistema` segue o tema do Windows.
 * **Sem segredo no arquivo.** Não existe campo de senha nem de token; `senha` ou `token` no arquivo é recusado como

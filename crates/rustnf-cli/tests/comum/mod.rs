@@ -364,32 +364,18 @@ pub fn json_do_corpo(corpo: &[u8]) -> Value {
     })
 }
 
-/// Variaveis que mudam o comportamento do binario: o teste as tira do ambiente para nao depender da maquina.
-const VARIAVEIS_DO_RUSTNF: [&str; 18] = [
-    "RUSTNF_CONFIG",
-    "RUSTNF_AMBIENTE",
-    "RUSTNF_PFX",
-    "RUSTNF_TEMPO_LIMITE_SEFIN",
-    "RUSTNF_FOLGA_RELOGIO",
-    "RUSTNF_NOTAS_PASTA",
-    "RUSTNF_CANHOTO",
-    "RUSTNF_ENDERECO",
-    "RUSTNF_PORTA",
-    "RUSTNF_LIMITE_CORPO",
-    "RUSTNF_TEMPO_LIMITE",
-    "RUSTNF_ORIGENS_PERMITIDAS",
-    "RUSTNF_SERIE",
-    "RUSTNF_NFE_AMBIENTE",
-    "RUSTNF_NFE_SERIE",
-    "RUSTNF_NFE_CONTINGENCIA",
-    "RUSTNF_NFE_TEMPO_LIMITE",
-    "RUSTNF_COFRE",
-];
+/// Variaveis que mudam o comportamento do binario: o teste as tira do ambiente para nao depender da maquina. As da
+/// configuracao vem da lista do proprio programa (antes uma copia daqui ficava para tras).
+fn variaveis_do_rustnf() -> impl Iterator<Item = &'static str> {
+    rustnf_app::config::VARIAVEIS
+        .into_iter()
+        .chain(["RUSTNF_COFRE"])
+}
 
 /// Isola o processo do computador de quem roda o teste: sem variaveis `RUSTNF_*`, com a pasta de configuracao do
 /// usuario apontando para uma pasta vazia (`vazia`) e com o cofre do sistema desligado.
 pub fn isolar(cmd: &mut Command, vazia: &Path) {
-    for v in VARIAVEIS_DO_RUSTNF {
+    for v in variaveis_do_rustnf() {
         cmd.env_remove(v);
     }
     cmd.env("APPDATA", vazia)

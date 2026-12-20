@@ -147,6 +147,11 @@ pub(crate) fn opt_obj<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
 /// [`ErroMontagem`] quando falta um bloco obrigatorio (`emit`, `emissao`), um numero vem como ponto flutuante, a data
 /// vem sem fuso ou o IBS/CBS ou o DIFAL do item nao calculam.
 pub fn nota_de_json(v: &Value) -> Res<Nota> {
+    // o inicio da cobranca fica o mesmo na nota inteira, mesmo que outra thread o troque agora
+    crate::reforma::calendario::com_inicio_fixo(|| nota_de_json_fixo(v))
+}
+
+fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
     let sem_g_ibscbs = {
         let e = v.get("emit").unwrap_or(&Value::Null);
         // a tabela da NT 2026.005 so' vale a partir do PL_010h no ambiente; sem data legivel, a montagem recusa adiante
@@ -569,6 +574,8 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
         }
     };
     Ok(Nota {
+        // `nota_de_json` ja' fixou o inicio: e' o que leu as chaves referenciadas acima
+        inicio_cobranca: crate::reforma::calendario::inicio_cobranca(),
         modelo: i_(v, "modelo")?.unwrap_or(0),
         serie: i_(v, "serie")?.unwrap_or(0),
         numero: i_(v, "numero")?.unwrap_or(0),

@@ -28,6 +28,9 @@ pub struct Config {
     pub servidor: Servidor,
     /// Preferencias da interface de desktop (a linha de comando nao as usa).
     pub interface: Interface,
+    /// `[reforma]`: o inicio da cobranca do IBS/CBS, quando nao for o da biblioteca.
+    #[serde(skip_serializing_if = "Reforma::e_padrao")]
+    pub reforma: Reforma,
     /// Aliquotas publicadas por ano, para a previa do IBS/CBS.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub aliquotas: Vec<Aliquota>,
@@ -245,6 +248,22 @@ impl Default for Aliquota {
             ibs_mun: String::new(),
             fonte: String::new(),
         }
+    }
+}
+
+/// `[reforma]`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Reforma {
+    /// Inicio da cobranca do IBS/CBS (`AAAA-MM-DD`, dia 1o de um mes de 2027): os meses de 2027 antes dele seguem as
+    /// regras do periodo de testes de 2026. Vazio = o da biblioteca
+    /// ([`rustnf::reforma::calendario::INICIO_COBRANCA_PADRAO`], hoje o da LC 214/2025, 1o/1/2027).
+    pub inicio_cobranca: String,
+}
+
+impl Reforma {
+    pub(super) fn e_padrao(&self) -> bool {
+        self.inicio_cobranca.trim().is_empty()
     }
 }
 
