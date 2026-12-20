@@ -9,6 +9,7 @@ use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
 
 use crate::reforma::calculo::{ibscbs_do_item, EntradaItem};
+use crate::reforma::ErroReforma;
 
 use super::difal;
 use super::formato::*;
@@ -165,6 +166,21 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             .and_then(|s| data_hora(&s, "emissao", "dhEmi").ok())
             .is_some_and(|d| tabela_sn_vigente(&d, &uf, i_solto(v, "tp_amb").unwrap_or(2)));
         vigente && i_solto(e, "crt") == Some(1) && i_solto(e, "tp_regime_ibscbs").is_none()
+    };
+    // CRT 2 sem tpRegimeIBSCBS com a tabela da NT 2026.005 vigente no dhEmi: o gCBS vai zerado (secao 2.3) e a UB56-10/
+    // UB56-20 nao se aplica (exc. 4, NT 2025.002 v1.60). Pela data da nota, a mesma que liga a conferencia do zero
+    let crt2_sem_regime = {
+        let e = v.get("emit").unwrap_or(&Value::Null);
+        let uf = e
+            .get("endereco")
+            .and_then(|x| s_(x, "uf"))
+            .unwrap_or_default()
+            .trim()
+            .to_uppercase();
+        let vigente = s_(v, "emissao")
+            .and_then(|s| data_hora(&s, "emissao", "dhEmi").ok())
+            .is_some_and(|d| tabela_sn_vigente(&d, &uf, i_solto(v, "tp_amb").unwrap_or(2)));
+        vigente && i_solto(e, "crt") == Some(2) && i_solto(e, "tp_regime_ibscbs").is_none()
     };
     let local_de = |k: &str| -> Res<Option<Local>> {
         let Some(l) = opt_obj(v, k) else {
@@ -414,6 +430,22 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                             e.isuf_emit = opt_obj(v, "emit")
                                 .and_then(|x| s_(x, "isuf"))
                                 .is_some_and(|s| !s.trim().is_empty());
+                        }
+                        // CRT 2 sem tpRegimeIBSCBS: excecao 4 da UB56-10/UB56-20 (NT 2025.002 v1.60). Na nota quem
+                        // decide e' o emitente; o item so' pode repetir o que ele diz
+                        match o.get("crt2_sem_regime") {
+                            None => e.crt2_sem_regime = crt2_sem_regime,
+                            Some(x) if x.as_bool() == Some(crt2_sem_regime) => {}
+                            Some(x) => {
+                                return Err(ErroReforma::novo(
+                                    format!(
+                                        "crt2_sem_regime {x} no item, mas o emitente diz {crt2_sem_regime} (CRT 2 sem \
+                                         tpRegimeIBSCBS, com a tabela da NT 2026.005 vigente no dhEmi): tire o campo \
+                                         do item"
+                                    ),
+                                    "crt2_sem_regime",
+                                ))
+                            }
                         }
                         // o tpEnteGov da nota decide o art. 473 do item (2027-2028, NT 2025.002 v1.60)
                         if let (Some(Value::Object(cg)), Some(ente)) = (

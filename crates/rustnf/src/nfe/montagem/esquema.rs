@@ -307,6 +307,7 @@ const IBSCBS: &[Campo] = &[
     folha("ano_ref_cabecalho"),
     folha("ano_ref_item"),
     folha("isuf_emit"),
+    folha("crt2_sem_regime"),
     folha("bem_movel_usado"),
     obj("red_bc", &[folha("ibs"), folha("cbs")]),
     folha("ind_transicao_408"),
