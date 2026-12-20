@@ -138,6 +138,7 @@ pub(super) async fn danfe(
 /// `GET /nfe/ncm?texto=&data=&limite=`: o NCM pela descricao do produto ou pelo codigo, na tabela oficial embutida;
 /// sem rede e sem token.
 pub(super) async fn ncm(uri: Uri) -> Resposta {
+    // CALADO-OK: sem texto, ncm_do_pedido responde 400 "texto: informe palavras da descricao do produto ou o codigo"
     let texto = sem_codificacao(parametro(&uri, "texto").unwrap_or(""));
     let data = parametro(&uri, "data").map(sem_codificacao);
     let limite = match parametro(&uri, "limite") {
@@ -153,6 +154,7 @@ pub(super) async fn ncm(uri: Uri) -> Resposta {
 /// `GET /nfe/explicar/{cstat}?motivo=`: o que houve com a nota e o que fazer, para um codigo de retorno da SEFAZ; sem
 /// rede e sem token.
 pub(super) async fn explicar(uri: Uri, Path(cstat): Path<String>) -> Resposta {
+    // CALADO-OK: o motivo e' opcional; sem ele a orientacao vem so' pelo cStat
     let motivo = sem_codificacao(parametro(&uri, "motivo").unwrap_or(""));
     Ok(resposta_json(
         StatusCode::OK,

@@ -115,6 +115,7 @@ impl BuscarNcm {
                     cx.notify();
                 }
             })
+            // CALADO-OK: a tela que abriu o dialogo fechou durante a busca; nao ha lista onde mostrar o resultado
             .ok();
         })
         .detach();
