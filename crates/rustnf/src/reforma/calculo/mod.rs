@@ -484,9 +484,19 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
     } else {
         ("UB56-20", exc2 || !lei.confirmado)
     };
-    // CRT 2 sem tpRegimeIBSCBS: a UB56-10 e a UB56-20 nao se aplicam (exc. 4, v1.60); o gCBS zerado da NT 2026.005 a
-    // montagem da NF-e confere
-    let dispensa = dispensa || (v160 && e.crt2_sem_regime);
+    // CRT 2 sem tpRegimeIBSCBS: a UB56-10 e a UB56-20 nao se aplicam (exc. 4, v1.60); no lugar, o gCBS zerado da
+    // tabela da secao 2.3 da NT 2026.005 (a CBS do Simples vai no gCBSSN)
+    if v160 && e.crt2_sem_regime {
+        if a.cbs != 0 {
+            return Err(ErroReforma::novo(
+                format!("pCBS {}% com o emitente no CRT 2 sem tpRegimeIBSCBS: o gCBS vai com a aliquota zerada e a CBS do \
+                         Simples no gCBSSN -- NT 2026.005 secao 2.3 (a {regra} nao se aplica: exc. 4 da NT 2025.002 v1.60)",
+                        fmt4(a.cbs)),
+                "gCBS/pCBS",
+            ));
+        }
+        return Ok(());
+    }
     // pCBS zero: area incentivada (exc. 3), Simples (gTribSN) e art. 408 (exc. 5, indTransicao408)
     let zero_ok = e.cbs_zero_alc_zfm || e.trib_sn.is_some() || e.ind_transicao_408;
     let cbs_2027 = lei_2027
