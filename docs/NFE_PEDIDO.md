@@ -11,7 +11,8 @@ A montagem NAO envia a nota a SEFAZ.
 * Data e hora em ISO 8601 COM fuso (`2026-10-03T09:00:00-03:00`); sem fuso e' erro (nao se chuta o horario de Brasilia).
 * As regras de 2026 (periodo de testes: aliquotas de teste, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`) valem ate a
   vespera do inicio da cobranca do IBS/CBS: 1o/1/2027 pela LC 214/2025. Quem usa a biblioteca troca o inicio por
-  `reforma::calendario::definir_inicio_cobranca` (por exemplo, para o 1o/3/2027 da proposta de acordo nas ADIs 8.053 e
+  `reforma::calendario::definir_inicio_cobranca`, e quem usa o programa por `[reforma] inicio_cobranca` no
+  `rustnf.toml` ou pela variavel `RUSTNF_INICIO_COBRANCA` (por exemplo, para o 1o/3/2027 da proposta de acordo nas ADIs 8.053 e
   8.071, se o STF homologar); os meses de 2027 antes dele seguem as regras de 2026, inclusive o ano das notas
   referenciadas (`ano_ref_*`).
 * Sim/nao (`remover_acento`, `aviso_valor_comercial`, `itens[].icms.partilha`, `itens[].icms.repasse`) em `true`/`false`

@@ -12,7 +12,7 @@ use super::arquivo::{LerAmbiente, VARIAVEL_CONFIG};
 use super::{Config, ErroConfig};
 
 /// Variaveis de ambiente que sobrescrevem o arquivo, uma por parametro. `RUSTNF_CONFIG` indica o proprio arquivo.
-pub const VARIAVEIS: [&str; 18] = [
+pub const VARIAVEIS: [&str; 19] = [
     "RUSTNF_AMBIENTE",
     "RUSTNF_PFX",
     "RUSTNF_TEMPO_LIMITE_SEFIN",
@@ -31,6 +31,7 @@ pub const VARIAVEIS: [&str; 18] = [
     "RUSTNF_NFE_SERIE",
     "RUSTNF_NFE_CONTINGENCIA",
     "RUSTNF_NFE_TEMPO_LIMITE",
+    "RUSTNF_INICIO_COBRANCA",
 ];
 
 /// A configuracao depois da precedencia ambiente > arquivo > padrao.
@@ -160,6 +161,9 @@ impl Efetiva {
             "RUSTNF_NFE_TEMPO_LIMITE",
             &mut config.nfe.tempo_limite_s,
         )?;
+        if let Some(v) = le("RUSTNF_INICIO_COBRANCA")? {
+            config.reforma.inicio_cobranca = v;
+        }
         config.validar()?;
         Ok(Self {
             config,
@@ -275,5 +279,28 @@ mod testes {
         )
         .unwrap_err();
         assert!(matches!(erro, ErroConfig::Invalido { .. }));
+    }
+
+    #[test]
+    fn a_variavel_do_inicio_da_cobranca_vence_o_arquivo_e_e_conferida() {
+        let c = Config::de_texto("[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+        let e = Efetiva::de(c.clone(), None, &env(&[])).unwrap();
+        assert_eq!(e.config.reforma.inicio_cobranca, "2027-03-01");
+        let e = Efetiva::de(
+            c.clone(),
+            None,
+            &env(&[("RUSTNF_INICIO_COBRANCA", "2027-02-01")]),
+        )
+        .unwrap();
+        assert_eq!(e.config.reforma.inicio_cobranca, "2027-02-01");
+        assert!(e.por_variavel("RUSTNF_INICIO_COBRANCA"));
+        assert!(VARIAVEIS.contains(&"RUSTNF_INICIO_COBRANCA"));
+        let erro =
+            Efetiva::de(c, None, &env(&[("RUSTNF_INICIO_COBRANCA", "2027-02-02")])).unwrap_err();
+        assert!(
+            matches!(erro, ErroConfig::Invalido { ref secao, ref campo, .. }
+                if secao == "reforma" && campo == "inicio_cobranca"),
+            "{erro:?}"
+        );
     }
 }

@@ -11,7 +11,7 @@ use rustnf::assinatura::xmldsig::Algoritmo;
 use rustnf::chave_dfe::{cnpj_valido, cpf_valido};
 
 use super::modelo::{
-    Agente, Aliquota, Config, Emitente, Interface, Limites, Sefin, Servidor, TEMAS,
+    Agente, Aliquota, Config, Emitente, Interface, Limites, Reforma, Sefin, Servidor, TEMAS,
     VALIDADE_MAXIMA_HORAS, VALIDADE_MINIMA_HORAS,
 };
 use super::ErroConfig;
@@ -36,6 +36,7 @@ impl Config {
         super::nfce::validar(&self.nfce)?;
         agente(&self.agente)?;
         limites(&self.limites)?;
+        reforma(&self.reforma)?;
         aliquotas(&self.aliquotas)
     }
 }
@@ -280,6 +281,16 @@ fn aliquota(i: usize, a: &Aliquota) -> Resultado {
     Ok(())
 }
 
+/// O `[reforma] inicio_cobranca` lido e conferido pela biblioteca; vazio = `None`.
+pub(super) fn inicio_cobranca(r: &Reforma) -> Result<Option<chrono::NaiveDate>, ErroConfig> {
+    rustnf::reforma::calendario::ler_inicio(&r.inicio_cobranca)
+        .map_err(|e| ErroConfig::invalido("reforma", "inicio_cobranca", e.mensagem))
+}
+
+fn reforma(r: &Reforma) -> Resultado {
+    inicio_cobranca(r).map(|_| ())
+}
+
 fn aliquotas(lista: &[Aliquota]) -> Resultado {
     let mut vistos = BTreeSet::new();
     for (i, a) in lista.iter().enumerate() {
@@ -396,5 +407,61 @@ mod testes {
         for ruim in ["", ".", "-1", "101", "1.23456", "1e3", "a", "1.2.3"] {
             assert!(!decimal_valido(ruim), "{ruim}");
         }
+    }
+
+    #[test]
+    fn reforma_so_aceita_vazio_ou_o_dia_1o_de_um_mes_de_2027() {
+        let mut c = Config::default();
+        for bom in ["", "  ", "2027-03-01", " 2027-01-01 ", "2027-12-01"] {
+            c.reforma.inicio_cobranca = bom.into();
+            c.validar().unwrap();
+        }
+        for ruim in [
+            "2027-03-02",
+            "2028-01-01",
+            "2026-12-01",
+            "2027-3-1",
+            "01/03/2027",
+            "2027-02-30",
+            "2027-03-01T00:00",
+            "marco",
+        ] {
+            c.reforma.inicio_cobranca = ruim.into();
+            assert_eq!(
+                campo_do_erro(&c),
+                ("reforma".into(), "inicio_cobranca".into()),
+                "{ruim}"
+            );
+        }
+    }
+
+    #[test]
+    fn o_inicio_lido_e_a_data_ou_nenhum() {
+        let mut c = Config::default();
+        assert_eq!(c.inicio_cobranca().unwrap(), None);
+        c.reforma.inicio_cobranca = "2027-03-01".into();
+        assert_eq!(
+            c.inicio_cobranca().unwrap(),
+            chrono::NaiveDate::from_ymd_opt(2027, 3, 1)
+        );
+        c.reforma.inicio_cobranca = "2027-03-02".into();
+        assert!(matches!(
+            c.inicio_cobranca(),
+            Err(ErroConfig::Invalido { ref secao, ref campo, .. })
+                if secao == "reforma" && campo == "inicio_cobranca"
+        ));
+    }
+
+    #[test]
+    fn a_secao_reforma_so_vai_ao_arquivo_com_valor() {
+        let mut c = Config::default();
+        assert!(!c.para_toml().unwrap().contains("[reforma]"));
+        c.reforma.inicio_cobranca = "2027-03-01".into();
+        let t = c.para_toml().unwrap();
+        assert!(
+            t.contains("[reforma]\ninicio_cobranca = \"2027-03-01\""),
+            "{t}"
+        );
+        assert_eq!(Config::de_texto(&t).unwrap(), c);
     }
 }

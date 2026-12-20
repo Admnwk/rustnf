@@ -521,3 +521,134 @@ fn abrir_pasta_distingue_sem_pasta_de_pasta_que_nao_abre() {
     let (n, falhou) = notas::abrir_pasta(&config);
     assert!(n.is_some() && !falhou);
 }
+
+type Inicios = Arc<Mutex<Vec<Option<chrono::NaiveDate>>>>;
+
+/// Quem anota o inicio da cobranca pedido, sem mexer no processo (outros testes montam notas de 2027 em paralelo).
+fn calendario_anotado() -> (crate::servicos::Calendario, Inicios) {
+    let inicios: Inicios = Arc::default();
+    let anota = Arc::clone(&inicios);
+    let cal: crate::servicos::Calendario = Arc::new(move |d| {
+        anota.lock().unwrap().push(d);
+        Ok(())
+    });
+    (cal, inicios)
+}
+
+fn dia(texto: &str) -> Option<chrono::NaiveDate> {
+    Some(texto.parse().unwrap())
+}
+
+#[test]
+fn o_inicio_da_cobranca_do_arquivo_vale_ao_carregar_e_o_gravado_vale_ja() {
+    let pasta = PastaTemporaria::nova("carga-reforma");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+    let (cal, inicios) = calendario_anotado();
+    let (s, _) = servicos_de_teste(&arquivo, Arc::new(ConexaoReal));
+    let s = s.com_calendario(cal);
+    let carga = s.carregar().unwrap();
+    assert_eq!(carga.config.reforma.inicio_cobranca, "2027-03-01");
+    // a tela grava a configuracao inteira: a secao que ela nao mostra fica
+    let mut c = carga.config;
+    c.emitente.nome = "EMPRESA".into();
+    s.salvar(&c).unwrap();
+    assert_eq!(
+        Config::ler(&arquivo).unwrap().reforma.inicio_cobranca,
+        "2027-03-01"
+    );
+    // sem valor, volta ao da biblioteca, no arquivo e no processo
+    c.reforma.inicio_cobranca = String::new();
+    s.salvar(&c).unwrap();
+    assert!(!std::fs::read_to_string(&arquivo)
+        .unwrap()
+        .contains("[reforma]"));
+    assert_eq!(
+        *inicios.lock().unwrap(),
+        vec![dia("2027-03-01"), dia("2027-03-01"), None]
+    );
+}
+
+#[test]
+fn a_variavel_do_inicio_vence_o_arquivo_e_nao_vai_para_ele() {
+    let pasta = PastaTemporaria::nova("carga-reforma-env");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+    let (cal, inicios) = calendario_anotado();
+    let env: LerAmbiente =
+        Arc::new(|nome| (nome == "RUSTNF_INICIO_COBRANCA").then(|| OsString::from("2027-02-01")));
+    let s = Servicos::com(
+        Some(arquivo.clone()),
+        env,
+        Arc::new(CofreEmMemoria::novo()),
+        false,
+        Arc::new(ConexaoReal),
+        Arc::new(Utc::now),
+    )
+    .com_calendario(cal);
+    let carga = s.carregar().unwrap();
+    assert_eq!(carga.config.reforma.inicio_cobranca, "2027-03-01");
+    assert_eq!(carga.variaveis, vec!["RUSTNF_INICIO_COBRANCA"]);
+    s.salvar(&carga.config).unwrap();
+    assert_eq!(
+        Config::ler(&arquivo).unwrap().reforma.inicio_cobranca,
+        "2027-03-01"
+    );
+    assert_eq!(
+        *inicios.lock().unwrap(),
+        vec![dia("2027-02-01"), dia("2027-02-01")]
+    );
+}
+
+#[test]
+fn inicio_da_cobranca_que_nao_serve_impede_a_carga_e_outro_valor_ruim_nao() {
+    let pasta = PastaTemporaria::nova("carga-reforma-ruim");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    let (cal, inicios) = calendario_anotado();
+    let (s, _) = servicos_de_teste(&arquivo, Arc::new(ConexaoReal));
+    let s = s.com_calendario(cal);
+    // no arquivo: a tela nao tem o campo para mostrar o erro
+    std::fs::write(&arquivo, "[reforma]\ninicio_cobranca = \"2027-03-02\"\n").unwrap();
+    let erro = s.carregar().unwrap_err();
+    assert!(
+        matches!(erro, ErroTela::Configuracao(ref t) if t.contains("[reforma] inicio_cobranca")),
+        "{erro:?}"
+    );
+    // junto de outro valor ruim (o primeiro erro da conferencia e' o do outro)
+    std::fs::write(
+        &arquivo,
+        "[emitente]\nmunicipio = \"12\"\n[reforma]\ninicio_cobranca = \"2028-01-01\"\n",
+    )
+    .unwrap();
+    assert!(matches!(s.carregar(), Err(ErroTela::Configuracao(_))));
+    assert!(inicios.lock().unwrap().is_empty());
+    // outro valor ruim com o inicio bom: abre (a tela mostra o erro no campo) e o inicio vale
+    std::fs::write(
+        &arquivo,
+        "[emitente]\nmunicipio = \"12\"\n[reforma]\ninicio_cobranca = \"2027-03-01\"\n",
+    )
+    .unwrap();
+    assert_eq!(s.carregar().unwrap().config.emitente.municipio, "12");
+    assert_eq!(*inicios.lock().unwrap(), vec![dia("2027-03-01")]);
+}
+
+#[test]
+fn variavel_do_inicio_que_nao_serve_impede_a_carga() {
+    let pasta = PastaTemporaria::nova("carga-reforma-env-ruim");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+    let (cal, inicios) = calendario_anotado();
+    let env: LerAmbiente =
+        Arc::new(|nome| (nome == "RUSTNF_INICIO_COBRANCA").then(|| OsString::from("2027-02-02")));
+    let s = Servicos::com(
+        Some(arquivo),
+        env,
+        Arc::new(CofreEmMemoria::novo()),
+        false,
+        Arc::new(ConexaoReal),
+        Arc::new(Utc::now),
+    )
+    .com_calendario(cal);
+    assert!(matches!(s.carregar(), Err(ErroTela::Configuracao(_))));
+    assert!(inicios.lock().unwrap().is_empty());
+}

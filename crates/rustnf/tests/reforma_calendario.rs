@@ -14,8 +14,9 @@ use chrono::NaiveDate;
 use rustnf::nfe::montagem::{montar, nota_de_json, AVISO_VALOR_COMERCIAL};
 use rustnf::reforma::aliquotas::{aliquotas, redutor_compra_gov};
 use rustnf::reforma::calendario::{
-    ano_da_reforma, ano_da_reforma_no_mes, definir_inicio_cobranca, inicio_cobranca,
-    testes_estendidos_em, INICIO_COBRANCA_LEI, INICIO_COBRANCA_PROPOSTO,
+    ano_da_reforma, ano_da_reforma_no_mes, conferir_inicio, definir_inicio_cobranca,
+    inicio_cobranca, ler_inicio, testes_estendidos_em, INICIO_COBRANCA_LEI,
+    INICIO_COBRANCA_PROPOSTO,
 };
 use serde_json::{json, Value};
 
@@ -296,4 +297,41 @@ fn o_aviso_de_pis_cofins_segue_ate_o_inicio_da_cobranca() {
     let _g = Inicio::com(None);
     assert_eq!(avisos("2027-02-26"), 0);
     assert!(avisos("2026-12-30") > 0);
+}
+
+/// A leitura do texto (a da configuracao do programa) e a conferencia nao mexem no inicio do processo.
+#[test]
+fn ler_e_conferir_o_inicio_sem_troca_lo() {
+    let _g = Inicio::com(None);
+    for vazio in ["", "   "] {
+        assert_eq!(ler_inicio(vazio).unwrap(), None, "{vazio:?}");
+    }
+    assert_eq!(
+        ler_inicio(" 2027-03-01 ").unwrap(),
+        Some(INICIO_COBRANCA_PROPOSTO)
+    );
+    assert_eq!(ler_inicio("2027-12-01").unwrap(), "2027-12-01".parse().ok());
+    for ruim in [
+        "2027-03-02",
+        "2028-01-01",
+        "2026-12-01",
+        "2027-3-1",
+        "2027-03-1",
+        "01/03/2027",
+        "2027/03/01",
+        "2027-02-30",
+        "2027-13-01",
+        "2027-03-01T00:00:00",
+        "+2027-03-01",
+        "marco",
+    ] {
+        let e = ler_inicio(ruim).unwrap_err();
+        assert_eq!(e.regra, "inicio_cobranca", "{ruim}");
+    }
+    assert!(conferir_inicio(INICIO_COBRANCA_LEI).is_ok());
+    assert!(conferir_inicio("2027-06-01".parse().unwrap()).is_ok());
+    for ruim in ["2027-06-02", "2028-06-01", "2026-06-01"] {
+        assert!(conferir_inicio(ruim.parse().unwrap()).is_err(), "{ruim}");
+    }
+    assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
 }

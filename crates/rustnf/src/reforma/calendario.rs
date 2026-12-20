@@ -63,20 +63,67 @@ pub fn inicio_cobranca() -> NaiveDate {
 /// chave de acesso, que so' tem o mes).
 pub fn definir_inicio_cobranca(inicio: Option<NaiveDate>) -> Resultado<()> {
     if let Some(d) = inicio {
-        if d.year() != 2027 || d.day() != 1 {
-            return Err(ErroReforma::novo(
-                format!(
-                    "inicio da cobranca {d}: use o dia 1o de um mes de 2027 (o da lei e' {INICIO_COBRANCA_LEI})"
-                ),
-                "inicio_cobranca",
-            ));
-        }
+        conferir_inicio(d)?;
     }
     let mut g = INICIO
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     *g = inicio;
     Ok(())
+}
+
+/// Confere um inicio da cobranca sem troca-lo: o dia 1o de um mes de 2027 (o ano das notas referenciadas sai da chave
+/// de acesso, que so' tem o mes). E' a regra de [`definir_inicio_cobranca`], para quem quer recusar o valor antes (ao
+/// ler uma configuracao, por exemplo).
+///
+/// # Errors
+///
+/// [`ErroReforma`] com data fora de 2027 ou que nao seja o dia 1o de um mes.
+pub fn conferir_inicio(inicio: NaiveDate) -> Resultado<()> {
+    if inicio.year() != 2027 || inicio.day() != 1 {
+        return Err(ErroReforma::novo(
+            format!(
+                "inicio da cobranca {inicio}: use o dia 1o de um mes de 2027 (o da lei e' {INICIO_COBRANCA_LEI})"
+            ),
+            "inicio_cobranca",
+        ));
+    }
+    Ok(())
+}
+
+/// Le o inicio da cobranca em texto `AAAA-MM-DD` e o confere ([`conferir_inicio`]). Texto vazio (ou so' espacos) =
+/// `None`: vale o [`INICIO_COBRANCA_PADRAO`].
+///
+/// # Errors
+///
+/// [`ErroReforma`] com texto fora de `AAAA-MM-DD`, data inexistente ou que [`conferir_inicio`] recusa.
+pub fn ler_inicio(texto: &str) -> Resultado<Option<NaiveDate>> {
+    let t = texto.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let ruim = || {
+        let curto: String = t.chars().take(20).collect();
+        ErroReforma::novo(
+            format!("inicio da cobranca '{curto}': use AAAA-MM-DD, o dia 1o de um mes de 2027"),
+            "inicio_cobranca",
+        )
+    };
+    // AAAA-MM-DD exato: o chrono aceita mes e dia sem o zero ("2027-3-1")
+    let formato = t.len() == 10
+        && t.bytes().enumerate().all(|(i, b)| {
+            if i == 4 || i == 7 {
+                b == b'-'
+            } else {
+                b.is_ascii_digit()
+            }
+        });
+    if !formato {
+        return Err(ruim());
+    }
+    let d = NaiveDate::parse_from_str(t, "%Y-%m-%d").map_err(|_| ruim())?;
+    conferir_inicio(d)?;
+    Ok(Some(d))
 }
 
 /// O ano de regime de uma data ja' validada: 2026 entre 1o/1/2027 e a vespera do inicio da cobranca; senao, o ano

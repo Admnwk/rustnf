@@ -1025,3 +1025,102 @@ fn certificado_vencido_sai_com_3_no_mostrar_e_no_teste_da_sefin_sem_ir_a_rede() 
     assert_eq!(s.codigo, 2, "{}", s.err);
     assert!(s.err.contains("--ambiente"), "{}", s.err);
 }
+
+/// `calcular` da CBS de fevereiro de 2027 com o `rustnf.toml` dado (ou nenhum) e as variaveis dadas.
+fn cbs_de_fevereiro_de_2027(toml: Option<&str>, env: &[(&str, &str)]) -> Saida {
+    let vazia = Pasta::nova();
+    let op = json!({"tributos": {"data": "2027-02-10", "cst": "000", "cclass_trib": "000001", "base": 100.0}});
+    let mut args = vec!["calcular".to_string(), "-".to_string()];
+    if let Some(t) = toml {
+        let arq = vazia.0.join("rustnf.toml");
+        std::fs::write(&arq, t).unwrap();
+        args.extend(["--config".to_string(), arq.to_string_lossy().into_owned()]);
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    rodar(&vazia, &args, Some(&op.to_string()), env)
+}
+
+fn aliquota_da_cbs(s: &Saida) -> String {
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    v["tributos"]["cbs"]["aliquota"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// O `[reforma] inicio_cobranca` do arquivo (e a variavel por cima) troca o inicio da cobranca do processo: com o
+/// inicio em marco, fevereiro de 2027 segue na CBS de teste de 2026.
+#[test]
+fn o_inicio_da_cobranca_da_configuracao_vale_no_calculo() {
+    let marco = "[reforma]\ninicio_cobranca = \"2027-03-01\"\n";
+    assert_eq!(
+        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(None, &[])),
+        "10.40"
+    );
+    assert_eq!(
+        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(Some(marco), &[])),
+        "0.90"
+    );
+    assert_eq!(
+        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(
+            None,
+            &[("RUSTNF_INICIO_COBRANCA", "2027-03-01")]
+        )),
+        "0.90"
+    );
+    // a variavel vence o arquivo
+    assert_eq!(
+        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(
+            Some(marco),
+            &[("RUSTNF_INICIO_COBRANCA", "2027-02-01")]
+        )),
+        "10.40"
+    );
+    // o processo de fora nao herda nada: sem arquivo e sem variavel, o da lei
+    assert_eq!(
+        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(None, &[])),
+        "10.40"
+    );
+}
+
+#[test]
+fn inicio_da_cobranca_que_nao_serve_e_recusado_com_o_campo() {
+    for (toml, env) in [
+        (
+            Some("[reforma]\ninicio_cobranca = \"2027-03-02\"\n"),
+            vec![],
+        ),
+        (None, vec![("RUSTNF_INICIO_COBRANCA", "2028-01-01")]),
+        (
+            Some("[reforma]\ninicio_cobranca = \"01/03/2027\"\n"),
+            vec![],
+        ),
+    ] {
+        let s = cbs_de_fevereiro_de_2027(toml, &env);
+        assert_eq!(s.codigo, 2, "{toml:?} {env:?}: {}", s.err);
+        assert!(s.err.contains("inicio_cobranca"), "{}", s.err);
+        assert!(s.out.is_empty(), "{}", s.out);
+    }
+}
+
+#[test]
+fn config_mostrar_traz_o_inicio_da_cobranca_so_quando_configurado() {
+    let vazia = Pasta::nova();
+    let s = rodar(&vazia, &["config", "mostrar"], None, &[]);
+    assert!(!s.out.contains("[reforma]"), "{}", s.out);
+    let s = rodar(
+        &vazia,
+        &["config", "mostrar"],
+        None,
+        &[("RUSTNF_INICIO_COBRANCA", "2027-03-01")],
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(
+        s.out
+            .contains("[reforma]\ninicio_cobranca = \"2027-03-01\""),
+        "{}",
+        s.out
+    );
+    assert!(s.out.contains("RUSTNF_INICIO_COBRANCA"), "{}", s.out);
+}
