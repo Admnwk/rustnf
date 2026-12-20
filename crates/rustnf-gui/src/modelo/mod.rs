@@ -33,6 +33,7 @@ pub mod formulario;
 pub mod historico;
 pub mod lista;
 pub mod mascara;
+pub mod ncm_busca;
 pub mod nfce_caixa;
 pub mod nfce_config;
 pub mod nfce_desfecho;
