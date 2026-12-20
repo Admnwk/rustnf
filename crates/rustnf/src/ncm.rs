@@ -20,9 +20,13 @@
 //! pela montagem da NF-e, so' avisado (rejeicao 778, "NCM inexistente"). A descricao de muitos subitens e' so'
 //! "Outros"; [`Tabela::descricao_completa`] monta a arvore ("Animais vivos. > Cavalos... > Outros"), e a busca procura
 //! as palavras na arvore inteira.
+//!
+//! Para nao esperar uma versao nova do programa, quem usa a biblioteca baixa a tabela do portal, le com
+//! [`Tabela::de_json`] e a poe no lugar da embutida com [`usar_mais_nova`] (so' se for mais nova); [`tabela`] devolve a
+//! que esta em uso.
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
 use chrono::NaiveDate;
 use serde_json::Value;
@@ -478,6 +482,17 @@ impl Tabela {
         self.vigente_em
     }
 
+    /// Se esta tabela e' mais nova que uma de `vigente_em` ("Vigente em" maior; contra uma sem data, qualquer data
+    /// ganha). Sem data, nunca e' mais nova.
+    #[must_use]
+    pub fn mais_nova_que(&self, vigente_em: Option<NaiveDate>) -> bool {
+        match (self.vigente_em, vigente_em) {
+            (Some(nova), Some(velha)) => nova > velha,
+            (Some(_), None) => true,
+            (None, _) => false,
+        }
+    }
+
     /// O ato que publicou a tabela (`Resolucao Gecex n ...`).
     #[must_use]
     pub fn ato(&self) -> &str {
@@ -594,12 +609,41 @@ impl Tabela {
     }
 }
 
-/// A tabela embutida.
+/// A tabela posta por cima da embutida por [`usar_mais_nova`].
+static POR_CIMA: RwLock<Option<&'static Tabela>> = RwLock::new(None);
+
+/// A tabela embutida no programa (`dados/ncm.json`).
 ///
 /// # Panics
 /// Se o `dados/ncm.json` embutido nao for a tabela (o teste da biblioteca o le).
 #[must_use]
-pub fn tabela() -> &'static Tabela {
+pub fn embutida() -> &'static Tabela {
     static T: OnceLock<Tabela> = OnceLock::new();
     T.get_or_init(|| Tabela::de_embutida(DADOS).expect("ncm.json embutido invalido"))
+}
+
+/// A tabela em uso no processo: a posta por [`usar_mais_nova`] (a baixada do portal), ou a [`embutida`].
+#[must_use]
+pub fn tabela() -> &'static Tabela {
+    let g = POR_CIMA
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    g.unwrap_or_else(embutida)
+}
+
+/// Se `t` e' mais nova que a tabela em uso ("Vigente em" maior), ela passa a valer no
+/// processo inteiro (busca, validacao e o aviso da montagem); devolve se trocou. Mais velha, igual ou sem data: fica a
+/// de agora (uma versao nova do programa com tabela embutida mais nova nunca volta para a baixada antes).
+///
+/// A tabela trocada continua na memoria ate' o fim do processo: quem pegou a referencia de [`tabela`] numa outra
+/// thread segue com ela. A troca e' rara (uma por atualizacao da Gecex, algumas por ano).
+pub fn usar_mais_nova(t: Tabela) -> bool {
+    let mut g = POR_CIMA
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mais_nova = t.mais_nova_que(g.unwrap_or_else(embutida).vigente_em);
+    if mais_nova {
+        *g = Some(Box::leak(Box::new(t)));
+    }
+    mais_nova
 }

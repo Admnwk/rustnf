@@ -8,12 +8,15 @@
 //! produto) e a tela Produtos usam o mesmo dialogo; o que fazem com o codigo mora nelas.
 
 use std::cell::Cell;
+use std::sync::Arc;
 
 use chrono::NaiveDate;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::DialogFooter;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{v_flex, ActiveTheme as _, Icon, IconName, WindowExt as _};
+use gpui_kit::component::{
+    v_flex, ActiveTheme as _, Disableable as _, Icon, IconName, WindowExt as _,
+};
 use gpui_kit::{
     div, px, AnyElement, App, AppContext as _, Context, Entity, EventEmitter, Focusable as _,
     InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
@@ -24,6 +27,7 @@ use super::pecas::Negrito as _;
 use crate::modelo::busca_codigo::ResultadoBusca;
 use crate::modelo::class_trib_busca::{buscar_class_trib, DICA_NADA_CLASS_TRIB};
 use crate::modelo::ncm_busca::{buscar_ncm, DICA_NADA_NCM};
+use crate::servicos::TabelaNcm;
 
 /// Em que tabela o dialogo busca.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +114,12 @@ pub(super) struct BuscarCodigo {
     data: NaiveDate,
     resultado: ResultadoBusca,
     versao: u64,
+    /// "Atualizar a tabela" (so' na NCM): quem atualiza e a pasta de notas onde a tabela baixada fica.
+    atualizacao: Option<(Arc<dyn TabelaNcm>, String)>,
+    /// A atualizacao esta em curso (o botao fica desligado).
+    atualizando: bool,
+    /// O que a ultima atualizacao disse.
+    aviso_tabela: Option<String>,
     _subs: Vec<Subscription>,
 }
 
@@ -129,6 +139,9 @@ impl BuscarCodigo {
             data: NaiveDate::default(),
             resultado: ResultadoBusca::default(),
             versao: 0,
+            atualizacao: None,
+            atualizando: false,
+            aviso_tabela: None,
             _subs: vec![sub],
         }
     }
@@ -144,6 +157,9 @@ impl BuscarCodigo {
     ) {
         self.data = data;
         self.resultado = ResultadoBusca::default();
+        if !self.atualizando {
+            self.aviso_tabela = None;
+        }
         let termo = termo.trim().to_string();
         self.busca
             .update(cx, |e, cx| e.set_value(termo, window, cx));
@@ -156,12 +172,32 @@ impl BuscarCodigo {
                 busca.focus_handle(cx).focus(window, cx);
             }
             let (corpo, catalogo) = (ent.read(cx).corpo(&ent, cx), ent.read(cx).catalogo);
+            let (pode_atualizar, atualizando) = {
+                let e = ent.read(cx);
+                (e.atualizacao.is_some(), e.atualizando)
+            };
+            let e = ent.clone();
+            let atualizar = pode_atualizar.then(|| {
+                Button::new(SharedString::from(format!(
+                    "{}-atualizar",
+                    catalogo.prefixo()
+                )))
+                .label(if atualizando {
+                    "Atualizando a tabela..."
+                } else {
+                    "Atualizar a tabela"
+                })
+                .icon(IconName::RefreshCw)
+                .outline()
+                .disabled(atualizando)
+                .on_click(move |_, _, cx| e.update(cx, |e, cx| e.atualizar_tabela(cx)))
+            });
             dialog
                 .title(catalogo.titulo())
                 .w(px(720.))
                 .child(corpo)
                 .footer(
-                    DialogFooter::new().child(
+                    DialogFooter::new().children(atualizar).child(
                         Button::new(SharedString::from(format!(
                             "{}-cancelar",
                             catalogo.prefixo()
@@ -172,6 +208,48 @@ impl BuscarCodigo {
                     ),
                 )
         });
+    }
+
+    /// Liga "Atualizar a tabela" (so' no catalogo da NCM): `ncm` baixa e grava na `pasta` de notas.
+    pub(super) fn permitir_atualizar(&mut self, ncm: Arc<dyn TabelaNcm>, pasta: String) {
+        if self.catalogo == Catalogo::Ncm {
+            self.atualizacao = Some((ncm, pasta));
+        }
+    }
+
+    /// "Atualizar a tabela": baixa do portal fora da tela; o dialogo diz o que houve e, com a tabela nova em uso,
+    /// refaz a busca. So' no clique (vai a rede).
+    fn atualizar_tabela(&mut self, cx: &mut Context<Self>) {
+        let Some((ncm, pasta)) = self.atualizacao.clone().filter(|_| !self.atualizando) else {
+            return;
+        };
+        self.atualizando = true;
+        self.aviso_tabela = None;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let r = match crate::fora::rede(ncm.atualizar(pasta)) {
+                // a tarefa que caiu e a falta do runtime da rede sao do programa, nao da internet
+                Some(tarefa) => tarefa
+                    .await
+                    .unwrap_or(Err(rustnf_app::ncm::ErroAtualizacao::Interno)),
+                None => Err(rustnf_app::ncm::ErroAtualizacao::Interno),
+            };
+            this.update(cx, |this, cx| {
+                this.atualizando = false;
+                this.aviso_tabela = Some(match &r {
+                    Ok(a) => a.frase(),
+                    Err(e) => e.frase(),
+                });
+                if matches!(r, Ok(rustnf_app::ncm::Atualizacao::Atualizada { .. })) {
+                    this.buscar(cx);
+                }
+                cx.notify();
+            })
+            // CALADO-OK: a tela que abriu o dialogo fechou durante a atualizacao; a tabela nova ja' esta em uso e a
+            // proxima busca a mostra
+            .ok();
+        })
+        .detach();
     }
 
     /// Busca fora da tela (a 1a busca monta o indice da tabela), com o texto de agora; a resposta velha e' descartada.
@@ -218,6 +296,13 @@ impl BuscarCodigo {
                     .text_color(muted)
                     .child(self.catalogo.explicacao()),
             )
+            .children(self.aviso_tabela.clone().map(|a| {
+                div()
+                    .id(SharedString::from(format!("{prefixo}-aviso-tabela")))
+                    .test_support()
+                    .text_sm()
+                    .child(a)
+            }))
             .child(
                 Input::new(&self.busca)
                     .id(SharedString::from(format!("{prefixo}-busca")))
@@ -269,6 +354,12 @@ impl BuscarCodigo {
     #[cfg(test)]
     pub(super) fn termo(&self, cx: &App) -> String {
         self.busca.read(cx).value().to_string()
+    }
+
+    /// O que a ultima atualizacao da tabela disse (os testes).
+    #[cfg(test)]
+    pub(super) fn aviso_tabela(&self) -> Option<String> {
+        self.aviso_tabela.clone()
     }
 
     /// Os codigos da lista (os testes).

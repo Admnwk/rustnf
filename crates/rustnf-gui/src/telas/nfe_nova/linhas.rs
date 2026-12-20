@@ -182,11 +182,15 @@ impl NovaNfe {
             campo.texto(item)
         };
         let hoje = self.ctx.hoje;
+        let (ncm, pasta) = (self.servicos.tabela_ncm(), self.config.notas.pasta.clone());
         let Some((dialogo, da_linha)) = self.busca_do_campo(campo) else {
             return;
         };
         *da_linha = Some(id);
-        dialogo.update(cx, |b, cx| b.abrir(&termo, hoje, window, cx));
+        dialogo.update(cx, |b, cx| {
+            b.permitir_atualizar(ncm, pasta);
+            b.abrir(&termo, hoje, window, cx);
+        });
     }
 
     /// A pessoa clicou num codigo do dialogo do `campo`: vai para o produto que o abriu (se ainda esta na nota).

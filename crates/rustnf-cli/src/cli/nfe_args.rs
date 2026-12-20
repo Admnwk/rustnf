@@ -154,8 +154,12 @@ pub struct ArgExplicarNfe {
 #[derive(Debug, Args)]
 pub struct ArgNcmNfe {
     /// Palavras da descricao (`camiseta algodao`) ou o codigo, com ou sem pontos (`2203.00.00`, `2203`).
-    #[arg(required = true, num_args = 1..)]
+    #[arg(required_unless_present = "atualizar", num_args = 1..)]
     pub texto: Vec<String>,
+    /// Baixa a tabela do Portal Unico Siscomex e, se for mais nova que a em uso, grava na pasta de notas
+    /// (`tabelas/ncm.json`) e passa a usa-la. Precisa da pasta de notas na configuracao.
+    #[arg(long, conflicts_with_all = ["texto", "data"])]
+    pub atualizar: bool,
     /// A data em que o NCM deve valer (AAAA-MM-DD); sem a opcao, hoje.
     #[arg(long, value_name = "AAAA-MM-DD")]
     pub data: Option<chrono::NaiveDate>,

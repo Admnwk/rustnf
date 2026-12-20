@@ -31,7 +31,7 @@ use crate::demonstracao_nfe::{
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::modelo::nfe_nova::PassoNfe;
-use crate::servicos::Servicos;
+use crate::servicos::{FuturoNcm, NcmSemRede, Servicos, TabelaNcm};
 use crate::testes_comuns::PastaTemporaria;
 
 const AUT: &str = "NFeAutorizacao4";
@@ -70,7 +70,7 @@ fn cenario(
     emissao: RoteiroEmissao,
     semeado: Option<bool>,
 ) -> Cenario {
-    cenario_com(cx, ambiente, emissao, semeado, |_| {})
+    cenario_com(cx, ambiente, emissao, semeado, |_| {}, Arc::new(NcmSemRede))
 }
 
 /// O [`cenario`] com a configuracao mexida por `ajuste` antes de abrir a janela.
@@ -80,6 +80,7 @@ fn cenario_com(
     emissao: RoteiroEmissao,
     semeado: Option<bool>,
     ajuste: impl FnOnce(&mut Config),
+    ncm: Arc<dyn TabelaNcm>,
 ) -> Cenario {
     cx.executor().allow_parking();
     let pasta = PastaTemporaria::nova("janela-nfe-nova");
@@ -106,6 +107,7 @@ fn cenario_com(
             Arc::new(chrono::Utc::now),
         )
         .com_fabrica_nfe(FabricaNfeDemonstracao::nova(transporte.clone()))
+        .com_tabela_ncm(ncm)
         .com_intervalo(Duration::ZERO),
     );
     let (janela, raiz) = abrir_janela(cx, Arc::clone(&servicos), 1300., 3200.);
@@ -868,6 +870,7 @@ fn o_buscar_classificacao_do_produto_sem_ie_so_preenche_o_que_a_pessoa_clica(
         RoteiroEmissao::Autorizada,
         Some(true),
         |config| config.nfe.ie.clear(),
+        Arc::new(NcmSemRede),
     );
     mostrar_a_nova_nfe(cx, &c);
     para_quem(cx, &c);
@@ -882,6 +885,8 @@ fn o_buscar_classificacao_do_produto_sem_ie_so_preenche_o_que_a_pessoa_clica(
     clicar(cx, &c, "nfe-detalhes-0");
     clicar(cx, &c, "nfe-buscar-ctrib-0");
     assert!(existe(cx, &c, "buscar-ctrib-busca"));
+    // atualizar a tabela e' so' da NCM
+    assert!(!existe(cx, &c, "buscar-ctrib-atualizar"));
     let buscar = cx.update(|cx| c.nova.read(cx).buscar_class_trib.clone());
     // campo vazio: abre so' com a busca
     assert_eq!(cx.update(|cx| buscar.read(cx).termo(cx)), "");
@@ -908,6 +913,98 @@ fn o_buscar_classificacao_do_produto_sem_ie_so_preenche_o_que_a_pessoa_clica(
     clicar(cx, &c, "nfe-buscar-ctrib-0");
     assert_eq!(cx.update(|cx| buscar.read(cx).termo(cx)), "200003");
     esperar_a_lista(cx, buscar, |l| l == ["200003"]);
+    assert_eq!(
+        cx.update(|cx| c.nova.read(cx).dados.itens[0].ncm.clone()),
+        "09012100"
+    );
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+// ---------------------------------------------------------------- Atualizar a tabela da NCM
+
+/// A tabela da NCM falsa: anota as pastas e responde, em ordem, as `respostas` (sem mexer no processo nem ir a rede).
+struct NcmFalso {
+    carregadas: std::sync::Mutex<Vec<String>>,
+    pedidas: std::sync::Mutex<Vec<String>>,
+    /// `None` = a tarefa cai (`panic`).
+    respostas: std::sync::Mutex<
+        Vec<Option<Result<rustnf_app::ncm::Atualizacao, rustnf_app::ncm::ErroAtualizacao>>>,
+    >,
+}
+
+impl TabelaNcm for NcmFalso {
+    fn carregar(&self, pasta: &str) -> Result<bool, rustnf_app::ncm::ErroAtualizacao> {
+        self.carregadas.lock().unwrap().push(pasta.to_string());
+        Ok(false)
+    }
+
+    fn atualizar(&self, pasta: String) -> FuturoNcm {
+        self.pedidas.lock().unwrap().push(pasta);
+        let r = self.respostas.lock().unwrap().remove(0);
+        Box::pin(async move { r.expect("a tarefa da atualizacao cai de proposito") })
+    }
+}
+
+#[gpui_kit::test]
+fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContext) {
+    use rustnf_app::ncm::{Atualizacao, ErroAtualizacao};
+    let atualizada = Atualizacao::Atualizada {
+        de: chrono::NaiveDate::from_ymd_opt(2026, 12, 20),
+        para: chrono::NaiveDate::from_ymd_opt(2027, 3, 1).unwrap(),
+        ato: "Resolucao Gecex n 999/2027".into(),
+        folhas: 10_600,
+    };
+    let falso = Arc::new(NcmFalso {
+        carregadas: std::sync::Mutex::default(),
+        pedidas: std::sync::Mutex::default(),
+        respostas: std::sync::Mutex::new(vec![
+            None,
+            Some(Err(ErroAtualizacao::Indisponivel)),
+            Some(Ok(atualizada.clone())),
+        ]),
+    });
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |_| {},
+        falso.clone(),
+    );
+    // a carga da configuracao poe em uso a tabela gravada na pasta de notas
+    let pasta = c.config.notas.pasta.clone();
+    assert!(falso.carregadas.lock().unwrap().contains(&pasta));
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    clicar(cx, &c, "nfe-buscar-ncm-0");
+    let buscar = cx.update(|cx| c.nova.read(cx).buscar_ncm.clone());
+    assert_eq!(cx.update(|cx| buscar.read(cx).aviso_tabela()), None);
+    // so' no clique vai a rede
+    assert!(falso.pedidas.lock().unwrap().is_empty());
+    let aviso = |cx: &mut TestAppContext,
+                 b: Entity<super::buscar_codigo::BuscarCodigo>,
+                 esperado: String| {
+        esperar_ate(cx, "o aviso da atualizacao", move |cx| {
+            cx.update(|cx| b.read(cx).aviso_tabela().as_deref() == Some(esperado.as_str()))
+        });
+    };
+    // a tarefa que cai e' falha do programa, nao "confira a internet"
+    clicar(cx, &c, "buscar-ncm-atualizar");
+    aviso(cx, buscar.clone(), ErroAtualizacao::Interno.frase());
+    clicar(cx, &c, "buscar-ncm-atualizar");
+    aviso(cx, buscar.clone(), ErroAtualizacao::Indisponivel.frase());
+    assert!(existe(cx, &c, "buscar-ncm-aviso-tabela"));
+    clicar(cx, &c, "buscar-ncm-atualizar");
+    aviso(cx, buscar.clone(), atualizada.frase());
+    assert_eq!(
+        *falso.pedidas.lock().unwrap(),
+        [pasta.clone(), pasta.clone(), pasta]
+    );
+    // o dialogo segue aberto e o NCM do produto nao muda
+    assert!(existe(cx, &c, "buscar-ncm-busca"));
     assert_eq!(
         cx.update(|cx| c.nova.read(cx).dados.itens[0].ncm.clone()),
         "09012100"
