@@ -26,7 +26,7 @@ use gpui_kit::{
 };
 use rustnf_app::config::Config;
 
-use super::buscar_ncm::{BuscarNcm, EventoNcm};
+use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{cabecalho, campo, cartao, estado_vazio, faixa, Negrito as _, LARGURA_FORM};
 use crate::modelo::certificado::Gravidade;
@@ -74,7 +74,7 @@ pub(super) struct TelaProdutos {
     erro: Option<String>,
     salvando: bool,
     /// O dialogo "Buscar NCM".
-    pub(super) buscar_ncm: Entity<BuscarNcm>,
+    pub(super) buscar_ncm: Entity<BuscarCodigo>,
     _subs: Vec<Subscription>,
 }
 
@@ -113,12 +113,12 @@ impl TelaProdutos {
             ));
             entradas.insert(c, e);
         }
-        let buscar_ncm = cx.new(|cx| BuscarNcm::new(window, cx));
+        let buscar_ncm = cx.new(|cx| BuscarCodigo::new(Catalogo::Ncm, window, cx));
         subs.push(cx.subscribe_in(
             &buscar_ncm,
             window,
-            |this, _, ev: &EventoNcm, window, cx| match ev {
-                EventoNcm::Escolheu(codigo) => this.escolheu_ncm(codigo, window, cx),
+            |this, _, ev: &EventoBusca, window, cx| match ev {
+                EventoBusca::Escolheu(codigo) => this.escolheu_ncm(codigo, window, cx),
             },
         ));
         Self {

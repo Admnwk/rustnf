@@ -9,13 +9,14 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Window};
+use gpui_kit::{AppContext as _, Context, Entity, Window};
 
 use super::{EstadoDoRascunho, Fase, LinhaItem, NovaNfe, ESPERA_DO_RASCUNHO};
 use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::modelo::nfe_rascunho::Rascunho;
+use crate::telas::buscar_codigo::BuscarCodigo;
 
 impl NovaNfe {
     // ---------------------------------------------------------------- itens
@@ -144,9 +145,26 @@ impl NovaNfe {
         self.mudou(cx);
     }
 
-    /// Abre o dialogo "Buscar NCM" para o produto da posicao `i`, ja buscando pela descricao dele.
-    pub(super) fn abrir_busca_ncm(
+    /// O dialogo de busca do `campo` (NCM ou classificacao) e o produto (id da linha) para quem ele foi aberto.
+    fn busca_do_campo(
         &mut self,
+        campo: CampoItem,
+    ) -> Option<(Entity<BuscarCodigo>, &mut Option<u64>)> {
+        match campo {
+            CampoItem::Ncm => Some((self.buscar_ncm.clone(), &mut self.ncm_da_linha)),
+            CampoItem::ClassTrib => Some((
+                self.buscar_class_trib.clone(),
+                &mut self.class_trib_da_linha,
+            )),
+            _ => None,
+        }
+    }
+
+    /// Abre o dialogo de busca do `campo` para o produto da posicao `i`: o NCM ja buscando pela descricao do produto, a
+    /// classificacao pelo codigo digitado (vazio, so' a busca).
+    pub(super) fn abrir_busca(
+        &mut self,
+        campo: CampoItem,
         i: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -154,23 +172,32 @@ impl NovaNfe {
         if self.travado() {
             return;
         }
-        let (Some(linha), Some(item)) = (self.linhas.get(i), self.dados.itens.get(i)) else {
+        let (Some(id), Some(item)) = (self.linhas.get(i).map(|l| l.id), self.dados.itens.get(i))
+        else {
             return;
         };
-        self.ncm_da_linha = Some(linha.id);
-        let (termo, hoje) = (item.descricao.clone(), self.ctx.hoje);
-        self.buscar_ncm
-            .update(cx, |b, cx| b.abrir(&termo, hoje, window, cx));
+        let termo = if campo == CampoItem::Ncm {
+            item.descricao.clone()
+        } else {
+            campo.texto(item)
+        };
+        let hoje = self.ctx.hoje;
+        let Some((dialogo, da_linha)) = self.busca_do_campo(campo) else {
+            return;
+        };
+        *da_linha = Some(id);
+        dialogo.update(cx, |b, cx| b.abrir(&termo, hoje, window, cx));
     }
 
-    /// A pessoa clicou num NCM do dialogo: vai para o produto que o abriu (se ainda esta na nota).
-    pub(super) fn escolheu_ncm(
+    /// A pessoa clicou num codigo do dialogo do `campo`: vai para o produto que o abriu (se ainda esta na nota).
+    pub(super) fn escolheu_codigo(
         &mut self,
+        campo: CampoItem,
         codigo: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(id) = self.ncm_da_linha.take() else {
+        let Some(id) = self.busca_do_campo(campo).and_then(|(_, l)| l.take()) else {
             return;
         };
         if self.travado() {
@@ -182,8 +209,8 @@ impl NovaNfe {
         let Some(item) = self.dados.itens.get_mut(i) else {
             return;
         };
-        let normal = CampoItem::Ncm.definir(item, codigo);
-        if let Some(e) = self.linhas[i].entradas.get(&CampoItem::Ncm).cloned() {
+        let normal = campo.definir(item, codigo);
+        if let Some(e) = self.linhas[i].entradas.get(&campo).cloned() {
             e.update(cx, |e, cx| e.set_value(normal, window, cx));
         }
         self.mudou(cx);

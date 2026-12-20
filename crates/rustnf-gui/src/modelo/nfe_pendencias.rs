@@ -213,8 +213,8 @@ fn item_pendente(
     if c.sem_ie && i.class_trib_efetiva().is_none() {
         falta(
             format!("A classificação do IBS/CBS de {nome} não serve."),
-            "Digite os 6 dígitos da tabela de classificação tributária (cClassTrib), ou deixe vazio para 000001 \
-             (tributação integral).",
+            "Clique em \"Buscar classificação\" nos detalhes fiscais do produto e escolha o caso, ou deixe vazio \
+             para 000001 (tributação integral).",
         );
     }
     let Some(icms) = i.icms_efetivo(c.crt) else {

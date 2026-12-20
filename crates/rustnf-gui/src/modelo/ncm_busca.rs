@@ -10,69 +10,29 @@
 use chrono::NaiveDate;
 use rustnf::ncm::{self, Situacao};
 
+use super::busca_codigo::{OpcaoBusca, ResultadoBusca};
+
 /// Quantas opcoes a lista mostra; o rodape diz quantas casaram alem disso.
 pub const LIMITE_DA_BUSCA_NCM: usize = 30;
 
-/// Uma opcao da lista de resultados.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OpcaoNcm {
-    /// Os 8 digitos.
-    pub codigo: String,
-    /// `0000.00.00`.
-    pub formatado: String,
-    /// A arvore da tabela, do capitulo ao subitem (o subitem sozinho muitas vezes e' so' "Outros").
-    pub descricao: String,
-}
-
-/// O que a busca achou.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ResultadoNcm {
-    /// As opcoes mostradas, em ordem de codigo.
-    pub opcoes: Vec<OpcaoNcm>,
-    /// Quantas casaram ao todo (pode passar do que a lista mostra).
-    pub total: usize,
-    /// A pessoa escreveu algo (para dizer "nada encontrado" so' depois de buscar).
-    pub buscou: bool,
-}
-
-impl ResultadoNcm {
-    /// A frase embaixo da lista: nada achado, ou a lista cortada.
-    #[must_use]
-    pub fn rodape(&self) -> Option<String> {
-        if !self.buscou {
-            return None;
-        }
-        if self.total == 0 {
-            return Some(
-                "Nada encontrado. Tente outra palavra (\"camiseta\", \"cerveja\", \"parafuso\") ou os primeiros dígitos \
-                 do código."
-                    .into(),
-            );
-        }
-        (self.total > self.opcoes.len()).then(|| {
-            format!(
-                "Mostrando {} de {}: escreva mais palavras para estreitar.",
-                self.opcoes.len(),
-                self.total
-            )
-        })
-    }
-}
+/// A dica do rodape quando nada casa.
+pub const DICA_NADA_NCM: &str =
+    "Tente outra palavra (\"camiseta\", \"cerveja\", \"parafuso\") ou os primeiros dígitos do código.";
 
 /// Busca na tabela embutida, por palavras da descricao (sem acento, todas) ou pelos primeiros digitos do codigo, so'
 /// os NCM vigentes em `data`. Termo vazio: nada (e `buscou` falso).
 #[must_use]
-pub fn buscar_ncm(termo: &str, data: NaiveDate) -> ResultadoNcm {
+pub fn buscar_ncm(termo: &str, data: NaiveDate) -> ResultadoBusca {
     if termo.trim().is_empty() {
-        return ResultadoNcm::default();
+        return ResultadoBusca::default();
     }
     let tabela = ncm::tabela();
     let busca = tabela.buscar(termo, LIMITE_DA_BUSCA_NCM, data);
-    ResultadoNcm {
+    ResultadoBusca {
         opcoes: busca
             .ncm
             .iter()
-            .map(|n| OpcaoNcm {
+            .map(|n| OpcaoBusca {
                 codigo: n.codigo.clone(),
                 formatado: n.formatado(),
                 descricao: tabela.descricao_completa(&n.codigo, ncm::SEPARADOR),
@@ -158,7 +118,7 @@ mod testes {
         assert_eq!(r.opcoes.len(), LIMITE_DA_BUSCA_NCM);
         assert!(r.total > LIMITE_DA_BUSCA_NCM);
         assert_eq!(
-            r.rodape().as_deref(),
+            r.rodape(DICA_NADA_NCM).as_deref(),
             Some(
                 format!(
                     "Mostrando {LIMITE_DA_BUSCA_NCM} de {}: escreva mais palavras para estreitar.",
@@ -168,17 +128,23 @@ mod testes {
             )
         );
         // Lista inteira: sem rodape.
-        assert_eq!(buscar_ncm("2203", dia("2026-12-20")).rodape(), None);
+        assert_eq!(
+            buscar_ncm("2203", dia("2026-12-20")).rodape(DICA_NADA_NCM),
+            None
+        );
     }
 
     #[test]
     fn vazio_nao_busca_e_nada_achado_diz_o_que_fazer() {
         let vazio = buscar_ncm("   ", dia("2026-12-20"));
-        assert_eq!(vazio, ResultadoNcm::default());
-        assert_eq!(vazio.rodape(), None);
+        assert_eq!(vazio, ResultadoBusca::default());
+        assert_eq!(vazio.rodape(DICA_NADA_NCM), None);
         let nada = buscar_ncm("zzzzqqqq", dia("2026-12-20"));
         assert!(nada.buscou && nada.opcoes.is_empty() && nada.total == 0);
-        assert!(nada.rodape().unwrap().starts_with("Nada encontrado."));
+        assert!(nada
+            .rodape(DICA_NADA_NCM)
+            .unwrap()
+            .starts_with("Nada encontrado."));
     }
 
     #[test]

@@ -70,16 +70,29 @@ fn cenario(
     emissao: RoteiroEmissao,
     semeado: Option<bool>,
 ) -> Cenario {
+    cenario_com(cx, ambiente, emissao, semeado, |_| {})
+}
+
+/// O [`cenario`] com a configuracao mexida por `ajuste` antes de abrir a janela.
+fn cenario_com(
+    cx: &mut TestAppContext,
+    ambiente: &str,
+    emissao: RoteiroEmissao,
+    semeado: Option<bool>,
+    ajuste: impl FnOnce(&mut Config),
+) -> Cenario {
     cx.executor().allow_parking();
     let pasta = PastaTemporaria::nova("janela-nfe-nova");
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
-    let config = arquivo(&pasta, &pfx, ambiente, 1);
-    let arquivo_toml = pasta.caminho().join("rustnf.toml");
-    config.salvar(&arquivo_toml).unwrap();
+    let mut config = arquivo(&pasta, &pfx, ambiente, 1);
     let transporte =
         TransporteNfeDemonstracao::novo(RoteiroNfe::Registrado, Duration::from_millis(30))
             .com_emissao(emissao);
+    // o ensaio semeia as notas e o cadastro com a configuracao do arquivo; o ajuste vale para a janela
     let ensaio = semeado.map(|com| semear_com(&config, &transporte, com).unwrap());
+    ajuste(&mut config);
+    let arquivo_toml = pasta.caminho().join("rustnf.toml");
+    config.salvar(&arquivo_toml).unwrap();
     let cofre = Arc::new(CofreEmMemoria::novo());
     cofre.guardar(CNPJ, &Segredo::novo(SENHA.into())).unwrap();
     let cofre_dyn: Arc<dyn Cofre> = cofre;
@@ -762,13 +775,13 @@ fn o_rascunho_da_nfe_sobrevive_a_fechar_a_janela(cx: &mut TestAppContext) {
 
 // ---------------------------------------------------------------- Buscar NCM
 
-/// O dialogo "Buscar NCM" da tela `buscar` mostra a lista (a busca roda fora da tela).
-fn esperar_a_lista_do_ncm(
+/// O dialogo de busca (NCM ou classificacao) da tela `buscar` mostra a lista (a busca roda fora da tela).
+fn esperar_a_lista(
     cx: &mut TestAppContext,
-    buscar: Entity<super::buscar_ncm::BuscarNcm>,
+    buscar: Entity<super::buscar_codigo::BuscarCodigo>,
     pronto: impl Fn(&[String]) -> bool + 'static,
 ) {
-    esperar_ate(cx, "a lista do Buscar NCM", move |cx| {
+    esperar_ate(cx, "a lista do dialogo de busca", move |cx| {
         cx.update(|cx| pronto(&buscar.read(cx).codigos()))
     });
     cx.run_until_parked();
@@ -795,11 +808,11 @@ fn o_buscar_ncm_do_produto_mostra_as_opcoes_e_so_preenche_o_que_a_pessoa_clica(
         "Cafe torrado 500g"
     );
     digitar(cx, &c, "buscar-ncm-busca", "camiseta algodao");
-    esperar_a_lista_do_ncm(cx, buscar.clone(), |l| l.iter().any(|n| n == "61091000"));
+    esperar_a_lista(cx, buscar.clone(), |l| l.iter().any(|n| n == "61091000"));
     // varias opcoes: nada e' escolhido sozinho
     assert_eq!(ncm(cx), "09012100");
     digitar(cx, &c, "buscar-ncm-busca", "2203");
-    esperar_a_lista_do_ncm(cx, buscar, |l| l == ["22030000"]);
+    esperar_a_lista(cx, buscar, |l| l == ["22030000"]);
     // nem quando a busca devolve um so'
     assert_eq!(ncm(cx), "09012100");
     clicar(cx, &c, "buscar-ncm-0");
@@ -828,7 +841,7 @@ fn o_buscar_ncm_do_cadastro_de_produtos_preenche_e_guarda(cx: &mut TestAppContex
     clicar(cx, &c, "produto-buscar-ncm");
     let buscar = cx.update(|cx| c.produtos.read(cx).buscar_ncm.clone());
     digitar(cx, &c, "buscar-ncm-busca", "2203");
-    esperar_a_lista_do_ncm(cx, buscar, |l| l == ["22030000"]);
+    esperar_a_lista(cx, buscar, |l| l == ["22030000"]);
     clicar(cx, &c, "buscar-ncm-0");
     clicar(cx, &c, "produto-salvar");
     let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
@@ -840,5 +853,64 @@ fn o_buscar_ncm_do_cadastro_de_produtos_preenche_e_guarda(cx: &mut TestAppContex
             .iter()
             .any(|p| p.ncm == "22030000")
     });
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+// ---------------------------------------------------------------- Buscar classificacao (emitente sem IE)
+
+#[gpui_kit::test]
+fn o_buscar_classificacao_do_produto_sem_ie_so_preenche_o_que_a_pessoa_clica(
+    cx: &mut TestAppContext,
+) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.ie.clear(),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    let class =
+        |cx: &mut TestAppContext| cx.update(|cx| c.nova.read(cx).dados.itens[0].class_trib.clone());
+    assert_eq!(class(cx), "");
+    // o botao mora nos detalhes fiscais, junto do campo
+    assert!(!existe(cx, &c, "nfe-buscar-ctrib-0"));
+    clicar(cx, &c, "nfe-detalhes-0");
+    clicar(cx, &c, "nfe-buscar-ctrib-0");
+    assert!(existe(cx, &c, "buscar-ctrib-busca"));
+    let buscar = cx.update(|cx| c.nova.read(cx).buscar_class_trib.clone());
+    // campo vazio: abre so' com a busca
+    assert_eq!(cx.update(|cx| buscar.read(cx).termo(cx)), "");
+    digitar(cx, &c, "buscar-ctrib-busca", "medicamentos");
+    esperar_a_lista(cx, buscar.clone(), |l| l.len() > 1);
+    // varias opcoes: nada e' escolhido sozinho
+    assert_eq!(class(cx), "");
+    digitar(cx, &c, "buscar-ctrib-busca", "cesta basica");
+    esperar_a_lista(cx, buscar.clone(), |l| l == ["200003"]);
+    // nem quando a busca devolve uma so'
+    assert_eq!(class(cx), "");
+    clicar(cx, &c, "buscar-ctrib-0");
+    assert_eq!(class(cx), "200003");
+    assert!(!existe(cx, &c, "buscar-ctrib-busca"), "o dialogo fecha");
+    let campo = cx.update(|cx| {
+        let n = c.nova.read(cx);
+        n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::ClassTrib]
+            .read(cx)
+            .value()
+            .to_string()
+    });
+    assert_eq!(campo, "200003");
+    // reaberto, busca pelo codigo do campo; o NCM do produto nao foi tocado
+    clicar(cx, &c, "nfe-buscar-ctrib-0");
+    assert_eq!(cx.update(|cx| buscar.read(cx).termo(cx)), "200003");
+    esperar_a_lista(cx, buscar, |l| l == ["200003"]);
+    assert_eq!(
+        cx.update(|cx| c.nova.read(cx).dados.itens[0].ncm.clone()),
+        "09012100"
+    );
     assert!(c.transporte.chamadas().is_empty());
 }
