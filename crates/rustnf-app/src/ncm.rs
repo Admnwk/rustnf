@@ -221,6 +221,15 @@ pub fn instalar(pasta: &str, bytes: &[u8]) -> Result<Atualizacao, ErroAtualizaca
 ///
 /// [`ErroAtualizacao::Rede`], [`ErroAtualizacao::Http`] ou [`ErroAtualizacao::Formato`] (corpo acima do teto).
 pub async fn baixar(url: &str, tempo_limite: Duration) -> Result<Vec<u8>, ErroAtualizacao> {
+    baixar_ate(url, tempo_limite, TETO_DO_CORPO).await
+}
+
+/// [`baixar`] com o `teto` do corpo dado (os testes usam um pequeno).
+async fn baixar_ate(
+    url: &str,
+    tempo_limite: Duration,
+    teto: usize,
+) -> Result<Vec<u8>, ErroAtualizacao> {
     // o proxy do sistema continua valendo: quem esta atras de um proxy na empresa precisa dele para sair
     let cliente = reqwest::Client::builder()
         .timeout(tempo_limite)
@@ -238,12 +247,12 @@ pub async fn baixar(url: &str, tempo_limite: Duration) -> Result<Vec<u8>, ErroAt
     if status != 200 {
         return Err(ErroAtualizacao::Http(status));
     }
-    if r.content_length().is_some_and(|n| n > TETO_DO_CORPO as u64) {
+    if r.content_length().is_some_and(|n| n > teto as u64) {
         return Err(ErroAtualizacao::Formato);
     }
     let mut corpo = Vec::new();
     while let Some(pedaco) = r.chunk().await.map_err(|_| ErroAtualizacao::Rede)? {
-        if corpo.len() + pedaco.len() > TETO_DO_CORPO {
+        if corpo.len() + pedaco.len() > teto {
             return Err(ErroAtualizacao::Formato);
         }
         corpo.extend_from_slice(&pedaco);
@@ -342,6 +351,20 @@ mod testes {
         assert_eq!(
             rodar(baixar(&url, Duration::from_secs(5))),
             Err(ErroAtualizacao::Formato)
+        );
+        // sem Content-Length (fecha a conexao no fim): o teto vale na leitura; no teto, passa
+        let sem_tamanho = |n: usize| {
+            let mut r = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+            r.extend(std::iter::repeat_n(b'x', n));
+            servidor(r)
+        };
+        assert_eq!(
+            rodar(baixar_ate(&sem_tamanho(101), Duration::from_secs(5), 100)),
+            Err(ErroAtualizacao::Formato)
+        );
+        assert_eq!(
+            rodar(baixar_ate(&sem_tamanho(100), Duration::from_secs(5), 100)).map(|b| b.len()),
+            Ok(100)
         );
         assert_eq!(
             rodar(baixar("http://127.0.0.1:9", Duration::from_secs(5))),
