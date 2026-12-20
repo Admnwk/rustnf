@@ -1248,7 +1248,7 @@ Token ausente ou errado é 401; token válido de perfil que não alcança a rota
 só lê; peça a quem administra o token de preparar"). No MCP, `tools/list` mostra só o que o perfil alcança e, no `preparar`, a
 descrição das ferramentas de efeito diz que a chamada cria um pedido aguardando. Cada ferramenta e cada rota tem uma **classe**
 (`livre`, `leitura`, `cadastro`, `efeito`), escolhida num lugar só por face (`mcp/ferramentas*.rs` e `http/classes.rs`) e coberta
-por teste; as ferramentas de cálculo, conferência, montagem e DANFE (`livre`) seguem sem token, e `conferir_*`/`montar_*` com
+por teste; as ferramentas de cálculo, conferência, montagem, DANFE, NCM e explicação do `cStat` (`livre`) seguem sem token, e `conferir_*`/`montar_*` com
 `cliente` ou `servico` por referência exigem um token de qualquer perfil.
 
 **A prévia.** A chamada de efeito com o token de preparar confere o pedido (sem rede e sem gastar número; se a conferência
@@ -1444,6 +1444,8 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `POST /nfe/conferir` | pedido da NF-e ([docs/NFE_PEDIDO.md](docs/NFE_PEDIDO.md)) | `{"ok":true,"chave","serie","numero","totais","avisos"}` ou 422 com o campo e a rejeição | `montar_pedido` |
 | `POST /nfe/montar` | o mesmo pedido | `{"xml","assinada":false,"chave",...}`: monta, **nunca assina**, não envia e não reserva o número | `montar_pedido` |
 | `POST /nfe/danfe` | XML da NF-e autorizada, `nfeProc` (`?canhoto=false&cancelada=true`) | `application/pdf` | `danfe_do_xml` |
+| `GET /nfe/ncm` | (`?texto=camiseta+algodão`, ou o código `?texto=2203.00.00`; `&data=AAAA-MM-DD`, `&limite=` de 1 a 500, padrão 50) | o mesmo JSON do `rustnf nfe ncm --json`: a busca lista **todos** os NCM que casaram até o limite (o programa nunca escolhe), o código diz se vale na data; sem rede e sem token | `ncm_do_pedido` |
+| `GET /nfe/explicar/{cstat}` | (`?motivo=` o `xMotivo`, de onde sai o item) | o mesmo JSON do `rustnf nfe explicar --json`: o que houve e o que fazer; sem rede e sem token | `explicar_json` |
 | `POST /nfe/emitir` | o pedido | JSON do resultado (só com emissão) | `emitir` |
 | `POST /nfe/epec` | o pedido, com `x_just` ou `[nfe].motivo_contingencia`; e `"substitui": "<chave>"` se a venda tinha uma NF-e sem resposta (a nota fica ligada ao EPEC e a retomada só a consulta) | JSON do resultado, com `substitui` se houve vínculo (só com emissão) | `epec_substituindo` |
 | `GET /nfe/{chave}` | | JSON da consulta; atualiza a pasta (só com emissão) | `consultar` |
@@ -1566,6 +1568,8 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `conferir_nfe` | confere o pedido da NF-e (regras do MOC e das NT), sem rede e sem gastar número; recusa volta com `isError: true` |
 | `montar_nfe` | XML da NF-e, **nunca assinado** |
 | `gerar_danfe` | PDF do DANFE em base64, num recurso embutido |
+| `buscar_ncm` | procura o NCM pela descrição ou confere um código, como o `GET /nfe/ncm`; devolve todas as opções até o `limite` e o agente deve deixar a pessoa escolher; sem rede |
+| `explicar_retorno_nfe` | explica um `cStat` da SEFAZ (com o `xMotivo`, o item), como o `GET /nfe/explicar/{cstat}`; sem rede |
 | `emitir_nfe` | emite como o `POST /nfe/emitir` (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
 | `consultar_nfe` | consulta pela chave e atualiza a pasta; só com `--permitir-emissao` e o Bearer |
 | `cancelar_nfe` | cancela como o `POST /nfe/cancelar` (**efeito fiscal**); só com `--permitir-emissao` e o Bearer |
@@ -1604,7 +1608,7 @@ As instruções do `initialize` e do `server/discover` dizem isso ao agente, con
 Recusa de regra fiscal volta como resultado da ferramenta com `isError: true`, não como erro de protocolo. Campo que
 a DPS não conhece volta listado em `campos_desconhecidos` no `conferir_dps`, e no `emitir_nfse` recusa o pedido
 (`isError: true`) antes de qualquer envio. Na NF-e, o pedido com campo desconhecido é sempre recusado (`isError: true`) antes de qualquer envio. A NFC-e também recusa o pedido com campo desconhecido ou de CSC (o CSC só se guarda pela linha de comando; nenhuma ferramenta o recebe). Sem o
-Bearer, `tools/list` mostra só as oito de leitura (quatro da NFS-e, `conferir_nfe`, `montar_nfe`, `gerar_danfe` e `gerar_danfce`). Cada ferramenta tem `inputSchema` (JSON Schema). Exemplo:
+Bearer, `tools/list` mostra só as dez de leitura (quatro da NFS-e, `conferir_nfe`, `montar_nfe`, `gerar_danfe`, `buscar_ncm`, `explicar_retorno_nfe` e `gerar_danfce`). Cada ferramenta tem `inputSchema` (JSON Schema). Exemplo:
 
 ```
 $ curl -s -X POST http://127.0.0.1:8080/mcp \
@@ -1648,7 +1652,7 @@ hospeda. Por isso o perfil vem da linha de comando:
 
 | como se abre | o que o agente alcança |
 |---|---|
-| `rustnf mcp` | só as ferramentas livres (calcular, conferir, montar, gerar o DANFSe e o DANFE), como o servidor HTTP sem token |
+| `rustnf mcp` | só as ferramentas livres (calcular, conferir, montar, gerar o DANFSe e o DANFE, procurar o NCM e explicar o `cStat`), como o servidor HTTP sem token |
 | `rustnf mcp --permitir-emissao` | perfil **`preparar`** (o padrão): lê, grava cadastro, e o que tem efeito fiscal vira um pedido aguardando que a pessoa confirma por `rustnf aguardando confirmar`; exige a pasta de notas |
 | `... --perfil leitura` | só consulta, confere e lista |
 | `... --perfil emitir` | emite e cancela **sem confirmação**, dentro dos `[limites]`: o agente tem o mesmo poder da pessoa; só vale quando a pessoa o escreve |

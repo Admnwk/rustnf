@@ -17,7 +17,7 @@ use crate::http::nfe::Saida;
 use crate::http::nfe_recebidas::{situacao_do_filtro, PedidoBaixar, PedidoSincronizar};
 use crate::http::Estado;
 
-pub(super) const FERRAMENTAS: [Ferramenta; 18] = [
+pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "conferir_nfe",
         titulo: "Conferir a NF-e",
@@ -38,6 +38,20 @@ pub(super) const FERRAMENTAS: [Ferramenta; 18] = [
         descricao: "Gera o DANFE em PDF a partir do XML da NF-e autorizada (nfeProc). O PDF volta em base64 num recurso embutido.",
         classe: Classe::Livre,
         schema: schemas::danfe,
+    },
+    Ferramenta {
+        nome: "buscar_ncm",
+        titulo: "Procurar o NCM",
+        descricao: "Procura o NCM do produto pela descricao (camiseta algodao) ou diz se um codigo vale na data, na tabela oficial da NCM embutida no programa (a resposta diz de quando e' a tabela); sem rede. A busca devolve TODOS os que casaram ate o limite, com a arvore da descricao: o programa nunca escolhe. Mais de um resultado: mostre as opcoes a pessoa e deixe ELA escolher (na duvida, o contador); com muitos, peca mais palavras. Codigo fora da tabela embutida nao impede a emissao (a montagem avisa; a SEFAZ recusa o NCM inexistente com a 778).",
+        classe: Classe::Livre,
+        schema: schemas::ncm,
+    },
+    Ferramenta {
+        nome: "explicar_retorno_nfe",
+        titulo: "Explicar um retorno da SEFAZ",
+        descricao: "Explica um codigo de retorno da SEFAZ (cStat) da NF-e ou da NFC-e: a mensagem oficial, o que houve com a nota, o que fazer a seguir, o passo da emissao e, com o xMotivo em motivo, o item. Sem rede; nao altera nada.",
+        classe: Classe::Livre,
+        schema: schemas::explicar,
     },
     Ferramenta {
         nome: "emitir_nfe",
@@ -182,6 +196,24 @@ struct PedidoLista {
     busca: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PedidoNcm {
+    texto: String,
+    #[serde(default)]
+    data: Option<String>,
+    #[serde(default)]
+    limite: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PedidoExplicar {
+    cstat: String,
+    #[serde(default)]
+    motivo: String,
+}
+
 async fn danfe(estado: &Estado, args: Value) -> Result<Value, Erro> {
     let p: PedidoDanfe = argumentos(args)?;
     let pdf = estado.nfe.danfe(p.xml, p.canhoto, p.cancelada).await?;
@@ -220,6 +252,16 @@ pub(super) async fn rodar(
             Ok(resultado_estruturado(v, false))
         }
         "gerar_danfe" => danfe(estado, args).await,
+        "buscar_ncm" => {
+            let p: PedidoNcm = argumentos(args)?;
+            let v = rustnf_app::nfe::ncm_do_pedido(&p.texto, p.data.as_deref(), p.limite)?;
+            Ok(resultado_estruturado(v, false))
+        }
+        "explicar_retorno_nfe" => {
+            let p: PedidoExplicar = argumentos(args)?;
+            let v = rustnf_app::nfe::explicar_json(&p.cstat, &p.motivo)?;
+            Ok(resultado_estruturado(v, false))
+        }
         "consultar_nfe" => {
             let p: PedidoConsulta = argumentos(args)?;
             Ok(resultado(&nfe.consultar(&p.chave).await?))

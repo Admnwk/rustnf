@@ -20,7 +20,13 @@ const MODERNA: &str = "2026-07-28";
 const OK: &str = "Autorizado o uso da NF-e";
 const REGISTRADO: &str = "Evento registrado e vinculado a NF-e";
 
-const LEITURA: [&str; 3] = ["conferir_nfe", "montar_nfe", "gerar_danfe"];
+const LEITURA: [&str; 5] = [
+    "conferir_nfe",
+    "montar_nfe",
+    "gerar_danfe",
+    "buscar_ncm",
+    "explicar_retorno_nfe",
+];
 const EFEITO: [&str; 11] = [
     "emitir_nfe",
     "comprovar_entrega_nfe",
@@ -562,4 +568,103 @@ async fn entrega_pelo_mcp_comprova_e_cancela_e_recusa_sem_rede() {
         "{r}"
     );
     assert_eq!(falso.restantes(), 0);
+}
+
+/// `tools/call` sem o Bearer; devolve o `result`.
+async fn chamar_sem_token(app: &axum::Router, nome: &str, argumentos: Value) -> Value {
+    let (st, _, corpo) = enviar(
+        app,
+        requisicao_mcp(
+            "tools/call",
+            json!({"name": nome, "arguments": argumentos}),
+            &[],
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
+    json_do_corpo(&corpo)["result"].clone()
+}
+
+#[tokio::test]
+async fn buscar_ncm_e_explicar_retorno_sem_token_e_sem_emissao() {
+    let p = Pasta::nova();
+    let app = app_nfe_leitura(&p);
+    let r = chamar_sem_token(
+        &app,
+        "buscar_ncm",
+        json!({"texto": "camiseta algodão", "data": "2026-12-20"}),
+    )
+    .await;
+    assert_eq!(r["isError"], false, "{r}");
+    let v = &r["structuredContent"];
+    assert_eq!(v["tabela"]["vigente_em"], "2026-12-20", "{r}");
+    assert!(
+        v["ncm"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n["ncm"] == "61091000"),
+        "{r}"
+    );
+    let r = chamar_sem_token(
+        &app,
+        "buscar_ncm",
+        json!({"texto": "12345678", "data": "2026-12-20"}),
+    )
+    .await;
+    let v = &r["structuredContent"];
+    assert_eq!(
+        (v["situacao"].as_str(), v["aceito"].as_bool()),
+        (Some("inexistente"), Some(false)),
+        "{r}"
+    );
+    let r = chamar_sem_token(
+        &app,
+        "buscar_ncm",
+        json!({"texto": "camiseta", "limite": 2}),
+    )
+    .await;
+    assert_eq!(
+        r["structuredContent"]["ncm"].as_array().map(Vec::len),
+        Some(2),
+        "{r}"
+    );
+
+    let r = chamar_sem_token(
+        &app,
+        "explicar_retorno_nfe",
+        json!({"cstat": "0539", "motivo": "Rejeicao: Duplicidade [nItem: 2]"}),
+    )
+    .await;
+    assert_eq!(r["isError"], false, "{r}");
+    let v = &r["structuredContent"];
+    assert_eq!(
+        (v["cstat"].as_str(), v["item"].as_u64(), v["passo"].as_str()),
+        (Some("539"), Some(2), Some("consultar")),
+        "{r}"
+    );
+
+    for (nome, args, campo) in [
+        ("buscar_ncm", json!({"texto": "  "}), "texto"),
+        (
+            "buscar_ncm",
+            json!({"texto": "cerveja", "data": "31-12-2026"}),
+            "data",
+        ),
+        (
+            "buscar_ncm",
+            json!({"texto": "cerveja", "limite": 501}),
+            "limite",
+        ),
+        (
+            "buscar_ncm",
+            json!({"texto": "cerveja", "outro": 1}),
+            "outro",
+        ),
+        ("explicar_retorno_nfe", json!({"cstat": "abc"}), "cstat"),
+    ] {
+        let r = chamar_sem_token(&app, nome, args).await;
+        assert_eq!(r["isError"], true, "{nome}: {r}");
+        assert!(r.to_string().contains(campo), "{nome}: {r}");
+    }
 }

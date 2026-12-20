@@ -703,3 +703,93 @@ async fn nfe_sem_configuracao_diz_o_que_configurar_e_a_leitura_segue_no_ar() {
     );
     assert!(json_do_corpo(&corpo)["erro"]["mensagem"].is_string());
 }
+
+#[tokio::test]
+async fn ncm_e_explicar_respondem_sem_token_e_sem_rede() {
+    let p = Pasta::nova();
+    let (com_emissao, falso, _) = app_nfe(&p, vec![]);
+    for app in [app_nfe_leitura(&p), com_emissao] {
+        let (st, _, corpo) = enviar(
+            &app,
+            get(
+                "/nfe/ncm?texto=camiseta+algod%C3%A3o&data=2026-12-20",
+                false,
+            ),
+        )
+        .await;
+        let v = json_do_corpo(&corpo);
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(v["busca"], "camiseta algodão");
+        assert_eq!(v["tabela"]["vigente_em"], "2026-12-20");
+        let achados = v["ncm"].as_array().unwrap();
+        assert!(achados.iter().any(|n| n["ncm"] == "61091000"), "{v}");
+
+        let (st, _, corpo) = enviar(
+            &app,
+            get("/nfe/ncm?texto=2203.00.00&data=2026-12-20", false),
+        )
+        .await;
+        let v = json_do_corpo(&corpo);
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(
+            (
+                v["ncm"].as_str(),
+                v["situacao"].as_str(),
+                v["aceito"].as_bool()
+            ),
+            (Some("22030000"), Some("ok"), Some(true))
+        );
+
+        // 2 algarismos: o capitulo (genero), conferido como codigo, nao a busca pelo comeco
+        let (_, _, corpo) = enviar(&app, get("/nfe/ncm?texto=22&data=2026-12-20", false)).await;
+        let v = json_do_corpo(&corpo);
+        assert_eq!(
+            (v["ncm"].as_str(), v["situacao"].as_str()),
+            (Some("22"), Some("genero")),
+            "{v}"
+        );
+
+        let (_, _, corpo) = enviar(&app, get("/nfe/ncm?texto=camiseta&limite=2", false)).await;
+        let v = json_do_corpo(&corpo);
+        assert_eq!(
+            (v["cortada"].as_bool(), v["ncm"].as_array().map(Vec::len)),
+            (Some(true), Some(2))
+        );
+
+        let (st, _, corpo) = enviar(
+            &app,
+            get(
+                "/nfe/explicar/0539?motivo=Rejeicao%3A+Duplicidade+%5BnItem%3A+2%5D",
+                false,
+            ),
+        )
+        .await;
+        let v = json_do_corpo(&corpo);
+        assert_eq!(st, StatusCode::OK, "{v}");
+        assert_eq!(
+            (v["cstat"].as_str(), v["item"].as_u64(), v["passo"].as_str()),
+            (Some("539"), Some(2), Some("consultar"))
+        );
+    }
+    assert_eq!(falso.restantes(), 0, "nada foi enviado");
+}
+
+#[tokio::test]
+async fn ncm_e_explicar_recusam_o_pedido_ruim_com_o_campo() {
+    let p = Pasta::nova();
+    let app = app_nfe_leitura(&p);
+    for (rota, campo) in [
+        ("/nfe/ncm", "texto"),
+        ("/nfe/ncm?texto=+", "texto"),
+        ("/nfe/ncm?texto=cerveja&data=31-12-2026", "data"),
+        ("/nfe/ncm?texto=cerveja&limite=0", "limite"),
+        ("/nfe/ncm?texto=cerveja&limite=501", "limite"),
+        ("/nfe/ncm?texto=cerveja&limite=dois", "limite"),
+        ("/nfe/explicar/abc", "cstat"),
+    ] {
+        let (st, _, corpo) = enviar(&app, get(rota, false)).await;
+        let texto = String::from_utf8_lossy(&corpo);
+        assert_eq!(st, StatusCode::BAD_REQUEST, "{rota}: {texto}");
+        assert!(texto.contains(campo), "{rota}: {texto}");
+    }
+}

@@ -455,6 +455,8 @@ pub fn roteador(estado: Estado) -> Router {
         .route("/nfe/conferir", post(rotas_nfe::conferir))
         .route("/nfe/montar", post(rotas_nfe::montar))
         .route("/nfe/danfe", post(rotas_nfe::danfe))
+        .route("/nfe/ncm", get(rotas_nfe::ncm))
+        .route("/nfe/explicar/{cstat}", get(rotas_nfe::explicar))
         .route("/nfce/danfce", post(rotas_nfce::danfce));
     if estado.emissao.is_some() {
         r = r
@@ -835,6 +837,8 @@ mod testes {
             "/nfce/{chave}"
         );
         assert_eq!(rota_para_log("/nfce/status"), "/nfce/status");
+        assert_eq!(rota_para_log("/nfe/ncm"), "/nfe/ncm");
+        assert_eq!(rota_para_log("/nfe/explicar"), "/nfe/explicar");
         assert_eq!(
             rota_para_log("/recebidas/35503082211222333000181000000000004226100000000010"),
             "/recebidas/{chave}"

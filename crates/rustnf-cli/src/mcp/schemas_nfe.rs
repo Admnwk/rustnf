@@ -272,6 +272,35 @@ pub fn status() -> Value {
     })
 }
 
+/// Schema de `buscar_ncm`.
+#[must_use]
+pub fn ncm() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "texto": texto("Palavras da descricao do produto (\"camiseta algodao\"; acento e maiuscula nao importam) ou o codigo do NCM, com ou sem pontos (\"2203.00.00\"; 8 algarismos conferem o codigo, 2 o capitulo; outro numero procura os NCM que comecam assim)."),
+            "data": texto("Dia em que o NCM deve valer (AAAA-MM-DD); sem ela, hoje em Brasilia."),
+            "limite": {"type": "integer", "minimum": 1, "maximum": rustnf_app::nfe::NCM_LIMITE_MAXIMO, "description": "No maximo quantos NCM a busca devolve; padrao 50."}
+        },
+        "required": ["texto"],
+        "additionalProperties": false
+    })
+}
+
+/// Schema de `explicar_retorno_nfe`.
+#[must_use]
+pub fn explicar() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "cstat": texto("O codigo de retorno da SEFAZ (cStat), como 539 ou 0539."),
+            "motivo": texto("O xMotivo que veio junto, quando ha: dele sai o item da nota ([nItem:3]).")
+        },
+        "required": ["cstat"],
+        "additionalProperties": false
+    })
+}
+
 /// Schema de `retomar_pendentes_nfe`: sem argumentos.
 #[must_use]
 pub fn sem_argumentos() -> Value {

@@ -382,11 +382,9 @@ fn recusa_em_texto(r: &rustnf::nfe::montagem::Recusa) -> String {
 }
 
 fn explicar(a: &ArgExplicarNfe) -> Result<(), Erro> {
-    let cod = rustnf::nfe::cstat::normalizar(&a.cstat);
-    if cod.is_empty() {
+    let Some(o) = nfe::orientar_cstat(&a.cstat, &a.motivo) else {
         return Err(Erro::Uso(format!("cStat sem algarismos: {:?}", a.cstat)));
-    }
-    let o = rustnf::nfe::orientacao::orientar(&cod, &a.motivo);
+    };
     if a.json {
         return escrever_json(&nfe::orientacao_json(&o));
     }
@@ -414,41 +412,16 @@ fn explicar(a: &ArgExplicarNfe) -> Result<(), Erro> {
     escrever_stdout(s.as_bytes())
 }
 
-/// Hoje no horario de Brasilia (UTC-3, sem horario de verao desde 2019).
-fn hoje_em_brasilia() -> chrono::NaiveDate {
-    let agora = chrono::Utc::now();
-    chrono::FixedOffset::west_opt(3 * 3600).map_or_else(
-        || agora.date_naive(),
-        |o| agora.with_timezone(&o).date_naive(),
-    )
-}
-
 fn ncm(a: &ArgNcmNfe) -> Result<(), Erro> {
     use rustnf::ncm;
     let texto = a.texto.join(" ");
-    let data = a.data.unwrap_or_else(hoje_em_brasilia);
+    let data = a.data.unwrap_or_else(nfe::hoje_em_brasilia);
+    if a.json {
+        return escrever_json(&nfe::ncm_json(&texto, data, a.limite));
+    }
     let t = ncm::tabela();
-    let tabela = json!({
-        "vigente_em": t.vigente_em().map(|d| d.to_string()),
-        "ato": t.ato(),
-    });
-    let so_codigo = texto
-        .chars()
-        .all(|c| c.is_ascii_digit() || c == '.' || c.is_whitespace());
-    let digitos = texto.chars().filter(char::is_ascii_digit).count();
-    if so_codigo && (digitos == 8 || digitos == 2) {
+    if nfe::ncm_e_codigo(&texto) {
         let r = t.validar(&texto, data);
-        if a.json {
-            return escrever_json(&json!({
-                "ncm": r.ncm,
-                "situacao": r.situacao.codigo(),
-                "aceito": r.ok(),
-                "frase": r.situacao.frase(),
-                "descricao": r.descricao,
-                "data": data.to_string(),
-                "tabela": tabela,
-            }));
-        }
         let mut s = format!("{}: {}\n", ncm::formatar(&r.ncm), r.situacao.frase());
         for n in t.arvore(&r.ncm) {
             s.push_str(&format!("  {} {}\n", n.formatado(), n.descricao));
@@ -457,20 +430,6 @@ fn ncm(a: &ArgNcmNfe) -> Result<(), Erro> {
     }
     let busca = t.buscar(&texto, a.limite, data);
     let achados = &busca.ncm;
-    if a.json {
-        return escrever_json(&json!({
-            "busca": texto,
-            "data": data.to_string(),
-            "tabela": tabela,
-            "total": busca.total,
-            "cortada": busca.cortada(),
-            "ncm": achados.iter().map(|n| json!({
-                "ncm": n.codigo,
-                "formatado": n.formatado(),
-                "descricao": t.descricao_completa(&n.codigo, ncm::SEPARADOR),
-            })).collect::<Vec<_>>(),
-        }));
-    }
     let quando = t.vigente_em().map_or_else(String::new, |d| {
         format!(" (tabela de {})", d.format("%d/%m/%Y"))
     });

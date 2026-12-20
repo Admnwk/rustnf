@@ -5,6 +5,8 @@
 //! O guia da emissao sobre a biblioteca: a orientacao de um retorno da SEFAZ e a previsao do que muda para um
 //! pedido nos proximos dias, em JSON para a CLI, o HTTP e o MCP. Nada aqui usa a rede nem grava.
 
+use chrono::NaiveDate;
+use rustnf::ncm;
 use rustnf::nfe::montagem::{self, Mudanca, Recusa};
 use rustnf::nfe::orientacao::Orientacao;
 use rustnf::nfe::vigencias::Ambiente;
@@ -100,6 +102,115 @@ pub fn previsao_do_pedido(
     let p = completar_e_ler(config, notas, pedido, chrono::Utc::now(), estrito, false)?;
     let hoje = p.nota.emissao.date_naive();
     Ok(montagem::previsao(&p.nota, hoje, dias))
+}
+
+/// A orientacao de um `cStat` (`539`, `0539`...) com o `xMotivo` que veio junto (dele sai o item); `None` se o
+/// `cStat` nao tem algarismo.
+#[must_use]
+pub fn orientar_cstat(cstat: &str, motivo: &str) -> Option<Orientacao> {
+    let cod = rustnf::nfe::cstat::normalizar(cstat);
+    (!cod.is_empty()).then(|| rustnf::nfe::orientacao::orientar(&cod, motivo))
+}
+
+/// A orientacao de um `cStat` em JSON ([`orientacao_json`]), para a API HTTP e o MCP.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] se o `cStat` nao tem algarismo.
+pub fn explicar_json(cstat: &str, motivo: &str) -> Result<Value, Erro> {
+    orientar_cstat(cstat, motivo)
+        .map(|o| orientacao_json(&o))
+        .ok_or_else(|| Erro::Entrada(format!("cstat sem algarismos: {cstat:?}")))
+}
+
+/// No maximo quantos NCM a busca devolve pela API HTTP e pelo MCP (a linha de comando nao tem teto).
+pub const NCM_LIMITE_MAXIMO: usize = 500;
+
+/// Hoje no dia de Brasilia: o dia em que o NCM deve valer quando o pedido nao diz.
+#[must_use]
+pub fn hoje_em_brasilia() -> NaiveDate {
+    chrono::Utc::now()
+        .with_timezone(&rustnf::nfse::base::brasilia())
+        .date_naive()
+}
+
+/// O texto e' um codigo de NCM (so' algarismos, pontos e espacos; 8 algarismos, ou 2 do capitulo)? Entao o `ncm`
+/// confere o codigo; senao, procura pela descricao (`2203` procura os NCM que comecam assim).
+#[must_use]
+pub fn ncm_e_codigo(texto: &str) -> bool {
+    let so_codigo = texto
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.' || c.is_whitespace());
+    let digitos = texto.chars().filter(char::is_ascii_digit).count();
+    so_codigo && (digitos == 8 || digitos == 2)
+}
+
+/// O NCM em JSON, o mesmo na linha de comando (`--json`), na API HTTP e no MCP. Codigo ([`ncm_e_codigo`]): `ncm`,
+/// `situacao`, `aceito`, `frase`, `descricao`, `data` e `tabela`. Busca: `busca`, `data`, `tabela`, `total`, `cortada` e
+/// `ncm` (cada um com `ncm`, `formatado` e `descricao` com a arvore). Nunca escolhe: mostra todos ate' o `limite`.
+#[must_use]
+pub fn ncm_json(texto: &str, data: NaiveDate, limite: usize) -> Value {
+    let t = ncm::tabela();
+    let tabela = json!({
+        "vigente_em": t.vigente_em().map(|d| d.to_string()),
+        "ato": t.ato(),
+    });
+    if ncm_e_codigo(texto) {
+        let r = t.validar(texto, data);
+        return json!({
+            "ncm": r.ncm,
+            "situacao": r.situacao.codigo(),
+            "aceito": r.ok(),
+            "frase": r.situacao.frase(),
+            "descricao": r.descricao,
+            "data": data.to_string(),
+            "tabela": tabela,
+        });
+    }
+    let busca = t.buscar(texto, limite, data);
+    json!({
+        "busca": texto,
+        "data": data.to_string(),
+        "tabela": tabela,
+        "total": busca.total,
+        "cortada": busca.cortada(),
+        "ncm": busca.ncm.iter().map(|n| json!({
+            "ncm": n.codigo,
+            "formatado": n.formatado(),
+            "descricao": t.descricao_completa(&n.codigo, ncm::SEPARADOR),
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// O pedido de NCM da API HTTP e do MCP: `texto` (palavras da descricao ou o codigo), `data` (`AAAA-MM-DD`; sem ela,
+/// hoje em Brasilia) e `limite` (de 1 a [`NCM_LIMITE_MAXIMO`]; sem ele, [`ncm::LIMITE_BUSCA`]).
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] com o campo: texto vazio, data ilegivel ou limite fora da faixa.
+pub fn ncm_do_pedido(
+    texto: &str,
+    data: Option<&str>,
+    limite: Option<usize>,
+) -> Result<Value, Erro> {
+    let texto = texto.trim();
+    if texto.is_empty() {
+        return Err(Erro::Entrada(
+            "texto: informe palavras da descricao do produto ou o codigo do NCM".into(),
+        ));
+    }
+    let data = match data {
+        None => hoje_em_brasilia(),
+        Some(d) => NaiveDate::parse_from_str(d.trim(), "%Y-%m-%d")
+            .map_err(|_| Erro::Entrada(format!("data: use AAAA-MM-DD ({d:?})")))?,
+    };
+    let limite = limite.unwrap_or(ncm::LIMITE_BUSCA);
+    if limite == 0 || limite > NCM_LIMITE_MAXIMO {
+        return Err(Erro::Entrada(format!(
+            "limite: de 1 a {NCM_LIMITE_MAXIMO} ({limite})"
+        )));
+    }
+    Ok(ncm_json(texto, data, limite))
 }
 
 #[cfg(test)]

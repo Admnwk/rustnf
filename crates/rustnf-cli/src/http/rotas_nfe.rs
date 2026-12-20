@@ -12,6 +12,7 @@ use axum::extract::{Path, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use rustnf_app::nfe::{explicar_json, ncm_do_pedido, NCM_LIMITE_MAXIMO};
 use serde_json::Value;
 
 use super::nfe::Saida;
@@ -23,8 +24,10 @@ use crate::erro::{Erro, ErroHttp, StatusHttp};
 type Resposta = Result<Response, ErroHttp>;
 
 /// As rotas fixas de `/nfe/`: tudo o mais abaixo de `/nfe/` e' a chave de uma nota.
-const FIXAS: [&str; 11] = [
+const FIXAS: [&str; 13] = [
     "conferir",
+    "ncm",
+    "explicar",
     "montar",
     "danfe",
     "emitir",
@@ -130,6 +133,31 @@ pub(super) async fn danfe(
         pdf,
     )
         .into_response())
+}
+
+/// `GET /nfe/ncm?texto=&data=&limite=`: o NCM pela descricao do produto ou pelo codigo, na tabela oficial embutida;
+/// sem rede e sem token.
+pub(super) async fn ncm(uri: Uri) -> Resposta {
+    let texto = sem_codificacao(parametro(&uri, "texto").unwrap_or(""));
+    let data = parametro(&uri, "data").map(sem_codificacao);
+    let limite = match parametro(&uri, "limite") {
+        None => None,
+        Some(l) => Some(l.parse::<usize>().map_err(|_| {
+            Erro::Entrada(format!("limite: use um numero de 1 a {NCM_LIMITE_MAXIMO}"))
+        })?),
+    };
+    let v = ncm_do_pedido(&texto, data.as_deref(), limite)?;
+    Ok(resposta_json(StatusCode::OK, &v))
+}
+
+/// `GET /nfe/explicar/{cstat}?motivo=`: o que houve com a nota e o que fazer, para um codigo de retorno da SEFAZ; sem
+/// rede e sem token.
+pub(super) async fn explicar(uri: Uri, Path(cstat): Path<String>) -> Resposta {
+    let motivo = sem_codificacao(parametro(&uri, "motivo").unwrap_or(""));
+    Ok(resposta_json(
+        StatusCode::OK,
+        &explicar_json(&cstat, &motivo)?,
+    ))
 }
 
 async fn emitir_ou_epec(

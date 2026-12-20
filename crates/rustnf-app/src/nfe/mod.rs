@@ -68,7 +68,9 @@ pub use eventos::{
     Inutilizada, Registrado,
 };
 pub use guia::{
-    nome_do_ambiente, orientacao_json, previsao_do_pedido, previsao_json, DIAS_MAXIMO, DIAS_PADRAO,
+    explicar_json, hoje_em_brasilia, ncm_do_pedido, ncm_e_codigo, ncm_json, nome_do_ambiente,
+    orientacao_json, orientar_cstat, previsao_do_pedido, previsao_json, DIAS_MAXIMO, DIAS_PADRAO,
+    NCM_LIMITE_MAXIMO,
 };
 pub(crate) use pedido::emissao_agora;
 pub use pedido::{
