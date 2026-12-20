@@ -7,7 +7,7 @@
 //! que valem na NF-e no dia. O programa nunca escolhe: mostra as opcoes e a pessoa clica numa.
 
 use chrono::NaiveDate;
-use rustnf::reforma::tabela;
+use rustnf::reforma::{anexos, tabela};
 
 use super::busca_codigo::{OpcaoBusca, ResultadoBusca};
 use super::previa_avulsa::classificacoes_que_casam;
@@ -49,6 +49,44 @@ pub fn buscar_class_trib(termo: &str, data: NaiveDate) -> ResultadoBusca {
             .collect(),
         buscou: true,
     }
+}
+
+/// Um item dos anexos da LC 214 que cita o NCM do produto, com as classificacoes do anexo que valem na NF-e.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SugestaoDoNcm {
+    /// `Anexo I, item 8`.
+    pub onde: String,
+    /// O titulo do anexo, como esta na lei.
+    pub anexo: String,
+    /// O texto do item, como esta na lei (com as condicoes que o codigo nao decide).
+    pub texto: String,
+    /// As classificacoes do anexo que valem na NF-e no dia (pode ser vazia).
+    pub opcoes: Vec<OpcaoBusca>,
+}
+
+/// O que a LC 214 diz do NCM do produto: os itens dos anexos que o citam, cada um com as classificacoes do anexo
+/// validas na NF-e em `data`. Vazio quando a lei nao o cita (ou o NCM nao tem 8 digitos). So' sugere: a pessoa le o
+/// texto do item e escolhe.
+#[must_use]
+pub fn sugestoes_pelo_ncm(ncm: &str, data: NaiveDate) -> Vec<SugestaoDoNcm> {
+    let dia = data.format("%Y-%m-%d").to_string();
+    anexos::sugestoes(ncm, DOCUMENTO, Some(&dia))
+        .into_iter()
+        .map(|s| SugestaoDoNcm {
+            onde: format!("Anexo {}, item {}", s.anexo.romano, s.item.item),
+            anexo: s.anexo.titulo.clone(),
+            texto: s.item.texto.clone(),
+            opcoes: s
+                .classificacoes
+                .into_iter()
+                .map(|c| OpcaoBusca {
+                    codigo: c.codigo.clone(),
+                    formatado: format!("{} · {}", c.codigo, c.nome),
+                    descricao: String::new(),
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 /// O que o campo da classificacao diz embaixo, conforme o que esta digitado: o nome oficial, o aviso de que nao serve
@@ -159,6 +197,46 @@ mod testes {
         assert!(buscar_class_trib("000001", dia("2025-01-01"))
             .opcoes
             .is_empty());
+    }
+
+    #[test]
+    fn a_sugestao_pelo_ncm_traz_o_item_da_lei_e_as_classificacoes_da_nfe() {
+        let hoje = dia("2026-12-20");
+        let cafe = sugestoes_pelo_ncm("0901.21.00", hoje);
+        assert_eq!(cafe.len(), 1);
+        assert_eq!(cafe[0].onde, "Anexo I, item 8");
+        assert!(
+            cafe[0].anexo.starts_with("PRODUTOS DESTINADOS"),
+            "{}",
+            cafe[0].anexo
+        );
+        assert!(
+            cafe[0].texto.starts_with("Café da posição 09.01"),
+            "{}",
+            cafe[0].texto
+        );
+        assert_eq!(
+            codigos(&ResultadoBusca {
+                opcoes: cafe[0].opcoes.clone(),
+                total: 1,
+                buscou: true
+            }),
+            ["200003"]
+        );
+        assert!(cafe[0].opcoes[0]
+            .formatado
+            .starts_with("200003 · Vendas de produtos destinados"));
+        // dispositivo medico: as duas do Anexo IV (60% e a aliquota zero na compra publica), a pessoa le e escolhe
+        let bolsa = sugestoes_pelo_ncm("30069110", hoje);
+        assert_eq!(bolsa.len(), 1);
+        let cs: Vec<&str> = bolsa[0].opcoes.iter().map(|o| o.codigo.as_str()).collect();
+        assert_eq!(cs, ["200005", "200030"]);
+        // a lei nao cita: nada; antes de a tabela valer: o item sem classificacao
+        assert!(sugestoes_pelo_ncm("22030000", hoje).is_empty());
+        assert!(sugestoes_pelo_ncm("", hoje).is_empty());
+        let antes = sugestoes_pelo_ncm("09012100", dia("2025-01-01"));
+        assert_eq!(antes.len(), 1);
+        assert!(antes[0].opcoes.is_empty());
     }
 
     #[test]

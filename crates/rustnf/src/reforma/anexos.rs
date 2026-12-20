@@ -70,10 +70,13 @@ pub struct Sugestao {
     pub classificacoes: Vec<&'static ClassTrib>,
 }
 
+/// Uma linha de `itens` do arquivo: `[anexo, item, texto, ncm, exceto]`.
+type Linha = (String, String, String, Vec<String>, Vec<String>);
+
 #[derive(Deserialize)]
 struct Bruto {
     anexos: Vec<Anexo>,
-    itens: Vec<(String, String, String, Vec<String>, Vec<String>)>,
+    itens: Vec<Linha>,
 }
 
 struct Dados {

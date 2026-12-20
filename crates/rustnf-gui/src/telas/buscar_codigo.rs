@@ -25,7 +25,9 @@ use gpui_kit::{
 
 use super::pecas::Negrito as _;
 use crate::modelo::busca_codigo::ResultadoBusca;
-use crate::modelo::class_trib_busca::{buscar_class_trib, DICA_NADA_CLASS_TRIB};
+use crate::modelo::class_trib_busca::{
+    buscar_class_trib, sugestoes_pelo_ncm, SugestaoDoNcm, DICA_NADA_CLASS_TRIB,
+};
 use crate::modelo::ncm_busca::{buscar_ncm, DICA_NADA_NCM};
 use crate::servicos::TabelaNcm;
 
@@ -120,6 +122,9 @@ pub(super) struct BuscarCodigo {
     atualizando: bool,
     /// O que a ultima atualizacao disse.
     aviso_tabela: Option<String>,
+    /// So' na classificacao: o NCM do produto (8 digitos ou vazio) e o que a LC 214 diz dele.
+    ncm_do_produto: String,
+    sugestoes: Vec<SugestaoDoNcm>,
     _subs: Vec<Subscription>,
 }
 
@@ -142,6 +147,8 @@ impl BuscarCodigo {
             atualizacao: None,
             atualizando: false,
             aviso_tabela: None,
+            ncm_do_produto: String::new(),
+            sugestoes: Vec::new(),
             _subs: vec![sub],
         }
     }
@@ -157,6 +164,11 @@ impl BuscarCodigo {
     ) {
         self.data = data;
         self.resultado = ResultadoBusca::default();
+        self.sugestoes = if self.catalogo == Catalogo::ClassTrib {
+            sugestoes_pelo_ncm(&self.ncm_do_produto, data)
+        } else {
+            Vec::new()
+        };
         if !self.atualizando {
             self.aviso_tabela = None;
         }
@@ -208,6 +220,11 @@ impl BuscarCodigo {
                     ),
                 )
         });
+    }
+
+    /// So' na classificacao: o NCM do produto, para o dialogo mostrar o que a LC 214 diz dele (vale no proximo `abrir`).
+    pub(super) fn sugerir_pelo_ncm(&mut self, ncm: &str) {
+        self.ncm_do_produto = ncm.chars().filter(char::is_ascii_digit).collect();
     }
 
     /// Liga "Atualizar a tabela" (so' no catalogo da NCM): `ncm` baixa e grava na `pasta` de notas.
@@ -283,7 +300,95 @@ impl BuscarCodigo {
         }
     }
 
-    /// O que o dialogo mostra: a explicacao, a busca, a lista e o rodape.
+    /// A pessoa clicou na classificacao `j` da sugestao `k`: avisa quem abriu e fecha.
+    fn escolheu_sugestao(
+        &mut self,
+        k: usize,
+        j: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(o) = self.sugestoes.get(k).and_then(|s| s.opcoes.get(j)) {
+            let codigo = o.codigo.clone();
+            window.close_dialog(cx);
+            cx.emit(EventoBusca::Escolheu(codigo));
+        }
+    }
+
+    /// O que a LC 214 diz do NCM do produto (so' na classificacao com o NCM de 8 digitos): os itens da lei que o citam,
+    /// cada um com o texto e as classificacoes clicaveis; ou que a lei nao o cita.
+    fn pelo_ncm(&self, ent: &Entity<Self>, cx: &App) -> Option<AnyElement> {
+        if self.catalogo != Catalogo::ClassTrib || self.ncm_do_produto.len() != 8 {
+            return None;
+        }
+        let muted = cx.theme().muted_foreground;
+        let (borda, hover) = (cx.theme().border, cx.theme().accent);
+        let prefixo = self.catalogo.prefixo();
+        let ncm = rustnf::ncm::formatar(&self.ncm_do_produto);
+        if self.sugestoes.is_empty() {
+            return Some(
+                div()
+                    .id(SharedString::from(format!("{prefixo}-sem-sugestao")))
+                    .test_support()
+                    .text_sm()
+                    .child(format!(
+                        "A LC 214 não cita o NCM {ncm} nos anexos de redução. Sem outro caso especial, deixe vazio: \
+                         000001, tributação integral."
+                    ))
+                    .into_any_element(),
+            );
+        }
+        let mut bloco = v_flex()
+            .id(SharedString::from(format!("{prefixo}-sugestoes")))
+            .test_support()
+            .gap_2()
+            .max_h(px(280.))
+            .overflow_y_scroll()
+            .child(div().text_sm().font_semibold().child(format!(
+                "Pelo NCM {ncm}, a LC 214 cita o produto em (leia a condição e escolha):"
+            )));
+        for (k, s) in self.sugestoes.iter().enumerate() {
+            let mut caixa = v_flex()
+                .gap_1()
+                .p_2()
+                .rounded_md()
+                .border_1()
+                .border_color(borda)
+                .child(div().text_sm().font_semibold().child(s.onde.clone()))
+                .child(div().text_xs().text_color(muted).child(s.anexo.clone()))
+                .child(div().text_sm().child(s.texto.clone()));
+            if s.opcoes.is_empty() {
+                caixa = caixa.child(
+                    div()
+                        .text_xs()
+                        .text_color(muted)
+                        .child("Nenhuma classificação deste anexo vale na NF-e hoje."),
+                );
+            }
+            for (j, o) in s.opcoes.iter().enumerate() {
+                let e = ent.clone();
+                caixa = caixa.child(
+                    div()
+                        .id(SharedString::from(format!("{prefixo}-sugestao-{k}-{j}")))
+                        .test_support()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(move |st| st.bg(hover))
+                        .on_click(move |_, window, cx| {
+                            e.update(cx, |e, cx| e.escolheu_sugestao(k, j, window, cx));
+                        })
+                        .text_sm()
+                        .child(o.formatado.clone()),
+                );
+            }
+            bloco = bloco.child(caixa);
+        }
+        Some(bloco.into_any_element())
+    }
+
+    /// O que o dialogo mostra: a explicacao, o que a LC 214 diz do NCM (na classificacao), a busca, a lista e o rodape.
     fn corpo(&self, ent: &Entity<Self>, cx: &App) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let (borda, hover) = (cx.theme().border, cx.theme().accent);
@@ -303,6 +408,7 @@ impl BuscarCodigo {
                     .text_sm()
                     .child(a)
             }))
+            .children(self.pelo_ncm(ent, cx))
             .child(
                 Input::new(&self.busca)
                     .id(SharedString::from(format!("{prefixo}-busca")))
@@ -360,6 +466,20 @@ impl BuscarCodigo {
     #[cfg(test)]
     pub(super) fn aviso_tabela(&self) -> Option<String> {
         self.aviso_tabela.clone()
+    }
+
+    /// Os codigos de cada sugestao pelo NCM (os testes).
+    #[cfg(test)]
+    pub(super) fn sugeridos(&self) -> Vec<(String, Vec<String>)> {
+        self.sugestoes
+            .iter()
+            .map(|s| {
+                (
+                    s.onde.clone(),
+                    s.opcoes.iter().map(|o| o.codigo.clone()).collect(),
+                )
+            })
+            .collect()
     }
 
     /// Os codigos da lista (os testes).

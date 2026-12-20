@@ -471,6 +471,20 @@ fn ncm(a: &ArgNcmNfe, config: Option<&Path>) -> Result<(), Erro> {
         for n in t.arvore(&r.ncm) {
             s.push_str(&format!("  {} {}\n", n.formatado(), n.descricao));
         }
+        let dia = data.to_string();
+        let sugestoes = rustnf::reforma::anexos::sugestoes(&r.ncm, "nfe", Some(&dia));
+        if !sugestoes.is_empty() {
+            s.push_str("LC 214 (sugestao: leia a condicao do item e escolha):\n");
+        }
+        for g in sugestoes {
+            s.push_str(&format!(
+                "  Anexo {}, item {}: {}\n",
+                g.anexo.romano, g.item.item, g.item.texto
+            ));
+            for c in &g.classificacoes {
+                s.push_str(&format!("    cClassTrib {} {}\n", c.codigo, c.nome));
+            }
+        }
         return escrever_stdout(s.as_bytes());
     }
     let busca = t.buscar(&texto, a.limite, data);

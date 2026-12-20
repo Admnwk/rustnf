@@ -176,19 +176,21 @@ impl NovaNfe {
         else {
             return;
         };
+        let ncm = item.ncm.clone();
         let termo = if campo == CampoItem::Ncm {
             item.descricao.clone()
         } else {
             campo.texto(item)
         };
         let hoje = self.ctx.hoje;
-        let (ncm, pasta) = (self.servicos.tabela_ncm(), self.config.notas.pasta.clone());
+        let (tabela, pasta) = (self.servicos.tabela_ncm(), self.config.notas.pasta.clone());
         let Some((dialogo, da_linha)) = self.busca_do_campo(campo) else {
             return;
         };
         *da_linha = Some(id);
         dialogo.update(cx, |b, cx| {
-            b.permitir_atualizar(ncm, pasta);
+            b.permitir_atualizar(tabela, pasta);
+            b.sugerir_pelo_ncm(&ncm);
             b.abrir(&termo, hoje, window, cx);
         });
     }
