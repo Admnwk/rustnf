@@ -165,6 +165,10 @@ pub struct EntradaItem {
     /// O emitente tem inscricao na Suframa (`ISUFEmit`): com o cCredPres 07, 10, 11 ou 13 o credito presumido da
     /// operacao passa mesmo onde o cClassTrib nao o permite (UB120-20 exc. 2, NT 2025.002 v1.61).
     pub isuf_emit: bool,
+    /// Emitente do Simples com excesso de sublimite sem o regime regular do IBS/CBS (`CRT` 2 sem `tpRegimeIBSCBS`): a
+    /// aliquota da CBS da lei nao se aplica (UB56-10 e UB56-20 exc. 4, NT 2025.002 v1.60); o `gCBS` vai zerado e a CBS
+    /// do Simples no `gCBSSN` (NT 2026.005 secao 2.3), o que a montagem da NF-e confere. No JSON, `crt2_sem_regime`.
+    pub crt2_sem_regime: bool,
     /// Fornecimento de bem movel usado (`indBemMovelUsado` 1, I17c, art. 171 da LC 214/2025): libera o credito presumido
     /// da operacao em cClassTrib sem `ind_gCredPresOper`, com qualquer cCredPres (UB120-20 exc. 1, NT 2025.002 v1.61).
     /// O item sai com [`super::ItemIbsCbs::cred_pres_bem_movel`] e a montagem exige o `indBemMovelUsado` 1.
@@ -220,6 +224,7 @@ impl Default for EntradaItem {
             ano_ref_cabecalho: None,
             ano_ref_item: None,
             isuf_emit: false,
+            crt2_sem_regime: false,
             bem_movel_usado: false,
             red_bc: None,
             ind_transicao_408: false,
@@ -438,6 +443,7 @@ impl EntradaItem {
             ano_ref_cabecalho: ano_json(v, "ano_ref_cabecalho"),
             ano_ref_item: ano_json(v, "ano_ref_item"),
             isuf_emit: b("isuf_emit"),
+            crt2_sem_regime: b("crt2_sem_regime"),
             bem_movel_usado: b("bem_movel_usado"),
             red_bc: match v.get("red_bc") {
                 None | Some(Value::Null) => None,

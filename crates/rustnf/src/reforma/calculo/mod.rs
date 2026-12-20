@@ -484,6 +484,9 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
     } else {
         ("UB56-20", exc2 || !lei.confirmado)
     };
+    // CRT 2 sem tpRegimeIBSCBS: a UB56-10 e a UB56-20 nao se aplicam (exc. 4, v1.60); o gCBS zerado da NT 2026.005 a
+    // montagem da NF-e confere
+    let dispensa = dispensa || (v160 && e.crt2_sem_regime);
     // pCBS zero: area incentivada (exc. 3), Simples (gTribSN) e art. 408 (exc. 5, indTransicao408)
     let zero_ok = e.cbs_zero_alc_zfm || e.trib_sn.is_some() || e.ind_transicao_408;
     let cbs_2027 = lei_2027

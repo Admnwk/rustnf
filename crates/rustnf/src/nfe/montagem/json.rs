@@ -415,6 +415,13 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                                 .and_then(|x| s_(x, "isuf"))
                                 .is_some_and(|s| !s.trim().is_empty());
                         }
+                        // CRT 2 sem tpRegimeIBSCBS: excecao 4 da UB56-10/UB56-20 (NT 2025.002 v1.60)
+                        if o.get("crt2_sem_regime").is_none() {
+                            e.crt2_sem_regime = opt_obj(v, "emit").is_some_and(|x| {
+                                i_solto(x, "crt") == Some(2)
+                                    && i_solto(x, "tp_regime_ibscbs").is_none()
+                            });
+                        }
                         // o tpEnteGov da nota decide o art. 473 do item (2027-2028, NT 2025.002 v1.60)
                         if let (Some(Value::Object(cg)), Some(ente)) = (
                             e.compra_gov.as_mut(),

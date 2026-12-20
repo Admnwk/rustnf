@@ -350,6 +350,7 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.red_bc` | `gRedBC` (venda ou revenda de bem de capital usado, arts. 406 e 407 da LC 214/2025; schema PL_010i): a reducao sai do `vBC` so' na conta do tributo (UB35-10, UB54-10 e UB67-10). So' com `itens[].ind_bem_movel_usado` 2 ou 3 (UB16a-10, 1308), sem diferimento. O valor da venda pela lei: `reforma::calculo::red_bc_art406`; na revenda, o da nota de aquisicao. |
 | `itens[].ibscbs.ind_transicao_408` | `indTransicao408` (art. 408 da LC 214/2025, fornecimento ainda tributado pelo PIS/Cofins; schema PL_010i): aceita o pCBS zero (UB56-10 e UB56-20, excecao 5). So' NF-e (UB56a-10, 1315) com `fin_nfe` 1 ou 2 (UB56a-20, 1316). |
 | `itens[].ibscbs.isuf_emit` | O emitente tem inscricao na Suframa (vem de `emit.isuf` quando ausente). Com o cCredPres 07, 10, 11 ou 13 o credito presumido da operacao passa mesmo onde o cClassTrib nao o permite (UB120-20, excecao 2, NT 2025.002 v1.61). |
+| `itens[].ibscbs.crt2_sem_regime` | O emitente e' do Simples com excesso de sublimite sem o regime regular do IBS/CBS (vem de `emit.crt` 2 sem `emit.tp_regime_ibscbs` quando ausente). A aliquota da CBS da lei nao se aplica (UB56-10 e UB56-20, excecao 4, NT 2025.002 v1.60); o `gCBS` vai com pCBS 0 e a CBS do Simples no `trib_sn.cbs` (NT 2026.005, secao 2.3). |
 
 ## itens[].ibscbs.aliquotas
 
