@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.46.0 - 2026-12-20
+
+* **Configuração: `[reforma] inicio_cobranca` e `RUSTNF_INICIO_COBRANCA`.** O início da cobrança do IBS/CBS deixa de
+  ser só da biblioteca: no `rustnf.toml` (ou na variável, que vence o arquivo), vale para a linha de comando, a API HTTP,
+  o MCP e o programa para Windows (aplicado ao abrir e ao salvar a configuração). Sem a seção, 01/01/2027, o da LC
+  214/2025. Valor que não seja o dia 1º de um mês de 2027 é recusado com a seção e o campo; o programa para Windows,
+  que não tem o campo na tela, não abre a configuração até ele ser corrigido; a variável só com espaços vale como
+  ausente. Na biblioteca, `reforma::calendario` ganha `conferir_inicio` e `ler_inicio` (#94).
+* **Reforma: uma nota sai inteira por um início da cobrança só.** A troca do início vinda de outra thread no meio de uma
+  operação não a muda mais: `calendario::com_inicio_fixo` fixa o início na thread durante a operação, e a montagem,
+  a leitura do pedido e o `calcular` do programa se fixam sozinhos. A NF-e sai pelo início de quando o pedido foi lido
+  (`Nota::inicio_cobranca`), mesmo que o do processo mude antes da montagem (#94).
+* **Reforma: início da cobrança do IBS/CBS por data (`reforma::calendario`).** O motor seguia o calendário da transição
+  pelo ano civil; agora segue o ano de regime de cada data, com o início da cobrança num lugar só: 1º/1/2027 pela LC
+  214/2025. `definir_inicio_cobranca` troca o início para o processo inteiro (dia 1º de um mês de 2027; por exemplo, o
+  1º/3/2027 da proposta de acordo nas ADIs 8.053 e 8.071, se o STF homologar): os meses de 2027 antes dele seguem as
+  regras de 2026 em tudo (alíquotas de teste, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`, sem o redutor da compra
+  governamental, bem de capital e o ano das notas referenciadas). A data mínima da perda (rejeição 1320) fica a do
+  texto da NT, 01/01/2027. Com o início da lei, nada muda (#93).
+* **NF-e: aviso dos valores comerciais no `infAdFisco` (NT 2026.010 v1.10, item 4.13).** Quando o DANFE imprime os
+  valores com o IBS, a CBS e o IS (NF-e com `vNFTot` diferente do `vNF` e todo item no total), a montagem põe no
+  `infAdFisco`, depois do texto do emitente, o aviso de que esses valores podem divergir dos campos do XML; o DANFE o
+  reproduz nas informações complementares. Facultativo pela NT: o pedido desliga com `"aviso_valor_comercial": false`.
+  O máximo de 2000 caracteres vale para o texto com o aviso (#92).
+* **Pedido da NF-e: sim/não com outro valor é recusado.** `remover_acento`, `aviso_valor_comercial` e os
+  `icms.partilha`/`icms.repasse` do item aceitam `true`/`false` ou o texto `"true"`/`"false"`; outro valor (`0`, `"nao"`)
+  é recusado com o nome do campo. Antes virava o padrão sem aviso (`"remover_acento": "false"` tirava os acentos) (#92).
+
 ## 0.45.0 - 2026-12-19
 
 * **DANFE no leiaute da NT 2026.010 v1.10.** O item com tributação monofásica do IBS e da CBS (`gIBSCBSMono`) imprime
