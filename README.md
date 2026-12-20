@@ -942,6 +942,7 @@ Só depois de tudo certo em homologação troque o ambiente (`--ambiente produca
 | `rustnf nfe montar` | monta o XML da NF-e a partir do pedido (sem assinar, sem rede, sem gastar número) |
 | `rustnf nfe conferir` | confere as regras do MOC e das Notas Técnicas e mostra os avisos; com `--previsao`, o que muda para a nota nos próximos dias; sem rede |
 | `rustnf nfe explicar` | explica um código de retorno da SEFAZ (`cStat`): o que houve com a nota e o que fazer a seguir; sem rede |
+| `rustnf nfe ncm` | procura o NCM do produto pela descrição (`rustnf nfe ncm camiseta algodão`) ou diz se um código vale, na tabela oficial da NCM embutida; sem rede |
 | `rustnf nfe emitir` | completa, confere, monta, assina, grava como pendente, envia e grava o resultado |
 | `rustnf nfe consultar` | consulta a NF-e pela chave e põe a nota da pasta em dia com o que a SEFAZ diz |
 | `rustnf nfe cancelar` | cancela a NF-e (evento 110111) |

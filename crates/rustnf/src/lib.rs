@@ -30,6 +30,7 @@ pub mod danfse;
 #[cfg(any(feature = "sefin", feature = "nfe_sefaz"))]
 mod https;
 pub mod ie;
+pub mod ncm;
 #[cfg(feature = "nfe")]
 pub mod nfe;
 pub mod nfse;

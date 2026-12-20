@@ -236,12 +236,18 @@ fn cfop_fora_da_tabela_vira_aviso_e_nao_recusa() {
 
 #[test]
 fn cfop_sem_vigencia_na_data_da_emissao_vira_aviso() {
-    // 5131 comeca em 2018-01-01 na tabela
+    // 5131 comeca em 2018-01-01 na tabela. A NCM vigente comeca em 2022, entao o NCM tambem avisa: so' o CFOP conta aqui.
+    let do_cfop = |p: &Value| -> Vec<TipoAviso> {
+        tipos(p)
+            .into_iter()
+            .filter(|t| *t != TipoAviso::NcmForaDaTabela)
+            .collect()
+    };
     let mut p = com_cfop(venda(), "5131");
     p["emissao"] = json!("2017-12-31T10:00:00-03:00");
-    assert_eq!(tipos(&p), [TipoAviso::CfopForaDaTabela]);
+    assert_eq!(do_cfop(&p), [TipoAviso::CfopForaDaTabela]);
     p["emissao"] = json!("2018-01-01T10:00:00-03:00");
-    assert!(tipos(&p).is_empty());
+    assert!(do_cfop(&p).is_empty());
 }
 
 #[test]

@@ -1,0 +1,584 @@
+{
+ "_doc": "Casos da tabela NCM. `amostra` = recorte do download oficial do Siscomex (Vigente em 15/10/2026) + 1 linha fabricada (`_fabricado`), para a busca e a validacao sem depender da tabela embutida.",
+ "_fabricado": [
+  "2203.00.99"
+ ],
+ "data": "2026-10-16",
+ "amostra": {
+  "Data_Ultima_Atualizacao_NCM": "Vigente em 15/10/2026",
+  "Ato": "Resolução Gecex nº 926/2026",
+  "Nomenclaturas": [
+   {
+    "Codigo": "01",
+    "Descricao": "Animais vivos.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "01.01",
+    "Descricao": "Cavalos, asininos e muares, vivos.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0101.2",
+    "Descricao": "- Cavalos:",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0101.21.00",
+    "Descricao": "-- Reprodutores de raça pura",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0101.29.00",
+    "Descricao": "-- Outros",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0101.30.00",
+    "Descricao": "- Asininos",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "01.05",
+    "Descricao": "Aves da espécie <i>Gallus domesticus</i>, patos, gansos, perus, peruas e galinhas-d'angola (pintadas), das espécies domésticas, vivos.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0105.1",
+    "Descricao": "- De peso não superior a 185 g:",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0105.11",
+    "Descricao": "-- Aves da espécie <i>Gallus domesticus</i>",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0105.11.10",
+    "Descricao": "De linhas puras ou híbridas, para reprodução",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "0105.11.90",
+    "Descricao": "Outros",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "21",
+    "Descricao": "Preparações alimentícias diversas.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "21.06",
+    "Descricao": "Preparações alimentícias não especificadas nem compreendidas noutras posições.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2106.90",
+    "Descricao": "- Outras",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2106.90.10",
+    "Descricao": "Preparações do tipo utilizado para elaboração de bebidas",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "22",
+    "Descricao": "Bebidas, líquidos alcoólicos e vinagres.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "22.01",
+    "Descricao": "Águas, incluindo as águas minerais, naturais ou artificiais, e as águas gaseificadas, não adicionadas de açúcar ou de outros edulcorantes nem aromatizadas; gelo e neve.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2201.10.00",
+    "Descricao": "- Águas minerais e águas gaseificadas",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "22.02",
+    "Descricao": "Águas, incluindo as águas minerais e as águas gaseificadas, adicionadas de açúcar ou de outros edulcorantes ou aromatizadas e outras bebidas não alcoólicas, exceto sucos (sumos) de fruta ou de produtos hortícolas da posição 20.09.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2202.10.00",
+    "Descricao": "- Águas, incluindo as águas minerais e as águas gaseificadas, adicionadas de açúcar ou de outros edulcorantes ou aromatizadas",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2202.9",
+    "Descricao": "- Outras:",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2202.91.00",
+    "Descricao": "-- Cerveja sem álcool",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2202.99.00",
+    "Descricao": "-- Outras",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2203.00.00",
+    "Descricao": "Cervejas de malte.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "38",
+    "Descricao": "Produtos diversos das indústrias químicas.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "3807.00.00",
+    "Descricao": "Alcatrões de madeira; óleos de alcatrão de madeira; creosoto de madeira; metileno; breu (pez) vegetal; breu (pez) para a indústria da cerveja e preparações semelhantes à base de colofônias, de ácidos resínicos ou de breu (pez) vegetal.",
+    "Data_Inicio": "01/04/2022",
+    "Data_Fim": "31/12/9999",
+    "Tipo_Ato_Ini": "Res Gecex",
+    "Numero_Ato_Ini": "272",
+    "Ano_Ato_Ini": "2021"
+   },
+   {
+    "Codigo": "2203.00.99",
+    "Descricao": "-- Fabricada (vencida) para o teste",
+    "Data_Inicio": "01/01/2020",
+    "Data_Fim": "31/12/2024",
+    "Tipo_Ato": "Res Gecex",
+    "Numero_Ato": "1",
+    "Ano_Ato": "2019"
+   }
+  ]
+ },
+ "cabecalho": [
+  "2026-10-15",
+  "Resolução Gecex nº 926/2026",
+  27
+ ],
+ "validar": [
+  [
+   "2203.00.00",
+   [
+    true,
+    "ok",
+    "22030000",
+    "Bebidas, líquidos alcoólicos e vinagres. > Cervejas de malte.",
+    false
+   ]
+  ],
+  [
+   "22030000",
+   [
+    true,
+    "ok",
+    "22030000",
+    "Bebidas, líquidos alcoólicos e vinagres. > Cervejas de malte.",
+    false
+   ]
+  ],
+  [
+   "2203 00 00",
+   [
+    true,
+    "ok",
+    "22030000",
+    "Bebidas, líquidos alcoólicos e vinagres. > Cervejas de malte.",
+    false
+   ]
+  ],
+  [
+   "01",
+   [
+    true,
+    "genero",
+    "01",
+    "Animais vivos.",
+    true
+   ]
+  ],
+  [
+   "00",
+   [
+    true,
+    "servico",
+    "00",
+    "",
+    true
+   ]
+  ],
+  [
+   "0101",
+   [
+    false,
+    "formato",
+    "0101",
+    "",
+    false
+   ]
+  ],
+  [
+   "0101.2",
+   [
+    false,
+    "formato",
+    "01012",
+    "",
+    false
+   ]
+  ],
+  [
+   "01.05",
+   [
+    false,
+    "formato",
+    "0105",
+    "",
+    false
+   ]
+  ],
+  [
+   "12345678",
+   [
+    false,
+    "inexistente",
+    "12345678",
+    "",
+    false
+   ]
+  ],
+  [
+   "2203.00.99",
+   [
+    false,
+    "fora_vigencia",
+    "22030099",
+    "Bebidas, líquidos alcoólicos e vinagres. > Fabricada (vencida) para o teste",
+    false
+   ]
+  ],
+  [
+   "",
+   [
+    false,
+    "vazio",
+    "",
+    "",
+    false
+   ]
+  ],
+  [
+   "  ",
+   [
+    false,
+    "vazio",
+    "",
+    "",
+    false
+   ]
+  ],
+  [
+   "2203-00-00",
+   [
+    false,
+    "formato",
+    "22030000",
+    "",
+    false
+   ]
+  ],
+  [
+   "220300001",
+   [
+    false,
+    "formato",
+    "220300001",
+    "",
+    false
+   ]
+  ],
+  [
+   "0105.11.10",
+   [
+    true,
+    "ok",
+    "01051110",
+    "Animais vivos. > Aves da espécie Gallus domesticus, patos, gansos, perus, peruas e galinhas-d'angola (pintadas), das espécies domésticas, vivos. > De peso não superior a 185 g: > Aves da espécie Gallus domesticus > De linhas puras ou híbridas, para reprodução",
+    false
+   ]
+  ],
+  [
+   "38070000",
+   [
+    true,
+    "ok",
+    "38070000",
+    "Produtos diversos das indústrias químicas. > Alcatrões de madeira; óleos de alcatrão de madeira; creosoto de madeira; metileno; breu (pez) vegetal; breu (pez) para a indústria da cerveja e preparações semelhantes à base de colofônias, de ácidos resínicos ou de breu (pez) vegetal.",
+    false
+   ]
+  ]
+ ],
+ "formatar": [
+  [
+   "22030000",
+   "2203.00.00"
+  ],
+  [
+   "0101",
+   "01.01"
+  ],
+  [
+   "01012",
+   "0101.2"
+  ],
+  [
+   "010121",
+   "0101.21"
+  ],
+  [
+   "0101210",
+   "0101.21.0"
+  ],
+  [
+   "01",
+   "01"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "2203.00.00",
+   "2203.00.00"
+  ]
+ ],
+ "limpar": [
+  [
+   "-- Outros",
+   "Outros"
+  ],
+  [
+   "Aves da espécie <i>Gallus domesticus</i>, vivos.",
+   "Aves da espécie Gallus domesticus, vivos."
+  ],
+  [
+   "--- De peso <sup>2</sup>",
+   "De peso 2"
+  ],
+  [
+   "\"Ex\" 01",
+   "Ex\" 01"
+  ],
+  [
+   "  -  ",
+   ""
+  ],
+  [
+   "a&amp;b",
+   "a&b"
+  ]
+ ],
+ "arvore": [
+  [
+   "01012900",
+   "Animais vivos. > Cavalos, asininos e muares, vivos. > Cavalos: > Outros"
+  ],
+  [
+   "22030000",
+   "Bebidas, líquidos alcoólicos e vinagres. > Cervejas de malte."
+  ],
+  [
+   "0105.11.90",
+   "Animais vivos. > Aves da espécie Gallus domesticus, patos, gansos, perus, peruas e galinhas-d'angola (pintadas), das espécies domésticas, vivos. > De peso não superior a 185 g: > Aves da espécie Gallus domesticus > Outros"
+  ],
+  [
+   "99999999",
+   ""
+  ]
+ ],
+ "buscar": [
+  [
+   "cerveja",
+   [
+    "22029100",
+    "22030000",
+    "38070000"
+   ]
+  ],
+  [
+   "CERVEJAS malte",
+   [
+    "22030000"
+   ]
+  ],
+  [
+   "gallus",
+   [
+    "01051110",
+    "01051190"
+   ]
+  ],
+  [
+   "cavalos outros",
+   [
+    "01012900"
+   ]
+  ],
+  [
+   "2202",
+   [
+    "22021000",
+    "22029100",
+    "22029900"
+   ]
+  ],
+  [
+   "0101.2",
+   [
+    "01012100",
+    "01012900"
+   ]
+  ],
+  [
+   "xyz",
+   []
+  ],
+  [
+   "",
+   []
+  ],
+  [
+   "vencida",
+   []
+  ]
+ ],
+ "erros": [
+  [
+   "parada",
+   "{\"message\":\"O Portal Unico encontra-se em uma parada programada\",\"code\":\"PUCX-ER0014\",\"tag\":\"[static]\",\"severity\":\"ERROR\"}",
+   "indisponivel"
+  ],
+  [
+   "nao_json",
+   "<html>erro</html>",
+   "formato"
+  ],
+  [
+   "vazio",
+   "{\"Nomenclaturas\": []}",
+   "formato"
+  ],
+  [
+   "sem_folha",
+   "{\"Nomenclaturas\": [{\"Codigo\": \"01\", \"Descricao\": \"Animais vivos.\"}]}",
+   "formato"
+  ],
+  [
+   "lista",
+   "[1, 2]",
+   "formato"
+  ]
+ ]
+}

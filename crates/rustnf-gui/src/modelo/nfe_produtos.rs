@@ -603,7 +603,7 @@ mod testes {
         // sem codigo: a mesma descricao e' o mesmo produto
         let sem_codigo = Produto {
             descricao: "Sacola".into(),
-            ncm: "39232100".into(),
+            ncm: "39232190".into(),
             ..Produto::default()
         };
         assert_eq!(c.guardar(sem_codigo.clone()), Guardado::Novo);
@@ -688,7 +688,7 @@ mod testes {
         let novo = ItemNfe {
             codigo: "N1".into(),
             descricao: "Moedor".into(),
-            ncm: "8210.00.00".into(),
+            ncm: "8210.00.90".into(),
             valor: "50,00".into(),
             ..ItemNfe::default()
         };
@@ -704,7 +704,7 @@ mod testes {
         let novos = c.novos_da_nota(&[novo, desmarcado, sem_ncm, igual]);
         assert_eq!(novos.len(), 1);
         assert_eq!(novos[0].codigo, "N1");
-        assert_eq!(novos[0].ncm, "82100000", "o NCM guarda só os dígitos");
+        assert_eq!(novos[0].ncm, "82100090", "o NCM guarda só os dígitos");
         // o do cadastro que a pessoa editou na nota (outro preco) entra para atualizar
         let mut editado = cafe().para_item();
         editado.valor = "19,90".into();

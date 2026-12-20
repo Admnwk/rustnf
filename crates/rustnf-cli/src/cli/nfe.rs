@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use super::comandos::{escrever_json, escrever_stdout};
 use super::{
     configuracao, resolver, AcaoNfe, AcaoNotasNfe, ArgConferirNfe, ArgDanfeNfe, ArgExplicarNfe,
-    ArgPedidoNfe, SituacaoNfe,
+    ArgNcmNfe, ArgPedidoNfe, SituacaoNfe,
 };
 use crate::entrada;
 use crate::erro::Erro;
@@ -96,6 +96,7 @@ fn localmente(acao: AcaoNfe, config: Option<&Path>) -> Result<(), Erro> {
         AcaoNfe::Montar(a) => montar(&a, config),
         AcaoNfe::Conferir(a) => conferir(&a, config),
         AcaoNfe::Explicar(a) => explicar(&a),
+        AcaoNfe::Ncm(a) => ncm(&a),
         AcaoNfe::Danfe(a) => danfe(&a, config),
         AcaoNfe::Notas { acao } => notas(acao, config),
         AcaoNfe::Pendentes(a) => listar_pendentes(a.json, config),
@@ -409,6 +410,78 @@ fn explicar(a: &ArgExplicarNfe) -> Result<(), Erro> {
     s.push_str(&format!("passo: {}\n", o.passo.nome()));
     if !o.regra.is_empty() {
         s.push_str(&format!("fonte: {}\n", o.regra));
+    }
+    escrever_stdout(s.as_bytes())
+}
+
+/// Hoje no horario de Brasilia (UTC-3, sem horario de verao desde 2019).
+fn hoje_em_brasilia() -> chrono::NaiveDate {
+    let agora = chrono::Utc::now();
+    chrono::FixedOffset::west_opt(3 * 3600).map_or_else(
+        || agora.date_naive(),
+        |o| agora.with_timezone(&o).date_naive(),
+    )
+}
+
+fn ncm(a: &ArgNcmNfe) -> Result<(), Erro> {
+    use rustnf::ncm;
+    let texto = a.texto.join(" ");
+    let data = a.data.unwrap_or_else(hoje_em_brasilia);
+    let t = ncm::tabela();
+    let tabela = json!({
+        "vigente_em": t.vigente_em().map(|d| d.to_string()),
+        "ato": t.ato(),
+    });
+    let so_codigo = texto
+        .chars()
+        .all(|c| c.is_ascii_digit() || c == '.' || c.is_whitespace());
+    let digitos = texto.chars().filter(char::is_ascii_digit).count();
+    if so_codigo && (digitos == 8 || digitos == 2) {
+        let r = t.validar(&texto, data);
+        if a.json {
+            return escrever_json(&json!({
+                "ncm": r.ncm,
+                "situacao": r.situacao.codigo(),
+                "aceito": r.ok(),
+                "frase": r.situacao.frase(),
+                "descricao": r.descricao,
+                "data": data.to_string(),
+                "tabela": tabela,
+            }));
+        }
+        let mut s = format!("{}: {}\n", ncm::formatar(&r.ncm), r.situacao.frase());
+        for n in t.arvore(&r.ncm) {
+            s.push_str(&format!("  {} {}\n", n.formatado(), n.descricao));
+        }
+        return escrever_stdout(s.as_bytes());
+    }
+    let achados = t.buscar(&texto, a.limite, data);
+    if a.json {
+        return escrever_json(&json!({
+            "busca": texto,
+            "data": data.to_string(),
+            "tabela": tabela,
+            "ncm": achados.iter().map(|n| json!({
+                "ncm": n.codigo,
+                "formatado": n.formatado(),
+                "descricao": t.descricao_completa(&n.codigo, ncm::SEPARADOR),
+            })).collect::<Vec<_>>(),
+        }));
+    }
+    let quando = t.vigente_em().map_or_else(String::new, |d| {
+        format!(" (tabela de {})", d.format("%d/%m/%Y"))
+    });
+    let mut s = if achados.is_empty() {
+        format!("nenhum NCM com {texto:?}{quando}: tente menos palavras ou outra palavra da descricao\n")
+    } else {
+        format!("{}{quando}:\n", quantas(achados.len(), "NCM", "NCM"))
+    };
+    for n in &achados {
+        s.push_str(&format!(
+            "{}  {}\n",
+            n.formatado(),
+            t.descricao_completa(&n.codigo, ncm::SEPARADOR)
+        ));
     }
     escrever_stdout(s.as_bytes())
 }

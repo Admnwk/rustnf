@@ -314,6 +314,52 @@ fn explicar_diz_o_que_houve_e_o_que_fazer() {
     let s = rodar(&p, &["nfe", "explicar", "abc"], None);
     assert_eq!(s.codigo, 2, "{}", s.err);
 }
+
+#[test]
+fn ncm_acha_pela_descricao_e_confere_o_codigo() {
+    let p = Pasta::nova();
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "camiseta", "algodão", "--data", "2026-12-20"],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.out.contains("(tabela de 20/12/2026):\n"), "{}", s.out);
+    assert!(s.out.contains("\n6109.10.00  "), "{}", s.out);
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "2203.00.00", "--data", "2026-12-20"],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.out.starts_with("2203.00.00: NCM valido.\n"), "{}", s.out);
+    assert!(
+        s.out.contains(
+            "\n  22 Bebidas, líquidos alcoólicos e vinagres.\n  2203.00.00 Cervejas de malte.\n"
+        ),
+        "{}",
+        s.out
+    );
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "12345678", "--json", "--data", "2026-12-20"],
+        None,
+    );
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(
+        (
+            v["situacao"].as_str(),
+            v["aceito"].as_bool(),
+            v["tabela"]["vigente_em"].as_str()
+        ),
+        (Some("inexistente"), Some(false), Some("2026-12-20"))
+    );
+    let s = rodar(&p, &["nfe", "ncm", "xyzwq", "--json"], None);
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(v["ncm"].as_array().map(Vec::len), Some(0));
+    let s = rodar(&p, &["nfe", "ncm", "cerveja", "--data", "31-12-2026"], None);
+    assert_eq!(s.codigo, 2, "{}", s.err);
+}
 #[test]
 fn sem_a_uf_do_emitente_o_erro_diz_onde_informar() {
     let p = Pasta::nova();
