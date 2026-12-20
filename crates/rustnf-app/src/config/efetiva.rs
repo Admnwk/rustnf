@@ -165,7 +165,12 @@ impl Efetiva {
             &mut config.nfe.tempo_limite_s,
         )?;
         if let Some(v) = le(VARIAVEL_INICIO_COBRANCA)? {
-            config.reforma.inicio_cobranca = v;
+            // so' espacos e' como ausente: vale o arquivo, e nao o padrao da biblioteca calado
+            if v.trim().is_empty() {
+                variaveis.pop();
+            } else {
+                config.reforma.inicio_cobranca = v;
+            }
         }
         config.validar()?;
         Ok(Self {
@@ -187,11 +192,15 @@ impl Efetiva {
         env: LerAmbiente<'_>,
     ) -> Result<Option<chrono::NaiveDate>, ErroConfig> {
         let mut reforma = config.reforma.clone();
-        if let Some(v) = env(VARIAVEL_INICIO_COBRANCA).filter(|v| !v.is_empty()) {
-            reforma.inicio_cobranca = v.into_string().map_err(|_| ErroConfig::Variavel {
+        if let Some(v) = env(VARIAVEL_INICIO_COBRANCA) {
+            let v = v.into_string().map_err(|_| ErroConfig::Variavel {
                 nome: VARIAVEL_INICIO_COBRANCA.into(),
                 motivo: "texto invalido".into(),
             })?;
+            // vazia ou so' espacos e' como ausente, como em `Efetiva::de`
+            if !v.trim().is_empty() {
+                reforma.inicio_cobranca = v;
+            }
         }
         super::validar::inicio_cobranca(&reforma)
     }
@@ -361,5 +370,19 @@ mod testes {
             matches!(erro, ErroConfig::Invalido { ref secao, .. } if secao == "reforma"),
             "{erro:?}"
         );
+    }
+
+    /// Revisao cega 070e190: a variavel so' com espacos e' como ausente (vale o arquivo), e nao o padrao calado.
+    #[test]
+    fn a_variavel_do_inicio_so_com_espacos_e_como_ausente() {
+        let c = Config::de_texto("[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+        let brancos = env(&[("RUSTNF_INICIO_COBRANCA", "  ")]);
+        assert_eq!(
+            Efetiva::inicio_cobranca_com(&c, &brancos).unwrap(),
+            "2027-03-01".parse().ok()
+        );
+        let e = Efetiva::de(c, None, &brancos).unwrap();
+        assert_eq!(e.config.reforma.inicio_cobranca, "2027-03-01");
+        assert!(!e.por_variavel("RUSTNF_INICIO_COBRANCA"));
     }
 }

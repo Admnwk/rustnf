@@ -519,8 +519,13 @@ impl Servicos {
             _ => ErroTela::Gravacao,
         })?;
         *lido = Some(std::fs::read(&destino).ok());
-        // o inicio da cobranca gravado vale ja'
-        self.aplicar_calendario(inicio)
+        // o inicio da cobranca gravado vale ja'; se nao der, a tela diz que o arquivo FOI gravado
+        self.aplicar_calendario(inicio).map_err(|e| {
+            ErroTela::Configuracao(format!(
+                "A configuração foi gravada, mas o início da cobrança não pôde valer agora ({}). Feche e abra o programa.",
+                e.texto()
+            ))
+        })
     }
 
     /// O inicio da cobranca que vale para `c`: a variavel `RUSTNF_INICIO_COBRANCA` por cima do arquivo.

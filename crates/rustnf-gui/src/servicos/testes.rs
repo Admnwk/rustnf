@@ -727,3 +727,28 @@ fn salvar_com_o_inicio_que_nao_serve_nao_grava() {
     assert_eq!(*inicios.lock().unwrap(), vec![None]);
     assert!(inicios2.lock().unwrap().is_empty());
 }
+
+/// Revisao cega 070e190: se o inicio nao puder valer depois de gravar, a tela diz que o arquivo FOI gravado.
+#[test]
+fn falha_ao_aplicar_o_inicio_depois_de_gravar_diz_que_gravou() {
+    let pasta = PastaTemporaria::nova("carga-reforma-falha-apos");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    let (s, _) = servicos_de_teste(&arquivo, Arc::new(ConexaoReal));
+    let s = s.com_calendario(Arc::new(|_| {
+        Err(rustnf::reforma::ErroReforma::novo(
+            "trava ocupada",
+            "inicio_cobranca",
+        ))
+    }));
+    let mut c = Config::default();
+    c.reforma.inicio_cobranca = "2027-03-01".into();
+    let erro = s.salvar(&c).unwrap_err();
+    assert!(
+        matches!(erro, ErroTela::Configuracao(ref t) if t.contains("foi gravada")),
+        "{erro:?}"
+    );
+    assert_eq!(
+        Config::ler(&arquivo).unwrap().reforma.inicio_cobranca,
+        "2027-03-01"
+    );
+}
