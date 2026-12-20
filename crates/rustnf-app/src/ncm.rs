@@ -19,6 +19,8 @@ use chrono::NaiveDate;
 use rustnf::ncm::{self, Tabela};
 
 use crate::atomico;
+use crate::notas::trava::Trava;
+use crate::notas::ErroNotas;
 
 /// O download oficial da tabela da NCM (JSON).
 pub const URL_NCM: &str =
@@ -190,9 +192,6 @@ pub fn conferir(bytes: &[u8], atual: Option<NaiveDate>) -> Result<Option<Tabela>
     Ok(t.mais_nova_que(atual).then_some(t))
 }
 
-/// Uma instalacao por vez no processo: conferir, gravar e por em uso andam juntos.
-static INSTALANDO: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 /// Instala o download `bytes` na `pasta` de notas: confere, e so' a tabela mais nova que a em uso e' gravada (atomica)
 /// e posta em uso.
 ///
@@ -203,14 +202,21 @@ pub fn instalar(pasta: &str, bytes: &[u8]) -> Result<Atualizacao, ErroAtualizaca
     if pasta.trim().is_empty() {
         return Err(ErroAtualizacao::SemPasta);
     }
-    let _vez = INSTALANDO
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    // uma instalacao por vez na pasta, tambem entre processos (a janela e a linha de comando): conferir o disco, gravar
+    // e por em uso andam juntos sob a trava da pasta de notas
+    let raiz = Path::new(pasta.trim());
+    std::fs::create_dir_all(raiz).map_err(|e| ErroAtualizacao::Gravar(e.kind().to_string()))?;
+    let _trava = Trava::obter(raiz).map_err(|e| {
+        ErroAtualizacao::Gravar(match e {
+            ErroNotas::Bloqueada => "a pasta está em uso por outro programa; tente de novo".into(),
+            _ => "a trava da pasta não abre".into(),
+        })
+    })?;
     let de = ncm::tabela().vigente_em();
     let Some(t) = conferir(bytes, de)? else {
         return Ok(Atualizacao::JaEmDia { vigente: de });
     };
-    let arquivo = caminho(Path::new(pasta.trim()));
+    let arquivo = caminho(raiz);
     // outro processo (a janela e a linha de comando na mesma pasta) pode ter gravado uma igual ou mais nova depois que
     // este carregou a dele: ela fica e passa a valer aqui tambem. A gravada estragada e' trocada pela nova
     match std::fs::read(&arquivo) {
@@ -477,6 +483,18 @@ mod testes {
         );
         assert!(std::ptr::eq(ncm::tabela(), ncm::embutida()));
         std::fs::remove_dir_all(caminho(&pasta)).unwrap();
+        // a pasta travada por outro (outro processo, na vida real) espera a vez e, sem ela, nao grava nada
+        let trava = Trava::obter(&pasta).unwrap();
+        let r = instalar(&p, &tabela_json("Vigente em 01/01/2999"));
+        drop(trava);
+        assert_eq!(
+            r,
+            Err(ErroAtualizacao::Gravar(
+                "a pasta está em uso por outro programa; tente de novo".into()
+            ))
+        );
+        assert!(!caminho(&pasta).exists());
+        assert!(std::ptr::eq(ncm::tabela(), ncm::embutida()));
         // a gravada mais velha que a embutida nao entra
         atomico::gravar(&caminho(&pasta), &tabela_json("Vigente em 01/01/2020")).unwrap();
         assert_eq!(carregar_da_pasta(&p), Ok(false));
