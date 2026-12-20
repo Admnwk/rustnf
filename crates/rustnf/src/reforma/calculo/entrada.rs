@@ -352,6 +352,17 @@ impl EntradaItem {
         super::super::conferir_numeros_json(v, "ibscbs")
             .map_err(|m| ErroReforma::novo(m, "numero JSON"))?;
         let b = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
+        // a marca do CRT 2 troca a aliquota da CBS: so' true/false (ausente = false)
+        let crt2_sem_regime = match v.get("crt2_sem_regime") {
+            None | Some(Value::Null) => false,
+            Some(Value::Bool(x)) => *x,
+            Some(x) => {
+                return Err(ErroReforma::novo(
+                    format!("crt2_sem_regime: esperado true ou false, veio {x}"),
+                    "crt2_sem_regime",
+                ))
+            }
+        };
         Ok(EntradaItem {
             cst: os(v, "cst").unwrap_or_default(),
             cclass_trib: os(v, "cclass_trib").unwrap_or_default(),
@@ -443,7 +454,7 @@ impl EntradaItem {
             ano_ref_cabecalho: ano_json(v, "ano_ref_cabecalho"),
             ano_ref_item: ano_json(v, "ano_ref_item"),
             isuf_emit: b("isuf_emit"),
-            crt2_sem_regime: b("crt2_sem_regime"),
+            crt2_sem_regime,
             bem_movel_usado: b("bem_movel_usado"),
             red_bc: match v.get("red_bc") {
                 None | Some(Value::Null) => None,

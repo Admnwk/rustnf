@@ -62,6 +62,19 @@ fn a_cbs_da_lei_nao_se_aplica_ao_crt2_sem_regime_desde_a_v1_60() {
 }
 
 #[test]
+fn a_marca_do_crt2_so_aceita_booleano() {
+    for x in [json!(1), json!("true"), json!(0), json!("false")] {
+        let mut v = item("2026-12-16", "0.9", "0.1", None);
+        v["crt2_sem_regime"] = x.clone();
+        let e = EntradaItem::de_json(&v).unwrap_err();
+        assert_eq!(e.regra, "crt2_sem_regime", "{x}: {e}");
+    }
+    let mut v = item("2026-12-16", "0.9", "0.1", None);
+    v["crt2_sem_regime"] = Value::Null;
+    assert_eq!(regra(&v), None);
+}
+
+#[test]
 fn o_ibs_do_crt2_sem_regime_segue_a_lei() {
     assert_eq!(
         regra(&item("2026-12-16", "0", "0", Some(true))).as_deref(),
@@ -98,18 +111,18 @@ fn a_montagem_leva_a_excecao_do_emitente_ao_item() {
     monta(&nota_crt2("0", true)).unwrap();
     monta(&nota_crt2("0", false)).unwrap_or_else(|e| panic!("{e} [{}]", e.campo));
     // o item so' repete o emitente: contradizer ou mandar outro tipo e' recusado
-    for (crt, marca) in [
-        (2, json!(false)),
-        (2, json!("true")),
-        (2, json!(1)),
-        (3, json!(true)),
+    for (crt, marca, motivo) in [
+        (2, json!(false), "emitente diz"),
+        (3, json!(true), "emitente diz"),
+        (2, json!("true"), "esperado true ou false"),
+        (2, json!(1), "esperado true ou false"),
     ] {
         let mut n = nota_crt2("0", false);
         n["emit"]["crt"] = json!(crt);
         n["itens"][0]["ibscbs"]["crt2_sem_regime"] = marca.clone();
         let e = monta(&n).unwrap_err().to_string();
         assert!(
-            e.contains("crt2_sem_regime") && e.contains("emitente diz"),
+            e.contains("crt2_sem_regime") && e.contains(motivo),
             "{crt} {marca}: {e}"
         );
     }
