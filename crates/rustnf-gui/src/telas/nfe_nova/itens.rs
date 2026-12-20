@@ -22,6 +22,7 @@ use gpui_kit::{
 use super::NovaNfe;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::mascara::centavos_para_dinheiro;
+use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_difal::{exige_o_grupo, uf_do_cliente};
 use crate::modelo::nfe_fiscal::{
@@ -418,17 +419,71 @@ impl NovaNfe {
             .child(
                 v_form()
                     .columns(4)
-                    .child(campo("O que é", true, None, None, self.texto_do_item(i, CampoItem::Descricao)).col_span(3))
-                    .child(campo("Código", false, None, None, self.texto_do_item(i, CampoItem::Codigo)).col_span(1))
-                    .child(campo("Quantidade", true, None, None, self.texto_do_item(i, CampoItem::Quantidade)).col_span(1))
-                    .child(campo("Unidade", true, None, None, self.texto_do_item(i, CampoItem::Unidade)).col_span(1))
-                    .child(campo("Valor de cada (R$)", true, None, None, self.texto_do_item(i, CampoItem::Valor)).col_span(1))
-                    .child(campo("Desconto (R$)", false, None, None, self.texto_do_item(i, CampoItem::Desconto)).col_span(1))
+                    .child(
+                        campo(
+                            "O que é",
+                            true,
+                            None,
+                            None,
+                            self.texto_do_item(i, CampoItem::Descricao),
+                        )
+                        .col_span(3),
+                    )
+                    .child(
+                        campo(
+                            "Código",
+                            false,
+                            None,
+                            None,
+                            self.texto_do_item(i, CampoItem::Codigo),
+                        )
+                        .col_span(1),
+                    )
+                    .child(
+                        campo(
+                            "Quantidade",
+                            true,
+                            None,
+                            None,
+                            self.texto_do_item(i, CampoItem::Quantidade),
+                        )
+                        .col_span(1),
+                    )
+                    .child(
+                        campo(
+                            "Unidade",
+                            true,
+                            None,
+                            None,
+                            self.texto_do_item(i, CampoItem::Unidade),
+                        )
+                        .col_span(1),
+                    )
+                    .child(
+                        campo(
+                            "Valor de cada (R$)",
+                            true,
+                            None,
+                            None,
+                            self.texto_do_item(i, CampoItem::Valor),
+                        )
+                        .col_span(1),
+                    )
+                    .child(
+                        campo(
+                            "Desconto (R$)",
+                            false,
+                            None,
+                            None,
+                            self.texto_do_item(i, CampoItem::Desconto),
+                        )
+                        .col_span(1),
+                    )
                     .child(
                         campo(
                             "NCM",
                             true,
-                            Some("8 dígitos. O programa não tem a tabela do NCM: procure na TIPI da Receita.".into()),
+                            Some(ajuda_do_ncm(&item.ncm, self.ctx.hoje).into()),
                             None,
                             self.texto_do_item(i, CampoItem::Ncm),
                         )
@@ -436,20 +491,28 @@ impl NovaNfe {
                     ),
             )
             .child(
+                h_flex().child(
+                    Button::new(SharedString::from(format!("nfe-buscar-ncm-{i}")))
+                        .label("Buscar NCM")
+                        .icon(IconName::Search)
+                        .outline()
+                        .small()
+                        .disabled(travado)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.abrir_busca_ncm(i, window, cx)
+                        })),
+                ),
+            )
+            .child(
                 v_flex()
                     .gap_1p5()
                     .child(div().text_sm().font_semibold().child("Esta mercadoria..."))
                     .child(origem),
             )
-            .child(
-                h_flex()
-                    .gap_4()
-                    .text_sm()
-                    .child(div().child(format!(
-                        "Total do produto: R$ {}",
-                        liquido.map_or_else(|| "-".to_string(), centavos_para_dinheiro)
-                    ))),
-            )
+            .child(h_flex().gap_4().text_sm().child(div().child(format!(
+                "Total do produto: R$ {}",
+                liquido.map_or_else(|| "-".to_string(), centavos_para_dinheiro)
+            ))))
             .child(div().text_xs().text_color(tema_muted).child(format!(
                 "O programa escolheu: {}",
                 self.resumo_fiscal(&item)
@@ -479,8 +542,16 @@ impl NovaNfe {
             )
             .child(
                 Button::new(SharedString::from(format!("nfe-detalhes-{i}")))
-                    .label(if detalhes { "Esconder os detalhes fiscais" } else { "Detalhes fiscais" })
-                    .icon(if detalhes { IconName::ChevronUp } else { IconName::ChevronDown })
+                    .label(if detalhes {
+                        "Esconder os detalhes fiscais"
+                    } else {
+                        "Detalhes fiscais"
+                    })
+                    .icon(if detalhes {
+                        IconName::ChevronUp
+                    } else {
+                        IconName::ChevronDown
+                    })
                     .ghost()
                     .small()
                     .on_click(cx.listener(move |this, _, _, cx| this.alternar_detalhes(i, cx))),

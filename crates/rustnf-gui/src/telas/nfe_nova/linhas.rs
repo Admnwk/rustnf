@@ -144,6 +144,51 @@ impl NovaNfe {
         self.mudou(cx);
     }
 
+    /// Abre o dialogo "Buscar NCM" para o produto da posicao `i`, ja buscando pela descricao dele.
+    pub(super) fn abrir_busca_ncm(
+        &mut self,
+        i: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.travado() {
+            return;
+        }
+        let (Some(linha), Some(item)) = (self.linhas.get(i), self.dados.itens.get(i)) else {
+            return;
+        };
+        self.ncm_da_linha = Some(linha.id);
+        let (termo, hoje) = (item.descricao.clone(), self.ctx.hoje);
+        self.buscar_ncm
+            .update(cx, |b, cx| b.abrir(&termo, hoje, window, cx));
+    }
+
+    /// A pessoa clicou num NCM do dialogo: vai para o produto que o abriu (se ainda esta na nota).
+    pub(super) fn escolheu_ncm(
+        &mut self,
+        codigo: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(id) = self.ncm_da_linha.take() else {
+            return;
+        };
+        if self.travado() {
+            return;
+        }
+        let Some(i) = self.linhas.iter().position(|l| l.id == id) else {
+            return;
+        };
+        let Some(item) = self.dados.itens.get_mut(i) else {
+            return;
+        };
+        let normal = CampoItem::Ncm.definir(item, codigo);
+        if let Some(e) = self.linhas[i].entradas.get(&CampoItem::Ncm).cloned() {
+            e.update(cx, |e, cx| e.set_value(normal, window, cx));
+        }
+        self.mudou(cx);
+    }
+
     /// Abre ou fecha os detalhes fiscais do produto.
     pub(super) fn alternar_detalhes(&mut self, i: usize, cx: &mut Context<Self>) {
         if let Some(l) = self.linhas.get_mut(i) {
