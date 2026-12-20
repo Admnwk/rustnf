@@ -739,6 +739,26 @@ async fn ncm_e_explicar_respondem_sem_token_e_sem_rede() {
             ),
             (Some("22030000"), Some("ok"), Some(true))
         );
+        // a cerveja a LC 214 nao cita; o cafe, no Anexo I, item 8, com a 200003 sugerida
+        assert_eq!(v["lc214"], json!([]));
+        let (_, _, corpo) = enviar(
+            &app,
+            get("/nfe/ncm?texto=0901.21.00&data=2026-12-20", false),
+        )
+        .await;
+        let v = json_do_corpo(&corpo);
+        assert_eq!(
+            (
+                v["lc214"][0]["anexo"].as_str(),
+                v["lc214"][0]["item"].as_str(),
+                v["lc214"][0]["cclass_trib"][0]["codigo"].as_str()
+            ),
+            (Some("I"), Some("8"), Some("200003")),
+            "{v}"
+        );
+        assert!(v["lc214"][0]["texto"]
+            .as_str()
+            .is_some_and(|t| t.starts_with("Café da posição 09.01")));
 
         // 2 algarismos: o capitulo (genero), conferido como codigo, nao a busca pelo comeco
         let (_, _, corpo) = enviar(&app, get("/nfe/ncm?texto=22&data=2026-12-20", false)).await;

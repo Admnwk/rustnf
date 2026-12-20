@@ -377,6 +377,36 @@ fn ncm_acha_pela_descricao_e_confere_o_codigo() {
     let v: Value = serde_json::from_str(&s.out).unwrap();
     assert_eq!(v["cortada"].as_bool(), Some(true));
     assert!(v["total"].as_u64().unwrap() > 2);
+    // o que a LC 214 diz do codigo: o item da lei e a classificacao sugerida
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "0901.21.00", "--data", "2026-12-20"],
+        None,
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.out.contains("\nLC 214 (sugestao: leia a condicao do item e escolha):\n  Anexo I, item 8: Café da posição 09.01"), "{}", s.out);
+    assert!(
+        s.out
+            .contains("\n    cClassTrib 200003 Vendas de produtos destinados"),
+        "{}",
+        s.out
+    );
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "2203.00.00", "--data", "2026-12-20"],
+        None,
+    );
+    assert!(!s.out.contains("LC 214"), "{}", s.out);
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "0901.21.00", "--json", "--data", "2026-12-20"],
+        None,
+    );
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(
+        v["lc214"][0]["cclass_trib"][0]["codigo"].as_str(),
+        Some("200003")
+    );
     let s = rodar(&p, &["nfe", "ncm", "xyzwq", "--json"], None);
     let v: Value = serde_json::from_str(&s.out).unwrap();
     assert_eq!(v["ncm"].as_array().map(Vec::len), Some(0));

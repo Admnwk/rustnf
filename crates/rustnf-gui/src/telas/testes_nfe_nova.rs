@@ -920,6 +920,56 @@ fn o_buscar_classificacao_do_produto_sem_ie_so_preenche_o_que_a_pessoa_clica(
     assert!(c.transporte.chamadas().is_empty());
 }
 
+/// O dialogo da classificacao mostra o que a LC 214 diz do NCM do produto: o item da lei e as classificacoes do
+/// anexo, clicaveis; sem citacao, diz que a lei nao o cita.
+#[gpui_kit::test]
+fn a_classificacao_sugerida_pelo_ncm_vem_com_o_item_da_lei_e_a_pessoa_clica(
+    cx: &mut TestAppContext,
+) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.ie.clear(),
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    clicar(cx, &c, "nfe-detalhes-0");
+    let class =
+        |cx: &mut TestAppContext| cx.update(|cx| c.nova.read(cx).dados.itens[0].class_trib.clone());
+    // cafe (0901.21.00): Anexo I, item 8, so' a 200003; nada escolhido sozinho
+    clicar(cx, &c, "nfe-buscar-ctrib-0");
+    let buscar = cx.update(|cx| c.nova.read(cx).buscar_class_trib.clone());
+    assert_eq!(
+        cx.update(|cx| buscar.read(cx).sugeridos()),
+        [("Anexo I, item 8".to_string(), vec!["200003".to_string()])]
+    );
+    assert!(existe(cx, &c, "buscar-ctrib-sugestoes"));
+    assert!(!existe(cx, &c, "buscar-ctrib-sem-sugestao"));
+    assert_eq!(class(cx), "");
+    clicar(cx, &c, "buscar-ctrib-sugestao-0-0");
+    assert_eq!(class(cx), "200003");
+    assert!(!existe(cx, &c, "buscar-ctrib-busca"), "o dialogo fecha");
+    // com o NCM da cerveja a lei nao cita o produto: o dialogo diz
+    let id = cx.update(|cx| c.nova.read(cx).linhas[0].id);
+    digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "22030000");
+    clicar(cx, &c, "nfe-buscar-ctrib-0");
+    assert!(cx.update(|cx| buscar.read(cx).sugeridos()).is_empty());
+    assert!(existe(cx, &c, "buscar-ctrib-sem-sugestao"));
+    assert!(!existe(cx, &c, "buscar-ctrib-sugestoes"));
+    // o Buscar NCM nao mostra a sugestao da classificacao
+    clicar(cx, &c, "buscar-ctrib-cancelar");
+    clicar(cx, &c, "nfe-buscar-ncm-0");
+    assert!(!existe(cx, &c, "buscar-ncm-sugestoes"));
+    assert!(!existe(cx, &c, "buscar-ncm-sem-sugestao"));
+    assert!(c.transporte.chamadas().is_empty());
+}
+
 // ---------------------------------------------------------------- Atualizar a tabela da NCM
 
 /// A tabela da NCM falsa: anota as pastas e responde, em ordem, as `respostas` (sem mexer no processo nem ir a rede).

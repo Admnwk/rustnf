@@ -145,8 +145,34 @@ pub fn ncm_e_codigo(texto: &str) -> bool {
     so_codigo && (digitos == 8 || digitos == 2)
 }
 
+/// O que a LC 214 diz do NCM de 8 digitos `ncm` na NF-e em `data`: cada item dos anexos que o cita (`anexo`, `item`,
+/// `titulo` do anexo, `texto` do item como esta na lei) com as `cClassTrib` do anexo validas (`codigo`, `nome`). E'
+/// SUGESTAO: o texto traz condicoes que o codigo nao decide, e a pessoa escolhe.
+#[must_use]
+pub fn lc214_json(ncm: &str, data: NaiveDate) -> Value {
+    let dia = data.to_string();
+    Value::Array(
+        rustnf::reforma::anexos::sugestoes(ncm, "nfe", Some(&dia))
+            .into_iter()
+            .map(|s| {
+                json!({
+                    "anexo": s.anexo.romano,
+                    "item": s.item.item,
+                    "titulo": s.anexo.titulo,
+                    "texto": s.item.texto,
+                    "cclass_trib": s.classificacoes.iter().map(|c| json!({
+                        "codigo": c.codigo,
+                        "nome": c.nome,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    )
+}
+
 /// O NCM em JSON, o mesmo na linha de comando (`--json`), na API HTTP e no MCP. Codigo ([`ncm_e_codigo`]): `ncm`,
-/// `situacao`, `aceito`, `frase`, `descricao`, `data` e `tabela`. Busca: `busca`, `data`, `tabela`, `total`, `cortada` e
+/// `situacao`, `aceito`, `frase`, `descricao`, `data`, `tabela` e `lc214` ([`lc214_json`], a classificacao sugerida pelos
+/// anexos da LC 214; vazio quando a lei nao cita o NCM). Busca: `busca`, `data`, `tabela`, `total`, `cortada` e
 /// `ncm` (cada um com `ncm`, `formatado` e `descricao` com a arvore). Nunca escolhe: mostra todos ate' o `limite`.
 #[must_use]
 pub fn ncm_json(texto: &str, data: NaiveDate, limite: usize) -> Value {
@@ -165,6 +191,7 @@ pub fn ncm_json(texto: &str, data: NaiveDate, limite: usize) -> Value {
             "descricao": r.descricao,
             "data": data.to_string(),
             "tabela": tabela,
+            "lc214": lc214_json(&r.ncm, data),
         });
     }
     let busca = t.buscar(texto, limite, data);
