@@ -1842,6 +1842,8 @@ o que a pessoa digita vale no lugar da tabela e **nunca é sobrescrito** (mudar 
 
 **NCM sem sair do programa**: no cartão do produto da Nova NF-e e na tela **Produtos**, "Buscar NCM" abre a busca na tabela oficial embutida (a mesma de `rustnf nfe ncm`), já com a descrição do produto: por palavras, sem acento, ou pelos primeiros dígitos, só os NCM vigentes hoje, cada um com a árvore da descrição (do capítulo ao subitem). A pessoa clica no que combina; a tela nunca escolhe sozinha, nem quando a busca acha um só. Embaixo do campo aparece o que o código digitado é; o código fora da tabela ou fora de vigência é aviso (rejeição 778), não impede a nota: a tabela embutida envelhece e a SEFAZ decide.
 
+**Classificação do IBS/CBS sem sair do programa**: na empresa sem inscrição estadual (contribuinte só do IBS e da CBS), os detalhes fiscais do produto têm o campo `cClassTrib` (vazio vale 000001, tributação integral) e o botão "Buscar classificação": a busca na tabela oficial de classificação tributária embutida, por palavras (sem acento: "cesta básica", "medicamentos") ou pelos primeiros dígitos, só com as classificações que valem na NF-e hoje. A pessoa clica na que combina; a tela nunca escolhe sozinha. Embaixo do campo aparece o nome oficial do código digitado, ou por que ele não serve (fora da tabela, só de outro documento, fora de vigência).
+
 **Cadastro de produtos**: o mesmo de `rustnf produtos`, da API e do assistente (`cadastros/produtos.json` na pasta de notas,
 veja [Cadastros de clientes, de serviços e de produtos](#cadastros-de-clientes-de-serviços-e-de-produtos)). Os produtos novos de
 uma nota **autorizada** entram nele (a pessoa pode desmarcar "Guardar este produto"), com o NCM, a origem e o detalhe fiscal
