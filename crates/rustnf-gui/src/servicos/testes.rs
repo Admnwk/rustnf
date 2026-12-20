@@ -752,3 +752,24 @@ fn falha_ao_aplicar_o_inicio_depois_de_gravar_diz_que_gravou() {
         "2027-03-01"
     );
 }
+
+/// Revisao cega 7babb06 (2a opiniao): carregar e salvar aplicam o inicio sob a mesma trava (`lido`), e uma carga que
+/// leu o arquivo antes de uma gravacao nao aplica o inicio velho por cima do novo.
+#[test]
+fn carregar_e_salvar_aplicam_o_inicio_sob_a_mesma_trava() {
+    let pasta = PastaTemporaria::nova("carga-reforma-trava");
+    let arquivo = pasta.caminho().join("rustnf.toml");
+    std::fs::write(&arquivo, "[reforma]\ninicio_cobranca = \"2027-03-01\"\n").unwrap();
+    let (s, _) = servicos_de_teste(&arquivo, Arc::new(ConexaoReal));
+    let trava = Arc::clone(&s.lido);
+    let tomada: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let anota = Arc::clone(&tomada);
+    let s = s.com_calendario(Arc::new(move |_| {
+        anota.lock().unwrap().push(trava.try_lock().is_err());
+        Ok(())
+    }));
+    let mut c = s.carregar().unwrap().config;
+    c.reforma.inicio_cobranca = "2027-02-01".into();
+    s.salvar(&c).unwrap();
+    assert_eq!(*tomada.lock().unwrap(), vec![true, true]);
+}

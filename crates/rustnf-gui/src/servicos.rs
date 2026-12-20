@@ -452,6 +452,12 @@ impl Servicos {
     /// [`ErroTela::Configuracao`] se o arquivo existe e nao pode ser lido.
     pub fn carregar(&self) -> Result<Carga, ErroTela> {
         let env = &*self.env;
+        // ler, lembrar e aplicar o inicio da cobranca sob a MESMA trava de `salvar`: uma carga que leu o arquivo antes
+        // de uma gravacao nao aplica o inicio velho por cima do novo
+        let mut lido = self
+            .lido
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let (config, arquivo, novo) = match Config::carregar_com(self.explicito.as_deref(), env) {
             Ok((c, a)) => {
                 let novo = a.is_none();
@@ -468,8 +474,9 @@ impl Servicos {
         let inicio = self
             .inicio_cobranca(&config)
             .map_err(|e| ErroTela::Configuracao(texto_da_configuracao(&e)))?;
-        self.lembrar_o_arquivo();
+        *lido = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
         self.aplicar_calendario(inicio)?;
+        drop(lido);
         let (ambiente, variaveis) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
             Ok(e) => (Ambiente::de_config(&e.config.sefin.ambiente), e.variaveis),
             Err(_) => (Ambiente::de_config(&config.sefin.ambiente), Vec::new()),
@@ -541,15 +548,6 @@ impl Servicos {
                 e.mensagem
             ))
         })
-    }
-
-    /// Guarda o arquivo de configuracao como esta agora (ver `lido`).
-    fn lembrar_o_arquivo(&self) {
-        let agora = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
-        *self
-            .lido
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = agora;
     }
 
     /// A configuracao que vale de verdade: o arquivo com as variaveis `RUSTNF_*` por cima, como a linha de comando a
