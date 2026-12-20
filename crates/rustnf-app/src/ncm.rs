@@ -49,6 +49,8 @@ pub enum ErroAtualizacao {
     Gravar(String),
     /// A tabela gravada na pasta existe, mas nao abre para leitura (o motivo do sistema).
     Ler(String),
+    /// Falha do proprio programa (a tarefa caiu no meio, ou nao ha onde rodar a ida a rede).
+    Interno,
 }
 
 impl ErroAtualizacao {
@@ -63,6 +65,7 @@ impl ErroAtualizacao {
             Self::Formato => "formato",
             Self::Gravar(_) => "gravar",
             Self::Ler(_) => "ler",
+            Self::Interno => "interno",
         }
     }
 
@@ -85,6 +88,7 @@ impl ErroAtualizacao {
                 "O Portal Único respondeu algo que não é a tabela da NCM; {fica}"
             ),
             Self::Gravar(m) => format!("Baixou a tabela, mas não conseguiu gravar na pasta de notas ({m}); {fica}"),
+            Self::Interno => format!("Falha interna do programa ao atualizar a tabela da NCM; {fica}"),
             Self::Ler(m) => format!(
                 "Não conseguiu ler a tabela da NCM gravada na pasta de notas ({ARQUIVO}: {m}); {fica}"
             ),
@@ -312,7 +316,11 @@ pub async fn atualizar(
         return Err(ErroAtualizacao::SemPasta);
     }
     let bytes = baixar(url, tempo_limite).await?;
-    instalar(pasta, &bytes)
+    // a instalacao le e grava arquivo e espera a trava da pasta (ate' uns 5 s): fora das threads do runtime
+    let pasta = pasta.to_string();
+    tokio::task::spawn_blocking(move || instalar(&pasta, &bytes))
+        .await
+        .map_err(|_| ErroAtualizacao::Interno)?
 }
 
 #[cfg(test)]
@@ -495,6 +503,20 @@ mod testes {
         );
         assert!(!caminho(&pasta).exists());
         assert!(std::ptr::eq(ncm::tabela(), ncm::embutida()));
+        // pela rede, a espera da trava nao para o runtime: outra tarefa da mesma thread segue andando
+        let trava = Trava::obter(&pasta).unwrap();
+        let url = servidor(http("200 OK", "", &tabela_json("Vigente em 01/01/2999")));
+        let inicio = std::time::Instant::now();
+        let (r, andou) = rodar(async {
+            tokio::join!(atualizar(&p, &url, Duration::from_secs(5)), async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                inicio.elapsed()
+            })
+        });
+        drop(trava);
+        assert_eq!(r.map_err(|e| e.codigo()), Err("gravar"));
+        assert!(andou < Duration::from_secs(2), "{andou:?}");
+        assert!(std::ptr::eq(ncm::tabela(), ncm::embutida()));
         // a gravada mais velha que a embutida nao entra
         atomico::gravar(&caminho(&pasta), &tabela_json("Vigente em 01/01/2020")).unwrap();
         assert_eq!(carregar_da_pasta(&p), Ok(false));
@@ -512,6 +534,7 @@ mod testes {
             ErroAtualizacao::Formato,
             ErroAtualizacao::Gravar("acesso negado".into()),
             ErroAtualizacao::Ler("acesso negado".into()),
+            ErroAtualizacao::Interno,
         ] {
             assert!(
                 e.frase().ends_with("a tabela de agora continua valendo."),

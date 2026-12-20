@@ -228,10 +228,11 @@ impl BuscarCodigo {
         cx.notify();
         cx.spawn(async move |this, cx| {
             let r = match crate::fora::rede(ncm.atualizar(pasta)) {
+                // a tarefa que caiu e a falta do runtime da rede sao do programa, nao da internet
                 Some(tarefa) => tarefa
                     .await
-                    .unwrap_or(Err(rustnf_app::ncm::ErroAtualizacao::Rede)),
-                None => Err(rustnf_app::ncm::ErroAtualizacao::Rede),
+                    .unwrap_or(Err(rustnf_app::ncm::ErroAtualizacao::Interno)),
+                None => Err(rustnf_app::ncm::ErroAtualizacao::Interno),
             };
             this.update(cx, |this, cx| {
                 this.atualizando = false;

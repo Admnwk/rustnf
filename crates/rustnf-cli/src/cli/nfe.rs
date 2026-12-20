@@ -430,6 +430,7 @@ async fn atualizar_ncm(json: bool, config: Option<&Path>) -> Result<(), Erro> {
     .await
     .map_err(|e| match e {
         ErroAtualizacao::SemPasta => Erro::Uso(e.frase()),
+        ErroAtualizacao::Interno => Erro::Interno,
         ErroAtualizacao::Gravar(_) | ErroAtualizacao::Ler(_) => Erro::Entrada(e.frase()),
         _ => Erro::Rede(e.frase()),
     })?;

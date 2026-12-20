@@ -926,8 +926,9 @@ fn o_buscar_classificacao_do_produto_sem_ie_so_preenche_o_que_a_pessoa_clica(
 struct NcmFalso {
     carregadas: std::sync::Mutex<Vec<String>>,
     pedidas: std::sync::Mutex<Vec<String>>,
+    /// `None` = a tarefa cai (`panic`).
     respostas: std::sync::Mutex<
-        Vec<Result<rustnf_app::ncm::Atualizacao, rustnf_app::ncm::ErroAtualizacao>>,
+        Vec<Option<Result<rustnf_app::ncm::Atualizacao, rustnf_app::ncm::ErroAtualizacao>>>,
     >,
 }
 
@@ -940,7 +941,7 @@ impl TabelaNcm for NcmFalso {
     fn atualizar(&self, pasta: String) -> FuturoNcm {
         self.pedidas.lock().unwrap().push(pasta);
         let r = self.respostas.lock().unwrap().remove(0);
-        Box::pin(async move { r })
+        Box::pin(async move { r.expect("a tarefa da atualizacao cai de proposito") })
     }
 }
 
@@ -957,8 +958,9 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
         carregadas: std::sync::Mutex::default(),
         pedidas: std::sync::Mutex::default(),
         respostas: std::sync::Mutex::new(vec![
-            Err(ErroAtualizacao::Indisponivel),
-            Ok(atualizada.clone()),
+            None,
+            Some(Err(ErroAtualizacao::Indisponivel)),
+            Some(Ok(atualizada.clone())),
         ]),
     });
     let c = cenario_com(
@@ -989,12 +991,18 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
             cx.update(|cx| b.read(cx).aviso_tabela().as_deref() == Some(esperado.as_str()))
         });
     };
+    // a tarefa que cai e' falha do programa, nao "confira a internet"
+    clicar(cx, &c, "buscar-ncm-atualizar");
+    aviso(cx, buscar.clone(), ErroAtualizacao::Interno.frase());
     clicar(cx, &c, "buscar-ncm-atualizar");
     aviso(cx, buscar.clone(), ErroAtualizacao::Indisponivel.frase());
     assert!(existe(cx, &c, "buscar-ncm-aviso-tabela"));
     clicar(cx, &c, "buscar-ncm-atualizar");
     aviso(cx, buscar.clone(), atualizada.frase());
-    assert_eq!(*falso.pedidas.lock().unwrap(), [pasta.clone(), pasta]);
+    assert_eq!(
+        *falso.pedidas.lock().unwrap(),
+        [pasta.clone(), pasta.clone(), pasta]
+    );
     // o dialogo segue aberto e o NCM do produto nao muda
     assert!(existe(cx, &c, "buscar-ncm-busca"));
     assert_eq!(
