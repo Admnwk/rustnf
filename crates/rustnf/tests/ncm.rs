@@ -99,6 +99,7 @@ fn buscar_os_casos() {
     for caso in c["buscar"].as_array().unwrap() {
         let achados: Vec<&str> = t
             .buscar(s(&caso[0]), ncm::LIMITE_BUSCA, data)
+            .ncm
             .iter()
             .map(|n| n.codigo.as_str())
             .collect();
@@ -126,10 +127,57 @@ fn acento_antes_da_data_do_cabecalho_nao_derruba_a_leitura() {
     // A data e' procurada byte a byte; fatiar a string no meio de uma letra acentuada entraria em panico.
     let json = r#"{"Data_Ultima_Atualizacao_NCM": "Vigência é 15/10/2026", "Ato": "Resolução",
         "Nomenclaturas": [{"Codigo": "2203.00.00", "Descricao": "Cervejas de malte.",
-        "Data_Inicio": "Início 01/04/2022", "Data_Fim": "31/12/9999"}]}"#;
+        "Data_Inicio": "01/04/2022", "Data_Fim": "31/12/9999"}]}"#;
     let t = Tabela::de_json(json.as_bytes()).unwrap();
     assert_eq!(t.vigente_em(), Some(d("2026-10-15")));
     assert_eq!(t.obter("22030000").unwrap().inicio, Some(d("2022-04-01")));
+}
+
+fn uma_linha(inicio: &str, fim: &str) -> String {
+    format!(
+        r#"{{"Nomenclaturas": [{{"Codigo": "2203.00.00", "Descricao": "Cervejas de malte.",
+        "Data_Inicio": "{inicio}", "Data_Fim": "{fim}"}}]}}"#
+    )
+}
+
+#[test]
+fn data_de_vigencia_ilegivel_recusa_a_tabela() {
+    // Uma data de fim corrompida nao pode virar vigencia aberta: o NCM vencido passaria por vigente.
+    for (inicio, fim) in [
+        ("01/01/2020", "31/02/2020"),
+        ("01/01/2020", "fim"),
+        ("01/01/2020", "2020-12-31"),
+        ("32/01/2020", "31/12/9999"),
+        ("Início 01/04/2022", "31/12/9999"),
+    ] {
+        let e = Tabela::de_json(uma_linha(inicio, fim).as_bytes()).err();
+        assert_eq!(
+            e.as_ref().map(|e| e.codigo),
+            Some("formato"),
+            "{inicio} {fim}"
+        );
+        assert!(
+            e.unwrap().detalhe.starts_with("22030000: Data_"),
+            "{inicio} {fim}"
+        );
+    }
+    // Vazio e ano 9999 sao "sem limite"; data valida vale.
+    let t = Tabela::de_json(uma_linha("", "31/12/9999").as_bytes()).unwrap();
+    let n = t.obter("22030000").unwrap();
+    assert_eq!((n.inicio, n.fim), (None, None));
+    let t = Tabela::de_json(uma_linha("01/01/2020", "31/12/2020").as_bytes()).unwrap();
+    assert!(!t.obter("22030000").unwrap().vigente(d("2021-01-01")));
+}
+
+#[test]
+fn a_busca_diz_quantos_casaram_alem_do_limite() {
+    let t = ncm::tabela();
+    let b = t.buscar("camiseta", 3, d("2026-12-20"));
+    assert_eq!(b.ncm.len(), 3);
+    assert!(b.total > 3 && b.cortada(), "{}", b.total);
+    let todos = t.buscar("camiseta", b.total, d("2026-12-20"));
+    assert_eq!((todos.ncm.len(), todos.cortada()), (b.total, false));
+    assert_eq!(t.buscar("", 3, d("2026-12-20")).total, 0);
 }
 
 #[test]
@@ -171,6 +219,7 @@ fn o_leigo_acha_a_camiseta_de_algodao_pela_descricao() {
     let t = ncm::tabela();
     let achados: Vec<String> = t
         .buscar("camiseta algodão", ncm::LIMITE_BUSCA, d("2026-12-20"))
+        .ncm
         .iter()
         .map(|n| n.formatado())
         .collect();
@@ -178,6 +227,7 @@ fn o_leigo_acha_a_camiseta_de_algodao_pela_descricao() {
     // Sem acento e em maiusculas acha o mesmo.
     let de_novo: Vec<String> = t
         .buscar("CAMISETA ALGODAO", ncm::LIMITE_BUSCA, d("2026-12-20"))
+        .ncm
         .iter()
         .map(|n| n.formatado())
         .collect();

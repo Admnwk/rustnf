@@ -114,7 +114,8 @@ pub fn limpar_descricao(d: &str) -> String {
         .to_string()
 }
 
-/// `dd/mm/aaaa` (tambem dentro de `Vigente em dd/mm/aaaa`) -> data; ano 9999 = sem fim (`None`).
+/// A data `dd/mm/aaaa` dentro do texto do cabecalho (`Vigente em dd/mm/aaaa`); ano 9999 = sem fim (`None`). So' para
+/// mostrar: a vigencia de cada linha passa por [`data_da_linha`], que nao aceita data invalida.
 fn data_br(s: &str) -> Option<NaiveDate> {
     let b = s.as_bytes();
     (0..b.len().saturating_sub(9)).find_map(|i| {
@@ -289,6 +290,23 @@ impl std::fmt::Display for ErroNcm {
 
 impl std::error::Error for ErroNcm {}
 
+/// O resultado de [`Tabela::buscar`]: os NCM mostrados e quantos casaram ao todo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Busca<'a> {
+    /// Os NCM, em ordem de codigo, no maximo o limite pedido.
+    pub ncm: Vec<&'a Ncm>,
+    /// Quantos NCM casaram, contando os que passaram do limite.
+    pub total: usize,
+}
+
+impl Busca<'_> {
+    /// Casaram mais NCM do que os mostrados.
+    #[must_use]
+    pub fn cortada(&self) -> bool {
+        self.total > self.ncm.len()
+    }
+}
+
 /// A tabela, por codigo.
 pub struct Tabela {
     d: BTreeMap<String, Ncm>,
@@ -305,17 +323,55 @@ fn txt(v: &Value, k: &str) -> String {
     }
 }
 
-fn linha(codigo: &str, descricao: &str, inicio: &str, fim: &str) -> Option<Ncm> {
+/// A vigencia de uma linha: vazio ou ano 9999 = sem limite (`None`); `dd/mm/aaaa` valido = a data; o resto (`31/02/2026`,
+/// texto que nao e' data) recusa a tabela: uma data de fim ilegivel nao pode virar vigencia aberta.
+fn data_da_linha(codigo: &str, campo: &str, s: &str) -> Result<Option<NaiveDate>, ErroNcm> {
+    let t = s.trim();
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let invalida = || {
+        ErroNcm::novo(
+            "formato",
+            format!("{codigo}: {campo} {t:?} nao e' data dd/mm/aaaa"),
+        )
+    };
+    let b = t.as_bytes();
+    let forma = b.len() == 10
+        && b.iter().enumerate().all(|(k, c)| {
+            if k == 2 || k == 5 {
+                *c == b'/'
+            } else {
+                c.is_ascii_digit()
+            }
+        });
+    if !forma {
+        return Err(invalida());
+    }
+    let (d, m, a): (u32, u32, i32) = (
+        t[..2].parse().map_err(|_| invalida())?,
+        t[3..5].parse().map_err(|_| invalida())?,
+        t[6..].parse().map_err(|_| invalida())?,
+    );
+    if a >= 9999 {
+        return Ok(None);
+    }
+    NaiveDate::from_ymd_opt(a, m, d)
+        .map(Some)
+        .ok_or_else(invalida)
+}
+
+fn linha(codigo: &str, descricao: &str, inicio: &str, fim: &str) -> Result<Option<Ncm>, ErroNcm> {
     let c = so_digitos(codigo);
     if nivel(c.len()).is_empty() {
-        return None;
+        return Ok(None);
     }
-    Some(Ncm {
+    Ok(Some(Ncm {
+        inicio: data_da_linha(&c, "Data_Inicio", inicio)?,
+        fim: data_da_linha(&c, "Data_Fim", fim)?,
         codigo: c,
         descricao: limpar_descricao(descricao),
-        inicio: data_br(inicio),
-        fim: data_br(fim),
-    })
+    }))
 }
 
 impl Tabela {
@@ -356,7 +412,7 @@ impl Tabela {
             .ok_or_else(|| ErroNcm::novo("formato", "sem Nomenclaturas"))?;
         let itens = lista
             .iter()
-            .filter_map(|x| {
+            .map(|x| {
                 linha(
                     &txt(x, "Codigo"),
                     &txt(x, "Descricao"),
@@ -364,6 +420,9 @@ impl Tabela {
                     &txt(x, "Data_Fim"),
                 )
             })
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flatten()
             .collect();
         Self::nova(
             itens,
@@ -390,7 +449,7 @@ impl Tabela {
             let [c, d, i, f] = campos[..] else {
                 return Err(ErroNcm::novo("formato", format!("linha {l}")));
             };
-            itens.extend(linha(c, d, i, f));
+            itens.extend(linha(c, d, i, f)?);
         }
         Self::nova(itens, data_br(&txt(&v, "vigente_em")), txt(&v, "ato"))
     }
@@ -489,12 +548,16 @@ impl Tabela {
     }
 
     /// NCM de 8 digitos vigentes em `data` cuja ARVORE contem todas as palavras (sem acento e sem caixa), ou cujo
-    /// codigo comeca pelos digitos digitados (`2203`, `0101.2`). Em ordem de codigo, no maximo `limite` (minimo 1).
+    /// codigo comeca pelos digitos digitados (`2203`, `0101.2`). Em ordem de codigo, no maximo `limite` (minimo 1);
+    /// [`Busca::total`] diz quantos casaram.
     #[must_use]
-    pub fn buscar(&self, texto: &str, limite: usize, data: NaiveDate) -> Vec<&Ncm> {
+    pub fn buscar(&self, texto: &str, limite: usize, data: NaiveDate) -> Busca<'_> {
         let t = normalizar(texto);
         if t.is_empty() {
-            return vec![];
+            return Busca {
+                ncm: vec![],
+                total: 0,
+            };
         }
         let dig = so_digitos(&t);
         let sem_pontuacao: String = t
@@ -522,11 +585,12 @@ impl Tabela {
                 .filter_map(|(_, c)| self.d.get(c))
                 .collect()
         };
-        achados
-            .into_iter()
-            .filter(|n| n.vigente(data))
-            .take(limite.max(1))
-            .collect()
+        let vigentes: Vec<&Ncm> = achados.into_iter().filter(|n| n.vigente(data)).collect();
+        let total = vigentes.len();
+        Busca {
+            ncm: vigentes.into_iter().take(limite.max(1)).collect(),
+            total,
+        }
     }
 }
 

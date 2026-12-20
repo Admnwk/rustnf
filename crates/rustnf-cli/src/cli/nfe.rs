@@ -455,12 +455,15 @@ fn ncm(a: &ArgNcmNfe) -> Result<(), Erro> {
         }
         return escrever_stdout(s.as_bytes());
     }
-    let achados = t.buscar(&texto, a.limite, data);
+    let busca = t.buscar(&texto, a.limite, data);
+    let achados = &busca.ncm;
     if a.json {
         return escrever_json(&json!({
             "busca": texto,
             "data": data.to_string(),
             "tabela": tabela,
+            "total": busca.total,
+            "cortada": busca.cortada(),
             "ncm": achados.iter().map(|n| json!({
                 "ncm": n.codigo,
                 "formatado": n.formatado(),
@@ -473,10 +476,17 @@ fn ncm(a: &ArgNcmNfe) -> Result<(), Erro> {
     });
     let mut s = if achados.is_empty() {
         format!("nenhum NCM com {texto:?}{quando}: tente menos palavras ou outra palavra da descricao\n")
+    } else if busca.cortada() {
+        format!(
+            "mostrando {} de {} NCM{quando}; para ver menos, use mais palavras (ou --limite {}):\n",
+            achados.len(),
+            busca.total,
+            busca.total
+        )
     } else {
         format!("{}{quando}:\n", quantas(achados.len(), "NCM", "NCM"))
     };
-    for n in &achados {
+    for n in achados {
         s.push_str(&format!(
             "{}  {}\n",
             n.formatado(),

@@ -354,6 +354,29 @@ fn ncm_acha_pela_descricao_e_confere_o_codigo() {
         ),
         (Some("inexistente"), Some(false), Some("2026-12-20"))
     );
+    let s = rodar(
+        &p,
+        &[
+            "nfe",
+            "ncm",
+            "camiseta",
+            "--limite",
+            "2",
+            "--data",
+            "2026-12-20",
+        ],
+        None,
+    );
+    assert!(s.out.starts_with("mostrando 2 de "), "{}", s.out);
+    assert_eq!(s.out.lines().count(), 3, "{}", s.out);
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "camiseta", "--limite", "2", "--json"],
+        None,
+    );
+    let v: Value = serde_json::from_str(&s.out).unwrap();
+    assert_eq!(v["cortada"].as_bool(), Some(true));
+    assert!(v["total"].as_u64().unwrap() > 2);
     let s = rodar(&p, &["nfe", "ncm", "xyzwq", "--json"], None);
     let v: Value = serde_json::from_str(&s.out).unwrap();
     assert_eq!(v["ncm"].as_array().map(Vec::len), Some(0));
