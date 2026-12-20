@@ -45,6 +45,8 @@ pub enum ErroAtualizacao {
     Formato,
     /// Baixou e conferiu, mas nao gravou o arquivo (o motivo do sistema).
     Gravar(String),
+    /// A tabela gravada na pasta existe, mas nao abre para leitura (o motivo do sistema).
+    Ler(String),
 }
 
 impl ErroAtualizacao {
@@ -58,6 +60,7 @@ impl ErroAtualizacao {
             Self::Indisponivel => "indisponivel",
             Self::Formato => "formato",
             Self::Gravar(_) => "gravar",
+            Self::Ler(_) => "ler",
         }
     }
 
@@ -80,6 +83,9 @@ impl ErroAtualizacao {
                 "O Portal Único respondeu algo que não é a tabela da NCM; {fica}"
             ),
             Self::Gravar(m) => format!("Baixou a tabela, mas não conseguiu gravar na pasta de notas ({m}); {fica}"),
+            Self::Ler(m) => format!(
+                "Não conseguiu ler a tabela da NCM gravada na pasta de notas ({ARQUIVO}: {m}); {fica}"
+            ),
         }
     }
 }
@@ -151,8 +157,8 @@ pub fn caminho(pasta: &Path) -> PathBuf {
 ///
 /// # Errors
 ///
-/// [`ErroAtualizacao::Formato`] se o arquivo existe e nao e' a tabela; [`ErroAtualizacao::Gravar`] se nao abre (o
-/// motivo do sistema). Em ambos, a de agora continua em uso.
+/// [`ErroAtualizacao::Formato`] se o arquivo existe e nao e' a tabela; [`ErroAtualizacao::Ler`] se nao abre (o motivo
+/// do sistema). Em ambos, a de agora continua em uso.
 pub fn carregar_da_pasta(pasta: &str) -> Result<bool, ErroAtualizacao> {
     if pasta.trim().is_empty() {
         return Ok(false);
@@ -161,7 +167,7 @@ pub fn carregar_da_pasta(pasta: &str) -> Result<bool, ErroAtualizacao> {
     let bytes = match std::fs::read(&arquivo) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(e) => return Err(ErroAtualizacao::Gravar(e.kind().to_string())),
+        Err(e) => return Err(ErroAtualizacao::Ler(e.kind().to_string())),
     };
     let t = Tabela::de_json(&bytes).map_err(|_| ErroAtualizacao::Formato)?;
     Ok(ncm::usar_mais_nova(t))
@@ -171,14 +177,21 @@ pub fn carregar_da_pasta(pasta: &str) -> Result<bool, ErroAtualizacao> {
 ///
 /// # Errors
 ///
-/// [`ErroAtualizacao::Indisponivel`] (a pagina de parada programada) ou [`ErroAtualizacao::Formato`].
+/// [`ErroAtualizacao::Indisponivel`] (a pagina de parada programada) ou [`ErroAtualizacao::Formato`], inclusive a
+/// tabela sem a data ("Vigente em") legivel: sem ela nao ha como saber se e' mais nova, e "em dia" seria engano.
 pub fn conferir(bytes: &[u8], atual: Option<NaiveDate>) -> Result<Option<Tabela>, ErroAtualizacao> {
     let t = Tabela::de_json(bytes).map_err(|e| match e.codigo {
         "indisponivel" => ErroAtualizacao::Indisponivel,
         _ => ErroAtualizacao::Formato,
     })?;
+    if t.vigente_em().is_none() {
+        return Err(ErroAtualizacao::Formato);
+    }
     Ok(t.mais_nova_que(atual).then_some(t))
 }
+
+/// Uma instalacao por vez no processo: conferir, gravar e por em uso andam juntos.
+static INSTALANDO: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Instala o download `bytes` na `pasta` de notas: confere, e so' a tabela mais nova que a em uso e' gravada (atomica)
 /// e posta em uso.
@@ -190,19 +203,38 @@ pub fn instalar(pasta: &str, bytes: &[u8]) -> Result<Atualizacao, ErroAtualizaca
     if pasta.trim().is_empty() {
         return Err(ErroAtualizacao::SemPasta);
     }
+    let _vez = INSTALANDO
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let de = ncm::tabela().vigente_em();
     let Some(t) = conferir(bytes, de)? else {
         return Ok(Atualizacao::JaEmDia { vigente: de });
     };
-    atomico::gravar(&caminho(Path::new(pasta.trim())), bytes)
-        .map_err(|e| ErroAtualizacao::Gravar(e.kind().to_string()))?;
+    let arquivo = caminho(Path::new(pasta.trim()));
+    // outro processo (a janela e a linha de comando na mesma pasta) pode ter gravado uma igual ou mais nova depois que
+    // este carregou a dele: ela fica e passa a valer aqui tambem. A gravada estragada e' trocada pela nova
+    match std::fs::read(&arquivo) {
+        Ok(b) => {
+            if let Ok(gravada) = Tabela::de_json(&b) {
+                if !t.mais_nova_que(gravada.vigente_em()) {
+                    ncm::usar_mais_nova(gravada);
+                    return Ok(Atualizacao::JaEmDia {
+                        vigente: ncm::tabela().vigente_em(),
+                    });
+                }
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(ErroAtualizacao::Ler(e.kind().to_string())),
+    }
+    atomico::gravar(&arquivo, bytes).map_err(|e| ErroAtualizacao::Gravar(e.kind().to_string()))?;
     let (para, ato, folhas) = (
         t.vigente_em().unwrap_or_default(),
         t.ato().to_string(),
         t.folhas(),
     );
     if !ncm::usar_mais_nova(t) {
-        // outra thread pos uma igual ou mais nova entre a conferencia e a troca: a gravada fica, a em uso ja' serve
+        // quem chama `rustnf::ncm::usar_mais_nova` direto pos uma igual ou mais nova no meio: ela ja' serve
         return Ok(Atualizacao::JaEmDia {
             vigente: ncm::tabela().vigente_em(),
         });
@@ -385,7 +417,15 @@ mod testes {
         assert!(conferir(&tabela_json("Vigente em 01/01/2020"), atual)
             .unwrap()
             .is_none());
-        assert!(conferir(&tabela_json("sem data"), atual).unwrap().is_none());
+        // sem data legivel nao e' "em dia": e' resposta que nao serve
+        assert_eq!(
+            conferir(&tabela_json("sem data"), atual).err(),
+            Some(ErroAtualizacao::Formato)
+        );
+        assert_eq!(
+            conferir(&tabela_json("sem data"), None).err(),
+            Some(ErroAtualizacao::Formato)
+        );
         assert!(conferir(&tabela_json("Vigente em 01/01/2020"), None)
             .unwrap()
             .is_some());
@@ -427,6 +467,16 @@ mod testes {
         assert_eq!(carregar_da_pasta(&p), Ok(false));
         atomico::gravar(&caminho(&pasta), b"nao e' a tabela").unwrap();
         assert_eq!(carregar_da_pasta(&p), Err(ErroAtualizacao::Formato));
+        // o arquivo que nao abre (uma pasta no lugar dele) e' erro de leitura, nao de gravacao; instalar tambem para
+        std::fs::remove_file(caminho(&pasta)).unwrap();
+        std::fs::create_dir_all(caminho(&pasta)).unwrap();
+        assert_eq!(carregar_da_pasta(&p).map_err(|e| e.codigo()), Err("ler"));
+        assert_eq!(
+            instalar(&p, &tabela_json("Vigente em 01/01/2999")).map_err(|e| e.codigo()),
+            Err("ler")
+        );
+        assert!(std::ptr::eq(ncm::tabela(), ncm::embutida()));
+        std::fs::remove_dir_all(caminho(&pasta)).unwrap();
         // a gravada mais velha que a embutida nao entra
         atomico::gravar(&caminho(&pasta), &tabela_json("Vigente em 01/01/2020")).unwrap();
         assert_eq!(carregar_da_pasta(&p), Ok(false));
@@ -443,6 +493,7 @@ mod testes {
             ErroAtualizacao::Indisponivel,
             ErroAtualizacao::Formato,
             ErroAtualizacao::Gravar("acesso negado".into()),
+            ErroAtualizacao::Ler("acesso negado".into()),
         ] {
             assert!(
                 e.frase().ends_with("a tabela de agora continua valendo."),

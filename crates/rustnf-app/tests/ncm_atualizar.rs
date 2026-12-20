@@ -109,5 +109,22 @@ fn a_mais_nova_e_gravada_e_posta_em_uso_e_a_parada_nao_grava() {
     );
     // a gravada ja' esta em uso: carregar de novo nao troca
     assert_eq!(carregar_da_pasta(&p), Ok(false));
+
+    // outro processo gravou uma mais nova (05/2027) depois que este carregou a dele: a de 04/2027, mais nova que a em
+    // uso mas mais velha que a do disco, nao a apaga; a do disco passa a valer aqui
+    let do_outro = tabela_json("Vigente em 01/05/2027");
+    rustnf_app::atomico::gravar(&caminho(&pasta), &do_outro).unwrap();
+    let abril = portal(tabela_json("Vigente em 01/04/2027"), 1);
+    assert_eq!(
+        rodar(atualizar(&p, &abril, t)),
+        Ok(Atualizacao::JaEmDia {
+            vigente: NaiveDate::from_ymd_opt(2027, 5, 1)
+        })
+    );
+    assert_eq!(std::fs::read(caminho(&pasta)).unwrap(), do_outro);
+    assert_eq!(
+        ncm::tabela().vigente_em(),
+        NaiveDate::from_ymd_opt(2027, 5, 1)
+    );
     let _ = std::fs::remove_dir_all(&pasta);
 }
