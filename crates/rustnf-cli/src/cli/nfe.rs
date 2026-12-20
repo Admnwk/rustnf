@@ -456,8 +456,9 @@ async fn atualizar_ncm(json: bool, config: Option<&Path>) -> Result<(), Erro> {
 
 fn ncm(a: &ArgNcmNfe, config: Option<&Path>) -> Result<(), Erro> {
     use rustnf::ncm;
-    // CALADO-OK: sem configuracao (ou com uma que nao serve) a busca usa a tabela embutida; a saida diz a data da tabela
-    // em uso, e os comandos que precisam da configuracao mostram o erro dela
+    // sem configuracao (ou com uma que nao serve) a busca segue com a tabela embutida; os comandos que precisam da
+    // configuracao mostram o erro dela
+    // CALADO-OK: a saida diz a data da tabela em uso
     let _ = configuracao::carregar(config);
     let texto = a.texto.join(" ");
     let data = a.data.unwrap_or_else(nfe::hoje_em_brasilia);

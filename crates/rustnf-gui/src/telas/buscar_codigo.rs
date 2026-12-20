@@ -262,8 +262,8 @@ impl BuscarCodigo {
                 }
                 cx.notify();
             })
-            // CALADO-OK: a tela que abriu o dialogo fechou durante a atualizacao; a tabela nova ja' esta em uso e a
-            // proxima busca a mostra
+            // a tela que abriu o dialogo fechou durante a atualizacao; a tabela nova ja' esta em uso
+            // CALADO-OK: a proxima busca mostra a tabela nova
             .ok();
         })
         .detach();

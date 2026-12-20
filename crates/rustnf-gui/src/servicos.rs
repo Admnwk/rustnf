@@ -559,8 +559,8 @@ impl Servicos {
                 config.notas.pasta.clone(),
             ),
         };
-        // CALADO-OK: a tabela da NCM gravada na pasta que nao abre deixa a embutida em uso; o dialogo "Buscar NCM" diz a
-        // data da tabela em uso e "Atualizar a tabela" grava outra por cima
+        // a tabela da NCM gravada na pasta que nao abre deixa a embutida em uso; "Atualizar a tabela" grava outra por cima
+        // CALADO-OK: o dialogo "Buscar NCM" diz a data da tabela em uso
         let _ = self.ncm.carregar(&pasta);
         Ok(Carga {
             config,

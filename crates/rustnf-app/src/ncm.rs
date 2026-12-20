@@ -237,12 +237,12 @@ pub fn instalar(pasta: &str, bytes: &[u8]) -> Result<Atualizacao, ErroAtualizaca
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(ErroAtualizacao::Ler(e.kind().to_string())),
     }
+    // `conferir` ja' recusou a tabela sem data
+    let Some(para) = t.vigente_em() else {
+        return Err(ErroAtualizacao::Formato);
+    };
     atomico::gravar(&arquivo, bytes).map_err(|e| ErroAtualizacao::Gravar(e.kind().to_string()))?;
-    let (para, ato, folhas) = (
-        t.vigente_em().unwrap_or_default(),
-        t.ato().to_string(),
-        t.folhas(),
-    );
+    let (ato, folhas) = (t.ato().to_string(), t.folhas());
     if !ncm::usar_mais_nova(t) {
         // quem chama `rustnf::ncm::usar_mais_nova` direto pos uma igual ou mais nova no meio: ela ja' serve
         return Ok(Atualizacao::JaEmDia {

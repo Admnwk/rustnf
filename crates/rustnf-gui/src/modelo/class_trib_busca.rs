@@ -113,8 +113,9 @@ pub fn ajuda_do_class_trib(codigo: &str, data: NaiveDate) -> String {
         );
     }
     let dia = data.format("%Y-%m-%d").to_string();
-    // CALADO-OK: a pessoa ve "nao vale em <data>"; o Err da vigencia so' vem da data de entrada malformada, e `dia` sai
-    // do NaiveDate (AAAA-MM-DD sempre); as datas da tabela sao comparadas como texto, sem leitura que falhe
+    // o Err da vigencia so' vem da data de entrada malformada, e `dia` sai do NaiveDate (AAAA-MM-DD sempre); as datas da
+    // tabela sao comparadas como texto, sem leitura que falhe
+    // CALADO-OK: a pessoa ve "nao vale em <data>"
     if !k.vigente(&dia).unwrap_or(false) {
         return format!(
             "A classificação {c} não vale em {}: use a busca para achar a de hoje.",
