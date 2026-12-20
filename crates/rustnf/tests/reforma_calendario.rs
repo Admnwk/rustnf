@@ -231,16 +231,15 @@ fn perda_em(dp: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_data_minima_da_perda_e_o_inicio_da_cobranca() {
+fn a_data_minima_da_perda_fica_a_do_texto_da_nt() {
+    // a rejeicao 1320 (UB118a-30) tem 01/01/2027 no texto: o `conferir` nao recusa o que a SEFAZ aceita
     let r1320 = ["1320-Rejeicao: Data da perda menor que a data permitida [nItem: 1]"];
-    {
-        let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
-        assert_eq!(perda_em("2027-02-28"), r1320);
-        assert!(perda_em("2027-03-01").is_empty());
+    for inicio in [Some(INICIO_COBRANCA_PROPOSTO), None] {
+        let _g = Inicio::com(inicio);
+        assert!(perda_em("2027-02-28").is_empty(), "{inicio:?}");
+        assert!(perda_em("2027-01-01").is_empty(), "{inicio:?}");
+        assert_eq!(perda_em("2026-12-31"), r1320, "{inicio:?}");
     }
-    let _g = Inicio::com(None);
-    assert!(perda_em("2027-02-28").is_empty());
-    assert_eq!(perda_em("2026-12-31"), r1320);
 }
 
 #[test]

@@ -405,7 +405,7 @@ a tabela e' publicada a parte.
 |---|---|
 | `itens[].ibscbs.estorno.ibs` | Valor do IBS estornado. |
 | `itens[].ibscbs.estorno.cbs` | Valor da CBS estornada. |
-| `itens[].ibscbs.estorno.d_perda` | Data da perda (`dPerda`, AAAA-MM-DD; schema PL_010i, NT 2025.002 v1.60 UB118a): so' na nota de debito 07 (perda em estoque, 1319), do inicio da cobranca em diante (1320; 01/01/2027 pela lei) e ate' o dia da emissao (1321). Obrigatoria no item com estorno da nota de debito 07 a partir da 3a onda (26/04/2027 em producao, 1318). Antes do PL_010i e' a rejeicao 225. |
+| `itens[].ibscbs.estorno.d_perda` | Data da perda (`dPerda`, AAAA-MM-DD; schema PL_010i, NT 2025.002 v1.60 UB118a): so' na nota de debito 07 (perda em estoque, 1319), de 01/01/2027 em diante (1320, data do texto da NT, mesmo com outro inicio da cobranca) e ate' o dia da emissao (1321). Obrigatoria no item com estorno da nota de debito 07 a partir da 3a onda (26/04/2027 em producao, 1318). Antes do PL_010i e' a rejeicao 225. |
 
 ## itens[].ibscbs.mono
 
