@@ -20,14 +20,21 @@ use super::modelo::*;
 use super::partes::tabela_sn_vigente;
 use super::VER_PROC;
 
-/// Ano de emissao (AA da posicao 3-4) da chave de uma NF-e ou NFC-e (modelo 55 ou 65 nas posicoes 21-22); outra
+/// Ano de regime da reforma do mes de emissao (AAMM das posicoes 3-6) da chave de uma NF-e ou NFC-e (modelo 55 ou 65
+/// nas posicoes 21-22): o ano civil, ou 2026 no periodo de testes estendido ([`crate::reforma::calendario`]); outra
 /// chave ou texto que nao e' chave, `None`.
 pub(crate) fn ano_nfe_da_chave(chave: &str) -> Option<i32> {
     let c = crate::chave_dfe::limpar(chave);
     if c.len() != 44 || !matches!(c.get(20..22), Some("55" | "65")) {
         return None;
     }
-    c.get(2..4)?.parse::<i32>().ok().map(|aa| 2000 + aa)
+    let aa = c.get(2..4)?.parse::<i32>().ok()?;
+    let mm = c.get(4..6)?.parse::<u32>().ok()?;
+    // ano de regime da reforma pelo mes da emissao (2026 tambem no periodo de testes estendido)
+    Some(crate::reforma::calendario::ano_da_reforma_no_mes(
+        2000 + aa,
+        mm,
+    ))
 }
 
 /// Texto de um campo (numero vira texto); ausente ou de outro tipo, `None`.

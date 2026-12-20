@@ -1,0 +1,300 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Inicio da cobranca da CBS e do IBS (`reforma::calendario`): com o inicio da lei (1o/1/2027) nada muda; trocado
+//! para 1o/3/2027 (a proposta de acordo nas ADIs 8.053 e 8.071), janeiro e fevereiro de 2027 seguem as regras de 2026
+//! em todo o motor (aliquotas de teste, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`, sem o redutor de 2027, nota
+//! referenciada desses meses contada como de antes da cobranca). O inicio vale para o processo inteiro: os testes
+//! daqui se revezam por uma trava e devolvem o inicio da lei no fim. Pedidos com documentos e nomes ficticios.
+
+use std::sync::{Mutex, MutexGuard};
+
+use chrono::NaiveDate;
+use rustnf::nfe::montagem::{montar, nota_de_json, AVISO_VALOR_COMERCIAL};
+use rustnf::reforma::aliquotas::{aliquotas, redutor_compra_gov};
+use rustnf::reforma::calendario::{
+    ano_da_reforma, ano_da_reforma_no_mes, definir_inicio_cobranca, inicio_cobranca,
+    testes_estendidos_em, INICIO_COBRANCA_LEI, INICIO_COBRANCA_PROPOSTO,
+};
+use serde_json::{json, Value};
+
+static TRAVA: Mutex<()> = Mutex::new(());
+
+/// Segura a trava com o inicio dado e volta ao da lei ao sair.
+struct Inicio(#[allow(dead_code)] MutexGuard<'static, ()>);
+
+impl Inicio {
+    fn com(d: Option<NaiveDate>) -> Self {
+        let g = TRAVA
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        definir_inicio_cobranca(d).unwrap();
+        Inicio(g)
+    }
+}
+
+impl Drop for Inicio {
+    fn drop(&mut self) {
+        definir_inicio_cobranca(None).unwrap();
+    }
+}
+
+/// Venda de regime normal com IBS/CBS calculado pela data (aliquotas da lei), emitida no dia dado.
+fn venda(dia: &str) -> Value {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/casos/nfe_montar_avisos.json");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let mut v = c["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["nome"] == "cumulativo_com_as_aliquotas_do_nao_cumulativo")
+        .unwrap()["entrada"]
+        .clone();
+    v["emissao"] = json!(format!("{dia}T10:00:00-03:00"));
+    v["itens"][0]["ibscbs"] =
+        json!({"cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": dia});
+    v
+}
+
+fn sem_pis_cofins(mut v: Value) -> Value {
+    let i = v["itens"][0].as_object_mut().unwrap();
+    i.remove("pis");
+    i.remove("cofins");
+    v
+}
+
+fn aliq(dia: &str) -> (i64, i64, i64) {
+    let a = aliquotas(dia, None, false).unwrap();
+    (a.ibs_uf, a.ibs_mun, a.cbs)
+}
+
+#[test]
+fn o_inicio_da_lei_e_o_padrao_e_so_aceita_dia_1o_de_2027() {
+    let _g = Inicio::com(None);
+    assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
+    assert_eq!(INICIO_COBRANCA_LEI.to_string(), "2027-01-01");
+    assert_eq!(INICIO_COBRANCA_PROPOSTO.to_string(), "2027-03-01");
+    for ruim in ["2027-03-02", "2028-01-01", "2026-12-01"] {
+        let d: NaiveDate = ruim.parse().unwrap();
+        assert!(definir_inicio_cobranca(Some(d)).is_err(), "{ruim}");
+        assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI, "{ruim}");
+    }
+    // pelo inicio da lei, o ano de regime e' o ano civil
+    for (dia, ano) in [
+        ("2026-12-31", 2026),
+        ("2027-01-01", 2027),
+        ("2027-02-28", 2027),
+    ] {
+        assert_eq!(ano_da_reforma(dia).unwrap(), ano, "{dia}");
+    }
+    assert_eq!(ano_da_reforma_no_mes(2027, 1), 2027);
+    assert!(!testes_estendidos_em("2027-01-01".parse().unwrap()));
+}
+
+#[test]
+fn com_o_inicio_em_marco_janeiro_e_fevereiro_seguem_no_periodo_de_testes() {
+    let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+    for (dia, ano) in [
+        ("2026-12-31", 2026),
+        ("2027-01-01", 2026),
+        ("2027-02-28", 2026),
+        ("2027-02", 2026),
+        ("2027", 2026),
+        ("2027-03-01", 2027),
+        ("2028-01-01", 2028),
+    ] {
+        assert_eq!(ano_da_reforma(dia).unwrap(), ano, "{dia}");
+    }
+    assert_eq!(ano_da_reforma_no_mes(2027, 2), 2026);
+    assert_eq!(ano_da_reforma_no_mes(2027, 3), 2027);
+    // so' os dias de 2027 antes do inicio sao o periodo de testes ESTENDIDO; 2026 e' o periodo de testes da lei
+    for (dia, estendido) in [
+        ("2026-12-31", false),
+        ("2027-01-01", true),
+        ("2027-02-28", true),
+        ("2027-03-01", false),
+    ] {
+        assert_eq!(
+            testes_estendidos_em(dia.parse().unwrap()),
+            estendido,
+            "{dia}"
+        );
+    }
+    // aliquotas: as de teste (IBS da UF 0,1%, CBS 0,9%) ate a vespera; as de 2027 (0,05% + 0,05%, CBS 10,4%) depois
+    assert_eq!(aliq("2027-02-28"), (1_000, 0, 9_000));
+    assert_eq!(aliq("2027-03-01"), (500, 500, 104_000));
+    let a = aliquotas("2027-02-28", None, false).unwrap();
+    assert!(
+        a.fonte.contains("periodo de testes estendido") && a.fonte.contains("2027-03-01"),
+        "{}",
+        a.fonte
+    );
+    // o optante do Simples segue fora, como em 2026
+    assert!(!aliquotas("2027-02-28", None, true).unwrap().aplica);
+    // o redutor da compra governamental de 2027 so' com a cobranca
+    assert_eq!(redutor_compra_gov("2027-02-28").unwrap(), None);
+    assert_eq!(
+        redutor_compra_gov("2027-03-01").unwrap().map(|r| r.0),
+        Some("39.7")
+    );
+}
+
+#[test]
+fn pelo_inicio_da_lei_janeiro_de_2027_ja_e_cobranca() {
+    let _g = Inicio::com(None);
+    assert_eq!(aliq("2027-02-28"), (500, 500, 104_000));
+    assert_eq!(
+        redutor_compra_gov("2027-01-01").unwrap().map(|r| r.0),
+        Some("39.7")
+    );
+}
+
+#[test]
+fn a_nfe_de_fevereiro_sai_como_em_2026_e_a_de_marco_como_em_2027() {
+    let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+    // fevereiro: CBS de teste, IBS/CBS fora do total (vNFTot = vNF), sem o aviso do DANFE, PIS/COFINS exigidos
+    let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
+    assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
+    assert_eq!(m.totais.get("vNFTot"), m.totais.get("vNF"));
+    assert!(!m.xml.contains(AVISO_VALOR_COMERCIAL));
+    let e = montar(&nota_de_json(&sem_pis_cofins(venda("2027-02-26"))).unwrap()).unwrap_err();
+    assert_eq!(e.campo, "PIS", "{e}");
+    // marco: CBS de 2027 e o total com os tributos; PIS/COFINS dispensados
+    let m = montar(&nota_de_json(&venda("2027-03-01")).unwrap()).unwrap();
+    assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
+    assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
+    assert!(m.xml.contains(AVISO_VALOR_COMERCIAL));
+    assert!(montar(&nota_de_json(&sem_pis_cofins(venda("2027-03-01"))).unwrap()).is_ok());
+}
+
+#[test]
+fn pelo_inicio_da_lei_a_nfe_de_fevereiro_ja_sai_como_em_2027() {
+    let _g = Inicio::com(None);
+    let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
+    assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
+    assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
+    assert!(montar(&nota_de_json(&sem_pis_cofins(venda("2027-02-26"))).unwrap()).is_ok());
+}
+
+/// Chave ficticia de NF-e (modelo 55) emitida em AAMM; o DV nao importa para o ano.
+fn chave_nfe(aamm: &str) -> String {
+    format!("35{aamm}11222333000181550010000000011000000010")
+}
+
+/// Devolucao de marco de 2027 com a CBS monofasica ad valorem, referenciando a NF-e do mes dado: so' passa se a
+/// referenciada for de antes da cobranca (NT 2025.002 UB100-10).
+fn devolucao_referenciando(
+    aamm: &str,
+) -> Result<rustnf::nfe::montagem::Nota, rustnf::nfe::montagem::ErroMontagem> {
+    let mut v = sem_pis_cofins(venda("2027-03-10"));
+    v["tp_amb"] = json!(1);
+    v["fin_nfe"] = json!(4);
+    v["refs_nfe"] = json!([chave_nfe(aamm)]);
+    v["itens"][0]["ibscbs"] = json!({
+        "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-03-10",
+        "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                 "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+    });
+    nota_de_json(&v)
+}
+
+#[test]
+fn nota_referenciada_do_periodo_de_testes_estendido_conta_como_de_antes_da_cobranca() {
+    {
+        let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+        assert!(devolucao_referenciando("2702").is_ok());
+        let e = devolucao_referenciando("2703").unwrap_err();
+        assert!(e.to_string().contains("UB100-10"), "{e}");
+    }
+    let _g = Inicio::com(None);
+    let e = devolucao_referenciando("2702").unwrap_err();
+    assert!(e.to_string().contains("UB100-10"), "{e}");
+}
+
+/// O caso `pl010i_debito_07_d_perda` de `nfe_montar_dperda.json` (debito 07, perda em estoque com estorno), com a
+/// data da perda dada: as rejeicoes do `conferir`.
+fn perda_em(dp: &str) -> Vec<String> {
+    let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/casos/nfe_montar_dperda.json");
+    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+    let mut v = c["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|x| x["nome"] == "pl010i_debito_07_d_perda")
+        .unwrap()["entrada"]
+        .clone();
+    v["itens"][0]["ibscbs"]["estorno"]["d_perda"] = json!(dp);
+    rustnf::nfe::montagem::conferir(&nota_de_json(&v).unwrap())
+}
+
+#[test]
+fn a_data_minima_da_perda_e_o_inicio_da_cobranca() {
+    let r1320 = ["1320-Rejeicao: Data da perda menor que a data permitida [nItem: 1]"];
+    {
+        let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+        assert_eq!(perda_em("2027-02-28"), r1320);
+        assert!(perda_em("2027-03-01").is_empty());
+    }
+    let _g = Inicio::com(None);
+    assert!(perda_em("2027-02-28").is_empty());
+    assert_eq!(perda_em("2026-12-31"), r1320);
+}
+
+#[test]
+fn bem_de_capital_vendido_no_periodo_de_testes_estendido_nao_reduz_a_cbs() {
+    use rustnf::reforma::calculo::red_bc_art406;
+    let cbs = |venda: &str| {
+        red_bc_art406("100.00", 2026, venda, "100.00")
+            .unwrap()
+            .and_then(|r| r.cbs)
+    };
+    {
+        let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+        assert_eq!(cbs("2027-02-28"), None);
+        assert_eq!(cbs("2027-03-01"), Some(10_000));
+    }
+    let _g = Inicio::com(None);
+    assert_eq!(cbs("2027-02-28"), Some(10_000));
+}
+
+#[test]
+fn a_homologacao_do_periodo_de_testes_estendido_aceita_a_aliquota_do_inicio_da_cobranca() {
+    // como em 2026 (UB18-10 exc. 3): a homologacao aceita tambem a aliquota de quando a cobranca comeca; a producao nao
+    let pedido = |tp_amb: i64| {
+        let mut v = venda("2027-02-15");
+        v["tp_amb"] = json!(tp_amb);
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2027-02-15",
+            "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0.05", "cbs": "10.4"}
+        });
+        nota_de_json(&v)
+    };
+    let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+    assert!(pedido(2).is_ok());
+    let e = pedido(1).unwrap_err();
+    assert!(e.to_string().contains("UB18-10"), "{e}");
+}
+
+#[test]
+fn o_aviso_de_pis_cofins_segue_ate_o_inicio_da_cobranca() {
+    // o caso base e' o de PIS/COFINS cumulativo com as aliquotas do nao cumulativo: avisa enquanto o PIS/COFINS existe
+    let avisos = |dia: &str| {
+        montar(&nota_de_json(&venda(dia)).unwrap())
+            .unwrap()
+            .avisos
+            .iter()
+            .filter(|a| a.tipo == rustnf::nfe::montagem::TipoAviso::PisCofinsRegime)
+            .count()
+    };
+    {
+        let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
+        assert!(avisos("2027-02-26") > 0);
+        assert_eq!(avisos("2027-03-01"), 0);
+    }
+    let _g = Inicio::com(None);
+    assert_eq!(avisos("2027-02-26"), 0);
+    assert!(avisos("2026-12-30") > 0);
+}

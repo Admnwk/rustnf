@@ -329,7 +329,8 @@ pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
             it,
             &mut ac,
             tem_ibscbs,
-            emissao_uf.year(),
+            // ano de regime da reforma: 2026 tambem no periodo de testes estendido
+            crate::reforma::calendario::ano_da_reforma_em(emissao_uf.date_naive()),
             regime,
         )?;
     }

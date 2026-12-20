@@ -19,8 +19,6 @@
 //! * **CFOP de combustivel sem o grupo `comb`** (LA01-20, rejeicao 660, facultativa): CFOP com `indComb` 1 ou 2 e o item
 //!   sem o grupo de combustivel.
 
-use chrono::Datelike;
-
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
 use super::partes::regime_sn;
@@ -167,7 +165,7 @@ fn pis_cofins(n: &Nota, v: &mut Vec<Aviso>) {
     // A LC 214/2025, art. 542, revoga a partir de 1o/1/2027 os artigos das leis acima que este aviso usa (incisos IX, X,
     // XVIII e XXI; efeito pelo art. 544, III, na redacao da LC 227/2026): o aviso so' vale para a emissao ate 2026.
     let Ok(uf) = uf_nota(n) else { return };
-    if na_uf(&n.emissao, &uf).year() >= 2027 {
+    if crate::reforma::calendario::ano_da_reforma_em(na_uf(&n.emissao, &uf).date_naive()) >= 2027 {
         return;
     }
     if n.emit.crt != 3 {

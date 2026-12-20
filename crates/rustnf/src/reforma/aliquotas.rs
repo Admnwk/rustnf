@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
+use super::calendario::{ano_da_reforma, inicio_cobranca};
 use super::{ano_de, data_iso, escala, fmt_norm4, ErroReforma, Resultado};
 
 pub const ANO_INICIO: i32 = 2026;
@@ -166,6 +167,7 @@ pub fn publicadas_de_json(v: &Value) -> Publicadas {
 /// Aliquotas (percentual x10000) do IBS UF, IBS municipal e CBS no ano do fato gerador.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Aliquotas {
+    /// Ano de regime ([`super::calendario::ano_da_reforma`]): 2026 tambem no periodo de testes estendido.
     pub ano: i32,
     pub ibs_uf: i64,
     pub ibs_mun: i64,
@@ -231,7 +233,7 @@ pub fn embarcadas() -> Publicadas {
 ///
 /// [`ErroReforma`] com a data fora do formato AAAA-MM-DD.
 pub fn redutor_compra_gov(data: &str) -> Resultado<Option<(&'static str, &'static str)>> {
-    Ok(match ano_de(data)? {
+    Ok(match ano_da_reforma(data)? {
         2027 => Some(("39.7", FONTE_REDUTOR_2027)),
         _ => None,
     })
@@ -296,7 +298,9 @@ fn aliquotas_base(
     publicadas: Option<&Publicadas>,
     simples_nacional: bool,
 ) -> Resultado<Aliquotas> {
-    let ano = ano_de(data)?;
+    let ano_civil = ano_de(data)?;
+    // ano de regime: 2026 tambem no periodo de testes estendido (ver `calendario`)
+    let ano = ano_da_reforma(data)?;
     let mk = |ibs_uf,
               ibs_mun,
               cbs,
@@ -329,10 +333,10 @@ fn aliquotas_base(
     }
     let (p, proxima) = vigente(
         &publicadas
-            .and_then(|m| m.get(&ano))
+            .and_then(|m| m.get(&ano_civil))
             .cloned()
             .unwrap_or_default(),
-        ano,
+        ano_civil,
         &data_iso(data)?,
     )?;
     let fonte_pub = p.fonte.clone().unwrap_or_default().trim().to_string();
@@ -342,6 +346,15 @@ fn aliquotas_base(
         format!(" (ha vigencia cadastrada a partir de {proxima})")
     };
     if ano == 2026 {
+        // de 1o/1/2027 ate a vespera do inicio da cobranca (quando o inicio passa de 1o/1/2027): as regras de 2026
+        let fonte = if ano_civil > ano {
+            format!(
+                "{FONTE_2026}; periodo de testes estendido: a cobranca comeca em {} (calendario::definir_inicio_cobranca)",
+                inicio_cobranca()
+            )
+        } else {
+            FONTE_2026.to_string()
+        };
         if simples_nacional {
             return Ok(mk(
                 0,
@@ -352,7 +365,7 @@ fn aliquotas_base(
                 "as aliquotas de 2026 nao se aplicam as operacoes do optante do Simples Nacional (LC 214/2025 art. \
                  348, III, c)"
                     .into(),
-                FONTE_2026.into(),
+                fonte,
                 vec![],
             ));
         }
@@ -363,7 +376,7 @@ fn aliquotas_base(
             true,
             true,
             String::new(),
-            FONTE_2026.into(),
+            fonte,
             vec![],
         ));
     }
@@ -499,6 +512,7 @@ fn aliquotas_base(
 }
 
 /// vIBS, vCBS, vIS e vTot*MonoItem entram no `vItem` e no `vNFTot`? Nao em 2025 e 2026 (NT 2025.002, VB01-10, excecao 1).
+/// `ano` e' o ano de regime ([`super::calendario::ano_da_reforma`]): 2026 tambem no periodo de testes estendido.
 #[must_use]
 pub fn tributos_somam_no_total(ano: i32) -> bool {
     ano >= 2027
@@ -515,6 +529,7 @@ pub enum Modalidade {
 
 /// Monofasia: a modalidade do (IBS, CBS) no ano, pela tabela da UB90-10 da NT 2025.002: 2026 ad valorem nos dois;
 /// 2027 e 2028 IBS ad valorem e CBS ad rem; de 2029 em diante ad rem nos dois.
+/// `ano` e' o ano de regime ([`super::calendario::ano_da_reforma`]).
 #[must_use]
 pub fn mono_modalidade(ano: i32) -> (Modalidade, Modalidade) {
     if ano <= 2026 {

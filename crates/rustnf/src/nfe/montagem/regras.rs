@@ -580,7 +580,12 @@ fn estorno_perda(
                 "1319-Rejeicao: Data da perda informada indevidamente [nItem: {i}]"
             ));
         }
-        if dp < "2027-01-01" {
+        // a data permitida e' o inicio da cobranca (1o/1/2027 pela lei; ver `reforma::calendario`)
+        if dp
+            < crate::reforma::calendario::inicio_cobranca()
+                .to_string()
+                .as_str()
+        {
             out.push(format!(
                 "1320-Rejeicao: Data da perda menor que a data permitida [nItem: {i}]"
             ));

@@ -1,0 +1,120 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! Inicio da cobranca da CBS e do IBS: o fim do periodo de testes de 2026.
+//!
+//! O crate segue o calendario da transicao por ANO DE REGIME: 2026 e' o periodo de testes (aliquotas de teste,
+//! PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`: LC 214/2025 arts. 343 a 348; NT 2025.002 VB01-10 excecao 1 e
+//! Q01-20/S01-20 excecao 2); 2027-2028, 2029-2032 e 2033 vem depois. O ano de regime de uma data e' o ano civil, salvo
+//! de 1o/1/2027 ate a vespera do inicio da cobranca: se o inicio for depois de 1o/1/2027, esses dias continuam no
+//! periodo de testes e o ano de regime e' 2026 ([`ano_da_reforma`]).
+//!
+//! O inicio e' o [`INICIO_COBRANCA_PADRAO`] (hoje o da lei, [`INICIO_COBRANCA_LEI`], 1o/1/2027) ate quem usa o crate
+//! trocar por [`definir_inicio_cobranca`], uma vez, no comeco do processo. [`INICIO_COBRANCA_PROPOSTO`] e' o 1o/3/2027
+//! da proposta de acordo da Uniao, dos Estados e do Comite Gestor do IBS nas ADIs 8.053 e 8.071 (nota conjunta de
+//! 19/12/2026), que so' vale se o STF homologar. As regras de validacao da SEFAZ (NT 2025.002) tambem citam o ano:
+//! troque o inicio quando a mudanca valer E a SEFAZ orientar a emissao desses meses.
+
+use std::sync::RwLock;
+
+use chrono::{Datelike, NaiveDate};
+
+use super::{data_iso, ErroReforma, Resultado};
+
+const fn dia(ano: i32, mes: u32, d: u32) -> NaiveDate {
+    match NaiveDate::from_ymd_opt(ano, mes, d) {
+        Some(x) => x,
+        None => panic!("data invalida"),
+    }
+}
+
+/// Inicio da cobranca pela LC 214/2025 (fim do periodo de testes de 2026).
+pub const INICIO_COBRANCA_LEI: NaiveDate = dia(2027, 1, 1);
+
+/// Inicio proposto no acordo das ADIs 8.053 e 8.071 (19/12/2026): vale so' com a homologacao do STF.
+pub const INICIO_COBRANCA_PROPOSTO: NaiveDate = dia(2027, 3, 1);
+
+/// O inicio que vale sem [`definir_inicio_cobranca`]: o da lei. Se o inicio mudar de vez (lei ou decisao do STF
+/// homologada e a SEFAZ orientando a emissao), uma versao nova troca so' esta linha.
+pub const INICIO_COBRANCA_PADRAO: NaiveDate = INICIO_COBRANCA_LEI;
+
+/// Ano do periodo de testes.
+const ANO_TESTES: i32 = 2026;
+
+static INICIO: RwLock<Option<NaiveDate>> = RwLock::new(None);
+
+/// O inicio da cobranca em vigor no processo: o definido por [`definir_inicio_cobranca`], ou o
+/// [`INICIO_COBRANCA_PADRAO`].
+#[must_use]
+pub fn inicio_cobranca() -> NaiveDate {
+    let g = INICIO
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    g.unwrap_or(INICIO_COBRANCA_PADRAO)
+}
+
+/// Troca o inicio da cobranca para todo o processo (`None` volta ao [`INICIO_COBRANCA_PADRAO`]). Chame uma vez,
+/// antes de montar ou calcular qualquer nota: a nota montada antes da troca segue o inicio de antes.
+///
+/// # Errors
+///
+/// [`ErroReforma`] com data fora de 2027 ou que nao seja o dia 1o de um mes (o ano das notas referenciadas sai da
+/// chave de acesso, que so' tem o mes).
+pub fn definir_inicio_cobranca(inicio: Option<NaiveDate>) -> Resultado<()> {
+    if let Some(d) = inicio {
+        if d.year() != 2027 || d.day() != 1 {
+            return Err(ErroReforma::novo(
+                format!(
+                    "inicio da cobranca {d}: use o dia 1o de um mes de 2027 (o da lei e' {INICIO_COBRANCA_LEI})"
+                ),
+                "inicio_cobranca",
+            ));
+        }
+    }
+    let mut g = INICIO
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    *g = inicio;
+    Ok(())
+}
+
+/// O ano de regime de uma data ja' validada: 2026 entre 1o/1/2027 e a vespera do inicio da cobranca; senao, o ano
+/// civil.
+#[must_use]
+pub fn ano_da_reforma_em(data: NaiveDate) -> i32 {
+    if testes_estendidos_em(data) {
+        ANO_TESTES
+    } else {
+        data.year()
+    }
+}
+
+/// O ano de regime da data do fato gerador (`AAAA`, `AAAA-MM` ou `AAAA-MM-DD`, como [`super::ano_de`]).
+///
+/// # Errors
+///
+/// [`ErroReforma`] com a data fora do formato ou inexistente.
+pub fn ano_da_reforma(data: &str) -> Resultado<i32> {
+    let iso = data_iso(data)?;
+    let d = NaiveDate::parse_from_str(&iso, "%Y-%m-%d").map_err(|_| {
+        ErroReforma::novo(
+            format!("data/competencia invalida: '{iso}' (use AAAA-MM-DD ou AAAA-MM)"),
+            "",
+        )
+    })?;
+    Ok(ano_da_reforma_em(d))
+}
+
+/// O ano de regime do mes (`ano`, `mes` 1 a 12), pelo dia 1o: o da chave de acesso de um documento referenciado.
+/// Mes fora de 1 a 12: o ano civil.
+#[must_use]
+pub fn ano_da_reforma_no_mes(ano: i32, mes: u32) -> i32 {
+    NaiveDate::from_ymd_opt(ano, mes, 1).map_or(ano, ano_da_reforma_em)
+}
+
+/// A data esta' no periodo de testes estendido (de 1o/1/2027 ate a vespera do inicio da cobranca)?
+#[must_use]
+pub fn testes_estendidos_em(data: NaiveDate) -> bool {
+    data.year() > ANO_TESTES && data < inicio_cobranca()
+}

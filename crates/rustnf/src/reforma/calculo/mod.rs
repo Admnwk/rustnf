@@ -17,8 +17,9 @@
 //! composicao informada: o calculo do art. 473 da LC 214/2025 nao e' feito aqui.
 
 use super::aliquotas::{self, Aliquotas};
+use super::calendario;
 use super::tabela;
-use super::{ano_de, cabe, div_arred, escala, fmt2, fmt4, ErroReforma, Resultado};
+use super::{cabe, div_arred, escala, fmt2, fmt4, ErroReforma, Resultado};
 
 mod entrada;
 mod especiais;
@@ -110,6 +111,7 @@ pub struct ItemIbsCbs {
     pub cst: String,
     pub cclass_trib: String,
     pub grupo: Option<&'static str>,
+    /// Ano de regime da reforma ([`super::calendario::ano_da_reforma`]): 2026 tambem no periodo de testes estendido.
     pub ano: i32,
     pub vbc: i64,
     pub ibs_uf: Esfera,
@@ -424,7 +426,7 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
     // homologacao em 2026 aceita tambem a aliquota de 2027, para testes (UB18-10 e UB37-10 exc. 3, UB56-10 exc. 6)
     let lei_2027 = if ano == 2026 && e.homologacao && v160 {
         Some(aliquotas::aliquotas(
-            "2027-01-01",
+            &calendario::inicio_cobranca().to_string(),
             e.publicadas.as_ref(),
             false,
         )?)
@@ -601,7 +603,7 @@ pub fn red_bc_art406(
             "gRedBC",
         ));
     }
-    let venda = ano_de(data_venda)?;
+    let venda = calendario::ano_da_reforma(data_venda)?;
     if ano_aquisicao > 2032 {
         return Ok(None);
     }
@@ -673,7 +675,8 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
             }
         }
     }
-    let ano = ano_de(&e.data)?;
+    // ano de regime: 2026 tambem no periodo de testes estendido (ver `calendario`)
+    let ano = calendario::ano_da_reforma(&e.data)?;
     // o CST que pede o grupo de tributos pede a base: sem ela, recusa (antes a base ausente valia 0,00 calada)
     if grupo.is_some() && e.vbc.trim().is_empty() {
         return Err(ErroReforma::novo(
