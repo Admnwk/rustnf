@@ -574,6 +574,8 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         }
     };
     Ok(Nota {
+        // `nota_de_json` ja' fixou o inicio: e' o que leu as chaves referenciadas acima
+        inicio_cobranca: crate::reforma::calendario::inicio_cobranca(),
         modelo: i_(v, "modelo")?.unwrap_or(0),
         serie: i_(v, "serie")?.unwrap_or(0),
         numero: i_(v, "numero")?.unwrap_or(0),

@@ -67,6 +67,13 @@ pub fn inicio_cobranca() -> NaiveDate {
 /// outra thread durante `f` nao muda o meio da operacao (uma nota sai inteira por um inicio so'). Aninhado, vale o de
 /// fora. A montagem e a leitura da NF-e ja' se fixam sozinhas; use para juntar varias chamadas numa operacao so'.
 pub fn com_inicio_fixo<T>(f: impl FnOnce() -> T) -> T {
+    // aninhado, `inicio_cobranca` ja' devolve o fixo de fora
+    com_inicio_fixo_em(inicio_cobranca(), f)
+}
+
+/// Roda `f` com o inicio da cobranca `inicio` fixo nesta thread, sem conferir nem trocar o do processo: o de uma nota
+/// ja' lida ([`crate::nfe::montagem::Nota::inicio_cobranca`]). Ao sair, mesmo com `panic`, volta o de antes.
+pub fn com_inicio_fixo_em<T>(inicio: NaiveDate, f: impl FnOnce() -> T) -> T {
     /// Devolve o fixo de antes ao sair, mesmo com `panic`.
     struct Volta(Option<NaiveDate>);
     impl Drop for Volta {
@@ -75,15 +82,14 @@ pub fn com_inicio_fixo<T>(f: impl FnOnce() -> T) -> T {
         }
     }
     let _volta = Volta(FIXO.with(Cell::get));
-    // aninhado, `inicio_cobranca` ja' devolve o fixo de fora
-    let agora = inicio_cobranca();
-    FIXO.with(|c| c.set(Some(agora)));
+    FIXO.with(|c| c.set(Some(inicio)));
     f()
 }
 
 /// Troca o inicio da cobranca para todo o processo (`None` volta ao [`INICIO_COBRANCA_PADRAO`]). Chame no comeco,
-/// antes de montar ou calcular qualquer nota: a nota montada antes da troca segue o inicio de antes, e a que esta'
-/// sendo montada em outra thread termina pelo de antes ([`com_inicio_fixo`]).
+/// antes de montar ou calcular qualquer nota: a nota lida ou montada antes da troca segue o inicio de antes, e a que esta'
+/// sendo montada em outra thread termina pelo de antes ([`com_inicio_fixo`]). A NF-e segue o inicio de quando o pedido
+/// foi lido ([`crate::nfe::montagem::Nota::inicio_cobranca`]).
 ///
 /// # Errors
 ///

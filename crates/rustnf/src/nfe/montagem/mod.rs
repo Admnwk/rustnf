@@ -232,8 +232,9 @@ pub fn montar(n: &Nota) -> Res<Montada> {
 /// A montagem; `com_total` liga as rejeicoes do valor total da NFC-e e as do CFOP x finalidade (o `conferir` as lista a
 /// parte).
 pub(crate) fn montar_interno(n: &Nota, com_total: bool) -> Res<Montada> {
-    // o inicio da cobranca fica o mesmo na nota inteira, mesmo que outra thread o troque agora
-    crate::reforma::calendario::com_inicio_fixo(|| montar_fixo(n, com_total))
+    // a nota inteira sai pelo inicio da cobranca de quando o pedido foi lido, mesmo que o do processo tenha mudado
+    // depois (ou mude agora, em outra thread)
+    crate::reforma::calendario::com_inicio_fixo_em(n.inicio_cobranca, || montar_fixo(n, com_total))
 }
 
 fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {

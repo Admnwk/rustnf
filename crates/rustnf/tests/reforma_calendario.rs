@@ -378,3 +378,26 @@ fn o_inicio_fica_fixo_na_operacao_em_curso() {
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
     assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
 }
+
+/// Revisao cega 83c2fde (2a opiniao): a NF-e lida por um inicio sai inteira por ele, mesmo que o processo troque o
+/// inicio antes da montagem (a emissao le o pedido e monta depois).
+#[test]
+fn a_nfe_lida_por_um_inicio_e_montada_por_ele() {
+    let _g = Inicio::com(None);
+    let pela_lei = nota_de_json(&venda("2027-02-26")).unwrap();
+    assert_eq!(pela_lei.inicio_cobranca, INICIO_COBRANCA_LEI);
+    definir_inicio_cobranca(Some(INICIO_COBRANCA_PROPOSTO)).unwrap();
+    let por_marco = nota_de_json(&venda("2027-02-26")).unwrap();
+    assert_eq!(por_marco.inicio_cobranca, INICIO_COBRANCA_PROPOSTO);
+    // lida pela lei, montada com o processo ja' em marco: segue a lei (CBS de 2027, total com os tributos)
+    let m = montar(&pela_lei).unwrap();
+    assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
+    assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
+    definir_inicio_cobranca(None).unwrap();
+    // lida em marco, montada com o processo de volta a lei: segue marco (CBS de teste, fora do total)
+    let m = montar(&por_marco).unwrap();
+    assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
+    assert_eq!(m.totais.get("vNFTot"), m.totais.get("vNF"));
+    // e a montagem nao deixa a thread presa ao inicio da nota
+    assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
+}
