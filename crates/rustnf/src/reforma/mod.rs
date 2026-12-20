@@ -4,7 +4,10 @@
 
 //! Reforma tributaria do consumo (IBS/CBS, LC 214/2025) como dado e regra.
 //!
-//! * [`tabela`] -- CST e cClassTrib oficiais (portal da NFe/SVRS e Calculadora da RFB), embutidos de
+//! * [`anexos`] -- os itens dos anexos da LC 214/2025 que citam NCM (texto compilado do Planalto,
+//!   `dados/anexos_lc214.json`) e a `cClassTrib` SUGERIDA pelo NCM do produto (o texto do item vai junto: a pessoa
+//!   escolhe);
+//! * [`tabela`] --CST e cClassTrib oficiais (portal da NFe/SVRS e Calculadora da RFB), embutidos de
 //!   `dados/cclasstrib.json` com `include_str!`;
 //! * [`atividades_sn`] -- cAtivSN: catalogo de atividades do Simples Nacional (base da Calculadora RTC da RFB),
 //!   embutido de `dados/atividades_sn.json`: anexo/fator r, documento admitido, motivos e lista da calculadora;
@@ -23,6 +26,7 @@
 //! (base, aliquota efetiva, IBS, CBS, veja [`previa`]) e a LEITURA de um texto de aliquota ou de reducao com mais de 4
 //! casas. Os casos em `tests/casos/reforma.json` conferem texto a texto.
 pub mod aliquotas;
+pub mod anexos;
 pub mod atividades_sn;
 #[cfg(feature = "nfe")]
 pub mod calculo;
