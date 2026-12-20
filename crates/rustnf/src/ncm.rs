@@ -323,11 +323,14 @@ fn txt(v: &Value, k: &str) -> String {
     }
 }
 
-/// A vigencia de uma linha: vazio ou ano 9999 = sem limite (`None`); `dd/mm/aaaa` valido = a data; o resto (`31/02/2026`,
-/// texto que nao e' data) recusa a tabela: uma data de fim ilegivel nao pode virar vigencia aberta.
+/// A data que a tabela oficial usa para "sem fim de vigencia".
+const SEM_FIM: &str = "31/12/9999";
+
+/// A vigencia de uma linha: vazio ou [`SEM_FIM`] = sem limite (`None`); `dd/mm/aaaa` valido = a data; o resto
+/// (`31/02/2026`, `99/99/9999`, texto que nao e' data) recusa a tabela: uma data ilegivel nao pode virar vigencia aberta.
 fn data_da_linha(codigo: &str, campo: &str, s: &str) -> Result<Option<NaiveDate>, ErroNcm> {
     let t = s.trim();
-    if t.is_empty() {
+    if t.is_empty() || t == SEM_FIM {
         return Ok(None);
     }
     let invalida = || {
@@ -353,9 +356,6 @@ fn data_da_linha(codigo: &str, campo: &str, s: &str) -> Result<Option<NaiveDate>
         t[3..5].parse().map_err(|_| invalida())?,
         t[6..].parse().map_err(|_| invalida())?,
     );
-    if a >= 9999 {
-        return Ok(None);
-    }
     NaiveDate::from_ymd_opt(a, m, d)
         .map(Some)
         .ok_or_else(invalida)

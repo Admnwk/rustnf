@@ -149,6 +149,8 @@ fn data_de_vigencia_ilegivel_recusa_a_tabela() {
         ("01/01/2020", "2020-12-31"),
         ("32/01/2020", "31/12/9999"),
         ("Início 01/04/2022", "31/12/9999"),
+        ("01/01/2020", "99/99/9999"),
+        ("01/01/2020", "31/02/9999"),
     ] {
         let e = Tabela::de_json(uma_linha(inicio, fim).as_bytes()).err();
         assert_eq!(
