@@ -21,6 +21,7 @@ use gpui_kit::{
 
 use super::NovaNfe;
 use crate::modelo::certificado::Gravidade;
+use crate::modelo::class_trib_busca::ajuda_do_class_trib;
 use crate::modelo::mascara::centavos_para_dinheiro;
 use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::CampoItem;
@@ -499,7 +500,7 @@ impl NovaNfe {
                         .small()
                         .disabled(travado)
                         .on_click(cx.listener(move |this, _, window, cx| {
-                            this.abrir_busca_ncm(i, window, cx)
+                            this.abrir_busca(CampoItem::Ncm, i, window, cx)
                         })),
                 ),
             )
@@ -624,11 +625,24 @@ impl NovaNfe {
                         campo(
                             "Classificação do IBS/CBS (cClassTrib)",
                             false,
-                            Some("Vazio = 000001, tributação integral. Outra classificação: pergunte ao seu contador.".into()),
+                            Some(ajuda_do_class_trib(&item.class_trib, self.ctx.hoje).into()),
                             None,
                             self.texto_do_item(i, CampoItem::ClassTrib),
                         )
                         .col_span(1),
+                    ),
+                )
+                .child(
+                    h_flex().child(
+                        Button::new(SharedString::from(format!("nfe-buscar-ctrib-{i}")))
+                            .label("Buscar classificação")
+                            .icon(IconName::Search)
+                            .outline()
+                            .small()
+                            .disabled(self.travado())
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.abrir_busca(CampoItem::ClassTrib, i, window, cx)
+                            })),
                     ),
                 );
         } else {

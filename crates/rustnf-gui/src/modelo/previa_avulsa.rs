@@ -257,6 +257,25 @@ pub struct Classificacao {
 /// acento, todas as palavras). Termo vazio: nada.
 #[must_use]
 pub fn buscar_classificacao(termo: &str, data: Option<&str>) -> Vec<Classificacao> {
+    classificacoes_que_casam(termo, "nfse", data)
+        .into_iter()
+        .take(LIMITE_DA_BUSCA)
+        .map(|c| Classificacao {
+            codigo: c.codigo.clone(),
+            nome: c.nome.clone(),
+            descricao: c.descricao.clone(),
+        })
+        .collect()
+}
+
+/// As `cClassTrib` do `documento` (`nfse`, `nfe`...) vigentes na `data` que casam com TODAS as palavras do termo (sem
+/// acento) no codigo, no nome ou na descricao, em ordem de codigo. Termo vazio: nada.
+#[must_use]
+pub fn classificacoes_que_casam(
+    termo: &str,
+    documento: &str,
+    data: Option<&str>,
+) -> Vec<&'static tabela::ClassTrib> {
     let palavras: Vec<String> = sem_acento(termo)
         .split_whitespace()
         .map(str::to_string)
@@ -264,7 +283,7 @@ pub fn buscar_classificacao(termo: &str, data: Option<&str>) -> Vec<Classificaca
     if palavras.is_empty() {
         return Vec::new();
     }
-    let mut achadas: Vec<&tabela::ClassTrib> = tabela::classificacoes(None, Some("nfse"), data)
+    let mut achadas: Vec<&tabela::ClassTrib> = tabela::classificacoes(None, Some(documento), data)
         .into_iter()
         .filter(|c| {
             let palheiro = format!(
@@ -278,14 +297,6 @@ pub fn buscar_classificacao(termo: &str, data: Option<&str>) -> Vec<Classificaca
         .collect();
     achadas.sort_by(|a, b| a.codigo.cmp(&b.codigo));
     achadas
-        .into_iter()
-        .take(LIMITE_DA_BUSCA)
-        .map(|c| Classificacao {
-            codigo: c.codigo.clone(),
-            nome: c.nome.clone(),
-            descricao: c.descricao.clone(),
-        })
-        .collect()
 }
 
 #[cfg(test)]
