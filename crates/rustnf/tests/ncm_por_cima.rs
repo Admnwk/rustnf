@@ -63,7 +63,11 @@ fn so_a_mais_nova_vai_por_cima_e_vale_para_busca_validacao_e_montagem() {
     assert!(!ncm::usar_mais_nova(baixada("sem data nenhuma")));
     assert!(std::ptr::eq(ncm::tabela(), embutida));
     // a da mesma data da embutida tambem nao troca
-    let mesma = embutida.vigente_em().unwrap().format("Vigente em %d/%m/%Y").to_string();
+    let mesma = embutida
+        .vigente_em()
+        .unwrap()
+        .format("Vigente em %d/%m/%Y")
+        .to_string();
     assert!(!ncm::usar_mais_nova(baixada(&mesma)));
     assert!(std::ptr::eq(ncm::tabela(), embutida));
 
@@ -88,5 +92,8 @@ fn so_a_mais_nova_vai_por_cima_e_vale_para_busca_validacao_e_montagem() {
     assert!(!ncm::usar_mais_nova(baixada("Vigente em 20/12/2026")));
     assert!(std::ptr::eq(ncm::tabela(), t));
     assert!(ncm::usar_mais_nova(baixada("Vigente em 02/03/2027")));
-    assert_eq!(ncm::tabela().vigente_em(), NaiveDate::from_ymd_opt(2027, 3, 2));
+    assert_eq!(
+        ncm::tabela().vigente_em(),
+        NaiveDate::from_ymd_opt(2027, 3, 2)
+    );
 }

@@ -313,8 +313,11 @@ impl TelaProdutos {
         }
         let termo = self.buffer.descricao.clone();
         let hoje = hoje_em_brasilia(self.servicos.agora());
-        self.buscar_ncm
-            .update(cx, |b, cx| b.abrir(&termo, hoje, window, cx));
+        let (ncm, pasta) = (self.servicos.tabela_ncm(), self.config.notas.pasta.clone());
+        self.buscar_ncm.update(cx, |b, cx| {
+            b.permitir_atualizar(ncm, pasta);
+            b.abrir(&termo, hoje, window, cx);
+        });
     }
 
     /// A pessoa clicou num NCM do dialogo: vai para o produto em edicao.

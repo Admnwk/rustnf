@@ -390,7 +390,9 @@ mod testes {
                 vigente: ncm::embutida().vigente_em()
             }
         );
-        assert!(r.frase().starts_with("A tabela da NCM já está em dia (vigente em "));
+        assert!(r
+            .frase()
+            .starts_with("A tabela da NCM já está em dia (vigente em "));
         assert!(!caminho(&pasta).exists());
         assert_eq!(instalar("  ", b"{}"), Err(ErroAtualizacao::SemPasta));
         // a url nao responde: sem pasta, o erro e' o da pasta (nao tentou a rede)
@@ -419,9 +421,14 @@ mod testes {
             ErroAtualizacao::Formato,
             ErroAtualizacao::Gravar("acesso negado".into()),
         ] {
-            assert!(e.frase().ends_with("a tabela de agora continua valendo."), "{e:?}");
+            assert!(
+                e.frase().ends_with("a tabela de agora continua valendo."),
+                "{e:?}"
+            );
         }
-        assert!(ErroAtualizacao::Indisponivel.frase().contains("01:00 às 03:00"));
+        assert!(ErroAtualizacao::Indisponivel
+            .frase()
+            .contains("01:00 às 03:00"));
         let a = Atualizacao::Atualizada {
             de: dia(2026, 12, 20),
             para: dia(2027, 3, 1).unwrap(),

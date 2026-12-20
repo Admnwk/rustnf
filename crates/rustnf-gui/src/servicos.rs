@@ -270,6 +270,59 @@ impl BuscaCep for CepReal {
     }
 }
 
+/// Futuro da atualizacao da tabela da NCM.
+pub type FuturoNcm = Pin<
+    Box<
+        dyn Future<Output = Result<rustnf_app::ncm::Atualizacao, rustnf_app::ncm::ErroAtualizacao>>
+            + Send
+            + 'static,
+    >,
+>;
+
+/// A tabela da NCM da pasta de notas: carregar a gravada e atualizar pelo portal. O real mexe na tabela do processo
+/// (`rustnf::ncm::usar_mais_nova`) e vai a rede; os testes trocam por um que nao mexe em nada.
+pub trait TabelaNcm: Send + Sync {
+    /// Poe em uso a tabela gravada na `pasta` de notas, se for mais nova (veja `rustnf_app::ncm::carregar_da_pasta`).
+    ///
+    /// # Errors
+    ///
+    /// O arquivo existe e nao e' a tabela, ou nao abre.
+    fn carregar(&self, pasta: &str) -> Result<bool, rustnf_app::ncm::ErroAtualizacao>;
+    /// Baixa do portal e instala na `pasta` de notas (veja `rustnf_app::ncm::atualizar`).
+    fn atualizar(&self, pasta: String) -> FuturoNcm;
+}
+
+/// A tabela da NCM real: o arquivo da pasta e o Portal Unico.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NcmReal;
+
+impl TabelaNcm for NcmReal {
+    fn carregar(&self, pasta: &str) -> Result<bool, rustnf_app::ncm::ErroAtualizacao> {
+        rustnf_app::ncm::carregar_da_pasta(pasta)
+    }
+
+    fn atualizar(&self, pasta: String) -> FuturoNcm {
+        Box::pin(async move {
+            rustnf_app::ncm::atualizar(&pasta, rustnf_app::ncm::URL_NCM, Duration::from_secs(120))
+                .await
+        })
+    }
+}
+
+/// A tabela da NCM dos testes que nao a trocam: nada a carregar, e atualizar nao vai a rede.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NcmSemRede;
+
+impl TabelaNcm for NcmSemRede {
+    fn carregar(&self, _pasta: &str) -> Result<bool, rustnf_app::ncm::ErroAtualizacao> {
+        Ok(false)
+    }
+
+    fn atualizar(&self, _pasta: String) -> FuturoNcm {
+        Box::pin(async { Err(rustnf_app::ncm::ErroAtualizacao::Rede) })
+    }
+}
+
 /// O teste de conexao real, com TLS mutuo.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ConexaoReal;
@@ -340,6 +393,7 @@ pub struct Servicos {
     fabrica_nfe: Arc<dyn FabricaNfe>,
     abridor: Arc<dyn AbrirArquivos>,
     cep: Arc<dyn BuscaCep>,
+    ncm: Arc<dyn TabelaNcm>,
     intervalo: Duration,
     calendario: Calendario,
     /// O arquivo de configuracao como estava na ultima leitura ou gravacao desta janela (`None` dentro = nao existia):
@@ -366,6 +420,7 @@ impl Servicos {
             fabrica_nfe: Arc::new(FabricaNfeReal),
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
+            ncm: Arc::new(NcmReal),
             intervalo: INTERVALO_PADRAO,
             calendario: Arc::new(rustnf::reforma::calendario::definir_inicio_cobranca),
             lido: Arc::default(),
@@ -392,6 +447,19 @@ impl Servicos {
         Arc::clone(&self.cep)
     }
 
+    /// Troca quem carrega e atualiza a tabela da NCM (os testes usam uma que nao mexe no processo nem vai a rede).
+    #[must_use]
+    pub fn com_tabela_ncm(mut self, ncm: Arc<dyn TabelaNcm>) -> Self {
+        self.ncm = ncm;
+        self
+    }
+
+    /// Quem carrega e atualiza a tabela da NCM.
+    #[must_use]
+    pub fn tabela_ncm(&self) -> Arc<dyn TabelaNcm> {
+        Arc::clone(&self.ncm)
+    }
+
     /// Os servicos com tudo trocavel, para os testes.
     #[must_use]
     pub fn com(
@@ -413,6 +481,8 @@ impl Servicos {
             fabrica_nfe: Arc::new(FabricaNfeSemTransporte),
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
+            // os testes rodam em paralelo no mesmo processo: a tabela da NCM so' muda com `com_tabela_ncm`
+            ncm: Arc::new(NcmSemRede),
             intervalo: INTERVALO_PADRAO,
             // os testes rodam em paralelo no mesmo processo: o inicio da cobranca so' muda com `com_calendario`
             calendario: Arc::new(|_| Ok(())),
@@ -477,10 +547,21 @@ impl Servicos {
         *lido = self.local_do_arquivo().map(|c| std::fs::read(c).ok());
         self.aplicar_calendario(inicio)?;
         drop(lido);
-        let (ambiente, variaveis) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
-            Ok(e) => (Ambiente::de_config(&e.config.sefin.ambiente), e.variaveis),
-            Err(_) => (Ambiente::de_config(&config.sefin.ambiente), Vec::new()),
+        let (ambiente, variaveis, pasta) = match Efetiva::de(config.clone(), arquivo.clone(), env) {
+            Ok(e) => (
+                Ambiente::de_config(&e.config.sefin.ambiente),
+                e.variaveis,
+                e.config.notas.pasta,
+            ),
+            Err(_) => (
+                Ambiente::de_config(&config.sefin.ambiente),
+                Vec::new(),
+                config.notas.pasta.clone(),
+            ),
         };
+        // CALADO-OK: a tabela da NCM gravada na pasta que nao abre deixa a embutida em uso; o dialogo "Buscar NCM" diz a
+        // data da tabela em uso e "Atualizar a tabela" grava outra por cima
+        let _ = self.ncm.carregar(&pasta);
         Ok(Carga {
             config,
             arquivo,

@@ -62,7 +62,10 @@ fn a_mais_nova_e_gravada_e_posta_em_uso_e_a_parada_nao_grava() {
 
     // parada programada: nada gravado, a embutida segue
     let parada = portal(br#"{"code":"PUCX-ER0014","message":"parada"}"#.to_vec(), 1);
-    assert_eq!(rodar(atualizar(&p, &parada, t)), Err(ErroAtualizacao::Indisponivel));
+    assert_eq!(
+        rodar(atualizar(&p, &parada, t)),
+        Err(ErroAtualizacao::Indisponivel)
+    );
     assert!(!caminho(&pasta).exists());
     assert!(std::ptr::eq(ncm::tabela(), ncm::embutida()));
 
@@ -80,18 +83,30 @@ fn a_mais_nova_e_gravada_e_posta_em_uso_e_a_parada_nao_grava() {
         }
     );
     assert_eq!(std::fs::read(caminho(&pasta)).unwrap(), corpo);
-    assert_eq!(ncm::tabela().vigente_em(), NaiveDate::from_ymd_opt(2027, 3, 1));
+    assert_eq!(
+        ncm::tabela().vigente_em(),
+        NaiveDate::from_ymd_opt(2027, 3, 1)
+    );
     assert!(ncm::tabela().obter("12345678").is_some());
 
     // a mesma de novo: em dia, sem regravar
-    let antes = std::fs::metadata(caminho(&pasta)).unwrap().modified().unwrap();
+    let antes = std::fs::metadata(caminho(&pasta))
+        .unwrap()
+        .modified()
+        .unwrap();
     assert_eq!(
         rodar(atualizar(&p, &url, t)),
         Ok(Atualizacao::JaEmDia {
             vigente: NaiveDate::from_ymd_opt(2027, 3, 1)
         })
     );
-    assert_eq!(std::fs::metadata(caminho(&pasta)).unwrap().modified().unwrap(), antes);
+    assert_eq!(
+        std::fs::metadata(caminho(&pasta))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        antes
+    );
     // a gravada ja' esta em uso: carregar de novo nao troca
     assert_eq!(carregar_da_pasta(&p), Ok(false));
     let _ = std::fs::remove_dir_all(&pasta);

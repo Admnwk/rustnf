@@ -422,13 +422,17 @@ fn explicar(a: &ArgExplicarNfe) -> Result<(), Erro> {
 async fn atualizar_ncm(json: bool, config: Option<&Path>) -> Result<(), Erro> {
     use rustnf_app::ncm::{atualizar, Atualizacao, ErroAtualizacao, URL_NCM};
     let efetiva = configuracao::carregar(config)?;
-    let r = atualizar(&efetiva.config.notas.pasta, URL_NCM, Duration::from_secs(120))
-        .await
-        .map_err(|e| match e {
-            ErroAtualizacao::SemPasta => Erro::Uso(e.frase()),
-            ErroAtualizacao::Gravar(_) => Erro::Entrada(e.frase()),
-            _ => Erro::Rede(e.frase()),
-        })?;
+    let r = atualizar(
+        &efetiva.config.notas.pasta,
+        URL_NCM,
+        Duration::from_secs(120),
+    )
+    .await
+    .map_err(|e| match e {
+        ErroAtualizacao::SemPasta => Erro::Uso(e.frase()),
+        ErroAtualizacao::Gravar(_) => Erro::Entrada(e.frase()),
+        _ => Erro::Rede(e.frase()),
+    })?;
     if !json {
         return escrever_stdout(format!("{}\n", r.frase()).as_bytes());
     }

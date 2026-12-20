@@ -901,7 +901,16 @@ fn ncm_da_pasta_vale_por_cima_e_atualizar_precisa_da_pasta() {
     .unwrap();
     let s = rodar(
         &p,
-        &["--config", &cfg, "nfe", "ncm", "12345678", "--json", "--data", "2026-12-20"],
+        &[
+            "--config",
+            &cfg,
+            "nfe",
+            "ncm",
+            "12345678",
+            "--json",
+            "--data",
+            "2026-12-20",
+        ],
         None,
     );
     assert_eq!(s.codigo, 0, "{}", s.err);
@@ -911,18 +920,36 @@ fn ncm_da_pasta_vale_por_cima_e_atualizar_precisa_da_pasta() {
         (Some("ok"), Some("2027-03-01"))
     );
     // sem a configuracao, a embutida
-    let s = rodar(&p, &["nfe", "ncm", "12345678", "--json", "--data", "2026-12-20"], None);
+    let s = rodar(
+        &p,
+        &["nfe", "ncm", "12345678", "--json", "--data", "2026-12-20"],
+        None,
+    );
     let v: Value = serde_json::from_str(&s.out).unwrap();
     assert_eq!(v["tabela"]["vigente_em"].as_str(), Some("2026-12-20"));
     // arquivo estragado: avisa e segue a embutida
     std::fs::write(tabela.join("ncm.json"), "nao e' a tabela").unwrap();
     let s = rodar(
         &p,
-        &["--config", &cfg, "nfe", "ncm", "2203", "--data", "2026-12-20"],
+        &[
+            "--config",
+            &cfg,
+            "nfe",
+            "ncm",
+            "2203",
+            "--data",
+            "2026-12-20",
+        ],
         None,
     );
     assert_eq!(s.codigo, 0, "{}", s.err);
-    assert!(s.err.contains("aviso: a tabela da NCM da pasta de notas (tabelas/ncm.json) nao foi lida (formato)"), "{}", s.err);
+    assert!(
+        s.err.contains(
+            "aviso: a tabela da NCM da pasta de notas (tabelas/ncm.json) nao foi lida (formato)"
+        ),
+        "{}",
+        s.err
+    );
     assert!(s.out.contains("(tabela de 20/12/2026)"), "{}", s.out);
 
     // --atualizar sem pasta de notas: recusa sem ir a rede
@@ -930,7 +957,13 @@ fn ncm_da_pasta_vale_por_cima_e_atualizar_precisa_da_pasta() {
     std::fs::write(&sem_pasta, "[emitente]\ncnpj = \"11222333000181\"\n").unwrap();
     let s = rodar(
         &p,
-        &["--config", &sem_pasta.to_string_lossy(), "nfe", "ncm", "--atualizar"],
+        &[
+            "--config",
+            &sem_pasta.to_string_lossy(),
+            "nfe",
+            "ncm",
+            "--atualizar",
+        ],
         None,
     );
     assert_eq!(s.codigo, 2, "{}", s.err);
