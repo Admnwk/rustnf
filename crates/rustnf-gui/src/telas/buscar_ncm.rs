@@ -187,6 +187,12 @@ impl BuscarNcm {
         coluna.into_any_element()
     }
 
+    /// O texto da busca (os testes).
+    #[cfg(test)]
+    pub(super) fn termo(&self, cx: &App) -> String {
+        self.busca.read(cx).value().to_string()
+    }
+
     /// Os codigos da lista (os testes).
     #[cfg(test)]
     pub(super) fn codigos(&self) -> Vec<String> {

@@ -790,6 +790,10 @@ fn o_buscar_ncm_do_produto_mostra_as_opcoes_e_so_preenche_o_que_a_pessoa_clica(
     // o dialogo abre buscando pela descricao do produto
     assert!(existe(cx, &c, "buscar-ncm-busca"));
     let buscar = cx.update(|cx| c.nova.read(cx).buscar_ncm.clone());
+    assert_eq!(
+        cx.update(|cx| buscar.read(cx).termo(cx)),
+        "Cafe torrado 500g"
+    );
     digitar(cx, &c, "buscar-ncm-busca", "camiseta algodao");
     esperar_a_lista_do_ncm(cx, buscar.clone(), |l| l.iter().any(|n| n == "61091000"));
     // varias opcoes: nada e' escolhido sozinho
