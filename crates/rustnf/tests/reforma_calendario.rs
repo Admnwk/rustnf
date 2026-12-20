@@ -324,6 +324,7 @@ fn ler_e_conferir_o_inicio_sem_troca_lo() {
         "2027-03-01T00:00:00",
         "+2027-03-01",
         "marco",
+        "1",
     ] {
         let e = ler_inicio(ruim).unwrap_err();
         assert_eq!(e.regra, "inicio_cobranca", "{ruim}");
