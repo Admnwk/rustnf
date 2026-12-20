@@ -20,14 +20,25 @@ use super::modelo::*;
 use super::partes::tabela_sn_vigente;
 use super::VER_PROC;
 
-/// Ano de emissao (AA da posicao 3-4) da chave de uma NF-e ou NFC-e (modelo 55 ou 65 nas posicoes 21-22); outra
-/// chave ou texto que nao e' chave, `None`.
+/// Ano de regime da reforma do mes de emissao (AAMM das posicoes 3-6) da chave de uma NF-e ou NFC-e (modelo 55 ou 65
+/// nas posicoes 21-22): o ano civil, ou 2026 no periodo de testes estendido ([`crate::reforma::calendario`]); outra
+/// chave, mes fora de 01 a 12 ou texto que nao e' chave, `None`.
 pub(crate) fn ano_nfe_da_chave(chave: &str) -> Option<i32> {
     let c = crate::chave_dfe::limpar(chave);
     if c.len() != 44 || !matches!(c.get(20..22), Some("55" | "65")) {
         return None;
     }
-    c.get(2..4)?.parse::<i32>().ok().map(|aa| 2000 + aa)
+    let aa = c.get(2..4)?.parse::<i32>().ok()?;
+    let mm = c
+        .get(4..6)?
+        .parse::<u32>()
+        .ok()
+        .filter(|m| (1..=12).contains(m))?;
+    // ano de regime da reforma pelo mes da emissao (2026 tambem no periodo de testes estendido)
+    Some(crate::reforma::calendario::ano_da_reforma_no_mes(
+        2000 + aa,
+        mm,
+    ))
 }
 
 /// Texto de um campo (numero vira texto); ausente ou de outro tipo, `None`.
@@ -653,4 +664,27 @@ fn difal_de_json(o: &Value) -> Result<difal::Grupo, String> {
         fcp: txt("fcp", "0"),
         vbc_uf_dest: o.get("vbc_uf_dest").and_then(Value::as_i64),
     })
+}
+
+#[cfg(test)]
+mod testes {
+    use super::ano_nfe_da_chave;
+
+    fn chave(aamm: &str, modelo: &str) -> String {
+        format!("35{aamm}11222333000181{modelo}0010000000011000000010")
+    }
+
+    #[test]
+    fn ano_da_chave_pelo_mes_e_pelo_modelo() {
+        assert_eq!(ano_nfe_da_chave(&chave("2612", "55")), Some(2026));
+        assert_eq!(ano_nfe_da_chave(&chave("2701", "65")), Some(2027));
+        // mes fora de 01 a 12 e modelo que nao e' NF-e/NFC-e: sem ano
+        for c in [
+            chave("2700", "55"),
+            chave("2713", "55"),
+            chave("2612", "57"),
+        ] {
+            assert_eq!(ano_nfe_da_chave(&c), None, "{c}");
+        }
+    }
 }

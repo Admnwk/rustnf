@@ -580,6 +580,8 @@ fn estorno_perda(
                 "1319-Rejeicao: Data da perda informada indevidamente [nItem: {i}]"
             ));
         }
+        // a data permitida e' a do texto da NT (UB118a-30): fica fixa mesmo com outro inicio da cobranca
+        // (`reforma::calendario`) -- o `conferir` nao recusa o que a SEFAZ aceita
         if dp < "2027-01-01" {
             out.push(format!(
                 "1320-Rejeicao: Data da perda menor que a data permitida [nItem: {i}]"

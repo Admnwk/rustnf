@@ -5,7 +5,7 @@
 //! O total do IBS/CBS da nota (`IBSCBSTot`) e o `vNFTot`.
 
 use super::super::aliquotas::tributos_somam_no_total;
-use super::super::{ano_de, fmt2, Resultado};
+use super::super::{calendario, fmt2, Resultado};
 use super::*;
 
 // ----------------------------------------------------------------------------------- total
@@ -196,7 +196,7 @@ pub fn totalizar(itens: &[&ItemIbsCbs]) -> Option<TotalIbsCbs> {
 pub fn vnftot(vnf: &str, total: Option<&TotalIbsCbs>, data: &str, v_is: &str) -> Resultado<i64> {
     let base = c2(vnf, "vNF")?;
     match total {
-        Some(t) if tributos_somam_no_total(ano_de(data)?) => {
+        Some(t) if tributos_somam_no_total(calendario::ano_da_reforma(data)?) => {
             Ok(base + t.v_ibs + t.v_cbs + c2(v_is, "vIS")? + t.mono.vtot_ibs + t.mono.vtot_cbs)
         }
         _ => Ok(base),

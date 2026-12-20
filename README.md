@@ -75,6 +75,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.011 v1.00, 2o lote | dez eventos novos de apuração (estornos de crédito, área incentivada, pagamento antecipado, consórcio), campos novos no 112130, 211124 e 211110, estornos de bens e serviços também na NFC-e | 05/04/2027 (homologação 08/03/2027) | pela data, na biblioteca, desde a 0.34.0 |
 | NF-e: NT 2025.002 v1.60, 3a onda | alíquota do IBS na compra governamental de 2027-2028 pelo ente comprador (UB18-20, 1313; UB37-20, 1314) | 26/04/2027 (homologação 29/03/2027) | pela data, desde a 0.33.0 |
 | NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
+| LC 214/2025: início da cobrança do IBS e da CBS | fim do período de testes de 2026: alíquotas da lei, PIS e COFINS dispensados, IBS/CBS no `vNFTot` | 01/01/2027; a proposta de acordo nas ADIs 8.053 e 8.071 (19/12/2026) leva para 01/03/2027 se o STF homologar | pela data de 2027 em diante; o início troca, para o processo inteiro, por `reforma::calendario::definir_inicio_cobranca` (os meses antes dele seguem as regras de 2026) |
 
 As datas vêm do cronograma de cada Nota Técnica (Portal Nacional da NF-e e Portal da NFS-e) e estão em
 `crates/rustnf/src/nfe/vigencias.rs`.

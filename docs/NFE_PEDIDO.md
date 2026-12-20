@@ -9,6 +9,11 @@ A montagem NAO envia a nota a SEFAZ.
 * Valor monetario e percentual vao em texto (`"10.50"`) ou inteiro; numero com ponto flutuante e' recusado. Os campos que
   a tabela diz "em centavos" sao inteiros.
 * Data e hora em ISO 8601 COM fuso (`2026-10-03T09:00:00-03:00`); sem fuso e' erro (nao se chuta o horario de Brasilia).
+* As regras de 2026 (periodo de testes: aliquotas de teste, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`) valem ate a
+  vespera do inicio da cobranca do IBS/CBS: 1o/1/2027 pela LC 214/2025. Quem usa a biblioteca troca o inicio por
+  `reforma::calendario::definir_inicio_cobranca` (por exemplo, para o 1o/3/2027 da proposta de acordo nas ADIs 8.053 e
+  8.071, se o STF homologar); os meses de 2027 antes dele seguem as regras de 2026, inclusive o ano das notas
+  referenciadas (`ano_ref_*`).
 * Sim/nao (`remover_acento`, `aviso_valor_comercial`, `itens[].icms.partilha`, `itens[].icms.repasse`) em `true`/`false`
   ou no texto `"true"`/`"false"`; ausente vale o padrao do campo; outro valor (`0`, `"nao"`) e' recusado com o nome do
   campo.
@@ -165,8 +170,8 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].quantidade` | `qCom`. |
 | `itens[].valor_unitario` | `vUnCom`. |
 | `itens[].icms` | ICMS. Ausente so' na nota de credito ou de debito (`finNFe` 5 ou 6, B25-80); nas demais e' a rejeicao 1002. |
-| `itens[].pis` | PIS. Ausente so' na nota de credito ou de debito ou na emitida de 2027 em diante; nas demais e' a rejeicao 745. |
-| `itens[].cofins` | COFINS. Ausente so' na nota de credito ou de debito ou na emitida de 2027 em diante; nas demais e' a rejeicao 748. |
+| `itens[].pis` | PIS. Ausente so' na nota de credito ou de debito ou na emitida do inicio da cobranca do IBS/CBS em diante (1o/1/2027 pela lei; ver `reforma::calendario`); nas demais e' a rejeicao 745. |
+| `itens[].cofins` | COFINS. Ausente so' na nota de credito ou de debito ou na emitida do inicio da cobranca do IBS/CBS em diante (1o/1/2027 pela lei; ver `reforma::calendario`); nas demais e' a rejeicao 748. |
 | `itens[].valor_produto` | `vProd`; vazio = `qCom` x `vUnCom` arredondado a 2 casas. |
 | `itens[].gtin` | `cEAN`; vazio = `SEM GTIN`. |
 | `itens[].gtin_trib` | `cEANTrib`; vazio = o `cEAN`. |
@@ -337,9 +342,9 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.fin_nfe` | `finNFe` da nota (vem dela quando ausente). |
 | `itens[].ibscbs.tp_nf_credito` | `tpNFCredito` da nota (vem dela quando ausente). |
 | `itens[].ibscbs.cbs_zero_alc_zfm` | pCBS zero na area incentivada ZFM/ALC (UB56-10, excecao 3). |
-| `itens[].ibscbs.tp_amb` | `tpAmb` da nota (vem dela quando ausente). Em 2026 a homologacao aceita tambem a aliquota de 2027 (UB18-10, UB37-10 e UB56-10, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10). |
-| `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente). Antes de 2027, a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
-| `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` (ou a mais antiga de `dfe_refs`) do item (vem da chave quando ausente). Antes de 2027, a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
+| `itens[].ibscbs.tp_amb` | `tpAmb` da nota (vem dela quando ausente). No periodo de testes (2026) a homologacao aceita tambem a aliquota do inicio da cobranca (UB18-10, UB37-10 e UB56-10, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10). |
+| `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente; do mes no periodo de testes estendido, 2026). Antes do inicio da cobranca (2027 pela lei), a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
+| `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` (ou a mais antiga de `dfe_refs`) do item (vem da chave quando ausente; do mes no periodo de testes estendido, 2026). Antes do inicio da cobranca (2027 pela lei), a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
 | `itens[].ibscbs.bem_movel_usado` | Fornecimento de bem movel usado (vem de `itens[].ind_bem_movel_usado` 1 quando ausente): o credito presumido da operacao passa com qualquer cCredPres mesmo onde o cClassTrib nao o permite (UB120-20, excecao 1, NT 2025.002 v1.61). |
 | `itens[].ibscbs.red_bc` | `gRedBC` (venda ou revenda de bem de capital usado, arts. 406 e 407 da LC 214/2025; schema PL_010i): a reducao sai do `vBC` so' na conta do tributo (UB35-10, UB54-10 e UB67-10). So' com `itens[].ind_bem_movel_usado` 2 ou 3 (UB16a-10, 1308), sem diferimento. O valor da venda pela lei: `reforma::calculo::red_bc_art406`; na revenda, o da nota de aquisicao. |
 | `itens[].ibscbs.ind_transicao_408` | `indTransicao408` (art. 408 da LC 214/2025, fornecimento ainda tributado pelo PIS/Cofins; schema PL_010i): aceita o pCBS zero (UB56-10 e UB56-20, excecao 5). So' NF-e (UB56a-10, 1315) com `fin_nfe` 1 ou 2 (UB56a-20, 1316). |
@@ -400,7 +405,7 @@ a tabela e' publicada a parte.
 |---|---|
 | `itens[].ibscbs.estorno.ibs` | Valor do IBS estornado. |
 | `itens[].ibscbs.estorno.cbs` | Valor da CBS estornada. |
-| `itens[].ibscbs.estorno.d_perda` | Data da perda (`dPerda`, AAAA-MM-DD; schema PL_010i, NT 2025.002 v1.60 UB118a): so' na nota de debito 07 (perda em estoque, 1319), de 01/01/2027 em diante (1320) e ate' o dia da emissao (1321). Obrigatoria no item com estorno da nota de debito 07 a partir da 3a onda (26/04/2027 em producao, 1318). Antes do PL_010i e' a rejeicao 225. |
+| `itens[].ibscbs.estorno.d_perda` | Data da perda (`dPerda`, AAAA-MM-DD; schema PL_010i, NT 2025.002 v1.60 UB118a): so' na nota de debito 07 (perda em estoque, 1319), de 01/01/2027 em diante (1320, data do texto da NT, mesmo com outro inicio da cobranca) e ate' o dia da emissao (1321). Obrigatoria no item com estorno da nota de debito 07 a partir da 3a onda (26/04/2027 em producao, 1318). Antes do PL_010i e' a rejeicao 225. |
 
 ## itens[].ibscbs.mono
 
