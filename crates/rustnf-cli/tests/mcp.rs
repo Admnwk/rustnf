@@ -170,6 +170,8 @@ async fn tools_list_sem_emissao_so_tem_as_de_leitura() {
                 "conferir_nfe",
                 "montar_nfe",
                 "gerar_danfe",
+                "buscar_ncm",
+                "explicar_retorno_nfe",
                 "gerar_danfce"
             ]
         );
@@ -190,7 +192,7 @@ async fn tools_list_sem_emissao_so_tem_as_de_leitura() {
 async fn tools_list_com_emissao_so_mostra_as_de_emissao_com_o_bearer() {
     let app = app_emissao(Falso::default());
     let (_, _, corpo) = enviar(&app, moderna("tools/list", json!({}), &[])).await;
-    assert_eq!(nomes(&json_do_corpo(&corpo)).len(), 8);
+    assert_eq!(nomes(&json_do_corpo(&corpo)).len(), 10);
 
     let a = auth();
     let (st, _, corpo) = enviar(
@@ -200,7 +202,7 @@ async fn tools_list_com_emissao_so_mostra_as_de_emissao_com_o_bearer() {
     .await;
     assert_eq!(st, StatusCode::OK);
     let n = nomes(&json_do_corpo(&corpo));
-    assert_eq!(n.len(), 56); // 46 + listar_aguardando e mostrar_aguardando + as 5 do cadastro de produtos + as 3 de entrega da NF-e
+    assert_eq!(n.len(), 58); // 46 + listar_aguardando e mostrar_aguardando + as 5 do cadastro de produtos + as 3 de entrega da NF-e + buscar_ncm e explicar_retorno_nfe
     for nome in [
         "emitir_nfse",
         "consultar_nfse",

@@ -24,6 +24,8 @@ pub(super) const ROTAS: &[(&str, &str, Classe)] = &[
     ("POST", "/nfe/conferir", Livre),
     ("POST", "/nfe/montar", Livre),
     ("POST", "/nfe/danfe", Livre),
+    ("GET", "/nfe/ncm", Livre),
+    ("GET", "/nfe/explicar/{cstat}", Livre),
     ("POST", "/nfce/danfce", Livre),
     ("POST", "/nfe/emitir", Efeito),
     ("POST", "/nfe/epec", Efeito),
