@@ -51,6 +51,8 @@ const URLS_ACEITAS: &[&str] = &[
     // os servicos de CEP do botao "Buscar enderecos pelo CEP" da interface (so' no clique)
     r"^https://viacep\.com\.br/ws$",
     r"^https://brasilapi\.com\.br/api/cep/v1$",
+    // a documentacao oficial do Stripe, fonte da ponte do pagamento para a NFS-e (`rustnf_app::stripe`)
+    r"^https://docs\.stripe\.com/",
     // licenca SIL OFL e a fundicao, como vem no texto da licenca e no metadado das fontes Liberation
     r"^http://scripts\.sil\.org/OFL$",
     r"^http://www\.ascendercorp\.com/",

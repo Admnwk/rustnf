@@ -27,7 +27,8 @@
 //! * [`limites`] -- os tetos de valor e de quantidade do `[limites]`;
 //! * [`trilha`] -- o registro de quem pediu o que (`<pasta>/trilha/AAAA-MM.jsonl`);
 //! * [`atomico`] -- gravacao atomica de arquivo, para quem guarda algo na pasta de notas;
-//! * [`ncm`] -- a tabela da NCM atualizada pelo Portal Unico, por cima da embutida (`<pasta>/tabelas/ncm.json`).
+//! * [`ncm`] -- a tabela da NCM atualizada pelo Portal Unico, por cima da embutida (`<pasta>/tabelas/ncm.json`);
+//! * [`stripe`] -- a ponte do Stripe: a assinatura do webhook, o evento e a sessao paga do Checkout que vira o pedido da NFS-e.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
@@ -57,6 +58,7 @@ pub mod pedido;
 pub mod por_leiaute;
 pub mod recebidas;
 pub mod segredo;
+pub mod stripe;
 pub mod trilha;
 
 #[cfg(test)]
