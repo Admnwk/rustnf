@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.48.3 - 2026-12-21
+
+* **IBS/CBS do item: campo em outra forma é recusado, não ignorado.** Em `itens[].ibscbs`, a marca mandada como número ou
+  texto (`"ind_doacao": 1`) virava `false`, o `tp_amb` em texto virava produção, o grupo que não era objeto
+  (`"cred_pres": "12"`) saía da conta e o valor que faltava num grupo (`estorno` só com `ibs`) saía 0,00, tudo sem
+  aviso. Agora a leitura recusa com o nome do campo; o zero se informa. `tp_amb` e `ano_ref_*` aceitam também o inteiro
+  em texto (#121).
+* **IBS/CBS do item: o que é da nota, o item só repete.** `tp_amb`, `fin_nfe`, `tp_nf_debito`, `tp_nf_credito` e
+  `ano_ref_*` no item valem o da nota quando ausentes, `null` ou vazios; contradizer é recusado. Antes valia o do item, e a
+  nota de produção podia sair com a alíquota que só a homologação aceita (#121).
+* **Alíquotas publicadas: a tabela mal escrita é recusada.** Ano fora de AAAA, campo desconhecido, texto vazio ou forma
+  errada em `publicadas`, na NF-e e na prévia da NFS-e, eram ignorados e a conta usava o calendário embutido (ou zero).
+  Na biblioteca: `aliquotas::publicadas_conferidas` (#121).
+
 ## 0.48.2 - 2026-12-21
 
 * **Cadastros: ler, decidir e gravar dentro da trava da pasta.** O salvar e o marcar das notas mensais e o salvar de

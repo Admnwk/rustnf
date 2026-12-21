@@ -35,6 +35,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.48, da 0.47 e da 0.46
 
+* **0.48.3: o IBS/CBS do item recusa o campo escrito em outra forma.** Em `itens[].ibscbs` da NF-e, a marca mandada como
+  número, o grupo em outra forma ou o valor que faltava nele eram ignorados, e a conta seguia com outro valor. Agora a
+  montagem recusa e diz o campo. **Pedido em JSON que passava assim agora dá erro.** Detalhes no CHANGELOG.
 * **0.48.2: a NFS-e com o certificado vencido não sai, e os cadastros não perdem gravação.** A emissão com o A1
   vencido, ou que ainda não começou a valer, recusa antes de assinar e diz o que fazer. No aplicativo, duas gravações
   ao mesmo tempo no cadastro (a marca do mês feito numa nota mensal, por exemplo) não se desfazem mais. Detalhes no
