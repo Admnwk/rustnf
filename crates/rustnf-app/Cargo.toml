@@ -27,6 +27,8 @@ zeroize = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 # o nome do arquivo da chave de idempotencia e o resumo do pedido; a mesma crate que a biblioteca ja usa
 sha2 = "0.11"
+# a assinatura do webhook do Stripe (HMAC-SHA256, comparacao em tempo constante); a mesma versao que ja esta na arvore
+hmac = "0.13"
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2"] }
 # a imagem do evento de entrega que chega por HTTP e MCP; a mesma crate que a biblioteca ja usa
 base64 = "0.23"
