@@ -524,6 +524,9 @@ fn serve_confere_os_segredos_do_stripe_antes_de_subir() {
     // sem a pasta de notas
     let e = rodar(&sem_pasta, &bons, &[&emissao[..], &os_dois[..]].concat());
     assert!(e.contains("pasta de notas"), "{e}");
+    // o [stripe] ligado sem os segredos nao sobe calado
+    let e = rodar(&com_stripe, &bons, &emissao);
+    assert!(e.contains("[stripe] esta ligado"), "{e}");
     // sem a emissao
     let e = rodar(&com_stripe, &bons, &os_dois);
     assert!(e.contains("--permitir-emissao"), "{e}");

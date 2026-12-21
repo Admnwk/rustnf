@@ -177,8 +177,7 @@ pub(super) async fn aviso(
         Decisao::Emitir { chave, pedido } => (chave, pedido),
     };
     if let Err(erro) = e.resolver_cadastros(&mut pedido) {
-        e.pendencia(perfil, &chave, Some(&sessao), vec![erro.to_string()])?;
-        return ok(&json!({"ok": true, "pendencia": chave}));
+        return falhou(&e, perfil, &chave, &sessao, &erro);
     }
     let mut ctx = Contexto::http(Some(perfil), Solicitante::declarado(SOLICITANTE));
     ctx.idempotencia = Some(chave.clone());
@@ -200,8 +199,14 @@ pub(super) async fn aviso(
         },
         Err(erro) => erro,
     };
-    e.pendencia(perfil, &chave, Some(&sessao), vec![erro.to_string()])?;
-    if passa_sozinho(&erro) {
+    falhou(&e, perfil, &chave, &sessao, &erro)
+}
+
+/// A venda que nao virou nota nem pedido: a pendencia com o motivo e, se o aviso repetido resolve, 503 para o Stripe
+/// repetir; senao 200 (repetir nao muda nada, a pendencia fica para a pessoa).
+fn falhou(e: &Estado, perfil: Perfil, chave: &str, sessao: &Value, erro: &Erro) -> Resposta {
+    e.pendencia(perfil, chave, Some(sessao), vec![erro.to_string()])?;
+    if passa_sozinho(erro) {
         recusa(
             StatusCode::SERVICE_UNAVAILABLE,
             "tente_de_novo",

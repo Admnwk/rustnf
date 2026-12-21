@@ -111,10 +111,11 @@ fn ponte_stripe(args: &ArgServe, e: &Efetiva) -> Result<Option<PonteStripe>, Err
     let (segredo, chave, modo) = match (&args.stripe_segredo_env, &args.stripe_chave_env, modo) {
         (None, None, None) => return Ok(None),
         (None, None, Some(_)) => {
-            eprintln!(
-                "rustnf: Stripe sem o webhook: [stripe] esta ligado, mas faltam --stripe-segredo-env e --stripe-chave-env"
-            );
-            return Ok(None);
+            // sem os segredos o Stripe receberia 404 a cada aviso, por dias, e a venda ficaria sem nota sem ninguem ver
+            return Err(Erro::Uso(
+                "[stripe] esta ligado no arquivo de configuracao: informe --stripe-segredo-env e --stripe-chave-env (ou tire o modo de [stripe])"
+                    .into(),
+            ));
         }
         (Some(s), Some(c), Some(m)) => (s, c, m),
         (_, _, None) => {
