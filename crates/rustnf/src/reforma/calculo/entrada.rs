@@ -244,15 +244,62 @@ pub(super) fn os(v: &Value, k: &str) -> Option<String> {
     v.get(k).filter(|x| !x.is_null()).map(s)
 }
 
-fn ano_json(v: &Value, k: &str) -> Option<i32> {
-    v.get(k)
-        .and_then(Value::as_i64)
-        .and_then(|a| i32::try_from(a).ok())
+/// O campo presente, ou `None` quando ausente ou `null`.
+fn presente<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+    v.get(k).filter(|x| !x.is_null())
 }
 
-fn sub_mono(v: Option<&Value>) -> Option<MonoSub> {
-    let v = v.filter(|x| x.is_object())?;
-    Some(MonoSub {
+fn recusa<T>(k: &str, esperado: &str, veio: &Value) -> Resultado<T> {
+    Err(ErroReforma::novo(
+        format!("{k}: esperado {esperado}, veio {veio}"),
+        k,
+    ))
+}
+
+/// Marca sim/nao: so' `true`/`false`; ausente ou `null` = `padrao`. Outra forma (`1`, `"true"`) e' recusada: a marca
+/// muda o imposto do item e nao pode virar o padrao calada.
+fn marca(v: &Value, k: &str, padrao: bool) -> Resultado<bool> {
+    match presente(v, k) {
+        None => Ok(padrao),
+        Some(Value::Bool(x)) => Ok(*x),
+        Some(x) => recusa(k, "true ou false", x),
+    }
+}
+
+/// Inteiro em numero ou texto; ausente, `null` ou texto vazio = `None`. Outra forma e' recusada.
+fn inteiro(v: &Value, k: &str, esperado: &str) -> Resultado<Option<i32>> {
+    let Some(x) = presente(v, k) else {
+        return Ok(None);
+    };
+    let n = match x {
+        Value::String(t) if t.trim().is_empty() => return Ok(None),
+        Value::String(t) => t.trim().parse().ok(),
+        x => x.as_i64().and_then(|a| i32::try_from(a).ok()),
+    };
+    n.map_or_else(|| recusa(k, esperado, x), |a| Ok(Some(a)))
+}
+
+/// Valor obrigatorio do grupo: ausente ou vazio e' recusado, em vez de sair 0,00 como se informado.
+fn valor(v: &Value, grupo: &str, k: &str) -> Resultado<String> {
+    os(v, k).filter(|x| !x.trim().is_empty()).ok_or_else(|| {
+        ErroReforma::novo(
+            format!("{grupo}.{k}: obrigatorio no grupo (informe 0 se for zero)"),
+            k,
+        )
+    })
+}
+
+/// Grupo do item: objeto; ausente ou `null` = `None`. Outra forma e' recusada, em vez de o grupo sumir da conta.
+fn grupo<T>(v: &Value, k: &str, le: impl FnOnce(&Value) -> Resultado<T>) -> Resultado<Option<T>> {
+    match presente(v, k) {
+        None => Ok(None),
+        Some(x) if x.is_object() => le(x).map(Some),
+        Some(x) => recusa(k, "um objeto", x),
+    }
+}
+
+fn sub_mono(v: &Value) -> Resultado<MonoSub> {
+    Ok(MonoSub {
         q: os(v, "q"),
         ad_rem: os(v, "ad_rem"),
         vbc: os(v, "vbc"),
@@ -263,38 +310,34 @@ fn sub_mono(v: Option<&Value>) -> Option<MonoSub> {
     })
 }
 
-fn trib_mono(v: Option<&Value>) -> Option<MonoTrib> {
-    let v = v.filter(|x| x.is_object())?;
-    Some(MonoTrib {
-        padrao: sub_mono(v.get("padrao")),
-        reten: sub_mono(v.get("reten")),
-        ret: sub_mono(v.get("ret")),
-        pbio: sub_mono(v.get("pbio")),
+fn trib_mono(v: &Value) -> Resultado<MonoTrib> {
+    Ok(MonoTrib {
+        padrao: grupo(v, "padrao", sub_mono)?,
+        reten: grupo(v, "reten", sub_mono)?,
+        ret: grupo(v, "ret", sub_mono)?,
+        pbio: grupo(v, "pbio", sub_mono)?,
     })
 }
 
-fn par(v: Option<&Value>) -> Option<ParTxt> {
-    let v = v.filter(|x| x.is_object())?;
-    Some(ParTxt {
-        ibs: os(v, "ibs").unwrap_or_default(),
-        cbs: os(v, "cbs").unwrap_or_default(),
+fn par(v: &Value) -> Resultado<ParTxt> {
+    Ok(ParTxt {
+        ibs: valor(v, "estorno", "ibs")?,
+        cbs: valor(v, "estorno", "cbs")?,
     })
 }
 
-fn compet(v: Option<&Value>) -> Option<AjusteCompet> {
-    let v = v.filter(|x| x.is_object())?;
-    Some(AjusteCompet {
+fn compet(v: &Value, grupo: &str) -> Resultado<AjusteCompet> {
+    Ok(AjusteCompet {
         compet_apur: os(v, "compet_apur").unwrap_or_default(),
-        ibs: os(v, "ibs").unwrap_or_default(),
-        cbs: os(v, "cbs").unwrap_or_default(),
+        ibs: valor(v, grupo, "ibs")?,
+        cbs: valor(v, grupo, "cbs")?,
     })
 }
 
-fn cp_trib(v: Option<&Value>) -> Option<CredPresTrib> {
-    let v = v.filter(|x| x.is_object())?;
-    Some(CredPresTrib {
-        p: os(v, "p").unwrap_or_default(),
-        cond_sus: v.get("cond_sus").and_then(Value::as_bool).unwrap_or(false),
+fn cp_trib(v: &Value) -> Resultado<CredPresTrib> {
+    Ok(CredPresTrib {
+        p: valor(v, "cred_pres", "p")?,
+        cond_sus: marca(v, "cond_sus", false)?,
     })
 }
 
@@ -351,33 +394,27 @@ impl EntradaItem {
         }
         super::super::conferir_numeros_json(v, "ibscbs")
             .map_err(|m| ErroReforma::novo(m, "numero JSON"))?;
-        let b = |k: &str| v.get(k).and_then(Value::as_bool).unwrap_or(false);
-        // a marca do CRT 2 troca a aliquota da CBS: so' true/false (ausente = false)
-        let crt2_sem_regime = match v.get("crt2_sem_regime") {
-            None | Some(Value::Null) => false,
-            Some(Value::Bool(x)) => *x,
-            Some(x) => {
-                return Err(ErroReforma::novo(
-                    format!("crt2_sem_regime: esperado true ou false, veio {x}"),
-                    "crt2_sem_regime",
-                ))
-            }
+        const AMBIENTE: &str = "1 (producao) ou 2 (homologacao)";
+        const ANO: &str = "o ano em numero inteiro";
+        let homologacao = match inteiro(v, "tp_amb", AMBIENTE)? {
+            None | Some(1) => false,
+            Some(2) => true,
+            Some(_) => return recusa("tp_amb", AMBIENTE, &v["tp_amb"]),
         };
         Ok(EntradaItem {
             cst: os(v, "cst").unwrap_or_default(),
             cclass_trib: os(v, "cclass_trib").unwrap_or_default(),
             vbc: os(v, "vbc").unwrap_or_default(),
             data: os(v, "data").unwrap_or_default(),
-            aliquotas: v
-                .get("aliquotas")
-                .filter(|x| x.is_object())
-                .map(|a| AliqInformada {
-                    ibs_uf: os(a, "ibs_uf").unwrap_or_default(),
-                    ibs_mun: os(a, "ibs_mun").unwrap_or_default(),
-                    cbs: os(a, "cbs").unwrap_or_default(),
-                }),
-            publicadas: v.get("publicadas").map(aliquotas::publicadas_de_json),
-            simples_nacional: b("simples_nacional"),
+            aliquotas: grupo(v, "aliquotas", |a| {
+                Ok(AliqInformada {
+                    ibs_uf: valor(a, "aliquotas", "ibs_uf")?,
+                    ibs_mun: valor(a, "aliquotas", "ibs_mun")?,
+                    cbs: valor(a, "aliquotas", "cbs")?,
+                })
+            })?,
+            publicadas: grupo(v, "publicadas", aliquotas::publicadas_conferidas)?,
+            simples_nacional: marca(v, "simples_nacional", false)?,
             p_dif: v.get("p_dif").filter(|x| !x.is_null()).map(|x| {
                 if x.is_object() {
                     PDif {
@@ -395,72 +432,68 @@ impl EntradaItem {
                 }
             }),
             p_dev_cbs: os(v, "p_dev_cbs"),
-            trib_regular: v
-                .get("trib_regular")
-                .filter(|x| x.is_object())
-                .map(|t| TribRegular {
+            trib_regular: grupo(v, "trib_regular", |t| {
+                Ok(TribRegular {
                     cst: os(t, "cst").unwrap_or_default(),
                     cclass_trib: os(t, "cclass_trib").unwrap_or_default(),
                     ibs_uf: os(t, "ibs_uf"),
                     ibs_mun: os(t, "ibs_mun"),
                     cbs: os(t, "cbs"),
-                }),
-            cred_pres: v
-                .get("cred_pres")
-                .filter(|x| x.is_object())
-                .map(|c| CredPres {
+                })
+            })?,
+            cred_pres: grupo(v, "cred_pres", |c| {
+                Ok(CredPres {
                     c_cred_pres: os(c, "c_cred_pres").unwrap_or_default(),
                     vbc: os(c, "vbc"),
-                    ibs: cp_trib(c.get("ibs")),
-                    cbs: cp_trib(c.get("cbs")),
-                }),
-            deduz_cred_pres: b("deduz_cred_pres"),
-            estorno: par(v.get("estorno")),
+                    ibs: grupo(c, "ibs", cp_trib)?,
+                    cbs: grupo(c, "cbs", cp_trib)?,
+                })
+            })?,
+            deduz_cred_pres: marca(v, "deduz_cred_pres", false)?,
+            estorno: grupo(v, "estorno", par)?,
             estorno_d_perda: v
                 .get("estorno")
                 .filter(|x| x.is_object())
                 .and_then(|t| os(t, "d_perda"))
                 .filter(|c| !c.trim().is_empty()),
-            mono: v.get("mono").filter(|x| x.is_object()).map(|m| Mono {
-                ibs: trib_mono(m.get("ibs")),
-                cbs: trib_mono(m.get("cbs")),
-            }),
-            transf_cred: compet(v.get("transf_cred")),
-            ajuste_compet: compet(v.get("ajuste_compet")),
-            cred_pres_zfm: v
-                .get("cred_pres_zfm")
-                .filter(|x| x.is_object())
-                .map(|z| CredPresZfm {
+            mono: grupo(v, "mono", |m| {
+                Ok(Mono {
+                    ibs: grupo(m, "ibs", trib_mono)?,
+                    cbs: grupo(m, "cbs", trib_mono)?,
+                })
+            })?,
+            transf_cred: grupo(v, "transf_cred", |x| compet(x, "transf_cred"))?,
+            ajuste_compet: grupo(v, "ajuste_compet", |x| compet(x, "ajuste_compet"))?,
+            cred_pres_zfm: grupo(v, "cred_pres_zfm", |z| {
+                Ok(CredPresZfm {
                     compet_apur: os(z, "compet_apur").unwrap_or_default(),
-                    tp: os(z, "tp").unwrap_or_else(|| "0".into()),
-                    v: os(z, "v").unwrap_or_default(),
-                }),
-            ind_doacao: b("ind_doacao"),
+                    tp: valor(z, "cred_pres_zfm", "tp")?,
+                    v: valor(z, "cred_pres_zfm", "v")?,
+                })
+            })?,
+            ind_doacao: marca(v, "ind_doacao", false)?,
             tp_nf_debito: os(v, "tp_nf_debito"),
             compra_gov: v.get("compra_gov").filter(|x| !x.is_null()).cloned(),
-            validar_vigencia: v
-                .get("validar_vigencia")
-                .and_then(Value::as_bool)
-                .unwrap_or(true),
+            validar_vigencia: marca(v, "validar_vigencia", true)?,
             trib_sn: match v.get("trib_sn") {
                 None | Some(Value::Null) => None,
                 Some(x) => Some(trib_sn_de_json(x)?),
             },
             fin_nfe: os(v, "fin_nfe").filter(|x| !x.is_empty()),
             tp_nf_credito: os(v, "tp_nf_credito").filter(|x| !x.is_empty()),
-            cbs_zero_alc_zfm: b("cbs_zero_alc_zfm"),
+            cbs_zero_alc_zfm: marca(v, "cbs_zero_alc_zfm", false)?,
             sem_g_ibscbs: false,
-            homologacao: v.get("tp_amb").and_then(Value::as_i64) == Some(2),
-            ano_ref_cabecalho: ano_json(v, "ano_ref_cabecalho"),
-            ano_ref_item: ano_json(v, "ano_ref_item"),
-            isuf_emit: b("isuf_emit"),
-            crt2_sem_regime,
-            bem_movel_usado: b("bem_movel_usado"),
+            homologacao,
+            ano_ref_cabecalho: inteiro(v, "ano_ref_cabecalho", ANO)?,
+            ano_ref_item: inteiro(v, "ano_ref_item", ANO)?,
+            isuf_emit: marca(v, "isuf_emit", false)?,
+            crt2_sem_regime: marca(v, "crt2_sem_regime", false)?,
+            bem_movel_usado: marca(v, "bem_movel_usado", false)?,
             red_bc: match v.get("red_bc") {
                 None | Some(Value::Null) => None,
                 Some(x) => Some(red_bc_de_json(x)?),
             },
-            ind_transicao_408: b("ind_transicao_408"),
+            ind_transicao_408: marca(v, "ind_transicao_408", false)?,
         })
     }
 }

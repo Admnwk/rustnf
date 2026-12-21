@@ -163,6 +163,20 @@ fn sem_suframa() -> Value {
     com_credito(None, true)
 }
 
+/// O campo do item em `null` vale como ausente: a nota decide. Antes a marca nula ficava em `false` e perdia a excecao que
+/// a propria nota sustenta (1175).
+#[test]
+fn o_campo_nulo_do_item_vale_o_que_a_nota_diz() {
+    let com_nulo = |mut v: Value, k: &str| {
+        v["itens"][0]["ibscbs"][k] = Value::Null;
+        nota_de_json(&v).unwrap()
+    };
+    let n = com_nulo(com_credito(None, true), "bem_movel_usado");
+    assert!(n.itens[0].ibscbs.as_ref().unwrap().cred_pres_bem_movel);
+    let n = com_nulo(com_credito(Some("100000002"), false), "isuf_emit");
+    assert!(n.itens[0].ibscbs.as_ref().unwrap().cred_pres_suframa);
+}
+
 /// NT 2025.002 v1.61 UB120-20 exc. 1: o indBemMovelUsado 1 no item libera o cCredPres em cClassTrib sem
 /// ind_gCredPresOper; sem a tag, 1175 no calculo (pelo pedido) e na montagem. Com a Suframa (exc. 2) e o bem usado
 /// juntos, a nota vale se UMA das duas se sustenta.

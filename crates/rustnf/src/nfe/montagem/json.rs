@@ -140,6 +140,69 @@ pub(crate) fn opt_obj<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
     v.get(k).filter(|x| !x.is_null())
 }
 
+/// O campo nao veio: ausente, `null` ou texto vazio.
+fn vazio(v: &Value, k: &str) -> bool {
+    match v.get(k) {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        Some(_) => false,
+    }
+}
+
+/// Campo do `ibscbs` do item que e' da nota (`fin_nfe`, `tp_nf_debito`, `tp_nf_credito`, `tp_amb`): vazio no item vale o
+/// da nota (ou o `padrao` dela); presente, so' repete. Contradizer e' recusado: o item seria conferido por outra nota.
+fn da_nota(
+    item: &Value,
+    nota: &Value,
+    k: &str,
+    padrao: Option<&str>,
+) -> Result<Option<String>, ErroReforma> {
+    let da_nota = s_(nota, k)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| padrao.map(String::from));
+    if vazio(item, k) {
+        return Ok(da_nota);
+    }
+    let do_item = s_(item, k).map(|s| s.trim().to_string());
+    // `7` e `"07"` sao o mesmo codigo
+    let codigo = |s: &Option<String>| {
+        s.as_deref()
+            .map(|t| t.parse::<i64>().map_err(|_| t.to_string()))
+    };
+    if do_item.is_some() && codigo(&do_item) == codigo(&da_nota) {
+        return Ok(da_nota);
+    }
+    Err(ErroReforma::novo(
+        format!(
+            "{k} {} no item, mas a nota diz {}: tire o campo do item",
+            item[k],
+            da_nota.as_deref().unwrap_or("nada")
+        ),
+        k,
+    ))
+}
+
+/// Ano do documento referenciado: o do item so' repete o que as chaves da nota dizem.
+fn ano_da_nota(
+    item: &Value,
+    k: &str,
+    do_item: Option<i32>,
+    das_chaves: Option<i32>,
+) -> Result<Option<i32>, ErroReforma> {
+    if vazio(item, k) || do_item == das_chaves {
+        return Ok(das_chaves);
+    }
+    let chaves = das_chaves.map_or_else(|| "nenhum ano".into(), |a| a.to_string());
+    Err(ErroReforma::novo(
+        format!(
+            "{k} {} no item, mas as chaves referenciadas na nota dizem {chaves}: tire o campo do item",
+            item[k]
+        ),
+        k,
+    ))
+}
+
 /// Le o pedido em JSON. Campo que o leiaute nao conhece e' IGNORADO aqui: [`super::campos_desconhecidos`] os lista
 /// (aviso) e [`super::nota_de_json_estrito`] os recusa.
 ///
@@ -381,59 +444,52 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             Some(o) => Some(
                 EntradaItem::de_json(o)
                     .and_then(|mut e| {
-                        if o.get("fin_nfe").is_none() {
-                            e.fin_nfe = s_(v, "fin_nfe");
-                        }
-                        if o.get("tp_nf_credito").is_none() {
-                            e.tp_nf_credito = s_(v, "tp_nf_credito");
-                        }
-                        if o.get("tp_nf_debito").is_none() {
-                            e.tp_nf_debito = s_(v, "tp_nf_debito");
-                        }
+                        // campo vazio no item: vale o que a nota diz
+                        e.fin_nfe = da_nota(o, v, "fin_nfe", Some("1"))?;
+                        e.tp_nf_credito = da_nota(o, v, "tp_nf_credito", None)?;
+                        e.tp_nf_debito = da_nota(o, v, "tp_nf_debito", None)?;
                         // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
                         // UB56-10, UB95a-20, UB100-10)
-                        if o.get("tp_amb").is_none() {
-                            e.homologacao = i_solto(v, "tp_amb").unwrap_or(2) == 2;
-                        }
-                        if o.get("ano_ref_cabecalho").is_none() {
-                            e.ano_ref_cabecalho = v
-                                .get("refs_nfe")
-                                .and_then(Value::as_array)
-                                .into_iter()
-                                .flatten()
-                                .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
-                                .min();
-                        }
-                        if o.get("ano_ref_item").is_none() {
-                            // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
-                            e.ano_ref_item = opt_obj(it, "dfe_ref")
-                                .and_then(Value::as_array)
-                                .and_then(|a| a.first())
-                                .into_iter()
-                                .chain(
-                                    opt_obj(it, "dfe_refs")
-                                        .and_then(Value::as_array)
-                                        .into_iter()
-                                        .flatten()
-                                        .filter_map(|r| r.get(0)),
-                                )
-                                .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
-                                .min();
-                        }
+                        e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?
+                            .is_some_and(|a| a.parse::<i64>() == Ok(2));
+                        let cabecalho = v
+                            .get("refs_nfe")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+                            .min();
+                        e.ano_ref_cabecalho =
+                            ano_da_nota(o, "ano_ref_cabecalho", e.ano_ref_cabecalho, cabecalho)?;
+                        // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
+                        let referencia = opt_obj(it, "dfe_ref")
+                            .and_then(Value::as_array)
+                            .and_then(|a| a.first())
+                            .into_iter()
+                            .chain(
+                                opt_obj(it, "dfe_refs")
+                                    .and_then(Value::as_array)
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|r| r.get(0)),
+                            )
+                            .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+                            .min();
+                        e.ano_ref_item = ano_da_nota(o, "ano_ref_item", e.ano_ref_item, referencia)?;
                         // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
-                        if o.get("bem_movel_usado").is_none() {
+                        if opt_obj(o, "bem_movel_usado").is_none() {
                             e.bem_movel_usado =
                                 s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
                         }
                         // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
-                        if o.get("isuf_emit").is_none() {
+                        if opt_obj(o, "isuf_emit").is_none() {
                             e.isuf_emit = opt_obj(v, "emit")
                                 .and_then(|x| s_(x, "isuf"))
                                 .is_some_and(|s| !s.trim().is_empty());
                         }
                         // CRT 2 sem tpRegimeIBSCBS: excecao 4 da UB56-10/UB56-20 (NT 2025.002 v1.60). Na nota quem
                         // decide e' o emitente; o item so' pode repetir o que ele diz
-                        match o.get("crt2_sem_regime") {
+                        match opt_obj(o, "crt2_sem_regime") {
                             None => e.crt2_sem_regime = crt2_sem_regime,
                             Some(x) if x.as_bool() == Some(crt2_sem_regime) => {}
                             Some(x) => {

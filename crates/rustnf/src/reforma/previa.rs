@@ -571,7 +571,10 @@ fn publicadas_opcionais<'de, D: serde::Deserializer<'de>>(
     if let Some(x) = &v {
         super::conferir_numeros_json(x, "publicadas").map_err(serde::de::Error::custom)?;
     }
-    Ok(v.as_ref().map(aliquotas::publicadas_de_json))
+    v.as_ref()
+        .map(aliquotas::publicadas_conferidas)
+        .transpose()
+        .map_err(serde::de::Error::custom)
 }
 
 /// Entrada de [`tributos`].

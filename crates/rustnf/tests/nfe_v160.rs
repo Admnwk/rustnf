@@ -482,6 +482,61 @@ fn chave_nfe(aamm: &str) -> String {
     format!("35{aamm}11222333000181550010000000011000000010")
 }
 
+/// O item so' repete o que a nota diz do ambiente, da finalidade e do tipo de debito ou credito: contradizer e' recusado.
+/// Antes valia o do item: a nota de producao saia com a aliquota que so' a homologacao aceita.
+#[test]
+fn o_item_nao_contradiz_a_nota() {
+    let base = |tp_amb: Option<i64>| {
+        let mut v = venda_sem_pis_cofins("2026-12-08");
+        v.as_object_mut().unwrap().remove("tp_amb");
+        if let Some(a) = tp_amb {
+            v["tp_amb"] = json!(a);
+        }
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-08",
+            "aliquotas": {"ibs_uf": "0.1", "ibs_mun": "0", "cbs": "0.9"}
+        });
+        v
+    };
+    // (tp_amb da nota, campo, valor no item, passa)
+    for (amb, k, x, passa) in [
+        (Some(1), "tp_amb", json!(1), true),
+        (Some(1), "tp_amb", json!("1"), true),
+        (Some(1), "tp_amb", json!(2), false),
+        (Some(1), "tp_amb", json!("2"), false),
+        (Some(2), "tp_amb", json!(1), false),
+        (None, "tp_amb", json!(2), true),
+        (None, "tp_amb", json!(1), false),
+        (Some(1), "fin_nfe", json!(1), true),
+        (Some(1), "fin_nfe", json!("1"), true),
+        (Some(1), "fin_nfe", json!(4), false),
+        (Some(1), "fin_nfe", json!(true), false),
+        (Some(1), "tp_nf_debito", json!("07"), false),
+        (Some(1), "tp_nf_credito", json!("03"), false),
+    ] {
+        let mut v = base(amb);
+        v["itens"][0]["ibscbs"][k] = x.clone();
+        match nota_de_json(&v) {
+            Ok(_) => assert!(passa, "{amb:?} {k} {x}: passou"),
+            Err(e) => {
+                let m = e.to_string();
+                assert!(
+                    !passa && m.contains(k) && m.contains("a nota diz"),
+                    "{amb:?} {k} {x}: {m}"
+                );
+            }
+        }
+    }
+    // o tipo de debito igual ao da nota, em numero ou texto, passa
+    for x in [json!("06"), json!(6), json!(" 6 ")] {
+        let mut v = debito("06", "2026-12-08", 1, "5949");
+        let sem = nota_de_json(&v).map(|_| ()).map_err(|e| e.to_string());
+        v["itens"][0]["ibscbs"]["tp_nf_debito"] = x.clone();
+        let com = nota_de_json(&v).map(|_| ()).map_err(|e| e.to_string());
+        assert_eq!(com, sem, "{x}");
+    }
+}
+
 #[test]
 fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
     // devolucao de 2027 com a CBS monofasica ad valorem: so' passa se a NF-e referenciada for de antes de 2027
@@ -500,8 +555,52 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
             "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
                      "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
         });
+        // `null` ou vazio no item vale como ausente: a finalidade e o ano vem da nota
+        for vazio in [Value::Null, json!(""), json!(" ")] {
+            for k in ["fin_nfe", "ano_ref_cabecalho", "ano_ref_item"] {
+                let mut nulo = v.clone();
+                nulo["itens"][0]["ibscbs"][k] = vazio.clone();
+                assert_eq!(
+                    nota_de_json(&nulo).is_ok(),
+                    nota_de_json(&v).is_ok(),
+                    "{k} {vazio}"
+                );
+            }
+        }
         nota_de_json(&v)
     };
+    // o ano no item so' repete o das chaves: sem referencia que o sustente, nao libera a monofasica nas duas modalidades
+    for (cab, item, k, ano, passa) in [
+        (Some("2612"), None, "ano_ref_cabecalho", 2026, true),
+        (None, Some("2612"), "ano_ref_item", 2026, true),
+        (Some("2701"), None, "ano_ref_cabecalho", 2026, false),
+        (None, None, "ano_ref_cabecalho", 2026, false),
+        (None, Some("2701"), "ano_ref_item", 2026, false),
+        (None, None, "ano_ref_item", 2026, false),
+    ] {
+        let mut v = venda_sem_pis_cofins("2027-01-10");
+        v["tp_amb"] = json!(1);
+        v["fin_nfe"] = json!(4);
+        if let Some(a) = cab {
+            v["refs_nfe"] = json!([chave_nfe(a)]);
+        }
+        if let Some(a) = item {
+            v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
+        }
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                     "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+        });
+        v["itens"][0]["ibscbs"][k] = json!(ano);
+        match nota_de_json(&v) {
+            Ok(_) => assert!(passa, "{cab:?} {item:?} {k}: passou"),
+            Err(e) => {
+                let m = e.to_string();
+                assert!(!passa && m.contains(k), "{cab:?} {item:?} {k}: {m}");
+            }
+        }
+    }
     assert!(pedido(Some("2612"), None, 1).is_ok());
     assert!(pedido(None, Some("2612"), 1).is_ok());
     for (cab, item) in [(Some("2701"), None), (None, Some("2701")), (None, None)] {
@@ -542,16 +641,27 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
 #[test]
 fn ambiente_da_nota_chega_ao_calculo_do_item() {
     // homologacao de 2026 aceita o IBS da UF de 2027 (0,05%); producao nao
-    let pedido = |tp_amb: i64| {
+    let pedido = |tp_amb: Value| {
         let mut v = venda_sem_pis_cofins("2026-12-08");
         v["tp_amb"] = json!(tp_amb);
         v["itens"][0]["ibscbs"] = json!({
             "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-08",
             "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0", "cbs": "0.9"}
         });
+        // `null` ou vazio no item vale como ausente: o ambiente e' o da nota
+        for vazio in [Value::Null, json!("")] {
+            let mut nulo = v.clone();
+            nulo["itens"][0]["ibscbs"]["tp_amb"] = vazio;
+            assert_eq!(nota_de_json(&nulo).is_ok(), nota_de_json(&v).is_ok());
+        }
         nota_de_json(&v)
     };
-    assert!(pedido(2).is_ok());
-    let e = pedido(1).unwrap_err();
-    assert!(e.to_string().contains("UB18-10"), "{e}");
+    // a nota le o ambiente como inteiro (`2`, `"2"`, `"02"`); o item segue o mesmo
+    for hom in [json!(2), json!("2"), json!("02"), Value::Null] {
+        pedido(hom.clone()).unwrap_or_else(|e| panic!("{hom}: {e}"));
+    }
+    for prod in [json!(1), json!("01")] {
+        let e = pedido(prod.clone()).unwrap_err();
+        assert!(e.to_string().contains("UB18-10"), "{prod}: {e}");
+    }
 }
