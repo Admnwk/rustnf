@@ -17,6 +17,7 @@ pub mod recebidas;
 mod rotas;
 mod rotas_nfce;
 mod rotas_nfe;
+mod stripe;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,6 +47,7 @@ pub use efeito::Efeito;
 pub use nfce::ServidorNfce;
 pub use nfe::ServidorNfe;
 pub use rustnf_app::agente::{corpo_do_pedido, Acao};
+pub use stripe::{PonteStripe, SOLICITANTE as SOLICITANTE_STRIPE};
 
 use crate::acesso::{solicitante_dos, Classe, Contexto, Perfil, Tokens};
 use crate::emissao::Emissor;
@@ -104,6 +106,8 @@ pub struct Estado {
     pub limites: Limites,
     /// Por quantas horas um pedido aguardando vale (`[agente].validade_horas`).
     pub validade_horas: u32,
+    /// A ponte do Stripe (`[stripe]`): presente, o servidor atende `POST /webhooks/stripe`.
+    pub stripe: Option<PonteStripe>,
     /// Uma emissao por vez: o numero da DPS so' avanca quando a nota e' autorizada, entao duas emissoes
     /// simultaneas pegariam o mesmo numero.
     fila: tokio::sync::Mutex<()>,
@@ -162,6 +166,7 @@ impl Estado {
             ),
             limites: Limites::default(),
             validade_horas: rustnf_app::config::VALIDADE_PADRAO_HORAS,
+            stripe: None,
             fila: tokio::sync::Mutex::new(()),
             em_voo: Arc::new(tokio::sync::Semaphore::new(EM_VOO_MAXIMO as usize)),
         }
@@ -199,6 +204,13 @@ impl Estado {
     pub fn com_agente(mut self, limites: Limites, validade_horas: u32) -> Self {
         self.limites = limites;
         self.validade_horas = validade_horas;
+        self
+    }
+
+    /// Com a ponte do Stripe: o aviso do webhook vira pedido da NFS-e (so' com emissao e pasta de notas).
+    #[must_use]
+    pub fn com_stripe(mut self, ponte: PonteStripe) -> Self {
+        self.stripe = Some(ponte);
         self
     }
 
@@ -532,6 +544,11 @@ pub fn roteador(estado: Estado) -> Router {
             .route("/aguardando/{id}/confirmar", post(aguardando::confirmar))
             .route("/aguardando/{id}/recusar", post(aguardando::recusar))
             .route("/trilha", get(aguardando::trilha));
+        if estado.stripe.is_some() {
+            r = r
+                .route("/webhooks/stripe", post(stripe::aviso))
+                .route("/stripe/pendencias", get(stripe::listar));
+        }
     }
     r.fallback(rotas::nao_encontrado)
         .layer(middleware::from_fn_with_state(estado.clone(), portao))

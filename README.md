@@ -1363,6 +1363,8 @@ limpo.
 | `POST /aguardando/{id}/confirmar` | | executa o pedido, uma vez só; a resposta é a da emissão direta, mais `aguardando` (**só o token de emitir**; limites conferidos de novo) |
 | `POST /aguardando/{id}/recusar` | `{"motivo"}` | recusa o pedido (**só o token de emitir**) |
 | `GET /trilha` | (`?mes=AAAA-MM`) | `{"mes","linhas":[...]}`: o registro de quem pediu o que (**só o token de emitir**) |
+| `POST /webhooks/stripe` | o aviso do Stripe, com o cabeçalho `Stripe-Signature` | a venda paga vira pedido aguardando, nota ou pendência (sem token: vale a assinatura; só com `[stripe]` e os segredos; veja "Venda paga no Stripe vira NFS-e") |
+| `GET /stripe/pendencias` | | `{"pendencias":[{"chave","quando","valor","motivos"}]}`: as vendas pagas que ficaram para a pessoa (token de qualquer perfil) |
 | `POST /mcp` | mensagem JSON-RPC | veja abaixo |
 
 Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `/eventos`, `/nfe/emitir`, `/nfe/epec`, `/nfe/cancelar`, `/nfe/corrigir`, `/nfe/entrega/comprovar`, `/nfe/entrega/insucesso`, `/nfe/entrega/cancelar`, `/nfe/inutilizar`, `/nfe/pendentes/retomar`, `/nfe/recebidas/manifestar`, `/nfe/recebidas/baixar` com `"ciencia": true` (sem a flag é leitura), `/nfce/emitir`, `/nfce/cancelar`, `/nfce/pendentes/retomar`) respondem **202** com a prévia e o `id` em vez de executar; veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana). Token de leitura recebe 403 nelas. Cabeçalho `X-Rustnf-Solicitante: nome` (opcional) diz quem pede, para o registro.
@@ -1539,6 +1541,45 @@ O pedido (`pedido-nfce.json`) é o de `rustnf nfce emitir`, com dados fictícios
 "itens":[{"codigo":"1","descricao":"Cafe torrado 500g","ncm":"09012100","cfop":"5102","unidade":"UN","quantidade":"2",
 "valor_unitario":"15.90","icms":{"codigo":"102"},"pis":{"cst":"49"},"cofins":{"cst":"49"}}],"pagamentos":[{"t_pag":"01",
 "valor":"31.80"}]}`; para emitir sem internet, acrescente `"offline":true`.
+
+### Venda paga no Stripe vira NFS-e
+
+Com `[stripe]` na configuração e os dois segredos do Stripe, o servidor recebe o aviso de pagamento do Stripe (o
+webhook) em `POST /webhooks/stripe` e transforma a venda paga no Checkout em pedido de NFS-e. Por padrão o pedido espera
+a confirmação de uma pessoa, como o de um agente de IA (`rustnf aguardando confirmar`, `POST /aguardando/{id}/confirmar`
+ou o programa para Windows); com `modo = "emitir"` a nota sai na hora, dentro dos `[limites]`.
+
+```toml
+[stripe]
+modo = "aguardar"               # ou "emitir"
+servico_padrao = "consultoria"  # o codigo do cadastro de servicos quando o Stripe nao diz
+
+[stripe.base.valores.total]     # o que todo pedido leva alem do pagamento (aqui, o percentual do Simples)
+percentual_sn = "4.50"
+```
+
+```
+$ rustnf serve --permitir-emissao --token-env TOKEN_EMITIR \
+    --stripe-segredo-env STRIPE_WEBHOOK --stripe-chave-env STRIPE_CHAVE
+```
+
+* **No Stripe:** crie o endpoint do webhook apontando para `https://<seu endereço>/webhooks/stripe` com os eventos
+  `checkout.session.completed` e `checkout.session.async_payment_succeeded`. O segredo do endpoint (`whsec_...`) vai em
+  `STRIPE_WEBHOOK`. Crie também uma **chave restrita** (`rk_...`) só com leitura de Checkout Sessions e de Products, para
+  `STRIPE_CHAVE`; a chave secreta inteira (`sk_...`) é recusada. O servidor escuta em `127.0.0.1`: para o Stripe chegar
+  até ele, ponha na frente um proxy com HTTPS ou um túnel.
+* **No Checkout:** crie o campo `cpfcnpj` (campo personalizado, obrigatório) para o CPF ou o CNPJ de quem compra: a
+  coleta de documento do próprio Stripe não cobre o Brasil. Ligue a coleta do endereço de cobrança, que traz o nome.
+  Em cada preço (ou produto), o metadata `rustnf_servico` diz o código do serviço no cadastro; sem ele, vale o
+  `servico_padrao`.
+* **A nota:** o tomador sai do CPF/CNPJ (conferido pelo dígito), do nome e do e-mail do pagamento; o serviço, do cadastro;
+  o valor é o que o cliente pagou, depois do cupom (a taxa do Stripe não entra). Só a venda **paga** gera nota: o
+  boleto espera o aviso do pagamento. O aviso é conferido pela assinatura e repetido pelo Stripe sem virar segunda nota
+  (a chave de idempotência é a da sessão).
+* **O que fica para você:** dado que falta ou não confere (sem CPF/CNPJ, serviço fora do cadastro, compra em outra
+  moeda, com frete ou com serviços diferentes) vira uma **pendência** em `<pasta>/stripe/pendencias/`, com o valor e os
+  motivos: `GET /stripe/pendencias`. Corrigida a venda (ou o cadastro), o aviso repetido pelo Stripe a resolve; ou
+  emita pela tela. O pagamento de **teste** do Stripe nunca vira nota de produção.
 
 ## MCP
 

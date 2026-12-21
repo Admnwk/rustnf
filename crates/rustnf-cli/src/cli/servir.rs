@@ -14,10 +14,15 @@ use rustnf_app::config::Efetiva;
 use rustnf_app::limites::Limites;
 use tokio::net::TcpListener;
 
+use std::sync::Arc;
+
+use rustnf_app::segredo::Segredo;
+use rustnf_app::stripe::api::Api;
+
 use super::{configuracao, resolver, Ambiente, ArgSenha, ArgServe, Assinatura};
 use crate::acesso::Tokens;
 use crate::erro::Erro;
-use crate::http::{roteador, Config, Estado, ServidorNfce, ServidorNfe, Token};
+use crate::http::{roteador, Config, Estado, PonteStripe, ServidorNfce, ServidorNfe, Token};
 
 /// Ajustes do servidor: opcao > variavel > arquivo > padrao.
 fn ajustes(args: &ArgServe, e: &Efetiva) -> Config {
@@ -62,9 +67,11 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
             || args.token_env.is_some()
             || args.token_preparar_env.is_some()
             || args.token_leitura_env.is_some()
+            || args.stripe_segredo_env.is_some()
+            || args.stripe_chave_env.is_some()
         {
             return Err(Erro::Uso(
-                "--pfx e os tokens (--token-env, --token-preparar-env, --token-leitura-env) so' valem com --permitir-emissao"
+                "--pfx, os tokens (--token-env, --token-preparar-env, --token-leitura-env) e o Stripe (--stripe-segredo-env, --stripe-chave-env) so' valem com --permitir-emissao"
                     .into(),
             ));
         }
@@ -77,7 +84,8 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
         ));
     };
     let tokens = tokens_do_servidor(args, variavel, e)?;
-    estado_com_emissao(
+    let ponte = ponte_stripe(args, e)?;
+    let estado = estado_com_emissao(
         e,
         cofre,
         config,
@@ -89,7 +97,89 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
             stdin_ocupado: false,
         },
         Some(tokens),
-    )
+    )?;
+    Ok(match ponte {
+        Some(p) => estado.com_stripe(p),
+        None => estado,
+    })
+}
+
+/// A ponte do Stripe: `[stripe]` com `modo` e os dois segredos, cada um da sua variavel de ambiente (nunca do
+/// arquivo). Um sem o outro nao sobe; o webhook precisa da pasta de notas (pedidos aguardando e pendencias).
+fn ponte_stripe(args: &ArgServe, e: &Efetiva) -> Result<Option<PonteStripe>, Erro> {
+    let modo = e.config.stripe.modo();
+    let (segredo, chave, modo) = match (&args.stripe_segredo_env, &args.stripe_chave_env, modo) {
+        (None, None, None) => return Ok(None),
+        (None, None, Some(_)) => {
+            eprintln!(
+                "rustnf: Stripe sem o webhook: [stripe] esta ligado, mas faltam --stripe-segredo-env e --stripe-chave-env"
+            );
+            return Ok(None);
+        }
+        (Some(s), Some(c), Some(m)) => (s, c, m),
+        (_, _, None) => {
+            return Err(Erro::Uso(
+                "--stripe-segredo-env e --stripe-chave-env precisam de [stripe] modo = \"aguardar\" (ou \"emitir\") no arquivo de configuracao"
+                    .into(),
+            ))
+        }
+        _ => {
+            return Err(Erro::Uso(
+                "o Stripe precisa dos dois: --stripe-segredo-env (o segredo do webhook) e --stripe-chave-env (a chave restrita)"
+                    .into(),
+            ))
+        }
+    };
+    if configuracao::notas_da(e)?.is_none() {
+        return Err(Erro::Uso(
+            "o Stripe precisa da pasta de notas para os pedidos aguardando e as vendas pendentes: configure [notas].pasta"
+                .into(),
+        ));
+    }
+    let segredo = segredo_do_stripe(segredo, "whsec_", "o segredo do webhook (whsec_...)")?;
+    let chave = segredo_do_stripe(chave, "rk_", "a chave restrita do Stripe (rk_...)")?;
+    let producao = resolver::ambiente(e, args.emissao.ambiente)? == Ambiente::Producao;
+    let regras = e.config.stripe.regras(producao);
+    eprintln!(
+        "rustnf: Stripe ligado em POST /webhooks/stripe (modo {}, NFS-e em {})",
+        e.config.stripe.modo.trim(),
+        if producao {
+            "producao"
+        } else {
+            "producao restrita"
+        }
+    );
+    Ok(Some(PonteStripe {
+        segredo,
+        sessoes: Arc::new(Api::nova(chave, e.config.stripe.versao())),
+        regras,
+        modo,
+    }))
+}
+
+/// O segredo do Stripe da `variavel`, com o comeco esperado. A chave secreta inteira (`sk_...`) e' recusada: a ponte
+/// so' le, e a chave restrita limita o estrago se ela vazar.
+fn segredo_do_stripe(variavel: &str, comeco: &str, nome: &str) -> Result<Segredo, Erro> {
+    let valor = match std::env::var(variavel) {
+        Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
+        _ => {
+            return Err(Erro::Uso(format!(
+                "sem {nome}: a variavel {variavel} nao esta definida ou esta vazia"
+            )))
+        }
+    };
+    if valor.starts_with("sk_") {
+        return Err(Erro::Uso(
+            "use uma chave RESTRITA do Stripe (rk_...), so' de leitura das sessoes do Checkout e dos produtos, e nao a chave secreta (sk_...)"
+                .into(),
+        ));
+    }
+    if !valor.starts_with(comeco) {
+        return Err(Erro::Uso(format!(
+            "a variavel {variavel} nao tem {nome}: o valor deve comecar por {comeco}"
+        )));
+    }
+    Ok(Segredo::novo(valor))
 }
 
 /// Os tres tokens: o de emitir (obrigatorio) e, se pedidos, o de preparar e o de leitura. Sem segredo no arquivo: o

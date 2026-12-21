@@ -94,6 +94,27 @@ pub fn conferir(
     }
 }
 
+/// O cabecalho `Stripe-Signature` que o Stripe mandaria com este corpo, segredo e horario: para simular um aviso (os
+/// testes e a conferencia da ponte sem o Stripe).
+#[must_use]
+pub fn assinar(corpo: &[u8], segredo: &Segredo, t: i64) -> String {
+    let horario = t.to_string();
+    let Ok(mut mac) = <Hmac<Sha256> as KeyInit>::new_from_slice(segredo.expor().as_bytes()) else {
+        // CALADO-OK: o HMAC aceita chave de qualquer tamanho; sem assinatura, o aviso simulado e' recusado na conferencia
+        return format!("t={horario}");
+    };
+    mac.update(horario.as_bytes());
+    mac.update(b".");
+    mac.update(corpo);
+    let v1: String = mac
+        .finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("t={horario},v1={v1}")
+}
+
 /// Os bytes de um texto hexadecimal; `None` se nao e' hexadecimal de tamanho par.
 fn hex(texto: &str) -> Option<Vec<u8>> {
     if !texto.len().is_multiple_of(2) {
