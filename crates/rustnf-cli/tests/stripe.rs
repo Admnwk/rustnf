@@ -489,32 +489,43 @@ fn serve_confere_os_segredos_do_stripe_antes_de_subir() {
     };
     let emissao = ["--permitir-emissao", "--token-env", "A_TOKEN"];
     let os_dois = ["--stripe-segredo-env", "S_WH", "--stripe-chave-env", "S_RK"];
-    let bons = [("S_WH", "whsec_abc"), ("S_RK", "rk_test_abc")];
-    // so' um dos dois
+    let bons = [
+        ("S_WH", concat!("whsec_", "SegredoDeTeste0123")),
+        ("S_RK", concat!("rk_test_", "ChaveDeTeste0123")),
+    ];
+    // so' um dos dois: o outro vem do cofre, aqui desligado, e a mensagem diz a opcao que falta
     let e = rodar(
         &com_stripe,
         &bons,
         &[&emissao[..], &["--stripe-segredo-env", "S_WH"]].concat(),
     );
-    assert!(e.contains("precisa dos dois"), "{e}");
+    assert!(e.contains("--stripe-chave-env"), "{e}");
+    assert!(!e.contains("--senha"), "{e}");
     // a chave secreta inteira
     let e = rodar(
         &com_stripe,
-        &[("S_WH", "whsec_abc"), ("S_RK", "sk_test_abc")],
+        &[
+            ("S_WH", concat!("whsec_", "SegredoDeTeste0123")),
+            ("S_RK", concat!("sk_test_", "ChaveSecreta0123")),
+        ],
         &[&emissao[..], &os_dois[..]].concat(),
     );
     assert!(e.contains("chave RESTRITA"), "{e}");
+    assert!(!e.contains("ChaveSecreta0123"), "{e}");
     // o segredo que nao e' do webhook
     let e = rodar(
         &com_stripe,
-        &[("S_WH", "abc"), ("S_RK", "rk_test_abc")],
+        &[
+            ("S_WH", "abcdefghijklmn"),
+            ("S_RK", concat!("rk_test_", "ChaveDeTeste0123")),
+        ],
         &[&emissao[..], &os_dois[..]].concat(),
     );
-    assert!(e.contains("whsec_"), "{e}");
+    assert!(e.contains("whsec_") && e.contains("S_WH"), "{e}");
     // a variavel vazia
     let e = rodar(
         &com_stripe,
-        &[("S_WH", "whsec_abc")],
+        &[("S_WH", concat!("whsec_", "SegredoDeTeste0123"))],
         &[&emissao[..], &os_dois[..]].concat(),
     );
     assert!(e.contains("S_RK"), "{e}");
@@ -524,9 +535,10 @@ fn serve_confere_os_segredos_do_stripe_antes_de_subir() {
     // sem a pasta de notas
     let e = rodar(&sem_pasta, &bons, &[&emissao[..], &os_dois[..]].concat());
     assert!(e.contains("pasta de notas"), "{e}");
-    // o [stripe] ligado sem os segredos nao sobe calado
+    // o [stripe] ligado sem os segredos (nem na variavel, nem no cofre) nao sobe calado
     let e = rodar(&com_stripe, &bons, &emissao);
-    assert!(e.contains("[stripe] esta ligado"), "{e}");
+    assert!(e.contains("--stripe-segredo-env"), "{e}");
+    assert!(e.contains("cofre"), "{e}");
     // sem a emissao
     let e = rodar(&com_stripe, &bons, &os_dois);
     assert!(e.contains("--permitir-emissao"), "{e}");

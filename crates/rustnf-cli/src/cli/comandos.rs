@@ -170,6 +170,7 @@ async fn despachar(comando: Comando, config: Option<&Path>, cofre: &dyn Cofre) -
         Comando::Recebidas { acao } => super::recebidas::executar(acao, config, cofre).await,
         Comando::Serve(a) => servir(a, config, cofre).await,
         Comando::Mcp(a) => mcp_stdio(a, config, cofre).await,
+        Comando::Stripe { acao } => super::stripe::executar(acao, config, cofre).await,
         Comando::Aguardando { acao } => super::aguardando::executar(acao, config, cofre).await,
         Comando::Trilha(a) => super::aguardando::trilha(&a, config),
         Comando::Clientes { acao } => super::cadastros::clientes(acao, config),

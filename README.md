@@ -1558,16 +1558,26 @@ servico_padrao = "consultoria"  # o codigo do cadastro de servicos quando o Stri
 percentual_sn = "4.50"
 ```
 
+Os dois segredos ficam no cofre do sistema, como a senha do certificado (nunca no arquivo nem na tela):
+
 ```
-$ rustnf serve --permitir-emissao --token-env TOKEN_EMITIR \
-    --stripe-segredo-env STRIPE_WEBHOOK --stripe-chave-env STRIPE_CHAVE
+$ echo whsec_... | rustnf stripe guardar webhook    # o segredo do endpoint do webhook; ou --valor-env MINHA_VARIAVEL
+$ echo rk_...    | rustnf stripe guardar chave      # a chave restrita
+$ rustnf stripe testar                              # diz o que está guardado (nunca o valor) e confere a chave no Stripe
+$ rustnf serve --permitir-emissao --token-env TOKEN_EMITIR
 ```
 
+No servidor sem cofre, cada um vem de uma variável de ambiente, que vence o cofre:
+`--stripe-segredo-env STRIPE_WEBHOOK --stripe-chave-env STRIPE_CHAVE`. Com `[stripe]` ligado e um dos dois faltando, o
+servidor não sobe e diz qual falta. `rustnf stripe apagar webhook|chave` tira do cofre.
+
 * **No Stripe:** crie o endpoint do webhook apontando para `https://<seu endereço>/webhooks/stripe` com os eventos
-  `checkout.session.completed` e `checkout.session.async_payment_succeeded`. O segredo do endpoint (`whsec_...`) vai em
-  `STRIPE_WEBHOOK`. Crie também uma **chave restrita** (`rk_...`) só com leitura de Checkout Sessions e de Products, para
-  `STRIPE_CHAVE`; a chave secreta inteira (`sk_...`) é recusada. O servidor escuta em `127.0.0.1`: para o Stripe chegar
-  até ele, ponha na frente um proxy com HTTPS ou um túnel.
+  `checkout.session.completed` e `checkout.session.async_payment_succeeded`, e guarde o segredo do endpoint
+  (`whsec_...`). Crie também uma **chave restrita** (`rk_...`) só com leitura de Checkout Sessions e de Products; a chave
+  secreta inteira (`sk_...`) é recusada. A chave e o endpoint são da mesma conta e do mesmo modo: chave de teste com a
+  NFS-e em produção (ou de produção com a produção restrita) não quebra nada, mas nenhuma venda vira nota sozinha, e o
+  `rustnf serve` e o `rustnf stripe testar` avisam. O servidor escuta em `127.0.0.1`: para o Stripe chegar até ele,
+  ponha na frente um proxy com HTTPS ou um túnel.
 * **No Checkout:** crie o campo `cpfcnpj` (campo personalizado, obrigatório) para o CPF ou o CNPJ de quem compra: a
   coleta de documento do próprio Stripe não cobre o Brasil. Ligue a coleta do endereço de cobrança, que traz o nome.
   Em cada preço (ou produto), o metadata `rustnf_servico` diz o código do serviço no cadastro; sem ele, vale o
