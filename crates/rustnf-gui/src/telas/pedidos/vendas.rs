@@ -151,11 +151,12 @@ fn cartao(
     let chave = v.chave.clone();
     let acoes = if confirmando {
         let chave = chave.clone();
-        h_flex()
+        // a pergunta numa linha propria: em janela estreita os botoes nunca saem do cartao
+        v_flex()
             .gap_2()
-            .items_center()
             .child(div().text_sm().child("Tirar da lista? Faça isso só depois de emitir a nota (ou se a venda não pede nota)."))
             .child(
+                h_flex().gap_2().child(
                 Button::new(SharedString::from(format!("venda-confirmar-{i}")))
                     .label("Tirar da lista")
                     .icon(IconName::Check)
@@ -175,7 +176,7 @@ fn cartao(
                         this.vendas.confirmando = None;
                         cx.notify();
                     })),
-            )
+            ))
     } else {
         h_flex()
             .gap_2()
