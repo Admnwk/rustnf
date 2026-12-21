@@ -155,6 +155,9 @@ internal fun mensagem(e: Throwable, generico: String): String = when (e) {
  */
 private val emitindo = mutableStateOf(false)
 
+/** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
+private var desfechoDoEnvio: Desfecho? = null
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>) {
@@ -827,7 +830,17 @@ private fun TelaEmitir(
         if (enviando && !ocupado) {
             pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
             enviando = false
-            if (pendente == null) resultado = Desfecho(interrompido, false)
+            val desfecho = desfechoDoEnvio
+            if (desfecho != null) {
+                resultado = desfecho
+                if (desfecho.ok) {
+                    // o envio da tela anterior ja' concluiu a substituicao e marcou a mensal
+                    substituta = null
+                    daMensal = null
+                }
+            } else if (pendente == null) {
+                resultado = Desfecho(interrompido, false)
+            }
         }
     }
     val livre = pendente == null && !ocupado
@@ -844,7 +857,9 @@ private fun TelaEmitir(
         ocupado = true
         enviando = true
         resultado = null
+        desfechoDoEnvio = null
         val guardar = salvar
+        val reenviada = pendente
         // comeca ja' (UNDISPATCHED) e vai ate' o fim (NonCancellable): a tela recriada no meio nao pode perder o que vem
         // depois do envio (a nota sai do mesmo jeito, e a mensal ficaria por fazer) nem deixar `ocupado` preso
         escopo.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -856,10 +871,19 @@ private fun TelaEmitir(
                 } else {
                     null
                 }
-                // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe)
+                // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe); a
+                // pendente do mes passado, reenviada depois da virada, nao marca a do mes novo
                 val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
-                    withContext(Dispatchers.IO) { runCatching { motor.marcarMensalFeita(m.apelido) } }
-                        .onSuccess { Lembrete.tirar(contexto, m.apelido); daMensal = null }
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val deste = reenviada == null || motor.mensais().any {
+                                it.apelido == m.apelido && reenviada.emissao.startsWith(it.mes)
+                            }
+                            if (deste) motor.marcarMensalFeita(m.apelido)
+                            deste
+                        }
+                    }
+                        .onSuccess { marcada -> if (marcada) Lembrete.tirar(contexto, m.apelido); daMensal = null }
                         .exceptionOrNull()?.let { mensagem(it, generico) }
                 }
                 resultado = r.fold(
@@ -882,6 +906,7 @@ private fun TelaEmitir(
                     },
                     { Desfecho(mensagem(it, generico), false) },
                 )
+                desfechoDoEnvio = resultado
                 pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
                 // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
                 if (r.isSuccess) {
