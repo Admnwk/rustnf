@@ -68,6 +68,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,15 +150,19 @@ internal fun mensagem(e: Throwable, generico: String): String = when (e) {
 @Composable
 private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>) {
     val contexto = LocalContext.current
-    var tela by remember { mutableStateOf(Tela.INICIO) }
+    // a tela aberta e o que ela preenche voltam se o Android encerrar o app em segundo plano (Guardado.kt)
+    val guardaDaMensal = remember { guardaMensal { runCatching { motor.mensais() }.getOrDefault(emptyList()) } }
+    var tela by rememberSaveable { mutableStateOf(Tela.INICIO) }
     // muda a cada gravacao para a tela inicial reler o estado
     var versaoEstado by remember { mutableIntStateOf(0) }
     // a nota cujos dados a tela Emitir usa (vinda de Notas emitidas) e se a nota nova a substitui ou so' a repete
-    var base by remember { mutableStateOf<NotaEmitida?>(null) }
-    var substituir by remember { mutableStateOf(false) }
+    var base by rememberSaveable(stateSaver = NotaBase.guarda) { mutableStateOf(null) }
+    var substituir by rememberSaveable { mutableStateOf(false) }
     // a nota de todo mes que a tela Emitir preenche, e os dados de uma nota emitida para comecar uma nota mensal
-    var mensal by remember { mutableStateOf<NotaMensal?>(null) }
+    var mensal by rememberSaveable(stateSaver = guardaDaMensal) { mutableStateOf(null) }
     var semente by remember { mutableStateOf<PedidoServico?>(null) }
+    // muda quando o aviso de uma nota mensal e' tocado: a tela Emitir, mesmo ja aberta, se preenche de novo
+    var abertura by rememberSaveable { mutableIntStateOf(0) }
     val voltar = { versaoEstado++; base = null; mensal = null; semente = null; tela = Tela.INICIO }
     // o aviso tocado abre a tela Emitir com a nota mensal dele
     androidx.compose.runtime.LaunchedEffect(avisoTocado.value) {
@@ -170,6 +176,7 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
             base = null
             substituir = false
             mensal = achada
+            abertura++
             tela = Tela.EMITIR
         } else {
             tela = Tela.MENSAIS
@@ -213,14 +220,14 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
                 Tela.INICIO -> Inicio(motor, senhas, versaoEstado) { tela = it }
                 Tela.EMPRESA -> TelaEmpresa(motor, voltar)
                 Tela.CERTIFICADO -> TelaCertificado(motor, senhas)
-                Tela.EMITIR -> TelaEmitir(motor, senhas, base, substituir, mensal)
+                Tela.EMITIR -> TelaEmitir(motor, senhas, guardaDaMensal, abertura, base, substituir, mensal)
                 Tela.NOTAS -> TelaNotas(
                     motor, senhas,
                     repetirTodoMes = { n ->
                         semente = runCatching { motor.pedidoDaNota(n.chave) }.getOrNull()
                         tela = Tela.MENSAIS
                     },
-                ) { n, trocar -> base = n; substituir = trocar; mensal = null; tela = Tela.EMITIR }
+                ) { n, trocar -> base = NotaBase(n); substituir = trocar; mensal = null; tela = Tela.EMITIR }
                 Tela.MENSAIS -> TelaMensais(motor, semente) { m ->
                     base = null
                     substituir = false
@@ -456,14 +463,14 @@ internal fun Campo(
 @Composable
 private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
     val atual = remember { runCatching { motor.empresa() }.getOrNull() }
-    var cnpj by remember { mutableStateOf(atual?.cnpj ?: "") }
-    var nome by remember { mutableStateOf(atual?.nome ?: "") }
-    var municipio by remember { mutableStateOf(atual?.municipio ?: "") }
-    var im by remember { mutableStateOf(atual?.inscricaoMunicipal ?: "") }
-    var regime by remember { mutableStateOf(atual?.opSimples ?: 2.toUByte()) }
-    var producao by remember { mutableStateOf(atual?.producao ?: false) }
-    var serie by remember { mutableStateOf(atual?.serie ?: "1") }
-    var proximo by remember { mutableStateOf((atual?.proximoNumero ?: 1uL).toString()) }
+    var cnpj by rememberSaveable { mutableStateOf(atual?.cnpj ?: "") }
+    var nome by rememberSaveable { mutableStateOf(atual?.nome ?: "") }
+    var municipio by rememberSaveable { mutableStateOf(atual?.municipio ?: "") }
+    var im by rememberSaveable { mutableStateOf(atual?.inscricaoMunicipal ?: "") }
+    var regime by rememberSaveable { mutableIntStateOf(atual?.opSimples?.toInt() ?: 2) }
+    var producao by rememberSaveable { mutableStateOf(atual?.producao ?: false) }
+    var serie by rememberSaveable { mutableStateOf(atual?.serie ?: "1") }
+    var proximo by rememberSaveable { mutableStateOf((atual?.proximoNumero ?: 1uL).toString()) }
     var confirmarProducao by remember { mutableStateOf(false) }
     var falhaTexto by remember { mutableStateOf<String?>(null) }
     var procurandoMunicipio by remember { mutableStateOf(false) }
@@ -511,10 +518,10 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .selectable(selected = regime.toInt() == codigo, onClick = { regime = codigo.toUByte() }),
+                .selectable(selected = regime == codigo, onClick = { regime = codigo }),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = regime.toInt() == codigo, onClick = { regime = codigo.toUByte() })
+            RadioButton(selected = regime == codigo, onClick = { regime = codigo })
             Text(stringResource(rotulo))
         }
     }
@@ -555,7 +562,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             falhaTexto = try {
                 motor.salvarEmpresa(
                     // o campo vazio nao salva (o botao fica desligado): antes virava o numero 1, calado
-                    Empresa(cnpj, nome, im, municipio, regime, producao, serie, proximo.toULong()),
+                    Empresa(cnpj, nome, im, municipio, regime.toUByte(), producao, serie, proximo.toULong()),
                 )
                 voltar()
                 null
@@ -572,9 +579,11 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
 private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
-    var arquivo by remember { mutableStateOf<Uri?>(null) }
+    // escolher o arquivo ja' poe o app em segundo plano: a escolha feita volta
+    var arquivo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    // a senha NUNCA vai para o estado guardado da tela: se o app for encerrado, digita-se de novo
     var senha by remember { mutableStateOf("") }
-    var guardar by remember { mutableStateOf(true) }
+    var guardar by rememberSaveable { mutableStateOf(true) }
     var resumo by remember { mutableStateOf<ResumoCertificado?>(null) }
     var falhaTexto by remember { mutableStateOf<String?>(null) }
     var conexao by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -690,31 +699,33 @@ private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertifi
     }
 }
 
-/** Como terminou a ultima tentativa na tela Emitir: o texto e, se autorizada, a nota para ver e enviar. */
-private data class Desfecho(val texto: String, val ok: Boolean, val chave: String = "", val numero: String = "")
-
 @Composable
 /**
  * `base`: a nota cujos dados preenchem o formulario; com `substituir`, a nota nova a substitui. `mensal`: a nota de
- * todo mes que preenche o formulario; autorizada a nota, ela fica feita no mes.
+ * todo mes que preenche o formulario; autorizada a nota, ela fica feita no mes. `abertura` muda a cada pedido de
+ * abrir a tela: o formulario se preenche uma vez por abertura, e o que o usuario mudou depois volta com o app.
  */
 private fun TelaEmitir(
     motor: Motor,
     senhas: Senhas,
-    base: NotaEmitida? = null,
-    substituir: Boolean = false,
-    mensal: NotaMensal? = null,
+    guardaDaMensal: Saver<NotaMensal?, ArrayList<String>>,
+    abertura: Int,
+    base: NotaBase?,
+    substituir: Boolean,
+    mensal: NotaMensal?,
 ) {
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
-    var documento by remember { mutableStateOf("") }
-    var nome by remember { mutableStateOf("") }
-    var codigo by remember { mutableStateOf("") }
-    var descricao by remember { mutableStateOf("") }
-    var valor by remember { mutableStateOf("") }
-    var salvar by remember { mutableStateOf(true) }
+    var documento by rememberSaveable { mutableStateOf("") }
+    var nome by rememberSaveable { mutableStateOf("") }
+    var codigo by rememberSaveable { mutableStateOf("") }
+    var descricao by rememberSaveable { mutableStateOf("") }
+    var valor by rememberSaveable { mutableStateOf("") }
+    var salvar by rememberSaveable { mutableStateOf(true) }
     var ocupado by remember { mutableStateOf(false) }
-    var resultado by remember { mutableStateOf<Desfecho?>(null) }
+    // um pedido estava no ar quando o app foi para o segundo plano: se ele voltar encerrado, ninguem viu o desfecho
+    var enviando by rememberSaveable { mutableStateOf(false) }
+    var resultado by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
     var confirmar by remember { mutableStateOf(false) }
     var confirmarDesistir by remember { mutableStateOf(false) }
     // a nota sem confirmacao da Receita: enquanto existir, o formulario fica congelado com os dados dela
@@ -725,10 +736,10 @@ private fun TelaEmitir(
     var escolhendoServico by remember { mutableStateOf(false) }
     var procurandoCodigo by remember { mutableStateOf(false) }
     // a nota que esta emissao substitui; sai depois que a substituta e' autorizada
-    var substituta by remember { mutableStateOf(base.takeIf { substituir }) }
-    var motivoSubst by remember { mutableStateOf("99") }
+    var substituta by rememberSaveable(stateSaver = NotaBase.guarda) { mutableStateOf(base.takeIf { substituir }) }
+    var motivoSubst by rememberSaveable { mutableStateOf("99") }
     val mei = remember { runCatching { motor.empresa().opSimples.toInt() == 2 }.getOrDefault(false) }
-    var textoSubst by remember { mutableStateOf("") }
+    var textoSubst by rememberSaveable { mutableStateOf("") }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val temClientes = remember(versaoSalvos) { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
     val temServicos = remember(versaoSalvos) { runCatching { motor.servicos("").isNotEmpty() }.getOrDefault(false) }
@@ -745,25 +756,49 @@ private fun TelaEmitir(
         }
     }
     // a nota de todo mes ainda nao feita; sai depois da nota autorizada
-    var daMensal by remember { mutableStateOf(mensal) }
+    var daMensal by rememberSaveable(stateSaver = guardaDaMensal) { mutableStateOf(mensal) }
+    // a abertura que ja preencheu o formulario: na volta do app encerrado ele fica como o usuario deixou
+    var preenchida by rememberSaveable { mutableIntStateOf(-1) }
     // a nota nova comeca com os dados da nota mensal ou da nota base (sem pendente: a pendente manda no formulario)
-    androidx.compose.runtime.LaunchedEffect(Unit) {
-        if (pendente != null) return@LaunchedEffect
-        mensal?.let { m ->
-            documento = m.tomadorDocumento
-            nome = m.tomadorNome
-            codigo = m.codigoServico
-            descricao = m.descricao
-            valor = Mascaras.limparValor(m.valor)
+    androidx.compose.runtime.LaunchedEffect(abertura) {
+        if (preenchida == abertura) return@LaunchedEffect
+        // com um pedido no ar o formulario e' dele
+        if (ocupado) {
+            preenchida = abertura
             return@LaunchedEffect
         }
-        val sub = base ?: return@LaunchedEffect
-        withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(sub.chave) } }.onSuccess { p ->
-            documento = p.tomadorDocumento
-            nome = p.tomadorNome
-            codigo = p.codigoServico
-            descricao = p.descricao
-            valor = Mascaras.limparValor(p.valor)
+        if (pendente != null) {
+            // a pendente e' outra nota: autorizada, nao marca esta mensal como feita nem conclui esta substituicao
+            daMensal = null
+            substituta = null
+            preenchida = abertura
+            return@LaunchedEffect
+        }
+        daMensal = mensal
+        substituta = base.takeIf { substituir }
+        resultado = null
+        if (mensal != null) {
+            documento = mensal.tomadorDocumento
+            nome = mensal.tomadorNome
+            codigo = mensal.codigoServico
+            descricao = mensal.descricao
+            valor = Mascaras.limparValor(mensal.valor)
+        } else if (base != null) {
+            withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(base.chave) } }.onSuccess { p ->
+                documento = p.tomadorDocumento
+                nome = p.tomadorNome
+                codigo = p.codigoServico
+                descricao = p.descricao
+                valor = Mascaras.limparValor(p.valor)
+            }
+        }
+        preenchida = abertura
+    }
+    // o app foi encerrado com o pedido no ar e nao ha pendente: a nota pode ter saido, e o formulario voltou cheio
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (enviando && !ocupado) {
+            enviando = false
+            if (pendente == null) resultado = Desfecho(contexto.getString(R.string.emitir_interrompido), false)
         }
     }
     val livre = pendente == null && !ocupado
@@ -778,6 +813,7 @@ private fun TelaEmitir(
             return
         }
         ocupado = true
+        enviando = true
         resultado = null
         val guardar = salvar
         escopo.launch {
@@ -818,6 +854,7 @@ private fun TelaEmitir(
             // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
             if (r.isSuccess) substituta = null
             versaoSalvos++
+            enviando = false
             ocupado = false
         }
     }
@@ -1077,10 +1114,10 @@ private fun TelaNotas(
     var notas by remember { mutableStateOf<List<NotaEmitida>?>(null) }
     var falha by remember { mutableStateOf<String?>(null) }
     var aberta by remember { mutableStateOf<NotaEmitida?>(null) }
-    var cancelando by remember { mutableStateOf<NotaEmitida?>(null) }
+    var cancelando by rememberSaveable(stateSaver = NotaBase.guarda) { mutableStateOf(null) }
     // o desfecho do ultimo cancelamento ou conferencia; `podeConferir` = sem resposta da Receita
-    var desfecho by remember { mutableStateOf<Desfecho?>(null) }
-    var podeConferir by remember { mutableStateOf<NotaEmitida?>(null) }
+    var desfecho by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
+    var podeConferir by rememberSaveable(stateSaver = NotaBase.guarda) { mutableStateOf(null) }
     var ocupado by remember { mutableStateOf(false) }
     var versao by remember { mutableIntStateOf(0) }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
@@ -1092,7 +1129,7 @@ private fun TelaNotas(
     }
 
     /** Chama a Receita fora da linha da tela, com a senha guardada, e relê a lista no fim. */
-    fun naReceita(n: NotaEmitida, chamada: (String) -> String) {
+    fun naReceita(n: NotaBase, chamada: (String) -> String) {
         // um pedido a Receita por vez: o segundo toque nao manda o mesmo evento de novo
         if (ocupado) return
         val s = senhas.ler()
@@ -1193,7 +1230,7 @@ private fun TelaNotas(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_substituir)) }
                         OutlinedButton(
-                            onClick = { aberta = null; cancelando = n },
+                            onClick = { aberta = null; cancelando = NotaBase(n) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_cancelar), color = MaterialTheme.colorScheme.error) }
                     }
@@ -1274,14 +1311,14 @@ private fun PacoteParaOContador(motor: Motor) {
 /** Motivo e justificativa do cancelamento; o botao so' liga com os dois certos. */
 @Composable
 private fun DialogoCancelar(
-    n: NotaEmitida,
+    n: NotaBase,
     producao: Boolean,
     fechar: () -> Unit,
     cancelar: (motivo: String, justificativa: String) -> Unit,
 ) {
     val motivos = remember { motivosCancelamento() }
-    var motivo by remember { mutableStateOf<String?>(null) }
-    var justificativa by remember { mutableStateOf("") }
+    var motivo by rememberSaveable { mutableStateOf<String?>(null) }
+    var justificativa by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = fechar,
         title = { Text(stringResource(R.string.cancelar_titulo, n.numero)) },

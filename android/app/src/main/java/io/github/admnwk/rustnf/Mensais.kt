@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,7 +100,7 @@ internal fun CartaoMensais(motor: Motor, versaoEstado: Int, abrir: () -> Unit) {
 }
 
 /** Os campos do formulario de uma nota mensal. */
-private data class FormMensal(
+internal data class FormMensal(
     val apelidoAntigo: String = "",
     val apelido: String = "",
     val documento: String = "",
@@ -123,6 +124,11 @@ private data class FormMensal(
             descricao = p.descricao,
             valor = Mascaras.limparValor(p.valor),
         )
+
+        val guarda = guardaTextos<FormMensal>(
+            { listOf(it.apelidoAntigo, it.apelido, it.documento, it.nome, it.codigo, it.descricao, it.valor, it.dia) },
+            { FormMensal(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7]) },
+        )
     }
 }
 
@@ -137,7 +143,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
     var versao by remember { mutableIntStateOf(0) }
     var lista by remember { mutableStateOf<List<NotaMensal>>(emptyList()) }
     var erro by remember { mutableStateOf<String?>(null) }
-    var form by remember { mutableStateOf(semente?.let { FormMensal.de(it) }) }
+    var form by rememberSaveable(stateSaver = FormMensal.guarda) { mutableStateOf(semente?.let { FormMensal.de(it) }) }
     var aberta by remember { mutableStateOf<NotaMensal?>(null) }
     var paraApagar by remember { mutableStateOf<NotaMensal?>(null) }
     var podeAvisar by remember { mutableStateOf(Lembrete.podeAvisar(contexto)) }
@@ -263,7 +269,9 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
 @Composable
 private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit, salvo: () -> Unit) {
     val generico = stringResource(R.string.falha_generica)
-    var f by remember { mutableStateOf(inicial) }
+    // o que foi digitado volta se o Android encerrar o app em segundo plano
+    var digitado by rememberSaveable(stateSaver = FormMensal.guarda) { mutableStateOf(inicial) }
+    val f = digitado ?: inicial
     var erro by remember { mutableStateOf<String?>(null) }
     var escolhendoCliente by remember { mutableStateOf(false) }
     var procurandoCodigo by remember { mutableStateOf(false) }
@@ -288,7 +296,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Campo(f.apelido, { f = f.copy(apelido = it.take(40)) }, stringResource(R.string.mensal_apelido),
+                Campo(f.apelido, { digitado = f.copy(apelido = it.take(40)) }, stringResource(R.string.mensal_apelido),
                     stringResource(R.string.mensal_apelido_ajuda))
                 if (temClientes) {
                     OutlinedButton(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
@@ -296,13 +304,13 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                     }
                 }
                 Campo(
-                    f.documento, { f = f.copy(documento = Mascaras.limparDocumento(it)) }, stringResource(R.string.cpf_cnpj),
+                    f.documento, { digitado = f.copy(documento = Mascaras.limparDocumento(it)) }, stringResource(R.string.cpf_cnpj),
                     stringResource(if (docOk) R.string.documento_ajuda else R.string.documento_invalido),
                     erro = !docOk, mascara = Mascara.DOCUMENTO,
                 )
-                Campo(f.nome, { f = f.copy(nome = it.take(150)) }, stringResource(R.string.nome_cliente))
+                Campo(f.nome, { digitado = f.copy(nome = it.take(150)) }, stringResource(R.string.nome_cliente))
                 Campo(
-                    f.codigo, { f = f.copy(codigo = it.filter(Char::isDigit).take(6)) }, stringResource(R.string.codigo_servico),
+                    f.codigo, { digitado = f.copy(codigo = it.filter(Char::isDigit).take(6)) }, stringResource(R.string.codigo_servico),
                     when {
                         codigoAchado != null -> codigoAchado.descricao
                         f.codigo.length == 6 -> stringResource(R.string.codigo_servico_nao_consta)
@@ -313,13 +321,13 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 OutlinedButton(onClick = { procurandoCodigo = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.codigo_servico_procurar))
                 }
-                Campo(f.descricao, { f = f.copy(descricao = it.take(2000)) }, stringResource(R.string.descricao_servico))
+                Campo(f.descricao, { digitado = f.copy(descricao = it.take(2000)) }, stringResource(R.string.descricao_servico))
                 Campo(
-                    f.valor, { f = f.copy(valor = Mascaras.limparValor(it)) }, stringResource(R.string.valor),
+                    f.valor, { digitado = f.copy(valor = Mascaras.limparValor(it)) }, stringResource(R.string.valor),
                     stringResource(R.string.mensal_valor_ajuda), mascara = Mascara.VALOR, teclado = KeyboardType.Decimal,
                 )
                 Campo(
-                    f.dia, { f = f.copy(dia = it.filter(Char::isDigit).take(2)) }, stringResource(R.string.mensal_dia),
+                    f.dia, { digitado = f.copy(dia = it.filter(Char::isDigit).take(2)) }, stringResource(R.string.mensal_dia),
                     stringResource(R.string.mensal_dia_ajuda), numerico = true,
                     erro = f.dia.isNotEmpty() && (dia == null || dia !in 1..31),
                 )
@@ -346,7 +354,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
             linha1 = { it.nome },
             linha2 = { documentoParaTela(it.documento) },
             escolher = { c ->
-                f = f.copy(documento = c.documento, nome = c.nome, apelido = f.apelido.ifBlank { c.nome.take(40) })
+                digitado = f.copy(documento = c.documento, nome = c.nome, apelido = f.apelido.ifBlank { c.nome.take(40) })
                 escolhendoCliente = false
             },
             fechar = { escolhendoCliente = false },
@@ -360,7 +368,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
             linha1 = { it.descricao },
             linha2 = { stringResource(R.string.servico_salvo_codigo, Mascaras.codigoServico(it.codigo)) },
             escolher = { c ->
-                f = f.copy(codigo = c.codigo)
+                digitado = f.copy(codigo = c.codigo)
                 procurandoCodigo = false
             },
             fechar = { procurandoCodigo = false },
