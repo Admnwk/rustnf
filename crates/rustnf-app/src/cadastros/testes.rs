@@ -111,6 +111,90 @@ fn trocar_apelido_que_nao_existe_e_recusado() {
     assert!(!pasta.caminho().join("cadastros").exists());
 }
 
+/// `gravar_pela_lista`: cria, renomeia no lugar (o resto vem do que estava no arquivo), recusa o apelido de outro
+/// cadastro e a chave que nao existe; o erro do `decidir` nao grava nada.
+#[test]
+fn gravar_pela_lista_cria_renomeia_e_recusa() {
+    let pasta = PastaTemporaria::nova("cad-pela-lista");
+    let c = abrir(&pasta).clientes();
+    c.gravar_pela_lista(|_| Ok((cliente("padaria", "11222333000181", "Padaria"), None)))
+        .unwrap();
+    c.gravar(cliente("mercado", "52998224725", "Mercado"), Modo::Criar)
+        .unwrap();
+    // renomear: le o que esta gravado, troca so' o apelido
+    let renomeado = c
+        .gravar_pela_lista(|l| {
+            let mut p = Conjunto::achar(l, "PADARIA").cloned().unwrap();
+            p.apelido = "Padaria Central".into();
+            Ok((p, Some("padaria".into())))
+        })
+        .unwrap();
+    assert_eq!(renomeado.documento, "11222333000181");
+    let apelidos: Vec<String> = c
+        .listar("")
+        .unwrap()
+        .into_iter()
+        .map(|x| x.apelido)
+        .collect();
+    assert_eq!(apelidos, ["mercado", "Padaria Central"]);
+    // o apelido de outro cadastro, por renomear ou por criar
+    for substitui in [Some("padaria central".to_owned()), None] {
+        let e = c
+            .gravar_pela_lista(|_| Ok((cliente("Mercado", "11222333000181", "X"), substitui)))
+            .unwrap_err();
+        assert!(erro_de(e).contains("ja existe um cliente"));
+    }
+    // trocar o mesmo apelido com outra caixa nao e' "de outro"
+    c.gravar_pela_lista(|_| {
+        Ok((
+            cliente("MERCADO", "52998224725", "Mercado Novo"),
+            Some("mercado".into()),
+        ))
+    })
+    .unwrap();
+    let e = c
+        .gravar_pela_lista(|_| Ok((cliente("x", "52998224725", "X"), Some("nao-existe".into()))))
+        .unwrap_err();
+    assert!(erro_de(e).contains("nao ha cliente com o apelido 'nao-existe'"));
+    // o campo que nao confere e o erro do decidir: nada muda
+    let arquivo = pasta.caminho().join("cadastros").join("clientes.json");
+    let antes = std::fs::read(&arquivo).unwrap();
+    let e = c
+        .gravar_pela_lista(|_| Ok((cliente("y", "11222333000182", "Y"), None)))
+        .unwrap_err();
+    assert!(erro_de(e).contains("digito verificador"));
+    let e = c
+        .gravar_pela_lista(|_| Err(Erro::Entrada("desisti".into())))
+        .unwrap_err();
+    assert_eq!(erro_de(e), "desisti");
+    assert_eq!(antes, std::fs::read(&arquivo).unwrap());
+}
+
+/// Muitos fios somando 1 ao mesmo cadastro pela lista: nenhuma soma se perde, porque a leitura e a gravacao estao
+/// dentro da mesma trava (ler antes da trava e gravar depois perdia o que o outro gravou no meio).
+#[test]
+fn gravar_pela_lista_nao_perde_o_que_outro_gravou_no_meio() {
+    let pasta = PastaTemporaria::nova("cad-pela-lista-juntos");
+    let c = abrir(&pasta).clientes();
+    c.gravar(cliente("conta", "52998224725", "Conta 0"), Modo::Criar)
+        .unwrap();
+    std::thread::scope(|s| {
+        for _ in 0..16 {
+            let c = &c;
+            s.spawn(move || {
+                c.gravar_pela_lista(|l| {
+                    let mut x = Conjunto::achar(l, "conta").cloned().unwrap();
+                    let n: u32 = x.nome.trim_start_matches("Conta ").parse().unwrap();
+                    x.nome = format!("Conta {}", n + 1);
+                    Ok((x, Some("conta".into())))
+                })
+                .unwrap();
+            });
+        }
+    });
+    assert_eq!(c.resolver("conta").unwrap().nome, "Conta 16");
+}
+
 #[test]
 fn cadastro_invalido_nao_grava_nada() {
     let pasta = PastaTemporaria::nova("cad-invalido");

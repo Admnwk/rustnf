@@ -116,6 +116,46 @@ fn falha_de_gravacao() -> Erro {
     Erro::Entrada("cadastros: nao foi possivel gravar na pasta de notas".into())
 }
 
+/// Poe `item` na lista: novo (`substitui` vazio) ou no lugar do cadastro de chave `substitui`. O apelido do item nao
+/// pode ser o de outro cadastro.
+fn colocar<T: Item>(itens: &mut Vec<T>, item: T, substitui: Option<&str>) -> Result<(), Erro> {
+    let chave = chave_normal(item.chave());
+    let posicao = match substitui {
+        None => None,
+        Some(antiga) => {
+            let alvo = chave_normal(antiga);
+            Some(
+                itens
+                    .iter()
+                    .position(|i| chave_normal(i.chave()) == alvo)
+                    .ok_or_else(|| {
+                        Erro::Entrada(format!(
+                            "nao ha {} com o {} '{}' para trocar; cadastre-o primeiro",
+                            T::ROTULO,
+                            T::ROTULO_DA_CHAVE,
+                            antiga.trim()
+                        ))
+                    })?,
+            )
+        }
+    };
+    let de_outro = itens
+        .iter()
+        .enumerate()
+        .any(|(j, i)| Some(j) != posicao && chave_normal(i.chave()) == chave);
+    if de_outro {
+        return Err(Erro::Entrada(format!(
+            "ja existe um {} com o {} '{}' (o {} nao distingue maiusculas nem acentos); para trocar os dados dele, use trocar",
+            T::ROTULO, T::ROTULO_DA_CHAVE, item.chave(), T::ROTULO_DA_CHAVE
+        )));
+    }
+    match posicao {
+        Some(i) => itens[i] = item,
+        None => itens.push(item),
+    }
+    Ok(())
+}
+
 impl<T: Item> Conjunto<T> {
     pub(super) fn novo(raiz: &Path) -> Self {
         Self {
@@ -222,11 +262,15 @@ impl<T: Item> Conjunto<T> {
     ///
     /// [`Erro::Entrada`] se o arquivo estiver ilegivel.
     pub fn obter(&self, chave: &str) -> Result<Option<T>, Erro> {
+        Ok(Self::achar(&self.ler()?, chave).cloned())
+    }
+
+    /// O cadastro de apelido (ou codigo) exato numa lista ja lida, com a regra de [`Self::obter`]: sem diferenca de
+    /// maiusculas e acentos, nunca por aproximacao. Serve ao `decidir` de [`Self::gravar_pela_lista`].
+    #[must_use]
+    pub fn achar<'a>(itens: &'a [T], chave: &str) -> Option<&'a T> {
         let alvo = chave_normal(chave);
-        Ok(self
-            .ler()?
-            .into_iter()
-            .find(|i| chave_normal(i.chave()) == alvo))
+        itens.iter().find(|i| chave_normal(i.chave()) == alvo)
     }
 
     /// Cria ou troca um cadastro inteiro. Devolve o que ficou gravado (limpo).
@@ -238,29 +282,36 @@ impl<T: Item> Conjunto<T> {
     pub fn gravar(&self, mut item: T, modo: Modo) -> Result<T, Erro> {
         item.normalizar()
             .map_err(|m| Erro::Entrada(format!("{} nao gravado, {m}", T::ROTULO)))?;
-        let chave = chave_normal(item.chave());
-        self.alterar(|itens| {
-            let posicao = itens.iter().position(|i| chave_normal(i.chave()) == chave);
-            match (modo, posicao) {
-                (Modo::Criar, Some(_)) => Err(Erro::Entrada(format!(
-                    "ja existe um {} com o {} '{}' (o {} nao distingue maiusculas nem acentos); para trocar os dados dele, use trocar",
-                    T::ROTULO, T::ROTULO_DA_CHAVE, item.chave(), T::ROTULO_DA_CHAVE
-                ))),
-                (Modo::Trocar, None) => Err(Erro::Entrada(format!(
-                    "nao ha {} com o {} '{}' para trocar; cadastre-o primeiro",
-                    T::ROTULO, T::ROTULO_DA_CHAVE, item.chave()
-                ))),
-                (Modo::Trocar, Some(i)) => {
-                    itens[i] = item.clone();
-                    Ok(())
-                }
-                (Modo::Criar, None) => {
-                    itens.push(item.clone());
-                    Ok(())
-                }
-            }
-        })?;
+        let substitui = match modo {
+            Modo::Criar => None,
+            Modo::Trocar => Some(item.chave().to_owned()),
+        };
+        self.alterar(|itens| colocar(itens, item.clone(), substitui.as_deref()))?;
         Ok(item)
+    }
+
+    /// Le a lista, decide o cadastro a partir dela e grava, tudo dentro da trava da pasta de notas: nenhuma outra
+    /// gravacao, deste processo ou de outro, entra entre a leitura e a gravacao (quem le com [`Self::obter`] e grava
+    /// depois perde o que outro gravou no meio). `decidir` recebe a lista como esta no arquivo e devolve o cadastro e
+    /// qual ele substitui: `None` cria; `Some(chave)` troca o cadastro dessa chave, inclusive por outro apelido
+    /// (renomear), que nao pode ser o de outro cadastro. Se `decidir` falhar, nada e' gravado. Devolve o que ficou
+    /// gravado (limpo).
+    ///
+    /// # Errors
+    ///
+    /// O erro de `decidir`; [`Erro::Entrada`] para o campo que nao confere, o apelido que ja e' de outro cadastro, a
+    /// chave a trocar que nao existe ou o arquivo ilegivel.
+    pub fn gravar_pela_lista(
+        &self,
+        decidir: impl FnOnce(&[T]) -> Result<(T, Option<String>), Erro>,
+    ) -> Result<T, Erro> {
+        self.alterar(|itens| {
+            let (mut item, substitui) = decidir(itens)?;
+            item.normalizar()
+                .map_err(|m| Erro::Entrada(format!("{} nao gravado, {m}", T::ROTULO)))?;
+            colocar(itens, item.clone(), substitui.as_deref())?;
+            Ok(item)
+        })
     }
 
     /// Apaga o cadastro de apelido (ou codigo) exato, sem diferenca de maiusculas e acentos. Nunca apaga por
