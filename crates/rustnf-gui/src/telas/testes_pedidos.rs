@@ -5,7 +5,8 @@
 //! Testes da janela dos pedidos do assistente, no ambiente de teste do GPUI, com os pedidos que a demonstracao semeia pela
 //! camada de aplicacao, o emissor de demonstracao (nunca a rede), cofre em memoria e pasta temporaria: o selo do menu, a linha
 //! do Inicio, a lista, o detalhe, confirmar (uma vez so'), recusar (com motivo), o limite com a segunda confirmacao, o pedido
-//! expirado e o registro. Nenhum toca o cofre real, a pasta do usuario nem a rede.
+//! expirado, o registro e as vendas do Stripe que esperam a pessoa. Nenhum toca o cofre real, a pasta do usuario nem a
+//! rede.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,6 +18,7 @@ use rustnf_app::aguardando::{Armazem, Estado};
 use rustnf_app::cofre::{Cofre, CofreEmMemoria};
 use rustnf_app::config::Config;
 use rustnf_app::segredo::Segredo;
+use rustnf_app::stripe::pendencias::{self, Pendencia};
 
 use super::layout::texto_do_selo;
 use super::notas::Carga;
@@ -43,6 +45,16 @@ struct Cenario {
 }
 
 fn cenario(cx: &mut TestAppContext, roteiro: RoteiroAguardando, largura: f32) -> Cenario {
+    cenario_com(cx, roteiro, largura, "")
+}
+
+/// O cenario com mais secoes no arquivo de configuracao (`extra`, TOML).
+fn cenario_com(
+    cx: &mut TestAppContext,
+    roteiro: RoteiroAguardando,
+    largura: f32,
+    extra: &str,
+) -> Cenario {
     cx.executor().allow_parking();
     let pasta = PastaTemporaria::nova("janela-pedidos");
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
@@ -51,7 +63,7 @@ fn cenario(cx: &mut TestAppContext, roteiro: RoteiroAguardando, largura: f32) ->
          [sefin]\npfx = '{}'\n[notas]\npasta = '{}'\n\
          [nfe]\nambiente = \"homologacao\"\nuf = \"SP\"\nie = \"000180374400\"\ncrt = 1\nserie = \"1\"\n\
          [nfe.endereco]\nlogradouro = \"Rua das Flores\"\nnumero = \"100\"\nbairro = \"Centro\"\nmunicipio = \"Sao Paulo\"\ncep = \"01001000\"\n\
-         [limites]\nvalor_maximo_nota = \"1000,00\"\n",
+         [limites]\nvalor_maximo_nota = \"1000,00\"\n{extra}",
         pfx.to_string_lossy(),
         pasta.caminho().join("notas").to_string_lossy()
     );
@@ -550,4 +562,134 @@ fn sem_pasta_de_notas_a_tela_explica_o_que_falta(cx: &mut TestAppContext) {
         })
         .unwrap();
     assert!(achou);
+}
+
+// ---------------------------------------------------------------- as vendas do Stripe
+
+const PONTE_LIGADA: &str = "[stripe]\nmodo = \"aguardar\"\n";
+
+fn venda(sessao: &str, quando: &str, valor: Option<&str>) -> Pendencia {
+    Pendencia {
+        chave: format!("stripe-{sessao}"),
+        quando: quando.into(),
+        valor: valor.map(str::to_string),
+        motivos: vec!["o CPF/CNPJ de quem comprou não veio no Checkout".into()],
+    }
+}
+
+fn semear_vendas(c: &Cenario, vendas: &[Pendencia]) {
+    for v in vendas {
+        pendencias::gravar(std::path::Path::new(c.config.notas.pasta.trim()), v).unwrap();
+    }
+}
+
+fn esperar_as_vendas(cx: &mut TestAppContext, c: &Cenario, total: usize) {
+    let tela = c.tela.clone();
+    esperar_ate(cx, "a lista das vendas do Stripe", move |cx| {
+        cx.update(|cx| {
+            let t = tela.read(cx);
+            t.vendas.carga == Carga::Pronta && t.vendas.lista.len() == total && !t.vendas.resolvendo
+        })
+    });
+}
+
+fn vendas_na_pasta(c: &Cenario) -> usize {
+    pendencias::listar(std::path::Path::new(c.config.notas.pasta.trim()))
+        .unwrap()
+        .len()
+}
+
+#[gpui_kit::test]
+fn a_venda_do_stripe_espera_na_aba_e_ja_resolvi_so_tira_depois_de_confirmar(
+    cx: &mut TestAppContext,
+) {
+    let c = cenario_com(cx, RoteiroAguardando::Normal, 1500., PONTE_LIGADA);
+    esperar_a_lista(cx, &c, 7);
+    semear_vendas(
+        &c,
+        &[
+            venda("cs_test_nova", "2026-12-21T15:00:00Z", None),
+            venda("cs_test_antiga", "2026-12-20T13:05:00Z", Some("1500.00")),
+        ],
+    );
+    mostrar(cx, &c);
+    // janela larga: na aba dos pedidos o detalhe fica ao lado; na das vendas, nao
+    assert!(existe(cx, &c, "pedidos-sem-escolha"));
+    clicar(cx, &c, "pedidos-aba-2");
+    assert_eq!(cx.update(|cx| c.tela.read(cx).aba), Aba::Vendas);
+    esperar_as_vendas(cx, &c, 2);
+    assert!(!existe(cx, &c, "pedidos-sem-escolha"));
+    // a mais antiga primeiro, com o valor em reais e o codigo da venda no Stripe
+    let lista = cx.update(|cx| c.tela.read(cx).vendas.lista.clone());
+    assert_eq!(lista[0].sessao, "cs_test_antiga");
+    assert_eq!(lista[0].valor, "R$ 1.500,00");
+    assert_eq!(lista[1].valor, "valor não informado");
+    assert!(existe(cx, &c, "venda-0") && existe(cx, &c, "venda-1"));
+    clicar(cx, &c, "venda-copiar-0");
+    assert_eq!(
+        cx.read_from_clipboard()
+            .and_then(|item| item.text())
+            .as_deref(),
+        Some("cs_test_antiga")
+    );
+    // "Ja resolvi" pede a confirmacao; cancelar nao tira nada
+    clicar(cx, &c, "venda-resolvi-0");
+    assert!(existe(cx, &c, "venda-confirmar-0"));
+    clicar(cx, &c, "venda-cancelar-0");
+    assert!(!existe(cx, &c, "venda-confirmar-0"));
+    assert_eq!(vendas_na_pasta(&c), 2);
+    assert_eq!(acao_das_linhas(&c, "resolver_pendencia_stripe"), 0);
+    // confirmado: sai da pasta e da lista, com quem resolveu no registro
+    clicar(cx, &c, "venda-resolvi-0");
+    clicar(cx, &c, "venda-confirmar-0");
+    esperar_as_vendas(cx, &c, 1);
+    assert_eq!(vendas_na_pasta(&c), 1);
+    assert_eq!(acao_das_linhas(&c, "resolver_pendencia_stripe"), 2);
+    let restante = cx.update(|cx| c.tela.read(cx).vendas.lista.clone());
+    assert_eq!(restante[0].sessao, "cs_test_nova");
+    assert!(existe(cx, &c, "vendas-aviso"));
+}
+
+#[gpui_kit::test]
+fn com_a_ponte_ligada_e_nada_esperando_a_aba_diz_que_nao_ha_venda(cx: &mut TestAppContext) {
+    let c = cenario_com(cx, RoteiroAguardando::Normal, 1500., PONTE_LIGADA);
+    esperar_a_lista(cx, &c, 7);
+    mostrar(cx, &c);
+    clicar(cx, &c, "pedidos-aba-2");
+    esperar_as_vendas(cx, &c, 0);
+    assert!(existe(cx, &c, "vendas-vazio"));
+}
+
+#[gpui_kit::test]
+fn sem_a_ponte_a_aba_so_aparece_se_alguma_venda_espera(cx: &mut TestAppContext) {
+    let c = normal(cx);
+    mostrar(cx, &c);
+    assert!(!existe(cx, &c, "pedidos-aba-2"));
+    // a ponte desligada depois de a venda ficar: a venda nao some da vista
+    semear_vendas(
+        &c,
+        &[venda(
+            "cs_test_ficou",
+            "2026-12-21T15:00:00Z",
+            Some("10.00"),
+        )],
+    );
+    cx.update(|cx| c.tela.update(cx, |t, cx| t.recarregar(cx)));
+    esperar_as_vendas(cx, &c, 1);
+    assert!(existe(cx, &c, "pedidos-aba-2"));
+    // a pessoa abre a aba e pede "Ja resolvi"; nisso o aviso seguinte do Stripe resolve a venda sozinho
+    clicar(cx, &c, "pedidos-aba-2");
+    clicar(cx, &c, "venda-resolvi-0");
+    assert!(cx.update(|cx| c.tela.read(cx).vendas.confirmando.is_some()));
+    pendencias::apagar(
+        std::path::Path::new(c.config.notas.pasta.trim()),
+        "stripe-cs_test_ficou",
+    )
+    .unwrap();
+    cx.update(|cx| c.tela.update(cx, |t, cx| t.recarregar(cx)));
+    esperar_as_vendas(cx, &c, 0);
+    // a pergunta some com a venda, e a aba aberta nao some debaixo da pessoa
+    assert!(cx.update(|cx| c.tela.read(cx).vendas.confirmando.is_none()));
+    assert!(existe(cx, &c, "pedidos-aba-2"));
+    assert!(existe(cx, &c, "vendas-vazio"));
 }

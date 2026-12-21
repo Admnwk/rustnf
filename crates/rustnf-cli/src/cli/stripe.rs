@@ -13,11 +13,13 @@ use rustnf_app::config::Config;
 use rustnf_app::segredo::Segredo;
 use rustnf_app::stripe::api::{Api, ErroApi};
 use rustnf_app::stripe::cofre::{self, ModoDaChave, Qual};
+use rustnf_app::stripe::pendencias;
 use serde_json::{json, Value};
 
 use super::comandos::escrever_json;
 use super::servir::nome_na_linha;
 use super::{configuracao, resolver, AcaoStripe, Ambiente, QualStripe};
+use crate::acesso::Contexto;
 use crate::entrada;
 use crate::erro::Erro;
 
@@ -134,6 +136,31 @@ pub(super) async fn executar(
             cofre::apagar(cofre, &e.config, q)?;
             eprintln!("apagado do cofre do sistema: {}", q.nome());
             Ok(())
+        }
+        AcaoStripe::Pendencias(a) => {
+            let Some(notas) = configuracao::notas_da(&e)? else {
+                return Err(Erro::Uso(
+                    "as vendas pendentes ficam na pasta de notas: configure [notas].pasta".into(),
+                ));
+            };
+            let pasta = notas.pasta();
+            match a.resolver {
+                None => {
+                    let lista = pendencias::listar(pasta).map_err(|_| Erro::Interno)?;
+                    escrever_json(&json!({"pendencias": lista}))
+                }
+                Some(chave) => {
+                    let resolvida = pendencias::resolver(pasta, &chave, &Contexto::local().quem())?;
+                    escrever_json(&json!({"resolvida": resolvida, "chave": chave}))?;
+                    if resolvida {
+                        Ok(())
+                    } else {
+                        Err(Erro::Uso(
+                            "nao ha pendencia com essa chave: veja a lista em `rustnf stripe pendencias`".into(),
+                        ))
+                    }
+                }
+            }
         }
         AcaoStripe::Testar(a) => {
             // CALADO-OK: sem ambiente configurado o testar so' nao avisa a combinacao da conta; o serve nao sobe sem ele

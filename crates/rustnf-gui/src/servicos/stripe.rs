@@ -12,6 +12,7 @@ use rustnf_app::erro::Erro;
 use rustnf_app::segredo::Segredo;
 use rustnf_app::stripe::api::ErroApi;
 use rustnf_app::stripe::cofre::{self, ModoDaChave, Qual};
+use rustnf_app::stripe::pendencias::{self, Pendencia};
 
 use super::{ErroTela, Servicos};
 use crate::modelo::mascara::frase;
@@ -65,6 +66,38 @@ impl Servicos {
     /// [`ErroTela::Valor`] sem o documento do emitente ou com o cofre fora.
     pub fn apagar_segredo_stripe(&self, config: &Config, qual: Qual) -> Result<(), ErroTela> {
         cofre::apagar(&*self.cofre, config, qual).map_err(|e| do_erro(&e))
+    }
+
+    /// As vendas do Stripe que ficaram para a pessoa (`<pasta>/stripe/pendencias/`), da mais antiga para a mais nova.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::LeituraDaPasta`] se a pasta nao le (arquivo estranho nela
+    /// e' erro, nunca some).
+    pub fn listar_pendencias_stripe(&self, config: &Config) -> Result<Vec<Pendencia>, ErroTela> {
+        let pasta = config.notas.pasta.trim();
+        if pasta.is_empty() {
+            return Err(ErroTela::Pasta);
+        }
+        pendencias::listar(std::path::Path::new(pasta)).map_err(|_| ErroTela::LeituraDaPasta)
+    }
+
+    /// "Ja resolvi": tira a venda da lista, com a linha no registro (a pessoa da janela). Devolve se havia.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::Valor`] se o registro ou a pasta nao respondem.
+    pub fn resolver_pendencia_stripe(
+        &self,
+        config: &Config,
+        chave: &str,
+    ) -> Result<bool, ErroTela> {
+        let pasta = config.notas.pasta.trim();
+        if pasta.is_empty() {
+            return Err(ErroTela::Pasta);
+        }
+        pendencias::resolver(std::path::Path::new(pasta), chave, &self.quem_da_janela())
+            .map_err(|e| do_erro(&e))
     }
 
     /// A chave restrita do cofre, conferida, para o "Testar".

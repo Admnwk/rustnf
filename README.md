@@ -1593,8 +1593,10 @@ aviso continua sendo o `rustnf serve`, no mesmo computador e com o mesmo usuári
   (a chave de idempotência é a da sessão).
 * **O que fica para você:** dado que falta ou não confere (sem CPF/CNPJ, serviço fora do cadastro, compra em outra
   moeda, com frete ou com serviços diferentes) vira uma **pendência** em `<pasta>/stripe/pendencias/`, com o valor e os
-  motivos: `GET /stripe/pendencias`. Corrigida a venda (ou o cadastro), o aviso repetido pelo Stripe a resolve; ou
-  emita pela tela. O pagamento de **teste** do Stripe nunca vira nota de produção.
+  motivos: `GET /stripe/pendencias`, `rustnf stripe pendencias` ou a aba **Vendas do Stripe** da tela Pedidos. Corrigida a
+  venda (ou o cadastro), o aviso repetido pelo Stripe a resolve; ou emita pela tela e tire a venda da lista com
+  `rustnf stripe pendencias --resolver stripe-<id da sessão>` ou o botão "Já resolvi" (fica no registro quem resolveu).
+  O pagamento de **teste** do Stripe nunca vira nota de produção.
 
 ## MCP
 
@@ -2059,6 +2061,9 @@ lê a pasta; não fala com a rede). Sem pasta de notas configurada, a tela expli
 * **Registro**: a segunda aba lista o mês escolhido, da linha mais nova para a mais antiga: quando (hora local), por onde (linha
   de comando, API, assistente por MCP local ou em rede, programa para Windows), quem pediu, o que, o alvo, o valor e o resultado. Só leitura; o
   arquivo nunca guarda CPF ou CNPJ inteiro.
+* **Vendas do Stripe** (com a ponte do Stripe ligada, ou com alguma venda esperando): as vendas pagas que não viraram nota
+  sozinhas, da mais antiga para a mais nova, com o valor, quando foi paga, o que faltou e o código da venda no Stripe (com o
+  botão de copiar, para achá-la no painel). "Já resolvi" pede a confirmação e tira a venda da lista, com a linha no registro.
 
 Na demonstração (`--features demonstracao`), `--aguardando normal|vazio` semeia a pasta de ensaio com pedidos criados pela própria
 camada de aplicação (uma NFS-e em produção restrita, uma NF-e em produção, um cancelamento, um já confirmado, um recusado, um

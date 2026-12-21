@@ -491,3 +491,78 @@ fn valores_que_nao_servem_apontam_o_campo() {
         Err(ErroConfig::Sintaxe { .. })
     ));
 }
+
+#[test]
+fn resolver_a_pendencia_registra_quem_resolveu_e_tira_da_pasta() {
+    use rustnf_app::agente::Quem;
+    use rustnf_app::trilha::{Solicitante, Trilha};
+    let pasta = Pasta::nova();
+    pendencias::gravar(
+        &pasta.0,
+        &pendencia("stripe-cs_test_a", "2026-12-20T10:00:00Z"),
+    )
+    .unwrap();
+    let quem = Quem::janela(Solicitante::declarado("maria"));
+    assert!(pendencias::resolver(&pasta.0, "stripe-cs_test_a", &quem).unwrap());
+    assert!(pendencias::listar(&pasta.0).unwrap().is_empty());
+    // o registro guarda quem resolveu e qual venda, antes e depois
+    let linhas = Trilha::abrir(&pasta.0)
+        .ler(None, chrono::Utc::now())
+        .unwrap();
+    let nossas: Vec<_> = linhas
+        .iter()
+        .filter(|l| l["acao"] == "resolver_pendencia_stripe")
+        .collect();
+    assert_eq!(nossas.len(), 2, "{linhas:?}");
+    assert!(nossas
+        .iter()
+        .all(|l| l["alvo"] == "stripe-cs_test_a" && l["solicitante"]["nome"] == "maria"));
+    assert_eq!(nossas[1]["resultado"], "ok");
+    // a que nao existe: nada a fazer, nada registrado
+    assert!(!pendencias::resolver(&pasta.0, "stripe-cs_test_a", &quem).unwrap());
+    let depois = Trilha::abrir(&pasta.0)
+        .ler(None, chrono::Utc::now())
+        .unwrap();
+    assert_eq!(depois.len(), linhas.len());
+    // a chave fora da forma e' recusada sem virar caminho
+    let erro = pendencias::resolver(&pasta.0, "../fora", &quem).unwrap_err();
+    assert!(erro.to_string().contains("stripe-"), "{erro}");
+}
+
+#[test]
+fn dois_ja_resolvi_ao_mesmo_tempo_resolvem_a_venda_uma_vez_so() {
+    use rustnf_app::agente::Quem;
+    use rustnf_app::trilha::{Solicitante, Trilha};
+    use std::sync::{Arc, Barrier};
+    let pasta = Pasta::nova();
+    pendencias::gravar(
+        &pasta.0,
+        &pendencia("stripe-cs_test_corrida", "2026-12-20T10:00:00Z"),
+    )
+    .unwrap();
+    let largada = Arc::new(Barrier::new(8));
+    let fios: Vec<_> = (0..8)
+        .map(|i| {
+            let (p, largada) = (pasta.0.clone(), Arc::clone(&largada));
+            std::thread::spawn(move || {
+                let quem = Quem::janela(Solicitante::declarado(&format!("pessoa{i}")));
+                largada.wait();
+                pendencias::resolver(&p, "stripe-cs_test_corrida", &quem).unwrap()
+            })
+        })
+        .collect();
+    let resolveram = fios
+        .into_iter()
+        .map(|f| f.join().unwrap())
+        .filter(|r| *r)
+        .count();
+    assert_eq!(resolveram, 1);
+    let linhas = Trilha::abrir(&pasta.0)
+        .ler(None, chrono::Utc::now())
+        .unwrap();
+    let ok = linhas
+        .iter()
+        .filter(|l| l["acao"] == "resolver_pendencia_stripe" && l["resultado"] == "ok")
+        .count();
+    assert_eq!(ok, 1, "{linhas:?}");
+}

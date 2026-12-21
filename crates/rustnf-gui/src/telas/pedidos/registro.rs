@@ -63,6 +63,7 @@ impl TelaPedidos {
         match aba {
             Aba::Registro => self.carregar_registro(None, cx),
             Aba::Pedidos => self.recarregar(cx),
+            Aba::Vendas => self.carregar_vendas(cx),
         }
         cx.notify();
     }

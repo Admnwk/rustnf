@@ -40,8 +40,10 @@ mod confirmar;
 mod detalhe;
 mod lista;
 mod registro;
+mod vendas;
 
 use registro::EstadoDoRegistro;
+use vendas::EstadoDasVendas;
 
 /// De quanto em quanto tempo a tela le a pasta de novo (so' le o disco: nao fala com a rede).
 const INTERVALO_DA_LEITURA: Duration = Duration::from_secs(30);
@@ -66,6 +68,8 @@ pub(super) enum Aba {
     Pedidos,
     /// O registro de quem pediu o que.
     Registro,
+    /// As vendas do Stripe que nao viraram nota sozinhas.
+    Vendas,
 }
 
 /// O que esta acontecendo de verdade na confirmacao.
@@ -123,6 +127,7 @@ pub(super) struct TelaPedidos {
     foco: FocusHandle,
     pub(super) aba: Aba,
     pub(super) registro: EstadoDoRegistro,
+    pub(super) vendas: EstadoDasVendas,
     pub(super) fase: Fase,
     /// A recusa esta sendo escrita (o campo do motivo aparece no detalhe).
     pub(super) recusando: bool,
@@ -201,6 +206,7 @@ impl TelaPedidos {
             foco: cx.focus_handle(),
             aba: Aba::Pedidos,
             registro: EstadoDoRegistro::default(),
+            vendas: EstadoDasVendas::default(),
             fase: Fase::Parada,
             recusando: false,
             motivo,
@@ -228,6 +234,7 @@ impl TelaPedidos {
             self.detalhe = None;
             self.fase = Fase::Parada;
             self.registro = EstadoDoRegistro::default();
+            self.vendas = EstadoDasVendas::default();
             self.recarregar(cx);
             self.ligar_o_relogio(cx);
         }
@@ -288,6 +295,8 @@ impl TelaPedidos {
                         this.carga = Carga::Pronta;
                         this.refazer_o_detalhe();
                         cx.emit(EventoPedidos::Aguardando(this.lista.aguardando()));
+                        // a cada leitura da pasta, as vendas do Stripe tambem: o numero na aba fica em dia
+                        this.carregar_vendas(cx);
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),
                 }
@@ -634,6 +643,7 @@ impl TelaPedidos {
                     .into_any_element()
             }
             Aba::Registro => registro::corpo(self, cx),
+            Aba::Vendas => vendas::corpo(self, cx),
         };
         v_flex()
             .id("pedidos-coluna")
@@ -685,7 +695,7 @@ impl Render for TelaPedidos {
         if !self.pronta {
             return base.child(self.falta_configurar(cx));
         }
-        if self.aba == Aba::Registro {
+        if matches!(self.aba, Aba::Registro | Aba::Vendas) {
             return base.child(self.coluna_da_lista(cx));
         }
         if ao_lado {
