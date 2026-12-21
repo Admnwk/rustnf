@@ -165,6 +165,19 @@ fn esperar_livre(cx: &mut TestAppContext, c: &Cenario) {
     });
 }
 
+/// Ha na tela a faixa do estado comum e a de cada segredo?
+fn faixas_do_estado(cx: &mut TestAppContext, c: &Cenario) -> (bool, bool) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        (
+            window.try_find("stripe-estado-comum").is_some(),
+            window.try_find("stripe-estado-webhook").is_some()
+                && window.try_find("stripe-estado-chave").is_some(),
+        )
+    })
+    .unwrap()
+}
+
 fn no_cofre(c: &Cenario, item: &str) -> Option<String> {
     c.cofre
         .ler(&format!("{item}:{CNPJ}"))
@@ -182,6 +195,8 @@ fn o_modo_vai_ao_arquivo_e_os_segredos_so_ao_cofre(cx: &mut TestAppContext) {
     let c = cenario(cx, false, false);
     assert_eq!(estado(cx, &c, Qual::Webhook), EstadoSegredo::NaoGuardado);
     assert_eq!(estado(cx, &c, Qual::Chave), EstadoSegredo::NaoGuardado);
+    // cada segredo diz o seu estado
+    assert_eq!(faixas_do_estado(cx, &c), (false, true));
     // o modo e o servico padrao gravam pelo Salvar
     clicar(cx, &c, "stripe-modo-1");
     assert_eq!(
@@ -318,6 +333,8 @@ fn sem_cofre_a_tela_explica_e_nao_guarda(cx: &mut TestAppContext) {
     use rustnf_app::stripe::cofre::Qual;
     let c = cenario(cx, true, false);
     assert_eq!(estado(cx, &c, Qual::Webhook), EstadoSegredo::SemCofre);
+    // o cofre desligado vale para os dois: a frase aparece uma vez so'
+    assert_eq!(faixas_do_estado(cx, &c), (true, false));
     clicar(cx, &c, "stripe-guardar-webhook");
     assert!(
         cx.update(|cx| c.raiz.read(cx).resultado_stripe.is_none()),

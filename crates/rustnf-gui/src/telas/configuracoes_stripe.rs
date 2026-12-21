@@ -13,7 +13,7 @@ use gpui_kit::component::input::Input;
 use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, IconName};
 use gpui_kit::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, Styled as _,
+    SharedString, Styled as _, TestSupportExt as _,
 };
 use rustnf_app::stripe::cofre::Qual;
 
@@ -21,6 +21,17 @@ use super::pecas::{campo, faixa};
 use super::raiz::Raiz;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::stripe_config::{CampoStripe, EstadoSegredo, ModoPonte, MODOS};
+
+/// A cor da faixa do estado de um segredo.
+fn gravidade_do(estado: EstadoSegredo) -> Gravidade {
+    match estado {
+        EstadoSegredo::Guardado => Gravidade::Ok,
+        EstadoSegredo::NaoGuardado | EstadoSegredo::SemDocumento | EstadoSegredo::Verificando => {
+            Gravidade::Aviso
+        }
+        EstadoSegredo::SemCofre | EstadoSegredo::CofreFora => Gravidade::Erro,
+    }
+}
 
 /// O id de cada segredo na tela.
 fn id(q: Qual) -> &'static str {
@@ -113,17 +124,15 @@ impl Raiz {
             .into_any_element()
     }
 
-    fn linha_do_segredo(&mut self, q: Qual, cx: &mut Context<Self>) -> AnyElement {
+    fn linha_do_segredo(
+        &mut self,
+        q: Qual,
+        com_estado: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let estado = self.segredos_stripe.de(q);
         let ocupado = self.ocupado.stripe;
         let sem_cofre = estado == EstadoSegredo::SemCofre;
-        let gravidade = match estado {
-            EstadoSegredo::Guardado => Gravidade::Ok,
-            EstadoSegredo::NaoGuardado
-            | EstadoSegredo::SemDocumento
-            | EstadoSegredo::Verificando => Gravidade::Aviso,
-            EstadoSegredo::SemCofre | EstadoSegredo::CofreFora => Gravidade::Erro,
-        };
         let (rotulo, ajuda) = match q {
             Qual::Webhook => (
                 "Segredo do webhook (whsec_...)",
@@ -135,22 +144,24 @@ impl Raiz {
             ),
         };
         let entrada = self.entradas_stripe.segredo(q).clone();
+        let muted = cx.theme().muted_foreground;
         v_flex()
             .gap_2()
-            .child(
-                faixa(gravidade, estado.texto(q), cx)
-                    .id(SharedString::from(format!("stripe-estado-{}", id(q)))),
-            )
+            .children(com_estado.then(|| {
+                faixa(gravidade_do(estado), estado.texto(q), cx)
+                    .id(SharedString::from(format!("stripe-estado-{}", id(q))))
+                    .test_support()
+            }))
             .child(
                 h_flex()
                     .gap_2()
                     .items_end()
-                    // min_w_0: a ajuda longa quebra a linha em vez de empurrar os botoes para fora da janela
+                    // min_w_0: o campo encolhe e os botoes ficam sempre ao lado da entrada, dentro da janela
                     .child(
                         div().flex_1().min_w_0().child(campo(
                             rotulo,
                             false,
-                            Some(SharedString::from(ajuda)),
+                            None,
                             None,
                             Input::new(&entrada)
                                 .id(SharedString::from(format!("stripe-{}", id(q))))
@@ -179,6 +190,8 @@ impl Raiz {
                             })),
                     ),
             )
+            // a ajuda embaixo da linha inteira: os botoes ficam alinhados com o campo, nao com o texto
+            .child(div().text_xs().text_color(muted).child(ajuda))
             .into_any_element()
     }
 
@@ -186,8 +199,15 @@ impl Raiz {
         let ocupado = self.ocupado.stripe;
         let chave_guardada = self.segredos_stripe.de(Qual::Chave) == EstadoSegredo::Guardado;
         let resultado = self.resultado_stripe.clone();
-        let webhook = self.linha_do_segredo(Qual::Webhook, cx);
-        let chave = self.linha_do_segredo(Qual::Chave, cx);
+        // cofre desligado ou fora, sem documento, conferindo: a mesma frase vale para os dois e aparece uma vez so'
+        let (w, c) = (
+            self.segredos_stripe.de(Qual::Webhook),
+            self.segredos_stripe.de(Qual::Chave),
+        );
+        let comum = (w == c && !matches!(w, EstadoSegredo::Guardado | EstadoSegredo::NaoGuardado))
+            .then_some(w);
+        let webhook = self.linha_do_segredo(Qual::Webhook, comum.is_none(), cx);
+        let chave = self.linha_do_segredo(Qual::Chave, comum.is_none(), cx);
         v_flex()
             .gap_3()
             .child(self.titulo_do_grupo(
@@ -195,6 +215,10 @@ impl Raiz {
                 Some("Ficam no cofre de senhas do Windows deste computador, para este emitente: nunca aparecem na tela nem vão ao arquivo de configuração."),
                 cx,
             ))
+            .children(comum.map(|e| {
+                faixa(gravidade_do(e), e.texto(Qual::Webhook), cx).id("stripe-estado-comum")
+                    .test_support()
+            }))
             .child(webhook)
             .child(chave)
             .child(
@@ -221,7 +245,7 @@ impl Raiz {
             .child(passo("1. No Stripe, crie o endpoint do webhook com o endereço público do seu servidor terminado em /webhooks/stripe e marque os eventos checkout.session.completed e checkout.session.async_payment_succeeded."))
             .child(passo("2. No Checkout, crie o campo personalizado obrigatório cpfcnpj para o CPF ou CNPJ de quem compra, e ligue a coleta do endereço de cobrança (traz o nome)."))
             .child(passo("3. Guarde os dois segredos acima e salve as configurações."))
-            .child(passo("4. Neste computador, com este mesmo usuário do Windows, rode rustnf serve --permitir-emissao: ele lê os segredos do cofre. O servidor escuta só neste computador; para o Stripe chegar até ele, use um proxy com HTTPS ou um túnel."))
+            .child(passo("4. Neste computador, com este mesmo usuário do Windows, rode o servidor: rustnf serve --permitir-emissao --token-env <variável com o token de emitir>. Ele lê os segredos do cofre. O servidor escuta só neste computador; para o Stripe chegar até ele, use um proxy com HTTPS ou um túnel."))
             .child(
                 div().text_xs().text_color(muted).child(
                     "A chave e o webhook são da mesma conta e do mesmo modo do Stripe (teste ou produção). O pagamento de teste nunca vira nota de produção.",
