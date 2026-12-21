@@ -500,6 +500,12 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
             "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
                      "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
         });
+        // `null` no item vale como ausente: a finalidade e o ano vem da nota
+        let mut nulo = v.clone();
+        for k in ["fin_nfe", "ano_ref_cabecalho", "ano_ref_item"] {
+            nulo["itens"][0]["ibscbs"][k] = Value::Null;
+        }
+        assert_eq!(nota_de_json(&nulo).is_ok(), nota_de_json(&v).is_ok());
         nota_de_json(&v)
     };
     assert!(pedido(Some("2612"), None, 1).is_ok());
@@ -549,6 +555,10 @@ fn ambiente_da_nota_chega_ao_calculo_do_item() {
             "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-08",
             "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0", "cbs": "0.9"}
         });
+        // `null` no item vale como ausente: o ambiente e' o da nota
+        let mut nulo = v.clone();
+        nulo["itens"][0]["ibscbs"]["tp_amb"] = Value::Null;
+        assert_eq!(nota_de_json(&nulo).is_ok(), nota_de_json(&v).is_ok());
         nota_de_json(&v)
     };
     assert!(pedido(2).is_ok());

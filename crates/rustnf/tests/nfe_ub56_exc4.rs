@@ -127,8 +127,10 @@ fn a_montagem_leva_a_excecao_do_emitente_ao_item() {
         );
     }
     let mut n = nota_crt2("0", false);
-    n["itens"][0]["ibscbs"]["crt2_sem_regime"] = json!(true);
-    monta(&n).unwrap();
+    for repete in [json!(true), Value::Null] {
+        n["itens"][0]["ibscbs"]["crt2_sem_regime"] = repete;
+        monta(&n).unwrap();
+    }
     // CRT 3 com pCBS 5 na data da v1.60: a UB56-10 segue (revisao d25db57, achado 1)
     let mut n = nota_crt2("5", false);
     n["emit"]["crt"] = json!(3);

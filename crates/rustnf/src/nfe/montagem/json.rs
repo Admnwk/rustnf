@@ -381,21 +381,22 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             Some(o) => Some(
                 EntradaItem::de_json(o)
                     .and_then(|mut e| {
-                        if o.get("fin_nfe").is_none() {
+                        // campo ausente ou `null` no item: vale o que a nota diz
+                        if opt_obj(o, "fin_nfe").is_none() {
                             e.fin_nfe = s_(v, "fin_nfe");
                         }
-                        if o.get("tp_nf_credito").is_none() {
+                        if opt_obj(o, "tp_nf_credito").is_none() {
                             e.tp_nf_credito = s_(v, "tp_nf_credito");
                         }
-                        if o.get("tp_nf_debito").is_none() {
+                        if opt_obj(o, "tp_nf_debito").is_none() {
                             e.tp_nf_debito = s_(v, "tp_nf_debito");
                         }
                         // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
                         // UB56-10, UB95a-20, UB100-10)
-                        if o.get("tp_amb").is_none() {
+                        if opt_obj(o, "tp_amb").is_none() {
                             e.homologacao = i_solto(v, "tp_amb").unwrap_or(2) == 2;
                         }
-                        if o.get("ano_ref_cabecalho").is_none() {
+                        if opt_obj(o, "ano_ref_cabecalho").is_none() {
                             e.ano_ref_cabecalho = v
                                 .get("refs_nfe")
                                 .and_then(Value::as_array)
@@ -404,7 +405,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                                 .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
                                 .min();
                         }
-                        if o.get("ano_ref_item").is_none() {
+                        if opt_obj(o, "ano_ref_item").is_none() {
                             // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
                             e.ano_ref_item = opt_obj(it, "dfe_ref")
                                 .and_then(Value::as_array)
@@ -421,19 +422,19 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                                 .min();
                         }
                         // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
-                        if o.get("bem_movel_usado").is_none() {
+                        if opt_obj(o, "bem_movel_usado").is_none() {
                             e.bem_movel_usado =
                                 s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
                         }
                         // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
-                        if o.get("isuf_emit").is_none() {
+                        if opt_obj(o, "isuf_emit").is_none() {
                             e.isuf_emit = opt_obj(v, "emit")
                                 .and_then(|x| s_(x, "isuf"))
                                 .is_some_and(|s| !s.trim().is_empty());
                         }
                         // CRT 2 sem tpRegimeIBSCBS: excecao 4 da UB56-10/UB56-20 (NT 2025.002 v1.60). Na nota quem
                         // decide e' o emitente; o item so' pode repetir o que ele diz
-                        match o.get("crt2_sem_regime") {
+                        match opt_obj(o, "crt2_sem_regime") {
                             None => e.crt2_sem_regime = crt2_sem_regime,
                             Some(x) if x.as_bool() == Some(crt2_sem_regime) => {}
                             Some(x) => {
