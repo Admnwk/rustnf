@@ -35,6 +35,14 @@ fn aceita_a_assinatura_certa() {
 }
 
 #[test]
+fn assinar_da_o_mesmo_cabecalho_que_o_stripe() {
+    assert_eq!(
+        assinatura::assinar(CORPO, &segredo(), T),
+        format!("t={T},v1={V1_CERTA}")
+    );
+}
+
+#[test]
 fn aceita_se_qualquer_v1_confere() {
     let cab = format!("t={T},v1={V1_ANTIGA},v1={V1_CERTA}");
     assert_eq!(assinatura::conferir(CORPO, &cab, &segredo(), T), Ok(()));

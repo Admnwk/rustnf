@@ -792,6 +792,14 @@ pub struct ArgServe {
     /// Variavel de ambiente com o token do perfil LEITURA (opcional): so' consulta, confere e lista.
     #[arg(long, value_name = "VARIAVEL")]
     pub token_leitura_env: Option<String>,
+    /// Variavel de ambiente com o segredo do webhook do Stripe (`whsec_...`): liga `POST /webhooks/stripe` com o
+    /// `[stripe]` da configuracao. Exige --stripe-chave-env.
+    #[arg(long, value_name = "VARIAVEL")]
+    pub stripe_segredo_env: Option<String>,
+    /// Variavel de ambiente com a chave RESTRITA do Stripe (`rk_...`), so' de leitura das sessoes do Checkout e dos
+    /// produtos: busca os itens da venda paga.
+    #[arg(long, value_name = "VARIAVEL")]
+    pub stripe_chave_env: Option<String>,
 }
 
 /// O perfil do agente no `rustnf mcp`, que nao tem token: quem abre o processo e' o aplicativo da pessoa, e o que

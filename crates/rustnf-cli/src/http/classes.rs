@@ -81,6 +81,9 @@ pub(super) const ROTAS: &[(&str, &str, Classe)] = &[
     ("POST", "/aguardando/{id}/confirmar", Decisao),
     ("POST", "/aguardando/{id}/recusar", Decisao),
     ("GET", "/trilha", Decisao),
+    // a prova de que o aviso e' do Stripe e' a assinatura do corpo, conferida na rota
+    ("POST", "/webhooks/stripe", Livre),
+    ("GET", "/stripe/pendencias", Leitura),
 ];
 
 fn casa(padrao: &str, caminho: &str) -> Option<usize> {
