@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.48.0 - 2026-12-21
+
+* **Stripe: a venda paga vira NFS-e (`POST /webhooks/stripe`).** Com `[stripe]` (modo `aguardar` ou `emitir`) e os dois
+  segredos (`--stripe-segredo-env`, o do webhook; `--stripe-chave-env`, uma chave restrita de leitura; a `sk_` é
+  recusada), o `rustnf serve` confere a assinatura do aviso, busca a sessão do Checkout com os itens e monta o pedido da
+  NFS-e: o tomador do campo `cpfcnpj` do Checkout (conferido pelo dígito), o serviço do cadastro pelo metadata
+  `rustnf_servico` (ou `servico_padrao`), o valor pago. Por padrão o pedido espera a confirmação de uma pessoa; com
+  `emitir`, sai na hora, nos `[limites]`. O aviso repetido não vira segunda nota (chave de idempotência da sessão). O que
+  falta vira pendência em `<pasta>/stripe/pendencias/` (`GET /stripe/pendencias`); pagamento de teste nunca vira nota de
+  produção. Na biblioteca de aplicação: `rustnf_app::stripe::{assinatura, evento, nfse, api, pendencias}` (#108, #109,
+  #110).
+* **Stripe: os segredos no cofre do sistema (`rustnf stripe`).** `rustnf stripe guardar webhook|chave` (do stdin ou de
+  `--valor-env`), `testar` (o que está guardado, nunca o valor, e a chave conferida no Stripe sem mudar nada; avisa a
+  chave de teste com a NFS-e em produção e a de produção com a produção restrita) e `apagar`. O `rustnf serve` lê do
+  cofre o que não vier por `--stripe-segredo-env`/`--stripe-chave-env`; a chave secreta (`sk_`, inclusive `sk_org_`) é
+  recusada também no cofre. Na biblioteca de aplicação: `rustnf_app::stripe::cofre` (#111).
+* **Programa para Windows: Configurações, Stripe.** O modo da ponte (desligada, aguardar a confirmação, emitir na hora), o
+  serviço padrão e o campo do CPF/CNPJ no Checkout; os dois segredos em campos de senha que gravam só no cofre e só
+  dizem se estão guardados; "Testar a chave no Stripe", com o aviso da conta de teste com a NFS-e em produção (e o
+  inverso); e o passo a passo para ligar (#112).
+* **Stripe: as vendas que esperam a pessoa.** `rustnf stripe pendencias` lista em JSON as vendas pagas que não viraram
+  nota sozinhas; `--resolver stripe-<id>` tira a resolvida por fora, com a linha no registro (quem e qual venda). No
+  programa para Windows, a aba **Vendas do Stripe** da tela Pedidos (com a ponte ligada ou com venda esperando): valor,
+  quando foi paga, o que faltou, o código da venda com o botão de copiar e "Já resolvi" com confirmação. Na biblioteca
+  de aplicação: `rustnf_app::stripe::pendencias::resolver` (#113).
+* **A ponte do Stripe ainda não foi conferida contra uma conta do Stripe**, nem no modo teste: os testes usam avisos e
+  respostas montados pela documentação do Stripe. Comece pelo modo `aguardar` e com a chave de teste.
+* **Dependências:** p12-keystore 0.4.3, a que abre o certificado A1; conferida com um A1 de verdade: o mesmo
+  certificado, a mesma chave e a senha errada recusada igual (#114).
+
 ## 0.47.0 - 2026-12-20
 
 * **NCM: a tabela oficial embutida, com busca (`rustnf::ncm`).** A tabela da NCM do Portal Único Siscomex (vigente em
