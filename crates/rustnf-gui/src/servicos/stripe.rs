@@ -91,7 +91,8 @@ pub fn resultado_do_teste(
             modo,
             aviso: cofre::aviso_do_modo(modo, producao).map(frase),
         },
-        Err(ErroApi::Indisponivel | ErroApi::Formato) => ResultadoStripe::SemResposta,
+        Err(ErroApi::Indisponivel) => ResultadoStripe::SemResposta,
+        // a resposta fora do formato nao e' falta de internet: a frase do erro diz o que foi
         Err(e) => ResultadoStripe::Recusada(frase(&e.to_string())),
     }
 }
@@ -195,10 +196,10 @@ mod testes {
             resultado_do_teste(Err(ErroApi::Indisponivel), None, false),
             ResultadoStripe::SemResposta
         );
-        assert_eq!(
-            resultado_do_teste(Err(ErroApi::Formato), None, false),
-            ResultadoStripe::SemResposta
-        );
+        match resultado_do_teste(Err(ErroApi::Formato), None, false) {
+            ResultadoStripe::Recusada(t) => assert!(t.contains("esperada"), "{t}"),
+            outro => panic!("{outro:?}"),
+        }
         match resultado_do_teste(Err(ErroApi::Recusada(401)), None, false) {
             ResultadoStripe::Recusada(t) => assert!(t.starts_with("O Stripe recusou"), "{t}"),
             outro => panic!("{outro:?}"),

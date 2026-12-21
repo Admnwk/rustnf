@@ -325,3 +325,29 @@ fn sem_cofre_a_tela_explica_e_nao_guarda(cx: &mut TestAppContext) {
     );
     assert!(no_cofre(&c, "stripe-webhook").is_none());
 }
+
+#[gpui_kit::test]
+fn com_o_emitente_mudado_sem_salvar_os_segredos_esperam(cx: &mut TestAppContext) {
+    use crate::modelo::campo::Campo;
+    use rustnf_app::stripe::cofre::Qual;
+    let c = cenario(cx, false, false);
+    // outro CNPJ no formulario, sem salvar
+    cx.update(|cx| {
+        c.raiz.update(cx, |r, _| {
+            r.formulario.definir(Campo::Documento, "99888777000166");
+        })
+    });
+    cx.run_until_parked();
+    digitar(cx, &c, "stripe-webhook", WEBHOOK);
+    clicar(cx, &c, "stripe-guardar-webhook");
+    let (g, t) = cx.update(|cx| c.raiz.read(cx).resultado_stripe.clone().unwrap());
+    assert_eq!(g, Gravidade::Erro);
+    assert!(t.contains("salve as configurações"), "{t}");
+    assert!(no_cofre(&c, "stripe-webhook").is_none());
+    assert!(c
+        .cofre
+        .ler("stripe-webhook:99888777000166")
+        .unwrap()
+        .is_none());
+    assert_eq!(estado(cx, &c, Qual::Webhook), EstadoSegredo::NaoGuardado);
+}

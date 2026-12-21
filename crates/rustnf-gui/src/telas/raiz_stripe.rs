@@ -46,6 +46,8 @@ impl EntradasStripe {
 pub(super) struct SegredosStripe {
     webhook: EstadoSegredo,
     chave: EstadoSegredo,
+    /// A ultima leitura pedida.
+    versao: u64,
 }
 
 impl Default for SegredosStripe {
@@ -53,6 +55,7 @@ impl Default for SegredosStripe {
         Self {
             webhook: EstadoSegredo::Verificando,
             chave: EstadoSegredo::Verificando,
+            versao: 0,
         }
     }
 }
@@ -159,6 +162,9 @@ impl Raiz {
     /// Le fora da tela se os dois estao guardados (nunca o valor).
     pub(super) fn atualizar_segredos_stripe(&mut self, efetiva: Config, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
+        // leituras sobrepostas (salvar, guardar, apagar): so' a ultima pedida vale
+        self.segredos_stripe.versao += 1;
+        let versao = self.segredos_stripe.versao;
         cx.spawn(async move |this, cx| {
             let estados = cx
                 .background_spawn(async move {
@@ -166,6 +172,9 @@ impl Raiz {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                if this.segredos_stripe.versao != versao {
+                    return;
+                }
                 for (q, e) in estados {
                     this.segredos_stripe.definir(q, e);
                 }
@@ -177,9 +186,33 @@ impl Raiz {
         .detach();
     }
 
-    /// A configuracao do formulario (o que a pessoa ve), com as variaveis por cima, para saber o emitente no cofre.
-    fn config_do_stripe(&self) -> Config {
-        self.servicos.efetiva(&self.config_para_gravar())
+    /// A configuracao gravada, com as variaveis por cima: o emitente sob o qual o `rustnf serve` procura os segredos.
+    /// Com o CNPJ/CPF do emitente mudado no formulario e ainda nao salvo, `Err` com a frase: guardar sob o documento
+    /// velho (ou o novo) deixaria a tela e o servidor olhando para itens diferentes do cofre.
+    fn config_do_stripe(&self) -> Result<Config, String> {
+        let f = self.config_para_gravar();
+        let s = &self.salvo;
+        if (f.emitente.cnpj.trim(), f.emitente.cpf.trim())
+            != (s.emitente.cnpj.trim(), s.emitente.cpf.trim())
+        {
+            return Err(
+                "O CNPJ/CPF do emitente mudou e ainda não foi salvo: salve as configurações antes de mexer nos segredos do Stripe (eles ficam no cofre sob esse documento)."
+                    .into(),
+            );
+        }
+        Ok(self.servicos.efetiva(s))
+    }
+
+    /// A configuracao para guardar, apagar ou testar; `None` (com a frase na tela) se o emitente mudou sem salvar.
+    fn config_ou_aviso(&mut self, cx: &mut Context<Self>) -> Option<Config> {
+        match self.config_do_stripe() {
+            Ok(c) => Some(c),
+            Err(t) => {
+                self.resultado_stripe = Some((Gravidade::Erro, t));
+                cx.notify();
+                None
+            }
+        }
     }
 
     /// "Guardar no cofre": confere o valor e o guarda; o campo e' esvaziado de qualquer jeito.
@@ -193,7 +226,9 @@ impl Raiz {
             return;
         }
         let texto = self.entradas_stripe.segredo(q).read(cx).value().to_string();
-        let config = self.config_do_stripe();
+        let Some(config) = self.config_ou_aviso(cx) else {
+            return;
+        };
         let servicos = Arc::clone(&self.servicos);
         self.ocupado.stripe = true;
         self.resultado_stripe = None;
@@ -243,7 +278,9 @@ impl Raiz {
         if self.ocupado.stripe {
             return;
         }
-        let config = self.config_do_stripe();
+        let Some(config) = self.config_ou_aviso(cx) else {
+            return;
+        };
         let servicos = Arc::clone(&self.servicos);
         self.ocupado.stripe = true;
         self.resultado_stripe = None;
@@ -280,7 +317,9 @@ impl Raiz {
         if self.ocupado.stripe {
             return;
         }
-        let config = self.config_do_stripe();
+        let Some(config) = self.config_ou_aviso(cx) else {
+            return;
+        };
         let servicos = Arc::clone(&self.servicos);
         self.ocupado.stripe = true;
         self.resultado_stripe = None;
