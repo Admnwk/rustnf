@@ -13,7 +13,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, rgb, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    Styled as _,
+    Styled as _, TestSupportExt as _,
 };
 use rustnf_app::aguardando::Estado;
 
@@ -50,6 +50,7 @@ pub(super) fn painel(
 fn sem_escolha(cx: &gpui_kit::App) -> AnyElement {
     div()
         .id("pedidos-sem-escolha")
+        .test_support()
         .p_4()
         .text_sm()
         .text_color(cx.theme().muted_foreground)

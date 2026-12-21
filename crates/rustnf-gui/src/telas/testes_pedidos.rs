@@ -613,9 +613,12 @@ fn a_venda_do_stripe_espera_na_aba_e_ja_resolvi_so_tira_depois_de_confirmar(
         ],
     );
     mostrar(cx, &c);
+    // janela larga: na aba dos pedidos o detalhe fica ao lado; na das vendas, nao
+    assert!(existe(cx, &c, "pedidos-sem-escolha"));
     clicar(cx, &c, "pedidos-aba-2");
     assert_eq!(cx.update(|cx| c.tela.read(cx).aba), Aba::Vendas);
     esperar_as_vendas(cx, &c, 2);
+    assert!(!existe(cx, &c, "pedidos-sem-escolha"));
     // a mais antiga primeiro, com o valor em reais e o codigo da venda no Stripe
     let lista = cx.update(|cx| c.tela.read(cx).vendas.lista.clone());
     assert_eq!(lista[0].sessao, "cs_test_antiga");
@@ -674,4 +677,19 @@ fn sem_a_ponte_a_aba_so_aparece_se_alguma_venda_espera(cx: &mut TestAppContext) 
     cx.update(|cx| c.tela.update(cx, |t, cx| t.recarregar(cx)));
     esperar_as_vendas(cx, &c, 1);
     assert!(existe(cx, &c, "pedidos-aba-2"));
+    // a pessoa abre a aba e pede "Ja resolvi"; nisso o aviso seguinte do Stripe resolve a venda sozinho
+    clicar(cx, &c, "pedidos-aba-2");
+    clicar(cx, &c, "venda-resolvi-0");
+    assert!(cx.update(|cx| c.tela.read(cx).vendas.confirmando.is_some()));
+    pendencias::apagar(
+        std::path::Path::new(c.config.notas.pasta.trim()),
+        "stripe-cs_test_ficou",
+    )
+    .unwrap();
+    cx.update(|cx| c.tela.update(cx, |t, cx| t.recarregar(cx)));
+    esperar_as_vendas(cx, &c, 0);
+    // a pergunta some com a venda, e a aba aberta nao some debaixo da pessoa
+    assert!(cx.update(|cx| c.tela.read(cx).vendas.confirmando.is_none()));
+    assert!(existe(cx, &c, "pedidos-aba-2"));
+    assert!(existe(cx, &c, "vendas-vazio"));
 }
