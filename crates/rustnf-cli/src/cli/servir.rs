@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use rustnf_app::segredo::Segredo;
 use rustnf_app::stripe::api::Api;
+use rustnf_app::stripe::cofre::{self as stripe_cofre, Qual};
 
 use super::{configuracao, resolver, Ambiente, ArgSenha, ArgServe, Assinatura};
 use crate::acesso::Tokens;
@@ -84,7 +85,7 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
         ));
     };
     let tokens = tokens_do_servidor(args, variavel, e)?;
-    let ponte = ponte_stripe(args, e)?;
+    let ponte = ponte_stripe(args, e, cofre, &|v| std::env::var(v).ok())?;
     let estado = estado_com_emissao(
         e,
         cofre,
@@ -104,32 +105,23 @@ fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Err
     })
 }
 
-/// A ponte do Stripe: `[stripe]` com `modo` e os dois segredos, cada um da sua variavel de ambiente (nunca do
-/// arquivo). Um sem o outro nao sobe; o webhook precisa da pasta de notas (pedidos aguardando e pendencias).
-fn ponte_stripe(args: &ArgServe, e: &Efetiva) -> Result<Option<PonteStripe>, Erro> {
-    let modo = e.config.stripe.modo();
-    let (segredo, chave, modo) = match (&args.stripe_segredo_env, &args.stripe_chave_env, modo) {
-        (None, None, None) => return Ok(None),
-        (None, None, Some(_)) => {
-            // sem os segredos o Stripe receberia 404 a cada aviso, por dias, e a venda ficaria sem nota sem ninguem ver
-            return Err(Erro::Uso(
-                "[stripe] esta ligado no arquivo de configuracao: informe --stripe-segredo-env e --stripe-chave-env (ou tire o modo de [stripe])"
-                    .into(),
-            ));
-        }
-        (Some(s), Some(c), Some(m)) => (s, c, m),
-        (_, _, None) => {
+/// A ponte do Stripe: `[stripe]` com `modo` e os dois segredos, cada um da variavel de ambiente da sua opcao ou, sem
+/// ela, do cofre do sistema (nunca do arquivo). Sem um dos dois o servidor nao sobe; o webhook precisa da pasta de notas
+/// (pedidos aguardando e pendencias).
+fn ponte_stripe(
+    args: &ArgServe,
+    e: &Efetiva,
+    cofre: &dyn Cofre,
+    ler_env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<PonteStripe>, Erro> {
+    let Some(modo) = e.config.stripe.modo() else {
+        if args.stripe_segredo_env.is_some() || args.stripe_chave_env.is_some() {
             return Err(Erro::Uso(
                 "--stripe-segredo-env e --stripe-chave-env precisam de [stripe] modo = \"aguardar\" (ou \"emitir\") no arquivo de configuracao"
                     .into(),
-            ))
+            ));
         }
-        _ => {
-            return Err(Erro::Uso(
-                "o Stripe precisa dos dois: --stripe-segredo-env (o segredo do webhook) e --stripe-chave-env (a chave restrita)"
-                    .into(),
-            ))
-        }
+        return Ok(None);
     };
     if configuracao::notas_da(e)?.is_none() {
         return Err(Erro::Uso(
@@ -137,8 +129,20 @@ fn ponte_stripe(args: &ArgServe, e: &Efetiva) -> Result<Option<PonteStripe>, Err
                 .into(),
         ));
     }
-    let segredo = segredo_do_stripe(segredo, "whsec_", "o segredo do webhook (whsec_...)")?;
-    let chave = segredo_do_stripe(chave, "rk_", "a chave restrita do Stripe (rk_...)")?;
+    let segredo = segredo_da_ponte(
+        args.stripe_segredo_env.as_deref(),
+        Qual::Webhook,
+        e,
+        cofre,
+        ler_env,
+    )?;
+    let chave = segredo_da_ponte(
+        args.stripe_chave_env.as_deref(),
+        Qual::Chave,
+        e,
+        cofre,
+        ler_env,
+    )?;
     let producao = resolver::ambiente(e, args.emissao.ambiente)? == Ambiente::Producao;
     let regras = e.config.stripe.regras(producao);
     eprintln!(
@@ -150,6 +154,10 @@ fn ponte_stripe(args: &ArgServe, e: &Efetiva) -> Result<Option<PonteStripe>, Err
             "producao restrita"
         }
     );
+    if let Some(aviso) = stripe_cofre::aviso_do_modo(stripe_cofre::modo_da_chave(&chave), producao)
+    {
+        eprintln!("rustnf: AVISO: {aviso}");
+    }
     Ok(Some(PonteStripe {
         segredo,
         sessoes: Arc::new(Api::nova(chave, e.config.stripe.versao())),
@@ -158,29 +166,46 @@ fn ponte_stripe(args: &ArgServe, e: &Efetiva) -> Result<Option<PonteStripe>, Err
     }))
 }
 
-/// O segredo do Stripe da `variavel`, com o comeco esperado. A chave secreta inteira (`sk_...`) e' recusada: a ponte
-/// so' le, e a chave restrita limita o estrago se ela vazar.
-fn segredo_do_stripe(variavel: &str, comeco: &str, nome: &str) -> Result<Segredo, Erro> {
-    let valor = match std::env::var(variavel) {
-        Ok(v) if !v.trim().is_empty() => v.trim().to_string(),
-        _ => {
-            return Err(Erro::Uso(format!(
-                "sem {nome}: a variavel {variavel} nao esta definida ou esta vazia"
-            )))
-        }
+/// Um segredo da ponte: da variavel de ambiente da opcao, se dada (sem os espacos das pontas), ou do cofre do
+/// sistema. O valor e' conferido nos dois caminhos: a chave secreta inteira (`sk_...`) e' recusada, porque a ponte so'
+/// le e a chave restrita limita o estrago se ela vazar.
+fn segredo_da_ponte(
+    variavel: Option<&str>,
+    qual: Qual,
+    e: &Efetiva,
+    cofre: &dyn Cofre,
+    ler_env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Segredo, Erro> {
+    let Some(variavel) = variavel else {
+        return match stripe_cofre::ler(cofre, &e.config, qual)? {
+            Some(s) => Ok(s),
+            None => Err(Erro::Uso(format!(
+                "[stripe] esta ligado e falta {}: guarde-o com `rustnf stripe guardar {}` (ou na janela: Configuracoes, Stripe) ou passe {} <VARIAVEL>",
+                qual.nome(),
+                nome_na_linha(qual),
+                qual.opcao()
+            ))),
+        };
     };
-    if valor.starts_with("sk_") {
-        return Err(Erro::Uso(
-            "use uma chave RESTRITA do Stripe (rk_...), so' de leitura das sessoes do Checkout e dos produtos, e nao a chave secreta (sk_...)"
-                .into(),
-        ));
+    let valor = ler_env(variavel).ok_or_else(|| {
+        Erro::Uso(format!(
+            "sem {}: a variavel {variavel} nao esta definida",
+            qual.nome()
+        ))
+    })?;
+    // a conferencia recusa o vazio (e o so' de espacos) dizendo a variavel
+    let s = Segredo::novo(valor.trim().to_string());
+    stripe_cofre::conferir(qual, &s)
+        .map_err(|erro| Erro::Uso(format!("a variavel {variavel}: {erro}")))?;
+    Ok(s)
+}
+
+/// O nome do segredo na linha de comando (`rustnf stripe guardar webhook`).
+pub(super) fn nome_na_linha(qual: Qual) -> &'static str {
+    match qual {
+        Qual::Webhook => "webhook",
+        Qual::Chave => "chave",
     }
-    if !valor.starts_with(comeco) {
-        return Err(Erro::Uso(format!(
-            "a variavel {variavel} nao tem {nome}: o valor deve comecar por {comeco}"
-        )));
-    }
-    Ok(Segredo::novo(valor))
 }
 
 /// Os tres tokens: o de emitir (obrigatorio) e, se pedidos, o de preparar e o de leitura. Sem segredo no arquivo: o
@@ -496,5 +521,102 @@ mod testes {
         assert_eq!((c.folga_relogio, c.limite_corpo), (60, 1024 * 1024));
         assert_eq!(c.tempo_limite, Duration::from_secs(60));
         assert!(c.origens_permitidas.is_empty());
+    }
+
+    // ---------------------------------------------------------------- a ponte do Stripe
+
+    fn com_stripe(pasta: &std::path::Path, stripe: bool) -> Efetiva {
+        let mut arq = format!(
+            "[notas]\npasta = '{}'\n[emitente]\ncnpj = '11222333000181'\n[sefin]\nambiente = 'restrita'\n",
+            pasta.display().to_string().replace('\\', "/")
+        );
+        if stripe {
+            arq.push_str("[stripe]\nmodo = 'aguardar'\n");
+        }
+        efetiva(&arq, &[])
+    }
+
+    fn pasta_temporaria(nome: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("rustnf-servir-{nome}-{}", std::process::id()));
+        std::fs::create_dir_all(&p).unwrap();
+        p
+    }
+
+    const WH: &str = concat!("whsec_", "SegredoDeTeste0123456789");
+    const RK: &str = concat!("rk_test_", "ChaveDeTeste0123456789");
+
+    fn guardar(cofre: &dyn Cofre, e: &Efetiva, q: Qual, v: &str) {
+        stripe_cofre::guardar(cofre, &e.config, q, &Segredo::novo(v.into())).unwrap();
+    }
+
+    #[test]
+    fn a_ponte_le_os_segredos_do_cofre_quando_falta_a_variavel() {
+        let pasta = pasta_temporaria("cofre");
+        let e = com_stripe(&pasta, true);
+        let mem = rustnf_app::cofre::CofreEmMemoria::novo();
+        let sem_env = |_: &str| None;
+        let a = args(&["--permitir-emissao", "--ambiente", "restrita"]);
+        // nada no cofre: nao sobe, e diz como guardar
+        let erro = ponte_stripe(&a, &e, &mem, &sem_env).err().unwrap();
+        assert!(
+            erro.to_string().contains("rustnf stripe guardar webhook"),
+            "{erro}"
+        );
+        guardar(&mem, &e, Qual::Webhook, WH);
+        let erro = ponte_stripe(&a, &e, &mem, &sem_env).err().unwrap();
+        assert!(
+            erro.to_string().contains("rustnf stripe guardar chave"),
+            "{erro}"
+        );
+        // os dois no cofre: sobe
+        guardar(&mem, &e, Qual::Chave, RK);
+        let ponte = ponte_stripe(&a, &e, &mem, &sem_env).unwrap().unwrap();
+        assert_eq!(ponte.segredo.expor(), WH);
+        // a variavel vence o cofre; o outro segue vindo do cofre
+        let env = |v: &str| {
+            (v == "OUTRO_WH").then(|| concat!(" whsec_", "OutroSegredo0123456789 ").to_string())
+        };
+        let a2 = args(&[
+            "--permitir-emissao",
+            "--ambiente",
+            "restrita",
+            "--stripe-segredo-env",
+            "OUTRO_WH",
+        ]);
+        let ponte = ponte_stripe(&a2, &e, &mem, &env).unwrap().unwrap();
+        assert_eq!(
+            ponte.segredo.expor(),
+            concat!("whsec_", "OutroSegredo0123456789")
+        );
+        // a variavel definida so' com espacos e' recusada dizendo qual
+        let branco = |_: &str| Some("   ".to_string());
+        let erro = ponte_stripe(&a2, &e, &mem, &branco).err().unwrap();
+        assert!(erro.to_string().contains("OUTRO_WH"), "{erro}");
+        assert!(erro.to_string().contains("vazio"), "{erro}");
+        std::fs::remove_dir_all(&pasta).ok();
+    }
+
+    #[test]
+    fn a_ponte_desligada_nao_le_o_cofre_e_a_chave_secreta_no_cofre_nao_sobe() {
+        let pasta = pasta_temporaria("desligada");
+        let mem = rustnf_app::cofre::CofreEmMemoria::novo();
+        let sem_env = |_: &str| None;
+        let a = args(&["--permitir-emissao"]);
+        // sem [stripe] a ponte fica desligada, mesmo com os segredos no cofre
+        let sem = com_stripe(&pasta, false);
+        guardar(&mem, &sem, Qual::Webhook, WH);
+        guardar(&mem, &sem, Qual::Chave, RK);
+        assert!(ponte_stripe(&a, &sem, &mem, &sem_env).unwrap().is_none());
+        // a chave secreta gravada por fora do programa nunca chega ao servidor
+        let com = com_stripe(&pasta, true);
+        mem.guardar(
+            "stripe-chave:11222333000181",
+            &Segredo::novo(concat!("sk_live_", "ChaveSecreta0123456789").into()),
+        )
+        .unwrap();
+        let erro = ponte_stripe(&a, &com, &mem, &sem_env).err().unwrap();
+        assert!(erro.to_string().contains("RESTRITA"), "{erro}");
+        assert!(!erro.to_string().contains("ChaveSecreta"), "{erro}");
+        std::fs::remove_dir_all(&pasta).ok();
     }
 }

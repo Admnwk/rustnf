@@ -32,6 +32,8 @@ mod recebidas;
 mod recebidas_args;
 mod resolver;
 mod servir;
+mod stripe;
+mod stripe_args;
 
 use std::net::IpAddr;
 use std::path::PathBuf;
@@ -78,6 +80,7 @@ pub use recebidas_args::{
     SituacaoNfseArg,
 };
 pub use servir::{servir, servir_ate};
+pub use stripe_args::{AcaoStripe, ArgStripeGuardar, ArgStripeQual, ArgStripeTestar, QualStripe};
 
 /// Emissor de NFS-e nacional: monta a DPS, calcula a previa do IBS/CBS, gera o DANFSe, emite pela Sefin Nacional e
 /// serve a mesma coisa por API HTTP e MCP. Nao e' software oficial.
@@ -158,6 +161,13 @@ pub enum Comando {
         /// O que fazer.
         #[command(subcommand)]
         acao: AcaoNfseRecebidas,
+    },
+    /// A ponte do Stripe (`[stripe]` e `POST /webhooks/stripe` no `rustnf serve`): os dois segredos no cofre do sistema,
+    /// sem nunca mostra-los, e o teste da chave no Stripe.
+    Stripe {
+        /// O que fazer.
+        #[command(subcommand)]
+        acao: AcaoStripe,
     },
     /// Os pedidos que um agente de IA fez e que esperam a SUA confirmacao: listar, ver a previa, confirmar ou recusar.
     Aguardando {
@@ -792,12 +802,12 @@ pub struct ArgServe {
     /// Variavel de ambiente com o token do perfil LEITURA (opcional): so' consulta, confere e lista.
     #[arg(long, value_name = "VARIAVEL")]
     pub token_leitura_env: Option<String>,
-    /// Variavel de ambiente com o segredo do webhook do Stripe (`whsec_...`): liga `POST /webhooks/stripe` com o
-    /// `[stripe]` da configuracao. Exige --stripe-chave-env.
+    /// Variavel de ambiente com o segredo do webhook do Stripe (`whsec_...`) para `POST /webhooks/stripe`, que liga
+    /// com o `[stripe]` da configuracao. Sem a opcao, o segredo vem do cofre (`rustnf stripe guardar webhook`).
     #[arg(long, value_name = "VARIAVEL")]
     pub stripe_segredo_env: Option<String>,
     /// Variavel de ambiente com a chave RESTRITA do Stripe (`rk_...`), so' de leitura das sessoes do Checkout e dos
-    /// produtos: busca os itens da venda paga.
+    /// produtos: busca os itens da venda paga. Sem a opcao, a chave vem do cofre (`rustnf stripe guardar chave`).
     #[arg(long, value_name = "VARIAVEL")]
     pub stripe_chave_env: Option<String>,
 }
