@@ -171,6 +171,41 @@ fn ok_nfse(ch: &str) -> Resp {
     )
 }
 
+/// A1 vencido, ou que ainda nao comecou a valer, nao assina a DPS: a emissao recusa sem ir a Sefin, com a frase do
+/// que fazer. O reenvio do XML ja' assinado (pendente) segue, porque a Sefin pode ter a nota.
+#[tokio::test]
+async fn a1_fora_da_validade_nao_assina_a_dps_e_nada_sai() {
+    fn depois_do_fim() -> chrono::DateTime<Utc> {
+        Utc::now() + chrono::Duration::days(400)
+    }
+    fn antes_do_inicio() -> chrono::DateTime<Utc> {
+        Utc::now() - chrono::Duration::days(2)
+    }
+    type Relogio = fn() -> chrono::DateTime<Utc>;
+    let relogios: [(Relogio, &str); 2] = [
+        (depois_do_fim, "esta vencido"),
+        (antes_do_inicio, "ainda nao comecou a valer"),
+    ];
+    for (relogio, frase) in relogios {
+        let (mut c, f) = cli(vec![]);
+        c.relogio = relogio;
+        let r = c.emitir(&dps()).await;
+        assert!(
+            r.status == Status::Erro && r.frase.contains(frase) && !r.pode_reenviar(),
+            "{}",
+            r.frase
+        );
+        assert!(f.pedidos().is_empty());
+    }
+    // o XML assinado com o A1 valendo sai de novo mesmo com o relogio depois do fim
+    let (c, _) = cli(vec![]);
+    let (assinado, _) = c.preparar_dps(&dps()).unwrap();
+    let (mut c, f) = cli(vec![("POST", "/nfse".into(), ok_nfse(&chave()))]);
+    c.relogio = depois_do_fim;
+    c.reenviar(&assinado).await;
+    assert_eq!(f.pedidos().len(), 1);
+}
+
 #[tokio::test]
 async fn emitir_autorizada_e_documento_assinado() {
     let ch = chave();
