@@ -35,6 +35,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.48, da 0.47 e da 0.46
 
+* **0.48.2: a NFS-e com o certificado vencido não sai, e os cadastros não perdem gravação.** A emissão com o A1
+  vencido, ou que ainda não começou a valer, recusa antes de assinar e diz o que fazer. No aplicativo, duas gravações
+  ao mesmo tempo no cadastro (a marca do mês feito numa nota mensal, por exemplo) não se desfazem mais. Detalhes no
+  CHANGELOG.
 * **0.48.1: a NFS-e devolvida incompleta pela Sefin fica pendente.** A nota que volta sem a chave, sem o número, sem a
   data de processamento ou com uma situação fora do leiaute não é mais dada como autorizada nem guardada: fica
   pendente, com a chave para consultar depois. Detalhes no CHANGELOG.
