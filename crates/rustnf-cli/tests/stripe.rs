@@ -543,3 +543,61 @@ fn serve_confere_os_segredos_do_stripe_antes_de_subir() {
     let e = rodar(&com_stripe, &bons, &os_dois);
     assert!(e.contains("--permitir-emissao"), "{e}");
 }
+
+// ---------------------------------------------------------------- rustnf stripe pendencias
+
+#[test]
+fn rustnf_stripe_pendencias_lista_e_resolve_com_registro() {
+    let pasta = Pasta::nova();
+    let vazia = Pasta::nova();
+    let notas = pasta.caminho("notas");
+    let toml = pasta.escrever(
+        "c.toml",
+        format!(
+            "[notas]\npasta = '{}'\n[emitente]\ncnpj = '11222333000181'\n",
+            notas.display()
+        )
+        .as_bytes(),
+    );
+    std::fs::create_dir_all(&notas).unwrap();
+    rustnf_app::stripe::pendencias::gravar(
+        &notas,
+        &rustnf_app::stripe::pendencias::Pendencia {
+            chave: "stripe-cs_test_pendente".into(),
+            quando: "2026-12-21T10:00:00Z".into(),
+            valor: Some("150.00".into()),
+            motivos: vec!["sem CPF/CNPJ".into()],
+        },
+    )
+    .unwrap();
+    let exe = env!("CARGO_BIN_EXE_rustnf");
+    let rodar = |args: &[&str]| {
+        let mut cmd = std::process::Command::new(exe);
+        isolar(&mut cmd, &vazia.0);
+        cmd.args(["--config", toml.as_str(), "stripe", "pendencias"])
+            .args(args);
+        cmd.output().unwrap()
+    };
+    let s = rodar(&[]);
+    assert!(s.status.success(), "{}", String::from_utf8_lossy(&s.stderr));
+    let v: Value = serde_json::from_slice(&s.stdout).unwrap();
+    assert_eq!(v["pendencias"][0]["chave"], "stripe-cs_test_pendente");
+    assert_eq!(v["pendencias"][0]["valor"], "150.00");
+    let s = rodar(&["--resolver", "stripe-cs_test_pendente"]);
+    assert!(s.status.success(), "{}", String::from_utf8_lossy(&s.stderr));
+    let v: Value = serde_json::from_slice(&s.stdout).unwrap();
+    assert_eq!(v["resolvida"], true);
+    assert!(rustnf_app::stripe::pendencias::listar(&notas)
+        .unwrap()
+        .is_empty());
+    let trilha = rustnf_app::trilha::Trilha::abrir(&notas)
+        .ler(None, chrono::Utc::now())
+        .unwrap();
+    assert!(trilha
+        .iter()
+        .any(|l| l["acao"] == "resolver_pendencia_stripe" && l["face"] == "cli"));
+    // a segunda vez: nada a resolver, saida 2
+    let s = rodar(&["--resolver", "stripe-cs_test_pendente"]);
+    assert_eq!(s.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&s.stderr).contains("rustnf stripe pendencias"));
+}

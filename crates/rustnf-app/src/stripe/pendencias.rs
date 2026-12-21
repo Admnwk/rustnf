@@ -7,15 +7,21 @@
 //! Uma por sessao, em `<pasta de notas>/stripe/pendencias/<chave>.json`, gravada de forma atomica: o mesmo pagamento
 //! avisado de novo troca a pendencia, nunca duplica. A pendencia leva a chave (`stripe-<id da sessao>`, para achar a
 //! venda no painel do Stripe), o instante, o valor pago e os motivos, que nunca trazem o documento inteiro. Resolvida
-//! (a nota saiu num aviso seguinte), sai da pasta.
+//! (a nota saiu num aviso seguinte), sai da pasta; a pessoa que resolveu por fora (emitiu a nota pela tela, ou a venda
+//! nao pede nota) a tira com [`resolver`], que deixa no registro quem foi.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use chrono::Utc;
+
 use super::nfse::PREFIXO_CHAVE;
+use crate::agente::Quem;
 use crate::atomico;
+use crate::erro::Erro;
+use crate::trilha::{Desfecho, Trilha};
 
 /// A pasta das pendencias dentro da pasta de notas.
 pub const PASTA: [&str; 2] = ["stripe", "pendencias"];
@@ -105,4 +111,29 @@ pub fn listar(pasta: &Path) -> io::Result<Vec<Pendencia>> {
     }
     lista.sort_by(|a, b| a.quando.cmp(&b.quando).then_with(|| a.chave.cmp(&b.chave)));
     Ok(lista)
+}
+
+/// A pessoa resolveu a venda por fora: tira a pendencia da pasta, com a linha no registro (quem, qual venda) ANTES de
+/// apagar, como toda decisao. Devolve se havia; a que nao existe nao muda nada nem vai ao registro.
+///
+/// # Errors
+///
+/// [`Erro::Entrada`] com a chave fora da forma `stripe-<id>`; [`Erro::Interno`] se o registro ou a pasta nao
+/// responderem (sem a linha no registro, a pendencia fica).
+pub fn resolver(pasta: &Path, chave: &str, quem: &Quem) -> Result<bool, Erro> {
+    let destino = arquivo(pasta, chave).map_err(|_| {
+        Erro::Entrada(
+            "a pendencia se identifica pela chave stripe-<id da sessao do Checkout>, como a lista mostra".into(),
+        )
+    })?;
+    if !destino.is_file() {
+        return Ok(false);
+    }
+    let trilha = Trilha::abrir(pasta);
+    let linha = quem.linha("resolver_pendencia_stripe").com_alvo(chave);
+    trilha.registrar(&linha)?;
+    let apagou = apagar(pasta, chave).map_err(|_| Erro::Interno)?;
+    // CALADO-OK: o desfecho que nao grava nao desfaz nada; a linha do pedido ja esta no registro
+    let _ = trilha.registrar(&linha.desfecho(Utc::now(), Desfecho::Ok, None));
+    Ok(apagou)
 }

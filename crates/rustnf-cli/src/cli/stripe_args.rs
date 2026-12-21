@@ -19,6 +19,10 @@ pub enum AcaoStripe {
     Testar(ArgStripeTestar),
     /// Apaga um dos dois do cofre (ausente nao e' erro).
     Apagar(ArgStripeQual),
+    /// As vendas pagas que nao viraram nota sozinhas (`<pasta>/stripe/pendencias/`), da mais antiga para a mais nova, em
+    /// JSON. Com `--resolver`, tira da lista a venda que voce resolveu por fora (emitiu a nota, ou a venda nao pede
+    /// nota), com a linha no registro.
+    Pendencias(ArgStripePendencias),
 }
 
 /// Qual segredo.
@@ -47,6 +51,14 @@ pub struct ArgStripeGuardar {
     /// Variavel de ambiente com o valor; sem a opcao, uma linha do stdin.
     #[arg(long, value_name = "VARIAVEL")]
     pub valor_env: Option<String>,
+}
+
+/// `rustnf stripe pendencias`.
+#[derive(Debug, Args)]
+pub struct ArgStripePendencias {
+    /// A chave da pendencia resolvida (`stripe-<id da sessao>`, como a lista mostra).
+    #[arg(long, value_name = "CHAVE")]
+    pub resolver: Option<String>,
 }
 
 /// `rustnf stripe testar`.

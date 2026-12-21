@@ -80,7 +80,9 @@ pub use recebidas_args::{
     SituacaoNfseArg,
 };
 pub use servir::{servir, servir_ate};
-pub use stripe_args::{AcaoStripe, ArgStripeGuardar, ArgStripeQual, ArgStripeTestar, QualStripe};
+pub use stripe_args::{
+    AcaoStripe, ArgStripeGuardar, ArgStripePendencias, ArgStripeQual, ArgStripeTestar, QualStripe,
+};
 
 /// Emissor de NFS-e nacional: monta a DPS, calcula a previa do IBS/CBS, gera o DANFSe, emite pela Sefin Nacional e
 /// serve a mesma coisa por API HTTP e MCP. Nao e' software oficial.
