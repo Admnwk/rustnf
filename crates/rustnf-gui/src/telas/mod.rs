@@ -15,6 +15,7 @@ mod conferir;
 mod configuracoes;
 mod configuracoes_nfce;
 mod configuracoes_nfe;
+mod configuracoes_stripe;
 mod consultar;
 mod detalhe;
 mod detalhe_blocos;
@@ -46,6 +47,7 @@ mod raiz_numero;
 mod raiz_pedidos;
 mod raiz_primeiro_uso;
 mod raiz_recebidas;
+mod raiz_stripe;
 mod recebidas;
 mod recebidas_dialogo;
 mod rolagem;
@@ -76,6 +78,8 @@ mod testes_pacote;
 mod testes_pedidos;
 #[cfg(test)]
 mod testes_recebidas;
+#[cfg(test)]
+mod testes_stripe;
 
 use std::path::PathBuf;
 use std::sync::Arc;

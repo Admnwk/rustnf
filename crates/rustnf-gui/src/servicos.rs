@@ -45,6 +45,7 @@ mod nfe_recebidas;
 mod nfse_recebidas;
 mod notas;
 mod produtos;
+mod stripe;
 
 pub use agente::{confirmar_pedido, MotorDaJanela, DIAS_DOS_DECIDIDOS};
 pub use cadastros::{ErroDoCadastro, PrevisaoDoArquivo};
@@ -67,6 +68,7 @@ pub use notas::{
     cancelar_nota, conferir_cancelamento, consultar_nota, AbrirArquivos, Destino, DoSistema,
     NotaDaPasta,
 };
+pub use stripe::resultado_do_teste;
 
 /// Leitura de variavel de ambiente (os testes trocam o ambiente).
 pub type LerAmbiente = Arc<dyn Fn(&str) -> Option<OsString> + Send + Sync>;
@@ -270,6 +272,41 @@ impl BuscaCep for CepReal {
     }
 }
 
+/// Futuro do "Testar" da chave do Stripe.
+pub type FuturoStripe =
+    Pin<Box<dyn Future<Output = Result<(), rustnf_app::stripe::api::ErroApi>> + Send + 'static>>;
+
+/// Quem confere a chave restrita no Stripe. O real le uma sessao do Checkout (`rustnf_app::stripe::api::Api::testar`,
+/// rede de verdade); os testes trocam por um falso.
+pub trait PingStripe: Send + Sync {
+    /// Confere a `chave` (com a versao da API, se dada) sem mudar nada no Stripe.
+    fn testar(&self, chave: Segredo, versao: Option<String>) -> FuturoStripe;
+}
+
+/// O Stripe de verdade.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StripeReal;
+
+impl PingStripe for StripeReal {
+    fn testar(&self, chave: Segredo, versao: Option<String>) -> FuturoStripe {
+        Box::pin(async move {
+            rustnf_app::stripe::api::Api::nova(chave, versao)
+                .testar()
+                .await
+        })
+    }
+}
+
+/// O Stripe dos testes que nao o trocam: nunca vai a rede, responde que nao respondeu.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct StripeSemRede;
+
+impl PingStripe for StripeSemRede {
+    fn testar(&self, _chave: Segredo, _versao: Option<String>) -> FuturoStripe {
+        Box::pin(async { Err(rustnf_app::stripe::api::ErroApi::Indisponivel) })
+    }
+}
+
 /// Futuro da atualizacao da tabela da NCM.
 pub type FuturoNcm = Pin<
     Box<
@@ -394,6 +431,7 @@ pub struct Servicos {
     abridor: Arc<dyn AbrirArquivos>,
     cep: Arc<dyn BuscaCep>,
     ncm: Arc<dyn TabelaNcm>,
+    stripe: Arc<dyn PingStripe>,
     intervalo: Duration,
     calendario: Calendario,
     /// O arquivo de configuracao como estava na ultima leitura ou gravacao desta janela (`None` dentro = nao existia):
@@ -421,6 +459,7 @@ impl Servicos {
             abridor: Arc::new(DoSistema),
             cep: Arc::new(CepReal),
             ncm: Arc::new(NcmReal),
+            stripe: Arc::new(StripeReal),
             intervalo: INTERVALO_PADRAO,
             calendario: Arc::new(rustnf::reforma::calendario::definir_inicio_cobranca),
             lido: Arc::default(),
@@ -460,6 +499,19 @@ impl Servicos {
         Arc::clone(&self.ncm)
     }
 
+    /// Troca quem confere a chave do Stripe (os testes usam um falso, sem rede).
+    #[must_use]
+    pub fn com_stripe(mut self, stripe: Arc<dyn PingStripe>) -> Self {
+        self.stripe = stripe;
+        self
+    }
+
+    /// Quem confere a chave do Stripe.
+    #[must_use]
+    pub fn stripe(&self) -> Arc<dyn PingStripe> {
+        Arc::clone(&self.stripe)
+    }
+
     /// Os servicos com tudo trocavel, para os testes.
     #[must_use]
     pub fn com(
@@ -483,6 +535,8 @@ impl Servicos {
             cep: Arc::new(CepReal),
             // os testes rodam em paralelo no mesmo processo: a tabela da NCM so' muda com `com_tabela_ncm`
             ncm: Arc::new(NcmSemRede),
+            // os testes nunca vao a rede: o Stripe so' responde com `com_stripe`
+            stripe: Arc::new(StripeSemRede),
             intervalo: INTERVALO_PADRAO,
             // os testes rodam em paralelo no mesmo processo: o inicio da cobranca so' muda com `com_calendario`
             calendario: Arc::new(|_| Ok(())),
