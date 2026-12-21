@@ -24,7 +24,7 @@ use super::base::{casa_id_dps, so_alnum, ErroNfse};
 use super::dps::{montar, Dps, LEIAUTES, LEIAUTE_AUTO, LEIAUTE_NT009};
 use super::eventos::{self, Pedido};
 use super::leitura::{compactar, descompactar, ler_evento, ler_nfse, mensagens, Mensagem, Nfse};
-use crate::assinatura::cert_a1::Certificado;
+use crate::assinatura::cert_a1::{Certificado, Situacao};
 use crate::assinatura::xmldsig::{self, Algoritmo};
 
 pub const SEFIN_PRODUCAO: &str = "https://sefin.nfse.gov.br/sefinnacional";
@@ -284,8 +284,9 @@ pub struct ClienteNfse<T: Transporte> {
     /// Base do Ambiente de Dados Nacional (distribuicao de DF-e ao contribuinte, `nfse::adn`), escolhida pelo ambiente.
     /// `com_adn` a sobrepoe (simulador local).
     pub adn: String,
-    /// O relogio das esperas da distribuicao (uma hora depois do "nenhum documento") e do `dhEvento` de
-    /// [`ClienteNfse::registrar`]. Padrao: o do sistema; o teste troca por um instante fixo.
+    /// O relogio das esperas da distribuicao (uma hora depois do "nenhum documento"), do `dhEvento` de
+    /// [`ClienteNfse::registrar`] e da validade do A1 ao assinar a DPS. Padrao: o do sistema; o teste troca por um
+    /// instante fixo.
     pub relogio: fn() -> DateTime<Utc>,
     /// Algoritmo da assinatura da DPS e dos eventos. Padrao: SHA-256; troque o campo para usar SHA-1.
     pub algoritmo: Algoritmo,
@@ -424,6 +425,23 @@ impl<T: Transporte> ClienteNfse<T> {
         )
     }
 
+    /// O A1 vale agora, pelo [`Self::relogio`]? Vencido (ou antes do inicio) ele nao assina a DPS: a Sefin recusaria o
+    /// certificado e nenhuma nota sairia. O XML ja' assinado (reenvio de pendente) nao passa por aqui: foi assinado com
+    /// o A1 valendo e a Sefin pode ter a nota.
+    fn conferir_validade(&self) -> Result<(), ErroNfse> {
+        match self.certificado.situacao((self.relogio)(), 0) {
+            Situacao::Vencido => Err(ErroNfse::novo(
+                "certificado",
+                "o certificado A1 esta vencido: renove-o com a certificadora antes de emitir",
+            )),
+            Situacao::AindaNaoValido => Err(ErroNfse::novo(
+                "certificado",
+                "o certificado A1 ainda nao comecou a valer: confira a data e a hora do computador",
+            )),
+            Situacao::Valido | Situacao::VenceEmBreve => Ok(()),
+        }
+    }
+
     /// (xml_assinado, id_dps): do modelo, do XML montado ou do XML ja assinado (reenvio).
     pub fn preparar_dps(&self, dps: &Dps) -> Result<(String, String), ErroNfse> {
         let mut d = dps.clone();
@@ -482,6 +500,7 @@ impl<T: Transporte> ClienteNfse<T> {
         let xml = if assinado {
             xml.to_string()
         } else {
+            self.conferir_validade()?;
             self.assinar_dps(xml)
                 .map_err(|e| ErroNfse::novo("", format!("Nao foi possivel assinar a DPS: {e}")))?
         };
