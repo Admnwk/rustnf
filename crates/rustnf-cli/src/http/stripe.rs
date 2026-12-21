@@ -102,9 +102,11 @@ impl Estado {
     }
 }
 
-/// O erro da emissao que passa sozinho: o aviso repetido pelo Stripe resolve.
+/// O erro da emissao que o aviso repetido pelo Stripe resolve: a rede, a falha interna e o conflito da chave de
+/// idempotencia (outro aviso da mesma venda em andamento: a repeticao acha o resultado gravado e tira a pendencia; com a
+/// chave ja usada com outro pedido, a pendencia fica para a pessoa).
 fn passa_sozinho(e: &Erro) -> bool {
-    matches!(e, Erro::Rede(_) | Erro::Interno)
+    matches!(e, Erro::Rede(_) | Erro::Interno | Erro::Conflito(_))
 }
 
 /// `POST /webhooks/stripe`.

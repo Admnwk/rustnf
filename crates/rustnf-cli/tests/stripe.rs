@@ -405,6 +405,26 @@ async fn stripe_ou_sefin_sem_responder_pedem_o_aviso_de_novo() {
 }
 
 #[tokio::test]
+async fn a_mesma_venda_com_outro_pedido_pede_o_aviso_de_novo_e_fica_pendente() {
+    let c = cenario(ModoStripe::Aguardar);
+    c.stripe.com("cs_test_a1", Ok(sessao("cs_test_a1")));
+    let (st, v) = avisar(&c, "cs_test_a1").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    // a venda mudou no Stripe depois do pedido: a chave da sessao ja e' de outro pedido
+    let mut outra = sessao("cs_test_a1");
+    outra["customer_details"]["name"] = json!("Outro Nome");
+    c.stripe.com("cs_test_a1", Ok(outra));
+    let (st, v) = avisar(&c, "cs_test_a1").await;
+    assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE, "{v}");
+    assert_eq!(aguardando(&c), 1);
+    let p = pendencias(&c);
+    assert!(
+        p[0].motivos.iter().any(|m| m.contains("idempotencia")),
+        "{p:?}"
+    );
+}
+
+#[tokio::test]
 async fn sem_a_ponte_a_rota_nao_existe() {
     let pasta = Pasta::nova();
     let app = app_emissao_com_pasta(Falso::novo(vec![]), &pasta.caminho("notas"));
