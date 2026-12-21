@@ -211,7 +211,7 @@ fn o_valor_que_falta_no_grupo_e_recusado() {
         (
             "cred_pres_zfm",
             json!({"compet_apur": "2027-01", "tp": "1", "v": "3"}),
-            vec!["v"],
+            vec!["tp", "v"],
         ),
     ] {
         EntradaItem::de_json(&com(grupo, cheio.clone())).unwrap();
@@ -247,6 +247,9 @@ fn a_aliquota_publicada_em_forma_errada_e_recusada() {
         json!({"2027": "8.8"}),
         json!({"2027": null}),
         json!({"20x7": {"cbs": "8.8"}}),
+        json!({"02027": {"cbs": "8.8"}}),
+        json!({"+2027": {"cbs": "8.8"}}),
+        json!({"27": {"cbs": "8.8"}}),
         json!({"2027": {"cbs_ref": "8.8"}}),
         json!({"2027": {"cbs": true}}),
         json!({"2027": {"cbs": ""}}),

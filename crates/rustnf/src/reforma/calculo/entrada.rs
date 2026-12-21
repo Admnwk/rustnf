@@ -467,7 +467,7 @@ impl EntradaItem {
             cred_pres_zfm: grupo(v, "cred_pres_zfm", |z| {
                 Ok(CredPresZfm {
                     compet_apur: os(z, "compet_apur").unwrap_or_default(),
-                    tp: os(z, "tp").unwrap_or_else(|| "0".into()),
+                    tp: valor(z, "cred_pres_zfm", "tp")?,
                     v: valor(z, "cred_pres_zfm", "v")?,
                 })
             })?,

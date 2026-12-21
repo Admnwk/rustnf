@@ -161,7 +161,8 @@ pub fn publicadas_conferidas(v: &Value) -> Resultado<Publicadas> {
         .as_object()
         .ok_or_else(|| ruim(format!("esperado um objeto por ano, veio {v}")))?;
     for (ano, p) in anos {
-        if ano.parse::<i32>().is_err() {
+        // so' AAAA: "02027" e "+2027" seriam o mesmo ano de "2027", e um apagaria o outro
+        if ano.len() != 4 || !ano.bytes().all(|b| b.is_ascii_digit()) {
             return Err(ruim(format!("ano invalido {ano}")));
         }
         campos(ano, p, "trocas")?;
