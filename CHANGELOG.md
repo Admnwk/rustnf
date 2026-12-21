@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.48.2 - 2026-12-21
+
+* **Cadastros: ler, decidir e gravar dentro da trava da pasta.** O salvar e o marcar das notas mensais e o salvar de
+  clientes e serviços do aplicativo liam o cadastro fora da trava do arquivo; outra cópia do motor, ou outro processo
+  na mesma pasta, gravava no meio e a gravação seguinte desfazia a dela (a marca do mês feito se perdia). Novos
+  `Conjunto::gravar_pela_lista` e `Conjunto::achar` na biblioteca do aplicativo; renomear uma nota mensal troca no
+  lugar (#118).
+* **NFS-e: A1 vencido não assina a DPS.** A emissão com o certificado vencido, ou que ainda não começou a valer, recusa
+  antes de assinar, com a frase do que fazer, e nada vai à Sefin (a NF-e e a NFC-e já recusavam). O reenvio do XML já
+  assinado segue (#119).
+
 ## 0.48.1 - 2026-12-21
 
 * **NFS-e: a nota que a Sefin devolve incompleta não é dada como autorizada.** Na emissão e na consulta pela chave,
