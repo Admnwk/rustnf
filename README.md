@@ -35,6 +35,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.48, da 0.47 e da 0.46
 
+* **0.48.1: a NFS-e devolvida incompleta pela Sefin fica pendente.** A nota que volta sem a chave, sem o número, sem a
+  data de processamento ou com uma situação fora do leiaute não é mais dada como autorizada nem guardada: fica
+  pendente, com a chave para consultar depois. Detalhes no CHANGELOG.
 * **0.48.0: a venda paga no Stripe vira NFS-e.** O `rustnf serve` recebe o aviso de pagamento do Stripe, confere a
   assinatura e monta o pedido da NFS-e pelo Checkout (tomador pelo CPF/CNPJ, serviço pelo cadastro, valor pago); por
   padrão o pedido espera a confirmação de uma pessoa, e o que falta vira pendência. Os segredos ficam no cofre do

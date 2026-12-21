@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.48.1 - 2026-12-21
+
+* **NFS-e: a nota que a Sefin devolve incompleta não é dada como autorizada.** Na emissão e na consulta pela chave,
+  a NFS-e sem a chave de 50 posições (ou com outra que não a `chaveAcesso` da resposta), sem o número, sem a data de
+  processamento ou com a situação fora do `TStat` do XSD (100, 102, 103 e 107; na nota do leiaute 1.00, 100 a 103) fica
+  pendente, com a chave para consultar, e não é guardada (#116).
+
 ## 0.48.0 - 2026-12-21
 
 * **Stripe: a venda paga vira NFS-e (`POST /webhooks/stripe`).** Com `[stripe]` (modo `aguardar` ou `emitir`) e os dois

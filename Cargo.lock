@@ -7051,7 +7051,7 @@ dependencies = [
 
 [[package]]
 name = "rustnf"
-version = "0.48.0"
+version = "0.48.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -7086,7 +7086,7 @@ dependencies = [
 
 [[package]]
 name = "rustnf-app"
-version = "0.48.0"
+version = "0.48.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -7108,7 +7108,7 @@ dependencies = [
 
 [[package]]
 name = "rustnf-cli"
-version = "0.48.0"
+version = "0.48.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -7128,7 +7128,7 @@ dependencies = [
 
 [[package]]
 name = "rustnf-ffi"
-version = "0.48.0"
+version = "0.48.1"
 dependencies = [
  "async-trait",
  "chrono",
@@ -7143,7 +7143,7 @@ dependencies = [
 
 [[package]]
 name = "rustnf-gui"
-version = "0.48.0"
+version = "0.48.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
