@@ -7,6 +7,7 @@ package io.github.admnwk.rustnf
 import androidx.compose.runtime.saveable.Saver
 import uniffi.rustnf_ffi.NotaEmitida
 import uniffi.rustnf_ffi.NotaMensal
+import uniffi.rustnf_ffi.PedidoServico
 
 // O que a tela guarda para o caso de o Android encerrar o app em segundo plano (o usuario sai para copiar o CNPJ do
 // cliente e volta): a tela aberta, o que foi digitado e o desfecho do ultimo pedido. Vai no estado da Activity, que o
@@ -42,6 +43,10 @@ internal data class Desfecho(val texto: String, val ok: Boolean, val chave: Stri
         )
     }
 }
+
+/** O pedido e' o desta nota de todo mes? O valor fica de fora: pode mudar a cada mes. */
+internal fun NotaMensal.mesmaNota(p: PedidoServico): Boolean = tomadorDocumento == p.tomadorDocumento &&
+    tomadorNome == p.tomadorNome && codigoServico == p.codigoServico && descricao == p.descricao
 
 /**
  * A nota de todo mes: guarda so' o apelido e a rele em `mensais`. A que ficou feita enquanto o app estava fechado nao

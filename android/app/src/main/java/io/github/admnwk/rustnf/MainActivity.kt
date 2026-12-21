@@ -83,6 +83,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uniffi.rustnf_ffi.Empresa
@@ -755,6 +756,7 @@ private fun TelaEmitir(
             valor = Mascaras.limparValor(p.valor)
         }
     }
+    val interrompido = stringResource(R.string.emitir_interrompido)
     // a nota de todo mes ainda nao feita; sai depois da nota autorizada
     var daMensal by rememberSaveable(stateSaver = guardaDaMensal) { mutableStateOf(mensal) }
     // a abertura que ja preencheu o formulario: na volta do app encerrado ele fica como o usuario deixou
@@ -767,16 +769,20 @@ private fun TelaEmitir(
             preenchida = abertura
             return@LaunchedEffect
         }
-        if (pendente != null) {
-            // a pendente e' outra nota: autorizada, nao marca esta mensal como feita nem conclui esta substituicao
-            daMensal = null
-            substituta = null
+        pendente?.let { p ->
+            // a tela abriu com uma pendente: se ela e' de outra nota, autorizada nao marca esta mensal como feita nem
+            // conclui esta substituicao. A pendente que nasceu nesta tela segue ligada com a mensal e a substituicao dela
+            if (preenchida < 0) {
+                daMensal = mensal?.takeIf { it.mesmaNota(p.pedido) }
+                substituta = null
+            }
             preenchida = abertura
             return@LaunchedEffect
         }
         daMensal = mensal
         substituta = base.takeIf { substituir }
-        resultado = null
+        // o aviso do envio interrompido fica ate' a proxima emissao: e' ele que evita a nota em dobro
+        if (resultado?.texto != interrompido) resultado = null
         if (mensal != null) {
             documento = mensal.tomadorDocumento
             nome = mensal.tomadorNome
@@ -798,7 +804,7 @@ private fun TelaEmitir(
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (enviando && !ocupado) {
             enviando = false
-            if (pendente == null) resultado = Desfecho(contexto.getString(R.string.emitir_interrompido), false)
+            if (pendente == null) resultado = Desfecho(interrompido, false)
         }
     }
     val livre = pendente == null && !ocupado
@@ -817,45 +823,49 @@ private fun TelaEmitir(
         resultado = null
         val guardar = salvar
         escopo.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
-            // so' a nota autorizada salva: o cliente recusado pela Receita nao entra na lista
-            val avisoSalvar = if (r.isSuccess && guardar) {
-                withContext(Dispatchers.IO) { salvarDoPedido(motor, pedido, generico) }
-            } else {
-                null
+            // sair da tela com o pedido no ar nao pode perder o que vem depois dele: a nota sai do mesmo jeito, e a
+            // mensal ficaria por fazer
+            withContext(NonCancellable) {
+                val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
+                // so' a nota autorizada salva: o cliente recusado pela Receita nao entra na lista
+                val avisoSalvar = if (r.isSuccess && guardar) {
+                    withContext(Dispatchers.IO) { salvarDoPedido(motor, pedido, generico) }
+                } else {
+                    null
+                }
+                // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe)
+                val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
+                    withContext(Dispatchers.IO) { runCatching { motor.marcarMensalFeita(m.apelido) } }
+                        .onSuccess { Lembrete.tirar(contexto, m.apelido); daMensal = null }
+                        .exceptionOrNull()?.let { mensagem(it, generico) }
+                }
+                resultado = r.fold(
+                    { e ->
+                        Desfecho(
+                            buildString {
+                                append(contexto.getString(R.string.nota_autorizada))
+                                if (e.numero.isNotEmpty()) append("\n" + contexto.getString(R.string.nota_numero, e.numero))
+                                append("\n" + contexto.getString(R.string.nota_chave, e.chave))
+                                if (e.resumo.isNotBlank()) append("\n${e.resumo}")
+                                when {
+                                    avisoSalvar == null -> {}
+                                    avisoSalvar.isEmpty() -> append("\n\n" + contexto.getString(R.string.salvos_ok))
+                                    else -> append("\n\n" + contexto.getString(R.string.salvos_falha, avisoSalvar))
+                                }
+                                avisoMensal?.let { append("\n\n" + contexto.getString(R.string.mensal_marcar_falhou, it)) }
+                            },
+                            true, e.chave, e.numero,
+                        )
+                    },
+                    { Desfecho(mensagem(it, generico), false) },
+                )
+                pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
+                // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
+                if (r.isSuccess) substituta = null
+                versaoSalvos++
+                enviando = false
+                ocupado = false
             }
-            // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe)
-            val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
-                withContext(Dispatchers.IO) { runCatching { motor.marcarMensalFeita(m.apelido) } }
-                    .onSuccess { Lembrete.tirar(contexto, m.apelido); daMensal = null }
-                    .exceptionOrNull()?.let { mensagem(it, generico) }
-            }
-            resultado = r.fold(
-                { e ->
-                    Desfecho(
-                        buildString {
-                            append(contexto.getString(R.string.nota_autorizada))
-                            if (e.numero.isNotEmpty()) append("\n" + contexto.getString(R.string.nota_numero, e.numero))
-                            append("\n" + contexto.getString(R.string.nota_chave, e.chave))
-                            if (e.resumo.isNotBlank()) append("\n${e.resumo}")
-                            when {
-                                avisoSalvar == null -> {}
-                                avisoSalvar.isEmpty() -> append("\n\n" + contexto.getString(R.string.salvos_ok))
-                                else -> append("\n\n" + contexto.getString(R.string.salvos_falha, avisoSalvar))
-                            }
-                            avisoMensal?.let { append("\n\n" + contexto.getString(R.string.mensal_marcar_falhou, it)) }
-                        },
-                        true, e.chave, e.numero,
-                    )
-                },
-                { Desfecho(mensagem(it, generico), false) },
-            )
-            pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
-            // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
-            if (r.isSuccess) substituta = null
-            versaoSalvos++
-            enviando = false
-            ocupado = false
         }
     }
 

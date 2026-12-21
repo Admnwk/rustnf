@@ -8,9 +8,12 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.rustnf_ffi.NotaMensal
+import uniffi.rustnf_ffi.PedidoServico
 
 class GuardadoTest {
     private val escopo = SaverScope { true }
@@ -43,6 +46,17 @@ class GuardadoTest {
         assertEquals(f, idaEVolta(FormMensal.guarda, f))
         // o formulario novo, ainda vazio, continua aberto
         assertEquals(FormMensal(), idaEVolta(FormMensal.guarda, FormMensal()))
+    }
+
+    @Test
+    fun oPedidoEDaMensalQuandoSoOValorMuda() {
+        val m = mensal("a", feita = false)
+        val p = PedidoServico(m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao, "99,00")
+        assertTrue(m.mesmaNota(p))
+        assertFalse(m.mesmaNota(p.copy(tomadorDocumento = "52998224725")))
+        assertFalse(m.mesmaNota(p.copy(tomadorNome = "Outro")))
+        assertFalse(m.mesmaNota(p.copy(codigoServico = "010101")))
+        assertFalse(m.mesmaNota(p.copy(descricao = "Outra")))
     }
 
     @Test
