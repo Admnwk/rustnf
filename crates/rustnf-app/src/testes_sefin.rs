@@ -50,7 +50,7 @@ pub(crate) fn registro(n: u64, situacao: Situacao, tomador: &str) -> Registro {
 pub(crate) fn nfse_xml(ch: &str) -> String {
     format!(
         "<NFSe xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infNFSe Id=\"NFS{ch}\">\
-         <nNFSe>77</nNFSe><cStat>100</cStat><ambGer>2</ambGer><valores><vLiq>150.00</vLiq></valores>\
+         <nNFSe>77</nNFSe><cStat>100</cStat><dhProc>2026-11-25T10:00:00-03:00</dhProc><ambGer>2</ambGer><valores><vLiq>150.00</vLiq></valores>\
          <DPS versao=\"1.01\"><infDPS Id=\"DPS1\"><tpAmb>2</tpAmb><serie>1</serie><nDPS>42</nDPS></infDPS>\
          </DPS></infNFSe></NFSe>"
     )

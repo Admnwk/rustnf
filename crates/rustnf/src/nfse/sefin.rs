@@ -205,6 +205,52 @@ fn desembrulhar(b: &str) -> String {
     }
 }
 
+/// Situacoes da NFS-e gerada (`TStat` de `tiposSimples_v1.01.xsd` e `_v1.02.xsd`): 100 gerada, 102 decisao judicial,
+/// 103 avulsa, 107 MEI.
+const SITUACOES_NFSE: [&str; 4] = ["100", "102", "103", "107"];
+/// O `TStat` do leiaute 1.00 (`tiposSimples_v1.00.xsd`): 100, 101 substituicao, 102, 103; o 101 saiu a partir da 1.01 e
+/// o 107 ainda nao existia. Vale so' para a NFS-e com `versao="1.00"` (nota antiga lida pela consulta).
+const SITUACOES_NFSE_100: [&str; 4] = ["100", "101", "102", "103"];
+
+/// O que falta na NFS-e que o SEFIN devolveu como autorizada, em palavras; `None` = completa. O XSD da NFS-e exige o
+/// `Id` (50 posicoes), o `nNFSe` (1 a 13 digitos, sem zero a esquerda), o `cStat` (`TStat`) e o `dhProc`; a chave do
+/// XML tem de ser a `chaveAcesso` da resposta, quando ela vem. `leiaute_100` = a raiz `<NFSe>` diz `versao="1.00"`.
+fn nfse_incompleta(n: &Nfse, chave_acesso: &str, leiaute_100: bool) -> Option<String> {
+    let chave = so_alnum(&n.chave);
+    let numero = n.numero.trim();
+    let mut falta = Vec::new();
+    if chave.len() != 50 {
+        falta.push("sem a chave".to_string());
+    } else if !chave_acesso.is_empty() && chave != chave_acesso {
+        falta.push("com outra chave".to_string());
+    }
+    if !(1..=13).contains(&numero.len())
+        || numero.starts_with('0')
+        || !numero.bytes().all(|b| b.is_ascii_digit())
+    {
+        falta.push("sem o numero".to_string());
+    }
+    let situacoes = if leiaute_100 {
+        SITUACOES_NFSE_100
+    } else {
+        SITUACOES_NFSE
+    };
+    if !situacoes.contains(&n.situacao.trim()) {
+        let s: String = n.situacao.trim().chars().take(8).collect();
+        falta.push(format!("situacao '{s}'"));
+    }
+    if DateTime::parse_from_rfc3339(n.processada_em.trim()).is_err() {
+        falta.push("sem a data de processamento".to_string());
+    }
+    (!falta.is_empty()).then(|| falta.join(", "))
+}
+
+/// A raiz do XML diz `versao="1.00"`?
+fn leiaute_100(xml: &str) -> bool {
+    roxmltree::Document::parse(xml)
+        .is_ok_and(|d| d.root_element().attribute("versao") == Some("1.00"))
+}
+
 fn juntar(m: &[Mensagem]) -> String {
     m.iter()
         .map(ToString::to_string)
@@ -605,6 +651,25 @@ impl<T: Transporte> ClienteNfse<T> {
                 .and_then(|x| ler_nfse(&x).ok().map(|n| (x, n)))
             {
                 Some((x, n)) => {
+                    if let Some(falta) = nfse_incompleta(&n, &chave, leiaute_100(&x)) {
+                        let mut r = Resultado::novo(
+                            Status::Pendente,
+                            format!(
+                                "O SEFIN respondeu autorizado, mas a NFS-e veio incompleta ({falta}): \
+                                a nota nao foi guardada; consulte a nota pela chave."
+                            ),
+                        );
+                        r.chave = if chave.is_empty() {
+                            so_alnum(&n.chave)
+                        } else {
+                            chave
+                        };
+                        r.id_dps = id;
+                        r.xml_assinado = xml_assinado;
+                        r.http = st;
+                        r.corpo = Some(corpo);
+                        return r;
+                    }
                     if chave.is_empty() {
                         chave = n.chave.clone();
                     }

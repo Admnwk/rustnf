@@ -50,7 +50,7 @@ fn a1() -> Certificado {
 
 fn nfse_xml(ch: &str) -> String {
     format!("<NFSe xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infNFSe Id=\"NFS{ch}\"><nNFSe>77</nNFSe>\
-             <cStat>100</cStat><ambGer>2</ambGer><valores><vLiq>150.00</vLiq></valores><DPS versao=\"1.01\">\
+             <cStat>100</cStat><dhProc>2026-11-25T10:00:00-03:00</dhProc><ambGer>2</ambGer><valores><vLiq>150.00</vLiq></valores><DPS versao=\"1.01\">\
              <infDPS Id=\"{ID}\"><tpAmb>2</tpAmb><serie>1</serie><nDPS>42</nDPS></infDPS></DPS></infNFSe></NFSe>")
 }
 
@@ -867,5 +867,203 @@ async fn o_dhevento_recua_a_folga_do_relogio() {
     assert!(
         pedido.contains("<dhEvento>2026-12-16T08:55:00-03:00</dhEvento>"),
         "{pedido}"
+    );
+}
+
+/// A NFS-e devolvida com cada parte opcional: `id` (sem o `NFS`), `numero`, `cstat` e `dh_proc`; `None` = sem a tag.
+fn nfse_com(
+    id: Option<&str>,
+    numero: Option<&str>,
+    cstat: Option<&str>,
+    dh_proc: Option<&str>,
+) -> String {
+    let id = id.map(|i| format!(" Id=\"NFS{i}\"")).unwrap_or_default();
+    let tag = |t: &str, v: Option<&str>| v.map(|v| format!("<{t}>{v}</{t}>")).unwrap_or_default();
+    format!(
+        "<NFSe xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\"><infNFSe{id}>{}{}{}<ambGer>2</ambGer>\
+         <valores><vLiq>150.00</vLiq></valores><DPS versao=\"1.01\"><infDPS Id=\"{ID}\"><tpAmb>2</tpAmb>\
+         <serie>1</serie><nDPS>42</nDPS></infDPS></DPS></infNFSe></NFSe>",
+        tag("nNFSe", numero),
+        tag("cStat", cstat),
+        tag("dhProc", dh_proc),
+    )
+}
+
+/// Emite com a resposta 201 trazendo `xml` e a `chaveAcesso` da chave de teste.
+async fn emitir_com(xml: &str) -> rustnf::nfse::sefin::Resultado {
+    let ch = chave();
+    let (c, _) = cli(vec![(
+        "POST",
+        "/nfse".into(),
+        j(
+            201,
+            json!({"chaveAcesso": ch, "idDps": ID, "nfseXmlGZipB64": compactar(xml)}),
+        ),
+    )]);
+    c.emitir(&dps()).await
+}
+
+const DH: &str = "2026-11-25T10:00:00-03:00";
+
+/// Cada parte que o XSD exige e falta (ou vem fora da forma) deixa a emissao pendente, com a chave para consultar,
+/// sem nota guardada e dizendo o que faltou.
+#[tokio::test]
+async fn nfse_incompleta_na_emissao_fica_pendente_com_a_chave() {
+    let ch = chave();
+    let outra = chave_dfe::montar_nfse(3550308, "11222333000181", 43, "2610", Some(1), 2).unwrap();
+    let casos: Vec<(String, &str)> = vec![
+        (
+            nfse_com(Some(&ch), Some("77"), Some("100"), None),
+            "sem a data de processamento",
+        ),
+        (
+            nfse_com(Some(&ch), Some("77"), Some("100"), Some("ontem")),
+            "sem a data de processamento",
+        ),
+        (
+            nfse_com(Some(&ch), None, Some("100"), Some(DH)),
+            "sem o numero",
+        ),
+        (
+            nfse_com(Some(&ch), Some("0"), Some("100"), Some(DH)),
+            "sem o numero",
+        ),
+        (
+            nfse_com(Some(&ch), Some("077"), Some("100"), Some(DH)),
+            "sem o numero",
+        ),
+        (
+            nfse_com(Some(&ch), Some("12345678901234"), Some("100"), Some(DH)),
+            "sem o numero",
+        ),
+        (
+            nfse_com(Some(&ch), Some("7a"), Some("100"), Some(DH)),
+            "sem o numero",
+        ),
+        (
+            nfse_com(Some(&ch), Some("77"), Some("101"), Some(DH)),
+            "situacao '101'",
+        ),
+        (
+            nfse_com(Some(&ch), Some("77"), None, Some(DH)),
+            "situacao ''",
+        ),
+        (
+            nfse_com(None, Some("77"), Some("100"), Some(DH)),
+            "sem a chave",
+        ),
+        (
+            nfse_com(Some(&outra), Some("77"), Some("100"), Some(DH)),
+            "com outra chave",
+        ),
+    ];
+    for (xml, falta) in casos {
+        let r = emitir_com(&xml).await;
+        assert!(
+            r.status == Status::Pendente && !r.ok() && r.nfse.is_none() && r.xml_retorno.is_empty(),
+            "{falta}: {:?} {}",
+            r.status,
+            r.frase
+        );
+        assert!(r.frase.contains(falta), "{falta}: {}", r.frase);
+        assert_eq!(r.chave, ch, "{falta}");
+        assert_eq!(r.id_dps, ID, "{falta}");
+        assert!(!r.xml_assinado.is_empty(), "{falta}");
+    }
+}
+
+/// As 4 situacoes do `TStat` e o numero de 13 digitos passam; sem `chaveAcesso`, vale a chave do XML.
+#[tokio::test]
+async fn nfse_completa_em_cada_situacao_e_autorizada() {
+    let ch = chave();
+    for cstat in ["100", "102", "103", "107"] {
+        let r = emitir_com(&nfse_com(
+            Some(&ch),
+            Some("1234567890123"),
+            Some(cstat),
+            Some(DH),
+        ))
+        .await;
+        assert!(r.status == Status::Autorizada, "{cstat}: {}", r.frase);
+        assert_eq!(r.nfse.unwrap().numero, "1234567890123");
+    }
+    let (c, _) = cli(vec![(
+        "POST",
+        "/nfse".into(),
+        j(
+            201,
+            json!({"idDps": ID, "nfseXmlGZipB64": compactar(&nfse_com(Some(&ch), Some("77"), Some("100"), Some(DH)))}),
+        ),
+    )]);
+    let r = c.emitir(&dps()).await;
+    assert!(
+        r.status == Status::Autorizada && r.chave == ch,
+        "{}",
+        r.frase
+    );
+}
+
+/// Sem `chaveAcesso` na resposta, a emissao pendente leva a chave do XML incompleto.
+#[tokio::test]
+async fn nfse_incompleta_sem_chave_de_acesso_leva_a_chave_do_xml() {
+    let ch = chave();
+    let (c, _) = cli(vec![(
+        "POST",
+        "/nfse".into(),
+        j(
+            201,
+            json!({"idDps": ID, "nfseXmlGZipB64": compactar(&nfse_com(Some(&ch), Some("77"), Some("100"), None))}),
+        ),
+    )]);
+    let r = c.emitir(&dps()).await;
+    assert!(
+        r.status == Status::Pendente && r.chave == ch,
+        "{:?} {} {}",
+        r.status,
+        r.chave,
+        r.frase
+    );
+}
+
+/// A consulta pela chave que devolve a NFS-e incompleta nao a da' como autorizada.
+#[tokio::test]
+async fn consulta_com_nfse_incompleta_nao_e_autorizada() {
+    let ch = chave();
+    let (c, _) = cli(vec![(
+        "GET",
+        format!("/nfse/{ch}"),
+        j(
+            200,
+            json!({"nfseXmlGZipB64": compactar(&nfse_com(Some(&ch), Some("77"), Some("100"), None))}),
+        ),
+    )]);
+    let r = c.consultar_nfse(&ch).await;
+    assert!(
+        r.status == Status::Pendente && r.nfse.is_none() && r.chave == ch,
+        "{:?} {}",
+        r.status,
+        r.frase
+    );
+}
+
+/// O leiaute 1.00 tinha o 101 (substituicao) e nao o 107 (`tiposSimples_v1.00.xsd`): a nota antiga com 101 passa so'
+/// com `versao="1.00"` na raiz; a 1.00 com 107 nao.
+#[tokio::test]
+async fn situacao_101_so_no_leiaute_100() {
+    let ch = chave();
+    let na_100 = |cstat: &str| {
+        nfse_com(Some(&ch), Some("77"), Some(cstat), Some(DH)).replacen(
+            "<NFSe xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.01\">",
+            "<NFSe xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.00\">",
+            1,
+        )
+    };
+    let r = emitir_com(&na_100("101")).await;
+    assert!(r.status == Status::Autorizada, "{}", r.frase);
+    let r = emitir_com(&na_100("107")).await;
+    assert!(
+        r.status == Status::Pendente && r.frase.contains("situacao '107'"),
+        "{}",
+        r.frase
     );
 }
