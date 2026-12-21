@@ -21,6 +21,7 @@ A montagem NAO envia a nota a SEFAZ.
 * Em `itens[].ibscbs`, as marcas (`simples_nacional`, `ind_doacao`, `deduz_cred_pres`, `cond_sus` e as outras) sao so'
   `true`/`false`; `tp_amb` e `ano_ref_*`, inteiro em numero ou texto; os grupos (`aliquotas`, `cred_pres`, `mono` e os
   outros), objeto. Ausente ou `null` vale o padrao ou o que a nota diz; outra forma e' recusada com o nome do campo.
+  `tp_amb`, `fin_nfe`, `tp_nf_debito` e `tp_nf_credito` no item so' podem repetir os da nota.
 * `codigo` (o `cNF`, 8 digitos) vem no pedido: a mesma entrada da o mesmo XML. Quem nao tem um gera com
   `chave_dfe::gerar_codigo`.
 * O texto e' filtrado como manda o leiaute (sem espaco repetido, sem quebra de linha) e, com `remover_acento` (padrao: sim),

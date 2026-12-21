@@ -482,6 +482,61 @@ fn chave_nfe(aamm: &str) -> String {
     format!("35{aamm}11222333000181550010000000011000000010")
 }
 
+/// O item so' repete o que a nota diz do ambiente, da finalidade e do tipo de debito ou credito: contradizer e' recusado.
+/// Antes valia o do item: a nota de producao saia com a aliquota que so' a homologacao aceita.
+#[test]
+fn o_item_nao_contradiz_a_nota() {
+    let base = |tp_amb: Option<i64>| {
+        let mut v = venda_sem_pis_cofins("2026-12-08");
+        v.as_object_mut().unwrap().remove("tp_amb");
+        if let Some(a) = tp_amb {
+            v["tp_amb"] = json!(a);
+        }
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-08",
+            "aliquotas": {"ibs_uf": "0.1", "ibs_mun": "0", "cbs": "0.9"}
+        });
+        v
+    };
+    // (tp_amb da nota, campo, valor no item, passa)
+    for (amb, k, x, passa) in [
+        (Some(1), "tp_amb", json!(1), true),
+        (Some(1), "tp_amb", json!("1"), true),
+        (Some(1), "tp_amb", json!(2), false),
+        (Some(1), "tp_amb", json!("2"), false),
+        (Some(2), "tp_amb", json!(1), false),
+        (None, "tp_amb", json!(2), true),
+        (None, "tp_amb", json!(1), false),
+        (Some(1), "fin_nfe", json!(1), true),
+        (Some(1), "fin_nfe", json!("1"), true),
+        (Some(1), "fin_nfe", json!(4), false),
+        (Some(1), "fin_nfe", json!(true), false),
+        (Some(1), "tp_nf_debito", json!("07"), false),
+        (Some(1), "tp_nf_credito", json!("03"), false),
+    ] {
+        let mut v = base(amb);
+        v["itens"][0]["ibscbs"][k] = x.clone();
+        match nota_de_json(&v) {
+            Ok(_) => assert!(passa, "{amb:?} {k} {x}: passou"),
+            Err(e) => {
+                let m = e.to_string();
+                assert!(
+                    !passa && m.contains(k) && m.contains("a nota diz"),
+                    "{amb:?} {k} {x}: {m}"
+                );
+            }
+        }
+    }
+    // o tipo de debito igual ao da nota, em numero ou texto, passa
+    for x in [json!("06"), json!(6), json!(" 6 ")] {
+        let mut v = debito("06", "2026-12-08", 1, "5949");
+        let sem = nota_de_json(&v).map(|_| ()).map_err(|e| e.to_string());
+        v["itens"][0]["ibscbs"]["tp_nf_debito"] = x.clone();
+        let com = nota_de_json(&v).map(|_| ()).map_err(|e| e.to_string());
+        assert_eq!(com, sem, "{x}");
+    }
+}
+
 #[test]
 fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
     // devolucao de 2027 com a CBS monofasica ad valorem: so' passa se a NF-e referenciada for de antes de 2027
@@ -500,12 +555,18 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
             "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
                      "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
         });
-        // `null` no item vale como ausente: a finalidade e o ano vem da nota
-        let mut nulo = v.clone();
-        for k in ["fin_nfe", "ano_ref_cabecalho", "ano_ref_item"] {
-            nulo["itens"][0]["ibscbs"][k] = Value::Null;
+        // `null` ou vazio no item vale como ausente: a finalidade e o ano vem da nota
+        for vazio in [Value::Null, json!(""), json!(" ")] {
+            for k in ["fin_nfe", "ano_ref_cabecalho", "ano_ref_item"] {
+                let mut nulo = v.clone();
+                nulo["itens"][0]["ibscbs"][k] = vazio.clone();
+                assert_eq!(
+                    nota_de_json(&nulo).is_ok(),
+                    nota_de_json(&v).is_ok(),
+                    "{k} {vazio}"
+                );
+            }
         }
-        assert_eq!(nota_de_json(&nulo).is_ok(), nota_de_json(&v).is_ok());
         nota_de_json(&v)
     };
     assert!(pedido(Some("2612"), None, 1).is_ok());
@@ -555,10 +616,12 @@ fn ambiente_da_nota_chega_ao_calculo_do_item() {
             "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-08",
             "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0", "cbs": "0.9"}
         });
-        // `null` no item vale como ausente: o ambiente e' o da nota
-        let mut nulo = v.clone();
-        nulo["itens"][0]["ibscbs"]["tp_amb"] = Value::Null;
-        assert_eq!(nota_de_json(&nulo).is_ok(), nota_de_json(&v).is_ok());
+        // `null` ou vazio no item vale como ausente: o ambiente e' o da nota
+        for vazio in [Value::Null, json!("")] {
+            let mut nulo = v.clone();
+            nulo["itens"][0]["ibscbs"]["tp_amb"] = vazio;
+            assert_eq!(nota_de_json(&nulo).is_ok(), nota_de_json(&v).is_ok());
+        }
         nota_de_json(&v)
     };
     assert!(pedido(2).is_ok());

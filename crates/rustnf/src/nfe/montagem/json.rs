@@ -140,6 +140,49 @@ pub(crate) fn opt_obj<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
     v.get(k).filter(|x| !x.is_null())
 }
 
+/// O campo nao veio: ausente, `null` ou texto vazio.
+fn vazio(v: &Value, k: &str) -> bool {
+    match v.get(k) {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => s.trim().is_empty(),
+        Some(_) => false,
+    }
+}
+
+/// Campo do `ibscbs` do item que e' da nota (`fin_nfe`, `tp_nf_debito`, `tp_nf_credito`, `tp_amb`): vazio no item vale o
+/// da nota (ou o `padrao` dela); presente, so' repete. Contradizer e' recusado: o item seria conferido por outra nota.
+fn da_nota(
+    item: &Value,
+    nota: &Value,
+    k: &str,
+    padrao: Option<&str>,
+) -> Result<Option<String>, ErroReforma> {
+    let da_nota = s_(nota, k)
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .or_else(|| padrao.map(String::from));
+    if vazio(item, k) {
+        return Ok(da_nota);
+    }
+    let do_item = s_(item, k).map(|s| s.trim().to_string());
+    // `7` e `"07"` sao o mesmo codigo
+    let codigo = |s: &Option<String>| {
+        s.as_deref()
+            .map(|t| t.parse::<i64>().map_err(|_| t.to_string()))
+    };
+    if do_item.is_some() && codigo(&do_item) == codigo(&da_nota) {
+        return Ok(da_nota);
+    }
+    Err(ErroReforma::novo(
+        format!(
+            "{k} {} no item, mas a nota diz {}: tire o campo do item",
+            item[k],
+            da_nota.as_deref().unwrap_or("nada")
+        ),
+        k,
+    ))
+}
+
 /// Le o pedido em JSON. Campo que o leiaute nao conhece e' IGNORADO aqui: [`super::campos_desconhecidos`] os lista
 /// (aviso) e [`super::nota_de_json_estrito`] os recusa.
 ///
@@ -381,22 +424,14 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             Some(o) => Some(
                 EntradaItem::de_json(o)
                     .and_then(|mut e| {
-                        // campo ausente ou `null` no item: vale o que a nota diz
-                        if opt_obj(o, "fin_nfe").is_none() {
-                            e.fin_nfe = s_(v, "fin_nfe");
-                        }
-                        if opt_obj(o, "tp_nf_credito").is_none() {
-                            e.tp_nf_credito = s_(v, "tp_nf_credito");
-                        }
-                        if opt_obj(o, "tp_nf_debito").is_none() {
-                            e.tp_nf_debito = s_(v, "tp_nf_debito");
-                        }
+                        // campo vazio no item: vale o que a nota diz
+                        e.fin_nfe = da_nota(o, v, "fin_nfe", Some("1"))?;
+                        e.tp_nf_credito = da_nota(o, v, "tp_nf_credito", None)?;
+                        e.tp_nf_debito = da_nota(o, v, "tp_nf_debito", None)?;
                         // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
                         // UB56-10, UB95a-20, UB100-10)
-                        if opt_obj(o, "tp_amb").is_none() {
-                            e.homologacao = i_solto(v, "tp_amb").unwrap_or(2) == 2;
-                        }
-                        if opt_obj(o, "ano_ref_cabecalho").is_none() {
+                        e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?.as_deref() == Some("2");
+                        if vazio(o, "ano_ref_cabecalho") {
                             e.ano_ref_cabecalho = v
                                 .get("refs_nfe")
                                 .and_then(Value::as_array)
@@ -405,7 +440,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                                 .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
                                 .min();
                         }
-                        if opt_obj(o, "ano_ref_item").is_none() {
+                        if vazio(o, "ano_ref_item") {
                             // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
                             e.ano_ref_item = opt_obj(it, "dfe_ref")
                                 .and_then(Value::as_array)
