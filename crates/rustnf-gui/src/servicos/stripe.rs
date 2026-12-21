@@ -28,10 +28,14 @@ impl Servicos {
         if self.cofre_desligado {
             return EstadoSegredo::SemCofre;
         }
+        let e = &config.emitente;
+        if e.cnpj.trim().is_empty() && e.cpf.trim().is_empty() {
+            return EstadoSegredo::SemDocumento;
+        }
+        // com o documento, qualquer erro e' do cofre: nenhuma outra falha vira "informe o CNPJ"
         match cofre::existe(&*self.cofre, config, qual) {
             Ok(true) => EstadoSegredo::Guardado,
             Ok(false) => EstadoSegredo::NaoGuardado,
-            Err(Erro::Uso(_)) => EstadoSegredo::SemDocumento,
             Err(_) => EstadoSegredo::CofreFora,
         }
     }
@@ -163,6 +167,13 @@ mod testes {
         assert_eq!(
             s.estado_do_segredo_stripe(&config(), Qual::Webhook),
             EstadoSegredo::NaoGuardado
+        );
+        // documento com caractere de controle: o cofre recusa a identificacao; a tela nao diz "informe o CNPJ"
+        let mut ruim = config();
+        ruim.emitente.cnpj = "1122\n2333000181".into();
+        assert_eq!(
+            s.estado_do_segredo_stripe(&ruim, Qual::Webhook),
+            EstadoSegredo::CofreFora
         );
         let (desligado, _) = servicos(true);
         assert_eq!(

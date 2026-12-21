@@ -107,17 +107,18 @@ impl DadosStripe {
     }
 }
 
+/// O maior codigo de servico (o mesmo teto do cadastro de servicos).
+pub const MAXIMO_DO_SERVICO: usize = 60;
+/// A maior `key` de campo do Checkout aceita em `[stripe].campo_documento`.
+pub const MAXIMO_DO_CAMPO: usize = 200;
+
 /// O texto que fica no campo depois de digitar: o campo do Checkout so' aceita letras e digitos (o Stripe recusa outra
-/// `key`).
+/// `key`), e o que sai aparece na hora no campo. Nada e' cortado: o que passa do tamanho vira erro do campo.
 #[must_use]
 pub fn normalizar(c: CampoStripe, texto: &str) -> String {
     match c {
-        CampoStripe::ServicoPadrao => texto.chars().take(60).collect(),
-        CampoStripe::CampoDocumento => texto
-            .chars()
-            .filter(char::is_ascii_alphanumeric)
-            .take(200)
-            .collect(),
+        CampoStripe::ServicoPadrao => texto.to_string(),
+        CampoStripe::CampoDocumento => texto.chars().filter(char::is_ascii_alphanumeric).collect(),
     }
 }
 
@@ -178,10 +179,33 @@ impl FormularioStripe {
         self.dados = self.inicial.clone();
     }
 
-    /// O erro de cada campo que nao serve. Nada impede salvar com a ponte desligada.
+    /// O erro de cada campo que nao serve, em frase para quem nao e' contador.
     #[must_use]
     pub fn erros(&self) -> BTreeMap<CampoStripe, String> {
-        BTreeMap::new()
+        let d = &self.dados;
+        let mut e = BTreeMap::new();
+        let servico = d.servico_padrao.trim();
+        if servico.chars().count() > MAXIMO_DO_SERVICO {
+            e.insert(
+                CampoStripe::ServicoPadrao,
+                format!("No máximo {MAXIMO_DO_SERVICO} letras: é o código do serviço no cadastro de serviços."),
+            );
+        } else if servico
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+        {
+            e.insert(
+                CampoStripe::ServicoPadrao,
+                "O código do serviço não tem barra nem caractere de controle.".to_string(),
+            );
+        }
+        if d.campo_documento.chars().count() > MAXIMO_DO_CAMPO {
+            e.insert(
+                CampoStripe::CampoDocumento,
+                format!("No máximo {MAXIMO_DO_CAMPO} letras e números, como a chave do campo no Checkout."),
+            );
+        }
+        e
     }
 
     /// Por que a secao nao pode ser gravada agora, ou `None`.
@@ -311,6 +335,7 @@ mod testes {
             f.definir(CampoStripe::CampoDocumento, "cpf_cnpj-1 "),
             "cpfcnpj1"
         );
+        assert!(f.erros().is_empty());
         assert!(f.alterado());
         f.aplicar(&mut c);
         assert_eq!(c.stripe.modo, "emitir");
@@ -365,5 +390,23 @@ mod testes {
             (g, t.as_str()),
             (Gravidade::Erro, "O Stripe recusou a chave.")
         );
+    }
+
+    #[test]
+    fn o_que_passa_do_tamanho_vira_erro_e_nunca_e_cortado() {
+        let mut f = FormularioStripe::de_config(&Config::default());
+        let longo = "a".repeat(MAXIMO_DO_SERVICO + 1);
+        assert_eq!(f.definir(CampoStripe::ServicoPadrao, &longo), longo);
+        assert!(f.erros().contains_key(&CampoStripe::ServicoPadrao));
+        let motivo = f.motivo_sem_salvar(&Config::default()).unwrap();
+        assert!(motivo.starts_with("Stripe:"), "{motivo}");
+        f.definir(CampoStripe::ServicoPadrao, &"a".repeat(MAXIMO_DO_SERVICO));
+        assert!(f.erros().is_empty());
+        f.definir(CampoStripe::ServicoPadrao, "consultoria/2026");
+        assert!(f.erros().contains_key(&CampoStripe::ServicoPadrao));
+        f.definir(CampoStripe::ServicoPadrao, "consultoria");
+        let campo = "c".repeat(MAXIMO_DO_CAMPO + 1);
+        assert_eq!(f.definir(CampoStripe::CampoDocumento, &campo), campo);
+        assert!(f.erros().contains_key(&CampoStripe::CampoDocumento));
     }
 }
