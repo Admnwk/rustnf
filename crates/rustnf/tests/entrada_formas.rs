@@ -239,7 +239,7 @@ fn o_valor_que_falta_no_grupo_e_recusado() {
 
 #[test]
 fn a_aliquota_publicada_em_forma_errada_e_recusada() {
-    let ok = json!({"2027": {"cbs_referencia": "8.8", "fonte": "Senado",
+    let ok = json!({"2027": {"cbs_referencia": "8.8", "cbs": null, "fonte": "",
                              "trocas": [{"inicio": "2027-04-01", "cbs": 11}]}});
     let e = EntradaItem::de_json(&com("publicadas", ok)).unwrap();
     assert_eq!(e.publicadas.unwrap()[&2027].trocas.len(), 1);
@@ -249,6 +249,9 @@ fn a_aliquota_publicada_em_forma_errada_e_recusada() {
         json!({"20x7": {"cbs": "8.8"}}),
         json!({"2027": {"cbs_ref": "8.8"}}),
         json!({"2027": {"cbs": true}}),
+        json!({"2027": {"cbs": ""}}),
+        json!({"2027": {"ibs_uf": " "}}),
+        json!({"2027": {"trocas": [{"inicio": "2027-04-01", "cbs": ""}]}}),
         json!({"2027": {"cbs": {"p": 1}}}),
         json!({"2027": {"trocas": {"inicio": "2027-04-01"}}}),
         json!({"2027": {"trocas": ["2027-04-01"]}}),

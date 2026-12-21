@@ -450,7 +450,8 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                         e.tp_nf_debito = da_nota(o, v, "tp_nf_debito", None)?;
                         // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
                         // UB56-10, UB95a-20, UB100-10)
-                        e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?.as_deref() == Some("2");
+                        e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?
+                            .is_some_and(|a| a.parse::<i64>() == Ok(2));
                         let cabecalho = v
                             .get("refs_nfe")
                             .and_then(Value::as_array)

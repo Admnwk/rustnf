@@ -641,7 +641,7 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
 #[test]
 fn ambiente_da_nota_chega_ao_calculo_do_item() {
     // homologacao de 2026 aceita o IBS da UF de 2027 (0,05%); producao nao
-    let pedido = |tp_amb: i64| {
+    let pedido = |tp_amb: Value| {
         let mut v = venda_sem_pis_cofins("2026-12-08");
         v["tp_amb"] = json!(tp_amb);
         v["itens"][0]["ibscbs"] = json!({
@@ -656,7 +656,12 @@ fn ambiente_da_nota_chega_ao_calculo_do_item() {
         }
         nota_de_json(&v)
     };
-    assert!(pedido(2).is_ok());
-    let e = pedido(1).unwrap_err();
-    assert!(e.to_string().contains("UB18-10"), "{e}");
+    // a nota le o ambiente como inteiro (`2`, `"2"`, `"02"`); o item segue o mesmo
+    for hom in [json!(2), json!("2"), json!("02"), Value::Null] {
+        pedido(hom.clone()).unwrap_or_else(|e| panic!("{hom}: {e}"));
+    }
+    for prod in [json!(1), json!("01")] {
+        let e = pedido(prod.clone()).unwrap_err();
+        assert!(e.to_string().contains("UB18-10"), "{prod}: {e}");
+    }
 }

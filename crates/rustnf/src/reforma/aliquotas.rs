@@ -148,6 +148,12 @@ pub fn publicadas_conferidas(v: &Value) -> Resultado<Publicadas> {
                     "{onde}.{k}: esperado numero em texto, veio {x}"
                 )));
             }
+            // o texto vazio seria lido como aliquota zero; quem nao tem o numero tira o campo
+            if k != "fonte" && x.as_str().is_some_and(|t| t.trim().is_empty()) {
+                return Err(ruim(format!(
+                    "{onde}.{k}: vazio (tire o campo ou informe a aliquota)"
+                )));
+            }
         }
         Ok(())
     };
