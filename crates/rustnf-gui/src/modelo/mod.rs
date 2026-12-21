@@ -70,5 +70,6 @@ pub mod previa;
 pub mod previa_avulsa;
 pub mod rascunho;
 pub mod reaproveitar;
+pub mod stripe_config;
 pub mod sugestao;
 pub mod tomador;

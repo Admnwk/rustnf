@@ -1571,6 +1571,11 @@ No servidor sem cofre, cada um vem de uma variável de ambiente, que vence o cof
 `--stripe-segredo-env STRIPE_WEBHOOK --stripe-chave-env STRIPE_CHAVE`. Com `[stripe]` ligado e um dos dois faltando, o
 servidor não sobe e diz qual falta. `rustnf stripe apagar webhook|chave` tira do cofre.
 
+No programa para Windows, **Configurações, Stripe** faz o mesmo sem a linha de comando: o modo (desligada, aguardar a
+confirmação ou emitir na hora), o serviço padrão e o campo do CPF/CNPJ no Checkout (gravam no arquivo pelo Salvar); os
+dois segredos em campos de senha que só dizem "guardado" ou "não guardado"; e "Testar a chave no Stripe". Quem recebe o
+aviso continua sendo o `rustnf serve`, no mesmo computador e com o mesmo usuário do Windows (o cofre é dele).
+
 * **No Stripe:** crie o endpoint do webhook apontando para `https://<seu endereço>/webhooks/stripe` com os eventos
   `checkout.session.completed` e `checkout.session.async_payment_succeeded`, e guarde o segredo do endpoint
   (`whsec_...`). Crie também uma **chave restrita** (`rk_...`) só com leitura de Checkout Sessions e de Products; a chave
@@ -1741,7 +1746,7 @@ guarda a senha do certificado no Gerenciador de Credenciais do Windows, nunca no
 
 O que já faz: primeiro uso em três passos (emitente, certificado, pasta das notas); Início com o resumo; Configurações
 (emitente, Sefin Nacional com ambiente, certificado, senha, assinatura, tempo limite e folga do relógio, notas, canhoto do
-DANFSe, alíquotas por ano e tema); botões "Testar certificado" (abre o `.pfx`, sem rede) e "Testar conexão com a Sefin"
+DANFSe, a venda paga no Stripe, alíquotas por ano e tema); botões "Testar certificado" (abre o `.pfx`, sem rede) e "Testar conexão com a Sefin"
 (chamada real à Sefin Nacional, só quando você clica); selo fixo do ambiente (Produção ou Produção restrita) e estado
 do certificado no rodapé; a **Nova nota**, as **Notas** (com a conferência na Sefin, o histórico e os eventos), a **Consulta** e a **Prévia** (abaixo); e os **Pedidos do assistente**, onde a pessoa confirma ou recusa o que um agente de IA preparou (a seção "Pedidos do assistente", abaixo). O que ainda **não** faz:
 os casos de emissão fora do caso comum (veja o fim da Nova nota), que seguem pela linha de comando. Nas Configurações,

@@ -224,12 +224,16 @@ impl Raiz {
         let mut c = self.formulario.para_config();
         self.form_nfe.aplicar(&mut c);
         self.form_nfce.aplicar(&mut c);
+        self.form_stripe.aplicar(&mut c);
         c
     }
 
     /// Mudou alguma coisa (na NFS-e ou na NF-e) desde que foi carregado ou gravado.
     pub(super) fn alterado(&self) -> bool {
-        self.formulario.alterado() || self.form_nfe.alterado() || self.form_nfce.alterado()
+        self.formulario.alterado()
+            || self.form_nfe.alterado()
+            || self.form_nfce.alterado()
+            || self.form_stripe.alterado()
     }
 
     /// Por que o arquivo nao pode ser gravado agora, ou `None`.
@@ -241,6 +245,12 @@ impl Raiz {
             return Some(m);
         }
         if let Some(m) = self.form_nfce.motivo_sem_salvar(&self.config_para_gravar()) {
+            return Some(m);
+        }
+        if let Some(m) = self
+            .form_stripe
+            .motivo_sem_salvar(&self.config_para_gravar())
+        {
             return Some(m);
         }
         if self.formulario.alterado() {

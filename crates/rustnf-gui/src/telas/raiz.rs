@@ -32,15 +32,17 @@ use super::produtos::TelaProdutos;
 use super::raiz_nfce::EntradasNfce;
 use super::raiz_nfe::EntradasNfe;
 use super::raiz_recebidas::TelasRecebidas;
+use super::raiz_stripe::{EntradasStripe, SegredosStripe};
 use crate::modelo::ambiente::{Ambiente, Tema};
 use crate::modelo::campo::{Campo, CampoAliquota, Erros};
-use crate::modelo::certificado::{EstadoCertificado, InfoCertificado};
+use crate::modelo::certificado::{EstadoCertificado, Gravidade, InfoCertificado};
 use crate::modelo::evento::TipoDeEvento;
 use crate::modelo::formulario::{Formulario, OPCOES_APURACAO, OPCOES_REGIME_ESPECIAL};
 use crate::modelo::nfce_config::{EstadoCsc, FormularioNfce};
 use crate::modelo::nfe_config::{FormularioNfe, ResultadoSefaz};
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::modelo::passos::{configuracao_completa, pendentes, Passo};
+use crate::modelo::stripe_config::FormularioStripe;
 use crate::servicos::{Carga, ErroTela, Servicos};
 
 /// Qual tela esta aberta.
@@ -81,6 +83,8 @@ pub enum Secao {
     Nfe,
     /// NFC-e (cupom do caixa).
     Nfce,
+    /// A ponte do Stripe (venda paga vira NFS-e).
+    Stripe,
     /// Tabela de aliquotas.
     Aliquotas,
     /// Tema.
@@ -89,12 +93,13 @@ pub enum Secao {
 
 impl Secao {
     /// As secoes, na ordem das abas.
-    pub const TODAS: [Secao; 7] = [
+    pub const TODAS: [Secao; 8] = [
         Secao::Emitente,
         Secao::Sefin,
         Secao::Notas,
         Secao::Nfe,
         Secao::Nfce,
+        Secao::Stripe,
         Secao::Aliquotas,
         Secao::Aparencia,
     ];
@@ -108,6 +113,7 @@ impl Secao {
             Self::Notas => "Notas e DANFSe",
             Self::Nfe => "NF-e",
             Self::Nfce => "NFC-e",
+            Self::Stripe => "Stripe",
             Self::Aliquotas => "Alíquotas",
             Self::Aparencia => "Aparência",
         }
@@ -143,6 +149,8 @@ pub(super) struct Ocupado {
     pub(super) sefaz: bool,
     /// Guardando ou apagando o CSC do cofre.
     pub(super) csc: bool,
+    /// Guardando, apagando ou testando um segredo do Stripe.
+    pub(super) stripe: bool,
 }
 
 /// Aviso de pagina (erro que nao e' de campo, ou confirmacao).
@@ -209,6 +217,10 @@ pub struct Raiz {
     pub(super) entradas_nfce: EntradasNfce,
     pub(super) csc: EstadoCsc,
     pub(super) resultado_csc: Option<(bool, String)>,
+    pub(super) form_stripe: FormularioStripe,
+    pub(super) entradas_stripe: EntradasStripe,
+    pub(super) segredos_stripe: SegredosStripe,
+    pub(super) resultado_stripe: Option<(Gravidade, String)>,
     /// A tela Notas mostra a NFS-e, a NF-e ou a NFC-e.
     pub(super) escolha_notas: EscolhaDeNotas,
     pub(super) form_nfe: FormularioNfe,
@@ -316,6 +328,7 @@ impl Raiz {
         let entradas_nfe = Self::criar_entradas_nfe(window, cx);
         let telas_nfce = Self::criar_telas_nfce(&servicos, window, cx);
         let entradas_nfce = Self::criar_entradas_nfce(window, cx);
+        let entradas_stripe = Self::criar_entradas_stripe(window, cx);
         let mut raiz = Self {
             servicos,
             nova,
@@ -338,6 +351,10 @@ impl Raiz {
             entradas_nfce,
             csc: EstadoCsc::Verificando,
             resultado_csc: None,
+            form_stripe: FormularioStripe::de_config(&Config::default()),
+            entradas_stripe,
+            segredos_stripe: SegredosStripe::default(),
+            resultado_stripe: None,
             escolha_notas: EscolhaDeNotas::default(),
             form_nfe: FormularioNfe::de_config(&Config::default()),
             entradas_nfe,
@@ -370,6 +387,7 @@ impl Raiz {
         raiz.ligar_tudo(window, cx);
         raiz.ligar_nfe(window, cx);
         raiz.ligar_nfce(window, cx);
+        raiz.ligar_stripe(window, cx);
         raiz.ligar_recebidas(window, cx);
         raiz.ligar_pedidos(window, cx);
         raiz.ligar_cadastros(window, cx);
@@ -596,6 +614,7 @@ impl Raiz {
         self.formulario = Formulario::de_config(&carga.config);
         self.form_nfe = FormularioNfe::de_config(&carga.config);
         self.form_nfce = FormularioNfce::de_config(&carga.config);
+        self.form_stripe = FormularioStripe::de_config(&carga.config);
         self.salvo = carga.config;
         self.estado = Estado::Pronto;
         self.passo = pendentes(&self.salvo)
@@ -605,6 +624,7 @@ impl Raiz {
         self.sincronizar(window, cx);
         self.sincronizar_nfe(window, cx);
         self.sincronizar_nfce(window, cx);
+        self.sincronizar_stripe(window, cx);
         self.aplicar_tema(window, cx);
         self.atualizar_certificado(cx);
         self.ligar_o_relogio_do_certificado(cx);
@@ -637,6 +657,7 @@ impl Raiz {
         let e = efetiva.clone();
         self.nfe.update(cx, |n, cx| n.definir_config(e, pronta, cx));
         self.entregar_config_nfce(&efetiva, pronta, window, cx);
+        self.atualizar_segredos_stripe(efetiva.clone(), cx);
         self.entregar_config_recebidas(&efetiva, pronta, cx);
         self.entregar_config_pedidos(&efetiva, cx);
         self.entregar_config_cadastros(&efetiva, cx);
@@ -856,6 +877,7 @@ impl Raiz {
                         this.formulario.marcar_salvo(&config);
                         this.form_nfe.marcar_salvo();
                         this.form_nfce.marcar_salvo();
+                        this.form_stripe.marcar_salvo();
                         this.salvo = config;
                         this.aviso = None;
                         window.push_notification(
@@ -891,9 +913,11 @@ impl Raiz {
         self.formulario.descartar();
         self.form_nfe.descartar();
         self.form_nfce.descartar();
+        self.form_stripe.descartar();
         self.sincronizar(window, cx);
         self.sincronizar_nfe(window, cx);
         self.sincronizar_nfce(window, cx);
+        self.sincronizar_stripe(window, cx);
         self.aplicar_tema(window, cx);
         self.aviso = None;
         self.atualizar_certificado(cx);
