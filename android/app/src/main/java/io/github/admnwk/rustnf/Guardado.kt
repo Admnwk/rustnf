@@ -45,22 +45,22 @@ internal data class Desfecho(val texto: String, val ok: Boolean, val chave: Stri
 }
 
 /**
- * A nota de todo mes que o pedido `p`, emitido em `emissao` (`AAAA-MM-DD...`), e'. Com mais de uma do mesmo cliente e
- * servico, o valor decide; se nem ele decide, nenhuma: marcar a errada como feita esconderia uma nota por fazer.
+ * A nota de todo mes que o pedido `p`, emitido em `emissao` (`AAAA-MM-DD...`), e': a do mesmo mes, cliente, servico e
+ * valor (a mensal sem valor aceita qualquer um). Na duvida, nenhuma: marcar a errada como feita esconderia uma nota por
+ * fazer.
  */
 internal fun mensalDoPedido(mensais: List<NotaMensal>, p: PedidoServico, emissao: String): NotaMensal? {
     val iguais = mensais.filter {
         emissao.startsWith(it.mes) && it.tomadorDocumento == p.tomadorDocumento && it.tomadorNome == p.tomadorNome &&
-            it.codigoServico == p.codigoServico && it.descricao == p.descricao
+            it.codigoServico == p.codigoServico && it.descricao == p.descricao &&
+            (it.valor.isEmpty() || Mascaras.limparValor(it.valor) == Mascaras.limparValor(p.valor))
     }
-    val achada = iguais.singleOrNull()
-        ?: iguais.singleOrNull { it.valor.isNotEmpty() && Mascaras.limparValor(it.valor) == Mascaras.limparValor(p.valor) }
-    return achada?.takeIf { !it.feita }
+    return iguais.singleOrNull()?.takeIf { !it.feita }
 }
 
 /**
  * A nota de todo mes, relida em `mensais` na volta: a que ficou feita (ou foi apagada) enquanto o app estava fechado nao
- * volta. Se a leitura falha (`null`), vale a copia guardada, para a nota autorizada ainda marcar a mensal.
+ * volta, nem a do mes que virou (o pedido era do mes passado). Se a leitura falha (`null`), vale a copia guardada, para a nota autorizada ainda marcar a mensal.
  */
 internal fun guardaMensal(mensais: () -> List<NotaMensal>?): Saver<NotaMensal?, ArrayList<String>> = guardaTextos(
     {
@@ -72,7 +72,7 @@ internal fun guardaMensal(mensais: () -> List<NotaMensal>?): Saver<NotaMensal?, 
     { l ->
         val lidas = mensais()
         if (lidas != null) {
-            lidas.firstOrNull { it.apelido == l[0] && !it.feita }
+            lidas.firstOrNull { it.apelido == l[0] && it.mes == l[7] && !it.feita }
         } else {
             NotaMensal(
                 l[0], l[1], l[2], l[3], l[4], l[5], l[6].toUByte(), l[7], l[8], l[9].toBoolean(), l[10].toBoolean(),

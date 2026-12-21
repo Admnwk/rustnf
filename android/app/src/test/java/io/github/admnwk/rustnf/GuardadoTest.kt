@@ -53,9 +53,12 @@ class GuardadoTest {
     fun aPendenteSeLigaAMensalQueElaE() {
         val m = mensal("a", feita = false)
         val hoje = "2026-12-21T10:00:00-03:00"
-        // uma so' do cliente e servico: o valor pode ter mudado neste mes
-        assertEquals(m, mensalDoPedido(listOf(m), pedido(m, "99,00"), hoje))
-        assertNull(mensalDoPedido(listOf(m), pedido(m, "99,00"), "2026-11-30T23:00:00-03:00"))
+        assertEquals(m, mensalDoPedido(listOf(m), pedido(m, "10,00"), hoje))
+        // outro valor e' outra nota do mesmo cliente; a mensal sem valor aceita o que se informou no mes
+        assertNull(mensalDoPedido(listOf(m), pedido(m, "99,00"), hoje))
+        val semValor = m.copy(valor = "")
+        assertEquals(semValor, mensalDoPedido(listOf(semValor), pedido(m, "99,00"), hoje))
+        assertNull(mensalDoPedido(listOf(m), pedido(m, "10,00"), "2026-11-30T23:00:00-03:00"))
         assertNull(mensalDoPedido(listOf(m.copy(feita = true)), pedido(m, "10,00"), hoje))
         val p = pedido(m, "10,00")
         for (outro in listOf(
@@ -87,6 +90,8 @@ class GuardadoTest {
         assertNull(idaEVolta(guardaMensal { listOf(mensal("a", feita = true)) }, aberta))
         assertNull(idaEVolta(guardaMensal { emptyList() }, aberta))
         assertNull(idaEVolta(guardaMensal { listOf(aberta) }, null))
+        // o mes virou com o app fechado
+        assertNull(idaEVolta(guardaMensal { listOf(aberta.copy(mes = "2027-01")) }, aberta))
         // a leitura que falha fica com a copia guardada
         assertEquals(aberta, idaEVolta(guardaMensal { null }, aberta))
     }
