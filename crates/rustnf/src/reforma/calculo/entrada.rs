@@ -279,6 +279,16 @@ fn inteiro(v: &Value, k: &str, esperado: &str) -> Resultado<Option<i32>> {
     n.map_or_else(|| recusa(k, esperado, x), |a| Ok(Some(a)))
 }
 
+/// Valor obrigatorio do grupo: ausente ou vazio e' recusado, em vez de sair 0,00 como se informado.
+fn valor(v: &Value, grupo: &str, k: &str) -> Resultado<String> {
+    os(v, k).filter(|x| !x.trim().is_empty()).ok_or_else(|| {
+        ErroReforma::novo(
+            format!("{grupo}.{k}: obrigatorio no grupo (informe 0 se for zero)"),
+            k,
+        )
+    })
+}
+
 /// Grupo do item: objeto; ausente ou `null` = `None`. Outra forma e' recusada, em vez de o grupo sumir da conta.
 fn grupo<T>(v: &Value, k: &str, le: impl FnOnce(&Value) -> Resultado<T>) -> Resultado<Option<T>> {
     match presente(v, k) {
@@ -311,22 +321,22 @@ fn trib_mono(v: &Value) -> Resultado<MonoTrib> {
 
 fn par(v: &Value) -> Resultado<ParTxt> {
     Ok(ParTxt {
-        ibs: os(v, "ibs").unwrap_or_default(),
-        cbs: os(v, "cbs").unwrap_or_default(),
+        ibs: valor(v, "estorno", "ibs")?,
+        cbs: valor(v, "estorno", "cbs")?,
     })
 }
 
-fn compet(v: &Value) -> Resultado<AjusteCompet> {
+fn compet(v: &Value, grupo: &str) -> Resultado<AjusteCompet> {
     Ok(AjusteCompet {
         compet_apur: os(v, "compet_apur").unwrap_or_default(),
-        ibs: os(v, "ibs").unwrap_or_default(),
-        cbs: os(v, "cbs").unwrap_or_default(),
+        ibs: valor(v, grupo, "ibs")?,
+        cbs: valor(v, grupo, "cbs")?,
     })
 }
 
 fn cp_trib(v: &Value) -> Resultado<CredPresTrib> {
     Ok(CredPresTrib {
-        p: os(v, "p").unwrap_or_default(),
+        p: valor(v, "cred_pres", "p")?,
         cond_sus: marca(v, "cond_sus", false)?,
     })
 }
@@ -398,12 +408,12 @@ impl EntradaItem {
             data: os(v, "data").unwrap_or_default(),
             aliquotas: grupo(v, "aliquotas", |a| {
                 Ok(AliqInformada {
-                    ibs_uf: os(a, "ibs_uf").unwrap_or_default(),
-                    ibs_mun: os(a, "ibs_mun").unwrap_or_default(),
-                    cbs: os(a, "cbs").unwrap_or_default(),
+                    ibs_uf: valor(a, "aliquotas", "ibs_uf")?,
+                    ibs_mun: valor(a, "aliquotas", "ibs_mun")?,
+                    cbs: valor(a, "aliquotas", "cbs")?,
                 })
             })?,
-            publicadas: grupo(v, "publicadas", |x| Ok(aliquotas::publicadas_de_json(x)))?,
+            publicadas: grupo(v, "publicadas", aliquotas::publicadas_conferidas)?,
             simples_nacional: marca(v, "simples_nacional", false)?,
             p_dif: v.get("p_dif").filter(|x| !x.is_null()).map(|x| {
                 if x.is_object() {
@@ -452,13 +462,13 @@ impl EntradaItem {
                     cbs: grupo(m, "cbs", trib_mono)?,
                 })
             })?,
-            transf_cred: grupo(v, "transf_cred", compet)?,
-            ajuste_compet: grupo(v, "ajuste_compet", compet)?,
+            transf_cred: grupo(v, "transf_cred", |x| compet(x, "transf_cred"))?,
+            ajuste_compet: grupo(v, "ajuste_compet", |x| compet(x, "ajuste_compet"))?,
             cred_pres_zfm: grupo(v, "cred_pres_zfm", |z| {
                 Ok(CredPresZfm {
                     compet_apur: os(z, "compet_apur").unwrap_or_default(),
                     tp: os(z, "tp").unwrap_or_else(|| "0".into()),
-                    v: os(z, "v").unwrap_or_default(),
+                    v: valor(z, "cred_pres_zfm", "v")?,
                 })
             })?,
             ind_doacao: marca(v, "ind_doacao", false)?,

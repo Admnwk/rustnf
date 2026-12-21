@@ -126,7 +126,52 @@ fn txt(v: &Value) -> Option<String> {
     }
 }
 
-/// `{"2027": {"cbs_referencia": "8.8"}, ...}` -> [`Publicadas`].
+/// Como [`publicadas_de_json`], mas recusa o que ela ignora (ano que nao e' numero, campo desconhecido, forma errada):
+/// na conta de uma nota, a aliquota publicada mal escrita nao pode dar lugar calada a' do calendario.
+///
+/// # Errors
+///
+/// [`ErroReforma`] com a regra `publicadas`, dizendo o ano e o campo.
+pub fn publicadas_conferidas(v: &Value) -> Resultado<Publicadas> {
+    const CAMPOS: [&str; 5] = ["cbs", "cbs_referencia", "ibs_uf", "ibs_mun", "fonte"];
+    let ruim = |m: String| ErroReforma::novo(format!("publicadas: {m}"), "publicadas");
+    let campos = |onde: &str, p: &Value, extra: &str| -> Resultado<()> {
+        let o = p
+            .as_object()
+            .ok_or_else(|| ruim(format!("{onde}: esperado um objeto, veio {p}")))?;
+        for (k, x) in o.iter().filter(|(k, _)| k.as_str() != extra) {
+            if !CAMPOS.contains(&k.as_str()) {
+                return Err(ruim(format!("{onde}: campo desconhecido {k}")));
+            }
+            if !(x.is_null() || x.is_string() || x.is_number()) {
+                return Err(ruim(format!(
+                    "{onde}.{k}: esperado numero em texto, veio {x}"
+                )));
+            }
+        }
+        Ok(())
+    };
+    let anos = v
+        .as_object()
+        .ok_or_else(|| ruim(format!("esperado um objeto por ano, veio {v}")))?;
+    for (ano, p) in anos {
+        if ano.parse::<i32>().is_err() {
+            return Err(ruim(format!("ano invalido {ano}")));
+        }
+        campos(ano, p, "trocas")?;
+        match p.get("trocas") {
+            None | Some(Value::Null) => {}
+            Some(Value::Array(l)) => l
+                .iter()
+                .try_for_each(|t| campos(&format!("{ano}.trocas"), t, "inicio"))?,
+            Some(x) => return Err(ruim(format!("{ano}.trocas: esperada uma lista, veio {x}"))),
+        }
+    }
+    Ok(publicadas_de_json(v))
+}
+
+/// `{"2027": {"cbs_referencia": "8.8"}, ...}` -> [`Publicadas`]. O que nao entende, ignora: para conferir a entrada de
+/// uma conta, [`publicadas_conferidas`].
 pub fn publicadas_de_json(v: &Value) -> Publicadas {
     let mut out = Publicadas::new();
     if let Some(m) = v.as_object() {

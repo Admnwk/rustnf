@@ -569,6 +569,38 @@ fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
         }
         nota_de_json(&v)
     };
+    // o ano no item so' repete o das chaves: sem referencia que o sustente, nao libera a monofasica nas duas modalidades
+    for (cab, item, k, ano, passa) in [
+        (Some("2612"), None, "ano_ref_cabecalho", 2026, true),
+        (None, Some("2612"), "ano_ref_item", 2026, true),
+        (Some("2701"), None, "ano_ref_cabecalho", 2026, false),
+        (None, None, "ano_ref_cabecalho", 2026, false),
+        (None, Some("2701"), "ano_ref_item", 2026, false),
+        (None, None, "ano_ref_item", 2026, false),
+    ] {
+        let mut v = venda_sem_pis_cofins("2027-01-10");
+        v["tp_amb"] = json!(1);
+        v["fin_nfe"] = json!(4);
+        if let Some(a) = cab {
+            v["refs_nfe"] = json!([chave_nfe(a)]);
+        }
+        if let Some(a) = item {
+            v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
+        }
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                     "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+        });
+        v["itens"][0]["ibscbs"][k] = json!(ano);
+        match nota_de_json(&v) {
+            Ok(_) => assert!(passa, "{cab:?} {item:?} {k}: passou"),
+            Err(e) => {
+                let m = e.to_string();
+                assert!(!passa && m.contains(k), "{cab:?} {item:?} {k}: {m}");
+            }
+        }
+    }
     assert!(pedido(Some("2612"), None, 1).is_ok());
     assert!(pedido(None, Some("2612"), 1).is_ok());
     for (cab, item) in [(Some("2701"), None), (None, Some("2701")), (None, None)] {

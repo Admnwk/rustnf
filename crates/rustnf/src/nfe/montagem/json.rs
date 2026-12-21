@@ -183,6 +183,26 @@ fn da_nota(
     ))
 }
 
+/// Ano do documento referenciado: o do item so' repete o que as chaves da nota dizem.
+fn ano_da_nota(
+    item: &Value,
+    k: &str,
+    do_item: Option<i32>,
+    das_chaves: Option<i32>,
+) -> Result<Option<i32>, ErroReforma> {
+    if vazio(item, k) || do_item == das_chaves {
+        return Ok(das_chaves);
+    }
+    let chaves = das_chaves.map_or_else(|| "nenhum ano".into(), |a| a.to_string());
+    Err(ErroReforma::novo(
+        format!(
+            "{k} {} no item, mas as chaves referenciadas na nota dizem {chaves}: tire o campo do item",
+            item[k]
+        ),
+        k,
+    ))
+}
+
 /// Le o pedido em JSON. Campo que o leiaute nao conhece e' IGNORADO aqui: [`super::campos_desconhecidos`] os lista
 /// (aviso) e [`super::nota_de_json_estrito`] os recusa.
 ///
@@ -431,31 +451,30 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                         // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
                         // UB56-10, UB95a-20, UB100-10)
                         e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?.as_deref() == Some("2");
-                        if vazio(o, "ano_ref_cabecalho") {
-                            e.ano_ref_cabecalho = v
-                                .get("refs_nfe")
-                                .and_then(Value::as_array)
-                                .into_iter()
-                                .flatten()
-                                .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
-                                .min();
-                        }
-                        if vazio(o, "ano_ref_item") {
-                            // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
-                            e.ano_ref_item = opt_obj(it, "dfe_ref")
-                                .and_then(Value::as_array)
-                                .and_then(|a| a.first())
-                                .into_iter()
-                                .chain(
-                                    opt_obj(it, "dfe_refs")
-                                        .and_then(Value::as_array)
-                                        .into_iter()
-                                        .flatten()
-                                        .filter_map(|r| r.get(0)),
-                                )
-                                .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
-                                .min();
-                        }
+                        let cabecalho = v
+                            .get("refs_nfe")
+                            .and_then(Value::as_array)
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+                            .min();
+                        e.ano_ref_cabecalho =
+                            ano_da_nota(o, "ano_ref_cabecalho", e.ano_ref_cabecalho, cabecalho)?;
+                        // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
+                        let referencia = opt_obj(it, "dfe_ref")
+                            .and_then(Value::as_array)
+                            .and_then(|a| a.first())
+                            .into_iter()
+                            .chain(
+                                opt_obj(it, "dfe_refs")
+                                    .and_then(Value::as_array)
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|r| r.get(0)),
+                            )
+                            .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+                            .min();
+                        e.ano_ref_item = ano_da_nota(o, "ano_ref_item", e.ano_ref_item, referencia)?;
                         // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
                         if opt_obj(o, "bem_movel_usado").is_none() {
                             e.bem_movel_usado =

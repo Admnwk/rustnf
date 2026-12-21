@@ -183,3 +183,87 @@ fn a_mensagem_diz_o_campo_e_o_que_veio() {
     let m = de("cred_pres", json!("12"));
     assert!(m.contains("cred_pres: esperado um objeto"), "{m}");
 }
+
+/// Valor que faltava no grupo saia 0,00 na nota, como se informado. Zero de verdade se informa.
+#[test]
+fn o_valor_que_falta_no_grupo_e_recusado() {
+    for (grupo, cheio, obrigatorios) in [
+        (
+            "aliquotas",
+            json!({"ibs_uf": "0.05", "ibs_mun": "0.05", "cbs": "10.4"}),
+            vec!["ibs_uf", "ibs_mun", "cbs"],
+        ),
+        (
+            "estorno",
+            json!({"ibs": "1", "cbs": "0"}),
+            vec!["ibs", "cbs"],
+        ),
+        (
+            "transf_cred",
+            json!({"compet_apur": "2027-01", "ibs": "1", "cbs": 0}),
+            vec!["ibs", "cbs"],
+        ),
+        (
+            "ajuste_compet",
+            json!({"compet_apur": "2027-01", "ibs": "1", "cbs": "2"}),
+            vec!["ibs", "cbs"],
+        ),
+        (
+            "cred_pres_zfm",
+            json!({"compet_apur": "2027-01", "tp": "1", "v": "3"}),
+            vec!["v"],
+        ),
+    ] {
+        EntradaItem::de_json(&com(grupo, cheio.clone())).unwrap();
+        for k in obrigatorios {
+            let mut falta = cheio.clone();
+            falta.as_object_mut().unwrap().remove(k);
+            assert_eq!(recusa(&com(grupo, falta)), k, "{grupo} sem {k}");
+            for x in [Value::Null, json!(""), json!(" ")] {
+                let mut vazio = cheio.clone();
+                vazio[k] = x.clone();
+                assert_eq!(recusa(&com(grupo, vazio)), k, "{grupo} {k} {x}");
+            }
+        }
+    }
+    for trib in ["ibs", "cbs"] {
+        let v = com(
+            "cred_pres",
+            json!({"c_cred_pres": "01", trib: {"pct": "5"}}),
+        );
+        assert_eq!(recusa(&v), "p", "{trib}");
+    }
+    let e = EntradaItem::de_json(&com("estorno", json!({"ibs": "10.00"}))).unwrap_err();
+    assert!(e.to_string().contains("estorno.cbs: obrigatorio"), "{e}");
+}
+
+#[test]
+fn a_aliquota_publicada_em_forma_errada_e_recusada() {
+    let ok = json!({"2027": {"cbs_referencia": "8.8", "fonte": "Senado",
+                             "trocas": [{"inicio": "2027-04-01", "cbs": 11}]}});
+    let e = EntradaItem::de_json(&com("publicadas", ok)).unwrap();
+    assert_eq!(e.publicadas.unwrap()[&2027].trocas.len(), 1);
+    for ruim in [
+        json!({"2027": "8.8"}),
+        json!({"2027": null}),
+        json!({"20x7": {"cbs": "8.8"}}),
+        json!({"2027": {"cbs_ref": "8.8"}}),
+        json!({"2027": {"cbs": true}}),
+        json!({"2027": {"cbs": {"p": 1}}}),
+        json!({"2027": {"trocas": {"inicio": "2027-04-01"}}}),
+        json!({"2027": {"trocas": ["2027-04-01"]}}),
+        json!({"2027": {"trocas": [{"inicio": "2027-04-01", "cbs_ref": "11"}]}}),
+        json!({"2027": {"trocas": [{"inicio": "2027-04-01", "trocas": []}]}}),
+    ] {
+        assert_eq!(
+            recusa(&com("publicadas", ruim.clone())),
+            "publicadas",
+            "{ruim}"
+        );
+        // a previa da NFS-e le a mesma tabela
+        let t: Result<rustnf::reforma::previa::EntradaTributos, _> =
+            serde_json::from_value(json!({"publicadas": ruim}));
+        let m = t.unwrap_err().to_string();
+        assert!(m.contains("publicadas"), "{ruim}: {m}");
+    }
+}
