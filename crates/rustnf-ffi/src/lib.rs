@@ -23,7 +23,7 @@ use std::time::Duration;
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::nfse::base::agora_com_folga;
 use rustnf::nfse::sefin::{Resultado, Status};
-use rustnf_app::cadastros::{Cadastros, Cliente, Mensal, Modo, Servico};
+use rustnf_app::cadastros::{Cadastros, Cliente, Conjunto, Mensal, Servico};
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
 use rustnf_app::notas::{Notas, Registro, Situacao};
@@ -224,25 +224,6 @@ fn centavos_para_tela(c: i64) -> String {
         "{sinal}{}",
         valor_para_tela(&format!("{}.{:02}", a / 100, a % 100))
     )
-}
-
-/// Uma alteracao das notas mensais por vez neste processo (o app e' um processo so').
-static MENSAIS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn mensais_vez() -> std::sync::MutexGuard<'static, ()> {
-    MENSAIS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// Uma alteracao dos clientes e servicos salvos por vez neste processo: o salvar le a lista, escolhe criar ou trocar
-/// e grava; duas telas ao mesmo tempo liam a lista sem o tomador e criavam dois com o mesmo documento.
-static CADASTROS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn cadastros_vez() -> std::sync::MutexGuard<'static, ()> {
-    CADASTROS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn limite_mei_de(ano: i32, f: &rustnf_app::mei::Faturamento) -> LimiteMei {
@@ -871,14 +852,19 @@ impl Motor {
     }
 
     fn marcar_mensal_em(&self, apelido: &str, hoje: chrono::NaiveDate) -> Result<(), ErroMotor> {
-        let _vez = mensais_vez();
-        let mensais = self.cadastros()?.mensais();
-        let mut m = mensais
-            .obter(apelido)
-            .map_err(falha)?
-            .ok_or_else(|| falha("nota mensal nao encontrada"))?;
-        m.feita = rustnf_app::mensal::mes_de(hoje);
-        mensais.gravar(m, Modo::Trocar).map(|_| ()).map_err(falha)
+        // ler e gravar dentro da trava da pasta: um salvar no meio (desta ou de outra copia do motor) perderia a marca
+        self.cadastros()?
+            .mensais()
+            .gravar_pela_lista(|lista| {
+                let mut m = Conjunto::achar(lista, apelido)
+                    .cloned()
+                    .ok_or_else(mensal_nao_encontrada)?;
+                m.feita = rustnf_app::mensal::mes_de(hoje);
+                let chave = m.apelido.clone();
+                Ok((m, Some(chave)))
+            })
+            .map(|_| ())
+            .map_err(falha)
     }
 
     /// Envia o pedido congelado. Sem resposta da Sefin: grava (ou mantem) a pendente. Autorizada ou rejeitada: a
@@ -1285,43 +1271,42 @@ impl Motor {
         documento: String,
         nome: String,
     ) -> Result<ClienteSalvo, ErroMotor> {
-        let _vez = cadastros_vez();
-        let clientes = self.cadastros()?.clientes();
         let documento: String = documento
             .chars()
             .filter(char::is_ascii_alphanumeric)
             .collect::<String>()
             .to_uppercase();
         let nome = nome.trim().to_owned();
-        let existente = clientes
-            .listar(&documento)
-            .map_err(falha)?
-            .into_iter()
-            .find(|c| !documento.is_empty() && c.documento == documento);
-        let (apelido, modo) = match existente {
-            Some(c) => (c.apelido, Modo::Trocar),
-            None => (
-                apelido_livre(&nome, &documento, &clientes_chaves(&clientes)?),
-                Modo::Criar,
-            ),
-        };
-        let gravado = clientes
-            .gravar(
-                Cliente {
+        // ler, escolher criar ou trocar e gravar dentro da trava da pasta: duas telas ao mesmo tempo liam a lista sem
+        // o tomador e criavam dois com o mesmo documento
+        let gravado = self
+            .cadastros()?
+            .clientes()
+            .gravar_pela_lista(|lista| {
+                let existente = lista
+                    .iter()
+                    .find(|c| !documento.is_empty() && c.documento == documento);
+                let (apelido, substitui) = match existente {
+                    Some(c) => (c.apelido.clone(), Some(c.apelido.clone())),
+                    None => {
+                        let chaves: Vec<String> = lista.iter().map(|c| c.apelido.clone()).collect();
+                        (apelido_livre(&nome, &documento, &chaves), None)
+                    }
+                };
+                let cliente = Cliente {
                     apelido,
                     documento,
                     nome,
                     ..Cliente::default()
-                },
-                modo,
-            )
+                };
+                Ok((cliente, substitui))
+            })
             .map_err(falha)?;
         Ok(cliente_salvo(gravado))
     }
 
     /// Apaga o cliente salvo de apelido exato.
     pub fn apagar_cliente(&self, apelido: String) -> Result<(), ErroMotor> {
-        let _vez = cadastros_vez();
         self.cadastros()?
             .clientes()
             .apagar(&apelido)
@@ -1343,46 +1328,40 @@ impl Motor {
         descricao: String,
         valor: String,
     ) -> Result<ServicoSalvo, ErroMotor> {
-        let _vez = cadastros_vez();
-        let servicos = self.cadastros()?.servicos();
         let ctribnac: String = codigo_servico
             .chars()
             .filter(char::is_ascii_digit)
             .collect();
         let descricao = descricao.trim().to_owned();
-        let existente = servicos.listar("").map_err(falha)?.into_iter().find(|s| {
-            s.ctribnac == ctribnac && s.descricao.to_lowercase() == descricao.to_lowercase()
-        });
-        let (codigo, modo) = match existente {
-            Some(s) => (s.codigo, Modo::Trocar),
-            None => {
-                let chaves: Vec<String> = servicos
-                    .listar("")
-                    .map_err(falha)?
-                    .into_iter()
-                    .map(|s| s.codigo)
-                    .collect();
-                (apelido_livre(&descricao, &ctribnac, &chaves), Modo::Criar)
-            }
-        };
-        let gravado = servicos
-            .gravar(
-                Servico {
+        let gravado = self
+            .cadastros()?
+            .servicos()
+            .gravar_pela_lista(|lista| {
+                let existente = lista.iter().find(|s| {
+                    s.ctribnac == ctribnac && s.descricao.to_lowercase() == descricao.to_lowercase()
+                });
+                let (codigo, substitui) = match existente {
+                    Some(s) => (s.codigo.clone(), Some(s.codigo.clone())),
+                    None => {
+                        let chaves: Vec<String> = lista.iter().map(|s| s.codigo.clone()).collect();
+                        (apelido_livre(&descricao, &ctribnac, &chaves), None)
+                    }
+                };
+                let servico = Servico {
                     codigo,
                     descricao,
                     ctribnac,
                     valor: valor.trim().replace(',', "."),
                     ..Servico::default()
-                },
-                modo,
-            )
+                };
+                Ok((servico, substitui))
+            })
             .map_err(falha)?;
         Ok(servico_salvo(gravado))
     }
 
     /// Apaga o servico salvo de chave exata.
     pub fn apagar_servico(&self, codigo: String) -> Result<(), ErroMotor> {
-        let _vez = cadastros_vez();
         self.cadastros()?
             .servicos()
             .apagar(&codigo)
@@ -1410,51 +1389,37 @@ impl Motor {
         valor: String,
         dia: u8,
     ) -> Result<(), ErroMotor> {
-        // ler, conferir e gravar de uma vez so' (marcar o mes feito no meio perderia a marca)
-        let _vez = mensais_vez();
-        let mensais = self.cadastros()?.mensais();
-        let antigo = if apelido_antigo.trim().is_empty() {
-            None
-        } else {
-            Some(
-                mensais
-                    .obter(&apelido_antigo)
-                    .map_err(falha)?
-                    .ok_or_else(|| falha("nota mensal nao encontrada"))?,
-            )
-        };
-        let nova = Mensal {
-            apelido,
-            tomador_documento,
-            tomador_nome,
-            ctribnac: codigo_servico,
-            descricao,
-            valor,
-            dia,
-            feita: antigo.as_ref().map(|a| a.feita.clone()).unwrap_or_default(),
-        };
-        match antigo {
-            None => mensais.gravar(nova, Modo::Criar).map(|_| ()),
-            Some(a) if mensais.obter(&nova.apelido).map_err(falha)?.as_ref() == Some(&a) => {
-                mensais.gravar(nova, Modo::Trocar).map(|_| ())
-            }
-            // renomear: a nova entra e a antiga sai; se a antiga nao sai, a nova sai de volta (antes ficavam as duas)
-            Some(a) => {
-                let novo_apelido = nova.apelido.clone();
-                mensais.gravar(nova, Modo::Criar).and_then(|_| {
-                    mensais.apagar(&a.apelido).map(|_| ()).inspect_err(|_| {
-                        let _ = mensais.apagar(&novo_apelido);
-                    })
-                })
-            }
-        }
-        .map_err(falha)
+        // ler, conferir e gravar de uma vez so', dentro da trava da pasta (marcar o mes feito no meio perderia a
+        // marca); renomear troca no lugar, sem passar por duas notas
+        self.cadastros()?
+            .mensais()
+            .gravar_pela_lista(|lista| {
+                let antigo = if apelido_antigo.trim().is_empty() {
+                    None
+                } else {
+                    Some(
+                        Conjunto::achar(lista, &apelido_antigo)
+                            .ok_or_else(mensal_nao_encontrada)?,
+                    )
+                };
+                let nova = Mensal {
+                    apelido,
+                    tomador_documento,
+                    tomador_nome,
+                    ctribnac: codigo_servico,
+                    descricao,
+                    valor,
+                    dia,
+                    feita: antigo.map(|a| a.feita.clone()).unwrap_or_default(),
+                };
+                Ok((nova, antigo.map(|a| a.apelido.clone())))
+            })
+            .map(|_| ())
+            .map_err(falha)
     }
 
     /// Apaga a nota mensal de apelido exato.
     pub fn apagar_mensal(&self, apelido: String) -> Result<(), ErroMotor> {
-        // no meio de um renomear (`salvar_mensal`) o apagar levava a nota nova ou a antiga
-        let _vez = mensais_vez();
         self.cadastros()?
             .mensais()
             .apagar(&apelido)
@@ -1567,15 +1532,8 @@ fn valor_para_tela(valor: &str) -> String {
     format!("{agrupado},{fracao:0<2}")
 }
 
-fn clientes_chaves(
-    clientes: &rustnf_app::cadastros::Conjunto<Cliente>,
-) -> Result<Vec<String>, ErroMotor> {
-    Ok(clientes
-        .listar("")
-        .map_err(falha)?
-        .into_iter()
-        .map(|c| c.apelido)
-        .collect())
+fn mensal_nao_encontrada() -> rustnf_app::erro::Erro {
+    rustnf_app::erro::Erro::NaoEncontrada("nota mensal nao encontrada".into())
 }
 
 /// Teto da chave de um cadastro (o `apelido` da lib aceita ate 60 caracteres).
@@ -1742,6 +1700,44 @@ mod testes {
 
     fn dia(a: i32, m: u32, d: u32) -> chrono::NaiveDate {
         chrono::NaiveDate::from_ymd_opt(a, m, d).unwrap()
+    }
+
+    /// Marcar o mes feito e trocar os dados da mesma nota mensal ao mesmo tempo: a marca nao se perde (a troca le a
+    /// nota dentro da trava da pasta, nao antes dela).
+    #[test]
+    fn marcar_e_trocar_a_mensal_ao_mesmo_tempo_nao_perde_a_marca() {
+        let pasta = Pasta::nova("mensais-juntos");
+        let motor = Motor::novo(pasta.texto());
+        let salvar = |antigo: &str, descricao: String| {
+            motor.salvar_mensal(
+                antigo.into(),
+                "Ana corte".into(),
+                "52998224725".into(),
+                "Ana Souza".into(),
+                "060101".into(),
+                descricao,
+                String::new(),
+                10,
+            )
+        };
+        salvar("", "Corte 0".into()).unwrap();
+        std::thread::scope(|s| {
+            for i in 0..16 {
+                let (salvar, motor) = (&salvar, &motor);
+                s.spawn(move || {
+                    if i == 4 {
+                        motor
+                            .marcar_mensal_em("ana corte", dia(2026, 10, 30))
+                            .unwrap();
+                    } else {
+                        salvar("Ana corte", format!("Corte {i}")).unwrap();
+                    }
+                });
+            }
+        });
+        let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(l.len(), 1);
+        assert!(l[0].feita);
     }
 
     #[test]
