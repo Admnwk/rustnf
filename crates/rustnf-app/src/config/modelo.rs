@@ -40,6 +40,9 @@ pub struct Config {
     /// `[limites]`: tetos de valor e de quantidade para o que sai por HTTP, MCP e confirmacao. Ausente = sem limite.
     #[serde(skip_serializing_if = "Limites::e_padrao")]
     pub limites: Limites,
+    /// `[stripe]`: a venda paga no Stripe que vira NFS-e (o webhook do servidor). Ausente = desligada.
+    #[serde(skip_serializing_if = "super::Stripe::e_padrao")]
+    pub stripe: super::Stripe,
 }
 
 /// `[emitente]`: so' completa o que o pedido nao traz (nunca sobrescreve).

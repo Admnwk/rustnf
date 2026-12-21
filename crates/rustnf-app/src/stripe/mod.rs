@@ -17,10 +17,15 @@
 //! * campos do Checkout (`custom_fields`, ate' 3; `key` alfanumerica): <https://docs.stripe.com/api/checkout/sessions/create>;
 //! * o `tax_id_collection` do Checkout nao cobre o Brasil (<https://docs.stripe.com/tax/checkout/tax-ids>): o CPF/CNPJ
 //!   vem de um campo do Checkout ([`nfse::CAMPO_DOCUMENTO`]), e os `tax_ids` `br_cpf`/`br_cnpj` so' na falta dele.
+//!
+//! A busca da sessao com os itens fica em [`api`]; a venda paga que nao virou nota sozinha, em [`pendencias`]; a
+//! configuracao, em `[stripe]` ([`crate::config::Stripe`]).
 
+pub mod api;
 pub mod assinatura;
 pub mod evento;
 pub mod nfse;
+pub mod pendencias;
 
 #[cfg(test)]
 mod testes;
