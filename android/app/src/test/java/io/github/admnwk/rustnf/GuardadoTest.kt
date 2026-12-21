@@ -8,9 +8,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.SaverScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.rustnf_ffi.NotaMensal
 import uniffi.rustnf_ffi.PedidoServico
@@ -48,15 +46,37 @@ class GuardadoTest {
         assertEquals(FormMensal(), idaEVolta(FormMensal.guarda, FormMensal()))
     }
 
+    private fun pedido(m: NotaMensal, valor: String) =
+        PedidoServico(m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao, valor)
+
     @Test
-    fun oPedidoEDaMensalQuandoSoOValorMuda() {
+    fun aPendenteSeLigaAMensalQueElaE() {
         val m = mensal("a", feita = false)
-        val p = PedidoServico(m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao, "99,00")
-        assertTrue(m.mesmaNota(p))
-        assertFalse(m.mesmaNota(p.copy(tomadorDocumento = "52998224725")))
-        assertFalse(m.mesmaNota(p.copy(tomadorNome = "Outro")))
-        assertFalse(m.mesmaNota(p.copy(codigoServico = "010101")))
-        assertFalse(m.mesmaNota(p.copy(descricao = "Outra")))
+        val hoje = "2026-12-21T10:00:00-03:00"
+        // uma so' do cliente e servico: o valor pode ter mudado neste mes
+        assertEquals(m, mensalDoPedido(listOf(m), pedido(m, "99,00"), hoje))
+        assertNull(mensalDoPedido(listOf(m), pedido(m, "99,00"), "2026-11-30T23:00:00-03:00"))
+        assertNull(mensalDoPedido(listOf(m.copy(feita = true)), pedido(m, "10,00"), hoje))
+        val p = pedido(m, "10,00")
+        for (outro in listOf(
+            p.copy(tomadorDocumento = "52998224725"), p.copy(tomadorNome = "Outro"), p.copy(codigoServico = "010101"),
+            p.copy(descricao = "Outra"),
+        )) {
+            assertNull(mensalDoPedido(listOf(m), outro, hoje))
+        }
+    }
+
+    @Test
+    fun entreDuasIguaisOValorDecideOuNenhuma() {
+        val a = mensal("a", feita = false)
+        val b = a.copy(apelido = "b", valor = "20,00")
+        val hoje = "2026-12-21T10:00:00-03:00"
+        assertEquals(a, mensalDoPedido(listOf(a, b), pedido(a, "10,00"), hoje))
+        assertEquals(b, mensalDoPedido(listOf(a, b), pedido(a, "20,00"), hoje))
+        assertNull(mensalDoPedido(listOf(a, b), pedido(a, "30,00"), hoje))
+        assertNull(mensalDoPedido(listOf(a, b.copy(valor = "10,00")), pedido(a, "10,00"), hoje))
+        // a que ja' esta feita nao passa a vez para a outra
+        assertNull(mensalDoPedido(listOf(a.copy(feita = true), b), pedido(a, "10,00"), hoje))
     }
 
     @Test
@@ -67,5 +87,7 @@ class GuardadoTest {
         assertNull(idaEVolta(guardaMensal { listOf(mensal("a", feita = true)) }, aberta))
         assertNull(idaEVolta(guardaMensal { emptyList() }, aberta))
         assertNull(idaEVolta(guardaMensal { listOf(aberta) }, null))
+        // a leitura que falha fica com a copia guardada
+        assertEquals(aberta, idaEVolta(guardaMensal { null }, aberta))
     }
 }

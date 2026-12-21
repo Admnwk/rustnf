@@ -152,7 +152,7 @@ internal fun mensagem(e: Throwable, generico: String): String = when (e) {
 private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>) {
     val contexto = LocalContext.current
     // a tela aberta e o que ela preenche voltam se o Android encerrar o app em segundo plano (Guardado.kt)
-    val guardaDaMensal = remember { guardaMensal { runCatching { motor.mensais() }.getOrDefault(emptyList()) } }
+    val guardaDaMensal = remember { guardaMensal { runCatching { motor.mensais() }.getOrNull() } }
     var tela by rememberSaveable { mutableStateOf(Tela.INICIO) }
     // muda a cada gravacao para a tela inicial reler o estado
     var versaoEstado by remember { mutableIntStateOf(0) }
@@ -164,15 +164,29 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
     var semente by remember { mutableStateOf<PedidoServico?>(null) }
     // muda quando o aviso de uma nota mensal e' tocado: a tela Emitir, mesmo ja aberta, se preenche de novo
     var abertura by rememberSaveable { mutableIntStateOf(0) }
-    val voltar = { versaoEstado++; base = null; mensal = null; semente = null; tela = Tela.INICIO }
+    // com o pedido no ar nao se sai da tela Emitir: reaberta, ela viria com o formulario cheio e sem o desfecho, e o
+    // segundo toque em Emitir seria outra nota
+    val emitindo = remember { mutableStateOf(false) }
+    val voltar = {
+        if (!emitindo.value) {
+            versaoEstado++
+            base = null
+            mensal = null
+            semente = null
+            tela = Tela.INICIO
+        }
+    }
     // o aviso tocado abre a tela Emitir com a nota mensal dele
-    androidx.compose.runtime.LaunchedEffect(avisoTocado.value) {
+    androidx.compose.runtime.LaunchedEffect(avisoTocado.value, tela) {
         val apelido = avisoTocado.value ?: return@LaunchedEffect
+        // tocado com um pedido no ar, espera: abre quando o usuario sair da tela Emitir, ja' com o desfecho visto
+        if (emitindo.value) return@LaunchedEffect
         // zerar o aviso so' no fim: a troca da chave reinicia este efeito e cancelaria a busca abaixo
-        Lembrete.tirar(contexto, apelido)
         val achada = withContext(Dispatchers.IO) {
             runCatching { motor.mensais() }.getOrDefault(emptyList()).firstOrNull { it.apelido == apelido }
         }
+        if (emitindo.value) return@LaunchedEffect
+        Lembrete.tirar(contexto, apelido)
         if (achada != null) {
             base = null
             substituir = false
@@ -193,7 +207,7 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
                 title = { Text(stringResource(tela.titulo)) },
                 navigationIcon = {
                     if (tela != Tela.INICIO) {
-                        IconButton(onClick = voltar) {
+                        IconButton(onClick = voltar, enabled = !emitindo.value) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.voltar))
                         }
                     }
@@ -221,7 +235,7 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
                 Tela.INICIO -> Inicio(motor, senhas, versaoEstado) { tela = it }
                 Tela.EMPRESA -> TelaEmpresa(motor, voltar)
                 Tela.CERTIFICADO -> TelaCertificado(motor, senhas)
-                Tela.EMITIR -> TelaEmitir(motor, senhas, guardaDaMensal, abertura, base, substituir, mensal)
+                Tela.EMITIR -> TelaEmitir(motor, senhas, emitindo, guardaDaMensal, abertura, base, substituir, mensal)
                 Tela.NOTAS -> TelaNotas(
                     motor, senhas,
                     repetirTodoMes = { n ->
@@ -709,6 +723,7 @@ private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertifi
 private fun TelaEmitir(
     motor: Motor,
     senhas: Senhas,
+    emitindo: MutableState<Boolean>,
     guardaDaMensal: Saver<NotaMensal?, ArrayList<String>>,
     abertura: Int,
     base: NotaBase?,
@@ -723,7 +738,7 @@ private fun TelaEmitir(
     var descricao by rememberSaveable { mutableStateOf("") }
     var valor by rememberSaveable { mutableStateOf("") }
     var salvar by rememberSaveable { mutableStateOf(true) }
-    var ocupado by remember { mutableStateOf(false) }
+    var ocupado by emitindo
     // um pedido estava no ar quando o app foi para o segundo plano: se ele voltar encerrado, ninguem viu o desfecho
     var enviando by rememberSaveable { mutableStateOf(false) }
     var resultado by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
@@ -764,16 +779,13 @@ private fun TelaEmitir(
     // a nota nova comeca com os dados da nota mensal ou da nota base (sem pendente: a pendente manda no formulario)
     androidx.compose.runtime.LaunchedEffect(abertura) {
         if (preenchida == abertura) return@LaunchedEffect
-        // com um pedido no ar o formulario e' dele
-        if (ocupado) {
-            preenchida = abertura
-            return@LaunchedEffect
-        }
         pendente?.let { p ->
-            // a tela abriu com uma pendente: se ela e' de outra nota, autorizada nao marca esta mensal como feita nem
-            // conclui esta substituicao. A pendente que nasceu nesta tela segue ligada com a mensal e a substituicao dela
+            // a tela abriu com uma pendente: autorizada, ela marca como feita a mensal que ela e', nao a que se abriu, e
+            // nao conclui esta substituicao. A que nasceu nesta tela segue ligada com a mensal e a substituicao dela
             if (preenchida < 0) {
-                daMensal = mensal?.takeIf { it.mesmaNota(p.pedido) }
+                daMensal = withContext(Dispatchers.IO) {
+                    runCatching { mensalDoPedido(motor.mensais(), p.pedido, p.emissao) }.getOrNull()
+                }
                 substituta = null
             }
             preenchida = abertura
