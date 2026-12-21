@@ -336,13 +336,21 @@ impl Raiz {
                     let modo = cofre::modo_da_chave(&chave);
                     let producao = config.sefin.ambiente.trim() == "producao";
                     let futuro = servicos.stripe().testar(chave, config.stripe.versao());
-                    let r = match fora::rede(futuro) {
-                        Some(t) => t
-                            .await
-                            .unwrap_or(Err(rustnf_app::stripe::api::ErroApi::Indisponivel)),
-                        None => Err(rustnf_app::stripe::api::ErroApi::Indisponivel),
-                    };
-                    resultado_do_teste(r, modo, producao).para_tela()
+                    // a falha do proprio programa nao se passa por falta de internet: cada uma tem a sua frase
+                    match fora::rede(futuro) {
+                        Some(t) => match t.await {
+                            Ok(r) => resultado_do_teste(r, modo, producao).para_tela(),
+                            Err(_) => (
+                                Gravidade::Erro,
+                                "A conferência foi interrompida antes do fim: tente de novo."
+                                    .to_string(),
+                            ),
+                        },
+                        None => (
+                            Gravidade::Erro,
+                            "Não foi possível preparar a chamada de rede.".to_string(),
+                        ),
+                    }
                 }
             };
             this.update_in(cx, |this, _, cx| {
