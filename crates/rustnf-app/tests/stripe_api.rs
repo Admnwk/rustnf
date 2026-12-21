@@ -528,3 +528,41 @@ fn resolver_a_pendencia_registra_quem_resolveu_e_tira_da_pasta() {
     let erro = pendencias::resolver(&pasta.0, "../fora", &quem).unwrap_err();
     assert!(erro.to_string().contains("stripe-"), "{erro}");
 }
+
+#[test]
+fn dois_ja_resolvi_ao_mesmo_tempo_resolvem_a_venda_uma_vez_so() {
+    use rustnf_app::agente::Quem;
+    use rustnf_app::trilha::{Solicitante, Trilha};
+    use std::sync::{Arc, Barrier};
+    let pasta = Pasta::nova();
+    pendencias::gravar(
+        &pasta.0,
+        &pendencia("stripe-cs_test_corrida", "2026-12-20T10:00:00Z"),
+    )
+    .unwrap();
+    let largada = Arc::new(Barrier::new(8));
+    let fios: Vec<_> = (0..8)
+        .map(|i| {
+            let (p, largada) = (pasta.0.clone(), Arc::clone(&largada));
+            std::thread::spawn(move || {
+                let quem = Quem::janela(Solicitante::declarado(&format!("pessoa{i}")));
+                largada.wait();
+                pendencias::resolver(&p, "stripe-cs_test_corrida", &quem).unwrap()
+            })
+        })
+        .collect();
+    let resolveram = fios
+        .into_iter()
+        .map(|f| f.join().unwrap())
+        .filter(|r| *r)
+        .count();
+    assert_eq!(resolveram, 1);
+    let linhas = Trilha::abrir(&pasta.0)
+        .ler(None, chrono::Utc::now())
+        .unwrap();
+    let ok = linhas
+        .iter()
+        .filter(|l| l["acao"] == "resolver_pendencia_stripe" && l["resultado"] == "ok")
+        .count();
+    assert_eq!(ok, 1, "{linhas:?}");
+}

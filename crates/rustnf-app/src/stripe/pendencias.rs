@@ -132,8 +132,15 @@ pub fn resolver(pasta: &Path, chave: &str, quem: &Quem) -> Result<bool, Erro> {
     let trilha = Trilha::abrir(pasta);
     let linha = quem.linha("resolver_pendencia_stripe").com_alvo(chave);
     trilha.registrar(&linha)?;
+    // dois "Ja resolvi" ao mesmo tempo passam os dois pela conferencia acima e registram o pedido (os dois pediram);
+    // so' quem apagou fica com o desfecho "ok", o outro com o de recusado: a venda resolvida uma vez so' no registro
     let apagou = apagar(pasta, chave).map_err(|_| Erro::Interno)?;
+    let desfecho = if apagou {
+        linha.desfecho(Utc::now(), Desfecho::Ok, None)
+    } else {
+        linha.desfecho(Utc::now(), Desfecho::Recusado, Some("ja_resolvida"))
+    };
     // CALADO-OK: o desfecho que nao grava nao desfaz nada; a linha do pedido ja esta no registro
-    let _ = trilha.registrar(&linha.desfecho(Utc::now(), Desfecho::Ok, None));
+    let _ = trilha.registrar(&desfecho);
     Ok(apagou)
 }
