@@ -1,0 +1,108 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! As vendas pagas no Stripe que nao viraram nota sozinhas: ficam para a pessoa emitir pela tela.
+//!
+//! Uma por sessao, em `<pasta de notas>/stripe/pendencias/<chave>.json`, gravada de forma atomica: o mesmo pagamento
+//! avisado de novo troca a pendencia, nunca duplica. A pendencia leva a chave (`stripe-<id da sessao>`, para achar a
+//! venda no painel do Stripe), o instante, o valor pago e os motivos, que nunca trazem o documento inteiro. Resolvida
+//! (a nota saiu num aviso seguinte), sai da pasta.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::nfse::PREFIXO_CHAVE;
+use crate::atomico;
+
+/// A pasta das pendencias dentro da pasta de notas.
+pub const PASTA: [&str; 2] = ["stripe", "pendencias"];
+
+/// Uma venda paga que ficou para a pessoa.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pendencia {
+    /// `stripe-<id da sessao>`.
+    pub chave: String,
+    /// Quando o aviso chegou, UTC, RFC 3339.
+    pub quando: String,
+    /// O valor pago em reais (`"150.00"`), quando a sessao diz.
+    pub valor: Option<String>,
+    /// Por que a nota nao saiu sozinha.
+    pub motivos: Vec<String>,
+}
+
+fn pasta_das(pasta: &Path) -> PathBuf {
+    PASTA
+        .iter()
+        .fold(pasta.to_path_buf(), |p, parte| p.join(parte))
+}
+
+/// O arquivo da pendencia, so' para chave na forma `stripe-<id>` (letras, digitos e `_`): nunca vira outro caminho.
+fn arquivo(pasta: &Path, chave: &str) -> io::Result<PathBuf> {
+    let forma = chave.strip_prefix(PREFIXO_CHAVE).is_some_and(|id| {
+        !id.is_empty()
+            && id.len() <= 200
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    });
+    if forma {
+        Ok(pasta_das(pasta).join(format!("{chave}.json")))
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "chave de pendencia fora da forma stripe-<id>",
+        ))
+    }
+}
+
+/// Grava (ou troca) a pendencia da sessao.
+///
+/// # Errors
+///
+/// A chave fora da forma `stripe-<id>`, ou o erro de gravar.
+pub fn gravar(pasta: &Path, p: &Pendencia) -> io::Result<()> {
+    let destino = arquivo(pasta, &p.chave)?;
+    let bytes = serde_json::to_vec_pretty(p).map_err(io::Error::other)?;
+    atomico::gravar(&destino, &bytes)
+}
+
+/// Tira a pendencia da sessao (a nota saiu). Devolve se havia.
+///
+/// # Errors
+///
+/// A chave fora da forma `stripe-<id>`, ou o erro de apagar.
+pub fn apagar(pasta: &Path, chave: &str) -> io::Result<bool> {
+    match std::fs::remove_file(arquivo(pasta, chave)?) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// As pendencias, da mais antiga para a mais nova.
+///
+/// # Errors
+///
+/// O erro de ler a pasta ou um arquivo que nao e' uma pendencia (nunca e' pulado nem apagado).
+pub fn listar(pasta: &Path) -> io::Result<Vec<Pendencia>> {
+    let dir = pasta_das(pasta);
+    let entradas = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(e),
+    };
+    let mut lista = Vec::new();
+    for entrada in entradas {
+        let caminho = entrada?.path();
+        if caminho.extension().and_then(|e| e.to_str()) != Some("json") {
+            continue;
+        }
+        let bytes = std::fs::read(&caminho)?;
+        let p: Pendencia = serde_json::from_slice(&bytes)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        lista.push(p);
+    }
+    lista.sort_by(|a, b| a.quando.cmp(&b.quando).then_with(|| a.chave.cmp(&b.chave)));
+    Ok(lista)
+}

@@ -195,12 +195,30 @@ fn valor_pago(s: &Value, motivos: &mut Vec<String>) -> Option<String> {
         motivos.push("a lista de itens da compra veio incompleta (mais de uma pagina)".into());
     }
     match s.get("amount_total").and_then(Value::as_i64) {
-        Some(c) if c > 0 => Some(format!("{}.{:02}", c / 100, c % 100)),
+        Some(c) if c > 0 => Some(em_reais(c)),
         _ => {
             motivos.push("valor pago zero ou ausente na sessao".into());
             None
         }
     }
+}
+
+/// O total pago em reais (`"150.00"`) quando a sessao e' em reais e o total e' maior que zero; para mostrar a
+/// pendencia a pessoa.
+#[must_use]
+pub fn reais(s: &Value) -> Option<String> {
+    if s.get("currency").and_then(Value::as_str) != Some("brl") {
+        return None;
+    }
+    s.get("amount_total")
+        .and_then(Value::as_i64)
+        .filter(|c| *c > 0)
+        .map(em_reais)
+}
+
+/// Centavos positivos em reais, com ponto e duas casas.
+fn em_reais(c: i64) -> String {
+    format!("{}.{:02}", c / 100, c % 100)
 }
 
 /// O codigo do cadastro de servicos, igual em todos os itens.

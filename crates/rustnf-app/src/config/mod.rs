@@ -19,6 +19,7 @@ mod erro;
 mod modelo;
 mod nfce;
 mod nfe;
+mod stripe;
 mod validar;
 
 use std::collections::BTreeMap;
@@ -38,6 +39,7 @@ pub use modelo::{
 };
 pub use nfce::{Nfce, MOTIVO_OFFLINE_PADRAO};
 pub use nfe::{EnderecoNfe, Nfe, SERVICOS};
+pub use stripe::{ModoStripe, Stripe};
 
 fn opcional(s: &str) -> Option<String> {
     let t = s.trim();

@@ -36,6 +36,7 @@ impl Config {
         super::nfce::validar(&self.nfce)?;
         agente(&self.agente)?;
         limites(&self.limites)?;
+        super::stripe::validar(&self.stripe)?;
         reforma(&self.reforma)?;
         aliquotas(&self.aliquotas)
     }
