@@ -85,7 +85,7 @@ pub use modelo::{
     Cartao, CompraGov, Destinatario, DfeRef, Emitente, Endereco, Icms, Ipi, Item, Local, Montada,
     Nota, Pagamento, PisCofins, RespTec, Veiculo,
 };
-pub use previsao::{previsao, Mudanca, Recusa};
+pub use previsao::{previsao, previsao_do_pedido, Mudanca, Recusa};
 pub use produto::{Medicamento, Rastro};
 pub use qrcode::{hash_v2, ufs_com_qrcode, url_chave, url_qrcode, Csc, OpcoesQr};
 pub use regras::conferir;

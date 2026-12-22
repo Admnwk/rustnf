@@ -52,39 +52,47 @@ fn lista(v: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn os_casos_montam_o_xml_a_chave_e_os_totais_esperados() {
-    let mut n = 0;
-    for (arq, c) in arquivos() {
-        for caso in secao(&c, "casos") {
-            let nome = format!("{arq}:{}", caso["nome"].as_str().unwrap());
-            let nota = nota_de_json(&caso["entrada"]).unwrap_or_else(|e| panic!("{nome}: {e}"));
-            let m = montar(&nota).unwrap_or_else(|e| panic!("{nome}: {e} [{}]", e.campo));
-            assert_eq!(m.xml, caso["xml"].as_str().unwrap(), "{nome}: xml");
-            assert_eq!(m.chave, caso["chave"].as_str().unwrap(), "{nome}: chave");
-            let totais: BTreeMap<String, String> =
-                serde_json::from_value(caso["totais"].clone()).unwrap();
-            assert_eq!(m.totais, totais, "{nome}: totais");
-            assert_eq!(
-                conferir(&nota),
-                lista(&caso["conferir"]),
-                "{nome}: conferir"
-            );
-            if let Some(esperados) = caso.get("avisos") {
-                let obtidos: Vec<String> = m
-                    .avisos
-                    .iter()
-                    .map(|a| {
-                        let item = a.item.map_or("-".to_string(), |i| i.to_string());
-                        format!("{}:{item}", a.tipo.codigo())
-                    })
-                    .collect();
-                assert_eq!(obtidos, lista(esperados), "{nome}: avisos");
+    pela_lei(|| {
+        let mut n = 0;
+        for (arq, c) in arquivos() {
+            for caso in secao(&c, "casos") {
+                let nome = format!("{arq}:{}", caso["nome"].as_str().unwrap());
+                let nota = nota_de_json(&caso["entrada"]).unwrap_or_else(|e| panic!("{nome}: {e}"));
+                let m = montar(&nota).unwrap_or_else(|e| panic!("{nome}: {e} [{}]", e.campo));
+                assert_eq!(m.xml, caso["xml"].as_str().unwrap(), "{nome}: xml");
+                assert_eq!(m.chave, caso["chave"].as_str().unwrap(), "{nome}: chave");
+                let totais: BTreeMap<String, String> =
+                    serde_json::from_value(caso["totais"].clone()).unwrap();
+                assert_eq!(m.totais, totais, "{nome}: totais");
+                assert_eq!(
+                    conferir(&nota),
+                    lista(&caso["conferir"]),
+                    "{nome}: conferir"
+                );
+                if let Some(esperados) = caso.get("avisos") {
+                    let obtidos: Vec<String> = m
+                        .avisos
+                        .iter()
+                        .map(|a| {
+                            let item = a.item.map_or("-".to_string(), |i| i.to_string());
+                            format!("{}:{item}", a.tipo.codigo())
+                        })
+                        .collect();
+                    assert_eq!(obtidos, lista(esperados), "{nome}: avisos");
+                }
+                n += 1;
             }
-            n += 1;
         }
-    }
-    assert_eq!(n, 233);
+        assert_eq!(n, 233);
+    });
 }
 
 #[test]
@@ -103,22 +111,24 @@ fn as_regras_devolvem_a_lista_de_rejeicoes_esperada() {
 
 #[test]
 fn cada_erro_aponta_o_campo_e_a_rejeicao_esperados() {
-    let mut n = 0;
-    for (arq, c) in arquivos() {
-        for caso in secao(&c, "erros") {
-            let nome = format!("{arq}:{}", caso["nome"].as_str().unwrap());
-            let r = nota_de_json(&caso["entrada"]).and_then(|nota| montar(&nota));
-            let Err(e) = r else {
-                panic!("{nome}: a montagem devia recusar");
-            };
-            assert_eq!(e.campo, caso["campo"].as_str().unwrap(), "{nome}: {e}");
-            if let Some(regra) = caso["regra"].as_str() {
-                assert_eq!(e.regra, regra, "{nome}: {e}");
+    pela_lei(|| {
+        let mut n = 0;
+        for (arq, c) in arquivos() {
+            for caso in secao(&c, "erros") {
+                let nome = format!("{arq}:{}", caso["nome"].as_str().unwrap());
+                let r = nota_de_json(&caso["entrada"]).and_then(|nota| montar(&nota));
+                let Err(e) = r else {
+                    panic!("{nome}: a montagem devia recusar");
+                };
+                assert_eq!(e.campo, caso["campo"].as_str().unwrap(), "{nome}: {e}");
+                if let Some(regra) = caso["regra"].as_str() {
+                    assert_eq!(e.regra, regra, "{nome}: {e}");
+                }
+                n += 1;
             }
-            n += 1;
         }
-    }
-    assert_eq!(n, 380);
+        assert_eq!(n, 380);
+    });
 }
 
 /// C17-42 (NT 2026.007 v1.11): a NFC-e sem IE e' recusada "ate 2033" -- 31/12/2032 recusa (156); 03/01/2033 monta, e
@@ -148,32 +158,34 @@ fn nfce_sem_ie_so_a_partir_de_2033() {
 /// interna (chave x `ide`, totais x soma dos itens) nao acha divergencia.
 #[test]
 fn o_xml_montado_volta_pela_leitura() {
-    let mut n = 0;
-    for (arq, c) in arquivos() {
-        for caso in secao(&c, "casos") {
-            let nome = format!("{arq}:{}", caso["nome"].as_str().unwrap());
-            let nota = nota_de_json(&caso["entrada"]).unwrap();
-            let m = montar(&nota).unwrap();
-            let lida = ler(m.xml.as_bytes()).unwrap_or_else(|e| panic!("{nome}: {e}"));
-            assert_eq!(lida.chave, m.chave, "{nome}");
-            assert!(lida.chave_erro.is_none(), "{nome}: chave");
-            assert_eq!(lida.itens.len(), nota.itens.len(), "{nome}: itens");
-            assert_eq!(lida.emit.documento, nota.emit.documento, "{nome}: emit");
-            assert_eq!(
-                lida.total.v("vNF").to_string(),
-                m.totais["vNF"],
-                "{nome}: vNF"
-            );
-            assert_eq!(lida.ide.numero as i64, nota.numero, "{nome}: nNF");
-            assert_eq!(lida.versao, "4.00", "{nome}");
-            // a unica divergencia que a leitura acusa e' o aviso da nota de homologacao
-            let mut divergencias = conferir_lida(&lida);
-            divergencias.retain(|d| !d.starts_with("nota de homologacao"));
-            assert!(divergencias.is_empty(), "{nome}: {divergencias:?}");
-            n += 1;
+    pela_lei(|| {
+        let mut n = 0;
+        for (arq, c) in arquivos() {
+            for caso in secao(&c, "casos") {
+                let nome = format!("{arq}:{}", caso["nome"].as_str().unwrap());
+                let nota = nota_de_json(&caso["entrada"]).unwrap();
+                let m = montar(&nota).unwrap();
+                let lida = ler(m.xml.as_bytes()).unwrap_or_else(|e| panic!("{nome}: {e}"));
+                assert_eq!(lida.chave, m.chave, "{nome}");
+                assert!(lida.chave_erro.is_none(), "{nome}: chave");
+                assert_eq!(lida.itens.len(), nota.itens.len(), "{nome}: itens");
+                assert_eq!(lida.emit.documento, nota.emit.documento, "{nome}: emit");
+                assert_eq!(
+                    lida.total.v("vNF").to_string(),
+                    m.totais["vNF"],
+                    "{nome}: vNF"
+                );
+                assert_eq!(lida.ide.numero as i64, nota.numero, "{nome}: nNF");
+                assert_eq!(lida.versao, "4.00", "{nome}");
+                // a unica divergencia que a leitura acusa e' o aviso da nota de homologacao
+                let mut divergencias = conferir_lida(&lida);
+                divergencias.retain(|d| !d.starts_with("nota de homologacao"));
+                assert!(divergencias.is_empty(), "{nome}: {divergencias:?}");
+                n += 1;
+            }
         }
-    }
-    assert_eq!(n, 233);
+        assert_eq!(n, 233);
+    });
 }
 
 fn pedido_basico() -> Value {

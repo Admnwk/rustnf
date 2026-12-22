@@ -89,6 +89,7 @@ fn mudanca(ambiente: Ambiente, novas: Vec<Recusa>, resolvidas: Vec<Recusa>) -> M
         ambiente,
         regras: vec![v, v],
         virada_do_ano: false,
+        inicio_da_cobranca: false,
         novas,
         resolvidas,
         parcial: false,

@@ -68,6 +68,12 @@ fn regra(r: Result<Montada, ErroMontagem>) -> String {
 
 // ----------------------------------------------------------------------------------------------- DIFAL (694 e 695)
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 /// Controle: sem o grupo e sem excecao, a venda interestadual a nao contribuinte e' a rejeicao 694.
 #[test]
 fn difal_controle_sem_o_grupo_e_a_694() {
@@ -389,11 +395,13 @@ fn o_aviso_de_pis_cofins_cita_o_artigo_da_lei() {
 
 #[test]
 fn a_partir_de_2027_o_aviso_de_pis_cofins_nao_vale() {
-    let mut p = caso_de(
-        "nfe_montar_avisos.json",
-        "cumulativo_com_as_aliquotas_do_nao_cumulativo",
-    );
-    assert_eq!(montar_json(&p).unwrap().avisos.len(), 2);
-    p["emissao"] = json!("2027-01-05T10:00:00-03:00");
-    assert!(montar_json(&p).unwrap().avisos.is_empty());
+    pela_lei(|| {
+        let mut p = caso_de(
+            "nfe_montar_avisos.json",
+            "cumulativo_com_as_aliquotas_do_nao_cumulativo",
+        );
+        assert_eq!(montar_json(&p).unwrap().avisos.len(), 2);
+        p["emissao"] = json!("2027-01-05T10:00:00-03:00");
+        assert!(montar_json(&p).unwrap().avisos.is_empty());
+    });
 }

@@ -7,7 +7,7 @@
 
 use chrono::NaiveDate;
 use rustnf::nfe::cstat::Classe;
-use rustnf::nfe::montagem::{nota_de_json, previsao, Mudanca};
+use rustnf::nfe::montagem::{nota_de_json, previsao, previsao_do_pedido, Mudanca};
 use rustnf::nfe::orientacao::{especificos, orientar, Passo};
 use rustnf::nfe::vigencias::Ambiente::{Homologacao, Producao};
 use serde_json::{json, Value};
@@ -127,6 +127,87 @@ fn so_o_primeiro_de_janeiro_e_virada_do_ano() {
         "{dias:?}"
     );
 }
+
+/// O inicio da cobranca do IBS/CBS e' dia de mudanca mesmo fora de 1o de janeiro: a virada de 2027 e' em marco.
+#[test]
+fn o_inicio_da_cobranca_entra_na_previsao() {
+    let mut v = base();
+    v["emissao"] = json!("2026-12-28T10:00:00-03:00");
+    let n = nota_de_json(&v).unwrap();
+    let inicio = n.inicio_cobranca;
+    assert_eq!(inicio, dia("2027-03-01"));
+    let ms = previsao(&n, dia("2026-12-28"), 90);
+    let dias: Vec<NaiveDate> = ms
+        .iter()
+        .filter(|m| m.inicio_da_cobranca)
+        .map(|m| m.dia)
+        .collect();
+    assert!(
+        !dias.is_empty() && dias.iter().all(|d| *d == inicio),
+        "{dias:?}"
+    );
+    // o inicio e' o da nota, nao o do processo: lida por outro inicio, e' o dela que entra
+    let mut outra = n.clone();
+    outra.inicio_cobranca = dia("2027-06-01");
+    let ms = previsao(&outra, dia("2027-05-20"), 20);
+    assert!(ms.iter().any(|m| m.dia == dia("2027-06-01")
+        && m.inicio_da_cobranca
+        && !m.virada_do_ano
+        && m.regras.is_empty()));
+}
+
+/// Revisao cega 2543504: o IBS/CBS se calcula na leitura, e a nota ja' lida segue com as aliquotas do dia dela. O pedido
+/// relido em cada data acusa as aliquotas de teste informadas a mao, que deixam de ser as da lei em 1o/3/2027; sem elas,
+/// a leitura usa as da data e nada se acusa.
+#[test]
+fn o_pedido_e_relido_com_as_aliquotas_de_cada_data() {
+    let no_inicio = |ms: &[Mudanca]| -> Vec<String> {
+        ms.iter()
+            .filter(|m| m.inicio_da_cobranca && m.ambiente == Producao)
+            .flat_map(|m| m.novas.iter().map(|r| r.texto.clone()))
+            .collect()
+    };
+    let mut v = base();
+    v["emissao"] = json!("2027-02-20T10:00:00-03:00");
+    v["tp_amb"] = json!(1);
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-02-20");
+    let hoje = dia("2027-02-20");
+    let da_lei = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert!(
+        !da_lei.iter().any(|t| t.contains("UB18-10")),
+        "sem aliquota no pedido, valem as da data: {da_lei:?}"
+    );
+    v["itens"][0]["ibscbs"]["aliquotas"] = json!({"ibs_uf": "0.1", "ibs_mun": "0", "cbs": "0.9"});
+    let a_mao = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert!(a_mao.iter().any(|t| t.contains("UB18-10")), "{a_mao:?}");
+    // o mesmo dia escrito sem o zero, como a leitura aceita, tambem acompanha
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-2-20");
+    let sem_zero = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert_eq!(sem_zero, a_mao);
+    // o mes ou o ano da emissao acompanha; outro mes, nao
+    for data in ["2027-02", "2027"] {
+        v["itens"][0]["ibscbs"]["data"] = json!(data);
+        assert_eq!(
+            no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap()),
+            a_mao,
+            "{data}"
+        );
+    }
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-01");
+    let outro_mes = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert!(
+        !outro_mes.iter().any(|t| t.contains("UB18-10")),
+        "{outro_mes:?}"
+    );
+    // a nota ja' lida nao tem como saber: fica com o IBS/CBS do dia da leitura
+    let lida = no_inicio(&previsao(&nota_de_json(&v).unwrap(), hoje, 15));
+    assert!(!lida.iter().any(|t| t.contains("UB18-10")), "{lida:?}");
+    // a data do item que nao e' a da emissao (outro fato gerador) fica como veio
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-02-19");
+    let outra = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert!(!outra.iter().any(|t| t.contains("UB18-10")), "{outra:?}");
+}
+
 /// A NFC-e simples de `nfce_montar.json`.
 fn nfce() -> Value {
     let p =

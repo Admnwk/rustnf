@@ -24,6 +24,12 @@ fn item(dia: &str, tp_amb: i64, uf: &str, mun: &str, cbs: &str) -> Value {
     })
 }
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn complementar_credito_01_e_debito_04_dispensam_a_aliquota_da_lei_pela_v1_60() {
     for (campo, valor) in [
@@ -128,56 +134,58 @@ fn cbs_monofasica_ad_rem_so_na_homologacao_de_2026() {
 
 #[test]
 fn cbs_monofasica_ad_valorem_em_2027_pela_nota_de_antes_de_2027() {
-    // sem referencia: ad valorem recusado, ad rem exigido
-    assert_eq!(
-        calcular(&mono("2027-01-10", 1, Some(false)))
-            .unwrap_err()
-            .regra,
-        "UB100-10"
-    );
-    assert_eq!(
-        calcular(&mono("2027-01-10", 1, None)).unwrap_err().regra,
-        "UB95a-20"
-    );
-    assert!(calcular(&mono("2027-01-10", 1, Some(true))).is_ok());
-    // referencia no cabecalho (excecao 1): complementar, devolucao e credito 03
-    for (campo, valor) in [("fin_nfe", "2"), ("fin_nfe", "4"), ("tp_nf_credito", "03")] {
-        for (ano_ref, aceita) in [(2026, true), (2027, false)] {
+    pela_lei(|| {
+        // sem referencia: ad valorem recusado, ad rem exigido
+        assert_eq!(
+            calcular(&mono("2027-01-10", 1, Some(false)))
+                .unwrap_err()
+                .regra,
+            "UB100-10"
+        );
+        assert_eq!(
+            calcular(&mono("2027-01-10", 1, None)).unwrap_err().regra,
+            "UB95a-20"
+        );
+        assert!(calcular(&mono("2027-01-10", 1, Some(true))).is_ok());
+        // referencia no cabecalho (excecao 1): complementar, devolucao e credito 03
+        for (campo, valor) in [("fin_nfe", "2"), ("fin_nfe", "4"), ("tp_nf_credito", "03")] {
+            for (ano_ref, aceita) in [(2026, true), (2027, false)] {
+                let mut v = mono("2027-01-10", 1, Some(false));
+                v[campo] = json!(valor);
+                v["ano_ref_cabecalho"] = json!(ano_ref);
+                assert_eq!(calcular(&v).is_ok(), aceita, "{campo} {valor} {ano_ref}");
+                v["mono"].as_object_mut().unwrap().remove("cbs");
+                assert_eq!(
+                    calcular(&v).is_ok(),
+                    aceita,
+                    "{campo} {valor} {ano_ref} sem CBS"
+                );
+                v["mono"]["cbs"] = json!({"padrao": {"q": "10", "ad_rem": "1.5"}});
+                assert!(calcular(&v).is_ok(), "{campo} {valor} {ano_ref} ad rem");
+            }
+        }
+        // referencia no item (excecao 2): devolucao, credito 06 e debito 09; a complementar nao vale pelo item
+        for (campo, valor, aceita) in [
+            ("fin_nfe", "4", true),
+            ("tp_nf_credito", "06", true),
+            ("tp_nf_debito", "09", true),
+            ("fin_nfe", "2", false),
+            ("tp_nf_credito", "03", false),
+        ] {
             let mut v = mono("2027-01-10", 1, Some(false));
             v[campo] = json!(valor);
-            v["ano_ref_cabecalho"] = json!(ano_ref);
-            assert_eq!(calcular(&v).is_ok(), aceita, "{campo} {valor} {ano_ref}");
-            v["mono"].as_object_mut().unwrap().remove("cbs");
-            assert_eq!(
-                calcular(&v).is_ok(),
-                aceita,
-                "{campo} {valor} {ano_ref} sem CBS"
-            );
-            v["mono"]["cbs"] = json!({"padrao": {"q": "10", "ad_rem": "1.5"}});
-            assert!(calcular(&v).is_ok(), "{campo} {valor} {ano_ref} ad rem");
+            v["ano_ref_item"] = json!(2026);
+            assert_eq!(calcular(&v).is_ok(), aceita, "{campo} {valor}");
         }
-    }
-    // referencia no item (excecao 2): devolucao, credito 06 e debito 09; a complementar nao vale pelo item
-    for (campo, valor, aceita) in [
-        ("fin_nfe", "4", true),
-        ("tp_nf_credito", "06", true),
-        ("tp_nf_debito", "09", true),
-        ("fin_nfe", "2", false),
-        ("tp_nf_credito", "03", false),
-    ] {
+        // o credito 06 pelo cabecalho nao vale
         let mut v = mono("2027-01-10", 1, Some(false));
-        v[campo] = json!(valor);
-        v["ano_ref_item"] = json!(2026);
-        assert_eq!(calcular(&v).is_ok(), aceita, "{campo} {valor}");
-    }
-    // o credito 06 pelo cabecalho nao vale
-    let mut v = mono("2027-01-10", 1, Some(false));
-    v["tp_nf_credito"] = json!("06");
-    v["ano_ref_cabecalho"] = json!(2026);
-    assert_eq!(calcular(&v).unwrap_err().regra, "UB100-10");
-    // o IBS nao tem excecao: em 2029 o ad valorem do IBS segue recusado (UB90-10)
-    let mut v = mono("2029-01-10", 1, Some(true));
-    v["fin_nfe"] = json!("4");
-    v["ano_ref_cabecalho"] = json!(2026);
-    assert_eq!(calcular(&v).unwrap_err().regra, "UB90-10");
+        v["tp_nf_credito"] = json!("06");
+        v["ano_ref_cabecalho"] = json!(2026);
+        assert_eq!(calcular(&v).unwrap_err().regra, "UB100-10");
+        // o IBS nao tem excecao: em 2029 o ad valorem do IBS segue recusado (UB90-10)
+        let mut v = mono("2029-01-10", 1, Some(true));
+        v["fin_nfe"] = json!("4");
+        v["ano_ref_cabecalho"] = json!(2026);
+        assert_eq!(calcular(&v).unwrap_err().regra, "UB90-10");
+    });
 }

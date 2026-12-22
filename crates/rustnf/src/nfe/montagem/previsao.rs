@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Previsao de vigencia: o que muda para ESTA nota nos proximos dias, pelo calendario das Notas Tecnicas
-//! ([`vigencias`]) e pela virada do ano (aliquotas e regras da Reforma Tributaria que mudam por ano).
+//! ([`vigencias`]), pela virada do ano (aliquotas e regras da Reforma Tributaria que mudam por ano) e pelo inicio da
+//! cobranca do IBS/CBS ([`crate::reforma::calendario`]), o da nota.
 //!
 //! Para cada dia em que uma regra passa a valer no ambiente da nota (e em producao, quando a nota e' de homologacao), a
 //! nota e' conferida como se fosse emitida na vespera e no proprio dia, com o mesmo pedido; a diferenca entre as duas
@@ -14,14 +15,22 @@
 //! pagamento vem depois dela) e quando a NFC-e de varejo ja' tem recusa (as do resto nao sao conferidas). O dia em que
 //! a conferencia parou sai como [`Mudanca::parcial`] e nele nada e' dado como resolvido: a recusa da vespera pode so'
 //! ter ficado sem conferir. Numa nota que ja' e' recusada hoje, corrija a nota primeiro.
+//!
+//! O IBS/CBS do item se calcula na leitura do pedido. [`previsao_do_pedido`] rele o pedido em cada data, com as aliquotas
+//! dela; [`previsao`], que so' tem a [`Nota`] ja' lida, confere todas as datas com o IBS/CBS do dia em que ela foi lida.
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
 
-use super::formato::na_uf;
+use serde_json::{json, Value};
+
+use super::formato::{na_uf, Res};
+use super::json::nota_de_json;
 use super::modelo::Nota;
 use super::regras::conferir;
 use super::uf_nota;
 use super::vigencias::{self, Ambiente, Vigencia};
+use crate::reforma::calendario::com_inicio_fixo_em;
+use crate::reforma::data_iso;
 
 /// Uma recusa da conferencia, separada em codigo e texto.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,6 +74,8 @@ pub struct Mudanca {
     pub regras: Vec<&'static Vigencia>,
     /// O dia e' 1o de janeiro: aliquotas e regras da Reforma que mudam por ano.
     pub virada_do_ano: bool,
+    /// O dia e' o do inicio da cobranca do IBS/CBS da nota ([`Nota::inicio_cobranca`]).
+    pub inicio_da_cobranca: bool,
     /// Recusas que a nota passa a ter nesse dia (na vespera ela nao as tinha).
     pub novas: Vec<Recusa>,
     /// Recusas que a nota deixa de ter nesse dia. Vazia no dia em que a conferencia parou antes do fim.
@@ -133,6 +144,7 @@ fn mudanca(
         dia,
         ambiente,
         virada_do_ano: dia.month() == 1 && dia.day() == 1,
+        inicio_da_cobranca: false,
         novas: depois
             .iter()
             .filter(|r| !antes.contains(r))
@@ -153,9 +165,11 @@ fn emitida_em(n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Nota {
     c
 }
 
-/// Os dias de mudanca em `(hoje, ate]` no ambiente, com as linhas do calendario de cada um.
+/// Os dias de mudanca em `(hoje, ate]` no ambiente, com as linhas do calendario de cada um: os das Notas Tecnicas, os
+/// 1o de janeiro e o `inicio` da cobranca do IBS/CBS.
 fn dias_de_mudanca(
     ambiente: Ambiente,
+    inicio: NaiveDate,
     hoje: NaiveDate,
     ate: NaiveDate,
 ) -> Vec<(NaiveDate, Vec<&'static Vigencia>)> {
@@ -177,6 +191,7 @@ fn dias_de_mudanca(
             por(d, None);
         }
     }
+    por(inicio, None);
     dias.sort_by_key(|(d, _)| *d);
     dias
 }
@@ -184,9 +199,92 @@ fn dias_de_mudanca(
 /// O que muda para a nota de `hoje` (exclusive) ate `hoje + dias` (inclusive): uma [`Mudanca`] por dia de mudanca e
 /// por ambiente, na ordem das datas, inclusive as que nao afetam a nota (veja [`Mudanca::afeta`]). Nota de
 /// homologacao (`tpAmb` 2) e' conferida tambem em producao, onde ela vai ser emitida de verdade. UF do emitente
-/// invalida: lista vazia (a conferencia ja' acusa).
+/// invalida: lista vazia (a conferencia ja' acusa). O IBS/CBS dos itens fica o do dia em que a nota foi lida: com o
+/// pedido na mao, use [`previsao_do_pedido`].
 #[must_use]
 pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
+    prever(n, hoje, dias, |dia, uf, tp_amb| {
+        recusas(&emitida_em(n, dia, uf, tp_amb))
+    })
+}
+
+/// A [`previsao`] de um pedido: em cada data ele e' lido de novo, com a emissao e a data do item nesse dia, e o IBS/CBS
+/// sai com as aliquotas dessa data. O pedido que nao se le nesse dia (as aliquotas informadas deixaram de ser as da lei,
+/// por exemplo) entra como recusa. A `data` do item que nao e' a da emissao fica como veio.
+///
+/// # Errors
+///
+/// Os de [`nota_de_json`], na leitura do pedido como ele esta'.
+pub fn previsao_do_pedido(pedido: &Value, hoje: NaiveDate, dias: u32) -> Res<Vec<Mudanca>> {
+    let n = nota_de_json(pedido)?;
+    Ok(com_inicio_fixo_em(n.inicio_cobranca, || {
+        prever(&n, hoje, dias, |dia, uf, tp_amb| {
+            match nota_de_json(&pedido_em(pedido, &n, dia, uf, tp_amb)) {
+                Ok(lida) => recusas(&lida),
+                Err(e) => (
+                    vec![Recusa {
+                        cstat: e.regra,
+                        texto: e.mensagem,
+                    }],
+                    true,
+                ),
+            }
+        })
+    }))
+}
+
+/// A `data` do item e' o dia `iso` (`AAAA-MM-DD`), na precisao em que veio: a leitura aceita tambem so' o ano (`AAAA`) e
+/// so' o mes (`AAAA-MM`).
+fn mesma_data(data: &str, iso: &str) -> bool {
+    let Ok(lida) = data_iso(data) else {
+        return false; // a leitura do pedido recusa a data
+    };
+    let ate = match data.trim().matches('-').count() {
+        0 => 4,
+        1 => 7,
+        _ => 10,
+    };
+    lida.get(..ate) == iso.get(..ate)
+}
+
+/// O pedido com a emissao no `dia` e no ambiente dado; a `data` do IBS/CBS do item acompanha quando era a da emissao
+/// (ou o mes ou o ano dela); outra data, de outro fato gerador, fica como veio.
+fn pedido_em(pedido: &Value, n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Value {
+    let mut p = pedido.clone();
+    let antes = [
+        na_uf(&n.emissao, uf).date_naive().to_string(),
+        n.emissao.date_naive().to_string(),
+    ];
+    p["emissao"] = json!(emitida_em(n, dia, uf, tp_amb).emissao.to_rfc3339());
+    p["tp_amb"] = json!(tp_amb);
+    let itens = p.get_mut("itens").and_then(Value::as_array_mut);
+    for ib in itens
+        .into_iter()
+        .flatten()
+        .filter_map(|it| it.get_mut("ibscbs")?.as_object_mut())
+    {
+        let acompanha = ib
+            .get("data")
+            .and_then(Value::as_str)
+            .is_some_and(|d| antes.iter().any(|a| mesma_data(d, a)));
+        if acompanha {
+            ib.insert("data".into(), json!(dia.to_string()));
+        }
+        // o item so' repete o ambiente da nota
+        if ib.contains_key("tp_amb") {
+            ib.insert("tp_amb".into(), json!(tp_amb));
+        }
+    }
+    p
+}
+
+/// As mudancas da nota, com as recusas de cada dia (dia, UF, `tpAmb`) dadas por `do_dia`.
+fn prever(
+    n: &Nota,
+    hoje: NaiveDate,
+    dias: u32,
+    do_dia: impl Fn(NaiveDate, &str, i64) -> (Vec<Recusa>, bool),
+) -> Vec<Mudanca> {
     let Ok(uf) = uf_nota(n) else {
         return Vec::new();
     };
@@ -197,17 +295,19 @@ pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
     }
     let mut out = Vec::new();
     for (tp_amb, ambiente) in ambientes {
-        for (dia, regras) in dias_de_mudanca(ambiente, hoje, ate) {
+        for (dia, regras) in dias_de_mudanca(ambiente, n.inicio_cobranca, hoje, ate) {
             let Some(vespera) = dia.pred_opt() else {
                 continue;
             };
-            out.push(mudanca(
+            let mut m = mudanca(
                 dia,
                 ambiente,
                 regras,
-                recusas(&emitida_em(n, vespera, &uf, tp_amb)),
-                recusas(&emitida_em(n, dia, &uf, tp_amb)),
-            ));
+                do_dia(vespera, &uf, tp_amb),
+                do_dia(dia, &uf, tp_amb),
+            );
+            m.inicio_da_cobranca = dia == n.inicio_cobranca;
+            out.push(m);
         }
     }
     out.sort_by_key(|m| (m.dia, m.ambiente != Ambiente::Producao));
@@ -301,7 +401,7 @@ mod testes {
         // 09/12 (a NT 2025.002 v1.61, de producao imediata) e' o proprio hoje: nao entra
         let hoje = dia(2026, 12, 9);
         let ate = dia(2027, 1, 31);
-        let d = dias_de_mudanca(Ambiente::Producao, hoje, ate);
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), hoje, ate);
         let datas: Vec<String> = d.iter().map(|(x, _)| x.to_string()).collect();
         assert_eq!(datas, ["2026-12-14", "2027-01-01", "2027-01-18"], "{d:?}");
         // 14/12 junta as tres linhas do calendario que comecam no dia
@@ -315,9 +415,9 @@ mod testes {
         let chaves: Vec<&str> = d[2].1.iter().map(|v| v.chave).collect();
         assert_eq!(chaves, ["nt2026_011.lote1"]);
         // hoje nao entra; o ultimo dia entra
-        let d = dias_de_mudanca(Ambiente::Producao, dia(2026, 12, 14), ate);
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), dia(2026, 12, 14), ate);
         assert_eq!(d.len(), 2);
-        let d = dias_de_mudanca(Ambiente::Producao, hoje, dia(2026, 12, 14));
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), hoje, dia(2026, 12, 14));
         assert_eq!(d.len(), 1);
     }
 }

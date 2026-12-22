@@ -49,6 +49,12 @@ fn com(mut v: Value, campo: &str, x: Value) -> Value {
     v
 }
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn a_entrada_do_usado_leva_o_credito_sem_o_gibscbs() {
     let it = item(&usado("2027-05-03", Some(true))).unwrap();
@@ -330,23 +336,25 @@ fn a_conferencia_acusa_pela_data_da_nota() {
 /// UB126-10 (1056) e UB130-10 (1060) sao pelo ano de EMISSAO: o item com a `data` do ano seguinte nao escapa.
 #[test]
 fn a_condicao_suspensiva_vale_pelo_ano_do_dhemi() {
-    assert!(montar(&nota("2027-01-01T00:00:00-04:00", 1, Some(true))).is_ok());
-    // 2027 em UTC, ainda 2026 em Manaus, com o item datado de 2027
-    let mut j = nota_json("2026-12-20T10:00:00-04:00", 1, Some(true));
-    j["emissao"] = json!("2027-01-01T03:59:00+00:00");
-    j["itens"][0]["ibscbs"]["data"] = json!("2027-01-05");
-    j["itens"][0]["ibscbs"]["cred_pres"]["cbs"]["cond_sus"] = json!(true);
-    let n = nota_de_json(&j).unwrap();
-    assert!(tem(&n, "1060") && !tem(&n, "1056"));
-    assert_eq!(recusa(montar(&n)).1, "1060");
+    pela_lei(|| {
+        assert!(montar(&nota("2027-01-01T00:00:00-04:00", 1, Some(true))).is_ok());
+        // 2027 em UTC, ainda 2026 em Manaus, com o item datado de 2027
+        let mut j = nota_json("2026-12-20T10:00:00-04:00", 1, Some(true));
+        j["emissao"] = json!("2027-01-01T03:59:00+00:00");
+        j["itens"][0]["ibscbs"]["data"] = json!("2027-01-05");
+        j["itens"][0]["ibscbs"]["cred_pres"]["cbs"]["cond_sus"] = json!(true);
+        let n = nota_de_json(&j).unwrap();
+        assert!(tem(&n, "1060") && !tem(&n, "1056"));
+        assert_eq!(recusa(montar(&n)).1, "1060");
 
-    let mut j = nota_json("2033-01-01T00:00:00-04:00", 1, Some(true));
-    j["itens"][0]["ibscbs"]["cred_pres"]["ibs"]["cond_sus"] = json!(true);
-    let mut n = nota_de_json(&j).unwrap();
-    assert!(montar(&n).is_ok() && !tem(&n, "1056"));
-    n.emissao = "2032-12-31T23:59:00-04:00".parse().unwrap();
-    assert!(tem(&n, "1056") && !tem(&n, "1060"));
-    assert_eq!(recusa(montar(&n)).1, "1056");
+        let mut j = nota_json("2033-01-01T00:00:00-04:00", 1, Some(true));
+        j["itens"][0]["ibscbs"]["cred_pres"]["ibs"]["cond_sus"] = json!(true);
+        let mut n = nota_de_json(&j).unwrap();
+        assert!(montar(&n).is_ok() && !tem(&n, "1056"));
+        n.emissao = "2032-12-31T23:59:00-04:00".parse().unwrap();
+        assert!(tem(&n, "1056") && !tem(&n, "1060"));
+        assert_eq!(recusa(montar(&n)).1, "1056");
+    });
 }
 
 /// Entre o PL_010i e a 3a onda a nota passa sem a declaracao, e quem monta recebe o aviso.

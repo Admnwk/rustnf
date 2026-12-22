@@ -10,11 +10,12 @@
 //! de 1o/1/2027 ate a vespera do inicio da cobranca: se o inicio for depois de 1o/1/2027, esses dias continuam no
 //! periodo de testes e o ano de regime e' 2026 ([`ano_da_reforma`]).
 //!
-//! O inicio e' o [`INICIO_COBRANCA_PADRAO`] (hoje o da lei, [`INICIO_COBRANCA_LEI`], 1o/1/2027) ate quem usa o crate
-//! trocar por [`definir_inicio_cobranca`], uma vez, no comeco do processo. [`INICIO_COBRANCA_PROPOSTO`] e' o 1o/3/2027
-//! da proposta de acordo da Uniao, dos Estados e do Comite Gestor do IBS nas ADIs 8.053 e 8.071 (nota conjunta de
-//! 19/12/2026), que so' vale se o STF homologar. As regras de validacao da SEFAZ (NT 2025.002) tambem citam o ano:
-//! troque o inicio quando a mudanca valer E a SEFAZ orientar a emissao desses meses.
+//! O inicio e' o [`INICIO_COBRANCA_PADRAO`] (hoje o 1o/3/2027 do acordo nas ADIs 8.053 e 8.071,
+//! [`INICIO_COBRANCA_PROPOSTO`]) ate quem usa o crate trocar por [`definir_inicio_cobranca`], uma vez, no comeco do
+//! processo. O relator homologou o acordo em 21/12/2026, com eficacia imediata: ate 28/2/2027 segue o regime vigente em
+//! 31/12/2026. A decisao ainda depende de referendo do Plenario do STF; se ela cair, o inicio volta a ser o da LC
+//! 214/2025 ([`INICIO_COBRANCA_LEI`], 1o/1/2027). As regras de validacao da SEFAZ (NT 2025.002) tambem citam o ano:
+//! confira a orientacao dela para a emissao de janeiro e fevereiro.
 
 use std::cell::Cell;
 use std::sync::RwLock;
@@ -33,12 +34,13 @@ const fn dia(ano: i32, mes: u32, d: u32) -> NaiveDate {
 /// Inicio da cobranca pela LC 214/2025 (fim do periodo de testes de 2026).
 pub const INICIO_COBRANCA_LEI: NaiveDate = dia(2027, 1, 1);
 
-/// Inicio proposto no acordo das ADIs 8.053 e 8.071 (19/12/2026): vale so' com a homologacao do STF.
+/// Inicio do acordo nas ADIs 8.053 e 8.071: proposto em 19/12/2026 e homologado pelo relator em 21/12/2026, com eficacia
+/// imediata (falta o referendo do Plenario do STF).
 pub const INICIO_COBRANCA_PROPOSTO: NaiveDate = dia(2027, 3, 1);
 
-/// O inicio que vale sem [`definir_inicio_cobranca`]: o da lei. Se o inicio mudar de vez (lei ou decisao do STF
-/// homologada e a SEFAZ orientando a emissao), uma versao nova troca so' esta linha.
-pub const INICIO_COBRANCA_PADRAO: NaiveDate = INICIO_COBRANCA_LEI;
+/// O inicio que vale sem [`definir_inicio_cobranca`]: o do acordo homologado em 21/12/2026. Se o Plenario do STF nao o
+/// confirmar, uma versao nova volta esta linha para [`INICIO_COBRANCA_LEI`].
+pub const INICIO_COBRANCA_PADRAO: NaiveDate = INICIO_COBRANCA_PROPOSTO;
 
 /// Ano do periodo de testes.
 const ANO_TESTES: i32 = 2026;
@@ -117,7 +119,7 @@ pub fn conferir_inicio(inicio: NaiveDate) -> Resultado<()> {
     if inicio.year() != 2027 || inicio.day() != 1 {
         return Err(ErroReforma::novo(
             format!(
-                "inicio da cobranca {inicio}: use o dia 1o de um mes de 2027 (o da lei e' {INICIO_COBRANCA_LEI})"
+                "inicio da cobranca {inicio}: use o dia 1o de um mes de 2027 (o padrao e' {INICIO_COBRANCA_PADRAO})"
             ),
             "inicio_cobranca",
         ));

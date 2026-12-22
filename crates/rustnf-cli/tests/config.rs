@@ -1049,39 +1049,25 @@ fn aliquota_da_cbs(s: &Saida) -> String {
         .to_string()
 }
 
-/// O `[reforma] inicio_cobranca` do arquivo (e a variavel por cima) troca o inicio da cobranca do processo: com o
-/// inicio em marco, fevereiro de 2027 segue na CBS de teste de 2026.
+/// O `[reforma] inicio_cobranca` do arquivo (e a variavel por cima) troca o inicio da cobranca do processo: sem nada
+/// vale 1o/3/2027 e fevereiro segue na CBS de teste de 2026; com o da LC 214/2025, fevereiro ja' e' cobranca.
 #[test]
 fn o_inicio_da_cobranca_da_configuracao_vale_no_calculo() {
-    let marco = "[reforma]\ninicio_cobranca = \"2027-03-01\"\n";
+    let lei = "[reforma]\ninicio_cobranca = \"2027-01-01\"\n";
+    let cbs = |toml, env: &[(&str, &str)]| aliquota_da_cbs(&cbs_de_fevereiro_de_2027(toml, env));
+    assert_eq!(cbs(None, &[]), "0.90");
+    assert_eq!(cbs(Some(lei), &[]), "10.40");
     assert_eq!(
-        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(None, &[])),
+        cbs(None, &[("RUSTNF_INICIO_COBRANCA", "2027-01-01")]),
         "10.40"
-    );
-    assert_eq!(
-        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(Some(marco), &[])),
-        "0.90"
-    );
-    assert_eq!(
-        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(
-            None,
-            &[("RUSTNF_INICIO_COBRANCA", "2027-03-01")]
-        )),
-        "0.90"
     );
     // a variavel vence o arquivo
     assert_eq!(
-        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(
-            Some(marco),
-            &[("RUSTNF_INICIO_COBRANCA", "2027-02-01")]
-        )),
-        "10.40"
+        cbs(Some(lei), &[("RUSTNF_INICIO_COBRANCA", "2027-03-01")]),
+        "0.90"
     );
-    // o processo de fora nao herda nada: sem arquivo e sem variavel, o da lei
-    assert_eq!(
-        aliquota_da_cbs(&cbs_de_fevereiro_de_2027(None, &[])),
-        "10.40"
-    );
+    // o processo de fora nao herda nada: sem arquivo e sem variavel, o padrao
+    assert_eq!(cbs(None, &[]), "0.90");
 }
 
 #[test]

@@ -126,7 +126,8 @@ fn recusa(r: &Recusa) -> String {
 
 /// As datas dos proximos dias em que a nota passa a ser recusada, uma frase por recusa nova, na ordem das datas. So'
 /// as datas que afetam a nota; a recusa que deixa de existir nao aparece (a conferencia so' pede a previsao da nota
-/// que ja' passa hoje).
+/// que ja' passa hoje). A conferencia que parou sem recusa nova ([`Mudanca::parcial`]) tambem nao aparece: a tela poe a
+/// lista sob "uma regra vai recusa-la", e na nota a prazo basta o vencimento cair antes da data da mudanca para parar.
 #[must_use]
 pub fn avisos_da_previsao(mudancas: &[Mudanca]) -> Vec<String> {
     let mut v = Vec::new();
@@ -139,6 +140,9 @@ pub fn avisos_da_previsao(mudancas: &[Mudanca]) -> Vec<String> {
         }
         if m.virada_do_ano {
             origem.push("virada do ano".into());
+        }
+        if m.inicio_da_cobranca {
+            origem.push("início da cobrança do IBS e da CBS".into());
         }
         let ambiente = match m.ambiente {
             Ambiente::Producao => "em produção",

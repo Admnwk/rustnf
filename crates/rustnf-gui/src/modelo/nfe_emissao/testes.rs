@@ -50,6 +50,7 @@ fn a_previsao_so_entra_na_conferencia_limpa_e_falhar_nao_a_derruba() {
         ambiente: Ambiente::Producao,
         regras: Vec::new(),
         virada_do_ano: false,
+        inicio_da_cobranca: false,
         novas: vec![Recusa {
             cstat: "1289".into(),
             texto: "nota de debito bloqueada".into(),

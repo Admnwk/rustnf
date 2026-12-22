@@ -9,6 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use rustnf::nfe::sefaz::Transporte;
+use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::agente::Acao;
 use rustnf_app::cadastros::referencias;
 use rustnf_app::cofre::Cofre;
@@ -339,11 +340,13 @@ fn conferir(a: &ArgConferirNfe, config: Option<&Path>) -> Result<(), Erro> {
 fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
     let afetam: Vec<_> = mudancas.iter().filter(|m| m.afeta()).collect();
     if afetam.is_empty() {
-        return format!(
+        let mut s = format!(
             "previsao: nada muda para esta nota nos proximos {dias} dias ({} conferida{})\n",
             quantas(mudancas.len(), "data de mudanca", "datas de mudanca"),
             if mudancas.len() == 1 { "" } else { "s" }
         );
+        s.push_str(&parciais_sem_mudanca(mudancas));
+        return s;
     }
     let mut s = format!("previsao para os proximos {dias} dias:\n");
     for m in afetam {
@@ -356,6 +359,9 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
         }
         if m.virada_do_ano {
             origem.push("virada do ano".into());
+        }
+        if m.inicio_da_cobranca {
+            origem.push("inicio da cobranca do IBS/CBS".into());
         }
         s.push_str(&format!(
             "{} em {}: {}\n",
@@ -376,7 +382,28 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
             s.push_str("  conferencia parcial: uma recusa parou a conferencia antes do fim; as regras seguintes nao foram vistas\n");
         }
     }
+    s.push_str(&parciais_sem_mudanca(mudancas));
     s
+}
+
+/// Os ambientes em que uma recusa que ja' vinha da vespera (a de hoje ou a de uma data anterior da janela) parou a
+/// conferencia: ela nao e' mudanca, mas esconde o que viria depois dela.
+fn parciais_sem_mudanca(mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
+    [Ambiente::Producao, Ambiente::Homologacao]
+        .into_iter()
+        .filter(|a| {
+            mudancas
+                .iter()
+                .any(|m| m.parcial && !m.afeta() && m.ambiente == *a)
+        })
+        .map(|a| {
+            format!(
+                "conferencia parcial em {}: numa das datas, uma recusa que ja' vinha da vespera parou a conferencia antes \
+                 do fim; as regras seguintes nao foram vistas\n",
+                nfe::nome_do_ambiente(a)
+            )
+        })
+        .collect()
 }
 
 fn recusa_em_texto(r: &rustnf::nfe::montagem::Recusa) -> String {
@@ -791,6 +818,7 @@ mod testes {
             ambiente: Ambiente::Producao,
             regras: Vec::new(),
             virada_do_ano: false,
+            inicio_da_cobranca: false,
             novas: vec![Recusa {
                 cstat: "1289".into(),
                 texto: "x".into(),
@@ -800,5 +828,27 @@ mod testes {
         };
         assert!(super::texto_da_previsao(30, &[m(true)]).contains("conferencia parcial"));
         assert!(!super::texto_da_previsao(30, &[m(false)]).contains("conferencia parcial"));
+        // a recusa que ja' existia na vespera: nada muda, mas o texto diz que a conferencia parou, e em que ambiente
+        let igual = |parcial| Mudanca {
+            novas: Vec::new(),
+            ..m(parcial)
+        };
+        let t = super::texto_da_previsao(30, &[igual(true)]);
+        assert!(
+            t.contains("nada muda") && t.contains("conferencia parcial em producao"),
+            "{t}"
+        );
+        assert!(!t.contains("em homologacao"), "{t}");
+        assert!(!super::texto_da_previsao(30, &[igual(false)]).contains("conferencia parcial"));
+        // com mudanca em homologacao, a producao que parou tambem e' dita
+        let homologacao = Mudanca {
+            ambiente: Ambiente::Homologacao,
+            ..m(false)
+        };
+        let t = super::texto_da_previsao(30, &[homologacao, igual(true)]);
+        assert!(
+            t.contains("passa a ser recusada") && t.contains("conferencia parcial em producao"),
+            "{t}"
+        );
     }
 }

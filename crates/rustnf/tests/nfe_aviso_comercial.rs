@@ -44,6 +44,12 @@ fn fisco(xml: &str) -> Option<&str> {
     Some(&xml[i..i + f])
 }
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn o_aviso_vem_depois_do_texto_do_emitente_quando_o_vnftot_difere_do_vnf() {
     let m = montar_v(&de_2030());
@@ -109,37 +115,39 @@ fn item_fora_do_total_tira_o_aviso() {
 /// NFC-e de 2027, regime normal, com IBS/CBS: vNFTot diferente do vNF, mas a NT 2026.010 e' a do DANFE da NF-e.
 #[test]
 fn a_nfce_nao_leva_o_aviso() {
-    let p =
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/casos/nfce_montar.json");
-    let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
-    let mut v = c["base"].clone();
-    v["emissao"] = json!("2027-01-04T09:00:00-03:00");
-    v["emit"]["crt"] = json!(3);
-    v["inf_ad_fisco"] = json!("Fisco: ok");
-    let it = v["itens"][0].as_object_mut().unwrap();
-    it.remove("pis");
-    it.remove("cofins");
-    it.insert("icms".into(), json!({"codigo": "40"}));
-    it.insert(
-        "ibscbs".into(),
-        json!({"cst": "000", "cclass_trib": "000001", "vbc": "31.80", "data": "2027-01-04",
+    pela_lei(|| {
+        let p = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/casos/nfce_montar.json");
+        let c: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        let mut v = c["base"].clone();
+        v["emissao"] = json!("2027-01-04T09:00:00-03:00");
+        v["emit"]["crt"] = json!(3);
+        v["inf_ad_fisco"] = json!("Fisco: ok");
+        let it = v["itens"][0].as_object_mut().unwrap();
+        it.remove("pis");
+        it.remove("cofins");
+        it.insert("icms".into(), json!({"codigo": "40"}));
+        it.insert(
+            "ibscbs".into(),
+            json!({"cst": "000", "cclass_trib": "000001", "vbc": "31.80", "data": "2027-01-04",
                "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0.05", "cbs": "10.4"}}),
-    );
-    v["pagamentos"] = json!([{"t_pag": "01", "valor": "40.00"}]);
-    v["troco"] = json!("4.66");
-    let m = montar(&nota_de_json(&v).unwrap()).unwrap_or_else(|e| panic!("{e}"));
-    assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
-    assert_eq!(fisco(&m.xml), Some("Fisco: ok"));
-    // a mesma nota como NF-e leva
-    v["modelo"] = json!(55);
-    v["dest"] = json!({"documento": "52998224725", "nome": "CLIENTE TESTE", "ind_ie_dest": 9,
+        );
+        v["pagamentos"] = json!([{"t_pag": "01", "valor": "40.00"}]);
+        v["troco"] = json!("4.66");
+        let m = montar(&nota_de_json(&v).unwrap()).unwrap_or_else(|e| panic!("{e}"));
+        assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
+        assert_eq!(fisco(&m.xml), Some("Fisco: ok"));
+        // a mesma nota como NF-e leva
+        v["modelo"] = json!(55);
+        v["dest"] = json!({"documento": "52998224725", "nome": "CLIENTE TESTE", "ind_ie_dest": 9,
         "endereco": {"logradouro": "Rua A", "numero": "1", "bairro": "Centro",
                      "cod_municipio": "3550308", "municipio": "Sao Paulo", "uf": "SP"}});
-    let m = montar(&nota_de_json(&v).unwrap()).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(
-        fisco(&m.xml),
-        Some(format!("Fisco: ok; {AVISO_VALOR_COMERCIAL}").as_str())
-    );
+        let m = montar(&nota_de_json(&v).unwrap()).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            fisco(&m.xml),
+            Some(format!("Fisco: ok; {AVISO_VALOR_COMERCIAL}").as_str())
+        );
+    });
 }
 
 #[test]

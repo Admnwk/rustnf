@@ -260,7 +260,7 @@ impl Default for Aliquota {
 pub struct Reforma {
     /// Inicio da cobranca do IBS/CBS (`AAAA-MM-DD`, dia 1o de um mes de 2027): os meses de 2027 antes dele seguem as
     /// regras do periodo de testes de 2026. Vazio = o da biblioteca
-    /// ([`rustnf::reforma::calendario::INICIO_COBRANCA_PADRAO`], hoje o da LC 214/2025, 1o/1/2027).
+    /// ([`rustnf::reforma::calendario::INICIO_COBRANCA_PADRAO`], hoje o do acordo nas ADIs 8.053 e 8.071, 1o/3/2027).
     pub inicio_cobranca: String,
 }
 
