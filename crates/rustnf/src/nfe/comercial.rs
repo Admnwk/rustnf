@@ -166,14 +166,17 @@ pub(crate) fn derivar(nfe: &Nfe) -> Option<Comercial> {
         c.outros = c.outros.mais(outros);
         c.itens.push(ic);
     }
-    fechar(c, alvo)
+    // meio centavo por valor arredondado: o total e as quatro parcelas de cada item
+    let limite = std::iter::repeat_n(Decimal::ler("0.025")?, nfe.itens.len()).sum();
+    fechar(c, alvo, limite)
 }
 
 /// Os centavos que o arredondamento de cada parcela deixou entre o que se imprime e o que a nota cobra pelos itens
 /// vao para a maior das parcelas nao zeradas da nota (frete, seguro, outras despesas ou desconto): no DANFE elas so'
 /// aparecem como total, entao isso so' reparte o arredondamento. Sem parcela que os receba (o valor do item nao fecha
-/// com o unitario impresso e a nota nao tem acrescimo nem desconto), valores do XML.
-fn fechar(mut c: Comercial, alvo: Decimal) -> Option<Comercial> {
+/// com o unitario impresso e a nota nao tem acrescimo nem desconto) ou com sobra maior que o `limite` do arredondamento
+/// (quantidade grande vezes um unitario que pede mais de 4 casas), valores do XML.
+fn fechar(mut c: Comercial, alvo: Decimal, limite: Decimal) -> Option<Comercial> {
     let impresso = c
         .produtos
         .mais(c.frete)
@@ -183,6 +186,14 @@ fn fechar(mut c: Comercial, alvo: Decimal) -> Option<Comercial> {
     let sobra = alvo.menos(impresso);
     if sobra == Decimal::ZERO {
         return Some(c);
+    }
+    let tamanho = if sobra.negativo() {
+        Decimal::ZERO.menos(sobra)
+    } else {
+        sobra
+    };
+    if limite.menos(tamanho).negativo() {
+        return None;
     }
     let maior = [c.frete, c.seguro, c.outros, c.desconto]
         .into_iter()

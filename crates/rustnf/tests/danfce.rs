@@ -249,6 +249,22 @@ fn sem_preco_anunciado_o_cupom_deriva_o_preco_com_os_tributos() {
     let (itens, totais) = resumo(&x);
     assert_eq!(itens, "15,90 31,80; 4,99 29,94; 12,50 12,50");
     assert_eq!(totais, "74,24 4,00 3,00 75,98");
+    // 100.000 x 0,0123456789: o unitario em 4 casas (0,0123) da' 1.230,00, longe dos 1.234,86 do item com os tributos. Os
+    // 4,86 nao sao arredondamento de frete nem de desconto: os valores do XML
+    let muitos = fecha
+        .replacen("<qCom>2.0000</qCom>", "<qCom>100000.0000</qCom>", 1)
+        .replacen(
+            "<vUnCom>15.9000000000</vUnCom>",
+            "<vUnCom>0.0123456789</vUnCom>",
+            1,
+        )
+        .replacen("<vProd>31.80</vProd>", "<vProd>1234.57</vProd>", 1);
+    let (itens, totais) = resumo(&muitos);
+    assert!(
+        itens.ends_with("1.234,57; 4,99 29,94; 12,50 12,50"),
+        "{itens}"
+    );
+    assert!(totais.contains(" 4,00 3,00 "), "{totais}");
     // o preco anunciado informado vale mais que o derivado
     let p = Opcoes {
         precos_anunciados: Some(PrecosAnunciados {
