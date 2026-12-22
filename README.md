@@ -35,6 +35,10 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.48, da 0.47 e da 0.46
 
+* **0.48.5: certificado vencido não assina cancelamento, e campo em branco do IBS/CBS não vale zero.** Com o A1 vencido,
+  o cancelamento, a carta de correção, a inutilização e os outros eventos são recusados na hora, com o motivo. Em
+  `itens[].ibscbs` da NF-e, o texto vazio valia zero em alguns campos: agora vale como não informado ou é recusado com o
+  nome do campo. **Pedido em JSON que passava assim pode mudar de valor ou dar erro.** Detalhes no CHANGELOG.
 * **0.48.4: no app Android, uma nota por vez, e o formulário não se perde.** Não se sai mais da tela Emitir com o pedido
   no ar: voltar e emitir de novo podia gerar outra nota. Se o Android encerra o app em segundo plano, a tela e o que foi
   digitado voltam. Detalhes no CHANGELOG.
