@@ -9,7 +9,7 @@
 //! NT 2025.002 v1.61, UB120-20 a UB130-10; 3a onda da v1.60: homologacao 29/03/2027, producao 26/04/2027. Contas a mao,
 //! base 100,00: IBS 0,1% = 0,10; CBS 10,4% = 10,40.
 
-use rustnf::nfe::montagem::{conferir, montar, nota_de_json, ErroMontagem, Nota};
+use rustnf::nfe::montagem::{conferir, montar, nota_de_json, ErroMontagem, Nota, TipoAviso};
 use rustnf::reforma::calculo::{ibscbs_do_item, EntradaItem, ItemIbsCbs};
 use rustnf::reforma::credpres::X_DEC_PAG;
 use rustnf::reforma::Resultado;
@@ -291,6 +291,7 @@ fn a_conferencia_acusa_pela_data_da_nota() {
     assert!(!tem(&n, "1325"));
     n.emissao = "2027-04-26T00:00:00-04:00".parse().unwrap();
     assert!(tem(&n, "1325"));
+    assert_eq!(recusa(montar(&n)).1, "1325");
 
     // UB122-40: o 04 pede o indBemMovelUsado 1 (aqui a excecao da Suframa nao o cobraria)
     let mut n = nota("2027-05-03T10:00:00-04:00", 1, Some(true));
@@ -304,6 +305,63 @@ fn a_conferencia_acusa_pela_data_da_nota() {
     let mut n = nota("2027-05-03T10:00:00-04:00", 1, Some(true));
     n.itens[0].ibscbs.as_mut().unwrap().cclass_trib = "410016".into();
     assert!(tem(&n, "1322"));
+}
+
+/// UB126-10 (1056) e UB130-10 (1060) sao pelo ano de EMISSAO: o item com a `data` do ano seguinte nao escapa.
+#[test]
+fn a_condicao_suspensiva_vale_pelo_ano_do_dhemi() {
+    assert!(montar(&nota("2027-01-01T00:00:00-04:00", 1, Some(true))).is_ok());
+    // 2027 em UTC, ainda 2026 em Manaus, com o item datado de 2027
+    let mut j = nota_json("2026-12-20T10:00:00-04:00", 1, Some(true));
+    j["emissao"] = json!("2027-01-01T03:59:00+00:00");
+    j["itens"][0]["ibscbs"]["data"] = json!("2027-01-05");
+    j["itens"][0]["ibscbs"]["cred_pres"]["cbs"]["cond_sus"] = json!(true);
+    let n = nota_de_json(&j).unwrap();
+    assert!(tem(&n, "1060") && !tem(&n, "1056"));
+    assert_eq!(recusa(montar(&n)).1, "1060");
+
+    let mut j = nota_json("2033-01-01T00:00:00-04:00", 1, Some(true));
+    j["itens"][0]["ibscbs"]["cred_pres"]["ibs"]["cond_sus"] = json!(true);
+    let mut n = nota_de_json(&j).unwrap();
+    assert!(montar(&n).is_ok() && !tem(&n, "1056"));
+    n.emissao = "2032-12-31T23:59:00-04:00".parse().unwrap();
+    assert!(tem(&n, "1056") && !tem(&n, "1060"));
+    assert_eq!(recusa(montar(&n)).1, "1056");
+}
+
+/// Entre o PL_010i e a 3a onda a nota passa sem a declaracao, e quem monta recebe o aviso.
+#[test]
+fn quem_monta_sem_a_declaracao_e_avisado_antes_da_3a_onda() {
+    let avisos = |emissao: &str, amb: i64, declara: Option<bool>| {
+        let m = montar(&nota(emissao, amb, declara)).unwrap();
+        m.avisos
+            .into_iter()
+            .filter(|a| a.tipo == TipoAviso::CreditoSemDeclaracao)
+            .collect::<Vec<_>>()
+    };
+    for (emissao, amb) in [
+        ("2026-12-14T00:00:00-04:00", 1),
+        ("2027-04-25T23:59:00-04:00", 1),
+        ("2026-12-07T00:00:00-04:00", 2),
+        ("2027-03-28T23:59:00-04:00", 2),
+    ] {
+        let a = avisos(emissao, amb, None);
+        assert_eq!(a.len(), 1, "{emissao}");
+        assert_eq!(a[0].item, Some(1));
+        assert!(
+            a[0].mensagem.starts_with("item 1: cCredPres 04") && a[0].mensagem.contains("1325"),
+            "{}",
+            a[0].mensagem
+        );
+        assert!(avisos(emissao, amb, Some(true)).is_empty(), "{emissao}");
+    }
+    assert!(avisos("2026-12-13T23:59:00-04:00", 1, None).is_empty());
+    assert!(avisos("2026-12-06T23:59:00-04:00", 2, None).is_empty());
+    let mut n = nota("2027-04-25T10:00:00-04:00", 1, None);
+    n.emissao = "2027-04-26T00:00:00-04:00".parse().unwrap();
+    assert!(rustnf::nfe::montagem::avisos(&n)
+        .iter()
+        .all(|a| a.tipo != TipoAviso::CreditoSemDeclaracao));
 }
 
 /// UB125-10 (1107) e UB129-10 (1124): o `vCredPres` do 04 vai ate' o `vProd` do item (100,00).

@@ -48,6 +48,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     out.extend(gtin(n));
     out.extend(icms_item(n));
     out.extend(cred_pres(n));
+    out.extend(super::nfce::como_lista(&cred_pres_pela_emissao(n)));
     out.extend(super::nfce::como_lista(&super::cfop_devolucao::regras(n)));
     let varejo = super::nfce::regras(n);
     if !varejo.is_empty() {
@@ -598,7 +599,7 @@ fn estorno_perda(
 }
 
 /// `gCredPresOper` do item (NT 2025.002 v1.61). Pela data da 3a onda da v1.60: UB122-30 (1322, residuos so' com o codigo
-/// 03, que nem se apropria pela nota), UB122-40 (1323, o 04 pede o `indBemMovelUsado` 1) e UB122a-20 (1325). Sem data:
+/// 03, que nem se apropria pela nota) e UB122-40 (1323, o 04 pede o `indBemMovelUsado` 1). Sem data:
 /// UB125-10 (1107) e UB129-10 (1124), o `vCredPres` do codigo 04 ate' o `vProd` do item.
 fn cred_pres(n: &Nota) -> Vec<String> {
     let mut out = Vec::new();
@@ -629,11 +630,6 @@ fn cred_pres(n: &Nota) -> Vec<String> {
                     "1323-Rejeicao: cCredPres informado exige indBemMovelUsado igual a 1 [nItem: {i}]"
                 ));
             }
-            if ib.falta_dec_pag {
-                out.push(format!(
-                    "1325-Rejeicao: Declaracao de pagamento ao fornecedor nao informada [nItem: {i}]"
-                ));
-            }
         }
         if ccp != "04" {
             continue;
@@ -654,6 +650,57 @@ fn cred_pres(n: &Nota) -> Vec<String> {
                     "{cod}-Rejeicao: Valor do Credito Presumido {trib} nao pode ser superior a vProd [nItem: {i}]"
                 ));
             }
+        }
+    }
+    out
+}
+
+/// O credito presumido pela data do `dhEmi`: o calculo do item ja' recusa pela `data` dele, que pode ser outra. UB122a-20
+/// (1325, 3a onda da NT 2025.002 v1.60), UB126-10 (1056, IBS de 2033 em diante) e UB130-10 (1060, CBS de 2027 em diante).
+/// O `montar` recusa a primeira; o `conferir` lista todas.
+pub(crate) fn cred_pres_pela_emissao(n: &Nota) -> Vec<super::nfce::Rej> {
+    let mut out = Vec::new();
+    let Some(dia) = dia_uf(n).filter(|_| n.modelo == 55) else {
+        return out;
+    };
+    let onda3 = desde(n, dia, "nt2025_002.v1_60_onda3");
+    for (i, it) in n.itens.iter().enumerate() {
+        let i = i + 1;
+        let Some(ib) = it.ibscbs.as_ref() else {
+            continue;
+        };
+        let mut rej = |cstat, campo, texto: &str| {
+            out.push(super::nfce::Rej {
+                cstat,
+                campo,
+                msg: format!("{texto} [nItem: {i}]"),
+            });
+        };
+        if onda3 && ib.falta_dec_pag {
+            rej(
+                "1325",
+                "xDecPag",
+                "Declaracao de pagamento ao fornecedor nao informada",
+            );
+        }
+        let tags = ib.tags();
+        let suspensa = |grupo: &str| {
+            tags.iter()
+                .any(|(c, _)| c.ends_with(&format!("/{grupo}/vCredPresCondSus")))
+        };
+        if dia.year() < 2033 && suspensa("gIBSCredPres") {
+            rej(
+                "1056",
+                "vCredPresCondSus",
+                "Valor do Credito Presumido em condicao suspensiva do IBS informado indevidamente",
+            );
+        }
+        if dia.year() < 2027 && suspensa("gCBSCredPres") {
+            rej(
+                "1060",
+                "vCredPresCondSus",
+                "Valor do Credito Presumido da CBS informado indevidamente",
+            );
         }
     }
     out

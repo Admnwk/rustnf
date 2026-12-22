@@ -308,6 +308,7 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
     if com_total {
         // I08-140, I08-141 e I08-144 (327, 1179 e 328): CFOP x finalidade pela Tabela de CFOP (o `conferir` as lista a parte)
         nfce::primeira(cfop_devolucao::regras(n))?;
+        nfce::primeira(regras::cred_pres_pela_emissao(n))?;
     }
     ide(&mut x, n, &chave, &uf)?;
     emit(&mut x, n)?;

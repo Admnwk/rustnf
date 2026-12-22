@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Canal de avisos da montagem: o que a nota tem de estranho sem ser recusado. Aviso nunca impede a montagem (a recusa
-//! continua sendo [`super::ErroMontagem`]) e nao muda o XML. Cinco avisos:
+//! continua sendo [`super::ErroMontagem`]) e nao muda o XML. Seis avisos:
 //!
 //! * **PIS/COFINS por regime** (`regime_pis_cofins` do pedido, que nao vai ao XML): o CST ou a aliquota do item nao
 //!   combina com o regime informado. Fontes: Lei 10.637/2002, art. 2o (1,65%), art. 3o (credito) e art. 8o (quem fica
@@ -21,11 +21,14 @@
 //! * **NCM fora da tabela da NCM** (rejeicao 778, "NCM inexistente"): o NCM de 8 digitos nao esta na tabela embutida
 //!   ([`crate::ncm`]) ou esta fora da vigencia na data de emissao. A tabela embutida envelhece (a Gecex a muda algumas
 //!   vezes por ano): um NCM criado depois dela seria aceito pela SEFAZ, e por isso a montagem avisa e nao recusa.
+//! * **Credito presumido sem a declaracao de pagamento ao fornecedor** (`xDecPag`, UB122a-20 da NT 2025.002 v1.60, rejeicao
+//!   1325): o cCredPres a exige e a regra so' entra na 3a onda; entre o PL_010i e ela a nota passa, e o aviso sai.
 
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
 use super::partes::regime_sn;
-use super::uf_nota;
+use super::{uf_nota, vigencia};
+use crate::reforma::calculo::AVISO_SEM_DEC_PAG;
 use crate::reforma::tabela::grupo_exigido;
 
 /// Regime do PIS e da COFINS do emitente do regime normal (CRT 3): o XML nao o distingue, porque lucro real e lucro
@@ -73,6 +76,8 @@ pub enum TipoAviso {
     CfopCombustivelSemGrupo,
     /// O NCM de 8 digitos nao esta na tabela da NCM embutida ou esta fora da vigencia na data de emissao (778).
     NcmForaDaTabela,
+    /// Credito presumido sem o `xDecPag` que o cCredPres exige, antes da 3a onda da NT 2025.002 v1.60 (1325).
+    CreditoSemDeclaracao,
 }
 
 impl TipoAviso {
@@ -85,6 +90,7 @@ impl TipoAviso {
             Self::CfopForaDaTabela => "cfop_fora_da_tabela",
             Self::CfopCombustivelSemGrupo => "cfop_combustivel_sem_grupo",
             Self::NcmForaDaTabela => "ncm_fora_da_tabela",
+            Self::CreditoSemDeclaracao => "credito_sem_declaracao",
         }
     }
 }
@@ -116,7 +122,32 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     simples(n, &mut v);
     cfop(n, &mut v);
     ncm(n, &mut v);
+    credito_sem_declaracao(n, &mut v);
     v
+}
+
+fn credito_sem_declaracao(n: &Nota, v: &mut Vec<Aviso>) {
+    let Ok(uf) = uf_nota(n) else { return };
+    let dia = na_uf(&n.emissao, &uf).date_naive();
+    if dia < vigencia("pl_010i", n.tp_amb) || dia >= vigencia("nt2025_002.v1_60_onda3", n.tp_amb) {
+        return; // antes a tag nao existe; depois a montagem recusa
+    }
+    for (i, it) in n.itens.iter().enumerate() {
+        let Some(ib) = it.ibscbs.as_ref().filter(|b| b.falta_dec_pag) else {
+            continue;
+        };
+        let ccp = ib
+            .tags()
+            .into_iter()
+            .find(|(c, _)| c.ends_with("/gCredPresOper/cCredPres"))
+            .map_or_else(String::new, |(_, t)| t);
+        let k = i + 1;
+        v.push(aviso(
+            TipoAviso::CreditoSemDeclaracao,
+            Some(k),
+            format!("item {k}: {}", AVISO_SEM_DEC_PAG.replace("{ccp}", &ccp)),
+        ));
+    }
 }
 
 fn ncm(n: &Nota, v: &mut Vec<Aviso>) {
