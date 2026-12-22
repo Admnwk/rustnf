@@ -12,6 +12,7 @@ use super::modelo::{
 };
 use super::{ErroDanfce, Opcoes, PrecosAnunciados};
 use crate::chave_dfe;
+use crate::nfe::comercial::{self, Comercial};
 use crate::nfe::impressao::{brl, casas_unitario, documento, local, qtd};
 use crate::nfe::{Decimal, Endereco, Grupo, Item, Nfe, Participante, Situacao};
 
@@ -121,11 +122,23 @@ fn informativos(campos: &[(&str, Option<&Grupo>, &str)]) -> Vec<TributoInformati
         .collect()
 }
 
-/// Unitario e total de cada item como o cupom os imprime: os do XML ou os do preco anunciado.
+/// Unitario, as casas dele e total de cada item como o cupom os imprime.
+type ValorDoItem = (Option<Decimal>, u32, Decimal);
+
+/// Os valores de cada item: os do preco anunciado; sem ele, os comerciais derivados do XML (com o IBS, a CBS e o IS que o
+/// `vNFTot` soma) ou, se a nota nao os da', os do XML.
 fn valores_dos_itens(
     nfe: &Nfe,
     precos: Option<&PrecosAnunciados>,
-) -> Result<Vec<(Option<Decimal>, Decimal)>, ErroDanfce> {
+    comercial: Option<&Comercial>,
+) -> Result<Vec<ValorDoItem>, ErroDanfce> {
+    if let Some(c) = comercial {
+        return Ok(c
+            .itens
+            .iter()
+            .map(|i| (Some(i.unitario), i.casas, i.total))
+            .collect());
+    }
     let erro = |m: String| ErroDanfce::PrecosAnunciados(m);
     if let Some(p) = precos {
         if p.unitarios.len() != nfe.itens.len() {
@@ -142,7 +155,11 @@ fn valores_dos_itens(
         .map(|(k, i)| {
             let anunciado = precos.and_then(|p| p.unitarios[k]);
             let Some(u) = anunciado else {
-                return Ok((i.valor_unitario, i.valor_produto.unwrap_or(Decimal::ZERO)));
+                return Ok((
+                    i.valor_unitario,
+                    casas_unitario(i.valor_unitario),
+                    i.valor_produto.unwrap_or(Decimal::ZERO),
+                ));
             };
             if u.negativo() {
                 return Err(erro(format!("o unitario do item {} e' negativo", k + 1)));
@@ -151,21 +168,21 @@ fn valores_dos_itens(
             let total = q
                 .vezes(u, 2)
                 .ok_or_else(|| erro(format!("o total do item {} estoura a conta", k + 1)))?;
-            Ok((Some(u), total))
+            Ok((Some(u), casas_unitario(Some(u)), total))
         })
         .collect()
 }
 
-fn itens(nfe: &Nfe, valores: &[(Option<Decimal>, Decimal)], op: &Opcoes) -> Vec<LinhaItem> {
+fn itens(nfe: &Nfe, valores: &[ValorDoItem], op: &Opcoes) -> Vec<LinhaItem> {
     nfe.itens
         .iter()
         .zip(valores)
-        .map(|(i, (u, total))| LinhaItem {
+        .map(|(i, (u, casas, total))| LinhaItem {
             codigo: i.codigo.trim().into(),
             descricao: i.descricao.trim().into(),
             quantidade: qtd(i.quantidade),
             unidade: i.unidade.trim().into(),
-            valor_unitario: brl(*u, casas_unitario(*u)),
+            valor_unitario: brl(*u, *casas),
             valor_total: brl(Some(*total), 2),
             tributos: if op.tributos_por_item {
                 tributos_do_item(i)
@@ -178,19 +195,25 @@ fn itens(nfe: &Nfe, valores: &[(Option<Decimal>, Decimal)], op: &Opcoes) -> Vec<
 
 /// Divisao III (Manual 6.1, 3.1.3): "Valor Total" e' a soma dos itens; acrescimos e desconto so' se existem; "Valor a
 /// Pagar" sai sempre e e' o valor cobrado: o `vNFTot` quando o XML o traz (o `vNF` mais o IBS, a CBS e o IS "por
-/// fora"), senao o `vNF`. Com o preco anunciado, itens, acrescimos e desconto sao os anunciados e a conta tem de fechar
+/// fora"), senao o `vNF`. Sem preco anunciado, os valores comerciais derivados do XML ja' fecham nele. Com o preco anunciado, itens, acrescimos e desconto sao os anunciados e a conta tem de fechar
 /// no valor a pagar do XML (Manual 6.1, 3.1.3: valores "conciliados com os totais do XML").
 fn totais(
     nfe: &Nfe,
-    valores: &[(Option<Decimal>, Decimal)],
+    valores: &[ValorDoItem],
     precos: Option<&PrecosAnunciados>,
+    comercial: Option<&Comercial>,
 ) -> Result<Totais, ErroDanfce> {
     let t = &nfe.total;
     let a_pagar = t.valor_total_com_tributos.unwrap_or_else(|| t.v("vNF"));
     let (frete, seguro, outras, desconto) =
         (t.v("vFrete"), t.v("vSeg"), t.v("vOutro"), t.v("vDesc"));
-    let (valor, acrescimos, desconto) = match precos {
-        None => {
+    let (valor, acrescimos, desconto) = match (precos, comercial) {
+        (None, Some(c)) => (
+            c.produtos,
+            c.frete.mais(c.seguro).mais(c.outros),
+            c.desconto,
+        ),
+        (None, None) => {
             let soma: Decimal = nfe.itens.iter().filter_map(|i| i.valor_produto).sum();
             let valor = if t.icms_tot.is_some() {
                 t.v("vProd")
@@ -199,7 +222,7 @@ fn totais(
             };
             (valor, frete.mais(seguro).mais(outras), desconto)
         }
-        Some(p) => {
+        (Some(p), _) => {
             let erro = |m: String| ErroDanfce::PrecosAnunciados(m);
             for (nome, v) in [
                 ("frete", p.frete),
@@ -211,7 +234,7 @@ fn totais(
                     return Err(erro(format!("{nome} negativo")));
                 }
             }
-            let valor: Decimal = valores.iter().map(|(_, total)| *total).sum();
+            let valor: Decimal = valores.iter().map(|(_, _, total)| *total).sum();
             let acr = p
                 .frete
                 .unwrap_or(frete)
@@ -402,8 +425,13 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
         )));
     }
     let precos = op.precos_anunciados.as_ref();
-    let valores = valores_dos_itens(nfe, precos)?;
-    let totais = totais(nfe, &valores, precos)?;
+    let comercial = if precos.is_none() {
+        comercial::derivar(nfe)
+    } else {
+        None
+    };
+    let valores = valores_dos_itens(nfe, precos, comercial.as_ref())?;
+    let totais = totais(nfe, &valores, precos, comercial.as_ref())?;
     Ok(Danfce {
         chave: nfe.chave.clone(),
         homologacao: nfe.homologacao(),

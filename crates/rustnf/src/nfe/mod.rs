@@ -20,6 +20,8 @@
 //! Notas Tecnicas do Portal Nacional da NF-e (<https://www.nfe.fazenda.gov.br/portal>). A lista completa esta em
 //! `docs/FONTES.md`.
 
+#[cfg(any(feature = "danfe", feature = "danfce"))]
+pub(crate) mod comercial;
 pub mod conferencia;
 pub mod cstat;
 pub mod decimal;

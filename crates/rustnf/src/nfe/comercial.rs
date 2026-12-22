@@ -2,7 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Valores comerciais do DANFE (NT 2026.010 v1.10, itens 4.8 a 4.11, REGRA TRANSITORIA): enquanto a NF-e nao tem campo
+//! Valores comerciais do DANFE e do DANFC-e (NT 2026.010 v1.10, itens 4.8 a 4.11, REGRA TRANSITORIA; Manual do DANFE
+//! NFC-e 6.1, 3.1.2 e 3.1.3): enquanto a NF-e nao tem campo
 //! proprio para o preco final, o DANFE imprime o preco ja com o IBS, a CBS e o IS "por fora" do `vProd`, derivado do
 //! proprio XML (item 4.6: a excecao vale so' para preco unitario, valor dos produtos, acrescimos, descontos e total;
 //! base, aliquota e tributo continuam os do XML).
@@ -16,38 +17,48 @@
 //! de frete, seguro, outras despesas ou desconto da nota, de modo que o quadro feche no que a nota cobra pelos itens.
 //!
 //! So' deriva quando a nota fecha: `vNFTot` informado, diferente do `vNF`, e a soma dos `E` igual a `vNFTot - vNF`
-//! (W60-10: `vNFTot` = soma dos `vItem`). Em 2026 os tributos nao somam (VB01-10, excecao 1) e `vNFTot` = `vNF`: nada
+//! (W60-10: `vNFTot` = soma dos `vItem`). Se a soma de todos nao
+//! fecha, tenta sem os itens cujo `vItem` e' o proprio `S` (nota em que so' parte dos itens soma os tributos). Em 2026 os tributos nao somam (VB01-10, excecao 1) e `vNFTot` = `vNF`: nada
 //! muda. Nota que nao fecha, item fora do total (`indTot` 0), item com tributo e sem valor positivo ou centavo de
 //! arredondamento sem parcela que o receba: valores do XML.
 
-use super::formato::casas_unitario;
-use crate::nfe::modelo::{Item, Nfe};
-use crate::nfe::Decimal;
+use super::impressao::casas_unitario;
+use super::modelo::{Item, Nfe};
+use super::Decimal;
 
 /// Preco de um item como o DANFE o imprime.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct ItemComercial {
+pub(crate) struct ItemComercial {
     /// Valor unitario comercial (item 4.8).
-    pub(super) unitario: Decimal,
+    pub(crate) unitario: Decimal,
     /// Casas com que o unitario e' impresso: as do `vUnCom` (2 a 4), ou mais, ate 4, para fechar o item 4.9.
-    pub(super) casas: u32,
+    pub(crate) casas: u32,
     /// Quantidade vezes o unitario impresso (item 4.9).
-    pub(super) total: Decimal,
+    pub(crate) total: Decimal,
 }
 
 /// Os valores comerciais da nota: um por item, na ordem do XML, e os totais do quadro dos produtos (item 4.11).
 #[derive(Debug, Clone, PartialEq)]
-pub(super) struct Comercial {
-    pub(super) itens: Vec<ItemComercial>,
-    pub(super) produtos: Decimal,
-    pub(super) frete: Decimal,
-    pub(super) seguro: Decimal,
-    pub(super) desconto: Decimal,
-    pub(super) outros: Decimal,
+pub(crate) struct Comercial {
+    pub(crate) itens: Vec<ItemComercial>,
+    pub(crate) produtos: Decimal,
+    pub(crate) frete: Decimal,
+    pub(crate) seguro: Decimal,
+    pub(crate) desconto: Decimal,
+    pub(crate) outros: Decimal,
 }
 
 fn z(v: Option<Decimal>) -> Decimal {
     v.unwrap_or(Decimal::ZERO)
+}
+
+/// `S`: `vProd - vDesc + vFrete + vSeg + vOutro`.
+fn sem_tributos(it: &Item) -> Decimal {
+    z(it.valor_produto)
+        .menos(z(it.desconto))
+        .mais(z(it.frete))
+        .mais(z(it.seguro))
+        .mais(z(it.outros))
 }
 
 /// O que o `vItem` soma por fora do `vProd` (NT 2026.008 v1.02, VB01-10).
@@ -82,12 +93,7 @@ fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
             parcelas,
         ));
     }
-    let [frete, seguro, desconto, outros] = parcelas;
-    let s = z(it.valor_produto)
-        .menos(desconto)
-        .mais(frete)
-        .mais(seguro)
-        .mais(outros);
+    let s = sem_tributos(it);
     // S zero: o `proporcional` recusa o divisor zero
     if s.negativo() {
         return None;
@@ -122,16 +128,24 @@ fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
 }
 
 /// Os valores comerciais, ou `None` para imprimir os do XML (ver o modulo).
-pub(super) fn derivar(nfe: &Nfe) -> Option<Comercial> {
+pub(crate) fn derivar(nfe: &Nfe) -> Option<Comercial> {
     let tot = nfe.total.valor_total_com_tributos?;
     let por_fora = tot.menos(nfe.total.v("vNF"));
     if por_fora == Decimal::ZERO || nfe.itens.iter().any(|it| it.compoe_total == "0") {
         return None;
     }
-    let es: Vec<Decimal> = nfe.itens.iter().map(tributos_por_fora).collect();
-    if es.iter().copied().sum::<Decimal>() != por_fora {
-        return None;
-    }
+    let fecha = |es: &Vec<Decimal>| es.iter().copied().sum::<Decimal>() == por_fora;
+    let todos: Vec<Decimal> = nfe.itens.iter().map(tributos_por_fora).collect();
+    let es = Some(todos).filter(fecha).or_else(|| {
+        let so_os_que_somam = nfe.itens.iter().map(|it| {
+            if it.valor_item == Some(sem_tributos(it)) {
+                Decimal::ZERO
+            } else {
+                tributos_por_fora(it)
+            }
+        });
+        Some(so_os_que_somam.collect()).filter(fecha)
+    })?;
     let mut c = Comercial {
         itens: Vec::with_capacity(nfe.itens.len()),
         produtos: Decimal::ZERO,
@@ -143,12 +157,7 @@ pub(super) fn derivar(nfe: &Nfe) -> Option<Comercial> {
     // o que a nota cobra pelos itens: a soma dos S com os tributos por fora
     let mut alvo = por_fora;
     for (it, e) in nfe.itens.iter().zip(es) {
-        alvo = alvo
-            .mais(z(it.valor_produto))
-            .menos(z(it.desconto))
-            .mais(z(it.frete))
-            .mais(z(it.seguro))
-            .mais(z(it.outros));
+        alvo = alvo.mais(sem_tributos(it));
         let (ic, [frete, seguro, desconto, outros]) = item(it, e)?;
         c.produtos = c.produtos.mais(ic.total);
         c.frete = c.frete.mais(frete);
