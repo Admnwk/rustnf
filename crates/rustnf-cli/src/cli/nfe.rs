@@ -345,16 +345,7 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
             quantas(mudancas.len(), "data de mudanca", "datas de mudanca"),
             if mudancas.len() == 1 { "" } else { "s" }
         );
-        // a mesma recusa na vespera e no dia nao e' mudanca, mas esconde o que viria depois dela
-        for ambiente in [Ambiente::Producao, Ambiente::Homologacao] {
-            if mudancas.iter().any(|m| m.parcial && m.ambiente == ambiente) {
-                s.push_str(&format!(
-                    "  conferencia parcial em {}: uma recusa que a nota ja' tem nesse ambiente parou a conferencia antes do \
-                     fim; as regras seguintes nao foram vistas\n",
-                    nfe::nome_do_ambiente(ambiente)
-                ));
-            }
-        }
+        s.push_str(&parciais_sem_mudanca(mudancas));
         return s;
     }
     let mut s = format!("previsao para os proximos {dias} dias:\n");
@@ -391,7 +382,28 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
             s.push_str("  conferencia parcial: uma recusa parou a conferencia antes do fim; as regras seguintes nao foram vistas\n");
         }
     }
+    s.push_str(&parciais_sem_mudanca(mudancas));
     s
+}
+
+/// Os ambientes em que uma recusa que a nota ja' tem parou a conferencia: na vespera e no dia ela nao e' mudanca, mas
+/// esconde o que viria depois dela.
+fn parciais_sem_mudanca(mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
+    [Ambiente::Producao, Ambiente::Homologacao]
+        .into_iter()
+        .filter(|a| {
+            mudancas
+                .iter()
+                .any(|m| m.parcial && !m.afeta() && m.ambiente == *a)
+        })
+        .map(|a| {
+            format!(
+                "conferencia parcial em {}: uma recusa que a nota ja' tem nesse ambiente parou a conferencia antes do \
+                 fim; as regras seguintes nao foram vistas\n",
+                nfe::nome_do_ambiente(a)
+            )
+        })
+        .collect()
 }
 
 fn recusa_em_texto(r: &rustnf::nfe::montagem::Recusa) -> String {
@@ -828,5 +840,15 @@ mod testes {
         );
         assert!(!t.contains("em homologacao"), "{t}");
         assert!(!super::texto_da_previsao(30, &[igual(false)]).contains("conferencia parcial"));
+        // com mudanca em homologacao, a producao que parou tambem e' dita
+        let homologacao = Mudanca {
+            ambiente: Ambiente::Homologacao,
+            ..m(false)
+        };
+        let t = super::texto_da_previsao(30, &[homologacao, igual(true)]);
+        assert!(
+            t.contains("passa a ser recusada") && t.contains("conferencia parcial em producao"),
+            "{t}"
+        );
     }
 }

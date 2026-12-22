@@ -184,6 +184,15 @@ fn o_pedido_e_relido_com_as_aliquotas_de_cada_data() {
     v["itens"][0]["ibscbs"]["data"] = json!("2027-2-20");
     let sem_zero = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
     assert_eq!(sem_zero, a_mao);
+    // a competencia do mes da emissao acompanha; a de outro mes, nao
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-02");
+    assert_eq!(no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap()), a_mao);
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-01");
+    let outro_mes = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert!(
+        !outro_mes.iter().any(|t| t.contains("UB18-10")),
+        "{outro_mes:?}"
+    );
     // a nota ja' lida nao tem como saber: fica com o IBS/CBS do dia da leitura
     let lida = no_inicio(&previsao(&nota_de_json(&v).unwrap(), hoje, 15));
     assert!(!lida.iter().any(|t| t.contains("UB18-10")), "{lida:?}");

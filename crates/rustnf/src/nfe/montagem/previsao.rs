@@ -233,7 +233,8 @@ pub fn previsao_do_pedido(pedido: &Value, hoje: NaiveDate, dias: u32) -> Res<Vec
     }))
 }
 
-/// O pedido com a emissao no `dia` e no ambiente dado; a `data` do IBS/CBS do item acompanha quando era a da emissao.
+/// O pedido com a emissao no `dia` e no ambiente dado; a `data` do IBS/CBS do item acompanha quando era a da emissao
+/// (ou a competencia do mes dela); outra data, de outro fato gerador, fica como veio.
 fn pedido_em(pedido: &Value, n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Value {
     let mut p = pedido.clone();
     let antes = [
@@ -248,11 +249,14 @@ fn pedido_em(pedido: &Value, n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) ->
         .flatten()
         .filter_map(|it| it.get_mut("ibscbs")?.as_object_mut())
     {
-        let acompanha = ib
-            .get("data")
-            .and_then(Value::as_str)
-            .and_then(|d| data_iso(d).ok())
-            .is_some_and(|d| antes.contains(&d));
+        let acompanha = ib.get("data").and_then(Value::as_str).is_some_and(|d| {
+            let iso = data_iso(d).unwrap_or_default();
+            // a competencia (`AAAA-MM`, que a leitura toma pelo dia 1o) acompanha quando e' o mes da emissao
+            let so_o_mes = d.trim().matches('-').count() == 1;
+            antes
+                .iter()
+                .any(|a| *a == iso || (so_o_mes && a.get(..7) == iso.get(..7)))
+        });
         if acompanha {
             ib.insert("data".into(), json!(dia.to_string()));
         }
