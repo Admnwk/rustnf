@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.48.4 - 2026-12-21
+
+* **Android: o formulário volta quando o sistema encerra o app em segundo plano.** Sair para copiar o CNPJ do cliente e
+  voltar podia reabrir o app no Início, com tudo em branco. Agora voltam a tela, o que foi digitado e o desfecho do
+  último pedido. A senha do certificado não é guardada. Se o app foi encerrado com um envio no ar, a tela Emitir avisa
+  para conferir em Notas emitidas antes de emitir de novo (#123).
+* **Android: não se sai da tela Emitir com o pedido no ar.** Reabrir a tela durante o envio trazia o formulário cheio, sem
+  o desfecho, e um segundo toque em Emitir seria outra nota (#124).
+* **Android: a nota de todo mês certa é marcada como feita.** A nota pendente só marca a mensal do mesmo mês, cliente,
+  serviço e valor. Quem desiste de uma pendente volta à substituição ou à mensal que tinha aberto (#123, #124).
+
 ## 0.48.3 - 2026-12-21
 
 * **IBS/CBS do item: campo em outra forma é recusado, não ignorado.** Em `itens[].ibscbs`, a marca mandada como número ou

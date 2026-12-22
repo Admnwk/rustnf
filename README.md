@@ -35,6 +35,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.48, da 0.47 e da 0.46
 
+* **0.48.4: no app Android, uma nota por vez, e o formulário não se perde.** Não se sai mais da tela Emitir com o pedido
+  no ar: voltar e emitir de novo podia gerar outra nota. Se o Android encerra o app em segundo plano, a tela e o que foi
+  digitado voltam. Detalhes no CHANGELOG.
 * **0.48.3: o IBS/CBS do item recusa o campo escrito em outra forma.** Em `itens[].ibscbs` da NF-e, a marca mandada como
   número, o grupo em outra forma ou o valor que faltava nele eram ignorados, e a conta seguia com outro valor. Agora a
   montagem recusa e diz o campo. **Pedido em JSON que passava assim agora dá erro.** Detalhes no CHANGELOG.
