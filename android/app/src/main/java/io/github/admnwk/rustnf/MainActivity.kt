@@ -158,6 +158,9 @@ private val emitindo = mutableStateOf(false)
 /** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
 private var desfechoDoEnvio: Desfecho? = null
 
+/** Muda no fim de cada envio: o que falha antes de a tela redesenhar nao chega a mudar `emitindo` para ela. */
+private val enviosTerminados = mutableIntStateOf(0)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>) {
@@ -834,7 +837,7 @@ private fun TelaEmitir(
     }
     // o fim do envio, visto pela tela viva: a que enviou, a recriada no meio dele ou a que voltou com o app encerrado.
     // Nesta ultima ninguem viu a resposta: sem pendente a nota pode ter saido, e o formulario voltou cheio
-    androidx.compose.runtime.LaunchedEffect(ocupado) {
+    androidx.compose.runtime.LaunchedEffect(ocupado, enviosTerminados.intValue) {
         if (enviando && !ocupado) {
             pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
             enviando = false
@@ -926,6 +929,7 @@ private fun TelaEmitir(
                 // `enviando` quem apaga e' a tela viva (o efeito acima): na recriacao dentro do mesmo processo o estado
                 // guardado e' o MESMO objeto, e apaga-lo aqui tirava o desfecho da tela nova
                 ocupado = false
+                enviosTerminados.intValue++
             }
         }
     }
