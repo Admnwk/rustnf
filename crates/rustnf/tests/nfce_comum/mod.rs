@@ -6,7 +6,7 @@
 
 #![allow(dead_code, unreachable_pub)]
 
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use serde_json::Value;
 
@@ -49,16 +49,16 @@ pub fn pedido(a: &Value, altera: &Value) -> Value {
     p
 }
 
-/// O certificado A1 de teste do emitente ficticio.
+/// O certificado A1 de teste do emitente ficticio, com validade fixa: o cliente a confere pelo relogio dos testes.
 pub fn certificado() -> Certificado {
     let pfx = cert_a1::gerar_teste(
         "11222333000181",
         "LOJA DE TESTE",
         "teste",
-        365,
+        5 * 365,
         true,
         false,
-        Utc::now(),
+        Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap(),
     )
     .unwrap();
     cert_a1::carregar(&pfx, "teste").unwrap()
