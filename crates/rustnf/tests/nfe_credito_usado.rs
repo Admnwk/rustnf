@@ -438,3 +438,35 @@ fn a_nfce_nao_leva_o_credito_presumido() {
         ("gCredPresIBSZFM".to_string(), "1138".to_string())
     );
 }
+
+/// CRT 2 sem o regime regular: a CBS e' a do Simples e nao da' credito; o IBS, fora do Simples no excesso de sublimite, da'.
+#[test]
+fn o_crt2_sem_regime_nao_tem_credito_presumido_da_cbs() {
+    let e = |v: &Value| ibscbs_do_item(&EntradaItem::de_json(v).unwrap());
+    let da_cbs = com(
+        usado("2026-12-16", Some(true)),
+        "crt2_sem_regime",
+        json!(true),
+    );
+    let erro = e(&da_cbs).unwrap_err();
+    assert_eq!(erro.regra, "cred_pres");
+    assert!(erro.to_string().contains("CRT 2"), "{erro}");
+    // sem a marca, o mesmo item passa
+    assert!(e(&com(
+        usado("2026-12-16", Some(true)),
+        "crt2_sem_regime",
+        json!(false)
+    ))
+    .is_ok());
+    // so' o IBS (cCredPres 07): a recusa da CBS nao o alcanca
+    let do_ibs = com(
+        com(
+            da_cbs,
+            "cred_pres",
+            json!({"c_cred_pres": "07", "ibs": {"p": "1"}}),
+        ),
+        "isuf_emit",
+        json!(true),
+    );
+    assert!(e(&do_ibs).is_ok(), "{:?}", e(&do_ibs).err());
+}
