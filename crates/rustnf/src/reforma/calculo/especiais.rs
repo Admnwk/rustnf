@@ -67,7 +67,118 @@ pub(crate) struct ValCp {
     pub(crate) cbs_cs: i64,
 }
 
-pub(crate) fn cred_pres(vbc: i64, cp: &CredPres) -> Resultado<(Vec<No>, ValCp)> {
+/// Aviso do item sem o `xDecPag` entre o schema PL_010i e a 3a onda da NT 2025.002 v1.60.
+pub const AVISO_SEM_DEC_PAG: &str = "cCredPres {ccp} exige a Declaracao de Pagamento ao Fornecedor (indDecPag 1) e o item vai \
+sem o xDecPag: sera' a rejeicao 1325 na homologacao desde 29/03/2027 e na producao desde 26/04/2027 -- informe \
+cred_pres.declaracao_pagamento = true quando o fornecedor ja' foi pago (NT 2025.002 v1.60 UB122a-20)";
+
+/// `xDecPag` (UB122a). A declaracao e' de quem emite: so' sai se o pedido a der. UB122a-10 (1324): codigo que nao a
+/// admite, recusado desde ja' (a regra e' da 2a onda). UB122a-20 (1325): exigida e ausente, pela data da 3a onda no
+/// ambiente do item; antes dela, e desde o PL_010i (que criou a tag), sai o aviso.
+fn dec_pag(
+    it: &mut ItemIbsCbs,
+    ccp: &str,
+    cp: &CredPres,
+    e: &EntradaItem,
+) -> Resultado<Option<&'static str>> {
+    let declara = cp.declaracao_pagamento;
+    let exige = credpres::registro(ccp).is_some_and(|r| r.ind_dec_pag == Some(true));
+    if declara && !exige {
+        return Err(ErroReforma::novo(
+            format!(
+                "cCredPres {ccp} nao admite a Declaracao de Pagamento ao Fornecedor (indDecPag 0): tire o \
+                 cred_pres.declaracao_pagamento -- NT 2025.002 UB122a-10, rejeicao 1324"
+            ),
+            "UB122a-10/1324",
+        ));
+    }
+    (it.tem_dec_pag, it.falta_dec_pag) = (declara, exige && !declara);
+    if it.falta_dec_pag {
+        if a_partir_de(e, V1_60_ONDA3_INICIO)? {
+            return Err(ErroReforma::novo(
+                format!(
+                    "cCredPres {ccp} exige a Declaracao de Pagamento ao Fornecedor (indDecPag 1): \
+                     cred_pres.declaracao_pagamento = true, so' se o fornecedor ja' foi pago por inteiro -- NT 2025.002 \
+                     UB122a-20, rejeicao 1325"
+                ),
+                "UB122a-20/1325",
+            ));
+        }
+        if regras_v1_60(e)? {
+            it.avisos.push(AVISO_SEM_DEC_PAG.replace("{ccp}", ccp));
+        }
+    }
+    Ok(declara.then(|| credpres::X_DEC_PAG[usize::from(cp.sem_acento)]))
+}
+
+/// O `gCredPresOper` do item, com qualquer grupo de valores ou nenhum: a UB120-20 olha so' o cClassTrib e as duas
+/// excecoes, e no XSD (`TTribNFe`) o grupo e' irmao do `gIBSCBS`, nao filho. E' o caso da entrada do bem movel usado
+/// (410017, art. 171 da LC 214/2025): CST 410, sem `gIBSCBS`, com o credito.
+pub(crate) fn cred_pres_do_item(
+    it: &mut ItemIbsCbs,
+    base: i64,
+    cp: &CredPres,
+    k: &tabela::ClassTrib,
+    e: &EntradaItem,
+) -> Resultado<Vec<No>> {
+    // UB120-20 (NT 2025.002 v1.61), cClassTrib sem o indicador: exc. 1, bem movel usado (indBemMovelUsado 1) com qualquer
+    // cCredPres; exc. 2, emitente com inscricao na Suframa (ISUFEmit) e cCredPres 07, 10, 11 ou 13 (aquisicao na ZFM e nas
+    // ALC). As duas podem valer: a montagem aceita a que a nota sustentar.
+    if !k.ind_g_cred_pres_oper {
+        let ccp = format!("{:0>2}", cp.c_cred_pres.trim());
+        let bem_movel = e.bem_movel_usado;
+        let suframa = e.isuf_emit && matches!(ccp.as_str(), "07" | "10" | "11" | "13");
+        if !bem_movel && !suframa {
+            return Err(ErroReforma::novo(
+                format!(
+                    "cClassTrib {} nao permite credito presumido da operacao (ind_gCredPresOper; excecao 1: \
+                     bem movel usado, indBemMovelUsado 1; excecao 2: emitente com ISUFEmit e cCredPres \
+                     07/10/11/13) -- NT 2025.002 v1.61 UB120-20, rejeicao 1175",
+                    k.codigo
+                ),
+                "UB120-20/1175",
+            ));
+        }
+        (it.cred_pres_bem_movel, it.cred_pres_suframa) = (bem_movel, suframa);
+    }
+    let (nos, v) = cred_pres(it, base, cp, e)?;
+    (it.v_cred_pres_ibs, it.v_cred_pres_cbs) = (v.ibs, v.cbs);
+    (it.v_cred_pres_cond_sus_ibs, it.v_cred_pres_cond_sus_cbs) = (v.ibs_cs, v.cbs_cs);
+    Ok(nos)
+}
+
+/// O credito presumido num item sem `gIBSCBS`: o que so' faz sentido com o grupo e' recusado, nunca ignorado.
+pub(crate) fn cred_pres_sem_g_ibscbs(cst: &str, cp: &CredPres, e: &EntradaItem) -> Resultado<()> {
+    if e.sem_g_ibscbs {
+        return Err(ErroReforma::novo(
+            "cred_pres: o credito presumido e' do contribuinte no regime regular do IBS/CBS (LC 214/2025, art. 171) e o \
+             emitente e' do Simples sem o regime regular: tire o campo do item",
+            "cred_pres",
+        ));
+    }
+    if e.deduz_cred_pres {
+        return Err(ErroReforma::novo(
+            format!(
+                "deduz_cred_pres: o CST {cst} nao leva o gIBSCBS, e sem vIBS e vCBS nao ha de onde abater o credito"
+            ),
+            "deduz_cred_pres",
+        ));
+    }
+    if preenchido(&cp.vbc).is_none() && e.vbc.trim().is_empty() {
+        return Err(ErroReforma::novo(
+            "cred_pres.vbc: sem a base do item (vbc), informe a base do credito presumido",
+            "vbc",
+        ));
+    }
+    Ok(())
+}
+
+fn cred_pres(
+    it: &mut ItemIbsCbs,
+    vbc: i64,
+    cp: &CredPres,
+    e: &EntradaItem,
+) -> Resultado<(Vec<No>, ValCp)> {
     let ccp = cp.c_cred_pres.trim();
     if !(ccp.bytes().all(|b| b.is_ascii_digit()) && (1..=2).contains(&ccp.len())) {
         return Err(ErroReforma::novo(
@@ -101,7 +212,18 @@ pub(crate) fn cred_pres(vbc: i64, cp: &CredPres) -> Resultado<(Vec<No>, ValCp)> 
         Some(x) => c2(x, "vBCCredPres")?,
         None => vbc,
     };
-    let mut nos = vec![f("vBCCredPres", fmt2(base)), f("cCredPres", codigo)];
+    // XSD TDec1302RTC e TDec_0302_04RTC: sem sinal (rejeicao 225)
+    if base < 0 {
+        return Err(ErroReforma::novo(
+            "cred_pres.vbc: a base do credito presumido nao pode ser negativa",
+            "vBCCredPres",
+        ));
+    }
+    let mut nos = vec![f("vBCCredPres", fmt2(base)), f("cCredPres", codigo.clone())];
+    // XSD TCredPresOper: entre o cCredPres e o gIBSCredPres
+    if let Some(t) = dec_pag(it, &codigo, cp, e)? {
+        nos.push(f("xDecPag", t.into()));
+    }
     let mut val = ValCp {
         ibs: 0,
         cbs: 0,
@@ -114,7 +236,33 @@ pub(crate) fn cred_pres(vbc: i64, cp: &CredPres) -> Resultado<(Vec<No>, ValCp)> 
     ] {
         let Some(t) = gt else { continue };
         let p = p4(&t.p, "pCredPres")?;
+        if p < 0 {
+            return Err(ErroReforma::novo(
+                format!(
+                    "cred_pres.{trib}.p: o percentual do credito presumido nao pode ser negativo"
+                ),
+                "pCredPres",
+            ));
+        }
         let v = aplica(base, p);
+        // UB126-10 (1056) e UB130-10 (1060): o vCredPresCondSus so' no codigo 04, e so' de 2033 (IBS) ou 2027 (CBS) em
+        // diante, pelo ano de emissao
+        let (desde, regra) = if trib == "ibs" {
+            ("2033", "UB126-10/1056")
+        } else {
+            ("2027", "UB130-10/1060")
+        };
+        if t.cond_sus && (codigo != "04" || &super::super::data_iso(&e.data)?[..4] < desde) {
+            return Err(ErroReforma::novo(
+                format!(
+                    "credito presumido do {} em condicao suspensiva (cond_sus) so' com o cCredPres 04 e emissao de \
+                     {desde} em diante -- NT 2025.002 {}",
+                    trib.to_uppercase(),
+                    regra.replace('/', ", rejeicao ")
+                ),
+                regra,
+            ));
+        }
         match (trib, t.cond_sus) {
             ("ibs", false) => val.ibs = v,
             ("ibs", true) => val.ibs_cs = v,

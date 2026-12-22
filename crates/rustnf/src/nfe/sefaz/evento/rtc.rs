@@ -21,7 +21,7 @@
 //! 2o lote da NT 2026.011 (homologacao 08/03/2027, producao 05/04/2027; linha `nt2026_011.lote2`): 10 eventos novos
 //! ([`LOTE2_NT2026_011`]) e, na mesma data, o leiaute novo do 112130 (`dPerda`, `vIS` e `gEstornoCred` com a chave da
 //! nota de aquisicao), do 211124 (`dPerda`) e do 211110 (`xDecPag`), o 112110 tambem do destinatario, o 112150 com a
-//! janela de 3 meses da emissao, o 110001 restrito aos 13 cancelaveis da P23-10 ([`CANCELAVEIS_LOTE2`]) e o 211150 e os
+//! janela de 3 meses da emissao, o 110001 restrito aos cancelaveis de [`CANCELAVEIS_LOTE2`] e o 211150 e os
 //! estornos 211154/211158 tambem na NFC-e ([`MODELO_65_LOTE2`]). Antes da data do ambiente o leiaute antigo sai igual e
 //! os tipos novos sao recusados. O pacote PL_010i v1.02 so' traz do 2o lote o XSD do 110001, 112110, 212110 e 212120: o
 //! resto segue as tabelas da NT (`NT_2026.011_v1.00_Eventos_RTC.txt`), ainda sem esquema oficial nem conferencia na
@@ -267,12 +267,14 @@ pub const CANCELAVEIS: &[&str] = &[
     "420120", "420130", "420140", "420150", "420160", "420170",
 ];
 
-/// `tpEventoAut` do `110001` do 2o lote da NT 2026.011 em diante: P23-10 do item 2.32
-/// (`NT_2026.011_v1.00_Eventos_RTC.txt:2248-2249`), o enumerado do `PL_010i_v1.02/e110001_v1.00.xsd`. O que saiu
-/// (211110, 211140, 211150, 112110, 112150, 212110...) se corrige pelo evento de estorno, nao pelo cancelamento.
+/// `tpEventoAut` do `110001` do 2o lote da NT 2026.011 em diante: os 13 da P23-10 do item 2.32
+/// (`NT_2026.011_v1.00_Eventos_RTC.txt:2248-2249`) e o `110300` (vinculo do pagamento), que o
+/// `PL_010i_v1.03/e110001_v1.00.xsd:39` (21/12/2026) devolveu; o v1.02 o tirava. Quem confere a P23-10 na SEFAZ e' o
+/// schema (rejeicao 215). O que saiu (211110, 211140, 211150, 112110, 112150, 212110...) se corrige pelo evento de
+/// estorno, nao pelo cancelamento.
 pub const CANCELAVEIS_LOTE2: &[&str] = &[
-    "112120", "112124", "112130", "112140", "112160", "211122", "211124", "211130", "211158",
-    "211170", "211190", "412150", "412154",
+    "110300", "112120", "112124", "112130", "112140", "112160", "211122", "211124", "211130",
+    "211158", "211170", "211190", "412150", "412154",
 ];
 
 /// Eventos do 1o lote da NT 2026.011 (`NT_2026.011_v1.00_Eventos_RTC`, cronograma da versao 1.00): nao existem antes
@@ -1058,7 +1060,7 @@ fn detalhe_do_cancelamento(
     };
     if !lista.contains(&ev) {
         let mais = if lote2 {
-            "; do 2o lote da NT 2026.011 em diante, so' os 13 da P23-10"
+            "; do 2o lote da NT 2026.011 em diante, so' os 13 da P23-10 e o 110300"
         } else {
             ""
         };

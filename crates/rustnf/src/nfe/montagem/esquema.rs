@@ -275,6 +275,8 @@ const IBSCBS: &[Campo] = &[
             folha("vbc"),
             obj("ibs", CRED_PRES_TRIB),
             obj("cbs", CRED_PRES_TRIB),
+            folha("declaracao_pagamento"),
+            folha("sem_acento"),
         ],
     ),
     folha("deduz_cred_pres"),

@@ -810,6 +810,56 @@ pub(crate) fn d_perda_pl010i(n: &Nota, dia: NaiveDate) -> Res<()> {
     Ok(())
 }
 
+/// O credito presumido do item contra o schema: a NFC-e nao tem o `gCredPresOper` (UB120-10, 1049) nem o
+/// `gCredPresIBSZFM` (UB131-10, 1138), e o `xDecPag` (UB122a) so' existe no PL_010i (`DFeTiposBasicos_v1.00.xsd:1479`):
+/// antes e' a rejeicao 225. A data e' a do `dhEmi` no fuso da UF.
+pub(crate) fn cred_pres_esquema(n: &Nota, dia: NaiveDate) -> Res<()> {
+    let inicio = vigencia("pl_010i", n.tp_amb);
+    for (i, it) in n.itens.iter().enumerate() {
+        let (Some(ib), k) = (it.ibscbs.as_ref(), i + 1) else {
+            continue;
+        };
+        if n.modelo == 65 {
+            for (tag, regra, rejeicao) in [
+                ("gCredPresOper", "UB120-10", "1049"),
+                ("gCredPresIBSZFM", "UB131-10", "1138"),
+            ] {
+                if ib
+                    .tags()
+                    .iter()
+                    .any(|(c, _)| c.contains(&format!("/{tag}/")))
+                {
+                    return Err(erro_r(
+                        format!(
+                            "item {k}: a NFC-e nao leva o credito presumido ({tag}) -- NT 2025.002 {regra}, rejeicao \
+                             {rejeicao}"
+                        ),
+                        tag,
+                        rejeicao,
+                    ));
+                }
+            }
+        }
+        if ib.tem_dec_pag && dia < inicio {
+            return Err(erro_r(
+                format!(
+                    "item {k}: gCredPresOper/xDecPag so' existe no schema PL_010i, a partir de {} ({}; NT 2025.002 \
+                     v1.60) -- antes e' a rejeicao 225 (falha de schema)",
+                    inicio.format("%d/%m/%Y"),
+                    if n.tp_amb == 1 {
+                        "producao"
+                    } else {
+                        "homologacao"
+                    }
+                ),
+                "xDecPag",
+                "225",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// O item conferido contra o regime do emitente (NT 2026.005): `cAtivSN`, MEI sem IBSCBS, o `gIBSCBS` onde a tabela
 /// manda nao informar, o `gCBS` zerado e o `gTribSN` que o regime leva.
 pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> Res<()> {

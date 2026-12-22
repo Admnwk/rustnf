@@ -104,8 +104,8 @@ use formato::{erro, erro_r};
 use ide::{finalidade, ide};
 use item::det;
 use partes::{
-    d_perda_pl010i, dest, dfe_ref_pl010i, emit, local, pag_antecipado, red_bc_pl010i, refs_do_item,
-    regime_sn, vigencia_pl010h, vigencia_pl010i,
+    cred_pres_esquema, d_perda_pl010i, dest, dfe_ref_pl010i, emit, local, pag_antecipado,
+    red_bc_pl010i, refs_do_item, regime_sn, vigencia_pl010h, vigencia_pl010i,
 };
 use total::{inf_adic, pag, resp_tec, total, Ac};
 use transp::transp;
@@ -301,12 +301,14 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
     red_bc_pl010i(n, emissao_uf.date_naive())?;
     dfe_ref_pl010i(n, emissao_uf.date_naive())?;
     d_perda_pl010i(n, emissao_uf.date_naive())?;
+    cred_pres_esquema(n, emissao_uf.date_naive())?;
     pag_antecipado(n, &chave, emissao_uf.date_naive())?;
     ide::debito_v160(n, emissao_uf.date_naive())?;
     finalidade(n, emissao_uf.year())?;
     if com_total {
         // I08-140, I08-141 e I08-144 (327, 1179 e 328): CFOP x finalidade pela Tabela de CFOP (o `conferir` as lista a parte)
         nfce::primeira(cfop_devolucao::regras(n))?;
+        nfce::primeira(regras::cred_pres_pela_emissao(n))?;
     }
     ide(&mut x, n, &chave, &uf)?;
     emit(&mut x, n)?;

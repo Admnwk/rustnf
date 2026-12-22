@@ -159,9 +159,11 @@ fn a_nfce_so_nos_creditos_de_bens_e_servicos_e_so_do_2o_lote_em_diante() {
 // ------------------------------------------------------------------------------------------------ 110001
 
 #[test]
-fn o_cancelamento_do_2o_lote_so_aceita_os_13_da_p23_10() {
+fn o_cancelamento_do_2o_lote_so_aceita_os_13_da_p23_10_e_o_110300() {
     let ch = chave(55, 3);
-    assert_eq!(CANCELAVEIS_LOTE2.len(), 13);
+    // 13 da P23-10 e o 110300, que o e110001 do PL_010i v1.03 devolveu
+    assert_eq!(CANCELAVEIS_LOTE2.len(), 14);
+    assert!(CANCELAVEIS_LOTE2.contains(&"110300"));
     let c = |alvo: &'static str| EventoRtc {
         evento_cancelado: alvo,
         protocolo_evento: "135270000000001",

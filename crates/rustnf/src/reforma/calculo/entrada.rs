@@ -45,6 +45,12 @@ pub struct CredPres {
     pub vbc: Option<String>,
     pub ibs: Option<CredPresTrib>,
     pub cbs: Option<CredPresTrib>,
+    /// O emitente DECLARA que ja' pagou o fornecedor (`xDecPag`, UB122a, schema PL_010i): sai o texto do leiaute. So' nos
+    /// codigos com `indDecPag` 1 (UB122a-10, 1324); neles e' obrigatoria na 3a onda da NT 2025.002 v1.60 (UB122a-20,
+    /// 1325). A biblioteca nunca a supoe: declaracao falsa sujeita o emitente a sancao.
+    pub declaracao_pagamento: bool,
+    /// O `xDecPag` sem acento ([`super::super::credpres::X_DEC_PAG`]`[1]`; o XSD aceita os dois).
+    pub sem_acento: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -457,6 +463,8 @@ impl EntradaItem {
                     vbc: os(c, "vbc"),
                     ibs: grupo(c, "ibs", cp_trib)?,
                     cbs: grupo(c, "cbs", cp_trib)?,
+                    declaracao_pagamento: marca(c, "declaracao_pagamento", false)?,
+                    sem_acento: marca(c, "sem_acento", false)?,
                 })
             })?,
             deduz_cred_pres: marca(v, "deduz_cred_pres", false)?,

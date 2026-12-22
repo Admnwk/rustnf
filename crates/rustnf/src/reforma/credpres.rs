@@ -25,6 +25,22 @@ use serde::Deserialize;
 
 const DADOS: &str = include_str!("../../dados/ccredpres.json");
 
+/// `gCredPresOper/xDecPag` do item da NF-e (UB122a, NT 2025.002 v1.60): `[0]` com acento (521 caracteres), `[1]` sem (529).
+/// O schema so' aceita um dos dois (UB122a-05, 215; `PL_010i_v1.03/DFeTiposBasicos_v1.00.xsd:1486-1487`). O do evento
+/// 211110 e' outro texto (`nfe::sefaz::evento`).
+pub const X_DEC_PAG: [&str; 2] = [
+    "Declaro, para fins de apropriação do crédito presumido solicitado, relativo à operação registrada no documento \
+fiscal eletrônico: I - já ter efetuado o pagamento integral do valor da operação ao fornecedor, nos termos do \
+art. 126, § 5º, II, da Lei Complementar nº 214, de 16 de janeiro de 2025; II - estar ciente de que a prestação \
+de declaração falsa sujeita-me às penalidades administrativas e sanções penais previstas na legislação, sem \
+prejuízo do estorno do crédito indevidamente apropriado com os acréscimos legais.",
+    "Declaro, para fins de apropriacao do credito presumido solicitado, relativo a operacao registrada no documento \
+fiscal eletronico: I - ja ter efetuado o pagamento integral do valor da operacao ao fornecedor, nos termos do \
+art. 126, paragrafo 5o, II, da Lei Complementar no 214, de 16 de janeiro de 2025; II - estar ciente de que a \
+prestacao de declaracao falsa sujeita-me as penalidades administrativas e sancoes penais previstas na \
+legislacao, sem prejuizo do estorno do credito indevidamente apropriado com os acrescimos legais.",
+];
+
 /// Uma linha da tabela cCredPres. Indicador `None` = celula vazia na planilha.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct CodigoCredPres {
@@ -50,7 +66,7 @@ pub struct CodigoCredPres {
     pub ini_ibs: Option<String>,
     /// `dFimVigIBS`.
     pub fim_ibs: Option<String>,
-    /// `indDecPag`: o evento leva a declaracao de pagamento ao fornecedor (texto na planilha).
+    /// `indDecPag`: o credito leva a declaracao de pagamento ao fornecedor (`xDecPag`), na nota ou no evento.
     pub ind_dec_pag: Option<bool>,
     /// `indNFe`: o codigo vale na NF-e (modelo 55).
     pub ind_nfe: bool,
