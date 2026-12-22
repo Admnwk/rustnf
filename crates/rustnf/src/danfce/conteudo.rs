@@ -195,7 +195,8 @@ fn itens(nfe: &Nfe, valores: &[ValorDoItem], op: &Opcoes) -> Vec<LinhaItem> {
 
 /// Divisao III (Manual 6.1, 3.1.3): "Valor Total" e' a soma dos itens; acrescimos e desconto so' se existem; "Valor a
 /// Pagar" sai sempre e e' o valor cobrado: o `vNFTot` quando o XML o traz (o `vNF` mais o IBS, a CBS e o IS "por
-/// fora"), senao o `vNF`. Sem preco anunciado, os valores comerciais derivados do XML ja' fecham nele. Com o preco anunciado, itens, acrescimos e desconto sao os anunciados e a conta tem de fechar
+/// fora"), senao o `vNF`. Sem preco anunciado, os valores comerciais derivados do XML levam os tributos do
+/// `vNFTot`; o que o `vNF` tem alem de itens, acrescimos e desconto (ST, IPI, desoneracao) nao tem linha no cupom. Com o preco anunciado, itens, acrescimos e desconto sao os anunciados e a conta tem de fechar
 /// no valor a pagar do XML (Manual 6.1, 3.1.3: valores "conciliados com os totais do XML").
 fn totais(
     nfe: &Nfe,

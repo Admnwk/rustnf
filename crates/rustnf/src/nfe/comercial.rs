@@ -76,6 +76,11 @@ fn tributos_por_fora(it: &Item) -> Decimal {
         .mais(g("gIBSCBSMono/vTotCBSMonoItem"))
 }
 
+/// `v`, sem o sinal, e' maior que o `limite`.
+fn passa_de(v: Decimal, limite: Decimal) -> bool {
+    limite.menos(v).negativo() || limite.mais(v).negativo()
+}
+
 /// Um item: `None` se o item tem tributo por fora e nao da' para repartir.
 fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
     let unit = it.valor_unitario?;
@@ -113,6 +118,10 @@ fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
         }
     }
     let (unitario, casas, total) = escolha?;
+    // mais que uns centavos no item nao e' arredondamento: e' o unitario que pede mais de 4 casas
+    if passa_de(total.menos(alvo), Decimal::ler("0.05")?) {
+        return None;
+    }
     let mut novas = [Decimal::ZERO; 4];
     for (n, p) in novas.iter_mut().zip(parcelas) {
         *n = p.proporcional(com, s, 2)?;
@@ -187,12 +196,7 @@ fn fechar(mut c: Comercial, alvo: Decimal, limite: Decimal) -> Option<Comercial>
     if sobra == Decimal::ZERO {
         return Some(c);
     }
-    let tamanho = if sobra.negativo() {
-        Decimal::ZERO.menos(sobra)
-    } else {
-        sobra
-    };
-    if limite.menos(tamanho).negativo() {
+    if passa_de(sobra, limite) {
         return None;
     }
     let maior = [c.frete, c.seguro, c.outros, c.desconto]

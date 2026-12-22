@@ -265,6 +265,36 @@ fn sem_preco_anunciado_o_cupom_deriva_o_preco_com_os_tributos() {
         "{itens}"
     );
     assert!(totais.contains(" 4,00 3,00 "), "{totais}");
+    // 20.000 x 0,5000 com 0,50 de tributos: o unitario em 4 casas (0,5000) da' 10.000,00 e o item custa 10.000,50. Cabe no
+    // limite de uma nota de 20 itens, mas o frete nao leva os 0,50 de um item
+    let det = |n: u32, resto: &str| format!("<det nItem=\"{n}\">{resto}");
+    let (cabeca, resto) = fecha.split_once("<det nItem=\"1\">").unwrap();
+    let (um, resto) = resto.split_once("</det>").unwrap();
+    let grande = um
+        .replacen("<qCom>2.0000</qCom>", "<qCom>20000.0000</qCom>", 1)
+        .replacen(
+            "<vUnCom>15.9000000000</vUnCom>",
+            "<vUnCom>0.5000000000</vUnCom>",
+            1,
+        )
+        .replacen("<vProd>31.80</vProd>", "<vProd>10000.00</vProd>", 1)
+        .replacen("<vCBS>0.26</vCBS>", "<vCBS>0.47</vCBS>", 1)
+        .replacen("<vDesc>3.00</vDesc>", "", 1);
+    // 17 itens iguais ao terceiro, sem tributo
+    let terceiro = resto.split_once("<det nItem=\"3\">").unwrap().1;
+    let sem_tributo = terceiro.split_once("<IBSCBS>").unwrap().0.to_string() + "</imposto></det>";
+    let extras: String = (4..=20).map(|n| det(n, &sem_tributo)).collect();
+    let (dets, fim) = resto.split_once("<total>").unwrap();
+    let vinte = format!(
+        "{cabeca}{}</det>{dets}{extras}<total>{fim}",
+        det(1, &grande)
+    );
+    // 0,50 + 0,83 + 1,30 = 2,63
+    let vinte = vinte.replace("<vNFTot>77.66</vNFTot>", "<vNFTot>77.87</vNFTot>");
+    let d = danfce::dados(vinte.as_bytes(), &Opcoes::default()).unwrap();
+    assert_eq!(d.itens.as_ref().unwrap().len(), 20);
+    assert_eq!(d.itens.unwrap()[1].valor_total, "29,94");
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,00"));
     // o preco anunciado informado vale mais que o derivado
     let p = Opcoes {
         precos_anunciados: Some(PrecosAnunciados {
