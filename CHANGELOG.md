@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.48.5 - 2026-12-22
+
+* **A1 vencido não assina evento nem inutilização.** Com o certificado vencido, ou que ainda não começou a valer, o
+  cancelamento, a carta de correção, o EPEC, a manifestação, os outros eventos e a inutilização são recusados antes de
+  assinar, com a frase do que fazer, e nada sai (NFS-e, NF-e e NFC-e). Antes só a emissão conferia (#126).
+* **IBS/CBS do item: campo opcional em branco vale como não informado.** Texto vazio valia zero: no biodiesel, o `ad_rem`
+  em branco fazia o `v` informado sair 0,00; na tributação regular e no crédito presumido (`vbc`), zerava a alíquota ou a
+  base. O `red_bc` só com espaços saía como redução de 0,00 (#126).
+* **IBS/CBS do item: o valor que falta é recusado também na monofasia, no Simples (`trib_sn`) e na compra
+  governamental.** Saía 0,00, sem aviso; agora a recusa diz o campo. O zero se informa (#126).
+
 ## 0.48.4 - 2026-12-21
 
 * **Android: o formulário volta quando o sistema encerra o app em segundo plano.** Sair para copiar o CNPJ do cliente e
