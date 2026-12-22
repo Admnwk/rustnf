@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.49.0 - 2026-12-22
+
+* **NF-e de entrada do bem móvel usado, com o crédito presumido.** A compra do usado de pessoa física para revenda
+  (cClassTrib 410017, art. 171 da LC 214/2025) aceita o `cred_pres`: o CST 410 não leva o `gIBSCBS`, e o crédito era
+  recusado por isso. Na monofasia (CST 620) e nos outros grupos o crédito pedido sumia do XML sem aviso; agora sai ou é
+  recusado (#128).
+* **Crédito presumido: a declaração de pagamento ao fornecedor.** `cred_pres.declaracao_pagamento` põe o `xDecPag` com o
+  texto do leiaute; a biblioteca nunca a supõe. O código 04 passa a exigi-la em 26/04/2027 (homologação 29/03/2027,
+  rejeição 1325); até lá a montagem avisa (`credito_sem_declaracao`). `cred_pres.sem_acento` escolhe o texto sem
+  acento (#128).
+* **Crédito presumido: o que a SEFAZ recusaria é dito antes.** Condição suspensiva (`cond_sus`) só no código 04 e só a
+  partir de 2027 na CBS (1060) e de 2033 no IBS (1056); crédito do 04 acima do valor do produto (1107 e 1124); 04 sem
+  `ind_bem_movel_usado` 1 (1323); resíduos com outro código (1322); os dois grupos de crédito presumido na NFC-e (1049 e
+  1138); base ou percentual negativo. A condição suspensiva e a declaração valem pela data de emissão da nota (#128).
+* **Cancelamento do evento de vínculo do pagamento (110300).** O pacote de esquemas PL_010i v1.03, de 21/12/2026, devolveu
+  o 110300 à lista do 110001; sem isso a recusa seria indevida a partir de 08/03/2027 em homologação (#128).
+* Na biblioteca: `CredPres` ganha `declaracao_pagamento` e `sem_acento`; `ItemIbsCbs`, `tem_dec_pag` e `falta_dec_pag`;
+  novos `credpres::X_DEC_PAG` e `calculo::AVISO_SEM_DEC_PAG` (#128).
+
 ## 0.48.5 - 2026-12-22
 
 * **A1 vencido não assina evento nem inutilização.** Com o certificado vencido, ou que ainda não começou a valer, o
