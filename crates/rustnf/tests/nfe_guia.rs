@@ -180,6 +180,10 @@ fn o_pedido_e_relido_com_as_aliquotas_de_cada_data() {
     v["itens"][0]["ibscbs"]["aliquotas"] = json!({"ibs_uf": "0.1", "ibs_mun": "0", "cbs": "0.9"});
     let a_mao = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
     assert!(a_mao.iter().any(|t| t.contains("UB18-10")), "{a_mao:?}");
+    // o mesmo dia escrito sem o zero, como a leitura aceita, tambem acompanha
+    v["itens"][0]["ibscbs"]["data"] = json!("2027-2-20");
+    let sem_zero = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
+    assert_eq!(sem_zero, a_mao);
     // a nota ja' lida nao tem como saber: fica com o IBS/CBS do dia da leitura
     let lida = no_inicio(&previsao(&nota_de_json(&v).unwrap(), hoje, 15));
     assert!(!lida.iter().any(|t| t.contains("UB18-10")), "{lida:?}");

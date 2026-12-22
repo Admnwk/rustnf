@@ -30,6 +30,7 @@ use super::regras::conferir;
 use super::uf_nota;
 use super::vigencias::{self, Ambiente, Vigencia};
 use crate::reforma::calendario::com_inicio_fixo_em;
+use crate::reforma::data_iso;
 
 /// Uma recusa da conferencia, separada em codigo e texto.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -250,7 +251,8 @@ fn pedido_em(pedido: &Value, n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) ->
         let acompanha = ib
             .get("data")
             .and_then(Value::as_str)
-            .is_some_and(|d| antes.iter().any(|a| a == d.trim()));
+            .and_then(|d| data_iso(d).ok())
+            .is_some_and(|d| antes.contains(&d));
         if acompanha {
             ib.insert("data".into(), json!(dia.to_string()));
         }
