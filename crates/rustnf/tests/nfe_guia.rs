@@ -184,9 +184,15 @@ fn o_pedido_e_relido_com_as_aliquotas_de_cada_data() {
     v["itens"][0]["ibscbs"]["data"] = json!("2027-2-20");
     let sem_zero = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
     assert_eq!(sem_zero, a_mao);
-    // a competencia do mes da emissao acompanha; a de outro mes, nao
-    v["itens"][0]["ibscbs"]["data"] = json!("2027-02");
-    assert_eq!(no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap()), a_mao);
+    // o mes ou o ano da emissao acompanha; outro mes, nao
+    for data in ["2027-02", "2027"] {
+        v["itens"][0]["ibscbs"]["data"] = json!(data);
+        assert_eq!(
+            no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap()),
+            a_mao,
+            "{data}"
+        );
+    }
     v["itens"][0]["ibscbs"]["data"] = json!("2027-01");
     let outro_mes = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
     assert!(
