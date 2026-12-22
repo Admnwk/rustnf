@@ -212,6 +212,13 @@ fn cred_pres(
         Some(x) => c2(x, "vBCCredPres")?,
         None => vbc,
     };
+    // XSD TDec1302RTC e TDec_0302_04RTC: sem sinal (rejeicao 225)
+    if base < 0 {
+        return Err(ErroReforma::novo(
+            "cred_pres.vbc: a base do credito presumido nao pode ser negativa",
+            "vBCCredPres",
+        ));
+    }
     let mut nos = vec![f("vBCCredPres", fmt2(base)), f("cCredPres", codigo.clone())];
     // XSD TCredPresOper: entre o cCredPres e o gIBSCredPres
     if let Some(t) = dec_pag(it, &codigo, cp, e)? {
@@ -229,6 +236,14 @@ fn cred_pres(
     ] {
         let Some(t) = gt else { continue };
         let p = p4(&t.p, "pCredPres")?;
+        if p < 0 {
+            return Err(ErroReforma::novo(
+                format!(
+                    "cred_pres.{trib}.p: o percentual do credito presumido nao pode ser negativo"
+                ),
+                "pCredPres",
+            ));
+        }
         let v = aplica(base, p);
         // UB126-10 (1056) e UB130-10 (1060): o vCredPresCondSus so' no codigo 04, e so' de 2033 (IBS) ou 2027 (CBS) em
         // diante, pelo ano de emissao

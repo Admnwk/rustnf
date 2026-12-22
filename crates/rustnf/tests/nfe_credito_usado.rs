@@ -139,6 +139,26 @@ fn as_marcas_da_declaracao_so_aceitam_true_ou_false() {
     }
 }
 
+/// O schema nao tem sinal: base ou percentual negativo e' recusado, com e sem o `gIBSCBS`; o zero passa.
+#[test]
+fn base_e_percentual_negativos_sao_recusados() {
+    let sem = || usado("2027-05-03", Some(true));
+    let com_grupo = || {
+        json!({"cst": "000", "cclass_trib": "000003", "vbc": "100", "data": "2026-11-20",
+               "cred_pres": {"c_cred_pres": "05", "cbs": {"p": "1"}}})
+    };
+    for v in [sem(), com_grupo()] {
+        assert_eq!(regra(&cp(v.clone(), "vbc", json!("-100"))), "vBCCredPres");
+        assert_eq!(
+            regra(&cp(v.clone(), "cbs", json!({"p": "-1"}))),
+            "pCredPres"
+        );
+        assert!(item(&cp(v.clone(), "vbc", json!("0"))).is_ok());
+        assert!(item(&cp(v, "cbs", json!({"p": "0"}))).is_ok());
+    }
+    assert_eq!(regra(&cp(sem(), "ibs", json!({"p": "-1"}))), "pCredPres");
+}
+
 /// UB126-10 (1056) e UB130-10 (1060): so' o codigo 04, e so' de 2033 (IBS) ou 2027 (CBS) em diante.
 #[test]
 fn a_condicao_suspensiva_so_no_04_e_pelo_ano() {
