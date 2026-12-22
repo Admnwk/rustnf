@@ -27,6 +27,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Testes
+        env:
+          # sem o programa openssl, os testes da renegociacao TLS falham em vez de pular
+          RUSTNF_EXIGIR_OPENSSL: 1
         run: cargo test --workspace --all-features
       - name: Higiene (arquivos e historico)
         run: cargo test -p rustnf --test higiene
