@@ -832,8 +832,8 @@ private fun TelaEmitir(
         }
         preenchida = abertura
     }
-    // o app foi encerrado (ou a tela recriada) com o pedido no ar e nao ha pendente: a nota pode ter saido, e o
-    // formulario voltou cheio. Com o pedido ainda correndo neste processo, espera ele acabar
+    // o fim do envio, visto pela tela viva: a que enviou, a recriada no meio dele ou a que voltou com o app encerrado.
+    // Nesta ultima ninguem viu a resposta: sem pendente a nota pode ter saido, e o formulario voltou cheio
     androidx.compose.runtime.LaunchedEffect(ocupado) {
         if (enviando && !ocupado) {
             pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
@@ -923,7 +923,8 @@ private fun TelaEmitir(
                     pendenteDeAntes = false
                 }
                 versaoSalvos++
-                enviando = false
+                // `enviando` quem apaga e' a tela viva (o efeito acima): na recriacao dentro do mesmo processo o estado
+                // guardado e' o MESMO objeto, e apaga-lo aqui tirava o desfecho da tela nova
                 ocupado = false
             }
         }
