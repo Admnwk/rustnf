@@ -793,13 +793,13 @@ private fun TelaEmitir(
             // a tela abriu com uma pendente: autorizada, ela marca como feita a mensal que ela e', nao a que se abriu, e
             // nao conclui esta substituicao. A que nasceu nesta tela segue ligada com a mensal e a substituicao dela
             if (preenchida < 0) {
-                daMensal = withContext(Dispatchers.IO) {
-                    val mensais = runCatching { motor.mensais() }.getOrDefault(listOfNotNull(mensal))
-                    mensalDoPedido(mensais, p.pedido, p.emissao)
-                }
+                val lidas = withContext(Dispatchers.IO) { runCatching { motor.mensais() } }
+                // sem a lista a pendente pode ser de uma mensal que nao vai ficar marcada: diga
+                lidas.onFailure { resultado = Desfecho(mensagem(it, generico), false) }
+                daMensal = mensalDoPedido(lidas.getOrDefault(listOfNotNull(mensal)), p.pedido, p.emissao)
                 substituta = null
-                pendenteDeAntes = true
             }
+            pendenteDeAntes = true
             preenchida = abertura
             return@LaunchedEffect
         }
@@ -814,7 +814,15 @@ private fun TelaEmitir(
             descricao = mensal.descricao
             valor = Mascaras.limparValor(mensal.valor)
         } else if (base != null) {
-            withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(base.chave) } }.onSuccess { p ->
+            // vazio ate' ler a nota: se a leitura falha, os dados de outra nota nao podem ficar no lugar dos dela
+            documento = ""
+            nome = ""
+            codigo = ""
+            descricao = ""
+            valor = ""
+            withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(base.chave) } }.onFailure {
+                resultado = Desfecho(mensagem(it, generico), false)
+            }.onSuccess { p ->
                 documento = p.tomadorDocumento
                 nome = p.tomadorNome
                 codigo = p.codigoServico
@@ -837,6 +845,7 @@ private fun TelaEmitir(
                     // o envio da tela anterior ja' concluiu a substituicao e marcou a mensal
                     substituta = null
                     daMensal = null
+                    pendenteDeAntes = false
                 }
             } else if (pendente == null) {
                 resultado = Desfecho(interrompido, false)
