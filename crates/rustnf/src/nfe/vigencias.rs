@@ -220,7 +220,8 @@ const TABELA: [Vigencia; 23] = [
         "3a onda da v1.60: UB18-20 (1313) e UB37-20 (1314), a aliquota do IBS na compra governamental de 2027-2028 \
          pelo ente comprador (art. 473 da LC 214/2025); na nota de debito 07 (perda em estoque), o estorno de credito ou \
          o ICMS no item (UB116-40, 1317) e o dPerda no estorno (UB118a-10, 1318); o gPagAntecipado do cabecalho deixa de \
-         ser aceito (BC01-10, 1290: so' o do item)",
+         ser aceito (BC01-10, 1290: so' o do item); no credito presumido, UB122-30 (1322), UB122-40 (1323) e a \
+         declaracao de pagamento ao fornecedor (UB122a-20, 1325)",
         d(2027, 4, 26),
         Some(d(2027, 3, 29)),
     ),

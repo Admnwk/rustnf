@@ -334,7 +334,7 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.p_dif` | Percentual de diferimento: texto (o mesmo para os tres entes) ou objeto com `ibs_uf`, `ibs_mun` e `cbs`. |
 | `itens[].ibscbs.p_dev_cbs` | Percentual de devolucao de tributo da CBS (`gDevTrib`). Desde a NT 2025.002 v1.61 (09/12/2026) a SEFAZ recusa o grupo na NF-e e na NFC-e (UB62-10, 1187), e a montagem tambem. |
 | `itens[].ibscbs.trib_regular` | Tributacao regular (`gTribRegular`), exigida por alguns cClassTrib. |
-| `itens[].ibscbs.cred_pres` | Credito presumido da operacao (`gCredPresOper`). |
+| `itens[].ibscbs.cred_pres` | Credito presumido da operacao (`gCredPresOper`), so' na NF-e. Vale tambem no CST sem `gIBSCBS`: a entrada do bem movel usado (410017, art. 171 da LC 214/2025). |
 | `itens[].ibscbs.deduz_cred_pres` | O credito presumido deduz do valor do IBS/CBS do item. |
 | `itens[].ibscbs.estorno` | Estorno de credito (`gEstornoCred`). |
 | `itens[].ibscbs.mono` | Monofasia (`gIBSCBSMono`), CST 620. |
@@ -392,20 +392,22 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.cred_pres.vbc` | Base do credito presumido (vazio = a base do item). |
 | `itens[].ibscbs.cred_pres.ibs` | Credito presumido do IBS (so' nos codigos que o exigem; informado onde nao cabe = 1053, ausente onde e' exigido = 1054). |
 | `itens[].ibscbs.cred_pres.cbs` | Credito presumido da CBS (so' nos codigos que a exigem; informado onde nao cabe = 1050, ausente onde e' exigida = 1058). |
+| `itens[].ibscbs.cred_pres.declaracao_pagamento` | `true` = o emitente declara que ja' pagou o fornecedor por inteiro: sai o `xDecPag` (UB122a), com o texto do leiaute. So' nos codigos com `indDecPag` 1, na nota o 04 (nos outros, 1324); neles e' exigida desde 26/04/2027 (homologacao 29/03/2027; 1325). Antes de 14/12/2026 (homologacao 07/12/2026) o schema nao tem a tag. |
+| `itens[].ibscbs.cred_pres.sem_acento` | `true` = o `xDecPag` sem acento (o schema aceita os dois textos). |
 
 ## itens[].ibscbs.cred_pres.ibs
 
 | campo | o que e' |
 |---|---|
 | `itens[].ibscbs.cred_pres.ibs.p` | Percentual do credito presumido do IBS. |
-| `itens[].ibscbs.cred_pres.ibs.cond_sus` | Credito com condicao suspensiva. |
+| `itens[].ibscbs.cred_pres.ibs.cond_sus` | Credito em condicao suspensiva (`vCredPresCondSus`): so' no codigo 04 e na emissao de 2033 em diante (1056). |
 
 ## itens[].ibscbs.cred_pres.cbs
 
 | campo | o que e' |
 |---|---|
 | `itens[].ibscbs.cred_pres.cbs.p` | Percentual do credito presumido da CBS. |
-| `itens[].ibscbs.cred_pres.cbs.cond_sus` | Credito com condicao suspensiva. |
+| `itens[].ibscbs.cred_pres.cbs.cond_sus` | Credito em condicao suspensiva (`vCredPresCondSus`): so' no codigo 04 e na emissao de 2027 em diante (1060). |
 
 ## itens[].ibscbs.estorno
 

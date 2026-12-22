@@ -104,8 +104,8 @@ use formato::{erro, erro_r};
 use ide::{finalidade, ide};
 use item::det;
 use partes::{
-    d_perda_pl010i, dest, dfe_ref_pl010i, emit, local, pag_antecipado, red_bc_pl010i, refs_do_item,
-    regime_sn, vigencia_pl010h, vigencia_pl010i,
+    cred_pres_esquema, d_perda_pl010i, dest, dfe_ref_pl010i, emit, local, pag_antecipado,
+    red_bc_pl010i, refs_do_item, regime_sn, vigencia_pl010h, vigencia_pl010i,
 };
 use total::{inf_adic, pag, resp_tec, total, Ac};
 use transp::transp;
@@ -301,6 +301,7 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
     red_bc_pl010i(n, emissao_uf.date_naive())?;
     dfe_ref_pl010i(n, emissao_uf.date_naive())?;
     d_perda_pl010i(n, emissao_uf.date_naive())?;
+    cred_pres_esquema(n, emissao_uf.date_naive())?;
     pag_antecipado(n, &chave, emissao_uf.date_naive())?;
     ide::debito_v160(n, emissao_uf.date_naive())?;
     finalidade(n, emissao_uf.year())?;

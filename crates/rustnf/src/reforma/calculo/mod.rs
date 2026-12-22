@@ -30,8 +30,11 @@ pub use entrada::{
     AjusteCompet, AliqInformada, CredPres, CredPresTrib, CredPresZfm, EntradaItem, Mono, MonoSub,
     MonoTrib, PDif, PValor, ParTxt, RedBc, TribRegular, TribSn,
 };
-pub use especiais::TribCompraGov;
-use especiais::{compra_gov_de, cred_pres, sem_g_ibscbs, trib_regular, trib_sn, TOL_COMPRA_GOV};
+use especiais::{
+    compra_gov_de, cred_pres_do_item, cred_pres_sem_g_ibscbs, sem_g_ibscbs, trib_regular, trib_sn,
+    TOL_COMPRA_GOV,
+};
+pub use especiais::{TribCompraGov, AVISO_SEM_DEC_PAG};
 use mono::mono;
 pub use mono::regra_mono;
 pub use total::{totalizar, vnftot, TotalIbsCbs};
@@ -142,6 +145,10 @@ pub struct ItemIbsCbs {
     /// Credito presumido pela excecao 1 da UB120-20 (bem movel usado, NT 2025.002 v1.61): a montagem exige o
     /// `indBemMovelUsado` 1 no item. Pode sair junto com o [`ItemIbsCbs::cred_pres_suframa`]: vale a que a nota sustentar.
     pub cred_pres_bem_movel: bool,
+    /// O item leva o `gCredPresOper/xDecPag` (UB122a): a montagem exige o schema PL_010i.
+    pub tem_dec_pag: bool,
+    /// O cCredPres exige o `xDecPag` (`indDecPag` 1) e o pedido nao o declarou (1325 desde a 3a onda da v1.60).
+    pub falta_dec_pag: bool,
     /// `gRedBC/vRedBCIBS` (UB16b, centavos; arts. 406 e 407 da LC 214/2025); None = tag ausente.
     pub v_red_bc_ibs: Option<i64>,
     /// `gRedBC/vRedBCCBS` (UB16c, centavos); None = tag ausente.
@@ -329,8 +336,8 @@ pub const TP_NF_CREDITO_SEM_ALIQ_DA_LEI: [&str; 3] = ["03", "04", "06"];
 pub(crate) const V1_60_INICIO: (&str, &str) = ("2026-12-14", "2026-12-07");
 
 /// Inicio da 3a onda da NT 2025.002 v1.60 (producao, homologacao): UB18-20/1313 e UB37-20/1314, a aliquota do IBS na
-/// compra governamental de 2027-2028 (chave `nt2025_002.v1_60_onda3` de `nfe::vigencias`; cronograma no txt da v1.60
-/// :306-313).
+/// compra governamental de 2027-2028, e UB122a-20/1325, a declaracao de pagamento do credito presumido (chave
+/// `nt2025_002.v1_60_onda3` de `nfe::vigencias`; cronograma no txt da v1.60 :306-313).
 pub(crate) const V1_60_ONDA3_INICIO: (&str, &str) = ("2027-04-26", "2027-03-29");
 
 /// O dia do item ja' alcancou o inicio dado (producao, homologacao), no ambiente dele?
@@ -731,6 +738,8 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         tp_ente_gov: None,
         cred_pres_suframa: false,
         cred_pres_bem_movel: false,
+        tem_dec_pag: false,
+        falta_dec_pag: false,
         v_red_bc_ibs: None,
         v_red_bc_cbs: None,
         tem_red_bc: false,
@@ -856,27 +865,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
             (it.v_red_bc_ibs, it.v_red_bc_cbs, it.tem_red_bc) = (rbc_i, rbc_c, e.red_bc.is_some());
             it.ind_transicao_408 = e.ind_transicao_408;
             if let Some(cp) = &e.cred_pres {
-                // UB120-20 (NT 2025.002 v1.61), cClassTrib sem o indicador: exc. 1, bem movel usado (indBemMovelUsado 1)
-                // com qualquer cCredPres; exc. 2, emitente com inscricao na Suframa (ISUFEmit) e cCredPres 07, 10, 11 ou
-                // 13 (aquisicao na ZFM e nas ALC). As duas podem valer: a montagem aceita a que a nota sustentar.
-                let ccp = format!("{:0>2}", cp.c_cred_pres.trim());
-                if !k.ind_g_cred_pres_oper {
-                    let bem_movel = e.bem_movel_usado;
-                    let suframa = e.isuf_emit && matches!(ccp.as_str(), "07" | "10" | "11" | "13");
-                    if !bem_movel && !suframa {
-                        return Err(ErroReforma::novo(
-                            format!("cClassTrib {} nao permite credito presumido da operacao (ind_gCredPresOper; excecao 1: \
-                                     bem movel usado, indBemMovelUsado 1; excecao 2: emitente com ISUFEmit e cCredPres \
-                                     07/10/11/13) -- NT 2025.002 v1.61 UB120-20, rejeicao 1175", k.codigo),
-                            "UB120-20/1175",
-                        ));
-                    }
-                    (it.cred_pres_bem_movel, it.cred_pres_suframa) = (bem_movel, suframa);
-                }
-                let (n, v) = cred_pres(base, cp)?;
-                cp_nos = n;
-                (it.v_cred_pres_ibs, it.v_cred_pres_cbs) = (v.ibs, v.cbs);
-                (it.v_cred_pres_cond_sus_ibs, it.v_cred_pres_cond_sus_cbs) = (v.ibs_cs, v.cbs_cs);
+                cp_nos = cred_pres_do_item(&mut it, base, cp, k, e)?;
             }
             it.v_ibs = it.ibs_uf.v + it.ibs_mun.v
                 - if e.deduz_cred_pres {
@@ -1007,14 +996,11 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 ],
             ));
         }
-        None => {
-            if e.cred_pres.is_some() || e.p_dif.is_some() {
-                return Err(ErroReforma::novo(
-                    format!("CST {} nao leva grupo de valores neste documento -- o item vai so' com CST e cClassTrib", c.cst),
-                    "UB13-20/1021",
-                ));
-            }
-        }
+        None => {}
+    }
+    if let (Some(cp), true) = (&e.cred_pres, grupo != Some("gIBSCBS")) {
+        cred_pres_sem_g_ibscbs(&c.cst, cp, e)?;
+        cp_nos = cred_pres_do_item(&mut it, base, cp, k, e)?;
     }
     // XSD TTribNFe/TTribNFCe (PL_010h): depois do choice de valores, antes do gEstornoCred
     if trib_gov.is_some() && grupo != Some("gIBSCBS") {
@@ -1068,7 +1054,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         }
         raiz.push(g("gEstornoCred", nos));
     }
-    if grupo == Some("gIBSCBS") && e.cred_pres.is_some() {
+    if e.cred_pres.is_some() {
         raiz.push(g("gCredPresOper", cp_nos));
     }
     if let Some(z) = &e.cred_pres_zfm {

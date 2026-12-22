@@ -47,6 +47,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     out.extend(modelo_referenciado(n));
     out.extend(gtin(n));
     out.extend(icms_item(n));
+    out.extend(cred_pres(n));
     out.extend(super::nfce::como_lista(&super::cfop_devolucao::regras(n)));
     let varejo = super::nfce::regras(n);
     if !varejo.is_empty() {
@@ -591,6 +592,68 @@ fn estorno_perda(
             out.push(format!(
                 "1321-Rejeicao: Data da perda maior que a data atual [nItem: {i}]"
             ));
+        }
+    }
+    out
+}
+
+/// `gCredPresOper` do item (NT 2025.002 v1.61). Pela data da 3a onda da v1.60: UB122-30 (1322, residuos so' com o codigo
+/// 03, que nem se apropria pela nota), UB122-40 (1323, o 04 pede o `indBemMovelUsado` 1) e UB122a-20 (1325). Sem data:
+/// UB125-10 (1107) e UB129-10 (1124), o `vCredPres` do codigo 04 ate' o `vProd` do item.
+fn cred_pres(n: &Nota) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(dia) = dia_uf(n).filter(|_| n.modelo == 55) else {
+        return out;
+    };
+    let onda3 = desde(n, dia, "nt2025_002.v1_60_onda3");
+    for (i, it) in n.itens.iter().enumerate() {
+        let i = i + 1;
+        let Some(ib) = it.ibscbs.as_ref() else {
+            continue;
+        };
+        let Some((_, ccp)) = ib
+            .tags()
+            .into_iter()
+            .find(|(c, _)| c.ends_with("/gCredPresOper/cCredPres"))
+        else {
+            continue;
+        };
+        if onda3 {
+            if ccp != "03" && ib.cclass_trib == "410016" {
+                out.push(format!(
+                    "1322-Rejeicao: cClassTrib incompativel com o cCredPres informado [nItem: {i}]"
+                ));
+            }
+            if ccp == "04" && it.ind_bem_movel_usado.as_deref().map(str::trim) != Some("1") {
+                out.push(format!(
+                    "1323-Rejeicao: cCredPres informado exige indBemMovelUsado igual a 1 [nItem: {i}]"
+                ));
+            }
+            if ib.falta_dec_pag {
+                out.push(format!(
+                    "1325-Rejeicao: Declaracao de pagamento ao fornecedor nao informada [nItem: {i}]"
+                ));
+            }
+        }
+        if ccp != "04" {
+            continue;
+        }
+        // quantidade ou preco ilegivel: o `montar` recusa a nota com o nome do campo
+        let vprod = match &it.valor_produto {
+            Some(v) => Dec::parse(v, "vProd"),
+            None => Dec::parse(&it.quantidade, "qCom")
+                .and_then(|q| Dec::parse(&it.valor_unitario, "vUnCom").map(|v| q.vezes(v))),
+        };
+        let Ok(vprod) = vprod.map(c) else { continue };
+        for (v, cod, trib) in [
+            (ib.v_cred_pres_ibs, "1107", "do IBS"),
+            (ib.v_cred_pres_cbs, "1124", "da CBS"),
+        ] {
+            if i128::from(v) > vprod {
+                out.push(format!(
+                    "{cod}-Rejeicao: Valor do Credito Presumido {trib} nao pode ser superior a vProd [nItem: {i}]"
+                ));
+            }
         }
     }
     out

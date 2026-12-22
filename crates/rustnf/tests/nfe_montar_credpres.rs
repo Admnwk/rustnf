@@ -35,6 +35,7 @@ fn entrada(codigo: &str, ibs: bool, cbs: bool) -> EntradaItem {
             vbc: None,
             ibs: if ibs { trib() } else { None },
             cbs: if cbs { trib() } else { None },
+            ..CredPres::default()
         }),
         ..EntradaItem::default()
     }
