@@ -386,8 +386,8 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
     s
 }
 
-/// Os ambientes em que uma recusa que a nota ja' tem parou a conferencia: na vespera e no dia ela nao e' mudanca, mas
-/// esconde o que viria depois dela.
+/// Os ambientes em que uma recusa que ja' vinha da vespera (a de hoje ou a de uma data anterior da janela) parou a
+/// conferencia: ela nao e' mudanca, mas esconde o que viria depois dela.
 fn parciais_sem_mudanca(mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
     [Ambiente::Producao, Ambiente::Homologacao]
         .into_iter()
@@ -398,8 +398,8 @@ fn parciais_sem_mudanca(mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
         })
         .map(|a| {
             format!(
-                "conferencia parcial em {}: uma recusa que a nota ja' tem nesse ambiente parou a conferencia antes do \
-                 fim; as regras seguintes nao foram vistas\n",
+                "conferencia parcial em {}: numa das datas, uma recusa que ja' vinha da vespera parou a conferencia antes \
+                 do fim; as regras seguintes nao foram vistas\n",
                 nfe::nome_do_ambiente(a)
             )
         })

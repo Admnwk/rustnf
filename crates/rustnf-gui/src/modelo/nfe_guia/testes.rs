@@ -126,6 +126,30 @@ fn previsao_so_as_datas_que_recusam_com_data_ambiente_codigo_e_origem() {
 }
 
 #[test]
+fn previsao_parcial_sem_mudanca_e_dita_uma_vez_por_ambiente() {
+    let parcial = |ambiente| Mudanca {
+        parcial: true,
+        ..mudanca(ambiente, vec![], vec![])
+    };
+    let v = avisos_da_previsao(&[
+        parcial(Ambiente::Producao),
+        parcial(Ambiente::Producao),
+        mudanca(Ambiente::Homologacao, vec![], vec![]),
+    ]);
+    assert_eq!(v.len(), 1, "{v:?}");
+    assert!(
+        v[0].contains("em produção") && v[0].contains("parou antes do fim"),
+        "{v:?}"
+    );
+    // a data que afeta a nota ja' diz a recusa que parou a conferencia
+    let nova = Mudanca {
+        parcial: true,
+        ..mudanca(Ambiente::Producao, vec![recusa("1289", "x")], vec![])
+    };
+    assert_eq!(avisos_da_previsao(&[nova]).len(), 1);
+}
+
+#[test]
 fn previsao_em_homologacao_na_virada_do_ano_e_recusa_sem_codigo() {
     let mut m = mudanca(
         Ambiente::Homologacao,
