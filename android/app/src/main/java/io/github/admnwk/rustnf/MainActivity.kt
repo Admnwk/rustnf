@@ -82,6 +82,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -147,12 +148,25 @@ internal fun mensagem(e: Throwable, generico: String): String = when (e) {
     else -> generico
 }
 
+/**
+ * Ha uma emissao no ar NESTE PROCESSO (nao so' nesta tela: a Activity recriada encontra o pedido da anterior ainda
+ * correndo). Com ela nao se sai da tela Emitir: reaberta, ela viria com o formulario cheio e sem o desfecho, e o segundo
+ * toque em Emitir seria outra nota.
+ */
+private val emitindo = mutableStateOf(false)
+
+/** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
+private var desfechoDoEnvio: Desfecho? = null
+
+/** Muda no fim de cada envio: o que falha antes de a tela redesenhar nao chega a mudar `emitindo` para ela. */
+private val enviosTerminados = mutableIntStateOf(0)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>) {
     val contexto = LocalContext.current
     // a tela aberta e o que ela preenche voltam se o Android encerrar o app em segundo plano (Guardado.kt)
-    val guardaDaMensal = remember { guardaMensal { runCatching { motor.mensais() }.getOrDefault(emptyList()) } }
+    val guardaDaMensal = remember { guardaMensal { runCatching { motor.mensais() }.getOrNull() } }
     var tela by rememberSaveable { mutableStateOf(Tela.INICIO) }
     // muda a cada gravacao para a tela inicial reler o estado
     var versaoEstado by remember { mutableIntStateOf(0) }
@@ -164,15 +178,26 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
     var semente by remember { mutableStateOf<PedidoServico?>(null) }
     // muda quando o aviso de uma nota mensal e' tocado: a tela Emitir, mesmo ja aberta, se preenche de novo
     var abertura by rememberSaveable { mutableIntStateOf(0) }
-    val voltar = { versaoEstado++; base = null; mensal = null; semente = null; tela = Tela.INICIO }
+    val voltar = {
+        if (!emitindo.value) {
+            versaoEstado++
+            base = null
+            mensal = null
+            semente = null
+            tela = Tela.INICIO
+        }
+    }
     // o aviso tocado abre a tela Emitir com a nota mensal dele
-    androidx.compose.runtime.LaunchedEffect(avisoTocado.value) {
+    androidx.compose.runtime.LaunchedEffect(avisoTocado.value, tela) {
         val apelido = avisoTocado.value ?: return@LaunchedEffect
+        // tocado com um pedido no ar, espera: abre quando o usuario sair da tela Emitir, ja' com o desfecho visto
+        if (emitindo.value) return@LaunchedEffect
         // zerar o aviso so' no fim: a troca da chave reinicia este efeito e cancelaria a busca abaixo
-        Lembrete.tirar(contexto, apelido)
         val achada = withContext(Dispatchers.IO) {
             runCatching { motor.mensais() }.getOrDefault(emptyList()).firstOrNull { it.apelido == apelido }
         }
+        if (emitindo.value) return@LaunchedEffect
+        Lembrete.tirar(contexto, apelido)
         if (achada != null) {
             base = null
             substituir = false
@@ -193,7 +218,7 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
                 title = { Text(stringResource(tela.titulo)) },
                 navigationIcon = {
                     if (tela != Tela.INICIO) {
-                        IconButton(onClick = voltar) {
+                        IconButton(onClick = voltar, enabled = !emitindo.value) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.voltar))
                         }
                     }
@@ -723,7 +748,7 @@ private fun TelaEmitir(
     var descricao by rememberSaveable { mutableStateOf("") }
     var valor by rememberSaveable { mutableStateOf("") }
     var salvar by rememberSaveable { mutableStateOf(true) }
-    var ocupado by remember { mutableStateOf(false) }
+    var ocupado by emitindo
     // um pedido estava no ar quando o app foi para o segundo plano: se ele voltar encerrado, ninguem viu o desfecho
     var enviando by rememberSaveable { mutableStateOf(false) }
     var resultado by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
@@ -761,21 +786,23 @@ private fun TelaEmitir(
     var daMensal by rememberSaveable(stateSaver = guardaDaMensal) { mutableStateOf(mensal) }
     // a abertura que ja preencheu o formulario: na volta do app encerrado ele fica como o usuario deixou
     var preenchida by rememberSaveable { mutableIntStateOf(-1) }
+    // a tela abriu com uma pendente de antes: quem desiste dela volta ao que veio fazer (`refazer` preenche de novo)
+    var pendenteDeAntes by rememberSaveable { mutableStateOf(false) }
+    var refazer by remember { mutableIntStateOf(0) }
     // a nota nova comeca com os dados da nota mensal ou da nota base (sem pendente: a pendente manda no formulario)
-    androidx.compose.runtime.LaunchedEffect(abertura) {
+    androidx.compose.runtime.LaunchedEffect(abertura, refazer) {
         if (preenchida == abertura) return@LaunchedEffect
-        // com um pedido no ar o formulario e' dele
-        if (ocupado) {
-            preenchida = abertura
-            return@LaunchedEffect
-        }
         pendente?.let { p ->
-            // a tela abriu com uma pendente: se ela e' de outra nota, autorizada nao marca esta mensal como feita nem
-            // conclui esta substituicao. A pendente que nasceu nesta tela segue ligada com a mensal e a substituicao dela
+            // a tela abriu com uma pendente: autorizada, ela marca como feita a mensal que ela e', nao a que se abriu, e
+            // nao conclui esta substituicao. A que nasceu nesta tela segue ligada com a mensal e a substituicao dela
             if (preenchida < 0) {
-                daMensal = mensal?.takeIf { it.mesmaNota(p.pedido) }
+                val lidas = withContext(Dispatchers.IO) { runCatching { motor.mensais() } }
+                // sem a lista a pendente pode ser de uma mensal que nao vai ficar marcada: diga
+                lidas.onFailure { resultado = Desfecho(mensagem(it, generico), false) }
+                daMensal = mensalDoPedido(lidas.getOrDefault(listOfNotNull(mensal)), p.pedido, p.emissao)
                 substituta = null
             }
+            pendenteDeAntes = true
             preenchida = abertura
             return@LaunchedEffect
         }
@@ -790,7 +817,15 @@ private fun TelaEmitir(
             descricao = mensal.descricao
             valor = Mascaras.limparValor(mensal.valor)
         } else if (base != null) {
-            withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(base.chave) } }.onSuccess { p ->
+            // vazio ate' ler a nota: se a leitura falha, os dados de outra nota nao podem ficar no lugar dos dela
+            documento = ""
+            nome = ""
+            codigo = ""
+            descricao = ""
+            valor = ""
+            withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(base.chave) } }.onFailure {
+                resultado = Desfecho(mensagem(it, generico), false)
+            }.onSuccess { p ->
                 documento = p.tomadorDocumento
                 nome = p.tomadorNome
                 codigo = p.codigoServico
@@ -800,11 +835,24 @@ private fun TelaEmitir(
         }
         preenchida = abertura
     }
-    // o app foi encerrado com o pedido no ar e nao ha pendente: a nota pode ter saido, e o formulario voltou cheio
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    // o fim do envio, visto pela tela viva: a que enviou, a recriada no meio dele ou a que voltou com o app encerrado.
+    // Nesta ultima ninguem viu a resposta: sem pendente a nota pode ter saido, e o formulario voltou cheio
+    androidx.compose.runtime.LaunchedEffect(ocupado, enviosTerminados.intValue) {
         if (enviando && !ocupado) {
+            pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
             enviando = false
-            if (pendente == null) resultado = Desfecho(interrompido, false)
+            val desfecho = desfechoDoEnvio
+            if (desfecho != null) {
+                resultado = desfecho
+                if (desfecho.ok) {
+                    // o envio da tela anterior ja' concluiu a substituicao e marcou a mensal
+                    substituta = null
+                    daMensal = null
+                    pendenteDeAntes = false
+                }
+            } else if (pendente == null) {
+                resultado = Desfecho(interrompido, false)
+            }
         }
     }
     val livre = pendente == null && !ocupado
@@ -821,10 +869,12 @@ private fun TelaEmitir(
         ocupado = true
         enviando = true
         resultado = null
+        desfechoDoEnvio = null
         val guardar = salvar
-        escopo.launch {
-            // sair da tela com o pedido no ar nao pode perder o que vem depois dele: a nota sai do mesmo jeito, e a
-            // mensal ficaria por fazer
+        val reenviada = pendente
+        // comeca ja' (UNDISPATCHED) e vai ate' o fim (NonCancellable): a tela recriada no meio nao pode perder o que vem
+        // depois do envio (a nota sai do mesmo jeito, e a mensal ficaria por fazer) nem deixar `ocupado` preso
+        escopo.launch(start = CoroutineStart.UNDISPATCHED) {
             withContext(NonCancellable) {
                 val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
                 // so' a nota autorizada salva: o cliente recusado pela Receita nao entra na lista
@@ -833,10 +883,19 @@ private fun TelaEmitir(
                 } else {
                     null
                 }
-                // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe)
+                // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe); a
+                // pendente do mes passado, reenviada depois da virada, nao marca a do mes novo
                 val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
-                    withContext(Dispatchers.IO) { runCatching { motor.marcarMensalFeita(m.apelido) } }
-                        .onSuccess { Lembrete.tirar(contexto, m.apelido); daMensal = null }
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val deste = reenviada == null || motor.mensais().any {
+                                it.apelido == m.apelido && reenviada.emissao.startsWith(it.mes)
+                            }
+                            if (deste) motor.marcarMensalFeita(m.apelido)
+                            deste
+                        }
+                    }
+                        .onSuccess { marcada -> if (marcada) Lembrete.tirar(contexto, m.apelido); daMensal = null }
                         .exceptionOrNull()?.let { mensagem(it, generico) }
                 }
                 resultado = r.fold(
@@ -859,12 +918,18 @@ private fun TelaEmitir(
                     },
                     { Desfecho(mensagem(it, generico), false) },
                 )
+                desfechoDoEnvio = resultado
                 pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
                 // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
-                if (r.isSuccess) substituta = null
+                if (r.isSuccess) {
+                    substituta = null
+                    pendenteDeAntes = false
+                }
                 versaoSalvos++
-                enviando = false
+                // `enviando` quem apaga e' a tela viva (o efeito acima): na recriacao dentro do mesmo processo o estado
+                // guardado e' o MESMO objeto, e apaga-lo aqui tirava o desfecho da tela nova
                 ocupado = false
+                enviosTerminados.intValue++
             }
         }
     }
@@ -1034,6 +1099,11 @@ private fun TelaEmitir(
                     runCatching { motor.desistirPendente() }
                         .onFailure { resultado = Desfecho(mensagem(it, generico), false) }
                     pendente = runCatching { motor.pendente() }.getOrNull()
+                    if (pendente == null && pendenteDeAntes) {
+                        pendenteDeAntes = false
+                        preenchida = -1
+                        refazer++
+                    }
                 }) { Text(stringResource(R.string.pendente_desistir_sim)) }
             },
             dismissButton = {
