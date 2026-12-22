@@ -9,6 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use rustnf::nfe::sefaz::Transporte;
+use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::agente::Acao;
 use rustnf_app::cadastros::referencias;
 use rustnf_app::cofre::Cofre;
@@ -339,11 +340,22 @@ fn conferir(a: &ArgConferirNfe, config: Option<&Path>) -> Result<(), Erro> {
 fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> String {
     let afetam: Vec<_> = mudancas.iter().filter(|m| m.afeta()).collect();
     if afetam.is_empty() {
-        return format!(
+        let mut s = format!(
             "previsao: nada muda para esta nota nos proximos {dias} dias ({} conferida{})\n",
             quantas(mudancas.len(), "data de mudanca", "datas de mudanca"),
             if mudancas.len() == 1 { "" } else { "s" }
         );
+        // a mesma recusa na vespera e no dia nao e' mudanca, mas esconde o que viria depois dela
+        for ambiente in [Ambiente::Producao, Ambiente::Homologacao] {
+            if mudancas.iter().any(|m| m.parcial && m.ambiente == ambiente) {
+                s.push_str(&format!(
+                    "  conferencia parcial em {}: uma recusa que a nota ja' tem nesse ambiente parou a conferencia antes do \
+                     fim; as regras seguintes nao foram vistas\n",
+                    nfe::nome_do_ambiente(ambiente)
+                ));
+            }
+        }
+        return s;
     }
     let mut s = format!("previsao para os proximos {dias} dias:\n");
     for m in afetam {
@@ -804,5 +816,17 @@ mod testes {
         };
         assert!(super::texto_da_previsao(30, &[m(true)]).contains("conferencia parcial"));
         assert!(!super::texto_da_previsao(30, &[m(false)]).contains("conferencia parcial"));
+        // a recusa que ja' existia na vespera: nada muda, mas o texto diz que a conferencia parou, e em que ambiente
+        let igual = |parcial| Mudanca {
+            novas: Vec::new(),
+            ..m(parcial)
+        };
+        let t = super::texto_da_previsao(30, &[igual(true)]);
+        assert!(
+            t.contains("nada muda") && t.contains("conferencia parcial em producao"),
+            "{t}"
+        );
+        assert!(!t.contains("em homologacao"), "{t}");
+        assert!(!super::texto_da_previsao(30, &[igual(false)]).contains("conferencia parcial"));
     }
 }
