@@ -127,6 +127,35 @@ fn so_o_primeiro_de_janeiro_e_virada_do_ano() {
         "{dias:?}"
     );
 }
+
+/// O inicio da cobranca do IBS/CBS e' dia de mudanca mesmo fora de 1o de janeiro: a virada de 2027 e' em marco.
+#[test]
+fn o_inicio_da_cobranca_entra_na_previsao() {
+    let mut v = base();
+    v["emissao"] = json!("2026-12-28T10:00:00-03:00");
+    let n = nota_de_json(&v).unwrap();
+    let inicio = n.inicio_cobranca;
+    assert_eq!(inicio, dia("2027-03-01"));
+    let ms = previsao(&n, dia("2026-12-28"), 90);
+    let dias: Vec<NaiveDate> = ms
+        .iter()
+        .filter(|m| m.inicio_da_cobranca)
+        .map(|m| m.dia)
+        .collect();
+    assert!(
+        !dias.is_empty() && dias.iter().all(|d| *d == inicio),
+        "{dias:?}"
+    );
+    // o inicio e' o da nota, nao o do processo: lida por outro inicio, e' o dela que entra
+    let mut outra = n.clone();
+    outra.inicio_cobranca = dia("2027-06-01");
+    let ms = previsao(&outra, dia("2027-05-20"), 20);
+    assert!(ms.iter().any(|m| m.dia == dia("2027-06-01")
+        && m.inicio_da_cobranca
+        && !m.virada_do_ano
+        && m.regras.is_empty()));
+}
+
 /// A NFC-e simples de `nfce_montar.json`.
 fn nfce() -> Value {
     let p =

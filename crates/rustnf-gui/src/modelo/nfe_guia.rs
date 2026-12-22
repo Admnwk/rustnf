@@ -140,6 +140,9 @@ pub fn avisos_da_previsao(mudancas: &[Mudanca]) -> Vec<String> {
         if m.virada_do_ano {
             origem.push("virada do ano".into());
         }
+        if m.inicio_da_cobranca {
+            origem.push("início da cobrança do IBS e da CBS".into());
+        }
         let ambiente = match m.ambiente {
             Ambiente::Producao => "em produção",
             Ambiente::Homologacao => "em homologação",

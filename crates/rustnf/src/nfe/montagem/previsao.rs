@@ -3,7 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Previsao de vigencia: o que muda para ESTA nota nos proximos dias, pelo calendario das Notas Tecnicas
-//! ([`vigencias`]) e pela virada do ano (aliquotas e regras da Reforma Tributaria que mudam por ano).
+//! ([`vigencias`]), pela virada do ano (aliquotas e regras da Reforma Tributaria que mudam por ano) e pelo inicio da
+//! cobranca do IBS/CBS ([`crate::reforma::calendario`]), o da nota.
 //!
 //! Para cada dia em que uma regra passa a valer no ambiente da nota (e em producao, quando a nota e' de homologacao), a
 //! nota e' conferida como se fosse emitida na vespera e no proprio dia, com o mesmo pedido; a diferenca entre as duas
@@ -65,6 +66,8 @@ pub struct Mudanca {
     pub regras: Vec<&'static Vigencia>,
     /// O dia e' 1o de janeiro: aliquotas e regras da Reforma que mudam por ano.
     pub virada_do_ano: bool,
+    /// O dia e' o do inicio da cobranca do IBS/CBS da nota ([`Nota::inicio_cobranca`]).
+    pub inicio_da_cobranca: bool,
     /// Recusas que a nota passa a ter nesse dia (na vespera ela nao as tinha).
     pub novas: Vec<Recusa>,
     /// Recusas que a nota deixa de ter nesse dia. Vazia no dia em que a conferencia parou antes do fim.
@@ -133,6 +136,7 @@ fn mudanca(
         dia,
         ambiente,
         virada_do_ano: dia.month() == 1 && dia.day() == 1,
+        inicio_da_cobranca: false,
         novas: depois
             .iter()
             .filter(|r| !antes.contains(r))
@@ -153,9 +157,11 @@ fn emitida_em(n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Nota {
     c
 }
 
-/// Os dias de mudanca em `(hoje, ate]` no ambiente, com as linhas do calendario de cada um.
+/// Os dias de mudanca em `(hoje, ate]` no ambiente, com as linhas do calendario de cada um: os das Notas Tecnicas, os
+/// 1o de janeiro e o `inicio` da cobranca do IBS/CBS.
 fn dias_de_mudanca(
     ambiente: Ambiente,
+    inicio: NaiveDate,
     hoje: NaiveDate,
     ate: NaiveDate,
 ) -> Vec<(NaiveDate, Vec<&'static Vigencia>)> {
@@ -177,6 +183,7 @@ fn dias_de_mudanca(
             por(d, None);
         }
     }
+    por(inicio, None);
     dias.sort_by_key(|(d, _)| *d);
     dias
 }
@@ -197,17 +204,19 @@ pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
     }
     let mut out = Vec::new();
     for (tp_amb, ambiente) in ambientes {
-        for (dia, regras) in dias_de_mudanca(ambiente, hoje, ate) {
+        for (dia, regras) in dias_de_mudanca(ambiente, n.inicio_cobranca, hoje, ate) {
             let Some(vespera) = dia.pred_opt() else {
                 continue;
             };
-            out.push(mudanca(
+            let mut m = mudanca(
                 dia,
                 ambiente,
                 regras,
                 recusas(&emitida_em(n, vespera, &uf, tp_amb)),
                 recusas(&emitida_em(n, dia, &uf, tp_amb)),
-            ));
+            );
+            m.inicio_da_cobranca = dia == n.inicio_cobranca;
+            out.push(m);
         }
     }
     out.sort_by_key(|m| (m.dia, m.ambiente != Ambiente::Producao));
@@ -301,7 +310,7 @@ mod testes {
         // 09/12 (a NT 2025.002 v1.61, de producao imediata) e' o proprio hoje: nao entra
         let hoje = dia(2026, 12, 9);
         let ate = dia(2027, 1, 31);
-        let d = dias_de_mudanca(Ambiente::Producao, hoje, ate);
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), hoje, ate);
         let datas: Vec<String> = d.iter().map(|(x, _)| x.to_string()).collect();
         assert_eq!(datas, ["2026-12-14", "2027-01-01", "2027-01-18"], "{d:?}");
         // 14/12 junta as tres linhas do calendario que comecam no dia
@@ -315,9 +324,9 @@ mod testes {
         let chaves: Vec<&str> = d[2].1.iter().map(|v| v.chave).collect();
         assert_eq!(chaves, ["nt2026_011.lote1"]);
         // hoje nao entra; o ultimo dia entra
-        let d = dias_de_mudanca(Ambiente::Producao, dia(2026, 12, 14), ate);
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), dia(2026, 12, 14), ate);
         assert_eq!(d.len(), 2);
-        let d = dias_de_mudanca(Ambiente::Producao, hoje, dia(2026, 12, 14));
+        let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), hoje, dia(2026, 12, 14));
         assert_eq!(d.len(), 1);
     }
 }

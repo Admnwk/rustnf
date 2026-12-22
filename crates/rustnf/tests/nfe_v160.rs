@@ -60,6 +60,12 @@ fn sem_classicos(v: &mut Value) {
     }
 }
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn competapur_da_transferencia_de_credito_pela_data_do_pl_010i() {
     // a partir da vigencia: sem o competApur e' falha de schema; com ele, abre o grupo
@@ -456,25 +462,28 @@ fn venda_sem_pis_cofins(dia: &str) -> Value {
 
 #[test]
 fn sem_pis_e_cofins_a_partir_de_2027_pela_q01_20_e_s01_20() {
-    // 2026: a nota normal sem PIS e' a 745 (e sem COFINS, a 748)
-    let e = montar_v(&venda_sem_pis_cofins("2026-12-31")).unwrap_err();
-    assert_eq!((e.campo.as_str(), e.regra.as_str()), ("PIS", "745"), "{e}");
-    assert!(e.to_string().contains("Q01-20"), "{e}");
-    let mut v = venda_sem_pis_cofins("2026-12-31");
-    v["itens"][0]["pis"] = json!({"cst": "01", "vbc": "100", "aliquota": "1.65", "valor": "1.65"});
-    let e = montar_v(&v).unwrap_err();
-    assert_eq!(
-        (e.campo.as_str(), e.regra.as_str()),
-        ("COFINS", "748"),
-        "{e}"
-    );
-    // 2027 (excecao 2): monta sem os dois grupos
-    let m = montar_v(&venda_sem_pis_cofins("2027-01-01")).unwrap();
-    assert!(
-        !m.xml.contains("<PIS>") && !m.xml.contains("<COFINS>"),
-        "{}",
-        m.xml
-    );
+    pela_lei(|| {
+        // 2026: a nota normal sem PIS e' a 745 (e sem COFINS, a 748)
+        let e = montar_v(&venda_sem_pis_cofins("2026-12-31")).unwrap_err();
+        assert_eq!((e.campo.as_str(), e.regra.as_str()), ("PIS", "745"), "{e}");
+        assert!(e.to_string().contains("Q01-20"), "{e}");
+        let mut v = venda_sem_pis_cofins("2026-12-31");
+        v["itens"][0]["pis"] =
+            json!({"cst": "01", "vbc": "100", "aliquota": "1.65", "valor": "1.65"});
+        let e = montar_v(&v).unwrap_err();
+        assert_eq!(
+            (e.campo.as_str(), e.regra.as_str()),
+            ("COFINS", "748"),
+            "{e}"
+        );
+        // 2027 (excecao 2): monta sem os dois grupos
+        let m = montar_v(&venda_sem_pis_cofins("2027-01-01")).unwrap();
+        assert!(
+            !m.xml.contains("<PIS>") && !m.xml.contains("<COFINS>"),
+            "{}",
+            m.xml
+        );
+    });
 }
 
 /// Chave ficticia de NF-e (modelo 55) emitida em AAMM; o DV nao importa para o ano.
@@ -539,103 +548,105 @@ fn o_item_nao_contradiz_a_nota() {
 
 #[test]
 fn ano_da_nota_referenciada_vem_da_chave_para_a_cbs_monofasica_de_2027() {
-    // devolucao de 2027 com a CBS monofasica ad valorem: so' passa se a NF-e referenciada for de antes de 2027
-    let pedido = |cab: Option<&str>, item: Option<&str>, tp_amb: i64| {
-        let mut v = venda_sem_pis_cofins("2027-01-10");
-        v["tp_amb"] = json!(tp_amb);
-        v["fin_nfe"] = json!(4);
-        if let Some(a) = cab {
-            v["refs_nfe"] = json!([chave_nfe(a)]);
-        }
-        if let Some(a) = item {
-            v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
-        }
-        v["itens"][0]["ibscbs"] = json!({
-            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
-            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
-                     "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
-        });
-        // `null` ou vazio no item vale como ausente: a finalidade e o ano vem da nota
-        for vazio in [Value::Null, json!(""), json!(" ")] {
-            for k in ["fin_nfe", "ano_ref_cabecalho", "ano_ref_item"] {
-                let mut nulo = v.clone();
-                nulo["itens"][0]["ibscbs"][k] = vazio.clone();
-                assert_eq!(
-                    nota_de_json(&nulo).is_ok(),
-                    nota_de_json(&v).is_ok(),
-                    "{k} {vazio}"
-                );
+    pela_lei(|| {
+        // devolucao de 2027 com a CBS monofasica ad valorem: so' passa se a NF-e referenciada for de antes de 2027
+        let pedido = |cab: Option<&str>, item: Option<&str>, tp_amb: i64| {
+            let mut v = venda_sem_pis_cofins("2027-01-10");
+            v["tp_amb"] = json!(tp_amb);
+            v["fin_nfe"] = json!(4);
+            if let Some(a) = cab {
+                v["refs_nfe"] = json!([chave_nfe(a)]);
+            }
+            if let Some(a) = item {
+                v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
+            }
+            v["itens"][0]["ibscbs"] = json!({
+                "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+                "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                         "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+            });
+            // `null` ou vazio no item vale como ausente: a finalidade e o ano vem da nota
+            for vazio in [Value::Null, json!(""), json!(" ")] {
+                for k in ["fin_nfe", "ano_ref_cabecalho", "ano_ref_item"] {
+                    let mut nulo = v.clone();
+                    nulo["itens"][0]["ibscbs"][k] = vazio.clone();
+                    assert_eq!(
+                        nota_de_json(&nulo).is_ok(),
+                        nota_de_json(&v).is_ok(),
+                        "{k} {vazio}"
+                    );
+                }
+            }
+            nota_de_json(&v)
+        };
+        // o ano no item so' repete o das chaves: sem referencia que o sustente, nao libera a monofasica nas duas modalidades
+        for (cab, item, k, ano, passa) in [
+            (Some("2612"), None, "ano_ref_cabecalho", 2026, true),
+            (None, Some("2612"), "ano_ref_item", 2026, true),
+            (Some("2701"), None, "ano_ref_cabecalho", 2026, false),
+            (None, None, "ano_ref_cabecalho", 2026, false),
+            (None, Some("2701"), "ano_ref_item", 2026, false),
+            (None, None, "ano_ref_item", 2026, false),
+        ] {
+            let mut v = venda_sem_pis_cofins("2027-01-10");
+            v["tp_amb"] = json!(1);
+            v["fin_nfe"] = json!(4);
+            if let Some(a) = cab {
+                v["refs_nfe"] = json!([chave_nfe(a)]);
+            }
+            if let Some(a) = item {
+                v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
+            }
+            v["itens"][0]["ibscbs"] = json!({
+                "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+                "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                         "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+            });
+            v["itens"][0]["ibscbs"][k] = json!(ano);
+            match nota_de_json(&v) {
+                Ok(_) => assert!(passa, "{cab:?} {item:?} {k}: passou"),
+                Err(e) => {
+                    let m = e.to_string();
+                    assert!(!passa && m.contains(k), "{cab:?} {item:?} {k}: {m}");
+                }
             }
         }
-        nota_de_json(&v)
-    };
-    // o ano no item so' repete o das chaves: sem referencia que o sustente, nao libera a monofasica nas duas modalidades
-    for (cab, item, k, ano, passa) in [
-        (Some("2612"), None, "ano_ref_cabecalho", 2026, true),
-        (None, Some("2612"), "ano_ref_item", 2026, true),
-        (Some("2701"), None, "ano_ref_cabecalho", 2026, false),
-        (None, None, "ano_ref_cabecalho", 2026, false),
-        (None, Some("2701"), "ano_ref_item", 2026, false),
-        (None, None, "ano_ref_item", 2026, false),
-    ] {
+        assert!(pedido(Some("2612"), None, 1).is_ok());
+        assert!(pedido(None, Some("2612"), 1).is_ok());
+        for (cab, item) in [(Some("2701"), None), (None, Some("2701")), (None, None)] {
+            let e = pedido(cab, item, 1).unwrap_err();
+            assert!(e.to_string().contains("UB100-10"), "{cab:?} {item:?}: {e}");
+        }
+        // pelo `dfe_refs`, a mais antiga das chaves do item
+        let refs = |anos: &[&str]| {
+            let mut v = venda_sem_pis_cofins("2027-01-10");
+            v["fin_nfe"] = json!(4);
+            v["itens"][0]["dfe_refs"] =
+                Value::Array(anos.iter().map(|a| json!([chave_nfe(a), 1])).collect());
+            v["itens"][0]["ibscbs"] = json!({
+                "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
+                "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
+                         "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+            });
+            nota_de_json(&v)
+        };
+        assert!(refs(&["2701", "2612"]).is_ok());
+        let e = refs(&["2701", "2702"]).unwrap_err();
+        assert!(e.to_string().contains("UB100-10"), "{e}");
+        // a mais antiga das referenciadas no cabecalho decide
         let mut v = venda_sem_pis_cofins("2027-01-10");
-        v["tp_amb"] = json!(1);
         v["fin_nfe"] = json!(4);
-        if let Some(a) = cab {
-            v["refs_nfe"] = json!([chave_nfe(a)]);
-        }
-        if let Some(a) = item {
-            v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
-        }
+        v["refs_nfe"] = json!([chave_nfe("2701"), chave_nfe("2612")]);
         v["itens"][0]["ibscbs"] = json!({
             "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
             "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
                      "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
         });
-        v["itens"][0]["ibscbs"][k] = json!(ano);
-        match nota_de_json(&v) {
-            Ok(_) => assert!(passa, "{cab:?} {item:?} {k}: passou"),
-            Err(e) => {
-                let m = e.to_string();
-                assert!(!passa && m.contains(k), "{cab:?} {item:?} {k}: {m}");
-            }
-        }
-    }
-    assert!(pedido(Some("2612"), None, 1).is_ok());
-    assert!(pedido(None, Some("2612"), 1).is_ok());
-    for (cab, item) in [(Some("2701"), None), (None, Some("2701")), (None, None)] {
-        let e = pedido(cab, item, 1).unwrap_err();
-        assert!(e.to_string().contains("UB100-10"), "{cab:?} {item:?}: {e}");
-    }
-    // pelo `dfe_refs`, a mais antiga das chaves do item
-    let refs = |anos: &[&str]| {
-        let mut v = venda_sem_pis_cofins("2027-01-10");
-        v["fin_nfe"] = json!(4);
-        v["itens"][0]["dfe_refs"] =
-            Value::Array(anos.iter().map(|a| json!([chave_nfe(a), 1])).collect());
-        v["itens"][0]["ibscbs"] = json!({
-            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
-            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
-                     "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
-        });
-        nota_de_json(&v)
-    };
-    assert!(refs(&["2701", "2612"]).is_ok());
-    let e = refs(&["2701", "2702"]).unwrap_err();
-    assert!(e.to_string().contains("UB100-10"), "{e}");
-    // a mais antiga das referenciadas no cabecalho decide
-    let mut v = venda_sem_pis_cofins("2027-01-10");
-    v["fin_nfe"] = json!(4);
-    v["refs_nfe"] = json!([chave_nfe("2701"), chave_nfe("2612")]);
-    v["itens"][0]["ibscbs"] = json!({
-        "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": "2027-01-10",
-        "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}},
-                 "cbs": {"padrao": {"vbc": "100.00", "p": "1"}}}
+        assert!(nota_de_json(&v).is_ok());
+        // chave de CT-e (modelo 57) nao e' NF-e: nao conta
+        v["refs_nfe"] = json!([chave_nfe("2612").replacen("55", "57", 1)]);
+        assert!(nota_de_json(&v).is_err());
     });
-    assert!(nota_de_json(&v).is_ok());
-    // chave de CT-e (modelo 57) nao e' NF-e: nao conta
-    v["refs_nfe"] = json!([chave_nfe("2612").replacen("55", "57", 1)]);
-    assert!(nota_de_json(&v).is_err());
 }
 
 #[test]

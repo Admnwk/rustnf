@@ -10,42 +10,50 @@ use rustnf::reforma::aliquotas::{
 use rustnf::reforma::calculo::{ibscbs_do_item, EntradaItem};
 use serde_json::Value;
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn embarcadas_contrato() {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/casos/reforma_embarcadas.json");
-    let j: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
-    for c in j["casos"].as_array().unwrap() {
-        let (pubs, emb) = (publicadas_de_json(&c["pub"]), publicadas_de_json(&c["emb"]));
-        let r = aliquotas_com(c["data"].as_str().unwrap(), Some(&pubs), &emb, false);
-        match &c["e"] {
-            Value::String(regra) => assert_eq!(&r.unwrap_err().regra, regra, "{}", c["nome"]),
-            e => {
-                let a = r.unwrap_or_else(|x| panic!("{}: {x}", c["nome"]));
-                let mut d = a.para_json();
-                d.as_object_mut().unwrap().remove("motivo");
-                assert_eq!(&d, e, "{}", c["nome"]);
-                assert_eq!(
-                    a.avisos.len() as u64,
-                    c["n_avisos"].as_u64().unwrap(),
-                    "{}: {:?}",
-                    c["nome"],
-                    a.avisos
-                );
-                if let Some(m) = c.get("aviso").and_then(Value::as_str) {
-                    assert!(
-                        a.avisos.iter().any(|x| x.contains(m)),
+    pela_lei(|| {
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/casos/reforma_embarcadas.json");
+        let j: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        for c in j["casos"].as_array().unwrap() {
+            let (pubs, emb) = (publicadas_de_json(&c["pub"]), publicadas_de_json(&c["emb"]));
+            let r = aliquotas_com(c["data"].as_str().unwrap(), Some(&pubs), &emb, false);
+            match &c["e"] {
+                Value::String(regra) => assert_eq!(&r.unwrap_err().regra, regra, "{}", c["nome"]),
+                e => {
+                    let a = r.unwrap_or_else(|x| panic!("{}: {x}", c["nome"]));
+                    let mut d = a.para_json();
+                    d.as_object_mut().unwrap().remove("motivo");
+                    assert_eq!(&d, e, "{}", c["nome"]);
+                    assert_eq!(
+                        a.avisos.len() as u64,
+                        c["n_avisos"].as_u64().unwrap(),
                         "{}: {:?}",
                         c["nome"],
                         a.avisos
                     );
-                }
-                if let Some(f) = c.get("fonte").and_then(Value::as_str) {
-                    assert!(a.fonte.contains(f), "{}: {}", c["nome"], a.fonte);
+                    if let Some(m) = c.get("aviso").and_then(Value::as_str) {
+                        assert!(
+                            a.avisos.iter().any(|x| x.contains(m)),
+                            "{}: {:?}",
+                            c["nome"],
+                            a.avisos
+                        );
+                    }
+                    if let Some(f) = c.get("fonte").and_then(Value::as_str) {
+                        assert!(a.fonte.contains(f), "{}: {}", c["nome"], a.fonte);
+                    }
                 }
             }
         }
-    }
+    });
 }
 
 /// Ratchet do embarque: toda entrada leva a fonte e passa pela regra do ano.
@@ -70,56 +78,60 @@ fn contrato() -> Value {
 /// A tabela DO CRATE (Resolucao do Senado Federal n. 61/2026: CBS de 2027; 2028 fora): secao `lib` do contrato.
 #[test]
 fn tabela_do_crate_res_sf_61_2026() {
-    let j = contrato();
-    let casos = j["lib"].as_array().unwrap();
-    for c in casos {
-        let pubs = publicadas_de_json(&c["pub"]);
-        let a = aliquotas(c["data"].as_str().unwrap(), Some(&pubs), false)
-            .unwrap_or_else(|x| panic!("{}: {x}", c["nome"]));
-        let mut d = a.para_json();
-        d.as_object_mut().unwrap().remove("motivo");
-        assert_eq!(d, c["e"], "{}", c["nome"]);
-        assert_eq!(
-            a.avisos.len() as u64,
-            c["n_avisos"].as_u64().unwrap(),
-            "{}: {:?}",
-            c["nome"],
-            a.avisos
-        );
-        if let Some(m) = c.get("aviso").and_then(Value::as_str) {
-            assert!(
-                a.avisos.iter().any(|x| x.contains(m)),
+    pela_lei(|| {
+        let j = contrato();
+        let casos = j["lib"].as_array().unwrap();
+        for c in casos {
+            let pubs = publicadas_de_json(&c["pub"]);
+            let a = aliquotas(c["data"].as_str().unwrap(), Some(&pubs), false)
+                .unwrap_or_else(|x| panic!("{}: {x}", c["nome"]));
+            let mut d = a.para_json();
+            d.as_object_mut().unwrap().remove("motivo");
+            assert_eq!(d, c["e"], "{}", c["nome"]);
+            assert_eq!(
+                a.avisos.len() as u64,
+                c["n_avisos"].as_u64().unwrap(),
                 "{}: {:?}",
                 c["nome"],
                 a.avisos
             );
+            if let Some(m) = c.get("aviso").and_then(Value::as_str) {
+                assert!(
+                    a.avisos.iter().any(|x| x.contains(m)),
+                    "{}: {:?}",
+                    c["nome"],
+                    a.avisos
+                );
+            }
+            if let Some(f) = c.get("fonte").and_then(Value::as_str) {
+                assert!(a.fonte.contains(f), "{}: {}", c["nome"], a.fonte);
+            }
         }
-        if let Some(f) = c.get("fonte").and_then(Value::as_str) {
-            assert!(a.fonte.contains(f), "{}: {}", c["nome"], a.fonte);
-        }
-    }
-    assert_eq!(casos.len(), 5);
+        assert_eq!(casos.len(), 5);
+    });
 }
 
 #[test]
 fn redutor_compra_gov_embarcado() {
-    let j = contrato();
-    let casos = j["redutor"].as_array().unwrap();
-    for c in casos {
-        let r = redutor_compra_gov(c["data"].as_str().unwrap()).unwrap();
-        match c["e"].as_str() {
-            None => assert!(r.is_none(), "{c}"),
-            Some(e) => {
-                let (p, fonte) = r.unwrap_or_else(|| panic!("{c}"));
-                assert_eq!(p, e, "{c}");
-                if let Some(f) = c.get("fonte").and_then(Value::as_str) {
-                    assert!(fonte.contains(f), "{c}");
+    pela_lei(|| {
+        let j = contrato();
+        let casos = j["redutor"].as_array().unwrap();
+        for c in casos {
+            let r = redutor_compra_gov(c["data"].as_str().unwrap()).unwrap();
+            match c["e"].as_str() {
+                None => assert!(r.is_none(), "{c}"),
+                Some(e) => {
+                    let (p, fonte) = r.unwrap_or_else(|| panic!("{c}"));
+                    assert_eq!(p, e, "{c}");
+                    if let Some(f) = c.get("fonte").and_then(Value::as_str) {
+                        assert!(fonte.contains(f), "{c}");
+                    }
                 }
             }
         }
-    }
-    assert_eq!(casos.len(), 4);
-    assert!(redutor_compra_gov("data ruim").is_err());
+        assert_eq!(casos.len(), 4);
+        assert!(redutor_compra_gov("data ruim").is_err());
+    });
 }
 
 /// Redutor de 2027 (art. 472) x art. 473 por ente, CBS embarcada (sem `publicadas`): esperado a mao no contrato.

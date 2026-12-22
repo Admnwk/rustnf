@@ -53,7 +53,7 @@ fn recusa_json(r: &Recusa) -> Value {
 }
 
 /// A previsao em JSON: uma entrada por dia de mudanca e ambiente, com `dia`, `ambiente`, `regras` (chave, NT e o que
-/// muda), `virada_do_ano`, `afeta`, `novas` e `resolvidas` (as recusas que a nota ganha e perde nesse dia) e `parcial`
+/// muda), `virada_do_ano`, `inicio_da_cobranca` (do IBS/CBS), `afeta`, `novas` e `resolvidas` (as recusas que a nota ganha e perde nesse dia) e `parcial`
 /// (a conferencia da vespera ou a do dia parou antes do fim: nada sai como resolvido no dia que parou).
 #[must_use]
 pub fn previsao_json(mudancas: &[Mudanca]) -> Value {
@@ -70,6 +70,7 @@ pub fn previsao_json(mudancas: &[Mudanca]) -> Value {
                         "descricao": v.descricao,
                     })).collect::<Vec<_>>(),
                     "virada_do_ano": m.virada_do_ano,
+                    "inicio_da_cobranca": m.inicio_da_cobranca,
                     "afeta": m.afeta(),
                     "novas": m.novas.iter().map(recusa_json).collect::<Vec<_>>(),
                     "resolvidas": m.resolvidas.iter().map(recusa_json).collect::<Vec<_>>(),
@@ -251,6 +252,7 @@ mod testes {
             ambiente: Ambiente::Producao,
             regras: Vec::new(),
             virada_do_ano: false,
+            inicio_da_cobranca: false,
             novas: vec![Recusa {
                 cstat: "1289".into(),
                 texto: "x".into(),

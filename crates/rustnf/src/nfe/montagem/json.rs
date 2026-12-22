@@ -772,7 +772,9 @@ mod testes {
     #[test]
     fn ano_da_chave_pelo_mes_e_pelo_modelo() {
         assert_eq!(ano_nfe_da_chave(&chave("2612", "55")), Some(2026));
-        assert_eq!(ano_nfe_da_chave(&chave("2701", "65")), Some(2027));
+        assert_eq!(ano_nfe_da_chave(&chave("2703", "65")), Some(2027));
+        // janeiro e fevereiro de 2027 ainda sao do periodo de testes (o inicio da cobranca e' 1o/3/2027)
+        assert_eq!(ano_nfe_da_chave(&chave("2702", "65")), Some(2026));
         // mes fora de 01 a 12 e modelo que nao e' NF-e/NFC-e: sem ano
         for c in [
             chave("2700", "55"),

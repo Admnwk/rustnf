@@ -33,20 +33,28 @@ fn erro(e: ErroReforma) -> Value {
     json!({"erro": if e.regra.is_empty() { "erro".to_string() } else { e.regra }})
 }
 
+/// Os casos de janeiro e fevereiro de 2027 daqui sao os do inicio da cobranca da LC 214/2025 (1o/1/2027).
+fn pela_lei(f: impl FnOnce()) {
+    use rustnf::reforma::calendario::{com_inicio_fixo_em, INICIO_COBRANCA_LEI};
+    com_inicio_fixo_em(INICIO_COBRANCA_LEI, f);
+}
+
 #[test]
 fn contrato_aliquotas() {
-    for c in casos()["aliquotas"].as_array().unwrap() {
-        let p = c.get("publicadas").map(publicadas_de_json);
-        let simples = c
-            .get("simples_nacional")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        let r = match aliquotas::aliquotas(&txt(&c["data"]), p.as_ref(), simples) {
-            Ok(a) => json!({"ok": a.para_json()}),
-            Err(e) => erro(e),
-        };
-        assert_eq!(r, esperado(c), "{c}");
-    }
+    pela_lei(|| {
+        for c in casos()["aliquotas"].as_array().unwrap() {
+            let p = c.get("publicadas").map(publicadas_de_json);
+            let simples = c
+                .get("simples_nacional")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let r = match aliquotas::aliquotas(&txt(&c["data"]), p.as_ref(), simples) {
+                Ok(a) => json!({"ok": a.para_json()}),
+                Err(e) => erro(e),
+            };
+            assert_eq!(r, esperado(c), "{c}");
+        }
+    });
 }
 
 #[test]

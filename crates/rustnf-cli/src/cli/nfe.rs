@@ -357,6 +357,9 @@ fn texto_da_previsao(dias: u32, mudancas: &[rustnf::nfe::montagem::Mudanca]) -> 
         if m.virada_do_ano {
             origem.push("virada do ano".into());
         }
+        if m.inicio_da_cobranca {
+            origem.push("inicio da cobranca do IBS/CBS".into());
+        }
         s.push_str(&format!(
             "{} em {}: {}\n",
             m.dia,
@@ -791,6 +794,7 @@ mod testes {
             ambiente: Ambiente::Producao,
             regras: Vec::new(),
             virada_do_ano: false,
+            inicio_da_cobranca: false,
             novas: vec![Recusa {
                 cstat: "1289".into(),
                 texto: "x".into(),

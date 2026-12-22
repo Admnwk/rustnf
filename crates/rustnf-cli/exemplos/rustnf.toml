@@ -95,12 +95,12 @@ origens_permitidas = []          # por exemplo ["https://app.exemplo.com.br"]
 [interface]
 tema = "sistema"                 # sistema (segue o do Windows) | claro | escuro
 
-# Inicio da cobranca do IBS/CBS (fim do periodo de testes de 2026). Sem a secao vale o da LC 214/2025, 1o/1/2027.
-# Troque so' se o inicio mudar de verdade (por exemplo, "2027-03-01" da proposta de acordo nas ADIs 8.053 e 8.071, se o
-# STF homologar) e a SEFAZ orientar a emissao desses meses: os meses de 2027 antes dele seguem as regras de 2026.
-# Dia 1o de um mes de 2027. Variavel RUSTNF_INICIO_COBRANCA.
+# Inicio da cobranca do IBS/CBS (fim do periodo de testes de 2026). Sem a secao vale 1o/3/2027, o do acordo nas ADIs
+# 8.053 e 8.071 (homologado pelo relator em 21/12/2026; falta o referendo do Plenario do STF): os meses de 2027 antes dele
+# seguem as regras de 2026. Troque so' se o inicio mudar de verdade (por exemplo, "2027-01-01", o da LC 214/2025, se o
+# Plenario nao confirmar o acordo). Dia 1o de um mes de 2027. Variavel RUSTNF_INICIO_COBRANCA.
 # [reforma]
-# inicio_cobranca = "2027-03-01"
+# inicio_cobranca = "2027-01-01"
 
 # Aliquotas publicadas por ano (percentual, texto decimal), usadas pela previa do IBS/CBS (`rustnf calcular`) quando o
 # pedido nao traz `publicadas`. 2027-2028: cbs_referencia (a biblioteca tira 0,1 ponto percentual) ou cbs;

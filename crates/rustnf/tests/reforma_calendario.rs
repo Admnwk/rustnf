@@ -2,11 +2,11 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Inicio da cobranca da CBS e do IBS (`reforma::calendario`): com o inicio da lei (1o/1/2027) nada muda; trocado
-//! para 1o/3/2027 (a proposta de acordo nas ADIs 8.053 e 8.071), janeiro e fevereiro de 2027 seguem as regras de 2026
+//! Inicio da cobranca da CBS e do IBS (`reforma::calendario`): com o inicio da lei (1o/1/2027) o ano de regime e' o
+//! civil; com o 1o/3/2027 do acordo nas ADIs 8.053 e 8.071 (o padrao), janeiro e fevereiro de 2027 seguem as regras de 2026
 //! em todo o motor (aliquotas de teste, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`, sem o redutor de 2027, nota
 //! referenciada desses meses contada como de antes da cobranca). O inicio vale para o processo inteiro: os testes
-//! daqui se revezam por uma trava e devolvem o inicio da lei no fim. Pedidos com documentos e nomes ficticios.
+//! daqui se revezam por uma trava e devolvem o padrao no fim. Pedidos com documentos e nomes ficticios.
 
 use std::sync::{Mutex, MutexGuard};
 
@@ -16,13 +16,13 @@ use rustnf::reforma::aliquotas::{aliquotas, redutor_compra_gov};
 use rustnf::reforma::calendario::{
     ano_da_reforma, ano_da_reforma_no_mes, com_inicio_fixo, conferir_inicio,
     definir_inicio_cobranca, inicio_cobranca, ler_inicio, testes_estendidos_em,
-    INICIO_COBRANCA_LEI, INICIO_COBRANCA_PROPOSTO,
+    INICIO_COBRANCA_LEI, INICIO_COBRANCA_PADRAO, INICIO_COBRANCA_PROPOSTO,
 };
 use serde_json::{json, Value};
 
 static TRAVA: Mutex<()> = Mutex::new(());
 
-/// Segura a trava com o inicio dado e volta ao da lei ao sair.
+/// Segura a trava com o inicio dado e volta ao padrao ao sair.
 struct Inicio(#[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Inicio {
@@ -72,8 +72,19 @@ fn aliq(dia: &str) -> (i64, i64, i64) {
 }
 
 #[test]
-fn o_inicio_da_lei_e_o_padrao_e_so_aceita_dia_1o_de_2027() {
+fn o_padrao_e_o_primeiro_de_marco_do_acordo_homologado() {
     let _g = Inicio::com(None);
+    assert_eq!(INICIO_COBRANCA_PADRAO, INICIO_COBRANCA_PROPOSTO);
+    assert_eq!(inicio_cobranca().to_string(), "2027-03-01");
+    // sem ninguem definir nada: janeiro e fevereiro com as aliquotas de teste, marco com as de 2027
+    assert_eq!(aliq("2027-01-01"), (1_000, 0, 9_000));
+    assert_eq!(aliq("2027-02-28"), (1_000, 0, 9_000));
+    assert_eq!(aliq("2027-03-01"), (500, 500, 104_000));
+}
+
+#[test]
+fn com_o_inicio_da_lei_o_ano_de_regime_e_o_civil_e_so_aceita_dia_1o_de_2027() {
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
     assert_eq!(INICIO_COBRANCA_LEI.to_string(), "2027-01-01");
     assert_eq!(INICIO_COBRANCA_PROPOSTO.to_string(), "2027-03-01");
@@ -144,7 +155,7 @@ fn com_o_inicio_em_marco_janeiro_e_fevereiro_seguem_no_periodo_de_testes() {
 
 #[test]
 fn pelo_inicio_da_lei_janeiro_de_2027_ja_e_cobranca() {
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     assert_eq!(aliq("2027-02-28"), (500, 500, 104_000));
     assert_eq!(
         redutor_compra_gov("2027-01-01").unwrap().map(|r| r.0),
@@ -172,7 +183,7 @@ fn a_nfe_de_fevereiro_sai_como_em_2026_e_a_de_marco_como_em_2027() {
 
 #[test]
 fn pelo_inicio_da_lei_a_nfe_de_fevereiro_ja_sai_como_em_2027() {
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
     assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
     assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
@@ -209,7 +220,7 @@ fn nota_referenciada_do_periodo_de_testes_estendido_conta_como_de_antes_da_cobra
         let e = devolucao_referenciando("2703").unwrap_err();
         assert!(e.to_string().contains("UB100-10"), "{e}");
     }
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     let e = devolucao_referenciando("2702").unwrap_err();
     assert!(e.to_string().contains("UB100-10"), "{e}");
 }
@@ -235,7 +246,7 @@ fn perda_em(dp: &str) -> Vec<String> {
 fn a_data_minima_da_perda_fica_a_do_texto_da_nt() {
     // a rejeicao 1320 (UB118a-30) tem 01/01/2027 no texto: o `conferir` nao recusa o que a SEFAZ aceita
     let r1320 = ["1320-Rejeicao: Data da perda menor que a data permitida [nItem: 1]"];
-    for inicio in [Some(INICIO_COBRANCA_PROPOSTO), None] {
+    for inicio in [Some(INICIO_COBRANCA_PROPOSTO), Some(INICIO_COBRANCA_LEI)] {
         let _g = Inicio::com(inicio);
         assert!(perda_em("2027-02-28").is_empty(), "{inicio:?}");
         assert!(perda_em("2027-01-01").is_empty(), "{inicio:?}");
@@ -256,7 +267,7 @@ fn bem_de_capital_vendido_no_periodo_de_testes_estendido_nao_reduz_a_cbs() {
         assert_eq!(cbs("2027-02-28"), None);
         assert_eq!(cbs("2027-03-01"), Some(10_000));
     }
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     assert_eq!(cbs("2027-02-28"), Some(10_000));
 }
 
@@ -294,7 +305,7 @@ fn o_aviso_de_pis_cofins_segue_ate_o_inicio_da_cobranca() {
         assert!(avisos("2027-02-26") > 0);
         assert_eq!(avisos("2027-03-01"), 0);
     }
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     assert_eq!(avisos("2027-02-26"), 0);
     assert!(avisos("2026-12-30") > 0);
 }
@@ -302,7 +313,7 @@ fn o_aviso_de_pis_cofins_segue_ate_o_inicio_da_cobranca() {
 /// A leitura do texto (a da configuracao do programa) e a conferencia nao mexem no inicio do processo.
 #[test]
 fn ler_e_conferir_o_inicio_sem_troca_lo() {
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     for vazio in ["", "   "] {
         assert_eq!(ler_inicio(vazio).unwrap(), None, "{vazio:?}");
     }
@@ -342,7 +353,7 @@ fn ler_e_conferir_o_inicio_sem_troca_lo() {
 #[test]
 fn o_inicio_fica_fixo_na_operacao_em_curso() {
     use std::sync::{Arc, Barrier};
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     let entrou = Arc::new(Barrier::new(2));
     let trocou = Arc::new(Barrier::new(2));
     let (e, t) = (Arc::clone(&entrou), Arc::clone(&trocou));
@@ -368,13 +379,13 @@ fn o_inicio_fica_fixo_na_operacao_em_curso() {
     // panic dentro: a thread volta a seguir o processo
     let r = std::panic::catch_unwind(|| com_inicio_fixo(|| panic!("de proposito")));
     assert!(r.is_err());
-    definir_inicio_cobranca(None).unwrap();
+    definir_inicio_cobranca(Some(INICIO_COBRANCA_LEI)).unwrap();
     assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);
     // a montagem e a leitura do pedido nao deixam a thread presa ao inicio delas
     definir_inicio_cobranca(Some(INICIO_COBRANCA_PROPOSTO)).unwrap();
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
     assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
-    definir_inicio_cobranca(None).unwrap();
+    definir_inicio_cobranca(Some(INICIO_COBRANCA_LEI)).unwrap();
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
     assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
 }
@@ -383,7 +394,7 @@ fn o_inicio_fica_fixo_na_operacao_em_curso() {
 /// inicio antes da montagem (a emissao le o pedido e monta depois).
 #[test]
 fn a_nfe_lida_por_um_inicio_e_montada_por_ele() {
-    let _g = Inicio::com(None);
+    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
     let pela_lei = nota_de_json(&venda("2027-02-26")).unwrap();
     assert_eq!(pela_lei.inicio_cobranca, INICIO_COBRANCA_LEI);
     definir_inicio_cobranca(Some(INICIO_COBRANCA_PROPOSTO)).unwrap();
@@ -393,7 +404,7 @@ fn a_nfe_lida_por_um_inicio_e_montada_por_ele() {
     let m = montar(&pela_lei).unwrap();
     assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
     assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
-    definir_inicio_cobranca(None).unwrap();
+    definir_inicio_cobranca(Some(INICIO_COBRANCA_LEI)).unwrap();
     // lida em marco, montada com o processo de volta a lei: segue marco (CBS de teste, fora do total)
     let m = montar(&por_marco).unwrap();
     assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
