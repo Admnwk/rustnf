@@ -126,7 +126,8 @@ fn recusa(r: &Recusa) -> String {
 
 /// As datas dos proximos dias em que a nota passa a ser recusada, uma frase por recusa nova, na ordem das datas. So'
 /// as datas que afetam a nota; a recusa que deixa de existir nao aparece (a conferencia so' pede a previsao da nota
-/// que ja' passa hoje). No fim, uma frase por ambiente em que uma recusa que ja' vinha da vespera parou a conferencia.
+/// que ja' passa hoje). A conferencia que parou sem recusa nova ([`Mudanca::parcial`]) tambem nao aparece: a tela poe a
+/// lista sob "uma regra vai recusa-la", e na nota a prazo basta o vencimento cair antes da data da mudanca para parar.
 #[must_use]
 pub fn avisos_da_previsao(mudancas: &[Mudanca]) -> Vec<String> {
     let mut v = Vec::new();
@@ -143,7 +144,10 @@ pub fn avisos_da_previsao(mudancas: &[Mudanca]) -> Vec<String> {
         if m.inicio_da_cobranca {
             origem.push("início da cobrança do IBS e da CBS".into());
         }
-        let ambiente = no_ambiente(m.ambiente);
+        let ambiente = match m.ambiente {
+            Ambiente::Producao => "em produção",
+            Ambiente::Homologacao => "em homologação",
+        };
         for r in &m.novas {
             v.push(format!(
                 "A partir de {}, {ambiente}, esta nota passa a ser recusada: {}. Emita antes dessa data ou ajuste a nota. Origem: {}.",
@@ -153,25 +157,7 @@ pub fn avisos_da_previsao(mudancas: &[Mudanca]) -> Vec<String> {
             ));
         }
     }
-    for ambiente in [Ambiente::Producao, Ambiente::Homologacao] {
-        if mudancas
-            .iter()
-            .any(|m| m.parcial && !m.afeta() && m.ambiente == ambiente)
-        {
-            v.push(format!(
-                "A conferência das próximas datas {} parou antes do fim numa das datas, por uma recusa que já vinha da véspera: as regras seguintes não foram vistas.",
-                no_ambiente(ambiente)
-            ));
-        }
-    }
     v
-}
-
-fn no_ambiente(a: Ambiente) -> &'static str {
-    match a {
-        Ambiente::Producao => "em produção",
-        Ambiente::Homologacao => "em homologação",
-    }
 }
 
 #[cfg(test)]
