@@ -175,8 +175,14 @@ pub(crate) fn derivar(nfe: &Nfe) -> Option<Comercial> {
         c.outros = c.outros.mais(outros);
         c.itens.push(ic);
     }
-    // meio centavo por valor arredondado: o total e as quatro parcelas de cada item
-    let limite = std::iter::repeat_n(Decimal::ler("0.025")?, nfe.itens.len()).sum();
+    // meio centavo por valor arredondado (o total e as quatro parcelas de cada item), ate 50 centavos na nota
+    let por_item: Decimal = std::iter::repeat_n(Decimal::ler("0.025")?, nfe.itens.len()).sum();
+    let teto = Decimal::ler("0.50")?;
+    let limite = if passa_de(por_item, teto) {
+        teto
+    } else {
+        por_item
+    };
     fechar(c, alvo, limite)
 }
 

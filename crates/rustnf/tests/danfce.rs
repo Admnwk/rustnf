@@ -295,6 +295,34 @@ fn sem_preco_anunciado_o_cupom_deriva_o_preco_com_os_tributos() {
     assert_eq!(d.itens.as_ref().unwrap().len(), 20);
     assert_eq!(d.itens.unwrap()[1].valor_total, "29,94");
     assert_eq!(d.totais.acrescimos.as_deref(), Some("4,00"));
+    assert!(!d.valores_comerciais);
+    // 1.000 x 0,5000 com 0,02 de tributos: cada item deixa 2 centavos, sempre para o mesmo lado. Com 10 deles o frete
+    // leva os 0,20 (4,10 + 0,20); com 40, os 0,80 passam do teto da nota
+    let pequeno = um
+        .replacen("<qCom>2.0000</qCom>", "<qCom>1000.0000</qCom>", 1)
+        .replacen(
+            "<vUnCom>15.9000000000</vUnCom>",
+            "<vUnCom>0.5000000000</vUnCom>",
+            1,
+        )
+        .replacen("<vProd>31.80</vProd>", "<vProd>500.00</vProd>", 1)
+        .replacen("<vIBS>0.03</vIBS>", "<vIBS>0.00</vIBS>", 1)
+        .replacen("<vCBS>0.26</vCBS>", "<vCBS>0.02</vCBS>", 1)
+        .replacen("<vDesc>3.00</vDesc>", "", 1);
+    let com_pequenos = |quantos: u32, tot: &str| {
+        let extras: String = (4..4 + quantos)
+            .map(|n| det(n, &pequeno) + "</det>")
+            .collect();
+        let x = format!("{cabeca}{}</det>{dets}{extras}<total>{fim}", det(1, um))
+            .replace("<vNFTot>77.66</vNFTot>", &format!("<vNFTot>{tot}</vNFTot>"));
+        danfce::dados(x.as_bytes(), &Opcoes::default()).unwrap()
+    };
+    let d = com_pequenos(10, "77.86");
+    assert!(d.valores_comerciais);
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,30"));
+    let d = com_pequenos(40, "78.46");
+    assert!(!d.valores_comerciais);
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,00"));
     // o preco anunciado informado vale mais que o derivado
     let p = Opcoes {
         precos_anunciados: Some(PrecosAnunciados {

@@ -209,6 +209,10 @@ pub struct Danfce {
     pub itens: Option<Vec<LinhaItem>>,
     /// Divisao III.
     pub totais: Totais,
+    /// Itens, acrescimos e desconto sao os derivados do XML com o IBS, a CBS e o IS que o `vNFTot` soma. `false`: os do
+    /// preco anunciado ou os do XML; neste caso, com `vNFTot` diferente do `vNF`, a conta impressa nao fecha no valor a
+    /// pagar.
+    pub valores_comerciais: bool,
     /// Divisao III: formas de pagamento.
     pub pagamentos: Vec<Pagamento>,
     /// Divisao III: troco.

@@ -441,6 +441,7 @@ pub(super) fn conteudo(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
         destaque,
         itens: (!op.resumido).then(|| itens(nfe, &valores, op)),
         totais,
+        valores_comerciais: comercial.is_some(),
         pagamentos: nfe
             .pagamentos
             .iter()
