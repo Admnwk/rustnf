@@ -1047,3 +1047,32 @@ async fn estorno_de_credito_da_nfce_do_2o_lote_vai_a_svrs_da_nfce_mesmo_em_uf_co
         .is_err());
     assert!(f2.chamadas().is_empty());
 }
+
+// ------------------------------------------------------------------------------------------------ validade do A1
+
+/// Com o A1 vencido, ou antes do inicio da validade, nenhum evento e' assinado nem sai para a rede: antes a SEFAZ
+/// recusava a conexao e o evento parecia ter ficado sem resposta.
+#[tokio::test]
+async fn a1_fora_da_validade_nao_assina_evento_e_nada_sai() {
+    use chrono::{TimeZone, Utc};
+    let (_, chave) = nfe(1, 2);
+    for (ano, frase) in [(2031, "esta vencido"), (2025, "ainda nao comecou a valer")] {
+        let f = Falso::novo(vec![]);
+        let (c, _) = cliente(f.clone());
+        let c = c.com_relogio(move || Utc.with_ymd_and_hms(ano, 6, 1, 12, 0, 0).unwrap());
+        let cert = certificado();
+        for r in [
+            c.cancelar(&cert, &chave, NPROT, JUST).await,
+            c.corrigir(&cert, &chave, "Endereco do destinatario: Rua B, 10", 1)
+                .await,
+        ] {
+            let e = r.expect_err("recusa local");
+            let m = e.to_string();
+            assert!(
+                m.contains(frase) && m.contains("Nada foi enviado agora"),
+                "{m}"
+            );
+        }
+        assert!(f.chamadas().is_empty());
+    }
+}

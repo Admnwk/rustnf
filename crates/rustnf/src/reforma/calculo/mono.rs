@@ -7,6 +7,7 @@
 use super::super::aliquotas::{mono_modalidade, Modalidade};
 use super::super::tabela::ClassTrib;
 use super::super::{fmt2, fmt4, ErroReforma, Resultado};
+use super::entrada::{falta, preenchido};
 use super::*;
 
 pub(crate) fn q4m(s: &str, campo: &str) -> Resultado<i64> {
@@ -72,6 +73,12 @@ pub(crate) fn mono_trib(
             return Err(ErroReforma::novo(format!("cClassTrib {} NAO permite o subgrupo de monofasia '{sub}' do {tt} -- NT 2025.002 {r}", k.codigo), r));
         }
     }
+    // o valor que falta no subgrupo e' recusado, em vez de sair 0,00 como se informado
+    let exige = |x: &Option<String>, sub: &str, k: &str| -> Resultado<String> {
+        preenchido(x)
+            .map(str::to_string)
+            .ok_or_else(|| falta(&format!("mono.{trib}.{sub}"), k))
+    };
     let mut nos = Vec::new();
     let mut v = ValMono {
         mono: 0,
@@ -88,8 +95,8 @@ pub(crate) fn mono_trib(
         };
         let val;
         if modal == Modalidade::AdRem {
-            let q = q4m(d.q.as_deref().unwrap_or(""), "qBCMono")?;
-            let ar = p4(d.ad_rem.as_deref().unwrap_or(""), "adRem")?;
+            let q = q4m(&exige(&d.q, sub, "q")?, "qBCMono")?;
+            let ar = p4(&exige(&d.ad_rem, sub, "ad_rem")?, "adRem")?;
             val = ad_rem_v(q, ar);
             nos.push(g(
                 gnome,
@@ -100,9 +107,9 @@ pub(crate) fn mono_trib(
                 ],
             ));
         } else if trib == "ibs" && sub == "padrao" {
-            let vb = c2(d.vbc.as_deref().unwrap_or(""), "vBCMono")?;
-            let puf = p4(d.p_uf.as_deref().unwrap_or(""), "pAliqMonoUF")?;
-            let pmun = p4(d.p_mun.as_deref().unwrap_or(""), "pAliqMonoMun")?;
+            let vb = c2(&exige(&d.vbc, sub, "vbc")?, "vBCMono")?;
+            let puf = p4(&exige(&d.p_uf, sub, "p_uf")?, "pAliqMonoUF")?;
+            let pmun = p4(&exige(&d.p_mun, sub, "p_mun")?, "pAliqMonoMun")?;
             let (vuf, vmun) = (aplica(vb, puf), aplica(vb, pmun));
             val = vuf + vmun;
             nos.push(g(
@@ -117,8 +124,8 @@ pub(crate) fn mono_trib(
                 ],
             ));
         } else {
-            let vb = c2(d.vbc.as_deref().unwrap_or(""), "vBCMono")?;
-            let p = p4(d.p.as_deref().unwrap_or(""), "pAliqMono")?;
+            let vb = c2(&exige(&d.vbc, sub, "vbc")?, "vBCMono")?;
+            let p = p4(&exige(&d.p, sub, "p")?, "pAliqMono")?;
             val = aplica(vb, p);
             let tag_p = if trib == "cbs" && sub == "padrao" {
                 "pAliqMonoCBS"
@@ -141,17 +148,17 @@ pub(crate) fn mono_trib(
         }
     }
     if let Some(r) = &m.ret {
-        v.ret = c2(r.v.as_deref().unwrap_or(""), "vMonoRet")?;
+        v.ret = c2(&exige(&r.v, "ret", "v")?, "vMonoRet")?;
         nos.push(g(
             "gMonoRet",
             vec![f(&format!("v{tt}MonoRet"), fmt2(v.ret))],
         ));
     }
     if let Some(d) = &m.pbio {
-        let q = q4m(d.q.as_deref().unwrap_or(""), "qBCBioComb")?;
-        let val = match &d.ad_rem {
+        let q = q4m(&exige(&d.q, "pbio", "q")?, "qBCBioComb")?;
+        let val = match preenchido(&d.ad_rem) {
             Some(a) => ad_rem_v(q, p4(a, "adRem")?),
-            None => c2(d.v.as_deref().unwrap_or(""), "vDiferenca")?,
+            None => c2(&exige(&d.v, "pbio", "v")?, "vDiferenca")?,
         };
         nos.push(g(
             "gpBioDiferenca",

@@ -279,14 +279,24 @@ fn inteiro(v: &Value, k: &str, esperado: &str) -> Resultado<Option<i32>> {
     n.map_or_else(|| recusa(k, esperado, x), |a| Ok(Some(a)))
 }
 
+/// Campo opcional: em branco vale como ausente, nunca como zero.
+pub(super) fn preenchido(x: &Option<String>) -> Option<&str> {
+    x.as_deref().filter(|t| !t.trim().is_empty())
+}
+
+/// A recusa do valor que falta no grupo.
+pub(super) fn falta(grupo: &str, k: &str) -> ErroReforma {
+    ErroReforma::novo(
+        format!("{grupo}.{k}: obrigatorio no grupo (informe 0 se for zero)"),
+        k,
+    )
+}
+
 /// Valor obrigatorio do grupo: ausente ou vazio e' recusado, em vez de sair 0,00 como se informado.
 fn valor(v: &Value, grupo: &str, k: &str) -> Resultado<String> {
-    os(v, k).filter(|x| !x.trim().is_empty()).ok_or_else(|| {
-        ErroReforma::novo(
-            format!("{grupo}.{k}: obrigatorio no grupo (informe 0 se for zero)"),
-            k,
-        )
-    })
+    os(v, k)
+        .filter(|x| !x.trim().is_empty())
+        .ok_or_else(|| falta(grupo, k))
 }
 
 /// Grupo do item: objeto; ausente ou `null` = `None`. Outra forma e' recusada, em vez de o grupo sumir da conta.

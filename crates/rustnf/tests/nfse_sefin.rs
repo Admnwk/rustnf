@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::assinatura::xmldsig::{self, Algoritmo};
 use rustnf::chave_dfe;
@@ -34,15 +34,16 @@ fn dps() -> Dps {
     serde_json::from_value(casos()["dps"][0]["entrada"].clone()).unwrap()
 }
 
+/// O A1 de teste: vale de 2026 a 2036, cobrindo os relogios fixos daqui e o real (o cliente confere a validade).
 fn a1() -> Certificado {
     let pfx = cert_a1::gerar_teste(
         "11222333000181",
         "OFICINA TESTE",
         "teste",
-        365,
+        3650,
         true,
         false,
-        Utc::now(),
+        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
     )
     .unwrap();
     cert_a1::carregar(&pfx, "teste").unwrap()
@@ -176,10 +177,10 @@ fn ok_nfse(ch: &str) -> Resp {
 #[tokio::test]
 async fn a1_fora_da_validade_nao_assina_a_dps_e_nada_sai() {
     fn depois_do_fim() -> chrono::DateTime<Utc> {
-        Utc::now() + chrono::Duration::days(400)
+        Utc.with_ymd_and_hms(2040, 1, 1, 12, 0, 0).unwrap()
     }
     fn antes_do_inicio() -> chrono::DateTime<Utc> {
-        Utc::now() - chrono::Duration::days(2)
+        Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap()
     }
     type Relogio = fn() -> chrono::DateTime<Utc>;
     let relogios: [(Relogio, &str); 2] = [
@@ -204,6 +205,48 @@ async fn a1_fora_da_validade_nao_assina_a_dps_e_nada_sai() {
     c.relogio = depois_do_fim;
     c.reenviar(&assinado).await;
     assert_eq!(f.pedidos().len(), 1);
+}
+
+/// O pedido de evento segue a mesma regra: com o A1 fora da validade nada e' assinado nem enviado, a recusa e' local (sem
+/// HTTP e sem detalhe de rede) e a frase lembra do pedido igual que tenha ficado sem resposta.
+#[tokio::test]
+async fn a1_fora_da_validade_nao_assina_o_evento_e_nada_sai() {
+    fn depois_do_fim() -> chrono::DateTime<Utc> {
+        Utc.with_ymd_and_hms(2040, 1, 1, 12, 0, 0).unwrap()
+    }
+    fn antes_do_inicio() -> chrono::DateTime<Utc> {
+        Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap()
+    }
+    type Relogio = fn() -> chrono::DateTime<Utc>;
+    let relogios: [(Relogio, &str); 2] = [
+        (depois_do_fim, "esta vencido"),
+        (antes_do_inicio, "ainda nao comecou a valer"),
+    ];
+    let ch = chave();
+    for (relogio, frase) in relogios {
+        let (mut c, f) = cli(vec![]);
+        c.relogio = relogio;
+        let pedido = pedido_de_analise(&ch, "2026-11-25T10:00:00-03:00");
+        for r in [
+            c.cancelar(&ch, "1", "Valor digitado errado na nota").await,
+            c.registrar_evento(&pedido).await,
+        ] {
+            assert!(
+                r.status == Status::Erro
+                    && r.frase.contains(frase)
+                    && r.frase.contains("Nada foi enviado agora")
+                    && r.frase.contains("consulte a nota"),
+                "{}",
+                r.frase
+            );
+            assert_eq!(
+                (r.http, r.detalhe.as_str(), r.chave.as_str()),
+                (0, "", ch.as_str())
+            );
+            assert!(r.xml_assinado.is_empty() && !r.pode_reenviar());
+        }
+        assert!(f.pedidos().is_empty());
+    }
 }
 
 #[tokio::test]
@@ -877,7 +920,6 @@ async fn registrar_recusa_antes_da_rede_o_evento_de_outro_autor() {
 #[tokio::test]
 async fn o_dhevento_recua_a_folga_do_relogio() {
     fn meio_dia() -> chrono::DateTime<chrono::Utc> {
-        use chrono::TimeZone;
         chrono::Utc
             .with_ymd_and_hms(2026, 12, 16, 12, 0, 0)
             .unwrap()

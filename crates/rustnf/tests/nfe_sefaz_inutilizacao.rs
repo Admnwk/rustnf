@@ -495,3 +495,25 @@ async fn sem_ano_o_pedido_vai_com_o_ano_da_uf() {
     let r = c.inutilizar(&certificado(), &faixa(10, 25)).await.unwrap();
     assert!(r.id.starts_with("ID5126"), "{}", r.id);
 }
+
+/// A inutilizacao tambem e' assinada: com o A1 fora da validade nada sai.
+#[tokio::test]
+async fn a1_fora_da_validade_nao_assina_a_inutilizacao_e_nada_sai() {
+    use chrono::{TimeZone, Utc};
+    for (ano, frase) in [(2031, "esta vencido"), (2025, "ainda nao comecou a valer")] {
+        let f = Falso::novo(vec![]);
+        let c = rustnf::nfe::sefaz::ClienteSefaz::com_transporte(
+            rustnf::nfe::sefaz::Config::novo("MT", Homologacao),
+            f.clone(),
+        )
+        .unwrap()
+        .com_relogio(move || Utc.with_ymd_and_hms(ano, 6, 1, 12, 0, 0).unwrap());
+        let m = c
+            .inutilizar(&certificado(), &faixa(10, 25))
+            .await
+            .expect_err("recusa local")
+            .to_string();
+        assert!(m.contains(frase), "{m}");
+        assert!(f.chamadas().is_empty());
+    }
+}

@@ -5,7 +5,7 @@
 //! A entrada do calculo do IBS/CBS recusa, com o nome do campo, o valor que veio em outra forma. Antes a marca em numero
 //! ou texto virava `false`, o ambiente em texto virava producao e o grupo que nao era objeto sumia, tudo calado.
 
-use rustnf::reforma::calculo::EntradaItem;
+use rustnf::reforma::calculo::{ibscbs_do_item, EntradaItem};
 use serde_json::{json, Value};
 
 fn base() -> Value {
@@ -271,5 +271,163 @@ fn a_aliquota_publicada_em_forma_errada_e_recusada() {
             serde_json::from_value(json!({"publicadas": ruim}));
         let m = t.unwrap_err().to_string();
         assert!(m.contains("publicadas"), "{ruim}: {m}");
+    }
+}
+
+fn tags(v: &Value) -> Vec<(String, String)> {
+    let e = EntradaItem::de_json(v).unwrap();
+    ibscbs_do_item(&e)
+        .unwrap_or_else(|x| panic!("{x}: {v}"))
+        .tags()
+}
+
+/// A regra (nome do campo) da recusa do calculo, com a leitura aceita.
+fn recusa_no_calculo(v: &Value) -> String {
+    let e = EntradaItem::de_json(v).unwrap();
+    match ibscbs_do_item(&e) {
+        Ok(i) => panic!("aceitou calado: {v} -> {:?}", i.tags()),
+        Err(x) => x.regra,
+    }
+}
+
+/// O valor de cada campo em branco, `null` ou sem a chave.
+fn em_branco(cheio: &Value, caminho: &[&str]) -> Vec<Value> {
+    let (campo, pais) = caminho.split_last().unwrap();
+    [Some(json!("")), Some(json!(" ")), Some(Value::Null), None]
+        .into_iter()
+        .map(|x| {
+            let mut v = cheio.clone();
+            let mut alvo = &mut v;
+            for p in pais {
+                alvo = &mut alvo[*p];
+            }
+            let o = alvo.as_object_mut().unwrap();
+            match x {
+                Some(x) => o.insert((*campo).to_string(), x),
+                None => o.remove(*campo),
+            };
+            v
+        })
+        .collect()
+}
+
+fn mono(classe: &str, data: &str, ibs: Value, cbs: Value) -> Value {
+    json!({"cst": "620", "cclass_trib": classe, "vbc": "0", "data": data,
+           "mono": {"ibs": ibs, "cbs": cbs}})
+}
+
+/// Valor que faltava no subgrupo da monofasia saia 0,00 na nota, como se informado.
+#[test]
+fn o_valor_que_falta_na_monofasia_e_recusado() {
+    let padrao_2027 = mono(
+        "620001",
+        "2027-05-01",
+        json!({"padrao": {"vbc": "1000", "p_uf": "0.05", "p_mun": "0.05"}}),
+        json!({"padrao": {"q": "1000.5", "ad_rem": "0.0123"}}),
+    );
+    let padrao_2026 = mono(
+        "620001",
+        "2026-05-01",
+        json!({"padrao": {"vbc": "1000", "p_uf": "0.1", "p_mun": "0"}}),
+        json!({"padrao": {"vbc": "1000", "p": "0.9"}}),
+    );
+    let ret = mono(
+        "620004",
+        "2027-05-01",
+        json!({"ret": {"v": "1"}, "pbio": {"q": "100", "v": "12.34"}}),
+        json!({"ret": {"v": "1"}, "pbio": {"q": "100", "v": "12.34"}}),
+    );
+    for (cheio, trib, sub, campos) in [
+        (&padrao_2027, "ibs", "padrao", vec!["vbc", "p_uf", "p_mun"]),
+        (&padrao_2027, "cbs", "padrao", vec!["ad_rem"]),
+        (&padrao_2026, "cbs", "padrao", vec!["vbc", "p"]),
+        (&ret, "ibs", "ret", vec!["v"]),
+        (&ret, "cbs", "pbio", vec!["q", "v"]),
+    ] {
+        tags(cheio);
+        for campo in campos {
+            for v in em_branco(cheio, &["mono", trib, sub, campo]) {
+                assert_eq!(recusa_no_calculo(&v), campo, "{v}");
+            }
+        }
+    }
+    // a quantidade em branco ainda diz a modalidade ad rem: falta a quantidade
+    let mut v = padrao_2027.clone();
+    v["mono"]["cbs"]["padrao"]["q"] = json!("");
+    assert_eq!(recusa_no_calculo(&v), "q");
+    let e = EntradaItem::de_json(&v).unwrap();
+    let m = ibscbs_do_item(&e).unwrap_err().to_string();
+    assert!(m.contains("mono.cbs.padrao.q: obrigatorio"), "{m}");
+}
+
+/// Campo opcional em branco vale como ausente, e nao como zero.
+#[test]
+fn o_campo_opcional_em_branco_vale_como_ausente() {
+    let ret = json!({"ret": {"v": "1"}, "pbio": {"q": "100", "v": "12.34"}});
+    let biodiesel = mono("620004", "2027-05-01", ret.clone(), ret);
+    let regular = json!({"cst": "550", "cclass_trib": "550001", "vbc": "1000", "data": "2026-05-01",
+                         "trib_regular": {"cst": "000", "cclass_trib": "000001"}});
+    let credito = json!({"cst": "000", "cclass_trib": "000003", "vbc": "500", "data": "2026-10-03",
+                         "cred_pres": {"c_cred_pres": "4", "ibs": {"p": "1"}, "cbs": {"p": "2"}}});
+    let reducao = json!({"cst": "000", "cclass_trib": "000001", "vbc": "1000", "data": "2027-03-22",
+                         "publicadas": {"2027": {"cbs_referencia": "8.8"}}, "red_bc": {"cbs": "200"}});
+    for (cheio, caminho) in [
+        (&biodiesel, vec!["mono", "cbs", "pbio", "ad_rem"]),
+        (&regular, vec!["trib_regular", "ibs_uf"]),
+        (&regular, vec!["trib_regular", "ibs_mun"]),
+        (&regular, vec!["trib_regular", "cbs"]),
+        (&credito, vec!["cred_pres", "vbc"]),
+        (&reducao, vec!["red_bc", "ibs"]),
+    ] {
+        let quer = tags(cheio);
+        for v in em_branco(cheio, &caminho) {
+            assert_eq!(tags(&v), quer, "{v}");
+        }
+    }
+    let t = tags(&biodiesel);
+    assert!(
+        t.iter()
+            .any(|(k, x)| k.ends_with("vCBSDiferenca") && x == "12.34"),
+        "{t:?}"
+    );
+    let t = tags(&credito);
+    assert!(
+        t.iter()
+            .any(|(k, x)| k.ends_with("vBCCredPres") && x == "500.00"),
+        "{t:?}"
+    );
+    let mut v = reducao.clone();
+    v["red_bc"]["cbs"] = json!(" ");
+    assert_eq!(recusa_no_calculo(&v), "UB16a-30/1310");
+}
+
+/// O Simples (`trib_sn`) e a compra governamental pedem percentual e valor: em branco e' recusado, nao zero.
+#[test]
+fn o_simples_e_a_compra_governamental_em_branco_sao_recusados() {
+    let sn = json!({"cst": "000", "cclass_trib": "000001", "vbc": "1000", "data": "2027-03-22",
+                    "publicadas": {"2027": {"cbs_referencia": "8.8"}},
+                    "trib_sn": {"ibs": {"p": "0.1", "v": "1"}, "cbs": {"p": "0.9", "v": "9"}}});
+    tags(&sn);
+    for (trib, regra) in [("ibs", "gTribSN/gIBSSN"), ("cbs", "gTribSN/gCBSSN")] {
+        for campo in ["p", "v"] {
+            for v in em_branco(&sn, &["trib_sn", trib, campo]) {
+                assert_eq!(recusa_no_calculo(&v), regra, "{v}");
+            }
+        }
+    }
+    let gov = json!({"cst": "000", "cclass_trib": "000001", "vbc": "1000", "data": "2026-05-01",
+                     "compra_gov": {"p_redutor": "0", "tp_ente": 1,
+                        "trib": {"ibs_uf": {"p": "0.1", "v": "1"}, "ibs_mun": {"p": "0", "v": "0"},
+                                 "cbs": {"p": "0.9", "v": "9"}}}});
+    tags(&gov);
+    for v in em_branco(&gov, &["compra_gov", "p_redutor"]) {
+        assert_eq!(recusa_no_calculo(&v), "compra_gov", "{v}");
+    }
+    for esfera in ["ibs_uf", "ibs_mun", "cbs"] {
+        for campo in ["p", "v"] {
+            for v in em_branco(&gov, &["compra_gov", "trib", esfera, campo]) {
+                assert_eq!(recusa_no_calculo(&v), "gTribCompraGov", "{v}");
+            }
+        }
     }
 }
