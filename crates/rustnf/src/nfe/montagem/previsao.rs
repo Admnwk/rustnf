@@ -15,14 +15,21 @@
 //! pagamento vem depois dela) e quando a NFC-e de varejo ja' tem recusa (as do resto nao sao conferidas). O dia em que
 //! a conferencia parou sai como [`Mudanca::parcial`] e nele nada e' dado como resolvido: a recusa da vespera pode so'
 //! ter ficado sem conferir. Numa nota que ja' e' recusada hoje, corrija a nota primeiro.
+//!
+//! O IBS/CBS do item se calcula na leitura do pedido. [`previsao_do_pedido`] rele o pedido em cada data, com as aliquotas
+//! dela; [`previsao`], que so' tem a [`Nota`] ja' lida, confere todas as datas com o IBS/CBS do dia em que ela foi lida.
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
 
-use super::formato::na_uf;
+use serde_json::{json, Value};
+
+use super::formato::{na_uf, Res};
+use super::json::nota_de_json;
 use super::modelo::Nota;
 use super::regras::conferir;
 use super::uf_nota;
 use super::vigencias::{self, Ambiente, Vigencia};
+use crate::reforma::calendario::com_inicio_fixo_em;
 
 /// Uma recusa da conferencia, separada em codigo e texto.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,9 +198,77 @@ fn dias_de_mudanca(
 /// O que muda para a nota de `hoje` (exclusive) ate `hoje + dias` (inclusive): uma [`Mudanca`] por dia de mudanca e
 /// por ambiente, na ordem das datas, inclusive as que nao afetam a nota (veja [`Mudanca::afeta`]). Nota de
 /// homologacao (`tpAmb` 2) e' conferida tambem em producao, onde ela vai ser emitida de verdade. UF do emitente
-/// invalida: lista vazia (a conferencia ja' acusa).
+/// invalida: lista vazia (a conferencia ja' acusa). O IBS/CBS dos itens fica o do dia em que a nota foi lida: com o
+/// pedido na mao, use [`previsao_do_pedido`].
 #[must_use]
 pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
+    prever(n, hoje, dias, |dia, uf, tp_amb| {
+        recusas(&emitida_em(n, dia, uf, tp_amb))
+    })
+}
+
+/// A [`previsao`] de um pedido: em cada data ele e' lido de novo, com a emissao e a data do item nesse dia, e o IBS/CBS
+/// sai com as aliquotas dessa data. O pedido que nao se le nesse dia (as aliquotas informadas deixaram de ser as da lei,
+/// por exemplo) entra como recusa. A `data` do item que nao e' a da emissao fica como veio.
+///
+/// # Errors
+///
+/// Os de [`nota_de_json`], na leitura do pedido como ele esta'.
+pub fn previsao_do_pedido(pedido: &Value, hoje: NaiveDate, dias: u32) -> Res<Vec<Mudanca>> {
+    let n = nota_de_json(pedido)?;
+    Ok(com_inicio_fixo_em(n.inicio_cobranca, || {
+        prever(&n, hoje, dias, |dia, uf, tp_amb| {
+            match nota_de_json(&pedido_em(pedido, &n, dia, uf, tp_amb)) {
+                Ok(lida) => recusas(&lida),
+                Err(e) => (
+                    vec![Recusa {
+                        cstat: e.regra,
+                        texto: e.mensagem,
+                    }],
+                    true,
+                ),
+            }
+        })
+    }))
+}
+
+/// O pedido com a emissao no `dia` e no ambiente dado; a `data` do IBS/CBS do item acompanha quando era a da emissao.
+fn pedido_em(pedido: &Value, n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Value {
+    let mut p = pedido.clone();
+    let antes = [
+        na_uf(&n.emissao, uf).date_naive().to_string(),
+        n.emissao.date_naive().to_string(),
+    ];
+    p["emissao"] = json!(emitida_em(n, dia, uf, tp_amb).emissao.to_rfc3339());
+    p["tp_amb"] = json!(tp_amb);
+    let itens = p.get_mut("itens").and_then(Value::as_array_mut);
+    for ib in itens
+        .into_iter()
+        .flatten()
+        .filter_map(|it| it.get_mut("ibscbs")?.as_object_mut())
+    {
+        let acompanha = ib
+            .get("data")
+            .and_then(Value::as_str)
+            .is_some_and(|d| antes.iter().any(|a| a == d.trim()));
+        if acompanha {
+            ib.insert("data".into(), json!(dia.to_string()));
+        }
+        // o item so' repete o ambiente da nota
+        if ib.contains_key("tp_amb") {
+            ib.insert("tp_amb".into(), json!(tp_amb));
+        }
+    }
+    p
+}
+
+/// As mudancas da nota, com as recusas de cada dia (dia, UF, `tpAmb`) dadas por `do_dia`.
+fn prever(
+    n: &Nota,
+    hoje: NaiveDate,
+    dias: u32,
+    do_dia: impl Fn(NaiveDate, &str, i64) -> (Vec<Recusa>, bool),
+) -> Vec<Mudanca> {
     let Ok(uf) = uf_nota(n) else {
         return Vec::new();
     };
@@ -212,8 +287,8 @@ pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
                 dia,
                 ambiente,
                 regras,
-                recusas(&emitida_em(n, vespera, &uf, tp_amb)),
-                recusas(&emitida_em(n, dia, &uf, tp_amb)),
+                do_dia(vespera, &uf, tp_amb),
+                do_dia(dia, &uf, tp_amb),
             );
             m.inicio_da_cobranca = dia == n.inicio_cobranca;
             out.push(m);

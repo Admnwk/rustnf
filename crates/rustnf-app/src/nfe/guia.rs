@@ -102,7 +102,7 @@ pub fn previsao_do_pedido(
     }
     let p = completar_e_ler(config, notas, pedido, chrono::Utc::now(), estrito, false)?;
     let hoje = p.nota.emissao.date_naive();
-    Ok(montagem::previsao(&p.nota, hoje, dias))
+    Ok(montagem::previsao_do_pedido(&p.pedido, hoje, dias)?)
 }
 
 /// A orientacao de um `cStat` (`539`, `0539`...) com o `xMotivo` que veio junto (dele sai o item); `None` se o
