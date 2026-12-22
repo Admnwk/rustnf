@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::super::aliquotas::Aliquotas;
 use super::super::{credpres, tabela};
 use super::super::{fmt2, fmt4, ErroReforma, Resultado};
-use super::entrada::os;
+use super::entrada::{os, preenchido};
 use super::*;
 
 pub(crate) fn trib_regular(vbc: i64, t: &TribRegular, al: &Aliquotas) -> Resultado<Vec<No>> {
@@ -41,7 +41,7 @@ pub(crate) fn trib_regular(vbc: i64, t: &TribRegular, al: &Aliquotas) -> Resulta
         (&t.ibs_mun, al.ibs_mun, "ibs"),
         (&t.cbs, al.cbs, "cbs"),
     ] {
-        let p = match inf {
+        let p = match preenchido(inf) {
             Some(x) => p4(x, "pAliqEfetReg")?,
             None => efetiva(base, if c.ind_g_red { k.p_red(trib) } else { 0 }),
         };
@@ -97,7 +97,7 @@ pub(crate) fn cred_pres(vbc: i64, cp: &CredPres) -> Resultado<(Vec<No>, ValCp)> 
             format!("{}/{}", v.regra_item, v.rejeicao),
         ));
     }
-    let base = match &cp.vbc {
+    let base = match preenchido(&cp.vbc) {
         Some(x) => c2(x, "vBCCredPres")?,
         None => vbc,
     };
@@ -147,7 +147,7 @@ pub(crate) fn trib_sn(it: &mut ItemIbsCbs, sn: &TribSn, grupo: Option<&str>) -> 
         ));
     };
     let par = |nome: &str, d: &PValor| -> Resultado<(i64, i64)> {
-        let (Some(p), Some(v)) = (&d.p, &d.v) else {
+        let (Some(p), Some(v)) = (preenchido(&d.p), preenchido(&d.v)) else {
             return Err(ErroReforma::novo(
                 format!(
                     "gTribSN/g{nome}SN: informe p (aliquota efetiva do Simples, %) e v (valor)"
@@ -207,7 +207,8 @@ pub(crate) fn compra_gov_de(cg: &Value) -> Resultado<CompraGovDe> {
     {
         return Err(forma());
     }
-    let red = p4(&os(cg, "p_redutor").ok_or_else(forma)?, "pRedutor")?;
+    let red = os(cg, "p_redutor");
+    let red = p4(preenchido(&red).ok_or_else(forma)?, "pRedutor")?;
     if !(0..1_000_000).contains(&red) {
         return Err(ErroReforma::novo(
             format!(
@@ -252,17 +253,19 @@ pub(crate) fn compra_gov_de(cg: &Value) -> Resultado<CompraGovDe> {
     let mut out = [(0i64, 0i64); 3];
     for (i, nome) in ["ibs_uf", "ibs_mun", "cbs"].iter().enumerate() {
         let d = &to[*nome];
-        let ok = d
-            .as_object()
-            .is_some_and(|m| m.len() == 2 && m.contains_key("p") && m.contains_key("v"));
-        if !ok {
+        let (p, v) = (os(d, "p"), os(d, "v"));
+        let (Some(2), Some(p), Some(v)) = (
+            d.as_object().map(serde_json::Map::len),
+            preenchido(&p),
+            preenchido(&v),
+        ) else {
             return Err(ErroReforma::novo(
                 format!("gTribCompraGov/{nome}: informe p (aliquota, %) e v (valor)"),
                 "gTribCompraGov",
             ));
-        }
-        let p = p4(&os(d, "p").unwrap_or_default(), &format!("pAliq {nome}"))?;
-        let v = c2(&os(d, "v").unwrap_or_default(), &format!("vTrib {nome}"))?;
+        };
+        let p = p4(p, &format!("pAliq {nome}"))?;
+        let v = c2(v, &format!("vTrib {nome}"))?;
         if p < 0 || v < 0 {
             return Err(ErroReforma::novo(
                 format!("gTribCompraGov/{nome}: aliquota ou valor negativo"),

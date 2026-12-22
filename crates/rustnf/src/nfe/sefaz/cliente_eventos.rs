@@ -26,7 +26,7 @@ use super::dfe::pedido::interessado;
 use super::erro::ErroSefaz;
 use super::evento::{
     self, Cancelamento, CancelamentoEntrega, CartaCorrecao, ComprovanteEntrega, Epec, EventoRtc,
-    InsucessoEntrega, Manifestacao, PedidoEvento, TipoEntrega,
+    InsucessoEntrega, Manifestacao, Montado, PedidoEvento, TipoEntrega,
 };
 use super::inutilizacao::{self, Inutilizacao, PedidoInutilizacao, PedidoInutilizar};
 use super::pedidos::{chave_valida, chave_valida_qualquer};
@@ -40,7 +40,7 @@ use super::resultado_evento::{
 };
 use super::tabela::Servico;
 use super::transporte::Transporte;
-use crate::assinatura::cert_a1::Certificado;
+use crate::assinatura::cert_a1::{Certificado, Situacao};
 
 const DECLARACAO: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
 
@@ -131,6 +131,28 @@ fn do_pedido<'a>(eventos: &'a [InfRetEvento], p: &PedidoEvento) -> Option<&'a In
 impl<T: Transporte> ClienteSefaz<T> {
     // ------------------------------------------------------------------------------------------------- eventos
 
+    /// O A1 vale agora, pelo relogio do cliente? Vencido (ou antes do inicio) ele nao assina evento nem inutilizacao: a
+    /// SEFAZ recusaria o certificado, e a falta de resposta pareceria um evento em aberto.
+    fn conferir_validade(&self, cert: &Certificado) -> Result<(), ErroSefaz> {
+        let frase = match cert.situacao(self.agora().to_utc(), 0) {
+            Situacao::Valido | Situacao::VenceEmBreve => return Ok(()),
+            Situacao::Vencido => "o certificado A1 esta vencido: renove-o com a certificadora",
+            Situacao::AindaNaoValido => {
+                "o certificado A1 ainda nao comecou a valer: confira a data e a hora do computador"
+            }
+        };
+        Err(ErroSefaz::novo(
+            format!("{frase}. Nada foi enviado agora; se um pedido igual ficou sem resposta antes, consulte a SEFAZ: ele pode ter sido registrado"),
+            "certificado",
+        ))
+    }
+
+    /// Assina o evento com o A1 dentro da validade.
+    fn assinar_evento(&self, m: Montado, cert: &Certificado) -> Result<PedidoEvento, ErroSefaz> {
+        self.conferir_validade(cert)?;
+        m.assinar(cert, &self.id_lote())
+    }
+
     /// Cancela a NF-e ou a NFC-e (evento 110111) no autorizador da chave. `protocolo` e' o `nProt` da AUTORIZACAO da nota.
     ///
     /// O prazo nao e' conferido aqui: e' o da legislacao da UF (MOC 7.00, Visao Geral, regra 2P12-14 e item 5.9.4). Fora
@@ -162,7 +184,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             evento::cancelamento(&pedido)?
         };
         let destino = self.destino_da_chave(&c.chave, c.uf);
-        self.registrar(m.assinar(cert, &self.id_lote())?, &destino, c.uf)
+        self.registrar(self.assinar_evento(m, cert)?, &destino, c.uf)
             .await
     }
 
@@ -191,7 +213,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         // SVC vai a SEFAZ de origem, que ja a tem na base (item h) quando volta. A do emitente sem IE vai a SVRS, como
         // todo evento de autoria dele (NT 2026.007 v1.11, 1P10-40, rejeicao 188), salvo a serie 890-919.
         let destino = if self.na_svrs(&c.chave) { "SVRS" } else { c.uf };
-        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+        self.registrar(self.assinar_evento(m, cert)?, destino, c.uf)
             .await
     }
 
@@ -222,7 +244,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             "SVRS" if c.modelo == "65" => NFCE_SVRS,
             outro => outro,
         };
-        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+        self.registrar(self.assinar_evento(m, cert)?, destino, c.uf)
             .await
     }
 
@@ -253,7 +275,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         };
         let montado = evento::manifestacao(&pedido)?;
         conferir_certificado(cert, m.documento)?;
-        self.registrar(montado.assinar(cert, &self.id_lote())?, "AN", c.uf)
+        self.registrar(self.assinar_evento(montado, cert)?, "AN", c.uf)
             .await
     }
 
@@ -276,7 +298,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             ver_aplic,
         })?;
         let uf = chave_valida(&m.chave)?.uf;
-        self.registrar(m.assinar(cert, &self.id_lote())?, "AN", uf)
+        self.registrar(self.assinar_evento(m, cert)?, "AN", uf)
             .await
     }
 
@@ -305,7 +327,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         })?;
         conferir_certificado_emitente(cert, &c.emitente)?;
         let destino = TipoEntrega::Comprovante.autorizador();
-        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+        self.registrar(self.assinar_evento(m, cert)?, destino, c.uf)
             .await
     }
 
@@ -333,7 +355,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         })?;
         conferir_certificado_emitente(cert, &c.emitente)?;
         let destino = TipoEntrega::Insucesso.autorizador();
-        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+        self.registrar(self.assinar_evento(m, cert)?, destino, c.uf)
             .await
     }
 
@@ -359,7 +381,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         })?;
         conferir_certificado_emitente(cert, &c.emitente)?;
         let destino = e.tipo.autorizador();
-        self.registrar(m.assinar(cert, &self.id_lote())?, destino, c.uf)
+        self.registrar(self.assinar_evento(m, cert)?, destino, c.uf)
             .await
     }
 
@@ -636,6 +658,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             },
             hoje,
         )?;
+        self.conferir_validade(cert)?;
         let pedido = m.assinar(cert)?;
         self.enviar_inutilizacao(&pedido, faixa.serie, faixa.inicio, faixa.fim)
             .await

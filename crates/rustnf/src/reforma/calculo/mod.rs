@@ -525,11 +525,11 @@ fn red_bc_do_item(
     let Some(rb) = rb else {
         return Ok((vec![], None, None));
     };
-    let vi = match &rb.ibs {
+    let vi = match entrada::preenchido(&rb.ibs) {
         Some(x) => Some(c2(x, "vRedBCIBS")?),
         None => None,
     };
-    let vc = match &rb.cbs {
+    let vc = match entrada::preenchido(&rb.cbs) {
         Some(x) => Some(c2(x, "vRedBCCBS")?),
         None => None,
     };

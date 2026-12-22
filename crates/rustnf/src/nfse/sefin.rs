@@ -425,14 +425,14 @@ impl<T: Transporte> ClienteNfse<T> {
         )
     }
 
-    /// O A1 vale agora, pelo [`Self::relogio`]? Vencido (ou antes do inicio) ele nao assina a DPS: a Sefin recusaria o
-    /// certificado e nenhuma nota sairia. O XML ja' assinado (reenvio de pendente) nao passa por aqui: foi assinado com
+    /// O A1 vale agora, pelo [`Self::relogio`]? Vencido (ou antes do inicio) ele nao assina a DPS nem o pedido de
+    /// evento: a Sefin recusaria o certificado e nada sairia. O XML ja' assinado (reenvio de pendente) nao passa por aqui: foi assinado com
     /// o A1 valendo e a Sefin pode ter a nota.
     fn conferir_validade(&self) -> Result<(), ErroNfse> {
         match self.certificado.situacao((self.relogio)(), 0) {
             Situacao::Vencido => Err(ErroNfse::novo(
                 "certificado",
-                "o certificado A1 esta vencido: renove-o com a certificadora antes de emitir",
+                "o certificado A1 esta vencido: renove-o com a certificadora",
             )),
             Situacao::AindaNaoValido => Err(ErroNfse::novo(
                 "certificado",
@@ -859,7 +859,9 @@ impl<T: Transporte> ClienteNfse<T> {
         r
     }
 
-    /// Assina o pedRegEvento e manda em `POST /nfse/{chave}/eventos`; sem resposta, consulta o evento antes.
+    /// Assina o pedRegEvento e manda em `POST /nfse/{chave}/eventos`; sem resposta, consulta o evento antes. Com o A1
+    /// fora da validade volta `Erro` sem assinar nem tocar a rede, e a frase manda consultar a nota se um pedido igual
+    /// ficou sem resposta antes.
     pub async fn registrar_evento(&self, pedido: &Pedido) -> Resultado {
         if self.ambiente == 1 {
             let v102 = pedido.xml.contains(&format!("versao=\"{VERSAO_NT009}\""));
@@ -876,6 +878,16 @@ impl<T: Transporte> ClienteNfse<T> {
                 r.chave = pedido.chave.clone();
                 return r;
             }
+        }
+        if let Err(e) = self.conferir_validade() {
+            let mut r = Resultado::novo(
+                Status::Erro,
+                format!(
+                    "{e}. Nada foi enviado agora; se um pedido igual ficou sem resposta antes, consulte a nota: ele pode ter sido registrado"
+                ),
+            );
+            r.chave = pedido.chave.clone();
+            return r;
         }
         let xml = match xmldsig::assinar(
             &pedido.xml,

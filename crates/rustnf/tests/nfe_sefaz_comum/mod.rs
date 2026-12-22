@@ -24,15 +24,16 @@ use serde_json::{json, Value};
 
 pub const NS: &str = "http://www.portalfiscal.inf.br/nfe";
 
+/// Vale de 31/12/2025 a 31/12/2030: cobre os relogios fixos destes testes, porque o cliente confere a validade.
 pub fn certificado() -> Certificado {
     let pfx = cert_a1::gerar_teste(
         "11222333000181",
         "LOJA DE TESTE",
         "teste",
-        365,
+        5 * 365,
         true,
         false,
-        Utc::now(),
+        Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap(),
     )
     .unwrap();
     cert_a1::carregar(&pfx, "teste").unwrap()
