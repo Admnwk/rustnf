@@ -199,7 +199,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
 }
 
 /// Dia da emissao no fuso da UF do emitente; None se a UF nao existe (o `montar` acusa).
-fn dia_uf(n: &Nota) -> Option<NaiveDate> {
+pub(super) fn dia_uf(n: &Nota) -> Option<NaiveDate> {
     let uf = n.emit.endereco.uf.trim().to_uppercase();
     uf_codigo(&uf)?;
     Some(na_uf(&n.emissao, &uf).date_naive())
@@ -554,7 +554,7 @@ fn refs(it: &Item) -> Vec<DfeRef> {
     refs_do_item(it, "").unwrap_or_default()
 }
 
-fn desde(n: &Nota, dia: NaiveDate, chave: &str) -> bool {
+pub(super) fn desde(n: &Nota, dia: NaiveDate, chave: &str) -> bool {
     dia >= vigencia(chave, n.tp_amb)
 }
 
