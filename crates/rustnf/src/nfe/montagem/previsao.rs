@@ -123,6 +123,19 @@ fn recusas(n: &Nota) -> (Vec<Recusa>, bool) {
     (v, parou)
 }
 
+/// A mesma recusa na vespera e no dia? O texto que cita o dia conferido muda de um para o outro sem que a recusa mude.
+fn mesma(antes: &Recusa, depois: &Recusa, dia: NaiveDate) -> bool {
+    let sem = |texto: &str, d: Option<NaiveDate>| {
+        d.map_or_else(
+            || texto.to_string(),
+            |d| texto.replace(&d.to_string(), "o dia"),
+        )
+    };
+    antes == depois
+        || (antes.cstat == depois.cstat
+            && sem(&antes.texto, dia.pred_opt()) == sem(&depois.texto, Some(dia)))
+}
+
 /// A mudanca de um dia, das recusas da vespera e do dia: nova e' a do dia que a vespera nao tinha; resolvida, a da
 /// vespera que o dia nao tem, so' quando a conferencia do dia chegou ao fim.
 fn mudanca(
@@ -137,7 +150,7 @@ fn mudanca(
     } else {
         antes
             .iter()
-            .filter(|r| !depois.contains(r))
+            .filter(|r| !depois.iter().any(|d| mesma(r, d, dia)))
             .cloned()
             .collect()
     };
@@ -148,7 +161,7 @@ fn mudanca(
         inicio_da_cobranca: false,
         novas: depois
             .iter()
-            .filter(|r| !antes.contains(r))
+            .filter(|r| !antes.iter().any(|a| mesma(a, r, dia)))
             .cloned()
             .collect(),
         resolvidas,
