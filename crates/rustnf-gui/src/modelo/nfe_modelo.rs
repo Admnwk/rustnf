@@ -43,7 +43,7 @@ pub struct ClienteConhecido {
 }
 
 /// O texto que a biblioteca poe no destinatario e no primeiro produto das notas de homologacao (a SEFAZ exige).
-fn texto_de_homologacao(t: &str) -> bool {
+pub(super) fn texto_de_homologacao(t: &str) -> bool {
     t.to_uppercase()
         .contains("AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL")
 }
@@ -155,7 +155,7 @@ fn quantidade(q: Option<Decimal>) -> String {
 }
 
 /// Decimal do XML como dinheiro da tela, so' se couber em centavos (mais casas: `None`).
-fn dinheiro_exato(v: Option<Decimal>) -> Option<String> {
+pub(super) fn dinheiro_exato(v: Option<Decimal>) -> Option<String> {
     let t = v?.to_string();
     let casas = t
         .split_once('.')
@@ -191,7 +191,7 @@ fn icms_do_xml(g: &Grupo, i: &mut ItemNfe, crt_simples: bool) {
     }
 }
 
-fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>) -> ItemNfe {
+pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>) -> ItemNfe {
     let homologacao = texto_de_homologacao(&it.descricao);
     if homologacao {
         avisos.push(

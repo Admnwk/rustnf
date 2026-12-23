@@ -8,6 +8,7 @@
 use rustnf::chave_dfe::{self, Montar};
 
 use super::*;
+use crate::nfe::testes_comuns::HOM;
 use crate::notas::Notas;
 use crate::testes_comuns::PastaTemporaria;
 
@@ -51,10 +52,10 @@ fn a_pasta_da_nfe_fica_dentro_da_pasta_de_notas_e_comeca_no_numero_1() {
     let (p, n) = abrir("nfe-pasta-abre");
     assert_eq!(n.pasta(), p.caminho().join("notas").join("nfe"));
     assert!(n.pasta().is_dir());
-    assert_eq!(n.proximo_numero("1").unwrap(), 1);
-    assert_eq!(n.proximo_numero("007").unwrap(), 1);
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 1);
+    assert_eq!(n.proximo_numero(HOM, "007").unwrap(), 1);
     assert_eq!(
-        n.proximo_numero("1000").unwrap_err(),
+        n.proximo_numero(HOM, "1000").unwrap_err(),
         ErroNotas::SerieInvalida
     );
     assert_eq!(NotasNfe::abrir("").unwrap_err(), ErroNotas::Pasta);
@@ -80,7 +81,7 @@ fn a_nota_assinada_e_gravada_como_pendente_e_reserva_o_numero() {
         "<NFe>assinada</NFe>"
     );
     assert_eq!(
-        n.proximo_numero("1").unwrap(),
+        n.proximo_numero(HOM, "1").unwrap(),
         2,
         "a pendente conta como gasta"
     );
@@ -104,7 +105,7 @@ fn outra_chave_com_o_mesmo_numero_e_recusada() {
     );
     // outra serie, mesmo numero: livre
     n.guardar_pendente(&registro(2, 5), "<NFe/>").unwrap();
-    assert_eq!(n.proximo_numero("2").unwrap(), 6);
+    assert_eq!(n.proximo_numero(HOM, "2").unwrap(), 6);
 }
 
 #[test]
@@ -112,10 +113,10 @@ fn rejeitada_nao_consome_o_numero() {
     let (_p, n) = abrir("nfe-rejeitada");
     let r = registro(1, 1);
     n.guardar_pendente(&r, "<NFe/>").unwrap();
-    assert_eq!(n.proximo_numero("1").unwrap(), 2);
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 2);
     n.descartar_pendente(&r.chave).unwrap();
     assert_eq!(
-        n.proximo_numero("1").unwrap(),
+        n.proximo_numero(HOM, "1").unwrap(),
         1,
         "rejeitada: o numero volta"
     );
@@ -155,7 +156,7 @@ fn autorizada_e_denegada_consomem_o_numero_e_nao_se_descartam() {
         "302",
     )
     .unwrap();
-    assert_eq!(n.proximo_numero("1").unwrap(), 3);
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 3);
     assert_eq!(n.ler_proc(&a.chave).unwrap(), "<nfeProc>a</nfeProc>");
     assert_eq!(n.ler_xml(&d.chave).unwrap(), "<nfeProc>d</nfeProc>");
     // a copia assinada saiu com a chegada do nfeProc
@@ -204,13 +205,13 @@ fn autorizada_atrasada_nao_desfaz_o_cancelamento() {
 #[test]
 fn numero_com_outra_chave_na_sefaz_e_consumido_sem_nota_na_pasta() {
     let (_p, n) = abrir("nfe-539");
-    n.consumir_numero("1", 7).unwrap();
-    assert_eq!(n.proximo_numero("1").unwrap(), 8);
+    n.consumir_numero(HOM, "1", 7).unwrap();
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 8);
     // nunca volta atras
-    n.consumir_numero("1", 3).unwrap();
-    assert_eq!(n.proximo_numero("1").unwrap(), 8);
+    n.consumir_numero(HOM, "1", 3).unwrap();
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 8);
     assert_eq!(
-        n.consumir_numero("1", 0).unwrap_err(),
+        n.consumir_numero(HOM, "1", 0).unwrap_err(),
         ErroNotas::NumeroInvalido
     );
 }
@@ -230,8 +231,8 @@ fn numero_pulado_se_inutiliza_e_a_faixa_aparece_no_indice() {
         )
         .unwrap();
     }
-    assert_eq!(n.pulados("1").unwrap(), vec![2, 3]);
-    assert_eq!(n.proximo_numero("1").unwrap(), 5);
+    assert_eq!(n.pulados(HOM, "1").unwrap(), vec![2, 3]);
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 5);
 
     let faixa = Inutilizacao {
         id: "ID35261122233300018155001000000002000000003".into(),
@@ -239,23 +240,31 @@ fn numero_pulado_se_inutiliza_e_a_faixa_aparece_no_indice() {
         inicio: 2,
         fim: 3,
         ano: "2026".into(),
+        ambiente: "homologacao".into(),
         protocolo: "135260000000009".into(),
         situacao: Situacao::Inutilizada,
     };
     n.guardar_inutilizacao(&faixa, "<ProcInutNFe/>").unwrap();
-    assert!(n.pulados("1").unwrap().is_empty());
+    assert!(n.pulados(HOM, "1").unwrap().is_empty());
     assert_eq!(n.inutilizacoes().unwrap(), vec![faixa.clone()]);
     assert_eq!(
         n.inutilizacoes().unwrap()[0].situacao.texto(),
         "inutilizada"
     );
     assert_eq!(
-        std::fs::read_to_string(n.pasta().join("inutilizacao/2026/1-2-3-procInutNFe.xml")).unwrap(),
+        std::fs::read_to_string(
+            n.pasta()
+                .join("inutilizacao/2026/1-2-3-homologacao-procInutNFe.xml")
+        )
+        .unwrap(),
         "<ProcInutNFe/>"
     );
-    assert_eq!(n.ocupante("1", 2).unwrap(), Some(Ocupante::Inutilizada));
+    assert_eq!(
+        n.ocupante(HOM, "1", 2).unwrap(),
+        Some(Ocupante::Inutilizada)
+    );
     // um item por nota e um por faixa inutilizada que toca o intervalo
-    assert_eq!(n.ocupados_na_faixa("1", 1, 4).unwrap().len(), 3);
+    assert_eq!(n.ocupados_na_faixa(HOM, "1", 1, 4).unwrap().len(), 3);
     // o numero inutilizado nao se reemite
     let reemissao = Registro {
         chave: chave(1, 2, 55_555_550),
@@ -288,12 +297,17 @@ fn a_faixa_inutilizada_alem_do_ultimo_numero_empurra_o_proximo() {
         inicio: 10,
         fim: 20,
         ano: "2026".into(),
+        ambiente: "homologacao".into(),
         protocolo: String::new(),
         situacao: Situacao::Inutilizada,
     };
     n.guardar_inutilizacao(&faixa, "<x/>").unwrap();
-    assert_eq!(n.proximo_numero("3").unwrap(), 21);
-    assert_eq!(n.proximo_numero("1").unwrap(), 1, "outra serie nao muda");
+    assert_eq!(n.proximo_numero(HOM, "3").unwrap(), 21);
+    assert_eq!(
+        n.proximo_numero(HOM, "1").unwrap(),
+        1,
+        "outra serie nao muda"
+    );
 }
 
 #[test]
@@ -348,7 +362,7 @@ fn a_carta_de_correcao_numera_1_2_3_pela_pasta_e_o_cancelamento_marca_cancelada(
     assert_eq!(r2.situacao, Situacao::Cancelada);
     assert_eq!(r2.eventos.len(), 4);
     assert_eq!(
-        n.proximo_numero("1").unwrap(),
+        n.proximo_numero(HOM, "1").unwrap(),
         2,
         "cancelada segue gastando o numero"
     );
@@ -486,7 +500,7 @@ fn a_pasta_da_versao_0_4_0_continua_lida_e_a_nfe_nao_mexe_nela() {
         43,
         "a numeracao da DPS e a da NF-e sao separadas"
     );
-    assert_eq!(n.proximo_numero("1").unwrap(), 2);
+    assert_eq!(n.proximo_numero(HOM, "1").unwrap(), 2);
 
     // e o `reindexar` da NFS-e nao toma a pasta da NF-e por uma pasta de notas
     let feito = nfse.reindexar().unwrap();

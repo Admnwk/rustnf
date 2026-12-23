@@ -17,7 +17,8 @@ use rustnf_app::config::Efetiva;
 use rustnf_app::idempotencia;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::{
-    csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
+    ambiente_de, csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, INDICE_ILEGIVEL,
+    LISTA_CSV,
 };
 use rustnf_app::notas::{plural, quantas, Totais};
 use serde_json::{json, Value};
@@ -688,12 +689,20 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| e.config.nfe.serie.clone());
+            // cada ambiente tem a sua sequencia: a da configuracao, e a resposta diz qual
+            let ambiente = ambiente_de(&e.config.nfe.ambiente);
             if let Some(n) = proximo {
-                notas.definir_proximo(&serie, n)?;
+                notas.definir_proximo(ambiente, &serie, n)?;
             }
-            let n = notas.proximo_numero(&serie)?;
-            escrever_stdout(format!("serie {serie}: proxima NF-e {n}\n").as_bytes())?;
-            let pulados = notas.pulados(&serie)?;
+            let n = notas.proximo_numero(ambiente, &serie)?;
+            escrever_stdout(
+                format!(
+                    "serie {serie}: proxima NF-e {n} ({})\n",
+                    e.config.nfe.ambiente
+                )
+                .as_bytes(),
+            )?;
+            let pulados = notas.pulados(ambiente, &serie)?;
             if !pulados.is_empty() {
                 escrever_stdout(
                     format!(
@@ -804,13 +813,18 @@ fn listar_faixas(notas: &NotasNfe, json: bool, em_csv: bool) -> Result<(), Erro>
     }
     for f in &faixas {
         let linha = format!(
-            "{}\tserie {}\tnumeros {} a {}\t{}\tprotocolo {}\n",
+            "{}\tserie {}\tnumeros {} a {}\t{}\tprotocolo {}\t{}\n",
             f.ano,
             f.serie,
             f.inicio,
             f.fim,
             f.situacao.texto(),
-            f.protocolo
+            f.protocolo,
+            if f.ambiente.is_empty() {
+                "ambiente nao lido (falta o XML da faixa): conta como producao"
+            } else {
+                &f.ambiente
+            }
         );
         escrever_stdout(linha.as_bytes())?;
     }

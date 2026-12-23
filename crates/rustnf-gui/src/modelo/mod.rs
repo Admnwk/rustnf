@@ -38,6 +38,7 @@ pub mod mascara;
 pub mod ncm_busca;
 pub mod nfce_caixa;
 pub mod nfce_config;
+pub mod nfce_correcao;
 pub mod nfce_desfecho;
 pub mod nfce_rascunho;
 pub mod nfe_campos;

@@ -47,7 +47,7 @@ class GuardadoTest {
     }
 
     private fun pedido(m: NotaMensal, valor: String) =
-        PedidoServico(m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao, valor)
+        PedidoServico(m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao, valor, false)
 
     @Test
     fun aPendenteSeLigaAMensalQueElaE() {

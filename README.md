@@ -509,7 +509,9 @@ seção e o campo no erro.
   `cmun_emissor` e `serie`. A `aliquota_iss` (ex. `2.00`) completa `valores.municipal.aliquota` só onde a DPS leva a
   alíquota: ISS tributável, sem regime especial, fora do MEI e, para ME/EPP, com o ISS retido. Configure-a só se o seu
   município não for conveniado ao sistema nacional (ou se for ME/EPP com ISS retido): em município conveniado a Sefin
-  usa a alíquota do município e recusa a informada. Na interface, a Nova nota mostra o ISS estimado no resumo.
+  usa a alíquota do município e recusa a informada. Na interface, a Nova nota mostra o ISS estimado no resumo. A
+  `inscricao_municipal` é opcional: informe-a só se a prefeitura a registrou no cadastro nacional da NFS-e (a Sefin recusa a
+  nota com ela onde não há registro, E0120, e sem ela onde há, E0116).
 * **`[[aliquotas]]`** valem no `calcular` (linha de comando, API HTTP e MCP) quando o JSON não traz `publicadas`: sem
   elas, a prévia de 2027 em diante usa o que a biblioteca assume; com elas, usa o número publicado. A CBS de 2027 já
   vem na biblioteca: referência de 10,5% (CBS de 10,4%) da Resolução do Senado Federal n. 61/2026; o redutor da compra
@@ -1032,9 +1034,9 @@ da NFS-e, nem nos da versão 0.4.0):
 <pasta>/nfe/<AAAA>/<MM>/<chave>-procNFe.xml                     o nfeProc: autorizada ou denegada
 <pasta>/nfe/<AAAA>/<MM>/<chave>-NFe.xml                         a NF-e assinada, gravada ANTES de ir à rede (pendente)
 <pasta>/nfe/<AAAA>/<MM>/<chave>-<tipo>-<seq>-procEventoNFe.xml  cada evento registrado (cancelamento, carta, EPEC)
-<pasta>/nfe/inutilizacao/<AAAA>/<serie>-<ini>-<fim>-procInutNFe.xml   cada faixa inutilizada
+<pasta>/nfe/inutilizacao/<AAAA>/<serie>-<ini>-<fim>-procInutNFe.xml   cada faixa inutilizada (a de homologação: `<fim>-homologacao-procInutNFe.xml`)
 <pasta>/nfe/indice.json                                         uma linha por nota e por faixa
-<pasta>/nfe/estado.json                                         o último número consumido em cada série
+<pasta>/nfe/estado.json                                         o último número consumido em cada série, um por ambiente
 <pasta>/nfe/<AAAA>/<MM>/<chave>-procNFe.pdf                     o DANFE, quando já foi gerado (não entra no índice)
 ```
 
@@ -1054,6 +1056,10 @@ chave de acesso conferida.
   emiti-lo depois, regra 3B08-100).
 * Nota **pendente** (enviada sem resultado) conta como gasta até se saber: ela pode ter sido autorizada. Por isso a
   NF-e assinada é gravada antes do envio.
+* **Homologação e produção têm numeração separada**, na mesma pasta e na mesma série: a nota de teste não gasta o número
+  da produção. A pasta das versões até a 0.51 se separa sozinha na primeira gravação: a homologação continua de onde estava
+  e a produção recebe de volta só os últimos números que foram de notas de teste. Na dúvida (número sem nota na
+  pasta, como o de uma resposta 539) a produção fica onde estava: número pulado se inutiliza, repetido a SEFAZ recusa.
 * Quando a SEFAZ responde 539 (o número já foi autorizado com outra chave), o número é consumido sem nota na pasta: a nota
   que vale é a outra.
 
@@ -1239,8 +1245,13 @@ pendente". Opções das ações que falam com a SEFAZ: `--pfx`, `--senha-env` ou
 NF-e: autorizada, denegada e cancelada **gastam** o número; a rejeitada **não gasta** (é a inferência já documentada para a
 NF-e). Uma exceção da off-line: a NFC-e emitida off-line que a SEFAZ **rejeita** na transmissão **não sai da pasta** nem
 libera o número (o cupom já está com o consumidor): ela fica pendente, com a recusa (`cStat` e motivo) anotada no índice e
-mostrada por `pendentes`, e a MOC manda corrigir e transmitir de novo com a mesma chave. **O `rustnf` ainda não refaz essa
-retransmissão corrigida sozinho.**
+mostrada por `pendentes`. **Para corrigi-la**, emita de novo o pedido corrigido com o `numero` e a `serie` da nota recusada
+(e sem `emissao`): ela sai com a mesma chave, a mesma data e a mesma contingência, como manda o Ajuste SINIEF 19/16
+(cláusula 11ª, § 1º, III). A quantidade, o preço e o desconto de cada item, a base e o valor do ICMS e o consumidor não podem
+mudar, e a conferência recusa se mudarem. Depois de autorizada, entregue o cupom novo ao consumidor. No Caixa do programa
+para Windows é o botão "Corrigir esta venda"; a nota com o que o Caixa não emite (consumidor com CNPJ ou nome, vale, dados da
+autorização do cartão) se corrige por onde foi emitida. A correção e a retomada não enviam ao mesmo tempo: a segunda recebe a
+recusa e tenta de novo.
 
 ### O que a NFC-e do `rustnf` ainda não faz
 
@@ -1485,7 +1496,7 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `POST /nfe/inutilizar` | `{"serie"?,"inicio","fim","justificativa"}` | JSON da inutilização (só com emissão) | `inutilizar` |
 | `GET /nfe/status` | (`?svc=true` pergunta a SVC) | estado do serviço (só com emissão) | `status` |
 | `GET /nfe/pendentes` | | `{"notas":[...]}` sem rede, com `substituida_por` e `a_fazer` na nota substituída (só com emissão) | `NotasNfe::a_resolver` |
-| `POST /nfe/pendentes/retomar` | | `{"notas":[...]}`: consulta a MESMA chave de cada pendente; a substituída por um EPEC só é consultada e volta com `a_fazer` (`cancelar` ou `inutilizar`) (só com emissão) | `retomar` |
+| `POST /nfe/pendentes/retomar` | | `{"notas":[...]}`: consulta a MESMA chave de cada pendente; a substituída por um EPEC só é consultada e volta com `a_fazer` (`cancelar`, `inutilizar` ou, com dois EPEC para a mesma venda, `falar_com_o_contador`) (só com emissão) | `retomar` |
 | `POST /nfe/recebidas/sincronizar` | `{"lotes"?}` (o corpo é opcional) | JSON da sincronização: `status`, `frase`, `documentos`, `tipos`, `cursor` (só com emissão; **rede**) | `sincronizar` |
 | `GET /nfe/recebidas` | (`?situacao=`, `?busca=`) | `{"notas":[...]}` das NF-e recebidas, sem rede (só com emissão) | `listar` |
 | `GET /nfe/recebidas/cursor` | | o cursor da distribuição, sem rede (só com emissão) | `cursor` |
@@ -1983,7 +1994,9 @@ cliente na frente: tudo cabe numa tela e o teclado faz o caminho inteiro.
   enviar**: a venda sai sozinha em **contingência off-line**; o cupom vale e a tela diz até quando a nota tem de ser transmitida
   (o prazo que a aplicação calcula, MOC 7.00, Anexo IV).
 * **Fechar o caixa** lista as NFC-e por transmitir (off-line, com o prazo, e as sem resposta) e tem "Transmitir agora" (a
-  mesma retomada). O fechamento avisa, não impede.
+  mesma retomada). O fechamento avisa, não impede. Na off-line que a SEFAZ **recusou**, "Corrigir esta venda" traz a venda
+  de volta ao cupom, com os dados fiscais que estão agora em Produtos (corrija lá o NCM, o CFOP ou o
+  código do ICMS; o valor dele não muda): ela sai com a mesma chave, e o cupom novo vai para o cliente.
 * **Produção**: o ambiente do cupom é o de `[nfce].ambiente` (o selo da janela mostra o dele, que pode diferir do da NF-e). A
   primeira venda da sessão em produção pede "Entendo que a nota tem efeito fiscal" e a marcação vale até fechar a janela ou
   trocar o ambiente (por cupom o caixa ficaria lento; o selo vermelho fica sempre à vista). Sem a marcação, nenhuma chamada sai.

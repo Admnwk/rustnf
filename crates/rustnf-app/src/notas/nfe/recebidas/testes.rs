@@ -101,7 +101,7 @@ async fn a_pasta_das_emitidas_da_0_4_0_segue_lida_e_a_reindexacao_ignora_os_rece
     assert_eq!(c.notas.listar().unwrap()[0].situacao, Situacao::Pendente);
     assert_eq!(c.notas.recebidas().unwrap().listar().unwrap().len(), 1);
     assert_eq!(
-        c.notas.proximo_numero("1").unwrap(),
+        c.notas.proximo_numero(HOM, "1").unwrap(),
         6,
         "a numeracao das emitidas nao muda"
     );

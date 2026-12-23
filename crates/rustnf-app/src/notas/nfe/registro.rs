@@ -190,8 +190,18 @@ impl Registro {
             && self.cstat == Self::CSTAT_NAO_CONSTA
     }
 
+    /// A NFC-e emitida sem internet que a SEFAZ recusou: sai de novo, corrigida, com a mesma chave.
+    #[must_use]
+    pub fn corrigivel(&self) -> bool {
+        self.situacao == Situacao::Pendente && self.offline && !self.recusa.is_empty()
+    }
+
+    /// O `a_fazer` da nota de que a SEFAZ tem o EPEC, com a venda tambem em outro EPEC.
+    pub const COM_O_CONTADOR: &'static str = "falar_com_o_contador";
+
     /// O que falta fazer com a nota que um EPEC substituiu: `consultar` (a retomada ainda nao confirmou o que a SEFAZ fez com
-    /// ela), `inutilizar` (a SEFAZ confirmou que nao a tem) ou `cancelar` (a SEFAZ a autorizou e ela segue autorizada). Vazio
+    /// ela), `inutilizar` (a SEFAZ confirmou que nao a tem), `cancelar` (a SEFAZ a autorizou e ela segue autorizada) ou
+    /// [`Registro::COM_O_CONTADOR`] (a SEFAZ tem o EPEC dela). Vazio
     /// nas demais notas.
     #[must_use]
     pub fn a_fazer(&self) -> &'static str {
@@ -200,6 +210,7 @@ impl Registro {
             Situacao::Autorizada => "cancelar",
             Situacao::Pendente if self.inutilizavel_por_substituicao() => "inutilizar",
             Situacao::Pendente => "consultar",
+            Situacao::Epec => Self::COM_O_CONTADOR,
             _ => "",
         }
     }
@@ -224,6 +235,9 @@ pub struct Inutilizacao {
     pub fim: u64,
     /// Ano do pedido, 4 digitos.
     pub ano: String,
+    /// `homologacao` ou `producao`. O indice de antes nao o guardava: a leitura o tira do XML da faixa.
+    #[serde(default)]
+    pub ambiente: String,
     /// `nProt` da inutilizacao.
     pub protocolo: String,
     /// Sempre [`Situacao::Inutilizada`].

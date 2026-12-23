@@ -15,10 +15,15 @@ use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte};
 use serde_json::{json, Value};
 
+use rustnf::nfe::vigencias::Ambiente;
+
 use super::Contexto;
 use crate::config::Config;
 use crate::notas::nfe::NotasNfe;
 use crate::testes_comuns::PastaTemporaria;
+
+/// O ambiente dos testes: a configuracao padrao e' a de homologacao.
+pub(crate) const HOM: Ambiente = Ambiente::Homologacao;
 
 pub(crate) const NS: &str = "http://www.portalfiscal.inf.br/nfe";
 pub(crate) const AUT: &str = "NFeAutorizacao4";

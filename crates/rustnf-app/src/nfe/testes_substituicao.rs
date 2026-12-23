@@ -130,7 +130,7 @@ async fn epec_com_substitui_invalido_recusa_em_palavras_antes_da_rede_e_sem_gast
     let falta = chave_de("11222333000181", 90);
     let outro_ambiente = pendente_de(&c.notas, "11222333000181", "producao", 92);
     let (antes_rede, antes_notas) = (c.falso.servicos().len(), c.notas.listar().unwrap().len());
-    let proximo = c.notas.proximo_numero("1").unwrap();
+    let proximo = c.notas.proximo_numero(HOM, "1").unwrap();
 
     for (chave, trecho) in [
         (falta.as_str(), "nao e' de uma NF-e"),
@@ -170,7 +170,7 @@ async fn epec_com_substitui_invalido_recusa_em_palavras_antes_da_rede_e_sem_gast
     // nada foi a rede, nada foi gravado e nenhum numero foi gasto
     assert_eq!(c.falso.servicos().len(), antes_rede);
     assert_eq!(c.notas.listar().unwrap().len(), antes_notas);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), proximo);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), proximo);
 }
 
 #[tokio::test]
@@ -482,7 +482,7 @@ async fn inutilizar_o_numero_da_substituida_que_a_sefaz_nao_tem_tira_a_nota_da_p
     assert_eq!((faixas[0].inicio, faixas[0].fim), (1, 1));
     assert!(c.notas.registro(&pendente).is_err());
     assert!(c.notas.a_resolver().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 3);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 3);
     // o EPEC, autorizado na retomada, segue la com o vinculo para a historia
     let e = c.notas.registro(&epec).unwrap();
     assert_eq!(
@@ -568,4 +568,56 @@ async fn epec_com_situacao_desconhecida_tenta_o_vinculo_e_avisa_para_nao_retomar
         None,
     );
     assert!(ligada.is_empty() && aviso.is_none());
+}
+
+/// A substituida que a SEFAZ diz ter so' o EPEC (dado de versao anterior: um EPEC trocado por outro) nao se transmite: seria a
+/// segunda nota da venda.
+#[tokio::test]
+async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
+    let (c, pendente, epec) = com_substituida("nfe-subst-124").await;
+    // o 124 fica gravado: a UF que depois diz nao ter a nota (217) nao libera o numero, porque o EPEC existe
+    for (quando, resposta, autoriza) in [
+        (5, consulta("124", "Autorizado o EPEC", ""), true),
+        (3600, consulta("217", NAO_CONSTA, ""), false),
+        (5400, consulta("124", "Autorizado o EPEC", ""), false),
+    ] {
+        let mut r = vec![(CON, resposta)];
+        if autoriza {
+            r.push((
+                AUT,
+                envio("100", "Autorizado o uso da NF-e", "135260000000002"),
+            ));
+        }
+        c.roteiro(r);
+        let feitos = retomar(&depois(&c, quando)).await.unwrap();
+        let dela = feitos.iter().find(|f| f.chave == pendente).unwrap();
+        assert_eq!(
+            (dela.acao, dela.situacao, dela.a_fazer()),
+            ("consultou", Some(Situacao::Epec), "falar_com_o_contador")
+        );
+        let aviso = dela.aviso.as_deref().unwrap();
+        assert!(aviso.contains("so' uma das duas"), "{aviso}");
+        assert_eq!(dela.para_json()["substituida_por"], epec.as_str());
+        assert!(erro_da_retomada(&feitos).is_none(), "repetir nao resolve");
+        let linha = c.notas.registro(&pendente).unwrap();
+        assert_eq!(linha.a_fazer(), "falar_com_o_contador");
+        assert!(!linha.inutilizavel_por_substituicao());
+    }
+    // autorizada mais tarde, se cancela
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    let feitos = retomar(&depois(&c, 7200)).await.unwrap();
+    assert_eq!(
+        (feitos.len(), feitos[0].a_fazer(), feitos[0].situacao),
+        (1, "cancelar", Some(Situacao::Autorizada))
+    );
+    let dela = c
+        .falso
+        .corpos()
+        .into_iter()
+        .filter(|b| b.contains("<enviNFe") && b.contains(&pendente))
+        .count();
+    assert_eq!(dela, 1, "so' o primeiro envio, o que ficou sem resposta");
 }

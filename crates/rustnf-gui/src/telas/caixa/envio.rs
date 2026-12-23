@@ -18,7 +18,7 @@ use super::{Etapa, EventoCaixa, Fase, TelaCaixa};
 use crate::fora;
 use crate::modelo::nfce_caixa::PendenciaCaixa;
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
-use crate::servicos::{emitir_nfce, ErroTela};
+use crate::servicos::{emitir_nfce, ErroTela, IdentidadeDoCupom};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 impl TelaCaixa {
@@ -48,6 +48,7 @@ impl TelaCaixa {
         // a venda ganha a identidade e o rascunho vai ao disco COM ela antes de qualquer envio: se o programa cair no meio,
         // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
         let venda = self.cupom.venda().to_string();
+        let corrige = self.cupom.corrige.as_ref().map(|c| c.chave.clone());
         if !self.gravar_rascunho_agora() {
             self.erro = Some(
                 "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado."
@@ -120,7 +121,10 @@ impl TelaCaixa {
                 qr,
                 pedido,
                 Modo::OfflineSeNecessario,
-                Some(venda),
+                IdentidadeDoCupom {
+                    venda: Some(venda),
+                    corrige,
+                },
             );
             let d = match fora::rede(trabalho) {
                 Some(tarefa) => tarefa.await.unwrap_or_else(|_| DesfechoCaixa::Recusada {
@@ -146,6 +150,11 @@ impl TelaCaixa {
     /// e a rejeitada deixam o cupom como estava para a correcao.
     fn terminou(&mut self, d: DesfechoCaixa, window: &mut Window, cx: &mut Context<Self>) {
         self.fase = Fase::Vendendo;
+        let d = if self.cupom.corrige.is_some() {
+            d.da_correcao()
+        } else {
+            d
+        };
         let feita =
             d.tem_cupom() || d.deixa_pendente() || matches!(d, DesfechoCaixa::Denegada { .. });
         if feita {
@@ -154,6 +163,15 @@ impl TelaCaixa {
             self.recarregar_pendentes(cx);
             self.atualizar_o_contexto(cx);
             cx.emit(EventoCaixa::NotaMudou);
+        } else if self
+            .cupom
+            .corrige
+            .as_ref()
+            .is_some_and(|c| !self.servicos.ainda_se_corrige(&self.config, &c.chave))
+        {
+            // outra janela resolveu a nota: este cupom nao tem mais o que corrigir, e nao pode virar uma venda nova
+            self.limpar(window, cx);
+            self.recarregar_pendentes(cx);
         }
         self.desfecho = Some(d);
         window.refresh();

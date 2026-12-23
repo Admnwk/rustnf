@@ -468,6 +468,7 @@ fn encher(p: &Pasta) -> NotasNfe {
         inicio: 5,
         fim: 6,
         ano: "2026".into(),
+        ambiente: "homologacao".into(),
         protocolo: "135260000000300".into(),
         situacao: Situacao::Inutilizada,
     };
@@ -623,7 +624,7 @@ fn notas_listar_em_texto_json_csv_e_com_filtros() {
     );
     assert!(
         s.out
-            .contains("numeros 5 a 6\tinutilizada\tprotocolo 135260000000300"),
+            .contains("numeros 5 a 6\tinutilizada\tprotocolo 135260000000300\thomologacao\n"),
         "{}",
         s.out
     );

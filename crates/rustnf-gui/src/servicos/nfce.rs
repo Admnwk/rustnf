@@ -14,10 +14,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rustnf::nfe::montagem::OpcoesQr;
+use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::config::Config;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{self, danfce, Modo, Pendente};
-use rustnf_app::notas::nfe::NotasNfe;
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe};
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
@@ -27,10 +28,12 @@ use super::{ErroTela, FabricaNfe, Gerado, Preparo, Servicos};
 use crate::modelo::mascara::frase;
 use crate::modelo::nfce_caixa::Cupom;
 use crate::modelo::nfce_config::{csc_parece_valido, EstadoCsc};
+use crate::modelo::nfce_correcao::cupom_da_recusada;
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
 use crate::modelo::nfce_rascunho;
 use crate::modelo::nfe_detalhe::LeituraNfe;
 use crate::modelo::nfe_nova::ContextoNfe;
+use crate::modelo::nfe_produtos::Produto;
 
 /// Qual documento do modelo 55/65 uma chamada trata: a NF-e (pasta `nfe/`) ou a NFC-e (pasta `nfce/`, configuracao de
 /// `Config::como_nfce`).
@@ -234,7 +237,10 @@ impl Servicos {
         let numero = self
             .notas_nfce(&c)
             .ok()
-            .and_then(|n| n.proximo_numero(c.nfe.serie.trim()).ok())
+            .and_then(|n| {
+                n.proximo_numero(ambiente_de(&c.nfe.ambiente), c.nfe.serie.trim())
+                    .ok()
+            })
             .unwrap_or(1);
         ContextoNfe::de_config(&c, hoje, numero)
     }
@@ -248,6 +254,55 @@ impl Servicos {
     pub fn pendentes_nfce(&self, config: &Config) -> Result<Vec<Pendente>, ErroTela> {
         nfce::listar_pendentes(&self.notas_nfce(config)?, self.agora())
             .map_err(|_| ErroTela::LeituraDaPasta)
+    }
+
+    /// O cupom da NFC-e off-line recusada, para corrigir no caixa, e o que conferir a mao. Os dados fiscais sao os de
+    /// `produtos` (o cadastro de agora).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`], [`ErroTela::NotaAusente`] ou [`ErroTela::Valor`] (a nota nao esta mais recusada, ou o XML dela
+    /// nao se le).
+    pub fn corrigir_nfce(
+        &self,
+        config: &Config,
+        chave: &str,
+        produtos: &[Produto],
+    ) -> Result<(Cupom, Vec<String>), ErroTela> {
+        let notas = self.notas_nfce(config)?;
+        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let dela = ambiente_de(&registro.ambiente);
+        if dela != ambiente_de(&config.como_nfce().nfe.ambiente) {
+            return Err(ErroTela::Valor(format!(
+                "Esta nota é de {}, e a NFC-e está em outro ambiente: volte a ele em Configurações para corrigi-la.",
+                if dela == Ambiente::Producao {
+                    "produção"
+                } else {
+                    "homologação"
+                }
+            )));
+        }
+        if !registro.corrigivel() {
+            return Err(ErroTela::Valor(
+                "Esta nota não está mais recusada: atualize a lista.".into(),
+            ));
+        }
+        let ilegivel = || {
+            ErroTela::Valor(
+                "O arquivo desta nota não está na pasta de notas ou não se lê: sem ele não há como corrigi-la com a mesma chave.".into(),
+            )
+        };
+        let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
+        let nota = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
+        cupom_da_recusada(&nota, &registro, produtos, config.nfe.crt).map_err(ErroTela::Valor)
+    }
+
+    /// A nota ainda espera a correcao? O que nao se le conta como sim: o cupom aberto nao se joga fora na duvida.
+    #[must_use]
+    pub fn ainda_se_corrige(&self, config: &Config, chave: &str) -> bool {
+        self.notas_nfce(config)
+            .and_then(|n| n.registro(chave).map_err(|_| ErroTela::NotaAusente))
+            .map_or(true, |r| r.corrigivel())
     }
 
     fn ler_do_disco(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
@@ -298,12 +353,22 @@ impl Servicos {
     }
 }
 
+/// O que o cupom e': a venda, para nao virar duas notas, e a nota recusada que ele corrige.
+#[derive(Debug, Clone, Default)]
+pub struct IdentidadeDoCupom {
+    /// A chave de idempotencia da venda.
+    pub venda: Option<String>,
+    /// A chave da off-line recusada.
+    pub corrige: Option<String>,
+}
+
 /// Emite a NFC-e do cupom: o pedido e' completado, conferido, assinado, GRAVADO como pendente e so' entao enviado. Com
 /// `Modo::OfflineSeNecessario`, a SEFAZ que nao responde ANTES do envio vira contingencia off-line; depois de enviar sem
 /// resposta a nota fica pendente (nunca vira uma segunda NFC-e para o mesmo cupom, ver `rustnf_app::nfce::emitir`).
 ///
 /// Com `venda` (a identidade do cupom), ela e' a chave de idempotencia (`rustnf_app::idempotencia`): a venda que ja tem
-/// NFC-e na pasta nao ganha outra, e o novo envio e' recusado nomeando a nota.
+/// NFC-e na pasta nao ganha outra, e o novo envio e' recusado nomeando a nota. Com `corrige` (a chave da off-line recusada),
+/// so' sai a correcao dela.
 pub async fn emitir_nfce(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
@@ -311,7 +376,7 @@ pub async fn emitir_nfce(
     qr: OpcoesQr,
     pedido: Value,
     modo: Modo,
-    venda: Option<String>,
+    IdentidadeDoCupom { venda, corrige }: IdentidadeDoCupom,
 ) -> DesfechoCaixa {
     let pasta = PathBuf::from(config.notas.pasta.trim());
     let s = match montar_doc(Documento::Nfce, &fabrica, preparo, config, Some(qr)) {
@@ -326,7 +391,12 @@ pub async fn emitir_nfce(
             venda.as_deref(),
             rustnf_app::agente::Acao::EmitirNfce.nome(),
             &corpo,
-            nfce::emitir(&s.contexto(), pedido, true, modo),
+            async {
+                match &corrige {
+                    Some(chave) => nfce::corrigir(&s.contexto(), pedido, true, modo, chave).await,
+                    None => nfce::emitir(&s.contexto(), pedido, true, modo).await,
+                }
+            },
         )
         .await,
     )

@@ -13,14 +13,14 @@ use serde_json::{json, Value};
 
 use super::danfce::{self, Pedido};
 use super::{
-    aviso_de_fechamento, aviso_de_prazo, emitir, erro_de_fechamento, listar_pendentes, opcoes_qr,
-    Emissao, Modo, Prazo,
+    aviso_de_fechamento, aviso_de_prazo, corrigir, emitir, erro_de_fechamento, listar_pendentes,
+    opcoes_qr, Emissao, Modo, Prazo,
 };
 use crate::cofre::{Cofre, CofreEmMemoria};
 use crate::config::Config;
 use crate::nfe::testes_comuns::{
     agora, cliente, config_com, consulta, envio, evento, ok, pedido, ret_status, tempo, Falso,
-    Resp, AUT, CON, EVT, NPROT, STA,
+    Resp, AUT, CON, EVT, HOM, NPROT, STA,
 };
 use crate::nfe::{self, Contexto};
 use crate::notas::nfe::{NotasNfe, Situacao};
@@ -149,8 +149,8 @@ async fn a_numeracao_do_65_e_separada_da_do_55_na_mesma_pasta() {
         .unwrap();
     assert_eq!(enviada(&n65b).numero, 2);
 
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 3);
-    assert_eq!(c.notas55.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 3);
+    assert_eq!(c.notas55.proximo_numero(HOM, "1").unwrap(), 2);
     // o 65 nao encosta no que o 55 guardou
     let raiz = c.pasta.caminho().join("notas");
     assert_eq!(
@@ -189,7 +189,7 @@ fn pasta_antiga_so_com_o_55_le_e_numera_igual_e_o_indice_nao_ganha_campos() {
     let antes_estado = std::fs::read(raiz.join("nfe/estado.json")).unwrap();
 
     let n55 = NotasNfe::abrir(&raiz).unwrap();
-    assert_eq!(n55.proximo_numero("1").unwrap(), 42);
+    assert_eq!(n55.proximo_numero(HOM, "1").unwrap(), 42);
     let lista = n55.listar().unwrap();
     assert_eq!((lista.len(), lista[0].numero.as_str()), (1, "41"));
     let json = serde_json::to_value(&lista).unwrap();
@@ -201,7 +201,7 @@ fn pasta_antiga_so_com_o_55_le_e_numera_igual_e_o_indice_nao_ganha_campos() {
     }
     // abrir a pasta da NFC-e nao muda nada do 55; ela comeca do 1
     let n65 = NotasNfe::abrir_nfce(&raiz).unwrap();
-    assert_eq!(n65.proximo_numero("1").unwrap(), 1);
+    assert_eq!(n65.proximo_numero(HOM, "1").unwrap(), 1);
     assert_eq!(
         std::fs::read_to_string(raiz.join("nfe/indice.json")).unwrap(),
         antigo
@@ -223,7 +223,7 @@ fn o_65_sem_csc_na_versao_2_recusa_antes_de_numerar() {
     assert!(erro.to_string().contains("nfce csc guardar"), "{erro}");
     // nada foi numerado nem gravado
     assert!(!c.pasta.caminho().join("notas/nfce/indice.json").exists());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 1);
 }
 
 #[tokio::test]
@@ -271,7 +271,7 @@ async fn autorizada_guarda_a_nota_gasta_o_numero_e_o_cupom_sai_em_pdf_e_escpos()
     assert!(x.erro().is_none());
     assert_eq!(e.para_json()["offline"], false);
     assert!(c.notas.ler_xml(&x.chave).unwrap().contains("<qrCode>"));
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 
     let (xml, cancelada) = danfce::xml_da_pasta(&c.notas, &x.chave).unwrap();
     assert!(!cancelada);
@@ -347,14 +347,14 @@ async fn rejeitada_nao_gasta_o_numero_e_denegada_gasta() {
     assert_eq!(enviada(&e).situacao, None);
     assert!(e.erro().is_some());
     assert!(c.notas.listar().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 1);
 
     c.roteiro(vec![(AUT, envio("110", "Uso Denegado", NPROT))]);
     let d = emitir(&c.ctx(), pedido65(), true, Modo::Normal)
         .await
         .unwrap();
     assert_eq!(enviada(&d).situacao, Some(Situacao::Denegada));
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 }
 
 #[tokio::test]
@@ -462,7 +462,7 @@ async fn offline_recusada_pela_sefaz_segue_pendente_com_a_recusa_a_vista() {
     let r = c.notas.registro(e.chave()).unwrap();
     assert!(r.recusa.contains("225"), "{}", r.recusa);
     assert_eq!(
-        c.notas.proximo_numero("1").unwrap(),
+        c.notas.proximo_numero(HOM, "1").unwrap(),
         2,
         "o numero ja foi entregue ao consumidor"
     );
@@ -582,4 +582,208 @@ fn csc_guardar_testar_apagar_pelo_cofre_em_memoria() {
     assert_eq!(c.cofre.ler(&chave).unwrap().unwrap().expor(), CSC_TESTE);
     crate::nfce::csc::apagar(&c.cofre, &c.config).unwrap();
     assert!(!crate::nfce::csc::existe(&c.cofre, &c.config).unwrap());
+}
+
+/// Uma off-line emitida e recusada na transmissao (225): devolve a chave dela.
+async fn offline_recusada(c: &C65) -> String {
+    let e = emitir(&c.ctx(), pedido65(), true, Modo::Offline)
+        .await
+        .unwrap();
+    c.roteiro(vec![
+        (
+            CON,
+            consulta(
+                "217",
+                "Rejeicao: NF-e nao consta na base de dados da SEFAZ",
+                "",
+            ),
+        ),
+        (
+            AUT,
+            envio("225", "Rejeicao: Falha no Schema XML do lote de NFe", ""),
+        ),
+    ]);
+    nfe::retomar(&c.depois(5)).await.unwrap();
+    assert!(!c.notas.registro(e.chave()).unwrap().recusa.is_empty());
+    e.chave().to_string()
+}
+
+fn correcao_do_1() -> Value {
+    let mut p = pedido65();
+    p["numero"] = json!(1);
+    // a data nao vem no pedido: e' a da nota recusada que vale
+    p.as_object_mut().unwrap().remove("emissao");
+    p["inf_cpl"] = json!("PEDIDO CORRIGIDO");
+    p
+}
+
+#[tokio::test]
+async fn offline_recusada_se_corrige_com_a_mesma_chave_e_transmite() {
+    let c = C65::novo("nfce-corrige", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let antes = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    // corrigida um dia depois: a data continua a da venda
+    let depois = c.depois(86_400);
+    let e = emitir(&depois, correcao_do_1(), true, Modo::Offline)
+        .await
+        .unwrap();
+    assert_eq!(e.chave(), chave);
+    let r = c.notas.registro(&chave).unwrap();
+    assert_eq!((r.situacao, r.recusa.as_str()), (Situacao::Pendente, ""));
+    assert!(r.offline && r.prazo.is_some());
+    let nova = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    assert!(nova.contains("PEDIDO CORRIGIDO") && !antes.contains("PEDIDO CORRIGIDO"));
+    for tag in ["dhEmi", "dhCont", "xJust", "cNF", "nNF", "tpEmis"] {
+        let valor = |x: &str| {
+            let i = x.find(&format!("<{tag}>")).unwrap();
+            x[i..i + x[i..].find("</").unwrap()].to_string()
+        };
+        assert_eq!(valor(&nova), valor(&antes), "{tag}");
+    }
+    assert_eq!(c.notas.listar().unwrap().len(), 1, "nao nasceu outra nota");
+    c.roteiro(vec![
+        (
+            CON,
+            consulta(
+                "217",
+                "Rejeicao: NF-e nao consta na base de dados da SEFAZ",
+                "",
+            ),
+        ),
+        (AUT, envio("150", "Autorizado fora de prazo", NPROT)),
+    ]);
+    let feitos = nfe::retomar(&c.depois(86_410)).await.unwrap();
+    assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
+}
+
+#[tokio::test]
+async fn a_correcao_no_modo_normal_transmite_na_hora_e_outra_recusa_nao_solta_o_numero() {
+    let c = C65::novo("nfce-corrige-ja", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    c.roteiro(vec![(AUT, envio("611", "Rejeicao: GTIN invalido", ""))]);
+    let e = emitir(&c.depois(60), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap();
+    let x = enviada(&e);
+    assert_eq!(
+        (x.chave.as_str(), x.situacao),
+        (chave.as_str(), Some(Situacao::Pendente))
+    );
+    assert!(x.frase().contains("numero 1"), "{}", x.frase());
+    assert!(c.notas.registro(&chave).unwrap().recusa.contains("611"));
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    let e = emitir(&c.depois(90), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap();
+    assert_eq!(enviada(&e).situacao, Some(Situacao::Autorizada));
+    assert_eq!(e.chave(), chave);
+    // autorizada, o numero e' de uma nota comum: nao se corrige mais
+    let erro = emitir(&c.depois(120), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap_err();
+    assert!(erro.to_string().contains("ja foi gasto"), "{erro}");
+}
+
+#[tokio::test]
+async fn a_correcao_nao_muda_valor_consumidor_nem_data_e_a_nota_de_antes_fica() {
+    let c = C65::novo("nfce-corrige-nao", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let antes = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    let linha = c.notas.registro(&chave).unwrap();
+    let mut valor = correcao_do_1();
+    valor["pagamentos"][0]["valor"] = json!("1998.00");
+    valor["itens"][0]["valor_unitario"] = json!("999.00");
+    let mut consumidor = correcao_do_1();
+    consumidor["dest"] = json!({"documento": "52998224725", "ind_ie_dest": 9});
+    let mut data = correcao_do_1();
+    data["emissao"] = json!("2026-10-04T09:00:00-03:00");
+    // o mesmo total com outra quantidade
+    let mut quantidade = correcao_do_1();
+    quantidade["itens"][0]["quantidade"] = json!("4");
+    quantidade["itens"][0]["valor_unitario"] = json!("7.95");
+    for (p, campo) in [
+        (valor, "itens"),
+        (quantidade, "itens"),
+        (consumidor, "dest"),
+        (data, "dhEmi"),
+    ] {
+        let erro = emitir(&c.depois(60), p, false, Modo::Offline)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&erro, crate::erro::Erro::Recusa { campo: x, .. } if x.starts_with(campo)),
+            "{campo}: {erro:?}"
+        );
+        assert_eq!(c.notas.ler_assinada(&chave).unwrap().unwrap(), antes);
+        assert_eq!(c.notas.registro(&chave).unwrap(), linha);
+    }
+}
+
+#[tokio::test]
+async fn off_line_ainda_nao_recusada_nao_se_troca_pelo_numero() {
+    let c = C65::novo("nfce-corrige-cedo", "", vec![]);
+    emitir(&c.ctx(), pedido65(), true, Modo::Offline)
+        .await
+        .unwrap();
+    let erro = emitir(&c.depois(5), correcao_do_1(), true, Modo::Offline)
+        .await
+        .unwrap_err();
+    assert!(erro.to_string().contains("pendente"), "{erro}");
+}
+
+/// A correcao troca o XML com a mesma chave: enquanto ela (ou a retomada) envia, ninguem mais manda essa chave.
+#[tokio::test]
+async fn a_correcao_e_a_retomada_nao_enviam_ao_mesmo_tempo() {
+    let c = C65::novo("nfce-corrige-vez", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let antes = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    let vez = c.notas.vez_da_offline().unwrap();
+    let erro = emitir(&c.depois(60), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&erro, crate::erro::Erro::Conflito(m) if m.contains("corrigidas agora")),
+        "{erro:?}"
+    );
+    assert!(nfe::retomar(&c.depois(60)).await.is_err());
+    assert_eq!(c.notas.ler_assinada(&chave).unwrap().unwrap(), antes);
+    drop(vez);
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    emitir(&c.depois(60), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap();
+    // solta no fim do envio
+    c.notas.vez_da_offline().unwrap();
+}
+
+#[tokio::test]
+async fn a_correcao_pedida_nao_vira_venda_nova_no_outro_ambiente_nem_depois_de_resolvida() {
+    let mut c = C65::novo("nfce-corrige-exige", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    c.config.nfe.ambiente = "producao".into();
+    c.config.nfce.ambiente = "producao".into();
+    let erro = corrigir(&c.depois(60), correcao_do_1(), true, Modo::Normal, &chave)
+        .await
+        .unwrap_err();
+    assert!(
+        erro.to_string().contains("volte ao ambiente dela"),
+        "{erro}"
+    );
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
+    assert!(c.notas.registro(&chave).unwrap().corrigivel());
+
+    c.config.nfe.ambiente = "homologacao".into();
+    c.config.nfce.ambiente = "homologacao".into();
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    corrigir(&c.depois(60), correcao_do_1(), true, Modo::Normal, &chave)
+        .await
+        .unwrap();
+    let erro = corrigir(&c.depois(90), correcao_do_1(), true, Modo::Normal, &chave)
+        .await
+        .unwrap_err();
+    assert!(
+        erro.to_string().contains("nao espera mais correcao"),
+        "{erro}"
+    );
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
 }

@@ -116,7 +116,7 @@ async fn autorizada_guarda_o_nfeproc_gasta_o_numero_e_manda_o_emitente_da_config
         "a copia assinada de antes sai quando o nfeProc entra"
     );
     assert!(c.notas.ler_xml(&e.chave).unwrap().contains("<nfeProc"));
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 
     // o que foi para a SEFAZ tem os dados da configuracao
     let corpo = &c.falso.corpos()[0];
@@ -144,7 +144,11 @@ async fn pedido_do_65_na_pasta_do_55_e_recusado_e_nao_toca_a_pasta() {
         );
     }
     assert!(c.notas.listar().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1, "nada reservado");
+    assert_eq!(
+        c.notas.proximo_numero(HOM, "1").unwrap(),
+        1,
+        "nada reservado"
+    );
 }
 
 #[tokio::test]
@@ -164,7 +168,7 @@ async fn rejeitada_nao_gasta_o_numero_e_a_mesma_numeracao_serve_ao_pedido_corrig
     assert_eq!(e.para_json()["status"], "rejeitada");
     assert!(c.notas.listar().unwrap().is_empty());
     assert_eq!(
-        c.notas.proximo_numero("1").unwrap(),
+        c.notas.proximo_numero(HOM, "1").unwrap(),
         1,
         "rejeitada nao consome"
     );
@@ -176,7 +180,7 @@ async fn rejeitada_nao_gasta_o_numero_e_a_mesma_numeracao_serve_ao_pedido_corrig
     let e2 = emitir(&c.ctx(), pedido(), true).await.unwrap();
     assert_eq!(e2.numero, 1);
     assert_eq!(e2.situacao, Some(Situacao::Autorizada));
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 }
 
 #[tokio::test]
@@ -197,7 +201,7 @@ async fn denegada_gasta_o_numero_e_e_recusa_de_regra() {
     assert_eq!(e.erro().unwrap().codigo_saida(), 3);
     assert_eq!(e.para_json()["status"], "denegada");
     assert_eq!(
-        c.notas.proximo_numero("1").unwrap(),
+        c.notas.proximo_numero(HOM, "1").unwrap(),
         2,
         "denegada gasta o numero"
     );
@@ -226,7 +230,7 @@ async fn numero_ja_autorizado_com_outra_chave_gasta_o_numero_sem_guardar_nota() 
     assert_eq!(e.para_json()["status"], "numero_ja_usado");
     assert!(c.notas.listar().unwrap().is_empty());
     assert_eq!(
-        c.notas.proximo_numero("1").unwrap(),
+        c.notas.proximo_numero(HOM, "1").unwrap(),
         2,
         "a SEFAZ tem o numero 1"
     );
@@ -245,7 +249,7 @@ async fn sem_resposta_a_nota_fica_pendente_na_pasta_e_o_numero_segue_reservado()
     assert_eq!(r.desde, agora().timestamp());
     let dir = c.pasta.caminho().join("notas/nfe/2026/10");
     assert!(dir.join(format!("{}-NFe.xml", e.chave)).is_file());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 }
 
 #[tokio::test]
@@ -307,7 +311,7 @@ async fn pedido_que_a_conferencia_recusa_nao_gasta_numero_nem_vai_a_rede() {
     assert_eq!(erro.codigo_saida(), 3, "{erro}");
     assert!(c.notas.listar().unwrap().is_empty());
     assert!(c.falso.servicos().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 1);
 }
 
 #[tokio::test]

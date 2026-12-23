@@ -315,6 +315,7 @@ fn rejeitada_volta_ao_cupom_e_a_seguinte_sai_com_o_mesmo_numero(cx: &mut TestApp
         motivo,
         numero,
         guia,
+        ..
     } = d
     else {
         panic!("{d:?}")
@@ -421,6 +422,117 @@ fn sefaz_fora_antes_de_enviar_sai_off_line_e_o_fechamento_transmite_a_mesma_chav
         cx.update(|cx| caixa.read(cx).pendentes.is_empty())
     });
     assert!(existe(cx, &c, "caixa-voltar-a-venda"));
+}
+
+#[gpui_kit::test]
+fn a_off_line_recusada_se_corrige_no_caixa_com_a_mesma_chave(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let DesfechoCaixa::Offline { chave, .. } = d else {
+        panic!("{d:?}")
+    };
+    // enquanto a SEFAZ nao recusou, o caminho e' transmitir: nao ha o que corrigir
+    clicar(cx, &c, "caixa-fechar");
+    assert!(!existe(cx, &c, "caixa-corrigir-0"));
+    NotasNfe::abrir_nfce(&c.notas)
+        .unwrap()
+        .anotar_recusa(&chave, "778 - Informado NCM inexistente")
+        .unwrap();
+    clicar(cx, &c, "caixa-atualizar-pendentes");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "a recusa no fechamento", move |cx| {
+        cx.update(|cx| {
+            caixa
+                .read(cx)
+                .pendentes
+                .first()
+                .is_some_and(|p| !p.registro.recusa.is_empty())
+        })
+    });
+    let abrir_a_correcao = |cx: &mut TestAppContext| {
+        clicar(cx, &c, "caixa-corrigir-0");
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "o cupom da correcao", move |cx| {
+            cx.update(|cx| caixa.read(cx).cupom.corrige.is_some())
+        });
+    };
+    abrir_a_correcao(cx);
+    assert_eq!(cx.update(|cx| c.caixa.read(cx).vista), Vista::Venda);
+    // deixar para depois esvazia o cupom, e a nota segue la'
+    clicar(cx, &c, "caixa-desistir-da-correcao");
+    assert!(cx.update(|cx| c.caixa.read(cx).cupom.vazio()));
+    clicar(cx, &c, "caixa-fechar");
+    abrir_a_correcao(cx);
+    let (total, troco) = cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        (k.cupom.totais().total, k.cupom.troco())
+    });
+    assert_eq!((total, troco), (3180, 1820));
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let DesfechoCaixa::Autorizada {
+        chave: corrigida,
+        corrigida: era_correcao,
+        ..
+    } = &d
+    else {
+        panic!("{d:?}")
+    };
+    assert_eq!((corrigida, *era_correcao), (&chave, true));
+    assert!(d.texto().contains("no lugar do antigo"), "{}", d.texto());
+    let notas = notas_da_pasta(&c);
+    assert_eq!(notas.len(), 1, "nao nasceu outra nota");
+    assert_eq!(notas[0].2, Situacao::Autorizada);
+    assert!(cx.update(|cx| c.caixa.read(cx).cupom.vazio()));
+}
+
+#[gpui_kit::test]
+fn a_correcao_que_outra_janela_resolveu_solta_o_cupom_sem_emitir(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Fora, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    tecla(cx, &c, "ctrl-enter");
+    let DesfechoCaixa::Offline { chave, .. } = esperar_o_desfecho(cx, &c) else {
+        panic!("era para sair sem internet")
+    };
+    let notas = NotasNfe::abrir_nfce(&c.notas).unwrap();
+    notas
+        .anotar_recusa(&chave, "778 - Informado NCM inexistente")
+        .unwrap();
+    clicar(cx, &c, "caixa-fechar");
+    clicar(cx, &c, "caixa-atualizar-pendentes");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "a recusa no fechamento", move |cx| {
+        cx.update(|cx| {
+            caixa
+                .read(cx)
+                .pendentes
+                .first()
+                .is_some_and(|p| !p.registro.recusa.is_empty())
+        })
+    });
+    clicar(cx, &c, "caixa-corrigir-0");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o cupom da correcao", move |cx| {
+        cx.update(|cx| caixa.read(cx).cupom.corrige.is_some())
+    });
+    notas
+        .concluir(&chave, Situacao::Autorizada, None, "1", "100")
+        .unwrap();
+    tecla(cx, &c, "ctrl-enter");
+    let d = esperar_o_desfecho(cx, &c);
+    let DesfechoCaixa::Recusada { pendencias } = &d else {
+        panic!("{d:?}")
+    };
+    assert!(
+        pendencias[0].como_resolver.contains("veja a nota em Notas"),
+        "{pendencias:?}"
+    );
+    assert!(cx.update(|cx| c.caixa.read(cx).cupom.vazio()));
+    assert_eq!(notas_da_pasta(&c).len(), 1, "nao nasceu outra nota");
 }
 
 // ---------------------------------------------------------------- producao, CSC e rascunho

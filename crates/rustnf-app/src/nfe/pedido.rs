@@ -10,11 +10,12 @@ use chrono::{DateTime, Duration, FixedOffset, SecondsFormat, Utc};
 use rustnf::chave_dfe;
 use rustnf::nfe::montagem::{self, Aviso, Nota};
 use rustnf::nfe::sefaz::svc;
+use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Map, Value};
 
 use crate::config::{ausente, completar, texto, Config};
 use crate::erro::Erro;
-use crate::notas::nfe::NotasNfe;
+use crate::notas::nfe::{ambiente_de, NotasNfe};
 
 /// O pedido ja completado, lido e conferido, pronto para montar.
 #[derive(Debug, Clone)]
@@ -108,7 +109,7 @@ pub fn completar_pedido(
     contingencia(raiz, config, epec)
 }
 
-fn numero_do_pedido(raiz: &Map<String, Value>) -> u64 {
+pub(crate) fn numero_do_pedido(raiz: &Map<String, Value>) -> u64 {
     match raiz.get("numero") {
         Some(Value::Number(n)) => n.as_u64().unwrap_or(0),
         Some(Value::String(s)) => s.trim().parse().unwrap_or(0),
@@ -226,11 +227,20 @@ fn completar_endereco(ender: &mut Map<String, Value>, config: &Config) {
 }
 
 /// Os numeros que o pedido da NF-e traz como texto ou inteiro: a serie que vai valer.
-fn serie_do_pedido(pedido: &Value) -> String {
-    match pedido.get("serie") {
+pub(crate) fn serie_do_pedido(serie: Option<&Value>) -> String {
+    match serie {
         Some(Value::Number(n)) => n.to_string(),
         Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
         _ => "1".to_string(),
+    }
+}
+
+/// O ambiente em que a nota numera: o `tp_amb` do pedido, se ele o traz, senao o da configuracao.
+pub(crate) fn ambiente_do_pedido(tp_amb: Option<&Value>, config: &Config) -> Ambiente {
+    match tp_amb {
+        Some(v) if *v == json!(1) || *v == json!("1") => Ambiente::Producao,
+        Some(v) if *v == json!(2) || *v == json!("2") => Ambiente::Homologacao,
+        _ => ambiente_de(&config.nfe.ambiente),
     }
 }
 
@@ -272,9 +282,12 @@ pub(crate) fn completar_e_ler(
     let serie = if ausente_no(&pedido, "serie") {
         config.nfe.serie.clone()
     } else {
-        serie_do_pedido(&pedido)
+        serie_do_pedido(pedido.get("serie"))
     };
-    let proximo = notas.map(|n| n.proximo_numero(&serie)).transpose()?;
+    let ambiente = ambiente_do_pedido(pedido.get("tp_amb"), config);
+    let proximo = notas
+        .map(|n| n.proximo_numero(ambiente, &serie))
+        .transpose()?;
     completar_pedido(&mut pedido, config, proximo, agora, epec)?;
     let desconhecidos = montagem::campos_desconhecidos(&pedido);
     if estrito {

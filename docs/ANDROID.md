@@ -11,6 +11,15 @@ versao cuida so' da NFS-e.
 Estado: primeira versao publicada na 0.24.0. O app cadastra a empresa (MEI, serie e numero da proxima
 nota, producao restrita por padrao), importa o certificado A1 (a senha fica cifrada com uma chave do Android
 Keystore e o arquivo so' na pasta privada do app, sem copia na nuvem), testa a conexao com o SEFIN e emite a NFS-e.
+Quem nao marca "Guardar a senha neste aparelho" digita a senha a cada uso; ela nao fica salva.
+
+O app emite para os tres regimes. O MEI nao informa mais nada. A ME/EPP escolhe, em "Sua empresa", como o Simples apura
+os tributos e informa o percentual aproximado deles; quem nao e' optante informa o percentual federal, estadual ou
+municipal: sem isso a Sefin recusa a nota (E0166, E0712 e E0713), e o app diz o que falta antes de enviar. Fora do MEI,
+"O cliente retem o ISS" poe a retencao na nota (pede o CPF ou o CNPJ do cliente; na ME/EPP que apura o ISS pelo Simples,
+tambem a aliquota do ISS em "Sua empresa"), e a confirmacao diz quem recolhe o ISS.
+
+Cada ambiente e cada serie tem a sua numeracao: ao trocar o ambiente, a tela mostra o proximo numero daquele ambiente.
 A nota autorizada salva o cliente e o servico (pode desmarcar): na nota seguinte, "Escolher cliente salvo" e
 "Escolher servico salvo" preenchem os campos, e a lixeira tira da lista. Os salvos ficam no aparelho e valem nos
 dois ambientes (o cliente salvo no teste segue na producao).

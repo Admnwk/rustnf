@@ -16,8 +16,9 @@ use serde_json::{json, Map, Value};
 
 use crate::config::ausente;
 use crate::erro::Erro;
-use crate::nfe::{emitir as emitir_nfe, preparar_e_gravar, Contexto, Emitida};
+use crate::nfe::{emitir_corrigindo, preparar_e_gravar, Contexto, Emitida};
 
+use super::correcao;
 use super::pendentes::limite_por_extenso;
 
 /// Como emitir.
@@ -164,7 +165,9 @@ fn como_offline<T: Transporte>(
     Ok(())
 }
 
-/// Emite a NFC-e do pedido. O contexto tem de ser o da NFC-e: a configuracao de [`crate::config::Config::como_nfce`], a pasta
+/// Emite a NFC-e do pedido. O pedido com o `numero` de uma off-line que a SEFAZ recusou e' a CORRECAO dela: sai com a mesma
+/// chave, a mesma data e o mesmo valor (`nfce::correcao`), e em qualquer [`Modo`] continua sendo a nota de contingencia
+/// (no `Normal`, transmitida na hora). O contexto tem de ser o da NFC-e: a configuracao de [`crate::config::Config::como_nfce`], a pasta
 /// `nfce/` e as opcoes do QR Code de [`super::opcoes_qr`] (com a versao 2 sem CSC a recusa vem ANTES, la).
 ///
 /// # Errors
@@ -172,11 +175,43 @@ fn como_offline<T: Transporte>(
 /// Os de [`crate::nfe::emitir`]; [`Erro::Uso`] se o pedido nao e' do modelo 65. O que a SEFAZ responde volta em [`Emissao`].
 pub async fn emitir<T: Transporte>(
     ctx: &Contexto<'_, T>,
-    mut pedido: Value,
+    pedido: Value,
     estrito: bool,
     modo: Modo,
 ) -> Result<Emissao, Erro> {
+    emitir_ou_corrigir(ctx, pedido, estrito, modo, None).await
+}
+
+/// [`emitir`] de quem ja sabe que e' a correcao da off-line recusada `chave`: se ela nao se corrige mais (alguem a
+/// resolveu, ou ela e' do outro ambiente), nada sai. Sem isto o pedido viraria uma venda nova com o numero dela.
+///
+/// # Errors
+///
+/// Os de [`emitir`]; [`Erro::Recusa`] dizendo por que a nota nao se corrige.
+pub async fn corrigir<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    pedido: Value,
+    estrito: bool,
+    modo: Modo,
+    chave: &str,
+) -> Result<Emissao, Erro> {
+    emitir_ou_corrigir(ctx, pedido, estrito, modo, Some(chave)).await
+}
+
+async fn emitir_ou_corrigir<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    mut pedido: Value,
+    estrito: bool,
+    modo: Modo,
+    exigida: Option<&str>,
+) -> Result<Emissao, Erro> {
     let raiz = fixar_modelo(&mut pedido)?;
+    let corrige = correcao::preparar(ctx, raiz)?;
+    if let Some(chave) = exigida {
+        if corrige.as_ref().is_none_or(|c| c.registro.chave != chave) {
+            return Err(correcao::por_que_nao(ctx, raiz, chave)?);
+        }
+    }
     let motivo = match modo {
         Modo::Normal => None,
         Modo::Offline => Some("pedido do operador"),
@@ -191,11 +226,12 @@ pub async fn emitir<T: Transporte>(
     };
     let Some(motivo) = motivo else {
         return Ok(Emissao::Enviada(Box::new(
-            emitir_nfe(ctx, pedido, estrito).await?,
+            emitir_corrigindo(ctx, pedido, estrito, corrige.as_ref()).await?,
         )));
     };
     como_offline(ctx, raiz)?;
-    let (p, _assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, false)?;
+    let (p, _assinada, registro) =
+        preparar_e_gravar(ctx, pedido, estrito, false, corrige.as_ref())?;
     let fim = registro.prazo.ok_or(Erro::Interno)?;
     Ok(Emissao::Offline(Box::new(Gravada {
         prazo: limite_por_extenso(&registro, fim),

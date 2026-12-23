@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
+use super::nfce_correcao::Correcao;
 use super::nfe_fiscal::{Destino, Icms, Pagamento};
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
@@ -96,16 +97,21 @@ pub struct Cupom {
     /// programa que cai depois de enviar reabre o cupom com a MESMA venda, e o novo envio e' recusado nomeando a nota que
     /// ja saiu (antes ele virava uma segunda NFC-e para a mesma venda). Vazia ate' o primeiro envio.
     pub venda: String,
+    /// A NFC-e off-line recusada que este cupom corrige; `None` = venda nova.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrige: Option<Correcao>,
 }
 
 impl Cupom {
-    /// Nada foi lancado (o rascunho nao precisa existir). A identidade da venda sozinha nao e' lancamento.
+    /// Nada foi lancado (o rascunho nao precisa existir). A identidade da venda sozinha nao e' lancamento; a correcao aberta
+    /// e', mesmo com os itens tirados (senao a venda seguinte sairia com o numero da nota recusada).
     #[must_use]
     pub fn vazio(&self) -> bool {
         self.itens.is_empty()
             && self.desconto.is_empty()
             && self.cpf.is_empty()
             && self.pagamentos.is_empty()
+            && self.corrige.is_none()
     }
 
     /// A identidade da venda; a primeira chamada a cria (o instante em nanossegundos, o processo e um contador do
@@ -379,6 +385,11 @@ impl Cupom {
                 "dest".into(),
                 json!({"documento": self.cpf, "ind_ie_dest": 9}),
             );
+        }
+        // o numero da nota recusada e' o que diz a aplicacao que isto e' a correcao dela, e nao outra venda
+        if let Some(x) = &self.corrige {
+            m.insert("serie".into(), json!(x.serie));
+            m.insert("numero".into(), json!(x.numero));
         }
         Ok(Value::Object(m))
     }

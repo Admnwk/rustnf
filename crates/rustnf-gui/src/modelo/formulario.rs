@@ -733,11 +733,6 @@ impl Formulario {
                     "Informe o nome ou a razão social.",
                 );
                 exigir(
-                    Campo::InscricaoMunicipal,
-                    vazio(&d.inscricao_municipal),
-                    "Informe a inscrição municipal.",
-                );
-                exigir(
                     Campo::Municipio,
                     vazio(&d.municipio),
                     "Informe o código IBGE do município.",
@@ -1125,8 +1120,8 @@ mod testes {
             .is_some());
         f.definir(Campo::Documento, "11222333000181");
         f.definir(Campo::Nome, "X");
-        f.definir(Campo::InscricaoMunicipal, "1");
         f.definir(Campo::Municipio, "3550308");
+        // a inscricao municipal e' opcional na DPS: em municipio sem registro no CNC, informa-la rejeita a nota (E0120)
         assert!(f.erros_do_passo(Passo::Emitente).vazio());
         // ME/EPP exige o regime de apuracao no primeiro uso
         f.definir_op_simples(3);

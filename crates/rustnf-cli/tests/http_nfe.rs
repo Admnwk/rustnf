@@ -663,7 +663,12 @@ async fn emitir_com_campo_desconhecido_recusa_antes_de_qualquer_envio() {
     assert_eq!(v["erro"]["campo"], "natop");
     assert_eq!(falso.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
-    assert_eq!(notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(
+        notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .unwrap(),
+        1
+    );
 }
 
 #[tokio::test]

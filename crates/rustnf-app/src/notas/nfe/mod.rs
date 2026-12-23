@@ -9,9 +9,10 @@
 //! <pasta>/nfe/<AAAA>/<MM>/<chave>-NFe.xml                      a NF-e assinada, gravada ANTES de ir a rede (pendente)
 //! <pasta>/nfe/<AAAA>/<MM>/<chave>-<tipo>-<seq>-procEventoNFe.xml   cada evento registrado (cancelamento, carta, EPEC)
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-procInutNFe.xml   cada faixa inutilizada
+//! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-homologacao-procInutNFe.xml   a faixa inutilizada em teste
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<numero>-<chave>-NFe.xml         a NF-e assinada da substituida inutilizada
 //! <pasta>/nfe/indice.json                                      uma linha por nota e por faixa inutilizada
-//! <pasta>/nfe/estado.json                                      o ultimo numero consumido em cada serie
+//! <pasta>/nfe/estado.json                                      o ultimo numero consumido em cada serie, por ambiente
 //! <pasta>/nfe/recebidas/...                                    os documentos RECEBIDOS (distribuicao de DF-e), em [`recebidas`]
 //! ```
 //!
@@ -28,35 +29,44 @@
 //!   diz isso numa frase so': e' o que as duas regras juntas mostram).
 //! * Numero PULADO, que nao vai mais ser usado, se INUTILIZA (MOC 7.00, Visao Geral, 5.3; rejeicao 206 se alguem tentar
 //!   emiti-lo depois, regra 3B08-100).
+//! * Homologacao e producao numeram SEPARADAS (`numeracao.rs`): a nota de teste nao gasta numero da producao.
 //! * Nota PENDENTE (enviada sem resultado) conta como gasta ate se saber: ela pode ter sido autorizada.
 
 mod arquivos;
 mod manutencao;
+mod numeracao;
 pub mod recebidas;
 mod registro;
 #[cfg(test)]
 mod testes;
 #[cfg(test)]
 mod testes_manutencao;
+#[cfg(test)]
+mod testes_numeracao;
 
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use rustnf::chave_dfe;
+use rustnf::nfe::vigencias::Ambiente;
 use serde::{Deserialize, Serialize};
 
 pub(crate) use manutencao::protocolo_epec;
 pub use manutencao::{csv, Exportadas, Filtro, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
+pub use numeracao::{ambiente_de, Ocupante};
 pub use recebidas::{NotasRecebidas, Recebida, SituacaoRecebida};
 pub use registro::{EventoGuardado, Inutilizacao, Registro, Situacao};
 
-use super::trava::Trava;
+use numeracao::{numero_da_serie, ocupante_em, Estado};
+
+pub(crate) use super::trava::BuscaExclusiva as VezDaOffline;
 use super::{ano_e_mes, ler_json, ErroNotas};
 use crate::atomico;
+use crate::erro::Erro;
 
 const INDICE: &str = "indice.json";
-const ESTADO: &str = "estado.json";
 const INUTILIZACAO: &str = "inutilizacao";
+/// O que o nome do arquivo da faixa inutilizada em homologacao leva a mais.
+const FAIXA_DE_TESTE: &str = "-homologacao";
 /// Maior `nNF`: 9 digitos.
 const NUMERO_MAXIMO: u64 = 999_999_999;
 
@@ -66,25 +76,6 @@ struct Indice {
     versao: u32,
     notas: Vec<Registro>,
     inutilizacoes: Vec<Inutilizacao>,
-}
-
-#[derive(Debug, Default, Serialize, Deserialize)]
-#[serde(default)]
-struct Estado {
-    versao: u32,
-    /// Ultimo numero consumido, por serie.
-    series: BTreeMap<String, u64>,
-    /// Ate onde a numeracao veio de outro sistema (`definir_proximo`): o que esta ate aqui nao e' numero pulado.
-    bases: BTreeMap<String, u64>,
-}
-
-/// Quem esta com um numero.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Ocupante {
-    /// Uma nota da pasta (a chave e a situacao).
-    Nota(String, Situacao),
-    /// Uma faixa inutilizada.
-    Inutilizada,
 }
 
 /// A pasta de notas da NF-e.
@@ -128,10 +119,6 @@ pub(crate) fn serie_nfe(serie: &str) -> Result<String, ErroNotas> {
 fn gravar_json<T: Serialize>(caminho: &Path, valor: &T) -> Result<(), ErroNotas> {
     let texto = serde_json::to_string_pretty(valor).map_err(|_| ErroNotas::Gravacao)?;
     atomico::gravar(caminho, format!("{texto}\n").as_bytes()).map_err(|_| ErroNotas::Gravacao)
-}
-
-fn numero_da_serie(r: &Registro, serie: &str) -> Option<u64> {
-    (serie_nfe(&r.serie).as_deref() == Ok(serie)).then(|| r.numero_inteiro())
 }
 
 impl NotasNfe {
@@ -193,11 +180,16 @@ impl NotasNfe {
     }
 
     fn indice(&self) -> Result<Indice, ErroNotas> {
-        ler_json(&self.pasta.join(INDICE))
-    }
-
-    fn estado(&self) -> Result<Estado, ErroNotas> {
-        ler_json(&self.pasta.join(ESTADO))
+        let mut indice: Indice = ler_json(&self.pasta.join(INDICE))?;
+        for f in indice
+            .inutilizacoes
+            .iter_mut()
+            .filter(|f| f.ambiente.is_empty())
+        {
+            // a linha de antes nao dizia o ambiente: quem diz e' o XML guardado
+            f.ambiente = self.ambiente_da_faixa(f).into();
+        }
+        Ok(indice)
     }
 
     fn gravar_indice(&self, mut indice: Indice) -> Result<(), ErroNotas> {
@@ -331,97 +323,6 @@ impl NotasNfe {
         std::fs::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
     }
 
-    /// Quem esta com o numero da serie, se alguem esta.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::SerieInvalida`] ou erro de leitura.
-    pub fn ocupante(&self, serie: &str, numero: u64) -> Result<Option<Ocupante>, ErroNotas> {
-        let serie = serie_nfe(serie)?;
-        Ok(ocupante_em(&self.indice()?, &serie, numero))
-    }
-
-    /// Os numeros da faixa que ja estao com uma nota ou com uma faixa inutilizada, em ordem: o que impede de inutiliza-la.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::SerieInvalida`] ou erro de leitura.
-    pub fn ocupados_na_faixa(
-        &self,
-        serie: &str,
-        inicio: u64,
-        fim: u64,
-    ) -> Result<Vec<(u64, Ocupante)>, ErroNotas> {
-        let serie = serie_nfe(serie)?;
-        let indice = self.indice()?;
-        let mut v: Vec<(u64, Ocupante)> = indice
-            .notas
-            .iter()
-            .filter(|r| r.situacao.consome_numero() && !r.inutilizavel_por_substituicao())
-            .filter_map(|r| {
-                numero_da_serie(r, &serie)
-                    .filter(|n| (inicio..=fim).contains(n))
-                    .map(|n| (n, Ocupante::Nota(r.chave.clone(), r.situacao)))
-            })
-            .collect();
-        for i in &indice.inutilizacoes {
-            if serie_nfe(&i.serie).as_deref() == Ok(serie.as_str())
-                && i.inicio <= fim
-                && i.fim >= inicio
-            {
-                v.push((i.inicio.max(inicio), Ocupante::Inutilizada));
-            }
-        }
-        v.sort_by_key(|(n, _)| *n);
-        Ok(v)
-    }
-
-    /// O proximo numero da serie: um acima do maior ja consumido, pendente ou inutilizado; 1 numa serie nova. Nao
-    /// reserva nada: quem reserva e' [`NotasNfe::guardar_pendente`].
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::SerieInvalida`] ou erro de leitura.
-    pub fn proximo_numero(&self, serie: &str) -> Result<u64, ErroNotas> {
-        let serie = serie_nfe(serie)?;
-        Ok(self.ultimo_numero(&serie)?.saturating_add(1))
-    }
-
-    fn ultimo_numero(&self, serie: &str) -> Result<u64, ErroNotas> {
-        let indice = self.indice()?;
-        let confirmado = self.estado()?.series.get(serie).copied().unwrap_or(0);
-        let nas_notas = indice
-            .notas
-            .iter()
-            .filter(|r| r.situacao.consome_numero())
-            .filter_map(|r| numero_da_serie(r, serie))
-            .max()
-            .unwrap_or(0);
-        let nas_faixas = indice
-            .inutilizacoes
-            .iter()
-            .filter(|i| serie_nfe(&i.serie).as_deref() == Ok(serie))
-            .map(|i| i.fim)
-            .max()
-            .unwrap_or(0);
-        Ok(confirmado.max(nas_notas).max(nas_faixas))
-    }
-
-    /// Os numeros PULADOS da serie: abaixo do ultimo consumido e sem nota nem faixa inutilizada. Sao os que se inutilizam.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::SerieInvalida`] ou erro de leitura.
-    pub fn pulados(&self, serie: &str) -> Result<Vec<u64>, ErroNotas> {
-        let serie = serie_nfe(serie)?;
-        let indice = self.indice()?;
-        let ultimo = self.ultimo_numero(&serie)?;
-        let base = self.estado()?.bases.get(&serie).copied().unwrap_or(0);
-        Ok((base + 1..=ultimo)
-            .filter(|n| ocupante_em(&indice, &serie, *n).is_none())
-            .collect())
-    }
-
     /// A vez das cartas de correcao da pasta, do ler a sequencia ate guardar o evento: duas cartas ao mesmo tempo (a
     /// janela e a linha de comando) pegariam a mesma sequencia e a SEFAZ recusaria a segunda. Sem esperar: a outra
     /// recebe [`ErroNotas::CartaEmEnvio`] na hora.
@@ -452,6 +353,21 @@ impl NotasNfe {
                 ErroNotas::EntregaEmEnvio
             } else {
                 e
+            }
+        })
+    }
+
+    /// A vez de enviar as NFC-e off-line desta pasta: a correcao de uma recusada troca o XML com a mesma chave, e a
+    /// retomada (ou outra correcao) ao mesmo tempo mandaria o de antes. Quem chega depois nao espera: recebe a recusa.
+    pub(crate) fn vez_da_offline(&self) -> Result<VezDaOffline, Erro> {
+        super::trava::BuscaExclusiva::obter(&self.pasta.join(".offline.trava")).map_err(|e| {
+            if e == ErroNotas::BuscaEmAndamento {
+                Erro::Conflito(
+                    "as notas emitidas sem internet estao sendo enviadas ou corrigidas agora: espere terminar e tente de novo"
+                        .into(),
+                )
+            } else {
+                e.into()
             }
         })
     }
@@ -493,9 +409,18 @@ impl NotasNfe {
             return Err(ErroNotas::NumeroInvalido);
         }
         let caminho = self.caminho_da_assinada(registro)?;
-        let _trava = Trava::obter(&self.pasta)?;
+        let _trava = self.travar()?;
         let mut indice = self.indice()?;
-        match ocupante_em(&indice, &serie, numero) {
+        let ambiente = ambiente_de(&registro.ambiente);
+        // a chave nao leva o ambiente: a mesma chave no outro ambiente seria trocada por esta
+        if indice
+            .notas
+            .iter()
+            .any(|r| r.chave == registro.chave && ambiente_de(&r.ambiente) != ambiente)
+        {
+            return Err(ErroNotas::NumeroNfeOcupado);
+        }
+        match ocupante_em(&indice, ambiente, &serie, numero) {
             Some(Ocupante::Nota(chave, Situacao::Pendente)) if chave == registro.chave => {}
             Some(_) => return Err(ErroNotas::NumeroNfeOcupado),
             None => {}
@@ -513,22 +438,24 @@ impl NotasNfe {
     fn alterar(
         &self,
         chave: &str,
-        f: impl FnOnce(&mut Registro, &mut Estado) -> Result<(), ErroNotas>,
+        f: impl FnOnce(&mut Registro) -> Result<(), ErroNotas>,
     ) -> Result<(), ErroNotas> {
         let chave = self.chave(chave)?;
-        let _trava = Trava::obter(&self.pasta)?;
+        let _trava = self.travar()?;
         let mut indice = self.indice()?;
-        let mut estado = self.estado()?;
-        let antes = estado.series.clone();
+        let mut estado: Estado = self.estado(&indice)?;
         let r = indice
             .notas
             .iter_mut()
             .find(|r| r.chave == chave)
             .ok_or(ErroNotas::NaoEncontrada)?;
-        f(r, &mut estado)?;
-        if estado.series != antes {
-            estado.versao = 1;
-            gravar_json(&self.pasta.join(ESTADO), &estado)?;
+        f(r)?;
+        // a pendente so' reserva: quem poe o numero no estado e' a nota que a SEFAZ tem
+        if r.situacao.consome_numero()
+            && r.situacao != Situacao::Pendente
+            && estado.consumir_da_nota(r)
+        {
+            self.gravar_estado(estado)?;
         }
         self.gravar_indice(indice)
     }
@@ -552,7 +479,7 @@ impl NotasNfe {
             let caminho = self.caminho(&atual, "procNFe.xml")?;
             atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         }
-        self.alterar(chave, |r, estado| {
+        self.alterar(chave, |r| {
             // conferido sob a trava: um cancelamento gravado por outro processo no meio nao se desfaz
             if r.situacao == Situacao::Cancelada && situacao == Situacao::Autorizada {
                 return Ok(());
@@ -562,9 +489,6 @@ impl NotasNfe {
             r.cstat = cstat.to_string();
             if !protocolo.is_empty() {
                 r.protocolo = protocolo.to_string();
-            }
-            if situacao.consome_numero() {
-                consumir(estado, r);
             }
             Ok(())
         })?;
@@ -586,7 +510,7 @@ impl NotasNfe {
     /// (autorizada nao se descarta).
     pub fn descartar_pendente(&self, chave: &str) -> Result<(), ErroNotas> {
         let chave = self.chave(chave)?;
-        let _trava = Trava::obter(&self.pasta)?;
+        let _trava = self.travar()?;
         let mut indice = self.indice()?;
         // conferido sob a trava: a nota que outro processo concluiu no meio nao se descarta
         let atual = indice
@@ -604,49 +528,13 @@ impl NotasNfe {
         Ok(())
     }
 
-    /// O numero ficou com outra chave na SEFAZ (rejeicao 539): consome o numero da serie sem nota nesta pasta.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::NumeroInvalido`] ou erro de gravacao.
-    pub fn consumir_numero(&self, serie: &str, numero: u64) -> Result<(), ErroNotas> {
-        if numero == 0 || numero > NUMERO_MAXIMO {
-            return Err(ErroNotas::NumeroInvalido);
-        }
-        let _trava = Trava::obter(&self.pasta)?;
-        self.consumir_sob_trava(serie, numero)
-    }
-
-    /// Faz a serie continuar em `proximo`: para quem ja emitia por outro sistema. So' anda para a frente: `proximo` abaixo
-    /// do [`NotasNfe::proximo_numero`] de agora seria um numero ja gasto.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::NumeroInvalido`], [`ErroNotas::NumeroNfeOcupado`] ou erro de pasta.
-    pub fn definir_proximo(&self, serie: &str, proximo: u64) -> Result<(), ErroNotas> {
-        let normal = serie_nfe(serie)?;
-        if proximo == 0 || proximo > NUMERO_MAXIMO {
-            return Err(ErroNotas::NumeroInvalido);
-        }
-        let _trava = Trava::obter(&self.pasta)?;
-        if proximo < self.proximo_numero(&normal)? {
-            return Err(ErroNotas::NumeroNfeOcupado);
-        }
-        self.consumir_sob_trava(&normal, proximo - 1)?;
-        let mut estado = self.estado()?;
-        let base = estado.bases.entry(normal).or_insert(0);
-        *base = (*base).max(proximo - 1);
-        estado.versao = 1;
-        gravar_json(&self.pasta.join(ESTADO), &estado)
-    }
-
     /// Conta uma consulta da retomada: `tentativas` mais uma e `ultima` no instante dado.
     ///
     /// # Errors
     ///
     /// [`ErroNotas::NaoEncontrada`] e os de gravacao.
     pub fn marcar_tentativa(&self, chave: &str, agora: i64) -> Result<(), ErroNotas> {
-        self.alterar(chave, |r, _| {
+        self.alterar(chave, |r| {
             r.tentativas = r.tentativas.saturating_add(1);
             r.ultima = Some(agora);
             Ok(())
@@ -666,17 +554,34 @@ impl NotasNfe {
             self.chave(epec)?.to_string(),
         );
         self.registro(&epec)?;
-        self.alterar(&pendente, |r, _| {
+        self.alterar(&pendente, |r| {
             if r.situacao != Situacao::Pendente || !r.substituida_por.is_empty() {
                 return Err(ErroNotas::NumeroNfeOcupado);
             }
             r.substituida_por.clone_from(&epec);
             Ok(())
         })?;
-        self.alterar(&epec, |r, _| {
+        self.alterar(&epec, |r| {
             r.substitui.clone_from(&pendente);
             Ok(())
         })
+    }
+
+    /// A SEFAZ diz que da nota pendente so' consta o EPEC (`cStat` 124): a resposta do registro se perdeu, mas ele existe, e o
+    /// que falta e' transmitir a NF-e. A que ja foi trocada por outro EPEC (a venda saiu nele) tambem
+    /// fica em EPEC, para o numero dela nunca se inutilizar, mas a retomada so' a consulta. Devolve a linha como ficou.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::NaoEncontrada`] e os de gravacao.
+    pub fn marcar_epec(&self, chave: &str) -> Result<Registro, ErroNotas> {
+        self.alterar(chave, |r| {
+            if r.situacao == Situacao::Pendente {
+                r.situacao = Situacao::Epec;
+            }
+            Ok(())
+        })?;
+        self.registro(chave)
     }
 
     /// Anota o `cStat` da ultima consulta da nota (vazio limpa): e' o que mostra que a SEFAZ nao tem a substituida.
@@ -685,7 +590,7 @@ impl NotasNfe {
     ///
     /// [`ErroNotas::NaoEncontrada`] e os de gravacao.
     pub fn anotar_consulta(&self, chave: &str, cstat: &str) -> Result<(), ErroNotas> {
-        self.alterar(chave, |r, _| {
+        self.alterar(chave, |r| {
             r.cstat = cstat.to_string();
             Ok(())
         })
@@ -697,7 +602,7 @@ impl NotasNfe {
     ///
     /// [`ErroNotas::NaoEncontrada`] e os de gravacao.
     pub fn anotar_recusa(&self, chave: &str, recusa: &str) -> Result<(), ErroNotas> {
-        self.alterar(chave, |r, _| {
+        self.alterar(chave, |r| {
             r.recusa = recusa.to_string();
             Ok(())
         })
@@ -719,7 +624,7 @@ impl NotasNfe {
         let atual = self.registro(chave)?;
         let caminho = self.caminho_do_evento(&atual, &evento.tipo, evento.sequencia)?;
         atomico::gravar(&caminho, proc_evento.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
-        self.alterar(chave, |r, estado| {
+        self.alterar(chave, |r| {
             r.eventos
                 .retain(|e| !(e.tipo == evento.tipo && e.sequencia == evento.sequencia));
             r.eventos.push(evento.clone());
@@ -732,9 +637,6 @@ impl NotasNfe {
                     r.protocolo_epec = protocolo_epec.to_string();
                 }
                 _ => {}
-            }
-            if r.situacao.consome_numero() {
-                consumir(estado, r);
             }
             Ok(())
         })
@@ -762,14 +664,14 @@ impl NotasNfe {
         if ano.len() != 4 || !ano.bytes().all(|b| b.is_ascii_digit()) || faixa.id.len() > 60 {
             return Err(ErroNotas::DataInvalida);
         }
-        let caminho = self.pasta.join(INUTILIZACAO).join(ano).join(format!(
-            "{serie}-{}-{}-procInutNFe.xml",
-            faixa.inicio, faixa.fim
-        ));
-        let _trava = Trava::obter(&self.pasta)?;
+        let ambiente = ambiente_de(&faixa.ambiente);
+        let caminho = self.caminho_da_faixa(ano, &serie, faixa.inicio, faixa.fim, ambiente);
+        let _trava = self.travar()?;
         let mut indice = self.indice()?;
         let na_faixa = |r: &Registro| {
-            numero_da_serie(r, &serie).is_some_and(|n| (faixa.inicio..=faixa.fim).contains(&n))
+            ambiente_de(&r.ambiente) == ambiente
+                && numero_da_serie(r, &serie)
+                    .is_some_and(|n| (faixa.inicio..=faixa.fim).contains(&n))
         };
         // so' a pendente substituida que a SEFAZ nao tem pode estar na faixa: ela sai da pasta com o numero inutilizado
         if indice
@@ -799,9 +701,13 @@ impl NotasNfe {
                 originais.push(original);
             }
         }
+        self.abrir_lugar_para_a_faixa(&caminho, ano, &serie, faixa)?;
         atomico::gravar(&caminho, proc_inut.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         indice.notas.retain(|r| !na_faixa(r));
-        indice.inutilizacoes.retain(|i| i.id != faixa.id);
+        // o Id da faixa nao leva o ambiente: a mesma faixa no outro ambiente fica
+        indice
+            .inutilizacoes
+            .retain(|i| i.id != faixa.id || ambiente_de(&i.ambiente) != ambiente);
         indice.inutilizacoes.push(Inutilizacao {
             situacao: Situacao::Inutilizada,
             serie: serie.clone(),
@@ -811,18 +717,54 @@ impl NotasNfe {
         for original in originais {
             let _ = std::fs::remove_file(original);
         }
-        self.consumir_sob_trava(&faixa.serie, faixa.fim)?;
+        self.consumir_sob_trava(ambiente, &faixa.serie, faixa.fim)?;
         Ok(saem.into_iter().map(|r| r.chave).collect())
     }
 
-    fn consumir_sob_trava(&self, serie: &str, numero: u64) -> Result<(), ErroNotas> {
-        let serie = serie_nfe(serie)?;
-        let mut estado = self.estado()?;
-        let atual = estado.series.entry(serie).or_insert(0);
-        if numero > *atual {
-            *atual = numero;
-            estado.versao = 1;
-            gravar_json(&self.pasta.join(ESTADO), &estado)?;
+    /// Onde fica o `ProcInutNFe` da faixa. A de homologacao tem nome proprio: a mesma faixa pode ser inutilizada nos dois
+    /// ambientes, e a de teste nao pode tomar o lugar da que vale.
+    fn caminho_da_faixa(
+        &self,
+        ano: &str,
+        serie: &str,
+        inicio: u64,
+        fim: u64,
+        ambiente: Ambiente,
+    ) -> PathBuf {
+        let marca = match ambiente {
+            Ambiente::Producao => "",
+            Ambiente::Homologacao => FAIXA_DE_TESTE,
+        };
+        self.pasta
+            .join(INUTILIZACAO)
+            .join(ano)
+            .join(format!("{serie}-{inicio}-{fim}{marca}-procInutNFe.xml"))
+    }
+
+    /// O ambiente da faixa que o indice de antes guardou sem ele: o `tpAmb` do XML dela. Sem o XML, producao.
+    fn ambiente_da_faixa(&self, f: &Inutilizacao) -> &'static str {
+        let caminho = self.caminho_da_faixa(&f.ano, &f.serie, f.inicio, f.fim, Ambiente::Producao);
+        manutencao::ambiente_do_xml(&caminho)
+    }
+
+    /// A faixa de homologacao que uma versao anterior guardou com o nome da de producao passa para o nome dela, antes de a
+    /// de producao ser gravada no lugar.
+    fn abrir_lugar_para_a_faixa(
+        &self,
+        caminho: &Path,
+        ano: &str,
+        serie: &str,
+        faixa: &Inutilizacao,
+    ) -> Result<(), ErroNotas> {
+        if ambiente_de(&faixa.ambiente) == Ambiente::Producao
+            && caminho.is_file()
+            && manutencao::ambiente_do_xml(caminho) == "homologacao"
+        {
+            let novo =
+                self.caminho_da_faixa(ano, serie, faixa.inicio, faixa.fim, Ambiente::Homologacao);
+            // a linha de antes nao diz o ambiente, e quem o dizia era este arquivo: vai ao disco antes de ele sair do nome
+            self.gravar_indice(self.indice()?)?;
+            std::fs::rename(caminho, novo).map_err(|_| ErroNotas::Gravacao)?;
         }
         Ok(())
     }
@@ -844,33 +786,5 @@ impl NotasNfe {
         let destino = base.with_extension("pdf");
         atomico::gravar(&destino, pdf).map_err(|_| ErroNotas::Gravacao)?;
         Ok(destino)
-    }
-}
-
-fn ocupante_em(indice: &Indice, serie: &str, numero: u64) -> Option<Ocupante> {
-    if let Some(r) = indice
-        .notas
-        .iter()
-        .filter(|r| r.situacao.consome_numero())
-        .find(|r| numero_da_serie(r, serie) == Some(numero))
-    {
-        return Some(Ocupante::Nota(r.chave.clone(), r.situacao));
-    }
-    indice
-        .inutilizacoes
-        .iter()
-        .any(|i| {
-            serie_nfe(&i.serie).as_deref() == Ok(serie) && (i.inicio..=i.fim).contains(&numero)
-        })
-        .then_some(Ocupante::Inutilizada)
-}
-
-/// Poe o numero da nota no estado da serie (so' para a frente).
-fn consumir(estado: &mut Estado, r: &Registro) {
-    if let (Ok(serie), n) = (serie_nfe(&r.serie), r.numero_inteiro()) {
-        let atual = estado.series.entry(serie).or_insert(0);
-        if n > *atual {
-            *atual = n;
-        }
     }
 }

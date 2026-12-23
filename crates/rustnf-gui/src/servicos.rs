@@ -56,7 +56,7 @@ pub use eventos::{
     ParadaDoLote,
 };
 pub use impresso::Gerado;
-pub use nfce::{emitir_nfce, Documento};
+pub use nfce::{emitir_nfce, Documento, IdentidadeDoCupom};
 pub use nfe::{
     cancelar_doc, cancelar_nfe, conferir_cancelamento_doc, conferir_cancelamento_nfe,
     consultar_doc, consultar_nfe, corrigir_nfe, entrega_nfe, inutilizar_nfe, retomar_doc,

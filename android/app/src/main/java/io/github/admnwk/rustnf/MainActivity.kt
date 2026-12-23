@@ -95,6 +95,7 @@ import uniffi.rustnf_ffi.NotaEmitida
 import uniffi.rustnf_ffi.NotaMensal
 import uniffi.rustnf_ffi.PedidoServico
 import uniffi.rustnf_ffi.ResumoCertificado
+import uniffi.rustnf_ffi.Tributos
 import uniffi.rustnf_ffi.Motivo
 import uniffi.rustnf_ffi.cnpjValido
 import uniffi.rustnf_ffi.justificativaMaximo
@@ -320,13 +321,24 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
     val empresa = empresaLida.getOrNull()
     val temCertificado = remember(versaoEstado) { motor.temCertificado() }
     val temSenha = remember(versaoEstado) { senhas.ler() != null }
-    val empresaPronta = empresa != null && empresa.cnpj.isNotEmpty()
+    // ter o arquivo e a senha nao basta: o A1 vencido aparecia como pronto. Sem a senha guardada nao da' para abri-lo aqui
+    var certificado by remember(versaoEstado) { mutableStateOf<Result<ResumoCertificado>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(versaoEstado) {
+        val s = senhas.ler() ?: return@LaunchedEffect
+        if (temCertificado) certificado = withContext(Dispatchers.IO) { runCatching { motor.certificado(s) } }
+    }
+    val certificadoOk = certificado?.getOrNull()?.ok
+    val temEmpresa = empresa != null && empresa.cnpj.isNotEmpty()
+    // ME/EPP e nao optante: sem o regime de apuracao ou o percentual de tributos a Receita recusa toda nota
+    val faltaLida = remember(versaoEstado) { runCatching { motor.faltaNaEmpresa() } }
+    val faltaNaEmpresa = faltaLida.getOrNull()
+    val empresaPronta = temEmpresa && faltaLida.isSuccess && faltaNaEmpresa == null
     Text(stringResource(R.string.inicio_subtitulo), style = MaterialTheme.typography.bodyLarge)
     // a leitura que falhou nao vira "empresa nao configurada", "0 notas" ou a falta do aviso de pendente, calada
-    listOf(empresaLida, pendenteLido, notasLidas)
+    listOf(empresaLida, faltaLida, pendenteLido, notasLidas)
         .firstNotNullOfOrNull { it.exceptionOrNull() }
         ?.let { Aviso(mensagem(it, generico), true) }
-    if (empresa != null && empresaPronta) {
+    if (empresa != null && temEmpresa) {
         Text(
             stringResource(if (empresa.producao) R.string.ambiente_producao else R.string.ambiente_teste),
             style = MaterialTheme.typography.labelLarge,
@@ -335,25 +347,27 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
     }
     Passo(
         1, stringResource(R.string.passo1_titulo),
-        if (empresa != null && empresaPronta) {
-            stringResource(R.string.passo1_pronto, empresa.nome, Mascaras.documento(empresa.cnpj))
-        } else {
-            stringResource(R.string.passo1_falta)
+        when {
+            empresa == null || !temEmpresa -> stringResource(R.string.passo1_falta)
+            faltaNaEmpresa != null -> stringResource(R.string.passo1_incompleta, faltaNaEmpresa)
+            else -> stringResource(R.string.passo1_pronto, empresa.nome, Mascaras.documento(empresa.cnpj))
         },
         empresaPronta, true,
     ) { ir(Tela.EMPRESA) }
     Passo(
         2, stringResource(R.string.passo2_titulo),
-        stringResource(
-            when {
-                !temCertificado -> R.string.passo2_sem_certificado
-                !temSenha -> R.string.passo2_sem_senha
-                else -> R.string.passo2_pronto
-            },
-        ),
-        temCertificado && temSenha, true,
+        when {
+            !temCertificado -> stringResource(R.string.passo2_sem_certificado)
+            !temSenha -> stringResource(R.string.passo2_sem_senha)
+            else -> certificado?.fold(
+                { r -> if (r.ok && r.avisos.isEmpty()) stringResource(R.string.passo2_pronto) else (listOf(r.frase) + r.avisos).joinToString("\n") },
+                { mensagem(it, generico) },
+            ) ?: stringResource(R.string.passo2_conferindo)
+        },
+        temCertificado && certificadoOk == true, true,
     ) { ir(Tela.CERTIFICADO) }
-    val podeEmitir = empresaPronta && temCertificado && temSenha
+    // sem a senha guardada, ela e' pedida na hora de emitir; com ela, o certificado que nao abre ou venceu segura o passo 3
+    val podeEmitir = empresaPronta && temCertificado && (!temSenha || certificadoOk == true)
     val pendente = pendenteLido.getOrNull()
     val quantasNotas = notasLidas.getOrDefault(0)
     if (pendente != null) {
@@ -371,11 +385,11 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         stringResource(if (podeEmitir) R.string.passo3_pronto else R.string.passo3_falta),
         false, podeEmitir,
     ) { ir(Tela.EMITIR) }
-    if (empresaPronta && empresa?.opSimples?.toInt() == 2) {
+    if (temEmpresa && empresa.opSimples.toInt() == 2) {
         val limite = remember(versaoEstado) { runCatching { motor.limiteMei() }.getOrNull() }
         limite?.let { CartaoLimiteMei(it, empresa.producao) }
     }
-    if (empresaPronta) {
+    if (temEmpresa) {
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -488,20 +502,43 @@ internal fun Campo(
 
 @Composable
 private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
-    val atual = remember { runCatching { motor.empresa() }.getOrNull() }
-    var cnpj by rememberSaveable { mutableStateOf(atual?.cnpj ?: "") }
-    var nome by rememberSaveable { mutableStateOf(atual?.nome ?: "") }
-    var municipio by rememberSaveable { mutableStateOf(atual?.municipio ?: "") }
-    var im by rememberSaveable { mutableStateOf(atual?.inscricaoMunicipal ?: "") }
-    var regime by rememberSaveable { mutableIntStateOf(atual?.opSimples?.toInt() ?: 2) }
-    var producao by rememberSaveable { mutableStateOf(atual?.producao ?: false) }
-    var serie by rememberSaveable { mutableStateOf(atual?.serie ?: "1") }
-    var proximo by rememberSaveable { mutableStateOf((atual?.proximoNumero ?: 1uL).toString()) }
+    val lida = remember { runCatching { motor.empresa() } }
+    // a leitura que falhou abre o formulario vazio COM o motivo (abaixo), e nao como se nada estivesse configurado
+    val atual = lida.getOrElse {
+        Empresa("", "", "", "", 2u, 0u, Tributos("", "", "", ""), "", false, "1", 1uL)
+    }
+    var cnpj by rememberSaveable { mutableStateOf(atual.cnpj) }
+    var nome by rememberSaveable { mutableStateOf(atual.nome) }
+    var municipio by rememberSaveable { mutableStateOf(atual.municipio) }
+    var im by rememberSaveable { mutableStateOf(atual.inscricaoMunicipal) }
+    var regime by rememberSaveable { mutableIntStateOf(atual.opSimples.toInt()) }
+    var apuracao by rememberSaveable { mutableIntStateOf(atual.regimeApuracao.toInt()) }
+    var tribSimples by rememberSaveable { mutableStateOf(atual.tributos.simples) }
+    var tribFederal by rememberSaveable { mutableStateOf(atual.tributos.federal) }
+    var tribEstadual by rememberSaveable { mutableStateOf(atual.tributos.estadual) }
+    var tribMunicipal by rememberSaveable { mutableStateOf(atual.tributos.municipal) }
+    var aliquotaIss by rememberSaveable { mutableStateOf(atual.aliquotaIss) }
+    var producao by rememberSaveable { mutableStateOf(atual.producao) }
+    var serie by rememberSaveable { mutableStateOf(atual.serie) }
+    var proximo by rememberSaveable { mutableStateOf(atual.proximoNumero.toString()) }
     var confirmarProducao by remember { mutableStateOf(false) }
-    var falhaTexto by remember { mutableStateOf<String?>(null) }
     var procurandoMunicipio by remember { mutableStateOf(false) }
 
     val falhaGenerica = stringResource(R.string.falha_generica)
+    var falhaTexto by remember { mutableStateOf(lida.exceptionOrNull()?.let { mensagem(it, falhaGenerica) }) }
+
+    /** Cada ambiente e cada serie tem a sua numeracao: ao trocar, a tela mostra a de la'. O numero do teste ia para a producao. */
+    fun relerNumero() {
+        runCatching { motor.proximoNumeroEm(producao, serie) }
+            .onSuccess { proximo = it.toString() }
+            // vazio nao salva: o numero que estava na tela e' do outro ambiente ou da outra serie
+            .onFailure { proximo = ""; falhaTexto = mensagem(it, falhaGenerica) }
+    }
+    fun irParaTeste() {
+        if (!producao) return
+        producao = false
+        relerNumero()
+    }
     val cnpjOk = cnpj.length == 14 && cnpjValido(cnpj)
     Campo(
         cnpj, { cnpj = Mascaras.limparDocumento(it) }, stringResource(R.string.cnpj),
@@ -551,9 +588,38 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             Text(stringResource(rotulo))
         }
     }
+    if (regime == 3) {
+        Text(stringResource(R.string.apuracao), style = MaterialTheme.typography.titleSmall)
+        listOf(1 to R.string.apuracao_1, 2 to R.string.apuracao_2, 3 to R.string.apuracao_3).forEach { (codigo, rotulo) ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .selectable(selected = apuracao == codigo, onClick = { apuracao = codigo }),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = apuracao == codigo, onClick = { apuracao = codigo })
+                Text(stringResource(rotulo))
+            }
+        }
+    }
+    if (regime != 2) {
+        Text(stringResource(R.string.tributos), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.tributos_explica), style = MaterialTheme.typography.bodySmall)
+        if (regime == 3) {
+            CampoPercentual(tribSimples, { tribSimples = it }, R.string.tributos_simples)
+        } else {
+            CampoPercentual(tribFederal, { tribFederal = it }, R.string.tributos_federal)
+            CampoPercentual(tribEstadual, { tribEstadual = it }, R.string.tributos_estadual)
+            CampoPercentual(tribMunicipal, { tribMunicipal = it }, R.string.tributos_municipal)
+        }
+        CampoPercentual(
+            aliquotaIss, { aliquotaIss = it }, R.string.aliquota_iss,
+            if (regime == 3) R.string.aliquota_iss_ajuda_simples else R.string.aliquota_iss_ajuda,
+        )
+    }
     Text(stringResource(R.string.ambiente), style = MaterialTheme.typography.titleSmall)
-    Row(Modifier.selectable(selected = !producao, onClick = { producao = false }), verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = !producao, onClick = { producao = false })
+    Row(Modifier.selectable(selected = !producao, onClick = { irParaTeste() }), verticalAlignment = Alignment.CenterVertically) {
+        RadioButton(selected = !producao, onClick = { irParaTeste() })
         Text(stringResource(R.string.ambiente_opcao_teste))
     }
     Row(Modifier.selectable(selected = producao, onClick = { confirmarProducao = true }), verticalAlignment = Alignment.CenterVertically) {
@@ -566,7 +632,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             title = { Text(stringResource(R.string.producao_confirmar_titulo)) },
             text = { Text(stringResource(R.string.producao_confirmar_texto)) },
             confirmButton = {
-                TextButton(onClick = { producao = true; confirmarProducao = false }) {
+                TextButton(onClick = { producao = true; confirmarProducao = false; relerNumero() }) {
                     Text(stringResource(R.string.producao_confirmar_sim))
                 }
             },
@@ -576,7 +642,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         )
     }
     Text(stringResource(R.string.numeracao), style = MaterialTheme.typography.titleSmall)
-    Campo(serie, { serie = it.filter(Char::isDigit).take(5) }, stringResource(R.string.serie), stringResource(R.string.serie_ajuda), numerico = true)
+    Campo(serie, { serie = it.filter(Char::isDigit).take(5); relerNumero() }, stringResource(R.string.serie), stringResource(R.string.serie_ajuda), numerico = true)
     Campo(
         proximo, { proximo = it.filter(Char::isDigit).take(15) }, stringResource(R.string.proximo_numero),
         stringResource(R.string.proximo_numero_ajuda),
@@ -588,7 +654,11 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             falhaTexto = try {
                 motor.salvarEmpresa(
                     // o campo vazio nao salva (o botao fica desligado): antes virava o numero 1, calado
-                    Empresa(cnpj, nome, im, municipio, regime.toUByte(), producao, serie, proximo.toULong()),
+                    Empresa(
+                        cnpj, nome, im, municipio, regime.toUByte(), apuracao.toUByte(),
+                        Tributos(tribSimples, tribFederal, tribEstadual, tribMunicipal), aliquotaIss, producao, serie,
+                        proximo.toULong(),
+                    ),
                 )
                 voltar()
                 null
@@ -599,6 +669,52 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         enabled = cnpjOk && nome.isNotBlank() && municipio.length == 7 && proximo.toULongOrNull() != null,
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.salvar)) }
+}
+
+@Composable
+private fun CampoPercentual(valor: String, mudar: (String) -> Unit, @StringRes rotulo: Int, @StringRes ajuda: Int? = null) {
+    Campo(
+        valor, { mudar(Mascaras.limparValor(it).take(6)) }, stringResource(rotulo), ajuda?.let { stringResource(it) },
+        teclado = KeyboardType.Decimal,
+    )
+}
+
+/**
+ * Pede a senha do certificado na hora de usa-la, para quem nao a guardou. Ela fica so' nesta janela: nao vai para o cofre
+ * nem para o estado que o Android guarda da tela.
+ */
+@Composable
+private fun PedirSenha(fechar: () -> Unit, usar: (String) -> Unit) {
+    var senha by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = fechar,
+        title = { Text(stringResource(R.string.certificado_senha)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.senha_na_hora))
+                CampoSenha(senha) { senha = it }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = senha.isNotEmpty(), onClick = { fechar(); usar(senha) }) {
+                Text(stringResource(R.string.continuar))
+            }
+        },
+        dismissButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.cancelar)) } },
+    )
+}
+
+@Composable
+private fun CampoSenha(senha: String, mudar: (String) -> Unit) {
+    OutlinedTextField(
+        value = senha,
+        onValueChange = mudar,
+        label = { Text(stringResource(R.string.certificado_senha)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -620,7 +736,17 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
 
     val falhaGenerica = stringResource(R.string.falha_generica)
     val senhaNaoGuardada = stringResource(R.string.certificado_senha_nao_guardada)
-    val guardeAntes = stringResource(R.string.certificado_guarde_antes)
+    var pedindoSenha by remember { mutableStateOf(false) }
+    fun testar(s: String) {
+        ocupado = true
+        conexao = null
+        escopo.launch {
+            val r = withContext(Dispatchers.IO) { runCatching { motor.testarConexao(s) } }
+            conexao = r.fold({ it to true }, { mensagem(it, falhaGenerica) to false })
+            ocupado = false
+        }
+    }
+    if (pedindoSenha) PedirSenha({ pedindoSenha = false }) { testar(it) }
     LaunchedResumo(motor, senhas) { resumo = it }
 
     Text(stringResource(R.string.certificado_explicacao), style = MaterialTheme.typography.bodyMedium)
@@ -644,15 +770,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    OutlinedTextField(
-        value = senha,
-        onValueChange = { senha = it },
-        label = { Text(stringResource(R.string.certificado_senha)) },
-        singleLine = true,
-        visualTransformation = PasswordVisualTransformation(),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    CampoSenha(senha) { senha = it }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = guardar, onCheckedChange = { guardar = it })
         Text(stringResource(R.string.certificado_guardar_senha))
@@ -696,17 +814,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             enabled = !ocupado,
             onClick = {
                 val s = senhas.ler()
-                if (s == null) {
-                    falhaTexto = guardeAntes
-                    return@OutlinedButton
-                }
-                ocupado = true
-                conexao = null
-                escopo.launch {
-                    val r = withContext(Dispatchers.IO) { runCatching { motor.testarConexao(s) } }
-                    conexao = r.fold({ it to true }, { mensagem(it, falhaGenerica) to false })
-                    ocupado = false
-                }
+                if (s == null) pedindoSenha = true else testar(s)
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.certificado_testar)) }
@@ -747,6 +855,7 @@ private fun TelaEmitir(
     var codigo by rememberSaveable { mutableStateOf("") }
     var descricao by rememberSaveable { mutableStateOf("") }
     var valor by rememberSaveable { mutableStateOf("") }
+    var issRetido by rememberSaveable { mutableStateOf(false) }
     var salvar by rememberSaveable { mutableStateOf(true) }
     var ocupado by emitindo
     // um pedido estava no ar quando o app foi para o segundo plano: se ele voltar encerrado, ninguem viu o desfecho
@@ -779,6 +888,7 @@ private fun TelaEmitir(
             codigo = p.codigoServico
             descricao = p.descricao
             valor = Mascaras.limparValor(p.valor)
+            issRetido = p.issRetido
         }
     }
     val interrompido = stringResource(R.string.emitir_interrompido)
@@ -816,6 +926,8 @@ private fun TelaEmitir(
             codigo = mensal.codigoServico
             descricao = mensal.descricao
             valor = Mascaras.limparValor(mensal.valor)
+            // a nota mensal nao guarda a retencao: quem emite marca, e a confirmacao diz como ficou
+            issRetido = false
         } else if (base != null) {
             // vazio ate' ler a nota: se a leitura falha, os dados de outra nota nao podem ficar no lugar dos dela
             documento = ""
@@ -823,6 +935,7 @@ private fun TelaEmitir(
             codigo = ""
             descricao = ""
             valor = ""
+            issRetido = false
             withContext(Dispatchers.IO) { runCatching { motor.pedidoDaNota(base.chave) } }.onFailure {
                 resultado = Desfecho(mensagem(it, generico), false)
             }.onSuccess { p ->
@@ -831,6 +944,7 @@ private fun TelaEmitir(
                 codigo = p.codigoServico
                 descricao = p.descricao
                 valor = Mascaras.limparValor(p.valor)
+                issRetido = p.issRetido
             }
         }
         preenchida = abertura
@@ -857,13 +971,19 @@ private fun TelaEmitir(
     }
     val livre = pendente == null && !ocupado
 
-    /** Envia (nova ou de novo) e mostra o desfecho; a nota autorizada salva o cliente e o servico se pedido. */
-    fun enviar(pedido: PedidoServico, chamada: (String) -> uniffi.rustnf_ffi.Emissao) {
+    // o envio que espera a senha do certificado (de quem nao a guardou neste aparelho)
+    var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
+
+    /**
+     * Envia (nova ou de novo) e mostra o desfecho; a nota autorizada salva o cliente e o servico se pedido. `digitada`: a
+     * senha do certificado, quando ela nao esta guardada.
+     */
+    fun enviar(pedido: PedidoServico, digitada: String? = null, chamada: (String) -> uniffi.rustnf_ffi.Emissao) {
         // o segundo toque (no mesmo quadro, antes de a tela redesenhar o botao desligado) nao envia de novo
         if (ocupado) return
-        val s = senhas.ler()
+        val s = digitada ?: senhas.ler()
         if (s == null) {
-            resultado = Desfecho(contexto.getString(R.string.emitir_sem_senha), false)
+            esperaSenha = { enviar(pedido, it, chamada) }
             return
         }
         ocupado = true
@@ -934,6 +1054,7 @@ private fun TelaEmitir(
         }
     }
 
+    esperaSenha?.let { usar -> PedirSenha({ esperaSenha = null }, usar) }
     Aviso(stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste), producao)
     daMensal?.takeIf { pendente == null }?.let { m ->
         Aviso(
@@ -1034,6 +1155,30 @@ private fun TelaEmitir(
         habilitado = livre && !travadoMei, mascara = Mascara.VALOR,
         teclado = KeyboardType.Decimal,
     )
+    // MEI nao tem ISS retido (regra E0583 da Sefin)
+    if (!mei) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .selectable(selected = issRetido, enabled = livre, onClick = { issRetido = !issRetido }),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = issRetido, enabled = livre, onCheckedChange = { issRetido = it })
+            Column {
+                Text(stringResource(R.string.iss_retido))
+                Text(
+                    stringResource(
+                        when {
+                            issRetido && documento.isEmpty() -> R.string.iss_retido_sem_cliente
+                            daMensal != null && !issRetido -> R.string.iss_retido_mensal
+                            else -> R.string.iss_retido_ajuda
+                        }
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -1044,7 +1189,8 @@ private fun TelaEmitir(
         Text(stringResource(R.string.salvar_para_proximas))
     }
     val textoOk = textoSubst.isBlank() || justificativaOk(textoSubst)
-    val pronto = docOk && (documento.isEmpty() || nome.isNotBlank()) && codigo.length == 6 &&
+    val retencaoOk = mei || !issRetido || documento.isNotEmpty()
+    val pronto = docOk && retencaoOk && (documento.isEmpty() || nome.isNotBlank()) && codigo.length == 6 &&
         descricao.isNotBlank() && valor.any { it in '1'..'9' } && (substituta == null || textoOk)
     if (pendente == null) {
         Button(
@@ -1060,18 +1206,18 @@ private fun TelaEmitir(
             text = {
                 val para = if (nome.isBlank()) stringResource(R.string.cliente_nao_identificado) else nome
                 val sub = substituta
-                Text(
-                    if (sub == null) {
-                        stringResource(R.string.emitir_confirmar_texto, Mascaras.valorCompleto(valor), para)
-                    } else {
-                        stringResource(R.string.substituir_confirmar_texto, Mascaras.valorCompleto(valor), para, sub.numero)
-                    },
-                )
+                val texto = if (sub == null) {
+                    stringResource(R.string.emitir_confirmar_texto, Mascaras.valorCompleto(valor), para)
+                } else {
+                    stringResource(R.string.substituir_confirmar_texto, Mascaras.valorCompleto(valor), para, sub.numero)
+                }
+                val iss = stringResource(if (issRetido) R.string.confirmar_iss_retido else R.string.confirmar_iss_nao_retido)
+                Text(if (mei) texto else "$texto\n\n$iss")
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirmar = false
-                    val pedido = PedidoServico(documento, nome, codigo, descricao, valor)
+                    val pedido = PedidoServico(documento, nome, codigo, descricao, valor, issRetido && !mei)
                     val sub = substituta
                     if (sub == null) {
                         enviar(pedido) { s -> motor.emitir(s, pedido) }
@@ -1208,13 +1354,16 @@ private fun TelaNotas(
             .onFailure { falha = mensagem(it, generico) }
     }
 
-    /** Chama a Receita fora da linha da tela, com a senha guardada, e relê a lista no fim. */
-    fun naReceita(n: NotaBase, chamada: (String) -> String) {
+    // a chamada que espera a senha do certificado (de quem nao a guardou neste aparelho)
+    var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
+
+    /** Chama a Receita fora da linha da tela, com a senha guardada ou a `digitada`, e relê a lista no fim. */
+    fun naReceita(n: NotaBase, digitada: String? = null, chamada: (String) -> String) {
         // um pedido a Receita por vez: o segundo toque nao manda o mesmo evento de novo
         if (ocupado) return
-        val s = senhas.ler()
+        val s = digitada ?: senhas.ler()
         if (s == null) {
-            desfecho = Desfecho(contexto.getString(R.string.emitir_sem_senha), false)
+            esperaSenha = { naReceita(n, it, chamada) }
             return
         }
         ocupado = true
@@ -1235,6 +1384,7 @@ private fun TelaNotas(
         style = MaterialTheme.typography.bodyMedium,
     )
     PacoteParaOContador(motor)
+    esperaSenha?.let { usar -> PedirSenha({ esperaSenha = null }, usar) }
     falha?.let { Aviso(it, true) }
     if (ocupado) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

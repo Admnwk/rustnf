@@ -267,7 +267,8 @@ impl NotasNfe {
     ///
     /// [`ErroNotas::Leitura`], [`ErroNotas::Gravacao`] ou [`ErroNotas::Bloqueada`].
     pub fn reindexar(&self) -> Result<Reindexado, ErroNotas> {
-        let _trava = super::Trava::obter(&self.pasta)?;
+        // sem separar o `estado.json` de antes: isso olha o indice, e aqui ele pode ser o ilegivel
+        let _trava = super::super::trava::Trava::obter(&self.pasta)?;
         let anterior = self.indice();
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
@@ -350,8 +351,16 @@ impl NotasNfe {
                 // a substituicao nao esta em nenhum XML: so' o indice a sabe, e sem ela a retomada reenviaria a pendente
                 r.substituida_por.clone_from(&a.substituida_por);
                 r.substitui.clone_from(&a.substitui);
+                // o EPEC cuja resposta se perdeu nao tem arquivo: so' o indice sabe dele (`marcar_epec`)
+                if r.situacao == Situacao::Pendente && a.situacao == Situacao::Epec {
+                    r.situacao = Situacao::Epec;
+                    r.protocolo_epec.clone_from(&a.protocolo_epec);
+                }
                 if r.situacao == Situacao::Pendente {
                     r.cstat.clone_from(&a.cstat);
+                    // o prazo e a recusa da off-line: sem a recusa a correcao dela nao teria o que corrigir
+                    r.prazo = a.prazo;
+                    r.recusa.clone_from(&a.recusa);
                 }
             }
             if r.situacao == Situacao::Cancelada {
@@ -441,9 +450,23 @@ fn evento_do_arquivo(
     })
 }
 
-/// `<serie>-<inicio>-<fim>` do nome do arquivo, mais o `Id` e o `nProt` do que esta dentro.
+/// O ambiente que o `ProcInutNFe` guardado diz (`tpAmb` 2 = homologacao). Vazio = o arquivo nao se leu: conta como producao
+/// (o numero fica gasto onde ele vale), mas o indice nao guarda isso como certo, e a proxima leitura pergunta de novo.
+pub(super) fn ambiente_do_xml(caminho: &Path) -> &'static str {
+    match NotasNfe::ler_arquivo(caminho) {
+        None => "",
+        Some(x) if entre(&x, "<tpAmb>", "</tpAmb>") == Some("2") => "homologacao",
+        Some(_) => "producao",
+    }
+}
+
+/// `<serie>-<inicio>-<fim>` do nome do arquivo (o de homologacao leva a marca no fim), mais o `Id`, o `tpAmb` e o `nProt`
+/// do que esta dentro.
 fn faixa_do_arquivo(base: &str, ano: &str, caminho: &Path) -> Option<Inutilizacao> {
-    let mut partes = base.split('-');
+    let mut partes = base
+        .strip_suffix(super::FAIXA_DE_TESTE)
+        .unwrap_or(base)
+        .split('-');
     let serie = partes.next()?.to_string();
     let inicio: u64 = partes.next()?.parse().ok()?;
     let fim: u64 = partes.next()?.parse().ok()?;
@@ -458,6 +481,7 @@ fn faixa_do_arquivo(base: &str, ano: &str, caminho: &Path) -> Option<Inutilizaca
         inicio,
         fim,
         ano: ano.to_string(),
+        ambiente: ambiente_do_xml(caminho).into(),
         protocolo,
         situacao: Situacao::Inutilizada,
     })

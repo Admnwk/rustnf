@@ -633,6 +633,58 @@ impl TelaCaixa {
         self.mudou(cx);
     }
 
+    /// "Corrigir esta venda": traz a NFC-e off-line recusada para o cupom, com o cadastro de produtos relido (e' nele que se
+    /// corrige o dado fiscal). Um cupom aberto nao se perde: a correcao espera ele sair.
+    pub(super) fn corrigir_a_recusada(
+        &mut self,
+        chave: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.vendendo() {
+            return;
+        }
+        if !self.cupom.vazio() {
+            self.erro =
+                Some("Há um cupom aberto: emita-o, ou tire os itens, o desconto, o CPF e os pagamentos dele, antes de corrigir a nota.".into());
+            self.vista = Vista::Venda;
+            cx.notify();
+            return;
+        }
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let (lido, r) = cx
+                .background_spawn(async move {
+                    let lido = servicos.ler_produtos(&config);
+                    let r = servicos.corrigir_nfce(&config, &chave, &lido.cadastro.produtos);
+                    (lido, r)
+                })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.cadastro = lido.cadastro;
+                this.aviso_cadastro = lido.aviso;
+                // o cupom comecado enquanto a nota era lida ganha: nada se sobrescreve
+                if this.vendendo() && this.cupom.vazio() {
+                    this.desfecho = None;
+                    match r {
+                        Ok((cupom, avisos)) => {
+                            this.cupom = cupom;
+                            this.erro = (!avisos.is_empty()).then(|| avisos.join(" "));
+                            this.sincronizar_os_campos(window, cx);
+                            this.mudou(cx);
+                        }
+                        Err(e) => this.erro = Some(e.texto()),
+                    }
+                    this.vista = Vista::Venda;
+                }
+                cx.notify();
+            })
+            // CALADO-OK: a janela fechou antes de a leitura acabar, nao ha tela para mostrar
+            .ok();
+        })
+        .detach();
+    }
+
     /// Esvazia o cupom (e apaga o rascunho): a proxima venda.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.cupom = Cupom::default();

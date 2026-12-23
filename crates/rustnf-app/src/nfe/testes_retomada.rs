@@ -67,7 +67,7 @@ async fn queda_depois_do_envio_a_pendente_e_retomada_e_vira_autorizada_sem_nota_
         "a NF-e foi enviada UMA vez: nao nasceu outra nota"
     );
     assert_eq!(c.falso.servicos(), vec![AUT, CON, CON]);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
     assert!(c.notas.a_resolver().unwrap().is_empty());
     // retomar de novo nao tem mais nada
     assert!(retomar(&depois(&c, 10)).await.unwrap().is_empty());
@@ -152,7 +152,7 @@ async fn sem_resposta_de_novo_conta_a_tentativa_e_a_nota_segue_pendente() {
     let r = c.notas.registro(&chave).unwrap();
     assert_eq!((r.tentativas, r.ultima), (1, Some(agora().timestamp() + 5)));
     // a mesma nota, ainda la: nada de nota nova
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 }
 
 #[tokio::test]
@@ -176,7 +176,7 @@ async fn rejeitada_na_retomada_sai_da_pasta_e_libera_o_numero() {
     assert_eq!(feitos[0].situacao, None);
     assert_eq!(feitos[0].status, "rejeitada");
     assert!(c.notas.listar().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 1);
 }
 
 const CONSUMO_INDEVIDO: &str = "Rejeicao: Consumo indevido pelo aplicativo da empresa";
@@ -198,7 +198,7 @@ async fn consulta_recusada_na_retomada_nao_tira_a_nota_da_pasta_nem_reenvia() {
     assert_eq!(r.situacao, Situacao::Pendente);
     assert_eq!((r.tentativas, r.recusa.as_str()), (1, ""));
     assert!(c.notas.ler_assinada(&chave).unwrap().is_some());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
     assert_eq!(envios(&c).len(), 1, "nada se reenvia");
     assert_eq!(c.falso.servicos(), vec![AUT, CON, CON]);
 }
@@ -215,7 +215,7 @@ async fn consultar_a_pendente_com_a_consulta_recusada_nao_mexe_na_pasta() {
         Situacao::Pendente
     );
     assert!(c.notas.ler_assinada(&chave).unwrap().is_some());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 }
 
 #[tokio::test]
@@ -433,4 +433,92 @@ async fn danfe_da_nota_pendente_sai_como_previa() {
     assert!(pdf.starts_with(b"%PDF"));
     let caminho = c.notas.guardar_danfe(&chave, &pdf).unwrap();
     assert!(caminho.to_string_lossy().ends_with("-NFe.pdf"));
+}
+
+/// O EPEC registrado cuja resposta se perdeu (nem a consulta respondeu) fica pendente; quando a consulta diz que so' consta
+/// o EPEC (124), a retomada TRANSMITE a mesma NF-e. Antes ela so' consultava, para sempre.
+#[tokio::test]
+async fn epec_registrado_com_a_resposta_perdida_e_transmitido_na_retomada() {
+    let c = Cenario::novo(
+        "nfe-epec-124",
+        vec![
+            (EVT, tempo()),
+            (CON, tempo()),
+            (EVT, tempo()),
+            (CON, tempo()),
+        ],
+    );
+    let mut p = pedido();
+    p["x_just"] = json!("Falha na comunicacao com a SEFAZ de origem");
+    let r = epec(&c.ctx(), p, true).await.unwrap();
+    assert_eq!(r.situacao, Some(Situacao::Pendente));
+    // a SEFAZ da UF ainda fora: a nota passa a EPEC (e' o que ela e') e a proxima retomada transmite de novo
+    c.roteiro(vec![
+        (CON, consulta("124", "Autorizado o EPEC", "")),
+        (AUT, tempo()),
+        (CON, consulta("124", "Autorizado o EPEC", "")),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(feitos.len(), 1);
+    assert_eq!(
+        (feitos[0].acao, feitos[0].situacao),
+        ("transmitiu", Some(Situacao::Epec))
+    );
+    // a SEFAZ recusou a transmissao: "retome de novo" seria o conselho errado
+    c.roteiro(vec![(
+        AUT,
+        envio("225", "Rejeicao: Falha no Schema XML", ""),
+    )]);
+    let recusada = retomar(&depois(&c, 7)).await.unwrap();
+    assert_eq!(
+        (recusada[0].status, recusada[0].aviso.as_deref()),
+        ("rejeitada", None)
+    );
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("protocolo do EPEC se perdeu"), "{aviso}");
+    // o indice refeito dos arquivos nao esquece que o EPEC existe
+    c.notas.reindexar().unwrap();
+    assert_eq!(c.notas.registro(&r.chave).unwrap().situacao, Situacao::Epec);
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    let feitos = retomar(&depois(&c, 10)).await.unwrap();
+    assert_eq!(
+        (feitos[0].acao, feitos[0].situacao),
+        ("transmitiu", Some(Situacao::Autorizada))
+    );
+    let e = envios(&c);
+    assert_eq!(e.len(), 3);
+    assert!(e.iter().all(|x| x.contains(&r.chave)), "a MESMA nota");
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
+}
+
+/// O EPEC sem resposta pode ter sido registrado: outro EPEC para a mesma venda seria o segundo, antes e depois de a consulta
+/// avulsa dizer que ele existe (124).
+#[tokio::test]
+async fn epec_sem_resposta_nao_se_substitui_por_outro() {
+    let c = Cenario::novo("nfe-epec-dois", vec![(EVT, tempo()), (CON, tempo())]);
+    let mut p = pedido();
+    p["x_just"] = json!("Falha na comunicacao com a SEFAZ de origem");
+    let r = epec(&c.ctx(), p.clone(), true).await.unwrap();
+    assert_eq!(r.situacao, Some(Situacao::Pendente));
+    let eventos = || {
+        c.falso
+            .corpos()
+            .iter()
+            .filter(|b| b.contains("<tpEvento>110140"))
+            .count()
+    };
+    let antes = eventos();
+    let erro = crate::nfe::epec_substituindo(&c.ctx(), p.clone(), true, Some(&r.chave))
+        .await
+        .unwrap_err();
+    assert!(erro.to_string().contains("EPEC sem resposta"), "{erro}");
+    c.roteiro(vec![(CON, consulta("124", "Autorizado o EPEC", ""))]);
+    crate::nfe::consultar(&c.ctx(), &r.chave).await.unwrap();
+    assert_eq!(c.notas.registro(&r.chave).unwrap().situacao, Situacao::Epec);
+    assert!(
+        crate::nfe::epec_substituindo(&c.ctx(), p, true, Some(&r.chave))
+            .await
+            .is_err()
+    );
+    assert_eq!(eventos(), antes);
 }
