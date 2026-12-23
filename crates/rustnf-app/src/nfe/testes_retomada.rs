@@ -464,7 +464,7 @@ async fn epec_registrado_com_a_resposta_perdida_e_transmitido_na_retomada() {
         (feitos[0].acao, feitos[0].situacao),
         ("transmitiu", Some(Situacao::Epec))
     );
-    let aviso = feitos[0].aviso.as_deref().unwrap_or_default();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
     assert!(aviso.contains("protocolo do EPEC se perdeu"), "{aviso}");
     // o indice refeito dos arquivos nao esquece que o EPEC existe
     c.notas.reindexar().unwrap();
