@@ -20,8 +20,82 @@ pub(crate) fn c(v: Dec) -> i128 {
     v.arred(2).m
 }
 
-/// 806: CST 60 e CSOSN 500 sem CEST. Fica aqui (lista) e nao no `montar` para nao quebrar quem monta a nota e so'
-/// quer saber o que a SEFAZ diria.
+/// CST que a N12-70 admite na operacao com nao contribuinte.
+const CST_NAO_CONTRIBUINTE: [&str; 6] = ["00", "20", "40", "41", "60", "61"];
+
+/// N12-70 (508, NT 2025.002 v1.61): o CST do item nao pode ir a nao contribuinte? So' na NF-e de saida (excecao 1) sem
+/// veiculo novo em item nenhum (excecao 3). O CST 10 e o 02 na operacao interna ficam a criterio da UF (excecao 8) e nao
+/// se acusam; a partilha e o monofasico o `montar` ja' recusa, com a mesma 508.
+fn cst_nao_contribuinte(n: &Nota, it: &Item) -> bool {
+    let Some(ic) = &it.icms else { return false };
+    let nao_contribuinte = n.dest.as_ref().is_some_and(|d| d.ind_ie_dest == 9);
+    if n.modelo != 55 || n.tp_nf != 1 || !nao_contribuinte || it.v_icms_previsto.is_some() {
+        return false;
+    }
+    let cst = ic.codigo.trim();
+    if cst.len() != 2
+        || CST_NAO_CONTRIBUINTE.contains(&cst)
+        || ic.partilha
+        || n.itens.iter().any(|x| x.veiculo.is_some())
+    {
+        return false;
+    }
+    let cfop: String = it.cfop.chars().filter(char::is_ascii_digit).collect();
+    let cfop = cfop.as_str();
+    let (interna, devolucao) = (n.id_dest == 1, n.fin_nfe == 4);
+    match cst {
+        "02" | "15" | "53" => false, // monofasico: `icms_mono`
+        // excecoes 2 e 6: retorno, remessa, 5.949/6.949 e devolucao
+        "50" => {
+            let retorno_ou_remessa =
+                crate::cfop::info(cfop).is_some_and(|c| c.ind_retor == 1 || c.ind_remes == 1);
+            !(retorno_ou_remessa || matches!(cfop, "5949" | "6949") || devolucao)
+        }
+        // excecoes 6 e 7
+        "51" => !(devolucao || interna || matches!(cfop, "5123" | "5922" | "6123" | "6922")),
+        "10" => !interna, // excecao 8
+        // excecoes 5 (derivado de petroleo) e 9 (energia no ACL), as duas so' na interestadual
+        "30" if n.id_dest == 2 => {
+            let derivado = it.combustivel.as_ref().is_some_and(|cb| {
+                let anp = cb.c_prod_anp.trim();
+                !anp.is_empty() && !super::difal::ANP_DERIVADO_OK.contains(&anp)
+            });
+            let ncm: String = it.ncm.chars().filter(char::is_ascii_digit).collect();
+            !(derivado || ncm == "27160000")
+        }
+        // observacao do CE: CST 90 com CFOP 5.403 ou 5.405
+        "90" => {
+            !(n.emit.endereco.uf.trim().eq_ignore_ascii_case("CE")
+                && matches!(cfop, "5403" | "5405"))
+        }
+        _ => true,
+    }
+}
+
+/// B25b-10 (794) e B25b-30 (864): o indicador de presenca da NFC-e, e o da venda fora do estabelecimento sem a nota da
+/// remessa, na NF-e comum (sem DANFE Simplificado Tipo 2, que tem as regras dele em `nfce`).
+fn presenca(n: &Nota) -> Vec<String> {
+    let mut out = Vec::new();
+    if n.modelo != 55 || super::nfce::varejo(n) {
+        return out;
+    }
+    if ind_pres(n) == 4 {
+        out.push(
+            "794-Rejeicao: NF-e com indicativo de NFC-e com entrega a domicilio [indPres 4]".into(),
+        );
+    }
+    if ind_pres(n) == 5 && n.refs_nfe.is_empty() {
+        out.push(
+            "864-Rejeicao: NF-e com indicativo de Operacao presencial, fora do estabelecimento e nao informada NF \
+             referenciada"
+                .into(),
+        );
+    }
+    out
+}
+
+/// 806 (CST 60 e CSOSN 500 sem CEST) e 508 ([`cst_nao_contribuinte`]). Ficam aqui (lista) e nao no `montar` para nao
+/// quebrar quem monta a nota e so' quer saber o que a SEFAZ diria.
 fn icms_item(n: &Nota) -> Vec<String> {
     let mut out = Vec::new();
     for (i, it) in n.itens.iter().enumerate() {
@@ -31,6 +105,11 @@ fn icms_item(n: &Nota) -> Vec<String> {
         if (cod == "60" || cod == "500") && sem_cest {
             out.push(format!(
                 "806-Rejeicao: Operacao com ICMS-ST sem informacao do CEST [nItem: {ni}]"
+            ));
+        }
+        if cst_nao_contribuinte(n, it) {
+            out.push(format!(
+                "508-Rejeicao: CST incompativel na operacao com Nao Contribuinte [nItem: {ni}]"
             ));
         }
     }
@@ -46,9 +125,14 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     out.extend(grupo_vc(n));
     out.extend(modelo_referenciado(n));
     out.extend(gtin(n));
+    out.extend(presenca(n));
     out.extend(icms_item(n));
     out.extend(cred_pres(n));
     out.extend(super::nfce::como_lista(&cred_pres_pela_emissao(n)));
+    match aliquota_pela_emissao(n) {
+        Ok(rs) => out.extend(super::nfce::como_lista(&rs)),
+        Err(e) => out.push(format!("entrada: {e}")),
+    }
     out.extend(super::nfce::como_lista(&super::cfop_devolucao::regras(n)));
     let varejo = super::nfce::regras(n);
     if !varejo.is_empty() {
@@ -78,8 +162,10 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     }
     let troco = dec(&n.troco, "vTroco").map(c).unwrap_or(0);
     let tpag = |pg: &Pagamento| format!("{:0>2}", pg.t_pag.trim());
-    // Exato no centavo: o MOC nao da folga.
-    if n.fin_nfe == 1 || n.fin_nfe == 2 {
+    // Exato no centavo: o MOC nao da folga. YA03-10 (865): fora do ajuste e da devolucao (excecao 1). YA03-20 (866) e
+    // YA09-10 (869): a NT 2025.002 v1.61 nao isenta finalidade nenhuma.
+    let sem_pagamento = n.fin_nfe == 3 || n.fin_nfe == 4;
+    if !sem_pagamento {
         // 865 so' na NFC-e ("implementacao futura para modelo 55"); excecao 2: tPag 90 ou 91.
         let sem_ou_posterior = n
             .pagamentos
@@ -88,17 +174,26 @@ pub fn conferir(n: &Nota) -> Vec<String> {
         if n.modelo == 65 && tot < vnf && !sem_ou_posterior {
             out.push("865-Rejeicao: Total dos pagamentos menor que o total da nota".into());
         }
-        if troco == 0 && tot > vnf {
-            out.push("866-Rejeicao: Ausencia de troco quando o valor dos pagamentos informados for maior que o total da nota".into());
-        }
-        if troco > 0 && vnf != tot - troco {
-            out.push("869-Rejeicao: Valor do troco incorreto".into());
-        }
-    } else if n.fin_nfe == 4 && n.pagamentos.iter().any(|pg| tpag(pg) != "90") {
+    }
+    if troco == 0 && tot > vnf {
+        out.push("866-Rejeicao: Ausencia de troco quando o valor dos pagamentos informados for maior que o total da nota".into());
+    }
+    if troco > 0 && vnf != tot - troco {
+        out.push("869-Rejeicao: Valor do troco incorreto".into());
+    }
+    // YA02-04 (MOC 7.00, Anexo I): o ajuste e a devolucao so' com tPag 90
+    if sem_pagamento && n.pagamentos.iter().any(|pg| tpag(pg) != "90") {
         out.push(
             "871-Rejeicao: O campo Meio de Pagamento deve ser preenchido com a opcao Sem Pagamento"
                 .into(),
         );
+    }
+    // YA03-30 (MOC 7.00, Anexo I): sem pagamento (tPag 90) leva vPag zero
+    if n.pagamentos
+        .iter()
+        .any(|pg| tpag(pg) == "90" && Dec::parse(&pg.valor, "vPag").is_ok_and(|v| c(v) != 0))
+    {
+        out.push("904-Rejeicao: Informado indevidamente campo valor de pagamento".into());
     }
     out
 }
@@ -724,4 +819,81 @@ pub(crate) fn vc02_02(n: &Nota, chave: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Os codigos de [`aliquota_pela_emissao`].
+pub(crate) const CSTAT_ALIQUOTA: [&str; 5] = ["1026", "1036", "1037", "1313", "1314"];
+
+/// As aliquotas do `gIBSCBS` de cada item contra as da lei na data do `dhEmi`: UB18-10 (1026), UB37-10 (1036), UB56-10 e
+/// UB56-20 (1037) e, na compra governamental, UB18-20 (1313) e UB37-20 (1314), NT 2025.002 v1.61. O calculo do item ja'
+/// confere pela `data` dele, que pode ser outra: o pedido guardado antes de 01/03/2027 e emitido depois sairia com a
+/// aliquota do periodo de testes. O `montar` recusa a primeira; o `conferir` lista todas. Decide o que a NOTA diz
+/// (finalidade, regime do emitente, ente comprador, ambiente).
+///
+/// # Errors
+///
+/// [`ErroMontagem`] quando as aliquotas `publicadas` do item nao servem para a data da emissao.
+pub(crate) fn aliquota_pela_emissao(n: &Nota) -> Res<Vec<super::nfce::Rej>> {
+    use crate::reforma::{calculo, calendario};
+    let mut out = Vec::new();
+    let Some(dia) = dia_uf(n).filter(|_| matches!(n.modelo, 55 | 65)) else {
+        return Ok(out);
+    };
+    // tipo de credito ou debito invalido: o `montar` recusa com o campo, e o `conferir` lista a recusa
+    let Ok((deb, cred)) = tipos(n) else {
+        return Ok(out);
+    };
+    let (data, fin) = (dia.to_string(), n.fin_nfe.to_string());
+    for (i, it) in n.itens.iter().enumerate() {
+        let i = i + 1;
+        let Some(ib) = it.ibscbs.as_ref().filter(|b| b.grupo == Some("gIBSCBS")) else {
+            continue;
+        };
+        // excecao 1: tributacao regular leva aliquota zero
+        if ib.tags().iter().any(|(c, _)| c.contains("/gTribRegular/")) {
+            continue;
+        }
+        let ctx = calculo::ContextoDaLei {
+            fin_nfe: Some(&fin),
+            tp_nf_credito: cred.as_deref(),
+            tp_nf_debito: deb.as_deref(),
+            cbs_zero_ok: ib.cbs_zero_ok,
+            compra_gov: n.compra_gov.is_some(),
+            tp_ente_gov: n.compra_gov.as_ref().map(|c| c.tp_ente),
+            crt2_sem_regime: n.emit.crt == 2 && n.emit.tp_regime_ibscbs.is_none(),
+            homologacao: n.tp_amb != 1,
+        };
+        let aliquotas = (ib.ibs_uf.p, ib.ibs_mun.p, ib.cbs.p);
+        let fora = calendario::com_inicio_fixo_em(n.inicio_cobranca, || {
+            calculo::fora_da_lei(aliquotas, &data, ib.publicadas.as_ref(), &ctx)
+        })
+        .map_err(|e| erro(format!("item {i}: {e}"), "IBSCBS"))?;
+        for e in fora {
+            let codigo = e.regra.rsplit('/').next().unwrap_or("");
+            let (cstat, campo, texto) = match codigo {
+                "1026" => ("1026", "pIBSUF", "Aliquota do IBS da UF invalida"),
+                "1036" => ("1036", "pIBSMun", "Aliquota do IBS do Municipio invalida"),
+                "1313" => (
+                    "1313",
+                    "pIBSUF",
+                    "Aliquota do IBS da UF invalida na compra governamental",
+                ),
+                "1314" => (
+                    "1314",
+                    "pIBSMun",
+                    "Aliquota do IBS do Municipio invalida na compra governamental",
+                ),
+                _ => ("1037", "pCBS", "Aliquota da CBS invalida"),
+            };
+            // o tributo, o valor do item e o da lei; a fonte legal da aliquota fica na mensagem do calculo do item
+            let motivo = e.mensagem.split(" (LC 214").next().unwrap_or("");
+            let motivo = motivo.split(" -- NT 2025.002").next().unwrap_or("");
+            out.push(super::nfce::Rej {
+                cstat,
+                campo,
+                msg: format!("{texto} [nItem: {i}]: na data da emissao, {motivo}"),
+            });
+        }
+    }
+    Ok(out)
 }

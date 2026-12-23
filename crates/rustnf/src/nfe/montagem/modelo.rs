@@ -390,6 +390,8 @@ pub struct Item {
     pub cbenef: Option<String>,
     /// `EXTIPI`.
     pub extipi: Option<String>,
+    /// Grupo `IS` (Imposto Seletivo, NT 2026.013), pronto do [`crate::reforma::seletivo::is_do_item`].
+    pub seletivo: Option<crate::reforma::seletivo::ItemIS>,
     /// `vFrete`.
     pub frete: Option<String>,
     /// `vSeg`.

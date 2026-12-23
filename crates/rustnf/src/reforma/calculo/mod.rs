@@ -46,15 +46,15 @@ pub enum No {
     Grupo(String, Vec<No>),
 }
 
-fn f(t: &str, v: String) -> No {
+pub(crate) fn f(t: &str, v: String) -> No {
     No::Folha(t.into(), v)
 }
 
-fn g(t: &str, v: Vec<No>) -> No {
+pub(crate) fn g(t: &str, v: Vec<No>) -> No {
     No::Grupo(t.into(), v)
 }
 
-fn achatar(nos: &[No], prefixo: &str, out: &mut Vec<(String, String)>) {
+pub(crate) fn achatar(nos: &[No], prefixo: &str, out: &mut Vec<(String, String)>) {
     for n in nos {
         match n {
             No::Folha(t, v) => out.push((format!("{prefixo}{t}"), v.clone())),
@@ -63,7 +63,7 @@ fn achatar(nos: &[No], prefixo: &str, out: &mut Vec<(String, String)>) {
     }
 }
 
-fn xml(nos: &[No], out: &mut String) {
+pub(crate) fn xml(nos: &[No], out: &mut String) {
     for n in nos {
         match n {
             // os valores ja' sairam conferidos; o escape fica de guarda para texto que escape da conferencia
@@ -159,6 +159,10 @@ pub struct ItemIbsCbs {
     pub ind_transicao_408: bool,
     /// gTribCompraGov: [(p x10000, v centavos)] de IBS UF, IBS municipal e CBS; None = sem o grupo.
     pub trib_compra_gov: Option<TribCompraGov>,
+    /// O item aceita o pCBS zero (UB56-10/UB56-20 exc. 3 e 5): a montagem confere a aliquota pela data da emissao.
+    pub cbs_zero_ok: bool,
+    /// As aliquotas `publicadas` com que o item foi calculado: a montagem confere a da data da emissao com elas.
+    pub publicadas: Option<aliquotas::Publicadas>,
     pub arvore: Vec<No>,
     pub avisos: Vec<String>,
 }
@@ -401,25 +405,100 @@ fn cbs_mono_as_duas(e: &EntradaItem, ano: i32) -> bool {
     cab || item
 }
 
+/// O que decide as excecoes das UB18, UB37 e UB56 em [`fora_da_lei`]: o do item, ou o da nota na montagem da NF-e.
+pub(crate) struct ContextoDaLei<'a> {
+    pub fin_nfe: Option<&'a str>,
+    pub tp_nf_credito: Option<&'a str>,
+    pub tp_nf_debito: Option<&'a str>,
+    /// pCBS zero aceito: area incentivada (exc. 3), Simples (gTribSN) e art. 408 (exc. 5, indTransicao408).
+    pub cbs_zero_ok: bool,
+    pub compra_gov: bool,
+    pub tp_ente_gov: Option<i64>,
+    /// CRT 2 sem tpRegimeIBSCBS (exc. 4 da UB56-10 e da UB56-20, v1.60).
+    pub crt2_sem_regime: bool,
+    pub homologacao: bool,
+}
+
+/// A aliquota do item contra a da lei na `data` dele: a primeira recusa de [`fora_da_lei`] e, no CRT 2 sem
+/// tpRegimeIBSCBS, o gCBS zerado da secao 2.3 da NT 2026.005 (a CBS do Simples vai no gCBSSN).
 fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) -> Resultado<()> {
-    if ano < 2026 {
-        return Ok(());
+    let ctx = ContextoDaLei {
+        fin_nfe: e.fin_nfe.as_deref(),
+        tp_nf_credito: e.tp_nf_credito.as_deref(),
+        tp_nf_debito: e.tp_nf_debito.as_deref(),
+        cbs_zero_ok: cbs_zero_ok(e),
+        compra_gov: e.compra_gov.is_some(),
+        tp_ente_gov: ente,
+        crt2_sem_regime: e.crt2_sem_regime,
+        homologacao: e.homologacao,
+    };
+    let fora = fora_da_lei(
+        (a.ibs_uf, a.ibs_mun, a.cbs),
+        &e.data,
+        e.publicadas.as_ref(),
+        &ctx,
+    )?;
+    if let Some(primeira) = fora.into_iter().next() {
+        return Err(primeira);
     }
+    // compra governamental sem o ente: nada a conferir (o aviso do item; a montagem da NF-e exige o ente)
+    let sem_ente = e.compra_gov.is_some() && ano >= 2027 && ente.is_none();
+    if ano >= 2026 && !sem_ente && regras_v1_60(e)? && e.crt2_sem_regime && a.cbs != 0 {
+        let regra = if ano == 2026 { "UB56-10" } else { "UB56-20" };
+        return Err(ErroReforma::novo(
+            format!("pCBS {}% com o emitente no CRT 2 sem tpRegimeIBSCBS: o gCBS vai com a aliquota zerada e a CBS do \
+                     Simples no gCBSSN -- NT 2026.005 secao 2.3 (a {regra} nao se aplica: exc. 4 da NT 2025.002 v1.60)",
+                    fmt4(a.cbs)),
+            "gCBS/pCBS",
+        ));
+    }
+    Ok(())
+}
+
+/// O item aceita o pCBS zero: area incentivada (UB56 exc. 3), Simples (gTribSN) e art. 408 (exc. 5).
+fn cbs_zero_ok(e: &EntradaItem) -> bool {
+    e.cbs_zero_alc_zfm || e.trib_sn.is_some() || e.ind_transicao_408
+}
+
+/// As aliquotas (IBS da UF, IBS do municipio, CBS; x10000) que nao sao as da lei na `data`: UB18-10/1026, UB37-10/1036,
+/// UB56-10 e UB56-20/1037 e, na compra governamental, UB18-20/1313 e UB37-20/1314 (NT 2025.002 v1.61). Quem chama: o
+/// item, pela `data` dele, e a montagem da nota, pela data da emissao, que e' a que a SEFAZ olha.
+pub(crate) fn fora_da_lei(
+    a: (i64, i64, i64),
+    data: &str,
+    publicadas: Option<&aliquotas::Publicadas>,
+    x: &ContextoDaLei,
+) -> Resultado<Vec<ErroReforma>> {
+    let mut out = Vec::new();
+    let ano = calendario::ano_da_reforma(data)?;
+    if ano < 2026 {
+        return Ok(out);
+    }
+    let dia = super::data_iso(data)?;
+    // "2027": ou "2027-01 (periodo de testes: regras de 2026)", o mes em que o ano civil e o de regime diferem
+    let quando = if dia.starts_with(&ano.to_string()) {
+        ano.to_string()
+    } else {
+        format!(
+            "{} (periodo de testes: regras de {ano})",
+            dia.get(..7).unwrap_or(&dia)
+        )
+    };
+    let desde =
+        |inicio: (&str, &str)| dia.as_str() >= if x.homologacao { inicio.1 } else { inicio.0 };
     // v1.60: a UB18-10/UB37-10 nao valem na compra de ente 1 a 4 de 2027 em diante; no lugar, a UB18-20/UB37-20
     // (2027-2028, 3a onda) e a UB56-20 exc. 6 (Uniao). Consorcio (5) e CGIBS (6) seguem a regra geral; sem o ente nao
     // ha regra a aplicar (o aviso do item; a montagem da NF-e exige o ente).
-    let compra = e.compra_gov.is_some() && ano >= 2027;
-    if compra && ente.is_none() {
-        return Ok(());
+    let compra = x.compra_gov && ano >= 2027;
+    if compra && x.tp_ente_gov.is_none() {
+        return Ok(out);
     }
-    let gov = compra && ente.is_some_and(|x| (1..=4).contains(&x));
-    let fin = e
-        .fin_nfe
-        .as_deref()
-        .and_then(|x| x.trim().parse::<i64>().ok());
-    let cred = dois(e.tp_nf_credito.as_deref());
-    let deb = dois(e.tp_nf_debito.as_deref());
-    let v160 = regras_v1_60(e)?;
+    let ente = x.tp_ente_gov.unwrap_or(0);
+    let gov = compra && (1..=4).contains(&ente);
+    let fin = x.fin_nfe.and_then(|f| f.trim().parse::<i64>().ok());
+    let cred = dois(x.tp_nf_credito);
+    let deb = dois(x.tp_nf_debito);
+    let v160 = desde(V1_60_INICIO);
     // excecao 2 da UB18-10, UB37-10 e UB56-20. O debito 09 so' existe no schema PL_010i, que a montagem confere pela
     // data; a complementar, o credito 01 e o debito 04 entraram na lista pela v1.60
     let exc2 = fin == Some(4)
@@ -429,31 +508,31 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
             .is_some_and(|c| TP_NF_CREDITO_SEM_ALIQ_DA_LEI.contains(&c))
         || (v160
             && (fin == Some(2) || cred.as_deref() == Some("01") || deb.as_deref() == Some("04")));
-    let lei = aliquotas::aliquotas(&e.data, e.publicadas.as_ref(), false)?;
+    let lei = aliquotas::aliquotas(data, publicadas, false)?;
     // homologacao em 2026 aceita tambem a aliquota de 2027, para testes (UB18-10 e UB37-10 exc. 3, UB56-10 exc. 6)
-    let lei_2027 = if ano == 2026 && e.homologacao && v160 {
+    let lei_2027 = if ano == 2026 && x.homologacao && v160 {
         Some(aliquotas::aliquotas(
             &calendario::inicio_cobranca().to_string(),
-            e.publicadas.as_ref(),
+            publicadas,
             false,
         )?)
     } else {
         None
     };
     let alvo = if gov {
-        art473(lei.ibs_uf, lei.ibs_mun, lei.cbs, ente.unwrap_or(0), ano)
+        art473(lei.ibs_uf, lei.ibs_mun, lei.cbs, ente, ano)
     } else {
         (lei.ibs_uf, lei.ibs_mun, lei.cbs)
     };
-    if gov && ano <= 2028 && !exc2 && a_partir_de(e, V1_60_ONDA3_INICIO)? {
+    if gov && ano <= 2028 && !exc2 && desde(V1_60_ONDA3_INICIO) {
         for (inf, fix, tag, regra, rej) in [
-            (a.ibs_uf, alvo.0, "pIBSUF", "UB18-20", "1313"),
-            (a.ibs_mun, alvo.1, "pIBSMun", "UB37-20", "1314"),
+            (a.0, alvo.0, "pIBSUF", "UB18-20", "1313"),
+            (a.1, alvo.1, "pIBSMun", "UB37-20", "1314"),
         ] {
             if inf != fix {
-                return Err(ErroReforma::novo(
-                    format!("{tag} {}% na compra governamental (tpEnteGov {}) em {ano}: o art. 473 leva a {}% -- NT 2025.002 {regra}, rejeicao {rej}",
-                            fmt4(inf), ente.unwrap_or(0), fmt4(fix)),
+                out.push(ErroReforma::novo(
+                    format!("{tag} {}% na compra governamental (tpEnteGov {ente}) em {quando}: o art. 473 leva a {}% -- NT 2025.002 {regra}, rejeicao {rej}",
+                            fmt4(inf), fmt4(fix)),
                     format!("{regra}/{rej}"),
                 ));
             }
@@ -462,7 +541,7 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
     if !gov && ano <= 2028 && !exc2 {
         for (inf, fix, de_2027, tag, regra, rej) in [
             (
-                a.ibs_uf,
+                a.0,
                 lei.ibs_uf,
                 lei_2027.as_ref().map(|l| l.ibs_uf),
                 "pIBSUF",
@@ -470,7 +549,7 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
                 "1026",
             ),
             (
-                a.ibs_mun,
+                a.1,
                 lei.ibs_mun,
                 lei_2027.as_ref().map(|l| l.ibs_mun),
                 "pIBSMun",
@@ -479,48 +558,37 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
             ),
         ] {
             if inf != fix && de_2027 != Some(inf) {
-                return Err(ErroReforma::novo(
-                    format!("{tag} {}% em {ano}: a lei fixa {}% (LC 214/2025 arts. 343/344) -- NT 2025.002 {regra}, rejeicao {rej}", fmt4(inf), fmt4(fix)),
+                out.push(ErroReforma::novo(
+                    format!("{tag} {}% em {quando}: a lei fixa {}% (LC 214/2025 arts. 343/344) -- NT 2025.002 {regra}, rejeicao {rej}", fmt4(inf), fmt4(fix)),
                     format!("{regra}/{rej}"),
                 ));
             }
         }
+    }
+    // CRT 2 sem tpRegimeIBSCBS: a UB56-10 e a UB56-20 nao se aplicam (exc. 4, v1.60)
+    if v160 && x.crt2_sem_regime {
+        return Ok(out);
     }
     let (regra, dispensa) = if ano == 2026 {
         ("UB56-10", cred.as_deref() == Some("04"))
     } else {
         ("UB56-20", exc2 || !lei.confirmado)
     };
-    // CRT 2 sem tpRegimeIBSCBS: a UB56-10 e a UB56-20 nao se aplicam (exc. 4, v1.60); no lugar, o gCBS zerado da
-    // tabela da secao 2.3 da NT 2026.005 (a CBS do Simples vai no gCBSSN)
-    if v160 && e.crt2_sem_regime {
-        if a.cbs != 0 {
-            return Err(ErroReforma::novo(
-                format!("pCBS {}% com o emitente no CRT 2 sem tpRegimeIBSCBS: o gCBS vai com a aliquota zerada e a CBS do \
-                         Simples no gCBSSN -- NT 2026.005 secao 2.3 (a {regra} nao se aplica: exc. 4 da NT 2025.002 v1.60)",
-                        fmt4(a.cbs)),
-                "gCBS/pCBS",
-            ));
-        }
-        return Ok(());
-    }
-    // pCBS zero: area incentivada (exc. 3), Simples (gTribSN) e art. 408 (exc. 5, indTransicao408)
-    let zero_ok = e.cbs_zero_alc_zfm || e.trib_sn.is_some() || e.ind_transicao_408;
     let cbs_2027 = lei_2027
         .as_ref()
-        .is_some_and(|l| l.confirmado && l.cbs == a.cbs);
-    if !dispensa && a.cbs != alvo.2 && !(zero_ok && a.cbs == 0) && !cbs_2027 {
+        .is_some_and(|l| l.confirmado && l.cbs == a.2);
+    if !dispensa && a.2 != alvo.2 && !(x.cbs_zero_ok && a.2 == 0) && !cbs_2027 {
         let exc6 = if alvo.2 == lei.cbs {
             ""
         } else {
             " exc. 6 (Uniao: UF + Mun + CBS, art. 473)"
         };
-        return Err(ErroReforma::novo(
-            format!("pCBS {}% em {ano}: a aliquota vigente e' {}% ({}) -- NT 2025.002 {regra}{exc6}, rejeicao 1037", fmt4(a.cbs), fmt4(alvo.2), lei.fonte),
+        out.push(ErroReforma::novo(
+            format!("pCBS {}% em {quando}: a aliquota vigente e' {}% ({}) -- NT 2025.002 {regra}{exc6}, rejeicao 1037", fmt4(a.2), fmt4(alvo.2), lei.fonte),
             format!("{regra}/1037"),
         ));
     }
-    Ok(())
+    Ok(out)
 }
 
 /// `gRedBC` (XSD PL_010i, `TCIBS`: logo depois do vBC) -> (nos, vRedBCIBS, vRedBCCBS).
@@ -745,6 +813,8 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
         tem_red_bc: false,
         ind_transicao_408: false,
         trib_compra_gov: None,
+        cbs_zero_ok: cbs_zero_ok(e),
+        publicadas: e.publicadas.clone(),
         arvore: vec![],
         avisos: vec![],
     };

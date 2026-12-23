@@ -195,10 +195,12 @@ pub fn totalizar(itens: &[&ItemIbsCbs]) -> Option<TotalIbsCbs> {
 /// vNFTot (centavos) = vNF + vIBS + vCBS + vIS + vTotMono -- so' de 2027 em diante (NT 2025.002 VB01-10, excecao 1).
 pub fn vnftot(vnf: &str, total: Option<&TotalIbsCbs>, data: &str, v_is: &str) -> Resultado<i64> {
     let base = c2(vnf, "vNF")?;
-    match total {
-        Some(t) if tributos_somam_no_total(calendario::ano_da_reforma(data)?) => {
-            Ok(base + t.v_ibs + t.v_cbs + c2(v_is, "vIS")? + t.mono.vtot_ibs + t.mono.vtot_cbs)
-        }
-        _ => Ok(base),
+    if !tributos_somam_no_total(calendario::ano_da_reforma(data)?) {
+        return Ok(base);
     }
+    // a nota so' com o Imposto Seletivo (sem IBSCBSTot) tambem soma
+    let base = base + c2(v_is, "vIS")?;
+    Ok(total.map_or(base, |t| {
+        base + t.v_ibs + t.v_cbs + t.mono.vtot_ibs + t.mono.vtot_cbs
+    }))
 }

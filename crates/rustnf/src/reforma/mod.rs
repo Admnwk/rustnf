@@ -18,6 +18,8 @@
 //! * [`aliquotas`] -- calendario 2026-2033 e a aliquota do ANO do fato gerador (LC 214/2025, arts. 343-349);
 //! * [`calendario`] -- o inicio da cobranca (fim do periodo de testes de 2026) e o ano de regime de cada data;
 //! * [`previa`] -- a base de calculo e o IBS/CBS de um servico, como a Sefin Nacional vai calcular;
+//! * `seletivo` (feature `nfe`) -- o Imposto Seletivo do item da NF-e e da NFC-e: cClassTribIS e NCMIS (IT 2026.004),
+//!   embutidos de `dados/seletivo.json`, a conferencia e a conta da NT 2026.013;
 //! * `calculo` (feature `nfe`) -- o IBS/CBS de uma mercadoria por item e o total da NF-e (`IBSCBSTot`, `vNFTot`).
 //!
 //! A DPS nao leva valor de IBS/CBS calculado (quem calcula e' a Sefin Nacional): este modulo serve para conferir
@@ -35,6 +37,8 @@ pub mod credpres;
 mod decimal;
 pub mod indop;
 pub mod previa;
+#[cfg(feature = "nfe")]
+pub mod seletivo;
 pub mod tabela;
 
 use std::fmt;

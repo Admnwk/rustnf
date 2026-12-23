@@ -104,6 +104,18 @@
    "homologacao": "2027-02-01"
   },
   {
+   "chave": "nt2026_013.campos",
+   "nt": "NT 2026.013 v1.00",
+   "producao": "2027-02-02",
+   "homologacao": "2027-01-25"
+  },
+  {
+   "chave": "nt2026_013.regras",
+   "nt": "NT 2026.013 v1.00",
+   "producao": "2027-03-15",
+   "homologacao": "2027-01-25"
+  },
+  {
    "chave": "nt2026_011.lote2",
    "nt": "NT 2026.011 v1.00",
    "producao": "2027-04-05",

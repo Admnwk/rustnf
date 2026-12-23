@@ -296,7 +296,7 @@ pub(crate) fn det(
     i: usize,
     it: &Item,
     ac: &mut Ac,
-    tem_ibscbs: bool,
+    tem_rtc: bool,
     ano: i32,
     regime: Regime,
 ) -> Res<()> {
@@ -560,6 +560,10 @@ pub(crate) fn det(
     }
     // XSD: depois do COFINSST, antes do IS
     icms_uf_dest(x, n, it, ac, &k)?;
+    if let Some(s) = &it.seletivo {
+        // XSD: o IS entre o ICMSUFDest e o IBSCBS
+        x.0.push_str(&s.xml());
+    }
     if let Some(ib) = &it.ibscbs {
         x.0.push_str(&ib.xml());
     }
@@ -571,7 +575,7 @@ pub(crate) fn det(
 
     let v_ipi = ac.get("vIPI").menos(v_ipi_antes);
     // vItem (VB01-10, NT 2025.002): vProd - vDesc - vICMSDeson (indDeduzDeson 1) + vFrete + vSeg + vOutro + vIPI +
-    // vICMSST + vICMSMonoReten + vFCPST; no faturamento direto de veiculo novo sem o ICMS-ST (VB01-20); de 2027 em diante soma o IBS e a CBS.
+    // vICMSST + vICMSMonoReten + vFCPST; no faturamento direto de veiculo novo sem o ICMS-ST (VB01-20); de 2027 em diante soma o IBS, a CBS e o IS.
     let mut v_st = ac
         .get("vST")
         .mais(ac.get("vFCPST"))
@@ -596,7 +600,14 @@ pub(crate) fn det(
             ));
         }
     }
-    if tem_ibscbs {
+    if let Some(s) = it
+        .seletivo
+        .as_ref()
+        .filter(|_| tributos_somam_no_total(ano))
+    {
+        v_item = v_item.mais(Dec::centavos(s.v_is));
+    }
+    if tem_rtc {
         x.t("vItem", &num(v_item, 2, "vItem")?);
     }
     let refs = refs_do_item(it, &k)?;

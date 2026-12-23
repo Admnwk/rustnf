@@ -11,6 +11,7 @@ use super::formato::*;
 use super::icms_mono::TOT_MONO;
 use super::modelo::*;
 use super::*;
+use crate::reforma::seletivo::{total_is, ItemIS};
 
 /// Acumulador dos totais: cada item soma os seus valores, o `total` escreve a soma.
 #[derive(Default)]
@@ -46,7 +47,7 @@ fn direto(n: &Nota) -> bool {
         .any(|it| it.veiculo.as_ref().is_some_and(|v| v.tp_op.trim() == "2"))
 }
 
-/// Grupo `total`: `ICMSTot`, `IBSCBSTot` e `vNFTot`. O `vNF` segue a W16-10: + vST + vFCPST + vICMSMonoReten (fora o faturamento
+/// Grupo `total`: `ICMSTot`, `ISTot`, `IBSCBSTot` e `vNFTot`. O `vNF` segue a W16-10: + vST + vFCPST + vICMSMonoReten (fora o faturamento
 /// direto de veiculo), - vICMSDeson dos itens com `indDeduzDeson` 1 (excecao 4).
 pub(crate) fn total(x: &mut X, n: &Nota, ac: &Ac, uf: &str) -> Res<BTreeMap<String, String>> {
     let st_no_vnf = if direto(n) {
@@ -155,14 +156,25 @@ pub(crate) fn total(x: &mut X, n: &Nota, ac: &Ac, uf: &str) -> Res<BTreeMap<Stri
         out.insert("vProdLiqTot".into(), liq.fixo(2));
     }
     let itens: Vec<&ItemIbsCbs> = n.itens.iter().filter_map(|i| i.ibscbs.as_ref()).collect();
-    if let Some(tt) = if itens.is_empty() {
+    let itens_is: Vec<&ItemIS> = n.itens.iter().filter_map(|i| i.seletivo.as_ref()).collect();
+    // XSD: ISTot antes do IBSCBSTot; vai sempre que algum item leva o grupo IS (W31-10 e W31-20)
+    let tis = total_is(&itens_is);
+    if let Some(t) = &tis {
+        x.0.push_str(&t.xml());
+        out.insert("vIS".into(), Dec::centavos(t.v_is).fixo(2));
+    }
+    let tt = if itens.is_empty() {
         None
     } else {
         totalizar(&itens)
-    } {
-        x.0.push_str(&tt.xml());
+    };
+    if let Some(t) = &tt {
+        x.0.push_str(&t.xml());
+    }
+    if tt.is_some() || tis.is_some() {
         let data = na_uf(&n.emissao, uf).format("%Y-%m-%d").to_string();
-        let v = vnftot(&vnf.fixo(2), Some(&tt), &data, "0")
+        let v_is = Dec::centavos(tis.map_or(0, |t| t.v_is)).fixo(2);
+        let v = vnftot(&vnf.fixo(2), tt.as_ref(), &data, &v_is)
             .map_err(|e| erro(e.to_string(), "vNFTot"))?;
         let v = Dec::centavos(v);
         x.t("vNFTot", &num(v, 2, "vNFTot")?);

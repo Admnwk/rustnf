@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Canal de avisos da montagem: o que a nota tem de estranho sem ser recusado. Aviso nunca impede a montagem (a recusa
-//! continua sendo [`super::ErroMontagem`]) e nao muda o XML. Seis avisos:
+//! continua sendo [`super::ErroMontagem`]) e nao muda o XML. Os avisos:
 //!
 //! * **PIS/COFINS por regime** (`regime_pis_cofins` do pedido, que nao vai ao XML): o CST ou a aliquota do item nao
 //!   combina com o regime informado. Fontes: Lei 10.637/2002, art. 2o (1,65%), art. 3o (credito) e art. 8o (quem fica
@@ -23,6 +23,10 @@
 //!   vezes por ano): um NCM criado depois dela seria aceito pela SEFAZ, e por isso a montagem avisa e nao recusa.
 //! * **Credito presumido sem a declaracao de pagamento ao fornecedor** (`xDecPag`, UB122a-20 da NT 2025.002 v1.60, rejeicao
 //!   1325): o cCredPres a exige e a regra so' entra na 3a onda; entre o PL_010i e ela a nota passa, e o aviso sai.
+//! * **Produto sujeito ao Imposto Seletivo sem o grupo `IS`** (UB01-30 da NT 2026.013, rejeicao 1013, "Implementacao
+//!   Futura"): o NCM esta na tabela NCMIS e o item vai sem o grupo, com a cobranca ja' iniciada. Quem revende o bem ja'
+//!   tributado tambem informa o grupo, com o cClassTribIS 410003.
+//! * **Imposto Seletivo antes da cobranca**: o `vIS` maior que zero numa nota anterior ao inicio da cobranca.
 
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
@@ -78,6 +82,10 @@ pub enum TipoAviso {
     NcmForaDaTabela,
     /// Credito presumido sem o `xDecPag` que o cCredPres exige, antes da 3a onda da NT 2025.002 v1.60 (1325).
     CreditoSemDeclaracao,
+    /// O NCM do item e' sujeito ao Imposto Seletivo e o item vai sem o grupo `IS` (UB01-30, 1013, sem data para valer).
+    SemImpostoSeletivo,
+    /// O item leva `vIS` numa nota anterior ao inicio da cobranca do Imposto Seletivo.
+    SeletivoAntesDaCobranca,
 }
 
 impl TipoAviso {
@@ -91,6 +99,8 @@ impl TipoAviso {
             Self::CfopCombustivelSemGrupo => "cfop_combustivel_sem_grupo",
             Self::NcmForaDaTabela => "ncm_fora_da_tabela",
             Self::CreditoSemDeclaracao => "credito_sem_declaracao",
+            Self::SemImpostoSeletivo => "sem_imposto_seletivo",
+            Self::SeletivoAntesDaCobranca => "seletivo_antes_da_cobranca",
         }
     }
 }
@@ -123,7 +133,44 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     cfop(n, &mut v);
     ncm(n, &mut v);
     credito_sem_declaracao(n, &mut v);
+    imposto_seletivo(n, &mut v);
     v
+}
+
+/// O Imposto Seletivo se cobra desde o inicio da cobranca do IBS e da CBS da nota: antes dele o grupo so' nao pode levar
+/// imposto a pagar; dele em diante, o produto sujeito leva o grupo.
+fn imposto_seletivo(n: &Nota, v: &mut Vec<Aviso>) {
+    let Ok(uf) = uf_nota(n) else { return };
+    let dia = na_uf(&n.emissao, &uf).date_naive();
+    if dia >= n.inicio_cobranca {
+        for k in super::seletivo::itens_sem_o_grupo(n) {
+            let ncm = n.itens[k - 1].ncm.trim();
+            v.push(aviso(
+                TipoAviso::SemImpostoSeletivo,
+                Some(k),
+                format!(
+                    "item {k}: o NCM {ncm} e' sujeito ao Imposto Seletivo e o item vai sem o grupo IS (rejeicao 1013, ainda \
+                     sem data para valer); quem revende o produto ja' tributado informa o CSTIS 410 com o cClassTribIS \
+                     410003, e o produtor rural e' dispensado"
+                ),
+            ));
+        }
+        return;
+    }
+    for (i, it) in n.itens.iter().enumerate() {
+        let k = i + 1;
+        if it.seletivo.as_ref().is_some_and(|s| s.v_is > 0) {
+            v.push(aviso(
+                TipoAviso::SeletivoAntesDaCobranca,
+                Some(k),
+                format!(
+                    "item {k}: o item leva Imposto Seletivo e a cobranca dele so' comeca em {}: ate la' o vIS nao soma no \
+                     total da nota",
+                    n.inicio_cobranca.format("%d/%m/%Y")
+                ),
+            ));
+        }
+    }
 }
 
 fn credito_sem_declaracao(n: &Nota, v: &mut Vec<Aviso>) {

@@ -79,11 +79,15 @@
 * Grupos da montagem: combustível, medicamento e rastreabilidade do item, cobrança, transporte completo (transportadora,
   retenção do ICMS, veículo, reboques, vagão, balsa, volumes e lacres), exportação e compra, o conserto do DIFAL (UF da
   entrega e combustível nas regras 694 e 695) e o canal de avisos da montagem (PIS/COFINS por regime e Simples sem regime
-  regular). Feita nesta frente. **Fica para a próxima:** imposto de importação (`II`, `DI`, `adi`), imposto seletivo,
+  regular). Feita nesta frente. **Fica para a próxima:** imposto de importação (`II`, `DI`, `adi`),
   `detExport`, armamento, `NVE`, `ISSQN` e `ISSQNtot`, `retTrib`, `obsCont` e `obsFisco`, `procRef`, `cana`,
   `agropecuario`, `impostoDevol` e o QR Code do DANFE simplificado. Sem tabela publicada à parte não há conferência do
   código do produto da ANP (761), do combustível da tabela monofásica (908 e 909 pela tabela), do CFOP de combustível
   (660), do CFOP e do município da retenção do transporte (722 e 288) nem da inscrição estadual da transportadora (544).
+* Imposto Seletivo na montagem (NT 2026.013 v1.00 e IT 2026.004 v1.00): tabelas cClassTribIS e NCMIS, conta do item,
+  grupo `IS`, `ISTot` e as rejeições 1011, 1012, 1014 a 1018. Feita nesta frente. **Fica para quando sair:** conferir o grupo
+  com o esquema XSD oficial do leiaute novo; as regras marcadas "Implementação Futura" (1013, 1019, 1075 e 1103). **Fica
+  de fora:** o Imposto Seletivo na importação (o fator da tabela NCMIS).
 * ICMS monofásico sobre combustíveis (CST 02, 15, 53 e 61, NT 2023.001 v1.60) na montagem: grupos do item, totais do
   `ICMSTot` e as regras 959, 508, 767, 768, 769, 962 e 964. Feita nesta frente. **Fica de fora:** a conferência do `cProdANP`
   com a Tabela de Combustíveis Monofásicos (960, e 959 pela tabela), que é publicada à parte.

@@ -188,6 +188,13 @@ fn aviso(a: &Aviso) -> AvisoNfe {
                 frase(&a.mensagem)
             ),
         ),
+        TipoAviso::SemImpostoSeletivo => (
+            PassoNfe::OQueVendeu,
+            format!(
+                "O produto está na lista do Imposto Seletivo e a nota vai sem essa informação: {} A SEFAZ ainda não recusa a nota por isso.",
+                frase(&a.mensagem)
+            ),
+        ),
         _ => (PassoNfe::OQueVendeu, frase(&a.mensagem)),
     };
     AvisoNfe { item, passo, texto }

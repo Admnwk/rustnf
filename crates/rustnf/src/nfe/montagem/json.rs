@@ -574,6 +574,8 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             cest: s_(it, "cest"),
             cbenef: s_(it, "cbenef"),
             extipi: s_(it, "extipi"),
+            // no fim: a data, o documento e a nota referenciada vem da nota pronta
+            seletivo: None,
             frete: n2(it, "frete")?,
             seguro: n2(it, "seguro")?,
             desconto: n2(it, "desconto")?,
@@ -661,7 +663,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             }
         }
     };
-    Ok(Nota {
+    let mut n = Nota {
         // `nota_de_json` ja' fixou o inicio: e' o que leu as chaves referenciadas acima
         inicio_cobranca: crate::reforma::calendario::inicio_cobranca(),
         modelo: i_(v, "modelo")?.unwrap_or(0),
@@ -738,7 +740,15 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         compra: compra_de(v),
         inf_intermed: inf_intermed_de(v),
         regime_pis_cofins: regime_pis_cofins_de(v)?,
-    })
+    };
+    for i in 0..n.itens.len() {
+        let Some(it) = v.get("itens").and_then(|a| a.get(i)) else {
+            continue;
+        };
+        let pronto = super::seletivo::ler(&n, &n.itens[i], it, &format!("item {}: ", i + 1))?;
+        n.itens[i].seletivo = pronto;
+    }
+    Ok(n)
 }
 
 /// Os argumentos de [`difal::calcular`] em JSON.

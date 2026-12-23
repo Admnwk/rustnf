@@ -204,7 +204,10 @@ fn dias_de_mudanca(
 #[must_use]
 pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
     prever(n, hoje, dias, |dia, uf, tp_amb| {
-        recusas(&emitida_em(n, dia, uf, tp_amb))
+        let (mut v, parou) = recusas(&emitida_em(n, dia, uf, tp_amb));
+        // o item ficou com a aliquota do dia da leitura: a diferenca para a da data prevista e' desta previsao, nao da nota
+        v.retain(|r| !super::regras::CSTAT_ALIQUOTA.contains(&r.cstat.as_str()));
+        (v, parou)
     })
 }
 

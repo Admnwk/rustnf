@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 23] = [
+const TABELA: [Vigencia; 25] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -194,6 +194,22 @@ const TABELA: [Vigencia; 23] = [
         "NB01-30",
         d(2027, 3, 1),
         Some(d(2027, 2, 1)),
+    ),
+    v(
+        "nt2026_013.campos",
+        "NT 2026.013 v1.00",
+        "grupo do Imposto Seletivo no leiaute novo (IS com o gIS e o ISTot), com as tabelas cClassTribIS e NCMIS do IT \
+         2026.004; a cobranca do imposto comeca com a do IBS e da CBS",
+        d(2027, 2, 2),
+        Some(d(2027, 1, 25)),
+    ),
+    v(
+        "nt2026_013.regras",
+        "NT 2026.013 v1.00",
+        "regras do Imposto Seletivo: UB01-25 (1011), UB02-15 (1012), UB02-20 (1016), UB03-20 (1017), W31-10 (1073) e W31-20 \
+         (1117); a montagem as aplica desde que o grupo existe no leiaute",
+        d(2027, 3, 15),
+        Some(d(2027, 1, 25)),
     ),
     v(
         "nt2026_011.lote2",
