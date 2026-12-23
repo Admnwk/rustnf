@@ -574,7 +574,7 @@ async fn epec_com_situacao_desconhecida_tenta_o_vinculo_e_avisa_para_nao_retomar
 /// segunda nota da venda.
 #[tokio::test]
 async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
-    let (c, pendente, _) = com_substituida("nfe-subst-124").await;
+    let (c, pendente, epec) = com_substituida("nfe-subst-124").await;
     for (quando, autoriza) in [(5, true), (3600, false)] {
         let mut r = vec![(CON, consulta("124", "Autorizado o EPEC", ""))];
         if autoriza {
@@ -592,17 +592,21 @@ async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
         );
         let aviso = dela.aviso.as_deref().unwrap();
         assert!(aviso.contains("so' uma das duas"), "{aviso}");
+        assert_eq!(dela.para_json()["substituida_por"], epec.as_str());
+        assert!(erro_da_retomada(&feitos).is_none(), "repetir nao resolve");
     }
     // e a que ja estava marcada como EPEC
     c.notas.marcar_epec(&pendente).unwrap();
-    c.roteiro(vec![]);
+    // segue o mesmo caminho: so' se consulta, e a que a SEFAZ autorizou se cancela
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
     let feitos = retomar(&depois(&c, 7200)).await.unwrap();
-    assert_eq!(feitos.len(), 1);
-    assert!(feitos[0]
-        .aviso
-        .as_deref()
-        .unwrap()
-        .contains("so' uma das duas"));
+    assert_eq!(
+        (feitos.len(), feitos[0].a_fazer(), feitos[0].situacao),
+        (1, "cancelar", Some(Situacao::Autorizada))
+    );
     let dela = c
         .falso
         .corpos()

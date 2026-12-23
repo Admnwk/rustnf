@@ -128,7 +128,13 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let _vez = (notas.modelo() == "65")
         .then(|| notas.vez_da_offline())
         .transpose()?;
-    let todas = notas.a_resolver()?;
+    let mut todas = notas.a_resolver()?;
+    // a que ja foi trocada por outro EPEC so' se consulta: transmitida, seria a segunda nota da venda
+    for r in &mut todas {
+        if r.situacao == Situacao::Epec && !r.substituida_por.is_empty() {
+            *r = notas.voltar_a_pendente(&r.chave)?;
+        }
+    }
     let agora = ctx.segundos();
     // a substituida so' e' consultada (abaixo): fora desta lista a biblioteca nunca a recebe, e so' ela reenvia
     let (substituidas, comuns): (Vec<&Registro>, Vec<&Registro>) = todas
@@ -158,15 +164,11 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     };
     let mut saida = Vec::new();
     // as em EPEC, mais a pendente cujo EPEC a SEFAZ tem e a pasta nao sabia: as duas so' falta transmitir
-    let (trocadas, em_epec): (Vec<&Registro>, Vec<&Registro>) = todas
+    let mut a_transmitir: Vec<Registro> = todas
         .iter()
         .filter(|r| r.situacao == Situacao::Epec)
-        .partition(|r| !r.substituida_por.is_empty());
-    let mut a_transmitir: Vec<Registro> = em_epec.into_iter().cloned().collect();
-    for r in trocadas {
-        // transmitida, seria a segunda nota da venda
-        saida.push(Retomada::so_aviso(r, "nada", dois_epec(notas, r)));
-    }
+        .cloned()
+        .collect();
     for passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
@@ -426,6 +428,8 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .iter()
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| f.a_fazer() != "inutilizar")
+        // nem a trocada de que a SEFAZ tem o EPEC: o aviso dela diz o que fazer, e tentar de novo nao muda nada
+        .filter(|f| f.status != "so_epec" || f.substituida_por().is_empty())
         .count();
     if sem > 0 {
         return Some(Erro::Rede(format!(

@@ -583,6 +583,17 @@ impl NotasNfe {
         self.registro(chave)
     }
 
+    /// A nota em EPEC que ja foi trocada por outro EPEC volta a pendente: a retomada so' a consulta. Devolve a linha.
+    pub(crate) fn voltar_a_pendente(&self, chave: &str) -> Result<Registro, ErroNotas> {
+        self.alterar(chave, |r| {
+            if r.situacao == Situacao::Epec && !r.substituida_por.is_empty() {
+                r.situacao = Situacao::Pendente;
+            }
+            Ok(())
+        })?;
+        self.registro(chave)
+    }
+
     /// Anota o `cStat` da ultima consulta da nota (vazio limpa): e' o que mostra que a SEFAZ nao tem a substituida.
     ///
     /// # Errors
