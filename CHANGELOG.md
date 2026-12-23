@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.50.0 - 2026-12-22
+
+* **A cobrança do IBS e da CBS começa em 01/03/2027.** É o novo padrão, pelo acordo homologado no STF em 21/12/2026 nas
+  ADIs 8.053 e 8.071, com eficácia imediata. Janeiro e fevereiro de 2027 seguem as regras de 2026. Falta o referendo do
+  Plenário, sem data marcada, e a SEFAZ ainda não publicou orientação para a emissão desses dois meses. Para voltar à
+  data da LC 214/2025: `[reforma] inicio_cobranca = "2027-01-01"` na configuração, `RUSTNF_INICIO_COBRANCA` ou, na
+  biblioteca, `definir_inicio_cobranca` (#131).
+* **Previsão da nota.** O início da cobrança entra como dia de mudança, e o pedido é relido em cada data, com as
+  alíquotas dela; antes só a data da emissão mudava. Na linha de comando, o texto diz quando a conferência de um ambiente
+  parou antes do fim (#131).
+* **DANFC-e com o preço que inclui o IBS, a CBS e o IS.** Quando o `vNFTot` soma os tributos dos itens e nenhum preço
+  anunciado foi informado, o cupom (PDF e ESC/POS) tira do próprio XML o unitário, o total do item, os acréscimos e o
+  desconto com os tributos, e a conta impressa fecha no valor a pagar. Se a nota não fecha nessa conta, saem os valores
+  do XML, como antes (#132).
+* **DANFE e DANFC-e: a sobra do arredondamento tem limite.** Até 5 centavos por item e 50 por nota; acima disso saem os
+  valores do XML. Com quantidade grande e unitário de muitas casas, uma diferença de reais podia ir para o frete ou o
+  desconto. A nota em que só parte dos itens soma os tributos também sai com os valores comerciais (#132).
+* **Crédito presumido da CBS com o emitente no CRT 2 sem o regime regular: recusado.** A CBS dele é a do Simples. O
+  crédito do IBS continua aceito (#132).
+* **OpenSSL 4.0.4** na conexão com a Sefin e as SEFAZ, no lugar do 3.6, com teste da renegociação TLS contra um servidor de
+  verdade (#130).
+* Na biblioteca: `Mudanca` ganha `inicio_da_cobranca`; `Danfce`, `valores_comerciais`; nova
+  `montagem::previsao_do_pedido`; `INICIO_COBRANCA_PADRAO` passa a 01/03/2027 (#131, #132).
+
 ## 0.49.0 - 2026-12-22
 
 * **NF-e de entrada do bem móvel usado, com o crédito presumido.** A compra do usado de pessoa física para revenda
