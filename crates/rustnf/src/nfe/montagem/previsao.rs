@@ -17,7 +17,8 @@
 //! ter ficado sem conferir. Numa nota que ja' e' recusada hoje, corrija a nota primeiro.
 //!
 //! O IBS/CBS do item se calcula na leitura do pedido. [`previsao_do_pedido`] rele o pedido em cada data, com as aliquotas
-//! dela; [`previsao`], que so' tem a [`Nota`] ja' lida, confere todas as datas com o IBS/CBS do dia em que ela foi lida.
+//! dela; [`previsao`], que so' tem a [`Nota`] ja' lida, confere todas as datas com o IBS/CBS e o
+//! Imposto Seletivo do dia em que ela foi lida.
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
 
@@ -122,6 +123,23 @@ fn recusas(n: &Nota) -> (Vec<Recusa>, bool) {
     (v, parou)
 }
 
+/// A mesma recusa na vespera e no dia? O texto que cita o dia conferido muda de um para o outro sem que a recusa mude.
+fn mesma(antes: &Recusa, depois: &Recusa, dia: NaiveDate) -> bool {
+    let sem = |texto: &str, d: Option<NaiveDate>| {
+        d.map_or_else(
+            || texto.to_string(),
+            |d| {
+                texto
+                    .replace(&d.to_string(), "o dia")
+                    .replace(&d.format("%d/%m/%Y").to_string(), "o dia")
+            },
+        )
+    };
+    antes == depois
+        || (antes.cstat == depois.cstat
+            && sem(&antes.texto, dia.pred_opt()) == sem(&depois.texto, Some(dia)))
+}
+
 /// A mudanca de um dia, das recusas da vespera e do dia: nova e' a do dia que a vespera nao tinha; resolvida, a da
 /// vespera que o dia nao tem, so' quando a conferencia do dia chegou ao fim.
 fn mudanca(
@@ -136,7 +154,7 @@ fn mudanca(
     } else {
         antes
             .iter()
-            .filter(|r| !depois.contains(r))
+            .filter(|r| !depois.iter().any(|d| mesma(r, d, dia)))
             .cloned()
             .collect()
     };
@@ -147,7 +165,7 @@ fn mudanca(
         inicio_da_cobranca: false,
         novas: depois
             .iter()
-            .filter(|r| !antes.contains(r))
+            .filter(|r| !antes.iter().any(|a| mesma(a, r, dia)))
             .cloned()
             .collect(),
         resolvidas,
@@ -162,6 +180,13 @@ fn emitida_em(n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Nota {
     let mut c = n.clone();
     c.emissao = local + Duration::days((dia - local.date_naive()).num_days());
     c.tp_amb = tp_amb;
+    // o Imposto Seletivo do item acompanha a emissao: a conta fica a do dia em que a nota foi lida, como a do IBS/CBS
+    let antes = local.date_naive().to_string();
+    for s in c.itens.iter_mut().filter_map(|it| it.seletivo.as_mut()) {
+        if s.data == antes {
+            s.data = dia.to_string();
+        }
+    }
     c
 }
 
@@ -204,7 +229,10 @@ fn dias_de_mudanca(
 #[must_use]
 pub fn previsao(n: &Nota, hoje: NaiveDate, dias: u32) -> Vec<Mudanca> {
     prever(n, hoje, dias, |dia, uf, tp_amb| {
-        recusas(&emitida_em(n, dia, uf, tp_amb))
+        let (mut v, parou) = recusas(&emitida_em(n, dia, uf, tp_amb));
+        // o item ficou com a aliquota do dia da leitura: a diferenca para a da data prevista e' desta previsao, nao da nota
+        v.retain(|r| !super::regras::CSTAT_ALIQUOTA.contains(&r.cstat.as_str()));
+        (v, parou)
     })
 }
 

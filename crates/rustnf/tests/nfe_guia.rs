@@ -194,14 +194,23 @@ fn o_pedido_e_relido_com_as_aliquotas_de_cada_data() {
         );
     }
     v["itens"][0]["ibscbs"]["data"] = json!("2027-01");
+    // com a data de outro mes o item se le do mesmo jeito; quem acusa e' a nota, pela data da emissao dela
     let outro_mes = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());
     assert!(
-        !outro_mes.iter().any(|t| t.contains("UB18-10")),
+        !outro_mes.iter().any(|t| t.contains("UB18-10"))
+            && outro_mes
+                .iter()
+                .any(|t| t.contains("na data da emissao, pIBSUF 0.1000% em 2027")),
         "{outro_mes:?}"
     );
     // a nota ja' lida nao tem como saber: fica com o IBS/CBS do dia da leitura
     let lida = no_inicio(&previsao(&nota_de_json(&v).unwrap(), hoje, 15));
-    assert!(!lida.iter().any(|t| t.contains("UB18-10")), "{lida:?}");
+    assert!(
+        !lida
+            .iter()
+            .any(|t| t.contains("UB18-10") || t.contains("na data da emissao")),
+        "{lida:?}"
+    );
     // a data do item que nao e' a da emissao (outro fato gerador) fica como veio
     v["itens"][0]["ibscbs"]["data"] = json!("2027-02-19");
     let outra = no_inicio(&previsao_do_pedido(&v, hoje, 15).unwrap());

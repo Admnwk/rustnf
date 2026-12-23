@@ -130,7 +130,7 @@ pub(crate) fn icms(
         ));
     }
     if grupo == "ICMS51" {
-        conferir_51(c, k)?;
+        conferir_51(c, k, UF_51_ZERADO.contains(&uf))?;
     }
     let ds = conferir_deson(
         c,

@@ -246,6 +246,21 @@ const MONO_TRIB: &[Campo] = &[
     obj("pbio", MONO_SUB),
 ];
 
+/// O `seletivo` do item e' a entrada do calculo do Imposto Seletivo ([`crate::reforma::seletivo::EntradaIS`]), menos o que
+/// vem da nota.
+const SELETIVO: &[Campo] = &[
+    folha("cst"),
+    folha("cclass_trib_is"),
+    folha("base"),
+    folha("p_is"),
+    folha("q_trib"),
+    folha("p_alcool"),
+    folha("litros_alcool"),
+    folha("cst_reg"),
+    folha("cclass_trib_is_reg"),
+    folha("mes_ref"),
+];
+
 /// O `ibscbs` do item e' a entrada do calculo do IBS/CBS de mercadoria ([`crate::reforma::calculo::EntradaItem`]).
 const IBSCBS: &[Campo] = &[
     folha("cst"),
@@ -342,6 +357,7 @@ const ITEM: &[Campo] = &[
     folha("ind_tot"),
     obj("ipi", IPI),
     obj("ibscbs", IBSCBS),
+    obj("seletivo", SELETIVO),
     folha("v_tot_trib"),
     folha("inf_ad_prod"),
     folha("x_ped"),

@@ -32,7 +32,7 @@ A montagem NAO envia a nota a SEFAZ.
 * Campo que o pedido traz e a montagem nao conhece (nome errado, campo que a montagem ainda nao tem) e' ignorado, com
   aviso em `campos_desconhecidos`; `nota_de_json_estrito` recusa. `itens[].ibscbs.publicadas` e' de forma livre.
 * Ainda sem campo no pedido (a montagem recusa o que pede e nao faz): imposto de importacao (`II`, `DI`, `adi`),
-  imposto seletivo, `detExport`, armamento, `NVE`, `ISSQN`, `retTrib`, `obsCont`, `obsFisco`, `procRef`, `cana`,
+  `detExport`, armamento, `NVE`, `ISSQN`, `retTrib`, `obsCont`, `obsFisco`, `procRef`, `cana`,
   `agropecuario` e `impostoDevol`.
 * **NFC-e (`modelo` 65).** O mesmo pedido, com os padroes do modelo: `tp_imp` 4, `ind_final` 1 e `ind_pres` 1 quando o
   pedido nao diz, `mod_frete` 9. O destinatario (`dest`) e' opcional: sem ele a NFC-e sai sem o grupo `dest`; com ele, so'
@@ -76,6 +76,8 @@ montagem e nao muda o XML**; o que o leiaute recusa continua sendo `ErroMontagem
 | `pis_cofins_regime` | Com `regime_pis_cofins` informado e emissao ate 2026: no `cumulativo`, CST 01 com aliquota diferente de 0,65% (PIS) ou 3% (COFINS) e CST de credito (50 a 56 e 60 a 67); no `nao_cumulativo`, CST 01 com aliquota diferente de 1,65% (PIS) ou 7,6% (COFINS), com a ressalva das receitas que a Lei 10.637, art. 8o, e a Lei 10.833, art. 10, mantem no cumulativo; emitente do Simples (CRT diferente de 3) com o campo informado. **Nao avisam**: aliquota zero, monofasico, substituicao, suspensao, isencao, sem incidencia (CST 02 a 09), outras operacoes (49 e 99) e aquisicoes (70 a 75 e 98). |
 | `simples_sem_gibscbs` | CRT 1 sem `tpRegimeIBSCBS` e item com CST que exige o `gIBSCBS`, com a tabela da NT 2026.005 em vigor (14/12/2026 em producao; antes disso o item leva o `gIBSCBS` pelo CST e o aviso nao sai): a montagem omite o grupo pela tabela 2.3 da NT 2026.005 v1.00, mas a regra UB13-30 da NT 2025.002 v1.53 (rejeicao 1022) o exige; as duas NT ainda nao se conciliam e a SEFAZ pode rejeitar. |
 | `credito_sem_declaracao` | Credito presumido 04 sem `cred_pres.declaracao_pagamento`, de 14/12/2026 a 25/04/2027 (homologacao de 07/12/2026 a 28/03/2027): a nota passa, e depois disso e' recusada (UB122a-20, rejeicao 1325). |
+| `sem_imposto_seletivo` | O NCM do item esta na tabela NCMIS do Imposto Seletivo e o item vai sem `seletivo`, do inicio da cobranca em diante (UB01-30 da NT 2026.013, rejeicao 1013, "Implementacao Futura"). Quem revende o produto ja' tributado informa `cst` 410 com `cclass_trib_is` 410003. Nao sai para o MEI, a entrada do importador e os outros casos que a regra dispensa; o produtor rural, que a nota nao identifica, pode desconsiderar. |
+| `seletivo_antes_da_cobranca` | O item leva Imposto Seletivo a pagar numa nota anterior ao inicio da cobranca (01/03/2027): o `vIS` nao soma no `vItem` nem no `vNFTot`. |
 
 O pedido que traz campo que o leiaute nao conhece tem outro canal: `campos_desconhecidos`, antes de a `Nota` existir.
 
@@ -197,6 +199,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].ind_tot` | `indTot`: 0 ou 1. |
 | `itens[].ipi` | IPI. |
 | `itens[].ibscbs` | IBS/CBS do item, ja' calculado ([`crate::reforma::calculo::ibscbs_do_item`]). |
+| `itens[].seletivo` | Imposto Seletivo do item (grupo `IS`, NT 2026.013): a partir de 02/02/2027 em producao e 25/01/2027 em homologacao. |
 | `itens[].v_tot_trib` | `vTotTrib`. |
 | `itens[].inf_ad_prod` | `infAdProd`. |
 | `itens[].x_ped` | `xPed`. |
@@ -628,6 +631,28 @@ a tabela e' publicada a parte.
 |---|---|
 | `itens[].ibscbs.red_bc.ibs` | `vRedBCIBS`: ate o `vBC` (UB16b-10, 1311). |
 | `itens[].ibscbs.red_bc.cbs` | `vRedBCCBS`: ate o `vBC` (UB16c-10, 1312). Sem nenhum dos dois e' a rejeicao 1310 (UB16a-30). |
+
+## itens[].seletivo
+
+A conta e as tabelas (cClassTribIS e NCMIS, IT 2026.004) sao de `reforma::seletivo`: a aliquota, a aliquota por unidade,
+a reducao e a unidade tributavel saem do NCM e do codigo. A data, o modelo, o NCM e o EXTIPI vem da nota e do item, e nao
+se repetem aqui. Com a cobranca iniciada, o `vIS` integra a base do IBS e da CBS (Constituicao, art. 153, par. 6o, IV): some-o ao
+`ibscbs.vbc`, que a montagem nao muda.
+
+O esquema XSD deste leiaute ainda nao foi publicado (23/12/2026): a ordem e as ocorrencias sao as da tabela da NT.
+
+| campo | o que e' |
+|---|---|
+| `itens[].seletivo.cst` | `CSTIS`: 000 tributado, 200 com reducao, 400 e 410 sem o imposto, 550 suspenso. |
+| `itens[].seletivo.cclass_trib_is` | `cClassTribIS`; os 3 primeiros digitos sao o CSTIS. Na revenda do produto ja' tributado, 410003. |
+| `itens[].seletivo.base` | `vBCIS`, obrigatorio nos CSTIS 000, 200 e 550 e vedado nos 400 e 410. A regra do valor de cada caso e' de quem emite (IT 2026.004, secao 5; `reforma::seletivo::regra_da_base` diz qual vale). |
+| `itens[].seletivo.p_is` | `pIS`, so' onde a tabela NCMIS nao traz o numero (veiculos); nos demais, se vier, tem de ser o da tabela. |
+| `itens[].seletivo.q_trib` | `qTrib` na unidade da tabela (`20UN`, a vintena de cigarros), so' nos produtos com aliquota por unidade. |
+| `itens[].seletivo.p_alcool` | `pAlcool`: teor alcoolico em percentual, com 1 casa; obrigatorio nas bebidas alcoolicas. |
+| `itens[].seletivo.litros_alcool` | `vTotalAlcoolFornecido`: litros de alcool fornecidos no ano anterior. Declara pequeno produtor: so' com os cClassTribIS 200013 a 200015. |
+| `itens[].seletivo.cst_reg` | `CSTRegIS`: como seria sem a suspensao; obrigatorio no CSTIS 550. |
+| `itens[].seletivo.cclass_trib_is_reg` | `cClassTribRegIS`, junto do `cst_reg`. |
+| `itens[].seletivo.mes_ref` | AAAA-MM da nota referenciada deste item, so' quando as referenciadas sao de meses diferentes (devolucao, complementar, credito 01/03/04/06 e debito 04/09); com uma so', sai da chave dela. |
 
 ## itens[].icms_uf_dest
 

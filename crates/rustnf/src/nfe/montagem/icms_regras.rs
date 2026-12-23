@@ -106,8 +106,9 @@ pub(crate) fn dif_informado(c: &Icms) -> bool {
 }
 
 /// Diferimento (CST 51): valores nao negativos, `pDif` ate 100 e as contas 351 (`vICMSOp`), 352 (`vICMSDif`) e 353
-/// (`vICMS`), com a tolerancia de 0,01 do MOC.
-pub(crate) fn conferir_51(c: &Icms, k: &str) -> Res<()> {
+/// (`vICMS`), com a tolerancia de 0,01 do MOC. `zerado`: a UF em que o `vICMSDif` e o `vICMS` ausentes saem 0,00 no XML
+/// ([`UF_51_ZERADO`]), onde a excecao da 353 (nenhum dos dois informado) nao vale.
+pub(crate) fn conferir_51(c: &Icms, k: &str, zerado: bool) -> Res<()> {
     let pares = [
         ("vBC", &c.vbc),
         ("pICMS", &c.p_icms),
@@ -157,7 +158,9 @@ pub(crate) fn conferir_51(c: &Icms, k: &str) -> Res<()> {
         ));
     }
     let devido = z["vICMSOp"].menos(z["vICMSDif"]);
-    if (c.v_icms_dif.is_some() || c.v_icms.is_some()) && z["vICMS"].menos(devido).abs().maior(tol) {
+    if (zerado || c.v_icms_dif.is_some() || c.v_icms.is_some())
+        && z["vICMS"].menos(devido).abs().maior(tol)
+    {
         return Err(erro_r(
             format!(
                 "{k}vICMS {} difere de vICMSOp - vICMSDif ({})",

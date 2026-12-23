@@ -24,7 +24,10 @@
 //!   de [`assinar_com`] com a versao 2 e o [`Csc`]; [`prazo_de_transmissao`] da o fim do prazo da contingencia off-line
 //!   (`tpEmis` 9).
 //!
-//! Fora desta entrega: imposto de importacao, imposto seletivo, `detExport`, armamento, `NVE`, `ISSQN`, `retTrib`,
+//! * o Imposto Seletivo do item (`seletivo` do pedido, NT 2026.013) sai no grupo `IS` do leiaute novo, com o `ISTot`; o
+//!   esquema XSD dele ainda nao foi publicado (modulo `seletivo`).
+//!
+//! Fora desta entrega: imposto de importacao, `detExport`, armamento, `NVE`, `ISSQN`, `retTrib`,
 //! `obsCont`, `obsFisco`, `procRef`, `cana`, `agropecuario` e `impostoDevol`, e o envio. O que o pedido pede e a
 //! montagem ainda nao faz e' recusado com erro claro; nada sai pela metade.
 //!
@@ -67,6 +70,7 @@ mod previsao;
 mod produto;
 mod qrcode;
 mod regras;
+mod seletivo;
 mod total;
 mod transp;
 mod uf_dest;
@@ -328,15 +332,17 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
             "1010",
         ));
     }
+    let tem_rtc = tem_ibscbs || n.itens.iter().any(|i| i.seletivo.is_some());
     let mut ac = Ac::default();
     for (i, it) in n.itens.iter().enumerate() {
+        seletivo::conferir(n, it, &format!("item {}: ", i + 1), emissao_uf.date_naive())?;
         det(
             &mut x,
             n,
             i + 1,
             it,
             &mut ac,
-            tem_ibscbs,
+            tem_rtc,
             // ano de regime da reforma: 2026 tambem no periodo de testes estendido
             crate::reforma::calendario::ano_da_reforma_em(emissao_uf.date_naive()),
             regime,
@@ -353,6 +359,8 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
     resp_tec(&mut x, n, &chave)?;
     x.0.push_str("</infNFe></NFe>");
     if com_total {
+        // no fim: o ente comprador trocado, por exemplo, tem recusa propria no item, que diz mais que a da aliquota
+        nfce::primeira(regras::aliquota_pela_emissao(n)?)?;
         nfce::primeira(nfce::regras_do_total(
             n,
             totais.get("vNF").map_or("", String::as_str),
@@ -383,6 +391,7 @@ mod testes {
             "nt2025_002.vc02_40",
             "nt2026_002.vc02_04_tpimp6",
             "nt2026_002.v1_11_adiadas",
+            "nt2026_013.campos",
         ] {
             assert!(vigencias::buscar(chave).is_some(), "{chave}");
         }
