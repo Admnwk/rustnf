@@ -707,8 +707,8 @@ impl Motor {
             codigo_servico: campo("codigo_servico")?,
             descricao: campo("descricao")?,
             valor: campo("valor")?,
-            // a pendente gravada antes desta opcao nao tem o campo: era sempre sem retencao
-            iss_retido: v["formulario"]["iss_retido"].as_bool().unwrap_or(false),
+            // do pedido congelado, que e' o que vai a Sefin
+            iss_retido: congelado["valores"]["municipal"]["retencao"] == 2,
         };
         let motivo = v["motivo"].as_str().unwrap_or_default().to_owned();
         Ok(Some((congelado.clone(), pedido, motivo)))
@@ -730,7 +730,6 @@ impl Motor {
                 "codigo_servico": pedido.codigo_servico,
                 "descricao": pedido.descricao,
                 "valor": pedido.valor,
-                "iss_retido": pedido.iss_retido,
             },
             "motivo": motivo,
         });
@@ -838,6 +837,7 @@ impl Motor {
         let v: Value = serde_json::from_str(&texto).map_err(|_| {
             falha("os percentuais de tributos estao ilegiveis: preencha-os de novo em Sua empresa")
         })?;
+        // CALADO-OK: percentual que falta no arquivo aparece vazio na tela e em `falta_na_empresa`
         let campo = |nome: &str| v[nome].as_str().unwrap_or_default().to_owned();
         Ok(Tributos {
             simples: campo("simples"),
@@ -1188,6 +1188,7 @@ impl Motor {
         let aliquota_iss = if empresa.op_simples == 2 {
             String::new()
         } else {
+            // CALADO-OK: campo vazio = nao informar a aliquota; o ISS retido que precisa dela para em `montar`
             percentual(&empresa.aliquota_iss, "aliquota do ISS", 500)?.unwrap_or_default()
         };
         c.emitente = Emitente {
@@ -2594,19 +2595,13 @@ mod testes {
         assert!(xml.contains("<tpRetISSQN>1</tpRetISSQN>"), "{xml}");
         assert!(!xml.contains("pAliq"), "{xml}");
 
-        // sem resposta, a retencao fica no formulario congelado; o arquivo de antes do campo le' como sem retencao
+        // sem resposta, a retencao volta com a pendente
         let config = motor.config().unwrap();
-        let falso = Falso::novo(&[(Status::Pendente, 0, "x")]);
+        let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Pendente, 0, "x")]);
         motor.emitir_com(&falso, &config, &retido).unwrap_err();
         assert!(motor.pendente().unwrap().unwrap().pedido.iss_retido);
-        let caminho = motor.caminho_pendente(&config);
-        let mut v: Value =
-            serde_json::from_str(&std::fs::read_to_string(&caminho).unwrap()).unwrap();
-        v["formulario"]
-            .as_object_mut()
-            .unwrap()
-            .remove("iss_retido");
-        std::fs::write(&caminho, v.to_string()).unwrap();
+        motor.desistir_pendente().unwrap();
+        motor.emitir_com(&falso, &config, &servico()).unwrap_err();
         assert!(!motor.pendente().unwrap().unwrap().pedido.iss_retido);
     }
 

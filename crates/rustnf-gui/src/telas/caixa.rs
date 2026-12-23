@@ -679,6 +679,7 @@ impl TelaCaixa {
                 }
                 cx.notify();
             })
+            // CALADO-OK: a janela fechou antes de a leitura acabar, nao ha tela para mostrar
             .ok();
         })
         .detach();

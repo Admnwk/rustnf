@@ -111,6 +111,7 @@ impl Estado {
             ..Self::default()
         };
         for (serie, ultimo) in self.series {
+            // CALADO-OK: serie sem base = a numeracao dela comecou aqui, no 1
             let base = self.bases.get(&serie).copied().unwrap_or(0);
             let da_producao = maior_do_indice(indice, Ambiente::Producao, &serie).max(base);
             let foi_teste = terminam_em(indice, Ambiente::Homologacao, &serie, ultimo);
@@ -147,6 +148,7 @@ fn gastos<'a>(
 }
 
 fn maior_do_indice(indice: &Indice, ambiente: Ambiente, serie: &str) -> u64 {
+    // CALADO-OK: nenhuma nota nem faixa na serie = nenhum numero gasto
     gastos(indice, ambiente, serie).max().unwrap_or(0)
 }
 
@@ -293,6 +295,7 @@ impl NotasNfe {
         let indice = self.indice()?;
         let estado = self.estado(&indice)?;
         let ultimo = ultimo_numero(&indice, &estado, ambiente, &serie);
+        // CALADO-OK: serie sem base = a numeracao dela comecou aqui, no 1
         let base = estado.bases(ambiente).get(&serie).copied().unwrap_or(0);
         Ok((base + 1..=ultimo)
             .filter(|n| ocupante_em(&indice, ambiente, &serie, *n).is_none())
@@ -362,6 +365,7 @@ impl NotasNfe {
 }
 
 fn ultimo_numero(indice: &Indice, estado: &Estado, ambiente: Ambiente, serie: &str) -> u64 {
+    // CALADO-OK: serie sem registro no estado = so' o indice diz o que se gastou (a linha de baixo)
     let confirmado = estado.series(ambiente).get(serie).copied().unwrap_or(0);
     confirmado.max(maior_do_indice(indice, ambiente, serie))
 }

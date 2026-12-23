@@ -330,11 +330,12 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
     val certificadoOk = certificado?.getOrNull()?.ok
     val temEmpresa = empresa != null && empresa.cnpj.isNotEmpty()
     // ME/EPP e nao optante: sem o regime de apuracao ou o percentual de tributos a Receita recusa toda nota
-    val faltaNaEmpresa = remember(versaoEstado) { runCatching { motor.faltaNaEmpresa() }.getOrNull() }
-    val empresaPronta = temEmpresa && faltaNaEmpresa == null
+    val faltaLida = remember(versaoEstado) { runCatching { motor.faltaNaEmpresa() } }
+    val faltaNaEmpresa = faltaLida.getOrNull()
+    val empresaPronta = temEmpresa && faltaLida.isSuccess && faltaNaEmpresa == null
     Text(stringResource(R.string.inicio_subtitulo), style = MaterialTheme.typography.bodyLarge)
     // a leitura que falhou nao vira "empresa nao configurada", "0 notas" ou a falta do aviso de pendente, calada
-    listOf(empresaLida, pendenteLido, notasLidas)
+    listOf(empresaLida, faltaLida, pendenteLido, notasLidas)
         .firstNotNullOfOrNull { it.exceptionOrNull() }
         ?.let { Aviso(mensagem(it, generico), true) }
     if (empresa != null && temEmpresa) {
@@ -384,7 +385,7 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         stringResource(if (podeEmitir) R.string.passo3_pronto else R.string.passo3_falta),
         false, podeEmitir,
     ) { ir(Tela.EMITIR) }
-    if (temEmpresa && empresa?.opSimples?.toInt() == 2) {
+    if (temEmpresa && empresa.opSimples.toInt() == 2) {
         val limite = remember(versaoEstado) { runCatching { motor.limiteMei() }.getOrNull() }
         limite?.let { CartaoLimiteMei(it, empresa.producao) }
     }
@@ -501,26 +502,30 @@ internal fun Campo(
 
 @Composable
 private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
-    val atual = remember { runCatching { motor.empresa() }.getOrNull() }
-    var cnpj by rememberSaveable { mutableStateOf(atual?.cnpj ?: "") }
-    var nome by rememberSaveable { mutableStateOf(atual?.nome ?: "") }
-    var municipio by rememberSaveable { mutableStateOf(atual?.municipio ?: "") }
-    var im by rememberSaveable { mutableStateOf(atual?.inscricaoMunicipal ?: "") }
-    var regime by rememberSaveable { mutableIntStateOf(atual?.opSimples?.toInt() ?: 2) }
-    var apuracao by rememberSaveable { mutableIntStateOf(atual?.regimeApuracao?.toInt() ?: 0) }
-    var tribSimples by rememberSaveable { mutableStateOf(atual?.tributos?.simples ?: "") }
-    var tribFederal by rememberSaveable { mutableStateOf(atual?.tributos?.federal ?: "") }
-    var tribEstadual by rememberSaveable { mutableStateOf(atual?.tributos?.estadual ?: "") }
-    var tribMunicipal by rememberSaveable { mutableStateOf(atual?.tributos?.municipal ?: "") }
-    var aliquotaIss by rememberSaveable { mutableStateOf(atual?.aliquotaIss ?: "") }
-    var producao by rememberSaveable { mutableStateOf(atual?.producao ?: false) }
-    var serie by rememberSaveable { mutableStateOf(atual?.serie ?: "1") }
-    var proximo by rememberSaveable { mutableStateOf((atual?.proximoNumero ?: 1uL).toString()) }
+    val lida = remember { runCatching { motor.empresa() } }
+    // a leitura que falhou abre o formulario vazio COM o motivo (abaixo), e nao como se nada estivesse configurado
+    val atual = lida.getOrElse {
+        Empresa("", "", "", "", 2u, 0u, Tributos("", "", "", ""), "", false, "1", 1uL)
+    }
+    var cnpj by rememberSaveable { mutableStateOf(atual.cnpj) }
+    var nome by rememberSaveable { mutableStateOf(atual.nome) }
+    var municipio by rememberSaveable { mutableStateOf(atual.municipio) }
+    var im by rememberSaveable { mutableStateOf(atual.inscricaoMunicipal) }
+    var regime by rememberSaveable { mutableIntStateOf(atual.opSimples.toInt()) }
+    var apuracao by rememberSaveable { mutableIntStateOf(atual.regimeApuracao.toInt()) }
+    var tribSimples by rememberSaveable { mutableStateOf(atual.tributos.simples) }
+    var tribFederal by rememberSaveable { mutableStateOf(atual.tributos.federal) }
+    var tribEstadual by rememberSaveable { mutableStateOf(atual.tributos.estadual) }
+    var tribMunicipal by rememberSaveable { mutableStateOf(atual.tributos.municipal) }
+    var aliquotaIss by rememberSaveable { mutableStateOf(atual.aliquotaIss) }
+    var producao by rememberSaveable { mutableStateOf(atual.producao) }
+    var serie by rememberSaveable { mutableStateOf(atual.serie) }
+    var proximo by rememberSaveable { mutableStateOf(atual.proximoNumero.toString()) }
     var confirmarProducao by remember { mutableStateOf(false) }
-    var falhaTexto by remember { mutableStateOf<String?>(null) }
     var procurandoMunicipio by remember { mutableStateOf(false) }
 
     val falhaGenerica = stringResource(R.string.falha_generica)
+    var falhaTexto by remember { mutableStateOf(lida.exceptionOrNull()?.let { mensagem(it, falhaGenerica) }) }
 
     /** Cada ambiente e cada serie tem a sua numeracao: ao trocar, a tela mostra a de la'. O numero do teste ia para a producao. */
     fun relerNumero() {

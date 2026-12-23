@@ -60,6 +60,7 @@ pub fn cupom_da_recusada(
         .map(|it| {
             let mut do_xml = item_do_xml(it, matches!(crt, 1 | 4), &mut Vec::new());
             // o desconto do cupom foi rateado entre os itens: volta inteiro para o campo do cupom
+            // CALADO-OK: item sem desconto = 0; o que nao se lesse mudaria o total, e a aplicacao recusa dizendo os dois valores
             desconto += dinheiro_para_centavos(&std::mem::take(&mut do_xml.desconto)).unwrap_or(0);
             if do_xml.valor.is_empty() {
                 avisos.push(format!(
