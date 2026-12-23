@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.51.0 - 2026-12-23
+
+* **Imposto Seletivo na NF-e e na NFC-e (NT 2026.013).** O item ganha o campo `seletivo`: a biblioteca confere o CSTIS, o
+  cClassTribIS e o NCM nas tabelas oficiais (IT 2026.004), calcula o imposto e escreve o grupo `IS` e o `ISTot`. Vale em
+  homologação a partir de 25/01/2027 e em produção a partir de 02/02/2027. A cobrança do imposto começa em 01/03/2027,
+  com a do IBS e da CBS: antes disso o valor não soma no total da nota. Produto da lista sem o grupo dá aviso, porque a
+  rejeição (1013) ainda não tem data. **O esquema XSD do leiaute novo ainda não foi publicado**; o grupo segue a tabela da Nota Técnica
+  (#135).
+* **A alíquota do IBS e da CBS é conferida pela data da emissão.** O pedido preparado em fevereiro de 2027 e emitido em
+  março sairia com a alíquota do período de testes, e a SEFAZ recusaria. Agora a montagem recusa antes (1026, 1036, 1037,
+  1313 e 1314) e diz a alíquota certa. Na biblioteca: refaça o `ibscbs` do item guardado com a data da nota
+  (#135).
+* Rejeições que a conferência passa a dizer antes do envio: 508 (CST com não contribuinte), 794 e 864 (indicador de
+  presença), 871 também na nota de ajuste, 866 e 869 em toda finalidade, 904 (tPag 90 com valor) e 353 (CST 51 em RJ, SP e
+  PR só com o ICMS da operação). **Pedido que a SEFAZ recusaria por isso agora dá erro aqui** (#135).
+* **Previsão da nota:** a recusa que cita o dia conferido não aparece mais como nova em cada data de mudança (#135).
+* **DANFC-e e DANFE avisam quando os preços saem sem o IBS, a CBS e o IS.** O Manual do DANFE NFC-e 6.1 (3.1.2 e 3.1.3) e a
+  NT 2026.010 (4.8 a 4.13) exigem o preço com os tributos. Quando a nota soma os tributos no total mas não deixa calcular o
+  preço de cada item, o documento continua saindo com os valores do XML, e agora isso é dito: na linha de comando, no
+  cabeçalho `X-RustNF-Aviso` da API HTTP, no texto do MCP e na janela (Caixa, detalhe da nota e recebidas) (#134).
+* Documentação: o preço com os tributos no cupom estava descrito como facultativo; facultativos são só os tributos por item.
+* Na biblioteca: `Danfce` ganha `precos_sem_tributos`; o JSON do DANFE, `rtc.precos_sem_tributos` (#134). `Item` ganha
+  `seletivo`; `ItemIbsCbs`, `cbs_zero_ok` e `publicadas`; `TipoAviso`, `SemImpostoSeletivo` e `SeletivoAntesDaCobranca`;
+  módulo novo `reforma::seletivo` (#135). Quem monta essas estruturas à mão preenche os campos novos.
+
 ## 0.50.0 - 2026-12-22
 
 * **A cobrança do IBS e da CBS começa em 01/03/2027.** É o novo padrão, pelo acordo homologado no STF em 21/12/2026 nas
