@@ -33,8 +33,14 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.50, da 0.49 e da 0.48
+## Novidades da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.51.0: o Imposto Seletivo na NF-e e na NFC-e, e a alíquota do IBS e da CBS pela data da emissão.** O item do pedido
+  em JSON ou da biblioteca ganha o campo `seletivo` (ainda sem tela): o cálculo e o grupo `IS` seguem as tabelas oficiais,
+  em produção a partir de 02/02/2027, e a cobrança começa em 01/03/2027. O esquema XSD do leiaute novo ainda não foi publicado.
+  A alíquota do IBS e da CBS passa a ser conferida pela data da emissão, e mais rejeições são ditas antes do envio. O
+  DANFE e o cupom avisam quando os preços saem sem o IBS, a CBS e o IS. **Pedido que a SEFAZ recusaria pode dar erro
+  aqui.** Detalhes no CHANGELOG.
 * **0.50.0: a cobrança do IBS e da CBS começa em 01/03/2027.** É o que vale desde a decisão do STF de 21/12/2026 (ADIs
   8.053 e 8.071): janeiro e fevereiro de 2027 seguem as regras de 2026. Falta o referendo do Plenário, e a SEFAZ ainda não
   orientou a emissão desses meses; se a data mudar, `[reforma] inicio_cobranca` na configuração resolve sem versão nova. O
