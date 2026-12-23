@@ -145,7 +145,12 @@ async fn emitir_rejeitada_sai_3_e_nao_deixa_nota_nem_gasta_numero() {
     assert_eq!(erro.codigo_saida(), 3);
     assert!(erro.to_string().contains("continua livre"), "{erro}");
     assert!(c.notas.listar().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(
+        c.notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .unwrap(),
+        1
+    );
 }
 
 #[tokio::test]
@@ -161,7 +166,12 @@ async fn emitir_denegada_sai_3_e_gasta_o_numero() {
     let erro = c.rodar(&["emitir", &c.pedido], 0).await.unwrap_err();
     assert_eq!(erro.codigo_saida(), 3);
     assert_eq!(c.notas.listar().unwrap()[0].situacao, Situacao::Denegada);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(
+        c.notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .unwrap(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -274,7 +284,12 @@ async fn cancelar_corrigir_e_inutilizar_registram_e_guardam() {
     .await
     .unwrap();
     assert_eq!(c.notas.inutilizacoes().unwrap().len(), 1);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 4);
+    assert_eq!(
+        c.notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .unwrap(),
+        4
+    );
     assert_eq!(c.falso.restantes(), 0);
 }
 

@@ -190,7 +190,12 @@ async fn rejeitada_sai_3_sem_numero_gasto_e_sem_resposta_sai_4_e_o_retomar_fecha
     let r = c.rodar(&["emitir", &c.pedido], 0).await;
     assert_eq!(saida_de(r), 3);
     assert!(c.notas.listar().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(
+        c.notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .unwrap(),
+        1
+    );
 
     c.falso.empilhar("NFeAutorizacao4", perdida());
     c.falso.empilhar("NFeConsultaProtocolo4", perdida());

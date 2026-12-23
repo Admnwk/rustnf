@@ -468,6 +468,7 @@ fn encher(p: &Pasta) -> NotasNfe {
         inicio: 5,
         fim: 6,
         ano: "2026".into(),
+        ambiente: "homologacao".into(),
         protocolo: "135260000000300".into(),
         situacao: Situacao::Inutilizada,
     };

@@ -13,6 +13,7 @@ use rustnf::nfe::sefaz::{
     DesfechoEvento, DesfechoInutilizacao, PedidoInutilizar, ResultadoEvento, ResultadoInutilizacao,
     Transporte,
 };
+use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
 use super::emissao::preparar_e_gravar;
@@ -356,7 +357,7 @@ pub async fn epec_substituindo<T: Transporte>(
     let substituida = substitui
         .map(|c| conferir_a_substituida(ctx, &chave_limpa(c)))
         .transpose()?;
-    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, true)?;
+    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, true, None)?;
     let notas = ctx.pasta()?;
     let ver = concat!("rustnf ", env!("CARGO_PKG_VERSION"));
     let r = ctx
@@ -496,8 +497,9 @@ pub async fn inutilizar<T: Transporte>(
     let serie_n: u32 = serie_txt
         .parse()
         .map_err(|_| Erro::Uso("a serie vai de 0 a 999".into()))?;
+    let ambiente = ctx.cliente.ambiente();
     let ocupados = match ctx.notas {
-        Some(n) => n.ocupados_na_faixa(&serie_txt, inicio, fim)?,
+        Some(n) => n.ocupados_na_faixa(ambiente, &serie_txt, inicio, fim)?,
         None => Vec::new(),
     };
     if let Some((numero, ocupante)) = ocupados.first() {
@@ -539,6 +541,10 @@ pub async fn inutilizar<T: Transporte>(
                 inicio,
                 fim,
                 ano: ano.to_string(),
+                ambiente: match ambiente {
+                    Ambiente::Producao => "producao".into(),
+                    Ambiente::Homologacao => "homologacao".into(),
+                },
                 protocolo: protocolo.clone(),
                 situacao: Situacao::Inutilizada,
             };

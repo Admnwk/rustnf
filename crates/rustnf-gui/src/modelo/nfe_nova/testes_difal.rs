@@ -75,7 +75,10 @@ impl Banca {
     /// O codigo da rejeicao (`cStat`) com que a biblioteca recusa o pedido, ou vazio se ela o aceita. A aplicacao nao o
     /// repassa no erro, entao o teste pede a mesma montagem a biblioteca e le o `regra`.
     fn regra(&self, mut pedido: Value) -> String {
-        let proximo = self.notas.proximo_numero("1").ok();
+        let proximo = self
+            .notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .ok();
         completar_pedido(&mut pedido, &self.config, proximo, Utc::now(), false).unwrap();
         let nota = nota_de_json(&pedido).unwrap();
         montar(&nota).err().map(|e| e.regra).unwrap_or_default()

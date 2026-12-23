@@ -180,7 +180,13 @@ async fn nfe_repetida_com_a_mesma_chave_nao_emite_segunda_nota() {
     );
     assert_eq!(c.falso.servicos().len(), enviados, "nada foi a SEFAZ");
     assert_eq!(c.notas.listar().unwrap().len(), 1);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2, "um numero so'");
+    assert_eq!(
+        c.notas
+            .proximo_numero(crate::nfe::testes_comuns::HOM, "1")
+            .unwrap(),
+        2,
+        "um numero so'"
+    );
 }
 
 /// Sem resposta da SEFAZ a nota fica pendente: a repeticao com a chave manda retomar, nunca emite outra.
@@ -313,5 +319,10 @@ async fn nfe_sem_chave_continua_como_antes() {
     );
     emitir(&c.ctx(), pedido(), true).await.unwrap();
     emitir(&c.ctx(), pedido(), true).await.unwrap();
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 3);
+    assert_eq!(
+        c.notas
+            .proximo_numero(crate::nfe::testes_comuns::HOM, "1")
+            .unwrap(),
+        3
+    );
 }

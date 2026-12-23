@@ -403,7 +403,12 @@ async fn campo_desconhecido_e_csc_recusam_sem_envio_e_argumento_a_mais_tambem() 
     }
     assert_eq!(falso.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
-    assert_eq!(notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(
+        notas
+            .proximo_numero(rustnf::nfe::vigencias::Ambiente::Homologacao, "1")
+            .unwrap(),
+        1
+    );
 }
 
 #[tokio::test]

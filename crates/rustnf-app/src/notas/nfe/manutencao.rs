@@ -267,7 +267,8 @@ impl NotasNfe {
     ///
     /// [`ErroNotas::Leitura`], [`ErroNotas::Gravacao`] ou [`ErroNotas::Bloqueada`].
     pub fn reindexar(&self) -> Result<Reindexado, ErroNotas> {
-        let _trava = super::Trava::obter(&self.pasta)?;
+        // sem separar o `estado.json` de antes: isso olha o indice, e aqui ele pode ser o ilegivel
+        let _trava = super::super::trava::Trava::obter(&self.pasta)?;
         let anterior = self.indice();
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
@@ -352,6 +353,9 @@ impl NotasNfe {
                 r.substitui.clone_from(&a.substitui);
                 if r.situacao == Situacao::Pendente {
                     r.cstat.clone_from(&a.cstat);
+                    // o prazo e a recusa da off-line: sem a recusa a correcao dela nao teria o que corrigir
+                    r.prazo = a.prazo;
+                    r.recusa.clone_from(&a.recusa);
                 }
             }
             if r.situacao == Situacao::Cancelada {
@@ -441,9 +445,24 @@ fn evento_do_arquivo(
     })
 }
 
-/// `<serie>-<inicio>-<fim>` do nome do arquivo, mais o `Id` e o `nProt` do que esta dentro.
+/// O ambiente que o `ProcInutNFe` guardado diz (`tpAmb` 2 = homologacao); o que nao se le conta como producao.
+pub(super) fn ambiente_do_xml(caminho: &Path) -> &'static str {
+    let teste = NotasNfe::ler_arquivo(caminho)
+        .is_some_and(|x| entre(&x, "<tpAmb>", "</tpAmb>") == Some("2"));
+    if teste {
+        "homologacao"
+    } else {
+        "producao"
+    }
+}
+
+/// `<serie>-<inicio>-<fim>` do nome do arquivo (o de homologacao leva a marca no fim), mais o `Id`, o `tpAmb` e o `nProt`
+/// do que esta dentro.
 fn faixa_do_arquivo(base: &str, ano: &str, caminho: &Path) -> Option<Inutilizacao> {
-    let mut partes = base.split('-');
+    let mut partes = base
+        .strip_suffix(super::FAIXA_DE_TESTE)
+        .unwrap_or(base)
+        .split('-');
     let serie = partes.next()?.to_string();
     let inicio: u64 = partes.next()?.parse().ok()?;
     let fim: u64 = partes.next()?.parse().ok()?;
@@ -458,6 +477,7 @@ fn faixa_do_arquivo(base: &str, ano: &str, caminho: &Path) -> Option<Inutilizaca
         inicio,
         fim,
         ano: ano.to_string(),
+        ambiente: ambiente_do_xml(caminho).into(),
         protocolo,
         situacao: Situacao::Inutilizada,
     })

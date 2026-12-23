@@ -308,11 +308,11 @@ async fn inutilizar_guarda_a_faixa_e_recusa_antes_da_rede_a_faixa_que_tem_nota()
     );
     assert_eq!(faixas[0].protocolo, "135260000000300");
     assert_eq!(faixas[0].ano, "2026");
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 4);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 4);
     assert!(c
         .pasta
         .caminho()
-        .join("notas/nfe/inutilizacao/2026/1-2-3-procInutNFe.xml")
+        .join("notas/nfe/inutilizacao/2026/1-2-3-homologacao-procInutNFe.xml")
         .is_file());
 
     // a faixa que tem a nota 1 nem vai a rede
@@ -422,7 +422,7 @@ async fn epec_registrado_deixa_a_nota_em_epec_e_o_recusado_nao_gasta_numero() {
     assert_eq!(r.erro().unwrap().codigo_saida(), 3);
     assert_eq!(r.situacao, None);
     assert!(c.notas.listar().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 1);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 1);
 
     // registrado: a nota fica em EPEC, com o protocolo como o DANFE o imprime
     let r = epec(&c.ctx(), p, true).await.unwrap();
@@ -438,7 +438,7 @@ async fn epec_registrado_deixa_a_nota_em_epec_e_o_recusado_nao_gasta_numero() {
         .unwrap()
         .unwrap()
         .contains("<tpEmis>4</tpEmis>"));
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 2);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
     // sem motivo da contingencia, nem monta
     let erro = epec(&c.ctx(), pedido(), true).await.unwrap_err();
     assert!(

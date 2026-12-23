@@ -16,8 +16,9 @@ use serde_json::{json, Map, Value};
 
 use crate::config::ausente;
 use crate::erro::Erro;
-use crate::nfe::{emitir as emitir_nfe, preparar_e_gravar, Contexto, Emitida};
+use crate::nfe::{emitir_corrigindo, preparar_e_gravar, Contexto, Emitida};
 
+use super::correcao;
 use super::pendentes::limite_por_extenso;
 
 /// Como emitir.
@@ -164,7 +165,9 @@ fn como_offline<T: Transporte>(
     Ok(())
 }
 
-/// Emite a NFC-e do pedido. O contexto tem de ser o da NFC-e: a configuracao de [`crate::config::Config::como_nfce`], a pasta
+/// Emite a NFC-e do pedido. O pedido com o `numero` de uma off-line que a SEFAZ recusou e' a CORRECAO dela: sai com a mesma
+/// chave, a mesma data e o mesmo valor ([`super::correcao`]), e em qualquer [`Modo`] continua sendo a nota de contingencia
+/// (no `Normal`, transmitida na hora). O contexto tem de ser o da NFC-e: a configuracao de [`crate::config::Config::como_nfce`], a pasta
 /// `nfce/` e as opcoes do QR Code de [`super::opcoes_qr`] (com a versao 2 sem CSC a recusa vem ANTES, la).
 ///
 /// # Errors
@@ -177,6 +180,7 @@ pub async fn emitir<T: Transporte>(
     modo: Modo,
 ) -> Result<Emissao, Erro> {
     let raiz = fixar_modelo(&mut pedido)?;
+    let corrige = correcao::preparar(ctx, raiz)?;
     let motivo = match modo {
         Modo::Normal => None,
         Modo::Offline => Some("pedido do operador"),
@@ -191,11 +195,12 @@ pub async fn emitir<T: Transporte>(
     };
     let Some(motivo) = motivo else {
         return Ok(Emissao::Enviada(Box::new(
-            emitir_nfe(ctx, pedido, estrito).await?,
+            emitir_corrigindo(ctx, pedido, estrito, corrige.as_ref()).await?,
         )));
     };
     como_offline(ctx, raiz)?;
-    let (p, _assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, false)?;
+    let (p, _assinada, registro) =
+        preparar_e_gravar(ctx, pedido, estrito, false, corrige.as_ref())?;
     let fim = registro.prazo.ok_or(Erro::Interno)?;
     Ok(Emissao::Offline(Box::new(Gravada {
         prazo: limite_por_extenso(&registro, fim),

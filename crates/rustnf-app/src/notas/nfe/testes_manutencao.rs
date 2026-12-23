@@ -80,7 +80,7 @@ async fn a_pasta_cheia_tem_cada_situacao_e_a_faixa() {
     assert_eq!(por_numero("2").situacao, Situacao::Pendente);
     assert_eq!(por_numero("3").situacao, Situacao::Cancelada);
     assert_eq!(c.notas.inutilizacoes().unwrap().len(), 1);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 6);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 6);
 }
 
 #[tokio::test]
@@ -97,7 +97,7 @@ async fn reindexar_refaz_o_indice_dos_arquivos_e_guarda_o_que_so_o_indice_sabia(
     assert_eq!(resumo(&c.notas), antes);
     assert_eq!(c.notas.inutilizacoes().unwrap(), faixas);
     // a numeracao nao muda
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 6);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 6);
 
     // a retomada anota quantas vezes consultou: isso so' o indice sabe, e a reindexacao o aproveita
     let pendente = c.notas.a_resolver().unwrap()[0].chave.clone();

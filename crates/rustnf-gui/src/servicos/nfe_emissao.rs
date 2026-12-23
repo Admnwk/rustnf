@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app};
-use rustnf_app::notas::nfe::Situacao;
+use rustnf_app::notas::nfe::{ambiente_de, Situacao};
 use serde_json::Value;
 
 use super::nfe::{montar, Sessao};
@@ -60,7 +60,10 @@ impl Servicos {
         let numero = self
             .notas_nfe(config)
             .ok()
-            .and_then(|n| n.proximo_numero(serie).ok())
+            .and_then(|n| {
+                n.proximo_numero(ambiente_de(&config.nfe.ambiente), serie)
+                    .ok()
+            })
             .unwrap_or(1);
         ContextoNfe::de_config(config, hoje, numero)
     }

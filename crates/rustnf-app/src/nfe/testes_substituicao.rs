@@ -130,7 +130,7 @@ async fn epec_com_substitui_invalido_recusa_em_palavras_antes_da_rede_e_sem_gast
     let falta = chave_de("11222333000181", 90);
     let outro_ambiente = pendente_de(&c.notas, "11222333000181", "producao", 92);
     let (antes_rede, antes_notas) = (c.falso.servicos().len(), c.notas.listar().unwrap().len());
-    let proximo = c.notas.proximo_numero("1").unwrap();
+    let proximo = c.notas.proximo_numero(HOM, "1").unwrap();
 
     for (chave, trecho) in [
         (falta.as_str(), "nao e' de uma NF-e"),
@@ -170,7 +170,7 @@ async fn epec_com_substitui_invalido_recusa_em_palavras_antes_da_rede_e_sem_gast
     // nada foi a rede, nada foi gravado e nenhum numero foi gasto
     assert_eq!(c.falso.servicos().len(), antes_rede);
     assert_eq!(c.notas.listar().unwrap().len(), antes_notas);
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), proximo);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), proximo);
 }
 
 #[tokio::test]
@@ -482,7 +482,7 @@ async fn inutilizar_o_numero_da_substituida_que_a_sefaz_nao_tem_tira_a_nota_da_p
     assert_eq!((faixas[0].inicio, faixas[0].fim), (1, 1));
     assert!(c.notas.registro(&pendente).is_err());
     assert!(c.notas.a_resolver().unwrap().is_empty());
-    assert_eq!(c.notas.proximo_numero("1").unwrap(), 3);
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 3);
     // o EPEC, autorizado na retomada, segue la com o vinculo para a historia
     let e = c.notas.registro(&epec).unwrap();
     assert_eq!(

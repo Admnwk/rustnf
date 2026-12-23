@@ -18,6 +18,7 @@
 //! * [`danfce`] -- o cupom em PDF ou ESC/POS.
 
 mod cancelar;
+mod correcao;
 pub mod csc;
 pub mod danfce;
 mod emissao;
@@ -26,6 +27,8 @@ mod pendentes;
 mod testes;
 
 use crate::notas::nfe::NotasNfe;
+
+pub(crate) use correcao::Corrigida;
 
 pub use cancelar::{aviso_de_prazo, PRAZO_NACIONAL_HORAS};
 pub use csc::opcoes_qr;

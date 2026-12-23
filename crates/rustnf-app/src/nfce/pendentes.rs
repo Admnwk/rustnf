@@ -93,9 +93,10 @@ impl Pendente {
         let acao = "rode `rustnf nfce pendentes --retomar` com internet";
         if !r.recusa.is_empty() {
             return format!(
-                "ATENCAO: a SEFAZ RECUSOU a {nota} emitida sem internet ({}). Ela segue pendente: corrija o que a SEFAZ \
-                 apontou e transmita de novo com a MESMA chave ({}); o numero e o codigo (cNF) nao mudam.",
-                r.recusa, r.chave
+                "ATENCAO: a SEFAZ RECUSOU a {nota} emitida sem internet ({}). O consumidor ja tem o cupom, entao ela segue \
+                 pendente com a MESMA chave ({}): corrija o que a SEFAZ apontou e emita o pedido de novo com o campo numero \
+                 {} e a serie {} (o valor, o consumidor e a data nao mudam); depois entregue o cupom novo.",
+                r.recusa, r.chave, r.numero, r.serie
             );
         }
         let prazo = match self.prazo {

@@ -114,7 +114,7 @@ fn local(r: &Registro, nfe_assinada: String) -> NotaLocal {
 }
 
 /// Retoma TODAS as notas pendentes e em EPEC da pasta, uma a uma: a pendente e' consultada (e reenviada, se a SEFAZ diz que
-/// nao a recebeu); a em EPEC e' transmitida. A pessoa pede a retomada, entao a espera entre as consultas e' so' a de 1
+/// nao a recebeu); a em EPEC e' transmitida, e tambem a pendente de que a SEFAZ so' tem o EPEC (124). A pessoa pede a retomada, entao a espera entre as consultas e' so' a de 1
 /// segundo, o minimo que a biblioteca admite.
 ///
 /// # Errors
@@ -153,10 +153,23 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         max_por_rodada: pendentes.len().max(1),
     };
     let mut saida = Vec::new();
+    // as em EPEC, mais a pendente cujo EPEC a SEFAZ tem e a pasta nao sabia: as duas so' falta transmitir
+    let mut a_transmitir: Vec<Registro> = todas
+        .iter()
+        .filter(|r| r.situacao == Situacao::Epec)
+        .cloned()
+        .collect();
     for passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
         };
+        if let Some(Desfecho::SoEpec { .. }) = passo.resultado.as_ref().map(|x| &x.desfecho) {
+            match notas.marcar_epec(&r.chave) {
+                Ok(r) => a_transmitir.push(r),
+                Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
+            }
+            continue;
+        }
         let mut aviso = passo.aviso;
         let (situacao, resultado, status) = match &passo.resultado {
             Some(res) => (
@@ -195,7 +208,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
         }
     }
-    for r in todas.iter().filter(|r| r.situacao == Situacao::Epec) {
+    for r in &a_transmitir {
         match transmitir(ctx, r).await {
             Ok(feito) => saida.push(feito),
             Err(e) => saida.push(Retomada::so_aviso(

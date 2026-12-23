@@ -57,8 +57,8 @@ pub use cliente::{cliente_real, config_sefaz, ler_ca_pem};
 pub use consulta::{
     consultar, danfe_da_pasta, danfe_do_xml, estado_do_servico, status, Consultada,
 };
-pub(crate) use emissao::preparar_e_gravar;
 pub use emissao::{emitir, Emitida};
+pub(crate) use emissao::{emitir_corrigindo, preparar_e_gravar};
 pub use entrega::{
     cancelar_entrega, comprovar_entrega, entregas_valendo, registrar_insucesso, DadosComprovante,
     DadosInsucesso,
@@ -72,7 +72,7 @@ pub use guia::{
     nome_do_ambiente, orientacao_json, orientar_cstat, previsao_do_pedido, previsao_json,
     DIAS_MAXIMO, DIAS_PADRAO, NCM_LIMITE_MAXIMO,
 };
-pub(crate) use pedido::emissao_agora;
+pub(crate) use pedido::{ambiente_do_pedido, emissao_agora, numero_do_pedido, serie_do_pedido};
 pub use pedido::{
     avisos_json, completar_pedido, conferencia_json, montar_pedido, preparar, Montado, Preparada,
 };

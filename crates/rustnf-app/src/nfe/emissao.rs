@@ -10,6 +10,7 @@
 
 use rustnf::nfe::montagem::{self, Aviso};
 use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
+use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
 use super::pedido::{avisos_json, preparar, Preparada};
@@ -17,7 +18,8 @@ use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::Contexto;
 use crate::erro::Erro;
 use crate::idempotencia;
-use crate::notas::nfe::{NotasNfe, Ocupante, Registro, Situacao};
+use crate::nfce::Corrigida;
+use crate::notas::nfe::{ambiente_de, NotasNfe, Ocupante, Registro, Situacao};
 use crate::notas::ErroNotas;
 
 /// O que a emissao fez: o resultado da biblioteca e o que ficou na pasta.
@@ -52,6 +54,12 @@ impl Emitida {
             (Desfecho::Rejeitada { .. }, None) => format!(
                 "{} O numero {} da serie {} continua livre: corrija o pedido e emita de novo.",
                 r.frase, self.numero, self.serie
+            ),
+            // a off-line recusada: o cupom ja foi entregue, o numero nao se solta
+            (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente)) => format!(
+                "{} O consumidor ja tem o cupom, entao a nota segue pendente com a MESMA chave ({}): corrija o pedido e \
+                 emita de novo com o numero {} e a serie {}.",
+                r.frase, self.chave, self.numero, self.serie
             ),
             (_, Some(Situacao::Pendente)) => format!(
                 "{} A NF-e ficou PENDENTE na pasta de notas (chave {}): retome os pendentes para consultar a MESMA \
@@ -93,8 +101,13 @@ impl Emitida {
 
 /// O numero esta com alguem? A resposta e' uma recusa em palavras, antes de assinar e de gastar qualquer coisa.
 fn conferir_o_numero(notas: &NotasNfe, p: &Preparada) -> Result<(), Erro> {
-    let proximo = notas.proximo_numero(&p.serie)?;
-    let msg = match notas.ocupante(&p.serie, p.numero)? {
+    let ambiente = if p.nota.tp_amb == 1 {
+        Ambiente::Producao
+    } else {
+        Ambiente::Homologacao
+    };
+    let proximo = notas.proximo_numero(ambiente, &p.serie)?;
+    let msg = match notas.ocupante(ambiente, &p.serie, p.numero)? {
         None => return Ok(()),
         Some(Ocupante::Nota(chave, Situacao::Pendente)) => format!(
             "o numero {} da serie {} esta com uma NF-e pendente (chave {chave}): retome os pendentes para saber o que a \
@@ -132,15 +145,17 @@ fn conferir_o_certificado<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<(), Er
     }
 }
 
-/// Monta, assina e GRAVA como pendente a nota do pedido. Devolve o pedido preparado, a NF-e assinada e a linha.
+/// Monta, assina e GRAVA como pendente a nota do pedido. Com `corrige`, a nota toma o lugar da off-line recusada, com a
+/// mesma chave ([`Corrigida::conferir`]). Devolve o pedido preparado, a NF-e assinada e a linha.
 pub(crate) fn preparar_e_gravar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     pedido: Value,
     estrito: bool,
     epec: bool,
+    corrige: Option<&Corrigida>,
 ) -> Result<(Preparada, String, Registro), Erro> {
     let notas = ctx.pasta()?;
-    conferir_a_chave_anterior(notas)?;
+    conferir_a_chave_anterior(notas, corrige)?;
     let p = preparar(ctx.config, Some(notas), pedido, ctx.agora, estrito, epec)?;
     // cada modelo tem a sua pasta, a sua numeracao e as suas regras: o 55 vai por `nfe`, o 65 por `nfce`
     if p.nota.modelo.to_string() != notas.modelo() {
@@ -150,7 +165,9 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
             notas.modelo()
         )));
     }
-    conferir_o_numero(notas, &p)?;
+    if corrige.is_none() {
+        conferir_o_numero(notas, &p)?;
+    }
     conferir_o_certificado(ctx)?;
     let montada = montagem::montar(&p.nota)?;
     let assinada = montagem::assinar_com(&montada, ctx.certificado, &ctx.qr)?;
@@ -162,13 +179,21 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
         _ => None,
     };
     let registro = Registro {
-        desde: ctx.segundos(),
+        desde: corrige.map_or_else(|| ctx.segundos(), |c| c.registro.desde),
         prazo,
         ..Registro::da_nfe(&lida, Situacao::Pendente)
     };
+    if let Some(c) = corrige {
+        c.conferir(&registro)?;
+    }
     notas.guardar_pendente(&registro, &assinada)?;
     // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
     if let Err(e) = idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave)) {
+        // a off-line corrigida volta a ser a de antes: o consumidor tem o cupom dela, ela nunca sai da pasta
+        if let Some(c) = corrige {
+            notas.guardar_pendente(&c.registro, &c.assinada)?;
+            return Err(e);
+        }
         // sem a chave gravada a repeticao nao saberia desta nota: ela sai da pasta e nada vai a SEFAZ. Se nem sair ela
         // consegue, a pessoa precisa saber: a pendente assinada ficou e o retomar a enviaria
         return Err(match notas.descartar_pendente(&registro.chave) {
@@ -188,10 +213,14 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
 /// A repeticao com a mesma chave de idempotencia: a nota que a chamada anterior gravou ainda esta na pasta (pendente,
 /// autorizada, denegada, cancelada, em EPEC)? Entao nao se emite outra; a recusa diz qual e' ela. A nota rejeitada saiu
 /// da pasta (o numero voltou a ficar livre) e a repeticao emite de novo.
-fn conferir_a_chave_anterior(notas: &NotasNfe) -> Result<(), Erro> {
+/// A off-line recusada que se corrige agora e' a excecao: e' a mesma nota.
+fn conferir_a_chave_anterior(notas: &NotasNfe, corrige: Option<&Corrigida>) -> Result<(), Erro> {
     let Some(chave) = idempotencia::anterior().and_then(|a| a.chave) else {
         return Ok(());
     };
+    if corrige.is_some_and(|c| c.registro.chave == chave) {
+        return Ok(());
+    }
     let r = match notas.registro(&chave) {
         Ok(r) => r,
         Err(ErroNotas::NaoEncontrada) => return Ok(()),
@@ -232,7 +261,17 @@ pub async fn emitir<T: Transporte>(
     pedido: Value,
     estrito: bool,
 ) -> Result<Emitida, Erro> {
-    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, false)?;
+    emitir_corrigindo(ctx, pedido, estrito, None).await
+}
+
+/// [`emitir`], ou a transmissao da off-line recusada que o pedido corrige.
+pub(crate) async fn emitir_corrigindo<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    pedido: Value,
+    estrito: bool,
+    corrige: Option<&Corrigida>,
+) -> Result<Emitida, Erro> {
+    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, false, corrige)?;
     let notas = ctx.pasta()?;
     let montada_avisos = montagem::avisos(&p.nota);
     let resultado = ctx.cliente.autorizar(&assinada).await?;
@@ -299,7 +338,11 @@ pub(super) fn aplicar_resultado(
             }
             notas.descartar_pendente(&nota.chave)?;
             if matches!(r.desfecho, Desfecho::NumeroJaUsado { .. }) {
-                notas.consumir_numero(&nota.serie, nota.numero_inteiro())?;
+                notas.consumir_numero(
+                    ambiente_de(&nota.ambiente),
+                    &nota.serie,
+                    nota.numero_inteiro(),
+                )?;
             }
             return Ok(None);
         }

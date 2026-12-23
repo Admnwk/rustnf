@@ -224,6 +224,9 @@ pub struct Inutilizacao {
     pub fim: u64,
     /// Ano do pedido, 4 digitos.
     pub ano: String,
+    /// `homologacao` ou `producao`. O indice de antes nao o guardava: a leitura o tira do XML da faixa.
+    #[serde(default)]
+    pub ambiente: String,
     /// `nProt` da inutilizacao.
     pub protocolo: String,
     /// Sempre [`Situacao::Inutilizada`].

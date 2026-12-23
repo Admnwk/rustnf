@@ -17,7 +17,7 @@ use rustnf::nfe::montagem::OpcoesQr;
 use rustnf_app::config::Config;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{self, danfce, Modo, Pendente};
-use rustnf_app::notas::nfe::NotasNfe;
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe};
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
@@ -234,7 +234,10 @@ impl Servicos {
         let numero = self
             .notas_nfce(&c)
             .ok()
-            .and_then(|n| n.proximo_numero(c.nfe.serie.trim()).ok())
+            .and_then(|n| {
+                n.proximo_numero(ambiente_de(&c.nfe.ambiente), c.nfe.serie.trim())
+                    .ok()
+            })
             .unwrap_or(1);
         ContextoNfe::de_config(&c, hoje, numero)
     }
