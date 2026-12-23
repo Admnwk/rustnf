@@ -196,8 +196,12 @@ impl Registro {
         self.situacao == Situacao::Pendente && self.offline && !self.recusa.is_empty()
     }
 
+    /// O `a_fazer` da nota de que a SEFAZ tem o EPEC, com a venda tambem em outro EPEC.
+    pub const COM_O_CONTADOR: &'static str = "falar_com_o_contador";
+
     /// O que falta fazer com a nota que um EPEC substituiu: `consultar` (a retomada ainda nao confirmou o que a SEFAZ fez com
-    /// ela), `inutilizar` (a SEFAZ confirmou que nao a tem) ou `cancelar` (a SEFAZ a autorizou e ela segue autorizada). Vazio
+    /// ela), `inutilizar` (a SEFAZ confirmou que nao a tem), `cancelar` (a SEFAZ a autorizou e ela segue autorizada) ou
+    /// [`Registro::COM_O_CONTADOR`] (a SEFAZ tem o EPEC dela). Vazio
     /// nas demais notas.
     #[must_use]
     pub fn a_fazer(&self) -> &'static str {
@@ -205,7 +209,8 @@ impl Registro {
             _ if self.substituida_por.is_empty() => "",
             Situacao::Autorizada => "cancelar",
             Situacao::Pendente if self.inutilizavel_por_substituicao() => "inutilizar",
-            Situacao::Pendente | Situacao::Epec => "consultar",
+            Situacao::Pendente => "consultar",
+            Situacao::Epec => Self::COM_O_CONTADOR,
             _ => "",
         }
     }

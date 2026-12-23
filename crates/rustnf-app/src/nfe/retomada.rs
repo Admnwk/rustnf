@@ -59,9 +59,6 @@ impl Retomada {
         }
     }
 
-    /// O `a_fazer` da nota de que a SEFAZ tem o EPEC, com a venda tambem em outro EPEC.
-    pub const COM_O_CONTADOR: &str = "falar_com_o_contador";
-
     /// A chave do EPEC que substituiu esta nota (vazio = nao foi substituida). Vai no `resultado` da consulta.
     #[must_use]
     pub fn substituida_por(&self) -> &str {
@@ -72,7 +69,7 @@ impl Retomada {
     }
 
     /// O que a pessoa tem de fazer com a nota substituida, pela norma (MOC 7.00, Anexo III, item 2.3.3): `cancelar` (a SEFAZ
-    /// a autorizou), `inutilizar` (a SEFAZ nao a tem) ou [`Retomada::COM_O_CONTADOR`] (a SEFAZ tem o EPEC dela e o da nota
+    /// a autorizou), `inutilizar` (a SEFAZ nao a tem) ou [`Registro::COM_O_CONTADOR`] (a SEFAZ tem o EPEC dela e o da nota
     /// que a substituiu); vazio = nada. Vai no `resultado` da consulta.
     #[must_use]
     pub fn a_fazer(&self) -> &str {
@@ -171,7 +168,9 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         };
         if let Some(Desfecho::SoEpec { .. }) = passo.resultado.as_ref().map(|x| &x.desfecho) {
             match notas.marcar_epec(&r.chave) {
-                Ok(r) if r.situacao == Situacao::Epec => a_transmitir.push(r),
+                Ok(r) if r.situacao == Situacao::Epec && r.substituida_por.is_empty() => {
+                    a_transmitir.push(r);
+                }
                 // outra janela a resolveu (ou a trocou) enquanto a SEFAZ respondia: vale o que ela gravou
                 Ok(r) => {
                     let aviso = format!(
@@ -322,7 +321,7 @@ async fn consultar_substituida<T: Transporte>(
         ),
         // o EPEC desta nota existe: o numero nao se inutiliza, e transmiti-la seria a segunda nota da venda
         (Desfecho::SoEpec { .. }, _) | (Desfecho::NaoRecebida, Some(Situacao::Epec)) => {
-            (Retomada::COM_O_CONTADOR, Some(dois_epec(notas, r)))
+            (Registro::COM_O_CONTADOR, Some(dois_epec(notas, r)))
         }
         (Desfecho::NaoRecebida, _) => (
             "inutilizar",
@@ -431,7 +430,7 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     let sem = feitos
         .iter()
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
-        .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Retomada::COM_O_CONTADOR))
+        .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
         .count();
     if sem > 0 {
         return Some(Erro::Rede(format!(

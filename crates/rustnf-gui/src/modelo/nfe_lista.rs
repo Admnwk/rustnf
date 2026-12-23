@@ -185,6 +185,15 @@ pub fn rotulo_do_registro(r: &Registro) -> &'static str {
 #[must_use]
 pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
     match r.situacao {
+        // a venda ja saiu em outra nota (EPEC): esta nunca se envia de novo
+        Situacao::Epec if !r.substituida_por.is_empty() => Some(
+            "A SEFAZ tem o EPEC desta nota, e a venda também saiu em outra NF-e. Só uma das duas pode ser transmitida: fale com o contador."
+                .into(),
+        ),
+        Situacao::Pendente if !r.substituida_por.is_empty() => Some(
+            "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la ou inutilizar o número."
+                .into(),
+        ),
         Situacao::Pendente if r.offline && r.recusa.is_empty() => Some(
             "A NFC-e foi emitida sem internet (contingência off-line) e ainda não foi transmitida à SEFAZ. O cupom entregue ao cliente vale, mas a nota tem prazo para ser transmitida: use Retomar (ou Fechar o caixa, no Caixa)."
                 .into(),
@@ -432,6 +441,22 @@ impl ListaNfe {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_nota_trocada_por_um_epec_nao_manda_transmitir() {
+        for situacao in [Situacao::Epec, Situacao::Pendente] {
+            let mut r = Registro {
+                situacao,
+                ..Registro::default()
+            };
+            let comum = aviso_da_situacao(&r).unwrap();
+            r.substituida_por = "k2".into();
+            let trocada = aviso_da_situacao(&r).unwrap();
+            assert!(trocada.contains("outra NF-e"), "{trocada}");
+            assert!(!trocada.contains("reenvia") && !trocada.contains("para transmiti-la"));
+            assert_ne!(comum, trocada);
+        }
+    }
 
     #[test]
     fn a_nfce_off_line_por_transmitir_nao_e_sem_resposta() {

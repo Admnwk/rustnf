@@ -396,7 +396,7 @@ mod testes {
     #[test]
     fn a_nota_trocada_por_um_epec_diz_a_providencia_e_nao_manda_tentar_de_novo() {
         for (status, a_fazer, situacao) in [
-            ("so_epec", Retomada::COM_O_CONTADOR, Situacao::Pendente),
+            ("so_epec", "falar_com_o_contador", Situacao::Epec),
             ("nao_recebida", "inutilizar", Situacao::Pendente),
             ("autorizada", "cancelar", Situacao::Autorizada),
         ] {

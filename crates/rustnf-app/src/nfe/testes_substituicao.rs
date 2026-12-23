@@ -574,40 +574,14 @@ async fn epec_com_situacao_desconhecida_tenta_o_vinculo_e_avisa_para_nao_retomar
 /// segunda nota da venda.
 #[tokio::test]
 async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
-    substituida_com_epec(false).await;
-    substituida_com_epec(true).await;
-}
-
-/// `em_epec`: a linha que a versao anterior deixou em EPEC (o registro respondeu enquanto outra janela a trocava).
-async fn substituida_com_epec(em_epec: bool) {
-    let (c, pendente, epec) = com_substituida(&format!("nfe-subst-124-{em_epec}")).await;
-    let mut antes = Situacao::Pendente;
-    if em_epec {
-        let indice = c.notas.pasta().join("indice.json");
-        let mut v: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&indice).unwrap()).unwrap();
-        for n in v["notas"].as_array_mut().unwrap() {
-            n["situacao"] = json!("epec");
-        }
-        std::fs::write(&indice, v.to_string()).unwrap();
-        antes = Situacao::Epec;
-        // a SEFAZ da UF nao tem a nota: o numero de um EPEC registrado nao se inutiliza
-        c.roteiro(vec![
-            (CON, consulta("217", NAO_CONSTA, "")),
-            (AUT, tempo()),
-            (CON, tempo()),
-        ]);
-        let feitos = retomar(&depois(&c, 2)).await.unwrap();
-        let dela = feitos.iter().find(|f| f.chave == pendente).unwrap();
-        assert_eq!(dela.a_fazer(), "falar_com_o_contador");
-        assert!(!c
-            .notas
-            .registro(&pendente)
-            .unwrap()
-            .inutilizavel_por_substituicao());
-    }
-    for (quando, autoriza) in [(5, true), (3600, false)] {
-        let mut r = vec![(CON, consulta("124", "Autorizado o EPEC", ""))];
+    let (c, pendente, epec) = com_substituida("nfe-subst-124").await;
+    // o 124 fica gravado: a UF que depois diz nao ter a nota (217) nao libera o numero, porque o EPEC existe
+    for (quando, resposta, autoriza) in [
+        (5, consulta("124", "Autorizado o EPEC", ""), true),
+        (3600, consulta("217", NAO_CONSTA, ""), false),
+        (5400, consulta("124", "Autorizado o EPEC", ""), false),
+    ] {
+        let mut r = vec![(CON, resposta)];
         if autoriza {
             r.push((
                 AUT,
@@ -619,12 +593,15 @@ async fn substituida_com_epec(em_epec: bool) {
         let dela = feitos.iter().find(|f| f.chave == pendente).unwrap();
         assert_eq!(
             (dela.acao, dela.situacao, dela.a_fazer()),
-            ("consultou", Some(antes), "falar_com_o_contador")
+            ("consultou", Some(Situacao::Epec), "falar_com_o_contador")
         );
         let aviso = dela.aviso.as_deref().unwrap();
         assert!(aviso.contains("so' uma das duas"), "{aviso}");
         assert_eq!(dela.para_json()["substituida_por"], epec.as_str());
         assert!(erro_da_retomada(&feitos).is_none(), "repetir nao resolve");
+        let linha = c.notas.registro(&pendente).unwrap();
+        assert_eq!(linha.a_fazer(), "falar_com_o_contador");
+        assert!(!linha.inutilizavel_por_substituicao());
     }
     // autorizada mais tarde, se cancela
     c.roteiro(vec![(
