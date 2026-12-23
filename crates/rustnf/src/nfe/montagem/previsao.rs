@@ -17,7 +17,8 @@
 //! ter ficado sem conferir. Numa nota que ja' e' recusada hoje, corrija a nota primeiro.
 //!
 //! O IBS/CBS do item se calcula na leitura do pedido. [`previsao_do_pedido`] rele o pedido em cada data, com as aliquotas
-//! dela; [`previsao`], que so' tem a [`Nota`] ja' lida, confere todas as datas com o IBS/CBS do dia em que ela foi lida.
+//! dela; [`previsao`], que so' tem a [`Nota`] ja' lida, confere todas as datas com o IBS/CBS e o
+//! Imposto Seletivo do dia em que ela foi lida.
 
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
 
@@ -162,6 +163,13 @@ fn emitida_em(n: &Nota, dia: NaiveDate, uf: &str, tp_amb: i64) -> Nota {
     let mut c = n.clone();
     c.emissao = local + Duration::days((dia - local.date_naive()).num_days());
     c.tp_amb = tp_amb;
+    // o Imposto Seletivo do item acompanha a emissao: a conta fica a do dia em que a nota foi lida, como a do IBS/CBS
+    let antes = local.date_naive().to_string();
+    for s in c.itens.iter_mut().filter_map(|it| it.seletivo.as_mut()) {
+        if s.data == antes {
+            s.data = dia.to_string();
+        }
+    }
     c
 }
 

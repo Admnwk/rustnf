@@ -81,6 +81,7 @@
   {"nome":"50.000 litros nao sao 50","troca":{"cst":"200","cclass_trib_is":"200013","litros_alcool":"50.000"},"regra":"litros_alcool"},
   {"nome":"importacao na Duimp tem outro leiaute e fator","troca":{"cclass_trib_is":"000007","documento":"duimp"},"regra":"documento"},
   {"nome":"servico na DeRE tem outro leiaute","troca":{"cclass_trib_is":"000006","ncm":null,"documento":"dere","p_alcool":null},"regra":"documento"},
+  {"nome":"regular que a NF-e nao admite","troca":{"cst":"550","cclass_trib_is":"550001","cst_reg":"400","cclass_trib_is_reg":"400001"},"regra":"documento"},
   {"nome":"regular de importacao leva fator","troca":{"cst":"550","cclass_trib_is":"550003","cst_reg":"000","cclass_trib_is_reg":"000007"},"regra":"importacao"}
  ],
  "erro_base": {"cst": "000", "cclass_trib_is": "000001", "ncm": "22030000", "documento": "nfe", "data": "2027-02-02", "base": "100.00", "p_alcool": "5"},

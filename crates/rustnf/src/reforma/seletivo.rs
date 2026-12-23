@@ -535,17 +535,7 @@ pub fn conferir(e: &EntradaIS) -> Resultado<Conferido> {
     }
     let k = classificacao(cod)?;
     conferir_codigo(k, &d, m.as_deref())?;
-    if !k.documentos.iter().any(|x| x == doc) {
-        return erro(
-            format!(
-                "cClassTribIS {} nao e' admitido em {} (vale em: {}) -- IT 2026.004 sec. 2",
-                k.codigo,
-                doc.to_uppercase(),
-                k.documentos.join(", ")
-            ),
-            "documento",
-        );
-    }
+    conferir_documento(k, doc)?;
     if let Some(p) = p {
         conferir_ncm(k, &p.ncm)?;
     }
@@ -554,6 +544,21 @@ pub fn conferir(e: &EntradaIS) -> Resultado<Conferido> {
         classe: k,
         produto: p,
     })
+}
+
+fn conferir_documento(k: &ClassIS, doc: &str) -> Resultado<()> {
+    if k.documentos.iter().any(|x| x == doc) {
+        return Ok(());
+    }
+    erro(
+        format!(
+            "cClassTribIS {} nao e' admitido em {} (vale em: {}) -- IT 2026.004 sec. 2",
+            k.codigo,
+            doc.to_uppercase(),
+            k.documentos.join(", ")
+        ),
+        "documento",
+    )
 }
 
 fn conferir_codigo(k: &ClassIS, d: &str, m: Option<&str>) -> Resultado<()> {
@@ -1021,6 +1026,7 @@ fn regular(k: &ClassIS, p: &ProdutoIS, e: &EntradaIS) -> Resultado<Option<&'stat
             "importacao",
         );
     }
+    conferir_documento(r, doc_de(&e.documento)?)?;
     Ok(Some(r))
 }
 

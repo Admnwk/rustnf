@@ -86,8 +86,8 @@ fn a_montagem_recusa_a_aliquota_da_outra_data() {
 #[test]
 fn diferimento_so_com_a_operacao() {
     let mut e = entrada("cst_e_pagamento", "exc 7 cst 51 na operacao interna");
-    let icms = |op: &str| json!({"codigo": "51", "vbc": "31.80", "p_icms": "18", "v_icms_op": op});
-    e["itens"][0]["icms"] = icms("5.72");
+    e["itens"][0]["icms"] =
+        json!({"codigo": "51", "vbc": "31.80", "p_icms": "18", "v_icms_op": "5.72"});
     let erro = montar(&nota_de_json(&e).unwrap()).unwrap_err();
     assert_eq!((erro.campo.as_str(), erro.regra.as_str()), ("vICMS", "353"));
     e["itens"][0]["icms"]["p_dif"] = json!("100");

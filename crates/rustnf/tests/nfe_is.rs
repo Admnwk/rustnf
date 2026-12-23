@@ -12,7 +12,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use rustnf::nfe::montagem::{
-    campos_desconhecidos, conferir, montar, nota_de_json, ErroMontagem, Nota, TipoAviso,
+    campos_desconhecidos, conferir, montar, nota_de_json, previsao, previsao_do_pedido,
+    ErroMontagem, Nota, TipoAviso,
 };
 use rustnf::reforma::calendario::{
     definir_inicio_cobranca, INICIO_COBRANCA_LEI, INICIO_COBRANCA_PROPOSTO,
@@ -219,4 +220,33 @@ fn o_mes_da_nota_referenciada() {
     let mut e = caso(&j, "casos", "pequeno_produtor_sem_ibscbs");
     e["refs_nfe"] = json!([]);
     assert_eq!(ler(&e).itens[0].seletivo.as_ref().unwrap().mes_ref, None);
+}
+
+/// A previsao de vigencia muda so' o dia da nota: o grupo do item acompanha, e nenhuma data acusa o calculo de outra. O
+/// pedido relido antes do leiaute novo e' recusado pela data (225).
+#[test]
+fn a_previsao_acompanha_o_grupo() {
+    let j = casos();
+    let e = caso(&j, "casos", "pequeno_produtor_sem_ibscbs");
+    let n = ler(&e);
+    let ms = previsao(&n, n.emissao.date_naive(), 90);
+    assert!(!ms.is_empty());
+    for m in &ms {
+        let textos: Vec<&str> = m.novas.iter().map(|r| r.texto.as_str()).collect();
+        assert!(
+            !m.parcial && !textos.iter().any(|t| t.contains("Imposto Seletivo")),
+            "{} {textos:?}",
+            m.dia
+        );
+    }
+    let hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 20).unwrap();
+    let ms = previsao_do_pedido(&e, hoje, 20).unwrap();
+    let no_dia = ms
+        .iter()
+        .find(|m| {
+            m.regras.iter().any(|r| r.chave == "nt2026_013.campos")
+                && m.dia.to_string() == "2027-02-02"
+        })
+        .unwrap();
+    assert!(no_dia.novas.is_empty(), "{no_dia:?}");
 }
