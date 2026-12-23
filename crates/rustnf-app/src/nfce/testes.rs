@@ -276,7 +276,9 @@ async fn autorizada_guarda_a_nota_gasta_o_numero_e_o_cupom_sai_em_pdf_e_escpos()
     let (xml, cancelada) = danfce::xml_da_pasta(&c.notas, &x.chave).unwrap();
     assert!(!cancelada);
     let op = danfce::opcoes(&c.config, Pedido::default(), false).unwrap();
-    assert!(danfce::pdf(&xml, &op).unwrap().starts_with(b"%PDF"));
+    let cupom = danfce::pdf(&xml, &op).unwrap();
+    assert!(cupom.bytes.starts_with(b"%PDF"));
+    assert_eq!(cupom.aviso, None);
     let estreita = Pedido {
         largura: Some(58),
         ..Pedido::default()
@@ -286,7 +288,13 @@ async fn autorizada_guarda_a_nota_gasta_o_numero_e_o_cupom_sai_em_pdf_e_escpos()
         danfce::pdf(&xml, &op).unwrap(),
         danfce::pdf(&xml, &op58).unwrap()
     );
-    assert!(!danfce::escpos(&xml, &op).unwrap().is_empty());
+    assert!(!danfce::escpos(&xml, &op).unwrap().bytes.is_empty());
+    // o vNFTot soma tributos que os itens nao mostram: os dois formatos avisam
+    let soma = xml.replacen("</ICMSTot>", "</ICMSTot><vNFTot>99999.99</vNFTot>", 1);
+    assert_ne!(soma, xml);
+    let aviso = Some(crate::impresso::DANFCE_SEM_TRIBUTOS);
+    assert_eq!(danfce::pdf(&soma, &op).unwrap().aviso, aviso);
+    assert_eq!(danfce::escpos(&soma, &op).unwrap().aviso, aviso);
     let caminho = danfce::guardar(&c.notas, &x.chave, b"%PDF-1.4").unwrap();
     assert!(caminho.is_file());
     // colunas que a impressora nao tem
@@ -402,7 +410,7 @@ async fn offline_grava_pendente_com_o_prazo_e_a_retomada_transmite() {
             ..Pedido::default()
         };
         let op = danfce::opcoes(&c.config, p, false).unwrap();
-        assert!(danfce::pdf(&texto, &op).unwrap().starts_with(b"%PDF"));
+        assert!(danfce::pdf(&texto, &op).unwrap().bytes.starts_with(b"%PDF"));
     }
 
     // a retomada consulta a chave (nao consta) e transmite a MESMA nota

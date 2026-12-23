@@ -38,6 +38,7 @@ mod agente;
 mod cadastros;
 mod emitir;
 mod eventos;
+mod impresso;
 mod nfce;
 mod nfe;
 mod nfe_emissao;
@@ -54,6 +55,7 @@ pub use eventos::{
     conferir_evento, conferir_lote, consultar_dps_nota, historico_da_nota, registrar_evento_nota,
     ParadaDoLote,
 };
+pub use impresso::Gerado;
 pub use nfce::{emitir_nfce, Documento};
 pub use nfe::{
     cancelar_doc, cancelar_nfe, conferir_cancelamento_doc, conferir_cancelamento_nfe,

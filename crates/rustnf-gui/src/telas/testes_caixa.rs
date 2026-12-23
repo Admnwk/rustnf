@@ -268,6 +268,35 @@ fn venda_inteira_pelo_teclado_autorizada_e_o_cupom_sai(cx: &mut TestAppContext) 
     assert_eq!(destino, Destino::Mostrar);
     assert_eq!(caminho.extension().and_then(|e| e.to_str()), Some("escpos"));
     assert!(!std::fs::read(&caminho).unwrap().is_empty());
+    assert!(!existe(cx, &c, "caixa-aviso-do-cupom"));
+    // o vNFTot soma tributos que os precos do cupom nao tem: ele sai, com o aviso na tela, nos dois formatos
+    let xml = c
+        .servicos
+        .caminho_do_xml_nfce(&c.config, &notas[0].1)
+        .unwrap();
+    let original = std::fs::read_to_string(&xml).unwrap();
+    let soma = original.replacen("</ICMSTot>", "</ICMSTot><vNFTot>99999.99</vNFTot>", 1);
+    assert_ne!(soma, original);
+    for (k, botao) in ["caixa-cupom-abrir", "caixa-cupom-escpos"]
+        .into_iter()
+        .enumerate()
+    {
+        std::fs::write(&xml, &soma).unwrap();
+        clicar(cx, &c, botao);
+        let abridor = c.abridor.clone();
+        esperar_ate(cx, "o cupom com aviso", move |_| {
+            abridor.pedidos().len() == 3 + 2 * k
+        });
+        assert!(existe(cx, &c, "caixa-aviso-do-cupom"), "{botao}");
+        // com a nota que fecha, o aviso some
+        std::fs::write(&xml, &original).unwrap();
+        clicar(cx, &c, botao);
+        let abridor = c.abridor.clone();
+        esperar_ate(cx, "o cupom sem aviso", move |_| {
+            abridor.pedidos().len() == 4 + 2 * k
+        });
+        assert!(!existe(cx, &c, "caixa-aviso-do-cupom"), "{botao}");
+    }
     // o desfecho da autorizada fica pronto para a proxima: uma nova venda apaga o aviso
     digitar(cx, &c, "caixa-busca", "C2");
     tecla(cx, &c, "enter");

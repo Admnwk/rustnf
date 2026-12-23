@@ -315,6 +315,21 @@ async fn danfce_pelo_binario_gera_pdf_e_escpos_com_bytes_estaveis() {
     ]);
     assert_eq!(codigo, 0, "{err}");
     assert_eq!(escpos, std::fs::read(&bin2).unwrap());
+    // o vNFTot soma tributos que os precos impressos nao tem: o arquivo sai e o aviso vai no stderr
+    assert!(!err.contains("aviso:"), "{err}");
+    let texto = std::fs::read_to_string(&xml).unwrap();
+    let soma = texto.replacen("</ICMSTot>", "</ICMSTot><vNFTot>99999.99</vNFTot>", 1);
+    let soma = c.pasta.escrever("soma.xml", soma.as_bytes());
+    for formato in ["--pdf", "--escpos"] {
+        let (codigo, out, err) = c.binario(&["danfce", &soma, formato, "-"]);
+        assert_eq!(codigo, 0, "{err}");
+        assert!(!out.contains("aviso:"), "o stdout e' so' o arquivo");
+        assert!(
+            err.contains("aviso: o cupom saiu com os itens")
+                && err.contains("Manual do DANFE NFC-e 6.1"),
+            "{formato}: {err}"
+        );
+    }
     // P3 (varredura de 15/12): a largura ilegivel e' erro, nao o padrao calado
     let (codigo, _, err) = c.binario(&["danfce", &xml, "--escpos", &bin2, "--largura", "abc"]);
     assert_eq!(codigo, 2, "{err}");

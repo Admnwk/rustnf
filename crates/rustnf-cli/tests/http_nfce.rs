@@ -105,10 +105,21 @@ async fn emitir_autorizada_guarda_na_pasta_da_nfce_e_o_danfce_sai_em_pdf_e_em_es
     assert_eq!(cab["content-type"], "application/pdf");
     assert!(corpo.starts_with(b"%PDF"), "nao e' um PDF");
     let rota = "/nfce/danfce?formato=escpos&largura=58&colunas=32";
-    let (st, cab, corpo) = enviar(&app, requisicao("POST", rota, &[], xml.into_bytes())).await;
+    let req = requisicao("POST", rota, &[], xml.clone().into_bytes());
+    let (st, cab, corpo) = enviar(&app, req).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(cab["content-type"], "application/octet-stream");
     assert!(corpo.starts_with(&[0x1b, 0x40]), "ESC @ no comeco");
+    assert!(!cab.contains_key("x-rustnf-aviso"));
+    // o vNFTot soma tributos que os precos impressos nao tem: o corpo e' o arquivo e o aviso vai no cabecalho
+    let soma = xml.replacen("</ICMSTot>", "</ICMSTot><vNFTot>99999.99</vNFTot>", 1);
+    for rota in ["/nfce/danfce", rota] {
+        let req = requisicao("POST", rota, &[], soma.clone().into_bytes());
+        let (st, cab, _) = enviar(&app, req).await;
+        assert_eq!(st, StatusCode::OK);
+        let aviso = cab["x-rustnf-aviso"].to_str().unwrap();
+        assert!(aviso.contains("Manual do DANFE NFC-e 6.1"), "{aviso}");
+    }
 }
 
 #[tokio::test]

@@ -193,6 +193,9 @@ impl fmt::Debug for Opcoes<'_> {
 /// O JSON do DANFE a partir do XML da NF-e (`nfeProc` ou `NFe` solta): o conteudo, o plano das folhas (`plano`) e as
 /// folhas (`paginas`, cada uma com as operacoes de desenho em cm).
 ///
+/// No leiaute RTC, `rtc.precos_sem_tributos` = `true` avisa que os itens e os totais dos produtos sairam sem o IBS, a CBS
+/// e o IS que o `vNFTot` soma, porque a nota nao deixa derivar o preco com eles (NT 2026.010, itens 4.8 a 4.13).
+///
 /// # Errors
 ///
 /// [`ErroDanfe`] quando o XML nao e' uma NF-e legivel ou a nota nao tem DANFE (rejeitada, NFC-e, contingencia sem os

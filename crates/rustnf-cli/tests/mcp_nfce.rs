@@ -191,6 +191,15 @@ async fn gerar_danfce_devolve_o_pdf_e_o_escpos_em_base64() {
         "application/octet-stream"
     );
     assert!(blob(&r).starts_with(&[0x1b, 0x40]));
+    assert!(!r["content"][0]["text"].as_str().unwrap().contains("Aviso"));
+    let soma = xml.replacen("</ICMSTot>", "</ICMSTot><vNFTot>99999.99</vNFTot>", 1);
+    let r = chamar(&app, "gerar_danfce", json!({"xml": soma})).await;
+    assert_eq!(r["isError"], false, "{r}");
+    let texto = r["content"][0]["text"].as_str().unwrap();
+    assert!(
+        texto.contains("Aviso: o cupom saiu com os itens"),
+        "{texto}"
+    );
 
     for ruim in [
         json!({"xml": "<a/>"}),

@@ -145,6 +145,31 @@ async fn emitir_autorizada_guarda_a_nota_e_o_danfe_sai_do_xml_guardado() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(cab["content-type"], "application/pdf");
     assert!(corpo.starts_with(b"%PDF"), "nao e' um PDF");
+    assert!(!cab.contains_key("x-rustnf-aviso"));
+    // o DANFE com os precos sem os tributos que o vNFTot soma
+    let casos: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../rustnf/tests/casos/danfe.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let sem_tributos = casos["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["nome"] == "rtc_valores_comerciais")
+        .unwrap()["xml"]
+        .as_str()
+        .unwrap()
+        .replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
+    let req = requisicao("POST", "/nfe/danfe", &[], sem_tributos.into_bytes());
+    let (st, cab, corpo) = enviar(&app, req).await;
+    assert_eq!(st, StatusCode::OK);
+    assert!(corpo.starts_with(b"%PDF"), "nao e' um PDF");
+    let aviso = cab["x-rustnf-aviso"].to_str().unwrap();
+    assert!(aviso.contains("NT 2026.010"), "{aviso}");
 }
 
 #[tokio::test]

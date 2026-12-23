@@ -513,6 +513,29 @@ fn baixar_com_ciencia_traz_a_nota_completa_e_o_danfe_abre(cx: &mut TestAppContex
     assert_eq!(destino, Destino::Abrir);
     assert_eq!(caminho.extension().and_then(|e| e.to_str()), Some("pdf"));
     assert!(std::fs::read(&caminho).unwrap().starts_with(b"%PDF"));
+    assert!(!existe(cx, &c, "recebidas-aviso-do-danfe"));
+    // no leiaute da Reforma, com o vNFTot somando tributos que os precos nao tem: o DANFE sai com o aviso
+    let xml = NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .recebidas()
+        .unwrap()
+        .caminho_do_proc(&c.chaves.resumo)
+        .unwrap();
+    let texto = std::fs::read_to_string(&xml).unwrap();
+    let (antes, resto) = texto.split_once("<dhEmi>").unwrap();
+    let (_, depois) = resto.split_once("</dhEmi>").unwrap();
+    let soma = format!("{antes}<dhEmi>2027-03-10T09:00:00-03:00</dhEmi>{depois}").replacen(
+        "</ICMSTot>",
+        "</ICMSTot><vNFTot>99999.99</vNFTot>",
+        1,
+    );
+    std::fs::write(&xml, soma).unwrap();
+    clicar(cx, &c, "recebidas-abrir-danfe");
+    let abridor = c.abridor.clone();
+    esperar_ate(cx, "o DANFE com aviso", move |_| {
+        abridor.pedidos().len() == 2
+    });
+    assert!(existe(cx, &c, "recebidas-aviso-do-danfe"));
 }
 
 #[gpui_kit::test]

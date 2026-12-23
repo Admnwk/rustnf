@@ -357,7 +357,7 @@ async fn danfe_da_pasta_gera_o_pdf_marca_a_cancelada_e_guarda_ao_lado_do_xml() {
         vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))],
     );
     let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
-    let pdf = danfe_da_pasta(&c.notas, &c.config, &e.chave).unwrap();
+    let pdf = danfe_da_pasta(&c.notas, &c.config, &e.chave).unwrap().bytes;
     assert!(pdf.starts_with(b"%PDF"));
     let caminho = c.notas.guardar_danfe(&e.chave, &pdf).unwrap();
     assert_eq!(
@@ -371,7 +371,7 @@ async fn danfe_da_pasta_gera_o_pdf_marca_a_cancelada_e_guarda_ao_lado_do_xml() {
     // sem canhoto, outro PDF
     let mut sem = c.config.clone();
     sem.nfe.canhoto = false;
-    assert_ne!(danfe_da_pasta(&c.notas, &sem, &e.chave).unwrap(), pdf);
+    assert_ne!(danfe_da_pasta(&c.notas, &sem, &e.chave).unwrap().bytes, pdf);
 
     // cancelada: a marca d'agua muda o desenho
     let ev = crate::notas::nfe::EventoGuardado {
@@ -382,7 +382,10 @@ async fn danfe_da_pasta_gera_o_pdf_marca_a_cancelada_e_guarda_ao_lado_do_xml() {
     c.notas
         .guardar_evento(&e.chave, &ev, "<procEventoNFe/>", "")
         .unwrap();
-    assert_ne!(danfe_da_pasta(&c.notas, &c.config, &e.chave).unwrap(), pdf);
+    assert_ne!(
+        danfe_da_pasta(&c.notas, &c.config, &e.chave).unwrap().bytes,
+        pdf
+    );
 
     // fora da pasta e XML que nao e' NF-e
     let outra = "1".repeat(44);
@@ -398,10 +401,35 @@ async fn danfe_da_pasta_gera_o_pdf_marca_a_cancelada_e_guarda_ao_lado_do_xml() {
     ));
 }
 
+/// O DANFE com os precos sem os tributos que o `vNFTot` soma sai com o aviso; no leiaute anterior ao da Reforma, nao.
+#[test]
+fn o_danfe_com_os_precos_sem_os_tributos_traz_o_aviso() {
+    let casos: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../rustnf/tests/casos/danfe.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let xml = casos["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["nome"] == "rtc_valores_comerciais")
+        .unwrap()["xml"]
+        .as_str()
+        .unwrap();
+    let aviso = |x: &str| danfe_do_xml(x, true, false, None).unwrap().aviso;
+    assert_eq!(aviso(xml), None, "o preco saiu com os tributos");
+    let fora = xml.replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
+    assert_eq!(aviso(&fora), Some(crate::impresso::DANFE_SEM_TRIBUTOS));
+}
+
 #[tokio::test]
 async fn danfe_da_nota_pendente_sai_como_previa() {
     let (c, chave) = com_pendente("nfe-danfe-previa").await;
-    let pdf = danfe_da_pasta(&c.notas, &c.config, &chave).unwrap();
+    let pdf = danfe_da_pasta(&c.notas, &c.config, &chave).unwrap().bytes;
     assert!(pdf.starts_with(b"%PDF"));
     let caminho = c.notas.guardar_danfe(&chave, &pdf).unwrap();
     assert!(caminho.to_string_lossy().ends_with("-NFe.pdf"));

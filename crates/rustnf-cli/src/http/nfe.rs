@@ -14,6 +14,7 @@ use rustnf::nfe::sefaz::{ClienteSefaz, FalhaRede, Transporte, TransporteHttps};
 use rustnf_app::agente::previa::{self, Documento};
 use rustnf_app::agente::{self, documentos};
 use rustnf_app::config::Config;
+use rustnf_app::impresso::Impresso;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
 use serde_json::{json, Value};
@@ -196,7 +197,7 @@ impl ServidorNfe {
         xml: String,
         canhoto: Option<bool>,
         cancelada: bool,
-    ) -> Result<Vec<u8>, Erro> {
+    ) -> Result<Impresso, Erro> {
         let canhoto = canhoto.unwrap_or(self.config.nfe.canhoto);
         tokio::task::spawn_blocking(move || nfe::danfe_do_xml(&xml, canhoto, cancelada, None))
             .await

@@ -70,6 +70,8 @@ pub(super) struct TelaNfe {
     detalhe: detalhe::Conteudo,
     versao_do_detalhe: u64,
     danfe: detalhe::EstadoDoDanfe,
+    /// O que a pessoa precisa saber do ultimo DANFE ou cupom gerado desta nota.
+    aviso_do_danfe: Option<&'static str>,
     erro: Option<String>,
     chave_copiada: bool,
     _subs: Vec<Subscription>,
@@ -132,6 +134,7 @@ impl TelaNfe {
             detalhe: detalhe::Conteudo::Vazio,
             versao_do_detalhe: 0,
             danfe: detalhe::EstadoDoDanfe::Parado,
+            aviso_do_danfe: None,
             erro: None,
             chave_copiada: false,
             _subs: vec![s1, s2],

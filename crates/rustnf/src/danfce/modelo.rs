@@ -210,9 +210,13 @@ pub struct Danfce {
     /// Divisao III.
     pub totais: Totais,
     /// Itens, acrescimos e desconto sao os derivados do XML com o IBS, a CBS e o IS que o `vNFTot` soma. `false`: os do
-    /// preco anunciado ou os do XML; neste caso, com `vNFTot` diferente do `vNF`, a conta impressa nao fecha no valor a
-    /// pagar.
+    /// preco anunciado ou os do XML.
     pub valores_comerciais: bool,
+    /// Itens, acrescimos e desconto sairam SEM o IBS, a CBS e o IS que o `vNFTot` soma: a nota nao deixa derivar o preco e
+    /// ninguem informou o anunciado, entao a conta impressa nao chega no valor a pagar. O Manual 6.1 (3.1.2 e 3.1.3, OBS.
+    /// 2) exige o preco com os tributos: informe [`Opcoes::precos_anunciados`](super::Opcoes::precos_anunciados).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub precos_sem_tributos: bool,
     /// Divisao III: formas de pagamento.
     pub pagamentos: Vec<Pagamento>,
     /// Divisao III: troco.

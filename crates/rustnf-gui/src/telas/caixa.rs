@@ -122,6 +122,8 @@ pub(super) struct TelaCaixa {
     pub(super) vista: Vista,
     pub(super) desfecho: Option<DesfechoCaixa>,
     pub(super) cupom_do_desfecho: EstadoDoCupom,
+    /// O que a pessoa precisa saber do cupom gerado, com a chave da nota dele: o de outra venda nao aparece nesta.
+    pub(super) aviso_do_cupom: Option<(String, &'static str)>,
     pub(super) erro: Option<String>,
     pub(super) chave_copiada: bool,
     pub(super) entendo: bool,
@@ -276,6 +278,7 @@ impl TelaCaixa {
             vista: Vista::Venda,
             desfecho: None,
             cupom_do_desfecho: EstadoDoCupom::Parado,
+            aviso_do_cupom: None,
             erro: None,
             chave_copiada: false,
             entendo: false,
@@ -832,12 +835,19 @@ impl TelaCaixa {
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.danfce_da_pasta(&config, &chave) })
+                .background_spawn(async move {
+                    servicos
+                        .danfce_da_pasta(&config, &chave)
+                        .map(|g| (chave, g))
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.cupom_do_desfecho = EstadoDoCupom::Parado;
                 match r {
-                    Ok(c) => this.pedir_ao_sistema(crate::servicos::Destino::Abrir, &c, cx),
+                    Ok((chave, g)) => {
+                        this.aviso_do_cupom = g.aviso.map(|a| (chave, a));
+                        this.pedir_ao_sistema(crate::servicos::Destino::Abrir, &g.caminho, cx);
+                    }
                     Err(e) => this.erro = Some(e.texto()),
                 }
                 cx.notify();
@@ -861,11 +871,18 @@ impl TelaCaixa {
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.escpos_da_pasta(&config, &chave) })
+                .background_spawn(async move {
+                    servicos
+                        .escpos_da_pasta(&config, &chave)
+                        .map(|g| (chave, g))
+                })
                 .await;
             this.update(cx, |this, cx| {
                 match r {
-                    Ok(c) => this.pedir_ao_sistema(crate::servicos::Destino::Mostrar, &c, cx),
+                    Ok((chave, g)) => {
+                        this.aviso_do_cupom = g.aviso.map(|a| (chave, a));
+                        this.pedir_ao_sistema(crate::servicos::Destino::Mostrar, &g.caminho, cx);
+                    }
                     Err(e) => this.erro = Some(e.texto()),
                 }
                 cx.notify();

@@ -16,7 +16,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgb, AnyElement, App, AppContext as _, ClipboardItem, Context,
-    InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _,
+    Window,
 };
 use rustnf::nfe::sefaz::evento::TipoEntrega;
 use rustnf_app::notas::nfe::Situacao;
@@ -65,6 +66,7 @@ impl TelaNfe {
         self.detalhe = Conteudo::Carregando;
         self.erro = None;
         self.danfe = EstadoDoDanfe::Parado;
+        self.aviso_do_danfe = None;
         self.chave_copiada = false;
         let (servicos, config, chave, documento) = (
             Arc::clone(&self.servicos),
@@ -101,9 +103,9 @@ impl TelaNfe {
     /// Le de novo a nota aberta (um evento a mudou).
     pub(super) fn reler_o_detalhe(&mut self, cx: &mut Context<Self>) {
         if let Some(chave) = self.escolhida.clone() {
-            let danfe = self.danfe;
+            let (danfe, aviso) = (self.danfe, self.aviso_do_danfe);
             self.ler_o_detalhe(&chave, cx);
-            self.danfe = danfe;
+            (self.danfe, self.aviso_do_danfe) = (danfe, aviso);
         }
     }
 
@@ -158,6 +160,7 @@ impl TelaNfe {
         }
         let chave = n.registro.chave.clone();
         self.danfe = EstadoDoDanfe::Gerando;
+        self.aviso_do_danfe = None;
         self.erro = None;
         cx.notify();
         let versao = self.versao_do_detalhe;
@@ -180,9 +183,10 @@ impl TelaNfe {
                     return;
                 }
                 match r {
-                    Ok(caminho) => {
+                    Ok(gerado) => {
                         this.danfe = EstadoDoDanfe::Parado;
-                        this.pedir_ao_sistema(Destino::Abrir, &caminho, cx);
+                        this.aviso_do_danfe = gerado.aviso;
+                        this.pedir_ao_sistema(Destino::Abrir, &gerado.caminho, cx);
                     }
                     Err(e) => {
                         this.danfe = EstadoDoDanfe::Falhou;
@@ -441,6 +445,11 @@ impl TelaNfe {
             }))
             .children(aviso_de_xml.map(|t| faixa(Gravidade::Aviso, t, cx).id("nfe-aviso-do-xml")))
             .child(self.acoes(n, cx))
+            .children(self.aviso_do_danfe.map(|t| {
+                faixa(Gravidade::Aviso, t, cx)
+                    .id("nfe-aviso-do-danfe")
+                    .test_support()
+            }))
             .children(
                 self.erro
                     .clone()

@@ -15,6 +15,7 @@ use rustnf::nfe::sefaz::ClienteSefaz;
 use rustnf_app::agente::previa::{self, Documento};
 use rustnf_app::agente::{self, documentos};
 use rustnf_app::config::Config;
+use rustnf_app::impresso::Impresso;
 use rustnf_app::nfce::{danfce, Modo};
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::NotasNfe;
@@ -144,7 +145,7 @@ impl ServidorNfce {
         pedido: danfce::Pedido,
         cancelada: bool,
         escpos: bool,
-    ) -> Result<Vec<u8>, Erro> {
+    ) -> Result<Impresso, Erro> {
         let opcoes = danfce::opcoes(&self.config, pedido, cancelada)?;
         tokio::task::spawn_blocking(move || {
             if escpos {

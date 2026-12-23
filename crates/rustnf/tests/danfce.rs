@@ -336,6 +336,52 @@ fn sem_preco_anunciado_o_cupom_deriva_o_preco_com_os_tributos() {
     assert_eq!(d.itens.unwrap()[0].valor_unitario, "15,90");
 }
 
+/// O Manual 6.1 exige o preco com o IBS, a CBS e o IS (3.1.2 e 3.1.3, OBS. 2): o cupom que sai com o do XML quando o
+/// `vNFTot` os soma tem de dizer isso, no conteudo e no JSON.
+#[test]
+fn o_cupom_com_os_precos_sem_os_tributos_avisa() {
+    let c = casos();
+    let padrao = Opcoes::default();
+    let avisa = |x: &str, op: &Opcoes| {
+        let d = danfce::dados(x.as_bytes(), op).unwrap();
+        let json = to_value(&d).unwrap();
+        // a chave so' existe quando ha' o que avisar
+        assert_eq!(
+            json.get("precos_sem_tributos"),
+            d.precos_sem_tributos.then_some(&Value::Bool(true))
+        );
+        d.precos_sem_tributos
+    };
+    let x = String::from_utf8(xml(&caso(&c, "tributos_por_item")).to_vec()).unwrap();
+    // a soma dos itens nao da' o vNFTot
+    assert!(avisa(&x, &padrao));
+    let resumido = Opcoes {
+        resumido: true,
+        ..Opcoes::default()
+    };
+    assert!(
+        avisa(&x, &resumido),
+        "os totais do resumido tambem saem sem"
+    );
+    // fecha: preco derivado, nada a avisar; o mesmo com um item fora do total (indTot 0): avisa
+    let fecha = x.replace("<vNFTot>75.98</vNFTot>", "<vNFTot>77.66</vNFTot>");
+    assert_ne!(fecha, x);
+    assert!(!avisa(&fecha, &padrao));
+    let fora = fecha.replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
+    assert_ne!(fora, fecha);
+    assert!(avisa(&fora, &padrao));
+    // vNFTot igual ao vNF (as regras de 2026) e nota sem vNFTot: o preco do XML e' o preco
+    let igual = x.replace("<vNFTot>75.98</vNFTot>", "<vNFTot>75.24</vNFTot>");
+    assert!(!avisa(&igual, &padrao));
+    let sem = x.replace("<vNFTot>75.98</vNFTot>", "");
+    assert!(!avisa(&sem, &padrao));
+    // com o preco anunciado a conta fecha
+    let anunciado = caso(&c, "preco_anunciado");
+    let texto = String::from_utf8(xml(&anunciado).to_vec()).unwrap();
+    assert!(!avisa(&texto, &opcoes(&anunciado["opcoes"])));
+    assert!(avisa(&texto, &padrao));
+}
+
 /// Manual 6.1, 3.1.2 e 3.1.3: com o preco anunciado, a conta do cupom fecha no valor a pagar do XML; sem preco
 /// anunciado em item nenhum, o cupom e' o do XML.
 #[test]

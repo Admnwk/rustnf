@@ -622,6 +622,13 @@ fn gravar_pdf(saida: &str, pdf: &[u8]) -> Result<(), Erro> {
     Ok(())
 }
 
+/// O aviso do documento impresso, no stderr: o stdout pode estar levando o arquivo.
+pub(super) fn aviso_do_impresso(aviso: Option<&str>) {
+    if let Some(a) = aviso {
+        eprintln!("aviso: {a}");
+    }
+}
+
 fn danfe(a: &ArgDanfeNfe, config: Option<&Path>) -> Result<(), Erro> {
     let efetiva = configuracao::carregar(config)?;
     let canhoto = !a.sem_canhoto && efetiva.config.nfe.canhoto;
@@ -629,7 +636,9 @@ fn danfe(a: &ArgDanfeNfe, config: Option<&Path>) -> Result<(), Erro> {
         let notas = notas_exigida(&efetiva)?;
         let mut cfg = efetiva.config.clone();
         cfg.nfe.canhoto = canhoto;
-        let pdf = nfe::danfe_da_pasta(&notas, &cfg, chave)?;
+        let impresso = nfe::danfe_da_pasta(&notas, &cfg, chave)?;
+        let pdf = impresso.bytes;
+        aviso_do_impresso(impresso.aviso);
         return match &a.saida {
             Some(saida) => gravar_pdf(saida, &pdf),
             None => {
@@ -646,7 +655,9 @@ fn danfe(a: &ArgDanfeNfe, config: Option<&Path>) -> Result<(), Erro> {
         ));
     };
     let xml = entrada::ler_texto(arquivo, "o XML da NF-e")?;
-    gravar_pdf(saida, &nfe::danfe_do_xml(&xml, canhoto, a.cancelada, None)?)
+    let impresso = nfe::danfe_do_xml(&xml, canhoto, a.cancelada, None)?;
+    aviso_do_impresso(impresso.aviso);
+    gravar_pdf(saida, &impresso.bytes)
 }
 
 /// `[2, 3, 4, 7]` -> `2 a 4, 7`.
