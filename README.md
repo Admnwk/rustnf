@@ -33,8 +33,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.52.0: a NFC-e recusada depois de emitida sem internet tem conserto, e o app Android emite para ME/EPP e não
+  optante.** A NFC-e se corrige com a mesma chave, no Caixa ou com o `numero` e a `serie` dela no pedido. A nota de
+  homologação não gasta mais o número da produção: a pasta se separa sozinha na primeira gravação. A NF-e emitida pelo EPEC
+  com a resposta perdida é transmitida pela retomada. No programa para Windows, a inscrição municipal deixou de ser
+  obrigatória. **Quem usa o app Android como ME/EPP ou não optante precisa completar "Sua empresa".** Detalhes no CHANGELOG.
 * **0.51.0: o Imposto Seletivo na NF-e e na NFC-e, e a alíquota do IBS e da CBS pela data da emissão.** O item do pedido
   em JSON ou da biblioteca ganha o campo `seletivo` (ainda sem tela): o cálculo e o grupo `IS` seguem as tabelas oficiais,
   em produção a partir de 02/02/2027, e a cobrança começa em 01/03/2027. O esquema XSD do leiaute novo ainda não foi publicado.
