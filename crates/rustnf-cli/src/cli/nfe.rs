@@ -820,7 +820,11 @@ fn listar_faixas(notas: &NotasNfe, json: bool, em_csv: bool) -> Result<(), Erro>
             f.fim,
             f.situacao.texto(),
             f.protocolo,
-            f.ambiente
+            if f.ambiente.is_empty() {
+                "ambiente nao lido (falta o XML da faixa): conta como producao"
+            } else {
+                &f.ambiente
+            }
         );
         escrever_stdout(linha.as_bytes())?;
     }

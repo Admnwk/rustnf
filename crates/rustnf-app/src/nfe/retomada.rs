@@ -306,6 +306,13 @@ async fn consultar_substituida<T: Transporte>(
                 r.numero
             )),
         ),
+        (Desfecho::SoEpec { .. }, _) => (
+            "",
+            Some(format!(
+                "a SEFAZ tem um EPEC desta nota, e a venda tambem saiu na NF-e {epec}: so' uma das duas pode ser \
+                 transmitida. Fale com o contador"
+            )),
+        ),
         // a recusa e' do pedido de consulta: ainda nao se sabe se a SEFAZ tem a nota, entao nem cancelar nem inutilizar
         (Desfecho::ConsultaRecusada { cstat, motivo }, _) => (
             "",

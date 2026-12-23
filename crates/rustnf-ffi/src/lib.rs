@@ -996,7 +996,17 @@ impl Motor {
             .ler_pendente(config)?
             .ok_or_else(|| falha("nao ha nota pendente"))?;
         let notas = self.notas(config)?;
-        self.enviar(emissor, config, &notas, congelado, &pedido)
+        let mut config = config.clone();
+        if congelado["prestador"].is_object() {
+            // o pedido ja leva o emitente do primeiro envio: o que estava vazio nele continua vazio
+            config.emitente = Emitente {
+                cnpj: config.emitente.cnpj,
+                cpf: config.emitente.cpf,
+                op_simples: config.emitente.op_simples,
+                ..Emitente::default()
+            };
+        }
+        self.enviar(emissor, &config, &notas, congelado, &pedido)
     }
 
     /// As notas mensais no mes de `hoje`, procurando a nota do mes nas notas do ambiente configurado.
@@ -2287,6 +2297,8 @@ mod testes {
         recebidas: std::sync::Mutex<Vec<Recebida>>,
         /// a chave da nota substituida de cada DPS recebida (vazia = nao substitui)
         substituidas: std::sync::Mutex<Vec<String>>,
+        /// o prestador e os tributos do municipio de cada DPS recebida
+        prestadores: std::sync::Mutex<Vec<String>>,
         /// quantas notas ja autorizou: cada uma sai com numero (e chave) proprio
         autorizadas: std::sync::atomic::AtomicU64,
         /// respostas do cancelamento e da conferencia, em ordem
@@ -2299,6 +2311,7 @@ mod testes {
                 fila: std::sync::Mutex::new(fila.iter().rev().copied().collect()),
                 recebidas: std::sync::Mutex::new(Vec::new()),
                 substituidas: std::sync::Mutex::new(Vec::new()),
+                prestadores: std::sync::Mutex::new(Vec::new()),
                 autorizadas: std::sync::atomic::AtomicU64::new(0),
                 eventos: std::sync::Mutex::new(Vec::new()),
             }
@@ -2350,6 +2363,10 @@ mod testes {
                 dps.emissao.clone(),
                 dps.competencia.clone(),
             ));
+            self.prestadores
+                .lock()
+                .unwrap()
+                .push(format!("{:?} {:?}", dps.prestador, dps.valores.municipal));
             self.substituidas.lock().unwrap().push(
                 dps.substituicao
                     .as_ref()
@@ -2609,6 +2626,30 @@ mod testes {
         motor.desistir_pendente().unwrap();
         motor.emitir_com(&falso, &config, &servico()).unwrap_err();
         assert!(!motor.pendente().unwrap().unwrap().pedido.iss_retido);
+    }
+
+    #[test]
+    fn o_reenvio_e_a_mesma_nota_mesmo_com_sua_empresa_mudada() {
+        let (_p, motor, _) = com_empresa("reenvio-igual");
+        motor.salvar_empresa(empresa_do_simples(&motor)).unwrap();
+        let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Autorizada, 201, "")]);
+        let config = motor.config().unwrap();
+        motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        // o que estava vazio no primeiro envio tambem nao entra
+        motor
+            .salvar_empresa(Empresa {
+                inscricao_municipal: "12345".into(),
+                regime_apuracao: 3,
+                aliquota_iss: "4".into(),
+                nome: "OUTRO NOME".into(),
+                ..motor.empresa().unwrap()
+            })
+            .unwrap();
+        let config = motor.config().unwrap();
+        motor.reenviar_com(&falso, &config).unwrap();
+        let enviados = falso.prestadores.lock().unwrap();
+        assert_eq!(enviados.len(), 2);
+        assert_eq!(enviados[0], enviados[1]);
     }
 
     #[test]

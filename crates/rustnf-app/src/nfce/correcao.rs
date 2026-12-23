@@ -94,7 +94,7 @@ fn o_que_mudou_no_valor(antes: &Nfe, nova: &Nfe) -> Option<&'static str> {
     let itens = |n: &Nfe| -> Vec<_> {
         n.itens
             .iter()
-            .map(|i| (i.valor_produto, i.quantidade, i.desconto))
+            .map(|i| (i.valor_produto, i.quantidade))
             .collect()
     };
     let mut restam = itens(nova);
@@ -103,16 +103,20 @@ fn o_que_mudou_no_valor(antes: &Nfe, nova: &Nfe) -> Option<&'static str> {
         achado.map(|i| restam.swap_remove(i)).is_some()
     });
     if !todos || !restam.is_empty() {
-        return Some("a quantidade, o preco ou o desconto de um item");
+        return Some("a quantidade ou o preco de um item");
     }
-    let icms = |n: &Nfe| {
-        ["vBC", "vICMS", "vFCP", "vBCST", "vST", "vFCPST"].map(|tag| {
-            n.total
-                .icms_tot
-                .as_ref()
-                .map_or(Decimal::ZERO, |t| t.valor(tag))
-        })
+    let total = |n: &Nfe, tag: &str| {
+        n.total
+            .icms_tot
+            .as_ref()
+            .map_or(Decimal::ZERO, |t| t.valor(tag))
     };
+    // o desconto se confere no total: o rateio entre os itens muda um centavo quando a ordem deles muda
+    if total(antes, "vDesc") != total(nova, "vDesc") {
+        return Some("o desconto");
+    }
+    let icms =
+        |n: &Nfe| ["vBC", "vICMS", "vFCP", "vBCST", "vST", "vFCPST"].map(|tag| total(n, tag));
     (icms(antes) != icms(nova)).then_some("a base ou o valor do ICMS")
 }
 
@@ -228,7 +232,7 @@ mod testes {
 
     /// O minimo de uma NFC-e com dois itens e ICMS, com uma troca.
     fn nota(de: &str, para: &str) -> Nfe {
-        let xml = r#"<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe35261011222333000181650010000000011234567015"><ide><cUF>35</cUF><cNF>23456701</cNF><mod>65</mod><serie>1</serie><nNF>1</nNF><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><det nItem="1"><prod><cProd>1</cProd><qCom>2.0000</qCom><vUnCom>10.00</vUnCom><vProd>20.00</vProd></prod></det><det nItem="2"><prod><cProd>2</cProd><qCom>1.0000</qCom><vUnCom>5.00</vUnCom><vProd>5.00</vProd></prod></det><total><ICMSTot><vBC>25.00</vBC><vICMS>4.50</vICMS><vNF>25.00</vNF></ICMSTot></total></infNFe></NFe>"#;
+        let xml = r#"<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe35261011222333000181650010000000011234567015"><ide><cUF>35</cUF><cNF>23456701</cNF><mod>65</mod><serie>1</serie><nNF>1</nNF><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><det nItem="1"><prod><cProd>1</cProd><qCom>2.0000</qCom><vUnCom>10.00</vUnCom><vProd>20.00</vProd></prod></det><det nItem="2"><prod><cProd>2</cProd><qCom>1.0000</qCom><vUnCom>5.00</vUnCom><vProd>5.00</vProd></prod></det><total><ICMSTot><vBC>25.00</vBC><vICMS>4.50</vICMS><vDesc>0.01</vDesc><vNF>25.00</vNF></ICMSTot></total></infNFe></NFe>"#;
         assert!(xml.contains(de), "{de}");
         rustnf::nfe::ler(xml.replace(de, para).as_bytes()).unwrap()
     }
@@ -247,6 +251,7 @@ mod testes {
         assert_eq!(o_que_mudou_no_valor(&antes, &trocados), None);
         for (de, para, o_que) in [
             ("<qCom>2.0000", "<qCom>4.0000", "quantidade"),
+            ("<vDesc>0.01", "<vDesc>0.02", "desconto"),
             ("<vBC>25.00", "<vBC>20.00", "ICMS"),
             ("<vICMS>4.50", "<vICMS>3.00", "ICMS"),
         ] {

@@ -569,3 +569,35 @@ async fn epec_com_situacao_desconhecida_tenta_o_vinculo_e_avisa_para_nao_retomar
     );
     assert!(ligada.is_empty() && aviso.is_none());
 }
+
+/// A substituida que a SEFAZ diz ter so' o EPEC (dado de versao anterior: um EPEC trocado por outro) nao se transmite: seria a
+/// segunda nota da venda.
+#[tokio::test]
+async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
+    let (c, pendente, _) = com_substituida("nfe-subst-124").await;
+    for (quando, autoriza) in [(5, true), (3600, false)] {
+        let mut r = vec![(CON, consulta("124", "Autorizado o EPEC", ""))];
+        if autoriza {
+            r.push((
+                AUT,
+                envio("100", "Autorizado o uso da NF-e", "135260000000002"),
+            ));
+        }
+        c.roteiro(r);
+        let feitos = retomar(&depois(&c, quando)).await.unwrap();
+        let dela = feitos.iter().find(|f| f.chave == pendente).unwrap();
+        assert_eq!(
+            (dela.acao, dela.situacao),
+            ("consultou", Some(Situacao::Pendente))
+        );
+        let aviso = dela.aviso.as_deref().unwrap();
+        assert!(aviso.contains("so' uma das duas"), "{aviso}");
+    }
+    let dela = c
+        .falso
+        .corpos()
+        .into_iter()
+        .filter(|b| b.contains("<enviNFe") && b.contains(&pendente))
+        .count();
+    assert_eq!(dela, 1, "so' o primeiro envio, o que ficou sem resposta");
+}
