@@ -121,6 +121,14 @@ pub(crate) fn cred_pres_do_item(
     k: &tabela::ClassTrib,
     e: &EntradaItem,
 ) -> Resultado<Vec<No>> {
+    // so' a CBS: no excesso de sublimite o IBS sai do Simples e segue a regra geral
+    if e.crt2_sem_regime && cp.cbs.is_some() {
+        return Err(ErroReforma::novo(
+            "cred_pres.cbs: o credito presumido e' do contribuinte no regime regular do IBS/CBS (LC 214/2025, art. 171) e \
+             a CBS do emitente CRT 2 sem o regime regular e' a do Simples: tire o credito da CBS do item",
+            "cred_pres",
+        ));
+    }
     // UB120-20 (NT 2025.002 v1.61), cClassTrib sem o indicador: exc. 1, bem movel usado (indBemMovelUsado 1) com qualquer
     // cCredPres; exc. 2, emitente com inscricao na Suframa (ISUFEmit) e cCredPres 07, 10, 11 ou 13 (aquisicao na ZFM e nas
     // ALC). As duas podem valer: a montagem aceita a que a nota sustentar.

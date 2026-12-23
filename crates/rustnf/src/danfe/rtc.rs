@@ -16,12 +16,13 @@
 //! * item 4.6: quadros e campos facultativos (FCP, DIFAL, monofasia, ISSQN, transporte, fatura) so' aparecem quando o
 //!   XML traz a informacao; na linha que aparece, o campo sem informacao fica em branco;
 //! * item 4.7: QR Code do `infNFeSupl`, quando existe;
-//! * itens 4.8 a 4.11: valores comerciais com os tributos (modulo `comercial`) e o total da nota = `vNFTot`.
+//! * itens 4.8 a 4.11: valores comerciais com os tributos (modulo `nfe::comercial`) e o total da nota = `vNFTot`.
 
 use serde_json::{json, Value};
 
 use super::formato::{brl, casas_unitario, pct, qtd};
-use super::{comercial, conteudo, ErroDanfe};
+use super::{conteudo, ErroDanfe};
+use crate::nfe::comercial;
 use crate::nfe::modelo::{Item, Nfe};
 use crate::nfe::{Decimal, Grupo};
 

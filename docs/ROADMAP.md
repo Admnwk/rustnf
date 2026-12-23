@@ -112,7 +112,7 @@
 * DANFC-e (feature `danfce`): leitura do modelo 65, conteúdo por divisão do Manual, PDF de bobina (80 e 58 mm) e ESC/POS. Feito
   nesta frente; no Manual 6.1 desde a 0.20.0 (bloco "TRIBUTOS MERAMENTE INFORMATIVOS" e "Valor a Pagar" pelo
   `vNFTot`); os dois facultativos do 6.1 (tributos de cada item e preço anunciado com os tributos) desde a 0.21.0, o preço
-  anunciado só na biblioteca. **Fica para depois:** o logotipo do emitente no cupom, o valor de tributos por item da Lei
+  anunciado informado só na biblioteca; sem ele, desde a 0.50.0 o cupom deriva o preço com os tributos do próprio XML. **Fica para depois:** o logotipo do emitente no cupom, o valor de tributos por item da Lei
   12.741/2012, o preço anunciado nas faces (o Caixa ainda não tem o preço de gôndola), os acréscimos e descontos por item (a critério da UF), a mensagem `xMsg` do retorno da autorização e
   perfis de impressora de fabricante.
 * NFC-e, faces: **feitas a aplicação (`rustnf-app`), a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`)**:

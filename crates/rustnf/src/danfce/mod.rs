@@ -165,7 +165,9 @@ pub struct Opcoes {
     /// traz fica de fora. Nao sai no cupom resumido.
     pub tributos_por_item: bool,
     /// Preco anunciado ao consumidor (valor de gondola, com o IBS, a CBS e o IS) no lugar dos valores do XML
-    /// (Manual 6.1, 3.1.2 e 3.1.3, figuras 2B e D; facultativo ate o leiaute da NFC-e ter os campos). Sem valor, os do XML.
+    /// (Manual 6.1, 3.1.2 e 3.1.3, figuras 2B e D; facultativo ate o leiaute da NFC-e ter os campos). Sem valor, o cupom
+    /// deriva esses precos do proprio XML quando o `vNFTot` soma o IBS, a CBS e o IS dos itens (a mesma conta do DANFE,
+    /// NT 2026.010, itens 4.8 a 4.11); se a nota nao fecha nessa conta, os do XML.
     pub precos_anunciados: Option<PrecosAnunciados>,
 }
 

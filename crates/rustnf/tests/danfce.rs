@@ -196,6 +196,146 @@ fn os_tributos_do_item_so_saem_com_a_opcao_e_nunca_no_resumido() {
     assert_eq!(com.totais, sem.totais);
 }
 
+/// Sem preco anunciado, o cupom deriva do XML o preco com o IBS, a CBS e o IS que o `vNFTot` soma. Contas a mao: item 1
+/// (S 28,80, tributos 0,29), 15,90 -> 16,06 e 31,80 -> 32,12; item 2 (S 33,94, tributos 0,83), 29,94 -> 30,67, que so'
+/// fecha com o unitario em 3 casas (6 x 5,112); item 3 (S 12,50, monofasico 1,30), 13,80; frete 4,10 e desconto 3,03.
+#[test]
+fn sem_preco_anunciado_o_cupom_deriva_o_preco_com_os_tributos() {
+    let c = casos();
+    let base = caso(&c, "tributos_por_item");
+    let x = String::from_utf8(xml(&base).to_vec()).unwrap();
+    let com_total = |x: &str, tot: &str| {
+        let novo = x.replace("<vNFTot>75.98</vNFTot>", &format!("<vNFTot>{tot}</vNFTot>"));
+        assert_ne!(novo, x);
+        novo
+    };
+    let resumo = |x: &str| {
+        let d = danfce::dados(x.as_bytes(), &Opcoes::default()).unwrap();
+        let itens: Vec<String> = d
+            .itens
+            .unwrap()
+            .iter()
+            .map(|i| format!("{} {}", i.valor_unitario, i.valor_total))
+            .collect();
+        let t = d.totais;
+        (
+            itens.join("; "),
+            [
+                t.valor_total,
+                t.acrescimos.unwrap(),
+                t.desconto.unwrap(),
+                t.valor_a_pagar,
+            ]
+            .join(" "),
+        )
+    };
+    // vNFTot = vNF 75,24 + 2,42 dos itens
+    let fecha = com_total(&x, "77.66");
+    let (itens, totais) = resumo(&fecha);
+    assert_eq!(itens, "16,06 32,12; 5,112 30,67; 13,80 13,80");
+    assert_eq!(totais, "76,59 4,10 3,03 77,66");
+    let bytes = danfce::escpos(fecha.as_bytes(), &Opcoes::default()).unwrap();
+    assert!(String::from_utf8_lossy(&bytes).contains("6 UN X 5,112"));
+    // o vItem do item 3 diz que ele nao somou o tributo: fica com o preco do XML
+    let misto = com_total(&x, "76.36").replacen(
+        "</vTotCBSMonoItem></gIBSCBSMono></IBSCBS></imposto>",
+        "</vTotCBSMonoItem></gIBSCBSMono></IBSCBS></imposto><vItem>12.50</vItem>",
+        1,
+    );
+    let (itens, totais) = resumo(&misto);
+    assert_eq!(itens, "16,06 32,12; 5,112 30,67; 12,50 12,50");
+    assert_eq!(totais, "75,29 4,10 3,03 76,36");
+    // a soma dos tributos dos itens nao da' o vNFTot: os valores do XML
+    let (itens, totais) = resumo(&x);
+    assert_eq!(itens, "15,90 31,80; 4,99 29,94; 12,50 12,50");
+    assert_eq!(totais, "74,24 4,00 3,00 75,98");
+    // 100.000 x 0,0123456789: o unitario em 4 casas (0,0123) da' 1.230,00, longe dos 1.234,86 do item com os tributos. Os
+    // 4,86 nao sao arredondamento de frete nem de desconto: os valores do XML
+    let muitos = fecha
+        .replacen("<qCom>2.0000</qCom>", "<qCom>100000.0000</qCom>", 1)
+        .replacen(
+            "<vUnCom>15.9000000000</vUnCom>",
+            "<vUnCom>0.0123456789</vUnCom>",
+            1,
+        )
+        .replacen("<vProd>31.80</vProd>", "<vProd>1234.57</vProd>", 1);
+    let (itens, totais) = resumo(&muitos);
+    assert!(
+        itens.ends_with("1.234,57; 4,99 29,94; 12,50 12,50"),
+        "{itens}"
+    );
+    assert!(totais.contains(" 4,00 3,00 "), "{totais}");
+    // 20.000 x 0,5000 com 0,50 de tributos: o unitario em 4 casas (0,5000) da' 10.000,00 e o item custa 10.000,50. Cabe no
+    // limite de uma nota de 20 itens, mas o frete nao leva os 0,50 de um item
+    let det = |n: u32, resto: &str| format!("<det nItem=\"{n}\">{resto}");
+    let (cabeca, resto) = fecha.split_once("<det nItem=\"1\">").unwrap();
+    let (um, resto) = resto.split_once("</det>").unwrap();
+    let grande = um
+        .replacen("<qCom>2.0000</qCom>", "<qCom>20000.0000</qCom>", 1)
+        .replacen(
+            "<vUnCom>15.9000000000</vUnCom>",
+            "<vUnCom>0.5000000000</vUnCom>",
+            1,
+        )
+        .replacen("<vProd>31.80</vProd>", "<vProd>10000.00</vProd>", 1)
+        .replacen("<vCBS>0.26</vCBS>", "<vCBS>0.47</vCBS>", 1)
+        .replacen("<vDesc>3.00</vDesc>", "", 1);
+    // 17 itens iguais ao terceiro, sem tributo
+    let terceiro = resto.split_once("<det nItem=\"3\">").unwrap().1;
+    let sem_tributo = terceiro.split_once("<IBSCBS>").unwrap().0.to_string() + "</imposto></det>";
+    let extras: String = (4..=20).map(|n| det(n, &sem_tributo)).collect();
+    let (dets, fim) = resto.split_once("<total>").unwrap();
+    let vinte = format!(
+        "{cabeca}{}</det>{dets}{extras}<total>{fim}",
+        det(1, &grande)
+    );
+    // 0,50 + 0,83 + 1,30 = 2,63
+    let vinte = vinte.replace("<vNFTot>77.66</vNFTot>", "<vNFTot>77.87</vNFTot>");
+    let d = danfce::dados(vinte.as_bytes(), &Opcoes::default()).unwrap();
+    assert_eq!(d.itens.as_ref().unwrap().len(), 20);
+    assert_eq!(d.itens.unwrap()[1].valor_total, "29,94");
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,00"));
+    assert!(!d.valores_comerciais);
+    // 1.000 x 0,5000 com 0,02 de tributos: cada item deixa 2 centavos, sempre para o mesmo lado. Com 10 deles o frete
+    // leva os 0,20 (4,10 + 0,20); com 40, os 0,80 passam do teto da nota
+    let pequeno = um
+        .replacen("<qCom>2.0000</qCom>", "<qCom>1000.0000</qCom>", 1)
+        .replacen(
+            "<vUnCom>15.9000000000</vUnCom>",
+            "<vUnCom>0.5000000000</vUnCom>",
+            1,
+        )
+        .replacen("<vProd>31.80</vProd>", "<vProd>500.00</vProd>", 1)
+        .replacen("<vIBS>0.03</vIBS>", "<vIBS>0.00</vIBS>", 1)
+        .replacen("<vCBS>0.26</vCBS>", "<vCBS>0.02</vCBS>", 1)
+        .replacen("<vDesc>3.00</vDesc>", "", 1);
+    let com_pequenos = |quantos: u32, tot: &str| {
+        let extras: String = (4..4 + quantos)
+            .map(|n| det(n, &pequeno) + "</det>")
+            .collect();
+        let x = format!("{cabeca}{}</det>{dets}{extras}<total>{fim}", det(1, um))
+            .replace("<vNFTot>77.66</vNFTot>", &format!("<vNFTot>{tot}</vNFTot>"));
+        danfce::dados(x.as_bytes(), &Opcoes::default()).unwrap()
+    };
+    let d = com_pequenos(10, "77.86");
+    assert!(d.valores_comerciais);
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,30"));
+    let d = com_pequenos(40, "78.46");
+    assert!(!d.valores_comerciais);
+    assert_eq!(d.totais.acrescimos.as_deref(), Some("4,00"));
+    // o preco anunciado informado vale mais que o derivado
+    let p = Opcoes {
+        precos_anunciados: Some(PrecosAnunciados {
+            unitarios: vec![None, None, None],
+            outras: Some(Decimal::ler("2.42").unwrap()),
+            ..PrecosAnunciados::default()
+        }),
+        ..Opcoes::default()
+    };
+    let d = danfce::dados(fecha.as_bytes(), &p).unwrap();
+    assert_eq!(d.itens.unwrap()[0].valor_unitario, "15,90");
+}
+
 /// Manual 6.1, 3.1.2 e 3.1.3: com o preco anunciado, a conta do cupom fecha no valor a pagar do XML; sem preco
 /// anunciado em item nenhum, o cupom e' o do XML.
 #[test]

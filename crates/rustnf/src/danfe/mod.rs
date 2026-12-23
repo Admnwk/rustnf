@@ -28,7 +28,6 @@
 pub mod barras;
 mod blocos;
 mod blocos_rtc;
-mod comercial;
 mod conteudo;
 mod desenho;
 mod folhas;
