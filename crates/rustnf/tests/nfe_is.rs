@@ -141,6 +141,9 @@ fn produto_sujeito_sem_o_grupo_e_aviso() {
         if n.emissao.date_naive() < INICIO_COBRANCA_PROPOSTO {
             assert_eq!(itens(&n), Vec::<u64>::new(), "{}", c["nome"]);
         }
+        // no proprio dia do inicio a cobranca ja' vale
+        n.inicio_cobranca = n.emissao.date_naive();
+        assert_eq!(json!(itens(&n)), c["itens"], "{} no dia", c["nome"]);
     }
 }
 
@@ -216,6 +219,14 @@ fn o_mes_da_nota_referenciada() {
     let s = n.itens[0].seletivo.as_ref().unwrap();
     assert_eq!(s.data, "2027-05-03");
     assert!(s.mes_ref.as_deref().is_some_and(|m| m < "2027-05"), "{s:?}");
+    // a nota referenciada do item (marco) vale no lugar da do cabecalho (fevereiro)
+    assert_eq!(s.mes_ref.as_deref(), Some("2027-02"));
+    let mut n = n.clone();
+    let marco = "35270311222333000181550010000000111876543210";
+    n.itens[0].dfe_ref = Some((marco.into(), Some(1)));
+    n.itens[0].seletivo.as_mut().unwrap().mes_ref = Some("2027-03".into());
+    let m = montar(&n);
+    assert!(m.is_ok(), "{:?}", m.err());
     // a mesma nota como venda comum: sem nota referenciada na regra, sem mes
     let mut e = caso(&j, "casos", "pequeno_produtor_sem_ibscbs");
     e["refs_nfe"] = json!([]);
