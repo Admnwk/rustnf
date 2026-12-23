@@ -21,7 +21,7 @@ use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use rustnf_app::segredo::Segredo;
 
 use super::nfe::TelaNfe;
-use super::nfe_dialogo::{DialogoNfe, Fase, Resposta};
+use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Fase, Resposta};
 use super::notas::Carga;
 use super::testes_nota::{abrir_janela, SemConexao, CNPJ, SENHA};
 use super::testes_notas::esperar_ate;
@@ -344,13 +344,45 @@ fn o_detalhe_abre_e_o_danfe_vai_para_a_pasta_e_para_o_sistema(cx: &mut TestAppCo
     assert_eq!(destino, Destino::Abrir);
     assert_eq!(caminho.extension().and_then(|e| e.to_str()), Some("pdf"));
     assert!(std::fs::read(&caminho).unwrap().starts_with(b"%PDF"));
+    assert!(!existe(cx, &c, "nfe-aviso-do-danfe"));
+    // no leiaute da Reforma, com o vNFTot somando tributos que os precos nao tem: o DANFE sai com o aviso
+    let xml = NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .caminho_do_proc(&e.autorizada)
+        .unwrap();
+    let texto = std::fs::read_to_string(&xml).unwrap();
+    let (antes, resto) = texto.split_once("<dhEmi>").unwrap();
+    let (_, depois) = resto.split_once("</dhEmi>").unwrap();
+    let soma = format!("{antes}<dhEmi>2027-03-10T09:00:00-03:00</dhEmi>{depois}").replacen(
+        "</ICMSTot>",
+        "</ICMSTot><vNFTot>99999.99</vNFTot>",
+        1,
+    );
+    std::fs::write(&xml, soma).unwrap();
+    clicar(cx, &c, "nfe-abrir-danfe");
+    let abridor = c.abridor.clone();
+    esperar_ate(cx, "o DANFE com aviso", move |_| {
+        abridor.pedidos().len() == 2
+    });
+    assert!(existe(cx, &c, "nfe-aviso-do-danfe"));
+    // a mesma nota lida de novo (a pasta mudou) mantem o aviso do papel que ja' saiu
+    cx.update(|cx| {
+        c.dialogo
+            .update(cx, |_, cx| cx.emit(EventoDialogoNfe::MudouAPasta))
+    });
+    let tela = c.nfe.clone();
+    esperar_ate(cx, "a nota relida", move |cx| {
+        cx.update(|cx| tela.read(cx).detalhe_pronto())
+    });
+    assert!(existe(cx, &c, "nfe-aviso-do-danfe"));
     // a nota cancelada tambem abre (com a marca de cancelada) e nao oferece cancelar de novo
     abrir_a_nota(cx, &c, &e.cancelada);
     assert!(!existe(cx, &c, "nfe-cancelar"));
+    assert!(!existe(cx, &c, "nfe-aviso-do-danfe"));
     clicar(cx, &c, "nfe-abrir-danfe");
     let abridor = c.abridor.clone();
     esperar_ate(cx, "o DANFE da cancelada", move |_| {
-        abridor.pedidos().len() == 2
+        abridor.pedidos().len() == 3
     });
     assert!(c.transporte.chamadas().is_empty());
 }

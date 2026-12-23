@@ -228,6 +228,32 @@ async fn gerar_danfe_devolve_o_pdf_em_base64() {
         .decode(recurso["blob"].as_str().unwrap())
         .unwrap();
     assert!(pdf.starts_with(b"%PDF"));
+    assert!(!r["content"][0]["text"].as_str().unwrap().contains("Aviso"));
+    // o DANFE com os precos sem os tributos que o vNFTot soma
+    let casos: Value = serde_json::from_str(
+        &std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../rustnf/tests/casos/danfe.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let sem_tributos = casos["casos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["nome"] == "rtc_valores_comerciais")
+        .unwrap()["xml"]
+        .as_str()
+        .unwrap()
+        .replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
+    let r = chamar(&app, "gerar_danfe", json!({"xml": sem_tributos})).await;
+    assert_eq!(r["isError"], false, "{r}");
+    let texto = r["content"][0]["text"].as_str().unwrap();
+    assert!(
+        texto.contains("Aviso: ") && texto.contains("NT 2026.010"),
+        "{texto}"
+    );
 
     let r = chamar(&app, "gerar_danfe", json!({"xml": "<a/>"})).await;
     assert_eq!(r["isError"], true);

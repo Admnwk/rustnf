@@ -186,6 +186,17 @@ pub(crate) fn derivar(nfe: &Nfe) -> Option<Comercial> {
     fechar(c, alvo, limite)
 }
 
+/// O `vNFTot` soma tributos ao `vNF` e nao ha' valores comerciais (`derivado`, o resultado de [`derivar`]): o documento
+/// sai com os precos do XML, sem os tributos, e a conta impressa nao chega no total. A norma exige o preco com eles
+/// (NT 2026.010, itens 4.8 a 4.13; Manual do DANFE NFC-e 6.1, 3.1.2 e 3.1.3), entao quem imprime tem de saber.
+pub(crate) fn preco_sem_tributos(nfe: &Nfe, derivado: Option<&Comercial>) -> bool {
+    derivado.is_none()
+        && nfe
+            .total
+            .valor_total_com_tributos
+            .is_some_and(|tot| tot.menos(nfe.total.v("vNF")) != Decimal::ZERO)
+}
+
 /// Os centavos que o arredondamento de cada parcela deixou entre o que se imprime e o que a nota cobra pelos itens
 /// vao para a maior das parcelas nao zeradas da nota (frete, seguro, outras despesas ou desconto): no DANFE elas so'
 /// aparecem como total, entao isso so' reparte o arredondamento. Sem parcela que os receba (o valor do item nao fecha

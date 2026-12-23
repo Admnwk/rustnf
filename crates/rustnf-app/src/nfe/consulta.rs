@@ -13,6 +13,7 @@ use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::{chave_limpa, Contexto};
 use crate::config::Config;
 use crate::erro::Erro;
+use crate::impresso::{Impresso, DANFE_SEM_TRIBUTOS};
 use crate::notas::nfe::{NotasNfe, Situacao};
 
 /// O estado do servico da SEFAZ (ou da SVC, com `svc`), com `ambiente` e `uf` do cliente.
@@ -121,14 +122,18 @@ pub fn danfe_do_xml(
     canhoto: bool,
     cancelada: bool,
     protocolo_epec: Option<&str>,
-) -> Result<Vec<u8>, Erro> {
+) -> Result<Impresso, Erro> {
     let opcoes = Opcoes {
         canhoto,
         cancelada,
         protocolo_epec,
         ..Opcoes::default()
     };
-    Ok(danfe::pdf(xml.as_bytes(), &opcoes)?)
+    let d = danfe::dados(xml.as_bytes(), &opcoes)?;
+    Ok(Impresso {
+        bytes: danfe::pdf_de(&d, &opcoes)?,
+        aviso: (d["rtc"]["precos_sem_tributos"] == true).then_some(DANFE_SEM_TRIBUTOS),
+    })
 }
 
 /// O DANFE de uma nota da pasta, com a marca de cancelada e o protocolo do EPEC que a pasta guardou. A nota so' com a NF-e
@@ -137,7 +142,7 @@ pub fn danfe_do_xml(
 /// # Errors
 ///
 /// [`Erro::NaoEncontrada`] se a nota nao esta na pasta; os de [`danfe_do_xml`].
-pub fn danfe_da_pasta(notas: &NotasNfe, config: &Config, chave: &str) -> Result<Vec<u8>, Erro> {
+pub fn danfe_da_pasta(notas: &NotasNfe, config: &Config, chave: &str) -> Result<Impresso, Erro> {
     let chave = chave_limpa(chave);
     let registro = notas.registro(&chave)?;
     let xml = notas.ler_xml(&chave)?;

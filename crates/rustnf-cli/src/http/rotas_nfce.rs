@@ -10,14 +10,13 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
-use axum::response::{IntoResponse, Response};
+use axum::http::{HeaderMap, StatusCode, Uri};
+use axum::response::Response;
 use rustnf_app::nfce::danfce::Pedido as PedidoCupom;
 use serde_json::Value;
 
 use super::rotas::{estrito, exigir_token, ler_corpo, parametro};
-use super::rotas_nfe::{booleano, corpo_json, do_efeito, saida};
+use super::rotas_nfe::{arquivo, booleano, corpo_json, do_efeito, saida};
 use super::{resposta_json, Acao, Estado};
 use crate::erro::{Erro, ErroHttp};
 use rustnf_app::agente::separar_modo;
@@ -66,7 +65,7 @@ pub(super) async fn danfce(
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
     let xml = String::from_utf8(bytes)
         .map_err(|_| Erro::Entrada("o corpo deve ser o XML da NFC-e (nfeProc) em UTF-8".into()))?;
-    let bytes = estado.nfce.danfce(xml, pedido, cancelada, escpos).await?;
+    let impresso = estado.nfce.danfce(xml, pedido, cancelada, escpos).await?;
     let (tipo, disposicao) = if escpos {
         (
             "application/octet-stream",
@@ -75,15 +74,7 @@ pub(super) async fn danfce(
     } else {
         ("application/pdf", "inline; filename=\"danfce.pdf\"")
     };
-    Ok((
-        StatusCode::OK,
-        [
-            (CONTENT_TYPE, HeaderValue::from_static(tipo)),
-            (CONTENT_DISPOSITION, HeaderValue::from_static(disposicao)),
-        ],
-        bytes,
-    )
-        .into_response())
+    Ok(arquivo(impresso, tipo, disposicao))
 }
 
 pub(super) async fn emitir(

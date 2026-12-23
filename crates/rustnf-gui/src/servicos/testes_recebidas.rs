@@ -257,8 +257,8 @@ fn baixar_com_ciencia_registra_o_evento_e_traz_a_nota_completa_e_o_danfe() {
         .servicos
         .danfe_da_recebida(&e.config, &e.chaves.resumo)
         .unwrap();
-    assert!(pdf.is_file());
-    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+    assert_eq!(pdf.aviso, None);
+    assert!(std::fs::read(&pdf.caminho).unwrap().starts_with(b"%PDF"));
     assert!(e
         .servicos
         .caminho_do_xml_recebida(&e.config, &e.chaves.resumo)

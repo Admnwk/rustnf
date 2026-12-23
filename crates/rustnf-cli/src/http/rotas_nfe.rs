@@ -10,8 +10,9 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::extract::{Path, State};
 use axum::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use rustnf_app::impresso::Impresso;
 use rustnf_app::nfe::{explicar_json, ncm_do_pedido, NCM_LIMITE_MAXIMO};
 use serde_json::Value;
 
@@ -109,6 +110,31 @@ pub(super) async fn montar(
     Ok(resposta_json(StatusCode::OK, &v))
 }
 
+/// O aviso do DANFE e do DANFC-e: o corpo da resposta e' o arquivo, entao ele vai neste cabecalho.
+const CABECALHO_AVISO: HeaderName = HeaderName::from_static("x-rustnf-aviso");
+
+/// O arquivo com o tipo, o nome e, se houver, o aviso em [`CABECALHO_AVISO`].
+pub(super) fn arquivo(
+    impresso: Impresso,
+    tipo: &'static str,
+    disposicao: &'static str,
+) -> Response {
+    let mut r = (
+        StatusCode::OK,
+        [
+            (CONTENT_TYPE, HeaderValue::from_static(tipo)),
+            (CONTENT_DISPOSITION, HeaderValue::from_static(disposicao)),
+        ],
+        impresso.bytes,
+    )
+        .into_response();
+    if let Some(a) = impresso.aviso {
+        r.headers_mut()
+            .insert(CABECALHO_AVISO, HeaderValue::from_static(a));
+    }
+    r
+}
+
 pub(super) async fn danfe(
     State(estado): State<Arc<Estado>>,
     uri: Uri,
@@ -120,19 +146,12 @@ pub(super) async fn danfe(
     let bytes = ler_corpo(&cabecalhos, corpo, estado.config.limite_corpo).await?;
     let xml = String::from_utf8(bytes)
         .map_err(|_| Erro::Entrada("o corpo deve ser o XML da NF-e (nfeProc) em UTF-8".into()))?;
-    let pdf = estado.nfe.danfe(xml, canhoto, cancelada).await?;
-    Ok((
-        StatusCode::OK,
-        [
-            (CONTENT_TYPE, HeaderValue::from_static("application/pdf")),
-            (
-                CONTENT_DISPOSITION,
-                HeaderValue::from_static("inline; filename=\"danfe.pdf\""),
-            ),
-        ],
-        pdf,
-    )
-        .into_response())
+    let impresso = estado.nfe.danfe(xml, canhoto, cancelada).await?;
+    Ok(arquivo(
+        impresso,
+        "application/pdf",
+        "inline; filename=\"danfe.pdf\"",
+    ))
 }
 
 /// `GET /nfe/ncm?texto=&data=&limite=`: o NCM pela descricao do produto ou pelo codigo, na tabela oficial embutida;

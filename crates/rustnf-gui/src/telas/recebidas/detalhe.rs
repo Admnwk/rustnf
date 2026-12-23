@@ -14,7 +14,8 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Ic
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgb, AnyElement, App, AppContext as _, ClipboardItem, Context,
-    InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, Styled as _, TestSupportExt as _,
+    Window,
 };
 
 use super::TelaRecebidas;
@@ -65,6 +66,7 @@ impl TelaRecebidas {
         self.detalhe = Conteudo::Carregando;
         self.erro = None;
         self.danfe = EstadoDoDanfe::Parado;
+        self.aviso_do_danfe = None;
         self.chave_copiada = false;
         let (servicos, config, chave) = (
             Arc::clone(&self.servicos),
@@ -95,9 +97,9 @@ impl TelaRecebidas {
     /// Le de novo a nota aberta (uma resposta ou uma baixa a mudou).
     pub(super) fn reler_o_detalhe(&mut self, cx: &mut Context<Self>) {
         if let Some(chave) = self.escolhida.clone() {
-            let danfe = self.danfe;
+            let (danfe, aviso) = (self.danfe, self.aviso_do_danfe);
             self.ler_o_detalhe(&chave, cx);
-            self.danfe = danfe;
+            (self.danfe, self.aviso_do_danfe) = (danfe, aviso);
         }
     }
 
@@ -131,6 +133,7 @@ impl TelaRecebidas {
         }
         let chave = n.registro.chave.clone();
         self.danfe = EstadoDoDanfe::Gerando;
+        self.aviso_do_danfe = None;
         self.erro = None;
         cx.notify();
         let versao = self.versao_do_detalhe;
@@ -147,9 +150,10 @@ impl TelaRecebidas {
                     return;
                 }
                 match r {
-                    Ok(caminho) => {
+                    Ok(gerado) => {
                         this.danfe = EstadoDoDanfe::Parado;
-                        pedir_ao_sistema(&this.servicos, Destino::Abrir, &caminho, cx);
+                        this.aviso_do_danfe = gerado.aviso;
+                        pedir_ao_sistema(&this.servicos, Destino::Abrir, &gerado.caminho, cx);
                     }
                     Err(e) => {
                         this.danfe = EstadoDoDanfe::Falhou;
@@ -376,6 +380,11 @@ impl TelaRecebidas {
                 aviso_de_xml.map(|t| faixa(Gravidade::Aviso, t, cx).id("recebidas-aviso-do-xml")),
             )
             .child(self.acoes(n, cx))
+            .children(self.aviso_do_danfe.map(|t| {
+                faixa(Gravidade::Aviso, t, cx)
+                    .id("recebidas-aviso-do-danfe")
+                    .test_support()
+            }))
             .children(
                 self.erro
                     .clone()

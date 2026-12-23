@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
+use super::ferramentas_nfe::com_aviso;
 use super::schemas_nfce as schemas;
 use crate::acesso::Classe;
 use crate::erro::Erro;
@@ -118,7 +119,7 @@ async fn danfce(estado: &Estado, args: Value) -> Result<Value, Erro> {
         via_estabelecimento: p.via_estabelecimento,
         tributos_por_item: p.tributos_por_item,
     };
-    let bytes = estado
+    let impresso = estado
         .nfce
         .danfce(p.xml, pedido, p.cancelada, escpos)
         .await?;
@@ -131,13 +132,14 @@ async fn danfce(estado: &Estado, args: Value) -> Result<Value, Erro> {
     } else {
         ("application/pdf", "urn:rustnf:danfce.pdf", "PDF")
     };
+    let bytes = &impresso.bytes;
     Ok(json!({
         "content": [
-            {"type": "text", "text": format!("DANFC-e gerado ({nome}): {} bytes, {tipo}.", bytes.len())},
+            {"type": "text", "text": com_aviso(format!("DANFC-e gerado ({nome}): {} bytes, {tipo}.", bytes.len()), impresso.aviso)},
             {"type": "resource", "resource": {
                 "uri": uri,
                 "mimeType": tipo,
-                "blob": base64::engine::general_purpose::STANDARD.encode(&bytes),
+                "blob": base64::engine::general_purpose::STANDARD.encode(bytes),
             }},
         ],
         "isError": false,

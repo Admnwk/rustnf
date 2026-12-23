@@ -214,16 +214,25 @@ struct PedidoExplicar {
     motivo: String,
 }
 
+/// O texto do resultado com o aviso do documento impresso, se houver.
+pub(super) fn com_aviso(texto: String, aviso: Option<&str>) -> String {
+    match aviso {
+        Some(a) => format!("{texto} Aviso: {a}."),
+        None => texto,
+    }
+}
+
 async fn danfe(estado: &Estado, args: Value) -> Result<Value, Erro> {
     let p: PedidoDanfe = argumentos(args)?;
-    let pdf = estado.nfe.danfe(p.xml, p.canhoto, p.cancelada).await?;
+    let impresso = estado.nfe.danfe(p.xml, p.canhoto, p.cancelada).await?;
+    let pdf = &impresso.bytes;
     Ok(json!({
         "content": [
-            {"type": "text", "text": format!("DANFE gerado: {} bytes, application/pdf.", pdf.len())},
+            {"type": "text", "text": com_aviso(format!("DANFE gerado: {} bytes, application/pdf.", pdf.len()), impresso.aviso)},
             {"type": "resource", "resource": {
                 "uri": "urn:rustnf:danfe.pdf",
                 "mimeType": "application/pdf",
-                "blob": base64::engine::general_purpose::STANDARD.encode(&pdf),
+                "blob": base64::engine::general_purpose::STANDARD.encode(pdf),
             }},
         ],
         "isError": false,

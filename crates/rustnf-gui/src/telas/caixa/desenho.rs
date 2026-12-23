@@ -14,7 +14,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use super::{EstadoDoCupom, Etapa, Fase, TelaCaixa, Vista};
@@ -154,6 +154,17 @@ impl TelaCaixa {
                 .on_click(cx.listener(|this, _, _, cx| this.fechar_o_aviso(cx))),
         );
         col = col.child(acoes);
+        if let Some((_, a)) = self
+            .aviso_do_cupom
+            .as_ref()
+            .filter(|(chave, _)| d.chave() == Some(chave.as_str()))
+        {
+            col = col.child(
+                faixa(Gravidade::Aviso, *a, cx)
+                    .id("caixa-aviso-do-cupom")
+                    .test_support(),
+            );
+        }
         if d.tem_cupom() {
             col = col.child(div().text_xs().text_color(muted).child(
                 "O programa gera o arquivo do cupom (PDF ou ESC/POS); ele não fala com a impressora: quem imprime é o programa do sistema ou o da sua impressora.",

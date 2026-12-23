@@ -501,7 +501,9 @@ async fn o_danfe_da_recebida_so_sai_da_nota_completa_e_fica_ao_lado_dela() {
     let pasta = c.notas.recebidas().unwrap();
     assert!(pasta.guardar_danfe(&notas[0].1, b"%PDF").is_err());
     // a completa gera o PDF e o guarda ao lado do procNFe
-    let pdf = danfe_da_recebida(&c.notas, &c.config, &notas[1].1).unwrap();
+    let pdf = danfe_da_recebida(&c.notas, &c.config, &notas[1].1)
+        .unwrap()
+        .bytes;
     assert!(pdf.starts_with(b"%PDF"));
     let onde = pasta.guardar_danfe(&notas[1].1, &pdf).unwrap();
     assert_eq!(

@@ -18,8 +18,9 @@ use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app, FiltroRecebidas};
 use rustnf_app::notas::nfe::Recebida;
 
+use super::impresso::RECEBIDA_SEM_TRIBUTOS;
 use super::nfe::{montar, recusado};
-use super::{ErroTela, FabricaNfe, Preparo, Servicos};
+use super::{ErroTela, FabricaNfe, Gerado, Preparo, Servicos};
 use crate::modelo::mascara::frase;
 use crate::modelo::nfe_detalhe::LeituraNfe;
 use crate::modelo::nfe_eventos::DesfechoNfe;
@@ -88,16 +89,19 @@ impl Servicos {
     ///
     /// [`ErroTela::NotaAusente`], [`ErroTela::Danfse`] (so' ha o resumo, ou o PDF nao sai) ou
     /// [`ErroTela::GravacaoDoArquivo`].
-    pub fn danfe_da_recebida(&self, config: &Config, chave: &str) -> Result<PathBuf, ErroTela> {
+    pub fn danfe_da_recebida(&self, config: &Config, chave: &str) -> Result<Gerado, ErroTela> {
         let notas = self.notas_nfe(config)?;
         let pdf = app::danfe_da_recebida(&notas, config, chave).map_err(|e| match e {
             rustnf_app::erro::Erro::NaoEncontrada(_) => ErroTela::NotaAusente,
             outro => ErroTela::Danfse(frase(&outro.mensagem())),
         })?;
-        notas
-            .recebidas()
-            .and_then(|p| p.guardar_danfe(chave, &pdf))
-            .map_err(|_| ErroTela::GravacaoDoArquivo)
+        Ok(Gerado {
+            caminho: notas
+                .recebidas()
+                .and_then(|p| p.guardar_danfe(chave, &pdf.bytes))
+                .map_err(|_| ErroTela::GravacaoDoArquivo)?,
+            aviso: pdf.aviso.map(|_| RECEBIDA_SEM_TRIBUTOS),
+        })
     }
 
     /// Onde esta o `procNFe` guardado de uma nota recebida (para "Mostrar na pasta").

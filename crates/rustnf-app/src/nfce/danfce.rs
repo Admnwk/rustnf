@@ -5,10 +5,11 @@
 //! O DANFC-e como ARQUIVO (PDF de bobina ou bytes ESC/POS), da nota da pasta ou de um XML. Nao abre impressora, porta nem
 //! rede: quem imprime e' outro programa.
 
-use rustnf::danfce::{self, Largura, Opcoes};
+use rustnf::danfce::{self, Danfce, Largura, Opcoes};
 
 use crate::config::Config;
 use crate::erro::Erro;
+use crate::impresso::{Impresso, DANFCE_SEM_TRIBUTOS};
 use crate::nfe::chave_limpa;
 use crate::notas::nfe::{NotasNfe, Situacao};
 
@@ -65,8 +66,18 @@ pub fn opcoes(config: &Config, p: Pedido, cancelada: bool) -> Result<Opcoes, Err
 /// # Errors
 ///
 /// [`Erro::Entrada`] se o XML nao e' uma NFC-e com cupom (NF-e 55, denegada, rejeitada, sem protocolo fora da off-line).
-pub fn pdf(xml: &str, op: &Opcoes) -> Result<Vec<u8>, Erro> {
-    danfce::pdf(xml.as_bytes(), op).map_err(|e| erro_do_cupom(&e))
+pub fn pdf(xml: &str, op: &Opcoes) -> Result<Impresso, Erro> {
+    impresso(xml, op, danfce::pdf_de)
+}
+
+type Escritor = fn(&Danfce, &Opcoes) -> Result<Vec<u8>, danfce::ErroDanfce>;
+
+fn impresso(xml: &str, op: &Opcoes, escrever: Escritor) -> Result<Impresso, Erro> {
+    let d = danfce::dados(xml.as_bytes(), op).map_err(|e| erro_do_cupom(&e))?;
+    Ok(Impresso {
+        bytes: escrever(&d, op).map_err(|e| erro_do_cupom(&e))?,
+        aviso: d.precos_sem_tributos.then_some(DANFCE_SEM_TRIBUTOS),
+    })
 }
 
 /// Os bytes ESC/POS do cupom.
@@ -74,8 +85,8 @@ pub fn pdf(xml: &str, op: &Opcoes) -> Result<Vec<u8>, Erro> {
 /// # Errors
 ///
 /// Como em [`pdf`], mais as colunas que a impressora nao tem.
-pub fn escpos(xml: &str, op: &Opcoes) -> Result<Vec<u8>, Erro> {
-    danfce::escpos(xml.as_bytes(), op).map_err(|e| erro_do_cupom(&e))
+pub fn escpos(xml: &str, op: &Opcoes) -> Result<Impresso, Erro> {
+    impresso(xml, op, danfce::escpos_de)
 }
 
 /// O XML de uma nota da pasta e se ela esta cancelada (o cupom leva a marca).

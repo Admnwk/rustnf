@@ -21,8 +21,9 @@ use rustnf_app::notas::nfe::NotasNfe;
 use rustnf_app::segredo::Segredo;
 use serde_json::Value;
 
+use super::impresso::CUPOM_SEM_TRIBUTOS;
 use super::nfe::{montar_doc, NotaNfeDaPasta};
-use super::{ErroTela, FabricaNfe, Preparo, Servicos};
+use super::{ErroTela, FabricaNfe, Gerado, Preparo, Servicos};
 use crate::modelo::mascara::frase;
 use crate::modelo::nfce_caixa::Cupom;
 use crate::modelo::nfce_config::{csc_parece_valido, EstadoCsc};
@@ -158,7 +159,7 @@ impl Servicos {
     /// # Errors
     ///
     /// [`ErroTela::NotaAusente`], [`ErroTela::Danfse`] ou [`ErroTela::GravacaoDoArquivo`].
-    pub fn danfce_da_pasta(&self, config: &Config, chave: &str) -> Result<PathBuf, ErroTela> {
+    pub fn danfce_da_pasta(&self, config: &Config, chave: &str) -> Result<Gerado, ErroTela> {
         let notas = self.notas_nfce(config)?;
         let (xml, cancelada) = danfce::xml_da_pasta(&notas, chave).map_err(|e| match e {
             Erro::NaoEncontrada(_) => ErroTela::NotaAusente,
@@ -166,8 +167,12 @@ impl Servicos {
         })?;
         let op = danfce::opcoes(config, danfce::Pedido::default(), cancelada)
             .map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
-        let pdf = danfce::pdf(&xml, &op).map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
-        danfce::guardar(&notas, chave, &pdf).map_err(|_| ErroTela::GravacaoDoArquivo)
+        let cupom = danfce::pdf(&xml, &op).map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
+        Ok(Gerado {
+            caminho: danfce::guardar(&notas, chave, &cupom.bytes)
+                .map_err(|_| ErroTela::GravacaoDoArquivo)?,
+            aviso: cupom.aviso.map(|_| CUPOM_SEM_TRIBUTOS),
+        })
     }
 
     /// Salva o cupom em bytes ESC/POS ao lado do PDF (`<chave>-...escpos`), para quem tem impressora termica que le o arquivo.
@@ -175,18 +180,22 @@ impl Servicos {
     /// # Errors
     ///
     /// Como em [`Servicos::danfce_da_pasta`].
-    pub fn escpos_da_pasta(&self, config: &Config, chave: &str) -> Result<PathBuf, ErroTela> {
+    pub fn escpos_da_pasta(&self, config: &Config, chave: &str) -> Result<Gerado, ErroTela> {
         let pdf = self.danfce_da_pasta(config, chave)?;
         let notas = self.notas_nfce(config)?;
         let (xml, cancelada) =
             danfce::xml_da_pasta(&notas, chave).map_err(|_| ErroTela::NotaAusente)?;
         let op = danfce::opcoes(config, danfce::Pedido::default(), cancelada)
             .map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
-        let bytes =
+        let cupom =
             danfce::escpos(&xml, &op).map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
-        let destino = pdf.with_extension("escpos");
-        rustnf_app::atomico::gravar(&destino, &bytes).map_err(|_| ErroTela::GravacaoDoArquivo)?;
-        Ok(destino)
+        let caminho = pdf.caminho.with_extension("escpos");
+        rustnf_app::atomico::gravar(&caminho, &cupom.bytes)
+            .map_err(|_| ErroTela::GravacaoDoArquivo)?;
+        Ok(Gerado {
+            caminho,
+            aviso: cupom.aviso.map(|_| CUPOM_SEM_TRIBUTOS),
+        })
     }
 
     /// Onde esta o XML guardado da NFC-e (para "Mostrar na pasta").

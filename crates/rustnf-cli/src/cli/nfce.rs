@@ -21,7 +21,7 @@ use rustnf_app::segredo::Segredo;
 use serde_json::{json, Value};
 
 use super::comandos::{escrever_json, escrever_stdout};
-use super::nfe::concluir;
+use super::nfe::{aviso_do_impresso, concluir};
 use super::{
     configuracao, resolver, AcaoCsc, AcaoNfce, ArgCscSo, ArgDanfce, ArgEmitirNfce, ArgPendentesNfce,
 };
@@ -183,8 +183,10 @@ fn gravar_cupom<T: Transporte>(ctx: &Contexto<'_, T>, e: &Emissao) -> Result<(),
     }
     let (xml, cancelada) = danfce::xml_da_pasta(notas, e.chave())?;
     let op = danfce::opcoes(ctx.config, danfce::Pedido::default(), cancelada)?;
-    let caminho = danfce::guardar(notas, e.chave(), &danfce::pdf(&xml, &op)?)?;
+    let cupom = danfce::pdf(&xml, &op)?;
+    let caminho = danfce::guardar(notas, e.chave(), &cupom.bytes)?;
     eprintln!("DANFC-e gravado: {}", caminho.to_string_lossy());
+    aviso_do_impresso(cupom.aviso);
     Ok(())
 }
 
@@ -303,13 +305,18 @@ fn danfce_arquivo(a: &ArgDanfce, config: Option<&Path>) -> Result<(), Erro> {
         None => (entrada::ler_texto(&a.alvo, "o XML da NFC-e")?, a.cancelada),
     };
     let op = danfce::opcoes(&efetiva.config, pedido, cancelada)?;
-    match (&a.pdf, &a.escpos) {
-        (Some(saida), _) => gravar(saida, &danfce::pdf(&xml, &op)?, "DANFC-e (PDF)"),
-        (None, Some(saida)) => gravar(saida, &danfce::escpos(&xml, &op)?, "DANFC-e (ESC/POS)"),
-        (None, None) => Err(Erro::Uso(
-            "informe --pdf <arquivo> ou --escpos <arquivo>".into(),
-        )),
-    }
+    let (saida, cupom, o_que) = match (&a.pdf, &a.escpos) {
+        (Some(saida), _) => (saida, danfce::pdf(&xml, &op)?, "DANFC-e (PDF)"),
+        (None, Some(saida)) => (saida, danfce::escpos(&xml, &op)?, "DANFC-e (ESC/POS)"),
+        (None, None) => {
+            return Err(Erro::Uso(
+                "informe --pdf <arquivo> ou --escpos <arquivo>".into(),
+            ))
+        }
+    };
+    gravar(saida, &cupom.bytes, o_que)?;
+    aviso_do_impresso(cupom.aviso);
+    Ok(())
 }
 
 /// O CSC lido do ambiente ou de uma linha do stdin.

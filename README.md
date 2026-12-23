@@ -88,7 +88,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0; bem de capital usado (`gRedBC`) e art. 408 (`indTransicao408`) desde a 0.35.0; até 99 documentos referenciados no item e o `indRefPerda` desde a 0.36.0; data da perda no estorno de crédito (`dPerda`) e as regras do estorno na nota de perda desde a 0.37.0; exceção 4 da UB56 (CRT 2 sem `tpRegimeIBSCBS`, pCBS zero) desde a 0.47.0 |
 | NF-e: NT 2025.002 v1.61 | devolução da CBS recusada também na NF-e (1187), `cCredPres` que só se apropria por evento recusado no item (1368), crédito presumido do emitente com inscrição na Suframa | 09/12/2026 (publicação, produção imediata) | desde a 0.22.0 |
 | NF-e: NT 2026.010 v1.10 | DANFE com o leiaute da Reforma Tributária; na v1.10, monofasia e IS Ad Rem no item e os valores comerciais com os tributos (total da nota pelo `vNFTot`) | 01/12/2026 (v1.10: até 01/2027) | pela data; a v1.10 desde a 0.45.0; o aviso dos valores comerciais no `infAdFisco` (item 4.13) desde a 0.46.0 |
-| NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; facultativos: tributos de cada item e preço anunciado com os tributos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os facultativos desde a 0.21.0; preço com os tributos derivado do XML desde a 0.50.0 |
+| NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; preço anunciado com os tributos, obrigatório quando incidem; tributos de cada item, facultativos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os tributos por item desde a 0.21.0; preço com os tributos derivado do XML desde a 0.50.0 (quando a nota não deixa derivá-lo, saem os do XML com um aviso) |
 | NF-e: NT 2026.011 v1.00, 1o lote | eventos 211122 (crédito de CBS na devolução, no Ambiente Nacional) e 211134 (aceite de crédito por nota de débito) | 18/01/2027 (homologação 11/01/2027) | pela data, na biblioteca, desde a 0.32.0 |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |
@@ -1206,7 +1206,7 @@ Tudo em homologação primeiro: a nota de homologação não vale. Os mesmos `[e
 | `rustnf nfce cancelar` | cancela (evento 110111), com o aviso do prazo antes de enviar |
 | `rustnf nfce pendentes` | lista o que falta enviar, com o prazo; `--retomar` consulta, reenvia ou transmite a off-line; `--fechar-caixa` sai com 4 se sobrar pendente |
 | `rustnf nfce status` | o estado do serviço de autorização da NFC-e da UF |
-| `rustnf nfce danfce <chave \| arquivo.xml>` | grava o DANFC-e como arquivo: `--pdf arq.pdf` ou `--escpos arq.bin`, `--largura 80\|58`, `--colunas 48\|42\|32`, `--resumido`, `--via-estabelecimento`, `--tributos-por-item` ou `--sem-tributos-por-item`; **nunca fala com impressora** |
+| `rustnf nfce danfce <chave \| arquivo.xml>` | grava o DANFC-e como arquivo: `--pdf arq.pdf` ou `--escpos arq.bin`, `--largura 80\|58`, `--colunas 48\|42\|32`, `--resumido`, `--via-estabelecimento`, `--tributos-por-item` ou `--sem-tributos-por-item`; avisa no stderr quando os preços saem sem o IBS, a CBS e o IS que a nota soma; **nunca fala com impressora** |
 
 Os códigos de saída são os de `rustnf nfe` (0, 2, 3 e 4) e, com `--fechar-caixa`, o 4 também significa "ainda há nota
 pendente". Opções das ações que falam com a SEFAZ: `--pfx`, `--senha-env` ou `--senha-stdin` (ou a senha do cofre),
@@ -1528,7 +1528,9 @@ na mesma série numeram cada uma a sua, ao mesmo tempo, sem se atrapalhar).
 | `GET /nfce/pendentes` | | `{"notas":[...],"pode_fechar_caixa","aviso"}`, sem rede (só com emissão) | `nfce::listar_pendentes` |
 | `POST /nfce/pendentes/retomar` | | `{"retomadas":[...],"notas":[o que sobrou],"pode_fechar_caixa","aviso"}`: consulta a MESMA chave de cada pendente e transmite as off-line (só com emissão) | `nfe::retomar` |
 
-`/nfce/danfce` fica sempre no ar e não usa a rede (ele não lê a pasta: o corpo é o XML). As demais **nem existem**
+`/nfce/danfce` fica sempre no ar e não usa a rede (ele não lê a pasta: o corpo é o XML). Quando os preços saem sem o IBS, a CBS
+e o IS que o `vNFTot` soma, porque a nota não deixa calculá-los, a resposta traz o cabeçalho `X-RustNF-Aviso` com o motivo; o
+`/nfe/danfe` faz o mesmo. As demais **nem existem**
 (404) sem `--permitir-emissao`, e com ela pedem o `Authorization: Bearer` (401 sem ele). `pode_fechar_caixa` é `true` quando não
 há NFC-e pendente: faz, na API, o papel do código de saída 4 do `--fechar-caixa`. A NFC-e que a SEFAZ não autoriza volta com o JSON
 COMPLETO e o envelope `erro`, como na NF-e (422 para recusa de regra, 502 para sem resposta: a nota fica `pendente` com a chave

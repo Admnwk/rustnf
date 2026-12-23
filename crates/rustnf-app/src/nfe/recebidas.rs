@@ -714,7 +714,7 @@ pub fn danfe_da_recebida(
     notas: &NotasNfe,
     config: &crate::config::Config,
     chave: &str,
-) -> Result<Vec<u8>, Erro> {
+) -> Result<crate::impresso::Impresso, Erro> {
     let chave = chave_limpa(chave);
     let pasta = notas.recebidas()?;
     let r = pasta.registro(&chave)?;

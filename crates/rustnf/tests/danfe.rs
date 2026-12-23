@@ -717,6 +717,24 @@ fn o_monofasico_toma_o_lugar_do_ibs_cbs_geral_e_o_ad_rem_sai_sem_porcento() {
     assert!(itens[0]["trib"]["bases"].to_string().contains("IS ESPEC."));
 }
 
+/// NT 2026.010, itens 4.8 a 4.13: o preco sai com os tributos; quando a nota nao deixa deriva-lo, o DANFE avisa.
+#[test]
+fn o_danfe_com_os_precos_sem_os_tributos_avisa() {
+    let g = golden();
+    let c = caso(&g, "rtc_valores_comerciais");
+    let x = texto(c, "xml");
+    assert_eq!(gerar(c)["rtc"].get("precos_sem_tributos"), None);
+    let fora = x.replacen("<indTot>1</indTot>", "<indTot>0</indTot>", 1);
+    assert_ne!(fora, x);
+    let d = rtc_de(c, &fora);
+    assert_eq!(d["rtc"]["valores_comerciais"], false);
+    assert_eq!(d["rtc"]["precos_sem_tributos"], true);
+    // vNFTot igual ao vNF: o preco do XML e' o preco
+    let igual = fora.replace("<vNFTot>1430.87</vNFTot>", "<vNFTot>1419.73</vNFTot>");
+    assert_ne!(igual, fora);
+    assert_eq!(rtc_de(c, &igual)["rtc"].get("precos_sem_tributos"), None);
+}
+
 /// O quadro dos produtos fecha no que a nota cobra pelos itens (soma de `vProd - vDesc + vFrete + vSeg + vOutro` com os
 /// tributos por fora): o centavo de arredondamento das parcelas ou do item cujo `vProd` nao e' quantidade vezes
 /// unitario vai para a maior parcela; sem parcela que o receba, valores do XML (revisao cega de 662da32).

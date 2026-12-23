@@ -431,7 +431,7 @@ pub(super) fn dados(nfe: &Nfe) -> Result<Value, ErroDanfe> {
         None => [b("vProd"), b("vFrete"), b("vSeg"), b("vDesc"), b("vOutro")],
     };
     let [produtos, frete, seguro, desconto, outros] = totais;
-    Ok(json!({
+    let mut d = json!({
         "crt": crt_descricao(&nfe.emit.crt),
         "valores_comerciais": com.is_some(),
         "totais": [
@@ -457,7 +457,12 @@ pub(super) fn dados(nfe: &Nfe) -> Result<Value, ErroDanfe> {
         "transporte": ver_transporte,
         "fatura": nfe.cobranca.as_ref().is_some_and(|c| !c.duplicatas.is_empty()),
         "itens": itens,
-    }))
+    });
+    // a chave so' existe quando os precos sairam sem os tributos que o vNFTot soma (itens 4.8 a 4.13)
+    if comercial::preco_sem_tributos(nfe, com.as_ref()) {
+        d["precos_sem_tributos"] = json!(true);
+    }
+    Ok(d)
 }
 
 /// O leiaute RTC vale para a emissao a partir da vigencia da NT 2026.010 (`nt2026_010.danfe_rtc`), na data da

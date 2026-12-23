@@ -20,9 +20,10 @@
 //!
 //! Norma: Manual de Padroes Tecnicos do DANFE NFC-e e QR Code, versao 6.1 (dezembro de 2026, Ato Tecnico Conjunto 14 de 03/12/2026), do Portal Nacional da NF-e:
 //! leiaute das divisoes (3.1, com o bloco de IBS, CBS e IS do 3.1.3), papel e margens (3.3), tamanho do QR Code (3.4) e nivel de correcao M (4.5.2). Texto e
-//! corpo da letra nao sao regulados pelo Manual; valores com virgula nos centavos e ponto no milhar. Os dois facultativos
-//! do 6.1 ficam a criterio de quem emite: os tributos de cada item ([`Opcoes::tributos_por_item`], figura 2C) e o
-//! preco anunciado ao consumidor com o IBS, a CBS e o IS ([`Opcoes::precos_anunciados`], figuras 2B e D).
+//! corpo da letra nao sao regulados pelo Manual; valores com virgula nos centavos e ponto no milhar. Do 6.1, os
+//! tributos de cada item sao facultativos ([`Opcoes::tributos_por_item`], figura 2C); o preco anunciado ao consumidor, com
+//! o IBS, a CBS e o IS, e' obrigatorio quando eles incidem (figuras 2B e D): sai do proprio XML ou de
+//! [`Opcoes::precos_anunciados`], e [`Danfce::precos_sem_tributos`] diz quando faltou.
 
 mod conteudo;
 mod escpos;
@@ -165,14 +166,15 @@ pub struct Opcoes {
     /// traz fica de fora. Nao sai no cupom resumido.
     pub tributos_por_item: bool,
     /// Preco anunciado ao consumidor (valor de gondola, com o IBS, a CBS e o IS) no lugar dos valores do XML
-    /// (Manual 6.1, 3.1.2 e 3.1.3, figuras 2B e D; facultativo ate o leiaute da NFC-e ter os campos). Sem valor, o cupom
+    /// (Manual 6.1, 3.1.2 e 3.1.3, figuras 2B e D; obrigatorio ate o leiaute da NFC-e ter os campos). Sem valor, o cupom
     /// deriva esses precos do proprio XML quando o `vNFTot` soma o IBS, a CBS e o IS dos itens (a mesma conta do DANFE,
-    /// NT 2026.010, itens 4.8 a 4.11); se a nota nao fecha nessa conta, os do XML.
+    /// NT 2026.010, itens 4.8 a 4.11); se a nota nao fecha nessa conta, saem os do
+    /// XML e [`Danfce::precos_sem_tributos`] avisa.
     pub precos_anunciados: Option<PrecosAnunciados>,
 }
 
 /// O preco anunciado ao consumidor, que o XML nao tem: enquanto o leiaute da NFC-e nao traz o valor final do item, o
-/// Manual 6.1 (3.1.2 e 3.1.3, OBS. 2) permite imprimir o unitario, o total do item, os acrescimos e o desconto com o
+/// Manual 6.1 (3.1.2 e 3.1.3, OBS. 2) manda imprimir o unitario, o total do item, os acrescimos e o desconto com o
 /// IBS, a CBS e o IS incluidos, mesmo diferentes do `vUnCom`, do `vProd` e dos totais do XML.
 ///
 /// O "Valor a Pagar" continua o do XML (`vNFTot`, ou o `vNF` sem ele), e a conta do cupom tem de fechar nele: soma dos
@@ -235,6 +237,9 @@ pub fn dados_da_nfe(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
 
 /// O DANFC-e em PDF de bobina (uma pagina, altura pelo conteudo). Sincrono e pesado em CPU.
 ///
+/// So' devolve os bytes: para saber se os precos sairam sem os tributos que a nota soma, chame [`dados`], veja
+/// [`Danfce::precos_sem_tributos`] e escreva com [`pdf_de`].
+///
 /// # Errors
 ///
 /// [`ErroDanfce`] como em [`dados`], ou [`ErroDanfce::Qr`] e [`ErroDanfce::Pdf`] na escrita.
@@ -252,6 +257,8 @@ pub fn pdf_de(d: &Danfce, op: &Opcoes) -> Result<Vec<u8>, ErroDanfce> {
 }
 
 /// Os bytes ESC/POS do cupom, para uma impressora termica. Nao abre impressora, porta nem socket.
+///
+/// So' devolve os bytes: o aviso dos precos sem os tributos esta' em [`dados`], como em [`pdf`]; escreva com [`escpos_de`].
 ///
 /// # Errors
 ///

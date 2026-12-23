@@ -24,6 +24,7 @@
 //! * [`agente`] -- o agente de IA com confirmacao humana: acoes, previa, limites, confirmar e recusar (o que a linha de comando, o servidor e a janela compartilham);
 //! * [`aguardando`] -- os pedidos de agente que esperam a confirmacao de uma pessoa (`<pasta>/aguardando/`);
 //! * [`idempotencia`] -- a chave de idempotencia da emissao (o pedido repetido nunca vira segunda nota);
+//! * [`impresso`] -- o DANFE ou o DANFC-e pronto, com o aviso que a face tem de mostrar;
 //! * [`limites`] -- os tetos de valor e de quantidade do `[limites]`;
 //! * [`trilha`] -- o registro de quem pediu o que (`<pasta>/trilha/AAAA-MM.jsonl`);
 //! * [`atomico`] -- gravacao atomica de arquivo, para quem guarda algo na pasta de notas;
@@ -46,6 +47,7 @@ pub mod emissao;
 pub mod erro;
 pub mod eventos;
 pub mod idempotencia;
+pub mod impresso;
 pub mod limites;
 pub mod mei;
 pub mod mensal;
