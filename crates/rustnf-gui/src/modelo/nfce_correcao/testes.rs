@@ -115,13 +115,33 @@ fn produto_fora_do_cadastro_usa_o_da_nota_e_avisa() {
     assert!(avisos[0].contains("B2"), "{avisos:?}");
     assert_eq!(c.itens[1].ncm, "19053100");
     // o numero que nao se le nao vira a correcao de outra nota
-    assert!(cupom_da_recusada(&nota, &recusada("x"), &cadastro, 1).is_none());
+    assert!(cupom_da_recusada(&nota, &recusada("x"), &cadastro, 1).is_err());
+}
+
+#[test]
+fn pagamento_que_o_caixa_nao_emite_nao_vira_dinheiro() {
+    let cadastro = [
+        produto("A1", "09012100", "15,90"),
+        produto("B2", "19053100", "7,40"),
+    ];
+    let (_, m) = montar(&venda(&cadastro), &config());
+    for (de, para) in [
+        ("<tPag>17</tPag>", "<tPag>05</tPag>"),
+        ("<tPag>01</tPag>", "<tPag>99</tPag>"),
+        ("<tpIntegra>2</tpIntegra>", "<tpIntegra>1</tpIntegra>"),
+    ] {
+        assert!(m.xml.contains(de), "{de}");
+        let nota = rustnf::nfe::ler(m.xml.replacen(de, para, 1).as_bytes()).unwrap();
+        let erro = cupom_da_recusada(&nota, &recusada("7"), &cadastro, 1).unwrap_err();
+        assert!(erro.contains("o Caixa não emite"), "{para}: {erro}");
+    }
 }
 
 #[test]
 fn a_correcao_vai_no_rascunho_e_nao_se_perde_com_os_itens_tirados() {
     let mut c = Cupom {
         corrige: Some(Correcao {
+            chave: "1".repeat(44),
             serie: "1".into(),
             numero: 7,
             recusa: "778 - NCM.".into(),

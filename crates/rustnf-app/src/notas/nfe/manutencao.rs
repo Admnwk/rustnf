@@ -351,6 +351,11 @@ impl NotasNfe {
                 // a substituicao nao esta em nenhum XML: so' o indice a sabe, e sem ela a retomada reenviaria a pendente
                 r.substituida_por.clone_from(&a.substituida_por);
                 r.substitui.clone_from(&a.substitui);
+                // o EPEC cuja resposta se perdeu nao tem arquivo: so' o indice sabe dele (`marcar_epec`)
+                if r.situacao == Situacao::Pendente && a.situacao == Situacao::Epec {
+                    r.situacao = Situacao::Epec;
+                    r.protocolo_epec.clone_from(&a.protocolo_epec);
+                }
                 if r.situacao == Situacao::Pendente {
                     r.cstat.clone_from(&a.cstat);
                     // o prazo e a recusa da off-line: sem a recusa a correcao dela nao teria o que corrigir

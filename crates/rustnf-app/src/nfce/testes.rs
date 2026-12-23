@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 
 use super::danfce::{self, Pedido};
 use super::{
-    aviso_de_fechamento, aviso_de_prazo, emitir, erro_de_fechamento, listar_pendentes, opcoes_qr,
-    Emissao, Modo, Prazo,
+    aviso_de_fechamento, aviso_de_prazo, corrigir, emitir, erro_de_fechamento, listar_pendentes,
+    opcoes_qr, Emissao, Modo, Prazo,
 };
 use crate::cofre::{Cofre, CofreEmMemoria};
 use crate::config::Config;
@@ -720,4 +720,61 @@ async fn off_line_ainda_nao_recusada_nao_se_troca_pelo_numero() {
         .await
         .unwrap_err();
     assert!(erro.to_string().contains("pendente"), "{erro}");
+}
+
+/// A correcao troca o XML com a mesma chave: enquanto ela (ou a retomada) envia, ninguem mais manda essa chave.
+#[tokio::test]
+async fn a_correcao_e_a_retomada_nao_enviam_ao_mesmo_tempo() {
+    let c = C65::novo("nfce-corrige-vez", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let antes = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    let vez = c.notas.vez_da_offline().unwrap();
+    let erro = emitir(&c.depois(60), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(&erro, crate::erro::Erro::Conflito(m) if m.contains("corrigidas agora")),
+        "{erro:?}"
+    );
+    assert!(nfe::retomar(&c.depois(60)).await.is_err());
+    assert_eq!(c.notas.ler_assinada(&chave).unwrap().unwrap(), antes);
+    drop(vez);
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    emitir(&c.depois(60), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap();
+    // solta no fim do envio
+    c.notas.vez_da_offline().unwrap();
+}
+
+#[tokio::test]
+async fn a_correcao_pedida_nao_vira_venda_nova_no_outro_ambiente_nem_depois_de_resolvida() {
+    let mut c = C65::novo("nfce-corrige-exige", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    c.config.nfe.ambiente = "producao".into();
+    c.config.nfce.ambiente = "producao".into();
+    let erro = corrigir(&c.depois(60), correcao_do_1(), true, Modo::Normal, &chave)
+        .await
+        .unwrap_err();
+    assert!(
+        erro.to_string().contains("volte ao ambiente dela"),
+        "{erro}"
+    );
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
+    assert!(c.notas.registro(&chave).unwrap().corrigivel());
+
+    c.config.nfe.ambiente = "homologacao".into();
+    c.config.nfce.ambiente = "homologacao".into();
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    corrigir(&c.depois(60), correcao_do_1(), true, Modo::Normal, &chave)
+        .await
+        .unwrap();
+    let erro = corrigir(&c.depois(90), correcao_do_1(), true, Modo::Normal, &chave)
+        .await
+        .unwrap_err();
+    assert!(
+        erro.to_string().contains("nao espera mais correcao"),
+        "{erro}"
+    );
+    assert_eq!(c.notas.listar().unwrap().len(), 1);
 }

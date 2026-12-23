@@ -8,6 +8,7 @@
 //! nem o consumidor (Ajuste SINIEF 19/16, clausula 11, par. 1, III, a), e a aplicacao confere os dois antes de enviar
 //! (`rustnf_app::nfce`). Sem janela.
 
+use rustnf::nfe::modelo::FormaPagamento as PagamentoLido;
 use rustnf::nfe::{Decimal, Nfe};
 use rustnf_app::notas::nfe::Registro;
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,8 @@ use super::nfe_produtos::Produto;
 /// A nota que o cupom corrige, em vez de ser uma venda nova. Vai no rascunho com o cupom.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Correcao {
+    /// A chave da nota recusada: a aplicacao so' corrige ela.
+    pub chave: String,
     /// A serie da nota recusada.
     pub serie: String,
     /// O numero dela.
@@ -44,14 +47,27 @@ impl Correcao {
 }
 
 /// O cupom de volta, a partir do XML guardado `n` e da linha dele no indice; os avisos dizem o que conferir a mao. `crt` e'
-/// o regime da configuracao de hoje. `None` se a linha nao tem um numero que se leia.
-#[must_use]
+/// o regime da configuracao de hoje.
+///
+/// # Errors
+///
+/// O texto da tela, se o caixa nao consegue refazer a venda igual (pagamento que ele nao emite, ou numero que nao se le).
 pub fn cupom_da_recusada(
     n: &Nfe,
     registro: &Registro,
     produtos: &[Produto],
     crt: u8,
-) -> Option<(Cupom, Vec<String>)> {
+) -> Result<(Cupom, Vec<String>), String> {
+    let pagamentos = n
+        .pagamentos
+        .iter()
+        .map(pagamento_do_caixa)
+        .collect::<Result<Vec<_>, _>>()?;
+    let numero = registro
+        .numero
+        .trim()
+        .parse()
+        .map_err(|_| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
     let mut avisos = Vec::new();
     let mut desconto = 0;
     let itens: Vec<ItemNfe> = n
@@ -87,16 +103,6 @@ pub fn cupom_da_recusada(
             }
         })
         .collect();
-    let pagamentos = n
-        .pagamentos
-        .iter()
-        .filter_map(|p| {
-            Some(PagamentoCupom {
-                forma: Pagamento::do_xml(&p.meio, &p.indicador),
-                centavos: centavos(p.valor)?,
-            })
-        })
-        .collect();
     let cupom = Cupom {
         itens,
         desconto: if desconto > 0 {
@@ -109,12 +115,31 @@ pub fn cupom_da_recusada(
         // outra tentativa e' outra venda para a idempotencia: a chave da nota e' que e' a mesma
         venda: String::new(),
         corrige: Some(Correcao {
+            chave: registro.chave.clone(),
             serie: registro.serie.clone(),
-            numero: registro.numero.trim().parse().ok()?,
+            numero,
             recusa: registro.recusa.clone(),
         }),
     };
-    Some((cupom, avisos))
+    Ok((cupom, avisos))
+}
+
+/// O pagamento da nota no caixa. O que o caixa nao emite igual (vale, credito da loja, os dados da autorizacao do cartao)
+/// nao vira outro meio: a nota emitida por outro caminho se corrige por ele.
+fn pagamento_do_caixa(p: &PagamentoLido) -> Result<PagamentoCupom, String> {
+    let forma = Pagamento::do_xml(&p.meio, &p.indicador);
+    let mesmo = forma.t_pag() == p.meio.trim()
+        && (p.indicador.is_empty() || p.indicador == forma.ind_pag().to_string())
+        && p.data.is_none()
+        && p.cnpj_pagamento.is_empty()
+        && p.cartao.iter().all(|(k, v)| k == "tpIntegra" && v == "2");
+    match centavos(p.valor) {
+        Some(centavos) if mesmo => Ok(PagamentoCupom { forma, centavos }),
+        _ => Err(format!(
+            "Esta nota tem um pagamento que o Caixa não emite (meio {}): corrija-a por onde ela foi emitida (linha de comando ou API), com o mesmo número e a mesma série.",
+            p.meio
+        )),
+    }
 }
 
 fn centavos(v: Option<Decimal>) -> Option<i64> {

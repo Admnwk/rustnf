@@ -1058,7 +1058,7 @@ chave de acesso conferida.
   NF-e assinada é gravada antes do envio.
 * **Homologação e produção têm numeração separada**, na mesma pasta e na mesma série: a nota de teste não gasta o número
   da produção. A pasta das versões até a 0.51 se separa sozinha na primeira gravação: a homologação continua de onde estava
-  e a produção volta para depois da última nota dela, se o último número foi de um teste. Na dúvida (número sem nota na
+  e a produção recebe de volta só os últimos números que foram de notas de teste. Na dúvida (número sem nota na
   pasta, como o de uma resposta 539) a produção fica onde estava: número pulado se inutiliza, repetido a SEFAZ recusa.
 * Quando a SEFAZ responde 539 (o número já foi autorizado com outra chave), o número é consumido sem nota na pasta: a nota
   que vale é a outra.

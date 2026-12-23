@@ -175,12 +175,43 @@ fn como_offline<T: Transporte>(
 /// Os de [`crate::nfe::emitir`]; [`Erro::Uso`] se o pedido nao e' do modelo 65. O que a SEFAZ responde volta em [`Emissao`].
 pub async fn emitir<T: Transporte>(
     ctx: &Contexto<'_, T>,
-    mut pedido: Value,
+    pedido: Value,
     estrito: bool,
     modo: Modo,
 ) -> Result<Emissao, Erro> {
+    emitir_ou_corrigir(ctx, pedido, estrito, modo, None).await
+}
+
+/// [`emitir`] de quem ja sabe que e' a correcao da off-line recusada `chave`: se ela nao se corrige mais (alguem a
+/// resolveu, ou ela e' do outro ambiente), nada sai. Sem isto o pedido viraria uma venda nova com o numero dela.
+///
+/// # Errors
+///
+/// Os de [`emitir`]; [`Erro::Recusa`] dizendo por que a nota nao se corrige.
+pub async fn corrigir<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    pedido: Value,
+    estrito: bool,
+    modo: Modo,
+    chave: &str,
+) -> Result<Emissao, Erro> {
+    emitir_ou_corrigir(ctx, pedido, estrito, modo, Some(chave)).await
+}
+
+async fn emitir_ou_corrigir<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    mut pedido: Value,
+    estrito: bool,
+    modo: Modo,
+    exigida: Option<&str>,
+) -> Result<Emissao, Erro> {
     let raiz = fixar_modelo(&mut pedido)?;
     let corrige = correcao::preparar(ctx, raiz)?;
+    if let Some(chave) = exigida {
+        if corrige.as_ref().is_none_or(|c| c.registro.chave != chave) {
+            return Err(correcao::por_que_nao(ctx, raiz, chave)?);
+        }
+    }
     let motivo = match modo {
         Modo::Normal => None,
         Modo::Offline => Some("pedido do operador"),

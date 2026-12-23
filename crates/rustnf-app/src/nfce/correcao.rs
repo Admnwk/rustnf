@@ -14,17 +14,21 @@ use serde_json::{json, Map, Value};
 
 use crate::config::ausente;
 use crate::erro::Erro;
-use crate::nfe::{ambiente_do_pedido, numero_do_pedido, serie_do_pedido, Contexto};
-use crate::notas::nfe::{Ocupante, Registro, Situacao};
+use crate::nfe::{
+    ambiente_do_pedido, nome_do_ambiente, numero_do_pedido, serie_do_pedido, Contexto,
+};
+use crate::notas::nfe::{ambiente_de, Ocupante, Registro, Situacao, VezDaOffline};
 use rustnf::nfe::sefaz::Transporte;
 
 /// A nota off-line que esta sendo corrigida: a linha e o XML de antes (voltam para a pasta se a correcao nao se completa).
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct Corrigida {
     /// A linha do indice, com a recusa.
     pub(crate) registro: Registro,
     /// A NFC-e assinada que o consumidor levou.
     pub(crate) assinada: String,
+    /// Segura ate' o fim do envio: outra correcao, ou a retomada, mandaria a SEFAZ outro XML com a mesma chave.
+    _vez: VezDaOffline,
 }
 
 impl Corrigida {
@@ -95,8 +99,13 @@ pub(super) fn preparar<T: Transporte>(
     else {
         return Ok(None);
     };
+    if !notas.registro(&chave)?.corrigivel() {
+        return Ok(None);
+    }
+    let vez = notas.vez_da_offline()?;
+    // lida de novo com a vez na mao: quem a segurava antes pode ter corrigido ou transmitido a nota
     let registro = notas.registro(&chave)?;
-    if !registro.offline || registro.recusa.is_empty() {
+    if !registro.corrigivel() {
         return Ok(None);
     }
     let sem_xml = || {
@@ -126,7 +135,42 @@ pub(super) fn preparar<T: Transporte>(
     pedido.insert("tp_emis".into(), json!(9));
     pedido.insert("dh_cont".into(), json!(entrada.0.to_rfc3339()));
     pedido.insert("x_just".into(), json!(lida.ide.contingencia_justificativa));
-    Ok(Some(Corrigida { registro, assinada }))
+    Ok(Some(Corrigida {
+        registro,
+        assinada,
+        _vez: vez,
+    }))
+}
+
+/// Por que a nota `chave`, que a tela quer corrigir, nao se corrige agora.
+pub(super) fn por_que_nao<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    pedido: &Map<String, Value>,
+    chave: &str,
+) -> Result<Erro, Erro> {
+    let r = ctx.pasta()?.registro(chave)?;
+    let nota = format!("a NFC-e {} (serie {})", r.numero, r.serie);
+    let (dela, agora) = (
+        ambiente_de(&r.ambiente),
+        ambiente_do_pedido(pedido.get("tp_amb"), ctx.config),
+    );
+    Ok(Erro::recusa(
+        "chNFe",
+        if dela != agora {
+            format!(
+                "{nota} e' de {}, e a configuracao esta em {}: volte ao ambiente dela para corrigi-la",
+                nome_do_ambiente(dela),
+                nome_do_ambiente(agora)
+            )
+        } else if r.corrigivel() {
+            format!("o pedido nao e' o da correcao: {nota} tem de ir com o numero e a serie dela")
+        } else {
+            format!(
+                "{nota} nao espera mais correcao (situacao {}): nada foi enviado",
+                r.situacao.texto()
+            )
+        },
+    ))
 }
 
 fn mesma_data(a: Option<&Value>, b: &Value) -> bool {

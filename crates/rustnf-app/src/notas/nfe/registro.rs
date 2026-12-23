@@ -190,6 +190,12 @@ impl Registro {
             && self.cstat == Self::CSTAT_NAO_CONSTA
     }
 
+    /// A NFC-e emitida sem internet que a SEFAZ recusou: sai de novo, corrigida, com a mesma chave.
+    #[must_use]
+    pub fn corrigivel(&self) -> bool {
+        self.situacao == Situacao::Pendente && self.offline && !self.recusa.is_empty()
+    }
+
     /// O que falta fazer com a nota que um EPEC substituiu: `consultar` (a retomada ainda nao confirmou o que a SEFAZ fez com
     /// ela), `inutilizar` (a SEFAZ confirmou que nao a tem) ou `cancelar` (a SEFAZ a autorizou e ela segue autorizada). Vazio
     /// nas demais notas.

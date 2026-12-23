@@ -125,6 +125,8 @@ fn o_estado_de_antes_se_separa_sem_repetir_nem_perder_numero() {
         // quem veio de outro sistema definiu o proximo: a producao nao volta para tras dele
         ("definido", vec![nota(HOM, 100)], 100, 99, 100, 101),
         ("so-definido", vec![], 99, 99, 100, 100),
+        // de 1 a 5 ninguem diz de quem sao (a SEFAZ os tinha, 539): so' o 6, da nota de teste, volta a producao
+        ("gasto-sem-nota", vec![nota(HOM, 6)], 6, 0, 6, 7),
         // o ultimo numero nao e' de nota nenhuma da pasta (539, ou indice refeito): fica gasto nos dois
         ("sem-explicacao", vec![nota(HOM, 3)], 7, 0, 8, 8),
     ];
@@ -226,4 +228,29 @@ fn a_mesma_faixa_inutilizada_nos_dois_ambientes_fica_com_os_dois_arquivos() {
     // o indice refeito dos arquivos diz o mesmo
     n.reindexar().unwrap();
     conferir(&n);
+}
+
+/// A queda entre o arquivo da faixa de teste mudar de nome e o da producao ser gravado nao faz a de teste valer.
+#[test]
+fn a_faixa_de_teste_que_mudou_de_nome_continua_de_teste() {
+    let (_p, n) = abrir("num-faixa-queda");
+    let dir = n.pasta().join("inutilizacao/2026");
+    std::fs::create_dir_all(&dir).unwrap();
+    let caminho = dir.join("1-2-3-procInutNFe.xml");
+    std::fs::write(&caminho, proc_inut(2)).unwrap();
+    let mut antiga = serde_json::to_value(faixa("")).unwrap();
+    antiga.as_object_mut().unwrap().remove("ambiente");
+    std::fs::write(
+        n.pasta().join("indice.json"),
+        serde_json::json!({"versao": 1, "notas": [], "inutilizacoes": [antiga]}).to_string(),
+    )
+    .unwrap();
+    n.abrir_lugar_para_a_faixa(&caminho, "2026", "1", &faixa("producao"))
+        .unwrap();
+    assert!(!caminho.is_file());
+    assert_eq!(n.ocupante(PROD, "1", 2).unwrap(), None);
+    assert_eq!(
+        n.ocupante(HOM, "1", 2).unwrap(),
+        Some(Ocupante::Inutilizada)
+    );
 }

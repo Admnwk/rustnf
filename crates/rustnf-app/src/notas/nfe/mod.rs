@@ -58,8 +58,10 @@ pub use registro::{EventoGuardado, Inutilizacao, Registro, Situacao};
 
 use numeracao::{numero_da_serie, ocupante_em, Estado};
 
+pub(crate) use super::trava::BuscaExclusiva as VezDaOffline;
 use super::{ano_e_mes, ler_json, ErroNotas};
 use crate::atomico;
+use crate::erro::Erro;
 
 const INDICE: &str = "indice.json";
 const INUTILIZACAO: &str = "inutilizacao";
@@ -351,6 +353,21 @@ impl NotasNfe {
                 ErroNotas::EntregaEmEnvio
             } else {
                 e
+            }
+        })
+    }
+
+    /// A vez de enviar as NFC-e off-line desta pasta: a correcao de uma recusada troca o XML com a mesma chave, e a
+    /// retomada (ou outra correcao) ao mesmo tempo mandaria o de antes. Quem chega depois nao espera: recebe a recusa.
+    pub(crate) fn vez_da_offline(&self) -> Result<VezDaOffline, Erro> {
+        super::trava::BuscaExclusiva::obter(&self.pasta.join(".offline.trava")).map_err(|e| {
+            if e == ErroNotas::BuscaEmAndamento {
+                Erro::Conflito(
+                    "as notas emitidas sem internet estao sendo enviadas ou corrigidas agora: espere terminar e tente de novo"
+                        .into(),
+                )
+            } else {
+                e.into()
             }
         })
     }
@@ -744,6 +761,8 @@ impl NotasNfe {
         {
             let novo =
                 self.caminho_da_faixa(ano, serie, faixa.inicio, faixa.fim, Ambiente::Homologacao);
+            // a linha de antes nao diz o ambiente, e quem o dizia era este arquivo: vai ao disco antes de ele sair do nome
+            self.gravar_indice(self.indice()?)?;
             std::fs::rename(caminho, novo).map_err(|_| ErroNotas::Gravacao)?;
         }
         Ok(())

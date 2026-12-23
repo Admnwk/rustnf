@@ -124,6 +124,10 @@ fn local(r: &Registro, nfe_assinada: String) -> NotaLocal {
 /// gravou se recupera na proxima retomada (a consulta devolve o mesmo resultado).
 pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomada>, Erro> {
     let notas = ctx.pasta()?;
+    // so' a NFC-e tem correcao da off-line, que troca o XML: as duas nao mandam a mesma chave ao mesmo tempo
+    let _vez = (notas.modelo() == "65")
+        .then(|| notas.vez_da_offline())
+        .transpose()?;
     let todas = notas.a_resolver()?;
     let agora = ctx.segundos();
     // a substituida so' e' consultada (abaixo): fora desta lista a biblioteca nunca a recebe, e so' ela reenvia
@@ -345,12 +349,24 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         });
     };
     match ctx.cliente.autorizar(&assinada).await {
-        Ok(res) => Ok(Retomada {
-            situacao: aplicar_resultado(notas, r, &res)?,
-            resultado: json_do_resultado(&res),
-            status: nome_do_desfecho(&res.desfecho),
-            ..base
-        }),
+        Ok(res) => {
+            let situacao = aplicar_resultado(notas, r, &res)?;
+            Ok(Retomada {
+                aviso: (situacao == Some(Situacao::Epec) && r.protocolo_epec.is_empty()).then(
+                    || {
+                        format!(
+                            "Nota {}: a SEFAZ tem o EPEC dela, mas o protocolo do EPEC se perdeu com a resposta: o DANFE \
+                             so' sai depois da NF-e autorizada. Retome de novo ate' ela ser autorizada",
+                            r.chave
+                        )
+                    },
+                ),
+                situacao,
+                resultado: json_do_resultado(&res),
+                status: nome_do_desfecho(&res.desfecho),
+                ..base
+            })
+        }
         Err(e) => Ok(Retomada {
             aviso: Some(e.to_string()),
             acao: "nada",

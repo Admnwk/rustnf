@@ -1166,7 +1166,13 @@ private fun TelaEmitir(
             Column {
                 Text(stringResource(R.string.iss_retido))
                 Text(
-                    stringResource(if (issRetido && documento.isEmpty()) R.string.iss_retido_sem_cliente else R.string.iss_retido_ajuda),
+                    stringResource(
+                        when {
+                            issRetido && documento.isEmpty() -> R.string.iss_retido_sem_cliente
+                            daMensal != null && !issRetido -> R.string.iss_retido_mensal
+                            else -> R.string.iss_retido_ajuda
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

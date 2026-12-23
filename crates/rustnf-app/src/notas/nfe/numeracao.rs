@@ -7,9 +7,9 @@
 //! um numero adiante, e os de tras viravam numeros pulados, a inutilizar.
 //!
 //! O `estado.json` de antes guardava uma sequencia so' para os dois ambientes. [`Estado::separado`] a divide uma vez, na
-//! primeira gravacao: a homologacao continua de onde estava; a producao volta ao maior numero que e' DELA (nota ou faixa de
-//! producao, ou o proximo numero que a pessoa definiu) quando o ultimo numero gasto e' comprovadamente de uma nota de
-//! homologacao, e senao fica onde estava. Na duvida o numero fica gasto: pular se inutiliza, repetir a SEFAZ recusa.
+//! primeira gravacao: a homologacao continua de onde estava; a producao volta, um a um, os numeros que sao comprovadamente
+//! de nota ou faixa de homologacao, e para no primeiro que nao e' (nota de producao, numero que a SEFAZ disse ja ter, ou o
+//! proximo que a pessoa definiu). Na duvida o numero fica gasto: pular se inutiliza, repetir a SEFAZ recusa.
 
 use std::collections::BTreeMap;
 
@@ -113,14 +113,11 @@ impl Estado {
         for (serie, ultimo) in self.series {
             // CALADO-OK: serie sem base = a numeracao dela comecou aqui, no 1
             let base = self.bases.get(&serie).copied().unwrap_or(0);
-            let da_producao = maior_do_indice(indice, Ambiente::Producao, &serie).max(base);
-            let foi_teste = terminam_em(indice, Ambiente::Homologacao, &serie, ultimo);
-            let valor = if foi_teste && da_producao < ultimo {
-                da_producao
-            } else {
-                ultimo
-            };
-            novo.series.insert(serie, valor);
+            let mut fica = ultimo;
+            while fica > base && so_de_teste(indice, &serie, fica) {
+                fica -= 1;
+            }
+            novo.series.insert(serie, fica);
         }
         novo
     }
@@ -152,8 +149,10 @@ fn maior_do_indice(indice: &Indice, ambiente: Ambiente, serie: &str) -> u64 {
     gastos(indice, ambiente, serie).max().unwrap_or(0)
 }
 
-fn terminam_em(indice: &Indice, ambiente: Ambiente, serie: &str, numero: u64) -> bool {
-    gastos(indice, ambiente, serie).any(|n| n == numero)
+/// O numero e' de uma nota ou faixa de homologacao, e de nenhuma de producao.
+fn so_de_teste(indice: &Indice, serie: &str, numero: u64) -> bool {
+    ocupante_em(indice, Ambiente::Homologacao, serie, numero).is_some()
+        && ocupante_em(indice, Ambiente::Producao, serie, numero).is_none()
 }
 
 pub(super) fn numero_da_serie(r: &Registro, serie: &str) -> Option<u64> {

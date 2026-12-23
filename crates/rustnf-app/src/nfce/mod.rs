@@ -32,7 +32,7 @@ pub(crate) use correcao::Corrigida;
 
 pub use cancelar::{aviso_de_prazo, PRAZO_NACIONAL_HORAS};
 pub use csc::opcoes_qr;
-pub use emissao::{emitir, Emissao, Gravada, Modo};
+pub use emissao::{corrigir, emitir, Emissao, Gravada, Modo};
 pub use pendentes::{
     aviso_de_fechamento, erro_de_fechamento, listar as listar_pendentes,
     listar_agora as listar_pendentes_agora, Pendente, Prazo,
