@@ -120,6 +120,16 @@ fn debito(deb: &str, dia: &str, tp_amb: i64, cfop: &str) -> Value {
     v
 }
 
+/// Do `conferir`, o codigo das rejeicoes de CFOP x finalidade (327, 1179 e 328).
+fn cfop_rej(p: &Value) -> Vec<String> {
+    conferir(&nota_de_json(p).unwrap())
+        .iter()
+        .filter_map(|l| l.split_once("-Rejeicao"))
+        .map(|(c, _)| c.to_string())
+        .filter(|c| ["327", "1179", "328"].contains(&c.as_str()))
+        .collect()
+}
+
 #[test]
 fn tpnfdebito_03_e_08_bloqueados_pela_b25_1_30() {
     for (deb, dia, amb, bloqueia) in [
@@ -153,13 +163,62 @@ fn tpnfdebito_09_so_no_pl_010i_e_com_cfop_de_devolucao() {
     );
     let e = montar_v(&debito("09", "2026-12-06", 2, "5202")).unwrap_err();
     assert_eq!(e.regra, "225", "{e}");
-    // no PL_010i: monta com CFOP de devolucao (I08-140) ...
+    // no PL_010i: monta com CFOP de devolucao (a I08-144, 328, o libera desde a 1a onda da v1.60) ...
     let m = montar_v(&debito("09", "2026-12-14", 1, "5202")).unwrap();
     assert!(m.xml.contains("<tpNFDebito>09</tpNFDebito>"), "{}", m.xml);
     assert!(montar_v(&debito("09", "2026-12-07", 2, "5202")).is_ok());
-    // ... e recusa o CFOP que nao e' de devolucao (327)
-    let e = montar_v(&debito("09", "2026-12-14", 1, "5949")).unwrap_err();
-    assert_eq!(e.regra, "327", "{e}");
+    // ... e, da 2a onda em diante, recusa o CFOP que nao e' de devolucao (I08-140, 327), menos o 1949 e o 2949
+    for (dia, amb, recusa) in [
+        ("2026-12-14", 1, false),
+        ("2027-03-21", 1, false),
+        ("2027-03-22", 1, true),
+        ("2027-02-21", 2, false),
+        ("2027-02-22", 2, true),
+    ] {
+        assert_eq!(
+            cfop_rej(&debito("09", dia, amb, "5949")),
+            if recusa { vec!["327"] } else { vec![] },
+            "{dia} {amb}"
+        );
+        for c in ["1949", "2949", "5202"] {
+            assert!(
+                cfop_rej(&debito("09", dia, amb, c)).is_empty(),
+                "{c} {dia} {amb}"
+            );
+        }
+    }
+    assert!(montar_v(&debito("09", "2026-12-14", 1, "5949")).is_ok());
+}
+
+/// O dia da 2a onda e' o do `dhEmi` no fuso da UF do emitente, nao o do texto da data.
+#[test]
+fn tpnfdebito_09_a_2a_onda_conta_no_fuso_da_uf() {
+    let mut v = debito("09", "2027-03-22", 1, "5949");
+    v["emissao"] = json!("2027-03-22T02:30:00+00:00"); // 21/03, 23h30 em Sao Paulo
+    assert!(cfop_rej(&v).is_empty());
+    v["emissao"] = json!("2027-03-22T03:00:00+00:00");
+    assert_eq!(cfop_rej(&v), ["327"]);
+}
+
+/// I08-141 (1179): o MEI no debito 09, tambem so' da 2a onda em diante.
+#[test]
+fn tpnfdebito_09_do_mei_so_com_os_seis_cfop_da_2a_onda() {
+    for (dia, amb, recusa) in [
+        ("2027-03-21", 1, false),
+        ("2027-03-22", 1, true),
+        ("2027-02-21", 2, false),
+        ("2027-02-22", 2, true),
+    ] {
+        let mut v = debito("09", dia, amb, "5201");
+        v["emit"]["crt"] = json!(4);
+        assert_eq!(
+            cfop_rej(&v),
+            if recusa { vec!["1179"] } else { vec![] },
+            "{dia} {amb}"
+        );
+        v["itens"][0]["cfop"] = json!("5202");
+        assert!(cfop_rej(&v).is_empty(), "{dia} {amb}");
+    }
 }
 
 /// O debito 09 entra na excecao 1 da B25-80 (grupos classicos livres) e na excecao 2 da UB18-10 (aliquota da lei

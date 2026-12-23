@@ -99,8 +99,8 @@ fn cfop_inexistente_na_devolucao_e_327() {
 }
 
 #[test]
-fn cfop_1949_e_2949_so_na_devolucao_finnfe_4() {
-    // NT 2026.009, Excecao 1: aceitos com finNFe 4 (sem condicao de destinatario)
+fn cfop_1949_e_2949_aceitos_em_toda_nota_de_retorno() {
+    // NT 2026.009, Excecao 1 da I08-140: aceitos sem condicao de finalidade nem de destinatario
     for c in ["1949", "2949"] {
         assert_eq!(
             codigos(&com_cfop(devolucao(), c)),
@@ -108,9 +108,15 @@ fn cfop_1949_e_2949_so_na_devolucao_finnfe_4() {
             "{c}"
         );
         assert_eq!(recusa(&com_cfop(devolucao(), c)), None, "{c}");
+        for cred in ["03", "06"] {
+            let mut p = com_cfop(credito_03(), c);
+            p["tp_nf_credito"] = json!(cred);
+            assert_eq!(codigos(&p), Vec::<String>::new(), "credito {cred} {c}");
+            assert_eq!(recusa(&p), None, "credito {cred} {c}");
+        }
     }
-    // na nota de credito 03 o 1949 nao passa: a excecao e' so' do finNFe 4
-    assert_eq!(codigos(&com_cfop(credito_03(), "1949")), ["327"]);
+    // o 5949 e o 6949 seguem so' com o gas natural, tambem na nota de credito
+    assert_eq!(codigos(&com_cfop(credito_03(), "5949")), ["327"]);
 }
 
 #[test]

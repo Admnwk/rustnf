@@ -223,7 +223,8 @@ const TABELA: [Vigencia; 25] = [
     v(
         "nt2025_002.v1_60_onda2",
         "NT 2025.002 v1.60",
-        "2a onda da v1.60: a VC02-20 (1072) deixa de valer na nota de debito 07 (perda em estoque, varios \
+        "2a onda da v1.60: a I08-140 (327) e a I08-141 (1179) passam a cobrar o CFOP de devolucao da nota de debito 09 \
+         (retorno por recusa parcial); a VC02-20 (1072) deixa de valer na nota de debito 07 (perda em estoque, varios \
          DFeReferenciado); as regras novas da onda (VC01-60, VC04-10, VC04-30, VC04-32, VC04-40, UB116-10 sem a \
          excecao do debito 07, UB118a-20/-30/-40 do dPerda e VD01-10/-20 e VD03-05/-10/-20/-30 do gPagAntecipado do \
          item) a montagem aplica desde o PL_010i",
