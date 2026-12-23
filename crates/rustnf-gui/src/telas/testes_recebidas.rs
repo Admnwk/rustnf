@@ -21,7 +21,7 @@ use rustnf_app::segredo::Segredo;
 
 use super::notas::Carga;
 use super::recebidas::TelaRecebidas;
-use super::recebidas_dialogo::{DialogoRecebidas, Fase, Resultado};
+use super::recebidas_dialogo::{DialogoRecebidas, EventoDialogoRecebidas, Fase, Resultado};
 use super::testes_nota::{abrir_janela, SemConexao, CNPJ, SENHA};
 use super::testes_notas::esperar_ate;
 use super::{Raiz, Secao, Tela};
@@ -534,6 +534,16 @@ fn baixar_com_ciencia_traz_a_nota_completa_e_o_danfe_abre(cx: &mut TestAppContex
     let abridor = c.abridor.clone();
     esperar_ate(cx, "o DANFE com aviso", move |_| {
         abridor.pedidos().len() == 2
+    });
+    assert!(existe(cx, &c, "recebidas-aviso-do-danfe"));
+    // a mesma nota lida de novo (a pasta mudou) mantem o aviso do papel que ja' saiu
+    cx.update(|cx| {
+        c.dialogo
+            .update(cx, |_, cx| cx.emit(EventoDialogoRecebidas::MudouAPasta))
+    });
+    let tela = c.tela.clone();
+    esperar_ate(cx, "a nota relida", move |cx| {
+        cx.update(|cx| tela.read(cx).detalhe_pronto())
     });
     assert!(existe(cx, &c, "recebidas-aviso-do-danfe"));
 }

@@ -97,9 +97,9 @@ impl TelaRecebidas {
     /// Le de novo a nota aberta (uma resposta ou uma baixa a mudou).
     pub(super) fn reler_o_detalhe(&mut self, cx: &mut Context<Self>) {
         if let Some(chave) = self.escolhida.clone() {
-            let danfe = self.danfe;
+            let (danfe, aviso) = (self.danfe, self.aviso_do_danfe);
             self.ler_o_detalhe(&chave, cx);
-            self.danfe = danfe;
+            (self.danfe, self.aviso_do_danfe) = (danfe, aviso);
         }
     }
 
