@@ -16,7 +16,7 @@ use super::formato::{erro, erro_r, na_uf, Res};
 use super::json::opt_obj;
 use super::modelo::{Item, Nota};
 use super::partes::refs_do_item;
-use super::{erro_chave, uf_nota, vigencia};
+use super::{erro_chave, uf_nota, vigencia, ErroMontagem};
 use crate::chave_dfe;
 use crate::reforma::seletivo::{is_do_item, sujeito, EntradaIS, ItemIS};
 use crate::reforma::ErroReforma;
@@ -119,12 +119,7 @@ pub(crate) fn ler(n: &Nota, it: &Item, v: &Value, k: &str) -> Res<Option<ItemIS>
     }
     let dia = na_uf(&n.emissao, &uf_nota(n)?).date_naive();
     antes_do_leiaute(n, k, dia)?;
-    let da_tabela = |e: ErroReforma| {
-        // "UB02-10/1014": a rejeicao vem depois da barra; recusa sem codigo da SEFAZ fica so' com a mensagem
-        let codigo = e.regra.rsplit_once('/').map_or("", |(_, c)| c);
-        erro_r(format!("{k}{e}"), "IS", codigo)
-    };
-    let mut e = EntradaIS::de_json(s).map_err(da_tabela)?;
+    let mut e = EntradaIS::de_json(s).map_err(|e| da_tabela(k, &e))?;
     if e.mes_ref.as_deref().is_none_or(|m| m.trim().is_empty()) {
         let mut meses = meses_referenciados(n, it, k)?;
         if meses.len() > 1 {
@@ -142,10 +137,17 @@ pub(crate) fn ler(n: &Nota, it: &Item, v: &Value, k: &str) -> Res<Option<ItemIS>
     e.documento = n.modelo.to_string();
     e.ncm = Some(sem_separador(&it.ncm));
     e.extipi = it.extipi.as_deref().map(sem_separador);
-    is_do_item(&e).map(Some).map_err(da_tabela)
+    is_do_item(&e).map(Some).map_err(|e| da_tabela(k, &e))
 }
 
-/// O grupo `IS` pronto e' DESTE item e DESTA nota? As tabelas ja' foram conferidas no calculo.
+fn da_tabela(k: &str, e: &ErroReforma) -> ErroMontagem {
+    // "UB02-10/1014": a rejeicao vem depois da barra; recusa sem codigo da SEFAZ fica so' com a mensagem
+    let codigo = e.regra.rsplit_once('/').map_or("", |(_, c)| c);
+    erro_r(format!("{k}{e}"), "IS", codigo)
+}
+
+/// O grupo `IS` pronto e' DESTE item e DESTA nota, e os codigos dele valem no dia? A previsao de vigencia muda o dia sem
+/// refazer a conta: o codigo que vence sai daqui como recusa.
 pub(crate) fn conferir(n: &Nota, it: &Item, k: &str, dia: NaiveDate) -> Res<()> {
     let Some(s) = &it.seletivo else { return Ok(()) };
     antes_do_leiaute(n, k, dia)?;
@@ -172,6 +174,7 @@ pub(crate) fn conferir(n: &Nota, it: &Item, k: &str, dia: NaiveDate) -> Res<()> 
         ("a data", s.data.as_str(), dia.to_string()),
         ("o documento", s.documento.as_str(), documento.to_string()),
         ("o NCM", s.ncm.as_str(), sem_separador(&it.ncm)),
+        // CALADO-OK: o EXTIPI que o calculo nao teve se compara vazio com o do item, e a diferenca recusa
         ("o EXTIPI", s.extipi.as_deref().unwrap_or(""), ex),
     ] {
         if do_is != da_nota {
@@ -196,7 +199,7 @@ pub(crate) fn conferir(n: &Nota, it: &Item, k: &str, dia: NaiveDate) -> Res<()> 
             ));
         }
     }
-    Ok(())
+    s.conferir_tabelas().map_err(|e| da_tabela(k, &e))
 }
 
 /// `nItem` dos itens de NCM sujeito ao Imposto Seletivo que vao SEM o grupo `IS` (UB01-30, rejeicao 1013). A NT marca a
@@ -215,9 +218,10 @@ pub(crate) fn itens_sem_o_grupo(n: &Nota) -> Vec<usize> {
         it.seletivo.is_none()
             // excecao 3: a entrada do importador
             && !(n.tp_nf == 0 && it.cfop.trim().starts_with('3'))
-            // o NCM torto tem recusa propria
+            // CALADO-OK: o NCM torto tem recusa propria
             && sujeito(&sem_separador(&it.ncm), &iso, None).unwrap_or(false)
             && !meses_referenciados(n, it, "")
+                // CALADO-OK: `dfe_ref` e `dfe_refs` no mesmo item tem recusa propria na montagem
                 .unwrap_or_default()
                 .iter()
                 .any(|m| m.as_str() < PRIMEIRO_MES)

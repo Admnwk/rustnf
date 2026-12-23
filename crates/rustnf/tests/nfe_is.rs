@@ -250,6 +250,17 @@ fn a_previsao_acompanha_o_grupo() {
             m.dia
         );
     }
+    // o 200013 (pequeno produtor) vence em 31/12/2027: a virada para 2028 recusa, no grupo pronto tambem
+    let dezembro = chrono::NaiveDate::from_ymd_opt(2027, 12, 20).unwrap();
+    let ms = previsao(&n, dezembro, 30);
+    let virada = ms
+        .iter()
+        .find(|m| m.dia.to_string() == "2028-01-01")
+        .unwrap();
+    assert!(
+        virada.novas.iter().any(|r| r.texto.contains("1017")),
+        "{virada:?}"
+    );
     let hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 20).unwrap();
     let ms = previsao_do_pedido(&e, hoje, 20).unwrap();
     let no_dia = ms

@@ -869,6 +869,7 @@ pub(crate) fn aliquota_pela_emissao(n: &Nota) -> Res<Vec<super::nfce::Rej>> {
         })
         .map_err(|e| erro(format!("item {i}: {e}"), "IBSCBS"))?;
         for e in fora {
+            // CALADO-OK: o `rsplit` sempre devolve um pedaco (sem a barra, o texto inteiro)
             let codigo = e.regra.rsplit('/').next().unwrap_or("");
             let (cstat, campo, texto) = match codigo {
                 "1026" => ("1026", "pIBSUF", "Aliquota do IBS da UF invalida"),
@@ -886,7 +887,9 @@ pub(crate) fn aliquota_pela_emissao(n: &Nota) -> Res<Vec<super::nfce::Rej>> {
                 _ => ("1037", "pCBS", "Aliquota da CBS invalida"),
             };
             // o tributo, o valor do item e o da lei; a fonte legal da aliquota fica na mensagem do calculo do item
+            // CALADO-OK: o `split` sempre devolve um pedaco (sem a fonte legal, a mensagem inteira)
             let motivo = e.mensagem.split(" (LC 214").next().unwrap_or("");
+            // CALADO-OK: idem
             let motivo = motivo.split(" -- NT 2025.002").next().unwrap_or("");
             out.push(super::nfce::Rej {
                 cstat,

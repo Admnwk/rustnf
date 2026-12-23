@@ -396,12 +396,8 @@ pub fn produtos(
     mes_ref: Option<&str>,
 ) -> Resultado<Vec<&'static ProdutoIS>> {
     let (d, m, n) = (dia(data)?, mes(mes_ref)?, ncm8(ncm)?);
-    // NCM fora da NCMIS = lista vazia; o `produto` recusa com a 1011 e o `sujeito` responde false
-    let linhas = dados()
-        .produtos
-        .get(&n)
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    // CALADO-OK: NCM fora da NCMIS = lista vazia; o `produto` recusa com a 1011 e o `sujeito` responde false
+    let linhas = dados().produtos.get(&n).map_or(&[][..], Vec::as_slice);
     let filtra = |d: Option<&str>, m: Option<&str>| -> Vec<&'static ProdutoIS> {
         linhas
             .iter()
@@ -503,8 +499,8 @@ pub fn conferir(e: &EntradaIS) -> Resultado<Conferido> {
             );
         }
         Some(_) => None,
-        // sem NCM o `produto` recusa "NCM invalido para o Imposto Seletivo"
         None => Some(produto(
+            // CALADO-OK: sem NCM o `produto` recusa "NCM invalido para o Imposto Seletivo"
             ncm.unwrap_or(""),
             e.extipi.as_deref(),
             &d,
@@ -672,13 +668,13 @@ impl EntradaIS {
                 _ => return erro(format!("{}: esperado texto ou numero", curto(k, 20)), k),
             };
             match k.as_str() {
-                "cst" => e.cst = t.unwrap_or_default(), // vazio = recusa 1014 "CSTIS inexistente"
-                // vazio = recusa 1016 "CSTIS incompativel com o cClassTribIS"
+                "cst" => e.cst = t.unwrap_or_default(), // CALADO-OK: vazio = recusa 1014 "CSTIS inexistente"
+                // CALADO-OK: vazio = recusa 1016 "CSTIS incompativel com o cClassTribIS"
                 "cclass_trib_is" => e.cclass_trib_is = t.unwrap_or_default(),
-                "data" => e.data = t.unwrap_or_default(), // vazio = recusa "data de emissao invalida"
+                "data" => e.data = t.unwrap_or_default(), // CALADO-OK: vazio = recusa "data de emissao invalida"
                 "ncm" => e.ncm = t,
                 "extipi" => e.extipi = t,
-                // vazio = recusa "documento fiscal desconhecido"
+                // CALADO-OK: vazio = recusa "documento fiscal desconhecido"
                 "documento" => e.documento = t.unwrap_or_default(),
                 "mes_ref" => e.mes_ref = t,
                 "base" => e.base = t,
@@ -735,6 +731,30 @@ impl ItemIS {
         out
     }
 
+    /// Os codigos do grupo pronto valem na `data` dele (ou no `mes_ref`)? A mesma conferencia do calculo, sem refazer a
+    /// conta: serve a quem guarda o grupo ou muda a data dele.
+    pub fn conferir_tabelas(&self) -> Resultado<()> {
+        let tags = self.tags();
+        let texto = |c: &str| tags.iter().find(|(n, _)| n == c).map(|(_, t)| t.clone());
+        let e = EntradaIS {
+            cst: self.cst.clone(),
+            cclass_trib_is: self.cclass_trib_is.clone(),
+            data: self.data.clone(),
+            documento: self.documento.clone(),
+            ncm: Some(self.ncm.clone()),
+            extipi: self.extipi.clone(),
+            mes_ref: self.mes_ref.clone(),
+            cst_reg: texto("IS/gIS/gTribRegular/CSTRegIS"),
+            cclass_trib_is_reg: texto("IS/gIS/gTribRegular/cClassTribRegIS"),
+            ..EntradaIS::default()
+        };
+        let c = conferir(&e)?;
+        if let Some(p) = c.produto {
+            regular(c.classe, p, &e)?;
+        }
+        Ok(())
+    }
+
     /// O grupo IS em XML, sem namespace (filho de `imposto`).
     pub fn xml(&self) -> String {
         let mut s = String::new();
@@ -782,7 +802,7 @@ fn aliquotas(k: &ClassIS, p: &ProdutoIS, e: &EntradaIS) -> Resultado<Aliq> {
             );
         }
     };
-    // NCMIS sem adRemIS = produto sem especifica; o gerador da tabela recusa indicador 1 sem o valor
+    // CALADO-OK: NCMIS sem adRemIS = produto sem especifica; o gerador da tabela recusa indicador 1 sem o valor
     let ad_rem = da_tabela(p.ad_rem.as_deref())?.unwrap_or(0);
     let red = if k.red_faixa {
         Some(reducao_pequeno_produtor(e.litros_alcool.as_deref())? * 10_000)
@@ -995,8 +1015,8 @@ fn regular(k: &ClassIS, p: &ProdutoIS, e: &EntradaIS) -> Resultado<Option<&'stat
             "gTribRegular",
         );
     }
-    let c = cst(cr.unwrap_or(""))?; // vazio = recusa 1014 "CSTIS inexistente"
-    let r = classificacao(kr.unwrap_or(""))?; // vazio = recusa 1015 "cClassTribIS inexistente"
+    let c = cst(cr.unwrap_or(""))?; // CALADO-OK: vazio = recusa 1014 "CSTIS inexistente"
+    let r = classificacao(kr.unwrap_or(""))?; // CALADO-OK: vazio = recusa 1015 "cClassTribIS inexistente"
     if r.cst != c.cst {
         return erro(
             format!(
