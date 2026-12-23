@@ -250,6 +250,9 @@ pub fn dados_da_nfe(nfe: &Nfe, op: &Opcoes) -> Result<Value, ErroDanfe> {
 /// O DANFE em PDF (A4 retrato, uma ou mais folhas). Sincrono e pesado em CPU: dentro de um servidor assincrono, rode
 /// em uma tarefa propria para bloqueio.
 ///
+/// So' devolve os bytes: para saber se os precos sairam sem os tributos que a nota soma, chame [`dados`], veja
+/// `rtc.precos_sem_tributos` e escreva com [`pdf_de`].
+///
 /// # Errors
 ///
 /// [`ErroDanfe`] como em [`dados`], ou [`ErroDanfe::Pdf`] se a escrita do PDF falhar.

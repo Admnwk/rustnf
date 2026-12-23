@@ -237,6 +237,9 @@ pub fn dados_da_nfe(nfe: &Nfe, op: &Opcoes) -> Result<Danfce, ErroDanfce> {
 
 /// O DANFC-e em PDF de bobina (uma pagina, altura pelo conteudo). Sincrono e pesado em CPU.
 ///
+/// So' devolve os bytes: para saber se os precos sairam sem os tributos que a nota soma, chame [`dados`], veja
+/// [`Danfce::precos_sem_tributos`] e escreva com [`pdf_de`].
+///
 /// # Errors
 ///
 /// [`ErroDanfce`] como em [`dados`], ou [`ErroDanfce::Qr`] e [`ErroDanfce::Pdf`] na escrita.
@@ -254,6 +257,8 @@ pub fn pdf_de(d: &Danfce, op: &Opcoes) -> Result<Vec<u8>, ErroDanfce> {
 }
 
 /// Os bytes ESC/POS do cupom, para uma impressora termica. Nao abre impressora, porta nem socket.
+///
+/// So' devolve os bytes: o aviso dos precos sem os tributos esta' em [`dados`], como em [`pdf`]; escreva com [`escpos_de`].
 ///
 /// # Errors
 ///

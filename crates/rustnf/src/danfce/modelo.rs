@@ -214,7 +214,9 @@ pub struct Danfce {
     pub valores_comerciais: bool,
     /// Itens, acrescimos e desconto sairam SEM o IBS, a CBS e o IS que o `vNFTot` soma: a nota nao deixa derivar o preco e
     /// ninguem informou o anunciado, entao a conta impressa nao chega no valor a pagar. O Manual 6.1 (3.1.2 e 3.1.3, OBS.
-    /// 2) exige o preco com os tributos: informe [`Opcoes::precos_anunciados`](super::Opcoes::precos_anunciados).
+    /// 2) exige o preco com os tributos: informe [`Opcoes::precos_anunciados`](super::Opcoes::precos_anunciados). Com ele,
+    /// mesmo em parte dos itens, e' sempre `false`: a conta fecha no valor a pagar, e o item sem unitario anunciado e'
+    /// declarado por quem chama como vendido pelo `vUnCom`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub precos_sem_tributos: bool,
     /// Divisao III: formas de pagamento.
