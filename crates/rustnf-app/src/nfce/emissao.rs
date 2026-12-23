@@ -166,7 +166,7 @@ fn como_offline<T: Transporte>(
 }
 
 /// Emite a NFC-e do pedido. O pedido com o `numero` de uma off-line que a SEFAZ recusou e' a CORRECAO dela: sai com a mesma
-/// chave, a mesma data e o mesmo valor ([`super::correcao`]), e em qualquer [`Modo`] continua sendo a nota de contingencia
+/// chave, a mesma data e o mesmo valor (`nfce::correcao`), e em qualquer [`Modo`] continua sendo a nota de contingencia
 /// (no `Normal`, transmitida na hora). O contexto tem de ser o da NFC-e: a configuracao de [`crate::config::Config::como_nfce`], a pasta
 /// `nfce/` e as opcoes do QR Code de [`super::opcoes_qr`] (com a versao 2 sem CSC a recusa vem ANTES, la).
 ///

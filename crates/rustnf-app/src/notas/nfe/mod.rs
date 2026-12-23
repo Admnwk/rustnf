@@ -29,7 +29,7 @@
 //!   diz isso numa frase so': e' o que as duas regras juntas mostram).
 //! * Numero PULADO, que nao vai mais ser usado, se INUTILIZA (MOC 7.00, Visao Geral, 5.3; rejeicao 206 se alguem tentar
 //!   emiti-lo depois, regra 3B08-100).
-//! * Homologacao e producao numeram SEPARADAS ([`numeracao`]): a nota de teste nao gasta numero da producao.
+//! * Homologacao e producao numeram SEPARADAS (`numeracao.rs`): a nota de teste nao gasta numero da producao.
 //! * Nota PENDENTE (enviada sem resultado) conta como gasta ate se saber: ela pode ter sido autorizada.
 
 mod arquivos;
