@@ -205,7 +205,7 @@ impl Registro {
             _ if self.substituida_por.is_empty() => "",
             Situacao::Autorizada => "cancelar",
             Situacao::Pendente if self.inutilizavel_por_substituicao() => "inutilizar",
-            Situacao::Pendente => "consultar",
+            Situacao::Pendente | Situacao::Epec => "consultar",
             _ => "",
         }
     }

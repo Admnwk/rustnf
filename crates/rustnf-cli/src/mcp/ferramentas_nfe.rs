@@ -126,7 +126,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "retomar_pendentes_nfe",
         titulo: "Retomar as NF-e pendentes",
-        descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou) ou inutilizar (a SEFAZ nao a tem). Operacao com efeito fiscal.",
+        descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou), inutilizar (a SEFAZ nao a tem) ou falar_com_o_contador (a SEFAZ tem o EPEC dela e o da nota que a substituiu). Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         schema: schemas::sem_argumentos,
     },

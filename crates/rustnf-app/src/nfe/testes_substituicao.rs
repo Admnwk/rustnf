@@ -574,7 +574,38 @@ async fn epec_com_situacao_desconhecida_tenta_o_vinculo_e_avisa_para_nao_retomar
 /// segunda nota da venda.
 #[tokio::test]
 async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
-    let (c, pendente, epec) = com_substituida("nfe-subst-124").await;
+    substituida_com_epec(false).await;
+    substituida_com_epec(true).await;
+}
+
+/// `em_epec`: a linha que a versao anterior deixou em EPEC (o registro respondeu enquanto outra janela a trocava).
+async fn substituida_com_epec(em_epec: bool) {
+    let (c, pendente, epec) = com_substituida(&format!("nfe-subst-124-{em_epec}")).await;
+    let mut antes = Situacao::Pendente;
+    if em_epec {
+        let indice = c.notas.pasta().join("indice.json");
+        let mut v: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&indice).unwrap()).unwrap();
+        for n in v["notas"].as_array_mut().unwrap() {
+            n["situacao"] = json!("epec");
+        }
+        std::fs::write(&indice, v.to_string()).unwrap();
+        antes = Situacao::Epec;
+        // a SEFAZ da UF nao tem a nota: o numero de um EPEC registrado nao se inutiliza
+        c.roteiro(vec![
+            (CON, consulta("217", NAO_CONSTA, "")),
+            (AUT, tempo()),
+            (CON, tempo()),
+        ]);
+        let feitos = retomar(&depois(&c, 2)).await.unwrap();
+        let dela = feitos.iter().find(|f| f.chave == pendente).unwrap();
+        assert_eq!(dela.a_fazer(), "falar_com_o_contador");
+        assert!(!c
+            .notas
+            .registro(&pendente)
+            .unwrap()
+            .inutilizavel_por_substituicao());
+    }
     for (quando, autoriza) in [(5, true), (3600, false)] {
         let mut r = vec![(CON, consulta("124", "Autorizado o EPEC", ""))];
         if autoriza {
@@ -587,8 +618,8 @@ async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
         let feitos = retomar(&depois(&c, quando)).await.unwrap();
         let dela = feitos.iter().find(|f| f.chave == pendente).unwrap();
         assert_eq!(
-            (dela.acao, dela.situacao),
-            ("consultou", Some(Situacao::Pendente))
+            (dela.acao, dela.situacao, dela.a_fazer()),
+            ("consultou", Some(antes), "falar_com_o_contador")
         );
         let aviso = dela.aviso.as_deref().unwrap();
         assert!(aviso.contains("so' uma das duas"), "{aviso}");

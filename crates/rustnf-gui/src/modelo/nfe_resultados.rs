@@ -268,10 +268,7 @@ impl ResumoDaRetomada {
 
 /// O que a pessoa tem de fazer com a nota que um EPEC substituiu: cancelar, inutilizar ou falar com o contador.
 fn providencia(f: &Retomada) -> Option<&str> {
-    let resolve = !f.a_fazer().is_empty() || f.status == "so_epec";
-    f.aviso
-        .as_deref()
-        .filter(|_| resolve && !f.substituida_por().is_empty())
+    f.aviso.as_deref().filter(|_| !f.a_fazer().is_empty())
 }
 
 fn linha(f: &Retomada) -> LinhaDaRetomada {
@@ -399,7 +396,7 @@ mod testes {
     #[test]
     fn a_nota_trocada_por_um_epec_diz_a_providencia_e_nao_manda_tentar_de_novo() {
         for (status, a_fazer, situacao) in [
-            ("so_epec", "", Situacao::Pendente),
+            ("so_epec", Retomada::COM_O_CONTADOR, Situacao::Pendente),
             ("nao_recebida", "inutilizar", Situacao::Pendente),
             ("autorizada", "cancelar", Situacao::Autorizada),
         ] {
