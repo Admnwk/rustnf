@@ -21,7 +21,7 @@ use super::emissao::aplicar_resultado;
 use super::resposta::{json_do_resultado, nome_do_desfecho};
 use super::Contexto;
 use crate::erro::Erro;
-use crate::notas::nfe::{Registro, Situacao};
+use crate::notas::nfe::{NotasNfe, Registro, Situacao};
 
 /// O que a retomada fez com uma nota.
 #[derive(Debug, Clone)]
@@ -158,11 +158,15 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     };
     let mut saida = Vec::new();
     // as em EPEC, mais a pendente cujo EPEC a SEFAZ tem e a pasta nao sabia: as duas so' falta transmitir
-    let mut a_transmitir: Vec<Registro> = todas
+    let (trocadas, em_epec): (Vec<&Registro>, Vec<&Registro>) = todas
         .iter()
         .filter(|r| r.situacao == Situacao::Epec)
-        .cloned()
-        .collect();
+        .partition(|r| !r.substituida_por.is_empty());
+    let mut a_transmitir: Vec<Registro> = em_epec.into_iter().cloned().collect();
+    for r in trocadas {
+        // transmitida, seria a segunda nota da venda
+        saida.push(Retomada::so_aviso(r, "nada", dois_epec(notas, r)));
+    }
     for passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
@@ -223,6 +227,17 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         }
     }
     Ok(saida)
+}
+
+/// O aviso da nota com EPEC na SEFAZ cuja venda ja saiu em outro EPEC.
+fn dois_epec(notas: &NotasNfe, r: &Registro) -> String {
+    let outra = notas
+        .registro(&r.substituida_por)
+        .map_or_else(|_| r.substituida_por.clone(), |e| e.numero);
+    format!(
+        "a SEFAZ tem um EPEC desta nota, e a venda tambem saiu na NF-e {outra}: so' uma das duas pode ser transmitida. Fale \
+         com o contador"
+    )
 }
 
 /// O aviso da nota cujo resultado a pasta nao gravou.
@@ -308,10 +323,7 @@ async fn consultar_substituida<T: Transporte>(
         ),
         (Desfecho::SoEpec { .. }, _) => (
             "",
-            Some(format!(
-                "a SEFAZ tem um EPEC desta nota, e a venda tambem saiu na NF-e {epec}: so' uma das duas pode ser \
-                 transmitida. Fale com o contador"
-            )),
+            Some(dois_epec(notas, r)),
         ),
         // a recusa e' do pedido de consulta: ainda nao se sabe se a SEFAZ tem a nota, entao nem cancelar nem inutilizar
         (Desfecho::ConsultaRecusada { cstat, motivo }, _) => (

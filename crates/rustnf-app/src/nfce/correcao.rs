@@ -94,16 +94,29 @@ fn o_que_mudou_no_valor(antes: &Nfe, nova: &Nfe) -> Option<&'static str> {
     let itens = |n: &Nfe| -> Vec<_> {
         n.itens
             .iter()
-            .map(|i| (i.valor_produto, i.quantidade))
+            .map(|i| {
+                (
+                    i.valor_produto,
+                    i.quantidade,
+                    i.desconto.unwrap_or(Decimal::ZERO),
+                )
+            })
             .collect()
     };
+    // o caixa rateia o desconto e da' os centavos que sobram aos primeiros itens: na outra ordem, um centavo muda de item
+    let centavo = Decimal::ler("0.01");
+    let quase = |a: Decimal, b: Decimal| Some(a.menos(b)) == centavo || Some(b.menos(a)) == centavo;
     let mut restam = itens(nova);
     let todos = itens(antes).iter().all(|a| {
-        let achado = restam.iter().position(|b| a == b);
+        let achado = restam.iter().position(|b| a == b).or_else(|| {
+            restam
+                .iter()
+                .position(|b| (a.0, a.1) == (b.0, b.1) && quase(a.2, b.2))
+        });
         achado.map(|i| restam.swap_remove(i)).is_some()
     });
     if !todos || !restam.is_empty() {
-        return Some("a quantidade ou o preco de um item");
+        return Some("a quantidade, o preco ou o desconto de um item");
     }
     let total = |n: &Nfe, tag: &str| {
         n.total
@@ -111,7 +124,6 @@ fn o_que_mudou_no_valor(antes: &Nfe, nova: &Nfe) -> Option<&'static str> {
             .as_ref()
             .map_or(Decimal::ZERO, |t| t.valor(tag))
     };
-    // o desconto se confere no total: o rateio entre os itens muda um centavo quando a ordem deles muda
     if total(antes, "vDesc") != total(nova, "vDesc") {
         return Some("o desconto");
     }
@@ -257,6 +269,21 @@ mod testes {
         ] {
             let mudou = o_que_mudou_no_valor(&antes, &nota(de, para)).unwrap();
             assert!(mudou.contains(o_que), "{para}: {mudou}");
+        }
+        // o centavo do rateio pode mudar de item; mais que ele, nao
+        let com = |a: &str, b: &str| {
+            let mut n = antes.clone();
+            n.itens[0].desconto = Decimal::ler(a);
+            n.itens[1].desconto = Decimal::ler(b);
+            n
+        };
+        assert_eq!(
+            o_que_mudou_no_valor(&com("0.01", "0.00"), &com("0.00", "0.01")),
+            None
+        );
+        for b in [com("0.00", "5.00"), com("4.98", "0.02")] {
+            let mudou = o_que_mudou_no_valor(&com("5.00", "0.00"), &b).unwrap();
+            assert!(mudou.contains("item"), "{mudou}");
         }
         let mut a_menos = antes.clone();
         a_menos.itens.pop();

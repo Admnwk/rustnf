@@ -593,6 +593,16 @@ async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
         let aviso = dela.aviso.as_deref().unwrap();
         assert!(aviso.contains("so' uma das duas"), "{aviso}");
     }
+    // e a que ja estava marcada como EPEC
+    c.notas.marcar_epec(&pendente).unwrap();
+    c.roteiro(vec![]);
+    let feitos = retomar(&depois(&c, 7200)).await.unwrap();
+    assert_eq!(feitos.len(), 1);
+    assert!(feitos[0]
+        .aviso
+        .as_deref()
+        .unwrap()
+        .contains("so' uma das duas"));
     let dela = c
         .falso
         .corpos()
