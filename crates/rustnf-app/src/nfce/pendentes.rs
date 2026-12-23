@@ -95,7 +95,7 @@ impl Pendente {
             return format!(
                 "ATENCAO: a SEFAZ RECUSOU a {nota} emitida sem internet ({}). O consumidor ja tem o cupom, entao ela segue \
                  pendente com a MESMA chave ({}): corrija o que a SEFAZ apontou e emita o pedido de novo com o campo numero \
-                 {} e a serie {} (o valor, o consumidor e a data nao mudam); depois entregue o cupom novo.",
+                 {} e a serie {} (o valor, o ICMS, o consumidor e a data nao mudam); depois entregue o cupom novo.",
                 r.recusa, r.chave, r.numero, r.serie
             );
         }

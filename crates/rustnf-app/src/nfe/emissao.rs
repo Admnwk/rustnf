@@ -184,7 +184,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
         ..Registro::da_nfe(&lida, Situacao::Pendente)
     };
     if let Some(c) = corrige {
-        c.conferir(&registro)?;
+        c.conferir(&registro, &lida)?;
     }
     notas.guardar_pendente(&registro, &assinada)?;
     // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
@@ -293,7 +293,8 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
 /// * autorizada, denegada, cancelada: guarda o `nfeProc` e gasta o numero;
 /// * rejeitada: tira a pendente, o numero volta a ficar livre (a NFC-e off-line fica pendente, com a recusa anotada);
 /// * numero ja autorizado com outra chave (539): tira a pendente e GASTA o numero (a SEFAZ o tem);
-/// * sem resposta, servico parado, lote em processamento, so' EPEC: fica como esta.
+/// * so' EPEC (124): a pendente passa a EPEC, e a retomada a transmite;
+/// * sem resposta, servico parado, lote em processamento: fica como esta.
 pub(super) fn aplicar_resultado(
     notas: &NotasNfe,
     nota: &Registro,
@@ -345,6 +346,10 @@ pub(super) fn aplicar_resultado(
                 )?;
             }
             return Ok(None);
+        }
+        // so' consta o EPEC (124): falta transmitir a NF-e, e ela nao se substitui por outro EPEC
+        Desfecho::SoEpec { .. } if atual.situacao == Situacao::Pendente => {
+            return Ok(Some(notas.marcar_epec(&nota.chave)?.situacao));
         }
         _ => return Ok(Some(atual.situacao)),
     };

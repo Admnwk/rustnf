@@ -531,7 +531,8 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
     fun relerNumero() {
         runCatching { motor.proximoNumeroEm(producao, serie) }
             .onSuccess { proximo = it.toString() }
-            .onFailure { falhaTexto = mensagem(it, falhaGenerica) }
+            // vazio nao salva: o numero que estava na tela e' do outro ambiente ou da outra serie
+            .onFailure { proximo = ""; falhaTexto = mensagem(it, falhaGenerica) }
     }
     fun irParaTeste() {
         if (!producao) return

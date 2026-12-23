@@ -20,6 +20,9 @@ use super::nfe_nova::{
 };
 use super::nfe_pendencias::{pendencias, so_letras_e_digitos};
 
+/// O `cProd` do item sem codigo.
+pub(super) const SEM_CODIGO: &str = "S/C";
+
 fn percentual_texto(c: i64) -> Value {
     json!(decimal_de_percentual(c))
 }
@@ -36,7 +39,7 @@ pub(super) fn item_json(
     let base = produto - desconto;
     let mut m = Map::new();
     let codigo = if i.codigo.trim().is_empty() {
-        "S/C".to_string()
+        SEM_CODIGO.to_string()
     } else {
         i.codigo.trim().to_string()
     };

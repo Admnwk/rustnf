@@ -8,7 +8,7 @@
 //! nem o consumidor (Ajuste SINIEF 19/16, clausula 11, par. 1, III, a), e a aplicacao confere os dois antes de enviar
 //! (`rustnf_app::nfce`). Sem janela.
 
-use rustnf::nfe::modelo::FormaPagamento as PagamentoLido;
+use rustnf::nfe::modelo::{FormaPagamento as PagamentoLido, Participante};
 use rustnf::nfe::{Decimal, Nfe};
 use rustnf_app::notas::nfe::Registro;
 use serde::{Deserialize, Serialize};
@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_caixa::{item_do_produto, Cupom, PagamentoCupom};
 use super::nfe_fiscal::Pagamento;
-use super::nfe_modelo::{dinheiro_exato, item_do_xml};
+use super::nfe_modelo::{dinheiro_exato, item_do_xml, texto_de_homologacao};
 use super::nfe_nova::ItemNfe;
+use super::nfe_pedido::SEM_CODIGO;
 use super::nfe_produtos::Produto;
 
 /// A nota que o cupom corrige, em vez de ser uma venda nova. Vai no rascunho com o cupom.
@@ -38,7 +39,7 @@ impl Correcao {
     #[must_use]
     pub fn aviso(&self) -> String {
         format!(
-            "Corrigindo a NFC-e nº {} (série {}), que a SEFAZ recusou: {}. Corrija o que ela apontou (o NCM, o CFOP e o ICMS ficam em Produtos) e emita: a nota sai com a mesma chave. O valor e o CPF não mudam. Depois de autorizada, entregue o cupom novo ao cliente.",
+            "Corrigindo a NFC-e nº {} (série {}), que a SEFAZ recusou: {}. Corrija o que ela apontou (o NCM, o CFOP e o código do ICMS ficam em Produtos) e emita: a nota sai com a mesma chave. O valor da venda e do ICMS e o CPF não mudam. Depois de autorizada, entregue o cupom novo ao cliente.",
             self.numero,
             self.serie,
             self.recusa.trim_end_matches('.')
@@ -58,6 +59,9 @@ pub fn cupom_da_recusada(
     produtos: &[Produto],
     crt: u8,
 ) -> Result<(Cupom, Vec<String>), String> {
+    if n.dest.as_ref().is_some_and(|d| !so_o_cpf(d)) {
+        return Err("Esta nota identifica o consumidor com dados que o Caixa não emite (CNPJ, nome ou endereço): corrija-a por onde ela foi emitida (linha de comando ou API), com o mesmo número e a mesma série.".into());
+    }
     let pagamentos = n
         .pagamentos
         .iter()
@@ -75,6 +79,12 @@ pub fn cupom_da_recusada(
         .iter()
         .map(|it| {
             let mut do_xml = item_do_xml(it, matches!(crt, 1 | 4), &mut Vec::new());
+            do_xml.cfop = Some(it.cfop.clone()).filter(|c| !c.is_empty());
+            // o texto que a nota leva quando o item nao tem codigo: nao e' o codigo de produto nenhum
+            let sem_codigo = matches!(it.codigo.trim(), "" | SEM_CODIGO);
+            if sem_codigo {
+                do_xml.codigo.clear();
+            }
             // o desconto do cupom foi rateado entre os itens: volta inteiro para o campo do cupom
             // CALADO-OK: item sem desconto = 0; o que nao se lesse mudaria o total, e a aplicacao recusa dizendo os dois valores
             desconto += dinheiro_para_centavos(&std::mem::take(&mut do_xml.desconto)).unwrap_or(0);
@@ -86,7 +96,7 @@ pub fn cupom_da_recusada(
             }
             let do_cadastro = produtos
                 .iter()
-                .find(|p| !p.codigo.trim().is_empty() && p.codigo.trim() == it.codigo.trim());
+                .find(|p| !sem_codigo && p.codigo.trim() == it.codigo.trim());
             match do_cadastro {
                 Some(p) => ItemNfe {
                     quantidade: do_xml.quantidade,
@@ -94,9 +104,14 @@ pub fn cupom_da_recusada(
                     ..item_do_produto(p)
                 },
                 None => {
+                    let como = if sem_codigo {
+                        "tire o item e ponha no cupom o produto cadastrado, com a mesma quantidade e o mesmo preço".to_string()
+                    } else {
+                        format!("cadastre o produto com o código {} e abra a correção de novo", it.codigo)
+                    };
                     avisos.push(format!(
-                        "\"{}\" não está mais em Produtos: os dados fiscais são os da nota recusada. Para mudá-los, cadastre o produto com o código {} e abra a correção de novo.",
-                        it.descricao, it.codigo
+                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e o PIS/Cofins e o IBS/CBS são refeitos pelo padrão. Para mudá-los, {como}.",
+                        it.descricao
                     ));
                     do_xml
                 }
@@ -122,6 +137,14 @@ pub fn cupom_da_recusada(
         }),
     };
     Ok((cupom, avisos))
+}
+
+/// O consumidor da nota e' o que o caixa emite: o CPF, sem nome (o de homologacao e' o texto de teste) nem endereco.
+fn so_o_cpf(d: &Participante) -> bool {
+    d.documento.len() == 11
+        && d.endereco.is_none()
+        && d.email.is_empty()
+        && (d.nome.is_empty() || texto_de_homologacao(&d.nome))
 }
 
 /// O pagamento da nota no caixa. O que o caixa nao emite igual (vale, credito da loja, os dados da autorizacao do cartao)

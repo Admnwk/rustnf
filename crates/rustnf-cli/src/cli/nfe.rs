@@ -813,13 +813,14 @@ fn listar_faixas(notas: &NotasNfe, json: bool, em_csv: bool) -> Result<(), Erro>
     }
     for f in &faixas {
         let linha = format!(
-            "{}\tserie {}\tnumeros {} a {}\t{}\tprotocolo {}\n",
+            "{}\tserie {}\tnumeros {} a {}\t{}\tprotocolo {}\t{}\n",
             f.ano,
             f.serie,
             f.inicio,
             f.fim,
             f.situacao.texto(),
-            f.protocolo
+            f.protocolo,
+            f.ambiente
         );
         escrever_stdout(linha.as_bytes())?;
     }

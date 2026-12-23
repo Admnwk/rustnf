@@ -18,7 +18,7 @@ use super::{Etapa, EventoCaixa, Fase, TelaCaixa};
 use crate::fora;
 use crate::modelo::nfce_caixa::PendenciaCaixa;
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
-use crate::servicos::{emitir_nfce, ErroTela};
+use crate::servicos::{emitir_nfce, ErroTela, IdentidadeDoCupom};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 impl TelaCaixa {
@@ -121,8 +121,10 @@ impl TelaCaixa {
                 qr,
                 pedido,
                 Modo::OfflineSeNecessario,
-                Some(venda),
-                corrige,
+                IdentidadeDoCupom {
+                    venda: Some(venda),
+                    corrige,
+                },
             );
             let d = match fora::rede(trabalho) {
                 Some(tarefa) => tarefa.await.unwrap_or_else(|_| DesfechoCaixa::Recusada {

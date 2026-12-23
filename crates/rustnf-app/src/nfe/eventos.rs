@@ -446,6 +446,13 @@ fn conferir_a_substituida<T: Transporte>(
             nota.situacao.texto()
         )));
     }
+    if chave_dfe::decompor(chave, true).is_ok_and(|c| c.tp_emis == 4) {
+        return Err(recusa(
+            "esta NF-e ja e' de um EPEC sem resposta, que pode ter sido registrado: retome os pendentes para saber antes de \
+             registrar outro para a mesma venda"
+                .into(),
+        ));
+    }
     if !nota.substituida_por.is_empty() {
         return Err(recusa(format!(
             "esta NF-e ja foi substituida pelo EPEC {}: retome os pendentes para saber o que fazer com ela",

@@ -147,6 +147,15 @@ fn a_recusa_e_a_denegacao_levam_a_orientacao_e_so_prometem_numero_livre_quando_e
     };
     assert!(sem_guia.texto().contains("Corrija o que a SEFAZ apontou"));
 
+    // consumo indevido: enviar de novo e' o que a SEFAZ esta pedindo para nao fazer
+    let t = rejeitada("656", "Rejeicao: Consumo Indevido")
+        .da_correcao()
+        .texto();
+    assert!(
+        t.contains("continua no cupom") && !t.contains("emita de novo"),
+        "{t}"
+    );
+
     // a correcao de uma nota recusada nao solta o numero, com ou sem orientacao
     for d in [
         rejeitada("778", "Rejeicao: Informado NCM inexistente [nItem:1]").da_correcao(),

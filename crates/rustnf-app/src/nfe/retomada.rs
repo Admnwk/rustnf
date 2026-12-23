@@ -352,7 +352,13 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         Ok(res) => {
             let situacao = aplicar_resultado(notas, r, &res)?;
             Ok(Retomada {
-                aviso: (situacao == Some(Situacao::Epec) && r.protocolo_epec.is_empty()).then(
+                aviso: (situacao == Some(Situacao::Epec)
+                    && r.protocolo_epec.is_empty()
+                    && !matches!(
+                        res.desfecho,
+                        Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. }
+                    ))
+                .then(
                     || {
                         format!(
                             "Nota {}: a SEFAZ tem o EPEC dela, mas o protocolo do EPEC se perdeu com a resposta: o DANFE \

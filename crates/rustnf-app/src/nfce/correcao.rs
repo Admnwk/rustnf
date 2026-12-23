@@ -19,6 +19,7 @@ use crate::nfe::{
 };
 use crate::notas::nfe::{ambiente_de, Ocupante, Registro, Situacao, VezDaOffline};
 use rustnf::nfe::sefaz::Transporte;
+use rustnf::nfe::{Decimal, Nfe};
 
 /// A nota off-line que esta sendo corrigida: a linha e o XML de antes (voltam para a pasta se a correcao nao se completa).
 #[derive(Debug)]
@@ -27,17 +28,20 @@ pub(crate) struct Corrigida {
     pub(crate) registro: Registro,
     /// A NFC-e assinada que o consumidor levou.
     pub(crate) assinada: String,
+    /// O que ela diz, lido.
+    lida: Box<Nfe>,
     /// Segura ate' o fim do envio: outra correcao, ou a retomada, mandaria a SEFAZ outro XML com a mesma chave.
     _vez: VezDaOffline,
 }
 
 impl Corrigida {
-    /// A nota nova e' a mesma venda: a mesma chave, o mesmo valor e o mesmo consumidor.
+    /// A nota nova e' a mesma venda: a mesma chave, o mesmo consumidor e o mesmo valor, item a item (quantidade, preco e
+    /// desconto) e no ICMS (base e imposto).
     ///
     /// # Errors
     ///
     /// [`Erro::Recusa`] com o que mudou.
-    pub(crate) fn conferir(&self, nova: &Registro) -> Result<(), Erro> {
+    pub(crate) fn conferir(&self, nova: &Registro, lida: &Nfe) -> Result<(), Erro> {
         let antes = &self.registro;
         let nota = format!(
             "a NFC-e {} (serie {}) ja foi entregue ao consumidor",
@@ -51,6 +55,15 @@ impl Corrigida {
                      (Ajuste SINIEF 19/16, clausula 11, par. 1, III, a)",
                     antes.valor.replace('.', ","),
                     nova.valor.replace('.', ",")
+                ),
+            ));
+        }
+        if let Some(mudou) = o_que_mudou_no_valor(&self.lida, lida) {
+            return Err(Erro::recusa(
+                "itens",
+                format!(
+                    "{nota}, e o pedido corrigido muda {mudou}: a correcao nao muda o que determina o valor do imposto (Ajuste \
+                     SINIEF 19/16, clausula 11, par. 1, III, a). Se o erro esta nisso, fale com o contador"
                 ),
             ));
         }
@@ -74,6 +87,33 @@ impl Corrigida {
         }
         Ok(())
     }
+}
+
+/// O que o pedido corrigido muda no valor da venda, com o total igual; `None` = nada. A ordem dos itens nao conta.
+fn o_que_mudou_no_valor(antes: &Nfe, nova: &Nfe) -> Option<&'static str> {
+    let itens = |n: &Nfe| -> Vec<_> {
+        n.itens
+            .iter()
+            .map(|i| (i.valor_produto, i.quantidade, i.desconto))
+            .collect()
+    };
+    let mut restam = itens(nova);
+    let todos = itens(antes).iter().all(|a| {
+        let achado = restam.iter().position(|b| a == b);
+        achado.map(|i| restam.swap_remove(i)).is_some()
+    });
+    if !todos || !restam.is_empty() {
+        return Some("a quantidade, o preco ou o desconto de um item");
+    }
+    let icms = |n: &Nfe| {
+        ["vBC", "vICMS", "vFCP", "vBCST", "vST", "vFCPST"].map(|tag| {
+            n.total
+                .icms_tot
+                .as_ref()
+                .map_or(Decimal::ZERO, |t| t.valor(tag))
+        })
+    };
+    (icms(antes) != icms(nova)).then_some("a base ou o valor do ICMS")
 }
 
 /// O pedido e' a correcao de uma off-line recusada? Entao poe nele o que a nota de antes fixou (codigo, data, contingencia)
@@ -138,6 +178,7 @@ pub(super) fn preparar<T: Transporte>(
     Ok(Some(Corrigida {
         registro,
         assinada,
+        lida: Box::new(lida),
         _vez: vez,
     }))
 }
@@ -179,4 +220,42 @@ fn mesma_data(a: Option<&Value>, b: &Value) -> bool {
             .and_then(|t| chrono::DateTime::parse_from_rfc3339(t.trim()).ok())
     };
     a.and_then(instante).is_some_and(|x| instante(b) == Some(x))
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// O minimo de uma NFC-e com dois itens e ICMS, com uma troca.
+    fn nota(de: &str, para: &str) -> Nfe {
+        let xml = r#"<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe35261011222333000181650010000000011234567015"><ide><cUF>35</cUF><cNF>23456701</cNF><mod>65</mod><serie>1</serie><nNF>1</nNF><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><det nItem="1"><prod><cProd>1</cProd><qCom>2.0000</qCom><vUnCom>10.00</vUnCom><vProd>20.00</vProd></prod></det><det nItem="2"><prod><cProd>2</cProd><qCom>1.0000</qCom><vUnCom>5.00</vUnCom><vProd>5.00</vProd></prod></det><total><ICMSTot><vBC>25.00</vBC><vICMS>4.50</vICMS><vNF>25.00</vNF></ICMSTot></total></infNFe></NFe>"#;
+        assert!(xml.contains(de), "{de}");
+        rustnf::nfe::ler(xml.replace(de, para).as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn com_o_mesmo_total_a_quantidade_o_preco_e_o_icms_nao_mudam() {
+        let antes = nota("<cProd>1<", "<cProd>1<");
+        // o codigo (e o NCM, o CFOP...) se corrige; a ordem dos itens e o jeito de escrever o numero nao contam
+        assert_eq!(
+            o_que_mudou_no_valor(&antes, &nota("<cProd>1<", "<cProd>9<")),
+            None
+        );
+        assert_eq!(o_que_mudou_no_valor(&antes, &nota("2.0000", "2")), None);
+        let mut trocados = antes.clone();
+        trocados.itens.reverse();
+        assert_eq!(o_que_mudou_no_valor(&antes, &trocados), None);
+        for (de, para, o_que) in [
+            ("<qCom>2.0000", "<qCom>4.0000", "quantidade"),
+            ("<vBC>25.00", "<vBC>20.00", "ICMS"),
+            ("<vICMS>4.50", "<vICMS>3.00", "ICMS"),
+        ] {
+            let mudou = o_que_mudou_no_valor(&antes, &nota(de, para)).unwrap();
+            assert!(mudou.contains(o_que), "{para}: {mudou}");
+        }
+        let mut a_menos = antes.clone();
+        a_menos.itens.pop();
+        assert!(o_que_mudou_no_valor(&antes, &a_menos).is_some());
+        assert!(o_que_mudou_no_valor(&a_menos, &antes).is_some());
+    }
 }

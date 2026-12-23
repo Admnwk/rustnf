@@ -464,6 +464,16 @@ async fn epec_registrado_com_a_resposta_perdida_e_transmitido_na_retomada() {
         (feitos[0].acao, feitos[0].situacao),
         ("transmitiu", Some(Situacao::Epec))
     );
+    // a SEFAZ recusou a transmissao: "retome de novo" seria o conselho errado
+    c.roteiro(vec![(
+        AUT,
+        envio("225", "Rejeicao: Falha no Schema XML", ""),
+    )]);
+    let recusada = retomar(&depois(&c, 7)).await.unwrap();
+    assert_eq!(
+        (recusada[0].status, recusada[0].aviso.as_deref()),
+        ("rejeitada", None)
+    );
     let aviso = feitos[0].aviso.as_deref().unwrap();
     assert!(aviso.contains("protocolo do EPEC se perdeu"), "{aviso}");
     // o indice refeito dos arquivos nao esquece que o EPEC existe
@@ -476,7 +486,39 @@ async fn epec_registrado_com_a_resposta_perdida_e_transmitido_na_retomada() {
         ("transmitiu", Some(Situacao::Autorizada))
     );
     let e = envios(&c);
-    assert_eq!(e.len(), 2);
+    assert_eq!(e.len(), 3);
     assert!(e.iter().all(|x| x.contains(&r.chave)), "a MESMA nota");
     assert_eq!(c.notas.listar().unwrap().len(), 1);
+}
+
+/// O EPEC sem resposta pode ter sido registrado: outro EPEC para a mesma venda seria o segundo, antes e depois de a consulta
+/// avulsa dizer que ele existe (124).
+#[tokio::test]
+async fn epec_sem_resposta_nao_se_substitui_por_outro() {
+    let c = Cenario::novo("nfe-epec-dois", vec![(EVT, tempo()), (CON, tempo())]);
+    let mut p = pedido();
+    p["x_just"] = json!("Falha na comunicacao com a SEFAZ de origem");
+    let r = epec(&c.ctx(), p.clone(), true).await.unwrap();
+    assert_eq!(r.situacao, Some(Situacao::Pendente));
+    let eventos = || {
+        c.falso
+            .corpos()
+            .iter()
+            .filter(|b| b.contains("<tpEvento>110140"))
+            .count()
+    };
+    let antes = eventos();
+    let erro = crate::nfe::epec_substituindo(&c.ctx(), p.clone(), true, Some(&r.chave))
+        .await
+        .unwrap_err();
+    assert!(erro.to_string().contains("EPEC sem resposta"), "{erro}");
+    c.roteiro(vec![(CON, consulta("124", "Autorizado o EPEC", ""))]);
+    crate::nfe::consultar(&c.ctx(), &r.chave).await.unwrap();
+    assert_eq!(c.notas.registro(&r.chave).unwrap().situacao, Situacao::Epec);
+    assert!(
+        crate::nfe::epec_substituindo(&c.ctx(), p, true, Some(&r.chave))
+            .await
+            .is_err()
+    );
+    assert_eq!(eventos(), antes);
 }

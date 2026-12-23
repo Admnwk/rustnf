@@ -624,7 +624,7 @@ fn notas_listar_em_texto_json_csv_e_com_filtros() {
     );
     assert!(
         s.out
-            .contains("numeros 5 a 6\tinutilizada\tprotocolo 135260000000300"),
+            .contains("numeros 5 a 6\tinutilizada\tprotocolo 135260000000300\thomologacao\n"),
         "{}",
         s.out
     );

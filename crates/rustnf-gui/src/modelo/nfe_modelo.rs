@@ -43,7 +43,7 @@ pub struct ClienteConhecido {
 }
 
 /// O texto que a biblioteca poe no destinatario e no primeiro produto das notas de homologacao (a SEFAZ exige).
-fn texto_de_homologacao(t: &str) -> bool {
+pub(super) fn texto_de_homologacao(t: &str) -> bool {
     t.to_uppercase()
         .contains("AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL")
 }

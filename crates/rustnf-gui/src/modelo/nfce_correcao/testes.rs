@@ -160,3 +160,48 @@ fn a_correcao_vai_no_rascunho_e_nao_se_perde_com_os_itens_tirados() {
     c.corrige = None;
     assert!(c.vazio());
 }
+
+#[test]
+fn consumidor_que_o_caixa_nao_emite_nao_se_perde_calado() {
+    let cadastro = [
+        produto("A1", "09012100", "15,90"),
+        produto("B2", "19053100", "7,40"),
+    ];
+    let (_, m) = montar(&venda(&cadastro), &config());
+    let mut nota = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
+    cupom_da_recusada(&nota, &recusada("7"), &cadastro, 1).unwrap();
+    for (documento, nome) in [("11222333000181", ""), (CPF, "MARIA DE TESTE")] {
+        let d = nota.dest.as_mut().unwrap();
+        d.documento = documento.into();
+        d.nome = nome.into();
+        let erro = cupom_da_recusada(&nota, &recusada("7"), &cadastro, 1).unwrap_err();
+        assert!(erro.contains("identifica o consumidor"), "{erro}");
+    }
+}
+
+#[test]
+fn itens_sem_codigo_nao_viram_o_mesmo_produto() {
+    let sem = [
+        produto("", "09012100", "15,90"),
+        produto("", "19053100", "7,40"),
+    ];
+    let (_, m) = montar(&venda(&sem), &config());
+    assert!(m.xml.contains("<cProd>S/C</cProd>"), "{}", m.xml);
+    let nota = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
+    let (c, avisos) = cupom_da_recusada(
+        &nota,
+        &recusada("7"),
+        &[produto("S/C", "22021000", "1,00")],
+        1,
+    )
+    .unwrap();
+    assert_eq!(
+        (c.itens[0].ncm.as_str(), c.itens[1].ncm.as_str()),
+        ("09012100", "19053100")
+    );
+    assert!(c.itens[0].codigo.is_empty() && c.itens[0].cfop.is_some());
+    assert!(
+        avisos.len() == 2 && avisos[0].contains("tire o item"),
+        "{avisos:?}"
+    );
+}

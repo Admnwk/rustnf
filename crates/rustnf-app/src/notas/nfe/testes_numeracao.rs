@@ -254,3 +254,27 @@ fn a_faixa_de_teste_que_mudou_de_nome_continua_de_teste() {
         Some(Ocupante::Inutilizada)
     );
 }
+
+/// O XML da faixa de antes nao se leu agora: o numero conta como gasto na producao, mas isso nao se grava como certo.
+#[test]
+fn a_faixa_sem_o_xml_nao_vira_de_producao_para_sempre() {
+    let (_p, n) = abrir("num-faixa-sem-xml");
+    let dir = n.pasta().join("inutilizacao/2026");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        n.pasta().join("indice.json"),
+        serde_json::json!({"versao": 1, "notas": [], "inutilizacoes": [faixa("")]}).to_string(),
+    )
+    .unwrap();
+    assert_eq!(
+        n.ocupante(PROD, "1", 2).unwrap(),
+        Some(Ocupante::Inutilizada)
+    );
+    autorizar(&n, &nota(PROD, 9));
+    std::fs::write(dir.join("1-2-3-procInutNFe.xml"), proc_inut(2)).unwrap();
+    assert_eq!(n.ocupante(PROD, "1", 2).unwrap(), None);
+    assert_eq!(
+        n.ocupante(HOM, "1", 2).unwrap(),
+        Some(Ocupante::Inutilizada)
+    );
+}

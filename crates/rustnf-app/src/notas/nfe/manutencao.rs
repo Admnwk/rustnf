@@ -450,14 +450,13 @@ fn evento_do_arquivo(
     })
 }
 
-/// O ambiente que o `ProcInutNFe` guardado diz (`tpAmb` 2 = homologacao); o que nao se le conta como producao.
+/// O ambiente que o `ProcInutNFe` guardado diz (`tpAmb` 2 = homologacao). Vazio = o arquivo nao se leu: conta como producao
+/// (o numero fica gasto onde ele vale), mas o indice nao guarda isso como certo, e a proxima leitura pergunta de novo.
 pub(super) fn ambiente_do_xml(caminho: &Path) -> &'static str {
-    let teste = NotasNfe::ler_arquivo(caminho)
-        .is_some_and(|x| entre(&x, "<tpAmb>", "</tpAmb>") == Some("2"));
-    if teste {
-        "homologacao"
-    } else {
-        "producao"
+    match NotasNfe::ler_arquivo(caminho) {
+        None => "",
+        Some(x) if entre(&x, "<tpAmb>", "</tpAmb>") == Some("2") => "homologacao",
+        Some(_) => "producao",
     }
 }
 

@@ -269,6 +269,14 @@ impl DesfechoCaixa {
                 "A SEFAZ autorizou. O cupom já pode sair: abra-o para imprimir ou salve-o."
             }
             .into(),
+            // o caminho nao e' corrigir (consumo indevido, duplicidade): a orientacao, logo abaixo, diz qual e'
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                corrigida: true,
+                guia: Some(g),
+                ..
+            } if !g.corrige() => format!("{motivo} (código {cstat}). A correção continua no cupom."),
             Self::Rejeitada {
                 cstat,
                 motivo,

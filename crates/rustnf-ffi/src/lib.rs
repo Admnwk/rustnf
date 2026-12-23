@@ -824,6 +824,8 @@ impl Motor {
         if let Some(total) = self.tributos()?.total(e.op_simples)? {
             montado["valores"]["total"] = total;
         }
+        // o reenvio e' a MESMA nota: o que se mudar depois em Sua empresa nao entra nela
+        rustnf_app::config::aplicar_emitente(&mut montado, e);
         Ok(montado)
     }
 
@@ -2600,6 +2602,10 @@ mod testes {
         let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Pendente, 0, "x")]);
         motor.emitir_com(&falso, &config, &retido).unwrap_err();
         assert!(motor.pendente().unwrap().unwrap().pedido.iss_retido);
+        // o que muda em Sua empresa com a nota pendente nao entra no reenvio: o pedido dela ja leva o emitente
+        let (congelado, _, _) = motor.ler_pendente(&config).unwrap().unwrap();
+        assert_eq!(congelado["valores"]["municipal"]["aliquota"], "2.50");
+        assert_eq!(congelado["prestador"]["apuracao_sn"], 1);
         motor.desistir_pendente().unwrap();
         motor.emitir_com(&falso, &config, &servico()).unwrap_err();
         assert!(!motor.pendente().unwrap().unwrap().pedido.iss_retido);

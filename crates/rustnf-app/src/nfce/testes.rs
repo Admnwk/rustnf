@@ -697,7 +697,16 @@ async fn a_correcao_nao_muda_valor_consumidor_nem_data_e_a_nota_de_antes_fica() 
     consumidor["dest"] = json!({"documento": "52998224725", "ind_ie_dest": 9});
     let mut data = correcao_do_1();
     data["emissao"] = json!("2026-10-04T09:00:00-03:00");
-    for (p, campo) in [(valor, "itens"), (consumidor, "dest"), (data, "dhEmi")] {
+    // o mesmo total com outra quantidade
+    let mut quantidade = correcao_do_1();
+    quantidade["itens"][0]["quantidade"] = json!("4");
+    quantidade["itens"][0]["valor_unitario"] = json!("7.95");
+    for (p, campo) in [
+        (valor, "itens"),
+        (quantidade, "itens"),
+        (consumidor, "dest"),
+        (data, "dhEmi"),
+    ] {
         let erro = emitir(&c.depois(60), p, false, Modo::Offline)
             .await
             .unwrap_err();

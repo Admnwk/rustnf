@@ -353,6 +353,15 @@ impl Servicos {
     }
 }
 
+/// O que o cupom e': a venda, para nao virar duas notas, e a nota recusada que ele corrige.
+#[derive(Debug, Clone, Default)]
+pub struct IdentidadeDoCupom {
+    /// A chave de idempotencia da venda.
+    pub venda: Option<String>,
+    /// A chave da off-line recusada.
+    pub corrige: Option<String>,
+}
+
 /// Emite a NFC-e do cupom: o pedido e' completado, conferido, assinado, GRAVADO como pendente e so' entao enviado. Com
 /// `Modo::OfflineSeNecessario`, a SEFAZ que nao responde ANTES do envio vira contingencia off-line; depois de enviar sem
 /// resposta a nota fica pendente (nunca vira uma segunda NFC-e para o mesmo cupom, ver `rustnf_app::nfce::emitir`).
@@ -367,8 +376,7 @@ pub async fn emitir_nfce(
     qr: OpcoesQr,
     pedido: Value,
     modo: Modo,
-    venda: Option<String>,
-    corrige: Option<String>,
+    IdentidadeDoCupom { venda, corrige }: IdentidadeDoCupom,
 ) -> DesfechoCaixa {
     let pasta = PathBuf::from(config.notas.pasta.trim());
     let s = match montar_doc(Documento::Nfce, &fabrica, preparo, config, Some(qr)) {

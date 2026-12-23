@@ -1247,8 +1247,11 @@ NF-e). Uma exceção da off-line: a NFC-e emitida off-line que a SEFAZ **rejeita
 libera o número (o cupom já está com o consumidor): ela fica pendente, com a recusa (`cStat` e motivo) anotada no índice e
 mostrada por `pendentes`. **Para corrigi-la**, emita de novo o pedido corrigido com o `numero` e a `serie` da nota recusada
 (e sem `emissao`): ela sai com a mesma chave, a mesma data e a mesma contingência, como manda o Ajuste SINIEF 19/16
-(cláusula 11ª, § 1º, III). O valor e o consumidor não podem mudar, e a conferência recusa se mudarem. Depois de autorizada,
-entregue o cupom novo ao consumidor. No Caixa do programa para Windows é o botão "Corrigir esta venda".
+(cláusula 11ª, § 1º, III). A quantidade, o preço e o desconto de cada item, a base e o valor do ICMS e o consumidor não podem
+mudar, e a conferência recusa se mudarem. Depois de autorizada, entregue o cupom novo ao consumidor. No Caixa do programa
+para Windows é o botão "Corrigir esta venda"; a nota com o que o Caixa não emite (consumidor com CNPJ ou nome, vale, dados da
+autorização do cartão) se corrige por onde foi emitida. A correção e a retomada não enviam ao mesmo tempo: a segunda recebe a
+recusa e tenta de novo.
 
 ### O que a NFC-e do `rustnf` ainda não faz
 
@@ -1992,8 +1995,8 @@ cliente na frente: tudo cabe numa tela e o teclado faz o caminho inteiro.
   (o prazo que a aplicação calcula, MOC 7.00, Anexo IV).
 * **Fechar o caixa** lista as NFC-e por transmitir (off-line, com o prazo, e as sem resposta) e tem "Transmitir agora" (a
   mesma retomada). O fechamento avisa, não impede. Na off-line que a SEFAZ **recusou**, "Corrigir esta venda" traz a venda
-  de volta ao cupom, com os dados fiscais que estão agora em Produtos (corrija lá o NCM, o CFOP ou o ICMS): ela sai com a
-  mesma chave, e o cupom novo vai para o cliente.
+  de volta ao cupom, com os dados fiscais que estão agora em Produtos (corrija lá o NCM, o CFOP ou o
+  código do ICMS; o valor dele não muda): ela sai com a mesma chave, e o cupom novo vai para o cliente.
 * **Produção**: o ambiente do cupom é o de `[nfce].ambiente` (o selo da janela mostra o dele, que pode diferir do da NF-e). A
   primeira venda da sessão em produção pede "Entendo que a nota tem efeito fiscal" e a marcação vale até fechar a janela ou
   trocar o ambiente (por cupom o caixa ficaria lento; o selo vermelho fica sempre à vista). Sem a marcação, nenhuma chamada sai.
