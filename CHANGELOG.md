@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.52.0 - 2026-12-23
+
+* **NFC-e sem internet recusada pela SEFAZ agora tem conserto.** O consumidor já levou o cupom, então a nota se
+  corrige com a mesma chave: no Caixa, "Corrigir esta venda" em "Fechar o caixa"; na linha de comando, na API e no
+  MCP, o pedido corrigido com o `numero` e a `serie` dela. O valor, item a item, o ICMS, o consumidor e a data não
+  mudam (Ajuste SINIEF 19/16, cláusula 11ª, § 1º, III).
+* **A nota de homologação não gasta mais o número da produção**, na NF-e e na NFC-e. A pasta se separa sozinha na
+  primeira gravação: a produção recebe de volta os últimos números da série que foram de notas de teste, e só eles. Um
+  número que a pasta não sabe de quem é continua gasto. Confira com `rustnf nfe notas numero`.
+* **NF-e emitida pelo EPEC com a resposta da SEFAZ perdida** agora é transmitida pela retomada; antes ela ficava
+  parada. Quando a venda já saiu em outra nota por EPEC, a retomada só consulta a primeira e devolve em `a_fazer`
+  o valor `falar_com_o_contador`, porque só uma das duas pode ser transmitida.
+* **A inscrição municipal deixa de ser obrigatória no programa para Windows.** A Sefin recusa a nota com ela no
+  município que não a registrou no cadastro nacional (E0120).
+* **App Android: ME/EPP e não optante do Simples emitem.** "Sua empresa" ganha o regime de apuração, o percentual de
+  tributos e a alíquota do ISS; antes toda nota deles era recusada (E0166, E0712 e E0713). **Quem já usava o app como
+  ME/EPP ou não optante precisa completar esses campos.**
+* **App Android: opção de ISS retido pelo cliente**, e a confirmação diz quem recolhe o ISS.
+* **App Android: trocar do teste para a produção não leva mais o número do teste.** Certificado vencido não aparece
+  mais como pronto, e quem não guarda a senha a digita na hora de emitir, cancelar ou testar a conexão.
+* Na biblioteca de aplicação: em `NotasNfe`, `proximo_numero`, `consumir_numero`, `definir_proximo`, `pulados` e
+  `ocupante` passam a receber o ambiente; `Inutilizacao` ganha `ambiente`. O arquivo da faixa inutilizada em
+  homologação termina em `-homologacao-procInutNFe.xml` (#137).
+
 ## 0.51.0 - 2026-12-23
 
 * **Imposto Seletivo na NF-e e na NFC-e (NT 2026.013).** O item ganha o campo `seletivo`: a biblioteca confere o CSTIS, o
