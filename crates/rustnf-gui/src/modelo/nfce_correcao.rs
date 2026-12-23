@@ -1,0 +1,124 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! A NFC-e emitida sem internet que a SEFAZ recusou volta ao caixa para ser corrigida: o cupom se remonta do XML guardado, com
+//! os dados fiscais do cadastro de produtos de HOJE (e' la' que se corrige o NCM, o CFOP ou o ICMS), e sai de novo com a
+//! mesma chave. O preco, a quantidade, o desconto, o CPF e os pagamentos sao os da venda feita: a correcao nao muda o valor
+//! nem o consumidor (Ajuste SINIEF 19/16, clausula 11, par. 1, III, a), e a aplicacao confere os dois antes de enviar
+//! (`rustnf_app::nfce`). Sem janela.
+
+use rustnf::nfe::{Decimal, Nfe};
+use rustnf_app::notas::nfe::Registro;
+use serde::{Deserialize, Serialize};
+
+use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
+use super::nfce_caixa::{item_do_produto, Cupom, PagamentoCupom};
+use super::nfe_fiscal::Pagamento;
+use super::nfe_modelo::{dinheiro_exato, item_do_xml};
+use super::nfe_nova::ItemNfe;
+use super::nfe_produtos::Produto;
+
+/// A nota que o cupom corrige, em vez de ser uma venda nova. Vai no rascunho com o cupom.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Correcao {
+    /// A serie da nota recusada.
+    pub serie: String,
+    /// O numero dela.
+    pub numero: u64,
+    /// O que a SEFAZ apontou.
+    pub recusa: String,
+}
+
+impl Correcao {
+    /// O aviso que fica sobre o cupom enquanto a correcao esta aberta.
+    #[must_use]
+    pub fn aviso(&self) -> String {
+        format!(
+            "Corrigindo a NFC-e nº {} (série {}), que a SEFAZ recusou: {}. Corrija o que ela apontou (o NCM, o CFOP e o ICMS ficam em Produtos) e emita: a nota sai com a mesma chave. O valor e o CPF não mudam. Depois de autorizada, entregue o cupom novo ao cliente.",
+            self.numero,
+            self.serie,
+            self.recusa.trim_end_matches('.')
+        )
+    }
+}
+
+/// O cupom de volta, a partir do XML guardado `n` e da linha dele no indice; os avisos dizem o que conferir a mao. `crt` e'
+/// o regime da configuracao de hoje. `None` se a linha nao tem um numero que se leia.
+#[must_use]
+pub fn cupom_da_recusada(
+    n: &Nfe,
+    registro: &Registro,
+    produtos: &[Produto],
+    crt: u8,
+) -> Option<(Cupom, Vec<String>)> {
+    let mut avisos = Vec::new();
+    let mut desconto = 0;
+    let itens: Vec<ItemNfe> = n
+        .itens
+        .iter()
+        .map(|it| {
+            let mut do_xml = item_do_xml(it, matches!(crt, 1 | 4), &mut Vec::new());
+            // o desconto do cupom foi rateado entre os itens: volta inteiro para o campo do cupom
+            desconto += dinheiro_para_centavos(&std::mem::take(&mut do_xml.desconto)).unwrap_or(0);
+            if do_xml.valor.is_empty() {
+                avisos.push(format!(
+                    "Digite o preço de \"{}\": o da nota tem mais de 2 casas decimais.",
+                    it.descricao
+                ));
+            }
+            let do_cadastro = produtos
+                .iter()
+                .find(|p| !p.codigo.trim().is_empty() && p.codigo.trim() == it.codigo.trim());
+            match do_cadastro {
+                Some(p) => ItemNfe {
+                    quantidade: do_xml.quantidade,
+                    valor: do_xml.valor,
+                    ..item_do_produto(p)
+                },
+                None => {
+                    avisos.push(format!(
+                        "\"{}\" não está mais em Produtos: os dados fiscais são os da nota recusada. Para mudá-los, cadastre o produto com o código {} e abra a correção de novo.",
+                        it.descricao, it.codigo
+                    ));
+                    do_xml
+                }
+            }
+        })
+        .collect();
+    let pagamentos = n
+        .pagamentos
+        .iter()
+        .filter_map(|p| {
+            Some(PagamentoCupom {
+                forma: Pagamento::do_xml(&p.meio, &p.indicador),
+                centavos: centavos(p.valor)?,
+            })
+        })
+        .collect();
+    let cupom = Cupom {
+        itens,
+        desconto: if desconto > 0 {
+            centavos_para_dinheiro(desconto)
+        } else {
+            String::new()
+        },
+        cpf: so_digitos(&registro.destinatario_documento, 11),
+        pagamentos,
+        // outra tentativa e' outra venda para a idempotencia: a chave da nota e' que e' a mesma
+        venda: String::new(),
+        corrige: Some(Correcao {
+            serie: registro.serie.clone(),
+            numero: registro.numero.trim().parse().ok()?,
+            recusa: registro.recusa.clone(),
+        }),
+    };
+    Some((cupom, avisos))
+}
+
+fn centavos(v: Option<Decimal>) -> Option<i64> {
+    dinheiro_para_centavos(&dinheiro_exato(v)?)
+}
+
+#[cfg(test)]
+mod testes;

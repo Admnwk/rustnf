@@ -37,6 +37,8 @@ pub enum DesfechoCaixa {
         protocolo: String,
         /// A resposta se perdeu e a consulta achou a nota (sem nota nova).
         recuperada: bool,
+        /// Era a correcao de uma nota recusada: o cliente tem o cupom antigo na mao.
+        corrigida: bool,
     },
     /// A SEFAZ recusou: o numero voltou a ficar livre.
     Rejeitada {
@@ -48,6 +50,8 @@ pub enum DesfechoCaixa {
         numero: String,
         /// A orientacao da biblioteca para o codigo, quando ha.
         guia: Option<GuiaSefaz>,
+        /// Era a correcao de uma nota recusada: o numero NAO fica livre, a nota segue esperando a correcao.
+        corrigida: bool,
     },
     /// A SEFAZ negou o uso: o numero foi gasto e a nota nao vale.
     Denegada {
@@ -128,12 +132,14 @@ impl DesfechoCaixa {
                 serie,
                 protocolo: protocolo.clone(),
                 recuperada: e.resultado.recuperada,
+                corrigida: false,
             },
             Desfecho::Rejeitada { cstat, motivo } => Self::Rejeitada {
                 cstat: cstat.clone(),
                 motivo: sem_codigo(motivo),
                 numero,
                 guia: GuiaSefaz::de(cstat, motivo),
+                corrigida: false,
             },
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
                 motivo: frase(motivo),
@@ -184,6 +190,15 @@ impl DesfechoCaixa {
             })
             .collect();
         Self::Recusada { pendencias }
+    }
+
+    /// O desfecho de um cupom que corrigia uma nota recusada.
+    #[must_use]
+    pub fn da_correcao(mut self) -> Self {
+        if let Self::Autorizada { corrigida, .. } | Self::Rejeitada { corrigida, .. } = &mut self {
+            *corrigida = true;
+        }
+        self
     }
 
     /// Fica uma nota na pasta que ainda depende da SEFAZ (pendente ou off-line): a tela nao deixa o cupom ser "emitido de novo".
@@ -241,12 +256,22 @@ impl DesfechoCaixa {
     #[must_use]
     pub fn texto(&self) -> String {
         match self {
+            Self::Autorizada { corrigida: true, .. } => "A SEFAZ autorizou a nota corrigida, com a mesma chave. Abra o cupom novo e entregue-o ao cliente no lugar do antigo.".into(),
             Self::Autorizada { recuperada, .. } => if *recuperada {
                 "A resposta do envio tinha se perdido e a consulta achou a nota autorizada: nenhuma nota nova foi criada. O cupom já pode sair."
             } else {
                 "A SEFAZ autorizou. O cupom já pode sair: abra-o para imprimir ou salve-o."
             }
             .into(),
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                corrigida: true,
+                ..
+            } => format!(
+                "{motivo} (código {cstat}). A NFC-e nº {numero} segue recusada, com a mesma chave: corrija o que a SEFAZ apontou e emita de novo. A correção continua no cupom."
+            ),
             // caminho que nao e' corrigir (duplicidade, consumo indevido): o numero pode nao estar livre, a orientacao diz
             Self::Rejeitada {
                 cstat,
@@ -260,6 +285,7 @@ impl DesfechoCaixa {
                 motivo,
                 numero,
                 guia: Some(_),
+                ..
             } => format!(
                 "{motivo} (código {cstat}). Nada foi vendido fiscalmente e o número {numero} continua livre; a venda continua no cupom."
             ),
@@ -310,7 +336,7 @@ pub fn frase_do_pendente(p: &Pendente) -> String {
     let nota = format!("NFC-e nº {} (série {})", r.numero, r.serie);
     if !r.recusa.is_empty() {
         return format!(
-            "{nota}: a SEFAZ recusou a transmissão ({}). A nota segue pendente com a mesma chave: corrija o que ela apontou e transmita de novo.",
+            "{nota}: a SEFAZ recusou a transmissão ({}). O cliente já levou o cupom, então a nota se corrige com a mesma chave: use \"Corrigir esta venda\".",
             r.recusa
         );
     }

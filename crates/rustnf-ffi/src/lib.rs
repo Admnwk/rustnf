@@ -38,6 +38,8 @@ const ARQUIVO_PFX: &str = "certificado.pfx";
 const PASTA_NOTAS: &str = "notas";
 /// O pedido congelado da nota que ficou sem confirmacao, dentro da pasta de notas do ambiente.
 const ARQUIVO_PENDENTE: &str = "pendente.json";
+/// Os percentuais de tributos que saem nas notas (na raiz do app: valem nos dois ambientes).
+const ARQUIVO_TRIBUTOS: &str = "tributos.json";
 
 /// Versao do rustnf compilada no app.
 #[uniffi::export]
@@ -284,12 +286,99 @@ pub struct Empresa {
     pub municipio: String,
     /// 1 nao optante, 2 MEI, 3 ME/EPP.
     pub op_simples: u8,
+    /// Regime de apuracao do Simples (`regApTribSN`), 1 a 3: so' ME/EPP, que nao emite sem ele (E0166); 0 = nao escolhido.
+    pub regime_apuracao: u8,
+    /// Os percentuais aproximados de tributos da nota.
+    pub tributos: Tributos,
+    /// Aliquota do ISS em percentual (`2,5`); vazio = nao informar. Vai na nota do nao optante e na do ME/EPP com o ISS
+    /// retido (`aliquota_iss_vai_na_dps`).
+    pub aliquota_iss: String,
     /// `true` = producao (nota com valor fiscal); `false` = producao restrita (teste).
     pub producao: bool,
     /// Serie da DPS (ate 5 digitos); vazio = 1.
     pub serie: String,
     /// O numero da proxima nota nesta serie e neste ambiente. So' anda para a frente.
     pub proximo_numero: u64,
+}
+
+/// O total aproximado de tributos (`totTrib`), em percentual com virgula ou ponto; vazio = nao informar. ME/EPP informa
+/// `simples` (E0712) e o nao optante um ou mais dos outros (E0713); o MEI nenhum.
+#[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
+pub struct Tributos {
+    pub simples: String,
+    pub federal: String,
+    pub estadual: String,
+    pub municipal: String,
+}
+
+/// O percentual digitado, com ponto; vazio = `None`. Ate' 2 casas, de 0 a `maximo` (em centesimos de ponto).
+fn percentual(texto: &str, o_que: &str, maximo: u32) -> Result<Option<String>, ErroMotor> {
+    let t = texto.trim().replace(',', ".");
+    if t.is_empty() {
+        return Ok(None);
+    }
+    let (inteira, fracao) = t.split_once('.').unwrap_or((&t, ""));
+    let digitos = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
+    let centesimos = (digitos(inteira) && digitos(fracao) && fracao.len() <= 2)
+        .then(|| format!("{inteira}{fracao:0<2}").parse::<u32>().ok())
+        .flatten()
+        .filter(|c| !inteira.is_empty() && *c <= maximo)
+        .ok_or_else(|| {
+            falha(format!(
+                "{o_que}: informe um percentual de 0 a {},{:02}, com ate 2 casas",
+                maximo / 100,
+                maximo % 100
+            ))
+        })?;
+    Ok(Some(format!(
+        "{}.{:02}",
+        centesimos / 100,
+        centesimos % 100
+    )))
+}
+
+impl Tributos {
+    /// O grupo `valores.total` do pedido para o regime `op_simples`; `None` = o MEI, que nao informa.
+    fn total(&self, op_simples: u8) -> Result<Option<Value>, ErroMotor> {
+        let campos: &[(&str, &str, &str, u32)] = match op_simples {
+            3 => &[("percentual_sn", &self.simples, "tributos do Simples", 9_999)],
+            1 => &[
+                (
+                    "percentual_federal",
+                    &self.federal,
+                    "tributos federais",
+                    10_000,
+                ),
+                (
+                    "percentual_estadual",
+                    &self.estadual,
+                    "tributos estaduais",
+                    10_000,
+                ),
+                (
+                    "percentual_municipal",
+                    &self.municipal,
+                    "tributos municipais",
+                    10_000,
+                ),
+            ],
+            _ => return Ok(None),
+        };
+        let mut total = serde_json::Map::new();
+        for (chave, texto, o_que, maximo) in campos {
+            if let Some(p) = percentual(texto, o_que, *maximo)? {
+                total.insert((*chave).into(), Value::from(p));
+            }
+        }
+        if total.is_empty() {
+            return Err(falha(if op_simples == 3 {
+                "em Sua empresa, informe o percentual de tributos do Simples Nacional (pergunte ao contador)"
+            } else {
+                "em Sua empresa, informe o percentual aproximado de tributos: federal, estadual ou municipal (pergunte ao contador)"
+            }));
+        }
+        Ok(Some(Value::Object(total)))
+    }
 }
 
 fn serie_ou_padrao(serie: &str) -> String {
@@ -387,6 +476,8 @@ pub struct PedidoServico {
     pub descricao: String,
     /// Valor do servico (`150`, `150,50`).
     pub valor: String,
+    /// O cliente retem o ISS e o recolhe (`tpRetISSQN` 2). O MEI nao tem retencao (E0583).
+    pub iss_retido: bool,
 }
 
 /// A nota emitida, para a tela. Rejeicao e falha de rede chegam como [`ErroMotor`], com o motivo.
@@ -616,6 +707,8 @@ impl Motor {
             codigo_servico: campo("codigo_servico")?,
             descricao: campo("descricao")?,
             valor: campo("valor")?,
+            // a pendente gravada antes desta opcao nao tem o campo: era sempre sem retencao
+            iss_retido: v["formulario"]["iss_retido"].as_bool().unwrap_or(false),
         };
         let motivo = v["motivo"].as_str().unwrap_or_default().to_owned();
         Ok(Some((congelado.clone(), pedido, motivo)))
@@ -637,6 +730,7 @@ impl Motor {
                 "codigo_servico": pedido.codigo_servico,
                 "descricao": pedido.descricao,
                 "valor": pedido.valor,
+                "iss_retido": pedido.iss_retido,
             },
             "motivo": motivo,
         });
@@ -688,7 +782,7 @@ impl Motor {
         let notas = self.notas(config)?;
         let serie = serie_ou_padrao(&config.emitente.serie);
         let numero = notas.proximo_numero(&serie).map_err(falha)?;
-        let mut congelado = montar_pedido(pedido);
+        let mut congelado = self.montar(config, pedido)?;
         congelado["serie"] = Value::from(serie);
         congelado["numero"] = Value::from(numero);
         let emissao = agora_com_folga(config.sefin.folga_relogio_s);
@@ -703,6 +797,68 @@ impl Motor {
             congelado["competencia"] = Value::from(c.trim().chars().take(10).collect::<String>());
         }
         self.enviar(emissor, config, &notas, congelado, pedido)
+    }
+
+    /// O pedido da DPS com o que o regime da empresa exige. A falta (regime de apuracao, percentual de tributos, aliquota
+    /// do ISS retido) para aqui com o que fazer, em vez de voltar como rejeicao da Sefin.
+    fn montar(&self, config: &Config, pedido: &PedidoServico) -> Result<Value, ErroMotor> {
+        let e = &config.emitente;
+        exigir_apuracao(e.op_simples, e.regime_apuracao)?;
+        if pedido.iss_retido {
+            if e.op_simples == 2 {
+                return Err(falha(
+                    "MEI nao tem ISS retido (regra E0583 da Sefin): desmarque a retencao",
+                ));
+            }
+            if so_alfanumericos(&pedido.tomador_documento).is_empty() {
+                return Err(falha(
+                    "para o cliente reter o ISS, informe o CPF ou o CNPJ dele",
+                ));
+            }
+            if e.op_simples == 3 && e.regime_apuracao == 1 && e.aliquota_iss.is_empty() {
+                return Err(falha(
+                    "com o ISS retido, a nota do Simples Nacional leva a aliquota do ISS: informe-a em Sua empresa (pergunte ao contador)",
+                ));
+            }
+        }
+        let mut montado = montar_pedido(pedido);
+        if let Some(total) = self.tributos()?.total(e.op_simples)? {
+            montado["valores"]["total"] = total;
+        }
+        Ok(montado)
+    }
+
+    /// Os percentuais guardados; sem arquivo, vazios.
+    fn tributos(&self) -> Result<Tributos, ErroMotor> {
+        let texto = match std::fs::read_to_string(self.pasta.join(ARQUIVO_TRIBUTOS)) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Tributos::default()),
+            Err(_) => return Err(falha("nao foi possivel ler os percentuais de tributos")),
+        };
+        let v: Value = serde_json::from_str(&texto).map_err(|_| {
+            falha("os percentuais de tributos estao ilegiveis: preencha-os de novo em Sua empresa")
+        })?;
+        let campo = |nome: &str| v[nome].as_str().unwrap_or_default().to_owned();
+        Ok(Tributos {
+            simples: campo("simples"),
+            federal: campo("federal"),
+            estadual: campo("estadual"),
+            municipal: campo("municipal"),
+        })
+    }
+
+    fn gravar_tributos(&self, t: &Tributos) -> Result<(), ErroMotor> {
+        let v = serde_json::json!({
+            "simples": t.simples.trim(),
+            "federal": t.federal.trim(),
+            "estadual": t.estadual.trim(),
+            "municipal": t.municipal.trim(),
+        });
+        escrever_atomico(
+            &self.pasta.join(ARQUIVO_TRIBUTOS),
+            v.to_string().as_bytes(),
+            "os percentuais de tributos",
+        )
     }
 
     /// A nota deste aparelho que ainda vale (autorizada): so' ela se cancela ou se substitui.
@@ -935,6 +1091,28 @@ fn documento_da_empresa(config: &Config) -> Option<&str> {
 
 /// Grava pela gravacao atomica da camada de aplicacao: temporario de nome unico, ida ao disco antes de trocar de nome.
 /// Uma queda de energia no meio deixa o arquivo antigo inteiro, nunca vazio (o pedido pendente, o certificado).
+fn nome_do_ambiente(producao: bool) -> &'static str {
+    if producao {
+        "producao"
+    } else {
+        "restrita"
+    }
+}
+
+fn so_alfanumericos(texto: &str) -> String {
+    texto.chars().filter(char::is_ascii_alphanumeric).collect()
+}
+
+/// ME/EPP sem o regime de apuracao: a Sefin rejeita toda nota (E0166).
+fn exigir_apuracao(op_simples: u8, regime_apuracao: u8) -> Result<(), ErroMotor> {
+    if op_simples == 3 && regime_apuracao == 0 {
+        return Err(falha(
+            "em Sua empresa, escolha como o Simples Nacional apura os tributos (pergunte ao contador)",
+        ));
+    }
+    Ok(())
+}
+
 fn escrever_atomico(destino: &Path, bytes: &[u8], o_que: &str) -> Result<(), ErroMotor> {
     rustnf_app::atomico::gravar(destino, bytes)
         .map_err(|_| falha(format!("nao foi possivel gravar {o_que}")))
@@ -960,6 +1138,10 @@ impl Motor {
             inscricao_municipal: c.emitente.inscricao_municipal.clone(),
             municipio: c.emitente.municipio.clone(),
             op_simples: if novo { 2 } else { c.emitente.op_simples },
+            regime_apuracao: c.emitente.regime_apuracao,
+            // CALADO-OK: ilegivel, a tela abre com os percentuais vazios para preencher; `falta_na_empresa` diz o motivo
+            tributos: self.tributos().unwrap_or_default(),
+            aliquota_iss: c.emitente.aliquota_iss.replace('.', ","),
             producao: Self::ambiente(&c) == 1,
             serie: serie_ou_padrao(&c.emitente.serie),
             proximo_numero: self
@@ -969,26 +1151,57 @@ impl Motor {
         })
     }
 
+    /// O que ainda falta em Sua empresa para emitir, em palavras; `None` = nada.
+    pub fn falta_na_empresa(&self) -> Result<Option<String>, ErroMotor> {
+        let e = self.config()?.emitente;
+        if e.cnpj.is_empty() && e.cpf.is_empty() {
+            return Ok(Some("preencha os dados da empresa".into()));
+        }
+        let falta = exigir_apuracao(e.op_simples, e.regime_apuracao)
+            .and_then(|()| self.tributos()?.total(e.op_simples).map(|_| ()));
+        Ok(falta.err().map(|f| f.to_string()))
+    }
+
+    /// O numero da proxima nota da `serie` no ambiente pedido, para a tela ao trocar o ambiente ou a serie: cada ambiente
+    /// tem a sua numeracao, e o numero do teste gravado na producao nao volta.
+    pub fn proximo_numero_em(&self, producao: bool, serie: String) -> Result<u64, ErroMotor> {
+        let mut c = self.config()?;
+        c.sefin.ambiente = nome_do_ambiente(producao).into();
+        self.notas(&c)?
+            .proximo_numero(&serie_ou_padrao(&serie))
+            .map_err(falha)
+    }
+
     /// Grava a empresa, conferindo os campos antes.
     pub fn salvar_empresa(&self, empresa: Empresa) -> Result<(), ErroMotor> {
         // a numeracao e o ambiente nao mudam no meio de um pedido a Receita (a nota no ar usa os de antes)
         let _vez = self.vez()?;
         let mut c = self.config()?;
+        // o regime de apuracao so' existe no ME/EPP (E0162), e o MEI nao informa a aliquota (E0600)
+        let regime_apuracao = if empresa.op_simples == 3 {
+            empresa.regime_apuracao
+        } else {
+            0
+        };
+        exigir_apuracao(empresa.op_simples, regime_apuracao)?;
+        empresa.tributos.total(empresa.op_simples)?;
+        let aliquota_iss = if empresa.op_simples == 2 {
+            String::new()
+        } else {
+            percentual(&empresa.aliquota_iss, "aliquota do ISS", 500)?.unwrap_or_default()
+        };
         c.emitente = Emitente {
             cnpj: empresa.cnpj.trim().to_uppercase(),
             nome: empresa.nome.trim().to_owned(),
             inscricao_municipal: empresa.inscricao_municipal.trim().to_owned(),
             municipio: empresa.municipio.trim().to_owned(),
             op_simples: empresa.op_simples,
+            regime_apuracao,
+            aliquota_iss,
             serie: serie_ou_padrao(&empresa.serie),
             ..c.emitente
         };
-        c.sefin.ambiente = if empresa.producao {
-            "producao"
-        } else {
-            "restrita"
-        }
-        .into();
+        c.sefin.ambiente = nome_do_ambiente(empresa.producao).into();
         c.sefin.pfx = self.caminho_pfx().to_string_lossy().into_owned();
         c.notas.pasta = self.pasta_notas(&c).to_string_lossy().into_owned();
         c.validar().map_err(falha)?;
@@ -1008,6 +1221,7 @@ impl Motor {
                 .definir_proximo(&serie, empresa.proximo_numero)
                 .map_err(falha)?;
         }
+        self.gravar_tributos(&empresa.tributos)?;
         c.salvar(&self.caminho_config()).map_err(falha)
     }
 
@@ -1237,6 +1451,7 @@ impl Motor {
             codigo_servico: n.ctribnac,
             descricao: n.descricao_servico,
             valor: n.valor_servico.trim().replace('.', ","),
+            iss_retido: xml.contains("<tpRetISSQN>2</tpRetISSQN>"),
         })
     }
 
@@ -1604,14 +1819,10 @@ fn montar_pedido(p: &PedidoServico) -> Value {
         },
         "valores": {
             "servico": p.valor.trim().replace(',', "."),
-            "municipal": { "tributacao": 1, "retencao": 1 },
+            "municipal": { "tributacao": 1, "retencao": if p.iss_retido { 2 } else { 1 } },
         },
     });
-    let documento: String = p
-        .tomador_documento
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
+    let documento = so_alfanumericos(&p.tomador_documento);
     if !documento.is_empty() {
         pedido["tomador"] = serde_json::json!({
             "documento": documento.to_uppercase(),
@@ -1855,6 +2066,9 @@ mod testes {
             inscricao_municipal: String::new(),
             municipio: "3550308".into(),
             op_simples: 2,
+            regime_apuracao: 0,
+            tributos: Tributos::default(),
+            aliquota_iss: String::new(),
             producao: false,
             serie: String::new(),
             proximo_numero: 1,
@@ -1930,6 +2144,7 @@ mod testes {
             codigo_servico: "140101".into(),
             descricao: "Revisao".into(),
             valor: "150,50".into(),
+            iss_retido: false,
         };
         let v = montar_pedido(&p);
         assert_eq!(v["tomador"]["documento"], "52998224725");
@@ -2210,6 +2425,9 @@ mod testes {
                 inscricao_municipal: String::new(),
                 municipio: "3550308".into(),
                 op_simples: 2,
+                regime_apuracao: 0,
+                tributos: Tributos::default(),
+                aliquota_iss: String::new(),
                 producao: false,
                 serie: String::new(),
                 proximo_numero: 1,
@@ -2226,7 +2444,188 @@ mod testes {
             codigo_servico: "140101".into(),
             descricao: "Revisao".into(),
             valor: "10,00".into(),
+            iss_retido: false,
         }
+    }
+
+    /// A DPS que o pedido vira, com as conferencias da biblioteca (as regras do Anexo I que nao dependem da Sefin).
+    fn dps_do(motor: &Motor, pedido: &PedidoServico) -> Result<String, String> {
+        let config = motor.config().unwrap();
+        let mut v = motor.montar(&config, pedido).map_err(|e| e.to_string())?;
+        v["serie"] = Value::from("1");
+        v["numero"] = Value::from(1);
+        v["emissao"] = Value::from(agora_com_folga(60));
+        rustnf_app::config::aplicar_emitente(&mut v, &config.emitente);
+        let dps = serde_json::from_value::<rustnf::nfse::Dps>(v).map_err(|e| e.to_string())?;
+        rustnf::nfse::montar(&dps).map_err(|e| e.to_string())
+    }
+
+    fn empresa_do_simples(motor: &Motor) -> Empresa {
+        Empresa {
+            op_simples: 3,
+            regime_apuracao: 1,
+            tributos: Tributos {
+                simples: "4,5".into(),
+                ..Tributos::default()
+            },
+            ..motor.empresa().unwrap()
+        }
+    }
+
+    #[test]
+    fn me_e_nao_optante_emitem_com_o_que_a_sefin_exige() {
+        let (_p, motor, _) = com_empresa("regimes");
+        // o MEI segue sem informar nada
+        assert_eq!(motor.falta_na_empresa().unwrap(), None);
+        let xml = dps_do(&motor, &servico()).unwrap();
+        assert!(xml.contains("<indTotTrib>0</indTotTrib>"), "{xml}");
+        assert!(!xml.contains("regApTribSN"), "{xml}");
+
+        // ME/EPP: sem o regime de apuracao ou o percentual nao grava; com eles, vao na nota
+        let me = empresa_do_simples(&motor);
+        for falta in [
+            Empresa {
+                regime_apuracao: 0,
+                ..me.clone()
+            },
+            Empresa {
+                tributos: Tributos::default(),
+                ..me.clone()
+            },
+            Empresa {
+                tributos: Tributos {
+                    simples: "100".into(),
+                    ..Tributos::default()
+                },
+                ..me.clone()
+            },
+        ] {
+            assert!(motor.salvar_empresa(falta).is_err());
+        }
+        assert_eq!(motor.empresa().unwrap().op_simples, 2);
+        motor.salvar_empresa(me.clone()).unwrap();
+        assert_eq!(motor.falta_na_empresa().unwrap(), None);
+        let lida = motor.empresa().unwrap();
+        assert_eq!((lida.regime_apuracao, lida.tributos), (1, me.tributos));
+        let xml = dps_do(&motor, &servico()).unwrap();
+        assert!(xml.contains("<regApTribSN>1</regApTribSN>"), "{xml}");
+        assert!(xml.contains("<pTotTribSN>4.50</pTotTribSN>"), "{xml}");
+
+        // nao optante: um percentual por esfera basta, e o regime de apuracao do ME/EPP sai (E0162)
+        let nao_optante = Empresa {
+            op_simples: 1,
+            ..motor.empresa().unwrap()
+        };
+        assert!(motor.salvar_empresa(nao_optante.clone()).is_err());
+        motor
+            .salvar_empresa(Empresa {
+                tributos: Tributos {
+                    federal: "13,45".into(),
+                    ..Tributos::default()
+                },
+                ..nao_optante
+            })
+            .unwrap();
+        assert_eq!(motor.empresa().unwrap().regime_apuracao, 0);
+        let xml = dps_do(&motor, &servico()).unwrap();
+        assert!(xml.contains("<pTotTribFed>13.45</pTotTribFed>"), "{xml}");
+        assert!(!xml.contains("regApTribSN"), "{xml}");
+    }
+
+    #[test]
+    fn me_configurado_antes_destes_campos_sabe_o_que_falta() {
+        let (_p, motor, mut config) = com_empresa("me-antigo");
+        config.emitente.op_simples = 3;
+        config.salvar(&motor.caminho_config()).unwrap();
+        let falta = motor.falta_na_empresa().unwrap().unwrap();
+        assert!(falta.contains("Simples Nacional apura"), "{falta}");
+        // a emissao para antes da Sefin (a fila do emissor esta vazia) e nao congela nada
+        let e = motor
+            .emitir_com(&Falso::novo(&[]), &config, &servico())
+            .unwrap_err();
+        assert!(e.to_string().contains("Sua empresa"), "{e}");
+        assert!(motor.pendente().unwrap().is_none());
+        // percentuais ilegiveis: a tela abre vazia para preencher, e a falta aparece
+        std::fs::write(motor.pasta.join(ARQUIVO_TRIBUTOS), "{").unwrap();
+        config.emitente.regime_apuracao = 1;
+        config.salvar(&motor.caminho_config()).unwrap();
+        assert_eq!(motor.empresa().unwrap().tributos, Tributos::default());
+        let falta = motor.falta_na_empresa().unwrap().unwrap();
+        assert!(falta.contains("ilegiveis"), "{falta}");
+    }
+
+    #[test]
+    fn iss_retido_vai_na_nota_e_exige_o_que_a_sefin_exige() {
+        let (_p, motor, _) = com_empresa("retido");
+        let retido = PedidoServico {
+            tomador_documento: "529.982.247-25".into(),
+            tomador_nome: "CLIENTE".into(),
+            iss_retido: true,
+            ..servico()
+        };
+        // MEI nao tem retencao (E0583)
+        assert!(dps_do(&motor, &retido).unwrap_err().contains("E0583"));
+        motor.salvar_empresa(empresa_do_simples(&motor)).unwrap();
+        // ME/EPP pelo Simples: a aliquota e' obrigatoria com retencao (E0621)
+        assert!(dps_do(&motor, &retido).unwrap_err().contains("aliquota"));
+        assert!(motor
+            .salvar_empresa(Empresa {
+                aliquota_iss: "5,01".into(),
+                ..motor.empresa().unwrap()
+            })
+            .is_err());
+        motor
+            .salvar_empresa(Empresa {
+                aliquota_iss: "2,5".into(),
+                ..motor.empresa().unwrap()
+            })
+            .unwrap();
+        let xml = dps_do(&motor, &retido).unwrap();
+        assert!(xml.contains("<tpRetISSQN>2</tpRetISSQN>"), "{xml}");
+        assert!(xml.contains("<pAliq>2.50</pAliq>"), "{xml}");
+        // sem documento do cliente ninguem retem
+        let sem_cliente = PedidoServico {
+            tomador_documento: String::new(),
+            ..retido.clone()
+        };
+        assert!(dps_do(&motor, &sem_cliente).unwrap_err().contains("CNPJ"));
+        // sem retencao a aliquota do ME/EPP nao vai (E0625)
+        let xml = dps_do(&motor, &servico()).unwrap();
+        assert!(xml.contains("<tpRetISSQN>1</tpRetISSQN>"), "{xml}");
+        assert!(!xml.contains("pAliq"), "{xml}");
+
+        // sem resposta, a retencao fica no formulario congelado; o arquivo de antes do campo le' como sem retencao
+        let config = motor.config().unwrap();
+        let falso = Falso::novo(&[(Status::Pendente, 0, "x")]);
+        motor.emitir_com(&falso, &config, &retido).unwrap_err();
+        assert!(motor.pendente().unwrap().unwrap().pedido.iss_retido);
+        let caminho = motor.caminho_pendente(&config);
+        let mut v: Value =
+            serde_json::from_str(&std::fs::read_to_string(&caminho).unwrap()).unwrap();
+        v["formulario"]
+            .as_object_mut()
+            .unwrap()
+            .remove("iss_retido");
+        std::fs::write(&caminho, v.to_string()).unwrap();
+        assert!(!motor.pendente().unwrap().unwrap().pedido.iss_retido);
+    }
+
+    #[test]
+    fn a_tela_le_o_proximo_numero_de_cada_ambiente_e_serie() {
+        let (_p, motor, _) = com_empresa("numero-por-ambiente");
+        motor
+            .salvar_empresa(Empresa {
+                proximo_numero: 30,
+                ..motor.empresa().unwrap()
+            })
+            .unwrap();
+        assert_eq!(motor.proximo_numero_em(false, "1".into()).unwrap(), 30);
+        assert_eq!(motor.proximo_numero_em(true, "1".into()).unwrap(), 1);
+        assert_eq!(motor.proximo_numero_em(false, "2".into()).unwrap(), 1);
+        // serie vazia e' a 1, como na gravacao
+        assert_eq!(motor.proximo_numero_em(false, String::new()).unwrap(), 30);
+        // ler nao troca o ambiente configurado
+        assert!(!motor.empresa().unwrap().producao);
     }
 
     fn situacao(motor: &Motor, chave: &str) -> String {

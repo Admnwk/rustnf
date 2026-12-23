@@ -108,6 +108,7 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
     assert!(
         f(&pendente(true, Prazo::Folga(60), "cStat 778: NCM")).contains("recusou a transmissão")
     );
+    assert!(f(&pendente(true, Prazo::Folga(60), "x")).contains("Corrigir esta venda"));
     assert_eq!(
         rotulo_do_pendente(&pendente(true, Prazo::Sem, "")),
         "Sem internet (off-line)"
@@ -125,6 +126,7 @@ fn a_recusa_e_a_denegacao_levam_a_orientacao_e_so_prometem_numero_livre_quando_e
         motivo: motivo.into(),
         numero: "41".into(),
         guia: super::GuiaSefaz::de(cstat, motivo),
+        corrigida: false,
     };
     let d = rejeitada("778", "Rejeicao: Informado NCM inexistente [nItem:1]");
     assert_eq!(
@@ -141,8 +143,21 @@ fn a_recusa_e_a_denegacao_levam_a_orientacao_e_so_prometem_numero_livre_quando_e
         motivo: "CNPJ do destinatario invalido".into(),
         numero: "41".into(),
         guia: None,
+        corrigida: false,
     };
     assert!(sem_guia.texto().contains("Corrija o que a SEFAZ apontou"));
+
+    // a correcao de uma nota recusada nao solta o numero, com ou sem orientacao
+    for d in [
+        rejeitada("778", "Rejeicao: Informado NCM inexistente [nItem:1]").da_correcao(),
+        sem_guia.da_correcao(),
+    ] {
+        let t = d.texto();
+        assert!(
+            !t.contains("livre") && t.contains("nº 41 segue recusada"),
+            "{t}"
+        );
+    }
 
     let d = rejeitada("656", "Rejeicao: Consumo Indevido");
     assert!(d.guia().is_some());

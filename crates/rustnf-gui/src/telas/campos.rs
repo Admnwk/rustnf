@@ -84,8 +84,8 @@ impl Raiz {
             .child(
                 campo(
                     "Inscrição municipal",
-                    true,
-                    None,
+                    false,
+                    Some("Só se a prefeitura a registrou no cadastro nacional da NFS-e. A nota voltou com o erro E0116? Informe. Com o E0120? Deixe em branco.".into()),
                     e(Campo::InscricaoMunicipal),
                     Input::new(&self.entradas.inscricao).id("inscricao"),
                 )

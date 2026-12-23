@@ -146,6 +146,11 @@ impl TelaCaixa {
     /// e a rejeitada deixam o cupom como estava para a correcao.
     fn terminou(&mut self, d: DesfechoCaixa, window: &mut Window, cx: &mut Context<Self>) {
         self.fase = Fase::Vendendo;
+        let d = if self.cupom.corrige.is_some() {
+            d.da_correcao()
+        } else {
+            d
+        };
         let feita =
             d.tem_cupom() || d.deixa_pendente() || matches!(d, DesfechoCaixa::Denegada { .. });
         if feita {

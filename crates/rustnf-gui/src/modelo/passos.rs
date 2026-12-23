@@ -89,7 +89,6 @@ pub fn passo_completo(config: &Config, passo: Passo) -> bool {
         Passo::Emitente => {
             (!e.cnpj.is_empty() || !e.cpf.is_empty())
                 && !e.nome.trim().is_empty()
-                && !e.inscricao_municipal.trim().is_empty()
                 && !e.municipio.is_empty()
                 && (e.op_simples != 3 || e.regime_apuracao != 0)
         }
@@ -172,6 +171,10 @@ mod testes {
         c.sefin.pfx = "a.pfx".into();
         c.notas.pasta.clear();
         assert_eq!(pendentes(&c), vec![Passo::Notas]);
+        // a inscricao municipal nao segura o passo: e' opcional na DPS
+        let mut c = completa();
+        c.emitente.inscricao_municipal.clear();
+        assert!(configuracao_completa(&c));
         // CPF vale no lugar do CNPJ
         let mut c = completa();
         c.emitente.cnpj.clear();

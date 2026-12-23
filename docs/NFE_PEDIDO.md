@@ -53,6 +53,9 @@ A montagem NAO envia a nota a SEFAZ.
 * **Contingencia off-line (`tp_emis` 9).** `tp_emis` 9, `dh_cont` e `x_just` (15 a 256 caracteres) no pedido; `idDest` 1,
   `finNFe` 1, `indFinal` 1 e `indPres` 1 (o MOC, Anexo IV, item 4, e as regras acima). O prazo para transmitir e' o fim
   do primeiro dia util depois da emissao: `rustnf::nfe::montagem::prazo_de_transmissao`. A nota segue com a MESMA chave.
+  **Recusada pela SEFAZ na transmissao**, ela se corrige com o mesmo pedido, corrigido, mais o `numero` e a `serie` dela, e
+  sem `emissao`: a camada de aplicacao poe o codigo, a data e a contingencia da nota guardada e confere que o valor e o
+  consumidor sao os mesmos (Ajuste SINIEF 19/16, clausula 11, par. 1, III).
 * **QR Code e CSC.** O `infNFeSupl` (`qrCode` e `urlChave`) nao e' campo do pedido: entra na assinatura
   (`montagem::assinar` e `assinar_com`), que le o QR Code da nota montada. Sem CSC o QR Code e' o da versao 3 (NT
   2025.001: no off-line leva a assinatura RSA SHA-1 dos parametros, feita com o certificado A1 da nota). A versao 2

@@ -568,6 +568,8 @@ impl TelaCaixa {
         let aviso = aviso_do_fechamento(&self.pendentes);
         let mut lista = v_flex().id("caixa-pendentes").gap_0();
         for (i, p) in self.pendentes.iter().enumerate() {
+            let recusada = (p.registro.offline && !p.registro.recusa.is_empty())
+                .then(|| p.registro.chave.clone());
             lista = lista.child(
                 h_flex()
                     .id(SharedString::from(format!("caixa-pendente-{i}")))
@@ -588,7 +590,19 @@ impl TelaCaixa {
                             .flex_1()
                             .min_w_0()
                             .gap_1()
-                            .child(div().text_sm().child(frase_do_pendente(p))),
+                            .child(div().text_sm().child(frase_do_pendente(p)))
+                            .children(recusada.map(|chave| {
+                                h_flex().child(
+                                    Button::new(SharedString::from(format!("caixa-corrigir-{i}")))
+                                        .label("Corrigir esta venda")
+                                        .icon(IconName::FileText)
+                                        .outline()
+                                        .small()
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.corrigir_a_recusada(chave.clone(), window, cx);
+                                        })),
+                                )
+                            })),
                     )
                     .child(selo_de(
                         rotulo_do_pendente(p),
@@ -687,11 +701,31 @@ impl TelaCaixa {
         let cupom = self.bloco_do_cupom(cx);
         let pagamento = self.painel_do_pagamento(cx);
         let erro = self.erro.clone();
+        let corrige = self.cupom.corrige.as_ref().map(|c| c.aviso());
         let esquerda = v_flex()
             .gap_3()
             .flex_1()
             .min_w_0()
             .children(aviso)
+            .children(corrige.map(|t| {
+                v_flex()
+                    .id("caixa-corrigindo")
+                    .gap_2()
+                    .child(faixa(Gravidade::Aviso, t, cx))
+                    .child(
+                        h_flex().child(
+                            Button::new("caixa-desistir-da-correcao")
+                                .label("Deixar a correção para depois")
+                                .icon(IconName::ChevronLeft)
+                                .outline()
+                                .small()
+                                .disabled(!self.vendendo())
+                                .on_click(
+                                    cx.listener(|this, _, window, cx| this.limpar(window, cx)),
+                                ),
+                        ),
+                    )
+            }))
             .children(csc.map(|t| {
                 v_flex()
                     .id("caixa-csc")

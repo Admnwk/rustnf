@@ -13,10 +13,12 @@
     <string name="passo1_titulo">Sua empresa</string>
     <string name="passo1_pronto">%1$s · CNPJ %2$s</string>
     <string name="passo1_falta">Informe CNPJ, nome e município</string>
+    <string name="passo1_incompleta">Falta completar: %1$s</string>
     <string name="passo2_titulo">Certificado digital</string>
     <string name="passo2_sem_certificado">Importe o certificado A1 (.pfx)</string>
-    <string name="passo2_sem_senha">Certificado importado; falta guardar a senha</string>
+    <string name="passo2_sem_senha">Certificado importado; a senha será pedida na hora de emitir</string>
     <string name="passo2_pronto">Certificado pronto</string>
+    <string name="passo2_conferindo">Conferindo o certificado…</string>
     <string name="passo3_titulo">Emitir nota</string>
     <string name="passo3_pronto">Preencha o serviço e emita</string>
     <string name="passo3_falta">Conclua os passos 1 e 2 primeiro</string>
@@ -47,11 +49,24 @@
     <string name="municipio_busca_dica">Digite o nome da cidade (ex.: uberaba mg)</string>
     <string name="municipio_linha_codigo">Código IBGE %1$s</string>
     <string name="inscricao_municipal">Inscrição municipal</string>
-    <string name="inscricao_municipal_ajuda">Deixe em branco se não tiver</string>
+    <string name="inscricao_municipal_ajuda">Só se a prefeitura a registrou no cadastro nacional da NFS-e. A nota voltou com o erro E0116? Informe. Com o E0120? Deixe em branco.</string>
     <string name="regime">Regime</string>
     <string name="regime_mei">MEI</string>
     <string name="regime_simples">Simples Nacional (ME/EPP)</string>
     <string name="regime_nao_optante">Não optante do Simples</string>
+    <string name="apuracao">Como o Simples apura os tributos (pergunte ao contador)</string>
+    <string name="apuracao_1">Federais e ISS pelo Simples (o mais comum)</string>
+    <string name="apuracao_2">Federais pelo Simples, ISS por fora</string>
+    <string name="apuracao_3">Federais e ISS por fora do Simples</string>
+    <string name="tributos">Tributos aproximados que saem na nota</string>
+    <string name="tributos_explica">Percentual sobre o valor do serviço. Pergunte ao contador e atualize quando ele avisar.</string>
+    <string name="tributos_simples">Simples Nacional (%)</string>
+    <string name="tributos_federal">Federais (%)</string>
+    <string name="tributos_estadual">Estaduais (%)</string>
+    <string name="tributos_municipal">Municipais (%)</string>
+    <string name="aliquota_iss">Alíquota do ISS (%)</string>
+    <string name="aliquota_iss_ajuda">Só se o seu município não for conveniado ao sistema nacional. No conveniado, deixe em branco: a Receita usa a do município.</string>
+    <string name="aliquota_iss_ajuda_simples">Usada só na nota com ISS retido pelo cliente. Se nenhum cliente retém, deixe em branco.</string>
     <string name="ambiente">Ambiente</string>
     <string name="ambiente_opcao_teste">Teste (produção restrita): a nota não vale</string>
     <string name="ambiente_opcao_producao">Produção: a nota vale e vai para o seu cliente</string>
@@ -76,7 +91,8 @@
     <string name="certificado_importar">Importar certificado</string>
     <string name="certificado_senha_nao_guardada">O certificado está pronto, mas a senha não pôde ser guardada neste aparelho: digite-a quando for emitir.</string>
     <string name="certificado_conferir">Conferir a senha</string>
-    <string name="certificado_guarde_antes">Guarde a senha primeiro (campo acima).</string>
+    <string name="senha_na_hora">A senha não está guardada neste aparelho. Ela é usada só agora e não fica salva.</string>
+    <string name="continuar">Continuar</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>
 
     <!-- emitir -->
@@ -101,7 +117,11 @@
     <string name="emitir_confirmar_texto">Serviço de R$ %1$s para %2$s.</string>
     <string name="cliente_nao_identificado">cliente não identificado</string>
     <string name="revisar">Revisar</string>
-    <string name="emitir_sem_senha">A senha do certificado não está guardada: volte ao passo 2.</string>
+    <string name="iss_retido">O cliente retém o ISS</string>
+    <string name="iss_retido_ajuda">Marque quando o cliente desconta o ISS do pagamento e o recolhe.</string>
+    <string name="iss_retido_sem_cliente">Para o cliente reter o ISS, informe o CPF ou o CNPJ dele.</string>
+    <string name="confirmar_iss_retido">ISS RETIDO: o cliente desconta o ISS do pagamento e o recolhe.</string>
+    <string name="confirmar_iss_nao_retido">ISS não retido: quem recolhe é a sua empresa.</string>
     <string name="emitir_enviando">Enviando para a Receita…</string>
     <string name="emitir_interrompido">O app foi fechado durante o envio e não viu a resposta da Receita. Veja em Notas emitidas se a nota já saiu. Se ela não estiver lá, emita de novo com os mesmos dados.</string>
     <string name="nota_autorizada">Nota autorizada.</string>
