@@ -348,10 +348,7 @@ pub(super) fn aplicar_resultado(
             return Ok(None);
         }
         // so' consta o EPEC (124): falta transmitir a NF-e, e ela nao se substitui por outro EPEC
-        // (a que ja foi trocada por outro EPEC, por uma versao anterior, nao: transmitida, seria a segunda nota da venda)
-        Desfecho::SoEpec { .. }
-            if atual.situacao == Situacao::Pendente && atual.substituida_por.is_empty() =>
-        {
+        Desfecho::SoEpec { .. } if atual.situacao == Situacao::Pendente => {
             return Ok(Some(notas.marcar_epec(&nota.chave)?.situacao));
         }
         _ => return Ok(Some(atual.situacao)),

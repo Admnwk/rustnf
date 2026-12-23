@@ -213,9 +213,12 @@ impl ResumoDaRetomada {
             };
         }
         let linhas: Vec<LinhaDaRetomada> = feitos.iter().map(linha).collect();
-        let sem = linhas
+        // a trocada por um EPEC pede uma providencia (o aviso diz qual), nao outra tentativa
+        let pedem = feitos.iter().filter(|f| providencia(f).is_some()).count();
+        let sem = feitos
             .iter()
-            .filter(|l| matches!(l.situacao, Some(Situacao::Pendente | Situacao::Epec)))
+            .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
+            .filter(|f| providencia(f).is_none())
             .count();
         let recusadas = linhas
             .iter()
@@ -241,6 +244,14 @@ impl ResumoDaRetomada {
                     )
                 ),
             )
+        } else if pedem > 0 {
+            (
+                Gravidade::Aviso,
+                format!(
+                    "{} uma providência sua: veja abaixo.",
+                    contagem(pedem, "nota pede", "notas pedem")
+                ),
+            )
         } else {
             (
                 Gravidade::Ok,
@@ -255,7 +266,23 @@ impl ResumoDaRetomada {
     }
 }
 
+/// O que a pessoa tem de fazer com a nota que um EPEC substituiu: cancelar, inutilizar ou falar com o contador.
+fn providencia(f: &Retomada) -> Option<&str> {
+    let resolve = !f.a_fazer().is_empty() || f.status == "so_epec";
+    f.aviso
+        .as_deref()
+        .filter(|_| resolve && !f.substituida_por().is_empty())
+}
+
 fn linha(f: &Retomada) -> LinhaDaRetomada {
+    if let Some(aviso) = providencia(f) {
+        return LinhaDaRetomada {
+            numero: f.numero.clone(),
+            texto: aviso.to_string(),
+            gravidade: Gravidade::Aviso,
+            situacao: f.situacao,
+        };
+    }
     let (gravidade, texto) = match (f.status, f.situacao) {
         ("autorizada", _) => (
             Gravidade::Ok,
@@ -367,6 +394,23 @@ mod testes {
         assert!(r.texto.contains("Não há nota"));
         let r = ResumoDaRetomada::do_resultado(Err(Erro::Uso("sem pasta".into())));
         assert_eq!(r.gravidade, Gravidade::Erro);
+    }
+
+    #[test]
+    fn a_nota_trocada_por_um_epec_diz_a_providencia_e_nao_manda_tentar_de_novo() {
+        for (status, a_fazer, situacao) in [
+            ("so_epec", "", Situacao::Pendente),
+            ("nao_recebida", "inutilizar", Situacao::Pendente),
+            ("autorizada", "cancelar", Situacao::Autorizada),
+        ] {
+            let mut f = feita(status, "consultou", Some(situacao));
+            f.resultado = serde_json::json!({"substituida_por": "k2", "a_fazer": a_fazer});
+            f.aviso = Some("fale com o contador".into());
+            let r = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+            assert_eq!(r.gravidade, Gravidade::Aviso);
+            assert!(r.texto.contains("providência sua"), "{status}: {}", r.texto);
+            assert_eq!(r.linhas[0].texto, "fale com o contador");
+        }
     }
 
     #[test]

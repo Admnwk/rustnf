@@ -595,9 +595,7 @@ async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
         assert_eq!(dela.para_json()["substituida_por"], epec.as_str());
         assert!(erro_da_retomada(&feitos).is_none(), "repetir nao resolve");
     }
-    // e a que ja estava marcada como EPEC
-    c.notas.marcar_epec(&pendente).unwrap();
-    // segue o mesmo caminho: so' se consulta, e a que a SEFAZ autorizou se cancela
+    // autorizada mais tarde, se cancela
     c.roteiro(vec![(
         CON,
         consulta("100", "Autorizado o uso da NF-e", NPROT),

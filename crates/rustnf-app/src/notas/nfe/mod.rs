@@ -568,26 +568,16 @@ impl NotasNfe {
     }
 
     /// A SEFAZ diz que da nota pendente so' consta o EPEC (`cStat` 124): a resposta do registro se perdeu, mas ele existe, e o
-    /// que falta e' transmitir a NF-e. Devolve a linha como ficou.
+    /// que falta e' transmitir a NF-e. A que ja foi trocada por outro EPEC (a venda saiu nele) segue pendente: so' se consulta, porque
+    /// transmitida seria a segunda nota da venda. Devolve a linha como ficou.
     ///
     /// # Errors
     ///
     /// [`ErroNotas::NaoEncontrada`] e os de gravacao.
     pub fn marcar_epec(&self, chave: &str) -> Result<Registro, ErroNotas> {
         self.alterar(chave, |r| {
-            if r.situacao == Situacao::Pendente {
+            if r.situacao == Situacao::Pendente && r.substituida_por.is_empty() {
                 r.situacao = Situacao::Epec;
-            }
-            Ok(())
-        })?;
-        self.registro(chave)
-    }
-
-    /// A nota em EPEC que ja foi trocada por outro EPEC volta a pendente: a retomada so' a consulta. Devolve a linha.
-    pub(crate) fn voltar_a_pendente(&self, chave: &str) -> Result<Registro, ErroNotas> {
-        self.alterar(chave, |r| {
-            if r.situacao == Situacao::Epec && !r.substituida_por.is_empty() {
-                r.situacao = Situacao::Pendente;
             }
             Ok(())
         })?;

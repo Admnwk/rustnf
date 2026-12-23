@@ -128,13 +128,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let _vez = (notas.modelo() == "65")
         .then(|| notas.vez_da_offline())
         .transpose()?;
-    let mut todas = notas.a_resolver()?;
-    // a que ja foi trocada por outro EPEC so' se consulta: transmitida, seria a segunda nota da venda
-    for r in &mut todas {
-        if r.situacao == Situacao::Epec && !r.substituida_por.is_empty() {
-            *r = notas.voltar_a_pendente(&r.chave)?;
-        }
-    }
+    let todas = notas.a_resolver()?;
     let agora = ctx.segundos();
     // a substituida so' e' consultada (abaixo): fora desta lista a biblioteca nunca a recebe, e so' ela reenvia
     let (substituidas, comuns): (Vec<&Registro>, Vec<&Registro>) = todas
@@ -175,7 +169,9 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         };
         if let Some(Desfecho::SoEpec { .. }) = passo.resultado.as_ref().map(|x| &x.desfecho) {
             match notas.marcar_epec(&r.chave) {
-                Ok(r) => a_transmitir.push(r),
+                Ok(r) if r.situacao == Situacao::Epec => a_transmitir.push(r),
+                // trocada por outro EPEC enquanto a SEFAZ respondia
+                Ok(r) => saida.push(Retomada::so_aviso(&r, "consultou", dois_epec(notas, &r))),
                 Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
             }
             continue;
