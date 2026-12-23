@@ -128,7 +128,11 @@ fn mesma(antes: &Recusa, depois: &Recusa, dia: NaiveDate) -> bool {
     let sem = |texto: &str, d: Option<NaiveDate>| {
         d.map_or_else(
             || texto.to_string(),
-            |d| texto.replace(&d.to_string(), "o dia"),
+            |d| {
+                texto
+                    .replace(&d.to_string(), "o dia")
+                    .replace(&d.format("%d/%m/%Y").to_string(), "o dia")
+            },
         )
     };
     antes == depois

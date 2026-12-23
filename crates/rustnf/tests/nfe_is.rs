@@ -267,6 +267,15 @@ fn a_previsao_acompanha_o_grupo() {
         .find(|m| m.dia.to_string() == "2029-01-01")
         .unwrap();
     assert!(!seguinte.afeta(), "{seguinte:?}");
+    // o mesmo com o dia em dd/mm/aaaa (506: a saida antes da emissao)
+    let mut antes = n.clone();
+    antes.saida = Some(antes.emissao - chrono::Duration::days(1));
+    let texto = "Data de Saida menor que a Data de Emissao";
+    assert!(conferir(&antes).iter().any(|r| r.contains(texto)));
+    for m in previsao(&antes, antes.emissao.date_naive(), 90) {
+        let mut mudou = m.novas.iter().chain(&m.resolvidas);
+        assert!(!mudou.any(|r| r.texto.contains(texto)), "{m:?}");
+    }
     let hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 20).unwrap();
     let ms = previsao_do_pedido(&e, hoje, 20).unwrap();
     let no_dia = ms
