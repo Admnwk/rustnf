@@ -229,6 +229,8 @@ pub async fn cancelar<T: Transporte>(
         .cancelar(ctx.certificado, &chave, &nprot, justificativa)
         .await?;
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
+    // o indice que nao se lia antes do envio e se le agora: a guarda acabou de achar a nota nele
+    let na_pasta = na_pasta.or_else(|| local(ctx, &chave));
     let duas_notas = (ctx.notas.zip(na_pasta.as_ref()))
         .filter(|_| guardado)
         .and_then(|(n, r)| DuasNotas::depois_do_evento(n, r, Situacao::Cancelada));
