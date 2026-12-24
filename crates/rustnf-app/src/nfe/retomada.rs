@@ -124,6 +124,13 @@ fn local(r: &Registro, nfe_assinada: String) -> NotaLocal {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// O que outra janela faz entre a leitura da lista e a marca da tentativa.
+    pub(super) static ANTES_DA_MARCA: std::cell::RefCell<Option<Box<dyn FnOnce()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// Retoma TODAS as notas pendentes e em EPEC da pasta, uma a uma: a pendente e' consultada (e reenviada, se a SEFAZ diz que
 /// nao a recebeu; a emitida em EPEC tem o EPEC registrado de novo); a em EPEC e' transmitida, e tambem a pendente de que a
 /// SEFAZ so' tem o EPEC (124). A nota do outro ambiente so' volta com o aviso. A pessoa pede a retomada, entao a espera entre
@@ -151,7 +158,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let (comuns, em_epec): (Vec<&Registro>, Vec<&Registro>) = demais
         .into_iter()
         .partition(|r| r.situacao == Situacao::Pendente);
-    let pendentes: Vec<NotaLocal> = comuns
+    let mut pendentes: Vec<NotaLocal> = comuns
         .iter()
         .map(|r| {
             local(
@@ -174,14 +181,33 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     };
     let mut saida = Vec::new();
     // antes da rede: a emissao que ainda espera a resposta em outra janela ve que a nota ja tem quem cuide dela
+    #[cfg(test)]
+    ANTES_DA_MARCA.with(|f| {
+        if let Some(mexe) = f.borrow_mut().take() {
+            mexe();
+        }
+    });
     let vao: Vec<String> = limbo::devidas(&pendentes, agora, &politica)
         .iter()
         .map(|n| n.chave.clone())
         .collect();
-    // a pasta que nao grava nao impede a consulta: o aviso vai com o que a SEFAZ responder
+    // a pasta que nao grava nao impede a consulta (o aviso vai com o que a SEFAZ responder), mas sem a marca nada se reenvia:
+    // a nota que outra janela tirou da pasta sairia na SEFAZ sem estar aqui, com o numero livre
     let mut sem_gravar: Vec<(&str, String)> = Vec::new();
     for r in comuns.iter().filter(|r| vao.contains(&r.chave)) {
         if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
+            if e == ErroNotas::NaoEncontrada {
+                pendentes.retain(|n| n.chave != r.chave);
+                let aviso = format!("Nota {}: outra janela a tirou da pasta", r.chave);
+                saida.push(Retomada {
+                    situacao: None,
+                    ..Retomada::so_aviso(r, "nada", aviso)
+                });
+                continue;
+            }
+            for n in pendentes.iter_mut().filter(|n| n.chave == r.chave) {
+                n.nfe_assinada.clear();
+            }
             sem_gravar.push((&r.chave, nao_gravou(&r.chave, &e)));
         }
     }
@@ -638,7 +664,7 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .iter()
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
-        .filter(|f| f.status != "outro_ambiente")
+        .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
         .count();
     if sem > 0 {
         return Some(Erro::Rede(format!(

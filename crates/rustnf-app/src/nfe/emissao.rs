@@ -293,7 +293,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     if recusada && situacao.is_some() && !registro.offline {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
-        resultado.frase = EM_OUTRA_JANELA.into();
+        resultado.frase = em_outra_janela(situacao);
     }
     Ok(Emitida {
         chave: registro.chave,
@@ -306,10 +306,18 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     })
 }
 
-/// A frase da nota recusada enquanto outra janela a retoma: vale o que a outra mandou.
-pub(super) const EM_OUTRA_JANELA: &str =
-    "Esta nota ja esta sendo retomada em outra janela: retome os pendentes para saber o \
-     resultado, e nao emita outra no lugar.";
+/// A frase da nota recusada enquanto outra janela a retoma: vale o que a outra fez dela.
+pub(super) fn em_outra_janela(situacao: Option<Situacao>) -> String {
+    match situacao {
+        Some(s @ (Situacao::Autorizada | Situacao::Denegada | Situacao::Cancelada)) => format!(
+            "Outra janela ja resolveu esta nota, e ela esta {}: veja-a na lista, e nao emita outra no lugar.",
+            s.texto()
+        ),
+        _ => "Esta nota ja esta sendo retomada em outra janela: retome os pendentes para saber o resultado, e nao emita \
+              outra no lugar."
+            .into(),
+    }
+}
 
 /// Grava na pasta o que o resultado da SEFAZ diz da nota e devolve a situacao dela depois: `None` quando a nota foi
 /// rejeitada e saiu da pasta.

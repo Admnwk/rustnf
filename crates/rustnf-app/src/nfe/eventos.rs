@@ -16,7 +16,7 @@ use rustnf::nfe::sefaz::{
 use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
-use super::emissao::{preparar_e_gravar, EM_OUTRA_JANELA};
+use super::emissao::{em_outra_janela, preparar_e_gravar};
 use super::pedido::avisos_json;
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
@@ -352,15 +352,16 @@ pub async fn epec_substituindo<T: Transporte>(
             gastar_o_numero(notas, &registro)?;
         }
         let saiu = notas.descartar_se_ninguem_retomou(&registro.chave)?;
+        let situacao = local(ctx, &registro.chave).map(|n| n.situacao);
         let mut r = r;
         if !saiu {
             // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
             r.desfecho = DesfechoEvento::SemResposta;
-            r.frase = EM_OUTRA_JANELA.into();
+            r.frase = em_outra_janela(situacao);
         }
         return Ok(EpecRegistrado {
             registrado: Registrado {
-                situacao: local(ctx, &registro.chave).map(|n| n.situacao),
+                situacao,
                 chave: registro.chave,
                 resultado: r,
                 guardado: false,

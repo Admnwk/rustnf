@@ -599,7 +599,10 @@ async fn epec_que_a_sefaz_nao_tem_se_registra_de_novo_antes_de_transmitir() {
             (feitos[0].acao, feitos[0].status, feitos[0].situacao),
             ("registrou", "rejeitada", Some(Situacao::Pendente))
         );
-        assert!(erro_da_retomada(&feitos).is_some());
+        assert!(matches!(
+            erro_da_retomada(&feitos),
+            Some(crate::erro::Erro::Recusa { .. })
+        ));
         assert_eq!(c.notas.ler_assinada(&chave).unwrap().unwrap(), assinada);
     }
 
@@ -868,6 +871,28 @@ async fn a_retomada_anota_a_tentativa_antes_da_rede() {
     )]);
     retomar(&depois(&c, 5)).await.unwrap();
     assert_eq!(c.notas.registro(&chave).unwrap().tentativas, 1);
+}
+
+/// Entre a leitura da lista e a marca, a emissao em outra janela recebeu a recusa e tirou a nota da pasta: ela nao se reenvia.
+#[tokio::test]
+async fn a_nota_que_saiu_da_pasta_no_meio_nao_se_reenvia() {
+    let c = Cenario::novo("nfe-saiu-no-meio", vec![(AUT, tempo()), (CON, tempo())]);
+    let primeira = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    let (raiz, envios) = (c.pasta.caminho().join("notas"), envios_da(&c, &primeira));
+    // a leitura da assinada e' o ultimo passo antes da marca: a pasta muda ali
+    super::retomada::ANTES_DA_MARCA.with(|f| {
+        *f.borrow_mut() = Some(Box::new({
+            let chave = primeira.clone();
+            move || {
+                let notas = NotasNfe::abrir(&raiz).unwrap();
+                notas.descartar_pendente(&chave).unwrap();
+            }
+        }));
+    });
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!((feitos.len(), feitos[0].situacao), (1, None));
+    assert_eq!(envios_da(&c, &primeira), envios);
+    assert_eq!(c.falso.restantes(), 0);
 }
 
 /// O EPEC registrado de novo que a pasta nao guarda: a autorizacao que vem em seguida nao esconde o aviso.

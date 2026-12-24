@@ -678,6 +678,7 @@ mod testes {
                 xml_retorno: String::new(),
                 proc_evento: None,
                 recuperado: false,
+                ja_registrado: false,
                 frase: "frase".into(),
                 detalhe: String::new(),
             },
