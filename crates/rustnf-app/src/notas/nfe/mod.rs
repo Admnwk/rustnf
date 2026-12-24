@@ -459,7 +459,7 @@ impl NotasNfe {
         let gravado = self.gravar_indice(indice);
         if gravado.is_err() && nova {
             // o indice que nao gravou nao sabe da nota, e ela nao vai a rede: refeito dos arquivos, ele a traria como
-            // pendente
+            // pendente. O arquivo que nem se apaga so' volta assim se o indice se perder depois
             // CALADO-OK: a pessoa ja' recebe o erro do indice, e nada foi enviado
             let _ = std::fs::remove_file(&caminho);
         }
@@ -472,6 +472,15 @@ impl NotasNfe {
         chave: &str,
         f: impl FnOnce(&mut Registro) -> Result<(), ErroNotas>,
     ) -> Result<(), ErroNotas> {
+        self.alterar_e_ler(chave, f).map(|_| ())
+    }
+
+    /// O [`NotasNfe::alterar`] que devolve a linha como ficou gravada, sem ler a pasta de novo.
+    fn alterar_e_ler(
+        &self,
+        chave: &str,
+        f: impl FnOnce(&mut Registro) -> Result<(), ErroNotas>,
+    ) -> Result<Registro, ErroNotas> {
         let chave = self.chave(chave)?;
         let _trava = self.travar()?;
         let mut indice = self.indice()?;
@@ -482,6 +491,7 @@ impl NotasNfe {
             .find(|r| r.chave == chave)
             .ok_or(ErroNotas::NaoEncontrada)?;
         f(r)?;
+        let ficou = r.clone();
         // a pendente so' reserva: quem poe o numero no estado e' a nota que a SEFAZ tem
         if r.situacao.consome_numero()
             && r.situacao != Situacao::Pendente
@@ -489,7 +499,8 @@ impl NotasNfe {
         {
             self.gravar_estado(estado)?;
         }
-        self.gravar_indice(indice)
+        self.gravar_indice(indice)?;
+        Ok(ficou)
     }
 
     /// Fecha a nota com o resultado da SEFAZ: guarda o `nfeProc` (se veio), anota situacao, protocolo e `cStat` e, quando
@@ -505,13 +516,13 @@ impl NotasNfe {
         nfe_proc: Option<&str>,
         protocolo: &str,
         cstat: &str,
-    ) -> Result<(), ErroNotas> {
+    ) -> Result<Registro, ErroNotas> {
         let atual = self.registro(chave)?;
         if let Some(proc) = nfe_proc {
             let caminho = self.caminho(&atual, "procNFe.xml")?;
             atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         }
-        self.alterar(chave, |r| {
+        let ficou = self.alterar_e_ler(chave, |r| {
             // conferido sob a trava: um cancelamento gravado por outro processo no meio nao se desfaz
             if r.situacao == Situacao::Cancelada && situacao == Situacao::Autorizada {
                 return Ok(());
@@ -531,7 +542,7 @@ impl NotasNfe {
                 let _ = std::fs::remove_file(assinada);
             }
         }
-        Ok(())
+        Ok(ficou)
     }
 
     /// Desfaz a pendente: a SEFAZ REJEITOU a nota, nada foi gasto e o numero volta a ficar livre. Se ela e' o EPEC que

@@ -180,8 +180,8 @@ pub fn rotulo_do_registro(r: &Registro) -> &'static str {
     }
 }
 
-/// A frase que explica o que aconteceu com a nota quando ela exige uma acao (so' a pendente, em EPEC ou com
-/// recusa na transmissao); `None` nas demais.
+/// A frase que explica o que aconteceu com a nota quando ela exige uma acao (a pendente, em EPEC, com
+/// recusa na transmissao ou autorizada com a venda em outra NF-e); `None` nas demais.
 #[must_use]
 pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
     match r.situacao {
@@ -192,6 +192,10 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
         ),
         Situacao::Pendente if !r.substituida_por.is_empty() => Some(
             "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la ou inutilizar o número."
+                .into(),
+        ),
+        Situacao::Autorizada if !r.substituida_por.is_empty() => Some(
+            "A SEFAZ autorizou esta nota, e a mesma venda também saiu em outra NF-e, por EPEC. Cancele esta."
                 .into(),
         ),
         Situacao::Pendente if r.offline && r.recusa.is_empty() => Some(
@@ -456,6 +460,13 @@ mod testes {
             assert!(!trocada.contains("reenvia") && !trocada.contains("para transmiti-la"));
             assert_ne!(comum, trocada);
         }
+        let mut r = Registro {
+            situacao: Situacao::Autorizada,
+            ..Registro::default()
+        };
+        assert_eq!(aviso_da_situacao(&r), None);
+        r.substituida_por = "k2".into();
+        assert!(aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
     }
 
     #[test]

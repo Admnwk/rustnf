@@ -700,7 +700,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
     }
 }
 
-/// A lista de pendentes em JSON: a linha do indice de cada nota e, na pendente substituida, o que falta fazer (`a_fazer`).
+/// Uma lista de notas em JSON: a linha do indice de cada nota e, na pendente substituida, o que falta fazer (`a_fazer`).
 ///
 /// # Errors
 ///

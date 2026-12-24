@@ -593,7 +593,8 @@ fn linha_da_nota(r: &Registro, com_consultas: bool) -> String {
     } else {
         String::new()
     };
-    if com_consultas && !r.substituida_por.is_empty() {
+    // na lista geral, so' a que pede cancelamento: as outras estao na dos pendentes
+    if (com_consultas || r.a_fazer() == "cancelar") && !r.substituida_por.is_empty() {
         extra.push_str(&format!(
             "\tsubstituida pelo EPEC {}\ta fazer: {}",
             r.substituida_por,
@@ -779,7 +780,7 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
             )?;
             let lista = filtro.aplicar(notas.listar()?);
             if json {
-                return escrever_json(&serde_json::to_value(&lista)?);
+                return escrever_json(&nfe::pendentes_json(&lista)?);
             }
             if em_csv {
                 return escrever_stdout(csv(&lista).as_bytes());
@@ -831,6 +832,7 @@ fn listar_faixas(notas: &NotasNfe, json: bool, em_csv: bool) -> Result<(), Erro>
 
 #[cfg(test)]
 mod testes {
+    use super::{linha_da_nota, Registro, Situacao};
     use rustnf::nfe::montagem::{Mudanca, Recusa};
     use rustnf::nfe::vigencias::Ambiente;
 
@@ -873,5 +875,20 @@ mod testes {
             t.contains("passa a ser recusada") && t.contains("conferencia parcial em producao"),
             "{t}"
         );
+    }
+
+    #[test]
+    fn a_lista_geral_manda_cancelar_a_autorizada_que_um_epec_trocou() {
+        let mut r = Registro {
+            situacao: Situacao::Autorizada,
+            ..Registro::default()
+        };
+        assert!(!linha_da_nota(&r, false).contains("a fazer"));
+        r.substituida_por = "k2".into();
+        assert!(linha_da_nota(&r, false).contains("EPEC k2\ta fazer: cancelar"));
+        // a pendente trocada aparece na lista dos pendentes
+        r.situacao = Situacao::Pendente;
+        assert!(!linha_da_nota(&r, false).contains("a fazer"));
+        assert!(linha_da_nota(&r, true).contains("a fazer"));
     }
 }

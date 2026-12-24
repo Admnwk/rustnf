@@ -286,28 +286,19 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     let notas = ctx.pasta()?;
     let mut montada_avisos = montagem::avisos(&p.nota);
     let mut resultado = ctx.cliente.autorizar(&assinada).await?;
-    let situacao = aplicar_resultado(notas, &registro, &resultado, true)?;
+    let ficou = aplicar_e_ler(notas, &registro, &resultado, true)?;
+    let situacao = ficou.as_ref().map(|n| n.situacao);
     let recusada = matches!(
         resultado.desfecho,
         Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. }
     );
-    if recusada && situacao.is_some() && !registro.offline {
+    if let Some(ficou) = ficou.as_ref().filter(|_| recusada && !registro.offline) {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
-        // a pasta que nao se le agora so' tira da frase a chave do EPEC: a situacao ja' se sabe
-        let trocada = notas
-            .registro(&registro.chave)
-            .map(|r| r.substituida_por)
-            // CALADO-OK: a frase sai sem a chave do EPEC, e segue mandando nao emitir outra
-            .unwrap_or_default();
-        resultado.frase = em_outra_janela(&resultado.frase, situacao, &trocada);
-    }
-    if situacao == Some(Situacao::Autorizada) {
-        // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha. A pasta que nao se le agora nao desfaz a
-        // autorizacao, ja gravada
-        // CALADO-OK: a lista de notas mostra o mesmo "cancelar"
-        let atual = notas.registro(&registro.chave).ok();
-        if let Some(atual) = atual.filter(|a| a.a_fazer() == "cancelar") {
+        resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
+    } else if let Some(atual) = ficou {
+        // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
+        if atual.a_fazer() == "cancelar" {
             montada_avisos.push(Aviso {
                 tipo: montagem::TipoAviso::VendaJaEmEpec,
                 item: None,
@@ -366,10 +357,20 @@ pub(super) fn aplicar_resultado(
     r: &Resultado,
     em_voo: bool,
 ) -> Result<Option<Situacao>, ErroNotas> {
+    Ok(aplicar_e_ler(notas, nota, r, em_voo)?.map(|n| n.situacao))
+}
+
+/// O [`aplicar_resultado`] que devolve a linha da nota como ficou na pasta.
+fn aplicar_e_ler(
+    notas: &NotasNfe,
+    nota: &Registro,
+    r: &Resultado,
+    em_voo: bool,
+) -> Result<Option<Registro>, ErroNotas> {
     let atual = notas.registro(&nota.chave)?;
     // a consulta nunca desfaz um cancelamento
     if atual.situacao == Situacao::Cancelada && matches!(r.desfecho, Desfecho::Autorizada { .. }) {
-        return Ok(Some(atual.situacao));
+        return Ok(Some(atual));
     }
     let (situacao, proc, protocolo, cstat) = match &r.desfecho {
         Desfecho::Autorizada {
@@ -396,12 +397,12 @@ pub(super) fn aplicar_resultado(
             if atual.offline && atual.situacao == Situacao::Pendente =>
         {
             notas.anotar_recusa(&nota.chave, &format!("cStat {cstat}: {motivo}"))?;
-            return Ok(Some(Situacao::Pendente));
+            return Ok(Some(atual));
         }
         Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. } => {
             if atual.situacao != Situacao::Pendente {
                 // a nota em EPEC segue la: o EPEC existe no Ambiente Nacional
-                return Ok(Some(atual.situacao));
+                return Ok(Some(atual));
             }
             // o numero se gasta antes de a nota sair da pasta: no meio, outra emissao o acharia livre
             if matches!(r.desfecho, Desfecho::NumeroJaUsado { .. }) {
@@ -414,13 +415,13 @@ pub(super) fn aplicar_resultado(
             if !em_voo {
                 notas.descartar_pendente(&nota.chave)?;
             } else if !notas.descartar_se_ninguem_retomou(&nota.chave)? {
-                return Ok(Some(notas.registro(&nota.chave)?.situacao));
+                return notas.registro(&nota.chave).map(Some);
             }
             return Ok(None);
         }
         // so' consta o EPEC (124): falta transmitir a NF-e, e ela nao se substitui por outro EPEC
         Desfecho::SoEpec { .. } if atual.situacao == Situacao::Pendente => {
-            return Ok(Some(notas.marcar_epec(&nota.chave)?.situacao));
+            return notas.marcar_epec(&nota.chave).map(Some);
         }
         Desfecho::EmProcessamento { .. }
         | Desfecho::NaoRecebida
@@ -428,10 +429,11 @@ pub(super) fn aplicar_resultado(
         | Desfecho::Indisponivel { .. }
         | Desfecho::ConsultaRecusada { .. }
         | Desfecho::SemResposta
-        | _ => return Ok(Some(atual.situacao)),
+        | _ => return Ok(Some(atual)),
     };
-    notas.concluir(&nota.chave, situacao, proc, protocolo, cstat)?;
-    Ok(Some(situacao))
+    notas
+        .concluir(&nota.chave, situacao, proc, protocolo, cstat)
+        .map(Some)
 }
 
 #[cfg(test)]
