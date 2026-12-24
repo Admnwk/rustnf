@@ -76,8 +76,8 @@ dependencies {
     // seta de voltar e visto dos passos (so' o conjunto basico, versao pelo BOM)
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // as ligacoes geradas pelo UniFFI chamam a biblioteca Rust pelo JNA
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // testes de unidade na JVM (mascaras de digitacao): `gradlew testDebugUnitTest`
