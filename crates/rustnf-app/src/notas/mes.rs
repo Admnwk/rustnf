@@ -75,6 +75,7 @@ impl Notas {
     /// (o indice da NFS-e nao guarda o ambiente).
     #[must_use]
     pub fn de_homologacao(&self, registro: &Registro) -> bool {
+        // CALADO-OK: a nota sem XML conta como valida, e o pacote do mes diz quais estao sem XML
         self.ambiente_de_teste(registro).unwrap_or(false)
     }
 

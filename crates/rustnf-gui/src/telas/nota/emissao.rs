@@ -315,6 +315,7 @@ impl NovaNota {
                 };
                 cx.notify();
             })
+            // CALADO-OK: a janela fechou
             .ok();
         })
         .detach();

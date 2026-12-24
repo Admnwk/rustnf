@@ -284,6 +284,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
     var escolhendoCliente by remember { mutableStateOf(false) }
     var procurandoCodigo by remember { mutableStateOf(false) }
     val temClientes = remember { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
+    // CALADO-OK: sem ler a empresa, a caixa do ISS aparece, e a biblioteca recusa a retencao do MEI ao emitir
     val mei = remember { runCatching { motor.empresa().opSimples.toInt() == 2 }.getOrDefault(false) }
     val docOk = when (f.documento.length) {
         0 -> true
