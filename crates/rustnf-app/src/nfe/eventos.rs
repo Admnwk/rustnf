@@ -8,7 +8,7 @@
 use chrono::Datelike;
 use rustnf::chave_dfe;
 use rustnf::nfe::montagem::{self, Aviso};
-use rustnf::nfe::sefaz::evento::{self, CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
+use rustnf::nfe::sefaz::evento::{CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{
     DesfechoEvento, DesfechoInutilizacao, PedidoInutilizar, ResultadoEvento, ResultadoInutilizacao,
     Transporte,
@@ -340,10 +340,10 @@ pub async fn epec_substituindo<T: Transporte>(
         .unwrap_or_default();
     let (p, assinada, registro) =
         preparar_e_gravar(ctx, pedido, estrito, Some(&substituida), None)?;
-    if let Err(e) = conferir_o_evento(ctx, &assinada) {
+    if let Err(e) = ctx.cliente.conferir_epec(&assinada, VER_APLIC) {
         // nada foi a rede: o EPEC sai da pasta e solta a que ele substituia
         notas.descartar_pendente(&registro.chave)?;
-        return Err(e);
+        return Err(e.into());
     }
     let r = registrar_o_epec(ctx, &assinada).await?;
     // EPEC recusado: nada foi gasto e a NF-e nao saiu; sem resposta, ela pode ter sido registrada e fica pendente
@@ -425,17 +425,6 @@ pub(super) fn gastar_o_numero(notas: &NotasNfe, nota: &Registro) -> Result<(), E
         &nota.serie,
         nota.numero_inteiro(),
     )
-}
-
-/// O evento do EPEC desta NF-e monta? O que ele recusa (serie, data, destinatario) se sabe antes de ir a rede.
-fn conferir_o_evento<T: Transporte>(ctx: &Contexto<'_, T>, assinada: &str) -> Result<(), Erro> {
-    evento::epec(&evento::Epec {
-        nfe: assinada,
-        ambiente: ctx.cliente.ambiente(),
-        quando: ctx.agora.fixed_offset(),
-        ver_aplic: VER_APLIC,
-    })?;
-    Ok(())
 }
 
 /// Tira do pedido o campo `substitui` (a chave da NF-e pendente que o EPEC substitui) e o devolve: ele nao e' campo do

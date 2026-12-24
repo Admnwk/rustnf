@@ -302,6 +302,22 @@ impl<T: Transporte> ClienteSefaz<T> {
             .await
     }
 
+    /// Confere, sem ir a rede, se o EPEC desta NF-e monta: o que [`ClienteSefaz::registrar_epec`] recusaria antes do envio (a
+    /// serie, a data de emissao, o destinatario).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroSefaz`] se o pedido nao monta ([`evento::epec`]).
+    pub fn conferir_epec(&self, nfe: &str, ver_aplic: &str) -> Result<(), ErroSefaz> {
+        evento::epec(&Epec {
+            nfe,
+            ambiente: self.ambiente,
+            quando: self.agora(),
+            ver_aplic,
+        })?;
+        Ok(())
+    }
+
     /// Registra o Comprovante de Entrega (110130) da NF-e no Ambiente Nacional. O ambiente e a hora do evento sao os do
     /// cliente (os de `e` sao trocados). Guarde a imagem de que saiu o hash: a SEFAZ so' recebe o hash.
     ///
