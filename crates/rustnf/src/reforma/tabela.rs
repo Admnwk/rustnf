@@ -230,7 +230,8 @@ pub fn cst(codigo: &str) -> Resultado<&'static Cst> {
     })
 }
 
-/// IT 2025.002 v1.70 (01/10/2026), sec. 07.09: cClassTrib criados pela v1.70. A tabela embarcada ja' e' a v1.71 (CFF 17/11/2026, publicacao 30/10); so' dispara com tabela anterior.
+/// IT 2025.002 v1.70 (01/10/2026), sec. 07.09: cClassTrib criados pela v1.70. A tabela embarcada ja' e' a v1.80 (23/12/2026); so' dispara com
+/// tabela anterior.
 pub const NOVOS_IT_V170: [&str; 9] = [
     "000006", "200055", "200056", "400003", "400004", "550026", "550027", "550028", "550029",
 ];

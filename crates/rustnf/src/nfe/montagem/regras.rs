@@ -211,6 +211,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
         Ok(rs) => out.extend(super::nfce::como_lista(&rs)),
         Err(e) => out.push(format!("entrada: {e}")),
     }
+    out.extend(super::nfce::como_lista(&mono_pela_emissao(n)));
     out.extend(super::nfce::como_lista(&super::cfop_devolucao::regras(n)));
     let varejo = super::nfce::regras(n);
     if !varejo.is_empty() {
@@ -911,8 +912,91 @@ pub(crate) fn vc02_02(n: &Nota, chave: &str) -> Vec<String> {
 /// Os codigos de [`aliquota_pela_emissao`].
 pub(crate) const CSTAT_ALIQUOTA: [&str; 5] = ["1026", "1036", "1037", "1313", "1314"];
 
+/// Alguma chave de acesso e' de NF-e ou NFC-e emitida antes de 2027?
+fn antes_de_2027<'a>(mut chaves: impl Iterator<Item = &'a str>) -> bool {
+    chaves.any(|c| super::json::ano_nfe_da_chave(c).is_some_and(|ano| ano < 2027))
+}
+
+/// A forma da CBS na monofasia de combustiveis pelo ano da EMISSAO (NT 2025.002 v1.62): em 2026 ad valorem (UB95a-10,
+/// 1245, e UB100-20, 1259; a homologacao aceita tambem o ad rem), de 2027 em diante ad rem (UB95a-20, 1246, e UB100-10,
+/// 1258), que em producao comecou em 01/03/2027. A devolucao, o complemento e o retorno de nota emitida antes de 2027
+/// ficam fora das regras de 2027. O calculo do item confere pela `data` dele, que pode ser outra.
+pub(crate) fn mono_pela_emissao(n: &Nota) -> Vec<super::nfce::Rej> {
+    let mut out = Vec::new();
+    let Some(dia) = dia_uf(n).filter(|_| matches!(n.modelo, 55 | 65)) else {
+        return out;
+    };
+    // tipo de credito ou debito invalido: o `montar` recusa com o campo, e o `conferir` lista a recusa
+    let Ok((deb, cred)) = tipos(n) else {
+        return out;
+    };
+    let (deb, cred, homologacao) = (deb.as_deref(), cred.as_deref(), n.tp_amb != 1);
+    let no_cabecalho = (matches!(n.fin_nfe, 2 | 4) || cred == Some("03"))
+        && antes_de_2027(n.refs_nfe.iter().map(String::as_str));
+    let no_item = n.fin_nfe == 4 || cred == Some("06") || deb == Some("09");
+    let ad_rem = desde(n, dia, "nt2025_002.cbs_ad_rem");
+    for (i, it) in n.itens.iter().enumerate() {
+        let Some(ib) = it
+            .ibscbs
+            .as_ref()
+            .filter(|b| b.grupo == Some("gIBSCBSMono"))
+        else {
+            continue;
+        };
+        let tags = ib.tags();
+        let tem = |no: &str| tags.iter().any(|(c, _)| c.split('/').any(|p| p == no));
+        let (rem, valorem) = (tem("gCBSMonoAdRem"), tem("gCBSMonoAdValorem"));
+        // sem o grupo da CBS o calculo do item ja' decidiu se ele era obrigatorio
+        if !(rem || valorem) {
+            continue;
+        }
+        let mut rej = |cstat, campo, texto: &str| {
+            out.push(super::nfce::Rej {
+                cstat,
+                campo,
+                msg: format!("{texto} [nItem: {}]", i + 1),
+            });
+        };
+        if dia.year() <= 2026 {
+            if !homologacao && rem {
+                rej(
+                    "1245",
+                    "gCBSMonoAdRem",
+                    "Tributacao Monofasica Ad Rem da CBS informada indevidamente",
+                );
+            }
+            if !homologacao && !valorem {
+                rej(
+                    "1259",
+                    "gCBSMonoAdValorem",
+                    "Nao informada Tributacao Monofasica Ad Valorem da CBS",
+                );
+            }
+        } else if ad_rem
+            && !no_cabecalho
+            && !(no_item && antes_de_2027(refs(it).iter().map(|r| r.chave.as_str())))
+        {
+            if !rem {
+                rej(
+                    "1246",
+                    "gCBSMonoAdRem",
+                    "Nao informada Tributacao Monofasica Ad Rem da CBS",
+                );
+            }
+            if valorem {
+                rej(
+                    "1258",
+                    "gCBSMonoAdValorem",
+                    "Tributacao Monofasica Ad Valorem da CBS informada indevidamente",
+                );
+            }
+        }
+    }
+    out
+}
+
 /// As aliquotas do `gIBSCBS` de cada item contra as da lei na data do `dhEmi`: UB18-10 (1026), UB37-10 (1036), UB56-10 e
-/// UB56-20 (1037) e, na compra governamental, UB18-20 (1313) e UB37-20 (1314), NT 2025.002 v1.61. O calculo do item ja'
+/// UB56-20 (1037) e, na compra governamental, UB18-20 (1313) e UB37-20 (1314), NT 2025.002 v1.62. O calculo do item ja'
 /// confere pela `data` dele, que pode ser outra: o pedido guardado antes de 01/03/2027 e emitido depois sairia com a
 /// aliquota do periodo de testes. O `montar` recusa a primeira; o `conferir` lista todas. Decide o que a NOTA diz
 /// (finalidade, regime do emitente, ente comprador, ambiente).

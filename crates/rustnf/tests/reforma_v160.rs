@@ -97,6 +97,27 @@ fn homologacao_de_2026_aceita_a_aliquota_de_2027() {
     assert_eq!(calcular(&v).unwrap_err().regra, "UB56-10/1037");
 }
 
+/// NT 2025.002 v1.62: a compra de ente 1 a 4 sai da UB18-10 e da UB37-10; sem o ente no item, segue a regra geral.
+#[test]
+fn compra_governamental_de_dezembro_sem_o_ente_segue_a_regra_geral() {
+    let com = |ente: Option<i64>| {
+        let mut v = item("2026-12-28", 1, "5", "0", "0.9");
+        v["compra_gov"] = json!({"p_redutor": "5", "trib": {
+            "ibs_uf": {"p": "5", "v": "4.75"}, "ibs_mun": {"p": "0", "v": "0.00"}, "cbs": {"p": "0.9", "v": "0.86"}
+        }});
+        if let Some(e) = ente {
+            v["compra_gov"]["tp_ente"] = json!(e);
+        }
+        calcular(&v).map(|_| ()).map_err(|e| e.regra)
+    };
+    for ente in [None, Some(5), Some(6)] {
+        assert_eq!(com(ente), Err("UB18-10/1026".to_string()), "{ente:?}");
+    }
+    for ente in 1..=4 {
+        assert_eq!(com(Some(ente)), Ok(()), "{ente}");
+    }
+}
+
 /// Item CST 620 (cClassTrib 620001, monofasia padrao) com a CBS ad valorem ou ad rem.
 fn mono(dia: &str, tp_amb: i64, cbs_ad_rem: Option<bool>) -> Value {
     let mut m = json!({"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}}});
@@ -130,6 +151,34 @@ fn cbs_monofasica_ad_rem_so_na_homologacao_de_2026() {
         let e = calcular(&mono("2026-12-08", amb, None)).unwrap_err();
         assert_eq!(e.regra, "UB100-20", "{amb}: {e}");
     }
+}
+
+/// NT 2025.002 v1.62, com o inicio da cobranca em 01/03/2027: a homologacao ja' pede o ad rem em janeiro (o ano da emissao);
+/// na producao, a regra de 2026 acabou e a de 2027 so' comeca em marco, entao as duas formas passam.
+#[test]
+fn cbs_monofasica_em_janeiro_e_fevereiro_de_2027() {
+    let regra = |dia: &str, amb: i64, rem: bool| {
+        calcular(&mono(dia, amb, Some(rem)))
+            .map(|it| grupo_cbs(&it).contains("gCBSMonoAdRem"))
+            .map_err(|e| e.regra)
+    };
+    let (ad_rem, ad_valorem) = (Ok(true), Ok(false));
+    for dia in ["2027-01-01", "2027-02-28"] {
+        assert_eq!(regra(dia, 2, true), ad_rem, "{dia}");
+        assert_eq!(regra(dia, 2, false).unwrap_err(), "UB100-10", "{dia}");
+        assert_eq!(regra(dia, 1, true), ad_rem, "{dia}");
+        assert_eq!(regra(dia, 1, false), ad_valorem, "{dia}");
+    }
+    assert_eq!(regra("2027-03-01", 1, true), ad_rem);
+    assert_eq!(regra("2027-03-01", 1, false).unwrap_err(), "UB100-10");
+    assert_eq!(regra("2026-12-31", 2, true), ad_rem);
+    assert_eq!(regra("2026-12-31", 2, false), ad_valorem);
+    // a devolucao de nota de 2026 segue ad valorem na homologacao de janeiro
+    let mut v = mono("2027-01-10", 2, Some(false));
+    v["fin_nfe"] = json!(4);
+    v["ano_ref_cabecalho"] = json!(2026);
+    let it = calcular(&v).unwrap();
+    assert!(grupo_cbs(&it).contains("gCBSMonoAdValorem"));
 }
 
 #[test]

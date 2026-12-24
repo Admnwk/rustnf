@@ -361,6 +361,7 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
     if com_total {
         // no fim: o ente comprador trocado, por exemplo, tem recusa propria no item, que diz mais que a da aliquota
         nfce::primeira(regras::aliquota_pela_emissao(n)?)?;
+        nfce::primeira(regras::mono_pela_emissao(n))?;
         nfce::primeira(nfce::regras_do_total(
             n,
             totais.get("vNF").map_or("", String::as_str),

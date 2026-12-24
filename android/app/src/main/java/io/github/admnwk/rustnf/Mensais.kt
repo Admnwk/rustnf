@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -345,7 +346,16 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 )
                 // MEI nao tem ISS retido (regra E0583 da Sefin)
                 if (!mei) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    // o texto tambem marca, como na tela de emitir
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = f.issRetido == true,
+                                onClick = { digitado = f.copy(issRetido = f.issRetido != true) },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         Checkbox(checked = f.issRetido == true, onCheckedChange = { digitado = f.copy(issRetido = it) })
                         Column {
                             Text(stringResource(R.string.iss_retido))

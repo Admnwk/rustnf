@@ -14,8 +14,9 @@
 //! [`INICIO_COBRANCA_PROPOSTO`]) ate quem usa o crate trocar por [`definir_inicio_cobranca`], uma vez, no comeco do
 //! processo. O relator homologou o acordo em 21/12/2026, com eficacia imediata: ate 28/2/2027 segue o regime vigente em
 //! 31/12/2026. A decisao ainda depende de referendo do Plenario do STF; se ela cair, o inicio volta a ser o da LC
-//! 214/2025 ([`INICIO_COBRANCA_LEI`], 1o/1/2027). As regras de validacao da SEFAZ (NT 2025.002) tambem citam o ano:
-//! confira a orientacao dela para a emissao de janeiro e fevereiro.
+//! 214/2025 ([`INICIO_COBRANCA_LEI`], 1o/1/2027). A SEFAZ confirmou o 1o/3/2027 em 24/12/2026 (NT 2025.002 v1.62,
+//! observacoes 1 e 2 do cronograma): ate 28/2/2027 o IBS e a CBS ficam fora do valor a pagar, e as aliquotas de 2026 e as
+//! de 2027 sao aceitas.
 
 use std::cell::Cell;
 use std::sync::RwLock;

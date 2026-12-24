@@ -1,5 +1,130 @@
 # Changelog
 
+## 0.53.0 - 2026-12-24
+
+* **NT 2025.002 v1.62 (24/12/2026):** a SEFAZ confirmou a cobrança do IBS e da CBS em 01/03/2027. Até 28/02/2027 a nota passa com as
+  alíquotas do IBS de 2026 ou de 2027 (antes a de 2027 era recusada aqui em produção, 1026 e 1036) e, na emitida desde 01/01/2027, com a
+  CBS de 0,9% ou de 10,4% (1037). A nota emitida em 2026 segue com a CBS de 0,9%. A recusa diz as duas alíquotas que valem.
+* A devolução, a nota complementar e as de crédito e de débito que a NT lista deixam de ter a alíquota da CBS conferida desde 01/01/2027,
+  e não só a partir de março.
+* Compra governamental de União, estado, DF ou município: a alíquota do IBS não é mais conferida pela 1026 e pela 1036 em 2026.
+* Monofasia de combustíveis: a forma da CBS é conferida também pela data da emissão (1245, 1246, 1258 e 1259). A homologação já pede o
+  valor por unidade em 01/01/2027; a produção, em 01/03/2027, e até lá aceita as duas formas. Na devolução, no complemento e no
+  retorno, a nota de origem de janeiro ou fevereiro de 2027 conta como de 2027: só a emitida antes disso libera o percentual.
+* **Tabela cClassTrib da IT 2025.002 v1.80:** 182 códigos, 9 novos (200057 a 200059, 410038, 410039, 510002, 550030, 550031 e 820010). O
+  200015 não vale mais na NFC-e; o 550024 e o 550025 passam a valer na NF-e.
+* NT 2026.011 v1.01 lida: os eventos já seguiam a lista nova dos canceláveis.
+* Na biblioteca: `nfe::vigencias` ganha `nt2025_002.v1_62` e `nt2025_002.cbs_ad_rem`.
+* **CFOP 1.949 e 2.949 aceitos em toda nota de retorno.** A montagem recusava (327) a nota de crédito 03 e 06 com esses
+  CFOP, que a NT 2026.009 liberou em todas as situações da regra I08-140.
+* **Nota de débito 09 (retorno por recusa parcial):** o CFOP de devolução só é cobrado (327 e 1179) a partir de
+  22/02/2027 em homologação e de 22/03/2027 em produção, como no cronograma da NT 2025.002 v1.60. Antes a montagem o
+  exigia desde a vigência do PL_010i.
+* **EPEC no lugar de uma NF-e sem resposta: o programa que fecha no meio não emite mais a venda duas vezes.** As duas
+  notas só eram ligadas depois da resposta da SEFAZ. Se o programa fechasse antes, a retomada autorizava as duas. Agora
+  a ligação é gravada antes do envio, e se desfaz se o EPEC for recusado.
+* **NF-e de EPEC que a SEFAZ diz não ter:** a retomada registra o EPEC de novo, o da mesma nota, antes de transmiti-la.
+  Antes a nota era recusada (468) e saía da pasta, e o EPEC podia existir no Ambiente Nacional. Recusado de novo, a nota
+  só sai da pasta quando a recusa prova que não há EPEC dela. Se o EPEC não chegou em 1 dia, que é o prazo do
+  registro, a retomada confirma com outra consulta, 1 hora depois, e a nota sai da pasta com o `status` `epec_vencido`.
+  O número dela se inutiliza.
+* **Retomar e trocar por EPEC não correm ao mesmo tempo.** Com duas janelas abertas, a retomada podia reenviar a nota que o
+  EPEC estava substituindo. A segunda operação recebe um conflito e nada vai à SEFAZ.
+* **Duas janelas na mesma nota.** Enquanto uma emissão espera a resposta, outra janela pode retomar a mesma nota ou trocá-la
+  por um EPEC. A recusa da primeira (656, por exemplo) não tira mais a nota da pasta nem libera o número. Se a primeira for
+  autorizada depois da troca, ela sai com o aviso `venda_ja_em_epec`, que manda cancelá-la.
+* Recusada com 656 (consumo indevido) ou 999 na retomada, a nota segue pendente. Antes ela saía da pasta e o número voltava a
+  ficar livre.
+* A nota autorizada cuja venda também saiu em outra NF-e, por EPEC, pede o cancelamento na lista da janela e no
+  `rustnf nfe notas listar` (no JSON, `a_fazer`).
+* Com o EPEC ainda sem resposta, a nota autorizada que ele trocou não pede mais o cancelamento: pede para retomar antes.
+* Cancelada ou denegada a NF-e do EPEC, o programa avisa que a nota que ela substituía pode valer, também na consulta.
+* **A venda com duas notas autorizadas não passa mais em silêncio.** Quando a original sai autorizada antes e o EPEC se resolve numa
+  retomada de depois, a linha do EPEC manda cancelar a original. A consulta de qualquer uma das duas diz o que fazer: cancelar
+  esta, cancelar a outra ou esperar a resposta do EPEC. Na janela, a retomada deixa de dizer que tudo foi resolvido.
+* A retomada anota a tentativa na pasta antes de ir à SEFAZ. Se a pasta não grava, ela só consulta.
+* A nota em EPEC que a SEFAZ da UF recusa com 468, porque ainda não recebeu o EPEC do Ambiente Nacional, pede só espera.
+* A recusa na retomada sai como recusa (código de saída 3), e não como falha de rede. Se a nota segue na pasta, a mensagem
+  avisa que ela ainda pode valer e que não se emite outra.
+* EPEC recusado porque o número já está usado (485, 661, 662): o número não volta a ser o próximo livre.
+* EPEC que nem monta (data de mais de 1 dia, série, destinatário) não deixa nota pendente na pasta.
+* Na janela, a nota do outro ambiente, o EPEC vencido e o EPEC recusado dizem o que aconteceu. Antes apareciam como "sem
+  resposta" ou "recusada".
+* **A retomada só leva à SEFAZ as notas do ambiente configurado.** A SEFAZ de produção responde que não tem a nota de
+  teste, e essa resposta liberava a inutilização do número. A nota do outro ambiente volta com `status`
+  `outro_ambiente`.
+* A inutilização recusa a pasta da NFC-e: o pedido é do modelo 55 e gastaria o número de uma NF-e.
+* Quem usa a camada `rustnf-app` como biblioteca: `NotasNfe::vincular_substituicao` saiu. O EPEC com `substitui` preenchido
+  toma o lugar da pendente no próprio `guardar_pendente`.
+* Na camada `rustnf-app`: `DuasNotas` diz o que fazer com a venda que tem duas notas. `Consultada::aviso` passa a ser
+  `Option<DuasNotas>`, e `Registrado` e `Retomada` ganham o campo `duas_notas`. O JSON não muda: o texto segue em `aviso`.
+* Na biblioteca: `TipoAviso::VendaJaEmEpec`, que só a emissão produz.
+* Na biblioteca: `ClienteSefaz::conferir_epec` diz se o EPEC monta, sem ir à rede.
+* Na biblioteca: `ResultadoEvento::ja_registrado` (a SEFAZ respondeu 573). Quem constrói a estrutura à mão precisa do campo.
+* Na biblioteca: `limbo::varrer` não reenvia a NF-e de EPEC (`tpEmis` 4) que não consta, e `limbo::e_de_epec` diz qual é.
+* **NT 2026.007 v1.12** (homologação 11/01/2027, produção 18/01/2027): a devolução pode levar o `ICMSUFDest` fora da
+  operação do DIFAL, e a 161 deixa de valer para o ICMS da importação do emitente sem IE (a importação ainda não é montada: ver 525).
+* **A NF-e interestadual do MEI a consumidor final deixa de ser recusada aqui com 694.** A dispensa do DIFAL valia só para o CRT 1; vale
+  também para o CRT 4, para as finalidades 5 e 6 e para o recebimento do pagamento da compra governamental.
+* O CFOP com barra, hífen, ponto ou parênteses é lido igual em todas as regras. Antes `5.921` perdia a exceção da rejeição 321.
+* O CFOP de importação que exige a DI é recusado antes do envio (525): a montagem não escreve a DI nem o Imposto de Importação.
+* A rejeição 1038 (sem `DFeReferenciado`) só é cobrada do débito 09, do bem móvel usado e do item com `gEstornoCred` a partir da
+  3ª onda da NT 2025.002 v1.60 (homologação 29/03/2027, produção 26/04/2027).
+* CSOSN e CFOP conferidos antes do envio: 600 (não contribuinte), 782 e 337 (MEI), 590 e 591 (código do outro regime) e 159
+  (CFOP que o contribuinte exclusivo do IBS/CBS não pode usar).
+* Janela: a empresa sem inscrição estadual vê, no próprio produto, que a SEFAZ não aceita o CFOP da venda comum e quais operações saem.
+* **NFS-e: o regime do prestador é conferido antes do envio.** Dedução, benefício municipal, retenção do ISS, alíquota e tributos
+  federais de quem é MEI, ME/EPP ou tem regime especial seguem as regras do Anexo I da Sefin (E0172, E0438 a E0455, E0533 a E0537,
+  E0583, E0588, E0594, E0596, E0612 a E0640, E0675 e E0676). Antes a recusa vinha da Sefin.
+* O pedido aceita `beneficio_tipo` (1 isenção, 2 redução em percentual, 3 redução em valor, 4 alíquota diferenciada) e
+  `convenio_ativo` (o município de incidência está ativo no Sistema Nacional). Nenhum dos dois vai no XML. Sem `convenio_ativo`, só é
+  recusado o que as duas situações do município recusam.
+* A alíquota padrão da configuração não entra mais na nota com benefício de isenção ou de alíquota diferenciada, nem onde o
+  `convenio_ativo` do pedido a proíbe.
+* **A NF-e em EPEC que a SEFAZ da UF recusa se corrige com a mesma chave.** Antes ela ficava em EPEC para sempre: a recusa se
+  repetia a cada retomada, e não havia como mandar outra versão. Agora o pedido corrigido, com o mesmo número e a mesma série,
+  gera a nota com a mesma chave e a transmite, na linha de comando, na API, no MCP e na janela ("Corrigir e transmitir"). O que o
+  EPEC registrou (destinatário, valor, ICMS) não pode mudar: a diferença é recusada antes do envio.
+* A NF-e que o EPEC substituiu só pede cancelamento depois que a do EPEC sair autorizada. Se a do EPEC já foi recusada uma vez, a
+  outra pode ser a única que vale.
+* A janela só abre a correção que, sem ninguém editar, daria a mesma nota: o que o assistente não preenche (código de barras, dados
+  adicionais, local de entrega) não se troca calado. As outras se corrigem pela linha de comando ou pela API, e a tela diz por quê.
+* Janela: a conferência do cancelamento só diz que ele não está registrado quando a SEFAZ responde isso. Antes dizia também quando ela
+  não respondia.
+* **O cupom da NFC-e off-line não se perde.** Quando a nota sai corrigida, ou a SEFAZ a recusa porque o número já é de outra (539),
+  o XML que o consumidor levou fica em `recusadas/`, na pasta da NFC-e.
+* A consulta de uma nota que outra janela está enviando ou corrigindo não mexe na pasta, e diz isso (`aviso`). Antes o protocolo
+  podia ir para o XML errado.
+* A nota recusada de novo pela retomada volta a editar na janela, com o motivo e a mesma chave.
+* Na camada `rustnf-app`: `Emitida` ganha `duas_notas`, `Consultada` ganha `em_outra_janela`, e `DuasNotas` ganha
+  `CorrijaEstaAntes` e `RetomeEstaAntes`.
+* Exemplo da janela: `--nfe-emissao epec-recusada`.
+* **Nota de serviço enviada sem resposta da Sefin fica anotada na pasta.** Antes só a mensagem na tela dizia que ela podia existir.
+  A lista de notas avisa, e a conferência (`rustnf notas atualizar`, API, MCP e janela) pergunta à Sefin por ela: a que foi
+  emitida entra na pasta. A anotação é gravada antes do envio, então vale também para o programa que fechou esperando a resposta.
+  Sem poder gravar na pasta de notas, a emissão para antes de sair.
+* `rustnf notas atualizar` sai com o código 4 também quando uma nota enviada segue sem resposta.
+* A linha de comando avisa quando a nota recuperada não é a do pedido (outra venda já usou o mesmo número). Antes só o JSON dizia.
+* **Nota de teste não entra mais na soma das que valem**, na janela, nem na exportação para o contador (`notas exportar --para` e
+  `nfe notas exportar`) quando a configuração está em produção.
+* Janela: fechar com as Configurações alteradas pergunta antes; a recusa antes do envio aparece na tela; a busca de serviço sem
+  resultado diz isso.
+* Android: voltar ou girar a tela no meio do cancelamento não perde o desfecho; a tela da senha não sai em captura; há botão para
+  remover o certificado; a confirmação diz se a nota é de teste ou de produção; sem internet, uma mensagem só, e outra quando a
+  conexão segura é que falha (relógio errado do aparelho, certificado vencido).
+* Em Linux, os arquivos que o programa grava deixam de ser legíveis por todos os usuários da máquina (só o usuário e o grupo dele leem).
+* Release: cada action presa pelo commit, sem cache, e `--locked`.
+* Janela: "Abrir o PDF" na tela da nota de serviço autorizada.
+* Android: a nota de todo mês guarda se o cliente retém o ISS. A que foi gravada antes desta versão pergunta.
+* Android: na nota de todo mês e na tela do certificado, tocar no texto ao lado da caixinha também marca.
+* Janela: nas Configurações, o município se acha pelo nome. Antes só o código do IBGE servia.
+* Janela: no primeiro uso, a situação no Simples Nacional se escolhe. Antes vinha marcado "Não optante".
+* Janela: os textos de sucesso e de aviso ganharam contraste no tema claro.
+* Janela: na conferência do cancelamento da NF-e, a tela diz o que a SEFAZ respondeu (serviço parado, em processamento) em vez de
+  "não respondeu".
+* Na biblioteca: `nfse::id_da_dps` dá o Id da DPS sem montar o XML.
+* Dependências atualizadas (110 pacotes no `Cargo.lock`).
+
 ## 0.52.0 - 2026-12-23
 
 * **NFC-e sem internet recusada pela SEFAZ agora tem conserto.** O consumidor já levou o cupom, então a nota se

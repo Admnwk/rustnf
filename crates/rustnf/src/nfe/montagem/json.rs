@@ -21,25 +21,17 @@ use super::modelo::*;
 use super::partes::tabela_sn_vigente;
 use super::VER_PROC;
 
-/// Ano de regime da reforma do mes de emissao (AAMM das posicoes 3-6) da chave de uma NF-e ou NFC-e (modelo 55 ou 65
-/// nas posicoes 21-22): o ano civil, ou 2026 no periodo de testes estendido ([`crate::reforma::calendario`]); outra
-/// chave, mes fora de 01 a 12 ou texto que nao e' chave, `None`.
+/// Ano civil da emissao (AAMM das posicoes 3-6) da chave de uma NF-e ou NFC-e (modelo 55 ou 65 nas posicoes 21-22);
+/// outra chave, mes fora de 01 a 12 ou texto que nao e' chave, `None`. E' o ano que a NT 2025.002 v1.62 compara nas
+/// excecoes da UB95a-20 e da UB100-10 ("data de emissao anterior a 2027"): a nota de janeiro de 2027 conta como 2027.
 pub(crate) fn ano_nfe_da_chave(chave: &str) -> Option<i32> {
     let c = crate::chave_dfe::limpar(chave);
     if c.len() != 44 || !matches!(c.get(20..22), Some("55" | "65")) {
         return None;
     }
     let aa = c.get(2..4)?.parse::<i32>().ok()?;
-    let mm = c
-        .get(4..6)?
-        .parse::<u32>()
-        .ok()
-        .filter(|m| (1..=12).contains(m))?;
-    // ano de regime da reforma pelo mes da emissao (2026 tambem no periodo de testes estendido)
-    Some(crate::reforma::calendario::ano_da_reforma_no_mes(
-        2000 + aa,
-        mm,
-    ))
+    let mm = c.get(4..6)?.parse::<u32>().ok()?;
+    (1..=12).contains(&mm).then_some(2000 + aa)
 }
 
 /// Texto de um campo (numero vira texto); ausente ou de outro tipo, `None`.
@@ -783,8 +775,8 @@ mod testes {
     fn ano_da_chave_pelo_mes_e_pelo_modelo() {
         assert_eq!(ano_nfe_da_chave(&chave("2612", "55")), Some(2026));
         assert_eq!(ano_nfe_da_chave(&chave("2703", "65")), Some(2027));
-        // janeiro e fevereiro de 2027 ainda sao do periodo de testes (o inicio da cobranca e' 1o/3/2027)
-        assert_eq!(ano_nfe_da_chave(&chave("2702", "65")), Some(2026));
+        // janeiro e fevereiro de 2027 sao do periodo de testes, mas a NT compara o ano da emissao
+        assert_eq!(ano_nfe_da_chave(&chave("2702", "65")), Some(2027));
         // mes fora de 01 a 12 e modelo que nao e' NF-e/NFC-e: sem ano
         for c in [
             chave("2700", "55"),

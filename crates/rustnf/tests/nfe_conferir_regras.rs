@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Regras que o `conferir` lista antes do envio, com o `cStat` de cada caso escrito a mao do texto da norma
-//! (`casos/nfe_conferir_regras.json`): a aliquota do IBS e da CBS pela data da EMISSAO (NT 2025.002 v1.61, UB18-10,
+//! (`casos/nfe_conferir_regras.json`): a aliquota do IBS e da CBS pela data da EMISSAO (NT 2025.002 v1.62, UB18-10,
 //! UB18-20, UB37-10, UB37-20, UB56-10 e UB56-20), o CST da operacao com nao contribuinte (N12-70), o pagamento por
 //! finalidade (YA02-04, YA03-20, YA03-30 e YA09-10) e o indicador de presenca (B25b-10 e B25b-30).
 #![cfg(feature = "nfe")]
@@ -76,9 +76,28 @@ fn a_montagem_recusa_a_aliquota_da_outra_data() {
     let e = entrada("aliquota_pela_emissao", "so' o segundo item");
     let lista = conferir(&nota_de_json(&e).unwrap());
     assert!(
-        lista.len() == 3 && lista.iter().all(|l| l.contains("[nItem: 2]")),
+        lista.len() == 1 && lista.iter().all(|l| l.contains("[nItem: 2]")),
         "{lista:?}"
     );
+}
+
+/// Ate 28/02/2027 a recusa diz as duas aliquotas que a SEFAZ aceita.
+#[test]
+fn a_recusa_de_janeiro_diz_as_duas_aliquotas() {
+    for (nome, esperado) in [
+        (
+            "ibs que nao e' de 2026 nem de 2027 em janeiro",
+            "pIBSUF 0.2000% em 2027-01 (periodo de testes: regras de 2026): a lei fixa 0.1000% ou 0.0500%",
+        ),
+        (
+            "cbs que nao e' de 2026 nem de 2027 em janeiro",
+            "pCBS 9.2000% em 2027-01 (periodo de testes: regras de 2026): a aliquota vigente e' 0.9000% ou 10.4000%",
+        ),
+    ] {
+        let e = entrada("aliquota_pela_emissao", nome);
+        let lista = conferir(&nota_de_json(&e).unwrap());
+        assert!(lista.iter().any(|l| l.contains(esperado)), "{lista:?}");
+    }
 }
 
 /// CST 51 so' com o `vICMSOp`: em RJ, SP e PR o `vICMSDif` e o `vICMS` saem 0,00 no XML, e a conta da 353 vale para eles.

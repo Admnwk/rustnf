@@ -13,7 +13,7 @@ mod nfe_sefaz_comum;
 
 use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use nfe_sefaz_comum::*;
-use rustnf::nfe::montagem::{conferir, montar, nota_de_json, ErroMontagem, Montada};
+use rustnf::nfe::montagem::{conferir, montar, nota_de_json, previsao, ErroMontagem, Montada};
 use rustnf::nfe::sefaz::evento::{evento_rtc, EventoRtc};
 use rustnf::nfe::vigencias::Ambiente::{Homologacao, Producao};
 use serde_json::{json, Value};
@@ -603,6 +603,83 @@ fn o_item_nao_contradiz_a_nota() {
         let com = nota_de_json(&v).map(|_| ()).map_err(|e| e.to_string());
         assert_eq!(com, sem, "{x}");
     }
+}
+
+/// O item da monofasia calculado de um lado da virada e emitido do outro (NT 2025.002 v1.62, UB95a e UB100).
+#[test]
+fn cbs_monofasica_pela_data_da_emissao() {
+    let nota = |emissao: &str, item: &str, amb: i64, rem: bool| {
+        let mut v = venda_sem_pis_cofins(emissao);
+        v["tp_amb"] = json!(amb);
+        let cbs = if rem {
+            json!({"q": "10", "ad_rem": "1.5"})
+        } else {
+            json!({"vbc": "100.00", "p": "1"})
+        };
+        v["itens"][0]["ibscbs"] = json!({
+            "cst": "620", "cclass_trib": "620001", "vbc": "0", "data": item,
+            "mono": {"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}}, "cbs": {"padrao": cbs}}
+        });
+        v
+    };
+    let mono = |v: &Value| -> Vec<String> {
+        rejeicoes(v)
+            .iter()
+            .filter_map(|r| r.split_once("-Rejeicao: ").map(|(c, _)| c.to_string()))
+            .filter(|c| ["1245", "1246", "1258", "1259"].contains(&c.as_str()))
+            .collect()
+    };
+    let nada: [&str; 0] = [];
+    // de marco em diante, em producao, so' o ad rem
+    let antigo = nota("2027-03-01", "2027-02-26", 1, false);
+    assert_eq!(mono(&antigo), ["1246", "1258"]);
+    let e = montar_v(&antigo).unwrap_err();
+    assert_eq!(
+        (e.campo.as_str(), e.regra.as_str()),
+        ("gCBSMonoAdRem", "1246")
+    );
+    // a previsao da nota de fevereiro ja' diz a recusa de marco
+    let fevereiro = nota_de_json(&nota("2027-02-20", "2027-02-20", 1, false)).unwrap();
+    let hoje = chrono::NaiveDate::from_ymd_opt(2027, 2, 20).unwrap();
+    let previstas: Vec<String> = previsao(&fevereiro, hoje, 15)
+        .iter()
+        .filter(|m| m.dia.to_string() == "2027-03-01")
+        .flat_map(|m| m.novas.iter().map(|r| r.cstat.clone()))
+        .collect();
+    for c in ["1246", "1258"] {
+        assert!(previstas.iter().any(|x| x == c), "{previstas:?}");
+    }
+    assert_eq!(mono(&nota("2027-03-01", "2027-03-01", 1, true)), nada);
+    // em janeiro a producao aceita as duas, e a homologacao so' o ad rem
+    assert_eq!(mono(&nota("2027-01-10", "2026-12-28", 1, false)), nada);
+    assert_eq!(mono(&nota("2027-01-10", "2027-03-01", 1, true)), nada);
+    assert_eq!(
+        mono(&nota("2027-01-10", "2026-12-28", 2, false)),
+        ["1246", "1258"]
+    );
+    // em dezembro a producao so' aceita o ad valorem
+    assert_eq!(
+        mono(&nota("2026-12-28", "2027-03-01", 1, true)),
+        ["1245", "1259"]
+    );
+    assert_eq!(mono(&nota("2026-12-28", "2027-03-01", 2, true)), nada);
+    // a devolucao de nota de 2026 fica de fora, pela chave do cabecalho ou do item; a de nota de 2027, nao
+    let mut v = antigo;
+    v["fin_nfe"] = json!(4);
+    let com = |cab: Option<&str>, item: Option<&str>| {
+        let mut v = v.clone();
+        if let Some(a) = cab {
+            v["refs_nfe"] = json!([chave_nfe(a)]);
+        }
+        if let Some(a) = item {
+            v["itens"][0]["dfe_ref"] = json!([chave_nfe(a), 1]);
+        }
+        mono(&v)
+    };
+    assert_eq!(com(Some("2612"), None), nada);
+    assert_eq!(com(None, Some("2612")), nada);
+    assert_eq!(com(Some("2701"), None), ["1246", "1258"]);
+    assert_eq!(com(None, Some("2701")), ["1246", "1258"]);
 }
 
 #[test]

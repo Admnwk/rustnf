@@ -792,7 +792,12 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
         )
     }
     CampoSenha(senha) { senha = it }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected = guardar, onClick = { guardar = !guardar }),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Checkbox(checked = guardar, onCheckedChange = { guardar = it })
         Text(stringResource(R.string.certificado_guardar_senha))
     }

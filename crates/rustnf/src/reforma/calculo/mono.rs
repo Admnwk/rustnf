@@ -187,20 +187,22 @@ fn outra(m: Modalidade) -> Modalidade {
     }
 }
 
-/// Monofasia do item. `cbs_as_duas`: a CBS aceita tambem a modalidade que nao e' a do ano -- ad rem em 2026 na
-/// homologacao (excecao da UB95a-10 e da UB100-20) ou ad valorem de 2027 em diante quando a nota referencia NF-e de
+/// Monofasia do item. `ano` decide a modalidade do IBS e `ano_cbs` a da CBS (na homologacao de janeiro e fevereiro de
+/// 2027 os dois diferem). `cbs_as_duas`: a CBS aceita tambem a modalidade que nao e' a do ano -- ad rem em 2026 na
+/// homologacao (excecao da UB95a-10 e da UB100-20) e, em janeiro e fevereiro de 2027, na producao; ou ad valorem de 2027 em diante quando a nota referencia NF-e de
 /// antes de 2027 (excecoes 1 e 2 da UB95a-20 e da UB100-10, NT 2025.002 v1.60). A modalidade usada e' a do subgrupo
 /// informado (`q` = ad rem).
 pub(crate) fn mono(
     m: &Mono,
     ano: i32,
+    ano_cbs: i32,
     k: &ClassTrib,
     cbs_as_duas: bool,
 ) -> Resultado<(Vec<No>, MonoTot)> {
-    let (mi, mc) = mono_modalidade(ano);
+    let (mi, mc) = (mono_modalidade(ano).0, mono_modalidade(ano_cbs).1);
     let mut nos = Vec::new();
     let mut tot = MonoTot::default();
-    for (trib, modal_ano, mt) in [("ibs", mi, &m.ibs), ("cbs", mc, &m.cbs)] {
+    for (trib, ano, modal_ano, mt) in [("ibs", ano, mi, &m.ibs), ("cbs", ano_cbs, mc, &m.cbs)] {
         let v = if let Some(mt) = mt.as_ref().filter(|m| !m.vazio()) {
             let subs: Vec<_> = [&mt.padrao, &mt.reten].into_iter().flatten().collect();
             let informada = subs.first().map(|d| {
