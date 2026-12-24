@@ -495,6 +495,9 @@ pub struct TributacaoMunicipal {
     pub beneficio_numero: String,
     pub beneficio_reducao_valor: Option<Valor>,
     pub beneficio_reducao_percentual: Option<Valor>,
+    /// 1 isencao, 2 reducao em percentual, 3 reducao em valor, 4 aliquota diferenciada. Nao vai no XML: liga as regras que
+    /// dependem dele. A isencao e a aliquota diferenciada so' saem com ele, porque nao levam reducao.
+    pub beneficio_tipo: Option<u8>,
 }
 
 impl Default for TributacaoMunicipal {
@@ -510,6 +513,7 @@ impl Default for TributacaoMunicipal {
             beneficio_numero: String::new(),
             beneficio_reducao_valor: None,
             beneficio_reducao_percentual: None,
+            beneficio_tipo: None,
         }
     }
 }
@@ -645,6 +649,10 @@ pub struct Dps {
     /// "auto" (padrao: o que o ambiente recebe no dia da montagem, [`leiaute_no_dia`]), "producao" ou "nt009" (XSD da
     /// Producao Restrita de 24/11/2026).
     pub leiaute: String,
+    /// O municipio de INCIDENCIA do ISS esta' ativo no Sistema Nacional na competencia. Nao vai no XML: liga as regras que mudam
+    /// com ele (por exemplo, o nao optante so' informa a aliquota com o municipio fora). `None` = nao se sabe: so' se recusa o que
+    /// as duas situacoes recusam.
+    pub convenio_ativo: Option<bool>,
 }
 
 impl Default for Dps {
@@ -669,6 +677,7 @@ impl Default for Dps {
             ver_aplic: "rustnf".into(),
             ctribnac_estrito: true,
             leiaute: LEIAUTE_AUTO.into(),
+            convenio_ativo: None,
         }
     }
 }

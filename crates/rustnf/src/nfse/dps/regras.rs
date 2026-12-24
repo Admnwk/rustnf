@@ -373,45 +373,20 @@ fn regras_nt009_release2(dps: &Dps, ct: &str) -> R<()> {
 
 /// Regras do leiaute nt009 sem rede (Anexo I PRODREST `anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-01-20261020.xlsx`,
 /// aba "RN DPS_NFS-e 1.01", linha ao lado). No Anexo I de 24/11/2026 a logica destas regras nao mudou (so' a linha e,
-/// no E0928/E0931/E0932, o texto da mensagem). Ficam com o SEFIN: E0444, E0448, E0933, E0973.
+/// no E0928/E0931/E0932, o texto da mensagem). Ficam com o SEFIN: E0444, E0933, E0973. As de regime estao em
+/// [`regras_regime`].
 pub(super) fn regras_nt009(dps: &Dps) -> R<()> {
-    let (pr, s, v, m) = (
-        &dps.prestador,
-        &dps.servico,
-        &dps.valores,
-        &dps.valores.municipal,
-    );
+    let (s, v) = (&dps.servico, &dps.valores);
     let ct = so_digitos(s.ctribnac.as_str());
     let ct4 = ct.get(..4).unwrap_or(&ct);
     let vazio: Vec<DocAjusteBC> = Vec::new();
     let ajustes = v.deducao.as_ref().map_or(&vazio, |d| &d.ajustes);
-    let tem_repasse = ajustes
-        .iter()
-        .any(|a| TIPO_AJUSTE_BC_REPASSE.contains(&a.tipo.as_str().trim()));
     let padrao = v
         .deducao
         .as_ref()
         .is_some_and(|d| d.percentual.is_some() || d.valor.is_some());
     let v_serv = centavos(v.servico.as_str())?;
     let c = "infDPS/valores/vAjusteBC";
-    // E0435/E0436/E0445 falam do ajuste de BC do ISSQN; o vAjusteBCIBSCBSComExt (Release 2) e' do IBS/CBS e so' vai
-    // justamente na exportacao (tribISSQN 3), entao sozinho ele nao dispara estas tres
-    let ajuste_issqn = v
-        .deducao
-        .as_ref()
-        .is_some_and(|d| d.percentual.is_some() || d.valor.is_some() || !d.ajustes.is_empty());
-    if ajuste_issqn {
-        regra(m.tributacao != 1 && !tem_repasse, "E0435", c, // linha 419
-              "servico imune, exportado ou sem incidencia so' ajusta a base por documento de repasse/reembolso (tpAjusteBC 101-105 ou 199)")?;
-        regra(
-            pr.op_simples == 2,
-            "E0436",
-            c,
-            "MEI nao informa ajuste de base de calculo",
-        )?; // linha 420
-        regra(pr.regime_especial != 0 && !tem_repasse, "E0445", c, // linha 421
-              "prestador com regime especial so' ajusta a base por documento de repasse/reembolso (tpAjusteBC 101-105 ou 199)")?;
-    }
     for (i, a) in ajustes.iter().enumerate() {
         let ca = format!("{c}/documentos/docAjusteBC[{i}]");
         let tp = a.tipo.as_str().trim();
@@ -858,6 +833,7 @@ pub(super) fn regras_cruzadas(dps: &Dps, ident: &str, dh_emi: &str) -> R<()> {
         )?;
     }
     let nt009 = dps.leiaute.trim() == LEIAUTE_NT009;
+    regras_regime(dps, nt009)?;
     // No nt009 (Anexo I PRODREST 24/11/2026) o vReceb nao vai nunca (E0424, em `regras_nt009_release2`) e o E0425 virou
     // outra regra (vServ x soma da BC do IBS/CBS, linha 445), que depende do vISSQN calculado: fica com o SEFIN.
     if let Some(r) = v.recebido.as_ref().filter(|_| !nt009) {
@@ -887,37 +863,11 @@ pub(super) fn regras_cruzadas(dps: &Dps, ident: &str, dh_emi: &str) -> R<()> {
         regras_nt009(dps)?;
     }
     regra(
-        trib != 1 && (ret == 2 || ret == 3),
-        "E0580",
-        "infDPS/valores/trib/tribMun/tpRetISSQN",
-        "servico imune, exportado ou sem incidencia nao tem ISS retido",
-    )?;
-    regra(
         trib == 2 && m.imunidade.is_none(),
         "E0592",
         "infDPS/valores/trib/tribMun/tpImunidade",
         "com imunidade, informe o tipo de imunidade",
     )?;
-    if m.aliquota.is_some() {
-        regra(
-            dps.prestador.op_simples == 2,
-            "E0600",
-            "infDPS/valores/trib/tribMun/pAliq",
-            "MEI nao informa aliquota",
-        )?;
-        regra(
-            trib != 1,
-            "E0602",
-            "infDPS/valores/trib/tribMun/pAliq",
-            "servico imune, exportado ou sem incidencia nao informa aliquota",
-        )?;
-        regra(
-            dps.prestador.regime_especial != 0,
-            "E0604",
-            "infDPS/valores/trib/tribMun/pAliq",
-            "prestador com regime especial nao informa aliquota",
-        )?;
-    }
     let comp = data(&competencia(dps), "infDPS/dCompet")?;
     regra(
         comp.as_str() > &dh_emi[..10],

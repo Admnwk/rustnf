@@ -21,6 +21,7 @@ use crate::chave_dfe;
 mod ibscbs;
 mod modelo;
 mod partes;
+mod regime;
 mod regras;
 mod valores;
 
@@ -30,6 +31,7 @@ pub use regras::{CINDOP_IMOVEL, ITENS_COM_TP_OPER, ITENS_COM_TP_OPER_NT009, SUBI
 
 use ibscbs::*;
 use partes::*;
+use regime::*;
 use regras::*;
 use valores::*;
 
