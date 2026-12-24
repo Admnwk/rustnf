@@ -378,6 +378,10 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ("", _) if f.aviso.is_some() => {
             (Gravidade::Aviso, f.aviso.as_deref().unwrap_or_default())
         }
+        ("indisponivel", Some(_)) => (
+            Gravidade::Aviso,
+            "a SEFAZ não atendeu o pedido agora: tente de novo mais tarde, sem emitir outra nota",
+        ),
         (_, Some(Situacao::Pendente | Situacao::Epec)) => (
             Gravidade::Aviso,
             "segue sem resposta: tente de novo mais tarde, sem emitir outra nota",
@@ -465,6 +469,13 @@ mod testes {
             r.texto.contains("1 nota foi recusada") && r.texto.contains("Inutilize"),
             "{}",
             r.texto
+        );
+        let mut espera = feita("indisponivel", "transmitiu", Some(Situacao::Epec));
+        espera.aviso = Some("a SEFAZ nao aceitou o pedido agora (468)".into());
+        let espera = linha(&espera).texto;
+        assert!(
+            espera.contains("(468)") && !espera.contains("sem resposta"),
+            "{espera}"
         );
         let mut sem_pasta = feita("autorizada", "consultou", Some(Situacao::Pendente));
         sem_pasta.aviso = Some("a pasta nao gravou o resultado".into());

@@ -902,6 +902,8 @@ async fn epec_que_a_uf_ainda_nao_recebeu_pede_so_espera() {
     ]);
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     assert_eq!(feitos[0].situacao, Some(Situacao::Epec));
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("(468)"), "{aviso}");
     assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
 }
 

@@ -649,10 +649,12 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
     match ctx.cliente.autorizar(&assinada).await {
         Ok(res) => {
             // 468: a SEFAZ da UF ainda nao recebeu do Ambiente Nacional o EPEC, que existe
+            let recusada = matches!(res.desfecho, Desfecho::Rejeitada { .. });
             let res = sem_a_recusa_do_momento(res, "468");
+            let do_momento = (recusada && matches!(res.desfecho, Desfecho::Indisponivel { .. }))
+                .then(|| format!("Nota {}: {}", r.chave, res.frase));
             let situacao = aplicar_resultado(notas, r, &res, false)?;
-            Ok(Retomada {
-                aviso: (situacao == Some(Situacao::Epec)
+            let protocolo_perdido = (situacao == Some(Situacao::Epec)
                     && r.protocolo_epec.is_empty()
                     && !matches!(
                         res.desfecho,
@@ -666,7 +668,9 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                             r.chave
                         )
                     },
-                ),
+                );
+            Ok(Retomada {
+                aviso: do_momento.or(protocolo_perdido),
                 situacao,
                 resultado: json_do_resultado(&res),
                 status: nome_do_desfecho(&res.desfecho),
