@@ -378,6 +378,8 @@ pub enum DesfechoNfeEmissao {
         numero: String,
         /// A serie.
         serie: String,
+        /// O que dizer da outra nota da mesma venda (a que o EPEC substituiu).
+        outra_nota: Option<&'static str>,
     },
     /// A SEFAZ disse que o servico esta parado (108 ou 109): nada foi processado. A nota fica pendente na pasta.
     SefazFora {
@@ -422,6 +424,12 @@ impl DesfechoNfeEmissao {
             Err(erro) => return Self::do_erro(&erro),
         };
         let (numero, serie) = (e.numero.to_string(), e.serie.clone());
+        // a venda que tem outra nota: o que fazer com ela, em qualquer desfecho
+        let outra_nota = e.duas_notas.map(texto_das_duas_notas);
+        let com_a_outra = |t: String| match outra_nota {
+            Some(o) => format!("{t} {o}"),
+            None => t,
+        };
         match &e.resultado.desfecho {
             Desfecho::Autorizada { protocolo, .. } => Self::Autorizada {
                 chave: e.chave.clone(),
@@ -431,7 +439,7 @@ impl DesfechoNfeEmissao {
                 guardada: e.situacao == Some(Situacao::Autorizada),
                 recuperada: e.resultado.recuperada,
                 avisos: (e.avisos.iter().map(|a| aviso(a).texto))
-                    .chain(e.duas_notas.map(|d| texto_das_duas_notas(d).to_string()))
+                    .chain(outra_nota.map(Into::into))
                     .collect(),
             },
             Desfecho::Rejeitada { cstat, motivo } => {
@@ -441,10 +449,10 @@ impl DesfechoNfeEmissao {
                     cstat: cstat.clone(),
                     motivo: sem_codigo(motivo),
                     o_que_fazer: if e.situacao == Some(Situacao::Epec) {
-                        format!(
+                        com_a_outra(format!(
                             "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija no passo \"{}\" e envie de novo, em até 7 dias da emissão.",
                             passo.titulo()
-                        )
+                        ))
                     } else {
                         o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
                     },
@@ -454,7 +462,7 @@ impl DesfechoNfeEmissao {
                 }
             }
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
-                motivo: frase(motivo),
+                motivo: com_a_outra(frase(motivo)),
                 guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {
@@ -467,12 +475,13 @@ impl DesfechoNfeEmissao {
                 chave: e.chave.clone(),
                 numero,
                 serie,
-                motivo: frase(motivo),
+                motivo: com_a_outra(frase(motivo)),
             },
             _ => Self::SemResposta {
                 chave: e.chave.clone(),
                 numero,
                 serie,
+                outra_nota,
             },
         }
     }
@@ -520,6 +529,7 @@ impl DesfechoNfeEmissao {
                 chave,
                 numero,
                 serie,
+                outra_nota: None,
             },
         }
     }

@@ -186,7 +186,7 @@ fn icms_do_xml(g: &Grupo, i: &mut ItemNfe, crt_simples: bool) {
             i.icms = Some(Icms::Tributado);
             i.aliquota_icms = quantidade(Some(g.valor("pICMS")));
         }
-        // a ST retida depende da compra: nao se copia, a conferencia pede
+        // a ST retida depende da compra: nao se copia, a conferencia pede (na correcao a compra e' a mesma)
         Some(Icms::JaCobradoAntes) => i.icms = Some(Icms::JaCobradoAntes),
         Some(outro) => i.icms = Some(outro),
         None if !codigo.is_empty() => i.icms_codigo = Some(codigo.to_string()),
@@ -337,6 +337,17 @@ impl ModeloNfe {
                 ));
             }
         }
+        for (i, item) in m.dados.itens.iter_mut().zip(&n.itens) {
+            if let (Some(Icms::JaCobradoAntes), Some(g)) = (i.icms, &item.imposto.icms) {
+                let dinheiro = |tag| {
+                    // CALADO-OK: com mais de 2 casas o campo fica vazio, e a conferencia o pede
+                    dinheiro_exato(Some(g.valor(tag))).unwrap_or_default()
+                };
+                i.st_base = dinheiro("vBCSTRet");
+                i.st_aliquota = quantidade(Some(g.valor("pST")));
+                i.st_valor = dinheiro("vICMSSTRet");
+            }
+        }
         m.dados.corrige = Some(corrige);
         m.avisos.push(
             "Esta tela traz da nota só o que ela mesma preenche: confira os passos. A nota emitida pela linha de comando ou pela API se corrige por lá, com o mesmo número e a mesma série.".into(),
@@ -348,7 +359,7 @@ impl ModeloNfe {
 const PARCELAS_VENCIDAS: &str =
     "As parcelas da nota anterior já venceram: digite o vencimento da primeira parcela.";
 
-fn nao_se_abre(o_que: &str) -> String {
+pub(crate) fn nao_se_abre(o_que: &str) -> String {
     format!(
         "Esta nota {o_que}, e esta tela não tem isso: a correção sairia diferente, com a mesma chave. Corrija-a pela linha de comando ou pela API, com o mesmo número e a mesma série."
     )
@@ -376,6 +387,20 @@ fn mesmas_parcelas(d: &mut DadosNfe, n: &Nfe) -> bool {
                 let v = dinheiro_exato(Some(*v)).and_then(|t| dinheiro_para_centavos(&t));
                 v == Some(*valor) && vence == em
             })
+}
+
+/// O que a correcao nao pode mudar sem a pessoa editar: a nota menos o emitente, que vem da configuracao, e a versao do
+/// programa.
+pub(crate) fn miolo(xml: &str) -> String {
+    let sem = |t: &str, tag: &str| match (t.find(&format!("<{tag}>")), t.find(&format!("</{tag}>")))
+    {
+        (Some(i), Some(f)) if i < f => format!("{}{}", &t[..i], &t[f..]),
+        _ => t.to_string(),
+    };
+    let nota = xml.split_once("<infNFe").map_or(xml, |(_, d)| d);
+    let nota = nota.split("</infNFe>").next().unwrap_or(nota);
+    let nota = nota.split_once('>').map_or(nota, |(_, d)| d);
+    sem(&sem(nota, "emit"), "verProc")
 }
 
 /// As tags que o XML de uma nota deste assistente pode ter. Todo teste que emite pela janela confere a lista.

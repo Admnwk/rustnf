@@ -57,12 +57,21 @@ impl Emitida {
         }
     }
 
+    /// A off-line que se corrigia recebeu o 539: o cupom ja entregue saiu da lista, e o XML dele ficou em `recusadas/`.
+    #[must_use]
+    pub fn cupom_fora_da_lista(&self) -> bool {
+        // o `tpEmis` esta na chave
+        matches!(self.resultado.desfecho, Desfecho::NumeroJaUsado { .. })
+            && self.situacao.is_none()
+            && self.chave.as_bytes().get(34) == Some(&b'9')
+    }
+
     fn frase_da_nota(&self) -> String {
         let r = &self.resultado;
         match (&r.desfecho, self.situacao) {
             // a off-line que se corrigia: o numero e' de outra nota, e ela saiu da lista
-            (Desfecho::NumeroJaUsado { .. }, None) if off_line(&self.chave) => {
-                format!("{} {}.", r.frase, cupom_guardado(&self.chave))
+            (Desfecho::NumeroJaUsado { .. }, None) if self.cupom_fora_da_lista() => {
+                format!("{} {}.", r.frase, o_cupom_saiu_da_lista(&self.chave, true))
             }
             (Desfecho::Autorizada { .. }, _) => {
                 format!("{} A nota esta guardada na pasta de notas.", r.frase)
@@ -126,16 +135,15 @@ impl Emitida {
     }
 }
 
-/// A chave e' de uma nota emitida off-line (`tpEmis` 9)?
-fn off_line(chave: &str) -> bool {
-    chave.as_bytes().get(34) == Some(&b'9')
-}
-
-/// O que dizer do cupom que saiu da lista com o 539.
-pub(super) fn cupom_guardado(chave: &str) -> String {
+/// O que dizer do cupom que saiu da lista com o 539; `guardado` = o XML dele esta em `recusadas/`.
+pub(super) fn o_cupom_saiu_da_lista(chave: &str, guardado: bool) -> String {
+    let xml = if guardado {
+        format!("O XML dele ficou em recusadas/{chave}-NFe.xml, na pasta da NFC-e")
+    } else {
+        "O XML dele nao estava na pasta da NFC-e".to_string()
+    };
     format!(
-        "O cupom ja entregue saiu da lista, porque o numero dele e' de outra nota na SEFAZ. O XML dele ficou em \
-         recusadas/{chave}-NFe.xml, na pasta da NFC-e: fale com o contador"
+        "O cupom ja entregue saiu da lista, porque o numero dele e' de outra nota na SEFAZ. {xml}: fale com o contador"
     )
 }
 

@@ -92,7 +92,12 @@ impl Indice {
         let situacoes: std::collections::HashMap<String, (Situacao, bool)> = self
             .notas
             .iter()
-            .map(|r| (r.chave.clone(), (r.situacao, r.ja_recusada)))
+            .map(|r| {
+                (
+                    r.chave.clone(),
+                    (r.situacao, r.ja_recusada || r.corrigivel()),
+                )
+            })
             .collect();
         for r in self.notas.iter_mut().filter(|r| trocada(r)) {
             let do_epec = situacoes.get(&r.substituida_por);
@@ -636,14 +641,21 @@ impl NotasNfe {
     /// Guarda, fora do indice, o XML da NFC-e off-line como o consumidor a levou: a nota vai sair corrigida, ou a SEFAZ a recusou
     /// porque o numero ja e' de outra (539). A primeira versao e' a do cupom: a que ja esta la nao se troca.
     pub(crate) fn guardar_cupom_entregue(&self, chave: &str, xml: &str) -> Result<(), ErroNotas> {
-        let copia = self
-            .pasta
-            .join("recusadas")
-            .join(format!("{}-NFe.xml", self.chave(chave)?));
-        if copia.exists() {
+        if self.cupom_guardado(chave)? {
             return Ok(());
         }
-        atomico::gravar(&copia, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)
+        atomico::gravar(&self.caminho_do_cupom(chave)?, xml.as_bytes())
+            .map_err(|_| ErroNotas::Gravacao)
+    }
+
+    /// O XML do cupom entregue esta em `recusadas/`?
+    pub(crate) fn cupom_guardado(&self, chave: &str) -> Result<bool, ErroNotas> {
+        Ok(self.caminho_do_cupom(chave)?.exists())
+    }
+
+    fn caminho_do_cupom(&self, chave: &str) -> Result<PathBuf, ErroNotas> {
+        let nome = format!("{}-NFe.xml", self.chave(chave)?);
+        Ok(self.pasta.join("recusadas").join(nome))
     }
 
     /// Conta uma consulta da retomada: `tentativas` mais uma e `ultima` no instante dado.
@@ -717,6 +729,8 @@ impl NotasNfe {
             atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
             antes = Some(de_antes);
             r.destinatario_nome.clone_from(&nova.destinatario_nome);
+            // a linha pode so' ter a recusa, sem a marca
+            r.ja_recusada |= !r.recusa.is_empty();
             r.recusa.clone_from(&nova.recusa);
             Ok(())
         });

@@ -7,7 +7,7 @@
 
 use rustnf::nfe::montagem::{Aviso, TipoAviso};
 use rustnf::nfe::sefaz::{Desfecho, Resultado};
-use rustnf_app::nfe::{montar_pedido, Emitida};
+use rustnf_app::nfe::{montar_pedido, DuasNotas, Emitida};
 use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use serde_json::json;
 
@@ -362,5 +362,45 @@ fn ncm_fora_da_tabela_e_aviso_com_o_caminho_da_busca_e_nao_impede() {
             .ends_with("Use \"Buscar NCM\" no produto para conferir o código."),
         "{}",
         a.texto
+    );
+}
+
+/// A venda que tem outra nota: a janela diz o que fazer com ela em qualquer desfecho da correcao.
+#[test]
+fn a_outra_nota_da_venda_aparece_em_todo_desfecho() {
+    let com = |desfecho, situacao, duas| {
+        let mut e = emitida(desfecho, Some(situacao));
+        e.duas_notas = Some(duas);
+        (DesfechoNfeEmissao::de(Ok(e)), texto_das_duas_notas(duas))
+    };
+    let (d, texto) = com(
+        Desfecho::Denegada {
+            cstat: "110".into(),
+            motivo: "Uso Denegado".into(),
+            protocolo: String::new(),
+            nfe_proc: None,
+        },
+        Situacao::Denegada,
+        DuasNotas::OriginalPodeValer,
+    );
+    assert!(matches!(&d, DesfechoNfeEmissao::Denegada { motivo, .. } if motivo.ends_with(texto)));
+    let (d, texto) = com(
+        Desfecho::SemResposta,
+        Situacao::Epec,
+        DuasNotas::RetomeEstaAntes,
+    );
+    assert!(
+        matches!(&d, DesfechoNfeEmissao::SemResposta { outra_nota, .. } if *outra_nota == Some(texto))
+    );
+    let (d, texto) = com(
+        Desfecho::Rejeitada {
+            cstat: "778".into(),
+            motivo: "Informado NCM inexistente".into(),
+        },
+        Situacao::Epec,
+        DuasNotas::CorrijaEstaAntes,
+    );
+    assert!(
+        matches!(&d, DesfechoNfeEmissao::Rejeitada { o_que_fazer, .. } if o_que_fazer.ends_with(texto))
     );
 }

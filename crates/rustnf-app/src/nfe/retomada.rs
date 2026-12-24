@@ -307,7 +307,13 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             }
         }
         if r.offline && status == "numero_ja_usado" && situacao.is_none() {
-            aviso = juntos(aviso, Some(super::emissao::cupom_guardado(&r.chave)));
+            aviso = juntos(
+                aviso,
+                Some(super::emissao::o_cupom_saiu_da_lista(
+                    &r.chave,
+                    notas.cupom_guardado(&r.chave)?,
+                )),
+            );
         }
         saida.push(Retomada {
             chave: r.chave.clone(),

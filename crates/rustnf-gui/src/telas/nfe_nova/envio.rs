@@ -270,6 +270,7 @@ impl NovaNfe {
                         chave: String::new(),
                         numero: String::new(),
                         serie: String::new(),
+                        outra_nota: None,
                     })
                 }),
                 None => Feito::Status(ResultadoSefaz::Recusado {

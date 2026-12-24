@@ -12,7 +12,13 @@ use rustnf_app::notas::nfe::NotasNfe;
 use super::*;
 use crate::modelo::nfe_nova::testes::{config_de, contexto, dados_basicos, item, CNPJ};
 use crate::modelo::nfe_nova::{pedido, pendencias, PassoNfe};
-use crate::testes_comuns::PastaTemporaria;
+use std::sync::Arc;
+
+use crate::servicos::{ConexaoReal, ErroTela};
+use crate::testes_comuns::{servicos_de_teste, PastaTemporaria};
+use rustnf_app::config::Config;
+use rustnf_app::notas::nfe::Situacao;
+use serde_json::{json, Value};
 
 fn nfe_de(d: &DadosNfe, crt: u8, regime: &str) -> Nfe {
     nfe::ler(xml_de(d, crt, regime).as_bytes()).unwrap()
@@ -282,4 +288,97 @@ fn a_correcao_a_prazo_guarda_as_parcelas() {
         let e = ModeloNfe::da_recusada(&outra, &xml, &r, 1).unwrap_err();
         assert!(e.contains("de outro jeito"), "{e}");
     }
+}
+
+/// Poe na pasta uma nota em EPEC recusada, com o pedido do assistente mexido por `mudar`.
+fn recusada_na_pasta(d: &DadosNfe, config: &Config, mudar: fn(&mut Value)) -> String {
+    let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
+    let mut p = pedido(d, &contexto(config.nfe.crt, None)).unwrap();
+    p["tp_emis"] = json!(4);
+    p["dh_cont"] = json!(Utc::now().to_rfc3339());
+    p["x_just"] = json!("SEFAZ da UF fora do ar desde as nove horas");
+    mudar(&mut p);
+    let xml = montar_pedido(config, Some(&notas), p, true).unwrap().xml;
+    let r = Registro::da_nfe(&nfe::ler(xml.as_bytes()).unwrap(), Situacao::Pendente);
+    notas.guardar_pendente(&r, &xml).unwrap();
+    notas.marcar_epec(&r.chave).unwrap();
+    notas.anotar_recusa(&r.chave, "cStat 611: GTIN").unwrap();
+    r.chave
+}
+
+/// A correcao so' abre se, sem ninguem editar, ela for a mesma nota: o CFOP e o codigo de barras que a tela nao leva nao se
+/// trocam calados.
+#[test]
+fn a_correcao_sem_editar_e_a_mesma_nota() {
+    let mut a_prazo = dados_basicos();
+    a_prazo.pagamento = Pagamento::APrazo;
+    a_prazo.primeiro_vencimento = Utc::now().format("%d/%m/%Y").to_string();
+    let mut com_st = dados_basicos();
+    com_st.itens[0].icms = Some(Icms::JaCobradoAntes);
+    com_st.itens[0].cest = "1709600".into();
+    com_st.itens[0].st_base = "100,00".into();
+    com_st.itens[0].st_aliquota = "18".into();
+    com_st.itens[0].st_valor = "18,00".into();
+    let nada: fn(&mut Value) = |_| {};
+    let casos: [(&str, DadosNfe, fn(&mut Value), bool); 5] = [
+        ("comum", dados_basicos(), nada, true),
+        ("a-prazo", a_prazo, nada, true),
+        ("com-st", com_st, nada, true),
+        (
+            "gtin",
+            dados_basicos(),
+            |p| p["itens"][0]["gtin"] = json!("7891000315507"),
+            false,
+        ),
+        (
+            "cfop",
+            dados_basicos(),
+            |p| p["itens"][0]["cfop"] = json!("5101"),
+            false,
+        ),
+    ];
+    for (nome, d, mudar, abre) in casos {
+        let pasta = PastaTemporaria::nova(&format!("nfe-sem-editar-{nome}"));
+        let config = config_de(&pasta, 1, "");
+        let chave = recusada_na_pasta(&d, &config, mudar);
+        let (s, _) = servicos_de_teste(&pasta.caminho().join("rustnf.toml"), Arc::new(ConexaoReal));
+        match s.correcao_da_nfe(&config, &chave) {
+            Ok(m) => {
+                assert!(abre, "{nome}");
+                assert!(
+                    !m.avisos.iter().any(|a| a.contains("comparar")),
+                    "{nome}: {:?}",
+                    m.avisos
+                );
+            }
+            Err(ErroTela::Valor(t)) => {
+                assert!(
+                    !abre && t.contains("preencheria de outro jeito"),
+                    "{nome}: {t}"
+                );
+            }
+            Err(outro) => panic!("{nome}: {outro:?}"),
+        }
+    }
+}
+
+/// A correcao feita dias depois guarda o vencimento que ja passou: e' o da venda. A venda nova nao pode vencer antes de hoje.
+#[test]
+fn a_correcao_aceita_o_vencimento_que_passou() {
+    let mut d = dados_basicos();
+    d.pagamento = Pagamento::APrazo;
+    let ontem = Utc::now() - Duration::days(1);
+    d.primeiro_vencimento = ontem.format("%d/%m/%Y").to_string();
+    let c = contexto(1, None);
+    let vencida = |d: &DadosNfe| {
+        (pendencias(d, &c).iter()).any(|p| p.mensagem.contains("vence antes de hoje"))
+    };
+    assert!(vencida(&d));
+    d.corrige = CorrecaoNfe::da_linha(&Registro {
+        chave: "k".into(),
+        serie: "1".into(),
+        numero: "3".into(),
+        ..Registro::default()
+    });
+    assert!(d.corrige.is_some() && !vencida(&d));
 }

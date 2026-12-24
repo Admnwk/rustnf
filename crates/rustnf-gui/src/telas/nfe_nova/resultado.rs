@@ -689,6 +689,7 @@ impl NovaNfe {
                 chave,
                 numero,
                 serie,
+                outra_nota,
             } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
@@ -698,6 +699,7 @@ impl NovaNfe {
                         cx,
                     ))
                     .child(div().text_sm().child(TEXTO_SEM_RESPOSTA))
+                    .children(outra_nota.map(|t| div().text_sm().child(t)))
                     .child(linha_de_resumo(
                         "Nota",
                         format!("nº {numero}, série {serie}"),

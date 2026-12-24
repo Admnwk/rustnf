@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app};
-use rustnf_app::notas::nfe::{ambiente_de, Situacao};
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
 use serde_json::Value;
 
 use super::nfe::{montar, Sessao};
@@ -23,9 +23,12 @@ use crate::modelo::nfe_emissao::{
     conferencia, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
-use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
-use crate::modelo::nfe_nova::{ContextoNfe, PendenciaNfe};
+use crate::modelo::nfe_modelo::{miolo, nao_se_abre, ClienteConhecido, ModeloNfe};
+use crate::modelo::nfe_nova::{pedido, ContextoNfe, PendenciaNfe};
 use crate::modelo::nfe_rascunho::{self, Rascunho};
+
+/// A correcao abriu sem a comparacao com a nota enviada: falta um dado que so' a pessoa tem.
+const NAO_COMPAROU: &str = "Não deu para comparar esta correção com a nota enviada: confira cada campo, o CFOP e o código de barras inclusive, porque ela sai com a mesma chave.";
 
 /// Le o arquivo da pasta de notas ate o limite; `None` se nao existe, nao le ou passa do limite.
 fn ler_arquivo(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
@@ -195,7 +198,33 @@ impl Servicos {
         };
         let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
         let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
-        ModeloNfe::da_recusada(&nfe, &xml, &registro, config.nfe.crt).map_err(ErroTela::Valor)
+        let mut m = ModeloNfe::da_recusada(&nfe, &xml, &registro, config.nfe.crt)
+            .map_err(ErroTela::Valor)?;
+        match self.sem_editar(config, &notas, &m) {
+            Some(nova) if nova == miolo(&xml) => {}
+            Some(_) => {
+                return Err(ErroTela::Valor(nao_se_abre(
+                    "tem valores que o assistente preencheria de outro jeito",
+                )))
+            }
+            None => m.avisos.push(NAO_COMPAROU.into()),
+        }
+        Ok(m)
+    }
+
+    /// O [`miolo`] da nota que a correcao `m` mandaria sem ninguem editar nada; `None` se ela nao monta assim.
+    fn sem_editar(&self, config: &Config, notas: &NotasNfe, m: &ModeloNfe) -> Option<String> {
+        let mut d = m.dados.clone();
+        // em homologacao a montagem poe o texto de teste no lugar dos dois
+        for vazio in (d.itens.iter_mut().map(|i| &mut i.descricao)).chain([&mut d.nome]) {
+            if vazio.is_empty() {
+                *vazio = "TESTE".into();
+            }
+        }
+        // CALADO-OK: sem montar, quem chama avisa que nao comparou
+        let p = pedido(&d, &self.contexto_da_nfe(config)).ok()?;
+        let nova = app::montar_pedido(config, Some(notas), p, true).ok()?;
+        Some(miolo(&nova.xml))
     }
 
     // ---------------------------------------------------------------- conferencia (sem rede)

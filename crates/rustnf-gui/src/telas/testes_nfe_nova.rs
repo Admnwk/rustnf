@@ -562,6 +562,7 @@ fn recusada_na_retomada_a_nota_do_epec_se_corrige_com_a_mesma_chave(cx: &mut Tes
         chave: chave.clone(),
         numero: "3".into(),
         serie: "1".into(),
+        outra_nota: None,
     };
     c.nova.update(cx, |n, cx| {
         n.fase = Fase::Desfecho(Box::new(sem_resposta));

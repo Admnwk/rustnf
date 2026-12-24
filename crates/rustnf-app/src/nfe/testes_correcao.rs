@@ -339,3 +339,44 @@ async fn a_original_autorizada_depois_da_recusa_espera_a_correcao() {
         "{aviso}"
     );
 }
+
+/// A linha que so' tem a recusa, sem a marca de que ja houve uma: corrigida e sem resposta, ela ainda segura a original.
+#[tokio::test]
+async fn a_linha_sem_a_marca_da_recusa_segura_a_original() {
+    let c = Cenario::novo("epec-sem-marca", vec![(AUT, tempo()), (CON, tempo())]);
+    let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+    let e = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+        .await
+        .unwrap();
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (AUT, envio("611", GTIN, "")),
+    ]);
+    retomar(&depois(&c, 5)).await.unwrap();
+    let indice = c.notas.pasta().join("indice.json");
+    let mut v: Value = serde_json::from_slice(&std::fs::read(&indice).unwrap()).unwrap();
+    for n in v["notas"].as_array_mut().unwrap() {
+        n.as_object_mut().unwrap().remove("ja_recusada");
+    }
+    std::fs::write(&indice, v.to_string()).unwrap();
+    let a_fazer = || c.notas.registro(&original).unwrap().a_fazer();
+    assert_eq!(a_fazer(), "consultar");
+    let r = c.notas.registro(&e.registrado.chave).unwrap();
+    c.roteiro(vec![(AUT, tempo()), (CON, tempo())]);
+    let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
+    assert_eq!(e.duas_notas, Some(DuasNotas::RetomeEstaAntes));
+    assert_eq!(a_fazer(), "consultar");
+}
+
+/// O 539 so' diz onde o XML do cupom ficou se ele ficou.
+#[test]
+fn o_cupom_sem_arquivo_nao_se_diz_guardado() {
+    let texto = super::emissao::o_cupom_saiu_da_lista;
+    assert!(texto("k", true).contains("recusadas/k-NFe.xml"));
+    let sem = texto("k", false);
+    assert!(
+        !sem.contains("recusadas/") && sem.contains("nao estava na pasta"),
+        "{sem}"
+    );
+}
