@@ -322,11 +322,10 @@ impl ModeloNfe {
     ///
     /// O que dizer se o numero da linha nao se le.
     pub fn da_recusada(n: &Nfe, r: &Registro, crt: u8) -> Result<Self, String> {
-        let numero = r
-            .numero
-            .trim()
-            .parse()
-            .map_err(|_| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
+        let numero =
+            r.numero.trim().parse().map_err(|_| {
+                "O número desta nota não se lê: não há como corrigi-la.".to_string()
+            })?;
         let mut m = Self::da_nfe(n, crt);
         m.dados.corrige = Some(CorrecaoNfe {
             chave: r.chave.clone(),

@@ -337,7 +337,10 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         resultado.desfecho,
         Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. }
     );
-    if let Some(ficou) = ficou.as_ref().filter(|_| recusada && corrige.is_none() && !registro.offline) {
+    if let Some(ficou) = ficou
+        .as_ref()
+        .filter(|_| recusada && corrige.is_none() && !registro.offline)
+    {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);

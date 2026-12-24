@@ -75,7 +75,11 @@ async fn a_nota_em_epec_recusada_sai_corrigida_com_a_mesma_chave() {
         ("", NPROT_EPEC)
     );
     assert_eq!((ficou.eventos.len(), ficou.desde), (1, r.desde));
-    assert!(c.notas.ler_proc(&r.chave).unwrap().contains("Dado corrigido"));
+    assert!(c
+        .notas
+        .ler_proc(&r.chave)
+        .unwrap()
+        .contains("Dado corrigido"));
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 }
 
@@ -100,7 +104,10 @@ async fn o_que_o_epec_registrou_nao_muda() {
             com(|p| p["dest"]["documento"] = json!("11444777000161")),
             "o documento do destinatario",
         ),
-        (com(|p| p["emissao"] = json!("2026-10-01T08:00:00-03:00")), "data de emissao"),
+        (
+            com(|p| p["emissao"] = json!("2026-10-01T08:00:00-03:00")),
+            "data de emissao",
+        ),
     ] {
         for r in [
             emitir(&c.ctx(), p.clone(), true).await.map(|_| ()),
@@ -179,7 +186,9 @@ async fn so_se_corrige_a_que_a_sefaz_recusou() {
     let (c, r) = recusada("epec-da-tela").await;
     let mut p = corrigido(&r);
     p.as_object_mut().unwrap().remove("numero");
-    let e = corrigir_em_epec(&c.ctx(), p, true, &r.chave).await.unwrap_err();
+    let e = corrigir_em_epec(&c.ctx(), p, true, &r.chave)
+        .await
+        .unwrap_err();
     assert!(e.to_string().contains("numero e a serie dela"), "{e}");
     c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
     let e = corrigir_em_epec(&c.ctx(), corrigido(&r), true, &r.chave)
@@ -203,7 +212,10 @@ async fn a_correcao_guarda_o_vinculo_com_a_original() {
     let r = c.notas.registro(&novo).unwrap();
     c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
     let e = emitir(&c.ctx(), corrigido(&r), true).await.unwrap();
-    assert_eq!((e.chave, e.situacao), (novo.clone(), Some(Situacao::Autorizada)));
+    assert_eq!(
+        (e.chave, e.situacao),
+        (novo.clone(), Some(Situacao::Autorizada))
+    );
     assert_eq!(c.notas.registro(&novo).unwrap().substitui, original);
     assert_eq!(c.notas.registro(&original).unwrap().substituida_por, novo);
 }
@@ -227,7 +239,10 @@ async fn a_original_nao_se_cancela_antes_da_correcao() {
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     let de = |k: &str| feitos.iter().find(|f| f.chave == k).unwrap();
     assert_eq!(de(&original).a_fazer(), "consultar");
-    assert!(de(&original).aviso_inteiro().unwrap().contains("corrija a 2"));
+    assert!(de(&original)
+        .aviso_inteiro()
+        .unwrap()
+        .contains("corrija a 2"));
     assert_eq!(de(&novo).duas_notas, Some(DuasNotas::CorrijaEstaAntes));
     assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "consultar");
     // corrigida, a ordem de cancelar a original volta

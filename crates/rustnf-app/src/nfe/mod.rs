@@ -41,9 +41,9 @@ mod testes;
 #[cfg(test)]
 pub(crate) mod testes_comuns;
 #[cfg(test)]
-pub(crate) mod testes_dfe;
-#[cfg(test)]
 mod testes_correcao;
+#[cfg(test)]
+pub(crate) mod testes_dfe;
 #[cfg(test)]
 mod testes_entrega;
 #[cfg(test)]

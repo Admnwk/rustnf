@@ -477,12 +477,8 @@ impl NovaNfe {
             .saturating_sub(usize::from(self.dados.corrige.is_some()));
         if outras > 0 {
             col = col.child(
-                faixa(
-                    Gravidade::Aviso,
-                    aviso_de_pendentes_ao_enviar(outras),
-                    cx,
-                )
-                .id("nfe-enviar-com-pendente"),
+                faixa(Gravidade::Aviso, aviso_de_pendentes_ao_enviar(outras), cx)
+                    .id("nfe-enviar-com-pendente"),
             );
         }
         col = col

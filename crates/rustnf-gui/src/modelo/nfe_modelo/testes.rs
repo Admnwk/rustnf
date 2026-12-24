@@ -190,14 +190,20 @@ fn a_recusada_volta_como_correcao() {
     };
     let m = ModeloNfe::da_recusada(&n, &r, 1).unwrap();
     let x = m.dados.corrige.clone().unwrap();
-    assert_eq!((x.chave.as_str(), x.serie.as_str(), x.numero), ("k", "3", 12));
+    assert_eq!(
+        (x.chave.as_str(), x.serie.as_str(), x.numero),
+        ("k", "3", 12)
+    );
     let aviso = x.aviso();
     assert!(
         aviso.contains("NF-e 12 (série 3)") && aviso.contains("(cStat 611: GTIN)"),
         "{aviso}"
     );
     let p = pedido(&m.dados, &c).unwrap();
-    assert_eq!((&p["numero"], &p["serie"]), (&serde_json::json!(12), &serde_json::json!("3")));
+    assert_eq!(
+        (&p["numero"], &p["serie"]),
+        (&serde_json::json!(12), &serde_json::json!("3"))
+    );
     // a venda nova nao leva numero
     let p = pedido(&ModeloNfe::da_nfe(&n, 1).dados, &c).unwrap();
     assert!(p.get("numero").is_none());

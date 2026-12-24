@@ -42,12 +42,7 @@ impl Corrigida {
     /// # Errors
     ///
     /// [`Erro::Recusa`] com o que mudou.
-    pub(crate) fn conferir(
-        &self,
-        nova: &Registro,
-        assinada: &str,
-        lida: &Nfe,
-    ) -> Result<(), Erro> {
+    pub(crate) fn conferir(&self, nova: &Registro, assinada: &str, lida: &Nfe) -> Result<(), Erro> {
         if self.registro.offline {
             crate::nfce::conferir_a_correcao(self, nova, lida)
         } else {
@@ -101,8 +96,16 @@ pub(super) fn como_o_epec_registrou(
     let mudou = [
         ("ie", "a inscricao estadual do emitente", a.ie == n.ie),
         ("tp_nf", "o tipo (entrada ou saida)", a.tp_nf == n.tp_nf),
-        ("dest.documento", "o documento do destinatario", destinatario),
-        ("dest.ie", "a inscricao estadual do destinatario", a.dest_ie == n.dest_ie),
+        (
+            "dest.documento",
+            "o documento do destinatario",
+            destinatario,
+        ),
+        (
+            "dest.ie",
+            "a inscricao estadual do destinatario",
+            a.dest_ie == n.dest_ie,
+        ),
         ("dest.uf", "a UF do destinatario", a.dest_uf == n.dest_uf),
         ("itens", "o valor da nota", a.v_nf == n.v_nf),
         ("itens", "o valor do ICMS", a.v_icms == n.v_icms),
@@ -188,10 +191,7 @@ fn fixar(
     pedido.insert("emissao".into(), emissao);
     pedido.insert("tp_emis".into(), json!(if r.offline { 9 } else { 4 }));
     pedido.insert("dh_cont".into(), json!(entrada.0.to_rfc3339()));
-    pedido.insert(
-        "x_just".into(),
-        json!(lida.ide.contingencia_justificativa),
-    );
+    pedido.insert("x_just".into(), json!(lida.ide.contingencia_justificativa));
     Ok((assinada, lida))
 }
 
@@ -239,7 +239,11 @@ pub(crate) fn por_que_nao<T: Transporte>(
 ) -> Result<Erro, Erro> {
     let notas = ctx.pasta()?;
     let r = notas.registro(chave)?;
-    let modelo = if notas.modelo() == "65" { "NFC-e" } else { "NF-e" };
+    let modelo = if notas.modelo() == "65" {
+        "NFC-e"
+    } else {
+        "NF-e"
+    };
     let nota = format!("a {modelo} {} (serie {})", r.numero, r.serie);
     let (dela, agora) = (
         ambiente_de(&r.ambiente),
