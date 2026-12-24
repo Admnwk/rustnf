@@ -474,7 +474,8 @@ pub(crate) fn conferir_deson(
             ));
         }
         if mot.as_deref() == Some("7") {
-            let cfop = cfop.trim();
+            let cfop = sem_separador(cfop);
+            let cfop = cfop.as_str();
             if ind != Some(1) {
                 return Err(erro_r(
                     format!("{k}motDesICMS 7 (SUFRAMA) exige indDeduzDeson 1 -- N28-12"),

@@ -168,8 +168,8 @@ impl Contexto {
     }
 }
 
-/// O grupo e' OBRIGATORIO (rejeicao 694)? Nao, nos retornos, remessas, CFOP e CST sem DIFAL, no Simples (CRT 1), na
-/// partilha (ICMSPart), na entrada, nas finalidades 2 e 3 e quando a entrega e' na UF do emitente.
+/// O grupo e' OBRIGATORIO (rejeicao 694)? Nao, nos retornos, remessas, CFOP e CST sem DIFAL, no Simples e no MEI (CRT 1 e 4), na
+/// partilha (ICMSPart), na entrada, nas finalidades 2, 3, 5 e 6 e quando a entrega e' na UF do emitente.
 #[must_use]
 pub(crate) fn exige_grupo(c: &Contexto) -> bool {
     if !c.base()
@@ -177,8 +177,8 @@ pub(crate) fn exige_grupo(c: &Contexto) -> bool {
         || c.tp_nf == 0
         || c.cfop_retorno
         || c.cfop_remessa
-        || matches!(c.fin_nfe, 2 | 3)
-        || c.crt == 1
+        || matches!(c.fin_nfe, 2 | 3 | 5 | 6)
+        || matches!(c.crt, 1 | 4)
     {
         return false;
     }
@@ -191,7 +191,7 @@ pub(crate) fn exige_grupo(c: &Contexto) -> bool {
     {
         return false;
     }
-    !(CFOP_FORA.contains(&c.cfop.replace('.', "").as_str())
+    !(CFOP_FORA.contains(&super::formato::sem_separador(&c.cfop).as_str())
         || CST_SEM_DIFAL.contains(&c.cst.as_str()))
 }
 
@@ -279,4 +279,25 @@ pub fn calcular(e: &Entrada) -> Result<Grupo, String> {
         g.v_fcp_uf_dest = Some(c(arred(i128::from(bd) * p_fcp, 1_000_000))?);
     }
     Ok(g)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// NA01-20 (694): a venda interestadual a consumidor final deve o grupo; as finalidades 2, 3, 5 e 6 e o Simples, nao.
+    #[test]
+    fn quem_deve_o_grupo() {
+        let com = |fin_nfe, crt| {
+            exige_grupo(&Contexto {
+                fin_nfe,
+                crt,
+                ..Contexto::novo(2, 1, 9)
+            })
+        };
+        assert!(com(1, 3) && com(4, 3) && com(1, 2));
+        for (fin, crt) in [(2, 3), (3, 3), (5, 3), (6, 3), (1, 1), (1, 4)] {
+            assert!(!com(fin, crt), "finNFe {fin} CRT {crt}");
+        }
+    }
 }

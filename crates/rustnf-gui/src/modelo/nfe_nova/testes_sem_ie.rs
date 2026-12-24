@@ -44,12 +44,33 @@ fn ctx() -> ContextoNfe {
     }
 }
 
-/// Sem as perguntas do ICMS: a aliquota vazia nao e' pendencia.
+/// Sem as perguntas do ICMS (a aliquota vazia nao e' pendencia) e com a venda de bem do ativo, que sai sem a IE.
 fn sem_icms(mut d: DadosNfe) -> DadosNfe {
     for i in &mut d.itens {
         i.aliquota_icms.clear();
+        i.cfop = Some("5551".into());
     }
     d
+}
+
+/// 159: a venda comum nao sai sem a IE, nem pela tabela nem com o CFOP digitado; com a IE, sai.
+#[test]
+fn a_venda_comum_sem_ie_e_pendencia_do_produto() {
+    let mut d = dados_basicos();
+    let da_159 = |d: &DadosNfe, c: &ContextoNfe| {
+        let todas = pendencias(d, c);
+        todas
+            .into_iter()
+            .find(|p| p.mensagem.contains("sem inscrição estadual"))
+    };
+    let p = da_159(&d, &ctx()).unwrap();
+    assert!(p.mensagem.contains("CFOP 5102"), "{p:?}");
+    assert!(p.como_resolver.contains("(5551); comodato"), "{p:?}");
+    assert!(pedido(&d, &ctx()).is_err());
+    d.itens[0].cfop = Some("5.102".into());
+    assert!(da_159(&d, &ctx()).is_some());
+    assert!(da_159(&d, &contexto(3, Some(RegimePisCofins::NaoCumulativo))).is_none());
+    assert!(da_159(&sem_icms(d), &ctx()).is_none());
 }
 
 #[test]
@@ -98,6 +119,7 @@ fn venda_a_consumidor_de_outro_estado_sem_ie_nao_pede_o_difal() {
     d.cep = "40020000".into();
     d.logradouro = "Rua Chile".into();
     d.bairro = "Centro".into();
+    d.itens[0].cfop = Some("6551".into());
     let c = ctx();
     assert!(!nota_exige_o_grupo(&d, &c));
     let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));

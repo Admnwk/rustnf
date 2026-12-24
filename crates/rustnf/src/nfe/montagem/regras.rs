@@ -94,7 +94,83 @@ fn presenca(n: &Nota) -> Vec<String> {
     out
 }
 
-/// 806 (CST 60 e CSOSN 500 sem CEST) e 508 ([`cst_nao_contribuinte`]). Ficam aqui (lista) e nao no `montar` para nao
+/// CSOSN que a N12a-70 admite na operacao com nao contribuinte.
+const CSOSN_NAO_CONTRIBUINTE: [&str; 5] = ["102", "103", "300", "400", "500"];
+/// Conserto e demonstracao: fora da N12a-70.
+const CFOP_CONSERTO_DEMONSTRACAO: [&str; 6] = ["5912", "5913", "5915", "5916", "6915", "6916"];
+/// CSOSN do MEI (N12a-80).
+const CSOSN_MEI: [&str; 4] = ["102", "300", "400", "900"];
+/// CFOP do MEI com o CSOSN 102 e com o 900 (N12a-90).
+const CFOP_MEI_102: [&str; 2] = ["5102", "6102"];
+const CFOP_MEI_900: [&str; 32] = [
+    "1202", "1501", "1503", "1504", "1505", "1506", "1553", "1904", "2202", "2501", "2503", "2504",
+    "2505", "2506", "2553", "2904", "5202", "5501", "5502", "5504", "5505", "5551", "5904", "5933",
+    "6202", "6501", "6502", "6504", "6505", "6551", "6904", "6933",
+];
+
+/// O CSOSN da NF-e 55 (NT 2024.001 v1.10): 600 (N12a-70) a nao contribuinte, fora a entrada, o conserto, a demonstracao e o MEI com
+/// 900 em 5904 e 6904 (criterio da UF: nao se acusa); 782 (N12a-80) e 337 (N12a-90) do MEI, fora a exportacao e o DANFE
+/// simplificado, que tem lista propria.
+fn csosn_na_nfe(n: &Nota, it: &Item, cod: &str, ni: usize) -> Vec<String> {
+    let mut out = Vec::new();
+    if n.modelo != 55 || cod.len() != 3 {
+        return out;
+    }
+    let cfop = sem_separador(&it.cfop);
+    let (cfop, mei) = (cfop.as_str(), n.emit.crt == 4);
+    let nao_contribuinte = n.dest.as_ref().is_some_and(|d| d.ind_ie_dest == 9);
+    let da_uf = mei && cod == "900" && matches!(cfop, "5904" | "6904");
+    if n.tp_nf == 1
+        && nao_contribuinte
+        && !CSOSN_NAO_CONTRIBUINTE.contains(&cod)
+        && !CFOP_CONSERTO_DEMONSTRACAO.contains(&cfop)
+        && !da_uf
+    {
+        out.push(format!(
+            "600-Rejeicao: CSOSN incompativel na operacao com Nao Contribuinte [nItem: {ni}]"
+        ));
+    }
+    if mei && n.id_dest != 3 && !super::nfce::varejo(n) {
+        if !CSOSN_MEI.contains(&cod) {
+            out.push(format!(
+                "782-Rejeicao: CSOSN invalido para emitente MEI (CRT=4) [nItem: {ni}]"
+            ));
+        } else if (cod == "102" && !CFOP_MEI_102.contains(&cfop))
+            || (cod == "900" && !CFOP_MEI_900.contains(&cfop))
+        {
+            out.push(format!(
+                "337-Rejeicao: CFOP invalido para emitente MEI (CRT=4) [nItem: {ni}]"
+            ));
+        }
+    }
+    out
+}
+
+/// I08-191 (159, NT 2026.007): sem a IE do emitente, a NF-e so' leva CFOP com `indExcIBSCBS` 1 na Tabela CFOP, fora a devolucao e
+/// a nota de credito 03. O CFOP que a tabela nao tem nao se acusa aqui.
+fn cfop_do_exclusivo(n: &Nota) -> Vec<String> {
+    // CALADO-OK: `finNFe` 5 ou 6 sem o tipo tem recusa propria na montagem
+    let credito_03 = tipos(n).is_ok_and(|(_, c)| c.as_deref() == Some("03"));
+    if n.modelo != 55 || !super::ide::sem_ie(n) || n.fin_nfe == 4 || credito_03 {
+        return Vec::new();
+    }
+    let proibido = |it: &Item| {
+        crate::cfop::info(&sem_separador(&it.cfop)).is_some_and(|t| t.ind_exc_ibscbs == 0)
+    };
+    n.itens
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| proibido(it))
+        .map(|(i, _)| {
+            format!(
+                "159-Rejeicao: Operacao nao permitida para contribuinte exclusivo do IBS/CBS. [nItem: {}]",
+                i + 1
+            )
+        })
+        .collect()
+}
+
+/// 806 (CST 60 e CSOSN 500 sem CEST), as do CSOSN ([`csosn_na_nfe`]) e 508 ([`cst_nao_contribuinte`]). Ficam aqui (lista) e nao no `montar` para nao
 /// quebrar quem monta a nota e so' quer saber o que a SEFAZ diria.
 fn icms_item(n: &Nota) -> Vec<String> {
     let mut out = Vec::new();
@@ -112,6 +188,7 @@ fn icms_item(n: &Nota) -> Vec<String> {
                 "508-Rejeicao: CST incompativel na operacao com Nao Contribuinte [nItem: {ni}]"
             ));
         }
+        out.extend(csosn_na_nfe(n, it, cod, ni));
     }
     out
 }
@@ -127,6 +204,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     out.extend(gtin(n));
     out.extend(presenca(n));
     out.extend(icms_item(n));
+    out.extend(cfop_do_exclusivo(n));
     out.extend(cred_pres(n));
     out.extend(super::nfce::como_lista(&cred_pres_pela_emissao(n)));
     match aliquota_pela_emissao(n) {
@@ -421,7 +499,7 @@ pub(crate) fn modelo_referenciado(n: &Nota) -> Vec<String> {
     }
     if modelos.iter().any(|m| m.as_deref() == Some("65")) {
         for (i, it) in n.itens.iter().enumerate() {
-            if matches!(it.cfop.trim().replace('.', "").as_str(), "5929" | "6929") {
+            if matches!(sem_separador(&it.cfop).as_str(), "5929" | "6929") {
                 out.push(format!(
                     "375-Rejeicao: NF-e com lancamento relativo a Cupom Fiscal referencia uma NFC-e [nItem: {}]",
                     i + 1
@@ -465,15 +543,24 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
                 .into(),
         );
     }
-    // VC01-30 (NT 2025.002 v1.60): debito 03, 04 e 09 e credito 06
-    if matches!(deb, Some("03") | Some("04") | Some("09")) || cred == Some("06") {
-        for (i, r) in rr.iter().enumerate() {
-            if r.is_empty() {
-                out.push(format!(
-                    "1038-Rejeicao: DFeReferenciado nao informado [nItem: {}]",
-                    i + 1
-                ));
-            }
+    // VC01-30 (NT 2025.002): debito 03 e 04 e credito 06 desde a v1.51; o debito 09, o bem movel usado na saida e o item
+    // com gEstornoCred, so' na 3a onda da v1.60
+    let onda3 = desde(n, dia, "nt2025_002.v1_60_onda3");
+    let toda = matches!(deb, Some("03") | Some("04"))
+        || cred == Some("06")
+        || (onda3 && deb == Some("09"));
+    for (i, (r, it)) in rr.iter().zip(&n.itens).enumerate() {
+        let usado = n.tp_nf == 1
+            && it
+                .ind_bem_movel_usado
+                .as_deref()
+                .is_some_and(|s| !s.trim().is_empty());
+        let do_item = onda3 && (usado || it.ibscbs.as_ref().is_some_and(tem_estorno));
+        if r.is_empty() && (toda || do_item) {
+            out.push(format!(
+                "1038-Rejeicao: DFeReferenciado nao informado [nItem: {}]",
+                i + 1
+            ));
         }
     }
     if deb == Some("03") {
@@ -490,7 +577,7 @@ pub(crate) fn grupo_vc(n: &Nota) -> Vec<String> {
     if fin == 4 && nova {
         if n.refs_nfe.is_empty() {
             for (i, (r, it)) in rr.iter().zip(&n.itens).enumerate() {
-                if r.is_empty() && !matches!(it.cfop.trim(), "5921" | "6921") {
+                if r.is_empty() && !matches!(sem_separador(&it.cfop).as_str(), "5921" | "6921") {
                     out.push(format!("321-Rejeicao: NF-e de devolucao de mercadoria nao possui documento fiscal referenciado por item [nItem: {}]", i + 1));
                 }
             }

@@ -107,8 +107,8 @@ fn nfce_com_dfe_refs_e_recusada() {
     );
 }
 
-/// VC01-30 (1038): a nota de debito 09 (retorno por recusa parcial na entrega) exige o `DFeReferenciado` em cada item,
-/// como o debito 03 e 04 e o credito 06.
+/// VC01-30 (1038): a nota de debito 09 (retorno por recusa parcial na entrega) exige o `DFeReferenciado` em cada item a
+/// partir da 3a onda da v1.60 (producao 26/04/2027).
 #[test]
 fn debito_09_sem_referencia_no_item_e_1038() {
     let mut v = perda();
@@ -118,11 +118,14 @@ fn debito_09_sem_referencia_no_item_e_1038() {
         let o = it.as_object_mut().unwrap();
         o.remove("dfe_refs");
         o.insert("cfop".into(), json!("5202"));
-        o["ibscbs"] = json!({"cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2026-12-14",
+        o["ibscbs"] = json!({"cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2027-04-26",
                              "tp_nf_debito": "09"});
     }
-    let n = nota_de_json(&v).unwrap();
-    let c = conferir(&n);
+    v["emissao"] = json!("2027-04-25T10:00:00-03:00");
+    let antes = conferir(&nota_de_json(&v).unwrap());
+    assert!(!antes.iter().any(|x| x.starts_with("1038")), "{antes:?}");
+    v["emissao"] = json!("2027-04-26T10:00:00-03:00");
+    let c = conferir(&nota_de_json(&v).unwrap());
     for i in [1, 2] {
         let r = format!("1038-Rejeicao: DFeReferenciado nao informado [nItem: {i}]");
         assert!(c.contains(&r), "{c:?}");

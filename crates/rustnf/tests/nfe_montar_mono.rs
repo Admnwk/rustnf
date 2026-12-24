@@ -225,7 +225,7 @@ fn o_simples_informa_so_o_cst_monofasico() {
     assert_eq!(regra(montar_json(&p)), "montou");
     p["itens"][0]["icms"] =
         json!({"codigo": "00", "vbc": "5500", "p_icms": "18", "v_icms": "990.00"});
-    assert_eq!(regra(montar_json(&p)), "sem rejeicao (CSOSN)");
+    assert_eq!(regra(montar_json(&p)), "590 (CSOSN)");
 }
 
 /// Diferenca da origem: o XSD (`TDec_0302Max100`) e a NT aceitam o percentual de reducao zero, junto do motivo; nao
