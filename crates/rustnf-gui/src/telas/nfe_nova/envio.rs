@@ -19,7 +19,9 @@ use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_nova::{pedido, PassoNfe};
 use crate::modelo::nfe_resultados::ResumoDaRetomada;
-use crate::servicos::{corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela};
+use crate::servicos::{
+    corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
+};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 /// O motivo da contingencia tem de ter de 15 a 255 caracteres (a regra da biblioteca e do MOC).

@@ -631,7 +631,10 @@ async fn offline_com_o_numero_ja_usado_guarda_o_xml_do_cupom() {
         ),
     ]);
     let feitos = nfe::retomar(&c.depois(5)).await.unwrap();
-    assert_eq!((feitos[0].status, feitos[0].situacao), ("numero_ja_usado", None));
+    assert_eq!(
+        (feitos[0].status, feitos[0].situacao),
+        ("numero_ja_usado", None)
+    );
     assert!(c.notas.listar().unwrap().is_empty());
     let copia = c.notas.pasta().join("recusadas");
     let copia = copia.join(format!("{}-NFe.xml", e.chave()));
