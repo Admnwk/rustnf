@@ -84,7 +84,7 @@ pub use guia::{
     nome_do_ambiente, orientacao_json, orientar_cstat, previsao_do_pedido, previsao_json,
     DIAS_MAXIMO, DIAS_PADRAO, NCM_LIMITE_MAXIMO,
 };
-pub(crate) use pedido::{ambiente_do_pedido, emissao_agora, numero_do_pedido, serie_do_pedido};
+pub(crate) use pedido::emissao_agora;
 pub use pedido::{
     avisos_json, completar_pedido, conferencia_json, montar_pedido, preparar, Montado, Preparada,
 };

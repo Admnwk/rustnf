@@ -232,7 +232,7 @@ pub async fn emitir_nfe(
 }
 
 /// Transmite, corrigida, a NF-e em EPEC `chave` que a SEFAZ recusou. Se ela nao espera mais correcao, nada sai.
-pub async fn corrigir_nfe(
+pub async fn corrigir_nfe_em_epec(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,

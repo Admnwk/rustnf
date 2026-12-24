@@ -101,7 +101,7 @@ async fn o_que_o_epec_registrou_nao_muda() {
             "o valor da nota",
         ),
         (
-            com(|p| p["dest"]["documento"] = json!("11444777000161")),
+            com(|p| p["dest"]["documento"] = json!("11222333000262")),
             "o documento do destinatario",
         ),
         (
