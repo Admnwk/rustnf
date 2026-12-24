@@ -11,6 +11,7 @@
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-procInutNFe.xml   cada faixa inutilizada
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-homologacao-procInutNFe.xml   a faixa inutilizada em teste
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<numero>-<chave>-NFe.xml         a NF-e assinada da substituida inutilizada
+//! <pasta>/nfce/recusadas/<chave>-NFe.xml                       a NFC-e off-line que a SEFAZ recusou por numero ja usado (539)
 //! <pasta>/nfe/indice.json                                      uma linha por nota e por faixa inutilizada
 //! <pasta>/nfe/estado.json                                      o ultimo numero consumido em cada serie, por ambiente
 //! <pasta>/nfe/recebidas/...                                    os documentos RECEBIDOS (distribuicao de DF-e), em [`recebidas`]
@@ -626,8 +627,18 @@ impl NotasNfe {
                 r.substituida_por.clear();
             }
         }
+        let assinada = self.caminho_da_assinada(&atual)?;
+        if atual.offline && assinada.exists() {
+            // o consumidor ja levou este cupom: o que foi entregue a ele fica guardado, fora do indice
+            let xml = std::fs::read(&assinada).map_err(|_| ErroNotas::Leitura)?;
+            let copia = self
+                .pasta
+                .join("recusadas")
+                .join(format!("{}-NFe.xml", atual.chave));
+            atomico::gravar(&copia, &xml).map_err(|_| ErroNotas::Gravacao)?;
+        }
         self.gravar_indice(indice)?;
-        let _ = std::fs::remove_file(self.caminho_da_assinada(&atual)?);
+        let _ = std::fs::remove_file(assinada);
         Ok(true)
     }
 
