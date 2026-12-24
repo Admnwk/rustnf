@@ -10,6 +10,7 @@
 
 use chrono::{Months, NaiveDate};
 use rustnf::danfse::municipio;
+use rustnf_app::notas::nfe::Registro;
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{data_br_para_iso, dinheiro_para_centavos, so_digitos};
@@ -307,6 +308,53 @@ impl ItemNfe {
     }
 }
 
+/// A NF-e em EPEC que a SEFAZ recusou e que o assistente corrige, em vez de ser uma venda nova. Vai no rascunho com os dados.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CorrecaoNfe {
+    /// A chave da nota recusada: a aplicacao so' corrige ela.
+    pub chave: String,
+    /// A serie dela.
+    pub serie: String,
+    /// O numero dela.
+    pub numero: u64,
+    /// O que a SEFAZ recusou.
+    pub recusa: String,
+    /// O dia da emissao, que a correcao nao muda (`AAAA-MM-DD`).
+    pub emissao: String,
+}
+
+impl CorrecaoNfe {
+    /// A correcao da nota desta linha; `None` se o numero dela nao se le.
+    #[must_use]
+    pub fn da_linha(r: &Registro) -> Option<Self> {
+        Some(Self {
+            chave: r.chave.clone(),
+            serie: r.serie.clone(),
+            numero: Some(r.numero_inteiro()).filter(|n| *n > 0)?,
+            recusa: r.recusa.clone(),
+            emissao: r.emissao.chars().take(10).collect(),
+        })
+    }
+
+    /// O dia da emissao.
+    #[must_use]
+    pub fn dia(&self) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(&self.emissao, "%Y-%m-%d").ok()
+    }
+
+    /// O aviso que fica no assistente enquanto a correcao esta aberta.
+    #[must_use]
+    pub fn aviso(&self) -> String {
+        format!(
+            "Correção da NF-e {} (série {}), em contingência: a SEFAZ a recusou ({}). Ela sai com a mesma chave, em até 7 dias da emissão. O cliente, o valor da nota e o ICMS não mudam: o EPEC já os registrou.",
+            self.numero,
+            self.serie,
+            self.recusa.trim_end_matches('.')
+        )
+    }
+}
+
 /// Os dados da NF-e em andamento.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -369,6 +417,9 @@ pub struct DadosNfe {
     pub especie: String,
     /// O peso bruto em kg.
     pub peso_bruto: String,
+    /// A nota recusada que se corrige; `None` = venda nova.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrige: Option<CorrecaoNfe>,
 }
 
 impl Default for DadosNfe {
@@ -403,6 +454,7 @@ impl Default for DadosNfe {
             volumes: String::new(),
             especie: String::new(),
             peso_bruto: String::new(),
+            corrige: None,
         }
     }
 }

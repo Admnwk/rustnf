@@ -145,6 +145,14 @@ impl DesfechoCaixa {
                 motivo: frase(motivo),
                 guia: GuiaSefaz::de(cstat, motivo),
             },
+            Desfecho::NumeroJaUsado { motivo, .. } if e.cupom_fora_da_lista() => {
+                Self::NumeroJaUsado {
+                    texto: format!(
+                        "{} O cupom já entregue saiu da lista, porque o número dele é de outra nota na SEFAZ. O XML dele ficou em recusadas/{chave}-NFe.xml, na pasta da NFC-e: fale com o contador.",
+                        frase(motivo)
+                    ),
+                }
+            }
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {
                 texto: format!(
                     "{} Esta venda não saiu com este número: olhe a lista de notas antes de tentar de novo.",

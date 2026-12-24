@@ -31,7 +31,7 @@ mod testes;
 
 use crate::notas::nfe::NotasNfe;
 
-pub(crate) use correcao::Corrigida;
+pub(crate) use correcao::conferir_a_correcao;
 
 pub use cancelar::{aviso_de_prazo, PRAZO_NACIONAL_HORAS};
 pub use csc::opcoes_qr;

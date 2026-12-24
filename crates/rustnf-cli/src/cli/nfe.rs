@@ -604,6 +604,12 @@ fn linha_da_nota(r: &Registro, com_consultas: bool) -> String {
             r.a_fazer()
         ));
     }
+    if com_consultas && r.corrigivel() {
+        extra.push_str(&format!(
+            "\trecusada ({}): corrija e emita com o numero e a serie dela",
+            r.recusa
+        ));
+    }
     format!(
         "{data}\tnfe {}\tserie {}\t{}\t{}\t{}{extra}\t{}\n",
         r.numero,

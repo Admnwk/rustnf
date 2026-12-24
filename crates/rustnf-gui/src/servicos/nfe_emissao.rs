@@ -14,18 +14,21 @@ use std::sync::Arc;
 
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app};
-use rustnf_app::notas::nfe::{ambiente_de, Situacao};
+use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
 use serde_json::Value;
 
 use super::nfe::{montar, Sessao};
 use super::{ErroTela, FabricaNfe, Preparo, Servicos};
 use crate::modelo::nfe_emissao::{
-    conferencia, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
+    conferencia, erros_da_recusa, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
-use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
-use crate::modelo::nfe_nova::{ContextoNfe, PendenciaNfe};
+use crate::modelo::nfe_modelo::{miolo, nao_se_abre, ClienteConhecido, ModeloNfe};
+use crate::modelo::nfe_nova::{pedido, ContextoNfe, PendenciaNfe};
 use crate::modelo::nfe_rascunho::{self, Rascunho};
+
+/// Sem montar a nota de novo nao ha como saber se a correcao sairia igual a ela.
+const NAO_MONTA: &str = "Esta nota não se monta de novo com a configuração e as regras de agora, e a correção poderia sair diferente, com a mesma chave. Confira as Configurações, ou corrija-a pela linha de comando ou pela API, com o mesmo número e a mesma série.";
 
 /// Le o arquivo da pasta de notas ate o limite; `None` se nao existe, nao le ou passa do limite.
 fn ler_arquivo(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
@@ -169,6 +172,66 @@ impl Servicos {
         Ok(ModeloNfe::da_nfe(&nfe, config.nfe.crt))
     }
 
+    /// A NF-e em EPEC que a SEFAZ recusou, no assistente, para sair corrigida com a mesma chave.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::NotaAusente`]; [`ErroTela::Valor`] se ela e' do outro ambiente, nao espera mais correcao ou o arquivo dela nao
+    /// se le.
+    pub fn correcao_da_nfe(&self, config: &Config, chave: &str) -> Result<ModeloNfe, ErroTela> {
+        let notas = self.notas_nfe(config)?;
+        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        if ambiente_de(&registro.ambiente) != ambiente_de(&config.nfe.ambiente) {
+            return Err(ErroTela::Valor(
+                "Esta nota é do outro ambiente (teste ou produção): volte a ele em Configurações para corrigi-la.".into(),
+            ));
+        }
+        if !registro.corrigivel() {
+            return Err(ErroTela::Valor(
+                "Esta nota não está mais recusada: atualize a lista.".into(),
+            ));
+        }
+        let ilegivel = || {
+            ErroTela::Valor(
+                "O arquivo desta nota não está na pasta de notas ou não se lê: sem ele não há como corrigi-la com a mesma chave.".into(),
+            )
+        };
+        let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
+        let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
+        let m = ModeloNfe::da_recusada(&nfe, &registro, config.nfe.crt).map_err(ErroTela::Valor)?;
+        match self.sem_editar(config, &notas, &m) {
+            Ok(nova) if nova == miolo(&xml) => Ok(m),
+            Ok(_) => Err(ErroTela::Valor(nao_se_abre(
+                "tem valores que o assistente preencheria de outro jeito",
+            ))),
+            Err(motivo) => Err(ErroTela::Valor(format!("{NAO_MONTA} O motivo: {motivo}"))),
+        }
+    }
+
+    /// O [`miolo`] da nota que a correcao `m` mandaria sem ninguem editar nada, ou por que ela nao monta assim.
+    fn sem_editar(
+        &self,
+        config: &Config,
+        notas: &NotasNfe,
+        m: &ModeloNfe,
+    ) -> Result<String, String> {
+        let mut d = m.dados.clone();
+        // em homologacao a montagem poe o texto de teste no lugar dos dois
+        for vazio in (d.itens.iter_mut().map(|i| &mut i.descricao)).chain([&mut d.nome]) {
+            if vazio.is_empty() {
+                *vazio = "TESTE".into();
+            }
+        }
+        let motivo = |p: Vec<PendenciaNfe>| {
+            let textos: Vec<String> = p.into_iter().map(|p| p.mensagem).collect();
+            textos.join(" ")
+        };
+        let p = pedido(&d, &self.contexto_da_nfe(config)).map_err(motivo)?;
+        let nova = app::montar_pedido(config, Some(notas), p, true)
+            .map_err(|e| motivo(erros_da_recusa(&e)))?;
+        Ok(miolo(&nova.xml))
+    }
+
     // ---------------------------------------------------------------- conferencia (sem rede)
 
     /// Confere o pedido pela camada de aplicacao (as regras do leiaute e da SEFAZ), sem rede e sem gastar numero.
@@ -200,6 +263,21 @@ pub async fn emitir_nfe(
         Err(e) => return recusada(&e),
     };
     DesfechoNfeEmissao::de(app::emitir(&s.contexto(), pedido, true).await)
+}
+
+/// Transmite, corrigida, a NF-e em EPEC `chave` que a SEFAZ recusou. Se ela nao espera mais correcao, nada sai.
+pub async fn corrigir_nfe_em_epec(
+    fabrica: Arc<dyn FabricaNfe>,
+    preparo: Preparo,
+    config: Config,
+    pedido: Value,
+    chave: String,
+) -> DesfechoNfeEmissao {
+    let s: Sessao = match montar(&fabrica, preparo, config) {
+        Ok(s) => s,
+        Err(e) => return recusada(&e),
+    };
+    DesfechoNfeEmissao::de(app::corrigir_em_epec(&s.contexto(), pedido, true, &chave).await)
 }
 
 /// Emite em contingencia EPEC. Antes de qualquer coisa confere que nao ha nota sem resposta na pasta: o EPEC e' OUTRA

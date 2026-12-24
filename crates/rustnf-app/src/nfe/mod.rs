@@ -7,8 +7,8 @@
 //! entende a resposta; esta camada completa o pedido com a configuracao, numera pela pasta de notas, guarda o que
 //! a biblioteca devolve e diz o resultado em palavras.
 //!
-//! * [`emitir`], [`epec`] e [`retomar`] -- a emissao, a emissao em contingencia EPEC e a retomada do que ficou sem
-//!   resultado. A NF-e assinada e' GRAVADA como pendente antes de ir a rede: uma queda no meio nunca perde a chave, e a
+//! * [`emitir`], [`epec`] e [`retomar`] -- a emissao (e a correcao da nota em EPEC que a SEFAZ recusou, tambem por
+//!   [`corrigir_em_epec`]), a emissao em contingencia EPEC e a retomada do que ficou sem resultado. A NF-e assinada e' GRAVADA como pendente antes de ir a rede: uma queda no meio nunca perde a chave, e a
 //!   retomada consulta a MESMA chave (nunca gera outra nota);
 //! * [`consultar`], [`status`] e [`danfe_da_pasta`] -- consulta pela chave, estado do servico e o PDF;
 //! * [`cancelar`], [`corrigir`] e [`inutilizar`] -- os eventos e a inutilizacao;
@@ -26,6 +26,7 @@
 
 mod cliente;
 mod consulta;
+pub(crate) mod correcao;
 mod duas_notas;
 mod emissao;
 mod entrega;
@@ -39,6 +40,8 @@ mod retomada;
 mod testes;
 #[cfg(test)]
 pub(crate) mod testes_comuns;
+#[cfg(test)]
+mod testes_correcao;
 #[cfg(test)]
 pub(crate) mod testes_dfe;
 #[cfg(test)]
@@ -66,7 +69,7 @@ pub use consulta::{
     consultar, danfe_da_pasta, danfe_do_xml, estado_do_servico, status, Consultada,
 };
 pub use duas_notas::DuasNotas;
-pub use emissao::{emitir, Emitida};
+pub use emissao::{corrigir_em_epec, emitir, Emitida};
 pub(crate) use emissao::{emitir_corrigindo, preparar_e_gravar};
 pub use entrega::{
     cancelar_entrega, comprovar_entrega, entregas_valendo, registrar_insucesso, DadosComprovante,
@@ -81,7 +84,7 @@ pub use guia::{
     nome_do_ambiente, orientacao_json, orientar_cstat, previsao_do_pedido, previsao_json,
     DIAS_MAXIMO, DIAS_PADRAO, NCM_LIMITE_MAXIMO,
 };
-pub(crate) use pedido::{ambiente_do_pedido, emissao_agora, numero_do_pedido, serie_do_pedido};
+pub(crate) use pedido::emissao_agora;
 pub use pedido::{
     avisos_json, completar_pedido, conferencia_json, montar_pedido, preparar, Montado, Preparada,
 };

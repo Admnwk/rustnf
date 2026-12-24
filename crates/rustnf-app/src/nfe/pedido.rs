@@ -343,11 +343,19 @@ pub struct Montado {
 pub fn montar_pedido(
     config: &Config,
     notas: Option<&NotasNfe>,
-    pedido: Value,
+    mut pedido: Value,
     estrito: bool,
 ) -> Result<Montado, Erro> {
+    // a conferencia da nota em EPEC que se corrige e' a dela, com a chave que ja existe
+    let corrige = match (notas, pedido.as_object_mut()) {
+        (Some(notas), Some(raiz)) => super::correcao::para_conferir(config, notas, raiz)?,
+        _ => None,
+    };
     let p = preparar(config, notas, pedido, Utc::now(), estrito, false)?;
     let m = montagem::montar(&p.nota)?;
+    if let Some((r, antes)) = &corrige {
+        super::correcao::como_o_epec_registrou(r, antes, &m.xml)?;
+    }
     Ok(Montado {
         xml: m.xml,
         chave: m.chave,

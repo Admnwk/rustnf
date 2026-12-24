@@ -7,11 +7,12 @@
 //! chave e protocolo nao se copiam (a aplicacao numera e data a nota nova), e o que nao da para ler fica vazio, para a
 //! conferencia apontar. Mesmo principio do `reaproveitar` da NFS-e. Sem janela.
 
-use rustnf::nfe::{Decimal, Grupo, Item, Nfe, Participante};
+use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
-use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca};
-use super::nfe_nova::{Consumo, DadosNfe, ItemNfe};
+use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca, RegimePisCofins};
+use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
+use rustnf_app::notas::nfe::Registro;
 
 /// O que se sabe de um cliente que ja recebeu NF-e.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -183,7 +184,7 @@ fn icms_do_xml(g: &Grupo, i: &mut ItemNfe, crt_simples: bool) {
             i.icms = Some(Icms::Tributado);
             i.aliquota_icms = quantidade(Some(g.valor("pICMS")));
         }
-        // a ST retida depende da compra: nao se copia, a conferencia pede
+        // a ST retida depende da compra: nao se copia, a conferencia pede (na correcao a compra e' a mesma)
         Some(Icms::JaCobradoAntes) => i.icms = Some(Icms::JaCobradoAntes),
         Some(outro) => i.icms = Some(outro),
         None if !codigo.is_empty() => i.icms_codigo = Some(codigo.to_string()),
@@ -292,9 +293,7 @@ impl ModeloNfe {
             if parcelas >= 2 {
                 d.parcelas = parcelas.to_string();
             }
-            avisos.push(
-                "As parcelas da nota anterior já venceram: digite o vencimento da primeira parcela.".into(),
-            );
+            avisos.push(PARCELAS_VENCIDAS.into());
         }
         if let Some(t) = &n.transporte {
             d.entrega = entrega_do_xml(&t.modalidade_frete);
@@ -308,11 +307,100 @@ impl ModeloNfe {
             }
         }
         if d.itens.iter().any(|i| i.icms == Some(Icms::JaCobradoAntes)) {
-            avisos.push(
-                "O ICMS já cobrado antes depende da compra de cada mercadoria: digite a base, a alíquota e o valor nos detalhes fiscais.".into(),
-            );
+            avisos.push(ST_DA_COMPRA.into());
         }
         Self { dados: d, avisos }
+    }
+
+    /// A NF-e em EPEC que a SEFAZ recusou, para corrigir com a mesma chave.
+    ///
+    /// # Errors
+    ///
+    /// O que dizer se o numero da linha nao se le, ou se a nota tem o que esta tela nao preenche.
+    pub fn da_recusada(n: &Nfe, r: &Registro, crt: u8) -> Result<Self, String> {
+        let corrige = CorrecaoNfe::da_linha(r)
+            .ok_or_else(|| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
+        if let Some(o_que) = o_que_a_tela_mudaria(n) {
+            return Err(nao_se_abre(o_que));
+        }
+        let mut m = Self::da_nfe(n, crt);
+        // a correcao e' a mesma venda, e nao outra parecida: o que o modelo pediria de novo vem da nota
+        m.avisos
+            .retain(|a| a != PARCELAS_VENCIDAS && a != ST_DA_COMPRA);
+        let primeira = n.cobranca.as_ref().and_then(|c| c.duplicatas.first());
+        if let Some(d) = primeira.and_then(|p| p.vencimento) {
+            m.dados.primeiro_vencimento = d.format("%d/%m/%Y").to_string();
+        }
+        for (i, item) in m.dados.itens.iter_mut().zip(&n.itens) {
+            // CALADO-OK: com mais de 2 casas o campo fica vazio, e a nota nao sai igual: a correcao nao se abre
+            let dinheiro = |g: &Grupo, tag| dinheiro_exato(Some(g.valor(tag))).unwrap_or_default();
+            let imposto = &item.imposto;
+            i.cfop = Some(item.cfop.clone());
+            if let (Some(Icms::JaCobradoAntes), Some(g)) = (i.icms, &imposto.icms) {
+                i.st_base = dinheiro(g, "vBCSTRet");
+                i.st_aliquota = quantidade(Some(g.valor("pST")));
+                i.st_valor = dinheiro(g, "vICMSSTRet");
+            }
+            if let Some(g) = &imposto.icms_uf_dest {
+                i.difal_aliquota = quantidade(Some(g.valor("pICMSUFDest")));
+                i.difal_fcp = quantidade(Some(g.valor("pFCPUFDest")));
+            }
+            i.pis_cst = imposto.pis.as_ref().map(|g| g.texto("CST").to_string());
+            if let Some(g) = &imposto.ibscbs {
+                i.class_trib = g.texto("cClassTrib").to_string();
+            }
+        }
+        // o regime que a pessoa escolheu na tela, se a configuracao nao o diz: a aliquota do PIS e' a dele
+        m.dados.regime_pis = n.itens.first().and_then(|i| {
+            let p = i.imposto.pis.as_ref()?.valor("pPIS");
+            (RegimePisCofins::TODOS.into_iter())
+                .find(|r| Decimal::ler(r.aliquotas().0).is_some_and(|a| a == p))
+        });
+        m.dados.corrige = Some(corrige);
+        Ok(m)
+    }
+}
+
+const ST_DA_COMPRA: &str = "O ICMS já cobrado antes depende da compra de cada mercadoria: digite a base, a alíquota e o valor nos detalhes fiscais.";
+
+const PARCELAS_VENCIDAS: &str =
+    "As parcelas da nota anterior já venceram: digite o vencimento da primeira parcela.";
+
+pub(crate) fn nao_se_abre(o_que: &str) -> String {
+    format!(
+        "Esta nota {o_que}, e esta tela não tem isso: a correção sairia diferente, com a mesma chave. Corrija-a pela linha de comando ou pela API, com o mesmo número e a mesma série."
+    )
+}
+
+/// O que a correcao nao pode mudar sem a pessoa editar: a nota menos o emitente, que vem da configuracao, e a versao do
+/// programa.
+pub(crate) fn miolo(xml: &str) -> String {
+    let sem = |t: &str, tag: &str| match (t.find(&format!("<{tag}>")), t.find(&format!("</{tag}>")))
+    {
+        (Some(i), Some(f)) if i < f => format!("{}{}", &t[..i], &t[f..]),
+        _ => t.to_string(),
+    };
+    let nota = xml.split_once("<infNFe").map_or(xml, |(_, d)| d);
+    let nota = nota.split("</infNFe>").next().unwrap_or(nota);
+    let nota = nota.split_once('>').map_or(nota, |(_, d)| d);
+    sem(&sem(nota, "emit"), "verProc")
+}
+
+/// O que a nota tem e o assistente, que so' faz a venda comum com uma forma de pagamento, trocaria calado.
+fn o_que_a_tela_mudaria(n: &Nfe) -> Option<&'static str> {
+    let i = &n.ide;
+    let paga =
+        |p: &FormaPagamento| Pagamento::do_xml(&p.meio, &p.indicador).t_pag() == p.meio.trim();
+    if i.finalidade.trim() != "1" || i.tipo_nf.trim() != "1" {
+        Some("não é uma venda comum (é devolução, entrada, complemento, ajuste, crédito ou débito)")
+    } else if !n.ide.referencias.is_empty() {
+        Some("cita outra nota")
+    } else if i.natureza_operacao.trim() != NATUREZA {
+        Some("tem outra natureza da operação")
+    } else if n.pagamentos.len() != 1 || !n.pagamentos.iter().all(paga) {
+        Some("tem mais de uma forma de pagamento, ou uma que o assistente não oferece")
+    } else {
+        None
     }
 }
 

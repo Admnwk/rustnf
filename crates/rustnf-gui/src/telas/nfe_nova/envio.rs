@@ -17,9 +17,11 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
-use crate::modelo::nfe_nova::{pedido, PassoNfe};
+use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_resultados::ResumoDaRetomada;
-use crate::servicos::{emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela};
+use crate::servicos::{
+    corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
+};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 /// O motivo da contingencia tem de ter de 15 a 255 caracteres (a regra da biblioteca e do MOC).
@@ -31,7 +33,10 @@ pub(super) const MOTIVO_MAX: usize = 255;
 enum Feito {
     Desfecho(DesfechoNfeEmissao),
     Status(ResultadoSefaz),
-    Retomada(ResumoDaRetomada, Option<DesfechoNfeEmissao>),
+    Retomada(
+        ResumoDaRetomada,
+        Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)>,
+    ),
 }
 
 impl NovaNfe {
@@ -69,6 +74,7 @@ impl NovaNfe {
             && self.pronta
             && self.conferencia.limpa()
             && self.pendentes == 0
+            && self.dados.corrige.is_none()
             && matches!(
                 self.status,
                 Some(ResultadoSefaz::Parado { .. } | ResultadoSefaz::SemResposta)
@@ -179,6 +185,7 @@ impl NovaNfe {
         let config = self.config.clone();
         let pendentes = self.pendentes;
         let digitou = digitada.is_some();
+        let corrige = self.dados.corrige.as_ref().map(|x| x.chave.clone());
         cx.spawn_in(window, async move |this, cx| {
             let (s2, c2) = (Arc::clone(&servicos), config.clone());
             let preparo = cx
@@ -231,9 +238,15 @@ impl NovaNfe {
             let (s3, c3) = (Arc::clone(&servicos), config.clone());
             let trabalho = async move {
                 match acao {
-                    Acao::Enviar => Feito::Desfecho(
-                        emitir_nfe(fabrica, preparo, config, pedido_json.unwrap_or_default()).await,
-                    ),
+                    Acao::Enviar => {
+                        let pedido = pedido_json.unwrap_or_default();
+                        Feito::Desfecho(match corrige {
+                            Some(chave) => {
+                                corrigir_nfe_em_epec(fabrica, preparo, config, pedido, chave).await
+                            }
+                            None => emitir_nfe(fabrica, preparo, config, pedido).await,
+                        })
+                    }
                     Acao::Epec => Feito::Desfecho(
                         epec_nfe(
                             fabrica,
@@ -257,6 +270,7 @@ impl NovaNfe {
                         chave: String::new(),
                         numero: String::new(),
                         serie: String::new(),
+                        outra_nota: None,
                     })
                 }),
                 None => Feito::Status(ResultadoSefaz::Recusado {
@@ -289,7 +303,18 @@ impl NovaNfe {
             Feito::Retomada(resumo, novo) => {
                 self.retomada = Some(resumo);
                 match novo {
-                    Some(d) => self.aplicar_desfecho(d, cx),
+                    Some((d, corrige)) => {
+                        // sem isto, o proximo envio seria uma venda nova
+                        let corrigir = corrige.is_some();
+                        if corrigir {
+                            self.dados.corrige = corrige;
+                        }
+                        self.aplicar_desfecho(d, cx);
+                        // o rascunho tambem: a janela reaberta nao pode emitir outra nota desta venda
+                        if corrigir {
+                            self.gravar_rascunho(cx);
+                        }
+                    }
                     None => self.fase = anterior,
                 }
                 cx.emit(EventoNovaNfe::NotaMudou);
@@ -465,10 +490,25 @@ fn depois_da_retomada(
     config: &rustnf_app::config::Config,
     chave: Option<String>,
     resumo: &ResumoDaRetomada,
-) -> Option<DesfechoNfeEmissao> {
+) -> Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)> {
     use rustnf_app::notas::nfe::Situacao;
     let chave = chave?;
-    match servicos.ler_nfe(config, &chave) {
+    let lida = servicos.ler_nfe(config, &chave);
+    // recusada de novo, em EPEC: sai corrigida com a mesma chave
+    if let Some(r) = lida.as_ref().ok().map(|n| &n.registro) {
+        if let Some(corrige) = CorrecaoNfe::da_linha(r).filter(|_| r.corrigivel()) {
+            let desfecho = DesfechoNfeEmissao::Rejeitada {
+                cstat: String::new(),
+                motivo: crate::modelo::mascara::frase(&r.recusa),
+                o_que_fazer: "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija o que a SEFAZ apontou e envie de novo, em até 7 dias da emissão.".into(),
+                passo: PassoNfe::Conferir,
+                numero: r.numero.clone(),
+                guia: None,
+            };
+            return Some((desfecho, Some(corrige)));
+        }
+    }
+    let desfecho = match lida {
         Ok(n) if n.registro.situacao == Situacao::Autorizada => Some(DesfechoNfeEmissao::Autorizada {
             chave,
             numero: n.registro.numero.clone(),
@@ -499,5 +539,6 @@ fn depois_da_retomada(
             guia: None,
         }),
         Err(_) => None,
-    }
+    };
+    desfecho.map(|d| (d, None))
 }

@@ -63,7 +63,7 @@ pub use nfe::{
     retomar_nfe, testar_sefaz, ClienteNfe, FabricaNfe, FabricaNfeReal, FabricaNfeSemTransporte,
     NotaNfeDaPasta, TransporteDin,
 };
-pub use nfe_emissao::{emitir_nfe, epec_nfe};
+pub use nfe_emissao::{corrigir_nfe_em_epec, emitir_nfe, epec_nfe};
 pub use nfe_recebidas::{baixar_nota, buscar_notas, responder_nota, RecebidaDaPasta};
 pub use nfse_recebidas::{buscar_nfse_recebidas, NfseRecebidaDaPasta, NfseRecebidasDaPasta};
 pub use notas::{

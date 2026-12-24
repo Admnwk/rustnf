@@ -360,9 +360,12 @@ impl NotasNfe {
                 }
                 if r.situacao == Situacao::Pendente {
                     r.cstat.clone_from(&a.cstat);
-                    // o prazo e a recusa da off-line: sem a recusa a correcao dela nao teria o que corrigir
                     r.prazo = a.prazo;
+                }
+                // sem a recusa, a correcao da off-line e da nota em EPEC nao teria o que corrigir
+                if matches!(r.situacao, Situacao::Pendente | Situacao::Epec) {
                     r.recusa.clone_from(&a.recusa);
+                    r.ja_recusada = a.ja_recusada;
                 }
             }
             if r.situacao == Situacao::Cancelada {

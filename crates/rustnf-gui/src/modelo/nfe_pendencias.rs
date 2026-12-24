@@ -328,12 +328,20 @@ fn como_recebeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
             "Falta a data da primeira parcela.",
             "Digite o vencimento no formato DD/MM/AAAA.",
         )),
-        Some(v) if v < c.hoje => p.push(PendenciaNfe::nova(
-            R,
-            "A primeira parcela vence antes de hoje.",
-            "Escolha uma data de hoje em diante.",
-        )),
-        Some(_) => {}
+        Some(v) => match &d.corrige {
+            None if v < c.hoje => p.push(PendenciaNfe::nova(
+                R,
+                "A primeira parcela vence antes de hoje.",
+                "Escolha uma data de hoje em diante.",
+            )),
+            // a correcao e' a mesma venda: o vencimento dela pode ja ter passado
+            Some(x) if v < x.dia().unwrap_or(c.hoje) => p.push(PendenciaNfe::nova(
+                R,
+                "A primeira parcela vence antes da emissão da nota.",
+                "Escolha uma data do dia da emissão em diante.",
+            )),
+            _ => {}
+        },
     }
 }
 
