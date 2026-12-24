@@ -80,7 +80,7 @@ struct Indice {
 
 impl Indice {
     /// Acerta a nota autorizada que um EPEC trocou pelo que ha dele. Cancelado ou denegado, ela e' a unica da venda: solta-se, e
-    /// nada mais manda cancela-la. Sem resposta, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
+    /// nada mais manda cancela-la. Sem resposta, ou com a NF-e dele recusada, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
     /// presa: solta, ela seria reenviada.
     fn acertar_as_trocadas(&mut self) {
         let trocada =
@@ -88,15 +88,15 @@ impl Indice {
         if !self.notas.iter().any(trocada) {
             return;
         }
-        let situacoes: std::collections::HashMap<String, Situacao> = self
+        let situacoes: std::collections::HashMap<String, (Situacao, bool)> = self
             .notas
             .iter()
-            .map(|r| (r.chave.clone(), r.situacao))
+            .map(|r| (r.chave.clone(), (r.situacao, r.corrigivel())))
             .collect();
         for r in self.notas.iter_mut().filter(|r| trocada(r)) {
             let do_epec = situacoes.get(&r.substituida_por);
-            r.epec_sem_resposta = do_epec == Some(&Situacao::Pendente);
-            if matches!(do_epec, Some(Situacao::Cancelada | Situacao::Denegada)) {
+            r.epec_sem_resposta = matches!(do_epec, Some((Situacao::Pendente, _) | (_, true)));
+            if matches!(do_epec, Some((Situacao::Cancelada | Situacao::Denegada, _))) {
                 r.substituida_por.clear();
             }
         }

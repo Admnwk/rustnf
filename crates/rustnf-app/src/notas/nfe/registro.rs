@@ -114,7 +114,7 @@ pub struct Registro {
     /// Unix). O segundo 217, uma hora depois, a tira da pasta.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nao_consta_desde: Option<i64>,
-    /// Na autorizada que um EPEC trocou: o EPEC ainda esta sem resposta. Nao se grava: a leitura do indice o acha.
+    /// Na autorizada que um EPEC trocou: o EPEC ainda esta sem resposta, ou a SEFAZ recusou a NF-e dele. Nao se grava: a leitura do indice o acha.
     #[serde(skip)]
     pub epec_sem_resposta: bool,
 }

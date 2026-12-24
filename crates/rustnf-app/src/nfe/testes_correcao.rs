@@ -8,7 +8,9 @@ use chrono::Duration;
 use serde_json::{json, Value};
 
 use super::testes_comuns::*;
-use super::{corrigir_em_epec, emitir, epec, epec_substituindo, montar_pedido, retomar, Contexto};
+use super::{
+    corrigir_em_epec, emitir, epec, epec_substituindo, montar_pedido, retomar, Contexto, DuasNotas,
+};
 use crate::notas::nfe::{Registro, Situacao};
 
 const NPROT_EPEC: &str = "891260000000001";
@@ -204,4 +206,34 @@ async fn a_correcao_guarda_o_vinculo_com_a_original() {
     assert_eq!((e.chave, e.situacao), (novo.clone(), Some(Situacao::Autorizada)));
     assert_eq!(c.notas.registro(&novo).unwrap().substitui, original);
     assert_eq!(c.notas.registro(&original).unwrap().substituida_por, novo);
+}
+
+/// Com a NF-e do EPEC recusada, a original autorizada e' a unica nota da venda: so' se cancela depois da correcao.
+#[tokio::test]
+async fn a_original_nao_se_cancela_antes_da_correcao() {
+    let c = Cenario::novo("epec-e-original", vec![(AUT, tempo()), (CON, tempo())]);
+    let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+    let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+        .await
+        .unwrap()
+        .registrado
+        .chave;
+    // na mesma retomada: a original aparece autorizada e a do EPEC e' recusada
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (AUT, envio("611", GTIN, "")),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let de = |k: &str| feitos.iter().find(|f| f.chave == k).unwrap();
+    assert_eq!(de(&original).a_fazer(), "consultar");
+    assert!(de(&original).aviso_inteiro().unwrap().contains("corrija a 2"));
+    assert_eq!(de(&novo).duas_notas, Some(DuasNotas::CorrijaEstaAntes));
+    assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "consultar");
+    // corrigida, a ordem de cancelar a original volta
+    let r = c.notas.registro(&novo).unwrap();
+    c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
+    let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
+    assert_eq!(e.situacao, Some(Situacao::Autorizada));
+    assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "cancelar");
 }

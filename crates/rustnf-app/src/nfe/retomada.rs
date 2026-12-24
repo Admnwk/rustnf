@@ -406,11 +406,28 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let Some(r) = da_lista.filter(|r| !r.substitui.is_empty()) else {
             continue;
         };
-        f.duas_notas = DuasNotas::depois_do_evento(notas, r, situacao).filter(|d| {
+        // a linha e' a de antes da transmissao: a recusa de agora vai junto
+        let mut antes = r.clone();
+        if f.corrige_em_epec() {
+            antes.recusa = f.status.into();
+        }
+        f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }
+    let recusadas: Vec<(String, String)> = saida
+        .iter()
+        .filter(|f| f.corrige_em_epec())
+        .map(|f| (f.chave.clone(), f.numero.clone()))
+        .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
+        if let Some((_, epec)) = recusadas.iter().find(|(c, _)| c == f.substituida_por()) {
+            f.aviso = Some(format!(
+                "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela: corrija a {epec}, e so' cancele \
+                 esta depois que ela for autorizada"
+            ));
+            f.resultado["a_fazer"] = json!("consultar");
+        }
         if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
             f.aviso = Some(a_unica_da_venda(epec));
             f.resultado["a_fazer"] = Value::Null;

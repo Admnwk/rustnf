@@ -18,6 +18,8 @@ pub enum DuasNotas {
     CanceleAOriginal,
     /// A nota e' a do EPEC, que vale, e a pasta nao leu agora a que ela substituia.
     ConfiraAOriginal,
+    /// A nota e' a do EPEC, que a SEFAZ da UF recusou, e a que ela substituia esta autorizada: por ora, a unica da venda.
+    CorrijaEstaAntes,
     /// A nota e' a substituida, saiu autorizada, e o EPEC vale.
     CanceleEsta,
     /// A nota e' a substituida, saiu autorizada, e do EPEC ainda nao se sabe: recusado ele, ela e' a unica.
@@ -44,8 +46,12 @@ impl DuasNotas {
                 "a mesma venda ja esta em outra NF-e, por EPEC: cancele esta (MOC 7.00, Anexo III, item 2.3.3)"
             }
             Self::EspereOEpec => {
-                "a mesma venda esta num EPEC ainda sem resposta: retome os pendentes, e so' cancele esta depois que ele \
-                 estiver registrado"
+                "a mesma venda esta num EPEC ainda sem resposta, ou cuja NF-e a SEFAZ recusou: retome os pendentes (ou corrija \
+                 a recusada), e so' cancele esta depois que a outra estiver resolvida"
+            }
+            Self::CorrijaEstaAntes => {
+                "a NF-e que esta substituiu tambem esta autorizada, e a SEFAZ recusou esta: corrija esta, com a mesma chave, e \
+                 so' cancele a outra depois que esta for autorizada"
             }
         }
     }
@@ -88,6 +94,7 @@ impl DuasNotas {
                 Ok(_) | Err(_) => Some(Self::OriginalPodeValer),
             },
             Situacao::Autorizada | Situacao::Epec => match original {
+                Ok(Situacao::Autorizada) if r.corrigivel() => Some(Self::CorrijaEstaAntes),
                 Ok(Situacao::Autorizada) => Some(Self::CanceleAOriginal),
                 Ok(_) | Err(ErroNotas::NaoEncontrada) => None,
                 Err(_) => Some(Self::ConfiraAOriginal),

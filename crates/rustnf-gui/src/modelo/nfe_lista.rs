@@ -195,7 +195,7 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
                 .into(),
         ),
         Situacao::Autorizada if !r.substituida_por.is_empty() && r.epec_sem_resposta => Some(
-            "A SEFAZ autorizou esta nota, e a mesma venda também está num EPEC ainda sem resposta. Use Retomar, e só cancele esta depois que ele estiver registrado."
+            "A SEFAZ autorizou esta nota, e a mesma venda também está num EPEC ainda sem resposta, ou cuja nota a SEFAZ recusou. Use Retomar (ou corrija a recusada), e só cancele esta depois que a outra estiver resolvida."
                 .into(),
         ),
         Situacao::Autorizada if !r.substituida_por.is_empty() => Some(
@@ -236,7 +236,7 @@ fn chamada_do_registro(r: &Registro) -> Option<&'static str> {
     match r.situacao {
         Situacao::Denegada => None,
         Situacao::Autorizada if r.epec_sem_resposta => {
-            Some("Há um EPEC desta venda sem resposta: use Retomar")
+            Some("O EPEC desta venda ainda não se resolveu: não cancele esta")
         }
         Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
         Situacao::Epec if !r.substituida_por.is_empty() => {
