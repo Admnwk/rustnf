@@ -204,6 +204,9 @@ fn ler_pedido(arquivo: &str) -> Result<Value, Erro> {
 
 /// Avisa no stderr o que a montagem achou de estranho e os campos que o leiaute nao conhece.
 fn avisar(v: &Value) {
+    if let Some(a) = v["aviso"].as_str() {
+        eprintln!("aviso: {a}");
+    }
     for a in v["avisos"].as_array().into_iter().flatten() {
         let item = a["item"]
             .as_u64()

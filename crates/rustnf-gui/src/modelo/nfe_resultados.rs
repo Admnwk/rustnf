@@ -12,6 +12,7 @@ use rustnf_app::notas::nfe::Situacao;
 
 use super::certificado::Gravidade;
 use super::mascara::frase;
+use super::nfe_eventos::A_ORIGINAL_PODE_VALER;
 
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
 #[must_use]
@@ -161,6 +162,9 @@ impl ConsultaNfe {
                 "A SEFAZ não respondeu. Não emita outra nota no lugar: consulte de novo daqui a pouco.",
             ),
         };
+        if c.aviso.is_some() {
+            s.texto = format!("{} {A_ORIGINAL_PODE_VALER}", s.texto);
+        }
         s.situacao = c.situacao;
         s.mexeu_na_pasta = true;
         s
@@ -616,8 +620,9 @@ mod testes {
             alertas: Vec::new(),
         };
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
-            resultado,
+            resultado: resultado.clone(),
             situacao: Some(Situacao::Pendente),
+            aviso: None,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert_eq!(c.codigo, "656");
@@ -625,5 +630,11 @@ mod testes {
         assert!(c.texto.contains("continua como estava"), "{c:?}");
         assert!(!c.texto.contains("livre"), "{c:?}");
         assert_eq!(c.situacao, Some(Situacao::Pendente));
+        let c = ConsultaNfe::do_resultado(Ok(Consultada {
+            resultado,
+            situacao: Some(Situacao::Cancelada),
+            aviso: Some("a original pode valer"),
+        }));
+        assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }
 }

@@ -29,7 +29,7 @@ use super::notas::{Carga, ALTURA_DA_LINHA, LARGURA_DO_DETALHE, LARGURA_PARA_DETA
 use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao_nfe, selo_de, Negrito as _};
 use crate::modelo::certificado::Gravidade;
-use crate::modelo::nfe_lista::{chamada_da_linha, FiltroNfe, ListaNfe};
+use crate::modelo::nfe_lista::{FiltroNfe, ListaNfe};
 use crate::servicos::{Documento, ErroTela, Servicos};
 use crate::telas::LARGURA_DA_LATERAL;
 
@@ -309,7 +309,7 @@ impl TelaNfe {
         } else {
             l.destinatario.clone()
         };
-        let segunda = Some(match chamada_da_linha(&l) {
+        let segunda = Some(match l.chamada {
             Some(chamada) => (chamada.to_string(), aviso),
             None => (l.documento.clone(), muted),
         });

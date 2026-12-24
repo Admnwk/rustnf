@@ -974,6 +974,25 @@ async fn cancelar_o_epec_avisa_que_a_original_pode_valer() {
     }
 }
 
+/// O cancelamento da NF-e do EPEC que chega por consulta avisa igual.
+#[tokio::test]
+async fn a_consulta_que_acha_o_epec_cancelado_avisa_da_original() {
+    let (c, original, novo) = com_a_original_trocada("nfe-consulta-epec").await;
+    for k in [&original, &novo] {
+        c.notas
+            .concluir(k, Situacao::Autorizada, None, NPROT, "100")
+            .unwrap();
+    }
+    c.roteiro(vec![(
+        CON,
+        consulta("101", "Cancelamento homologado", NPROT),
+    )]);
+    let r = super::consultar(&c.ctx(), &novo).await.unwrap();
+    assert_eq!(r.situacao, Some(Situacao::Cancelada));
+    let j = r.para_json();
+    assert!(j["aviso"].as_str().unwrap().contains("pode valer"), "{j}");
+}
+
 /// Na mesma retomada a NF-e do EPEC e' denegada e a original aparece autorizada: a original e' a unica da venda.
 #[tokio::test]
 async fn o_epec_denegado_na_mesma_retomada_nao_manda_cancelar_a_original() {

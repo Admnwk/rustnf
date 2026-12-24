@@ -223,13 +223,15 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
 }
 
 /// O que fazer com a nota, na linha da lista (o aviso inteiro fica no detalhe); `None` se nada se pede dela.
-#[must_use]
-pub fn chamada_da_linha(l: &LinhaNfe) -> Option<&'static str> {
-    l.aviso.as_ref()?;
-    match l.situacao {
+fn chamada_do_registro(r: &Registro) -> Option<&'static str> {
+    aviso_da_situacao(r)?;
+    match r.situacao {
         Situacao::Denegada => None,
         Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
-        _ if l.offline => Some("Emitida sem internet: use Retomar"),
+        Situacao::Epec if !r.substituida_por.is_empty() => {
+            Some("A venda saiu em outra NF-e: fale com o contador")
+        }
+        _ if r.offline => Some("Emitida sem internet: use Retomar"),
         _ => Some("Sem resposta: use Retomar"),
     }
 }
@@ -257,6 +259,8 @@ pub struct LinhaNfe {
     pub producao: bool,
     /// O que aconteceu com a nota e o que fazer, quando exige acao.
     pub aviso: Option<String>,
+    /// O `aviso` em poucas palavras, para a linha da lista.
+    pub chamada: Option<&'static str>,
     /// A NFC-e emitida em contingencia off-line, ainda por transmitir.
     pub offline: bool,
     /// O rotulo da situacao: o da tabela, ou "Sem internet" para a off-line pendente.
@@ -290,6 +294,7 @@ impl LinhaNfe {
             situacao: r.situacao,
             producao: r.ambiente == "producao",
             aviso: aviso_da_situacao(r),
+            chamada: chamada_do_registro(r),
             offline: r.offline && r.situacao == Situacao::Pendente,
             rotulo: rotulo_do_registro(r),
             nome: sem_acento(&r.destinatario_nome),
@@ -480,13 +485,16 @@ mod testes {
         r.substituida_por = "k2".into();
         assert!(aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
         // na linha da lista tambem: retomar nao resolve a autorizada
-        let chamada = chamada_da_linha(&LinhaNfe::do_registro(&r)).unwrap();
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
         assert!(chamada.contains("cancele esta"), "{chamada}");
         r.situacao = Situacao::Pendente;
-        let chamada = chamada_da_linha(&LinhaNfe::do_registro(&r)).unwrap();
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
         assert!(chamada.contains("use Retomar"), "{chamada}");
+        r.situacao = Situacao::Epec;
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(!chamada.contains("Retomar"), "{chamada}");
         r.situacao = Situacao::Denegada;
-        assert_eq!(chamada_da_linha(&LinhaNfe::do_registro(&r)), None);
+        assert_eq!(LinhaNfe::do_registro(&r).chamada, None);
     }
 
     #[test]

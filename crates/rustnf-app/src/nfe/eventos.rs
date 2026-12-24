@@ -58,6 +58,20 @@ const AVISO_A_ORIGINAL_PODE_VALER: &str =
     "a NF-e que esta substituia pode valer na SEFAZ: se a venda foi desfeita, confira-a na \
      lista e cancele-a tambem";
 
+/// O aviso de quando a NF-e do EPEC deixa de valer: a que ela substituia (`substitui`, vazio = nenhuma) ainda pode valer?
+pub(super) fn aviso_da_original(notas: &NotasNfe, substitui: &str) -> Option<&'static str> {
+    if substitui.is_empty() {
+        return None;
+    }
+    let pode_valer = match notas.registro(substitui) {
+        Ok(o) => !matches!(o.situacao, Situacao::Cancelada | Situacao::Denegada),
+        Err(ErroNotas::NaoEncontrada) => false,
+        // a pasta que nao se le agora: na duvida, avisa
+        Err(_) => true,
+    };
+    pode_valer.then_some(AVISO_A_ORIGINAL_PODE_VALER)
+}
+
 impl Registrado {
     /// O JSON do evento: o do resultado mais `guardado`, `situacao` e `avisos`.
     #[must_use]
@@ -176,19 +190,12 @@ pub(super) fn guardar<T: Transporte>(
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => {
             let ficou = situacao(notas);
-            let pode_valer = r.tp_evento == CANCELAMENTO
-                && !substitui.is_empty()
-                && match notas.registro(&substitui) {
-                    Ok(o) => !matches!(o.situacao, Situacao::Cancelada | Situacao::Denegada),
-                    Err(ErroNotas::NaoEncontrada) => false,
-                    // a pasta que nao se le agora: na duvida, avisa
-                    Err(_) => true,
-                };
-            (
-                true,
-                ficou,
-                pode_valer.then_some(AVISO_A_ORIGINAL_PODE_VALER),
-            )
+            let aviso = if r.tp_evento == CANCELAMENTO {
+                aviso_da_original(notas, &substitui)
+            } else {
+                None
+            };
+            (true, ficou, aviso)
         }
         Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),
     }

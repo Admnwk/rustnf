@@ -9,6 +9,7 @@ use rustnf::nfe::sefaz::{ClienteSefaz, Resultado, SituacaoServico, StatusServico
 use serde_json::{json, Value};
 
 use super::emissao::aplicar_resultado;
+use super::eventos::aviso_da_original;
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::{chave_limpa, Contexto};
 use crate::config::Config;
@@ -64,14 +65,19 @@ pub struct Consultada {
     pub resultado: Resultado,
     /// A situacao da nota na pasta depois da consulta; `None` = a nota nao esta na pasta.
     pub situacao: Option<Situacao>,
+    /// A nota e' a do EPEC no lugar de outra, e a SEFAZ diz que ela nao vale mais: a outra pode valer.
+    pub aviso: Option<&'static str>,
 }
 
 impl Consultada {
-    /// O JSON: o do resultado mais `situacao`.
+    /// O JSON: o do resultado mais `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_resultado(&self.resultado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
+        if let Some(a) = self.aviso {
+            v["aviso"] = json!(a);
+        }
         v
     }
 
@@ -105,9 +111,16 @@ pub async fn consultar<T: Transporte>(
         (Some(n), Some(r)) => aplicar_resultado(n, r, &resultado, false)?,
         _ => None,
     };
+    let aviso = match (ctx.notas, &guardada, situacao) {
+        (Some(n), Some(r), Some(Situacao::Cancelada | Situacao::Denegada)) => {
+            aviso_da_original(n, &r.substitui)
+        }
+        _ => None,
+    };
     Ok(Consultada {
         resultado,
         situacao,
+        aviso,
     })
 }
 

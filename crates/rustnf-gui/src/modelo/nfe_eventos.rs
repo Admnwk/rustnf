@@ -512,6 +512,9 @@ pub enum DesfechoNfe {
     },
 }
 
+/// A NF-e do EPEC deixou de valer, e a nota que ela substituia pode valer.
+pub const A_ORIGINAL_PODE_VALER: &str = "A outra NF-e desta venda, que esta substituía, pode valer na SEFAZ: se a venda foi desfeita, confira-a na lista e cancele-a também.";
+
 impl DesfechoNfe {
     /// O pedido ficou registrado.
     #[must_use]
@@ -554,7 +557,7 @@ impl DesfechoNfe {
                     let prazo = fora_do_prazo
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
                     let pasta = if r.guardado && r.aviso.is_some() {
-                        Some("A outra NF-e desta venda, que esta substituía, pode valer na SEFAZ: se a venda foi desfeita, confira-a na lista e cancele-a também.".to_string())
+                        Some(A_ORIGINAL_PODE_VALER.to_string())
                     } else if r.aviso.is_some() {
                         Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
                     } else {
