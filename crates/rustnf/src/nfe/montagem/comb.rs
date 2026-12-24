@@ -256,8 +256,8 @@ fn cide(x: &mut X, ci: &Cide, k: &str) -> Res<()> {
 }
 
 fn encerrante(x: &mut X, e: &Encerrante, it: &Item, k: &str) -> Res<()> {
-    let cfop = it.cfop.replace('.', "");
-    if !CFOP_ENCERRANTE.contains(&cfop.trim()) {
+    let cfop = sem_separador(&it.cfop);
+    if !CFOP_ENCERRANTE.contains(&cfop.as_str()) {
         return Err(erro_r(
             format!(
                 "{k}grupo encerrante na NF-e so' com o CFOP 5656 ou 5667 (venda de combustivel a consumidor final) -- LA11-20"
@@ -328,11 +328,11 @@ fn origens(x: &mut X, c: &Combustivel, k: &str) -> Res<()> {
 /// origem, salvo consumidor final, nota complementar ou de devolucao, CFOP 5922 ou 6922 e DANFE simplificado.
 fn exige_origem(c: &Combustivel, it: &Item, n: &Nota, k: &str) -> Res<()> {
     let tem_gn = !dec(&c.p_gn_n, "pGNn")?.eh_zero() || !dec(&c.p_gn_i, "pGNi")?.eh_zero();
-    let cfop = it.cfop.replace('.', "");
+    let cfop = sem_separador(&it.cfop);
     let dispensa = ind_final(n) == 1
         || n.fin_nfe == 2
         || n.fin_nfe == 4
-        || CFOP_SEM_ORIGEM.contains(&cfop.trim())
+        || CFOP_SEM_ORIGEM.contains(&cfop.as_str())
         || super::nfce::varejo(n);
     if tem_gn && c.origens.is_empty() && !dispensa {
         return Err(erro_r(

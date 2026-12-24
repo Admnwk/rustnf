@@ -115,10 +115,10 @@ fn exige_rastro(n: &Nota, it: &Item) -> bool {
     const CFOP_DISPENSA: [&str; 8] = [
         "5922", "6922", "5118", "6118", "5119", "6119", "5120", "6120",
     ];
-    let cfop = it.cfop.replace('.', "");
+    let cfop = sem_separador(&it.cfop);
     !(n.fin_nfe == 4
         || matches!(ind_pres(n), 2 | 3)
-        || CFOP_DISPENSA.contains(&cfop.trim())
+        || CFOP_DISPENSA.contains(&cfop.as_str())
         || n.tp_nf == 0
         || super::nfce::varejo(n))
 }

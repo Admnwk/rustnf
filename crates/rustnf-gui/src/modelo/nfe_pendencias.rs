@@ -278,6 +278,32 @@ fn item_pendente(
                 );
             }
         }
+        // I08-191 (159): sem a IE a SEFAZ so' aceita o CFOP que a tabela oficial marca para o contribuinte exclusivo
+        let marcado = |cfop: &str| rustnf::cfop::info(cfop).map(|t| t.ind_exc_ibscbs == 1);
+        let cfop = i.cfop_efetivo(destino, c.crt, d.contribuinte);
+        if let Some(cfop) = cfop.filter(|x| c.sem_ie && marcado(x) == Some(false)) {
+            let digito = destino.digito_do_cfop();
+            let saem: Vec<String> = [
+                ("551", "venda de bem do ativo"),
+                ("908", "comodato ou locação"),
+                ("915", "remessa para conserto"),
+            ]
+            .iter()
+            .map(|(fim, nome)| (format!("{digito}{fim}"), nome))
+            .filter(|(codigo, _)| marcado(codigo) == Some(true))
+            .map(|(codigo, nome)| format!("{nome} ({codigo})"))
+            .collect();
+            falta(
+                format!(
+                    "{nome}: a SEFAZ não aceita o CFOP {cfop} de empresa sem inscrição estadual."
+                ),
+                &format!(
+                    "Se a empresa tem inscrição estadual, digite-a na seção NF-e das Configurações. Se não tem, só \
+                     saem operações como: {}. Troque o CFOP nos detalhes fiscais do produto.",
+                    saem.join("; ")
+                ),
+            );
+        }
     }
 }
 

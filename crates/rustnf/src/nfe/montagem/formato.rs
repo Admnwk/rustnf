@@ -434,11 +434,15 @@ pub(crate) fn txt_ou_none(
 }
 
 /// So' os digitos (sem espaco, ponto, hifen, barra e parenteses), com um dos `tamanhos` do leiaute.
-pub(crate) fn digitos(v: &str, campo: &str, tamanhos: &[usize]) -> Res<String> {
-    let s: String = v
-        .chars()
+/// O codigo sem espaco, ponto, barra, hifen nem parenteses: a limpeza de [`digitos`], para quem compara antes de gravar.
+pub(crate) fn sem_separador(v: &str) -> String {
+    v.chars()
         .filter(|c| !(c.is_whitespace() || ".-/()".contains(*c)))
-        .collect();
+        .collect()
+}
+
+pub(crate) fn digitos(v: &str, campo: &str, tamanhos: &[usize]) -> Res<String> {
+    let s = sem_separador(v);
     if s.is_empty()
         || !s.bytes().all(|b| b.is_ascii_digit())
         || !s.is_ascii()

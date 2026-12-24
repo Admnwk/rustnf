@@ -34,7 +34,7 @@ pub fn uf_do_cliente(d: &DadosNfe) -> Option<String> {
 
 /// A biblioteca exige o grupo `icms_uf_dest` neste produto? Espelha `exige_grupo` da biblioteca
 /// (`crates/rustnf/src/nfe/montagem/difal.rs:174`): a venda e' para outro estado (`idDest` 2), a consumidor final
-/// (`indFinal` 1), nao contribuinte (`indIEDest` 9) e nao e' servico; e nao e' do Simples comum (CRT 1), nem tem CFOP
+/// (`indFinal` 1), nao contribuinte (`indIEDest` 9) e nao e' servico; e nao e' do Simples nem do MEI (CRT 1 e 4), nem tem CFOP
 /// ou CST/CSOSN da lista sem DIFAL. As demais excecoes da biblioteca (partilha, entrada, retorno e remessa, finalidade
 /// de complemento ou ajuste, combustivel fora da lista, entrega na UF do emitente) o assistente nao tem: ele so' emite
 /// venda normal, sem local de entrega.
@@ -51,7 +51,7 @@ pub fn exige_o_grupo(d: &DadosNfe, i: &ItemNfe, c: &ContextoNfe) -> bool {
         || destino != Destino::OutroEstado
         || d.consumo != Some(Consumo::Final)
         || d.contribuinte != Some(Contribuinte::Nao)
-        || c.crt == 1
+        || matches!(c.crt, 1 | 4)
     {
         return false;
     }

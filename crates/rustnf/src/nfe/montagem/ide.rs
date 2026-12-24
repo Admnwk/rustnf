@@ -541,12 +541,38 @@ fn nb01_30(tp_amb: i64) -> chrono::NaiveDate {
     vigencia("nt2026_008.nb01_30", tp_amb)
 }
 
-// NT 2026.007 v1.11 (producao 16/11/2026): o emitente SEM `emit/IE` e' contribuinte exclusivo do IBS/CBS. As regras
-// I08-191/159 (CFOP permitido, tabela do Portal) e C17-11/166 (so' a SVRS autoriza) ficam com a autorizadora.
+// NT 2026.007 v1.11 (producao 16/11/2026): o emitente SEM `emit/IE` e' contribuinte exclusivo do IBS/CBS. A I08-191/159
+// (CFOP permitido) sai no `conferir`; a C17-11/166 (so' a SVRS autoriza) fica com o cliente da SEFAZ.
 
 /// Emitente sem `emit/IE` (NT 2026.007, campo C17 com ocorrencia 0-1).
 pub(crate) fn sem_ie(n: &Nota) -> bool {
     n.emit.ie.is_none()
+}
+
+/// NF-e 55 sem IE com as excecoes da NT 2026.007 v1.12 ja' em vigor no ambiente da nota.
+pub(crate) fn sem_ie_v112(n: &Nota) -> Res<bool> {
+    Ok(n.modelo == 55
+        && sem_ie(n)
+        && na_uf(&n.emissao, &uf_nota(n)?).date_naive() >= vigencia("nt2026_007.v1_12", n.tp_amb))
+}
+
+/// I08-110/525 (MOC 7.00, Anexo I): o CFOP de importacao exige a DI, fora estes.
+const IMPORTACAO_SEM_DI: [&str; 4] = ["3201", "3202", "3503", "3553"];
+
+/// A montagem nao escreve a DI nem o Imposto de Importacao: recusa, em vez de montar a importacao incompleta.
+fn sem_di(n: &Nota, it: &Item, k: &str) -> Res<()> {
+    let cfop = sem_separador(&it.cfop);
+    if n.modelo == 55 && cfop.starts_with('3') && !IMPORTACAO_SEM_DI.contains(&cfop.as_str()) {
+        return Err(erro_r(
+            format!(
+                "{k}o CFOP {cfop} e' de importacao e pede a DI e o Imposto de Importacao, que esta montagem nao tem -- I08-110 e \
+                 I08-130"
+            ),
+            "DI",
+            "525",
+        ));
+    }
+    Ok(())
 }
 
 /// N01-10/161: NF-e 55 sem IE nao leva ICMS nem ICMSUFDest, salvo a devolucao (finNFe 4, excecao 1) e a nota de
@@ -587,14 +613,17 @@ pub(crate) fn conferir_sem_ie(n: &Nota, tipo_doc: &str) -> Res<()> {
 /// N01-10/161 e UB12-11/162 no item da NF-e sem IE.
 fn sem_ie_item(n: &Nota, it: &Item, k: &str) -> Res<()> {
     if n01_10(n)? {
+        // excecao 3 (v1.12): o ICMS da importacao
+        let importacao = sem_separador(&it.cfop).starts_with('3') && sem_ie_v112(n)?;
+        let icms = it.icms.is_some() || it.v_icms_previsto.is_some();
         for (nome, tem) in [
-            ("ICMS", it.icms.is_some() || it.v_icms_previsto.is_some()),
+            ("ICMS", icms && !importacao),
             ("ICMSUFDest", it.icms_uf_dest.is_some()),
         ] {
             if tem {
                 return Err(erro_r(
                     format!("{k}{nome} proibido: emitente sem IE e' contribuinte exclusivo do IBS/CBS (so' a \
-                             devolucao ou a nota de credito 03 levam) -- N01-10"),
+                             devolucao, a nota de credito 03 e, desde 18/01/2027, o ICMS da importacao levam) -- N01-10"),
                     nome,
                     "161",
                 ));
@@ -627,6 +656,7 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
         ));
     }
     sem_ie_item(n, it, k)?;
+    sem_di(n, it, k)?;
     if prev && !antecipado {
         return Err(erro_r(
             format!("{k}ICMSPrevistoPagtoAntecip so' na nota de debito 06 (pagamento antecipado) ou no recebimento \
@@ -667,6 +697,7 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
                 ("IPI", it.ipi.is_some()),
                 ("PIS", it.pis.is_some()),
                 ("COFINS", it.cofins.is_some()),
+                ("ICMSUFDest", it.icms_uf_dest.is_some()),
             ] {
                 if tem && !pode.contains(&nome) {
                     return Err(erro_r(

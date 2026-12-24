@@ -107,7 +107,9 @@
     "vNF": "1000.00",
     "vNFTot": "1000.00"
    },
-   "conferir": []
+   "conferir": [
+    "159-Rejeicao: Operacao nao permitida para contribuinte exclusivo do IBS/CBS. [nItem: 1]"
+   ]
   },
   {
    "nome": "consumidor_final_interestadual_sem_difal",
@@ -215,7 +217,9 @@
     "vNF": "1000.00",
     "vNFTot": "1000.00"
    },
-   "conferir": []
+   "conferir": [
+    "159-Rejeicao: Operacao nao permitida para contribuinte exclusivo do IBS/CBS. [nItem: 1]"
+   ]
   },
   {
    "nome": "devolucao_sem_ie_com_icms",
