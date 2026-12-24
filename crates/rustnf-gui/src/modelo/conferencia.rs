@@ -619,7 +619,7 @@ pub const MAPA_DE_CODIGOS_DA_SEFIN: &[(&str, CampoNota)] = &[
 /// Nacional, a montagem da' os dois codigos possiveis (`E0621/E0628`), do mesmo campo: vale o primeiro.
 #[must_use]
 pub fn campo_do_codigo(codigo: &str) -> Option<CampoNota> {
-    let codigo = codigo.split('/').next().unwrap_or_default().trim();
+    let codigo = codigo.split('/').next()?.trim();
     MAPA_DE_CODIGOS_DA_SEFIN
         .iter()
         .find(|(c, _)| *c == codigo)
