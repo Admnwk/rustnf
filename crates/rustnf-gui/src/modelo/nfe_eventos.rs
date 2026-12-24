@@ -7,7 +7,7 @@
 //! portugues, com o que fazer. Nenhuma frase aqui leva caminho, senha, XML nem detalhe de rede.
 
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
-use rustnf::nfe::sefaz::{DesfechoEvento, DesfechoInutilizacao};
+use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
 use rustnf_app::nfe::{Consultada, DuasNotas, Inutilizada, Registrado};
 use rustnf_app::notas::nfe::Situacao;
@@ -556,7 +556,11 @@ impl DesfechoNfe {
             Ok(c) if c.em_outra_janela => Self::SemResposta {
                 texto: "Esta nota está sendo enviada ou corrigida em outra janela. Confira de novo em instantes.".into(),
             },
-            Ok(c) if c.situacao == Some(Situacao::Autorizada) => {
+            // so' a SEFAZ diz que o cancelamento nao existe: a pasta segue autorizada tambem quando ela nao responde
+            Ok(c)
+                if c.situacao == Some(Situacao::Autorizada)
+                    && matches!(c.resultado.desfecho, Desfecho::Autorizada { .. }) =>
+            {
                 Self::cancelamento_nao_registrado(c.aviso)
             }
             Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {
