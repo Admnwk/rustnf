@@ -507,6 +507,8 @@ pub const MAPA_DE_RECUSAS: &[(&str, CampoNota)] = &[
         "infDPS/valores/trib/totTrib/pTotTrib/pTotTribMun",
         CampoNota::PercentualMunicipal,
     ),
+    // o bloco inteiro (E0675 e E0676: MEI e pessoa fisica): o primeiro campo dele na tela
+    ("infDPS/valores/trib/tribFed", CampoNota::Irrf),
     ("infDPS/valores/trib/tribFed/vRetIRRF", CampoNota::Irrf),
     ("infDPS/valores/trib/tribFed/vRetCSLL", CampoNota::Csll),
     ("infDPS/valores/trib/tribFed/vRetCP", CampoNota::Previdencia),
