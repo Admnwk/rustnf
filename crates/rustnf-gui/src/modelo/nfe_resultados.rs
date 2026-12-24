@@ -162,6 +162,14 @@ impl ConsultaNfe {
                 "A SEFAZ não respondeu. Não emita outra nota no lugar: consulte de novo daqui a pouco.",
             ),
         };
+        if c.em_outra_janela {
+            // o que a SEFAZ disse e' da versao de antes, e a pasta nao mudou: nada do texto acima vale
+            s = Self::nova(
+                Gravidade::Aviso,
+                "Nota em outra janela",
+                "Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou. Consulte de novo em instantes, e não emita outra nota no lugar.",
+            );
+        }
         if let Some(d) = c.aviso {
             s.texto = format!("{} {}", s.texto, texto_das_duas_notas(d));
             if s.gravidade == Gravidade::Ok {
@@ -383,6 +391,10 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             Gravidade::Erro,
             "a SEFAZ recusou: a nota saiu da lista e o número voltou a ficar livre",
         ),
+        _ if f.corrige_em_epec() => (
+            Gravidade::Erro,
+            "a SEFAZ recusou a transmissão: a nota segue em contingência com a mesma chave; abra-a na lista e use Corrigir e transmitir",
+        ),
         ("rejeitada" | "numero_ja_usado", Some(_)) => (
             Gravidade::Erro,
             "a SEFAZ recusou a transmissão: a nota segue pendente com a mesma chave; corrija o que ela apontou e transmita de novo",
@@ -440,6 +452,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::modelo::nfe_eventos::DesfechoNfe;
     use rustnf_app::nfe::DuasNotas;
     use serde_json::Value;
 
@@ -483,6 +496,12 @@ mod testes {
                 && !r.texto.contains("sem resposta"),
             "{}",
             r.texto
+        );
+        let em_epec = linha(&feita("rejeitada", "transmitiu", Some(Situacao::Epec)));
+        assert!(
+            em_epec.texto.contains("Corrigir e transmitir") && em_epec.gravidade == Gravidade::Erro,
+            "{}",
+            em_epec.texto
         );
         let mut sem_evento = feita("autorizada", "transmitiu", Some(Situacao::Autorizada));
         sem_evento.aviso = Some("a pasta nao guardou o evento".into());
@@ -659,6 +678,7 @@ mod testes {
             resultado: resultado.clone(),
             situacao: Some(Situacao::Pendente),
             aviso: None,
+            em_outra_janela: false,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert_eq!(c.codigo, "656");
@@ -673,17 +693,68 @@ mod testes {
             protocolo: "1".into(),
             nfe_proc: None,
         };
+        // so' a SEFAZ diz que o cancelamento nao existe
+        let conferir = |resultado: &rustnf::nfe::sefaz::Resultado| {
+            DesfechoNfe::da_conferencia(Ok(Consultada {
+                resultado: resultado.clone(),
+                situacao: Some(Situacao::Autorizada),
+                aviso: None,
+                em_outra_janela: false,
+            }))
+        };
+        assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
+        let mut muda = resultado.clone();
+        muda.desfecho = Desfecho::SemResposta;
+        for (sem, diz) in [(&resultado, "Espere uma hora"), (&muda, "não respondeu")] {
+            let d = conferir(sem);
+            assert!(
+                matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(diz)),
+                "{d:?}"
+            );
+        }
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado: vale,
             situacao: Some(Situacao::Autorizada),
             aviso: Some(DuasNotas::CanceleEsta),
+            em_outra_janela: false,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
+        let mut recusada = resultado.clone();
+        recusada.desfecho = Desfecho::Rejeitada {
+            cstat: "611".into(),
+            motivo: "GTIN".into(),
+        };
+        let c = ConsultaNfe::do_resultado(Ok(Consultada {
+            resultado: recusada,
+            situacao: Some(Situacao::Epec),
+            aviso: Some(DuasNotas::RetomeEstaAntes),
+            em_outra_janela: true,
+        }));
+        assert_eq!(c.gravidade, Gravidade::Aviso);
+        assert!(c.texto.contains("outra janela") && !c.texto.contains("livre"));
+        assert!(c
+            .texto
+            .ends_with(texto_das_duas_notas(DuasNotas::RetomeEstaAntes)));
+        assert!(c.codigo.is_empty() && c.situacao == Some(Situacao::Epec));
+        // a conferencia do cancelamento com a nota em outra janela: a pasta nao diz se ele esta registrado
+        for em_outra_janela in [false, true] {
+            let d = DesfechoNfe::da_conferencia(Ok(Consultada {
+                resultado: resultado.clone(),
+                situacao: Some(Situacao::Autorizada),
+                aviso: None,
+                em_outra_janela,
+            }));
+            assert_eq!(
+                matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("outra janela")),
+                em_outra_janela
+            );
+        }
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,
             situacao: Some(Situacao::Cancelada),
             aviso: Some(DuasNotas::OriginalPodeValer),
+            em_outra_janela: false,
         }));
         assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }

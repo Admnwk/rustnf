@@ -471,14 +471,14 @@ impl NovaNfe {
         if let Some(m) = self.marcacao_de_producao(cx) {
             col = col.child(m);
         }
-        if self.pendentes > 0 {
+        // a nota que se corrige tambem esta na conta
+        let outras = self
+            .pendentes
+            .saturating_sub(usize::from(self.dados.corrige.is_some()));
+        if outras > 0 {
             col = col.child(
-                faixa(
-                    Gravidade::Aviso,
-                    aviso_de_pendentes_ao_enviar(self.pendentes),
-                    cx,
-                )
-                .id("nfe-enviar-com-pendente"),
+                faixa(Gravidade::Aviso, aviso_de_pendentes_ao_enviar(outras), cx)
+                    .id("nfe-enviar-com-pendente"),
             );
         }
         col = col
@@ -689,6 +689,7 @@ impl NovaNfe {
                 chave,
                 numero,
                 serie,
+                outra_nota,
             } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
@@ -698,6 +699,7 @@ impl NovaNfe {
                         cx,
                     ))
                     .child(div().text_sm().child(TEXTO_SEM_RESPOSTA))
+                    .children(outra_nota.map(|t| div().text_sm().child(t)))
                     .child(linha_de_resumo(
                         "Nota",
                         format!("nº {numero}, série {serie}"),

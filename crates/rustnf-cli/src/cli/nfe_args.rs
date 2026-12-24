@@ -28,7 +28,8 @@ pub enum AcaoNfe {
     /// descricao de cada nivel; pelo codigo (`2203.00.00`) diz se vale e o que e'. Nao usa a rede.
     Ncm(ArgNcmNfe),
     /// Completa, confere, monta, assina com o certificado A1, GRAVA como pendente na pasta de notas e so' entao envia a
-    /// SEFAZ; o resultado fecha a nota na pasta. Se a resposta se perde, a nota fica pendente (nunca vira outra nota).
+    /// SEFAZ; o resultado fecha a nota na pasta. Se a resposta se perde, a nota fica pendente (nunca vira outra nota). O
+    /// pedido com o `numero` e a `serie` de uma nota em EPEC que a SEFAZ recusou e' a correcao dela, com a mesma chave.
     Emitir(ArgEmitirNfe),
     /// Consulta a NF-e pela chave de acesso e poe a nota da pasta em dia com o que a SEFAZ diz.
     Consultar(ArgConsultarNfe),

@@ -15,8 +15,8 @@ use super::nfe_fiscal::{
 };
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, decimal_de_percentual,
-    imposto_centavos, milesimos, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PendenciaNfe,
-    NATUREZA,
+    imposto_centavos, milesimos, municipio_do_codigo, ContextoNfe, CorrecaoNfe, DadosNfe, ItemNfe,
+    PendenciaNfe, NATUREZA,
 };
 use super::nfe_pendencias::{pendencias, so_letras_e_digitos};
 
@@ -267,6 +267,13 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
     if !pend.is_empty() {
         return Err(pend);
     }
+    // a correcao sai com a data da emissao: as aliquotas e a partilha sao as daquele dia
+    let c = &ContextoNfe {
+        hoje: (d.corrige.as_ref())
+            .and_then(CorrecaoNfe::dia)
+            .unwrap_or(c.hoje),
+        ..c.clone()
+    };
     let destino = d.destino(c).ok_or_else(Vec::new)?;
     let consumo = d.consumo.ok_or_else(Vec::new)?;
     let regime = c.regime_pis_efetivo(d);
@@ -277,6 +284,11 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
         .collect();
     let total = d.totais().total;
     let mut m = Map::new();
+    // o numero da nota recusada e' o que diz a aplicacao que isto e' a correcao dela, e nao outra venda
+    if let Some(x) = &d.corrige {
+        m.insert("numero".into(), json!(x.numero));
+        m.insert("serie".into(), json!(x.serie));
+    }
     m.insert("nat_op".into(), json!(NATUREZA));
     m.insert("id_dest".into(), json!(destino.id_dest()));
     m.insert("ind_final".into(), json!(consumo.ind_final()));

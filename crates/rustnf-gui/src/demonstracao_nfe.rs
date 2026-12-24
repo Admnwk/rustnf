@@ -56,6 +56,8 @@ pub enum RoteiroEmissao {
     SemResposta,
     /// O servico esta parado (109): o status e o envio dizem isso e a consulta nao responde; so' o EPEC registra.
     Fora,
+    /// O servico para ate' o EPEC sair; a nota dele e' recusada na primeira transmissao (778) e autorizada na seguinte.
+    EpecRecusada,
 }
 
 /// O roteiro de `--nfe-emissao`.
@@ -66,6 +68,7 @@ pub fn roteiro_emissao_do_nome(nome: &str) -> Option<RoteiroEmissao> {
         "rejeitada" => Some(RoteiroEmissao::Rejeitada),
         "sem-resposta" => Some(RoteiroEmissao::SemResposta),
         "fora" => Some(RoteiroEmissao::Fora),
+        "epec-recusada" => Some(RoteiroEmissao::EpecRecusada),
         _ => None,
     }
 }
@@ -337,7 +340,12 @@ impl Estado {
         match servico {
             crate::demonstracao_recebidas::DIST => self.recebidas.responder(corpo, semeando),
             STA => {
-                let (cstat, motivo) = if self.emissao == RoteiroEmissao::Fora && !semeando {
+                let parado = match self.emissao {
+                    RoteiroEmissao::Fora => true,
+                    RoteiroEmissao::EpecRecusada => self.autorizacoes == 0,
+                    _ => false,
+                };
+                let (cstat, motivo) = if parado && !semeando {
                     ("109", "Servico Paralisado sem Previsao")
                 } else {
                     ("107", "Servico em Operacao")
@@ -363,7 +371,9 @@ impl Estado {
                             self.perdida = Some(chave.to_string());
                             return Err(FalhaRede::Tempo);
                         }
-                        RoteiroEmissao::Rejeitada if self.autorizacoes == 1 => {
+                        RoteiroEmissao::Rejeitada | RoteiroEmissao::EpecRecusada
+                            if self.autorizacoes == 1 =>
+                        {
                             return ok(
                                 AUT,
                                 &format!(

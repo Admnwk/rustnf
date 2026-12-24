@@ -217,14 +217,32 @@ impl NovaNfe {
                 .into_any_element(),
             );
         }
+        if let Some(x) = &self.dados.corrige {
+            avisos.push(
+                faixa(Gravidade::Aviso, "", cx)
+                    .id("nfe-correcao")
+                    .child(div().flex_1().min_w_0().child(x.aviso()))
+                    .child(
+                        Button::new("nfe-desistir-da-correcao")
+                            .label("Desistir da correção")
+                            .ghost()
+                            .small()
+                            .disabled(self.travado())
+                            .on_click(cx.listener(|this, _, window, cx| this.limpar(window, cx))),
+                    )
+                    .into_any_element(),
+            );
+        }
         if !self.aviso_do_modelo.is_empty() {
+            let de_onde = if self.dados.corrige.is_some() {
+                ""
+            } else {
+                "Nota anterior usada como modelo. Número, data e protocolo não são copiados. "
+            };
             avisos.push(
                 faixa(
                     Gravidade::Aviso,
-                    format!(
-                        "Nota anterior usada como modelo. Número, data e protocolo não são copiados. {}",
-                        self.aviso_do_modelo.join(" ")
-                    ),
+                    format!("{de_onde}{}", self.aviso_do_modelo.join(" ")),
                     cx,
                 )
                 .id("nfe-aviso-do-modelo")

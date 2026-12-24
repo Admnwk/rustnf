@@ -11,6 +11,7 @@
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-procInutNFe.xml   cada faixa inutilizada
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-homologacao-procInutNFe.xml   a faixa inutilizada em teste
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<numero>-<chave>-NFe.xml         a NF-e assinada da substituida inutilizada
+//! <pasta>/nfce/recusadas/<chave>-NFe.xml                       a NFC-e off-line como foi entregue, se saiu corrigida ou recusada (539)
 //! <pasta>/nfe/indice.json                                      uma linha por nota e por faixa inutilizada
 //! <pasta>/nfe/estado.json                                      o ultimo numero consumido em cada serie, por ambiente
 //! <pasta>/nfe/recebidas/...                                    os documentos RECEBIDOS (distribuicao de DF-e), em [`recebidas`]
@@ -80,23 +81,27 @@ struct Indice {
 
 impl Indice {
     /// Acerta a nota autorizada que um EPEC trocou pelo que ha dele. Cancelado ou denegado, ela e' a unica da venda: solta-se, e
-    /// nada mais manda cancela-la. Sem resposta, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
+    /// nada mais manda cancela-la. Sem resposta, ou com a NF-e dele recusada, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
     /// presa: solta, ela seria reenviada.
     fn acertar_as_trocadas(&mut self) {
+        // a linha pode so' ter a recusa, sem a marca
+        for r in &mut self.notas {
+            r.ja_recusada |= r.situacao == Situacao::Epec && !r.recusa.is_empty();
+        }
         let trocada =
             |r: &Registro| r.situacao == Situacao::Autorizada && !r.substituida_por.is_empty();
         if !self.notas.iter().any(trocada) {
             return;
         }
-        let situacoes: std::collections::HashMap<String, Situacao> = self
+        let situacoes: std::collections::HashMap<String, (Situacao, bool)> = self
             .notas
             .iter()
-            .map(|r| (r.chave.clone(), r.situacao))
+            .map(|r| (r.chave.clone(), (r.situacao, r.ja_recusada)))
             .collect();
         for r in self.notas.iter_mut().filter(|r| trocada(r)) {
             let do_epec = situacoes.get(&r.substituida_por);
-            r.epec_sem_resposta = do_epec == Some(&Situacao::Pendente);
-            if matches!(do_epec, Some(Situacao::Cancelada | Situacao::Denegada)) {
+            r.epec_sem_resposta = matches!(do_epec, Some((Situacao::Pendente, _) | (_, true)));
+            if matches!(do_epec, Some((Situacao::Cancelada | Situacao::Denegada, _))) {
                 r.substituida_por.clear();
             }
         }
@@ -561,6 +566,7 @@ impl NotasNfe {
             }
             r.situacao = situacao;
             r.recusa.clear();
+            r.ja_recusada = false;
             r.cstat = cstat.to_string();
             if !protocolo.is_empty() {
                 r.protocolo = protocolo.to_string();
@@ -631,6 +637,35 @@ impl NotasNfe {
         Ok(true)
     }
 
+    /// Guarda, fora do indice, o XML da NFC-e off-line como o consumidor a levou: a nota vai sair corrigida, ou a SEFAZ a recusou
+    /// porque o numero ja e' de outra (539). A primeira versao e' a do cupom: a que ja esta la nao se troca.
+    pub(crate) fn guardar_cupom_entregue(&self, chave: &str, xml: &[u8]) -> Result<(), ErroNotas> {
+        if self.cupom_guardado(chave)? {
+            return Ok(());
+        }
+        atomico::gravar(&self.caminho_do_cupom(chave)?, xml).map_err(|_| ErroNotas::Gravacao)
+    }
+
+    /// [`NotasNfe::guardar_cupom_entregue`] com o XML que esta na pasta. O arquivo que existe e nao se le e' erro: a nota nao sai
+    /// da lista sem a copia.
+    pub(crate) fn guardar_cupom_da_pasta(&self, r: &Registro) -> Result<(), ErroNotas> {
+        match std::fs::read(self.caminho_da_assinada(r)?) {
+            Ok(xml) => self.guardar_cupom_entregue(&r.chave, &xml),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(ErroNotas::Leitura),
+        }
+    }
+
+    /// O XML do cupom entregue esta em `recusadas/`?
+    pub(crate) fn cupom_guardado(&self, chave: &str) -> Result<bool, ErroNotas> {
+        Ok(self.caminho_do_cupom(chave)?.exists())
+    }
+
+    fn caminho_do_cupom(&self, chave: &str) -> Result<PathBuf, ErroNotas> {
+        let nome = format!("{}-NFe.xml", self.chave(chave)?);
+        Ok(self.pasta.join("recusadas").join(nome))
+    }
+
     /// Conta uma consulta da retomada: `tentativas` mais uma e `ultima` no instante dado.
     ///
     /// # Errors
@@ -681,7 +716,38 @@ impl NotasNfe {
         })
     }
 
-    /// Anota o que a SEFAZ recusou na transmissao da NFC-e off-line (vazio limpa a anotacao). A nota segue pendente.
+    /// Troca a NF-e assinada de uma nota em EPEC pela corrigida, de MESMA chave: a linha segue em EPEC, com o protocolo e os
+    /// eventos, e fica com o destinatario e a recusa de `nova`. Se o indice nao grava, o XML de antes volta.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::NaoEncontrada`], [`ErroNotas::NumeroNfeOcupado`] se a nota nao esta mais em EPEC, e os de gravacao.
+    pub(crate) fn trocar_a_do_epec(
+        &self,
+        nova: &Registro,
+        nfe_assinada: &str,
+    ) -> Result<(), ErroNotas> {
+        let caminho = self.caminho_da_assinada(&self.registro(&nova.chave)?)?;
+        let mut antes = None;
+        let trocada = self.alterar(&nova.chave, |r| {
+            if r.situacao != Situacao::Epec {
+                return Err(ErroNotas::NumeroNfeOcupado);
+            }
+            let de_antes = std::fs::read(&caminho).map_err(|_| ErroNotas::Leitura)?;
+            atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+            antes = Some(de_antes);
+            r.destinatario_nome.clone_from(&nova.destinatario_nome);
+            r.recusa.clone_from(&nova.recusa);
+            Ok(())
+        });
+        if let (Err(_), Some(de_antes)) = (&trocada, antes) {
+            atomico::gravar(&caminho, &de_antes).map_err(|_| ErroNotas::Gravacao)?;
+        }
+        trocada
+    }
+
+    /// Anota o que a SEFAZ recusou na transmissao da NFC-e off-line ou da nota em EPEC (vazio limpa a anotacao). A nota segue
+    /// como estava.
     ///
     /// # Errors
     ///

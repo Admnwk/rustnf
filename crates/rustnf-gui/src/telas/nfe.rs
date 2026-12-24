@@ -42,6 +42,8 @@ pub(super) enum EventoNfe {
     IrParaConfiguracoes,
     /// Usar a NF-e da chave como modelo da Nova NF-e.
     UsarComoModelo(String),
+    /// Corrigir, na Nova NF-e, a nota em EPEC da chave, que a SEFAZ recusou.
+    Corrigir(String),
 }
 
 /// A tela das NF-e.

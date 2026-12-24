@@ -15,6 +15,7 @@ use rustnf_app::nfe::{Emitida, Montado, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::{decimal_para_dinheiro, frase};
+use super::nfe_eventos::texto_das_duas_notas;
 use super::nfe_guia::{avisos_da_previsao, GuiaSefaz};
 use super::nfe_nova::{PassoNfe, PendenciaNfe};
 
@@ -377,6 +378,8 @@ pub enum DesfechoNfeEmissao {
         numero: String,
         /// A serie.
         serie: String,
+        /// O que dizer da outra nota da mesma venda (a que o EPEC substituiu).
+        outra_nota: Option<&'static str>,
     },
     /// A SEFAZ disse que o servico esta parado (108 ou 109): nada foi processado. A nota fica pendente na pasta.
     SefazFora {
@@ -421,6 +424,12 @@ impl DesfechoNfeEmissao {
             Err(erro) => return Self::do_erro(&erro),
         };
         let (numero, serie) = (e.numero.to_string(), e.serie.clone());
+        // a venda que tem outra nota: o que fazer com ela, em qualquer desfecho
+        let outra_nota = e.duas_notas.map(texto_das_duas_notas);
+        let com_a_outra = |t: String| match outra_nota {
+            Some(o) => format!("{t} {o}"),
+            None => t,
+        };
         match &e.resultado.desfecho {
             Desfecho::Autorizada { protocolo, .. } => Self::Autorizada {
                 chave: e.chave.clone(),
@@ -429,7 +438,9 @@ impl DesfechoNfeEmissao {
                 protocolo: protocolo.clone(),
                 guardada: e.situacao == Some(Situacao::Autorizada),
                 recuperada: e.resultado.recuperada,
-                avisos: e.avisos.iter().map(|a| aviso(a).texto).collect(),
+                avisos: (e.avisos.iter().map(|a| aviso(a).texto))
+                    .chain(outra_nota.map(Into::into))
+                    .collect(),
             },
             Desfecho::Rejeitada { cstat, motivo } => {
                 let passo = passo_do(motivo);
@@ -437,32 +448,40 @@ impl DesfechoNfeEmissao {
                 Self::Rejeitada {
                     cstat: cstat.clone(),
                     motivo: sem_codigo(motivo),
-                    o_que_fazer: o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero),
+                    o_que_fazer: if e.situacao == Some(Situacao::Epec) {
+                        com_a_outra(format!(
+                            "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija no passo \"{}\" e envie de novo, em até 7 dias da emissão.",
+                            passo.titulo()
+                        ))
+                    } else {
+                        o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
+                    },
                     passo,
                     numero,
                     guia,
                 }
             }
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
-                motivo: frase(motivo),
+                motivo: com_a_outra(frase(motivo)),
                 guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {
-                texto: format!(
+                texto: com_a_outra(format!(
                     "{} Esta nota não vale; a que vale é a outra. Confira na lista de notas.",
                     frase(motivo)
-                ),
+                )),
             },
             Desfecho::Indisponivel { motivo, .. } => Self::SefazFora {
                 chave: e.chave.clone(),
                 numero,
                 serie,
-                motivo: frase(motivo),
+                motivo: com_a_outra(frase(motivo)),
             },
             _ => Self::SemResposta {
                 chave: e.chave.clone(),
                 numero,
                 serie,
+                outra_nota,
             },
         }
     }
@@ -510,6 +529,7 @@ impl DesfechoNfeEmissao {
                 chave,
                 numero,
                 serie,
+                outra_nota: None,
             },
         }
     }

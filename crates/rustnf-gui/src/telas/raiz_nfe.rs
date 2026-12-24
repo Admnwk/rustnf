@@ -181,6 +181,9 @@ impl Raiz {
                 super::nfe::EventoNfe::UsarComoModelo(chave) => {
                     this.usar_nfe_como_modelo(chave.clone(), window, cx);
                 }
+                super::nfe::EventoNfe::Corrigir(chave) => {
+                    this.corrigir_nfe_em_epec(chave.clone(), window, cx);
+                }
             },
         );
         self.fixas.push(s);
@@ -356,16 +359,46 @@ impl Raiz {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.levar_para_a_nova_nfe(chave, false, window, cx);
+    }
+
+    /// "Corrigir e transmitir": o mesmo caminho, com a nota em EPEC que a SEFAZ recusou.
+    pub(super) fn corrigir_nfe_em_epec(
+        &mut self,
+        chave: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.levar_para_a_nova_nfe(chave, true, window, cx);
+    }
+
+    fn levar_para_a_nova_nfe(
+        &mut self,
+        chave: String,
+        corrige: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let servicos = Arc::clone(&self.servicos);
         let efetiva = self.servicos.efetiva(&self.salvo);
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.modelo_da_nfe(&efetiva, &chave) })
+                .background_spawn(async move {
+                    if corrige {
+                        servicos.correcao_da_nfe(&efetiva, &chave)
+                    } else {
+                        servicos.modelo_da_nfe(&efetiva, &chave)
+                    }
+                })
                 .await;
             this.update_in(cx, |this, window, cx| match r {
                 Ok(m) => this.aplicar_modelo_nfe(m, window, cx),
                 Err(e) => window.push_notification(
-                    Notification::warning(e.texto()).title("Não foi possível usar como modelo"),
+                    Notification::warning(e.texto()).title(if corrige {
+                        "Não foi possível abrir a correção"
+                    } else {
+                        "Não foi possível usar como modelo"
+                    }),
                     cx,
                 ),
             })
