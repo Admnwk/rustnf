@@ -952,6 +952,33 @@ async fn a_autorizada_cujo_epec_nao_vale_mais_nao_se_manda_cancelar() {
     }
 }
 
+/// Outra janela trocou a nota por um EPEC e a retomada a autorizou, tudo antes de o primeiro envio voltar com 656: a resposta
+/// manda cancela-la.
+#[tokio::test]
+async fn a_recusa_da_nota_que_outra_janela_trocou_e_autorizou_manda_cancelar() {
+    let c = Cenario::novo("nfe-trocada-e-autorizada", vec![]);
+    let raiz = c.pasta.caminho().join("notas");
+    c.roteiro(vec![(
+        AUT,
+        Resp::Din(Box::new(move |_| {
+            let notas = NotasNfe::abrir(&raiz).unwrap();
+            let mut epec = notas.a_resolver().unwrap()[0].clone();
+            epec.substitui = std::mem::replace(&mut epec.chave, chave_de("11222333000181", 2));
+            epec.numero = "2".into();
+            notas.guardar_pendente(&epec, "<NFe/>").unwrap();
+            notas
+                .concluir(&epec.substitui, Situacao::Autorizada, None, NPROT, "100")
+                .unwrap();
+            envio("656", "Rejeicao: Consumo Indevido", "")
+        })),
+    )]);
+    let r = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    assert_eq!(r.situacao, Some(Situacao::Autorizada));
+    let j = r.para_json();
+    let aviso = j["avisos"].as_array().unwrap().last().unwrap();
+    assert_eq!(aviso["codigo"], "venda_ja_em_epec", "{j}");
+}
+
 /// A pasta que nao grava a tentativa nao reenvia, e o aviso diz isso. Que falta o XML, so' se ele falta mesmo.
 #[tokio::test]
 async fn sem_gravar_a_tentativa_a_nota_comum_nao_se_reenvia() {

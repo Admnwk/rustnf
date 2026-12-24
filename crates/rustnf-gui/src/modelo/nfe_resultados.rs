@@ -391,9 +391,16 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         _ => (Gravidade::Neutro, "sem mudança"),
     };
     // o que a pasta nao guardou direito vai junto do que a SEFAZ disse; nos primeiros o texto ja' diz tudo
-    let texto = match (f.status, &f.aviso) {
-        ("" | "outro_ambiente" | "epec_vencido", _) | (_, None) => texto.to_string(),
-        (_, Some(aviso)) => format!("{texto}. Atenção: {aviso}"),
+    let (gravidade, texto) = match (f.status, &f.aviso) {
+        ("" | "outro_ambiente" | "epec_vencido", _) | (_, None) => (gravidade, texto.to_string()),
+        (_, Some(aviso)) => (
+            if gravidade == Gravidade::Ok {
+                Gravidade::Aviso
+            } else {
+                gravidade
+            },
+            format!("{texto}. Atenção: {aviso}"),
+        ),
     };
     LinhaDaRetomada {
         numero: f.numero.clone(),
@@ -450,7 +457,9 @@ mod testes {
         );
         let mut sem_evento = feita("autorizada", "transmitiu", Some(Situacao::Autorizada));
         sem_evento.aviso = Some("a pasta nao guardou o evento".into());
-        assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));
+        let l = linha(&sem_evento);
+        assert!(l.texto.contains("nao guardou o evento"));
+        assert_eq!(l.gravidade, Gravidade::Aviso, "com ressalva nao e' verde");
         sem_evento.status = "sem_resposta";
         sem_evento.situacao = Some(Situacao::Epec);
         assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));

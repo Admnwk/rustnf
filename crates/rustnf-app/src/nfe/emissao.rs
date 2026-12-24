@@ -296,7 +296,8 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
-    } else if let Some(atual) = ficou {
+    }
+    if let Some(atual) = ficou {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
         if atual.a_fazer() == "cancelar" {
             montada_avisos.push(Aviso {
