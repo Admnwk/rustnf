@@ -168,8 +168,8 @@ impl Contexto {
     }
 }
 
-/// O grupo e' OBRIGATORIO (rejeicao 694)? Nao, nos retornos, remessas, CFOP e CST sem DIFAL, no Simples (CRT 1), na
-/// partilha (ICMSPart), na entrada, nas finalidades 2 e 3 e quando a entrega e' na UF do emitente.
+/// O grupo e' OBRIGATORIO (rejeicao 694)? Nao, nos retornos, remessas, CFOP e CST sem DIFAL, no Simples e no MEI (CRT 1 e 4), na
+/// partilha (ICMSPart), na entrada, nas finalidades 2, 3, 5 e 6 e quando a entrega e' na UF do emitente.
 #[must_use]
 pub(crate) fn exige_grupo(c: &Contexto) -> bool {
     if !c.base()
@@ -177,8 +177,8 @@ pub(crate) fn exige_grupo(c: &Contexto) -> bool {
         || c.tp_nf == 0
         || c.cfop_retorno
         || c.cfop_remessa
-        || matches!(c.fin_nfe, 2 | 3)
-        || c.crt == 1
+        || matches!(c.fin_nfe, 2 | 3 | 5 | 6)
+        || matches!(c.crt, 1 | 4)
     {
         return false;
     }
@@ -191,7 +191,7 @@ pub(crate) fn exige_grupo(c: &Contexto) -> bool {
     {
         return false;
     }
-    !(CFOP_FORA.contains(&c.cfop.replace('.', "").as_str())
+    !(CFOP_FORA.contains(&super::formato::sem_separador(&c.cfop).as_str())
         || CST_SEM_DIFAL.contains(&c.cst.as_str()))
 }
 

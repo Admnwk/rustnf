@@ -56,8 +56,10 @@ pub(crate) fn icms_uf_dest(x: &mut X, n: &Nota, it: &Item, ac: &mut Ac, k: &str)
         }
     }
     let Some(g) = g else {
-        if super::ide::n01_10(n)? {
-            return Ok(()); // N01-10 proibe o grupo (sem IE nao ha ICMS): a 694 nao se cobra
+        // a N01-10 proibe o grupo (sem IE nao ha ICMS), a excecao 13 da NA01-20 dispensa a devolucao sem IE, e a excecao 11, o
+        // recebimento do pagamento da compra governamental
+        if super::ide::n01_10(n)? || super::ide::sem_ie_v112(n)? || super::ide::tp_oper(n) == Some(2) {
+            return Ok(());
         }
         c.tp_nf = n.tp_nf;
         c.fin_nfe = n.fin_nfe;
@@ -76,7 +78,8 @@ pub(crate) fn icms_uf_dest(x: &mut X, n: &Nota, it: &Item, ac: &mut Ac, k: &str)
         }
         return Ok(());
     };
-    if proibe_grupo(&c) {
+    // NA01-30, excecao 4 (NT 2026.007 v1.12): a devolucao de quem nao tem IE
+    if proibe_grupo(&c) && !(n.fin_nfe == 4 && super::ide::sem_ie_v112(n)?) {
         return Err(erro_r(format!("{k}grupo ICMSUFDest fora de venda interestadual a consumidor final nao contribuinte -- NA01-30"),
                           "ICMSUFDest", "695"));
     }
