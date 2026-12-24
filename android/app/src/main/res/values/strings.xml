@@ -94,6 +94,9 @@
     <string name="senha_na_hora">A senha não está guardada neste aparelho. Ela é usada só agora e não fica salva.</string>
     <string name="continuar">Continuar</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>
+    <string name="certificado_remover">Remover o certificado deste aparelho</string>
+    <string name="certificado_remover_titulo">Remover o certificado?</string>
+    <string name="certificado_remover_texto">O certificado e a senha saem deste aparelho, e o app só volta a emitir depois de importar o arquivo de novo. As notas emitidas continuam aqui.</string>
 
     <!-- emitir -->
     <string name="emitir_aviso_producao">PRODUÇÃO: esta nota terá valor fiscal.</string>
