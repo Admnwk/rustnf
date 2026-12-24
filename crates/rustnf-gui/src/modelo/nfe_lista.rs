@@ -214,6 +214,10 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
             "A nota foi enviada, mas a resposta da SEFAZ não chegou: ela pode ou não ter sido autorizada. Use Retomar: o programa consulta esta mesma nota e, se a SEFAZ não a recebeu, reenvia a mesma, nunca uma nota nova."
                 .into(),
         ),
+        Situacao::Epec if !r.recusa.is_empty() => Some(format!(
+            "A nota foi emitida em contingência (EPEC), e a SEFAZ do estado a recusou na transmissão ({}). O EPEC já está registrado, então ela se corrige com a mesma chave: use Corrigir e transmitir. O prazo é de 7 dias da emissão; depois dele, a SEFAZ bloqueia a contingência da empresa.",
+            r.recusa.trim_end_matches('.')
+        )),
         Situacao::Epec => Some(
             "A nota foi emitida em contingência (EPEC) e ainda não foi transmitida à SEFAZ do estado. Use Retomar para transmiti-la."
                 .into(),
@@ -237,6 +241,9 @@ fn chamada_do_registro(r: &Registro) -> Option<&'static str> {
         Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
         Situacao::Epec if !r.substituida_por.is_empty() => {
             Some("A venda saiu em outra NF-e: fale com o contador")
+        }
+        Situacao::Epec if !r.recusa.is_empty() => {
+            Some("A SEFAZ recusou: abra e use Corrigir e transmitir")
         }
         _ if r.offline => Some("Emitida sem internet: use Retomar"),
         _ => Some("Sem resposta: use Retomar"),
@@ -508,6 +515,23 @@ mod testes {
         assert!(!chamada.contains("Retomar"), "{chamada}");
         r.situacao = Situacao::Denegada;
         assert_eq!(LinhaNfe::do_registro(&r).chamada, None);
+    }
+
+    #[test]
+    fn a_nota_em_epec_recusada_manda_corrigir() {
+        let mut r = reg("k", "3", "2026-11-27", "A", "", Situacao::Epec);
+        assert!(aviso_da_situacao(&r).unwrap().contains("Use Retomar"));
+        r.recusa = "cStat 611: GTIN invalido".into();
+        let aviso = aviso_da_situacao(&r).unwrap();
+        assert!(
+            aviso.contains("(cStat 611: GTIN invalido)") && aviso.contains("Corrigir e transmitir"),
+            "{aviso}"
+        );
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(chamada.contains("Corrigir e transmitir"), "{chamada}");
+        // a que tem outro EPEC no lugar dela nao se transmite
+        r.substituida_por = "k2".into();
+        assert!(!aviso_da_situacao(&r).unwrap().contains("Corrigir"));
     }
 
     #[test]

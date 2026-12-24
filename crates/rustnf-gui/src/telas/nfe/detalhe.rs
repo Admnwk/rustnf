@@ -138,6 +138,13 @@ impl TelaNfe {
         }
     }
 
+    /// "Corrigir e transmitir": a janela leva a nota recusada para a Nova NF-e.
+    fn corrigir_a_recusada(&mut self, cx: &mut Context<Self>) {
+        if let Conteudo::Lida(n) = &self.detalhe {
+            cx.emit(super::EventoNfe::Corrigir(n.registro.chave.clone()));
+        }
+    }
+
     fn copiar_chave(&mut self, cx: &mut Context<Self>) {
         if let Conteudo::Lida(n) = &self.detalhe {
             cx.write_to_clipboard(ClipboardItem::new_string(n.registro.chave.clone()));
@@ -241,6 +248,8 @@ impl TelaNfe {
         );
         let gerando = self.danfe == EstadoDoDanfe::Gerando;
         let previa = s == Situacao::Pendente || s == Situacao::Epec;
+        // a NFC-e recusada se corrige no Caixa
+        let corrige = self.documento == Documento::Nfe && n.registro.corrigivel();
         h_flex()
             .id("nfe-acoes-da-nota")
             .gap_2()
@@ -366,12 +375,21 @@ impl TelaNfe {
                         .on_click(cx.listener(|this, _, _, cx| this.usar_como_modelo(cx))),
                 )
             })
+            .when(corrige, |d| {
+                d.child(
+                    Button::new("nfe-corrigir-e-transmitir")
+                        .label("Corrigir e transmitir")
+                        .icon(IconName::ArrowRight)
+                        .primary()
+                        .on_click(cx.listener(|this, _, _, cx| this.corrigir_a_recusada(cx))),
+                )
+            })
             .when(previa, |d| {
                 d.child(
                     Button::new("nfe-retomar-esta")
                         .label("Retomar")
                         .icon(IconName::RefreshCw)
-                        .primary()
+                        .map(|b| if corrige { b.outline() } else { b.primary() })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.pedir(Operacao::Retomar, window, cx);
                         })),

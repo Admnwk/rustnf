@@ -175,3 +175,32 @@ fn valor_com_mais_de_duas_casas_nao_e_arredondado_calado() {
     assert_eq!(quantidade(Decimal::ler("1.500")), "1,5");
     assert_eq!(quantidade(Decimal::ler("2")), "2");
 }
+
+/// A nota em EPEC recusada volta para o assistente com o numero dela, e o pedido o leva.
+#[test]
+fn a_recusada_volta_como_correcao() {
+    let c = contexto(1, None);
+    let n = nfe_de(&dados_basicos(), 1, "");
+    let mut r = rustnf_app::notas::nfe::Registro {
+        chave: "k".into(),
+        serie: "3".into(),
+        numero: "12".into(),
+        recusa: "cStat 611: GTIN.".into(),
+        ..Default::default()
+    };
+    let m = ModeloNfe::da_recusada(&n, &r, 1).unwrap();
+    let x = m.dados.corrige.clone().unwrap();
+    assert_eq!((x.chave.as_str(), x.serie.as_str(), x.numero), ("k", "3", 12));
+    let aviso = x.aviso();
+    assert!(
+        aviso.contains("NF-e 12 (série 3)") && aviso.contains("(cStat 611: GTIN)"),
+        "{aviso}"
+    );
+    let p = pedido(&m.dados, &c).unwrap();
+    assert_eq!((&p["numero"], &p["serie"]), (&serde_json::json!(12), &serde_json::json!("3")));
+    // a venda nova nao leva numero
+    let p = pedido(&ModeloNfe::da_nfe(&n, 1).dados, &c).unwrap();
+    assert!(p.get("numero").is_none());
+    r.numero = "x".into();
+    assert!(ModeloNfe::da_recusada(&n, &r, 1).is_err());
+}

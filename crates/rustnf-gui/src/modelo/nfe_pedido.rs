@@ -277,6 +277,11 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
         .collect();
     let total = d.totais().total;
     let mut m = Map::new();
+    // o numero da nota recusada e' o que diz a aplicacao que isto e' a correcao dela, e nao outra venda
+    if let Some(x) = &d.corrige {
+        m.insert("numero".into(), json!(x.numero));
+        m.insert("serie".into(), json!(x.serie));
+    }
     m.insert("nat_op".into(), json!(NATUREZA));
     m.insert("id_dest".into(), json!(destino.id_dest()));
     m.insert("ind_final".into(), json!(consumo.ind_final()));

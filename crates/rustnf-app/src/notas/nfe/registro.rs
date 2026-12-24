@@ -99,8 +99,8 @@ pub struct Registro {
     /// Fim do prazo para transmitir a off-line (segundos Unix); `None` fora da off-line.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prazo: Option<i64>,
-    /// O que a SEFAZ recusou na ultima transmissao da off-line (`cStat` e motivo): a nota segue pendente ate ser
-    /// corrigida; vazio = nada recusado.
+    /// O que a SEFAZ recusou na ultima transmissao da off-line ou da nota em EPEC (`cStat` e motivo): a nota segue como estava
+    /// ate ser corrigida; vazio = nada recusado.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub recusa: String,
     /// Na NF-e pendente: a chave do EPEC que registrou a MESMA operacao (a nota ficou sem resposta e a venda saiu em
@@ -199,10 +199,19 @@ impl Registro {
             && self.cstat == Self::CSTAT_NAO_CONSTA
     }
 
-    /// A NFC-e emitida sem internet que a SEFAZ recusou: sai de novo, corrigida, com a mesma chave.
+    /// A nota que a SEFAZ recusou e que sai de novo, corrigida, com a mesma chave: a NFC-e emitida sem internet e a NF-e em
+    /// EPEC (a que tem outro EPEC no lugar dela nao se transmite).
     #[must_use]
     pub fn corrigivel(&self) -> bool {
-        self.situacao == Situacao::Pendente && self.offline && !self.recusa.is_empty()
+        let espera = match self.situacao {
+            Situacao::Pendente => self.offline,
+            Situacao::Epec => self.substituida_por.is_empty(),
+            Situacao::Autorizada
+            | Situacao::Denegada
+            | Situacao::Cancelada
+            | Situacao::Inutilizada => false,
+        };
+        espera && !self.recusa.is_empty()
     }
 
     /// O `a_fazer` da nota de que a SEFAZ tem o EPEC, com a venda tambem em outro EPEC.

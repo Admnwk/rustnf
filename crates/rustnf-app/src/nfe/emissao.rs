@@ -13,12 +13,13 @@ use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
 use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
+use super::correcao::{self, Corrigida};
 use super::pedido::{avisos_json, preparar, Preparada};
 use super::resposta::{erro_do_resultado, json_do_resultado};
+use super::retomada::{sem_a_recusa_do_momento, EPEC_A_CAMINHO};
 use super::Contexto;
 use crate::erro::Erro;
 use crate::idempotencia;
-use crate::nfce::Corrigida;
 use crate::notas::nfe::{ambiente_de, NotasNfe, Ocupante, Registro, Situacao};
 use crate::notas::ErroNotas;
 
@@ -60,6 +61,16 @@ impl Emitida {
                 "{} O consumidor ja tem o cupom, entao a nota segue pendente com a MESMA chave ({}): corrija o pedido e \
                  emita de novo com o numero {} e a serie {}.",
                 r.frase, self.chave, self.numero, self.serie
+            ),
+            (Desfecho::Rejeitada { .. }, Some(Situacao::Epec)) => format!(
+                "{} {}.",
+                r.frase,
+                correcao::como_corrigir(&self.numero.to_string(), &self.serie, &self.chave)
+            ),
+            (Desfecho::SemResposta | Desfecho::Indisponivel { .. }, Some(Situacao::Epec)) => format!(
+                "{} A nota corrigida ficou em EPEC na pasta de notas (chave {}): retome os pendentes para transmitir a MESMA \
+                 nota.",
+                r.frase, self.chave
             ),
             (_, Some(Situacao::Pendente)) => format!(
                 "{} A NF-e ficou PENDENTE na pasta de notas (chave {}): retome os pendentes para consultar a MESMA \
@@ -146,8 +157,8 @@ fn conferir_o_certificado<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<(), Er
     }
 }
 
-/// Monta, assina e GRAVA como pendente a nota do pedido. Com `corrige`, a nota toma o lugar da off-line recusada, com a
-/// mesma chave ([`Corrigida::conferir`]); com `epec`, sai em contingencia EPEC no lugar da pendente desta chave (vazia =
+/// Monta, assina e GRAVA como pendente a nota do pedido. Com `corrige`, a nota toma o lugar da recusada, com a mesma
+/// situacao e a mesma chave ([`Corrigida::conferir`]); com `epec`, sai em contingencia EPEC no lugar da pendente desta chave (vazia =
 /// de nenhuma). Devolve o pedido preparado, a NF-e assinada e a linha.
 pub(crate) fn preparar_e_gravar<T: Transporte>(
     ctx: &Contexto<'_, T>,
@@ -195,14 +206,17 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
         ..Registro::da_nfe(&lida, Situacao::Pendente)
     };
     if let Some(c) = corrige {
-        c.conferir(&registro, &lida)?;
+        c.conferir(&registro, &assinada, &lida)?;
+        c.gravar(notas, &registro, &assinada)?;
+    } else {
+        notas.guardar_pendente(&registro, &assinada)?;
     }
-    notas.guardar_pendente(&registro, &assinada)?;
     // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
     if let Err(e) = idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave)) {
-        // a off-line corrigida volta a ser a de antes: o consumidor tem o cupom dela, ela nunca sai da pasta
+        // a corrigida volta a ser a de antes: o consumidor tem o cupom dela, ou o Ambiente Nacional o EPEC, e ela nunca sai da
+        // pasta
         if let Some(c) = corrige {
-            notas.guardar_pendente(&c.registro, &c.assinada)?;
+            c.gravar(notas, &c.registro, &c.assinada)?;
             return Err(e);
         }
         // sem a chave gravada a repeticao nao saberia desta nota: ela sai da pasta e nada vai a SEFAZ. Se nem sair ela
@@ -224,7 +238,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
 /// A repeticao com a mesma chave de idempotencia: a nota que a chamada anterior gravou ainda esta na pasta (pendente,
 /// autorizada, denegada, cancelada, em EPEC)? Entao nao se emite outra; a recusa diz qual e' ela. A nota rejeitada saiu
 /// da pasta (o numero voltou a ficar livre) e a repeticao emite de novo.
-/// A off-line recusada que se corrige agora e' a excecao: e' a mesma nota.
+/// A nota recusada que se corrige agora e' a excecao: e' a mesma nota.
 fn conferir_a_chave_anterior(notas: &NotasNfe, corrige: Option<&Corrigida>) -> Result<(), Erro> {
     let Some(chave) = idempotencia::anterior().and_then(|a| a.chave) else {
         return Ok(());
@@ -260,7 +274,8 @@ fn conferir_a_chave_anterior(notas: &NotasNfe, corrige: Option<&Corrigida>) -> R
 }
 
 /// Emite a NF-e do pedido. O pedido e' completado com `[emitente]` e `[nfe]` (o que ele traz vale) e numerado pela pasta
-/// de notas; `estrito` recusa campo desconhecido.
+/// de notas; `estrito` recusa campo desconhecido. O pedido com o `numero` de uma nota em EPEC que a SEFAZ da UF recusou e' a
+/// CORRECAO dela: sai com a mesma chave e a mesma data, em contingencia, e so' muda o que o EPEC nao registrou.
 ///
 /// # Errors
 ///
@@ -269,13 +284,39 @@ fn conferir_a_chave_anterior(notas: &NotasNfe, corrige: Option<&Corrigida>) -> R
 /// em [`Emitida`], inclusive a rejeicao.
 pub async fn emitir<T: Transporte>(
     ctx: &Contexto<'_, T>,
-    pedido: Value,
+    mut pedido: Value,
     estrito: bool,
 ) -> Result<Emitida, Erro> {
-    emitir_corrigindo(ctx, pedido, estrito, None).await
+    let corrige = match pedido.as_object_mut() {
+        Some(raiz) => correcao::preparar(ctx, raiz)?,
+        None => None,
+    };
+    emitir_corrigindo(ctx, pedido, estrito, corrige.as_ref()).await
 }
 
-/// [`emitir`], ou a transmissao da off-line recusada que o pedido corrige.
+/// [`emitir`] de quem ja sabe que e' a correcao da nota em EPEC `chave`: se ela nao se corrige mais (alguem a resolveu, ou ela
+/// e' do outro ambiente), nada sai. Sem isto o pedido viraria uma venda nova.
+///
+/// # Errors
+///
+/// Os de [`emitir`]; [`Erro::Recusa`] dizendo por que a nota nao se corrige.
+pub async fn corrigir_em_epec<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    mut pedido: Value,
+    estrito: bool,
+    chave: &str,
+) -> Result<Emitida, Erro> {
+    let raiz = pedido
+        .as_object_mut()
+        .ok_or_else(|| Erro::Entrada("o pedido nao e' um objeto JSON".into()))?;
+    let corrige = correcao::preparar(ctx, raiz)?;
+    if corrige.as_ref().is_none_or(|c| c.registro.chave != chave) {
+        return Err(correcao::por_que_nao(ctx, raiz, chave)?);
+    }
+    emitir_corrigindo(ctx, pedido, estrito, corrige.as_ref()).await
+}
+
+/// [`emitir`], ou a transmissao da nota recusada (off-line ou em EPEC) que o pedido corrige.
 pub(crate) async fn emitir_corrigindo<T: Transporte>(
     ctx: &Contexto<'_, T>,
     pedido: Value,
@@ -286,13 +327,17 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     let notas = ctx.pasta()?;
     let mut montada_avisos = montagem::avisos(&p.nota);
     let mut resultado = ctx.cliente.autorizar(&assinada).await?;
+    if corrige.is_some_and(|c| !c.registro.offline) {
+        // como na retomada: a recusa so' daquela hora nao pede outra correcao
+        resultado = sem_a_recusa_do_momento(resultado, EPEC_A_CAMINHO);
+    }
     let ficou = aplicar_e_ler(notas, &registro, &resultado, true)?;
     let situacao = ficou.as_ref().map(|n| n.situacao);
     let recusada = matches!(
         resultado.desfecho,
         Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. }
     );
-    if let Some(ficou) = ficou.as_ref().filter(|_| recusada && !registro.offline) {
+    if let Some(ficou) = ficou.as_ref().filter(|_| recusada && corrige.is_none() && !registro.offline) {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
@@ -397,10 +442,12 @@ pub(super) fn aplicar_e_ler(
             nfe_proc,
             ..
         } => (Situacao::Cancelada, nfe_proc.as_deref(), protocolo, cstat),
-        // a NFC-e off-line ja foi entregue ao consumidor com esta chave: a recusa nao libera o numero, a nota segue
-        // pendente (corrigir e transmitir de novo com a MESMA chave) e a pasta guarda o que a SEFAZ disse
+        // a NFC-e off-line ja foi entregue ao consumidor com esta chave, e a do EPEC esta no Ambiente Nacional: a recusa nao
+        // libera o numero, a nota segue como estava (corrigir e transmitir de novo com a MESMA chave) e a pasta guarda o que
+        // a SEFAZ disse
         Desfecho::Rejeitada { cstat, motivo, .. }
-            if atual.offline && atual.situacao == Situacao::Pendente =>
+            if atual.situacao == Situacao::Epec
+                || (atual.offline && atual.situacao == Situacao::Pendente) =>
         {
             notas.anotar_recusa(&nota.chave, &format!("cStat {cstat}: {motivo}"))?;
             return Ok(Some(atual));

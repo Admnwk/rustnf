@@ -169,6 +169,35 @@ impl Servicos {
         Ok(ModeloNfe::da_nfe(&nfe, config.nfe.crt))
     }
 
+    /// A NF-e em EPEC que a SEFAZ recusou, no assistente, para sair corrigida com a mesma chave.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::NotaAusente`]; [`ErroTela::Valor`] se ela e' do outro ambiente, nao espera mais correcao ou o arquivo dela nao
+    /// se le.
+    pub fn correcao_da_nfe(&self, config: &Config, chave: &str) -> Result<ModeloNfe, ErroTela> {
+        let notas = self.notas_nfe(config)?;
+        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        if ambiente_de(&registro.ambiente) != ambiente_de(&config.nfe.ambiente) {
+            return Err(ErroTela::Valor(
+                "Esta nota é do outro ambiente (teste ou produção): volte a ele em Configurações para corrigi-la.".into(),
+            ));
+        }
+        if !registro.corrigivel() {
+            return Err(ErroTela::Valor(
+                "Esta nota não está mais recusada: atualize a lista.".into(),
+            ));
+        }
+        let ilegivel = || {
+            ErroTela::Valor(
+                "O arquivo desta nota não está na pasta de notas ou não se lê: sem ele não há como corrigi-la com a mesma chave.".into(),
+            )
+        };
+        let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
+        let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
+        ModeloNfe::da_recusada(&nfe, &registro, config.nfe.crt).map_err(ErroTela::Valor)
+    }
+
     // ---------------------------------------------------------------- conferencia (sem rede)
 
     /// Confere o pedido pela camada de aplicacao (as regras do leiaute e da SEFAZ), sem rede e sem gastar numero.
@@ -200,6 +229,21 @@ pub async fn emitir_nfe(
         Err(e) => return recusada(&e),
     };
     DesfechoNfeEmissao::de(app::emitir(&s.contexto(), pedido, true).await)
+}
+
+/// Transmite, corrigida, a NF-e em EPEC `chave` que a SEFAZ recusou. Se ela nao espera mais correcao, nada sai.
+pub async fn corrigir_nfe(
+    fabrica: Arc<dyn FabricaNfe>,
+    preparo: Preparo,
+    config: Config,
+    pedido: Value,
+    chave: String,
+) -> DesfechoNfeEmissao {
+    let s: Sessao = match montar(&fabrica, preparo, config) {
+        Ok(s) => s,
+        Err(e) => return recusada(&e),
+    };
+    DesfechoNfeEmissao::de(app::corrigir_em_epec(&s.contexto(), pedido, true, &chave).await)
 }
 
 /// Emite em contingencia EPEC. Antes de qualquer coisa confere que nao ha nota sem resposta na pasta: o EPEC e' OUTRA

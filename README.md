@@ -976,7 +976,7 @@ Só depois de tudo certo em homologação troque o ambiente (`--ambiente produca
 | `rustnf nfe conferir` | confere as regras do MOC e das Notas Técnicas e mostra os avisos; com `--previsao`, o que muda para a nota nos próximos dias; sem rede |
 | `rustnf nfe explicar` | explica um código de retorno da SEFAZ (`cStat`): o que houve com a nota e o que fazer a seguir; sem rede |
 | `rustnf nfe ncm` | procura o NCM do produto pela descrição (`rustnf nfe ncm camiseta algodão`) ou diz se um código vale, na tabela oficial da NCM em uso; sem rede. Para um código, mostra também o que a LC 214 diz dele (o item dos anexos e as classificações do IBS/CBS sugeridas; `lc214` no JSON, o mesmo da API e do MCP). `--atualizar` baixa a tabela do Portal Único Siscomex e, se for mais nova que a em uso, grava em `tabelas/ncm.json` na pasta de notas e passa a usá-la (na parada programada do portal, das 01:00 às 03:00, nada muda) |
-| `rustnf nfe emitir` | completa, confere, monta, assina, grava como pendente, envia e grava o resultado |
+| `rustnf nfe emitir` | completa, confere, monta, assina, grava como pendente, envia e grava o resultado. O pedido com o `numero` e a `serie` de uma nota em EPEC que a SEFAZ recusou é a **correção** dela: sai com a mesma chave e a mesma data, e só muda o que o EPEC não registrou |
 | `rustnf nfe consultar` | consulta a NF-e pela chave e põe a nota da pasta em dia com o que a SEFAZ diz |
 | `rustnf nfe cancelar` | cancela a NF-e (evento 110111) |
 | `rustnf nfe corrigir` | registra uma carta de correção (evento 110110), com a sequência tirada da pasta |

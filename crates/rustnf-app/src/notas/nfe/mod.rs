@@ -681,7 +681,38 @@ impl NotasNfe {
         })
     }
 
-    /// Anota o que a SEFAZ recusou na transmissao da NFC-e off-line (vazio limpa a anotacao). A nota segue pendente.
+    /// Troca a NF-e assinada de uma nota em EPEC pela corrigida, de MESMA chave: a linha segue em EPEC, com o protocolo e os
+    /// eventos, e fica com o destinatario e a recusa de `nova`. Se o indice nao grava, o XML de antes volta.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::NaoEncontrada`], [`ErroNotas::NumeroNfeOcupado`] se a nota nao esta mais em EPEC, e os de gravacao.
+    pub(crate) fn trocar_a_do_epec(
+        &self,
+        nova: &Registro,
+        nfe_assinada: &str,
+    ) -> Result<(), ErroNotas> {
+        let caminho = self.caminho_da_assinada(&self.registro(&nova.chave)?)?;
+        let mut antes = None;
+        let trocada = self.alterar(&nova.chave, |r| {
+            if r.situacao != Situacao::Epec {
+                return Err(ErroNotas::NumeroNfeOcupado);
+            }
+            let de_antes = std::fs::read(&caminho).map_err(|_| ErroNotas::Leitura)?;
+            atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+            antes = Some(de_antes);
+            r.destinatario_nome.clone_from(&nova.destinatario_nome);
+            r.recusa.clone_from(&nova.recusa);
+            Ok(())
+        });
+        if let (Err(_), Some(de_antes)) = (&trocada, antes) {
+            atomico::gravar(&caminho, &de_antes).map_err(|_| ErroNotas::Gravacao)?;
+        }
+        trocada
+    }
+
+    /// Anota o que a SEFAZ recusou na transmissao da NFC-e off-line ou da nota em EPEC (vazio limpa a anotacao). A nota segue
+    /// como estava.
     ///
     /// # Errors
     ///

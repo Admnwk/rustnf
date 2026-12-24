@@ -19,7 +19,7 @@ use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_nova::{pedido, PassoNfe};
 use crate::modelo::nfe_resultados::ResumoDaRetomada;
-use crate::servicos::{emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela};
+use crate::servicos::{corrigir_nfe, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 
 /// O motivo da contingencia tem de ter de 15 a 255 caracteres (a regra da biblioteca e do MOC).
@@ -69,6 +69,7 @@ impl NovaNfe {
             && self.pronta
             && self.conferencia.limpa()
             && self.pendentes == 0
+            && self.dados.corrige.is_none()
             && matches!(
                 self.status,
                 Some(ResultadoSefaz::Parado { .. } | ResultadoSefaz::SemResposta)
@@ -179,6 +180,7 @@ impl NovaNfe {
         let config = self.config.clone();
         let pendentes = self.pendentes;
         let digitou = digitada.is_some();
+        let corrige = self.dados.corrige.as_ref().map(|x| x.chave.clone());
         cx.spawn_in(window, async move |this, cx| {
             let (s2, c2) = (Arc::clone(&servicos), config.clone());
             let preparo = cx
@@ -231,9 +233,15 @@ impl NovaNfe {
             let (s3, c3) = (Arc::clone(&servicos), config.clone());
             let trabalho = async move {
                 match acao {
-                    Acao::Enviar => Feito::Desfecho(
-                        emitir_nfe(fabrica, preparo, config, pedido_json.unwrap_or_default()).await,
-                    ),
+                    Acao::Enviar => {
+                        let pedido = pedido_json.unwrap_or_default();
+                        Feito::Desfecho(match corrige {
+                            Some(chave) => {
+                                corrigir_nfe(fabrica, preparo, config, pedido, chave).await
+                            }
+                            None => emitir_nfe(fabrica, preparo, config, pedido).await,
+                        })
+                    }
                     Acao::Epec => Feito::Desfecho(
                         epec_nfe(
                             fabrica,

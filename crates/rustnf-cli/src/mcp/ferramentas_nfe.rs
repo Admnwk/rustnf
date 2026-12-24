@@ -56,7 +56,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "emitir_nfe",
         titulo: "Emitir a NF-e",
-        descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest e, em cada item, produto (o codigo de um produto cadastrado; o cadastro completa o item); a referencia ambigua e' recusada com a lista dos candidatos. Operacao com efeito fiscal.",
+        descricao: "Monta, assina com o certificado A1 do servidor e envia a NF-e a SEFAZ. O numero vem da pasta de notas; a nota e' gravada como pendente ANTES do envio, entao uma queda no meio nunca perde a chave (use retomar_pendentes_nfe). Campo que o leiaute nao conhece recusa o pedido antes do envio. Aceita cliente (o apelido de um cliente cadastrado) no lugar do dest e, em cada item, produto (o codigo de um produto cadastrado; o cadastro completa o item); a referencia ambigua e' recusada com a lista dos candidatos. O pedido com o numero e a serie de uma nota em EPEC que a SEFAZ da UF recusou e' a correcao dela: sai com a MESMA chave, sem o campo emissao, e nao muda o destinatario, o valor nem o ICMS que o EPEC registrou. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         schema: schemas::pedido_emissao,
     },
@@ -126,7 +126,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "retomar_pendentes_nfe",
         titulo: "Retomar as NF-e pendentes",
-        descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou), inutilizar (a SEFAZ nao a tem) ou falar_com_o_contador (a SEFAZ tem o EPEC dela e o da nota que a substituiu). Operacao com efeito fiscal.",
+        descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou), inutilizar (a SEFAZ nao a tem) ou falar_com_o_contador (a SEFAZ tem o EPEC dela e o da nota que a substituiu). A de EPEC recusada na transmissao segue em EPEC, com o motivo em `recusa`: corrija com emitir_nfe, com o numero e a serie dela. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         schema: schemas::sem_argumentos,
     },

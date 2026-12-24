@@ -11,7 +11,8 @@ use rustnf::nfe::{Decimal, Grupo, Item, Nfe, Participante};
 
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
 use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca};
-use super::nfe_nova::{Consumo, DadosNfe, ItemNfe};
+use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe};
+use rustnf_app::notas::nfe::Registro;
 
 /// O que se sabe de um cliente que ja recebeu NF-e.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -313,6 +314,30 @@ impl ModeloNfe {
             );
         }
         Self { dados: d, avisos }
+    }
+
+    /// A NF-e em EPEC que a SEFAZ recusou, para corrigir com a mesma chave.
+    ///
+    /// # Errors
+    ///
+    /// O que dizer se o numero da linha nao se le.
+    pub fn da_recusada(n: &Nfe, r: &Registro, crt: u8) -> Result<Self, String> {
+        let numero = r
+            .numero
+            .trim()
+            .parse()
+            .map_err(|_| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
+        let mut m = Self::da_nfe(n, crt);
+        m.dados.corrige = Some(CorrecaoNfe {
+            chave: r.chave.clone(),
+            serie: r.serie.clone(),
+            numero,
+            recusa: r.recusa.clone(),
+        });
+        m.avisos.push(
+            "Esta tela traz da nota só o que ela mesma preenche: confira os passos. A nota emitida pela linha de comando ou pela API se corrige por lá, com o mesmo número e a mesma série.".into(),
+        );
+        Ok(m)
     }
 }
 

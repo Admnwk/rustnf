@@ -96,10 +96,21 @@ impl Retomada {
     /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
     #[must_use]
     pub fn aviso_inteiro(&self) -> Option<String> {
+        let corrige = self
+            .corrige_em_epec()
+            .then(|| super::correcao::como_corrigir(&self.numero, &self.serie, &self.chave));
         juntos(
-            self.aviso.clone(),
+            juntos(self.aviso.clone(), corrige),
             self.duas_notas.map(|d| d.texto().to_string()),
         )
+    }
+
+    /// A SEFAZ da UF recusou a transmissao da nota em EPEC: ela sai de novo, corrigida, com a mesma chave.
+    #[must_use]
+    pub fn corrige_em_epec(&self) -> bool {
+        self.acao == "transmitiu"
+            && self.status == "rejeitada"
+            && self.situacao == Some(Situacao::Epec)
     }
 
     /// O JSON: `chave`, `serie`, `numero`, `acao`, `status`, `situacao`, `aviso` e `resultado`; e, na nota substituida,
@@ -476,6 +487,9 @@ fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Reto
     ))
 }
 
+/// O `cStat` da UF que ainda nao recebeu do Ambiente Nacional o EPEC, que existe.
+pub(super) const EPEC_A_CAMINHO: &str = "468";
+
 /// A recusa e' do pedido naquela hora (656, consumo indevido; 999, erro nao catalogado), e nao da nota?
 fn recusa_do_momento(cstat: &str) -> bool {
     matches!(cstat, "656" | "999")
@@ -483,7 +497,7 @@ fn recusa_do_momento(cstat: &str) -> bool {
 
 /// A nota recusada so' naquela hora fica na pasta para ir de novo mais tarde: o primeiro envio dela pode estar em andamento em
 /// outra janela, e sair autorizado. `mais` e' o `cStat` que tambem passa com a espera (vazio = nenhum).
-fn sem_a_recusa_do_momento(mut res: Resultado, mais: &str) -> Resultado {
+pub(super) fn sem_a_recusa_do_momento(mut res: Resultado, mais: &str) -> Resultado {
     if let Desfecho::Rejeitada { cstat, motivo, .. } = &res.desfecho {
         if recusa_do_momento(cstat) || cstat == mais {
             res.frase = format!(
@@ -742,7 +756,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         Ok(res) => {
             // 468: a SEFAZ da UF ainda nao recebeu do Ambiente Nacional o EPEC, que existe
             let recusada = matches!(res.desfecho, Desfecho::Rejeitada { .. });
-            let res = sem_a_recusa_do_momento(res, "468");
+            let res = sem_a_recusa_do_momento(res, EPEC_A_CAMINHO);
             let do_momento = (recusada && matches!(res.desfecho, Desfecho::Indisponivel { .. }))
                 .then(|| format!("Nota {}: {}", r.chave, res.frase));
             let situacao = aplicar_resultado(notas, r, &res, false)?;

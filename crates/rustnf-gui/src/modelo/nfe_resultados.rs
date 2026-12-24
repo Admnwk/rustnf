@@ -383,6 +383,10 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             Gravidade::Erro,
             "a SEFAZ recusou: a nota saiu da lista e o número voltou a ficar livre",
         ),
+        _ if f.corrige_em_epec() => (
+            Gravidade::Erro,
+            "a SEFAZ recusou a transmissão: a nota segue em contingência com a mesma chave; abra-a na lista e use Corrigir e transmitir",
+        ),
         ("rejeitada" | "numero_ja_usado", Some(_)) => (
             Gravidade::Erro,
             "a SEFAZ recusou a transmissão: a nota segue pendente com a mesma chave; corrija o que ela apontou e transmita de novo",
@@ -483,6 +487,12 @@ mod testes {
                 && !r.texto.contains("sem resposta"),
             "{}",
             r.texto
+        );
+        let em_epec = linha(&feita("rejeitada", "transmitiu", Some(Situacao::Epec)));
+        assert!(
+            em_epec.texto.contains("Corrigir e transmitir") && em_epec.gravidade == Gravidade::Erro,
+            "{}",
+            em_epec.texto
         );
         let mut sem_evento = feita("autorizada", "transmitiu", Some(Situacao::Autorizada));
         sem_evento.aviso = Some("a pasta nao guardou o evento".into());

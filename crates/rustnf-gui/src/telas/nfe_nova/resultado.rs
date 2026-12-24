@@ -471,11 +471,15 @@ impl NovaNfe {
         if let Some(m) = self.marcacao_de_producao(cx) {
             col = col.child(m);
         }
-        if self.pendentes > 0 {
+        // a nota que se corrige tambem esta na conta
+        let outras = self
+            .pendentes
+            .saturating_sub(usize::from(self.dados.corrige.is_some()));
+        if outras > 0 {
             col = col.child(
                 faixa(
                     Gravidade::Aviso,
-                    aviso_de_pendentes_ao_enviar(self.pendentes),
+                    aviso_de_pendentes_ao_enviar(outras),
                     cx,
                 )
                 .id("nfe-enviar-com-pendente"),

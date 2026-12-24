@@ -437,7 +437,14 @@ impl DesfechoNfeEmissao {
                 Self::Rejeitada {
                     cstat: cstat.clone(),
                     motivo: sem_codigo(motivo),
-                    o_que_fazer: o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero),
+                    o_que_fazer: if e.situacao == Some(Situacao::Epec) {
+                        format!(
+                            "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija no passo \"{}\" e envie de novo, em até 7 dias da emissão.",
+                            passo.titulo()
+                        )
+                    } else {
+                        o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
+                    },
                     passo,
                     numero,
                     guia,

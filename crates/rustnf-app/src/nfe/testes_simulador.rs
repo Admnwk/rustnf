@@ -29,8 +29,10 @@ use serde_json::{json, Value};
 
 use super::testes_comuns::{agora, certificado, config, pedido};
 use super::testes_sefaz_simulada::{Simulada, Sorteio, DEFEITO};
-use super::{cancelar, config_sefaz, emitir, epec, epec_substituindo, inutilizar, retomar};
-use super::{Contexto, Retomada};
+use super::{
+    cancelar, config_sefaz, corrigir_em_epec, emitir, epec, epec_substituindo, inutilizar, retomar,
+    Contexto, Retomada,
+};
 use crate::config::Config;
 use crate::erro::Erro;
 use crate::nfce::{self, Modo};
@@ -217,9 +219,6 @@ impl Mundo {
 
     fn emitir_a_venda(&mut self, i: usize) {
         let modo = self.sorteio.ate(6);
-        if self.vendas[i].modelo == "55" && modo < 2 {
-            self.vai_em_epec(i);
-        }
         let v = self.vendas[i].clone();
         let p = Self::pedido_da(&v);
         let ctx = self.ctx(v.modelo);
@@ -249,12 +248,6 @@ impl Mundo {
         self.talvez_corrigir_o_pedido(i);
     }
 
-    /// O EPEC registrado cuja NF-e a SEFAZ recusa se corrige com a MESMA chave, e o programa ainda nao faz isso (so' com a
-    /// NFC-e off-line): aqui, o pedido que vai em EPEC sai certo.
-    fn vai_em_epec(&mut self, i: usize) {
-        self.vendas[i].defeito = false;
-    }
-
     /// A venda parada sai em outro EPEC, no lugar da NF-e sem resposta.
     fn substituir(&mut self) {
         let paradas: Vec<(usize, String)> = (0..self.vendas.len())
@@ -272,7 +265,6 @@ impl Mundo {
         }
         let (i, chave) = paradas[self.sorteio.ate(paradas.len())].clone();
         self.anotar(format!("  EPEC no lugar da pendente da venda {i}"));
-        self.vai_em_epec(i);
         let p = em_epec(Self::pedido_da(&self.vendas[i]));
         let ctx = self.ctx("55");
         let fim = dizer(rodar(epec_substituindo(&ctx, p, true, Some(&chave))), |r| {
@@ -340,7 +332,7 @@ impl Mundo {
         self.cancelar_a_nota(self.vendas[i].modelo, &chave);
     }
 
-    /// Faz o que a pasta diz que falta: cancelar ou inutilizar a substituida e corrigir a off-line recusada.
+    /// Faz o que a pasta diz que falta: cancelar ou inutilizar a substituida e corrigir a recusada (a off-line e a em EPEC).
     fn fazer_o_que_falta(&mut self) {
         for r in self.registros("55") {
             if r.ambiente != self.ambiente {
@@ -352,24 +344,35 @@ impl Mundo {
                 _ => {}
             }
         }
-        for r in self.registros("65") {
-            if r.ambiente == self.ambiente && r.corrigivel() {
-                self.corrigir_a_offline(&r);
+        for modelo in ["55", "65"] {
+            for r in self.registros(modelo) {
+                if r.ambiente == self.ambiente && r.corrigivel() {
+                    self.corrigir_a_recusada(modelo, &r);
+                }
             }
         }
     }
 
-    fn corrigir_a_offline(&mut self, r: &Registro) {
+    fn corrigir_a_recusada(&mut self, modelo: &str, r: &Registro) {
         let i = (0..self.vendas.len())
             .find(|&i| {
                 let v = &self.vendas[i];
-                v.modelo == "65" && v.ambiente == r.ambiente && v.valor == r.valor
+                v.modelo == modelo && v.ambiente == r.ambiente && v.valor == r.valor
             })
             .unwrap();
         self.talvez_corrigir_o_pedido(i);
         let mut p = Self::pedido_da(&self.vendas[i]);
         p["numero"] = json!(r.numero_inteiro());
         p["serie"] = json!(r.serie);
+        if modelo == "55" {
+            self.anotar(format!("  corrige a nota em EPEC {}", r.numero));
+            let ctx = self.ctx("55");
+            let fim = dizer(rodar(corrigir_em_epec(&ctx, p, true, &r.chave)), |e| {
+                format!("{:?}", e.situacao)
+            });
+            self.anotar(format!("  -> {fim}"));
+            return;
+        }
         let modo = if self.sorteio.chance(50) {
             Modo::Normal
         } else {
