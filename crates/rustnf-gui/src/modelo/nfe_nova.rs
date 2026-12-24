@@ -333,7 +333,7 @@ impl CorrecaoNfe {
             serie: r.serie.clone(),
             numero: Some(r.numero_inteiro()).filter(|n| *n > 0)?,
             recusa: r.recusa.clone(),
-            emissao: r.emissao.get(..10).unwrap_or_default().to_string(),
+            emissao: r.emissao.chars().take(10).collect(),
         })
     }
 

@@ -9,7 +9,8 @@
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{DuasNotas, Inutilizada, Registrado};
+use rustnf_app::nfe::{Consultada, DuasNotas, Inutilizada, Registrado};
+use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
 use super::mascara::frase;
@@ -539,6 +540,29 @@ impl DesfechoNfe {
                 ),
             },
             _ => Self::NaoRegistrado,
+        }
+    }
+
+    /// O desfecho da conferencia do cancelamento.
+    #[must_use]
+    pub fn da_conferencia(r: Result<Consultada, Erro>) -> Self {
+        match r {
+            Ok(c) if c.situacao == Some(Situacao::Cancelada) => Self::Registrado {
+                protocolo: String::new(),
+                recuperado: true,
+                aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
+            },
+            // a resposta nao foi para a pasta: a situacao de la' nao diz se o cancelamento esta registrado
+            Ok(c) if c.em_outra_janela => Self::SemResposta {
+                texto: "Esta nota está sendo enviada ou corrigida em outra janela. Confira de novo em instantes.".into(),
+            },
+            Ok(c) if c.situacao == Some(Situacao::Autorizada) => {
+                Self::cancelamento_nao_registrado(c.aviso)
+            }
+            Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {
+                texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
+            },
+            Err(e) => Self::do_erro(&e),
         }
     }
 

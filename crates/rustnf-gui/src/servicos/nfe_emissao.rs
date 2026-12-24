@@ -20,7 +20,7 @@ use serde_json::Value;
 use super::nfe::{montar, Sessao};
 use super::{ErroTela, FabricaNfe, Preparo, Servicos};
 use crate::modelo::nfe_emissao::{
-    conferencia, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
+    conferencia, erros_da_recusa, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_modelo::{miolo, nao_se_abre, ClienteConhecido, ModeloNfe};
@@ -200,16 +200,21 @@ impl Servicos {
         let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
         let m = ModeloNfe::da_recusada(&nfe, &registro, config.nfe.crt).map_err(ErroTela::Valor)?;
         match self.sem_editar(config, &notas, &m) {
-            Some(nova) if nova == miolo(&xml) => Ok(m),
-            Some(_) => Err(ErroTela::Valor(nao_se_abre(
+            Ok(nova) if nova == miolo(&xml) => Ok(m),
+            Ok(_) => Err(ErroTela::Valor(nao_se_abre(
                 "tem valores que o assistente preencheria de outro jeito",
             ))),
-            None => Err(ErroTela::Valor(NAO_MONTA.into())),
+            Err(motivo) => Err(ErroTela::Valor(format!("{NAO_MONTA} O motivo: {motivo}"))),
         }
     }
 
-    /// O [`miolo`] da nota que a correcao `m` mandaria sem ninguem editar nada; `None` se ela nao monta assim.
-    fn sem_editar(&self, config: &Config, notas: &NotasNfe, m: &ModeloNfe) -> Option<String> {
+    /// O [`miolo`] da nota que a correcao `m` mandaria sem ninguem editar nada, ou por que ela nao monta assim.
+    fn sem_editar(
+        &self,
+        config: &Config,
+        notas: &NotasNfe,
+        m: &ModeloNfe,
+    ) -> Result<String, String> {
         let mut d = m.dados.clone();
         // em homologacao a montagem poe o texto de teste no lugar dos dois
         for vazio in (d.itens.iter_mut().map(|i| &mut i.descricao)).chain([&mut d.nome]) {
@@ -217,10 +222,14 @@ impl Servicos {
                 *vazio = "TESTE".into();
             }
         }
-        // CALADO-OK: sem montar, quem chama diz que a correcao nao se abre aqui
-        let p = pedido(&d, &self.contexto_da_nfe(config)).ok()?;
-        let nova = app::montar_pedido(config, Some(notas), p, true).ok()?;
-        Some(miolo(&nova.xml))
+        let motivo = |p: Vec<PendenciaNfe>| {
+            let textos: Vec<String> = p.into_iter().map(|p| p.mensagem).collect();
+            textos.join(" ")
+        };
+        let p = pedido(&d, &self.contexto_da_nfe(config)).map_err(motivo)?;
+        let nova = app::montar_pedido(config, Some(notas), p, true)
+            .map_err(|e| motivo(erros_da_recusa(&e)))?;
+        Ok(miolo(&nova.xml))
     }
 
     // ---------------------------------------------------------------- conferencia (sem rede)

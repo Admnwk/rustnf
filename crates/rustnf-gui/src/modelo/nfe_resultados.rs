@@ -451,6 +451,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::modelo::nfe_eventos::DesfechoNfe;
     use rustnf_app::nfe::DuasNotas;
     use serde_json::Value;
 
@@ -699,6 +700,19 @@ mod testes {
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
+        // a conferencia do cancelamento com a nota em outra janela: a pasta nao diz se ele esta registrado
+        for em_outra_janela in [false, true] {
+            let d = DesfechoNfe::da_conferencia(Ok(Consultada {
+                resultado: resultado.clone(),
+                situacao: Some(Situacao::Autorizada),
+                aviso: None,
+                em_outra_janela,
+            }));
+            assert_eq!(
+                matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("outra janela")),
+                em_outra_janela
+            );
+        }
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,
             situacao: Some(Situacao::Cancelada),

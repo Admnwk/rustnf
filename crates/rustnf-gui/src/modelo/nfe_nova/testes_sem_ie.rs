@@ -197,3 +197,18 @@ fn cbs_zerada_fica_de_fora_e_o_ibs_vem_antes_dos_tributos_aproximados() {
         antes
     );
 }
+
+/// A correcao de dezembro feita em janeiro leva as aliquotas do dia da emissao, e nao as do ano novo.
+#[test]
+fn a_correcao_usa_o_dia_da_emissao() {
+    let mut d = sem_icms(dados_basicos());
+    let mut c = ctx();
+    c.hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 2).unwrap();
+    let dia = |d: &DadosNfe| pedido(d, &c).unwrap()["itens"][0]["ibscbs"]["data"].clone();
+    assert_eq!(dia(&d), "2027-01-02");
+    d.corrige = Some(CorrecaoNfe {
+        emissao: "2026-12-30".into(),
+        ..CorrecaoNfe::default()
+    });
+    assert_eq!(dia(&d), "2026-12-30");
+}

@@ -378,6 +378,24 @@ fn a_correcao_sem_editar_e_a_mesma_nota() {
     }
 }
 
+/// A nota que nao se monta com a configuracao de agora diz o motivo.
+#[test]
+fn a_correcao_que_nao_monta_diz_por_que() {
+    let pasta = PastaTemporaria::nova("nfe-nao-monta");
+    let mut config = config_de(&pasta, 1, "");
+    let chave = recusada_na_pasta(&dados_basicos(), &config, |_| {});
+    let (s, _) = servicos_de_teste(&pasta.caminho().join("rustnf.toml"), Arc::new(ConexaoReal));
+    assert!(s.correcao_da_nfe(&config, &chave).is_ok());
+    config.nfe.ie = "110042490114".into();
+    let Err(ErroTela::Valor(t)) = s.correcao_da_nfe(&config, &chave) else {
+        panic!("a IE mudou: a correcao nao se abre");
+    };
+    assert!(
+        t.contains("não se monta de novo") && t.contains("inscricao estadual"),
+        "{t}"
+    );
+}
+
 /// A correcao feita dias depois guarda o vencimento que ja passou: e' o da venda. A venda nova nao pode vencer antes de hoje.
 #[test]
 fn a_correcao_aceita_o_vencimento_que_passou() {

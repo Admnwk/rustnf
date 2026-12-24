@@ -746,7 +746,6 @@ impl NotasNfe {
     pub fn anotar_recusa(&self, chave: &str, recusa: &str) -> Result<(), ErroNotas> {
         self.alterar(chave, |r| {
             r.recusa = recusa.to_string();
-            r.ja_recusada |= r.situacao == Situacao::Epec && !recusa.is_empty();
             Ok(())
         })
     }

@@ -335,7 +335,7 @@ fn como_recebeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
                 "Escolha uma data de hoje em diante.",
             )),
             // a correcao e' a mesma venda: o vencimento dela pode ja ter passado
-            Some(x) if x.dia().is_some_and(|dia| v < dia) => p.push(PendenciaNfe::nova(
+            Some(x) if v < x.dia().unwrap_or(c.hoje) => p.push(PendenciaNfe::nova(
                 R,
                 "A primeira parcela vence antes da emissão da nota.",
                 "Escolha uma data do dia da emissão em diante.",

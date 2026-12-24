@@ -27,13 +27,12 @@ use crate::modelo::mascara::frase;
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_detalhe::LeituraNfe;
 use crate::modelo::nfe_entrega::EnvioDeEntrega;
-use crate::modelo::nfe_eventos::{texto_das_duas_notas, DesfechoNfe, Faixa, PedidoNfe};
+use crate::modelo::nfe_eventos::{DesfechoNfe, Faixa, PedidoNfe};
 use crate::modelo::nfe_lista::{
     codificar_escolha, decodificar_escolha, EscolhaDeNotas, ARQUIVO_DE_PREFERENCIAS,
     LIMITE_DAS_PREFERENCIAS,
 };
 use crate::modelo::nfe_resultados::{ConsultaNfe, ResumoDaRetomada};
-use rustnf_app::notas::nfe::Situacao;
 
 /// O transporte que a fabrica entregou, como o tipo que o cliente da SEFAZ pede.
 #[derive(Clone)]
@@ -537,20 +536,7 @@ pub async fn conferir_cancelamento_doc(
         Ok(s) => s,
         Err(e) => return recusado(&e),
     };
-    match app::consultar(&s.contexto(), &chave).await {
-        Ok(c) if c.situacao == Some(Situacao::Cancelada) => DesfechoNfe::Registrado {
-            protocolo: String::new(),
-            recuperado: true,
-            aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
-        },
-        Ok(c) if c.situacao == Some(Situacao::Autorizada) => {
-            DesfechoNfe::cancelamento_nao_registrado(c.aviso)
-        }
-        Ok(_) | Err(rustnf_app::erro::Erro::Rede(_)) => DesfechoNfe::SemResposta {
-            texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
-        },
-        Err(e) => DesfechoNfe::do_erro(&e),
-    }
+    DesfechoNfe::da_conferencia(app::consultar(&s.contexto(), &chave).await)
 }
 
 /// "Retomar": retoma as notas enviadas sem resposta (consulta a mesma chave; so' reenvia a mesma NF-e assinada).

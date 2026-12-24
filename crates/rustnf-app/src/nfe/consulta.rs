@@ -144,7 +144,8 @@ fn aplicar_a_consulta(
     assinada: Option<&str>,
     resultado: &Resultado,
 ) -> Result<(Option<Registro>, bool), Erro> {
-    let troca_de_xml = lida.offline || lida.situacao == Situacao::Epec;
+    let troca_de_xml =
+        lida.situacao == Situacao::Epec || (lida.offline && lida.situacao == Situacao::Pendente);
     let _vez = if troca_de_xml {
         let vez = match notas.vez_de_enviar() {
             Ok(vez) => Some(vez),
