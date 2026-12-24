@@ -133,7 +133,7 @@ async fn recusada_de_novo_ela_segue_em_epec_e_o_numero_nao_se_solta() {
     assert!(e.frase().contains("com a MESMA chave"), "{}", e.frase());
     assert!(e.erro().is_some());
     let ficou = c.notas.registro(&r.chave).unwrap();
-    assert!(ficou.recusa.contains("778") && ficou.corrigivel());
+    assert!(ficou.recusa.contains("778") && ficou.corrigivel() && ficou.ja_recusada);
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
     // a pasta refeita dos arquivos nao esquece a recusa
     c.notas.reindexar().unwrap();
@@ -256,9 +256,16 @@ async fn a_original_nao_se_cancela_antes_da_correcao() {
     // a pasta refeita dos arquivos tambem sabe disso
     c.notas.reindexar().unwrap();
     assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "consultar");
-    // recusada de novo e corrigida, a ordem de cancelar a original volta, e quem corrigiu a ve
+    // recusada de novo, quem corrige ve que e' para corrigir antes de cancelar a outra
     c.roteiro(vec![(AUT, envio("611", GTIN, ""))]);
     retomar(&depois(&c, 2000)).await.unwrap();
+    let r = c.notas.registro(&novo).unwrap();
+    c.roteiro(vec![(AUT, envio("611", GTIN, ""))]);
+    let e = emitir(&depois(&c, 2500), corrigido(&r), true)
+        .await
+        .unwrap();
+    assert_eq!(e.duas_notas, Some(DuasNotas::CorrijaEstaAntes));
+    // corrigida, a ordem de cancelar a original volta, e quem corrigiu a ve
     let r = c.notas.registro(&novo).unwrap();
     c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
     let e = emitir(&depois(&c, 3000), corrigido(&r), true)
@@ -361,12 +368,21 @@ async fn a_linha_sem_a_marca_da_recusa_segura_a_original() {
     }
     std::fs::write(&indice, v.to_string()).unwrap();
     let a_fazer = || c.notas.registro(&original).unwrap().a_fazer();
+    assert!(c.notas.registro(&e.registrado.chave).unwrap().ja_recusada);
     assert_eq!(a_fazer(), "consultar");
     let r = c.notas.registro(&e.registrado.chave).unwrap();
     c.roteiro(vec![(AUT, tempo()), (CON, tempo())]);
     let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
     assert_eq!(e.duas_notas, Some(DuasNotas::RetomeEstaAntes));
     assert_eq!(a_fazer(), "consultar");
+    // autorizada por um evento, a recusa de antes nao conta mais
+    let r = c.notas.registro(&e.chave).unwrap();
+    let pede = |s| DuasNotas::depois_do_evento(&c.notas, &r, s);
+    assert_eq!(pede(Situacao::Epec), Some(DuasNotas::RetomeEstaAntes));
+    assert_eq!(
+        pede(Situacao::Autorizada),
+        Some(DuasNotas::CanceleAOriginal)
+    );
 }
 
 /// O 539 so' diz onde o XML do cupom ficou se ele ficou.
@@ -379,4 +395,73 @@ fn o_cupom_sem_arquivo_nao_se_diz_guardado() {
         !sem.contains("recusadas/") && sem.contains("nao estava na pasta"),
         "{sem}"
     );
+}
+
+/// Cada campo que o EPEC registrou, mudado sozinho no XML: a correcao e' recusada pelo nome dele.
+#[tokio::test]
+async fn cada_campo_do_epec_se_confere() {
+    let (c, r) = recusada("epec-campos").await;
+    let antes = c.notas.ler_assinada(&r.chave).unwrap().unwrap();
+    // troca o valor da tag dentro do grupo (ou poe a tag nele)
+    let com = |grupo: &str, tag: &str, valor: &str| {
+        let i = antes.find(&format!("<{grupo}>")).unwrap() + grupo.len() + 2;
+        let f = i + antes[i..].find(&format!("</{grupo}>")).unwrap();
+        let dentro = &antes[i..f];
+        let (abre, fecha) = (format!("<{tag}>"), format!("</{tag}>"));
+        let novo = match (dentro.find(&abre), dentro.find(&fecha)) {
+            (Some(a), Some(b)) => {
+                format!("{}{valor}{}", &dentro[..a + abre.len()], &dentro[b..])
+            }
+            _ => format!("{dentro}{abre}{valor}{fecha}"),
+        };
+        format!("{}{novo}{}", &antes[..i], &antes[f..])
+    };
+    super::correcao::como_o_epec_registrou(&r, &antes, &antes).unwrap();
+    for (grupo, tag, valor, diz) in [
+        (
+            "emit",
+            "IE",
+            "110042490114",
+            "inscricao estadual do emitente",
+        ),
+        ("ide", "tpNF", "0", "o tipo"),
+        (
+            "dest",
+            "IE",
+            "12345674",
+            "inscricao estadual do destinatario",
+        ),
+        ("enderDest", "UF", "RJ", "a UF do destinatario"),
+        ("ICMSTot", "vNF", "1.11", "o valor da nota"),
+        ("ICMSTot", "vICMS", "1.11", "o valor do ICMS,"),
+        ("ICMSTot", "vST", "1.11", "o valor do ICMS-ST"),
+    ] {
+        let nova = com(grupo, tag, valor);
+        assert_ne!(nova, antes, "{tag}");
+        let e = super::correcao::como_o_epec_registrou(&r, &antes, &nova).unwrap_err();
+        assert!(e.to_string().contains(diz), "{tag}: {e}");
+    }
+}
+
+/// So' a nota em EPEC recusada, e que nao esta em outro EPEC, troca de XML com a mesma chave.
+#[tokio::test]
+async fn so_a_recusada_em_epec_troca_de_xml() {
+    let c = Cenario::novo("epec-troca", vec![(AUT, tempo()), (CON, tempo())]);
+    let chave = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    let r = c.notas.registro(&chave).unwrap();
+    assert_eq!(r.situacao, Situacao::Pendente);
+    let antes = c.notas.ler_assinada(&chave).unwrap();
+    assert!(c.notas.trocar_a_do_epec(&r, "<outra/>").is_err());
+    assert_eq!(c.notas.ler_assinada(&chave).unwrap(), antes);
+    let em_epec = Registro {
+        situacao: Situacao::Epec,
+        recusa: "cStat 611: x".into(),
+        ..r
+    };
+    assert!(em_epec.corrigivel());
+    let trocada = Registro {
+        substituida_por: "outra".into(),
+        ..em_epec
+    };
+    assert!(!trocada.corrigivel());
 }

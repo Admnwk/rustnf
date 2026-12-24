@@ -84,6 +84,10 @@ impl Indice {
     /// nada mais manda cancela-la. Sem resposta, ou com a NF-e dele recusada, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
     /// presa: solta, ela seria reenviada.
     fn acertar_as_trocadas(&mut self) {
+        // a linha pode so' ter a recusa, sem a marca
+        for r in &mut self.notas {
+            r.ja_recusada |= r.situacao == Situacao::Epec && !r.recusa.is_empty();
+        }
         let trocada =
             |r: &Registro| r.situacao == Situacao::Autorizada && !r.substituida_por.is_empty();
         if !self.notas.iter().any(trocada) {
@@ -92,12 +96,7 @@ impl Indice {
         let situacoes: std::collections::HashMap<String, (Situacao, bool)> = self
             .notas
             .iter()
-            .map(|r| {
-                (
-                    r.chave.clone(),
-                    (r.situacao, r.ja_recusada || r.corrigivel()),
-                )
-            })
+            .map(|r| (r.chave.clone(), (r.situacao, r.ja_recusada)))
             .collect();
         for r in self.notas.iter_mut().filter(|r| trocada(r)) {
             let do_epec = situacoes.get(&r.substituida_por);
@@ -729,8 +728,6 @@ impl NotasNfe {
             atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
             antes = Some(de_antes);
             r.destinatario_nome.clone_from(&nova.destinatario_nome);
-            // a linha pode so' ter a recusa, sem a marca
-            r.ja_recusada |= !r.recusa.is_empty();
             r.recusa.clone_from(&nova.recusa);
             Ok(())
         });

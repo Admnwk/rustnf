@@ -34,9 +34,7 @@ fn montar(p: Value) -> Result<Montado, String> {
     let pasta = PastaTemporaria::nova("nfe-sem-ie");
     let config = config_sem_ie(&pasta, "");
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
-    montar_pedido(&config, Some(&notas), p, true)
-        .inspect(crate::modelo::nfe_modelo::so_tem_o_que_a_tela_faz)
-        .map_err(|e| e.mensagem())
+    montar_pedido(&config, Some(&notas), p, true).map_err(|e| e.mensagem())
 }
 
 fn ctx() -> ContextoNfe {

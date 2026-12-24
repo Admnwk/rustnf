@@ -497,7 +497,7 @@ pub(super) fn aplicar_e_ler(
                 || (atual.offline && atual.situacao == Situacao::Pendente) =>
         {
             notas.anotar_recusa(&nota.chave, &format!("cStat {cstat}: {motivo}"))?;
-            return Ok(Some(atual));
+            return notas.registro(&nota.chave).map(Some);
         }
         Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. } => {
             if atual.situacao != Situacao::Pendente {

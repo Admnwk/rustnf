@@ -69,9 +69,7 @@ impl Banca {
 
     /// A montagem estrita da aplicacao, sobre o pedido como esta.
     fn montar(&self, pedido: Value) -> Result<Montado, String> {
-        montar_pedido(&self.config, Some(&self.notas), pedido, true)
-            .inspect(crate::modelo::nfe_modelo::so_tem_o_que_a_tela_faz)
-            .map_err(|e| e.mensagem())
+        montar_pedido(&self.config, Some(&self.notas), pedido, true).map_err(|e| e.mensagem())
     }
 
     /// O codigo da rejeicao (`cStat`) com que a biblioteca recusa o pedido, ou vazio se ela o aceita. A aplicacao nao o

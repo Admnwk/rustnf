@@ -10,6 +10,7 @@ use rustnf_app::nfe::montar_pedido;
 use rustnf_app::notas::nfe::NotasNfe;
 
 use super::*;
+use crate::modelo::nfe_fiscal::Origem;
 use crate::modelo::nfe_nova::testes::{config_de, contexto, dados_basicos, item, CNPJ};
 use crate::modelo::nfe_nova::{pedido, pendencias, PassoNfe};
 use std::sync::Arc;
@@ -21,10 +22,6 @@ use rustnf_app::notas::nfe::Situacao;
 use serde_json::{json, Value};
 
 fn nfe_de(d: &DadosNfe, crt: u8, regime: &str) -> Nfe {
-    nfe::ler(xml_de(d, crt, regime).as_bytes()).unwrap()
-}
-
-fn xml_de(d: &DadosNfe, crt: u8, regime: &str) -> String {
     let pasta = PastaTemporaria::nova("nfe-modelo");
     let config = config_de(&pasta, crt, regime);
     let c = contexto(
@@ -34,7 +31,7 @@ fn xml_de(d: &DadosNfe, crt: u8, regime: &str) -> String {
     let p = pedido(d, &c).unwrap();
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
     let m = montar_pedido(&config, Some(&notas), p, true).unwrap();
-    m.xml
+    nfe::ler(m.xml.as_bytes()).unwrap()
 }
 
 #[test]
@@ -190,8 +187,7 @@ fn valor_com_mais_de_duas_casas_nao_e_arredondado_calado() {
 #[test]
 fn a_recusada_volta_como_correcao() {
     let c = contexto(1, None);
-    let xml = xml_de(&dados_basicos(), 1, "");
-    let n = nfe::ler(xml.as_bytes()).unwrap();
+    let n = nfe_de(&dados_basicos(), 1, "");
     let mut r = rustnf_app::notas::nfe::Registro {
         chave: "k".into(),
         serie: "3".into(),
@@ -199,7 +195,7 @@ fn a_recusada_volta_como_correcao() {
         recusa: "cStat 611: GTIN.".into(),
         ..Default::default()
     };
-    let mut m = ModeloNfe::da_recusada(&n, &xml, &r, 1).unwrap();
+    let mut m = ModeloNfe::da_recusada(&n, &r, 1).unwrap();
     // o XML de homologacao traz o texto de teste no lugar do nome
     m.dados.nome = dados_basicos().nome;
     let x = m.dados.corrige.clone().unwrap();
@@ -221,7 +217,7 @@ fn a_recusada_volta_como_correcao() {
     m.dados.corrige = None;
     assert!(pedido(&m.dados, &c).unwrap().get("numero").is_none());
     r.numero = "x".into();
-    assert!(ModeloNfe::da_recusada(&n, &xml, &r, 1).is_err());
+    assert!(ModeloNfe::da_recusada(&n, &r, 1).is_err());
     r.numero = "12".into();
     // o que o assistente trocaria calado, com a mesma chave, nao se abre nele
     let muda: [(&str, fn(&mut Nfe)); 7] = [
@@ -240,60 +236,16 @@ fn a_recusada_volta_como_correcao() {
     for (o_que, trocar) in muda {
         let mut outra = n.clone();
         trocar(&mut outra);
-        let e = ModeloNfe::da_recusada(&outra, &xml, &r, 1).unwrap_err();
+        let e = ModeloNfe::da_recusada(&outra, &r, 1).unwrap_err();
         assert!(e.contains(o_que) && e.contains("linha de comando"), "{e}");
-    }
-    // e o que so' o XML mostra: um grupo que o assistente nunca escreve
-    for grupo in [
-        "<infAdic><infCpl>x</infCpl></infAdic>",
-        "<entrega/>",
-        "<compra/>",
-    ] {
-        let com = xml.replace("</infNFe>", &format!("{grupo}</infNFe>"));
-        assert_ne!(com, xml);
-        let e = ModeloNfe::da_recusada(&n, &com, &r, 1).unwrap_err();
-        assert!(e.contains("não preenche"), "{e}");
-    }
-}
-
-/// A nota a prazo se corrige com as parcelas dela; a que o assistente dividiria de outro jeito nao se abre nele.
-#[test]
-fn a_correcao_a_prazo_guarda_as_parcelas() {
-    let mut d = dados_basicos();
-    d.pagamento = Pagamento::APrazo;
-    d.parcelas = "3".into();
-    let primeiro = Utc::now() + Duration::days(40);
-    d.primeiro_vencimento = primeiro.format("%d/%m/%Y").to_string();
-    let xml = xml_de(&d, 1, "");
-    let n = nfe::ler(xml.as_bytes()).unwrap();
-    let r = rustnf_app::notas::nfe::Registro {
-        chave: "k".into(),
-        serie: "3".into(),
-        numero: "12".into(),
-        ..Default::default()
-    };
-    let m = ModeloNfe::da_recusada(&n, &xml, &r, 1).unwrap();
-    assert_eq!(m.dados.parcelas_da_nota(), d.parcelas_da_nota());
-    assert_eq!(m.dados.parcelas_da_nota().len(), 3);
-    assert!(!m.avisos.iter().any(|a| a.contains("venceram")));
-    let muda: [fn(&mut nfe::Cobranca); 4] = [
-        |c| c.duplicatas.truncate(1),
-        |c| c.duplicatas[0].valor = c.duplicatas[2].valor.map(|v| v.mais(v)),
-        |c| c.duplicatas[1].vencimento = c.duplicatas[0].vencimento,
-        |c| c.duplicatas.clear(),
-    ];
-    for trocar in muda {
-        let mut outra = n.clone();
-        trocar(outra.cobranca.as_mut().unwrap());
-        let e = ModeloNfe::da_recusada(&outra, &xml, &r, 1).unwrap_err();
-        assert!(e.contains("de outro jeito"), "{e}");
     }
 }
 
 /// Poe na pasta uma nota em EPEC recusada, com o pedido do assistente mexido por `mudar`.
 fn recusada_na_pasta(d: &DadosNfe, config: &Config, mudar: fn(&mut Value)) -> String {
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
-    let mut p = pedido(d, &contexto(config.nfe.crt, None)).unwrap();
+    let regime = RegimePisCofins::da_config(&config.nfe.regime_pis_cofins);
+    let mut p = pedido(d, &contexto(config.nfe.crt, regime)).unwrap();
     p["tp_emis"] = json!(4);
     p["dh_cont"] = json!(Utc::now().to_rfc3339());
     p["x_just"] = json!("SEFAZ da UF fora do ar desde as nove horas");
@@ -306,56 +258,120 @@ fn recusada_na_pasta(d: &DadosNfe, config: &Config, mudar: fn(&mut Value)) -> St
     r.chave
 }
 
-/// A correcao so' abre se, sem ninguem editar, ela for a mesma nota: o CFOP e o codigo de barras que a tela nao leva nao se
-/// trocam calados.
+/// A correcao so' abre se, sem ninguem editar, ela for a mesma nota: o que a tela nao leva nao se troca calado.
 #[test]
 fn a_correcao_sem_editar_e_a_mesma_nota() {
-    let mut a_prazo = dados_basicos();
-    a_prazo.pagamento = Pagamento::APrazo;
-    a_prazo.primeiro_vencimento = Utc::now().format("%d/%m/%Y").to_string();
-    let mut com_st = dados_basicos();
-    com_st.itens[0].icms = Some(Icms::JaCobradoAntes);
-    com_st.itens[0].cest = "1709600".into();
-    com_st.itens[0].st_base = "100,00".into();
-    com_st.itens[0].st_aliquota = "18".into();
-    com_st.itens[0].st_valor = "18,00".into();
-    let nada: fn(&mut Value) = |_| {};
-    let casos: [(&str, DadosNfe, fn(&mut Value), bool); 5] = [
-        ("comum", dados_basicos(), nada, true),
-        ("a-prazo", a_prazo, nada, true),
-        ("com-st", com_st, nada, true),
+    let com = |f: fn(&mut DadosNfe)| {
+        let mut d = dados_basicos();
+        f(&mut d);
+        d
+    };
+    let a_prazo = || {
+        let mut d = dados_basicos();
+        d.pagamento = Pagamento::APrazo;
+        d.parcelas = "3".into();
+        d.primeiro_vencimento = Utc::now().format("%d/%m/%Y").to_string();
+        d
+    };
+    let com_st = com(|d| {
+        d.itens[0].icms = Some(Icms::JaCobradoAntes);
+        d.itens[0].cest = "1709600".into();
+        d.itens[0].st_base = "100,00".into();
+        d.itens[0].st_aliquota = "18".into();
+        d.itens[0].st_valor = "18,00".into();
+    });
+    let tributada = |d: &mut DadosNfe| {
+        d.itens[0].icms = Some(Icms::Tributado);
+        d.itens[0].aliquota_icms = "12".into();
+    };
+    let mut com_difal = com(|d| {
+        d.cod_municipio = "3304557".into();
+        d.cep = "20040002".into();
+        d.presenca = Presenca::Internet;
+        d.entrega = Entrega::Propria;
+        d.itens[0].difal_aliquota = "20".into();
+        d.itens[0].difal_fcp = "2".into();
+    });
+    tributada(&mut com_difal);
+    let mut com_regime = com(|d| d.regime_pis = Some(RegimePisCofins::Cumulativo));
+    tributada(&mut com_regime);
+    type Mudar = fn(&mut Value);
+    let nada: Mudar = |_| {};
+    let casos: [(&str, DadosNfe, u8, &str, Mudar, bool); 11] = [
+        ("comum", dados_basicos(), 1, "", nada, true),
+        (
+            "fabricou",
+            com(|d| d.itens[0].origem = Origem::Fabricou),
+            1,
+            "",
+            nada,
+            true,
+        ),
+        ("a-prazo", a_prazo(), 1, "", nada, true),
+        ("com-st", com_st, 1, "", nada, true),
+        ("difal", com_difal, 3, "cumulativo", nada, true),
+        ("regime", com_regime, 3, "", nada, true),
+        (
+            "cfop",
+            dados_basicos(),
+            1,
+            "",
+            |p| p["itens"][0]["cfop"] = json!("5101"),
+            true,
+        ),
         (
             "gtin",
             dados_basicos(),
+            1,
+            "",
             |p| p["itens"][0]["gtin"] = json!("7891000315507"),
             false,
         ),
         (
-            "cfop",
+            "informacoes",
             dados_basicos(),
-            |p| p["itens"][0]["cfop"] = json!("5101"),
+            1,
+            "",
+            |p| p["inf_cpl"] = json!("PEDIDO 77"),
+            false,
+        ),
+        (
+            "parcelas",
+            a_prazo(),
+            1,
+            "",
+            |p| {
+                p["cobr"]["dup"][0]["v_dup"] = json!("10.10");
+                p["cobr"]["dup"][1]["v_dup"] = json!("11.10");
+            },
+            false,
+        ),
+        (
+            "uma-parcela",
+            a_prazo(),
+            1,
+            "",
+            |p| {
+                p["cobr"]["dup"].as_array_mut().unwrap().truncate(1);
+                p["cobr"]["dup"][0]["v_dup"] = json!("31.80");
+            },
             false,
         ),
     ];
-    for (nome, d, mudar, abre) in casos {
+    for (nome, d, crt, regime, mudar, abre) in casos {
         let pasta = PastaTemporaria::nova(&format!("nfe-sem-editar-{nome}"));
-        let config = config_de(&pasta, 1, "");
+        let config = config_de(&pasta, crt, regime);
         let chave = recusada_na_pasta(&d, &config, mudar);
         let (s, _) = servicos_de_teste(&pasta.caminho().join("rustnf.toml"), Arc::new(ConexaoReal));
         match s.correcao_da_nfe(&config, &chave) {
             Ok(m) => {
                 assert!(abre, "{nome}");
-                assert!(
-                    !m.avisos.iter().any(|a| a.contains("comparar")),
-                    "{nome}: {:?}",
-                    m.avisos
-                );
+                assert_eq!(m.dados.primeiro_vencimento, d.primeiro_vencimento);
+                let pede = |a: &String| a.contains("venceram") || a.contains("compra");
+                assert!(!m.avisos.iter().any(pede), "{nome}: {:?}", m.avisos);
             }
             Err(ErroTela::Valor(t)) => {
-                assert!(
-                    !abre && t.contains("preencheria de outro jeito"),
-                    "{nome}: {t}"
-                );
+                assert!(!abre && t.contains("linha de comando"), "{nome}: {t}");
             }
             Err(outro) => panic!("{nome}: {outro:?}"),
         }
@@ -371,14 +387,19 @@ fn a_correcao_aceita_o_vencimento_que_passou() {
     d.primeiro_vencimento = ontem.format("%d/%m/%Y").to_string();
     let c = contexto(1, None);
     let vencida = |d: &DadosNfe| {
-        (pendencias(d, &c).iter()).any(|p| p.mensagem.contains("vence antes de hoje"))
+        (pendencias(d, &c).iter()).any(|p| p.mensagem.contains("parcela vence antes d"))
     };
     assert!(vencida(&d));
+    let dia = |dias| (Utc::now() - Duration::days(dias)).to_rfc3339();
     d.corrige = CorrecaoNfe::da_linha(&Registro {
+        emissao: dia(2),
         chave: "k".into(),
         serie: "1".into(),
         numero: "3".into(),
         ..Registro::default()
     });
     assert!(d.corrige.is_some() && !vencida(&d));
+    // mas nao antes da emissao dela
+    d.corrige.as_mut().unwrap().emissao = dia(0)[..10].to_string();
+    assert!(vencida(&d));
 }

@@ -583,8 +583,7 @@ fn recusada_na_retomada_a_nota_do_epec_se_corrige_com_a_mesma_chave(cx: &mut Tes
         ));
     });
     assert!(notas_da_pasta(&c).contains(&("3".into(), Situacao::Epec)));
-    // o rascunho leva a correcao: reaberta, a janela nao emite outra nota desta venda
-    cx.executor().advance_clock(Duration::from_secs(5));
+    // o rascunho leva a correcao na hora, sem a espera da digitacao: reaberta, a janela nao emite outra nota desta venda
     let (servicos, config, da_nota) = (c.servicos.clone(), c.config.clone(), chave.clone());
     esperar_ate(cx, "o rascunho da correção", move |_| {
         servicos

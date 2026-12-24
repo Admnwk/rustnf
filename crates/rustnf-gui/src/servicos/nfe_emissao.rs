@@ -27,8 +27,8 @@ use crate::modelo::nfe_modelo::{miolo, nao_se_abre, ClienteConhecido, ModeloNfe}
 use crate::modelo::nfe_nova::{pedido, ContextoNfe, PendenciaNfe};
 use crate::modelo::nfe_rascunho::{self, Rascunho};
 
-/// A correcao abriu sem a comparacao com a nota enviada: falta um dado que so' a pessoa tem.
-const NAO_COMPAROU: &str = "Não deu para comparar esta correção com a nota enviada: confira cada campo, o CFOP e o código de barras inclusive, porque ela sai com a mesma chave.";
+/// Sem montar a nota de novo nao ha como saber se a correcao sairia igual a ela.
+const NAO_MONTA: &str = "Esta nota não se monta de novo com a configuração e as regras de agora, e a correção poderia sair diferente, com a mesma chave. Confira as Configurações, ou corrija-a pela linha de comando ou pela API, com o mesmo número e a mesma série.";
 
 /// Le o arquivo da pasta de notas ate o limite; `None` se nao existe, nao le ou passa do limite.
 fn ler_arquivo(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
@@ -198,18 +198,14 @@ impl Servicos {
         };
         let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
         let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
-        let mut m = ModeloNfe::da_recusada(&nfe, &xml, &registro, config.nfe.crt)
-            .map_err(ErroTela::Valor)?;
+        let m = ModeloNfe::da_recusada(&nfe, &registro, config.nfe.crt).map_err(ErroTela::Valor)?;
         match self.sem_editar(config, &notas, &m) {
-            Some(nova) if nova == miolo(&xml) => {}
-            Some(_) => {
-                return Err(ErroTela::Valor(nao_se_abre(
-                    "tem valores que o assistente preencheria de outro jeito",
-                )))
-            }
-            None => m.avisos.push(NAO_COMPAROU.into()),
+            Some(nova) if nova == miolo(&xml) => Ok(m),
+            Some(_) => Err(ErroTela::Valor(nao_se_abre(
+                "tem valores que o assistente preencheria de outro jeito",
+            ))),
+            None => Err(ErroTela::Valor(NAO_MONTA.into())),
         }
-        Ok(m)
     }
 
     /// O [`miolo`] da nota que a correcao `m` mandaria sem ninguem editar nada; `None` se ela nao monta assim.
@@ -221,7 +217,7 @@ impl Servicos {
                 *vazio = "TESTE".into();
             }
         }
-        // CALADO-OK: sem montar, quem chama avisa que nao comparou
+        // CALADO-OK: sem montar, quem chama diz que a correcao nao se abre aqui
         let p = pedido(&d, &self.contexto_da_nfe(config)).ok()?;
         let nova = app::montar_pedido(config, Some(notas), p, true).ok()?;
         Some(miolo(&nova.xml))

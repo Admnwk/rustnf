@@ -320,6 +320,8 @@ pub struct CorrecaoNfe {
     pub numero: u64,
     /// O que a SEFAZ recusou.
     pub recusa: String,
+    /// O dia da emissao, que a correcao nao muda (`AAAA-MM-DD`).
+    pub emissao: String,
 }
 
 impl CorrecaoNfe {
@@ -331,7 +333,14 @@ impl CorrecaoNfe {
             serie: r.serie.clone(),
             numero: Some(r.numero_inteiro()).filter(|n| *n > 0)?,
             recusa: r.recusa.clone(),
+            emissao: r.emissao.get(..10).unwrap_or_default().to_string(),
         })
+    }
+
+    /// O dia da emissao.
+    #[must_use]
+    pub fn dia(&self) -> Option<NaiveDate> {
+        NaiveDate::parse_from_str(&self.emissao, "%Y-%m-%d").ok()
     }
 
     /// O aviso que fica no assistente enquanto a correcao esta aberta.

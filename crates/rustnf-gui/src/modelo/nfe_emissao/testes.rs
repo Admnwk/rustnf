@@ -403,4 +403,14 @@ fn a_outra_nota_da_venda_aparece_em_todo_desfecho() {
     assert!(
         matches!(&d, DesfechoNfeEmissao::Rejeitada { o_que_fazer, .. } if o_que_fazer.ends_with(texto))
     );
+    let (d, texto) = com(
+        Desfecho::NumeroJaUsado {
+            motivo: "Duplicidade de NF-e com diferenca na Chave de Acesso".into(),
+            chave_existente: None,
+            situacao_existente: None,
+        },
+        Situacao::Epec,
+        DuasNotas::RetomeEstaAntes,
+    );
+    assert!(matches!(&d, DesfechoNfeEmissao::NumeroJaUsado { texto: t } if t.ends_with(texto)));
 }

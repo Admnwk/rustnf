@@ -466,10 +466,10 @@ impl DesfechoNfeEmissao {
                 guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {
-                texto: format!(
+                texto: com_a_outra(format!(
                     "{} Esta nota não vale; a que vale é a outra. Confira na lista de notas.",
                     frase(motivo)
-                ),
+                )),
             },
             Desfecho::Indisponivel { motivo, .. } => Self::SefazFora {
                 chave: e.chave.clone(),

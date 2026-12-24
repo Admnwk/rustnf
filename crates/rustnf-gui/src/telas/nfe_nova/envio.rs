@@ -312,7 +312,7 @@ impl NovaNfe {
                         self.aplicar_desfecho(d, cx);
                         // o rascunho tambem: a janela reaberta nao pode emitir outra nota desta venda
                         if corrigir {
-                            self.agendar_rascunho(cx);
+                            self.gravar_rascunho(cx);
                         }
                     }
                     None => self.fase = anterior,

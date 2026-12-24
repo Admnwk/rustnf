@@ -253,7 +253,7 @@ impl NovaNfe {
     }
 
     /// Grava (ou apaga, se o assistente voltou a ficar vazio) o rascunho, fora da tela.
-    fn gravar_rascunho(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn gravar_rascunho(&mut self, cx: &mut Context<Self>) {
         if !self.pronta || !matches!(self.fase, Fase::Editando) {
             return;
         }

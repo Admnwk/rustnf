@@ -9,10 +9,8 @@
 
 use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 
-use super::mascara::{
-    decimal_para_dinheiro, dinheiro_para_centavos, formatar_documento, so_digitos,
-};
-use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca};
+use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
+use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca, RegimePisCofins};
 use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
 use rustnf_app::notas::nfe::Registro;
 
@@ -309,9 +307,7 @@ impl ModeloNfe {
             }
         }
         if d.itens.iter().any(|i| i.icms == Some(Icms::JaCobradoAntes)) {
-            avisos.push(
-                "O ICMS já cobrado antes depende da compra de cada mercadoria: digite a base, a alíquota e o valor nos detalhes fiscais.".into(),
-            );
+            avisos.push(ST_DA_COMPRA.into());
         }
         Self { dados: d, avisos }
     }
@@ -321,40 +317,51 @@ impl ModeloNfe {
     /// # Errors
     ///
     /// O que dizer se o numero da linha nao se le, ou se a nota tem o que esta tela nao preenche.
-    pub fn da_recusada(n: &Nfe, xml: &str, r: &Registro, crt: u8) -> Result<Self, String> {
+    pub fn da_recusada(n: &Nfe, r: &Registro, crt: u8) -> Result<Self, String> {
         let corrige = CorrecaoNfe::da_linha(r)
             .ok_or_else(|| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
-        if let Some(o_que) = o_que_a_tela_mudaria(n, xml) {
+        if let Some(o_que) = o_que_a_tela_mudaria(n) {
             return Err(nao_se_abre(o_que));
         }
         let mut m = Self::da_nfe(n, crt);
-        if m.dados.pagamento == Pagamento::APrazo {
-            // a correcao e' a mesma venda: as parcelas sao as da nota, e nao outras
-            m.avisos.retain(|a| a != PARCELAS_VENCIDAS);
-            if !mesmas_parcelas(&mut m.dados, n) {
-                return Err(nao_se_abre(
-                    "tem parcelas que o assistente dividiria de outro jeito",
-                ));
-            }
+        // a correcao e' a mesma venda, e nao outra parecida: o que o modelo pediria de novo vem da nota
+        m.avisos
+            .retain(|a| a != PARCELAS_VENCIDAS && a != ST_DA_COMPRA);
+        let primeira = n.cobranca.as_ref().and_then(|c| c.duplicatas.first());
+        if let Some(d) = primeira.and_then(|p| p.vencimento) {
+            m.dados.primeiro_vencimento = d.format("%d/%m/%Y").to_string();
         }
         for (i, item) in m.dados.itens.iter_mut().zip(&n.itens) {
-            if let (Some(Icms::JaCobradoAntes), Some(g)) = (i.icms, &item.imposto.icms) {
-                let dinheiro = |tag| {
-                    // CALADO-OK: com mais de 2 casas o campo fica vazio, e a conferencia o pede
-                    dinheiro_exato(Some(g.valor(tag))).unwrap_or_default()
-                };
-                i.st_base = dinheiro("vBCSTRet");
+            // CALADO-OK: com mais de 2 casas o campo fica vazio, e a nota nao sai igual: a correcao nao se abre
+            let dinheiro = |g: &Grupo, tag| dinheiro_exato(Some(g.valor(tag))).unwrap_or_default();
+            let imposto = &item.imposto;
+            i.cfop = Some(item.cfop.clone());
+            if let (Some(Icms::JaCobradoAntes), Some(g)) = (i.icms, &imposto.icms) {
+                i.st_base = dinheiro(g, "vBCSTRet");
                 i.st_aliquota = quantidade(Some(g.valor("pST")));
-                i.st_valor = dinheiro("vICMSSTRet");
+                i.st_valor = dinheiro(g, "vICMSSTRet");
+            }
+            if let Some(g) = &imposto.icms_uf_dest {
+                i.difal_aliquota = quantidade(Some(g.valor("pICMSUFDest")));
+                i.difal_fcp = quantidade(Some(g.valor("pFCPUFDest")));
+            }
+            i.pis_cst = imposto.pis.as_ref().map(|g| g.texto("CST").to_string());
+            if let Some(g) = &imposto.ibscbs {
+                i.class_trib = g.texto("cClassTrib").to_string();
             }
         }
+        // o regime que a pessoa escolheu na tela, se a configuracao nao o diz: a aliquota do PIS e' a dele
+        m.dados.regime_pis = n.itens.first().and_then(|i| {
+            let p = i.imposto.pis.as_ref()?.valor("pPIS");
+            (RegimePisCofins::TODOS.into_iter())
+                .find(|r| Decimal::ler(r.aliquotas().0).is_some_and(|a| a == p))
+        });
         m.dados.corrige = Some(corrige);
-        m.avisos.push(
-            "Esta tela traz da nota só o que ela mesma preenche: confira os passos. A nota emitida pela linha de comando ou pela API se corrige por lá, com o mesmo número e a mesma série.".into(),
-        );
         Ok(m)
     }
 }
+
+const ST_DA_COMPRA: &str = "O ICMS já cobrado antes depende da compra de cada mercadoria: digite a base, a alíquota e o valor nos detalhes fiscais.";
 
 const PARCELAS_VENCIDAS: &str =
     "As parcelas da nota anterior já venceram: digite o vencimento da primeira parcela.";
@@ -363,30 +370,6 @@ pub(crate) fn nao_se_abre(o_que: &str) -> String {
     format!(
         "Esta nota {o_que}, e esta tela não tem isso: a correção sairia diferente, com a mesma chave. Corrija-a pela linha de comando ou pela API, com o mesmo número e a mesma série."
     )
-}
-
-/// Poe em `d` o vencimento da nota, e diz se as parcelas que o assistente faria sao as dela.
-fn mesmas_parcelas(d: &mut DadosNfe, n: &Nfe) -> bool {
-    let Some(da_nota) = n.cobranca.as_ref().and_then(|c| {
-        (c.duplicatas.iter())
-            .map(|p| Some((p.valor?, p.vencimento?)))
-            .collect::<Option<Vec<_>>>()
-    }) else {
-        return false;
-    };
-    let Some((_, primeiro)) = da_nota.first() else {
-        return false;
-    };
-    d.primeiro_vencimento = primeiro.format("%d/%m/%Y").to_string();
-    let da_tela = d.parcelas_da_nota();
-    da_tela.len() == da_nota.len()
-        && da_tela
-            .iter()
-            .zip(&da_nota)
-            .all(|((valor, vence), (v, em))| {
-                let v = dinheiro_exato(Some(*v)).and_then(|t| dinheiro_para_centavos(&t));
-                v == Some(*valor) && vence == em
-            })
 }
 
 /// O que a correcao nao pode mudar sem a pessoa editar: a nota menos o emitente, que vem da configuracao, e a versao do
@@ -403,38 +386,8 @@ pub(crate) fn miolo(xml: &str) -> String {
     sem(&sem(nota, "emit"), "verProc")
 }
 
-/// As tags que o XML de uma nota deste assistente pode ter. Todo teste que emite pela janela confere a lista.
-const TAGS_DA_TELA: &str = "\
-    card cClassTrib cDV cEAN cEANTrib CEP CEST CFOP cMun cMunFG cNF CNPJ cobr COFINS COFINSAliq COFINSOutr cPais \
-    CPF cProd CRT CSOSN CST cUF dest det detPag dhCont dhEmi dup dVenc email emit enderDest enderEmit esp fat \
-    finNFe fone gCBS gIBS gIBSCBS gIBSMun gIBSUF IBSCBS IBSCBSTot ICMS ICMS00 ICMS40 ICMS60 ICMSSN102 ICMSSN500 \
-    ICMSTot ICMSUFDest idDest ide IE imposto indFinal indIEDest indIntermed indPag indPres indTot infNFe mod \
-    modBC modFrete natOp NCM nDup nFat NFe nNF nro orig pag pCBS pCOFINS pesoB pFCPUFDest pIBSMun pIBSUF pICMS \
-    pICMSInter pICMSInterPart pICMSUFDest PIS PISAliq PISOutr pPIS procEmi prod pST qCom qTrib qVol serie total \
-    tPag tpAmb tpEmis tpImp tpIntegra tpNF transp transporta uCom UF uTrib vBC vBCFCPUFDest vBCIBSCBS vBCST \
-    vBCSTRet vBCUFDest vCBS vCOFINS vCredPres vCredPresCondSus vDesc vDevTrib vDif vDup verProc vFCP vFCPST \
-    vFCPSTRet vFCPUFDest vFrete vIBS vIBSMun vIBSUF vICMS vICMSDeson vICMSSTRet vICMSUFDest vICMSUFRemet vII \
-    vIPI vIPIDevol vItem vLiq vNF vNFTot vol vOrig vOutro vPag vPIS vProd vSeg vST vUnCom vUnTrib xBairro xCpl \
-    xFant xJust xLgr xMun xNome xPais xProd";
-
-/// O XML traz alguma tag que o assistente nunca escreve (dados adicionais, local de entrega, IPI, outra nota...)?
-pub(super) fn tem_o_que_a_tela_nao_faz(xml: &str) -> bool {
-    !tags_de_fora(xml).is_empty()
-}
-
-fn tags_de_fora(xml: &str) -> Vec<&str> {
-    // a assinatura e o que vem depois nao sao da nota
-    let nota = xml.split("<Signature").next().unwrap_or(xml);
-    nota.split('<')
-        .skip(1)
-        .filter_map(|t| t.split(['>', ' ', '/']).next())
-        .filter(|t| !t.is_empty() && !t.starts_with('?'))
-        .filter(|t| !TAGS_DA_TELA.split(' ').any(|x| x == *t))
-        .collect()
-}
-
 /// O que a nota tem e o assistente, que so' faz a venda comum com uma forma de pagamento, trocaria calado.
-fn o_que_a_tela_mudaria(n: &Nfe, xml: &str) -> Option<&'static str> {
+fn o_que_a_tela_mudaria(n: &Nfe) -> Option<&'static str> {
     let i = &n.ide;
     let paga =
         |p: &FormaPagamento| Pagamento::do_xml(&p.meio, &p.indicador).t_pag() == p.meio.trim();
@@ -446,20 +399,9 @@ fn o_que_a_tela_mudaria(n: &Nfe, xml: &str) -> Option<&'static str> {
         Some("tem outra natureza da operação")
     } else if n.pagamentos.len() != 1 || !n.pagamentos.iter().all(paga) {
         Some("tem mais de uma forma de pagamento, ou uma que o assistente não oferece")
-    } else if n.transporte.as_ref().is_some_and(|t| t.volumes.len() > 1) {
-        Some("tem mais de um grupo de volumes")
-    } else if tem_o_que_a_tela_nao_faz(xml) {
-        Some("tem informações que o assistente não preenche")
     } else {
         None
     }
-}
-
-/// Todo XML que os testes da janela montam so' tem tags de [`TAGS_DA_TELA`]: a lista nao envelhece calada.
-#[cfg(test)]
-pub(crate) fn so_tem_o_que_a_tela_faz(m: &rustnf_app::nfe::Montado) {
-    let fora = tags_de_fora(&m.xml);
-    assert!(fora.is_empty(), "faltam em TAGS_DA_TELA: {fora:?}");
 }
 
 #[cfg(test)]
