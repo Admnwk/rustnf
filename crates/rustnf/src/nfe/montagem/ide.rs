@@ -655,8 +655,8 @@ pub(crate) fn classicos(n: &Nota, it: &Item, k: &str, ano: i32) -> Res<()> {
             "ICMS",
         ));
     }
-    sem_di(n, it, k)?;
     sem_ie_item(n, it, k)?;
+    sem_di(n, it, k)?;
     if prev && !antecipado {
         return Err(erro_r(
             format!("{k}ICMSPrevistoPagtoAntecip so' na nota de debito 06 (pagamento antecipado) ou no recebimento \

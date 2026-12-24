@@ -58,7 +58,10 @@ pub(crate) fn icms_uf_dest(x: &mut X, n: &Nota, it: &Item, ac: &mut Ac, k: &str)
     let Some(g) = g else {
         // a N01-10 proibe o grupo (sem IE nao ha ICMS), a excecao 13 da NA01-20 dispensa a devolucao sem IE, e a excecao 11, o
         // recebimento do pagamento da compra governamental
-        if super::ide::n01_10(n)? || super::ide::sem_ie_v112(n)? || super::ide::tp_oper(n) == Some(2) {
+        if super::ide::n01_10(n)?
+            || super::ide::sem_ie_v112(n)?
+            || super::ide::tp_oper(n) == Some(2)
+        {
             return Ok(());
         }
         c.tp_nf = n.tp_nf;

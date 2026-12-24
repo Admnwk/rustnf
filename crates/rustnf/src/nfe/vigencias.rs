@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 25] = [
+const TABELA: [Vigencia; 26] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",

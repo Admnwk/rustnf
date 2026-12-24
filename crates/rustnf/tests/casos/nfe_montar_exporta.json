@@ -397,7 +397,7 @@
       "codigo": "1",
       "descricao": "Cafe torrado 500g",
       "ncm": "09012100",
-      "cfop": "3101",
+      "cfop": "3201",
       "unidade": "UN",
       "quantidade": "2",
       "valor_unitario": "50.00",
@@ -414,12 +414,15 @@
     ],
     "pagamentos": [
      {
-      "t_pag": "15",
-      "valor": "100.00",
-      "ind_pag": 1
+      "t_pag": "90",
+      "valor": "0"
      }
     ],
     "tp_nf": 0,
+    "fin_nfe": 4,
+    "refs_nfe": [
+     "35261011222333000181550010000040011135724686"
+    ],
     "id_dest": 3,
     "exporta": {
      "uf_saida_pais": "SP",

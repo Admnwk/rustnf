@@ -24,14 +24,18 @@ fn golden(arquivo: &str, nome: &str) -> Value {
     achado.unwrap_or_else(|| panic!("{nome}"))["entrada"].clone()
 }
 
-/// Devolucao interestadual sem IE, com o ICMS, em producao.
+const IE: &str = "000180374400";
+
+/// Devolucao interestadual sem IE, com o ICMS.
 fn devolucao_sem_ie(dia: &str) -> Value {
     let mut v = golden("nfe_montar_sem_ie.json", "devolucao_sem_ie_com_icms");
     no_dia(&mut v, dia);
     v
 }
 
+/// A nota em producao, neste dia.
 fn no_dia(v: &mut Value, dia: &str) {
+    v["tp_amb"] = json!(1);
     v["emissao"] = json!(format!("{dia}T10:00:00-03:00"));
     for it in v["itens"].as_array_mut().unwrap() {
         if it["ibscbs"].is_object() {
@@ -56,11 +60,11 @@ fn tem(v: &Value, cstat: &str) -> bool {
 }
 
 fn difal() -> Value {
-    json!({"vbc_uf_dest": "100.00", "p_icms_uf_dest": "20.00", "p_icms_inter": "12.00", "v_icms_uf_dest": "8.00",
-           "v_icms_uf_remet": "0.00"})
+    json!({"vbc": 10000, "aliquota_interna": "20", "aliquota_inter": "12", "ano": 2027})
 }
 
-/// N01-10, excecao 3: a importacao sem IE leva o ICMS a partir de 18/01/2027 (homologacao, 11/01).
+/// N01-10, excecao 3: a importacao sem IE leva o ICMS a partir de 18/01/2027 (homologacao, 11/01). A montagem ainda nao faz a
+/// importacao: dai em diante o motivo da recusa e' a DI que falta, e nao o ICMS.
 #[test]
 fn importacao_sem_ie_leva_o_icms_pela_data() {
     let caso = |dia: &str, amb: i64, cfop: &str| {
@@ -73,13 +77,13 @@ fn importacao_sem_ie_leva_o_icms_pela_data() {
         v["pagamentos"] = json!([{"t_pag": "01", "valor": "100.00"}]);
         recusa(&v)
     };
-    assert_eq!(caso("2027-01-17", 1, "3202"), "161");
-    assert_eq!(caso("2027-01-18", 1, "3202"), "");
-    assert_eq!(caso("2027-01-18", 1, "3.202"), "");
-    assert_eq!(caso("2027-01-10", 2, "3202"), "161");
-    assert_eq!(caso("2027-01-11", 2, "3202"), "");
+    assert_eq!(caso("2027-01-17", 1, "3102"), "161");
+    assert_eq!(caso("2027-01-18", 1, "3102"), "525");
+    assert_eq!(caso("2027-01-18", 1, "3.102"), "525");
+    assert_eq!(caso("2027-01-10", 2, "3102"), "161");
+    assert_eq!(caso("2027-01-11", 2, "3102"), "525");
     // so' a importacao
-    assert_eq!(caso("2027-01-18", 1, "2202"), "161");
+    assert_eq!(caso("2027-01-18", 1, "2102"), "161");
 }
 
 /// NA01-30, excecao 4, e NA01-20, excecao 13: a devolucao sem IE leva o ICMSUFDest fora da operacao do DIFAL, e nao o deve.
@@ -90,7 +94,10 @@ fn devolucao_sem_ie_leva_o_difal_pela_data_e_nao_o_deve() {
         v["itens"][0]["icms_uf_dest"] = difal();
         recusa(&v)
     };
-    assert_eq!((com("2027-01-17").as_str(), com("2027-01-18").as_str()), ("695", ""));
+    assert_eq!(
+        (com("2027-01-17").as_str(), com("2027-01-18").as_str()),
+        ("695", "")
+    );
     let deve = |dia: &str| {
         let mut v = devolucao_sem_ie(dia);
         v["tp_nf"] = json!(1);
@@ -100,7 +107,10 @@ fn devolucao_sem_ie_leva_o_difal_pela_data_e_nao_o_deve() {
         v["dest"].as_object_mut().unwrap().remove("ie");
         recusa(&v)
     };
-    assert_eq!((deve("2027-01-17").as_str(), deve("2027-01-18").as_str()), ("694", ""));
+    assert_eq!(
+        (deve("2027-01-17").as_str(), deve("2027-01-18").as_str()),
+        ("694", "")
+    );
 }
 
 /// I08-191 (159): sem IE, a venda comum nao e' permitida; a do ativo imobilizado e', e a devolucao tambem.
@@ -112,7 +122,7 @@ fn sem_ie_so_o_cfop_do_contribuinte_exclusivo() {
     assert!(!tem(&v, "159"));
     assert!(!tem(&devolucao_sem_ie("2026-12-07"), "159"));
     v["itens"][0]["cfop"] = json!("5102");
-    v["emit"]["ie"] = json!("111111111111");
+    v["emit"]["ie"] = json!(IE);
     assert!(!tem(&v, "159"));
 }
 
@@ -121,7 +131,9 @@ fn sem_ie_so_o_cfop_do_contribuinte_exclusivo() {
 fn importacao_sem_di_e_recusada() {
     let com = |cfop: &str| {
         let mut v = golden("nfe_montar_sem_ie.json", "devolucao_sem_ie_com_icms");
-        v["emit"]["ie"] = json!("111111111111");
+        v["emit"]["ie"] = json!(IE);
+        v["fin_nfe"] = json!(1);
+        v["refs_nfe"] = json!([]);
         v["itens"][0]["cfop"] = json!(cfop);
         recusa(&v)
     };
@@ -136,7 +148,7 @@ fn importacao_sem_di_e_recusada() {
 /// Venda interna do Simples ou do MEI a consumidor final nao contribuinte.
 fn venda_simples(crt: i64, csosn: &str, cfop: &str) -> Value {
     let mut v = golden("nfe_montar_sem_ie.json", "venda_sem_ie");
-    v["emit"]["ie"] = json!("111111111111");
+    v["emit"]["ie"] = json!(IE);
     v["emit"]["crt"] = json!(crt);
     v["ind_final"] = json!(1);
     let o = v["itens"][0].as_object_mut().unwrap();
@@ -147,6 +159,11 @@ fn venda_simples(crt: i64, csosn: &str, cfop: &str) -> Value {
     o.insert("cofins".into(), json!({"cst": "49"}));
     v["dest"]["ind_ie_dest"] = json!(9);
     v["dest"].as_object_mut().unwrap().remove("ie");
+    v["id_dest"] = json!(1);
+    v["dest"]["endereco"]["uf"] = json!("SP");
+    v["dest"]["endereco"]["municipio"] = json!("Sao Paulo");
+    v["dest"]["endereco"]["cod_municipio"] = json!("3550308");
+    v["dest"]["endereco"]["cep"] = json!("01001000");
     v
 }
 
@@ -158,6 +175,7 @@ fn simples_e_mei_nao_devem_o_difal() {
         v["id_dest"] = json!(2);
         v["itens"][0]["icms"] = codigo;
         v["dest"]["endereco"]["uf"] = json!("RJ");
+        v["dest"]["endereco"]["municipio"] = json!("Rio de Janeiro");
         v["dest"]["endereco"]["cod_municipio"] = json!("3304557");
         recusa(&v)
     };
