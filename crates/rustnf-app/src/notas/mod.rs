@@ -176,7 +176,7 @@ impl fmt::Display for ErroNotas {
             Self::Leitura => "notas: nao foi possivel ler a pasta de notas",
             Self::Gravacao => "notas: nao foi possivel gravar na pasta de notas",
             Self::Corrompido => {
-                "notas: indice.json ou estado.json ilegivel; confira os arquivos da pasta"
+                "notas: indice.json, estado.json ou uma anotacao de sem_resposta ilegivel; confira os arquivos da pasta"
             }
             Self::Bloqueada => "notas: a pasta esta em uso por outro processo; tente de novo",
             Self::NumeroJaUsado => {

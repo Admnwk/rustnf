@@ -40,7 +40,7 @@ pub fn gravar(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
     resultado
 }
 
-/// Para criar arquivo com dado de cliente: em Unix, so' o dono e o grupo o leem (o costume, `022`, deixaria todos). Em
+/// Para criar arquivo com dado de cliente: em Unix, so' o usuario e o grupo dele o leem (o costume, `022`, deixaria todos). Em
 /// Windows vale a permissao herdada da pasta.
 #[must_use]
 pub(crate) fn reservado() -> std::fs::OpenOptions {

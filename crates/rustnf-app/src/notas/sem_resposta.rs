@@ -118,7 +118,7 @@ impl Notas {
                 todas.push(ler_json(&caminho)?);
             }
         }
-        todas.sort_by(|a, b| (a.enviada_em, a.numero).cmp(&(b.enviada_em, b.numero)));
+        todas.sort_by_key(|s| (s.enviada_em, s.numero));
         Ok(todas)
     }
 }

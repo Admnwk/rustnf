@@ -286,7 +286,11 @@ pub async fn emitir_pedido_completo(
         let guardada = guardar(notas, &emitida.resultado, &serie, &numero);
         emitida.guardada = Some(guardada);
         if !(guardada && confirmado) {
+            // a anotacao fica: a conferencia busca a nota na Sefin e a guarda
             emitida.aviso = Some(AVISO_PASTA);
+        } else if let Some(a) = &anotada {
+            // CALADO-OK: a anotacao que sobra so' pede uma conferencia a mais, e a conferencia a apaga
+            let _ = notas.esquecer_sem_resposta(&a.agora, None);
         }
     }
     Ok(emitida)
@@ -321,11 +325,11 @@ fn anotar_antes(
     Ok(Some(Anotada { agora, antes }))
 }
 
-/// Com a resposta da Sefin, a anotacao sai. Recusada (`None` = pela montagem, sem ir a' rede), ela volta a ser a da tentativa
-/// anterior com o mesmo numero, que ainda pode ter virado nota. Sem resposta, fica, e a frase diz qual e'.
+/// Recusada (`None` = pela montagem, sem ir a' rede), a anotacao volta a ser a da tentativa anterior com o mesmo numero, que
+/// ainda pode ter virado nota. Autorizada, so' sai com a nota na pasta. Sem resposta, fica, e a frase diz qual e'.
 fn acertar_sem_resposta(notas: &Notas, r: Option<&Resultado>, a: &Anotada) -> Option<String> {
     let antes = match r.map(|r| (r.status, r)) {
-        Some((Status::Autorizada, _)) => None,
+        Some((Status::Autorizada, _)) => return None,
         // recusa local da biblioteca: nada saiu para a rede
         None | Some((Status::Rejeitada, _)) => a.antes.as_ref(),
         Some((Status::Erro, r)) if r.http == 0 && r.detalhe.is_empty() => a.antes.as_ref(),
@@ -570,6 +574,8 @@ mod testes {
         recuperada: bool,
         chamadas: AtomicUsize,
         nunca_responde: bool,
+        /// Arquivo que se estraga entre o envio e a resposta.
+        estraga: Option<std::path::PathBuf>,
     }
 
     impl Falso {
@@ -579,6 +585,7 @@ mod testes {
                 recuperada: false,
                 chamadas: AtomicUsize::new(0),
                 nunca_responde: false,
+                estraga: None,
             }
         }
 
@@ -626,6 +633,9 @@ mod testes {
             self.chamadas.fetch_add(1, Ordering::Relaxed);
             if self.nunca_responde {
                 std::future::pending::<()>().await;
+            }
+            if let Some(arquivo) = &self.estraga {
+                std::fs::write(arquivo, "{").unwrap();
             }
             self.responder()
         }
@@ -684,6 +694,7 @@ mod testes {
             recuperada: false,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         };
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-rejeitada");
@@ -801,7 +812,7 @@ mod testes {
             ..Falso::novo(Status::Autorizada)
         };
         {
-            let mut f = Box::pin(emitir_pedido_completo(
+            let mut f = std::pin::pin!(emitir_pedido_completo(
                 &falso,
                 pedido_sem_numero(),
                 &emitente,
@@ -826,6 +837,40 @@ mod testes {
         ))
         .is_err());
         assert_eq!(notas.sem_resposta().unwrap().len(), 1);
+    }
+
+    /// Autorizada e fora da pasta: a anotacao fica, e a conferencia traz a nota.
+    #[test]
+    fn a_autorizada_que_nao_se_guardou_segue_anotada() {
+        let pasta = PastaTemporaria::nova("pedido-nao-guardado");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let indice = pasta.caminho().join("indice.json");
+        let falso = Falso {
+            estraga: Some(indice.clone()),
+            ..Falso::novo(Status::Autorizada)
+        };
+        let emitente = Emitente::default();
+        let pedido = pedido_sem_numero();
+        let e = bloquear(emitir_pedido_completo(
+            &falso,
+            pedido,
+            &emitente,
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert_eq!((e.guardada, e.aviso), (Some(false), Some(AVISO_PASTA)));
+        std::fs::remove_file(indice).unwrap();
+        assert_eq!(notas.sem_resposta().unwrap().len(), 1);
+        let l = bloquear(conferir_sem_resposta(
+            &Falso::novo(Status::Autorizada),
+            &notas,
+            0,
+        ))
+        .unwrap();
+        assert_eq!(l[0].1, DestinoDaDps::Emitida);
+        assert_eq!(notas.listar().unwrap().len(), 1);
+        assert!(notas.sem_resposta().unwrap().is_empty());
     }
 
     /// A anotacao so' sai pela DPS que ela diz: nem a do outro ambiente, nem a que se anotou de novo enquanto a Sefin respondia.
@@ -881,6 +926,7 @@ mod testes {
             recuperada: false,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         };
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-autorizada");
@@ -954,6 +1000,7 @@ mod testes {
             recuperada: false,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         });
         assert_eq!(e.numero_dps, Some(1));
         let de_novo = emitir_com_chave(&recuperador());
@@ -966,6 +1013,7 @@ mod testes {
             recuperada: false,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         };
         let i = crate::idempotencia::Idempotencia::tomar(
             Some(pasta.caminho()),
@@ -1015,12 +1063,14 @@ mod testes {
             recuperada: false,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         };
         let a = com_chave(&Falso {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         });
         assert_eq!(a.numero_dps, Some(1));
         // B, sem chave, toma o numero que a rejeitada deixou livre
@@ -1043,6 +1093,7 @@ mod testes {
             recuperada: true,
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
+            estraga: None,
         }
     }
 
@@ -1081,6 +1132,7 @@ mod testes {
         let nfse = ler_nfse(&nfse_valida()).unwrap();
         // os dados da nota de exemplo com mascara, virgula e zero a direita
         let enviado = Enviado {
+            nome: String::new(),
             tomador: documento("33.444.555/0001-72"),
             valor: "12,450".into(),
             servico: so_digitos("01.03.01"),

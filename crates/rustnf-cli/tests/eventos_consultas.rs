@@ -12,7 +12,7 @@ use clap::Parser;
 use comum::*;
 use rustnf::chave_dfe;
 use rustnf_app::config::Efetiva;
-use rustnf_app::notas::Notas;
+use rustnf_app::notas::{Notas, SemResposta};
 use rustnf_cli::cli::{
     atualizar_com, consultar_com, evento_consultar_com, evento_registrar_com, AcaoEvento,
     AcaoNotas, Cli, Comando,
@@ -282,6 +282,32 @@ async fn notas_atualizar_mostra_o_que_mudou_e_sai_com_4_se_houve_falha() {
     .await
     .unwrap();
     assert!(falso.chamadas().is_empty());
+    // a DPS que segue sem resposta tambem pede outra conferencia: saida 4
+    let anotada = SemResposta {
+        serie: "1".into(),
+        numero: 90,
+        id_dps: format!("DPS{}", "1".repeat(42)),
+        ambiente: 2,
+        enviada_em: chrono::Utc::now().timestamp(),
+        ..SemResposta::default()
+    };
+    notas.anotar_sem_resposta(&anotada).unwrap();
+    let so_ela = uso(&["--situacao", "autorizada"]);
+    let e = atualizar_com(emissor_falso(Falso::novo(vec![])).as_ref(), &so_ela, &notas)
+        .await
+        .unwrap_err();
+    assert_eq!(e.codigo_saida(), 4, "{e:?}");
+    // a que a Sefin nao tem, passado o tempo, esta resolvida
+    notas.esquecer_sem_resposta(&anotada, None).unwrap();
+    let velha = SemResposta {
+        enviada_em: 0,
+        ..anotada
+    };
+    notas.anotar_sem_resposta(&velha).unwrap();
+    atualizar_com(emissor_falso(Falso::novo(vec![])).as_ref(), &so_ela, &notas)
+        .await
+        .unwrap();
+    assert!(notas.sem_resposta().unwrap().is_empty());
     // data fora do formato: entrada invalida (2)
     let e = atualizar_com(
         emissor_falso(Falso::novo(vec![])).as_ref(),

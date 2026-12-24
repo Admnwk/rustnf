@@ -3002,6 +3002,25 @@ mod testes {
         assert!(motor.danfse("0".repeat(50)).is_err());
     }
 
+    /// Sem HTTP nao e' sempre falta de internet: o relogio errado do aparelho tambem recusa a conexao.
+    #[test]
+    fn a_conexao_segura_recusada_nao_manda_conferir_a_internet() {
+        let (_p, motor, config) = com_empresa("tls");
+        let falso = Falso::novo(&[
+            (Status::Pendente, 0, "TLS: certificate is not yet valid"),
+            (Status::Pendente, 0, "rede: recusada"),
+        ]);
+        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let e = e.to_string();
+        assert!(
+            e.contains("a data e a hora") && !e.contains("internet"),
+            "{e}"
+        );
+        assert!(e.contains("Tentar de novo"), "{e}");
+        let e = motor.reenviar_com(&falso, &config).unwrap_err();
+        assert!(e.to_string().contains("confira a internet"), "{e}");
+    }
+
     #[test]
     fn rejeitada_tira_a_pendente_sem_gastar_o_numero() {
         let (_p, motor, config) = com_empresa("rejeitada");

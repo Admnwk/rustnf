@@ -353,6 +353,14 @@ fn primeiro_uso_percorre_os_tres_passos_guarda_a_senha_e_grava_o_arquivo(cx: &mu
             Some("São Paulo - SP")
         );
     });
+    // ninguem escolheu o Simples: a tela pede, em vez de seguir com um regime que a pessoa nao disse
+    clicar(cx, janela, "continuar");
+    cx.update(|cx| {
+        let r = raiz.read(cx);
+        assert_eq!(r.passo, Passo::Emitente);
+        assert!(r.erros_visiveis().do_campo(Campo::OpSimples).is_some());
+    });
+    clicar(cx, janela, "simples-2");
     clicar(cx, janela, "continuar");
     cx.update(|cx| assert_eq!(raiz.read(cx).passo, Passo::Certificado));
 
@@ -390,6 +398,7 @@ fn primeiro_uso_percorre_os_tres_passos_guarda_a_senha_e_grava_o_arquivo(cx: &mu
     assert_eq!(lido.emitente.cnpj, CNPJ);
     assert_eq!(lido.emitente.nome, "OFICINA TESTE");
     assert_eq!(lido.emitente.municipio, "3550308");
+    assert_eq!(lido.emitente.op_simples, 2);
     assert_eq!(lido.sefin.pfx, pfx.to_string_lossy());
     assert_eq!(lido.notas.pasta, notas.to_string_lossy());
     assert!(notas.is_dir(), "a pasta das notas e' criada");
@@ -652,8 +661,8 @@ fn o_teclado_rola_a_tela_e_o_tab_leva_a_tela_ate_o_campo(cx: &mut TestAppContext
 
     // Tab de campo em campo: o campo que ganha o foco aparece; a tela desce sozinha
     clicar(cx, janela, "documento");
-    // documento -> inscricao -> nome -> municipio -> serie, que fica abaixo da dobra nesta janela
-    for _ in 0..4 {
+    // documento -> inscricao -> nome -> municipio -> procurar -> serie, que fica abaixo da dobra nesta janela
+    for _ in 0..5 {
         apertar(cx, janela, "tab");
     }
     cx.update_window(janela.into(), |_, window, cx| {
@@ -672,7 +681,7 @@ fn o_teclado_rola_a_tela_e_o_tab_leva_a_tela_ate_o_campo(cx: &mut TestAppContext
     apertar(cx, janela, "pagedown");
     let longe = deslocamento(cx, &raiz);
     assert!(longe < depois_do_tab, "PageDown: {longe}");
-    for _ in 0..4 {
+    for _ in 0..5 {
         apertar(cx, janela, "shift-tab");
     }
     cx.update_window(janela.into(), |_, window, cx| {

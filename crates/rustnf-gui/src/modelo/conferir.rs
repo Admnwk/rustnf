@@ -369,7 +369,7 @@ pub const TEXTO_SEM_NOTAS: &str = "Não há nota na lista para conferir. Mude a 
 
 #[cfg(test)]
 mod testes {
-    use rustnf_app::atualizacao::{Falha, Mudanca};
+    use rustnf_app::atualizacao::{DpsConferida, Falha, Mudanca};
 
     use super::*;
 
@@ -483,6 +483,9 @@ mod testes {
         let (houve, fazer) = explicar_falha("evento 101101: Sem resposta");
         assert_eq!(houve, "A Sefin não respondeu a esta nota.");
         assert!(fazer.contains("mais tarde"));
+        let (houve, fazer) =
+            explicar_falha("as DPS sem resposta nao puderam ser conferidas: notas: x");
+        assert!(houve.contains("ficaram sem resposta") && fazer.contains("não se lê"));
         // nenhum texto da tela leva o codigo do evento nem a palavra "divergencia" crua
         let (houve, fazer) = explicar_falha("consulta da nota: Falha");
         assert!(!houve.contains("101") && !fazer.contains("consulta da nota"));
@@ -524,6 +527,30 @@ mod testes {
             "Conferi 4 notas. 1 mudou de situação; 2 já estavam iguais à Sefin; 1 não deu para conferir."
         );
         assert!(r.mudou_a_pasta());
+    }
+
+    #[test]
+    fn o_aviso_das_sem_resposta_so_falta_quando_nao_ha_nenhuma() {
+        assert_eq!(texto_sem_resposta(Some(&[])), None);
+        let t = texto_sem_resposta(Some(&["DPS 1/7".into()])).unwrap();
+        assert!(t.contains("DPS 1/7"), "{t}");
+        assert!(texto_sem_resposta(None).unwrap().contains("não se lê"));
+    }
+
+    /// A que a Sefin nao tem tambem saiu da pasta: a tela relê as anotacoes.
+    #[test]
+    fn a_sem_resposta_conferida_muda_a_pasta() {
+        let relatorio = Relatorio {
+            sem_resposta: vec![DpsConferida {
+                dps: "DPS 1/7".into(),
+                destino: DestinoDaDps::NaoEmitida,
+                mensagem: String::new(),
+            }],
+            ..Relatorio::default()
+        };
+        let r = ResultadoDoLote::de(&relatorio, false, &[]);
+        assert!(r.mudou_a_pasta());
+        assert!(!ResultadoDoLote::de(&Relatorio::default(), false, &[]).mudou_a_pasta());
     }
 
     #[test]

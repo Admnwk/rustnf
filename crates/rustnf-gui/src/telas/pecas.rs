@@ -157,17 +157,17 @@ pub(super) fn botao_de_perigo(botao: Button, cx: &App) -> Button {
     )
 }
 
-/// Luminosidade maxima da cor de aviso ou de sucesso usada como TEXTO sobre o fundo claro.
-const LUMINOSIDADE_DO_AVISO_NO_CLARO: f32 = 0.33;
+/// Luminosidade maxima da cor de aviso ou de sucesso usada como TEXTO sobre o fundo claro (4,5:1, medido no teste).
+const LUMINOSIDADE_DO_TEXTO_NO_CLARO: f32 = 0.29;
 
-/// O amarelo de aviso do tema e' claro demais para texto sobre fundo claro: no tema claro ele escurece ate dar
-/// contraste de leitura; no escuro fica como o tema definiu.
+/// O amarelo de aviso e o verde de sucesso do tema sao claros demais para texto sobre fundo claro: no tema claro escurecem
+/// ate dar contraste de leitura; no escuro ficam como o tema definiu.
 fn legivel_no_claro(cor: Hsla, escuro: bool) -> Hsla {
     if escuro {
         cor
     } else {
         Hsla {
-            l: cor.l.min(LUMINOSIDADE_DO_AVISO_NO_CLARO),
+            l: cor.l.min(LUMINOSIDADE_DO_TEXTO_NO_CLARO),
             ..cor
         }
     }

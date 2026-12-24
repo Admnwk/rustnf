@@ -169,7 +169,8 @@ impl ConferirNaSefin {
     /// Abre o certificado e, com ele, roda o lote fora da linha da tela.
     fn conferir(&mut self, digitada: Option<Segredo>, window: &mut Window, cx: &mut Context<Self>) {
         if matches!(self.fase, Fase::Trabalhando(_))
-            || (self.registros.is_empty() && !self.ha_sem_resposta) {
+            || (self.registros.is_empty() && !self.ha_sem_resposta)
+        {
             return;
         }
         let anterior = self.fase.clone();
