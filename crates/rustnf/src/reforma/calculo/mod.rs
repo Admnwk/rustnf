@@ -344,6 +344,15 @@ pub(crate) const V1_60_INICIO: (&str, &str) = ("2026-12-14", "2026-12-07");
 /// `nt2025_002.v1_60_onda3` de `nfe::vigencias`; cronograma no txt da v1.60 :306-313).
 pub(crate) const V1_60_ONDA3_INICIO: (&str, &str) = ("2027-04-26", "2027-03-29");
 
+/// Inicio da NT 2025.002 v1.62 (producao, homologacao), publicada em 24/12/2026 com efeito imediato: a aliquota do IBS de
+/// 2026 e a de 2027 valem as duas, e a UB18-10 e a UB37-10 deixam de olhar a compra de ente 1 a 4 (chave
+/// `nt2025_002.v1_62` de `nfe::vigencias`).
+pub(crate) const V1_62_INICIO: (&str, &str) = ("2026-12-24", "2026-12-24");
+
+/// Ultimo dia de emissao em que a SEFAZ aceita a aliquota de 2026 ou a de 2027 (NT 2025.002 v1.62: UB18-10 e UB37-10
+/// exc. 4, UB56-20 exc. 7). E' a data escrita na NT: nao muda com o inicio da cobranca.
+pub(crate) const FIM_DAS_DUAS_ALIQUOTAS: &str = "2027-02-28";
+
 /// O dia do item ja' alcancou o inicio dado (producao, homologacao), no ambiente dele?
 fn a_partir_de(e: &EntradaItem, inicio: (&str, &str)) -> Resultado<bool> {
     let dia = super::data_iso(&e.data)?;
@@ -384,12 +393,21 @@ fn dois(x: Option<&str>) -> Option<String> {
         .map(|x| format!("{x:0>2}"))
 }
 
-/// A CBS monofasica aceita as duas modalidades? Em 2026, so' na homologacao (excecao da UB95a-10). De 2027 em diante,
+/// O ano que decide a forma da CBS na monofasia. As regras da NT 2025.002 olham o ano da EMISSAO: em janeiro e fevereiro
+/// de 2027 a homologacao ja' pede o ad rem (UB95a-20 e UB100-10; a producao, so' de 01/03/2027 em diante, v1.62). Fora
+/// disso e' o ano de regime.
+fn ano_da_cbs_mono(e: &EntradaItem, ano: i32) -> Resultado<i32> {
+    let civil = super::ano_de(&e.data)?;
+    Ok(if e.homologacao { ano.max(civil) } else { ano })
+}
+
+/// A CBS monofasica aceita as duas modalidades? Em 2026, so' na homologacao (excecao da UB95a-10). Em janeiro e fevereiro
+/// de 2027, na producao: a regra de 2026 olha o ano da emissao e a de 2027 so' comeca em 01/03. De 2027 em diante,
 /// quando a nota referencia NF-e/NFC-e emitida antes de 2027: no cabecalho, a complementar, a devolucao e o credito 03
 /// (excecao 1 da UB95a-20 e da UB100-10); no item, a devolucao, o credito 06 e o debito 09 (excecao 2).
-fn cbs_mono_as_duas(e: &EntradaItem, ano: i32) -> bool {
+fn cbs_mono_as_duas(e: &EntradaItem, ano: i32) -> Resultado<bool> {
     if ano <= 2026 {
-        return e.homologacao;
+        return Ok(e.homologacao || super::ano_de(&e.data)? >= 2027);
     }
     let fin = e
         .fin_nfe
@@ -402,7 +420,7 @@ fn cbs_mono_as_duas(e: &EntradaItem, ano: i32) -> bool {
         && (fin == Some(2) || fin == Some(4) || cred.as_deref() == Some("03"));
     let item = antes(e.ano_ref_item)
         && (fin == Some(4) || cred.as_deref() == Some("06") || deb.as_deref() == Some("09"));
-    cab || item
+    Ok(cab || item)
 }
 
 /// O que decide as excecoes das UB18, UB37 e UB56 em [`fora_da_lei`]: o do item, ou o da nota na montagem da NF-e.
@@ -444,7 +462,11 @@ fn conferir_da_lei(e: &EntradaItem, a: &Aliquotas, ano: i32, ente: Option<i64>) 
     // compra governamental sem o ente: nada a conferir (o aviso do item; a montagem da NF-e exige o ente)
     let sem_ente = e.compra_gov.is_some() && ano >= 2027 && ente.is_none();
     if ano >= 2026 && !sem_ente && regras_v1_60(e)? && e.crt2_sem_regime && a.cbs != 0 {
-        let regra = if ano == 2026 { "UB56-10" } else { "UB56-20" };
+        let regra = if super::ano_de(&e.data)? <= 2026 {
+            "UB56-10"
+        } else {
+            "UB56-20"
+        };
         return Err(ErroReforma::novo(
             format!("pCBS {}% com o emitente no CRT 2 sem tpRegimeIBSCBS: o gCBS vai com a aliquota zerada e a CBS do \
                      Simples no gCBSSN -- NT 2026.005 secao 2.3 (a {regra} nao se aplica: exc. 4 da NT 2025.002 v1.60)",
@@ -460,9 +482,18 @@ fn cbs_zero_ok(e: &EntradaItem) -> bool {
     e.cbs_zero_alc_zfm || e.trib_sn.is_some() || e.ind_transicao_408
 }
 
+/// " ou X%": a outra aliquota que vale na mesma data, quando ha duas (de 2026 e de 2027).
+fn ou(outra: Option<i64>) -> String {
+    outra.map_or_else(String::new, |p| format!(" ou {}%", fmt4(p)))
+}
+
 /// As aliquotas (IBS da UF, IBS do municipio, CBS; x10000) que nao sao as da lei na `data`: UB18-10/1026, UB37-10/1036,
-/// UB56-10 e UB56-20/1037 e, na compra governamental, UB18-20/1313 e UB37-20/1314 (NT 2025.002 v1.61). Quem chama: o
+/// UB56-10 e UB56-20/1037 e, na compra governamental, UB18-20/1313 e UB37-20/1314 (NT 2025.002 v1.62). Quem chama: o
 /// item, pela `data` dele, e a montagem da nota, pela data da emissao, que e' a que a SEFAZ olha.
+///
+/// Ate 28/02/2027 valem, campo a campo, a aliquota de 2026 e a de 2027: o IBS desde 24/12/2026 (UB18-10 e UB37-10 exc. 4)
+/// e a CBS desde 01/01/2027 (UB56-20 exc. 7). A nota de producao emitida em 2026 segue so' com a CBS de 0,9%: a UB56-10
+/// nao ganhou a excecao.
 pub(crate) fn fora_da_lei(
     a: (i64, i64, i64),
     data: &str,
@@ -495,6 +526,14 @@ pub(crate) fn fora_da_lei(
     }
     let ente = x.tp_ente_gov.unwrap_or(0);
     let gov = compra && (1..=4).contains(&ente);
+    // o ano da EMISSAO, que a NT cita: em janeiro e fevereiro de 2027 a regra da CBS ja' e' a UB56-20
+    let civil = super::ano_de(&dia)?;
+    // a v1.62 tirou o "ano da emissao menor que 2027" da UB18-10 e da UB37-10: a compra de ente 1 a 4 fica fora delas em
+    // qualquer ano (sem o ente, nada a conferir)
+    let sem_ub18 = gov
+        || (x.compra_gov
+            && desde(V1_62_INICIO)
+            && x.tp_ente_gov.is_none_or(|t| (1..=4).contains(&t)));
     let fin = x.fin_nfe.and_then(|f| f.trim().parse::<i64>().ok());
     let cred = dois(x.tp_nf_credito);
     let deb = dois(x.tp_nf_debito);
@@ -509,15 +548,20 @@ pub(crate) fn fora_da_lei(
         || (v160
             && (fin == Some(2) || cred.as_deref() == Some("01") || deb.as_deref() == Some("04")));
     let lei = aliquotas::aliquotas(data, publicadas, false)?;
-    // homologacao em 2026 aceita tambem a aliquota de 2027, para testes (UB18-10 e UB37-10 exc. 3, UB56-10 exc. 6)
-    let lei_2027 = if ano == 2026 && x.homologacao && v160 {
-        Some(aliquotas::aliquotas(
-            &calendario::inicio_cobranca().to_string(),
-            publicadas,
-            false,
-        )?)
+    // ate 28/02/2027 valem as duas aliquotas (v1.62: UB18-10 e UB37-10 exc. 4, UB56-20 exc. 7); a homologacao de 2026 ja'
+    // aceitava a de 2027, para testes (UB18-10 e UB37-10 exc. 3, UB56-10 exc. 6)
+    let ate_o_fim = dia.as_str() <= FIM_DAS_DUAS_ALIQUOTAS;
+    let testes = civil == 2026 && x.homologacao && v160;
+    let duas_no_ibs = testes || (ate_o_fim && desde(V1_62_INICIO));
+    let duas_na_cbs = testes || (ate_o_fim && civil == 2027);
+    let dos_dois_anos = if duas_no_ibs || duas_na_cbs {
+        let inicio = calendario::inicio_cobranca().to_string();
+        vec![
+            aliquotas::aliquotas("2026-12-31", publicadas, false)?,
+            aliquotas::aliquotas(&inicio, publicadas, false)?,
+        ]
     } else {
-        None
+        Vec::new()
     };
     let alvo = if gov {
         art473(lei.ibs_uf, lei.ibs_mun, lei.cbs, ente, ano)
@@ -538,12 +582,16 @@ pub(crate) fn fora_da_lei(
             }
         }
     }
-    if !gov && ano <= 2028 && !exc2 {
-        for (inf, fix, de_2027, tag, regra, rej) in [
+    if !sem_ub18 && ano <= 2028 && !exc2 {
+        let dos_dois = |campo: fn(&Aliquotas) -> i64| -> Vec<i64> {
+            let valem = dos_dois_anos.iter().filter(|_| duas_no_ibs);
+            valem.map(campo).collect()
+        };
+        for (inf, fix, dos_dois, tag, regra, rej) in [
             (
                 a.0,
                 lei.ibs_uf,
-                lei_2027.as_ref().map(|l| l.ibs_uf),
+                dos_dois(|l| l.ibs_uf),
                 "pIBSUF",
                 "UB18-10",
                 "1026",
@@ -551,15 +599,17 @@ pub(crate) fn fora_da_lei(
             (
                 a.1,
                 lei.ibs_mun,
-                lei_2027.as_ref().map(|l| l.ibs_mun),
+                dos_dois(|l| l.ibs_mun),
                 "pIBSMun",
                 "UB37-10",
                 "1036",
             ),
         ] {
-            if inf != fix && de_2027 != Some(inf) {
+            if inf != fix && !dos_dois.contains(&inf) {
+                let outra = dos_dois.into_iter().find(|p| *p != fix);
                 out.push(ErroReforma::novo(
-                    format!("{tag} {}% em {quando}: a lei fixa {}% (LC 214/2025 arts. 343/344) -- NT 2025.002 {regra}, rejeicao {rej}", fmt4(inf), fmt4(fix)),
+                    format!("{tag} {}% em {quando}: a lei fixa {}%{} (LC 214/2025 arts. 343/344) -- NT 2025.002 {regra}, rejeicao {rej}",
+                            fmt4(inf), fmt4(fix), ou(outra)),
                     format!("{regra}/{rej}"),
                 ));
             }
@@ -569,22 +619,26 @@ pub(crate) fn fora_da_lei(
     if v160 && x.crt2_sem_regime {
         return Ok(out);
     }
-    let (regra, dispensa) = if ano == 2026 {
+    let (regra, dispensa) = if civil <= 2026 {
         ("UB56-10", cred.as_deref() == Some("04"))
     } else {
         ("UB56-20", exc2 || !lei.confirmado)
     };
-    let cbs_2027 = lei_2027
-        .as_ref()
-        .is_some_and(|l| l.confirmado && l.cbs == a.2);
-    if !dispensa && a.2 != alvo.2 && !(x.cbs_zero_ok && a.2 == 0) && !cbs_2027 {
+    let dos_dois: Vec<i64> = dos_dois_anos
+        .iter()
+        .filter(|l| duas_na_cbs && l.confirmado)
+        .map(|l| l.cbs)
+        .collect();
+    if !dispensa && a.2 != alvo.2 && !(x.cbs_zero_ok && a.2 == 0) && !dos_dois.contains(&a.2) {
+        let outra = dos_dois.into_iter().find(|p| *p != alvo.2);
         let exc6 = if alvo.2 == lei.cbs {
             ""
         } else {
             " exc. 6 (Uniao: UF + Mun + CBS, art. 473)"
         };
         out.push(ErroReforma::novo(
-            format!("pCBS {}% em {quando}: a aliquota vigente e' {}% ({}) -- NT 2025.002 {regra}{exc6}, rejeicao 1037", fmt4(a.2), fmt4(alvo.2), lei.fonte),
+            format!("pCBS {}% em {quando}: a aliquota vigente e' {}%{} ({}) -- NT 2025.002 {regra}{exc6}, rejeicao 1037",
+                    fmt4(a.2), fmt4(alvo.2), ou(outra), lei.fonte),
             format!("{regra}/1037"),
         ));
     }
@@ -1010,7 +1064,8 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                     "UB13-40/1116",
                 ));
             };
-            let (n, tot) = mono(m, ano, k, cbs_mono_as_duas(e, ano))?;
+            let ano_cbs = ano_da_cbs_mono(e, ano)?;
+            let (n, tot) = mono(m, ano, ano_cbs, k, cbs_mono_as_duas(e, ano_cbs)?)?;
             it.mono = tot;
             raiz.push(g("gIBSCBSMono", n));
         }

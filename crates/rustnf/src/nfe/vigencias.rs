@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 26] = [
+const TABELA: [Vigencia; 28] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -181,9 +181,26 @@ const TABELA: [Vigencia; 26] = [
         Some(d(2026, 12, 9)),
     ),
     v(
+        "nt2025_002.v1_62",
+        "NT 2025.002 v1.62",
+        "adiamento da cobranca para 01/03/2027 (publicada em 24/12/2026, efeito imediato): ate 28/02/2027 valem as \
+         aliquotas do IBS de 2026 e de 2027 (UB18-10 e UB37-10, excecao 4) e, na nota emitida desde 01/01/2027, as duas da CBS \
+         (UB56-20, excecao 7); a UB18-10 e a UB37-10 deixam de conferir a compra governamental de ente 1 a 4",
+        d(2026, 12, 24),
+        Some(d(2026, 12, 24)),
+    ),
+    v(
+        "nt2025_002.cbs_ad_rem",
+        "NT 2025.002 v1.62",
+        "CBS da monofasia de combustiveis so' por unidade (ad rem): UB95a-20 (1246) e UB100-10 (1258), pelo ano da emissao \
+         (2027), com a producao em 01/03/2027",
+        d(2027, 3, 1),
+        Some(d(2027, 1, 1)),
+    ),
+    v(
         "nt2026_011.lote1",
-        "NT 2026.011 v1.00",
-        "eventos RTC do 1o lote: 211122 (credito de CBS na devolucao de venda anterior a 2027, no Ambiente \
+        "NT 2026.011 v1.01",
+        "eventos RTC do 1o lote: 211122 (credito de CBS na devolucao de venda anterior a marco de 2027, no Ambiente \
          Nacional) e 211134 (aceite de credito por nota de debito)",
         d(2027, 1, 18),
         Some(d(2027, 1, 11)),
@@ -213,7 +230,7 @@ const TABELA: [Vigencia; 26] = [
     ),
     v(
         "nt2026_011.lote2",
-        "NT 2026.011 v1.00",
+        "NT 2026.011 v1.01",
         "eventos RTC do 2o lote (112124, 112160, 211114, 211118, 211144, 211154, 211158, 211170, 211180 e 211190; \
          o 211150 e os estornos 211154/211158 tambem na NFC-e) e leiaute ou regras novas de 110001, 112110, 112130, \
          112150, 211110, 211124 e 211140",
@@ -351,19 +368,20 @@ mod testes {
     }
 
     #[test]
-    fn o_calculo_do_ibs_cbs_usa_as_datas_da_v1_60() {
-        let (p, h) = crate::reforma::calculo::V1_60_INICIO;
-        let txt = |a| inicio("nt2025_002.v1_60", a).map(|d| d.to_string());
-        assert_eq!(
-            (txt(Ambiente::Producao), txt(Ambiente::Homologacao)),
-            (Some(p.to_string()), Some(h.to_string()))
-        );
-        let (p, h) = crate::reforma::calculo::V1_60_ONDA3_INICIO;
-        let txt = |a| inicio("nt2025_002.v1_60_onda3", a).map(|d| d.to_string());
-        assert_eq!(
-            (txt(Ambiente::Producao), txt(Ambiente::Homologacao)),
-            (Some(p.to_string()), Some(h.to_string()))
-        );
+    fn o_calculo_do_ibs_cbs_usa_as_datas_da_nt_2025_002() {
+        use crate::reforma::calculo::{V1_60_INICIO, V1_60_ONDA3_INICIO, V1_62_INICIO};
+        for (chave, (p, h)) in [
+            ("nt2025_002.v1_60", V1_60_INICIO),
+            ("nt2025_002.v1_60_onda3", V1_60_ONDA3_INICIO),
+            ("nt2025_002.v1_62", V1_62_INICIO),
+        ] {
+            let txt = |a| inicio(chave, a).map(|d| d.to_string());
+            assert_eq!(
+                (txt(Ambiente::Producao), txt(Ambiente::Homologacao)),
+                (Some(p.to_string()), Some(h.to_string())),
+                "{chave}"
+            );
+        }
     }
 
     #[test]

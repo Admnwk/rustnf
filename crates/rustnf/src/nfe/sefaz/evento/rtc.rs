@@ -13,7 +13,7 @@
 //!
 //! NT 2026.011 v1.00 (Portal Nacional da NF-e, 07/12/2026), que tira os eventos da NT 2025.002 e os consolida, 1o lote
 //! (homologacao 11/01/2027, producao 18/01/2027; linha `nt2026_011.lote1` de [`crate::nfe::vigencias`]): `211122`
-//! (credito de CBS na devolucao de venda anterior a 2027, item 2.13, autorizado no Ambiente Nacional, `cOrgao` 91) e
+//! (credito de CBS na devolucao de venda anterior a 03/2027, item 2.13, autorizado no Ambiente Nacional, `cOrgao` 91) e
 //! `211134` (aceite de credito por nota de debito, item 2.17, SVRS). Leiaute: `e211122_v1.00.xsd` e
 //! `e211134_v1.00.xsd` do pacote PL_010i v1.02. Antes da data do ambiente os dois sao recusados aqui, e tambem o
 //! `110001` que cancela um `211122`.
@@ -267,9 +267,8 @@ pub const CANCELAVEIS: &[&str] = &[
     "420120", "420130", "420140", "420150", "420160", "420170",
 ];
 
-/// `tpEventoAut` do `110001` do 2o lote da NT 2026.011 em diante: os 13 da P23-10 do item 2.32
-/// (`NT_2026.011_v1.00_Eventos_RTC.txt:2248-2249`) e o `110300` (vinculo do pagamento), que o
-/// `PL_010i_v1.03/e110001_v1.00.xsd:39` (21/12/2026) devolveu; o v1.02 o tirava. Quem confere a P23-10 na SEFAZ e' o
+/// `tpEventoAut` do `110001` do 2o lote da NT 2026.011 em diante: os 14 da P23-10 do item 2.32 na v1.01 (24/12/2026), a
+/// mesma lista do `PL_010i_v1.03/e110001_v1.00.xsd:39`, com o `110300` (vinculo do pagamento), que a v1.00 nao trazia. Quem confere a P23-10 na SEFAZ e' o
 /// schema (rejeicao 215). O que saiu (211110, 211140, 211150, 112110, 112150, 212110...) se corrige pelo evento de
 /// estorno, nao pelo cancelamento.
 pub const CANCELAVEIS_LOTE2: &[&str] = &[
@@ -1060,7 +1059,7 @@ fn detalhe_do_cancelamento(
     };
     if !lista.contains(&ev) {
         let mais = if lote2 {
-            "; do 2o lote da NT 2026.011 em diante, so' os 13 da P23-10 e o 110300"
+            "; do 2o lote da NT 2026.011 em diante, so' os da P23-10"
         } else {
             ""
         };

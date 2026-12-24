@@ -14,8 +14,9 @@ A montagem NAO envia a nota a SEFAZ.
   21/12/2026 (falta o referendo do Plenario do STF). Quem usa a biblioteca troca o inicio por
   `reforma::calendario::definir_inicio_cobranca`, e quem usa o programa por `[reforma] inicio_cobranca` no
   `rustnf.toml` ou pela variavel `RUSTNF_INICIO_COBRANCA` (por exemplo, para o 1o/1/2027 da LC
-  214/2025, se o Plenario nao confirmar o acordo); os meses de 2027 antes dele seguem as regras de 2026, inclusive o ano das notas
-  referenciadas (`ano_ref_*`).
+  214/2025, se o Plenario nao confirmar o acordo); os meses de 2027 antes dele seguem as regras de 2026. O ano das
+  notas referenciadas (`ano_ref_*`) e' o da emissao delas. Ate 28/02/2027 o item pode levar as `aliquotas` de 2026 ou as de 2027 (NT 2025.002 v1.62: o
+  IBS desde 24/12/2026, a CBS desde 01/01/2027); sem `aliquotas`, valem as de 2026.
 * Sim/nao (`remover_acento`, `aviso_valor_comercial`, `itens[].icms.partilha`, `itens[].icms.repasse`) em `true`/`false`
   ou no texto `"true"`/`"false"`; ausente vale o padrao do campo; outro valor (`0`, `"nao"`) e' recusado com o nome do
   campo.
@@ -363,8 +364,8 @@ a tabela e' publicada a parte.
 | `itens[].ibscbs.tp_nf_credito` | `tpNFCredito` da nota (vem dela quando ausente). |
 | `itens[].ibscbs.cbs_zero_alc_zfm` | pCBS zero na area incentivada ZFM/ALC (UB56-10, excecao 3). |
 | `itens[].ibscbs.tp_amb` | `tpAmb` da nota (vem dela quando ausente). No periodo de testes (2026) a homologacao aceita tambem a aliquota do inicio da cobranca (UB18-10, UB37-10 e UB56-10, NT 2025.002 v1.60) e a CBS monofasica ad rem (UB95a-10). |
-| `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente; do mes no periodo de testes estendido, 2026). Antes do inicio da cobranca (2027 pela lei), a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
-| `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` (ou a mais antiga de `dfe_refs`) do item (vem da chave quando ausente; do mes no periodo de testes estendido, 2026). Antes do inicio da cobranca (2027 pela lei), a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
+| `itens[].ibscbs.ano_ref_cabecalho` | Ano de emissao mais antigo das NF-e/NFC-e de `refs_nfe` (vem da chave quando ausente). Antes de 2027, a complementar, a devolucao e o credito 03 podem levar a CBS monofasica ad valorem (UB95a-20 e UB100-10, excecao 1). |
+| `itens[].ibscbs.ano_ref_item` | Ano de emissao da NF-e/NFC-e de `dfe_ref` (ou a mais antiga de `dfe_refs`) do item (vem da chave quando ausente). Antes de 2027, a devolucao, o credito 06 e o debito 09 podem levar a CBS monofasica ad valorem (excecao 2). |
 | `itens[].ibscbs.bem_movel_usado` | Fornecimento de bem movel usado (vem de `itens[].ind_bem_movel_usado` 1 quando ausente): o credito presumido da operacao passa com qualquer cCredPres mesmo onde o cClassTrib nao o permite (UB120-20, excecao 1, NT 2025.002 v1.61). |
 | `itens[].ibscbs.red_bc` | `gRedBC` (venda ou revenda de bem de capital usado, arts. 406 e 407 da LC 214/2025; schema PL_010i): a reducao sai do `vBC` so' na conta do tributo (UB35-10, UB54-10 e UB67-10). So' com `itens[].ind_bem_movel_usado` 2 ou 3 (UB16a-10, 1308), sem diferimento. O valor da venda pela lei: `reforma::calculo::red_bc_art406`; na revenda, o da nota de aquisicao. |
 | `itens[].ibscbs.ind_transicao_408` | `indTransicao408` (art. 408 da LC 214/2025, fornecimento ainda tributado pelo PIS/Cofins; schema PL_010i): aceita o pCBS zero (UB56-10 e UB56-20, excecao 5). So' NF-e (UB56a-10, 1315) com `fin_nfe` 1 ou 2 (UB56a-20, 1316). |

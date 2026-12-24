@@ -132,6 +132,34 @@ fn cbs_monofasica_ad_rem_so_na_homologacao_de_2026() {
     }
 }
 
+/// NT 2025.002 v1.62, com o inicio da cobranca em 01/03/2027: a homologacao ja' pede o ad rem em janeiro (o ano da emissao);
+/// na producao, a regra de 2026 acabou e a de 2027 so' comeca em marco, entao as duas formas passam.
+#[test]
+fn cbs_monofasica_em_janeiro_e_fevereiro_de_2027() {
+    let regra = |dia: &str, amb: i64, rem: bool| {
+        calcular(&mono(dia, amb, Some(rem)))
+            .map(|it| grupo_cbs(&it).contains("gCBSMonoAdRem"))
+            .map_err(|e| e.regra)
+    };
+    let (ad_rem, ad_valorem) = (Ok(true), Ok(false));
+    for dia in ["2027-01-01", "2027-02-28"] {
+        assert_eq!(regra(dia, 2, true), ad_rem, "{dia}");
+        assert_eq!(regra(dia, 2, false).unwrap_err(), "UB100-10", "{dia}");
+        assert_eq!(regra(dia, 1, true), ad_rem, "{dia}");
+        assert_eq!(regra(dia, 1, false), ad_valorem, "{dia}");
+    }
+    assert_eq!(regra("2027-03-01", 1, true), ad_rem);
+    assert_eq!(regra("2027-03-01", 1, false).unwrap_err(), "UB100-10");
+    assert_eq!(regra("2026-12-31", 2, true), ad_rem);
+    assert_eq!(regra("2026-12-31", 2, false), ad_valorem);
+    // a devolucao de nota de 2026 segue ad valorem na homologacao de janeiro
+    let mut v = mono("2027-01-10", 2, Some(false));
+    v["fin_nfe"] = json!(4);
+    v["ano_ref_cabecalho"] = json!(2026);
+    let it = calcular(&v).unwrap();
+    assert!(grupo_cbs(&it).contains("gCBSMonoAdValorem"));
+}
+
 #[test]
 fn cbs_monofasica_ad_valorem_em_2027_pela_nota_de_antes_de_2027() {
     pela_lei(|| {

@@ -77,7 +77,7 @@ fn contrato_validar() {
 #[test]
 fn tabela_oficial_e_procedencia() {
     let p = tabela::procedencia();
-    assert_eq!((p.total_cst, p.total_cclasstrib), (18, 173));
+    assert_eq!((p.total_cst, p.total_cclasstrib), (18, 182));
     assert_eq!(
         json!(p.sha256_pagina),
         casos()["procedencia"]["sha256_pagina"]
@@ -86,6 +86,20 @@ fn tabela_oficial_e_procedencia() {
     for k in tabela::NOVOS_IT_V170 {
         assert_eq!(&tabela::classificacao(k).unwrap().cst, &k[..3], "{k}");
     }
+    // IT 2025.002 v1.80: os 9 codigos novos e os documentos que mudaram
+    for k in [
+        "200057", "200058", "200059", "410038", "410039", "510002", "550030", "550031", "820010",
+    ] {
+        assert_eq!(&tabela::classificacao(k).unwrap().cst, &k[..3], "{k}");
+    }
+    let vale = |k: &str, doc: &str| {
+        tabela::classificacoes(None, Some(doc), None)
+            .iter()
+            .any(|c| c.codigo == k)
+    };
+    assert!(vale("200015", "nfe") && !vale("200015", "nfce"));
+    assert!(vale("550024", "nfe") && vale("550025", "nfe"));
+    assert!(!vale("510002", "nfe"));
     assert!(tabela::classificacao("999999")
         .unwrap_err()
         .mensagem

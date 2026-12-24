@@ -196,7 +196,7 @@ fn chave_nfe(aamm: &str) -> String {
 }
 
 /// Devolucao de marco de 2027 com a CBS monofasica ad valorem, referenciando a NF-e do mes dado: so' passa se a
-/// referenciada for de antes da cobranca (NT 2025.002 UB100-10).
+/// referenciada for emitida antes de 2027 (NT 2025.002 UB100-10, excecao 1).
 fn devolucao_referenciando(
     aamm: &str,
 ) -> Result<rustnf::nfe::montagem::Nota, rustnf::nfe::montagem::ErroMontagem> {
@@ -213,16 +213,16 @@ fn devolucao_referenciando(
 }
 
 #[test]
-fn nota_referenciada_do_periodo_de_testes_estendido_conta_como_de_antes_da_cobranca() {
-    {
-        let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
-        assert!(devolucao_referenciando("2702").is_ok());
-        let e = devolucao_referenciando("2703").unwrap_err();
-        assert!(e.to_string().contains("UB100-10"), "{e}");
+fn a_nota_referenciada_conta_pelo_ano_da_emissao_e_nao_pelo_inicio_da_cobranca() {
+    // a NT 2025.002 v1.62 manteve "data de emissao anterior a 2027": janeiro e fevereiro de 2027 nao entram
+    for inicio in [INICIO_COBRANCA_PROPOSTO, INICIO_COBRANCA_LEI] {
+        let _g = Inicio::com(Some(inicio));
+        assert!(devolucao_referenciando("2612").is_ok(), "{inicio}");
+        for mes in ["2701", "2702", "2703"] {
+            let e = devolucao_referenciando(mes).unwrap_err();
+            assert!(e.to_string().contains("UB100-10"), "{inicio} {mes}: {e}");
+        }
     }
-    let _g = Inicio::com(Some(INICIO_COBRANCA_LEI));
-    let e = devolucao_referenciando("2702").unwrap_err();
-    assert!(e.to_string().contains("UB100-10"), "{e}");
 }
 
 /// O caso `pl010i_debito_07_d_perda` de `nfe_montar_dperda.json` (debito 07, perda em estoque com estorno), com a
@@ -272,21 +272,30 @@ fn bem_de_capital_vendido_no_periodo_de_testes_estendido_nao_reduz_a_cbs() {
 }
 
 #[test]
-fn a_homologacao_do_periodo_de_testes_estendido_aceita_a_aliquota_do_inicio_da_cobranca() {
-    // como em 2026 (UB18-10 exc. 3): a homologacao aceita tambem a aliquota de quando a cobranca comeca; a producao nao
-    let pedido = |tp_amb: i64| {
+fn o_periodo_de_testes_estendido_aceita_as_aliquotas_dos_dois_anos_nos_dois_ambientes() {
+    // NT 2025.002 v1.62 (UB18-10 e UB37-10 exc. 4, UB56-20 exc. 7), e so' elas
+    let pedido = |tp_amb: i64, uf: &str, mun: &str, cbs: &str| {
         let mut v = venda("2027-02-15");
         v["tp_amb"] = json!(tp_amb);
         v["itens"][0]["ibscbs"] = json!({
             "cst": "000", "cclass_trib": "000001", "vbc": "100.00", "data": "2027-02-15",
-            "aliquotas": {"ibs_uf": "0.05", "ibs_mun": "0.05", "cbs": "10.4"}
+            "aliquotas": {"ibs_uf": uf, "ibs_mun": mun, "cbs": cbs}
         });
         nota_de_json(&v)
     };
     let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
-    assert!(pedido(2).is_ok());
-    let e = pedido(1).unwrap_err();
-    assert!(e.to_string().contains("UB18-10"), "{e}");
+    for amb in [1, 2] {
+        assert!(pedido(amb, "0.05", "0.05", "10.4").is_ok(), "{amb}");
+        assert!(pedido(amb, "0.1", "0", "0.9").is_ok(), "{amb}");
+        for (uf, mun, cbs, regra) in [
+            ("0.2", "0.05", "10.4", "UB18-10"),
+            ("0.05", "0.1", "10.4", "UB37-10"),
+            ("0.05", "0.05", "10.5", "UB56-20"),
+        ] {
+            let e = pedido(amb, uf, mun, cbs).unwrap_err();
+            assert!(e.to_string().contains(regra), "{amb} {regra}: {e}");
+        }
+    }
 }
 
 #[test]
