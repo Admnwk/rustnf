@@ -1974,7 +1974,7 @@ Na tela Notas, a NF-e mantém lista, detalhe, DANFE, "Conferir na SEFAZ", cancel
 Configurações, a seção **NF-e** tem o ambiente próprio, UF, IE, regime, série, endereço, contingência SVC, canhoto e tempos, e o
 botão "Testar conexão com a SEFAZ"; o certificado é o da NFS-e. O programa não conta o prazo de cancelamento: o prazo vencido volta
 da SEFAZ como recusa 501. Exemplo de demonstração (sem rede): `--nfe-evento registrado|rejeitado|sem-resposta` e
-`--nfe-emissao autorizada|rejeitada|sem-resposta|fora`; a pasta de ensaio ganha NF-e de exemplo e um cadastro com três produtos.
+`--nfe-emissao autorizada|rejeitada|sem-resposta|fora|epec-recusada`; a pasta de ensaio ganha NF-e de exemplo e um cadastro com três produtos.
 A primeira NF-e real pela interface é a prova que falta (veja [Estado](#estado)). Fora do assistente (vão pela linha de comando): venda ao exterior, IPI,
 venda por intermediador, valor unitário com mais de duas casas, ST com cálculo próprio, devolução e nota complementar.
 

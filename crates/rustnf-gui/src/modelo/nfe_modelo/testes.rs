@@ -188,7 +188,9 @@ fn a_recusada_volta_como_correcao() {
         recusa: "cStat 611: GTIN.".into(),
         ..Default::default()
     };
-    let m = ModeloNfe::da_recusada(&n, &r, 1).unwrap();
+    let mut m = ModeloNfe::da_recusada(&n, &r, 1).unwrap();
+    // o XML de homologacao traz o texto de teste no lugar do nome
+    m.dados.nome = dados_basicos().nome;
     let x = m.dados.corrige.clone().unwrap();
     assert_eq!(
         (x.chave.as_str(), x.serie.as_str(), x.numero),
@@ -205,8 +207,29 @@ fn a_recusada_volta_como_correcao() {
         (&serde_json::json!(12), &serde_json::json!("3"))
     );
     // a venda nova nao leva numero
-    let p = pedido(&ModeloNfe::da_nfe(&n, 1).dados, &c).unwrap();
-    assert!(p.get("numero").is_none());
+    m.dados.corrige = None;
+    assert!(pedido(&m.dados, &c).unwrap().get("numero").is_none());
     r.numero = "x".into();
     assert!(ModeloNfe::da_recusada(&n, &r, 1).is_err());
+    r.numero = "12".into();
+    // o que o assistente trocaria calado, com a mesma chave, nao se abre nele
+    let muda: [(&str, fn(&mut Nfe)); 7] = [
+        ("devolução", |n| n.ide.finalidade = "4".into()),
+        ("entrada", |n| n.ide.tipo_nf = "0".into()),
+        ("cita outra nota", |n| {
+            n.ide.referencias.push(Default::default())
+        }),
+        ("natureza", |n| {
+            n.ide.natureza_operacao = "BONIFICACAO".into()
+        }),
+        ("pagamento", |n| n.pagamentos.push(n.pagamentos[0].clone())),
+        ("pagamento", |n| n.pagamentos.clear()),
+        ("pagamento", |n| n.pagamentos[0].meio = "90".into()),
+    ];
+    for (o_que, trocar) in muda {
+        let mut outra = n.clone();
+        trocar(&mut outra);
+        let e = ModeloNfe::da_recusada(&outra, &r, 1).unwrap_err();
+        assert!(e.contains(o_que) && e.contains("linha de comando"), "{e}");
+    }
 }

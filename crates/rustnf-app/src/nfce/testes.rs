@@ -635,6 +635,11 @@ async fn offline_com_o_numero_ja_usado_guarda_o_xml_do_cupom() {
         (feitos[0].status, feitos[0].situacao),
         ("numero_ja_usado", None)
     );
+    let aviso = feitos[0].aviso_inteiro().unwrap();
+    assert!(
+        aviso.contains(&format!("recusadas/{}", e.chave())),
+        "{aviso}"
+    );
     assert!(c.notas.listar().unwrap().is_empty());
     let copia = c.notas.pasta().join("recusadas");
     let copia = copia.join(format!("{}-NFe.xml", e.chave()));

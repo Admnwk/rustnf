@@ -536,6 +536,64 @@ fn sefaz_fora_oferece_a_contingencia_e_o_epec_registra_a_nota(cx: &mut TestAppCo
     // a tela diz o que fazer depois: transmitir a mesma nota
 }
 
+/// A nota do EPEC recusada pela SEFAZ na retomada: o assistente volta a editar e o envio seguinte manda a MESMA nota, corrigida.
+#[gpui_kit::test]
+fn recusada_na_retomada_a_nota_do_epec_se_corrige_com_a_mesma_chave(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::EpecRecusada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-verificar-sefaz");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a resposta da SEFAZ", move |cx| {
+        cx.update(|cx| nova.read(cx).status.is_some())
+    });
+    digitar(
+        cx,
+        &c,
+        "nfe-motivo-da-contingencia",
+        "SEFAZ da UF fora do ar desde as nove horas",
+    );
+    clicar(cx, &c, "nfe-emitir-epec");
+    let chave = match esperar_o_desfecho(cx, &c) {
+        DesfechoNfeEmissao::EpecRegistrado { chave, .. } => chave,
+        outro => panic!("{outro:?}"),
+    };
+    // o assistente como fica quando a transmissao dela nao tem resposta: o Retomar e' daqui
+    let sem_resposta = DesfechoNfeEmissao::SemResposta {
+        chave: chave.clone(),
+        numero: "3".into(),
+        serie: "1".into(),
+    };
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(sem_resposta));
+        cx.notify();
+    });
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a recusa da retomada", move |cx| {
+        cx.update(|cx| matches!(nova.read(cx).fase, Fase::Editando))
+    });
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.dados.corrige.as_ref().unwrap().chave, chave);
+        assert!(matches!(
+            &n.rejeicao,
+            Some(DesfechoNfeEmissao::Rejeitada { motivo, numero, .. })
+                if motivo.contains("NCM") && numero == "3"
+        ));
+    });
+    assert!(notas_da_pasta(&c).contains(&("3".into(), Situacao::Epec)));
+    esperar_a_conferencia_depois_da_rejeicao(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    match esperar_o_desfecho(cx, &c) {
+        DesfechoNfeEmissao::Autorizada { chave: c2, .. } => assert_eq!(c2, chave),
+        outro => panic!("{outro:?}"),
+    }
+    // nenhuma nota gemea: a unica do numero 3 e' a do EPEC
+    let na_pasta = notas_da_pasta(&c);
+    assert!(na_pasta.contains(&("3".into(), Situacao::Autorizada)));
+    assert!(!na_pasta.iter().any(|(n, _)| n == "4"));
+}
+
 #[gpui_kit::test]
 fn com_nota_sem_resposta_a_contingencia_nao_e_oferecida_e_nada_sai(cx: &mut TestAppContext) {
     // a pasta do ensaio tem uma NF-e sem resposta: o EPEC seria OUTRA nota para a mesma venda

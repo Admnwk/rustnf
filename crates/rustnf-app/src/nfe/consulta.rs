@@ -15,7 +15,8 @@ use super::{chave_limpa, Contexto};
 use crate::config::Config;
 use crate::erro::Erro;
 use crate::impresso::{Impresso, DANFE_SEM_TRIBUTOS};
-use crate::notas::nfe::{NotasNfe, Situacao};
+use crate::notas::nfe::{NotasNfe, Registro, Situacao};
+use crate::notas::ErroNotas;
 
 /// O estado do servico da SEFAZ (ou da SVC, com `svc`), com `ambiente` e `uf` do cliente.
 ///
@@ -108,7 +109,7 @@ pub async fn consultar<T: Transporte>(
     };
     let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
     let ficou = match (ctx.notas, &guardada) {
-        (Some(n), Some(r)) => aplicar_e_ler(n, r, &resultado, false)?,
+        (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
         _ => None,
     };
     let situacao = ficou.as_ref().map(|r| r.situacao);
@@ -121,6 +122,37 @@ pub async fn consultar<T: Transporte>(
         situacao,
         aviso,
     })
+}
+
+/// Poe na pasta o que a consulta disse. A nota que se corrige com a MESMA chave (off-line ou em EPEC) pode ter trocado de XML
+/// enquanto a resposta vinha: o protocolo da corrigida nao se guarda com o XML de antes. Se outra janela a esta mandando, ou ja a
+/// trocou, vale o que ela gravou.
+fn aplicar_a_consulta(
+    notas: &NotasNfe,
+    lida: &Registro,
+    assinada: Option<&str>,
+    resultado: &Resultado,
+) -> Result<Option<Registro>, Erro> {
+    let troca_de_xml = lida.offline || lida.situacao == Situacao::Epec;
+    let _vez = if troca_de_xml {
+        let vez = match notas.vez_de_enviar() {
+            Ok(vez) => Some(vez),
+            Err(Erro::Conflito(_)) => None,
+            Err(e) => return Err(e),
+        };
+        // a outra janela tambem pode te-la tirado da pasta
+        let agora = match notas.registro(&lida.chave) {
+            Err(ErroNotas::NaoEncontrada) => return Ok(None),
+            outro => outro?,
+        };
+        if vez.is_none() || notas.ler_assinada(&lida.chave)?.as_deref() != assinada {
+            return Ok(Some(agora));
+        }
+        vez
+    } else {
+        None
+    };
+    Ok(aplicar_e_ler(notas, lida, resultado, false)?)
 }
 
 /// O DANFE em PDF a partir do XML (`nfeProc`, ou `NFe` solta como previa). Sincrono e pesado: dentro de um servidor, em

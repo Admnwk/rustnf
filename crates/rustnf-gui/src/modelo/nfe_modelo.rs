@@ -7,11 +7,11 @@
 //! chave e protocolo nao se copiam (a aplicacao numera e data a nota nova), e o que nao da para ler fica vazio, para a
 //! conferencia apontar. Mesmo principio do `reaproveitar` da NFS-e. Sem janela.
 
-use rustnf::nfe::{Decimal, Grupo, Item, Nfe, Participante};
+use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
 use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca};
-use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe};
+use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
 use rustnf_app::notas::nfe::Registro;
 
 /// O que se sabe de um cliente que ja recebeu NF-e.
@@ -320,23 +320,39 @@ impl ModeloNfe {
     ///
     /// # Errors
     ///
-    /// O que dizer se o numero da linha nao se le.
+    /// O que dizer se o numero da linha nao se le, ou se a nota tem o que esta tela nao preenche.
     pub fn da_recusada(n: &Nfe, r: &Registro, crt: u8) -> Result<Self, String> {
-        let numero =
-            r.numero.trim().parse().map_err(|_| {
-                "O número desta nota não se lê: não há como corrigi-la.".to_string()
-            })?;
+        let corrige = CorrecaoNfe::da_linha(r)
+            .ok_or_else(|| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
+        if let Some(o_que) = o_que_a_tela_mudaria(n) {
+            return Err(format!(
+                "Esta nota {o_que}, e esta tela não tem isso: a correção sairia diferente, com a mesma chave. Corrija-a pela linha de comando ou pela API, com o mesmo número e a mesma série."
+            ));
+        }
         let mut m = Self::da_nfe(n, crt);
-        m.dados.corrige = Some(CorrecaoNfe {
-            chave: r.chave.clone(),
-            serie: r.serie.clone(),
-            numero,
-            recusa: r.recusa.clone(),
-        });
+        m.dados.corrige = Some(corrige);
         m.avisos.push(
             "Esta tela traz da nota só o que ela mesma preenche: confira os passos. A nota emitida pela linha de comando ou pela API se corrige por lá, com o mesmo número e a mesma série.".into(),
         );
         Ok(m)
+    }
+}
+
+/// O que a nota tem e o assistente, que so' faz a venda comum com uma forma de pagamento, trocaria calado.
+fn o_que_a_tela_mudaria(n: &Nfe) -> Option<&'static str> {
+    let i = &n.ide;
+    let paga =
+        |p: &FormaPagamento| Pagamento::do_xml(&p.meio, &p.indicador).t_pag() == p.meio.trim();
+    if i.finalidade.trim() != "1" || i.tipo_nf.trim() != "1" {
+        Some("não é uma venda comum (é devolução, entrada, complemento, ajuste, crédito ou débito)")
+    } else if !n.ide.referencias.is_empty() {
+        Some("cita outra nota")
+    } else if i.natureza_operacao.trim() != NATUREZA {
+        Some("tem outra natureza da operação")
+    } else if n.pagamentos.len() != 1 || !n.pagamentos.iter().all(paga) {
+        Some("tem mais de uma forma de pagamento, ou uma que o assistente não oferece")
+    } else {
+        None
     }
 }
 

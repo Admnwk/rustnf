@@ -508,7 +508,7 @@ mod testes {
         r.epec_sem_resposta = true;
         assert!(!aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
         let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
-        assert!(chamada.contains("use Retomar"), "{chamada}");
+        assert!(chamada.contains("não cancele esta"), "{chamada}");
         r.epec_sem_resposta = false;
         r.situacao = Situacao::Epec;
         let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();

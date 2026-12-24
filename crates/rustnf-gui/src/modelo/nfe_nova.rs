@@ -10,6 +10,7 @@
 
 use chrono::{Months, NaiveDate};
 use rustnf::danfse::municipio;
+use rustnf_app::notas::nfe::Registro;
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{data_br_para_iso, dinheiro_para_centavos, so_digitos};
@@ -322,6 +323,17 @@ pub struct CorrecaoNfe {
 }
 
 impl CorrecaoNfe {
+    /// A correcao da nota desta linha; `None` se o numero dela nao se le.
+    #[must_use]
+    pub fn da_linha(r: &Registro) -> Option<Self> {
+        Some(Self {
+            chave: r.chave.clone(),
+            serie: r.serie.clone(),
+            numero: Some(r.numero_inteiro()).filter(|n| *n > 0)?,
+            recusa: r.recusa.clone(),
+        })
+    }
+
     /// O aviso que fica no assistente enquanto a correcao esta aberta.
     #[must_use]
     pub fn aviso(&self) -> String {

@@ -13,7 +13,7 @@
 //! cargo run -p rustnf-gui --features demonstracao --example demonstracao -- \
 //!     --config rustnf.toml [--resultado autorizada|rejeitada|sem-resposta] \
 //!     [--cancelamento registrado|rejeitado|sem-resposta] [--evento registrado|rejeitado|sem-resposta] \
-//!     [--nfe-evento registrado|rejeitado|sem-resposta] [--nfe-emissao autorizada|rejeitada|sem-resposta|fora] \
+//!     [--nfe-evento registrado|rejeitado|sem-resposta] [--nfe-emissao autorizada|rejeitada|sem-resposta|fora|epec-recusada] \
 //!     [--nfce-emissao autorizada|rejeitada|sem-resposta|fora] [--nfe-recebidas normal|espera|vazio] [--nfse-recebidas normal|espera|vazio] \
 //!     [--aguardando normal|vazio] [--cadastros normal|vazio] [--atraso-ms 1200]
 //! ```
@@ -236,7 +236,7 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     let Some(roteiro_da_emissao) = roteiro_emissao_do_nome(&nfe_emissao) else {
-        eprintln!("demonstracao: --nfe-emissao aceita autorizada, rejeitada, sem-resposta ou fora");
+        eprintln!("demonstracao: --nfe-emissao aceita autorizada, rejeitada, sem-resposta, fora ou epec-recusada");
         return ExitCode::from(2);
     };
     let Some(roteiro_da_nfce) = roteiro_nfce_do_nome(&nfce_emissao) else {

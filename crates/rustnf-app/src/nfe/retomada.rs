@@ -306,6 +306,14 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 aviso = juntos(aviso, Some(a.clone()));
             }
         }
+        if r.offline && status == "numero_ja_usado" && situacao.is_none() {
+            let guardado = format!(
+                "o cupom ja entregue saiu da lista, porque o numero dele e' de outra nota na SEFAZ. O XML dele ficou em \
+                 recusadas/{}-NFe.xml, na pasta da NFC-e: fale com o contador",
+                r.chave
+            );
+            aviso = juntos(aviso, Some(guardado));
+        }
         saida.push(Retomada {
             chave: r.chave.clone(),
             serie: r.serie.clone(),

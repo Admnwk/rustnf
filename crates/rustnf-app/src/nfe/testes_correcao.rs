@@ -9,9 +9,10 @@ use serde_json::{json, Value};
 
 use super::testes_comuns::*;
 use super::{
-    corrigir_em_epec, emitir, epec, epec_substituindo, montar_pedido, retomar, Contexto, DuasNotas,
+    consultar, corrigir_em_epec, emitir, epec, epec_substituindo, montar_pedido, retomar, Contexto,
+    DuasNotas,
 };
-use crate::notas::nfe::{Registro, Situacao};
+use crate::notas::nfe::{NotasNfe, Registro, Situacao};
 
 const NPROT_EPEC: &str = "891260000000001";
 const GTIN: &str = "Rejeicao: GTIN (cEAN) invalido";
@@ -251,4 +252,40 @@ async fn a_original_nao_se_cancela_antes_da_correcao() {
     let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
     assert_eq!(e.situacao, Some(Situacao::Autorizada));
     assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "cancelar");
+}
+
+/// A consulta que leu a nota antes da correcao nao guarda o protocolo da corrigida com o XML de antes.
+#[tokio::test]
+async fn a_consulta_nao_junta_o_protocolo_ao_xml_trocado_no_meio() {
+    let (c, r) = recusada("epec-consulta").await;
+    let antes = c.notas.ler_assinada(&r.chave).unwrap().unwrap();
+    let nova = antes.replace("<verProc>", "<verProc>CORRIGIDA ");
+    assert_ne!(nova, antes);
+    // a outra janela troca o XML enquanto a resposta vem
+    let (pasta, linha, xml) = (c.notas.pasta().to_path_buf(), r.clone(), nova.clone());
+    let trocar = move |corpo: &str| {
+        let notas = NotasNfe::abrir(pasta.parent().unwrap()).unwrap();
+        notas.trocar_a_do_epec(&linha, &xml).unwrap();
+        match consulta("100", "Autorizado o uso da NF-e", NPROT) {
+            Resp::Din(f) => f(corpo),
+            outra => outra,
+        }
+    };
+    c.roteiro(vec![(CON, Resp::Din(Box::new(trocar)))]);
+    let v = consultar(&c.ctx(), &r.chave).await.unwrap();
+    assert_eq!(v.situacao, Some(Situacao::Epec));
+    assert!(c.notas.ler_proc(&r.chave).is_err());
+    assert_eq!(c.notas.ler_assinada(&r.chave).unwrap().unwrap(), nova);
+    // com a outra janela ainda mandando a nota, tambem nao
+    let certo = || (CON, consulta("100", "Autorizado o uso da NF-e", NPROT));
+    c.roteiro(vec![certo()]);
+    let vez = c.notas.vez_de_enviar().unwrap();
+    let v = consultar(&c.ctx(), &r.chave).await.unwrap();
+    assert_eq!(v.situacao, Some(Situacao::Epec));
+    drop(vez);
+    // sem ninguem no meio, a consulta fecha a nota com o XML que esta na pasta
+    c.roteiro(vec![certo()]);
+    let v = consultar(&c.ctx(), &r.chave).await.unwrap();
+    assert_eq!(v.situacao, Some(Situacao::Autorizada));
+    assert!(c.notas.ler_proc(&r.chave).unwrap().contains("CORRIGIDA "));
 }
