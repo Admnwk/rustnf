@@ -155,10 +155,30 @@ pub(super) fn valores(v: &Valores, leiaute: &str) -> R<No> {
             }
             if m.beneficio_tipo.is_some() {
                 let tipo = tipo_beneficio(m)?;
-                regra(rv.is_some() && tipo != 3, "E0565", &cv, "reducao em valor so' com beneficio de reducao em valor")?;
-                regra(rv.is_none() && tipo == 3, "E0567", &cv, "beneficio de reducao em valor exige o valor da reducao")?;
-                regra(rp.is_some() && tipo != 2, "E0577", &cp, "reducao em percentual so' com beneficio de reducao em percentual")?;
-                regra(rp.is_none() && tipo == 2, "E0579", &cp, "beneficio de reducao em percentual exige o percentual da reducao")?;
+                regra(
+                    rv.is_some() && tipo != 3,
+                    "E0565",
+                    &cv,
+                    "reducao em valor so' com beneficio de reducao em valor",
+                )?;
+                regra(
+                    rv.is_none() && tipo == 3,
+                    "E0567",
+                    &cv,
+                    "beneficio de reducao em valor exige o valor da reducao",
+                )?;
+                regra(
+                    rp.is_some() && tipo != 2,
+                    "E0577",
+                    &cp,
+                    "reducao em percentual so' com beneficio de reducao em percentual",
+                )?;
+                regra(
+                    rp.is_none() && tipo == 2,
+                    "E0579",
+                    &cp,
+                    "beneficio de reducao em percentual exige o percentual da reducao",
+                )?;
             }
             if let Some(x) = rv {
                 b.add("vRedBCBM", dinheiro(x.as_str(), &cv, 15, true)?);

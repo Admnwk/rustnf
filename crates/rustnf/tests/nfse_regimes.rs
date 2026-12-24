@@ -73,11 +73,17 @@ fn retido() -> Troca {
 }
 fn beneficio(tipo: u8) -> Vec<Troca> {
     let mut v = vec![
-        ("/valores/municipal/beneficio_numero", json!("35503080100001")),
+        (
+            "/valores/municipal/beneficio_numero",
+            json!("35503080100001"),
+        ),
         ("/valores/municipal/beneficio_tipo", json!(tipo)),
     ];
     match tipo {
-        2 => v.push(("/valores/municipal/beneficio_reducao_percentual", json!("10"))),
+        2 => v.push((
+            "/valores/municipal/beneficio_reducao_percentual",
+            json!("10"),
+        )),
         3 => v.push(("/valores/municipal/beneficio_reducao_valor", json!("10"))),
         _ => {}
     }
@@ -165,9 +171,18 @@ fn deducao_por_regime() {
     let com_nt = |b: Vec<Troca>, m: &[Troca]| com(b, &[m, &[nt009()]].concat());
     assert_eq!(com_nt(especial(), &[deducao()]), "E0445");
     assert_eq!(com_nt(beneficio(1), &[deducao(), ativo(true)]), "E0448");
-    assert_eq!(com_nt(vec![], &[deducao(), aliquota(), ativo(false)]), "E0449");
-    assert_eq!(com_nt(simples(), &[deducao(), manutencao.clone(), ativo(true)]), "E0455");
-    assert_eq!(com_nt(simples(), &[deducao(), manutencao, ativo(false)]), "E0452");
+    assert_eq!(
+        com_nt(vec![], &[deducao(), aliquota(), ativo(false)]),
+        "E0449"
+    );
+    assert_eq!(
+        com_nt(simples(), &[deducao(), manutencao.clone(), ativo(true)]),
+        "E0455"
+    );
+    assert_eq!(
+        com_nt(simples(), &[deducao(), manutencao, ativo(false)]),
+        "E0452"
+    );
 }
 
 #[test]
@@ -176,7 +191,10 @@ fn beneficio_municipal() {
     assert_eq!(com(mei(), &beneficio(2)), "E0534");
     assert_eq!(com(especial(), &beneficio(2)), "E0535");
     assert_eq!(com(beneficio(2), &[ativo(false), aliquota()]), "E0537");
-    assert_eq!(com(simples(), &[beneficio(2), vec![ativo(true)]].concat()), "E0536");
+    assert_eq!(
+        com(simples(), &[beneficio(2), vec![ativo(true)]].concat()),
+        "E0536"
+    );
     let obra = ("/servico/ctribnac", json!("070201"));
     let na_obra = [beneficio(2), vec![ativo(true), obra]].concat();
     // a obra pede o grupo dela, com outra regra: a do beneficio nao aparece
@@ -185,7 +203,10 @@ fn beneficio_municipal() {
         assert_eq!(com(beneficio(tipo), &[]), "", "{tipo}");
     }
     let valor = ("/valores/municipal/beneficio_reducao_valor", json!("10"));
-    let percentual = ("/valores/municipal/beneficio_reducao_percentual", json!("10"));
+    let percentual = (
+        "/valores/municipal/beneficio_reducao_percentual",
+        json!("10"),
+    );
     assert_eq!(com(beneficio(1), &[valor.clone()]), "E0565");
     assert_eq!(com(beneficio(1), &[percentual.clone()]), "E0577");
     let so_tipo = |t: u8| beneficio(t)[..2].to_vec();

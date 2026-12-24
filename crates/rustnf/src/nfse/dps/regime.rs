@@ -14,10 +14,12 @@ use super::*;
 /// Subitens em que o ME/EPP que apura pelo Simples pode deduzir (E0441 e E0442) ou ajustar a base (E0451, E0452 e E0455): a
 /// mesma lista nos dois leiautes.
 const SUBITENS_DEDUCAO_SN: [&str; 49] = [
-    "042201", "042301", "050901", "060101", "060201", "070201", "070202", "070501", "070502", "090201", "090202", "100101", "100102",
-    "100103", "100104", "100105", "100201", "100202", "100301", "100401", "100402", "100403", "100501", "100502", "100601", "100701",
-    "100801", "100901", "101001", "150101", "150102", "150103", "150104", "150105", "151001", "151002", "151003", "151004", "151005",
-    "160201", "170501", "170601", "171001", "171002", "171101", "171102", "171201", "210101", "250301",
+    "042201", "042301", "050901", "060101", "060201", "070201", "070202", "070501", "070502",
+    "090201", "090202", "100101", "100102", "100103", "100104", "100105", "100201", "100202",
+    "100301", "100401", "100402", "100403", "100501", "100502", "100601", "100701", "100801",
+    "100901", "101001", "150101", "150102", "150103", "150104", "150105", "151001", "151002",
+    "151003", "151004", "151005", "160201", "170501", "170601", "171001", "171002", "171101",
+    "171102", "171201", "210101", "250301",
 ];
 
 /// E0536: os unicos itens em que o ME/EPP que apura pelo Simples informa beneficio.
@@ -31,7 +33,11 @@ pub(super) fn tipo_beneficio(m: &TributacaoMunicipal) -> R<u8> {
     }
     match m.beneficio_tipo {
         Some(t) => en(t, &["1", "2", "3", "4"], "beneficio_tipo").map(|_| t),
-        None => Ok(if m.beneficio_reducao_valor.is_some() { 3 } else { 2 }),
+        None => Ok(if m.beneficio_reducao_valor.is_some() {
+            3
+        } else {
+            2
+        }),
     }
 }
 
@@ -42,11 +48,20 @@ type Recusa = (&'static str, &'static str, String);
 fn recusas_regime(dps: &Dps, nt009: bool, ativo: bool) -> R<Vec<Recusa>> {
     let (pr, v, m) = (&dps.prestador, &dps.valores, &dps.valores.municipal);
     let (op, ap) = (pr.op_simples, pr.apuracao_sn);
-    if !(1..=3).contains(&op) || !matches!(pr.regime_especial, 0..=6 | 9) || !(1..=4).contains(&m.tributacao)
-        || !(1..=3).contains(&m.retencao) || ap.is_some_and(|a| !(1..=3).contains(&a)) {
+    if !(1..=3).contains(&op)
+        || !matches!(pr.regime_especial, 0..=6 | 9)
+        || !(1..=4).contains(&m.tributacao)
+        || !(1..=3).contains(&m.retencao)
+        || ap.is_some_and(|a| !(1..=3).contains(&a))
+    {
         return Ok(Vec::new()); // codigo fora da tabela: a montagem recusa com o campo dele
     }
-    let (mei, especial, sem_iss, retido) = (op == 2, pr.regime_especial != 0, m.tributacao != 1, m.retencao != 1);
+    let (mei, especial, sem_iss, retido) = (
+        op == 2,
+        pr.regime_especial != 0,
+        m.tributacao != 1,
+        m.retencao != 1,
+    );
     let pelo_sn = op == 3 && ap == Some(1);
     let fora_sn = op == 3 && !pelo_sn;
     let ct = ctribnac::normalizar(dps.servico.ctribnac.as_str(), false)
@@ -59,19 +74,37 @@ fn recusas_regime(dps: &Dps, nt009: bool, ativo: bool) -> R<Vec<Recusa>> {
     // o vAjusteBCIBSCBSComExt (Release 2) e' do IBS/CBS e vai justamente na exportacao (tribISSQN 3): sozinho nao e' ajuste do ISSQN
     let ajusta = nt009 && (padrao || dd.is_some_and(|d| !d.ajustes.is_empty()));
     let deduz = dd.is_some() && !nt009;
-    let repasse = dd.is_some_and(|d| d.ajustes.iter().any(|a| TIPO_AJUSTE_BC_REPASSE.contains(&a.tipo.as_str().trim())));
+    let repasse = dd.is_some_and(|d| {
+        d.ajustes
+            .iter()
+            .any(|a| TIPO_AJUSTE_BC_REPASSE.contains(&a.tipo.as_str().trim()))
+    });
     let fora_da_lista = pelo_sn && !SUBITENS_DEDUCAO_SN.contains(&ct.as_str());
     let federais = v.federal.as_ref().is_some_and(|f| {
-        f.pis_cofins.is_some() || f.retencao_cp.is_some() || f.retencao_irrf.is_some() || f.retencao_csll.is_some()
+        f.pis_cofins.is_some()
+            || f.retencao_cp.is_some()
+            || f.retencao_irrf.is_some()
+            || f.retencao_csll.is_some()
     });
     let pf = dps.emitente == EMITENTE_PRESTADOR && so_alnum(&pr.pessoa.documento).len() == 11;
-    let (c_ap, c_esp) = ("infDPS/prest/regTrib/regApTribSN", "infDPS/prest/regTrib/regEspTrib");
-    let (c_aj, c_ded, c_fed) = ("infDPS/valores/vAjusteBC", "infDPS/valores/vDedRed", "infDPS/valores/trib/tribFed");
+    let (c_ap, c_esp) = (
+        "infDPS/prest/regTrib/regApTribSN",
+        "infDPS/prest/regTrib/regEspTrib",
+    );
+    let (c_aj, c_ded, c_fed) = (
+        "infDPS/valores/vAjusteBC",
+        "infDPS/valores/vDedRed",
+        "infDPS/valores/trib/tribFed",
+    );
     let c_bm = "infDPS/valores/trib/tribMun/BM";
     let c_ret = "infDPS/valores/trib/tribMun/tpRetISSQN";
     let c_aliq = "infDPS/valores/trib/tribMun/pAliq";
     let sem = |r: &str| format!("servico imune, exportado ou sem incidencia {r}");
-    let so_rep = |q: &str| format!("{q} so' ajusta a base por documento de repasse/reembolso (tpAjusteBC 101-105 ou 199)");
+    let so_rep = |q: &str| {
+        format!(
+            "{q} so' ajusta a base por documento de repasse/reembolso (tpAjusteBC 101-105 ou 199)"
+        )
+    };
     let s = |t: &str| t.to_string();
     let regras: Vec<(bool, &'static str, &'static str, String)> = vec![
         (op != 3 && ap.is_some(), "E0162", c_ap, s("regime de apuracao do Simples so' existe para optante ME/EPP")),
@@ -131,7 +164,11 @@ fn recusas_regime(dps: &Dps, nt009: bool, ativo: bool) -> R<Vec<Recusa>> {
         (federais && !nt009 && pf, "E0675", c_fed, s("prestador pessoa fisica nao informa tributos federais")),
         (federais && mei, "E0676", c_fed, s("MEI nao informa tributos federais")),
     ];
-    Ok(regras.into_iter().filter(|r| r.0).map(|r| (r.1, r.2, r.3)).collect())
+    Ok(regras
+        .into_iter()
+        .filter(|r| r.0)
+        .map(|r| (r.1, r.2, r.3))
+        .collect())
 }
 
 /// Sem `convenio_ativo`, so' se recusa o que as duas situacoes do municipio recusam: a primeira regra comum as duas ou, sem ela, a
@@ -139,16 +176,28 @@ fn recusas_regime(dps: &Dps, nt009: bool, ativo: bool) -> R<Vec<Recusa>> {
 pub(super) fn regras_regime(dps: &Dps, nt009: bool) -> R<()> {
     let recusa = |r: &Recusa| regra(true, r.0, r.1, &r.2);
     if let Some(ativo) = dps.convenio_ativo {
-        return recusas_regime(dps, nt009, ativo)?.first().map_or(Ok(()), recusa);
+        return recusas_regime(dps, nt009, ativo)?
+            .first()
+            .map_or(Ok(()), recusa);
     }
-    let (dentro, fora) = (recusas_regime(dps, nt009, true)?, recusas_regime(dps, nt009, false)?);
-    let (Some(a), Some(b)) = (dentro.first(), fora.first()) else { return Ok(()) };
+    let (dentro, fora) = (
+        recusas_regime(dps, nt009, true)?,
+        recusas_regime(dps, nt009, false)?,
+    );
+    let (Some(a), Some(b)) = (dentro.first(), fora.first()) else {
+        return Ok(());
+    };
     if let Some(comum) = dentro.iter().find(|r| fora.contains(r)) {
         return recusa(comum);
     }
     if a.2 == b.2 {
         return regra(true, &format!("{}/{}", a.0, b.0), a.1, &a.2);
     }
-    Err(ErroNfse::novo(a.1, format!("{} (regra {} do SEFIN); com o municipio fora do Sistema Nacional, {} (regra {})",
-                                    a.2, a.0, b.2, b.0)))
+    Err(ErroNfse::novo(
+        a.1,
+        format!(
+            "{} (regra {} do SEFIN); com o municipio fora do Sistema Nacional, {} (regra {})",
+            a.2, a.0, b.2, b.0
+        ),
+    ))
 }
