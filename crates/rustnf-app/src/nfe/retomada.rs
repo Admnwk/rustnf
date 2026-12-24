@@ -20,7 +20,7 @@
 //! nao foi autorizada nem denegada; a retomada diz qual dos dois e' o caso.
 
 use rustnf::nfe::sefaz::limbo::{self, Acao, Estado, NotaLocal, Politica};
-use rustnf::nfe::sefaz::{Desfecho, Transporte};
+use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
 use super::emissao::aplicar_resultado;
@@ -215,7 +215,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let mut a_transmitir: Vec<Registro> = em_epec.into_iter().cloned().collect();
     // as emitidas em EPEC de que a SEFAZ nao sabe nada
     let mut a_registrar: Vec<&Registro> = Vec::new();
-    for passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
+    for mut passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
+        passo.resultado = passo.resultado.map(sem_a_recusa_do_momento);
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
         };
@@ -404,6 +405,29 @@ fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Reto
     ))
 }
 
+/// A recusa e' do pedido naquela hora (656, consumo indevido; 999, erro nao catalogado), e nao da nota?
+fn recusa_do_momento(cstat: &str) -> bool {
+    matches!(cstat, "656" | "999")
+}
+
+/// A nota recusada so' naquela hora fica na pasta para ir de novo mais tarde: o primeiro envio dela pode estar em andamento em
+/// outra janela, e sair autorizado.
+fn sem_a_recusa_do_momento(mut res: Resultado) -> Resultado {
+    if let Desfecho::Rejeitada { cstat, motivo, .. } = &res.desfecho {
+        if recusa_do_momento(cstat) {
+            res.frase = format!(
+                "A SEFAZ nao aceitou o pedido agora ({cstat}): {motivo}. A nota segue como estava: retome de novo mais tarde, \
+                 e nao emita outra no lugar."
+            );
+            res.desfecho = Desfecho::Indisponivel {
+                cstat: cstat.clone(),
+                motivo: motivo.clone(),
+            };
+        }
+    }
+    res
+}
+
 /// Registra de novo o EPEC da MESMA NF-e assinada, que a SEFAZ diz nao ter.
 async fn registrar_de_novo<T: Transporte>(
     ctx: &Contexto<'_, T>,
@@ -441,7 +465,8 @@ async fn registrar_de_novo<T: Transporte>(
             aviso,
         ));
     }
-    if let Some((cstat, motivo)) = epec_recusado(&res.desfecho) {
+    let recusado = epec_recusado(&res.desfecho).filter(|(cstat, _)| !recusa_do_momento(cstat));
+    if let Some((cstat, motivo)) = recusado {
         let mut feito = Retomada {
             resultado: json_do_evento(&res),
             status: "rejeitada",
@@ -611,6 +636,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
     };
     match ctx.cliente.autorizar(&assinada).await {
         Ok(res) => {
+            let res = sem_a_recusa_do_momento(res);
             let situacao = aplicar_resultado(notas, r, &res, false)?;
             Ok(Retomada {
                 aviso: (situacao == Some(Situacao::Epec)

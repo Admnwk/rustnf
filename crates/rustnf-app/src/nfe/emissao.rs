@@ -296,9 +296,10 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         resultado.frase = em_outra_janela(situacao);
     }
     if situacao == Some(Situacao::Autorizada) {
-        // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
-        let atual = notas.registro(&registro.chave)?;
-        if atual.a_fazer() == "cancelar" {
+        // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha. A pasta que nao se le agora nao desfaz a
+        // autorizacao, ja gravada: a lista de notas mostra o mesmo "cancelar"
+        let atual = notas.registro(&registro.chave).ok();
+        if let Some(atual) = atual.filter(|a| a.a_fazer() == "cancelar") {
             montada_avisos.push(Aviso {
                 tipo: montagem::TipoAviso::VendaJaEmEpec,
                 item: None,

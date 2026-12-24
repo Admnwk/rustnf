@@ -326,6 +326,10 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         };
     }
     let (gravidade, texto) = match (f.status, f.situacao) {
+        ("autorizada", Some(Situacao::Pendente | Situacao::Epec)) => (
+            Gravidade::Aviso,
+            "a SEFAZ autorizou esta nota, mas a pasta ainda não guardou o resultado",
+        ),
         ("autorizada", _) => (
             Gravidade::Ok,
             if f.acao == "reenviou" || f.acao == "transmitiu" {
@@ -368,9 +372,11 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ),
         _ => (Gravidade::Neutro, "sem mudança"),
     };
-    // a autorizada que a pasta nao guardou direito: o aviso vai junto
+    // o que a pasta nao guardou direito vai junto do que a SEFAZ disse
     let texto = match (f.status, &f.aviso) {
-        ("autorizada", Some(aviso)) => format!("{texto}. Atenção: {aviso}"),
+        ("autorizada" | "cancelada" | "denegada" | "sem_resposta", Some(aviso)) => {
+            format!("{texto}. Atenção: {aviso}")
+        }
         _ => texto.to_string(),
     };
     LinhaDaRetomada {
@@ -429,6 +435,14 @@ mod testes {
         let mut sem_evento = feita("autorizada", "transmitiu", Some(Situacao::Autorizada));
         sem_evento.aviso = Some("a pasta nao guardou o evento".into());
         assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));
+        sem_evento.status = "sem_resposta";
+        sem_evento.situacao = Some(Situacao::Epec);
+        assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));
+        let mut sem_pasta = feita("autorizada", "consultou", Some(Situacao::Pendente));
+        sem_pasta.aviso = Some("a pasta nao gravou o resultado".into());
+        let sem_pasta = linha(&sem_pasta);
+        assert_eq!(sem_pasta.gravidade, Gravidade::Aviso);
+        assert!(!sem_pasta.texto.contains("em dia"), "{}", sem_pasta.texto);
         let mut saiu = feita("", "nada", None);
         saiu.aviso = Some("outra janela a tirou da pasta".into());
         let r = ResumoDaRetomada::do_resultado(Ok(vec![saiu]));

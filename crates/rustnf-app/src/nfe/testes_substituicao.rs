@@ -589,18 +589,24 @@ async fn epec_que_a_sefaz_nao_tem_se_registra_de_novo_antes_de_transmitir() {
         evento("230", "Rejeicao: IE do emitente nao cadastrada", ""),
         evento("228", "Rejeicao: Data de Emissao muito atrasada", ""),
     ];
-    for (s, resposta) in (5..).step_by(5).zip(recusas) {
+    for (i, resposta) in (0_i64..).zip(recusas) {
+        // a do momento (656) nao diz nada da nota: e' como a falta de resposta
+        let (status, saida) = if i == 1 {
+            ("sem_resposta", 4)
+        } else {
+            ("rejeitada", 3)
+        };
         c.roteiro(vec![
             (CON, consulta("217", NAO_CONSTA, "")),
             (EVT, resposta),
         ]);
-        let feitos = retomar(&depois(&c, s)).await.unwrap();
+        let feitos = retomar(&depois(&c, 5 * (i + 1))).await.unwrap();
         assert_eq!(
             (feitos[0].acao, feitos[0].status, feitos[0].situacao),
-            ("registrou", "rejeitada", Some(Situacao::Pendente))
+            ("registrou", status, Some(Situacao::Pendente))
         );
         let erro = erro_da_retomada(&feitos).unwrap();
-        assert_eq!(erro.codigo_saida(), 3);
+        assert_eq!(erro.codigo_saida(), saida);
         assert!(erro.to_string().contains("nao emita outra"), "{erro}");
         assert_eq!(c.notas.ler_assinada(&chave).unwrap().unwrap(), assinada);
     }
@@ -851,6 +857,30 @@ async fn a_recusa_da_emissao_nao_descarta_a_nota_que_outra_janela_ja_retoma() {
             );
         }
         assert!(c.notas.listar().unwrap().is_empty());
+    }
+}
+
+/// O contrario: o reenvio da retomada volta com 656 (ou 999) enquanto o primeiro envio espera, e ele sai autorizado. A nota
+/// esta' na pasta para guardar o resultado.
+#[tokio::test]
+async fn a_recusa_do_momento_na_retomada_nao_descarta_a_nota_cujo_envio_esta_em_andamento() {
+    for cstat in ["656", "999"] {
+        let c = Cenario::novo("nfe-reenvio-recusado", vec![(AUT, tempo()), (CON, tempo())]);
+        let chave = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+        c.roteiro(vec![
+            (CON, consulta("217", NAO_CONSTA, "")),
+            (AUT, envio(cstat, "Rejeicao: recusa do momento", "")),
+        ]);
+        let feitos = retomar(&depois(&c, 5)).await.unwrap();
+        assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+        assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
+        assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
+        c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
+        retomar(&depois(&c, 10)).await.unwrap();
+        assert_eq!(
+            c.notas.registro(&chave).unwrap().situacao,
+            Situacao::Autorizada
+        );
     }
 }
 
