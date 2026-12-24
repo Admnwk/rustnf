@@ -460,6 +460,7 @@ impl NotasNfe {
         if gravado.is_err() && nova {
             // o indice que nao gravou nao sabe da nota, e ela nao vai a rede: refeito dos arquivos, ele a traria como
             // pendente
+            // CALADO-OK: a pessoa ja' recebe o erro do indice, e nada foi enviado
             let _ = std::fs::remove_file(&caminho);
         }
         gravado

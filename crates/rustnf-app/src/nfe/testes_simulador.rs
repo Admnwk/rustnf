@@ -662,6 +662,7 @@ fn conferir_a_metade(resto: u64) {
     let achados = procurar((inicio..inicio + quantas).filter(|s| s % 2 == resto));
     let mut relato = String::new();
     for e in achados.values() {
+        // CALADO-OK: escrever numa String nao falha
         let _ = write!(
             relato,
             "\n===== {} vez(es): {}\nsemente {}, {} passos\n{}\n",

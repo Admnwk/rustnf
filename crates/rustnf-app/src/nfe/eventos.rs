@@ -337,6 +337,7 @@ pub async fn epec_substituindo<T: Transporte>(
         .map(|c| conferir_a_substituida(ctx, &chave_limpa(c)))
         .transpose()?
         .map(|r| r.chave)
+        // CALADO-OK: sem `substitui`, o EPEC nao toma o lugar de nenhuma nota
         .unwrap_or_default();
     let (p, assinada, registro) =
         preparar_e_gravar(ctx, pedido, estrito, Some(&substituida), None)?;
@@ -352,6 +353,7 @@ pub async fn epec_substituindo<T: Transporte>(
             gastar_o_numero(notas, &registro)?;
         }
         let saiu = notas.descartar_se_ninguem_retomou(&registro.chave)?;
+        // CALADO-OK: a recusa que tirou a nota da pasta nao tem registro; a que ficou diz "sem resposta, retome"
         let atual = notas.registro(&registro.chave).ok();
         let situacao = atual.as_ref().map(|n| n.situacao);
         let mut r = r;

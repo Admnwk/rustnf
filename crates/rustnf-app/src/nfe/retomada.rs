@@ -767,6 +767,7 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
             } else {
                 ""
             },
+            // CALADO-OK: sem EPEC vencido nao ha' o que somar a frase
             venceu.map(|v| format!("; {v}")).unwrap_or_default()
         ),
     ))

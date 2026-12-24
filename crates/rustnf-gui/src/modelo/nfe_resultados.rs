@@ -331,6 +331,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             numero: f.numero.clone(),
             texto: format!(
                 "a SEFAZ recusou o EPEC desta nota, e {destino}: {}",
+                // CALADO-OK: sem a frase da SEFAZ, a linha ainda diz que ela recusou e o que houve com a nota
                 f.resultado["frase"].as_str().unwrap_or_default()
             ),
             gravidade: Gravidade::Erro,
@@ -376,6 +377,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ),
         // a SEFAZ ja respondeu, ou nem foi consultada: o aviso diz o que falta
         ("", _) if f.aviso.is_some() => {
+            // CALADO-OK: o `if` do braco garante o aviso
             (Gravidade::Aviso, f.aviso.as_deref().unwrap_or_default())
         }
         ("indisponivel", Some(_)) => (

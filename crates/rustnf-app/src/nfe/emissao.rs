@@ -190,6 +190,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     let registro = Registro {
         desde: corrige.map_or_else(|| ctx.segundos(), |c| c.registro.desde),
         prazo,
+        // CALADO-OK: sem EPEC, a nota nao toma o lugar de nenhuma
         substitui: epec.unwrap_or_default().to_string(),
         ..Registro::da_nfe(&lida, Situacao::Pendente)
     };
@@ -297,12 +298,14 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         let trocada = notas
             .registro(&registro.chave)
             .map(|r| r.substituida_por)
+            // CALADO-OK: a frase sai sem a chave do EPEC, e segue mandando nao emitir outra
             .unwrap_or_default();
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &trocada);
     }
     if situacao == Some(Situacao::Autorizada) {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha. A pasta que nao se le agora nao desfaz a
-        // autorizacao, ja gravada: a lista de notas mostra o mesmo "cancelar"
+        // autorizacao, ja gravada
+        // CALADO-OK: a lista de notas mostra o mesmo "cancelar"
         let atual = notas.registro(&registro.chave).ok();
         if let Some(atual) = atual.filter(|a| a.a_fazer() == "cancelar") {
             montada_avisos.push(Aviso {
