@@ -213,6 +213,14 @@ fn csosn_pelo_regime_do_emitente() {
     ] {
         assert_eq!(da(crt, csosn, cfop), espera, "{crt} {csosn} {cfop}");
     }
+    // a entrada (N12a-70) e a exportacao do MEI (N12a-80) ficam fora
+    let sem = |v: &Value, cstat| assert!(!tem(v, cstat), "{cstat}");
+    let mut entrada = venda_simples(1, "900", "1102");
+    entrada["tp_nf"] = json!(0);
+    sem(&entrada, "600");
+    let mut exportacao = venda_simples(4, "103", "7102");
+    exportacao["id_dest"] = json!(3);
+    sem(&exportacao, "782");
     assert_eq!(recusa(&venda_simples(1, "00", "5102")), "590");
     assert_eq!(recusa(&venda_simples(4, "00", "5102")), "590");
     assert_eq!(recusa(&venda_simples(3, "102", "5102")), "591");

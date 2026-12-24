@@ -280,3 +280,24 @@ pub fn calcular(e: &Entrada) -> Result<Grupo, String> {
     }
     Ok(g)
 }
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// NA01-20 (694): a venda interestadual a consumidor final deve o grupo; as finalidades 2, 3, 5 e 6 e o Simples, nao.
+    #[test]
+    fn quem_deve_o_grupo() {
+        let com = |fin_nfe, crt| {
+            exige_grupo(&Contexto {
+                fin_nfe,
+                crt,
+                ..Contexto::novo(2, 1, 9)
+            })
+        };
+        assert!(com(1, 3) && com(4, 3) && com(1, 2));
+        for (fin, crt) in [(2, 3), (3, 3), (5, 3), (6, 3), (1, 1), (1, 4)] {
+            assert!(!com(fin, crt), "finNFe {fin} CRT {crt}");
+        }
+    }
+}
