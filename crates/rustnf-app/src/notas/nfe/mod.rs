@@ -639,12 +639,21 @@ impl NotasNfe {
 
     /// Guarda, fora do indice, o XML da NFC-e off-line como o consumidor a levou: a nota vai sair corrigida, ou a SEFAZ a recusou
     /// porque o numero ja e' de outra (539). A primeira versao e' a do cupom: a que ja esta la nao se troca.
-    pub(crate) fn guardar_cupom_entregue(&self, chave: &str, xml: &str) -> Result<(), ErroNotas> {
+    pub(crate) fn guardar_cupom_entregue(&self, chave: &str, xml: &[u8]) -> Result<(), ErroNotas> {
         if self.cupom_guardado(chave)? {
             return Ok(());
         }
-        atomico::gravar(&self.caminho_do_cupom(chave)?, xml.as_bytes())
-            .map_err(|_| ErroNotas::Gravacao)
+        atomico::gravar(&self.caminho_do_cupom(chave)?, xml).map_err(|_| ErroNotas::Gravacao)
+    }
+
+    /// [`NotasNfe::guardar_cupom_entregue`] com o XML que esta na pasta. O arquivo que existe e nao se le e' erro: a nota nao sai
+    /// da lista sem a copia.
+    pub(crate) fn guardar_cupom_da_pasta(&self, r: &Registro) -> Result<(), ErroNotas> {
+        match std::fs::read(self.caminho_da_assinada(r)?) {
+            Ok(xml) => self.guardar_cupom_entregue(&r.chave, &xml),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(_) => Err(ErroNotas::Leitura),
+        }
     }
 
     /// O XML do cupom entregue esta em `recusadas/`?

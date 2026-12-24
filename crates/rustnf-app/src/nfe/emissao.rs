@@ -244,7 +244,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     if let Some(c) = corrige {
         c.conferir(&registro, &assinada, &lida)?;
         if c.registro.offline {
-            notas.guardar_cupom_entregue(&c.registro.chave, &c.assinada)?;
+            notas.guardar_cupom_entregue(&c.registro.chave, c.assinada.as_bytes())?;
         }
         c.gravar(notas, &registro, &assinada)?;
     } else {
@@ -512,8 +512,8 @@ pub(super) fn aplicar_e_ler(
                     nota.numero_inteiro(),
                 )?;
                 // o consumidor ja levou este cupom: o que foi entregue a ele nao se perde
-                if let Some(xml) = notas.ler_assinada(&nota.chave)?.filter(|_| atual.offline) {
-                    notas.guardar_cupom_entregue(&nota.chave, &xml)?;
+                if atual.offline {
+                    notas.guardar_cupom_da_pasta(&atual)?;
                 }
             }
             if !em_voo {

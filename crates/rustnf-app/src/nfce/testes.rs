@@ -649,6 +649,44 @@ async fn offline_com_o_numero_ja_usado_guarda_o_xml_do_cupom() {
     assert!(c.notas.listar().unwrap().is_empty());
 }
 
+/// A copia do cupom e' a dos bytes da pasta, legiveis ou nao; o arquivo que nao se abre segura a nota.
+#[tokio::test]
+async fn a_correcao_guarda_o_cupom_como_ele_esta() {
+    let c = C65::novo("nfce-cupom-bytes", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let r = c.notas.registro(&chave).unwrap();
+    let nome = format!("{chave}-NFe.xml");
+    let arquivo = (walk(c.notas.pasta()).into_iter())
+        .find(|p| p.ends_with(&nome))
+        .unwrap();
+    std::fs::write(&arquivo, b"<NFe>\xff</NFe>").unwrap();
+    c.notas.guardar_cupom_da_pasta(&r).unwrap();
+    let copia = c.notas.pasta().join("recusadas").join(&nome);
+    assert_eq!(std::fs::read(&copia).unwrap(), b"<NFe>\xff</NFe>");
+    std::fs::remove_file(&copia).unwrap();
+    // uma pasta no lugar do arquivo: existe, e nao se le
+    std::fs::remove_file(&arquivo).unwrap();
+    std::fs::create_dir(&arquivo).unwrap();
+    assert!(c.notas.guardar_cupom_da_pasta(&r).is_err());
+    std::fs::remove_dir(&arquivo).unwrap();
+    c.notas.guardar_cupom_da_pasta(&r).unwrap();
+    assert!(!c.notas.cupom_guardado(&chave).unwrap());
+}
+
+/// Os arquivos da pasta, com as subpastas.
+fn walk(pasta: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(pasta).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            v.extend(walk(&p));
+        } else {
+            v.push(p);
+        }
+    }
+    v
+}
+
 /// Corrigida e recusada com 539: a frase diz onde ficou o cupom, e a copia e' a que o consumidor levou, nao a corrigida.
 #[tokio::test]
 async fn a_correcao_com_o_numero_ja_usado_guarda_o_cupom_entregue() {

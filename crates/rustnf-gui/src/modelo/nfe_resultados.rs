@@ -169,11 +169,12 @@ impl ConsultaNfe {
             }
         }
         if c.em_outra_janela {
-            s.texto = format!(
-                "{} Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou: consulte de novo em instantes.",
-                s.texto
+            // o que a SEFAZ disse e' da versao de antes, e a pasta nao mudou: nada do texto acima vale
+            s = Self::nova(
+                Gravidade::Aviso,
+                "Nota em outra janela",
+                "Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou. Consulte de novo em instantes, e não emita outra nota no lugar.",
             );
-            s.gravidade = Gravidade::Aviso;
         }
         s.situacao = c.situacao;
         s.mexeu_na_pasta = true;
@@ -700,6 +701,20 @@ mod testes {
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
+        let mut recusada = resultado.clone();
+        recusada.desfecho = Desfecho::Rejeitada {
+            cstat: "611".into(),
+            motivo: "GTIN".into(),
+        };
+        let c = ConsultaNfe::do_resultado(Ok(Consultada {
+            resultado: recusada,
+            situacao: Some(Situacao::Epec),
+            aviso: None,
+            em_outra_janela: true,
+        }));
+        assert_eq!(c.gravidade, Gravidade::Aviso);
+        assert!(c.texto.contains("outra janela") && !c.texto.contains("livre"));
+        assert!(c.codigo.is_empty() && c.situacao == Some(Situacao::Epec));
         // a conferencia do cancelamento com a nota em outra janela: a pasta nao diz se ele esta registrado
         for em_outra_janela in [false, true] {
             let d = DesfechoNfe::da_conferencia(Ok(Consultada {
