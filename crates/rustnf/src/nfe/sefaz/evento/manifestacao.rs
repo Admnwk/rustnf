@@ -150,10 +150,11 @@ pub fn conferir_combinacao(
         TipoManifestacao::Ciencia if anterior.is_some_and(TipoManifestacao::conclusiva) => {
             Some("655: ciencia da emissao depois da manifestacao conclusiva do destinatario")
         }
-        t if anterior == Some(t) => {
-            Some("573: esta manifestacao ja esta registrada (duplicidade de evento)")
-        }
-        _ => None,
+        TipoManifestacao::Confirmacao
+        | TipoManifestacao::Ciencia
+        | TipoManifestacao::Desconhecimento
+        | TipoManifestacao::NaoRealizada => (anterior == Some(tipo))
+            .then_some("573: esta manifestacao ja esta registrada (duplicidade de evento)"),
     };
     match recusa {
         Some(m) => Err(ErroSefaz::novo(

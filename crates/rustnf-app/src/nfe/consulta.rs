@@ -8,7 +8,8 @@ use rustnf::danfe::{self, Opcoes};
 use rustnf::nfe::sefaz::{ClienteSefaz, Resultado, SituacaoServico, StatusServico, Transporte};
 use serde_json::{json, Value};
 
-use super::emissao::aplicar_resultado;
+use super::duas_notas::DuasNotas;
+use super::emissao::aplicar_e_ler;
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::{chave_limpa, Contexto};
 use crate::config::Config;
@@ -40,7 +41,7 @@ pub fn estado_do_servico<T: Transporte>(cliente: &ClienteSefaz<T>, s: &StatusSer
         SituacaoServico::EmOperacao => "em_operacao",
         SituacaoServico::Paralisado => "paralisado",
         SituacaoServico::SemResposta => "sem_resposta",
-        _ => "outra",
+        SituacaoServico::Outra | _ => "outra",
     };
     json!({
         "status": nome,
@@ -64,14 +65,19 @@ pub struct Consultada {
     pub resultado: Resultado,
     /// A situacao da nota na pasta depois da consulta; `None` = a nota nao esta na pasta.
     pub situacao: Option<Situacao>,
+    /// A venda desta nota tem outra, por EPEC: o que fazer com as duas.
+    pub aviso: Option<DuasNotas>,
 }
 
 impl Consultada {
-    /// O JSON: o do resultado mais `situacao`.
+    /// O JSON: o do resultado mais `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_resultado(&self.resultado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
+        if let Some(a) = self.aviso {
+            v["aviso"] = json!(a.texto());
+        }
         v
     }
 
@@ -101,13 +107,19 @@ pub async fn consultar<T: Transporte>(
         _ => None,
     };
     let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
-    let situacao = match (ctx.notas, &guardada) {
-        (Some(n), Some(r)) => aplicar_resultado(n, r, &resultado)?,
+    let ficou = match (ctx.notas, &guardada) {
+        (Some(n), Some(r)) => aplicar_e_ler(n, r, &resultado, false)?,
         _ => None,
     };
+    let situacao = ficou.as_ref().map(|r| r.situacao);
+    let aviso = ctx
+        .notas
+        .zip(ficou.as_ref())
+        .and_then(|(n, r)| DuasNotas::da_nota(n, r));
     Ok(Consultada {
         resultado,
         situacao,
+        aviso,
     })
 }
 

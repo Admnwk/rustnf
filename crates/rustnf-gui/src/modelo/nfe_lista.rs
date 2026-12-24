@@ -180,8 +180,8 @@ pub fn rotulo_do_registro(r: &Registro) -> &'static str {
     }
 }
 
-/// A frase que explica o que aconteceu com a nota quando ela exige uma acao (so' a pendente, em EPEC ou com
-/// recusa na transmissao); `None` nas demais.
+/// A frase que explica o que aconteceu com a nota quando ela exige uma acao (a pendente, em EPEC, com
+/// recusa na transmissao ou autorizada com a venda em outra NF-e); `None` nas demais.
 #[must_use]
 pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
     match r.situacao {
@@ -192,6 +192,14 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
         ),
         Situacao::Pendente if !r.substituida_por.is_empty() => Some(
             "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la ou inutilizar o número."
+                .into(),
+        ),
+        Situacao::Autorizada if !r.substituida_por.is_empty() && r.epec_sem_resposta => Some(
+            "A SEFAZ autorizou esta nota, e a mesma venda também está num EPEC ainda sem resposta. Use Retomar, e só cancele esta depois que ele estiver registrado."
+                .into(),
+        ),
+        Situacao::Autorizada if !r.substituida_por.is_empty() => Some(
+            "A SEFAZ autorizou esta nota, e a mesma venda também saiu em outra NF-e, por EPEC. Cancele esta."
                 .into(),
         ),
         Situacao::Pendente if r.offline && r.recusa.is_empty() => Some(
@@ -218,6 +226,23 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
     }
 }
 
+/// O que fazer com a nota, na linha da lista (o aviso inteiro fica no detalhe); `None` se nada se pede dela.
+fn chamada_do_registro(r: &Registro) -> Option<&'static str> {
+    aviso_da_situacao(r)?;
+    match r.situacao {
+        Situacao::Denegada => None,
+        Situacao::Autorizada if r.epec_sem_resposta => {
+            Some("Há um EPEC desta venda sem resposta: use Retomar")
+        }
+        Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
+        Situacao::Epec if !r.substituida_por.is_empty() => {
+            Some("A venda saiu em outra NF-e: fale com o contador")
+        }
+        _ if r.offline => Some("Emitida sem internet: use Retomar"),
+        _ => Some("Sem resposta: use Retomar"),
+    }
+}
+
 /// Uma NF-e da lista, com os textos prontos para a tela.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinhaNfe {
@@ -241,6 +266,8 @@ pub struct LinhaNfe {
     pub producao: bool,
     /// O que aconteceu com a nota e o que fazer, quando exige acao.
     pub aviso: Option<String>,
+    /// O `aviso` em poucas palavras, para a linha da lista.
+    pub chamada: Option<&'static str>,
     /// A NFC-e emitida em contingencia off-line, ainda por transmitir.
     pub offline: bool,
     /// O rotulo da situacao: o da tabela, ou "Sem internet" para a off-line pendente.
@@ -274,6 +301,7 @@ impl LinhaNfe {
             situacao: r.situacao,
             producao: r.ambiente == "producao",
             aviso: aviso_da_situacao(r),
+            chamada: chamada_do_registro(r),
             offline: r.offline && r.situacao == Situacao::Pendente,
             rotulo: rotulo_do_registro(r),
             nome: sem_acento(&r.destinatario_nome),
@@ -456,6 +484,30 @@ mod testes {
             assert!(!trocada.contains("reenvia") && !trocada.contains("para transmiti-la"));
             assert_ne!(comum, trocada);
         }
+        let mut r = Registro {
+            situacao: Situacao::Autorizada,
+            ..Registro::default()
+        };
+        assert_eq!(aviso_da_situacao(&r), None);
+        r.substituida_por = "k2".into();
+        assert!(aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
+        // na linha da lista tambem: retomar nao resolve a autorizada
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(chamada.contains("cancele esta"), "{chamada}");
+        r.situacao = Situacao::Pendente;
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(chamada.contains("use Retomar"), "{chamada}");
+        r.situacao = Situacao::Autorizada;
+        r.epec_sem_resposta = true;
+        assert!(!aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(chamada.contains("use Retomar"), "{chamada}");
+        r.epec_sem_resposta = false;
+        r.situacao = Situacao::Epec;
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(!chamada.contains("Retomar"), "{chamada}");
+        r.situacao = Situacao::Denegada;
+        assert_eq!(LinhaNfe::do_registro(&r).chamada, None);
     }
 
     #[test]

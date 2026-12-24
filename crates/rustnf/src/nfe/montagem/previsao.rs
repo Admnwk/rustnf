@@ -439,9 +439,9 @@ mod testes {
             "{chaves:?}"
         );
         assert!(d[1].1.is_empty());
-        // 18/01/2027: 1o lote da NT 2026.011 em producao
+        // 18/01/2027: a NT 2026.007 v1.12 e o 1o lote da NT 2026.011 em producao
         let chaves: Vec<&str> = d[2].1.iter().map(|v| v.chave).collect();
-        assert_eq!(chaves, ["nt2026_011.lote1"]);
+        assert_eq!(chaves, ["nt2026_007.v1_12", "nt2026_011.lote1"]);
         // hoje nao entra; o ultimo dia entra
         let d = dias_de_mudanca(Ambiente::Producao, dia(2027, 3, 1), dia(2026, 12, 14), ate);
         assert_eq!(d.len(), 2);

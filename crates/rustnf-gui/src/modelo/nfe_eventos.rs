@@ -9,7 +9,7 @@
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{Inutilizada, Registrado};
+use rustnf_app::nfe::{DuasNotas, Inutilizada, Registrado};
 
 use super::cancelamento::justificativa_normal;
 use super::mascara::frase;
@@ -512,7 +512,34 @@ pub enum DesfechoNfe {
     },
 }
 
+/// O que fazer com a venda que tem duas notas, com as palavras da janela.
+#[must_use]
+pub fn texto_das_duas_notas(d: DuasNotas) -> &'static str {
+    match d {
+        DuasNotas::OriginalPodeValer => "A outra NF-e desta venda, que esta substituía, pode valer na SEFAZ: se a venda foi desfeita, confira-a na lista e cancele-a também.",
+        DuasNotas::CanceleAOriginal => "A outra NF-e desta venda, que esta substituiu, também saiu autorizada: cancele-a na lista.",
+        DuasNotas::ConfiraAOriginal => "A outra NF-e desta venda, que esta substituiu, pode valer também, e a pasta de notas não a leu agora: confira-a na lista e, se ela estiver autorizada, cancele-a.",
+        DuasNotas::CanceleEsta => "A mesma venda também saiu em outra NF-e, por EPEC. Cancele esta.",
+        DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta. Use Retomar, e só cancele esta depois que ele estiver registrado.",
+    }
+}
+
 impl DesfechoNfe {
+    /// A conferencia achou a nota autorizada, sem o cancelamento. Com o EPEC da venda ainda sem resposta, esta pode ser a unica
+    /// nota dela: nao se manda pedir de novo.
+    #[must_use]
+    pub fn cancelamento_nao_registrado(aviso: Option<DuasNotas>) -> Self {
+        match aviso {
+            Some(d @ DuasNotas::EspereOEpec) => Self::Recusado {
+                texto: format!(
+                    "O cancelamento não está registrado. {}",
+                    texto_das_duas_notas(d)
+                ),
+            },
+            _ => Self::NaoRegistrado,
+        }
+    }
+
     /// O pedido ficou registrado.
     #[must_use]
     pub fn registrado(&self) -> bool {
@@ -553,7 +580,9 @@ impl DesfechoNfe {
                 aviso: {
                     let prazo = fora_do_prazo
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
-                    let pasta = if r.aviso.is_some() {
+                    let pasta = if let Some(d) = r.duas_notas {
+                        Some(texto_das_duas_notas(d).to_string())
+                    } else if r.aviso.is_some() {
                         Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
                     } else {
                         sem_pasta
@@ -678,6 +707,7 @@ mod testes {
                 xml_retorno: String::new(),
                 proc_evento: None,
                 recuperado: false,
+                ja_registrado: false,
                 frase: "frase".into(),
                 detalhe: String::new(),
             },
@@ -685,7 +715,23 @@ mod testes {
             situacao: None,
             avisos: Vec::new(),
             aviso: None,
+            duas_notas: None,
         })
+    }
+
+    /// Com o EPEC da venda sem resposta, a conferencia que nao acha o cancelamento nao manda pedi-lo de novo.
+    #[test]
+    fn com_o_epec_sem_resposta_nao_se_manda_cancelar_de_novo() {
+        let com = DesfechoNfe::cancelamento_nao_registrado;
+        assert_eq!(com(None), DesfechoNfe::NaoRegistrado);
+        assert_eq!(
+            com(Some(DuasNotas::CanceleEsta)),
+            DesfechoNfe::NaoRegistrado
+        );
+        let DesfechoNfe::Recusado { texto } = com(Some(DuasNotas::EspereOEpec)) else {
+            panic!("mandou pedir de novo");
+        };
+        assert!(texto.contains("só cancele esta depois"), "{texto}");
     }
 
     /// B1 (erros-basicos 15/12): o evento registrado que a pasta nao gravou vira aviso na tela, nao erro.
@@ -704,6 +750,21 @@ mod testes {
         assert!(d.registrado());
         assert!(
             matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("não peça de novo")),
+            "{d:?}"
+        );
+        // a pasta gravou, e o aviso e' o da nota que a cancelada substituia
+        let mut r = evento(DesfechoEvento::Registrado {
+            cstat: "135".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: false,
+        })
+        .unwrap();
+        r.guardado = true;
+        r.duas_notas = Some(DuasNotas::OriginalPodeValer);
+        let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("cancele-a também")),
             "{d:?}"
         );
     }

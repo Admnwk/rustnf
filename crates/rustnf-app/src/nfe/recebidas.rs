@@ -90,7 +90,7 @@ impl Contagem {
                 Conteudo::Nfe(_) => c.notas += 1,
                 Conteudo::ResumoEvento(_) | Conteudo::Evento(_) => c.eventos += 1,
                 Conteudo::Ilegivel { .. } => c.ilegiveis += 1,
-                _ => c.outros += 1,
+                Conteudo::OutroEsquema | _ => c.outros += 1,
             }
         }
         c
@@ -167,7 +167,7 @@ fn erro_da_distribuicao(r: &ResultadoDfe, frase: &str) -> Option<Erro> {
         DesfechoDfe::ConsumoIndevido { .. } | DesfechoDfe::Rejeitada { .. } => {
             Some(Erro::recusa("", frase))
         }
-        _ => Some(Erro::Rede(frase.to_string())),
+        DesfechoDfe::Indisponivel | _ => Some(Erro::Rede(frase.to_string())),
     }
 }
 
@@ -256,7 +256,13 @@ fn frase_da_sincronizacao(r: &ResultadoDfe, c: &Contagem) -> String {
             )
         }
         _ if total > 0 => format!("Antes de parar, {baixados}. {}", r.frase),
-        _ => r.frase.clone(),
+        DesfechoDfe::Localizado
+        | DesfechoDfe::NaoLocalizado
+        | DesfechoDfe::Aguarde { .. }
+        | DesfechoDfe::ConsumoIndevido { .. }
+        | DesfechoDfe::Rejeitada { .. }
+        | DesfechoDfe::Indisponivel
+        | _ => r.frase.clone(),
     };
     format!("{corpo}{aviso_irrecuperavel}")
 }
@@ -429,7 +435,13 @@ impl Baixada {
             DesfechoDfe::Localizado | DesfechoDfe::NaoLocalizado => {
                 Some(Erro::recusa("chNFe", self.frase.clone()))
             }
-            _ => erro_da_distribuicao(&self.resultado, &self.frase),
+            DesfechoDfe::Parcial
+            | DesfechoDfe::EmDia
+            | DesfechoDfe::Aguarde { .. }
+            | DesfechoDfe::ConsumoIndevido { .. }
+            | DesfechoDfe::Rejeitada { .. }
+            | DesfechoDfe::Indisponivel
+            | _ => erro_da_distribuicao(&self.resultado, &self.frase),
         }
     }
 }
@@ -593,7 +605,12 @@ pub async fn manifestar<T: Transporte>(
     let situacao_nfe = linha.as_ref().and_then(|x| match x.situacao {
         SituacaoRecebida::Cancelada => Some(SituacaoResumo::Cancelada),
         SituacaoRecebida::Denegada => Some(SituacaoResumo::Denegada),
-        _ => None,
+        SituacaoRecebida::Resumo
+        | SituacaoRecebida::Completa
+        | SituacaoRecebida::Ciencia
+        | SituacaoRecebida::Confirmada
+        | SituacaoRecebida::Desconhecida
+        | SituacaoRecebida::NaoRealizada => None,
     });
     let pedido = Manifestacao {
         documento: &documento,

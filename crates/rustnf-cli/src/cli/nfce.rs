@@ -198,14 +198,13 @@ async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>, a: &ArgPendentesNfce) -> 
         ))?;
     }
     for f in &feitos {
-        if let Some(aviso) = &f.aviso {
+        if let Some(aviso) = f.aviso_inteiro() {
             eprintln!("aviso: {aviso}");
         }
         if !a.json {
-            let situacao = f.situacao.map_or(
-                "saiu da pasta (rejeitada)",
-                rustnf_app::notas::nfe::Situacao::texto,
-            );
+            let situacao = f
+                .situacao
+                .map_or("saiu da pasta", rustnf_app::notas::nfe::Situacao::texto);
             let linha = format!(
                 "nfce {}\tserie {}\t{}\t{}\t{}\t{}\n",
                 f.numero, f.serie, f.acao, f.status, situacao, f.chave

@@ -309,19 +309,10 @@ impl TelaNfe {
         } else {
             l.destinatario.clone()
         };
-        let segunda =
-            if l.aviso.is_some() && l.situacao != rustnf_app::notas::nfe::Situacao::Denegada {
-                Some((
-                    if l.offline {
-                        "Emitida sem internet: use Retomar".to_string()
-                    } else {
-                        "Sem resposta: use Retomar".to_string()
-                    },
-                    aviso,
-                ))
-            } else {
-                Some((l.documento.clone(), muted))
-            };
+        let segunda = Some(match l.chamada {
+            Some(chamada) => (chamada.to_string(), aviso),
+            None => (l.documento.clone(), muted),
+        });
         // `div()` do kit (e nao `h_flex()`): so' ele deixa a linha ser achada pelos testes da janela
         div()
             .flex()

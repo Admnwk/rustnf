@@ -12,7 +12,7 @@
 use chrono::NaiveDate;
 use serde_json::Value;
 
-use super::formato::{erro, erro_r, na_uf, Res};
+use super::formato::{erro, erro_r, na_uf, sem_separador, Res};
 use super::json::opt_obj;
 use super::modelo::{Item, Nota};
 use super::partes::refs_do_item;
@@ -44,13 +44,6 @@ fn sem_grupo(n: &Nota) -> bool {
     let (cred, deb) = tipo_da_nota(n);
     (n.fin_nfe == 5 && SEM_GRUPO_CREDITO.contains(&cred.as_str()))
         || (n.fin_nfe == 6 && SEM_GRUPO_DEBITO.contains(&deb.as_str()))
-}
-
-/// So' os digitos, como o `NCM` e o `EXTIPI` saem no XML.
-fn sem_separador(s: &str) -> String {
-    s.chars()
-        .filter(|c| !(c.is_whitespace() || ".-/()".contains(*c)))
-        .collect()
 }
 
 /// AAAA-MM das notas referenciadas (as do item; sem elas, as do cabecalho), so' nos tipos de nota da excecao da UB01-25.
@@ -217,7 +210,7 @@ pub(crate) fn itens_sem_o_grupo(n: &Nota) -> Vec<usize> {
     let falta = |it: &Item| {
         it.seletivo.is_none()
             // excecao 3: a entrada do importador
-            && !(n.tp_nf == 0 && it.cfop.trim().starts_with('3'))
+            && !(n.tp_nf == 0 && sem_separador(&it.cfop).starts_with('3'))
             // CALADO-OK: o NCM torto tem recusa propria
             && sujeito(&sem_separador(&it.ncm), &iso, None).unwrap_or(false)
             && !meses_referenciados(n, it, "")

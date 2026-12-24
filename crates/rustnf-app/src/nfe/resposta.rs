@@ -60,7 +60,9 @@ fn dados_do(d: &Desfecho) -> (String, String, String) {
         }
         Desfecho::NumeroJaUsado { motivo, .. } => ("539".into(), motivo.clone(), String::new()),
         Desfecho::SoEpec { motivo } => ("124".into(), motivo.clone(), String::new()),
-        _ => (String::new(), String::new(), String::new()),
+        Desfecho::EmProcessamento { .. } | Desfecho::NaoRecebida | Desfecho::SemResposta | _ => {
+            (String::new(), String::new(), String::new())
+        }
     }
 }
 
@@ -116,7 +118,13 @@ pub fn erro_do_resultado(r: &Resultado) -> Option<Erro> {
         | Desfecho::NumeroJaUsado { .. }
         | Desfecho::Denegada { .. }
         | Desfecho::Cancelada { .. } => Some(Erro::recusa("", r.frase.clone())),
-        _ => Some(Erro::Rede(r.frase.clone())),
+        Desfecho::EmProcessamento { .. }
+        | Desfecho::NaoRecebida
+        | Desfecho::SoEpec { .. }
+        | Desfecho::Indisponivel { .. }
+        | Desfecho::ConsultaRecusada { .. }
+        | Desfecho::SemResposta
+        | _ => Some(Erro::Rede(r.frase.clone())),
     }
 }
 
@@ -147,7 +155,10 @@ pub(crate) fn json_do_evento(r: &ResultadoEvento) -> Value {
         DesfechoEvento::PrazoVencido { cstat, .. }
         | DesfechoEvento::Rejeitado { cstat, .. }
         | DesfechoEvento::Indisponivel { cstat, .. } => (cstat.clone(), String::new()),
-        _ => (String::new(), String::new()),
+        DesfechoEvento::EpecBloqueado { .. }
+        | DesfechoEvento::NaoRegistrado
+        | DesfechoEvento::SemResposta
+        | _ => (String::new(), String::new()),
     };
     json!({
         "status": nome_do_evento(&r.desfecho),
@@ -170,7 +181,10 @@ pub fn erro_do_evento(r: &ResultadoEvento) -> Option<Erro> {
         | DesfechoEvento::PrazoVencido { .. }
         | DesfechoEvento::EpecBloqueado { .. }
         | DesfechoEvento::Rejeitado { .. } => Some(Erro::recusa("", r.frase.clone())),
-        _ => Some(Erro::Rede(r.frase.clone())),
+        DesfechoEvento::Indisponivel { .. }
+        | DesfechoEvento::NaoRegistrado
+        | DesfechoEvento::SemResposta
+        | _ => Some(Erro::Rede(r.frase.clone())),
     }
 }
 
@@ -207,7 +221,9 @@ pub(crate) fn erro_da_inutilizacao(r: &rustnf::nfe::sefaz::ResultadoInutilizacao
         DesfechoInutilizacao::Rejeitada { .. } | DesfechoInutilizacao::ServicoDesativado { .. } => {
             Some(Erro::recusa("", r.frase.clone()))
         }
-        _ => Some(Erro::Rede(r.frase.clone())),
+        DesfechoInutilizacao::Indisponivel { .. } | DesfechoInutilizacao::SemResposta | _ => {
+            Some(Erro::Rede(r.frase.clone()))
+        }
     }
 }
 
