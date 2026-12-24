@@ -705,8 +705,12 @@ mod testes {
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
         let mut muda = resultado.clone();
         muda.desfecho = Desfecho::SemResposta;
-        for sem in [&resultado, &muda] {
-            assert!(matches!(conferir(sem), DesfechoNfe::SemResposta { .. }));
+        for (sem, diz) in [(&resultado, "Espere uma hora"), (&muda, "não respondeu")] {
+            let d = conferir(sem);
+            assert!(
+                matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(diz)),
+                "{d:?}"
+            );
         }
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado: vale,

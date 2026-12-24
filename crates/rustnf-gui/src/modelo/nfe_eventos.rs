@@ -563,6 +563,20 @@ impl DesfechoNfe {
             {
                 Self::cancelamento_nao_registrado(c.aviso)
             }
+            // ela respondeu, e recusou a consulta (656, por exemplo): repetir logo piora
+            Ok(Consultada {
+                resultado:
+                    rustnf::nfe::sefaz::Resultado {
+                        desfecho: Desfecho::ConsultaRecusada { cstat, motivo },
+                        ..
+                    },
+                ..
+            }) => Self::SemResposta {
+                texto: format!(
+                    "{} (código {cstat}) A SEFAZ não aceitou a consulta, então não se sabe se o cancelamento está registrado. Espere uma hora antes de conferir de novo.",
+                    frase(&motivo)
+                ),
+            },
             Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {
                 texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
             },
