@@ -167,7 +167,7 @@ fn o_municipio_se_acha_pelo_nome(cx: &mut TestAppContext) {
     clicar(cx, janela, "procurar-municipio");
     digitar(cx, janela, "buscar-municipio-busca", "uberaba mg", true);
     cx.run_until_parked();
-    clicar(cx, janela, "buscar-municipio-opcao-0");
+    clicar(cx, janela, "buscar-municipio-0");
     cx.update(|cx| {
         let r = raiz.read(cx);
         assert_eq!(r.formulario.dados.municipio, "3170107");
