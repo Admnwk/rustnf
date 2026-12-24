@@ -31,16 +31,43 @@ pub fn gravar(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::process::id(),
         CONTADOR.fetch_add(1, Ordering::Relaxed)
     ));
-    let resultado =
-        escrever(&temporario, bytes).and_then(|()| std::fs::rename(&temporario, destino));
+    let resultado = escrever(&temporario, bytes)
+        .and_then(|()| manter_permissao(destino, &temporario))
+        .and_then(|()| std::fs::rename(&temporario, destino));
     if resultado.is_err() {
         let _ = std::fs::remove_file(&temporario);
     }
     resultado
 }
 
+/// Para criar arquivo com dado de cliente: em Unix, so' o dono e o grupo o leem (o costume, `022`, deixaria todos). Em
+/// Windows vale a permissao herdada da pasta.
+#[must_use]
+pub(crate) fn reservado() -> std::fs::OpenOptions {
+    #[allow(unused_mut)]
+    let mut o = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o640);
+    o
+}
+
+/// A troca de nome nao muda a permissao que o arquivo ja' tinha.
+#[cfg(unix)]
+fn manter_permissao(destino: &Path, temporario: &Path) -> std::io::Result<()> {
+    match std::fs::metadata(destino) {
+        Ok(m) if m.is_file() => std::fs::set_permissions(temporario, m.permissions()),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+fn manter_permissao(_destino: &Path, _temporario: &Path) -> std::io::Result<()> {
+    Ok(())
+}
+
 fn escrever(temporario: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = std::fs::OpenOptions::new()
+    let mut f = reservado()
         .write(true)
         .create_new(true)
         .open(temporario)?;
@@ -70,6 +97,20 @@ mod testes {
                 .count(),
             1
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn so_o_dono_e_o_grupo_leem_e_a_permissao_escolhida_fica() {
+        use std::os::unix::fs::PermissionsExt;
+        let p = PastaTemporaria::nova("atomico-permissao");
+        let destino = p.caminho().join("x.txt");
+        let modo = || std::fs::metadata(&destino).unwrap().permissions().mode() & 0o777;
+        gravar(&destino, b"um").unwrap();
+        assert_eq!(modo() & 0o007, 0, "{:o}", modo());
+        std::fs::set_permissions(&destino, std::fs::Permissions::from_mode(0o600)).unwrap();
+        gravar(&destino, b"dois").unwrap();
+        assert_eq!(modo(), 0o600);
     }
 
     #[test]
