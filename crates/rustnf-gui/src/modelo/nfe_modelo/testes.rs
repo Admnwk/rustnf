@@ -220,7 +220,8 @@ fn a_recusada_volta_como_correcao() {
     assert!(ModeloNfe::da_recusada(&n, &r, 1).is_err());
     r.numero = "12".into();
     // o que o assistente trocaria calado, com a mesma chave, nao se abre nele
-    let muda: [(&str, fn(&mut Nfe)); 7] = [
+    type Mexida = (&'static str, fn(&mut Nfe));
+    let muda: [Mexida; 7] = [
         ("devolução", |n| n.ide.finalidade = "4".into()),
         ("entrada", |n| n.ide.tipo_nf = "0".into()),
         ("cita outra nota", |n| {
