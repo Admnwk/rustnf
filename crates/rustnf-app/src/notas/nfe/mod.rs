@@ -545,7 +545,8 @@ impl NotasNfe {
     }
 
     /// Como [`NotasNfe::descartar_pendente`], mas so' se nenhuma retomada ja cuida da nota: outra janela pode estar mandando
-    /// de novo o que esta mandou, e a recusa daqui (656, por exemplo) nao vale para o pedido de la. `false` = a nota ficou,
+    /// de novo o que esta mandou, e a recusa daqui (656, por exemplo) nao vale para o pedido de la. Vale o mesmo para a que
+    /// outra janela trocou por um EPEC: a venda segue nele. `false` = a nota ficou,
     /// como a outra janela a deixou.
     pub(crate) fn descartar_se_ninguem_retomou(&self, chave: &str) -> Result<bool, ErroNotas> {
         match self.descartar(chave, true) {
@@ -566,7 +567,10 @@ impl NotasNfe {
             .find(|r| r.chave == chave)
             .cloned()
             .ok_or(ErroNotas::NaoEncontrada)?;
-        if so_sem_retomada && (atual.tentativas > 0 || atual.situacao != Situacao::Pendente) {
+        let de_outra_janela = atual.tentativas > 0
+            || atual.situacao != Situacao::Pendente
+            || !atual.substituida_por.is_empty();
+        if so_sem_retomada && de_outra_janela {
             return Ok(false);
         }
         if atual.situacao != Situacao::Pendente {

@@ -214,7 +214,13 @@ impl ResumoDaRetomada {
         }
         let linhas: Vec<LinhaDaRetomada> = feitos.iter().map(linha).collect();
         // a trocada por um EPEC pede uma providencia (o aviso diz qual), nao outra tentativa
-        let pedem = feitos.iter().filter(|f| providencia(f).is_some()).count();
+        let pedem = feitos
+            .iter()
+            .filter(|f| {
+                let outra_janela = f.status.is_empty() && f.situacao.is_none();
+                providencia(f).is_some() || outra_janela
+            })
+            .count();
         let sem = feitos
             .iter()
             .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
@@ -229,6 +235,10 @@ impl ResumoDaRetomada {
             .iter()
             .filter(|l| l.gravidade == Gravidade::Erro)
             .count();
+        let ficou = feitos.iter().any(|f| {
+            f.status == "rejeitada"
+                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+        });
         let (gravidade, texto) = if sem > 0 {
             (
                 Gravidade::Aviso,
@@ -241,12 +251,17 @@ impl ResumoDaRetomada {
             (
                 Gravidade::Erro,
                 format!(
-                    "{} pela SEFAZ.",
+                    "{} pela SEFAZ.{}",
                     contagem(
                         recusadas,
                         "nota foi recusada ou denegada",
                         "notas foram recusadas ou denegadas"
-                    )
+                    ),
+                    if ficou {
+                        " A que segue na lista ainda pode valer: não emita outra no lugar."
+                    } else {
+                        ""
+                    }
                 ),
             )
         } else if pedem > 0 {
@@ -400,10 +415,16 @@ mod testes {
         );
         let r = ResumoDaRetomada::do_resultado(Ok(vec![epec]));
         assert!(
-            r.texto.contains("recusada") && !r.texto.contains("sem resposta"),
+            r.texto.contains("recusada")
+                && r.texto.contains("não emita outra")
+                && !r.texto.contains("sem resposta"),
             "{}",
             r.texto
         );
+        let mut saiu = feita("", "nada", None);
+        saiu.aviso = Some("outra janela a tirou da pasta".into());
+        let r = ResumoDaRetomada::do_resultado(Ok(vec![saiu]));
+        assert_eq!(r.gravidade, Gravidade::Aviso, "{}", r.texto);
         let mut sem_xml = feita("", "consultou", Some(Situacao::Pendente));
         sem_xml.aviso = Some("a NF-e assinada nao esta na pasta".into());
         assert!(linha(&sem_xml).texto.contains("assinada"));

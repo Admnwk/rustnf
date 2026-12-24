@@ -239,6 +239,11 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         if limbo::e_de_epec(&r.chave)
             && passo.resultado.as_ref().map(|x| &x.desfecho) == Some(&Desfecho::NaoRecebida)
         {
+            // sem a marca na pasta, a emissao em outra janela poderia tirar dela a nota deste EPEC
+            if let Some((_, aviso)) = sem_gravar.iter().find(|(c, _)| *c == r.chave) {
+                saida.push(Retomada::so_aviso(r, "consultou", aviso.clone()));
+                continue;
+            }
             a_registrar.push(r);
             continue;
         }
@@ -681,16 +686,25 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
             )
         })
         .count();
+    // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
+    let ficou = feitos.iter().any(|f| {
+        f.status == "rejeitada" && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+    });
     (recusadas > 0).then(|| {
         Erro::recusa(
             "",
             format!(
-                "{} pela SEFAZ",
+                "{} pela SEFAZ{}",
                 rustnf::texto::quantas(
                     recusadas,
                     "nota foi recusada ou denegada",
                     "notas foram recusadas ou denegadas"
-                )
+                ),
+                if ficou {
+                    "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
+                } else {
+                    ""
+                }
             ),
         )
     })

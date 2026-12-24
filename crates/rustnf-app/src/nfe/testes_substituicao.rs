@@ -599,10 +599,9 @@ async fn epec_que_a_sefaz_nao_tem_se_registra_de_novo_antes_de_transmitir() {
             (feitos[0].acao, feitos[0].status, feitos[0].situacao),
             ("registrou", "rejeitada", Some(Situacao::Pendente))
         );
-        assert!(matches!(
-            erro_da_retomada(&feitos),
-            Some(crate::erro::Erro::Recusa { .. })
-        ));
+        let erro = erro_da_retomada(&feitos).unwrap();
+        assert_eq!(erro.codigo_saida(), 3);
+        assert!(erro.to_string().contains("nao emita outra"), "{erro}");
         assert_eq!(c.notas.ler_assinada(&chave).unwrap().unwrap(), assinada);
     }
 
@@ -871,6 +870,43 @@ async fn a_retomada_anota_a_tentativa_antes_da_rede() {
     )]);
     retomar(&depois(&c, 5)).await.unwrap();
     assert_eq!(c.notas.registro(&chave).unwrap().tentativas, 1);
+}
+
+/// Outra janela trocou a nota por um EPEC enquanto o primeiro envio esperava: a recusa dele nao diz que a venda nao saiu.
+#[tokio::test]
+async fn a_recusa_da_emissao_nao_descarta_a_nota_que_outra_janela_trocou_por_epec() {
+    let c = Cenario::novo("nfe-trocada-em-voo", vec![]);
+    let raiz = c.pasta.caminho().join("notas");
+    c.roteiro(vec![(
+        AUT,
+        Resp::Din(Box::new(move |_| {
+            let notas = NotasNfe::abrir(&raiz).unwrap();
+            let mut epec = notas.a_resolver().unwrap()[0].clone();
+            epec.substitui = std::mem::replace(&mut epec.chave, chave_de("11222333000181", 2));
+            epec.numero = "2".into();
+            notas.guardar_pendente(&epec, "<NFe/>").unwrap();
+            envio("656", "Rejeicao: Consumo Indevido", "")
+        })),
+    )]);
+    let r = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    assert_eq!(r.situacao, Some(Situacao::Pendente));
+    assert_eq!(r.para_json()["status"], "sem_resposta");
+    assert_eq!(c.notas.listar().unwrap().len(), 2);
+}
+
+/// Sem a tentativa anotada, o EPEC nao se registra de novo: a emissao em outra janela poderia descartar a nota dele.
+#[tokio::test]
+async fn sem_gravar_a_tentativa_o_epec_nao_se_registra_de_novo() {
+    let c = Cenario::novo("nfe-epec-sem-marca", vec![(EVT, tempo()), (CON, tempo())]);
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+    // outro processo segurando a pasta: toda gravacao falha
+    let trava = crate::notas::trava::segurar(c.notas.pasta());
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    drop(trava);
+    assert_eq!(c.falso.restantes(), 0);
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("nao gravou"), "{aviso}");
 }
 
 /// Entre a leitura da lista e a marca, a emissao em outra janela recebeu a recusa e tirou a nota da pasta: ela nao se reenvia.
