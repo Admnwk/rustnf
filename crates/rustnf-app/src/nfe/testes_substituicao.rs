@@ -1065,6 +1065,27 @@ async fn o_epec_que_sai_depois_da_original_manda_cancela_la() {
     assert_eq!(r.aviso, None);
 }
 
+/// A SEFAZ denega a NF-e do EPEC e a pasta nao grava a resposta: a original e' a unica nota da venda, e a linha so' pode dizer
+/// que nao gravou.
+#[tokio::test]
+async fn a_resposta_que_a_pasta_nao_gravou_nao_manda_cancelar_a_original() {
+    let (c, original, novo) = com_a_original_trocada("nfe-denegada-sem-gravar").await;
+    c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
+    super::consultar(&c.ctx(), &original).await.unwrap();
+    // uma pasta no lugar do arquivo que a resposta gravaria
+    let no_lugar = c.notas.caminho_do_proc(&novo).unwrap();
+    std::fs::create_dir_all(no_lugar.join("x")).unwrap();
+    c.roteiro(vec![(AUT, envio("302", "Uso Denegado", NPROT))]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let do_epec = feitos.iter().find(|f| f.chave == novo).unwrap();
+    assert_eq!((do_epec.acao, do_epec.duas_notas), ("transmitiu", None));
+    let aviso = do_epec.aviso_inteiro().unwrap();
+    assert!(
+        aviso.contains("nao gravou") && !aviso.contains("cancele"),
+        "{aviso}"
+    );
+}
+
 /// As duas saem autorizadas na mesma retomada: a linha da original ja manda cancela-la, e a do EPEC nao repete.
 #[tokio::test]
 async fn as_duas_na_mesma_retomada_mandam_cancelar_uma_vez_so() {

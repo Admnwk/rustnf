@@ -351,6 +351,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
         }
     }
+    // a linha que a pasta nao gravou traz a situacao de antes: ela nao manda cancelar nada
+    let mut nao_gravadas: Vec<&str> = Vec::new();
     for r in &a_transmitir {
         match transmitir(ctx, r).await {
             Ok(mut feito) => {
@@ -360,11 +362,14 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 }
                 saida.push(feito);
             }
-            Err(e) => saida.push(Retomada::so_aviso(
-                r,
-                "transmitiu",
-                nao_gravou(&r.chave, &e),
-            )),
+            Err(e) => {
+                nao_gravadas.push(&r.chave);
+                saida.push(Retomada::so_aviso(
+                    r,
+                    "transmitiu",
+                    nao_gravou(&r.chave, &e),
+                ));
+            }
         }
     }
     // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
@@ -380,7 +385,10 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         .map(|f| f.chave.clone())
         .collect();
     for f in &mut saida {
-        let Some(situacao) = f.situacao else {
+        let Some(situacao) = f
+            .situacao
+            .filter(|_| !nao_gravadas.contains(&f.chave.as_str()))
+        else {
             continue;
         };
         let da_lista = todas.iter().find(|r| r.chave == f.chave);
