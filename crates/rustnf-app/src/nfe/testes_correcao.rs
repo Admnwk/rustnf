@@ -72,7 +72,7 @@ async fn a_nota_em_epec_recusada_sai_corrigida_com_a_mesma_chave() {
     let ficou = c.notas.registro(&r.chave).unwrap();
     assert_eq!(
         (ficou.recusa.as_str(), ficou.protocolo_epec.as_str()),
-        ("", NPROT_EPEC)
+        ("", r.protocolo_epec.as_str())
     );
     assert_eq!((ficou.eventos.len(), ficou.desde), (1, r.desde));
     assert!(c
