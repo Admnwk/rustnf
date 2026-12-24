@@ -341,7 +341,13 @@ fn a_linha_de_totais_segue_a_busca_e_o_filtro(cx: &mut TestAppContext) {
     ir_para(cx, &c, Tela::Notas);
     esperar_a_lista(cx, &c, 3);
     let notas = tela_notas(cx, &c);
-    let frase = |cx: &mut TestAppContext| cx.update(|cx| notas.read(cx).lista.totais().frase());
+    // as notas do cenario sao de teste: a tela diz isso antes dos totais delas
+    let frase = |cx: &mut TestAppContext| {
+        let f = cx.update(|cx| notas.read(cx).lista.frase_dos_totais());
+        f.strip_prefix("De teste, sem valor fiscal: ")
+            .expect(&f)
+            .to_string()
+    };
     assert!(existe(cx, &c, "pacote-do-mes"));
     assert_eq!(
         frase(cx),

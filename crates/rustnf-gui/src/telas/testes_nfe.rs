@@ -988,13 +988,20 @@ fn a_nfe_mostra_a_linha_de_totais_e_abre_o_pacote_do_mes(cx: &mut TestAppContext
     let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
     mostrar_a_nfe(cx, &c, 3);
     let n = c.nfe.clone();
-    let t = cx.update(|cx| n.read(cx).lista.totais());
-    // a autorizada soma, a cancelada vai a parte e a sem resposta fica fora das duas
+    let (t, frase) = cx.update(|cx| {
+        let l = &n.read(cx).lista;
+        (l.totais(), l.frase_dos_totais())
+    });
+    // as tres sao de homologacao: nenhuma entra na soma das que valem, e a tela diz isso
     assert_eq!(
         (t.notas, t.autorizadas, t.canceladas, t.fora_da_soma),
-        (3, 1, 1, 1)
+        (0, 0, 0, 0)
     );
-    assert!(t.frase().starts_with("3 notas · R$ "), "{}", t.frase());
+    assert!(
+        frase.starts_with("De teste, sem valor fiscal: 3 notas · R$ ")
+            && frase.contains("1 cancelada"),
+        "{frase}"
+    );
     // o mesmo dialogo do pacote abre aqui, com os tres ultimos meses fechados
     clicar(cx, &c, "nfe-pacote-do-mes");
     cx.update(|cx| assert_eq!(n.read(cx).pacote.read(cx).meses.len(), 3));

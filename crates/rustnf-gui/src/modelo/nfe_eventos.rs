@@ -548,18 +548,25 @@ impl DesfechoNfe {
     #[must_use]
     pub fn da_conferencia(r: Result<Consultada, Erro>) -> Self {
         match r {
-            Ok(c) if c.situacao == Some(Situacao::Cancelada) => Self::Registrado {
+            // sem situacao = a nota nao esta na pasta: vale o que a SEFAZ respondeu
+            Ok(c)
+                if c.situacao == Some(Situacao::Cancelada)
+                    || c.situacao.is_none()
+                        && matches!(c.resultado.desfecho, Desfecho::Cancelada { .. }) =>
+            {
+                Self::Registrado {
                 protocolo: String::new(),
                 recuperado: true,
                 aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
-            },
+            }
+            }
             // a resposta nao foi para a pasta: a situacao de la' nao diz se o cancelamento esta registrado
             Ok(c) if c.em_outra_janela => Self::SemResposta {
                 texto: "Esta nota está sendo enviada ou corrigida em outra janela. Confira de novo em instantes.".into(),
             },
             // so' a SEFAZ diz que o cancelamento nao existe: a pasta segue autorizada tambem quando ela nao responde
             Ok(c)
-                if c.situacao == Some(Situacao::Autorizada)
+                if matches!(c.situacao, Some(Situacao::Autorizada) | None)
                     && matches!(c.resultado.desfecho, Desfecho::Autorizada { .. }) =>
             {
                 Self::cancelamento_nao_registrado(c.aviso)

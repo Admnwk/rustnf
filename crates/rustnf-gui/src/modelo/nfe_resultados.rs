@@ -703,6 +703,24 @@ mod testes {
             }))
         };
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
+        // a nota que saiu da pasta: a resposta da SEFAZ decide sozinha
+        let mut cancelada = resultado.clone();
+        cancelada.desfecho = Desfecho::Cancelada {
+            cstat: "101".into(),
+            motivo: "Cancelamento de NF-e homologado".into(),
+            protocolo: String::new(),
+            nfe_proc: None,
+        };
+        let fora_da_pasta = |r: &rustnf::nfe::sefaz::Resultado| {
+            DesfechoNfe::da_conferencia(Ok(Consultada {
+                resultado: r.clone(),
+                situacao: None,
+                aviso: None,
+                em_outra_janela: false,
+            }))
+        };
+        assert!(fora_da_pasta(&cancelada).registrado());
+        assert_eq!(fora_da_pasta(&vale), DesfechoNfe::NaoRegistrado);
         let mut muda = resultado.clone();
         muda.desfecho = Desfecho::SemResposta;
         let mut parada = resultado.clone();
