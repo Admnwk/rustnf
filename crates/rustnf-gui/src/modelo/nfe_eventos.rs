@@ -526,6 +526,21 @@ pub fn texto_das_duas_notas(d: DuasNotas) -> &'static str {
 }
 
 impl DesfechoNfe {
+    /// A conferencia achou a nota autorizada, sem o cancelamento. Com o EPEC da venda ainda sem resposta, esta pode ser a unica
+    /// nota dela: nao se manda pedir de novo.
+    #[must_use]
+    pub fn cancelamento_nao_registrado(aviso: Option<DuasNotas>) -> Self {
+        match aviso {
+            Some(d @ DuasNotas::EspereOEpec) => Self::Recusado {
+                texto: format!(
+                    "O cancelamento não está registrado. {}",
+                    texto_das_duas_notas(d)
+                ),
+            },
+            _ => Self::NaoRegistrado,
+        }
+    }
+
     /// O pedido ficou registrado.
     #[must_use]
     pub fn registrado(&self) -> bool {
@@ -703,6 +718,21 @@ mod testes {
             aviso: None,
             duas_notas: None,
         })
+    }
+
+    /// Com o EPEC da venda sem resposta, a conferencia que nao acha o cancelamento nao manda pedi-lo de novo.
+    #[test]
+    fn com_o_epec_sem_resposta_nao_se_manda_cancelar_de_novo() {
+        let com = DesfechoNfe::cancelamento_nao_registrado;
+        assert_eq!(com(None), DesfechoNfe::NaoRegistrado);
+        assert_eq!(
+            com(Some(DuasNotas::CanceleEsta)),
+            DesfechoNfe::NaoRegistrado
+        );
+        let DesfechoNfe::Recusado { texto } = com(Some(DuasNotas::EspereOEpec)) else {
+            panic!("mandou pedir de novo");
+        };
+        assert!(texto.contains("só cancele esta depois"), "{texto}");
     }
 
     /// B1 (erros-basicos 15/12): o evento registrado que a pasta nao gravou vira aviso na tela, nao erro.

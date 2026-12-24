@@ -543,7 +543,9 @@ pub async fn conferir_cancelamento_doc(
             recuperado: true,
             aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
         },
-        Ok(c) if c.situacao == Some(Situacao::Autorizada) => DesfechoNfe::NaoRegistrado,
+        Ok(c) if c.situacao == Some(Situacao::Autorizada) => {
+            DesfechoNfe::cancelamento_nao_registrado(c.aviso)
+        }
         Ok(_) | Err(rustnf_app::erro::Erro::Rede(_)) => DesfechoNfe::SemResposta {
             texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
         },
