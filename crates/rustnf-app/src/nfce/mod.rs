@@ -17,6 +17,9 @@
 //! * [`aviso_de_prazo`] -- o prazo do cancelamento;
 //! * [`danfce`] -- o cupom em PDF ou ESC/POS.
 
+// a resposta nova da SEFAZ tem de escolher o seu caminho em cada `match`: o `_` a poria calada no de outra
+#![cfg_attr(not(test), warn(clippy::wildcard_enum_match_arm))]
+
 mod cancelar;
 mod correcao;
 pub mod csc;

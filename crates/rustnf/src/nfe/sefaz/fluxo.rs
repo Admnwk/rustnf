@@ -40,7 +40,11 @@ fn cstat_do(d: &Desfecho) -> Option<&str> {
         | Desfecho::Rejeitada { cstat, .. }
         | Desfecho::ConsultaRecusada { cstat, .. }
         | Desfecho::Indisponivel { cstat, .. } => Some(cstat),
-        _ => None,
+        Desfecho::NumeroJaUsado { .. }
+        | Desfecho::EmProcessamento { .. }
+        | Desfecho::NaoRecebida
+        | Desfecho::SoEpec { .. }
+        | Desfecho::SemResposta => None,
     }
 }
 
@@ -311,7 +315,14 @@ impl<T: Transporte> ClienteSefaz<T> {
                 x
             }
             Desfecho::NaoRecebida if !deve_existir => c,
-            _ => Resultado::novo(Desfecho::SemResposta, ctx.chave),
+            Desfecho::Rejeitada { .. }
+            | Desfecho::NumeroJaUsado { .. }
+            | Desfecho::EmProcessamento { .. }
+            | Desfecho::NaoRecebida
+            | Desfecho::SoEpec { .. }
+            | Desfecho::Indisponivel { .. }
+            | Desfecho::ConsultaRecusada { .. }
+            | Desfecho::SemResposta => Resultado::novo(Desfecho::SemResposta, ctx.chave),
         };
         r.xml_enviado = ctx.pedido.to_string();
         r.detalhe = format!("{porque} | consulta: {da_consulta}");

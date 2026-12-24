@@ -86,6 +86,8 @@ pub enum TipoAviso {
     SemImpostoSeletivo,
     /// O item leva `vIS` numa nota anterior ao inicio da cobranca do Imposto Seletivo.
     SeletivoAntesDaCobranca,
+    /// Nao e' da montagem, e' de quem emite: a nota saiu autorizada, mas a mesma venda ja esta num EPEC (cancelar esta).
+    VendaJaEmEpec,
 }
 
 impl TipoAviso {
@@ -101,6 +103,7 @@ impl TipoAviso {
             Self::CreditoSemDeclaracao => "credito_sem_declaracao",
             Self::SemImpostoSeletivo => "sem_imposto_seletivo",
             Self::SeletivoAntesDaCobranca => "seletivo_antes_da_cobranca",
+            Self::VendaJaEmEpec => "venda_ja_em_epec",
         }
     }
 }

@@ -45,6 +45,10 @@ fn escrever(temporario: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .create_new(true)
         .open(temporario)?;
     f.write_all(bytes)?;
+    // nos testes unitarios a ida ao disco so' custa (uns 13 ms por arquivo): nenhum deles desliga a maquina
+    if cfg!(test) {
+        return Ok(());
+    }
     f.sync_all()
 }
 

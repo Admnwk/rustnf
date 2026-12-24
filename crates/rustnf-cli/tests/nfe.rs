@@ -747,12 +747,10 @@ fn pendentes_mostra_a_nota_substituida_e_o_que_falta_fazer_com_ela() {
     let p = Pasta::nova();
     let cfg = configurar(&p, "");
     let notas = NotasNfe::abrir(p.caminho("notas")).unwrap();
-    let (pendente, epec) = (registro(1), registro(2));
+    let (pendente, mut epec) = (registro(1), registro(2));
+    epec.substitui.clone_from(&pendente.chave);
     notas.guardar_pendente(&pendente, "<NFe/>").unwrap();
     notas.guardar_pendente(&epec, "<NFe/>").unwrap();
-    notas
-        .vincular_substituicao(&pendente.chave, &epec.chave)
-        .unwrap();
 
     let s = rodar(&p, &["--config", &cfg, "nfe", "pendentes"], None);
     assert_eq!(s.codigo, 0, "{}", s.err);

@@ -170,7 +170,14 @@ impl Resultado {
             Desfecho::Autorizada { nfe_proc, .. }
             | Desfecho::Denegada { nfe_proc, .. }
             | Desfecho::Cancelada { nfe_proc, .. } => nfe_proc.as_deref(),
-            _ => None,
+            Desfecho::Rejeitada { .. }
+            | Desfecho::NumeroJaUsado { .. }
+            | Desfecho::EmProcessamento { .. }
+            | Desfecho::NaoRecebida
+            | Desfecho::SoEpec { .. }
+            | Desfecho::Indisponivel { .. }
+            | Desfecho::ConsultaRecusada { .. }
+            | Desfecho::SemResposta => None,
         }
     }
 

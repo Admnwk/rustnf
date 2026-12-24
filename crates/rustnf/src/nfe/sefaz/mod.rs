@@ -46,6 +46,9 @@
 //! 2025.002-RTC v1.53, item 8 (eventos da apuracao do IBS/CBS); Ato COTEPE/ICMS 39/12, art. 1o, na redacao do Ato
 //! 110/22 (SVC). A lista completa esta em `docs/FONTES.md`.
 
+// a resposta nova da SEFAZ tem de escolher o seu caminho em cada `match`: o `_` a poria calada no de outra
+#![cfg_attr(not(test), warn(clippy::wildcard_enum_match_arm))]
+
 mod cliente;
 mod cliente_eventos;
 pub mod contingencia;

@@ -16,13 +16,19 @@ use rustnf::nfe::sefaz::{
 use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
-use super::emissao::preparar_e_gravar;
+use super::duas_notas::DuasNotas;
+use super::emissao::{em_outra_janela, preparar_e_gravar};
 use super::pedido::avisos_json;
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
-use crate::notas::nfe::{EventoGuardado, Inutilizacao, NotasNfe, Ocupante, Registro, Situacao};
+use crate::notas::nfe::{
+    ambiente_de, EventoGuardado, Inutilizacao, NotasNfe, Ocupante, Registro, Situacao,
+};
 use crate::notas::ErroNotas;
+
+/// O `verAplic` do evento do EPEC.
+const VER_APLIC: &str = concat!("rustnf ", env!("CARGO_PKG_VERSION"));
 
 /// O resultado de um evento e o que ficou na pasta.
 #[derive(Debug, Clone)]
@@ -37,14 +43,12 @@ pub struct Registrado {
     pub situacao: Option<Situacao>,
     /// Os avisos da montagem (so' no EPEC).
     pub avisos: Vec<Aviso>,
-    /// A SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a situacao de antes.
+    /// Com `guardado` falso, a SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a
+    /// situacao de antes.
     pub aviso: Option<&'static str>,
+    /// Com `guardado`, no cancelamento e no EPEC: a venda desta nota tem outra, e o que fazer com as duas.
+    pub duas_notas: Option<DuasNotas>,
 }
-
-/// Texto de [`Registrado::aviso`] quando o EPEC foi registrado e a pasta nao ligou a ele a nota sem resposta.
-pub(crate) const AVISO_EPEC_SEM_VINCULO: &str = "o EPEC foi registrado, mas a pasta de notas nao ligou a ele a nota sem resposta \
-     que ele substitui: NAO retome os pendentes nem repita o EPEC; consulte a nota sem resposta na SEFAZ e, se ela saiu \
-     autorizada, cancele-a";
 
 /// O evento registrado que a pasta nao gravou. Nao vira erro: o evento EXISTE na SEFAZ, e quem recebe erro repete o pedido
 /// (o cancelamento repetido e' recusado; a carta repetida gasta outra sequencia) ou acha que nada aconteceu.
@@ -52,13 +56,13 @@ pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
 impl Registrado {
-    /// O JSON do evento: o do resultado mais `guardado`, `situacao` e `avisos`.
+    /// O JSON do evento: o do resultado mais `guardado`, `situacao`, `aviso` e `avisos`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        if let Some(a) = self.aviso {
+        if let Some(a) = self.aviso.or(self.duas_notas.map(DuasNotas::texto)) {
             v["aviso"] = json!(a);
         }
         if !self.avisos.is_empty() {
@@ -189,9 +193,10 @@ pub async fn cancelar<T: Transporte>(
     let chave = chave_limpa(chave);
     // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
     let _vez = super::entrega::vez(ctx)?;
-    let nprot = match local(ctx, &chave) {
+    let na_pasta = local(ctx, &chave);
+    let nprot = match &na_pasta {
         Some(r) if r.situacao == Situacao::Autorizada => {
-            let ativas = super::entrega::entregas_ativas(&r);
+            let ativas = super::entrega::entregas_ativas(r);
             if !ativas.is_empty() {
                 return Err(Erro::recusa(
                     "tpEvento",
@@ -201,7 +206,7 @@ pub async fn cancelar<T: Transporte>(
                     ),
                 ));
             }
-            r.protocolo
+            r.protocolo.clone()
         }
         Some(r) => {
             return Err(Erro::recusa(
@@ -224,6 +229,11 @@ pub async fn cancelar<T: Transporte>(
         .cancelar(ctx.certificado, &chave, &nprot, justificativa)
         .await?;
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
+    // o indice que nao se lia antes do envio e se le agora: a guarda acabou de achar a nota nele
+    let na_pasta = na_pasta.or_else(|| local(ctx, &chave));
+    let duas_notas = (ctx.notas.zip(na_pasta.as_ref()))
+        .filter(|_| guardado)
+        .and_then(|(n, r)| DuasNotas::depois_do_evento(n, r, Situacao::Cancelada));
     Ok(Registrado {
         chave,
         resultado: r,
@@ -231,6 +241,7 @@ pub async fn cancelar<T: Transporte>(
         situacao,
         avisos: Vec::new(),
         aviso,
+        duas_notas,
     })
 }
 
@@ -291,6 +302,7 @@ pub async fn corrigir<T: Transporte>(
         situacao,
         avisos: Vec::new(),
         aviso,
+        duas_notas: None,
     })
 }
 
@@ -311,30 +323,6 @@ pub async fn epec<T: Transporte>(
         .registrado)
 }
 
-/// Liga a pendente substituida ao EPEC que nao foi recusado. Com a situacao do EPEC na pasta (`Epec`, `Pendente`) ou
-/// desconhecida (`None`: o indice nao leu), tenta o vinculo; se ele nao grava, o aviso e' o de NAO retomar: o EPEC pode
-/// existir no Ambiente Nacional e a pendente reenviada seria a segunda nota. Antes, com a situacao desconhecida, o vinculo
-/// nem era tentado e o aviso ficava o da pasta, sem o "NAO retome".
-pub(super) fn ligar_a_substituida(
-    notas: &NotasNfe,
-    pendente: Option<String>,
-    epec: &str,
-    situacao: Option<Situacao>,
-    aviso: Option<&'static str>,
-) -> (String, Option<&'static str>) {
-    let Some(pendente) = pendente else {
-        return (String::new(), aviso);
-    };
-    if !matches!(situacao, None | Some(Situacao::Epec | Situacao::Pendente)) {
-        return (String::new(), aviso);
-    }
-    if notas.vincular_substituicao(&pendente, epec).is_ok() {
-        (pendente, aviso)
-    } else {
-        (String::new(), Some(AVISO_EPEC_SEM_VINCULO))
-    }
-}
-
 /// Como [`epec`], para a venda de uma NF-e que ficou SEM RESPOSTA: com `substitui` (a chave dessa NF-e pendente), o EPEC
 /// sai com numero NOVO, o proximo livre, como manda o Manual de Contingencia da NF-e (MOC 7.00, Anexo III, item 2.3.3: a
 /// pendente de retorno recebe nova numeracao para a contingencia nao ser rejeitada se a original saiu autorizada), e a
@@ -342,8 +330,8 @@ pub(super) fn ligar_a_substituida(
 /// fazer com ela: cancelar, se saiu autorizada, ou inutilizar o numero, se a SEFAZ nao a tem.
 ///
 /// `substitui` e' conferido antes de qualquer rede: a chave tem de ser de uma NF-e (55) da pasta, ainda pendente e nao
-/// substituida, do mesmo emitente e do mesmo ambiente da configuracao. O vinculo so' e' gravado quando o EPEC fica na pasta
-/// (registrado, ou sem resposta e pendente); EPEC recusado nao deixa vinculo.
+/// substituida, do mesmo emitente e do mesmo ambiente da configuracao. O vinculo e' gravado junto com o EPEC, ANTES da rede
+/// ([`NotasNfe::guardar_pendente`]); EPEC recusado sai da pasta e o leva com ele ([`NotasNfe::descartar_pendente`]).
 ///
 /// # Errors
 ///
@@ -354,46 +342,61 @@ pub async fn epec_substituindo<T: Transporte>(
     estrito: bool,
     substitui: Option<&str>,
 ) -> Result<EpecRegistrado, Erro> {
+    let notas = ctx.pasta()?;
+    // a retomada que ja leu a lista reenviaria a pendente enquanto o EPEC vai a rede
+    let _vez = substitui.map(|_| notas.vez_de_enviar()).transpose()?;
     let substituida = substitui
         .map(|c| conferir_a_substituida(ctx, &chave_limpa(c)))
-        .transpose()?;
-    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, true, None)?;
-    let notas = ctx.pasta()?;
-    let ver = concat!("rustnf ", env!("CARGO_PKG_VERSION"));
-    let r = ctx
-        .cliente
-        .registrar_epec(ctx.certificado, &assinada, ver)
-        .await?;
-    // EPEC recusado: nada foi gasto e a NF-e nao saiu; sem resposta, ela pode ter sido registrada e fica pendente
-    if matches!(
-        r.desfecho,
-        DesfechoEvento::Rejeitado { .. }
-            | DesfechoEvento::EpecBloqueado { .. }
-            | DesfechoEvento::PrazoVencido { .. }
-    ) {
+        .transpose()?
+        .map(|r| r.chave)
+        // CALADO-OK: sem `substitui`, o EPEC nao toma o lugar de nenhuma nota
+        .unwrap_or_default();
+    let (p, assinada, registro) =
+        preparar_e_gravar(ctx, pedido, estrito, Some(&substituida), None)?;
+    if let Err(e) = ctx.cliente.conferir_epec(&assinada, VER_APLIC) {
+        // nada foi a rede: o EPEC sai da pasta e solta a que ele substituia
         notas.descartar_pendente(&registro.chave)?;
+        return Err(e.into());
+    }
+    let r = registrar_o_epec(ctx, &assinada).await?;
+    // EPEC recusado: nada foi gasto e a NF-e nao saiu; sem resposta, ela pode ter sido registrada e fica pendente
+    if let Some((cstat, _)) = epec_recusado(&r.desfecho) {
+        if numero_ja_usado(cstat) {
+            gastar_o_numero(notas, &registro)?;
+        }
+        let saiu = notas.descartar_se_ninguem_retomou(&registro.chave)?;
+        // CALADO-OK: a recusa que tirou a nota da pasta nao tem registro; a que ficou diz "sem resposta, retome"
+        let atual = notas.registro(&registro.chave).ok();
+        let situacao = atual.as_ref().map(|n| n.situacao);
+        let mut r = r;
+        if !saiu {
+            // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
+            r.desfecho = DesfechoEvento::SemResposta;
+            r.frase = em_outra_janela(
+                &r.frase,
+                situacao,
+                atual.as_ref().map_or("", |n| n.substituida_por.as_str()),
+            );
+        }
         return Ok(EpecRegistrado {
             registrado: Registrado {
+                situacao,
                 chave: registro.chave,
                 resultado: r,
                 guardado: false,
-                situacao: None,
                 avisos: montagem::avisos(&p.nota),
                 aviso: None,
+                duas_notas: None,
             },
-            substitui: String::new(),
+            substitui: if saiu { String::new() } else { substituida },
         });
     }
     let (guardado, situacao, aviso) = guardar(ctx, &registro.chave, &r);
-    let (ligada, aviso) = ligar_a_substituida(
-        notas,
-        substituida.map(|p| p.chave),
-        &registro.chave,
-        situacao,
-        aviso,
-    );
     Ok(EpecRegistrado {
         registrado: Registrado {
+            duas_notas: guardado
+                .then(|| DuasNotas::depois_do_evento(notas, &registro, Situacao::Epec))
+                .flatten(),
             chave: registro.chave,
             resultado: r,
             guardado,
@@ -401,8 +404,49 @@ pub async fn epec_substituindo<T: Transporte>(
             avisos: montagem::avisos(&p.nota),
             aviso,
         },
-        substitui: ligada,
+        substitui: substituida,
     })
+}
+
+/// Registra no Ambiente Nacional o EPEC da NF-e assinada (`tpEmis` 4).
+pub(super) async fn registrar_o_epec<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    assinada: &str,
+) -> Result<ResultadoEvento, Erro> {
+    Ok(ctx
+        .cliente
+        .registrar_epec(ctx.certificado, assinada, VER_APLIC)
+        .await?)
+}
+
+/// O `cStat` e o motivo de quem recusou o EPEC; `None` = registrado, ou ainda nao se sabe.
+pub(super) fn epec_recusado(d: &DesfechoEvento) -> Option<(&str, &str)> {
+    match d {
+        DesfechoEvento::Rejeitado { cstat, motivo }
+        | DesfechoEvento::PrazoVencido { cstat, motivo } => Some((cstat, motivo)),
+        DesfechoEvento::EpecBloqueado { motivo, .. } => Some(("142", motivo)),
+        DesfechoEvento::Registrado { .. }
+        | DesfechoEvento::SemVinculo { .. }
+        | DesfechoEvento::Indisponivel { .. }
+        | DesfechoEvento::NaoRegistrado
+        | DesfechoEvento::SemResposta
+        | _ => None,
+    }
+}
+
+/// A recusa do EPEC diz que o numero ja esta usado (outro EPEC, outra NF-e ou uma inutilizacao)?
+pub(super) fn numero_ja_usado(cstat: &str) -> bool {
+    matches!(cstat, "485" | "661" | "662")
+}
+
+/// O numero da nota que vai sair da pasta nao volta a ser o proximo livre. Chamado ANTES de ela sair: no meio, outra emissao o
+/// acharia livre.
+pub(super) fn gastar_o_numero(notas: &NotasNfe, nota: &Registro) -> Result<(), ErroNotas> {
+    notas.consumir_numero(
+        ambiente_de(&nota.ambiente),
+        &nota.serie,
+        nota.numero_inteiro(),
+    )
 }
 
 /// Tira do pedido o campo `substitui` (a chave da NF-e pendente que o EPEC substitui) e o devolve: ele nao e' campo do
@@ -492,6 +536,12 @@ pub async fn inutilizar<T: Transporte>(
     fim: u64,
     justificativa: &str,
 ) -> Result<Inutilizada, Erro> {
+    // o `inutNFe` da biblioteca e' do modelo 55: com a pasta da NFC-e ele queimaria o numero de uma NF-e
+    if ctx.notas.is_some_and(|n| n.modelo() != "55") {
+        return Err(Erro::Uso(
+            "a inutilizacao deste programa e' so' da NF-e (modelo 55), e a pasta aberta e' a da NFC-e".into(),
+        ));
+    }
     let cnpj = ctx.config.emitente.cnpj.as_str();
     if cnpj.is_empty() {
         return Err(Erro::Uso(

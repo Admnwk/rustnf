@@ -58,7 +58,7 @@ pub use registro::{EventoGuardado, Inutilizacao, Registro, Situacao};
 
 use numeracao::{numero_da_serie, ocupante_em, Estado};
 
-pub(crate) use super::trava::BuscaExclusiva as VezDaOffline;
+pub(crate) use super::trava::BuscaExclusiva as VezDeEnviar;
 use super::{ano_e_mes, ler_json, ErroNotas};
 use crate::atomico;
 use crate::erro::Erro;
@@ -76,6 +76,31 @@ struct Indice {
     versao: u32,
     notas: Vec<Registro>,
     inutilizacoes: Vec<Inutilizacao>,
+}
+
+impl Indice {
+    /// Acerta a nota autorizada que um EPEC trocou pelo que ha dele. Cancelado ou denegado, ela e' a unica da venda: solta-se, e
+    /// nada mais manda cancela-la. Sem resposta, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
+    /// presa: solta, ela seria reenviada.
+    fn acertar_as_trocadas(&mut self) {
+        let trocada =
+            |r: &Registro| r.situacao == Situacao::Autorizada && !r.substituida_por.is_empty();
+        if !self.notas.iter().any(trocada) {
+            return;
+        }
+        let situacoes: std::collections::HashMap<String, Situacao> = self
+            .notas
+            .iter()
+            .map(|r| (r.chave.clone(), r.situacao))
+            .collect();
+        for r in self.notas.iter_mut().filter(|r| trocada(r)) {
+            let do_epec = situacoes.get(&r.substituida_por);
+            r.epec_sem_resposta = do_epec == Some(&Situacao::Pendente);
+            if matches!(do_epec, Some(Situacao::Cancelada | Situacao::Denegada)) {
+                r.substituida_por.clear();
+            }
+        }
+    }
 }
 
 /// A pasta de notas da NF-e.
@@ -189,6 +214,7 @@ impl NotasNfe {
             // a linha de antes nao dizia o ambiente: quem diz e' o XML guardado
             f.ambiente = self.ambiente_da_faixa(f).into();
         }
+        indice.acertar_as_trocadas();
         Ok(indice)
     }
 
@@ -357,14 +383,20 @@ impl NotasNfe {
         })
     }
 
-    /// A vez de enviar as NFC-e off-line desta pasta: a correcao de uma recusada troca o XML com a mesma chave, e a
-    /// retomada (ou outra correcao) ao mesmo tempo mandaria o de antes. Quem chega depois nao espera: recebe a recusa.
-    pub(crate) fn vez_da_offline(&self) -> Result<VezDaOffline, Erro> {
+    /// A vez de reenviar as notas desta pasta. Na NFC-e, a correcao de uma off-line recusada troca o XML com a mesma chave, e
+    /// a retomada (ou outra correcao) ao mesmo tempo mandaria o de antes. Na NF-e, a retomada reenviaria a pendente que o
+    /// EPEC esta trocando: duas notas da venda. Quem chega depois nao espera: recebe a recusa.
+    pub(crate) fn vez_de_enviar(&self) -> Result<VezDeEnviar, Erro> {
         super::trava::BuscaExclusiva::obter(&self.pasta.join(".offline.trava")).map_err(|e| {
             if e == ErroNotas::BuscaEmAndamento {
                 Erro::Conflito(
-                    "as notas emitidas sem internet estao sendo enviadas ou corrigidas agora: espere terminar e tente de novo"
-                        .into(),
+                    if self.modelo() == "65" {
+                        "as notas emitidas sem internet estao sendo enviadas ou corrigidas agora: espere terminar e tente de novo"
+                    } else {
+                        "as notas sem resposta estao sendo retomadas, ou uma delas trocada por EPEC, agora: espere terminar e \
+                         tente de novo"
+                    }
+                    .into(),
                 )
             } else {
                 e.into()
@@ -394,10 +426,15 @@ impl NotasNfe {
     /// Grava a NF-e ASSINADA como pendente ANTES de ela ir a rede, e com isso reserva o numero: uma queda no meio do
     /// envio nunca perde a chave. A nota que ja esta pendente (mesma chave) e' regravada igual.
     ///
+    /// O EPEC com `substitui` toma o lugar daquela pendente, na MESMA gravacao: ela passa a ser a SUBSTITUIDA
+    /// (`substituida_por`), que a retomada so' consulta. Gravado depois, o programa que fechasse no meio deixaria as duas
+    /// soltas, e a retomada as mandaria: duas notas da mesma venda.
+    ///
     /// # Errors
     ///
-    /// [`ErroNotas::NumeroNfeOcupado`] se outra nota ou faixa inutilizada tem o numero; chave, data ou serie invalidas;
-    /// erro de pasta.
+    /// [`ErroNotas::NumeroNfeOcupado`] se outra nota ou faixa inutilizada tem o numero, ou se a que o EPEC substitui nao e'
+    /// mais pendente ou ja foi substituida; [`ErroNotas::NaoEncontrada`] se ela nao esta na pasta; chave, data ou serie
+    /// invalidas; erro de pasta.
     pub fn guardar_pendente(
         &self,
         registro: &Registro,
@@ -425,13 +462,34 @@ impl NotasNfe {
             Some(_) => return Err(ErroNotas::NumeroNfeOcupado),
             None => {}
         }
+        if !registro.substitui.is_empty() {
+            let pendente = indice
+                .notas
+                .iter_mut()
+                .find(|r| r.chave == registro.substitui)
+                .ok_or(ErroNotas::NaoEncontrada)?;
+            if pendente.situacao != Situacao::Pendente || !pendente.substituida_por.is_empty() {
+                return Err(ErroNotas::NumeroNfeOcupado);
+            }
+            pendente.substituida_por.clone_from(&registro.chave);
+            // o que uma consulta de antes disse nao libera a inutilizacao: ela pode ter sido reenviada depois
+            pendente.cstat.clear();
+        }
+        let nova = !caminho.exists();
         atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         indice.notas.retain(|r| r.chave != registro.chave);
         indice.notas.push(Registro {
             situacao: Situacao::Pendente,
             ..registro.clone()
         });
-        self.gravar_indice(indice)
+        let gravado = self.gravar_indice(indice);
+        if gravado.is_err() && nova {
+            // o indice que nao gravou nao sabe da nota, e ela nao vai a rede: refeito dos arquivos, ele a traria como
+            // pendente. O arquivo que nem se apaga so' volta assim se o indice se perder depois
+            // CALADO-OK: a pessoa ja' recebe o erro do indice, e nada foi enviado
+            let _ = std::fs::remove_file(&caminho);
+        }
+        gravado
     }
 
     /// Muda a linha de uma nota sob a trava; `f` recebe a linha e devolve `true` para gravar.
@@ -440,6 +498,15 @@ impl NotasNfe {
         chave: &str,
         f: impl FnOnce(&mut Registro) -> Result<(), ErroNotas>,
     ) -> Result<(), ErroNotas> {
+        self.alterar_e_ler(chave, f).map(|_| ())
+    }
+
+    /// O [`NotasNfe::alterar`] que devolve a linha como ficou gravada, sem ler a pasta de novo.
+    fn alterar_e_ler(
+        &self,
+        chave: &str,
+        f: impl FnOnce(&mut Registro) -> Result<(), ErroNotas>,
+    ) -> Result<Registro, ErroNotas> {
         let chave = self.chave(chave)?;
         let _trava = self.travar()?;
         let mut indice = self.indice()?;
@@ -457,7 +524,15 @@ impl NotasNfe {
         {
             self.gravar_estado(estado)?;
         }
-        self.gravar_indice(indice)
+        indice.acertar_as_trocadas();
+        let ficou = indice
+            .notas
+            .iter()
+            .find(|r| r.chave == chave)
+            .cloned()
+            .ok_or(ErroNotas::NaoEncontrada)?;
+        self.gravar_indice(indice)?;
+        Ok(ficou)
     }
 
     /// Fecha a nota com o resultado da SEFAZ: guarda o `nfeProc` (se veio), anota situacao, protocolo e `cStat` e, quando
@@ -473,13 +548,13 @@ impl NotasNfe {
         nfe_proc: Option<&str>,
         protocolo: &str,
         cstat: &str,
-    ) -> Result<(), ErroNotas> {
+    ) -> Result<Registro, ErroNotas> {
         let atual = self.registro(chave)?;
         if let Some(proc) = nfe_proc {
             let caminho = self.caminho(&atual, "procNFe.xml")?;
             atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         }
-        self.alterar(chave, |r| {
+        let ficou = self.alterar_e_ler(chave, |r| {
             // conferido sob a trava: um cancelamento gravado por outro processo no meio nao se desfaz
             if r.situacao == Situacao::Cancelada && situacao == Situacao::Autorizada {
                 return Ok(());
@@ -499,16 +574,33 @@ impl NotasNfe {
                 let _ = std::fs::remove_file(assinada);
             }
         }
-        Ok(())
+        Ok(ficou)
     }
 
-    /// Desfaz a pendente: a SEFAZ REJEITOU a nota, nada foi gasto e o numero volta a ficar livre.
+    /// Desfaz a pendente: a SEFAZ REJEITOU a nota, nada foi gasto e o numero volta a ficar livre. Se ela e' o EPEC que
+    /// substituia outra pendente, a outra volta a ser uma pendente comum: a venda nao saiu em lugar nenhum.
     ///
     /// # Errors
     ///
     /// [`ErroNotas::NaoEncontrada`], os de gravacao, ou [`ErroNotas::NumeroNfeOcupado`] se a nota nao e' pendente
     /// (autorizada nao se descarta).
     pub fn descartar_pendente(&self, chave: &str) -> Result<(), ErroNotas> {
+        self.descartar(chave, false).map(|_| ())
+    }
+
+    /// Como [`NotasNfe::descartar_pendente`], mas so' se nenhuma retomada ja cuida da nota: outra janela pode estar mandando
+    /// de novo o que esta mandou, e a recusa daqui (656, por exemplo) nao vale para o pedido de la. Vale o mesmo para a que
+    /// outra janela trocou por um EPEC: a venda segue nele. `false` = a nota ficou,
+    /// como a outra janela a deixou.
+    pub(crate) fn descartar_se_ninguem_retomou(&self, chave: &str) -> Result<bool, ErroNotas> {
+        match self.descartar(chave, true) {
+            // a outra janela ja a tirou da pasta
+            Err(ErroNotas::NaoEncontrada) => Ok(true),
+            outro => outro,
+        }
+    }
+
+    fn descartar(&self, chave: &str, so_sem_retomada: bool) -> Result<bool, ErroNotas> {
         let chave = self.chave(chave)?;
         let _trava = self.travar()?;
         let mut indice = self.indice()?;
@@ -519,13 +611,24 @@ impl NotasNfe {
             .find(|r| r.chave == chave)
             .cloned()
             .ok_or(ErroNotas::NaoEncontrada)?;
+        let de_outra_janela = atual.tentativas > 0
+            || atual.situacao != Situacao::Pendente
+            || !atual.substituida_por.is_empty();
+        if so_sem_retomada && de_outra_janela {
+            return Ok(false);
+        }
         if atual.situacao != Situacao::Pendente {
             return Err(ErroNotas::NumeroNfeOcupado);
         }
         indice.notas.retain(|r| r.chave != atual.chave);
+        for r in &mut indice.notas {
+            if r.substituida_por == atual.chave {
+                r.substituida_por.clear();
+            }
+        }
         self.gravar_indice(indice)?;
         let _ = std::fs::remove_file(self.caminho_da_assinada(&atual)?);
-        Ok(())
+        Ok(true)
     }
 
     /// Conta uma consulta da retomada: `tentativas` mais uma e `ultima` no instante dado.
@@ -537,32 +640,6 @@ impl NotasNfe {
         self.alterar(chave, |r| {
             r.tentativas = r.tentativas.saturating_add(1);
             r.ultima = Some(agora);
-            Ok(())
-        })
-    }
-
-    /// Liga a NF-e pendente ao EPEC que registrou a mesma operacao: a pendente passa a ser a SUBSTITUIDA (a retomada deixa de
-    /// reenvia-la) e o EPEC guarda de quem e' o substituto. Grava primeiro a pendente, que e' a que impede o reenvio.
-    ///
-    /// # Errors
-    ///
-    /// [`ErroNotas::NaoEncontrada`] se uma das duas nao esta na pasta, [`ErroNotas::NumeroNfeOcupado`] se a pendente nao e'
-    /// mais pendente ou ja foi substituida, e os de gravacao.
-    pub fn vincular_substituicao(&self, pendente: &str, epec: &str) -> Result<(), ErroNotas> {
-        let (pendente, epec) = (
-            self.chave(pendente)?.to_string(),
-            self.chave(epec)?.to_string(),
-        );
-        self.registro(&epec)?;
-        self.alterar(&pendente, |r| {
-            if r.situacao != Situacao::Pendente || !r.substituida_por.is_empty() {
-                return Err(ErroNotas::NumeroNfeOcupado);
-            }
-            r.substituida_por.clone_from(&epec);
-            Ok(())
-        })?;
-        self.alterar(&epec, |r| {
-            r.substitui.clone_from(&pendente);
             Ok(())
         })
     }
@@ -592,6 +669,14 @@ impl NotasNfe {
     pub fn anotar_consulta(&self, chave: &str, cstat: &str) -> Result<(), ErroNotas> {
         self.alterar(chave, |r| {
             r.cstat = cstat.to_string();
+            Ok(())
+        })
+    }
+
+    /// Anota quando a SEFAZ disse pela primeira vez que nao tem nada da nota de EPEC vencida ([`Registro::nao_consta_desde`]).
+    pub(crate) fn anotar_nao_consta(&self, chave: &str, agora: i64) -> Result<(), ErroNotas> {
+        self.alterar(chave, |r| {
+            r.nao_consta_desde.get_or_insert(agora);
             Ok(())
         })
     }
