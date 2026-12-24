@@ -159,6 +159,9 @@ private val emitindo = mutableStateOf(false)
 /** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
 private var desfechoDoEnvio: Desfecho? = null
 
+/** Como terminou o ultimo cancelamento (ou a conferencia dele) deste processo e, se a Receita nao respondeu, a nota a conferir. */
+private var desfechoDoCancelamento: Pair<Desfecho, NotaBase?>? = null
+
 /** Muda no fim de cada envio: o que falha antes de a tela redesenhar nao chega a mudar `emitindo` para ela. */
 private val enviosTerminados = mutableIntStateOf(0)
 
@@ -1344,7 +1347,8 @@ private fun TelaNotas(
     // o desfecho do ultimo cancelamento ou conferencia; `podeConferir` = sem resposta da Receita
     var desfecho by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
     var podeConferir by rememberSaveable(stateSaver = NotaBase.guarda) { mutableStateOf(null) }
-    var ocupado by remember { mutableStateOf(false) }
+    // o pedido no ar e' do processo: com ele nao se sai desta tela, e a tela recriada no meio dele o encontra
+    var ocupado by emitindo
     var versao by remember { mutableIntStateOf(0) }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val generico = stringResource(R.string.falha_generica)
@@ -1352,6 +1356,16 @@ private fun TelaNotas(
         withContext(Dispatchers.IO) { runCatching { motor.notasEmitidas() } }
             .onSuccess { notas = it }
             .onFailure { falha = mensagem(it, generico) }
+    }
+
+    // a tela recriada no meio do pedido mostra o desfecho de verdade e relê a lista
+    androidx.compose.runtime.LaunchedEffect(enviosTerminados.intValue) {
+        desfechoDoCancelamento?.let { (d, conferir) ->
+            desfecho = d
+            podeConferir = conferir
+            desfechoDoCancelamento = null
+            versao++
+        }
     }
 
     // a chamada que espera a senha do certificado (de quem nao a guardou neste aparelho)
@@ -1369,13 +1383,18 @@ private fun TelaNotas(
         ocupado = true
         desfecho = null
         podeConferir = null
-        escopo.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
-            desfecho = r.fold({ Desfecho(it, true) }, { Desfecho(mensagem(it, generico), false) })
-            // so' a falha sem resposta deixa conferir depois (a mensagem do motor ja diz isso)
-            if (r.isFailure && r.exceptionOrNull()?.message?.contains("Conferir") == true) podeConferir = n
-            ocupado = false
-            versao++
+        desfechoDoCancelamento = null
+        // vai ate' o fim mesmo com a tela recriada no meio: a Receita ja' tem o pedido, e o desfecho nao pode se perder
+        escopo.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
+                val d = r.fold({ Desfecho(it, true) }, { Desfecho(mensagem(it, generico), false) })
+                // so' a falha sem resposta deixa conferir depois (a mensagem do motor ja diz isso)
+                val semResposta = r.isFailure && r.exceptionOrNull()?.message?.contains("Conferir") == true
+                desfechoDoCancelamento = Pair(d, n.takeIf { semResposta })
+                ocupado = false
+                enviosTerminados.intValue++
+            }
         }
     }
 
