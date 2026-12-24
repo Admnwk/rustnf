@@ -115,7 +115,7 @@ internal data class FormMensal(
     companion object {
         fun de(m: NotaMensal) = FormMensal(
             m.apelido, m.apelido, m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao,
-            Mascaras.limparValor(m.valor), m.dia.toString(), m.issRetido,
+            Mascaras.limparValor(m.valor), m.dia.toString(), m.issRetido == true,
         )
 
         fun de(p: PedidoServico) = FormMensal(

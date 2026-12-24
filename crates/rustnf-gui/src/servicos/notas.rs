@@ -94,16 +94,12 @@ impl Servicos {
             .map_err(|_| ErroTela::LeituraDaPasta)
     }
 
-    /// As DPS enviadas que ficaram sem resposta da Sefin, em palavras. A pasta que nao se le ja' e' dita pela lista.
+    /// As DPS enviadas que ficaram sem resposta da Sefin, em palavras; `None` = ha anotacao que nao se le, e a tela o diz.
     #[must_use]
-    pub fn dps_sem_resposta(&self, config: &Config) -> Vec<String> {
-        self.notas_da(config)
-            .ok()
-            .and_then(|n| n.sem_resposta().ok())
-            .unwrap_or_default()
-            .iter()
-            .map(rustnf_app::notas::SemResposta::frase)
-            .collect()
+    pub fn dps_sem_resposta(&self, config: &Config) -> Option<Vec<String>> {
+        // CALADO-OK: o `None` vira o aviso de `texto_sem_resposta`
+        let anotadas = self.notas_da(config).ok()?.sem_resposta().ok()?;
+        Some(anotadas.iter().map(|s| s.frase()).collect())
     }
 
     /// As chaves das notas de `registros` emitidas em ambiente de testes. O ambiente vem do XML de cada uma e nao muda: so' se
@@ -120,9 +116,14 @@ impl Servicos {
         registros
             .iter()
             .filter(|r| {
-                *lidas
-                    .entry(r.chave.clone())
-                    .or_insert_with(|| notas.de_homologacao(r))
+                if let Some(de_teste) = lidas.get(&r.chave) {
+                    return *de_teste;
+                }
+                // so' o que se leu fica guardado: o XML fora do lugar agora pode voltar
+                match notas.ambiente_de_teste(r) {
+                    Some(de_teste) => *lidas.entry(r.chave.clone()).or_insert(de_teste),
+                    None => false,
+                }
             })
             .map(|r| r.chave.clone())
             .collect()

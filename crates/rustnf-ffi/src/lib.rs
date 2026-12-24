@@ -440,8 +440,8 @@ pub struct NotaMensal {
     pub feita: bool,
     /// Ja passou do dia do lembrete e a nota nao foi feita.
     pub devida: bool,
-    /// O cliente retem o ISS.
-    pub iss_retido: bool,
+    /// O cliente retem o ISS; vazio = a nota mensal e' de antes deste campo, e a tela pergunta.
+    pub iss_retido: Option<bool>,
 }
 
 fn hoje_em_brasilia() -> chrono::NaiveDate {
@@ -1082,15 +1082,14 @@ impl Motor {
             Status::Rejeitada => self.apagar_pendente(config)?,
             _ if sem_resposta(r) => {
                 self.gravar_pendente(config, &congelado, pedido, &r.frase)?;
-                if let (Some(serie), Some(numero)) =
-                    (congelado["serie"].as_str(), congelado["numero"].as_u64())
-                {
-                    // CALADO-OK: neste aparelho quem guarda a nota sem resposta e' o pedido congelado; a anotacao da pasta
-                    // que sobra nao aparece em tela nenhuma
-                    let _ = notas.esquecer_sem_resposta(serie, numero);
-                }
                 if r.http == 0 {
-                    return Err(falha(AVISO_SEM_CONEXAO));
+                    // o `FalhaRede::Tls` da biblioteca: a internet esta boa, e quem recusa e' a conexao segura
+                    let tls = r.detalhe.starts_with("TLS:");
+                    return Err(falha(if tls {
+                        AVISO_CONEXAO_SEGURA
+                    } else {
+                        AVISO_SEM_CONEXAO
+                    }));
                 }
                 let texto = emissao_de(&emitida)
                     .err()
@@ -1652,7 +1651,7 @@ impl Motor {
                     descricao,
                     valor,
                     dia,
-                    iss_retido,
+                    iss_retido: Some(iss_retido),
                     feita: antigo.map(|a| a.feita.clone()).unwrap_or_default(),
                 };
                 Ok((nova, antigo.map(|a| a.apelido.clone())))
@@ -1712,6 +1711,10 @@ fn texto_da_falha(r: &Resultado) -> String {
 const AVISO_SEM_CONEXAO: &str =
     "Sem resposta da Receita: confira a internet. O pedido ficou guardado como pendente e a nota PODE ter sido emitida. \
      Quando a conexao voltar, use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir outra.";
+const AVISO_CONEXAO_SEGURA: &str =
+    "A conexao segura com a Receita falhou: confira a data e a hora do aparelho e a validade do certificado. O pedido ficou \
+     guardado como pendente e a nota PODE ter sido emitida: use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir \
+     outra.";
 const AVISO_PENDENTE: &str =
     "A nota PODE ter sido emitida. Ela ficou guardada como pendente: use Tentar de novo \
      (o mesmo pedido, sem duplicar) antes de emitir outra.";

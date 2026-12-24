@@ -462,6 +462,8 @@ impl Formulario {
     /// regime errado sai em todas as notas.
     pub fn esquecer_o_simples(&mut self) {
         self.dados.op_simples = 0;
+        // e' o estado inicial da tela, e nao uma mudanca da pessoa
+        self.inicial.op_simples = 0;
     }
 
     /// Escolhe o Simples Nacional. Fora de ME/EPP o regime de apuracao nao se aplica; MEI nao tem regime especial.
@@ -1140,7 +1142,9 @@ mod testes {
         // a inscricao municipal e' opcional na DPS: em municipio sem registro no CNC, informa-la rejeita a nota (E0120)
         assert!(f.erros_do_passo(Passo::Emitente).vazio());
         // no primeiro uso o Simples se escolhe; ate' la' nada mudou no arquivo, e nada se salva
+        let alterado = f.alterado();
         f.esquecer_o_simples();
+        assert_eq!(f.alterado(), alterado);
         assert_eq!(
             f.erros_do_passo(Passo::Emitente).do_campo(Campo::OpSimples),
             Some(FALTA_O_SIMPLES)

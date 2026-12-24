@@ -770,13 +770,18 @@ pub async fn atualizar_com(
     };
     let relatorio = atualizar_pedido(emissor, notas, &pedido).await?;
     imprimir_relatorio(&relatorio, a.json)?;
-    if relatorio.falhas.is_empty() {
+    let por_conferir = relatorio
+        .sem_resposta
+        .iter()
+        .filter(|d| d.destino.falta_conferir())
+        .count();
+    if relatorio.falhas.len() + por_conferir == 0 {
         Ok(())
     } else {
         Err(Erro::Rede(format!(
-            "{} (veja as falhas acima)",
+            "{} (veja acima)",
             rustnf::texto::quantas(
-                relatorio.falhas.len(),
+                relatorio.falhas.len() + por_conferir,
                 "nota nao pode ser conferida",
                 "notas nao puderam ser conferidas"
             )

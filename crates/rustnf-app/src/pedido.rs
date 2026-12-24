@@ -7,7 +7,7 @@
 
 use rustnf::nfse::leitura::Nfse;
 use rustnf::nfse::sefin::{Resultado, Status};
-use rustnf::nfse::Dps;
+use rustnf::nfse::{id_da_dps, Dps};
 use serde_json::{json, Value};
 
 use crate::config::{aplicar_emitente, Emitente};
@@ -66,9 +66,6 @@ pub struct Emitida {
 
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
-const AVISO_SEM_RESPOSTA: &str =
-    "ATENCAO: a nota pode ter sido emitida, e a pasta de notas nao pode anotar esta DPS: guarde a \
-     serie e o numero dela e confira na Sefin";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
 /// O que do pedido se compara com a nota recuperada.
@@ -252,17 +249,17 @@ pub async fn emitir_pedido_completo(
     let serie = dps.serie.as_str().to_string();
     let numero = dps.numero.as_str().to_string();
     let enviado = Enviado::da_dps(&dps);
-    let resultado = emissao::enviar(emissor, dps, folga_segundos).await?;
-    let sem_resposta = notas.and_then(|notas| {
-        acertar_sem_resposta(
-            notas,
-            &resultado,
-            &enviado,
-            &serie,
-            &numero,
-            emissor.ambiente(),
-        )
-    });
+    // anotada antes do envio: se o programa morrer esperando a resposta, a pasta diz que a nota pode existir
+    let anotada = match notas {
+        Some(notas) => anotar_antes(notas, &dps, &enviado, emissor.ambiente())?,
+        None => None,
+    };
+    let resultado = emissao::enviar(emissor, dps, folga_segundos).await;
+    let sem_resposta = match (notas, &anotada) {
+        (Some(notas), Some(a)) => acertar_sem_resposta(notas, resultado.as_ref().ok(), a),
+        _ => None,
+    };
+    let resultado = resultado?;
     let diferencas = match (&resultado.nfse, resultado.recuperada) {
         (Some(nfse), true) => enviado.diferencas(nfse),
         _ => Vec::new(),
@@ -295,47 +292,54 @@ pub async fn emitir_pedido_completo(
     Ok(emitida)
 }
 
-/// Sem resposta da Sefin: anota a DPS na pasta e diz qual ela e' (e que repetir o pedido com o MESMO numero nao emite
-/// outra). Com resposta: a anotacao de uma tentativa anterior sai.
-fn acertar_sem_resposta(
+/// A anotacao deste envio e a que ja estava na pasta com o mesmo numero.
+struct Anotada {
+    agora: SemResposta,
+    antes: Option<SemResposta>,
+}
+
+/// Anota a DPS que vai sair. `None` = a montagem recusa esta DPS (sem Id, ou o numero fora da faixa), e nada vai a' rede.
+fn anotar_antes(
     notas: &Notas,
-    r: &Resultado,
+    dps: &Dps,
     enviado: &Enviado,
-    serie: &str,
-    numero: &str,
     ambiente: u8,
-) -> Option<String> {
-    // fora da faixa a montagem ja' recusou o pedido
-    let n = numero.parse::<u64>().ok()?;
-    match r.status {
-        Status::Autorizada | Status::Rejeitada => {
-            // CALADO-OK: a anotacao que sobra so' pede uma conferencia a mais, e a conferencia a apaga
-            let _ = notas.esquecer_sem_resposta(serie, n);
-            None
-        }
+) -> Result<Option<Anotada>, Erro> {
+    let (Ok(id_dps), Ok(numero)) = (id_da_dps(dps), dps.numero.as_str().parse()) else {
+        return Ok(None);
+    };
+    let agora = SemResposta {
+        serie: dps.serie.as_str().to_string(),
+        numero,
+        id_dps,
+        ambiente,
+        enviada_em: chrono::Utc::now().timestamp(),
+        tomador_nome: enviado.nome.clone(),
+        valor_servico: enviado.valor.clone(),
+    };
+    let antes = notas.anotar_sem_resposta(&agora)?;
+    Ok(Some(Anotada { agora, antes }))
+}
+
+/// Com a resposta da Sefin, a anotacao sai. Recusada (`None` = pela montagem, sem ir a' rede), ela volta a ser a da tentativa
+/// anterior com o mesmo numero, que ainda pode ter virado nota. Sem resposta, fica, e a frase diz qual e'.
+fn acertar_sem_resposta(notas: &Notas, r: Option<&Resultado>, a: &Anotada) -> Option<String> {
+    let antes = match r.map(|r| (r.status, r)) {
+        Some((Status::Autorizada, _)) => None,
         // recusa local da biblioteca: nada saiu para a rede
-        Status::Erro if r.http == 0 && r.detalhe.is_empty() => None,
-        Status::Pendente | Status::Indisponivel | Status::Erro => {
-            let anotada = notas.anotar_sem_resposta(&SemResposta {
-                serie: serie.to_string(),
-                numero: n,
-                id_dps: r.id_dps.clone(),
-                ambiente,
-                enviada_em: chrono::Utc::now().timestamp(),
-                tomador_nome: enviado.nome.clone(),
-                valor_servico: enviado.valor.clone(),
-            });
-            Some(if anotada.is_ok() {
-                format!(
-                    "A DPS {serie}/{n} ficou anotada na pasta de notas: confira-a antes de emitir de novo, ou repita o pedido \
-                     com este mesmo numero"
-                )
-            } else {
-                format!("DPS {serie}/{n}. {AVISO_SEM_RESPOSTA}")
-            })
+        None | Some((Status::Rejeitada, _)) => a.antes.as_ref(),
+        Some((Status::Erro, r)) if r.http == 0 && r.detalhe.is_empty() => a.antes.as_ref(),
+        Some(_) => {
+            return Some(format!(
+                "A DPS {}/{} ficou anotada na pasta de notas: confira-a antes de emitir de novo, ou repita o pedido com este \
+                 mesmo numero",
+                a.agora.serie, a.agora.numero
+            ))
         }
-        Status::Ok | Status::NaoEncontrada | Status::Registrado => None,
-    }
+    };
+    // CALADO-OK: a anotacao que sobra so' pede uma conferencia a mais, e a conferencia a apaga
+    let _ = notas.esquecer_sem_resposta(&a.agora, antes);
+    None
 }
 
 /// O que a Sefin disse de uma DPS que tinha ficado sem resposta.
@@ -357,6 +361,15 @@ pub enum DestinoDaDps {
 }
 
 impl DestinoDaDps {
+    /// Ainda nao se sabe se a nota existe, ou ela existe e nao esta na pasta: a conferencia tem de ser refeita.
+    #[must_use]
+    pub fn falta_conferir(self) -> bool {
+        matches!(
+            self,
+            Self::EmitidaSemGuardar | Self::AindaNao | Self::SemResposta
+        )
+    }
+
     /// O que aconteceu e o que fazer.
     #[must_use]
     pub fn frase(self) -> &'static str {
@@ -410,7 +423,7 @@ async fn conferir_uma(
     }
     let r = emissor.consultar_dps(&s.id_dps, true).await;
     let sair = |ok: DestinoDaDps, se_nao: DestinoDaDps| {
-        if notas.esquecer_sem_resposta(&s.serie, s.numero).is_ok() {
+        if notas.esquecer_sem_resposta(s, None).is_ok() {
             ok
         } else {
             se_nao
@@ -556,6 +569,7 @@ mod testes {
         status: Status,
         recuperada: bool,
         chamadas: AtomicUsize,
+        nunca_responde: bool,
     }
 
     impl Falso {
@@ -564,6 +578,7 @@ mod testes {
                 status,
                 recuperada: false,
                 chamadas: AtomicUsize::new(0),
+                nunca_responde: false,
             }
         }
 
@@ -609,6 +624,9 @@ mod testes {
 
         async fn emitir(&self, _dps: &Dps) -> Resultado {
             self.chamadas.fetch_add(1, Ordering::Relaxed);
+            if self.nunca_responde {
+                std::future::pending::<()>().await;
+            }
             self.responder()
         }
 
@@ -665,6 +683,7 @@ mod testes {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         };
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-rejeitada");
@@ -747,9 +766,16 @@ mod testes {
         assert_eq!(notas.listar().unwrap().len(), 1);
         assert!(notas.sem_resposta().unwrap().is_empty());
         assert_eq!(notas.proximo_numero("1").unwrap(), 2);
-        // a resposta do reenvio tambem a tira
+        // a recusa do reenvio nao diz que a primeira tentativa nao virou nota: a anotacao dela volta
         emitir(Status::Pendente);
-        assert_eq!(notas.sem_resposta().unwrap()[0].numero, 2);
+        let primeira = notas.sem_resposta().unwrap();
+        assert_eq!(primeira[0].numero, 2);
+        assert!(primeira[0].id_dps.starts_with("DPS") && primeira[0].id_dps.len() == 45);
+        assert_eq!(emitir(Status::Rejeitada), None);
+        assert_eq!(notas.sem_resposta().unwrap(), primeira);
+        // autorizada, ela sai; e a recusada na primeira vez nao deixa nada
+        assert_eq!(emitir(Status::Autorizada), None);
+        assert!(notas.sem_resposta().unwrap().is_empty());
         assert_eq!(emitir(Status::Rejeitada), None);
         assert!(notas.sem_resposta().unwrap().is_empty());
         // a forma JSON diz qual foi
@@ -761,7 +787,68 @@ mod testes {
             Some(&notas),
         ))
         .unwrap_err();
-        assert!(e.to_string().contains("DPS 1/2 ficou anotada"), "{e}");
+        assert!(e.to_string().contains("DPS 1/3 ficou anotada"), "{e}");
+    }
+
+    /// O programa que morre esperando a resposta deixa a DPS anotada: ela pode ter virado nota.
+    #[test]
+    fn a_dps_se_anota_antes_do_envio() {
+        let emitente = Emitente::default();
+        let pasta = PastaTemporaria::nova("pedido-morto-no-meio");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let falso = Falso {
+            nunca_responde: true,
+            ..Falso::novo(Status::Autorizada)
+        };
+        {
+            let mut f = Box::pin(emitir_pedido_completo(
+                &falso,
+                pedido_sem_numero(),
+                &emitente,
+                60,
+                Some(&notas),
+            ));
+            let mut cx = Context::from_waker(Waker::noop());
+            assert!(f.as_mut().poll(&mut cx).is_pending());
+        }
+        assert_eq!(falso.chamadas.load(Ordering::Relaxed), 1);
+        assert_eq!(notas.sem_resposta().unwrap().len(), 1);
+        // a que a montagem recusa nao se anota
+        let mut ruim = pedido_sem_numero();
+        ruim["serie"] = json!("2");
+        ruim["servico"]["ctribnac"] = json!("1");
+        assert!(bloquear(emitir_pedido_completo(
+            &Falso::novo(Status::Autorizada),
+            ruim,
+            &emitente,
+            60,
+            Some(&notas),
+        ))
+        .is_err());
+        assert_eq!(notas.sem_resposta().unwrap().len(), 1);
+    }
+
+    /// A anotacao so' sai pela DPS que ela diz: nem a do outro ambiente, nem a que se anotou de novo enquanto a Sefin respondia.
+    #[test]
+    fn a_anotacao_de_outra_tentativa_nao_sai() {
+        let pasta = PastaTemporaria::nova("anotacao-de-outra");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let uma = |ambiente, enviada_em| SemResposta {
+            serie: "1".into(),
+            numero: 7,
+            ambiente,
+            enviada_em,
+            ..SemResposta::default()
+        };
+        assert_eq!(notas.anotar_sem_resposta(&uma(1, 10)).unwrap(), None);
+        assert_eq!(notas.anotar_sem_resposta(&uma(2, 11)).unwrap(), None);
+        notas.esquecer_sem_resposta(&uma(2, 11), None).unwrap();
+        assert_eq!(notas.sem_resposta().unwrap(), [uma(1, 10)]);
+        // reanotada no meio da conferencia
+        let antes = notas.anotar_sem_resposta(&uma(1, 20)).unwrap();
+        assert_eq!(antes, Some(uma(1, 10)));
+        notas.esquecer_sem_resposta(&uma(1, 10), None).unwrap();
+        assert_eq!(notas.sem_resposta().unwrap(), [uma(1, 20)]);
     }
 
     /// A enviada em producao nao se confere com a configuracao em testes: "nao encontrada" la' nao diz nada.
@@ -793,6 +880,7 @@ mod testes {
             status: Status::Autorizada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         };
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-autorizada");
@@ -865,6 +953,7 @@ mod testes {
             status: Status::Autorizada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         });
         assert_eq!(e.numero_dps, Some(1));
         let de_novo = emitir_com_chave(&recuperador());
@@ -876,6 +965,7 @@ mod testes {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         };
         let i = crate::idempotencia::Idempotencia::tomar(
             Some(pasta.caminho()),
@@ -924,11 +1014,13 @@ mod testes {
             status: Status::Autorizada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         };
         let a = com_chave(&Falso {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         });
         assert_eq!(a.numero_dps, Some(1));
         // B, sem chave, toma o numero que a rejeitada deixou livre
@@ -950,6 +1042,7 @@ mod testes {
             status: Status::Autorizada,
             recuperada: true,
             chamadas: AtomicUsize::new(0),
+            nunca_responde: false,
         }
     }
 

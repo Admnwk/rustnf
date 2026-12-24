@@ -20,7 +20,7 @@ pub mod sefin;
 
 pub use base::{ErroNfse, Valor};
 pub use dps::{
-    aliquota_iss, id_dps, leiaute_no_dia, montar, montar_no_dia, AjusteLocImovel, AtividadeEvento,
+    aliquota_iss, id_da_dps, id_dps, leiaute_no_dia, montar, montar_no_dia, AjusteLocImovel, AtividadeEvento,
     BemMovel, CobrancaCondominio, ComercioExterior, Condominio, Deducao, DescontoCondominio,
     DetCobrancaCondominio, DocAjusteBC, DocDeducao, DocReembolso, Dps, Endereco, EnderecoSimples,
     IbsCbs, Imovel, InfoComplementar, LocacaoImovel, Obra, Pessoa, PisCofins, Prestador, Servico,

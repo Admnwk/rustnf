@@ -99,8 +99,8 @@ pub(super) struct TelaNotas {
     pub(super) exportando: bool,
     /// O que a ultima exportacao fez (ou por que falhou).
     pub(super) exportacao: Option<(Gravidade, String)>,
-    /// As DPS enviadas sem resposta da Sefin, em palavras.
-    pub(super) sem_resposta: Vec<String>,
+    /// As DPS enviadas sem resposta da Sefin, em palavras; `None` = as anotacoes nao se leem.
+    pub(super) sem_resposta: Option<Vec<String>>,
     _subs: Vec<Subscription>,
 }
 
@@ -185,7 +185,7 @@ impl TelaNotas {
             pacote,
             exportando: false,
             exportacao: None,
-            sem_resposta: Vec::new(),
+            sem_resposta: Some(Vec::new()),
             _subs: vec![s1, s2, s3],
         }
     }
@@ -532,8 +532,9 @@ impl TelaNotas {
                     .disabled(ocupada || !self.pronta)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let registros = this.lista.registros_visiveis();
+                        let sem_resposta = this.sem_resposta.as_ref().is_none_or(|l| !l.is_empty());
                         this.conferir
-                            .update(cx, |c, cx| c.iniciar(registros, window, cx));
+                            .update(cx, |c, cx| c.iniciar(registros, sem_resposta, window, cx));
                     })),
             )
             .child(
@@ -624,11 +625,8 @@ impl TelaNotas {
             .when_some(self.exportacao.clone(), |d, (grav, texto)| {
                 d.child(faixa(grav, texto, cx).id("exportacao-de-notas"))
             })
-            .when(!self.sem_resposta.is_empty(), |d| {
-                d.child(
-                    faixa(Gravidade::Aviso, texto_sem_resposta(&self.sem_resposta), cx)
-                        .id("notas-sem-resposta"),
-                )
+            .when_some(texto_sem_resposta(self.sem_resposta.as_deref()), |d, t| {
+                d.child(faixa(Gravidade::Aviso, t, cx).id("notas-sem-resposta"))
             })
             .into_any_element()
     }

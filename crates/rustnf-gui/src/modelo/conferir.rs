@@ -182,20 +182,32 @@ pub fn explicar_falha(motivo: &str) -> (String, String) {
             "Veja se a pasta está acessível e confira de novo.".into(),
         );
     }
+    if m.starts_with("as DPS sem resposta nao puderam ser conferidas") {
+        return (
+            "As notas que ficaram sem resposta não foram conferidas.".into(),
+            SEM_LER_AS_ANOTADAS.into(),
+        );
+    }
     (
         "A Sefin não respondeu a esta nota.".into(),
         "Tente de novo mais tarde: conferir só consulta, não altera nada na Sefin.".into(),
     )
 }
 
-/// O aviso da tela Notas: ha DPS enviada sem resposta da Sefin.
+/// O aviso da tela Notas: ha DPS enviada sem resposta da Sefin (`None` = as anotacoes nao se leem).
 #[must_use]
-pub fn texto_sem_resposta(dps: &[String]) -> String {
-    format!(
-        "Sem resposta da Sefin, e a nota pode ter sido emitida: {}. Confira a situação das notas na Sefin antes de emitir de novo.",
-        dps.join("; ")
-    )
+pub fn texto_sem_resposta(dps: Option<&[String]>) -> Option<String> {
+    match dps {
+        None => Some(SEM_LER_AS_ANOTADAS.into()),
+        Some([]) => None,
+        Some(dps) => Some(format!(
+            "Sem resposta da Sefin, e a nota pode ter sido emitida: {}. Confira a situação das notas na Sefin antes de emitir de novo.",
+            dps.join("; ")
+        )),
+    }
 }
+
+const SEM_LER_AS_ANOTADAS: &str = "Há nota de serviço enviada sem resposta da Sefin, e a anotação dela na pasta de notas (sem_resposta) não se lê. Confira no portal da NFS-e se a nota saiu antes de emitir de novo.";
 
 /// O que a Sefin disse da DPS que tinha ficado sem resposta, e o que fazer.
 #[must_use]
@@ -317,6 +329,9 @@ impl ResultadoDoLote {
                 n => format!("{n} não deu para conferir"),
             });
         }
+        if self.total == 0 && !self.sem_resposta.is_empty() {
+            return "Conferi o que tinha ficado sem resposta da Sefin.".into();
+        }
         let inicio = if self.parado {
             format!(
                 "Parei depois de {} de {}. O que já foi conferido ficou gravado.",
@@ -332,7 +347,8 @@ impl ResultadoDoLote {
     /// Alguma coisa mudou na pasta: a lista deve ser lida de novo.
     #[must_use]
     pub fn mudou_a_pasta(&self) -> bool {
-        !self.mudaram.is_empty() || self.achou_nota
+        // a que a Sefin nao tem tambem muda a tela: o aviso dela sai
+        !self.mudaram.is_empty() || self.achou_nota || !self.sem_resposta.is_empty()
     }
 }
 

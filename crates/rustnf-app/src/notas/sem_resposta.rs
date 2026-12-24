@@ -2,8 +2,9 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As NFS-e enviadas que ficaram sem resposta da Sefin (`<pasta>/sem_resposta/<serie>-<numero>.json`): a nota PODE existir, e
-//! sem esta anotacao so' quem viu a mensagem na hora saberia. Sai daqui quando a Sefin responde pela mesma DPS.
+//! As NFS-e enviadas que ainda nao tem resposta da Sefin (`<pasta>/sem_resposta/<serie>-<numero>-<ambiente>.json`): a nota PODE
+//! existir, e sem esta anotacao so' quem viu a mensagem na hora saberia. E' gravada ANTES do envio (o programa pode morrer
+//! esperando) e sai quando a Sefin responde pela mesma DPS.
 
 use std::path::PathBuf;
 
@@ -45,38 +46,54 @@ impl SemResposta {
     }
 }
 
+fn ler_se_existe(caminho: &std::path::Path) -> Result<Option<SemResposta>, ErroNotas> {
+    caminho.exists().then(|| ler_json(caminho)).transpose()
+}
+
 impl Notas {
-    fn caminho_sem_resposta(&self, serie: &str, numero: u64) -> Result<PathBuf, ErroNotas> {
-        let serie = serie_normal(serie)?;
-        Ok(self
-            .pasta
-            .join(PASTA)
-            .join(format!("{serie}-{numero}.json")))
+    fn caminho_sem_resposta(&self, s: &SemResposta) -> Result<PathBuf, ErroNotas> {
+        // o numero de teste e o de producao sao de contagens da Sefin diferentes: um nao apaga o outro
+        let ambiente = if s.ambiente == 1 { "producao" } else { "teste" };
+        let nome = format!("{}-{}-{ambiente}.json", serie_normal(&s.serie)?, s.numero);
+        Ok(self.pasta.join(PASTA).join(nome))
     }
 
-    /// Anota a DPS que ficou sem resposta. A mesma serie e numero troca a anotacao.
+    /// Anota a DPS que vai ser enviada. A mesma serie, numero e ambiente troca a anotacao; devolve a que estava la'.
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::Bloqueada`] ou erro de pasta.
-    pub fn anotar_sem_resposta(&self, s: &SemResposta) -> Result<(), ErroNotas> {
-        let caminho = self.caminho_sem_resposta(&s.serie, s.numero)?;
+    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::Bloqueada`], [`ErroNotas::Corrompido`] ou erro de pasta.
+    pub fn anotar_sem_resposta(&self, s: &SemResposta) -> Result<Option<SemResposta>, ErroNotas> {
+        let caminho = self.caminho_sem_resposta(s)?;
         let _trava = Trava::obter(&self.pasta)?;
         std::fs::create_dir_all(self.pasta.join(PASTA)).map_err(|_| ErroNotas::Gravacao)?;
-        gravar_json(&caminho, s)
+        let antes = ler_se_existe(&caminho)?;
+        gravar_json(&caminho, s)?;
+        Ok(antes)
     }
 
-    /// A Sefin respondeu pela DPS: a anotacao sai. Sem anotacao, nada a fazer.
+    /// A DPS `s` se resolveu: a anotacao sai, ou volta a ser a `de_antes` (a de uma tentativa anterior com o mesmo numero, que
+    /// ainda ninguem conferiu). Se a anotacao de agora ja e' outra, fica como esta.
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::SerieInvalida`], [`ErroNotas::Bloqueada`] ou erro de pasta.
-    pub fn esquecer_sem_resposta(&self, serie: &str, numero: u64) -> Result<(), ErroNotas> {
-        let caminho = self.caminho_sem_resposta(serie, numero)?;
+    /// Os de [`Notas::anotar_sem_resposta`].
+    pub fn esquecer_sem_resposta(
+        &self,
+        s: &SemResposta,
+        de_antes: Option<&SemResposta>,
+    ) -> Result<(), ErroNotas> {
+        let caminho = self.caminho_sem_resposta(s)?;
         if !caminho.exists() {
             return Ok(());
         }
         let _trava = Trava::obter(&self.pasta)?;
+        if ler_se_existe(&caminho)?.as_ref() != Some(s) {
+            return Ok(());
+        }
+        if let Some(antes) = de_antes {
+            return gravar_json(&caminho, antes);
+        }
         match std::fs::remove_file(&caminho) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ErroNotas::Gravacao),
             _ => Ok(()),

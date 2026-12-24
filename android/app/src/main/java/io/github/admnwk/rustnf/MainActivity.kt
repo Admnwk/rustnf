@@ -969,7 +969,7 @@ private fun TelaEmitir(
             codigo = mensal.codigoServico
             descricao = mensal.descricao
             valor = Mascaras.limparValor(mensal.valor)
-            issRetido = mensal.issRetido && !mei
+            issRetido = mensal.issRetido == true && !mei
         } else if (base != null) {
             // vazio ate' ler a nota: se a leitura falha, os dados de outra nota nao podem ficar no lugar dos dela
             documento = ""
@@ -1212,6 +1212,8 @@ private fun TelaEmitir(
                     stringResource(
                         when {
                             issRetido && documento.isEmpty() -> R.string.iss_retido_sem_cliente
+                            // gravada antes de a nota de todo mes guardar isto
+                            daMensal != null && daMensal?.issRetido == null && !issRetido -> R.string.iss_retido_mensal
                             else -> R.string.iss_retido_ajuda
                         }
                     ),

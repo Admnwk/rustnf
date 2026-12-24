@@ -79,7 +79,7 @@ internal fun guardaMensal(mensais: () -> List<NotaMensal>?): Saver<NotaMensal?, 
         } else {
             NotaMensal(
                 l[0], l[1], l[2], l[3], l[4], l[5], l[6].toUByte(), l[7], l[8], l[9].toBoolean(), l[10].toBoolean(),
-                l.getOrNull(11).toBoolean(),
+                l.getOrNull(11)?.toBooleanStrictOrNull(),
             )
         }
     },

@@ -8,7 +8,7 @@
 //! <pasta>/<AAAA>/<MM>/<chave>.xml   o XML da NFS-e autorizada que a Sefin devolve
 //! <pasta>/indice.json               uma linha por nota (chave, numero, serie, data, valor, situacao, tomador)
 //! <pasta>/estado.json               o ultimo numero de DPS usado em cada serie
-//! <pasta>/sem_resposta/<serie>-<numero>.json  a DPS enviada sem resposta da Sefin: a nota pode existir (veja [`SemResposta`])
+//! <pasta>/sem_resposta/<serie>-<numero>-<ambiente>.json  a DPS enviada sem resposta da Sefin: a nota pode existir (veja [`SemResposta`])
 //! <pasta>/recebidas/...             as NFS-e RECEBIDAS pelo ADN, separadas das emitidas (veja [`recebidas`])
 //! <pasta>/aguardando/<id>.json     pedidos de agente que esperam a confirmacao de uma pessoa (veja [`crate::aguardando`])
 //! <pasta>/trilha/AAAA-MM.jsonl    o registro de quem pediu o que (veja [`crate::trilha`])
