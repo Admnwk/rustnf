@@ -967,10 +967,7 @@ mod testes {
         assert_eq!(campo_do_codigo("E9999"), None);
         assert_eq!(campo_do_codigo(""), None);
         // sem saber do convenio: os dois codigos, do mesmo campo
-        assert_eq!(
-            campo_do_codigo("E0621/E0628"),
-            Some(CampoNota::AliquotaIss)
-        );
+        assert_eq!(campo_do_codigo("E0621/E0628"), Some(CampoNota::AliquotaIss));
     }
 
     /// Recusas de verdade da biblioteca (sem passar pela conferencia propria) caem no campo que a tabela promete.

@@ -165,7 +165,9 @@ fn deducao_por_regime() {
     let manutencao = ("/servico/ctribnac", json!("140101"));
     let fora = [deducao(), manutencao.clone()];
     assert_eq!(com(simples(), &fora), "E0441/E0442");
-    assert_eq!(com(simples(), &[deducao()]), "");
+    // 25.03.01 esta' na lista dos subitens em que o ME/EPP deduz
+    let da_lista = ("/servico/ctribnac", json!("250301"));
+    assert_eq!(com(simples(), &[deducao(), da_lista]), "");
     assert_eq!(com(vec![], &fora), "");
     // o ajuste de BC do leiaute 1.02
     let com_nt = |b: Vec<Troca>, m: &[Troca]| com(b, &[m, &[nt009()]].concat());
@@ -207,8 +209,11 @@ fn beneficio_municipal() {
         "/valores/municipal/beneficio_reducao_percentual",
         json!("10"),
     );
-    assert_eq!(com(beneficio(1), &[valor.clone()]), "E0565");
-    assert_eq!(com(beneficio(1), &[percentual.clone()]), "E0577");
+    assert_eq!(com(beneficio(1), std::slice::from_ref(&valor)), "E0565");
+    assert_eq!(
+        com(beneficio(1), std::slice::from_ref(&percentual)),
+        "E0577"
+    );
     let so_tipo = |t: u8| beneficio(t)[..2].to_vec();
     assert_eq!(com(so_tipo(3), &[]), "E0567");
     assert_eq!(com(so_tipo(2), &[]), "E0579");
@@ -223,9 +228,42 @@ fn beneficio_municipal() {
 #[test]
 fn tributos_federais() {
     let federal = ("/valores/federal", json!({"retencao_irrf": "15"}));
-    assert_eq!(com(mei(), &[federal.clone()]), "E0676");
+    assert_eq!(com(mei(), std::slice::from_ref(&federal)), "E0676");
     let pf = ("/prestador/documento", json!("52998224725"));
-    assert_eq!(com(vec![pf.clone()], &[federal.clone()]), "E0675");
+    assert_eq!(
+        com(vec![pf.clone()], std::slice::from_ref(&federal)),
+        "E0675"
+    );
     assert_eq!(com(vec![pf], &[federal.clone(), nt009()]), "");
     assert_eq!(com(vec![], &[federal]), "");
+}
+
+/// As condicoes que uma regra sozinha nao mostra: a excecao do repasse, quem nao tem ISS a informar e o municipio desconhecido.
+#[test]
+fn condicoes_que_se_cruzam() {
+    let repasse = json!({"tipo": 101, "valor_total": 300, "valor_aplicado": "250.5", "emissao": "2026-12-01",
+        "competencia": "2026-12-01", "dfe_tipo": 1, "dfe_chave": "35503082211222333000181000000000004226120000000017",
+        "fornecedor": {"nome": "Corretor", "documento": "52998224725"}});
+    // E0455: o documento de repasse sozinho passa; com o percentual junto, nao
+    let ajuste = |v: Value| [("/valores/deducao", v), nt009(), ativo(true)];
+    let so_repasse = json!({"ajustes": [repasse.clone()]});
+    assert_ne!(com(simples(), &ajuste(so_repasse)), "E0455");
+    let com_percentual = json!({"percentual": "10", "ajustes": [repasse]});
+    assert_eq!(com(simples(), &ajuste(com_percentual)), "E0455");
+    // sem ISS a informar, a falta da aliquota nao se cobra (E0619)
+    assert_eq!(com(vec![], &[ativo(false)]), "E0619");
+    assert_eq!(com(imune(), &[ativo(false)]), "");
+    assert_eq!(com(especial(), &[ativo(false)]), "");
+    // aliquota diferenciada no municipio ativo: a do beneficio vale, e o ME/EPP com retencao nao informa outra (E0621)
+    let reforma = vec![
+        ("/servico/ctribnac", json!("070501")),
+        ("/servico/obra", json!({"codigo": "123456789012"})),
+        retido(),
+        ativo(true),
+    ];
+    assert_eq!(com(simples(), &reforma), "E0621");
+    assert_eq!(com(simples(), &[reforma, beneficio(4)].concat()), "");
+    // sem saber do municipio, a regra comum aos dois casos vem antes da que muda com ele (E0441/E0442)
+    let bingo = ("/servico/ctribnac", json!("220101"));
+    assert_eq!(com(simples(), &[deducao(), bingo, retido()]), "E0596");
 }

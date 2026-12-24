@@ -373,22 +373,14 @@ fn regras_nt009_release2(dps: &Dps, ct: &str) -> R<()> {
 
 /// Regras do leiaute nt009 sem rede (Anexo I PRODREST `anexo_i-sefin_adn-dps_nfse-snnfse_prodrest-v1-01-20261020.xlsx`,
 /// aba "RN DPS_NFS-e 1.01", linha ao lado). No Anexo I de 24/11/2026 a logica destas regras nao mudou (so' a linha e,
-/// no E0928/E0931/E0932, o texto da mensagem). Ficam com o SEFIN: E0444, E0933, E0973. As de regime
-/// estao em [`regras_regime`].
+/// no E0928/E0931/E0932, o texto da mensagem). Ficam com o SEFIN: E0444, E0933, E0973. As de regime estao em
+/// [`regras_regime`].
 pub(super) fn regras_nt009(dps: &Dps) -> R<()> {
-    let (pr, s, v, m) = (
-        &dps.prestador,
-        &dps.servico,
-        &dps.valores,
-        &dps.valores.municipal,
-    );
+    let (s, v) = (&dps.servico, &dps.valores);
     let ct = so_digitos(s.ctribnac.as_str());
     let ct4 = ct.get(..4).unwrap_or(&ct);
     let vazio: Vec<DocAjusteBC> = Vec::new();
     let ajustes = v.deducao.as_ref().map_or(&vazio, |d| &d.ajustes);
-    let tem_repasse = ajustes
-        .iter()
-        .any(|a| TIPO_AJUSTE_BC_REPASSE.contains(&a.tipo.as_str().trim()));
     let padrao = v
         .deducao
         .as_ref()
