@@ -387,11 +387,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let Some(r) = da_lista.filter(|r| !r.substitui.is_empty()) else {
             continue;
         };
-        let agora = Registro {
-            situacao,
-            ..r.clone()
-        };
-        f.duas_notas = DuasNotas::da_nota(notas, &agora).filter(|d| {
+        f.duas_notas = DuasNotas::depois_do_evento(notas, r, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }

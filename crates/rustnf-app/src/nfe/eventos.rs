@@ -176,16 +176,6 @@ pub(super) fn guardar<T: Transporte>(
     }
 }
 
-/// O que fazer com as duas notas da venda depois do evento que a pasta guardou (`guardado`).
-fn duas_notas<T: Transporte>(
-    ctx: &Contexto<'_, T>,
-    chave: &str,
-    guardado: bool,
-) -> Option<DuasNotas> {
-    let notas = ctx.notas.filter(|_| guardado)?;
-    DuasNotas::da_nota(notas, &local(ctx, chave)?)
-}
-
 /// Cancela a NF-e (evento 110111). O protocolo da AUTORIZACAO vem da pasta; para a nota que nao esta nela,
 /// `protocolo` e' obrigatorio.
 ///
@@ -203,9 +193,10 @@ pub async fn cancelar<T: Transporte>(
     let chave = chave_limpa(chave);
     // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
     let _vez = super::entrega::vez(ctx)?;
-    let nprot = match local(ctx, &chave) {
+    let na_pasta = local(ctx, &chave);
+    let nprot = match &na_pasta {
         Some(r) if r.situacao == Situacao::Autorizada => {
-            let ativas = super::entrega::entregas_ativas(&r);
+            let ativas = super::entrega::entregas_ativas(r);
             if !ativas.is_empty() {
                 return Err(Erro::recusa(
                     "tpEvento",
@@ -215,7 +206,7 @@ pub async fn cancelar<T: Transporte>(
                     ),
                 ));
             }
-            r.protocolo
+            r.protocolo.clone()
         }
         Some(r) => {
             return Err(Erro::recusa(
@@ -238,7 +229,9 @@ pub async fn cancelar<T: Transporte>(
         .cancelar(ctx.certificado, &chave, &nprot, justificativa)
         .await?;
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
-    let duas_notas = duas_notas(ctx, &chave, guardado);
+    let duas_notas = (ctx.notas.zip(na_pasta.as_ref()))
+        .filter(|_| guardado)
+        .and_then(|(n, r)| DuasNotas::depois_do_evento(n, r, Situacao::Cancelada));
     Ok(Registrado {
         chave,
         resultado: r,
@@ -399,7 +392,9 @@ pub async fn epec_substituindo<T: Transporte>(
     let (guardado, situacao, aviso) = guardar(ctx, &registro.chave, &r);
     Ok(EpecRegistrado {
         registrado: Registrado {
-            duas_notas: duas_notas(ctx, &registro.chave, guardado),
+            duas_notas: guardado
+                .then(|| DuasNotas::depois_do_evento(notas, &registro, Situacao::Epec))
+                .flatten(),
             chave: registro.chave,
             resultado: r,
             guardado,

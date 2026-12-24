@@ -16,6 +16,8 @@ pub enum DuasNotas {
     OriginalPodeValer,
     /// A nota e' a do EPEC, que vale, e a que ela substituia tambem saiu autorizada.
     CanceleAOriginal,
+    /// A nota e' a do EPEC, que vale, e a pasta nao leu agora a que ela substituia.
+    ConfiraAOriginal,
     /// A nota e' a substituida, saiu autorizada, e o EPEC vale.
     CanceleEsta,
     /// A nota e' a substituida, saiu autorizada, e do EPEC ainda nao se sabe: recusado ele, ela e' a unica.
@@ -34,6 +36,10 @@ impl DuasNotas {
             Self::CanceleAOriginal => {
                 "a NF-e que esta substituiu tambem saiu autorizada: cancele-a (MOC 7.00, Anexo III, item 2.3.3)"
             }
+            Self::ConfiraAOriginal => {
+                "a NF-e que esta substituiu pode valer tambem, e a pasta de notas nao a leu agora: confira-a na lista e, se \
+                 ela estiver autorizada, cancele-a"
+            }
             Self::CanceleEsta => {
                 "a mesma venda ja esta em outra NF-e, por EPEC: cancele esta (MOC 7.00, Anexo III, item 2.3.3)"
             }
@@ -42,6 +48,22 @@ impl DuasNotas {
                  estiver registrado"
             }
         }
+    }
+
+    /// O que a linha `antes` pede depois que um evento a deixou em `situacao`. Nao le a linha de novo: a leitura que falha
+    /// calaria o aviso.
+    pub(super) fn depois_do_evento(
+        notas: &NotasNfe,
+        antes: &Registro,
+        situacao: Situacao,
+    ) -> Option<Self> {
+        Self::da_nota(
+            notas,
+            &Registro {
+                situacao,
+                ..antes.clone()
+            },
+        )
     }
 
     /// O que a linha `r`, como ela esta agora, pede; `None` = a venda tem uma nota so'.
@@ -65,11 +87,47 @@ impl DuasNotas {
                 // a pasta que nao se le agora: na duvida, avisa
                 Ok(_) | Err(_) => Some(Self::OriginalPodeValer),
             },
-            Situacao::Autorizada | Situacao::Epec => {
-                (original == Ok(Situacao::Autorizada)).then_some(Self::CanceleAOriginal)
-            }
+            Situacao::Autorizada | Situacao::Epec => match original {
+                Ok(Situacao::Autorizada) => Some(Self::CanceleAOriginal),
+                Ok(_) | Err(ErroNotas::NaoEncontrada) => None,
+                Err(_) => Some(Self::ConfiraAOriginal),
+            },
             // a inutilizada e' linha de faixa, nunca de nota
             Situacao::Pendente | Situacao::Inutilizada => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    /// O indice ilegivel nao diz que a venda tem uma nota so': na duvida, avisa.
+    #[test]
+    fn a_pasta_que_nao_le_a_original_avisa() {
+        let pasta = crate::testes_comuns::PastaTemporaria::nova("duas-notas");
+        let notas = NotasNfe::abrir(pasta.caminho()).unwrap();
+        let epec = Registro {
+            substitui: "35261011222333000181550010000040011135724686".into(),
+            ..Registro::default()
+        };
+        let pede = |s| DuasNotas::depois_do_evento(&notas, &epec, s);
+        // a original que nem esta na pasta
+        for s in [Situacao::Epec, Situacao::Autorizada, Situacao::Cancelada] {
+            assert_eq!(pede(s), None);
+        }
+        std::fs::create_dir_all(notas.pasta()).unwrap();
+        std::fs::write(notas.pasta().join("indice.json"), "{").unwrap();
+        assert!(notas.registro(&epec.substitui).is_err());
+        assert_eq!(pede(Situacao::Epec), Some(DuasNotas::ConfiraAOriginal));
+        assert_eq!(
+            pede(Situacao::Autorizada),
+            Some(DuasNotas::ConfiraAOriginal)
+        );
+        assert_eq!(
+            pede(Situacao::Cancelada),
+            Some(DuasNotas::OriginalPodeValer)
+        );
+        assert_eq!(pede(Situacao::Pendente), None);
     }
 }
