@@ -3,6 +3,9 @@ name: release
 # Monta os executaveis de uma versao. Com uma tag `v*`, abre a release como RASCUNHO, com os arquivos e os SHA-256:
 # quem publica e' uma pessoa, depois de conferir. Disparado a mao (workflow_dispatch), so' compila e deixa os
 # arquivos como artefatos da execucao, sem abrir release nenhuma: serve para ensaiar o fluxo.
+#
+# O que sai daqui vai para a maquina das pessoas, e um dos trabalhos usa a chave do APK: cada action esta presa pelo commit
+# (a marca `v7` pode mudar de lugar), nada vem de cache, e o `Cargo.lock` vale como esta.
 on:
   push:
     tags: ["v*"]
@@ -18,13 +21,12 @@ jobs:
       # A biblioteca C vai dentro do executavel: quem baixa nao precisa instalar o Visual C++ Redistributable.
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          key: release
+          toolchain: stable
       - name: Compilar
-        run: cargo build --release -p rustnf-cli -p rustnf-gui
+        run: cargo build --release --locked -p rustnf-cli -p rustnf-gui
       - name: Conferir que so' o Windows e' exigido
         shell: pwsh
         run: |
@@ -54,7 +56,7 @@ jobs:
           New-Item -ItemType Directory $nome | Out-Null
           Copy-Item target\release\rustnf.exe, target\release\rustnf-gui.exe, LICENSE, NOTICE, README.md, CHANGELOG.md $nome
           Compress-Archive -Path $nome -DestinationPath "$nome.zip"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
           path: rustnf-*-windows-x64.zip
@@ -64,20 +66,19 @@ jobs:
     # So' a linha de comando: a interface de desktop nao tem janela fora do Windows.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          key: release
+          toolchain: stable
       - name: Compilar
-        run: cargo build --release -p rustnf-cli
+        run: cargo build --release --locked -p rustnf-cli
       - name: Empacotar
         run: |
           nome="rustnf-${{ github.ref_name }}-linux-x64"
           mkdir "$nome"
           cp target/release/rustnf LICENSE NOTICE README.md CHANGELOG.md "$nome"
           tar -czf "$nome.tar.gz" "$nome"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
           path: rustnf-*-linux-x64.tar.gz
@@ -91,17 +92,15 @@ jobs:
       NDK_VERSAO: 28.2.13676358
       CARGO_NDK_VERSAO: 4.1.2
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 17
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: aarch64-linux-android
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: release
       - name: NDK e cargo-ndk
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${NDK_VERSAO}" > /dev/null
@@ -127,7 +126,7 @@ jobs:
           "$ferramentas/apksigner" verify --print-certs "$apk"
           "$ferramentas/zipalign" -c -P 16 4 "$apk"
           cp "$apk" "rustnf-${{ github.ref_name }}-android-arm64.apk"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android
           path: rustnf-*-android-arm64.apk
@@ -144,13 +143,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           merge-multiple: true
       - name: SHA-256 dos arquivos
         run: sha256sum rustnf-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Atestado de procedencia
-        uses: actions/attest-build-provenance@v4
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-checksums: SHA256SUMS.txt
       - name: Abrir a release como rascunho

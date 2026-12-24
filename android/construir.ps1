@@ -38,12 +38,12 @@ try {
     # sem sobra de outra rodada: o APK leva so' os alvos pedidos agora
     if (Test-Path $jni) { Remove-Item -Recurse -Force $jni }
     $alvos = foreach ($a in $Abis) { '-t'; $a }
-    cargo ndk @alvos --platform 26 -o $jni build -p rustnf-ffi --release
+    cargo ndk @alvos --platform 26 -o $jni build -p rustnf-ffi --release --locked
     if ($LASTEXITCODE) { throw "cargo ndk falhou ($LASTEXITCODE)" }
 
     # as ligacoes saem da biblioteca de um dos alvos (sao as mesmas para todos)
     $so = Join-Path $jni "$($Abis[0])/librustnf_ffi.so"
-    cargo run -p rustnf-ffi --features bindgen --bin uniffi-bindgen -- generate --language kotlin --no-format --out-dir $kt $so
+    cargo run --locked -p rustnf-ffi --features bindgen --bin uniffi-bindgen -- generate --language kotlin --no-format --out-dir $kt $so
     if ($LASTEXITCODE) { throw "uniffi-bindgen falhou ($LASTEXITCODE)" }
 } finally {
     Pop-Location

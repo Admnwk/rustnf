@@ -15,6 +15,14 @@ updates:
       - dependency-name: "gpui-kit"
       # o skrifa acompanha a versao que o krilla usa: outra versao duplicaria a arvore de fontes
       - dependency-name: "skrifa"
+  - package-ecosystem: "gradle"
+    directory: "/android"
+    schedule:
+      interval: "monthly"
+    groups:
+      android:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
