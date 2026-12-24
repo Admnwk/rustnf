@@ -358,7 +358,11 @@ pub async fn epec_substituindo<T: Transporte>(
         if !saiu {
             // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
             r.desfecho = DesfechoEvento::SemResposta;
-            r.frase = em_outra_janela(&r.frase, atual.as_ref());
+            r.frase = em_outra_janela(
+                &r.frase,
+                situacao,
+                atual.as_ref().map_or("", |n| n.substituida_por.as_str()),
+            );
         }
         return Ok(EpecRegistrado {
             registrado: Registrado {

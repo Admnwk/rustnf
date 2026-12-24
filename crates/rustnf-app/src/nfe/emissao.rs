@@ -293,10 +293,12 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     if recusada && situacao.is_some() && !registro.offline {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
-        resultado.frase = em_outra_janela(
-            &resultado.frase,
-            notas.registro(&registro.chave).ok().as_ref(),
-        );
+        // a pasta que nao se le agora so' tira da frase a chave do EPEC: a situacao ja' se sabe
+        let trocada = notas
+            .registro(&registro.chave)
+            .map(|r| r.substituida_por)
+            .unwrap_or_default();
+        resultado.frase = em_outra_janela(&resultado.frase, situacao, &trocada);
     }
     if situacao == Some(Situacao::Autorizada) {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha. A pasta que nao se le agora nao desfaz a
@@ -326,22 +328,18 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
 
 /// A frase da nota cuja recusa so' vale para este envio, porque outra janela cuida dela: o que a SEFAZ disse aqui e o que a
 /// outra janela fez.
-pub(super) fn em_outra_janela(recusa: &str, atual: Option<&Registro>) -> String {
-    let outra = match atual {
-        Some(r)
-            if matches!(
-                r.situacao,
-                Situacao::Autorizada | Situacao::Denegada | Situacao::Cancelada
-            ) =>
-        {
-            format!(
-                "Outra janela ja resolveu esta nota, e ela esta {}: veja-a na lista, e nao emita outra no lugar.",
-                r.situacao.texto()
-            )
-        }
-        Some(r) if !r.substituida_por.is_empty() => format!(
-            "Outra janela pos esta venda no EPEC de chave {}: nao emita outra no lugar.",
-            r.substituida_por
+pub(super) fn em_outra_janela(
+    recusa: &str,
+    situacao: Option<Situacao>,
+    substituida_por: &str,
+) -> String {
+    let outra = match situacao {
+        Some(s @ (Situacao::Autorizada | Situacao::Denegada | Situacao::Cancelada)) => format!(
+            "Outra janela ja resolveu esta nota, e ela esta {}: veja-a na lista, e nao emita outra no lugar.",
+            s.texto()
+        ),
+        _ if !substituida_por.is_empty() => format!(
+            "Outra janela pos esta venda no EPEC de chave {substituida_por}: nao emita outra no lugar."
         ),
         _ => "Esta nota ja esta sendo retomada em outra janela: retome os pendentes para saber o resultado, e nao emita \
               outra no lugar."
@@ -431,4 +429,20 @@ pub(super) fn aplicar_resultado(
     };
     notas.concluir(&nota.chave, situacao, proc, protocolo, cstat)?;
     Ok(Some(situacao))
+}
+
+#[cfg(test)]
+mod testes_da_frase {
+    use super::{em_outra_janela, Situacao};
+
+    #[test]
+    fn a_situacao_vale_ainda_que_o_registro_nao_se_leia() {
+        let f = em_outra_janela("Rejeitada (656): x.", Some(Situacao::Autorizada), "");
+        assert!(f.contains("(656)") && f.contains("autorizada"), "{f}");
+        assert!(!f.contains("retome"), "{f}");
+        let f = em_outra_janela("Rejeitada (656): x", Some(Situacao::Pendente), "123");
+        assert!(f.contains("no EPEC de chave 123"), "{f}");
+        let f = em_outra_janela("Rejeitada (656): x", Some(Situacao::Pendente), "");
+        assert!(f.contains("retome os pendentes"), "{f}");
+    }
 }
