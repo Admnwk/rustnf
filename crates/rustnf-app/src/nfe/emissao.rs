@@ -299,12 +299,17 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     }
     if let Some(atual) = ficou {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
-        if atual.a_fazer() == "cancelar" {
+        if atual.situacao == Situacao::Autorizada && !atual.a_fazer().is_empty() {
+            let o_que = if atual.a_fazer() == "cancelar" {
+                "cancele esta nota (MOC 7.00, Anexo III, item 2.3.3)"
+            } else {
+                "ele ainda esta sem resposta, entao retome os pendentes antes de cancelar esta nota"
+            };
             montada_avisos.push(Aviso {
                 tipo: montagem::TipoAviso::VendaJaEmEpec,
                 item: None,
                 mensagem: format!(
-                    "a mesma venda ja esta no EPEC de chave {}: cancele esta nota (MOC 7.00, Anexo III, item 2.3.3)",
+                    "a mesma venda ja esta no EPEC de chave {}: {o_que}",
                     atual.substituida_por
                 ),
             });

@@ -79,22 +79,24 @@ struct Indice {
 }
 
 impl Indice {
-    /// A nota autorizada cujo EPEC substituto foi cancelado ou denegado e' a unica da venda: ela se solta do EPEC, e nada mais
-    /// manda cancela-la. A que ainda esta pendente segue presa: solta, ela seria reenviada.
-    fn soltar_as_autorizadas(&mut self) {
-        let presa =
+    /// Acerta a nota autorizada que um EPEC trocou pelo que ha dele. Cancelado ou denegado, ela e' a unica da venda: solta-se, e
+    /// nada mais manda cancela-la. Sem resposta, ela o diz ([`Registro::epec_sem_resposta`]). A que ainda esta pendente segue
+    /// presa: solta, ela seria reenviada.
+    fn acertar_as_trocadas(&mut self) {
+        let trocada =
             |r: &Registro| r.situacao == Situacao::Autorizada && !r.substituida_por.is_empty();
-        if !self.notas.iter().any(presa) {
+        if !self.notas.iter().any(trocada) {
             return;
         }
-        let sem_valor: std::collections::HashSet<String> = self
+        let situacoes: std::collections::HashMap<String, Situacao> = self
             .notas
             .iter()
-            .filter(|r| matches!(r.situacao, Situacao::Cancelada | Situacao::Denegada))
-            .map(|r| r.chave.clone())
+            .map(|r| (r.chave.clone(), r.situacao))
             .collect();
-        for r in self.notas.iter_mut().filter(|r| presa(r)) {
-            if sem_valor.contains(&r.substituida_por) {
+        for r in self.notas.iter_mut().filter(|r| trocada(r)) {
+            let do_epec = situacoes.get(&r.substituida_por);
+            r.epec_sem_resposta = do_epec == Some(&Situacao::Pendente);
+            if matches!(do_epec, Some(Situacao::Cancelada | Situacao::Denegada)) {
                 r.substituida_por.clear();
             }
         }
@@ -212,7 +214,7 @@ impl NotasNfe {
             // a linha de antes nao dizia o ambiente: quem diz e' o XML guardado
             f.ambiente = self.ambiente_da_faixa(f).into();
         }
-        indice.soltar_as_autorizadas();
+        indice.acertar_as_trocadas();
         Ok(indice)
     }
 
@@ -522,7 +524,7 @@ impl NotasNfe {
         {
             self.gravar_estado(estado)?;
         }
-        indice.soltar_as_autorizadas();
+        indice.acertar_as_trocadas();
         let ficou = indice
             .notas
             .iter()

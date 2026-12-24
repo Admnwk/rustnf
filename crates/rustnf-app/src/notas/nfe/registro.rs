@@ -114,6 +114,9 @@ pub struct Registro {
     /// Unix). O segundo 217, uma hora depois, a tira da pasta.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nao_consta_desde: Option<i64>,
+    /// Na autorizada que um EPEC trocou: o EPEC ainda esta sem resposta. Nao se grava: a leitura do indice o acha.
+    #[serde(skip)]
+    pub epec_sem_resposta: bool,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -145,6 +148,7 @@ impl Default for Registro {
             substituida_por: String::new(),
             substitui: String::new(),
             nao_consta_desde: None,
+            epec_sem_resposta: false,
         }
     }
 }
@@ -212,6 +216,8 @@ impl Registro {
     pub fn a_fazer(&self) -> &'static str {
         match self.situacao {
             _ if self.substituida_por.is_empty() => "",
+            // recusado o EPEC, esta e' a unica nota da venda: so' se cancela depois de a SEFAZ dizer que ele existe
+            Situacao::Autorizada if self.epec_sem_resposta => "consultar",
             Situacao::Autorizada => "cancelar",
             Situacao::Pendente if self.inutilizavel_por_substituicao() => "inutilizar",
             Situacao::Pendente => "consultar",

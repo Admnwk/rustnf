@@ -194,6 +194,10 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
             "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la ou inutilizar o número."
                 .into(),
         ),
+        Situacao::Autorizada if !r.substituida_por.is_empty() && r.epec_sem_resposta => Some(
+            "A SEFAZ autorizou esta nota, e a mesma venda também está num EPEC ainda sem resposta. Use Retomar, e só cancele esta depois que ele estiver registrado."
+                .into(),
+        ),
         Situacao::Autorizada if !r.substituida_por.is_empty() => Some(
             "A SEFAZ autorizou esta nota, e a mesma venda também saiu em outra NF-e, por EPEC. Cancele esta."
                 .into(),
@@ -227,6 +231,9 @@ fn chamada_do_registro(r: &Registro) -> Option<&'static str> {
     aviso_da_situacao(r)?;
     match r.situacao {
         Situacao::Denegada => None,
+        Situacao::Autorizada if r.epec_sem_resposta => {
+            Some("Há um EPEC desta venda sem resposta: use Retomar")
+        }
         Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
         Situacao::Epec if !r.substituida_por.is_empty() => {
             Some("A venda saiu em outra NF-e: fale com o contador")
@@ -490,6 +497,12 @@ mod testes {
         r.situacao = Situacao::Pendente;
         let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
         assert!(chamada.contains("use Retomar"), "{chamada}");
+        r.situacao = Situacao::Autorizada;
+        r.epec_sem_resposta = true;
+        assert!(!aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
+        let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
+        assert!(chamada.contains("use Retomar"), "{chamada}");
+        r.epec_sem_resposta = false;
         r.situacao = Situacao::Epec;
         let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
         assert!(!chamada.contains("Retomar"), "{chamada}");

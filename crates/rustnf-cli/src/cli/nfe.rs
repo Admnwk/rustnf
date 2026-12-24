@@ -596,8 +596,8 @@ fn linha_da_nota(r: &Registro, com_consultas: bool) -> String {
     } else {
         String::new()
     };
-    // na lista geral, so' a que pede cancelamento: as outras estao na dos pendentes
-    if (com_consultas || r.a_fazer() == "cancelar") && !r.substituida_por.is_empty() {
+    // na lista geral, so' a autorizada: as outras estao na dos pendentes
+    if (com_consultas || r.situacao == Situacao::Autorizada) && !r.substituida_por.is_empty() {
         extra.push_str(&format!(
             "\tsubstituida pelo EPEC {}\ta fazer: {}",
             r.substituida_por,

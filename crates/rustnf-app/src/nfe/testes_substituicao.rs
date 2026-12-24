@@ -974,6 +974,53 @@ async fn cancelar_o_epec_avisa_que_a_original_pode_valer() {
     }
 }
 
+/// O EPEC no lugar da nota esta sem resposta, e a nota aparece autorizada: cancelada agora, a venda ficaria sem nota se o EPEC
+/// for recusado. Registrado o EPEC, ai sim ela se cancela; recusado, ela e' a unica.
+#[tokio::test]
+async fn com_o_epec_sem_resposta_a_original_nao_se_manda_cancelar() {
+    for registrado in [true, false] {
+        let c = Cenario::novo("nfe-epec-mudo", vec![(AUT, tempo()), (CON, tempo())]);
+        let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+        c.roteiro(vec![(EVT, tempo()), (CON, tempo())]);
+        let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+            .await
+            .unwrap()
+            .registrado
+            .chave;
+        let r = c
+            .notas
+            .concluir(&original, Situacao::Autorizada, None, NPROT, "100")
+            .unwrap();
+        assert_eq!(r.a_fazer(), "consultar");
+        let da_pasta = || c.notas.registro(&original).unwrap();
+        assert_eq!(da_pasta().a_fazer(), "consultar");
+        if registrado {
+            c.notas.marcar_epec(&novo).unwrap();
+            assert_eq!(da_pasta().a_fazer(), "cancelar");
+        } else {
+            c.notas.descartar_pendente(&novo).unwrap();
+            assert_eq!(da_pasta().a_fazer(), "");
+        }
+    }
+}
+
+/// A original ja estava autorizada, e a NF-e do EPEC sai denegada numa retomada de depois: a linha dela lembra da original.
+#[tokio::test]
+async fn o_epec_denegado_depois_avisa_que_a_original_pode_valer() {
+    let (c, original, novo) = com_a_original_trocada("nfe-epec-denegado-depois").await;
+    c.notas
+        .concluir(&original, Situacao::Autorizada, None, NPROT, "100")
+        .unwrap();
+    c.roteiro(vec![(
+        AUT,
+        envio("302", "Uso Denegado: Irregularidade fiscal", NPROT),
+    )]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!((feitos.len(), feitos[0].chave.as_str()), (1, novo.as_str()));
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("pode valer"), "{aviso}");
+}
+
 /// O cancelamento da NF-e do EPEC que chega por consulta avisa igual.
 #[tokio::test]
 async fn a_consulta_que_acha_o_epec_cancelado_avisa_da_original() {

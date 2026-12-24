@@ -24,7 +24,9 @@ use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
 use super::emissao::{aplicar_e_ler, aplicar_resultado};
-use super::eventos::{epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec};
+use super::eventos::{
+    aviso_da_original, epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec,
+};
 use super::guia::nome_do_ambiente;
 use super::resposta::{json_do_evento, json_do_resultado, nome_do_desfecho};
 use super::Contexto;
@@ -359,6 +361,14 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         .filter(|f| matches!(f.situacao, Some(Situacao::Denegada | Situacao::Cancelada)))
         .map(|f| (f.chave.clone(), f.numero.clone()))
         .collect();
+    for f in &mut saida {
+        if sem_valor.iter().any(|(c, _)| *c == f.chave) {
+            // a original pode ter sido autorizada numa retomada de antes, e nem estar nesta lista
+            let original = todas.iter().find(|r| r.chave == f.chave);
+            let da_original = original.and_then(|r| aviso_da_original(notas, &r.substitui));
+            f.aviso = juntos(f.aviso.take(), da_original.map(str::to_string));
+        }
+    }
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
         if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
             f.aviso = Some(a_unica_da_venda(epec));
@@ -606,7 +616,8 @@ async fn consultar_substituida<T: Transporte>(
     };
     let situacao = ficou.as_ref().map(|n| n.situacao);
     // o EPEC cancelado ou denegado soltou a nota que a SEFAZ autorizou
-    let solta = ficou.is_some_and(|n| n.substituida_por.is_empty());
+    let solta = ficou.as_ref().is_some_and(|n| n.substituida_por.is_empty());
+    let epec_sem_resposta = ficou.is_some_and(|n| n.epec_sem_resposta);
     if matches!(situacao, Some(Situacao::Pendente | Situacao::Epec)) {
         // o 217 anotado e' o que libera a inutilizacao; qualquer outra resposta o desfaz
         let cstat = if nao_consta {
@@ -621,6 +632,13 @@ async fn consultar_substituida<T: Transporte>(
         (_, Some(Situacao::Autorizada)) if solta => (
             "",
             Some(a_unica_da_venda(&epec)),
+        ),
+        (_, Some(Situacao::Autorizada)) if epec_sem_resposta => (
+            "consultar",
+            Some(format!(
+                "a SEFAZ autorizou esta nota, e o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo, \
+                 e so' cancele esta depois que ele estiver registrado"
+            )),
         ),
         (_, Some(Situacao::Autorizada)) => (
             "cancelar",
