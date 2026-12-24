@@ -529,11 +529,11 @@ pub(crate) fn fora_da_lei(
     // o ano da EMISSAO, que a NT cita: em janeiro e fevereiro de 2027 a regra da CBS ja' e' a UB56-20
     let civil = super::ano_de(&dia)?;
     // a v1.62 tirou o "ano da emissao menor que 2027" da UB18-10 e da UB37-10: a compra de ente 1 a 4 fica fora delas em
-    // qualquer ano (sem o ente, nada a conferir)
+    // qualquer ano (em 2026, sem o ente no item, segue a regra geral)
     let sem_ub18 = gov
         || (x.compra_gov
             && desde(V1_62_INICIO)
-            && x.tp_ente_gov.is_none_or(|t| (1..=4).contains(&t)));
+            && x.tp_ente_gov.is_some_and(|t| (1..=4).contains(&t)));
     let fin = x.fin_nfe.and_then(|f| f.trim().parse::<i64>().ok());
     let cred = dois(x.tp_nf_credito);
     let deb = dois(x.tp_nf_debito);

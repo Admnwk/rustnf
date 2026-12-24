@@ -909,10 +909,8 @@ pub(crate) fn vc02_02(n: &Nota, chave: &str) -> Vec<String> {
     out
 }
 
-/// Os codigos de [`aliquota_pela_emissao`] e de [`mono_pela_emissao`].
-pub(crate) const CSTAT_ALIQUOTA: [&str; 9] = [
-    "1026", "1036", "1037", "1245", "1246", "1258", "1259", "1313", "1314",
-];
+/// Os codigos de [`aliquota_pela_emissao`].
+pub(crate) const CSTAT_ALIQUOTA: [&str; 5] = ["1026", "1036", "1037", "1313", "1314"];
 
 /// Alguma chave de acesso e' de NF-e ou NFC-e emitida antes de 2027?
 fn antes_de_2027<'a>(mut chaves: impl Iterator<Item = &'a str>) -> bool {

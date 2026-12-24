@@ -13,7 +13,7 @@ mod nfe_sefaz_comum;
 
 use chrono::{DateTime, FixedOffset, TimeZone, Utc};
 use nfe_sefaz_comum::*;
-use rustnf::nfe::montagem::{conferir, montar, nota_de_json, ErroMontagem, Montada};
+use rustnf::nfe::montagem::{conferir, montar, nota_de_json, previsao, ErroMontagem, Montada};
 use rustnf::nfe::sefaz::evento::{evento_rtc, EventoRtc};
 use rustnf::nfe::vigencias::Ambiente::{Homologacao, Producao};
 use serde_json::{json, Value};
@@ -633,6 +633,22 @@ fn cbs_monofasica_pela_data_da_emissao() {
     // de marco em diante, em producao, so' o ad rem
     let antigo = nota("2027-03-01", "2027-02-26", 1, false);
     assert_eq!(mono(&antigo), ["1246", "1258"]);
+    let e = montar_v(&antigo).unwrap_err();
+    assert_eq!(
+        (e.campo.as_str(), e.regra.as_str()),
+        ("gCBSMonoAdRem", "1246")
+    );
+    // a previsao da nota de fevereiro ja' diz a recusa de marco
+    let fevereiro = nota_de_json(&nota("2027-02-20", "2027-02-20", 1, false)).unwrap();
+    let hoje = chrono::NaiveDate::from_ymd_opt(2027, 2, 20).unwrap();
+    let previstas: Vec<String> = previsao(&fevereiro, hoje, 15)
+        .iter()
+        .filter(|m| m.dia.to_string() == "2027-03-01")
+        .flat_map(|m| m.novas.iter().map(|r| r.cstat.clone()))
+        .collect();
+    for c in ["1246", "1258"] {
+        assert!(previstas.iter().any(|x| x == c), "{previstas:?}");
+    }
     assert_eq!(mono(&nota("2027-03-01", "2027-03-01", 1, true)), nada);
     // em janeiro a producao aceita as duas, e a homologacao so' o ad rem
     assert_eq!(mono(&nota("2027-01-10", "2026-12-28", 1, false)), nada);

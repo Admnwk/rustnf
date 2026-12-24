@@ -97,6 +97,27 @@ fn homologacao_de_2026_aceita_a_aliquota_de_2027() {
     assert_eq!(calcular(&v).unwrap_err().regra, "UB56-10/1037");
 }
 
+/// NT 2025.002 v1.62: a compra de ente 1 a 4 sai da UB18-10 e da UB37-10; sem o ente no item, segue a regra geral.
+#[test]
+fn compra_governamental_de_dezembro_sem_o_ente_segue_a_regra_geral() {
+    let com = |ente: Option<i64>| {
+        let mut v = item("2026-12-28", 1, "5", "0", "0.9");
+        v["compra_gov"] = json!({"p_redutor": "5", "trib": {
+            "ibs_uf": {"p": "5", "v": "4.75"}, "ibs_mun": {"p": "0", "v": "0.00"}, "cbs": {"p": "0.9", "v": "0.86"}
+        }});
+        if let Some(e) = ente {
+            v["compra_gov"]["tp_ente"] = json!(e);
+        }
+        calcular(&v).map(|_| ()).map_err(|e| e.regra)
+    };
+    for ente in [None, Some(5), Some(6)] {
+        assert_eq!(com(ente), Err("UB18-10/1026".to_string()), "{ente:?}");
+    }
+    for ente in 1..=4 {
+        assert_eq!(com(Some(ente)), Ok(()), "{ente}");
+    }
+}
+
 /// Item CST 620 (cClassTrib 620001, monofasia padrao) com a CBS ad valorem ou ad rem.
 fn mono(dia: &str, tp_amb: i64, cbs_ad_rem: Option<bool>) -> Value {
     let mut m = json!({"ibs": {"padrao": {"vbc": "100.00", "p_uf": "1", "p_mun": "0"}}});
