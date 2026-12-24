@@ -592,10 +592,13 @@ pub const MAPA_DE_CODIGOS_DA_SEFIN: &[(&str, CampoNota)] = &[
     ("E0580", CampoNota::Retencao),
     ("E0583", CampoNota::Retencao),
     ("E0588", CampoNota::Retencao),
+    ("E0594", CampoNota::Retencao),
+    ("E0596", CampoNota::Retencao),
     ("E0595", CampoNota::AliquotaIss),
     ("E0600", CampoNota::AliquotaIss),
     ("E0602", CampoNota::AliquotaIss),
     ("E0604", CampoNota::AliquotaIss),
+    ("E0612", CampoNota::AliquotaIss),
     ("E0617", CampoNota::AliquotaIss),
     ("E0619", CampoNota::AliquotaIss),
     ("E0621", CampoNota::AliquotaIss),
@@ -610,10 +613,11 @@ pub const MAPA_DE_CODIGOS_DA_SEFIN: &[(&str, CampoNota)] = &[
     ("E0959", CampoNota::ClassTrib),
 ];
 
-/// O campo da tela de um codigo de rejeicao da Sefin, se o mapa o conhece.
+/// O campo da tela de um codigo de rejeicao da Sefin, se o mapa o conhece. Sem saber se o municipio esta' ativo no Sistema
+/// Nacional, a montagem da' os dois codigos possiveis (`E0621/E0628`), do mesmo campo: vale o primeiro.
 #[must_use]
 pub fn campo_do_codigo(codigo: &str) -> Option<CampoNota> {
-    let codigo = codigo.trim();
+    let codigo = codigo.split('/').next().unwrap_or_default().trim();
     MAPA_DE_CODIGOS_DA_SEFIN
         .iter()
         .find(|(c, _)| *c == codigo)
@@ -960,6 +964,11 @@ mod testes {
         }
         assert_eq!(campo_do_codigo("E9999"), None);
         assert_eq!(campo_do_codigo(""), None);
+        // sem saber do convenio: os dois codigos, do mesmo campo
+        assert_eq!(
+            campo_do_codigo("E0621/E0628"),
+            Some(CampoNota::AliquotaIss)
+        );
     }
 
     /// Recusas de verdade da biblioteca (sem passar pela conferencia propria) caem no campo que a tabela promete.
