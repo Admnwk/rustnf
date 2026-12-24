@@ -499,7 +499,7 @@ impl AdnDemonstracao {
     fn roteiro(&self) -> RoteiroNfseRecebidas {
         self.fila
             .lock()
-            .map_or_else(|_| RoteiroNfseRecebidas::Normal, |f| f.roteiro)
+            .map_or(RoteiroNfseRecebidas::Normal, |f| f.roteiro)
     }
 
     fn com_fila(&self, f: impl FnOnce(&mut Fila)) {
