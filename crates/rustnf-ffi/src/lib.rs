@@ -1079,6 +1079,16 @@ impl Motor {
             Status::Rejeitada => self.apagar_pendente(config)?,
             _ if sem_resposta(r) => {
                 self.gravar_pendente(config, &congelado, pedido, &r.frase)?;
+                if let (Some(serie), Some(numero)) =
+                    (congelado["serie"].as_str(), congelado["numero"].as_u64())
+                {
+                    // CALADO-OK: neste aparelho quem guarda a nota sem resposta e' o pedido congelado; a anotacao da pasta
+                    // que sobra nao aparece em tela nenhuma
+                    let _ = notas.esquecer_sem_resposta(serie, numero);
+                }
+                if r.http == 0 {
+                    return Err(falha(AVISO_SEM_CONEXAO));
+                }
                 let texto = emissao_de(&emitida)
                     .err()
                     .map(|e| e.to_string())
@@ -1694,6 +1704,9 @@ fn texto_da_falha(r: &Resultado) -> String {
     texto
 }
 
+const AVISO_SEM_CONEXAO: &str =
+    "Sem resposta da Receita: confira a internet. O pedido ficou guardado como pendente e a nota PODE ter sido emitida. \
+     Quando a conexao voltar, use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir outra.";
 const AVISO_PENDENTE: &str =
     "A nota PODE ter sido emitida. Ela ficou guardada como pendente: use Tentar de novo \
      (o mesmo pedido, sem duplicar) antes de emitir outra.";
