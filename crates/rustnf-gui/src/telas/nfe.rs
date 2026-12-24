@@ -29,7 +29,7 @@ use super::notas::{Carga, ALTURA_DA_LINHA, LARGURA_DO_DETALHE, LARGURA_PARA_DETA
 use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao_nfe, selo_de, Negrito as _};
 use crate::modelo::certificado::Gravidade;
-use crate::modelo::nfe_lista::{FiltroNfe, ListaNfe};
+use crate::modelo::nfe_lista::{chamada_da_linha, FiltroNfe, ListaNfe};
 use crate::servicos::{Documento, ErroTela, Servicos};
 use crate::telas::LARGURA_DA_LATERAL;
 
@@ -309,19 +309,10 @@ impl TelaNfe {
         } else {
             l.destinatario.clone()
         };
-        let segunda =
-            if l.aviso.is_some() && l.situacao != rustnf_app::notas::nfe::Situacao::Denegada {
-                Some((
-                    if l.offline {
-                        "Emitida sem internet: use Retomar".to_string()
-                    } else {
-                        "Sem resposta: use Retomar".to_string()
-                    },
-                    aviso,
-                ))
-            } else {
-                Some((l.documento.clone(), muted))
-            };
+        let segunda = Some(match chamada_da_linha(&l) {
+            Some(chamada) => (chamada.to_string(), aviso),
+            None => (l.documento.clone(), muted),
+        });
         // `div()` do kit (e nao `h_flex()`): so' ele deixa a linha ser achada pelos testes da janela
         div()
             .flex()

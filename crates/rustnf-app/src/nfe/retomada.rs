@@ -354,16 +354,14 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         }
     }
     // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
+    let sem_valor: Vec<(String, String)> = saida
+        .iter()
+        .filter(|f| matches!(f.situacao, Some(Situacao::Denegada | Situacao::Cancelada)))
+        .map(|f| (f.chave.clone(), f.numero.clone()))
+        .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
-        if notas
-            .registro(&f.chave)
-            .is_ok_and(|n| n.substituida_por.is_empty())
-        {
-            let epec = f.substituida_por();
-            let numero = notas
-                .registro(epec)
-                .map_or_else(|_| epec.to_string(), |e| e.numero);
-            f.aviso = Some(a_unica_da_venda(&numero));
+        if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
+            f.aviso = Some(a_unica_da_venda(epec));
             f.resultado["a_fazer"] = Value::Null;
         }
     }

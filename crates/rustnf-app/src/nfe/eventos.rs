@@ -8,7 +8,7 @@
 use chrono::Datelike;
 use rustnf::chave_dfe;
 use rustnf::nfe::montagem::{self, Aviso};
-use rustnf::nfe::sefaz::evento::{CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
+use rustnf::nfe::sefaz::evento::{CANCELAMENTO, CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{
     DesfechoEvento, DesfechoInutilizacao, PedidoInutilizar, ResultadoEvento, ResultadoInutilizacao,
     Transporte,
@@ -176,7 +176,7 @@ pub(super) fn guardar<T: Transporte>(
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => {
             let ficou = situacao(notas);
-            let pode_valer = ficou == Some(Situacao::Cancelada)
+            let pode_valer = r.tp_evento == CANCELAMENTO
                 && !substitui.is_empty()
                 && match notas.registro(&substitui) {
                     Ok(o) => !matches!(o.situacao, Situacao::Cancelada | Situacao::Denegada),

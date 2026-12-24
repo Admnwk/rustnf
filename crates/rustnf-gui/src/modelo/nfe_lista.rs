@@ -222,6 +222,18 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
     }
 }
 
+/// O que fazer com a nota, na linha da lista (o aviso inteiro fica no detalhe); `None` se nada se pede dela.
+#[must_use]
+pub fn chamada_da_linha(l: &LinhaNfe) -> Option<&'static str> {
+    l.aviso.as_ref()?;
+    match l.situacao {
+        Situacao::Denegada => None,
+        Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
+        _ if l.offline => Some("Emitida sem internet: use Retomar"),
+        _ => Some("Sem resposta: use Retomar"),
+    }
+}
+
 /// Uma NF-e da lista, com os textos prontos para a tela.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinhaNfe {
@@ -467,6 +479,14 @@ mod testes {
         assert_eq!(aviso_da_situacao(&r), None);
         r.substituida_por = "k2".into();
         assert!(aviso_da_situacao(&r).unwrap().contains("Cancele esta"));
+        // na linha da lista tambem: retomar nao resolve a autorizada
+        let chamada = chamada_da_linha(&LinhaNfe::do_registro(&r)).unwrap();
+        assert!(chamada.contains("cancele esta"), "{chamada}");
+        r.situacao = Situacao::Pendente;
+        let chamada = chamada_da_linha(&LinhaNfe::do_registro(&r)).unwrap();
+        assert!(chamada.contains("use Retomar"), "{chamada}");
+        r.situacao = Situacao::Denegada;
+        assert_eq!(chamada_da_linha(&LinhaNfe::do_registro(&r)), None);
     }
 
     #[test]
