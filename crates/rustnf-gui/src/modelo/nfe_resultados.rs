@@ -390,9 +390,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
     };
     // o que a pasta nao guardou direito vai junto do que a SEFAZ disse; nos primeiros o texto ja' diz tudo
     let texto = match (f.status, &f.aviso) {
-        ("" | "consulta_recusada" | "outro_ambiente" | "epec_vencido", _) | (_, None) => {
-            texto.to_string()
-        }
+        ("" | "outro_ambiente" | "epec_vencido", _) | (_, None) => texto.to_string(),
         (_, Some(aviso)) => format!("{texto}. Atenção: {aviso}"),
     };
     LinhaDaRetomada {
@@ -528,6 +526,10 @@ mod testes {
         assert_eq!(l.gravidade, Gravidade::Aviso);
         assert!(l.texto.contains("segue como estava"), "{l:?}");
         assert!(!l.texto.contains("livre"), "{l:?}");
+        let mut sem_gravar = feita("consulta_recusada", "consultou", Some(Situacao::Pendente));
+        sem_gravar.aviso = Some("a SEFAZ recusou (656). a pasta de notas nao gravou".into());
+        let l = linha(&sem_gravar);
+        assert!(l.texto.contains("nao gravou"), "{l:?}");
     }
 
     #[test]
