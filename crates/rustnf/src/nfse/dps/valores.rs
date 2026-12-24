@@ -144,22 +144,35 @@ pub(super) fn valores(v: &Valores, leiaute: &str) -> R<No> {
                     "",
                 )?,
             );
-            match (&m.beneficio_reducao_valor, &m.beneficio_reducao_percentual) {
-                (Some(x), None) => b.add(
-                    "vRedBCBM",
-                    dinheiro(x.as_str(), &format!("{cm}/BM/vRedBCBM"), 15, true)?,
-                ),
-                (None, Some(x)) => b.add(
-                    "pRedBCBM",
-                    dinheiro(x.as_str(), &format!("{cm}/BM/pRedBCBM"), 3, true)?,
-                ),
-                _ => {
-                    return Err(ErroNfse::novo(
-                        format!("{cm}/BM"),
-                        "informe a reducao da base em valor OU em percentual",
-                    ))
-                }
+            let (rv, rp) = (&m.beneficio_reducao_valor, &m.beneficio_reducao_percentual);
+            let (cv, cp) = (format!("{cm}/BM/vRedBCBM"), format!("{cm}/BM/pRedBCBM"));
+            if m.beneficio_tipo.is_none() && rv.is_some() == rp.is_some() {
+                return Err(ErroNfse::novo(
+                    format!("{cm}/BM"),
+                    "informe a reducao da base em valor OU em percentual (isencao e aliquota diferenciada nao levam reducao: \
+                     informe beneficio_tipo 1 ou 4)",
+                ));
             }
+            if m.beneficio_tipo.is_some() {
+                let tipo = tipo_beneficio(m)?;
+                regra(rv.is_some() && tipo != 3, "E0565", &cv, "reducao em valor so' com beneficio de reducao em valor")?;
+                regra(rv.is_none() && tipo == 3, "E0567", &cv, "beneficio de reducao em valor exige o valor da reducao")?;
+                regra(rp.is_some() && tipo != 2, "E0577", &cp, "reducao em percentual so' com beneficio de reducao em percentual")?;
+                regra(rp.is_none() && tipo == 2, "E0579", &cp, "beneficio de reducao em percentual exige o percentual da reducao")?;
+            }
+            if let Some(x) = rv {
+                b.add("vRedBCBM", dinheiro(x.as_str(), &cv, 15, true)?);
+            } else if let Some(x) = rp {
+                b.add("pRedBCBM", dinheiro(x.as_str(), &cp, 3, true)?);
+            }
+        } else if m.beneficio_tipo.is_some()
+            || m.beneficio_reducao_valor.is_some()
+            || m.beneficio_reducao_percentual.is_some()
+        {
+            return Err(ErroNfse::novo(
+                format!("{cm}/BM/nBM"),
+                "informe o numero do beneficio municipal (nBM): sem ele o beneficio nao sai na nota",
+            ));
         }
         tm.add(
             "tpRetISSQN",

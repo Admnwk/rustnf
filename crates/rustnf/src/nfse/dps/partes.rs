@@ -290,18 +290,6 @@ pub(super) fn prestador(pr: &Prestador, emitente: u8) -> R<No> {
     .parse()
     .unwrap_or(0);
     r.add("opSimpNac", op.to_string());
-    regra(
-        op != 3 && pr.apuracao_sn.is_some(),
-        "E0162",
-        &format!("{c}/regTrib/regApTribSN"),
-        "regime de apuracao do Simples so' existe para optante ME/EPP",
-    )?;
-    regra(
-        op == 3 && pr.apuracao_sn.is_none(),
-        "E0166",
-        &format!("{c}/regTrib/regApTribSN"),
-        "optante ME/EPP precisa do regime de apuracao (1, 2 ou 3; pergunte ao contador)",
-    )?;
     if let Some(a) = pr.apuracao_sn {
         r.add(
             "regApTribSN",
@@ -312,18 +300,6 @@ pub(super) fn prestador(pr: &Prestador, emitente: u8) -> R<No> {
         pr.regime_especial,
         &["0", "1", "2", "3", "4", "5", "6", "9"],
         &format!("{c}/regTrib/regEspTrib"),
-    )?;
-    regra(
-        op == 2 && esp != "0",
-        "E0174",
-        &format!("{c}/regTrib/regEspTrib"),
-        "MEI nao tem regime especial (use 0)",
-    )?;
-    regra(
-        op == 3 && pr.apuracao_sn == Some(1) && esp != "0",
-        "E0175",
-        &format!("{c}/regTrib/regEspTrib"),
-        "ME/EPP que apura tudo pelo Simples nao tem regime especial (use 0)",
     )?;
     r.add("regEspTrib", esp);
     Ok(n)
