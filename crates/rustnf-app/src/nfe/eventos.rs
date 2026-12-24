@@ -43,7 +43,7 @@ pub struct Registrado {
     /// Os avisos da montagem (so' no EPEC).
     pub avisos: Vec<Aviso>,
     /// Com `guardado` falso, a SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a
-    /// situacao de antes. Com ele verdadeiro, a nota cancelada estava no lugar de outra, que segue autorizada.
+    /// situacao de antes. Com ele verdadeiro, a nota cancelada estava no lugar de outra, que ainda pode valer.
     pub aviso: Option<&'static str>,
 }
 
@@ -52,9 +52,11 @@ pub struct Registrado {
 pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
-/// Cancelada a NF-e do EPEC, a que ela substituia continua valendo, e so' quem vendeu sabe se a venda foi desfeita.
-const AVISO_A_ORIGINAL_SEGUE: &str =
-    "a NF-e que esta substituia segue autorizada: se a venda foi desfeita, cancele-a tambem";
+/// Cancelada a NF-e do EPEC, a que ela substituia pode valer (autorizada, ou ainda sem resposta), e so' quem vendeu sabe se a
+/// venda foi desfeita.
+const AVISO_A_ORIGINAL_PODE_VALER: &str =
+    "a NF-e que esta substituia pode valer na SEFAZ: se a venda foi desfeita, confira-a na \
+     lista e cancele-a tambem";
 
 impl Registrado {
     /// O JSON do evento: o do resultado mais `guardado`, `situacao` e `avisos`.
@@ -174,15 +176,18 @@ pub(super) fn guardar<T: Transporte>(
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => {
             let ficou = situacao(notas);
-            let original_segue = ficou == Some(Situacao::Cancelada)
+            let pode_valer = ficou == Some(Situacao::Cancelada)
                 && !substitui.is_empty()
-                && notas
-                    .registro(&substitui)
-                    .is_ok_and(|o| o.situacao == Situacao::Autorizada);
+                && match notas.registro(&substitui) {
+                    Ok(o) => !matches!(o.situacao, Situacao::Cancelada | Situacao::Denegada),
+                    Err(ErroNotas::NaoEncontrada) => false,
+                    // a pasta que nao se le agora: na duvida, avisa
+                    Err(_) => true,
+                };
             (
                 true,
                 ficou,
-                original_segue.then_some(AVISO_A_ORIGINAL_SEGUE),
+                pode_valer.then_some(AVISO_A_ORIGINAL_PODE_VALER),
             )
         }
         Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),

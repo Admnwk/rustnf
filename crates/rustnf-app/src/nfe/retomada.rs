@@ -353,6 +353,20 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             )),
         }
     }
+    // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
+    for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
+        if notas
+            .registro(&f.chave)
+            .is_ok_and(|n| n.substituida_por.is_empty())
+        {
+            let epec = f.substituida_por();
+            let numero = notas
+                .registro(epec)
+                .map_or_else(|_| epec.to_string(), |e| e.numero);
+            f.aviso = Some(a_unica_da_venda(&numero));
+            f.resultado["a_fazer"] = Value::Null;
+        }
+    }
     for r in &do_outro {
         let aviso = format!(
             "Nota {}: ela e' de {}, e a configuracao esta em {}: volte ao ambiente dela para retoma-la",
@@ -526,6 +540,14 @@ fn dois_epec(notas: &NotasNfe, r: &Registro) -> String {
     )
 }
 
+/// O aviso da nota autorizada cujo EPEC substituto, de numero `epec`, foi cancelado ou denegado.
+fn a_unica_da_venda(epec: &str) -> String {
+    format!(
+        "a SEFAZ autorizou esta nota, e a NF-e {epec}, que estava no lugar dela, nao vale mais: se a venda foi desfeita, \
+         cancele esta tambem"
+    )
+}
+
 /// Os dois avisos num so': nenhum toma o lugar do outro.
 fn juntos(a: Option<String>, b: Option<String>) -> Option<String> {
     match (a, b) {
@@ -600,10 +622,7 @@ async fn consultar_substituida<T: Transporte>(
     let (a_fazer, aviso) = match (&res.desfecho, situacao) {
         (_, Some(Situacao::Autorizada)) if solta => (
             "",
-            Some(format!(
-                "a SEFAZ autorizou esta nota, e a NF-e {epec}, que estava no lugar dela, nao vale mais: se a venda foi \
-                 desfeita, cancele esta tambem"
-            )),
+            Some(a_unica_da_venda(&epec)),
         ),
         (_, Some(Situacao::Autorizada)) => (
             "cancelar",

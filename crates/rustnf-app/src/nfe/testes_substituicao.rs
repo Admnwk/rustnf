@@ -952,25 +952,15 @@ async fn a_autorizada_cujo_epec_nao_vale_mais_nao_se_manda_cancelar() {
     }
 }
 
-/// Quem cancela a NF-e do EPEC porque a venda se desfez ouve que a original segue valendo.
+/// Quem cancela a NF-e do EPEC porque a venda se desfez ouve que a original pode valer, autorizada ou ainda sem resposta.
 #[tokio::test]
-async fn cancelar_o_epec_avisa_que_a_original_segue_autorizada() {
-    for original_autorizada in [true, false] {
-        let c = Cenario::novo("nfe-cancela-epec", vec![(AUT, tempo()), (CON, tempo())]);
-        let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
-        c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
-        let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
-            .await
-            .unwrap()
-            .registrado
-            .chave;
-        let autorizar = |k: &str| {
-            c.notas
-                .concluir(k, Situacao::Autorizada, None, NPROT, "100")
-        };
-        autorizar(&novo).unwrap();
-        if original_autorizada {
-            autorizar(&original).unwrap();
+async fn cancelar_o_epec_avisa_que_a_original_pode_valer() {
+    for situacao in [Situacao::Autorizada, Situacao::Pendente, Situacao::Denegada] {
+        let (c, original, novo) = com_a_original_trocada("nfe-cancela-epec").await;
+        let concluir = |k: &str, s| c.notas.concluir(k, s, None, NPROT, "100").unwrap();
+        concluir(&novo, Situacao::Autorizada);
+        if situacao != Situacao::Pendente {
+            concluir(&original, situacao);
         }
         c.roteiro(vec![(EVT, evento("135", "Evento registrado", NPROT))]);
         let r = super::cancelar(&c.ctx(), &novo, "Venda desfeita pelo cliente", None)
@@ -978,10 +968,43 @@ async fn cancelar_o_epec_avisa_que_a_original_segue_autorizada() {
             .unwrap();
         assert_eq!((r.guardado, r.situacao), (true, Some(Situacao::Cancelada)));
         assert_eq!(
-            r.aviso.is_some_and(|a| a.contains("segue autorizada")),
-            original_autorizada
+            r.aviso.is_some_and(|a| a.contains("pode valer")),
+            situacao != Situacao::Denegada
         );
     }
+}
+
+/// Na mesma retomada a NF-e do EPEC e' denegada e a original aparece autorizada: a original e' a unica da venda.
+#[tokio::test]
+async fn o_epec_denegado_na_mesma_retomada_nao_manda_cancelar_a_original() {
+    let (c, original, _) = com_a_original_trocada("nfe-epec-denegado").await;
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (
+            AUT,
+            envio("302", "Uso Denegado: Irregularidade fiscal", NPROT),
+        ),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(c.falso.restantes(), 0);
+    let da_original = feitos.iter().find(|f| f.chave == original).unwrap();
+    assert_eq!(da_original.situacao, Some(Situacao::Autorizada));
+    assert_eq!(da_original.a_fazer(), "", "{:?}", da_original.aviso);
+    let aviso = da_original.aviso.as_deref().unwrap();
+    assert!(aviso.contains("nao vale mais"), "{aviso}");
+}
+
+/// A nota sem resposta que um EPEC registrado trocou: o cenario, a chave dela e a do EPEC.
+async fn com_a_original_trocada(nome: &str) -> (Cenario, String, String) {
+    let c = Cenario::novo(nome, vec![(AUT, tempo()), (CON, tempo())]);
+    let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+    let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+        .await
+        .unwrap()
+        .registrado
+        .chave;
+    (c, original, novo)
 }
 
 /// Outra janela trocou a nota por um EPEC e a retomada a autorizou, tudo antes de o primeiro envio voltar com 656: a resposta

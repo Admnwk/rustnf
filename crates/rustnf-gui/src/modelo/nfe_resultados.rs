@@ -292,6 +292,11 @@ impl ResumoDaRetomada {
                     contagem(de_outro, "nota é", "notas são")
                 ),
             )
+        } else if linhas.iter().any(|l| l.gravidade == Gravidade::Aviso) {
+            (
+                Gravidade::Aviso,
+                "A SEFAZ respondeu sobre todas as notas, com ressalva: veja abaixo.".to_string(),
+            )
         } else {
             (
                 Gravidade::Ok,
@@ -460,6 +465,8 @@ mod testes {
         let l = linha(&sem_evento);
         assert!(l.texto.contains("nao guardou o evento"));
         assert_eq!(l.gravidade, Gravidade::Aviso, "com ressalva nao e' verde");
+        let r = ResumoDaRetomada::do_resultado(Ok(vec![sem_evento.clone()]));
+        assert_eq!(r.gravidade, Gravidade::Aviso, "{}", r.texto);
         sem_evento.status = "sem_resposta";
         sem_evento.situacao = Some(Situacao::Epec);
         assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));

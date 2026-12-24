@@ -554,7 +554,7 @@ impl DesfechoNfe {
                     let prazo = fora_do_prazo
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
                     let pasta = if r.guardado && r.aviso.is_some() {
-                        Some("A outra NF-e desta venda, que esta substituía, segue autorizada: se a venda foi desfeita, cancele-a também.".to_string())
+                        Some("A outra NF-e desta venda, que esta substituía, pode valer na SEFAZ: se a venda foi desfeita, confira-a na lista e cancele-a também.".to_string())
                     } else if r.aviso.is_some() {
                         Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
                     } else {
