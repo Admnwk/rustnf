@@ -27,7 +27,7 @@ use crate::modelo::mascara::frase;
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_detalhe::LeituraNfe;
 use crate::modelo::nfe_entrega::EnvioDeEntrega;
-use crate::modelo::nfe_eventos::{DesfechoNfe, Faixa, PedidoNfe};
+use crate::modelo::nfe_eventos::{texto_das_duas_notas, DesfechoNfe, Faixa, PedidoNfe};
 use crate::modelo::nfe_lista::{
     codificar_escolha, decodificar_escolha, EscolhaDeNotas, ARQUIVO_DE_PREFERENCIAS,
     LIMITE_DAS_PREFERENCIAS,
@@ -541,9 +541,11 @@ pub async fn conferir_cancelamento_doc(
         Ok(c) if c.situacao == Some(Situacao::Cancelada) => DesfechoNfe::Registrado {
             protocolo: String::new(),
             recuperado: true,
-            aviso: None,
+            aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
         },
-        Ok(c) if c.situacao == Some(Situacao::Autorizada) => DesfechoNfe::NaoRegistrado,
+        Ok(c) if c.situacao == Some(Situacao::Autorizada) => {
+            DesfechoNfe::cancelamento_nao_registrado(c.aviso)
+        }
         Ok(_) | Err(rustnf_app::erro::Erro::Rede(_)) => DesfechoNfe::SemResposta {
             texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
         },

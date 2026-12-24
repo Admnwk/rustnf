@@ -737,7 +737,7 @@ async fn a_correcao_e_a_retomada_nao_enviam_ao_mesmo_tempo() {
     let c = C65::novo("nfce-corrige-vez", "", vec![]);
     let chave = offline_recusada(&c).await;
     let antes = c.notas.ler_assinada(&chave).unwrap().unwrap();
-    let vez = c.notas.vez_da_offline().unwrap();
+    let vez = c.notas.vez_de_enviar().unwrap();
     let erro = emitir(&c.depois(60), correcao_do_1(), true, Modo::Normal)
         .await
         .unwrap_err();
@@ -753,7 +753,7 @@ async fn a_correcao_e_a_retomada_nao_enviam_ao_mesmo_tempo() {
         .await
         .unwrap();
     // solta no fim do envio
-    c.notas.vez_da_offline().unwrap();
+    c.notas.vez_de_enviar().unwrap();
 }
 
 #[tokio::test]

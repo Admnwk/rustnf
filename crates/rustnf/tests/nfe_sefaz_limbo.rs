@@ -13,7 +13,8 @@ use async_trait::async_trait;
 use chrono::{TimeZone, Utc};
 use nfe_sefaz_comum::*;
 use rustnf::nfe::sefaz::limbo::{
-    aviso, decidir, devidas, espera, proxima, varrer, Acao, Estado, NotaLocal, Politica, Sefaz,
+    aviso, decidir, devidas, e_de_epec, espera, proxima, varrer, Acao, Estado, NotaLocal, Politica,
+    Sefaz,
 };
 use rustnf::nfe::sefaz::resposta::nfe_proc;
 use rustnf::nfe::sefaz::{ClienteSefaz, Config, Desfecho, ErroSefaz, Resultado};
@@ -307,6 +308,29 @@ async fn nao_consta_com_a_nfe_guardada_reenvia_a_mesma_e_sem_ela_so_avisa() {
     // a consulta da que tem a NFe leva a NFe (para montar o nfeProc)
     assert_eq!(r.consultado.lock().unwrap()[0], ("A".to_string(), true));
     assert_eq!(r.consultado.lock().unwrap()[1], ("B".to_string(), false));
+}
+
+/// A NF-e de EPEC (`tpEmis` 4) que nao consta: transmitida sem o EPEC ela volta com 468, e o EPEC pode existir no Ambiente
+/// Nacional sem a UF saber. Segue no limbo, com o aviso do que fazer.
+#[tokio::test]
+async fn nao_consta_a_nfe_de_epec_nao_se_transmite_sem_o_epec() {
+    let p = Politica::default();
+    let epec = "35261011222333000181550010000000014123456708";
+    let comum = "35261011222333000181550010000000011123456706";
+    assert!(e_de_epec(epec) && !e_de_epec(comum) && !e_de_epec("A"));
+    let r = Arc::new(Roteiro::default());
+    r.consultas
+        .lock()
+        .unwrap()
+        .push(Ok(res(Desfecho::NaoRecebida, epec)));
+    let mut n = nota(epec, Estado::Pendente, 0);
+    n.nfe_assinada = "<NFe>a</NFe>".into();
+    let passos = varrer(&*r, &[n], 100_000, &p).await;
+    assert_eq!(passos[0].acao, Acao::Consultou);
+    assert_eq!(passos[0].estado, Estado::Pendente);
+    let av = passos[0].aviso.as_deref().unwrap();
+    assert!(av.contains("registre o EPEC"), "{av}");
+    assert!(r.enviado.lock().unwrap().is_empty(), "nada se transmite");
 }
 
 #[tokio::test]

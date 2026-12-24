@@ -57,7 +57,9 @@ fn com_as_faixas<E>(e: ErroSincronizacao<E>, faixas: &[FaixaNsu]) -> ErroSincron
                 irrecuperaveis: faixas.to_vec(),
             }
         }
-        outro => outro,
+        outro @ (ErroSincronizacao::Sefaz(_)
+        | ErroSincronizacao::Gravar(_)
+        | ErroSincronizacao::GravarComFaixasPerdidas { .. }) => outro,
     }
 }
 
@@ -316,7 +318,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                     "O Ambiente Nacional nao tem esse NSU: desconsidere-o.",
                 )
             }
-            _ => (
+            Consulta::Distribuicao(_) | Consulta::Chave(_) => (
                 "chave",
                 "O Ambiente Nacional nao tem NF-e dessa chave para este interessado.",
             ),

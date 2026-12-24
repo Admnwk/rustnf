@@ -230,8 +230,7 @@ async fn emitir_ou_corrigir<T: Transporte>(
         )));
     };
     como_offline(ctx, raiz)?;
-    let (p, _assinada, registro) =
-        preparar_e_gravar(ctx, pedido, estrito, false, corrige.as_ref())?;
+    let (p, _assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, None, corrige.as_ref())?;
     let fim = registro.prazo.ok_or(Erro::Interno)?;
     Ok(Emissao::Offline(Box::new(Gravada {
         prazo: limite_por_extenso(&registro, fim),

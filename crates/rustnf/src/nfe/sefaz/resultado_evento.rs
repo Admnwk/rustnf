@@ -89,6 +89,9 @@ pub struct ResultadoEvento {
     pub proc_evento: Option<String>,
     /// A resposta do envio se perdeu e o desfecho veio da consulta pela chave.
     pub recuperado: bool,
+    /// A SEFAZ respondeu 573: um evento deste tipo e desta sequencia JA esta registrado para a chave, ainda que a consulta
+    /// nao o mostre (o Ambiente Nacional e a UF sincronizam em minutos) ou o mostre com outro conteudo.
+    pub ja_registrado: bool,
     /// Frase para a tela: sem URL, sem corpo da resposta, com o que fazer.
     pub frase: String,
     /// So' para o registro (HTTP, tempo esgotado, o que a consulta respondeu...).
