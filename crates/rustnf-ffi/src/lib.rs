@@ -440,6 +440,8 @@ pub struct NotaMensal {
     pub feita: bool,
     /// Ja passou do dia do lembrete e a nota nao foi feita.
     pub devida: bool,
+    /// O cliente retem o ISS.
+    pub iss_retido: bool,
 }
 
 fn hoje_em_brasilia() -> chrono::NaiveDate {
@@ -462,6 +464,7 @@ fn nota_mensal(d: &rustnf_app::mensal::DoMes, hoje: chrono::NaiveDate) -> NotaMe
         lembrete: d.lembrete.format("%Y-%m-%d").to_string(),
         feita: d.feita,
         devida: d.devida(hoje),
+        iss_retido: m.iss_retido,
     }
 }
 
@@ -1626,6 +1629,7 @@ impl Motor {
         descricao: String,
         valor: String,
         dia: u8,
+        iss_retido: bool,
     ) -> Result<(), ErroMotor> {
         // ler, conferir e gravar de uma vez so', dentro da trava da pasta (marcar o mes feito no meio perderia a
         // marca); renomear troca no lugar, sem passar por duas notas
@@ -1648,6 +1652,7 @@ impl Motor {
                     descricao,
                     valor,
                     dia,
+                    iss_retido,
                     feita: antigo.map(|a| a.feita.clone()).unwrap_or_default(),
                 };
                 Ok((nova, antigo.map(|a| a.apelido.clone())))
@@ -1955,6 +1960,7 @@ mod testes {
                 descricao,
                 String::new(),
                 10,
+                false,
             )
         };
         salvar("", "Corte 0".into()).unwrap();
@@ -1991,6 +1997,7 @@ mod testes {
                 "Corte de cabelo".into(),
                 String::new(),
                 31,
+                false,
             )
             .unwrap();
         // 31/10/2026 e' sabado e a frente sairia do mes: volta para sexta 30/10
@@ -2027,6 +2034,7 @@ mod testes {
                 "Corte e escova".into(),
                 "80,5".into(),
                 5,
+                false,
             )
             .unwrap();
         motor
@@ -2039,6 +2047,7 @@ mod testes {
                 "Corte e escova".into(),
                 "80,5".into(),
                 5,
+                false,
             )
             .unwrap();
         let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
@@ -2059,6 +2068,7 @@ mod testes {
                 "Outra".into(),
                 String::new(),
                 1,
+                false,
             )
             .is_err());
         assert!(motor

@@ -36,6 +36,9 @@ pub struct Mensal {
     /// O ultimo mes (`AAAA-MM`) dado como feito; vazio = nenhum.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub feita: String,
+    /// O tomador retem o ISS. Fora do CSV: so' o celular tem nota mensal, e la' nao ha importacao.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub iss_retido: bool,
 }
 
 /// `AAAA-MM` com mes de 01 a 12?
@@ -99,6 +102,9 @@ impl Item for Mensal {
         }
         if !(1..=31).contains(&self.dia) {
             return Err("dia: informe o dia do mes, de 1 a 31".into());
+        }
+        if self.iss_retido && self.tomador_documento.is_empty() {
+            return Err("iss_retido: quem retem o ISS e' o cliente; informe o CPF ou CNPJ dele".into());
         }
         self.feita = self.feita.trim().to_owned();
         if !self.feita.is_empty() && !mes_valido(&self.feita) {
@@ -170,6 +176,19 @@ mod testes {
             dia: 10,
             ..Mensal::default()
         }
+    }
+
+    #[test]
+    fn a_retencao_do_iss_exige_o_tomador_e_so_vai_ao_arquivo_quando_ha() {
+        let mut m = mensal();
+        m.normalizar().unwrap();
+        assert!(serde_json::to_value(&m).unwrap().get("iss_retido").is_none());
+        m.iss_retido = true;
+        m.normalizar().unwrap();
+        let v = serde_json::to_value(&m).unwrap();
+        assert_eq!(serde_json::from_value::<Mensal>(v).unwrap(), m);
+        m.tomador_documento.clear();
+        assert!(m.normalizar().unwrap_err().starts_with("iss_retido"));
     }
 
     #[test]

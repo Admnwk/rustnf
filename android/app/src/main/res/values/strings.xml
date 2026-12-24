@@ -122,7 +122,6 @@
     <string name="revisar">Revisar</string>
     <string name="iss_retido">O cliente retém o ISS</string>
     <string name="iss_retido_ajuda">Marque quando o cliente desconta o ISS do pagamento e o recolhe.</string>
-    <string name="iss_retido_mensal">A nota de todo mês não guarda isto: confira se este cliente retém o ISS.</string>
     <string name="iss_retido_sem_cliente">Para o cliente reter o ISS, informe o CPF ou o CNPJ dele.</string>
     <string name="confirmar_iss_retido">ISS RETIDO: o cliente desconta o ISS do pagamento e o recolhe.</string>
     <string name="confirmar_iss_nao_retido">ISS não retido: quem recolhe é a sua empresa.</string>

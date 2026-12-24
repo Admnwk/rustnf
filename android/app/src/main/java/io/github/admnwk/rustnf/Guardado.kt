@@ -69,7 +69,7 @@ internal fun guardaMensal(mensais: () -> List<NotaMensal>?): Saver<NotaMensal?, 
     {
         listOf(
             it.apelido, it.tomadorDocumento, it.tomadorNome, it.codigoServico, it.descricao, it.valor, it.dia.toString(),
-            it.mes, it.lembrete, it.feita.toString(), it.devida.toString(),
+            it.mes, it.lembrete, it.feita.toString(), it.devida.toString(), it.issRetido.toString(),
         )
     },
     { l ->
@@ -79,6 +79,7 @@ internal fun guardaMensal(mensais: () -> List<NotaMensal>?): Saver<NotaMensal?, 
         } else {
             NotaMensal(
                 l[0], l[1], l[2], l[3], l[4], l[5], l[6].toUByte(), l[7], l[8], l[9].toBoolean(), l[10].toBoolean(),
+                l.getOrNull(11).toBoolean(),
             )
         }
     },

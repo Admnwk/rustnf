@@ -24,7 +24,7 @@ class GuardadoTest {
     }
 
     private fun mensal(apelido: String, feita: Boolean) = NotaMensal(
-        apelido, "", "Cliente", "140101", "Servico", "10,00", 5.toUByte(), "2026-12", "2026-12-07", feita, false,
+        apelido, "", "Cliente", "140101", "Servico", "10,00", 5.toUByte(), "2026-12", "2026-12-07", feita, false, true,
     )
 
     @Test
@@ -40,7 +40,7 @@ class GuardadoTest {
         for (d in listOf(Desfecho("falhou\nduas linhas", false), Desfecho("saiu", true, "chave", "12"))) {
             assertEquals(d, idaEVolta(Desfecho.guarda, d))
         }
-        val f = FormMensal("antigo", "apelido", "11222333000181", "nome", "140101", "descricao", "10,00", "5")
+        val f = FormMensal("antigo", "apelido", "11222333000181", "nome", "140101", "descricao", "10,00", "5", true)
         assertEquals(f, idaEVolta(FormMensal.guarda, f))
         // o formulario novo, ainda vazio, continua aberto
         assertEquals(FormMensal(), idaEVolta(FormMensal.guarda, FormMensal()))

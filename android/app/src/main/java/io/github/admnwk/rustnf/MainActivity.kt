@@ -969,8 +969,7 @@ private fun TelaEmitir(
             codigo = mensal.codigoServico
             descricao = mensal.descricao
             valor = Mascaras.limparValor(mensal.valor)
-            // a nota mensal nao guarda a retencao: quem emite marca, e a confirmacao diz como ficou
-            issRetido = false
+            issRetido = mensal.issRetido && !mei
         } else if (base != null) {
             // vazio ate' ler a nota: se a leitura falha, os dados de outra nota nao podem ficar no lugar dos dela
             documento = ""
@@ -1213,7 +1212,6 @@ private fun TelaEmitir(
                     stringResource(
                         when {
                             issRetido && documento.isEmpty() -> R.string.iss_retido_sem_cliente
-                            daMensal != null && !issRetido -> R.string.iss_retido_mensal
                             else -> R.string.iss_retido_ajuda
                         }
                     ),
