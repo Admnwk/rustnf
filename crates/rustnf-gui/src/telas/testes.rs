@@ -147,6 +147,34 @@ fn clicar(cx: &mut TestAppContext, janela: WindowHandle<gpui_kit::base::Root>, i
     cx.run_until_parked();
 }
 
+/// Quem nao sabe o codigo do IBGE acha o municipio pelo nome, e o codigo vai para o campo.
+#[gpui_kit::test]
+fn o_municipio_se_acha_pelo_nome(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-municipio");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let (janela, raiz) = abrir(
+        cx,
+        servicos(&arquivo, Arc::new(CofreEmMemoria::novo()), sem_rede()),
+    );
+    cx.run_until_parked();
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.tela = Tela::Configuracoes;
+            cx.notify();
+        });
+    });
+    clicar(cx, janela, "procurar-municipio");
+    digitar(cx, janela, "buscar-municipio-busca", "uberaba mg", true);
+    cx.run_until_parked();
+    clicar(cx, janela, "buscar-municipio-opcao-0");
+    cx.update(|cx| {
+        let r = raiz.read(cx);
+        assert_eq!(r.formulario.dados.municipio, "3170107");
+        assert_eq!(r.entradas.municipio.read(cx).value(), "3170107");
+    });
+}
+
 /// Fechar a janela com a configuracao alterada pergunta antes; sem alteracao, fecha.
 #[gpui_kit::test]
 fn fechar_com_a_configuracao_alterada_pergunta_antes(cx: &mut TestAppContext) {

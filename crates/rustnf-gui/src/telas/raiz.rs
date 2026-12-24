@@ -17,6 +17,7 @@ use rustnf_app::config::Config;
 use rustnf_app::notas::Situacao;
 use rustnf_app::segredo::Segredo;
 
+use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use super::cadastros::TelaCadastros;
 use super::caixa::TelaCaixa;
 use super::cancelar::{Cancelamento, EventoCancelamento};
@@ -233,6 +234,7 @@ pub struct Raiz {
     pub(super) salvo: Config,
     pub(super) info: Option<InfoDoArquivo>,
     pub(super) entradas: Entradas,
+    pub(super) buscar_municipio: Entity<BuscarCodigo>,
     pub(super) apuracao: Entity<SelectState<SearchableVec<&'static str>>>,
     pub(super) especial: Entity<SelectState<SearchableVec<&'static str>>>,
     pub(super) cert: EstadoCertificado,
@@ -366,6 +368,8 @@ impl Raiz {
             salvo: Config::default(),
             info: None,
             entradas,
+            buscar_municipio: cx
+                .new(|cx| BuscarCodigo::new(Catalogo::Municipio, window, cx)),
             apuracao,
             especial,
             cert: EstadoCertificado::Verificando,
@@ -413,6 +417,21 @@ impl Raiz {
             let s = self.ligar(campo, &e, window, cx);
             self.fixas.push(s);
         }
+        let s = cx.subscribe_in(
+            &self.buscar_municipio.clone(),
+            window,
+            |this, _, ev: &EventoBusca, window, cx| match ev {
+                EventoBusca::Escolheu(ibge) => {
+                    let normal = this.formulario.definir(Campo::Municipio, ibge);
+                    this.erros_externos.remove(&Campo::Municipio);
+                    this.entradas
+                        .municipio
+                        .update(cx, |e, cx| e.set_value(normal, window, cx));
+                    cx.notify();
+                }
+            },
+        );
+        self.fixas.push(s);
         let s = cx.subscribe_in(
             &self.apuracao.clone(),
             window,

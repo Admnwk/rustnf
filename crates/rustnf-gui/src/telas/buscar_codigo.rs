@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! "Buscar NCM" e "Buscar classificacao": um dialogo com a busca numa tabela oficial embutida (o [`Catalogo`]: a NCM
+//! "Buscar NCM", "Buscar classificacao" e "Buscar municipio": um dialogo com a busca numa tabela oficial embutida (o [`Catalogo`]: a NCM
 //! em `modelo::ncm_busca`, a `cClassTrib` da NF-e em `modelo::class_trib_busca`) e a lista com o codigo e o que ele e'.
 //! A pessoa CLICA em um: a janela nunca escolhe sozinha, nem quando a busca devolve so' um. A Nova NF-e (cartao do
 //! produto) e a tela Produtos usam o mesmo dialogo; o que fazem com o codigo mora nelas.
@@ -28,6 +28,7 @@ use crate::modelo::busca_codigo::ResultadoBusca;
 use crate::modelo::class_trib_busca::{
     buscar_class_trib, sugestoes_pelo_ncm, SugestaoDoNcm, DICA_NADA_CLASS_TRIB,
 };
+use crate::modelo::municipio_busca::{buscar_municipio, DICA_NADA_MUNICIPIO};
 use crate::modelo::ncm_busca::{buscar_ncm, DICA_NADA_NCM};
 use crate::servicos::TabelaNcm;
 
@@ -38,6 +39,8 @@ pub(super) enum Catalogo {
     Ncm,
     /// A classificacao do IBS/CBS (`cClassTrib`, 6 digitos) do produto da NF-e.
     ClassTrib,
+    /// O codigo IBGE (7 digitos) do municipio, pelo nome.
+    Municipio,
 }
 
 impl Catalogo {
@@ -46,6 +49,7 @@ impl Catalogo {
         match self {
             Self::Ncm => "buscar-ncm",
             Self::ClassTrib => "buscar-ctrib",
+            Self::Municipio => "buscar-municipio",
         }
     }
 
@@ -53,6 +57,7 @@ impl Catalogo {
         match self {
             Self::Ncm => "Buscar o NCM do produto",
             Self::ClassTrib => "Buscar a classificação do IBS/CBS",
+            Self::Municipio => "Buscar o município",
         }
     }
 
@@ -62,6 +67,7 @@ impl Catalogo {
             Self::ClassTrib => {
                 "O caso (alimentação, medicamentos, exportação) ou os primeiros dígitos"
             }
+            Self::Municipio => "O nome do município, com a UF se quiser (uberaba mg)",
         }
     }
 
@@ -69,6 +75,7 @@ impl Catalogo {
         match self {
             Self::Ncm => DICA_NADA_NCM,
             Self::ClassTrib => DICA_NADA_CLASS_TRIB,
+            Self::Municipio => DICA_NADA_MUNICIPIO,
         }
     }
 
@@ -90,6 +97,9 @@ impl Catalogo {
                                 que valem na NF-e hoje. Sem caso especial, deixe vazio: 000001, tributação integral. \
                                 Na dúvida entre duas, pergunte ao seu contador."
                 .into(),
+            Self::Municipio => {
+                "Escreva o nome do município e clique nele: o código do IBGE vai para o campo.".into()
+            }
         }
     }
 
@@ -97,6 +107,7 @@ impl Catalogo {
         match self {
             Self::Ncm => buscar_ncm(termo, data),
             Self::ClassTrib => buscar_class_trib(termo, data),
+            Self::Municipio => buscar_municipio(termo),
         }
     }
 }
