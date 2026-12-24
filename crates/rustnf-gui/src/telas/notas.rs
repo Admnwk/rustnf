@@ -30,6 +30,7 @@ use super::detalhe::{EventoDetalhe, VisaoDetalhe};
 use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao, Negrito as _};
 use crate::modelo::certificado::Gravidade;
+use crate::modelo::conferir::texto_sem_resposta;
 use crate::modelo::lista::{contagem_de_notas, FiltroDeSituacao, ListaDeNotas, Periodo};
 use crate::modelo::nota::DadosNota;
 use crate::servicos::{ErroTela, Servicos};
@@ -98,6 +99,8 @@ pub(super) struct TelaNotas {
     pub(super) exportando: bool,
     /// O que a ultima exportacao fez (ou por que falhou).
     pub(super) exportacao: Option<(Gravidade, String)>,
+    /// As DPS enviadas sem resposta da Sefin, em palavras; `None` = as anotacoes nao se leem.
+    pub(super) sem_resposta: Option<Vec<String>>,
     _subs: Vec<Subscription>,
 }
 
@@ -182,6 +185,7 @@ impl TelaNotas {
             pacote,
             exportando: false,
             exportacao: None,
+            sem_resposta: Some(Vec::new()),
             _subs: vec![s1, s2, s3],
         }
     }
@@ -233,7 +237,12 @@ impl TelaNotas {
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.listar_notas(&config) })
+                .background_spawn(async move {
+                    let registros = servicos.listar_notas(&config)?;
+                    let de_teste = servicos.notas_de_teste(&config, &registros);
+                    let sem_resposta = servicos.dps_sem_resposta(&config);
+                    Ok::<_, ErroTela>((registros, de_teste, sem_resposta))
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.atualizando = false;
@@ -245,8 +254,10 @@ impl TelaNotas {
                     return;
                 }
                 match r {
-                    Ok(registros) => {
+                    Ok((registros, de_teste, sem_resposta)) => {
+                        this.sem_resposta = sem_resposta;
                         this.lista = this.lista.recarregada(&registros);
+                        this.lista.definir_as_de_teste(de_teste);
                         this.carga = Carga::Pronta;
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),
@@ -521,8 +532,9 @@ impl TelaNotas {
                     .disabled(ocupada || !self.pronta)
                     .on_click(cx.listener(|this, _, window, cx| {
                         let registros = this.lista.registros_visiveis();
+                        let sem_resposta = this.sem_resposta.as_ref().is_none_or(|l| !l.is_empty());
                         this.conferir
-                            .update(cx, |c, cx| c.iniciar(registros, window, cx));
+                            .update(cx, |c, cx| c.iniciar(registros, sem_resposta, window, cx));
                     })),
             )
             .child(
@@ -613,6 +625,9 @@ impl TelaNotas {
             .when_some(self.exportacao.clone(), |d, (grav, texto)| {
                 d.child(faixa(grav, texto, cx).id("exportacao-de-notas"))
             })
+            .when_some(texto_sem_resposta(self.sem_resposta.as_deref()), |d, t| {
+                d.child(faixa(Gravidade::Aviso, t, cx).id("notas-sem-resposta"))
+            })
             .into_any_element()
     }
 
@@ -623,7 +638,7 @@ impl TelaNotas {
                 .id("totais-de-notas")
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(self.lista.totais().frase())
+                .child(self.lista.frase_dos_totais())
                 .into_any_element()
         })
     }

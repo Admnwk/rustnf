@@ -440,6 +440,8 @@ pub struct NotaMensal {
     pub feita: bool,
     /// Ja passou do dia do lembrete e a nota nao foi feita.
     pub devida: bool,
+    /// O cliente retem o ISS; vazio = a nota mensal e' de antes deste campo, e a tela pergunta.
+    pub iss_retido: Option<bool>,
 }
 
 fn hoje_em_brasilia() -> chrono::NaiveDate {
@@ -462,6 +464,7 @@ fn nota_mensal(d: &rustnf_app::mensal::DoMes, hoje: chrono::NaiveDate) -> NotaMe
         lembrete: d.lembrete.format("%Y-%m-%d").to_string(),
         feita: d.feita,
         devida: d.devida(hoje),
+        iss_retido: m.iss_retido,
     }
 }
 
@@ -1079,6 +1082,15 @@ impl Motor {
             Status::Rejeitada => self.apagar_pendente(config)?,
             _ if sem_resposta(r) => {
                 self.gravar_pendente(config, &congelado, pedido, &r.frase)?;
+                if r.http == 0 {
+                    // o `FalhaRede::Tls` da biblioteca: a internet esta boa, e quem recusa e' a conexao segura
+                    let tls = r.detalhe.starts_with("TLS:");
+                    return Err(falha(if tls {
+                        AVISO_CONEXAO_SEGURA
+                    } else {
+                        AVISO_SEM_CONEXAO
+                    }));
+                }
                 let texto = emissao_de(&emitida)
                     .err()
                     .map(|e| e.to_string())
@@ -1616,6 +1628,8 @@ impl Motor {
         descricao: String,
         valor: String,
         dia: u8,
+        // vazio = a pessoa nao respondeu: a nota de todo mes segue sem dizer, e a tela segue perguntando
+        iss_retido: Option<bool>,
     ) -> Result<(), ErroMotor> {
         // ler, conferir e gravar de uma vez so', dentro da trava da pasta (marcar o mes feito no meio perderia a
         // marca); renomear troca no lugar, sem passar por duas notas
@@ -1638,6 +1652,7 @@ impl Motor {
                     descricao,
                     valor,
                     dia,
+                    iss_retido,
                     feita: antigo.map(|a| a.feita.clone()).unwrap_or_default(),
                 };
                 Ok((nova, antigo.map(|a| a.apelido.clone())))
@@ -1694,6 +1709,13 @@ fn texto_da_falha(r: &Resultado) -> String {
     texto
 }
 
+const AVISO_SEM_CONEXAO: &str =
+    "Sem resposta da Receita: confira a internet. O pedido ficou guardado como pendente e a nota PODE ter sido emitida. \
+     Quando a conexao voltar, use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir outra.";
+const AVISO_CONEXAO_SEGURA: &str =
+    "A conexao segura com a Receita falhou: confira a data e a hora do aparelho e a validade do certificado. O pedido ficou \
+     guardado como pendente e a nota PODE ter sido emitida: use Tentar de novo (o mesmo pedido, sem duplicar) antes de emitir \
+     outra.";
 const AVISO_PENDENTE: &str =
     "A nota PODE ter sido emitida. Ela ficou guardada como pendente: use Tentar de novo \
      (o mesmo pedido, sem duplicar) antes de emitir outra.";
@@ -1942,6 +1964,7 @@ mod testes {
                 descricao,
                 String::new(),
                 10,
+                Some(false),
             )
         };
         salvar("", "Corte 0".into()).unwrap();
@@ -1978,10 +2001,15 @@ mod testes {
                 "Corte de cabelo".into(),
                 String::new(),
                 31,
+                None,
             )
             .unwrap();
         // 31/10/2026 e' sabado e a frente sairia do mes: volta para sexta 30/10
         let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(
+            l[0].iss_retido, None,
+            "ninguem respondeu, e a tela pergunta"
+        );
         assert_eq!(l.len(), 1);
         let m = &l[0];
         assert_eq!(
@@ -2014,6 +2042,7 @@ mod testes {
                 "Corte e escova".into(),
                 "80,5".into(),
                 5,
+                Some(false),
             )
             .unwrap();
         motor
@@ -2026,9 +2055,11 @@ mod testes {
                 "Corte e escova".into(),
                 "80,5".into(),
                 5,
+                Some(false),
             )
             .unwrap();
         let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(l[0].iss_retido, Some(false));
         assert_eq!(l.len(), 1);
         assert_eq!(
             (l[0].apelido.as_str(), l[0].valor.as_str(), l[0].feita),
@@ -2046,6 +2077,7 @@ mod testes {
                 "Outra".into(),
                 String::new(),
                 1,
+                Some(false),
             )
             .is_err());
         assert!(motor
@@ -2974,6 +3006,25 @@ mod testes {
         let xml = std::fs::read_to_string(motor.xml_da_nota(e.chave.clone()).unwrap()).unwrap();
         assert!(xml.contains(&e.chave));
         assert!(motor.danfse("0".repeat(50)).is_err());
+    }
+
+    /// Sem HTTP nao e' sempre falta de internet: o relogio errado do aparelho tambem recusa a conexao.
+    #[test]
+    fn a_conexao_segura_recusada_nao_manda_conferir_a_internet() {
+        let (_p, motor, config) = com_empresa("tls");
+        let falso = Falso::novo(&[
+            (Status::Pendente, 0, "TLS: certificate is not yet valid"),
+            (Status::Pendente, 0, "rede: recusada"),
+        ]);
+        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let e = e.to_string();
+        assert!(
+            e.contains("a data e a hora") && !e.contains("internet"),
+            "{e}"
+        );
+        assert!(e.contains("Tentar de novo"), "{e}");
+        let e = motor.reenviar_com(&falso, &config).unwrap_err();
+        assert!(e.to_string().contains("confira a internet"), "{e}");
     }
 
     #[test]

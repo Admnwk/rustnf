@@ -342,7 +342,9 @@ pub struct ListaNfe {
     linhas: Vec<LinhaNfe>,
     /// Os registros do indice, na mesma ordem das linhas (para os totais).
     registros: Vec<Registro>,
+    /// Os totais das que valem; as de teste ficam a parte.
     totais: Totais,
+    totais_de_teste: Totais,
     busca: String,
     filtro: FiltroNfe,
     visiveis: Vec<usize>,
@@ -390,13 +392,25 @@ impl ListaNfe {
             })
             .map(|(i, _)| i)
             .collect();
-        self.totais = Totais::da_nfe(self.visiveis.iter().filter_map(|i| self.registros.get(*i)));
+        let (teste, valem): (Vec<&Registro>, Vec<&Registro>) = self
+            .visiveis
+            .iter()
+            .filter_map(|i| self.registros.get(*i))
+            .partition(|r| r.ambiente == "homologacao");
+        self.totais = Totais::da_nfe(valem);
+        self.totais_de_teste = Totais::da_nfe(teste);
     }
 
     /// Os totais das notas que a lista mostra (busca e filtro ja aplicados).
     #[must_use]
     pub fn totais(&self) -> Totais {
         self.totais
+    }
+
+    /// A frase dos totais, com as notas de teste a parte.
+    #[must_use]
+    pub fn frase_dos_totais(&self) -> String {
+        self.totais.frase_com_teste(&self.totais_de_teste)
     }
 
     /// Muda o texto da busca.

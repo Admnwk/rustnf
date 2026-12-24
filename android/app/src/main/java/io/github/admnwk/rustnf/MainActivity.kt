@@ -8,6 +8,7 @@ import android.graphics.Color as CorAndroid
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -61,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -82,6 +84,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.annotation.StringRes
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -158,6 +162,9 @@ private val emitindo = mutableStateOf(false)
 
 /** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
 private var desfechoDoEnvio: Desfecho? = null
+
+/** Como terminou o ultimo cancelamento (ou a conferencia dele) deste processo e, se a Receita nao respondeu, a nota a conferir. */
+private var desfechoDoCancelamento: Pair<Desfecho, NotaBase?>? = null
 
 /** Muda no fim de cada envio: o que falha antes de a tela redesenhar nao chega a mudar `emitindo` para ela. */
 private val enviosTerminados = mutableIntStateOf(0)
@@ -688,6 +695,8 @@ private fun PedirSenha(fechar: () -> Unit, usar: (String) -> Unit) {
     var senha by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = fechar,
+        // a senha nao sai em captura, gravacao de tela nem na lista de apps recentes
+        properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn),
         title = { Text(stringResource(R.string.certificado_senha)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -717,8 +726,19 @@ private fun CampoSenha(senha: String, mudar: (String) -> Unit) {
     )
 }
 
+/** Enquanto a tela esta aberta, ela nao sai em captura, gravacao de tela nem na lista de apps recentes. */
+@Composable
+private fun TelaProtegida() {
+    val janela = (LocalContext.current as? android.app.Activity)?.window ?: return
+    DisposableEffect(janela) {
+        janela.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { janela.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
 @Composable
 private fun TelaCertificado(motor: Motor, senhas: Senhas) {
+    TelaProtegida()
     val contexto = LocalContext.current
     val escopo = rememberCoroutineScope()
     // escolher o arquivo ja' poe o app em segundo plano: a escolha feita volta
@@ -737,6 +757,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     val falhaGenerica = stringResource(R.string.falha_generica)
     val senhaNaoGuardada = stringResource(R.string.certificado_senha_nao_guardada)
     var pedindoSenha by remember { mutableStateOf(false) }
+    var removendo by remember { mutableStateOf(false) }
     fun testar(s: String) {
         ocupado = true
         conexao = null
@@ -819,6 +840,28 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.certificado_testar)) }
         conexao?.let { (texto, ok) -> Aviso(texto, !ok) }
+        TextButton(enabled = !ocupado, onClick = { removendo = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.certificado_remover), color = MaterialTheme.colorScheme.error)
+        }
+    }
+    if (removendo) {
+        AlertDialog(
+            onDismissRequest = { removendo = false },
+            title = { Text(stringResource(R.string.certificado_remover_titulo)) },
+            text = { Text(stringResource(R.string.certificado_remover_texto)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    removendo = false
+                    runCatching {
+                        motor.removerCertificado()
+                        senhas.apagar()
+                    }
+                        .onSuccess { resumo = null; conexao = null; falhaTexto = null }
+                        .onFailure { falhaTexto = mensagem(it, falhaGenerica) }
+                }) { Text(stringResource(R.string.certificado_remover), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { removendo = false }) { Text(stringResource(R.string.cancelar)) } },
+        )
     }
     if (ocupado) CircularProgressIndicator()
 }
@@ -926,8 +969,7 @@ private fun TelaEmitir(
             codigo = mensal.codigoServico
             descricao = mensal.descricao
             valor = Mascaras.limparValor(mensal.valor)
-            // a nota mensal nao guarda a retencao: quem emite marca, e a confirmacao diz como ficou
-            issRetido = false
+            issRetido = mensal.issRetido == true && !mei
         } else if (base != null) {
             // vazio ate' ler a nota: se a leitura falha, os dados de outra nota nao podem ficar no lugar dos dela
             documento = ""
@@ -1170,7 +1212,8 @@ private fun TelaEmitir(
                     stringResource(
                         when {
                             issRetido && documento.isEmpty() -> R.string.iss_retido_sem_cliente
-                            daMensal != null && !issRetido -> R.string.iss_retido_mensal
+                            // gravada antes de a nota de todo mes guardar isto
+                            daMensal != null && daMensal?.issRetido == null && !issRetido -> R.string.iss_retido_mensal
                             else -> R.string.iss_retido_ajuda
                         }
                     ),
@@ -1212,7 +1255,8 @@ private fun TelaEmitir(
                     stringResource(R.string.substituir_confirmar_texto, Mascaras.valorCompleto(valor), para, sub.numero)
                 }
                 val iss = stringResource(if (issRetido) R.string.confirmar_iss_retido else R.string.confirmar_iss_nao_retido)
-                Text(if (mei) texto else "$texto\n\n$iss")
+                val valeOuNao = stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste)
+                Text(if (mei) "$texto\n\n$valeOuNao" else "$texto\n\n$iss\n\n$valeOuNao")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -1344,7 +1388,8 @@ private fun TelaNotas(
     // o desfecho do ultimo cancelamento ou conferencia; `podeConferir` = sem resposta da Receita
     var desfecho by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
     var podeConferir by rememberSaveable(stateSaver = NotaBase.guarda) { mutableStateOf(null) }
-    var ocupado by remember { mutableStateOf(false) }
+    // o pedido no ar e' do processo: com ele nao se sai desta tela, e a tela recriada no meio dele o encontra
+    var ocupado by emitindo
     var versao by remember { mutableIntStateOf(0) }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
     val generico = stringResource(R.string.falha_generica)
@@ -1352,6 +1397,16 @@ private fun TelaNotas(
         withContext(Dispatchers.IO) { runCatching { motor.notasEmitidas() } }
             .onSuccess { notas = it }
             .onFailure { falha = mensagem(it, generico) }
+    }
+
+    // a tela recriada no meio do pedido mostra o desfecho de verdade e relê a lista
+    androidx.compose.runtime.LaunchedEffect(enviosTerminados.intValue) {
+        desfechoDoCancelamento?.let { (d, conferir) ->
+            desfecho = d
+            podeConferir = conferir
+            desfechoDoCancelamento = null
+            versao++
+        }
     }
 
     // a chamada que espera a senha do certificado (de quem nao a guardou neste aparelho)
@@ -1369,13 +1424,18 @@ private fun TelaNotas(
         ocupado = true
         desfecho = null
         podeConferir = null
-        escopo.launch {
-            val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
-            desfecho = r.fold({ Desfecho(it, true) }, { Desfecho(mensagem(it, generico), false) })
-            // so' a falha sem resposta deixa conferir depois (a mensagem do motor ja diz isso)
-            if (r.isFailure && r.exceptionOrNull()?.message?.contains("Conferir") == true) podeConferir = n
-            ocupado = false
-            versao++
+        desfechoDoCancelamento = null
+        // vai ate' o fim mesmo com a tela recriada no meio: a Receita ja' tem o pedido, e o desfecho nao pode se perder
+        escopo.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                val r = withContext(Dispatchers.IO) { runCatching { chamada(s) } }
+                val d = r.fold({ Desfecho(it, true) }, { Desfecho(mensagem(it, generico), false) })
+                // so' a falha sem resposta deixa conferir depois (a mensagem do motor ja diz isso)
+                val semResposta = r.isFailure && r.exceptionOrNull()?.message?.contains("Conferir") == true
+                desfechoDoCancelamento = Pair(d, n.takeIf { semResposta })
+                ocupado = false
+                enviosTerminados.intValue++
+            }
         }
     }
 

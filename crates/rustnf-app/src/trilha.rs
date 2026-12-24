@@ -229,7 +229,7 @@ impl Trilha {
         texto.push('\n');
         std::fs::create_dir_all(self.pasta()).map_err(|_| Erro::Interno)?;
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
-        let mut arquivo = std::fs::OpenOptions::new()
+        let mut arquivo = crate::atomico::reservado()
             .create(true)
             .append(true)
             .open(self.pasta().join(format!("{mes}.jsonl")))

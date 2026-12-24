@@ -3,6 +3,9 @@ name: ci
 on:
   push:
   pull_request:
+  schedule:
+    # segunda-feira: um aviso de seguranca pode sair sem ninguem mexer no codigo. So' o `deny` roda
+    - cron: "17 9 * * 1"
 
 env:
   CARGO_TERM_COLOR: always
@@ -13,6 +16,7 @@ env:
 
 jobs:
   verificar:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -43,6 +47,7 @@ jobs:
   versao-minima:
     # O `rust-version` declarado no Cargo.toml: o workspace tem de compilar nele, nao so' no Rust estavel. A interface
     # declara o dela (o do GPUI) e fica de fora: o job `interface` a compila.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -54,6 +59,7 @@ jobs:
   segredos:
     # Varre o historico inteiro procurando chave, senha ou token. O binario oficial e' conferido pelo SHA-256 da
     # release antes de rodar; a configuracao e' o `.gitleaks.toml` da raiz.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       GITLEAKS_VERSAO: 8.30.1
@@ -74,6 +80,7 @@ jobs:
   interface:
     # A interface de desktop so' tem janela no Windows: aqui ela compila com o GPUI de verdade e os testes de janela
     # rodam. No Linux (job `verificar`) so' a camada sem janela e' compilada e testada.
+    if: github.event_name != 'schedule'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -97,6 +104,7 @@ jobs:
     # O app Android: o motor em Rust compilado pelo NDK para o celular (arm64-v8a) e o emulador (x86_64), as
     # ligacoes Kotlin geradas pelo UniFFI e o APK de depuracao montado pelo Gradle. O OpenSSL sai do fonte
     # (`vendored`). O APK fica como artefato da execucao.
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     env:
       NDK_VERSAO: 28.2.13676358

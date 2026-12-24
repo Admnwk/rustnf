@@ -196,7 +196,14 @@ pub fn abrir_janela(
 ) -> gpui_kit::Task<gpui_kit::Result<(gpui_kit::AnyWindowHandle, Entity<Raiz>)>> {
     let opcoes = opcoes_da_janela(cx, servicos.demonstracao());
     gpui_kit::open_window(opcoes, cx, move |window, cx| {
-        cx.new(|cx: &mut Context<Raiz>| Raiz::new(servicos, window, cx))
+        let raiz = cx.new(|cx: &mut Context<Raiz>| Raiz::new(servicos, window, cx));
+        let fraca = raiz.downgrade();
+        window.on_window_should_close(cx, move |window, cx| {
+            fraca
+                .update(cx, |r, cx| r.pode_fechar(window, cx))
+                .unwrap_or(true)
+        });
+        raiz
     })
 }
 

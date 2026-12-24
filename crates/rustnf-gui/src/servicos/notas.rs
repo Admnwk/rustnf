@@ -7,6 +7,7 @@
 //! consultar). Tudo bloqueia (disco, PDF) ou fala com a rede: quem chama roda fora da linha da tela. Os testes usam
 //! o emissor de demonstracao e uma pasta temporaria.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -91,6 +92,41 @@ impl Servicos {
         self.notas_da(config)?
             .listar()
             .map_err(|_| ErroTela::LeituraDaPasta)
+    }
+
+    /// As DPS enviadas que ficaram sem resposta da Sefin, em palavras; `None` = ha anotacao que nao se le, e a tela o diz.
+    #[must_use]
+    pub fn dps_sem_resposta(&self, config: &Config) -> Option<Vec<String>> {
+        // CALADO-OK: o `None` vira o aviso de `texto_sem_resposta`
+        let anotadas = self.notas_da(config).ok()?.sem_resposta().ok()?;
+        Some(anotadas.iter().map(|s| s.frase()).collect())
+    }
+
+    /// As chaves das notas de `registros` emitidas em ambiente de testes. O ambiente vem do XML de cada uma e nao muda: so' se
+    /// le o que a janela ainda nao leu.
+    #[must_use]
+    pub fn notas_de_teste(&self, config: &Config, registros: &[Registro]) -> HashSet<String> {
+        let Ok(notas) = self.notas_da(config) else {
+            return HashSet::new();
+        };
+        let mut lidas = self
+            .ambiente_das_notas
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        registros
+            .iter()
+            .filter(|r| {
+                if let Some(de_teste) = lidas.get(&r.chave) {
+                    return *de_teste;
+                }
+                // so' o que se leu fica guardado: o XML fora do lugar agora pode voltar
+                match notas.ambiente_de_teste(r) {
+                    Some(de_teste) => *lidas.entry(r.chave.clone()).or_insert(de_teste),
+                    None => false,
+                }
+            })
+            .map(|r| r.chave.clone())
+            .collect()
     }
 
     /// A nota da pasta com o que o XML guardado traz. XML ausente ou ilegivel nao e' erro: a leitura diz isso.

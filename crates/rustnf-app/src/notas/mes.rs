@@ -75,11 +75,24 @@ impl Notas {
     /// (o indice da NFS-e nao guarda o ambiente).
     #[must_use]
     pub fn de_homologacao(&self, registro: &Registro) -> bool {
+        // CALADO-OK: a nota sem XML conta como valida, e o pacote do mes diz quais estao sem XML
+        self.ambiente_de_teste(registro).unwrap_or(false)
+    }
+
+    /// Como [`Notas::de_homologacao`]; `None` = o XML nao esta la' ou nao se le agora, e nada se sabe.
+    #[must_use]
+    pub fn ambiente_de_teste(&self, registro: &Registro) -> Option<bool> {
         self.caminho_do_xml(&registro.chave, &registro.emissao)
             .ok()
             .and_then(|c| ler_xml_pequeno(&c))
             .and_then(|xml| ler_nfse(&xml).ok())
-            .is_some_and(|n| n.ambiente.trim() == "2")
+            .map(|n| n.ambiente.trim() == "2")
+    }
+
+    /// Separa as notas emitidas em ambiente de testes ([`Notas::de_homologacao`]): (as que valem, as de teste).
+    #[must_use]
+    pub fn separar_as_de_teste(&self, registros: Vec<Registro>) -> (Vec<Registro>, Vec<Registro>) {
+        registros.into_iter().partition(|r| !self.de_homologacao(r))
     }
 
     /// As notas de servico do mes `mes` (`AAAA-MM`): pela data de emissao do indice ([`Por::Emissao`]) ou pela

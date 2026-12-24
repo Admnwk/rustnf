@@ -544,7 +544,7 @@ impl TelaNfe {
                 .id("nfe-totais")
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(self.lista.totais().frase())
+                .child(self.lista.frase_dos_totais())
                 .into_any_element()
         })
     }

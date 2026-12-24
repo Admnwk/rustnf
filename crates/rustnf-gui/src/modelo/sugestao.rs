@@ -27,6 +27,15 @@ pub struct Servico {
 /// Quantos servicos a busca mostra.
 pub const LIMITE_DA_BUSCA: usize = 12;
 
+/// O que dizer quando a busca nao acha servico nenhum.
+#[must_use]
+pub fn busca_sem_resultado(termo: &str) -> String {
+    format!(
+        "Nenhum serviço da lista nacional tem \"{}\". Tente uma palavra só (limpeza, consultoria, software) ou o código.",
+        termo.trim()
+    )
+}
+
 /// Busca na Lista Nacional por texto ou por codigo. Vazio: nada.
 #[must_use]
 pub fn buscar_servico(termo: &str) -> Vec<Servico> {
@@ -283,6 +292,7 @@ mod testes {
         assert!(buscar_servico("").is_empty());
         assert!(buscar_servico("   ").is_empty());
         assert!(buscar_servico("zzzzzzzz").is_empty());
+        assert!(busca_sem_resultado(" zzzzzzzz ").contains("\"zzzzzzzz\""));
         assert!(buscar_servico("a").len() <= LIMITE_DA_BUSCA);
     }
 

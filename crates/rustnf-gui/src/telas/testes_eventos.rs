@@ -11,7 +11,7 @@ use gpui_kit::{AppContext as _, Entity, TestAppContext};
 use rustnf::chave_dfe;
 use rustnf::nfse::sefin::Status;
 use rustnf_app::emissao::Emissor;
-use rustnf_app::notas::{Registro, Situacao};
+use rustnf_app::notas::{Notas, Registro, SemResposta, Situacao};
 
 use super::conferir::{ConferirNaSefin, Fase as FaseDaConferencia};
 use super::historico::Fase as FaseDoHistorico;
@@ -220,7 +220,7 @@ fn lote_grande_diz_o_tempo_e_so_comeca_depois_da_confirmacao(cx: &mut TestAppCon
     let conf = conferencia(cx, &c);
     cx.update_window(c.janela.into(), |_, window, cx| {
         window.render_frame(cx);
-        conf.update(cx, |t, cx| t.iniciar(registros, window, cx));
+        conf.update(cx, |t, cx| t.iniciar(registros, false, window, cx));
     })
     .unwrap();
     cx.run_until_parked();
@@ -243,6 +243,55 @@ fn sem_nota_na_lista_o_lote_diz_isso_e_nao_consulta(cx: &mut TestAppContext) {
     esperar_a_lista(cx, &c, 0);
     clicar(cx, &c, "conferir-na-sefin");
     assert_eq!(fase_da_conferencia(cx, &c), FaseDaConferencia::SemNotas);
+}
+
+/// A primeira nota da pessoa pode ter ficado sem resposta: a conferencia vale com a lista vazia, e o aviso sai com ela.
+#[gpui_kit::test]
+fn a_nota_sem_resposta_se_confere_com_a_lista_vazia(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[], &[], false);
+    let notas = Notas::abrir(&c.notas).unwrap();
+    let antiga = SemResposta {
+        serie: "1".into(),
+        numero: 7,
+        ambiente: 2,
+        ..SemResposta::default()
+    };
+    notas.anotar_sem_resposta(&antiga).unwrap();
+    ir_para(cx, &c, Tela::Notas);
+    esperar_a_lista(cx, &c, 0);
+    let tela = tela_notas(cx, &c);
+    let anotadas = |cx: &mut TestAppContext| cx.update(|cx| tela.read(cx).sem_resposta.clone());
+    assert_eq!(anotadas(cx).map(|l| l.len()), Some(1));
+    clicar(cx, &c, "conferir-na-sefin");
+    let DesfechoDoLote::Feito(r) = esperar_o_lote(cx, &c) else {
+        panic!("esperava o lote feito");
+    };
+    assert_eq!((r.total, r.sem_resposta.len()), (0, 1), "{r:?}");
+    assert!(r.resumo().contains("sem resposta"), "{}", r.resumo());
+    // a Sefin nao tem a nota: a anotacao sai da pasta, e o aviso da tela
+    assert!(notas.sem_resposta().unwrap().is_empty());
+    esperar_ate(cx, "o aviso sair", |cx| anotadas(cx) == Some(Vec::new()));
+}
+
+#[gpui_kit::test]
+fn a_anotacao_que_nao_se_le_e_dita_na_tela(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[], &[], false);
+    let pasta = c.notas.join("sem_resposta");
+    std::fs::create_dir_all(&pasta).unwrap();
+    std::fs::write(pasta.join("1-7-teste.json"), "{").unwrap();
+    ir_para(cx, &c, Tela::Notas);
+    esperar_a_lista(cx, &c, 0);
+    let tela = tela_notas(cx, &c);
+    assert_eq!(cx.update(|cx| tela.read(cx).sem_resposta.clone()), None);
+    clicar(cx, &c, "conferir-na-sefin");
+    let DesfechoDoLote::Feito(r) = esperar_o_lote(cx, &c) else {
+        panic!("esperava o lote feito");
+    };
+    assert_eq!(r.falhas.len(), 1);
+    assert!(
+        r.falhas[0].o_que_houve.contains("ficaram sem resposta"),
+        "{r:?}"
+    );
 }
 
 // ---------------------------------------------------------------- historico

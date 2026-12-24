@@ -131,6 +131,31 @@ fn autorizada_guarda_o_xml_entra_no_indice_e_o_numero_avanca() {
     assert_eq!(pasta.proximo_numero("1").unwrap(), 2);
 }
 
+/// O XML fora do lugar nao diz o ambiente da nota: quando ele volta, a janela o le.
+#[test]
+fn a_nota_de_teste_se_reconhece_quando_o_xml_volta() {
+    let e = ensaio(&[Desfecho::Autorizada]);
+    let t = e
+        .servicos
+        .congelar_pedido(&e.config, &nota_do_caso())
+        .unwrap();
+    let DesfechoEmissao::Autorizada { chave, .. } = emitir_pedido(&e, &t) else {
+        panic!("esperava autorizada");
+    };
+    let lista = notas(&e).listar().unwrap();
+    let xml = notas(&e).caminho_do_xml_guardado(&chave).unwrap();
+    let fora = xml.with_extension("fora");
+    std::fs::rename(&xml, &fora).unwrap();
+    assert!(e.servicos.notas_de_teste(&e.config, &lista).is_empty());
+    std::fs::rename(&fora, &xml).unwrap();
+    for _ in 0..2 {
+        assert!(e
+            .servicos
+            .notas_de_teste(&e.config, &lista)
+            .contains(&chave));
+    }
+}
+
 #[test]
 fn o_numero_congelado_fica_reservado_e_outra_emissao_da_pasta_pega_o_seguinte() {
     let e = ensaio(&[Desfecho::Autorizada]);

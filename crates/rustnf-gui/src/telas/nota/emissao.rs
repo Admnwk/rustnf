@@ -16,7 +16,8 @@ use crate::modelo::ambiente::Ambiente;
 use crate::modelo::conferencia::Pendencia;
 use crate::modelo::emissao::{aviso_de_desistir, DesfechoEmissao};
 use crate::modelo::pedido::PedidoCongelado;
-use crate::servicos::{emitir, ErroTela};
+use crate::servicos::{emitir, Destino, ErroTela};
+use crate::telas::nfe::detalhe::pedir_ao_sistema;
 use crate::telas::senha::{classificar, Credencial};
 
 impl NovaNota {
@@ -185,6 +186,8 @@ impl NovaNota {
     fn voltar_com(&mut self, anterior: Fase, motivo: Pendencia, cx: &mut Context<Self>) {
         self.fase = anterior;
         self.recusa = Some(motivo);
+        // o aviso fica no topo, e quem clicou em Emitir esta no fim do formulario
+        self.rolagem.scroll_to_top_of_item(0);
         cx.notify();
     }
 
@@ -217,6 +220,7 @@ impl NovaNota {
                     alertas,
                 });
                 self.copiada = false;
+                self.pdf = None;
                 if e_a_do_formulario {
                     self.versao_do_rascunho_para_apagar(cx);
                 }
@@ -278,6 +282,43 @@ impl NovaNota {
         }
         self.fase = Fase::Editando;
         cx.notify();
+    }
+
+    /// Gera o DANFSe da nota autorizada, guarda ao lado do XML e pede ao sistema para abrir.
+    pub(in crate::telas) fn abrir_o_pdf(&mut self, cx: &mut Context<Self>) {
+        let Fase::Concluida(c) = &self.fase else {
+            return;
+        };
+        if self.pdf == Some(Ok(())) {
+            return;
+        }
+        let chave = c.chave.clone();
+        self.pdf = Some(Ok(()));
+        cx.notify();
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        cx.spawn(async move |this, cx| {
+            let da_nota = chave.clone();
+            let r = cx
+                .background_spawn(async move { servicos.danfse_da_pasta(&config, &chave) })
+                .await;
+            this.update(cx, |this, cx| {
+                // outra nota ja' tomou a tela
+                if !matches!(&this.fase, Fase::Concluida(c) if c.chave == da_nota) {
+                    return;
+                }
+                this.pdf = match r {
+                    Ok(caminho) => {
+                        pedir_ao_sistema(&this.servicos, Destino::Abrir, &caminho, cx);
+                        None
+                    }
+                    Err(e) => Some(Err(e.texto())),
+                };
+                cx.notify();
+            })
+            // CALADO-OK: a janela fechou
+            .ok();
+        })
+        .detach();
     }
 
     /// Copia a chave de acesso da nota autorizada.

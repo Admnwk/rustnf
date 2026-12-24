@@ -148,6 +148,8 @@ pub(super) struct NovaNota {
     pub(super) sub_senha: Option<Subscription>,
     pub(super) rolagem: ScrollHandle,
     pub(super) copiada: bool,
+    /// O PDF da nota autorizada: `Some(Ok(()))` = sendo gerado, `Some(Err(..))` = por que nao saiu.
+    pub(super) pdf: Option<Result<(), String>>,
     /// Buscando o endereco pelo CEP.
     pub(super) buscando_cep: bool,
     /// O que a busca do CEP disse (CEP invalido, nao encontrado, servico fora).
@@ -283,6 +285,7 @@ impl NovaNota {
             sub_senha: None,
             rolagem: ScrollHandle::new(),
             copiada: false,
+            pdf: None,
             buscando_cep: false,
             aviso_cep: None,
             tomador_buscado: None,

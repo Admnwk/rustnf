@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use rustnf_app::atualizacao::Relatorio;
 use rustnf_app::notas::{Registro, Situacao};
+use rustnf_app::pedido::DestinoDaDps;
 
 use super::lista::{rotulo_da_situacao, LinhaDeNota};
 use super::mascara::frase;
@@ -181,10 +182,44 @@ pub fn explicar_falha(motivo: &str) -> (String, String) {
             "Veja se a pasta está acessível e confira de novo.".into(),
         );
     }
+    if m.starts_with("as DPS sem resposta nao puderam ser conferidas") {
+        return (
+            "As notas que ficaram sem resposta não foram conferidas.".into(),
+            SEM_LER_AS_ANOTADAS.into(),
+        );
+    }
     (
         "A Sefin não respondeu a esta nota.".into(),
         "Tente de novo mais tarde: conferir só consulta, não altera nada na Sefin.".into(),
     )
+}
+
+/// O aviso da tela Notas: ha DPS enviada sem resposta da Sefin (`None` = as anotacoes nao se leem).
+#[must_use]
+pub fn texto_sem_resposta(dps: Option<&[String]>) -> Option<String> {
+    match dps {
+        None => Some(SEM_LER_AS_ANOTADAS.into()),
+        Some([]) => None,
+        Some(dps) => Some(format!(
+            "Sem resposta da Sefin, e a nota pode ter sido emitida: {}. Confira a situação das notas na Sefin antes de emitir de novo.",
+            dps.join("; ")
+        )),
+    }
+}
+
+const SEM_LER_AS_ANOTADAS: &str = "Há nota de serviço enviada sem resposta da Sefin, e a anotação dela na pasta de notas (sem_resposta) não se lê. Confira no portal da NFS-e se a nota saiu antes de emitir de novo.";
+
+/// O que a Sefin disse da DPS que tinha ficado sem resposta, e o que fazer.
+#[must_use]
+pub fn texto_do_destino(d: DestinoDaDps) -> &'static str {
+    match d {
+        DestinoDaDps::Emitida => "A nota foi emitida e já está na lista. Não emita outra.",
+        DestinoDaDps::EmitidaSemGuardar => "A nota foi emitida, mas ainda não está na pasta. Não emita outra: confira de novo daqui a pouco.",
+        DestinoDaDps::NaoEmitida => "A nota não foi emitida. Pode emitir de novo.",
+        DestinoDaDps::AindaNao => "A Sefin ainda não tem esta nota. Confira de novo daqui a alguns minutos, antes de emitir outra vez.",
+        DestinoDaDps::SemResposta => "A Sefin não respondeu. Confira de novo mais tarde.",
+        DestinoDaDps::OutroAmbiente => "Foi enviada no outro ambiente (produção ou testes). Confira com a configuração nele.",
+    }
 }
 
 /// O que o lote fez, como a tela mostra.
@@ -202,6 +237,10 @@ pub struct ResultadoDoLote {
     pub iguais: usize,
     /// As que nao deu para conferir.
     pub falhas: Vec<NotaComFalha>,
+    /// As que tinham ficado sem resposta da Sefin: qual e o que ela disse agora.
+    pub sem_resposta: Vec<(String, String)>,
+    /// Uma delas foi emitida e entrou na pasta agora.
+    pub achou_nota: bool,
 }
 
 impl ResultadoDoLote {
@@ -254,6 +293,12 @@ impl ResultadoDoLote {
                     }
                 })
                 .collect(),
+            sem_resposta: relatorio
+                .sem_resposta
+                .iter()
+                .map(|d| (d.dps.clone(), texto_do_destino(d.destino).to_string()))
+                .collect(),
+            achou_nota: relatorio.achou_nota(),
         }
     }
 
@@ -284,6 +329,9 @@ impl ResultadoDoLote {
                 n => format!("{n} não deu para conferir"),
             });
         }
+        if self.total == 0 && !self.sem_resposta.is_empty() {
+            return "Conferi o que tinha ficado sem resposta da Sefin.".into();
+        }
         let inicio = if self.parado {
             format!(
                 "Parei depois de {} de {}. O que já foi conferido ficou gravado.",
@@ -299,7 +347,8 @@ impl ResultadoDoLote {
     /// Alguma coisa mudou na pasta: a lista deve ser lida de novo.
     #[must_use]
     pub fn mudou_a_pasta(&self) -> bool {
-        !self.mudaram.is_empty()
+        // a que a Sefin nao tem tambem muda a tela: o aviso dela sai
+        !self.mudaram.is_empty() || self.achou_nota || !self.sem_resposta.is_empty()
     }
 }
 
@@ -320,7 +369,7 @@ pub const TEXTO_SEM_NOTAS: &str = "Não há nota na lista para conferir. Mude a 
 
 #[cfg(test)]
 mod testes {
-    use rustnf_app::atualizacao::{Falha, Mudanca};
+    use rustnf_app::atualizacao::{DpsConferida, Falha, Mudanca};
 
     use super::*;
 
@@ -434,6 +483,9 @@ mod testes {
         let (houve, fazer) = explicar_falha("evento 101101: Sem resposta");
         assert_eq!(houve, "A Sefin não respondeu a esta nota.");
         assert!(fazer.contains("mais tarde"));
+        let (houve, fazer) =
+            explicar_falha("as DPS sem resposta nao puderam ser conferidas: notas: x");
+        assert!(houve.contains("ficaram sem resposta") && fazer.contains("não se lê"));
         // nenhum texto da tela leva o codigo do evento nem a palavra "divergencia" crua
         let (houve, fazer) = explicar_falha("consulta da nota: Falha");
         assert!(!houve.contains("101") && !fazer.contains("consulta da nota"));
@@ -460,6 +512,7 @@ mod testes {
                 chave: "C".into(),
                 motivo: "a Sefin nao encontrou a nota".into(),
             }],
+            sem_resposta: Vec::new(),
         };
         let r = ResultadoDoLote::de(&relatorio, false, &regs);
         assert_eq!(
@@ -474,6 +527,30 @@ mod testes {
             "Conferi 4 notas. 1 mudou de situação; 2 já estavam iguais à Sefin; 1 não deu para conferir."
         );
         assert!(r.mudou_a_pasta());
+    }
+
+    #[test]
+    fn o_aviso_das_sem_resposta_so_falta_quando_nao_ha_nenhuma() {
+        assert_eq!(texto_sem_resposta(Some(&[])), None);
+        let t = texto_sem_resposta(Some(&["DPS 1/7".into()])).unwrap();
+        assert!(t.contains("DPS 1/7"), "{t}");
+        assert!(texto_sem_resposta(None).unwrap().contains("não se lê"));
+    }
+
+    /// A que a Sefin nao tem tambem saiu da pasta: a tela relê as anotacoes.
+    #[test]
+    fn a_sem_resposta_conferida_muda_a_pasta() {
+        let relatorio = Relatorio {
+            sem_resposta: vec![DpsConferida {
+                dps: "DPS 1/7".into(),
+                destino: DestinoDaDps::NaoEmitida,
+                mensagem: String::new(),
+            }],
+            ..Relatorio::default()
+        };
+        let r = ResultadoDoLote::de(&relatorio, false, &[]);
+        assert!(r.mudou_a_pasta());
+        assert!(!ResultadoDoLote::de(&Relatorio::default(), false, &[]).mudou_a_pasta());
     }
 
     #[test]

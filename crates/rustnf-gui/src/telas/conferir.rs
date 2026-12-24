@@ -73,6 +73,8 @@ pub(super) struct ConferirNaSefin {
     config: Config,
     /// As notas do lote: as que a lista mostrava quando a pessoa clicou.
     registros: Vec<Registro>,
+    /// Ha nota enviada sem resposta: a conferencia vale mesmo com a lista vazia.
+    ha_sem_resposta: bool,
     pub(super) fase: Fase,
     pub(super) andamento: Andamento,
     parada: ParadaDoLote,
@@ -93,6 +95,7 @@ impl ConferirNaSefin {
             servicos,
             config: Config::default(),
             registros: Vec::new(),
+            ha_sem_resposta: false,
             fase: Fase::Parada,
             andamento: Andamento::default(),
             parada: Arc::new(AtomicBool::new(false)),
@@ -114,17 +117,19 @@ impl ConferirNaSefin {
         matches!(self.fase, Fase::Trabalhando(_) | Fase::Confirmando(_))
     }
 
-    /// "Conferir situacao na Sefin" para as notas de `registros`. Lote grande pede confirmacao antes.
+    /// "Conferir situacao na Sefin" para as notas de `registros` e as que ficaram sem resposta. Lote grande pede confirmacao antes.
     pub(super) fn iniciar(
         &mut self,
         registros: Vec<Registro>,
+        ha_sem_resposta: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if self.ocupada() {
             return;
         }
-        if registros.is_empty() {
+        self.ha_sem_resposta = ha_sem_resposta;
+        if registros.is_empty() && !ha_sem_resposta {
             self.fase = Fase::SemNotas;
             cx.notify();
             return;
@@ -163,7 +168,9 @@ impl ConferirNaSefin {
 
     /// Abre o certificado e, com ele, roda o lote fora da linha da tela.
     fn conferir(&mut self, digitada: Option<Segredo>, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.fase, Fase::Trabalhando(_)) || self.registros.is_empty() {
+        if matches!(self.fase, Fase::Trabalhando(_))
+            || (self.registros.is_empty() && !self.ha_sem_resposta)
+        {
             return;
         }
         let anterior = self.fase.clone();
@@ -335,7 +342,7 @@ impl ConferirNaSefin {
             }
             coluna
         };
-        let sem_mudanca = r.falhas.is_empty() && r.mudaram.is_empty();
+        let sem_mudanca = r.falhas.is_empty() && !r.mudou_a_pasta();
         let gravidade = if !r.falhas.is_empty() {
             Gravidade::Aviso
         } else if r.parado {
@@ -348,6 +355,17 @@ impl ConferirNaSefin {
                 .id("conferencia-resultado")
                 .gap_3()
                 .child(faixa(gravidade, r.resumo(), cx));
+        if !r.sem_resposta.is_empty() {
+            c = c
+                .child(titulo_do_bloco("Tinham ficado sem resposta", cx))
+                .child(linhas(
+                    r.sem_resposta
+                        .iter()
+                        .map(|(dps, texto)| (dps.clone(), Some(texto.clone())))
+                        .collect(),
+                    "conferencia-sem-resposta",
+                ));
+        }
         if !r.mudaram.is_empty() {
             c = c.child(titulo_do_bloco("O que mudou", cx)).child(linhas(
                 r.mudaram.iter().map(|m| (m.texto(), None)).collect(),

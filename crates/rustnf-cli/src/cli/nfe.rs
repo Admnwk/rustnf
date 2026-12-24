@@ -723,7 +723,13 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
             Ok(())
         }
         AcaoNotasNfe::Exportar { mes, para } => {
-            let lista = Filtro::do_mes(&mes)?.aplicar(notas.listar()?);
+            let mut lista = Filtro::do_mes(&mes)?.aplicar(notas.listar()?);
+            if ambiente_de(&e.config.nfe.ambiente) == Ambiente::Producao {
+                // como no pacote do mes: a nota de teste nao vai para o contador
+                let todas = lista.len();
+                lista.retain(|r| ambiente_de(&r.ambiente) == Ambiente::Producao);
+                super::configuracao::avisar_as_de_teste(todas - lista.len());
+            }
             if lista.is_empty() {
                 eprintln!("nenhuma nota nesse mes: nada foi copiado");
                 return Ok(());

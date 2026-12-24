@@ -24,7 +24,8 @@ use crate::modelo::nota::{
     CampoNota, SecaoNota, OPCOES_CONSUMIDOR_FINAL, OPCOES_RETENCAO, OPCOES_TRIBUTACAO,
 };
 use crate::modelo::sugestao::{
-    descricao_da_classe, descricao_do_cind_op, descricao_do_nbs, descricao_do_servico, EstadoDoItem,
+    busca_sem_resultado, descricao_da_classe, descricao_do_cind_op, descricao_do_nbs,
+    descricao_do_servico, EstadoDoItem,
 };
 use crate::telas::pecas::{cabecalho, campo, cartao, faixa, grupo, Negrito as _, LARGURA_FORM};
 use crate::telas::{LARGURA_DA_LATERAL, LARGURA_PARA_PAINEL_AO_LADO};
@@ -366,7 +367,15 @@ impl NovaNota {
 
     fn lista_de_servicos(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.resultados.is_empty() {
-            return None;
+            let termo = self.busca.read(cx).value().trim().to_string();
+            return (!termo.is_empty()).then(|| {
+                div()
+                    .id("busca-de-servico-sem-resultado")
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(busca_sem_resultado(&termo))
+                    .into_any_element()
+            });
         }
         let tema = cx.theme();
         let (borda, muted, hover) = (tema.border, tema.muted_foreground, tema.accent);

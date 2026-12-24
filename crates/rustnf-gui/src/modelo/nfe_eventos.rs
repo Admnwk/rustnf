@@ -14,6 +14,7 @@ use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
 use super::mascara::frase;
+use super::nfe_resultados::ConsultaNfe;
 
 /// A justificativa (cancelamento e inutilizacao) tem de 15 a 255 caracteres (MOC 7.00; `texto_livre(.., 15, 255)` da
 /// biblioteca, em `crates/rustnf/src/nfe/sefaz/evento/cancelamento.rs`).
@@ -547,18 +548,25 @@ impl DesfechoNfe {
     #[must_use]
     pub fn da_conferencia(r: Result<Consultada, Erro>) -> Self {
         match r {
-            Ok(c) if c.situacao == Some(Situacao::Cancelada) => Self::Registrado {
+            // sem situacao = a nota nao esta na pasta: vale o que a SEFAZ respondeu
+            Ok(c)
+                if c.situacao == Some(Situacao::Cancelada)
+                    || c.situacao.is_none()
+                        && matches!(c.resultado.desfecho, Desfecho::Cancelada { .. }) =>
+            {
+                Self::Registrado {
                 protocolo: String::new(),
                 recuperado: true,
                 aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
-            },
+            }
+            }
             // a resposta nao foi para a pasta: a situacao de la' nao diz se o cancelamento esta registrado
             Ok(c) if c.em_outra_janela => Self::SemResposta {
                 texto: "Esta nota está sendo enviada ou corrigida em outra janela. Confira de novo em instantes.".into(),
             },
             // so' a SEFAZ diz que o cancelamento nao existe: a pasta segue autorizada tambem quando ela nao responde
             Ok(c)
-                if c.situacao == Some(Situacao::Autorizada)
+                if matches!(c.situacao, Some(Situacao::Autorizada) | None)
                     && matches!(c.resultado.desfecho, Desfecho::Autorizada { .. }) =>
             {
                 Self::cancelamento_nao_registrado(c.aviso)
@@ -575,6 +583,13 @@ impl DesfechoNfe {
                 texto: format!(
                     "{} (código {cstat}) A SEFAZ não aceitou a consulta, então não se sabe se o cancelamento está registrado. Espere uma hora antes de conferir de novo.",
                     frase(&motivo)
+                ),
+            },
+            // respondeu outra coisa (servico parado, em processamento): nada disso fala do cancelamento
+            Ok(c) if c.resultado.desfecho != Desfecho::SemResposta => Self::SemResposta {
+                texto: format!(
+                    "{}. Por essa resposta não se sabe se o cancelamento está registrado. Confira de novo daqui a pouco.",
+                    ConsultaNfe::do_resultado(Ok(c)).titulo
                 ),
             },
             Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {

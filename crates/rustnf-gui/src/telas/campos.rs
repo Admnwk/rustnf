@@ -17,6 +17,7 @@ use gpui_kit::{
     Styled as _,
 };
 
+use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{campo, cartao, cor_da, faixa, grupo, icone_da, Negrito as _};
 use super::raiz::Raiz;
 use crate::modelo::campo::Campo;
@@ -107,7 +108,20 @@ impl Raiz {
                     true,
                     ajuda_municipio,
                     e(Campo::Municipio),
-                    Input::new(&self.entradas.municipio).id("municipio"),
+                    h_flex()
+                        .gap_2()
+                        .child(Input::new(&self.entradas.municipio).id("municipio"))
+                        .child(
+                            Button::new("procurar-municipio")
+                                .label("Buscar pelo nome")
+                                .icon(IconName::Search)
+                                .outline()
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    let hoje = hoje_em_brasilia(this.servicos.agora());
+                                    this.buscar_municipio
+                                        .update(cx, |b, cx| b.abrir("", hoje, window, cx));
+                                })),
+                        ),
                 )
                 .col_span(1),
             );
@@ -124,7 +138,8 @@ impl Raiz {
             );
         }
         let simples = self.escolha_do_simples("simples", cx);
-        forma = forma.child(campo("Simples Nacional", true, None, None, simples).col_span(2));
+        forma = forma
+            .child(campo("Simples Nacional", true, None, e(Campo::OpSimples), simples).col_span(2));
         if op == 3 {
             forma = forma.child(
                 campo(

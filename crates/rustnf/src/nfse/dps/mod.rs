@@ -120,6 +120,33 @@ pub fn montar_no_dia(dps: &Dps, dia: chrono::NaiveDate) -> R<String> {
     montar_resolvido(&d, true)
 }
 
+/// O Id que a [`montar`] da a esta DPS: por ele se pergunta a Sefin se a nota existe.
+///
+/// # Errors
+///
+/// Quem emite sem CPF ou CNPJ, e o municipio, a serie ou o numero que a DPS nao aceita.
+pub fn id_da_dps(dps: &Dps) -> R<String> {
+    let doc = inscricao_de_quem_emite(dps, dps.emitente)?;
+    let cmun = so_digitos(dps.cmun_emissor.as_str());
+    id_dps(&cmun, &doc, dps.serie.as_str(), dps.numero.as_str())
+}
+
+fn inscricao_de_quem_emite(dps: &Dps, emit: u8) -> R<String> {
+    let quem = match emit {
+        1 => Some(&dps.prestador.pessoa),
+        2 => dps.tomador.as_ref(),
+        _ => dps.intermediario.as_ref(),
+    };
+    quem.map(|q| q.documento.clone())
+        .filter(|d| !d.is_empty())
+        .ok_or_else(|| {
+            ErroNfse::novo(
+                "infDPS/@Id",
+                "quem emite a DPS precisa de CPF/CNPJ (o Id leva a inscricao do emitente)",
+            )
+        })
+}
+
 fn montar_resolvido(dps: &Dps, auto: bool) -> R<String> {
     let lei = conferir_leiaute(dps).map_err(|mut e| {
         if auto {
@@ -133,20 +160,7 @@ fn montar_resolvido(dps: &Dps, auto: bool) -> R<String> {
     let emit: u8 = en(dps.emitente, &["1", "2", "3"], "infDPS/tpEmit")?
         .parse()
         .unwrap_or(1);
-    let quem = match emit {
-        1 => Some(&dps.prestador.pessoa),
-        2 => dps.tomador.as_ref(),
-        _ => dps.intermediario.as_ref(),
-    };
-    let doc_quem = quem
-        .map(|q| q.documento.clone())
-        .filter(|d| !d.is_empty())
-        .ok_or_else(|| {
-            ErroNfse::novo(
-                "infDPS/@Id",
-                "quem emite a DPS precisa de CPF/CNPJ (o Id leva a inscricao do emitente)",
-            )
-        })?;
+    let doc_quem = inscricao_de_quem_emite(dps, emit)?;
     if emit != 1 && dps.motivo_emissao_ti.is_none() {
         return Err(ErroNfse::novo(
             "infDPS/cMotivoEmisTI",

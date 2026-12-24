@@ -94,6 +94,9 @@
     <string name="senha_na_hora">A senha não está guardada neste aparelho. Ela é usada só agora e não fica salva.</string>
     <string name="continuar">Continuar</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>
+    <string name="certificado_remover">Remover o certificado deste aparelho</string>
+    <string name="certificado_remover_titulo">Remover o certificado?</string>
+    <string name="certificado_remover_texto">O certificado e a senha saem deste aparelho, e o app só volta a emitir depois de importar o arquivo de novo. As notas emitidas continuam aqui.</string>
 
     <!-- emitir -->
     <string name="emitir_aviso_producao">PRODUÇÃO: esta nota terá valor fiscal.</string>
@@ -119,7 +122,9 @@
     <string name="revisar">Revisar</string>
     <string name="iss_retido">O cliente retém o ISS</string>
     <string name="iss_retido_ajuda">Marque quando o cliente desconta o ISS do pagamento e o recolhe.</string>
-    <string name="iss_retido_mensal">A nota de todo mês não guarda isto: confira se este cliente retém o ISS.</string>
+    <string name="iss_retido_mensal">Esta nota de todo mês ainda não diz isto: confira se este cliente retém o ISS e, em Notas de todo mês, salve a escolha.</string>
+    <string name="iss_retido_falta">Esta nota de todo mês ainda não diz se o cliente retém o ISS. Marque se ele retém.</string>
+    <string name="iss_nao_retido">Ele não retém</string>
     <string name="iss_retido_sem_cliente">Para o cliente reter o ISS, informe o CPF ou o CNPJ dele.</string>
     <string name="confirmar_iss_retido">ISS RETIDO: o cliente desconta o ISS do pagamento e o recolhe.</string>
     <string name="confirmar_iss_nao_retido">ISS não retido: quem recolhe é a sua empresa.</string>

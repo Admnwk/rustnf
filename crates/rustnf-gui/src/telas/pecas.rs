@@ -122,7 +122,7 @@ pub(super) fn cabecalho(titulo: &str, apoio: &str, cx: &App) -> Div {
 pub(super) fn cor_da(gravidade: Gravidade, cx: &App) -> Hsla {
     let tema = cx.theme();
     match gravidade {
-        Gravidade::Ok => tema.success,
+        Gravidade::Ok => legivel_no_claro(tema.success, tema.is_dark()),
         Gravidade::Aviso => legivel_no_claro(tema.warning, tema.is_dark()),
         Gravidade::Erro => tema.danger,
         Gravidade::Neutro => tema.muted_foreground,
@@ -157,17 +157,17 @@ pub(super) fn botao_de_perigo(botao: Button, cx: &App) -> Button {
     )
 }
 
-/// Luminosidade maxima de uma cor de aviso usada como TEXTO sobre o fundo claro.
-const LUMINOSIDADE_DO_AVISO_NO_CLARO: f32 = 0.33;
+/// Luminosidade maxima da cor de aviso ou de sucesso usada como TEXTO sobre o fundo claro (4,5:1, medido no teste).
+const LUMINOSIDADE_DO_TEXTO_NO_CLARO: f32 = 0.29;
 
-/// O amarelo de aviso do tema e' claro demais para texto sobre fundo claro: no tema claro ele escurece ate dar
-/// contraste de leitura; no escuro fica como o tema definiu.
+/// O amarelo de aviso e o verde de sucesso do tema sao claros demais para texto sobre fundo claro: no tema claro escurecem
+/// ate dar contraste de leitura; no escuro ficam como o tema definiu.
 fn legivel_no_claro(cor: Hsla, escuro: bool) -> Hsla {
     if escuro {
         cor
     } else {
         Hsla {
-            l: cor.l.min(LUMINOSIDADE_DO_AVISO_NO_CLARO),
+            l: cor.l.min(LUMINOSIDADE_DO_TEXTO_NO_CLARO),
             ..cor
         }
     }
@@ -547,6 +547,25 @@ mod testes {
     fn razao(texto: Rgba, fundo: Rgba) -> f32 {
         let (x, y) = (luminancia(texto), luminancia(fundo));
         (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// O texto de sucesso ("Pago", "salvo") e o de aviso se leem sobre o fundo da tela.
+    #[gpui_kit::test]
+    fn o_texto_de_sucesso_e_o_de_aviso_passam_de_4_5_para_1(cx: &mut TestAppContext) {
+        cx.update(super::super::iniciar);
+        for modo in [ThemeMode::Light, ThemeMode::Dark] {
+            for g in [Gravidade::Ok, Gravidade::Aviso] {
+                let r = cx.update(|cx| {
+                    Theme::change(modo, None, cx);
+                    let fundo = Hsla {
+                        a: 1.,
+                        ..cx.theme().background
+                    };
+                    razao(Rgba::from(cor_da(g, cx)), Rgba::from(fundo))
+                });
+                assert!(r >= 4.5, "{modo:?} {g:?}: {r:.2}:1");
+            }
+        }
     }
 
     #[gpui_kit::test]

@@ -224,6 +224,7 @@ mod testes {
             numero_dps: None,
             guardada: None,
             aviso: None,
+            sem_resposta: None,
             diferencas: Vec::new(),
         }
     }

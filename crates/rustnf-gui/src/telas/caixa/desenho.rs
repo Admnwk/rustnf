@@ -26,7 +26,7 @@ use crate::modelo::nfce_desfecho::{
 };
 use crate::modelo::nfe_resultados::contagem;
 use crate::telas::pecas::{
-    bloco_do_guia, cabecalho, cartao, estado_vazio, faixa, selo_de, Negrito as _,
+    bloco_do_guia, cabecalho, cartao, cor_da, estado_vazio, faixa, selo_de, Negrito as _,
 };
 
 fn dinheiro(c: i64) -> String {
@@ -495,13 +495,13 @@ impl TelaCaixa {
                 div()
                     .id("caixa-falta")
                     .text_lg()
-                    .text_color(cx.theme().warning)
+                    .text_color(cor_da(Gravidade::Aviso, cx))
                     .child(format!("Falta {}", dinheiro(falta)))
             } else {
                 div()
                     .id("caixa-pago")
                     .text_sm()
-                    .text_color(cx.theme().success)
+                    .text_color(cor_da(Gravidade::Ok, cx))
                     .child("Pago: sem troco")
             });
         }

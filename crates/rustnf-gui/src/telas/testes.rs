@@ -147,6 +147,73 @@ fn clicar(cx: &mut TestAppContext, janela: WindowHandle<gpui_kit::base::Root>, i
     cx.run_until_parked();
 }
 
+/// Quem nao sabe o codigo do IBGE acha o municipio pelo nome, e o codigo vai para o campo.
+#[gpui_kit::test]
+fn o_municipio_se_acha_pelo_nome(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-municipio");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let (janela, raiz) = abrir(
+        cx,
+        servicos(&arquivo, Arc::new(CofreEmMemoria::novo()), sem_rede()),
+    );
+    cx.run_until_parked();
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.tela = Tela::Configuracoes;
+            cx.notify();
+        });
+    });
+    clicar(cx, janela, "procurar-municipio");
+    digitar(cx, janela, "buscar-municipio-busca", "uberaba mg", true);
+    cx.run_until_parked();
+    clicar(cx, janela, "buscar-municipio-0");
+    cx.update(|cx| {
+        let r = raiz.read(cx);
+        assert_eq!(r.formulario.dados.municipio, "3170107");
+        assert_eq!(r.entradas.municipio.read(cx).value(), "3170107");
+    });
+}
+
+/// Fechar a janela com a configuracao alterada pergunta antes; sem alteracao, fecha.
+#[gpui_kit::test]
+fn fechar_com_a_configuracao_alterada_pergunta_antes(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-fechar");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let (janela, raiz) = abrir(
+        cx,
+        servicos(&arquivo, Arc::new(CofreEmMemoria::novo()), sem_rede()),
+    );
+    cx.run_until_parked();
+    let pode = |cx: &mut TestAppContext| {
+        cx.update_window(janela.into(), |_, window, cx| {
+            raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+        })
+        .unwrap()
+    };
+    assert!(pode(cx));
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.tela = Tela::Configuracoes;
+            cx.notify();
+        });
+    });
+    digitar(cx, janela, "nome", "OFICINA NOVA LTDA", true);
+    assert!(!pode(cx));
+    cx.run_until_parked();
+    clicar(cx, janela, "ok");
+    cx.run_until_parked();
+    assert!(
+        cx.update(|cx| cx.windows().is_empty()),
+        "confirmado, a janela fecha"
+    );
+    assert_ne!(
+        Config::ler(&arquivo).unwrap().emitente.nome,
+        "OFICINA NOVA LTDA"
+    );
+}
+
 #[gpui_kit::test]
 fn configuracoes_digita_salva_e_o_arquivo_fica_igual_ao_da_linha_de_comando(
     cx: &mut TestAppContext,
@@ -286,6 +353,14 @@ fn primeiro_uso_percorre_os_tres_passos_guarda_a_senha_e_grava_o_arquivo(cx: &mu
             Some("São Paulo - SP")
         );
     });
+    // ninguem escolheu o Simples: a tela pede, em vez de seguir com um regime que a pessoa nao disse
+    clicar(cx, janela, "continuar");
+    cx.update(|cx| {
+        let r = raiz.read(cx);
+        assert_eq!(r.passo, Passo::Emitente);
+        assert!(r.erros_visiveis().do_campo(Campo::OpSimples).is_some());
+    });
+    clicar(cx, janela, "simples-2");
     clicar(cx, janela, "continuar");
     cx.update(|cx| assert_eq!(raiz.read(cx).passo, Passo::Certificado));
 
@@ -323,6 +398,7 @@ fn primeiro_uso_percorre_os_tres_passos_guarda_a_senha_e_grava_o_arquivo(cx: &mu
     assert_eq!(lido.emitente.cnpj, CNPJ);
     assert_eq!(lido.emitente.nome, "OFICINA TESTE");
     assert_eq!(lido.emitente.municipio, "3550308");
+    assert_eq!(lido.emitente.op_simples, 2);
     assert_eq!(lido.sefin.pfx, pfx.to_string_lossy());
     assert_eq!(lido.notas.pasta, notas.to_string_lossy());
     assert!(notas.is_dir(), "a pasta das notas e' criada");
@@ -585,8 +661,8 @@ fn o_teclado_rola_a_tela_e_o_tab_leva_a_tela_ate_o_campo(cx: &mut TestAppContext
 
     // Tab de campo em campo: o campo que ganha o foco aparece; a tela desce sozinha
     clicar(cx, janela, "documento");
-    // documento -> inscricao -> nome -> municipio -> serie, que fica abaixo da dobra nesta janela
-    for _ in 0..4 {
+    // documento -> inscricao -> nome -> municipio -> procurar -> serie, que fica abaixo da dobra nesta janela
+    for _ in 0..5 {
         apertar(cx, janela, "tab");
     }
     cx.update_window(janela.into(), |_, window, cx| {
@@ -605,7 +681,7 @@ fn o_teclado_rola_a_tela_e_o_tab_leva_a_tela_ate_o_campo(cx: &mut TestAppContext
     apertar(cx, janela, "pagedown");
     let longe = deslocamento(cx, &raiz);
     assert!(longe < depois_do_tab, "PageDown: {longe}");
-    for _ in 0..4 {
+    for _ in 0..5 {
         apertar(cx, janela, "shift-tab");
     }
     cx.update_window(janela.into(), |_, window, cx| {

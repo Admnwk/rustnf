@@ -30,6 +30,7 @@ use serde_json::Value;
 use crate::emissao::Emissor;
 use crate::erro::Erro;
 use crate::notas::{Filtro, Notas, Registro, Situacao};
+use crate::pedido::{conferir_sem_resposta, DestinoDaDps};
 
 /// Cancelamento deferido pelo fisco depois do pedido de analise.
 const CANCELAMENTO_DEFERIDO: &str = "105104";
@@ -89,6 +90,17 @@ pub struct Falha {
     pub motivo: String,
 }
 
+/// Uma DPS que tinha ficado sem resposta, conferida agora.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DpsConferida {
+    /// Qual: serie, numero, tomador e valor.
+    pub dps: String,
+    /// O que a Sefin disse.
+    pub destino: DestinoDaDps,
+    /// O mesmo, em palavras, com o que fazer.
+    pub mensagem: String,
+}
+
 /// O que `atualizar_situacoes` fez.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct Relatorio {
@@ -100,9 +112,20 @@ pub struct Relatorio {
     pub iguais: usize,
     /// As que nao deu para conferir (sem resposta, recusa, nota nao encontrada, divergencia).
     pub falhas: Vec<Falha>,
+    /// As DPS que estavam sem resposta da Sefin ([`Notas::sem_resposta`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sem_resposta: Vec<DpsConferida>,
 }
 
 impl Relatorio {
+    /// Alguma nota que faltava na pasta entrou nela agora.
+    #[must_use]
+    pub fn achou_nota(&self) -> bool {
+        self.sem_resposta
+            .iter()
+            .any(|d| d.destino == DestinoDaDps::Emitida)
+    }
+
     /// O relatorio em JSON.
     #[must_use]
     pub fn para_json(&self) -> Value {
@@ -324,7 +347,7 @@ pub async fn atualizar_lista(
     let mut relatorio = Relatorio::default();
     for (feitas, nota) in lista.iter().enumerate() {
         if !acompanhar(feitas, lista.len()) {
-            break;
+            return relatorio;
         }
         relatorio.conferidas += 1;
         match conferir(emissor, notas, &mut ritmo, nota).await {
@@ -335,6 +358,22 @@ pub async fn atualizar_lista(
                 motivo,
             }),
         }
+    }
+    match conferir_sem_resposta(emissor, notas, chrono::Utc::now().timestamp()).await {
+        Ok(l) => {
+            relatorio.sem_resposta = l
+                .into_iter()
+                .map(|(s, destino)| DpsConferida {
+                    dps: s.frase(),
+                    destino,
+                    mensagem: destino.frase().into(),
+                })
+                .collect();
+        }
+        Err(e) => relatorio.falhas.push(Falha {
+            chave: String::new(),
+            motivo: format!("as DPS sem resposta nao puderam ser conferidas: {e}"),
+        }),
     }
     relatorio
 }

@@ -703,9 +703,36 @@ mod testes {
             }))
         };
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
+        // a nota que saiu da pasta: a resposta da SEFAZ decide sozinha
+        let mut cancelada = resultado.clone();
+        cancelada.desfecho = Desfecho::Cancelada {
+            cstat: "101".into(),
+            motivo: "Cancelamento de NF-e homologado".into(),
+            protocolo: String::new(),
+            nfe_proc: None,
+        };
+        let fora_da_pasta = |r: &rustnf::nfe::sefaz::Resultado| {
+            DesfechoNfe::da_conferencia(Ok(Consultada {
+                resultado: r.clone(),
+                situacao: None,
+                aviso: None,
+                em_outra_janela: false,
+            }))
+        };
+        assert!(fora_da_pasta(&cancelada).registrado());
+        assert_eq!(fora_da_pasta(&vale), DesfechoNfe::NaoRegistrado);
         let mut muda = resultado.clone();
         muda.desfecho = Desfecho::SemResposta;
-        for (sem, diz) in [(&resultado, "Espere uma hora"), (&muda, "não respondeu")] {
+        let mut parada = resultado.clone();
+        parada.desfecho = Desfecho::Indisponivel {
+            cstat: "108".into(),
+            motivo: "Servico Paralisado Momentaneamente".into(),
+        };
+        for (sem, diz) in [
+            (&resultado, "Espere uma hora"),
+            (&muda, "não respondeu"),
+            (&parada, "Serviço da SEFAZ parado"),
+        ] {
             let d = conferir(sem);
             assert!(
                 matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(diz)),
