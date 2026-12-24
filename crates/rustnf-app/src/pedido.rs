@@ -14,7 +14,7 @@ use crate::config::{aplicar_emitente, Emitente};
 use crate::emissao::{self, Emissor};
 use crate::erro::Erro;
 use crate::idempotencia;
-use crate::notas::{Notas, Registro};
+use crate::notas::{Notas, Registro, SemResposta};
 use crate::nucleo;
 
 /// Campo ausente do pedido: nao existe, e' `null` ou e' texto vazio.
@@ -64,10 +64,13 @@ pub struct Emitida {
 
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
+const AVISO_SEM_RESPOSTA: &str = "ATENCAO: a nota pode ter sido emitida, e a pasta de notas nao pode anotar esta DPS: guarde a \
+     serie e o numero dela e confira na Sefin";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
 /// O que do pedido se compara com a nota recuperada.
 struct Enviado {
+    nome: String,
     tomador: String,
     valor: String,
     servico: String,
@@ -77,6 +80,10 @@ struct Enviado {
 impl Enviado {
     fn da_dps(dps: &Dps) -> Self {
         Self {
+            nome: dps
+                .tomador
+                .as_ref()
+                .map_or_else(String::new, |t| t.nome.clone()),
             tomador: documento(dps.tomador.as_ref().map_or("", |t| t.documento.as_str())),
             valor: dps.valores.servico.as_str().to_string(),
             servico: so_digitos(dps.servico.ctribnac.as_str()),
@@ -234,7 +241,10 @@ pub async fn emitir_pedido_completo(
     let serie = dps.serie.as_str().to_string();
     let numero = dps.numero.as_str().to_string();
     let enviado = Enviado::da_dps(&dps);
-    let resultado = emissao::enviar(emissor, dps, folga_segundos).await?;
+    let mut resultado = emissao::enviar(emissor, dps, folga_segundos).await?;
+    if let Some(notas) = notas {
+        acertar_sem_resposta(notas, &mut resultado, &enviado, &serie, &numero, emissor.ambiente());
+    }
     let diferencas = match (&resultado.nfse, resultado.recuperada) {
         (Some(nfse), true) => enviado.diferencas(nfse),
         _ => Vec::new(),
@@ -264,6 +274,145 @@ pub async fn emitir_pedido_completo(
         }
     }
     Ok(emitida)
+}
+
+/// Sem resposta da Sefin: anota a DPS na pasta e diz, na frase, qual ela e' (e que repetir o pedido com o MESMO numero nao
+/// emite outra). Com resposta: a anotacao de uma tentativa anterior sai.
+fn acertar_sem_resposta(
+    notas: &Notas,
+    r: &mut Resultado,
+    enviado: &Enviado,
+    serie: &str,
+    numero: &str,
+    ambiente: u8,
+) {
+    // fora da faixa a montagem ja' recusou o pedido
+    let Ok(n) = numero.parse::<u64>() else {
+        return;
+    };
+    match r.status {
+        Status::Autorizada | Status::Rejeitada => {
+            // CALADO-OK: a anotacao que sobra so' pede uma conferencia a mais, e a conferencia a apaga
+            let _ = notas.esquecer_sem_resposta(serie, n);
+        }
+        // recusa local da biblioteca: nada saiu para a rede
+        Status::Erro if r.http == 0 && r.detalhe.is_empty() => {}
+        Status::Pendente | Status::Indisponivel | Status::Erro => {
+            let anotada = notas.anotar_sem_resposta(&SemResposta {
+                serie: serie.to_string(),
+                numero: n,
+                id_dps: r.id_dps.clone(),
+                ambiente,
+                enviada_em: chrono::Utc::now().timestamp(),
+                tomador_nome: enviado.nome.clone(),
+                valor_servico: enviado.valor.clone(),
+            });
+            r.frase = if anotada.is_ok() {
+                format!(
+                    "{} A DPS {serie}/{n} ficou anotada na pasta de notas: confira-a antes de emitir de novo, ou repita o pedido \
+                     com este mesmo numero",
+                    r.frase
+                )
+            } else {
+                format!("{} DPS {serie}/{n}. {AVISO_SEM_RESPOSTA}", r.frase)
+            };
+        }
+        Status::Ok | Status::NaoEncontrada | Status::Registrado => {}
+    }
+}
+
+/// O que a Sefin disse de uma DPS que tinha ficado sem resposta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DestinoDaDps {
+    /// A nota existe e esta na pasta.
+    Emitida,
+    /// A nota existe, mas nao pode ser guardada agora: a anotacao fica.
+    EmitidaSemGuardar,
+    /// A Sefin nao tem a DPS: nada foi emitido e a anotacao saiu.
+    NaoEmitida,
+    /// Enviada ha pouco e a Sefin ainda nao a tem: confira de novo daqui a alguns minutos.
+    AindaNao,
+    /// A Sefin nao respondeu agora.
+    SemResposta,
+    /// Enviada no outro ambiente: so' se confere com a configuracao nele.
+    OutroAmbiente,
+}
+
+impl DestinoDaDps {
+    /// O que aconteceu e o que fazer.
+    #[must_use]
+    pub fn frase(self) -> &'static str {
+        match self {
+            Self::Emitida => "a nota foi emitida e esta na pasta: nao emita outra",
+            Self::EmitidaSemGuardar => {
+                "a nota foi emitida, mas ainda nao esta na pasta (o XML nao veio ou a pasta nao gravou): nao emita outra; a \
+                 proxima conferencia tenta de novo"
+            }
+            Self::NaoEmitida => "a Sefin nao tem esta DPS: a nota nao foi emitida; emita de novo",
+            Self::AindaNao => {
+                "a Sefin ainda nao tem esta DPS: confira de novo daqui a alguns minutos, antes de emitir outra vez"
+            }
+            Self::SemResposta => "a Sefin nao respondeu; confira de novo mais tarde",
+            Self::OutroAmbiente => {
+                "enviada no outro ambiente (producao ou testes): confira com a configuracao nele"
+            }
+        }
+    }
+}
+
+/// Quanto se espera antes de tomar o "nao encontrada" por definitivo.
+const ESPERA_DA_DPS_S: i64 = 600;
+
+/// Pergunta a Sefin pelas DPS que ficaram sem resposta. A nota que existe entra na pasta; nenhuma e' emitida aqui.
+///
+/// # Errors
+///
+/// Erro de leitura da pasta de notas.
+pub async fn conferir_sem_resposta(
+    emissor: &dyn Emissor,
+    notas: &Notas,
+    agora: i64,
+) -> Result<Vec<(SemResposta, DestinoDaDps)>, Erro> {
+    let mut saida = Vec::new();
+    for s in notas.sem_resposta()? {
+        let destino = conferir_uma(emissor, notas, &s, agora).await;
+        saida.push((s, destino));
+    }
+    Ok(saida)
+}
+
+async fn conferir_uma(
+    emissor: &dyn Emissor,
+    notas: &Notas,
+    s: &SemResposta,
+    agora: i64,
+) -> DestinoDaDps {
+    if s.ambiente != emissor.ambiente() {
+        return DestinoDaDps::OutroAmbiente;
+    }
+    let r = emissor.consultar_dps(&s.id_dps, true).await;
+    let sair = |ok: DestinoDaDps, se_nao: DestinoDaDps| {
+        if notas.esquecer_sem_resposta(&s.serie, s.numero).is_ok() {
+            ok
+        } else {
+            se_nao
+        }
+    };
+    match r.status {
+        Status::Autorizada => {
+            let numero = s.numero.to_string();
+            let confirmado = confirmar(notas, &s.serie, &numero);
+            if guardar(notas, &r, &s.serie, &numero) && confirmado {
+                sair(DestinoDaDps::Emitida, DestinoDaDps::Emitida)
+            } else {
+                DestinoDaDps::EmitidaSemGuardar
+            }
+        }
+        Status::NaoEncontrada if agora - s.enviada_em < ESPERA_DA_DPS_S => DestinoDaDps::AindaNao,
+        Status::NaoEncontrada => sair(DestinoDaDps::NaoEmitida, DestinoDaDps::NaoEmitida),
+        _ => DestinoDaDps::SemResposta,
+    }
 }
 
 fn guardar(notas: &Notas, r: &Resultado, serie: &str, numero: &str) -> bool {
@@ -392,14 +541,16 @@ mod testes {
         chamadas: AtomicUsize,
     }
 
-    #[async_trait]
-    impl Emissor for Falso {
-        fn ambiente(&self) -> u8 {
-            2
+    impl Falso {
+        fn novo(status: Status) -> Self {
+            Self {
+                status,
+                recuperada: false,
+                chamadas: AtomicUsize::new(0),
+            }
         }
 
-        async fn emitir(&self, _dps: &Dps) -> Resultado {
-            self.chamadas.fetch_add(1, Ordering::Relaxed);
+        fn responder(&self) -> Resultado {
             let xml = nfse_valida();
             let nfse = ler_nfse(&xml).unwrap();
             let autorizada = self.status == Status::Autorizada;
@@ -431,6 +582,18 @@ mod testes {
                 detalhe: String::new(),
             }
         }
+    }
+
+    #[async_trait]
+    impl Emissor for Falso {
+        fn ambiente(&self) -> u8 {
+            2
+        }
+
+        async fn emitir(&self, _dps: &Dps) -> Resultado {
+            self.chamadas.fetch_add(1, Ordering::Relaxed);
+            self.responder()
+        }
 
         async fn consultar(&self, _chave: &str) -> Resultado {
             unreachable!("os testes nao consultam")
@@ -445,7 +608,7 @@ mod testes {
         }
 
         async fn consultar_dps(&self, _id_dps: &str, _com_nota: bool) -> Resultado {
-            unreachable!("os testes nao consultam a DPS")
+            self.responder()
         }
 
         async fn consultar_evento(&self, _chave: &str, _tipo: &str, _sequencia: u32) -> Resultado {
@@ -514,6 +677,84 @@ mod testes {
         .unwrap_err();
         assert!(matches!(erro, Erro::Recusa { campo, .. } if campo == "sefin"));
         assert_eq!(emissor.chamadas.load(Ordering::Relaxed), 2);
+    }
+
+    /// A nota pode existir: a DPS sem resposta fica anotada ate' a Sefin responder por ela.
+    #[test]
+    fn a_dps_sem_resposta_fica_na_pasta_ate_a_sefin_responder() {
+        let emitente = Emitente::default();
+        let pasta = PastaTemporaria::nova("pedido-sem-resposta");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let emitir = |status| {
+            bloquear(emitir_pedido_completo(
+                &Falso::novo(status),
+                pedido_sem_numero(),
+                &emitente,
+                60,
+                Some(&notas),
+            ))
+            .unwrap()
+            .resultado
+        };
+        let conferir = |status, depois: i64| {
+            let agora = chrono::Utc::now().timestamp() + depois;
+            let l = bloquear(conferir_sem_resposta(&Falso::novo(status), &notas, agora)).unwrap();
+            l.into_iter().map(|(_, d)| d).collect::<Vec<_>>()
+        };
+        for s in [Status::Pendente, Status::Indisponivel, Status::Erro] {
+            assert!(emitir(s).frase.contains("DPS 1/1 ficou anotada"), "{s:?}");
+        }
+        let anotadas = notas.sem_resposta().unwrap();
+        assert_eq!(anotadas.len(), 1, "a mesma DPS, uma anotacao so'");
+        assert_eq!((anotadas[0].numero, anotadas[0].ambiente), (1, 2));
+        // enquanto a Sefin nao responde, ou logo depois do envio, ela continua anotada
+        assert_eq!(
+            conferir(Status::Indisponivel, 9_999),
+            [DestinoDaDps::SemResposta]
+        );
+        assert_eq!(conferir(Status::NaoEncontrada, 5), [DestinoDaDps::AindaNao]);
+        assert_eq!(notas.sem_resposta().unwrap().len(), 1);
+        // passado o tempo, a Sefin que nao a tem encerra o assunto, sem gastar o numero
+        assert_eq!(
+            conferir(Status::NaoEncontrada, 601),
+            [DestinoDaDps::NaoEmitida]
+        );
+        assert!(notas.sem_resposta().unwrap().is_empty());
+        assert_eq!(notas.proximo_numero("1").unwrap(), 1);
+        // a que existia entra na pasta e gasta o numero
+        emitir(Status::Pendente);
+        assert_eq!(conferir(Status::Autorizada, 5), [DestinoDaDps::Emitida]);
+        assert_eq!(notas.listar().unwrap().len(), 1);
+        assert!(notas.sem_resposta().unwrap().is_empty());
+        assert_eq!(notas.proximo_numero("1").unwrap(), 2);
+        // a resposta do reenvio tambem a tira
+        emitir(Status::Pendente);
+        assert_eq!(notas.sem_resposta().unwrap()[0].numero, 2);
+        emitir(Status::Rejeitada);
+        assert!(notas.sem_resposta().unwrap().is_empty());
+    }
+
+    /// A enviada em producao nao se confere com a configuracao em testes: "nao encontrada" la' nao diz nada.
+    #[test]
+    fn a_dps_do_outro_ambiente_nao_se_confere() {
+        let pasta = PastaTemporaria::nova("pedido-outro-ambiente");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        notas
+            .anotar_sem_resposta(&SemResposta {
+                serie: "1".into(),
+                numero: 7,
+                ambiente: 1,
+                ..SemResposta::default()
+            })
+            .unwrap();
+        let l = bloquear(conferir_sem_resposta(
+            &Falso::novo(Status::NaoEncontrada),
+            &notas,
+            99_999,
+        ))
+        .unwrap();
+        assert_eq!(l[0].1, DestinoDaDps::OutroAmbiente);
+        assert_eq!(notas.sem_resposta().unwrap().len(), 1);
     }
 
     #[test]

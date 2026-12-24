@@ -147,6 +147,45 @@ fn clicar(cx: &mut TestAppContext, janela: WindowHandle<gpui_kit::base::Root>, i
     cx.run_until_parked();
 }
 
+/// Fechar a janela com a configuracao alterada pergunta antes; sem alteracao, fecha.
+#[gpui_kit::test]
+fn fechar_com_a_configuracao_alterada_pergunta_antes(cx: &mut TestAppContext) {
+    let pasta = PastaTemporaria::nova("janela-fechar");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let (janela, raiz) = abrir(
+        cx,
+        servicos(&arquivo, Arc::new(CofreEmMemoria::novo()), sem_rede()),
+    );
+    cx.run_until_parked();
+    let pode = |cx: &mut TestAppContext| {
+        cx.update_window(janela.into(), |_, window, cx| {
+            raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+        })
+        .unwrap()
+    };
+    assert!(pode(cx));
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.tela = Tela::Configuracoes;
+            cx.notify();
+        });
+    });
+    digitar(cx, janela, "nome", "OFICINA NOVA LTDA", true);
+    assert!(!pode(cx));
+    cx.run_until_parked();
+    clicar(cx, janela, "ok");
+    cx.run_until_parked();
+    assert!(
+        cx.update(|cx| cx.windows().is_empty()),
+        "confirmado, a janela fecha"
+    );
+    assert_ne!(
+        Config::ler(&arquivo).unwrap().emitente.nome,
+        "OFICINA NOVA LTDA"
+    );
+}
+
 #[gpui_kit::test]
 fn configuracoes_digita_salva_e_o_arquivo_fica_igual_ao_da_linha_de_comando(
     cx: &mut TestAppContext,

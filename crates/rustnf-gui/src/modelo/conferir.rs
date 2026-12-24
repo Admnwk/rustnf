@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use rustnf_app::atualizacao::Relatorio;
 use rustnf_app::notas::{Registro, Situacao};
+use rustnf_app::pedido::DestinoDaDps;
 
 use super::lista::{rotulo_da_situacao, LinhaDeNota};
 use super::mascara::frase;
@@ -187,6 +188,28 @@ pub fn explicar_falha(motivo: &str) -> (String, String) {
     )
 }
 
+/// O aviso da tela Notas: ha DPS enviada sem resposta da Sefin.
+#[must_use]
+pub fn texto_sem_resposta(dps: &[String]) -> String {
+    format!(
+        "Sem resposta da Sefin, e a nota pode ter sido emitida: {}. Confira a situação das notas na Sefin antes de emitir de novo.",
+        dps.join("; ")
+    )
+}
+
+/// O que a Sefin disse da DPS que tinha ficado sem resposta, e o que fazer.
+#[must_use]
+pub fn texto_do_destino(d: DestinoDaDps) -> &'static str {
+    match d {
+        DestinoDaDps::Emitida => "A nota foi emitida e já está na lista. Não emita outra.",
+        DestinoDaDps::EmitidaSemGuardar => "A nota foi emitida, mas ainda não está na pasta. Não emita outra: confira de novo daqui a pouco.",
+        DestinoDaDps::NaoEmitida => "A nota não foi emitida. Pode emitir de novo.",
+        DestinoDaDps::AindaNao => "A Sefin ainda não tem esta nota. Confira de novo daqui a alguns minutos, antes de emitir outra vez.",
+        DestinoDaDps::SemResposta => "A Sefin não respondeu. Confira de novo mais tarde.",
+        DestinoDaDps::OutroAmbiente => "Foi enviada no outro ambiente (produção ou testes). Confira com a configuração nele.",
+    }
+}
+
 /// O que o lote fez, como a tela mostra.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ResultadoDoLote {
@@ -202,6 +225,10 @@ pub struct ResultadoDoLote {
     pub iguais: usize,
     /// As que nao deu para conferir.
     pub falhas: Vec<NotaComFalha>,
+    /// As que tinham ficado sem resposta da Sefin: qual e o que ela disse agora.
+    pub sem_resposta: Vec<(String, String)>,
+    /// Uma delas foi emitida e entrou na pasta agora.
+    pub achou_nota: bool,
 }
 
 impl ResultadoDoLote {
@@ -254,6 +281,12 @@ impl ResultadoDoLote {
                     }
                 })
                 .collect(),
+            sem_resposta: relatorio
+                .sem_resposta
+                .iter()
+                .map(|d| (d.dps.clone(), texto_do_destino(d.destino).to_string()))
+                .collect(),
+            achou_nota: relatorio.achou_nota(),
         }
     }
 
@@ -299,7 +332,7 @@ impl ResultadoDoLote {
     /// Alguma coisa mudou na pasta: a lista deve ser lida de novo.
     #[must_use]
     pub fn mudou_a_pasta(&self) -> bool {
-        !self.mudaram.is_empty()
+        !self.mudaram.is_empty() || self.achou_nota
     }
 }
 
@@ -460,6 +493,7 @@ mod testes {
                 chave: "C".into(),
                 motivo: "a Sefin nao encontrou a nota".into(),
             }],
+            sem_resposta: Vec::new(),
         };
         let r = ResultadoDoLote::de(&relatorio, false, &regs);
         assert_eq!(

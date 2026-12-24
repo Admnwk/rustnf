@@ -30,6 +30,7 @@ use super::detalhe::{EventoDetalhe, VisaoDetalhe};
 use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao, Negrito as _};
 use crate::modelo::certificado::Gravidade;
+use crate::modelo::conferir::texto_sem_resposta;
 use crate::modelo::lista::{contagem_de_notas, FiltroDeSituacao, ListaDeNotas, Periodo};
 use crate::modelo::nota::DadosNota;
 use crate::servicos::{ErroTela, Servicos};
@@ -98,6 +99,8 @@ pub(super) struct TelaNotas {
     pub(super) exportando: bool,
     /// O que a ultima exportacao fez (ou por que falhou).
     pub(super) exportacao: Option<(Gravidade, String)>,
+    /// As DPS enviadas sem resposta da Sefin, em palavras.
+    pub(super) sem_resposta: Vec<String>,
     _subs: Vec<Subscription>,
 }
 
@@ -182,6 +185,7 @@ impl TelaNotas {
             pacote,
             exportando: false,
             exportacao: None,
+            sem_resposta: Vec::new(),
             _subs: vec![s1, s2, s3],
         }
     }
@@ -236,7 +240,8 @@ impl TelaNotas {
                 .background_spawn(async move {
                     let registros = servicos.listar_notas(&config)?;
                     let de_teste = servicos.notas_de_teste(&config, &registros);
-                    Ok::<_, ErroTela>((registros, de_teste))
+                    let sem_resposta = servicos.dps_sem_resposta(&config);
+                    Ok::<_, ErroTela>((registros, de_teste, sem_resposta))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -249,7 +254,8 @@ impl TelaNotas {
                     return;
                 }
                 match r {
-                    Ok((registros, de_teste)) => {
+                    Ok((registros, de_teste, sem_resposta)) => {
+                        this.sem_resposta = sem_resposta;
                         this.lista = this.lista.recarregada(&registros);
                         this.lista.definir_as_de_teste(de_teste);
                         this.carga = Carga::Pronta;
@@ -617,6 +623,12 @@ impl TelaNotas {
             })
             .when_some(self.exportacao.clone(), |d, (grav, texto)| {
                 d.child(faixa(grav, texto, cx).id("exportacao-de-notas"))
+            })
+            .when(!self.sem_resposta.is_empty(), |d| {
+                d.child(
+                    faixa(Gravidade::Aviso, texto_sem_resposta(&self.sem_resposta), cx)
+                        .id("notas-sem-resposta"),
+                )
             })
             .into_any_element()
     }

@@ -238,6 +238,12 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
                 busca.as_deref().unwrap_or(""),
             )?;
             let lista = filtro.aplicar(notas.listar()?);
+            for s in notas.sem_resposta()? {
+                eprintln!(
+                    "aviso: a {} ficou sem resposta da Sefin e pode ter sido emitida: confira com `rustnf notas atualizar`",
+                    s.frase()
+                );
+            }
             if json {
                 return escrever_json(&serde_json::to_value(&lista)?);
             }

@@ -8,6 +8,7 @@
 //! <pasta>/<AAAA>/<MM>/<chave>.xml   o XML da NFS-e autorizada que a Sefin devolve
 //! <pasta>/indice.json               uma linha por nota (chave, numero, serie, data, valor, situacao, tomador)
 //! <pasta>/estado.json               o ultimo numero de DPS usado em cada serie
+//! <pasta>/sem_resposta/<serie>-<numero>.json  a DPS enviada sem resposta da Sefin: a nota pode existir (veja [`SemResposta`])
 //! <pasta>/recebidas/...             as NFS-e RECEBIDAS pelo ADN, separadas das emitidas (veja [`recebidas`])
 //! <pasta>/aguardando/<id>.json     pedidos de agente que esperam a confirmacao de uma pessoa (veja [`crate::aguardando`])
 //! <pasta>/trilha/AAAA-MM.jsonl    o registro de quem pediu o que (veja [`crate::trilha`])
@@ -26,6 +27,7 @@ pub mod nfe;
 mod pacote;
 pub mod recebidas;
 mod registro;
+mod sem_resposta;
 #[cfg(test)]
 mod testes;
 #[cfg(test)]
@@ -56,6 +58,7 @@ pub use pacote::{
     modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste, ResumoDoPacote, SelecaoDoMes,
 };
 pub use registro::{Registro, Situacao};
+pub use sem_resposta::SemResposta;
 pub use totais::{dinheiro, plural, quantas, Totais};
 pub use trava::BuscaExclusiva;
 

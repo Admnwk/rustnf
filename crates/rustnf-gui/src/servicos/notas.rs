@@ -94,6 +94,18 @@ impl Servicos {
             .map_err(|_| ErroTela::LeituraDaPasta)
     }
 
+    /// As DPS enviadas que ficaram sem resposta da Sefin, em palavras. A pasta que nao se le ja' e' dita pela lista.
+    #[must_use]
+    pub fn dps_sem_resposta(&self, config: &Config) -> Vec<String> {
+        self.notas_da(config)
+            .ok()
+            .and_then(|n| n.sem_resposta().ok())
+            .unwrap_or_default()
+            .iter()
+            .map(rustnf_app::notas::SemResposta::frase)
+            .collect()
+    }
+
     /// As chaves das notas de `registros` emitidas em ambiente de testes. O ambiente vem do XML de cada uma e nao muda: so' se
     /// le o que a janela ainda nao leu.
     #[must_use]

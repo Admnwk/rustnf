@@ -744,6 +744,9 @@ fn imprimir_relatorio(r: &Relatorio, json: bool) -> Result<(), Erro> {
     for f in &r.falhas {
         texto.push_str(&format!("falha\t{}\t{}\n", f.chave, f.motivo));
     }
+    for d in &r.sem_resposta {
+        texto.push_str(&format!("sem resposta\t{}\t{}\n", d.dps, d.mensagem));
+    }
     escrever_stdout(texto.as_bytes())
 }
 

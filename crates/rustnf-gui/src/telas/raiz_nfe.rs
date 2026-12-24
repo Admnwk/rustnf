@@ -236,6 +236,26 @@ impl Raiz {
             || self.form_stripe.alterado()
     }
 
+    /// Fechar a janela: com a configuracao alterada e nao salva, pergunta antes. `true` = pode fechar agora.
+    pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.alterado() {
+            return true;
+        }
+        window.open_alert_dialog(cx, |alerta, _, _| {
+            alerta
+                .title("Fechar sem salvar as Configurações?")
+                .description("O que você mudou em Configurações ainda não foi salvo e será perdido.")
+                .confirm()
+                .ok_text("Fechar sem salvar")
+                .cancel_text("Voltar")
+                .on_ok(|_, window, _| {
+                    window.remove_window();
+                    true
+                })
+        });
+        false
+    }
+
     /// Por que o arquivo nao pode ser gravado agora, ou `None`.
     pub(super) fn motivo_sem_salvar(&self) -> Option<String> {
         if !self.alterado() {

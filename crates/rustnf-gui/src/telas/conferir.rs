@@ -335,7 +335,7 @@ impl ConferirNaSefin {
             }
             coluna
         };
-        let sem_mudanca = r.falhas.is_empty() && r.mudaram.is_empty();
+        let sem_mudanca = r.falhas.is_empty() && !r.mudou_a_pasta();
         let gravidade = if !r.falhas.is_empty() {
             Gravidade::Aviso
         } else if r.parado {
@@ -348,6 +348,17 @@ impl ConferirNaSefin {
                 .id("conferencia-resultado")
                 .gap_3()
                 .child(faixa(gravidade, r.resumo(), cx));
+        if !r.sem_resposta.is_empty() {
+            c = c
+                .child(titulo_do_bloco("Tinham ficado sem resposta", cx))
+                .child(linhas(
+                    r.sem_resposta
+                        .iter()
+                        .map(|(dps, texto)| (dps.clone(), Some(texto.clone())))
+                        .collect(),
+                    "conferencia-sem-resposta",
+                ));
+        }
         if !r.mudaram.is_empty() {
             c = c.child(titulo_do_bloco("O que mudou", cx)).child(linhas(
                 r.mudaram.iter().map(|m| (m.texto(), None)).collect(),

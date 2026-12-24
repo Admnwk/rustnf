@@ -185,6 +185,8 @@ impl NovaNota {
     fn voltar_com(&mut self, anterior: Fase, motivo: Pendencia, cx: &mut Context<Self>) {
         self.fase = anterior;
         self.recusa = Some(motivo);
+        // o aviso fica no topo, e quem clicou em Emitir esta no fim do formulario
+        self.rolagem.scroll_to_top_of_item(0);
         cx.notify();
     }
 
