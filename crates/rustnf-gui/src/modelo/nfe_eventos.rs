@@ -7,9 +7,10 @@
 //! portugues, com o que fazer. Nenhuma frase aqui leva caminho, senha, XML nem detalhe de rede.
 
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
-use rustnf::nfe::sefaz::{DesfechoEvento, DesfechoInutilizacao};
+use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{DuasNotas, Inutilizada, Registrado};
+use rustnf_app::nfe::{Consultada, DuasNotas, Inutilizada, Registrado};
+use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
 use super::mascara::frase;
@@ -520,7 +521,9 @@ pub fn texto_das_duas_notas(d: DuasNotas) -> &'static str {
         DuasNotas::CanceleAOriginal => "A outra NF-e desta venda, que esta substituiu, também saiu autorizada: cancele-a na lista.",
         DuasNotas::ConfiraAOriginal => "A outra NF-e desta venda, que esta substituiu, pode valer também, e a pasta de notas não a leu agora: confira-a na lista e, se ela estiver autorizada, cancele-a.",
         DuasNotas::CanceleEsta => "A mesma venda também saiu em outra NF-e, por EPEC. Cancele esta.",
-        DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta. Use Retomar, e só cancele esta depois que ele estiver registrado.",
+        DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta, ou cuja nota a SEFAZ recusou. Use Retomar (ou corrija a recusada), e só cancele esta depois que a outra estiver resolvida.",
+        DuasNotas::RetomeEstaAntes => "A NF-e que esta substituiu também está autorizada, e esta, que a SEFAZ já recusou uma vez, ainda não. Use Retomar, e só cancele a outra depois que esta for autorizada.",
+        DuasNotas::CorrijaEstaAntes => "A NF-e que esta substituiu também está autorizada, e a SEFAZ recusou esta. Corrija esta, com a mesma chave, e só cancele a outra depois que esta for autorizada.",
     }
 }
 
@@ -537,6 +540,47 @@ impl DesfechoNfe {
                 ),
             },
             _ => Self::NaoRegistrado,
+        }
+    }
+
+    /// O desfecho da conferencia do cancelamento.
+    #[must_use]
+    pub fn da_conferencia(r: Result<Consultada, Erro>) -> Self {
+        match r {
+            Ok(c) if c.situacao == Some(Situacao::Cancelada) => Self::Registrado {
+                protocolo: String::new(),
+                recuperado: true,
+                aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
+            },
+            // a resposta nao foi para a pasta: a situacao de la' nao diz se o cancelamento esta registrado
+            Ok(c) if c.em_outra_janela => Self::SemResposta {
+                texto: "Esta nota está sendo enviada ou corrigida em outra janela. Confira de novo em instantes.".into(),
+            },
+            // so' a SEFAZ diz que o cancelamento nao existe: a pasta segue autorizada tambem quando ela nao responde
+            Ok(c)
+                if c.situacao == Some(Situacao::Autorizada)
+                    && matches!(c.resultado.desfecho, Desfecho::Autorizada { .. }) =>
+            {
+                Self::cancelamento_nao_registrado(c.aviso)
+            }
+            // ela respondeu, e recusou a consulta (656, por exemplo): repetir logo piora
+            Ok(Consultada {
+                resultado:
+                    rustnf::nfe::sefaz::Resultado {
+                        desfecho: Desfecho::ConsultaRecusada { cstat, motivo },
+                        ..
+                    },
+                ..
+            }) => Self::SemResposta {
+                texto: format!(
+                    "{} (código {cstat}) A SEFAZ não aceitou a consulta, então não se sabe se o cancelamento está registrado. Espere uma hora antes de conferir de novo.",
+                    frase(&motivo)
+                ),
+            },
+            Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {
+                texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
+            },
+            Err(e) => Self::do_erro(&e),
         }
     }
 

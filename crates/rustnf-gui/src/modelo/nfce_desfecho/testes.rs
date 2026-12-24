@@ -6,6 +6,7 @@ use rustnf_app::nfce::{Emissao, Gravada, Pendente, Prazo};
 use rustnf_app::notas::nfe::Registro;
 
 use super::*;
+use crate::modelo::nfe_emissao::testes::emitida;
 
 fn gravada() -> Gravada {
     Gravada {
@@ -206,4 +207,25 @@ fn a_denegada_enviada_leva_a_orientacao_do_codigo() {
     let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e))));
     assert!(matches!(d, DesfechoCaixa::Denegada { .. }), "{d:?}");
     assert!(d.guia().is_some_and(|g| !g.o_que_fazer.is_empty()), "{d:?}");
+}
+
+/// A off-line corrigida com o numero de outra nota (539): a janela diz que o cupom saiu da lista e onde ficou o XML dele.
+#[test]
+fn o_cupom_corrigido_com_o_numero_de_outra_diz_onde_ficou() {
+    let mut e = emitida(
+        Desfecho::NumeroJaUsado {
+            motivo: "Duplicidade de NF-e com diferenca na Chave de Acesso".into(),
+            chave_existente: None,
+            situacao_existente: None,
+        },
+        None,
+    );
+    let comum = DesfechoCaixa::da_enviada(&e).texto();
+    assert!(comum.contains("não saiu com este número"), "{comum}");
+    e.chave = gravada().chave;
+    let t = DesfechoCaixa::da_enviada(&e).texto();
+    assert!(t.contains(&format!("recusadas/{}-NFe.xml", e.chave)), "{t}");
+    // so' se ela saiu da pasta
+    e.situacao = Some(rustnf_app::notas::nfe::Situacao::Autorizada);
+    assert!(!DesfechoCaixa::da_enviada(&e).texto().contains("recusadas/"));
 }

@@ -18,8 +18,8 @@ use crate::config::ausente;
 use crate::erro::Erro;
 use crate::nfe::{emitir_corrigindo, preparar_e_gravar, Contexto, Emitida};
 
-use super::correcao;
 use super::pendentes::limite_por_extenso;
+use crate::nfe::correcao;
 
 /// Como emitir.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

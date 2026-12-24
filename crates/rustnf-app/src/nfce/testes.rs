@@ -608,6 +608,107 @@ async fn offline_recusada(c: &C65) -> String {
     e.chave().to_string()
 }
 
+/// 539: o numero e' de outra nota na SEFAZ. A off-line sai da lista e gasta o numero, mas o XML do cupom entregue fica.
+#[tokio::test]
+async fn offline_com_o_numero_ja_usado_guarda_o_xml_do_cupom() {
+    let c = C65::novo("nfce-offline-539", "", vec![]);
+    let e = emitir(&c.ctx(), pedido65(), true, Modo::Offline)
+        .await
+        .unwrap();
+    let xml = c.notas.ler_xml(e.chave()).unwrap();
+    c.roteiro(vec![
+        (
+            CON,
+            consulta("217", "NF-e nao consta na base de dados da SEFAZ", ""),
+        ),
+        (
+            AUT,
+            envio(
+                "539",
+                "Duplicidade de NF-e com diferenca na Chave de Acesso",
+                "",
+            ),
+        ),
+    ]);
+    let feitos = nfe::retomar(&c.depois(5)).await.unwrap();
+    assert_eq!(
+        (feitos[0].status, feitos[0].situacao),
+        ("numero_ja_usado", None)
+    );
+    let aviso = feitos[0].aviso_inteiro().unwrap();
+    assert!(
+        aviso.contains(&format!("recusadas/{}", e.chave())),
+        "{aviso}"
+    );
+    assert!(c.notas.listar().unwrap().is_empty());
+    let copia = c.notas.pasta().join("recusadas");
+    let copia = copia.join(format!("{}-NFe.xml", e.chave()));
+    assert_eq!(std::fs::read_to_string(copia).unwrap(), xml);
+    // refazer o indice nao a traz de volta
+    c.notas.reindexar().unwrap();
+    assert!(c.notas.listar().unwrap().is_empty());
+}
+
+/// A copia do cupom e' a dos bytes da pasta, legiveis ou nao; o arquivo que nao se abre segura a nota.
+#[tokio::test]
+async fn a_correcao_guarda_o_cupom_como_ele_esta() {
+    let c = C65::novo("nfce-cupom-bytes", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let r = c.notas.registro(&chave).unwrap();
+    let nome = format!("{chave}-NFe.xml");
+    let arquivo = (walk(c.notas.pasta()).into_iter())
+        .find(|p| p.ends_with(&nome))
+        .unwrap();
+    std::fs::write(&arquivo, b"<NFe>\xff</NFe>").unwrap();
+    c.notas.guardar_cupom_da_pasta(&r).unwrap();
+    let copia = c.notas.pasta().join("recusadas").join(&nome);
+    assert_eq!(std::fs::read(&copia).unwrap(), b"<NFe>\xff</NFe>");
+    std::fs::remove_file(&copia).unwrap();
+    // uma pasta no lugar do arquivo: existe, e nao se le
+    std::fs::remove_file(&arquivo).unwrap();
+    std::fs::create_dir(&arquivo).unwrap();
+    assert!(c.notas.guardar_cupom_da_pasta(&r).is_err());
+    std::fs::remove_dir(&arquivo).unwrap();
+    c.notas.guardar_cupom_da_pasta(&r).unwrap();
+    assert!(!c.notas.cupom_guardado(&chave).unwrap());
+}
+
+/// Os arquivos da pasta, com as subpastas.
+fn walk(pasta: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut v = Vec::new();
+    for e in std::fs::read_dir(pasta).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            v.extend(walk(&p));
+        } else {
+            v.push(p);
+        }
+    }
+    v
+}
+
+/// Corrigida e recusada com 539: a frase diz onde ficou o cupom, e a copia e' a que o consumidor levou, nao a corrigida.
+#[tokio::test]
+async fn a_correcao_com_o_numero_ja_usado_guarda_o_cupom_entregue() {
+    let c = C65::novo("nfce-corrige-539", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let entregue = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    c.roteiro(vec![(
+        AUT,
+        envio("539", "Duplicidade de NF-e com diferenca na Chave", ""),
+    )]);
+    let e = emitir(&c.depois(900), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap();
+    let frase = enviada(&e).frase();
+    assert!(frase.contains(&format!("recusadas/{chave}")), "{frase}");
+    assert!(c.notas.listar().unwrap().is_empty());
+    let copia = c.notas.pasta().join("recusadas");
+    let copia = std::fs::read_to_string(copia.join(format!("{chave}-NFe.xml"))).unwrap();
+    assert_eq!(copia, entregue);
+    assert!(!copia.contains("PEDIDO CORRIGIDO"));
+}
+
 fn correcao_do_1() -> Value {
     let mut p = pedido65();
     p["numero"] = json!(1);

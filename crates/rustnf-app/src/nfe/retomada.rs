@@ -96,10 +96,21 @@ impl Retomada {
     /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
     #[must_use]
     pub fn aviso_inteiro(&self) -> Option<String> {
+        let corrige = self
+            .corrige_em_epec()
+            .then(|| super::correcao::como_corrigir(&self.numero, &self.serie, &self.chave));
         juntos(
-            self.aviso.clone(),
+            juntos(self.aviso.clone(), corrige),
             self.duas_notas.map(|d| d.texto().to_string()),
         )
+    }
+
+    /// A SEFAZ da UF recusou a transmissao da nota em EPEC: ela sai de novo, corrigida, com a mesma chave.
+    #[must_use]
+    pub fn corrige_em_epec(&self) -> bool {
+        self.acao == "transmitiu"
+            && self.status == "rejeitada"
+            && self.situacao == Some(Situacao::Epec)
     }
 
     /// O JSON: `chave`, `serie`, `numero`, `acao`, `status`, `situacao`, `aviso` e `resultado`; e, na nota substituida,
@@ -295,6 +306,15 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 aviso = juntos(aviso, Some(a.clone()));
             }
         }
+        if r.offline && status == "numero_ja_usado" && situacao.is_none() {
+            aviso = juntos(
+                aviso,
+                Some(super::emissao::o_cupom_saiu_da_lista(
+                    &r.chave,
+                    notas.cupom_guardado(&r.chave)?,
+                )),
+            );
+        }
         saida.push(Retomada {
             chave: r.chave.clone(),
             serie: r.serie.clone(),
@@ -395,11 +415,29 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let Some(r) = da_lista.filter(|r| !r.substitui.is_empty()) else {
             continue;
         };
-        f.duas_notas = DuasNotas::depois_do_evento(notas, r, situacao).filter(|d| {
+        // a linha e' a de antes da transmissao: a recusa de agora vai junto
+        let mut antes = r.clone();
+        if f.corrige_em_epec() {
+            antes.recusa = f.status.into();
+            antes.ja_recusada = true;
+        }
+        f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }
+    let recusadas: Vec<(String, String)> = saida
+        .iter()
+        .filter(|f| f.corrige_em_epec())
+        .map(|f| (f.chave.clone(), f.numero.clone()))
+        .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
+        if let Some((_, epec)) = recusadas.iter().find(|(c, _)| c == f.substituida_por()) {
+            f.aviso = Some(format!(
+                "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela: corrija a {epec}, e so' cancele \
+                 esta depois que ela for autorizada"
+            ));
+            f.resultado["a_fazer"] = json!("consultar");
+        }
         if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
             f.aviso = Some(a_unica_da_venda(epec));
             f.resultado["a_fazer"] = Value::Null;
@@ -476,6 +514,9 @@ fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Reto
     ))
 }
 
+/// O `cStat` da UF que ainda nao recebeu do Ambiente Nacional o EPEC, que existe.
+pub(super) const EPEC_A_CAMINHO: &str = "468";
+
 /// A recusa e' do pedido naquela hora (656, consumo indevido; 999, erro nao catalogado), e nao da nota?
 fn recusa_do_momento(cstat: &str) -> bool {
     matches!(cstat, "656" | "999")
@@ -483,7 +524,7 @@ fn recusa_do_momento(cstat: &str) -> bool {
 
 /// A nota recusada so' naquela hora fica na pasta para ir de novo mais tarde: o primeiro envio dela pode estar em andamento em
 /// outra janela, e sair autorizado. `mais` e' o `cStat` que tambem passa com a espera (vazio = nenhum).
-fn sem_a_recusa_do_momento(mut res: Resultado, mais: &str) -> Resultado {
+pub(super) fn sem_a_recusa_do_momento(mut res: Resultado, mais: &str) -> Resultado {
     if let Desfecho::Rejeitada { cstat, motivo, .. } = &res.desfecho {
         if recusa_do_momento(cstat) || cstat == mais {
             res.frase = format!(
@@ -664,13 +705,27 @@ async fn consultar_substituida<T: Transporte>(
             "",
             Some(a_unica_da_venda(&epec)),
         ),
-        (_, Some(Situacao::Autorizada)) if epec_sem_resposta => (
-            "consultar",
-            Some(format!(
-                "a SEFAZ autorizou esta nota, e o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo, \
-                 e so' cancele esta depois que ele estiver registrado"
-            )),
-        ),
+        (_, Some(Situacao::Autorizada)) if epec_sem_resposta => {
+            // CALADO-OK: a linha que nao se le agora fica com o aviso do EPEC sem resposta, que tambem nao manda cancelar
+            let recusada = notas
+                .registro(&r.substituida_por)
+                .is_ok_and(|e| e.ja_recusada);
+            let falta = if recusada {
+                format!(
+                    "a NF-e {epec}, do EPEC no lugar dela, a SEFAZ ja recusou uma vez: retome de novo ou corrija a {epec}, e so' \
+                     cancele esta depois que ela for autorizada"
+                )
+            } else {
+                format!(
+                    "o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo, e so' cancele esta depois \
+                     que ele estiver registrado"
+                )
+            };
+            (
+                "consultar",
+                Some(format!("a SEFAZ autorizou esta nota, e {falta}")),
+            )
+        }
         (_, Some(Situacao::Autorizada)) => (
             "cancelar",
             Some(format!(
@@ -742,7 +797,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         Ok(res) => {
             // 468: a SEFAZ da UF ainda nao recebeu do Ambiente Nacional o EPEC, que existe
             let recusada = matches!(res.desfecho, Desfecho::Rejeitada { .. });
-            let res = sem_a_recusa_do_momento(res, "468");
+            let res = sem_a_recusa_do_momento(res, EPEC_A_CAMINHO);
             let do_momento = (recusada && matches!(res.desfecho, Desfecho::Indisponivel { .. }))
                 .then(|| format!("Nota {}: {}", r.chave, res.frase));
             let situacao = aplicar_resultado(notas, r, &res, false)?;
