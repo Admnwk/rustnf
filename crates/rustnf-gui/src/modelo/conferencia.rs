@@ -924,7 +924,7 @@ mod testes {
         for (caminho, campo) in MAPA_DE_RECUSAS {
             assert_eq!(campo_da_recusa(caminho, 1), Some(*campo), "linha {caminho}");
         }
-        assert_eq!(MAPA_DE_RECUSAS.len(), 46);
+        assert_eq!(MAPA_DE_RECUSAS.len(), 47);
     }
 
     #[test]
