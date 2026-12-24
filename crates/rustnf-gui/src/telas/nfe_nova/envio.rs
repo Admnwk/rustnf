@@ -304,10 +304,15 @@ impl NovaNfe {
                 match novo {
                     Some((d, corrige)) => {
                         // sem isto, o proximo envio seria uma venda nova
-                        if corrige.is_some() {
+                        let corrigir = corrige.is_some();
+                        if corrigir {
                             self.dados.corrige = corrige;
                         }
                         self.aplicar_desfecho(d, cx);
+                        // o rascunho tambem: a janela reaberta nao pode emitir outra nota desta venda
+                        if corrigir {
+                            self.agendar_rascunho(cx);
+                        }
                     }
                     None => self.fase = anterior,
                 }

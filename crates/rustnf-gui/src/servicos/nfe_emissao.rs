@@ -195,7 +195,7 @@ impl Servicos {
         };
         let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
         let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
-        ModeloNfe::da_recusada(&nfe, &registro, config.nfe.crt).map_err(ErroTela::Valor)
+        ModeloNfe::da_recusada(&nfe, &xml, &registro, config.nfe.crt).map_err(ErroTela::Valor)
     }
 
     // ---------------------------------------------------------------- conferencia (sem rede)

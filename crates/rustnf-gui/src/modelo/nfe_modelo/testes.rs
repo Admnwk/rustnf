@@ -15,6 +15,10 @@ use crate::modelo::nfe_nova::{pedido, pendencias, PassoNfe};
 use crate::testes_comuns::PastaTemporaria;
 
 fn nfe_de(d: &DadosNfe, crt: u8, regime: &str) -> Nfe {
+    nfe::ler(xml_de(d, crt, regime).as_bytes()).unwrap()
+}
+
+fn xml_de(d: &DadosNfe, crt: u8, regime: &str) -> String {
     let pasta = PastaTemporaria::nova("nfe-modelo");
     let config = config_de(&pasta, crt, regime);
     let c = contexto(
@@ -24,7 +28,7 @@ fn nfe_de(d: &DadosNfe, crt: u8, regime: &str) -> Nfe {
     let p = pedido(d, &c).unwrap();
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
     let m = montar_pedido(&config, Some(&notas), p, true).unwrap();
-    nfe::ler(m.xml.as_bytes()).unwrap()
+    m.xml
 }
 
 #[test]
@@ -180,7 +184,8 @@ fn valor_com_mais_de_duas_casas_nao_e_arredondado_calado() {
 #[test]
 fn a_recusada_volta_como_correcao() {
     let c = contexto(1, None);
-    let n = nfe_de(&dados_basicos(), 1, "");
+    let xml = xml_de(&dados_basicos(), 1, "");
+    let n = nfe::ler(xml.as_bytes()).unwrap();
     let mut r = rustnf_app::notas::nfe::Registro {
         chave: "k".into(),
         serie: "3".into(),
@@ -188,7 +193,7 @@ fn a_recusada_volta_como_correcao() {
         recusa: "cStat 611: GTIN.".into(),
         ..Default::default()
     };
-    let mut m = ModeloNfe::da_recusada(&n, &r, 1).unwrap();
+    let mut m = ModeloNfe::da_recusada(&n, &xml, &r, 1).unwrap();
     // o XML de homologacao traz o texto de teste no lugar do nome
     m.dados.nome = dados_basicos().nome;
     let x = m.dados.corrige.clone().unwrap();
@@ -210,7 +215,7 @@ fn a_recusada_volta_como_correcao() {
     m.dados.corrige = None;
     assert!(pedido(&m.dados, &c).unwrap().get("numero").is_none());
     r.numero = "x".into();
-    assert!(ModeloNfe::da_recusada(&n, &r, 1).is_err());
+    assert!(ModeloNfe::da_recusada(&n, &xml, &r, 1).is_err());
     r.numero = "12".into();
     // o que o assistente trocaria calado, com a mesma chave, nao se abre nele
     let muda: [(&str, fn(&mut Nfe)); 7] = [
@@ -229,7 +234,52 @@ fn a_recusada_volta_como_correcao() {
     for (o_que, trocar) in muda {
         let mut outra = n.clone();
         trocar(&mut outra);
-        let e = ModeloNfe::da_recusada(&outra, &r, 1).unwrap_err();
+        let e = ModeloNfe::da_recusada(&outra, &xml, &r, 1).unwrap_err();
         assert!(e.contains(o_que) && e.contains("linha de comando"), "{e}");
+    }
+    // e o que so' o XML mostra: um grupo que o assistente nunca escreve
+    for grupo in [
+        "<infAdic><infCpl>x</infCpl></infAdic>",
+        "<entrega/>",
+        "<compra/>",
+    ] {
+        let com = xml.replace("</infNFe>", &format!("{grupo}</infNFe>"));
+        assert_ne!(com, xml);
+        let e = ModeloNfe::da_recusada(&n, &com, &r, 1).unwrap_err();
+        assert!(e.contains("não preenche"), "{e}");
+    }
+}
+
+/// A nota a prazo se corrige com as parcelas dela; a que o assistente dividiria de outro jeito nao se abre nele.
+#[test]
+fn a_correcao_a_prazo_guarda_as_parcelas() {
+    let mut d = dados_basicos();
+    d.pagamento = Pagamento::APrazo;
+    d.parcelas = "3".into();
+    let primeiro = Utc::now() + Duration::days(40);
+    d.primeiro_vencimento = primeiro.format("%d/%m/%Y").to_string();
+    let xml = xml_de(&d, 1, "");
+    let n = nfe::ler(xml.as_bytes()).unwrap();
+    let r = rustnf_app::notas::nfe::Registro {
+        chave: "k".into(),
+        serie: "3".into(),
+        numero: "12".into(),
+        ..Default::default()
+    };
+    let m = ModeloNfe::da_recusada(&n, &xml, &r, 1).unwrap();
+    assert_eq!(m.dados.parcelas_da_nota(), d.parcelas_da_nota());
+    assert_eq!(m.dados.parcelas_da_nota().len(), 3);
+    assert!(!m.avisos.iter().any(|a| a.contains("venceram")));
+    let muda: [fn(&mut nfe::Cobranca); 4] = [
+        |c| c.duplicatas.truncate(1),
+        |c| c.duplicatas[0].valor = c.duplicatas[2].valor.map(|v| v.mais(v)),
+        |c| c.duplicatas[1].vencimento = c.duplicatas[0].vencimento,
+        |c| c.duplicatas.clear(),
+    ];
+    for trocar in muda {
+        let mut outra = n.clone();
+        trocar(outra.cobranca.as_mut().unwrap());
+        let e = ModeloNfe::da_recusada(&outra, &xml, &r, 1).unwrap_err();
+        assert!(e.contains("de outro jeito"), "{e}");
     }
 }

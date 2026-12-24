@@ -649,6 +649,28 @@ async fn offline_com_o_numero_ja_usado_guarda_o_xml_do_cupom() {
     assert!(c.notas.listar().unwrap().is_empty());
 }
 
+/// Corrigida e recusada com 539: a frase diz onde ficou o cupom, e a copia e' a que o consumidor levou, nao a corrigida.
+#[tokio::test]
+async fn a_correcao_com_o_numero_ja_usado_guarda_o_cupom_entregue() {
+    let c = C65::novo("nfce-corrige-539", "", vec![]);
+    let chave = offline_recusada(&c).await;
+    let entregue = c.notas.ler_assinada(&chave).unwrap().unwrap();
+    c.roteiro(vec![(
+        AUT,
+        envio("539", "Duplicidade de NF-e com diferenca na Chave", ""),
+    )]);
+    let e = emitir(&c.depois(900), correcao_do_1(), true, Modo::Normal)
+        .await
+        .unwrap();
+    let frase = enviada(&e).frase();
+    assert!(frase.contains(&format!("recusadas/{chave}")), "{frase}");
+    assert!(c.notas.listar().unwrap().is_empty());
+    let copia = c.notas.pasta().join("recusadas");
+    let copia = std::fs::read_to_string(copia.join(format!("{chave}-NFe.xml"))).unwrap();
+    assert_eq!(copia, entregue);
+    assert!(!copia.contains("PEDIDO CORRIGIDO"));
+}
+
 fn correcao_do_1() -> Value {
     let mut p = pedido65();
     p["numero"] = json!(1);

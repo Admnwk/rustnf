@@ -14,6 +14,7 @@ use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
 use super::correcao::{self, Corrigida};
+use super::duas_notas::DuasNotas;
 use super::pedido::{avisos_json, preparar, Preparada};
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::retomada::{sem_a_recusa_do_momento, EPEC_A_CAMINHO};
@@ -41,14 +42,28 @@ pub struct Emitida {
     /// A situacao da nota na pasta depois do resultado; `None` = a SEFAZ rejeitou e a nota saiu da pasta (o numero esta
     /// livre).
     pub situacao: Option<Situacao>,
+    /// A nota e' a de um EPEC, corrigida, e a que ela substituiu pede uma providencia.
+    pub duas_notas: Option<DuasNotas>,
 }
 
 impl Emitida {
     /// A frase para a pessoa: o resultado da SEFAZ e o que aconteceu com a nota na pasta.
     #[must_use]
     pub fn frase(&self) -> String {
+        let frase = self.frase_da_nota();
+        match self.duas_notas {
+            Some(d) => format!("{} Atencao: {}.", frase.trim_end(), d.texto()),
+            None => frase,
+        }
+    }
+
+    fn frase_da_nota(&self) -> String {
         let r = &self.resultado;
         match (&r.desfecho, self.situacao) {
+            // a off-line que se corrigia: o numero e' de outra nota, e ela saiu da lista
+            (Desfecho::NumeroJaUsado { .. }, None) if off_line(&self.chave) => {
+                format!("{} {}.", r.frase, cupom_guardado(&self.chave))
+            }
             (Desfecho::Autorizada { .. }, _) => {
                 format!("{} A nota esta guardada na pasta de notas.", r.frase)
             }
@@ -109,6 +124,19 @@ impl Emitida {
             outro => outro,
         })
     }
+}
+
+/// A chave e' de uma nota emitida off-line (`tpEmis` 9)?
+fn off_line(chave: &str) -> bool {
+    chave.as_bytes().get(34) == Some(&b'9')
+}
+
+/// O que dizer do cupom que saiu da lista com o 539.
+pub(super) fn cupom_guardado(chave: &str) -> String {
+    format!(
+        "O cupom ja entregue saiu da lista, porque o numero dele e' de outra nota na SEFAZ. O XML dele ficou em \
+         recusadas/{chave}-NFe.xml, na pasta da NFC-e: fale com o contador"
+    )
 }
 
 /// O numero esta com alguem? A resposta e' uma recusa em palavras, antes de assinar e de gastar qualquer coisa.
@@ -207,6 +235,9 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     };
     if let Some(c) = corrige {
         c.conferir(&registro, &assinada, &lida)?;
+        if c.registro.offline {
+            notas.guardar_cupom_entregue(&c.registro.chave, &c.assinada)?;
+        }
         c.gravar(notas, &registro, &assinada)?;
     } else {
         notas.guardar_pendente(&registro, &assinada)?;
@@ -345,13 +376,17 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
     }
+    let duas_notas = ficou
+        .as_ref()
+        .filter(|_| corrige.is_some())
+        .and_then(|atual| DuasNotas::da_nota(notas, atual));
     if let Some(atual) = ficou {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
         if atual.situacao == Situacao::Autorizada && !atual.a_fazer().is_empty() {
             let o_que = if atual.a_fazer() == "cancelar" {
                 "cancele esta nota (MOC 7.00, Anexo III, item 2.3.3)"
             } else {
-                "ele ainda esta sem resposta, entao retome os pendentes antes de cancelar esta nota"
+                "ele ainda nao se resolveu (sem resposta, ou recusado), entao retome os pendentes antes de cancelar esta nota"
             };
             montada_avisos.push(Aviso {
                 tipo: montagem::TipoAviso::VendaJaEmEpec,
@@ -371,6 +406,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         avisos: montada_avisos,
         desconhecidos: p.desconhecidos,
         situacao,
+        duas_notas,
     })
 }
 
@@ -467,6 +503,10 @@ pub(super) fn aplicar_e_ler(
                     &nota.serie,
                     nota.numero_inteiro(),
                 )?;
+                // o consumidor ja levou este cupom: o que foi entregue a ele nao se perde
+                if let Some(xml) = notas.ler_assinada(&nota.chave)?.filter(|_| atual.offline) {
+                    notas.guardar_cupom_entregue(&nota.chave, &xml)?;
+                }
             }
             if !em_voo {
                 notas.descartar_pendente(&nota.chave)?;

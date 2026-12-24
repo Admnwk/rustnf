@@ -307,12 +307,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             }
         }
         if r.offline && status == "numero_ja_usado" && situacao.is_none() {
-            let guardado = format!(
-                "o cupom ja entregue saiu da lista, porque o numero dele e' de outra nota na SEFAZ. O XML dele ficou em \
-                 recusadas/{}-NFe.xml, na pasta da NFC-e: fale com o contador",
-                r.chave
-            );
-            aviso = juntos(aviso, Some(guardado));
+            aviso = juntos(aviso, Some(super::emissao::cupom_guardado(&r.chave)));
         }
         saida.push(Retomada {
             chave: r.chave.clone(),
@@ -418,6 +413,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let mut antes = r.clone();
         if f.corrige_em_epec() {
             antes.recusa = f.status.into();
+            antes.ja_recusada = true;
         }
         f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
@@ -703,13 +699,27 @@ async fn consultar_substituida<T: Transporte>(
             "",
             Some(a_unica_da_venda(&epec)),
         ),
-        (_, Some(Situacao::Autorizada)) if epec_sem_resposta => (
-            "consultar",
-            Some(format!(
-                "a SEFAZ autorizou esta nota, e o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo, \
-                 e so' cancele esta depois que ele estiver registrado"
-            )),
-        ),
+        (_, Some(Situacao::Autorizada)) if epec_sem_resposta => {
+            // CALADO-OK: a linha que nao se le agora fica com o aviso do EPEC sem resposta, que tambem nao manda cancelar
+            let recusada = notas
+                .registro(&r.substituida_por)
+                .is_ok_and(|e| e.ja_recusada);
+            let falta = if recusada {
+                format!(
+                    "a NF-e {epec}, do EPEC no lugar dela, a SEFAZ ja recusou uma vez: retome de novo ou corrija a {epec}, e so' \
+                     cancele esta depois que ela for autorizada"
+                )
+            } else {
+                format!(
+                    "o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo, e so' cancele esta depois \
+                     que ele estiver registrado"
+                )
+            };
+            (
+                "consultar",
+                Some(format!("a SEFAZ autorizou esta nota, e {falta}")),
+            )
+        }
         (_, Some(Situacao::Autorizada)) => (
             "cancelar",
             Some(format!(

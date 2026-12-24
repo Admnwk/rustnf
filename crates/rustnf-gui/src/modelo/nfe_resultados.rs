@@ -168,6 +168,13 @@ impl ConsultaNfe {
                 s.gravidade = Gravidade::Aviso;
             }
         }
+        if c.em_outra_janela {
+            s.texto = format!(
+                "{} Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou: consulte de novo em instantes.",
+                s.texto
+            );
+            s.gravidade = Gravidade::Aviso;
+        }
         s.situacao = c.situacao;
         s.mexeu_na_pasta = true;
         s
@@ -669,6 +676,7 @@ mod testes {
             resultado: resultado.clone(),
             situacao: Some(Situacao::Pendente),
             aviso: None,
+            em_outra_janela: false,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert_eq!(c.codigo, "656");
@@ -687,6 +695,7 @@ mod testes {
             resultado: vale,
             situacao: Some(Situacao::Autorizada),
             aviso: Some(DuasNotas::CanceleEsta),
+            em_outra_janela: false,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
@@ -694,6 +703,7 @@ mod testes {
             resultado,
             situacao: Some(Situacao::Cancelada),
             aviso: Some(DuasNotas::OriginalPodeValer),
+            em_outra_janela: false,
         }));
         assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }

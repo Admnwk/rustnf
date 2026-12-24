@@ -15,6 +15,7 @@ use rustnf_app::nfe::{Emitida, Montado, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::{decimal_para_dinheiro, frase};
+use super::nfe_eventos::texto_das_duas_notas;
 use super::nfe_guia::{avisos_da_previsao, GuiaSefaz};
 use super::nfe_nova::{PassoNfe, PendenciaNfe};
 
@@ -429,7 +430,9 @@ impl DesfechoNfeEmissao {
                 protocolo: protocolo.clone(),
                 guardada: e.situacao == Some(Situacao::Autorizada),
                 recuperada: e.resultado.recuperada,
-                avisos: e.avisos.iter().map(|a| aviso(a).texto).collect(),
+                avisos: (e.avisos.iter().map(|a| aviso(a).texto))
+                    .chain(e.duas_notas.map(|d| texto_das_duas_notas(d).to_string()))
+                    .collect(),
             },
             Desfecho::Rejeitada { cstat, motivo } => {
                 let passo = passo_do(motivo);

@@ -246,11 +246,27 @@ async fn a_original_nao_se_cancela_antes_da_correcao() {
         .contains("corrija a 2"));
     assert_eq!(de(&novo).duas_notas, Some(DuasNotas::CorrijaEstaAntes));
     assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "consultar");
-    // corrigida, a ordem de cancelar a original volta
+    // corrigida e sem resposta: ela ainda pode ser recusada de novo, e a original segue sendo a unica que vale
+    let r = c.notas.registro(&novo).unwrap();
+    c.roteiro(vec![(AUT, tempo()), (CON, tempo())]);
+    let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
+    assert_eq!(e.situacao, Some(Situacao::Epec));
+    assert_eq!(e.duas_notas, Some(DuasNotas::RetomeEstaAntes));
+    assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "consultar");
+    // a pasta refeita dos arquivos tambem sabe disso
+    c.notas.reindexar().unwrap();
+    assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "consultar");
+    // recusada de novo e corrigida, a ordem de cancelar a original volta, e quem corrigiu a ve
+    c.roteiro(vec![(AUT, envio("611", GTIN, ""))]);
+    retomar(&depois(&c, 2000)).await.unwrap();
     let r = c.notas.registro(&novo).unwrap();
     c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
-    let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
+    let e = emitir(&depois(&c, 3000), corrigido(&r), true)
+        .await
+        .unwrap();
     assert_eq!(e.situacao, Some(Situacao::Autorizada));
+    assert_eq!(e.duas_notas, Some(DuasNotas::CanceleAOriginal));
+    assert!(e.frase().contains("cancele-a"), "{}", e.frase());
     assert_eq!(c.notas.registro(&original).unwrap().a_fazer(), "cancelar");
 }
 
@@ -281,11 +297,45 @@ async fn a_consulta_nao_junta_o_protocolo_ao_xml_trocado_no_meio() {
     c.roteiro(vec![certo()]);
     let vez = c.notas.vez_de_enviar().unwrap();
     let v = consultar(&c.ctx(), &r.chave).await.unwrap();
-    assert_eq!(v.situacao, Some(Situacao::Epec));
+    assert_eq!(
+        (v.situacao, v.em_outra_janela),
+        (Some(Situacao::Epec), true)
+    );
+    let aviso = v.para_json()["aviso"].to_string();
+    assert!(aviso.contains("consulte de novo"), "{aviso}");
     drop(vez);
     // sem ninguem no meio, a consulta fecha a nota com o XML que esta na pasta
     c.roteiro(vec![certo()]);
     let v = consultar(&c.ctx(), &r.chave).await.unwrap();
-    assert_eq!(v.situacao, Some(Situacao::Autorizada));
+    assert_eq!(
+        (v.situacao, v.em_outra_janela),
+        (Some(Situacao::Autorizada), false)
+    );
     assert!(c.notas.ler_proc(&r.chave).unwrap().contains("CORRIGIDA "));
+}
+
+/// A original que so' sai autorizada depois da recusa da NF-e do EPEC: o aviso nao manda cancela-la porque o EPEC se registrou.
+#[tokio::test]
+async fn a_original_autorizada_depois_da_recusa_espera_a_correcao() {
+    let c = Cenario::novo("epec-original-depois", vec![(AUT, tempo()), (CON, tempo())]);
+    let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+    epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+        .await
+        .unwrap();
+    c.roteiro(vec![(CON, tempo()), (AUT, envio("611", GTIN, ""))]);
+    retomar(&depois(&c, 5)).await.unwrap();
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (AUT, tempo()),
+        (CON, tempo()),
+    ]);
+    let feitos = retomar(&depois(&c, 900)).await.unwrap();
+    let f = feitos.iter().find(|f| f.chave == original).unwrap();
+    assert_eq!(f.a_fazer(), "consultar");
+    let aviso = f.aviso_inteiro().unwrap();
+    assert!(
+        aviso.contains("corrija a 2") && !aviso.contains("estiver registrado"),
+        "{aviso}"
+    );
 }

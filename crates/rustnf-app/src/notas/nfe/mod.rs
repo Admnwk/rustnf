@@ -11,7 +11,7 @@
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-procInutNFe.xml   cada faixa inutilizada
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<inicio>-<fim>-homologacao-procInutNFe.xml   a faixa inutilizada em teste
 //! <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<numero>-<chave>-NFe.xml         a NF-e assinada da substituida inutilizada
-//! <pasta>/nfce/recusadas/<chave>-NFe.xml                       a NFC-e off-line que a SEFAZ recusou por numero ja usado (539)
+//! <pasta>/nfce/recusadas/<chave>-NFe.xml                       a NFC-e off-line como foi entregue, se saiu corrigida ou recusada (539)
 //! <pasta>/nfe/indice.json                                      uma linha por nota e por faixa inutilizada
 //! <pasta>/nfe/estado.json                                      o ultimo numero consumido em cada serie, por ambiente
 //! <pasta>/nfe/recebidas/...                                    os documentos RECEBIDOS (distribuicao de DF-e), em [`recebidas`]
@@ -92,7 +92,7 @@ impl Indice {
         let situacoes: std::collections::HashMap<String, (Situacao, bool)> = self
             .notas
             .iter()
-            .map(|r| (r.chave.clone(), (r.situacao, r.corrigivel())))
+            .map(|r| (r.chave.clone(), (r.situacao, r.ja_recusada)))
             .collect();
         for r in self.notas.iter_mut().filter(|r| trocada(r)) {
             let do_epec = situacoes.get(&r.substituida_por);
@@ -562,6 +562,7 @@ impl NotasNfe {
             }
             r.situacao = situacao;
             r.recusa.clear();
+            r.ja_recusada = false;
             r.cstat = cstat.to_string();
             if !protocolo.is_empty() {
                 r.protocolo = protocolo.to_string();
@@ -627,19 +628,22 @@ impl NotasNfe {
                 r.substituida_por.clear();
             }
         }
-        let assinada = self.caminho_da_assinada(&atual)?;
-        if atual.offline && assinada.exists() {
-            // o consumidor ja levou este cupom: o que foi entregue a ele fica guardado, fora do indice
-            let xml = std::fs::read(&assinada).map_err(|_| ErroNotas::Leitura)?;
-            let copia = self
-                .pasta
-                .join("recusadas")
-                .join(format!("{}-NFe.xml", atual.chave));
-            atomico::gravar(&copia, &xml).map_err(|_| ErroNotas::Gravacao)?;
-        }
         self.gravar_indice(indice)?;
-        let _ = std::fs::remove_file(assinada);
+        let _ = std::fs::remove_file(self.caminho_da_assinada(&atual)?);
         Ok(true)
+    }
+
+    /// Guarda, fora do indice, o XML da NFC-e off-line como o consumidor a levou: a nota vai sair corrigida, ou a SEFAZ a recusou
+    /// porque o numero ja e' de outra (539). A primeira versao e' a do cupom: a que ja esta la nao se troca.
+    pub(crate) fn guardar_cupom_entregue(&self, chave: &str, xml: &str) -> Result<(), ErroNotas> {
+        let copia = self
+            .pasta
+            .join("recusadas")
+            .join(format!("{}-NFe.xml", self.chave(chave)?));
+        if copia.exists() {
+            return Ok(());
+        }
+        atomico::gravar(&copia, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)
     }
 
     /// Conta uma consulta da retomada: `tentativas` mais uma e `ultima` no instante dado.
@@ -731,6 +735,7 @@ impl NotasNfe {
     pub fn anotar_recusa(&self, chave: &str, recusa: &str) -> Result<(), ErroNotas> {
         self.alterar(chave, |r| {
             r.recusa = recusa.to_string();
+            r.ja_recusada |= r.situacao == Situacao::Epec && !recusa.is_empty();
             Ok(())
         })
     }

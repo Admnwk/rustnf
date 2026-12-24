@@ -68,16 +68,26 @@ pub struct Consultada {
     pub situacao: Option<Situacao>,
     /// A venda desta nota tem outra, por EPEC: o que fazer com as duas.
     pub aviso: Option<DuasNotas>,
+    /// Outra janela esta mandando a nota, ou a trocou, enquanto a resposta vinha: a pasta ficou como ela a deixou.
+    pub em_outra_janela: bool,
 }
 
 impl Consultada {
+    /// O que dizer quando a resposta nao foi para a pasta.
+    pub const EM_OUTRA_JANELA: &'static str =
+        "a nota esta sendo enviada ou corrigida em outra janela, e esta resposta nao foi para a pasta de notas: consulte de novo \
+         em instantes";
+
     /// O JSON: o do resultado mais `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_resultado(&self.resultado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        if let Some(a) = self.aviso {
-            v["aviso"] = json!(a.texto());
+        let duas = self.aviso.map(DuasNotas::texto);
+        let outra = self.em_outra_janela.then_some(Self::EM_OUTRA_JANELA);
+        let avisos: Vec<&str> = duas.into_iter().chain(outra).collect();
+        if !avisos.is_empty() {
+            v["aviso"] = json!(avisos.join(". "));
         }
         v
     }
@@ -108,9 +118,9 @@ pub async fn consultar<T: Transporte>(
         _ => None,
     };
     let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
-    let ficou = match (ctx.notas, &guardada) {
+    let (ficou, em_outra_janela) = match (ctx.notas, &guardada) {
         (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
-        _ => None,
+        _ => (None, false),
     };
     let situacao = ficou.as_ref().map(|r| r.situacao);
     let aviso = ctx
@@ -121,18 +131,19 @@ pub async fn consultar<T: Transporte>(
         resultado,
         situacao,
         aviso,
+        em_outra_janela,
     })
 }
 
 /// Poe na pasta o que a consulta disse. A nota que se corrige com a MESMA chave (off-line ou em EPEC) pode ter trocado de XML
 /// enquanto a resposta vinha: o protocolo da corrigida nao se guarda com o XML de antes. Se outra janela a esta mandando, ou ja a
-/// trocou, vale o que ela gravou.
+/// trocou, vale o que ela gravou, e o segundo valor sai verdadeiro.
 fn aplicar_a_consulta(
     notas: &NotasNfe,
     lida: &Registro,
     assinada: Option<&str>,
     resultado: &Resultado,
-) -> Result<Option<Registro>, Erro> {
+) -> Result<(Option<Registro>, bool), Erro> {
     let troca_de_xml = lida.offline || lida.situacao == Situacao::Epec;
     let _vez = if troca_de_xml {
         let vez = match notas.vez_de_enviar() {
@@ -142,17 +153,17 @@ fn aplicar_a_consulta(
         };
         // a outra janela tambem pode te-la tirado da pasta
         let agora = match notas.registro(&lida.chave) {
-            Err(ErroNotas::NaoEncontrada) => return Ok(None),
+            Err(ErroNotas::NaoEncontrada) => return Ok((None, true)),
             outro => outro?,
         };
         if vez.is_none() || notas.ler_assinada(&lida.chave)?.as_deref() != assinada {
-            return Ok(Some(agora));
+            return Ok((Some(agora), true));
         }
         vez
     } else {
         None
     };
-    Ok(aplicar_e_ler(notas, lida, resultado, false)?)
+    Ok((aplicar_e_ler(notas, lida, resultado, false)?, false))
 }
 
 /// O DANFE em PDF a partir do XML (`nfeProc`, ou `NFe` solta como previa). Sincrono e pesado: dentro de um servidor, em

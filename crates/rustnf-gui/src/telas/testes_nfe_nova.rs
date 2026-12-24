@@ -582,7 +582,19 @@ fn recusada_na_retomada_a_nota_do_epec_se_corrige_com_a_mesma_chave(cx: &mut Tes
         ));
     });
     assert!(notas_da_pasta(&c).contains(&("3".into(), Situacao::Epec)));
-    esperar_a_conferencia_depois_da_rejeicao(cx, &c);
+    // o rascunho leva a correcao: reaberta, a janela nao emite outra nota desta venda
+    cx.executor().advance_clock(Duration::from_secs(5));
+    let (servicos, config, da_nota) = (c.servicos.clone(), c.config.clone(), chave.clone());
+    esperar_ate(cx, "o rascunho da correção", move |_| {
+        servicos
+            .ler_rascunho_nfe(&config)
+            .and_then(|r| r.dados.corrige)
+            .is_some_and(|x| x.chave == da_nota)
+    });
+    // a recusa que nao diz o item cai no Conferir, e a conferencia se pede
+    assert_eq!(passo(cx, &c), PassoNfe::Conferir);
+    clicar(cx, &c, "nfe-conferir-de-novo");
+    esperar_a_conferencia(cx, &c);
     clicar(cx, &c, "nfe-enviar");
     match esperar_o_desfecho(cx, &c) {
         DesfechoNfeEmissao::Autorizada { chave: c2, .. } => assert_eq!(c2, chave),

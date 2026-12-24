@@ -365,6 +365,7 @@ impl NotasNfe {
                 // sem a recusa, a correcao da off-line e da nota em EPEC nao teria o que corrigir
                 if matches!(r.situacao, Situacao::Pendente | Situacao::Epec) {
                     r.recusa.clone_from(&a.recusa);
+                    r.ja_recusada = a.ja_recusada;
                 }
             }
             if r.situacao == Situacao::Cancelada {

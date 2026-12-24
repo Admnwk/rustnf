@@ -521,6 +521,7 @@ pub fn texto_das_duas_notas(d: DuasNotas) -> &'static str {
         DuasNotas::ConfiraAOriginal => "A outra NF-e desta venda, que esta substituiu, pode valer também, e a pasta de notas não a leu agora: confira-a na lista e, se ela estiver autorizada, cancele-a.",
         DuasNotas::CanceleEsta => "A mesma venda também saiu em outra NF-e, por EPEC. Cancele esta.",
         DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta, ou cuja nota a SEFAZ recusou. Use Retomar (ou corrija a recusada), e só cancele esta depois que a outra estiver resolvida.",
+        DuasNotas::RetomeEstaAntes => "A NF-e que esta substituiu também está autorizada, e esta, que a SEFAZ já recusou uma vez, ainda não. Use Retomar, e só cancele a outra depois que esta for autorizada.",
         DuasNotas::CorrijaEstaAntes => "A NF-e que esta substituiu também está autorizada, e a SEFAZ recusou esta. Corrija esta, com a mesma chave, e só cancele a outra depois que esta for autorizada.",
     }
 }

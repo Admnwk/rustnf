@@ -71,7 +71,9 @@ pub(crate) fn dados_basicos() -> DadosNfe {
 fn montar(d: &DadosNfe, c: &ContextoNfe, config: &Config) -> Result<Montado, String> {
     let pedido = pedido(d, c).map_err(|p| format!("pendências: {p:?}"))?;
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).map_err(|e| e.to_string())?;
-    montar_pedido(config, Some(&notas), pedido, true).map_err(|e| e.mensagem())
+    montar_pedido(config, Some(&notas), pedido, true)
+        .inspect(crate::modelo::nfe_modelo::so_tem_o_que_a_tela_faz)
+        .map_err(|e| e.mensagem())
 }
 
 fn tudo_certo(d: &DadosNfe, crt: u8, regime: &str) -> Montado {
