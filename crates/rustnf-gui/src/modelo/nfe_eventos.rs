@@ -553,7 +553,9 @@ impl DesfechoNfe {
                 aviso: {
                     let prazo = fora_do_prazo
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
-                    let pasta = if r.aviso.is_some() {
+                    let pasta = if r.guardado && r.aviso.is_some() {
+                        Some("A outra NF-e desta venda, que esta substituía, segue autorizada: se a venda foi desfeita, cancele-a também.".to_string())
+                    } else if r.aviso.is_some() {
                         Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
                     } else {
                         sem_pasta
@@ -705,6 +707,21 @@ mod testes {
         assert!(d.registrado());
         assert!(
             matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("não peça de novo")),
+            "{d:?}"
+        );
+        // a pasta gravou, e o aviso e' o da nota que a cancelada substituia
+        let mut r = evento(DesfechoEvento::Registrado {
+            cstat: "135".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: false,
+        })
+        .unwrap();
+        r.guardado = true;
+        r.aviso = Some("a original segue autorizada");
+        let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("cancele-a também")),
             "{d:?}"
         );
     }

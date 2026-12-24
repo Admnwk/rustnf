@@ -952,6 +952,38 @@ async fn a_autorizada_cujo_epec_nao_vale_mais_nao_se_manda_cancelar() {
     }
 }
 
+/// Quem cancela a NF-e do EPEC porque a venda se desfez ouve que a original segue valendo.
+#[tokio::test]
+async fn cancelar_o_epec_avisa_que_a_original_segue_autorizada() {
+    for original_autorizada in [true, false] {
+        let c = Cenario::novo("nfe-cancela-epec", vec![(AUT, tempo()), (CON, tempo())]);
+        let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+        c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+        let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+            .await
+            .unwrap()
+            .registrado
+            .chave;
+        let autorizar = |k: &str| {
+            c.notas
+                .concluir(k, Situacao::Autorizada, None, NPROT, "100")
+        };
+        autorizar(&novo).unwrap();
+        if original_autorizada {
+            autorizar(&original).unwrap();
+        }
+        c.roteiro(vec![(EVT, evento("135", "Evento registrado", NPROT))]);
+        let r = super::cancelar(&c.ctx(), &novo, "Venda desfeita pelo cliente", None)
+            .await
+            .unwrap();
+        assert_eq!((r.guardado, r.situacao), (true, Some(Situacao::Cancelada)));
+        assert_eq!(
+            r.aviso.is_some_and(|a| a.contains("segue autorizada")),
+            original_autorizada
+        );
+    }
+}
+
 /// Outra janela trocou a nota por um EPEC e a retomada a autorizou, tudo antes de o primeiro envio voltar com 656: a resposta
 /// manda cancela-la.
 #[tokio::test]

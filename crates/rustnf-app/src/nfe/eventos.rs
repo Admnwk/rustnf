@@ -42,7 +42,8 @@ pub struct Registrado {
     pub situacao: Option<Situacao>,
     /// Os avisos da montagem (so' no EPEC).
     pub avisos: Vec<Aviso>,
-    /// A SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a situacao de antes.
+    /// Com `guardado` falso, a SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a
+    /// situacao de antes. Com ele verdadeiro, a nota cancelada estava no lugar de outra, que segue autorizada.
     pub aviso: Option<&'static str>,
 }
 
@@ -50,6 +51,10 @@ pub struct Registrado {
 /// (o cancelamento repetido e' recusado; a carta repetida gasta outra sequencia) ou acha que nada aconteceu.
 pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
+
+/// Cancelada a NF-e do EPEC, a que ela substituia continua valendo, e so' quem vendeu sabe se a venda foi desfeita.
+const AVISO_A_ORIGINAL_SEGUE: &str =
+    "a NF-e que esta substituia segue autorizada: se a venda foi desfeita, cancele-a tambem";
 
 impl Registrado {
     /// O JSON do evento: o do resultado mais `guardado`, `situacao` e `avisos`.
@@ -149,12 +154,12 @@ pub(super) fn guardar<T: Transporte>(
     else {
         return (false, local(ctx, chave).map(|x| x.situacao), None);
     };
-    match notas.registro(chave) {
-        Ok(_) => {}
+    let substitui = match notas.registro(chave) {
+        Ok(r) => r.substitui,
         Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return (false, None, None),
         // o indice que nao le: a nota pode estar la; o evento existe na SEFAZ e a pasta nao sabe
         Err(_) => return (false, None, Some(AVISO_EVENTO_SEM_PASTA)),
-    }
+    };
     let epec = if r.tp_evento == EPEC {
         crate::notas::nfe::protocolo_epec(proc).unwrap_or_default()
     } else {
@@ -167,7 +172,19 @@ pub(super) fn guardar<T: Transporte>(
     };
     let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
     match notas.guardar_evento(chave, &evento, proc, &epec) {
-        Ok(()) => (true, situacao(notas), None),
+        Ok(()) => {
+            let ficou = situacao(notas);
+            let original_segue = ficou == Some(Situacao::Cancelada)
+                && !substitui.is_empty()
+                && notas
+                    .registro(&substitui)
+                    .is_ok_and(|o| o.situacao == Situacao::Autorizada);
+            (
+                true,
+                ficou,
+                original_segue.then_some(AVISO_A_ORIGINAL_SEGUE),
+            )
+        }
         Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),
     }
 }
