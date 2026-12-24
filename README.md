@@ -33,8 +33,14 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.53.0: as alíquotas do IBS e da CBS até 28/02/2027, a NF-e do EPEC recusada tem conserto e a nota de serviço sem resposta
+  fica anotada.** A SEFAZ aceita as alíquotas de 2026 e de 2027 até 28/02/2027 (NT 2025.002 v1.62), e a tabela cClassTrib é a
+  v1.80. A NF-e emitida pelo EPEC que a SEFAZ da UF recusa se corrige com a mesma chave, sem repetir a venda. A nota de serviço
+  enviada sem resposta da Sefin é anotada antes do envio e conferida depois. CFOP, CSOSN e o regime do prestador da NFS-e são
+  conferidos antes do envio. **Quem usa o app Android com notas de todo mês precisa dizer nelas se o cliente retém o ISS.**
+  Detalhes no CHANGELOG.
 * **0.52.0: a NFC-e recusada depois de emitida sem internet tem conserto, e o app Android emite para ME/EPP e não
   optante.** A NFC-e se corrige com a mesma chave, no Caixa ou com o `numero` e a `serie` dela no pedido. A nota de
   homologação não gasta mais o número da produção: a pasta se separa sozinha na primeira gravação. A NF-e emitida pelo EPEC
