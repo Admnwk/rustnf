@@ -90,6 +90,7 @@ impl Emitida {
     /// O erro do resultado (`None` = autorizada): recusa de regra (saida 3) ou falha de rede (saida 4), com a frase
     /// completa.
     #[must_use]
+    #[allow(clippy::wildcard_enum_match_arm)] // o `Erro` da aplicacao, nao uma resposta da SEFAZ
     pub fn erro(&self) -> Option<Erro> {
         erro_do_resultado(&self.resultado).map(|e| match e {
             Erro::Recusa { campo, .. } => Erro::recusa(campo, self.frase()),
@@ -146,17 +147,25 @@ fn conferir_o_certificado<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<(), Er
 }
 
 /// Monta, assina e GRAVA como pendente a nota do pedido. Com `corrige`, a nota toma o lugar da off-line recusada, com a
-/// mesma chave ([`Corrigida::conferir`]). Devolve o pedido preparado, a NF-e assinada e a linha.
+/// mesma chave ([`Corrigida::conferir`]); com `epec`, sai em contingencia EPEC no lugar da pendente desta chave (vazia =
+/// de nenhuma). Devolve o pedido preparado, a NF-e assinada e a linha.
 pub(crate) fn preparar_e_gravar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     pedido: Value,
     estrito: bool,
-    epec: bool,
+    epec: Option<&str>,
     corrige: Option<&Corrigida>,
 ) -> Result<(Preparada, String, Registro), Erro> {
     let notas = ctx.pasta()?;
     conferir_a_chave_anterior(notas, corrige)?;
-    let p = preparar(ctx.config, Some(notas), pedido, ctx.agora, estrito, epec)?;
+    let p = preparar(
+        ctx.config,
+        Some(notas),
+        pedido,
+        ctx.agora,
+        estrito,
+        epec.is_some(),
+    )?;
     // cada modelo tem a sua pasta, a sua numeracao e as suas regras: o 55 vai por `nfe`, o 65 por `nfce`
     if p.nota.modelo.to_string() != notas.modelo() {
         return Err(Erro::Entrada(format!(
@@ -181,6 +190,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     let registro = Registro {
         desde: corrige.map_or_else(|| ctx.segundos(), |c| c.registro.desde),
         prazo,
+        substitui: epec.unwrap_or_default().to_string(),
         ..Registro::da_nfe(&lida, Situacao::Pendente)
     };
     if let Some(c) = corrige {
@@ -271,7 +281,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     estrito: bool,
     corrige: Option<&Corrigida>,
 ) -> Result<Emitida, Erro> {
-    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, false, corrige)?;
+    let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, None, corrige)?;
     let notas = ctx.pasta()?;
     let montada_avisos = montagem::avisos(&p.nota);
     let resultado = ctx.cliente.autorizar(&assinada).await?;
@@ -337,7 +347,7 @@ pub(super) fn aplicar_resultado(
                 // a nota em EPEC segue la: o EPEC existe no Ambiente Nacional
                 return Ok(Some(atual.situacao));
             }
-            notas.descartar_pendente(&nota.chave)?;
+            // o numero se gasta antes de a nota sair da pasta: no meio, outra emissao o acharia livre
             if matches!(r.desfecho, Desfecho::NumeroJaUsado { .. }) {
                 notas.consumir_numero(
                     ambiente_de(&nota.ambiente),
@@ -345,13 +355,20 @@ pub(super) fn aplicar_resultado(
                     nota.numero_inteiro(),
                 )?;
             }
+            notas.descartar_pendente(&nota.chave)?;
             return Ok(None);
         }
         // so' consta o EPEC (124): falta transmitir a NF-e, e ela nao se substitui por outro EPEC
         Desfecho::SoEpec { .. } if atual.situacao == Situacao::Pendente => {
             return Ok(Some(notas.marcar_epec(&nota.chave)?.situacao));
         }
-        _ => return Ok(Some(atual.situacao)),
+        Desfecho::EmProcessamento { .. }
+        | Desfecho::NaoRecebida
+        | Desfecho::SoEpec { .. }
+        | Desfecho::Indisponivel { .. }
+        | Desfecho::ConsultaRecusada { .. }
+        | Desfecho::SemResposta
+        | _ => return Ok(Some(atual.situacao)),
     };
     notas.concluir(&nota.chave, situacao, proc, protocolo, cstat)?;
     Ok(Some(situacao))

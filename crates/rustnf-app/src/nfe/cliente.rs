@@ -71,11 +71,10 @@ pub fn ler_ca_pem(config: &Config) -> Result<Option<Vec<u8>>, Erro> {
         return Ok(None);
     }
     std::fs::read(Path::new(caminho)).map(Some).map_err(|e| {
-        Erro::Entrada(match e.kind() {
-            std::io::ErrorKind::NotFound => {
-                "a raiz de confianca ([nfe].ca_pem): arquivo nao encontrado".into()
-            }
-            _ => "nao foi possivel ler a raiz de confianca ([nfe].ca_pem)".to_string(),
+        Erro::Entrada(if e.kind() == std::io::ErrorKind::NotFound {
+            "a raiz de confianca ([nfe].ca_pem): arquivo nao encontrado".into()
+        } else {
+            "nao foi possivel ler a raiz de confianca ([nfe].ca_pem)".to_string()
         })
     })
 }

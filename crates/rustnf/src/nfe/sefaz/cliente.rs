@@ -388,7 +388,9 @@ impl<T: Transporte> ClienteSefaz<T> {
         let frase = match situacao {
             SituacaoServico::EmOperacao => "Servico da SEFAZ em operacao.".to_string(),
             SituacaoServico::Paralisado => format!("Servico da SEFAZ paralisado: {motivo}."),
-            _ => format!("A SEFAZ respondeu {}: {motivo}", ret.cab.cstat),
+            SituacaoServico::SemResposta | SituacaoServico::Outra => {
+                format!("A SEFAZ respondeu {}: {motivo}", ret.cab.cstat)
+            }
         };
         Ok(StatusServico {
             situacao,

@@ -21,6 +21,9 @@
 //!
 //! A pasta e' a [`NotasNfe`], `nfe/` dentro da `[notas].pasta`.
 
+// a resposta nova da SEFAZ tem de escolher o seu caminho em cada `match`: o `_` a poria calada no de outra
+#![cfg_attr(not(test), warn(clippy::wildcard_enum_match_arm))]
+
 mod cliente;
 mod consulta;
 mod emissao;
@@ -45,6 +48,10 @@ mod testes_eventos;
 mod testes_recebidas;
 #[cfg(test)]
 mod testes_retomada;
+#[cfg(test)]
+mod testes_sefaz_simulada;
+#[cfg(test)]
+mod testes_simulador;
 #[cfg(test)]
 mod testes_substituicao;
 

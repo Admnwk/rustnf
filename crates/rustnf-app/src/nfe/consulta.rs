@@ -40,7 +40,7 @@ pub fn estado_do_servico<T: Transporte>(cliente: &ClienteSefaz<T>, s: &StatusSer
         SituacaoServico::EmOperacao => "em_operacao",
         SituacaoServico::Paralisado => "paralisado",
         SituacaoServico::SemResposta => "sem_resposta",
-        _ => "outra",
+        SituacaoServico::Outra | _ => "outra",
     };
     json!({
         "status": nome,

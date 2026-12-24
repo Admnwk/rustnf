@@ -17,7 +17,7 @@ use crate::erro::Erro;
 use crate::nfe::{
     ambiente_do_pedido, nome_do_ambiente, numero_do_pedido, serie_do_pedido, Contexto,
 };
-use crate::notas::nfe::{ambiente_de, Ocupante, Registro, Situacao, VezDaOffline};
+use crate::notas::nfe::{ambiente_de, Ocupante, Registro, Situacao, VezDeEnviar};
 use rustnf::nfe::sefaz::Transporte;
 use rustnf::nfe::{Decimal, Nfe};
 
@@ -31,7 +31,7 @@ pub(crate) struct Corrigida {
     /// O que ela diz, lido.
     lida: Box<Nfe>,
     /// Segura ate' o fim do envio: outra correcao, ou a retomada, mandaria a SEFAZ outro XML com a mesma chave.
-    _vez: VezDaOffline,
+    _vez: VezDeEnviar,
 }
 
 impl Corrigida {
@@ -158,7 +158,7 @@ pub(super) fn preparar<T: Transporte>(
     if !notas.registro(&chave)?.corrigivel() {
         return Ok(None);
     }
-    let vez = notas.vez_da_offline()?;
+    let vez = notas.vez_de_enviar()?;
     // lida de novo com a vez na mao: quem a segurava antes pode ter corrigido ou transmitido a nota
     let registro = notas.registro(&chave)?;
     if !registro.corrigivel() {

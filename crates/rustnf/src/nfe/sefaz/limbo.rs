@@ -7,7 +7,9 @@
 //! Quem guarda a lista e' a aplicacao. Aqui estao so' as regras e a funcao [`varrer`], que recebe a lista, o instante
 //! e a politica, consulta as notas que ja podem ser consultadas e devolve, para cada uma, o estado novo e um aviso se
 //! for o caso. Nota que a SEFAZ diz que nao consta e cuja NF-e assinada foi guardada e' reenviada (a MESMA, entao
-//! nunca vira nota gemea); sem a NF-e guardada, so' um aviso: nada se reenvia no escuro.
+//! nunca vira nota gemea); sem a NF-e guardada, so' um aviso: nada se reenvia no escuro. A NF-e em EPEC (`tpEmis` 4) que nao
+//! consta tambem nao se reenvia: sem o EPEC a SEFAZ a recusa (468), e o EPEC pode estar no Ambiente Nacional sem a UF saber
+//! ainda; quem guarda a lista registra o EPEC da MESMA NF-e de novo (o repetido e' recusado como duplicidade, 573).
 //!
 //! Instante = segundos Unix.
 
@@ -266,6 +268,12 @@ impl<T: Transporte> Sefaz for ClienteSefaz<T> {
     }
 }
 
+/// A chave e' de uma NF-e emitida em EPEC (`tpEmis` 4, posicao 35).
+#[must_use]
+pub fn e_de_epec(chave: &str) -> bool {
+    chave.as_bytes().get(34) == Some(&b'4')
+}
+
 /// Uma rodada: consulta as notas [`devidas`]; a que a SEFAZ diz que nao consta e tem a NF-e guardada e' reenviada.
 /// Erro de uso (`ErroSefaz`) vira passo `Nada` com aviso e a rodada segue.
 pub async fn varrer<S: Sefaz>(
@@ -280,7 +288,7 @@ pub async fn varrer<S: Sefaz>(
         let nfe = Some(n.nfe_assinada.as_str()).filter(|s| !s.is_empty());
         let consulta = cliente.consultar(&n.chave, nfe).await;
         let feito = match (consulta, nfe) {
-            (Ok(r), Some(x)) if r.desfecho == Desfecho::NaoRecebida => {
+            (Ok(r), Some(x)) if r.desfecho == Desfecho::NaoRecebida && !e_de_epec(&n.chave) => {
                 cliente.autorizar(x).await.map(|r| (Acao::Reenviou, r))
             }
             (c, _) => c.map(|r| (Acao::Consultou, r)),
@@ -302,6 +310,13 @@ pub async fn varrer<S: Sefaz>(
         };
         let est = decidir(n.estado, &r.desfecho, nfe.is_some());
         let mut av = aviso(n, agora, pol, est);
+        if nfe.is_some() && r.desfecho == Desfecho::NaoRecebida && e_de_epec(&n.chave) {
+            // o que fazer vem antes do "ha tantos minutos sem confirmacao"
+            av = Some(format!(
+                "Nota {}: a SEFAZ nao tem a nota nem o EPEC dela; registre o EPEC da mesma NF-e de novo antes de transmiti-la.",
+                n.chave
+            ));
+        }
         if av.is_none() {
             av = match &r.desfecho {
                 Desfecho::Rejeitada { cstat, motivo } => {
@@ -310,7 +325,15 @@ pub async fn varrer<S: Sefaz>(
                 Desfecho::ConsultaRecusada { cstat, motivo } => {
                     Some(aviso_da_consulta_recusada(&n.chave, cstat, motivo))
                 }
-                _ => None,
+                Desfecho::Autorizada { .. }
+                | Desfecho::Denegada { .. }
+                | Desfecho::Cancelada { .. }
+                | Desfecho::NumeroJaUsado { .. }
+                | Desfecho::EmProcessamento { .. }
+                | Desfecho::NaoRecebida
+                | Desfecho::SoEpec { .. }
+                | Desfecho::Indisponivel { .. }
+                | Desfecho::SemResposta => None,
             };
         }
         out.push(Passo {

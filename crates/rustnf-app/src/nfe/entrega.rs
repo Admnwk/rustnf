@@ -92,7 +92,7 @@ pub(crate) fn entregas_ativas(r: &Registro) -> Vec<&'static str> {
 fn nome(tipo: TipoEntrega) -> &'static str {
     match tipo {
         TipoEntrega::Comprovante => "comprovante de entrega",
-        _ => "insucesso na entrega",
+        TipoEntrega::Insucesso | _ => "insucesso na entrega",
     }
 }
 

@@ -177,6 +177,7 @@ pub(crate) fn protocolo_epec(proc_evento: &str) -> Option<String> {
         xml_retorno: String::new(),
         proc_evento: Some(proc_evento.to_string()),
         recuperado: false,
+        ja_registrado: false,
         frase: String::new(),
         detalhe: String::new(),
     };

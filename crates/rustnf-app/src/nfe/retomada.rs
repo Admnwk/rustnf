@@ -8,6 +8,12 @@
 //! e' reenviada. Em nenhum caminho nasce outra nota. A nota em EPEC e' transmitida a SEFAZ da UF (o MOC 7.00, Visao Geral,
 //! 3.3.6, da 168 horas depois do EPEC).
 //!
+//! A pendente emitida em EPEC de que a SEFAZ nao sabe nada tem o EPEC registrado de novo, o da MESMA NF-e, antes de ser
+//! transmitida: sem ele a SEFAZ a recusa (468), e a recusa nao prova que o EPEC nao existe, porque o Ambiente Nacional pode
+//! te-lo sem a UF saber ainda. Tirada da pasta, a venda sairia de novo. O EPEC que ja existe volta como duplicidade (573).
+//!
+//! So' se retoma a nota do ambiente da configuracao: a SEFAZ de producao diz que nao tem a nota de teste, e vice-versa.
+//!
 //! A pendente SUBSTITUIDA (a venda dela saiu em outro EPEC, [`super::epec_substituindo`]) e' so' CONSULTADA, nunca reenviada:
 //! reenvia-la poderia deixar duas notas autorizadas para uma venda. O Manual de Contingencia da NF-e (MOC 7.00, Anexo III,
 //! item 2.3.3) manda, quando a operacao normal volta, CANCELAR a pendente que saiu autorizada e INUTILIZAR a numeracao da que
@@ -18,10 +24,13 @@ use rustnf::nfe::sefaz::{Desfecho, Transporte};
 use serde_json::{json, Value};
 
 use super::emissao::aplicar_resultado;
-use super::resposta::{json_do_resultado, nome_do_desfecho};
+use super::eventos::{epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec};
+use super::guia::nome_do_ambiente;
+use super::resposta::{json_do_evento, json_do_resultado, nome_do_desfecho};
 use super::Contexto;
 use crate::erro::Erro;
-use crate::notas::nfe::{NotasNfe, Registro, Situacao};
+use crate::notas::nfe::{ambiente_de, NotasNfe, Registro, Situacao};
+use crate::notas::ErroNotas;
 
 /// O que a retomada fez com uma nota.
 #[derive(Debug, Clone)]
@@ -32,15 +41,16 @@ pub struct Retomada {
     pub serie: String,
     /// Numero.
     pub numero: String,
-    /// `consultou`, `reenviou`, `transmitiu` (a nota em EPEC) ou `nada` (nem chegou a rede).
+    /// `consultou`, `reenviou`, `registrou` (o EPEC, de novo), `transmitiu` (a nota em EPEC) ou `nada` (nem chegou a rede).
     pub acao: &'static str,
     /// O resultado da SEFAZ, em JSON (`status`, `frase`, `cstat`...); `Null` se nao chegou a rede.
     pub resultado: Value,
-    /// A situacao da nota na pasta depois da retomada; `None` = foi rejeitada e saiu da pasta.
+    /// A situacao da nota na pasta depois da retomada; `None` = saiu da pasta (rejeitada, EPEC vencido, ou outra janela a tirou).
     pub situacao: Option<Situacao>,
     /// Aviso para a pessoa, se houver.
     pub aviso: Option<String>,
-    /// O nome do desfecho (`autorizada`, `sem_resposta`...), vazio se nao chegou a rede.
+    /// O nome do desfecho (`autorizada`, `sem_resposta`...); `outro_ambiente` na nota que nao e' do ambiente da
+    /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, e vazio nas demais que nao chegaram a rede.
     pub status: &'static str,
 }
 
@@ -115,8 +125,9 @@ fn local(r: &Registro, nfe_assinada: String) -> NotaLocal {
 }
 
 /// Retoma TODAS as notas pendentes e em EPEC da pasta, uma a uma: a pendente e' consultada (e reenviada, se a SEFAZ diz que
-/// nao a recebeu); a em EPEC e' transmitida, e tambem a pendente de que a SEFAZ so' tem o EPEC (124). A pessoa pede a retomada, entao a espera entre as consultas e' so' a de 1
-/// segundo, o minimo que a biblioteca admite.
+/// nao a recebeu; a emitida em EPEC tem o EPEC registrado de novo); a em EPEC e' transmitida, e tambem a pendente de que a
+/// SEFAZ so' tem o EPEC (124). A nota do outro ambiente so' volta com o aviso. A pessoa pede a retomada, entao a espera entre
+/// as consultas e' so' a de 1 segundo, o minimo que a biblioteca admite.
 ///
 /// # Errors
 ///
@@ -125,11 +136,13 @@ fn local(r: &Registro, nfe_assinada: String) -> NotaLocal {
 /// gravou se recupera na proxima retomada (a consulta devolve o mesmo resultado).
 pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomada>, Erro> {
     let notas = ctx.pasta()?;
-    // so' a NFC-e tem correcao da off-line, que troca o XML: as duas nao mandam a mesma chave ao mesmo tempo
-    let _vez = (notas.modelo() == "65")
-        .then(|| notas.vez_da_offline())
-        .transpose()?;
-    let todas = notas.a_resolver()?;
+    // a correcao da off-line (NFC-e) e o EPEC no lugar de uma pendente (NF-e) mudam o que se vai mandar
+    let _vez = notas.vez_de_enviar()?;
+    let ambiente = ctx.cliente.ambiente();
+    let (todas, do_outro): (Vec<Registro>, Vec<Registro>) = notas
+        .a_resolver()?
+        .into_iter()
+        .partition(|r| ambiente_de(&r.ambiente) == ambiente);
     let agora = ctx.segundos();
     // a substituida so' e' consultada (abaixo): fora desta lista a biblioteca nunca a recebe, e so' ela reenvia
     // (em qualquer situacao: a que estivesse em EPEC, transmitida, seria a segunda nota da venda)
@@ -162,6 +175,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let mut saida = Vec::new();
     // as em EPEC, mais a pendente cujo EPEC a SEFAZ tem e a pasta nao sabia: as duas so' falta transmitir
     let mut a_transmitir: Vec<Registro> = em_epec.into_iter().cloned().collect();
+    // as emitidas em EPEC de que a SEFAZ nao sabe nada
+    let mut a_registrar: Vec<&Registro> = Vec::new();
     for passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
@@ -181,6 +196,12 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 }
                 Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
             }
+            continue;
+        }
+        if limbo::e_de_epec(&r.chave)
+            && passo.resultado.as_ref().map(|x| &x.desfecho) == Some(&Desfecho::NaoRecebida)
+        {
+            a_registrar.push(r);
             continue;
         }
         let mut aviso = passo.aviso;
@@ -215,7 +236,35 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             status,
         });
     }
+    for r in a_registrar {
+        match registrar_de_novo(ctx, r, agora).await {
+            Ok(Registrada::NoAmbienteNacional(r)) => a_transmitir.push(*r),
+            Ok(Registrada::Ainda(feito)) => saida.push(*feito),
+            Err(e) => saida.push(Retomada::so_aviso(r, "registrou", nao_gravou(&r.chave, &e))),
+        }
+    }
     for r in substituidas {
+        // lida de novo: se o EPEC no lugar dela acabou de ser recusado, ela voltou a ser uma pendente comum
+        let atual = match notas.registro(&r.chave) {
+            Ok(atual) => atual,
+            Err(e) => {
+                let aviso = format!("Nota {}: a pasta de notas nao a le mais ({e})", r.chave);
+                saida.push(Retomada {
+                    // so' a que outra janela tirou da pasta deixou de estar pendente
+                    situacao: (e != ErroNotas::NaoEncontrada).then_some(r.situacao),
+                    ..Retomada::so_aviso(r, "nada", aviso)
+                });
+                continue;
+            }
+        };
+        if atual.substituida_por.is_empty() {
+            let aviso = format!(
+                "Nota {}: o EPEC no lugar dela foi recusado, e a venda voltou para esta nota: retome de novo",
+                r.chave
+            );
+            saida.push(Retomada::so_aviso(&atual, "nada", aviso));
+            continue;
+        }
         match consultar_substituida(ctx, r, agora, &politica).await {
             Ok(feito) => saida.extend(feito),
             Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
@@ -231,7 +280,146 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             )),
         }
     }
+    for r in &do_outro {
+        let aviso = format!(
+            "Nota {}: ela e' de {}, e a configuracao esta em {}: volte ao ambiente dela para retoma-la",
+            r.chave,
+            nome_do_ambiente(ambiente_de(&r.ambiente)),
+            nome_do_ambiente(ambiente)
+        );
+        saida.push(Retomada {
+            status: "outro_ambiente",
+            ..Retomada::so_aviso(r, "nada", aviso)
+        });
+    }
     Ok(saida)
+}
+
+/// O que o novo registro do EPEC deu.
+enum Registrada {
+    /// O Ambiente Nacional tem o EPEC: falta transmitir a NF-e.
+    NoAmbienteNacional(Box<Registro>),
+    /// Recusado (a nota saiu da pasta, se a recusa prova que nao ha EPEC) ou ainda sem resposta.
+    Ainda(Box<Retomada>),
+}
+
+/// A recusa do novo registro prova que o EPEC desta nota nao existe? O Ambiente Nacional procura outro EPEC do numero (485)
+/// antes de olhar a NF-e do numero, a inutilizacao e o cadastro do destinatario (MOC 7.00, Visao Geral, tabela 5-45, 3P12-10
+/// em diante): recusado por um destes, nao havia EPEC. As recusas de antes (certificado, schema, 142, 656...) nao dizem
+/// nada, e a nota segue na pasta: nem o 228, que confere so' a data, antes de procurar o EPEC.
+fn prova_que_nao_ha_epec(cstat: &str) -> bool {
+    matches!(
+        cstat,
+        "232" | "233" | "234" | "302" | "303" | "305" | "306" | "624" | "661" | "662"
+    )
+}
+
+/// O tempo entre os dois 217 que provam que o EPEC nao chegou, em segundos: o Ambiente Nacional o passa a UF em "poucos
+/// minutos" (MOC 7.00, Visao Geral, 3.3.17.2).
+const ENTRE_OS_217: i64 = 3600;
+
+/// O EPEC so' se registra ate' um dia depois da emissao (228): passado o prazo, a nota nao tem mais como sair.
+fn epec_vencido(r: &Registro, agora: chrono::DateTime<chrono::Utc>) -> bool {
+    chrono::DateTime::parse_from_rfc3339(&r.emissao)
+        .is_ok_and(|emissao| agora.signed_duration_since(emissao) > chrono::Duration::days(1))
+}
+
+/// A nota de EPEC com o prazo vencido de que a UF nao sabe nada. Um 217 so' nao basta: o relogio daqui pode estar errado, e a
+/// UF que acabou de voltar ainda nao tem os EPEC. Com o segundo, [`ENTRE_OS_217`] depois, a nota sai da pasta; o numero nao
+/// volta a ser o proximo livre, e se inutiliza como o de qualquer nota que nao saiu.
+fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Retomada, ErroNotas> {
+    let com_aviso =
+        |aviso: String| Retomada::so_aviso(r, "consultou", format!("Nota {}: {aviso}", r.chave));
+    let ja_disse = r.cstat == Registro::CSTAT_NAO_CONSTA;
+    if ja_disse && agora.saturating_sub(r.ultima.unwrap_or(agora)) >= ENTRE_OS_217 {
+        gastar_o_numero(notas, r)?;
+        notas.descartar_pendente(&r.chave)?;
+        return Ok(Retomada {
+            situacao: None,
+            status: "epec_vencido",
+            ..com_aviso(format!(
+                "o EPEC dela nao chegou a ser registrado, e o prazo de 1 dia passou: a nota saiu da pasta; inutilize o numero {}",
+                r.numero
+            ))
+        });
+    }
+    // o relogio da espera e' o do primeiro 217: retomar de novo antes da hora nao o adia
+    if !ja_disse {
+        notas.anotar_consulta(&r.chave, Registro::CSTAT_NAO_CONSTA)?;
+        notas.marcar_tentativa(&r.chave, agora)?;
+    }
+    Ok(com_aviso(
+        "a SEFAZ nao tem o EPEC dela, e o prazo de 1 dia para registra-lo passou: retome de novo daqui a 1 hora, para confirmar"
+            .to_string(),
+    ))
+}
+
+/// Registra de novo o EPEC da MESMA NF-e assinada, que a SEFAZ diz nao ter.
+async fn registrar_de_novo<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    r: &Registro,
+    agora: i64,
+) -> Result<Registrada, Erro> {
+    let notas = ctx.pasta()?;
+    let ainda = |acao, aviso| {
+        Registrada::Ainda(Box::new(Retomada::so_aviso(
+            r,
+            acao,
+            format!("Nota {}: {aviso}", r.chave),
+        )))
+    };
+    if epec_vencido(r, ctx.agora) {
+        return Ok(Registrada::Ainda(Box::new(encerrar_o_vencido(
+            notas, r, agora,
+        )?)));
+    }
+    let Some(assinada) = notas.ler_assinada(&r.chave)? else {
+        return Ok(ainda(
+            "consultou",
+            "a SEFAZ nao a tem, e a NF-e assinada nao esta na pasta: confira no fiscal antes de emitir outra".to_string(),
+        ));
+    };
+    // antes da rede: a emissao que ainda espera a resposta em outra janela ve que a nota ja tem quem cuide dela
+    notas.marcar_tentativa(&r.chave, agora)?;
+    let res = match registrar_o_epec(ctx, &assinada).await {
+        Ok(res) => res,
+        Err(e) => return Ok(ainda("nada", e.to_string())),
+    };
+    let (_, situacao, aviso) = guardar(ctx, &r.chave, &res);
+    if situacao == Some(Situacao::Epec) || res.ja_registrado {
+        // o 573 prova que o Ambiente Nacional tem o EPEC desta nota, ainda que a UF nao saiba: ela nunca mais se descarta
+        return Ok(Registrada::NoAmbienteNacional(Box::new(
+            notas.marcar_epec(&r.chave)?,
+        )));
+    }
+    if let Some((cstat, motivo)) = epec_recusado(&res.desfecho) {
+        let mut feito = Retomada {
+            resultado: json_do_evento(&res),
+            status: "rejeitada",
+            ..Retomada::so_aviso(
+                r,
+                "registrou",
+                format!("Nota {}: EPEC recusado ({cstat}): {motivo}", r.chave),
+            )
+        };
+        if prova_que_nao_ha_epec(cstat) {
+            if numero_ja_usado(cstat) {
+                gastar_o_numero(notas, r)?;
+            }
+            notas.descartar_pendente(&r.chave)?;
+            feito.situacao = None;
+        }
+        return Ok(Registrada::Ainda(Box::new(feito)));
+    }
+    Ok(Registrada::Ainda(Box::new(Retomada {
+        resultado: json_do_evento(&res),
+        status: "sem_resposta",
+        ..Retomada::so_aviso(
+            r,
+            "registrou",
+            aviso.map_or_else(|| res.frase.clone(), str::to_string),
+        )
+    })))
 }
 
 /// O aviso da nota com EPEC na SEFAZ cuja venda ja saiu em outro EPEC.
@@ -426,11 +614,13 @@ pub fn pendentes_json(lista: &[Registro]) -> Result<Value, Erro> {
 /// no lugar); notas que a SEFAZ recusou ou denegou sao recusa de regra.
 #[must_use]
 pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
-    // a substituida que a SEFAZ nao tem espera a inutilizacao, e a que tem dois EPEC, o contador: nao outra tentativa
+    // a substituida que a SEFAZ nao tem espera a inutilizacao, a que tem dois EPEC, o contador, e a do outro ambiente, a
+    // volta a ele: nao outra tentativa
     let sem = feitos
         .iter()
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
+        .filter(|f| f.status != "outro_ambiente")
         .count();
     if sem > 0 {
         return Some(Erro::Rede(format!(
@@ -440,7 +630,12 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     }
     let recusadas = feitos
         .iter()
-        .filter(|f| matches!(f.status, "rejeitada" | "denegada" | "numero_ja_usado"))
+        .filter(|f| {
+            matches!(
+                f.status,
+                "rejeitada" | "denegada" | "numero_ja_usado" | "epec_vencido"
+            )
+        })
         .count();
     (recusadas > 0).then(|| {
         Erro::recusa(

@@ -401,6 +401,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             xml_retorno: String::new(),
             proc_evento: None,
             recuperado: false,
+            ja_registrado: false,
             detalhe: String::new(),
         }
     }
@@ -533,6 +534,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             self.achar_na_consulta(p, destino, &c, deve_existir)
         };
         r.detalhe = format!("{porque} | {da_consulta}");
+        r.ja_registrado = deve_existir;
         Ok(r)
     }
 

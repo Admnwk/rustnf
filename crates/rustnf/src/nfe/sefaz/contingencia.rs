@@ -46,6 +46,11 @@ pub fn passo_offline(r: &Resultado) -> PassoOffline {
         },
         Desfecho::NumeroJaUsado { .. } => PassoOffline::NumeroJaUsado,
         Desfecho::Cancelada { .. } | Desfecho::Denegada { .. } => PassoOffline::Encerrada,
-        _ => PassoOffline::TransmitirDeNovo,
+        Desfecho::EmProcessamento { .. }
+        | Desfecho::NaoRecebida
+        | Desfecho::SoEpec { .. }
+        | Desfecho::Indisponivel { .. }
+        | Desfecho::ConsultaRecusada { .. }
+        | Desfecho::SemResposta => PassoOffline::TransmitirDeNovo,
     }
 }

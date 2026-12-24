@@ -24,6 +24,15 @@ unimplemented = "deny"
 [profile.dev.package."*"]
 debug = false
 
+# A assinatura RSA sem otimizacao leva centenas de milissegundos, e os testes assinam o tempo todo.
+[profile.dev.package.rsa]
+opt-level = 3
+debug = false
+
+[profile.dev.package.crypto-bigint]
+opt-level = 3
+debug = false
+
 # Conta de dinheiro que estoura para o programa com erro, tambem na versao de entrega, em vez de seguir com um valor
 # errado (o padrao do release e' dar a volta calado).
 [profile.release]

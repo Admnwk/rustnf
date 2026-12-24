@@ -557,9 +557,7 @@ async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>, json: bool) -> Result<(),
             eprintln!("aviso: {aviso}");
         }
         if !json {
-            let situacao = f
-                .situacao
-                .map_or("saiu da pasta (rejeitada)", Situacao::texto);
+            let situacao = f.situacao.map_or("saiu da pasta", Situacao::texto);
             let linha = format!(
                 "nfe {}\tserie {}\t{}\t{}\t{}\t{}\n",
                 f.numero, f.serie, f.acao, f.status, situacao, f.chave
