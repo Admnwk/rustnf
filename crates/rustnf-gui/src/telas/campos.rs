@@ -138,7 +138,15 @@ impl Raiz {
             );
         }
         let simples = self.escolha_do_simples("simples", cx);
-        forma = forma.child(campo("Simples Nacional", true, None, None, simples).col_span(2));
+        forma = forma.child(campo(
+                "Simples Nacional",
+                true,
+                None,
+                e(Campo::OpSimples),
+                simples,
+            )
+            .col_span(2),
+        );
         if op == 3 {
             forma = forma.child(
                 campo(

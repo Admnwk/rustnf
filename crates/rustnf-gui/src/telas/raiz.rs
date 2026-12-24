@@ -631,6 +631,9 @@ impl Raiz {
             ambiente: carga.ambiente,
         });
         self.formulario = Formulario::de_config(&carga.config);
+        if carga.arquivo_novo {
+            self.formulario.esquecer_o_simples();
+        }
         self.form_nfe = FormularioNfe::de_config(&carga.config);
         self.form_nfce = FormularioNfce::de_config(&carga.config);
         self.form_stripe = FormularioStripe::de_config(&carga.config);

@@ -62,6 +62,9 @@ impl Assinatura {
 /// As opcoes do Simples Nacional (`op_simples`).
 pub const OPCOES_SIMPLES: [(u8, &str); 3] = [(1, "Não optante"), (2, "MEI"), (3, "ME/EPP")];
 
+const FALTA_O_SIMPLES: &str =
+    "Escolha a situação da empresa no Simples Nacional. Na dúvida, pergunte ao seu contador.";
+
 /// Regime de apuracao do Simples Nacional, so' para ME/EPP.
 pub const OPCOES_APURACAO: [(u8, &str); 3] = [
     (1, "1 - Tributos federais e ISSQN pelo Simples"),
@@ -455,6 +458,12 @@ impl Formulario {
         normal
     }
 
+    /// No primeiro uso ninguem escolheu o Simples: a tela nao marca "Não optante" por conta propria, e pede a escolha. Um
+    /// regime errado sai em todas as notas.
+    pub fn esquecer_o_simples(&mut self) {
+        self.dados.op_simples = 0;
+    }
+
     /// Escolhe o Simples Nacional. Fora de ME/EPP o regime de apuracao nao se aplica; MEI nao tem regime especial.
     pub fn definir_op_simples(&mut self, valor: u8) {
         self.dados.op_simples = valor;
@@ -508,7 +517,10 @@ impl Formulario {
         c.emitente.municipio.clone_from(&d.municipio);
         c.emitente.serie.clone_from(&d.serie);
         c.emitente.aliquota_iss = d.aliquota_iss.trim().replace(',', ".");
-        c.emitente.op_simples = d.op_simples;
+        // sem escolha ainda: o arquivo segue com o que tinha, e `erros` nao deixa salvar
+        if d.op_simples != 0 {
+            c.emitente.op_simples = d.op_simples;
+        }
         c.emitente.regime_apuracao = d.regime_apuracao;
         c.emitente.regime_especial = d.regime_especial;
         c.sefin.ambiente = d.ambiente.para_config().into();
@@ -693,6 +705,9 @@ impl Formulario {
     /// Regras de combinacao do Simples Nacional que a Sefin recusa na emissao (E0174 e E0175): a tela avisa antes.
     fn regras_do_simples(&self, e: &mut Erros) {
         let d = &self.dados;
+        if d.op_simples == 0 {
+            e.campos.insert(Campo::OpSimples, FALTA_O_SIMPLES.into());
+        }
         if d.op_simples == 2 && d.regime_especial != 0 {
             e.campos.insert(
                 Campo::RegimeEspecial,
@@ -737,6 +752,7 @@ impl Formulario {
                     vazio(&d.municipio),
                     "Informe o código IBGE do município.",
                 );
+                exigir(Campo::OpSimples, d.op_simples == 0, FALTA_O_SIMPLES);
                 exigir(
                     Campo::RegimeApuracao,
                     d.op_simples == 3 && d.regime_apuracao == 0,
@@ -1123,6 +1139,14 @@ mod testes {
         f.definir(Campo::Municipio, "3550308");
         // a inscricao municipal e' opcional na DPS: em municipio sem registro no CNC, informa-la rejeita a nota (E0120)
         assert!(f.erros_do_passo(Passo::Emitente).vazio());
+        // no primeiro uso o Simples se escolhe; ate' la' nada mudou no arquivo, e nada se salva
+        f.esquecer_o_simples();
+        assert_eq!(
+            f.erros_do_passo(Passo::Emitente).do_campo(Campo::OpSimples),
+            Some(FALTA_O_SIMPLES)
+        );
+        assert_eq!(f.erros().do_campo(Campo::OpSimples), Some(FALTA_O_SIMPLES));
+        assert_eq!(f.para_config().emitente.op_simples, 1);
         // ME/EPP exige o regime de apuracao no primeiro uso
         f.definir_op_simples(3);
         assert_eq!(
