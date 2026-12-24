@@ -331,6 +331,14 @@ pub fn resumo_texto(v: &Value) -> String {
     if v.get("recuperada").and_then(Value::as_bool) == Some(true) {
         linhas.push("recuperada: a nota ja existia na Sefin".into());
     }
+    if let Some(l) = v.get("recuperada_difere").and_then(Value::as_array) {
+        let campos: Vec<&str> = l.iter().filter_map(Value::as_str).collect();
+        linhas.push(format!(
+            "ATENCAO: a nota que existe na Sefin com esta serie e este numero NAO e' a do pedido (difere em {}). O pedido nao foi \
+             emitido: confira a nota e emita com outro numero",
+            campos.join(", ")
+        ));
+    }
     linhas.join("\n")
 }
 

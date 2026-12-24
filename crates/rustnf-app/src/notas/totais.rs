@@ -171,6 +171,16 @@ impl Totais {
         }
     }
 
+    /// A frase das notas que valem (`self`) com as de teste a parte: a nota sem valor fiscal nunca entra na soma da outra.
+    #[must_use]
+    pub fn frase_com_teste(&self, teste: &Self) -> String {
+        match (self.notas, teste.notas) {
+            (_, 0) => self.frase(),
+            (0, _) => format!("De teste, sem valor fiscal: {}", teste.frase()),
+            (_, n) => format!("{} · {n} de teste fora da soma", self.frase()),
+        }
+    }
+
     /// A frase dos totais, numa linha: `12 notas · R$ 3.959,40 autorizadas · 1 cancelada (R$ 120,00)`. O que nao
     /// existe nao aparece (sem cancelada, a frase nao fala de cancelada).
     #[must_use]

@@ -166,3 +166,25 @@ fn plural_e_dinheiro() {
         "1 nota · R$ 1,00 autorizada"
     );
 }
+
+/// A nota de teste nunca entra na soma das que valem.
+#[test]
+fn a_frase_poe_as_de_teste_a_parte() {
+    let (vazio, uma) = (
+        Totais::default(),
+        Totais {
+            notas: 1,
+            canceladas: 1,
+            ..Totais::default()
+        },
+    );
+    assert_eq!(uma.frase_com_teste(&vazio), uma.frase());
+    assert_eq!(
+        uma.frase_com_teste(&uma),
+        format!("{} · 1 de teste fora da soma", uma.frase())
+    );
+    assert_eq!(
+        vazio.frase_com_teste(&uma),
+        format!("De teste, sem valor fiscal: {}", uma.frase())
+    );
+}

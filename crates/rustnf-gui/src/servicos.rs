@@ -439,6 +439,8 @@ pub struct Servicos {
     /// O arquivo de configuracao como estava na ultima leitura ou gravacao desta janela (`None` dentro = nao existia):
     /// salvar por cima de um arquivo que outro programa mudou depois disso perderia a mudanca dele.
     lido: Arc<std::sync::Mutex<Option<Option<Vec<u8>>>>>,
+    /// As NFS-e cujo XML esta janela ja leu: a chave e se ela e' de teste (`Servicos::notas_de_teste`).
+    ambiente_das_notas: Arc<std::sync::Mutex<std::collections::HashMap<String, bool>>>,
 }
 
 impl Servicos {
@@ -465,6 +467,7 @@ impl Servicos {
             intervalo: INTERVALO_PADRAO,
             calendario: Arc::new(rustnf::reforma::calendario::definir_inicio_cobranca),
             lido: Arc::default(),
+            ambiente_das_notas: Arc::default(),
         }
     }
 
@@ -543,6 +546,7 @@ impl Servicos {
             // os testes rodam em paralelo no mesmo processo: o inicio da cobranca so' muda com `com_calendario`
             calendario: Arc::new(|_| Ok(())),
             lido: Arc::default(),
+            ambiente_das_notas: Arc::default(),
         }
     }
 

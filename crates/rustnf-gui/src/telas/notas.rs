@@ -233,7 +233,11 @@ impl TelaNotas {
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.listar_notas(&config) })
+                .background_spawn(async move {
+                    let registros = servicos.listar_notas(&config)?;
+                    let de_teste = servicos.notas_de_teste(&config, &registros);
+                    Ok::<_, ErroTela>((registros, de_teste))
+                })
                 .await;
             this.update(cx, |this, cx| {
                 this.atualizando = false;
@@ -245,8 +249,9 @@ impl TelaNotas {
                     return;
                 }
                 match r {
-                    Ok(registros) => {
+                    Ok((registros, de_teste)) => {
                         this.lista = this.lista.recarregada(&registros);
+                        this.lista.definir_as_de_teste(de_teste);
                         this.carga = Carga::Pronta;
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),
@@ -623,7 +628,7 @@ impl TelaNotas {
                 .id("totais-de-notas")
                 .text_sm()
                 .text_color(cx.theme().muted_foreground)
-                .child(self.lista.totais().frase())
+                .child(self.lista.frase_dos_totais())
                 .into_any_element()
         })
     }

@@ -159,7 +159,13 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             zip,
             por,
         } => match (para, zip) {
-            (Some(pasta), None) => exportar_para_pasta(&notas, &mes, &pasta, por.map(Por::from)),
+            (Some(pasta), None) => exportar_para_pasta(
+                &notas,
+                &mes,
+                &pasta,
+                por.map(Por::from),
+                EmTeste::da_config(&e.config),
+            ),
             (None, Some(arquivo)) => {
                 let em_teste = EmTeste::da_config(&e.config);
                 exportar_zip(
@@ -265,9 +271,16 @@ fn exportar_para_pasta(
     mes: &str,
     pasta: &str,
     por: Option<Por>,
+    em_teste: EmTeste,
 ) -> Result<(), Erro> {
     let por = por.unwrap_or(Por::Emissao);
-    let do_mes = notas.do_mes(mes, por)?;
+    let mut do_mes = notas.do_mes(mes, por)?;
+    if !em_teste.nfse {
+        // como no pacote do mes: a nota de teste nao vai para o contador
+        let (valem, de_teste) = notas.separar_as_de_teste(do_mes.registros);
+        do_mes.registros = valem;
+        avisar_as_de_teste(de_teste.len());
+    }
     if do_mes.registros.is_empty() {
         eprintln!("nenhuma nota nesse mes: nada foi copiado");
         return Ok(());
@@ -290,6 +303,16 @@ Data do mês: {}
         )
         .as_bytes(),
     )
+}
+
+/// Quantas notas de teste do mes ficaram fora da exportacao.
+pub(super) fn avisar_as_de_teste(quantas_de_teste: usize) {
+    if quantas_de_teste > 0 {
+        eprintln!(
+            "aviso: {} de homologacao (sem valor fiscal) fora da exportacao",
+            quantas(quantas_de_teste, "nota", "notas")
+        );
+    }
 }
 
 /// `notas exportar --zip`: grava o pacote do mes (NFS-e, NF-e e NFC-e) num arquivo `.zip`.

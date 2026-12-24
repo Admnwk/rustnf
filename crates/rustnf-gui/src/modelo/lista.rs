@@ -6,6 +6,8 @@
 //! CPF mascarado, valor e situacao), a busca por texto e o filtro por situacao. Sem janela: a tela so' desenha o que
 //! `visiveis` devolve.
 
+use std::collections::HashSet;
+
 use rustnf_app::notas::{chave_da_busca, Registro, Situacao, Totais};
 
 use super::mascara::{
@@ -271,8 +273,11 @@ pub struct ListaDeNotas {
     /// Hoje, `AAAA-MM-DD`: a referencia do periodo.
     hoje: String,
     visiveis: Vec<usize>,
-    /// Os totais das notas que passam (o que a linha acima da lista mostra).
+    /// Os totais das notas que passam (o que a linha acima da lista mostra), sem as de teste.
     totais: Totais,
+    /// As chaves das notas emitidas em ambiente de testes.
+    de_teste: HashSet<String>,
+    totais_de_teste: Totais,
 }
 
 impl ListaDeNotas {
@@ -299,6 +304,7 @@ impl ListaDeNotas {
         nova.filtro = self.filtro;
         nova.periodo = self.periodo;
         nova.hoje.clone_from(&self.hoje);
+        nova.de_teste.clone_from(&self.de_teste);
         nova.refazer();
         nova
     }
@@ -315,13 +321,33 @@ impl ListaDeNotas {
             })
             .map(|(i, _)| i)
             .collect();
-        self.totais = Totais::da_nfse(self.visiveis.iter().filter_map(|i| self.registros.get(*i)));
+        let (teste, valem): (Vec<&Registro>, Vec<&Registro>) = self
+            .visiveis
+            .iter()
+            .filter_map(|i| self.registros.get(*i))
+            .partition(|r| self.de_teste.contains(&r.chave));
+        self.totais = Totais::da_nfse(valem);
+        self.totais_de_teste = Totais::da_nfse(teste);
     }
 
     /// Os totais das notas que a lista mostra (busca, filtro e periodo ja aplicados).
     #[must_use]
     pub fn totais(&self) -> Totais {
         self.totais
+    }
+
+    /// A frase dos totais, com as notas de teste a parte.
+    #[must_use]
+    pub fn frase_dos_totais(&self) -> String {
+        self.totais.frase_com_teste(&self.totais_de_teste)
+    }
+
+    /// Diz quais notas sao de teste (a pasta as le dos XML).
+    pub fn definir_as_de_teste(&mut self, chaves: HashSet<String>) {
+        if self.de_teste != chaves {
+            self.de_teste = chaves;
+            self.refazer();
+        }
     }
 
     /// Muda o periodo, contado a partir de `hoje` (`AAAA-MM-DD`).
@@ -498,6 +524,23 @@ mod testes {
                 Situacao::Autorizada,
             ),
         ]
+    }
+
+    #[test]
+    fn a_nota_de_teste_fica_fora_da_soma() {
+        let mut l = ListaDeNotas::nova(&amostra());
+        let antes = l.totais();
+        assert_eq!(l.frase_dos_totais(), antes.frase());
+        let de_teste = amostra()
+            .into_iter()
+            .find(|r| r.situacao == Situacao::Autorizada)
+            .unwrap();
+        l.definir_as_de_teste(HashSet::from([de_teste.chave]));
+        assert_eq!(l.totais().autorizadas, antes.autorizadas - 1);
+        assert!(l.frase_dos_totais().ends_with(" · 1 de teste fora da soma"));
+        // a lista relida nao esquece quais sao
+        let l = l.recarregada(&amostra());
+        assert_eq!(l.totais().autorizadas, antes.autorizadas - 1);
     }
 
     #[test]
