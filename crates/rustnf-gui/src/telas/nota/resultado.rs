@@ -160,30 +160,34 @@ impl NovaNota {
         }
         let gerando = self.pdf == Some(Ok(()));
         let com_pdf = c.guardada && !outra;
-        caixa = caixa.child(h_flex().gap_2().child(if outra {
-            Button::new("voltar-ao-formulario")
-                .label("Voltar ao formulário")
-                .icon(IconName::ChevronLeft)
-                .primary()
-                .on_click(cx.listener(|this, _, _, cx| this.voltar_ao_formulario(cx)))
-        } else {
-            Button::new("nova-nota-limpa")
-                .label("Nova nota")
-                .icon(IconName::Plus)
-                .primary()
-                .on_click(cx.listener(|this, _, window, cx| this.nova_nota(window, cx)))
-        })
-        .when(com_pdf, |d| {
-            d.child(
-                Button::new("abrir-o-pdf")
-                    .label("Abrir o PDF")
-                    .icon(IconName::FileText)
-                    .outline()
-                    .loading(gerando)
-                    .disabled(gerando)
-                    .on_click(cx.listener(|this, _, _, cx| this.abrir_o_pdf(cx))),
-            )
-        }));
+        caixa = caixa.child(
+            h_flex()
+                .gap_2()
+                .child(if outra {
+                    Button::new("voltar-ao-formulario")
+                        .label("Voltar ao formulário")
+                        .icon(IconName::ChevronLeft)
+                        .primary()
+                        .on_click(cx.listener(|this, _, _, cx| this.voltar_ao_formulario(cx)))
+                } else {
+                    Button::new("nova-nota-limpa")
+                        .label("Nova nota")
+                        .icon(IconName::Plus)
+                        .primary()
+                        .on_click(cx.listener(|this, _, window, cx| this.nova_nota(window, cx)))
+                })
+                .when(com_pdf, |d| {
+                    d.child(
+                        Button::new("abrir-o-pdf")
+                            .label("Abrir o PDF")
+                            .icon(IconName::FileText)
+                            .outline()
+                            .loading(gerando)
+                            .disabled(gerando)
+                            .on_click(cx.listener(|this, _, _, cx| this.abrir_o_pdf(cx))),
+                    )
+                }),
+        );
         div()
             .id("resultado-da-nota")
             .size_full()

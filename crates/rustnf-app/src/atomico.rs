@@ -67,10 +67,7 @@ fn manter_permissao(_destino: &Path, _temporario: &Path) -> std::io::Result<()> 
 }
 
 fn escrever(temporario: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = reservado()
-        .write(true)
-        .create_new(true)
-        .open(temporario)?;
+    let mut f = reservado().write(true).create_new(true).open(temporario)?;
     f.write_all(bytes)?;
     // nos testes unitarios a ida ao disco so' custa (uns 13 ms por arquivo): nenhum deles desliga a maquina
     if cfg!(test) {

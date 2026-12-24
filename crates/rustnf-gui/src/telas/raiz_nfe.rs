@@ -244,7 +244,9 @@ impl Raiz {
         window.open_alert_dialog(cx, |alerta, _, _| {
             alerta
                 .title("Fechar sem salvar as Configurações?")
-                .description("O que você mudou em Configurações ainda não foi salvo e será perdido.")
+                .description(
+                    "O que você mudou em Configurações ainda não foi salvo e será perdido.",
+                )
                 .confirm()
                 .ok_text("Fechar sem salvar")
                 .cancel_text("Voltar")

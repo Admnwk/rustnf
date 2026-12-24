@@ -85,9 +85,7 @@ impl Notas {
     /// Separa as notas emitidas em ambiente de testes ([`Notas::de_homologacao`]): (as que valem, as de teste).
     #[must_use]
     pub fn separar_as_de_teste(&self, registros: Vec<Registro>) -> (Vec<Registro>, Vec<Registro>) {
-        registros
-            .into_iter()
-            .partition(|r| !self.de_homologacao(r))
+        registros.into_iter().partition(|r| !self.de_homologacao(r))
     }
 
     /// As notas de servico do mes `mes` (`AAAA-MM`): pela data de emissao do indice ([`Por::Emissao`]) ou pela

@@ -66,7 +66,8 @@ pub struct Emitida {
 
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
-const AVISO_SEM_RESPOSTA: &str = "ATENCAO: a nota pode ter sido emitida, e a pasta de notas nao pode anotar esta DPS: guarde a \
+const AVISO_SEM_RESPOSTA: &str =
+    "ATENCAO: a nota pode ter sido emitida, e a pasta de notas nao pode anotar esta DPS: guarde a \
      serie e o numero dela e confira na Sefin";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
@@ -253,7 +254,14 @@ pub async fn emitir_pedido_completo(
     let enviado = Enviado::da_dps(&dps);
     let resultado = emissao::enviar(emissor, dps, folga_segundos).await?;
     let sem_resposta = notas.and_then(|notas| {
-        acertar_sem_resposta(notas, &resultado, &enviado, &serie, &numero, emissor.ambiente())
+        acertar_sem_resposta(
+            notas,
+            &resultado,
+            &enviado,
+            &serie,
+            &numero,
+            emissor.ambiente(),
+        )
     });
     let diferencas = match (&resultado.nfse, resultado.recuperada) {
         (Some(nfse), true) => enviado.diferencas(nfse),

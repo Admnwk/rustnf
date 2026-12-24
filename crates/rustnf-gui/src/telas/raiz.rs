@@ -368,8 +368,7 @@ impl Raiz {
             salvo: Config::default(),
             info: None,
             entradas,
-            buscar_municipio: cx
-                .new(|cx| BuscarCodigo::new(Catalogo::Municipio, window, cx)),
+            buscar_municipio: cx.new(|cx| BuscarCodigo::new(Catalogo::Municipio, window, cx)),
             apuracao,
             especial,
             cert: EstadoCertificado::Verificando,
