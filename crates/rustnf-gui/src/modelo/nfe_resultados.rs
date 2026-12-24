@@ -231,11 +231,20 @@ impl ResumoDaRetomada {
             .iter()
             .filter(|f| f.status == "outro_ambiente")
             .count();
+        let vencidas = feitos.iter().filter(|f| f.status == "epec_vencido").count();
         let recusadas = linhas
             .iter()
             .filter(|l| l.gravidade == Gravidade::Erro)
-            .count();
-        let vencidas = feitos.iter().filter(|f| f.status == "epec_vencido").count();
+            .count()
+            .saturating_sub(vencidas);
+        let venceu = if vencidas > 0 {
+            format!(
+                "{} da lista: o prazo do EPEC passou sem ele chegar à SEFAZ. Inutilize o número.",
+                contagem(vencidas, "nota saiu", "notas saíram")
+            )
+        } else {
+            String::new()
+        };
         let ficou = feitos.iter().any(|f| {
             f.status == "rejeitada"
                 && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
@@ -248,19 +257,11 @@ impl ResumoDaRetomada {
                     contagem(sem, "nota segue", "notas seguem")
                 ),
             )
-        } else if vencidas > 0 && vencidas == recusadas {
-            (
-                Gravidade::Erro,
-                format!(
-                    "{} da lista: o prazo do EPEC passou sem ele chegar à SEFAZ. Inutilize o número.",
-                    contagem(vencidas, "nota saiu", "notas saíram")
-                ),
-            )
         } else if recusadas > 0 {
             (
                 Gravidade::Erro,
                 format!(
-                    "{} pela SEFAZ.{}",
+                    "{} pela SEFAZ.{} {venceu}",
                     contagem(
                         recusadas,
                         "nota foi recusada ou denegada",
@@ -273,6 +274,8 @@ impl ResumoDaRetomada {
                     }
                 ),
             )
+        } else if vencidas > 0 {
+            (Gravidade::Erro, venceu)
         } else if pedem > 0 {
             (
                 Gravidade::Aviso,
@@ -453,6 +456,16 @@ mod testes {
         let r = ResumoDaRetomada::do_resultado(Ok(vec![vencido]));
         assert_eq!(r.gravidade, Gravidade::Erro);
         assert!(!r.texto.contains("recusada"), "{}", r.texto);
+        let os_dois = vec![
+            feita("epec_vencido", "consultou", None),
+            feita("rejeitada", "reenviou", None),
+        ];
+        let r = ResumoDaRetomada::do_resultado(Ok(os_dois));
+        assert!(
+            r.texto.contains("1 nota foi recusada") && r.texto.contains("Inutilize"),
+            "{}",
+            r.texto
+        );
         let mut sem_pasta = feita("autorizada", "consultou", Some(Situacao::Pendente));
         sem_pasta.aviso = Some("a pasta nao gravou o resultado".into());
         let sem_pasta = linha(&sem_pasta);

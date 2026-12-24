@@ -874,6 +874,11 @@ async fn a_recusa_do_momento_na_retomada_nao_descarta_a_nota_cujo_envio_esta_em_
         ]);
         let feitos = retomar(&depois(&c, 5)).await.unwrap();
         assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+        let aviso = feitos[0].aviso.as_deref().unwrap();
+        assert!(
+            aviso.contains(cstat) && !aviso.contains("recusada"),
+            "{aviso}"
+        );
         assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
         assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
         c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
@@ -883,6 +888,35 @@ async fn a_recusa_do_momento_na_retomada_nao_descarta_a_nota_cujo_envio_esta_em_
             Situacao::Autorizada
         );
     }
+}
+
+/// A UF ainda nao recebeu o EPEC que o Ambiente Nacional acabou de registrar (468): e' caso de esperar, e nao de corrigir.
+#[tokio::test]
+async fn epec_que_a_uf_ainda_nao_recebeu_pede_so_espera() {
+    let c = Cenario::novo("nfe-epec-468", vec![(EVT, tempo()), (CON, tempo())]);
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (EVT, evento("136", "Evento registrado", NPROT_EPEC)),
+        (AUT, envio("468", "Rejeicao: NF-e com EPEC inexistente", "")),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(feitos[0].situacao, Some(Situacao::Epec));
+    assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
+}
+
+/// A pasta que nao grava a tentativa nao reenvia, e o aviso diz isso, e nao que falta o XML.
+#[tokio::test]
+async fn sem_gravar_a_tentativa_a_nota_comum_nao_se_reenvia() {
+    let c = Cenario::novo("nfe-sem-marca", vec![(AUT, tempo()), (CON, tempo())]);
+    emitir(&c.ctx(), pedido(), true).await.unwrap();
+    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+    let trava = crate::notas::trava::segurar(c.notas.pasta());
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    drop(trava);
+    assert_eq!(c.falso.restantes(), 0);
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("nao gravou"), "{aviso}");
 }
 
 /// A retomada da nota comum tambem avisa na pasta antes de ir a rede.

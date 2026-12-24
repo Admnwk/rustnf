@@ -216,7 +216,15 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     // as emitidas em EPEC de que a SEFAZ nao sabe nada
     let mut a_registrar: Vec<&Registro> = Vec::new();
     for mut passo in limbo::varrer(ctx.cliente, &pendentes, agora, &politica).await {
-        passo.resultado = passo.resultado.map(sem_a_recusa_do_momento);
+        if let Some(res) = passo.resultado.take() {
+            let recusada = matches!(res.desfecho, Desfecho::Rejeitada { .. });
+            let res = sem_a_recusa_do_momento(res, "");
+            if recusada && matches!(res.desfecho, Desfecho::Indisponivel { .. }) {
+                // o aviso da varredura diz "recusada"
+                passo.aviso = Some(format!("Nota {}: {}", passo.chave, res.frase));
+            }
+            passo.resultado = Some(res);
+        }
         let Some(r) = todas.iter().find(|r| r.chave == passo.chave) else {
             continue;
         };
@@ -261,6 +269,10 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             None => (Some(r.situacao), Value::Null, ""),
         };
         if let Some((_, a)) = sem_gravar.iter().find(|(c, _)| *c == r.chave) {
+            // no 217 o aviso da varredura e' o da nota sem XML, e o XML esta' na pasta: ela e' que nao grava
+            if passo.resultado.as_ref().map(|x| &x.desfecho) == Some(&Desfecho::NaoRecebida) {
+                aviso = None;
+            }
             aviso.get_or_insert_with(|| a.clone());
         }
         saida.push(Retomada {
@@ -411,10 +423,10 @@ fn recusa_do_momento(cstat: &str) -> bool {
 }
 
 /// A nota recusada so' naquela hora fica na pasta para ir de novo mais tarde: o primeiro envio dela pode estar em andamento em
-/// outra janela, e sair autorizado.
-fn sem_a_recusa_do_momento(mut res: Resultado) -> Resultado {
+/// outra janela, e sair autorizado. `mais` e' o `cStat` que tambem passa com a espera (vazio = nenhum).
+fn sem_a_recusa_do_momento(mut res: Resultado, mais: &str) -> Resultado {
     if let Desfecho::Rejeitada { cstat, motivo, .. } = &res.desfecho {
-        if recusa_do_momento(cstat) {
+        if recusa_do_momento(cstat) || cstat == mais {
             res.frase = format!(
                 "A SEFAZ nao aceitou o pedido agora ({cstat}): {motivo}. A nota segue como estava: retome de novo mais tarde, \
                  e nao emita outra no lugar."
@@ -636,7 +648,8 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
     };
     match ctx.cliente.autorizar(&assinada).await {
         Ok(res) => {
-            let res = sem_a_recusa_do_momento(res);
+            // 468: a SEFAZ da UF ainda nao recebeu do Ambiente Nacional o EPEC, que existe
+            let res = sem_a_recusa_do_momento(res, "468");
             let situacao = aplicar_resultado(notas, r, &res, false)?;
             Ok(Retomada {
                 aviso: (situacao == Some(Situacao::Epec)
@@ -708,35 +721,34 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .filter(|f| matches!(f.status, "rejeitada" | "denegada" | "numero_ja_usado"))
         .count();
     let vencidas = feitos.iter().filter(|f| f.status == "epec_vencido").count();
-    if recusadas == 0 && vencidas > 0 {
-        return Some(Erro::recusa(
-            "",
-            format!(
-                "{} da pasta: o prazo de registro do EPEC passou sem ele chegar a SEFAZ; inutilize o numero",
-                rustnf::texto::quantas(vencidas, "nota saiu", "notas sairam")
-            ),
-        ));
+    let venceu = (vencidas > 0).then(|| {
+        format!(
+            "{} da pasta: o prazo de registro do EPEC passou sem ele chegar a SEFAZ; inutilize o numero",
+            rustnf::texto::quantas(vencidas, "nota saiu", "notas sairam")
+        )
+    });
+    if recusadas == 0 {
+        return venceu.map(|v| Erro::recusa("", v));
     }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
         f.status == "rejeitada" && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
     });
-    (recusadas > 0).then(|| {
-        Erro::recusa(
-            "",
-            format!(
-                "{} pela SEFAZ{}",
-                rustnf::texto::quantas(
-                    recusadas,
-                    "nota foi recusada ou denegada",
-                    "notas foram recusadas ou denegadas"
-                ),
-                if ficou {
-                    "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
-                } else {
-                    ""
-                }
+    Some(Erro::recusa(
+        "",
+        format!(
+            "{} pela SEFAZ{}{}",
+            rustnf::texto::quantas(
+                recusadas,
+                "nota foi recusada ou denegada",
+                "notas foram recusadas ou denegadas"
             ),
-        )
-    })
+            if ficou {
+                "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
+            } else {
+                ""
+            },
+            venceu.map(|v| format!("; {v}")).unwrap_or_default()
+        ),
+    ))
 }
