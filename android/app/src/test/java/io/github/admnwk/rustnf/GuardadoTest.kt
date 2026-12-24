@@ -42,6 +42,8 @@ class GuardadoTest {
         }
         val f = FormMensal("antigo", "apelido", "11222333000181", "nome", "140101", "descricao", "10,00", "5", true)
         assertEquals(f, idaEVolta(FormMensal.guarda, f))
+        // a retencao que ninguem respondeu continua sem resposta
+        assertEquals(f.copy(issRetido = null), idaEVolta(FormMensal.guarda, f.copy(issRetido = null)))
         // o formulario novo, ainda vazio, continua aberto
         assertEquals(FormMensal(), idaEVolta(FormMensal.guarda, FormMensal()))
     }

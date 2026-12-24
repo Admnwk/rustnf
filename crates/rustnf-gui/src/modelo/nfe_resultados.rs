@@ -705,7 +705,16 @@ mod testes {
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
         let mut muda = resultado.clone();
         muda.desfecho = Desfecho::SemResposta;
-        for (sem, diz) in [(&resultado, "Espere uma hora"), (&muda, "não respondeu")] {
+        let mut parada = resultado.clone();
+        parada.desfecho = Desfecho::Indisponivel {
+            cstat: "108".into(),
+            motivo: "Servico Paralisado Momentaneamente".into(),
+        };
+        for (sem, diz) in [
+            (&resultado, "Espere uma hora"),
+            (&muda, "não respondeu"),
+            (&parada, "Serviço da SEFAZ parado"),
+        ] {
             let d = conferir(sem);
             assert!(
                 matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(diz)),

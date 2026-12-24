@@ -14,6 +14,7 @@ use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
 use super::mascara::frase;
+use super::nfe_resultados::ConsultaNfe;
 
 /// A justificativa (cancelamento e inutilizacao) tem de 15 a 255 caracteres (MOC 7.00; `texto_livre(.., 15, 255)` da
 /// biblioteca, em `crates/rustnf/src/nfe/sefaz/evento/cancelamento.rs`).
@@ -575,6 +576,13 @@ impl DesfechoNfe {
                 texto: format!(
                     "{} (código {cstat}) A SEFAZ não aceitou a consulta, então não se sabe se o cancelamento está registrado. Espere uma hora antes de conferir de novo.",
                     frase(&motivo)
+                ),
+            },
+            // respondeu outra coisa (servico parado, em processamento): nada disso fala do cancelamento
+            Ok(c) if c.resultado.desfecho != Desfecho::SemResposta => Self::SemResposta {
+                texto: format!(
+                    "{}. Por essa resposta não se sabe se o cancelamento está registrado. Confira de novo daqui a pouco.",
+                    ConsultaNfe::do_resultado(Ok(c)).titulo
                 ),
             },
             Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {

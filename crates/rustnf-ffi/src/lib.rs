@@ -1628,7 +1628,8 @@ impl Motor {
         descricao: String,
         valor: String,
         dia: u8,
-        iss_retido: bool,
+        // vazio = a pessoa nao respondeu: a nota de todo mes segue sem dizer, e a tela segue perguntando
+        iss_retido: Option<bool>,
     ) -> Result<(), ErroMotor> {
         // ler, conferir e gravar de uma vez so', dentro da trava da pasta (marcar o mes feito no meio perderia a
         // marca); renomear troca no lugar, sem passar por duas notas
@@ -1651,7 +1652,7 @@ impl Motor {
                     descricao,
                     valor,
                     dia,
-                    iss_retido: Some(iss_retido),
+                    iss_retido,
                     feita: antigo.map(|a| a.feita.clone()).unwrap_or_default(),
                 };
                 Ok((nova, antigo.map(|a| a.apelido.clone())))
@@ -1963,7 +1964,7 @@ mod testes {
                 descricao,
                 String::new(),
                 10,
-                false,
+                Some(false),
             )
         };
         salvar("", "Corte 0".into()).unwrap();
@@ -2000,11 +2001,15 @@ mod testes {
                 "Corte de cabelo".into(),
                 String::new(),
                 31,
-                false,
+                None,
             )
             .unwrap();
         // 31/10/2026 e' sabado e a frente sairia do mes: volta para sexta 30/10
         let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(
+            l[0].iss_retido, None,
+            "ninguem respondeu, e a tela pergunta"
+        );
         assert_eq!(l.len(), 1);
         let m = &l[0];
         assert_eq!(
@@ -2037,7 +2042,7 @@ mod testes {
                 "Corte e escova".into(),
                 "80,5".into(),
                 5,
-                false,
+                Some(false),
             )
             .unwrap();
         motor
@@ -2050,10 +2055,11 @@ mod testes {
                 "Corte e escova".into(),
                 "80,5".into(),
                 5,
-                false,
+                Some(false),
             )
             .unwrap();
         let l = motor.mensais_em(dia(2026, 10, 30)).unwrap();
+        assert_eq!(l[0].iss_retido, Some(false));
         assert_eq!(l.len(), 1);
         assert_eq!(
             (l[0].apelido.as_str(), l[0].valor.as_str(), l[0].feita),
@@ -2071,7 +2077,7 @@ mod testes {
                 "Outra".into(),
                 String::new(),
                 1,
-                false,
+                Some(false),
             )
             .is_err());
         assert!(motor

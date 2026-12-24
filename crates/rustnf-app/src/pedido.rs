@@ -873,6 +873,36 @@ mod testes {
         assert!(notas.sem_resposta().unwrap().is_empty());
     }
 
+    /// A lista se le enquanto outra emissao anota e apaga: nem erro, nem DPS que nao existe.
+    #[test]
+    fn ler_as_anotadas_no_meio_de_outra_emissao() {
+        let pasta = PastaTemporaria::nova("anotada-no-meio");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let uma = SemResposta {
+            serie: "1".into(),
+            numero: 7,
+            ambiente: 2,
+            ..SemResposta::default()
+        };
+        std::thread::scope(|s| {
+            let outra = s.spawn(|| {
+                for _ in 0..200 {
+                    notas.anotar_sem_resposta(&uma).unwrap();
+                    notas.esquecer_sem_resposta(&uma, None).unwrap();
+                }
+            });
+            while !outra.is_finished() {
+                for lida in notas.sem_resposta().unwrap() {
+                    assert_eq!(lida, uma);
+                }
+            }
+        });
+        // o arquivo que esta la' e nao diz a DPS e' erro, e nao lista vazia
+        let ruim = pasta.caminho().join("sem_resposta").join("1-8-teste.json");
+        std::fs::write(ruim, "{}").unwrap();
+        assert!(notas.sem_resposta().is_err());
+    }
+
     /// A anotacao so' sai pela DPS que ela diz: nem a do outro ambiente, nem a que se anotou de novo enquanto a Sefin respondia.
     #[test]
     fn a_anotacao_de_outra_tentativa_nao_sai() {

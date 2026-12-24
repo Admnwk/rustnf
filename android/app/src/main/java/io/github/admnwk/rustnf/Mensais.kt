@@ -110,12 +110,13 @@ internal data class FormMensal(
     val descricao: String = "",
     val valor: String = "",
     val dia: String = "",
-    val issRetido: Boolean = false,
+    /** `null` = a nota de todo mes e' de antes deste campo, e ninguem respondeu ainda. */
+    val issRetido: Boolean? = false,
 ) {
     companion object {
         fun de(m: NotaMensal) = FormMensal(
             m.apelido, m.apelido, m.tomadorDocumento, m.tomadorNome, m.codigoServico, m.descricao,
-            Mascaras.limparValor(m.valor), m.dia.toString(), m.issRetido == true,
+            Mascaras.limparValor(m.valor), m.dia.toString(), m.issRetido,
         )
 
         fun de(p: PedidoServico) = FormMensal(
@@ -135,7 +136,7 @@ internal data class FormMensal(
                     it.issRetido.toString(),
                 )
             },
-            { FormMensal(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it.getOrNull(8).toBoolean()) },
+            { FormMensal(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it.getOrNull(8)?.toBooleanStrictOrNull()) },
         )
     }
 }
@@ -296,7 +297,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
     val dia = f.dia.toIntOrNull()
     val pronto = f.apelido.isNotBlank() && docOk && (f.documento.isEmpty() || f.nome.isNotBlank()) &&
         codigoAchado != null && f.descricao.isNotBlank() && dia != null && dia in 1..31 &&
-        (mei || !f.issRetido || f.documento.isNotEmpty())
+        (mei || f.issRetido != true || f.documento.isNotEmpty())
     AlertDialog(
         onDismissRequest = fechar,
         title = {
@@ -345,10 +346,16 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 // MEI nao tem ISS retido (regra E0583 da Sefin)
                 if (!mei) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = f.issRetido, onCheckedChange = { digitado = f.copy(issRetido = it) })
+                        Checkbox(checked = f.issRetido == true, onCheckedChange = { digitado = f.copy(issRetido = it) })
                         Column {
                             Text(stringResource(R.string.iss_retido))
-                            if (f.issRetido && f.documento.isEmpty()) {
+                            if (f.issRetido == null) {
+                                Text(stringResource(R.string.iss_retido_falta), style = MaterialTheme.typography.bodySmall)
+                                TextButton(onClick = { digitado = f.copy(issRetido = false) }) {
+                                    Text(stringResource(R.string.iss_nao_retido))
+                                }
+                            }
+                            if (f.issRetido == true && f.documento.isEmpty()) {
                                 Text(
                                     stringResource(R.string.iss_retido_sem_cliente),
                                     style = MaterialTheme.typography.bodySmall,
@@ -365,7 +372,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 runCatching {
                     motor.salvarMensal(
                         f.apelidoAntigo, f.apelido.trim(), f.documento, f.nome.trim(), f.codigo, f.descricao.trim(),
-                        f.valor, (dia ?: 0).toUByte(), f.issRetido && !mei,
+                        f.valor, (dia ?: 0).toUByte(), if (mei) false else f.issRetido,
                     )
                 }.onSuccess { salvo() }.onFailure { erro = mensagem(it, generico) }
             }) { Text(stringResource(R.string.salvar)) }

@@ -104,18 +104,25 @@ impl Notas {
     ///
     /// # Errors
     ///
-    /// Erro de pasta, ou [`ErroNotas::Corrompido`] se uma anotacao nao se le: a nota que ela aponta pode existir.
+    /// Erro de pasta, [`ErroNotas::Bloqueada`], ou [`ErroNotas::Corrompido`] se uma anotacao nao se le: a nota que ela aponta pode
+    /// existir.
     pub fn sem_resposta(&self) -> Result<Vec<SemResposta>, ErroNotas> {
-        let itens = match std::fs::read_dir(self.pasta.join(PASTA)) {
-            Ok(i) => i,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(_) => return Err(ErroNotas::Leitura),
-        };
+        let pasta = self.pasta.join(PASTA);
+        if !pasta.exists() {
+            return Ok(Vec::new());
+        }
+        // com a trava: toda emissao anota e apaga, e o arquivo no meio da troca nao se le
+        let _trava = Trava::obter(&self.pasta)?;
+        let itens = std::fs::read_dir(pasta).map_err(|_| ErroNotas::Leitura)?;
         let mut todas: Vec<SemResposta> = Vec::new();
         for item in itens {
             let caminho = item.map_err(|_| ErroNotas::Leitura)?.path();
             if caminho.extension().is_some_and(|e| e == "json") {
-                todas.push(ler_json(&caminho)?);
+                let s: SemResposta = ler_json(&caminho)?;
+                if s.numero == 0 {
+                    return Err(ErroNotas::Corrompido);
+                }
+                todas.push(s);
             }
         }
         todas.sort_by_key(|s| (s.enviada_em, s.numero));
