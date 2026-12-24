@@ -872,26 +872,40 @@ async fn a_retomada_anota_a_tentativa_antes_da_rede() {
     assert_eq!(c.notas.registro(&chave).unwrap().tentativas, 1);
 }
 
-/// Outra janela trocou a nota por um EPEC enquanto o primeiro envio esperava: a recusa dele nao diz que a venda nao saiu.
+/// Outra janela trocou a nota por um EPEC enquanto o primeiro envio esperava: a recusa dele nao diz que a venda nao saiu, e a
+/// autorizacao manda cancelar a nota.
 #[tokio::test]
-async fn a_recusa_da_emissao_nao_descarta_a_nota_que_outra_janela_trocou_por_epec() {
-    let c = Cenario::novo("nfe-trocada-em-voo", vec![]);
-    let raiz = c.pasta.caminho().join("notas");
-    c.roteiro(vec![(
-        AUT,
-        Resp::Din(Box::new(move |_| {
-            let notas = NotasNfe::abrir(&raiz).unwrap();
-            let mut epec = notas.a_resolver().unwrap()[0].clone();
-            epec.substitui = std::mem::replace(&mut epec.chave, chave_de("11222333000181", 2));
-            epec.numero = "2".into();
-            notas.guardar_pendente(&epec, "<NFe/>").unwrap();
-            envio("656", "Rejeicao: Consumo Indevido", "")
-        })),
-    )]);
-    let r = emitir(&c.ctx(), pedido(), true).await.unwrap();
-    assert_eq!(r.situacao, Some(Situacao::Pendente));
-    assert_eq!(r.para_json()["status"], "sem_resposta");
-    assert_eq!(c.notas.listar().unwrap().len(), 2);
+async fn a_nota_que_outra_janela_trocou_por_epec_enquanto_o_envio_esperava() {
+    for autorizada in [false, true] {
+        let c = Cenario::novo("nfe-trocada-em-voo", vec![]);
+        let raiz = c.pasta.caminho().join("notas");
+        c.roteiro(vec![(
+            AUT,
+            Resp::Din(Box::new(move |_| {
+                let notas = NotasNfe::abrir(&raiz).unwrap();
+                let mut epec = notas.a_resolver().unwrap()[0].clone();
+                epec.substitui = std::mem::replace(&mut epec.chave, chave_de("11222333000181", 2));
+                epec.numero = "2".into();
+                notas.guardar_pendente(&epec, "<NFe/>").unwrap();
+                if autorizada {
+                    envio("100", "Autorizado o uso da NF-e", NPROT)
+                } else {
+                    envio("656", "Rejeicao: Consumo Indevido", "")
+                }
+            })),
+        )]);
+        let r = emitir(&c.ctx(), pedido(), true).await.unwrap();
+        let j = r.para_json();
+        if autorizada {
+            assert_eq!(r.situacao, Some(Situacao::Autorizada));
+            let aviso = j["avisos"].as_array().unwrap().last().unwrap();
+            assert_eq!(aviso["codigo"], "venda_ja_em_epec");
+        } else {
+            assert_eq!(r.situacao, Some(Situacao::Pendente));
+            assert_eq!(j["status"], "sem_resposta");
+        }
+        assert_eq!(c.notas.listar().unwrap().len(), 2);
+    }
 }
 
 /// Sem a tentativa anotada, o EPEC nao se registra de novo: a emissao em outra janela poderia descartar a nota dele.

@@ -283,7 +283,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
 ) -> Result<Emitida, Erro> {
     let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, None, corrige)?;
     let notas = ctx.pasta()?;
-    let montada_avisos = montagem::avisos(&p.nota);
+    let mut montada_avisos = montagem::avisos(&p.nota);
     let mut resultado = ctx.cliente.autorizar(&assinada).await?;
     let situacao = aplicar_resultado(notas, &registro, &resultado, true)?;
     let recusada = matches!(
@@ -294,6 +294,20 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(situacao);
+    }
+    if situacao == Some(Situacao::Autorizada) {
+        // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
+        let atual = notas.registro(&registro.chave)?;
+        if atual.a_fazer() == "cancelar" {
+            montada_avisos.push(Aviso {
+                tipo: montagem::TipoAviso::VendaJaEmEpec,
+                item: None,
+                mensagem: format!(
+                    "a mesma venda ja esta no EPEC de chave {}: cancele esta nota (MOC 7.00, Anexo III, item 2.3.3)",
+                    atual.substituida_por
+                ),
+            });
+        }
     }
     Ok(Emitida {
         chave: registro.chave,

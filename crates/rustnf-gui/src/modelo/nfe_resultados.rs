@@ -368,9 +368,14 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ),
         _ => (Gravidade::Neutro, "sem mudança"),
     };
+    // a autorizada que a pasta nao guardou direito: o aviso vai junto
+    let texto = match (f.status, &f.aviso) {
+        ("autorizada", Some(aviso)) => format!("{texto}. Atenção: {aviso}"),
+        _ => texto.to_string(),
+    };
     LinhaDaRetomada {
         numero: f.numero.clone(),
-        texto: texto.to_string(),
+        texto,
         gravidade,
         situacao: f.situacao,
     }
@@ -421,6 +426,9 @@ mod testes {
             "{}",
             r.texto
         );
+        let mut sem_evento = feita("autorizada", "transmitiu", Some(Situacao::Autorizada));
+        sem_evento.aviso = Some("a pasta nao guardou o evento".into());
+        assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));
         let mut saiu = feita("", "nada", None);
         saiu.aviso = Some("outra janela a tirou da pasta".into());
         let r = ResumoDaRetomada::do_resultado(Ok(vec![saiu]));

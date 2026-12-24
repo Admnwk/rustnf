@@ -81,6 +81,7 @@ montagem e nao muda o XML**; o que o leiaute recusa continua sendo `ErroMontagem
 | `credito_sem_declaracao` | Credito presumido 04 sem `cred_pres.declaracao_pagamento`, de 14/12/2026 a 25/04/2027 (homologacao de 07/12/2026 a 28/03/2027): a nota passa, e depois disso e' recusada (UB122a-20, rejeicao 1325). |
 | `sem_imposto_seletivo` | O NCM do item esta na tabela NCMIS do Imposto Seletivo e o item vai sem `seletivo`, do inicio da cobranca em diante (UB01-30 da NT 2026.013, rejeicao 1013, "Implementacao Futura"). Quem revende o produto ja' tributado informa `cst` 410 com `cclass_trib_is` 410003. Nao sai para o MEI, a entrada do importador e os outros casos que a regra dispensa; o produtor rural, que a nota nao identifica, pode desconsiderar. |
 | `seletivo_antes_da_cobranca` | O item leva Imposto Seletivo a pagar numa nota anterior ao inicio da cobranca (01/03/2027): o `vIS` nao soma no `vItem` nem no `vNFTot`. |
+| `venda_ja_em_epec` | A nota saiu autorizada, mas outra janela já tinha posto a venda num EPEC enquanto a resposta não vinha: cancele esta nota. Só na emissão |
 
 O pedido que traz campo que o leiaute nao conhece tem outro canal: `campos_desconhecidos`, antes de a `Nota` existir.
 
