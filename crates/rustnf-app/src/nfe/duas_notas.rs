@@ -68,7 +68,8 @@ impl DuasNotas {
             Situacao::Autorizada | Situacao::Epec => {
                 (original == Ok(Situacao::Autorizada)).then_some(Self::CanceleAOriginal)
             }
-            Situacao::Pendente => None,
+            // a inutilizada e' linha de faixa, nunca de nota
+            Situacao::Pendente | Situacao::Inutilizada => None,
         }
     }
 }

@@ -23,10 +23,9 @@ use rustnf::nfe::sefaz::limbo::{self, Acao, Estado, NotaLocal, Politica};
 use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
+use super::duas_notas::DuasNotas;
 use super::emissao::{aplicar_e_ler, aplicar_resultado};
-use super::eventos::{
-    aviso_da_original, epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec,
-};
+use super::eventos::{epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec};
 use super::guia::nome_do_ambiente;
 use super::resposta::{json_do_evento, json_do_resultado, nome_do_desfecho};
 use super::Contexto;
@@ -49,8 +48,10 @@ pub struct Retomada {
     pub resultado: Value,
     /// A situacao da nota na pasta depois da retomada; `None` = saiu da pasta (rejeitada, EPEC vencido, ou outra janela a tirou).
     pub situacao: Option<Situacao>,
-    /// Aviso para a pessoa, se houver.
+    /// Aviso para a pessoa, se houver; o das duas notas da venda vai em `duas_notas` ([`Retomada::aviso_inteiro`] junta).
     pub aviso: Option<String>,
+    /// A nota e' a do EPEC, e a que ela substituiu pede uma providencia que nenhuma outra linha desta retomada diz.
+    pub duas_notas: Option<DuasNotas>,
     /// O nome do desfecho (`autorizada`, `sem_resposta`...); `outro_ambiente` na nota que nao e' do ambiente da
     /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, e vazio nas demais que nao chegaram a rede.
     pub status: &'static str,
@@ -67,6 +68,7 @@ impl Retomada {
             resultado: Value::Null,
             situacao: Some(r.situacao),
             aviso: Some(aviso),
+            duas_notas: None,
             status: "",
         }
     }
@@ -91,6 +93,15 @@ impl Retomada {
             .unwrap_or_default()
     }
 
+    /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
+    #[must_use]
+    pub fn aviso_inteiro(&self) -> Option<String> {
+        juntos(
+            self.aviso.clone(),
+            self.duas_notas.map(|d| d.texto().to_string()),
+        )
+    }
+
     /// O JSON: `chave`, `serie`, `numero`, `acao`, `status`, `situacao`, `aviso` e `resultado`; e, na nota substituida,
     /// `substituida_por` e `a_fazer`.
     #[must_use]
@@ -102,7 +113,7 @@ impl Retomada {
             "acao": self.acao,
             "status": self.status,
             "situacao": self.situacao.map(Situacao::texto),
-            "aviso": self.aviso,
+            "aviso": self.aviso_inteiro(),
             "resultado": self.resultado,
         });
         if !self.substituida_por().is_empty() {
@@ -296,6 +307,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             resultado,
             situacao,
             aviso,
+            duas_notas: None,
             status,
         });
     }
@@ -361,13 +373,27 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         .filter(|f| matches!(f.situacao, Some(Situacao::Denegada | Situacao::Cancelada)))
         .map(|f| (f.chave.clone(), f.numero.clone()))
         .collect();
+    // a original pode ter sido autorizada numa retomada de antes, e nem estar nesta lista: quem lembra dela e' a linha do EPEC
+    let ja_mandam_cancelar: Vec<String> = saida
+        .iter()
+        .filter(|f| f.a_fazer() == "cancelar")
+        .map(|f| f.chave.clone())
+        .collect();
     for f in &mut saida {
-        if sem_valor.iter().any(|(c, _)| *c == f.chave) {
-            // a original pode ter sido autorizada numa retomada de antes, e nem estar nesta lista
-            let original = todas.iter().find(|r| r.chave == f.chave);
-            let da_original = original.and_then(|r| aviso_da_original(notas, &r.substitui));
-            f.aviso = juntos(f.aviso.take(), da_original.map(str::to_string));
-        }
+        let Some(situacao) = f.situacao else {
+            continue;
+        };
+        let da_lista = todas.iter().find(|r| r.chave == f.chave);
+        let Some(r) = da_lista.filter(|r| !r.substitui.is_empty()) else {
+            continue;
+        };
+        let agora = Registro {
+            situacao,
+            ..r.clone()
+        };
+        f.duas_notas = DuasNotas::da_nota(notas, &agora).filter(|d| {
+            *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
+        });
     }
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
         if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
@@ -591,6 +617,7 @@ async fn consultar_substituida<T: Transporte>(
         resultado: Value::Null,
         situacao: Some(r.situacao),
         aviso: None,
+        duas_notas: None,
         status: "",
     };
     let assinada = notas.ler_assinada(&r.chave).ok().flatten();
@@ -696,6 +723,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         resultado: Value::Null,
         situacao: Some(r.situacao),
         aviso: None,
+        duas_notas: None,
         status: "",
     };
     let Some(assinada) = notas.ler_assinada(&r.chave)? else {

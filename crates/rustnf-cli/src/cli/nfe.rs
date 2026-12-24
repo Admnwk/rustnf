@@ -556,7 +556,7 @@ async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>, json: bool) -> Result<(),
         eprintln!("nenhuma nota pendente");
     }
     for f in &feitos {
-        if let Some(aviso) = &f.aviso {
+        if let Some(aviso) = f.aviso_inteiro() {
             eprintln!("aviso: {aviso}");
         }
         if !json {

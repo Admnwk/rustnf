@@ -8,7 +8,7 @@
 use chrono::Datelike;
 use rustnf::chave_dfe;
 use rustnf::nfe::montagem::{self, Aviso};
-use rustnf::nfe::sefaz::evento::{CANCELAMENTO, CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
+use rustnf::nfe::sefaz::evento::{CARTA_CORRECAO, EPEC, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{
     DesfechoEvento, DesfechoInutilizacao, PedidoInutilizar, ResultadoEvento, ResultadoInutilizacao,
     Transporte,
@@ -16,6 +16,7 @@ use rustnf::nfe::sefaz::{
 use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
+use super::duas_notas::DuasNotas;
 use super::emissao::{em_outra_janela, preparar_e_gravar};
 use super::pedido::avisos_json;
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
@@ -43,8 +44,10 @@ pub struct Registrado {
     /// Os avisos da montagem (so' no EPEC).
     pub avisos: Vec<Aviso>,
     /// Com `guardado` falso, a SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a
-    /// situacao de antes. Com ele verdadeiro, a nota cancelada estava no lugar de outra, que ainda pode valer.
+    /// situacao de antes.
     pub aviso: Option<&'static str>,
+    /// Com `guardado`, no cancelamento e no EPEC: a venda desta nota tem outra, e o que fazer com as duas.
+    pub duas_notas: Option<DuasNotas>,
 }
 
 /// O evento registrado que a pasta nao gravou. Nao vira erro: o evento EXISTE na SEFAZ, e quem recebe erro repete o pedido
@@ -52,34 +55,14 @@ pub struct Registrado {
 pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
-/// Cancelada a NF-e do EPEC, a que ela substituia pode valer (autorizada, ou ainda sem resposta), e so' quem vendeu sabe se a
-/// venda foi desfeita.
-const AVISO_A_ORIGINAL_PODE_VALER: &str =
-    "a NF-e que esta substituia pode valer na SEFAZ: se a venda foi desfeita, confira-a na \
-     lista e cancele-a tambem";
-
-/// O aviso de quando a NF-e do EPEC deixa de valer: a que ela substituia (`substitui`, vazio = nenhuma) ainda pode valer?
-pub(super) fn aviso_da_original(notas: &NotasNfe, substitui: &str) -> Option<&'static str> {
-    if substitui.is_empty() {
-        return None;
-    }
-    let pode_valer = match notas.registro(substitui) {
-        Ok(o) => !matches!(o.situacao, Situacao::Cancelada | Situacao::Denegada),
-        Err(ErroNotas::NaoEncontrada) => false,
-        // a pasta que nao se le agora: na duvida, avisa
-        Err(_) => true,
-    };
-    pode_valer.then_some(AVISO_A_ORIGINAL_PODE_VALER)
-}
-
 impl Registrado {
-    /// O JSON do evento: o do resultado mais `guardado`, `situacao` e `avisos`.
+    /// O JSON do evento: o do resultado mais `guardado`, `situacao`, `aviso` e `avisos`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        if let Some(a) = self.aviso {
+        if let Some(a) = self.aviso.or(self.duas_notas.map(DuasNotas::texto)) {
             v["aviso"] = json!(a);
         }
         if !self.avisos.is_empty() {
@@ -170,12 +153,12 @@ pub(super) fn guardar<T: Transporte>(
     else {
         return (false, local(ctx, chave).map(|x| x.situacao), None);
     };
-    let substitui = match notas.registro(chave) {
-        Ok(r) => r.substitui,
+    match notas.registro(chave) {
+        Ok(_) => {}
         Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return (false, None, None),
         // o indice que nao le: a nota pode estar la; o evento existe na SEFAZ e a pasta nao sabe
         Err(_) => return (false, None, Some(AVISO_EVENTO_SEM_PASTA)),
-    };
+    }
     let epec = if r.tp_evento == EPEC {
         crate::notas::nfe::protocolo_epec(proc).unwrap_or_default()
     } else {
@@ -188,17 +171,19 @@ pub(super) fn guardar<T: Transporte>(
     };
     let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
     match notas.guardar_evento(chave, &evento, proc, &epec) {
-        Ok(()) => {
-            let ficou = situacao(notas);
-            let aviso = if r.tp_evento == CANCELAMENTO {
-                aviso_da_original(notas, &substitui)
-            } else {
-                None
-            };
-            (true, ficou, aviso)
-        }
+        Ok(()) => (true, situacao(notas), None),
         Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),
     }
+}
+
+/// O que fazer com as duas notas da venda depois do evento que a pasta guardou (`guardado`).
+fn duas_notas<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    chave: &str,
+    guardado: bool,
+) -> Option<DuasNotas> {
+    let notas = ctx.notas.filter(|_| guardado)?;
+    DuasNotas::da_nota(notas, &local(ctx, chave)?)
 }
 
 /// Cancela a NF-e (evento 110111). O protocolo da AUTORIZACAO vem da pasta; para a nota que nao esta nela,
@@ -253,6 +238,7 @@ pub async fn cancelar<T: Transporte>(
         .cancelar(ctx.certificado, &chave, &nprot, justificativa)
         .await?;
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
+    let duas_notas = duas_notas(ctx, &chave, guardado);
     Ok(Registrado {
         chave,
         resultado: r,
@@ -260,6 +246,7 @@ pub async fn cancelar<T: Transporte>(
         situacao,
         avisos: Vec::new(),
         aviso,
+        duas_notas,
     })
 }
 
@@ -320,6 +307,7 @@ pub async fn corrigir<T: Transporte>(
         situacao,
         avisos: Vec::new(),
         aviso,
+        duas_notas: None,
     })
 }
 
@@ -403,6 +391,7 @@ pub async fn epec_substituindo<T: Transporte>(
                 guardado: false,
                 avisos: montagem::avisos(&p.nota),
                 aviso: None,
+                duas_notas: None,
             },
             substitui: if saiu { String::new() } else { substituida },
         });
@@ -410,6 +399,7 @@ pub async fn epec_substituindo<T: Transporte>(
     let (guardado, situacao, aviso) = guardar(ctx, &registro.chave, &r);
     Ok(EpecRegistrado {
         registrado: Registrado {
+            duas_notas: duas_notas(ctx, &registro.chave, guardado),
             chave: registro.chave,
             resultado: r,
             guardado,

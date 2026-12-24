@@ -188,6 +188,7 @@ fn registrado<T: Transporte>(
         situacao,
         avisos: Vec::new(),
         aviso,
+        duas_notas: None,
     }
 }
 

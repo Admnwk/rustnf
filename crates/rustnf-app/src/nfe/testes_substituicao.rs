@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use super::testes_comuns::*;
 use super::{
     cancelar, emitir, epec, epec_substituindo, erro_da_retomada, inutilizar, pendentes_json,
-    retomar, separar_substitui, Contexto,
+    retomar, separar_substitui, Contexto, DuasNotas,
 };
 use crate::notas::nfe::{NotasNfe, Registro, Situacao};
 
@@ -968,8 +968,8 @@ async fn cancelar_o_epec_avisa_que_a_original_pode_valer() {
             .unwrap();
         assert_eq!((r.guardado, r.situacao), (true, Some(Situacao::Cancelada)));
         assert_eq!(
-            r.aviso.is_some_and(|a| a.contains("pode valer")),
-            situacao != Situacao::Denegada
+            r.duas_notas,
+            (situacao != Situacao::Denegada).then_some(DuasNotas::OriginalPodeValer)
         );
     }
 }
@@ -1017,8 +1017,69 @@ async fn o_epec_denegado_depois_avisa_que_a_original_pode_valer() {
     )]);
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     assert_eq!((feitos.len(), feitos[0].chave.as_str()), (1, novo.as_str()));
-    let aviso = feitos[0].aviso.as_deref().unwrap();
-    assert!(aviso.contains("pode valer"), "{aviso}");
+    let j = feitos[0].para_json();
+    assert!(j["aviso"].as_str().unwrap().contains("pode valer"), "{j}");
+}
+
+/// A original saiu autorizada com o EPEC ainda sem resposta, e o EPEC se resolve numa retomada de depois: a linha dele, a unica
+/// desta retomada, manda cancelar a original. A consulta da original diz o mesmo, e antes disso manda esperar.
+#[tokio::test]
+async fn o_epec_que_sai_depois_da_original_manda_cancela_la() {
+    let c = Cenario::novo("nfe-epec-depois", vec![(AUT, tempo()), (CON, tempo())]);
+    let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    c.roteiro(vec![(EVT, tempo()), (CON, tempo())]);
+    let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+        .await
+        .unwrap()
+        .registrado
+        .chave;
+    let autorizada = || consulta("100", "Autorizado", NPROT);
+    c.roteiro(vec![(CON, autorizada())]);
+    let r = super::consultar(&c.ctx(), &original).await.unwrap();
+    assert_eq!(
+        (r.situacao, r.aviso),
+        (Some(Situacao::Autorizada), Some(DuasNotas::EspereOEpec))
+    );
+    c.roteiro(vec![(CON, autorizada())]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!((feitos.len(), feitos[0].chave.as_str()), (1, novo.as_str()));
+    assert_eq!(feitos[0].duas_notas, Some(DuasNotas::CanceleAOriginal));
+    let j = feitos[0].para_json();
+    assert!(j["aviso"].as_str().unwrap().contains("cancele-a"), "{j}");
+    for (chave, diz) in [
+        (&original, DuasNotas::CanceleEsta),
+        (&novo, DuasNotas::CanceleAOriginal),
+    ] {
+        c.roteiro(vec![(CON, autorizada())]);
+        let r = super::consultar(&c.ctx(), chave).await.unwrap();
+        assert_eq!(r.aviso, Some(diz));
+    }
+    // cancelada a original, a venda tem uma nota so'
+    c.roteiro(vec![(EVT, evento("135", "Evento registrado", NPROT))]);
+    let r = super::cancelar(&c.ctx(), &original, "Venda ja esta em outra nota", None)
+        .await
+        .unwrap();
+    assert_eq!((r.guardado, r.duas_notas), (true, None));
+    c.roteiro(vec![(CON, autorizada())]);
+    let r = super::consultar(&c.ctx(), &novo).await.unwrap();
+    assert_eq!(r.aviso, None);
+}
+
+/// As duas saem autorizadas na mesma retomada: a linha da original ja manda cancela-la, e a do EPEC nao repete.
+#[tokio::test]
+async fn as_duas_na_mesma_retomada_mandam_cancelar_uma_vez_so() {
+    let (c, original, novo) = com_a_original_trocada("nfe-duas-juntas").await;
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let de = |k: &str| feitos.iter().find(|f| f.chave == k).unwrap();
+    assert_eq!(de(&novo).situacao, Some(Situacao::Autorizada));
+    assert_eq!(
+        (de(&original).a_fazer(), de(&novo).duas_notas),
+        ("cancelar", None)
+    );
 }
 
 /// O cancelamento da NF-e do EPEC que chega por consulta avisa igual.

@@ -12,7 +12,7 @@ use rustnf_app::notas::nfe::Situacao;
 
 use super::certificado::Gravidade;
 use super::mascara::frase;
-use super::nfe_eventos::A_ORIGINAL_PODE_VALER;
+use super::nfe_eventos::texto_das_duas_notas;
 
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
 #[must_use]
@@ -162,8 +162,11 @@ impl ConsultaNfe {
                 "A SEFAZ não respondeu. Não emita outra nota no lugar: consulte de novo daqui a pouco.",
             ),
         };
-        if c.aviso.is_some() {
-            s.texto = format!("{} {A_ORIGINAL_PODE_VALER}", s.texto);
+        if let Some(d) = c.aviso {
+            s.texto = format!("{} {}", s.texto, texto_das_duas_notas(d));
+            if s.gravidade == Gravidade::Ok {
+                s.gravidade = Gravidade::Aviso;
+            }
         }
         s.situacao = c.situacao;
         s.mexeu_na_pasta = true;
@@ -222,7 +225,7 @@ impl ResumoDaRetomada {
             .iter()
             .filter(|f| {
                 let outra_janela = f.status.is_empty() && f.situacao.is_none();
-                providencia(f).is_some() || outra_janela
+                providencia(f).is_some() || f.duas_notas.is_some() || outra_janela
             })
             .count();
         let sem = feitos
@@ -411,6 +414,21 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             format!("{texto}. Atenção: {aviso}"),
         ),
     };
+    let (gravidade, texto) = match f.duas_notas {
+        Some(d) => (
+            if gravidade == Gravidade::Ok {
+                Gravidade::Aviso
+            } else {
+                gravidade
+            },
+            format!(
+                "{}. {}",
+                texto.trim_end_matches('.'),
+                texto_das_duas_notas(d)
+            ),
+        ),
+        None => (gravidade, texto),
+    };
     LinhaDaRetomada {
         numero: f.numero.clone(),
         texto,
@@ -422,6 +440,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use rustnf_app::nfe::DuasNotas;
     use serde_json::Value;
 
     #[test]
@@ -440,6 +459,7 @@ mod testes {
             resultado: Value::Null,
             situacao: s,
             aviso: None,
+            duas_notas: None,
             status,
         }
     }
@@ -593,6 +613,22 @@ mod testes {
         }
     }
 
+    /// A NF-e do EPEC saiu, e a original ja estava autorizada: "tudo resolvido" esconderia a segunda nota da venda.
+    #[test]
+    fn o_epec_autorizado_com_a_original_valendo_pede_a_providencia() {
+        let mut f = feita("autorizada", "transmitiu", Some(Situacao::Autorizada));
+        f.duas_notas = Some(DuasNotas::CanceleAOriginal);
+        let r = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+        assert_eq!(r.gravidade, Gravidade::Aviso);
+        assert!(r.texto.contains("providência sua"), "{}", r.texto);
+        assert_eq!(r.linhas[0].gravidade, Gravidade::Aviso);
+        let texto = &r.linhas[0].texto;
+        assert!(
+            texto.contains("autorizada. A outra") && texto.contains("cancele-a na lista"),
+            "{texto}"
+        );
+    }
+
     #[test]
     fn consulta_com_erro_de_uso_nao_diz_que_a_sefaz_respondeu() {
         let c = ConsultaNfe::do_resultado(Err(Erro::recusa("chNFe", "chave invalida")));
@@ -630,10 +666,24 @@ mod testes {
         assert!(c.texto.contains("continua como estava"), "{c:?}");
         assert!(!c.texto.contains("livre"), "{c:?}");
         assert_eq!(c.situacao, Some(Situacao::Pendente));
+        let mut vale = resultado.clone();
+        vale.desfecho = Desfecho::Autorizada {
+            cstat: "100".into(),
+            motivo: "Autorizado".into(),
+            protocolo: "1".into(),
+            nfe_proc: None,
+        };
+        let c = ConsultaNfe::do_resultado(Ok(Consultada {
+            resultado: vale,
+            situacao: Some(Situacao::Autorizada),
+            aviso: Some(DuasNotas::CanceleEsta),
+        }));
+        assert_eq!(c.gravidade, Gravidade::Aviso);
+        assert!(c.texto.contains("Cancele esta"), "{c:?}");
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,
             situacao: Some(Situacao::Cancelada),
-            aviso: Some("a original pode valer"),
+            aviso: Some(DuasNotas::OriginalPodeValer),
         }));
         assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }

@@ -9,7 +9,7 @@
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{Inutilizada, Registrado};
+use rustnf_app::nfe::{DuasNotas, Inutilizada, Registrado};
 
 use super::cancelamento::justificativa_normal;
 use super::mascara::frase;
@@ -512,8 +512,16 @@ pub enum DesfechoNfe {
     },
 }
 
-/// A NF-e do EPEC deixou de valer, e a nota que ela substituia pode valer.
-pub const A_ORIGINAL_PODE_VALER: &str = "A outra NF-e desta venda, que esta substituía, pode valer na SEFAZ: se a venda foi desfeita, confira-a na lista e cancele-a também.";
+/// O que fazer com a venda que tem duas notas, com as palavras da janela.
+#[must_use]
+pub fn texto_das_duas_notas(d: DuasNotas) -> &'static str {
+    match d {
+        DuasNotas::OriginalPodeValer => "A outra NF-e desta venda, que esta substituía, pode valer na SEFAZ: se a venda foi desfeita, confira-a na lista e cancele-a também.",
+        DuasNotas::CanceleAOriginal => "A outra NF-e desta venda, que esta substituiu, também saiu autorizada: cancele-a na lista.",
+        DuasNotas::CanceleEsta => "A mesma venda também saiu em outra NF-e, por EPEC. Cancele esta.",
+        DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta. Use Retomar, e só cancele esta depois que ele estiver registrado.",
+    }
+}
 
 impl DesfechoNfe {
     /// O pedido ficou registrado.
@@ -556,8 +564,8 @@ impl DesfechoNfe {
                 aviso: {
                     let prazo = fora_do_prazo
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
-                    let pasta = if r.guardado && r.aviso.is_some() {
-                        Some(A_ORIGINAL_PODE_VALER.to_string())
+                    let pasta = if let Some(d) = r.duas_notas {
+                        Some(texto_das_duas_notas(d).to_string())
                     } else if r.aviso.is_some() {
                         Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
                     } else {
@@ -691,6 +699,7 @@ mod testes {
             situacao: None,
             avisos: Vec::new(),
             aviso: None,
+            duas_notas: None,
         })
     }
 
@@ -721,7 +730,7 @@ mod testes {
         })
         .unwrap();
         r.guardado = true;
-        r.aviso = Some("a original segue autorizada");
+        r.duas_notas = Some(DuasNotas::OriginalPodeValer);
         let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
         assert!(
             matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("cancele-a também")),

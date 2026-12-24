@@ -26,6 +26,7 @@
 
 mod cliente;
 mod consulta;
+mod duas_notas;
 mod emissao;
 mod entrega;
 mod eventos;
@@ -64,6 +65,7 @@ pub use cliente::{cliente_real, config_sefaz, ler_ca_pem};
 pub use consulta::{
     consultar, danfe_da_pasta, danfe_do_xml, estado_do_servico, status, Consultada,
 };
+pub use duas_notas::DuasNotas;
 pub use emissao::{emitir, Emitida};
 pub(crate) use emissao::{emitir_corrigindo, preparar_e_gravar};
 pub use entrega::{

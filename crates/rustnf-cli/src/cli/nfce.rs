@@ -198,7 +198,7 @@ async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>, a: &ArgPendentesNfce) -> 
         ))?;
     }
     for f in &feitos {
-        if let Some(aviso) = &f.aviso {
+        if let Some(aviso) = f.aviso_inteiro() {
             eprintln!("aviso: {aviso}");
         }
         if !a.json {
