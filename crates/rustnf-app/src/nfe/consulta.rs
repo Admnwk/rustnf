@@ -102,7 +102,7 @@ pub async fn consultar<T: Transporte>(
     };
     let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
     let situacao = match (ctx.notas, &guardada) {
-        (Some(n), Some(r)) => aplicar_resultado(n, r, &resultado)?,
+        (Some(n), Some(r)) => aplicar_resultado(n, r, &resultado, false)?,
         _ => None,
     };
     Ok(Consultada {

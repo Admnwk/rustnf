@@ -284,8 +284,17 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     let (p, assinada, registro) = preparar_e_gravar(ctx, pedido, estrito, None, corrige)?;
     let notas = ctx.pasta()?;
     let montada_avisos = montagem::avisos(&p.nota);
-    let resultado = ctx.cliente.autorizar(&assinada).await?;
-    let situacao = aplicar_resultado(notas, &registro, &resultado)?;
+    let mut resultado = ctx.cliente.autorizar(&assinada).await?;
+    let situacao = aplicar_resultado(notas, &registro, &resultado, true)?;
+    let recusada = matches!(
+        resultado.desfecho,
+        Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. }
+    );
+    if recusada && situacao.is_some() && !registro.offline {
+        // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
+        resultado.desfecho = Desfecho::SemResposta;
+        resultado.frase = EM_OUTRA_JANELA.into();
+    }
     Ok(Emitida {
         chave: registro.chave,
         serie: p.serie,
@@ -297,18 +306,25 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     })
 }
 
+/// A frase da nota recusada enquanto outra janela a retoma: vale o que a outra mandou.
+pub(super) const EM_OUTRA_JANELA: &str =
+    "Esta nota ja esta sendo retomada em outra janela: retome os pendentes para saber o \
+     resultado, e nao emita outra no lugar.";
+
 /// Grava na pasta o que o resultado da SEFAZ diz da nota e devolve a situacao dela depois: `None` quando a nota foi
 /// rejeitada e saiu da pasta.
 ///
 /// * autorizada, denegada, cancelada: guarda o `nfeProc` e gasta o numero;
 /// * rejeitada: tira a pendente, o numero volta a ficar livre (a NFC-e off-line fica pendente, com a recusa anotada);
 /// * numero ja autorizado com outra chave (539): tira a pendente e GASTA o numero (a SEFAZ o tem);
+/// * com `em_voo` (a resposta do primeiro envio), a recusa nao tira a que outra janela ja retoma;
 /// * so' EPEC (124): a pendente passa a EPEC, e a retomada a transmite;
 /// * sem resposta, servico parado, lote em processamento: fica como esta.
 pub(super) fn aplicar_resultado(
     notas: &NotasNfe,
     nota: &Registro,
     r: &Resultado,
+    em_voo: bool,
 ) -> Result<Option<Situacao>, ErroNotas> {
     let atual = notas.registro(&nota.chave)?;
     // a consulta nunca desfaz um cancelamento
@@ -355,7 +371,11 @@ pub(super) fn aplicar_resultado(
                     nota.numero_inteiro(),
                 )?;
             }
-            notas.descartar_pendente(&nota.chave)?;
+            if !em_voo {
+                notas.descartar_pendente(&nota.chave)?;
+            } else if !notas.descartar_se_ninguem_retomou(&nota.chave)? {
+                return Ok(Some(notas.registro(&nota.chave)?.situacao));
+            }
             return Ok(None);
         }
         // so' consta o EPEC (124): falta transmitir a NF-e, e ela nao se substitui por outro EPEC

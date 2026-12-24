@@ -344,7 +344,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             "a SEFAZ recusou a transmissão: a nota segue pendente com a mesma chave; corrija o que ela apontou e transmita de novo",
         ),
         // a SEFAZ ja respondeu, ou nem foi consultada: o aviso diz o que falta
-        ("", Some(_)) if f.aviso.is_some() => {
+        ("", _) if f.aviso.is_some() => {
             (Gravidade::Aviso, f.aviso.as_deref().unwrap_or_default())
         }
         (_, Some(Situacao::Pendente | Situacao::Epec)) => (

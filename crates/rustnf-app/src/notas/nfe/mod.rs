@@ -625,6 +625,14 @@ impl NotasNfe {
         })
     }
 
+    /// Anota quando a SEFAZ disse pela primeira vez que nao tem nada da nota de EPEC vencida ([`Registro::nao_consta_desde`]).
+    pub(crate) fn anotar_nao_consta(&self, chave: &str, agora: i64) -> Result<(), ErroNotas> {
+        self.alterar(chave, |r| {
+            r.nao_consta_desde.get_or_insert(agora);
+            Ok(())
+        })
+    }
+
     /// Anota o que a SEFAZ recusou na transmissao da NFC-e off-line (vazio limpa a anotacao). A nota segue pendente.
     ///
     /// # Errors

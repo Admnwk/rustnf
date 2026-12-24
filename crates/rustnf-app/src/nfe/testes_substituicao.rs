@@ -625,15 +625,17 @@ async fn epec_que_nao_chegou_em_um_dia_libera_a_nota() {
     c.roteiro(vec![(CON, tempo())]);
     let feitos = retomar(&depois(&c, 90_000)).await.unwrap();
     assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
-    // nem um 217 so': o relogio daqui pode estar adiantado, e a UF pode ter acabado de voltar. Retomar antes da hora nao a adia
+    // nem um 217 so', e a consulta sem resposta no meio nao recomeca a espera: o relogio daqui pode estar adiantado, e a UF pode ter acabado de voltar. Retomar antes da hora nao a adia
     for s in [90_010, 92_000] {
+        c.roteiro(vec![(CON, tempo())]);
+        retomar(&depois(&c, s - 5)).await.unwrap();
         c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
         let feitos = retomar(&depois(&c, s)).await.unwrap();
         assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
         assert!(feitos[0].aviso.as_deref().unwrap().contains("1 hora"));
     }
     c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
-    let feitos = retomar(&depois(&c, 93_700)).await.unwrap();
+    let feitos = retomar(&depois(&c, 93_615)).await.unwrap();
     assert_eq!(
         (feitos[0].status, feitos[0].situacao),
         ("epec_vencido", None)
@@ -814,6 +816,81 @@ async fn a_recusa_nao_descarta_a_nota_que_outra_janela_ja_retoma() {
     let r = epec(&c.ctx(), pedido_epec(), true).await.unwrap();
     assert_eq!(r.situacao, None);
     assert_eq!(c.notas.listar().unwrap().len(), 1, "so' a que esta em EPEC");
+}
+
+/// O mesmo na emissao comum: a retomada de outra janela ja reenviou a nota, e a recusa do momento (656) do primeiro envio nao
+/// a tira da pasta. Sem outra janela, tira.
+#[tokio::test]
+async fn a_recusa_da_emissao_nao_descarta_a_nota_que_outra_janela_ja_retoma() {
+    let c = Cenario::novo("nfe-duas-janelas", vec![]);
+    for outra_janela in [true, false] {
+        let raiz = c.pasta.caminho().join("notas");
+        c.roteiro(vec![(
+            AUT,
+            Resp::Din(Box::new(move |_| {
+                let notas = NotasNfe::abrir(&raiz).unwrap();
+                let chave = notas.a_resolver().unwrap()[0].chave.clone();
+                if outra_janela {
+                    notas.marcar_tentativa(&chave, agora().timestamp()).unwrap();
+                }
+                envio("656", "Rejeicao: Consumo Indevido", "")
+            })),
+        )]);
+        let r = emitir(&c.ctx(), pedido(), true).await.unwrap();
+        if outra_janela {
+            assert_eq!(r.situacao, Some(Situacao::Pendente));
+            assert_eq!(r.para_json()["status"], "sem_resposta");
+            assert!(r.frase().contains("outra janela"), "{}", r.frase());
+            c.notas.descartar_pendente(&r.chave).unwrap();
+        } else {
+            assert_eq!(
+                (r.situacao, r.para_json()["status"].as_str()),
+                (None, Some("rejeitada"))
+            );
+        }
+        assert!(c.notas.listar().unwrap().is_empty());
+    }
+}
+
+/// A retomada da nota comum tambem avisa na pasta antes de ir a rede.
+#[tokio::test]
+async fn a_retomada_anota_a_tentativa_antes_da_rede() {
+    let c = Cenario::novo("nfe-tentativa-antes", vec![(AUT, tempo()), (CON, tempo())]);
+    let chave = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    let (raiz, k) = (c.pasta.caminho().join("notas"), chave.clone());
+    c.roteiro(vec![(
+        CON,
+        Resp::Din(Box::new(move |_| {
+            let notas = NotasNfe::abrir(&raiz).unwrap();
+            assert_eq!(notas.registro(&k).unwrap().tentativas, 1);
+            tempo()
+        })),
+    )]);
+    retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(c.notas.registro(&chave).unwrap().tentativas, 1);
+}
+
+/// O EPEC registrado de novo que a pasta nao guarda: a autorizacao que vem em seguida nao esconde o aviso.
+#[tokio::test]
+async fn o_epec_que_a_pasta_nao_guardou_avisa_mesmo_com_a_nota_autorizada() {
+    let c = Cenario::novo("nfe-epec-sem-pasta", vec![(EVT, tempo()), (CON, tempo())]);
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    // um diretorio no lugar do arquivo do evento
+    let mes = c.pasta.caminho().join("notas/nfe/2026/10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-110140-1-procEventoNFe.xml"))).unwrap();
+    let antes = std::fs::read_dir(&mes).unwrap().count();
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (EVT, evento("136", "Evento registrado", NPROT_EPEC)),
+        (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
+    assert_eq!(
+        feitos[0].aviso.as_deref(),
+        Some(super::eventos::AVISO_EVENTO_SEM_PASTA),
+        "{antes} arquivos no mes"
+    );
 }
 
 /// O vinculo novo apaga o 217 de uma consulta antiga: entre um EPEC e outro a nota foi reenviada, e pode ter saido.

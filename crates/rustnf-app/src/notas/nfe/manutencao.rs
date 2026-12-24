@@ -352,6 +352,7 @@ impl NotasNfe {
                 // a substituicao nao esta em nenhum XML: so' o indice a sabe, e sem ela a retomada reenviaria a pendente
                 r.substituida_por.clone_from(&a.substituida_por);
                 r.substitui.clone_from(&a.substitui);
+                r.nao_consta_desde = a.nao_consta_desde;
                 // o EPEC cuja resposta se perdeu nao tem arquivo: so' o indice sabe dele (`marcar_epec`)
                 if r.situacao == Situacao::Pendente && a.situacao == Situacao::Epec {
                     r.situacao = Situacao::Epec;

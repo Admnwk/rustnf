@@ -173,6 +173,18 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         max_por_rodada: pendentes.len().max(1),
     };
     let mut saida = Vec::new();
+    // antes da rede: a emissao que ainda espera a resposta em outra janela ve que a nota ja tem quem cuide dela
+    let vao: Vec<String> = limbo::devidas(&pendentes, agora, &politica)
+        .iter()
+        .map(|n| n.chave.clone())
+        .collect();
+    // a pasta que nao grava nao impede a consulta: o aviso vai com o que a SEFAZ responder
+    let mut sem_gravar: Vec<(&str, String)> = Vec::new();
+    for r in comuns.iter().filter(|r| vao.contains(&r.chave)) {
+        if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
+            sem_gravar.push((&r.chave, nao_gravou(&r.chave, &e)));
+        }
+    }
     // as em EPEC, mais a pendente cujo EPEC a SEFAZ tem e a pasta nao sabia: as duas so' falta transmitir
     let mut a_transmitir: Vec<Registro> = em_epec.into_iter().cloned().collect();
     // as emitidas em EPEC de que a SEFAZ nao sabe nada
@@ -207,7 +219,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let mut aviso = passo.aviso;
         let (situacao, resultado, status) = match &passo.resultado {
             Some(res) => (
-                aplicar_resultado(notas, r, res).unwrap_or_else(|e| {
+                aplicar_resultado(notas, r, res, false).unwrap_or_else(|e| {
                     aviso = Some(nao_gravou(&r.chave, &e));
                     Some(r.situacao)
                 }),
@@ -216,10 +228,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             ),
             None => (Some(r.situacao), Value::Null, ""),
         };
-        if situacao == Some(Situacao::Pendente) {
-            if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
-                aviso.get_or_insert_with(|| nao_gravou(&r.chave, &e));
-            }
+        if let Some((_, a)) = sem_gravar.iter().find(|(c, _)| *c == r.chave) {
+            aviso.get_or_insert_with(|| a.clone());
         }
         saida.push(Retomada {
             chave: r.chave.clone(),
@@ -236,9 +246,15 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             status,
         });
     }
+    let mut avisos_do_epec: Vec<(String, &'static str)> = Vec::new();
     for r in a_registrar {
         match registrar_de_novo(ctx, r, agora).await {
-            Ok(Registrada::NoAmbienteNacional(r)) => a_transmitir.push(*r),
+            Ok(Registrada::NoAmbienteNacional(r, aviso)) => {
+                if let Some(aviso) = aviso {
+                    avisos_do_epec.push((r.chave.clone(), aviso));
+                }
+                a_transmitir.push(*r);
+            }
             Ok(Registrada::Ainda(feito)) => saida.push(*feito),
             Err(e) => saida.push(Retomada::so_aviso(r, "registrou", nao_gravou(&r.chave, &e))),
         }
@@ -259,7 +275,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         };
         if atual.substituida_por.is_empty() {
             let aviso = format!(
-                "Nota {}: o EPEC no lugar dela foi recusado, e a venda voltou para esta nota: retome de novo",
+                "Nota {}: o EPEC no lugar dela nao saiu, e a venda voltou para esta nota: retome de novo",
                 r.chave
             );
             saida.push(Retomada::so_aviso(&atual, "nada", aviso));
@@ -272,7 +288,13 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     }
     for r in &a_transmitir {
         match transmitir(ctx, r).await {
-            Ok(feito) => saida.push(feito),
+            Ok(mut feito) => {
+                // o EPEC se registrou e a pasta nao o guardou: a autorizacao da nota nao apaga isso
+                if let Some((_, a)) = avisos_do_epec.iter().find(|(c, _)| *c == r.chave) {
+                    feito.aviso.get_or_insert_with(|| (*a).to_string());
+                }
+                saida.push(feito);
+            }
             Err(e) => saida.push(Retomada::so_aviso(
                 r,
                 "transmitiu",
@@ -297,8 +319,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
 
 /// O que o novo registro do EPEC deu.
 enum Registrada {
-    /// O Ambiente Nacional tem o EPEC: falta transmitir a NF-e.
-    NoAmbienteNacional(Box<Registro>),
+    /// O Ambiente Nacional tem o EPEC: falta transmitir a NF-e. O aviso e' o da pasta que nao guardou o evento.
+    NoAmbienteNacional(Box<Registro>, Option<&'static str>),
     /// Recusado (a nota saiu da pasta, se a recusa prova que nao ha EPEC) ou ainda sem resposta.
     Ainda(Box<Retomada>),
 }
@@ -330,8 +352,9 @@ fn epec_vencido(r: &Registro, agora: chrono::DateTime<chrono::Utc>) -> bool {
 fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Retomada, ErroNotas> {
     let com_aviso =
         |aviso: String| Retomada::so_aviso(r, "consultou", format!("Nota {}: {aviso}", r.chave));
-    let ja_disse = r.cstat == Registro::CSTAT_NAO_CONSTA;
-    if ja_disse && agora.saturating_sub(r.ultima.unwrap_or(agora)) >= ENTRE_OS_217 {
+    // o relogio da espera e' o do primeiro 217: retomar de novo antes da hora nao o adia
+    let primeiro = r.nao_consta_desde.unwrap_or(agora);
+    if agora.saturating_sub(primeiro) >= ENTRE_OS_217 {
         gastar_o_numero(notas, r)?;
         notas.descartar_pendente(&r.chave)?;
         return Ok(Retomada {
@@ -343,11 +366,7 @@ fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Reto
             ))
         });
     }
-    // o relogio da espera e' o do primeiro 217: retomar de novo antes da hora nao o adia
-    if !ja_disse {
-        notas.anotar_consulta(&r.chave, Registro::CSTAT_NAO_CONSTA)?;
-        notas.marcar_tentativa(&r.chave, agora)?;
-    }
+    notas.anotar_nao_consta(&r.chave, agora)?;
     Ok(com_aviso(
         "a SEFAZ nao tem o EPEC dela, e o prazo de 1 dia para registra-lo passou: retome de novo daqui a 1 hora, para confirmar"
             .to_string(),
@@ -379,18 +398,17 @@ async fn registrar_de_novo<T: Transporte>(
             "a SEFAZ nao a tem, e a NF-e assinada nao esta na pasta: confira no fiscal antes de emitir outra".to_string(),
         ));
     };
-    // antes da rede: a emissao que ainda espera a resposta em outra janela ve que a nota ja tem quem cuide dela
-    notas.marcar_tentativa(&r.chave, agora)?;
     let res = match registrar_o_epec(ctx, &assinada).await {
         Ok(res) => res,
         Err(e) => return Ok(ainda("nada", e.to_string())),
     };
     let (_, situacao, aviso) = guardar(ctx, &r.chave, &res);
-    if situacao == Some(Situacao::Epec) || res.ja_registrado {
+    if situacao == Some(Situacao::Epec) || res.registrado() || res.ja_registrado {
         // o 573 prova que o Ambiente Nacional tem o EPEC desta nota, ainda que a UF nao saiba: ela nunca mais se descarta
-        return Ok(Registrada::NoAmbienteNacional(Box::new(
-            notas.marcar_epec(&r.chave)?,
-        )));
+        return Ok(Registrada::NoAmbienteNacional(
+            Box::new(notas.marcar_epec(&r.chave)?),
+            aviso,
+        ));
     }
     if let Some((cstat, motivo)) = epec_recusado(&res.desfecho) {
         let mut feito = Retomada {
@@ -481,7 +499,7 @@ async fn consultar_substituida<T: Transporte>(
     let situacao = if nao_consta {
         Some(r.situacao)
     } else {
-        aplicar_resultado(notas, r, &res)?
+        aplicar_resultado(notas, r, &res, false)?
     };
     if matches!(situacao, Some(Situacao::Pendente | Situacao::Epec)) {
         // o 217 anotado e' o que libera a inutilizacao; qualquer outra resposta o desfaz
@@ -562,7 +580,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
     };
     match ctx.cliente.autorizar(&assinada).await {
         Ok(res) => {
-            let situacao = aplicar_resultado(notas, r, &res)?;
+            let situacao = aplicar_resultado(notas, r, &res, false)?;
             Ok(Retomada {
                 aviso: (situacao == Some(Situacao::Epec)
                     && r.protocolo_epec.is_empty()

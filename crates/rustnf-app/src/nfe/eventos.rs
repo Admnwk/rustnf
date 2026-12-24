@@ -16,7 +16,7 @@ use rustnf::nfe::sefaz::{
 use rustnf::nfe::vigencias::Ambiente;
 use serde_json::{json, Value};
 
-use super::emissao::preparar_e_gravar;
+use super::emissao::{preparar_e_gravar, EM_OUTRA_JANELA};
 use super::pedido::avisos_json;
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
@@ -356,9 +356,7 @@ pub async fn epec_substituindo<T: Transporte>(
         if !saiu {
             // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
             r.desfecho = DesfechoEvento::SemResposta;
-            r.frase = "Esta nota ja esta sendo retomada em outra janela: retome os pendentes para saber o resultado, e nao \
-                       emita outra no lugar."
-                .into();
+            r.frase = EM_OUTRA_JANELA.into();
         }
         return Ok(EpecRegistrado {
             registrado: Registrado {
