@@ -70,7 +70,7 @@ const fn v(
     }
 }
 
-const TABELA: [Vigencia; 25] = [
+const TABELA: [Vigencia; 26] = [
     v(
         "nt2021_003.grupo_i",
         "NT 2021.003 v1.50",
@@ -238,9 +238,18 @@ const TABELA: [Vigencia; 25] = [
          pelo ente comprador (art. 473 da LC 214/2025); na nota de debito 07 (perda em estoque), o estorno de credito ou \
          o ICMS no item (UB116-40, 1317) e o dPerda no estorno (UB118a-10, 1318); o gPagAntecipado do cabecalho deixa de \
          ser aceito (BC01-10, 1290: so' o do item); no credito presumido, UB122-30 (1322), UB122-40 (1323) e a \
-         declaracao de pagamento ao fornecedor (UB122a-20, 1325)",
+         declaracao de pagamento ao fornecedor (UB122a-20, 1325); a VC01-30 (1038) cobra o DFeReferenciado na nota de \
+         debito 09, no bem movel usado e no item com gEstornoCred",
         d(2027, 4, 26),
         Some(d(2027, 3, 29)),
+    ),
+    v(
+        "nt2026_007.v1_12",
+        "NT 2026.007 v1.12",
+        "emitente sem IE: a NF-e de importacao pode levar o ICMS (N01-10, excecao 3), e a de devolucao, o ICMSUFDest fora da \
+         operacao do DIFAL (NA01-30, excecao 4) ou nenhum (NA01-20, excecao 13)",
+        d(2027, 1, 18),
+        Some(d(2027, 1, 11)),
     ),
     v(
         "nt2023_002.inutilizacao_ac_ba_sp",

@@ -81,9 +81,18 @@ pub(crate) fn icms(
                 "00, 02, 10, 15, 20, 30, 40, 41, 50, 51, 53, 60, 61, 70, 90",
             )
         };
-        return Err(erro(
+        // N12-20 e N12a-10 (NT 2024.001 v1.10): CST no Simples ou no MEI, CSOSN no regime normal
+        let do_outro_regime =
+            grupo_icms(cod, !simples).is_some() && !(simples && CST_MONO.contains(&cod));
+        let regra = match (do_outro_regime, simples) {
+            (true, true) => "590",
+            (true, false) => "591",
+            (false, _) => "",
+        };
+        return Err(erro_r(
             format!("{k}{tipo} '{cod}' fora do escopo desta montagem (CRT {crt}: {lista})"),
             tipo,
+            regra,
         ));
     };
     let grupo = grupo_especial(c, grupo, cod, simples, k, nao_contrib)?;

@@ -16,7 +16,7 @@
 //! local de entrega) esta marcada "implementacao futura" na NT e tambem fica de fora. As regras facultativas por UF
 //! (751, 391 e 392) nao sao aplicadas: recusar o que a UF aceita seria inventar restricao.
 
-use super::formato::Dec;
+use super::formato::{sem_separador, Dec};
 use super::modelo::{Icms, Item, Nota};
 use super::{ind_final, ind_pres, tp_imp};
 
@@ -53,8 +53,8 @@ const CFOP_ST: [&str; 4] = ["5405", "5656", "5667", "5910"];
 const CST_OK: [&str; 7] = ["00", "20", "40", "41", "60", "61", "90"];
 const CSOSN_OK: [&str; 6] = ["102", "103", "300", "400", "500", "900"];
 
-fn cfop_de(it: &Item) -> &str {
-    it.cfop.trim()
+fn cfop_de(it: &Item) -> String {
+    sem_separador(&it.cfop)
 }
 
 /// O CFOP 5.949 e o 5.405 que algumas UF admitem com certo CST (NT 2026.002, observacoes do I08-150 e do N12-40).
@@ -71,6 +71,7 @@ fn icms_do_item(i: usize, it: &Item, n: &Nota, uf: &str, out: &mut Vec<Rej>) {
     let cod = ic.codigo.trim();
     let csosn = cod.len() == 3;
     let cfop = cfop_de(it);
+    let cfop = cfop.as_str();
     let lista: &[&str] = if csosn { &CSOSN_OK } else { &CST_OK };
     if !lista.contains(&cod) {
         out.push(if csosn {
@@ -157,6 +158,7 @@ fn cfop_do_icms(ni: usize, cfop: &str, cod: &str, csosn: bool, uf: &str, out: &m
 fn item(i: usize, it: &Item, n: &Nota, uf: &str, out: &mut Vec<Rej>) {
     let ni = i + 1;
     let cfop = cfop_de(it);
+    let cfop = cfop.as_str();
     let cod = it.icms.as_ref().map_or("", |c: &Icms| c.codigo.trim());
     if !CFOP_NOTA.contains(&cfop) && !excecao_de_uf(uf, cfop, cod) {
         out.push(r(
