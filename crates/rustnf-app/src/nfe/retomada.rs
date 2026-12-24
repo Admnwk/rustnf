@@ -193,7 +193,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         .collect();
     // a pasta que nao grava nao impede a consulta (o aviso vai com o que a SEFAZ responder), mas sem a marca nada se reenvia:
     // a nota que outra janela tirou da pasta sairia na SEFAZ sem estar aqui, com o numero livre
-    let mut sem_gravar: Vec<(&str, String)> = Vec::new();
+    let mut sem_gravar: Vec<(&str, String, bool)> = Vec::new();
     for r in comuns.iter().filter(|r| vao.contains(&r.chave)) {
         if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
             if e == ErroNotas::NaoEncontrada {
@@ -205,10 +205,12 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 });
                 continue;
             }
+            let mut tem_xml = false;
             for n in pendentes.iter_mut().filter(|n| n.chave == r.chave) {
+                tem_xml = !n.nfe_assinada.is_empty();
                 n.nfe_assinada.clear();
             }
-            sem_gravar.push((&r.chave, nao_gravou(&r.chave, &e)));
+            sem_gravar.push((&r.chave, nao_gravou(&r.chave, &e), tem_xml));
         }
     }
     // as em EPEC, mais a pendente cujo EPEC a SEFAZ tem e a pasta nao sabia: as duas so' falta transmitir
@@ -249,7 +251,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             && passo.resultado.as_ref().map(|x| &x.desfecho) == Some(&Desfecho::NaoRecebida)
         {
             // sem a marca na pasta, a emissao em outra janela poderia tirar dela a nota deste EPEC
-            if let Some((_, aviso)) = sem_gravar.iter().find(|(c, _)| *c == r.chave) {
+            if let Some((_, aviso, _)) = sem_gravar.iter().find(|(c, ..)| *c == r.chave) {
                 saida.push(Retomada::so_aviso(r, "consultou", aviso.clone()));
                 continue;
             }
@@ -268,12 +270,17 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             ),
             None => (Some(r.situacao), Value::Null, ""),
         };
-        if let Some((_, a)) = sem_gravar.iter().find(|(c, _)| *c == r.chave) {
-            // no 217 o aviso da varredura e' o da nota sem XML, e o XML esta' na pasta: ela e' que nao grava
-            if passo.resultado.as_ref().map(|x| &x.desfecho) == Some(&Desfecho::NaoRecebida) {
+        if let Some((_, a, tem_xml)) = sem_gravar.iter().find(|(c, ..)| *c == r.chave) {
+            // no 217 o aviso da varredura e' o da nota sem XML: so' vale se o XML falta mesmo
+            let nao_consta =
+                passo.resultado.as_ref().map(|x| &x.desfecho) == Some(&Desfecho::NaoRecebida);
+            if *tem_xml && nao_consta {
                 aviso = None;
             }
-            aviso.get_or_insert_with(|| a.clone());
+            // a gravacao do resultado tambem falhou: e' o mesmo aviso
+            if aviso.as_deref() != Some(a) {
+                aviso = juntos(aviso, Some(a.clone()));
+            }
         }
         saida.push(Retomada {
             chave: r.chave.clone(),
@@ -335,7 +342,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             Ok(mut feito) => {
                 // o EPEC se registrou e a pasta nao o guardou: a autorizacao da nota nao apaga isso
                 if let Some((_, a)) = avisos_do_epec.iter().find(|(c, _)| *c == r.chave) {
-                    feito.aviso.get_or_insert_with(|| (*a).to_string());
+                    feito.aviso = juntos(feito.aviso, Some((*a).to_string()));
                 }
                 saida.push(feito);
             }
@@ -519,6 +526,14 @@ fn dois_epec(notas: &NotasNfe, r: &Registro) -> String {
     )
 }
 
+/// Os dois avisos num so': nenhum toma o lugar do outro.
+fn juntos(a: Option<String>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(format!("{}. {b}", a.trim_end_matches('.'))),
+        (a, b) => a.or(b),
+    }
+}
+
 /// O aviso da nota cujo resultado a pasta nao gravou.
 fn nao_gravou(chave: &str, e: &dyn std::fmt::Display) -> String {
     format!(
@@ -670,7 +685,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                     },
                 );
             Ok(Retomada {
-                aviso: do_momento.or(protocolo_perdido),
+                aviso: juntos(do_momento, protocolo_perdido),
                 situacao,
                 resultado: json_do_resultado(&res),
                 status: nome_do_desfecho(&res.desfecho),

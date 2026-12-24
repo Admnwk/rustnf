@@ -907,18 +907,54 @@ async fn epec_que_a_uf_ainda_nao_recebeu_pede_so_espera() {
     assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
 }
 
-/// A pasta que nao grava a tentativa nao reenvia, e o aviso diz isso, e nao que falta o XML.
+/// A pasta que nao grava a tentativa nao reenvia, e o aviso diz isso. Que falta o XML, so' se ele falta mesmo.
 #[tokio::test]
 async fn sem_gravar_a_tentativa_a_nota_comum_nao_se_reenvia() {
-    let c = Cenario::novo("nfe-sem-marca", vec![(AUT, tempo()), (CON, tempo())]);
-    emitir(&c.ctx(), pedido(), true).await.unwrap();
-    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
-    let trava = crate::notas::trava::segurar(c.notas.pasta());
+    for falta_o_xml in [false, true] {
+        let c = Cenario::novo("nfe-sem-marca", vec![(AUT, tempo()), (CON, tempo())]);
+        let chave = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+        if falta_o_xml {
+            let mes = c.pasta.caminho().join("notas/nfe/2026/10");
+            for f in std::fs::read_dir(mes).unwrap() {
+                let f = f.unwrap().path();
+                if f.to_string_lossy().contains(&chave) {
+                    std::fs::remove_file(f).unwrap();
+                }
+            }
+        }
+        c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+        let trava = crate::notas::trava::segurar(c.notas.pasta());
+        let feitos = retomar(&depois(&c, 5)).await.unwrap();
+        drop(trava);
+        assert_eq!(c.falso.restantes(), 0);
+        let aviso = feitos[0].aviso.as_deref().unwrap();
+        assert!(aviso.contains("nao gravou"), "{aviso}");
+        assert_eq!(aviso.contains("NF-e assinada"), falta_o_xml, "{aviso}");
+    }
+}
+
+/// O motivo da espera (468) nao esconde que a pasta nao guardou o evento do EPEC, nem que o protocolo dele se perdeu.
+#[tokio::test]
+async fn os_avisos_da_nota_em_epec_se_somam() {
+    let c = Cenario::novo("nfe-avisos-juntos", vec![(EVT, tempo()), (CON, tempo())]);
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    // um diretorio no lugar do arquivo do evento
+    let mes = c.pasta.caminho().join("notas/nfe/2026/10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-110140-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (EVT, evento("136", "Evento registrado", NPROT_EPEC)),
+        (AUT, envio("468", "Rejeicao: NF-e com EPEC inexistente", "")),
+    ]);
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
-    drop(trava);
-    assert_eq!(c.falso.restantes(), 0);
     let aviso = feitos[0].aviso.as_deref().unwrap();
-    assert!(aviso.contains("nao gravou"), "{aviso}");
+    for parte in [
+        "(468)",
+        super::eventos::AVISO_EVENTO_SEM_PASTA,
+        "protocolo do EPEC se perdeu",
+    ] {
+        assert!(aviso.contains(parte), "falta {parte:?} em {aviso}");
+    }
 }
 
 /// A retomada da nota comum tambem avisa na pasta antes de ir a rede.
