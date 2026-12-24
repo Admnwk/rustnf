@@ -361,7 +361,7 @@ pub(super) fn aplicar_resultado(
 }
 
 /// O [`aplicar_resultado`] que devolve a linha da nota como ficou na pasta.
-fn aplicar_e_ler(
+pub(super) fn aplicar_e_ler(
     notas: &NotasNfe,
     nota: &Registro,
     r: &Resultado,

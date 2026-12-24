@@ -78,6 +78,29 @@ struct Indice {
     inutilizacoes: Vec<Inutilizacao>,
 }
 
+impl Indice {
+    /// A nota autorizada cujo EPEC substituto foi cancelado ou denegado e' a unica da venda: ela se solta do EPEC, e nada mais
+    /// manda cancela-la. A que ainda esta pendente segue presa: solta, ela seria reenviada.
+    fn soltar_as_autorizadas(&mut self) {
+        let presa =
+            |r: &Registro| r.situacao == Situacao::Autorizada && !r.substituida_por.is_empty();
+        if !self.notas.iter().any(presa) {
+            return;
+        }
+        let sem_valor: std::collections::HashSet<String> = self
+            .notas
+            .iter()
+            .filter(|r| matches!(r.situacao, Situacao::Cancelada | Situacao::Denegada))
+            .map(|r| r.chave.clone())
+            .collect();
+        for r in self.notas.iter_mut().filter(|r| presa(r)) {
+            if sem_valor.contains(&r.substituida_por) {
+                r.substituida_por.clear();
+            }
+        }
+    }
+}
+
 /// A pasta de notas da NF-e.
 #[derive(Debug, Clone)]
 pub struct NotasNfe {
@@ -189,6 +212,7 @@ impl NotasNfe {
             // a linha de antes nao dizia o ambiente: quem diz e' o XML guardado
             f.ambiente = self.ambiente_da_faixa(f).into();
         }
+        indice.soltar_as_autorizadas();
         Ok(indice)
     }
 
@@ -491,7 +515,6 @@ impl NotasNfe {
             .find(|r| r.chave == chave)
             .ok_or(ErroNotas::NaoEncontrada)?;
         f(r)?;
-        let ficou = r.clone();
         // a pendente so' reserva: quem poe o numero no estado e' a nota que a SEFAZ tem
         if r.situacao.consome_numero()
             && r.situacao != Situacao::Pendente
@@ -499,6 +522,13 @@ impl NotasNfe {
         {
             self.gravar_estado(estado)?;
         }
+        indice.soltar_as_autorizadas();
+        let ficou = indice
+            .notas
+            .iter()
+            .find(|r| r.chave == chave)
+            .cloned()
+            .ok_or(ErroNotas::NaoEncontrada)?;
         self.gravar_indice(indice)?;
         Ok(ficou)
     }

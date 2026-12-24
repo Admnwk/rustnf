@@ -907,6 +907,51 @@ async fn epec_que_a_uf_ainda_nao_recebeu_pede_so_espera() {
     assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
 }
 
+/// O EPEC que ficou no lugar da nota foi cancelado (ou denegado): a original autorizada e' a unica da venda, e nada manda
+/// cancela-la, venha a autorizacao antes ou depois.
+#[tokio::test]
+async fn a_autorizada_cujo_epec_nao_vale_mais_nao_se_manda_cancelar() {
+    for sem_valor in [Situacao::Cancelada, Situacao::Denegada] {
+        for autorizada_antes in [true, false] {
+            let c = Cenario::novo("nfe-epec-cancelado", vec![(AUT, tempo()), (CON, tempo())]);
+            let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+            c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+            let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+                .await
+                .unwrap()
+                .registrado
+                .chave;
+            let autorizar = || {
+                c.notas
+                    .concluir(&original, Situacao::Autorizada, None, NPROT, "100")
+            };
+            let anular = || {
+                c.notas
+                    .concluir(&novo, sem_valor, None, NPROT, "101")
+                    .unwrap()
+            };
+            if autorizada_antes {
+                assert_eq!(autorizar().unwrap().a_fazer(), "cancelar");
+                anular();
+            } else {
+                anular();
+                // pendente, ela segue presa: solta, a retomada a reenviaria
+                assert!(!c
+                    .notas
+                    .registro(&original)
+                    .unwrap()
+                    .substituida_por
+                    .is_empty());
+                c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
+                let feitos = retomar(&depois(&c, 5)).await.unwrap();
+                assert_eq!(feitos[0].a_fazer(), "", "{:?}", feitos[0].aviso);
+            }
+            let r = c.notas.registro(&original).unwrap();
+            assert_eq!((r.situacao, r.a_fazer()), (Situacao::Autorizada, ""));
+        }
+    }
+}
+
 /// A pasta que nao grava a tentativa nao reenvia, e o aviso diz isso. Que falta o XML, so' se ele falta mesmo.
 #[tokio::test]
 async fn sem_gravar_a_tentativa_a_nota_comum_nao_se_reenvia() {

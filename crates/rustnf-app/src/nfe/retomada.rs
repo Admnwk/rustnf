@@ -23,7 +23,7 @@ use rustnf::nfe::sefaz::limbo::{self, Acao, Estado, NotaLocal, Politica};
 use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
-use super::emissao::aplicar_resultado;
+use super::emissao::{aplicar_e_ler, aplicar_resultado};
 use super::eventos::{epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec};
 use super::guia::nome_do_ambiente;
 use super::resposta::{json_do_evento, json_do_resultado, nome_do_desfecho};
@@ -579,11 +579,14 @@ async fn consultar_substituida<T: Transporte>(
         .registro(&r.substituida_por)
         .map_or_else(|_| r.substituida_por.clone(), |e| e.numero);
     let nao_consta = res.desfecho == Desfecho::NaoRecebida;
-    let situacao = if nao_consta {
-        Some(r.situacao)
+    let ficou = if nao_consta {
+        Some(r.clone())
     } else {
-        aplicar_resultado(notas, r, &res, false)?
+        aplicar_e_ler(notas, r, &res, false)?
     };
+    let situacao = ficou.as_ref().map(|n| n.situacao);
+    // o EPEC cancelado ou denegado soltou a nota que a SEFAZ autorizou
+    let solta = ficou.is_some_and(|n| n.substituida_por.is_empty());
     if matches!(situacao, Some(Situacao::Pendente | Situacao::Epec)) {
         // o 217 anotado e' o que libera a inutilizacao; qualquer outra resposta o desfaz
         let cstat = if nao_consta {
@@ -595,6 +598,13 @@ async fn consultar_substituida<T: Transporte>(
         notas.marcar_tentativa(&r.chave, agora)?;
     }
     let (a_fazer, aviso) = match (&res.desfecho, situacao) {
+        (_, Some(Situacao::Autorizada)) if solta => (
+            "",
+            Some(format!(
+                "a SEFAZ autorizou esta nota, e a NF-e {epec}, que estava no lugar dela, nao vale mais: se a venda foi \
+                 desfeita, cancele esta tambem"
+            )),
+        ),
         (_, Some(Situacao::Autorizada)) => (
             "cancelar",
             Some(format!(
