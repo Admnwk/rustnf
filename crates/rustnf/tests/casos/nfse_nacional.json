@@ -1444,7 +1444,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -1690,8 +1690,7 @@
     "prestador": {
      "documento": "11222333000181",
      "nome": "OFICINA TESTE",
-     "op_simples": 3,
-     "apuracao_sn": 1,
+     "op_simples": 1,
      "im": "123456"
     },
     "servico": {
@@ -2663,7 +2662,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -2685,7 +2684,7 @@
     "competencia": "2026-10-01",
     "leiaute": "nt009"
    },
-   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>140101</cTribNac><xDescServ>Revisao</xDescServ></cServ></serv><valores><vServPrest><vServ>10.00</vServ></vServPrest><vAjusteBC><pAjusteBCISSQN>12.50</pAjusteBCISSQN></vAjusteBC><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores></infDPS></DPS>"
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>250301</cTribNac><xDescServ>Revisao</xDescServ></cServ></serv><valores><vServPrest><vServ>10.00</vServ></vServPrest><vAjusteBC><pAjusteBCISSQN>12.50</pAjusteBCISSQN></vAjusteBC><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores></infDPS></DPS>"
   },
   {
    "nome": "valor",
@@ -2698,7 +2697,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -2720,7 +2719,7 @@
     "competencia": "2026-10-01",
     "leiaute": "nt009"
    },
-   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>140101</cTribNac><xDescServ>Revisao</xDescServ></cServ></serv><valores><vServPrest><vServ>10.00</vServ></vServPrest><vAjusteBC><vAjusteBCISSQN>1.00</vAjusteBCISSQN></vAjusteBC><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores></infDPS></DPS>"
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>250301</cTribNac><xDescServ>Revisao</xDescServ></cServ></serv><valores><vServPrest><vServ>10.00</vServ></vServPrest><vAjusteBC><vAjusteBCISSQN>1.00</vAjusteBCISSQN></vAjusteBC><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores></infDPS></DPS>"
   },
   {
    "nome": "percentual_com_repasse",
@@ -2733,7 +2732,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -2770,7 +2769,7 @@
     "competencia": "2026-10-01",
     "leiaute": "nt009"
    },
-   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>140101</cTribNac><xDescServ>Revisao</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><vAjusteBC><pAjusteBCISSQN>10.00</pAjusteBCISSQN><documentos><docAjusteBC><tpAjusteBC>101</tpAjusteBC><vTotDoc>300.00</vTotDoc><vAjusteAplic>250.50</vAjusteAplic><dtEmiDoc>2026-09-01</dtEmiDoc><dtCompDoc>2026-09-01</dtCompDoc><dFeNacional><tipoChaveDFe>1</tipoChaveDFe><chaveDFe>35503082211222333000181000000000004226100000000010</chaveDFe></dFeNacional><fornec><CPF>52998224725</CPF><xNome>Corretor</xNome></fornec></docAjusteBC></documentos></vAjusteBC><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores></infDPS></DPS>"
+   "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><DPS xmlns=\"http://www.sped.fazenda.gov.br/nfse\" versao=\"1.02\"><infDPS Id=\"DPS355030821122233300018100001000000000000042\"><tpAmb>2</tpAmb><dhEmi>2026-10-02T10:00:00-03:00</dhEmi><verAplic>rustnf</verAplic><serie>1</serie><nDPS>42</nDPS><dCompet>2026-10-01</dCompet><tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>3550308</cLocEmi><prest><CNPJ>11222333000181</CNPJ><IM>123456</IM><regTrib><opSimpNac>3</opSimpNac><regApTribSN>1</regApTribSN><regEspTrib>0</regEspTrib></regTrib></prest><toma><CPF>52998224725</CPF><xNome>Cliente</xNome></toma><indDest>0</indDest><serv><locPrest><cLocPrestacao>3550308</cLocPrestacao></locPrest><cServ><cTribNac>250301</cTribNac><xDescServ>Revisao</xDescServ></cServ></serv><valores><vServPrest><vServ>1000.00</vServ></vServPrest><vAjusteBC><pAjusteBCISSQN>10.00</pAjusteBCISSQN><documentos><docAjusteBC><tpAjusteBC>101</tpAjusteBC><vTotDoc>300.00</vTotDoc><vAjusteAplic>250.50</vAjusteAplic><dtEmiDoc>2026-09-01</dtEmiDoc><dtCompDoc>2026-09-01</dtCompDoc><dFeNacional><tipoChaveDFe>1</tipoChaveDFe><chaveDFe>35503082211222333000181000000000004226100000000010</chaveDFe></dFeNacional><fornec><CPF>52998224725</CPF><xNome>Corretor</xNome></fornec></docAjusteBC></documentos></vAjusteBC><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><pTotTribSN>4.50</pTotTribSN></totTrib></trib></valores></infDPS></DPS>"
   },
   {
    "nome": "imune_com_repasse",
@@ -3222,7 +3221,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3342,7 +3341,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3466,7 +3465,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3598,7 +3597,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3672,7 +3671,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3714,7 +3713,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3755,7 +3754,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3796,7 +3795,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3838,7 +3837,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3881,7 +3880,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3922,7 +3921,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -3963,7 +3962,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -4004,7 +4003,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
@@ -4045,7 +4044,7 @@
      "im": "123456"
     },
     "servico": {
-     "ctribnac": "140101",
+     "ctribnac": "250301",
      "descricao": "Revisao"
     },
     "valores": {
