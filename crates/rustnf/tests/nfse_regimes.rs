@@ -16,7 +16,7 @@ fn dps(trocas: &[(&str, Value)]) -> Dps {
         "valores": {"servico": "1000", "deducao": null, "federal": null, "total": {"percentual_federal": "4.65"},
                     "municipal": {"tributacao": 1, "retencao": 1, "aliquota": null}},
         "cmun_emissor": "3550308", "numero": 42,
-        "tomador": {"nome": "Cliente", "documento": "11444777000161"},
+        "tomador": {"nome": "Cliente", "documento": "11222333000262"},
         "emissao": "2026-12-23T10:00:00", "competencia": "2026-12-23", "leiaute": "producao"
     });
     for (caminho, v) in trocas {
