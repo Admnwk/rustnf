@@ -648,10 +648,9 @@ async fn epec_que_nao_chegou_em_um_dia_libera_a_nota() {
         (feitos[0].status, feitos[0].situacao),
         ("epec_vencido", None)
     );
-    assert!(matches!(
-        erro_da_retomada(&feitos),
-        Some(crate::erro::Erro::Recusa { .. })
-    ));
+    let erro = erro_da_retomada(&feitos).unwrap();
+    assert_eq!(erro.codigo_saida(), 3);
+    assert!(!erro.to_string().contains("recusada"), "{erro}");
     assert!(c.notas.registro(&chave).is_err());
     // o numero nao se reaproveita: e' o pulado, que se inutiliza
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
@@ -786,6 +785,8 @@ async fn a_recusa_nao_descarta_a_nota_que_outra_janela_ja_retoma() {
     assert_eq!(r.situacao, Some(Situacao::Pendente));
     assert_eq!(r.para_json()["status"], "sem_resposta");
     assert!(matches!(r.erro(), Some(crate::erro::Erro::Rede(_))));
+    let frase = r.para_json()["frase"].to_string();
+    assert!(frase.contains("(656)"), "{frase}");
     assert!(c.notas.ler_assinada(&r.chave).unwrap().is_some());
 
     let chave = r.chave.clone();
@@ -933,6 +934,11 @@ async fn a_nota_que_outra_janela_trocou_por_epec_enquanto_o_envio_esperava() {
         } else {
             assert_eq!(r.situacao, Some(Situacao::Pendente));
             assert_eq!(j["status"], "sem_resposta");
+            let frase = j["frase"].as_str().unwrap();
+            assert!(
+                frase.contains("(656)") && frase.contains("no EPEC de chave"),
+                "{frase}"
+            );
         }
         assert_eq!(c.notas.listar().unwrap().len(), 2);
     }

@@ -293,7 +293,10 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     if recusada && situacao.is_some() && !registro.offline {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
-        resultado.frase = em_outra_janela(situacao);
+        resultado.frase = em_outra_janela(
+            &resultado.frase,
+            notas.registro(&registro.chave).ok().as_ref(),
+        );
     }
     if situacao == Some(Situacao::Autorizada) {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha. A pasta que nao se le agora nao desfaz a
@@ -321,17 +324,30 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     })
 }
 
-/// A frase da nota recusada enquanto outra janela a retoma: vale o que a outra fez dela.
-pub(super) fn em_outra_janela(situacao: Option<Situacao>) -> String {
-    match situacao {
-        Some(s @ (Situacao::Autorizada | Situacao::Denegada | Situacao::Cancelada)) => format!(
-            "Outra janela ja resolveu esta nota, e ela esta {}: veja-a na lista, e nao emita outra no lugar.",
-            s.texto()
+/// A frase da nota cuja recusa so' vale para este envio, porque outra janela cuida dela: o que a SEFAZ disse aqui e o que a
+/// outra janela fez.
+pub(super) fn em_outra_janela(recusa: &str, atual: Option<&Registro>) -> String {
+    let outra = match atual {
+        Some(r)
+            if matches!(
+                r.situacao,
+                Situacao::Autorizada | Situacao::Denegada | Situacao::Cancelada
+            ) =>
+        {
+            format!(
+                "Outra janela ja resolveu esta nota, e ela esta {}: veja-a na lista, e nao emita outra no lugar.",
+                r.situacao.texto()
+            )
+        }
+        Some(r) if !r.substituida_por.is_empty() => format!(
+            "Outra janela pos esta venda no EPEC de chave {}: nao emita outra no lugar.",
+            r.substituida_por
         ),
         _ => "Esta nota ja esta sendo retomada em outra janela: retome os pendentes para saber o resultado, e nao emita \
               outra no lugar."
             .into(),
-    }
+    };
+    format!("{}. {outra}", recusa.trim_end_matches('.'))
 }
 
 /// Grava na pasta o que o resultado da SEFAZ diz da nota e devolve a situacao dela depois: `None` quando a nota foi

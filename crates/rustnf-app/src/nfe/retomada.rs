@@ -705,13 +705,18 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     }
     let recusadas = feitos
         .iter()
-        .filter(|f| {
-            matches!(
-                f.status,
-                "rejeitada" | "denegada" | "numero_ja_usado" | "epec_vencido"
-            )
-        })
+        .filter(|f| matches!(f.status, "rejeitada" | "denegada" | "numero_ja_usado"))
         .count();
+    let vencidas = feitos.iter().filter(|f| f.status == "epec_vencido").count();
+    if recusadas == 0 && vencidas > 0 {
+        return Some(Erro::recusa(
+            "",
+            format!(
+                "{} da pasta: o prazo de registro do EPEC passou sem ele chegar a SEFAZ; inutilize o numero",
+                rustnf::texto::quantas(vencidas, "nota saiu", "notas sairam")
+            ),
+        ));
+    }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
         f.status == "rejeitada" && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))

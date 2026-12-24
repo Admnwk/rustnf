@@ -235,6 +235,7 @@ impl ResumoDaRetomada {
             .iter()
             .filter(|l| l.gravidade == Gravidade::Erro)
             .count();
+        let vencidas = feitos.iter().filter(|f| f.status == "epec_vencido").count();
         let ficou = feitos.iter().any(|f| {
             f.status == "rejeitada"
                 && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
@@ -245,6 +246,14 @@ impl ResumoDaRetomada {
                 format!(
                     "{} sem resposta da SEFAZ: tente de novo mais tarde e não emita outra nota no lugar.",
                     contagem(sem, "nota segue", "notas seguem")
+                ),
+            )
+        } else if vencidas > 0 && vencidas == recusadas {
+            (
+                Gravidade::Erro,
+                format!(
+                    "{} da lista: o prazo do EPEC passou sem ele chegar à SEFAZ. Inutilize o número.",
+                    contagem(vencidas, "nota saiu", "notas saíram")
                 ),
             )
         } else if recusadas > 0 {
@@ -372,12 +381,12 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ),
         _ => (Gravidade::Neutro, "sem mudança"),
     };
-    // o que a pasta nao guardou direito vai junto do que a SEFAZ disse
+    // o que a pasta nao guardou direito vai junto do que a SEFAZ disse; nos primeiros o texto ja' diz tudo
     let texto = match (f.status, &f.aviso) {
-        ("autorizada" | "cancelada" | "denegada" | "sem_resposta", Some(aviso)) => {
-            format!("{texto}. Atenção: {aviso}")
+        ("" | "consulta_recusada" | "outro_ambiente" | "epec_vencido", _) | (_, None) => {
+            texto.to_string()
         }
-        _ => texto.to_string(),
+        (_, Some(aviso)) => format!("{texto}. Atenção: {aviso}"),
     };
     LinhaDaRetomada {
         numero: f.numero.clone(),
@@ -438,6 +447,12 @@ mod testes {
         sem_evento.status = "sem_resposta";
         sem_evento.situacao = Some(Situacao::Epec);
         assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));
+        sem_evento.status = "numero_ja_usado";
+        assert!(linha(&sem_evento).texto.contains("nao guardou o evento"));
+        let vencido = feita("epec_vencido", "consultou", None);
+        let r = ResumoDaRetomada::do_resultado(Ok(vec![vencido]));
+        assert_eq!(r.gravidade, Gravidade::Erro);
+        assert!(!r.texto.contains("recusada"), "{}", r.texto);
         let mut sem_pasta = feita("autorizada", "consultou", Some(Situacao::Pendente));
         sem_pasta.aviso = Some("a pasta nao gravou o resultado".into());
         let sem_pasta = linha(&sem_pasta);

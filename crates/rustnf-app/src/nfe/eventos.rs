@@ -352,12 +352,13 @@ pub async fn epec_substituindo<T: Transporte>(
             gastar_o_numero(notas, &registro)?;
         }
         let saiu = notas.descartar_se_ninguem_retomou(&registro.chave)?;
-        let situacao = local(ctx, &registro.chave).map(|n| n.situacao);
+        let atual = notas.registro(&registro.chave).ok();
+        let situacao = atual.as_ref().map(|n| n.situacao);
         let mut r = r;
         if !saiu {
             // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
             r.desfecho = DesfechoEvento::SemResposta;
-            r.frase = em_outra_janela(situacao);
+            r.frase = em_outra_janela(&r.frase, atual.as_ref());
         }
         return Ok(EpecRegistrado {
             registrado: Registrado {
