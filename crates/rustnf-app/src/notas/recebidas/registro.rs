@@ -5,14 +5,11 @@
 //! A linha do indice das NFS-e recebidas, o papel do titular nela e a situacao.
 
 use rustnf::nfse::adn::{PapelTitular, TipoEventoAdn};
-use rustnf::nfse::eventos::{CANCELAMENTO, SUBSTITUICAO, TIPOS};
+use rustnf::nfse::eventos::{
+    CANCELAMENTO, CANCELAMENTO_DEFERIDO, CANCELAMENTO_POR_OFICIO, SUBSTITUICAO, TIPOS,
+};
 use rustnf::nfse::leitura::Nfse;
 use serde::{Deserialize, Serialize};
-
-/// Cancelamento deferido pelo fisco depois do pedido de analise fiscal.
-const CANCELAMENTO_DEFERIDO: &str = "105104";
-/// Cancelamento por oficio (o fisco cancela a nota).
-const CANCELAMENTO_POR_OFICIO: &str = "305101";
 
 /// O papel do titular do certificado na nota: o que o fez aparecer na distribuicao.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

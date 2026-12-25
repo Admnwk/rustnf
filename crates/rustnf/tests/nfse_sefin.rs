@@ -882,6 +882,27 @@ async fn cancelada_le_o_cancelamento_na_lista_eventos() {
 }
 
 #[tokio::test]
+async fn cancelada_procura_todo_evento_que_tira_a_nota_de_valor() {
+    let ch = chave();
+    let evento = |tipo: &str| format!("/nfse/{ch}/eventos/{tipo}/1");
+    for tipo in ["101101", "105102", "105104", "305101"] {
+        let (c, _) = cli(vec![(
+            "GET",
+            evento(tipo),
+            evento_resp(&ch, tipo, 1, "2026-11-25T09:00:00-03:00"),
+        )]);
+        let r = c.cancelada(&ch).await;
+        assert_eq!(r.status, Status::Ok, "{tipo}: {}", r.frase);
+        // sem resposta sobre um deles nao da' para dizer que a nota vale
+        let (c, _) = cli(vec![("GET", evento(tipo), j(500, json!({})))]);
+        assert_eq!(c.cancelada(&ch).await.status, Status::Erro, "{tipo}");
+    }
+    let (c, f) = cli(vec![]);
+    assert_eq!(c.cancelada(&ch).await.status, Status::NaoEncontrada);
+    assert_eq!(f.pedidos().len(), 4);
+}
+
+#[tokio::test]
 async fn consultas_com_identificador_ruim_nao_chegam_a_rede() {
     let ch = chave();
     let (c, f) = cli(vec![]);

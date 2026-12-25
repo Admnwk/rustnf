@@ -634,7 +634,7 @@ $ rustnf notas atualizar --de 2026-10-01 --ate 2026-10-31 --pfx certificado.pfx 
   as sequências do tipo, e não aceita um evento antigo no lugar.
 * `notas atualizar [--de --ate --situacao --busca] [--intervalo-ms N]` consulta uma nota e uma consulta por vez, com
   um intervalo entre elas (200 ms por padrão, cortesia com o serviço). A regra, parando no primeiro evento que decide:
-  101101 ou 105104, cancelada; 105102, substituída; 101103 sem decisão (mais pedidos do que 105105), em análise fiscal;
+  101101, 105104 ou 305101, cancelada; 105102, substituída; 101103 sem decisão (mais pedidos do que 105105), em análise fiscal;
   senão, autorizada, e a Sefin precisa confirmar que a nota existe. Imprime o que mudou e o que falhou e sai com 4 se
   alguma nota não pôde ser conferida (sem resposta, recusa, nota não encontrada). Uma nota que a pasta dá como
   cancelada ou substituída e que a Sefin não mostra assim **nunca volta para autorizada**: ela vai para as falhas, como
@@ -1468,7 +1468,8 @@ e sem pasta de notas, o pedido precisa vir completo, com o `numero`.
 nunca vira segunda nota, mesmo depois de um 504 ou de uma conexão que caiu. Com a primeira chamada ainda no ar, a
 repetição recebe 409 (`conflito`); depois dela, a NFS-e sai com o mesmo número de DPS (a Sefin devolve a nota que já
 existe) e a NF-e e a NFC-e que já estão na pasta são recusadas (409) com a chave de acesso delas; a nota rejeitada sai da
-pasta, e a repetição emite de novo. A mesma chave com outro pedido é recusada (409). Com o perfil `preparar`, a repetição
+pasta, e a repetição emite de novo. A NFS-e da primeira chamada que foi cancelada depois não é refeita com a mesma
+chave: para emitir de novo, use outra. A mesma chave com outro pedido é recusada (409). Com o perfil `preparar`, a repetição
 devolve o mesmo pedido aguardando. A chave mora em `<pasta de notas>/idempotencia/` (o nome do arquivo é o sha256 da
 chave) e precisa da pasta de notas. No MCP é o campo `chave_idempotencia` das ferramentas de emissão; na linha de
 comando, `--chave-idempotencia` em `rustnf emitir`, `rustnf nfe emitir`, `rustnf nfe epec` e `rustnf nfce emitir`.
@@ -1880,7 +1881,7 @@ e a tela explica.
 **Conferir situação na Sefin** (botão da primeira linha): confere as notas que a lista mostra agora (a busca, o filtro e o
 período da tela), uma de cada vez e uma consulta por vez, com pausa entre elas (200 ms), fora da linha da tela. Mostra o
 andamento ("Conferindo 12 de 40...") e o botão **Parar**: o que já foi conferido fica gravado na pasta. Com mais de 50
-notas, diz antes quanto tempo leva no mínimo (são pelo menos 5 consultas por nota) e pede confirmação. O resultado vem em
+notas, diz antes quanto tempo leva no mínimo (são pelo menos 6 consultas por nota) e pede confirmação. O resultado vem em
 palavras: quantas notas mudaram de situação (de Autorizada para Cancelada, por exemplo), quantas já estavam iguais e, de
 cada nota que não deu para conferir, o que aconteceu e o que fazer. A pasta nunca volta de cancelada para autorizada por
 aqui: a divergência vai para as falhas, para você abrir a nota e conferir. A lista se atualiza sozinha. Pasta vazia, leitura com erro ("Tentar de novo") e busca sem resultado tem tela própria. Setas movem

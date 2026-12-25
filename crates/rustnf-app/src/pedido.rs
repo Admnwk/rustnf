@@ -75,6 +75,8 @@ pub const AVISO_SEM_CONFERIR: &str =
      cancelada: consulte-a pela chave antes de entrega-la";
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
+const AVISO_CHAVE_SEM_VALOR: &str = "a chave de idempotencia nao pode ser atualizada: para emitir de novo use OUTRA chave (a mesma \
+     mandaria o numero antigo, da nota que nao vale mais)";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
 /// O que do pedido se compara com a nota recuperada.
@@ -227,6 +229,8 @@ pub async fn emitir_pedido_completo(
 ) -> Result<Emitida, Erro> {
     aplicar_emitente(&mut pedido, emitente);
     let mut numero_da_pasta = None;
+    // o numero veio da chamada anterior com a mesma chave de idempotencia
+    let mut numero_da_chave = false;
     // a reserva do numero vale ate' o fim desta emissao (depois do `confirmar` da autorizada)
     let mut _reserva = None;
     if let (Some(notas), true) = (notas, pedido.is_object()) {
@@ -240,6 +244,7 @@ pub async fn emitir_pedido_completo(
             {
                 pedido["numero"] = json!(n);
                 numero_da_pasta = Some(n);
+                numero_da_chave = true;
             }
         }
         if ausente(&pedido, "numero") {
@@ -288,9 +293,15 @@ pub async fn emitir_pedido_completo(
             ("cancelada", "situacao (cancelada)")
         };
         diferencas.push(difere);
+        // com o numero da chamada anterior, a nota pode ser a DESTE pedido, autorizada sem resposta e cancelada depois: a
+        // repeticao automatica nao a refaz sozinha
+        let refazer = if numero_da_chave {
+            "Para emitir de novo, use OUTRA chave de idempotencia."
+        } else {
+            "Emita de novo com outro numero."
+        };
         resultado.frase = format!(
-            "A DPS {serie}/{numero} ja tinha gerado uma NFS-e, que esta {como}: a nota deste pedido NAO foi emitida. Emita de \
-             novo com outro numero."
+            "A DPS {serie}/{numero} ja tinha gerado uma NFS-e, que esta {como}: a nota deste pedido NAO foi emitida. {refazer}"
         );
     }
     let mut emitida = Emitida {
@@ -312,6 +323,15 @@ pub async fn emitir_pedido_completo(
         && idempotencia::esquecer_numero().is_err()
     {
         emitida.aviso = Some(AVISO_CHAVE_REJEITADA);
+    }
+    // o numero que a pasta acabou de dar era o de uma nota antiga que nao vale: a repeticao com a mesma chave sai com o
+    // seguinte, em vez de achar sempre a mesma nota
+    if sem_valor.is_some()
+        && numero_da_pasta.is_some()
+        && !numero_da_chave
+        && idempotencia::esquecer_numero().is_err()
+    {
+        emitida.aviso = Some(AVISO_CHAVE_SEM_VALOR);
     }
     if let (Some(notas), Status::Autorizada) = (notas, emitida.resultado.status) {
         // o numero foi gasto na Sefin mesmo que a guarda do XML falhe
@@ -1282,6 +1302,62 @@ mod testes {
             ))
             .unwrap();
             assert_eq!(json["cancelada"], true);
+        }
+    }
+
+    #[test]
+    fn a_mesma_chave_so_refaz_a_nota_sem_valor_que_nao_pode_ser_a_dela() {
+        let emitir = |pasta: &PastaTemporaria, notas: &Notas, emissor: &Falso| {
+            let i = crate::idempotencia::Idempotencia::tomar(
+                Some(pasta.caminho()),
+                "pedido-c",
+                "emitir_nfse",
+                &pedido_sem_numero(),
+            )
+            .unwrap();
+            bloquear(i.valer_durante(emitir_pedido_completo(
+                emissor,
+                pedido_sem_numero(),
+                &Emitente::default(),
+                60,
+                Some(notas),
+            )))
+            .unwrap()
+        };
+        let cancelada = || Falso {
+            evento: "101101",
+            ..recuperador()
+        };
+        let nova = || Falso {
+            recuperada: false,
+            ..recuperador()
+        };
+        // pasta nova, numero de uma nota antiga ja' cancelada: a repeticao sai com o seguinte
+        let pasta = PastaTemporaria::nova("idem-sem-valor");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let e = emitir(&pasta, &notas, &cancelada());
+        assert_eq!((e.numero_dps, e.aviso), (Some(1), None));
+        assert!(e.resultado.frase.ends_with("com outro numero."));
+        assert_eq!(emitir(&pasta, &notas, &nova()).numero_dps, Some(2));
+
+        // a 1a chamada ficou sem resposta e a nota dela foi cancelada: a repeticao nao emite outra sozinha
+        let pasta = PastaTemporaria::nova("idem-cancelada-depois");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        emitir(
+            &pasta,
+            &notas,
+            &Falso {
+                status: Status::Pendente,
+                ..nova()
+            },
+        );
+        for _ in 0..2 {
+            let e = emitir(&pasta, &notas, &cancelada());
+            assert_eq!(e.numero_dps, Some(1));
+            assert!(e
+                .resultado
+                .frase
+                .ends_with("use OUTRA chave de idempotencia."));
         }
     }
 

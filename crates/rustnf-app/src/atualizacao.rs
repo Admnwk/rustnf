@@ -8,7 +8,7 @@
 //! entre as consultas (cortesia com o servico: nenhuma consulta corre em paralelo). A regra, na ordem, parando no
 //! primeiro evento que decide:
 //!
-//! 1. 101101 (cancelamento) ou 105104 (cancelamento deferido em analise fiscal): cancelada;
+//! 1. 101101 (cancelamento), 105104 (cancelamento deferido em analise fiscal) ou 305101 (por oficio): cancelada;
 //! 2. 105102 (cancelamento por substituicao): substituida;
 //! 3. 101103 (pedido de analise fiscal) sem 105104 e com mais pedidos do que indeferimentos (105105): em analise
 //!    fiscal;
@@ -22,7 +22,9 @@
 
 use std::time::Duration;
 
-use rustnf::nfse::eventos::{ANALISE_FISCAL, CANCELAMENTO, SUBSTITUICAO};
+use rustnf::nfse::eventos::{
+    ANALISE_FISCAL, CANCELAMENTO, CANCELAMENTO_DEFERIDO, CANCELAMENTO_POR_OFICIO, SUBSTITUICAO,
+};
 use rustnf::nfse::sefin::Status;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -32,8 +34,6 @@ use crate::erro::Erro;
 use crate::notas::{Filtro, Notas, Registro, Situacao};
 use crate::pedido::{conferir_sem_resposta, DestinoDaDps};
 
-/// Cancelamento deferido pelo fisco depois do pedido de analise.
-const CANCELAMENTO_DEFERIDO: &str = "105104";
 /// Cancelamento indeferido pelo fisco depois do pedido de analise.
 const CANCELAMENTO_INDEFERIDO: &str = "105105";
 /// Quantas sequencias de um mesmo tipo se contam, no maximo.
@@ -213,7 +213,7 @@ async fn ver_na_sefin(
         com_analise_indeferida: false,
         evento_de_cancelamento: None,
     };
-    for tipo in [CANCELAMENTO, CANCELAMENTO_DEFERIDO] {
+    for tipo in [CANCELAMENTO, CANCELAMENTO_DEFERIDO, CANCELAMENTO_POR_OFICIO] {
         if let Some(xml) = evento(emissor, ritmo, chave, tipo, 1).await? {
             return Ok(Vista {
                 evento_de_cancelamento: Some(xml),

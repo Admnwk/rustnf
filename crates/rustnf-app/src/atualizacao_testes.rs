@@ -27,9 +27,11 @@ async fn cada_linha_da_regra_da_situacao() {
             registro(4, Situacao::Autorizada, "Em analise"),
             registro(5, Situacao::Autorizada, "Indeferida"),
             registro(6, Situacao::Autorizada, "Sem evento"),
+            registro(7, Situacao::Autorizada, "Por oficio"),
         ],
     );
     let falso = Falso::novo()
+        .com_evento(7, "305101", 1)
         .com_evento(1, "101101", 1)
         .com_evento(2, "101103", 1)
         .com_evento(2, "105104", 1)
@@ -40,9 +42,9 @@ async fn cada_linha_da_regra_da_situacao() {
         .com_nota(5)
         .com_nota(6);
     let r = rodar(&falso, &notas, &Filtro::default()).await;
-    assert_eq!(r.conferidas, 6);
+    assert_eq!(r.conferidas, 7);
     assert!(r.falhas.is_empty(), "{:?}", r.falhas);
-    let mudancas: Vec<(u64, Situacao)> = [1, 2, 3, 4]
+    let mudancas: Vec<(u64, Situacao)> = [1, 2, 3, 4, 7]
         .iter()
         .map(|n| (*n, situacao_de(&notas, *n)))
         .collect();
@@ -53,11 +55,12 @@ async fn cada_linha_da_regra_da_situacao() {
             (2, Situacao::Cancelada),
             (3, Situacao::Substituida),
             (4, Situacao::AnaliseFiscal),
+            (7, Situacao::Cancelada),
         ]
     );
     assert_eq!(situacao_de(&notas, 5), Situacao::Autorizada);
     assert_eq!(situacao_de(&notas, 6), Situacao::Autorizada);
-    assert_eq!(r.mudaram.len(), 4);
+    assert_eq!(r.mudaram.len(), 5);
     assert_eq!(r.iguais, 2);
     let uma = r.mudaram.iter().find(|m| m.chave == chave(4)).unwrap();
     assert_eq!(
@@ -279,9 +282,9 @@ async fn respeita_o_intervalo_e_nunca_consulta_em_paralelo() {
         .await
         .unwrap();
     assert_eq!(r.iguais, 2);
-    // 4 consultas de evento + 1 da nota, por nota
+    // 5 consultas de evento + 1 da nota, por nota
     let chamadas = falso.chamadas.lock().unwrap().clone();
-    assert_eq!(chamadas.len(), 10);
+    assert_eq!(chamadas.len(), 12);
     assert_eq!(
         falso.simultaneas.load(Ordering::SeqCst),
         1,

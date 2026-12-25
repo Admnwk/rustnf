@@ -487,7 +487,8 @@ pub struct PedidoServico {
 /// A nota emitida, para a tela. Rejeicao e falha de rede chegam como [`ErroMotor`], com o motivo.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Emissao {
-    /// O status da Sefin (`autorizada`).
+    /// O status da Sefin (`autorizada`). Na nota que ja existia, a situacao dela agora: `cancelada`, `substituida` ou
+    /// `nao_conferida` (a Sefin nao respondeu; o resumo avisa).
     pub situacao: String,
     /// Chave de acesso da nota (vazia se nao autorizada).
     pub chave: String,
@@ -1911,8 +1912,12 @@ fn emissao_de(e: &Emitida) -> Result<Emissao, ErroMotor> {
         .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
         .unwrap_or_default();
     Ok(Emissao {
-        // a recuperada pode estar cancelada ou substituida; sem saber, o aviso esta no resumo
-        situacao: e.situacao.unwrap_or(Situacao::Autorizada).texto().into(),
+        situacao: match e.situacao {
+            Some(s) => s.texto(),
+            None if r.recuperada => "nao_conferida",
+            None => Situacao::Autorizada.texto(),
+        }
+        .into(),
         chave: r.chave.clone(),
         numero: r
             .nfse
@@ -2384,6 +2389,30 @@ mod testes {
             corpo: None,
             detalhe: String::new(),
         }
+    }
+
+    #[test]
+    fn a_nota_que_ja_existia_diz_a_situacao_dela() {
+        let nota = |recuperada, situacao| {
+            let e = emissao_de(&Emitida {
+                resultado: Resultado {
+                    recuperada,
+                    ..resposta(Status::Autorizada, "")
+                },
+                numero_dps: None,
+                guardada: None,
+                aviso: None,
+                sem_resposta: None,
+                diferencas: Vec::new(),
+                situacao,
+            });
+            e.unwrap().situacao
+        };
+        assert_eq!(nota(false, None), "autorizada");
+        assert_eq!(nota(true, Some(Situacao::Autorizada)), "autorizada");
+        assert_eq!(nota(true, Some(Situacao::Cancelada)), "cancelada");
+        // sem resposta sobre o cancelamento, nao se diz que ela vale
+        assert_eq!(nota(true, None), "nao_conferida");
     }
 
     #[async_trait::async_trait]
