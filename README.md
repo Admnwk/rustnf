@@ -508,7 +508,7 @@ seção e o campo no erro.
 |---|---|
 | `[emitente]` | `cnpj` ou `cpf`, `nome`, `inscricao_municipal`, `municipio` (IBGE, 7 dígitos), `op_simples` (1, 2 ou 3), `regime_apuracao` (0 = não informar), `regime_especial`, `serie`, `aliquota_iss` (vazio = não informar) |
 | `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção), `ca_pem` (arquivo PEM com uma raiz de confiança a mais, para um simulador) |
-| `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para um simulador: `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador |
+| `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para um simulador: `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador. Em produção com um endereço que não é `.gov.br`, a linha de comando avisa que a nota não vale, e a janela mostra o selo "Simulador" |
 | `[notas]` | `pasta` (vazio = não guardar) |
 | `[danfse]` | `canhoto` |
 | `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |
@@ -656,7 +656,8 @@ Sem `numero` no pedido, o `emitir` usa o próximo da série. O número só avan�
 aquela série e aquele número de DPS: se os dados dela não forem os do pedido (sobra de uma tentativa anterior), a
 resposta traz `recuperada_difere` com o que difere (tomador, valor, código do serviço, competência, ou a situação, quando a nota
 que existe está cancelada ou substituída) e a nota do pedido
-NÃO foi emitida; emita de novo, que o número já avançou. A situação de cada nota no índice é `autorizada`, `cancelada`, `substituida` ou `analise_fiscal` (um índice com as duas últimas não é lido pela versão 0.4.0). O `cancelar` marca a nota como cancelada no índice; o `evento registrar` de um 101103 a marca em análise fiscal; o `notas atualizar` confere todas na Sefin; se a Sefin
+NÃO foi emitida; emita de novo, que o número já avançou. A nota recuperada traz também `cancelada` (`true`, `false`, ou `null` com um
+`aviso`, quando a Sefin não respondeu). A situação de cada nota no índice é `autorizada`, `cancelada`, `substituida` ou `analise_fiscal` (um índice com as duas últimas não é lido pela versão 0.4.0). O `cancelar` marca a nota como cancelada no índice; o `evento registrar` de um 101103 a marca em análise fiscal; o `notas atualizar` confere todas na Sefin; se a Sefin
 recusar o pedido e a nota já tiver o cancelamento registrado (envio anterior sem resposta, ou feito em outro lugar), a
 resposta é `registrado` com `recuperada: true`, e as mensagens da recusa vêm em `alertas`.
 As gravações são atômicas (arquivo temporário e `rename`); o nome do arquivo vem só da chave de acesso conferida. A

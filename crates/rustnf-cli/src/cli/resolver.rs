@@ -90,6 +90,11 @@ pub(super) fn emissor(
     let pfx = pfx(e, sefin.pfx.as_deref())?;
     let ambiente = ambiente(e, sefin.ambiente)?;
     let senha = senha(e, cofre, &sefin.senha, &pfx, stdin_ocupado)?;
+    certificado::avisar_do_simulador(
+        "[sefin.urls]",
+        ambiente.codigo() == 1,
+        e.config.sefin.simulador(),
+    );
     certificado::emissor(
         &pfx,
         &senha,

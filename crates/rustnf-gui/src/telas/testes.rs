@@ -692,3 +692,38 @@ fn o_teclado_rola_a_tela_e_o_tab_leva_a_tela_ate_o_campo(cx: &mut TestAppContext
     let de_volta = deslocamento(cx, &raiz);
     assert!(de_volta > longe, "Shift+Tab: {de_volta} x {longe}");
 }
+
+#[gpui_kit::test]
+fn o_selo_da_janela_diz_que_o_endereco_e_de_simulador(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_lista::EscolhaDeNotas;
+    let pasta = PastaTemporaria::nova("janela-simulador");
+    let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
+    let arquivo = arquivo_completo(&pasta, &pfx);
+    let cofre = || Arc::new(CofreEmMemoria::novo());
+    let (_, raiz) = abrir(cx, servicos(&arquivo, cofre(), sem_rede()));
+    assert!(
+        cx.update(|cx| !raiz.read(cx).no_simulador()),
+        "sem trocar nada"
+    );
+
+    let mut c = Config::ler(&arquivo).unwrap();
+    c.nfe
+        .urls
+        .insert("autorizacao".into(), "http://127.0.0.1:4050/x".into());
+    c.salvar(&arquivo).unwrap();
+    let (_, raiz) = abrir(cx, servicos(&arquivo, cofre(), sem_rede()));
+    cx.update(|cx| {
+        raiz.update(cx, |r, _| {
+            r.tela = Tela::Notas;
+            r.escolha_notas = EscolhaDeNotas::Nfse;
+            assert!(!r.no_simulador(), "a NFS-e segue na Sefin");
+            r.escolha_notas = EscolhaDeNotas::Nfe;
+            assert!(r.no_simulador());
+            r.escolha_notas = EscolhaDeNotas::Nfce;
+            assert!(r.no_simulador(), "a NFC-e usa os enderecos da NF-e");
+            r.tela = Tela::NovaNota;
+            r.escolha_notas = EscolhaDeNotas::Nfe;
+            assert!(r.no_simulador(), "a NF-e nova tambem");
+        });
+    });
+}

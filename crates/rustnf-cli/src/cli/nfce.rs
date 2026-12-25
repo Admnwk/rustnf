@@ -84,6 +84,11 @@ pub(super) async fn executar(
     let pfx = resolver::pfx(&efetiva, cert.pfx.as_deref())?;
     let senha = resolver::senha(&efetiva, cofre, &cert.senha, &pfx, acao.pedido_do_stdin())?;
     let certificado = super::certificado::abrir(&pfx, &senha)?;
+    super::certificado::avisar_do_simulador(
+        "[nfe.urls]",
+        cfg.nfe.tp_amb() == 1,
+        cfg.nfe.simulador(),
+    );
     let cliente = nfe::cliente_real(&certificado, &cfg)?;
     let notas = pasta_da(&cfg)?;
     let ctx = Contexto::novo(&cliente, &certificado, &cfg, notas.as_ref()).com_qr(qr);

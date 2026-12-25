@@ -90,7 +90,23 @@ async fn o_binario_emite_e_busca_as_recebidas_no_endereco_da_configuracao() {
     let (codigo, texto) = rodar(&pasta, &config, &["emitir", &pedido]);
     assert_eq!(codigo, 3, "{texto}");
     assert!(texto.contains("E9999"), "{texto}");
+    assert!(
+        !texto.contains("a nota NAO vale"),
+        "so' em producao: {texto}"
+    );
     rodar(&pasta, &config, &["recebidas", "sincronizar"]);
+    // a sobra de um teste numa configuracao de producao se anuncia
+    for comando in [&["sefin", "testar"][..], &["emitir", &pedido]] {
+        let (_, texto) = rodar(
+            &pasta,
+            &config,
+            &[comando, &["--ambiente", "producao"]].concat(),
+        );
+        assert!(
+            texto.contains("[sefin.urls]") && texto.contains("a nota NAO vale"),
+            "{texto}"
+        );
+    }
 
     let pedidos = pedidos.lock().unwrap().clone();
     assert_eq!(pedidos[0], "POST /SefinNacional/nfse", "{pedidos:?}");

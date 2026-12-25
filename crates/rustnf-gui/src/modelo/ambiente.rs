@@ -92,6 +92,10 @@ impl Ambiente {
 /// ambiente, para ninguem tomar o teste por producao ou por producao restrita.
 pub const SELO_DA_DEMONSTRACAO: &str = "Demonstração: nada é enviado";
 
+/// O selo de quem trocou os enderecos do governo por um simulador (`[sefin.urls]` ou `[nfe.urls]`), com as cores da
+/// demonstracao: a sobra de um teste nao pode parecer producao.
+pub const SELO_DO_SIMULADOR: &str = "Simulador: as notas não valem";
+
 /// As cores do selo da demonstracao.
 pub const CORES_DA_DEMONSTRACAO: CoresDoSelo = CoresDoSelo {
     fundo: 0x0052_3A9E,

@@ -141,6 +141,12 @@ pub struct Sefin {
 }
 
 impl Sefin {
+    /// O simulador de `[sefin.urls]` (`host:porta`), se algum endereco trocado nao e' do governo. A nota que vai la nao vale.
+    #[must_use]
+    pub fn simulador(&self) -> Option<String> {
+        super::nfe::endereco_de_fora(&self.urls)
+    }
+
     /// O algoritmo de assinatura configurado. Texto fora de `sha1` e `sha256`, que [`Config::validar`] recusa, cai no
     /// padrao.
     #[must_use]

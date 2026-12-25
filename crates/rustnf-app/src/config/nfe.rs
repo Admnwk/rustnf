@@ -116,6 +116,12 @@ impl Default for Nfe {
 }
 
 impl Nfe {
+    /// O simulador de `[nfe.urls]` (`host:porta`), se algum endereco trocado nao e' do governo. A nota que vai la nao vale.
+    #[must_use]
+    pub fn simulador(&self) -> Option<String> {
+        endereco_de_fora(&self.urls)
+    }
+
     /// O `tpAmb`: 1 producao, 2 homologacao.
     #[must_use]
     pub fn tp_amb(&self) -> u8 {
@@ -264,9 +270,45 @@ pub(super) fn url_permitida(url: &str) -> bool {
     }
 }
 
+/// O primeiro endereco que nao e' do governo (`.gov.br`), como `host:porta`: um simulador.
+pub(super) fn endereco_de_fora(urls: &BTreeMap<String, String>) -> Option<String> {
+    urls.values().find_map(|url| {
+        // CALADO-OK: a configuracao validada nao tem endereco ilegivel
+        let u = reqwest::Url::parse(url).ok()?;
+        let host = u.host_str()?;
+        if host.ends_with(".gov.br") {
+            return None;
+        }
+        Some(
+            u.port()
+                .map_or_else(|| host.to_string(), |p| format!("{host}:{p}")),
+        )
+    })
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_o_endereco_que_nao_e_do_governo_e_simulador() {
+        let com = |url: &str| BTreeMap::from([("autorizacao".to_string(), url.to_string())]);
+        assert_eq!(endereco_de_fora(&BTreeMap::new()), None);
+        assert_eq!(
+            endereco_de_fora(&com("https://nfe.fazenda.sp.gov.br/ws/x.asmx")),
+            None
+        );
+        for (url, host) in [
+            ("http://127.0.0.1:4070/x", "127.0.0.1:4070"),
+            (
+                "https://simulador.exemplo.com.br/x",
+                "simulador.exemplo.com.br",
+            ),
+            ("https://gov.br.exemplo.com.br/x", "gov.br.exemplo.com.br"),
+        ] {
+            assert_eq!(endereco_de_fora(&com(url)).as_deref(), Some(host));
+        }
+    }
 
     fn campo(n: &Nfe) -> (String, String) {
         match validar(n) {

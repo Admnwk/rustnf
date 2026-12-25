@@ -64,8 +64,15 @@ pub struct Emitida {
     /// emitir: sobrou de uma tentativa anterior com outros dados. A que esta cancelada ou substituida tambem difere:
     /// o pedido queria uma nota que vale.
     pub diferencas: Vec<&'static str>,
+    /// Nota RECUPERADA: a situacao dela na Sefin agora (autorizada, cancelada ou substituida). `None` = a nota e' a deste
+    /// envio, ou a Sefin nao respondeu (o `aviso` conta).
+    pub situacao: Option<Situacao>,
 }
 
+/// O [`Emitida::aviso`] da nota recuperada cujo cancelamento nao se pode conferir agora.
+pub const AVISO_SEM_CONFERIR: &str =
+    "a nota ja existia na Sefin com este numero de DPS, e nao deu para conferir agora se ela foi \
+     cancelada: consulte-a pela chave antes de entrega-la";
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
@@ -194,6 +201,10 @@ pub async fn emitir_pedido(
     if !emitida.diferencas.is_empty() {
         saida["recuperada_difere"] = json!(emitida.diferencas);
     }
+    if emitida.resultado.recuperada {
+        // como na consulta pela chave: `null` = nao deu para saber
+        saida["cancelada"] = json!(emitida.situacao.map(|s| s != Situacao::Autorizada));
+    }
     if let Some(n) = emitida.numero_dps {
         saida["numero_dps"] = json!(n);
     }
@@ -266,9 +277,12 @@ pub async fn emitir_pedido_completo(
         (Some(nfse), true) => enviado.diferencas(nfse),
         _ => Vec::new(),
     };
-    let sem_valor = recuperada_sem_valor(emissor, &resultado).await;
-    if let Some(s) = &sem_valor {
-        let (como, difere) = if s.situacao == Situacao::Substituida {
+    let achada = situacao_da_recuperada(emissor, &resultado).await;
+    let sem_valor = achada
+        .as_ref()
+        .filter(|a| !matches!(a.situacao, None | Some(Situacao::Autorizada)));
+    if let Some(s) = sem_valor {
+        let (como, difere) = if s.situacao == Some(Situacao::Substituida) {
             ("substituida", "situacao (substituida)")
         } else {
             ("cancelada", "situacao (cancelada)")
@@ -283,9 +297,13 @@ pub async fn emitir_pedido_completo(
         resultado,
         numero_dps: numero_da_pasta,
         guardada: None,
-        aviso: None,
+        aviso: achada
+            .as_ref()
+            .filter(|a| a.situacao.is_none())
+            .map(|_| AVISO_SEM_CONFERIR),
         sem_resposta,
         diferencas,
+        situacao: achada.as_ref().and_then(|a| a.situacao),
     };
     // rejeitada: o numero da pasta voltou a ficar livre e a chave de idempotencia nao o segura mais (a repeticao reserva
     // de novo; se outra emissao o tomou no meio, ela nao recebe a nota da outra)
@@ -300,14 +318,14 @@ pub async fn emitir_pedido_completo(
         let confirmado = confirmar(notas, &serie, &numero);
         let guardada = guardar(notas, &emitida.resultado, &serie, &numero);
         emitida.guardada = Some(guardada);
-        if let (true, Some(s)) = (guardada, &sem_valor) {
+        if let (true, Some(s)) = (guardada, sem_valor) {
             // CALADO-OK: sem a marca, a frase ja' diz que a nota nao vale, e a conferencia da pasta com a Sefin a acerta
-            let _ = if s.situacao == Situacao::Cancelada {
+            let _ = if s.situacao == Some(Situacao::Substituida) {
+                notas.definir_situacao(&s.chave, Situacao::Substituida)
+            } else {
                 notas
                     .marcar_cancelada_com_evento(&s.chave, &s.evento)
                     .map(|_| ())
-            } else {
-                notas.definir_situacao(&s.chave, s.situacao)
             };
         }
         if !(guardada && confirmado) {
@@ -321,16 +339,18 @@ pub async fn emitir_pedido_completo(
     Ok(emitida)
 }
 
-/// A nota recuperada que nao vale mais, com o evento que a tirou de valor.
-struct SemValor {
+/// O que a Sefin diz agora da nota recuperada.
+struct Achada {
     chave: String,
-    situacao: Situacao,
+    /// `None` = nao respondeu.
+    situacao: Option<Situacao>,
+    /// O evento que a tirou de valor (vazio = nenhum).
     evento: String,
 }
 
-/// A nota recuperada esta cancelada ou substituida? O XML dela nao diz: so' os eventos. `None` = ela vale, a nota e' a deste
-/// envio, ou a Sefin nao respondeu agora (a conferencia da pasta descobre depois).
-async fn recuperada_sem_valor(emissor: &dyn Emissor, r: &Resultado) -> Option<SemValor> {
+/// A nota recuperada esta cancelada ou substituida? O XML dela nao diz: so' os eventos. `None` = a nota e' a deste envio, ou
+/// nao ha nota.
+async fn situacao_da_recuperada(emissor: &dyn Emissor, r: &Resultado) -> Option<Achada> {
     let nfse = r.nfse.as_ref()?;
     if !r.recuperada || r.status != Status::Autorizada {
         return None;
@@ -340,19 +360,19 @@ async fn recuperada_sem_valor(emissor: &dyn Emissor, r: &Resultado) -> Option<Se
     } else {
         r.chave.clone()
     };
-    let evento = emissor.cancelada(&chave).await;
-    if evento.status != Status::Ok {
-        return None;
-    }
-    let substituida = ler_evento(&evento.xml_retorno).is_ok_and(|e| e.tipo == SUBSTITUICAO);
-    Some(SemValor {
+    let e = emissor.cancelada(&chave).await;
+    let situacao = match e.status {
+        Status::Ok if ler_evento(&e.xml_retorno).is_ok_and(|e| e.tipo == SUBSTITUICAO) => {
+            Some(Situacao::Substituida)
+        }
+        Status::Ok => Some(Situacao::Cancelada),
+        Status::NaoEncontrada => Some(Situacao::Autorizada),
+        _ => None,
+    };
+    Some(Achada {
         chave,
-        situacao: if substituida {
-            Situacao::Substituida
-        } else {
-            Situacao::Cancelada
-        },
-        evento: evento.xml_retorno,
+        situacao,
+        evento: e.xml_retorno,
     })
 }
 
@@ -636,7 +656,7 @@ mod testes {
         nunca_responde: bool,
         /// Arquivo que se estraga entre o envio e a resposta.
         estraga: Option<std::path::PathBuf>,
-        /// O tipo do evento que tirou a nota recuperada de valor; vazio = nenhum.
+        /// O tipo do evento que tirou a nota recuperada de valor; vazio = nenhum, `?` = a Sefin nao responde a pergunta.
         evento: &'static str,
     }
 
@@ -716,6 +736,12 @@ mod testes {
             if self.evento.is_empty() {
                 return Resultado {
                     status: Status::NaoEncontrada,
+                    ..self.responder()
+                };
+            }
+            if self.evento == "?" {
+                return Resultado {
+                    status: Status::Erro,
                     ..self.responder()
                 };
             }
@@ -1243,9 +1269,51 @@ mod testes {
             let guardadas = notas.listar().unwrap();
             assert_eq!(guardadas.len(), 1);
             assert_eq!(guardadas[0].situacao, situacao);
+            assert_eq!(e.situacao, Some(situacao));
             // o numero andou: a proxima emissao ja' sai com o seguinte
             assert_eq!(notas.proximo_numero("1").unwrap(), 2);
+            // o JSON diz o mesmo que o da consulta pela chave
+            let json = bloquear(emitir_pedido(
+                &emissor,
+                serde_json::from_str(DPS).unwrap(),
+                &Emitente::default(),
+                60,
+                None,
+            ))
+            .unwrap();
+            assert_eq!(json["cancelada"], true);
         }
+    }
+
+    #[test]
+    fn sem_poder_conferir_o_cancelamento_a_nota_recuperada_sai_com_aviso() {
+        let pasta = PastaTemporaria::nova("recuperada-sem-conferir");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let emissor = Falso {
+            evento: "?",
+            ..recuperador()
+        };
+        let e = bloquear(emitir_pedido_completo(
+            &emissor,
+            pedido_sem_numero(),
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert_eq!(e.situacao, None);
+        assert_eq!(e.aviso, Some(AVISO_SEM_CONFERIR));
+        assert_eq!(e.guardada, Some(true));
+        let json = bloquear(emitir_pedido(
+            &emissor,
+            serde_json::from_str(DPS).unwrap(),
+            &Emitente::default(),
+            60,
+            None,
+        ))
+        .unwrap();
+        assert!(json["cancelada"].is_null() && json.get("cancelada").is_some());
+        assert_eq!(json["aviso"], AVISO_SEM_CONFERIR);
     }
 
     #[test]
@@ -1261,6 +1329,7 @@ mod testes {
         ))
         .unwrap();
         assert!(!e.diferencas.iter().any(|d| d.contains("situacao")));
+        assert_eq!((e.situacao, e.aviso), (Some(Situacao::Autorizada), None));
         assert_eq!(e.resultado.frase, "resposta de teste");
         assert_eq!(notas.listar().unwrap()[0].situacao, Situacao::Autorizada);
     }

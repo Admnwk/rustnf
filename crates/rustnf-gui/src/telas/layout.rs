@@ -24,7 +24,9 @@ use super::{
     DescartarConfiguracao, IrAoFim, IrAoTopo, IrParaConsultar, IrParaNotas, IrParaNovaNota,
     IrParaPrevia, PaginaAbaixo, PaginaAcima, RolarAbaixo, RolarAcima, SalvarConfiguracao,
 };
-use crate::modelo::ambiente::{Ambiente, CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO};
+use crate::modelo::ambiente::{
+    Ambiente, CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO, SELO_DO_SIMULADOR,
+};
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::selo_do_ambiente_da_nfe;
 
@@ -46,10 +48,22 @@ impl Raiz {
         )
     }
 
+    /// O documento que esta na tela vai a um simulador? A NFC-e usa os enderecos da NF-e.
+    pub(super) fn no_simulador(&self) -> bool {
+        let c = self.servicos.efetiva(&self.salvo);
+        if self.mostrando_a_nfce() || self.mostrando_a_nfe() {
+            c.nfe.simulador().is_some()
+        } else {
+            c.sefin.simulador().is_some()
+        }
+    }
+
     fn barra_de_titulo(&self) -> TitleBar {
         let ambiente = self.ambiente_do_selo();
         let (rotulo_do_selo, cores) = if self.servicos.demonstracao() {
             (SELO_DA_DEMONSTRACAO, CORES_DA_DEMONSTRACAO)
+        } else if self.no_simulador() {
+            (SELO_DO_SIMULADOR, CORES_DA_DEMONSTRACAO)
         } else if self.mostrando_a_nfce() {
             // o cupom tem o ambiente dele: o selo mostra o do documento que esta na tela
             let a = self.ambiente_da_nfce_em_vigor();

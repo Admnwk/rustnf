@@ -275,6 +275,11 @@ async fn sefin_testar(a: &ArgTestar, config: Option<&Path>, cofre: &dyn Cofre) -
     let ambiente = resolver::ambiente(&efetiva, a.sefin.ambiente)?;
     let senha = resolver::senha(&efetiva, cofre, &a.sefin.senha, &pfx, false)?;
     let certificado = super::certificado::abrir(&pfx, &senha)?;
+    super::certificado::avisar_do_simulador(
+        "[sefin.urls]",
+        ambiente.codigo() == 1,
+        efetiva.config.sefin.simulador(),
+    );
     let cliente = rustnf_app::certificado::cliente(
         certificado,
         ambiente.codigo(),

@@ -261,6 +261,11 @@ pub(super) fn estado_com_emissao(
     let pfx = resolver::pfx(e, cert.pfx)?;
     let ambiente = resolver::ambiente(e, cert.ambiente)?;
     let senha = resolver::senha(e, cofre, cert.senha, &pfx, cert.stdin_ocupado)?;
+    super::certificado::avisar_do_simulador(
+        "[sefin.urls]",
+        ambiente.codigo() == 1,
+        e.config.sefin.simulador(),
+    );
     let emissor = super::certificado::emissor(
         &pfx,
         &senha,
@@ -277,6 +282,10 @@ pub(super) fn estado_com_emissao(
     let certificado = super::certificado::abrir(&pfx, &senha)?;
     let nfce = nfce_do_servidor(e, cofre, certificado.clone())?;
     let nfe = ServidorNfe::real(e.config.clone(), super::nfe::notas_da(e)?, certificado)?;
+    let n = &e.config.nfe;
+    // a NFC-e usa os mesmos enderecos, com o ambiente dela
+    let producao = n.tp_amb() == 1 || e.config.como_nfce().nfe.tp_amb() == 1;
+    super::certificado::avisar_do_simulador("[nfe.urls]", producao, n.simulador());
     if nfe.pronta() {
         eprintln!(
             "rustnf: NF-e pronta (uf {}, ambiente {})",

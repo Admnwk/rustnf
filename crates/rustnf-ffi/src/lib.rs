@@ -1911,7 +1911,8 @@ fn emissao_de(e: &Emitida) -> Result<Emissao, ErroMotor> {
         .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
         .unwrap_or_default();
     Ok(Emissao {
-        situacao: "autorizada".into(),
+        // a recuperada pode estar cancelada ou substituida; sem saber, o aviso esta no resumo
+        situacao: e.situacao.unwrap_or(Situacao::Autorizada).texto().into(),
         chave: r.chave.clone(),
         numero: r
             .nfse
