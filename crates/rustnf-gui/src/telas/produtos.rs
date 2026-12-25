@@ -26,6 +26,7 @@ use gpui_kit::{
     Subscription, Window,
 };
 use rustnf_app::config::Config;
+use rustnf_app::notas::sem_acento;
 
 use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use super::nfe_nova::hoje_em_brasilia;
@@ -218,7 +219,7 @@ impl TelaProdutos {
         if self.salvando {
             return;
         }
-        let produto = Produto::do_item(&self.buffer);
+        let mut produto = Produto::do_item(&self.buffer);
         if produto.descricao.is_empty() {
             self.erro = Some("Falta dizer o que é o produto.".into());
             cx.notify();
@@ -235,14 +236,20 @@ impl TelaProdutos {
             Edicao::Existente(i) => self.cadastro.produtos.get(*i).cloned(),
             _ => None,
         };
+        // o codigo apagado na edicao continua o de antes: e' a chave do produto no cadastro
+        if let Some(a) = anterior.as_ref().filter(|_| produto.codigo.is_empty()) {
+            produto.codigo.clone_from(&a.codigo);
+        }
         self.salvando = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    // se o codigo mudou, o antigo sai, e so' depois de o novo estar gravado
-                    let sai = anterior.filter(|a| a.codigo != produto.codigo);
+                    // se o codigo mudou, o antigo sai, e so' depois de o novo estar gravado; para o cadastro, `p1` e `P1`
+                    // sao o mesmo produto, que a gravacao ja' trocou
+                    let chave = |p: &Produto| sem_acento(p.codigo.trim());
+                    let sai = anterior.filter(|a| chave(a) != chave(&produto));
                     servicos.guardar_produtos(&config, vec![produto])?;
                     if let Some(a) = sai {
                         servicos.apagar_produto(&config, &a)?;

@@ -201,7 +201,9 @@ fn seletivo_do_xml(g: &Grupo) -> SeletivoDoItem {
         classe: g.texto("cClassTribIS").to_string(),
         classe_regular: g.texto("gTribRegular/cClassTribRegIS").to_string(),
         teor: numero("gInfAlcool/pAlcool"),
-        litros: numero("gInfAlcool/vTotalAlcoolFornecido"),
+        litros: (g.valores.get("gInfAlcool/vTotalAlcoolFornecido"))
+            .map(|v| decimal_para_dinheiro(&v.to_string()))
+            .unwrap_or_default(),
         ..SeletivoDoItem::default()
     }
 }
@@ -378,7 +380,7 @@ impl ModeloNfe {
                 if base != zero && base != venda.menos(icms) {
                     i.seletivo.base = dinheiro(g, "vBCIS");
                 }
-                i.seletivo.quantidade = quantidade(sem_zero("qTrib"));
+                i.seletivo.quantidade = dinheiro_exato(sem_zero("qTrib")).unwrap_or_default();
                 i.seletivo.aliquota = quantidade(sem_zero("pIS"));
             }
         }

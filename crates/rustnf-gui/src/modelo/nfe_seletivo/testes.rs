@@ -260,6 +260,9 @@ fn a_situacao_pede_o_que_falta_e_so_isso() {
     assert!(com(&|_| {}).is_empty());
     let p = com(&|i| i.seletivo.teor.clear());
     assert!(p.len() == 1 && p[0].contains("teor alcoólico"), "{p:?}");
+    let p = com(&|i| i.seletivo.teor = "5,25".into());
+    assert!(p.len() == 1 && p[0].contains("casas demais"), "{p:?}");
+    assert!(com(&|i| i.seletivo.teor = "5,20".into()).is_empty());
     let p = com(&|i| i.seletivo.classe = "200013".into());
     assert!(p.len() == 1 && p[0].contains("litros"), "{p:?}");
     let p = com(&|i| i.seletivo.classe = "550001".into());
@@ -389,7 +392,41 @@ fn o_zero_informado_volta_como_zero() {
     let m = montada(&venda(i), &no_dia(1, SEM_COBRANCA)).unwrap();
     let n = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
     let volta = &ModeloNfe::da_nfe(&n, 1).dados.itens[0];
-    assert_eq!(volta.seletivo.litros, "0", "{}", m.xml);
+    assert_eq!(volta.seletivo.litros, "0,00", "{}", m.xml);
+}
+
+/// O ponto de milhar que a pessoa digita vale mil, e nao um: 120.000 litros tem reducao menor que 120, e mil vintenas
+/// pagam mil vezes a aliquota por vintena.
+#[test]
+fn o_milhar_digitado_nos_litros_e_nas_vintenas_vale_mil() {
+    use crate::modelo::nfe_campos::CampoItem;
+    let c = no_dia(1, COBRADO);
+    let conta = |mut i: ItemNfe, campo: CampoItem, texto: &str| {
+        campo.definir(&mut i, texto);
+        calculo(&i, &c, Documento::Nfe).unwrap()
+    };
+    let litros = |t: &str| conta(cerveja("200013"), CampoItem::SeletivoLitros, t);
+    let certo = rustnf::reforma::seletivo::reducao_pequeno_produtor(Some("120000.00")).unwrap();
+    let errado = rustnf::reforma::seletivo::reducao_pequeno_produtor(Some("120.00")).unwrap();
+    assert_ne!(certo, errado);
+    for t in ["120000", "120.000", "120.000,00", "120000,0"] {
+        assert_eq!(litros(t).unwrap().p_red, Some(certo * 10_000), "{t}");
+    }
+    assert!(litros("1.000.000").is_err());
+    let cigarro = ItemNfe {
+        ncm: "24022000".into(),
+        seletivo: SeletivoDoItem {
+            classe: PRIMEIRA_VENDA.into(),
+            base: "20,00".into(),
+            ..SeletivoDoItem::default()
+        },
+        ..item("Cigarro", "1", "100,00")
+    };
+    for t in ["1000", "1.000", "1.000,0"] {
+        // 20,00 x 66,7% + 1000 x 3,50 = 13,34 + 3.500,00
+        let g = conta(cigarro.clone(), CampoItem::SeletivoQuantidade, t).unwrap();
+        assert_eq!(g.v_is, 351_334, "{t}");
+    }
 }
 
 /// O produto digitado de novo, com o codigo do cadastro e sem responder, nao apaga a resposta que o cadastro tem.
@@ -460,6 +497,13 @@ fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     let mut cafe = c.clone();
     (cafe.ncm, cafe.extipi) = ("09012100".into(), "02".into());
     assert_eq!(f.para_cadastro("P1".into(), Some(&cafe), 1).extipi, "02");
+    // os litros vao e voltam com o milhar
+    let mut pequeno = i.clone();
+    pequeno.seletivo.classe = "200013".into();
+    pequeno.seletivo.litros = "120.000,00".into();
+    let q = Produto::do_item(&pequeno).para_cadastro("P1".into(), None, 1);
+    assert_eq!(q.seletivo.as_ref().unwrap().litros_alcool, "120000.00");
+    assert_eq!(Produto::do_cadastro(&q, 1).seletivo.litros, "120.000,00");
     // tirada a resposta, o grupo sai do cadastro
     i.seletivo.classe.clear();
     let sem = Produto::do_item(&i).para_cadastro("P1".into(), Some(&c), 1);

@@ -940,6 +940,48 @@ fn o_imposto_seletivo_se_guarda_no_cadastro_de_produtos(cx: &mut TestAppContext)
     });
 }
 
+/// Para o cadastro `c1` e `C1` sao o mesmo produto, e o codigo apagado na edicao continua o de antes: guardar nao pode
+/// excluir o produto que acabou de gravar.
+#[gpui_kit::test]
+fn mudar_so_a_caixa_do_codigo_ou_apaga_lo_nao_exclui_o_produto(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    let nome = c.servicos.ler_produtos(&c.config).cadastro.produtos[0]
+        .descricao
+        .clone();
+    let codigo = c.servicos.ler_produtos(&c.config).cadastro.produtos[0]
+        .codigo
+        .to_lowercase();
+    for (digitado, valor) in [(codigo.as_str(), "21,00"), ("", "22,00")] {
+        clicar(cx, &c, "produto-editar-0");
+        digitar(cx, &c, "produto-Codigo", digitado);
+        if digitado.is_empty() {
+            cx.update_window(c.janela.into(), |_, window, cx| {
+                window.press("backspace", cx)
+            })
+            .unwrap();
+        }
+        digitar(cx, &c, "produto-Valor", valor);
+        clicar(cx, &c, "produto-salvar");
+        let (servicos, config, nome) = (Arc::clone(&c.servicos), c.config.clone(), nome.clone());
+        esperar_ate(cx, "o produto gravado", move |_| {
+            let l = servicos.ler_produtos(&config).cadastro.produtos;
+            l.len() == 3 && l.iter().any(|p| p.valor == valor && p.descricao == nome)
+        });
+        cx.run_until_parked();
+        let l = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+        let p = l.iter().find(|p| p.valor == valor);
+        assert!(
+            l.len() == 3 && p.is_some_and(|p| p.codigo.to_lowercase() == codigo),
+            "{l:?}"
+        );
+    }
+}
+
 #[gpui_kit::test]
 fn o_rascunho_da_nfe_sobrevive_a_fechar_a_janela(cx: &mut TestAppContext) {
     let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));

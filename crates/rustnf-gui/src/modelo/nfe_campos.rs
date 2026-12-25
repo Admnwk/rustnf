@@ -447,7 +447,8 @@ impl CampoItem {
                 i.seletivo.base.clone()
             }
             Self::SeletivoQuantidade => {
-                i.seletivo.quantidade = filtrar_decimal(texto);
+                // com a mascara do dinheiro: milhar com ponto e ate' 2 casas, sem trocar 1.000 por 1
+                i.seletivo.quantidade = formatar_dinheiro(texto);
                 i.seletivo.quantidade.clone()
             }
             Self::SeletivoAliquota => {
@@ -455,7 +456,7 @@ impl CampoItem {
                 i.seletivo.aliquota.clone()
             }
             Self::SeletivoLitros => {
-                i.seletivo.litros = filtrar_decimal(texto);
+                i.seletivo.litros = formatar_dinheiro(texto);
                 i.seletivo.litros.clone()
             }
         }

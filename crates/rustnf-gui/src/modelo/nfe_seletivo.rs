@@ -15,7 +15,9 @@ use rustnf::reforma::ErroReforma;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
+use super::mascara::{
+    centavos_para_dinheiro, dinheiro_para_centavos, dinheiro_para_decimal, so_digitos,
+};
 use super::nfe_fiscal::Icms;
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, imposto_centavos, ContextoNfe, ItemNfe, PassoNfe,
@@ -357,6 +359,11 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
     let p = perguntas(i, c.hoje);
     let numero =
         |pede: bool, t: &str| Some(t.trim().replace(',', ".")).filter(|t| pede && !t.is_empty());
+    // com milhar (`120.000,00`); o que nao se le vai como digitado, e a biblioteca recusa
+    let grande = |pede: bool, t: &str| {
+        let t = t.trim();
+        (pede && !t.is_empty()).then(|| dinheiro_para_decimal(t).unwrap_or_else(|| t.to_string()))
+    };
     let reg = Some(s.classe_regular.trim()).filter(|r| p.regular && !r.is_empty());
     Some(EntradaIS {
         cst: codigo.get(..3).unwrap_or_default().to_string(),
@@ -371,9 +378,9 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
             .and_then(|(_, auto)| base_centavos(i, c, auto))
             .map(decimal),
         p_is: numero(p.aliquota, &s.aliquota),
-        q_trib: numero(p.quantidade.is_some(), &s.quantidade),
+        q_trib: grande(p.quantidade.is_some(), &s.quantidade),
         p_alcool: numero(p.teor, &s.teor),
-        litros_alcool: numero(p.litros, &s.litros),
+        litros_alcool: grande(p.litros, &s.litros),
         cst_reg: reg.and_then(|r| r.get(..3)).map(str::to_string),
         cclass_trib_is_reg: reg.map(str::to_string),
     })
@@ -479,6 +486,19 @@ pub fn pendencias_do_item(i: &ItemNfe, n: usize, nome: &str, c: &ContextoNfe) ->
             format!("Falta o teor alcoólico de {nome}."),
             "Digite o teor que está no rótulo, em % (por exemplo 5,0).",
         );
+    }
+    // a biblioteca arredondaria a segunda casa, e o cadastro a recusa depois de a nota sair
+    let casas = s
+        .teor
+        .trim()
+        .split_once([',', '.'])
+        .map_or(0, |(_, f)| f.trim_end_matches('0').len());
+    if q.teor && casas > 1 {
+        falta(
+            format!("O teor alcoólico de {nome} tem casas demais."),
+            "A nota leva o teor com 1 casa decimal (por exemplo 5,2).",
+        );
+        return p;
     }
     if q.aliquota && vazio(&s.aliquota) {
         falta(
