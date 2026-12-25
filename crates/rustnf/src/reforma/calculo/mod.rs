@@ -27,8 +27,8 @@ mod mono;
 mod total;
 
 pub use entrada::{
-    AjusteCompet, AjusteTolerancia, AliqInformada, CredPres, CredPresTrib, CredPresZfm, EntradaItem, Mono, MonoSub,
-    MonoTrib, PDif, PValor, ParTxt, RedBc, TribRegular, TribSn,
+    AjusteCompet, AjusteTolerancia, AliqInformada, CredPres, CredPresTrib, CredPresZfm,
+    EntradaItem, Mono, MonoSub, MonoTrib, PDif, PValor, ParTxt, RedBc, TribRegular, TribSn,
 };
 use especiais::{
     compra_gov_de, cred_pres_do_item, cred_pres_sem_g_ibscbs, sem_g_ibscbs, trib_regular, trib_sn,

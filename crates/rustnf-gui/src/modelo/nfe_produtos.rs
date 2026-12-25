@@ -9,7 +9,8 @@
 //! [`Cadastro::ler`]) so' e' lido para passar os produtos dele ao cadastro comum, uma vez. Sem janela.
 
 use rustnf_app::cadastros::{
-    IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro, SeletivoDoProduto,
+    IbsCbsDoProduto, IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro,
+    SeletivoDoProduto,
 };
 use rustnf_app::notas::sem_acento;
 use serde::{Deserialize, Serialize};
@@ -88,6 +89,9 @@ pub struct Produto {
     /// O Imposto Seletivo, sem o que e' de cada venda.
     #[serde(skip_serializing_if = "SeletivoDoItem::vazio")]
     pub seletivo: SeletivoDoItem,
+    /// A classificacao do IBS/CBS (`cClassTrib`); vazia = 000001, tributacao integral.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub class_trib: String,
 }
 
 impl Default for Produto {
@@ -104,6 +108,7 @@ impl Default for Produto {
             fixado: Fixado::default(),
             extipi: String::new(),
             seletivo: SeletivoDoItem::default(),
+            class_trib: String::new(),
         }
     }
 }
@@ -135,6 +140,7 @@ impl Produto {
             pis_cst: self.fixado.pis_cst.clone(),
             extipi: self.extipi.clone(),
             seletivo: self.seletivo.clone(),
+            class_trib: self.class_trib.clone(),
             do_cadastro: true,
             ..ItemNfe::default()
         }
@@ -162,6 +168,7 @@ impl Produto {
             fixado,
             extipi: i.extipi.trim().to_string(),
             seletivo: i.seletivo.do_cadastro(),
+            class_trib: i.class_trib.trim().to_string(),
         }
     }
 }
@@ -343,11 +350,11 @@ impl Cadastro {
             .collect()
     }
 
-    /// O produto da nota; digitado (e nao escolhido do cadastro) e sem a resposta do Imposto Seletivo, fica com a que o
-    /// cadastro ja' tem para o mesmo codigo e o mesmo NCM.
+    /// O produto da nota; digitado (e nao escolhido do cadastro) e sem a resposta do Imposto Seletivo ou a classificacao do
+    /// IBS/CBS, fica com as que o cadastro ja' tem para o mesmo codigo e o mesmo NCM.
     fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
         let mut p = Produto::do_item(i);
-        if i.do_cadastro || !p.seletivo.classe.trim().is_empty() {
+        if i.do_cadastro {
             return p;
         }
         let mesmo = |q: &&Produto| {
@@ -356,9 +363,14 @@ impl Cadastro {
                 && q.ncm == p.ncm
         };
         if let Some(q) = self.produtos.iter().find(mesmo) {
-            p.seletivo.clone_from(&q.seletivo);
-            if p.extipi.is_empty() {
-                p.extipi.clone_from(&q.extipi);
+            if p.class_trib.is_empty() {
+                p.class_trib.clone_from(&q.class_trib);
+            }
+            if p.seletivo.classe.trim().is_empty() {
+                p.seletivo.clone_from(&q.seletivo);
+                if p.extipi.is_empty() {
+                    p.extipi.clone_from(&q.extipi);
+                }
             }
         }
         p
@@ -513,11 +525,17 @@ impl Produto {
                 .map(seletivo_da_tela)
                 // CALADO-OK: produto sem resposta do Imposto Seletivo: a tela mostra a pergunta em branco
                 .unwrap_or_default(),
+            class_trib: p
+                .ibscbs
+                .as_ref()
+                .map(|g| g.cclass_trib.clone())
+                // CALADO-OK: sem classificacao vale 000001, e a tela o diz embaixo do campo vazio
+                .unwrap_or_default(),
         }
     }
 
     /// O cadastro comum que este produto da tela vira, sobre o que ja estava gravado (`base`): o que a tela nao mostra
-    /// (GTIN, cBenef, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
+    /// (GTIN, cBenef, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
     /// tambem (o ICMS, o PIS e a COFINS so' sao refeitos quando a escolha da tela mudou; o valor, quando o valor mudou).
     #[must_use]
     pub fn para_cadastro(
@@ -551,6 +569,14 @@ impl Produto {
         } else if c.ncm != ncm_antes {
             c.extipi.clear();
             c.seletivo = None;
+        }
+        if antes.as_ref().map(|a| &a.class_trib) != Some(&self.class_trib) {
+            let classe = self.class_trib.trim();
+            c.ibscbs = (!classe.is_empty()).then(|| IbsCbsDoProduto {
+                // CALADO-OK: a classificacao incompleta vai como digitada, e o cadastro a recusa dizendo o campo
+                cst: classe.get(..3).unwrap_or(classe).to_string(),
+                cclass_trib: classe.to_string(),
+            });
         }
         let icms_igual = antes.as_ref().is_some_and(|a| {
             a.origem_mercadoria == self.origem_mercadoria

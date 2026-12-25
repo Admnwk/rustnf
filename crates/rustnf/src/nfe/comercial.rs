@@ -12,8 +12,9 @@
 //! fora do `vProd` (NT 2026.008 v1.02, VB01-10: `vIBS`, `vCBS`, `vIS`, `vTotIBSMonoItem`, `vTotCBSMonoItem`). Cada
 //! valor comercial e' o fiscal vezes `(S + E) / S`: o tributo do item se reparte na proporcao em que cada parcela
 //! compoe a base dele. O valor total do item e' a quantidade vezes o unitario impresso (item 4.9), com o unitario nas
-//! casas do `vUnCom` ou em mais (ate 4) quando so' assim o produto da' o `vProd` com o tributo; os totais sao as somas
-//! dos itens (item 4.11) e o total da nota, o `vNFTot`. Os centavos que o arredondamento deixa vao para a maior parcela
+//! casas do `vUnCom` (na NFC-e, 2, se o preco com o tributo cabe em centavos, ver [`item`], ou se o `vUnCom` tem mais de
+//! 4) ou em mais (ate 4) quando so' assim o produto da' o `vProd` com o tributo; os totais sao as somas dos itens (item
+//! 4.11) e o total da nota, o `vNFTot`. Os centavos que o arredondamento deixa vao para a maior parcela
 //! de frete, seguro, outras despesas ou desconto da nota, de modo que o quadro feche no que a nota cobra pelos itens.
 //!
 //! So' deriva quando a nota fecha: `vNFTot` informado, diferente do `vNF`, e a soma dos `E` igual a `vNFTot - vNF`
@@ -81,11 +82,23 @@ fn passa_de(v: Decimal, limite: Decimal) -> bool {
     limite.menos(v).negativo() || limite.mais(v).negativo()
 }
 
-/// Um item: `None` se o item tem tributo por fora e nao da' para repartir.
-fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
+/// Um item: `None` se o item tem tributo por fora e nao da' para repartir. `cupom`: na NFC-e o preco nasce da
+/// etiqueta, em reais e centavos, e volta a ela. `etiqueta`: com frete, seguro, desconto ou outras
+/// despesas que recebam a sobra (ver [`fechar`]), o preco sai em centavos se isso muda no maximo 1 centavo do item.
+fn item(
+    it: &Item,
+    e: Decimal,
+    cupom: bool,
+    etiqueta: bool,
+) -> Option<(ItemComercial, [Decimal; 4])> {
     let unit = it.valor_unitario?;
     let quant = it.quantidade?;
     let casas = casas_unitario(Some(unit));
+    // unitario com mais de 4 casas nao foi digitado: saiu de um preco com o tributo, que volta em reais e centavos
+    let calculado = unit
+        .to_string()
+        .split_once('.')
+        .is_some_and(|(_, f)| f.trim_end_matches('0').len() > 4);
     let parcelas = [it.frete, it.seguro, it.desconto, it.outros].map(z);
     if e == Decimal::ZERO {
         let total = z(it.valor_produto);
@@ -108,12 +121,26 @@ fn item(it: &Item, e: Decimal) -> Option<(ItemComercial, [Decimal; 4])> {
     // DANFE imprime) ate que esse produto de' o vProd com o tributo; sem isso, a diferenca de arredondamento
     // apareceria na soma dos itens
     let alvo = z(it.valor_produto).proporcional(com, s, 2)?;
+    let com_casas = |c| unit.proporcional(com, s, c);
+    let centavo = Decimal::ler("0.01")?;
+    let em_centavos = com_casas(2)?;
+    let quebra = com_casas(4)?.menos(em_centavos);
+    let etiqueta = cupom
+        && etiqueta
+        && parcelas.iter().any(|p| *p != Decimal::ZERO)
+        && !passa_de(quant.vezes(quebra, 4)?, centavo)
+        && !passa_de(quant.vezes(em_centavos, 2)?.menos(alvo), centavo);
+    let menos_casas = if cupom && (calculado || etiqueta || quebra == Decimal::ZERO) {
+        2
+    } else {
+        casas
+    };
     let mut escolha = None;
-    for c in casas..=casas.max(4) {
-        let u = unit.proporcional(com, s, c)?;
+    for c in menos_casas..=casas.max(4) {
+        let u = com_casas(c)?;
         let t = quant.vezes(u, 2)?;
         escolha = Some((u, c, t));
-        if t == alvo {
+        if t == alvo || etiqueta {
             break;
         }
     }
@@ -155,6 +182,12 @@ pub(crate) fn derivar(nfe: &Nfe) -> Option<Comercial> {
         });
         Some(so_os_que_somam.collect()).filter(fecha)
     })?;
+    // o centavo que o preco da etiqueta empurra para o desconto pode passar do limite do arredondamento: ai', sem ele
+    repartir(nfe, &es, por_fora, true).or_else(|| repartir(nfe, &es, por_fora, false))
+}
+
+/// Os valores comerciais da nota com o tributo `es` de cada item (`etiqueta`: ver [`item`]).
+fn repartir(nfe: &Nfe, es: &[Decimal], por_fora: Decimal, etiqueta: bool) -> Option<Comercial> {
     let mut c = Comercial {
         itens: Vec::with_capacity(nfe.itens.len()),
         produtos: Decimal::ZERO,
@@ -165,9 +198,10 @@ pub(crate) fn derivar(nfe: &Nfe) -> Option<Comercial> {
     };
     // o que a nota cobra pelos itens: a soma dos S com os tributos por fora
     let mut alvo = por_fora;
-    for (it, e) in nfe.itens.iter().zip(es) {
+    for (it, &e) in nfe.itens.iter().zip(es) {
         alvo = alvo.mais(sem_tributos(it));
-        let (ic, [frete, seguro, desconto, outros]) = item(it, e)?;
+        let (ic, [frete, seguro, desconto, outros]) =
+            item(it, e, nfe.ide.modelo == "65", etiqueta)?;
         c.produtos = c.produtos.mais(ic.total);
         c.frete = c.frete.mais(frete);
         c.seguro = c.seguro.mais(seguro);

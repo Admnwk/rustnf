@@ -11,7 +11,7 @@ use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
 use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca, RegimePisCofins};
-use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
+use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, CLASS_TRIB_PADRAO, NATUREZA};
 use super::nfe_seletivo::{perguntas, SeletivoDoItem};
 use rustnf_app::notas::nfe::Registro;
 
@@ -245,6 +245,13 @@ pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>
     i.extipi.clone_from(&it.extipi);
     if let Some(g) = it.imposto.seletivo_plano() {
         i.seletivo = seletivo_do_xml(&g);
+    }
+    if let Some(g) = &it.imposto.ibscbs {
+        let class = g.texto("cClassTrib");
+        // a regra geral fica como o campo vazio da tela
+        if class != CLASS_TRIB_PADRAO {
+            i.class_trib = class.to_string();
+        }
     }
     i
 }

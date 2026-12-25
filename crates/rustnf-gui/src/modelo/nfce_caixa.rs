@@ -16,6 +16,9 @@
 //! * CFOP da NFC-e: so' 5.xxx (lista do `CFOP_NOTA`, `nfce.rs`); um CFOP de outro estado fixado no cadastro do produto (de
 //!   uma NF-e) nao vale no caixa e a tabela fiscal escolhe o da venda interna (5.102, 5.101 ou 5.405).
 //!
+//! * o preco do cadastro e' o da etiqueta: no regime normal a nota leva o valor sem o IBS e a CBS, e o total do cupom nao muda
+//!   (`nfe_ibscbs`).
+//!
 //! Sem janela.
 
 use rustnf::chave_dfe;
@@ -25,6 +28,7 @@ use serde_json::{json, Map, Value};
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_correcao::Correcao;
 use super::nfe_fiscal::{Destino, Icms, Origem, Pagamento};
+use super::nfe_ibscbs;
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
     ItemNfe, NATUREZA,
@@ -315,6 +319,13 @@ impl Cupom {
         for (k, i) in self.itens.iter().enumerate() {
             pendencias_do_item(k + 1, i, c, &mut p);
         }
+        let d = DadosNfe::default();
+        for (k, i) in self.itens_com_rateio().iter().enumerate() {
+            let nome = nome_do_item(k + 1, i);
+            if let Some((m, como)) = nfe_ibscbs::problema(&d, i, &nome, c, Documento::Nfce) {
+                p.push(PendenciaCaixa::nova(m, como));
+            }
+        }
         if !self.cpf_confere() {
             p.push(PendenciaCaixa::nova(
                 "O CPF não confere.",
@@ -422,12 +433,16 @@ fn item_do_caixa(i: &ItemNfe) -> ItemNfe {
     x
 }
 
-fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<PendenciaCaixa>) {
-    let nome = if i.descricao.trim().is_empty() {
+fn nome_do_item(n: usize, i: &ItemNfe) -> String {
+    if i.descricao.trim().is_empty() {
         format!("O item {n}")
     } else {
         format!("\"{}\"", i.descricao.trim())
-    };
+    }
+}
+
+fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<PendenciaCaixa>) {
+    let nome = nome_do_item(n, i);
     let como_cadastro = "Corrija o produto em Produtos e coloque-o de novo no cupom.";
     if i.descricao.trim().is_empty() {
         p.push(PendenciaCaixa::nova(

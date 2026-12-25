@@ -6,7 +6,7 @@
 //! aplicacao, o mesmo de `rustnf produtos`, da API e do assistente (`servicos::produtos`). Os produtos novos entram
 //! sozinhos quando uma NF-e e' autorizada; aqui a pessoa corrige o que precisar (NCM, valor, origem) e apaga o que nao
 //! vende mais. O detalhe fiscal que ela fixou numa nota aparece e pode ser limpo, mas nao e' editado aqui (isso se faz na
-//! nota). O que a tela nao mostra (GTIN, beneficio fiscal, IBS/CBS) fica como a linha de comando gravou.
+//! nota). O que a tela nao mostra (GTIN, beneficio fiscal) fica como a linha de comando gravou.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -32,22 +32,28 @@ use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{cabecalho, campo, cartao, estado_vazio, faixa, Negrito as _, LARGURA_FORM};
 use super::seletivo::Bloco;
 use crate::modelo::certificado::Gravidade;
+use crate::modelo::class_trib_busca::ajuda_do_class_trib;
 use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::{formatar_ncm, CampoItem};
 use crate::modelo::nfe_fiscal::Origem;
-use crate::modelo::nfe_nova::ItemNfe;
+use crate::modelo::nfe_ibscbs::leva_o_grupo;
+use crate::modelo::nfe_nova::{ContextoNfe, ItemNfe};
 use crate::modelo::nfe_produtos::{Cadastro, Produto};
 use crate::modelo::nfe_seletivo::dia_do_cadastro;
 use crate::servicos::Servicos;
 
+/// O que o preco do cadastro quer dizer para quem leva o IBS e a CBS na nota.
+const PRECO_COM_IBS_CBS: &str = "No Caixa, é o preço da etiqueta, já com a CBS e o IBS: o cliente paga exatamente ele. Na Nova NF-e, a partir de 01/03/2027 os dois somam por fora.";
+
 /// Os campos de texto da edicao de um produto.
-const CAMPOS: [CampoItem; 9] = [
+const CAMPOS: [CampoItem; 10] = [
     CampoItem::Codigo,
     CampoItem::Descricao,
     CampoItem::Unidade,
     CampoItem::Valor,
     CampoItem::Ncm,
     CampoItem::Cest,
+    CampoItem::ClassTrib,
     CampoItem::SeletivoTeor,
     CampoItem::SeletivoAliquota,
     CampoItem::SeletivoLitros,
@@ -85,6 +91,8 @@ pub(super) struct TelaProdutos {
     situacoes: bool,
     /// O dialogo "Buscar NCM".
     pub(super) buscar_ncm: Entity<BuscarCodigo>,
+    /// O dialogo "Buscar classificacao" (do IBS/CBS).
+    pub(super) buscar_class_trib: Entity<BuscarCodigo>,
     _subs: Vec<Subscription>,
 }
 
@@ -124,13 +132,21 @@ impl TelaProdutos {
             entradas.insert(c, e);
         }
         let buscar_ncm = cx.new(|cx| BuscarCodigo::new(Catalogo::Ncm, window, cx));
-        subs.push(cx.subscribe_in(
-            &buscar_ncm,
-            window,
-            |this, _, ev: &EventoBusca, window, cx| match ev {
-                EventoBusca::Escolheu(codigo) => this.escolheu_ncm(codigo, window, cx),
-            },
-        ));
+        let buscar_class_trib = cx.new(|cx| BuscarCodigo::new(Catalogo::ClassTrib, window, cx));
+        for (dialogo, campo) in [
+            (&buscar_ncm, CampoItem::Ncm),
+            (&buscar_class_trib, CampoItem::ClassTrib),
+        ] {
+            subs.push(cx.subscribe_in(
+                dialogo,
+                window,
+                move |this, _, ev: &EventoBusca, window, cx| match ev {
+                    EventoBusca::Escolheu(codigo) => {
+                        this.escolheu_codigo(campo, codigo, window, cx)
+                    }
+                },
+            ));
+        }
         Self {
             servicos,
             config: Config::default(),
@@ -147,6 +163,7 @@ impl TelaProdutos {
             salvando: false,
             situacoes: false,
             buscar_ncm,
+            buscar_class_trib,
             _subs: subs,
         }
     }
@@ -328,13 +345,32 @@ impl TelaProdutos {
         });
     }
 
-    /// A pessoa clicou num NCM do dialogo: vai para o produto em edicao.
-    fn escolheu_ncm(&mut self, codigo: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Abre o dialogo "Buscar classificacao" pelo codigo do campo (vazio, so' a busca) e com a sugestao do NCM.
+    fn abrir_busca_class_trib(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.edicao == Edicao::Nenhuma {
             return;
         }
-        let normal = CampoItem::Ncm.definir(&mut self.buffer, codigo);
-        if let Some(e) = self.entradas.get(&CampoItem::Ncm) {
+        let (termo, ncm) = (self.buffer.class_trib.clone(), self.buffer.ncm.clone());
+        let hoje = hoje_em_brasilia(self.servicos.agora());
+        self.buscar_class_trib.update(cx, |b, cx| {
+            b.sugerir_pelo_ncm(&ncm);
+            b.abrir(&termo, hoje, window, cx);
+        });
+    }
+
+    /// A pessoa clicou num codigo do dialogo do `campo`: vai para o produto em edicao.
+    fn escolheu_codigo(
+        &mut self,
+        campo: CampoItem,
+        codigo: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.edicao == Edicao::Nenhuma {
+            return;
+        }
+        let normal = campo.definir(&mut self.buffer, codigo);
+        if let Some(e) = self.entradas.get(&campo) {
             e.update(cx, |e, cx| e.set_value(normal, window, cx));
         }
         self.erro = None;
@@ -366,6 +402,9 @@ impl TelaProdutos {
             || self.buffer.cfop.is_some()
             || self.buffer.icms_codigo.is_some()
             || self.buffer.pis_cst.is_some();
+        // a classificacao que o cadastro ja' tem aparece em qualquer regime: escondida, ninguem a corrigiria
+        let ibscbs = leva_o_grupo(&ContextoNfe::de_config(&self.config, hoje, 0));
+        let com_class_trib = ibscbs || !self.buffer.class_trib.is_empty();
         let titulo = if self.edicao == Edicao::Novo {
             "Produto novo"
         } else {
@@ -411,7 +450,7 @@ impl TelaProdutos {
                         campo(
                             "Valor de cada (R$)",
                             false,
-                            None,
+                            ibscbs.then(|| PRECO_COM_IBS_CBS.into()),
                             None,
                             campo_de(CampoItem::Valor, self),
                         )
@@ -459,6 +498,28 @@ impl TelaProdutos {
                             }))
                     })),
             );
+        if com_class_trib {
+            c = c
+                .child(v_form().columns(1).child(campo(
+                    "Classificação do IBS/CBS (cClassTrib)",
+                    false,
+                    Some(ajuda_do_class_trib(&self.buffer.class_trib, hoje).into()),
+                    None,
+                    campo_de(CampoItem::ClassTrib, self),
+                )))
+                .child(
+                    h_flex().child(
+                        Button::new("produto-buscar-ctrib")
+                            .label("Buscar classificação")
+                            .icon(IconName::Search)
+                            .outline()
+                            .small()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.abrir_busca_class_trib(window, cx)
+                            })),
+                    ),
+                );
+        }
         let tela = cx.entity();
         let seletivo = Bloco {
             id: "produto-seletivo".into(),

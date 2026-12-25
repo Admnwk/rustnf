@@ -1120,6 +1120,79 @@ fn o_buscar_ncm_do_cadastro_de_produtos_preenche_e_guarda(cx: &mut TestAppContex
     assert!(c.transporte.chamadas().is_empty());
 }
 
+/// No regime normal a classificacao do IBS/CBS se guarda em Produtos e vai com o produto para a nota.
+#[gpui_kit::test]
+fn a_classificacao_do_ibs_cbs_se_guarda_em_produtos_no_regime_normal(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    clicar(cx, &c, "produto-buscar-ctrib");
+    let buscar = cx.update(|cx| c.produtos.read(cx).buscar_class_trib.clone());
+    digitar(cx, &c, "buscar-ctrib-busca", "cesta basica");
+    esperar_a_lista(cx, buscar, |l| l == ["200003"]);
+    clicar(cx, &c, "buscar-ctrib-0");
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "a classificacao gravada", move |_| {
+        let lido = servicos.ler_produtos(&config).cadastro;
+        lido.produtos.iter().any(|p| p.class_trib == "200003")
+    });
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+/// No Simples o campo nao aparece: a nota dele nao leva o grupo.
+#[gpui_kit::test]
+fn no_simples_a_classificacao_do_ibs_cbs_nao_se_pergunta(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 1,
+        Arc::new(NcmSemRede),
+    );
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    assert!(existe(cx, &c, "produto-buscar-ncm"));
+    assert!(!existe(cx, &c, "produto-buscar-ctrib"));
+}
+
+/// O regime normal com inscricao estadual responde o ICMS e a classificacao do IBS/CBS no mesmo lugar.
+#[gpui_kit::test]
+fn no_regime_normal_os_detalhes_tem_o_icms_e_a_classificacao(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    clicar(cx, &c, "nfe-detalhes-0");
+    assert!(existe(cx, &c, "nfe-buscar-ctrib-0"));
+    assert!(existe(cx, &c, "nfe-icms-0-0"));
+}
+
 // ---------------------------------------------------------------- Buscar classificacao (emitente sem IE)
 
 #[gpui_kit::test]

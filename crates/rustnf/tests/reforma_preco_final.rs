@@ -140,7 +140,11 @@ fn o_ajuste_so_aceita_um_centavo_e_onde_ha_aliquota() {
         // o IBS de 10,00 e' 0,01 (0,005): dois centavos a menos nao cabem
         json!({"ibs_uf": "-0.01", "ibs_mun": "-0.02"}),
     ] {
-        assert_eq!(com(ruim.clone()).unwrap_err().regra, "ajuste_tolerancia", "{ruim}");
+        assert_eq!(
+            com(ruim.clone()).unwrap_err().regra,
+            "ajuste_tolerancia",
+            "{ruim}"
+        );
     }
     let direto = |classe: &str, vbc: &str, ajuste| {
         ibscbs_do_item(&EntradaItem {
@@ -158,9 +162,18 @@ fn o_ajuste_so_aceita_um_centavo_e_onde_ha_aliquota() {
     };
     // sem o grupo de tributos, sem aliquota (cesta basica) e valor que ficaria negativo
     assert_eq!(direto("410001", "10.00", um).unwrap_err().regra, "UB13");
-    assert_eq!(direto("200003", "10.00", um).unwrap_err().regra, "UB67-10/1069");
+    assert_eq!(
+        direto("200003", "10.00", um).unwrap_err().regra,
+        "UB67-10/1069"
+    );
     let menos = AjusteTolerancia { cbs: -1, ..um };
-    assert_eq!(direto("000001", "0.00", menos).unwrap_err().regra, "UB67-10/1069");
+    assert_eq!(
+        direto("000001", "0.00", menos).unwrap_err().regra,
+        "UB67-10/1069"
+    );
     let dois = AjusteTolerancia { cbs: 2, ..um };
-    assert_eq!(direto("000001", "10.00", dois).unwrap_err().regra, "UB67-10/1069");
+    assert_eq!(
+        direto("000001", "10.00", dois).unwrap_err().regra,
+        "UB67-10/1069"
+    );
 }

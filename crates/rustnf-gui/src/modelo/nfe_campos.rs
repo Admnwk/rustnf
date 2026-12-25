@@ -270,7 +270,7 @@ pub enum CampoItem {
     DifalAliquota,
     /// DIFAL: adicional do Fundo de Combate a Pobreza da UF do cliente.
     DifalFcp,
-    /// Classificacao tributaria do IBS/CBS (emitente sem inscricao estadual).
+    /// Classificacao tributaria do IBS/CBS.
     ClassTrib,
     /// Imposto Seletivo: teor alcoolico, em percentual.
     SeletivoTeor,

@@ -321,7 +321,7 @@ pub fn so_o_que_vale(i: &ItemNfe, dia: NaiveDate) -> SeletivoDoItem {
 }
 
 /// O ICMS que a nota destaca no item: fica fora da base ate' 2032 (LC 214, art. 417, par. 4o).
-fn icms_destacado(i: &ItemNfe, c: &ContextoNfe, venda: i64) -> i64 {
+pub(super) fn icms_destacado(i: &ItemNfe, c: &ContextoNfe, venda: i64) -> i64 {
     if !destaca_icms(i, c) {
         return 0;
     }

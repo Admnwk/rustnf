@@ -10,7 +10,7 @@
 
 use chrono::{Months, NaiveDate};
 use rustnf::nfe::modelo::{FormaPagamento as PagamentoLido, Participante};
-use rustnf::nfe::{Decimal, Nfe};
+use rustnf::nfe::{Decimal, Item, Nfe};
 use rustnf_app::notas::nfe::Registro;
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +18,7 @@ use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos}
 use super::nfce_caixa::{item_do_produto, Cupom, PagamentoCupom};
 use super::nfe_fiscal::Pagamento;
 use super::nfe_modelo::{dinheiro_exato, item_do_xml, texto_de_homologacao};
-use super::nfe_nova::ItemNfe;
+use super::nfe_nova::{milesimos, ItemNfe};
 use super::nfe_pedido::SEM_CODIGO;
 use super::nfe_produtos::Produto;
 
@@ -95,6 +95,8 @@ pub fn cupom_da_recusada(
         .map_err(|_| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
     let mut avisos = Vec::new();
     let mut desconto = 0;
+    // do inicio da cobranca em diante o IBS e a CBS somam por fora do preco da nota, e o cupom guarda o da etiqueta
+    let por_fora = (n.total.valor_total_com_tributos).is_some_and(|t| t != n.total.v("vNF"));
     let itens: Vec<ItemNfe> = n
         .itens
         .iter()
@@ -106,18 +108,27 @@ pub fn cupom_da_recusada(
             if sem_codigo {
                 do_xml.codigo.clear();
             }
+            let do_cadastro = produtos
+                .iter()
+                .find(|p| !sem_codigo && p.codigo.trim() == it.codigo.trim());
+            if por_fora {
+                if let Some((valor, desc)) = da_etiqueta(it, do_cadastro) {
+                    do_xml.valor = centavos_para_dinheiro(valor);
+                    do_xml.desconto = centavos_para_dinheiro(desc);
+                } else {
+                    // o preco da nota nao e' o que o cliente pagou: a pessoa o digita
+                    do_xml.valor.clear();
+                }
+            }
             // o desconto do cupom foi rateado entre os itens: volta inteiro para o campo do cupom
             // CALADO-OK: item sem desconto = 0; o que nao se lesse mudaria o total, e a aplicacao recusa dizendo os dois valores
             desconto += dinheiro_para_centavos(&std::mem::take(&mut do_xml.desconto)).unwrap_or(0);
             if do_xml.valor.is_empty() {
                 avisos.push(format!(
-                    "Digite o preço de \"{}\": o da nota tem mais de 2 casas decimais.",
+                    "Digite o preço de \"{}\": o da nota não volta em reais e centavos.",
                     it.descricao
                 ));
             }
-            let do_cadastro = produtos
-                .iter()
-                .find(|p| !sem_codigo && p.codigo.trim() == it.codigo.trim());
             match do_cadastro {
                 Some(p) => ItemNfe {
                     quantidade: do_xml.quantidade,
@@ -131,7 +142,7 @@ pub fn cupom_da_recusada(
                         format!("cadastre o produto com o código {} e abra a correção de novo", it.codigo)
                     };
                     avisos.push(format!(
-                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e o PIS/Cofins e o IBS/CBS são refeitos pelo padrão. Para mudá-los, {como}.",
+                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e o PIS/Cofins é refeito pelo padrão. Para mudá-los, {como}.",
                         it.descricao
                     ));
                     do_xml
@@ -159,6 +170,49 @@ pub fn cupom_da_recusada(
         }),
     };
     Ok((cupom, avisos))
+}
+
+/// O valor de uma unidade e o desconto do item como o cliente os viu, em centavos, a partir da nota que leva os dois sem o
+/// IBS e a CBS. O preco do cadastro vale quando da' o mesmo total; `None` quando nenhum preco de 2 casas da'.
+fn da_etiqueta(it: &Item, cadastro: Option<&Produto>) -> Option<(i64, i64)> {
+    let tributos = match &it.imposto.ibscbs {
+        Some(g) => {
+            centavos(Some(g.valor("gIBSCBS/vIBS")))? + centavos(Some(g.valor("gIBSCBS/gCBS/vCBS")))?
+        }
+        None => 0,
+    };
+    let produto = centavos(it.valor_produto)?;
+    let desconto = it.desconto.map_or(Some(0), |d| centavos(Some(d)))?;
+    // a nota leva 4 casas, e o Caixa vende em milesimos
+    let q = it.quantidade?.to_string();
+    let (inteira, fracao) = q.split_once('.').unwrap_or((&q, "0"));
+    let q = format!("{inteira}.{}", fracao.trim_end_matches('0'));
+    let q = milesimos(&q).filter(|q| *q > 0)?;
+    let venda = produto - desconto;
+    let pago = venda + tributos;
+    // com desconto, o preco cheio tem o imposto na proporcao do pago, e o centavo de cada arredondamento
+    let (cheio, folga) = match desconto {
+        0 => (pago, 0),
+        _ if venda <= 0 => return None,
+        _ => {
+            let n = i128::from(produto) * i128::from(pago) * 2 + i128::from(venda);
+            (i64::try_from(n / (2 * i128::from(venda))).ok()?, 3)
+        }
+    };
+    let total = |unitario: i64| Some(q.checked_mul(unitario)?.checked_add(500)? / 1000);
+    let do_cadastro = cadastro
+        .and_then(|p| dinheiro_para_centavos(&p.valor))
+        .filter(|u| total(*u).is_some_and(|t| (t - cheio).abs() <= folga));
+    let calculado = || {
+        (0..=folga)
+            .flat_map(|d| [cheio + d, cheio - d])
+            .find_map(|t| {
+                let u = (t.checked_mul(1000)? + q / 2) / q;
+                (u > 0 && total(u) == Some(t)).then_some(u)
+            })
+    };
+    let unitario = do_cadastro.or_else(calculado)?;
+    Some((unitario, (total(unitario)? - pago).max(0)))
 }
 
 /// O consumidor da nota e' o que o caixa emite: o CPF, sem nome (o de homologacao e' o texto de teste) nem endereco.

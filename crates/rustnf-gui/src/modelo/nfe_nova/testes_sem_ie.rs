@@ -150,14 +150,14 @@ fn o_resumo_da_conferencia_mostra_a_cbs_e_o_ibs() {
     let notas = NotasNfe::abrir(config.notas.pasta.trim()).unwrap();
     let c = crate::modelo::nfe_emissao::conferencia(montar_pedido(&config, Some(&notas), p, true));
     assert!(c.limpa(), "{c:?}");
-    // R$ 31,80 em 2026: CBS 0,9% (LC 214, art. 346) e IBS estadual 0,1% (art. 343), na lista depois da COFINS
+    // R$ 31,80 menos o PIS e a COFINS = 28,86, em 2026: CBS 0,9% (LC 214, art. 346) e IBS estadual 0,1% (art. 343), na lista depois da COFINS
     let par = |n: &str, v: &str| (n.to_string(), v.to_string());
     assert_eq!(
         c.impostos,
         [
             par("PIS", "0,52"),
             par("COFINS", "2,42"),
-            par("CBS", "0,29"),
+            par("CBS", "0,26"),
             par("IBS", "0,03")
         ],
     );
@@ -168,7 +168,7 @@ fn cbs_zerada_fica_de_fora_e_o_ibs_vem_antes_dos_tributos_aproximados() {
     let p = pedido(&sem_icms(dados_basicos()), &ctx()).unwrap();
     let xml = montar(p).unwrap().xml;
     let sem_cbs = xml.replace(
-        "<vCBS>0.29</vCBS><vCredPres>",
+        "<vCBS>0.26</vCBS><vCredPres>",
         "<vCBS>0.00</vCBS><vCredPres>",
     );
     assert_ne!(sem_cbs, xml, "o total da CBS mudou de forma no XML");
@@ -186,7 +186,7 @@ fn cbs_zerada_fica_de_fora_e_o_ibs_vem_antes_dos_tributos_aproximados() {
         crate::modelo::nfe_emissao::com_ibs_e_cbs(antes.clone(), &xml),
         [
             par("COFINS", "2,42"),
-            par("CBS", "0,29"),
+            par("CBS", "0,26"),
             par("IBS", "0,03"),
             par("Tributos aproximados", "5,00")
         ],
