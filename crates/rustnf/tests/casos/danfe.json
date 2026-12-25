@@ -3392,7 +3392,7 @@
           ],
           "mono_ibs": null,
           "issqn": false,
-          "transporte": false,
+          "transporte": true,
           "fatura": false,
           "itens": [
             {
@@ -3779,7 +3779,7 @@
         },
         "plano": {
           "folhas": 1,
-          "topo_itens": 174.89999999999998,
+          "topo_itens": 204.6,
           "fim_itens": 259.1,
           "altura_cabecalho": 64.7,
           "itens_por_folha": [
@@ -3792,7 +3792,7 @@
         "paginas": null
       },
       "ops_sha256": [
-        "c6a50aa83c8be5b0bd660a1b59362f55bb6ba46436a057656e250e97a3834a35"
+        "01caa549aa45dbea23a1c9b2ae892375e0297237c20476a180f9d3f6e546e549"
       ]
     },
     {
@@ -4135,7 +4135,7 @@
           ],
           "mono_ibs": null,
           "issqn": false,
-          "transporte": false,
+          "transporte": true,
           "fatura": false,
           "itens": [
             {
@@ -4522,7 +4522,7 @@
         },
         "plano": {
           "folhas": 1,
-          "topo_itens": 174.89999999999998,
+          "topo_itens": 204.6,
           "fim_itens": 259.1,
           "altura_cabecalho": 64.7,
           "itens_por_folha": [
@@ -4535,7 +4535,7 @@
         "paginas": null
       },
       "ops_sha256": [
-        "e38039e9d6439d666aeda7e58f4a150d3223140dd2404cf1f3b0a0286858ed64"
+        "7a0f1019469959ef5dc0f342a11abd85328bff3d35c8f50a3a0b6f25170bdbf1"
       ]
     },
     {
@@ -4966,7 +4966,7 @@
             ]
           ],
           "issqn": false,
-          "transporte": false,
+          "transporte": true,
           "fatura": false,
           "itens": [
             {
@@ -5407,12 +5407,12 @@
         },
         "plano": {
           "folhas": 2,
-          "topo_itens": 191.89999999999998,
+          "topo_itens": 221.6,
           "fim_itens": 259.1,
           "altura_cabecalho": 64.7,
           "itens_por_folha": [
-            3,
-            1
+            2,
+            2
           ],
           "continuacao_por_folha": [
             0,
@@ -5422,8 +5422,8 @@
         "paginas": null
       },
       "ops_sha256": [
-        "38d54e9d4b24ffa5b94f1f1141df7968960574db51b39196c3390bacbe20eb16",
-        "0a72a6b611e6a57a8205bb5c18fdb75534af0b0b7334ec0e4ca2dc1c0ffc00b1"
+        "f7c2e5448bde06d0013a02f9d662f66707ed8b173d72cbf011b76932147d24d2",
+        "2e4196edf8ffd6ca56d01fe02dd3d09ea587d75b2953da76f98c88407265e7ae"
       ]
     },
     {
@@ -6022,7 +6022,7 @@
           ],
           "mono_ibs": null,
           "issqn": false,
-          "transporte": false,
+          "transporte": true,
           "fatura": false,
           "itens": [
             {
@@ -6409,7 +6409,7 @@
         },
         "plano": {
           "folhas": 1,
-          "topo_itens": 174.89999999999998,
+          "topo_itens": 204.6,
           "fim_itens": 259.1,
           "altura_cabecalho": 64.7,
           "itens_por_folha": [
@@ -6422,7 +6422,7 @@
         "paginas": null
       },
       "ops_sha256": [
-        "d75602b5e0f5565001760104e3a999ce64fe5052012e59fcf9d623ddf5e10538"
+        "0d2898c95e14501cd1a95fae73438afc39f14da80b38cb90fd7ec5cf84a869b4"
       ]
     },
     {
