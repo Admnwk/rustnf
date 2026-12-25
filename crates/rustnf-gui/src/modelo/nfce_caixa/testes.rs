@@ -292,6 +292,14 @@ fn o_imposto_seletivo_no_caixa() {
     });
     assert!(antigo.pendencias(&cobrado).is_empty());
     assert_eq!(grupo(&antigo, &cobrado)["base"], "10.00");
+    // o rascunho gravado sem o dia da venda: vale o mes que a chave da nota diz
+    for (mes, livre) in [("2702", true), ("2703", false)] {
+        antigo.corrige = Some(Correcao {
+            chave: format!("35{mes}{}", "1".repeat(38)),
+            ..Correcao::default()
+        });
+        assert_eq!(antigo.pendencias(&cobrado).is_empty(), livre, "{mes}");
+    }
     // o consumo do fabricante paga o imposto e so' existe na NF-e
     assert!(falta(&com("000005", "4,8")).contains("não vale no cupom"));
     // quem fabrica e nao respondeu venderia sem o imposto; quem revende nao deve nada

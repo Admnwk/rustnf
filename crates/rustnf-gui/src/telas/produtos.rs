@@ -242,20 +242,19 @@ impl TelaProdutos {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let r = cx
+            let (r, lido) = cx
                 .background_spawn(async move {
-                    servicos.salvar_produto(&config, &produto, anterior.as_ref())?;
-                    Ok::<_, crate::servicos::ErroTela>(servicos.ler_produtos(&config))
+                    let r = servicos.salvar_produto(&config, &produto, anterior.as_ref());
+                    // a lista se rele tambem na recusa: quem cancela e abre de novo ve o que mudou
+                    (r, servicos.ler_produtos(&config))
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.salvando = false;
+                this.cadastro = lido.cadastro;
+                this.aviso = lido.aviso;
                 match r {
-                    Ok(lido) => {
-                        this.cadastro = lido.cadastro;
-                        this.aviso = lido.aviso;
-                        this.edicao = Edicao::Nenhuma;
-                    }
+                    Ok(()) => this.edicao = Edicao::Nenhuma,
                     Err(e) => this.erro = Some(e.texto()),
                 }
                 cx.notify();

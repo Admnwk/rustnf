@@ -391,6 +391,32 @@ fn a_nota_anterior_e_a_correcao_trazem_a_resposta() {
     assert_eq!(corrigir(outra), "80,00");
 }
 
+/// A mascara roda a cada tecla: o ponto recem-digitado nao pode sumir, senao 1.5 vintena vira 15.
+#[test]
+fn o_ponto_digitado_na_quantidade_do_seletivo_nao_some() {
+    use crate::modelo::nfe_campos::CampoItem;
+    let teclado = |campo: CampoItem, teclas: &str| {
+        let mut i = cerveja("200013");
+        teclas.chars().fold(String::new(), |antes, t| {
+            campo.definir(&mut i, &format!("{antes}{t}"))
+        })
+    };
+    for campo in [CampoItem::SeletivoQuantidade, CampoItem::SeletivoLitros] {
+        for (teclas, vale) in [("1.5", "1.50"), ("1,5", "1.50"), ("1.200,50", "1200.50")] {
+            let v = crate::modelo::mascara::dinheiro_para_decimal(&teclado(campo, teclas));
+            assert_eq!(v.as_deref(), Some(vale), "{teclas}");
+        }
+    }
+    // o que nao se le e' pendencia, e nao outro numero
+    let c = no_dia(1, SEM_COBRANCA);
+    for (litros, serve) in [("1234.567", false), ("1.200,50", true)] {
+        let mut i = cerveja("200013");
+        i.seletivo.litros = litros.into();
+        let p = format!("{:?}", mensagens(&venda(i), &c));
+        assert_eq!(!p.contains("não se lê"), serve, "{litros}: {p}");
+    }
+}
+
 #[test]
 fn o_dia_do_seletivo_no_cadastro_e_o_de_brasilia() {
     let em = |t: &str| crate::modelo::nfe_produtos::dia_em_brasilia(t.parse().unwrap()).to_string();

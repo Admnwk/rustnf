@@ -8,6 +8,7 @@
 //! nem o consumidor (Ajuste SINIEF 19/16, clausula 11, par. 1, III, a), e a aplicacao confere os dois antes de enviar
 //! (`rustnf_app::nfce`). Sem janela.
 
+use chrono::{Months, NaiveDate};
 use rustnf::nfe::modelo::{FormaPagamento as PagamentoLido, Participante};
 use rustnf::nfe::{Decimal, Nfe};
 use rustnf_app::notas::nfe::Registro;
@@ -38,6 +39,23 @@ pub struct Correcao {
 }
 
 impl Correcao {
+    /// O dia da venda. O rascunho gravado sem ele diz o mes pela chave da nota (`AAMM`): vale o ultimo dia desse mes que ja'
+    /// passou.
+    #[must_use]
+    pub fn dia(&self, hoje: NaiveDate) -> NaiveDate {
+        let do_mes = || {
+            let (ano, mes) = (self.chave.get(2..4)?, self.chave.get(4..6)?);
+            let primeiro =
+                NaiveDate::parse_from_str(&format!("20{ano}-{mes}-01"), "%Y-%m-%d").ok()?;
+            let ultimo = primeiro.checked_add_months(Months::new(1))?.pred_opt()?;
+            Some(ultimo.min(hoje))
+        };
+        NaiveDate::parse_from_str(&self.emissao, "%Y-%m-%d")
+            .ok()
+            .or_else(do_mes)
+            .unwrap_or(hoje)
+    }
+
     /// O aviso que fica sobre o cupom enquanto a correcao esta aberta.
     #[must_use]
     pub fn aviso(&self) -> String {

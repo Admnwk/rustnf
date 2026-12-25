@@ -91,6 +91,17 @@ pub fn filtrar_decimal(texto: &str) -> String {
     saida
 }
 
+/// Mantem os digitos, os pontos e as virgulas como a pessoa digitou (`1.5`, `120.000,00`), ate' 18 letras. Quem le o numero
+/// e' [`dinheiro_para_decimal`], com o texto completo: a mascara do dinheiro apaga o ponto recem-digitado, e `1.5` virava 15.
+#[must_use]
+pub fn filtrar_com_milhar(texto: &str) -> String {
+    texto
+        .chars()
+        .filter(|c| c.is_ascii_digit() || matches!(c, ',' | '.'))
+        .take(18)
+        .collect()
+}
+
 /// Separa o texto de um valor em dinheiro em (parte inteira sem zeros a esquerda, digitos depois do separador decimal),
 /// sem cortar nada. O separador decimal e' a virgula; com virgula E ponto, o que vem por ultimo (`1,234.56`, colado de um
 /// programa em ingles, e' 1234,56: antes virava 1,23). So' com ponto, ele e' decimal quando seguido de 1 ou 2 digitos

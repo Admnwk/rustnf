@@ -359,7 +359,7 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
     let p = perguntas(i, c.hoje);
     let numero =
         |pede: bool, t: &str| Some(t.trim().replace(',', ".")).filter(|t| pede && !t.is_empty());
-    // com milhar (`120.000,00`); o que nao se le vai como digitado, e a biblioteca recusa
+    // com milhar (`120.000,00`); o que nao se le ja' e' pendencia, e vai como digitado
     let grande = |pede: bool, t: &str| {
         let t = t.trim();
         (pede && !t.is_empty()).then(|| dinheiro_para_decimal(t).unwrap_or_else(|| t.to_string()))
@@ -526,6 +526,23 @@ pub fn pendencias_do_item(i: &ItemNfe, n: usize, nome: &str, c: &ContextoNfe) ->
             format!("Faltam os litros de álcool do ano anterior de {nome}."),
             "O pequeno produtor informa quantos litros de álcool vendeu no ano anterior: a redução depende disso.",
         );
+    }
+    let ilegivel = |t: &str| !vazio(t) && dinheiro_para_decimal(t).is_none();
+    for (pede, digitado, o_que) in [
+        (
+            q.quantidade.is_some(),
+            &s.quantidade,
+            "A quantidade na unidade",
+        ),
+        (q.litros, &s.litros, "O número de litros"),
+    ] {
+        if pede && ilegivel(digitado) {
+            falta(
+                format!("{o_que} do Imposto Seletivo de {nome} não se lê: \"{digitado}\"."),
+                "Digite com vírgula nos decimais e no máximo 2 casas (por exemplo 1.200,50).",
+            );
+            return p;
+        }
     }
     if q.regular && vazio(&s.classe_regular) {
         falta(

@@ -6,8 +6,8 @@
 //! liga o campo ao texto; aqui mora o que e' normalizado (documento, CEP, dinheiro, NCM...). Sem janela.
 
 use super::mascara::{
-    filtrar_decimal, formatar_cep, formatar_data_br, formatar_dinheiro, formatar_documento,
-    limpar_documento, so_digitos,
+    filtrar_com_milhar, filtrar_decimal, formatar_cep, formatar_data_br, formatar_dinheiro,
+    formatar_documento, limpar_documento, so_digitos,
 };
 use super::nfe_nova::{DadosNfe, ItemNfe};
 
@@ -447,8 +447,7 @@ impl CampoItem {
                 i.seletivo.base.clone()
             }
             Self::SeletivoQuantidade => {
-                // com a mascara do dinheiro: milhar com ponto e ate' 2 casas, sem trocar 1.000 por 1
-                i.seletivo.quantidade = formatar_dinheiro(texto);
+                i.seletivo.quantidade = filtrar_com_milhar(texto);
                 i.seletivo.quantidade.clone()
             }
             Self::SeletivoAliquota => {
@@ -456,7 +455,7 @@ impl CampoItem {
                 i.seletivo.aliquota.clone()
             }
             Self::SeletivoLitros => {
-                i.seletivo.litros = formatar_dinheiro(texto);
+                i.seletivo.litros = filtrar_com_milhar(texto);
                 i.seletivo.litros.clone()
             }
         }

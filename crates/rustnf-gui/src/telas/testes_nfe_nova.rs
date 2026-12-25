@@ -984,6 +984,41 @@ fn mudar_so_a_caixa_do_codigo_ou_apaga_lo_nao_exclui_o_produto(cx: &mut TestAppC
     }
 }
 
+/// Recusado porque outro programa mudou o produto, a frase manda cancelar e abrir de novo: a edicao nova traz o que mudou.
+#[gpui_kit::test]
+fn depois_da_recusa_o_produto_reabre_com_o_que_mudou_no_codigo_ou_preco(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    let mut de_fora = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let codigo = de_fora.codigo.clone();
+    de_fora.valor = "99,00".into();
+    (c.servicos.guardar_produtos(&c.config, vec![de_fora])).unwrap();
+    digitar(cx, &c, "produto-Descricao", "Nome novo");
+    clicar(cx, &c, "produto-salvar");
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "a recusa", move |cx| {
+        cx.update(|cx| {
+            let erro = produtos.read(cx).erro_atual().map(str::to_string);
+            erro.is_some_and(|e| e.contains("mudou no cadastro"))
+        })
+    });
+    clicar(cx, &c, "produto-cancelar");
+    clicar(cx, &c, "produto-editar-0");
+    digitar(cx, &c, "produto-Descricao", "Nome novo");
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o produto gravado com o preco de fora", move |_| {
+        let l = servicos.ler_produtos(&config).cadastro.produtos;
+        let p = l.iter().find(|p| p.codigo == codigo);
+        p.is_some_and(|p| p.descricao == "Nome novo" && p.valor == "99,00")
+    });
+}
+
 #[gpui_kit::test]
 fn o_rascunho_da_nfe_sobrevive_a_fechar_a_janela(cx: &mut TestAppContext) {
     let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));

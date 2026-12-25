@@ -18,7 +18,6 @@
 //!
 //! Sem janela.
 
-use chrono::NaiveDate;
 use rustnf::chave_dfe;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -294,8 +293,7 @@ impl Cupom {
 
     /// O contexto no dia da venda: a correcao sai com a data do cupom recusado.
     fn no_dia_da_venda(&self, c: &ContextoNfe) -> ContextoNfe {
-        let dia = (self.corrige.as_ref())
-            .and_then(|x| NaiveDate::parse_from_str(&x.emissao, "%Y-%m-%d").ok());
+        let dia = self.corrige.as_ref().map(|x| x.dia(c.hoje));
         ContextoNfe {
             hoje: dia.unwrap_or(c.hoje),
             ..c.clone()
