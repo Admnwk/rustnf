@@ -393,17 +393,33 @@ fn trocar_o_codigo_ou_guardar_recusa_o_que_mudou_por_baixo() {
     assert_eq!(l.iter().filter(|p| p.valor_unitario == "15.90").count(), 1);
 }
 
-/// Guardar um produto antes de a tela ler o cadastro nao engole o aviso da migracao do arquivo antigo.
+/// Guardar um produto antes de a tela ler o cadastro nao engole o aviso da passagem do arquivo antigo, nem o produto dele
+/// que tem o mesmo codigo.
 #[test]
 fn guardar_ou_trocar_o_codigo_nao_esconde_o_aviso_da_migracao() {
-    let e = ensaio(1);
-    let mut antigo = nfe_produtos::Cadastro::default();
-    antigo.guardar(da_janela("CX/12", "Caixa com 12"));
-    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
-    e.servicos
-        .salvar_produto(&e.config, &da_janela("P1", "Cafe"), None)
-        .unwrap();
-    let aviso = e.servicos.ler_produtos(&e.config).aviso.unwrap();
-    assert!(aviso.contains("CX/12 → CX-12"), "{aviso}");
-    assert_eq!(e.comum().listar("").unwrap().len(), 2);
+    for pela_nota in [false, true] {
+        let e = ensaio(1);
+        let mut antigo = nfe_produtos::Cadastro::default();
+        antigo.guardar(da_janela("CX/12", "Caixa com 12"));
+        antigo.guardar(da_janela("P1", "Do arquivo antigo"));
+        std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+        let guardar = |p: Produto| {
+            if pela_nota {
+                e.servicos.guardar_produtos(&e.config, vec![p]).map(|_| ())
+            } else {
+                e.servicos.salvar_produto(&e.config, &p, None)
+            }
+        };
+        if !pela_nota {
+            let r = guardar(da_janela("P1", "Outro")).unwrap_err().texto();
+            assert!(r.contains("Do arquivo antigo"), "{r}");
+        }
+        guardar(da_janela("P2", "Cafe")).unwrap();
+        let lido = e.servicos.ler_produtos(&e.config);
+        let aviso = lido.aviso.unwrap();
+        assert!(aviso.contains("CX/12 → CX-12"), "{aviso}");
+        assert_eq!(lido.cadastro.produtos.len(), 3);
+        // mostrado uma vez
+        assert_eq!(e.servicos.ler_produtos(&e.config).aviso, None);
+    }
 }

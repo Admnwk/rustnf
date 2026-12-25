@@ -555,6 +555,11 @@ fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     let q = Produto::do_item(&pequeno).para_cadastro("P1".into(), None, 1);
     assert_eq!(q.seletivo.as_ref().unwrap().litros_alcool, "120000");
     assert_eq!(Produto::do_cadastro(&q, 1).seletivo.litros, "120.000");
+    for zero in ["0", "0,00"] {
+        pequeno.seletivo.litros = zero.into();
+        let q = Produto::do_item(&pequeno).para_cadastro("P1".into(), None, 1);
+        assert_eq!(Produto::do_cadastro(&q, 1).seletivo.litros, "0", "{zero}");
+    }
     // tirada a resposta, o grupo sai do cadastro
     i.seletivo.classe.clear();
     let sem = Produto::do_item(&i).para_cadastro("P1".into(), Some(&c), 1);

@@ -9,9 +9,10 @@
 //! (`<pasta>/produtos.json`), que depois ganha o nome `produtos.json.migrado` e fica guardado. Tudo bloqueia (disco):
 //! quem chama roda fora da linha da tela.
 
+use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use rustnf_app::cadastros::{Cadastros, Conjunto, Modo, Produto as ProdutoDoCadastro};
 use rustnf_app::config::Config;
@@ -26,6 +27,10 @@ use crate::modelo::nfe_produtos::{
 
 /// Uma passagem do arquivo antigo de cada vez (a Nova NF-e, o Caixa e a tela Produtos leem o cadastro ao mesmo tempo).
 static MIGRANDO: Mutex<()> = Mutex::new(());
+
+/// O aviso da passagem do arquivo antigo de cada pasta, ate' a proxima leitura o levar a' tela: quem grava pode ser o
+/// primeiro a passar o arquivo, e nao tem onde mostra-lo.
+static AVISO_A_MOSTRAR: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 /// O que a janela diz do arquivo antigo que nao pode ser lido.
 pub(super) const AVISO_ANTIGO_ILEGIVEL: &str = "O arquivo antigo de produtos da janela (produtos.json, na pasta de notas) está ilegível: os produtos dele não passaram para o cadastro, e ele não foi mexido.";
@@ -182,6 +187,20 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
     })
 }
 
+/// Passa o arquivo antigo ([`migrar`]) e deixa o aviso para a proxima leitura.
+fn passar_o_antigo(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) {
+    if let Some(aviso) = migrar(pasta, conj, crt) {
+        avisos().insert(pasta.to_string(), aviso);
+    }
+}
+
+/// Os avisos que esperam a leitura.
+fn avisos() -> MutexGuard<'static, BTreeMap<String, String>> {
+    AVISO_A_MOSTRAR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// O cadastro que a edicao grava e o codigo que ele substitui, pela lista como esta' no arquivo; ou por que nao grava.
 fn decidir(
     novo: &Produto,
@@ -236,13 +255,14 @@ impl Servicos {
             Some(Ok(c)) => c,
         };
         let crt = config.nfe.crt;
-        let aviso = migrar(config.notas.pasta.trim(), &conj, crt);
+        let pasta = config.notas.pasta.trim();
+        passar_o_antigo(pasta, &conj, crt);
         match conj.listar("") {
             Ok(lista) => Lido {
                 cadastro: Cadastro {
                     produtos: lista.iter().map(|p| Produto::do_cadastro(p, crt)).collect(),
                 },
-                aviso,
+                aviso: avisos().remove(pasta),
             },
             Err(e) => Lido {
                 cadastro: Cadastro::default(),
@@ -271,7 +291,7 @@ impl Servicos {
             .map_err(ErroTela::Valor)?;
         let crt = config.nfe.crt;
         // o arquivo antigo passa antes, para o produto dele nao voltar depois por cima deste
-        let _ = migrar(config.notas.pasta.trim(), &conj, crt);
+        passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
         let mut existentes = conj
             .listar("")
             .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))?;
@@ -327,8 +347,9 @@ impl Servicos {
         let conj = conjunto(config)
             .ok_or(ErroTela::Pasta)?
             .map_err(ErroTela::Valor)?;
-        // sem a migracao do arquivo antigo, que e' da leitura: o aviso dela tem de chegar a' tela
         let crt = config.nfe.crt;
+        // o arquivo antigo passa antes, para o produto dele com este codigo ser visto
+        passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
         let mut recusa = None;
         let gravado = conj.gravar_pela_lista(|lista| {
             decidir(novo, anterior, lista, crt).map_err(|frase| {

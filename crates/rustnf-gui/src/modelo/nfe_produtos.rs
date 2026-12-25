@@ -418,12 +418,14 @@ pub fn codigo_para_o_cadastro(codigo: &str, descricao: &str) -> String {
 /// O Imposto Seletivo do cadastro comum como a tela o digita (virgula decimal).
 fn seletivo_da_tela(g: &SeletivoDoProduto) -> SeletivoDoItem {
     let numero = |t: &str| t.replace('.', ",");
+    // a mascara do dinheiro apaga o zero, e o zero litro e' resposta
+    let litros = Some(decimal_para_dinheiro(&g.litros_alcool)).filter(|l| !l.is_empty());
     SeletivoDoItem {
         classe: g.cclass_trib_is.clone(),
         classe_regular: g.cclass_trib_is_reg.clone(),
         teor: numero(&g.p_alcool),
         aliquota: numero(&g.p_is),
-        litros: decimal_para_dinheiro(&g.litros_alcool),
+        litros: litros.unwrap_or_else(|| g.litros_alcool.clone()),
         ..SeletivoDoItem::default()
     }
 }
