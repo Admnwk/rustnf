@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.54.1 - 2026-12-25
+
+* **DANFE da NF-e: o frete aparece mesmo sem transportadora.** No leiaute da Reforma Tributária (notas emitidas desde 01/12/2026), a nota com frete
+  de 0 a 4 e sem transportadora, placa e volumes saía sem o quadro "Transportador / Volumes Transportados", e a folha não dizia por conta de
+  quem é o frete (NT 2026.010, item 4.6). Com "sem transporte" (9) e mais nada informado, o quadro continua fora. O XML não muda: basta
+  gerar o PDF de novo. Numa nota com muitos itens, o quadro pode levar um item para a folha seguinte.
+
 ## 0.54.0 - 2026-12-25
 
 * **Emissões ao mesmo tempo não falham mais pelo número.** Duas janelas ou vários processos emitindo na mesma pasta podiam escolher o

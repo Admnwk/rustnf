@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.54.1: o DANFE da NF-e mostra o frete mesmo sem transportadora.** Vale para a entrega própria e para o cliente que busca. O XML não
+  muda: gere o PDF de novo. Detalhes no CHANGELOG.
 * **0.54.0: emissões ao mesmo tempo não disputam mais o número, e a nota de serviço cancelada não passa por emitida.** Na mesma
   pasta de notas, a segunda NF-e, NFC-e ou EPEC sai com o número seguinte em vez de ser recusada. A NFS-e que já existia na
   Sefin e está cancelada, também pelo fisco, volta com aviso de que a nota do pedido não foi emitida. Em
