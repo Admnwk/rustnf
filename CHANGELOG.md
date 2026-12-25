@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.55.0 - 2026-12-25
+
+* **NF-e com produto da lista do Imposto Seletivo: a falta do imposto é recusada antes do envio.** A partir de 15/03/2027 (homologação 25/01/2027), a
+  SEFAZ recusa a NF-e em que o NCM está na lista e o item vai sem o grupo do imposto (rejeição 1013). O programa passa a recusar na mesma
+  data, sem gastar o número; antes dela sai só o aviso, com o dia. Vale também para quem revende o produto já tributado, que informa o
+  `cst` 410 com o `cclass_trib_is` 410003.
+* **Imposto Seletivo no programa para Windows.** Na Nova NF-e, o produto da lista pergunta se a empresa compra pronto e revende ou se
+  fabrica, pede só o que falta (teor alcoólico, por exemplo) e mostra a conta. A partir de 01/03/2027 o imposto soma no total, no
+  pagamento e nas parcelas. A tela Produtos já guarda a resposta. A venda que destaca ICMS e paga o Imposto Seletivo ao mesmo tempo ainda
+  não sai pela janela: use o pedido em JSON. O Caixa vende o produto já tributado; o que paga o imposto sai pela Nova NF-e.
+* **Cadastro de produtos:** ganhou o grupo `seletivo`, também na planilha CSV, na API HTTP e no MCP. Ele completa o `seletivo` que o item do pedido traz sem a classificação.
+* **Empresa sem inscrição estadual, na Nova NF-e:** a partir de 01/03/2027 o total, o pagamento e as parcelas somam também a CBS e o IBS da
+  nota, que são cobrados por fora. Antes, a tela mandaria o pagamento só com o valor dos produtos.
+* **Tela Produtos:** trocar o código de um produto não perde mais o GTIN e os outros dados que a tela não mostra, e o código que já é de
+  outro produto é recusado, em vez de ficar no lugar dele.
+* **NFC-e:** o aviso do produto sem o Imposto Seletivo não sai mais. A regra é só da NF-e.
+* **Produtor rural:** é dispensado. Com CPF e inscrição estadual, o programa já sabe; com CNPJ, informe `emit.produtor_rural` no pedido.
+* **Biblioteca:** `nfe::montagem::Emitente` ganhou o campo `produtor_rural`; quem monta a estrutura à mão o preenche. A quantidade
+  tributável zerada segue recusada, sem o código 1018, que a NT riscou.
+
 ## 0.54.1 - 2026-12-25
 
 * **DANFE da NF-e: o frete aparece mesmo sem transportadora.** No leiaute da Reforma Tributária (notas emitidas desde 01/12/2026), a nota com frete

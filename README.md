@@ -33,8 +33,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.55.0: o Imposto Seletivo no programa para Windows.** Quem vende bebida alcoólica, refrigerante, cigarro, veículo ou outro
+  produto da lista responde no cartão do produto se compra pronto e revende ou se fabrica, e já pode deixar a resposta guardada em
+  Produtos. A partir de 15/03/2027 a SEFAZ recusa a NF-e sem essa informação (rejeição 1013), inclusive a de quem só revende: o
+  programa recusa antes do envio, na mesma data. Detalhes no CHANGELOG.
 * **0.54.1: o DANFE da NF-e mostra o frete mesmo sem transportadora.** Vale para a entrega própria e para o cliente que busca. O XML não
   muda: gere o PDF de novo. Detalhes no CHANGELOG.
 * **0.54.0: emissões ao mesmo tempo não disputam mais o número, e a nota de serviço cancelada não passa por emitida.** Na mesma
@@ -53,7 +57,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   com a resposta perdida é transmitida pela retomada. No programa para Windows, a inscrição municipal deixou de ser
   obrigatória. **Quem usa o app Android como ME/EPP ou não optante precisa completar "Sua empresa".** Detalhes no CHANGELOG.
 * **0.51.0: o Imposto Seletivo na NF-e e na NFC-e, e a alíquota do IBS e da CBS pela data da emissão.** O item do pedido
-  em JSON ou da biblioteca ganha o campo `seletivo` (ainda sem tela): o cálculo e o grupo `IS` seguem as tabelas oficiais,
+  em JSON ou da biblioteca ganha o campo `seletivo` (no programa para Windows, desde a 0.55.0): o cálculo e o grupo `IS` seguem as tabelas oficiais,
   em produção a partir de 02/02/2027, e a cobrança começa em 01/03/2027. O esquema XSD do leiaute novo ainda não foi publicado.
   A alíquota do IBS e da CBS passa a ser conferida pela data da emissão, e mais rejeições são ditas antes do envio. O
   DANFE e o cupom avisam quando os preços saem sem o IBS, a CBS e o IS. **Pedido que a SEFAZ recusaria pode dar erro
@@ -115,7 +119,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; preço anunciado com os tributos, obrigatório quando incidem; tributos de cada item, facultativos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os tributos por item desde a 0.21.0; preço com os tributos derivado do XML desde a 0.50.0 (quando a nota não deixa derivá-lo, saem os do XML com um aviso) |
 | NF-e: NT 2026.011 v1.01, 1o lote | eventos 211122 (crédito de CBS na devolução de venda anterior a março de 2027, no Ambiente Nacional) e 211134 (aceite de crédito por nota de débito) | 18/01/2027 (homologação 11/01/2027) | pela data, na biblioteca, desde a 0.32.0 |
 | NF-e: NT 2026.008 v1.01 | regra NB01-30 (ICMS previsto no pagamento antecipado) | 01/03/2027 (homologação 01/02/2027) | pela data |
-| NF-e e NFC-e: NT 2026.013 v1.00 | Imposto Seletivo: grupo `IS` do item no leiaute novo, `ISTot` e as tabelas cClassTribIS e NCMIS (IT 2026.004) | campos em 02/02/2027 (homologação 25/01/2027) e regras em 15/03/2027 (homologação 25/01/2027); o imposto se cobra com o IBS e a CBS, desde 01/03/2027 | pela data, desde a 0.51.0; o DANFE e o DANFC-e leem o grupo desde a 0.44.0. O esquema XSD do leiaute novo ainda não foi publicado: o grupo segue a tabela da NT e será conferido com ele quando sair |
+| NF-e e NFC-e: NT 2026.013 v1.00 | Imposto Seletivo: grupo `IS` do item no leiaute novo, `ISTot` e as tabelas cClassTribIS e NCMIS (IT 2026.004) | campos em 02/02/2027 (homologação 25/01/2027) e regras em 15/03/2027 (homologação 25/01/2027); o imposto se cobra com o IBS e a CBS, desde 01/03/2027 | pela data, desde a 0.51.0; no programa para Windows e com a falta recusada (1013), desde a 0.55.0; o DANFE e o DANFC-e leem o grupo desde a 0.44.0. O esquema XSD do leiaute novo ainda não foi publicado: o grupo segue a tabela da NT e será conferido com ele quando sair |
 | NF-e: NT 2023.002 v1.02 | autorização assíncrona recusada (cStat 129) | 05/04/2027 (homologação 01/02/2027) | pela data |
 | NF-e: NT 2026.011 v1.01, 2o lote | dez eventos novos de apuração (estornos de crédito, área incentivada, pagamento antecipado, consórcio), campos novos no 112130, 211124 e 211110, estornos de bens e serviços também na NFC-e | 05/04/2027 (homologação 08/03/2027) | pela data, na biblioteca, desde a 0.34.0 |
 | NF-e: NT 2025.002 v1.60, 3a onda | alíquota do IBS na compra governamental de 2027-2028 pelo ente comprador (UB18-20, 1313; UB37-20, 1314); declaração de pagamento ao fornecedor no crédito presumido 04 (UB122a-20, 1325) | 26/04/2027 (homologação 29/03/2027) | pela data, desde a 0.33.0; a declaração desde a 0.49.0 |
@@ -794,7 +798,11 @@ entrar. `icms` guarda o CST (regime normal) ou o CSOSN (Simples), a origem e, se
 `cofins`, o CST e a alíquota. **Nenhum valor de imposto é guardado nem calculado**: a base e o valor do ICMS, do PIS e da
 COFINS dependem do item (desconto, frete, outras despesas) e vão no pedido, como sempre. Um grupo (`icms`, `pis`, `cofins`)
 que o item traz é do item inteiro: o cadastro não mistura o seu grupo com o do pedido. O `ibscbs` do cadastro só completa o
-CST e o `cClassTrib` do grupo `ibscbs` que o item já traz (com a base, `vbc`, que é do item). O CFOP do cadastro vale como
+CST e o `cClassTrib` do grupo `ibscbs` que o item já traz (com a base, `vbc`, que é do item). O `seletivo` guarda a
+classificação do Imposto Seletivo (`cclass_trib_is`: `410003` para quem revende o produto já tributado, `000001` na primeira
+venda de quem fabrica ou importa), o teor alcoólico (`p_alcool`), a alíquota do veículo (`p_is`), os litros de álcool do ano
+anterior (`litros_alcool`) e a classificação sem a suspensão (`cclass_trib_is_reg`); ele só completa o grupo `seletivo` que o
+item já traz sem a classificação, e a base é do item. O CFOP do cadastro vale como
 está: na venda para outra UF, informe o CFOP no item (a conferência recusa o CFOP que não casa com o destino). O `icms` pode
 guardar só a origem (`{"orig": 1}`, sem o CST): ela completa o grupo `icms` que o item traz sem `orig` e nunca cria o grupo.
 `producao_propria` (`true` ou `false`; no CSV, `sim` ou `nao`) diz se o produto é fabricado pelo emitente ou comprado para
@@ -1964,6 +1972,15 @@ normal (cumulativo ou não, se a configuração não diz), o ICMS (as opções d
 frete por transportadora (quem paga), o CFOP quando o cliente é isento de inscrição ou compra mercadoria com ICMS já cobrado antes sem ser contribuinte (a tabela tem duas opções). **Detalhes fiscais**: CFOP, CST ou CSOSN e CST do PIS e da COFINS podem ser digitados;
 o que a pessoa digita vale no lugar da tabela e **nunca é sobrescrito** (mudar a origem, o ICMS ou o cliente não o desfaz).
 
+**Imposto Seletivo.** No produto que está na lista oficial (bebidas alcoólicas e açucaradas, cigarros, veículos e outros), o
+cartão pergunta se a empresa compra pronto e revende (`410003`) ou se fabrica ou importa (`000001`); as outras situações da
+tabela ficam em Detalhes fiscais. A tela só pede o que a situação exige (teor alcoólico, litros do pequeno produtor, alíquota do
+veículo, base e vintenas do cigarro) e mostra a conta. A base vazia é o valor da venda menos o desconto e o ICMS destacado (LC
+214/2025, arts. 415 a 417); onde a lei manda outro valor, a pessoa digita. A partir do início da cobrança (01/03/2027), o imposto
+soma no total, no pagamento e nas parcelas. A tela **Produtos** guarda a resposta desde já. **Fica de fora:** a venda que
+destaca ICMS e paga Imposto Seletivo ao mesmo tempo (a tela diz e não emite; use o pedido em JSON) e, no Caixa, a venda que paga
+o imposto (emita pela Nova NF-e; a revenda do produto já tributado sai normalmente).
+
 **NCM sem sair do programa**: no cartão do produto da Nova NF-e e na tela **Produtos**, "Buscar NCM" abre a busca na tabela oficial embutida (a mesma de `rustnf nfe ncm`), já com a descrição do produto: por palavras, sem acento, ou pelos primeiros dígitos, só os NCM vigentes hoje, cada um com a árvore da descrição (do capítulo ao subitem). A pessoa clica no que combina; a tela nunca escolhe sozinha, nem quando a busca acha um só. Embaixo do campo aparece o que o código digitado é; o código fora da tabela ou fora de vigência é aviso (rejeição 778), não impede a nota: a tabela embutida envelhece e a SEFAZ decide. Para não esperar uma versão nova do programa, "Atualizar a tabela" no mesmo diálogo (ou `rustnf nfe ncm --atualizar`) baixa a tabela do Portal Único, só no clique, e grava na pasta de notas; a linha de comando, o servidor, o assistente e a janela passam a usar a mais nova entre a baixada e a embutida.
 
 **Classificação do IBS/CBS sem sair do programa**: na empresa sem inscrição estadual (contribuinte só do IBS e da CBS), os detalhes fiscais do produto têm o campo `cClassTrib` (vazio vale 000001, tributação integral) e o botão "Buscar classificação": a busca na tabela oficial de classificação tributária embutida, por palavras (sem acento: "cesta básica", "medicamentos") ou pelos primeiros dígitos, só com as classificações que valem na NF-e hoje. A pessoa clica na que combina; a tela nunca escolhe sozinha. Embaixo do campo aparece o nome oficial do código digitado, ou por que ele não serve (fora da tabela, só de outro documento, fora de vigência). **Pelo NCM do produto**, o mesmo diálogo mostra antes o que a LC 214/2025 diz dele: cada item dos anexos que cita o NCM (Anexo I, item 8: "Café da posição 09.01..."), com o texto da lei, que traz as condições que o código não decide, e as classificações daquele anexo que valem na NF-e, para clicar; se a lei não cita o NCM, o diálogo diz. Os itens vêm do texto compilado oficial do Planalto (a redação revogada fica de fora; o Anexo XIV foi revogado pela LC 227/2026), com as exceções escritas em cada item ("exceto os produtos da subposição 0306.11"); o anexo de cada classificação vem da própria tabela oficial.
@@ -1973,7 +1990,7 @@ veja [Cadastros de clientes, de serviços e de produtos](#cadastros-de-clientes-
 uma nota **autorizada** entram nele (a pessoa pode desmarcar "Guardar este produto"), com o NCM, a origem e o detalhe fiscal
 que ela fixou; o produto sem código ganha o código da descrição. O ICMS escolhido em palavras ("sem destaque", "já cobrado
 antes"...) vira o CST ou o CSOSN do regime da `[nfe]`, e volta a ser a mesma escolha na tela; o que a tela não mostra (GTIN,
-cBenef, EXTIPI, IBS/CBS, alíquotas do PIS e da COFINS) fica como a linha de comando gravou. O preço com mais de 2 casas
+cBenef, IBS/CBS, alíquotas do PIS e da COFINS, e a EXTIPI fora do Imposto Seletivo) fica como a linha de comando gravou. O preço com mais de 2 casas
 aparece vazio na tela, que não arredonda calada. A tela **Produtos** (barra lateral) lista, busca, edita e apaga. Até a 0.22 o
 programa tinha um cadastro só dele (`produtos.json` na raiz da pasta de notas): na primeira leitura ele passa sozinho ao cadastro
 comum (o que o cadastro comum já tem vence; código com barra vira hífen, e a tela avisa) e fica guardado como

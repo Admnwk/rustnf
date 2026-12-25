@@ -9,9 +9,10 @@
 //! (`<pasta>/produtos.json`), que depois ganha o nome `produtos.json.migrado` e fica guardado. Tudo bloqueia (disco):
 //! quem chama roda fora da linha da tela.
 
+use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use rustnf_app::cadastros::{Cadastros, Conjunto, Modo, Produto as ProdutoDoCadastro};
 use rustnf_app::config::Config;
@@ -26,6 +27,10 @@ use crate::modelo::nfe_produtos::{
 
 /// Uma passagem do arquivo antigo de cada vez (a Nova NF-e, o Caixa e a tela Produtos leem o cadastro ao mesmo tempo).
 static MIGRANDO: Mutex<()> = Mutex::new(());
+
+/// O aviso da passagem do arquivo antigo de cada pasta, ate' a proxima leitura o levar a' tela: quem grava pode ser o
+/// primeiro a passar o arquivo, e nao tem onde mostra-lo.
+static AVISO_A_MOSTRAR: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 /// O que a janela diz do arquivo antigo que nao pode ser lido.
 pub(super) const AVISO_ANTIGO_ILEGIVEL: &str = "O arquivo antigo de produtos da janela (produtos.json, na pasta de notas) está ilegível: os produtos dele não passaram para o cadastro, e ele não foi mexido.";
@@ -182,6 +187,58 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
     })
 }
 
+/// Passa o arquivo antigo ([`migrar`]) e deixa o aviso para a proxima leitura.
+fn passar_o_antigo(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) {
+    if let Some(aviso) = migrar(pasta, conj, crt) {
+        let mut avisos = avisos();
+        // o arquivo que nao se renomeou passa de novo, ja' sem codigo a trocar: o aviso nao lido fica
+        let espera = avisos.entry(pasta.to_string()).or_default();
+        if !espera.contains(&aviso) {
+            *espera = format!("{espera} {aviso}").trim().to_string();
+        }
+    }
+}
+
+/// Os avisos que esperam a leitura.
+fn avisos() -> MutexGuard<'static, BTreeMap<String, String>> {
+    AVISO_A_MOSTRAR
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// O cadastro que a edicao grava e o codigo que ele substitui, pela lista como esta' no arquivo; ou por que nao grava.
+fn decidir(
+    novo: &Produto,
+    anterior: Option<&Produto>,
+    lista: &[ProdutoDoCadastro],
+    crt: u8,
+) -> Result<(ProdutoDoCadastro, Option<String>), String> {
+    let com = |c: &str| lista.iter().find(|e| chave(&e.codigo) == chave(c));
+    let atual = match anterior {
+        None => None,
+        Some(a) => {
+            let atual = com(&a.codigo).filter(|e| Produto::do_cadastro(e, crt) == *a);
+            Some(atual.ok_or(
+                "Este produto mudou no cadastro enquanto você o editava (por uma nota, pela linha de comando ou pelo assistente). Cancele, abra-o de novo e refaça a mudança.",
+            )?)
+        }
+    };
+    let codigo = match (novo.codigo.trim(), atual) {
+        ("", Some(a)) => a.codigo.clone(),
+        ("", None) => codigo_livre(&novo.descricao, lista),
+        (c, _) => c.to_string(),
+    };
+    let mesmo = atual.is_some_and(|a| chave(&a.codigo) == chave(&codigo));
+    if let Some(outro) = com(&codigo).filter(|_| !mesmo) {
+        return Err(format!(
+            "O código {} já é de \"{}\". Escolha outro código, ou edite aquele produto.",
+            outro.codigo, outro.descricao
+        ));
+    }
+    let item = novo.para_cadastro(codigo, atual, crt);
+    Ok((item, atual.map(|a| a.codigo.clone())))
+}
+
 impl Servicos {
     /// Le o cadastro de produtos (o comum, da pasta de notas), como a tela o ve. Sem pasta: vazio, sem aviso; cadastro
     /// ilegivel: vazio, com o aviso. Na primeira leitura, o arquivo antigo da janela passa ao cadastro comum.
@@ -203,13 +260,14 @@ impl Servicos {
             Some(Ok(c)) => c,
         };
         let crt = config.nfe.crt;
-        let aviso = migrar(config.notas.pasta.trim(), &conj, crt);
+        let pasta = config.notas.pasta.trim();
+        passar_o_antigo(pasta, &conj, crt);
         match conj.listar("") {
             Ok(lista) => Lido {
                 cadastro: Cadastro {
                     produtos: lista.iter().map(|p| Produto::do_cadastro(p, crt)).collect(),
                 },
-                aviso,
+                aviso: avisos().remove(pasta),
             },
             Err(e) => Lido {
                 cadastro: Cadastro::default(),
@@ -238,7 +296,7 @@ impl Servicos {
             .map_err(ErroTela::Valor)?;
         let crt = config.nfe.crt;
         // o arquivo antigo passa antes, para o produto dele nao voltar depois por cima deste
-        let _ = migrar(config.notas.pasta.trim(), &conj, crt);
+        passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
         let mut existentes = conj
             .listar("")
             .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))?;
@@ -274,6 +332,40 @@ impl Servicos {
         match recusa {
             Some(t) => Err(ErroTela::Valor(t)),
             None => Ok(n),
+        }
+    }
+
+    /// Grava o produto editado na tela Produtos, numa trava so' da pasta. `anterior` e' ele como estava ao abrir a edicao
+    /// (`None` = produto novo): trocado o codigo, o que a tela nao mostra (GTIN, beneficio, IBS/CBS) vai junto. Nada muda
+    /// calado: recusa o codigo de outro produto e o produto que outro programa mudou ou apagou durante a edicao. O codigo
+    /// apagado na edicao continua o de antes.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::Valor`] com a recusa em palavras.
+    pub fn salvar_produto(
+        &self,
+        config: &Config,
+        novo: &Produto,
+        anterior: Option<&Produto>,
+    ) -> Result<(), ErroTela> {
+        let conj = conjunto(config)
+            .ok_or(ErroTela::Pasta)?
+            .map_err(ErroTela::Valor)?;
+        let crt = config.nfe.crt;
+        // o arquivo antigo passa antes, para o produto dele com este codigo ser visto
+        passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
+        let mut recusa = None;
+        let gravado = conj.gravar_pela_lista(|lista| {
+            decidir(novo, anterior, lista, crt).map_err(|frase| {
+                recusa = Some(frase);
+                Erro::Interno
+            })
+        });
+        match (gravado, recusa) {
+            (_, Some(frase)) => Err(ErroTela::Valor(frase)),
+            (Err(e), None) => Err(ErroTela::Valor(erro_geral(&e.mensagem()))),
+            (Ok(_), None) => Ok(()),
         }
     }
 

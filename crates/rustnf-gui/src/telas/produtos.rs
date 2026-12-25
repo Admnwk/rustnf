@@ -9,6 +9,7 @@
 //! nota). O que a tela nao mostra (GTIN, beneficio fiscal, IBS/CBS) fica como a linha de comando gravou.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -29,22 +30,27 @@ use rustnf_app::config::Config;
 use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{cabecalho, campo, cartao, estado_vazio, faixa, Negrito as _, LARGURA_FORM};
+use super::seletivo::Bloco;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::{formatar_ncm, CampoItem};
 use crate::modelo::nfe_fiscal::Origem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::{Cadastro, Produto};
+use crate::modelo::nfe_seletivo::dia_do_cadastro;
 use crate::servicos::Servicos;
 
 /// Os campos de texto da edicao de um produto.
-const CAMPOS: [CampoItem; 6] = [
+const CAMPOS: [CampoItem; 9] = [
     CampoItem::Codigo,
     CampoItem::Descricao,
     CampoItem::Unidade,
     CampoItem::Valor,
     CampoItem::Ncm,
     CampoItem::Cest,
+    CampoItem::SeletivoTeor,
+    CampoItem::SeletivoAliquota,
+    CampoItem::SeletivoLitros,
 ];
 
 /// O que se esta editando.
@@ -68,11 +74,15 @@ pub(super) struct TelaProdutos {
     carregado: bool,
     busca: Entity<InputState>,
     edicao: Edicao,
+    /// O produto como estava ao abrir a edicao: a lista pode mudar por baixo (uma nota autorizada, a linha de comando).
+    original: Option<Produto>,
     /// O produto em edicao, como item (os campos de texto o preenchem).
     buffer: ItemNfe,
     entradas: BTreeMap<CampoItem, Entity<InputState>>,
     erro: Option<String>,
     salvando: bool,
+    /// Mostra todas as situacoes do Imposto Seletivo.
+    situacoes: bool,
     /// O dialogo "Buscar NCM".
     pub(super) buscar_ncm: Entity<BuscarCodigo>,
     _subs: Vec<Subscription>,
@@ -130,10 +140,12 @@ impl TelaProdutos {
             carregado: false,
             busca,
             edicao: Edicao::Nenhuma,
+            original: None,
             buffer: ItemNfe::default(),
             entradas,
             erro: None,
             salvando: false,
+            situacoes: false,
             buscar_ncm,
             _subs: subs,
         }
@@ -143,6 +155,12 @@ impl TelaProdutos {
     #[cfg(test)]
     pub(super) fn erro_atual(&self) -> Option<&str> {
         self.erro.as_deref()
+    }
+
+    /// A lista em outra ordem, como depois de uma nota autorizada incluir um produto com a edicao aberta.
+    #[cfg(test)]
+    pub(super) fn inverter_a_lista(&mut self) {
+        self.cadastro.produtos.reverse();
     }
 
     /// Quantos produtos o cadastro tem (os testes esperam por isso).
@@ -185,15 +203,13 @@ impl TelaProdutos {
     }
 
     fn abrir_edicao(&mut self, edicao: Edicao, window: &mut Window, cx: &mut Context<Self>) {
-        self.buffer = match &edicao {
-            Edicao::Existente(i) => self
-                .cadastro
-                .produtos
-                .get(*i)
-                .map_or_else(ItemNfe::default, Produto::para_item),
-            _ => ItemNfe::default(),
+        self.original = match &edicao {
+            Edicao::Existente(i) => self.cadastro.produtos.get(*i).cloned(),
+            _ => None,
         };
+        self.buffer = (self.original.as_ref()).map_or_else(ItemNfe::default, Produto::para_item);
         self.edicao = edicao;
+        self.situacoes = false;
         self.erro = None;
         for c in CAMPOS {
             let texto = c.texto(&self.buffer);
@@ -221,32 +237,24 @@ impl TelaProdutos {
             cx.notify();
             return;
         }
-        let anterior = match &self.edicao {
-            Edicao::Existente(i) => self.cadastro.produtos.get(*i).cloned(),
-            _ => None,
-        };
+        let anterior = self.original.clone();
         self.salvando = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
-            let r = cx
+            let (r, lido) = cx
                 .background_spawn(async move {
-                    // se o codigo mudou, o antigo sai
-                    if let Some(a) = anterior.filter(|a| a.codigo != produto.codigo) {
-                        servicos.apagar_produto(&config, &a)?;
-                    }
-                    servicos.guardar_produtos(&config, vec![produto])?;
-                    Ok::<_, crate::servicos::ErroTela>(servicos.ler_produtos(&config))
+                    let r = servicos.salvar_produto(&config, &produto, anterior.as_ref());
+                    // a lista se rele tambem na recusa: quem cancela e abre de novo ve o que mudou
+                    (r, servicos.ler_produtos(&config))
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.salvando = false;
+                this.cadastro = lido.cadastro;
+                this.aviso = lido.aviso;
                 match r {
-                    Ok(lido) => {
-                        this.cadastro = lido.cadastro;
-                        this.aviso = lido.aviso;
-                        this.edicao = Edicao::Nenhuma;
-                    }
+                    Ok(()) => this.edicao = Edicao::Nenhuma,
                     Err(e) => this.erro = Some(e.texto()),
                 }
                 cx.notify();
@@ -451,6 +459,42 @@ impl TelaProdutos {
                             }))
                     })),
             );
+        let tela = cx.entity();
+        let seletivo = Bloco {
+            id: "produto-seletivo".into(),
+            item: &self.buffer,
+            dia: dia_do_cadastro(hoje),
+            todas: self.situacoes,
+            venda: false,
+            travado: self.salvando,
+            conta: None,
+            escolher: Rc::new(move |e, cx| {
+                tela.update(cx, |this, cx| {
+                    e.aplicar(&mut this.buffer);
+                    cx.notify();
+                });
+            }),
+        }
+        .desenhar(|c| campo_de(c, self), cx);
+        let tem_seletivo = seletivo.is_some();
+        c = c.children(seletivo).when(tem_seletivo, |c| {
+            c.child(
+                h_flex().child(
+                    Button::new("produto-seletivo-todas")
+                        .label(if self.situacoes {
+                            "Mostrar só as situações comuns"
+                        } else {
+                            "Ver todas as situações do Imposto Seletivo"
+                        })
+                        .ghost()
+                        .small()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.situacoes = !this.situacoes;
+                            cx.notify();
+                        })),
+                ),
+            )
+        });
         if fixado {
             c = c.child(
                 h_flex()

@@ -145,6 +145,7 @@ fn a_correcao_vai_no_rascunho_e_nao_se_perde_com_os_itens_tirados() {
             serie: "1".into(),
             numero: 7,
             recusa: "778 - NCM.".into(),
+            emissao: "2027-02-28".into(),
         }),
         ..Cupom::default()
     };

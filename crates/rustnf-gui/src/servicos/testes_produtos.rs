@@ -295,3 +295,151 @@ fn arquivo_antigo_ilegivel_nao_e_mexido_e_produto_sem_codigo_ganha_o_da_descrica
         .texto();
     assert!(erro.contains("barra"), "{erro}");
 }
+
+/// Trocar o codigo na tela leva junto o que ela nao mostra, nunca engole outro produto e nunca perde o editado.
+#[test]
+fn trocar_o_codigo_na_tela_nao_perde_nem_engole_produto() {
+    let e = ensaio(1);
+    let mut cafe = da_janela("P1", "Cafe").para_cadastro("P1".into(), None, 1);
+    cafe.gtin = "7891000100103".into();
+    e.comum().gravar(cafe, Modo::Criar).unwrap();
+    e.servicos
+        .guardar_produtos(&e.config, vec![da_janela("P2", "Filtro")])
+        .unwrap();
+    let na_tela = |codigo: &str| {
+        let l = e.servicos.ler_produtos(&e.config).cadastro.produtos;
+        l.into_iter().find(|p| p.codigo == codigo)
+    };
+    let codigos = || -> Vec<String> {
+        let l = e.servicos.ler_produtos(&e.config).cadastro.produtos;
+        l.into_iter().map(|p| p.codigo).collect()
+    };
+    let salvar = |de: &str, para: &str| {
+        let antes = na_tela(de).unwrap();
+        let mut novo = antes.clone();
+        novo.codigo = para.into();
+        novo.valor = "20,00".into();
+        e.servicos.salvar_produto(&e.config, &novo, Some(&antes))
+    };
+    // o codigo de outro produto: recusa, e os dois ficam como estavam
+    let recusa = salvar("P1", "p2").unwrap_err().texto();
+    assert!(recusa.contains("já é de \"Filtro\""), "{recusa}");
+    assert_eq!(codigos(), ["P1", "P2"]);
+    assert_eq!(na_tela("P1").unwrap().valor, "15,90");
+    assert_eq!(na_tela("P2").unwrap().descricao, "Filtro");
+    // um codigo livre: o antigo sai e o GTIN vai junto
+    salvar("P1", "C9").unwrap();
+    assert_eq!(codigos(), ["C9", "P2"]);
+    assert_eq!(e.comum().resolver("C9").unwrap().gtin, "7891000100103");
+    // so' a caixa, ou o codigo apagado: e' o mesmo produto
+    for para in ["c9", ""] {
+        let de = codigos()[0].clone();
+        salvar(&de, para).unwrap();
+        assert_eq!(codigos().len(), 2, "{para:?}");
+        assert_eq!(e.comum().resolver("C9").unwrap().gtin, "7891000100103");
+    }
+    // o produto novo tambem nao engole o que ja' existe
+    let novo = e
+        .servicos
+        .salvar_produto(&e.config, &da_janela("P2", "Outro"), None);
+    assert!(novo.is_err());
+    assert_eq!(na_tela("P2").unwrap().descricao, "Filtro");
+}
+
+/// O que outro programa gravou durante a edicao nao volta atras calado, e o produto novo sem codigo nao toma o lugar de
+/// outro.
+#[test]
+fn trocar_o_codigo_ou_guardar_recusa_o_que_mudou_por_baixo() {
+    let e = ensaio(1);
+    e.servicos
+        .salvar_produto(&e.config, &da_janela("P1", "Cafe"), None)
+        .unwrap();
+    let aberto = e
+        .servicos
+        .ler_produtos(&e.config)
+        .cadastro
+        .produtos
+        .remove(0);
+    let mut editado = aberto.clone();
+    editado.descricao = "Cafe forte".into();
+    let guardar = |codigo: &str| {
+        let mut p = editado.clone();
+        p.codigo = codigo.into();
+        e.servicos.salvar_produto(&e.config, &p, Some(&aberto))
+    };
+    // a linha de comando muda o preco com a edicao aberta
+    let mut de_fora = e.comum().resolver("P1").unwrap();
+    de_fora.valor_unitario = "99.00".into();
+    e.comum().gravar(de_fora, Modo::Trocar).unwrap();
+    for codigo in ["P1", "P9", ""] {
+        let r = guardar(codigo).unwrap_err().texto();
+        assert!(r.contains("mudou no cadastro"), "{codigo:?}: {r}");
+    }
+    let p = e.comum().resolver("P1").unwrap();
+    assert_eq!(
+        (p.valor_unitario.as_str(), p.descricao.as_str()),
+        ("99.00", "Cafe")
+    );
+    // e depois o apaga: a edicao nao o cria de novo sem os dados que a tela nao mostra
+    e.comum().apagar("P1").unwrap();
+    assert!(guardar("P9").is_err());
+    assert!(e.comum().listar("").unwrap().is_empty());
+    // dois produtos novos sem codigo e com a mesma descricao: o segundo nao muda o primeiro
+    let mut filtro = da_janela("", "Filtro");
+    e.servicos.salvar_produto(&e.config, &filtro, None).unwrap();
+    filtro.valor = "1,00".into();
+    assert!(e.servicos.salvar_produto(&e.config, &filtro, None).is_err());
+    let l = e.comum().listar("").unwrap();
+    assert_eq!(l.iter().filter(|p| p.valor_unitario == "15.90").count(), 1);
+}
+
+/// Guardar um produto antes de a tela ler o cadastro nao engole o aviso da passagem do arquivo antigo, nem o produto dele
+/// que tem o mesmo codigo.
+#[test]
+fn guardar_ou_trocar_o_codigo_nao_esconde_o_aviso_da_migracao() {
+    for pela_nota in [false, true] {
+        let e = ensaio(1);
+        let mut antigo = nfe_produtos::Cadastro::default();
+        antigo.guardar(da_janela("CX/12", "Caixa com 12"));
+        antigo.guardar(da_janela("P1", "Do arquivo antigo"));
+        std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+        let guardar = |p: Produto| {
+            if pela_nota {
+                e.servicos.guardar_produtos(&e.config, vec![p]).map(|_| ())
+            } else {
+                e.servicos.salvar_produto(&e.config, &p, None)
+            }
+        };
+        if !pela_nota {
+            let r = guardar(da_janela("P1", "Outro")).unwrap_err().texto();
+            assert!(r.contains("Do arquivo antigo"), "{r}");
+        }
+        guardar(da_janela("P2", "Cafe")).unwrap();
+        let lido = e.servicos.ler_produtos(&e.config);
+        let aviso = lido.aviso.unwrap();
+        assert!(aviso.contains("CX/12 → CX-12"), "{aviso}");
+        assert_eq!(lido.cadastro.produtos.len(), 3);
+        // mostrado uma vez
+        assert_eq!(e.servicos.ler_produtos(&e.config).aviso, None);
+    }
+}
+
+/// O arquivo antigo que nao se renomeia passa a cada gravacao: a segunda passagem, sem codigo a trocar, nao apaga o aviso
+/// da primeira.
+#[test]
+fn trocar_o_codigo_na_migracao_se_avisa_mesmo_sem_renomear_o_arquivo() {
+    let e = ensaio(1);
+    let mut antigo = nfe_produtos::Cadastro::default();
+    antigo.guardar(da_janela("CX/12", "Caixa com 12"));
+    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+    // o nome do arquivo guardado e' uma pasta com conteudo: o rename falha em qualquer sistema
+    std::fs::create_dir_all(e.notas().join(ARQUIVO_MIGRADO).join("x")).unwrap();
+    for codigo in ["P1", "P2"] {
+        e.servicos
+            .guardar_produtos(&e.config, vec![da_janela(codigo, codigo)])
+            .unwrap();
+    }
+    let aviso = e.servicos.ler_produtos(&e.config).aviso.unwrap();
+    assert_eq!(aviso.matches("CX/12 → CX-12").count(), 1, "{aviso}");
+    assert!(aviso.contains("Não foi possível renomear"), "{aviso}");
+}

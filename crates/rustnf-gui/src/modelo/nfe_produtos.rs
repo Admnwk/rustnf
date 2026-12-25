@@ -8,13 +8,18 @@
 //! outro ([`Produto::do_cadastro`], [`Produto::para_cadastro`]). O arquivo antigo da janela (`<pasta>/produtos.json`,
 //! [`Cadastro::ler`]) so' e' lido para passar os produtos dele ao cadastro comum, uma vez. Sem janela.
 
-use rustnf_app::cadastros::{IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro};
+use rustnf_app::cadastros::{
+    IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro, SeletivoDoProduto,
+};
 use rustnf_app::notas::sem_acento;
 use serde::{Deserialize, Serialize};
 
-use super::mascara::{dinheiro_para_decimal, formatar_dinheiro};
+use super::mascara::{
+    decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro, quantidade_com_milhar,
+};
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_nova::ItemNfe;
+use super::nfe_seletivo::{dia_do_cadastro, so_o_que_vale, sujeito, SeletivoDoItem};
 
 /// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
 pub const ARQUIVO: &str = "produtos.json";
@@ -77,6 +82,12 @@ pub struct Produto {
     pub origem: Origem,
     /// O detalhe fiscal fixado.
     pub fixado: Fixado,
+    /// Excecao da TIPI.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub extipi: String,
+    /// O Imposto Seletivo, sem o que e' de cada venda.
+    #[serde(skip_serializing_if = "SeletivoDoItem::vazio")]
+    pub seletivo: SeletivoDoItem,
 }
 
 impl Default for Produto {
@@ -91,6 +102,8 @@ impl Default for Produto {
             origem_mercadoria: 0,
             origem: Origem::default(),
             fixado: Fixado::default(),
+            extipi: String::new(),
+            seletivo: SeletivoDoItem::default(),
         }
     }
 }
@@ -120,6 +133,8 @@ impl Produto {
             cfop: self.fixado.cfop.clone(),
             icms_codigo: self.fixado.icms_codigo.clone(),
             pis_cst: self.fixado.pis_cst.clone(),
+            extipi: self.extipi.clone(),
+            seletivo: self.seletivo.clone(),
             do_cadastro: true,
             ..ItemNfe::default()
         }
@@ -145,6 +160,8 @@ impl Produto {
             origem_mercadoria: i.origem_mercadoria,
             origem: i.origem,
             fixado,
+            extipi: i.extipi.trim().to_string(),
+            seletivo: i.seletivo.do_cadastro(),
         }
     }
 }
@@ -320,10 +337,31 @@ impl Cadastro {
         itens
             .iter()
             .filter(|i| i.guardar)
-            .map(Produto::do_item)
+            .map(|i| self.com_o_que_ja_respondeu(i))
             .filter(Produto::completo)
             .filter(|p| !self.tem(&p.codigo) || !self.iguais(p))
             .collect()
+    }
+
+    /// O produto da nota; digitado (e nao escolhido do cadastro) e sem a resposta do Imposto Seletivo, fica com a que o
+    /// cadastro ja' tem para o mesmo codigo e o mesmo NCM.
+    fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
+        let mut p = Produto::do_item(i);
+        if i.do_cadastro || !p.seletivo.classe.trim().is_empty() {
+            return p;
+        }
+        let mesmo = |q: &&Produto| {
+            sem_acento(q.codigo.trim()) == sem_acento(&p.codigo)
+                && !p.codigo.is_empty()
+                && q.ncm == p.ncm
+        };
+        if let Some(q) = self.produtos.iter().find(mesmo) {
+            p.seletivo.clone_from(&q.seletivo);
+            if p.extipi.is_empty() {
+                p.extipi.clone_from(&q.extipi);
+            }
+        }
+        p
     }
 
     fn iguais(&self, p: &Produto) -> bool {
@@ -377,6 +415,52 @@ pub fn codigo_para_o_cadastro(codigo: &str, descricao: &str) -> String {
         .to_string()
 }
 
+/// O Imposto Seletivo do cadastro comum como a tela o digita (virgula decimal).
+fn seletivo_da_tela(g: &SeletivoDoProduto) -> SeletivoDoItem {
+    let numero = |t: &str| t.replace('.', ",");
+    // a mascara do dinheiro apaga o zero, e o zero litro e' resposta
+    let litros = Some(decimal_para_dinheiro(&g.litros_alcool)).filter(|l| !l.is_empty());
+    SeletivoDoItem {
+        classe: g.cclass_trib_is.clone(),
+        classe_regular: g.cclass_trib_is_reg.clone(),
+        teor: numero(&g.p_alcool),
+        aliquota: numero(&g.p_is),
+        litros: litros.unwrap_or_else(|| g.litros_alcool.clone()),
+        ..SeletivoDoItem::default()
+    }
+}
+
+/// O dia em Brasilia: das 21h a' meia-noite o dia UTC ja' e' o seguinte, e as tabelas valem pelo dia daqui.
+pub(super) fn dia_em_brasilia(agora: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
+    agora
+        .with_timezone(&rustnf::nfse::base::brasilia())
+        .date_naive()
+}
+
+/// O numero digitado sem os zeros a' direita da virgula.
+fn sem_zeros(texto: &str) -> String {
+    let t = texto.trim();
+    if t.contains([',', '.']) {
+        t.trim_end_matches('0').trim_end_matches([',', '.']).into()
+    } else {
+        t.into()
+    }
+}
+
+/// O Imposto Seletivo da tela no cadastro comum; sem a situacao, nada se guarda (o resto depende dela).
+fn seletivo_do_cadastro(s: &SeletivoDoItem) -> Option<SeletivoDoProduto> {
+    let texto = |t: &str| t.trim().to_string();
+    (!s.classe.trim().is_empty()).then(|| SeletivoDoProduto {
+        cclass_trib_is: texto(&s.classe),
+        cclass_trib_is_reg: texto(&s.classe_regular),
+        // `5,20` e' 5,2: o cadastro recusa a segunda casa, mesmo zero
+        p_alcool: sem_zeros(&s.teor),
+        p_is: texto(&s.aliquota),
+        // CALADO-OK: o que nao se le vai como digitado, e o cadastro recusa dizendo o campo
+        litros_alcool: quantidade_com_milhar(&s.litros).unwrap_or_else(|| texto(&s.litros)),
+    })
+}
+
 impl Produto {
     /// O produto da tela que o cadastro comum diz. O comportamento do ICMS sai do codigo quando o codigo e' do regime
     /// (`crt` da `[nfe]`); senao o codigo fica como escolhido a mao. O PIS da tela e' o CST do PIS (ou da COFINS).
@@ -422,11 +506,18 @@ impl Produto {
                 Origem::Revende
             },
             fixado,
+            extipi: p.extipi.clone(),
+            seletivo: p
+                .seletivo
+                .as_ref()
+                .map(seletivo_da_tela)
+                // CALADO-OK: produto sem resposta do Imposto Seletivo: a tela mostra a pergunta em branco
+                .unwrap_or_default(),
         }
     }
 
     /// O cadastro comum que este produto da tela vira, sobre o que ja estava gravado (`base`): o que a tela nao mostra
-    /// (GTIN, cBenef, EXTIPI, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
+    /// (GTIN, cBenef, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
     /// tambem (o ICMS, o PIS e a COFINS so' sao refeitos quando a escolha da tela mudou; o valor, quando o valor mudou).
     #[must_use]
     pub fn para_cadastro(
@@ -439,6 +530,7 @@ impl Produto {
         let mut c = base.cloned().unwrap_or_default();
         c.codigo = codigo;
         c.descricao = self.descricao.trim().to_string();
+        let ncm_antes = std::mem::take(&mut c.ncm);
         c.unidade = self.unidade.trim().to_uppercase();
         c.ncm = self.ncm.chars().filter(char::is_ascii_digit).collect();
         c.cest = self.cest.chars().filter(char::is_ascii_digit).collect();
@@ -447,6 +539,19 @@ impl Produto {
         }
         c.producao_propria = self.origem == Origem::Fabricou;
         c.cfop = self.fixado.cfop.clone().unwrap_or_default();
+        // a tela so' mostra a excecao da TIPI e a resposta no produto da lista do Imposto Seletivo: nos outros fica o do cadastro,
+        // que e' do NCM dele
+        let dia = dia_do_cadastro(dia_em_brasilia(chrono::Utc::now()));
+        if sujeito(&self.para_item(), dia) {
+            c.extipi = self.extipi.trim().to_string();
+            // so' refeito quando a pessoa mexeu nele, como o ICMS
+            if c.ncm != ncm_antes || antes.as_ref().map(|a| &a.seletivo) != Some(&self.seletivo) {
+                c.seletivo = seletivo_do_cadastro(&so_o_que_vale(&self.para_item(), dia));
+            }
+        } else if c.ncm != ncm_antes {
+            c.extipi.clear();
+            c.seletivo = None;
+        }
         let icms_igual = antes.as_ref().is_some_and(|a| {
             a.origem_mercadoria == self.origem_mercadoria
                 && a.fixado.icms == self.fixado.icms

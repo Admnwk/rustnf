@@ -232,6 +232,13 @@ pub fn produto() -> Value {
                 ("cst", texto("CST do IBS/CBS, 3 digitos.")),
                 ("cclass_trib", texto("Classificacao tributaria, 6 digitos (comeca pelo CST).")),
             ])),
+            ("seletivo", objeto("Imposto Seletivo do produto (opcional): completa o grupo seletivo que o item traz sem cst e cclass_trib_is (a base e' do item).", vec![
+                ("cclass_trib_is", texto("Classificacao do Imposto Seletivo, 6 digitos: 410003 para quem revende o produto ja' tributado, 000001 na primeira venda de quem fabrica ou importa.")),
+                ("p_alcool", texto("Teor alcoolico em percentual, ate 1 casa (bebidas; opcional).")),
+                ("p_is", texto("Aliquota em percentual, so' onde a tabela oficial nao a traz (veiculos; opcional).")),
+                ("litros_alcool", texto("Litros de alcool do ano anterior (pequeno produtor; opcional).")),
+                ("cclass_trib_is_reg", texto("Classificacao que valeria sem a suspensao, 6 digitos (classificacoes 550; opcional).")),
+            ])),
             ("trocar", json!({"type": "boolean", "description": "true troca o cadastro inteiro de um codigo que ja existe; sem ele, o codigo que ja existe e' recusado."})),
         ],
     );

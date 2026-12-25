@@ -83,7 +83,8 @@ fn a_nota_anterior_volta_a_ser_o_assistente() {
     assert_eq!(r.volumes, "2");
     assert_eq!(r.especie, "CAIXA");
     // os totais batem com os da nota original
-    assert_eq!(r.totais(), d.totais());
+    let c = contexto(1, None);
+    assert_eq!(r.totais(&c), d.totais(&c));
     // sem o nome de teste, a conferencia aponta; com ele, o modelo gera pedido
     let faltas = pendencias(r, &contexto(1, None));
     assert_eq!(faltas.len(), 1, "{faltas:?}");

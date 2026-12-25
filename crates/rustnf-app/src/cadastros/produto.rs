@@ -192,6 +192,94 @@ impl IbsCbsDoProduto {
     }
 }
 
+/// O Imposto Seletivo do produto (NT 2026.013): a classificacao e o que nao muda de uma venda para outra. A base e a
+/// quantidade tributavel sao do item. O CSTIS sao os 3 primeiros digitos da classificacao.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SeletivoDoProduto {
+    /// `cClassTribIS` (6 digitos): 410003 para quem revende o produto ja' tributado, 000001 na primeira venda.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cclass_trib_is: String,
+    /// `pAlcool`: teor alcoolico em percentual, com ate 1 casa (bebidas).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub p_alcool: String,
+    /// `pIS`, so' onde a tabela oficial nao traz a aliquota (veiculos).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub p_is: String,
+    /// `vTotalAlcoolFornecido`: litros de alcool do ano anterior (pequeno produtor, 200013 a 200015).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub litros_alcool: String,
+    /// `cClassTribRegIS`: como seria sem a suspensao (classificacoes 550).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cclass_trib_is_reg: String,
+}
+
+impl SeletivoDoProduto {
+    fn vazio(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn normalizar(&mut self) -> Result<(), String> {
+        for (campo, o_que, obrigatorio) in [
+            (&mut self.cclass_trib_is, "seletivo.cclass_trib_is", true),
+            (
+                &mut self.cclass_trib_is_reg,
+                "seletivo.cclass_trib_is_reg",
+                false,
+            ),
+        ] {
+            let c = campo.trim().to_string();
+            let vazio_que_pode = c.is_empty() && !obrigatorio;
+            if !vazio_que_pode && (c.len() != 6 || !c.bytes().all(|b| b.is_ascii_digit())) {
+                return Err(format!("{o_que}: informe 6 digitos"));
+            }
+            *campo = c;
+        }
+        self.p_is = percentual(&self.p_is, "seletivo.p_is")?;
+        self.p_alcool = percentual(&self.p_alcool, "seletivo.p_alcool")?;
+        if self
+            .p_alcool
+            .split_once('.')
+            .is_some_and(|(_, f)| f.len() > 1)
+        {
+            return Err("seletivo.p_alcool: no maximo 1 casa decimal".into());
+        }
+        if self.litros_alcool.trim().is_empty() {
+            self.litros_alcool.clear();
+        } else {
+            self.litros_alcool = decimal(&self.litros_alcool, "seletivo.litros_alcool", 2)?;
+        }
+        Ok(())
+    }
+
+    /// Completa o grupo que o item traz SEM classificacao: a do cadastro e o que vem com ela. O item que ja' diz a
+    /// classificacao fica como veio (o teor de uma classificacao tributada seria recusado na 410003).
+    fn completar(&self, destino: &mut Map<String, Value>) {
+        if destino.contains_key("cst") || destino.contains_key("cclass_trib_is") {
+            return;
+        }
+        // CALADO-OK: o cadastro so' guarda classificacao de 6 digitos; menos que isso, a montagem da nota recusa o CST
+        let cst = |c: &str| c.get(..3).unwrap_or_default().to_string();
+        destino.insert("cst".into(), json!(cst(&self.cclass_trib_is)));
+        destino.insert("cclass_trib_is".into(), json!(self.cclass_trib_is));
+        if !self.cclass_trib_is_reg.is_empty() {
+            destino
+                .entry("cst_reg")
+                .or_insert_with(|| json!(cst(&self.cclass_trib_is_reg)));
+        }
+        for (chave, valor) in [
+            ("cclass_trib_is_reg", &self.cclass_trib_is_reg),
+            ("p_alcool", &self.p_alcool),
+            ("p_is", &self.p_is),
+            ("litros_alcool", &self.litros_alcool),
+        ] {
+            if !valor.is_empty() {
+                destino.entry(chave).or_insert_with(|| json!(valor));
+            }
+        }
+    }
+}
+
 /// Um produto. Os campos vazios ficam fora do JSON. Os nomes sao os do item do pedido da NF-e (`itens[]`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -242,13 +330,16 @@ pub struct Produto {
     /// A classificacao do IBS/CBS.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ibscbs: Option<IbsCbsDoProduto>,
+    /// O Imposto Seletivo.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seletivo: Option<SeletivoDoProduto>,
 }
 
 impl Produto {
     /// Completa um item do pedido (so' o que falta: o que o item traz vale). Os campos simples entram um a um; os grupos
     /// `icms`, `pis` e `cofins` entram inteiros quando o item nao os traz (o grupo do item e' do item); o `ibscbs` so'
     /// completa o CST e o `cClassTrib` do grupo que o item ja traz sem eles (a base do IBS/CBS e' do item, e o cadastro
-    /// nao a inventa).
+    /// nao a inventa), e o `seletivo`, do mesmo modo, o grupo que o item traz sem a classificacao.
     pub fn completar(&self, item: &mut Map<String, Value>) {
         use crate::config::completar;
         for (chave, valor) in [
@@ -309,6 +400,10 @@ impl Produto {
                 destino.insert("cclass_trib".into(), json!(g.cclass_trib));
             }
         }
+        if let (Some(g), Some(Value::Object(destino))) = (&self.seletivo, item.get_mut("seletivo"))
+        {
+            g.completar(destino);
+        }
     }
 }
 
@@ -338,6 +433,11 @@ impl Item for Produto {
         "ibscbs.cst",
         "ibscbs.cclass_trib",
         "producao_propria",
+        "seletivo.cclass_trib_is",
+        "seletivo.p_alcool",
+        "seletivo.p_is",
+        "seletivo.litros_alcool",
+        "seletivo.cclass_trib_is_reg",
     ];
 
     fn chave(&self) -> &str {
@@ -431,6 +531,11 @@ impl Item for Produto {
         if self.ibscbs.as_ref().is_some_and(IbsCbsDoProduto::vazio) {
             self.ibscbs = None;
         } else if let Some(g) = &mut self.ibscbs {
+            g.normalizar()?;
+        }
+        if self.seletivo.as_ref().is_some_and(SeletivoDoProduto::vazio) {
+            self.seletivo = None;
+        } else if let Some(g) = &mut self.seletivo {
             g.normalizar()?;
         }
         Ok(())
@@ -741,5 +846,63 @@ mod testes {
         let mut com = json!({"ibscbs": {"vbc": "1", "cst": "200"}});
         p.completar(com.as_object_mut().unwrap());
         assert_eq!(com["ibscbs"], json!({"vbc": "1", "cst": "200"}));
+    }
+
+    /// O Imposto Seletivo do cadastro completa o grupo que o item traz sem a classificacao; nunca cria o grupo nem mistura
+    /// o teor do cadastro com a classificacao que o item ja' diz.
+    #[test]
+    fn o_seletivo_completa_o_grupo_sem_classificacao() {
+        let mut p = produto();
+        p.seletivo = Some(SeletivoDoProduto {
+            cclass_trib_is: " 000001 ".into(),
+            p_alcool: "5,0".into(),
+            ..SeletivoDoProduto::default()
+        });
+        p.normalizar().unwrap();
+        let completo = |item: Value| {
+            let Value::Object(mut m) = item else { panic!() };
+            p.completar(&mut m);
+            m.get("seletivo").cloned()
+        };
+        assert_eq!(completo(json!({})), None);
+        assert_eq!(
+            completo(json!({"seletivo": {"base": "10.00"}})),
+            Some(
+                json!({"base": "10.00", "cst": "000", "cclass_trib_is": "000001", "p_alcool": "5.0"})
+            )
+        );
+        let do_item = json!({"cst": "410", "cclass_trib_is": "410003"});
+        assert_eq!(
+            completo(json!({"seletivo": do_item.clone()})),
+            Some(do_item)
+        );
+        let com = |g: SeletivoDoProduto| {
+            let mut p = produto();
+            p.seletivo = Some(g);
+            p.normalizar().map(|()| p.seletivo)
+        };
+        assert_eq!(com(SeletivoDoProduto::default()), Ok(None));
+        for ruim in [
+            SeletivoDoProduto {
+                p_alcool: "5".into(),
+                ..SeletivoDoProduto::default()
+            },
+            SeletivoDoProduto {
+                cclass_trib_is: "41000".into(),
+                ..SeletivoDoProduto::default()
+            },
+            SeletivoDoProduto {
+                cclass_trib_is: "000001".into(),
+                p_alcool: "5,25".into(),
+                ..SeletivoDoProduto::default()
+            },
+            SeletivoDoProduto {
+                cclass_trib_is: "550001".into(),
+                cclass_trib_is_reg: "1".into(),
+                ..SeletivoDoProduto::default()
+            },
+        ] {
+            assert!(com(ruim.clone()).is_err(), "{ruim:?}");
+        }
     }
 }

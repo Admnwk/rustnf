@@ -31,7 +31,7 @@ use crate::demonstracao_nfe::{
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::modelo::nfe_nova::PassoNfe;
-use crate::servicos::{FuturoNcm, NcmSemRede, Servicos, TabelaNcm};
+use crate::servicos::{FuturoNcm, NcmSemRede, Relogio, Servicos, TabelaNcm};
 use crate::testes_comuns::PastaTemporaria;
 
 const AUT: &str = "NFeAutorizacao4";
@@ -82,6 +82,20 @@ fn cenario_com(
     ajuste: impl FnOnce(&mut Config),
     ncm: Arc<dyn TabelaNcm>,
 ) -> Cenario {
+    let agora = Arc::new(chrono::Utc::now);
+    cenario_em(cx, ambiente, emissao, semeado, ajuste, ncm, agora)
+}
+
+/// O [`cenario_com`] com o relogio da janela em `relogio`.
+fn cenario_em(
+    cx: &mut TestAppContext,
+    ambiente: &str,
+    emissao: RoteiroEmissao,
+    semeado: Option<bool>,
+    ajuste: impl FnOnce(&mut Config),
+    ncm: Arc<dyn TabelaNcm>,
+    relogio: Relogio,
+) -> Cenario {
     cx.executor().allow_parking();
     let pasta = PastaTemporaria::nova("janela-nfe-nova");
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
@@ -104,7 +118,7 @@ fn cenario_com(
             cofre_dyn,
             false,
             Arc::new(SemConexao),
-            Arc::new(chrono::Utc::now),
+            relogio,
         )
         .com_fabrica_nfe(FabricaNfeDemonstracao::nova(transporte.clone()))
         .com_tabela_ncm(ncm)
@@ -825,6 +839,184 @@ fn a_tela_de_produtos_lista_edita_e_apaga(cx: &mut TestAppContext) {
         2
     );
     assert!(c.transporte.chamadas().is_empty());
+}
+
+/// O bloco do Imposto Seletivo aparece so' no produto da lista, a resposta soma o imposto e a escolha rara mora nos
+/// detalhes fiscais.
+#[gpui_kit::test]
+fn o_imposto_seletivo_se_responde_no_cartao_do_produto(cx: &mut TestAppContext) {
+    let c = cenario_em(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |_| {},
+        Arc::new(NcmSemRede),
+        Arc::new(|| "2027-03-20T15:00:00Z".parse().unwrap()),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    assert!(
+        !existe(cx, &c, "nfe-seletivo-0"),
+        "o cafe nao esta' na lista"
+    );
+    let id = cx.update(|cx| c.nova.read(cx).linhas[0].id);
+    digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "22030000");
+    digitar(cx, &c, &format!("nfe-item-{id}-Valor"), "100,00");
+    assert!(existe(cx, &c, "nfe-seletivo-0"));
+    let total = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            n.dados.totais(&n.ctx).total
+        })
+    };
+    let classe = |cx: &mut TestAppContext| {
+        cx.update(|cx| c.nova.read(cx).dados.itens[0].seletivo.classe.clone())
+    };
+    // ninguem escolheu pela pessoa
+    assert_eq!((classe(cx).as_str(), total(cx)), ("", 10_000));
+    clicar(cx, &c, "nfe-seletivo-0-fabrico");
+    assert!(!existe(cx, &c, "nfe-seletivo-0-conta"), "falta o teor");
+    digitar(cx, &c, &format!("nfe-item-{id}-SeletivoTeor"), "4,8");
+    assert!(existe(cx, &c, "nfe-seletivo-0-conta"));
+    assert_eq!((classe(cx).as_str(), total(cx)), ("000001", 10_420));
+    // o chope e' outra linha da tabela
+    clicar(cx, &c, "nfe-seletivo-0-excecao-1");
+    assert_eq!(
+        cx.update(|cx| c.nova.read(cx).dados.itens[0].extipi.clone()),
+        "01"
+    );
+    clicar(cx, &c, "nfe-seletivo-0-revendo");
+    assert_eq!((classe(cx).as_str(), total(cx)), ("410003", 10_000));
+    assert!(!existe(cx, &c, &format!("nfe-item-{id}-SeletivoTeor")));
+    assert!(!existe(cx, &c, "nfe-seletivo-0-situacao-1"));
+    clicar(cx, &c, "nfe-detalhes-0");
+    clicar(cx, &c, "nfe-seletivo-0-situacao-1");
+    assert_eq!(classe(cx), "000002");
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+/// O cadastro guarda a situacao antes de o imposto comecar, para a primeira nota ja' sair com ela.
+#[gpui_kit::test]
+fn o_imposto_seletivo_se_guarda_no_cadastro_de_produtos(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    assert!(!existe(cx, &c, "produto-seletivo"));
+    digitar(cx, &c, "produto-Ncm", "22030000");
+    assert!(existe(cx, &c, "produto-seletivo"));
+    assert!(!existe(cx, &c, "produto-seletivo-situacao-0"));
+    clicar(cx, &c, "produto-seletivo-todas");
+    assert!(existe(cx, &c, "produto-seletivo-situacao-0"));
+    clicar(cx, &c, "produto-seletivo-fabrico");
+    // o cadastro recusa duas casas: com o codigo trocado, o produto antigo continua la'
+    let antigo = c.servicos.ler_produtos(&c.config).cadastro.produtos[0]
+        .codigo
+        .clone();
+    digitar(cx, &c, "produto-Codigo", "NOVO1");
+    digitar(cx, &c, "produto-SeletivoTeor", "4,85");
+    clicar(cx, &c, "produto-salvar");
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "a recusa do teor", move |cx| {
+        cx.update(|cx| produtos.read(cx).erro_atual().is_some())
+    });
+    let lidos = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    assert!(lidos.iter().any(|p| p.codigo == antigo));
+    digitar(cx, &c, "produto-SeletivoTeor", "4,8");
+    // a base e' de cada venda
+    assert!(!existe(cx, &c, "produto-SeletivoBase"));
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o produto gravado", move |_| {
+        (servicos.ler_produtos(&config).cadastro.produtos.iter())
+            .any(|p| p.seletivo.classe == "000001" && p.seletivo.teor == "4,8")
+    });
+}
+
+/// Para o cadastro `c1` e `C1` sao o mesmo produto, e o codigo apagado na edicao continua o de antes: guardar nao pode
+/// excluir o produto que acabou de gravar.
+#[gpui_kit::test]
+fn mudar_so_a_caixa_do_codigo_ou_apaga_lo_nao_exclui_o_produto(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    let nome = c.servicos.ler_produtos(&c.config).cadastro.produtos[0]
+        .descricao
+        .clone();
+    let codigo = c.servicos.ler_produtos(&c.config).cadastro.produtos[0]
+        .codigo
+        .to_lowercase();
+    for (digitado, valor) in [(codigo.as_str(), "21,00"), ("", "22,00")] {
+        clicar(cx, &c, "produto-editar-0");
+        // a lista muda por baixo da edicao aberta: o produto editado continua sendo ele, e nao o vizinho
+        cx.update(|cx| c.produtos.update(cx, |p, _| p.inverter_a_lista()));
+        digitar(cx, &c, "produto-Codigo", digitado);
+        if digitado.is_empty() {
+            cx.update_window(c.janela.into(), |_, window, cx| {
+                window.press("backspace", cx)
+            })
+            .unwrap();
+        }
+        digitar(cx, &c, "produto-Valor", valor);
+        clicar(cx, &c, "produto-salvar");
+        let (servicos, config, nome) = (Arc::clone(&c.servicos), c.config.clone(), nome.clone());
+        esperar_ate(cx, "o produto gravado", move |_| {
+            let l = servicos.ler_produtos(&config).cadastro.produtos;
+            l.len() == 3 && l.iter().any(|p| p.valor == valor && p.descricao == nome)
+        });
+        cx.run_until_parked();
+        let l = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+        let p = l.iter().find(|p| p.valor == valor);
+        assert!(
+            l.len() == 3 && p.is_some_and(|p| p.codigo.to_lowercase() == codigo),
+            "{l:?}"
+        );
+    }
+}
+
+/// Recusado porque outro programa mudou o produto, a frase manda cancelar e abrir de novo: a edicao nova traz o que mudou.
+#[gpui_kit::test]
+fn depois_da_recusa_o_produto_reabre_com_o_que_mudou_no_codigo_ou_preco(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    let mut de_fora = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    let codigo = de_fora.codigo.clone();
+    de_fora.valor = "99,00".into();
+    (c.servicos.guardar_produtos(&c.config, vec![de_fora])).unwrap();
+    digitar(cx, &c, "produto-Descricao", "Nome novo");
+    clicar(cx, &c, "produto-salvar");
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "a recusa", move |cx| {
+        cx.update(|cx| {
+            let erro = produtos.read(cx).erro_atual().map(str::to_string);
+            erro.is_some_and(|e| e.contains("mudou no cadastro"))
+        })
+    });
+    clicar(cx, &c, "produto-cancelar");
+    clicar(cx, &c, "produto-editar-0");
+    digitar(cx, &c, "produto-Descricao", "Nome novo");
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o produto gravado com o preco de fora", move |_| {
+        let l = servicos.ler_produtos(&config).cadastro.produtos;
+        let p = l.iter().find(|p| p.codigo == codigo);
+        p.is_some_and(|p| p.descricao == "Nome novo" && p.valor == "99,00")
+    });
 }
 
 #[gpui_kit::test]

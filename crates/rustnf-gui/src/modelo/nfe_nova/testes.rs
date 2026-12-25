@@ -171,7 +171,7 @@ fn a_prazo_em_parcelas_soma_o_total_e_passa() {
     d.parcelas = "3".into();
     let primeiro = Utc::now().date_naive() + Duration::days(30);
     d.primeiro_vencimento = primeiro.format("%d/%m/%Y").to_string();
-    let parcelas = d.parcelas_da_nota();
+    let parcelas = d.parcelas_da_nota(&contexto(1, None));
     assert_eq!(parcelas.len(), 3);
     // 31,80 / 3 = 10,60 sem resto
     assert!(parcelas.iter().all(|(v, _)| *v == 1060), "{parcelas:?}");
@@ -190,7 +190,7 @@ fn o_resto_da_divisao_vai_na_ultima_parcela() {
     d.pagamento = Pagamento::APrazo;
     d.parcelas = "3".into();
     d.primeiro_vencimento = "15/12/2026".into();
-    let p = d.parcelas_da_nota();
+    let p = d.parcelas_da_nota(&contexto(1, None));
     assert_eq!(
         p.iter().map(|(v, _)| *v).collect::<Vec<_>>(),
         vec![3333, 3333, 3334]
@@ -240,7 +240,7 @@ fn varios_itens_com_desconto_somam_certo() {
         },
     ];
     // 31,80 + 13,485 (13,49) - 1,00
-    let t = d.totais();
+    let t = d.totais(&contexto(1, None));
     assert_eq!(
         (t.produtos, t.desconto, t.total),
         (3180 + 1349, 100, 3180 + 1349 - 100)

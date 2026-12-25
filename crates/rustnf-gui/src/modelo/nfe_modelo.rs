@@ -12,6 +12,7 @@ use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
 use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca, RegimePisCofins};
 use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
+use super::nfe_seletivo::{perguntas, SeletivoDoItem};
 use rustnf_app::notas::nfe::Registro;
 
 /// O que se sabe de um cliente que ja recebeu NF-e.
@@ -192,6 +193,22 @@ fn icms_do_xml(g: &Grupo, i: &mut ItemNfe, crt_simples: bool) {
     }
 }
 
+/// O Imposto Seletivo da nota, sem a base: a de outra venda nao se copia (a correcao a traz da nota).
+fn seletivo_do_xml(g: &Grupo) -> SeletivoDoItem {
+    // o zero informado (quem nao vendeu no ano anterior) volta como zero, e nao como falta
+    let numero = |tag: &str| quantidade(g.valores.get(tag).copied());
+    SeletivoDoItem {
+        classe: g.texto("cClassTribIS").to_string(),
+        classe_regular: g.texto("gTribRegular/cClassTribRegIS").to_string(),
+        teor: numero("gInfAlcool/pAlcool"),
+        litros: (g.valores.get("gInfAlcool/vTotalAlcoolFornecido"))
+            .map(|v| decimal_para_dinheiro(&v.to_string()))
+            // CALADO-OK: a nota sem os litros abre o campo vazio, e a pendencia os pede se a situacao precisar
+            .unwrap_or_default(),
+        ..SeletivoDoItem::default()
+    }
+}
+
 pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>) -> ItemNfe {
     let homologacao = texto_de_homologacao(&it.descricao);
     if homologacao {
@@ -224,6 +241,10 @@ pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>
     }
     if let Some(g) = &it.imposto.icms {
         icms_do_xml(g, &mut i, crt_simples);
+    }
+    i.extipi.clone_from(&it.extipi);
+    if let Some(g) = it.imposto.seletivo_plano() {
+        i.seletivo = seletivo_do_xml(&g);
     }
     i
 }
@@ -331,6 +352,8 @@ impl ModeloNfe {
         if let Some(d) = primeira.and_then(|p| p.vencimento) {
             m.dados.primeiro_vencimento = d.format("%d/%m/%Y").to_string();
         }
+        // CALADO-OK: sem o dia, a base que veio na nota volta escrita no campo, e a pessoa a ve
+        let dia = corrige.dia().unwrap_or_default();
         for (i, item) in m.dados.itens.iter_mut().zip(&n.itens) {
             // CALADO-OK: com mais de 2 casas o campo fica vazio, e a nota nao sai igual: a correcao nao se abre
             let dinheiro = |g: &Grupo, tag| dinheiro_exato(Some(g.valor(tag))).unwrap_or_default();
@@ -348,6 +371,24 @@ impl ModeloNfe {
             i.pis_cst = imposto.pis.as_ref().map(|g| g.texto("CST").to_string());
             if let Some(g) = &imposto.ibscbs {
                 i.class_trib = g.texto("cClassTrib").to_string();
+            }
+            if let Some(g) = &imposto.seletivo_plano() {
+                let sem_zero = |tag| Some(g.valor(tag)).filter(|v| *v != Decimal::ZERO);
+                // a base que a tela calcularia fica vazia, para acompanhar o preco se a pessoa o corrigir
+                let zero = Decimal::ZERO;
+                let icms = imposto.icms.as_ref().map_or(zero, |g| g.valor("vICMS"));
+                let venda =
+                    (item.valor_produto.unwrap_or(zero)).menos(item.desconto.unwrap_or(zero));
+                let base = g.valor("vBCIS");
+                let calcula = perguntas(i, dia)
+                    .base
+                    .is_some_and(|(_, automatica)| automatica);
+                if base != zero && !(calcula && base == venda.menos(icms)) {
+                    i.seletivo.base = dinheiro(g, "vBCIS");
+                }
+                // CALADO-OK: com mais de 2 casas o campo fica vazio, e a pendencia pede a quantidade
+                i.seletivo.quantidade = dinheiro_exato(sem_zero("qTrib")).unwrap_or_default();
+                i.seletivo.aliquota = quantidade(sem_zero("pIS"));
             }
         }
         // o regime que a pessoa escolheu na tela, se a configuracao nao o diz: a aliquota do PIS e' a dele

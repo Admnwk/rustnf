@@ -14,6 +14,7 @@ use super::nfe_nova::{
     centesimos_de_percentual, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PassoNfe,
     PendenciaNfe, MAX_PARCELAS,
 };
+use super::nfe_seletivo;
 use chrono::NaiveDate;
 
 pub(super) fn so_letras_e_digitos(t: &str) -> String {
@@ -144,6 +145,12 @@ fn o_que_vendeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
             n,
             &nome_do_item(i, n),
             c,
+        ));
+        p.extend(nfe_seletivo::pendencias_do_item(
+            i,
+            n,
+            &nome_do_item(i, n),
+            &c.da_emissao(d),
         ));
     }
 }

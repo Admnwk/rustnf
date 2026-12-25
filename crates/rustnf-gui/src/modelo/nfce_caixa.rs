@@ -24,13 +24,14 @@ use serde_json::{json, Map, Value};
 
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_correcao::Correcao;
-use super::nfe_fiscal::{Destino, Icms, Pagamento};
+use super::nfe_fiscal::{Destino, Icms, Origem, Pagamento};
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
     ItemNfe, NATUREZA,
 };
 use super::nfe_pedido::item_json;
 use super::nfe_produtos::Produto;
+use super::nfe_seletivo::{self, Documento};
 
 /// As formas de pagamento do caixa, na ordem da tela.
 pub const FORMAS: [Pagamento; 4] = [
@@ -290,6 +291,15 @@ impl Cupom {
         itens
     }
 
+    /// O contexto no dia da venda: a correcao sai com a data do cupom recusado.
+    fn no_dia_da_venda(&self, c: &ContextoNfe) -> ContextoNfe {
+        let dia = self.corrige.as_ref().map(|x| x.dia(c.hoje));
+        ContextoNfe {
+            hoje: dia.unwrap_or(c.hoje),
+            ..c.clone()
+        }
+    }
+
     /// O que falta ou esta errado para emitir, em portugues comum.
     #[must_use]
     pub fn pendencias(&self, c: &ContextoNfe) -> Vec<PendenciaCaixa> {
@@ -301,6 +311,7 @@ impl Cupom {
             ));
             return p;
         }
+        let c = &self.no_dia_da_venda(c);
         for (k, i) in self.itens.iter().enumerate() {
             pendencias_do_item(k + 1, i, c, &mut p);
         }
@@ -348,12 +359,16 @@ impl Cupom {
         if !pend.is_empty() {
             return Err(pend);
         }
+        let c = &self.no_dia_da_venda(c);
         let d = DadosNfe::default();
         let regime = c.regime_pis_efetivo(&d);
         let itens: Vec<Value> = self
             .itens_com_rateio()
             .iter()
-            .map(|i| item_json(&d, i, Destino::DentroDoEstado, c, regime))
+            .map(|i| {
+                let destino = Destino::DentroDoEstado;
+                item_json(&d, i, destino, c, regime, Documento::Nfce)
+            })
             .collect();
         let mut m = Map::new();
         m.insert("nat_op".into(), json!(NATUREZA));
@@ -444,6 +459,33 @@ fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<Penden
         p.push(PendenciaCaixa::nova(
             format!("{nome} paga ICMS e está sem a alíquota."),
             "Informe a alíquota do ICMS nos detalhes fiscais do produto, em Produtos.",
+        ));
+    }
+    if matches!(nfe_seletivo::calculo(i, c, Documento::Nfce), Some(Err(_))) {
+        p.push(PendenciaCaixa::nova(
+            format!("O Imposto Seletivo de {nome} não fecha no Caixa."),
+            "Confira a situação do Imposto Seletivo do produto em Produtos, ou emita pela Nova NF-e.",
+        ));
+    }
+    if nfe_seletivo::so_na_nfe(i, c.hoje) {
+        p.push(PendenciaCaixa::nova(
+            format!("A situação de {nome} no Imposto Seletivo não vale no cupom."),
+            "Emita pela Nova NF-e, ou corrija a situação do produto em Produtos.",
+        ));
+    }
+    let cobrando = c.hoje >= rustnf::reforma::calendario::inicio_cobranca();
+    let sem_resposta = i.seletivo.classe.trim().is_empty() && nfe_seletivo::sujeito(i, c.hoje);
+    if cobrando && sem_resposta && i.origem == Origem::Fabricou {
+        p.push(PendenciaCaixa::nova(
+            format!("Falta dizer a situação de {nome} no Imposto Seletivo."),
+            "O produto está na lista do imposto e é de fabricação própria: responda em Produtos.",
+        ));
+    }
+    // o total do cupom e o troco nao somam imposto por fora: cobrar a menos do cliente seria pior que nao emitir
+    if nfe_seletivo::cobrado(i, c, Documento::Nfce) > 0 {
+        p.push(PendenciaCaixa::nova(
+            format!("{nome} paga Imposto Seletivo nesta venda, e o Caixa ainda não o cobra."),
+            "Emita pela Nova NF-e, que soma o imposto no total. Se você compra o produto pronto para revender, corrija a situação dele em Produtos.",
         ));
     }
     let x = item_do_caixa(i);

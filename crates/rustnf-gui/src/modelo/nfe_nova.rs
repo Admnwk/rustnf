@@ -18,6 +18,8 @@ use super::nfe_fiscal::{
     cfops_da_venda, opcoes_de_icms, Contribuinte, Destino, Entrega, Icms, Origem, Pagamento,
     Presenca, RegimePisCofins,
 };
+use super::nfe_pedido;
+use super::nfe_seletivo::{self, Documento, SeletivoDoItem};
 
 /// A natureza da operacao de toda venda feita por este assistente.
 pub const NATUREZA: &str = "VENDA DE MERCADORIA";
@@ -172,6 +174,10 @@ pub struct ItemNfe {
     /// Classificacao tributaria do IBS/CBS (`cClassTrib`, 6 digitos; o CST e' os 3 primeiros), so' para o emitente sem
     /// inscricao estadual. Vazio = `000001` (tributacao integral).
     pub class_trib: String,
+    /// Excecao da TIPI (`EXTIPI`), so' onde a tabela do Imposto Seletivo a distingue.
+    pub extipi: String,
+    /// O Imposto Seletivo.
+    pub seletivo: SeletivoDoItem,
     /// O produto veio do cadastro.
     pub do_cadastro: bool,
     /// Guardar este produto no cadastro quando a nota for autorizada.
@@ -203,6 +209,8 @@ impl Default for ItemNfe {
             icms_codigo: None,
             pis_cst: None,
             class_trib: String::new(),
+            extipi: String::new(),
+            seletivo: SeletivoDoItem::default(),
             do_cadastro: false,
             guardar: true,
         }
@@ -491,6 +499,18 @@ impl ContextoNfe {
         }
     }
 
+    /// O contexto no dia da emissao: a correcao sai com a data da nota recusada, e as aliquotas e as tabelas sao as
+    /// daquele dia.
+    #[must_use]
+    pub fn da_emissao(&self, d: &DadosNfe) -> Self {
+        Self {
+            hoje: (d.corrige.as_ref())
+                .and_then(CorrecaoNfe::dia)
+                .unwrap_or(self.hoje),
+            ..self.clone()
+        }
+    }
+
     /// O regime do PIS e da COFINS que vale: o da configuracao ou o que a pessoa escolheu.
     #[must_use]
     pub fn regime_pis_efetivo(&self, d: &DadosNfe) -> Option<RegimePisCofins> {
@@ -544,6 +564,10 @@ pub struct Totais {
     pub produtos: i64,
     /// A soma dos descontos.
     pub desconto: i64,
+    /// O Imposto Seletivo cobrado na nota, por fora do valor dos produtos.
+    pub seletivo: i64,
+    /// A CBS e o IBS cobrados na nota, por fora do valor dos produtos (empresa sem inscricao estadual).
+    pub ibs_cbs: i64,
     /// O que o cliente paga.
     pub total: i64,
 }
@@ -708,21 +732,24 @@ impl DadosNfe {
 
     /// Os totais da nota (itens que ainda nao estao completos nao entram).
     #[must_use]
-    pub fn totais(&self) -> Totais {
+    pub fn totais(&self, c: &ContextoNfe) -> Totais {
+        let c = c.da_emissao(self);
         let mut t = Totais::default();
         for i in &self.itens {
             if let Some(p) = i.produto_centavos() {
                 t.produtos += p;
                 t.desconto += i.desconto_centavos().unwrap_or(0).clamp(0, p);
+                t.seletivo += nfe_seletivo::cobrado(i, &c, Documento::Nfe);
             }
         }
-        t.total = t.produtos - t.desconto;
+        t.ibs_cbs = nfe_pedido::ibs_cbs_cobrado(self, &c, t.produtos - t.desconto, t.seletivo);
+        t.total = t.produtos - t.desconto + t.seletivo + t.ibs_cbs;
         t
     }
 
     /// As parcelas: valor em centavos e vencimento. O resto da divisao vai na ultima parcela.
     #[must_use]
-    pub fn parcelas_da_nota(&self) -> Vec<(i64, NaiveDate)> {
+    pub fn parcelas_da_nota(&self, c: &ContextoNfe) -> Vec<(i64, NaiveDate)> {
         let Some(primeira) = data_br_para_iso(&self.primeiro_vencimento)
             .and_then(|iso| NaiveDate::parse_from_str(&iso, "%Y-%m-%d").ok())
         else {
@@ -732,7 +759,7 @@ impl DadosNfe {
         if n == 0 || n > MAX_PARCELAS {
             return Vec::new();
         }
-        let total = self.totais().total;
+        let total = self.totais(c).total;
         let base = total / i64::from(n);
         let resto = total - base * i64::from(n);
         (0..n)

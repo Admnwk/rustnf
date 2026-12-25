@@ -133,13 +133,13 @@ fn cada_rejeicao_listada_vira_uma_pendencia_so_dela() {
     let p = erros_da_recusa(&Erro::Uso("informe [notas].pasta".into()));
     assert_eq!(p.len(), 1);
     // a regra desconhecida cita o codigo da SEFAZ
-    // o NCM esta' certo: o que falta e' o imposto, que a tela ainda nao informa
+    // o NCM esta' certo: o que falta e' a resposta do imposto, no cartao do produto
     let p = erros_da_recusa(&Erro::recusa(
         "",
         "1013-Rejeicao: E exigido o uso do Imposto Seletivo para este NCM [nItem: 2]",
     ));
     assert!(p[0].como_resolver.contains("Imposto Seletivo"), "{p:?}");
-    assert!(p[0].como_resolver.contains("JSON"), "{p:?}");
+    assert!(p[0].como_resolver.contains("cartão"), "{p:?}");
     let p = erros_da_recusa(&Erro::recusa("", "777-Rejeicao: Algo no item"));
     assert!(
         p[0].como_resolver.contains("regra 777"),
