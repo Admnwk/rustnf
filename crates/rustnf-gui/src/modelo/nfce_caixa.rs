@@ -31,6 +31,7 @@ use super::nfe_nova::{
 };
 use super::nfe_pedido::item_json;
 use super::nfe_produtos::Produto;
+use super::nfe_seletivo::{self, Documento};
 
 /// As formas de pagamento do caixa, na ordem da tela.
 pub const FORMAS: [Pagamento; 4] = [
@@ -353,7 +354,10 @@ impl Cupom {
         let itens: Vec<Value> = self
             .itens_com_rateio()
             .iter()
-            .map(|i| item_json(&d, i, Destino::DentroDoEstado, c, regime))
+            .map(|i| {
+                let destino = Destino::DentroDoEstado;
+                item_json(&d, i, destino, c, regime, Documento::Nfce)
+            })
             .collect();
         let mut m = Map::new();
         m.insert("nat_op".into(), json!(NATUREZA));
@@ -444,6 +448,19 @@ fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<Penden
         p.push(PendenciaCaixa::nova(
             format!("{nome} paga ICMS e está sem a alíquota."),
             "Informe a alíquota do ICMS nos detalhes fiscais do produto, em Produtos.",
+        ));
+    }
+    if matches!(nfe_seletivo::calculo(i, c, Documento::Nfce), Some(Err(_))) {
+        p.push(PendenciaCaixa::nova(
+            format!("O Imposto Seletivo de {nome} não fecha no Caixa."),
+            "Confira a situação do Imposto Seletivo do produto em Produtos, ou emita pela Nova NF-e.",
+        ));
+    }
+    // o total do cupom e o troco nao somam imposto por fora: cobrar a menos do cliente seria pior que nao emitir
+    if nfe_seletivo::cobrado(i, c, Documento::Nfce) > 0 {
+        p.push(PendenciaCaixa::nova(
+            format!("{nome} paga Imposto Seletivo nesta venda, e o Caixa ainda não o cobra."),
+            "Emita pela Nova NF-e, que soma o imposto no total. Se você compra o produto pronto para revender, corrija a situação dele em Produtos.",
         ));
     }
     let x = item_do_caixa(i);

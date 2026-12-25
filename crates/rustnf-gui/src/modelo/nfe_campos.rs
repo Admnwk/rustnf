@@ -272,11 +272,21 @@ pub enum CampoItem {
     DifalFcp,
     /// Classificacao tributaria do IBS/CBS (emitente sem inscricao estadual).
     ClassTrib,
+    /// Imposto Seletivo: teor alcoolico, em percentual.
+    SeletivoTeor,
+    /// Imposto Seletivo: base, em dinheiro.
+    SeletivoBase,
+    /// Imposto Seletivo: quantidade na unidade da tabela.
+    SeletivoQuantidade,
+    /// Imposto Seletivo: aliquota, em percentual (veiculos).
+    SeletivoAliquota,
+    /// Imposto Seletivo: litros de alcool vendidos no ano anterior.
+    SeletivoLitros,
 }
 
 impl CampoItem {
     /// Todos, na ordem da tela.
-    pub const TODOS: [CampoItem; 18] = [
+    pub const TODOS: [CampoItem; 23] = [
         Self::Codigo,
         Self::Descricao,
         Self::Unidade,
@@ -295,6 +305,11 @@ impl CampoItem {
         Self::DifalAliquota,
         Self::DifalFcp,
         Self::ClassTrib,
+        Self::SeletivoTeor,
+        Self::SeletivoBase,
+        Self::SeletivoQuantidade,
+        Self::SeletivoAliquota,
+        Self::SeletivoLitros,
     ];
 
     /// A dica do campo vazio.
@@ -314,6 +329,11 @@ impl CampoItem {
             Self::IcmsCodigo => "Ex.: 102 ou 00",
             Self::PisCst => "Ex.: 49",
             Self::ClassTrib => "000001",
+            Self::SeletivoTeor => "Ex.: 5,0",
+            Self::SeletivoBase => "0,00",
+            Self::SeletivoQuantidade => "Ex.: 10",
+            Self::SeletivoAliquota => "Ex.: 5",
+            Self::SeletivoLitros => "Ex.: 12000",
         }
     }
 
@@ -339,6 +359,11 @@ impl CampoItem {
             Self::DifalAliquota => i.difal_aliquota.clone(),
             Self::DifalFcp => i.difal_fcp.clone(),
             Self::ClassTrib => i.class_trib.clone(),
+            Self::SeletivoTeor => i.seletivo.teor.clone(),
+            Self::SeletivoBase => i.seletivo.base.clone(),
+            Self::SeletivoQuantidade => i.seletivo.quantidade.clone(),
+            Self::SeletivoAliquota => i.seletivo.aliquota.clone(),
+            Self::SeletivoLitros => i.seletivo.litros.clone(),
         }
     }
 
@@ -412,6 +437,26 @@ impl CampoItem {
             Self::ClassTrib => {
                 i.class_trib = so_digitos(texto, 6);
                 i.class_trib.clone()
+            }
+            Self::SeletivoTeor => {
+                i.seletivo.teor = filtrar_decimal(texto);
+                i.seletivo.teor.clone()
+            }
+            Self::SeletivoBase => {
+                i.seletivo.base = formatar_dinheiro(texto);
+                i.seletivo.base.clone()
+            }
+            Self::SeletivoQuantidade => {
+                i.seletivo.quantidade = filtrar_decimal(texto);
+                i.seletivo.quantidade.clone()
+            }
+            Self::SeletivoAliquota => {
+                i.seletivo.aliquota = filtrar_decimal(texto);
+                i.seletivo.aliquota.clone()
+            }
+            Self::SeletivoLitros => {
+                i.seletivo.litros = filtrar_decimal(texto);
+                i.seletivo.litros.clone()
             }
         }
     }

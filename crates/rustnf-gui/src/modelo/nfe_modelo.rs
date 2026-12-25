@@ -12,6 +12,7 @@ use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
 use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca, RegimePisCofins};
 use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
+use super::nfe_seletivo::SeletivoDoItem;
 use rustnf_app::notas::nfe::Registro;
 
 /// O que se sabe de um cliente que ja recebeu NF-e.
@@ -192,6 +193,25 @@ fn icms_do_xml(g: &Grupo, i: &mut ItemNfe, crt_simples: bool) {
     }
 }
 
+/// O Imposto Seletivo da nota, sem a base: a de outra venda nao se copia (a correcao a traz da nota).
+fn seletivo_do_xml(g: &Grupo) -> SeletivoDoItem {
+    let numero = |tag: &str| {
+        let v = g.valor(tag);
+        if v == Decimal::ZERO {
+            String::new()
+        } else {
+            quantidade(Some(v))
+        }
+    };
+    SeletivoDoItem {
+        classe: g.texto("cClassTribIS").to_string(),
+        classe_regular: g.texto("gTribRegular/cClassTribRegIS").to_string(),
+        teor: numero("gInfAlcool/pAlcool"),
+        litros: numero("gInfAlcool/vTotalAlcoolFornecido"),
+        ..SeletivoDoItem::default()
+    }
+}
+
 pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>) -> ItemNfe {
     let homologacao = texto_de_homologacao(&it.descricao);
     if homologacao {
@@ -224,6 +244,10 @@ pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>
     }
     if let Some(g) = &it.imposto.icms {
         icms_do_xml(g, &mut i, crt_simples);
+    }
+    i.extipi.clone_from(&it.extipi);
+    if let Some(g) = it.imposto.seletivo_plano() {
+        i.seletivo = seletivo_do_xml(&g);
     }
     i
 }
@@ -348,6 +372,20 @@ impl ModeloNfe {
             i.pis_cst = imposto.pis.as_ref().map(|g| g.texto("CST").to_string());
             if let Some(g) = &imposto.ibscbs {
                 i.class_trib = g.texto("cClassTrib").to_string();
+            }
+            if let Some(g) = &imposto.seletivo_plano() {
+                let sem_zero = |tag| Some(g.valor(tag)).filter(|v| *v != Decimal::ZERO);
+                // a base que a tela calcularia fica vazia, para acompanhar o preco se a pessoa o corrigir
+                let zero = Decimal::ZERO;
+                let icms = imposto.icms.as_ref().map_or(zero, |g| g.valor("vICMS"));
+                let venda =
+                    (item.valor_produto.unwrap_or(zero)).menos(item.desconto.unwrap_or(zero));
+                let base = g.valor("vBCIS");
+                if base != zero && base != venda.menos(icms) {
+                    i.seletivo.base = dinheiro(g, "vBCIS");
+                }
+                i.seletivo.quantidade = quantidade(sem_zero("qTrib"));
+                i.seletivo.aliquota = quantidade(sem_zero("pIS"));
             }
         }
         // o regime que a pessoa escolheu na tela, se a configuracao nao o diz: a aliquota do PIS e' a dele

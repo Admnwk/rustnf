@@ -73,7 +73,8 @@ pub enum AcaoProdutos {
     Mostrar(ArgMostrarCadastro),
     /// Cadastra um produto a partir de um arquivo JSON (`-` le do stdin): codigo, descricao, ncm, unidade e, se quiser,
     /// cfop, valor_unitario, gtin, cest, cbenef, extipi, icms (codigo, orig, p_icms), pis e cofins (cst, aliquota), ibscbs
-    /// (cst, cclass_trib) e producao_propria (so' a janela usa). O codigo ja usado e' recusado, a menos que seja `--trocar`, que troca o cadastro inteiro.
+    /// (cst, cclass_trib), seletivo (cclass_trib_is, p_alcool, p_is, litros_alcool, cclass_trib_is_reg) e
+    /// producao_propria (so' a janela usa). O codigo ja usado e' recusado, a menos que seja `--trocar`, que troca o cadastro inteiro.
     Gravar(ArgGravarCadastro),
     /// Apaga o produto de codigo exato (sem diferenca de maiusculas e de acentos). Nunca apaga por aproximacao.
     Apagar(ArgApagarProduto),

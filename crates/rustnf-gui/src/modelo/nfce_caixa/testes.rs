@@ -241,3 +241,47 @@ fn duas_vendas_seguidas_tem_identidades_diferentes() {
     assert_ne!(va, vb);
     assert_eq!(a.venda(), va, "a identidade nao muda depois de criada");
 }
+
+/// A cerveja no Caixa: quem revende so' informa que o imposto ja' foi pago; quem fabrica emite pela Nova NF-e quando ele
+/// passa a ser cobrado, porque o cupom nao o soma.
+#[test]
+fn o_imposto_seletivo_no_caixa() {
+    let cfg = config(1);
+    let com = |classe: &str, teor: &str| {
+        let mut p = produto("B1", "Cerveja 600ml", "10,00");
+        p.ncm = "22030000".into();
+        p.seletivo.classe = classe.into();
+        p.seletivo.teor = teor.into();
+        let mut c = Cupom::default();
+        c.adicionar(item_do_produto(&p), 1000);
+        assert!(c.pagar(Pagamento::Dinheiro, 0));
+        c
+    };
+    let no_dia = |a: i32, m: u32, d: u32| {
+        ContextoNfe::de_config(&cfg, NaiveDate::from_ymd_opt(a, m, d).unwrap(), 1)
+    };
+    let cobrado = no_dia(2027, 3, 20);
+    let grupo = |c: &Cupom, x: &ContextoNfe| c.pedido(x).unwrap()["itens"][0]["seletivo"].clone();
+    let g = grupo(&com("410003", "4,8"), &cobrado);
+    assert_eq!(
+        g,
+        serde_json::json!({"cst": "410", "cclass_trib_is": "410003"})
+    );
+    // sem resposta, e antes da vigencia, nada vai: a NFC-e nao exige o grupo
+    assert!(grupo(&com("", ""), &cobrado).is_null());
+    assert!(grupo(&com("000001", "4,8"), &no_dia(2026, 12, 25)).is_null());
+    // a situacao que so' existe na NF-e nao vai no cupom
+    assert!(grupo(&com("410001", ""), &cobrado).is_null());
+    // antes da cobranca o imposto vai na nota e nao muda o total
+    assert_eq!(
+        grupo(&com("000001", "4,8"), &no_dia(2027, 2, 10))["base"],
+        "10.00"
+    );
+    let falta = |c: &Cupom| {
+        let p = c.pendencias(&cobrado);
+        assert_eq!(p.len(), 1, "{p:?}");
+        format!("{p:?}")
+    };
+    assert!(falta(&com("000001", "4,8")).contains("ainda não o cobra"));
+    assert!(falta(&com("000001", "")).contains("não fecha no Caixa"));
+}

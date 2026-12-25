@@ -457,7 +457,8 @@ impl NovaNfe {
 
     fn passo_como_recebeu(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let d = self.dados.clone();
-        let total = d.totais().total;
+        let t = d.totais(&self.ctx);
+        let total = t.total;
         let parcelas = self.campo_de_texto(CampoNova::Parcelas);
         let venc = self.campo_de_texto(CampoNova::Vencimento);
         let tema_muted = cx.theme().muted_foreground;
@@ -485,7 +486,11 @@ impl NovaNfe {
             .gap_4()
             .child(grupo(
                 "Como o cliente pagou",
-                Some("O valor da nota é o que o cliente paga: produtos menos o desconto."),
+                Some(if t.seletivo > 0 {
+                    "O valor da nota é o que o cliente paga: produtos menos o desconto, mais o Imposto Seletivo."
+                } else {
+                    "O valor da nota é o que o cliente paga: produtos menos o desconto."
+                }),
                 cx,
             ))
             .child(div().text_sm().child(format!(
@@ -494,7 +499,7 @@ impl NovaNfe {
             )))
             .child(lista);
         if d.pagamento == Pagamento::APrazo {
-            let linhas = d.parcelas_da_nota();
+            let linhas = d.parcelas_da_nota(&self.ctx);
             coluna = coluna
                 .child(
                     v_form()

@@ -15,10 +15,11 @@ use super::nfe_fiscal::{
 };
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, decimal_de_percentual,
-    imposto_centavos, milesimos, municipio_do_codigo, ContextoNfe, CorrecaoNfe, DadosNfe, ItemNfe,
-    PendenciaNfe, NATUREZA,
+    imposto_centavos, milesimos, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PendenciaNfe,
+    NATUREZA,
 };
 use super::nfe_pendencias::{pendencias, so_letras_e_digitos};
+use super::nfe_seletivo::{self, Documento};
 
 /// O `cProd` do item sem codigo.
 pub(super) const SEM_CODIGO: &str = "S/C";
@@ -33,6 +34,7 @@ pub(super) fn item_json(
     destino: Destino,
     c: &ContextoNfe,
     regime: Option<RegimePisCofins>,
+    documento: Documento,
 ) -> Value {
     let produto = i.produto_centavos().unwrap_or(0);
     let desconto = i.desconto_centavos().unwrap_or(0).clamp(0, produto);
@@ -48,6 +50,9 @@ pub(super) fn item_json(
     m.insert("ncm".into(), json!(so_digitos(&i.ncm, 8)));
     if !i.cest.trim().is_empty() {
         m.insert("cest".into(), json!(so_digitos(&i.cest, 7)));
+    }
+    if !i.extipi.trim().is_empty() {
+        m.insert("extipi".into(), json!(i.extipi.trim()));
     }
     m.insert(
         "cfop".into(),
@@ -79,7 +84,8 @@ pub(super) fn item_json(
             json!({
                 "cst": class.get(..3).unwrap_or_default(),
                 "cclass_trib": class,
-                "vbc": decimal(base),
+                // o Imposto Seletivo cobrado integra a base do IBS e da CBS (Constituicao, art. 153, par. 6o, IV)
+                "vbc": decimal(base + nfe_seletivo::cobrado(i, c, documento)),
                 "data": c.hoje.format("%Y-%m-%d").to_string(),
             }),
         );
@@ -91,6 +97,9 @@ pub(super) fn item_json(
     m.insert("cofins".into(), cofins);
     if let Some(g) = nfe_difal::grupo_json(d, i, c, base) {
         m.insert("icms_uf_dest".into(), g);
+    }
+    if let Some(g) = nfe_seletivo::grupo_json(i, c, documento) {
+        m.insert("seletivo".into(), g);
     }
     Value::Object(m)
 }
@@ -196,15 +205,15 @@ fn pagamento_json(d: &DadosNfe, total: i64) -> Value {
     json!([Value::Object(p)])
 }
 
-fn cobranca_json(d: &DadosNfe) -> Option<Value> {
+fn cobranca_json(d: &DadosNfe, c: &ContextoNfe) -> Option<Value> {
     if d.pagamento != Pagamento::APrazo {
         return None;
     }
-    let parcelas = d.parcelas_da_nota();
+    let parcelas = d.parcelas_da_nota(c);
     if parcelas.is_empty() {
         return None;
     }
-    let total = d.totais().total;
+    let total = d.totais(c).total;
     let dups: Vec<Value> = parcelas
         .iter()
         .enumerate()
@@ -268,21 +277,16 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
         return Err(pend);
     }
     // a correcao sai com a data da emissao: as aliquotas e a partilha sao as daquele dia
-    let c = &ContextoNfe {
-        hoje: (d.corrige.as_ref())
-            .and_then(CorrecaoNfe::dia)
-            .unwrap_or(c.hoje),
-        ..c.clone()
-    };
+    let c = &c.da_emissao(d);
     let destino = d.destino(c).ok_or_else(Vec::new)?;
     let consumo = d.consumo.ok_or_else(Vec::new)?;
     let regime = c.regime_pis_efetivo(d);
     let itens: Vec<Value> = d
         .itens
         .iter()
-        .map(|i| item_json(d, i, destino, c, regime))
+        .map(|i| item_json(d, i, destino, c, regime, Documento::Nfe))
         .collect();
-    let total = d.totais().total;
+    let total = d.totais(c).total;
     let mut m = Map::new();
     // o numero da nota recusada e' o que diz a aplicacao que isto e' a correcao dela, e nao outra venda
     if let Some(x) = &d.corrige {
@@ -300,7 +304,7 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
     m.insert("dest".into(), dest_json(d, c));
     m.insert("itens".into(), Value::Array(itens));
     m.insert("pagamentos".into(), pagamento_json(d, total));
-    if let Some(cobr) = cobranca_json(d) {
+    if let Some(cobr) = cobranca_json(d, c) {
         m.insert("cobr".into(), cobr);
     }
     if let Some(t) = transporte_json(d) {

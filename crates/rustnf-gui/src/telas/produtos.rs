@@ -9,6 +9,7 @@
 //! nota). O que a tela nao mostra (GTIN, beneficio fiscal, IBS/CBS) fica como a linha de comando gravou.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -29,22 +30,27 @@ use rustnf_app::config::Config;
 use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{cabecalho, campo, cartao, estado_vazio, faixa, Negrito as _, LARGURA_FORM};
+use super::seletivo::Bloco;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::ncm_busca::ajuda_do_ncm;
 use crate::modelo::nfe_campos::{formatar_ncm, CampoItem};
 use crate::modelo::nfe_fiscal::Origem;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::{Cadastro, Produto};
+use crate::modelo::nfe_seletivo::dia_do_cadastro;
 use crate::servicos::Servicos;
 
 /// Os campos de texto da edicao de um produto.
-const CAMPOS: [CampoItem; 6] = [
+const CAMPOS: [CampoItem; 9] = [
     CampoItem::Codigo,
     CampoItem::Descricao,
     CampoItem::Unidade,
     CampoItem::Valor,
     CampoItem::Ncm,
     CampoItem::Cest,
+    CampoItem::SeletivoTeor,
+    CampoItem::SeletivoAliquota,
+    CampoItem::SeletivoLitros,
 ];
 
 /// O que se esta editando.
@@ -73,6 +79,8 @@ pub(super) struct TelaProdutos {
     entradas: BTreeMap<CampoItem, Entity<InputState>>,
     erro: Option<String>,
     salvando: bool,
+    /// Mostra todas as situacoes do Imposto Seletivo.
+    situacoes: bool,
     /// O dialogo "Buscar NCM".
     pub(super) buscar_ncm: Entity<BuscarCodigo>,
     _subs: Vec<Subscription>,
@@ -134,6 +142,7 @@ impl TelaProdutos {
             entradas,
             erro: None,
             salvando: false,
+            situacoes: false,
             buscar_ncm,
             _subs: subs,
         }
@@ -194,6 +203,7 @@ impl TelaProdutos {
             _ => ItemNfe::default(),
         };
         self.edicao = edicao;
+        self.situacoes = false;
         self.erro = None;
         for c in CAMPOS {
             let texto = c.texto(&self.buffer);
@@ -451,6 +461,42 @@ impl TelaProdutos {
                             }))
                     })),
             );
+        let tela = cx.entity();
+        let seletivo = Bloco {
+            id: "produto-seletivo".into(),
+            item: &self.buffer,
+            dia: dia_do_cadastro(hoje),
+            todas: self.situacoes,
+            venda: false,
+            travado: self.salvando,
+            conta: None,
+            escolher: Rc::new(move |e, cx| {
+                tela.update(cx, |this, cx| {
+                    e.aplicar(&mut this.buffer);
+                    cx.notify();
+                });
+            }),
+        }
+        .desenhar(|c| campo_de(c, self), cx);
+        let tem_seletivo = seletivo.is_some();
+        c = c.children(seletivo).when(tem_seletivo, |c| {
+            c.child(
+                h_flex().child(
+                    Button::new("produto-seletivo-todas")
+                        .label(if self.situacoes {
+                            "Mostrar só as situações comuns"
+                        } else {
+                            "Ver todas as situações do Imposto Seletivo"
+                        })
+                        .ghost()
+                        .small()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.situacoes = !this.situacoes;
+                            cx.notify();
+                        })),
+                ),
+            )
+        });
         if fixado {
             c = c.child(
                 h_flex()

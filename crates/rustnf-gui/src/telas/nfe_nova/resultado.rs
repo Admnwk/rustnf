@@ -171,7 +171,7 @@ impl NovaNfe {
     /// O resumo da nota em palavras.
     fn resumo_da_nota(&self, cx: &mut Context<Self>) -> AnyElement {
         let d = &self.dados;
-        let t = d.totais();
+        let t = d.totais(&self.ctx);
         let destino = d
             .frase_do_destino(&self.ctx)
             .map_or_else(String::new, |x| format!(" · venda {x}"));

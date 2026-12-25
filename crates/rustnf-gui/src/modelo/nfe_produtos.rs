@@ -8,13 +8,16 @@
 //! outro ([`Produto::do_cadastro`], [`Produto::para_cadastro`]). O arquivo antigo da janela (`<pasta>/produtos.json`,
 //! [`Cadastro::ler`]) so' e' lido para passar os produtos dele ao cadastro comum, uma vez. Sem janela.
 
-use rustnf_app::cadastros::{IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro};
+use rustnf_app::cadastros::{
+    IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro, SeletivoDoProduto,
+};
 use rustnf_app::notas::sem_acento;
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{dinheiro_para_decimal, formatar_dinheiro};
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_nova::ItemNfe;
+use super::nfe_seletivo::{inicio_da_tabela, sujeito, SeletivoDoItem};
 
 /// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
 pub const ARQUIVO: &str = "produtos.json";
@@ -77,6 +80,12 @@ pub struct Produto {
     pub origem: Origem,
     /// O detalhe fiscal fixado.
     pub fixado: Fixado,
+    /// Excecao da TIPI.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub extipi: String,
+    /// O Imposto Seletivo, sem o que e' de cada venda.
+    #[serde(skip_serializing_if = "SeletivoDoItem::vazio")]
+    pub seletivo: SeletivoDoItem,
 }
 
 impl Default for Produto {
@@ -91,6 +100,8 @@ impl Default for Produto {
             origem_mercadoria: 0,
             origem: Origem::default(),
             fixado: Fixado::default(),
+            extipi: String::new(),
+            seletivo: SeletivoDoItem::default(),
         }
     }
 }
@@ -120,6 +131,8 @@ impl Produto {
             cfop: self.fixado.cfop.clone(),
             icms_codigo: self.fixado.icms_codigo.clone(),
             pis_cst: self.fixado.pis_cst.clone(),
+            extipi: self.extipi.clone(),
+            seletivo: self.seletivo.clone(),
             do_cadastro: true,
             ..ItemNfe::default()
         }
@@ -145,6 +158,8 @@ impl Produto {
             origem_mercadoria: i.origem_mercadoria,
             origem: i.origem,
             fixado,
+            extipi: i.extipi.trim().to_string(),
+            seletivo: i.seletivo.do_cadastro(),
         }
     }
 }
@@ -377,6 +392,31 @@ pub fn codigo_para_o_cadastro(codigo: &str, descricao: &str) -> String {
         .to_string()
 }
 
+/// O Imposto Seletivo do cadastro comum como a tela o digita (virgula decimal).
+fn seletivo_da_tela(g: &SeletivoDoProduto) -> SeletivoDoItem {
+    let numero = |t: &str| t.replace('.', ",");
+    SeletivoDoItem {
+        classe: g.cclass_trib_is.clone(),
+        classe_regular: g.cclass_trib_is_reg.clone(),
+        teor: numero(&g.p_alcool),
+        aliquota: numero(&g.p_is),
+        litros: numero(&g.litros_alcool),
+        ..SeletivoDoItem::default()
+    }
+}
+
+/// O Imposto Seletivo da tela no cadastro comum; sem a situacao, nada se guarda (o resto depende dela).
+fn seletivo_do_cadastro(s: &SeletivoDoItem) -> Option<SeletivoDoProduto> {
+    let texto = |t: &str| t.trim().to_string();
+    (!s.classe.trim().is_empty()).then(|| SeletivoDoProduto {
+        cclass_trib_is: texto(&s.classe),
+        cclass_trib_is_reg: texto(&s.classe_regular),
+        p_alcool: texto(&s.teor),
+        p_is: texto(&s.aliquota),
+        litros_alcool: texto(&s.litros),
+    })
+}
+
 impl Produto {
     /// O produto da tela que o cadastro comum diz. O comportamento do ICMS sai do codigo quando o codigo e' do regime
     /// (`crt` da `[nfe]`); senao o codigo fica como escolhido a mao. O PIS da tela e' o CST do PIS (ou da COFINS).
@@ -422,11 +462,17 @@ impl Produto {
                 Origem::Revende
             },
             fixado,
+            extipi: p.extipi.clone(),
+            seletivo: p
+                .seletivo
+                .as_ref()
+                .map(seletivo_da_tela)
+                .unwrap_or_default(),
         }
     }
 
     /// O cadastro comum que este produto da tela vira, sobre o que ja estava gravado (`base`): o que a tela nao mostra
-    /// (GTIN, cBenef, EXTIPI, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
+    /// (GTIN, cBenef, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
     /// tambem (o ICMS, o PIS e a COFINS so' sao refeitos quando a escolha da tela mudou; o valor, quando o valor mudou).
     #[must_use]
     pub fn para_cadastro(
@@ -447,6 +493,15 @@ impl Produto {
         }
         c.producao_propria = self.origem == Origem::Fabricou;
         c.cfop = self.fixado.cfop.clone().unwrap_or_default();
+        // a tela so' mostra a excecao da TIPI no produto da lista do Imposto Seletivo: nos outros, vazia nao e' "tirou"
+        let na_lista = inicio_da_tabela().is_some_and(|d| sujeito(&self.para_item(), d));
+        if na_lista || !self.extipi.trim().is_empty() {
+            c.extipi = self.extipi.trim().to_string();
+        }
+        // so' refeito quando a pessoa mexeu nele, como o ICMS
+        if antes.as_ref().map(|a| &a.seletivo) != Some(&self.seletivo) {
+            c.seletivo = seletivo_do_cadastro(&self.seletivo);
+        }
         let icms_igual = antes.as_ref().is_some_and(|a| {
             a.origem_mercadoria == self.origem_mercadoria
                 && a.fixado.icms == self.fixado.icms

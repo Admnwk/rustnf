@@ -51,6 +51,7 @@ mod raiz_stripe;
 mod recebidas;
 mod recebidas_dialogo;
 mod rolagem;
+mod seletivo;
 mod senha;
 #[cfg(test)]
 mod testes;

@@ -74,8 +74,8 @@ impl ConferenciaNfe {
     }
 }
 
-/// Os impostos do `ICMSTot` que a tela mostra, com o nome de quem vende.
-const IMPOSTOS: [(&str, &str); 8] = [
+/// Os impostos do `ICMSTot` e o do `ISTot` que a tela mostra, com o nome de quem vende.
+const IMPOSTOS: [(&str, &str); 9] = [
     ("vICMS", "ICMS"),
     ("vICMSUFDest", "ICMS para o estado do cliente (DIFAL)"),
     (
@@ -84,6 +84,7 @@ const IMPOSTOS: [(&str, &str); 8] = [
     ),
     ("vST", "ICMS cobrado por substituição"),
     ("vIPI", "IPI"),
+    ("vIS", "Imposto Seletivo"),
     ("vPIS", "PIS"),
     ("vCOFINS", "COFINS"),
     ("vTotTrib", "Tributos aproximados"),
@@ -145,7 +146,9 @@ pub fn conferencia(r: Result<Montado, Erro>) -> ConferenciaNfe {
                 avisos: m.avisos.iter().map(aviso).collect(),
                 total: m
                     .totais
-                    .get("vNF")
+                    // o que o cliente paga: com o Imposto Seletivo, a CBS e o IBS cobrados por fora, e' o vNFTot
+                    .get("vNFTot")
+                    .or_else(|| m.totais.get("vNF"))
                     .map(|v| decimal_para_dinheiro(v))
                     .unwrap_or_default(),
                 impostos,
@@ -192,7 +195,7 @@ fn aviso(a: &Aviso) -> AvisoNfe {
         TipoAviso::SemImpostoSeletivo => (
             PassoNfe::OQueVendeu,
             format!(
-                "O produto está na lista do Imposto Seletivo e a nota vai sem essa informação: {} Esta tela ainda não informa o Imposto Seletivo.",
+                "O produto está na lista do Imposto Seletivo e a nota vai sem essa informação: {} Responda no cartão do produto.",
                 frase(&a.mensagem)
             ),
         ),
@@ -299,7 +302,7 @@ fn traduzir(texto: &str) -> PendenciaNfe {
     } else if t.contains("ja foi gasto") || t.contains("foi inutilizado") {
         "O número será o próximo livre: tente de novo.".into()
     } else if codigo_do(texto) == Some("1013") {
-        "O produto está na lista do Imposto Seletivo, e esta tela ainda não informa esse imposto. Emita pelo pedido em JSON, com o campo \"seletivo\" no item. O produtor rural com CNPJ, que é dispensado, informa \"produtor_rural\" no emitente do pedido.".into()
+        "O produto está na lista do Imposto Seletivo: diga no cartão dele se você revende ou se fabrica. O produtor rural com CNPJ, que é dispensado, emite pelo pedido em JSON com \"produtor_rural\" no emitente.".into()
     } else if t.contains("ncm") {
         "Confira o NCM do produto (8 dígitos) na tabela da Receita.".into()
     } else if t.contains("cfop") {

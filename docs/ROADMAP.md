@@ -87,7 +87,8 @@
 * Imposto Seletivo na montagem (NT 2026.013 v1.00 e IT 2026.004 v1.00): tabelas cClassTribIS e NCMIS, conta do item,
   grupo `IS`, `ISTot` e as rejeições 1011 a 1017, 1073, 1075 e 1117 (a 1013, só na NF-e 55, pela data da NT). As regras 1018,
   1019 e 1103 aparecem tachadas na NT e não valem. **Fica para quando sair:** conferir o grupo com o esquema XSD oficial do
-  leiaute novo. **Fica de fora:** o Imposto Seletivo na importação (o fator da tabela NCMIS).
+  leiaute novo. **Fica de fora:** o Imposto Seletivo na importação (o fator da tabela NCMIS) e, no programa para Windows, a
+  venda que destaca ICMS e paga o Imposto Seletivo ao mesmo tempo.
 * ICMS monofásico sobre combustíveis (CST 02, 15, 53 e 61, NT 2023.001 v1.60) na montagem: grupos do item, totais do
   `ICMSTot` e as regras 959, 508, 767, 768, 769, 962 e 964. Feita nesta frente. **Fica de fora:** a conferência do `cProdANP`
   com a Tabela de Combustíveis Monofásicos (960, e 959 pela tabela), que é publicada à parte.

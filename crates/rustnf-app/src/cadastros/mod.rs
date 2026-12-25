@@ -52,7 +52,7 @@ pub use cliente::{Cliente, Endereco};
 pub use conjunto::{item_do_json, Conjunto, Formato, Importacao, Modo, Previsao};
 pub use item::Item;
 pub use mensal::{mes_valido, Mensal};
-pub use produto::{IbsCbsDoProduto, IcmsDoProduto, PisCofinsDoProduto, Produto};
+pub use produto::{IbsCbsDoProduto, IcmsDoProduto, PisCofinsDoProduto, Produto, SeletivoDoProduto};
 pub use resolver::resolver_em;
 pub use servico::{IbsCbsDoServico, Servico};
 pub use texto::mascarar;

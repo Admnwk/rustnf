@@ -6,6 +6,8 @@
 //! "Detalhes fiscais" (ICMS, CFOP, CST, origem), com o que a tabela escolheu e a fonte. O que a pessoa digitar nos detalhes
 //! vale no lugar da tabela e nunca e' sobrescrito.
 
+use std::rc::Rc;
+
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::form::v_form;
@@ -30,7 +32,9 @@ use crate::modelo::nfe_fiscal::{
     cst_pis_cofins, opcoes_de_icms, rotulo_do_cfop, Icms, Origem, RegimePisCofins,
 };
 use crate::modelo::nfe_nova::{DadosNfe, ItemNfe};
+use crate::modelo::nfe_seletivo::conta;
 use crate::telas::pecas::{campo, cartao, faixa, grupo, Negrito as _};
+use crate::telas::seletivo::Bloco;
 
 /// O texto da origem da mercadoria (`orig`, MOC 7.00, N11).
 fn origem_da_mercadoria(o: u8) -> &'static str {
@@ -233,6 +237,40 @@ impl NovaNfe {
         )
     }
 
+    /// O Imposto Seletivo: so' aparece no produto da lista oficial, na data da nota.
+    fn bloco_do_seletivo(
+        &self,
+        i: usize,
+        item: &ItemNfe,
+        todas: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let c = self.ctx.da_emissao(&self.dados);
+        let tela = cx.entity();
+        Bloco {
+            id: format!("nfe-seletivo-{i}"),
+            item,
+            dia: c.hoje,
+            todas,
+            venda: true,
+            travado: self.travado(),
+            conta: conta(item, &c),
+            escolher: Rc::new(move |e, cx| {
+                tela.update(cx, |this, cx| {
+                    this.escolher(
+                        |d| {
+                            if let Some(item) = d.itens.get_mut(i) {
+                                e.aplicar(item);
+                            }
+                        },
+                        cx,
+                    );
+                });
+            }),
+        }
+        .desenhar(|campo| self.texto_do_item(i, campo), cx)
+    }
+
     /// O passo "O que vendeu".
     pub(super) fn passo_o_que_vendeu(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let tema_muted = cx.theme().muted_foreground;
@@ -350,7 +388,7 @@ impl NovaNfe {
                     )),
             );
         }
-        let t = self.dados.totais();
+        let t = self.dados.totais(&self.ctx);
         coluna = coluna.child(
             h_flex()
                 .gap_4()
@@ -363,6 +401,12 @@ impl NovaNfe {
                     d.child(format!(
                         "Desconto: R$ {}",
                         centavos_para_dinheiro(t.desconto)
+                    ))
+                })
+                .when(t.seletivo > 0, |d| {
+                    d.child(format!(
+                        "Imposto Seletivo: R$ {}",
+                        centavos_para_dinheiro(t.seletivo)
                     ))
                 })
                 .child(
@@ -520,6 +564,7 @@ impl NovaNfe {
             )))
             .children(self.bloco_do_cfop(i, &item, cx))
             .children(self.bloco_do_difal(i, &item, cx))
+            .children(self.bloco_do_seletivo(i, &item, detalhes, cx))
             .child(
                 Checkbox::new(SharedString::from(format!("nfe-guardar-{i}")))
                     .label(if item.do_cadastro {
