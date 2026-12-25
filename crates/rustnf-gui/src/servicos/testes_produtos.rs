@@ -392,3 +392,18 @@ fn trocar_o_codigo_ou_guardar_recusa_o_que_mudou_por_baixo() {
     let l = e.comum().listar("").unwrap();
     assert_eq!(l.iter().filter(|p| p.valor_unitario == "15.90").count(), 1);
 }
+
+/// Guardar um produto antes de a tela ler o cadastro nao engole o aviso da migracao do arquivo antigo.
+#[test]
+fn guardar_ou_trocar_o_codigo_nao_esconde_o_aviso_da_migracao() {
+    let e = ensaio(1);
+    let mut antigo = nfe_produtos::Cadastro::default();
+    antigo.guardar(da_janela("CX/12", "Caixa com 12"));
+    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+    e.servicos
+        .salvar_produto(&e.config, &da_janela("P1", "Cafe"), None)
+        .unwrap();
+    let aviso = e.servicos.ler_produtos(&e.config).aviso.unwrap();
+    assert!(aviso.contains("CX/12 → CX-12"), "{aviso}");
+    assert_eq!(e.comum().listar("").unwrap().len(), 2);
+}

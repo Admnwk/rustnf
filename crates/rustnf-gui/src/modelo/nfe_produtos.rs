@@ -426,6 +426,13 @@ fn seletivo_da_tela(g: &SeletivoDoProduto) -> SeletivoDoItem {
     }
 }
 
+/// O dia em Brasilia: das 21h a' meia-noite o dia UTC ja' e' o seguinte, e as tabelas valem pelo dia daqui.
+pub(super) fn dia_em_brasilia(agora: chrono::DateTime<chrono::Utc>) -> chrono::NaiveDate {
+    agora
+        .with_timezone(&rustnf::nfse::base::brasilia())
+        .date_naive()
+}
+
 /// O numero digitado sem os zeros a' direita da virgula.
 fn sem_zeros(texto: &str) -> String {
     let t = texto.trim();
@@ -529,7 +536,7 @@ impl Produto {
         c.cfop = self.fixado.cfop.clone().unwrap_or_default();
         // a tela so' mostra a excecao da TIPI e a resposta no produto da lista do Imposto Seletivo: nos outros fica o do cadastro,
         // que e' do NCM dele
-        let dia = dia_do_cadastro(chrono::Utc::now().date_naive());
+        let dia = dia_do_cadastro(dia_em_brasilia(chrono::Utc::now()));
         if sujeito(&self.para_item(), dia) {
             c.extipi = self.extipi.trim().to_string();
             // so' refeito quando a pessoa mexeu nele, como o ICMS

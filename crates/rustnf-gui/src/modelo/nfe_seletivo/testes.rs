@@ -368,6 +368,7 @@ fn a_nota_anterior_e_a_correcao_trazem_a_resposta() {
     // a correcao so' traz a base que a tela nao calcularia
     let registro = rustnf_app::notas::nfe::Registro {
         numero: "7".into(),
+        emissao: format!("{SEM_COBRANCA}T12:00:00-03:00"),
         ..Default::default()
     };
     let corrigir = |i: ItemNfe| {
@@ -380,9 +381,21 @@ fn a_nota_anterior_e_a_correcao_trazem_a_resposta() {
             .clone()
     };
     assert_eq!(corrigir(i.clone()), "");
+    // onde a regra nao e' o valor da venda, a base volta mesmo quando os dois numeros coincidem
+    let mut declarada = i.clone();
+    declarada.seletivo.classe = "000003".into();
+    declarada.seletivo.base = "100,00".into();
+    assert_eq!(corrigir(declarada), "100,00");
     let mut outra = i;
     outra.seletivo.base = "80,00".into();
     assert_eq!(corrigir(outra), "80,00");
+}
+
+#[test]
+fn o_dia_do_seletivo_no_cadastro_e_o_de_brasilia() {
+    let em = |t: &str| crate::modelo::nfe_produtos::dia_em_brasilia(t.parse().unwrap()).to_string();
+    assert_eq!(em("2027-03-01T02:30:00Z"), "2027-02-28", "23h30 da vespera");
+    assert_eq!(em("2027-03-01T03:00:00Z"), "2027-03-01");
 }
 
 #[test]

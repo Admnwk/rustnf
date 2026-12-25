@@ -12,7 +12,7 @@ use rustnf::nfe::{Decimal, FormaPagamento, Grupo, Item, Nfe, Participante};
 use super::mascara::{decimal_para_dinheiro, formatar_documento, so_digitos};
 use super::nfe_fiscal::{Contribuinte, Entrega, Icms, Pagamento, Presenca, RegimePisCofins};
 use super::nfe_nova::{Consumo, CorrecaoNfe, DadosNfe, ItemNfe, NATUREZA};
-use super::nfe_seletivo::SeletivoDoItem;
+use super::nfe_seletivo::{perguntas, SeletivoDoItem};
 use rustnf_app::notas::nfe::Registro;
 
 /// O que se sabe de um cliente que ja recebeu NF-e.
@@ -351,6 +351,7 @@ impl ModeloNfe {
         if let Some(d) = primeira.and_then(|p| p.vencimento) {
             m.dados.primeiro_vencimento = d.format("%d/%m/%Y").to_string();
         }
+        let dia = corrige.dia().unwrap_or_default();
         for (i, item) in m.dados.itens.iter_mut().zip(&n.itens) {
             // CALADO-OK: com mais de 2 casas o campo fica vazio, e a nota nao sai igual: a correcao nao se abre
             let dinheiro = |g: &Grupo, tag| dinheiro_exato(Some(g.valor(tag))).unwrap_or_default();
@@ -377,7 +378,10 @@ impl ModeloNfe {
                 let venda =
                     (item.valor_produto.unwrap_or(zero)).menos(item.desconto.unwrap_or(zero));
                 let base = g.valor("vBCIS");
-                if base != zero && base != venda.menos(icms) {
+                let calcula = perguntas(i, dia)
+                    .base
+                    .is_some_and(|(_, automatica)| automatica);
+                if base != zero && !(calcula && base == venda.menos(icms)) {
                     i.seletivo.base = dinheiro(g, "vBCIS");
                 }
                 i.seletivo.quantidade = dinheiro_exato(sem_zero("qTrib")).unwrap_or_default();

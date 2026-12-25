@@ -327,8 +327,8 @@ impl Servicos {
         let conj = conjunto(config)
             .ok_or(ErroTela::Pasta)?
             .map_err(ErroTela::Valor)?;
+        // sem a migracao do arquivo antigo, que e' da leitura: o aviso dela tem de chegar a' tela
         let crt = config.nfe.crt;
-        let _ = migrar(config.notas.pasta.trim(), &conj, crt);
         let mut recusa = None;
         let gravado = conj.gravar_pela_lista(|lista| {
             decidir(novo, anterior, lista, crt).map_err(|frase| {

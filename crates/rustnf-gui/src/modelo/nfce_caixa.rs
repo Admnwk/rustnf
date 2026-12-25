@@ -18,6 +18,7 @@
 //!
 //! Sem janela.
 
+use chrono::NaiveDate;
 use rustnf::chave_dfe;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -291,6 +292,16 @@ impl Cupom {
         itens
     }
 
+    /// O contexto no dia da venda: a correcao sai com a data do cupom recusado.
+    fn no_dia_da_venda(&self, c: &ContextoNfe) -> ContextoNfe {
+        let dia = (self.corrige.as_ref())
+            .and_then(|x| NaiveDate::parse_from_str(&x.emissao, "%Y-%m-%d").ok());
+        ContextoNfe {
+            hoje: dia.unwrap_or(c.hoje),
+            ..c.clone()
+        }
+    }
+
     /// O que falta ou esta errado para emitir, em portugues comum.
     #[must_use]
     pub fn pendencias(&self, c: &ContextoNfe) -> Vec<PendenciaCaixa> {
@@ -302,6 +313,7 @@ impl Cupom {
             ));
             return p;
         }
+        let c = &self.no_dia_da_venda(c);
         for (k, i) in self.itens.iter().enumerate() {
             pendencias_do_item(k + 1, i, c, &mut p);
         }
@@ -349,6 +361,7 @@ impl Cupom {
         if !pend.is_empty() {
             return Err(pend);
         }
+        let c = &self.no_dia_da_venda(c);
         let d = DadosNfe::default();
         let regime = c.regime_pis_efetivo(&d);
         let itens: Vec<Value> = self

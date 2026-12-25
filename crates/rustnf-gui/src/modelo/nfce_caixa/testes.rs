@@ -284,6 +284,14 @@ fn o_imposto_seletivo_no_caixa() {
     };
     assert!(falta(&com("000001", "4,8")).contains("ainda não o cobra"));
     assert!(falta(&com("000001", "")).contains("não fecha no Caixa"));
+    // a correcao do cupom vendido antes da cobranca vale pelo dia da venda
+    let mut antigo = com("000001", "4,8");
+    antigo.corrige = Some(Correcao {
+        emissao: "2027-02-28".into(),
+        ..Correcao::default()
+    });
+    assert!(antigo.pendencias(&cobrado).is_empty());
+    assert_eq!(grupo(&antigo, &cobrado)["base"], "10.00");
     // o consumo do fabricante paga o imposto e so' existe na NF-e
     assert!(falta(&com("000005", "4,8")).contains("não vale no cupom"));
     // quem fabrica e nao respondeu venderia sem o imposto; quem revende nao deve nada

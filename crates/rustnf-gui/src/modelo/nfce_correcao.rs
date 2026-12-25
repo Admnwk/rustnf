@@ -22,7 +22,7 @@ use super::nfe_pedido::SEM_CODIGO;
 use super::nfe_produtos::Produto;
 
 /// A nota que o cupom corrige, em vez de ser uma venda nova. Vai no rascunho com o cupom.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Correcao {
     /// A chave da nota recusada: a aplicacao so' corrige ela.
     pub chave: String,
@@ -32,6 +32,9 @@ pub struct Correcao {
     pub numero: u64,
     /// O que a SEFAZ apontou.
     pub recusa: String,
+    /// O dia da venda, que a correcao nao muda (`AAAA-MM-DD`); vazio no rascunho gravado antes deste campo.
+    #[serde(default)]
+    pub emissao: String,
 }
 
 impl Correcao {
@@ -134,6 +137,7 @@ pub fn cupom_da_recusada(
             serie: registro.serie.clone(),
             numero,
             recusa: registro.recusa.clone(),
+            emissao: registro.emissao.chars().take(10).collect(),
         }),
     };
     Ok((cupom, avisos))
