@@ -511,6 +511,39 @@ fn issqn_so_aparece_quando_a_nota_tem_o_grupo() {
     assert!(pdf.starts_with(b"%PDF-"));
 }
 
+/// NT 2026.010 v1.10, item 4.6: o `modFrete` (X02) e' dado do quadro do transporte. Com frete de 0 a 4 o quadro sai mesmo
+/// sem transportadora, placa e volumes; "sem transporte" (9) e sem mais nada, nao sai.
+#[test]
+fn o_frete_sem_transportadora_sai_no_quadro_do_transporte() {
+    let g = golden();
+    let c = caso(&g, "ibscbs_auto_rtc");
+    let x = texto(c, "xml");
+    assert!(x.contains("<transp><modFrete>0</modFrete></transp>"));
+    let com = |transp: &str| {
+        let x = x.replacen("<transp><modFrete>0</modFrete></transp>", transp, 1);
+        let d = rtc_de(c, &x);
+        let desenhado = d["paginas"][0]["ops"]
+            .to_string()
+            .contains("TRANSPORTADOR / VOLUMES TRANSPORTADOS");
+        assert_eq!(d["rtc"]["transporte"], desenhado, "{transp}");
+        (desenhado, texto(&d["transporte"], "frete").to_string())
+    };
+    for (modal, frete) in [
+        ("0", "0-Remetente"),
+        ("1", "1-Destinatário"),
+        ("2", "2-Terceiros"),
+        ("3", "3-Próprio Remetente"),
+        ("4", "4-Próprio Destinatário"),
+    ] {
+        let t = format!("<transp><modFrete>{modal}</modFrete></transp>");
+        assert_eq!(com(&t), (true, frete.to_string()), "modFrete {modal}");
+    }
+    assert!(!com("<transp><modFrete>9</modFrete></transp>").0);
+    assert!(!com("").0);
+    // com volumes o quadro sai em qualquer modalidade
+    assert!(com("<transp><modFrete>9</modFrete><vol><qVol>2</qVol></vol></transp>").0);
+}
+
 /// PNG so' com o cabecalho (`IHDR` RGBA 8 bits de `largura` x `altura`) e um `IDAT` vazio: o tamanho declarado nao
 /// precisa de pixels para existir, e e' ele que o decodificador reservaria inteiro.
 fn png_declarado(largura: u32, altura: u32) -> Vec<u8> {

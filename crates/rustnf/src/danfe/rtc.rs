@@ -390,8 +390,10 @@ pub(super) fn dados(nfe: &Nfe) -> Result<Value, ErroDanfe> {
     });
     let tr = nfe.transporte.as_ref();
     let tp = tr.and_then(|x| x.transportadora.as_ref());
+    // item 4.6: o `modFrete` (X02) e' dado do quadro; o frete de 0 a 4 sai mesmo sem transportadora, placa e volumes
     let ver_transporte = tr.is_some_and(|x| {
-        tp.is_some_and(|p| !p.documento.is_empty() || !p.nome.is_empty())
+        !matches!(x.modalidade_frete.as_str(), "" | "9")
+            || tp.is_some_and(|p| !p.documento.is_empty() || !p.nome.is_empty())
             || x.veiculo.get("placa").is_some_and(|s| !s.is_empty())
             || !x.volumes.is_empty()
     });
