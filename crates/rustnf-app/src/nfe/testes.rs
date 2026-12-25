@@ -383,6 +383,44 @@ fn sem_ie_na_configuracao_liga_o_cliente_da_svrs() {
     assert!(super::config_sefaz(&c).unwrap().sem_ie);
 }
 
+/// Em producao, o endereco trocado tem de ser do governo, na NF-e e na NFC-e (que tem o ambiente dela).
+#[test]
+fn em_producao_a_nota_so_vai_a_endereco_do_governo() {
+    let pasta = PastaTemporaria::nova("nfe-endereco-producao");
+    let mut c = config(&pasta);
+    c.nfe
+        .urls
+        .insert("consulta".into(), "http://127.0.0.1:4050/x".into());
+    for (nfe, nfce) in [
+        ("homologacao", "homologacao"),
+        ("producao", "homologacao"),
+        ("homologacao", "producao"),
+    ] {
+        c.nfe.ambiente = nfe.into();
+        c.nfce.ambiente = nfce.into();
+        for (ambiente, r) in [
+            (nfe, super::config_sefaz(&c)),
+            (nfce, super::config_sefaz(&c.como_nfce())),
+        ] {
+            assert_eq!(r.is_ok(), ambiente == "homologacao", "{nfe} {nfce}");
+            if let Err(e) = r {
+                assert_eq!(e.codigo_saida(), 2);
+                let e = e.to_string();
+                assert!(
+                    e.contains("127.0.0.1:4050") && e.contains("[nfe.urls]"),
+                    "{e}"
+                );
+            }
+        }
+    }
+    c.nfe.ambiente = "producao".into();
+    c.nfe.urls.insert(
+        "consulta".into(),
+        "https://nova.fazenda.sp.gov.br/ws/x.asmx".into(),
+    );
+    assert!(super::config_sefaz(&c).is_ok());
+}
+
 /// A1 vencido nao assina: a emissao recusa antes de montar, sem gravar a pendente nem gastar o numero (antes a nota ia
 /// assinada a SEFAZ, que a recusava, e a pendente ficava na pasta).
 #[tokio::test]

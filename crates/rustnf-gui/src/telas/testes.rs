@@ -694,15 +694,15 @@ fn o_teclado_rola_a_tela_e_o_tab_leva_a_tela_ate_o_campo(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
-fn o_selo_da_janela_diz_que_o_endereco_e_de_simulador(cx: &mut TestAppContext) {
+fn o_selo_da_janela_diz_que_o_endereco_nao_e_oficial(cx: &mut TestAppContext) {
     use crate::modelo::nfe_lista::EscolhaDeNotas;
-    let pasta = PastaTemporaria::nova("janela-simulador");
+    let pasta = PastaTemporaria::nova("janela-nao-oficial");
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
     let arquivo = arquivo_completo(&pasta, &pfx);
     let cofre = || Arc::new(CofreEmMemoria::novo());
     let (_, raiz) = abrir(cx, servicos(&arquivo, cofre(), sem_rede()));
     assert!(
-        cx.update(|cx| !raiz.read(cx).no_simulador()),
+        cx.update(|cx| !raiz.read(cx).em_endereco_nao_oficial()),
         "sem trocar nada"
     );
 
@@ -716,14 +716,17 @@ fn o_selo_da_janela_diz_que_o_endereco_e_de_simulador(cx: &mut TestAppContext) {
         raiz.update(cx, |r, _| {
             r.tela = Tela::Notas;
             r.escolha_notas = EscolhaDeNotas::Nfse;
-            assert!(!r.no_simulador(), "a NFS-e segue na Sefin");
+            assert!(!r.em_endereco_nao_oficial(), "a NFS-e segue na Sefin");
             r.escolha_notas = EscolhaDeNotas::Nfe;
-            assert!(r.no_simulador());
+            assert!(r.em_endereco_nao_oficial());
             r.escolha_notas = EscolhaDeNotas::Nfce;
-            assert!(r.no_simulador(), "a NFC-e usa os enderecos da NF-e");
+            assert!(
+                r.em_endereco_nao_oficial(),
+                "a NFC-e usa os enderecos da NF-e"
+            );
             r.tela = Tela::NovaNota;
             r.escolha_notas = EscolhaDeNotas::Nfe;
-            assert!(r.no_simulador(), "a NF-e nova tambem");
+            assert!(r.em_endereco_nao_oficial(), "a NF-e nova tambem");
         });
     });
 }

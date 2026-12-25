@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O cliente da SEFAZ montado a partir da configuracao: UF, ambiente, tempo limite, esperas do retorno, enderecos que
-//! trocam os da tabela (simulador) e a raiz de confianca extra.
+//! trocam os da tabela (servidor de teste) e a raiz de confianca extra.
 
 use std::time::Duration;
 
@@ -32,7 +32,8 @@ fn servico(nome: &str) -> Option<Servico> {
 ///
 /// # Errors
 ///
-/// [`Erro::Uso`] se `[nfe].uf` esta vazia (sem UF nao ha autorizador).
+/// [`Erro::Uso`] se `[nfe].uf` esta vazia (sem UF nao ha autorizador) ou, em producao, com um endereco de `[nfe.urls]` que
+/// nao e' do governo.
 pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
     let n = &config.nfe;
     if n.uf.is_empty() {
@@ -40,6 +41,11 @@ pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
             "informe a UF do emitente em [nfe].uf do arquivo de configuracao".into(),
         ));
     }
+    crate::certificado::so_oficial_em_producao(
+        "[nfe.urls]",
+        n.tp_amb() == 1,
+        n.endereco_nao_oficial().as_deref(),
+    )?;
     let ambiente = if n.ambiente == "producao" {
         Ambiente::Producao
     } else {

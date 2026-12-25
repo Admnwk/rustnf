@@ -69,13 +69,36 @@ pub fn conferir(pfx: &Path, senha: &Segredo) -> Result<(), Erro> {
     abrir(pfx, senha).map(|_| ())
 }
 
+/// Em producao so' vale endereco do governo. A nota que um servidor de teste "autoriza" em producao sairia no DANFE igual a
+/// uma nota de verdade, sem o "SEM VALOR FISCAL", que so' a homologacao imprime. `de_fora` = o host trocado que nao e' do
+/// governo; `secao` = onde ele esta na configuracao.
+///
+/// # Errors
+///
+/// [`Erro::Uso`] em producao com `de_fora`.
+pub(crate) fn so_oficial_em_producao(
+    secao: &str,
+    producao: bool,
+    de_fora: Option<&str>,
+) -> Result<(), Erro> {
+    match de_fora.filter(|_| producao) {
+        None => Ok(()),
+        Some(host) => Err(Erro::Uso(format!(
+            "em producao, so' vale endereco do governo (.gov.br), e {secao} tem {host}: apague {secao}, ou use esse endereco so' no \
+             ambiente de teste. Nada foi enviado"
+        ))),
+    }
+}
+
 /// Os enderecos da NFS-e que trocam os oficiais (`[sefin.urls]`) e a raiz de confianca a mais (`[sefin].ca_pem`), para um
-/// simulador. O padrao (`Enderecos::default()`) e' o servico oficial.
+/// servidor de teste. O padrao (`Enderecos::default()`) e' o servico oficial.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Enderecos {
     sefin: Option<String>,
     adn: Option<String>,
     ca_pem: Option<Vec<u8>>,
+    /// O host que nao e' do governo, se houver.
+    nao_oficial: Option<String>,
 }
 
 impl Enderecos {
@@ -89,6 +112,7 @@ impl Enderecos {
             sefin: sefin.urls.get("sefin").cloned(),
             adn: sefin.urls.get("adn").cloned(),
             ca_pem: ler_raiz(&sefin.ca_pem, "[sefin].ca_pem")?,
+            nao_oficial: sefin.endereco_nao_oficial(),
         })
     }
 }
@@ -114,7 +138,8 @@ pub(crate) fn ler_raiz(caminho: &str, campo: &str) -> Result<Option<Vec<u8>>, Er
 ///
 /// # Errors
 ///
-/// [`Erro`] se o certificado nao servir para o TLS mutuo, ou a raiz e os enderecos de `enderecos` para a conexao.
+/// [`Erro`] se o certificado nao servir para o TLS mutuo, ou a raiz e os enderecos de `enderecos` para a conexao; em
+/// producao, o endereco que nao e' do governo.
 pub fn cliente(
     certificado: Certificado,
     ambiente: u8,
@@ -124,6 +149,11 @@ pub fn cliente(
     folga_relogio_s: u32,
     enderecos: &Enderecos,
 ) -> Result<ClienteNfse<rustnf::nfse::sefin::TransporteHttps>, Erro> {
+    so_oficial_em_producao(
+        "[sefin.urls]",
+        ambiente == 1,
+        enderecos.nao_oficial.as_deref(),
+    )?;
     let mut cliente = ClienteNfse::real(
         certificado,
         ambiente,
@@ -275,9 +305,9 @@ mod testes {
         enderecos: &Enderecos,
         ambiente: u8,
         leiaute: &str,
-    ) -> (String, String) {
+    ) -> Result<(String, String), Erro> {
         let c = abrir(&pfx_de_teste(pasta, "x"), &Segredo::novo("x".into())).unwrap();
-        let c = cliente(
+        cliente(
             c,
             ambiente,
             Algoritmo::default(),
@@ -286,8 +316,7 @@ mod testes {
             60,
             enderecos,
         )
-        .unwrap();
-        (c.sefin.clone(), c.adn.clone())
+        .map(|c| (c.sefin.clone(), c.adn.clone()))
     }
 
     #[test]
@@ -298,27 +327,57 @@ mod testes {
         let padrao = Enderecos::da_config(&sefin("")).unwrap();
         assert_eq!(padrao, Enderecos::default());
         assert_eq!(
-            montar(&pasta, &padrao, 2, "auto"),
+            montar(&pasta, &padrao, 2, "auto").unwrap(),
             (SEFIN_RESTRITA.to_string(), ADN_RESTRITA.to_string())
         );
         let e = Enderecos::da_config(&sefin(
             "[sefin.urls]\nsefin = \"http://127.0.0.1:4070/SefinNacional/\"\nadn = \"https://localhost:4071/contribuintes\"\n",
         ))
         .unwrap();
-        // em producao o leiaute 1.02 tambem fica no endereco da configuracao
-        for (ambiente, leiaute) in [(2, "auto"), (1, "auto"), (1, "nt009")] {
-            assert_eq!(
-                montar(&pasta, &e, ambiente, leiaute),
-                (
-                    "http://127.0.0.1:4070/SefinNacional".to_string(),
-                    "https://localhost:4071/contribuintes".to_string()
-                )
-            );
-        }
+        assert_eq!(
+            montar(&pasta, &e, 2, "auto").unwrap(),
+            (
+                "http://127.0.0.1:4070/SefinNacional".to_string(),
+                "https://localhost:4071/contribuintes".to_string()
+            )
+        );
         // so' o da Sefin: o ADN segue o oficial
         let e = Enderecos::da_config(&sefin("[sefin.urls]\nsefin = \"https://localhost:1/x\"\n"))
             .unwrap();
-        assert_eq!(montar(&pasta, &e, 2, "auto").1, ADN_RESTRITA);
+        assert_eq!(montar(&pasta, &e, 2, "auto").unwrap().1, ADN_RESTRITA);
+    }
+
+    #[test]
+    fn em_producao_a_nfse_so_vai_a_endereco_do_governo() {
+        let pasta = PastaTemporaria::nova("cert-producao");
+        for (urls, host) in [
+            ("sefin = \"http://127.0.0.1:4070/x\"", "127.0.0.1:4070"),
+            ("adn = \"https://localhost/x\"", "localhost"),
+        ] {
+            let e = Enderecos::da_config(&sefin(&format!("[sefin.urls]\n{urls}\n"))).unwrap();
+            for leiaute in ["auto", "nt009"] {
+                let erro = montar(&pasta, &e, 1, leiaute).unwrap_err();
+                assert_eq!(erro.codigo_saida(), 2);
+                let erro = erro.to_string();
+                assert!(
+                    erro.contains(host) && erro.contains("[sefin.urls]"),
+                    "{erro}"
+                );
+            }
+            assert!(montar(&pasta, &e, 2, "auto").is_ok(), "no teste vale");
+        }
+        // o endereco do governo pode mudar antes de uma versao nova: trocar por ele vale em producao
+        let e = Enderecos::da_config(&sefin(
+            "[sefin.urls]\nsefin = \"https://nova.nfse.gov.br/x\"\n",
+        ))
+        .unwrap();
+        for leiaute in ["auto", "nt009"] {
+            assert_eq!(
+                montar(&pasta, &e, 1, leiaute).unwrap().0,
+                "https://nova.nfse.gov.br/x"
+            );
+        }
+        assert!(montar(&pasta, &Enderecos::default(), 1, "auto").is_ok());
     }
 
     #[test]

@@ -22,8 +22,10 @@
 * **App Android:** a nota que já existia na Sefin e não é a do pedido (cancelada, substituída ou com outros dados) aparece como não emitida.
   Antes a tela dizia "Nota autorizada" e dava a nota do mês por feita.
 * No Windows, o programa compilado sem otimização (`cargo run`) não cai mais ao emitir NFS-e.
-* **Nota enviada a outro endereço não se passa por oficial:** com `[sefin.urls]` ou `[nfe.urls]` apontando para fora de `.gov.br`, a janela
-  mostra o selo "Endereço não oficial: as notas não valem", e a linha de comando avisa quando o ambiente é produção.
+* **Em produção, a nota só vai a endereço do governo.** Com `[sefin.urls]` ou `[nfe.urls]` apontando para fora de `.gov.br`, o rustnf
+  recusa a operação em produção e nada é enviado: NF-e, NFC-e e NFS-e, na janela, na linha de comando, na API e no MCP. Antes a NF-e
+  aceitava, e o DANFE saía sem o "SEM VALOR FISCAL", que só o ambiente de teste imprime. No ambiente de teste o endereço próprio
+  continua valendo, e a janela mostra o selo "Endereço não oficial: as notas não valem".
 * Na tela de NF-e nova, o selo do alto da janela mostrava o ambiente da NFS-e. Agora mostra o da NF-e.
 
 ## 0.53.0 - 2026-12-24

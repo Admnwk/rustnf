@@ -41,21 +41,6 @@ pub(super) fn senha_explicita(
 /// Texto do erro quando nenhuma origem de senha existe.
 pub(super) const SEM_SENHA: &str = "informe a senha do certificado por --senha-env <VARIAVEL> ou --senha-stdin (ou guarde-a no cofre do sistema com `rustnf senha guardar`)";
 
-/// Avisa no stderr a producao com endereco de simulador em `secao`: a sobra de um teste daria por emitida uma nota que nao
-/// existe. Fora da producao nenhuma nota vale, e nao ha o que avisar.
-pub(super) fn avisar_do_simulador(secao: &str, producao: bool, simulador: Option<String>) {
-    if let Some(aviso) = aviso_do_simulador(secao, producao, simulador) {
-        eprintln!("{aviso}");
-    }
-}
-
-fn aviso_do_simulador(secao: &str, producao: bool, simulador: Option<String>) -> Option<String> {
-    let host = simulador.filter(|_| producao)?;
-    Some(format!(
-        "aviso: producao com o endereco trocado em {secao} ({host}): nada vai ao servico oficial, e a nota NAO vale"
-    ))
-}
-
 /// So' confere que a senha abre o certificado.
 pub(super) fn conferir(pfx: &str, senha: &Segredo) -> Result<(), Erro> {
     certificado::conferir(&arquivo(pfx)?, senha)

@@ -32,7 +32,7 @@ assinatura = "sha256"            # sha256 | sha1: algoritmo da assinatura da DPS
 leiaute = "auto"                 # auto | nt009: em producao, auto = leiaute 1.01 (NT 004); nt009 = leiaute 1.02 nos
                                  # endpoints novos. Na producao restrita, sempre 1.02
 ca_pem = ""                      # raiz de confianca a mais (arquivo PEM): so' para servidor de teste seu
-# [sefin.urls]                   # enderecos que trocam os oficiais (servidor de teste seu); https, ou http so' neste computador
+# [sefin.urls]                   # enderecos que trocam os oficiais (servidor de teste seu; em producao, so' .gov.br); https, ou http so' aqui
 # sefin = "http://127.0.0.1:4070/SefinNacional"   # a base da Sefin Nacional
 # adn = "http://127.0.0.1:4070/contribuintes"     # a do Ambiente de Dados Nacional (notas recebidas)
 

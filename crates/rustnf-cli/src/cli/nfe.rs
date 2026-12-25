@@ -93,8 +93,6 @@ pub(super) async fn executar(
         let certificado = super::certificado::abrir(&pfx, &senha)?;
         (efetiva, certificado)
     };
-    let n = &efetiva.config.nfe;
-    super::certificado::avisar_do_simulador("[nfe.urls]", n.tp_amb() == 1, n.simulador());
     let cliente = nfe::cliente_real(&certificado, &efetiva.config)?;
     let notas = notas_da(&efetiva)?;
     let ctx = Contexto::novo(&cliente, &certificado, &efetiva.config, notas.as_ref());

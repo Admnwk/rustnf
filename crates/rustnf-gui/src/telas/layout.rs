@@ -25,7 +25,7 @@ use super::{
     IrParaPrevia, PaginaAbaixo, PaginaAcima, RolarAbaixo, RolarAcima, SalvarConfiguracao,
 };
 use crate::modelo::ambiente::{
-    Ambiente, CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO, SELO_DO_SIMULADOR,
+    Ambiente, CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO, SELO_NAO_OFICIAL,
 };
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::selo_do_ambiente_da_nfe;
@@ -48,13 +48,13 @@ impl Raiz {
         )
     }
 
-    /// O documento que esta na tela vai a um simulador? A NFC-e usa os enderecos da NF-e.
-    pub(super) fn no_simulador(&self) -> bool {
+    /// O documento que esta na tela vai a um endereco que nao e' do governo? A NFC-e usa os enderecos da NF-e.
+    pub(super) fn em_endereco_nao_oficial(&self) -> bool {
         let c = self.servicos.efetiva(&self.salvo);
         if self.mostrando_a_nfce() || self.mostrando_a_nfe() {
-            c.nfe.simulador().is_some()
+            c.nfe.endereco_nao_oficial().is_some()
         } else {
-            c.sefin.simulador().is_some()
+            c.sefin.endereco_nao_oficial().is_some()
         }
     }
 
@@ -62,8 +62,8 @@ impl Raiz {
         let ambiente = self.ambiente_do_selo();
         let (rotulo_do_selo, cores) = if self.servicos.demonstracao() {
             (SELO_DA_DEMONSTRACAO, CORES_DA_DEMONSTRACAO)
-        } else if self.no_simulador() {
-            (SELO_DO_SIMULADOR, CORES_DA_DEMONSTRACAO)
+        } else if self.em_endereco_nao_oficial() {
+            (SELO_NAO_OFICIAL, CORES_DA_DEMONSTRACAO)
         } else if self.mostrando_a_nfce() {
             // o cupom tem o ambiente dele: o selo mostra o do documento que esta na tela
             let a = self.ambiente_da_nfce_em_vigor();

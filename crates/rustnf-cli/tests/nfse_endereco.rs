@@ -90,23 +90,26 @@ async fn o_binario_emite_e_busca_as_recebidas_no_endereco_da_configuracao() {
     let (codigo, texto) = rodar(&pasta, &config, &["emitir", &pedido]);
     assert_eq!(codigo, 3, "{texto}");
     assert!(texto.contains("E9999"), "{texto}");
-    assert!(
-        !texto.contains("a nota NAO vale"),
-        "so' em producao: {texto}"
-    );
     rodar(&pasta, &config, &["recebidas", "sincronizar"]);
-    // a sobra de um teste numa configuracao de producao se anuncia
-    for comando in [&["sefin", "testar"][..], &["emitir", &pedido]] {
-        let (_, texto) = rodar(
+    // em producao nada vai a um endereco que nao e' do governo
+    let antes = pedidos.lock().unwrap().len();
+    for comando in [
+        &["sefin", "testar"][..],
+        &["emitir", &pedido],
+        &["recebidas", "sincronizar"],
+    ] {
+        let (codigo, texto) = rodar(
             &pasta,
             &config,
             &[comando, &["--ambiente", "producao"]].concat(),
         );
+        assert_eq!(codigo, 2, "{texto}");
         assert!(
-            texto.contains("[sefin.urls]") && texto.contains("a nota NAO vale"),
+            texto.contains("[sefin.urls]") && texto.contains("Nada foi enviado"),
             "{texto}"
         );
     }
+    assert_eq!(pedidos.lock().unwrap().len(), antes, "nada saiu");
 
     let pedidos = pedidos.lock().unwrap().clone();
     assert_eq!(pedidos[0], "POST /SefinNacional/nfse", "{pedidos:?}");

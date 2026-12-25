@@ -237,7 +237,7 @@ pub struct Preparo {
     pub pasta_notas: PathBuf,
     /// O `[sefin].folga_relogio_s`: o `dhEvento` dos eventos recua essa folga, como o `dhEmi`.
     pub folga_relogio_s: u32,
-    /// Os enderecos do `[sefin.urls]` e a raiz do `[sefin].ca_pem` (simulador); o padrao e' o servico oficial.
+    /// Os enderecos do `[sefin.urls]` e a raiz do `[sefin].ca_pem` (servidor de teste); o padrao e' o servico oficial.
     pub enderecos: Enderecos,
 }
 

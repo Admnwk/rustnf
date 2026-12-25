@@ -130,20 +130,21 @@ pub struct Sefin {
     /// Leiaute da NFS-e em producao: `auto` (padrao: 1.01, NT 004, nos endpoints em uso) ou `nt009` (1.02, NT 009, nos
     /// endpoints novos da Sefin Nacional). Na producao restrita nao muda nada: ela recebe so' o 1.02.
     pub leiaute: String,
-    /// Arquivo PEM com uma raiz de confianca a mais para o TLS (simulador). Vazio = so' as raizes que a biblioteca ja traz.
+    /// Arquivo PEM com uma raiz de confianca a mais para o TLS (servidor de teste). Vazio = so' as raizes que a biblioteca ja traz.
     /// Vazio, nao vai para o arquivo gravado: a versao anterior do programa recusa campo que nao conhece.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ca_pem: String,
     /// Enderecos que trocam os oficiais, por servico (`sefin` = a base da Sefin Nacional; `adn` = a do Ambiente de Dados
-    /// Nacional, das notas recebidas): para um simulador. `https`, ou `http` so' no proprio computador.
+    /// Nacional, das notas recebidas): para um servidor de teste. `https`, ou `http` so' no proprio computador; em
+    /// producao, so' endereco `.gov.br`.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub urls: BTreeMap<String, String>,
 }
 
 impl Sefin {
-    /// O simulador de `[sefin.urls]` (`host:porta`), se algum endereco trocado nao e' do governo. A nota que vai la nao vale.
+    /// O host (`host:porta`) de `[sefin.urls]` que nao e' do governo, se houver. A nota que vai la nao vale.
     #[must_use]
-    pub fn simulador(&self) -> Option<String> {
+    pub fn endereco_nao_oficial(&self) -> Option<String> {
         super::nfe::endereco_de_fora(&self.urls)
     }
 
