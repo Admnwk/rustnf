@@ -13,6 +13,8 @@
 * **Cadastro de produtos:** ganhou o grupo `seletivo`, também na planilha CSV, na API HTTP e no MCP. Ele completa o `seletivo` que o item do pedido traz sem a classificação.
 * **Empresa sem inscrição estadual, na Nova NF-e:** a partir de 01/03/2027 o total, o pagamento e as parcelas somam também a CBS e o IBS da
   nota, que são cobrados por fora. Antes, a tela mandaria o pagamento só com o valor dos produtos.
+* **Tela Produtos:** trocar o código de um produto não perde mais o GTIN e os outros dados que a tela não mostra, e o código que já é de
+  outro produto é recusado, em vez de ficar no lugar dele.
 * **NFC-e:** o aviso do produto sem o Imposto Seletivo não sai mais. A regra é só da NF-e.
 * **Produtor rural:** é dispensado. Com CPF e inscrição estadual, o programa já sabe; com CNPJ, informe `emit.produtor_rural` no pedido.
 * **Biblioteca:** `nfe::montagem::Emitente` ganhou o campo `produtor_rural`; quem monta a estrutura à mão o preenche. A quantidade

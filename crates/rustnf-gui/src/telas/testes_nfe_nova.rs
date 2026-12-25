@@ -958,6 +958,8 @@ fn mudar_so_a_caixa_do_codigo_ou_apaga_lo_nao_exclui_o_produto(cx: &mut TestAppC
         .to_lowercase();
     for (digitado, valor) in [(codigo.as_str(), "21,00"), ("", "22,00")] {
         clicar(cx, &c, "produto-editar-0");
+        // a lista muda por baixo da edicao aberta: o produto editado continua sendo ele, e nao o vizinho
+        cx.update(|cx| c.produtos.update(cx, |p, _| p.inverter_a_lista()));
         digitar(cx, &c, "produto-Codigo", digitado);
         if digitado.is_empty() {
             cx.update_window(c.janela.into(), |_, window, cx| {

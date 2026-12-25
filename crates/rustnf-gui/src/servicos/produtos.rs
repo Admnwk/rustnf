@@ -277,6 +277,44 @@ impl Servicos {
         }
     }
 
+    /// Grava o produto editado na tela Produtos. `anterior` e' ele como estava ao abrir a edicao (`None` = produto novo):
+    /// trocado o codigo, o que a tela nao mostra (GTIN, beneficio, IBS/CBS) vai junto e o antigo so' sai depois de o novo
+    /// estar gravado. O codigo de outro produto e' recusado, e o apagado na edicao continua o de antes.
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Self::guardar_produtos`]; [`ErroTela::Valor`] se o codigo e' de outro produto.
+    pub fn salvar_produto(
+        &self,
+        config: &Config,
+        mut novo: Produto,
+        anterior: Option<&Produto>,
+    ) -> Result<(), ErroTela> {
+        if let Some(a) = anterior.filter(|_| novo.codigo.trim().is_empty()) {
+            novo.codigo.clone_from(&a.codigo);
+        }
+        let codigo = novo.codigo.trim().to_string();
+        if anterior.is_some_and(|a| chave(&a.codigo) == chave(&codigo)) || codigo.is_empty() {
+            return self.guardar_produtos(config, vec![novo]).map(|_| ());
+        }
+        let conj = conjunto(config)
+            .ok_or(ErroTela::Pasta)?
+            .map_err(ErroTela::Valor)?;
+        let falha = |e: Erro| ErroTela::Valor(erro_geral(&e.mensagem()));
+        let existentes = conj.listar("").map_err(falha)?;
+        let com = |c: &str| existentes.iter().find(|e| chave(&e.codigo) == chave(c));
+        if let Some(outro) = com(&codigo) {
+            return Err(ErroTela::Valor(format!(
+                "O código {} já é de \"{}\". Escolha outro código, ou edite aquele produto.",
+                outro.codigo, outro.descricao
+            )));
+        }
+        let base = anterior.and_then(|a| com(&a.codigo));
+        let item = novo.para_cadastro(codigo, base, config.nfe.crt);
+        conj.gravar(item, Modo::Criar).map_err(falha)?;
+        anterior.map_or(Ok(()), |a| self.apagar_produto(config, a))
+    }
+
     /// Apaga o produto do cadastro comum pelo codigo exato (sem diferenca de maiusculas e de acentos). O que ja nao esta
     /// la (outro processo apagou) nao e' erro.
     ///

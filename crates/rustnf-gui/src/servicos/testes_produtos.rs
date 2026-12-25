@@ -295,3 +295,53 @@ fn arquivo_antigo_ilegivel_nao_e_mexido_e_produto_sem_codigo_ganha_o_da_descrica
         .texto();
     assert!(erro.contains("barra"), "{erro}");
 }
+
+/// Trocar o codigo na tela leva junto o que ela nao mostra, nunca engole outro produto e nunca perde o editado.
+#[test]
+fn trocar_o_codigo_na_tela_nao_perde_nem_engole_produto() {
+    let e = ensaio(1);
+    let mut cafe = da_janela("P1", "Cafe").para_cadastro("P1".into(), None, 1);
+    cafe.gtin = "7891000100103".into();
+    e.comum().gravar(cafe, Modo::Criar).unwrap();
+    e.servicos
+        .guardar_produtos(&e.config, vec![da_janela("P2", "Filtro")])
+        .unwrap();
+    let na_tela = |codigo: &str| {
+        let l = e.servicos.ler_produtos(&e.config).cadastro.produtos;
+        l.into_iter().find(|p| p.codigo == codigo)
+    };
+    let codigos = || -> Vec<String> {
+        let l = e.servicos.ler_produtos(&e.config).cadastro.produtos;
+        l.into_iter().map(|p| p.codigo).collect()
+    };
+    let salvar = |de: &str, para: &str| {
+        let antes = na_tela(de).unwrap();
+        let mut novo = antes.clone();
+        novo.codigo = para.into();
+        novo.valor = "20,00".into();
+        e.servicos.salvar_produto(&e.config, novo, Some(&antes))
+    };
+    // o codigo de outro produto: recusa, e os dois ficam como estavam
+    let recusa = salvar("P1", "p2").unwrap_err().texto();
+    assert!(recusa.contains("já é de \"Filtro\""), "{recusa}");
+    assert_eq!(codigos(), ["P1", "P2"]);
+    assert_eq!(na_tela("P1").unwrap().valor, "15,90");
+    assert_eq!(na_tela("P2").unwrap().descricao, "Filtro");
+    // um codigo livre: o antigo sai e o GTIN vai junto
+    salvar("P1", "C9").unwrap();
+    assert_eq!(codigos(), ["C9", "P2"]);
+    assert_eq!(e.comum().resolver("C9").unwrap().gtin, "7891000100103");
+    // so' a caixa, ou o codigo apagado: e' o mesmo produto
+    for para in ["c9", ""] {
+        let de = codigos()[0].clone();
+        salvar(&de, para).unwrap();
+        assert_eq!(codigos().len(), 2, "{para:?}");
+        assert_eq!(e.comum().resolver("C9").unwrap().gtin, "7891000100103");
+    }
+    // o produto novo tambem nao engole o que ja' existe
+    let novo = e
+        .servicos
+        .salvar_produto(&e.config, da_janela("P2", "Outro"), None);
+    assert!(novo.is_err());
+    assert_eq!(na_tela("P2").unwrap().descricao, "Filtro");
+}

@@ -426,13 +426,24 @@ fn seletivo_da_tela(g: &SeletivoDoProduto) -> SeletivoDoItem {
     }
 }
 
+/// O numero digitado sem os zeros a' direita da virgula.
+fn sem_zeros(texto: &str) -> String {
+    let t = texto.trim();
+    if t.contains([',', '.']) {
+        t.trim_end_matches('0').trim_end_matches([',', '.']).into()
+    } else {
+        t.into()
+    }
+}
+
 /// O Imposto Seletivo da tela no cadastro comum; sem a situacao, nada se guarda (o resto depende dela).
 fn seletivo_do_cadastro(s: &SeletivoDoItem) -> Option<SeletivoDoProduto> {
     let texto = |t: &str| t.trim().to_string();
     (!s.classe.trim().is_empty()).then(|| SeletivoDoProduto {
         cclass_trib_is: texto(&s.classe),
         cclass_trib_is_reg: texto(&s.classe_regular),
-        p_alcool: texto(&s.teor),
+        // `5,20` e' 5,2: o cadastro recusa a segunda casa, mesmo zero
+        p_alcool: sem_zeros(&s.teor),
         p_is: texto(&s.aliquota),
         // CALADO-OK: o que nao se le vai como digitado, e o cadastro recusa dizendo o campo
         litros_alcool: dinheiro_para_decimal(&s.litros).unwrap_or_else(|| texto(&s.litros)),

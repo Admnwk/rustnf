@@ -497,6 +497,11 @@ fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     let mut cafe = c.clone();
     (cafe.ncm, cafe.extipi) = ("09012100".into(), "02".into());
     assert_eq!(f.para_cadastro("P1".into(), Some(&cafe), 1).extipi, "02");
+    // o zero a' direita nao vira segunda casa
+    let mut zero = i.clone();
+    zero.seletivo.teor = "5,20".into();
+    let z = Produto::do_item(&zero).para_cadastro("P1".into(), None, 1);
+    assert_eq!(z.seletivo.unwrap().p_alcool, "5,2");
     // os litros vao e voltam com o milhar
     let mut pequeno = i.clone();
     pequeno.seletivo.classe = "200013".into();

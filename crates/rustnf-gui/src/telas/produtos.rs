@@ -26,7 +26,6 @@ use gpui_kit::{
     Subscription, Window,
 };
 use rustnf_app::config::Config;
-use rustnf_app::notas::sem_acento;
 
 use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use super::nfe_nova::hoje_em_brasilia;
@@ -75,6 +74,8 @@ pub(super) struct TelaProdutos {
     carregado: bool,
     busca: Entity<InputState>,
     edicao: Edicao,
+    /// O produto como estava ao abrir a edicao: a lista pode mudar por baixo (uma nota autorizada, a linha de comando).
+    original: Option<Produto>,
     /// O produto em edicao, como item (os campos de texto o preenchem).
     buffer: ItemNfe,
     entradas: BTreeMap<CampoItem, Entity<InputState>>,
@@ -139,6 +140,7 @@ impl TelaProdutos {
             carregado: false,
             busca,
             edicao: Edicao::Nenhuma,
+            original: None,
             buffer: ItemNfe::default(),
             entradas,
             erro: None,
@@ -153,6 +155,12 @@ impl TelaProdutos {
     #[cfg(test)]
     pub(super) fn erro_atual(&self) -> Option<&str> {
         self.erro.as_deref()
+    }
+
+    /// A lista em outra ordem, como depois de uma nota autorizada incluir um produto com a edicao aberta.
+    #[cfg(test)]
+    pub(super) fn inverter_a_lista(&mut self) {
+        self.cadastro.produtos.reverse();
     }
 
     /// Quantos produtos o cadastro tem (os testes esperam por isso).
@@ -195,14 +203,11 @@ impl TelaProdutos {
     }
 
     fn abrir_edicao(&mut self, edicao: Edicao, window: &mut Window, cx: &mut Context<Self>) {
-        self.buffer = match &edicao {
-            Edicao::Existente(i) => self
-                .cadastro
-                .produtos
-                .get(*i)
-                .map_or_else(ItemNfe::default, Produto::para_item),
-            _ => ItemNfe::default(),
+        self.original = match &edicao {
+            Edicao::Existente(i) => self.cadastro.produtos.get(*i).cloned(),
+            _ => None,
         };
+        self.buffer = (self.original.as_ref()).map_or_else(ItemNfe::default, Produto::para_item);
         self.edicao = edicao;
         self.situacoes = false;
         self.erro = None;
@@ -219,7 +224,7 @@ impl TelaProdutos {
         if self.salvando {
             return;
         }
-        let mut produto = Produto::do_item(&self.buffer);
+        let produto = Produto::do_item(&self.buffer);
         if produto.descricao.is_empty() {
             self.erro = Some("Falta dizer o que é o produto.".into());
             cx.notify();
@@ -232,28 +237,14 @@ impl TelaProdutos {
             cx.notify();
             return;
         }
-        let anterior = match &self.edicao {
-            Edicao::Existente(i) => self.cadastro.produtos.get(*i).cloned(),
-            _ => None,
-        };
-        // o codigo apagado na edicao continua o de antes: e' a chave do produto no cadastro
-        if let Some(a) = anterior.as_ref().filter(|_| produto.codigo.is_empty()) {
-            produto.codigo.clone_from(&a.codigo);
-        }
+        let anterior = self.original.clone();
         self.salvando = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    // se o codigo mudou, o antigo sai, e so' depois de o novo estar gravado; para o cadastro, `p1` e `P1`
-                    // sao o mesmo produto, que a gravacao ja' trocou
-                    let chave = |p: &Produto| sem_acento(p.codigo.trim());
-                    let sai = anterior.filter(|a| chave(a) != chave(&produto));
-                    servicos.guardar_produtos(&config, vec![produto])?;
-                    if let Some(a) = sai {
-                        servicos.apagar_produto(&config, &a)?;
-                    }
+                    servicos.salvar_produto(&config, produto, anterior.as_ref())?;
                     Ok::<_, crate::servicos::ErroTela>(servicos.ler_produtos(&config))
                 })
                 .await;
