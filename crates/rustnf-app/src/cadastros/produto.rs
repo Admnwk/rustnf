@@ -258,6 +258,7 @@ impl SeletivoDoProduto {
         if destino.contains_key("cst") || destino.contains_key("cclass_trib_is") {
             return;
         }
+        // CALADO-OK: o cadastro so' guarda classificacao de 6 digitos; menos que isso, a montagem da nota recusa o CST
         let cst = |c: &str| c.get(..3).unwrap_or_default().to_string();
         destino.insert("cst".into(), json!(cst(&self.cclass_trib_is)));
         destino.insert("cclass_trib_is".into(), json!(self.cclass_trib_is));

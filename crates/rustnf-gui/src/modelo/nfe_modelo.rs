@@ -203,6 +203,7 @@ fn seletivo_do_xml(g: &Grupo) -> SeletivoDoItem {
         teor: numero("gInfAlcool/pAlcool"),
         litros: (g.valores.get("gInfAlcool/vTotalAlcoolFornecido"))
             .map(|v| decimal_para_dinheiro(&v.to_string()))
+            // CALADO-OK: a nota sem os litros abre o campo vazio, e a pendencia os pede se a situacao precisar
             .unwrap_or_default(),
         ..SeletivoDoItem::default()
     }
@@ -351,6 +352,7 @@ impl ModeloNfe {
         if let Some(d) = primeira.and_then(|p| p.vencimento) {
             m.dados.primeiro_vencimento = d.format("%d/%m/%Y").to_string();
         }
+        // CALADO-OK: sem o dia, a base que veio na nota volta escrita no campo, e a pessoa a ve
         let dia = corrige.dia().unwrap_or_default();
         for (i, item) in m.dados.itens.iter_mut().zip(&n.itens) {
             // CALADO-OK: com mais de 2 casas o campo fica vazio, e a nota nao sai igual: a correcao nao se abre
@@ -384,6 +386,7 @@ impl ModeloNfe {
                 if base != zero && !(calcula && base == venda.menos(icms)) {
                     i.seletivo.base = dinheiro(g, "vBCIS");
                 }
+                // CALADO-OK: com mais de 2 casas o campo fica vazio, e a pendencia pede a quantidade
                 i.seletivo.quantidade = dinheiro_exato(sem_zero("qTrib")).unwrap_or_default();
                 i.seletivo.aliquota = quantidade(sem_zero("pIS"));
             }

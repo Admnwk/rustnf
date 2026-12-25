@@ -388,7 +388,7 @@ fn trocar_o_codigo_ou_guardar_recusa_o_que_mudou_por_baixo() {
     let mut filtro = da_janela("", "Filtro");
     e.servicos.salvar_produto(&e.config, &filtro, None).unwrap();
     filtro.valor = "1,00".into();
-    let _ = e.servicos.salvar_produto(&e.config, &filtro, None);
+    assert!(e.servicos.salvar_produto(&e.config, &filtro, None).is_err());
     let l = e.comum().listar("").unwrap();
     assert_eq!(l.iter().filter(|p| p.valor_unitario == "15.90").count(), 1);
 }

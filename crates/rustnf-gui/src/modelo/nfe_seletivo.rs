@@ -102,6 +102,7 @@ fn linhas(i: &ItemNfe, dia: NaiveDate) -> Vec<&'static ProdutoIS> {
     // CALADO-OK: o NCM tem 8 digitos e o dia vem do calendario; sem linha, o produto nao esta' na lista e nada se pergunta
     ncm(i)
         .and_then(|n| seletivo::produtos(&n, &texto(dia), None).ok())
+        // CALADO-OK: sem linha na tabela, nada se pergunta
         .unwrap_or_default()
 }
 
@@ -153,6 +154,7 @@ pub fn situacoes(i: &ItemNfe, dia: NaiveDate) -> Vec<(String, String)> {
     let Some(n) = ncm(i) else { return Vec::new() };
     // CALADO-OK: como em `linhas`: sem linha da tabela nao ha' o que oferecer
     seletivo::classificacoes(Some("nfe"), Some(&texto(dia)), Some(&n))
+        // CALADO-OK: sem linha na tabela, a tela nao tem o que oferecer
         .unwrap_or_default()
         .into_iter()
         .map(|k| (k.codigo.clone(), k.nome.clone()))
@@ -284,6 +286,7 @@ pub fn perguntas(i: &ItemNfe, dia: NaiveDate) -> Perguntas {
     Perguntas {
         teor: p.ind_gInfAlcool,
         base: Some(regra_em_palavras(&regra_da_base(k, Some(p)))),
+        // CALADO-OK: sem o nome da unidade na tabela, a tela pede a quantidade do mesmo jeito
         quantidade: p.ind_qTrib.then(|| p.u_trib.clone().unwrap_or_default()),
         aliquota: p.p_is.is_none() && (paga(k) || r.is_some_and(paga)),
         litros: k.red_faixa || r.is_some_and(|r| r.red_faixa),
@@ -325,6 +328,7 @@ fn icms_destacado(i: &ItemNfe, c: &ContextoNfe, venda: i64) -> i64 {
     // CALADO-OK: a aliquota vazia ou ilegivel ja' e' pendencia do produto
     imposto_centavos(
         venda,
+        // CALADO-OK: a pendencia do ICMS ja' pede a aliquota
         centesimos_de_percentual(&i.aliquota_icms).unwrap_or(0),
     )
 }
@@ -366,6 +370,7 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
     };
     let reg = Some(s.classe_regular.trim()).filter(|r| p.regular && !r.is_empty());
     Some(EntradaIS {
+        // CALADO-OK: a situacao vem da lista oficial, sempre de 6 digitos; outra coisa a biblioteca recusa
         cst: codigo.get(..3).unwrap_or_default().to_string(),
         cclass_trib_is: codigo.to_string(),
         data: texto(c.hoje),

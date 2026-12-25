@@ -511,6 +511,7 @@ impl Produto {
                 .seletivo
                 .as_ref()
                 .map(seletivo_da_tela)
+                // CALADO-OK: produto sem resposta do Imposto Seletivo: a tela mostra a pergunta em branco
                 .unwrap_or_default(),
         }
     }
