@@ -18,6 +18,7 @@ use super::nfe_fiscal::{
     cfops_da_venda, opcoes_de_icms, Contribuinte, Destino, Entrega, Icms, Origem, Pagamento,
     Presenca, RegimePisCofins,
 };
+use super::nfe_pedido;
 use super::nfe_seletivo::{self, Documento, SeletivoDoItem};
 
 /// A natureza da operacao de toda venda feita por este assistente.
@@ -565,6 +566,8 @@ pub struct Totais {
     pub desconto: i64,
     /// O Imposto Seletivo cobrado na nota, por fora do valor dos produtos.
     pub seletivo: i64,
+    /// A CBS e o IBS cobrados na nota, por fora do valor dos produtos (empresa sem inscricao estadual).
+    pub ibs_cbs: i64,
     /// O que o cliente paga.
     pub total: i64,
 }
@@ -739,7 +742,8 @@ impl DadosNfe {
                 t.seletivo += nfe_seletivo::cobrado(i, &c, Documento::Nfe);
             }
         }
-        t.total = t.produtos - t.desconto + t.seletivo;
+        t.ibs_cbs = nfe_pedido::ibs_cbs_cobrado(self, &c, t.produtos - t.desconto, t.seletivo);
+        t.total = t.produtos - t.desconto + t.seletivo + t.ibs_cbs;
         t
     }
 

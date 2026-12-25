@@ -409,6 +409,12 @@ impl NovaNfe {
                         centavos_para_dinheiro(t.seletivo)
                     ))
                 })
+                .when(t.ibs_cbs > 0, |d| {
+                    d.child(format!(
+                        "CBS e IBS: R$ {}",
+                        centavos_para_dinheiro(t.ibs_cbs)
+                    ))
+                })
                 .child(
                     div()
                         .font_semibold()

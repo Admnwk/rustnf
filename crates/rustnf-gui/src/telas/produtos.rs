@@ -241,11 +241,12 @@ impl TelaProdutos {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    // se o codigo mudou, o antigo sai
-                    if let Some(a) = anterior.filter(|a| a.codigo != produto.codigo) {
+                    // se o codigo mudou, o antigo sai, e so' depois de o novo estar gravado
+                    let sai = anterior.filter(|a| a.codigo != produto.codigo);
+                    servicos.guardar_produtos(&config, vec![produto])?;
+                    if let Some(a) = sai {
                         servicos.apagar_produto(&config, &a)?;
                     }
-                    servicos.guardar_produtos(&config, vec![produto])?;
                     Ok::<_, crate::servicos::ErroTela>(servicos.ler_produtos(&config))
                 })
                 .await;

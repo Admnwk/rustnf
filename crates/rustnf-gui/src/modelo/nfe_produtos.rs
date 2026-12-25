@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{dinheiro_para_decimal, formatar_dinheiro};
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_nova::ItemNfe;
-use super::nfe_seletivo::{inicio_da_tabela, sujeito, SeletivoDoItem};
+use super::nfe_seletivo::{inicio_da_tabela, so_o_que_vale, sujeito, SeletivoDoItem};
 
 /// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
 pub const ARQUIVO: &str = "produtos.json";
@@ -335,10 +335,31 @@ impl Cadastro {
         itens
             .iter()
             .filter(|i| i.guardar)
-            .map(Produto::do_item)
+            .map(|i| self.com_o_que_ja_respondeu(i))
             .filter(Produto::completo)
             .filter(|p| !self.tem(&p.codigo) || !self.iguais(p))
             .collect()
+    }
+
+    /// O produto da nota; digitado (e nao escolhido do cadastro) e sem a resposta do Imposto Seletivo, fica com a que o
+    /// cadastro ja' tem para o mesmo codigo e o mesmo NCM.
+    fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
+        let mut p = Produto::do_item(i);
+        if i.do_cadastro || !p.seletivo.classe.trim().is_empty() {
+            return p;
+        }
+        let mesmo = |q: &&Produto| {
+            sem_acento(q.codigo.trim()) == sem_acento(&p.codigo)
+                && !p.codigo.is_empty()
+                && q.ncm == p.ncm
+        };
+        if let Some(q) = self.produtos.iter().find(mesmo) {
+            p.seletivo.clone_from(&q.seletivo);
+            if p.extipi.is_empty() {
+                p.extipi.clone_from(&q.extipi);
+            }
+        }
+        p
     }
 
     fn iguais(&self, p: &Produto) -> bool {
@@ -485,6 +506,7 @@ impl Produto {
         let mut c = base.cloned().unwrap_or_default();
         c.codigo = codigo;
         c.descricao = self.descricao.trim().to_string();
+        let ncm_antes = std::mem::take(&mut c.ncm);
         c.unidade = self.unidade.trim().to_uppercase();
         c.ncm = self.ncm.chars().filter(char::is_ascii_digit).collect();
         c.cest = self.cest.chars().filter(char::is_ascii_digit).collect();
@@ -493,14 +515,16 @@ impl Produto {
         }
         c.producao_propria = self.origem == Origem::Fabricou;
         c.cfop = self.fixado.cfop.clone().unwrap_or_default();
-        // a tela so' mostra a excecao da TIPI no produto da lista do Imposto Seletivo: nos outros, vazia nao e' "tirou"
-        let na_lista = inicio_da_tabela().is_some_and(|d| sujeito(&self.para_item(), d));
-        if na_lista || !self.extipi.trim().is_empty() {
+        // a tela so' mostra a excecao da TIPI no produto da lista do Imposto Seletivo: nos outros fica a do cadastro,
+        // que e' do NCM dele
+        if inicio_da_tabela().is_some_and(|d| sujeito(&self.para_item(), d)) {
             c.extipi = self.extipi.trim().to_string();
+        } else if c.ncm != ncm_antes {
+            c.extipi.clear();
         }
         // so' refeito quando a pessoa mexeu nele, como o ICMS
         if antes.as_ref().map(|a| &a.seletivo) != Some(&self.seletivo) {
-            c.seletivo = seletivo_do_cadastro(&self.seletivo);
+            c.seletivo = seletivo_do_cadastro(&so_o_que_vale(&self.para_item()));
         }
         let icms_igual = antes.as_ref().is_some_and(|a| {
             a.origem_mercadoria == self.origem_mercadoria

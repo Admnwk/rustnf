@@ -11,6 +11,8 @@
   pagamento e nas parcelas. A tela Produtos já guarda a resposta. A venda que destaca ICMS e paga o Imposto Seletivo ao mesmo tempo ainda
   não sai pela janela: use o pedido em JSON. O Caixa vende o produto já tributado; o que paga o imposto sai pela Nova NF-e.
 * **Cadastro de produtos:** ganhou o grupo `seletivo`, também na planilha CSV, na API HTTP e no MCP. Ele completa o `seletivo` que o item do pedido traz sem a classificação.
+* **Empresa sem inscrição estadual, na Nova NF-e:** a partir de 01/03/2027 o total, o pagamento e as parcelas somam também a CBS e o IBS da
+  nota, que são cobrados por fora. Antes, a tela mandaria o pagamento só com o valor dos produtos.
 * **NFC-e:** o aviso do produto sem o Imposto Seletivo não sai mais. A regra é só da NF-e.
 * **Produtor rural:** é dispensado. Com CPF e inscrição estadual, o programa já sabe; com CNPJ, informe `emit.produtor_rural` no pedido.
 * **Biblioteca:** `nfe::montagem::Emitente` ganhou o campo `produtor_rural`; quem monta a estrutura à mão o preenche. A quantidade

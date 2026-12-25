@@ -198,6 +198,38 @@ fn sem_inscricao_o_imposto_cobrado_entra_na_base_do_ibs_e_da_cbs() {
     assert_eq!(base(SEM_COBRANCA), "100.00");
 }
 
+/// A empresa sem inscricao estadual cobra a CBS e o IBS por fora desde o inicio da cobranca: o total da tela, o pagamento
+/// e as parcelas sao o vNFTot da nota, com ou sem o Imposto Seletivo.
+#[test]
+fn sem_inscricao_o_pagamento_e_as_parcelas_somam_a_cbs_e_o_ibs() {
+    let sem_ie = |d: &str| ContextoNfe {
+        sem_ie: true,
+        ..no_dia(3, d)
+    };
+    for i in [cerveja(PRIMEIRA_VENDA), item("Mesa usada", "3", "33,33")] {
+        let mut d = venda(ItemNfe {
+            cfop: Some("5551".into()),
+            ..i
+        });
+        d.pagamento = Pagamento::APrazo;
+        d.parcelas = "3".into();
+        d.primeiro_vencimento = "20/04/2027".into();
+        let c = sem_ie(COBRADO);
+        let t = d.totais(&c);
+        assert!(t.ibs_cbs > 0, "{t:?}");
+        let m = montada(&d, &c).unwrap();
+        let total = decimal(t.total);
+        assert_eq!(tag(&m.xml, "vNFTot"), Some(total.as_str()), "{}", m.xml);
+        assert_eq!(tag(&m.xml, "vPag"), Some(total.as_str()));
+        let parcelas: i64 = d.parcelas_da_nota(&c).iter().map(|(v, _)| v).sum();
+        assert_eq!(parcelas, t.total);
+        // antes da cobranca nada soma, e a empresa com inscricao nao leva o grupo
+        let t = d.totais(&sem_ie(SEM_COBRANCA));
+        assert_eq!((t.ibs_cbs, t.total), (0, t.produtos));
+        assert_eq!(d.totais(&no_dia(3, COBRADO)).ibs_cbs, 0);
+    }
+}
+
 #[test]
 fn sem_resposta_a_janela_avisa_e_a_recusa_diz_onde_responder() {
     let d = venda(cerveja(""));
@@ -351,6 +383,43 @@ fn a_nota_anterior_e_a_correcao_trazem_a_resposta() {
 }
 
 #[test]
+fn o_zero_informado_volta_como_zero() {
+    let mut i = cerveja("200013");
+    i.seletivo.litros = "0".into();
+    let m = montada(&venda(i), &no_dia(1, SEM_COBRANCA)).unwrap();
+    let n = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
+    let volta = &ModeloNfe::da_nfe(&n, 1).dados.itens[0];
+    assert_eq!(volta.seletivo.litros, "0", "{}", m.xml);
+}
+
+/// O produto digitado de novo, com o codigo do cadastro e sem responder, nao apaga a resposta que o cadastro tem.
+#[test]
+fn a_nota_sem_resposta_nao_apaga_a_do_cadastro() {
+    use crate::modelo::nfe_produtos::Cadastro;
+    let mut cadastro = Cadastro::default();
+    let mut com = cerveja(PRIMEIRA_VENDA);
+    com.extipi = "01".into();
+    cadastro.produtos.push(Produto::do_item(&com));
+    let digitado = ItemNfe {
+        valor: "11,00".into(),
+        guardar: true,
+        ..cerveja("")
+    };
+    let mut digitado = digitado;
+    digitado.seletivo = SeletivoDoItem::default();
+    let n = cadastro.novos_da_nota(std::slice::from_ref(&digitado));
+    assert_eq!(n[0].valor, "11,00");
+    assert_eq!(
+        (n[0].seletivo.classe.as_str(), n[0].extipi.as_str()),
+        (PRIMEIRA_VENDA, "01")
+    );
+    // escolhido do cadastro, a pessoa viu a resposta e a tirou
+    digitado.do_cadastro = true;
+    let n = cadastro.novos_da_nota(&[digitado]);
+    assert_eq!(n[0].seletivo.classe, "");
+}
+
+#[test]
 fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     let mut i = cerveja(PRIMEIRA_VENDA);
     i.extipi = "01".into();
@@ -367,13 +436,30 @@ fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     let volta = Produto::do_cadastro(&c, 1).para_item();
     assert_eq!(volta.extipi, "01");
     assert_eq!(volta.seletivo, i.seletivo.do_cadastro());
+    // trocada para "revendo", o teor que sobrou nao vai: a linha de comando o poria no pedido
+    let mut revende = i.clone();
+    revende.seletivo.classe = JA_TRIBUTADO.into();
+    let r = Produto::do_item(&revende).para_cadastro("P1".into(), Some(&c), 1);
+    let g = r.seletivo.unwrap();
+    assert_eq!(
+        (g.cclass_trib_is.as_str(), g.p_alcool.as_str()),
+        ("410003", "")
+    );
     // o cadastro recusa o teor com duas casas, e a tela diz sem nome de campo
     let e =
         crate::modelo::cadastro_erros::erro_geral("seletivo.p_alcool: no maximo 1 casa decimal");
     assert_eq!(e, "O teor alcoólico: no máximo 1 casa decimal");
-    // no produto fora da lista a tela nao mostra a excecao: a que o cadastro tem fica
-    let fora = Produto::do_item(&item("Cafe", "1", "1,00"));
-    assert_eq!(fora.para_cadastro("P1".into(), Some(&c), 1).extipi, "01");
+    // trocado o NCM por um fora da lista, a excecao da TIPI (que era do outro) sai do cadastro e nao vai na nota
+    let mut fora = i.clone();
+    fora.ncm = "09012100".into();
+    let f = Produto::do_item(&fora);
+    assert_eq!(f.para_cadastro("P1".into(), Some(&c), 1).extipi, "");
+    let m = montada(&venda(fora), &no_dia(1, COBRADO)).unwrap();
+    assert!(!m.xml.contains("<EXTIPI>"), "{}", m.xml);
+    // a que a linha de comando gravou num produto fora da lista fica
+    let mut cafe = c.clone();
+    (cafe.ncm, cafe.extipi) = ("09012100".into(), "02".into());
+    assert_eq!(f.para_cadastro("P1".into(), Some(&cafe), 1).extipi, "02");
     // tirada a resposta, o grupo sai do cadastro
     i.seletivo.classe.clear();
     let sem = Produto::do_item(&i).para_cadastro("P1".into(), Some(&c), 1);

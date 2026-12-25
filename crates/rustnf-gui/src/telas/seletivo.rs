@@ -25,6 +25,9 @@ use crate::modelo::nfe_seletivo::{
     JA_TRIBUTADO, PRIMEIRA_VENDA,
 };
 
+/// O que a tela faz com a resposta clicada.
+type AoEscolher = Rc<dyn Fn(Escolha, &mut App)>;
+
 /// O que a tela entrega ao bloco.
 pub(super) struct Bloco<'a> {
     /// O comeco dos ids dos controles.
@@ -39,7 +42,7 @@ pub(super) struct Bloco<'a> {
     pub(super) travado: bool,
     /// A conta, em uma linha.
     pub(super) conta: Option<String>,
-    pub(super) escolher: Rc<dyn Fn(Escolha, &mut App)>,
+    pub(super) escolher: AoEscolher,
 }
 
 impl Bloco<'_> {

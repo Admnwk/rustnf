@@ -916,6 +916,19 @@ fn o_imposto_seletivo_se_guarda_no_cadastro_de_produtos(cx: &mut TestAppContext)
     clicar(cx, &c, "produto-seletivo-todas");
     assert!(existe(cx, &c, "produto-seletivo-situacao-0"));
     clicar(cx, &c, "produto-seletivo-fabrico");
+    // o cadastro recusa duas casas: com o codigo trocado, o produto antigo continua la'
+    let antigo = c.servicos.ler_produtos(&c.config).cadastro.produtos[0]
+        .codigo
+        .clone();
+    digitar(cx, &c, "produto-Codigo", "NOVO1");
+    digitar(cx, &c, "produto-SeletivoTeor", "4,85");
+    clicar(cx, &c, "produto-salvar");
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "a recusa do teor", move |cx| {
+        cx.update(|cx| produtos.read(cx).erro_atual().is_some())
+    });
+    let lidos = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    assert!(lidos.iter().any(|p| p.codigo == antigo));
     digitar(cx, &c, "produto-SeletivoTeor", "4,8");
     // a base e' de cada venda
     assert!(!existe(cx, &c, "produto-SeletivoBase"));

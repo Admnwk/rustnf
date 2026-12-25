@@ -486,8 +486,8 @@ impl NovaNfe {
             .gap_4()
             .child(grupo(
                 "Como o cliente pagou",
-                Some(if t.seletivo > 0 {
-                    "O valor da nota é o que o cliente paga: produtos menos o desconto, mais o Imposto Seletivo."
+                Some(if t.seletivo + t.ibs_cbs > 0 {
+                    "O valor da nota é o que o cliente paga: produtos menos o desconto, mais os impostos cobrados por fora (Imposto Seletivo, CBS e IBS)."
                 } else {
                     "O valor da nota é o que o cliente paga: produtos menos o desconto."
                 }),

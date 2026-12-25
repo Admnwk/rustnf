@@ -195,14 +195,8 @@ fn icms_do_xml(g: &Grupo, i: &mut ItemNfe, crt_simples: bool) {
 
 /// O Imposto Seletivo da nota, sem a base: a de outra venda nao se copia (a correcao a traz da nota).
 fn seletivo_do_xml(g: &Grupo) -> SeletivoDoItem {
-    let numero = |tag: &str| {
-        let v = g.valor(tag);
-        if v == Decimal::ZERO {
-            String::new()
-        } else {
-            quantidade(Some(v))
-        }
-    };
+    // o zero informado (quem nao vendeu no ano anterior) volta como zero, e nao como falta
+    let numero = |tag: &str| quantidade(g.valores.get(tag).copied());
     SeletivoDoItem {
         classe: g.texto("cClassTribIS").to_string(),
         classe_regular: g.texto("gTribRegular/cClassTribRegIS").to_string(),

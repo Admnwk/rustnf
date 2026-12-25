@@ -289,6 +289,32 @@ pub fn perguntas(i: &ItemNfe, dia: NaiveDate) -> Perguntas {
     }
 }
 
+/// A resposta sem o que sobrou de outra situacao (o teor de quem trocou para "revendo"): o cadastro e' tambem da linha de
+/// comando, da API e do MCP, e a biblioteca recusa o campo que a situacao nao admite.
+#[must_use]
+pub fn so_o_que_vale(i: &ItemNfe) -> SeletivoDoItem {
+    let mut s = i.seletivo.do_cadastro();
+    let (Some(dia), Some(k)) = (inicio_da_tabela(), classe(&s.classe)) else {
+        return s;
+    };
+    let leva_conta = tabela_do_cst(k).is_some_and(|c| c.ind_gIS);
+    let p = perguntas(i, dia);
+    if leva_conta && p == Perguntas::default() {
+        // falta a excecao da TIPI: ainda nao se sabe o que a situacao pede
+        return s;
+    }
+    let fica = |vale: bool, t: &mut String| {
+        if !vale {
+            t.clear();
+        }
+    };
+    fica(p.teor, &mut s.teor);
+    fica(p.aliquota, &mut s.aliquota);
+    fica(p.litros, &mut s.litros);
+    fica(p.regular, &mut s.classe_regular);
+    s
+}
+
 /// O ICMS que a nota destaca no item: fica fora da base ate' 2032 (LC 214, art. 417, par. 4o).
 fn icms_destacado(i: &ItemNfe, c: &ContextoNfe, venda: i64) -> i64 {
     if !destaca_icms(i, c) {

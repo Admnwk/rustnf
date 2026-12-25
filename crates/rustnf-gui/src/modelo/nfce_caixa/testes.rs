@@ -284,4 +284,10 @@ fn o_imposto_seletivo_no_caixa() {
     };
     assert!(falta(&com("000001", "4,8")).contains("ainda não o cobra"));
     assert!(falta(&com("000001", "")).contains("não fecha no Caixa"));
+    // quem fabrica e nao respondeu venderia sem o imposto; quem revende nao deve nada
+    let mut c = com("", "");
+    assert!(c.pendencias(&cobrado).is_empty());
+    c.itens[0].origem = crate::modelo::nfe_fiscal::Origem::Fabricou;
+    assert!(falta(&c).contains("Falta dizer a situação"));
+    assert!(c.pendencias(&no_dia(2027, 2, 10)).is_empty());
 }

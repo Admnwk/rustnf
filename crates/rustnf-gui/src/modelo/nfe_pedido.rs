@@ -6,6 +6,7 @@
 //! confere e envia).
 
 use chrono::Datelike;
+use rustnf::reforma::calculo::{ibscbs_do_item, totalizar, vnftot, EntradaItem};
 use serde_json::{json, Map, Value};
 
 use super::mascara::{dinheiro_para_centavos, so_digitos};
@@ -51,7 +52,8 @@ pub(super) fn item_json(
     if !i.cest.trim().is_empty() {
         m.insert("cest".into(), json!(so_digitos(&i.cest, 7)));
     }
-    if !i.extipi.trim().is_empty() {
+    // fora da lista do Imposto Seletivo a tela nao mostra a excecao da TIPI: a que sobrou de outro NCM nao vai
+    if !i.extipi.trim().is_empty() && nfe_seletivo::sujeito(i, c.hoje) {
         m.insert("extipi".into(), json!(i.extipi.trim()));
     }
     m.insert(
@@ -76,18 +78,10 @@ pub(super) fn item_json(
     if c.sem_ie {
         // contribuinte exclusivo do IBS/CBS (NT 2026.007): sem ICMS (N01-10) e com o grupo IBSCBS (UB12-11); o CST e' o
         // comeco da classificacao
-        let class = i
-            .class_trib_efetiva()
-            .unwrap_or_else(|| i.class_trib.trim().to_string());
+        let g = ibs_cbs(i, base, c, documento);
         m.insert(
             "ibscbs".into(),
-            json!({
-                "cst": class.get(..3).unwrap_or_default(),
-                "cclass_trib": class,
-                // o Imposto Seletivo cobrado integra a base do IBS e da CBS (Constituicao, art. 153, par. 6o, IV)
-                "vbc": decimal(base + nfe_seletivo::cobrado(i, c, documento)),
-                "data": c.hoje.format("%Y-%m-%d").to_string(),
-            }),
+            json!({"cst": g.cst, "cclass_trib": g.cclass_trib, "vbc": g.vbc, "data": g.data}),
         );
     } else {
         m.insert("icms".into(), icms_json(i, base, c));
@@ -102,6 +96,39 @@ pub(super) fn item_json(
         m.insert("seletivo".into(), g);
     }
     Value::Object(m)
+}
+
+/// A entrada do IBS/CBS do item (empresa sem inscricao estadual).
+fn ibs_cbs(i: &ItemNfe, base: i64, c: &ContextoNfe, documento: Documento) -> EntradaItem {
+    let class = i
+        .class_trib_efetiva()
+        .unwrap_or_else(|| i.class_trib.trim().to_string());
+    EntradaItem {
+        cst: class.get(..3).unwrap_or_default().to_string(),
+        cclass_trib: class,
+        // o Imposto Seletivo cobrado integra a base do IBS e da CBS (Constituicao, art. 153, par. 6o, IV)
+        vbc: decimal(base + nfe_seletivo::cobrado(i, c, documento)),
+        data: c.hoje.format("%Y-%m-%d").to_string(),
+        ..EntradaItem::default()
+    }
+}
+
+/// A CBS e o IBS que somam no total da nota, em centavos, pela conta do `vNFTot` da biblioteca (zero ate' a vespera do
+/// inicio da cobranca). `venda` e' o valor dos produtos menos o desconto.
+pub(super) fn ibs_cbs_cobrado(d: &DadosNfe, c: &ContextoNfe, venda: i64, seletivo: i64) -> i64 {
+    if !c.sem_ie {
+        return 0;
+    }
+    let itens: Option<Vec<_>> = (d.itens.iter())
+        .map(|i| ibscbs_do_item(&ibs_cbs(i, i.liquido_centavos()?, c, Documento::Nfe)).ok())
+        .collect();
+    // CALADO-OK: o item que nao fecha a conta ja' e' pendencia ou recusa da conferencia, e a nota nao sai
+    let total = itens.and_then(|itens| {
+        let soma = totalizar(&itens.iter().collect::<Vec<_>>());
+        let data = c.hoje.format("%Y-%m-%d").to_string();
+        vnftot(&decimal(venda), soma.as_ref(), &data, &decimal(seletivo)).ok()
+    });
+    total.map_or(0, |t| (t - venda - seletivo).max(0))
 }
 
 fn icms_json(i: &ItemNfe, base: i64, c: &ContextoNfe) -> Value {

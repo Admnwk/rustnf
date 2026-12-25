@@ -24,7 +24,7 @@ use serde_json::{json, Map, Value};
 
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_correcao::Correcao;
-use super::nfe_fiscal::{Destino, Icms, Pagamento};
+use super::nfe_fiscal::{Destino, Icms, Origem, Pagamento};
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
     ItemNfe, NATUREZA,
@@ -454,6 +454,14 @@ fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<Penden
         p.push(PendenciaCaixa::nova(
             format!("O Imposto Seletivo de {nome} não fecha no Caixa."),
             "Confira a situação do Imposto Seletivo do produto em Produtos, ou emita pela Nova NF-e.",
+        ));
+    }
+    let cobrando = c.hoje >= rustnf::reforma::calendario::inicio_cobranca();
+    let sem_resposta = i.seletivo.classe.trim().is_empty() && nfe_seletivo::sujeito(i, c.hoje);
+    if cobrando && sem_resposta && i.origem == Origem::Fabricou {
+        p.push(PendenciaCaixa::nova(
+            format!("Falta dizer a situação de {nome} no Imposto Seletivo."),
+            "O produto está na lista do imposto e é de fabricação própria: responda em Produtos.",
         ));
     }
     // o total do cupom e o troco nao somam imposto por fora: cobrar a menos do cliente seria pior que nao emitir
