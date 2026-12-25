@@ -27,7 +27,7 @@ mod mono;
 mod total;
 
 pub use entrada::{
-    AjusteCompet, AliqInformada, CredPres, CredPresTrib, CredPresZfm, EntradaItem, Mono, MonoSub,
+    AjusteCompet, AjusteTolerancia, AliqInformada, CredPres, CredPresTrib, CredPresZfm, EntradaItem, Mono, MonoSub,
     MonoTrib, PDif, PValor, ParTxt, RedBc, TribRegular, TribSn,
 };
 use especiais::{
@@ -272,6 +272,30 @@ fn esfera(
     }
     e.v = div_arred(bruto - (e.v_dif + e.v_dev) as i128 * 1_000_000, 1_000_000) as i64;
     e
+}
+
+/// Soma o centavo do `ajuste_tolerancia` ao imposto calculado: so' onde ha' aliquota, e sem deixar o valor negativo.
+fn aplicar_tolerancia(it: &mut ItemIbsCbs, a: AjusteTolerancia) -> Resultado<()> {
+    for (e, centavos, k, regra) in [
+        (&mut it.ibs_uf, a.ibs_uf, "ibs_uf", "UB35-10/1041"),
+        (&mut it.ibs_mun, a.ibs_mun, "ibs_mun", "UB54-10/1052"),
+        (&mut it.cbs, a.cbs, "cbs", "UB67-10/1069"),
+    ] {
+        if centavos == 0 {
+            continue;
+        }
+        if centavos.abs() != 1 || e.p_efet == 0 || e.v + centavos < 0 {
+            return Err(ErroReforma::novo(
+                format!(
+                    "ajuste_tolerancia.{k}: so' 0,01 a mais ou a menos, em tributo com aliquota e sem deixar o valor \
+                     negativo -- NT 2025.002 {regra}"
+                ),
+                regra,
+            ));
+        }
+        e.v += centavos;
+    }
+    Ok(())
 }
 
 fn nos_esfera(tag_p: &str, tag_v: &str, e: &Esfera, tem_dif: bool, transicao_408: bool) -> Vec<No> {
@@ -887,7 +911,8 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
                 || e.p_dev_cbs.is_some()
                 || e.trib_regular.is_some()
                 || e.red_bc.is_some()
-                || e.ind_transicao_408,
+                || e.ind_transicao_408
+                || e.ajuste_tolerancia != AjusteTolerancia::default(),
         ),
         ("gIBSCBSMono", e.mono.is_some()),
         ("gTransfCred", e.transf_cred.is_some()),
@@ -986,6 +1011,7 @@ fn item(e: &EntradaItem) -> Resultado<ItemIbsCbs> {
             it.ibs_uf = esfera(base, puf, ri, difs[0], None, redutor, rbc_i);
             it.ibs_mun = esfera(base, pmun, ri, difs[1], None, redutor, rbc_i);
             it.cbs = esfera(base, pcbs, rc, difs[2], pdev, redutor, rbc_c);
+            aplicar_tolerancia(&mut it, e.ajuste_tolerancia)?;
             (it.v_red_bc_ibs, it.v_red_bc_cbs, it.tem_red_bc) = (rbc_i, rbc_c, e.red_bc.is_some());
             it.ind_transicao_408 = e.ind_transicao_408;
             if let Some(cp) = &e.cred_pres {
