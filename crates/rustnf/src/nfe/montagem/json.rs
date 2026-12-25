@@ -265,6 +265,8 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         cnae: s_(e, "cnae"),
         tp_regime_ibscbs: i_(e, "tp_regime_ibscbs")?,
         isuf: s_(e, "isuf"),
+        // CALADO-OK: ausente, vale a regra geral, e a conferencia diz qual item precisa do Imposto Seletivo
+        produtor_rural: b_(e, "produtor_rural")?.unwrap_or(false),
     };
     let dest = opt_obj(v, "dest")
         .map(|d| -> Res<Destinatario> {

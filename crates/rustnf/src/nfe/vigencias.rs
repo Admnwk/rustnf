@@ -223,8 +223,9 @@ const TABELA: [Vigencia; 28] = [
     v(
         "nt2026_013.regras",
         "NT 2026.013 v1.00",
-        "regras do Imposto Seletivo: UB01-25 (1011), UB02-15 (1012), UB02-20 (1016), UB03-20 (1017), W31-10 (1073) e W31-20 \
-         (1117); a montagem as aplica desde que o grupo existe no leiaute",
+        "regras do Imposto Seletivo: UB01-25 (1011), UB01-30 (1013, so' na NF-e 55), UB02-10 (1014), UB02-15 (1012), UB02-20 \
+         (1016), UB03-10 (1015), UB03-20 (1017), W31-10 (1073), W31-20 (1117) e W33-10 (1075); a 1013 vale desta data em \
+         diante, e as outras a montagem aplica desde que o grupo existe no leiaute",
         d(2027, 3, 15),
         Some(d(2027, 1, 25)),
     ),

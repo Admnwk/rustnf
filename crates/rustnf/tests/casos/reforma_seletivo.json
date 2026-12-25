@@ -57,7 +57,7 @@
   {"nome":"aliquota informada sem uso","troca":{"cst":"550","cclass_trib_is":"550001","cst_reg":"410","cclass_trib_is_reg":"410004","p_is":"4.2"},"regra":"p_is"},
   {"nome":"vIS acima do campo","troca":{"ncm":"87032310","p_alcool":null,"p_is":"200","base":"9999999999999"},"regra":"vIS"},
   {"nome":"cigarro sem quantidade","troca":{"ncm":"24022000","p_alcool":null},"regra":"q_trib"},
-  {"nome":"cigarro com quantidade zero","troca":{"ncm":"24022000","p_alcool":null,"q_trib":"0,00004"},"regra":"UB08-10/1018"},
+  {"nome":"cigarro com quantidade zero","troca":{"ncm":"24022000","p_alcool":null,"q_trib":"0,00004"},"regra":"q_trib"},
   {"nome":"quantidade em produto sem especifica","troca":{"q_trib":"1"},"regra":"q_trib"},
   {"nome":"bebida alcoolica sem o teor","troca":{"p_alcool":null},"regra":"p_alcool"},
   {"nome":"teor de 100%","troca":{"p_alcool":"100"},"regra":"p_alcool"},

@@ -937,8 +937,8 @@ pub fn is_do_item(e: &EntradaIS) -> Resultado<ItemIS> {
         it.q_trib = num(e.q_trib.as_deref(), "q_trib", 4, 11)?;
         if it.q_trib == 0 {
             return erro(
-                "q_trib: quantidade tributavel zerada -- NT 2026.013 UB08-10, rejeicao 1018",
-                "UB08-10/1018",
+                "q_trib: quantidade tributavel zerada -- NT 2026.013, leiaute UB10",
+                "q_trib",
             );
         }
         let Some(unidade) = &p.u_trib else {

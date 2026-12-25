@@ -195,15 +195,50 @@ pub(crate) fn conferir(n: &Nota, it: &Item, k: &str, dia: NaiveDate) -> Res<()> 
     s.conferir_tabelas().map_err(|e| da_tabela(k, &e))
 }
 
-/// `nItem` dos itens de NCM sujeito ao Imposto Seletivo que vao SEM o grupo `IS` (UB01-30, rejeicao 1013). A NT marca a
-/// regra como "Implementacao Futura", sem data: por isso e' aviso, e o [`super::conferir`] nao a lista. A excecao 2
-/// (produtor rural pelo cadastro) a nota nao diz: quem le o aviso decide.
+/// UB01-30, excecao 2: o produtor rural (`tpIE` 5 no cadastro de contribuintes). Quem emite com CPF e IE e' produtor rural;
+/// com CNPJ a nota nao diz, e o pedido o informa em `emit.produtor_rural`.
+fn produtor_rural(n: &Nota) -> bool {
+    let com_ie = n
+        .emit
+        .ie
+        .as_deref()
+        .is_some_and(|ie| ie.bytes().any(|b| b.is_ascii_digit()));
+    n.emit.produtor_rural || (sem_separador(&n.emit.documento).len() == 11 && com_ie)
+}
+
+/// O dia em que a SEFAZ passa a recusar o item sem o grupo (UB01-30) no ambiente da nota.
+pub(crate) fn inicio_da_exigencia(n: &Nota) -> NaiveDate {
+    vigencia("nt2026_013.regras", n.tp_amb)
+}
+
+/// UB01-30 (1013): o produto sujeito ao Imposto Seletivo leva o grupo `IS`, tambem na revenda (cClassTribIS 410003).
+pub(crate) fn exigido(n: &Nota) -> Vec<String> {
+    // CALADO-OK: a UF que nao existe tem recusa propria na montagem
+    if super::regras::dia_uf(n).is_none_or(|dia| dia < inicio_da_exigencia(n)) {
+        return Vec::new();
+    }
+    itens_sem_o_grupo(n)
+        .into_iter()
+        .map(|k| {
+            format!("1013-Rejeicao: E exigido o uso do Imposto Seletivo para este NCM [nItem: {k}]")
+        })
+        .collect()
+}
+
+/// `nItem` dos itens de NCM sujeito ao Imposto Seletivo que vao SEM o grupo `IS` (UB01-30, rejeicao 1013), desde que o
+/// grupo existe no leiaute. So' na NF-e 55: na NT 2026.013 v1.00 o "/65" e a nota "Implementacao Futura" desta regra
+/// estao tachados.
 pub(crate) fn itens_sem_o_grupo(n: &Nota) -> Vec<usize> {
     let Ok(uf) = uf_nota(n) else {
         return Vec::new();
     };
     let dia = na_uf(&n.emissao, &uf).date_naive();
-    if dia < vigencia("nt2026_013.campos", n.tp_amb) || n.emit.crt == 4 || sem_grupo(n) {
+    if n.modelo != 55
+        || dia < vigencia("nt2026_013.campos", n.tp_amb)
+        || n.emit.crt == 4
+        || produtor_rural(n)
+        || sem_grupo(n)
+    {
         return Vec::new();
     }
     let iso = dia.to_string();

@@ -213,6 +213,7 @@ pub fn conferir(n: &Nota) -> Vec<String> {
     }
     out.extend(super::nfce::como_lista(&mono_pela_emissao(n)));
     out.extend(super::nfce::como_lista(&super::cfop_devolucao::regras(n)));
+    out.extend(super::seletivo::exigido(n));
     let varejo = super::nfce::regras(n);
     if !varejo.is_empty() {
         out.extend(super::nfce::como_lista(&varejo));

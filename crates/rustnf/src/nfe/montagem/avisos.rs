@@ -23,9 +23,10 @@
 //!   vezes por ano): um NCM criado depois dela seria aceito pela SEFAZ, e por isso a montagem avisa e nao recusa.
 //! * **Credito presumido sem a declaracao de pagamento ao fornecedor** (`xDecPag`, UB122a-20 da NT 2025.002 v1.60, rejeicao
 //!   1325): o cCredPres a exige e a regra so' entra na 3a onda; entre o PL_010i e ela a nota passa, e o aviso sai.
-//! * **Produto sujeito ao Imposto Seletivo sem o grupo `IS`** (UB01-30 da NT 2026.013, rejeicao 1013, "Implementacao
-//!   Futura"): o NCM esta na tabela NCMIS e o item vai sem o grupo, com a cobranca ja' iniciada. Quem revende o bem ja'
-//!   tributado tambem informa o grupo, com o cClassTribIS 410003.
+//! * **Produto sujeito ao Imposto Seletivo sem o grupo `IS`** (UB01-30 da NT 2026.013, rejeicao 1013, so' na NF-e
+//!   55): o NCM esta na tabela NCMIS e o item vai sem o grupo, com a cobranca ja' iniciada ou com a regra ja' em vigor. A
+//!   conferencia ([`super::conferir`]) recusa a nota desde a data da regra; a montagem sozinha so' avisa. Quem revende o bem
+//!   ja' tributado tambem informa o grupo, com o cClassTribIS 410003.
 //! * **Imposto Seletivo antes da cobranca**: o `vIS` maior que zero numa nota anterior ao inicio da cobranca.
 
 use super::formato::{na_uf, Dec};
@@ -82,7 +83,7 @@ pub enum TipoAviso {
     NcmForaDaTabela,
     /// Credito presumido sem o `xDecPag` que o cCredPres exige, antes da 3a onda da NT 2025.002 v1.60 (1325).
     CreditoSemDeclaracao,
-    /// O NCM do item e' sujeito ao Imposto Seletivo e o item vai sem o grupo `IS` (UB01-30, 1013, sem data para valer).
+    /// O NCM do item e' sujeito ao Imposto Seletivo e o item vai sem o grupo `IS` (UB01-30, 1013).
     SemImpostoSeletivo,
     /// O item leva `vIS` numa nota anterior ao inicio da cobranca do Imposto Seletivo.
     SeletivoAntesDaCobranca,
@@ -140,24 +141,28 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     v
 }
 
-/// O Imposto Seletivo se cobra desde o inicio da cobranca do IBS e da CBS da nota: antes dele o grupo so' nao pode levar
-/// imposto a pagar; dele em diante, o produto sujeito leva o grupo.
+/// O Imposto Seletivo se cobra desde o inicio da cobranca do IBS e da CBS da nota: antes dele o `vIS` do grupo nao soma no
+/// total. O produto sujeito leva o grupo desde esse inicio, ou desde a data da UB01-30 no ambiente, o que vier primeiro.
 fn imposto_seletivo(n: &Nota, v: &mut Vec<Aviso>) {
     let Ok(uf) = uf_nota(n) else { return };
     let dia = na_uf(&n.emissao, &uf).date_naive();
-    if dia >= n.inicio_cobranca {
+    let exigencia = super::seletivo::inicio_da_exigencia(n);
+    if dia >= n.inicio_cobranca || dia >= exigencia {
+        let quando = exigencia.format("%d/%m/%Y");
         for k in super::seletivo::itens_sem_o_grupo(n) {
             let ncm = n.itens[k - 1].ncm.trim();
             v.push(aviso(
                 TipoAviso::SemImpostoSeletivo,
                 Some(k),
                 format!(
-                    "item {k}: o NCM {ncm} e' sujeito ao Imposto Seletivo e o item vai sem o grupo IS (rejeicao 1013, ainda \
-                     sem data para valer); quem revende o produto ja' tributado informa o CSTIS 410 com o cClassTribIS \
+                    "item {k}: o NCM {ncm} e' sujeito ao Imposto Seletivo e o item vai sem o grupo IS (rejeicao 1013, \
+                     desde {quando}); quem revende o produto ja' tributado informa o CSTIS 410 com o cClassTribIS \
                      410003, e o produtor rural e' dispensado"
                 ),
             ));
         }
+    }
+    if dia >= n.inicio_cobranca {
         return;
     }
     for (i, it) in n.itens.iter().enumerate() {

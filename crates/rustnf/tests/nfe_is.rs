@@ -121,30 +121,131 @@ fn as_recusas() {
     }
 }
 
-/// UB01-30 (1013) sem data para valer: aviso, nunca recusa, e so' com a cobranca do imposto iniciada.
+/// Os itens com o aviso do produto sujeito sem o grupo.
+fn avisados(n: &Nota) -> Vec<u64> {
+    rustnf::nfe::montagem::avisos(n)
+        .into_iter()
+        .filter(|a| a.tipo == TipoAviso::SemImpostoSeletivo)
+        .map(|a| a.item.unwrap() as u64)
+        .collect()
+}
+
+/// Os itens que a conferencia recusa com a 1013.
+fn recusados(n: &Nota) -> Vec<u64> {
+    conferir(n)
+        .iter()
+        .filter_map(|r| r.strip_prefix("1013-Rejeicao: "))
+        .map(|r| {
+            let (_, item) = r.split_once("[nItem: ").unwrap();
+            item.trim_end_matches(']').parse().unwrap()
+        })
+        .collect()
+}
+
+fn em(n: &Nota, tp_amb: i64, dia: &str) -> Nota {
+    let mut c = n.clone();
+    c.tp_amb = tp_amb;
+    c.emissao = chrono::DateTime::parse_from_rfc3339(&format!("{dia}T10:00:00-03:00")).unwrap();
+    c
+}
+
+/// UB01-30 (1013): em homologacao a regra ja' vale nos dias dos casos, e a conferencia recusa os mesmos itens do aviso, com
+/// a cobranca iniciada ou nao.
 #[test]
-fn produto_sujeito_sem_o_grupo_e_aviso() {
+fn produto_sujeito_sem_o_grupo() {
     let j = casos();
-    let itens = |n: &Nota| -> Vec<u64> {
-        rustnf::nfe::montagem::avisos(n)
-            .into_iter()
-            .filter(|a| a.tipo == TipoAviso::SemImpostoSeletivo)
-            .map(|a| a.item.unwrap() as u64)
-            .collect()
-    };
     for c in j["sem_o_grupo"].as_array().unwrap() {
         let mut n = ler(&c["entrada"]);
-        assert_eq!(json!(itens(&n)), c["itens"], "{}", c["nome"]);
-        assert!(conferir(&n).iter().all(|r| !r.starts_with("1013")));
-        // antes da cobranca nao se cobra o grupo
-        n.inicio_cobranca = INICIO_COBRANCA_PROPOSTO;
-        if n.emissao.date_naive() < INICIO_COBRANCA_PROPOSTO {
-            assert_eq!(itens(&n), Vec::<u64>::new(), "{}", c["nome"]);
+        assert_eq!(json!(avisados(&n)), c["itens"], "{}", c["nome"]);
+        if n.tp_amb == 2 {
+            assert_eq!(json!(recusados(&n)), c["itens"], "{}", c["nome"]);
+            n.inicio_cobranca = INICIO_COBRANCA_PROPOSTO;
+            assert_eq!(
+                json!(recusados(&n)),
+                c["itens"],
+                "{} antes da cobranca",
+                c["nome"]
+            );
+            assert_eq!(
+                json!(avisados(&n)),
+                c["itens"],
+                "{} antes da cobranca",
+                c["nome"]
+            );
+        } else {
+            assert_eq!(recusados(&n), Vec::<u64>::new(), "{}", c["nome"]);
         }
-        // no proprio dia do inicio a cobranca ja' vale
-        n.inicio_cobranca = n.emissao.date_naive();
-        assert_eq!(json!(itens(&n)), c["itens"], "{} no dia", c["nome"]);
     }
+}
+
+/// Em producao a regra vale em 15/03/2027: antes, so' o aviso, e so' com a cobranca iniciada (1o/3).
+#[test]
+fn a_1013_em_producao_vale_na_data_da_nt() {
+    let j = casos();
+    let mut n = ler(&caso(&j, "sem_o_grupo", "cerveja_sem_o_grupo"));
+    n.inicio_cobranca = INICIO_COBRANCA_PROPOSTO;
+    let nada = Vec::<u64>::new();
+    for (dia, aviso, recusa) in [
+        ("2027-02-28", &nada, &nada),
+        ("2027-03-01", &vec![2], &nada),
+        ("2027-03-14", &vec![2], &nada),
+        ("2027-03-15", &vec![2], &vec![2]),
+    ] {
+        let n = em(&n, 1, dia);
+        assert_eq!(&avisados(&n), aviso, "aviso em {dia}");
+        assert_eq!(&recusados(&n), recusa, "recusa em {dia}");
+    }
+    // a mesma data no texto do aviso, para quem le antes dela
+    let textos = rustnf::nfe::montagem::avisos(&em(&n, 1, "2027-03-10"));
+    assert!(
+        textos.iter().any(|a| a.mensagem.contains("15/03/2027")),
+        "{textos:?}"
+    );
+}
+
+/// So' a NF-e 55 (o "/65" esta' tachado na NT), e nao o produtor rural (excecao 2): com CPF e IE a nota ja' diz; com CNPJ, o
+/// pedido diz.
+#[test]
+fn a_1013_nao_alcanca_a_nfce_nem_o_produtor_rural() {
+    let j = casos();
+    let e = caso(&j, "sem_o_grupo", "cerveja_sem_o_grupo");
+    let boa = ler(&e);
+    assert_eq!(recusados(&boa), [2]);
+    let livre = |n: &Nota, quem: &str| {
+        assert_eq!(recusados(n), Vec::<u64>::new(), "{quem}");
+        assert_eq!(avisados(n), Vec::<u64>::new(), "{quem}");
+    };
+    let mut nfce = boa.clone();
+    nfce.modelo = 65;
+    livre(&nfce, "NFC-e");
+    let mut rural = e.clone();
+    rural["emit"]["produtor_rural"] = json!(true);
+    assert_eq!(campos_desconhecidos(&rural), Vec::<String>::new());
+    livre(&ler(&rural), "produtor rural com CNPJ");
+    assert!(!montar(&ler(&rural)).unwrap().xml.contains("rural"));
+    rural["emit"]["produtor_rural"] = json!("sim");
+    assert!(nota_de_json(&rural).is_err());
+    let mut cpf = boa.clone();
+    cpf.emit.documento = "529.982.247-25".into();
+    assert!(cpf.emit.ie.is_some());
+    livre(&cpf, "CPF com IE");
+    for ie in [None, Some("ISENTO".to_string())] {
+        cpf.emit.ie = ie;
+        assert_eq!(recusados(&cpf), [2], "CPF sem inscricao: {:?}", cpf.emit.ie);
+    }
+}
+
+/// Entre a data da regra e a cobranca, o item com o grupo segue avisado de que o `vIS` ainda nao soma.
+#[test]
+fn o_aviso_do_vis_antes_da_cobranca_continua_com_a_regra_em_vigor() {
+    let j = casos();
+    let e = caso(&j, "casos", "cerveja_fabricante_e_item_comum");
+    // em homologacao a regra ja' vale em 2/2/2027
+    let mut n = em(&ler(&e), 2, "2027-02-02");
+    n.inicio_cobranca = INICIO_COBRANCA_PROPOSTO;
+    assert!(rustnf::nfe::montagem::avisos(&n)
+        .iter()
+        .any(|a| a.tipo == TipoAviso::SeletivoAntesDaCobranca));
 }
 
 /// A cobranca do IS comeca com a do IBS e da CBS: com o inicio em 1o/3/2027, a nota de 2/2 leva o grupo e o `ISTot`, e o
