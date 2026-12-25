@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use super::mascara::{
-    centavos_para_dinheiro, dinheiro_para_centavos, dinheiro_para_decimal, so_digitos,
+    centavos_para_dinheiro, dinheiro_para_centavos, quantidade_com_milhar, so_digitos,
 };
 use super::nfe_fiscal::Icms;
 use super::nfe_nova::{
@@ -362,7 +362,7 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
     // com milhar (`120.000,00`); o que nao se le ja' e' pendencia, e vai como digitado
     let grande = |pede: bool, t: &str| {
         let t = t.trim();
-        (pede && !t.is_empty()).then(|| dinheiro_para_decimal(t).unwrap_or_else(|| t.to_string()))
+        (pede && !t.is_empty()).then(|| quantidade_com_milhar(t).unwrap_or_else(|| t.to_string()))
     };
     let reg = Some(s.classe_regular.trim()).filter(|r| p.regular && !r.is_empty());
     Some(EntradaIS {
@@ -527,7 +527,7 @@ pub fn pendencias_do_item(i: &ItemNfe, n: usize, nome: &str, c: &ContextoNfe) ->
             "O pequeno produtor informa quantos litros de álcool vendeu no ano anterior: a redução depende disso.",
         );
     }
-    let ilegivel = |t: &str| !vazio(t) && dinheiro_para_decimal(t).is_none();
+    let ilegivel = |t: &str| !vazio(t) && quantidade_com_milhar(t).is_none();
     for (pede, digitado, o_que) in [
         (
             q.quantidade.is_some(),

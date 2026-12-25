@@ -14,7 +14,9 @@ use rustnf_app::cadastros::{
 use rustnf_app::notas::sem_acento;
 use serde::{Deserialize, Serialize};
 
-use super::mascara::{decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro};
+use super::mascara::{
+    decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro, quantidade_com_milhar,
+};
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_nova::ItemNfe;
 use super::nfe_seletivo::{dia_do_cadastro, so_o_que_vale, sujeito, SeletivoDoItem};
@@ -453,7 +455,7 @@ fn seletivo_do_cadastro(s: &SeletivoDoItem) -> Option<SeletivoDoProduto> {
         p_alcool: sem_zeros(&s.teor),
         p_is: texto(&s.aliquota),
         // CALADO-OK: o que nao se le vai como digitado, e o cadastro recusa dizendo o campo
-        litros_alcool: dinheiro_para_decimal(&s.litros).unwrap_or_else(|| texto(&s.litros)),
+        litros_alcool: quantidade_com_milhar(&s.litros).unwrap_or_else(|| texto(&s.litros)),
     })
 }
 

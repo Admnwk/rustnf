@@ -402,14 +402,20 @@ fn o_ponto_digitado_na_quantidade_do_seletivo_nao_some() {
         })
     };
     for campo in [CampoItem::SeletivoQuantidade, CampoItem::SeletivoLitros] {
-        for (teclas, vale) in [("1.5", "1.50"), ("1,5", "1.50"), ("1.200,50", "1200.50")] {
-            let v = crate::modelo::mascara::dinheiro_para_decimal(&teclado(campo, teclas));
+        for (teclas, vale) in [("1.5", "1.5"), ("1,5", "1.5"), ("1.200,50", "1200.5")] {
+            let v = crate::modelo::mascara::quantidade_com_milhar(&teclado(campo, teclas));
             assert_eq!(v.as_deref(), Some(vale), "{teclas}");
         }
     }
     // o que nao se le e' pendencia, e nao outro numero
     let c = no_dia(1, SEM_COBRANCA);
-    for (litros, serve) in [("1234.567", false), ("1.200,50", true)] {
+    for (litros, serve) in [
+        ("1234.567", false),
+        ("0.500", false),
+        ("0", true),
+        ("0,", true),
+        ("1.200,50", true),
+    ] {
         let mut i = cerveja("200013");
         i.seletivo.litros = litros.into();
         let p = format!("{:?}", mensagens(&venda(i), &c));
@@ -547,8 +553,8 @@ fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     pequeno.seletivo.classe = "200013".into();
     pequeno.seletivo.litros = "120.000,00".into();
     let q = Produto::do_item(&pequeno).para_cadastro("P1".into(), None, 1);
-    assert_eq!(q.seletivo.as_ref().unwrap().litros_alcool, "120000.00");
-    assert_eq!(Produto::do_cadastro(&q, 1).seletivo.litros, "120.000,00");
+    assert_eq!(q.seletivo.as_ref().unwrap().litros_alcool, "120000");
+    assert_eq!(Produto::do_cadastro(&q, 1).seletivo.litros, "120.000");
     // tirada a resposta, o grupo sai do cadastro
     i.seletivo.classe.clear();
     let sem = Produto::do_item(&i).para_cadastro("P1".into(), Some(&c), 1);

@@ -102,6 +102,45 @@ pub fn filtrar_com_milhar(texto: &str) -> String {
         .collect()
 }
 
+/// A quantidade ou os litros digitados (`1.200,50`, `1.5`, `0`) como decimal com ponto. `None` para o vazio e para tudo que
+/// nao esta' bem escrito, em vez de outro numero: a virgula e' decimal, uma so', com ate' 2 casas; o ponto e' decimal com 1
+/// ou 2 digitos depois e milhar em grupos de 3, sem zero na frente (`0.500`: 0,5 ou 500?).
+#[must_use]
+pub fn quantidade_com_milhar(texto: &str) -> Option<String> {
+    let so_numero = |t: &str| t.chars().all(|c| c.is_ascii_digit());
+    let t = texto.trim();
+    let grupos: Vec<&str> = t.split('.').collect();
+    let (inteira, decimais) = match (t.split_once(','), grupos.as_slice()) {
+        (Some(partes), _) => partes,
+        (None, [i, d]) if (1..=2).contains(&d.len()) => (*i, *d),
+        (None, _) => (t, ""),
+    };
+    let grupos: Vec<&str> = inteira.split('.').collect();
+    let milhar = grupos.len() > 1;
+    let bem_escrito = !milhar
+        || ((1..=3).contains(&grupos[0].len())
+            && !grupos[0].starts_with('0')
+            && grupos[1..].iter().all(|g| g.len() == 3));
+    let digitos = grupos.concat();
+    let decimais = decimais.trim_end_matches('0');
+    if !bem_escrito
+        || !so_numero(&digitos)
+        || !so_numero(decimais)
+        || decimais.len() > 2
+        || digitos.len() > 13
+        || !t.chars().any(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let inteira = Some(digitos.trim_start_matches('0')).filter(|i| !i.is_empty());
+    let inteira = inteira.unwrap_or("0");
+    Some(if decimais.is_empty() {
+        inteira.to_string()
+    } else {
+        format!("{inteira}.{decimais}")
+    })
+}
+
 /// Separa o texto de um valor em dinheiro em (parte inteira sem zeros a esquerda, digitos depois do separador decimal),
 /// sem cortar nada. O separador decimal e' a virgula; com virgula E ponto, o que vem por ultimo (`1,234.56`, colado de um
 /// programa em ingles, e' 1234,56: antes virava 1,23). So' com ponto, ele e' decimal quando seguido de 1 ou 2 digitos
@@ -364,6 +403,56 @@ pub fn rotulo_do_municipio(ibge: &str) -> RotuloMunicipio {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// Cada caso que a mascara da quantidade ja' leu errado, ou poderia ler.
+    #[test]
+    fn a_quantidade_com_milhar_le_certo_ou_nao_le() {
+        for (digitado, vale) in [
+            ("0", "0"),
+            ("0,", "0"),
+            ("0,00", "0"),
+            ("0.5", "0.5"),
+            ("0,50", "0.5"),
+            (",5", "0.5"),
+            ("1.5", "1.5"),
+            ("1.50", "1.5"),
+            ("1,500", "1.5"),
+            ("1,", "1"),
+            ("1.000", "1000"),
+            ("120000", "120000"),
+            ("120.000", "120000"),
+            ("120.000,00", "120000"),
+            ("1.234.567", "1234567"),
+            ("1.200,50", "1200.5"),
+        ] {
+            assert_eq!(
+                quantidade_com_milhar(digitado).as_deref(),
+                Some(vale),
+                "{digitado}"
+            );
+        }
+        for nao in [
+            "",
+            " ",
+            ",",
+            "1.",
+            "0.500",
+            "0.500,00",
+            "012.345",
+            "1234.567",
+            "1.2345",
+            "1,234",
+            "-1",
+            "1a",
+            "12.34,5",
+            "1234,5,6",
+            "1,234.56",
+            "1.200.5",
+            "12345678901234",
+        ] {
+            assert_eq!(quantidade_com_milhar(nao), None, "{nao}");
+        }
+    }
 
     #[test]
     fn frase_ganha_maiuscula_na_primeira_letra() {
