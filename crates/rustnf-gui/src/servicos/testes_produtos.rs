@@ -423,3 +423,23 @@ fn guardar_ou_trocar_o_codigo_nao_esconde_o_aviso_da_migracao() {
         assert_eq!(e.servicos.ler_produtos(&e.config).aviso, None);
     }
 }
+
+/// O arquivo antigo que nao se renomeia passa a cada gravacao: a segunda passagem, sem codigo a trocar, nao apaga o aviso
+/// da primeira.
+#[test]
+fn trocar_o_codigo_na_migracao_se_avisa_mesmo_sem_renomear_o_arquivo() {
+    let e = ensaio(1);
+    let mut antigo = nfe_produtos::Cadastro::default();
+    antigo.guardar(da_janela("CX/12", "Caixa com 12"));
+    std::fs::write(e.notas().join(nfe_produtos::ARQUIVO), antigo.codificar()).unwrap();
+    // o nome do arquivo guardado e' uma pasta com conteudo: o rename falha em qualquer sistema
+    std::fs::create_dir_all(e.notas().join(ARQUIVO_MIGRADO).join("x")).unwrap();
+    for codigo in ["P1", "P2"] {
+        e.servicos
+            .guardar_produtos(&e.config, vec![da_janela(codigo, codigo)])
+            .unwrap();
+    }
+    let aviso = e.servicos.ler_produtos(&e.config).aviso.unwrap();
+    assert_eq!(aviso.matches("CX/12 → CX-12").count(), 1, "{aviso}");
+    assert!(aviso.contains("Não foi possível renomear"), "{aviso}");
+}

@@ -190,7 +190,12 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
 /// Passa o arquivo antigo ([`migrar`]) e deixa o aviso para a proxima leitura.
 fn passar_o_antigo(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) {
     if let Some(aviso) = migrar(pasta, conj, crt) {
-        avisos().insert(pasta.to_string(), aviso);
+        let mut avisos = avisos();
+        // o arquivo que nao se renomeou passa de novo, ja' sem codigo a trocar: o aviso nao lido fica
+        let espera = avisos.entry(pasta.to_string()).or_default();
+        if !espera.contains(&aviso) {
+            *espera = format!("{espera} {aviso}").trim().to_string();
+        }
     }
 }
 
