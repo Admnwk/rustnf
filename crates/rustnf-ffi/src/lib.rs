@@ -484,11 +484,11 @@ pub struct PedidoServico {
     pub iss_retido: bool,
 }
 
-/// A nota emitida, para a tela. Rejeicao e falha de rede chegam como [`ErroMotor`], com o motivo.
+/// A nota emitida, para a tela. Rejeicao, falha de rede e nota que nao e' a do pedido chegam como [`ErroMotor`], com o motivo.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Emissao {
-    /// O status da Sefin (`autorizada`). Na nota que ja existia, a situacao dela agora: `cancelada`, `substituida` ou
-    /// `nao_conferida` (a Sefin nao respondeu; o resumo avisa).
+    /// O status da Sefin (`autorizada`), ou `nao_conferida`: a nota ja existia e a Sefin nao disse se foi cancelada (o
+    /// resumo avisa). A que ja existia cancelada, substituida ou com outros dados chega como [`ErroMotor`].
     pub situacao: String,
     /// Chave de acesso da nota (vazia se nao autorizada).
     pub chave: String,
@@ -1062,8 +1062,9 @@ impl Motor {
             .map_err(falha)?;
         let r = &emitida.resultado;
         let mut avisos = Vec::new();
-        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha)
-        if r.status == Status::Autorizada {
+        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha); a nota
+        // que ja existia e nao e' a deste pedido nao substituiu nada
+        if r.status == Status::Autorizada && emitida.diferencas.is_empty() {
             if let Some(substituida) = congelado["substituicao"]["chave"].as_str() {
                 if notas
                     .definir_situacao(substituida, Situacao::Substituida)
@@ -1898,26 +1899,36 @@ fn emissao_de(e: &Emitida) -> Result<Emissao, ErroMotor> {
     if r.status != Status::Autorizada {
         return Err(falha(texto_da_falha(r)));
     }
-    let mut resumo = r.frase.clone();
-    if let Some(aviso) = e.aviso {
-        resumo = format!("{resumo}\n{aviso}");
-    }
+    let com_aviso = |texto: String| match e.aviso {
+        Some(aviso) => format!("{texto}\n{aviso}"),
+        None => texto,
+    };
+    // a nota que ja existia nao e' a deste pedido, ou nao vale mais: para a tela, a emissao falhou
     if !e.diferencas.is_empty() {
-        resumo = format!(
-            "{resumo}\nATENCAO: a nota que ja existia difere do pedido em: {}",
-            e.diferencas.join(", ")
+        let sem_valor = matches!(
+            e.situacao,
+            Some(Situacao::Cancelada | Situacao::Substituida)
         );
+        return Err(falha(com_aviso(if sem_valor {
+            r.frase.clone()
+        } else {
+            format!(
+                "Este numero de DPS ja tinha gerado outra NFS-e, com dados diferentes ({}): a nota deste pedido NAO foi \
+                 emitida. Emita de novo: ela sai com o numero seguinte.",
+                e.diferencas.join(", ")
+            )
+        })));
     }
+    let resumo = com_aviso(r.frase.clone());
     let json = rustnf_app::emissao::resultado_json(r)
         .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
         .unwrap_or_default();
     Ok(Emissao {
-        situacao: match e.situacao {
-            Some(s) => s.texto(),
-            None if r.recuperada => "nao_conferida",
-            None => Situacao::Autorizada.texto(),
-        }
-        .into(),
+        situacao: if r.recuperada && e.situacao.is_none() {
+            "nao_conferida".into()
+        } else {
+            Situacao::Autorizada.texto().into()
+        },
         chave: r.chave.clone(),
         numero: r
             .nfse
@@ -2344,6 +2355,8 @@ mod testes {
         autorizadas: std::sync::atomic::AtomicU64,
         /// respostas do cancelamento e da conferencia, em ordem
         eventos: std::sync::Mutex<Vec<Resultado>>,
+        /// a nota ja existia na Sefin com o numero da DPS
+        recuperada: bool,
     }
 
     impl Falso {
@@ -2355,6 +2368,7 @@ mod testes {
                 prestadores: std::sync::Mutex::new(Vec::new()),
                 autorizadas: std::sync::atomic::AtomicU64::new(0),
                 eventos: std::sync::Mutex::new(Vec::new()),
+                recuperada: false,
             }
         }
 
@@ -2392,9 +2406,9 @@ mod testes {
     }
 
     #[test]
-    fn a_nota_que_ja_existia_diz_a_situacao_dela() {
-        let nota = |recuperada, situacao| {
-            let e = emissao_de(&Emitida {
+    fn a_nota_que_ja_existia_so_passa_por_emitida_se_for_a_do_pedido() {
+        let nota = |recuperada, situacao, diferencas: &[&'static str]| {
+            emissao_de(&Emitida {
                 resultado: Resultado {
                     recuperada,
                     ..resposta(Status::Autorizada, "")
@@ -2403,16 +2417,36 @@ mod testes {
                 guardada: None,
                 aviso: None,
                 sem_resposta: None,
-                diferencas: Vec::new(),
+                diferencas: diferencas.to_vec(),
                 situacao,
-            });
-            e.unwrap().situacao
+            })
         };
-        assert_eq!(nota(false, None), "autorizada");
-        assert_eq!(nota(true, Some(Situacao::Autorizada)), "autorizada");
-        assert_eq!(nota(true, Some(Situacao::Cancelada)), "cancelada");
+        let vale = Some(Situacao::Autorizada);
+        assert_eq!(nota(false, None, &[]).unwrap().situacao, "autorizada");
+        assert_eq!(nota(true, vale, &[]).unwrap().situacao, "autorizada");
         // sem resposta sobre o cancelamento, nao se diz que ela vale
-        assert_eq!(nota(true, None), "nao_conferida");
+        assert_eq!(nota(true, None, &[]).unwrap().situacao, "nao_conferida");
+        let e = nota(true, vale, &["tomador"]).unwrap_err().to_string();
+        assert!(e.contains("(tomador)") && e.contains("NAO foi"), "{e}");
+    }
+
+    /// Na tela, `Ok` e' "Nota autorizada", salva o cliente e da' a nota do mes por feita.
+    #[test]
+    fn a_nota_antiga_cancelada_nao_chega_a_tela_como_emitida() {
+        let (_p, motor, config) = com_empresa("ja-cancelada");
+        let falso = Falso {
+            recuperada: true,
+            ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                .com_eventos(vec![resposta(Status::Ok, "")])
+        };
+        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        assert!(
+            e.to_string().contains("esta cancelada") && e.to_string().contains("NAO foi emitida"),
+            "{e}"
+        );
+        assert!(motor.pendente().unwrap().is_none());
+        // a proxima sai com o numero seguinte
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
     }
 
     #[async_trait::async_trait]
@@ -2463,7 +2497,7 @@ mod testes {
                 erros: Vec::new(),
                 alertas: Vec::new(),
                 http,
-                recuperada: false,
+                recuperada: self.recuperada,
                 corpo: None,
                 detalhe: detalhe.to_owned(),
             }

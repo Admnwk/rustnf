@@ -98,7 +98,10 @@ async fn consultar_pela_chave_confere_o_cancelamento() {
     let urls: Vec<String> = falso.chamadas().into_iter().map(|c| c.1).collect();
     assert_eq!(urls.len(), 7, "{urls:?}");
     assert!(urls[1].ends_with("/eventos/101101/1"), "{urls:?}");
-    for (url, tipo) in urls[3..].iter().zip(["101101", "105102", "105104", "305101"]) {
+    for (url, tipo) in urls[3..]
+        .iter()
+        .zip(["101101", "105102", "105104", "305101"])
+    {
         assert!(url.ends_with(&format!("/eventos/{tipo}/1")), "{urls:?}");
     }
 }
