@@ -160,13 +160,16 @@ pub const AVISO_SEM_CONFERIR: &str = "A nota já existia na Sefin com este núme
 /// O [`AVISO_SEM_CONFERIR`] quando a pasta de notas tambem nao pode ser atualizada.
 pub const AVISO_SEM_CONFERIR_NEM_GUARDAR: &str = "A nota já existia na Sefin com este número de DPS, não deu para conferir agora se ela foi cancelada, e a pasta de notas não pôde ser atualizada por completo. Consulte a nota pela chave de acesso antes de entregá-la e confira a numeração.";
 
+/// O que a tela diz quando a nota antiga, que nao vale mais, nao entrou por completo na pasta de notas.
+pub const AVISO_DA_PASTA_SEM_VALOR: &str = "A pasta de notas não pôde ser atualizada por completo. Confira a numeração antes de emitir de novo.";
+
 fn texto_do_aviso(aviso: &str) -> &'static str {
-    if aviso == rustnf_app::pedido::AVISO_SEM_CONFERIR {
-        AVISO_SEM_CONFERIR
-    } else if aviso == rustnf_app::pedido::AVISO_SEM_CONFERIR_NEM_GUARDAR {
-        AVISO_SEM_CONFERIR_NEM_GUARDAR
-    } else {
-        AVISO_DA_PASTA
+    use rustnf_app::pedido;
+    match aviso {
+        pedido::AVISO_SEM_CONFERIR => AVISO_SEM_CONFERIR,
+        pedido::AVISO_SEM_CONFERIR_NEM_GUARDAR => AVISO_SEM_CONFERIR_NEM_GUARDAR,
+        pedido::AVISO_PASTA_SEM_VALOR => AVISO_DA_PASTA_SEM_VALOR,
+        _ => AVISO_DA_PASTA,
     }
 }
 
@@ -257,6 +260,10 @@ mod testes {
         assert_eq!(
             texto_do_aviso(rustnf_app::pedido::AVISO_SEM_CONFERIR_NEM_GUARDAR),
             AVISO_SEM_CONFERIR_NEM_GUARDAR
+        );
+        assert_eq!(
+            texto_do_aviso(rustnf_app::pedido::AVISO_PASTA_SEM_VALOR),
+            AVISO_DA_PASTA_SEM_VALOR
         );
         assert_eq!(texto_do_aviso("a pasta nao pode"), AVISO_DA_PASTA);
     }

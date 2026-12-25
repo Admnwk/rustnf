@@ -1062,10 +1062,13 @@ impl Motor {
             .map_err(falha)?;
         let r = &emitida.resultado;
         let mut avisos = Vec::new();
-        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha); a nota
-        // que ja existia e nao e' a deste pedido nao substituiu nada
-        if r.status == Status::Autorizada && emitida.diferencas.is_empty() {
-            if let Some(substituida) = congelado["substituicao"]["chave"].as_str() {
+        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha). A que ja
+        // existia e difere do pedido so' conta se for mesmo a substituta (ja' cancelada): o XML dela diz qual substituiu
+        if r.status == Status::Autorizada {
+            if let Some(substituida) = congelado["substituicao"]["chave"]
+                .as_str()
+                .filter(|c| emitida.diferencas.is_empty() || r.xml_retorno.contains(c))
+            {
                 if notas
                     .definir_situacao(substituida, Situacao::Substituida)
                     .is_err()
@@ -1103,11 +1106,14 @@ impl Motor {
             }
             _ => {}
         }
-        let mut e = emissao_de(&emitida)?;
-        for a in avisos {
-            e.resumo = format!("{}\n{a}", e.resumo);
+        let com_avisos = |texto: String| avisos.iter().fold(texto, |t, a| format!("{t}\n{a}"));
+        match emissao_de(&emitida) {
+            Ok(mut e) => {
+                e.resumo = com_avisos(e.resumo);
+                Ok(e)
+            }
+            Err(e) => Err(falha(com_avisos(e.to_string()))),
         }
-        Ok(e)
     }
 }
 
@@ -2357,6 +2363,8 @@ mod testes {
         eventos: std::sync::Mutex<Vec<Resultado>>,
         /// a nota ja existia na Sefin com o numero da DPS
         recuperada: bool,
+        /// o XML da nota diz qual ela substituiu
+        cita_a_substituida: bool,
     }
 
     impl Falso {
@@ -2369,6 +2377,7 @@ mod testes {
                 autorizadas: std::sync::atomic::AtomicU64::new(0),
                 eventos: std::sync::Mutex::new(Vec::new()),
                 recuperada: false,
+                cita_a_substituida: false,
             }
         }
 
@@ -2447,6 +2456,43 @@ mod testes {
         assert!(motor.pendente().unwrap().is_none());
         // a proxima sai com o numero seguinte
         assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
+        // o pendente que nao se apaga (no lugar dele, uma pasta) nao fica calado
+        std::fs::create_dir_all(motor.caminho_pendente(&config)).unwrap();
+        let falso = Falso {
+            recuperada: true,
+            ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                .com_eventos(vec![resposta(Status::Ok, "")])
+        };
+        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        assert!(e.to_string().contains("pendente nao foi apagado"), "{e}");
+    }
+
+    /// A substituta autorizada sem resposta e cancelada depois ja' tirou a original de valor; a nota antiga que so' tem o
+    /// mesmo numero de DPS, nao.
+    #[test]
+    fn a_substituta_ja_cancelada_so_marca_a_original_que_ela_cita() {
+        for (cita, situacao) in [(true, "substituida"), (false, "autorizada")] {
+            let (_p, motor, config) = com_empresa_da_nota(&format!("subst-cancelada-{cita}"));
+            let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
+            let original = motor.emitir_com(&falso, &config, &servico()).unwrap().chave;
+            let pedido = motor.pedido_da_nota(original.clone()).unwrap();
+            let falso = Falso {
+                recuperada: true,
+                cita_a_substituida: cita,
+                autorizadas: std::sync::atomic::AtomicU64::new(1),
+                ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                    .com_eventos(vec![resposta(Status::Ok, "")])
+            };
+            let texto = "valor corrigido de 10 para 12";
+            let e = motor
+                .substituir_com(&falso, &config, &original, "99", texto, &pedido)
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains("esta cancelada"), "{e}");
+            let notas = motor.notas_emitidas().unwrap();
+            let nota = notas.iter().find(|n| n.chave == original).unwrap();
+            assert_eq!(nota.situacao, situacao, "cita: {cita}");
+        }
     }
 
     #[async_trait::async_trait]
@@ -2480,7 +2526,15 @@ mod testes {
             } else {
                 0
             };
-            let xml = nfse_numero(22 + n);
+            let mut xml = nfse_numero(22 + n);
+            if let Some(s) = dps
+                .substituicao
+                .as_ref()
+                .filter(|_| self.cita_a_substituida)
+            {
+                let subst = format!("<subst><chSubstda>{}</chSubstda></subst></infDPS>", s.chave);
+                xml = xml.replace("</infDPS>", &subst);
+            }
             let nfse = rustnf::nfse::leitura::ler_nfse(&xml).unwrap();
             Resultado {
                 status,
@@ -2851,10 +2905,9 @@ mod testes {
         assert_eq!(situacao(&motor, &nota.chave), "cancelada");
     }
 
-    #[test]
-    fn substituta_leva_a_chave_e_a_antiga_sai_das_que_valem() {
-        let (_p, motor, _) = com_empresa("substituir");
-        // a substituta tem de ser do municipio da nota de exemplo (E0042): Boa Vista
+    /// A empresa no municipio da nota de exemplo (Boa Vista): a substituta tem de ser do mesmo (E0042).
+    fn com_empresa_da_nota(nome: &str) -> (Pasta, Arc<Motor>, Config) {
+        let (pasta, motor, _) = com_empresa(nome);
         motor
             .salvar_empresa(Empresa {
                 municipio: "1400159".into(),
@@ -2862,6 +2915,12 @@ mod testes {
             })
             .unwrap();
         let config = motor.config().unwrap();
+        (pasta, motor, config)
+    }
+
+    #[test]
+    fn substituta_leva_a_chave_e_a_antiga_sai_das_que_valem() {
+        let (_p, motor, config) = com_empresa_da_nota("substituir");
         let falso = Falso::novo(&[
             (Status::Autorizada, 200, ""),
             (Status::Pendente, 0, "tempo esgotado"),

@@ -80,6 +80,9 @@ pub const AVISO_SEM_CONFERIR_NEM_GUARDAR: &str =
      confira a numeracao";
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
+/// A nota antiga, que nao vale mais, nao entrou por completo na pasta de notas.
+pub const AVISO_PASTA_SEM_VALOR: &str =
+    "a pasta de notas nao pode ser atualizada por completo: confira a numeracao antes de emitir de novo";
 const AVISO_CHAVE_SEM_VALOR: &str = "a chave de idempotencia nao pode ser atualizada: para emitir de novo use OUTRA chave (a mesma \
      mandaria o numero antigo, da nota que nao vale mais)";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
@@ -355,10 +358,12 @@ pub async fn emitir_pedido_completo(
         }
         if !(guardada && confirmado) {
             // a anotacao fica: a conferencia busca a nota na Sefin e a guarda
-            emitida.aviso = Some(if emitida.aviso == Some(AVISO_SEM_CONFERIR) {
-                AVISO_SEM_CONFERIR_NEM_GUARDAR
-            } else {
-                AVISO_PASTA
+            emitida.aviso = Some(match emitida.aviso {
+                // sem outra chave, a repeticao nao emite: e' o aviso que importa
+                Some(AVISO_CHAVE_SEM_VALOR) => AVISO_CHAVE_SEM_VALOR,
+                Some(AVISO_SEM_CONFERIR) => AVISO_SEM_CONFERIR_NEM_GUARDAR,
+                _ if sem_valor.is_some() => AVISO_PASTA_SEM_VALOR,
+                _ => AVISO_PASTA,
             });
         } else if let Some(a) = &anotada {
             // CALADO-OK: a anotacao que sobra so' pede uma conferencia a mais, e a conferencia a apaga
@@ -1389,23 +1394,27 @@ mod testes {
         assert_eq!(e.situacao, None);
         assert_eq!(e.aviso, Some(AVISO_SEM_CONFERIR));
         assert_eq!(e.guardada, Some(true));
-        // a pasta que nao grava nao esconde este aviso
-        let outra = PastaTemporaria::nova("recuperada-sem-conferir-nem-guardar");
-        let estragada = Falso {
-            evento: "?",
-            estraga: Some(outra.caminho().join("indice.json")),
-            ..recuperador()
-        };
-        let e = bloquear(emitir_pedido_completo(
-            &estragada,
-            pedido_sem_numero(),
-            &Emitente::default(),
-            60,
-            Some(&Notas::abrir(outra.caminho()).unwrap()),
-        ))
-        .unwrap();
-        assert_eq!(e.guardada, Some(false));
-        assert_eq!(e.aviso, Some(AVISO_SEM_CONFERIR_NEM_GUARDAR));
+        // a pasta que nao grava nao esconde este aviso, nem chama de autorizada a que esta cancelada
+        for (evento, aviso) in [
+            ("?", AVISO_SEM_CONFERIR_NEM_GUARDAR),
+            ("101101", AVISO_PASTA_SEM_VALOR),
+        ] {
+            let outra = PastaTemporaria::nova("recuperada-sem-guardar");
+            let estragada = Falso {
+                evento,
+                estraga: Some(outra.caminho().join("indice.json")),
+                ..recuperador()
+            };
+            let e = bloquear(emitir_pedido_completo(
+                &estragada,
+                pedido_sem_numero(),
+                &Emitente::default(),
+                60,
+                Some(&Notas::abrir(outra.caminho()).unwrap()),
+            ))
+            .unwrap();
+            assert_eq!((e.guardada, e.aviso), (Some(false), Some(aviso)));
+        }
         let json = bloquear(emitir_pedido(
             &emissor,
             serde_json::from_str(DPS).unwrap(),

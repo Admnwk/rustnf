@@ -1050,14 +1050,18 @@ private fun TelaEmitir(
                 } else {
                     null
                 }
+                // a que ja existia e pode ter sido cancelada nao da' o mes por feito: quem diz e' a nota guardada na pasta
+                val conferida = r.getOrNull()?.situacao != "nao_conferida"
                 // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe); a
                 // pendente do mes passado, reenviada depois da virada, nao marca a do mes novo
                 val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
                     withContext(Dispatchers.IO) {
                         runCatching {
-                            val deste = reenviada == null || motor.mensais().any {
-                                it.apelido == m.apelido && reenviada.emissao.startsWith(it.mes)
-                            }
+                            val deste = conferida && (
+                                reenviada == null || motor.mensais().any {
+                                    it.apelido == m.apelido && reenviada.emissao.startsWith(it.mes)
+                                }
+                                )
                             if (deste) motor.marcarMensalFeita(m.apelido)
                             deste
                         }
@@ -1069,7 +1073,7 @@ private fun TelaEmitir(
                     { e ->
                         Desfecho(
                             buildString {
-                                append(contexto.getString(R.string.nota_autorizada))
+                                append(contexto.getString(if (conferida) R.string.nota_autorizada else R.string.nota_nao_conferida))
                                 if (e.numero.isNotEmpty()) append("\n" + contexto.getString(R.string.nota_numero, e.numero))
                                 append("\n" + contexto.getString(R.string.nota_chave, e.chave))
                                 if (e.resumo.isNotBlank()) append("\n${e.resumo}")
