@@ -126,7 +126,7 @@ async fn rejeitada_diz_o_codigo_e_o_motivo_e_nao_manda_reenviar() {
     );
     assert_eq!(
         r.frase,
-        "Rejeitada (225): Rejeicao: Falha no Schema XML do lote de NFe"
+        "Rejeitada (225): Rejeicao: Falha no Schema XML do lote de NFe."
     );
     assert!(!r.pode_reenviar() && !r.deve_consultar() && r.nfe_proc().is_none());
     assert!(r.xml_retorno.contains("<cStat>225</cStat>"));
