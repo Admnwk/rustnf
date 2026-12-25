@@ -33,7 +33,7 @@ use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
     ItemNfe, NATUREZA,
 };
-use super::nfe_pedido::item_json;
+use super::nfe_pedido::{cst_do_pis, item_json};
 use super::nfe_produtos::Produto;
 use super::nfe_seletivo::{self, Documento};
 
@@ -318,6 +318,14 @@ impl Cupom {
         let c = &self.no_dia_da_venda(c);
         for (k, i) in self.itens.iter().enumerate() {
             pendencias_do_item(k + 1, i, c, &mut p);
+        }
+        // sem o regime, a nota sairia com o PIS e a COFINS zerados
+        let destaca = |i: &ItemNfe| matches!(cst_do_pis(i, c).as_str(), "01" | "02");
+        if c.pergunta_o_regime_pis() && self.itens.iter().any(destaca) {
+            p.push(PendenciaCaixa::nova(
+                "Falta dizer o regime do PIS e da COFINS.",
+                "Escolha cumulativo ou não cumulativo em Configurações, seção NF-e.",
+            ));
         }
         let d = DadosNfe::default();
         for (k, i) in self.itens_com_rateio().iter().enumerate() {

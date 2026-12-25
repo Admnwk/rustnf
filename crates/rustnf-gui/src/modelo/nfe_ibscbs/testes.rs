@@ -262,6 +262,84 @@ fn todo_cupom_fecha_e_volta_igual_na_correcao() {
     }
 }
 
+/// Uma nota de R$ 10,00 com `desconto`, recusada, e o preco que Produtos tem agora: o total do cupom nao muda.
+#[test]
+fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {
+    let c = no_dia(3, COBRADO);
+    for (desconto, agora) in [
+        ("0,01", "9,98"),
+        ("0,01", "9,99"),
+        ("0,02", "10,01"),
+        ("", "9,99"),
+    ] {
+        let mut cupom = Cupom::default();
+        cupom.adicionar(item_do_produto(&produto("A", "10,00", "18")), 1000);
+        cupom.desconto = desconto.into();
+        assert!(cupom.pagar(Pagamento::Pix, 0));
+        let nota = rustnf::nfe::ler(nfce(&cupom, &c).xml.as_bytes()).unwrap();
+        let linha = Registro {
+            serie: "1".into(),
+            numero: "7".into(),
+            emissao: COBRADO.into(),
+            ..Registro::default()
+        };
+        let (volta, avisos) =
+            cupom_da_recusada(&nota, &linha, &[produto("A", agora, "18")], 3).unwrap();
+        assert_eq!(avisos, Vec::<String>::new());
+        assert_eq!(
+            volta.totais().total,
+            cupom.totais().total,
+            "{desconto} {agora}"
+        );
+    }
+}
+
+/// O preco que nao volta em 2 casas leva junto o desconto, que na nota esta' sem o imposto: o aviso pede os dois.
+#[test]
+fn o_preco_que_nao_volta_pede_tambem_o_desconto() {
+    let c = no_dia(3, COBRADO);
+    let mut cupom = Cupom::default();
+    cupom.adicionar(item_do_produto(&produto("A", "10,00", "18")), 7000);
+    cupom.desconto = "5,00".into();
+    assert!(cupom.pagar(Pagamento::Pix, 0));
+    let mut nota = rustnf::nfe::ler(nfce(&cupom, &c).xml.as_bytes()).unwrap();
+    let linha = Registro {
+        numero: "7".into(),
+        emissao: COBRADO.into(),
+        ..Registro::default()
+    };
+    // a quantidade de 4 casas nao cabe no Caixa
+    nota.itens[0].quantidade = rustnf::nfe::Decimal::ler("7.0001");
+    let (volta, avisos) = cupom_da_recusada(&nota, &linha, &[], 3).unwrap();
+    assert!(
+        avisos[0].contains("Digite o preço") && avisos[0].contains("confira o desconto"),
+        "{avisos:?}"
+    );
+    assert_eq!(
+        (volta.itens[0].valor.as_str(), volta.desconto.as_str()),
+        ("", "")
+    );
+}
+
+/// Sem o regime do PIS e da COFINS nas Configuracoes, o cupom do regime normal sairia com os dois zerados.
+#[test]
+fn o_caixa_sem_o_regime_do_pis_e_da_cofins_nao_emite() {
+    let sem = |crt| ContextoNfe {
+        regime_pis: None,
+        ..no_dia(crt, TESTE)
+    };
+    let mut cupom = Cupom::default();
+    cupom.adicionar(item_do_produto(&produto("A", "10,00", "18")), 1000);
+    assert!(cupom.pagar(Pagamento::Pix, 0));
+    let p = cupom.pendencias(&sem(3));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(p[0].mensagem.contains("regime do PIS"), "{p:?}");
+    assert!(cupom.pendencias(&no_dia(3, TESTE)).is_empty());
+    // o produto que nao destaca os dois sai sem a resposta
+    cupom.itens[0].pis_cst = Some("06".into());
+    assert_eq!(cupom.pendencias(&sem(3)), Vec::new());
+}
+
 #[test]
 fn o_cupom_impresso_mostra_o_preco_da_etiqueta() {
     for desconto in ["", "5,00"] {

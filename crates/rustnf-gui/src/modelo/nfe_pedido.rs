@@ -122,7 +122,7 @@ fn icms_json(i: &ItemNfe, base: i64, c: &ContextoNfe) -> Value {
     Value::Object(m)
 }
 
-fn cst_do_pis(i: &ItemNfe, c: &ContextoNfe) -> String {
+pub(super) fn cst_do_pis(i: &ItemNfe, c: &ContextoNfe) -> String {
     i.pis_cst
         .as_ref()
         .filter(|s| !s.trim().is_empty())

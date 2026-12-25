@@ -116,16 +116,21 @@ pub fn cupom_da_recusada(
                     do_xml.valor = centavos_para_dinheiro(valor);
                     do_xml.desconto = centavos_para_dinheiro(desc);
                 } else {
-                    // o preco da nota nao e' o que o cliente pagou: a pessoa o digita
+                    // o preco e o desconto da nota nao sao os que o cliente viu: a pessoa os digita
                     do_xml.valor.clear();
+                    do_xml.desconto.clear();
                 }
             }
             // o desconto do cupom foi rateado entre os itens: volta inteiro para o campo do cupom
             // CALADO-OK: item sem desconto = 0; o que nao se lesse mudaria o total, e a aplicacao recusa dizendo os dois valores
             desconto += dinheiro_para_centavos(&std::mem::take(&mut do_xml.desconto)).unwrap_or(0);
             if do_xml.valor.is_empty() {
+                let e_o_desconto = match it.desconto {
+                    Some(d) if por_fora && d != Decimal::ZERO => " e confira o desconto do cupom",
+                    _ => "",
+                };
                 avisos.push(format!(
-                    "Digite o preço de \"{}\": o da nota não volta em reais e centavos.",
+                    "Digite o preço de \"{}\"{e_o_desconto}: o da nota não volta em reais e centavos.",
                     it.descricao
                 ));
             }
@@ -173,7 +178,8 @@ pub fn cupom_da_recusada(
 }
 
 /// O valor de uma unidade e o desconto do item como o cliente os viu, em centavos, a partir da nota que leva os dois sem o
-/// IBS e a CBS. O preco do cadastro vale quando da' o mesmo total; `None` quando nenhum preco de 2 casas da'.
+/// IBS e a CBS. O preco do cadastro vale quando da' o mesmo total; o desconto e' o que falta dele ate' o que o cliente
+/// pagou. `None` quando nenhum preco de 2 casas da'.
 fn da_etiqueta(it: &Item, cadastro: Option<&Produto>) -> Option<(i64, i64)> {
     let tributos = match &it.imposto.ibscbs {
         Some(g) => {
@@ -202,17 +208,18 @@ fn da_etiqueta(it: &Item, cadastro: Option<&Produto>) -> Option<(i64, i64)> {
     let total = |unitario: i64| Some(q.checked_mul(unitario)?.checked_add(500)? / 1000);
     let do_cadastro = cadastro
         .and_then(|p| dinheiro_para_centavos(&p.valor))
-        .filter(|u| total(*u).is_some_and(|t| (t - cheio).abs() <= folga));
+        .filter(|u| total(*u).is_some_and(|t| t >= pago && (t - cheio).abs() <= folga));
     let calculado = || {
         (0..=folga)
             .flat_map(|d| [cheio + d, cheio - d])
+            .filter(|t| *t >= pago)
             .find_map(|t| {
                 let u = (t.checked_mul(1000)? + q / 2) / q;
                 (u > 0 && total(u) == Some(t)).then_some(u)
             })
     };
     let unitario = do_cadastro.or_else(calculado)?;
-    Some((unitario, (total(unitario)? - pago).max(0)))
+    Some((unitario, total(unitario)? - pago))
 }
 
 /// O consumidor da nota e' o que o caixa emite: o CPF, sem nome (o de homologacao e' o texto de teste) nem endereco.

@@ -67,10 +67,12 @@ pub fn sem_tributos(
     let (mut cabe, mut passa) = (0, preco.saturating_add(1));
     while passa - cabe > 1 {
         let meio = cabe + (passa - cabe) / 2;
-        if total(meio)? <= preco {
-            cabe = meio;
-        } else {
+        // CALADO-OK: o valor pequeno demais para a conta (menor que a reducao em reais da base, por exemplo) sobe; a recusa
+        // que nao depende dele se repete no `calcular` depois do laco, e sai de la'
+        if total(meio).is_ok_and(|t| t > preco) {
             passa = meio;
+        } else {
+            cabe = meio;
         }
     }
     let mut item = calcular(cabe, sem_ajuste)?;

@@ -6,7 +6,7 @@
 #![cfg(feature = "nfe")]
 #![allow(clippy::unwrap_used)]
 
-use rustnf::reforma::calculo::{ibscbs_do_item, AjusteTolerancia, EntradaItem, ItemIbsCbs};
+use rustnf::reforma::calculo::{ibscbs_do_item, AjusteTolerancia, EntradaItem, ItemIbsCbs, RedBc};
 use rustnf::reforma::preco_final::{sem_tributos, tributos_do_item, SemTributos};
 use rustnf::reforma::ErroReforma;
 use serde_json::json;
@@ -104,6 +104,32 @@ fn todo_preco_fecha_com_aliquota_reduzida() {
 #[test]
 fn todo_preco_fecha_sem_tributo() {
     todo_preco_fecha("410001", 18);
+}
+
+/// Com R$ 80,00 fora da base, 98,10 + 1,88 de CBS (10,4% de 18,10) + 0,01 + 0,01: a conta recusa os valores abaixo dos 80,00, e
+/// a busca passa por eles.
+#[test]
+fn a_reducao_em_reais_nao_impede_o_preco_de_fechar() {
+    let conta = |preco| {
+        sem_tributos(preco, COBRADO, &|v, ajuste| {
+            ibscbs_do_item(&EntradaItem {
+                cst: "000".into(),
+                cclass_trib: "000001".into(),
+                vbc: reais(v),
+                data: COBRADO.into(),
+                red_bc: Some(RedBc {
+                    ibs: Some("80.00".into()),
+                    cbs: Some("80.00".into()),
+                }),
+                ajuste_tolerancia: ajuste,
+                ..EntradaItem::default()
+            })
+        })
+    };
+    let r = conta(10_000).unwrap();
+    assert_eq!((r.valor, r.item.cbs.v), (9_810, 188));
+    // e o preco menor que a reducao segue recusado
+    assert!(conta(5_000).is_err());
 }
 
 #[test]
