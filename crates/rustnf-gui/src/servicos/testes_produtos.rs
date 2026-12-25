@@ -319,7 +319,7 @@ fn trocar_o_codigo_na_tela_nao_perde_nem_engole_produto() {
         let mut novo = antes.clone();
         novo.codigo = para.into();
         novo.valor = "20,00".into();
-        e.servicos.salvar_produto(&e.config, novo, Some(&antes))
+        e.servicos.salvar_produto(&e.config, &novo, Some(&antes))
     };
     // o codigo de outro produto: recusa, e os dois ficam como estavam
     let recusa = salvar("P1", "p2").unwrap_err().texto();
@@ -341,7 +341,54 @@ fn trocar_o_codigo_na_tela_nao_perde_nem_engole_produto() {
     // o produto novo tambem nao engole o que ja' existe
     let novo = e
         .servicos
-        .salvar_produto(&e.config, da_janela("P2", "Outro"), None);
+        .salvar_produto(&e.config, &da_janela("P2", "Outro"), None);
     assert!(novo.is_err());
     assert_eq!(na_tela("P2").unwrap().descricao, "Filtro");
+}
+
+/// O que outro programa gravou durante a edicao nao volta atras calado, e o produto novo sem codigo nao toma o lugar de
+/// outro.
+#[test]
+fn trocar_o_codigo_ou_guardar_recusa_o_que_mudou_por_baixo() {
+    let e = ensaio(1);
+    e.servicos
+        .salvar_produto(&e.config, &da_janela("P1", "Cafe"), None)
+        .unwrap();
+    let aberto = e
+        .servicos
+        .ler_produtos(&e.config)
+        .cadastro
+        .produtos
+        .remove(0);
+    let mut editado = aberto.clone();
+    editado.descricao = "Cafe forte".into();
+    let guardar = |codigo: &str| {
+        let mut p = editado.clone();
+        p.codigo = codigo.into();
+        e.servicos.salvar_produto(&e.config, &p, Some(&aberto))
+    };
+    // a linha de comando muda o preco com a edicao aberta
+    let mut de_fora = e.comum().resolver("P1").unwrap();
+    de_fora.valor_unitario = "99.00".into();
+    e.comum().gravar(de_fora, Modo::Trocar).unwrap();
+    for codigo in ["P1", "P9", ""] {
+        let r = guardar(codigo).unwrap_err().texto();
+        assert!(r.contains("mudou no cadastro"), "{codigo:?}: {r}");
+    }
+    let p = e.comum().resolver("P1").unwrap();
+    assert_eq!(
+        (p.valor_unitario.as_str(), p.descricao.as_str()),
+        ("99.00", "Cafe")
+    );
+    // e depois o apaga: a edicao nao o cria de novo sem os dados que a tela nao mostra
+    e.comum().apagar("P1").unwrap();
+    assert!(guardar("P9").is_err());
+    assert!(e.comum().listar("").unwrap().is_empty());
+    // dois produtos novos sem codigo e com a mesma descricao: o segundo nao muda o primeiro
+    let mut filtro = da_janela("", "Filtro");
+    e.servicos.salvar_produto(&e.config, &filtro, None).unwrap();
+    filtro.valor = "1,00".into();
+    let _ = e.servicos.salvar_produto(&e.config, &filtro, None);
+    let l = e.comum().listar("").unwrap();
+    assert_eq!(l.iter().filter(|p| p.valor_unitario == "15.90").count(), 1);
 }

@@ -244,7 +244,7 @@ impl TelaProdutos {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    servicos.salvar_produto(&config, produto, anterior.as_ref())?;
+                    servicos.salvar_produto(&config, &produto, anterior.as_ref())?;
                     Ok::<_, crate::servicos::ErroTela>(servicos.ler_produtos(&config))
                 })
                 .await;

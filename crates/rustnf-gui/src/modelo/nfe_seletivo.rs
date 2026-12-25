@@ -294,9 +294,9 @@ pub fn perguntas(i: &ItemNfe, dia: NaiveDate) -> Perguntas {
 /// A resposta sem o que sobrou de outra situacao (o teor de quem trocou para "revendo"): o cadastro e' tambem da linha de
 /// comando, da API e do MCP, e a biblioteca recusa o campo que a situacao nao admite.
 #[must_use]
-pub fn so_o_que_vale(i: &ItemNfe) -> SeletivoDoItem {
+pub fn so_o_que_vale(i: &ItemNfe, dia: NaiveDate) -> SeletivoDoItem {
     let mut s = i.seletivo.do_cadastro();
-    let (Some(dia), Some(k)) = (inicio_da_tabela(), classe(&s.classe)) else {
+    let Some(k) = classe(&s.classe) else {
         return s;
     };
     let leva_conta = tabela_do_cst(k).is_some_and(|c| c.ind_gIS);
@@ -384,6 +384,15 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
         cst_reg: reg.and_then(|r| r.get(..3)).map(str::to_string),
         cclass_trib_is_reg: reg.map(str::to_string),
     })
+}
+
+/// A situacao respondida leva a conta do imposto e so' existe na NF-e (transferencia, consumo do fabricante, leilao...)?
+#[must_use]
+pub fn so_na_nfe(i: &ItemNfe, dia: NaiveDate) -> bool {
+    let na_nfce = |k: &ClassIS| k.documentos.iter().any(|d| d == Documento::Nfce.codigo());
+    sujeito(i, dia)
+        && classe(&i.seletivo.classe)
+            .is_some_and(|k| !na_nfce(k) && tabela_do_cst(k).is_some_and(|c| c.ind_gIS))
 }
 
 /// O grupo calculado pela biblioteca, ou a recusa dela; `None` quando o item nao leva o grupo.

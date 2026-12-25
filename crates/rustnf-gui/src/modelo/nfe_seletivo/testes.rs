@@ -490,7 +490,8 @@ fn o_cadastro_guarda_a_resposta_sem_a_base_da_venda() {
     let mut fora = i.clone();
     fora.ncm = "09012100".into();
     let f = Produto::do_item(&fora);
-    assert_eq!(f.para_cadastro("P1".into(), Some(&c), 1).extipi, "");
+    let sem_nada = f.para_cadastro("P1".into(), Some(&c), 1);
+    assert_eq!((sem_nada.extipi.as_str(), sem_nada.seletivo), ("", None));
     let m = montada(&venda(fora), &no_dia(1, COBRADO)).unwrap();
     assert!(!m.xml.contains("<EXTIPI>"), "{}", m.xml);
     // a que a linha de comando gravou num produto fora da lista fica

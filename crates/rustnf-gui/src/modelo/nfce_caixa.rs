@@ -456,6 +456,12 @@ fn pendencias_do_item(n: usize, i: &ItemNfe, c: &ContextoNfe, p: &mut Vec<Penden
             "Confira a situação do Imposto Seletivo do produto em Produtos, ou emita pela Nova NF-e.",
         ));
     }
+    if nfe_seletivo::so_na_nfe(i, c.hoje) {
+        p.push(PendenciaCaixa::nova(
+            format!("A situação de {nome} no Imposto Seletivo não vale no cupom."),
+            "Emita pela Nova NF-e, ou corrija a situação do produto em Produtos.",
+        ));
+    }
     let cobrando = c.hoje >= rustnf::reforma::calendario::inicio_cobranca();
     let sem_resposta = i.seletivo.classe.trim().is_empty() && nfe_seletivo::sujeito(i, c.hoje);
     if cobrando && sem_resposta && i.origem == Origem::Fabricou {

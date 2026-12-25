@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro};
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_nova::ItemNfe;
-use super::nfe_seletivo::{inicio_da_tabela, so_o_que_vale, sujeito, SeletivoDoItem};
+use super::nfe_seletivo::{dia_do_cadastro, so_o_que_vale, sujeito, SeletivoDoItem};
 
 /// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
 pub const ARQUIVO: &str = "produtos.json";
@@ -527,16 +527,18 @@ impl Produto {
         }
         c.producao_propria = self.origem == Origem::Fabricou;
         c.cfop = self.fixado.cfop.clone().unwrap_or_default();
-        // a tela so' mostra a excecao da TIPI no produto da lista do Imposto Seletivo: nos outros fica a do cadastro,
+        // a tela so' mostra a excecao da TIPI e a resposta no produto da lista do Imposto Seletivo: nos outros fica o do cadastro,
         // que e' do NCM dele
-        if inicio_da_tabela().is_some_and(|d| sujeito(&self.para_item(), d)) {
+        let dia = dia_do_cadastro(chrono::Utc::now().date_naive());
+        if sujeito(&self.para_item(), dia) {
             c.extipi = self.extipi.trim().to_string();
+            // so' refeito quando a pessoa mexeu nele, como o ICMS
+            if c.ncm != ncm_antes || antes.as_ref().map(|a| &a.seletivo) != Some(&self.seletivo) {
+                c.seletivo = seletivo_do_cadastro(&so_o_que_vale(&self.para_item(), dia));
+            }
         } else if c.ncm != ncm_antes {
             c.extipi.clear();
-        }
-        // so' refeito quando a pessoa mexeu nele, como o ICMS
-        if antes.as_ref().map(|a| &a.seletivo) != Some(&self.seletivo) {
-            c.seletivo = seletivo_do_cadastro(&so_o_que_vale(&self.para_item()));
+            c.seletivo = None;
         }
         let icms_igual = antes.as_ref().is_some_and(|a| {
             a.origem_mercadoria == self.origem_mercadoria
