@@ -145,6 +145,25 @@ fn sefin(s: &Sefin) -> Resultado {
     if s.pfx.contains('\0') {
         return Err(ErroConfig::invalido(sec, "pfx", "caminho invalido"));
     }
+    if s.ca_pem.contains('\0') {
+        return Err(ErroConfig::invalido(sec, "ca_pem", "caminho invalido"));
+    }
+    for (nome, url) in &s.urls {
+        if !matches!(nome.as_str(), "sefin" | "adn") {
+            return Err(ErroConfig::invalido(
+                "sefin.urls",
+                nome.as_str(),
+                "servico desconhecido: use sefin ou adn",
+            ));
+        }
+        if !super::nfe::url_permitida(url) || url.contains(char::is_whitespace) {
+            return Err(ErroConfig::invalido(
+                "sefin.urls",
+                nome.as_str(),
+                "use https (http so' no proprio computador) e sem espacos",
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -316,6 +335,33 @@ mod testes {
             Err(ErroConfig::Invalido { secao, campo, .. }) => (secao, campo),
             outro => panic!("esperava Invalido, veio {outro:?}"),
         }
+    }
+
+    #[test]
+    fn os_enderecos_da_sefin_so_com_nome_conhecido_e_https_ou_o_proprio_computador() {
+        let com = |nome: &str, url: &str| {
+            let mut c = Config::default();
+            c.sefin.urls.insert(nome.into(), url.into());
+            c
+        };
+        assert_eq!(com("sefin", "https://127.0.0.1:4070/x").validar(), Ok(()));
+        assert_eq!(com("adn", "http://localhost:4070/x").validar(), Ok(()));
+        for (nome, url) in [
+            ("sefim", "https://localhost/x"),
+            ("sefin", "http://exemplo.com.br/x"),
+            ("sefin", "http://127.0.0.1:80@exemplo.com.br/x"),
+            ("adn", "https://localhost/a b"),
+            ("adn", ""),
+        ] {
+            assert_eq!(
+                campo_do_erro(&com(nome, url)),
+                ("sefin.urls".into(), nome.into()),
+                "{url}"
+            );
+        }
+        let mut c = Config::default();
+        c.sefin.ca_pem = "raiz\0.pem".into();
+        assert_eq!(campo_do_erro(&c), ("sefin".into(), "ca_pem".into()));
     }
 
     #[test]

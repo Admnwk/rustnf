@@ -507,7 +507,8 @@ seção e o campo no erro.
 | seção | campos |
 |---|---|
 | `[emitente]` | `cnpj` ou `cpf`, `nome`, `inscricao_municipal`, `municipio` (IBGE, 7 dígitos), `op_simples` (1, 2 ou 3), `regime_apuracao` (0 = não informar), `regime_especial`, `serie`, `aliquota_iss` (vazio = não informar) |
-| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção) |
+| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção), `ca_pem` (arquivo PEM com uma raiz de confiança a mais, para um simulador) |
+| `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para um simulador: `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador |
 | `[notas]` | `pasta` (vazio = não guardar) |
 | `[danfse]` | `canhoto` |
 | `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |
@@ -653,7 +654,8 @@ Com `[notas].pasta`, o `emitir` guarda cada nota autorizada, sem banco de dados:
 Sem `numero` no pedido, o `emitir` usa o próximo da série. O número só avança em nota autorizada ou recuperada
 (rejeitada ou pendente não gasta número) e nunca volta atrás. Nota recuperada é a que já existia na Sefin com
 aquela série e aquele número de DPS: se os dados dela não forem os do pedido (sobra de uma tentativa anterior), a
-resposta traz `recuperada_difere` com o que difere (tomador, valor, código do serviço, competência) e a nota do pedido
+resposta traz `recuperada_difere` com o que difere (tomador, valor, código do serviço, competência, ou a situação, quando a nota
+que existe está cancelada ou substituída) e a nota do pedido
 NÃO foi emitida; emita de novo, que o número já avançou. A situação de cada nota no índice é `autorizada`, `cancelada`, `substituida` ou `analise_fiscal` (um índice com as duas últimas não é lido pela versão 0.4.0). O `cancelar` marca a nota como cancelada no índice; o `evento registrar` de um 101103 a marca em análise fiscal; o `notas atualizar` confere todas na Sefin; se a Sefin
 recusar o pedido e a nota já tiver o cancelamento registrado (envio anterior sem resposta, ou feito em outro lugar), a
 resposta é `registrado` com `recuperada: true`, e as mensagens da recusa vêm em `alertas`.
@@ -1068,6 +1070,9 @@ chave de acesso conferida.
   emiti-lo depois, regra 3B08-100).
 * Nota **pendente** (enviada sem resultado) conta como gasta até se saber: ela pode ter sido autorizada. Por isso a
   NF-e assinada é gravada antes do envio.
+* **Emissões ao mesmo tempo** na mesma pasta (duas janelas, vários processos) levam números seguidos. Sem `numero` no pedido,
+  a nota que perdeu o número para outra emissão é montada e assinada de novo com o seguinte. O `numero` que o pedido traz
+  nunca muda: ocupado, é recusado.
 * **Homologação e produção têm numeração separada**, na mesma pasta e na mesma série: a nota de teste não gasta o número
   da produção. A pasta das versões até a 0.51 se separa sozinha na primeira gravação: a homologação continua de onde estava
   e a produção recebe de volta só os últimos números que foram de notas de teste. Na dúvida (número sem nota na

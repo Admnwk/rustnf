@@ -31,6 +31,10 @@ folga_relogio_s = 60             # segundos tirados do relogio no dhEmi que o pe
 assinatura = "sha256"            # sha256 | sha1: algoritmo da assinatura da DPS e dos eventos
 leiaute = "auto"                 # auto | nt009: em producao, auto = leiaute 1.01 (NT 004); nt009 = leiaute 1.02 nos
                                  # endpoints novos. Na producao restrita, sempre 1.02
+ca_pem = ""                      # raiz de confianca a mais (arquivo PEM): so' para simulador
+# [sefin.urls]                   # enderecos que trocam os oficiais (simulador local); https, ou http so' neste computador
+# sefin = "http://127.0.0.1:4070/SefinNacional"   # a base da Sefin Nacional
+# adn = "http://127.0.0.1:4070/contribuintes"     # a do Ambiente de Dados Nacional (notas recebidas)
 
 [notas]
 pasta = "notas"                  # vazio = nao guardar; guarda o XML, o indice e a numeracao da DPS

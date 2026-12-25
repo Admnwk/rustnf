@@ -5,7 +5,6 @@
 //! O cliente da SEFAZ montado a partir da configuracao: UF, ambiente, tempo limite, esperas do retorno, enderecos que
 //! trocam os da tabela (simulador) e a raiz de confianca extra.
 
-use std::path::Path;
 use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::Certificado;
@@ -66,17 +65,7 @@ pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
 ///
 /// [`Erro::Entrada`] se o arquivo nao existe ou nao abre (a mensagem nao cita o caminho).
 pub fn ler_ca_pem(config: &Config) -> Result<Option<Vec<u8>>, Erro> {
-    let caminho = &config.nfe.ca_pem;
-    if caminho.is_empty() {
-        return Ok(None);
-    }
-    std::fs::read(Path::new(caminho)).map(Some).map_err(|e| {
-        Erro::Entrada(if e.kind() == std::io::ErrorKind::NotFound {
-            "a raiz de confianca ([nfe].ca_pem): arquivo nao encontrado".into()
-        } else {
-            "nao foi possivel ler a raiz de confianca ([nfe].ca_pem)".to_string()
-        })
-    })
+    crate::certificado::ler_raiz(&config.nfe.ca_pem, "[nfe].ca_pem")
 }
 
 /// O cliente real: `reqwest` com TLS mutuo pelo A1, as raizes da ICP-Brasil e a CA extra da configuracao.

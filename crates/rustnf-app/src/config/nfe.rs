@@ -250,7 +250,7 @@ fn contingencia(n: &Nfe) -> Result<(), ErroConfig> {
 
 /// `https`, ou `http` so' no proprio computador. O endereco e' LIDO (antes era o comeco do texto: os hosts
 /// `localhost.evil.com`, `127.0.0.1@evil.com` e `127.0.0.10` passavam, e a NF-e assinada ia em claro para outro computador).
-fn url_permitida(url: &str) -> bool {
+pub(super) fn url_permitida(url: &str) -> bool {
     let Ok(u) = reqwest::Url::parse(url) else {
         return false;
     };

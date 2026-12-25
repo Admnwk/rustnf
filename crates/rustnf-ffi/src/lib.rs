@@ -24,6 +24,7 @@ use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::nfse::base::agora_com_folga;
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf_app::cadastros::{Cadastros, Cliente, Conjunto, Mensal, Servico};
+use rustnf_app::certificado::Enderecos;
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
 use rustnf_app::notas::{Notas, Registro, Situacao};
@@ -672,6 +673,7 @@ impl Motor {
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
             config.sefin.folga_relogio_s,
+            &Enderecos::da_config(&config.sefin).map_err(falha)?,
             Some(&self.pasta_notas(config)),
         )
         .map_err(falha)
@@ -1306,6 +1308,7 @@ impl Motor {
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
             config.sefin.folga_relogio_s,
+            &Enderecos::da_config(&config.sefin).map_err(falha)?,
         )
         .map_err(falha)?;
         let (ok, frase) = Self::runtime()?.block_on(cliente.testar());

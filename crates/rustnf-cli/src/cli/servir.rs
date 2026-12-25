@@ -9,6 +9,7 @@ use std::net::IpAddr;
 use std::path::Path;
 use std::time::Duration;
 
+use rustnf_app::certificado::Enderecos;
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::Efetiva;
 use rustnf_app::limites::Limites;
@@ -268,6 +269,7 @@ pub(super) fn estado_com_emissao(
         resolver::tempo_sefin(e),
         &e.config.sefin.leiaute,
         e.config.sefin.folga_relogio_s,
+        &Enderecos::da_config(&e.config.sefin)?,
         &e.config.notas.pasta,
     )?;
     // a NF-e usa o mesmo certificado e a `[nfe]` do mesmo arquivo de configuracao que a linha de comando le; o ambiente

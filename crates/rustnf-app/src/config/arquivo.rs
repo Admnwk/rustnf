@@ -367,6 +367,25 @@ mod testes {
     }
 
     #[test]
+    fn os_enderecos_da_sefin_vao_e_voltam_e_vazios_nao_entram_no_arquivo() {
+        let pasta = PastaTemporaria::nova("cfg-sefin-urls");
+        let caminho = pasta.caminho().join("rustnf.toml");
+        let mut c = Config::default();
+        c.salvar(&caminho).unwrap();
+        // a versao anterior do programa recusa campo que nao conhece
+        let lido: toml::Value =
+            toml::from_str(&std::fs::read_to_string(&caminho).unwrap()).unwrap();
+        assert!(lido["sefin"].get("ca_pem").is_none());
+        assert!(lido["sefin"].get("urls").is_none());
+        c.sefin.ca_pem = "raiz.pem".into();
+        c.sefin
+            .urls
+            .insert("sefin".into(), "https://localhost:4070/x".into());
+        c.salvar(&caminho).unwrap();
+        assert_eq!(Config::ler(&caminho).unwrap(), c);
+    }
+
+    #[test]
     fn salvar_recusa_valor_invalido_sem_tocar_no_arquivo() {
         let pasta = PastaTemporaria::nova("cfg-salvar-invalido");
         let caminho = pasta.escrever("rustnf.toml", "[servidor]\nporta = 7\n");

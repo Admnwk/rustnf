@@ -917,6 +917,10 @@ mod testes {
             },
             ..Config::default()
         };
+        c.sefin.ca_pem = "raiz.pem".into();
+        c.sefin
+            .urls
+            .insert("sefin".into(), "https://localhost:4070/x".into());
         c.aliquotas.push(Aliquota {
             ano: 2028,
             cbs_referencia: "8.8".into(),
@@ -929,6 +933,7 @@ mod testes {
         let salvo = f.para_config();
         assert_eq!(salvo.servidor, c.servidor);
         assert_eq!(salvo.aliquotas, c.aliquotas);
+        assert_eq!(salvo.sefin, c.sefin);
         assert_eq!(salvo.emitente.nome, "NOVO NOME");
         // e continuam la depois de gravar e editar de novo
         f.marcar_salvo(&salvo);
