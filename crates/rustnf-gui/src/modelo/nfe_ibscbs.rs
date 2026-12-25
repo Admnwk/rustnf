@@ -49,10 +49,13 @@ pub(super) struct Valores {
 impl Valores {
     /// Como digitado: a Nova NF-e, e o Caixa de quem nao leva o grupo.
     pub(super) fn digitados(i: &ItemNfe) -> Self {
+        // CALADO-OK: sem preco ou quantidade, a pendencia do produto cobra e a nota nao sai
         let produto = i.produto_centavos().unwrap_or(0);
         Self {
             produto,
+            // CALADO-OK: o desconto que nao se le e' pendencia do produto
             desconto: i.desconto_centavos().unwrap_or(0).clamp(0, produto),
+            // CALADO-OK: a pendencia do preco, acima
             unitario: decimal(i.valor_centavos().unwrap_or(0)),
             ajuste: AjusteTolerancia::default(),
         }
@@ -98,6 +101,7 @@ pub(super) fn valores(
         unitario: if produto == v.produto {
             v.unitario
         } else {
+            // CALADO-OK: sem preco o produto e' zero, e o ramo de cima responde
             unitario(i.valor_centavos().unwrap_or(0), v.produto, produto)
         },
         produto,
@@ -157,6 +161,7 @@ fn entrada(
     // o Imposto Seletivo cobrado integra a base do IBS e da CBS (Constituicao, art. 153, par. 6o, IV)
     let base = venda + nfe_seletivo::cobrado(i, c, doc) - fora_da_base(d, i, c, regime, venda);
     EntradaItem {
+        // CALADO-OK: a classificacao curta demais e' pendencia do produto (`problema`)
         cst: class.get(..3).unwrap_or_default().to_string(),
         cclass_trib: class,
         vbc: decimal(base),

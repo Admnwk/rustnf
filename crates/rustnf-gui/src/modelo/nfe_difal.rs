@@ -152,6 +152,7 @@ pub(super) fn centavos(d: &DadosNfe, i: &ItemNfe, c: &ContextoNfe, base_centavos
     // CALADO-OK: sem o grupo nao ha' DIFAL, e a aliquota que falta ou nao serve e' pendencia do produto
     entrada(d, i, c, base_centavos)
         .and_then(|e| difal::calcular(&e).ok())
+        // CALADO-OK: o estado sem fundo de pobreza nao tem o valor
         .map_or(0, |g| g.v_icms_uf_dest + g.v_fcp_uf_dest.unwrap_or(0))
 }
 

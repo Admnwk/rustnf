@@ -101,6 +101,7 @@ pub fn sem_tributos(
 fn repartir(it: &ItemIbsCbs, sobra: i64) -> Option<AjusteTolerancia> {
     // quanto o valor exato passa do arredondado, em centavos x 1.000.000
     let fracao = |e: &Esfera, reducao: Option<i64>| {
+        // CALADO-OK: item sem reducao da base
         let exato = i128::from(it.vbc - reducao.unwrap_or(0)) * i128::from(e.p_efet);
         exato - i128::from(e.v_dif + e.v_dev + e.v) * 1_000_000
     };

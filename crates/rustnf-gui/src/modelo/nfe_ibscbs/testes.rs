@@ -359,6 +359,7 @@ fn o_unitario_tem_ate_dez_casas_e_no_minimo_duas() {
     assert_eq!(unitario(1_000, 1_000, 1_000), "10.00");
     assert_eq!(unitario(40, 120, 100), "0.3333333333");
     assert_eq!(unitario(40, 120, 109), "0.3633333333");
+    assert_eq!(unitario(40, 120, 110), "0.3666666667");
     // 0,350 de 39,90 = 13,97: o unitario segue os 39,90, e nao os 13,97 arredondados
     assert_eq!(unitario(3_990, 1_397, 1_270), "36.2727272727");
 }
