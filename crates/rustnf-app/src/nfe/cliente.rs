@@ -3,9 +3,8 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O cliente da SEFAZ montado a partir da configuracao: UF, ambiente, tempo limite, esperas do retorno, enderecos que
-//! trocam os da tabela (simulador) e a raiz de confianca extra.
+//! trocam os da tabela (servidor de teste) e a raiz de confianca extra.
 
-use std::path::Path;
 use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::Certificado;
@@ -33,7 +32,8 @@ fn servico(nome: &str) -> Option<Servico> {
 ///
 /// # Errors
 ///
-/// [`Erro::Uso`] se `[nfe].uf` esta vazia (sem UF nao ha autorizador).
+/// [`Erro::Uso`] se `[nfe].uf` esta vazia (sem UF nao ha autorizador) ou, em producao, com um endereco de `[nfe.urls]` que
+/// nao e' do governo.
 pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
     let n = &config.nfe;
     if n.uf.is_empty() {
@@ -41,6 +41,11 @@ pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
             "informe a UF do emitente em [nfe].uf do arquivo de configuracao".into(),
         ));
     }
+    crate::certificado::so_oficial_em_producao(
+        "[nfe.urls]",
+        n.tp_amb() == 1,
+        n.endereco_nao_oficial().as_deref(),
+    )?;
     let ambiente = if n.ambiente == "producao" {
         Ambiente::Producao
     } else {
@@ -66,17 +71,7 @@ pub fn config_sefaz(config: &Config) -> Result<ConfigSefaz, Erro> {
 ///
 /// [`Erro::Entrada`] se o arquivo nao existe ou nao abre (a mensagem nao cita o caminho).
 pub fn ler_ca_pem(config: &Config) -> Result<Option<Vec<u8>>, Erro> {
-    let caminho = &config.nfe.ca_pem;
-    if caminho.is_empty() {
-        return Ok(None);
-    }
-    std::fs::read(Path::new(caminho)).map(Some).map_err(|e| {
-        Erro::Entrada(if e.kind() == std::io::ErrorKind::NotFound {
-            "a raiz de confianca ([nfe].ca_pem): arquivo nao encontrado".into()
-        } else {
-            "nao foi possivel ler a raiz de confianca ([nfe].ca_pem)".to_string()
-        })
-    })
+    crate::certificado::ler_raiz(&config.nfe.ca_pem, "[nfe].ca_pem")
 }
 
 /// O cliente real: `reqwest` com TLS mutuo pelo A1, as raizes da ICP-Brasil e a CA extra da configuracao.

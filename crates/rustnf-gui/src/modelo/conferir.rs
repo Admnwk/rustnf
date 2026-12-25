@@ -18,10 +18,10 @@ use super::mascara::frase;
 /// Acima de quantas notas a tela diz quanto tempo leva e pede confirmacao antes de comecar.
 pub const LIMITE_SEM_CONFIRMAR: usize = 50;
 
-/// Quantas consultas a Sefin recebe, no minimo, por nota: os quatro eventos que decidem a situacao (cancelamento,
-/// cancelamento deferido, substituicao e pedido de analise fiscal) e a consulta da nota. O que a Sefin demora para
-/// responder nao entra na conta.
-pub const CONSULTAS_POR_NOTA: u32 = 5;
+/// Quantas consultas a Sefin recebe, no minimo, por nota: os cinco eventos que decidem a situacao (cancelamento,
+/// cancelamento deferido e por oficio, substituicao e pedido de analise fiscal) e a consulta da nota. O que a Sefin demora
+/// para responder nao entra na conta.
+pub const CONSULTAS_POR_NOTA: u32 = 6;
 
 /// Com `total` notas e este intervalo entre as consultas, e' preciso confirmar antes de comecar.
 #[must_use]
@@ -397,10 +397,10 @@ mod testes {
     #[test]
     fn o_tempo_minimo_e_so_a_espera_entre_as_consultas() {
         let i = Duration::from_millis(200);
-        // 1 nota: 5 consultas, 4 esperas
-        assert_eq!(tempo_minimo(1, i), Duration::from_millis(800));
-        // 60 notas: 300 consultas, 299 esperas de 200 ms
-        assert_eq!(tempo_minimo(60, i), Duration::from_millis(59_800));
+        // 1 nota: 6 consultas, 5 esperas
+        assert_eq!(tempo_minimo(1, i), Duration::from_millis(1_000));
+        // 60 notas: 360 consultas, 359 esperas de 200 ms
+        assert_eq!(tempo_minimo(60, i), Duration::from_millis(71_800));
         assert_eq!(tempo_minimo(0, i), Duration::ZERO);
         assert_eq!(tempo_minimo(200, Duration::ZERO), Duration::ZERO);
     }
@@ -424,7 +424,7 @@ mod testes {
         let t = pergunta_de_confirmacao(120, Duration::from_millis(200));
         assert!(t.contains("120 notas"), "{t}");
         assert!(t.contains("200 ms"), "{t}");
-        assert!(t.contains("cerca de 2 minutos"), "{t}");
+        assert!(t.contains("cerca de 3 minutos"), "{t}");
         assert!(t.contains("Pode parar"), "{t}");
     }
 

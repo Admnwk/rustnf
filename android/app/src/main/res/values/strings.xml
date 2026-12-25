@@ -131,6 +131,7 @@
     <string name="emitir_enviando">Enviando para a Receita…</string>
     <string name="emitir_interrompido">O app foi fechado durante o envio e não viu a resposta da Receita. Veja em Notas emitidas se a nota já saiu. Se ela não estiver lá, emita de novo com os mesmos dados.</string>
     <string name="nota_autorizada">Nota autorizada.</string>
+    <string name="nota_nao_conferida">A nota já existia na Receita, e não deu para saber se ela foi cancelada.</string>
     <string name="nota_numero">Número: %1$s</string>
     <string name="nota_chave">Chave: %1$s</string>
 

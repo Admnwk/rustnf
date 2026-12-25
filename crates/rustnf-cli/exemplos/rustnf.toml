@@ -31,6 +31,10 @@ folga_relogio_s = 60             # segundos tirados do relogio no dhEmi que o pe
 assinatura = "sha256"            # sha256 | sha1: algoritmo da assinatura da DPS e dos eventos
 leiaute = "auto"                 # auto | nt009: em producao, auto = leiaute 1.01 (NT 004); nt009 = leiaute 1.02 nos
                                  # endpoints novos. Na producao restrita, sempre 1.02
+ca_pem = ""                      # raiz de confianca a mais (arquivo PEM): so' para servidor de teste seu
+# [sefin.urls]                   # enderecos que trocam os oficiais (servidor de teste seu; em producao, so' .gov.br); https, ou http so' aqui
+# sefin = "http://127.0.0.1:4070/SefinNacional"   # a base da Sefin Nacional
+# adn = "http://127.0.0.1:4070/contribuintes"     # a do Ambiente de Dados Nacional (notas recebidas)
 
 [notas]
 pasta = "notas"                  # vazio = nao guardar; guarda o XML, o indice e a numeracao da DPS
@@ -57,8 +61,8 @@ tempo_limite_s = 60              # tempo limite de cada chamada a SEFAZ
 tentativas_retorno = 5           # consultas do recibo de um lote que segue em processamento
 intervalo_retorno_s = 3          # espera entre elas (a SEFAZ rejeita consulta em rajada)
 canhoto = true                   # canhoto de recebimento no DANFE
-ca_pem = ""                      # raiz de confianca a mais (arquivo PEM): so' para simulador ou homologacao propria
-# [nfe.urls]                     # enderecos que trocam os da tabela oficial (simulador local): status, autorizacao,
+ca_pem = ""                      # raiz de confianca a mais (arquivo PEM): so' para servidor de teste seu ou homologacao propria
+# [nfe.urls]                     # enderecos que trocam os da tabela oficial (servidor de teste seu): status, autorizacao,
 # autorizacao = "http://127.0.0.1:4050/NFeAutorizacao4/NFeAutorizacao4.asmx"   # retorno, consulta, eventos, inutilizacao
 
 [nfe.endereco]                   # o endereco do emitente na NF-e (o municipio vem de [emitente].municipio)
@@ -71,7 +75,7 @@ municipio = "Sao Paulo"
 cep = "01001000"
 fone = "1133334444"
 
-# NFC-e (modelo 65): o emitente, o endereco, a IE, o CRT, o certificado, a senha no cofre, as URLs de simulador
+# NFC-e (modelo 65): o emitente, o endereco, a IE, o CRT, o certificado, a senha no cofre, as URLs trocadas
 # ([nfe.urls]) e a pasta de notas sao os de cima; a NFC-e guarda em [notas].pasta, na subpasta nfce/, com numeracao
 # propria (a serie 1 do 65 nao e' a serie 1 da NF-e). O VALOR do CSC nunca vai para este arquivo: `rustnf nfce csc guardar`.
 [nfce]

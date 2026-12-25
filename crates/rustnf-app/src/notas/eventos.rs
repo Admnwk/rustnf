@@ -20,9 +20,9 @@ use rustnf::nfse::leitura::ler_evento;
 use super::{chave_estrita, ErroNotas, Notas, Registro, Situacao};
 use crate::atomico;
 
-/// Os eventos que tiram a nota de autorizada: cancelamento (101101), cancelamento por substituicao (105102) e
-/// cancelamento deferido em analise fiscal (105104).
-pub const EVENTOS_DE_CANCELAMENTO: [&str; 3] = ["101101", "105102", "105104"];
+/// Os eventos que tiram a nota de autorizada: cancelamento (101101), cancelamento por substituicao (105102), deferido em
+/// analise fiscal (105104) e por oficio (305101).
+pub const EVENTOS_DE_CANCELAMENTO: [&str; 4] = rustnf::nfse::eventos::TIRAM_DE_VALOR;
 
 /// Um evento guardado de uma nota.
 #[derive(Debug, Clone, PartialEq, Eq)]

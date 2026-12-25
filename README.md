@@ -33,8 +33,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.54.0: emissões ao mesmo tempo não disputam mais o número, e a nota de serviço cancelada não passa por emitida.** Na mesma
+  pasta de notas, a segunda NF-e, NFC-e ou EPEC sai com o número seguinte em vez de ser recusada. A NFS-e que já existia na
+  Sefin e está cancelada, também pelo fisco, volta com aviso de que a nota do pedido não foi emitida. Em
+  produção, o rustnf só envia nota a endereço do governo (`.gov.br`). Detalhes no CHANGELOG.
 * **0.53.0: as alíquotas do IBS e da CBS até 28/02/2027, a NF-e do EPEC recusada tem conserto e a nota de serviço sem resposta
   fica anotada.** A SEFAZ aceita as alíquotas de 2026 e de 2027 até 28/02/2027 (NT 2025.002 v1.62), e a tabela cClassTrib é a
   v1.80. A NF-e emitida pelo EPEC que a SEFAZ da UF recusa se corrige com a mesma chave, sem repetir a venda. A nota de serviço
@@ -507,10 +511,11 @@ seção e o campo no erro.
 | seção | campos |
 |---|---|
 | `[emitente]` | `cnpj` ou `cpf`, `nome`, `inscricao_municipal`, `municipio` (IBGE, 7 dígitos), `op_simples` (1, 2 ou 3), `regime_apuracao` (0 = não informar), `regime_especial`, `serie`, `aliquota_iss` (vazio = não informar) |
-| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção) |
+| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção), `ca_pem` (arquivo PEM com uma raiz de confiança a mais, para um servidor de teste seu) |
+| `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para quem tem um servidor de teste seu (o rustnf não traz um): `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador. Vale só no ambiente de teste: em produção, o rustnf recusa endereço que não é `.gov.br`, e a janela mostra o selo "Endereço não oficial" |
 | `[notas]` | `pasta` (vazio = não guardar) |
 | `[danfse]` | `canhoto` |
-| `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |
+| `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço da empresa e os endereços que trocam os oficiais; veja [NF-e](#nf-e-modelo-55) |
 | `[servidor]` | `endereco`, `porta`, `limite_corpo`, `tempo_limite_s`, `origens_permitidas` |
 | `[interface]` | `tema` (`sistema`, `claro` ou `escuro`; padrão `sistema`): preferência do programa para Windows, a linha de comando não a usa |
 | `[reforma]` | `inicio_cobranca` (`AAAA-MM-DD`, dia 1º de um mês de 2027; vazio = 01/03/2027, o do acordo homologado no STF em 21/12/2026) |
@@ -633,7 +638,7 @@ $ rustnf notas atualizar --de 2026-10-01 --ate 2026-10-31 --pfx certificado.pfx 
   as sequências do tipo, e não aceita um evento antigo no lugar.
 * `notas atualizar [--de --ate --situacao --busca] [--intervalo-ms N]` consulta uma nota e uma consulta por vez, com
   um intervalo entre elas (200 ms por padrão, cortesia com o serviço). A regra, parando no primeiro evento que decide:
-  101101 ou 105104, cancelada; 105102, substituída; 101103 sem decisão (mais pedidos do que 105105), em análise fiscal;
+  101101, 105104 ou 305101, cancelada; 105102, substituída; 101103 sem decisão (mais pedidos do que 105105), em análise fiscal;
   senão, autorizada, e a Sefin precisa confirmar que a nota existe. Imprime o que mudou e o que falhou e sai com 4 se
   alguma nota não pôde ser conferida (sem resposta, recusa, nota não encontrada). Uma nota que a pasta dá como
   cancelada ou substituída e que a Sefin não mostra assim **nunca volta para autorizada**: ela vai para as falhas, como
@@ -653,8 +658,10 @@ Com `[notas].pasta`, o `emitir` guarda cada nota autorizada, sem banco de dados:
 Sem `numero` no pedido, o `emitir` usa o próximo da série. O número só avança em nota autorizada ou recuperada
 (rejeitada ou pendente não gasta número) e nunca volta atrás. Nota recuperada é a que já existia na Sefin com
 aquela série e aquele número de DPS: se os dados dela não forem os do pedido (sobra de uma tentativa anterior), a
-resposta traz `recuperada_difere` com o que difere (tomador, valor, código do serviço, competência) e a nota do pedido
-NÃO foi emitida; emita de novo, que o número já avançou. A situação de cada nota no índice é `autorizada`, `cancelada`, `substituida` ou `analise_fiscal` (um índice com as duas últimas não é lido pela versão 0.4.0). O `cancelar` marca a nota como cancelada no índice; o `evento registrar` de um 101103 a marca em análise fiscal; o `notas atualizar` confere todas na Sefin; se a Sefin
+resposta traz `recuperada_difere` com o que difere (tomador, valor, código do serviço, competência, ou a situação, quando a nota
+que existe está cancelada ou substituída) e a nota do pedido
+NÃO foi emitida; emita de novo, que o número já avançou. A nota recuperada traz também `cancelada` (`true`, `false`, ou `null` com um
+`aviso`, quando a Sefin não respondeu). A situação de cada nota no índice é `autorizada`, `cancelada`, `substituida` ou `analise_fiscal` (um índice com as duas últimas não é lido pela versão 0.4.0). O `cancelar` marca a nota como cancelada no índice; o `evento registrar` de um 101103 a marca em análise fiscal; o `notas atualizar` confere todas na Sefin; se a Sefin
 recusar o pedido e a nota já tiver o cancelamento registrado (envio anterior sem resposta, ou feito em outro lugar), a
 resposta é `registrado` com `recuperada: true`, e as mensagens da recusa vêm em `alertas`.
 As gravações são atômicas (arquivo temporário e `rename`); o nome do arquivo vem só da chave de acesso conferida. A
@@ -1033,8 +1040,8 @@ usa outro serviço, outra numeração e outro documento.
 | `tentativas_retorno` | consultas do recibo de um lote que segue em processamento | 5 |
 | `intervalo_retorno_s` | espera entre elas (a SEFAZ rejeita consulta em rajada) | 3 |
 | `canhoto` | canhoto de recebimento no DANFE | `true` |
-| `ca_pem` | arquivo PEM com uma raiz de confiança a mais (simulador ou homologação própria) | vazio |
-| `[nfe.urls]` | endereços que trocam os da tabela oficial, por serviço: `status`, `autorizacao`, `retorno`, `consulta`, `eventos`, `inutilizacao`, `distribuicao` (`https`, ou `http` só no próprio computador) | vazio |
+| `ca_pem` | arquivo PEM com uma raiz de confiança a mais (servidor de teste seu ou homologação própria) | vazio |
+| `[nfe.urls]` | endereços que trocam os da tabela oficial, por serviço: `status`, `autorizacao`, `retorno`, `consulta`, `eventos`, `inutilizacao`, `distribuicao` (`https`, ou `http` só no próprio computador; em produção, só `.gov.br`) | vazio |
 | `[nfe.endereco]` | `logradouro`, `numero`, `complemento`, `bairro`, `cod_municipio`, `municipio`, `cep`, `fone` | vazio |
 
 ### Pasta de notas da NF-e
@@ -1068,6 +1075,9 @@ chave de acesso conferida.
   emiti-lo depois, regra 3B08-100).
 * Nota **pendente** (enviada sem resultado) conta como gasta até se saber: ela pode ter sido autorizada. Por isso a
   NF-e assinada é gravada antes do envio.
+* **Emissões ao mesmo tempo** na mesma pasta (duas janelas, vários processos) levam números seguidos. Sem `numero` no pedido,
+  a nota que perdeu o número para outra emissão é montada e assinada de novo com o seguinte. O `numero` que o pedido traz
+  nunca muda: ocupado, é recusado.
 * **Homologação e produção têm numeração separada**, na mesma pasta e na mesma série: a nota de teste não gasta o número
   da produção. A pasta das versões até a 0.51 se separa sozinha na primeira gravação: a homologação continua de onde estava
   e a produção recebe de volta só os últimos números que foram de notas de teste. Na dúvida (número sem nota na
@@ -1143,7 +1153,7 @@ pela biblioteca (`consNSU`), e o documento que não abriu fica guardado e é rel
 
 Códigos de saída: 0 ok (inclusive "ainda não é hora de consultar"), 2 uso ou entrada, 3 recusa (bloqueio 656, rejeição, nota
 não localizada ou só o resumo, manifestação recusada), 4 sem resposta ou serviço parado do Ambiente Nacional. O endereço do
-simulador vai em `[nfe.urls].distribuicao` (e `eventos`, para a manifestação).
+servidor de teste seu vai em `[nfe.urls].distribuicao` (e `eventos`, para a manifestação).
 
 ## NFC-e (modelo 65)
 
@@ -1462,7 +1472,8 @@ e sem pasta de notas, o pedido precisa vir completo, com o `numero`.
 nunca vira segunda nota, mesmo depois de um 504 ou de uma conexão que caiu. Com a primeira chamada ainda no ar, a
 repetição recebe 409 (`conflito`); depois dela, a NFS-e sai com o mesmo número de DPS (a Sefin devolve a nota que já
 existe) e a NF-e e a NFC-e que já estão na pasta são recusadas (409) com a chave de acesso delas; a nota rejeitada sai da
-pasta, e a repetição emite de novo. A mesma chave com outro pedido é recusada (409). Com o perfil `preparar`, a repetição
+pasta, e a repetição emite de novo. A NFS-e da primeira chamada que foi cancelada depois não é refeita com a mesma
+chave: para emitir de novo, use outra. A mesma chave com outro pedido é recusada (409). Com o perfil `preparar`, a repetição
 devolve o mesmo pedido aguardando. A chave mora em `<pasta de notas>/idempotencia/` (o nome do arquivo é o sha256 da
 chave) e precisa da pasta de notas. No MCP é o campo `chave_idempotencia` das ferramentas de emissão; na linha de
 comando, `--chave-idempotencia` em `rustnf emitir`, `rustnf nfe emitir`, `rustnf nfe epec` e `rustnf nfce emitir`.
@@ -1874,7 +1885,7 @@ e a tela explica.
 **Conferir situação na Sefin** (botão da primeira linha): confere as notas que a lista mostra agora (a busca, o filtro e o
 período da tela), uma de cada vez e uma consulta por vez, com pausa entre elas (200 ms), fora da linha da tela. Mostra o
 andamento ("Conferindo 12 de 40...") e o botão **Parar**: o que já foi conferido fica gravado na pasta. Com mais de 50
-notas, diz antes quanto tempo leva no mínimo (são pelo menos 5 consultas por nota) e pede confirmação. O resultado vem em
+notas, diz antes quanto tempo leva no mínimo (são pelo menos 6 consultas por nota) e pede confirmação. O resultado vem em
 palavras: quantas notas mudaram de situação (de Autorizada para Cancelada, por exemplo), quantas já estavam iguais e, de
 cada nota que não deu para conferir, o que aconteceu e o que fazer. A pasta nunca volta de cancelada para autorizada por
 aqui: a divergência vai para as falhas, para você abrir a nota e conferir. A lista se atualiza sozinha. Pasta vazia, leitura com erro ("Tentar de novo") e busca sem resultado tem tela própria. Setas movem

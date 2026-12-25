@@ -311,7 +311,8 @@ pub(crate) fn completar_e_ler(
     })
 }
 
-fn ausente_no(pedido: &Value, chave: &str) -> bool {
+/// O pedido nao traz o campo (nao existe, `null` ou texto vazio)?
+pub(crate) fn ausente_no(pedido: &Value, chave: &str) -> bool {
     pedido.as_object().is_none_or(|o| ausente(o, chave))
 }
 

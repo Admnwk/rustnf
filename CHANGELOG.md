@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.54.0 - 2026-12-25
+
+* **Emissões ao mesmo tempo não falham mais pelo número.** Duas janelas ou vários processos emitindo na mesma pasta podiam escolher o
+  mesmo número, e a segunda NF-e, NFC-e ou EPEC era recusada. Agora ela leva o número seguinte. O número dito no pedido nunca muda.
+* **NFC-e: a frase da recusa mostra o texto da SEFAZ como ele veio.** O programa trocava "NF-e" por "NFC-e" também dentro do motivo da
+  SEFAZ. A nota sem resposta também passa a dizer "NFC-e" no erro.
+* O motivo da SEFAZ sai sempre com ponto final antes do que o programa acrescenta.
+* **Endereços da NFS-e na configuração:** `[sefin.urls]` (`sefin` e `adn`) e `[sefin].ca_pem`, como a NF-e já tinha em `[nfe.urls]` e
+  `[nfe].ca_pem`. É para quem desenvolve um sistema e tem um servidor de teste seu, que responde no lugar da Sefin. O rustnf não traz
+  esse servidor, e quem só emite notas não precisa mexer nisso.
+* **NFS-e: a nota que já existia e está cancelada não passa mais por emitida.** Com uma pasta de notas nova, o número da DPS podia ser o de
+  uma nota antiga e o programa dizia "autorizada" mesmo com ela cancelada ou substituída. Agora ele confere, avisa que a nota do pedido
+  não foi emitida e guarda a antiga com a situação certa.
+  A resposta da emissão traz `cancelada` na nota recuperada, como a consulta já trazia.
+* **NFS-e cancelada pelo fisco é reconhecida.** A consulta, a emissão e o `notas atualizar` procuravam só o cancelamento do emitente e a
+  substituição (o `atualizar`, também o deferido). Agora procuram o deferido em análise fiscal (105104) e o por ofício (305101). Se a Sefin
+  não responde sobre um deles, a resposta é "não deu para saber" (`null`), e não mais "não cancelada".
+* **Chave de idempotência na NFS-e:** quando o número dado pela pasta era o de uma nota antiga já cancelada, repetir com a mesma chave sai
+  com o número seguinte. A nota da própria chamada anterior, cancelada depois, não é refeita sozinha: a resposta pede outra chave.
+* **App Android:** a nota que já existia na Sefin e não é a do pedido (cancelada, substituída ou com outros dados) aparece como não emitida.
+  Antes a tela dizia "Nota autorizada" e dava a nota do mês por feita.
+* No Windows, o programa compilado sem otimização (`cargo run`) não cai mais ao emitir NFS-e.
+* **Em produção, a nota só vai a endereço do governo.** Com `[sefin.urls]` ou `[nfe.urls]` apontando para fora de `.gov.br`, o rustnf
+  recusa a operação em produção e nada é enviado: NF-e, NFC-e e NFS-e, na janela, na linha de comando, na API e no MCP. Antes a NF-e
+  aceitava, e o DANFE saía sem o "SEM VALOR FISCAL", que só o ambiente de teste imprime. No ambiente de teste o endereço próprio
+  continua valendo, e a janela mostra o selo "Endereço não oficial: as notas não valem".
+* Na tela de NF-e nova, o selo do alto da janela mostrava o ambiente da NFS-e. Agora mostra o da NF-e.
+
 ## 0.53.0 - 2026-12-24
 
 * **NT 2025.002 v1.62 (24/12/2026):** a SEFAZ confirmou a cobrança do IBS e da CBS em 01/03/2027. Até 28/02/2027 a nota passa com as

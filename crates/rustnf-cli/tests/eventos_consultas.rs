@@ -94,11 +94,16 @@ async fn consultar_pela_chave_confere_o_cancelamento() {
         .unwrap();
     assert_eq!(v["cancelada"], false, "{v}");
     assert!(!v["frase"].as_str().unwrap().contains("CANCELADA"), "{v}");
-    // sem o 101101, o cancelamento por substituicao (105102) tambem e' conferido
+    // sem o 101101, a substituicao e os cancelamentos do fisco tambem sao conferidos
     let urls: Vec<String> = falso.chamadas().into_iter().map(|c| c.1).collect();
-    assert_eq!(urls.len(), 5, "{urls:?}");
+    assert_eq!(urls.len(), 7, "{urls:?}");
     assert!(urls[1].ends_with("/eventos/101101/1"), "{urls:?}");
-    assert!(urls[4].ends_with("/eventos/105102/1"), "{urls:?}");
+    for (url, tipo) in urls[3..]
+        .iter()
+        .zip(["101101", "105102", "105104", "305101"])
+    {
+        assert!(url.ends_with(&format!("/eventos/{tipo}/1")), "{urls:?}");
+    }
 }
 
 #[tokio::test]

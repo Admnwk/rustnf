@@ -116,6 +116,12 @@ impl Default for Nfe {
 }
 
 impl Nfe {
+    /// O host (`host:porta`) de `[nfe.urls]` que nao e' do governo, se houver. A nota que vai la nao vale.
+    #[must_use]
+    pub fn endereco_nao_oficial(&self) -> Option<String> {
+        endereco_de_fora(&self.urls)
+    }
+
     /// O `tpAmb`: 1 producao, 2 homologacao.
     #[must_use]
     pub fn tp_amb(&self) -> u8 {
@@ -250,7 +256,7 @@ fn contingencia(n: &Nfe) -> Result<(), ErroConfig> {
 
 /// `https`, ou `http` so' no proprio computador. O endereco e' LIDO (antes era o comeco do texto: os hosts
 /// `localhost.evil.com`, `127.0.0.1@evil.com` e `127.0.0.10` passavam, e a NF-e assinada ia em claro para outro computador).
-fn url_permitida(url: &str) -> bool {
+pub(super) fn url_permitida(url: &str) -> bool {
     let Ok(u) = reqwest::Url::parse(url) else {
         return false;
     };
@@ -264,9 +270,42 @@ fn url_permitida(url: &str) -> bool {
     }
 }
 
+/// O primeiro endereco que nao e' do governo (`.gov.br`), como `host:porta`: um servidor de teste.
+pub(super) fn endereco_de_fora(urls: &BTreeMap<String, String>) -> Option<String> {
+    urls.values().find_map(|url| {
+        // CALADO-OK: a configuracao validada nao tem endereco ilegivel
+        let u = reqwest::Url::parse(url).ok()?;
+        let host = u.host_str()?;
+        if host.ends_with(".gov.br") {
+            return None;
+        }
+        Some(
+            u.port()
+                .map_or_else(|| host.to_string(), |p| format!("{host}:{p}")),
+        )
+    })
+}
+
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn so_o_endereco_do_governo_e_oficial() {
+        let com = |url: &str| BTreeMap::from([("autorizacao".to_string(), url.to_string())]);
+        assert_eq!(endereco_de_fora(&BTreeMap::new()), None);
+        assert_eq!(
+            endereco_de_fora(&com("https://nfe.fazenda.sp.gov.br/ws/x.asmx")),
+            None
+        );
+        for (url, host) in [
+            ("http://127.0.0.1:4070/x", "127.0.0.1:4070"),
+            ("https://teste.exemplo.com.br/x", "teste.exemplo.com.br"),
+            ("https://gov.br.exemplo.com.br/x", "gov.br.exemplo.com.br"),
+        ] {
+            assert_eq!(endereco_de_fora(&com(url)).as_deref(), Some(host));
+        }
+    }
 
     fn campo(n: &Nfe) -> (String, String) {
         match validar(n) {

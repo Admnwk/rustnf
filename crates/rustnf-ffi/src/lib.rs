@@ -24,6 +24,7 @@ use rustnf::assinatura::cert_a1::{self, Certificado};
 use rustnf::nfse::base::agora_com_folga;
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf_app::cadastros::{Cadastros, Cliente, Conjunto, Mensal, Servico};
+use rustnf_app::certificado::Enderecos;
 use rustnf_app::config::{Config, Emitente};
 use rustnf_app::emissao::Emissor;
 use rustnf_app::notas::{Notas, Registro, Situacao};
@@ -483,10 +484,11 @@ pub struct PedidoServico {
     pub iss_retido: bool,
 }
 
-/// A nota emitida, para a tela. Rejeicao e falha de rede chegam como [`ErroMotor`], com o motivo.
+/// A nota emitida, para a tela. Rejeicao, falha de rede e nota que nao e' a do pedido chegam como [`ErroMotor`], com o motivo.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Emissao {
-    /// O status da Sefin (`autorizada`).
+    /// O status da Sefin (`autorizada`), ou `nao_conferida`: a nota ja existia e a Sefin nao disse se foi cancelada (o
+    /// resumo avisa). A que ja existia cancelada, substituida ou com outros dados chega como [`ErroMotor`].
     pub situacao: String,
     /// Chave de acesso da nota (vazia se nao autorizada).
     pub chave: String,
@@ -672,6 +674,7 @@ impl Motor {
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
             config.sefin.folga_relogio_s,
+            &Enderecos::da_config(&config.sefin).map_err(falha)?,
             Some(&self.pasta_notas(config)),
         )
         .map_err(falha)
@@ -1059,9 +1062,13 @@ impl Motor {
             .map_err(falha)?;
         let r = &emitida.resultado;
         let mut avisos = Vec::new();
-        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha)
+        // a substituta autorizada tira a substituida da lista das que valem (a Sefin registra o 105102 sozinha). A que ja
+        // existia e difere do pedido so' conta se for mesmo a substituta (ja' cancelada): o XML dela diz qual substituiu
         if r.status == Status::Autorizada {
-            if let Some(substituida) = congelado["substituicao"]["chave"].as_str() {
+            if let Some(substituida) = congelado["substituicao"]["chave"]
+                .as_str()
+                .filter(|c| emitida.diferencas.is_empty() || r.xml_retorno.contains(c))
+            {
                 if notas
                     .definir_situacao(substituida, Situacao::Substituida)
                     .is_err()
@@ -1099,11 +1106,14 @@ impl Motor {
             }
             _ => {}
         }
-        let mut e = emissao_de(&emitida)?;
-        for a in avisos {
-            e.resumo = format!("{}\n{a}", e.resumo);
+        let com_avisos = |texto: String| avisos.iter().fold(texto, |t, a| format!("{t}\n{a}"));
+        match emissao_de(&emitida) {
+            Ok(mut e) => {
+                e.resumo = com_avisos(e.resumo);
+                Ok(e)
+            }
+            Err(e) => Err(falha(com_avisos(e.to_string()))),
         }
-        Ok(e)
     }
 }
 
@@ -1306,6 +1316,7 @@ impl Motor {
             Duration::from_secs(config.sefin.tempo_limite_s),
             &config.sefin.leiaute,
             config.sefin.folga_relogio_s,
+            &Enderecos::da_config(&config.sefin).map_err(falha)?,
         )
         .map_err(falha)?;
         let (ok, frase) = Self::runtime()?.block_on(cliente.testar());
@@ -1894,21 +1905,36 @@ fn emissao_de(e: &Emitida) -> Result<Emissao, ErroMotor> {
     if r.status != Status::Autorizada {
         return Err(falha(texto_da_falha(r)));
     }
-    let mut resumo = r.frase.clone();
-    if let Some(aviso) = e.aviso {
-        resumo = format!("{resumo}\n{aviso}");
-    }
+    let com_aviso = |texto: String| match e.aviso {
+        Some(aviso) => format!("{texto}\n{aviso}"),
+        None => texto,
+    };
+    // a nota que ja existia nao e' a deste pedido, ou nao vale mais: para a tela, a emissao falhou
     if !e.diferencas.is_empty() {
-        resumo = format!(
-            "{resumo}\nATENCAO: a nota que ja existia difere do pedido em: {}",
-            e.diferencas.join(", ")
+        let sem_valor = matches!(
+            e.situacao,
+            Some(Situacao::Cancelada | Situacao::Substituida)
         );
+        return Err(falha(com_aviso(if sem_valor {
+            r.frase.clone()
+        } else {
+            format!(
+                "Este numero de DPS ja tinha gerado outra NFS-e, com dados diferentes ({}): a nota deste pedido NAO foi \
+                 emitida. Emita de novo: ela sai com o numero seguinte.",
+                e.diferencas.join(", ")
+            )
+        })));
     }
+    let resumo = com_aviso(r.frase.clone());
     let json = rustnf_app::emissao::resultado_json(r)
         .map(|v| serde_json::to_string_pretty(&v).unwrap_or_default())
         .unwrap_or_default();
     Ok(Emissao {
-        situacao: "autorizada".into(),
+        situacao: if r.recuperada && e.situacao.is_none() {
+            "nao_conferida".into()
+        } else {
+            Situacao::Autorizada.texto().into()
+        },
         chave: r.chave.clone(),
         numero: r
             .nfse
@@ -2335,6 +2361,10 @@ mod testes {
         autorizadas: std::sync::atomic::AtomicU64,
         /// respostas do cancelamento e da conferencia, em ordem
         eventos: std::sync::Mutex<Vec<Resultado>>,
+        /// a nota ja existia na Sefin com o numero da DPS
+        recuperada: bool,
+        /// o XML da nota diz qual ela substituiu
+        cita_a_substituida: bool,
     }
 
     impl Falso {
@@ -2346,6 +2376,8 @@ mod testes {
                 prestadores: std::sync::Mutex::new(Vec::new()),
                 autorizadas: std::sync::atomic::AtomicU64::new(0),
                 eventos: std::sync::Mutex::new(Vec::new()),
+                recuperada: false,
+                cita_a_substituida: false,
             }
         }
 
@@ -2382,6 +2414,87 @@ mod testes {
         }
     }
 
+    #[test]
+    fn a_nota_que_ja_existia_so_passa_por_emitida_se_for_a_do_pedido() {
+        let nota = |recuperada, situacao, diferencas: &[&'static str]| {
+            emissao_de(&Emitida {
+                resultado: Resultado {
+                    recuperada,
+                    ..resposta(Status::Autorizada, "")
+                },
+                numero_dps: None,
+                guardada: None,
+                aviso: None,
+                sem_resposta: None,
+                diferencas: diferencas.to_vec(),
+                situacao,
+            })
+        };
+        let vale = Some(Situacao::Autorizada);
+        assert_eq!(nota(false, None, &[]).unwrap().situacao, "autorizada");
+        assert_eq!(nota(true, vale, &[]).unwrap().situacao, "autorizada");
+        // sem resposta sobre o cancelamento, nao se diz que ela vale
+        assert_eq!(nota(true, None, &[]).unwrap().situacao, "nao_conferida");
+        let e = nota(true, vale, &["tomador"]).unwrap_err().to_string();
+        assert!(e.contains("(tomador)") && e.contains("NAO foi"), "{e}");
+    }
+
+    /// Na tela, `Ok` e' "Nota autorizada", salva o cliente e da' a nota do mes por feita.
+    #[test]
+    fn a_nota_antiga_cancelada_nao_chega_a_tela_como_emitida() {
+        let (_p, motor, config) = com_empresa("ja-cancelada");
+        let falso = Falso {
+            recuperada: true,
+            ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                .com_eventos(vec![resposta(Status::Ok, "")])
+        };
+        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        assert!(
+            e.to_string().contains("esta cancelada") && e.to_string().contains("NAO foi emitida"),
+            "{e}"
+        );
+        assert!(motor.pendente().unwrap().is_none());
+        // a proxima sai com o numero seguinte
+        assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
+        // o pendente que nao se apaga (no lugar dele, uma pasta) nao fica calado
+        std::fs::create_dir_all(motor.caminho_pendente(&config)).unwrap();
+        let falso = Falso {
+            recuperada: true,
+            ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                .com_eventos(vec![resposta(Status::Ok, "")])
+        };
+        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        assert!(e.to_string().contains("pendente nao foi apagado"), "{e}");
+    }
+
+    /// A substituta autorizada sem resposta e cancelada depois ja' tirou a original de valor; a nota antiga que so' tem o
+    /// mesmo numero de DPS, nao.
+    #[test]
+    fn a_substituta_ja_cancelada_so_marca_a_original_que_ela_cita() {
+        for (cita, situacao) in [(true, "substituida"), (false, "autorizada")] {
+            let (_p, motor, config) = com_empresa_da_nota(&format!("subst-cancelada-{cita}"));
+            let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
+            let original = motor.emitir_com(&falso, &config, &servico()).unwrap().chave;
+            let pedido = motor.pedido_da_nota(original.clone()).unwrap();
+            let falso = Falso {
+                recuperada: true,
+                cita_a_substituida: cita,
+                autorizadas: std::sync::atomic::AtomicU64::new(1),
+                ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                    .com_eventos(vec![resposta(Status::Ok, "")])
+            };
+            let texto = "valor corrigido de 10 para 12";
+            let e = motor
+                .substituir_com(&falso, &config, &original, "99", texto, &pedido)
+                .unwrap_err()
+                .to_string();
+            assert!(e.contains("esta cancelada"), "{e}");
+            let notas = motor.notas_emitidas().unwrap();
+            let nota = notas.iter().find(|n| n.chave == original).unwrap();
+            assert_eq!(nota.situacao, situacao, "cita: {cita}");
+        }
+    }
+
     #[async_trait::async_trait]
     impl Emissor for Falso {
         fn ambiente(&self) -> u8 {
@@ -2413,7 +2526,15 @@ mod testes {
             } else {
                 0
             };
-            let xml = nfse_numero(22 + n);
+            let mut xml = nfse_numero(22 + n);
+            if let Some(s) = dps
+                .substituicao
+                .as_ref()
+                .filter(|_| self.cita_a_substituida)
+            {
+                let subst = format!("<subst><chSubstda>{}</chSubstda></subst></infDPS>", s.chave);
+                xml = xml.replace("</infDPS>", &subst);
+            }
             let nfse = rustnf::nfse::leitura::ler_nfse(&xml).unwrap();
             Resultado {
                 status,
@@ -2430,7 +2551,7 @@ mod testes {
                 erros: Vec::new(),
                 alertas: Vec::new(),
                 http,
-                recuperada: false,
+                recuperada: self.recuperada,
                 corpo: None,
                 detalhe: detalhe.to_owned(),
             }
@@ -2784,10 +2905,9 @@ mod testes {
         assert_eq!(situacao(&motor, &nota.chave), "cancelada");
     }
 
-    #[test]
-    fn substituta_leva_a_chave_e_a_antiga_sai_das_que_valem() {
-        let (_p, motor, _) = com_empresa("substituir");
-        // a substituta tem de ser do municipio da nota de exemplo (E0042): Boa Vista
+    /// A empresa no municipio da nota de exemplo (Boa Vista): a substituta tem de ser do mesmo (E0042).
+    fn com_empresa_da_nota(nome: &str) -> (Pasta, Arc<Motor>, Config) {
+        let (pasta, motor, _) = com_empresa(nome);
         motor
             .salvar_empresa(Empresa {
                 municipio: "1400159".into(),
@@ -2795,6 +2915,12 @@ mod testes {
             })
             .unwrap();
         let config = motor.config().unwrap();
+        (pasta, motor, config)
+    }
+
+    #[test]
+    fn substituta_leva_a_chave_e_a_antiga_sai_das_que_valem() {
+        let (_p, motor, config) = com_empresa_da_nota("substituir");
         let falso = Falso::novo(&[
             (Status::Autorizada, 200, ""),
             (Status::Pendente, 0, "tempo esgotado"),

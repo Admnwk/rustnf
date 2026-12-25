@@ -363,14 +363,14 @@ impl Raiz {
             }))
     }
 
-    /// A tela Notas esta mostrando a NF-e.
+    /// A tela Notas ou a de nota nova esta mostrando a NF-e.
     pub(super) fn mostrando_a_nfe(&self) -> bool {
         // as recebidas tem o ambiente da NF-e (`[nfe].ambiente`): a distribuicao e a resposta usam esse
-        self.tela == Tela::Notas
-            && matches!(
-                self.escolha_notas,
-                EscolhaDeNotas::Nfe | EscolhaDeNotas::Recebidas
-            )
+        match self.escolha_notas {
+            EscolhaDeNotas::Nfe => matches!(self.tela, Tela::Notas | Tela::NovaNota),
+            EscolhaDeNotas::Recebidas => self.tela == Tela::Notas,
+            _ => false,
+        }
     }
 
     /// "Usar como modelo" na NF-e: le a nota guardada fora da tela e leva os dados para a Nova NF-e. Com algo digitado,

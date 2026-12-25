@@ -1119,14 +1119,16 @@ impl<T: Transporte> ClienteNfse<T> {
         r
     }
 
-    /// Cancelada? (101101 ou 105102). Ok = sim, NaoEncontrada = nao.
+    /// A nota perdeu o valor ([`eventos::TIRAM_DE_VALOR`])? Ok = sim, com o evento; NaoEncontrada = a Sefin respondeu que
+    /// nenhum deles existe; outro status = nao deu para saber.
     pub async fn cancelada(&self, chave: &str) -> Resultado {
-        let r = self.consultar_evento(chave, eventos::CANCELAMENTO, 1).await;
-        if r.status == Status::NaoEncontrada {
-            let r2 = self.consultar_evento(chave, eventos::SUBSTITUICAO, 1).await;
-            if r2.status == Status::Ok {
-                return r2;
+        let [primeiro, outros @ ..] = eventos::TIRAM_DE_VALOR;
+        let mut r = self.consultar_evento(chave, primeiro, 1).await;
+        for tipo in outros {
+            if r.status != Status::NaoEncontrada {
+                break;
             }
+            r = self.consultar_evento(chave, tipo, 1).await;
         }
         r
     }

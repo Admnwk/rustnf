@@ -5,7 +5,8 @@
 //! O fluxo de emissao e de cancelamento com a configuracao: completa o pedido com o `[emitente]`, numera a DPS pela
 //! pasta de notas, emite e guarda a nota autorizada.
 
-use rustnf::nfse::leitura::Nfse;
+use rustnf::nfse::eventos::SUBSTITUICAO;
+use rustnf::nfse::leitura::{ler_evento, Nfse};
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf::nfse::{id_da_dps, Dps};
 use serde_json::{json, Value};
@@ -14,7 +15,7 @@ use crate::config::{aplicar_emitente, Emitente};
 use crate::emissao::{self, Emissor};
 use crate::erro::Erro;
 use crate::idempotencia;
-use crate::notas::{Notas, Registro, SemResposta};
+use crate::notas::{Notas, Registro, SemResposta, Situacao};
 use crate::nucleo;
 
 /// Campo ausente do pedido: nao existe, e' `null` ou e' texto vazio.
@@ -60,12 +61,30 @@ pub struct Emitida {
     pub sem_resposta: Option<String>,
     /// Nota RECUPERADA (ja existia na Sefin com esta serie e este numero de DPS): em que ela difere do pedido
     /// enviado agora. Vazio quando a nota e' a do pedido. Com diferenca, a nota que existe NAO e' a que se quis
-    /// emitir: sobrou de uma tentativa anterior com outros dados.
+    /// emitir: sobrou de uma tentativa anterior com outros dados. A que esta cancelada ou substituida tambem difere:
+    /// o pedido queria uma nota que vale.
     pub diferencas: Vec<&'static str>,
+    /// Nota RECUPERADA: a situacao dela na Sefin agora (autorizada, cancelada ou substituida). `None` = a nota e' a deste
+    /// envio, ou a Sefin nao respondeu (o `aviso` conta).
+    pub situacao: Option<Situacao>,
 }
 
+/// O [`Emitida::aviso`] da nota recuperada cujo cancelamento nao se pode conferir agora.
+pub const AVISO_SEM_CONFERIR: &str =
+    "a nota ja existia na Sefin com este numero de DPS, e nao deu para conferir agora se ela foi \
+     cancelada: consulte-a pela chave antes de entrega-la";
+/// O [`AVISO_SEM_CONFERIR`] quando a pasta de notas tambem nao pode ser atualizada.
+pub const AVISO_SEM_CONFERIR_NEM_GUARDAR: &str =
+    "a nota ja existia na Sefin com este numero de DPS, nao deu para conferir agora se ela foi \
+     cancelada, e a pasta de notas nao pode ser atualizada por completo: consulte a nota pela chave antes de entrega-la e \
+     confira a numeracao";
 const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempotencia nao pode ser atualizada: para \
      emitir de novo use OUTRA chave (a mesma mandaria o numero antigo, que outra emissao pode tomar)";
+/// A nota antiga, que nao vale mais, nao entrou por completo na pasta de notas.
+pub const AVISO_PASTA_SEM_VALOR: &str =
+    "a pasta de notas nao pode ser atualizada por completo: confira a numeracao antes de emitir de novo";
+const AVISO_CHAVE_SEM_VALOR: &str = "a chave de idempotencia nao pode ser atualizada: para emitir de novo use OUTRA chave (a mesma \
+     mandaria o numero antigo, da nota que nao vale mais)";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
 /// O que do pedido se compara com a nota recuperada.
@@ -192,6 +211,10 @@ pub async fn emitir_pedido(
     if !emitida.diferencas.is_empty() {
         saida["recuperada_difere"] = json!(emitida.diferencas);
     }
+    if emitida.resultado.recuperada {
+        // como na consulta pela chave: `null` = nao deu para saber
+        saida["cancelada"] = json!(emitida.situacao.map(|s| s != Situacao::Autorizada));
+    }
     if let Some(n) = emitida.numero_dps {
         saida["numero_dps"] = json!(n);
     }
@@ -214,6 +237,8 @@ pub async fn emitir_pedido_completo(
 ) -> Result<Emitida, Erro> {
     aplicar_emitente(&mut pedido, emitente);
     let mut numero_da_pasta = None;
+    // o numero veio da chamada anterior com a mesma chave de idempotencia
+    let mut numero_da_chave = false;
     // a reserva do numero vale ate' o fim desta emissao (depois do `confirmar` da autorizada)
     let mut _reserva = None;
     if let (Some(notas), true) = (notas, pedido.is_object()) {
@@ -227,6 +252,7 @@ pub async fn emitir_pedido_completo(
             {
                 pedido["numero"] = json!(n);
                 numero_da_pasta = Some(n);
+                numero_da_chave = true;
             }
         }
         if ausente(&pedido, "numero") {
@@ -259,18 +285,44 @@ pub async fn emitir_pedido_completo(
         (Some(notas), Some(a)) => acertar_sem_resposta(notas, resultado.as_ref().ok(), a),
         _ => None,
     };
-    let resultado = resultado?;
-    let diferencas = match (&resultado.nfse, resultado.recuperada) {
+    let mut resultado = resultado?;
+    let mut diferencas = match (&resultado.nfse, resultado.recuperada) {
         (Some(nfse), true) => enviado.diferencas(nfse),
         _ => Vec::new(),
     };
+    let achada = situacao_da_recuperada(emissor, &resultado).await;
+    let sem_valor = achada
+        .as_ref()
+        .filter(|a| !matches!(a.situacao, None | Some(Situacao::Autorizada)));
+    if let Some(s) = sem_valor {
+        let (como, difere) = if s.situacao == Some(Situacao::Substituida) {
+            ("substituida", "situacao (substituida)")
+        } else {
+            ("cancelada", "situacao (cancelada)")
+        };
+        diferencas.push(difere);
+        // com o numero da chamada anterior, a nota pode ser a DESTE pedido, autorizada sem resposta e cancelada depois: a
+        // repeticao automatica nao a refaz sozinha
+        let refazer = if numero_da_chave {
+            "Para emitir de novo, use OUTRA chave de idempotencia."
+        } else {
+            "Emita de novo com outro numero."
+        };
+        resultado.frase = format!(
+            "A DPS {serie}/{numero} ja tinha gerado uma NFS-e, que esta {como}: a nota deste pedido NAO foi emitida. {refazer}"
+        );
+    }
     let mut emitida = Emitida {
         resultado,
         numero_dps: numero_da_pasta,
         guardada: None,
-        aviso: None,
+        aviso: achada
+            .as_ref()
+            .filter(|a| a.situacao.is_none())
+            .map(|_| AVISO_SEM_CONFERIR),
         sem_resposta,
         diferencas,
+        situacao: achada.as_ref().and_then(|a| a.situacao),
     };
     // rejeitada: o numero da pasta voltou a ficar livre e a chave de idempotencia nao o segura mais (a repeticao reserva
     // de novo; se outra emissao o tomou no meio, ela nao recebe a nota da outra)
@@ -280,20 +332,82 @@ pub async fn emitir_pedido_completo(
     {
         emitida.aviso = Some(AVISO_CHAVE_REJEITADA);
     }
+    // o numero que a pasta acabou de dar era o de uma nota antiga que nao vale: a repeticao com a mesma chave sai com o
+    // seguinte, em vez de achar sempre a mesma nota
+    if sem_valor.is_some()
+        && numero_da_pasta.is_some()
+        && !numero_da_chave
+        && idempotencia::esquecer_numero().is_err()
+    {
+        emitida.aviso = Some(AVISO_CHAVE_SEM_VALOR);
+    }
     if let (Some(notas), Status::Autorizada) = (notas, emitida.resultado.status) {
         // o numero foi gasto na Sefin mesmo que a guarda do XML falhe
         let confirmado = confirmar(notas, &serie, &numero);
         let guardada = guardar(notas, &emitida.resultado, &serie, &numero);
         emitida.guardada = Some(guardada);
+        if let (true, Some(s)) = (guardada, sem_valor) {
+            // CALADO-OK: sem a marca, a frase ja' diz que a nota nao vale, e a conferencia da pasta com a Sefin a acerta
+            let _ = if s.situacao == Some(Situacao::Substituida) {
+                notas.definir_situacao(&s.chave, Situacao::Substituida)
+            } else {
+                notas
+                    .marcar_cancelada_com_evento(&s.chave, &s.evento)
+                    .map(|_| ())
+            };
+        }
         if !(guardada && confirmado) {
             // a anotacao fica: a conferencia busca a nota na Sefin e a guarda
-            emitida.aviso = Some(AVISO_PASTA);
+            emitida.aviso = Some(match emitida.aviso {
+                // sem outra chave, a repeticao nao emite: e' o aviso que importa
+                Some(AVISO_CHAVE_SEM_VALOR) => AVISO_CHAVE_SEM_VALOR,
+                Some(AVISO_SEM_CONFERIR) => AVISO_SEM_CONFERIR_NEM_GUARDAR,
+                _ if sem_valor.is_some() => AVISO_PASTA_SEM_VALOR,
+                _ => AVISO_PASTA,
+            });
         } else if let Some(a) = &anotada {
             // CALADO-OK: a anotacao que sobra so' pede uma conferencia a mais, e a conferencia a apaga
             let _ = notas.esquecer_sem_resposta(&a.agora, None);
         }
     }
     Ok(emitida)
+}
+
+/// O que a Sefin diz agora da nota recuperada.
+struct Achada {
+    chave: String,
+    /// `None` = nao respondeu.
+    situacao: Option<Situacao>,
+    /// O evento que a tirou de valor (vazio = nenhum).
+    evento: String,
+}
+
+/// A nota recuperada esta cancelada ou substituida? O XML dela nao diz: so' os eventos. `None` = a nota e' a deste envio, ou
+/// nao ha nota.
+async fn situacao_da_recuperada(emissor: &dyn Emissor, r: &Resultado) -> Option<Achada> {
+    let nfse = r.nfse.as_ref()?;
+    if !r.recuperada || r.status != Status::Autorizada {
+        return None;
+    }
+    let chave = if r.chave.is_empty() {
+        nfse.chave.clone()
+    } else {
+        r.chave.clone()
+    };
+    let e = emissor.cancelada(&chave).await;
+    let situacao = match e.status {
+        Status::Ok if ler_evento(&e.xml_retorno).is_ok_and(|e| e.tipo == SUBSTITUICAO) => {
+            Some(Situacao::Substituida)
+        }
+        Status::Ok => Some(Situacao::Cancelada),
+        Status::NaoEncontrada => Some(Situacao::Autorizada),
+        _ => None,
+    };
+    Some(Achada {
+        chave,
+        situacao,
+        evento: e.xml_retorno,
+    })
 }
 
 /// A anotacao deste envio e a que ja estava na pasta com o mesmo numero.
@@ -576,6 +690,8 @@ mod testes {
         nunca_responde: bool,
         /// Arquivo que se estraga entre o envio e a resposta.
         estraga: Option<std::path::PathBuf>,
+        /// O tipo do evento que tirou a nota recuperada de valor; vazio = nenhum, `?` = a Sefin nao responde a pergunta.
+        evento: &'static str,
     }
 
     impl Falso {
@@ -586,6 +702,7 @@ mod testes {
                 chamadas: AtomicUsize::new(0),
                 nunca_responde: false,
                 estraga: None,
+                evento: "",
             }
         }
 
@@ -648,8 +765,25 @@ mod testes {
             unreachable!("os testes nao cancelam")
         }
 
-        async fn cancelada(&self, _chave: &str) -> Resultado {
-            unreachable!("os testes nao conferem cancelamento")
+        async fn cancelada(&self, chave: &str) -> Resultado {
+            assert!(self.recuperada, "so' a recuperada se confere");
+            if self.evento.is_empty() {
+                return Resultado {
+                    status: Status::NaoEncontrada,
+                    ..self.responder()
+                };
+            }
+            if self.evento == "?" {
+                return Resultado {
+                    status: Status::Erro,
+                    ..self.responder()
+                };
+            }
+            Resultado {
+                status: Status::Ok,
+                xml_retorno: crate::testes_sefin::evento_xml(chave, self.evento, 1),
+                ..self.responder()
+            }
         }
 
         async fn consultar_dps(&self, _id_dps: &str, _com_nota: bool) -> Resultado {
@@ -695,6 +829,7 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         };
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-rejeitada");
@@ -957,6 +1092,7 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         };
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-autorizada");
@@ -1031,6 +1167,7 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         });
         assert_eq!(e.numero_dps, Some(1));
         let de_novo = emitir_com_chave(&recuperador());
@@ -1044,6 +1181,7 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         };
         let i = crate::idempotencia::Idempotencia::tomar(
             Some(pasta.caminho()),
@@ -1094,6 +1232,7 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         };
         let a = com_chave(&Falso {
             status: Status::Rejeitada,
@@ -1101,6 +1240,7 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         });
         assert_eq!(a.numero_dps, Some(1));
         // B, sem chave, toma o numero que a rejeitada deixou livre
@@ -1124,7 +1264,185 @@ mod testes {
             chamadas: AtomicUsize::new(0),
             nunca_responde: false,
             estraga: None,
+            evento: "",
         }
+    }
+
+    #[test]
+    fn a_nota_recuperada_que_nao_vale_mais_nao_passa_por_emitida() {
+        for (evento, situacao, como) in [
+            ("101101", Situacao::Cancelada, "cancelada"),
+            ("105102", Situacao::Substituida, "substituida"),
+        ] {
+            let pasta = PastaTemporaria::nova("recuperada-sem-valor");
+            let notas = Notas::abrir(pasta.caminho()).unwrap();
+            let emissor = Falso {
+                evento,
+                ..recuperador()
+            };
+            let emitir = || {
+                bloquear(emitir_pedido_completo(
+                    &emissor,
+                    pedido_sem_numero(),
+                    &Emitente::default(),
+                    60,
+                    Some(&notas),
+                ))
+                .unwrap()
+            };
+            let e = emitir();
+            let difere = format!("situacao ({como})");
+            assert_eq!(e.diferencas.last().copied(), Some(difere.as_str()));
+            assert_eq!(
+                e.resultado.frase,
+                format!(
+                    "A DPS 1/1 ja tinha gerado uma NFS-e, que esta {como}: a nota deste pedido NAO foi emitida. Emita de \
+                     novo com outro numero."
+                )
+            );
+            let guardadas = notas.listar().unwrap();
+            assert_eq!(guardadas.len(), 1);
+            assert_eq!(guardadas[0].situacao, situacao);
+            assert_eq!(e.situacao, Some(situacao));
+            // o numero andou: a proxima emissao ja' sai com o seguinte
+            assert_eq!(notas.proximo_numero("1").unwrap(), 2);
+            // o JSON diz o mesmo que o da consulta pela chave
+            let json = bloquear(emitir_pedido(
+                &emissor,
+                serde_json::from_str(DPS).unwrap(),
+                &Emitente::default(),
+                60,
+                None,
+            ))
+            .unwrap();
+            assert_eq!(json["cancelada"], true);
+        }
+    }
+
+    #[test]
+    fn a_mesma_chave_so_refaz_a_nota_sem_valor_que_nao_pode_ser_a_dela() {
+        let emitir = |pasta: &PastaTemporaria, notas: &Notas, emissor: &Falso| {
+            let i = crate::idempotencia::Idempotencia::tomar(
+                Some(pasta.caminho()),
+                "pedido-c",
+                "emitir_nfse",
+                &pedido_sem_numero(),
+            )
+            .unwrap();
+            bloquear(i.valer_durante(emitir_pedido_completo(
+                emissor,
+                pedido_sem_numero(),
+                &Emitente::default(),
+                60,
+                Some(notas),
+            )))
+            .unwrap()
+        };
+        let cancelada = || Falso {
+            evento: "101101",
+            ..recuperador()
+        };
+        let nova = || Falso {
+            recuperada: false,
+            ..recuperador()
+        };
+        // pasta nova, numero de uma nota antiga ja' cancelada: a repeticao sai com o seguinte
+        let pasta = PastaTemporaria::nova("idem-sem-valor");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let e = emitir(&pasta, &notas, &cancelada());
+        assert_eq!((e.numero_dps, e.aviso), (Some(1), None));
+        assert!(e.resultado.frase.ends_with("com outro numero."));
+        assert_eq!(emitir(&pasta, &notas, &nova()).numero_dps, Some(2));
+
+        // a 1a chamada ficou sem resposta e a nota dela foi cancelada: a repeticao nao emite outra sozinha
+        let pasta = PastaTemporaria::nova("idem-cancelada-depois");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        emitir(
+            &pasta,
+            &notas,
+            &Falso {
+                status: Status::Pendente,
+                ..nova()
+            },
+        );
+        for _ in 0..2 {
+            let e = emitir(&pasta, &notas, &cancelada());
+            assert_eq!(e.numero_dps, Some(1));
+            assert!(e
+                .resultado
+                .frase
+                .ends_with("use OUTRA chave de idempotencia."));
+        }
+    }
+
+    #[test]
+    fn sem_poder_conferir_o_cancelamento_a_nota_recuperada_sai_com_aviso() {
+        let pasta = PastaTemporaria::nova("recuperada-sem-conferir");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let emissor = Falso {
+            evento: "?",
+            ..recuperador()
+        };
+        let e = bloquear(emitir_pedido_completo(
+            &emissor,
+            pedido_sem_numero(),
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert_eq!(e.situacao, None);
+        assert_eq!(e.aviso, Some(AVISO_SEM_CONFERIR));
+        assert_eq!(e.guardada, Some(true));
+        // a pasta que nao grava nao esconde este aviso, nem chama de autorizada a que esta cancelada
+        for (evento, aviso) in [
+            ("?", AVISO_SEM_CONFERIR_NEM_GUARDAR),
+            ("101101", AVISO_PASTA_SEM_VALOR),
+        ] {
+            let outra = PastaTemporaria::nova("recuperada-sem-guardar");
+            let estragada = Falso {
+                evento,
+                estraga: Some(outra.caminho().join("indice.json")),
+                ..recuperador()
+            };
+            let e = bloquear(emitir_pedido_completo(
+                &estragada,
+                pedido_sem_numero(),
+                &Emitente::default(),
+                60,
+                Some(&Notas::abrir(outra.caminho()).unwrap()),
+            ))
+            .unwrap();
+            assert_eq!((e.guardada, e.aviso), (Some(false), Some(aviso)));
+        }
+        let json = bloquear(emitir_pedido(
+            &emissor,
+            serde_json::from_str(DPS).unwrap(),
+            &Emitente::default(),
+            60,
+            None,
+        ))
+        .unwrap();
+        assert!(json["cancelada"].is_null() && json.get("cancelada").is_some());
+        assert_eq!(json["aviso"], AVISO_SEM_CONFERIR);
+    }
+
+    #[test]
+    fn a_nota_recuperada_que_vale_segue_como_antes() {
+        let pasta = PastaTemporaria::nova("recuperada-que-vale");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let e = bloquear(emitir_pedido_completo(
+            &recuperador(),
+            pedido_sem_numero(),
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert!(!e.diferencas.iter().any(|d| d.contains("situacao")));
+        assert_eq!((e.situacao, e.aviso), (Some(Situacao::Autorizada), None));
+        assert_eq!(e.resultado.frase, "resposta de teste");
+        assert_eq!(notas.listar().unwrap()[0].situacao, Situacao::Autorizada);
     }
 
     #[test]

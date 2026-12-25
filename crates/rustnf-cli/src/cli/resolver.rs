@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustnf::assinatura::xmldsig::Algoritmo;
+use rustnf_app::certificado::Enderecos;
 use rustnf_app::cofre::{chave_do_certificado, Cofre};
 use rustnf_app::config::Efetiva;
 
@@ -97,6 +98,7 @@ pub(super) fn emissor(
         tempo_sefin(e),
         &e.config.sefin.leiaute,
         e.config.sefin.folga_relogio_s,
+        &Enderecos::da_config(&e.config.sefin)?,
         &e.config.notas.pasta,
     )
 }

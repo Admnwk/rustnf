@@ -528,8 +528,9 @@ pub(super) fn sem_a_recusa_do_momento(mut res: Resultado, mais: &str) -> Resulta
     if let Desfecho::Rejeitada { cstat, motivo, .. } = &res.desfecho {
         if recusa_do_momento(cstat) || cstat == mais {
             res.frase = format!(
-                "A SEFAZ nao aceitou o pedido agora ({cstat}): {motivo}. A nota segue como estava: retome de novo mais tarde, \
-                 e nao emita outra no lugar."
+                "A SEFAZ nao aceitou o pedido agora ({cstat}): {}. A nota segue como estava: retome de novo mais tarde, \
+                 e nao emita outra no lugar.",
+                motivo.trim_end().trim_end_matches('.')
             );
             res.desfecho = Desfecho::Indisponivel {
                 cstat: cstat.clone(),

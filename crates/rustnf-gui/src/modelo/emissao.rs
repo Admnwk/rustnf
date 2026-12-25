@@ -108,7 +108,7 @@ impl DesfechoEmissao {
                         r.chave.clone()
                     },
                     guardada: emitida.guardada.unwrap_or(false),
-                    aviso: emitida.aviso.map(|_| AVISO_DA_PASTA.to_string()),
+                    aviso: emitida.aviso.map(|a| texto_do_aviso(a).to_string()),
                     recuperada: r.recuperada,
                     diferencas: emitida
                         .diferencas
@@ -154,6 +154,25 @@ impl DesfechoEmissao {
 /// O aviso quando a nota foi autorizada mas a pasta nao pode ser atualizada por completo.
 pub const AVISO_DA_PASTA: &str = "A nota foi autorizada, mas a pasta de notas não pôde ser atualizada por completo. Consulte a nota pela chave de acesso e confira a numeração.";
 
+/// O que a tela diz da nota que ja existia na Sefin e cujo cancelamento nao se pode conferir agora.
+pub const AVISO_SEM_CONFERIR: &str = "A nota já existia na Sefin com este número de DPS, e não deu para conferir agora se ela foi cancelada. Consulte a nota pela chave de acesso antes de entregá-la.";
+
+/// O [`AVISO_SEM_CONFERIR`] quando a pasta de notas tambem nao pode ser atualizada.
+pub const AVISO_SEM_CONFERIR_NEM_GUARDAR: &str = "A nota já existia na Sefin com este número de DPS, não deu para conferir agora se ela foi cancelada, e a pasta de notas não pôde ser atualizada por completo. Consulte a nota pela chave de acesso antes de entregá-la e confira a numeração.";
+
+/// O que a tela diz quando a nota antiga, que nao vale mais, nao entrou por completo na pasta de notas.
+pub const AVISO_DA_PASTA_SEM_VALOR: &str = "A pasta de notas não pôde ser atualizada por completo. Confira a numeração antes de emitir de novo.";
+
+fn texto_do_aviso(aviso: &str) -> &'static str {
+    use rustnf_app::pedido;
+    match aviso {
+        pedido::AVISO_SEM_CONFERIR => AVISO_SEM_CONFERIR,
+        pedido::AVISO_SEM_CONFERIR_NEM_GUARDAR => AVISO_SEM_CONFERIR_NEM_GUARDAR,
+        pedido::AVISO_PASTA_SEM_VALOR => AVISO_DA_PASTA_SEM_VALOR,
+        _ => AVISO_DA_PASTA,
+    }
+}
+
 /// O que a tela diz quando nao houve resposta. A biblioteca assina a DPS UMA vez e, se a resposta se perde, consulta
 /// a Sefin pelo Id da DPS: achando, a nota vem como autorizada e recuperada; nao achando, o mesmo pedido pode ser
 /// reenviado, e a Sefin deduplica pelo Id.
@@ -177,6 +196,8 @@ fn rotulo_da_diferenca(diferenca: &str) -> &str {
         "valor do servico" => "valor do serviço",
         "codigo do servico" => "código do serviço",
         "competencia" => "competência",
+        "situacao (cancelada)" => "situação (está cancelada)",
+        "situacao (substituida)" => "situação (está substituída por outra)",
         outra => outra,
     }
 }
@@ -226,7 +247,25 @@ mod testes {
             aviso: None,
             sem_resposta: None,
             diferencas: Vec::new(),
+            situacao: None,
         }
+    }
+
+    #[test]
+    fn cada_aviso_da_emissao_tem_o_texto_da_tela() {
+        assert_eq!(
+            texto_do_aviso(rustnf_app::pedido::AVISO_SEM_CONFERIR),
+            AVISO_SEM_CONFERIR
+        );
+        assert_eq!(
+            texto_do_aviso(rustnf_app::pedido::AVISO_SEM_CONFERIR_NEM_GUARDAR),
+            AVISO_SEM_CONFERIR_NEM_GUARDAR
+        );
+        assert_eq!(
+            texto_do_aviso(rustnf_app::pedido::AVISO_PASTA_SEM_VALOR),
+            AVISO_DA_PASTA_SEM_VALOR
+        );
+        assert_eq!(texto_do_aviso("a pasta nao pode"), AVISO_DA_PASTA);
     }
 
     fn msg(codigo: &str, desc: &str, compl: &str) -> Mensagem {
@@ -281,6 +320,7 @@ mod testes {
             "valor do servico",
             "codigo do servico",
             "competencia",
+            "situacao (cancelada)",
         ];
         let DesfechoEmissao::Autorizada { diferencas, .. } = DesfechoEmissao::de(Ok(e), 3) else {
             panic!("esperava autorizada");
@@ -291,7 +331,8 @@ mod testes {
                 "tomador",
                 "valor do serviço",
                 "código do serviço",
-                "competência"
+                "competência",
+                "situação (está cancelada)"
             ]
         );
         let texto = texto_da_recuperada_diferente(&diferencas);

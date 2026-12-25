@@ -15,6 +15,17 @@ use crate::chave_dfe;
 pub const CANCELAMENTO: &str = "101101";
 pub const SUBSTITUICAO: &str = "105102";
 pub const ANALISE_FISCAL: &str = "101103";
+/// Cancelamento deferido pelo fisco depois do pedido de analise fiscal.
+pub const CANCELAMENTO_DEFERIDO: &str = "105104";
+/// Cancelamento por oficio (o fisco cancela a nota).
+pub const CANCELAMENTO_POR_OFICIO: &str = "305101";
+/// Os eventos que tiram a nota de valor, na ordem em que se procuram.
+pub const TIRAM_DE_VALOR: [&str; 4] = [
+    CANCELAMENTO,
+    SUBSTITUICAO,
+    CANCELAMENTO_DEFERIDO,
+    CANCELAMENTO_POR_OFICIO,
+];
 pub const MOTIVO_MIN: usize = 15;
 pub const MOTIVO_MAX: usize = 255;
 

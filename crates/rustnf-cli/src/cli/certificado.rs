@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::assinatura::xmldsig::Algoritmo;
-use rustnf_app::certificado;
+use rustnf_app::certificado::{self, Enderecos};
 
 use super::{Ambiente, ArgSenha};
 use crate::emissao::Emissor;
@@ -61,6 +61,7 @@ pub(super) fn emissor(
     tempo_limite: Duration,
     leiaute: &str,
     folga_relogio_s: u32,
+    enderecos: &Enderecos,
     pasta_notas: &str,
 ) -> Result<Arc<dyn Emissor>, Erro> {
     certificado::emissor(
@@ -71,6 +72,7 @@ pub(super) fn emissor(
         tempo_limite,
         leiaute,
         folga_relogio_s,
+        enderecos,
         Some(std::path::Path::new(pasta_notas)),
     )
 }

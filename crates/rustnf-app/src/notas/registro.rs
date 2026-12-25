@@ -15,7 +15,7 @@ use crate::nucleo::SituacaoNota;
 pub enum Situacao {
     /// Autorizada pela Sefin Nacional.
     Autorizada,
-    /// Cancelada (evento 101101 registrado, ou 105104: cancelamento deferido em analise fiscal).
+    /// Cancelada (evento 101101 registrado, 105104: deferido em analise fiscal, ou 305101: por oficio).
     Cancelada,
     /// Substituida por outra nota (evento 105102, que a Sefin registra ao autorizar a DPS de substituicao).
     Substituida,

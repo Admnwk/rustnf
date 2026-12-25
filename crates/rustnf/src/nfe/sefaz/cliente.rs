@@ -16,7 +16,7 @@ use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 use super::erro::ErroSefaz;
 use super::pedidos::{self, conferir_nfe, NfeConferida};
 use super::resposta::{self, Retorno};
-use super::resultado::{Desfecho, Resultado, SituacaoServico, StatusServico};
+use super::resultado::{com_ponto, Desfecho, Resultado, SituacaoServico, StatusServico};
 use super::svc::{self, Svc};
 use super::tabela::{self, Servico};
 use super::transporte::{Transporte, TransporteHttps};
@@ -387,9 +387,15 @@ impl<T: Transporte> ClienteSefaz<T> {
         };
         let frase = match situacao {
             SituacaoServico::EmOperacao => "Servico da SEFAZ em operacao.".to_string(),
-            SituacaoServico::Paralisado => format!("Servico da SEFAZ paralisado: {motivo}."),
+            SituacaoServico::Paralisado => {
+                format!("Servico da SEFAZ paralisado: {}", com_ponto(&motivo))
+            }
             SituacaoServico::SemResposta | SituacaoServico::Outra => {
-                format!("A SEFAZ respondeu {}: {motivo}", ret.cab.cstat)
+                format!(
+                    "A SEFAZ respondeu {}: {}",
+                    ret.cab.cstat,
+                    com_ponto(&motivo)
+                )
             }
         };
         Ok(StatusServico {

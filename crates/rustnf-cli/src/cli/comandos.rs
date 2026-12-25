@@ -11,6 +11,7 @@ use rustnf::nfse::sefin::{ClienteNfse, Transporte};
 use rustnf_app::agente::Acao;
 use rustnf_app::atualizacao::{atualizar_pedido, Pedido, Relatorio};
 use rustnf_app::cadastros::referencias::{self, Usados};
+use rustnf_app::certificado::Enderecos;
 use rustnf_app::cofre::{cofre_do_ambiente, Cofre};
 use rustnf_app::config::Efetiva;
 use rustnf_app::eventos;
@@ -281,6 +282,7 @@ async fn sefin_testar(a: &ArgTestar, config: Option<&Path>, cofre: &dyn Cofre) -
         resolver::tempo_sefin(&efetiva),
         &efetiva.config.sefin.leiaute,
         efetiva.config.sefin.folga_relogio_s,
+        &Enderecos::da_config(&efetiva.config.sefin)?,
     )?;
     let v = testar_conexao(&cliente).await?;
     if a.json {

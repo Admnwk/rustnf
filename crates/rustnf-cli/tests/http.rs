@@ -255,7 +255,7 @@ async fn emitir_consultar_e_cancelar_com_transporte_falso() {
     assert_eq!(st, StatusCode::OK);
     let v = json_do_corpo(&corpo);
     assert_eq!(v["chave"], ch);
-    // a consulta pela chave confere o cancelamento (101101 e 105102; aqui os dois 404)
+    // a consulta pela chave confere o cancelamento (os quatro eventos que tiram a nota de valor; aqui todos 404)
     assert_eq!(v["cancelada"], false, "{v}");
 
     let (st, _, corpo) = enviar(
@@ -268,7 +268,7 @@ async fn emitir_consultar_e_cancelar_com_transporte_falso() {
     .await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
     assert_eq!(json_do_corpo(&corpo)["status"], "registrado");
-    assert_eq!(falso.chamadas().len(), 5, "{:?}", falso.chamadas());
+    assert_eq!(falso.chamadas().len(), 7, "{:?}", falso.chamadas());
 }
 
 #[tokio::test]

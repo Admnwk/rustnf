@@ -57,6 +57,8 @@ mod testes_sefaz_simulada;
 #[cfg(test)]
 mod testes_simulador;
 #[cfg(test)]
+mod testes_simultaneas;
+#[cfg(test)]
 mod testes_substituicao;
 
 use chrono::{DateTime, Utc};

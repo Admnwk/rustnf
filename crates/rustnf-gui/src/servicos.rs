@@ -18,7 +18,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::assinatura::xmldsig::Algoritmo;
 use rustnf_app::atualizacao::INTERVALO_PADRAO;
-use rustnf_app::certificado;
+use rustnf_app::certificado::{self, Enderecos};
 use rustnf_app::cofre::{
     chave_do_certificado, cofre_do_ambiente, Cofre, ErroCofre, VARIAVEL_COFRE,
 };
@@ -237,6 +237,8 @@ pub struct Preparo {
     pub pasta_notas: PathBuf,
     /// O `[sefin].folga_relogio_s`: o `dhEvento` dos eventos recua essa folga, como o `dhEmi`.
     pub folga_relogio_s: u32,
+    /// Os enderecos do `[sefin.urls]` e a raiz do `[sefin].ca_pem` (servidor de teste); o padrao e' o servico oficial.
+    pub enderecos: Enderecos,
 }
 
 /// Futuro do teste de conexao.
@@ -376,6 +378,7 @@ impl Conexao for ConexaoReal {
                 preparo.tempo_limite,
                 &preparo.leiaute,
                 preparo.folga_relogio_s,
+                &preparo.enderecos,
             ) {
                 Ok(cliente) => cliente.testar().await,
                 Err(e) => (false, frase(&e.to_string())),
@@ -401,6 +404,7 @@ impl Preparo {
             leiaute: rustnf::nfse::dps::LEIAUTE_AUTO.into(),
             pasta_notas: PathBuf::new(),
             folga_relogio_s: 60,
+            enderecos: Enderecos::default(),
         }
     }
 
@@ -878,6 +882,8 @@ impl Servicos {
         p.leiaute = config.sefin.leiaute.clone();
         p.pasta_notas = PathBuf::from(&config.notas.pasta);
         p.folga_relogio_s = config.sefin.folga_relogio_s;
+        p.enderecos = Enderecos::da_config(&config.sefin)
+            .map_err(|e| ErroTela::Rede(frase(&e.to_string())))?;
         Ok(p)
     }
 }

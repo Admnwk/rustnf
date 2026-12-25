@@ -4,6 +4,8 @@
 
 //! O que o cliente devolve nos eventos e na inutilizacao: o desfecho em palavras e o que fazer.
 
+use super::resultado::com_ponto;
+
 /// O desfecho do registro de um evento.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
@@ -156,20 +158,24 @@ pub(super) fn frase_do_evento(d: &DesfechoEvento, tp_evento: &str) -> String {
             }
         }
         DesfechoEvento::SemVinculo { cstat, motivo, .. } => format!(
-            "{nome} guardado SEM vinculo a NF-e ({cstat}): {motivo}. A NF-e nao foi alterada."
+            "{nome} guardado SEM vinculo a NF-e ({cstat}): {} A NF-e nao foi alterada.",
+            com_ponto(motivo)
         ),
         DesfechoEvento::PrazoVencido { cstat, motivo } => format!(
-            "{nome} recusado por prazo ({cstat}): {motivo}. A NF-e passou do prazo de cancelamento da legislacao e a SEFAZ da UF nao aceitou fora dele; procure a SEFAZ da UF."
+            "{nome} recusado por prazo ({cstat}): {} A NF-e passou do prazo de cancelamento da legislacao e a SEFAZ da UF nao aceitou fora dele; procure a SEFAZ da UF.",
+            com_ponto(motivo)
         ),
         DesfechoEvento::EpecBloqueado { motivo, pendentes } => format!(
-            "EPEC recusado (142): {motivo}. Ha {} EPEC sem a NF-e transmitida; transmita essas notas para liberar novos EPEC.",
+            "EPEC recusado (142): {} Ha {} EPEC sem a NF-e transmitida; transmita essas notas para liberar novos EPEC.",
+            com_ponto(motivo),
             pendentes.len()
         ),
         DesfechoEvento::Rejeitado { cstat, motivo } => {
-            format!("{nome} rejeitado ({cstat}): {motivo}")
+            format!("{nome} rejeitado ({cstat}): {}", com_ponto(motivo))
         }
         DesfechoEvento::Indisponivel { cstat, motivo } => format!(
-            "Servico de eventos da SEFAZ indisponivel ({cstat}): {motivo}. Nada foi processado; pode reenviar o MESMO evento mais tarde."
+            "Servico de eventos da SEFAZ indisponivel ({cstat}): {} Nada foi processado; pode reenviar o MESMO evento mais tarde.",
+            com_ponto(motivo)
         ),
         DesfechoEvento::NaoRegistrado => format!(
             "Sem resposta da SEFAZ, e a consulta da NF-e mostra que o evento NAO foi registrado. Pode reenviar o MESMO {nome} (mesmo nSeqEvento); nao crie outro com sequencia nova."
@@ -279,10 +285,11 @@ pub(super) fn frase_da_inutilizacao(d: &DesfechoInutilizacao) -> String {
             "O servico de inutilizacao foi desativado nesta UF ({motivo}): nao repita o pedido (NT 2023.002 v1.02, item 2.5)."
         ),
         DesfechoInutilizacao::Rejeitada { cstat, motivo } => {
-            format!("Inutilizacao rejeitada ({cstat}): {motivo}")
+            format!("Inutilizacao rejeitada ({cstat}): {}", com_ponto(motivo))
         }
         DesfechoInutilizacao::Indisponivel { cstat, motivo } => format!(
-            "Servico de inutilizacao da SEFAZ indisponivel ({cstat}): {motivo}. Nada foi processado; pode repetir a MESMA inutilizacao mais tarde."
+            "Servico de inutilizacao da SEFAZ indisponivel ({cstat}): {} Nada foi processado; pode repetir a MESMA inutilizacao mais tarde.",
+            com_ponto(motivo)
         ),
         DesfechoInutilizacao::SemResposta => "Sem resposta da SEFAZ. Repita a MESMA inutilizacao: se a primeira foi aceita, a SEFAZ responde 563 com o protocolo dela."
             .to_string(),
