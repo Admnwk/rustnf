@@ -177,6 +177,8 @@ fn rotulo_da_diferenca(diferenca: &str) -> &str {
         "valor do servico" => "valor do serviço",
         "codigo do servico" => "código do serviço",
         "competencia" => "competência",
+        "situacao (cancelada)" => "situação (está cancelada)",
+        "situacao (substituida)" => "situação (está substituída por outra)",
         outra => outra,
     }
 }
@@ -281,6 +283,7 @@ mod testes {
             "valor do servico",
             "codigo do servico",
             "competencia",
+            "situacao (cancelada)",
         ];
         let DesfechoEmissao::Autorizada { diferencas, .. } = DesfechoEmissao::de(Ok(e), 3) else {
             panic!("esperava autorizada");
@@ -291,7 +294,8 @@ mod testes {
                 "tomador",
                 "valor do serviço",
                 "código do serviço",
-                "competência"
+                "competência",
+                "situação (está cancelada)"
             ]
         );
         let texto = texto_da_recuperada_diferente(&diferencas);
