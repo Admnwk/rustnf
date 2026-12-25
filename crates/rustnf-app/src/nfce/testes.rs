@@ -888,3 +888,67 @@ async fn a_correcao_pedida_nao_vira_venda_nova_no_outro_ambiente_nem_depois_de_r
     );
     assert_eq!(c.notas.listar().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn a_frase_da_nfce_nao_mexe_no_texto_da_sefaz_e_separa_as_frases() {
+    let motivo = "Rejeicao: NFC-e ou NF-e com DANFE Simplificado com Data-Hora de emissao atrasada";
+    let c = C65::novo("nfce-frase", "", vec![(AUT, envio("704", motivo, ""))]);
+    let Emissao::Enviada(e) = emitir(&c.ctx(), pedido(), false, Modo::Normal)
+        .await
+        .unwrap()
+    else {
+        panic!("saiu off-line")
+    };
+    assert_eq!(
+        e.frase(),
+        format!(
+            "Rejeitada (704): {motivo}. O numero 1 da serie 1 continua livre: corrija o pedido e emita de novo."
+        )
+    );
+}
+
+#[tokio::test]
+async fn a_nfce_sem_resposta_diz_nfce_na_frase_e_no_erro() {
+    let c = C65::novo(
+        "nfce-frase-pendente",
+        "",
+        vec![(AUT, tempo()), (CON, tempo())],
+    );
+    let r = emitir(&c.ctx(), pedido(), false, Modo::Normal)
+        .await
+        .unwrap();
+    let erro = r.erro().unwrap().to_string();
+    for texto in [r.para_json()["frase"].as_str().unwrap(), erro.as_str()] {
+        assert!(texto.contains("A NFC-e ficou PENDENTE"), "{texto}");
+        assert!(!texto.contains("NF-e"), "{texto}");
+    }
+}
+
+#[test]
+fn os_cupons_off_line_emitidos_juntos_levam_numeros_seguidos() {
+    let c = C65::novo("nfce-juntos", "", vec![]);
+    let largada = std::sync::Barrier::new(6);
+    let mut numeros: Vec<u64> = std::thread::scope(|s| {
+        let fios: Vec<_> = (0..6)
+            .map(|_| {
+                s.spawn(|| {
+                    let notas = NotasNfe::abrir_nfce(c.pasta.caminho().join("notas")).unwrap();
+                    let ctx = Contexto::novo(&c.cliente, &c.certificado, &c.config, Some(&notas))
+                        .com_agora(agora())
+                        .com_qr(opcoes_qr(&c.cofre, &c.config).unwrap());
+                    let rt = tokio::runtime::Builder::new_current_thread()
+                        .build()
+                        .unwrap();
+                    largada.wait();
+                    match rt.block_on(emitir(&ctx, pedido(), false, Modo::Offline)) {
+                        Ok(Emissao::Offline(g)) => g.numero,
+                        outro => panic!("{outro:?}"),
+                    }
+                })
+            })
+            .collect();
+        fios.into_iter().map(|f| f.join().unwrap()).collect()
+    });
+    numeros.sort_unstable();
+    assert_eq!(numeros, [1, 2, 3, 4, 5, 6]);
+}

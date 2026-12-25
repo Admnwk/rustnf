@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 
 use super::correcao::{self, Corrigida};
 use super::duas_notas::DuasNotas;
-use super::pedido::{avisos_json, preparar, Preparada};
+use super::pedido::{ausente_no, avisos_json, preparar, Preparada};
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::retomada::{sem_a_recusa_do_momento, EPEC_A_CAMINHO};
 use super::Contexto;
@@ -97,9 +97,16 @@ impl Emitida {
                 r.frase, self.chave
             ),
             (_, Some(Situacao::Pendente)) => format!(
-                "{} A NF-e ficou PENDENTE na pasta de notas (chave {}): retome os pendentes para consultar a MESMA \
+                "{} A {} ficou PENDENTE na pasta de notas (chave {}): retome os pendentes para consultar a MESMA \
                  chave e nao emita outra nota no lugar.",
-                r.frase, self.chave
+                r.frase,
+                // modelo nas posicoes 20 e 21 da chave
+                if self.chave.get(20..22) == Some("65") {
+                    "NFC-e"
+                } else {
+                    "NF-e"
+                },
+                self.chave
             ),
             _ => r.frase.clone(),
         }
@@ -147,13 +154,25 @@ pub(super) fn o_cupom_saiu_da_lista(chave: &str, guardado: bool) -> String {
     )
 }
 
-/// O numero esta com alguem? A resposta e' uma recusa em palavras, antes de assinar e de gastar qualquer coisa.
-fn conferir_o_numero(notas: &NotasNfe, p: &Preparada) -> Result<(), Erro> {
-    let ambiente = if p.nota.tp_amb == 1 {
+/// O ambiente em que a nota preparada numera.
+fn ambiente_da(p: &Preparada) -> Ambiente {
+    if p.nota.tp_amb == 1 {
         Ambiente::Producao
     } else {
         Ambiente::Homologacao
-    };
+    }
+}
+
+/// O numero da nota preparada ja e' de outra nota ou de uma faixa inutilizada?
+fn ocupado(notas: &NotasNfe, p: &Preparada) -> Result<bool, Erro> {
+    Ok(notas
+        .ocupante(ambiente_da(p), &p.serie, p.numero)?
+        .is_some())
+}
+
+/// O numero esta com alguem? A resposta e' uma recusa em palavras, antes de assinar e de gastar qualquer coisa.
+fn conferir_o_numero(notas: &NotasNfe, p: &Preparada) -> Result<(), Erro> {
+    let ambiente = ambiente_da(p);
     let proximo = notas.proximo_numero(ambiente, &p.serie)?;
     let msg = match notas.ocupante(ambiente, &p.serie, p.numero)? {
         None => return Ok(()),
@@ -193,18 +212,50 @@ fn conferir_o_certificado<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<(), Er
     }
 }
 
+/// Quantas vezes a emissao sem `numero` no pedido tenta o numero seguinte: cada volta e' outra emissao que gravou a dela
+/// antes. Teto de seguranca, muito acima das janelas e processos que uma empresa abre.
+const VEZES_DO_NUMERO: usize = 100;
+
+/// O que [`preparar_e_gravar`] devolve: o pedido preparado, a NF-e assinada e a linha da pasta.
+type Pronta = (Preparada, String, Registro);
+
 /// Monta, assina e GRAVA como pendente a nota do pedido. Com `corrige`, a nota toma o lugar da recusada, com a mesma
 /// situacao e a mesma chave ([`Corrigida::conferir`]); com `epec`, sai em contingencia EPEC no lugar da pendente desta chave (vazia =
 /// de nenhuma). Devolve o pedido preparado, a NF-e assinada e a linha.
+///
+/// Sem `numero` no pedido, a nota leva o proximo livre: se outra janela ou processo o gravou entre a leitura e a gravacao, ela
+/// e' montada e assinada de novo com o seguinte. O numero dito no pedido nunca muda.
 pub(crate) fn preparar_e_gravar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     pedido: Value,
     estrito: bool,
     epec: Option<&str>,
     corrige: Option<&Corrigida>,
-) -> Result<(Preparada, String, Registro), Erro> {
+) -> Result<Pronta, Erro> {
+    conferir_a_chave_anterior(ctx.pasta()?, corrige)?;
+    let numero_da_pasta = corrige.is_none() && ausente_no(&pedido, "numero");
+    if !numero_da_pasta {
+        return gravar_uma_vez(ctx, pedido, estrito, epec, corrige, false)?.ok_or(Erro::Interno);
+    }
+    for _ in 0..VEZES_DO_NUMERO {
+        if let Some(pronta) = gravar_uma_vez(ctx, pedido.clone(), estrito, epec, None, true)? {
+            return Ok(pronta);
+        }
+    }
+    Err(ErroNotas::NumeroNfeOcupado.into())
+}
+
+/// Uma volta do [`preparar_e_gravar`]. `None` = `numero_da_pasta` e outra emissao ficou com o numero antes desta gravar: nada
+/// foi gravado.
+fn gravar_uma_vez<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    pedido: Value,
+    estrito: bool,
+    epec: Option<&str>,
+    corrige: Option<&Corrigida>,
+    numero_da_pasta: bool,
+) -> Result<Option<Pronta>, Erro> {
     let notas = ctx.pasta()?;
-    conferir_a_chave_anterior(notas, corrige)?;
     let p = preparar(
         ctx.config,
         Some(notas),
@@ -221,7 +272,11 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
             notas.modelo()
         )));
     }
-    if corrige.is_none() {
+    if numero_da_pasta {
+        if ocupado(notas, &p)? {
+            return Ok(None);
+        }
+    } else if corrige.is_none() {
         conferir_o_numero(notas, &p)?;
     }
     conferir_o_certificado(ctx)?;
@@ -248,7 +303,19 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
         }
         c.gravar(notas, &registro, &assinada)?;
     } else {
-        notas.guardar_pendente(&registro, &assinada)?;
+        match notas.guardar_pendente(&registro, &assinada) {
+            Ok(()) => {}
+            Err(ErroNotas::NumeroNfeOcupado) => {
+                // o mesmo erro diz que a nota trocada pelo EPEC nao e' mais pendente: so' o numero tomado pede outra volta
+                if numero_da_pasta && ocupado(notas, &p)? {
+                    return Ok(None);
+                }
+                // o numero do pedido, tomado depois da primeira conferencia: a mesma recusa, com a chave de quem o tem
+                conferir_o_numero(notas, &p)?;
+                return Err(ErroNotas::NumeroNfeOcupado.into());
+            }
+            Err(e) => return Err(e.into()),
+        }
     }
     // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
     if let Err(e) = idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave)) {
@@ -271,7 +338,7 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
             )),
         });
     }
-    Ok((p, assinada, registro))
+    Ok(Some((p, assinada, registro)))
 }
 
 /// A repeticao com a mesma chave de idempotencia: a nota que a chamada anterior gravou ainda esta na pasta (pendente,

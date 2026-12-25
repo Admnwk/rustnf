@@ -17,7 +17,7 @@ use async_trait::async_trait;
 
 use super::cliente::ClienteSefaz;
 use super::erro::ErroSefaz;
-use super::resultado::{Desfecho, Resultado};
+use super::resultado::{com_ponto, Desfecho, Resultado};
 use super::transporte::Transporte;
 
 /// Espera crescente entre as consultas e idade do aviso. Os numeros padrao sao escolha desta biblioteca, nao norma.
@@ -234,8 +234,9 @@ pub fn aviso(n: &NotaLocal, agora: i64, pol: &Politica, estado: Estado) -> Optio
 #[must_use]
 pub fn aviso_da_consulta_recusada(chave: &str, cstat: &str, motivo: &str) -> String {
     format!(
-        "Nota {chave}: a SEFAZ recusou a consulta ({cstat}): {motivo}. A nota segue como estava; consulte de novo mais \
-         tarde, sem emitir outra."
+        "Nota {chave}: a SEFAZ recusou a consulta ({cstat}): {} A nota segue como estava; consulte de novo mais \
+         tarde, sem emitir outra.",
+        com_ponto(motivo)
     )
 }
 

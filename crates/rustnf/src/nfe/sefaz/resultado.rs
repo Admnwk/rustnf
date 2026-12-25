@@ -117,11 +117,13 @@ pub struct Resultado {
 
 impl Resultado {
     pub(crate) fn novo(desfecho: Desfecho, chave: &str) -> Self {
-        let mut frase = frase_do(&desfecho);
-        // as frases falam da NF-e; na NFC-e (modelo 65, posicoes 20 e 21 da chave) falam da NFC-e
-        if chave.get(20..22) == Some("65") {
-            frase = frase.replace("NF-e", "NFC-e");
-        }
+        // modelo nas posicoes 20 e 21 da chave
+        let doc = if chave.get(20..22) == Some("65") {
+            "NFC-e"
+        } else {
+            "NF-e"
+        };
+        let frase = frase_do(&desfecho, doc);
         Resultado {
             desfecho,
             chave: chave.to_string(),
@@ -203,16 +205,30 @@ impl Resultado {
     }
 }
 
-fn frase_do(d: &Desfecho) -> String {
+/// O motivo da SEFAZ com o ponto final, que uns autorizadores mandam e outros nao.
+pub(super) fn com_ponto(motivo: &str) -> String {
+    let m = motivo.trim_end();
+    if m.ends_with(['.', '!', '?']) {
+        m.to_string()
+    } else {
+        format!("{m}.")
+    }
+}
+
+/// A frase do desfecho; `doc` = "NF-e" ou "NFC-e". O motivo e' o texto da SEFAZ e nao muda com o modelo.
+fn frase_do(d: &Desfecho, doc: &str) -> String {
     match d {
         Desfecho::Autorizada { protocolo, .. } => {
-            format!("NF-e autorizada: protocolo {protocolo}.")
+            format!("{doc} autorizada: protocolo {protocolo}.")
         }
         Desfecho::Denegada { cstat, motivo, .. } => format!(
-            "Uso denegado ({cstat}): {motivo}. O numero da nota esta consumido e a nota nao vale."
+            "Uso denegado ({cstat}): {} O numero da nota esta consumido e a nota nao vale.",
+            com_ponto(motivo)
         ),
-        Desfecho::Cancelada { cstat, .. } => format!("A NF-e consta como cancelada ({cstat})."),
-        Desfecho::Rejeitada { cstat, motivo } => format!("Rejeitada ({cstat}): {motivo}"),
+        Desfecho::Cancelada { cstat, .. } => format!("A {doc} consta como cancelada ({cstat})."),
+        Desfecho::Rejeitada { cstat, motivo } => {
+            format!("Rejeitada ({cstat}): {}", com_ponto(motivo))
+        }
         Desfecho::NumeroJaUsado {
             chave_existente, ..
         } => {
@@ -224,22 +240,25 @@ fn frase_do(d: &Desfecho) -> String {
                  confira-a antes de qualquer reenvio e nao emita uma terceira."
             )
         }
-        Desfecho::SoEpec { .. } => "Na SEFAZ consta so' o EPEC (124), sem a NF-e: a nota ainda precisa ser transmitida."
-            .to_string(),
+        Desfecho::SoEpec { .. } => format!(
+            "Na SEFAZ consta so' o EPEC (124), sem a {doc}: a nota ainda precisa ser transmitida."
+        ),
         Desfecho::EmProcessamento { recibo } => format!(
             "A SEFAZ ainda esta processando o lote (recibo {recibo}). Consulte o recibo de novo mais tarde; \
              nao reenvie a nota."
         ),
-        Desfecho::NaoRecebida => "A SEFAZ diz que a nota nao consta (217): ela nao chegou. Pode reenviar a \
-                                  MESMA NF-e assinada."
-            .to_string(),
+        Desfecho::NaoRecebida => format!(
+            "A SEFAZ diz que a nota nao consta (217): ela nao chegou. Pode reenviar a MESMA {doc} assinada."
+        ),
         Desfecho::Indisponivel { cstat, motivo } => format!(
-            "Servico da SEFAZ indisponivel ({cstat}): {motivo}. Nada foi processado; pode reenviar a MESMA \
-             NF-e assinada mais tarde."
+            "Servico da SEFAZ indisponivel ({cstat}): {} Nada foi processado; pode reenviar a MESMA {doc} \
+             assinada mais tarde.",
+            com_ponto(motivo)
         ),
         Desfecho::ConsultaRecusada { cstat, motivo } => format!(
-            "A SEFAZ recusou a consulta ({cstat}): {motivo}. Isso nao diz nada da nota, que segue como estava e PODE \
-             ter sido autorizada: consulte de novo mais tarde e NAO emita outra nota."
+            "A SEFAZ recusou a consulta ({cstat}): {} Isso nao diz nada da nota, que segue como estava e PODE \
+             ter sido autorizada: consulte de novo mais tarde e NAO emita outra nota.",
+            com_ponto(motivo)
         ),
         Desfecho::SemResposta => "Sem resposta da SEFAZ e sem como confirmar agora. A nota PODE ter sido \
                                   autorizada: consulte a chave de novo e NAO emita outra nota."
