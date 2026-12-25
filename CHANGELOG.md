@@ -7,8 +7,9 @@
 * **NFC-e: a frase da recusa mostra o texto da SEFAZ como ele veio.** O programa trocava "NF-e" por "NFC-e" também dentro do motivo da
   SEFAZ. A nota sem resposta também passa a dizer "NFC-e" no erro.
 * O motivo da SEFAZ sai sempre com ponto final antes do que o programa acrescenta.
-* **NFS-e contra um simulador:** `[sefin.urls]` (`sefin` e `adn`) e `[sefin].ca_pem`, como a NF-e já tinha em `[nfe.urls]` e
-  `[nfe].ca_pem`. Sem eles nada muda.
+* **Endereços da NFS-e na configuração:** `[sefin.urls]` (`sefin` e `adn`) e `[sefin].ca_pem`, como a NF-e já tinha em `[nfe.urls]` e
+  `[nfe].ca_pem`. É para quem desenvolve um sistema e tem um servidor de teste seu, que responde no lugar da Sefin. O rustnf não traz
+  esse servidor, e quem só emite notas não precisa mexer nisso.
 * **NFS-e: a nota que já existia e está cancelada não passa mais por emitida.** Com uma pasta de notas nova, o número da DPS podia ser o de
   uma nota antiga e o programa dizia "autorizada" mesmo com ela cancelada ou substituída. Agora ele confere, avisa que a nota do pedido
   não foi emitida e guarda a antiga com a situação certa.
@@ -21,8 +22,8 @@
 * **App Android:** a nota que já existia na Sefin e não é a do pedido (cancelada, substituída ou com outros dados) aparece como não emitida.
   Antes a tela dizia "Nota autorizada" e dava a nota do mês por feita.
 * No Windows, o programa compilado sem otimização (`cargo run`) não cai mais ao emitir NFS-e.
-* **Simulador não se passa por produção:** com os endereços trocados por um que não é `.gov.br`, a janela mostra o selo "Simulador: as notas
-  não valem", e a linha de comando avisa quando o ambiente é produção.
+* **Nota enviada a outro endereço não se passa por oficial:** com `[sefin.urls]` ou `[nfe.urls]` apontando para fora de `.gov.br`, a janela
+  mostra o selo "Endereço não oficial: as notas não valem", e a linha de comando avisa quando o ambiente é produção.
 * Na tela de NF-e nova, o selo do alto da janela mostrava o ambiente da NFS-e. Agora mostra o da NF-e.
 
 ## 0.53.0 - 2026-12-24

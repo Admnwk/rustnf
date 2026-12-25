@@ -37,8 +37,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 * **0.54.0: emissões ao mesmo tempo não disputam mais o número, e a nota de serviço cancelada não passa por emitida.** Na mesma
   pasta de notas, a segunda NF-e, NFC-e ou EPEC sai com o número seguinte em vez de ser recusada. A NFS-e que já existia na
-  Sefin e está cancelada, também pelo fisco, volta com aviso de que a nota do pedido não foi emitida. A NFS-e se testa contra
-  um simulador (`[sefin.urls]`), e a janela mostra quando o endereço não é do governo. Detalhes no CHANGELOG.
+  Sefin e está cancelada, também pelo fisco, volta com aviso de que a nota do pedido não foi emitida. A janela
+  avisa quando a configuração manda as notas a um endereço que não é do governo. Detalhes no CHANGELOG.
 * **0.53.0: as alíquotas do IBS e da CBS até 28/02/2027, a NF-e do EPEC recusada tem conserto e a nota de serviço sem resposta
   fica anotada.** A SEFAZ aceita as alíquotas de 2026 e de 2027 até 28/02/2027 (NT 2025.002 v1.62), e a tabela cClassTrib é a
   v1.80. A NF-e emitida pelo EPEC que a SEFAZ da UF recusa se corrige com a mesma chave, sem repetir a venda. A nota de serviço
@@ -511,11 +511,11 @@ seção e o campo no erro.
 | seção | campos |
 |---|---|
 | `[emitente]` | `cnpj` ou `cpf`, `nome`, `inscricao_municipal`, `municipio` (IBGE, 7 dígitos), `op_simples` (1, 2 ou 3), `regime_apuracao` (0 = não informar), `regime_especial`, `serie`, `aliquota_iss` (vazio = não informar) |
-| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção), `ca_pem` (arquivo PEM com uma raiz de confiança a mais, para um simulador) |
-| `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para um simulador: `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador. Em produção com um endereço que não é `.gov.br`, a linha de comando avisa que a nota não vale, e a janela mostra o selo "Simulador" |
+| `[sefin]` | `ambiente` (`producao` ou `restrita`), `pfx`, `assinatura` (`sha256` ou `sha1`), `tempo_limite_s`, `folga_relogio_s`, `leiaute` (`auto` ou `nt009`: leiaute da NFS-e em produção), `ca_pem` (arquivo PEM com uma raiz de confiança a mais, para um servidor de teste seu) |
+| `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para quem tem um servidor de teste seu (o rustnf não traz um): `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador. Em produção com um endereço que não é `.gov.br`, a linha de comando avisa que a nota não vale, e a janela mostra o selo "Endereço não oficial" |
 | `[notas]` | `pasta` (vazio = não guardar) |
 | `[danfse]` | `canhoto` |
-| `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço e os endereços do simulador; veja [NF-e](#nf-e-modelo-55) |
+| `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço da empresa e os endereços que trocam os oficiais; veja [NF-e](#nf-e-modelo-55) |
 | `[servidor]` | `endereco`, `porta`, `limite_corpo`, `tempo_limite_s`, `origens_permitidas` |
 | `[interface]` | `tema` (`sistema`, `claro` ou `escuro`; padrão `sistema`): preferência do programa para Windows, a linha de comando não a usa |
 | `[reforma]` | `inicio_cobranca` (`AAAA-MM-DD`, dia 1º de um mês de 2027; vazio = 01/03/2027, o do acordo homologado no STF em 21/12/2026) |
@@ -1040,7 +1040,7 @@ usa outro serviço, outra numeração e outro documento.
 | `tentativas_retorno` | consultas do recibo de um lote que segue em processamento | 5 |
 | `intervalo_retorno_s` | espera entre elas (a SEFAZ rejeita consulta em rajada) | 3 |
 | `canhoto` | canhoto de recebimento no DANFE | `true` |
-| `ca_pem` | arquivo PEM com uma raiz de confiança a mais (simulador ou homologação própria) | vazio |
+| `ca_pem` | arquivo PEM com uma raiz de confiança a mais (servidor de teste seu ou homologação própria) | vazio |
 | `[nfe.urls]` | endereços que trocam os da tabela oficial, por serviço: `status`, `autorizacao`, `retorno`, `consulta`, `eventos`, `inutilizacao`, `distribuicao` (`https`, ou `http` só no próprio computador) | vazio |
 | `[nfe.endereco]` | `logradouro`, `numero`, `complemento`, `bairro`, `cod_municipio`, `municipio`, `cep`, `fone` | vazio |
 
@@ -1153,7 +1153,7 @@ pela biblioteca (`consNSU`), e o documento que não abriu fica guardado e é rel
 
 Códigos de saída: 0 ok (inclusive "ainda não é hora de consultar"), 2 uso ou entrada, 3 recusa (bloqueio 656, rejeição, nota
 não localizada ou só o resumo, manifestação recusada), 4 sem resposta ou serviço parado do Ambiente Nacional. O endereço do
-simulador vai em `[nfe.urls].distribuicao` (e `eventos`, para a manifestação).
+servidor de teste seu vai em `[nfe.urls].distribuicao` (e `eventos`, para a manifestação).
 
 ## NFC-e (modelo 65)
 
