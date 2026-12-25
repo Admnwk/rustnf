@@ -33,8 +33,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.54.0: emissões ao mesmo tempo não disputam mais o número, e a nota de serviço cancelada não passa por emitida.** Na mesma
+  pasta de notas, a segunda NF-e, NFC-e ou EPEC sai com o número seguinte em vez de ser recusada. A NFS-e que já existia na
+  Sefin e está cancelada, também pelo fisco, volta com aviso de que a nota do pedido não foi emitida. A NFS-e se testa contra
+  um simulador (`[sefin.urls]`), e a janela mostra quando o endereço não é do governo. Detalhes no CHANGELOG.
 * **0.53.0: as alíquotas do IBS e da CBS até 28/02/2027, a NF-e do EPEC recusada tem conserto e a nota de serviço sem resposta
   fica anotada.** A SEFAZ aceita as alíquotas de 2026 e de 2027 até 28/02/2027 (NT 2025.002 v1.62), e a tabela cClassTrib é a
   v1.80. A NF-e emitida pelo EPEC que a SEFAZ da UF recusa se corrige com a mesma chave, sem repetir a venda. A nota de serviço
