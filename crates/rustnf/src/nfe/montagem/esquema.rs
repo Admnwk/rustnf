@@ -94,6 +94,7 @@ const EMIT: &[Campo] = &[
     folha("cnae"),
     folha("tp_regime_ibscbs"),
     folha("isuf"),
+    folha("produtor_rural"),
 ];
 
 const DEST: &[Campo] = &[

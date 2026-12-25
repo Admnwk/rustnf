@@ -72,6 +72,9 @@ pub struct Emitente {
     pub tp_regime_ibscbs: Option<i64>,
     /// C22 `ISUFEmit` (NT 2025.002): inscricao na Suframa do emitente da ZFM ou das ALC.
     pub isuf: Option<String>,
+    /// Produtor rural no cadastro de contribuintes (`tpIE` 5), dispensado do grupo do Imposto Seletivo (NT 2026.013,
+    /// UB01-30, excecao 2). Nao vai ao XML; quem emite com CPF e IE nao precisa informar.
+    pub produtor_rural: bool,
 }
 
 /// Destinatario (grupo E).

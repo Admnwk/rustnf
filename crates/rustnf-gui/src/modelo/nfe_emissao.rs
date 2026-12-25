@@ -192,7 +192,7 @@ fn aviso(a: &Aviso) -> AvisoNfe {
         TipoAviso::SemImpostoSeletivo => (
             PassoNfe::OQueVendeu,
             format!(
-                "O produto está na lista do Imposto Seletivo e a nota vai sem essa informação: {} A SEFAZ ainda não recusa a nota por isso.",
+                "O produto está na lista do Imposto Seletivo e a nota vai sem essa informação: {} Esta tela ainda não informa o Imposto Seletivo.",
                 frase(&a.mensagem)
             ),
         ),
@@ -298,6 +298,8 @@ fn traduzir(texto: &str) -> PendenciaNfe {
         "Retome as notas pendentes (Notas, aba NF-e, Retomar) para saber o que a SEFAZ fez antes de emitir outra.".into()
     } else if t.contains("ja foi gasto") || t.contains("foi inutilizado") {
         "O número será o próximo livre: tente de novo.".into()
+    } else if codigo_do(texto) == Some("1013") {
+        "O produto está na lista do Imposto Seletivo, e esta tela ainda não informa esse imposto. Emita pelo pedido em JSON, com o campo \"seletivo\" no item. O produtor rural com CNPJ, que é dispensado, informa \"produtor_rural\" no emitente do pedido.".into()
     } else if t.contains("ncm") {
         "Confira o NCM do produto (8 dígitos) na tabela da Receita.".into()
     } else if t.contains("cfop") {
