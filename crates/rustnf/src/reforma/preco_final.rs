@@ -43,6 +43,9 @@ fn erro(m: impl Into<String>) -> ErroReforma {
 /// quando ele cresce, e o `ajuste` vai em [`super::calculo::EntradaItem::ajuste_tolerancia`]. Antes do inicio da cobranca
 /// os tributos nao somam, e o valor e' o proprio preco.
 ///
+/// O que depende do valor (a base, o `gTribCompraGov`) se monta dentro de `calcular`. O Imposto Seletivo nao entra nesta conta:
+/// quem o cobra no item tira o `vIS` do preco antes, ou nao vende por ele.
+///
 /// # Errors
 ///
 /// O preco negativo, a recusa de `calcular` ou o preco que nao fecha nem com a tolerancia.
@@ -67,12 +70,19 @@ pub fn sem_tributos(
     let (mut cabe, mut passa) = (0, preco.saturating_add(1));
     while passa - cabe > 1 {
         let meio = cabe + (passa - cabe) / 2;
-        // CALADO-OK: o valor pequeno demais para a conta (menor que a reducao em reais da base, por exemplo) sobe; a recusa
-        // que nao depende dele se repete no `calcular` depois do laco, e sai de la'
-        if total(meio).is_ok_and(|t| t > preco) {
-            passa = meio;
-        } else {
-            cabe = meio;
+        match total(meio) {
+            Ok(t) if t > preco => passa = meio,
+            Ok(_) => cabe = meio,
+            // a base nao cobre a reducao em reais: o valor ainda e' pequeno. Se o preco inteiro nao a cobre, a recusa sai de
+            // `calcular`, depois do laco
+            Err(e)
+                if ["UB16b-10", "UB16c-10"]
+                    .iter()
+                    .any(|r| e.regra.starts_with(r)) =>
+            {
+                cabe = meio;
+            }
+            Err(e) => return Err(e),
         }
     }
     let mut item = calcular(cabe, sem_ajuste)?;

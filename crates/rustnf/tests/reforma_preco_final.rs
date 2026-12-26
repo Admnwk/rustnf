@@ -130,6 +130,13 @@ fn a_reducao_em_reais_nao_impede_o_preco_de_fechar() {
     assert_eq!((r.valor, r.item.cbs.v), (9_810, 188));
     // e o preco menor que a reducao segue recusado
     assert!(conta(5_000).is_err());
+    // a recusa que nao vem do valor pequeno sai na hora
+    let vezes = std::cell::Cell::new(0);
+    let e = sem_tributos(10_000, COBRADO, &|v, a| {
+        vezes.set(vezes.get() + 1);
+        item("999999", 0, COBRADO, v, a)
+    });
+    assert!(e.is_err() && vezes.get() == 1);
 }
 
 #[test]

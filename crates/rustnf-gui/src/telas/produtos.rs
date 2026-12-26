@@ -43,7 +43,8 @@ use crate::modelo::nfe_seletivo::dia_do_cadastro;
 use crate::servicos::Servicos;
 
 /// O que o preco do cadastro quer dizer para quem leva o IBS e a CBS na nota.
-const PRECO_COM_IBS_CBS: &str = "No Caixa, é o preço da etiqueta, já com a CBS e o IBS: o cliente paga exatamente ele. Na Nova NF-e, a partir de 01/03/2027 os dois somam por fora.";
+const PRECO_COM_IBS_CBS: &str =
+    "No Caixa, já com a CBS e o IBS. Na Nova NF-e, eles somam a partir de 01/03/2027.";
 
 /// Os campos de texto da edicao de um produto.
 const CAMPOS: [CampoItem; 10] = [

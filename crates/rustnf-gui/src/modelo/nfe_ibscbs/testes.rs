@@ -68,6 +68,15 @@ fn tag<'a>(xml: &'a str, nome: &str) -> &'a str {
     &resto[..resto.find("</").unwrap()]
 }
 
+/// O valor e o desconto de cada item: a correcao de um cupom nao os muda.
+fn por_item(m: &montagem::Montada) -> Vec<(String, Option<String>)> {
+    let n = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
+    let texto = |d: rustnf::nfe::Decimal| d.to_string();
+    (n.itens.iter())
+        .map(|i| (texto(i.valor_produto.unwrap()), i.desconto.map(texto)))
+        .collect()
+}
+
 /// R$ 100,00 de cafe com 18% de ICMS.
 fn cafe() -> ItemNfe {
     ItemNfe {
@@ -246,7 +255,7 @@ fn todo_cupom_fecha_e_volta_igual_na_correcao() {
             emissao: COBRADO.into(),
             ..Registro::default()
         };
-        let (volta, avisos) = cupom_da_recusada(&nota, &linha, &cadastro, 3).unwrap();
+        let (volta, avisos) = cupom_da_recusada(&nota, &linha, &cadastro, &c).unwrap();
         assert_eq!(avisos, Vec::<String>::new());
         assert_eq!(volta.totais(), cupom.totais(), "{quantidades:?}");
         for (a, b) in volta.itens.iter().zip(&cupom.itens) {
@@ -254,10 +263,24 @@ fn todo_cupom_fecha_e_volta_igual_na_correcao() {
         }
         let outra = nfce(&volta, &c);
         assert_eq!(outra.totais, m.totais);
+        assert_eq!(por_item(&outra), por_item(&m));
         // sem o produto em Produtos, o preco sai da nota e o total e' o mesmo
-        let (volta, avisos) = cupom_da_recusada(&nota, &linha, &[], 3).unwrap();
+        let (mut volta, avisos) = cupom_da_recusada(&nota, &linha, &[], &c).unwrap();
         assert_eq!(avisos.len(), cadastro.len(), "{avisos:?}");
         assert_eq!(volta.totais().total, total);
+        // a descricao do primeiro item e' o texto de homologacao, que nao volta: a pessoa a digita
+        volta.itens[0].descricao = "Produto A".into();
+        // o rateio do desconto pode levar um centavo de um item a outro, como a conferencia da correcao aceita
+        let outra = nfce(&volta, &c);
+        assert_eq!(outra.totais["vDesc"], m.totais["vDesc"]);
+        let desc = |d: &Option<String>| {
+            let d = d.as_deref().unwrap_or("0.00").replace('.', "");
+            d.parse::<i64>().unwrap()
+        };
+        for (a, b) in por_item(&outra).iter().zip(&por_item(&m)) {
+            assert_eq!(a.0, b.0);
+            assert!((desc(&a.1) - desc(&b.1)).abs() <= 1, "{a:?} {b:?}");
+        }
         assert_eq!(volta.itens[3].class_trib, "200034");
     }
 }
@@ -276,7 +299,9 @@ fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {
         cupom.adicionar(item_do_produto(&produto("A", "10,00", "18")), 1000);
         cupom.desconto = desconto.into();
         assert!(cupom.pagar(Pagamento::Pix, 0));
-        let nota = rustnf::nfe::ler(nfce(&cupom, &c).xml.as_bytes()).unwrap();
+        let m = nfce(&cupom, &c);
+        let antes = por_item(&m);
+        let nota = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
         let linha = Registro {
             serie: "1".into(),
             numero: "7".into(),
@@ -284,13 +309,18 @@ fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {
             ..Registro::default()
         };
         let (volta, avisos) =
-            cupom_da_recusada(&nota, &linha, &[produto("A", agora, "18")], 3).unwrap();
+            cupom_da_recusada(&nota, &linha, &[produto("A", agora, "18")], &c).unwrap();
         assert_eq!(avisos, Vec::<String>::new());
         assert_eq!(
             volta.totais().total,
             cupom.totais().total,
             "{desconto} {agora}"
         );
+        assert_eq!(por_item(&nfce(&volta, &c)), antes, "{desconto} {agora}");
+        // o ICMS tambem mudou: a emissao recusa a correcao, mas o cupom nao mostra outro total
+        let outro = [produto("A", agora, "7")];
+        let (volta, _) = cupom_da_recusada(&nota, &linha, &outro, &c).unwrap();
+        assert_eq!(volta.totais().total, cupom.totais().total);
     }
 }
 
@@ -310,7 +340,7 @@ fn o_preco_que_nao_volta_pede_tambem_o_desconto() {
     };
     // a quantidade de 4 casas nao cabe no Caixa
     nota.itens[0].quantidade = rustnf::nfe::Decimal::ler("7.0001");
-    let (volta, avisos) = cupom_da_recusada(&nota, &linha, &[], 3).unwrap();
+    let (volta, avisos) = cupom_da_recusada(&nota, &linha, &[], &c).unwrap();
     assert!(
         avisos[0].contains("Digite o preço") && avisos[0].contains("confira o desconto"),
         "{avisos:?}"
