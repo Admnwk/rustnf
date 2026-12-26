@@ -1278,6 +1278,39 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
     assert!(c.transporte.chamadas().is_empty());
 }
 
+/// O cadastro que nao se leu nao diz a classificacao: a nota espera, a nao ser que a pessoa a digite.
+#[gpui_kit::test]
+fn sem_ler_o_cadastro_a_nota_nao_sai_com_a_integral_calada(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    let avisa = |cx: &mut TestAppContext, crt: u8, ruim: bool, class: &str| {
+        cx.update(|cx| {
+            c.nova.update(cx, |n, _| {
+                n.ctx.crt = crt;
+                n.leitura_ruim = ruim;
+                n.dados.itens = vec![crate::modelo::nfe_nova::ItemNfe {
+                    class_trib: class.into(),
+                    ..Default::default()
+                }];
+                let p = n.pendencias_do_passo(PassoNfe::OQueVendeu);
+                p.iter()
+                    .any(|p| p.mensagem.contains("cadastro de produtos não se lê"))
+            })
+        })
+    };
+    assert!(avisa(cx, 3, true, ""));
+    assert!(!avisa(cx, 3, true, "000001"));
+    assert!(!avisa(cx, 3, false, ""));
+    assert!(!avisa(cx, 1, true, ""));
+}
+
 /// No Simples o campo nao aparece: a nota dele nao leva o grupo.
 #[gpui_kit::test]
 fn no_simples_a_classificacao_do_ibs_cbs_nao_se_pergunta(cx: &mut TestAppContext) {

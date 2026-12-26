@@ -29,6 +29,7 @@ use rustnf_app::config::Config;
 use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{ConferenciaNfe, DesfechoNfeEmissao};
+use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
@@ -696,7 +697,7 @@ impl NovaNfe {
 
     /// O que falta neste passo (so' o que impede de seguir).
     pub(super) fn pendencias_do_passo(&self, passo: PassoNfe) -> Vec<PendenciaNfe> {
-        pendencias(&self.dados, &self.ctx)
+        self.todas_as_pendencias()
             .into_iter()
             .filter(|p| p.passo == passo)
             .collect()
@@ -704,7 +705,14 @@ impl NovaNfe {
 
     /// Todas as pendencias locais.
     pub(super) fn todas_as_pendencias(&self) -> Vec<PendenciaNfe> {
-        pendencias(&self.dados, &self.ctx)
+        let mut p = pendencias(&self.dados, &self.ctx);
+        if self.leitura_ruim {
+            if let Some((n, m, como)) = sem_o_cadastro(&self.dados.itens, &self.ctx) {
+                let como = format!("{como} Ou digite a classificação nos detalhes do produto (000001 é a integral).");
+                p.push(PendenciaNfe::nova(PassoNfe::OQueVendeu, m, como).do_item(n));
+            }
+        }
+        p
     }
 
     /// "Continuar": confere o passo e segue; com pendencia, ela aparece e o passo nao muda.
@@ -772,7 +780,12 @@ impl NovaNfe {
 
     /// Depois de reler o cadastro: a nota aberta ganha a classificacao que faltava, e a conferencia se refaz.
     pub(super) fn aplicar_o_cadastro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.travado() || !self.completar_a_classificacao(window, cx) {
+        if self.travado() {
+            return;
+        }
+        let mudou = self.completar_a_classificacao(window, cx);
+        // a leitura que falhou tambem refaz a conferencia: o produto sem a classificacao vira pendencia
+        if !mudou && !self.leitura_ruim {
             return;
         }
         self.mudou(cx);

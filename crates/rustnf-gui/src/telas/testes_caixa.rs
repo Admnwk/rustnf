@@ -249,6 +249,24 @@ fn o_cupom_aberto_ganha_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
                 lido && k.cupom.itens[0].class_trib == fica
             })
         });
+        // com o cadastro sem ler, so' o item sem a classificacao de quem leva o grupo segura a venda
+        for class in ["", "200003"] {
+            let motivo = cx.update(|cx| {
+                c.caixa.update(cx, |k, _| {
+                    k.contexto.regime_pis =
+                        Some(crate::modelo::nfe_fiscal::RegimePisCofins::Cumulativo);
+                    k.leitura_ruim = true;
+                    k.cupom.itens[0].class_trib = class.into();
+                    k.cupom.itens[0].aliquota_icms = "18".into();
+                    k.cupom.pagamentos.clear();
+                    k.cupom.pagar(crate::modelo::nfe_fiscal::Pagamento::Pix, 0);
+                    k.por_que_nao_emite()
+                })
+            });
+            let segura = motivo.is_some_and(|m| m.contains("cadastro de produtos não se lê"));
+            assert_eq!(segura, crt == 3 && class.is_empty(), "{crt} {class}");
+        }
+        cx.update(|cx| c.caixa.update(cx, |k, _| k.leitura_ruim = false));
     }
 }
 

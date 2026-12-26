@@ -305,7 +305,7 @@ impl Servicos {
             .listar("")
             .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))?;
         let (mut n, mut recusa) = (0, None);
-        for p in novos {
+        for mut p in novos {
             let codigo = if p.codigo.trim().is_empty() {
                 codigo_livre(&p.descricao, &existentes)
             } else {
@@ -319,7 +319,15 @@ impl Servicos {
             } else {
                 Modo::Criar
             };
-            let item = p.para_cadastro(codigo, posicao.map(|i| &existentes[i]), crt);
+            let atual = posicao.map(|i| &existentes[i]);
+            // a nota sem a classificacao nao apaga a que o arquivo tem (outro programa pode te-la gravado depois da leitura da
+            // tela): quem a tira e' a tela Produtos
+            if let Some(a) = atual.map(|a| Produto::do_cadastro(a, crt)) {
+                if p.class_trib.trim().is_empty() && a.ncm == p.ncm {
+                    p.class_trib = a.class_trib;
+                }
+            }
+            let item = p.para_cadastro(codigo, atual, crt);
             match conj.gravar(item, modo) {
                 Ok(g) => {
                     match posicao {

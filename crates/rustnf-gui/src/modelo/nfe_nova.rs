@@ -538,7 +538,7 @@ pub struct PendenciaNfe {
 }
 
 impl PendenciaNfe {
-    pub(super) fn nova(
+    pub(crate) fn nova(
         passo: PassoNfe,
         mensagem: impl Into<String>,
         como: impl Into<String>,
@@ -551,7 +551,7 @@ impl PendenciaNfe {
         }
     }
 
-    pub(super) fn do_item(mut self, i: usize) -> Self {
+    pub(crate) fn do_item(mut self, i: usize) -> Self {
         self.item = Some(i);
         self
     }

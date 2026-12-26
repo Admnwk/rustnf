@@ -249,7 +249,7 @@ pub(super) fn problema(
     let Some(class) = i.class_trib_efetiva() else {
         return Some((
             format!("A classificação do IBS/CBS de {nome} não serve."),
-            "Clique em \"Buscar classificação\" no produto e escolha o caso, ou deixe vazio para 000001 (tributação integral)."
+            "Clique em \"Buscar classificação\" no produto e escolha o caso, ou digite 000001 (tributação integral)."
                 .into(),
         ));
     };
@@ -280,6 +280,20 @@ pub(super) fn problema(
                 .into(),
         )
     })
+}
+
+/// O cadastro nao se leu, e o produto da posicao devolvida esta' sem a classificacao: a do cadastro pode ser outra, e a nota
+/// sairia com a tributacao integral. (o que esta' errado, o que fazer).
+pub fn sem_o_cadastro(itens: &[ItemNfe], c: &ContextoNfe) -> Option<(usize, String, String)> {
+    if !leva_o_grupo(c) {
+        return None;
+    }
+    let n = itens.iter().position(|i| i.class_trib.trim().is_empty())?;
+    Some((
+        n,
+        "O cadastro de produtos não se lê agora, e a classificação do IBS/CBS vem dele.".into(),
+        "Abra Produtos para ver o problema e volte a esta tela.".into(),
+    ))
 }
 
 /// O que falta no IBS/CBS do produto da Nova NF-e.

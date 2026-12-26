@@ -674,13 +674,19 @@ impl NovaNfe {
                 ));
         }
         if leva_o_grupo(&self.ctx) {
+            let ajuda_da_classe = match self.cadastro.class_trib_que_falta(item) {
+                Some(c) => format!(
+                    "Vazio, vale a do cadastro: {c}. Para a tributação integral, digite 000001."
+                ),
+                None => ajuda_do_class_trib(&item.class_trib, self.ctx.hoje),
+            };
             col = col
                 .child(
                     v_form().columns(2).child(
                         campo(
                             "Classificação do IBS/CBS (cClassTrib)",
                             false,
-                            Some(ajuda_do_class_trib(&item.class_trib, self.ctx.hoje).into()),
+                            Some(ajuda_da_classe.into()),
                             None,
                             self.texto_do_item(i, CampoItem::ClassTrib),
                         )

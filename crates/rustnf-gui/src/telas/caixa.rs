@@ -847,6 +847,13 @@ impl TelaCaixa {
         if let Some(p) = self.cupom.pendencias(&self.contexto).first() {
             return Some(format!("{} {}", p.mensagem, p.como_resolver));
         }
+        if self.leitura_ruim {
+            let falta =
+                crate::modelo::nfe_ibscbs::sem_o_cadastro(&self.cupom.itens, &self.contexto);
+            if let Some((_, m, como)) = falta {
+                return Some(format!("{m} {como}"));
+            }
+        }
         if self.exige_efeito_fiscal() && !self.entendo {
             return Some(
                 "Em produção, marque \"Entendo que a nota tem efeito fiscal\" para emitir.".into(),

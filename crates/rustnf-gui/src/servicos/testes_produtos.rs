@@ -393,6 +393,40 @@ fn trocar_o_codigo_ou_guardar_recusa_o_que_mudou_por_baixo() {
     assert_eq!(l.iter().filter(|p| p.valor_unitario == "15.90").count(), 1);
 }
 
+/// A classificacao que outro programa gravou depois da leitura da tela sobrevive ao produto guardado pela nota; com outro NCM e'
+/// outro produto, e a tela Produtos a tira.
+#[test]
+fn guardar_pela_nota_nao_apaga_a_classificacao_do_arquivo() {
+    let e = ensaio(3);
+    let com = |class: &str| Produto {
+        class_trib: class.into(),
+        ..da_janela("A", "Cafe")
+    };
+    let no_arquivo = || {
+        let c = e.servicos.ler_produtos(&e.config).cadastro;
+        c.produtos
+            .iter()
+            .find(|p| p.codigo == "A")
+            .cloned()
+            .unwrap()
+    };
+    (e.servicos.guardar_produtos(&e.config, vec![com("200034")])).unwrap();
+    let mut novo = com("");
+    novo.valor = "11,00".into();
+    (e.servicos.guardar_produtos(&e.config, vec![novo.clone()])).unwrap();
+    let ficou = no_arquivo();
+    assert_eq!(
+        (ficou.class_trib.as_str(), ficou.valor.as_str()),
+        ("200034", "11,00")
+    );
+    (e.servicos.salvar_produto(&e.config, &novo, Some(&ficou))).unwrap();
+    assert_eq!(no_arquivo().class_trib, "");
+    (e.servicos.guardar_produtos(&e.config, vec![com("200034")])).unwrap();
+    novo.ncm = "19053100".into();
+    (e.servicos.guardar_produtos(&e.config, vec![novo])).unwrap();
+    assert_eq!(no_arquivo().class_trib, "");
+}
+
 /// Guardar um produto antes de a tela ler o cadastro nao engole o aviso da passagem do arquivo antigo, nem o produto dele
 /// que tem o mesmo codigo.
 #[test]
