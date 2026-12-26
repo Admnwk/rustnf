@@ -14,7 +14,7 @@
 * **O que muda em Produtos vale na hora.** O Caixa e a Nova NF-e liam o cadastro só ao abrir o programa: um preço novo só chegava à venda depois de
   fechar e abrir de novo. Agora as duas telas o leem ao serem abertas.
 * **Nova NF-e:** o produto digitado com o código e o NCM de um do cadastro leva a classificação do IBS/CBS dele. Se a nota leva outra, a conferência
-  avisa, e a do cadastro só muda na tela Produtos.
+  avisa, e a que o cadastro já tem só muda na tela Produtos.
 * **Cadastro de produtos que não se lê:** a nota com produto sem classificação espera, em vez de sair com a tributação integral sem avisar.
 * **Pedido em JSON:** `itens[].ibscbs.ajuste_tolerancia` soma o centavo que fecha o preço da etiqueta, dentro da tolerância da SEFAZ.
 * **Biblioteca:** `reforma::preco_final` acha o valor sem o IBS e a CBS a partir do preço com eles.

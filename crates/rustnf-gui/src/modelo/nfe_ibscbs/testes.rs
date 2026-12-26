@@ -494,12 +494,43 @@ fn a_classificacao_vai_e_volta_do_cadastro() {
     // o rascunho de antes da classificacao: veio do cadastro, sem ela
     i.do_cadastro = true;
     assert_eq!(falta(&i).as_deref(), Some("200034"));
+    // na nota do Simples, que nao leva o grupo, nada se completa
+    for (crt, fica) in [(1, ""), (3, "200034")] {
+        let mut itens = [i.clone()];
+        let mudaram = cadastro.completar(&mut itens, &no_dia(crt, TESTE));
+        assert_eq!(mudaram.is_empty(), fica.is_empty(), "{crt}");
+        assert_eq!(itens[0].class_trib, fica, "{crt}");
+    }
     i.class_trib = "000001".into();
     assert_eq!(falta(&i), None);
     // a diferenca se diz a quem leva o grupo, e o cadastro fica com a dele
     let diz = |i: &ItemNfe, crt| {
         cadastro.classificacoes_diferentes(std::slice::from_ref(i), &no_dia(crt, TESTE))
     };
+    // sem classificacao no cadastro (apagada em Produtos, ou nunca posta), so' a que nao e' a integral se avisa
+    let vazio = Cadastro {
+        produtos: vec![Produto {
+            class_trib: String::new(),
+            ..cadastro.produtos[0].clone()
+        }],
+    };
+    for (class, guardar, frases) in [
+        ("000001", true, 0),
+        ("200034", true, 1),
+        ("200034", false, 1),
+    ] {
+        let mut i = i.clone();
+        i.class_trib = class.into();
+        i.guardar = guardar;
+        let d = vazio.classificacoes_diferentes(&[i], &no_dia(3, TESTE));
+        assert_eq!(d.len(), frases, "{d:?}");
+        assert!(
+            d.iter()
+                .all(|(_, t)| t.contains("não tem nenhuma")
+                    && t.contains("fica guardada") == guardar),
+            "{d:?}"
+        );
+    }
     let d = diz(&i, 3);
     assert_eq!(d.len(), 1);
     assert!(

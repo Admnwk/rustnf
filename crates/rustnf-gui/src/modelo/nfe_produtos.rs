@@ -194,6 +194,9 @@ pub struct Cadastro {
     pub produtos: Vec<Produto>,
 }
 
+/// A cClassTrib da tributacao integral: a que vale para o produto sem classificacao.
+const INTEGRAL: &str = "000001";
+
 /// Como o cadastro foi lido.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lido {
@@ -397,7 +400,7 @@ impl Cadastro {
         }
     }
 
-    /// Poe nos produtos da nota ou do cupom a classificacao do IBS/CBS que falta ([`Self::class_trib_que_falta`]), se a empresa
+    /// Poe nos produtos da nota a classificacao do IBS/CBS que falta ([`Self::class_trib_que_falta`]), se a empresa
     /// leva o grupo. Devolve a posicao dos que mudaram.
     pub fn completar(&self, itens: &mut [ItemNfe], c: &ContextoNfe) -> Vec<usize> {
         if !leva_o_grupo(c) {
@@ -448,7 +451,7 @@ impl Cadastro {
     }
 
     /// Os produtos da nota com outra classificacao que a do cadastro (a nota anterior usada como modelo, ou digitada): a posicao e a
-    /// frase.
+    /// frase. Vazia no cadastro (nunca posta, ou apagada em Produtos) vale a tributacao integral.
     #[must_use]
     pub fn classificacoes_diferentes(
         &self,
@@ -460,11 +463,25 @@ impl Cadastro {
         }
         let diferente = |i: &ItemNfe| {
             let da_nota = i.class_trib.trim();
-            let do_cadastro = self.class_trib_de(i).filter(|k| k != da_nota)?;
-            Some(format!(
-                "{}: a nota leva a classificação do IBS/CBS {da_nota}, e a do cadastro é {do_cadastro}. Confira qual vale para esta venda.",
-                i.descricao.trim()
-            ))
+            let do_cadastro = &self.o_mesmo(&Produto::do_item(i))?.class_trib;
+            let nome = i.descricao.trim();
+            match do_cadastro.as_str() {
+                c if c == da_nota => None,
+                "" if da_nota == INTEGRAL => None,
+                "" => {
+                    let guarda = if i.guardar {
+                        " Autorizada a nota, ela fica guardada em Produtos."
+                    } else {
+                        ""
+                    };
+                    Some(format!(
+                        "{nome}: a nota leva a classificação do IBS/CBS {da_nota}, e o cadastro não tem nenhuma (vale a integral, {INTEGRAL}). Confira qual vale para esta venda.{guarda}"
+                    ))
+                }
+                c => Some(format!(
+                    "{nome}: a nota leva a classificação do IBS/CBS {da_nota}, e a do cadastro é {c}. Confira qual vale para esta venda."
+                )),
+            }
         };
         (itens.iter().enumerate())
             .filter_map(|(n, i)| Some((n, diferente(i)?)))
