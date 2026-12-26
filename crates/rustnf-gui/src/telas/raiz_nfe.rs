@@ -118,10 +118,13 @@ impl Raiz {
             .update(cx, |n, cx| n.definir_config(e, pronta, window, cx));
     }
 
-    /// O que a tela Produtos faz ao abrir: le o cadastro de novo.
+    /// O que a tela Produtos e a Nova nota fazem ao abrir: leem o cadastro de novo.
     pub(super) fn ao_abrir_tela_nfe(&mut self, tela: Tela, cx: &mut Context<Self>) {
         if tela == Tela::Produtos {
             self.produtos.update(cx, |p, cx| p.recarregar(cx));
+        }
+        if tela == Tela::NovaNota {
+            self.nova_nfe.update(cx, |n, cx| n.reler_o_cadastro(cx));
         }
     }
 

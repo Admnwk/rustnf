@@ -357,12 +357,7 @@ impl Cadastro {
         if i.do_cadastro {
             return p;
         }
-        let mesmo = |q: &&Produto| {
-            sem_acento(q.codigo.trim()) == sem_acento(&p.codigo)
-                && !p.codigo.is_empty()
-                && q.ncm == p.ncm
-        };
-        if let Some(q) = self.produtos.iter().find(mesmo) {
+        if let Some(q) = self.o_mesmo(&p) {
             if p.class_trib.is_empty() {
                 p.class_trib.clone_from(&q.class_trib);
             }
@@ -374,6 +369,25 @@ impl Cadastro {
             }
         }
         p
+    }
+
+    /// O produto do cadastro com o mesmo codigo e o mesmo NCM.
+    fn o_mesmo(&self, p: &Produto) -> Option<&Produto> {
+        let codigo = sem_acento(&p.codigo);
+        (self.produtos.iter())
+            .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo && q.ncm == p.ncm)
+    }
+
+    /// A classificacao do IBS/CBS que o cadastro tem para o produto digitado sem ela: vazia, a nota sairia com a tributacao
+    /// integral, e o cadastro diz outra coisa.
+    #[must_use]
+    pub fn class_trib_que_falta(&self, i: &ItemNfe) -> Option<String> {
+        if i.do_cadastro || !i.class_trib.trim().is_empty() {
+            return None;
+        }
+        self.o_mesmo(&Produto::do_item(i))
+            .map(|q| q.class_trib.clone())
+            .filter(|c| !c.is_empty())
     }
 
     fn iguais(&self, p: &Produto) -> bool {

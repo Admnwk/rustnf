@@ -14,7 +14,7 @@
 
 use rustnf::reforma::calculo::{ibscbs_do_item, AjusteTolerancia, EntradaItem, ItemIbsCbs};
 use rustnf::reforma::calendario::{ano_da_reforma_em, inicio_cobranca};
-use rustnf::reforma::preco_final::{sem_tributos, tributos_do_item};
+use rustnf::reforma::preco_final::{sem_tributos, tributos_do_item, SEM_FECHAR};
 use rustnf::reforma::ErroReforma;
 use serde_json::{json, Map, Value};
 
@@ -260,7 +260,20 @@ pub(super) fn problema(
     let regime = c.regime_pis_efetivo(d);
     let conta = valores(d, i, c, regime, doc)
         .and_then(|v| calculo(d, i, c, regime, doc, v.venda(), v.ajuste));
-    conta.err().map(|_| {
+    conta.err().map(|e| {
+        let venda = Valores::digitados(i).venda();
+        if fora_da_base(d, i, c, regime, venda) > venda + nfe_seletivo::cobrado(i, c, doc) {
+            return (
+                format!("O ICMS, o PIS e a COFINS de {nome} passam do valor da venda."),
+                "Confira a alíquota do ICMS do produto.".into(),
+            );
+        }
+        if e.regra == SEM_FECHAR {
+            return (
+                format!("O preço de {nome} não fecha no centavo com o IBS/CBS."),
+                "Mude o preço ou o desconto em 1 centavo.".into(),
+            );
+        }
         (
             format!("O programa não sabe calcular o IBS/CBS de {nome} com a classificação {class}."),
             "Confira a classificação do produto em \"Buscar classificação\". Se ela pede dados que a janela não tem (diferimento, combustível), a nota sai pelo pedido em JSON (linha de comando ou API)."

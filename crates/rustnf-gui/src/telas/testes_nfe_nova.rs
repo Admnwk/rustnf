@@ -1151,6 +1151,64 @@ fn a_classificacao_do_ibs_cbs_se_guarda_em_produtos_no_regime_normal(cx: &mut Te
     assert!(c.transporte.chamadas().is_empty());
 }
 
+/// O produto digitado com o codigo de um do cadastro leva a classificacao dele, e nao a tributacao integral; a que a pessoa
+/// digitou fica.
+#[gpui_kit::test]
+fn o_produto_digitado_leva_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
+    for (digitada, fica) in [("", "200003"), ("000001", "000001")] {
+        let c = cenario_com(
+            cx,
+            "homologacao",
+            RoteiroEmissao::Autorizada,
+            Some(true),
+            |config| config.nfe.crt = 3,
+            Arc::new(NcmSemRede),
+        );
+        let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+        cafe.retain(|p| p.codigo == "C1");
+        cafe[0].class_trib = "200003".into();
+        (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+        mostrar_a_nova_nfe(cx, &c);
+        // o cadastro mudou com o programa aberto: a tela o le de novo ao abrir
+        let nova = c.nova.clone();
+        esperar_ate(cx, "a classificacao nova no cadastro da tela", move |cx| {
+            cx.update(|cx| {
+                let p = &nova.read(cx).cadastro.produtos;
+                p.iter().any(|p| p.class_trib == "200003")
+            })
+        });
+        para_quem(cx, &c);
+        clicar(cx, &c, "nfe-continuar");
+        clicar(cx, &c, "nfe-produto-novo");
+        let id = cx.update(|cx| c.nova.read(cx).linhas[0].id);
+        for (campo, texto) in [
+            ("Descricao", "Cafe digitado"),
+            ("Codigo", "C1"),
+            ("Valor", "50"),
+            ("Ncm", "09012100"),
+        ] {
+            digitar(cx, &c, &format!("nfe-item-{id}-{campo}"), texto);
+        }
+        clicar(cx, &c, "nfe-detalhes-0");
+        if !digitada.is_empty() {
+            digitar(cx, &c, &format!("nfe-item-{id}-ClassTrib"), digitada);
+        }
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.ir_para_o_passo(PassoNfe::ComoRecebeu, window, cx);
+            });
+        })
+        .unwrap();
+        let (class, campo) = cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let e = &n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::ClassTrib];
+            let campo = e.read(cx).value().to_string();
+            (n.dados.itens[0].class_trib.clone(), campo)
+        });
+        assert_eq!((class.as_str(), campo.as_str()), (fica, fica));
+    }
+}
+
 /// No Simples o campo nao aparece: a nota dele nao leva o grupo.
 #[gpui_kit::test]
 fn no_simples_a_classificacao_do_ibs_cbs_nao_se_pergunta(cx: &mut TestAppContext) {

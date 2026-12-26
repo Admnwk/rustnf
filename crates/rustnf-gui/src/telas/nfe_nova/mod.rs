@@ -29,6 +29,7 @@ use rustnf_app::config::Config;
 use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{ConferenciaNfe, DesfechoNfeEmissao};
+use crate::modelo::nfe_ibscbs::leva_o_grupo;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
@@ -379,7 +380,28 @@ impl NovaNfe {
         .detach();
     }
 
-    /// Le de novo, fora da tela, o proximo numero e quantas notas estao sem resposta.
+    /// Le o cadastro de produtos de novo, fora da tela: ele muda em Produtos, no Caixa e na linha de comando.
+    pub(super) fn reler_o_cadastro(&mut self, cx: &mut Context<Self>) {
+        if !self.pronta {
+            return;
+        }
+        let servicos = Arc::clone(&self.servicos);
+        let config = self.config.clone();
+        cx.spawn(async move |this, cx| {
+            let lido = cx
+                .background_spawn(async move { servicos.ler_produtos(&config) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.cadastro = lido.cadastro;
+                this.aviso_cadastro = lido.aviso;
+                cx.notify();
+            })
+            // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro
+            .ok();
+        })
+        .detach();
+    }
+
     /// O dia de hoje AGORA, posto no contexto: a janela aberta de um dia para o outro guardava o "hoje" de quando abriu (a
     /// 1a parcela vencida passava, o vencimento padrao e o ano do DIFAL saiam do dia velho).
     pub(super) fn hoje(&mut self) -> chrono::NaiveDate {
@@ -387,6 +409,7 @@ impl NovaNfe {
         self.ctx.hoje
     }
 
+    /// Le de novo, fora da tela, o proximo numero e quantas notas estao sem resposta.
     pub(super) fn atualizar_o_contexto(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
             return;
@@ -713,6 +736,7 @@ impl NovaNfe {
         if self.travado() {
             return;
         }
+        self.completar_a_classificacao(window, cx);
         self.passo = passo;
         self.tentou = false;
         self.rolagem.set_offset(gpui_kit::Point::default());
@@ -723,8 +747,25 @@ impl NovaNfe {
         cx.notify();
     }
 
+    /// O produto digitado com o codigo de um do cadastro fica com a classificacao do IBS/CBS dele, e o campo a mostra.
+    fn completar_a_classificacao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !leva_o_grupo(&self.ctx) {
+            return;
+        }
+        for (item, linha) in self.dados.itens.iter_mut().zip(&self.linhas) {
+            let Some(class) = self.cadastro.class_trib_que_falta(item) else {
+                continue;
+            };
+            let normal = CampoItem::ClassTrib.definir(item, &class);
+            if let Some(e) = linha.entradas.get(&CampoItem::ClassTrib) {
+                e.update(cx, |e, cx| e.set_value(normal, window, cx));
+            }
+        }
+    }
+
     /// Confere o pedido pela camada de aplicacao (as regras do leiaute e da SEFAZ), fora da tela e sem rede.
     pub(super) fn conferir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.completar_a_classificacao(window, cx);
         let locais = self.todas_as_pendencias();
         self.versao_da_conferencia += 1;
         if !locais.is_empty() {

@@ -34,8 +34,11 @@ pub fn tributos_do_item(it: &ItemIbsCbs) -> i64 {
     it.v_ibs + it.v_cbs + it.mono.vtot_ibs + it.mono.vtot_cbs
 }
 
+/// A `regra` da recusa que e' desta conta, e nao da SEFAZ: o preco que nao fecha.
+pub const SEM_FECHAR: &str = "preco_final";
+
 fn erro(m: impl Into<String>) -> ErroReforma {
-    ErroReforma::novo(m, "preco_final")
+    ErroReforma::novo(m, SEM_FECHAR)
 }
 
 /// O maior valor que, somado ao IBS e a' CBS dele, nao passa do `preco` (centavos), com o centavo que faltar posto no

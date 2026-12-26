@@ -191,6 +191,18 @@ fn a_classificacao_que_nao_serve_e_pendencia_na_nota_e_no_caixa() {
     }
 }
 
+/// O imposto maior que a venda e' problema da aliquota, e nao da classificacao.
+#[test]
+fn a_base_negativa_diz_o_que_conferir() {
+    let mut i = cafe();
+    i.aliquota_icms = "95".into();
+    let p = pendencias(&venda(i.clone()), &no_dia(3, TESTE));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(p[0].mensagem.contains("passam do valor da venda"), "{p:?}");
+    // sem o PIS e a COFINS na conta, os 95% cabem
+    assert_eq!(pendencias(&venda(i), &no_dia(3, COBRADO)), Vec::new());
+}
+
 #[test]
 fn no_caixa_o_cliente_paga_o_preco_da_etiqueta() {
     let mut cupom = Cupom::default();

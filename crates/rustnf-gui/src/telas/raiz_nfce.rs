@@ -189,6 +189,7 @@ impl Raiz {
             self.caixa.update(cx, |c, cx| {
                 c.atualizar_o_contexto(cx);
                 c.recarregar_pendentes(cx);
+                c.reler_o_cadastro(cx);
             });
         }
     }

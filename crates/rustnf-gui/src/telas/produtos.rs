@@ -25,6 +25,7 @@ use gpui_kit::{
     ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window,
 };
+use rustnf::reforma::calendario::inicio_cobranca;
 use rustnf_app::config::Config;
 
 use super::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
@@ -43,8 +44,13 @@ use crate::modelo::nfe_seletivo::dia_do_cadastro;
 use crate::servicos::Servicos;
 
 /// O que o preco do cadastro quer dizer para quem leva o IBS e a CBS na nota.
-const PRECO_COM_IBS_CBS: &str =
-    "No Caixa, já com a CBS e o IBS. Na Nova NF-e, eles somam a partir de 01/03/2027.";
+fn preco_com_ibs_cbs() -> SharedString {
+    format!(
+        "No Caixa, já com a CBS e o IBS. Na Nova NF-e, eles somam a partir de {}.",
+        inicio_cobranca().format("%d/%m/%Y")
+    )
+    .into()
+}
 
 /// Os campos de texto da edicao de um produto.
 const CAMPOS: [CampoItem; 10] = [
@@ -451,7 +457,7 @@ impl TelaProdutos {
                         campo(
                             "Valor de cada (R$)",
                             false,
-                            ibscbs.then(|| PRECO_COM_IBS_CBS.into()),
+                            ibscbs.then(preco_com_ibs_cbs),
                             None,
                             campo_de(CampoItem::Valor, self),
                         )

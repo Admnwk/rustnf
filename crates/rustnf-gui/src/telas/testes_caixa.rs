@@ -223,6 +223,26 @@ fn esperar_o_dialogo(cx: &mut TestAppContext, c: &Cenario) {
 
 // ---------------------------------------------------------------- a venda
 
+/// O preco mudado em Produtos com o programa aberto vale na proxima vez que o Caixa se abre.
+#[gpui_kit::test]
+fn o_caixa_le_o_preco_mudado_em_produtos(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    cafe.retain(|p| p.codigo == "C1");
+    cafe[0].valor = "17,35".into();
+    (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    mostrar_o_caixa(cx, &c);
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o preco novo no Caixa", move |cx| {
+        cx.update(|cx| {
+            let p = &caixa.read(cx).cadastro.produtos;
+            p.iter().any(|p| p.codigo == "C1" && p.valor == "17,35")
+        })
+    });
+}
+
 #[gpui_kit::test]
 fn venda_inteira_pelo_teclado_autorizada_e_o_cupom_sai(cx: &mut TestAppContext) {
     let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);

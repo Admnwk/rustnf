@@ -409,6 +409,27 @@ impl TelaCaixa {
         .detach();
     }
 
+    /// Le o cadastro de produtos de novo, fora da tela: o preco mudado em Produtos vale na proxima venda.
+    pub(super) fn reler_o_cadastro(&mut self, cx: &mut Context<Self>) {
+        if !self.pronta {
+            return;
+        }
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        cx.spawn(async move |this, cx| {
+            let lido = cx
+                .background_spawn(async move { servicos.ler_produtos(&config) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.cadastro = lido.cadastro;
+                this.aviso_cadastro = lido.aviso;
+                cx.notify();
+            })
+            // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro
+            .ok();
+        })
+        .detach();
+    }
+
     /// Le de novo as notas por transmitir, fora da tela.
     pub(super) fn recarregar_pendentes(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
