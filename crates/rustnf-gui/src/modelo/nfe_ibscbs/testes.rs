@@ -303,6 +303,37 @@ fn todo_cupom_fecha_e_volta_igual_na_correcao() {
     }
 }
 
+/// O cupom recusado por falta do grupo (1115), de um produto fora do cadastro: a correcao diz que ele sai com a integral.
+#[test]
+fn a_correcao_diz_que_o_grupo_que_faltava_sai_com_a_integral() {
+    for (crt, sem_grupo, diz) in [(3, true, true), (3, false, false), (1, true, false)] {
+        let c = no_dia(3, TESTE);
+        let mut cupom = Cupom::default();
+        cupom.adicionar(item_do_produto(&produto("A", "10,00", "18")), 1000);
+        assert!(cupom.pagar(Pagamento::Pix, 0));
+        let mut xml = nfce(&cupom, &c).xml;
+        if sem_grupo {
+            let (i, f) = (
+                xml.find("<IBSCBS>").unwrap(),
+                xml.find("</IBSCBS>").unwrap(),
+            );
+            xml.replace_range(i..f + "</IBSCBS>".len(), "");
+        }
+        let nota = rustnf::nfe::ler(xml.as_bytes()).unwrap();
+        let linha = Registro {
+            numero: "7".into(),
+            emissao: TESTE.into(),
+            ..Registro::default()
+        };
+        let (_, avisos) = cupom_da_recusada(&nota, &linha, &[], &no_dia(crt, TESTE)).unwrap();
+        assert_eq!(
+            avisos.iter().any(|a| a.contains("000001")),
+            diz,
+            "{crt} {sem_grupo} {avisos:?}"
+        );
+    }
+}
+
 /// Uma nota de R$ 10,00 com `desconto`, recusada, e o preco que Produtos tem agora: o total do cupom nao muda.
 #[test]
 fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {

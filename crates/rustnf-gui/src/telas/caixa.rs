@@ -779,28 +779,19 @@ impl TelaCaixa {
             cx.notify();
             return;
         }
-        // o codigo e' o proximo numero livre do cadastro: o produto nao fica sem codigo (a busca e o cupom o usam)
-        let codigo = (1..)
-            .map(|n| format!("P{n}"))
-            .find(|c| !self.cadastro.tem(c))
-            .unwrap_or_default();
-        let produto = Produto {
-            codigo,
+        // o codigo quem da' e' o cadastro, ao gravar: o produto nao fica sem codigo (a busca e o cupom o usam)
+        let novo = Produto {
             descricao,
             valor: centavos_para_dinheiro(dinheiro_para_centavos(&valor).unwrap_or(0)),
             ncm,
             ..Produto::default()
         };
-        let (servicos, config, novo) = (
-            Arc::clone(&self.servicos),
-            self.config.clone(),
-            produto.clone(),
-        );
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         self.novo_aberto = false;
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
             let r = cx
-                .background_spawn(async move { s.guardar_produtos(&c, vec![novo]) })
+                .background_spawn(async move { s.criar_produto(&c, &novo) })
                 .await;
             let lido = cx
                 .background_spawn(async move { servicos.ler_produtos(&config) })
@@ -808,12 +799,12 @@ impl TelaCaixa {
             this.update_in(cx, |this, window, cx| {
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 match r {
-                    Ok(_) => {
+                    Ok(codigo) => {
                         if let Some(i) = this
                             .cadastro
                             .produtos
                             .iter()
-                            .position(|p| p.codigo == produto.codigo)
+                            .position(|p| p.codigo == codigo)
                         {
                             this.adicionar_do_cadastro(i, window, cx);
                         }

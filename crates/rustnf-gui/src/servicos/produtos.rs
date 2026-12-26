@@ -339,6 +339,30 @@ impl Servicos {
         }
     }
 
+    /// Cria o produto cadastrado no Caixa e devolve o codigo dele: o proximo `P{n}` livre no arquivo, escolhido na mesma trava que
+    /// grava (o que outro programa criou depois da leitura da tela nao e' trocado).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::Valor`] se o cadastro nao se le ou nao grava.
+    pub fn criar_produto(&self, config: &Config, novo: &Produto) -> Result<String, ErroTela> {
+        let conj = conjunto(config)
+            .ok_or(ErroTela::Pasta)?
+            .map_err(ErroTela::Valor)?;
+        let crt = config.nfe.crt;
+        passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
+        let gravado = conj.gravar_pela_lista(|lista| {
+            let codigo = (1..=lista.len() + 1)
+                .map(|n| format!("P{n}"))
+                .find(|c| lista.iter().all(|e| chave(&e.codigo) != chave(c)))
+                .ok_or(Erro::Interno)?;
+            Ok((novo.para_cadastro(codigo, None, crt), None))
+        });
+        gravado
+            .map(|p| p.codigo)
+            .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))
+    }
+
     /// Grava o produto editado na tela Produtos, numa trava so' da pasta. `anterior` e' ele como estava ao abrir a edicao
     /// (`None` = produto novo): trocado o codigo, o que a tela nao mostra (GTIN, beneficio, IBS/CBS) vai junto. Nada muda
     /// calado: recusa o codigo de outro produto e o produto que outro programa mudou ou apagou durante a edicao. O codigo

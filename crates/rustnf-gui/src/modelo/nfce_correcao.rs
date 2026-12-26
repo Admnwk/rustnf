@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_caixa::{item_do_produto, Cupom, PagamentoCupom};
 use super::nfe_fiscal::Pagamento;
-use super::nfe_ibscbs::valores;
+use super::nfe_ibscbs::{leva_o_grupo, valores};
 use super::nfe_modelo::{dinheiro_exato, item_do_xml, texto_de_homologacao};
 use super::nfe_nova::{milesimos, ContextoNfe, DadosNfe, ItemNfe};
 use super::nfe_pedido::SEM_CODIGO;
@@ -164,8 +164,13 @@ pub fn cupom_da_recusada(
                     } else {
                         format!("cadastre o produto com o código {} e abra a correção de novo", it.codigo)
                     };
+                    let padrao = if do_xml.class_trib.is_empty() && leva_o_grupo(c) {
+                        "o PIS/Cofins é refeito pelo padrão e o IBS/CBS sai com a tributação integral (000001)"
+                    } else {
+                        "o PIS/Cofins é refeito pelo padrão"
+                    };
                     avisos.push(format!(
-                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e o PIS/Cofins é refeito pelo padrão. Para mudá-los, {como}.",
+                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e {padrao}. Para mudá-los, {como}.",
                         it.descricao
                     ));
                     do_xml

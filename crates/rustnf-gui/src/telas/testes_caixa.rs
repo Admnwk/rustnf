@@ -271,6 +271,44 @@ fn o_cupom_aberto_ganha_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
     }
 }
 
+/// O produto cadastrado no Caixa nao toma o codigo que outro programa gravou depois que a tela leu o cadastro.
+#[gpui_kit::test]
+fn o_produto_novo_do_caixa_nao_troca_o_que_a_tela_nao_viu(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let mut de_fora = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    de_fora.truncate(1);
+    de_fora[0].codigo = "P1".into();
+    de_fora[0].descricao = "Gravado por fora".into();
+    (c.servicos.guardar_produtos(&c.config, de_fora)).unwrap();
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            assert!(!k.cadastro.tem("P1"));
+            k.novo_aberto = true;
+            cx.notify();
+        });
+    });
+    digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+    digitar(cx, &c, "caixa-novo-valor", "7,50");
+    digitar(cx, &c, "caixa-novo-ncm", "19059090");
+    clicar(cx, &c, "caixa-novo-guardar");
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o produto novo no cupom", move |cx| {
+        cx.update(|cx| !caixa.read(cx).cupom.itens.is_empty())
+    });
+    let p = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    let nome = |c: &str| {
+        p.iter()
+            .find(|p| p.codigo == c)
+            .map(|p| p.descricao.as_str())
+    };
+    assert_eq!(
+        (nome("P1"), nome("P2")),
+        (Some("Gravado por fora"), Some("Pao de queijo"))
+    );
+    cx.update(|cx| assert_eq!(c.caixa.read(cx).cupom.itens[0].codigo, "P2"));
+}
+
 /// O preco mudado em Produtos com o programa aberto vale na proxima vez que o Caixa se abre.
 #[gpui_kit::test]
 fn o_caixa_le_o_preco_mudado_em_produtos(cx: &mut TestAppContext) {
