@@ -18,6 +18,7 @@
   avisa, e a que o cadastro já tem só muda na tela Produtos.
 * **Classificação mudada por outro programa:** o Caixa e a Nova NF-e releem o cadastro na hora do envio. O cupom segue a classificação nova, com o
   mesmo total; na Nova NF-e, a nota não sai e a tela pede para conferir de novo.
+* **Caixa aberto de um dia para o outro:** o cupom sai com as alíquotas do IBS e da CBS do dia da venda, e não do dia em que a tela foi aberta.
 * **Cadastro de produtos que não se lê:** a nota com produto sem classificação espera, em vez de sair com a tributação integral sem avisar.
 * **Pedido em JSON:** `itens[].ibscbs.ajuste_tolerancia` soma o centavo que fecha o preço da etiqueta, dentro da tolerância da SEFAZ.
 * **Biblioteca:** `reforma::preco_final` acha o valor sem o IBS e a CBS a partir do preço com eles.

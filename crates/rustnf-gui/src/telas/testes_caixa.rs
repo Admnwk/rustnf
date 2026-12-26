@@ -339,6 +339,8 @@ fn o_caixa_envia_com_a_classificacao_da_hora(cx: &mut TestAppContext) {
                     Some(crate::modelo::nfe_fiscal::RegimePisCofins::Cumulativo);
                 k.cupom.itens[0].aliquota_icms = "18".into();
                 k.cupom.itens[0].class_trib.clear();
+                // aberto desde outro dia
+                k.contexto.hoje = chrono::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
                 let mut lido = c.servicos.ler_produtos(&c.config);
                 lido.lida &= !estraga;
                 k.pedido_de_agora(lido)
@@ -346,7 +348,13 @@ fn o_caixa_envia_com_a_classificacao_da_hora(cx: &mut TestAppContext) {
         })
     };
     assert!(!pedido(cx, 1, false).unwrap().to_string().contains("200003"));
-    assert!(pedido(cx, 3, false).unwrap().to_string().contains("200003"));
+    let com_o_grupo = pedido(cx, 3, false).unwrap().to_string();
+    assert!(com_o_grupo.contains("200003"));
+    let hoje = c.servicos.hoje_em_brasilia().to_string();
+    assert!(
+        com_o_grupo.contains(&hoje) && !com_o_grupo.contains("2026-07-01"),
+        "{com_o_grupo}"
+    );
     // o cadastro que nao se le na hora do envio segura a venda
     let e = pedido(cx, 3, true).unwrap_err();
     assert!(e.contains("cadastro de produtos não se lê"), "{e}");

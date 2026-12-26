@@ -1346,10 +1346,12 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
             .update(cx, |n, _| n.dados.itens[0].class_trib.clear());
     });
     clicar(cx, &c, "nfe-enviar");
-    cx.update(|cx| {
-        let n = c.nova.read(cx);
-        assert_eq!(n.dados.itens[0].class_trib, "200003");
-        assert!(!n.travado());
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a classificacao que chegou depois", move |cx| {
+        cx.update(|cx| {
+            let n = nova.read(cx);
+            !n.travado() && n.dados.itens[0].class_trib == "200003"
+        })
     });
     assert!(c.transporte.chamadas().is_empty());
     // a que outro programa grava depois da conferencia tambem: o envio le o cadastro de novo

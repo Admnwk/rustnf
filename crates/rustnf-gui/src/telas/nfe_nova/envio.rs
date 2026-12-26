@@ -144,11 +144,13 @@ impl NovaNfe {
     /// Nada foi enviado: volta ao passo Conferir e diz por que.
     fn conferir_de_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+        let texto = if self.leitura_ruim {
+            "O cadastro de Produtos não se lê agora, e a classificação do IBS/CBS vem dele. Abra Produtos para ver o problema."
+        } else {
+            "O cadastro de Produtos mudou, e com ele a classificação do IBS/CBS de um produto da nota. Confira e envie de novo."
+        };
         window.push_notification(
-            Notification::warning(
-                "O cadastro de Produtos mudou, e com ele a classificação do IBS/CBS de um produto da nota. Confira e envie de novo.",
-            )
-            .title("A nota não foi enviada"),
+            Notification::warning(texto).title("A nota não foi enviada"),
             cx,
         );
     }
@@ -163,14 +165,6 @@ impl NovaNfe {
         // um pedido a SEFAZ por vez: com a verificacao no ar, o envio nao comeca (a volta da verificacao poria a fase de
         // antes por cima do envio e o botao Enviar voltaria a valer no meio dele)
         if matches!(self.fase, Fase::Enviando(_)) || self.verificando {
-            return;
-        }
-        // a classificacao que o cadastro ganhou depois da conferencia: a pessoa confere a nota nova antes de enviar
-        if matches!(acao, Acao::Enviar | Acao::Epec)
-            && !self.travado()
-            && self.completar_a_classificacao(window, cx)
-        {
-            self.conferir_de_novo(window, cx);
             return;
         }
         let anterior = self.fase.clone();
