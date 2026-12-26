@@ -378,11 +378,12 @@ impl Cadastro {
             .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo && q.ncm == p.ncm)
     }
 
-    /// A classificacao do IBS/CBS que o cadastro tem para o produto digitado sem ela: vazia, a nota sairia com a tributacao
-    /// integral, e o cadastro diz outra coisa.
+    /// A classificacao do IBS/CBS que o cadastro tem para o produto que esta' na nota sem ela (digitado, ou de um rascunho
+    /// anterior a ela): vazia, a nota sairia com a tributacao integral, e o cadastro diz outra coisa. Quem quer a integral
+    /// digita 000001.
     #[must_use]
     pub fn class_trib_que_falta(&self, i: &ItemNfe) -> Option<String> {
-        if i.do_cadastro || !i.class_trib.trim().is_empty() {
+        if !i.class_trib.trim().is_empty() {
             return None;
         }
         self.o_mesmo(&Produto::do_item(i))

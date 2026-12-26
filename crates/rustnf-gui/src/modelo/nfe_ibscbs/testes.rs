@@ -199,6 +199,12 @@ fn a_base_negativa_diz_o_que_conferir() {
     let p = pendencias(&venda(i.clone()), &no_dia(3, TESTE));
     assert_eq!(p.len(), 1, "{p:?}");
     assert!(p[0].mensagem.contains("passam do valor da venda"), "{p:?}");
+    // tambem quando faltam so' centavos: 1,00 - 0,95 - 0,02 - 0,08
+    i.quantidade = "1".into();
+    i.valor = "1,00".into();
+    let p = pendencias(&venda(i.clone()), &no_dia(3, TESTE));
+    assert_eq!(p.len(), 1, "{p:?}");
+    assert!(p[0].mensagem.contains("passam do valor da venda"), "{p:?}");
     // sem o PIS e a COFINS na conta, os 95% cabem
     assert_eq!(pendencias(&venda(i), &no_dia(3, COBRADO)), Vec::new());
 }
@@ -459,6 +465,18 @@ fn a_classificacao_vai_e_volta_do_cadastro() {
     i.guardar = true;
     i.valor = "11,00".into();
     i.class_trib.clear();
+    let falta = |i: &ItemNfe| cadastro.class_trib_que_falta(i);
+    assert_eq!(falta(&i).as_deref(), Some("200034"));
+    // o rascunho de antes da classificacao: veio do cadastro, sem ela
+    i.do_cadastro = true;
+    assert_eq!(falta(&i).as_deref(), Some("200034"));
+    i.class_trib = "000001".into();
+    assert_eq!(falta(&i), None);
+    i.class_trib.clear();
+    i.ncm = "09012200".into();
+    assert_eq!(falta(&i), None);
+    i.ncm = "09012100".into();
+    i.do_cadastro = false;
     assert_eq!(cadastro.novos_da_nota(&[i])[0].class_trib, "200034");
 }
 

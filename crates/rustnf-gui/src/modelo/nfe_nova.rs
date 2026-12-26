@@ -634,7 +634,9 @@ pub(super) fn imposto_centavos(base: i64, percentual_centesimos: i64) -> i64 {
 
 /// Centavos como decimal com ponto, no formato do pedido (`1234.50`).
 pub(super) fn decimal(centavos: i64) -> String {
-    format!("{}.{:02}", centavos / 100, centavos.abs() % 100)
+    let sinal = if centavos < 0 { "-" } else { "" };
+    let abs = centavos.unsigned_abs();
+    format!("{sinal}{}.{:02}", abs / 100, abs % 100)
 }
 
 /// Milesimos como decimal com ponto, sem zeros a mais (`1.5`, `2`).
