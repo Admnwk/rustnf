@@ -206,6 +206,29 @@ fn avisos() -> MutexGuard<'static, BTreeMap<String, String>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// O cadastro que o produto da nota grava e o codigo que ele substitui, pela lista como esta' no arquivo. A nota sem a
+/// classificacao do IBS/CBS nao apaga a que o arquivo tem (outro programa pode te-la gravado depois da leitura da tela): quem
+/// a tira e' a tela Produtos.
+fn da_nota(
+    mut p: Produto,
+    lista: &[ProdutoDoCadastro],
+    crt: u8,
+) -> (ProdutoDoCadastro, Option<String>) {
+    let codigo = if p.codigo.trim().is_empty() {
+        codigo_livre(&p.descricao, lista)
+    } else {
+        p.codigo.trim().to_string()
+    };
+    let atual = lista.iter().find(|e| chave(&e.codigo) == chave(&codigo));
+    if let Some(a) = atual.map(|a| Produto::do_cadastro(a, crt)) {
+        if p.class_trib.trim().is_empty() && a.ncm == p.ncm {
+            p.class_trib = a.class_trib;
+        }
+    }
+    let substitui = atual.map(|a| a.codigo.clone());
+    (p.para_cadastro(codigo, atual, crt), substitui)
+}
+
 /// O cadastro que a edicao grava e o codigo que ele substitui, pela lista como esta' no arquivo; ou por que nao grava.
 fn decidir(
     novo: &Produto,
@@ -301,41 +324,10 @@ impl Servicos {
         let crt = config.nfe.crt;
         // o arquivo antigo passa antes, para o produto dele nao voltar depois por cima deste
         passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
-        let mut existentes = conj
-            .listar("")
-            .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))?;
         let (mut n, mut recusa) = (0, None);
-        for mut p in novos {
-            let codigo = if p.codigo.trim().is_empty() {
-                codigo_livre(&p.descricao, &existentes)
-            } else {
-                p.codigo.trim().to_string()
-            };
-            let posicao = existentes
-                .iter()
-                .position(|e| chave(&e.codigo) == chave(&codigo));
-            let modo = if posicao.is_some() {
-                Modo::Trocar
-            } else {
-                Modo::Criar
-            };
-            let atual = posicao.map(|i| &existentes[i]);
-            // a nota sem a classificacao nao apaga a que o arquivo tem (outro programa pode te-la gravado depois da leitura da
-            // tela): quem a tira e' a tela Produtos
-            if let Some(a) = atual.map(|a| Produto::do_cadastro(a, crt)) {
-                if p.class_trib.trim().is_empty() && a.ncm == p.ncm {
-                    p.class_trib = a.class_trib;
-                }
-            }
-            let item = p.para_cadastro(codigo, atual, crt);
-            match conj.gravar(item, modo) {
-                Ok(g) => {
-                    match posicao {
-                        Some(i) => existentes[i] = g,
-                        None => existentes.push(g),
-                    }
-                    n += 1;
-                }
+        for p in novos {
+            match conj.gravar_pela_lista(|lista| Ok(da_nota(p, lista, crt))) {
+                Ok(_) => n += 1,
                 Err(e) => {
                     recusa.get_or_insert_with(|| erro_geral(&e.mensagem()));
                 }

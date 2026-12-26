@@ -783,12 +783,10 @@ impl NovaNfe {
         if self.travado() {
             return;
         }
-        let mudou = self.completar_a_classificacao(window, cx);
-        // a leitura que falhou tambem refaz a conferencia: o produto sem a classificacao vira pendencia
-        if !mudou && !self.leitura_ruim {
-            return;
+        if self.completar_a_classificacao(window, cx) {
+            self.mudou(cx);
         }
-        self.mudou(cx);
+        // sempre: a leitura que falhou, ou a que voltou a funcionar, muda o que a conferencia diz
         if self.passo == PassoNfe::Conferir {
             self.conferir(window, cx);
         }

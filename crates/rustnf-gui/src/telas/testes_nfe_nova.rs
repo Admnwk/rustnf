@@ -1264,6 +1264,37 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
         let n = c.nova.read(cx);
         assert!(n.conferencia.limpa(), "{:?}", n.conferencia.erros);
     });
+    // o cadastro que deixou de se ler e voltou, sem mudar a nota: a pendencia entra e sai da conferencia
+    for (ruim, erros) in [(true, 1), (false, 0)] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let class = if ruim { "" } else { "200003" };
+                n.dados.itens[0].class_trib = class.into();
+                if ruim {
+                    n.cadastro.produtos.clear();
+                }
+                n.leitura_ruim = ruim;
+                n.aplicar_o_cadastro(window, cx);
+            });
+        })
+        .unwrap();
+        esperar_a_conferencia(cx, &c);
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(
+                n.conferencia.erros.len(),
+                erros,
+                "{:?}",
+                n.conferencia.erros
+            );
+        });
+    }
+    mostrar_a_nova_nfe(cx, &c);
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o cadastro de volta", move |cx| {
+        cx.update(|cx| !nova.read(cx).cadastro.produtos.is_empty())
+    });
+    esperar_a_conferencia(cx, &c);
     // a classificacao que chega entre a conferencia e o clique: nada sai, e a pessoa confere de novo
     cx.update(|cx| {
         c.nova
