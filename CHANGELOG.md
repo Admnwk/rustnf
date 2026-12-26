@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.56.1 - 2026-12-26
+
+* **NFS-e: um erro 404 da rede não vale mais como "a nota não existe".** Um proxy ou antivírus que responde no lugar da Sefin fazia a consulta dizer
+  que a nota não existia. No pior caso, a Sefin avisava que o número já tinha nota e o programa mandava conferir a numeração, em vez de recuperar a
+  nota. Agora só a resposta da própria Sefin prova que a nota não existe; nos outros casos, a nota fica pendente e o programa manda reenviar a mesma.
+  Vale também para a nota que ficou sem resposta: ela só sai da pasta como "não emitida" quando a Sefin diz isso.
+* **"Testar conexão" da NFS-e:** a resposta de um proxy não conta mais como certificado aceito.
+* **Biblioteca:** `consultar_dps`, `consultar_nfse`, `consultar_evento` e `cancelada` devolvem `Erro`, e não `NaoEncontrada`, no 404 que não é da Sefin
+  e na consulta da DPS respondida com 200 sem a chave.
+* **Textos:** as mensagens e o registro dos pedidos chamam o programa para Windows pelo nome.
+
 ## 0.56.0 - 2026-12-25
 
 * **Empresa do regime normal (CRT 3): a nota do programa para Windows leva o IBS e a CBS.** Vale para a Nova NF-e e para o Caixa. Sem o grupo, a
