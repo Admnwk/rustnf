@@ -225,10 +225,19 @@ fn da_etiqueta(
     };
     let total = |unitario: i64| Some(q.checked_mul(unitario)?.checked_add(500)? / 1000);
     let do_cadastro = cadastro.and_then(|p| dinheiro_para_centavos(&p.valor));
-    let calculados = (0..=folga)
-        .flat_map(|d| [cheio + d, cheio - d])
+    let perto = || (0..=folga).flat_map(|d| [cheio + d, cheio - d]);
+    // o unitario da nota tem 10 casas e guarda o preco da etiqueta, que o total arredondado do item perdeu (0,350 kg)
+    let da_nota = perto().filter_map(|t| {
+        let (n, d) = (
+            decimos(it.valor_unitario?)? * i128::from(t),
+            i128::from(produto),
+        );
+        // reais x 10^10 para centavos
+        i64::try_from((n + d * 50_000_000) / (d * 100_000_000).max(1)).ok()
+    });
+    let calculados = perto()
         .filter_map(|t| Some((t.checked_mul(1000)? + q / 2) / q).filter(|u| total(*u) == Some(t)));
-    let pares: Vec<(i64, i64)> = (do_cadastro.into_iter().chain(calculados))
+    let pares: Vec<(i64, i64)> = (do_cadastro.into_iter().chain(da_nota).chain(calculados))
         .filter_map(|u| Some((u, total(u)?)))
         .filter(|(u, t)| *u > 0 && *t >= pago && (t - cheio).abs() <= folga)
         .map(|(u, t)| (u, t - pago))
@@ -245,6 +254,15 @@ fn da_etiqueta(
     };
     // o produto que mudou de ICMS ou de classificacao muda a conta: vai o preco mais perto, e a emissao confere
     (pares.iter().find(mesmos_valores).or(pares.first())).copied()
+}
+
+/// O valor em reais x 10^10 (as casas do `vUnCom`).
+fn decimos(v: Decimal) -> Option<i128> {
+    let v = v.to_string();
+    let (inteira, fracao) = v.split_once('.').unwrap_or((&v, ""));
+    format!("{inteira}{:0<10}", fracao.get(..10).unwrap_or(fracao))
+        .parse()
+        .ok()
 }
 
 /// O consumidor da nota e' o que o caixa emite: o CPF, sem nome (o de homologacao e' o texto de teste) nem endereco.

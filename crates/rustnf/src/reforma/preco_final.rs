@@ -76,10 +76,10 @@ pub fn sem_tributos(
         match total(meio) {
             Ok(t) if t > preco => passa = meio,
             Ok(_) => cabe = meio,
-            // a base nao cobre a reducao em reais: o valor ainda e' pequeno. Se o preco inteiro nao a cobre, a recusa sai de
+            // a base e' negativa ou nao cobre a reducao em reais: o valor ainda e' pequeno. Se o preco inteiro nao a cobre, a recusa sai de
             // `calcular`, depois do laco
             Err(e)
-                if ["UB16b-10", "UB16c-10"]
+                if ["UB16b-10", "UB16c-10", "vbc_negativo"]
                     .iter()
                     .any(|r| e.regra.starts_with(r)) =>
             {

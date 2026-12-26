@@ -130,6 +130,26 @@ fn a_reducao_em_reais_nao_impede_o_preco_de_fechar() {
     assert_eq!((r.valor, r.item.cbs.v), (9_810, 188));
     // e o preco menor que a reducao segue recusado
     assert!(conta(5_000).is_err());
+    // o que sai da base em reais tambem: 92,46 + 1,30 de CBS (10,4% de 12,46) + 0,01 + 0,01 = 93,78
+    let menos_80 = |preco| {
+        sem_tributos(preco, COBRADO, &|v, ajuste| {
+            ibscbs_do_item(&EntradaItem {
+                cst: "000".into(),
+                cclass_trib: "000001".into(),
+                vbc: if v < 8_000 {
+                    format!("-{}", reais(8_000 - v))
+                } else {
+                    reais(v - 8_000)
+                },
+                data: COBRADO.into(),
+                ajuste_tolerancia: ajuste,
+                ..EntradaItem::default()
+            })
+        })
+    };
+    let r = menos_80(9_378).unwrap();
+    assert_eq!((r.valor, r.item.cbs.v), (9_246, 130));
+    assert!(menos_80(5_000).is_err());
     // a recusa que nao vem do valor pequeno sai na hora
     let vezes = std::cell::Cell::new(0);
     let e = sem_tributos(10_000, COBRADO, &|v, a| {

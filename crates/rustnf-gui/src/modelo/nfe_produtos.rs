@@ -413,6 +413,21 @@ impl Cadastro {
         mudaram
     }
 
+    /// Poe nos itens do cupom a classificacao do IBS/CBS de hoje no cadastro: no Caixa ela nao se digita, e a de antes da mudanca
+    /// em Produtos nao vale mais. Diz se algum mudou.
+    pub fn seguir(&self, itens: &mut [ItemNfe], c: &ContextoNfe) -> bool {
+        let mut mudou = false;
+        for i in itens.iter_mut().filter(|_| leva_o_grupo(c)) {
+            if let Some(q) = self.o_mesmo(&Produto::do_item(i)) {
+                if q.class_trib != i.class_trib {
+                    i.class_trib.clone_from(&q.class_trib);
+                    mudou = true;
+                }
+            }
+        }
+        mudou
+    }
+
     /// A classificacao do IBS/CBS que o cadastro tem para o produto que esta' na nota sem ela (digitado, ou de um rascunho
     /// anterior a ela): vazia, a nota sairia com a tributacao integral, e o cadastro diz outra coisa. Quem quer a integral
     /// digita 000001.

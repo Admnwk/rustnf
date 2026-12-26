@@ -366,7 +366,7 @@ impl TelaCaixa {
                     this.cupom = r;
                     this.sincronizar_os_campos(window, cx);
                 }
-                this.completar_a_classificacao(cx);
+                this.seguir_a_classificacao(cx);
                 cx.notify();
             })
             .ok();
@@ -414,13 +414,9 @@ impl TelaCaixa {
         .detach();
     }
 
-    /// O item do cupom sem a classificacao do IBS/CBS (rascunho anterior a ela) fica com a do cadastro.
-    fn completar_a_classificacao(&mut self, cx: &mut Context<Self>) {
-        if self.vendendo()
-            && !(self.cadastro)
-                .completar(&mut self.cupom.itens, &self.contexto)
-                .is_empty()
-        {
+    /// Os itens do cupom ficam com a classificacao do IBS/CBS que o cadastro tem agora.
+    fn seguir_a_classificacao(&mut self, cx: &mut Context<Self>) {
+        if self.vendendo() && self.cadastro.seguir(&mut self.cupom.itens, &self.contexto) {
             self.mudou(cx);
         }
     }
@@ -437,7 +433,7 @@ impl TelaCaixa {
                 .await;
             this.update(cx, |this, cx| {
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
-                this.completar_a_classificacao(cx);
+                this.seguir_a_classificacao(cx);
                 cx.notify();
             })
             // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro

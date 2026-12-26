@@ -1251,6 +1251,22 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
         });
     })
     .unwrap();
+    // no passo dos produtos, a releitura tambem completa, e o campo mostra
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let limpo = n.cadastro.clone();
+            for p in &mut n.cadastro.produtos {
+                p.class_trib = "200034".into();
+            }
+            n.passo = PassoNfe::OQueVendeu;
+            n.aplicar_o_cadastro(window, cx);
+            assert_eq!(n.dados.itens[0].class_trib, "200034");
+            n.dados.itens[0].class_trib.clear();
+            n.cadastro = limpo;
+            n.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+        });
+    })
+    .unwrap();
     let versao = cx.update(|cx| c.nova.read(cx).versao_da_conferencia);
     let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
     cafe.retain(|p| p.codigo == "C1");

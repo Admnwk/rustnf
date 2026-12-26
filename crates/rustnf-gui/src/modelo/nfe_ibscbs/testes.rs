@@ -342,6 +342,30 @@ fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {
     }
 }
 
+/// O item pesado volta com o preco da etiqueta mesmo depois de o preco de Produtos mudar: o total arredondado daria 39,91.
+#[test]
+fn o_item_pesado_volta_com_o_preco_da_etiqueta() {
+    let c = no_dia(3, COBRADO);
+    for desconto in ["", "1,00"] {
+        let mut cupom = Cupom::default();
+        cupom.adicionar(item_do_produto(&produto("C", "39,90", "7")), 350);
+        cupom.desconto = desconto.into();
+        assert!(cupom.pagar(Pagamento::Pix, 0));
+        let m = nfce(&cupom, &c);
+        let nota = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
+        let linha = Registro {
+            numero: "7".into(),
+            emissao: COBRADO.into(),
+            ..Registro::default()
+        };
+        let hoje = [produto("C", "45,00", "7")];
+        let (volta, avisos) = cupom_da_recusada(&nota, &linha, &hoje, &c).unwrap();
+        assert_eq!(avisos, Vec::<String>::new());
+        assert_eq!(volta.itens[0].valor, "39,90", "{desconto}");
+        assert_eq!(por_item(&nfce(&volta, &c)), por_item(&m));
+    }
+}
+
 /// O preco que nao volta em 2 casas leva junto o desconto, que na nota esta' sem o imposto: o aviso pede os dois.
 #[test]
 fn o_preco_que_nao_volta_pede_tambem_o_desconto() {

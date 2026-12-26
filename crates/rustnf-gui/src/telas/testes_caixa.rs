@@ -223,7 +223,7 @@ fn esperar_o_dialogo(cx: &mut TestAppContext, c: &Cenario) {
 
 // ---------------------------------------------------------------- a venda
 
-/// O item posto no cupom antes de o produto ser classificado ganha a classificacao quando o Caixa se abre de novo.
+/// O item posto no cupom antes de o produto ser classificado, ou reclassificado, fica com a classificacao de agora quando o Caixa se abre de novo.
 #[gpui_kit::test]
 fn o_cupom_aberto_ganha_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
     let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
@@ -233,10 +233,11 @@ fn o_cupom_aberto_ganha_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
     let item = crate::modelo::nfce_caixa::item_do_produto(&cafe[0]);
     cafe[0].class_trib = "200003".into();
     (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
-    for (crt, fica) in [(1, ""), (3, "200003")] {
+    for (crt, tinha, fica) in [(1, "", ""), (3, "", "200003"), (3, "200034", "200003")] {
         cx.update(|cx| {
             c.caixa.update(cx, |k, cx| {
                 k.cupom.itens = vec![item.clone()];
+                k.cupom.itens[0].class_trib = tinha.into();
                 k.contexto.crt = crt;
                 k.reler_o_cadastro(cx);
             })
