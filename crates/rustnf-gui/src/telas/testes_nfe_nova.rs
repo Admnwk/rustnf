@@ -1206,6 +1206,17 @@ fn o_produto_digitado_leva_a_classificacao_do_cadastro(cx: &mut TestAppContext) 
             (n.dados.itens[0].class_trib.clone(), campo)
         });
         assert_eq!((class.as_str(), campo.as_str()), (fica, fica));
+        // trocado o NCM, a que veio do cadastro sai do produto e do campo; a digitada fica
+        clicar(cx, &c, "nfe-voltar");
+        digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "82100090");
+        let depois = if digitada.is_empty() { "" } else { digitada };
+        let (class, campo) = cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let e = &n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::ClassTrib];
+            let campo = e.read(cx).value().to_string();
+            (n.dados.itens[0].class_trib.clone(), campo)
+        });
+        assert_eq!((class.as_str(), campo.as_str()), (depois, depois));
     }
 }
 
@@ -1295,6 +1306,24 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
         cx.update(|cx| !nova.read(cx).cadastro.produtos.is_empty())
     });
     esperar_a_conferencia(cx, &c);
+    // a da nota que nao e' a do cadastro se avisa na conferencia
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.dados.itens[0].class_trib = "000001".into();
+            n.conferir(window, cx);
+        });
+    })
+    .unwrap();
+    esperar_a_conferencia(cx, &c);
+    cx.update(|cx| {
+        let avisos = &c.nova.read(cx).conferencia.avisos;
+        assert!(
+            avisos
+                .iter()
+                .any(|a| a.texto.contains("a do cadastro é 200003")),
+            "{avisos:?}"
+        );
+    });
     // a classificacao que chega entre a conferencia e o clique: nada sai, e a pessoa confere de novo
     cx.update(|cx| {
         c.nova

@@ -13,7 +13,8 @@
 * **Empresa sem inscrição estadual:** até 28/02/2027 a base do IBS e da CBS passa a tirar também o PIS e a COFINS.
 * **O que muda em Produtos vale na hora.** O Caixa e a Nova NF-e liam o cadastro só ao abrir o programa: um preço novo só chegava à venda depois de
   fechar e abrir de novo. Agora as duas telas o leem ao serem abertas.
-* **Nova NF-e:** o produto digitado com o código de um do cadastro leva a classificação do IBS/CBS dele.
+* **Nova NF-e:** o produto digitado com o código e o NCM de um do cadastro leva a classificação do IBS/CBS dele. Se a nota leva outra, a conferência
+  avisa, e a do cadastro só muda na tela Produtos.
 * **Cadastro de produtos que não se lê:** a nota com produto sem classificação espera, em vez de sair com a tributação integral sem avisar.
 * **Pedido em JSON:** `itens[].ibscbs.ajuste_tolerancia` soma o centavo que fecha o preço da etiqueta, dentro da tolerância da SEFAZ.
 * **Biblioteca:** `reforma::preco_final` acha o valor sem o IBS e a CBS a partir do preço com eles.

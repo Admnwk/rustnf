@@ -472,6 +472,20 @@ fn a_classificacao_vai_e_volta_do_cadastro() {
     assert_eq!(falta(&i).as_deref(), Some("200034"));
     i.class_trib = "000001".into();
     assert_eq!(falta(&i), None);
+    // a diferenca se diz a quem leva o grupo, e o cadastro fica com a dele
+    let diz = |i: &ItemNfe, crt| {
+        cadastro.classificacoes_diferentes(std::slice::from_ref(i), &no_dia(crt, TESTE))
+    };
+    let d = diz(&i, 3);
+    assert_eq!(d.len(), 1);
+    assert!(
+        d[0].1.contains("000001") && d[0].1.contains("200034"),
+        "{d:?}"
+    );
+    assert!(diz(&i, 1).is_empty());
+    assert_eq!(cadastro.novos_da_nota(&[i.clone()])[0].class_trib, "200034");
+    i.class_trib = "200034".into();
+    assert!(diz(&i, 3).is_empty());
     i.class_trib.clear();
     i.ncm = "09012200".into();
     assert_eq!(falta(&i), None);

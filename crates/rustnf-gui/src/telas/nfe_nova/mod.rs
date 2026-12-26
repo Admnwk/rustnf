@@ -28,7 +28,7 @@ use rustnf_app::config::Config;
 
 use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
-use crate::modelo::nfe_emissao::{ConferenciaNfe, DesfechoNfeEmissao};
+use crate::modelo::nfe_emissao::{AvisoNfe, ConferenciaNfe, DesfechoNfeEmissao};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
@@ -809,6 +809,7 @@ impl NovaNfe {
             return;
         };
         self.conferindo = true;
+        let diferentes = (self.cadastro).classificacoes_diferentes(&self.dados.itens, &self.ctx);
         let versao = self.versao_da_conferencia;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
@@ -819,6 +820,12 @@ impl NovaNfe {
             this.update(cx, |this, cx| {
                 if this.versao_da_conferencia == versao {
                     this.conferencia = c;
+                    let avisos = diferentes.into_iter().map(|(n, texto)| AvisoNfe {
+                        item: Some(n),
+                        passo: PassoNfe::OQueVendeu,
+                        texto,
+                    });
+                    this.conferencia.avisos.extend(avisos);
                     this.conferindo = false;
                     cx.notify();
                 }

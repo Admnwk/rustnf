@@ -422,6 +422,9 @@ fn guardar_pela_nota_nao_apaga_a_classificacao_do_arquivo() {
     (e.servicos.salvar_produto(&e.config, &novo, Some(&ficou))).unwrap();
     assert_eq!(no_arquivo().class_trib, "");
     (e.servicos.guardar_produtos(&e.config, vec![com("200034")])).unwrap();
+    // a nota com outra classificacao (a de antes, ou a de uma nota usada como modelo) nao a troca
+    (e.servicos.guardar_produtos(&e.config, vec![com("000001")])).unwrap();
+    assert_eq!(no_arquivo().class_trib, "200034");
     novo.ncm = "19053100".into();
     (e.servicos.guardar_produtos(&e.config, vec![novo])).unwrap();
     assert_eq!(no_arquivo().class_trib, "");

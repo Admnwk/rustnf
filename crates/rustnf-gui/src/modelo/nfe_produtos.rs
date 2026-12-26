@@ -359,12 +359,10 @@ impl Cadastro {
     /// IBS/CBS, fica com as que o cadastro ja' tem para o mesmo codigo e o mesmo NCM.
     fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
         let mut p = Produto::do_item(i);
-        // a nota que nao a mostra (a do Simples) nao apaga a classificacao guardada: quem a tira e' a tela Produtos. Com outro
-        // NCM e' outro produto, e a classificacao do antigo nao passa a ele, como o Imposto Seletivo
-        if p.class_trib.is_empty() {
-            if let Some(q) = self.o_mesmo(&p) {
-                p.class_trib.clone_from(&q.class_trib);
-            }
+        // a nota nunca troca a classificacao que o cadastro tem: quem a troca ou tira e' a tela Produtos. Com outro NCM e' outro
+        // produto, e a do antigo nao passa a ele, como o Imposto Seletivo
+        if let Some(c) = self.class_trib_de(i) {
+            p.class_trib = c;
         }
         if i.do_cadastro {
             return p;
@@ -423,9 +421,39 @@ impl Cadastro {
         if !i.class_trib.trim().is_empty() {
             return None;
         }
+        self.class_trib_de(i)
+    }
+
+    /// A classificacao do IBS/CBS que o cadastro tem para o codigo e o NCM do produto da nota.
+    #[must_use]
+    pub fn class_trib_de(&self, i: &ItemNfe) -> Option<String> {
         self.o_mesmo(&Produto::do_item(i))
             .map(|q| q.class_trib.clone())
             .filter(|c| !c.is_empty())
+    }
+
+    /// Os produtos da nota com outra classificacao que a do cadastro (a nota anterior usada como modelo, ou digitada): a posicao e a
+    /// frase.
+    #[must_use]
+    pub fn classificacoes_diferentes(
+        &self,
+        itens: &[ItemNfe],
+        c: &ContextoNfe,
+    ) -> Vec<(usize, String)> {
+        if !leva_o_grupo(c) {
+            return Vec::new();
+        }
+        let diferente = |i: &ItemNfe| {
+            let da_nota = i.class_trib.trim();
+            let do_cadastro = self.class_trib_de(i).filter(|k| k != da_nota)?;
+            Some(format!(
+                "{}: a nota leva a classificação do IBS/CBS {da_nota}, e a do cadastro é {do_cadastro}. Confira qual vale para esta venda.",
+                i.descricao.trim()
+            ))
+        };
+        (itens.iter().enumerate())
+            .filter_map(|(n, i)| Some((n, diferente(i)?)))
+            .collect()
     }
 
     fn iguais(&self, p: &Produto) -> bool {

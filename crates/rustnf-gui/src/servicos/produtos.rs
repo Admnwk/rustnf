@@ -206,9 +206,9 @@ fn avisos() -> MutexGuard<'static, BTreeMap<String, String>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// O cadastro que o produto da nota grava e o codigo que ele substitui, pela lista como esta' no arquivo. A nota sem a
-/// classificacao do IBS/CBS nao apaga a que o arquivo tem (outro programa pode te-la gravado depois da leitura da tela): quem
-/// a tira e' a tela Produtos.
+/// O cadastro que o produto da nota grava e o codigo que ele substitui, pela lista como esta' no arquivo. A nota nao troca a
+/// classificacao do IBS/CBS que o arquivo tem (outro programa pode te-la gravado depois da leitura da tela): quem a troca ou
+/// tira e' a tela Produtos.
 fn da_nota(
     mut p: Produto,
     lista: &[ProdutoDoCadastro],
@@ -221,7 +221,7 @@ fn da_nota(
     };
     let atual = lista.iter().find(|e| chave(&e.codigo) == chave(&codigo));
     if let Some(a) = atual.map(|a| Produto::do_cadastro(a, crt)) {
-        if p.class_trib.trim().is_empty() && a.ncm == p.ncm {
+        if !a.class_trib.is_empty() && a.ncm == p.ncm {
             p.class_trib = a.class_trib;
         }
     }
