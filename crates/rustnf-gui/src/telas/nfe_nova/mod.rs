@@ -29,7 +29,6 @@ use rustnf_app::config::Config;
 use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{ConferenciaNfe, DesfechoNfeEmissao};
-use crate::modelo::nfe_ibscbs::leva_o_grupo;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
@@ -140,7 +139,7 @@ pub(super) struct NovaNfe {
     pub(super) conferencia: ConferenciaNfe,
     /// A conferencia esta rodando (ou ainda nao rodou para os dados de agora).
     pub(super) conferindo: bool,
-    versao_da_conferencia: u64,
+    pub(super) versao_da_conferencia: u64,
     /// A pessoa tentou continuar neste passo: os erros dele aparecem.
     pub(super) tentou: bool,
     pub(super) fase: Fase,
@@ -184,6 +183,8 @@ pub(super) struct NovaNfe {
     pub(super) rolagem: ScrollHandle,
     pub(super) copiada: bool,
     carregada: bool,
+    /// O cadastro foi relido: o proximo desenho poe na nota aberta o que ele ganhou.
+    pub(super) cadastro_relido: bool,
     subs: Vec<Subscription>,
 }
 
@@ -269,6 +270,7 @@ impl NovaNfe {
             rolagem: ScrollHandle::new(),
             copiada: false,
             carregada: false,
+            cadastro_relido: false,
             subs: Vec::new(),
         };
         nova.ligar(window, cx);
@@ -392,8 +394,8 @@ impl NovaNfe {
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update(cx, |this, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                this.aviso_cadastro = this.cadastro.receber(lido);
+                this.cadastro_relido = true;
                 cx.notify();
             })
             // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro
@@ -747,19 +749,31 @@ impl NovaNfe {
         cx.notify();
     }
 
-    /// O produto digitado com o codigo de um do cadastro fica com a classificacao do IBS/CBS dele, e o campo a mostra.
-    fn completar_a_classificacao(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !leva_o_grupo(&self.ctx) {
+    /// O produto sem a classificacao do IBS/CBS fica com a do cadastro, e o campo a mostra. Diz se algum mudou.
+    pub(super) fn completar_a_classificacao(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mudaram = self.cadastro.completar(&mut self.dados.itens, &self.ctx);
+        for n in &mudaram {
+            let class = self.dados.itens[*n].class_trib.clone();
+            let campo = (self.linhas.get(*n)).and_then(|l| l.entradas.get(&CampoItem::ClassTrib));
+            if let Some(e) = campo {
+                e.update(cx, |e, cx| e.set_value(class, window, cx));
+            }
+        }
+        !mudaram.is_empty()
+    }
+
+    /// Depois de reler o cadastro: a nota aberta ganha a classificacao que faltava, e a conferencia se refaz.
+    pub(super) fn aplicar_o_cadastro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.travado() || !self.completar_a_classificacao(window, cx) {
             return;
         }
-        for (item, linha) in self.dados.itens.iter_mut().zip(&self.linhas) {
-            let Some(class) = self.cadastro.class_trib_que_falta(item) else {
-                continue;
-            };
-            let normal = CampoItem::ClassTrib.definir(item, &class);
-            if let Some(e) = linha.entradas.get(&CampoItem::ClassTrib) {
-                e.update(cx, |e, cx| e.set_value(normal, window, cx));
-            }
+        self.mudou(cx);
+        if self.passo == PassoNfe::Conferir {
+            self.conferir(window, cx);
         }
     }
 

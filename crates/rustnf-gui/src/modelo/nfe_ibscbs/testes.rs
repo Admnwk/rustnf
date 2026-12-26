@@ -481,8 +481,42 @@ fn a_classificacao_vai_e_volta_do_cadastro() {
 }
 
 #[test]
+fn guardar_o_produto_da_nota_nao_apaga_a_classificacao() {
+    let mut cadastro = Cadastro {
+        produtos: vec![Produto {
+            class_trib: "200034".into(),
+            ..produto("A", "10,00", "18")
+        }],
+    };
+    // do Simples, que nao a mostra, e o digitado com outro NCM
+    for (do_cadastro, ncm) in [(true, "09012100"), (false, "09012200")] {
+        let mut i = cadastro.produtos[0].para_item();
+        i.do_cadastro = do_cadastro;
+        i.guardar = true;
+        i.valor = "11,00".into();
+        i.ncm = ncm.into();
+        i.class_trib.clear();
+        assert_eq!(
+            cadastro.novos_da_nota(&[i])[0].class_trib,
+            "200034",
+            "{ncm}"
+        );
+    }
+    // a releitura que falhou nao esvazia a lista da tela
+    let lido = |lida| crate::modelo::nfe_produtos::Lido {
+        cadastro: Cadastro::default(),
+        aviso: Some("a".into()),
+        lida,
+    };
+    assert_eq!(cadastro.receber(lido(false)).as_deref(), Some("a"));
+    assert_eq!(cadastro.produtos.len(), 1);
+    cadastro.receber(lido(true));
+    assert!(cadastro.produtos.is_empty());
+}
+
+#[test]
 fn a_nota_anterior_como_modelo_traz_a_classificacao() {
-    for (class, volta) in [("200034", "200034"), ("", "")] {
+    for (class, volta) in [("200034", "200034"), ("", "000001")] {
         let mut i = cafe();
         i.class_trib = class.into();
         let m = nfe(&venda(i), &no_dia(3, TESTE));

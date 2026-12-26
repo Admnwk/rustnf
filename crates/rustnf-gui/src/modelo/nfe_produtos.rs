@@ -19,7 +19,8 @@ use super::mascara::{
     decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro, quantidade_com_milhar,
 };
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
-use super::nfe_nova::ItemNfe;
+use super::nfe_ibscbs::leva_o_grupo;
+use super::nfe_nova::{ContextoNfe, ItemNfe};
 use super::nfe_seletivo::{dia_do_cadastro, so_o_que_vale, sujeito, SeletivoDoItem};
 
 /// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
@@ -200,6 +201,8 @@ pub struct Lido {
     pub cadastro: Cadastro,
     /// O que dizer a pessoa quando o arquivo existia e nao serviu.
     pub aviso: Option<String>,
+    /// O arquivo foi lido (ou ainda nao existe). `false`: o cadastro vazio nao diz nada, e o que a tela ja' tem fica.
+    pub lida: bool,
 }
 
 /// O aviso do arquivo que nao serviu.
@@ -234,6 +237,7 @@ impl Cadastro {
         let ruim = || Lido {
             cadastro: Self::default(),
             aviso: Some(AVISO_ARQUIVO_RUIM.into()),
+            lida: false,
         };
         if bytes.len() as u64 > LIMITE {
             return ruim();
@@ -252,6 +256,7 @@ impl Cadastro {
                 Lido {
                     cadastro: Self { produtos },
                     aviso,
+                    lida: true,
                 }
             }
             _ => ruim(),
@@ -354,13 +359,16 @@ impl Cadastro {
     /// IBS/CBS, fica com as que o cadastro ja' tem para o mesmo codigo e o mesmo NCM.
     fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
         let mut p = Produto::do_item(i);
+        // a nota que nao a mostra (a do Simples) nao apaga a classificacao guardada: quem a tira e' a tela Produtos
+        if p.class_trib.is_empty() {
+            if let Some(q) = self.do_codigo(&p.codigo) {
+                p.class_trib.clone_from(&q.class_trib);
+            }
+        }
         if i.do_cadastro {
             return p;
         }
         if let Some(q) = self.o_mesmo(&p) {
-            if p.class_trib.is_empty() {
-                p.class_trib.clone_from(&q.class_trib);
-            }
             if p.seletivo.classe.trim().is_empty() {
                 p.seletivo.clone_from(&q.seletivo);
                 if p.extipi.is_empty() {
@@ -371,11 +379,38 @@ impl Cadastro {
         p
     }
 
+    fn do_codigo(&self, codigo: &str) -> Option<&Produto> {
+        let codigo = sem_acento(codigo);
+        (self.produtos.iter()).find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo)
+    }
+
     /// O produto do cadastro com o mesmo codigo e o mesmo NCM.
     fn o_mesmo(&self, p: &Produto) -> Option<&Produto> {
-        let codigo = sem_acento(&p.codigo);
-        (self.produtos.iter())
-            .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo && q.ncm == p.ncm)
+        self.do_codigo(&p.codigo).filter(|q| q.ncm == p.ncm)
+    }
+
+    /// Fica com o cadastro lido de novo e devolve o aviso. A leitura que falhou nao joga fora a lista que a tela tem.
+    pub fn receber(&mut self, lido: Lido) -> Option<String> {
+        if lido.lida {
+            *self = lido.cadastro;
+        }
+        lido.aviso
+    }
+
+    /// Poe nos produtos da nota ou do cupom a classificacao do IBS/CBS que falta ([`Self::class_trib_que_falta`]), se a empresa
+    /// leva o grupo. Devolve a posicao dos que mudaram.
+    pub fn completar(&self, itens: &mut [ItemNfe], c: &ContextoNfe) -> Vec<usize> {
+        if !leva_o_grupo(c) {
+            return Vec::new();
+        }
+        let mut mudaram = Vec::new();
+        for (n, i) in itens.iter_mut().enumerate() {
+            if let Some(class) = self.class_trib_que_falta(i) {
+                i.class_trib = class;
+                mudaram.push(n);
+            }
+        }
+        mudaram
     }
 
     /// A classificacao do IBS/CBS que o cadastro tem para o produto que esta' na nota sem ela (digitado, ou de um rascunho

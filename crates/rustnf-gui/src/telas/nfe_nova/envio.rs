@@ -133,6 +133,14 @@ impl NovaNfe {
         if matches!(self.fase, Fase::Enviando(_)) || self.verificando {
             return;
         }
+        // a classificacao que o cadastro ganhou depois da conferencia: a pessoa confere a nota nova antes de enviar
+        if matches!(acao, Acao::Enviar | Acao::Epec)
+            && !self.travado()
+            && self.completar_a_classificacao(window, cx)
+        {
+            self.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+            return;
+        }
         let anterior = self.fase.clone();
         if acao == Acao::Verificar {
             self.verificando = true;
@@ -398,8 +406,7 @@ impl NovaNfe {
                 if let Ok(n) = r {
                     this.produtos_guardados = Some(n);
                 }
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                this.aviso_cadastro = this.cadastro.receber(lido);
                 cx.notify();
             })
             .ok();

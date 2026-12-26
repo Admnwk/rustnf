@@ -223,6 +223,35 @@ fn esperar_o_dialogo(cx: &mut TestAppContext, c: &Cenario) {
 
 // ---------------------------------------------------------------- a venda
 
+/// O item posto no cupom antes de o produto ser classificado ganha a classificacao quando o Caixa se abre de novo.
+#[gpui_kit::test]
+fn o_cupom_aberto_ganha_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    cafe.retain(|p| p.codigo == "C1");
+    let item = crate::modelo::nfce_caixa::item_do_produto(&cafe[0]);
+    cafe[0].class_trib = "200003".into();
+    (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+    for (crt, fica) in [(1, ""), (3, "200003")] {
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.cupom.itens = vec![item.clone()];
+                k.contexto.crt = crt;
+                k.reler_o_cadastro(cx);
+            })
+        });
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "a leitura do cadastro", move |cx| {
+            cx.update(|cx| {
+                let k = caixa.read(cx);
+                let lido = k.cadastro.produtos.iter().any(|p| p.class_trib == "200003");
+                lido && k.cupom.itens[0].class_trib == fica
+            })
+        });
+    }
+}
+
 /// O preco mudado em Produtos com o programa aberto vale na proxima vez que o Caixa se abre.
 #[gpui_kit::test]
 fn o_caixa_le_o_preco_mudado_em_produtos(cx: &mut TestAppContext) {

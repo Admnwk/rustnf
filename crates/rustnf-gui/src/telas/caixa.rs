@@ -362,6 +362,7 @@ impl TelaCaixa {
                     this.cupom = r;
                     this.sincronizar_os_campos(window, cx);
                 }
+                this.completar_a_classificacao(cx);
                 cx.notify();
             })
             .ok();
@@ -409,6 +410,17 @@ impl TelaCaixa {
         .detach();
     }
 
+    /// O item do cupom sem a classificacao do IBS/CBS (rascunho anterior a ela) fica com a do cadastro.
+    fn completar_a_classificacao(&mut self, cx: &mut Context<Self>) {
+        if self.vendendo()
+            && !(self.cadastro)
+                .completar(&mut self.cupom.itens, &self.contexto)
+                .is_empty()
+        {
+            self.mudou(cx);
+        }
+    }
+
     /// Le o cadastro de produtos de novo, fora da tela: o preco mudado em Produtos vale na proxima venda.
     pub(super) fn reler_o_cadastro(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
@@ -420,8 +432,8 @@ impl TelaCaixa {
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update(cx, |this, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                this.aviso_cadastro = this.cadastro.receber(lido);
+                this.completar_a_classificacao(cx);
                 cx.notify();
             })
             // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro
@@ -682,8 +694,7 @@ impl TelaCaixa {
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                this.aviso_cadastro = this.cadastro.receber(lido);
                 // o cupom comecado enquanto a nota era lida ganha: nada se sobrescreve
                 if this.vendendo() && this.cupom.vazio() {
                     this.desfecho = None;
@@ -789,8 +800,7 @@ impl TelaCaixa {
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                this.aviso_cadastro = this.cadastro.receber(lido);
                 match r {
                     Ok(_) => {
                         if let Some(i) = this

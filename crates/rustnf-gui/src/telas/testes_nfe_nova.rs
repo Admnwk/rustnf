@@ -1209,6 +1209,49 @@ fn o_produto_digitado_leva_a_classificacao_do_cadastro(cx: &mut TestAppContext) 
     }
 }
 
+/// Com a nota no Conferir, a classificacao posta em Produtos entra nela ao voltar, e a conferencia se refaz.
+#[gpui_kit::test]
+fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+        });
+    })
+    .unwrap();
+    let versao = cx.update(|cx| c.nova.read(cx).versao_da_conferencia);
+    let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    cafe.retain(|p| p.codigo == "C1");
+    cafe[0].class_trib = "200003".into();
+    (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    mostrar_a_nova_nfe(cx, &c);
+    let (nova, janela) = (c.nova.clone(), c.janela);
+    esperar_ate(cx, "a classificacao na nota", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| nova.read(cx).dados.itens[0].class_trib == "200003")
+    });
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.passo, PassoNfe::Conferir);
+        assert!(n.versao_da_conferencia > versao, "a conferencia se refez");
+    });
+}
+
 /// No Simples o campo nao aparece: a nota dele nao leva o grupo.
 #[gpui_kit::test]
 fn no_simples_a_classificacao_do_ibs_cbs_nao_se_pergunta(cx: &mut TestAppContext) {

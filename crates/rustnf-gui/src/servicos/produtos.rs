@@ -249,12 +249,14 @@ impl Servicos {
                 return Lido {
                     cadastro: Cadastro::default(),
                     aviso: None,
+                    lida: true,
                 }
             }
             Some(Err(t)) => {
                 return Lido {
                     cadastro: Cadastro::default(),
                     aviso: Some(t),
+                    lida: false,
                 }
             }
             Some(Ok(c)) => c,
@@ -268,10 +270,12 @@ impl Servicos {
                     produtos: lista.iter().map(|p| Produto::do_cadastro(p, crt)).collect(),
                 },
                 aviso: avisos().remove(pasta),
+                lida: true,
             },
             Err(e) => Lido {
                 cadastro: Cadastro::default(),
                 aviso: Some(erro_geral(&e.mensagem())),
+                lida: false,
             },
         }
     }
