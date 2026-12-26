@@ -150,10 +150,21 @@ impl Transporte for Falso {
                 Resp::Eco(seq) => Ok((200, self.eco(seq))),
             };
         }
-        Ok((
-            404,
-            br#"{"erro":{"codigo":"E404","descricao":"nao achado"}}"#.to_vec(),
-        ))
+        Ok((404, nao_ha(url).to_string().into_bytes()))
+    }
+}
+
+/// O 404 da Sefin real para o que nao existe (medido na producao restrita em 26/12/2026, SefinNacional_1.8.0): cada rota
+/// tem a sua forma, e nenhuma segue o contrato inteiro.
+fn nao_ha(url: &str) -> Value {
+    if url.contains("/eventos/") {
+        json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.8.0", "dataHoraProcessamento": "2026-12-26T10:00:00-03:00"})
+    } else if url.contains("/dps/") {
+        json!({"tipoAmbiente": 0, "dataHoraProcessamento": "2026-12-26T10:00:00-03:00",
+               "erro": {"codigo": "E2404", "descricao": "Não foi gerada uma NFS-e com o identificador de DPS informado"}})
+    } else {
+        json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.8.0",
+               "erro": {"codigo": "E2401", "descricao": "Chave de acesso não encontrada."}})
     }
 }
 
@@ -374,11 +385,7 @@ async fn resposta_perdida_sem_nota_manda_reenviar_o_mesmo_xml() {
             "/nfse".into(),
             Resp::F(FalhaRede::Rede("reset".into())),
         ),
-        (
-            "GET",
-            format!("/dps/{}", &ID[3..]),
-            j(404, json!({"erro": {"codigo": "E", "descricao": "nao"}})),
-        ),
+        ("GET", format!("/dps/{}", &ID[3..]), j(404, nao_ha("/dps/"))),
     ]);
     let r = c.emitir(&dps()).await;
     assert!(
@@ -542,11 +549,7 @@ async fn e0014_e_5xx_sem_confirmacao_levam_os_erros_do_envio() {
                 json!({"erros": [{"codigo": "E0014", "descricao": "ja existe"}]}),
             ),
         ),
-        (
-            "GET",
-            format!("/dps/{}", &ID[3..]),
-            j(404, json!({"erro": {"codigo": "E", "descricao": "nao"}})),
-        ),
+        ("GET", format!("/dps/{}", &ID[3..]), j(404, nao_ha("/dps/"))),
     ]);
     let r = c.emitir(&dps()).await;
     assert!(
@@ -605,10 +608,170 @@ async fn consultar_dps_200_sem_chave_nao_e_sucesso() {
         format!("/dps/{}", &ID[3..]),
         j(200, json!({"idDps": ID})),
     )]);
+    // um 200 sem a chave nao e' a Sefin dizendo que nao ha nota (pode ser a pagina de um proxy)
+    let r = c.consultar_dps(ID, true).await;
+    assert_eq!(r.status, Status::Erro, "{}", r.frase);
+    assert_eq!(r.http, 200, "a Sefin respondeu: nao e' recusa local");
+}
+
+/// 404 que nao e' da Sefin: pagina de proxy, corpo vazio, JSON de gateway, o codigo de outra rota.
+fn quatrocentos_e_quatro_de_outro() -> Vec<Vec<u8>> {
+    vec![
+        b"<html>Not Found</html>".to_vec(),
+        Vec::new(),
+        br#"{"erro":"Not Found"}"#.to_vec(),
+        br#"{"erro":{"codigo":"E404","descricao":"nao achado"}}"#.to_vec(),
+        br#"{"tipoAmbiente":2,"erro":{"codigo":"E9999","descricao":"x"}}"#.to_vec(),
+    ]
+}
+
+#[tokio::test]
+async fn so_o_404_da_sefin_prova_que_a_dps_a_nota_ou_o_evento_nao_existe() {
+    let ch = chave();
+    let (c, _) = cli(vec![]);
     assert_eq!(
         c.consultar_dps(ID, true).await.status,
         Status::NaoEncontrada
     );
+    assert_eq!(c.consultar_nfse(&ch).await.status, Status::NaoEncontrada);
+    assert_eq!(
+        c.consultar_evento(&ch, "101101", 1).await.status,
+        Status::NaoEncontrada
+    );
+    // o corpo com todos os campos do contrato tambem vale, nas tres rotas
+    let inteiro = json!({"tipoAmbiente": 1, "versaoAplicativo": "SefinNacional_1.8.0",
+        "dataHoraProcessamento": "2026-12-26T10:00:00-03:00", "erro": {"codigo": "E1", "descricao": "x"}});
+    let (c, _) = cli((0..3)
+        .map(|_| ("GET", "/".into(), j(404, inteiro.clone())))
+        .collect());
+    assert_eq!(
+        c.consultar_dps(ID, true).await.status,
+        Status::NaoEncontrada
+    );
+    assert_eq!(c.consultar_nfse(&ch).await.status, Status::NaoEncontrada);
+    assert_eq!(
+        c.consultar_evento(&ch, "101101", 1).await.status,
+        Status::NaoEncontrada
+    );
+
+    for corpo in quatrocentos_e_quatro_de_outro() {
+        let dito = String::from_utf8_lossy(&corpo).into_owned();
+        let (c, _) = cli((0..4)
+            .map(|_| ("GET", "/".into(), Resp::R(404, corpo.clone())))
+            .collect());
+        for r in [
+            c.consultar_dps(ID, true).await,
+            c.consultar_nfse(&ch).await,
+            c.consultar_evento(&ch, "101101", 1).await,
+            c.cancelada(&ch).await,
+        ] {
+            assert_eq!(r.status, Status::Erro, "{dito}: {}", r.frase);
+            assert!(r.frase.contains("nao confirma"), "{dito}: {}", r.frase);
+        }
+    }
+}
+
+/// O 404 de uma rota nao serve para outra: o corpo do evento (sem `erro`) nao prova nada sobre a DPS nem sobre a nota.
+#[tokio::test]
+async fn o_404_do_evento_nao_prova_a_falta_da_dps_nem_da_nota() {
+    let evento = nao_ha("/eventos/");
+    let (c, _) = cli((0..2)
+        .map(|_| ("GET", "/".into(), j(404, evento.clone())))
+        .collect());
+    assert_eq!(c.consultar_dps(ID, true).await.status, Status::Erro);
+    assert_eq!(c.consultar_nfse(&chave()).await.status, Status::Erro);
+    let (c, _) = cli(vec![("GET", "/".into(), j(404, nao_ha("/dps/")))]);
+    assert_eq!(
+        c.consultar_evento(&chave(), "101101", 1).await.status,
+        Status::Erro
+    );
+}
+
+/// O corpo que so' parece da Sefin: um campo fora do lugar e o 404 deixa de provar.
+#[tokio::test]
+async fn um_campo_fora_do_lugar_e_o_404_nao_prova_mais() {
+    let muda = |rota: &str, campo: &str, valor: Value| {
+        let mut v = nao_ha(rota);
+        v[campo] = valor;
+        v
+    };
+    let ch = chave();
+    for corpo in [
+        muda("/dps/", "tipoAmbiente", json!(3)),
+        muda("/dps/", "tipoAmbiente", json!("0")),
+        muda("/dps/", "erro", json!([{"codigo": "E2404"}])),
+        muda("/dps/", "erro", json!({"codigo": "E2400"})),
+    ] {
+        let (c, _) = cli(vec![("GET", "/dps/".into(), j(404, corpo.clone()))]);
+        assert_eq!(
+            c.consultar_dps(ID, false).await.status,
+            Status::Erro,
+            "{corpo}"
+        );
+    }
+    for corpo in [
+        muda("/eventos/", "tipoAmbiente", json!(0)),
+        muda("/eventos/", "versaoAplicativo", Value::Null),
+        muda("/eventos/", "dataHoraProcessamento", Value::Null),
+        muda("/eventos/", "erro", json!("Not Found")),
+        muda("/eventos/", "erros", json!([{"codigo": "E1"}])),
+    ] {
+        let (c, _) = cli(vec![("GET", "/eventos/".into(), j(404, corpo.clone()))]);
+        let r = c.consultar_evento(&ch, "101101", 1).await;
+        assert_eq!(r.status, Status::Erro, "{corpo}");
+    }
+    // vazio ou nulo e' o mesmo que ausente, e o nome da versao pode mudar
+    for corpo in [
+        muda("/eventos/", "versaoAplicativo", json!("Outro_2.0")),
+        muda("/eventos/", "erro", Value::Null),
+        muda("/eventos/", "erros", json!([])),
+    ] {
+        let (c, _) = cli(vec![("GET", "/eventos/".into(), j(404, corpo.clone()))]);
+        let r = c.consultar_evento(&ch, "101101", 1).await;
+        assert_eq!(r.status, Status::NaoEncontrada, "{corpo}");
+    }
+}
+
+/// E0014 (o numero ja gerou nota) e um 404 de proxy na consulta: a nota pode ser desta DPS. Dizer "recusada, confira a
+/// numeracao" levaria a emitir outra.
+#[tokio::test]
+async fn e0014_com_404_de_proxy_fica_pendente_e_nunca_recusada() {
+    for corpo in quatrocentos_e_quatro_de_outro() {
+        let dito = String::from_utf8_lossy(&corpo).into_owned();
+        let (c, _) = cli(vec![
+            (
+                "POST",
+                "/nfse".into(),
+                j(
+                    400,
+                    json!({"erros": [{"codigo": "E0014", "descricao": "ja existe"}]}),
+                ),
+            ),
+            ("GET", "/dps/".into(), Resp::R(404, corpo.clone())),
+        ]);
+        let r = c.emitir(&dps()).await;
+        assert!(
+            r.status == Status::Pendente
+                && r.pode_reenviar()
+                && r.frase.contains("nunca emita outra")
+                && r.erros.iter().any(|e| e.codigo == "E0014"),
+            "{dito}: {}",
+            r.frase
+        );
+        // sem resposta do envio: tambem nao se diz que a DPS nao chegou
+        let (c, _) = cli(vec![
+            ("POST", "/nfse".into(), Resp::F(FalhaRede::Tempo)),
+            ("GET", "/dps/".into(), Resp::R(404, corpo)),
+        ]);
+        let r = c.emitir(&dps()).await;
+        assert!(
+            r.status == Status::Pendente
+                && r.frase.contains("pode ter sido emitida")
+                && !r.frase.contains("nao chegou"),
+            "{dito}: {}",
+            r.frase
+        );
+    }
 }
 
 #[tokio::test]
@@ -643,10 +806,30 @@ async fn testar_aceita_resposta_de_negocio_e_acusa_recusa_do_certificado() {
     let (c, _) = cli(vec![(
         "GET",
         format!("/nfse/{}", "0".repeat(50)),
-        j(400, json!({"erro": {"codigo": "E1", "descricao": "chave"}})),
+        j(
+            400,
+            json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.8.0",
+                   "erro": {"codigo": "E2406", "descricao": "chave"}}),
+        ),
     )]);
     let (ok, frase) = c.testar().await;
     assert!(ok && frase.contains("certificado aceito"), "{frase}");
+    // o 404 da Sefin para a chave que nao existe tambem prova que ela atendeu
+    let (c, _) = cli(vec![]);
+    assert!(c.testar().await.0);
+    // o de um proxy, em pagina ou em JSON, nao prova nada
+    for corpo in ["<html>Not Found</html>", "", r#"{"erro":"Not Found"}"#] {
+        let (c, _) = cli(vec![(
+            "GET",
+            "/nfse/".into(),
+            Resp::R(404, corpo.as_bytes().to_vec()),
+        )]);
+        let (ok, frase) = c.testar().await;
+        assert!(
+            !ok && frase.contains("Resposta inesperada"),
+            "{corpo}: {frase}"
+        );
+    }
     let (c, _) = cli(vec![(
         "GET",
         "/nfse/".into(),

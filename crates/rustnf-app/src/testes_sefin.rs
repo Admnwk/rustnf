@@ -78,6 +78,8 @@ pub(crate) struct Dados {
     /// o evento (chave, tipo, sequencia) volta como o de OUTRA nota
     trocados: HashSet<(String, String, u32)>,
     mudos: HashSet<String>,
+    /// DPS cuja consulta para num proxy, que responde o 404 dele
+    com_proxy: HashSet<String>,
     /// as respostas dos proximos `POST`, em ordem
     respostas_de_post: VecDeque<Result<(u16, Vec<u8>), FalhaRede>>,
 }
@@ -143,6 +145,12 @@ impl Falso {
         self
     }
 
+    /// Quem responde a consulta da DPS `n` e' um proxy, com um 404 que nao e' da Sefin.
+    pub(crate) fn com_proxy_na_dps(self, n: u64) -> Self {
+        self.dados.lock().unwrap().com_proxy.insert(id_dps(n));
+        self
+    }
+
     pub(crate) fn com_atraso(mut self, atraso: Duration) -> Self {
         self.atraso = atraso;
         self
@@ -204,10 +212,11 @@ fn json_de(status: u16, v: &serde_json::Value) -> Result<(u16, Vec<u8>), FalhaRe
     Ok((status, v.to_string().into_bytes()))
 }
 
-fn nao_achado(o_que: &str) -> Result<(u16, Vec<u8>), FalhaRede> {
+/// O 404 da Sefin real (producao restrita, 26/12/2026) para a DPS (`E2404`) e para a nota (`E2401`) que nao existem.
+fn nao_achado(ambiente: u8, codigo: &str) -> Result<(u16, Vec<u8>), FalhaRede> {
     json_de(
         404,
-        &json!({"erro": {"codigo": "E404", "descricao": o_que}}),
+        &json!({"tipoAmbiente": ambiente, "erro": {"codigo": codigo, "descricao": "nao achado"}}),
     )
 }
 
@@ -218,7 +227,7 @@ impl Falso {
             return d
                 .respostas_de_post
                 .pop_front()
-                .unwrap_or_else(|| nao_achado("sem resposta programada"));
+                .unwrap_or_else(|| nao_achado(2, "sem resposta programada"));
         }
         let partes: Vec<&str> = url.split('/').collect();
         if let Some(i) = partes.iter().position(|p| *p == "dps") {
@@ -235,9 +244,12 @@ impl Falso {
             if d.mudos.contains(&id) {
                 return Err(FalhaRede::Tempo);
             }
+            if d.com_proxy.contains(&id) {
+                return Ok((404, b"<html>Not Found</html>".to_vec()));
+            }
             return match d.dps.get(&id) {
                 Some(ch) => json_de(200, &json!({"chaveAcesso": ch, "idDps": id})),
-                None => nao_achado("sem DPS"),
+                None => nao_achado(0, "E2404"),
             };
         }
         let i = partes.iter().position(|p| *p == "nfse").unwrap();
@@ -252,7 +264,12 @@ impl Falso {
                 partes[i + 4].parse().unwrap(),
             );
             if !d.eventos.contains(&pedido) {
-                return nao_achado("sem evento");
+                // o do evento vem sem `erro`
+                return json_de(
+                    404,
+                    &json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.8.0",
+                        "dataHoraProcessamento": "2026-12-26T10:00:00-03:00"}),
+                );
             }
             let da_nota = if d.trocados.contains(&pedido) {
                 chave(999)
@@ -268,7 +285,7 @@ impl Falso {
                 &json!({"chaveAcesso": ch, "nfseXmlGZipB64": compactar(&nfse_xml(&ch))}),
             );
         }
-        nao_achado("sem nota")
+        nao_achado(2, "E2401")
     }
 }
 

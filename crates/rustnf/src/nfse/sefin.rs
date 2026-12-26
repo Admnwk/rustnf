@@ -9,7 +9,8 @@
 //!
 //! Timeout, queda ou 5xx no `POST /nfse` NAO quer dizer que a nota nao saiu. Aqui a
 //! DPS e' assinada UMA vez; falha de transporte ou E0014 -> `GET /dps/{id}`: achou a chave = `Autorizada` com
-//! `recuperada`; 404 = `Pendente` com o MESMO XML para `reenviar` (o SEFIN deduplica pelo Id); nunca DPS nova.
+//! `recuperada`; senao = `Pendente` com o MESMO XML para `reenviar` (o SEFIN deduplica pelo Id); nunca DPS nova.
+//! So' o 404 da propria Sefin (`e_404_da_sefin`) prova que a DPS, a nota ou o evento nao existe: o de um proxy nao diz nada.
 //! Transporte por trait (`Transporte`): o teste injeta o falso; `TransporteHttps` e' o real.
 
 use std::time::Duration;
@@ -40,6 +41,10 @@ pub const SEFIN_PRODUCAO_102: &str = "https://sefin.nfse.gov.br/v2";
 pub const TRANSITORIAS: &[&str] = &["E1217", "E1206"];
 /// Serie+numero+municipio+inscricao ja geraram NFS-e.
 pub const JA_EXISTE: &str = "E0014";
+/// `GET /dps/{id}`: nenhuma NFS-e gerada com o Id informado.
+const DPS_SEM_NOTA: &str = "E2404";
+/// `GET /nfse/{chave}`: chave de acesso nao encontrada.
+const CHAVE_SEM_NOTA: &str = "E2401";
 /// Quantas sequencias de um mesmo tipo de evento a recuperacao de um pedido sem resposta confere, no maximo.
 const SEQUENCIAS_CONFERIDAS: u32 = 20;
 
@@ -249,6 +254,58 @@ fn nfse_incompleta(n: &Nfse, chave_acesso: &str, leiaute_100: bool) -> Option<St
 fn leiaute_100(xml: &str) -> bool {
     roxmltree::Document::parse(xml)
         .is_ok_and(|d| d.root_element().attribute("versao") == Some("1.00"))
+}
+
+/// O que se consulta na Sefin: cada rota diz "nao existe" de um jeito.
+#[derive(Clone, Copy)]
+enum Consulta {
+    Dps,
+    Nota,
+    Evento,
+}
+
+impl Consulta {
+    fn o_que(self) -> &'static str {
+        match self {
+            Consulta::Dps => "consultar a DPS",
+            Consulta::Nota => "consultar a NFS-e",
+            Consulta::Evento => "consultar o evento",
+        }
+    }
+}
+
+/// O corpo deste 404 e' da Sefin, e portanto o que se consultou NAO existe? As respostas reais nao seguem o contrato (o
+/// `ResponseErro` da OpenAPI, com `tipoAmbiente`, `versaoAplicativo`, `dataHoraProcessamento` e `erro`). Medido na producao
+/// restrita em 26/12/2026 (SefinNacional_1.8.0): a DPS sem nota vem com `tipoAmbiente` 0, sem `versaoAplicativo`, e o E2404; a
+/// chave sem nota, com o E2401; o evento que nao ha, sem `erro` nenhum (os outros tres campos bastam: o nome em
+/// `versaoAplicativo` nao se confere, porque o da producao nao foi medido). O contrato inteiro tambem vale. O resto (pagina de
+/// proxy, corpo vazio, JSON de gateway) = `false`: a nota PODE existir.
+fn e_404_da_sefin(consulta: Consulta, corpo: &Value) -> bool {
+    let ambiente = corpo.get("tipoAmbiente").and_then(Value::as_u64);
+    let versao = corpo.get("versaoAplicativo").and_then(Value::as_str);
+    let com_hora = corpo
+        .get("dataHoraProcessamento")
+        .is_some_and(Value::is_string);
+    let do_contrato = matches!(ambiente, Some(1 | 2)) && versao.is_some() && com_hora;
+    if do_contrato && corpo.get("erro").is_some_and(Value::is_object) {
+        return true;
+    }
+    let com_codigo = |codigo: &str| {
+        matches!(ambiente, Some(0..=2))
+            && corpo.pointer("/erro/codigo").and_then(Value::as_str) == Some(codigo)
+    };
+    match consulta {
+        Consulta::Dps => com_codigo(DPS_SEM_NOTA),
+        Consulta::Nota => com_codigo(CHAVE_SEM_NOTA),
+        Consulta::Evento => {
+            do_contrato
+                && ["erro", "erros"].iter().all(|c| {
+                    corpo
+                        .get(c)
+                        .is_none_or(|v| v.is_null() || v.as_array().is_some_and(Vec::is_empty))
+                })
+        }
+    }
 }
 
 fn juntar(m: &[Mensagem]) -> String {
@@ -737,15 +794,29 @@ impl<T: Transporte> ClienteNfse<T> {
         r
     }
 
-    fn falha_consulta(st: u16, corpo: Option<Value>, rede: String, o_que: &str) -> Resultado {
+    fn falha_consulta(
+        st: u16,
+        corpo: Option<Value>,
+        rede: String,
+        consulta: Consulta,
+    ) -> Resultado {
+        let o_que = consulta.o_que();
         let (erros, _) = corpo.as_ref().map(mensagens).unwrap_or_default();
         let mut r = if st == 0 {
             Resultado::novo(
                 Status::Pendente,
                 format!("Sem resposta do SEFIN ao {o_que} ({rede})."),
             )
-        } else if st == 404 {
+        } else if st == 404 && corpo.as_ref().is_some_and(|c| e_404_da_sefin(consulta, c)) {
             Resultado::novo(Status::NaoEncontrada, format!("Nao encontrado ao {o_que}."))
+        } else if st == 404 {
+            Resultado::novo(
+                Status::Erro,
+                format!(
+                    "Falha ao {o_que}: veio um HTTP 404 que nao e' da Sefin (pode ser de um proxy ou antivirus da rede), e ele \
+                nao confirma que nao existe. Confira a internet e consulte de novo."
+                ),
+            )
         } else {
             let m = if erros.is_empty() {
                 format!("HTTP {st}")
@@ -797,12 +868,17 @@ impl<T: Transporte> ClienteNfse<T> {
         };
         if chave.is_empty() {
             let mut r = if st == 200 {
-                Resultado::novo(
-                    Status::NaoEncontrada,
-                    "O SEFIN respondeu sem a chave: nao ha NFS-e para esta DPS.",
-                )
+                let mut r = Resultado::novo(
+                    Status::Erro,
+                    "Falha ao consultar a DPS: a resposta (HTTP 200) veio sem a chave da nota, e isso nao confirma que ela nao \
+                    existe. Consulte de novo.",
+                );
+                // sem o HTTP, o erro passaria por recusa local, de quem nem saiu para a rede
+                r.http = st;
+                r.corpo = corpo;
+                r
             } else {
-                Self::falha_consulta(st, corpo, rede, "consultar a DPS")
+                Self::falha_consulta(st, corpo, rede, Consulta::Dps)
             };
             r.id_dps = id.into();
             return r;
@@ -854,7 +930,7 @@ impl<T: Transporte> ClienteNfse<T> {
             }
             return r;
         }
-        let mut r = Self::falha_consulta(st, corpo, rede, "consultar a NFS-e");
+        let mut r = Self::falha_consulta(st, corpo, rede, Consulta::Nota);
         r.chave = ch;
         r
     }
@@ -1114,7 +1190,7 @@ impl<T: Transporte> ClienteNfse<T> {
             r.corpo = corpo;
             return r;
         }
-        let mut r = Self::falha_consulta(st, corpo, rede, "consultar o evento");
+        let mut r = Self::falha_consulta(st, corpo, rede, Consulta::Evento);
         r.chave = ch;
         r
     }
@@ -1133,7 +1209,8 @@ impl<T: Transporte> ClienteNfse<T> {
         r
     }
 
-    /// Botao Testar: A1 valido + SEFIN aceita o mTLS (consulta de chave inexistente: resposta de NEGOCIO = ok).
+    /// Botao Testar: A1 valido + SEFIN aceita o mTLS (consulta de chave inexistente: resposta de NEGOCIO = ok). Toda resposta
+    /// da Sefin traz o `tipoAmbiente` em numero; o JSON sem ele e' de um proxy, e nao diz nada do certificado.
     pub async fn testar(&self) -> (bool, String) {
         let t = self.certificado.testar(
             None,
@@ -1157,7 +1234,11 @@ impl<T: Transporte> ClienteNfse<T> {
         if st == 401 || st == 403 {
             return (false, format!("O SEFIN recusou o certificado (HTTP {st})."));
         }
-        if corpo.is_none() {
+        let da_sefin = corpo
+            .as_ref()
+            .and_then(|c| c.get("tipoAmbiente"))
+            .is_some_and(Value::is_u64);
+        if !da_sefin {
             return (false, format!("Resposta inesperada do SEFIN (HTTP {st})."));
         }
         let mut frase = "Conexao com o SEFIN ok, certificado aceito.".to_string();
