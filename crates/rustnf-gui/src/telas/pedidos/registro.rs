@@ -234,7 +234,7 @@ pub(super) fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyEl
 }
 
 const LARGURA_QUANDO: f32 = 100.0;
-const LARGURA_POR_ONDE: f32 = 140.0;
+const LARGURA_POR_ONDE: f32 = 170.0;
 const LARGURA_QUEM: f32 = 130.0;
 const LARGURA_VALOR: f32 = 84.0;
 const LARGURA_RESULTADO: f32 = 150.0;

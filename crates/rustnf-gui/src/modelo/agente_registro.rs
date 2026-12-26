@@ -40,7 +40,7 @@ pub struct LinhaDoRegistro {
 pub fn por_onde(face: &str, transporte: &str, perfil: &str) -> String {
     match (face, transporte) {
         ("cli", _) => "Linha de comando".into(),
-        ("janela", _) => "Janela".into(),
+        ("janela", _) => "Programa para Windows".into(),
         ("http", _) => format!("API (perfil {perfil})"),
         ("mcp", "stdio") => "Assistente por MCP local".into(),
         ("mcp", "http") => "Assistente por MCP em rede".into(),
@@ -245,7 +245,7 @@ mod testes {
             "solicitante": {"nome": "maria", "declarado": true}, "acao": "confirmar_aguardando", "resultado": "ok"
         });
         let r = linhas_do_registro(&[antiga, nova], fuso());
-        assert_eq!(r[0].por_onde, "Janela");
+        assert_eq!(r[0].por_onde, "Programa para Windows");
         assert_eq!(r[0].o_que, "Confirmar pedido");
         assert_eq!(r[1].por_onde, "Linha de comando");
         assert_eq!(r[1].o_que, "Gravar cliente");

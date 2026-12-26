@@ -276,7 +276,7 @@ pub(super) fn problema(
         }
         (
             format!("O programa não sabe calcular o IBS/CBS de {nome} com a classificação {class}."),
-            "Confira a classificação do produto em \"Buscar classificação\". Se ela pede dados que a janela não tem (diferimento, combustível), a nota sai pelo pedido em JSON (linha de comando ou API)."
+            "Confira a classificação do produto em \"Buscar classificação\". Se ela pede dados que esta tela não tem (diferimento, combustível), a nota sai pelo pedido em JSON (linha de comando ou API)."
                 .into(),
         )
     })

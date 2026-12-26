@@ -422,7 +422,7 @@ impl Preparo {
 }
 
 /// O arquivo de configuracao mudou fora da janela depois que ela o leu (antes a janela gravava por cima, calada).
-pub const AVISO_CONFIG_MUDOU: &str = "O arquivo de configuração foi mudado por outro programa depois que a janela o leu. Para não apagar essa mudança, nada foi gravado: feche e abra a janela (ou descarte as alterações) e faça de novo.";
+pub const AVISO_CONFIG_MUDOU: &str = "O arquivo de configuração foi mudado por outro programa depois que o rustnf o leu. Para não apagar essa mudança, nada foi gravado: feche e abra o rustnf (ou descarte as alterações) e faça de novo.";
 
 /// Os servicos da interface.
 pub struct Servicos {

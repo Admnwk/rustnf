@@ -511,7 +511,7 @@ fn o_registro_mostra_as_linhas_do_mes_da_mais_nova_para_a_mais_antiga(cx: &mut T
     assert!(
         linhas
             .iter()
-            .any(|l| l.o_que == "Recusar pedido" && l.por_onde == "Janela"),
+            .any(|l| l.o_que == "Recusar pedido" && l.por_onde == "Programa para Windows"),
         "{linhas:?}"
     );
     // CPF e CNPJ nunca aparecem inteiros

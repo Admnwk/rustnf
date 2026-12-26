@@ -51,7 +51,7 @@
   produtos, nota anterior como modelo, contingência EPEC). Testada com uma SEFAZ de mentira e a janela de teste do GPUI: nenhuma
   NF-e real, nenhuma SEFAZ real e nenhum certificado real pela interface. **Fica para as próximas entregas:** no assistente,
   a venda ao exterior, o IPI, a venda por intermediador e o EPEC no lugar da nota sem resposta (a aplicação já o faz, veja
-  abaixo; falta oferecê-lo na janela). Os documentos recebidos já estão na janela (NF-e recebidas, abaixo).
+  abaixo; falta oferecê-lo no programa para Windows). Os documentos recebidos já estão no programa para Windows (NF-e recebidas, abaixo).
 
 * **O EPEC no lugar de uma NF-e que ficou sem resposta** (aplicação, linha de comando, API HTTP e MCP). O EPEC sai com o
   **próximo número livre**, e não com o da nota sem resposta: é o que o Manual de Contingência da NF-e manda (MOC 7.00, Anexo III,
@@ -171,8 +171,8 @@ Nacional 1.02; depois da 0.19.0, cada nota da pasta de notas passa a ser consult
 
 * trocar o `auto` de produção para o 1.02 quando a Nota Técnica marcar o fim dos endpoints 1.01;
 * o DANFSe especial dos subitens 99.02 a 99.05 (NT 008 v1.03, seção 3 e Anexo II; o DANFSe padrão já está na v2.1);
-* NFS-e recebidas na janela: o "começar numa data" (`--desde`, já na linha de comando, na API e no MCP);
-* o grupo de condomínios (subitem 99.05) na janela (a biblioteca já tem o grupo e as regras do Anexo I 1.02, com a E0927);
+* NFS-e recebidas no programa para Windows: o "começar numa data" (`--desde`, já na linha de comando, na API e no MCP);
+* o grupo de condomínios (subitem 99.05) no programa para Windows (a biblioteca já tem o grupo e as regras do Anexo I 1.02, com a E0927);
 * o leitor de eventos com o representante do emitente (`emitRepres`), que a NFS-e já lê;
 * o Release 4 (Simples Nacional, NT 009 item 2.4), previsto para 24/12/2026 nos dois ambientes, quando o esquema sair;
 * a interface de desktop deixar fixar o leiaute (hoje ela usa sempre o `auto`; a biblioteca, a linha de comando, a API e o MCP
@@ -219,16 +219,16 @@ intermediário); procuração e outra raiz de CNPJ não entram.
       `/clientes` e `/servicos`, as dez ferramentas do MCP e o pedido por `cliente` e `servico` na NFS-e e por `cliente` na
       NF-e e na NFC-e. O cadastro de produtos (mercadoria) da NF-e e da NFC-e também está **feito** na linha de comando, na
       API e no MCP (`rustnf produtos`, `/produtos`, `"produto"` em cada item; os códigos e as alíquotas do produto, nunca
-      os valores de imposto), e a janela usa o MESMO cadastro (a tela Produtos, a Nova NF-e e o Caixa; o arquivo antigo dela
-      passa sozinho na primeira leitura); falta importar e exportar produtos pela janela;
+      os valores de imposto), e o programa para Windows usa o MESMO cadastro (a tela Produtos, a Nova NF-e e o Caixa; o arquivo antigo dele
+      passa sozinho na primeira leitura); falta importar e exportar produtos pelo programa para Windows;
     * ~~confirmação humana antes de qualquer efeito fiscal em produção: o agente pede, o programa devolve a prévia (quem,
       quanto, tributos) e só emite depois da confirmação de uma pessoa~~ **feito** (veja o README, "Agente de IA com
       confirmação humana"): o token de preparar cria um pedido aguardando (`<pasta>/aguardando/`), devolve a prévia e o `id`, e
-      só uma pessoa confirma ou recusa, por `rustnf aguardando`, pela API HTTP com o token de emitir ou pela janela (a tela
+      só uma pessoa confirma ou recusa, por `rustnf aguardando`, pela API HTTP com o token de emitir ou pelo programa para Windows (a tela
       "Pedidos do assistente", com o número dos que esperam no menu e no Início, a prévia, o diálogo de confirmação, a recusa com
-      motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. A janela dos
+      motivo, a segunda pergunta para quem passa do limite e o registro do mês); nenhuma ferramenta MCP confirma. O programa para Windows dos
       cadastros também está **feita** (a tela "Clientes e serviços" e o "Escolher cliente/serviço" na Nova nota e na Nova NF-e).
-      Falta a autenticação OAuth (item 3) e importar e exportar produtos pela janela;
+      Falta a autenticação OAuth (item 3) e importar e exportar produtos pelo programa para Windows;
     * ~~limites e permissões: valor máximo por nota e por dia, e ferramentas só de leitura separadas das que emitem~~ **feito**:
       três perfis de token (`leitura`, `preparar`, `emitir`), a classe de cada ferramenta e rota, e `[limites]` (valor por nota,
       valor e quantidade no dia, com as canceladas contando);
