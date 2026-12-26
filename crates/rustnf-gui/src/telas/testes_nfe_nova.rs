@@ -1352,6 +1352,26 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
         assert!(!n.travado());
     });
     assert!(c.transporte.chamadas().is_empty());
+    // a que outro programa grava depois da conferencia tambem: o envio le o cadastro de novo
+    esperar_a_conferencia(cx, &c);
+    let mut p = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    p.retain(|p| p.class_trib == "200003");
+    let antes = p[0].clone();
+    p[0].class_trib = "200034".into();
+    (c.servicos.salvar_produto(&c.config, &p[0], Some(&antes))).unwrap();
+    clicar(cx, &c, "nfe-enviar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o aviso da classificacao nova", move |cx| {
+        cx.update(|cx| {
+            let n = nova.read(cx);
+            let avisos = &n.conferencia.avisos;
+            !n.travado()
+                && avisos
+                    .iter()
+                    .any(|a| a.texto.contains("a do cadastro é 200034"))
+        })
+    });
+    assert!(c.transporte.chamadas().is_empty());
 }
 
 /// O cadastro que nao se leu nao diz a classificacao: a nota espera, a nao ser que a pessoa a digite.

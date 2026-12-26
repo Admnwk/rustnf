@@ -762,6 +762,10 @@ impl TelaCaixa {
 
     /// Guarda o produto novo no cadastro (o mesmo arquivo da NF-e) e o poe no cupom. O NCM de 8 digitos e' obrigatorio.
     pub(super) fn guardar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // o segundo clique antes de a tela se redesenhar criaria outro produto, com o codigo seguinte
+        if !self.novo_aberto {
+            return;
+        }
         let descricao = self.e.np_descricao.read(cx).value().trim().to_string();
         let valor = self.e.np_valor.read(cx).value().to_string();
         let ncm = so_digitos(&self.e.np_ncm.read(cx).value(), 8);
@@ -788,6 +792,7 @@ impl TelaCaixa {
         };
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         self.novo_aberto = false;
+        cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
             let r = cx

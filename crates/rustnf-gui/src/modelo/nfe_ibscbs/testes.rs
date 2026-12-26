@@ -538,6 +538,19 @@ fn a_classificacao_vai_e_volta_do_cadastro() {
     let diz = |i: &ItemNfe, crt| {
         cadastro.classificacoes_diferentes(std::slice::from_ref(i), &no_dia(crt, TESTE))
     };
+    // o NCM trocado na nota: a guardada nao vem, e a conferencia diz que sai a integral; a digitada para ele nao se avisa
+    for (class, frases) in [("", 1), ("200034", 0)] {
+        let mut i = i.clone();
+        i.ncm = "30049099".into();
+        i.class_trib = class.into();
+        let d = diz(&i, 3);
+        assert_eq!(d.len(), frases, "{d:?}");
+        assert!(
+            d.iter()
+                .all(|(_, t)| t.contains("outro NCM") && t.contains("200034")),
+            "{d:?}"
+        );
+    }
     // sem classificacao no cadastro (apagada em Produtos, ou nunca posta), so' a que nao e' a integral se avisa
     let vazio = Cadastro {
         produtos: vec![Produto {

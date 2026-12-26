@@ -16,6 +16,8 @@
 * **Caixa:** o produto cadastrado na hora da venda não toma mais o código de outro que a linha de comando, a API ou o MCP gravou com o Caixa aberto.
 * **Nova NF-e:** o produto digitado com o código e o NCM de um do cadastro leva a classificação do IBS/CBS dele. Se a nota leva outra, a conferência
   avisa, e a que o cadastro já tem só muda na tela Produtos.
+* **Classificação mudada por outro programa:** o Caixa e a Nova NF-e releem o cadastro na hora do envio. O cupom segue a classificação nova, com o
+  mesmo total; na Nova NF-e, a nota não sai e a tela pede para conferir de novo.
 * **Cadastro de produtos que não se lê:** a nota com produto sem classificação espera, em vez de sair com a tributação integral sem avisar.
 * **Pedido em JSON:** `itens[].ibscbs.ajuste_tolerancia` soma o centavo que fecha o preço da etiqueta, dentro da tolerância da SEFAZ.
 * **Biblioteca:** `reforma::preco_final` acha o valor sem o IBS e a CBS a partir do preço com eles.

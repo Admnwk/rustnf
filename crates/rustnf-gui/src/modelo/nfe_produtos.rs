@@ -463,8 +463,21 @@ impl Cadastro {
         }
         let diferente = |i: &ItemNfe| {
             let da_nota = i.class_trib.trim();
-            let do_cadastro = &self.o_mesmo(&Produto::do_item(i))?.class_trib;
             let nome = i.descricao.trim();
+            let Some(p) = self.o_mesmo(&Produto::do_item(i)) else {
+                // o NCM trocado na nota: a classificacao guardada e' do outro NCM e nao vem para ela
+                let codigo = sem_acento(i.codigo.trim());
+                let p = (self.produtos.iter())
+                    .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo)
+                    .filter(|q| {
+                        da_nota.is_empty() && !matches!(q.class_trib.as_str(), "" | INTEGRAL)
+                    })?;
+                return Some(format!(
+                    "{nome}: em Produtos ele está com outro NCM ({}) e a classificação do IBS/CBS {}, que não vale para o NCM da nota. Ela sai com a integral ({INTEGRAL}). Confira qual vale para esta venda.",
+                    p.ncm, p.class_trib
+                ));
+            };
+            let do_cadastro = &p.class_trib;
             match do_cadastro.as_str() {
                 c if c == da_nota => None,
                 "" if da_nota == INTEGRAL => None,
