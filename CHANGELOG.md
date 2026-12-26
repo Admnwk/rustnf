@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.56.0 - 2026-12-25
+
+* **Empresa do regime normal (CRT 3): a nota do programa para Windows leva o IBS e a CBS.** Vale para a Nova NF-e e para o Caixa. Sem o grupo, a
+  nota é recusada em homologação desde 01/07/2026 (rejeição 1115). O programa calcula a base sozinho: tira o ICMS, o fundo de pobreza, o DIFAL e,
+  até 28/02/2027, o PIS e a COFINS.
+* **A partir de 01/03/2027, no Caixa, o preço do produto é o da etiqueta, já com a CBS e o IBS.** O cliente paga exatamente ele, a nota leva o
+  valor sem o imposto e o cupom impresso mostra o preço da etiqueta. Na Nova NF-e, os dois somam por fora do preço.
+* **Produtos:** a tela ganhou a classificação do IBS/CBS, com o "Buscar classificação". Vazia, vale a tributação integral (000001).
+* **Caixa no regime normal sem o regime do PIS e da COFINS nas Configurações:** o cupom sairia com os dois zerados. Agora o programa pede o regime
+  antes de emitir.
+* **Empresa sem inscrição estadual:** até 28/02/2027 a base do IBS e da CBS passa a tirar também o PIS e a COFINS.
+* **O que muda em Produtos vale na hora.** O Caixa e a Nova NF-e liam o cadastro só ao abrir o programa: um preço novo só chegava à venda depois de
+  fechar e abrir de novo. Agora as duas telas o leem ao serem abertas.
+* **Nova NF-e:** o produto digitado com o código de um do cadastro leva a classificação do IBS/CBS dele.
+* **Cadastro de produtos que não se lê:** a nota com produto sem classificação espera, em vez de sair com a tributação integral sem avisar.
+* **Pedido em JSON:** `itens[].ibscbs.ajuste_tolerancia` soma o centavo que fecha o preço da etiqueta, dentro da tolerância da SEFAZ.
+* **Biblioteca:** `reforma::preco_final` acha o valor sem o IBS e a CBS a partir do preço com eles.
+
 ## 0.55.0 - 2026-12-25
 
 * **NF-e com produto da lista do Imposto Seletivo: a falta do imposto é recusada antes do envio.** A partir de 15/03/2027 (homologação 25/01/2027), a
