@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.56.1: um erro 404 da rede não vale mais como "a NFS-e não existe".** A resposta de um proxy ou antivírus, no lugar da Sefin, podia levar a
+  emitir a nota outra vez. Só a resposta da própria Sefin prova que ela não existe.
 * **0.56.0: o IBS e a CBS da empresa do regime normal no programa para Windows.** A Nova NF-e e o Caixa calculam os dois para o CRT 3
   com inscrição estadual; sem eles, a SEFAZ recusa a nota em homologação (rejeição 1115). A partir de 01/03/2027, o preço no Caixa é
   o da etiqueta, já com os dois, e na Nova NF-e eles somam por fora. O preço mudado em Produtos vale assim que a tela se abre.
