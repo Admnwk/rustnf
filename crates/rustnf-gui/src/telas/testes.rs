@@ -424,7 +424,7 @@ fn testar_conexao_nao_trava_a_tela_e_mostra_o_resultado(cx: &mut TestAppContext)
     let arquivo = arquivo_completo(&pasta, &pfx);
     let (conexao, falso) = conexao_que_responde(
         404,
-        r#"{"erro":{"codigo":"E404","descricao":"nao achado"}}"#,
+        r#"{"tipoAmbiente":2,"versaoAplicativo":"SefinNacional_1.8.0","erro":{"codigo":"E2401","descricao":"Chave de acesso nao encontrada."}}"#,
     );
     let cofre = Arc::new(CofreEmMemoria::novo());
     cofre

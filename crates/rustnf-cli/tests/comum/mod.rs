@@ -176,10 +176,20 @@ impl Transporte for Falso {
                 Resp::F(f) => Err(f),
             };
         }
-        Ok((
-            404,
-            br#"{"erro":{"codigo":"E404","descricao":"nao achado"}}"#.to_vec(),
-        ))
+        Ok((404, nao_ha(url).to_string().into_bytes()))
+    }
+}
+
+/// O 404 da Sefin real para o que nao existe: cada rota tem a sua forma (producao restrita, 26/12/2026).
+fn nao_ha(url: &str) -> Value {
+    if url.contains("/eventos/") {
+        json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.8.0", "dataHoraProcessamento": "2026-12-26T10:00:00-03:00"})
+    } else if url.contains("/dps/") {
+        json!({"tipoAmbiente": 0, "dataHoraProcessamento": "2026-12-26T10:00:00-03:00",
+               "erro": {"codigo": "E2404", "descricao": "nao achado"}})
+    } else {
+        json!({"tipoAmbiente": 2, "versaoAplicativo": "SefinNacional_1.8.0",
+               "erro": {"codigo": "E2401", "descricao": "nao achado"}})
     }
 }
 

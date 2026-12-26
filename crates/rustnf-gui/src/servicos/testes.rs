@@ -406,7 +406,7 @@ fn testar_conexao_so_fala_com_o_transporte_dado_e_diz_ok_para_resposta_de_negoci
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
     let (conexao, falso) = conexao_falsa(Ok((
         404,
-        br#"{"erro":{"codigo":"E404","descricao":"nao achado"}}"#.to_vec(),
+        br#"{"tipoAmbiente":2,"versaoAplicativo":"SefinNacional_1.8.0","erro":{"codigo":"E2401","descricao":"Chave de acesso nao encontrada."}}"#.to_vec(),
     )));
     let (s, _) = servicos_de_teste(&pasta.caminho().join("c.toml"), conexao);
     let mut c = config_com_certificado(&pfx);
