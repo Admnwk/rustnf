@@ -9,6 +9,8 @@
 
 use std::sync::Arc;
 
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
 use rustnf_app::segredo::Segredo;
 
@@ -139,6 +141,13 @@ impl NovaNfe {
             && self.completar_a_classificacao(window, cx)
         {
             self.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+            window.push_notification(
+                Notification::warning(
+                    "A classificação do IBS/CBS de um produto mudou em Produtos e entrou na nota. Confira e envie de novo.",
+                )
+                .title("A nota não foi enviada"),
+                cx,
+            );
             return;
         }
         let anterior = self.fase.clone();
@@ -406,7 +415,7 @@ impl NovaNfe {
                 if let Ok(n) = r {
                     this.produtos_guardados = Some(n);
                 }
-                this.aviso_cadastro = this.cadastro.receber(lido);
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 cx.notify();
             })
             .ok();

@@ -359,9 +359,10 @@ impl Cadastro {
     /// IBS/CBS, fica com as que o cadastro ja' tem para o mesmo codigo e o mesmo NCM.
     fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
         let mut p = Produto::do_item(i);
-        // a nota que nao a mostra (a do Simples) nao apaga a classificacao guardada: quem a tira e' a tela Produtos
+        // a nota que nao a mostra (a do Simples) nao apaga a classificacao guardada: quem a tira e' a tela Produtos. Com outro
+        // NCM e' outro produto, e a classificacao do antigo nao passa a ele, como o Imposto Seletivo
         if p.class_trib.is_empty() {
-            if let Some(q) = self.do_codigo(&p.codigo) {
+            if let Some(q) = self.o_mesmo(&p) {
                 p.class_trib.clone_from(&q.class_trib);
             }
         }
@@ -379,22 +380,23 @@ impl Cadastro {
         p
     }
 
-    fn do_codigo(&self, codigo: &str) -> Option<&Produto> {
-        let codigo = sem_acento(codigo);
-        (self.produtos.iter()).find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo)
-    }
-
     /// O produto do cadastro com o mesmo codigo e o mesmo NCM.
     fn o_mesmo(&self, p: &Produto) -> Option<&Produto> {
-        self.do_codigo(&p.codigo).filter(|q| q.ncm == p.ncm)
+        let codigo = sem_acento(&p.codigo);
+        (self.produtos.iter())
+            .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo && q.ncm == p.ncm)
     }
 
-    /// Fica com o cadastro lido de novo e devolve o aviso. A leitura que falhou nao joga fora a lista que a tela tem.
-    pub fn receber(&mut self, lido: Lido) -> Option<String> {
+    /// Fica com o cadastro lido de novo. A leitura que falhou nao joga fora a lista que a tela tem. O `aviso` da tela so' sai do
+    /// lugar para outro, ou quando era de uma leitura que falhou (`ruim`): o da passagem do arquivo antigo vem uma vez so'.
+    pub fn receber(&mut self, lido: Lido, aviso: &mut Option<String>, ruim: &mut bool) {
+        if lido.aviso.is_some() || *ruim {
+            *aviso = lido.aviso;
+        }
+        *ruim = !lido.lida;
         if lido.lida {
             *self = lido.cadastro;
         }
-        lido.aviso
     }
 
     /// Poe nos produtos da nota ou do cupom a classificacao do IBS/CBS que falta ([`Self::class_trib_que_falta`]), se a empresa

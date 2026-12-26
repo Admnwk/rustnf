@@ -488,30 +488,36 @@ fn guardar_o_produto_da_nota_nao_apaga_a_classificacao() {
             ..produto("A", "10,00", "18")
         }],
     };
-    // do Simples, que nao a mostra, e o digitado com outro NCM
-    for (do_cadastro, ncm) in [(true, "09012100"), (false, "09012200")] {
+    // a do Simples nao a mostra; com outro NCM e' outro produto, e a antiga nao passa a ele
+    for (do_cadastro, ncm, fica) in [
+        (true, "09012100", "200034"),
+        (false, "09012100", "200034"),
+        (false, "09012200", ""),
+    ] {
         let mut i = cadastro.produtos[0].para_item();
         i.do_cadastro = do_cadastro;
         i.guardar = true;
         i.valor = "11,00".into();
         i.ncm = ncm.into();
         i.class_trib.clear();
-        assert_eq!(
-            cadastro.novos_da_nota(&[i])[0].class_trib,
-            "200034",
-            "{ncm}"
-        );
+        assert_eq!(cadastro.novos_da_nota(&[i])[0].class_trib, fica, "{ncm}");
     }
-    // a releitura que falhou nao esvazia a lista da tela
-    let lido = |lida| crate::modelo::nfe_produtos::Lido {
+    // a releitura que falhou nao esvazia a lista da tela, e o aviso que vem uma vez so' nao some
+    let lido = |lida, aviso: Option<&str>| crate::modelo::nfe_produtos::Lido {
         cadastro: Cadastro::default(),
-        aviso: Some("a".into()),
+        aviso: aviso.map(Into::into),
         lida,
     };
-    assert_eq!(cadastro.receber(lido(false)).as_deref(), Some("a"));
+    let (mut aviso, mut ruim) = (Some("passagem".to_string()), false);
+    cadastro.receber(lido(false, Some("falhou")), &mut aviso, &mut ruim);
+    assert_eq!((aviso.as_deref(), ruim), (Some("falhou"), true));
     assert_eq!(cadastro.produtos.len(), 1);
-    cadastro.receber(lido(true));
+    cadastro.receber(lido(true, None), &mut aviso, &mut ruim);
+    assert_eq!((aviso.as_deref(), ruim), (None, false));
     assert!(cadastro.produtos.is_empty());
+    aviso = Some("passagem".into());
+    cadastro.receber(lido(true, None), &mut aviso, &mut ruim);
+    assert_eq!(aviso.as_deref(), Some("passagem"));
 }
 
 #[test]

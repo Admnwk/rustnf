@@ -1217,7 +1217,10 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
         "homologacao",
         RoteiroEmissao::Autorizada,
         Some(true),
-        |config| config.nfe.crt = 3,
+        |config| {
+            config.nfe.crt = 3;
+            config.nfe.regime_pis_cofins = "nao_cumulativo".into();
+        },
         Arc::new(NcmSemRede),
     );
     mostrar_a_nova_nfe(cx, &c);
@@ -1225,6 +1228,12 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
     clicar(cx, &c, "nfe-continuar");
     digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
     clicar(cx, &c, "nfe-adicionar-produto-0");
+    cx.update(|cx| {
+        c.nova.update(cx, |n, _| {
+            n.dados.itens[0].aliquota_icms = "18".into();
+            n.dados.pagamento = crate::modelo::nfe_fiscal::Pagamento::Pix;
+        });
+    });
     cx.update_window(c.janela.into(), |_, window, cx| {
         c.nova.update(cx, |n, cx| {
             n.ir_para_o_passo(PassoNfe::Conferir, window, cx);
@@ -1250,6 +1259,23 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
         assert_eq!(n.passo, PassoNfe::Conferir);
         assert!(n.versao_da_conferencia > versao, "a conferencia se refez");
     });
+    esperar_a_conferencia(cx, &c);
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.conferencia.limpa(), "{:?}", n.conferencia.erros);
+    });
+    // a classificacao que chega entre a conferencia e o clique: nada sai, e a pessoa confere de novo
+    cx.update(|cx| {
+        c.nova
+            .update(cx, |n, _| n.dados.itens[0].class_trib.clear());
+    });
+    clicar(cx, &c, "nfe-enviar");
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.dados.itens[0].class_trib, "200003");
+        assert!(!n.travado());
+    });
+    assert!(c.transporte.chamadas().is_empty());
 }
 
 /// No Simples o campo nao aparece: a nota dele nao leva o grupo.

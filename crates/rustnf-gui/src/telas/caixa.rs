@@ -112,6 +112,8 @@ pub(super) struct TelaCaixa {
     pub(super) cupom: Cupom,
     pub(super) cadastro: Cadastro,
     pub(super) aviso_cadastro: Option<String>,
+    /// O `aviso_cadastro` e' de uma leitura que falhou.
+    pub(super) leitura_ruim: bool,
     /// O rascunho do cupom nao foi guardado na ultima vez (a janela nao tem console para o aviso).
     pub(super) aviso_rascunho: Option<String>,
     pub(super) contexto: ContextoNfe,
@@ -269,6 +271,7 @@ impl TelaCaixa {
             cupom: Cupom::default(),
             cadastro: Cadastro::default(),
             aviso_cadastro: None,
+            leitura_ruim: false,
             aviso_rascunho: None,
             contexto: ContextoNfe::de_config(&Config::default(), chrono::NaiveDate::default(), 1),
             e,
@@ -352,6 +355,7 @@ impl TelaCaixa {
                 let (produtos, rascunho, contexto, csc, pendentes) = lido;
                 this.cadastro = produtos.cadastro;
                 this.aviso_cadastro = produtos.aviso;
+                this.leitura_ruim = !produtos.lida;
                 this.contexto = contexto;
                 this.csc = csc;
                 if let Some(p) = pendentes {
@@ -432,7 +436,7 @@ impl TelaCaixa {
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update(cx, |this, cx| {
-                this.aviso_cadastro = this.cadastro.receber(lido);
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.completar_a_classificacao(cx);
                 cx.notify();
             })
@@ -689,12 +693,18 @@ impl TelaCaixa {
             let (lido, r) = cx
                 .background_spawn(async move {
                     let lido = servicos.ler_produtos(&config);
-                    let r = servicos.corrigir_nfce(&config, &chave, &lido.cadastro.produtos);
+                    let r = if lido.lida {
+                        servicos.corrigir_nfce(&config, &chave, &lido.cadastro.produtos)
+                    } else {
+                        Err(crate::servicos::ErroTela::Valor(
+                            "O cadastro de produtos não se lê agora, e é nele que se corrige o cupom: tente de novo.".into(),
+                        ))
+                    };
                     (lido, r)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.aviso_cadastro = this.cadastro.receber(lido);
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 // o cupom comecado enquanto a nota era lida ganha: nada se sobrescreve
                 if this.vendendo() && this.cupom.vazio() {
                     this.desfecho = None;
@@ -800,7 +810,7 @@ impl TelaCaixa {
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.aviso_cadastro = this.cadastro.receber(lido);
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 match r {
                     Ok(_) => {
                         if let Some(i) = this

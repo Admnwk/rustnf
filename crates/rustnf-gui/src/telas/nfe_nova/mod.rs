@@ -136,6 +136,8 @@ pub(super) struct NovaNfe {
     pub(super) busca: Entity<InputState>,
     pub(super) cadastro: Cadastro,
     pub(super) aviso_cadastro: Option<String>,
+    /// O `aviso_cadastro` e' de uma leitura que falhou.
+    pub(super) leitura_ruim: bool,
     pub(super) conferencia: ConferenciaNfe,
     /// A conferencia esta rodando (ou ainda nao rodou para os dados de agora).
     pub(super) conferindo: bool,
@@ -236,6 +238,7 @@ impl NovaNfe {
             busca,
             cadastro: Cadastro::default(),
             aviso_cadastro: None,
+            leitura_ruim: false,
             conferencia: ConferenciaNfe::default(),
             conferindo: false,
             versao_da_conferencia: 0,
@@ -364,6 +367,7 @@ impl NovaNfe {
             this.update_in(cx, |this, window, cx| {
                 this.cadastro = lido.cadastro;
                 this.aviso_cadastro = lido.aviso;
+                this.leitura_ruim = !lido.lida;
                 if let Some(r) = rasc {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio() {
                         this.passo = r.passo;
@@ -394,7 +398,7 @@ impl NovaNfe {
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update(cx, |this, cx| {
-                this.aviso_cadastro = this.cadastro.receber(lido);
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.cadastro_relido = true;
                 cx.notify();
             })
