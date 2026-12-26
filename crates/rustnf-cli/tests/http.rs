@@ -710,6 +710,22 @@ async fn consulta_da_dps_pelo_id() {
     assert_eq!(falso.chamadas().len(), antes);
 }
 
+/// 200 sem a chave e 404 de proxy: a Sefin nao disse que a nota nao existe. E' falha de comunicacao (502), nem "nao
+/// encontrada" (404) nem recusa do pedido (422).
+#[tokio::test]
+async fn consulta_da_dps_sem_resposta_da_sefin_e_502() {
+    for resposta in [
+        json_resp(200, json!({})),
+        json_resp(404, json!({"erro": "Not Found"})),
+    ] {
+        let app = app_emissao(Falso::novo(vec![("GET", "/dps/".into(), resposta)]));
+        let (st, _, corpo) = enviar(&app, get_com_token(&format!("/dps/{ID_DPS}"))).await;
+        let texto = String::from_utf8_lossy(&corpo).into_owned();
+        assert_eq!(st, StatusCode::BAD_GATEWAY, "{texto}");
+        assert!(texto.contains("onsulte de novo"), "{texto}");
+    }
+}
+
 #[tokio::test]
 async fn consulta_de_evento_pela_chave_o_tipo_e_a_sequencia() {
     let ch = chave();

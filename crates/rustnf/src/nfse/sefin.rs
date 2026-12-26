@@ -868,11 +868,15 @@ impl<T: Transporte> ClienteNfse<T> {
         };
         if chave.is_empty() {
             let mut r = if st == 200 {
-                Resultado::novo(
+                let mut r = Resultado::novo(
                     Status::Erro,
                     "Falha ao consultar a DPS: a resposta (HTTP 200) veio sem a chave da nota, e isso nao confirma que ela nao \
                     existe. Consulte de novo.",
-                )
+                );
+                // sem o HTTP, o erro passaria por recusa local, de quem nem saiu para a rede
+                r.http = st;
+                r.corpo = corpo;
+                r
             } else {
                 Self::falha_consulta(st, corpo, rede, Consulta::Dps)
             };

@@ -78,6 +78,8 @@ pub(crate) struct Dados {
     /// o evento (chave, tipo, sequencia) volta como o de OUTRA nota
     trocados: HashSet<(String, String, u32)>,
     mudos: HashSet<String>,
+    /// DPS cuja consulta para num proxy, que responde o 404 dele
+    com_proxy: HashSet<String>,
     /// as respostas dos proximos `POST`, em ordem
     respostas_de_post: VecDeque<Result<(u16, Vec<u8>), FalhaRede>>,
 }
@@ -140,6 +142,12 @@ impl Falso {
     /// A consulta da DPS `n` nao tem resposta.
     pub(crate) fn muda_dps(self, n: u64) -> Self {
         self.dados.lock().unwrap().mudos.insert(id_dps(n));
+        self
+    }
+
+    /// Quem responde a consulta da DPS `n` e' um proxy, com um 404 que nao e' da Sefin.
+    pub(crate) fn com_proxy_na_dps(self, n: u64) -> Self {
+        self.dados.lock().unwrap().com_proxy.insert(id_dps(n));
         self
     }
 
@@ -235,6 +243,9 @@ impl Falso {
             let id = format!("DPS{seg}");
             if d.mudos.contains(&id) {
                 return Err(FalhaRede::Tempo);
+            }
+            if d.com_proxy.contains(&id) {
+                return Ok((404, b"<html>Not Found</html>".to_vec()));
             }
             return match d.dps.get(&id) {
                 Some(ch) => json_de(200, &json!({"chaveAcesso": ch, "idDps": id})),

@@ -11,7 +11,8 @@ use crate::config::Emitente;
 use crate::emissao;
 use crate::erro::Erro;
 use crate::eventos::{id_da_dps, registrar_evento_completo, registrar_evento_pedido};
-use crate::notas::Situacao;
+use crate::notas::{SemResposta, Situacao};
+use crate::pedido::{conferir_sem_resposta, DestinoDaDps};
 use crate::testes_sefin::{chave, emissor, id_dps, pasta_com, registro, situacao_de, Falso};
 
 const JUSTIFICATIVA: &str = "Valor digitado errado na nota";
@@ -23,6 +24,40 @@ fn emitente() -> Emitente {
         serie: "1".into(),
         ..Emitente::default()
     }
+}
+
+/// A DPS sem resposta so' sai da pasta quando a Sefin diz que nao a tem. O 404 de um proxy a dava por nao emitida, e a
+/// pessoa emitia a venda de novo.
+#[tokio::test]
+async fn o_404_de_proxy_nao_da_a_dps_sem_resposta_por_nao_emitida() {
+    let (_pasta, notas) = pasta_com("sem-resposta-proxy", &[]);
+    for n in [44, 45] {
+        notas
+            .anotar_sem_resposta(&SemResposta {
+                id_dps: id_dps(n),
+                serie: "1".into(),
+                numero: n,
+                ambiente: 2,
+                ..SemResposta::default()
+            })
+            .unwrap();
+    }
+    let falso = Falso::novo().com_proxy_na_dps(44);
+    let l = conferir_sem_resposta(&emissor(&falso), &notas, 99_999)
+        .await
+        .unwrap();
+    let mut destinos: Vec<_> = l.iter().map(|(s, d)| (s.numero, *d)).collect();
+    destinos.sort_by_key(|d| d.0);
+    assert_eq!(
+        destinos,
+        [
+            (44, DestinoDaDps::SemResposta),
+            (45, DestinoDaDps::NaoEmitida)
+        ]
+    );
+    let ficou = notas.sem_resposta().unwrap();
+    assert_eq!(ficou.len(), 1);
+    assert_eq!(ficou[0].numero, 44);
 }
 
 #[tokio::test]

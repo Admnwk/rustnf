@@ -611,6 +611,7 @@ async fn consultar_dps_200_sem_chave_nao_e_sucesso() {
     // um 200 sem a chave nao e' a Sefin dizendo que nao ha nota (pode ser a pagina de um proxy)
     let r = c.consultar_dps(ID, true).await;
     assert_eq!(r.status, Status::Erro, "{}", r.frase);
+    assert_eq!(r.http, 200, "a Sefin respondeu: nao e' recusa local");
 }
 
 /// 404 que nao e' da Sefin: pagina de proxy, corpo vazio, JSON de gateway, o codigo de outra rota.
