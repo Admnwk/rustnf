@@ -32,7 +32,7 @@
 * **Imposto Seletivo no programa para Windows.** Na Nova NF-e, o produto da lista pergunta se a empresa compra pronto e revende ou se
   fabrica, pede só o que falta (teor alcoólico, por exemplo) e mostra a conta. A partir de 01/03/2027 o imposto soma no total, no
   pagamento e nas parcelas. A tela Produtos já guarda a resposta. A venda que destaca ICMS e paga o Imposto Seletivo ao mesmo tempo ainda
-  não sai pela janela: use o pedido em JSON. O Caixa vende o produto já tributado; o que paga o imposto sai pela Nova NF-e.
+  não sai pelo programa para Windows: use o pedido em JSON. O Caixa vende o produto já tributado; o que paga o imposto sai pela Nova NF-e.
 * **Cadastro de produtos:** ganhou o grupo `seletivo`, também na planilha CSV, na API HTTP e no MCP. Ele completa o `seletivo` que o item do pedido traz sem a classificação.
 * **Empresa sem inscrição estadual, na Nova NF-e:** a partir de 01/03/2027 o total, o pagamento e as parcelas somam também a CBS e o IBS da
   nota, que são cobrados por fora. Antes, a tela mandaria o pagamento só com o valor dos produtos.
@@ -73,10 +73,10 @@
   Antes a tela dizia "Nota autorizada" e dava a nota do mês por feita.
 * No Windows, o programa compilado sem otimização (`cargo run`) não cai mais ao emitir NFS-e.
 * **Em produção, a nota só vai a endereço do governo.** Com `[sefin.urls]` ou `[nfe.urls]` apontando para fora de `.gov.br`, o rustnf
-  recusa a operação em produção e nada é enviado: NF-e, NFC-e e NFS-e, na janela, na linha de comando, na API e no MCP. Antes a NF-e
+  recusa a operação em produção e nada é enviado: NF-e, NFC-e e NFS-e, no programa para Windows, na linha de comando, na API e no MCP. Antes a NF-e
   aceitava, e o DANFE saía sem o "SEM VALOR FISCAL", que só o ambiente de teste imprime. No ambiente de teste o endereço próprio
-  continua valendo, e a janela mostra o selo "Endereço não oficial: as notas não valem".
-* Na tela de NF-e nova, o selo do alto da janela mostrava o ambiente da NFS-e. Agora mostra o da NF-e.
+  continua valendo, e o programa para Windows mostra o selo "Endereço não oficial: as notas não valem".
+* Na tela de NF-e nova, o selo do alto da tela mostrava o ambiente da NFS-e. Agora mostra o da NF-e.
 
 ## 0.53.0 - 2026-12-24
 
@@ -113,20 +113,20 @@
   autorizada depois da troca, ela sai com o aviso `venda_ja_em_epec`, que manda cancelá-la.
 * Recusada com 656 (consumo indevido) ou 999 na retomada, a nota segue pendente. Antes ela saía da pasta e o número voltava a
   ficar livre.
-* A nota autorizada cuja venda também saiu em outra NF-e, por EPEC, pede o cancelamento na lista da janela e no
+* A nota autorizada cuja venda também saiu em outra NF-e, por EPEC, pede o cancelamento na lista do programa para Windows e no
   `rustnf nfe notas listar` (no JSON, `a_fazer`).
 * Com o EPEC ainda sem resposta, a nota autorizada que ele trocou não pede mais o cancelamento: pede para retomar antes.
 * Cancelada ou denegada a NF-e do EPEC, o programa avisa que a nota que ela substituía pode valer, também na consulta.
 * **A venda com duas notas autorizadas não passa mais em silêncio.** Quando a original sai autorizada antes e o EPEC se resolve numa
   retomada de depois, a linha do EPEC manda cancelar a original. A consulta de qualquer uma das duas diz o que fazer: cancelar
-  esta, cancelar a outra ou esperar a resposta do EPEC. Na janela, a retomada deixa de dizer que tudo foi resolvido.
+  esta, cancelar a outra ou esperar a resposta do EPEC. No programa para Windows, a retomada deixa de dizer que tudo foi resolvido.
 * A retomada anota a tentativa na pasta antes de ir à SEFAZ. Se a pasta não grava, ela só consulta.
 * A nota em EPEC que a SEFAZ da UF recusa com 468, porque ainda não recebeu o EPEC do Ambiente Nacional, pede só espera.
 * A recusa na retomada sai como recusa (código de saída 3), e não como falha de rede. Se a nota segue na pasta, a mensagem
   avisa que ela ainda pode valer e que não se emite outra.
 * EPEC recusado porque o número já está usado (485, 661, 662): o número não volta a ser o próximo livre.
 * EPEC que nem monta (data de mais de 1 dia, série, destinatário) não deixa nota pendente na pasta.
-* Na janela, a nota do outro ambiente, o EPEC vencido e o EPEC recusado dizem o que aconteceu. Antes apareciam como "sem
+* No programa para Windows, a nota do outro ambiente, o EPEC vencido e o EPEC recusado dizem o que aconteceu. Antes apareciam como "sem
   resposta" ou "recusada".
 * **A retomada só leva à SEFAZ as notas do ambiente configurado.** A SEFAZ de produção responde que não tem a nota de
   teste, e essa resposta liberava a inutilização do número. A nota do outro ambiente volta com `status`
@@ -150,7 +150,7 @@
   3ª onda da NT 2025.002 v1.60 (homologação 29/03/2027, produção 26/04/2027).
 * CSOSN e CFOP conferidos antes do envio: 600 (não contribuinte), 782 e 337 (MEI), 590 e 591 (código do outro regime) e 159
   (CFOP que o contribuinte exclusivo do IBS/CBS não pode usar).
-* Janela: a empresa sem inscrição estadual vê, no próprio produto, que a SEFAZ não aceita o CFOP da venda comum e quais operações saem.
+* Programa para Windows: a empresa sem inscrição estadual vê, no próprio produto, que a SEFAZ não aceita o CFOP da venda comum e quais operações saem.
 * **NFS-e: o regime do prestador é conferido antes do envio.** Dedução, benefício municipal, retenção do ISS, alíquota e tributos
   federais de quem é MEI, ME/EPP ou tem regime especial seguem as regras do Anexo I da Sefin (E0172, E0438 a E0455, E0533 a E0537,
   E0583, E0588, E0594, E0596, E0612 a E0640, E0675 e E0676). Antes a recusa vinha da Sefin.
@@ -161,44 +161,44 @@
   `convenio_ativo` do pedido a proíbe.
 * **A NF-e em EPEC que a SEFAZ da UF recusa se corrige com a mesma chave.** Antes ela ficava em EPEC para sempre: a recusa se
   repetia a cada retomada, e não havia como mandar outra versão. Agora o pedido corrigido, com o mesmo número e a mesma série,
-  gera a nota com a mesma chave e a transmite, na linha de comando, na API, no MCP e na janela ("Corrigir e transmitir"). O que o
+  gera a nota com a mesma chave e a transmite, na linha de comando, na API, no MCP e no programa para Windows ("Corrigir e transmitir"). O que o
   EPEC registrou (destinatário, valor, ICMS) não pode mudar: a diferença é recusada antes do envio.
 * A NF-e que o EPEC substituiu só pede cancelamento depois que a do EPEC sair autorizada. Se a do EPEC já foi recusada uma vez, a
   outra pode ser a única que vale.
-* A janela só abre a correção que, sem ninguém editar, daria a mesma nota: o que o assistente não preenche (código de barras, dados
+* O programa para Windows só abre a correção que, sem ninguém editar, daria a mesma nota: o que o assistente não preenche (código de barras, dados
   adicionais, local de entrega) não se troca calado. As outras se corrigem pela linha de comando ou pela API, e a tela diz por quê.
-* Janela: a conferência do cancelamento só diz que ele não está registrado quando a SEFAZ responde isso. Antes dizia também quando ela
+* Programa para Windows: a conferência do cancelamento só diz que ele não está registrado quando a SEFAZ responde isso. Antes dizia também quando ela
   não respondia.
 * **O cupom da NFC-e off-line não se perde.** Quando a nota sai corrigida, ou a SEFAZ a recusa porque o número já é de outra (539),
   o XML que o consumidor levou fica em `recusadas/`, na pasta da NFC-e.
 * A consulta de uma nota que outra janela está enviando ou corrigindo não mexe na pasta, e diz isso (`aviso`). Antes o protocolo
   podia ir para o XML errado.
-* A nota recusada de novo pela retomada volta a editar na janela, com o motivo e a mesma chave.
+* A nota recusada de novo pela retomada volta a editar no programa para Windows, com o motivo e a mesma chave.
 * Na camada `rustnf-app`: `Emitida` ganha `duas_notas`, `Consultada` ganha `em_outra_janela`, e `DuasNotas` ganha
   `CorrijaEstaAntes` e `RetomeEstaAntes`.
-* Exemplo da janela: `--nfe-emissao epec-recusada`.
+* Exemplo do programa para Windows: `--nfe-emissao epec-recusada`.
 * **Nota de serviço enviada sem resposta da Sefin fica anotada na pasta.** Antes só a mensagem na tela dizia que ela podia existir.
-  A lista de notas avisa, e a conferência (`rustnf notas atualizar`, API, MCP e janela) pergunta à Sefin por ela: a que foi
+  A lista de notas avisa, e a conferência (`rustnf notas atualizar`, API, MCP e programa para Windows) pergunta à Sefin por ela: a que foi
   emitida entra na pasta. A anotação é gravada antes do envio, então vale também para o programa que fechou esperando a resposta.
   Sem poder gravar na pasta de notas, a emissão para antes de sair.
 * `rustnf notas atualizar` sai com o código 4 também quando uma nota enviada segue sem resposta.
 * A linha de comando avisa quando a nota recuperada não é a do pedido (outra venda já usou o mesmo número). Antes só o JSON dizia.
-* **Nota de teste não entra mais na soma das que valem**, na janela, nem na exportação para o contador (`notas exportar --para` e
+* **Nota de teste não entra mais na soma das que valem**, no programa para Windows, nem na exportação para o contador (`notas exportar --para` e
   `nfe notas exportar`) quando a configuração está em produção.
-* Janela: fechar com as Configurações alteradas pergunta antes; a recusa antes do envio aparece na tela; a busca de serviço sem
+* Programa para Windows: fechar com as Configurações alteradas pergunta antes; a recusa antes do envio aparece na tela; a busca de serviço sem
   resultado diz isso.
 * Android: voltar ou girar a tela no meio do cancelamento não perde o desfecho; a tela da senha não sai em captura; há botão para
   remover o certificado; a confirmação diz se a nota é de teste ou de produção; sem internet, uma mensagem só, e outra quando a
   conexão segura é que falha (relógio errado do aparelho, certificado vencido).
 * Em Linux, os arquivos que o programa grava deixam de ser legíveis por todos os usuários da máquina (só o usuário e o grupo dele leem).
 * Release: cada action presa pelo commit, sem cache, e `--locked`.
-* Janela: "Abrir o PDF" na tela da nota de serviço autorizada.
+* Programa para Windows: "Abrir o PDF" na tela da nota de serviço autorizada.
 * Android: a nota de todo mês guarda se o cliente retém o ISS. A que foi gravada antes desta versão pergunta.
 * Android: na nota de todo mês e na tela do certificado, tocar no texto ao lado da caixinha também marca.
-* Janela: nas Configurações, o município se acha pelo nome. Antes só o código do IBGE servia.
-* Janela: no primeiro uso, a situação no Simples Nacional se escolhe. Antes vinha marcado "Não optante".
-* Janela: os textos de sucesso e de aviso ganharam contraste no tema claro.
-* Janela: na conferência do cancelamento da NF-e, a tela diz o que a SEFAZ respondeu (serviço parado, em processamento) em vez de
+* Programa para Windows: nas Configurações, o município se acha pelo nome. Antes só o código do IBGE servia.
+* Programa para Windows: no primeiro uso, a situação no Simples Nacional se escolhe. Antes vinha marcado "Não optante".
+* Programa para Windows: os textos de sucesso e de aviso ganharam contraste no tema claro.
+* Programa para Windows: na conferência do cancelamento da NF-e, a tela diz o que a SEFAZ respondeu (serviço parado, em processamento) em vez de
   "não respondeu".
 * Na biblioteca: `nfse::id_da_dps` dá o Id da DPS sem montar o XML.
 * Dependências atualizadas (110 pacotes no `Cargo.lock`).
@@ -246,7 +246,7 @@
 * **DANFC-e e DANFE avisam quando os preços saem sem o IBS, a CBS e o IS.** O Manual do DANFE NFC-e 6.1 (3.1.2 e 3.1.3) e a
   NT 2026.010 (4.8 a 4.13) exigem o preço com os tributos. Quando a nota soma os tributos no total mas não deixa calcular o
   preço de cada item, o documento continua saindo com os valores do XML, e agora isso é dito: na linha de comando, no
-  cabeçalho `X-RustNF-Aviso` da API HTTP, no texto do MCP e na janela (Caixa, detalhe da nota e recebidas) (#134).
+  cabeçalho `X-RustNF-Aviso` da API HTTP, no texto do MCP e no programa para Windows (Caixa, detalhe da nota e recebidas) (#134).
 * Documentação: o preço com os tributos no cupom estava descrito como facultativo; facultativos são só os tributos por item.
 * Na biblioteca: `Danfce` ganha `precos_sem_tributos`; o JSON do DANFE, `rtc.precos_sem_tributos` (#134). `Item` ganha
   `seletivo`; `ItemIbsCbs`, `cbs_zero_ok` e `publicadas`; `TipoAviso`, `SemImpostoSeletivo` e `SeletivoAntesDaCobranca`;
@@ -516,7 +516,7 @@
 
 ## 0.40.3 - 2026-12-17
 
-* **Janela: o número da DPS em envio fica reservado até o fim da tentativa.** A janela fixava o próximo número sem
+* **Programa para Windows: o número da DPS em envio fica reservado até o fim da tentativa.** O programa para Windows fixava o próximo número sem
   reservá-lo: a linha de comando, o HTTP ou o MCP na mesma pasta podiam emitir e confirmar o mesmo número antes do envio,
   e a Sefin devolvia a nota do outro como recuperada. Agora o número fica reservado enquanto a tentativa existir
   (enviando, pendente, pedindo a senha); a outra emissão pega o seguinte (#75).
@@ -789,7 +789,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
   nota. Zeros à esquerda não contam (MOC 7.00, nota (*2)); `ISENTO` passa. Biblioteca: módulo `ie` (`validar`,
   `valida`, `ErroIe`), pelos roteiros das 27 UF publicados no SINTEGRA, com a regra mais nova de Goiás e a IE de 9
   dígitos do Tocantins.
-* **Janela: aviso da inscrição estadual.** Na seção NF-e das Configurações e no cadastro de cliente, a IE que não
+* **Programa para Windows: aviso da inscrição estadual.** Na seção NF-e das Configurações e no cadastro de cliente, a IE que não
   confere com a regra da UF ganha um aviso embaixo do campo, sem impedir salvar.
 
 ## 0.30.0 - 2026-12-13
@@ -939,7 +939,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
     aceitos) ou JSON, tudo ou nada, e exportação que volta igual.
   * O GTIN do cadastro é conferido na entrada pelo dígito verificador e pelo prefixo GS1, com a mesma regra da montagem
     (611 e 882). Biblioteca: `nfe::montagem::conferir_gtin` é nova.
-  * Campo `producao_propria` (fabricação própria ou revenda; só a janela o usa, para escolher o CFOP pelo destino) e
+  * Campo `producao_propria` (fabricação própria ou revenda; só o programa para Windows o usa, para escolher o CFOP pelo destino) e
     `icms` só com a origem (`{"orig": 1}`): completa o grupo `icms` que o item traz sem `orig`, nunca o cria. No CSV, a
     coluna `producao_propria` vem por último (as colunas que já existiam não mudam de lugar).
 * **Programa para Windows: um cadastro de produtos só.** A tela Produtos, a Nova NF-e e o Caixa passam a ler e gravar o cadastro comum

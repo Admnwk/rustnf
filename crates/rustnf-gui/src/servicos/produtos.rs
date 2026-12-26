@@ -33,7 +33,7 @@ static MIGRANDO: Mutex<()> = Mutex::new(());
 static AVISO_A_MOSTRAR: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 
 /// O que a janela diz do arquivo antigo que nao pode ser lido.
-pub(super) const AVISO_ANTIGO_ILEGIVEL: &str = "O arquivo antigo de produtos da janela (produtos.json, na pasta de notas) está ilegível: os produtos dele não passaram para o cadastro, e ele não foi mexido.";
+pub(super) const AVISO_ANTIGO_ILEGIVEL: &str = "O arquivo antigo de produtos do programa para Windows (produtos.json, na pasta de notas) está ilegível: os produtos dele não passaram para o cadastro, e ele não foi mexido.";
 
 /// A chave com que o cadastro compara dois codigos: sem diferenca de maiusculas e de acentos.
 fn chave(codigo: &str) -> String {
@@ -181,7 +181,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
     }
     (!partes.is_empty()).then(|| {
         format!(
-            "Os produtos da janela passaram para o cadastro comum (o mesmo da linha de comando e do assistente). {}",
+            "Os produtos do programa para Windows passaram para o cadastro comum (o mesmo da linha de comando e do assistente). {}",
             partes.join(" ")
         )
     })

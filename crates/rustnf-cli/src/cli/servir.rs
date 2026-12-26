@@ -181,7 +181,7 @@ fn segredo_da_ponte(
         return match stripe_cofre::ler(cofre, &e.config, qual)? {
             Some(s) => Ok(s),
             None => Err(Erro::Uso(format!(
-                "[stripe] esta ligado e falta {}: guarde-o com `rustnf stripe guardar {}` (ou na janela: Configuracoes, Stripe) ou passe {} <VARIAVEL>",
+                "[stripe] esta ligado e falta {}: guarde-o com `rustnf stripe guardar {}` (ou no programa para Windows: Configuracoes, Stripe) ou passe {} <VARIAVEL>",
                 qual.nome(),
                 nome_na_linha(qual),
                 qual.opcao()
