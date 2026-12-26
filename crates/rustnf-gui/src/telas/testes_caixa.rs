@@ -223,6 +223,163 @@ fn esperar_o_dialogo(cx: &mut TestAppContext, c: &Cenario) {
 
 // ---------------------------------------------------------------- a venda
 
+/// O item posto no cupom antes de o produto ser classificado, ou reclassificado, fica com a classificacao de agora quando o Caixa se abre de novo.
+#[gpui_kit::test]
+fn o_cupom_aberto_ganha_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    cafe.retain(|p| p.codigo == "C1");
+    let item = crate::modelo::nfce_caixa::item_do_produto(&cafe[0]);
+    cafe[0].class_trib = "200003".into();
+    (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+    for (crt, tinha, fica) in [(1, "", ""), (3, "", "200003"), (3, "200034", "200003")] {
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, cx| {
+                k.cupom.itens = vec![item.clone()];
+                k.cupom.itens[0].class_trib = tinha.into();
+                k.contexto.crt = crt;
+                k.reler_o_cadastro(cx);
+            })
+        });
+        let caixa = c.caixa.clone();
+        esperar_ate(cx, "a leitura do cadastro", move |cx| {
+            cx.update(|cx| {
+                let k = caixa.read(cx);
+                let lido = k.cadastro.produtos.iter().any(|p| p.class_trib == "200003");
+                lido && k.cupom.itens[0].class_trib == fica
+            })
+        });
+        // com o cadastro sem ler, so' o item sem a classificacao de quem leva o grupo segura a venda
+        for class in ["", "200003"] {
+            let motivo = cx.update(|cx| {
+                c.caixa.update(cx, |k, _| {
+                    k.contexto.regime_pis =
+                        Some(crate::modelo::nfe_fiscal::RegimePisCofins::Cumulativo);
+                    k.leitura_ruim = true;
+                    k.cupom.itens[0].class_trib = class.into();
+                    k.cupom.itens[0].aliquota_icms = "18".into();
+                    k.cupom.pagamentos.clear();
+                    k.cupom.pagar(crate::modelo::nfe_fiscal::Pagamento::Pix, 0);
+                    k.por_que_nao_emite()
+                })
+            });
+            let segura = motivo.is_some_and(|m| m.contains("cadastro de produtos não se lê"));
+            assert_eq!(segura, crt == 3 && class.is_empty(), "{crt} {class}");
+        }
+        cx.update(|cx| c.caixa.update(cx, |k, _| k.leitura_ruim = false));
+    }
+}
+
+/// O produto cadastrado no Caixa nao toma o codigo que outro programa gravou depois que a tela leu o cadastro.
+#[gpui_kit::test]
+fn o_produto_novo_do_caixa_nao_troca_o_que_a_tela_nao_viu(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let mut de_fora = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    de_fora.truncate(1);
+    de_fora[0].codigo = "P1".into();
+    de_fora[0].descricao = "Gravado por fora".into();
+    (c.servicos.guardar_produtos(&c.config, de_fora)).unwrap();
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            assert!(!k.cadastro.tem("P1"));
+            k.novo_aberto = true;
+            cx.notify();
+        });
+    });
+    digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+    digitar(cx, &c, "caixa-novo-valor", "7,50");
+    digitar(cx, &c, "caixa-novo-ncm", "19059090");
+    // dois cliques antes de a tela se redesenhar sao um produto so'
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.guardar_o_produto_novo(window, cx);
+            k.guardar_o_produto_novo(window, cx);
+        });
+    })
+    .unwrap();
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o produto novo no cupom", move |cx| {
+        cx.update(|cx| !caixa.read(cx).cupom.itens.is_empty())
+    });
+    let p = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    let nome = |c: &str| {
+        p.iter()
+            .find(|p| p.codigo == c)
+            .map(|p| p.descricao.as_str())
+    };
+    assert_eq!(
+        (nome("P1"), nome("P2")),
+        (Some("Gravado por fora"), Some("Pao de queijo"))
+    );
+    assert_eq!(nome("P3"), None);
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let itens = &c.caixa.read(cx).cupom.itens;
+        assert_eq!((itens.len(), itens[0].codigo.as_str()), (1, "P2"));
+    });
+}
+
+/// A classificacao que outro programa grava com o cupom pronto vai no que se envia, sem reabrir o Caixa.
+#[gpui_kit::test]
+fn o_caixa_envia_com_a_classificacao_da_hora(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let mut p = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    p.retain(|p| p.codigo == "C1");
+    p[0].class_trib = "200003".into();
+    (c.servicos.guardar_produtos(&c.config, p)).unwrap();
+    let pedido = |cx: &mut TestAppContext, crt: u8, estraga: bool| {
+        cx.update(|cx| {
+            c.caixa.update(cx, |k, _| {
+                k.contexto.crt = crt;
+                k.contexto.regime_pis =
+                    Some(crate::modelo::nfe_fiscal::RegimePisCofins::Cumulativo);
+                k.cupom.itens[0].aliquota_icms = "18".into();
+                k.cupom.itens[0].class_trib.clear();
+                // aberto desde outro dia
+                k.contexto.hoje = chrono::NaiveDate::from_ymd_opt(2026, 7, 1).unwrap();
+                let mut lido = c.servicos.ler_produtos(&c.config);
+                lido.lida &= !estraga;
+                k.pedido_de_agora(lido)
+            })
+        })
+    };
+    assert!(!pedido(cx, 1, false).unwrap().to_string().contains("200003"));
+    let com_o_grupo = pedido(cx, 3, false).unwrap().to_string();
+    assert!(com_o_grupo.contains("200003"));
+    let hoje = c.servicos.hoje_em_brasilia().to_string();
+    assert!(
+        com_o_grupo.contains(&hoje) && !com_o_grupo.contains("2026-07-01"),
+        "{com_o_grupo}"
+    );
+    // o cadastro que nao se le na hora do envio segura a venda
+    let e = pedido(cx, 3, true).unwrap_err();
+    assert!(e.contains("cadastro de produtos não se lê"), "{e}");
+}
+
+/// O preco mudado em Produtos com o programa aberto vale na proxima vez que o Caixa se abre.
+#[gpui_kit::test]
+fn o_caixa_le_o_preco_mudado_em_produtos(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    cafe.retain(|p| p.codigo == "C1");
+    cafe[0].valor = "17,35".into();
+    (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    mostrar_o_caixa(cx, &c);
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o preco novo no Caixa", move |cx| {
+        cx.update(|cx| {
+            let p = &caixa.read(cx).cadastro.produtos;
+            p.iter().any(|p| p.codigo == "C1" && p.valor == "17,35")
+        })
+    });
+}
+
 #[gpui_kit::test]
 fn venda_inteira_pelo_teclado_autorizada_e_o_cupom_sai(cx: &mut TestAppContext) {
     let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);

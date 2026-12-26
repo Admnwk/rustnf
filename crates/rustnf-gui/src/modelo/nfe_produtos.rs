@@ -9,7 +9,8 @@
 //! [`Cadastro::ler`]) so' e' lido para passar os produtos dele ao cadastro comum, uma vez. Sem janela.
 
 use rustnf_app::cadastros::{
-    IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro, SeletivoDoProduto,
+    IbsCbsDoProduto, IcmsDoProduto, PisCofinsDoProduto, Produto as ProdutoDoCadastro,
+    SeletivoDoProduto,
 };
 use rustnf_app::notas::sem_acento;
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,8 @@ use super::mascara::{
     decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro, quantidade_com_milhar,
 };
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
-use super::nfe_nova::ItemNfe;
+use super::nfe_ibscbs::leva_o_grupo;
+use super::nfe_nova::{ContextoNfe, ItemNfe};
 use super::nfe_seletivo::{dia_do_cadastro, so_o_que_vale, sujeito, SeletivoDoItem};
 
 /// O nome do arquivo ANTIGO da janela, na pasta de notas (so' se le para passar ao cadastro comum).
@@ -88,6 +90,9 @@ pub struct Produto {
     /// O Imposto Seletivo, sem o que e' de cada venda.
     #[serde(skip_serializing_if = "SeletivoDoItem::vazio")]
     pub seletivo: SeletivoDoItem,
+    /// A classificacao do IBS/CBS (`cClassTrib`); vazia = 000001, tributacao integral.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub class_trib: String,
 }
 
 impl Default for Produto {
@@ -104,6 +109,7 @@ impl Default for Produto {
             fixado: Fixado::default(),
             extipi: String::new(),
             seletivo: SeletivoDoItem::default(),
+            class_trib: String::new(),
         }
     }
 }
@@ -135,6 +141,7 @@ impl Produto {
             pis_cst: self.fixado.pis_cst.clone(),
             extipi: self.extipi.clone(),
             seletivo: self.seletivo.clone(),
+            class_trib: self.class_trib.clone(),
             do_cadastro: true,
             ..ItemNfe::default()
         }
@@ -162,6 +169,7 @@ impl Produto {
             fixado,
             extipi: i.extipi.trim().to_string(),
             seletivo: i.seletivo.do_cadastro(),
+            class_trib: i.class_trib.trim().to_string(),
         }
     }
 }
@@ -186,6 +194,9 @@ pub struct Cadastro {
     pub produtos: Vec<Produto>,
 }
 
+/// A cClassTrib da tributacao integral: a que vale para o produto sem classificacao.
+const INTEGRAL: &str = "000001";
+
 /// Como o cadastro foi lido.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lido {
@@ -193,6 +204,8 @@ pub struct Lido {
     pub cadastro: Cadastro,
     /// O que dizer a pessoa quando o arquivo existia e nao serviu.
     pub aviso: Option<String>,
+    /// O arquivo foi lido (ou ainda nao existe). `false`: o cadastro vazio nao diz nada, e o que a tela ja' tem fica.
+    pub lida: bool,
 }
 
 /// O aviso do arquivo que nao serviu.
@@ -227,6 +240,7 @@ impl Cadastro {
         let ruim = || Lido {
             cadastro: Self::default(),
             aviso: Some(AVISO_ARQUIVO_RUIM.into()),
+            lida: false,
         };
         if bytes.len() as u64 > LIMITE {
             return ruim();
@@ -245,6 +259,7 @@ impl Cadastro {
                 Lido {
                     cadastro: Self { produtos },
                     aviso,
+                    lida: true,
                 }
             }
             _ => ruim(),
@@ -343,25 +358,147 @@ impl Cadastro {
             .collect()
     }
 
-    /// O produto da nota; digitado (e nao escolhido do cadastro) e sem a resposta do Imposto Seletivo, fica com a que o
-    /// cadastro ja' tem para o mesmo codigo e o mesmo NCM.
+    /// O produto da nota; digitado (e nao escolhido do cadastro) e sem a resposta do Imposto Seletivo ou a classificacao do
+    /// IBS/CBS, fica com as que o cadastro ja' tem para o mesmo codigo e o mesmo NCM.
     fn com_o_que_ja_respondeu(&self, i: &ItemNfe) -> Produto {
         let mut p = Produto::do_item(i);
-        if i.do_cadastro || !p.seletivo.classe.trim().is_empty() {
+        // a nota nunca troca a classificacao que o cadastro tem: quem a troca ou tira e' a tela Produtos. Com outro NCM e' outro
+        // produto, e a do antigo nao passa a ele, como o Imposto Seletivo
+        if let Some(c) = self.class_trib_de(i) {
+            p.class_trib = c;
+        }
+        if i.do_cadastro {
             return p;
         }
-        let mesmo = |q: &&Produto| {
-            sem_acento(q.codigo.trim()) == sem_acento(&p.codigo)
-                && !p.codigo.is_empty()
-                && q.ncm == p.ncm
-        };
-        if let Some(q) = self.produtos.iter().find(mesmo) {
-            p.seletivo.clone_from(&q.seletivo);
-            if p.extipi.is_empty() {
-                p.extipi.clone_from(&q.extipi);
+        if let Some(q) = self.o_mesmo(&p) {
+            if p.seletivo.classe.trim().is_empty() {
+                p.seletivo.clone_from(&q.seletivo);
+                if p.extipi.is_empty() {
+                    p.extipi.clone_from(&q.extipi);
+                }
             }
         }
         p
+    }
+
+    /// O produto do cadastro com o mesmo codigo e o mesmo NCM.
+    fn o_mesmo(&self, p: &Produto) -> Option<&Produto> {
+        let codigo = sem_acento(&p.codigo);
+        (self.produtos.iter())
+            .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo && q.ncm == p.ncm)
+    }
+
+    /// Fica com o cadastro lido de novo. A leitura que falhou nao joga fora a lista que a tela tem. O `aviso` da tela so' sai do
+    /// lugar para outro, ou quando era de uma leitura que falhou (`ruim`): o da passagem do arquivo antigo vem uma vez so'.
+    pub fn receber(&mut self, lido: Lido, aviso: &mut Option<String>, ruim: &mut bool) {
+        if lido.aviso.is_some() || *ruim {
+            *aviso = lido.aviso;
+        }
+        *ruim = !lido.lida;
+        if lido.lida {
+            *self = lido.cadastro;
+        }
+    }
+
+    /// Poe nos produtos da nota a classificacao do IBS/CBS que falta ([`Self::class_trib_que_falta`]), se a empresa
+    /// leva o grupo. Devolve a posicao dos que mudaram.
+    pub fn completar(&self, itens: &mut [ItemNfe], c: &ContextoNfe) -> Vec<usize> {
+        if !leva_o_grupo(c) {
+            return Vec::new();
+        }
+        let mut mudaram = Vec::new();
+        for (n, i) in itens.iter_mut().enumerate() {
+            if let Some(class) = self.class_trib_que_falta(i) {
+                i.class_trib = class;
+                mudaram.push(n);
+            }
+        }
+        mudaram
+    }
+
+    /// Poe nos itens do cupom a classificacao do IBS/CBS de hoje no cadastro: no Caixa ela nao se digita, e a de antes da mudanca
+    /// em Produtos nao vale mais. Diz se algum mudou.
+    pub fn seguir(&self, itens: &mut [ItemNfe], c: &ContextoNfe) -> bool {
+        let mut mudou = false;
+        for i in itens.iter_mut().filter(|_| leva_o_grupo(c)) {
+            if let Some(q) = self.o_mesmo(&Produto::do_item(i)) {
+                if q.class_trib != i.class_trib {
+                    i.class_trib.clone_from(&q.class_trib);
+                    mudou = true;
+                }
+            }
+        }
+        mudou
+    }
+
+    /// A classificacao do IBS/CBS que o cadastro tem para o produto que esta' na nota sem ela (digitado, ou de um rascunho
+    /// anterior a ela): vazia, a nota sairia com a tributacao integral, e o cadastro diz outra coisa. Quem quer a integral
+    /// digita 000001.
+    #[must_use]
+    pub fn class_trib_que_falta(&self, i: &ItemNfe) -> Option<String> {
+        if !i.class_trib.trim().is_empty() {
+            return None;
+        }
+        self.class_trib_de(i)
+    }
+
+    /// A classificacao do IBS/CBS que o cadastro tem para o codigo e o NCM do produto da nota.
+    #[must_use]
+    pub fn class_trib_de(&self, i: &ItemNfe) -> Option<String> {
+        self.o_mesmo(&Produto::do_item(i))
+            .map(|q| q.class_trib.clone())
+            .filter(|c| !c.is_empty())
+    }
+
+    /// Os produtos da nota com outra classificacao que a do cadastro (a nota anterior usada como modelo, ou digitada): a posicao e a
+    /// frase. Vazia no cadastro (nunca posta, ou apagada em Produtos) vale a tributacao integral.
+    #[must_use]
+    pub fn classificacoes_diferentes(
+        &self,
+        itens: &[ItemNfe],
+        c: &ContextoNfe,
+    ) -> Vec<(usize, String)> {
+        if !leva_o_grupo(c) {
+            return Vec::new();
+        }
+        let diferente = |i: &ItemNfe| {
+            let da_nota = i.class_trib.trim();
+            let nome = i.descricao.trim();
+            let Some(p) = self.o_mesmo(&Produto::do_item(i)) else {
+                // o NCM trocado na nota: a classificacao guardada e' do outro NCM e nao vem para ela
+                let codigo = sem_acento(i.codigo.trim());
+                let p = (self.produtos.iter())
+                    .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo)
+                    .filter(|q| {
+                        da_nota.is_empty() && !matches!(q.class_trib.as_str(), "" | INTEGRAL)
+                    })?;
+                return Some(format!(
+                    "{nome}: em Produtos ele está com outro NCM ({}) e a classificação do IBS/CBS {}, que não vale para o NCM da nota. Ela sai com a integral ({INTEGRAL}). Confira qual vale para esta venda.",
+                    p.ncm, p.class_trib
+                ));
+            };
+            let do_cadastro = &p.class_trib;
+            match do_cadastro.as_str() {
+                c if c == da_nota => None,
+                "" if da_nota == INTEGRAL => None,
+                "" => {
+                    let guarda = if i.guardar {
+                        " Autorizada a nota, ela fica guardada em Produtos."
+                    } else {
+                        ""
+                    };
+                    Some(format!(
+                        "{nome}: a nota leva a classificação do IBS/CBS {da_nota}, e o cadastro não tem nenhuma (vale a integral, {INTEGRAL}). Confira qual vale para esta venda.{guarda}"
+                    ))
+                }
+                c => Some(format!(
+                    "{nome}: a nota leva a classificação do IBS/CBS {da_nota}, e a do cadastro é {c}. Confira qual vale para esta venda."
+                )),
+            }
+        };
+        (itens.iter().enumerate())
+            .filter_map(|(n, i)| Some((n, diferente(i)?)))
+            .collect()
     }
 
     fn iguais(&self, p: &Produto) -> bool {
@@ -513,11 +650,17 @@ impl Produto {
                 .map(seletivo_da_tela)
                 // CALADO-OK: produto sem resposta do Imposto Seletivo: a tela mostra a pergunta em branco
                 .unwrap_or_default(),
+            class_trib: p
+                .ibscbs
+                .as_ref()
+                .map(|g| g.cclass_trib.clone())
+                // CALADO-OK: sem classificacao vale 000001, e a tela o diz embaixo do campo vazio
+                .unwrap_or_default(),
         }
     }
 
     /// O cadastro comum que este produto da tela vira, sobre o que ja estava gravado (`base`): o que a tela nao mostra
-    /// (GTIN, cBenef, IBS/CBS, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
+    /// (GTIN, cBenef, aliquotas do PIS e da COFINS) fica como estava, e um grupo que a pessoa nao mexeu
     /// tambem (o ICMS, o PIS e a COFINS so' sao refeitos quando a escolha da tela mudou; o valor, quando o valor mudou).
     #[must_use]
     pub fn para_cadastro(
@@ -551,6 +694,14 @@ impl Produto {
         } else if c.ncm != ncm_antes {
             c.extipi.clear();
             c.seletivo = None;
+        }
+        if antes.as_ref().map(|a| &a.class_trib) != Some(&self.class_trib) {
+            let classe = self.class_trib.trim();
+            c.ibscbs = (!classe.is_empty()).then(|| IbsCbsDoProduto {
+                // CALADO-OK: a classificacao incompleta vai como digitada, e o cadastro a recusa dizendo o campo
+                cst: classe.get(..3).unwrap_or(classe).to_string(),
+                cclass_trib: classe.to_string(),
+            });
         }
         let icms_igual = antes.as_ref().is_some_and(|a| {
             a.origem_mercadoria == self.origem_mercadoria

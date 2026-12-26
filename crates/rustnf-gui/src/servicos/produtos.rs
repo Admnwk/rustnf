@@ -206,6 +206,29 @@ fn avisos() -> MutexGuard<'static, BTreeMap<String, String>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+/// O cadastro que o produto da nota grava e o codigo que ele substitui, pela lista como esta' no arquivo. A nota nao troca a
+/// classificacao do IBS/CBS que o arquivo tem (outro programa pode te-la gravado depois da leitura da tela): quem a troca ou
+/// tira e' a tela Produtos.
+fn da_nota(
+    mut p: Produto,
+    lista: &[ProdutoDoCadastro],
+    crt: u8,
+) -> (ProdutoDoCadastro, Option<String>) {
+    let codigo = if p.codigo.trim().is_empty() {
+        codigo_livre(&p.descricao, lista)
+    } else {
+        p.codigo.trim().to_string()
+    };
+    let atual = lista.iter().find(|e| chave(&e.codigo) == chave(&codigo));
+    if let Some(a) = atual.map(|a| Produto::do_cadastro(a, crt)) {
+        if !a.class_trib.is_empty() && a.ncm == p.ncm {
+            p.class_trib = a.class_trib;
+        }
+    }
+    let substitui = atual.map(|a| a.codigo.clone());
+    (p.para_cadastro(codigo, atual, crt), substitui)
+}
+
 /// O cadastro que a edicao grava e o codigo que ele substitui, pela lista como esta' no arquivo; ou por que nao grava.
 fn decidir(
     novo: &Produto,
@@ -249,12 +272,14 @@ impl Servicos {
                 return Lido {
                     cadastro: Cadastro::default(),
                     aviso: None,
+                    lida: true,
                 }
             }
             Some(Err(t)) => {
                 return Lido {
                     cadastro: Cadastro::default(),
                     aviso: Some(t),
+                    lida: false,
                 }
             }
             Some(Ok(c)) => c,
@@ -268,10 +293,12 @@ impl Servicos {
                     produtos: lista.iter().map(|p| Produto::do_cadastro(p, crt)).collect(),
                 },
                 aviso: avisos().remove(pasta),
+                lida: true,
             },
             Err(e) => Lido {
                 cadastro: Cadastro::default(),
                 aviso: Some(erro_geral(&e.mensagem())),
+                lida: false,
             },
         }
     }
@@ -297,33 +324,10 @@ impl Servicos {
         let crt = config.nfe.crt;
         // o arquivo antigo passa antes, para o produto dele nao voltar depois por cima deste
         passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
-        let mut existentes = conj
-            .listar("")
-            .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))?;
         let (mut n, mut recusa) = (0, None);
         for p in novos {
-            let codigo = if p.codigo.trim().is_empty() {
-                codigo_livre(&p.descricao, &existentes)
-            } else {
-                p.codigo.trim().to_string()
-            };
-            let posicao = existentes
-                .iter()
-                .position(|e| chave(&e.codigo) == chave(&codigo));
-            let modo = if posicao.is_some() {
-                Modo::Trocar
-            } else {
-                Modo::Criar
-            };
-            let item = p.para_cadastro(codigo, posicao.map(|i| &existentes[i]), crt);
-            match conj.gravar(item, modo) {
-                Ok(g) => {
-                    match posicao {
-                        Some(i) => existentes[i] = g,
-                        None => existentes.push(g),
-                    }
-                    n += 1;
-                }
+            match conj.gravar_pela_lista(|lista| Ok(da_nota(p, lista, crt))) {
+                Ok(_) => n += 1,
                 Err(e) => {
                     recusa.get_or_insert_with(|| erro_geral(&e.mensagem()));
                 }
@@ -333,6 +337,30 @@ impl Servicos {
             Some(t) => Err(ErroTela::Valor(t)),
             None => Ok(n),
         }
+    }
+
+    /// Cria o produto cadastrado no Caixa e devolve o codigo dele: o proximo `P{n}` livre no arquivo, escolhido na mesma trava que
+    /// grava (o que outro programa criou depois da leitura da tela nao e' trocado).
+    ///
+    /// # Errors
+    ///
+    /// [`ErroTela::Pasta`] sem pasta de notas; [`ErroTela::Valor`] se o cadastro nao se le ou nao grava.
+    pub fn criar_produto(&self, config: &Config, novo: &Produto) -> Result<String, ErroTela> {
+        let conj = conjunto(config)
+            .ok_or(ErroTela::Pasta)?
+            .map_err(ErroTela::Valor)?;
+        let crt = config.nfe.crt;
+        passar_o_antigo(config.notas.pasta.trim(), &conj, crt);
+        let gravado = conj.gravar_pela_lista(|lista| {
+            let codigo = (1..=lista.len() + 1)
+                .map(|n| format!("P{n}"))
+                .find(|c| lista.iter().all(|e| chave(&e.codigo) != chave(c)))
+                .ok_or(Erro::Interno)?;
+            Ok((novo.para_cadastro(codigo, None, crt), None))
+        });
+        gravado
+            .map(|p| p.codigo)
+            .map_err(|e| ErroTela::Valor(erro_geral(&e.mensagem())))
     }
 
     /// Grava o produto editado na tela Produtos, numa trava so' da pasta. `anterior` e' ele como estava ao abrir a edicao

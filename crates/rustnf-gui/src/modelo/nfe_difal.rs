@@ -137,6 +137,31 @@ pub(super) fn pendencias_do_item(
 /// o produto nao exige o grupo ou faltam os dados (as pendencias dizem o que).
 #[must_use]
 pub fn grupo_json(d: &DadosNfe, i: &ItemNfe, c: &ContextoNfe, base_centavos: i64) -> Option<Value> {
+    let e = entrada(d, i, c, base_centavos)?;
+    Some(json!({
+        "vbc": e.vbc,
+        "aliquota_interna": e.aliquota_interna,
+        "aliquota_inter": e.aliquota_inter,
+        "ano": e.ano,
+        "fcp": e.fcp,
+    }))
+}
+
+/// O DIFAL e o FCP da UF do cliente que a nota destaca no item, em centavos.
+pub(super) fn centavos(d: &DadosNfe, i: &ItemNfe, c: &ContextoNfe, base_centavos: i64) -> i64 {
+    // CALADO-OK: sem o grupo nao ha' DIFAL, e a aliquota que falta ou nao serve e' pendencia do produto
+    entrada(d, i, c, base_centavos)
+        .and_then(|e| difal::calcular(&e).ok())
+        // CALADO-OK: o estado sem fundo de pobreza nao tem o valor
+        .map_or(0, |g| g.v_icms_uf_dest + g.v_fcp_uf_dest.unwrap_or(0))
+}
+
+fn entrada(
+    d: &DadosNfe,
+    i: &ItemNfe,
+    c: &ContextoNfe,
+    base_centavos: i64,
+) -> Option<difal::Entrada> {
     if !exige_o_grupo(d, i, c) {
         return None;
     }
@@ -150,11 +175,12 @@ pub fn grupo_json(d: &DadosNfe, i: &ItemNfe, c: &ContextoNfe, base_centavos: i64
     let inter =
         difal::aliquota_interestadual(&c.uf_emitente, &uf_cliente, i64::from(i.origem_mercadoria))
             .ok()?;
-    Some(json!({
-        "vbc": base_centavos,
-        "aliquota_interna": interna,
-        "aliquota_inter": inter,
-        "ano": c.hoje.year(),
-        "fcp": fcp,
-    }))
+    Some(difal::Entrada {
+        vbc: base_centavos,
+        aliquota_interna: interna,
+        aliquota_inter: inter.to_string(),
+        ano: c.hoje.year(),
+        fcp,
+        vbc_uf_dest: None,
+    })
 }

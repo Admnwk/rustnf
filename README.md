@@ -33,8 +33,12 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.56.0: o IBS e a CBS da empresa do regime normal no programa para Windows.** A Nova NF-e e o Caixa calculam os dois para o CRT 3
+  com inscrição estadual; sem eles, a SEFAZ recusa a nota em homologação (rejeição 1115). A partir de 01/03/2027, o preço no Caixa é
+  o da etiqueta, já com os dois, e na Nova NF-e eles somam por fora. O preço mudado em Produtos vale assim que a tela se abre.
+  Detalhes no CHANGELOG.
 * **0.55.0: o Imposto Seletivo no programa para Windows.** Quem vende bebida alcoólica, refrigerante, cigarro, veículo ou outro
   produto da lista responde no cartão do produto se compra pronto e revende ou se fabrica, e já pode deixar a resposta guardada em
   Produtos. A partir de 15/03/2027 a SEFAZ recusa a NF-e sem essa informação (rejeição 1013), inclusive a de quem só revende: o
@@ -113,6 +117,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
 | NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0; bem de capital usado (`gRedBC`) e art. 408 (`indTransicao408`) desde a 0.35.0; até 99 documentos referenciados no item e o `indRefPerda` desde a 0.36.0; data da perda no estorno de crédito (`dPerda`) e as regras do estorno na nota de perda desde a 0.37.0; exceção 4 da UB56 (CRT 2 sem `tpRegimeIBSCBS`, pCBS zero) desde a 0.47.0 |
+| NF-e e NFC-e: NT 2025.002, regra UB12-10 | item sem o grupo do IBS e da CBS recusado para a empresa do regime normal (1115) | homologação desde 01/07/2026; produção sem data | no programa para Windows, o grupo sai preenchido desde a 0.56.0; na linha de comando, na API e na biblioteca, vai no campo `ibscbs` do item |
 | NF-e: NT 2025.002 v1.61 | devolução da CBS recusada também na NF-e (1187), `cCredPres` que só se apropria por evento recusado no item (1368), crédito presumido do emitente com inscrição na Suframa | 09/12/2026 (publicação, produção imediata) | desde a 0.22.0 |
 | NF-e e NFC-e: NT 2025.002 v1.62 | adiamento da cobrança para 01/03/2027: até 28/02/2027 a SEFAZ aceita as alíquotas do IBS de 2026 e de 2027 (1026, 1036) e, na nota emitida desde 01/01/2027, as duas da CBS (0,9% e 10,4%; 1037); a compra governamental de União, estado, DF ou município sai da 1026 e da 1036; na monofasia de combustíveis, a CBS só por unidade (1246, 1258) | 24/12/2026 (publicação, efeito imediato); a CBS por unidade em 01/03/2027 (homologação 01/01/2027) | pela data, desde a 0.53.0 |
 | NF-e: NT 2026.010 v1.10 | DANFE com o leiaute da Reforma Tributária; na v1.10, monofasia e IS Ad Rem no item e os valores comerciais com os tributos (total da nota pelo `vNFTot`) | 01/12/2026 (v1.10: até 01/2027) | pela data; a v1.10 desde a 0.45.0; o aviso dos valores comerciais no `infAdFisco` (item 4.13) desde a 0.46.0 |

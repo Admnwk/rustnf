@@ -294,7 +294,8 @@ impl Servicos {
         };
         let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
         let nota = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
-        cupom_da_recusada(&nota, &registro, produtos, config.nfe.crt).map_err(ErroTela::Valor)
+        let c = ContextoNfe::de_config(config, self.hoje_em_brasilia(), 0);
+        cupom_da_recusada(&nota, &registro, produtos, &c).map_err(ErroTela::Valor)
     }
 
     /// A nota ainda espera a correcao? O que nao se le conta como sim: o cupom aberto nao se joga fora na duvida.

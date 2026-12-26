@@ -112,6 +112,8 @@ pub(super) struct TelaCaixa {
     pub(super) cupom: Cupom,
     pub(super) cadastro: Cadastro,
     pub(super) aviso_cadastro: Option<String>,
+    /// O `aviso_cadastro` e' de uma leitura que falhou.
+    pub(super) leitura_ruim: bool,
     /// O rascunho do cupom nao foi guardado na ultima vez (a janela nao tem console para o aviso).
     pub(super) aviso_rascunho: Option<String>,
     pub(super) contexto: ContextoNfe,
@@ -269,6 +271,7 @@ impl TelaCaixa {
             cupom: Cupom::default(),
             cadastro: Cadastro::default(),
             aviso_cadastro: None,
+            leitura_ruim: false,
             aviso_rascunho: None,
             contexto: ContextoNfe::de_config(&Config::default(), chrono::NaiveDate::default(), 1),
             e,
@@ -352,6 +355,7 @@ impl TelaCaixa {
                 let (produtos, rascunho, contexto, csc, pendentes) = lido;
                 this.cadastro = produtos.cadastro;
                 this.aviso_cadastro = produtos.aviso;
+                this.leitura_ruim = !produtos.lida;
                 this.contexto = contexto;
                 this.csc = csc;
                 if let Some(p) = pendentes {
@@ -362,6 +366,7 @@ impl TelaCaixa {
                     this.cupom = r;
                     this.sincronizar_os_campos(window, cx);
                 }
+                this.seguir_a_classificacao(cx);
                 cx.notify();
             })
             .ok();
@@ -404,6 +409,34 @@ impl TelaCaixa {
                 this.csc = r.1;
                 cx.notify();
             })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Os itens do cupom ficam com a classificacao do IBS/CBS que o cadastro tem agora.
+    fn seguir_a_classificacao(&mut self, cx: &mut Context<Self>) {
+        if self.vendendo() && self.cadastro.seguir(&mut self.cupom.itens, &self.contexto) {
+            self.mudou(cx);
+        }
+    }
+
+    /// Le o cadastro de produtos de novo, fora da tela: o preco mudado em Produtos vale na proxima venda.
+    pub(super) fn reler_o_cadastro(&mut self, cx: &mut Context<Self>) {
+        if !self.pronta {
+            return;
+        }
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        cx.spawn(async move |this, cx| {
+            let lido = cx
+                .background_spawn(async move { servicos.ler_produtos(&config) })
+                .await;
+            this.update(cx, |this, cx| {
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
+                this.seguir_a_classificacao(cx);
+                cx.notify();
+            })
+            // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro
             .ok();
         })
         .detach();
@@ -656,13 +689,18 @@ impl TelaCaixa {
             let (lido, r) = cx
                 .background_spawn(async move {
                     let lido = servicos.ler_produtos(&config);
-                    let r = servicos.corrigir_nfce(&config, &chave, &lido.cadastro.produtos);
+                    let r = if lido.lida {
+                        servicos.corrigir_nfce(&config, &chave, &lido.cadastro.produtos)
+                    } else {
+                        Err(crate::servicos::ErroTela::Valor(
+                            "O cadastro de produtos não se lê agora, e é nele que se corrige o cupom: tente de novo.".into(),
+                        ))
+                    };
                     (lido, r)
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 // o cupom comecado enquanto a nota era lida ganha: nada se sobrescreve
                 if this.vendendo() && this.cupom.vazio() {
                     this.desfecho = None;
@@ -724,6 +762,10 @@ impl TelaCaixa {
 
     /// Guarda o produto novo no cadastro (o mesmo arquivo da NF-e) e o poe no cupom. O NCM de 8 digitos e' obrigatorio.
     pub(super) fn guardar_o_produto_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // o segundo clique antes de a tela se redesenhar criaria outro produto, com o codigo seguinte
+        if !self.novo_aberto {
+            return;
+        }
         let descricao = self.e.np_descricao.read(cx).value().trim().to_string();
         let valor = self.e.np_valor.read(cx).value().to_string();
         let ncm = so_digitos(&self.e.np_ncm.read(cx).value(), 8);
@@ -741,42 +783,33 @@ impl TelaCaixa {
             cx.notify();
             return;
         }
-        // o codigo e' o proximo numero livre do cadastro: o produto nao fica sem codigo (a busca e o cupom o usam)
-        let codigo = (1..)
-            .map(|n| format!("P{n}"))
-            .find(|c| !self.cadastro.tem(c))
-            .unwrap_or_default();
-        let produto = Produto {
-            codigo,
+        // o codigo quem da' e' o cadastro, ao gravar: o produto nao fica sem codigo (a busca e o cupom o usam)
+        let novo = Produto {
             descricao,
             valor: centavos_para_dinheiro(dinheiro_para_centavos(&valor).unwrap_or(0)),
             ncm,
             ..Produto::default()
         };
-        let (servicos, config, novo) = (
-            Arc::clone(&self.servicos),
-            self.config.clone(),
-            produto.clone(),
-        );
+        let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         self.novo_aberto = false;
+        cx.notify();
         cx.spawn_in(window, async move |this, cx| {
             let (s, c) = (Arc::clone(&servicos), config.clone());
             let r = cx
-                .background_spawn(async move { s.guardar_produtos(&c, vec![novo]) })
+                .background_spawn(async move { s.criar_produto(&c, &novo) })
                 .await;
             let lido = cx
                 .background_spawn(async move { servicos.ler_produtos(&config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 match r {
-                    Ok(_) => {
+                    Ok(codigo) => {
                         if let Some(i) = this
                             .cadastro
                             .produtos
                             .iter()
-                            .position(|p| p.codigo == produto.codigo)
+                            .position(|p| p.codigo == codigo)
                         {
                             this.adicionar_do_cadastro(i, window, cx);
                         }
@@ -805,6 +838,13 @@ impl TelaCaixa {
         }
         if let Some(p) = self.cupom.pendencias(&self.contexto).first() {
             return Some(format!("{} {}", p.mensagem, p.como_resolver));
+        }
+        if self.leitura_ruim {
+            let falta =
+                crate::modelo::nfe_ibscbs::sem_o_cadastro(&self.cupom.itens, &self.contexto);
+            if let Some((_, m, como)) = falta {
+                return Some(format!("{m} {como}"));
+            }
         }
         if self.exige_efeito_fiscal() && !self.entendo {
             return Some(

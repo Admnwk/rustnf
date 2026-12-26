@@ -28,7 +28,8 @@ use rustnf_app::config::Config;
 
 use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
-use crate::modelo::nfe_emissao::{ConferenciaNfe, DesfechoNfeEmissao};
+use crate::modelo::nfe_emissao::{AvisoNfe, ConferenciaNfe, DesfechoNfeEmissao};
+use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
@@ -136,10 +137,12 @@ pub(super) struct NovaNfe {
     pub(super) busca: Entity<InputState>,
     pub(super) cadastro: Cadastro,
     pub(super) aviso_cadastro: Option<String>,
+    /// O `aviso_cadastro` e' de uma leitura que falhou.
+    pub(super) leitura_ruim: bool,
     pub(super) conferencia: ConferenciaNfe,
     /// A conferencia esta rodando (ou ainda nao rodou para os dados de agora).
     pub(super) conferindo: bool,
-    versao_da_conferencia: u64,
+    pub(super) versao_da_conferencia: u64,
     /// A pessoa tentou continuar neste passo: os erros dele aparecem.
     pub(super) tentou: bool,
     pub(super) fase: Fase,
@@ -183,6 +186,8 @@ pub(super) struct NovaNfe {
     pub(super) rolagem: ScrollHandle,
     pub(super) copiada: bool,
     carregada: bool,
+    /// O cadastro foi relido: o proximo desenho poe na nota aberta o que ele ganhou.
+    pub(super) cadastro_relido: bool,
     subs: Vec<Subscription>,
 }
 
@@ -234,6 +239,7 @@ impl NovaNfe {
             busca,
             cadastro: Cadastro::default(),
             aviso_cadastro: None,
+            leitura_ruim: false,
             conferencia: ConferenciaNfe::default(),
             conferindo: false,
             versao_da_conferencia: 0,
@@ -268,6 +274,7 @@ impl NovaNfe {
             rolagem: ScrollHandle::new(),
             copiada: false,
             carregada: false,
+            cadastro_relido: false,
             subs: Vec::new(),
         };
         nova.ligar(window, cx);
@@ -361,6 +368,7 @@ impl NovaNfe {
             this.update_in(cx, |this, window, cx| {
                 this.cadastro = lido.cadastro;
                 this.aviso_cadastro = lido.aviso;
+                this.leitura_ruim = !lido.lida;
                 if let Some(r) = rasc {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio() {
                         this.passo = r.passo;
@@ -379,7 +387,28 @@ impl NovaNfe {
         .detach();
     }
 
-    /// Le de novo, fora da tela, o proximo numero e quantas notas estao sem resposta.
+    /// Le o cadastro de produtos de novo, fora da tela: ele muda em Produtos, no Caixa e na linha de comando.
+    pub(super) fn reler_o_cadastro(&mut self, cx: &mut Context<Self>) {
+        if !self.pronta {
+            return;
+        }
+        let servicos = Arc::clone(&self.servicos);
+        let config = self.config.clone();
+        cx.spawn(async move |this, cx| {
+            let lido = cx
+                .background_spawn(async move { servicos.ler_produtos(&config) })
+                .await;
+            this.update(cx, |this, cx| {
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
+                this.cadastro_relido = true;
+                cx.notify();
+            })
+            // CALADO-OK: a tela fechou antes da leitura terminar, e ninguem ve o cadastro
+            .ok();
+        })
+        .detach();
+    }
+
     /// O dia de hoje AGORA, posto no contexto: a janela aberta de um dia para o outro guardava o "hoje" de quando abriu (a
     /// 1a parcela vencida passava, o vencimento padrao e o ano do DIFAL saiam do dia velho).
     pub(super) fn hoje(&mut self) -> chrono::NaiveDate {
@@ -387,6 +416,7 @@ impl NovaNfe {
         self.ctx.hoje
     }
 
+    /// Le de novo, fora da tela, o proximo numero e quantas notas estao sem resposta.
     pub(super) fn atualizar_o_contexto(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
             return;
@@ -667,7 +697,7 @@ impl NovaNfe {
 
     /// O que falta neste passo (so' o que impede de seguir).
     pub(super) fn pendencias_do_passo(&self, passo: PassoNfe) -> Vec<PendenciaNfe> {
-        pendencias(&self.dados, &self.ctx)
+        self.todas_as_pendencias()
             .into_iter()
             .filter(|p| p.passo == passo)
             .collect()
@@ -675,7 +705,14 @@ impl NovaNfe {
 
     /// Todas as pendencias locais.
     pub(super) fn todas_as_pendencias(&self) -> Vec<PendenciaNfe> {
-        pendencias(&self.dados, &self.ctx)
+        let mut p = pendencias(&self.dados, &self.ctx);
+        if self.leitura_ruim {
+            if let Some((n, m, como)) = sem_o_cadastro(&self.dados.itens, &self.ctx) {
+                let como = format!("{como} Ou digite a classificação nos detalhes do produto (000001 é a integral).");
+                p.push(PendenciaNfe::nova(PassoNfe::OQueVendeu, m, como).do_item(n));
+            }
+        }
+        p
     }
 
     /// "Continuar": confere o passo e segue; com pendencia, ela aparece e o passo nao muda.
@@ -713,6 +750,7 @@ impl NovaNfe {
         if self.travado() {
             return;
         }
+        self.completar_a_classificacao(window, cx);
         self.passo = passo;
         self.tentou = false;
         self.rolagem.set_offset(gpui_kit::Point::default());
@@ -723,8 +761,40 @@ impl NovaNfe {
         cx.notify();
     }
 
+    /// O produto sem a classificacao do IBS/CBS fica com a do cadastro, e o campo a mostra. Diz se algum mudou.
+    pub(super) fn completar_a_classificacao(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mudaram = self.cadastro.completar(&mut self.dados.itens, &self.ctx);
+        for n in &mudaram {
+            let class = self.dados.itens[*n].class_trib.clone();
+            let campo = (self.linhas.get(*n)).and_then(|l| l.entradas.get(&CampoItem::ClassTrib));
+            if let Some(e) = campo {
+                e.update(cx, |e, cx| e.set_value(class, window, cx));
+            }
+        }
+        !mudaram.is_empty()
+    }
+
+    /// Depois de reler o cadastro: a nota aberta ganha a classificacao que faltava, e a conferencia se refaz.
+    pub(super) fn aplicar_o_cadastro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.travado() {
+            return;
+        }
+        if self.completar_a_classificacao(window, cx) {
+            self.mudou(cx);
+        }
+        // sempre: a leitura que falhou, ou a que voltou a funcionar, muda o que a conferencia diz
+        if self.passo == PassoNfe::Conferir {
+            self.conferir(window, cx);
+        }
+    }
+
     /// Confere o pedido pela camada de aplicacao (as regras do leiaute e da SEFAZ), fora da tela e sem rede.
     pub(super) fn conferir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.completar_a_classificacao(window, cx);
         let locais = self.todas_as_pendencias();
         self.versao_da_conferencia += 1;
         if !locais.is_empty() {
@@ -739,6 +809,7 @@ impl NovaNfe {
             return;
         };
         self.conferindo = true;
+        let diferentes = (self.cadastro).classificacoes_diferentes(&self.dados.itens, &self.ctx);
         let versao = self.versao_da_conferencia;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
@@ -749,6 +820,12 @@ impl NovaNfe {
             this.update(cx, |this, cx| {
                 if this.versao_da_conferencia == versao {
                     this.conferencia = c;
+                    let avisos = diferentes.into_iter().map(|(n, texto)| AvisoNfe {
+                        item: Some(n),
+                        passo: PassoNfe::OQueVendeu,
+                        texto,
+                    });
+                    this.conferencia.avisos.extend(avisos);
                     this.conferindo = false;
                     cx.notify();
                 }

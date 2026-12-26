@@ -18,7 +18,7 @@ use super::nfe_fiscal::{
     cfops_da_venda, opcoes_de_icms, Contribuinte, Destino, Entrega, Icms, Origem, Pagamento,
     Presenca, RegimePisCofins,
 };
-use super::nfe_pedido;
+use super::nfe_ibscbs;
 use super::nfe_seletivo::{self, Documento, SeletivoDoItem};
 
 /// A natureza da operacao de toda venda feita por este assistente.
@@ -538,7 +538,7 @@ pub struct PendenciaNfe {
 }
 
 impl PendenciaNfe {
-    pub(super) fn nova(
+    pub(crate) fn nova(
         passo: PassoNfe,
         mensagem: impl Into<String>,
         como: impl Into<String>,
@@ -551,7 +551,7 @@ impl PendenciaNfe {
         }
     }
 
-    pub(super) fn do_item(mut self, i: usize) -> Self {
+    pub(crate) fn do_item(mut self, i: usize) -> Self {
         self.item = Some(i);
         self
     }
@@ -566,7 +566,7 @@ pub struct Totais {
     pub desconto: i64,
     /// O Imposto Seletivo cobrado na nota, por fora do valor dos produtos.
     pub seletivo: i64,
-    /// A CBS e o IBS cobrados na nota, por fora do valor dos produtos (empresa sem inscricao estadual).
+    /// A CBS e o IBS cobrados na nota, por fora do valor dos produtos.
     pub ibs_cbs: i64,
     /// O que o cliente paga.
     pub total: i64,
@@ -634,7 +634,9 @@ pub(super) fn imposto_centavos(base: i64, percentual_centesimos: i64) -> i64 {
 
 /// Centavos como decimal com ponto, no formato do pedido (`1234.50`).
 pub(super) fn decimal(centavos: i64) -> String {
-    format!("{}.{:02}", centavos / 100, centavos.abs() % 100)
+    let sinal = if centavos < 0 { "-" } else { "" };
+    let abs = centavos.unsigned_abs();
+    format!("{sinal}{}.{:02}", abs / 100, abs % 100)
 }
 
 /// Milesimos como decimal com ponto, sem zeros a mais (`1.5`, `2`).
@@ -742,7 +744,7 @@ impl DadosNfe {
                 t.seletivo += nfe_seletivo::cobrado(i, &c, Documento::Nfe);
             }
         }
-        t.ibs_cbs = nfe_pedido::ibs_cbs_cobrado(self, &c, t.produtos - t.desconto, t.seletivo);
+        t.ibs_cbs = nfe_ibscbs::cobrado(self, &c);
         t.total = t.produtos - t.desconto + t.seletivo + t.ibs_cbs;
         t
     }

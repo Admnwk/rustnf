@@ -10,6 +10,7 @@ use rustnf::chave_dfe;
 use super::mascara::{data_br_para_iso, dinheiro_para_centavos, so_digitos};
 use super::nfe_difal;
 use super::nfe_fiscal::{por_que_sem_cfop, rotulo_do_cfop, Contribuinte, Destino, Icms, Pagamento};
+use super::nfe_ibscbs;
 use super::nfe_nova::{
     centesimos_de_percentual, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PassoNfe,
     PendenciaNfe, MAX_PARCELAS,
@@ -146,6 +147,13 @@ fn o_que_vendeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
             &nome_do_item(i, n),
             c,
         ));
+        p.extend(nfe_ibscbs::pendencias_do_item(
+            d,
+            i,
+            n,
+            &nome_do_item(i, n),
+            &c.da_emissao(d),
+        ));
         p.extend(nfe_seletivo::pendencias_do_item(
             i,
             n,
@@ -215,13 +223,6 @@ fn item_pendente(
         falta(
             format!("Falta o NCM de {nome} (8 dígitos)."),
             "Clique em \"Buscar NCM\" no produto e escreva o que ele é. Fica guardado no cadastro.",
-        );
-    }
-    if c.sem_ie && i.class_trib_efetiva().is_none() {
-        falta(
-            format!("A classificação do IBS/CBS de {nome} não serve."),
-            "Clique em \"Buscar classificação\" nos detalhes fiscais do produto e escolha o caso, ou deixe vazio \
-             para 000001 (tributação integral).",
         );
     }
     let Some(icms) = i.icms_efetivo(c.crt) else {

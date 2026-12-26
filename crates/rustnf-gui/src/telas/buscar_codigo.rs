@@ -94,7 +94,7 @@ impl Catalogo {
             }
             Self::ClassTrib => "Escreva o caso da venda ou os primeiros dígitos do código e clique no que combina. A \
                                 lista vem da tabela oficial de classificação tributária do IBS e da CBS, só com as \
-                                que valem na NF-e hoje. Sem caso especial, deixe vazio: 000001, tributação integral. \
+                                que valem na NF-e hoje. Sem caso especial, é a 000001, tributação integral. \
                                 Na dúvida entre duas, pergunte ao seu contador."
                 .into(),
             Self::Municipio => {

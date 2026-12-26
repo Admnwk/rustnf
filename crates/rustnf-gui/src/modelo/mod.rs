@@ -51,6 +51,7 @@ pub mod nfe_entrega;
 pub mod nfe_eventos;
 pub mod nfe_fiscal;
 pub mod nfe_guia;
+pub mod nfe_ibscbs;
 pub mod nfe_lista;
 pub mod nfe_modelo;
 pub mod nfe_nova;

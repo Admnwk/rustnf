@@ -246,6 +246,9 @@ pub(super) fn item_do_xml(it: &Item, crt_simples: bool, avisos: &mut Vec<String>
     if let Some(g) = it.imposto.seletivo_plano() {
         i.seletivo = seletivo_do_xml(&g);
     }
+    if let Some(g) = &it.imposto.ibscbs {
+        i.class_trib = g.texto("cClassTrib").to_string();
+    }
     i
 }
 

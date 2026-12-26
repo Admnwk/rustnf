@@ -1120,6 +1120,337 @@ fn o_buscar_ncm_do_cadastro_de_produtos_preenche_e_guarda(cx: &mut TestAppContex
     assert!(c.transporte.chamadas().is_empty());
 }
 
+/// No regime normal a classificacao do IBS/CBS se guarda em Produtos e vai com o produto para a nota.
+#[gpui_kit::test]
+fn a_classificacao_do_ibs_cbs_se_guarda_em_produtos_no_regime_normal(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    clicar(cx, &c, "produto-buscar-ctrib");
+    let buscar = cx.update(|cx| c.produtos.read(cx).buscar_class_trib.clone());
+    digitar(cx, &c, "buscar-ctrib-busca", "cesta basica");
+    esperar_a_lista(cx, buscar, |l| l == ["200003"]);
+    clicar(cx, &c, "buscar-ctrib-0");
+    clicar(cx, &c, "produto-salvar");
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "a classificacao gravada", move |_| {
+        let lido = servicos.ler_produtos(&config).cadastro;
+        lido.produtos.iter().any(|p| p.class_trib == "200003")
+    });
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+/// O produto digitado com o codigo de um do cadastro leva a classificacao dele, e nao a tributacao integral; a que a pessoa
+/// digitou fica.
+#[gpui_kit::test]
+fn o_produto_digitado_leva_a_classificacao_do_cadastro(cx: &mut TestAppContext) {
+    for (digitada, fica) in [("", "200003"), ("000001", "000001")] {
+        let c = cenario_com(
+            cx,
+            "homologacao",
+            RoteiroEmissao::Autorizada,
+            Some(true),
+            |config| config.nfe.crt = 3,
+            Arc::new(NcmSemRede),
+        );
+        let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+        cafe.retain(|p| p.codigo == "C1");
+        cafe[0].class_trib = "200003".into();
+        (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+        mostrar_a_nova_nfe(cx, &c);
+        // o cadastro mudou com o programa aberto: a tela o le de novo ao abrir
+        let nova = c.nova.clone();
+        esperar_ate(cx, "a classificacao nova no cadastro da tela", move |cx| {
+            cx.update(|cx| {
+                let p = &nova.read(cx).cadastro.produtos;
+                p.iter().any(|p| p.class_trib == "200003")
+            })
+        });
+        para_quem(cx, &c);
+        clicar(cx, &c, "nfe-continuar");
+        clicar(cx, &c, "nfe-produto-novo");
+        let id = cx.update(|cx| c.nova.read(cx).linhas[0].id);
+        for (campo, texto) in [
+            ("Descricao", "Cafe digitado"),
+            ("Codigo", "C1"),
+            ("Valor", "50"),
+            ("Ncm", "09012100"),
+        ] {
+            digitar(cx, &c, &format!("nfe-item-{id}-{campo}"), texto);
+        }
+        clicar(cx, &c, "nfe-detalhes-0");
+        if !digitada.is_empty() {
+            digitar(cx, &c, &format!("nfe-item-{id}-ClassTrib"), digitada);
+        }
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.ir_para_o_passo(PassoNfe::ComoRecebeu, window, cx);
+            });
+        })
+        .unwrap();
+        let (class, campo) = cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let e = &n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::ClassTrib];
+            let campo = e.read(cx).value().to_string();
+            (n.dados.itens[0].class_trib.clone(), campo)
+        });
+        assert_eq!((class.as_str(), campo.as_str()), (fica, fica));
+        // trocado o NCM, a que veio do cadastro sai do produto e do campo; a digitada fica
+        clicar(cx, &c, "nfe-voltar");
+        digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "82100090");
+        let depois = if digitada.is_empty() { "" } else { digitada };
+        let (class, campo) = cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let e = &n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::ClassTrib];
+            let campo = e.read(cx).value().to_string();
+            (n.dados.itens[0].class_trib.clone(), campo)
+        });
+        assert_eq!((class.as_str(), campo.as_str()), (depois, depois));
+    }
+}
+
+/// Com a nota no Conferir, a classificacao posta em Produtos entra nela ao voltar, e a conferencia se refaz.
+#[gpui_kit::test]
+fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| {
+            config.nfe.crt = 3;
+            config.nfe.regime_pis_cofins = "nao_cumulativo".into();
+        },
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    cx.update(|cx| {
+        c.nova.update(cx, |n, _| {
+            n.dados.itens[0].aliquota_icms = "18".into();
+            n.dados.pagamento = crate::modelo::nfe_fiscal::Pagamento::Pix;
+        });
+    });
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+        });
+    })
+    .unwrap();
+    // no passo dos produtos, a releitura tambem completa, e o campo mostra
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let limpo = n.cadastro.clone();
+            for p in &mut n.cadastro.produtos {
+                p.class_trib = "200034".into();
+            }
+            n.passo = PassoNfe::OQueVendeu;
+            n.aplicar_o_cadastro(window, cx);
+            assert_eq!(n.dados.itens[0].class_trib, "200034");
+            n.dados.itens[0].class_trib.clear();
+            n.cadastro = limpo;
+            n.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+        });
+    })
+    .unwrap();
+    let versao = cx.update(|cx| c.nova.read(cx).versao_da_conferencia);
+    let mut cafe = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    cafe.retain(|p| p.codigo == "C1");
+    cafe[0].class_trib = "200003".into();
+    (c.servicos.guardar_produtos(&c.config, cafe)).unwrap();
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    mostrar_a_nova_nfe(cx, &c);
+    let (nova, janela) = (c.nova.clone(), c.janela);
+    esperar_ate(cx, "a classificacao na nota", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| window.render_frame(cx))
+            .unwrap();
+        cx.run_until_parked();
+        cx.update(|cx| nova.read(cx).dados.itens[0].class_trib == "200003")
+    });
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.passo, PassoNfe::Conferir);
+        assert!(n.versao_da_conferencia > versao, "a conferencia se refez");
+    });
+    esperar_a_conferencia(cx, &c);
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.conferencia.limpa(), "{:?}", n.conferencia.erros);
+    });
+    // o cadastro que deixou de se ler e voltou, sem mudar a nota: a pendencia entra e sai da conferencia
+    for (ruim, erros) in [(true, 1), (false, 0)] {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                let class = if ruim { "" } else { "200003" };
+                n.dados.itens[0].class_trib = class.into();
+                if ruim {
+                    n.cadastro.produtos.clear();
+                }
+                n.leitura_ruim = ruim;
+                n.aplicar_o_cadastro(window, cx);
+            });
+        })
+        .unwrap();
+        esperar_a_conferencia(cx, &c);
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            assert_eq!(
+                n.conferencia.erros.len(),
+                erros,
+                "{:?}",
+                n.conferencia.erros
+            );
+        });
+    }
+    mostrar_a_nova_nfe(cx, &c);
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o cadastro de volta", move |cx| {
+        cx.update(|cx| !nova.read(cx).cadastro.produtos.is_empty())
+    });
+    esperar_a_conferencia(cx, &c);
+    // a da nota que nao e' a do cadastro se avisa na conferencia
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.dados.itens[0].class_trib = "000001".into();
+            n.conferir(window, cx);
+        });
+    })
+    .unwrap();
+    esperar_a_conferencia(cx, &c);
+    cx.update(|cx| {
+        let avisos = &c.nova.read(cx).conferencia.avisos;
+        assert!(
+            avisos
+                .iter()
+                .any(|a| a.texto.contains("a do cadastro é 200003")),
+            "{avisos:?}"
+        );
+    });
+    // a classificacao que chega entre a conferencia e o clique: nada sai, e a pessoa confere de novo
+    cx.update(|cx| {
+        c.nova
+            .update(cx, |n, _| n.dados.itens[0].class_trib.clear());
+    });
+    clicar(cx, &c, "nfe-enviar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a classificacao que chegou depois", move |cx| {
+        cx.update(|cx| {
+            let n = nova.read(cx);
+            !n.travado() && n.dados.itens[0].class_trib == "200003"
+        })
+    });
+    assert!(c.transporte.chamadas().is_empty());
+    // a que outro programa grava depois da conferencia tambem: o envio le o cadastro de novo
+    esperar_a_conferencia(cx, &c);
+    let mut p = c.servicos.ler_produtos(&c.config).cadastro.produtos;
+    p.retain(|p| p.class_trib == "200003");
+    let antes = p[0].clone();
+    p[0].class_trib = "200034".into();
+    (c.servicos.salvar_produto(&c.config, &p[0], Some(&antes))).unwrap();
+    clicar(cx, &c, "nfe-enviar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o aviso da classificacao nova", move |cx| {
+        cx.update(|cx| {
+            let n = nova.read(cx);
+            let avisos = &n.conferencia.avisos;
+            !n.travado()
+                && avisos
+                    .iter()
+                    .any(|a| a.texto.contains("a do cadastro é 200034"))
+        })
+    });
+    assert!(c.transporte.chamadas().is_empty());
+}
+
+/// O cadastro que nao se leu nao diz a classificacao: a nota espera, a nao ser que a pessoa a digite.
+#[gpui_kit::test]
+fn sem_ler_o_cadastro_a_nota_nao_sai_com_a_integral_calada(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    let avisa = |cx: &mut TestAppContext, crt: u8, ruim: bool, class: &str| {
+        cx.update(|cx| {
+            c.nova.update(cx, |n, _| {
+                n.ctx.crt = crt;
+                n.leitura_ruim = ruim;
+                n.dados.itens = vec![crate::modelo::nfe_nova::ItemNfe {
+                    class_trib: class.into(),
+                    ..Default::default()
+                }];
+                let p = n.pendencias_do_passo(PassoNfe::OQueVendeu);
+                p.iter()
+                    .any(|p| p.mensagem.contains("cadastro de produtos não se lê"))
+            })
+        })
+    };
+    assert!(avisa(cx, 3, true, ""));
+    assert!(!avisa(cx, 3, true, "000001"));
+    assert!(!avisa(cx, 3, false, ""));
+    assert!(!avisa(cx, 1, true, ""));
+}
+
+/// No Simples o campo nao aparece: a nota dele nao leva o grupo.
+#[gpui_kit::test]
+fn no_simples_a_classificacao_do_ibs_cbs_nao_se_pergunta(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 1,
+        Arc::new(NcmSemRede),
+    );
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let produtos = c.produtos.clone();
+    esperar_ate(cx, "o cadastro na tela", move |cx| {
+        cx.update(|cx| produtos.read(cx).total() == 3)
+    });
+    clicar(cx, &c, "produto-editar-0");
+    assert!(existe(cx, &c, "produto-buscar-ncm"));
+    assert!(!existe(cx, &c, "produto-buscar-ctrib"));
+}
+
+/// O regime normal com inscricao estadual responde o ICMS e a classificacao do IBS/CBS no mesmo lugar.
+#[gpui_kit::test]
+fn no_regime_normal_os_detalhes_tem_o_icms_e_a_classificacao(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    clicar(cx, &c, "nfe-detalhes-0");
+    assert!(existe(cx, &c, "nfe-buscar-ctrib-0"));
+    assert!(existe(cx, &c, "nfe-icms-0-0"));
+}
+
 // ---------------------------------------------------------------- Buscar classificacao (emitente sem IE)
 
 #[gpui_kit::test]

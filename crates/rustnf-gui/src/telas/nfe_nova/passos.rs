@@ -741,7 +741,12 @@ impl NovaNfe {
 }
 
 impl Render for NovaNfe {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if std::mem::take(&mut self.cadastro_relido) {
+            cx.defer_in(window, |this, window, cx| {
+                this.aplicar_o_cadastro(window, cx)
+            });
+        }
         let titulo = cabecalho(
             "Nova NF-e",
             "Venda de mercadoria: cinco passos, em palavras de balcão. O programa escolhe os termos fiscais e mostra o que escolheu.",

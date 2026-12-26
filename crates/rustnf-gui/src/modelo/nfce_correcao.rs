@@ -10,17 +10,19 @@
 
 use chrono::{Months, NaiveDate};
 use rustnf::nfe::modelo::{FormaPagamento as PagamentoLido, Participante};
-use rustnf::nfe::{Decimal, Nfe};
+use rustnf::nfe::{Decimal, Item, Nfe};
 use rustnf_app::notas::nfe::Registro;
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_caixa::{item_do_produto, Cupom, PagamentoCupom};
 use super::nfe_fiscal::Pagamento;
+use super::nfe_ibscbs::{leva_o_grupo, valores};
 use super::nfe_modelo::{dinheiro_exato, item_do_xml, texto_de_homologacao};
-use super::nfe_nova::ItemNfe;
+use super::nfe_nova::{milesimos, ContextoNfe, DadosNfe, ItemNfe};
 use super::nfe_pedido::SEM_CODIGO;
 use super::nfe_produtos::Produto;
+use super::nfe_seletivo::Documento;
 
 /// A nota que o cupom corrige, em vez de ser uma venda nova. Vai no rascunho com o cupom.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,8 +70,8 @@ impl Correcao {
     }
 }
 
-/// O cupom de volta, a partir do XML guardado `n` e da linha dele no indice; os avisos dizem o que conferir a mao. `crt` e'
-/// o regime da configuracao de hoje.
+/// O cupom de volta, a partir do XML guardado `n` e da linha dele no indice; os avisos dizem o que conferir a mao. `c` e' a
+/// empresa da configuracao de hoje.
 ///
 /// # Errors
 ///
@@ -78,7 +80,7 @@ pub fn cupom_da_recusada(
     n: &Nfe,
     registro: &Registro,
     produtos: &[Produto],
-    crt: u8,
+    c: &ContextoNfe,
 ) -> Result<(Cupom, Vec<String>), String> {
     if n.dest.as_ref().is_some_and(|d| !so_o_cpf(d)) {
         return Err("Esta nota identifica o consumidor com dados que o Caixa não emite (CNPJ, nome ou endereço): corrija-a por onde ela foi emitida (linha de comando ou API), com o mesmo número e a mesma série.".into());
@@ -93,31 +95,63 @@ pub fn cupom_da_recusada(
         .trim()
         .parse()
         .map_err(|_| "O número desta nota não se lê: não há como corrigi-la.".to_string())?;
+    let corrige = Correcao {
+        chave: registro.chave.clone(),
+        serie: registro.serie.clone(),
+        numero,
+        recusa: registro.recusa.clone(),
+        emissao: registro.emissao.chars().take(10).collect(),
+    };
+    let c = &ContextoNfe {
+        hoje: corrige.dia(c.hoje),
+        ..c.clone()
+    };
     let mut avisos = Vec::new();
     let mut desconto = 0;
+    // do inicio da cobranca em diante o IBS e a CBS somam por fora do preco da nota, e o cupom guarda o da etiqueta
+    let por_fora = (n.total.valor_total_com_tributos).is_some_and(|t| t != n.total.v("vNF"));
     let itens: Vec<ItemNfe> = n
         .itens
         .iter()
         .map(|it| {
-            let mut do_xml = item_do_xml(it, matches!(crt, 1 | 4), &mut Vec::new());
+            let mut do_xml = item_do_xml(it, matches!(c.crt, 1 | 4), &mut Vec::new());
             do_xml.cfop = Some(it.cfop.clone()).filter(|c| !c.is_empty());
             // o texto que a nota leva quando o item nao tem codigo: nao e' o codigo de produto nenhum
             let sem_codigo = matches!(it.codigo.trim(), "" | SEM_CODIGO);
             if sem_codigo {
                 do_xml.codigo.clear();
             }
+            let do_cadastro = produtos
+                .iter()
+                .find(|p| !sem_codigo && p.codigo.trim() == it.codigo.trim());
+            if por_fora {
+                let base = do_cadastro.map_or_else(|| do_xml.clone(), item_do_produto);
+                let base = ItemNfe {
+                    quantidade: do_xml.quantidade.clone(),
+                    ..base
+                };
+                if let Some((valor, desc)) = da_etiqueta(it, do_cadastro, &base, c) {
+                    do_xml.valor = centavos_para_dinheiro(valor);
+                    do_xml.desconto = centavos_para_dinheiro(desc);
+                } else {
+                    // o preco e o desconto da nota nao sao os que o cliente viu: a pessoa os digita
+                    do_xml.valor.clear();
+                    do_xml.desconto.clear();
+                }
+            }
             // o desconto do cupom foi rateado entre os itens: volta inteiro para o campo do cupom
             // CALADO-OK: item sem desconto = 0; o que nao se lesse mudaria o total, e a aplicacao recusa dizendo os dois valores
             desconto += dinheiro_para_centavos(&std::mem::take(&mut do_xml.desconto)).unwrap_or(0);
             if do_xml.valor.is_empty() {
+                let e_o_desconto = match it.desconto {
+                    Some(d) if por_fora && d != Decimal::ZERO => " e confira o desconto do cupom",
+                    _ => "",
+                };
                 avisos.push(format!(
-                    "Digite o preço de \"{}\": o da nota tem mais de 2 casas decimais.",
+                    "Digite o preço de \"{}\"{e_o_desconto}: o da nota não volta em reais e centavos.",
                     it.descricao
                 ));
             }
-            let do_cadastro = produtos
-                .iter()
-                .find(|p| !sem_codigo && p.codigo.trim() == it.codigo.trim());
             match do_cadastro {
                 Some(p) => ItemNfe {
                     quantidade: do_xml.quantidade,
@@ -130,8 +164,13 @@ pub fn cupom_da_recusada(
                     } else {
                         format!("cadastre o produto com o código {} e abra a correção de novo", it.codigo)
                     };
+                    let padrao = if do_xml.class_trib.is_empty() && leva_o_grupo(c) {
+                        "o PIS/Cofins é refeito pelo padrão e o IBS/CBS sai com a tributação integral (000001)"
+                    } else {
+                        "o PIS/Cofins é refeito pelo padrão"
+                    };
                     avisos.push(format!(
-                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e o PIS/Cofins e o IBS/CBS são refeitos pelo padrão. Para mudá-los, {como}.",
+                        "\"{}\" não está em Produtos: o NCM, o CFOP e o ICMS são os da nota recusada; o código de barras não vai, e {padrao}. Para mudá-los, {como}.",
                         it.descricao
                     ));
                     do_xml
@@ -150,15 +189,85 @@ pub fn cupom_da_recusada(
         pagamentos,
         // outra tentativa e' outra venda para a idempotencia: a chave da nota e' que e' a mesma
         venda: String::new(),
-        corrige: Some(Correcao {
-            chave: registro.chave.clone(),
-            serie: registro.serie.clone(),
-            numero,
-            recusa: registro.recusa.clone(),
-            emissao: registro.emissao.chars().take(10).collect(),
-        }),
+        corrige: Some(corrige),
     };
     Ok((cupom, avisos))
+}
+
+/// O valor de uma unidade e o desconto do item como o cliente os viu, em centavos, a partir da nota que leva os dois sem o
+/// IBS e a CBS. O primeiro par que o Caixa transforma nos mesmos valores da nota (a correcao nao os muda), a comecar pelo preco do
+/// cadastro; o desconto e' o que falta do preco ate' o que o cliente pagou. `base` e' o produto como vai no cupom. `None` quando
+/// nenhum preco de 2 casas da'.
+fn da_etiqueta(
+    it: &Item,
+    cadastro: Option<&Produto>,
+    base: &ItemNfe,
+    c: &ContextoNfe,
+) -> Option<(i64, i64)> {
+    let tributos = match &it.imposto.ibscbs {
+        Some(g) => {
+            centavos(Some(g.valor("gIBSCBS/vIBS")))? + centavos(Some(g.valor("gIBSCBS/gCBS/vCBS")))?
+        }
+        None => 0,
+    };
+    let produto = centavos(it.valor_produto)?;
+    let desconto = it.desconto.map_or(Some(0), |d| centavos(Some(d)))?;
+    // a nota leva 4 casas, e o Caixa vende em milesimos
+    let q = it.quantidade?.to_string();
+    let (inteira, fracao) = q.split_once('.').unwrap_or((&q, "0"));
+    let q = format!("{inteira}.{}", fracao.trim_end_matches('0'));
+    let q = milesimos(&q).filter(|q| *q > 0)?;
+    let venda = produto - desconto;
+    let pago = venda + tributos;
+    // com desconto, o preco cheio tem o imposto na proporcao do pago, e o centavo de cada arredondamento
+    let (cheio, folga) = match desconto {
+        0 => (pago, 0),
+        _ if venda <= 0 => return None,
+        _ => {
+            let n = i128::from(produto) * i128::from(pago) * 2 + i128::from(venda);
+            (i64::try_from(n / (2 * i128::from(venda))).ok()?, 3)
+        }
+    };
+    let total = |unitario: i64| Some(q.checked_mul(unitario)?.checked_add(500)? / 1000);
+    let do_cadastro = cadastro.and_then(|p| dinheiro_para_centavos(&p.valor));
+    let perto = || (0..=folga).flat_map(|d| [cheio + d, cheio - d]);
+    // o unitario da nota tem 10 casas e guarda o preco da etiqueta, que o total arredondado do item perdeu (0,350 kg)
+    let da_nota = perto().filter_map(|t| {
+        let (n, d) = (
+            decimos(it.valor_unitario?)? * i128::from(t),
+            i128::from(produto),
+        );
+        // reais x 10^10 para centavos
+        i64::try_from((n + d * 50_000_000) / (d * 100_000_000).max(1)).ok()
+    });
+    let calculados = perto()
+        .filter_map(|t| Some((t.checked_mul(1000)? + q / 2) / q).filter(|u| total(*u) == Some(t)));
+    let pares: Vec<(i64, i64)> = (do_cadastro.into_iter().chain(da_nota).chain(calculados))
+        .filter_map(|u| Some((u, total(u)?)))
+        .filter(|(u, t)| *u > 0 && *t >= pago && (t - cheio).abs() <= folga)
+        .map(|(u, t)| (u, t - pago))
+        .collect();
+    let mesmos_valores = |(valor, desc): &&(i64, i64)| {
+        let i = ItemNfe {
+            valor: centavos_para_dinheiro(*valor),
+            desconto: centavos_para_dinheiro(*desc),
+            ..base.clone()
+        };
+        let d = DadosNfe::default();
+        valores(&d, &i, c, c.regime_pis_efetivo(&d), Documento::Nfce)
+            .is_ok_and(|v| (v.produto, v.desconto) == (produto, desconto))
+    };
+    // o produto que mudou de ICMS ou de classificacao muda a conta: vai o preco mais perto, e a emissao confere
+    (pares.iter().find(mesmos_valores).or(pares.first())).copied()
+}
+
+/// O valor em reais x 10^10 (as casas do `vUnCom`).
+fn decimos(v: Decimal) -> Option<i128> {
+    let v = v.to_string();
+    let (inteira, fracao) = v.split_once('.').unwrap_or((&v, ""));
+    format!("{inteira}{:0<10}", fracao.get(..10).unwrap_or(fracao))
+        .parse()
+        .ok()
 }
 
 /// O consumidor da nota e' o que o caixa emite: o CPF, sem nome (o de homologacao e' o texto de teste) nem endereco.

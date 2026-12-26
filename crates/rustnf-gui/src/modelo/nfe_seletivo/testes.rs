@@ -165,7 +165,9 @@ fn quem_revende_so_diz_que_o_imposto_ja_foi_pago() {
         let g = grupo_json(&d.itens[0], &c, Documento::Nfe).unwrap();
         // o teor que sobrou de outra resposta nao vai
         assert_eq!(g, json!({"cst": "410", "cclass_trib_is": "410003"}));
-        assert_eq!(d.totais(&c).total, 10_000);
+        // no regime normal a CBS e o IBS somam: 82,00 de base, 8,53 + 0,08
+        let total = if crt == 3 { 10_861 } else { 10_000 };
+        assert_eq!(d.totais(&c).total, total);
         assert_eq!(conta(&d.itens[0], &c), None);
         let m = montada(&d, &c).unwrap();
         assert_eq!(tag(&m.xml, "cClassTribIS"), Some("410003"), "{}", m.xml);
@@ -195,7 +197,8 @@ fn sem_inscricao_o_imposto_cobrado_entra_na_base_do_ibs_e_da_cbs() {
         pedido(&d, &c).unwrap()["itens"][0]["ibscbs"]["vbc"].clone()
     };
     assert_eq!(base(COBRADO), "104.20");
-    assert_eq!(base(SEM_COBRANCA), "100.00");
+    // no periodo de testes o PIS (1,65) e a COFINS (7,60) saem da base
+    assert_eq!(base(SEM_COBRANCA), "90.75");
 }
 
 /// A empresa sem inscricao estadual cobra a CBS e o IBS por fora desde o inicio da cobranca: o total da tela, o pagamento
@@ -223,10 +226,9 @@ fn sem_inscricao_o_pagamento_e_as_parcelas_somam_a_cbs_e_o_ibs() {
         assert_eq!(tag(&m.xml, "vPag"), Some(total.as_str()));
         let parcelas: i64 = d.parcelas_da_nota(&c).iter().map(|(v, _)| v).sum();
         assert_eq!(parcelas, t.total);
-        // antes da cobranca nada soma, e a empresa com inscricao nao leva o grupo
+        // antes da cobranca nada soma
         let t = d.totais(&sem_ie(SEM_COBRANCA));
         assert_eq!((t.ibs_cbs, t.total), (0, t.produtos));
-        assert_eq!(d.totais(&no_dia(3, COBRADO)).ibs_cbs, 0);
     }
 }
 

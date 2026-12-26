@@ -9,6 +9,8 @@
 
 use std::sync::Arc;
 
+use gpui_kit::component::notification::Notification;
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
 use rustnf_app::segredo::Segredo;
 
@@ -17,7 +19,9 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
+use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
+use crate::modelo::nfe_produtos::Lido;
 use crate::modelo::nfe_resultados::ResumoDaRetomada;
 use crate::servicos::{
     corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
@@ -119,6 +123,36 @@ impl NovaNfe {
             return;
         }
         self.executar(Acao::Verificar, None, window, cx);
+    }
+
+    /// Fica com o cadastro lido na hora do envio e diz se ele muda o que a pessoa conferiu do IBS/CBS: a linha de comando, a API
+    /// ou o MCP podem te-lo mudado com a nota aberta.
+    fn o_cadastro_mudou(
+        &mut self,
+        lido: Lido,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let antes = (self.cadastro).classificacoes_diferentes(&self.dados.itens, &self.ctx);
+        (self.cadastro).receber(lido, &mut self.aviso_cadastro, &mut self.leitura_ruim);
+        let sem_ler = self.leitura_ruim && sem_o_cadastro(&self.dados.itens, &self.ctx).is_some();
+        self.completar_a_classificacao(window, cx)
+            || sem_ler
+            || antes != (self.cadastro).classificacoes_diferentes(&self.dados.itens, &self.ctx)
+    }
+
+    /// Nada foi enviado: volta ao passo Conferir e diz por que.
+    fn conferir_de_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ir_para_o_passo(PassoNfe::Conferir, window, cx);
+        let texto = if self.leitura_ruim {
+            "O cadastro de Produtos não se lê agora, e a classificação do IBS/CBS vem dele. Abra Produtos para ver o problema."
+        } else {
+            "O cadastro de Produtos mudou, e com ele a classificação do IBS/CBS de um produto da nota. Confira e envie de novo."
+        };
+        window.push_notification(
+            Notification::warning(texto).title("A nota não foi enviada"),
+            cx,
+        );
     }
 
     fn executar(
@@ -224,6 +258,25 @@ impl NovaNfe {
                     return;
                 }
             };
+            if matches!(acao, Acao::Enviar | Acao::Epec) {
+                let (s2, c2) = (Arc::clone(&servicos), config.clone());
+                let lido = cx
+                    .background_spawn(async move { s2.ler_produtos(&c2) })
+                    .await;
+                let volta = anterior.clone();
+                let mudou = this.update_in(cx, |this, window, cx| {
+                    let mudou = this.o_cadastro_mudou(lido, window, cx);
+                    if mudou {
+                        this.fase = volta;
+                        this.conferir_de_novo(window, cx);
+                    }
+                    mudou
+                });
+                // a janela fechou, ou a pessoa confere de novo: nada saiu
+                if !matches!(mudou, Ok(false)) {
+                    return;
+                }
+            }
             if acao != Acao::Verificar {
                 this.update_in(cx, |this, _, cx| {
                     this.fase = Fase::Enviando(match acao {
@@ -398,8 +451,7 @@ impl NovaNfe {
                 if let Ok(n) = r {
                     this.produtos_guardados = Some(n);
                 }
-                this.cadastro = lido.cadastro;
-                this.aviso_cadastro = lido.aviso;
+                (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 cx.notify();
             })
             .ok();

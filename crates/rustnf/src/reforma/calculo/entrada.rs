@@ -187,6 +187,18 @@ pub struct EntradaItem {
     /// `gCBS/indTransicao408` 1 (UB56a, art. 408 da LC 214/2025, fornecimento ainda tributado pelo PIS/Cofins): aceita
     /// o pCBS zero (UB56-10/UB56-20 exc. 5); so' NF-e (UB56a-10, 1315) com finNFe 1 ou 2 (UB56a-20, 1316).
     pub ind_transicao_408: bool,
+    /// O centavo somado ao imposto calculado, para o preco com imposto fechar ([`super::super::preco_final`]). No JSON,
+    /// `ajuste_tolerancia: {ibs_uf?, ibs_mun?, cbs?}` com `"0.01"`, `"0"` ou `"-0.01"`.
+    pub ajuste_tolerancia: AjusteTolerancia,
+}
+
+/// Quanto somar ao vIBSUF, ao vIBSMun e ao vCBS calculados, em centavos: so' -1, 0 ou 1, a tolerancia de 0,01 que a
+/// SEFAZ aceita (NT 2025.002 UB35-10, UB54-10 e UB67-10, observacao 1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AjusteTolerancia {
+    pub ibs_uf: i64,
+    pub ibs_mun: i64,
+    pub cbs: i64,
 }
 
 /// `red_bc` do item: vRedBCIBS e vRedBCCBS em texto decimal (None ou vazio = tag ausente).
@@ -234,6 +246,7 @@ impl Default for EntradaItem {
             bem_movel_usado: false,
             red_bc: None,
             ind_transicao_408: false,
+            ajuste_tolerancia: AjusteTolerancia::default(),
         }
     }
 }
@@ -400,6 +413,29 @@ fn red_bc_de_json(v: &Value) -> Resultado<RedBc> {
     })
 }
 
+/// `ajuste_tolerancia` do JSON: `{ibs_uf?, ibs_mun?, cbs?}`; outra forma e' recusada.
+fn ajuste_de_json(v: &Value) -> Resultado<AjusteTolerancia> {
+    const FORMA: &str = "ajuste_tolerancia: use {ibs_uf?, ibs_mun?, cbs?} com 0.01, 0 ou -0.01";
+    let forma = || ErroReforma::novo(FORMA, "ajuste_tolerancia");
+    let o = v.as_object().ok_or_else(forma)?;
+    if o.keys()
+        .any(|k| !matches!(k.as_str(), "ibs_uf" | "ibs_mun" | "cbs"))
+    {
+        return Err(forma());
+    }
+    let centavo = |k: &str| match os(v, k).as_deref().map(str::trim) {
+        None | Some("" | "0" | "0.0" | "0.00" | "-0.0") => Ok(0),
+        Some("0.01") => Ok(1),
+        Some("-0.01") => Ok(-1),
+        Some(_) => Err(forma()),
+    };
+    Ok(AjusteTolerancia {
+        ibs_uf: centavo("ibs_uf")?,
+        ibs_mun: centavo("ibs_mun")?,
+        cbs: centavo("cbs")?,
+    })
+}
+
 impl EntradaItem {
     pub fn de_json(v: &Value) -> Resultado<EntradaItem> {
         if !v.is_object() {
@@ -512,6 +548,10 @@ impl EntradaItem {
                 Some(x) => Some(red_bc_de_json(x)?),
             },
             ind_transicao_408: marca(v, "ind_transicao_408", false)?,
+            ajuste_tolerancia: match presente(v, "ajuste_tolerancia") {
+                None => AjusteTolerancia::default(),
+                Some(x) => ajuste_de_json(x)?,
+            },
         })
     }
 }

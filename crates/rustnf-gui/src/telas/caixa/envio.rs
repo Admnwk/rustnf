@@ -18,8 +18,13 @@ use super::{Etapa, EventoCaixa, Fase, TelaCaixa};
 use crate::fora;
 use crate::modelo::nfce_caixa::PendenciaCaixa;
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
+use crate::modelo::nfe_ibscbs::sem_o_cadastro;
+use crate::modelo::nfe_produtos::Lido;
 use crate::servicos::{emitir_nfce, ErroTela, IdentidadeDoCupom};
 use crate::telas::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
+
+/// O cupom que nao se guardou antes do envio.
+const SEM_RASCUNHO: &str = "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado.";
 
 impl TelaCaixa {
     /// Emitir (o botao e o Ctrl+Enter): confere de novo que pode, abre o certificado e envia.
@@ -33,27 +38,18 @@ impl TelaCaixa {
         if !matches!(self.fase, Fase::Vendendo) {
             return;
         }
-        let pedido = match self.cupom.pedido(&self.contexto) {
-            Ok(p) => p,
-            // o clique nao fica mudo: a primeira pendencia vai para a linha de erro do caixa
-            Err(pendencias) => {
-                self.erro = Some(pendencias.first().map_or_else(
-                    || "Faltam dados no cupom: confira os itens e o pagamento.".to_string(),
-                    |p| format!("{} {}", p.mensagem, p.como_resolver),
-                ));
-                cx.notify();
-                return;
-            }
-        };
+        // o clique nao fica mudo: a primeira pendencia vai para a linha de erro do caixa
+        if let Err(motivo) = self.pedido_do_cupom() {
+            self.erro = Some(motivo);
+            cx.notify();
+            return;
+        }
         // a venda ganha a identidade e o rascunho vai ao disco COM ela antes de qualquer envio: se o programa cair no meio,
         // o cupom reaberto e' a mesma venda, e o novo envio e' recusado nomeando a nota que ja saiu
         let venda = self.cupom.venda().to_string();
         let corrige = self.cupom.corrige.as_ref().map(|c| c.chave.clone());
         if !self.gravar_rascunho_agora() {
-            self.erro = Some(
-                "Não foi possível guardar o cupom na pasta de notas antes de enviar: confira a pasta de notas nas Configurações. Nada foi enviado."
-                    .into(),
-            );
+            self.erro = Some(SEM_RASCUNHO.into());
             cx.notify();
             return;
         }
@@ -76,11 +72,11 @@ impl TelaCaixa {
                         .map_err(Falha::Certificado)?;
                     // o QR Code (e o CSC, na versao 2) so' se le do cofre depois de o certificado abrir
                     let qr = s2.opcoes_qr_nfce(&c2).map_err(Falha::Qr)?;
-                    Ok((preparo, qr))
+                    Ok((preparo, qr, s2.ler_produtos(&c2)))
                 })
                 .await;
-            let (preparo, qr) = match preparado {
-                Ok(par) => par,
+            let (preparo, qr, lido) = match preparado {
+                Ok(tres) => tres,
                 Err(Falha::Certificado(e)) => {
                     match classificar(Err(e), digitou) {
                         Credencial::PedirSenha(erro) => {
@@ -108,12 +104,23 @@ impl TelaCaixa {
                     return;
                 }
             };
-            this.update_in(cx, |this, window, cx| {
-                this.fase = Fase::Enviando(Etapa::Enviando);
+            let pedido = this.update_in(cx, |this, window, cx| {
+                let pedido = this.pedido_de_agora(lido);
+                match &pedido {
+                    Ok(_) => this.fase = Fase::Enviando(Etapa::Enviando),
+                    Err(motivo) => {
+                        this.fase = Fase::Vendendo;
+                        this.erro = Some(motivo.clone());
+                    }
+                }
                 window.refresh();
                 cx.notify();
-            })
-            .ok();
+                pedido
+            });
+            // a janela fechou, ou o motivo ja' esta' na linha de erro do caixa: nada saiu
+            let Ok(Ok(pedido)) = pedido else {
+                return;
+            };
             let trabalho = emitir_nfce(
                 fabrica,
                 preparo,
@@ -144,6 +151,38 @@ impl TelaCaixa {
                 .ok();
         })
         .detach();
+    }
+
+    /// O pedido do cupom com o dia de AGORA, ou a primeira pendencia: o Caixa aberto de um dia para o outro guardava o de quando
+    /// abriu, e as aliquotas do IBS e da CBS sao as do dia.
+    fn pedido_do_cupom(&mut self) -> Result<serde_json::Value, String> {
+        self.contexto.hoje = self.servicos.hoje_em_brasilia();
+        self.cupom.pedido(&self.contexto).map_err(|pendencias| {
+            pendencias.first().map_or_else(
+                || "Faltam dados no cupom: confira os itens e o pagamento.".to_string(),
+                |p| format!("{} {}", p.mensagem, p.como_resolver),
+            )
+        })
+    }
+
+    /// O pedido com a classificacao do IBS/CBS que o cadastro tem na hora do envio (`lido`), que a linha de comando, a API ou o
+    /// MCP podem ter mudado com o Caixa aberto. O preco da etiqueta e o total sao os mesmos.
+    pub(in crate::telas) fn pedido_de_agora(
+        &mut self,
+        lido: Lido,
+    ) -> Result<serde_json::Value, String> {
+        (self.cadastro).receber(lido, &mut self.aviso_cadastro, &mut self.leitura_ruim);
+        if self.leitura_ruim {
+            if let Some((_, m, como)) = sem_o_cadastro(&self.cupom.itens, &self.contexto) {
+                return Err(format!("{m} {como}"));
+            }
+        }
+        if (self.cadastro).seguir(&mut self.cupom.itens, &self.contexto)
+            && !self.gravar_rascunho_agora()
+        {
+            return Err(SEM_RASCUNHO.into());
+        }
+        self.pedido_do_cupom()
     }
 
     /// Trata como a venda terminou: a venda feita (cupom, off-line, pendente) deixa o caixa pronto para a proxima; a recusada

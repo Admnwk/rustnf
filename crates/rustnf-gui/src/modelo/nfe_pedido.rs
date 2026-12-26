@@ -6,7 +6,6 @@
 //! confere e envia).
 
 use chrono::Datelike;
-use rustnf::reforma::calculo::{ibscbs_do_item, totalizar, vnftot, EntradaItem};
 use serde_json::{json, Map, Value};
 
 use super::mascara::{dinheiro_para_centavos, so_digitos};
@@ -14,6 +13,7 @@ use super::nfe_difal;
 use super::nfe_fiscal::{
     cst_pis_cofins, Contribuinte, Destino, Entrega, Icms, Pagamento, RegimePisCofins,
 };
+use super::nfe_ibscbs::{self, Valores};
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, decimal_de_percentual,
     imposto_centavos, milesimos, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PendenciaNfe,
@@ -37,9 +37,10 @@ pub(super) fn item_json(
     regime: Option<RegimePisCofins>,
     documento: Documento,
 ) -> Value {
-    let produto = i.produto_centavos().unwrap_or(0);
-    let desconto = i.desconto_centavos().unwrap_or(0).clamp(0, produto);
-    let base = produto - desconto;
+    // CALADO-OK: a conta que nao fecha e' pendencia do produto, e a nota nao sai
+    let v =
+        nfe_ibscbs::valores(d, i, c, regime, documento).unwrap_or_else(|_| Valores::digitados(i));
+    let base = v.venda();
     let mut m = Map::new();
     let codigo = if i.codigo.trim().is_empty() {
         SEM_CODIGO.to_string()
@@ -67,24 +68,17 @@ pub(super) fn item_json(
         "quantidade".into(),
         json!(decimal_de_milesimos(i.quantidade_milesimos().unwrap_or(0))),
     );
-    m.insert(
-        "valor_unitario".into(),
-        json!(decimal(i.valor_centavos().unwrap_or(0))),
-    );
-    m.insert("valor_produto".into(), json!(decimal(produto)));
-    if desconto > 0 {
-        m.insert("desconto".into(), json!(decimal(desconto)));
+    m.insert("valor_unitario".into(), json!(v.unitario));
+    m.insert("valor_produto".into(), json!(decimal(v.produto)));
+    if v.desconto > 0 {
+        m.insert("desconto".into(), json!(decimal(v.desconto)));
     }
-    if c.sem_ie {
-        // contribuinte exclusivo do IBS/CBS (NT 2026.007): sem ICMS (N01-10) e com o grupo IBSCBS (UB12-11); o CST e' o
-        // comeco da classificacao
-        let g = ibs_cbs(i, base, c, documento);
-        m.insert(
-            "ibscbs".into(),
-            json!({"cst": g.cst, "cclass_trib": g.cclass_trib, "vbc": g.vbc, "data": g.data}),
-        );
-    } else {
+    // sem a IE, contribuinte exclusivo do IBS/CBS (NT 2026.007): sem ICMS (N01-10)
+    if !c.sem_ie {
         m.insert("icms".into(), icms_json(i, base, c));
+    }
+    if let Some(g) = nfe_ibscbs::grupo_json(d, i, c, regime, documento, &v) {
+        m.insert("ibscbs".into(), g);
     }
     let (pis, cofins) = pis_cofins_json(i, base, c, regime);
     m.insert("pis".into(), pis);
@@ -96,39 +90,6 @@ pub(super) fn item_json(
         m.insert("seletivo".into(), g);
     }
     Value::Object(m)
-}
-
-/// A entrada do IBS/CBS do item (empresa sem inscricao estadual).
-fn ibs_cbs(i: &ItemNfe, base: i64, c: &ContextoNfe, documento: Documento) -> EntradaItem {
-    let class = i
-        .class_trib_efetiva()
-        .unwrap_or_else(|| i.class_trib.trim().to_string());
-    EntradaItem {
-        cst: class.get(..3).unwrap_or_default().to_string(),
-        cclass_trib: class,
-        // o Imposto Seletivo cobrado integra a base do IBS e da CBS (Constituicao, art. 153, par. 6o, IV)
-        vbc: decimal(base + nfe_seletivo::cobrado(i, c, documento)),
-        data: c.hoje.format("%Y-%m-%d").to_string(),
-        ..EntradaItem::default()
-    }
-}
-
-/// A CBS e o IBS que somam no total da nota, em centavos, pela conta do `vNFTot` da biblioteca (zero ate' a vespera do
-/// inicio da cobranca). `venda` e' o valor dos produtos menos o desconto.
-pub(super) fn ibs_cbs_cobrado(d: &DadosNfe, c: &ContextoNfe, venda: i64, seletivo: i64) -> i64 {
-    if !c.sem_ie {
-        return 0;
-    }
-    let itens: Option<Vec<_>> = (d.itens.iter())
-        .map(|i| ibscbs_do_item(&ibs_cbs(i, i.liquido_centavos()?, c, Documento::Nfe)).ok())
-        .collect();
-    // CALADO-OK: o item que nao fecha a conta ja' e' pendencia ou recusa da conferencia, e a nota nao sai
-    let total = itens.and_then(|itens| {
-        let soma = totalizar(&itens.iter().collect::<Vec<_>>());
-        let data = c.hoje.format("%Y-%m-%d").to_string();
-        vnftot(&decimal(venda), soma.as_ref(), &data, &decimal(seletivo)).ok()
-    });
-    total.map_or(0, |t| (t - venda - seletivo).max(0))
 }
 
 fn icms_json(i: &ItemNfe, base: i64, c: &ContextoNfe) -> Value {
@@ -161,31 +122,46 @@ fn icms_json(i: &ItemNfe, base: i64, c: &ContextoNfe) -> Value {
     Value::Object(m)
 }
 
+pub(super) fn cst_do_pis(i: &ItemNfe, c: &ContextoNfe) -> String {
+    i.pis_cst
+        .as_ref()
+        .filter(|s| !s.trim().is_empty())
+        .map_or_else(
+            || cst_pis_cofins(c.crt).to_string(),
+            |s| s.trim().to_string(),
+        )
+}
+
+/// O PIS e a COFINS que a nota destaca no item, em centavos.
+pub(super) fn pis_cofins_centavos(
+    i: &ItemNfe,
+    base: i64,
+    c: &ContextoNfe,
+    regime: Option<RegimePisCofins>,
+) -> (i64, i64) {
+    if !matches!(cst_do_pis(i, c).as_str(), "01" | "02") {
+        return (0, 0);
+    }
+    let (ap, ac) = regime.map_or(("0", "0"), RegimePisCofins::aliquotas);
+    // CALADO-OK: as duas aliquotas sao texto fixo do programa
+    let valor = |a| imposto_centavos(base, centesimos_de_percentual(a).unwrap_or(0));
+    (valor(ap), valor(ac))
+}
+
 fn pis_cofins_json(
     i: &ItemNfe,
     base: i64,
     c: &ContextoNfe,
     regime: Option<RegimePisCofins>,
 ) -> (Value, Value) {
-    let cst = i
-        .pis_cst
-        .as_ref()
-        .filter(|s| !s.trim().is_empty())
-        .map_or_else(
-            || cst_pis_cofins(c.crt).to_string(),
-            |s| s.trim().to_string(),
-        );
-    let tributa = cst == "01" || cst == "02";
-    if !tributa {
+    let cst = cst_do_pis(i, c);
+    if !matches!(cst.as_str(), "01" | "02") {
         return (json!({"cst": cst}), json!({"cst": cst}));
     }
     let (ap, ac) = regime.map_or(("0", "0"), RegimePisCofins::aliquotas);
-    let bp = centesimos_de_percentual(ap).unwrap_or(0);
-    let bc = centesimos_de_percentual(ac).unwrap_or(0);
-    (
-        json!({"cst": cst, "vbc": decimal(base), "aliquota": ap, "valor": decimal(imposto_centavos(base, bp))}),
-        json!({"cst": cst, "vbc": decimal(base), "aliquota": ac, "valor": decimal(imposto_centavos(base, bc))}),
-    )
+    let (vp, vc) = pis_cofins_centavos(i, base, c, regime);
+    let grupo = |aliquota, valor| json!({"cst": cst, "vbc": decimal(base), "aliquota": aliquota, "valor": decimal(valor)});
+    (grupo(ap, vp), grupo(ac, vc))
 }
 
 fn dest_json(d: &DadosNfe, c: &ContextoNfe) -> Value {

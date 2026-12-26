@@ -329,6 +329,10 @@ const IBSCBS: &[Campo] = &[
     folha("bem_movel_usado"),
     obj("red_bc", &[folha("ibs"), folha("cbs")]),
     folha("ind_transicao_408"),
+    obj(
+        "ajuste_tolerancia",
+        &[folha("ibs_uf"), folha("ibs_mun"), folha("cbs")],
+    ),
 ];
 
 const ITEM: &[Campo] = &[

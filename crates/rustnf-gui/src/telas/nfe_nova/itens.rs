@@ -31,6 +31,7 @@ use crate::modelo::nfe_difal::{exige_o_grupo, uf_do_cliente};
 use crate::modelo::nfe_fiscal::{
     cst_pis_cofins, opcoes_de_icms, rotulo_do_cfop, Icms, Origem, RegimePisCofins,
 };
+use crate::modelo::nfe_ibscbs::leva_o_grupo;
 use crate::modelo::nfe_nova::{DadosNfe, ItemNfe};
 use crate::modelo::nfe_seletivo::conta;
 use crate::telas::pecas::{campo, cartao, faixa, grupo, Negrito as _};
@@ -670,13 +671,22 @@ impl NovaNfe {
             col = col
                 .child(div().text_xs().text_color(tema_muted).child(
                     "Sua empresa está sem inscrição estadual nas Configurações (seção NF-e): ela é contribuinte só do IBS e da CBS. A nota sai sem ICMS e com o IBS/CBS de cada produto, calculado pelo programa (NT 2026.007). Se a empresa tem inscrição, digite-a nas Configurações.",
-                ))
+                ));
+        }
+        if leva_o_grupo(&self.ctx) {
+            let ajuda_da_classe = match self.cadastro.class_trib_que_falta(item) {
+                Some(c) => format!(
+                    "Vazio, vale a do cadastro: {c}. Para a tributação integral, digite 000001."
+                ),
+                None => ajuda_do_class_trib(&item.class_trib, self.ctx.hoje),
+            };
+            col = col
                 .child(
                     v_form().columns(2).child(
                         campo(
                             "Classificação do IBS/CBS (cClassTrib)",
                             false,
-                            Some(ajuda_do_class_trib(&item.class_trib, self.ctx.hoje).into()),
+                            Some(ajuda_da_classe.into()),
                             None,
                             self.texto_do_item(i, CampoItem::ClassTrib),
                         )
@@ -696,7 +706,8 @@ impl NovaNfe {
                             })),
                     ),
                 );
-        } else {
+        }
+        if !sem_ie {
             col = col.child(
                 v_flex()
                     .gap_1p5()
