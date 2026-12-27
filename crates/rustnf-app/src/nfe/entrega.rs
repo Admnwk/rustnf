@@ -18,7 +18,8 @@ use rustnf::nfe::sefaz::Transporte;
 
 use super::eventos::{guardar, local, Registrado};
 use super::perdidos::{
-    cancela_outro, cancelamento_no_limite, guardar_os_da_consulta, resolver, SEQUENCIAS_TENTADAS,
+    cancela_outro, cancelamento_no_limite, guardar_os_da_consulta, ja_cancelado, resolver,
+    SEQUENCIAS_TENTADAS,
 };
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
@@ -318,7 +319,7 @@ pub async fn cancelar_entrega<T: Transporte>(
             (s, protocolo.ok_or_else(falta)?.to_string(), s)
         }
     };
-    let ultima = MAX_SEQ_ENTREGA.min(seq + SEQUENCIAS_TENTADAS - 1);
+    let ultima = MAX_SEQ_ENTREGA.min(seq.saturating_add(SEQUENCIAS_TENTADAS - 1));
     let r = loop {
         let pedido = CancelamentoEntrega {
             chave: &chave,
@@ -333,6 +334,11 @@ pub async fn cancelar_entrega<T: Transporte>(
             .cliente
             .cancelar_entrega(ctx.certificado, &pedido)
             .await?;
+        if let Some(feito) = ja_cancelado(&r, &nprot) {
+            // este evento ja foi cancelado, com outra sequencia: a frase diz isso, e nada mais se envia
+            r.seq = feito;
+            break r;
+        }
         // outro programa numerou assim o cancelamento de outro evento; a sequencia que a pessoa escolheu nao se troca
         if sequencia.is_some() || !cancela_outro(&r, &nprot) {
             break r;

@@ -366,6 +366,57 @@ async fn o_cancelamento_de_outro_comprovante_nao_passa_por_este() {
     assert_eq!(ficou.len(), 4, "{ficou:?}");
 }
 
+/// A 1 e' do cancelamento de outro, e a 2 ja e' a deste: nada mais se envia, e a frase diz que ele vale. A sequencia absurda e'
+/// recusada, nunca um estouro.
+#[tokio::test]
+async fn o_cancelamento_deste_ao_lado_do_de_outro_se_reconhece() {
+    let (c, chave) = com_nota("nfe-perdida-ao-lado", vec![(EVT, reg())]).await;
+    comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    for pasta in [&chave, "35261011222333000181550010000009001123456780"] {
+        let r = cancelar_entrega(
+            &c.ctx(),
+            pasta,
+            TipoEntrega::Comprovante,
+            Some(NPROT_EVT),
+            Some(u32::MAX),
+        )
+        .await;
+        assert!(r.is_err(), "{r:?}");
+    }
+    c.roteiro(vec![
+        (EVT, duplicado()),
+        (
+            CON,
+            consulta_com(vec![
+                (
+                    "110131",
+                    1,
+                    "135",
+                    "<nProtEvento>135260000000099</nProtEvento>".into(),
+                ),
+                (
+                    "110131",
+                    2,
+                    "135",
+                    format!("<nProtEvento>{NPROT_EVT}</nProtEvento>"),
+                ),
+            ]),
+        ),
+    ]);
+    let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
+        .await
+        .unwrap();
+    assert!(
+        r.resultado.frase.contains("nao ha o que pedir de novo"),
+        "{}",
+        r.resultado.frase
+    );
+    assert_eq!(sequencias(&c), ["1", "1"]);
+    assert!(entregas_valendo(&c.notas.registro(&chave).unwrap()).is_empty());
+}
+
 /// As sequencias todas de cancelamentos de outros eventos: cinco tentativas, e a frase nao manda a uma que nao existe.
 #[tokio::test]
 async fn o_cancelamento_de_entrega_para_depois_de_cinco_tentativas() {

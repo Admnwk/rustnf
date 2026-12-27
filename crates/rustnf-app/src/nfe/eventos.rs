@@ -304,7 +304,7 @@ pub async fn corrigir<T: Transporte>(
         ));
     }
     let ultima = if sequencia.is_none() {
-        MAX_SEQ_CARTA.min(seq + SEQUENCIAS_TENTADAS - 1)
+        MAX_SEQ_CARTA.min(seq.saturating_add(SEQUENCIAS_TENTADAS - 1))
     } else {
         seq
     };
