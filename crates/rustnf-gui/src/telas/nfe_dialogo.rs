@@ -631,7 +631,8 @@ impl DialogoNfe {
 
     fn aplicar(&mut self, resposta: Resposta, window: &mut Window, cx: &mut Context<Self>) {
         let mexeu = match &resposta {
-            Resposta::Pedido(d) => d.mexeu_na_pasta(),
+            // tambem o pedido recusado e a conferencia podem ter trazido um evento que a pasta nao tinha
+            Resposta::Pedido(_) => true,
             Resposta::Consulta(c) => c.mexeu_na_pasta,
             Resposta::Retomada(r) => !r.linhas.is_empty(),
         };

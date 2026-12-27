@@ -88,7 +88,7 @@ async fn a_carta_perdida_vai_para_a_pasta_e_a_seguinte_sai_com_a_sequencia_2() {
         assert_eq!(j["status"], "rejeitado", "{rotulo}: {j}");
         let frase = j["frase"].as_str().unwrap();
         assert!(
-            frase.contains(PERDIDA) && frase.contains("NAO foi registrada"),
+            frase.contains(PERDIDA) && frase.contains("NAO foi registrado"),
             "{rotulo}: {frase}"
         );
         assert_eq!(r.erro().unwrap().codigo_saida(), 3);
@@ -160,8 +160,69 @@ async fn a_573_que_se_repete_para_depois_de_cinco_tentativas() {
     }
     let (c, chave) = com_nota("nfe-perdida-repete", roteiro).await;
     let r = corrigir(&c.ctx(), &chave, NOVA, None).await.unwrap();
-    assert_eq!(r.para_json()["status"], "sem_resposta");
+    let j = r.para_json();
+    assert_eq!(j["status"], "sem_resposta");
+    assert!(
+        j["frase"]
+            .as_str()
+            .unwrap()
+            .contains("informando a sequencia"),
+        "{j}"
+    );
     assert_eq!(sequencias(&c), ["1", "2", "3", "4", "5"]);
+}
+
+/// A sequencia escolhida por quem pede, ja usada por uma carta que a pasta conhece: nao se fala em envio anterior perdido.
+#[tokio::test]
+async fn a_carta_que_a_pasta_ja_tinha_nao_e_dada_por_achada() {
+    let (c, chave) = com_nota(
+        "nfe-perdida-conhecida",
+        vec![(EVT, reg()), (EVT, duplicado()), (CON, com_a_carta())],
+    )
+    .await;
+    corrigir(&c.ctx(), &chave, PERDIDA, None).await.unwrap();
+    let r = corrigir(&c.ctx(), &chave, NOVA, Some(1)).await.unwrap();
+    assert!(r.anterior.is_none());
+    let j = r.para_json();
+    assert!(
+        j["frase"].as_str().unwrap().contains("sequencia seguinte"),
+        "{j}"
+    );
+}
+
+/// A consulta mostra a carta sem o texto: pode ser a de agora, e ninguem afirma o contrario. A pasta passa a conta-la.
+#[tokio::test]
+async fn a_carta_sem_conteudo_na_consulta_segue_sem_resposta() {
+    let vazia = consulta_com(vec![("110110", 1, "135", String::new())]);
+    let (c, chave) = com_nota(
+        "nfe-perdida-vazia",
+        vec![(EVT, duplicado()), (CON, vazia), (EVT, reg())],
+    )
+    .await;
+    let r = corrigir(&c.ctx(), &chave, NOVA, None).await.unwrap();
+    let j = r.para_json();
+    assert_eq!(j["status"], "sem_resposta");
+    assert!(j["frase"].as_str().unwrap().contains("PODE ser"), "{j}");
+    corrigir(&c.ctx(), &chave, NOVA, None).await.unwrap();
+    assert_eq!(sequencias(&c), ["1", "2"]);
+}
+
+/// Um evento fora do leiaute na resposta nao esconde os outros.
+#[tokio::test]
+async fn o_evento_ilegivel_da_consulta_nao_esconde_a_carta() {
+    let (c, chave) = com_nota("nfe-perdida-ilegivel", vec![]).await;
+    let quebrado = "<procEventoNFe versao=\"1.00\"><evento/></procEventoNFe>";
+    let carta_1 = proc_na_consulta(&chave, "110110", 1, "135", &carta(PERDIDA));
+    let miolo = format!(
+        "{}{quebrado}{carta_1}",
+        prot(&chave, "100", "Autorizado o uso da NF-e", NPROT)
+    );
+    let ret = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo);
+    c.roteiro(vec![(EVT, duplicado()), (CON, ok(CON, &ret))]);
+    let r = corrigir(&c.ctx(), &chave, NOVA, None).await.unwrap();
+    assert!(r.resultado.frase.contains(PERDIDA), "{}", r.resultado.frase);
+    assert_eq!(sequencias(&c), ["1"], "a sequencia nao avanca");
+    assert_eq!(guardados(&c, &chave).len(), 1);
 }
 
 /// A pasta que nao grava: a mensagem diz a verdade, e nao que a carta foi guardada.
@@ -185,6 +246,102 @@ async fn a_carta_perdida_que_a_pasta_nao_grava_e_dita_assim() {
     assert!(guardados(&c, &chave).is_empty());
 }
 
+/// A consulta que a pasta nao grava: a resposta da SEFAZ chega a quem pediu, com o aviso.
+#[tokio::test]
+async fn a_consulta_com_a_pasta_que_nao_grava_ainda_responde() {
+    let (c, chave) = com_nota("nfe-perdida-consulta-disco", vec![(CON, com_a_carta())]).await;
+    std::fs::create_dir_all(arquivo(&c, &chave, "110110-1")).unwrap();
+    let v = consultar(&c.ctx(), &chave).await.unwrap();
+    assert_eq!(v.situacao, Some(Situacao::Autorizada));
+    assert!(v.evento_sem_pasta && v.eventos_guardados.is_empty());
+    let j = v.para_json();
+    assert!(
+        j["aviso"].as_str().unwrap().contains("nao pode guardar"),
+        "{j}"
+    );
+}
+
+/// O cancelamento da entrega vale para o evento do `nProtEvento`, ainda que outro programa o tenha numerado de outro jeito.
+#[tokio::test]
+async fn o_cancelamento_de_entrega_segue_o_protocolo_e_nao_a_sequencia() {
+    let cancela =
+        |p: &str| format!("<descEvento>Cancelamento</descEvento><nProtEvento>{p}</nProtEvento>");
+    let (c, chave) = com_nota("nfe-perdida-protocolo", vec![]).await;
+    let ev = |tipo: &str, seq: u32, nprot: &str, det: &str| {
+        proc_na_consulta(&chave, tipo, seq, "135", det).replace(NPROT_PERDIDO, nprot)
+    };
+    let miolo = [
+        prot(&chave, "100", "Autorizado o uso da NF-e", NPROT),
+        ev("110130", 1, "135260000000061", "<xNome>A</xNome>"),
+        ev("110130", 2, "135260000000062", "<xNome>B</xNome>"),
+        ev("110131", 1, "135260000000063", &cancela("135260000000062")),
+    ]
+    .concat();
+    let ret = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo);
+    c.roteiro(vec![(CON, ok(CON, &ret))]);
+    consultar(&c.ctx(), &chave).await.unwrap();
+    let valem: Vec<(String, u32)> = guardados(&c, &chave)
+        .into_iter()
+        .map(|(t, s, _)| (t, s))
+        .collect();
+    assert_eq!(
+        valem,
+        [
+            ("110130".to_string(), 1),
+            ("110130".to_string(), 2),
+            ("110131".to_string(), 2)
+        ],
+        "o cancelado e' o 2"
+    );
+    assert_eq!(
+        entregas_valendo(&c.notas.registro(&chave).unwrap()),
+        [TipoEntrega::Comprovante]
+    );
+}
+
+/// O comprovante achado ja estava cancelado: nao se manda cancelar de novo, e o proximo sai.
+#[tokio::test]
+async fn o_comprovante_perdido_e_ja_cancelado_libera_o_proximo() {
+    let (c, chave) = com_nota(
+        "nfe-perdida-cancelado",
+        vec![
+            (EVT, duplicado()),
+            (
+                CON,
+                consulta_com(vec![
+                    ("110130", 1, "135", "<xNome>Outra pessoa</xNome>".into()),
+                    ("110131", 1, "135", "<xNome>-</xNome>".into()),
+                ]),
+            ),
+            (EVT, reg()),
+        ],
+    )
+    .await;
+    let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    assert!(
+        r.resultado.frase.contains("ja foi cancelado"),
+        "{}",
+        r.resultado.frase
+    );
+    let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    assert!(r.erro().is_none(), "{}", r.resultado.frase);
+    assert_eq!(sequencias(&c), ["1", "2"]);
+}
+
+fn dados() -> DadosComprovante<'static> {
+    DadosComprovante {
+        entregue_em: DateTime::parse_from_rfc3339("2026-10-03T08:30:00-03:00").unwrap(),
+        documento_recebedor: "123456789",
+        nome_recebedor: "Maria da Conceicao",
+        imagem: b"assinatura do recebedor",
+        posicao: None,
+    }
+}
+
 /// O comprovante repetido leva outra hora de geracao do hash: a SEFAZ responde 573, e ele e' o mesmo que ja esta la.
 #[tokio::test]
 async fn o_comprovante_perdido_vai_para_a_pasta_e_pode_ser_cancelado() {
@@ -201,14 +358,7 @@ async fn o_comprovante_perdido_vai_para_a_pasta_e_pode_ser_cancelado() {
         ],
     )
     .await;
-    let dados = DadosComprovante {
-        entregue_em: DateTime::parse_from_rfc3339("2026-10-03T08:30:00-03:00").unwrap(),
-        documento_recebedor: "123456789",
-        nome_recebedor: "Maria da Conceicao",
-        imagem: b"assinatura do recebedor",
-        posicao: None,
-    };
-    let r = comprovar_entrega(&c.ctx(), &chave, &dados, None)
+    let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
         .await
         .unwrap();
     let j = r.para_json();

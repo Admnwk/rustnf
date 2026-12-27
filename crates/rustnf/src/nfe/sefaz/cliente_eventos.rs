@@ -561,7 +561,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         c: &super::resultado::Resultado,
         deve_existir: bool,
     ) -> ResultadoEvento {
-        let eventos = re::eventos_da_consulta(&c.xml_retorno).unwrap_or_default();
+        let eventos = re::eventos_legiveis(&c.xml_retorno).unwrap_or_default();
         let achado = eventos.iter().find_map(|e| {
             let mesmo = e.tp_evento == p.tp_evento && e.seq == Some(p.seq);
             registrado_do(&e.registro, &p.tp_evento)

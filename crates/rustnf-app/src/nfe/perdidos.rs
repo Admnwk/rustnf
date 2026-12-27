@@ -7,13 +7,12 @@
 
 use rustnf::nfe::sefaz::evento::CARTA_CORRECAO;
 use rustnf::nfe::sefaz::resposta::ler_consulta;
-use rustnf::nfe::sefaz::resposta_evento::{eventos_da_consulta, ProcEvento};
+use rustnf::nfe::sefaz::resposta_evento::{eventos_legiveis, ProcEvento};
 use rustnf::nfe::sefaz::{DesfechoEvento, ResultadoEvento, Transporte};
 
 use super::eventos::local;
 use super::Contexto;
 use crate::notas::nfe::{EventoGuardado, NotasNfe};
-use crate::notas::ErroNotas;
 
 /// Os eventos que a pasta acompanha: cancelamento, carta de correcao, e o comprovante e o insucesso de entrega com os
 /// cancelamentos deles. O EPEC tem caminho proprio (a retomada).
@@ -30,18 +29,32 @@ const DA_PASTA: [&str; 6] = [
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Anterior {
-    /// A consulta o mostrou. O pedido de agora NAO foi registrado.
+    /// A consulta o mostrou, com outro conteudo. O pedido de agora NAO foi registrado.
     Mostrado {
         /// A sequencia dele.
         sequencia: u32,
-        /// O texto, se e' carta de correcao e deu para ler.
+        /// O texto, se e' carta de correcao.
         texto: Option<String>,
+        /// Ele foi guardado na pasta de notas.
+        guardado: bool,
+        /// O comprovante (ou o insucesso) ja foi cancelado: nao vale mais.
+        cancelado: bool,
+    },
+    /// A consulta o mostrou sem o conteudo: ele pode ser o pedido de agora.
+    SemConteudo {
+        /// A sequencia dele.
+        sequencia: u32,
         /// Ele foi guardado na pasta de notas.
         guardado: bool,
     },
     /// A SEFAZ diz que ele existe e a consulta nao o mostra. A carta de agora saiu com a sequencia seguinte e o substitui.
     Escondido {
         /// A sequencia dele.
+        sequencia: u32,
+    },
+    /// Ha' tantos assim que a carta parou de tentar: nada mais foi enviado.
+    Limite {
+        /// A ultima sequencia tentada.
         sequencia: u32,
     },
 }
@@ -51,7 +64,7 @@ impl Anterior {
     #[must_use]
     pub fn aviso(&self) -> Option<String> {
         match self {
-            Self::Mostrado { .. } => None,
+            Self::Mostrado { .. } | Self::SemConteudo { .. } | Self::Limite { .. } => None,
             Self::Escondido { sequencia } => Some(format!(
                 "a SEFAZ ja tinha a carta de sequencia {sequencia} desta nota, que a consulta nao mostra: vale a de agora, que a \
                  substitui; confira se o texto leva todas as correcoes"
@@ -67,41 +80,98 @@ fn vale(e: &ProcEvento, chave: &str) -> bool {
         && (e.registro.cstat == "135" || (e.registro.cstat == "155" && e.tp_evento == "110111"))
 }
 
-fn eventos(ret_consulta: &str) -> Vec<ProcEvento> {
+fn eventos(ret_consulta: &str, chave: &str) -> Vec<ProcEvento> {
     // CALADO-OK: sem resposta da consulta nao ha evento a ler, e a tela ja diz que ela nao respondeu
-    eventos_da_consulta(ret_consulta).unwrap_or_default()
+    let mut v = eventos_legiveis(ret_consulta).unwrap_or_default();
+    v.retain(|e| vale(e, chave) && e.seq.is_some());
+    v
 }
 
-/// Guarda na pasta os eventos registrados que a consulta mostra e a pasta nao tem. O que ja esta la' nao se troca.
+/// O tipo do evento que este cancela, nos de entrega.
+fn cancela(tipo: &str) -> Option<&'static str> {
+    match tipo {
+        "110131" => Some("110130"),
+        "110193" => Some("110192"),
+        _ => None,
+    }
+}
+
+/// Os eventos da consulta como a pasta os anota. O cancelamento da entrega leva a sequencia do evento que cancela: e' por
+/// ela que a pasta sabe qual deixou de valer, e outro programa pode te-lo numerado de outro jeito. O `nProtEvento` decide.
+fn como_na_pasta(achados: &[ProcEvento], ja_tem: &[EventoGuardado]) -> Vec<EventoGuardado> {
+    let mut v: Vec<EventoGuardado> = Vec::new();
+    for e in achados {
+        let mut sequencia = e.seq.unwrap_or(1);
+        if let (Some(original), Some(p)) = (cancela(&e.tp_evento), e.protocolo_cancelado()) {
+            let na_consulta = achados
+                .iter()
+                .find(|o| o.tp_evento == original && o.registro.protocolo == p)
+                .and_then(|o| o.seq);
+            let na_pasta = || {
+                ja_tem
+                    .iter()
+                    .find(|o| o.tipo == original && o.protocolo == p)
+                    .map(|o| o.sequencia)
+            };
+            sequencia = na_consulta.or_else(na_pasta).unwrap_or(sequencia);
+        }
+        v.push(EventoGuardado {
+            tipo: e.tp_evento.clone(),
+            sequencia,
+            protocolo: e.registro.protocolo.clone(),
+        });
+    }
+    v
+}
+
+/// O que a consulta trouxe para a pasta.
+#[derive(Debug, Default)]
+pub(super) struct Trazidos {
+    /// Os eventos guardados agora.
+    pub guardados: Vec<EventoGuardado>,
+    /// Algum ficou de fora: a pasta nao gravou.
+    pub faltou: bool,
+}
+
+/// Guarda na pasta os eventos registrados que a consulta mostra e a pasta nao tem. O que ja esta la' nao se troca. A falha
+/// de gravacao nao vira erro: a resposta da SEFAZ vale assim mesmo, e quem chama diz que a pasta ficou sem o evento.
 pub(super) fn guardar_os_da_consulta(
     notas: &NotasNfe,
     chave: &str,
     ret_consulta: &str,
-) -> Result<Vec<EventoGuardado>, ErroNotas> {
-    let achados = eventos(ret_consulta);
+) -> Trazidos {
+    let mut t = Trazidos::default();
+    let achados = eventos(ret_consulta, chave);
     if achados.is_empty() {
-        return Ok(Vec::new());
+        return t;
     }
-    let ja_tem = notas.registro(chave)?.eventos;
-    let mut novos = Vec::new();
-    for e in achados.iter().filter(|e| vale(e, chave)) {
-        let Some(sequencia) = e.seq else { continue };
-        if ja_tem
-            .iter()
-            .any(|g| g.tipo == e.tp_evento && g.sequencia == sequencia)
-        {
+    let Ok(nota) = notas.registro(chave) else {
+        t.faltou = true;
+        return t;
+    };
+    for (e, evento) in achados.iter().zip(como_na_pasta(&achados, &nota.eventos)) {
+        if tem(&nota.eventos, &evento.tipo, evento.sequencia) {
             continue;
         }
-        let evento = EventoGuardado {
-            tipo: e.tp_evento.clone(),
-            sequencia,
-            protocolo: e.registro.protocolo.clone(),
-        };
         let xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>{}", e.cru);
-        notas.guardar_evento(chave, &evento, &xml, "")?;
-        novos.push(evento);
+        match notas.guardar_evento(chave, &evento, &xml, "") {
+            Ok(()) => t.guardados.push(evento),
+            Err(_) => t.faltou = true,
+        }
     }
-    Ok(novos)
+    t
+}
+
+fn tem(eventos: &[EventoGuardado], tipo: &str, sequencia: u32) -> bool {
+    eventos
+        .iter()
+        .any(|g| g.tipo == tipo && g.sequencia == sequencia)
+}
+
+fn do_pedido(r: &ResultadoEvento) -> Option<ProcEvento> {
+    eventos(&r.xml_retorno, &r.chave)
+        .into_iter()
+        .find(|e| e.tp_evento == r.tp_evento && e.seq == Some(r.seq))
 }
 
 /// A SEFAZ disse que a sequencia deste pedido esta usada, e a consulta da nota respondeu sem mostrar por quem.
@@ -109,75 +179,95 @@ pub(super) fn escondido(r: &ResultadoEvento) -> bool {
     r.ja_registrado
         && r.desfecho == DesfechoEvento::SemResposta
         && ler_consulta(&r.xml_retorno).is_ok_and(|c| matches!(c.cab.cstat.as_str(), "100" | "150"))
-        && !eventos(&r.xml_retorno).iter().any(|e| do_pedido(e, r))
+        && do_pedido(r).is_none()
 }
 
-fn do_pedido(e: &ProcEvento, r: &ResultadoEvento) -> bool {
-    vale(e, &r.chave) && e.tp_evento == r.tp_evento && e.seq == Some(r.seq)
+/// A carta parou de tentar na sequencia `r.seq`, ainda usada por outra que a consulta nao mostra: a frase diz como seguir.
+pub(super) fn no_limite(r: &mut ResultadoEvento) -> Anterior {
+    r.frase = format!(
+        "A SEFAZ diz que as sequencias ate a {} ja tem carta de correcao desta nota, e a consulta nao mostra nenhuma: a carta de \
+         agora NAO foi registrada. Consulte a nota mais tarde ou peca de novo informando a sequencia.",
+        r.seq
+    );
+    Anterior::Limite { sequencia: r.seq }
 }
 
 /// Se quem ocupa a sequencia deste pedido e' um evento que a pasta nao conhecia, guarda-o e troca a frase do resultado: o que
-/// a SEFAZ ja tinha, e o que fazer. A nota de fora da pasta fica com a frase da biblioteca (a sequencia e' de quem pede).
+/// a SEFAZ ja tinha, e o que fazer. A nota de fora da pasta e o evento que ela ja tinha ficam com a frase da biblioteca (a
+/// sequencia foi escolhida por quem pediu).
 pub(super) fn resolver<T: Transporte>(
     ctx: &Contexto<'_, T>,
     r: &mut ResultadoEvento,
 ) -> Option<Anterior> {
-    let ocupada = match &r.desfecho {
-        DesfechoEvento::Rejeitado { cstat, .. } => cstat == "573",
-        DesfechoEvento::SemResposta => true,
-        _ => false,
-    };
-    if !ocupada {
+    let outro_conteudo =
+        matches!(&r.desfecho, DesfechoEvento::Rejeitado { cstat, .. } if cstat == "573");
+    if !outro_conteudo && r.desfecho != DesfechoEvento::SemResposta {
         return None;
     }
-    let notas = ctx.notas.filter(|_| local(ctx, &r.chave).is_some())?;
-    let anterior = eventos(&r.xml_retorno)
-        .into_iter()
-        .find(|e| do_pedido(e, r))?;
-    let guardado = guardar_os_da_consulta(notas, &r.chave, &r.xml_retorno).is_ok();
-    let texto = anterior.correcao();
+    let antes = local(ctx, &r.chave)?;
+    let notas = ctx.notas?;
+    let evento = do_pedido(r)?;
+    if tem(&antes.eventos, &r.tp_evento, r.seq) {
+        return None;
+    }
+    guardar_os_da_consulta(notas, &r.chave, &r.xml_retorno);
+    let agora = local(ctx, &r.chave).map_or(antes.eventos, |n| n.eventos);
+    let guardado = tem(&agora, &r.tp_evento, r.seq);
     let na_pasta = if guardado {
-        "Ela agora esta na pasta de notas"
+        "O que a SEFAZ tem agora esta na pasta de notas."
     } else {
-        "A pasta de notas nao pode ser atualizada: libere a gravacao nela e consulte a nota antes de pedir de novo"
+        "A pasta de notas nao pode ser atualizada: libere a gravacao nela e consulte a nota antes de pedir de novo."
     };
-    let (motivo, frase) = if r.tp_evento == CARTA_CORRECAO {
+    if !outro_conteudo {
+        r.frase = format!(
+            "Sem resposta da SEFAZ. A consulta mostra um registro igual a este (sequencia {}), sem o conteudo: ele PODE ser o \
+             pedido de agora. {na_pasta} Confira na SEFAZ antes de pedir de novo.",
+            r.seq
+        );
+        return Some(Anterior::SemConteudo {
+            sequencia: r.seq,
+            guardado,
+        });
+    }
+    let texto = evento.correcao();
+    let cancelado = [("110130", "110131"), ("110192", "110193")]
+        .iter()
+        .any(|(tipo, cancelamento)| *tipo == r.tp_evento && tem(&agora, cancelamento, r.seq));
+    let (motivo, o_que_fazer) = if r.tp_evento == CARTA_CORRECAO {
         let qual = texto
             .as_ref()
             .map_or_else(String::new, |t| format!(": \"{t}\""));
-        let motivo = format!(
-            "a SEFAZ ja tinha a carta de sequencia {} desta nota, de um envio sem resposta{qual}",
-            r.seq
-        );
-        let frase = format!(
-            "A carta de agora NAO foi registrada: {motivo}. {na_pasta}. A carta nova substitui a anterior: junte no texto todas as \
-             correcoes que ainda valem e peca de novo."
-        );
-        (motivo, frase)
+        (
+            format!(
+                "a SEFAZ ja tinha a carta de sequencia {} desta nota, de um envio anterior{qual}",
+                r.seq
+            ),
+            "A carta nova substitui a anterior: junte no texto todas as correcoes que ainda valem e peca de novo.",
+        )
     } else {
-        let motivo = format!(
-            "a SEFAZ ja tinha este registro (sequencia {}), de um envio sem resposta",
-            r.seq
-        );
-        let o_que_fazer = if matches!(r.tp_evento.as_str(), "110131" | "110193") {
-            "O cancelamento anterior vale: nao ha o que pedir de novo."
-        } else {
-            "O anterior vale; para registrar outro, cancele-o antes."
-        };
-        let frase = format!(
-            "O pedido de agora NAO foi registrado: {motivo}. {}. {o_que_fazer}",
-            na_pasta.replacen("Ela agora", "Ele agora", 1)
-        );
-        (motivo, frase)
+        (
+            format!(
+                "a SEFAZ ja tinha este registro (sequencia {}), de um envio anterior",
+                r.seq
+            ),
+            if cancela(&r.tp_evento).is_some() {
+                "O cancelamento anterior vale: nao ha o que pedir de novo."
+            } else if cancelado {
+                "O anterior ja foi cancelado: peca de novo."
+            } else {
+                "O anterior vale; para registrar outro, cancele-o antes."
+            },
+        )
     };
+    r.frase = format!("O pedido de agora NAO foi registrado: {motivo}. {na_pasta} {o_que_fazer}");
     r.desfecho = DesfechoEvento::Rejeitado {
         cstat: "573".into(),
         motivo,
     };
-    r.frase = frase;
     Some(Anterior::Mostrado {
         sequencia: r.seq,
         texto,
         guardado,
+        cancelado,
     })
 }

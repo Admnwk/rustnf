@@ -191,6 +191,13 @@ impl ConsultaNfe {
                 nomes.join(", ")
             );
         }
+        if c.evento_sem_pasta {
+            s.texto = format!(
+                "{} A SEFAZ tem um registro desta nota que a pasta de notas não pôde guardar: libere a gravação nela e confira de novo.",
+                s.texto
+            );
+            s.gravidade = Gravidade::Aviso;
+        }
         if let Some(d) = c.aviso {
             s.texto = format!("{} {}", s.texto, texto_das_duas_notas(d));
             if s.gravidade == Gravidade::Ok {
@@ -701,6 +708,7 @@ mod testes {
             aviso: None,
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
+            evento_sem_pasta: false,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert_eq!(c.codigo, "656");
@@ -723,6 +731,7 @@ mod testes {
                 aviso: None,
                 em_outra_janela: false,
                 eventos_guardados: Vec::new(),
+                evento_sem_pasta: false,
             }))
         };
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
@@ -741,6 +750,7 @@ mod testes {
                 aviso: None,
                 em_outra_janela: false,
                 eventos_guardados: Vec::new(),
+                evento_sem_pasta: false,
             }))
         };
         assert!(fora_da_pasta(&cancelada).registrado());
@@ -774,10 +784,12 @@ mod testes {
                 sequencia: 1,
                 protocolo: "1".into(),
             }],
+            evento_sem_pasta: true,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
         assert!(c.texto.contains("1ª carta de correção"), "{c:?}");
+        assert!(c.texto.contains("libere a gravação"), "{c:?}");
         let mut recusada = resultado.clone();
         recusada.desfecho = Desfecho::Rejeitada {
             cstat: "611".into(),
@@ -789,6 +801,7 @@ mod testes {
             aviso: Some(DuasNotas::RetomeEstaAntes),
             em_outra_janela: true,
             eventos_guardados: Vec::new(),
+            evento_sem_pasta: false,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("outra janela") && !c.texto.contains("livre"));
@@ -804,6 +817,7 @@ mod testes {
                 aviso: None,
                 em_outra_janela,
                 eventos_guardados: Vec::new(),
+                evento_sem_pasta: false,
             }));
             assert_eq!(
                 matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("outra janela")),
@@ -816,6 +830,7 @@ mod testes {
             aviso: Some(DuasNotas::OriginalPodeValer),
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
+            evento_sem_pasta: false,
         }));
         assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }

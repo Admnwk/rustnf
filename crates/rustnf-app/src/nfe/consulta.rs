@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::duas_notas::DuasNotas;
 use super::emissao::aplicar_e_ler;
-use super::perdidos::guardar_os_da_consulta;
+use super::perdidos::{guardar_os_da_consulta, Trazidos};
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::{chave_limpa, Contexto};
 use crate::config::Config;
@@ -74,6 +74,8 @@ pub struct Consultada {
     /// Os eventos registrados que a pasta nao tinha e a consulta trouxe (a resposta do envio tinha se perdido, ou eles sairam de
     /// outro programa).
     pub eventos_guardados: Vec<EventoGuardado>,
+    /// A consulta mostrou um evento que a pasta nao tem, e a pasta nao pode ser atualizada.
+    pub evento_sem_pasta: bool,
 }
 
 impl Consultada {
@@ -82,6 +84,10 @@ impl Consultada {
         "a nota esta sendo enviada ou corrigida em outra janela, e esta resposta nao foi para a pasta de notas: consulte de novo \
          em instantes";
 
+    /// O que dizer quando a pasta nao gravou um evento que a consulta mostrou.
+    pub const EVENTO_SEM_PASTA: &'static str =
+        "a SEFAZ tem um evento desta nota que a pasta de notas nao pode guardar: libere a gravacao nela e consulte de novo";
+
     /// O JSON: o do resultado mais `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
@@ -89,7 +95,8 @@ impl Consultada {
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
         let duas = self.aviso.map(DuasNotas::texto);
         let outra = self.em_outra_janela.then_some(Self::EM_OUTRA_JANELA);
-        let avisos: Vec<&str> = duas.into_iter().chain(outra).collect();
+        let evento = self.evento_sem_pasta.then_some(Self::EVENTO_SEM_PASTA);
+        let avisos: Vec<&str> = duas.into_iter().chain(outra).chain(evento).collect();
         if !avisos.is_empty() {
             v["aviso"] = json!(avisos.join(". "));
         }
@@ -136,10 +143,10 @@ pub async fn consultar<T: Transporte>(
         (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
         _ => (None, false),
     };
-    let mut eventos_guardados = Vec::new();
+    let mut trazidos = Trazidos::default();
     if let (Some(n), true, false) = (ctx.notas, ficou.is_some(), em_outra_janela) {
-        eventos_guardados = guardar_os_da_consulta(n, &chave, &resultado.xml_retorno)?;
-        if !eventos_guardados.is_empty() {
+        trazidos = guardar_os_da_consulta(n, &chave, &resultado.xml_retorno);
+        if !trazidos.guardados.is_empty() {
             ficou = Some(n.registro(&chave)?);
         }
     }
@@ -153,7 +160,8 @@ pub async fn consultar<T: Transporte>(
         situacao,
         aviso,
         em_outra_janela,
-        eventos_guardados,
+        eventos_guardados: trazidos.guardados,
+        evento_sem_pasta: trazidos.faltou,
     })
 }
 

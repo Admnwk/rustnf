@@ -226,11 +226,23 @@ impl ProcEvento {
     /// O texto da carta de correcao (`detEvento/xCorrecao`); `None` se o evento nao o traz.
     #[must_use]
     pub fn correcao(&self) -> Option<String> {
-        // CALADO-OK: sem o texto, quem chama diz que a carta existe e nao o que ela corrige
+        self.do_detalhe("xCorrecao")
+    }
+
+    /// O protocolo do evento que este cancela (`detEvento/nProtEvento`); `None` se o evento nao o traz.
+    #[must_use]
+    pub fn protocolo_cancelado(&self) -> Option<String> {
+        self.do_detalhe("nProtEvento")
+    }
+
+    fn do_detalhe(&self, campo: &str) -> Option<String> {
+        // CALADO-OK: `None` diz a quem chama que o campo nao veio
         let doc = Document::parse(&self.cru).ok()?;
         let texto = doc
             .descendants()
-            .find(|n| n.is_element() && n.tag_name().name() == "xCorrecao")?
+            .find(|n| n.is_element() && n.tag_name().name() == "detEvento")?
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == campo)?
             .text()?
             .trim();
         (!texto.is_empty()).then(|| texto.to_string())
@@ -279,6 +291,19 @@ fn proc_de(p: Node<'_, '_>, texto: &str) -> Result<ProcEvento, ErroResposta> {
 pub fn ler_proc_evento(texto: &str) -> Result<ProcEvento, ErroResposta> {
     let doc = abrir(texto, "procEventoNFe")?;
     proc_de(doc.root_element(), texto)
+}
+
+/// Como [`eventos_da_consulta`], sem os `procEventoNFe` fora do leiaute: um que nao se le nao esconde os outros da nota.
+///
+/// # Errors
+///
+/// [`ErroResposta`] se o texto nao e' o `retConsSitNFe`.
+pub fn eventos_legiveis(texto: &str) -> Result<Vec<ProcEvento>, ErroResposta> {
+    let doc = abrir(texto, "retConsSitNFe")?;
+    Ok(filhos(doc.root_element(), "procEventoNFe")
+        // CALADO-OK: o evento que nao se le e' como o que a consulta nao mostra, e quem chama trata esse caso
+        .filter_map(|p| proc_de(p, texto).ok())
+        .collect())
 }
 
 /// Os `procEventoNFe` de um `retConsSitNFe` (a consulta devolve os eventos da NF-e), cada um lido e com o texto pronto

@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use super::duas_notas::DuasNotas;
 use super::emissao::{em_outra_janela, preparar_e_gravar};
 use super::pedido::avisos_json;
-use super::perdidos::{escondido, resolver, Anterior};
+use super::perdidos::{escondido, no_limite, resolver, Anterior};
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
@@ -324,9 +324,12 @@ pub async fn corrigir<T: Transporte>(
         anterior = Some(Anterior::Escondido { sequencia: seq });
         seq += 1;
     };
-    // o aviso da escondida so' vale para a carta que saiu; a que a consulta mostra tem a frase propria
-    let mostrada = resolver(ctx, &mut r);
-    let anterior = mostrada.or(anterior.filter(|_| r.registrado()));
+    let anterior = if sequencia.is_none() && escondido(&r) {
+        Some(no_limite(&mut r))
+    } else {
+        // o aviso da escondida so' vale para a carta que saiu; a que a consulta mostra tem a frase propria
+        resolver(ctx, &mut r).or(anterior.filter(|_| r.registrado()))
+    };
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     Ok(Registrado {
         chave,
