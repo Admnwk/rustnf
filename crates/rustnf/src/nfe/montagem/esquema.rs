@@ -259,6 +259,7 @@ const SELETIVO: &[Campo] = &[
     folha("litros_alcool"),
     folha("cst_reg"),
     folha("cclass_trib_is_reg"),
+    folha("ajuste_tolerancia"),
     folha("mes_ref"),
 ];
 

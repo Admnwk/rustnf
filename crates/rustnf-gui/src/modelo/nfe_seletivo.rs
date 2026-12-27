@@ -388,6 +388,7 @@ fn entrada(i: &ItemNfe, c: &ContextoNfe, doc: Documento) -> Option<EntradaIS> {
         litros_alcool: grande(p.litros, &s.litros),
         cst_reg: reg.and_then(|r| r.get(..3)).map(str::to_string),
         cclass_trib_is_reg: reg.map(str::to_string),
+        ajuste_tolerancia: None,
     })
 }
 
