@@ -613,6 +613,7 @@ impl DialogoNfe {
                 }
                 this.aplicar(resposta, window, cx);
             })
+            // CALADO-OK: o programa fechou durante o envio, e nao ha tela onde mostrar; o evento registrado ja foi para a pasta
             .ok();
         })
         .detach();
