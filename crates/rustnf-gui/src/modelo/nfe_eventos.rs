@@ -523,22 +523,23 @@ pub enum DesfechoNfe {
     },
 }
 
-/// Ate' que carta de correcao a SEFAZ mostrou ter, no resultado de um pedido de carta: a que saiu agora, ou a que ela ja tinha.
-/// Vale tambem quando a pasta nao a guardou. `None` se a resposta nao diz de carta nenhuma.
+/// Ate' que carta de correcao a SEFAZ ja tem, pelo resultado de um pedido de carta sem sequencia escolhida: a que saiu agora, ou
+/// a que ela ja tinha. Vale tambem quando a pasta nao a guardou. Zero se nao ha nenhuma.
 #[must_use]
-pub fn ate_que_carta(r: &Registrado) -> Option<u32> {
-    let agora = matches!(r.resultado.desfecho, DesfechoEvento::Registrado { .. })
-        .then_some(r.resultado.seq);
-    let antes = match &r.anterior {
+pub fn ate_que_carta(r: &Registrado) -> u32 {
+    let seq = r.resultado.seq;
+    // o pedido so' vai com a sequencia `seq` porque a pasta, ou a recusa da SEFAZ, disse que as anteriores estao usadas
+    let antes = seq.saturating_sub(1);
+    match &r.anterior {
+        _ if matches!(r.resultado.desfecho, DesfechoEvento::Registrado { .. }) => seq,
         Some(
             Anterior::Mostrado { sequencia, .. }
             | Anterior::SemConteudo { sequencia, .. }
             | Anterior::Escondido { sequencia }
             | Anterior::Limite { sequencia },
-        ) => Some(*sequencia),
-        _ => None,
-    };
-    agora.max(antes)
+        ) => antes.max(*sequencia),
+        _ => antes,
+    }
 }
 
 /// O que fazer com a venda que tem duas notas, com as palavras da janela.
@@ -1071,14 +1072,16 @@ mod testes {
         };
         let sem = || DesfechoEvento::SemResposta;
         for (desfecho, seq, anterior, carta) in [
-            (registrado(), 3, None, Some(3)),
+            (registrado(), 3, None, 3),
             (
                 registrado(),
                 2,
                 Some(Anterior::Escondido { sequencia: 1 }),
-                Some(2),
+                2,
             ),
-            (sem(), 1, None, None),
+            (sem(), 1, None, 0),
+            // a 1 estava escondida, e a 2 ficou sem resposta
+            (sem(), 2, None, 1),
             (
                 sem(),
                 4,
@@ -1086,9 +1089,9 @@ mod testes {
                     sequencia: 4,
                     guardado: false,
                 }),
-                Some(4),
+                4,
             ),
-            (sem(), 5, Some(Anterior::Limite { sequencia: 5 }), Some(5)),
+            (sem(), 5, Some(Anterior::Limite { sequencia: 5 }), 5),
             (
                 sem(),
                 1,
@@ -1098,7 +1101,7 @@ mod testes {
                     guardado: false,
                     cancelado: false,
                 }),
-                Some(1),
+                1,
             ),
         ] {
             let mut r = evento(desfecho).unwrap();

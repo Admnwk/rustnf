@@ -144,6 +144,16 @@ pub(super) struct Trazidos {
     pub faltou: bool,
 }
 
+impl Trazidos {
+    /// A maior sequencia das cartas de correcao que a SEFAZ mostrou; zero se nenhuma.
+    pub(super) fn ultima_carta(&self) -> u32 {
+        self.vistos
+            .iter()
+            .filter(|e| e.tipo == CARTA_CORRECAO)
+            .fold(0, |ultima, e| ultima.max(e.sequencia))
+    }
+}
+
 /// Guarda na pasta os eventos registrados que a consulta mostra e a pasta nao tem. O que ja esta la' nao se troca. A falha
 /// de gravacao nao vira erro: a resposta da SEFAZ vale assim mesmo, e quem chama diz que a pasta ficou sem o evento.
 pub(super) fn guardar_os_da_consulta(

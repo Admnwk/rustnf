@@ -416,20 +416,20 @@ pub async fn cancelar_doc(
     )
 }
 
-/// Registra a carta de correcao. Diz tambem ate' que carta a SEFAZ mostrou ter, que a pasta pode nao ter guardado.
+/// Registra a carta de correcao. Diz tambem ate' que carta a SEFAZ ja tem, que a pasta pode nao ter guardado.
 pub async fn corrigir_nfe(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     chave: String,
     correcao: String,
-) -> (DesfechoNfe, Option<u32>) {
+) -> (DesfechoNfe, u32) {
     let s = match montar(&fabrica, preparo, config) {
         Ok(s) => s,
-        Err(e) => return (recusado(&e), None),
+        Err(e) => return (recusado(&e), 0),
     };
     let r = app::corrigir(&s.contexto(), &chave, &correcao, None).await;
-    let carta = r.as_ref().ok().and_then(ate_que_carta);
+    let carta = r.as_ref().map_or(0, ate_que_carta);
     (DesfechoNfe::do_evento(r, PedidoNfe::Corrigir), carta)
 }
 

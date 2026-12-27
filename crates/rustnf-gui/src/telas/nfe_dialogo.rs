@@ -436,8 +436,8 @@ impl DialogoNfe {
         }
     }
 
-    /// A SEFAZ mostrou que a nota do dialogo tem a carta `n`. A conta so' sobe, no formulario aberto e no que abrir depois.
-    fn a_sefaz_tem_a_carta(&mut self, n: u32) {
+    /// A SEFAZ mostrou que a nota do dialogo tem cartas ate' a `n`. A conta so' sobe, no formulario aberto e no que abrir depois.
+    fn a_sefaz_tem_ate_a_carta(&mut self, n: u32) {
         self.corrigir.soube_de(n);
         if let Some(a) = &self.alvo {
             let sabida = self.cartas_na_sefaz.entry(a.chave.clone()).or_default();
@@ -529,7 +529,7 @@ impl DialogoNfe {
             .ok();
             let chave = alvo.as_ref().map(|a| a.chave.clone()).unwrap_or_default();
             let trabalho = async move {
-                let mut carta = None;
+                let mut carta = 0;
                 let resposta = match (op, passo) {
                     (Operacao::Cancelar, Passo::Enviar) => Resposta::Pedido(
                         cancelar_doc(doc, fabrica, preparo, config, chave, cancelar).await,
@@ -591,6 +591,9 @@ impl DialogoNfe {
                         conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await,
                     ),
                 };
+                if let Resposta::Consulta(c) = &resposta {
+                    carta = c.ultima_carta;
+                }
                 (resposta, carta)
             };
             let (resposta, carta) = match fora::rede(trabalho) {
@@ -598,19 +601,17 @@ impl DialogoNfe {
                     let d = DesfechoNfe::SemResposta {
                         texto: "A chamada à SEFAZ foi interrompida.".into(),
                     };
-                    (Resposta::Pedido(d), None)
+                    (Resposta::Pedido(d), 0)
                 }),
                 None => {
                     let d = DesfechoNfe::Recusado {
                         texto: "Não foi possível preparar a chamada de rede.".into(),
                     };
-                    (Resposta::Pedido(d), None)
+                    (Resposta::Pedido(d), 0)
                 }
             };
             this.update_in(cx, |this, window, cx| {
-                if let Some(n) = carta {
-                    this.a_sefaz_tem_a_carta(n);
-                }
+                this.a_sefaz_tem_ate_a_carta(carta);
                 this.aplicar(resposta, window, cx);
             })
             // CALADO-OK: o programa fechou durante o envio, e nao ha tela onde mostrar; o evento registrado ja foi para a pasta

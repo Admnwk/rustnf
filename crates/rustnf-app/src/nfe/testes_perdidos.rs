@@ -254,6 +254,7 @@ async fn a_consulta_com_a_pasta_que_nao_grava_ainda_responde() {
     let v = consultar(&c.ctx(), &chave).await.unwrap();
     assert_eq!(v.situacao, Some(Situacao::Autorizada));
     assert!(v.evento_sem_pasta && v.eventos_guardados.is_empty());
+    assert_eq!(v.ultima_carta, 1, "a carta que nao coube na pasta");
     let j = v.para_json();
     assert!(j["aviso"].as_str().unwrap().contains("nao guardou"), "{j}");
 }
