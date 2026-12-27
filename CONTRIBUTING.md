@@ -28,7 +28,7 @@ Antes de pedir a integração, o CI roda também:
 ```
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo deny check licenses advisories
+cargo deny --all-features --target x86_64-pc-windows-msvc check licenses advisories   # o CI repete no Linux e no Android
 ```
 
 Rode `cargo` com poucos núcleos se a máquina for compartilhada (`CARGO_BUILD_JOBS=2` e `RUST_TEST_THREADS=2`).

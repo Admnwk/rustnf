@@ -143,6 +143,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      # Um sistema por vez, so' os que se publicam. Todos juntos, o cargo-deny junta "a interface so' existe no Windows" com "a parte
+      # dela para Linux" e acusa pacote que nenhum programa daqui leva. Sistema novo na release: um passo a mais.
+      - name: Windows
+        if: always()
+        uses: EmbarkStudios/cargo-deny-action@v2
         with:
+          arguments: --all-features --target x86_64-pc-windows-msvc
+          command: check licenses advisories
+      - name: Linux
+        if: always()
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --all-features --target x86_64-unknown-linux-gnu
+          command: check licenses advisories
+      - name: Android
+        if: always()
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          arguments: --all-features --target aarch64-linux-android --target x86_64-linux-android
           command: check licenses advisories
