@@ -27,7 +27,7 @@ use crate::modelo::mascara::frase;
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_detalhe::LeituraNfe;
 use crate::modelo::nfe_entrega::EnvioDeEntrega;
-use crate::modelo::nfe_eventos::{DesfechoNfe, Faixa, PedidoNfe};
+use crate::modelo::nfe_eventos::{ate_que_carta, DesfechoNfe, Faixa, PedidoNfe};
 use crate::modelo::nfe_lista::{
     codificar_escolha, decodificar_escolha, EscolhaDeNotas, ARQUIVO_DE_PREFERENCIAS,
     LIMITE_DAS_PREFERENCIAS,
@@ -416,22 +416,21 @@ pub async fn cancelar_doc(
     )
 }
 
-/// Registra a carta de correcao.
+/// Registra a carta de correcao. Diz tambem ate' que carta a SEFAZ mostrou ter, que a pasta pode nao ter guardado.
 pub async fn corrigir_nfe(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     chave: String,
     correcao: String,
-) -> DesfechoNfe {
+) -> (DesfechoNfe, Option<u32>) {
     let s = match montar(&fabrica, preparo, config) {
         Ok(s) => s,
-        Err(e) => return recusado(&e),
+        Err(e) => return (recusado(&e), None),
     };
-    DesfechoNfe::do_evento(
-        app::corrigir(&s.contexto(), &chave, &correcao, None).await,
-        PedidoNfe::Corrigir,
-    )
+    let r = app::corrigir(&s.contexto(), &chave, &correcao, None).await;
+    let carta = r.as_ref().ok().and_then(ate_que_carta);
+    (DesfechoNfe::do_evento(r, PedidoNfe::Corrigir), carta)
 }
 
 /// Um evento de entrega (comprovante, insucesso ou o cancelamento de um deles): o envio ja conferido pelo formulario;

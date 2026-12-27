@@ -436,6 +436,15 @@ impl DialogoNfe {
         }
     }
 
+    /// A SEFAZ mostrou que a nota do dialogo tem a carta `n`. A conta so' sobe, no formulario aberto e no que abrir depois.
+    fn a_sefaz_tem_a_carta(&mut self, n: u32) {
+        self.corrigir.soube_de(n);
+        if let Some(a) = &self.alvo {
+            let sabida = self.cartas_na_sefaz.entry(a.chave.clone()).or_default();
+            *sabida = n.max(*sabida);
+        }
+    }
+
     /// A tela leu de novo a nota: o formulario aberto conta as cartas que foram para a pasta depois que ele abriu.
     pub(super) fn a_nota_foi_relida(&mut self, nota: &AlvoNfe, cx: &mut Context<Self>) {
         if self.alvo.as_ref().is_some_and(|a| a.chave == nota.chave) {
@@ -520,13 +529,17 @@ impl DialogoNfe {
             .ok();
             let chave = alvo.as_ref().map(|a| a.chave.clone()).unwrap_or_default();
             let trabalho = async move {
-                match (op, passo) {
+                let mut carta = None;
+                let resposta = match (op, passo) {
                     (Operacao::Cancelar, Passo::Enviar) => Resposta::Pedido(
                         cancelar_doc(doc, fabrica, preparo, config, chave, cancelar).await,
                     ),
-                    (Operacao::Corrigir, Passo::Enviar) => Resposta::Pedido(
-                        corrigir_nfe(fabrica, preparo, config, chave, corrigir).await,
-                    ),
+                    (Operacao::Corrigir, Passo::Enviar) => {
+                        let (d, vista) =
+                            corrigir_nfe(fabrica, preparo, config, chave, corrigir).await;
+                        carta = vista;
+                        Resposta::Pedido(d)
+                    }
                     (Operacao::Inutilizar, Passo::Enviar) => match inutilizar.faixa() {
                         Ok(faixa) => Resposta::Pedido(
                             inutilizar_nfe(
@@ -577,20 +590,30 @@ impl DialogoNfe {
                     (Operacao::Cancelar, Passo::ConferirCancelamento) => Resposta::Pedido(
                         conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await,
                     ),
+                };
+                (resposta, carta)
+            };
+            let (resposta, carta) = match fora::rede(trabalho) {
+                Some(tarefa) => tarefa.await.unwrap_or_else(|_| {
+                    let d = DesfechoNfe::SemResposta {
+                        texto: "A chamada à SEFAZ foi interrompida.".into(),
+                    };
+                    (Resposta::Pedido(d), None)
+                }),
+                None => {
+                    let d = DesfechoNfe::Recusado {
+                        texto: "Não foi possível preparar a chamada de rede.".into(),
+                    };
+                    (Resposta::Pedido(d), None)
                 }
             };
-            let resposta = match fora::rede(trabalho) {
-                Some(tarefa) => tarefa.await.unwrap_or_else(|_| {
-                    Resposta::Pedido(DesfechoNfe::SemResposta {
-                        texto: "A chamada à SEFAZ foi interrompida.".into(),
-                    })
-                }),
-                None => Resposta::Pedido(DesfechoNfe::Recusado {
-                    texto: "Não foi possível preparar a chamada de rede.".into(),
-                }),
-            };
-            this.update_in(cx, |this, window, cx| this.aplicar(resposta, window, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| {
+                if let Some(n) = carta {
+                    this.a_sefaz_tem_a_carta(n);
+                }
+                this.aplicar(resposta, window, cx);
+            })
+            .ok();
         })
         .detach();
     }
@@ -657,12 +680,6 @@ impl DialogoNfe {
         };
         if matches!(&resposta, Resposta::Pedido(d) if d.registrado()) {
             self.senha_da_sessao = None;
-        }
-        if let Resposta::Pedido(d) = &resposta {
-            if let (Some(n), Some(a)) = (d.carta_ja_registrada(), &self.alvo) {
-                self.corrigir.soube_de(n);
-                self.cartas_na_sefaz.insert(a.chave.clone(), n);
-            }
         }
         self.fase = Fase::Desfecho(resposta);
         if mexeu {

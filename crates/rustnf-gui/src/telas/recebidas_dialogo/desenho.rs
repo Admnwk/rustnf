@@ -337,7 +337,6 @@ impl DialogoRecebidas {
                 codigo,
                 descricao,
                 orientacao,
-                ..
             } => v_flex()
                 .id("recebidas-rejeitado")
                 .gap_3()
