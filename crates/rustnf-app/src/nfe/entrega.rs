@@ -17,6 +17,7 @@ use rustnf::nfe::sefaz::evento::{
 use rustnf::nfe::sefaz::Transporte;
 
 use super::eventos::{guardar, local, Registrado};
+use super::perdidos::resolver;
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{Registro, Situacao};
@@ -178,8 +179,9 @@ fn imagem_com_conteudo(imagem: &[u8]) -> Result<(), Erro> {
 fn registrado<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: String,
-    r: rustnf::nfe::sefaz::ResultadoEvento,
+    mut r: rustnf::nfe::sefaz::ResultadoEvento,
 ) -> Registrado {
+    let anterior = resolver(ctx, &mut r);
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     Registrado {
         chave,
@@ -189,6 +191,7 @@ fn registrado<T: Transporte>(
         avisos: Vec::new(),
         aviso,
         duas_notas: None,
+        anterior,
     }
 }
 

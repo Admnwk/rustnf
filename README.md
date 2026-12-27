@@ -1013,7 +1013,7 @@ Só depois de tudo certo em homologação troque o ambiente (`--ambiente produca
 | `rustnf nfe emitir` | completa, confere, monta, assina, grava como pendente, envia e grava o resultado. O pedido com o `numero` e a `serie` de uma nota em EPEC que a SEFAZ recusou é a **correção** dela: sai com a mesma chave e a mesma data, e só muda o que o EPEC não registrou |
 | `rustnf nfe consultar` | consulta a NF-e pela chave e põe a nota da pasta em dia com o que a SEFAZ diz |
 | `rustnf nfe cancelar` | cancela a NF-e (evento 110111) |
-| `rustnf nfe corrigir` | registra uma carta de correção (evento 110110), com a sequência tirada da pasta |
+| `rustnf nfe corrigir` | registra uma carta de correção (evento 110110), com a sequência tirada da pasta; a carta anterior cuja resposta se perdeu vai para a pasta e a mensagem traz o texto dela |
 | `rustnf nfe entrega comprovar` / `insucesso` / `cancelar` | os eventos de entrega do emitente (facultativos): Comprovante de Entrega (110130), Insucesso na Entrega (110192) e o cancelamento de cada um (110131 e 110193); a sequência, o evento valendo e o protocolo saem da pasta; a imagem vira o hash |
 | `rustnf nfe inutilizar` | inutiliza uma faixa de numeração (a UF que acabou com o serviço devolve o erro sem chamar a rede) |
 | `rustnf nfe status` | o estado do serviço da SEFAZ (ou da SVC, com `--svc`) |
@@ -1530,9 +1530,9 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `GET /nfe/explicar/{cstat}` | (`?motivo=` o `xMotivo`, de onde sai o item) | o mesmo JSON do `rustnf nfe explicar --json`: o que houve e o que fazer; sem rede e sem token | `explicar_json` |
 | `POST /nfe/emitir` | o pedido | JSON do resultado (só com emissão) | `emitir` |
 | `POST /nfe/epec` | o pedido, com `x_just` ou `[nfe].motivo_contingencia`; e `"substitui": "<chave>"` se a venda tinha uma NF-e sem resposta (a nota fica ligada ao EPEC e a retomada só a consulta) | JSON do resultado, com `substitui` se houve vínculo (só com emissão) | `epec_substituindo` |
-| `GET /nfe/{chave}` | | JSON da consulta; atualiza a pasta (só com emissão) | `consultar` |
+| `GET /nfe/{chave}` | | JSON da consulta; atualiza a pasta e guarda nela o evento registrado que faltava (`eventos_guardados`) (só com emissão) | `consultar` |
 | `POST /nfe/cancelar` | `{"chave","justificativa","protocolo"?}` | JSON do evento (só com emissão) | `cancelar` |
-| `POST /nfe/corrigir` | `{"chave","texto","sequencia"?}` | JSON do evento (só com emissão) | `corrigir` |
+| `POST /nfe/corrigir` | `{"chave","texto","sequencia"?}` | JSON do evento (só com emissão); se a SEFAZ já tinha uma carta que a pasta não conhece, a `frase` ou o `aviso` diz qual | `corrigir` |
 | `POST /nfe/entrega/comprovar` | `{"chave","imagem_base64","documento","nome","entregue_em","latitude"?,"longitude"?,"sequencia"?}` | JSON do evento 110130 (só com emissão); só o hash da imagem vai à SEFAZ | `nfe entrega comprovar` |
 | `POST /nfe/entrega/insucesso` | `{"chave","imagem_base64","motivo","justificativa"?,"tentativa"?,"tentativa_em","latitude"?,"longitude"?,"sequencia"?}` | JSON do evento 110192 (só com emissão); `motivo`: `recebedor_nao_encontrado`, `recusa`, `endereco_inexistente` ou `outro` (com justificativa) | `nfe entrega insucesso` |
 | `POST /nfe/entrega/cancelar` | `{"chave","tipo","protocolo"?,"sequencia"?}` | JSON do evento 110131 ou 110193 (só com emissão); `tipo`: `comprovante` ou `insucesso` | `nfe entrega cancelar` |

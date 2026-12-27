@@ -9,7 +9,7 @@
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{Consultada, DuasNotas, Inutilizada, Registrado};
+use rustnf_app::nfe::{Anterior, Consultada, DuasNotas, Inutilizada, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
@@ -479,6 +479,9 @@ impl FormularioDeInutilizacao {
     }
 }
 
+/// A rejeicao da SEFAZ para o evento que ela ja tem.
+const JA_REGISTRADO: &str = "573";
+
 /// Como o pedido terminou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesfechoNfe {
@@ -624,6 +627,14 @@ impl DesfechoNfe {
             Ok(r) => r,
             Err(e) => return Self::do_erro(&e),
         };
+        if let Some(Anterior::Mostrado {
+            sequencia,
+            texto,
+            guardado,
+        }) = &r.anterior
+        {
+            return Self::do_anterior(pedido, *sequencia, texto.as_deref(), *guardado);
+        }
         let sem_pasta = (!r.guardado && r.situacao.is_none())
             .then(|| "A nota não está na pasta de notas: o evento ficou só na SEFAZ.".to_string());
         match &r.resultado.desfecho {
@@ -646,11 +657,17 @@ impl DesfechoNfe {
                     } else {
                         sem_pasta
                     };
-                    match (prazo, pasta) {
-                        (Some(a), Some(b)) => Some(format!("{a} {b}")),
-                        (Some(a), None) => Some(a.to_string()),
-                        (None, b) => b,
-                    }
+                    let escondida = match &r.anterior {
+                        Some(Anterior::Escondido { sequencia }) => Some(format!(
+                            "A SEFAZ já tinha a {sequencia}ª carta desta nota, que a consulta não mostra. Vale esta, que a substitui: confira se o texto leva todas as correções.",
+                        )),
+                        _ => None,
+                    };
+                    let avisos: Vec<String> = [prazo.map(str::to_string), pasta, escondida]
+                        .into_iter()
+                        .flatten()
+                        .collect();
+                    (!avisos.is_empty()).then(|| avisos.join(" "))
                 },
             },
             DesfechoEvento::SemVinculo { motivo, .. } => Self::Rejeitado {
@@ -684,6 +701,41 @@ impl DesfechoNfe {
                 texto: pedido.sem_resposta().into(),
             },
         }
+    }
+
+    /// A SEFAZ ja tinha um registro na sequencia deste pedido, de um envio sem resposta: o de agora nao foi registrado.
+    fn do_anterior(pedido: PedidoNfe, sequencia: u32, texto: Option<&str>, guardado: bool) -> Self {
+        let descricao = match (pedido, texto) {
+            (PedidoNfe::Corrigir, Some(t)) => format!(
+                "A {sequencia}ª carta desta nota já estava registrada, de um envio que ficou sem resposta: \"{t}\""
+            ),
+            (PedidoNfe::Corrigir, None) => format!(
+                "A {sequencia}ª carta desta nota já estava registrada, de um envio que ficou sem resposta."
+            ),
+            _ => "Este registro já estava na SEFAZ, de um envio que ficou sem resposta.".into(),
+        };
+        let pasta = if guardado {
+            "O pedido de agora não foi registrado, e o anterior agora está na pasta de notas."
+        } else {
+            "O pedido de agora não foi registrado, e a pasta de notas não pôde guardar o anterior: libere a gravação nela e consulte a nota antes de pedir de novo."
+        };
+        let fazer = match pedido {
+            PedidoNfe::Corrigir => "A carta nova substitui a anterior: volte ao formulário, junte no texto todas as correções que ainda valem e envie de novo.",
+            PedidoNfe::CancelarComprovante | PedidoNfe::CancelarInsucesso => "O cancelamento anterior vale: não há o que pedir de novo.",
+            _ => "O anterior vale. Para registrar outro, cancele-o antes.",
+        };
+        Self::Rejeitado {
+            codigo: JA_REGISTRADO.into(),
+            descricao,
+            orientacao: format!("{pasta} {fazer}"),
+        }
+    }
+
+    /// O pedido mudou a pasta: foi registrado, ou trouxe o evento anterior que ela nao tinha.
+    #[must_use]
+    pub fn mexeu_na_pasta(&self) -> bool {
+        self.registrado()
+            || matches!(self, Self::Rejeitado { codigo, .. } if codigo == JA_REGISTRADO)
     }
 
     /// O desfecho do que `inutilizar` devolveu.
@@ -775,6 +827,7 @@ mod testes {
             avisos: Vec::new(),
             aviso: None,
             duas_notas: None,
+            anterior: None,
         })
     }
 
@@ -938,6 +991,72 @@ mod testes {
         assert!(f.faixa().is_err());
         f.inicio = "5x".into();
         assert!(f.faixa().unwrap_err().contains("primeiro número"));
+    }
+
+    /// O registro anterior, de um envio sem resposta: a tela diz o que ele e' e o que fazer, em cada pedido.
+    #[test]
+    fn o_registro_anterior_se_explica_e_a_lista_se_atualiza() {
+        let com = |pedido, texto: Option<&str>, guardado| {
+            let mut r = evento(DesfechoEvento::Rejeitado {
+                cstat: "573".into(),
+                motivo: "duplicidade".into(),
+            })
+            .unwrap();
+            r.guardado = false;
+            r.anterior = serie_1(texto, guardado);
+            let d = DesfechoNfe::do_evento(Ok(r), pedido);
+            assert!(d.mexeu_na_pasta() && !d.registrado());
+            let DesfechoNfe::Rejeitado {
+                descricao,
+                orientacao,
+                ..
+            } = d
+            else {
+                panic!("{d:?}");
+            };
+            (descricao, orientacao)
+        };
+        let (d, o) = com(PedidoNfe::Corrigir, Some("Corrigir o frete"), true);
+        assert!(
+            d.contains("1ª carta") && d.contains("\"Corrigir o frete\""),
+            "{d}"
+        );
+        assert!(
+            o.contains("agora está na pasta") && o.contains("junte no texto"),
+            "{o}"
+        );
+        let (d, o) = com(PedidoNfe::Corrigir, None, false);
+        assert!(
+            !d.contains('"') && o.contains("não pôde guardar"),
+            "{d} {o}"
+        );
+        let (_, o) = com(PedidoNfe::ComprovarEntrega, None, true);
+        assert!(o.contains("cancele-o antes"), "{o}");
+        let (_, o) = com(PedidoNfe::CancelarComprovante, None, true);
+        assert!(o.contains("não há o que pedir"), "{o}");
+
+        // a que a consulta nao mostra: a carta de agora saiu, com o aviso
+        let mut r = evento(DesfechoEvento::Registrado {
+            cstat: "135".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: false,
+        })
+        .unwrap();
+        r.anterior = Some(Anterior::Escondido { sequencia: 1 });
+        let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Corrigir);
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("1ª carta")),
+            "{d:?}"
+        );
+    }
+
+    fn serie_1(texto: Option<&str>, guardado: bool) -> Option<Anterior> {
+        Some(Anterior::Mostrado {
+            sequencia: 1,
+            texto: texto.map(str::to_string),
+            guardado,
+        })
     }
 
     #[test]

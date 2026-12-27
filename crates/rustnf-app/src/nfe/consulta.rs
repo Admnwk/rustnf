@@ -10,12 +10,13 @@ use serde_json::{json, Value};
 
 use super::duas_notas::DuasNotas;
 use super::emissao::aplicar_e_ler;
+use super::perdidos::guardar_os_da_consulta;
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::{chave_limpa, Contexto};
 use crate::config::Config;
 use crate::erro::Erro;
 use crate::impresso::{Impresso, DANFE_SEM_TRIBUTOS};
-use crate::notas::nfe::{NotasNfe, Registro, Situacao};
+use crate::notas::nfe::{EventoGuardado, NotasNfe, Registro, Situacao};
 use crate::notas::ErroNotas;
 
 /// O estado do servico da SEFAZ (ou da SVC, com `svc`), com `ambiente` e `uf` do cliente.
@@ -70,6 +71,9 @@ pub struct Consultada {
     pub aviso: Option<DuasNotas>,
     /// Outra janela esta mandando a nota, ou a trocou, enquanto a resposta vinha: a pasta ficou como ela a deixou.
     pub em_outra_janela: bool,
+    /// Os eventos registrados que a pasta nao tinha e a consulta trouxe (a resposta do envio tinha se perdido, ou eles sairam de
+    /// outro programa).
+    pub eventos_guardados: Vec<EventoGuardado>,
 }
 
 impl Consultada {
@@ -89,6 +93,15 @@ impl Consultada {
         if !avisos.is_empty() {
             v["aviso"] = json!(avisos.join(". "));
         }
+        if !self.eventos_guardados.is_empty() {
+            v["eventos_guardados"] = self
+                .eventos_guardados
+                .iter()
+                .map(
+                    |e| json!({"tipo": e.tipo, "sequencia": e.sequencia, "protocolo": e.protocolo}),
+                )
+                .collect();
+        }
         v
     }
 
@@ -102,7 +115,8 @@ impl Consultada {
 
 /// Consulta a NF-e pela chave. Se a nota esta na pasta, a situacao dela e' posta em dia com o que a SEFAZ diz (a pendente
 /// vira autorizada ou denegada; a autorizada vira cancelada). A consulta que a SEFAZ recusa (o consumo indevido 656, por
-/// exemplo) e' recusa do pedido, nao da nota: a pasta fica como estava.
+/// exemplo) e' recusa do pedido, nao da nota: a pasta fica como estava. O evento registrado que a pasta nao tem (a carta de
+/// correcao cuja resposta se perdeu, por exemplo) e' guardado ao lado da nota.
 ///
 /// # Errors
 ///
@@ -118,10 +132,17 @@ pub async fn consultar<T: Transporte>(
         _ => None,
     };
     let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
-    let (ficou, em_outra_janela) = match (ctx.notas, &guardada) {
+    let (mut ficou, em_outra_janela) = match (ctx.notas, &guardada) {
         (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
         _ => (None, false),
     };
+    let mut eventos_guardados = Vec::new();
+    if let (Some(n), true, false) = (ctx.notas, ficou.is_some(), em_outra_janela) {
+        eventos_guardados = guardar_os_da_consulta(n, &chave, &resultado.xml_retorno)?;
+        if !eventos_guardados.is_empty() {
+            ficou = Some(n.registro(&chave)?);
+        }
+    }
     let situacao = ficou.as_ref().map(|r| r.situacao);
     let aviso = ctx
         .notas
@@ -132,6 +153,7 @@ pub async fn consultar<T: Transporte>(
         situacao,
         aviso,
         em_outra_janela,
+        eventos_guardados,
     })
 }
 

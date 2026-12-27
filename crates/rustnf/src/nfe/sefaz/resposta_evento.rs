@@ -10,7 +10,7 @@
 //! Visao Geral, 5.8.2 (tabela 5-33: `retEnvEvento` e `retEvento`), 5.8.6 (tabela 5-36: `procEventoNFe`) e 5.3.2
 //! (tabela 5-10: `retInutNFe`).
 
-use roxmltree::Node;
+use roxmltree::{Document, Node};
 
 use super::pedidos::{sem_declaracao, VERSAO};
 use super::resposta::{abrir, filhos, fim_da_abertura, recortar, texto_filho, ErroResposta};
@@ -220,6 +220,21 @@ pub struct ProcEvento {
     pub registro: InfRetEvento,
     /// O `procEventoNFe` como esta no texto lido, com o `xmlns` da NF-e na abertura (pronto para guardar).
     pub cru: String,
+}
+
+impl ProcEvento {
+    /// O texto da carta de correcao (`detEvento/xCorrecao`); `None` se o evento nao o traz.
+    #[must_use]
+    pub fn correcao(&self) -> Option<String> {
+        // CALADO-OK: sem o texto, quem chama diz que a carta existe e nao o que ela corrige
+        let doc = Document::parse(&self.cru).ok()?;
+        let texto = doc
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == "xCorrecao")?
+            .text()?
+            .trim();
+        (!texto.is_empty()).then(|| texto.to_string())
+    }
 }
 
 /// Poe o `xmlns` da NF-e na abertura do elemento recortado, se ele o herdava de fora.

@@ -631,7 +631,7 @@ impl DialogoNfe {
 
     fn aplicar(&mut self, resposta: Resposta, window: &mut Window, cx: &mut Context<Self>) {
         let mexeu = match &resposta {
-            Resposta::Pedido(d) => d.registrado(),
+            Resposta::Pedido(d) => d.mexeu_na_pasta(),
             Resposta::Consulta(c) => c.mexeu_na_pasta,
             Resposta::Retomada(r) => !r.linhas.is_empty(),
         };

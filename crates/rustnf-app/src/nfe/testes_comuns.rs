@@ -196,6 +196,28 @@ pub(crate) fn consulta(cstat: &'static str, motivo: &'static str, nprot: &'stati
     }))
 }
 
+/// A consulta da nota autorizada com os eventos dela: tipo, sequencia, `cStat` do registro e o miolo do `detEvento`.
+pub(crate) fn consulta_com(eventos: Vec<(&'static str, u32, &'static str, String)>) -> Resp {
+    Resp::Din(Box::new(move |corpo| {
+        let chave = entre(corpo, "<chNFe>", "</chNFe>").to_string();
+        let mut miolo = prot(&chave, "100", "Autorizado o uso da NF-e", NPROT);
+        for (tipo, seq, cstat, det) in &eventos {
+            miolo.push_str(&format!(
+                "<procEventoNFe versao=\"1.00\"><evento versao=\"1.00\"><infEvento Id=\"ID{tipo}{chave}{seq:02}\">\
+                 <cOrgao>35</cOrgao><tpAmb>2</tpAmb><chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento>\
+                 <nSeqEvento>{seq}</nSeqEvento><detEvento versao=\"1.00\">{det}</detEvento></infEvento></evento>\
+                 <retEvento versao=\"1.00\"><infEvento><tpAmb>2</tpAmb><cOrgao>35</cOrgao><cStat>{cstat}</cStat>\
+                 <xMotivo>Evento</xMotivo><chNFe>{chave}</chNFe><tpEvento>{tipo}</tpEvento><nSeqEvento>{seq}</nSeqEvento>\
+                 <nProt>135260000000055</nProt></infEvento></retEvento></procEventoNFe>"
+            ));
+        }
+        ok(
+            CON,
+            &ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo),
+        )
+    }))
+}
+
 /// O lote de evento (128) com um `retEvento` do `cstat` dado, para o tipo e a chave que chegaram no pedido.
 pub(crate) fn evento(cstat: &'static str, motivo: &'static str, nprot: &'static str) -> Resp {
     Resp::Din(Box::new(move |corpo| {

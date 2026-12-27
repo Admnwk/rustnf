@@ -8,7 +8,7 @@
 use rustnf::nfe::sefaz::Desfecho;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfe::{Consultada, Retomada};
-use rustnf_app::notas::nfe::Situacao;
+use rustnf_app::notas::nfe::{EventoGuardado, Situacao};
 
 use super::certificado::Gravidade;
 use super::mascara::frase;
@@ -18,6 +18,19 @@ use super::nfe_eventos::texto_das_duas_notas;
 #[must_use]
 pub fn contagem(n: usize, um: &str, varios: &str) -> String {
     rustnf::texto::quantas(n, um, varios)
+}
+
+/// O evento que a consulta trouxe para a pasta, pelo nome.
+fn nome_do_guardado(e: &EventoGuardado) -> String {
+    match e.tipo.as_str() {
+        "110110" => format!("{}ª carta de correção", e.sequencia),
+        "110111" => "cancelamento da nota".into(),
+        "110130" => "comprovante de entrega".into(),
+        "110131" => "cancelamento do comprovante de entrega".into(),
+        "110192" => "insucesso na entrega".into(),
+        "110193" => "cancelamento do insucesso na entrega".into(),
+        outro => format!("evento {outro}"),
+    }
 }
 
 /// O que a consulta achou.
@@ -168,6 +181,14 @@ impl ConsultaNfe {
                 Gravidade::Aviso,
                 "Nota em outra janela",
                 "Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou. Consulte de novo em instantes, e não emita outra nota no lugar.",
+            );
+        }
+        if !c.eventos_guardados.is_empty() {
+            let nomes: Vec<String> = c.eventos_guardados.iter().map(nome_do_guardado).collect();
+            s.texto = format!(
+                "{} A SEFAZ tem um registro que faltava na pasta de notas, e ele foi guardado: {}.",
+                s.texto,
+                nomes.join(", ")
             );
         }
         if let Some(d) = c.aviso {
@@ -679,6 +700,7 @@ mod testes {
             situacao: Some(Situacao::Pendente),
             aviso: None,
             em_outra_janela: false,
+            eventos_guardados: Vec::new(),
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert_eq!(c.codigo, "656");
@@ -700,6 +722,7 @@ mod testes {
                 situacao: Some(Situacao::Autorizada),
                 aviso: None,
                 em_outra_janela: false,
+                eventos_guardados: Vec::new(),
             }))
         };
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
@@ -717,6 +740,7 @@ mod testes {
                 situacao: None,
                 aviso: None,
                 em_outra_janela: false,
+                eventos_guardados: Vec::new(),
             }))
         };
         assert!(fora_da_pasta(&cancelada).registrado());
@@ -744,9 +768,16 @@ mod testes {
             situacao: Some(Situacao::Autorizada),
             aviso: Some(DuasNotas::CanceleEsta),
             em_outra_janela: false,
+            // a carta cuja resposta se perdeu: a consulta a trouxe para a pasta, e a tela diz
+            eventos_guardados: vec![EventoGuardado {
+                tipo: "110110".into(),
+                sequencia: 1,
+                protocolo: "1".into(),
+            }],
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
+        assert!(c.texto.contains("1ª carta de correção"), "{c:?}");
         let mut recusada = resultado.clone();
         recusada.desfecho = Desfecho::Rejeitada {
             cstat: "611".into(),
@@ -757,6 +788,7 @@ mod testes {
             situacao: Some(Situacao::Epec),
             aviso: Some(DuasNotas::RetomeEstaAntes),
             em_outra_janela: true,
+            eventos_guardados: Vec::new(),
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("outra janela") && !c.texto.contains("livre"));
@@ -771,6 +803,7 @@ mod testes {
                 situacao: Some(Situacao::Autorizada),
                 aviso: None,
                 em_outra_janela,
+                eventos_guardados: Vec::new(),
             }));
             assert_eq!(
                 matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("outra janela")),
@@ -782,6 +815,7 @@ mod testes {
             situacao: Some(Situacao::Cancelada),
             aviso: Some(DuasNotas::OriginalPodeValer),
             em_outra_janela: false,
+            eventos_guardados: Vec::new(),
         }));
         assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }
