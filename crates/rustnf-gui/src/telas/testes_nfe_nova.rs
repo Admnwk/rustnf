@@ -1376,6 +1376,55 @@ fn a_classificacao_posta_em_produtos_entra_na_nota_aberta(cx: &mut TestAppContex
     assert!(c.transporte.chamadas().is_empty());
 }
 
+/// O produto entra com a classificacao de Produtos, ela muda la' com a nota aberta e o NCM e' trocado na nota: a antiga nao passa
+/// ao outro NCM. A digitada para ele fica.
+#[gpui_kit::test]
+fn a_classificacao_antiga_do_cadastro_nao_passa_ao_outro_ncm(cx: &mut TestAppContext) {
+    let c = cenario_com(
+        cx,
+        "homologacao",
+        RoteiroEmissao::Autorizada,
+        Some(true),
+        |config| config.nfe.crt = 3,
+        Arc::new(NcmSemRede),
+    );
+    mostrar_a_nova_nfe(cx, &c);
+    para_quem(cx, &c);
+    clicar(cx, &c, "nfe-continuar");
+    let cadastro_com = |cx: &mut TestAppContext, class: &str| {
+        cx.update(|cx| {
+            c.nova.update(cx, |n, _| {
+                for p in &mut n.cadastro.produtos {
+                    p.class_trib = class.into();
+                }
+            });
+        });
+    };
+    cadastro_com(cx, "200003");
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    cadastro_com(cx, "200034");
+    let class = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let campo = n.linhas[0].entradas[&crate::modelo::nfe_campos::CampoItem::ClassTrib]
+                .read(cx)
+                .value()
+                .to_string();
+            assert_eq!(campo, n.dados.itens[0].class_trib);
+            campo
+        })
+    };
+    assert_eq!(class(cx), "200003");
+    let id = cx.update(|cx| c.nova.read(cx).linhas[0].id);
+    digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "22030000");
+    assert_eq!(class(cx), "");
+    clicar(cx, &c, "nfe-detalhes-0");
+    digitar(cx, &c, &format!("nfe-item-{id}-ClassTrib"), "000001");
+    digitar(cx, &c, &format!("nfe-item-{id}-Ncm"), "22030001");
+    assert_eq!(class(cx), "000001");
+}
+
 /// O cadastro que nao se leu nao diz a classificacao: a nota espera, a nao ser que a pessoa a digite.
 #[gpui_kit::test]
 fn sem_ler_o_cadastro_a_nota_nao_sai_com_a_integral_calada(cx: &mut TestAppContext) {

@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{
     decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro, quantidade_com_milhar,
 };
+use super::nfe_campos::CampoItem;
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_ibscbs::leva_o_grupo;
 use super::nfe_nova::{ContextoNfe, ItemNfe};
@@ -142,6 +143,7 @@ impl Produto {
             extipi: self.extipi.clone(),
             seletivo: self.seletivo.clone(),
             class_trib: self.class_trib.clone(),
+            class_trib_trazida: self.class_trib.clone(),
             do_cadastro: true,
             ..ItemNfe::default()
         }
@@ -409,6 +411,7 @@ impl Cadastro {
         let mut mudaram = Vec::new();
         for (n, i) in itens.iter_mut().enumerate() {
             if let Some(class) = self.class_trib_que_falta(i) {
+                i.class_trib_trazida.clone_from(&class);
                 i.class_trib = class;
                 mudaram.push(n);
             }
@@ -424,11 +427,41 @@ impl Cadastro {
             if let Some(q) = self.o_mesmo(&Produto::do_item(i)) {
                 if q.class_trib != i.class_trib {
                     i.class_trib.clone_from(&q.class_trib);
+                    i.class_trib_trazida.clone_from(&q.class_trib);
                     mudou = true;
                 }
             }
         }
         mudou
+    }
+
+    /// Poe o texto no campo do produto da nota e devolve como ele fica, e se a classificacao do IBS/CBS saiu. Trocado o codigo ou o
+    /// NCM, sai a que veio com o produto (mesmo que o cadastro ja' tenha outra): era do que ele era antes. A que a pessoa digitou
+    /// fica.
+    pub fn definir_na_nota(
+        &self,
+        i: &mut ItemNfe,
+        campo: CampoItem,
+        texto: &str,
+    ) -> (String, bool) {
+        let qual = |i: &ItemNfe| {
+            let p = Produto::do_item(i);
+            (sem_acento(&p.codigo), p.ncm)
+        };
+        let (antes, do_cadastro) = (qual(i), self.class_trib_de(i));
+        let normal = campo.definir(i, texto);
+        let class = i.class_trib.trim();
+        let veio_com_ele =
+            class == i.class_trib_trazida.trim() || do_cadastro.as_deref() == Some(class);
+        let sai = matches!(campo, CampoItem::Codigo | CampoItem::Ncm)
+            && !class.is_empty()
+            && veio_com_ele
+            && qual(i) != antes
+            && self.class_trib_de(i).as_deref() != Some(class);
+        if sai {
+            i.class_trib.clear();
+        }
+        (normal, sai)
     }
 
     /// A classificacao do IBS/CBS que o cadastro tem para o produto que esta' na nota sem ela (digitado, ou de um rascunho
@@ -466,15 +499,22 @@ impl Cadastro {
             let nome = i.descricao.trim();
             let Some(p) = self.o_mesmo(&Produto::do_item(i)) else {
                 // o NCM trocado na nota: a classificacao guardada e' do outro NCM e nao vem para ela
+                if !da_nota.is_empty() {
+                    return None;
+                }
                 let codigo = sem_acento(i.codigo.trim());
                 let p = (self.produtos.iter())
                     .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo)
-                    .filter(|q| {
-                        da_nota.is_empty() && !matches!(q.class_trib.as_str(), "" | INTEGRAL)
-                    })?;
-                return Some(format!(
-                    "{nome}: em Produtos ele está com outro NCM ({}) e a classificação do IBS/CBS {}, que não vale para o NCM da nota. Ela sai com a integral ({INTEGRAL}). Confira qual vale para esta venda.",
-                    p.ncm, p.class_trib
+                    .filter(|q| !matches!(q.class_trib.as_str(), "" | INTEGRAL));
+                if let Some(p) = p {
+                    return Some(format!(
+                        "{nome}: em Produtos ele está com outro NCM ({}) e a classificação do IBS/CBS {}, que não vale para o NCM da nota. Ela sai com a integral ({INTEGRAL}). Confira qual vale para esta venda.",
+                        p.ncm, p.class_trib
+                    ));
+                }
+                let trazida = i.class_trib_trazida.trim();
+                return (!matches!(trazida, "" | INTEGRAL)).then(|| format!(
+                    "{nome}: o produto veio com a classificação do IBS/CBS {trazida} e está sem nenhuma, porque o código ou o NCM mudou ou porque ela foi apagada. Ele sai com a integral ({INTEGRAL}). Confira qual vale para esta venda."
                 ));
             };
             let do_cadastro = &p.class_trib;

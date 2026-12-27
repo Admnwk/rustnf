@@ -178,6 +178,9 @@ pub fn cupom_da_recusada(
             }
         })
         .collect();
+    if sem_o_grupo_e_muda(n, &itens, c) {
+        avisos.insert(0, "Esta nota saiu sem o IBS e a CBS, e o preço que o cliente pagou já inclui os dois. Com eles, o valor da nota e o do ICMS mudam, e a correção não pode mudar o valor (Ajuste SINIEF 19/16, cláusula 11, § 1º, III, a): a emissão vai recusar. Fale com o contador antes de continuar.".into());
+    }
     let cupom = Cupom {
         itens,
         desconto: if desconto > 0 {
@@ -192,6 +195,21 @@ pub fn cupom_da_recusada(
         corrige: Some(corrige),
     };
     Ok((cupom, avisos))
+}
+
+/// Algum item da nota saiu sem o grupo do IBS/CBS, com o preco da etiqueta inteiro, e o Caixa de agora tira o imposto desse
+/// preco? O valor do item muda, e a aplicacao recusa a correcao. No periodo de testes, e na aliquota zero, nada sai do preco.
+fn sem_o_grupo_e_muda(n: &Nfe, itens: &[ItemNfe], c: &ContextoNfe) -> bool {
+    let d = DadosNfe::default();
+    leva_o_grupo(c)
+        && n.itens.iter().zip(itens).any(|(it, i)| {
+            let na_nota = centavos(it.valor_produto);
+            it.imposto.ibscbs.is_none()
+                && i.produto_centavos() == na_nota
+                // CALADO-OK: a conta que nao fecha e' pendencia do produto, que a tela mostra antes de emitir
+                && valores(&d, i, c, c.regime_pis_efetivo(&d), Documento::Nfce)
+                    .is_ok_and(|v| Some(v.produto) != na_nota)
+        })
 }
 
 /// O valor de uma unidade e o desconto do item como o cliente os viu, em centavos, a partir da nota que leva os dois sem o

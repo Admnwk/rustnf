@@ -76,7 +76,7 @@ impl NovaNfe {
     }
 
     /// Poe o texto no campo do produto `i` e devolve como ele fica. Trocado o codigo ou o NCM, a classificacao do IBS/CBS que
-    /// veio do cadastro sai: era do outro produto.
+    /// veio com ele sai ([`crate::modelo::nfe_produtos::Cadastro::definir_na_nota`]).
     fn definir_no_item(
         &mut self,
         i: usize,
@@ -86,13 +86,8 @@ impl NovaNfe {
         cx: &mut Context<Self>,
     ) -> Option<String> {
         let item = self.dados.itens.get_mut(i)?;
-        let antes = self.cadastro.class_trib_de(item);
-        let normal = campo.definir(item, texto);
-        if matches!(campo, CampoItem::Codigo | CampoItem::Ncm)
-            && antes.as_ref().is_some_and(|c| *c == item.class_trib)
-            && self.cadastro.class_trib_de(item) != antes
-        {
-            item.class_trib.clear();
+        let (normal, saiu) = self.cadastro.definir_na_nota(item, campo, texto);
+        if saiu {
             let e = (self.linhas.get(i)).and_then(|l| l.entradas.get(&CampoItem::ClassTrib));
             if let Some(e) = e {
                 e.update(cx, |e, cx| e.set_value("", window, cx));

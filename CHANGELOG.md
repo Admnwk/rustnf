@@ -1,5 +1,13 @@
 # Changelog
 
+## Próxima versão
+
+* **Nova NF-e: a classificação do IBS/CBS de um produto não passa mais para outro NCM.** Se ela mudava em Produtos com a nota aberta e o NCM (ou o
+  código) era trocado na nota, a antiga ficava no item sem aviso, e podia ser guardada em Produtos com o NCM novo. O mesmo valia para a nota anterior
+  usada como modelo. Agora ela sai do item, e a conferência diz. A que a pessoa digita para o NCM novo fica.
+* **Caixa, a partir de 01/03/2027: a NFC-e off-line recusada por ter saído sem o IBS e a CBS.** O programa diz, ao abrir a correção, que ela vai ser
+  recusada, porque pôr o imposto muda o valor da nota. Antes, a pessoa só sabia depois de tentar emitir.
+
 ## 0.56.1 - 2026-12-26
 
 * **NFS-e: um erro 404 da rede não vale mais como "a nota não existe".** Um proxy ou antivírus que responde no lugar da Sefin fazia a consulta dizer
