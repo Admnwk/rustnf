@@ -26,14 +26,16 @@ pub(crate) fn conferir_a_correcao(c: &Corrigida, nova: &Registro, lida: &Nfe) ->
         "a NFC-e {} (serie {}) ja foi entregue ao consumidor",
         antes.numero, antes.serie
     );
-    if nova.valor != antes.valor {
+    // o `vNF`, sem o IBS e a CBS: o indice guarda o total com eles
+    let (de, para) = (c.lida.total.v("vNF"), lida.total.v("vNF"));
+    if de != para {
         return Err(Erro::recusa(
             "itens",
             format!(
                 "{nota} com o valor de R$ {}, e o pedido corrigido soma R$ {}: a correcao nao muda o valor da venda \
                  (Ajuste SINIEF 19/16, clausula 11, par. 1, III, a)",
-                antes.valor.replace('.', ","),
-                nova.valor.replace('.', ",")
+                de.to_string().replace('.', ","),
+                para.to_string().replace('.', ",")
             ),
         ));
     }

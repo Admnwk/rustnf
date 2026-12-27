@@ -27,6 +27,9 @@
 //!   55): o NCM esta na tabela NCMIS e o item vai sem o grupo, com a cobranca ja' iniciada ou com a regra ja' em vigor. A
 //!   conferencia ([`super::conferir`]) recusa a nota desde a data da regra; a montagem sozinha so' avisa. Quem revende o bem
 //!   ja' tributado tambem informa o grupo, com o cClassTribIS 410003.
+//! * **Regime normal sem o grupo do IBS/CBS** (UB12-10 da NT 2025.002 v1.62, rejeicao 1115, CRT 3): a homologacao recusa
+//!   desde 01/07/2026 (a data pode variar por UF); em producao a regra nao tem data, e o cronograma da NT diz que o
+//!   preenchimento "permanece obrigatorio conforme a legislacao vigente". Por isso a montagem avisa e nao recusa.
 //! * **Imposto Seletivo antes da cobranca**: o `vIS` maior que zero numa nota anterior ao inicio da cobranca.
 
 use super::formato::{na_uf, Dec};
@@ -87,6 +90,8 @@ pub enum TipoAviso {
     SemImpostoSeletivo,
     /// O item leva `vIS` numa nota anterior ao inicio da cobranca do Imposto Seletivo.
     SeletivoAntesDaCobranca,
+    /// Emitente do regime normal (CRT 3) com item sem o grupo do IBS/CBS (UB12-10, 1115).
+    SemIbsCbs,
     /// Nao e' da montagem, e' de quem emite: a nota saiu autorizada, mas a mesma venda ja esta num EPEC (cancelar esta).
     VendaJaEmEpec,
 }
@@ -104,6 +109,7 @@ impl TipoAviso {
             Self::CreditoSemDeclaracao => "credito_sem_declaracao",
             Self::SemImpostoSeletivo => "sem_imposto_seletivo",
             Self::SeletivoAntesDaCobranca => "seletivo_antes_da_cobranca",
+            Self::SemIbsCbs => "sem_ibscbs",
             Self::VendaJaEmEpec => "venda_ja_em_epec",
         }
     }
@@ -138,7 +144,64 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     ncm(n, &mut v);
     credito_sem_declaracao(n, &mut v);
     imposto_seletivo(n, &mut v);
+    sem_ibscbs(n, &mut v);
     v
+}
+
+/// Mes (AAAA-MM) da primeira nota cuja devolucao ou complemento ja' leva o grupo (UB12-10, excecao 1).
+const PRIMEIRO_MES_COM_GRUPO: &str = "2027-01";
+
+/// O aviso e' um so', da nota: quem nao manda o grupo nao o manda em item nenhum, e um aviso por item repetiria a frase.
+fn sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
+    let Ok(uf) = uf_nota(n) else { return };
+    let producao = n.tp_amb == 1;
+    let desde = chrono::NaiveDate::from_ymd_opt(2026, if producao { 1 } else { 7 }, 1);
+    if n.emit.crt != 3 || desde.is_none_or(|d| na_uf(&n.emissao, &uf).date_naive() < d) {
+        return;
+    }
+    let dispensado = |it: &super::modelo::Item| {
+        // excecao 2: so' o combustivel da tabela monofasica, que e' publicada a parte; na duvida, nada se diz
+        it.combustivel.is_some()
+            || (matches!(n.fin_nfe, 2 | 4)
+                && super::seletivo::meses_referenciados(n, it, "")
+                    // CALADO-OK: a referencia que nao se le tem recusa propria na montagem
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|m| m.as_str() < PRIMEIRO_MES_COM_GRUPO))
+    };
+    let itens: Vec<usize> = (n.itens.iter().enumerate())
+        .filter(|(_, it)| it.ibscbs.is_none() && !dispensado(it))
+        .map(|(i, _)| i + 1)
+        .collect();
+    let quais = match itens.as_slice() {
+        [] => return,
+        [k] => format!("o item {k} vai"),
+        [primeiro, .., ultimo] if itens.len() == n.itens.len() => {
+            format!("os itens {primeiro} a {ultimo} vao")
+        }
+        varios => {
+            let mostra: Vec<String> = varios.iter().take(10).map(ToString::to_string).collect();
+            let mais = match varios.len() - mostra.len() {
+                0 => String::new(),
+                m => format!(" e mais {m}"),
+            };
+            format!("os itens {}{mais} vao", mostra.join(", "))
+        }
+    };
+    let o_que = if producao {
+        "a SEFAZ ainda nao recusa em producao, mas o preenchimento e' obrigatorio pela legislacao desde 01/01/2026 (NT \
+         2025.002 v1.62, UB12-10)"
+    } else {
+        "a SEFAZ recusa em homologacao desde 01/07/2026 (rejeicao 1115, Grupo IBSCBS nao informado; NT 2025.002 v1.62, \
+         UB12-10)"
+    };
+    v.push(aviso(
+        TipoAviso::SemIbsCbs,
+        None,
+        format!(
+            "{quais} sem o IBS e a CBS (`ibscbs`), que o regime normal (CRT 3) informa: {o_que}"
+        ),
+    ));
 }
 
 /// O Imposto Seletivo se cobra desde o inicio da cobranca do IBS e da CBS da nota: antes dele o `vIS` do grupo nao soma no

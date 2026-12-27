@@ -502,6 +502,13 @@ impl Total {
             .as_ref()
             .map_or(Decimal::ZERO, |g| g.valor(tag))
     }
+
+    /// O total da nota, o que o cliente paga: o `vNFTot`, quando informado, senao o `vNF` (NT 2026.010 v1.10, item 4.11).
+    #[must_use]
+    pub fn da_nota(&self) -> Decimal {
+        self.valor_total_com_tributos
+            .unwrap_or_else(|| self.v("vNF"))
+    }
 }
 
 /// Protocolo de autorizacao (`protNFe/infProt`).

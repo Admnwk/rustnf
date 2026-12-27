@@ -97,7 +97,9 @@
     "vNF": "100.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "nao_cumulativo_com_as_aliquotas_do_nao_cumulativo",
@@ -195,7 +197,9 @@
     "vNF": "100.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "cumulativo_com_as_aliquotas_do_nao_cumulativo",
@@ -295,7 +299,8 @@
    "conferir": [],
    "avisos": [
     "pis_cofins_regime:1",
-    "pis_cofins_regime:1"
+    "pis_cofins_regime:1",
+    "sem_ibscbs:-"
    ]
   },
   {
@@ -396,7 +401,8 @@
    "conferir": [],
    "avisos": [
     "pis_cofins_regime:1",
-    "pis_cofins_regime:1"
+    "pis_cofins_regime:1",
+    "sem_ibscbs:-"
    ]
   },
   {
@@ -496,7 +502,8 @@
    },
    "conferir": [],
    "avisos": [
-    "pis_cofins_regime:1"
+    "pis_cofins_regime:1",
+    "sem_ibscbs:-"
    ]
   },
   {
@@ -594,7 +601,9 @@
     "vNF": "100.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "aviso_por_item",
@@ -721,7 +730,8 @@
    "conferir": [],
    "avisos": [
     "pis_cofins_regime:2",
-    "pis_cofins_regime:2"
+    "pis_cofins_regime:2",
+    "sem_ibscbs:-"
    ]
   },
   {
@@ -919,7 +929,9 @@
     "vNF": "600.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "cst_que_nao_avisam_no_nao_cumulativo",
@@ -1128,7 +1140,9 @@
     "vNF": "600.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "cst_01_com_aliquota_zero_nao_avisa",
@@ -1226,7 +1240,9 @@
     "vNF": "100.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "cst_de_aquisicao_nao_avisam",
@@ -1444,7 +1460,9 @@
     "vNF": "700.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "cst_de_credito_no_cumulativo",
@@ -1538,7 +1556,8 @@
    "conferir": [],
    "avisos": [
     "pis_cofins_regime:1",
-    "pis_cofins_regime:1"
+    "pis_cofins_regime:1",
+    "sem_ibscbs:-"
    ]
   },
   {
@@ -1633,7 +1652,8 @@
    "conferir": [],
    "avisos": [
     "pis_cofins_regime:1",
-    "pis_cofins_regime:1"
+    "pis_cofins_regime:1",
+    "sem_ibscbs:-"
    ]
   },
   {
@@ -1726,7 +1746,9 @@
     "vNF": "100.00"
    },
    "conferir": [],
-   "avisos": []
+   "avisos": [
+    "sem_ibscbs:-"
+   ]
   },
   {
    "nome": "regime_informado_para_o_simples",

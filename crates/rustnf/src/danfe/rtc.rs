@@ -292,9 +292,7 @@ fn tributos_item(it: &Item) -> Value {
 
 /// "Valor total da nota" do leiaute RTC (NT 2026.010 v1.10, item 4.11): o `vNFTot` quando informado, senao o `vNF`.
 pub(super) fn valor_total(nfe: &Nfe) -> Decimal {
-    nfe.total
-        .valor_total_com_tributos
-        .unwrap_or_else(|| nfe.total.v("vNF"))
+    nfe.total.da_nota()
 }
 
 /// O campo de uma linha facultativa: com o valor quando `ha`; sem ele, so' o rotulo (item 4.6: "o campo nao devera

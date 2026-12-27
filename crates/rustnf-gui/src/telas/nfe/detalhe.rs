@@ -594,6 +594,14 @@ pub(in crate::telas) fn secoes_da_nota(d: &DetalheNfe, cx: &App) -> Vec<AnyEleme
             cx,
         ));
     }
+    if !d.por_fora.is_empty() {
+        totais = totais.child(linha_de_numero(
+            "IBS, CBS e Imposto Seletivo",
+            format!("R$ {}", d.por_fora),
+            false,
+            cx,
+        ));
+    }
     totais = totais
         .child(div().h(px(1.)).w_full().bg(cx.theme().border).my_1())
         .child(linha_de_numero(

@@ -193,7 +193,16 @@ fn valores_e_tributos(previa: &Value) -> Vec<Bloco> {
     if let Some(totais) = previa["tributos"].as_object().filter(|_| iss.is_null()) {
         for (chave, rotulo) in TOTAIS {
             if let Some(v) = totais.get(chave).filter(|v| !como_texto(v).is_empty()) {
-                tributos.push(par(rotulo, dinheiro(v)));
+                let com_tributos = (totais.get("vNFTot")).filter(|t| chave == "vNF" && *t != v);
+                if let Some(t) = com_tributos {
+                    tributos.push(par(
+                        "Total sem o IBS, a CBS e o Imposto Seletivo",
+                        dinheiro(v),
+                    ));
+                    tributos.push(par(rotulo, dinheiro(t)));
+                } else {
+                    tributos.push(par(rotulo, dinheiro(v)));
+                }
             }
         }
     }
