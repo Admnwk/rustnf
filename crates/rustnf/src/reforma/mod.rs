@@ -21,7 +21,8 @@
 //! * `seletivo` (feature `nfe`) -- o Imposto Seletivo do item da NF-e e da NFC-e: cClassTribIS e NCMIS (IT 2026.004),
 //!   embutidos de `dados/seletivo.json`, a conferencia e a conta da NT 2026.013;
 //! * `calculo` (feature `nfe`) -- o IBS/CBS de uma mercadoria por item e o total da NF-e (`IBSCBSTot`, `vNFTot`);
-//! * `preco_final` (feature `nfe`) -- do preco anunciado, ja' com o IBS e a CBS, ao valor sem eles que vai no `vProd`.
+//! * `preco_final` (feature `nfe`) -- do preco anunciado, ja' com o IBS e a CBS, ao valor sem eles que vai no `vProd`;
+//! * `valor_final` (feature `nfe`) -- o valor final do produto, do desconto e das despesas (NT 2026.012), so' a conta.
 //!
 //! A DPS nao leva valor de IBS/CBS calculado (quem calcula e' a Sefin Nacional): este modulo serve para conferir
 //! o que vai na DPS e para consultar as tabelas e as aliquotas. Percentual em x10000 (4 casas, `i64`). Todo
@@ -43,6 +44,8 @@ pub mod previa;
 #[cfg(feature = "nfe")]
 pub mod seletivo;
 pub mod tabela;
+#[cfg(feature = "nfe")]
+pub mod valor_final;
 
 use std::fmt;
 

@@ -672,6 +672,7 @@ O esquema XSD deste leiaute ainda nao foi publicado (23/12/2026): a ordem e as o
 | `itens[].seletivo.litros_alcool` | `vTotalAlcoolFornecido`: litros de alcool fornecidos no ano anterior. Declara pequeno produtor: so' com os cClassTribIS 200013 a 200015. |
 | `itens[].seletivo.cst_reg` | `CSTRegIS`: como seria sem a suspensao; obrigatorio no CSTIS 550. |
 | `itens[].seletivo.cclass_trib_is_reg` | `cClassTribRegIS`, junto do `cst_reg`. |
+| `itens[].seletivo.ajuste_tolerancia` | O centavo somado ao `vIS` calculado, para o preço da etiqueta fechar (`reforma::valor_final` diz quando): só `"0.01"`, `"0"` ou `"-0.01"`, em item com alíquota. |
 | `itens[].seletivo.mes_ref` | AAAA-MM da nota referenciada deste item, so' quando as referenciadas sao de meses diferentes (devolucao, complementar, credito 01/03/04/06 e debito 04/09); com uma so', sai da chave dela. |
 
 ## itens[].icms_uf_dest

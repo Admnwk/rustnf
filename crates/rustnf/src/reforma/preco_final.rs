@@ -60,21 +60,45 @@ pub fn sem_tributos(
     if preco < 0 {
         return Err(erro("o preco com os tributos e' negativo"));
     }
-    let sem_ajuste = AjusteTolerancia::default();
     if !tributos_somam_no_total(ano_da_reforma(data)?) {
+        let ajuste = AjusteTolerancia::default();
         return Ok(SemTributos {
             valor: preco,
-            item: calcular(preco, sem_ajuste)?,
-            ajuste: sem_ajuste,
+            item: calcular(preco, ajuste)?,
+            ajuste,
         });
     }
-    let total = |v: i64| calcular(v, sem_ajuste).map(|it| v + tributos_do_item(&it));
     // os tributos nao sao negativos: o valor esta' entre zero e o preco
-    let (mut cabe, mut passa) = (0, preco.saturating_add(1));
+    let (valor, item, ajuste) = fechar(
+        preco,
+        preco.saturating_add(1),
+        calcular,
+        &|v, it| v + tributos_do_item(it),
+        &|it| Some(it),
+    )?;
+    Ok(SemTributos {
+        valor,
+        item,
+        ajuste,
+    })
+}
+
+/// O maior valor cujo `total` nao passa do `preco`, com a conta dele e o centavo que o fecha. `passa` = um valor cujo total ja' passa
+/// do preco. `calcular` faz a conta do item, `total` a soma com tudo o que o cliente paga, e `ibscbs` acha nela o IBS/CBS que
+/// recebe o centavo.
+pub(super) fn fechar<T>(
+    preco: i64,
+    mut passa: i64,
+    calcular: &dyn Fn(i64, AjusteTolerancia) -> Resultado<T>,
+    total: &dyn Fn(i64, &T) -> i64,
+    ibscbs: &dyn Fn(&T) -> Option<&ItemIbsCbs>,
+) -> Resultado<(i64, T, AjusteTolerancia)> {
+    let sem_ajuste = AjusteTolerancia::default();
+    let mut cabe = 0;
     while passa - cabe > 1 {
         let meio = cabe + (passa - cabe) / 2;
-        match total(meio) {
-            Ok(t) if t > preco => passa = meio,
+        match calcular(meio, sem_ajuste) {
+            Ok(t) if total(meio, &t) > preco => passa = meio,
             Ok(_) => cabe = meio,
             // a base e' negativa ou nao cobre a reducao em reais: o valor ainda e' pequeno. Se o preco inteiro nao a cobre, a recusa sai de
             // `calcular`, depois do laco
@@ -88,9 +112,20 @@ pub fn sem_tributos(
             Err(e) => return Err(e),
         }
     }
-    let mut item = calcular(cabe, sem_ajuste)?;
-    let sobra = preco - cabe - tributos_do_item(&item);
-    let ajuste = repartir(&item, sobra).ok_or_else(|| {
+    let mut conta = calcular(cabe, sem_ajuste)?;
+    let sobra = preco - total(cabe, &conta);
+    if sobra < 0 {
+        return Err(erro(format!(
+            "nenhum valor cabe no preco {}: o imposto e as outras parcelas do item ja' passam dele",
+            fmt2(preco)
+        )));
+    }
+    let ajuste = if sobra == 0 {
+        Some(sem_ajuste)
+    } else {
+        ibscbs(&conta).and_then(|it| repartir(it, sobra))
+    };
+    let ajuste = ajuste.ok_or_else(|| {
         erro(format!(
             "o preco {} com os tributos nao fecha no centavo: sobram {sobra} centavo(s), mais do que a tolerancia de 0,01 \
              por tributo alcanca (NT 2025.002 UB35-10, UB54-10 e UB67-10)",
@@ -98,18 +133,14 @@ pub fn sem_tributos(
         ))
     })?;
     if sobra != 0 {
-        item = calcular(cabe, ajuste)?;
-        if cabe + tributos_do_item(&item) != preco {
+        conta = calcular(cabe, ajuste)?;
+        if total(cabe, &conta) != preco {
             return Err(erro(
                 "o ajuste nao fechou o preco: a conta do item nao o repassou",
             ));
         }
     }
-    Ok(SemTributos {
-        valor: cabe,
-        item,
-        ajuste,
-    })
+    Ok((cabe, conta, ajuste))
 }
 
 /// Um centavo da `sobra` em cada tributo com aliquota, comecando pelo que mais perto ficou de arredondar para cima.

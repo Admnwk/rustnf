@@ -281,7 +281,7 @@ fn numero_json(s: &str) -> String {
 /// '1.500' em campo onde 1500 caberia (dinheiro, litros, quantidade): milhar pt-BR ou 1,5? Ler como 1,5 tributaria mil
 /// vezes menos. Aliquota e teor (ate 3 inteiros) nao tem milhar. Texto com
 /// 3 casas vai com 2 ou 4.
-fn parece_milhar(s: &str) -> bool {
+pub(super) fn parece_milhar(s: &str) -> bool {
     s.strip_prefix('+')
         .unwrap_or(s)
         .split_once(['.', ','])
@@ -630,6 +630,8 @@ pub fn reducao_pequeno_produtor(litros_alcool: Option<&str>) -> Resultado<i64> {
 /// da tabela. `q_trib` = quantidade na unidade da NCMIS (vintena de cigarro). `litros_alcool` = `vTotalAlcoolFornecido`:
 /// declara pequeno produtor, entao so' com 200013-200015 (no item ou na tributacao regular). `cst_reg`/
 /// `cclass_trib_is_reg` = como seria a tributacao sem a suspensao (CST 550). `documento` = nfe/55 ou nfce/65.
+/// `ajuste_tolerancia` = "-0.01", "0" ou "0.01" somado ao vIS calculado: o centavo que fecha o preco anunciado
+/// ([`super::valor_final`]).
 #[derive(Debug, Clone, Default)]
 pub struct EntradaIS {
     pub cst: String,
@@ -646,6 +648,7 @@ pub struct EntradaIS {
     pub litros_alcool: Option<String>,
     pub cst_reg: Option<String>,
     pub cclass_trib_is_reg: Option<String>,
+    pub ajuste_tolerancia: Option<String>,
 }
 
 impl EntradaIS {
@@ -684,6 +687,7 @@ impl EntradaIS {
                 "litros_alcool" => e.litros_alcool = t,
                 "cst_reg" => e.cst_reg = t,
                 "cclass_trib_is_reg" => e.cclass_trib_is_reg = t,
+                "ajuste_tolerancia" => e.ajuste_tolerancia = t,
                 _ => {
                     return erro(
                         format!("Imposto Seletivo: campo desconhecido '{}'", curto(k, 20)),
@@ -836,6 +840,27 @@ fn valor(base: i64, efetiva: i64, ad_rem: i64, q_trib: i64) -> Resultado<i64> {
     Ok(v as i64) // < 1e15
 }
 
+/// vIS com o centavo do `ajuste_tolerancia` (UB11-10 da NT 2026.013, observacao 2). So' com aliquota e sem ficar negativo.
+fn com_ajuste(v: i64, e: &EntradaIS, it: &ItemIS) -> Resultado<i64> {
+    let Some(s) = informado(e.ajuste_tolerancia.as_deref()) else {
+        return Ok(v);
+    };
+    let centavo = 10i128.pow(16);
+    let a = match escala(s, 18, "ajuste_tolerancia")? {
+        0 => return Ok(v),
+        a if a == centavo => 1,
+        a if a == -centavo => -1,
+        _ => 0,
+    };
+    if a == 0 || (it.p_efetiva == 0 && it.ad_rem == 0) || v + a < 0 {
+        return erro(
+            "ajuste_tolerancia do Imposto Seletivo: so' 0,01 a mais ou a menos, em item com aliquota e sem deixar o valor negativo",
+            "ajuste_tolerancia",
+        );
+    }
+    Ok(v + a)
+}
+
 /// O grupo `IS` do item, conferido e calculado.
 pub fn is_do_item(e: &EntradaIS) -> Resultado<ItemIS> {
     let Conferido {
@@ -873,6 +898,7 @@ pub fn is_do_item(e: &EntradaIS) -> Resultado<ItemIS> {
             ("q_trib", &e.q_trib),
             ("p_alcool", &e.p_alcool),
             ("litros_alcool", &e.litros_alcool),
+            ("ajuste_tolerancia", &e.ajuste_tolerancia),
         ] {
             if informado(v.as_deref()).is_some() {
                 return erro(
@@ -964,7 +990,7 @@ pub fn is_do_item(e: &EntradaIS) -> Resultado<ItemIS> {
             ],
         ));
     }
-    it.v_is = valor(it.v_bc, it.p_efetiva, it.ad_rem, it.q_trib)?;
+    it.v_is = com_ajuste(valor(it.v_bc, it.p_efetiva, it.ad_rem, it.q_trib)?, e, &it)?;
     gis.push(f("vIS", fmt2(it.v_is)));
     if let Some(r) = reg {
         let a = aliquotas(r, p, e)?;
