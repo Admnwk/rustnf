@@ -480,7 +480,7 @@ impl FormularioDeInutilizacao {
 }
 
 /// A consulta mostrou um evento que a pasta nao gravou.
-pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota que a pasta de notas não pôde guardar: libere a gravação nela e confira de novo.";
+pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota que a pasta de notas não guardou, porque ele não se leu ou porque ela não aceita gravação: verifique a pasta e confira de novo.";
 
 /// Como o pedido terminou.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -576,7 +576,13 @@ impl DesfechoNfe {
                 if matches!(c.situacao, Some(Situacao::Autorizada) | None)
                     && matches!(c.resultado.desfecho, Desfecho::Autorizada { .. }) =>
             {
-                Self::cancelamento_nao_registrado(c.aviso)
+                match Self::cancelamento_nao_registrado(c.aviso) {
+                    // pedir de novo sem a pasta saber do que a SEFAZ tem (uma entrega valendo) so' traria outra recusa
+                    Self::NaoRegistrado if c.evento_sem_pasta => Self::Recusado {
+                        texto: format!("O cancelamento não está registrado. {EVENTO_SEM_PASTA}"),
+                    },
+                    d => d,
+                }
             }
             // ela respondeu, e recusou a consulta (656, por exemplo): repetir logo piora
             Ok(Consultada {
@@ -714,7 +720,7 @@ impl DesfechoNfe {
             if guardado {
                 "O que a SEFAZ tem agora está na pasta de notas."
             } else {
-                "A pasta de notas não pôde guardar o que a SEFAZ tem: libere a gravação nela e consulte a nota antes de pedir de novo."
+                "A pasta de notas não guardou tudo o que a SEFAZ tem: verifique se ela aceita gravação e consulte a nota antes de pedir de novo."
             }
         };
         match a {
@@ -759,10 +765,14 @@ impl DesfechoNfe {
                 descricao: format!(
                     "A SEFAZ diz que esta nota já tem cartas até a {sequencia}ª, e a consulta não as mostra."
                 ),
-                orientacao: format!(
-                    "A carta de agora não foi registrada. Não envie de novo em seguida: muitas tentativas bloqueiam o serviço para a empresa. Use \"Conferir na SEFAZ\" mais tarde, ou envie pela linha de comando com a sequência {}.",
-                    sequencia + 1
-                ),
+                orientacao: if *sequencia >= CARTAS_MAXIMAS {
+                    format!("A carta de agora não foi registrada: a nota admite até {CARTAS_MAXIMAS}. Fale com o seu contador sobre como corrigir a operação.")
+                } else {
+                    format!(
+                        "A carta de agora não foi registrada. Não envie de novo em seguida: muitas tentativas bloqueiam o serviço para a empresa. Use \"Conferir na SEFAZ\" mais tarde, ou envie pela linha de comando com a sequência {}.",
+                        sequencia + 1
+                    )
+                },
             }),
             _ => None,
         }
@@ -1060,7 +1070,7 @@ mod testes {
         );
         let (d, o) = recusa(PedidoNfe::Corrigir, mostrado(None, false, false));
         assert!(
-            !d.contains('"') && o.contains("não pôde guardar"),
+            !d.contains('"') && o.contains("não guardou tudo"),
             "{d} {o}"
         );
         for (pedido, cancelado, diz) in [
@@ -1077,6 +1087,8 @@ mod testes {
             o.contains("Não envie de novo") && o.contains("sequência 6"),
             "{o}"
         );
+        let (_, o) = recusa(PedidoNfe::Corrigir, Anterior::Limite { sequencia: 20 });
+        assert!(o.contains("até 20") && !o.contains("21"), "{o}");
         let d = com(
             PedidoNfe::Corrigir,
             Anterior::SemConteudo {

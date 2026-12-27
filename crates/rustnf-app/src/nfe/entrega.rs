@@ -17,7 +17,7 @@ use rustnf::nfe::sefaz::evento::{
 use rustnf::nfe::sefaz::Transporte;
 
 use super::eventos::{guardar, local, Registrado};
-use super::perdidos::resolver;
+use super::perdidos::{cancela_outro, resolver};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{Registro, Situacao};
@@ -182,7 +182,7 @@ fn registrado<T: Transporte>(
     mut r: rustnf::nfe::sefaz::ResultadoEvento,
     seq_na_pasta: u32,
 ) -> Registrado {
-    let anterior = resolver(ctx, &mut r);
+    let anterior = resolver(ctx, &mut r, seq_na_pasta);
     // o cancelamento pode sair com outra sequencia; a pasta o anota pela do evento cancelado
     let mut como_fica = r.clone();
     como_fica.seq = seq_na_pasta;
@@ -291,7 +291,7 @@ pub async fn cancelar_entrega<T: Transporte>(
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
     let _vez = vez(ctx)?;
-    let (seq, nprot, cancelado) = match local(ctx, &chave) {
+    let (mut seq, nprot, cancelado) = match local(ctx, &chave) {
         Some(r) => {
             let (s, p) = ativo(&r, tipo).ok_or_else(|| {
                 Erro::recusa(
@@ -316,18 +316,25 @@ pub async fn cancelar_entrega<T: Transporte>(
             (s, protocolo.ok_or_else(falta)?.to_string(), s)
         }
     };
-    let pedido = CancelamentoEntrega {
-        chave: &chave,
-        tipo,
-        protocolo_evento: &nprot,
-        seq,
-        ver_aplic: VER_APLIC,
-        ambiente: ctx.cliente.ambiente(),
-        quando: ctx.agora.fixed_offset(),
+    let r = loop {
+        let pedido = CancelamentoEntrega {
+            chave: &chave,
+            tipo,
+            protocolo_evento: &nprot,
+            seq,
+            ver_aplic: VER_APLIC,
+            ambiente: ctx.cliente.ambiente(),
+            quando: ctx.agora.fixed_offset(),
+        };
+        let r = ctx
+            .cliente
+            .cancelar_entrega(ctx.certificado, &pedido)
+            .await?;
+        // outro programa numerou assim o cancelamento de outro evento; a sequencia que a pessoa escolheu nao se troca
+        if sequencia.is_some() || seq >= MAX_SEQ_ENTREGA || !cancela_outro(&r, &nprot) {
+            break r;
+        }
+        seq += 1;
     };
-    let r = ctx
-        .cliente
-        .cancelar_entrega(ctx.certificado, &pedido)
-        .await?;
     Ok(registrado(ctx, chave, r, cancelado))
 }

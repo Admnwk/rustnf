@@ -74,7 +74,7 @@ pub struct Consultada {
     /// Os eventos registrados que a pasta nao tinha e a consulta trouxe (a resposta do envio tinha se perdido, ou eles sairam de
     /// outro programa).
     pub eventos_guardados: Vec<EventoGuardado>,
-    /// A consulta mostrou um evento que a pasta nao tem, e a pasta nao pode ser atualizada.
+    /// A consulta mostrou um evento que a pasta nao guardou: ele nao se leu, nao diz que evento cancela, ou ela nao gravou.
     pub evento_sem_pasta: bool,
 }
 
@@ -86,7 +86,8 @@ impl Consultada {
 
     /// O que dizer quando a pasta nao gravou um evento que a consulta mostrou.
     pub const EVENTO_SEM_PASTA: &'static str =
-        "a SEFAZ tem um evento desta nota que a pasta de notas nao pode guardar: libere a gravacao nela e consulte de novo";
+        "a SEFAZ tem um evento desta nota que a pasta de notas nao guardou, porque ele nao se leu ou porque ela nao aceita \
+         gravacao: confira a pasta e consulte de novo";
 
     /// O JSON: o do resultado mais `situacao` e, se houver, `aviso`.
     #[must_use]

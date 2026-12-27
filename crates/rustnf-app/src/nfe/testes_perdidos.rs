@@ -240,7 +240,7 @@ async fn a_carta_perdida_que_a_pasta_nao_grava_e_dita_assim() {
     assert_eq!(j["status"], "rejeitado");
     let frase = j["frase"].as_str().unwrap();
     assert!(
-        frase.contains("nao pode ser atualizada") && !frase.contains("agora esta na pasta"),
+        frase.contains("nao guardou tudo") && !frase.contains("agora esta na pasta"),
         "{frase}"
     );
     assert!(guardados(&c, &chave).is_empty());
@@ -255,10 +255,7 @@ async fn a_consulta_com_a_pasta_que_nao_grava_ainda_responde() {
     assert_eq!(v.situacao, Some(Situacao::Autorizada));
     assert!(v.evento_sem_pasta && v.eventos_guardados.is_empty());
     let j = v.para_json();
-    assert!(
-        j["aviso"].as_str().unwrap().contains("nao pode guardar"),
-        "{j}"
-    );
+    assert!(j["aviso"].as_str().unwrap().contains("nao guardou"), "{j}");
 }
 
 /// O cancelamento da entrega vale para o evento do `nProtEvento`, ainda que outro programa o tenha numerado de outro jeito.
@@ -321,7 +318,8 @@ async fn o_cancelamento_de_evento_desconhecido_nao_cancela_o_da_pasta() {
     comprovar_entrega(&c.ctx(), &chave, &dados(), None)
         .await
         .unwrap();
-    consultar(&c.ctx(), &chave).await.unwrap();
+    let v = consultar(&c.ctx(), &chave).await.unwrap();
+    assert!(v.evento_sem_pasta, "a consulta avisa do que nao guardou");
     assert_eq!(
         entregas_valendo(&c.notas.registro(&chave).unwrap()),
         [TipoEntrega::Comprovante]
@@ -329,7 +327,7 @@ async fn o_cancelamento_de_evento_desconhecido_nao_cancela_o_da_pasta() {
 }
 
 /// A sequencia do cancelamento esta usada pelo cancelamento de OUTRO comprovante: o deste nao existe, e nao se diz que existe.
-/// Com outra sequencia ele sai, e a pasta sabe qual comprovante deixou de valer.
+/// Ele sai com a seguinte, e a pasta sabe qual comprovante deixou de valer.
 #[tokio::test]
 async fn o_cancelamento_de_outro_comprovante_nao_passa_por_este() {
     let (c, chave) = com_nota("nfe-perdida-outro", vec![(EVT, reg())]).await;
@@ -355,19 +353,36 @@ async fn o_cancelamento_de_outro_comprovante_nao_passa_por_este() {
     let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
         .await
         .unwrap();
-    assert!(r.anterior.is_none(), "{:?}", r.anterior);
+    assert!(r.erro().is_none(), "{}", r.resultado.frase);
+    assert_eq!(sequencias(&c), ["1", "1", "2"]);
+    assert!(entregas_valendo(&c.notas.registro(&chave).unwrap()).is_empty());
+    assert_eq!(
+        guardados(&c, &chave).last().unwrap(),
+        &("110131".to_string(), 1, NPROT_EVT.to_string()),
+        "anotado pela sequencia do comprovante cancelado"
+    );
+}
+
+/// O cancelamento deste comprovante ja existe, com outra sequencia: ele vai para a pasta e nao ha o que pedir de novo.
+#[tokio::test]
+async fn o_cancelamento_ja_feito_com_outra_sequencia_se_reconhece() {
+    let (c, chave) = com_nota("nfe-perdida-ja-cancelado", vec![(EVT, reg())]).await;
+    comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    let feito = format!("<nProtEvento>{NPROT_EVT}</nProtEvento><verAplic>outro</verAplic>");
+    c.roteiro(vec![
+        (EVT, duplicado()),
+        (CON, consulta_com(vec![("110131", 3, "135", feito)])),
+    ]);
+    let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, Some(3))
+        .await
+        .unwrap();
     assert!(
-        r.resultado.frase.contains("sequencia seguinte"),
+        r.resultado.frase.contains("nao ha o que pedir de novo"),
         "{}",
         r.resultado.frase
     );
-    assert_eq!(
-        entregas_valendo(&c.notas.registro(&chave).unwrap()),
-        [TipoEntrega::Comprovante]
-    );
-    cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, Some(3))
-        .await
-        .unwrap();
     assert!(entregas_valendo(&c.notas.registro(&chave).unwrap()).is_empty());
 }
 
@@ -399,7 +414,7 @@ async fn o_cancelamento_que_a_pasta_nao_grava_aparece_na_frase() {
         .unwrap();
     let frase = &r.resultado.frase;
     assert!(
-        frase.contains("nao pode ser atualizada")
+        frase.contains("nao guardou tudo")
             && frase.contains("ja foi cancelado")
             && !frase.contains("cancele-o antes"),
         "{frase}"

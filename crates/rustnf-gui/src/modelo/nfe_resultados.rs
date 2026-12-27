@@ -751,6 +751,19 @@ mod testes {
             }))
         };
         assert!(fora_da_pasta(&cancelada).registrado());
+        // o cancelamento nao existe, e a pasta ficou sem outro evento da nota: antes de pedir de novo, a pasta
+        let d = DesfechoNfe::da_conferencia(Ok(Consultada {
+            resultado: vale.clone(),
+            situacao: Some(Situacao::Autorizada),
+            aviso: None,
+            em_outra_janela: false,
+            eventos_guardados: Vec::new(),
+            evento_sem_pasta: true,
+        }));
+        assert!(
+            matches!(&d, DesfechoNfe::Recusado { texto } if texto.contains("não guardou")),
+            "{d:?}"
+        );
         // o cancelamento achado que a pasta nao gravou: a tela avisa
         let d = DesfechoNfe::da_conferencia(Ok(Consultada {
             resultado: cancelada.clone(),
@@ -761,7 +774,7 @@ mod testes {
             evento_sem_pasta: true,
         }));
         assert!(
-            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("libere a gravação")),
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("não aceita gravação")),
             "{d:?}"
         );
         assert_eq!(fora_da_pasta(&vale), DesfechoNfe::NaoRegistrado);
@@ -799,7 +812,7 @@ mod testes {
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
         assert!(c.texto.contains("1ª carta de correção"), "{c:?}");
-        assert!(c.texto.contains("libere a gravação"), "{c:?}");
+        assert!(c.texto.contains("não aceita gravação"), "{c:?}");
         let mut recusada = resultado.clone();
         recusada.desfecho = Desfecho::Rejeitada {
             cstat: "611".into(),

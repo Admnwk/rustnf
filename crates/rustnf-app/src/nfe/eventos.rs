@@ -328,7 +328,7 @@ pub async fn corrigir<T: Transporte>(
         Some(no_limite(&mut r))
     } else {
         // o aviso da escondida so' vale para a carta que saiu; a que a consulta mostra tem a frase propria
-        resolver(ctx, &mut r).or(anterior.filter(|_| r.registrado()))
+        resolver(ctx, &mut r, seq).or(anterior.filter(|_| r.registrado()))
     };
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     Ok(Registrado {

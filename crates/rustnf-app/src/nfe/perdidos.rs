@@ -80,11 +80,12 @@ fn vale(e: &ProcEvento, chave: &str) -> bool {
         && (e.registro.cstat == "135" || (e.registro.cstat == "155" && e.tp_evento == "110111"))
 }
 
-fn eventos(ret_consulta: &str, chave: &str) -> Vec<ProcEvento> {
+/// Os eventos da nota que a pasta acompanha, e se algum evento da resposta nao se leu.
+fn eventos(ret_consulta: &str, chave: &str) -> (Vec<ProcEvento>, bool) {
     // CALADO-OK: sem resposta da consulta nao ha evento a ler, e a tela ja diz que ela nao respondeu
-    let (mut v, _) = eventos_legiveis(ret_consulta).unwrap_or_default();
+    let (mut v, ilegiveis) = eventos_legiveis(ret_consulta).unwrap_or_default();
     v.retain(|e| vale(e, chave) && e.seq.is_some());
-    v
+    (v, ilegiveis > 0)
 }
 
 /// O tipo do evento que este cancela, nos de entrega.
@@ -135,7 +136,7 @@ pub(super) struct Trazidos {
     pub guardados: Vec<EventoGuardado>,
     /// Todos os que a SEFAZ mostrou, como a pasta os anota, gravados ou nao.
     vistos: Vec<EventoGuardado>,
-    /// Algum ficou de fora: a pasta nao gravou.
+    /// Algum ficou de fora: nao se leu, nao diz que evento cancela, ou a pasta nao gravou.
     pub faltou: bool,
 }
 
@@ -147,7 +148,8 @@ pub(super) fn guardar_os_da_consulta(
     ret_consulta: &str,
 ) -> Trazidos {
     let mut t = Trazidos::default();
-    let achados = eventos(ret_consulta, chave);
+    let (achados, ilegivel) = eventos(ret_consulta, chave);
+    t.faltou = ilegivel;
     if achados.is_empty() {
         return t;
     }
@@ -157,6 +159,7 @@ pub(super) fn guardar_os_da_consulta(
     };
     for e in &achados {
         let Some(evento) = como_na_pasta(e, &achados, &nota.eventos) else {
+            t.faltou = true;
             continue;
         };
         t.vistos.push(evento.clone());
@@ -180,6 +183,7 @@ fn tem(eventos: &[EventoGuardado], tipo: &str, sequencia: u32) -> bool {
 
 fn do_pedido(r: &ResultadoEvento) -> Option<ProcEvento> {
     eventos(&r.xml_retorno, &r.chave)
+        .0
         .into_iter()
         .find(|e| e.tp_evento == r.tp_evento && e.seq == Some(r.seq))
 }
@@ -190,6 +194,15 @@ pub(super) fn escondido(r: &ResultadoEvento) -> bool {
         && r.desfecho == DesfechoEvento::SemResposta
         && ler_consulta(&r.xml_retorno).is_ok_and(|c| matches!(c.cab.cstat.as_str(), "100" | "150"))
         && do_pedido(r).is_none()
+}
+
+/// A sequencia deste cancelamento de entrega e' do cancelamento de OUTRO evento (o `nProtEvento` nao e' `protocolo`): o deste
+/// nao existe, e sai com a seguinte.
+pub(super) fn cancela_outro(r: &ResultadoEvento, protocolo: &str) -> bool {
+    matches!(&r.desfecho, DesfechoEvento::Rejeitado { cstat, .. } if cstat == "573")
+        && do_pedido(r)
+            .and_then(|e| e.protocolo_cancelado())
+            .is_some_and(|p| p != protocolo)
 }
 
 /// A carta parou de tentar na sequencia `r.seq`, ainda usada por outra que a consulta nao mostra: a frase diz como seguir.
@@ -204,10 +217,11 @@ pub(super) fn no_limite(r: &mut ResultadoEvento) -> Anterior {
 
 /// Se quem ocupa a sequencia deste pedido e' um evento que a pasta nao conhecia, guarda-o e troca a frase do resultado: o que
 /// a SEFAZ ja tinha, e o que fazer. A nota de fora da pasta e o evento que ela ja tinha ficam com a frase da biblioteca (a
-/// sequencia foi escolhida por quem pediu).
+/// sequencia foi escolhida por quem pediu). `seq_na_pasta` e' a sequencia com que a pasta anota este evento.
 pub(super) fn resolver<T: Transporte>(
     ctx: &Contexto<'_, T>,
     r: &mut ResultadoEvento,
+    seq_na_pasta: u32,
 ) -> Option<Anterior> {
     let outro_conteudo =
         matches!(&r.desfecho, DesfechoEvento::Rejeitado { cstat, .. } if cstat == "573");
@@ -217,11 +231,13 @@ pub(super) fn resolver<T: Transporte>(
     let antes = local(ctx, &r.chave)?;
     let notas = ctx.notas?;
     let evento = do_pedido(r)?;
-    if tem(&antes.eventos, &r.tp_evento, r.seq) {
+    if tem(&antes.eventos, &r.tp_evento, seq_na_pasta) {
         return None;
     }
     let trazidos = guardar_os_da_consulta(notas, &r.chave, &r.xml_retorno);
-    let ha = |tipo: &str| tem(&trazidos.vistos, tipo, r.seq) || tem(&antes.eventos, tipo, r.seq);
+    let ha = |tipo: &str| {
+        tem(&trazidos.vistos, tipo, seq_na_pasta) || tem(&antes.eventos, tipo, seq_na_pasta)
+    };
     if !ha(&r.tp_evento) {
         // a sequencia e' do cancelamento de OUTRO evento de entrega: o deste nao existe, e vale a frase da biblioteca
         return None;
@@ -230,7 +246,7 @@ pub(super) fn resolver<T: Transporte>(
     let na_pasta = if guardado {
         "O que a SEFAZ tem agora esta na pasta de notas."
     } else {
-        "A pasta de notas nao pode ser atualizada: libere a gravacao nela e consulte a nota antes de pedir de novo."
+        "A pasta de notas nao guardou tudo o que a SEFAZ tem: confira se ela aceita gravacao e consulte a nota antes de pedir de novo."
     };
     if !outro_conteudo {
         r.frase = format!(
