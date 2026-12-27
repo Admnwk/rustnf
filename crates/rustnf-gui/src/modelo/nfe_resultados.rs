@@ -50,6 +50,8 @@ pub struct ConsultaNfe {
     pub situacao: Option<Situacao>,
     /// A consulta mudou ou pode ter mudado a situacao da nota na pasta (a tela le a pasta de novo).
     pub mexeu_na_pasta: bool,
+    /// Ate' que carta de correcao a consulta mostrou, guardada na pasta ou nao; zero se nenhuma.
+    pub ultima_carta: u32,
 }
 
 impl ConsultaNfe {
@@ -62,6 +64,7 @@ impl ConsultaNfe {
             protocolo: String::new(),
             situacao: None,
             mexeu_na_pasta: false,
+            ultima_carta: 0,
         }
     }
 
@@ -202,6 +205,7 @@ impl ConsultaNfe {
             }
         }
         s.situacao = c.situacao;
+        s.ultima_carta = c.ultima_carta;
         s.mexeu_na_pasta = true;
         s
     }
@@ -706,6 +710,7 @@ mod testes {
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
             evento_sem_pasta: false,
+            ultima_carta: 0,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert_eq!(c.codigo, "656");
@@ -729,6 +734,7 @@ mod testes {
                 em_outra_janela: false,
                 eventos_guardados: Vec::new(),
                 evento_sem_pasta: false,
+                ultima_carta: 0,
             }))
         };
         assert_eq!(conferir(&vale), DesfechoNfe::NaoRegistrado);
@@ -748,6 +754,7 @@ mod testes {
                 em_outra_janela: false,
                 eventos_guardados: Vec::new(),
                 evento_sem_pasta: false,
+                ultima_carta: 0,
             }))
         };
         assert!(fora_da_pasta(&cancelada).registrado());
@@ -759,6 +766,7 @@ mod testes {
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
             evento_sem_pasta: true,
+            ultima_carta: 0,
         }));
         assert!(
             matches!(&d, DesfechoNfe::Recusado { texto } if texto.contains("não guardou")),
@@ -771,6 +779,7 @@ mod testes {
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
             evento_sem_pasta: true,
+            ultima_carta: 0,
         }));
         assert!(
             matches!(&d, DesfechoNfe::Recusado { texto }
@@ -785,6 +794,7 @@ mod testes {
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
             evento_sem_pasta: true,
+            ultima_carta: 0,
         }));
         assert!(
             matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("não aceita gravação")),
@@ -821,6 +831,7 @@ mod testes {
                 protocolo: "1".into(),
             }],
             evento_sem_pasta: true,
+            ultima_carta: 0,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Cancele esta"), "{c:?}");
@@ -838,6 +849,7 @@ mod testes {
             em_outra_janela: true,
             eventos_guardados: Vec::new(),
             evento_sem_pasta: false,
+            ultima_carta: 0,
         }));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("outra janela") && !c.texto.contains("livre"));
@@ -854,6 +866,7 @@ mod testes {
                 em_outra_janela,
                 eventos_guardados: Vec::new(),
                 evento_sem_pasta: false,
+                ultima_carta: 0,
             }));
             assert_eq!(
                 matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("outra janela")),
@@ -867,6 +880,7 @@ mod testes {
             em_outra_janela: false,
             eventos_guardados: Vec::new(),
             evento_sem_pasta: false,
+            ultima_carta: 0,
         }));
         assert!(c.texto.contains("cancele-a também"), "{c:?}");
     }

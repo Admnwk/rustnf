@@ -7,6 +7,7 @@
 //! marcacao explicita em producao, desfecho com o que fazer, sem clique duplo, senha pedida so' se nao esta no cofre),
 //! generalizado para os pedidos da NF-e. Nada sai da maquina sem o botao; em producao, nem com ele sem a marcacao.
 
+use std::collections::HashMap;
 use std::io::Read as _;
 use std::sync::Arc;
 
@@ -57,7 +58,7 @@ pub(super) struct AlvoNfe {
     pub(super) destinatario: String,
     /// O valor, em dinheiro brasileiro.
     pub(super) valor: String,
-    /// Quantas cartas de correcao a nota ja tem.
+    /// Ate' que carta de correcao a nota ja tem.
     pub(super) cartas: u32,
 }
 
@@ -191,6 +192,9 @@ pub(super) struct DialogoNfe {
     quando: Entity<InputState>,
     tentativa: Entity<InputState>,
     senha_da_sessao: Option<Segredo>,
+    /// Por chave, ate' que carta a SEFAZ mostrou que a nota tem: a pasta pode nao a ter guardado, e o dialogo que abre de novo
+    /// tem de saber.
+    cartas_na_sefaz: HashMap<String, u32>,
     senha_pedida: Option<(Entity<DialogoSenha>, Passo)>,
     sub_senha: Option<Subscription>,
     _subs: Vec<Subscription>,
@@ -305,6 +309,7 @@ impl DialogoNfe {
             quando,
             tentativa,
             senha_da_sessao: None,
+            cartas_na_sefaz: HashMap::new(),
             senha_pedida: None,
             sub_senha: None,
             _subs: subs,
@@ -329,6 +334,12 @@ impl DialogoNfe {
         self.operacao = op;
         self.cancelar = FormularioDeCancelamentoNfe::default();
         self.corrigir = FormularioDeCorrecao::da_nota(alvo.as_ref().map_or(0, |a| a.cartas));
+        if let Some(n) = alvo
+            .as_ref()
+            .and_then(|a| self.cartas_na_sefaz.get(&a.chave))
+        {
+            self.corrigir.soube_de(*n);
+        }
         self.inutilizar = FormularioDeInutilizacao::default();
         // a data comeca em agora, no relogio da maquina (o fuso que a pessoa ve)
         self.entrega = FormularioDeEntrega::novo(chrono::Local::now().fixed_offset());
@@ -425,6 +436,23 @@ impl DialogoNfe {
         }
     }
 
+    /// A SEFAZ mostrou que a nota do dialogo tem cartas ate' a `n`. A conta so' sobe, no formulario aberto e no que abrir depois.
+    fn a_sefaz_tem_ate_a_carta(&mut self, n: u32) {
+        self.corrigir.soube_de(n);
+        if let Some(a) = &self.alvo {
+            let sabida = self.cartas_na_sefaz.entry(a.chave.clone()).or_default();
+            *sabida = n.max(*sabida);
+        }
+    }
+
+    /// A tela leu de novo a nota: o formulario aberto conta as cartas que foram para a pasta depois que ele abriu.
+    pub(super) fn a_nota_foi_relida(&mut self, nota: &AlvoNfe, cx: &mut Context<Self>) {
+        if self.alvo.as_ref().is_some_and(|a| a.chave == nota.chave) {
+            self.corrigir.soube_de(nota.cartas);
+            cx.notify();
+        }
+    }
+
     fn voltar(&mut self, cx: &mut Context<Self>) {
         self.fase = Fase::Preenchendo;
         cx.notify();
@@ -501,13 +529,17 @@ impl DialogoNfe {
             .ok();
             let chave = alvo.as_ref().map(|a| a.chave.clone()).unwrap_or_default();
             let trabalho = async move {
-                match (op, passo) {
+                let mut carta = 0;
+                let resposta = match (op, passo) {
                     (Operacao::Cancelar, Passo::Enviar) => Resposta::Pedido(
                         cancelar_doc(doc, fabrica, preparo, config, chave, cancelar).await,
                     ),
-                    (Operacao::Corrigir, Passo::Enviar) => Resposta::Pedido(
-                        corrigir_nfe(fabrica, preparo, config, chave, corrigir).await,
-                    ),
+                    (Operacao::Corrigir, Passo::Enviar) => {
+                        let (d, vista) =
+                            corrigir_nfe(fabrica, preparo, config, chave, corrigir).await;
+                        carta = vista;
+                        Resposta::Pedido(d)
+                    }
                     (Operacao::Inutilizar, Passo::Enviar) => match inutilizar.faixa() {
                         Ok(faixa) => Resposta::Pedido(
                             inutilizar_nfe(
@@ -555,23 +587,38 @@ impl DialogoNfe {
                     ) => Resposta::Consulta(
                         consultar_doc(doc, fabrica, preparo, config, chave).await,
                     ),
-                    (Operacao::Cancelar, Passo::ConferirCancelamento) => Resposta::Pedido(
-                        conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await,
-                    ),
+                    (Operacao::Cancelar, Passo::ConferirCancelamento) => {
+                        let (d, vista) =
+                            conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await;
+                        carta = vista;
+                        Resposta::Pedido(d)
+                    }
+                };
+                if let Resposta::Consulta(c) = &resposta {
+                    carta = c.ultima_carta;
+                }
+                (resposta, carta)
+            };
+            let (resposta, carta) = match fora::rede(trabalho) {
+                Some(tarefa) => tarefa.await.unwrap_or_else(|_| {
+                    let d = DesfechoNfe::SemResposta {
+                        texto: "A chamada à SEFAZ foi interrompida.".into(),
+                    };
+                    (Resposta::Pedido(d), 0)
+                }),
+                None => {
+                    let d = DesfechoNfe::Recusado {
+                        texto: "Não foi possível preparar a chamada de rede.".into(),
+                    };
+                    (Resposta::Pedido(d), 0)
                 }
             };
-            let resposta = match fora::rede(trabalho) {
-                Some(tarefa) => tarefa.await.unwrap_or_else(|_| {
-                    Resposta::Pedido(DesfechoNfe::SemResposta {
-                        texto: "A chamada à SEFAZ foi interrompida.".into(),
-                    })
-                }),
-                None => Resposta::Pedido(DesfechoNfe::Recusado {
-                    texto: "Não foi possível preparar a chamada de rede.".into(),
-                }),
-            };
-            this.update_in(cx, |this, window, cx| this.aplicar(resposta, window, cx))
-                .ok();
+            this.update_in(cx, |this, window, cx| {
+                this.a_sefaz_tem_ate_a_carta(carta);
+                this.aplicar(resposta, window, cx);
+            })
+            // CALADO-OK: o programa fechou durante o envio, e nao ha tela onde mostrar; o evento registrado ja foi para a pasta
+            .ok();
         })
         .detach();
     }

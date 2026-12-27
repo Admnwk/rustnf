@@ -92,6 +92,11 @@ impl TelaNfe {
                     Ok(n) => Conteudo::Lida(Box::new(n)),
                     Err(e) => Conteudo::Falha(e.texto()),
                 };
+                if let Conteudo::Lida(n) = &this.detalhe {
+                    let nota = Self::alvo(n);
+                    this.dialogo
+                        .update(cx, |d, cx| d.a_nota_foi_relida(&nota, cx));
+                }
                 cx.notify();
             })
             .ok();
@@ -117,7 +122,7 @@ impl TelaNfe {
             serie: n.registro.serie.clone(),
             destinatario: d.destinatario.trim_matches('-').to_string(),
             valor: d.total.clone(),
-            cartas: u32::try_from(d.correcoes).unwrap_or(0),
+            cartas: d.ultima_carta,
         }
     }
 
@@ -632,16 +637,8 @@ pub(in crate::telas) fn secoes_da_nota(d: &DetalheNfe, cx: &App) -> Vec<AnyEleme
             cx,
         ));
     }
-    if d.correcoes > 0 {
-        emissao = emissao.child(linha_de_resumo(
-            "Correções",
-            crate::modelo::nfe_resultados::contagem(
-                d.correcoes,
-                "carta de correção",
-                "cartas de correção",
-            ),
-            cx,
-        ));
+    if let Some(cartas) = crate::modelo::nfe_detalhe::resumo_das_cartas(d) {
+        emissao = emissao.child(linha_de_resumo("Correções", cartas, cx));
     }
     vec![
         destinatario.into_any_element(),

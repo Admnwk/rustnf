@@ -27,7 +27,7 @@ use crate::modelo::mascara::frase;
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_detalhe::LeituraNfe;
 use crate::modelo::nfe_entrega::EnvioDeEntrega;
-use crate::modelo::nfe_eventos::{DesfechoNfe, Faixa, PedidoNfe};
+use crate::modelo::nfe_eventos::{ate_que_carta, DesfechoNfe, Faixa, PedidoNfe};
 use crate::modelo::nfe_lista::{
     codificar_escolha, decodificar_escolha, EscolhaDeNotas, ARQUIVO_DE_PREFERENCIAS,
     LIMITE_DAS_PREFERENCIAS,
@@ -416,22 +416,21 @@ pub async fn cancelar_doc(
     )
 }
 
-/// Registra a carta de correcao.
+/// Registra a carta de correcao. Diz tambem ate' que carta a SEFAZ ja tem, que a pasta pode nao ter guardado.
 pub async fn corrigir_nfe(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     chave: String,
     correcao: String,
-) -> DesfechoNfe {
+) -> (DesfechoNfe, u32) {
     let s = match montar(&fabrica, preparo, config) {
         Ok(s) => s,
-        Err(e) => return recusado(&e),
+        Err(e) => return (recusado(&e), 0),
     };
-    DesfechoNfe::do_evento(
-        app::corrigir(&s.contexto(), &chave, &correcao, None).await,
-        PedidoNfe::Corrigir,
-    )
+    let r = app::corrigir(&s.contexto(), &chave, &correcao, None).await;
+    let carta = r.as_ref().map_or(0, ate_que_carta);
+    (DesfechoNfe::do_evento(r, PedidoNfe::Corrigir), carta)
 }
 
 /// Um evento de entrega (comprovante, insucesso ou o cancelamento de um deles): o envio ja conferido pelo formulario;
@@ -521,22 +520,26 @@ pub async fn conferir_cancelamento_nfe(
     config: Config,
     chave: String,
 ) -> DesfechoNfe {
-    conferir_cancelamento_doc(Documento::Nfe, fabrica, preparo, config, chave).await
+    conferir_cancelamento_doc(Documento::Nfe, fabrica, preparo, config, chave)
+        .await
+        .0
 }
 
-/// Confere o cancelamento sem resposta da NF-e ou da NFC-e.
+/// Confere o cancelamento sem resposta da NF-e ou da NFC-e. Diz tambem ate' que carta de correcao a consulta mostrou.
 pub async fn conferir_cancelamento_doc(
     doc: Documento,
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     chave: String,
-) -> DesfechoNfe {
+) -> (DesfechoNfe, u32) {
     let s = match montar_doc(doc, &fabrica, preparo, config, None) {
         Ok(s) => s,
-        Err(e) => return recusado(&e),
+        Err(e) => return (recusado(&e), 0),
     };
-    DesfechoNfe::da_conferencia(app::consultar(&s.contexto(), &chave).await)
+    let c = app::consultar(&s.contexto(), &chave).await;
+    let carta = c.as_ref().map_or(0, |c| c.ultima_carta);
+    (DesfechoNfe::da_conferencia(c), carta)
 }
 
 /// "Retomar": retoma as notas enviadas sem resposta (consulta a mesma chave; so' reenvia a mesma NF-e assinada).

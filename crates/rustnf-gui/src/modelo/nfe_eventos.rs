@@ -298,6 +298,12 @@ impl FormularioDeCorrecao {
         }
     }
 
+    /// Soube-se, com o formulario aberto, que a nota ja tem `cartas`. A conta so' sobe: a pasta que nao guardou a carta que a
+    /// SEFAZ mostrou nao a apaga daqui.
+    pub fn soube_de(&mut self, cartas: u32) {
+        self.ja_feitas = self.ja_feitas.max(cartas);
+    }
+
     /// `12 caracteres (de 15 a 1000)`.
     #[must_use]
     pub fn contador(&self) -> String {
@@ -515,6 +521,22 @@ pub enum DesfechoNfe {
         /// A frase.
         texto: String,
     },
+}
+
+/// Ate' que carta de correcao a SEFAZ ja tem, pelo resultado de um pedido de carta sem sequencia escolhida: a que saiu agora, ou
+/// a que ela ja tinha. Vale tambem quando a pasta nao a guardou. Zero se nao ha nenhuma.
+#[must_use]
+pub fn ate_que_carta(r: &Registrado) -> u32 {
+    // a sequencia do pedido esta usada: por ele, ou por outra carta (a SEFAZ disse 573, mesmo que a consulta nao tenha respondido)
+    let usada = matches!(r.resultado.desfecho, DesfechoEvento::Registrado { .. })
+        || r.resultado.ja_registrado
+        || r.anterior.is_some();
+    if usada {
+        r.resultado.seq
+    } else {
+        // o pedido so' vai com esta sequencia porque a pasta, ou a recusa da SEFAZ, disse que as anteriores estao usadas
+        r.resultado.seq.saturating_sub(1)
+    }
 }
 
 /// O que fazer com a venda que tem duas notas, com as palavras da janela.
@@ -1037,6 +1059,60 @@ mod testes {
     }
 
     /// O registro anterior: a tela diz o que ele e' e o que fazer, em cada pedido.
+    #[test]
+    fn a_carta_que_a_sefaz_mostrou_conta_em_qualquer_desfecho() {
+        let registrado = || DesfechoEvento::Registrado {
+            cstat: "135".into(),
+            motivo: "ok".into(),
+            protocolo: "1351".into(),
+            fora_do_prazo: false,
+        };
+        let sem = || DesfechoEvento::SemResposta;
+        for (desfecho, seq, anterior, carta) in [
+            (registrado(), 3, None, 3),
+            (
+                registrado(),
+                2,
+                Some(Anterior::Escondido { sequencia: 1 }),
+                2,
+            ),
+            (sem(), 1, None, 0),
+            // a 1 estava escondida, e a 2 ficou sem resposta
+            (sem(), 2, None, 1),
+            (
+                sem(),
+                4,
+                Some(Anterior::SemConteudo {
+                    sequencia: 4,
+                    guardado: false,
+                }),
+                4,
+            ),
+            (sem(), 5, Some(Anterior::Limite { sequencia: 5 }), 5),
+            (
+                sem(),
+                1,
+                Some(Anterior::Mostrado {
+                    sequencia: 1,
+                    texto: None,
+                    guardado: false,
+                    cancelado: false,
+                }),
+                1,
+            ),
+        ] {
+            let mut r = evento(desfecho).unwrap();
+            r.guardado = false;
+            r.resultado.seq = seq;
+            r.anterior = anterior;
+            assert_eq!(ate_que_carta(&r), carta, "{:?}", r.anterior);
+        }
+        // a SEFAZ disse 573 e a consulta nao respondeu: nao se sabe de quem e' a carta, mas ela existe
+        let mut r = evento(sem()).unwrap();
+        r.resultado.ja_registrado = true;
+        assert_eq!(ate_que_carta(&r), 1);
+    }
+
     #[test]
     fn o_registro_anterior_se_explica_em_cada_pedido() {
         let com = |pedido, anterior| {

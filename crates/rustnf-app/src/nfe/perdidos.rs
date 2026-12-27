@@ -144,6 +144,16 @@ pub(super) struct Trazidos {
     pub faltou: bool,
 }
 
+impl Trazidos {
+    /// A maior sequencia das cartas de correcao que a SEFAZ mostrou; zero se nenhuma.
+    pub(super) fn ultima_carta(&self) -> u32 {
+        self.vistos
+            .iter()
+            .filter(|e| e.tipo == CARTA_CORRECAO)
+            .fold(0, |ultima, e| ultima.max(e.sequencia))
+    }
+}
+
 /// Guarda na pasta os eventos registrados que a consulta mostra e a pasta nao tem. O que ja esta la' nao se troca. A falha
 /// de gravacao nao vira erro: a resposta da SEFAZ vale assim mesmo, e quem chama diz que a pasta ficou sem o evento.
 pub(super) fn guardar_os_da_consulta(
@@ -204,9 +214,10 @@ pub(super) fn escondido(r: &ResultadoEvento) -> bool {
         && do_pedido(r).is_none()
 }
 
-/// A sequencia do cancelamento, ja registrado, do evento de `protocolo`, quando a SEFAZ recusou (573) este pedido por outro.
+/// A sequencia do cancelamento, ja registrado, do evento de `protocolo`, quando a SEFAZ recusou (573) este pedido. Pode ser a
+/// mesma sequencia do pedido: outro programa cancelou o mesmo evento, e so' o resto do conteudo difere.
 pub(super) fn ja_cancelado(r: &ResultadoEvento, protocolo: &str) -> Option<u32> {
-    if !cancela_outro(r, protocolo) {
+    if !matches!(&r.desfecho, DesfechoEvento::Rejeitado { cstat, .. } if cstat == "573") {
         return None;
     }
     eventos(&r.xml_retorno, &r.chave)
@@ -236,6 +247,21 @@ pub(super) fn no_limite(r: &mut ResultadoEvento) -> Anterior {
         como_seguir(r.seq, MAX_SEQ_CARTA)
     );
     Anterior::Limite { sequencia: r.seq }
+}
+
+/// O cancelamento deste evento ja estava registrado, com a sequencia `feito`. A frase vale tambem para a nota que nao esta na
+/// pasta; para a que esta, `resolver` a troca pela que fala da pasta.
+pub(super) fn cancelamento_ja_feito(r: &mut ResultadoEvento, feito: u32) {
+    let motivo = format!(
+        "o cancelamento deste evento ja estava registrado, com a sequencia {feito}, de um envio anterior. O cancelamento anterior \
+         vale: nao ha o que pedir de novo."
+    );
+    r.seq = feito;
+    r.frase = format!("O pedido de agora NAO foi registrado: {motivo}");
+    r.desfecho = DesfechoEvento::Rejeitado {
+        cstat: "573".into(),
+        motivo,
+    };
 }
 
 /// O cancelamento da entrega parou de tentar: as sequencias sao de cancelamentos de outros eventos.

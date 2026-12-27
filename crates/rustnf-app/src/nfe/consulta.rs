@@ -76,6 +76,8 @@ pub struct Consultada {
     pub eventos_guardados: Vec<EventoGuardado>,
     /// A consulta mostrou um evento que a pasta nao guardou: ele nao se leu, nao diz que evento cancela, ou ela nao gravou.
     pub evento_sem_pasta: bool,
+    /// Ate' que carta de correcao a consulta mostrou, guardada ou nao; zero se nenhuma.
+    pub ultima_carta: u32,
 }
 
 impl Consultada {
@@ -161,6 +163,7 @@ pub async fn consultar<T: Transporte>(
         situacao,
         aviso,
         em_outra_janela,
+        ultima_carta: trazidos.ultima_carta(),
         eventos_guardados: trazidos.guardados,
         evento_sem_pasta: trazidos.faltou,
     })
