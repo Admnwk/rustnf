@@ -10,12 +10,13 @@ use serde_json::{json, Value};
 
 use super::duas_notas::DuasNotas;
 use super::emissao::aplicar_e_ler;
+use super::perdidos::{guardar_os_da_consulta, Trazidos};
 use super::resposta::{erro_do_resultado, json_do_resultado};
 use super::{chave_limpa, Contexto};
 use crate::config::Config;
 use crate::erro::Erro;
 use crate::impresso::{Impresso, DANFE_SEM_TRIBUTOS};
-use crate::notas::nfe::{NotasNfe, Registro, Situacao};
+use crate::notas::nfe::{EventoGuardado, NotasNfe, Registro, Situacao};
 use crate::notas::ErroNotas;
 
 /// O estado do servico da SEFAZ (ou da SVC, com `svc`), com `ambiente` e `uf` do cliente.
@@ -70,6 +71,11 @@ pub struct Consultada {
     pub aviso: Option<DuasNotas>,
     /// Outra janela esta mandando a nota, ou a trocou, enquanto a resposta vinha: a pasta ficou como ela a deixou.
     pub em_outra_janela: bool,
+    /// Os eventos registrados que a pasta nao tinha e a consulta trouxe (a resposta do envio tinha se perdido, ou eles sairam de
+    /// outro programa).
+    pub eventos_guardados: Vec<EventoGuardado>,
+    /// A consulta mostrou um evento que a pasta nao guardou: ele nao se leu, nao diz que evento cancela, ou ela nao gravou.
+    pub evento_sem_pasta: bool,
 }
 
 impl Consultada {
@@ -78,6 +84,11 @@ impl Consultada {
         "a nota esta sendo enviada ou corrigida em outra janela, e esta resposta nao foi para a pasta de notas: consulte de novo \
          em instantes";
 
+    /// O que dizer quando a pasta nao gravou um evento que a consulta mostrou.
+    pub const EVENTO_SEM_PASTA: &'static str =
+        "a SEFAZ tem um evento desta nota que a pasta de notas nao guardou, porque ele nao se leu ou porque ela nao aceita \
+         gravacao: confira a pasta e consulte de novo";
+
     /// O JSON: o do resultado mais `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
@@ -85,9 +96,19 @@ impl Consultada {
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
         let duas = self.aviso.map(DuasNotas::texto);
         let outra = self.em_outra_janela.then_some(Self::EM_OUTRA_JANELA);
-        let avisos: Vec<&str> = duas.into_iter().chain(outra).collect();
+        let evento = self.evento_sem_pasta.then_some(Self::EVENTO_SEM_PASTA);
+        let avisos: Vec<&str> = duas.into_iter().chain(outra).chain(evento).collect();
         if !avisos.is_empty() {
             v["aviso"] = json!(avisos.join(". "));
+        }
+        if !self.eventos_guardados.is_empty() {
+            v["eventos_guardados"] = self
+                .eventos_guardados
+                .iter()
+                .map(
+                    |e| json!({"tipo": e.tipo, "sequencia": e.sequencia, "protocolo": e.protocolo}),
+                )
+                .collect();
         }
         v
     }
@@ -102,7 +123,8 @@ impl Consultada {
 
 /// Consulta a NF-e pela chave. Se a nota esta na pasta, a situacao dela e' posta em dia com o que a SEFAZ diz (a pendente
 /// vira autorizada ou denegada; a autorizada vira cancelada). A consulta que a SEFAZ recusa (o consumo indevido 656, por
-/// exemplo) e' recusa do pedido, nao da nota: a pasta fica como estava.
+/// exemplo) e' recusa do pedido, nao da nota: a pasta fica como estava. O evento registrado que a pasta nao tem (a carta de
+/// correcao cuja resposta se perdeu, por exemplo) e' guardado ao lado da nota.
 ///
 /// # Errors
 ///
@@ -118,10 +140,17 @@ pub async fn consultar<T: Transporte>(
         _ => None,
     };
     let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
-    let (ficou, em_outra_janela) = match (ctx.notas, &guardada) {
+    let (mut ficou, em_outra_janela) = match (ctx.notas, &guardada) {
         (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
         _ => (None, false),
     };
+    let mut trazidos = Trazidos::default();
+    if let (Some(n), true, false) = (ctx.notas, ficou.is_some(), em_outra_janela) {
+        trazidos = guardar_os_da_consulta(n, &chave, &resultado.xml_retorno);
+        if !trazidos.guardados.is_empty() {
+            ficou = Some(n.registro(&chave)?);
+        }
+    }
     let situacao = ficou.as_ref().map(|r| r.situacao);
     let aviso = ctx
         .notas
@@ -132,6 +161,8 @@ pub async fn consultar<T: Transporte>(
         situacao,
         aviso,
         em_outra_janela,
+        eventos_guardados: trazidos.guardados,
+        evento_sem_pasta: trazidos.faltou,
     })
 }
 

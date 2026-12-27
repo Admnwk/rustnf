@@ -10,7 +10,7 @@
 //! Visao Geral, 5.8.2 (tabela 5-33: `retEnvEvento` e `retEvento`), 5.8.6 (tabela 5-36: `procEventoNFe`) e 5.3.2
 //! (tabela 5-10: `retInutNFe`).
 
-use roxmltree::Node;
+use roxmltree::{Document, Node};
 
 use super::pedidos::{sem_declaracao, VERSAO};
 use super::resposta::{abrir, filhos, fim_da_abertura, recortar, texto_filho, ErroResposta};
@@ -222,6 +222,33 @@ pub struct ProcEvento {
     pub cru: String,
 }
 
+impl ProcEvento {
+    /// O texto da carta de correcao (`detEvento/xCorrecao`); `None` se o evento nao o traz.
+    #[must_use]
+    pub fn correcao(&self) -> Option<String> {
+        self.do_detalhe("xCorrecao")
+    }
+
+    /// O protocolo do evento que este cancela (`detEvento/nProtEvento`); `None` se o evento nao o traz.
+    #[must_use]
+    pub fn protocolo_cancelado(&self) -> Option<String> {
+        self.do_detalhe("nProtEvento")
+    }
+
+    fn do_detalhe(&self, campo: &str) -> Option<String> {
+        // CALADO-OK: `None` diz a quem chama que o campo nao veio
+        let doc = Document::parse(&self.cru).ok()?;
+        let texto = doc
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == "detEvento")?
+            .descendants()
+            .find(|n| n.is_element() && n.tag_name().name() == campo)?
+            .text()?
+            .trim();
+        (!texto.is_empty()).then(|| texto.to_string())
+    }
+}
+
 /// Poe o `xmlns` da NF-e na abertura do elemento recortado, se ele o herdava de fora.
 fn com_espaco_de_nomes(cru: String) -> String {
     let Some(fim) = fim_da_abertura(&cru, 0) else {
@@ -264,6 +291,24 @@ fn proc_de(p: Node<'_, '_>, texto: &str) -> Result<ProcEvento, ErroResposta> {
 pub fn ler_proc_evento(texto: &str) -> Result<ProcEvento, ErroResposta> {
     let doc = abrir(texto, "procEventoNFe")?;
     proc_de(doc.root_element(), texto)
+}
+
+/// Como [`eventos_da_consulta`], mas o `procEventoNFe` fora do leiaute nao esconde os outros da nota: devolve os que se leem e
+/// quantos nao se leram.
+///
+/// # Errors
+///
+/// [`ErroResposta`] se o texto nao e' o `retConsSitNFe`.
+pub fn eventos_legiveis(texto: &str) -> Result<(Vec<ProcEvento>, usize), ErroResposta> {
+    let doc = abrir(texto, "retConsSitNFe")?;
+    let (mut lidos, mut ilegiveis) = (Vec::new(), 0);
+    for p in filhos(doc.root_element(), "procEventoNFe") {
+        match proc_de(p, texto) {
+            Ok(e) => lidos.push(e),
+            Err(_) => ilegiveis += 1,
+        }
+    }
+    Ok((lidos, ilegiveis))
 }
 
 /// Os `procEventoNFe` de um `retConsSitNFe` (a consulta devolve os eventos da NF-e), cada um lido e com o texto pronto

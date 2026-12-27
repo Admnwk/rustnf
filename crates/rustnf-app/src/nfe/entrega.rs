@@ -17,6 +17,10 @@ use rustnf::nfe::sefaz::evento::{
 use rustnf::nfe::sefaz::Transporte;
 
 use super::eventos::{guardar, local, Registrado};
+use super::perdidos::{
+    cancela_outro, cancelamento_no_limite, guardar_os_da_consulta, ja_cancelado, resolver,
+    SEQUENCIAS_TENTADAS,
+};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{Registro, Situacao};
@@ -178,9 +182,14 @@ fn imagem_com_conteudo(imagem: &[u8]) -> Result<(), Erro> {
 fn registrado<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: String,
-    r: rustnf::nfe::sefaz::ResultadoEvento,
+    mut r: rustnf::nfe::sefaz::ResultadoEvento,
+    seq_na_pasta: u32,
 ) -> Registrado {
-    let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
+    let anterior = resolver(ctx, &mut r, seq_na_pasta);
+    // o cancelamento pode sair com outra sequencia; a pasta o anota pela do evento cancelado
+    let mut como_fica = r.clone();
+    como_fica.seq = seq_na_pasta;
+    let (guardado, situacao, aviso) = guardar(ctx, &chave, &como_fica);
     Registrado {
         chave,
         resultado: r,
@@ -189,6 +198,7 @@ fn registrado<T: Transporte>(
         avisos: Vec::new(),
         aviso,
         duas_notas: None,
+        anterior,
     }
 }
 
@@ -227,7 +237,7 @@ pub async fn comprovar_entrega<T: Transporte>(
         .cliente
         .comprovar_entrega(ctx.certificado, &pedido)
         .await?;
-    Ok(registrado(ctx, chave, r))
+    Ok(registrado(ctx, chave, r, seq))
 }
 
 /// Registra o Insucesso na Entrega (110192) na SVRS. A sequencia sai da pasta; `sequencia` so' e' preciso para a nota
@@ -265,7 +275,7 @@ pub async fn registrar_insucesso<T: Transporte>(
         .cliente
         .registrar_insucesso_entrega(ctx.certificado, &pedido)
         .await?;
-    Ok(registrado(ctx, chave, r))
+    Ok(registrado(ctx, chave, r, seq))
 }
 
 /// Cancela o comprovante (110131) ou o insucesso (110193) que esta valendo. A sequencia e o protocolo do evento saem da
@@ -284,7 +294,7 @@ pub async fn cancelar_entrega<T: Transporte>(
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
     let _vez = vez(ctx)?;
-    let (seq, nprot) = match local(ctx, &chave) {
+    let (mut seq, nprot, cancelado) = match local(ctx, &chave) {
         Some(r) => {
             let (s, p) = ativo(&r, tipo).ok_or_else(|| {
                 Erro::recusa(
@@ -292,7 +302,11 @@ pub async fn cancelar_entrega<T: Transporte>(
                     format!("a nota nao tem {} registrado para cancelar", nome(tipo)),
                 )
             })?;
-            (sequencia.unwrap_or(s), protocolo.map_or(p, str::to_string))
+            (
+                sequencia.unwrap_or(s),
+                protocolo.map_or(p, str::to_string),
+                s,
+            )
         }
         None => {
             let falta = || {
@@ -301,24 +315,43 @@ pub async fn cancelar_entrega<T: Transporte>(
                     nome(tipo)
                 ))
             };
-            (
-                sequencia.ok_or_else(falta)?,
-                protocolo.ok_or_else(falta)?.to_string(),
-            )
+            let s = sequencia.ok_or_else(falta)?;
+            (s, protocolo.ok_or_else(falta)?.to_string(), s)
         }
     };
-    let pedido = CancelamentoEntrega {
-        chave: &chave,
-        tipo,
-        protocolo_evento: &nprot,
-        seq,
-        ver_aplic: VER_APLIC,
-        ambiente: ctx.cliente.ambiente(),
-        quando: ctx.agora.fixed_offset(),
+    let ultima = MAX_SEQ_ENTREGA.min(seq.saturating_add(SEQUENCIAS_TENTADAS - 1));
+    let r = loop {
+        let pedido = CancelamentoEntrega {
+            chave: &chave,
+            tipo,
+            protocolo_evento: &nprot,
+            seq,
+            ver_aplic: VER_APLIC,
+            ambiente: ctx.cliente.ambiente(),
+            quando: ctx.agora.fixed_offset(),
+        };
+        let mut r = ctx
+            .cliente
+            .cancelar_entrega(ctx.certificado, &pedido)
+            .await?;
+        if let Some(feito) = ja_cancelado(&r, &nprot) {
+            // este evento ja foi cancelado, com outra sequencia: a frase diz isso, e nada mais se envia
+            r.seq = feito;
+            break r;
+        }
+        // outro programa numerou assim o cancelamento de outro evento; a sequencia que a pessoa escolheu nao se troca
+        if sequencia.is_some() || !cancela_outro(&r, &nprot) {
+            break r;
+        }
+        if seq >= ultima {
+            cancelamento_no_limite(&mut r);
+            break r;
+        }
+        if let Some(notas) = ctx.notas {
+            // CALADO-OK: o que a pasta nao guardar aqui volta como aviso na proxima consulta da nota
+            guardar_os_da_consulta(notas, &chave, &r.xml_retorno);
+        }
+        seq += 1;
     };
-    let r = ctx
-        .cliente
-        .cancelar_entrega(ctx.certificado, &pedido)
-        .await?;
-    Ok(registrado(ctx, chave, r))
+    Ok(registrado(ctx, chave, r, cancelado))
 }

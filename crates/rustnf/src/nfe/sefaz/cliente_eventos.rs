@@ -561,7 +561,8 @@ impl<T: Transporte> ClienteSefaz<T> {
         c: &super::resultado::Resultado,
         deve_existir: bool,
     ) -> ResultadoEvento {
-        let eventos = re::eventos_da_consulta(&c.xml_retorno).unwrap_or_default();
+        // CALADO-OK: a consulta que nao se le ja virou `SemResposta` antes daqui, e a tela manda consultar de novo
+        let (eventos, ilegiveis) = re::eventos_legiveis(&c.xml_retorno).unwrap_or_default();
         let achado = eventos.iter().find_map(|e| {
             let mesmo = e.tp_evento == p.tp_evento && e.seq == Some(p.seq);
             registrado_do(&e.registro, &p.tp_evento)
@@ -617,12 +618,14 @@ impl<T: Transporte> ClienteSefaz<T> {
             r.recuperado = true;
             return r;
         }
-        let desfecho = if deve_existir || matches!(c.desfecho, Desfecho::SoEpec { .. }) {
-            // a SEFAZ diz que o evento esta la e a consulta ainda nao o mostra (o AN e as UF sincronizam em minutos)
-            DesfechoEvento::SemResposta
-        } else {
-            DesfechoEvento::NaoRegistrado
-        };
+        let desfecho =
+            if deve_existir || ilegiveis > 0 || matches!(c.desfecho, Desfecho::SoEpec { .. }) {
+                // a SEFAZ diz que o evento esta la e a consulta ainda nao o mostra (o AN e as UF sincronizam em minutos), ou um
+                // evento da nota nao se leu e pode ser este
+                DesfechoEvento::SemResposta
+            } else {
+                DesfechoEvento::NaoRegistrado
+            };
         let mut r = Self::resultado_do_evento(p, destino, desfecho);
         r.xml_retorno.clone_from(&c.xml_retorno);
         r

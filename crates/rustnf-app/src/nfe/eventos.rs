@@ -19,6 +19,7 @@ use serde_json::{json, Value};
 use super::duas_notas::DuasNotas;
 use super::emissao::{em_outra_janela, preparar_e_gravar};
 use super::pedido::avisos_json;
+use super::perdidos::{escondido, no_limite, resolver, Anterior, SEQUENCIAS_TENTADAS};
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
@@ -48,6 +49,8 @@ pub struct Registrado {
     pub aviso: Option<&'static str>,
     /// Com `guardado`, no cancelamento e no EPEC: a venda desta nota tem outra, e o que fazer com as duas.
     pub duas_notas: Option<DuasNotas>,
+    /// Na carta de correcao e na entrega: a SEFAZ ja tinha um evento na sequencia deste pedido, que a pasta nao conhecia.
+    pub anterior: Option<Anterior>,
 }
 
 /// O evento registrado que a pasta nao gravou. Nao vira erro: o evento EXISTE na SEFAZ, e quem recebe erro repete o pedido
@@ -62,8 +65,13 @@ impl Registrado {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        if let Some(a) = self.aviso.or(self.duas_notas.map(DuasNotas::texto)) {
-            v["aviso"] = json!(a);
+        let avisos: Vec<String> = (self.aviso.or(self.duas_notas.map(DuasNotas::texto)))
+            .map(str::to_string)
+            .into_iter()
+            .chain(self.anterior.as_ref().and_then(Anterior::aviso))
+            .collect();
+        if !avisos.is_empty() {
+            v["aviso"] = json!(avisos.join(". "));
         }
         if !self.avisos.is_empty() {
             v["avisos"] = avisos_json(&self.avisos);
@@ -242,12 +250,17 @@ pub async fn cancelar<T: Transporte>(
         avisos: Vec::new(),
         aviso,
         duas_notas,
+        anterior: None,
     })
 }
 
 /// Registra uma carta de correcao (evento 110110). A sequencia (1, 2, 3...) sai da pasta; `sequencia` so' e' preciso
 /// para a nota que nao esta nela. **A carta nova substitui as anteriores**: o texto leva TODAS as correcoes que ainda
 /// valem.
+///
+/// A carta que a SEFAZ registrou e a pasta nao conhece (a resposta do envio se perdeu) nao prende a nova: se a consulta a
+/// mostra, ela vai para a pasta e o pedido volta recusado, com o texto dela, para a pessoa juntar as correcoes; se a consulta
+/// nao a mostra, a nova sai com a sequencia seguinte (so' quando `sequencia` nao veio) e [`Registrado::anterior`] diz isso.
 ///
 /// # Errors
 ///
@@ -265,7 +278,7 @@ pub async fn corrigir<T: Transporte>(
         .notas
         .map(crate::notas::nfe::NotasNfe::vez_da_carta)
         .transpose()?;
-    let seq = match (local(ctx, &chave), ctx.notas, sequencia) {
+    let mut seq = match (local(ctx, &chave), ctx.notas, sequencia) {
         (Some(r), Some(notas), dada) if r.situacao == Situacao::Autorizada => {
             dada.map_or_else(|| notas.proxima_sequencia(&chave, CARTA_CORRECAO), Ok)?
         }
@@ -290,10 +303,29 @@ pub async fn corrigir<T: Transporte>(
             format!("a nota ja tem as {MAX_SEQ_CARTA} cartas de correcao que o MOC admite"),
         ));
     }
-    let r = ctx
-        .cliente
-        .corrigir(ctx.certificado, &chave, correcao, seq)
-        .await?;
+    let ultima = if sequencia.is_none() {
+        MAX_SEQ_CARTA.min(seq.saturating_add(SEQUENCIAS_TENTADAS - 1))
+    } else {
+        seq
+    };
+    let mut anterior = None;
+    let mut r = loop {
+        let r = ctx
+            .cliente
+            .corrigir(ctx.certificado, &chave, correcao, seq)
+            .await?;
+        if seq >= ultima || !escondido(&r) {
+            break r;
+        }
+        anterior = Some(Anterior::Escondido { sequencia: seq });
+        seq += 1;
+    };
+    let anterior = if sequencia.is_none() && escondido(&r) {
+        Some(no_limite(&mut r))
+    } else {
+        // o aviso da escondida so' vale para a carta que saiu; a que a consulta mostra tem a frase propria
+        resolver(ctx, &mut r, seq).or(anterior.filter(|_| r.registrado()))
+    };
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     Ok(Registrado {
         chave,
@@ -303,6 +335,7 @@ pub async fn corrigir<T: Transporte>(
         avisos: Vec::new(),
         aviso,
         duas_notas: None,
+        anterior,
     })
 }
 
@@ -387,6 +420,7 @@ pub async fn epec_substituindo<T: Transporte>(
                 avisos: montagem::avisos(&p.nota),
                 aviso: None,
                 duas_notas: None,
+                anterior: None,
             },
             substitui: if saiu { String::new() } else { substituida },
         });
@@ -403,6 +437,7 @@ pub async fn epec_substituindo<T: Transporte>(
             situacao,
             avisos: montagem::avisos(&p.nota),
             aviso,
+            anterior: None,
         },
         substitui: substituida,
     })

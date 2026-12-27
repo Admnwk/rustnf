@@ -33,6 +33,7 @@ mod entrega;
 mod eventos;
 mod guia;
 mod pedido;
+mod perdidos;
 mod recebidas;
 mod resposta;
 mod retomada;
@@ -48,6 +49,8 @@ pub(crate) mod testes_dfe;
 mod testes_entrega;
 #[cfg(test)]
 mod testes_eventos;
+#[cfg(test)]
+mod testes_perdidos;
 #[cfg(test)]
 mod testes_recebidas;
 #[cfg(test)]
@@ -90,6 +93,7 @@ pub(crate) use pedido::emissao_agora;
 pub use pedido::{
     avisos_json, completar_pedido, conferencia_json, montar_pedido, preparar, Montado, Preparada,
 };
+pub use perdidos::Anterior;
 pub use recebidas::{
     baixar, cursor, danfe_da_recebida, fila, listar, manifestar, sincronizar, Baixada, Contagem,
     Fila, FiltroRecebidas, Manifestada, Sincronizada, LOTES_MAXIMO, LOTES_PADRAO,
