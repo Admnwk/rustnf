@@ -179,7 +179,7 @@ pub(crate) fn emitida(desfecho: Desfecho, situacao: Option<Situacao>) -> Emitida
             alertas: Vec::new(),
         },
         avisos: vec![Aviso {
-            tipo: TipoAviso::SimplesSemGIbscbs,
+            tipo: TipoAviso::CfopForaDaTabela,
             item: None,
             mensagem: "x".into(),
         }],
