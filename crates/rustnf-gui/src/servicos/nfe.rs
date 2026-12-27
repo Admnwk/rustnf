@@ -520,22 +520,26 @@ pub async fn conferir_cancelamento_nfe(
     config: Config,
     chave: String,
 ) -> DesfechoNfe {
-    conferir_cancelamento_doc(Documento::Nfe, fabrica, preparo, config, chave).await
+    conferir_cancelamento_doc(Documento::Nfe, fabrica, preparo, config, chave)
+        .await
+        .0
 }
 
-/// Confere o cancelamento sem resposta da NF-e ou da NFC-e.
+/// Confere o cancelamento sem resposta da NF-e ou da NFC-e. Diz tambem ate' que carta de correcao a consulta mostrou.
 pub async fn conferir_cancelamento_doc(
     doc: Documento,
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     chave: String,
-) -> DesfechoNfe {
+) -> (DesfechoNfe, u32) {
     let s = match montar_doc(doc, &fabrica, preparo, config, None) {
         Ok(s) => s,
-        Err(e) => return recusado(&e),
+        Err(e) => return (recusado(&e), 0),
     };
-    DesfechoNfe::da_conferencia(app::consultar(&s.contexto(), &chave).await)
+    let c = app::consultar(&s.contexto(), &chave).await;
+    let carta = c.as_ref().map_or(0, |c| c.ultima_carta);
+    (DesfechoNfe::da_conferencia(c), carta)
 }
 
 /// "Retomar": retoma as notas enviadas sem resposta (consulta a mesma chave; so' reenvia a mesma NF-e assinada).

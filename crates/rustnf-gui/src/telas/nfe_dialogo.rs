@@ -587,9 +587,12 @@ impl DialogoNfe {
                     ) => Resposta::Consulta(
                         consultar_doc(doc, fabrica, preparo, config, chave).await,
                     ),
-                    (Operacao::Cancelar, Passo::ConferirCancelamento) => Resposta::Pedido(
-                        conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await,
-                    ),
+                    (Operacao::Cancelar, Passo::ConferirCancelamento) => {
+                        let (d, vista) =
+                            conferir_cancelamento_doc(doc, fabrica, preparo, config, chave).await;
+                        carta = vista;
+                        Resposta::Pedido(d)
+                    }
                 };
                 if let Resposta::Consulta(c) = &resposta {
                     carta = c.ultima_carta;

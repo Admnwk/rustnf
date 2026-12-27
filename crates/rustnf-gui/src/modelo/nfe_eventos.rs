@@ -527,18 +527,15 @@ pub enum DesfechoNfe {
 /// a que ela ja tinha. Vale tambem quando a pasta nao a guardou. Zero se nao ha nenhuma.
 #[must_use]
 pub fn ate_que_carta(r: &Registrado) -> u32 {
-    let seq = r.resultado.seq;
-    // o pedido so' vai com a sequencia `seq` porque a pasta, ou a recusa da SEFAZ, disse que as anteriores estao usadas
-    let antes = seq.saturating_sub(1);
-    match &r.anterior {
-        _ if matches!(r.resultado.desfecho, DesfechoEvento::Registrado { .. }) => seq,
-        Some(
-            Anterior::Mostrado { sequencia, .. }
-            | Anterior::SemConteudo { sequencia, .. }
-            | Anterior::Escondido { sequencia }
-            | Anterior::Limite { sequencia },
-        ) => antes.max(*sequencia),
-        _ => antes,
+    // a sequencia do pedido esta usada: por ele, ou por outra carta (a SEFAZ disse 573, mesmo que a consulta nao tenha respondido)
+    let usada = matches!(r.resultado.desfecho, DesfechoEvento::Registrado { .. })
+        || r.resultado.ja_registrado
+        || r.anterior.is_some();
+    if usada {
+        r.resultado.seq
+    } else {
+        // o pedido so' vai com esta sequencia porque a pasta, ou a recusa da SEFAZ, disse que as anteriores estao usadas
+        r.resultado.seq.saturating_sub(1)
     }
 }
 
@@ -1110,6 +1107,10 @@ mod testes {
             r.anterior = anterior;
             assert_eq!(ate_que_carta(&r), carta, "{:?}", r.anterior);
         }
+        // a SEFAZ disse 573 e a consulta nao respondeu: nao se sabe de quem e' a carta, mas ela existe
+        let mut r = evento(sem()).unwrap();
+        r.resultado.ja_registrado = true;
+        assert_eq!(ate_que_carta(&r), 1);
     }
 
     #[test]
