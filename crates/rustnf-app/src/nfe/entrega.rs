@@ -17,7 +17,9 @@ use rustnf::nfe::sefaz::evento::{
 use rustnf::nfe::sefaz::Transporte;
 
 use super::eventos::{guardar, local, Registrado};
-use super::perdidos::{cancela_outro, resolver};
+use super::perdidos::{
+    cancela_outro, cancelamento_no_limite, guardar_os_da_consulta, resolver, SEQUENCIAS_TENTADAS,
+};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{Registro, Situacao};
@@ -316,6 +318,7 @@ pub async fn cancelar_entrega<T: Transporte>(
             (s, protocolo.ok_or_else(falta)?.to_string(), s)
         }
     };
+    let ultima = MAX_SEQ_ENTREGA.min(seq + SEQUENCIAS_TENTADAS - 1);
     let r = loop {
         let pedido = CancelamentoEntrega {
             chave: &chave,
@@ -326,13 +329,21 @@ pub async fn cancelar_entrega<T: Transporte>(
             ambiente: ctx.cliente.ambiente(),
             quando: ctx.agora.fixed_offset(),
         };
-        let r = ctx
+        let mut r = ctx
             .cliente
             .cancelar_entrega(ctx.certificado, &pedido)
             .await?;
         // outro programa numerou assim o cancelamento de outro evento; a sequencia que a pessoa escolheu nao se troca
-        if sequencia.is_some() || seq >= MAX_SEQ_ENTREGA || !cancela_outro(&r, &nprot) {
+        if sequencia.is_some() || !cancela_outro(&r, &nprot) {
             break r;
+        }
+        if seq >= ultima {
+            cancelamento_no_limite(&mut r);
+            break r;
+        }
+        if let Some(notas) = ctx.notas {
+            // CALADO-OK: o que a pasta nao guardar aqui volta como aviso na proxima consulta da nota
+            guardar_os_da_consulta(notas, &chave, &r.xml_retorno);
         }
         seq += 1;
     };

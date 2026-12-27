@@ -5,7 +5,7 @@
 //! O evento que a SEFAZ registrou e a pasta nao tem: a resposta do envio se perdeu, ou ele saiu de outro programa. A pasta
 //! numera a carta e o comprovante; sem saber dele, o seguinte repete a sequencia e cai na rejeicao 573 para sempre.
 
-use rustnf::nfe::sefaz::evento::CARTA_CORRECAO;
+use rustnf::nfe::sefaz::evento::{CARTA_CORRECAO, MAX_SEQ_CARTA, MAX_SEQ_ENTREGA};
 use rustnf::nfe::sefaz::resposta::ler_consulta;
 use rustnf::nfe::sefaz::resposta_evento::{eventos_legiveis, ProcEvento};
 use rustnf::nfe::sefaz::{DesfechoEvento, ResultadoEvento, Transporte};
@@ -24,6 +24,10 @@ const DA_PASTA: [&str; 6] = [
     "110192",
     "110193",
 ];
+
+/// Quantas sequencias seguidas um pedido tenta quando a SEFAZ as diz usadas (573): cada uma sao duas chamadas, e o excesso
+/// delas bloqueia o CNPJ (656).
+pub(super) const SEQUENCIAS_TENTADAS: u32 = 5;
 
 /// O evento anterior, do mesmo tipo e da mesma sequencia, que a SEFAZ ja tinha quando este pedido chegou.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -159,7 +163,11 @@ pub(super) fn guardar_os_da_consulta(
     };
     for e in &achados {
         let Some(evento) = como_na_pasta(e, &achados, &nota.eventos) else {
-            t.faltou = true;
+            // o que a pasta ja guardou, com outra leitura do original, nao falta
+            t.faltou |= !nota
+                .eventos
+                .iter()
+                .any(|g| g.tipo == e.tp_evento && g.protocolo == e.registro.protocolo);
             continue;
         };
         t.vistos.push(evento.clone());
@@ -208,11 +216,34 @@ pub(super) fn cancela_outro(r: &ResultadoEvento, protocolo: &str) -> bool {
 /// A carta parou de tentar na sequencia `r.seq`, ainda usada por outra que a consulta nao mostra: a frase diz como seguir.
 pub(super) fn no_limite(r: &mut ResultadoEvento) -> Anterior {
     r.frase = format!(
-        "A SEFAZ diz que as sequencias ate a {} ja tem carta de correcao desta nota, e a consulta nao mostra nenhuma: a carta de \
-         agora NAO foi registrada. Consulte a nota mais tarde ou peca de novo informando a sequencia.",
-        r.seq
+        "A SEFAZ diz que as sequencias ate a {} ja tem carta de correcao desta nota, e a consulta nao as mostra: a carta de agora \
+         NAO foi registrada. {}",
+        r.seq,
+        como_seguir(r.seq, MAX_SEQ_CARTA)
     );
     Anterior::Limite { sequencia: r.seq }
+}
+
+/// O cancelamento da entrega parou de tentar: as sequencias sao de cancelamentos de outros eventos.
+pub(super) fn cancelamento_no_limite(r: &mut ResultadoEvento) {
+    let motivo = format!(
+        "as sequencias ate a {} sao de cancelamentos de outros eventos desta nota: o de agora NAO foi registrado. {}",
+        r.seq,
+        como_seguir(r.seq, MAX_SEQ_ENTREGA)
+    );
+    r.frase = format!("Cancelamento da entrega recusado (573): {motivo}");
+    r.desfecho = DesfechoEvento::Rejeitado {
+        cstat: "573".into(),
+        motivo,
+    };
+}
+
+fn como_seguir(ultima: u32, maior: u32) -> String {
+    if ultima >= maior {
+        format!("O tipo de evento admite {maior} por nota: nao ha outra sequencia.")
+    } else {
+        "Consulte a nota mais tarde ou peca de novo informando a sequencia.".into()
+    }
 }
 
 /// Se quem ocupa a sequencia deste pedido e' um evento que a pasta nao conhecia, guarda-o e troca a frase do resultado: o que
@@ -246,7 +277,7 @@ pub(super) fn resolver<T: Transporte>(
     let na_pasta = if guardado {
         "O que a SEFAZ tem agora esta na pasta de notas."
     } else {
-        "A pasta de notas nao guardou tudo o que a SEFAZ tem: confira se ela aceita gravacao e consulte a nota antes de pedir de novo."
+        "A pasta de notas nao guardou tudo o que a SEFAZ tem, porque algum evento nao se leu ou porque ela nao aceita gravacao: consulte a nota antes de pedir de novo."
     };
     if !outro_conteudo {
         r.frase = format!(

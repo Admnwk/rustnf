@@ -581,6 +581,9 @@ impl DesfechoNfe {
                     Self::NaoRegistrado if c.evento_sem_pasta => Self::Recusado {
                         texto: format!("O cancelamento não está registrado. {EVENTO_SEM_PASTA}"),
                     },
+                    Self::Recusado { texto } if c.evento_sem_pasta => Self::Recusado {
+                        texto: format!("{texto} {EVENTO_SEM_PASTA}"),
+                    },
                     d => d,
                 }
             }
@@ -720,7 +723,7 @@ impl DesfechoNfe {
             if guardado {
                 "O que a SEFAZ tem agora está na pasta de notas."
             } else {
-                "A pasta de notas não guardou tudo o que a SEFAZ tem: verifique se ela aceita gravação e consulte a nota antes de pedir de novo."
+                "A pasta de notas não guardou tudo o que a SEFAZ tem, porque algum registro não se leu ou porque ela não aceita gravação: consulte a nota antes de pedir de novo."
             }
         };
         match a {

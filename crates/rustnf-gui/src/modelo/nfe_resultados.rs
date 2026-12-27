@@ -764,6 +764,19 @@ mod testes {
             matches!(&d, DesfechoNfe::Recusado { texto } if texto.contains("não guardou")),
             "{d:?}"
         );
+        let d = DesfechoNfe::da_conferencia(Ok(Consultada {
+            resultado: vale.clone(),
+            situacao: Some(Situacao::Autorizada),
+            aviso: Some(DuasNotas::EspereOEpec),
+            em_outra_janela: false,
+            eventos_guardados: Vec::new(),
+            evento_sem_pasta: true,
+        }));
+        assert!(
+            matches!(&d, DesfechoNfe::Recusado { texto }
+                if texto.contains("não guardou") && texto.contains("só cancele esta depois")),
+            "{d:?}"
+        );
         // o cancelamento achado que a pasta nao gravou: a tela avisa
         let d = DesfechoNfe::da_conferencia(Ok(Consultada {
             resultado: cancelada.clone(),

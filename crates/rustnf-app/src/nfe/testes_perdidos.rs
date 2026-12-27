@@ -356,11 +356,72 @@ async fn o_cancelamento_de_outro_comprovante_nao_passa_por_este() {
     assert!(r.erro().is_none(), "{}", r.resultado.frase);
     assert_eq!(sequencias(&c), ["1", "1", "2"]);
     assert!(entregas_valendo(&c.notas.registro(&chave).unwrap()).is_empty());
+    let ficou = guardados(&c, &chave);
     assert_eq!(
-        guardados(&c, &chave).last().unwrap(),
+        ficou.last().unwrap(),
         &("110131".to_string(), 1, NPROT_EVT.to_string()),
         "anotado pela sequencia do comprovante cancelado"
     );
+    // o que a primeira resposta mostrou tambem veio: o comprovante 2 e o cancelamento dele
+    assert_eq!(ficou.len(), 4, "{ficou:?}");
+}
+
+/// As sequencias todas de cancelamentos de outros eventos: cinco tentativas, e a frase nao manda a uma que nao existe.
+#[tokio::test]
+async fn o_cancelamento_de_entrega_para_depois_de_cinco_tentativas() {
+    let (c, chave) = com_nota("nfe-perdida-cancela-limite", vec![(EVT, reg())]).await;
+    comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    let alheio = "<nProtEvento>135260000000099</nProtEvento>";
+    let mut roteiro = Vec::new();
+    for seq in 1..=5 {
+        roteiro.push((EVT, duplicado()));
+        roteiro.push((
+            CON,
+            consulta_com(vec![("110131", seq, "135", alheio.into())]),
+        ));
+    }
+    c.roteiro(roteiro);
+    let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
+        .await
+        .unwrap();
+    assert_eq!(c.falso.restantes(), 0);
+    assert!(
+        r.resultado.frase.contains("ate a 5") && r.resultado.frase.contains("informando"),
+        "{}",
+        r.resultado.frase
+    );
+    let mut ultima = r.resultado;
+    ultima.seq = 20;
+    super::perdidos::cancelamento_no_limite(&mut ultima);
+    assert!(!ultima.frase.contains("informando"), "{}", ultima.frase);
+    super::perdidos::no_limite(&mut ultima);
+    assert!(!ultima.frase.contains("informando"), "{}", ultima.frase);
+}
+
+/// O cancelamento que a pasta ja tem, devolvido sem dizer o que cancela, nao vira aviso.
+#[tokio::test]
+async fn o_cancelamento_ja_guardado_nao_vira_aviso() {
+    let (c, chave) = com_nota(
+        "nfe-perdida-ja-guardado",
+        vec![
+            (EVT, reg()),
+            (
+                EVT,
+                evento("135", "Evento registrado e vinculado a NF-e", NPROT_PERDIDO),
+            ),
+            (CON, consulta_com(vec![("110131", 1, "135", String::new())])),
+        ],
+    )
+    .await;
+    comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
+        .await
+        .unwrap();
+    assert!(!consultar(&c.ctx(), &chave).await.unwrap().evento_sem_pasta);
 }
 
 /// O cancelamento deste comprovante ja existe, com outra sequencia: ele vai para a pasta e nao ha o que pedir de novo.

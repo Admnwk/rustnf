@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use super::duas_notas::DuasNotas;
 use super::emissao::{em_outra_janela, preparar_e_gravar};
 use super::pedido::avisos_json;
-use super::perdidos::{escondido, no_limite, resolver, Anterior};
+use super::perdidos::{escondido, no_limite, resolver, Anterior, SEQUENCIAS_TENTADAS};
 use super::resposta::{erro_da_inutilizacao, erro_do_evento, json_da_inutilizacao, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
@@ -30,10 +30,6 @@ use crate::notas::ErroNotas;
 
 /// O `verAplic` do evento do EPEC.
 const VER_APLIC: &str = concat!("rustnf ", env!("CARGO_PKG_VERSION"));
-
-/// Quantas sequencias seguidas uma carta tenta quando a SEFAZ as diz usadas (573) e a consulta nao mostra por quem: cada uma
-/// sao duas chamadas, e o excesso delas bloqueia o CNPJ (656).
-const SEQUENCIAS_TENTADAS: u32 = 5;
 
 /// O resultado de um evento e o que ficou na pasta.
 #[derive(Debug, Clone)]
