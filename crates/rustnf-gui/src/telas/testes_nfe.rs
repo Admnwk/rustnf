@@ -583,6 +583,13 @@ fn depois_da_carta_que_a_sefaz_ja_tinha_o_formulario_nao_diz_que_e_a_primeira(
         "{aviso}"
     );
     assert_eq!(texto, "Corrigir o endereço de entrega informado");
+    // nem fechar e abrir de novo a faz voltar a primeira
+    cx.update_window(c.janela.into(), |_, window, cx| window.close_dialog(cx))
+        .unwrap();
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-corrigir");
+    let aviso = cx.update(|cx| c.dialogo.read(cx).corrigir.aviso_das_cartas());
+    assert!(aviso.contains("já tem 5 cartas"), "{aviso}");
 }
 
 // ---------------------------------------------------------------- eventos de entrega

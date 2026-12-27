@@ -18,8 +18,8 @@ use rustnf::nfe::sefaz::Transporte;
 
 use super::eventos::{guardar, local, Registrado};
 use super::perdidos::{
-    cancela_outro, cancelamento_no_limite, guardar_os_da_consulta, ja_cancelado, resolver,
-    SEQUENCIAS_TENTADAS,
+    cancela_outro, cancelamento_ja_feito, cancelamento_no_limite, guardar_os_da_consulta,
+    ja_cancelado, resolver, SEQUENCIAS_TENTADAS,
 };
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
@@ -336,7 +336,7 @@ pub async fn cancelar_entrega<T: Transporte>(
             .await?;
         if let Some(feito) = ja_cancelado(&r, &nprot) {
             // este evento ja foi cancelado, com outra sequencia: a frase diz isso, e nada mais se envia
-            r.seq = feito;
+            cancelamento_ja_feito(&mut r, feito);
             break r;
         }
         // outro programa numerou assim o cancelamento de outro evento; a sequencia que a pessoa escolheu nao se troca

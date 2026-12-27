@@ -57,7 +57,7 @@ pub(super) struct AlvoNfe {
     pub(super) destinatario: String,
     /// O valor, em dinheiro brasileiro.
     pub(super) valor: String,
-    /// Quantas cartas de correcao a nota ja tem.
+    /// Ate' que carta de correcao a nota ja tem.
     pub(super) cartas: u32,
 }
 
@@ -328,7 +328,13 @@ impl DialogoNfe {
     fn zerar(&mut self, op: Operacao, alvo: Option<AlvoNfe>, window: &mut Window, cx: &mut App) {
         self.operacao = op;
         self.cancelar = FormularioDeCancelamentoNfe::default();
+        // o que a SEFAZ mostrou desta nota, e a pasta nao guardou, vale tambem para o dialogo reaberto
+        let sabidas = match (&self.alvo, &alvo) {
+            (Some(antes), Some(agora)) if antes.chave == agora.chave => self.corrigir.ja_feitas,
+            _ => 0,
+        };
         self.corrigir = FormularioDeCorrecao::da_nota(alvo.as_ref().map_or(0, |a| a.cartas));
+        self.corrigir.soube_de(sabidas);
         self.inutilizar = FormularioDeInutilizacao::default();
         // a data comeca em agora, no relogio da maquina (o fuso que a pessoa ve)
         self.entrega = FormularioDeEntrega::novo(chrono::Local::now().fixed_offset());

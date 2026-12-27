@@ -188,6 +188,18 @@ fn numero_e_serie_da_chave(chave: &str) -> (String, String) {
     (sem_zeros(numero), sem_zeros(serie))
 }
 
+/// Ate' que carta de correcao a pasta sabe que a nota tem: a maior sequencia, e nao quantas estao na pasta (a que se perdeu
+/// numa resposta sem volta conta na SEFAZ e falta aqui).
+#[must_use]
+pub fn ultima_carta(r: &Registro) -> u32 {
+    r.eventos
+        .iter()
+        .filter(|e| e.tipo == CARTA)
+        .map(|e| e.sequencia)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Os dados que so' o indice das RECEBIDAS sabe: o fornecedor e o que o resumo traz. O destinatario e' a propria empresa
 /// (so' a nota completa o diz).
 fn da_recebida(r: &Recebida) -> DetalheNfe {
@@ -347,6 +359,21 @@ mod testes {
             ],
             ..Registro::default()
         }
+    }
+
+    #[test]
+    fn a_ultima_carta_e_a_maior_sequencia_e_nao_quantas_ha() {
+        let mut r = registro();
+        r.eventos.retain(|e| e.tipo != CARTA);
+        assert_eq!(ultima_carta(&r), 0);
+        for sequencia in [5, 2] {
+            r.eventos.push(EventoGuardado {
+                tipo: CARTA.into(),
+                sequencia,
+                protocolo: "1".into(),
+            });
+        }
+        assert_eq!(ultima_carta(&r), 5);
     }
 
     #[test]

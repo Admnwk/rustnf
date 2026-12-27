@@ -417,6 +417,42 @@ async fn o_cancelamento_deste_ao_lado_do_de_outro_se_reconhece() {
     assert!(entregas_valendo(&c.notas.registro(&chave).unwrap()).is_empty());
 }
 
+/// O mesmo sem a pasta de notas, com o protocolo e a sequencia que a pessoa informou: a frase nao manda pedir de novo.
+#[tokio::test]
+async fn o_cancelamento_ja_feito_se_reconhece_sem_a_pasta() {
+    let (c, chave) = com_nota("nfe-perdida-sem-pasta", vec![]).await;
+    let de = |p: &str| format!("<nProtEvento>{p}</nProtEvento>");
+    c.roteiro(vec![
+        (EVT, duplicado()),
+        (
+            CON,
+            consulta_com(vec![
+                ("110131", 1, "135", de("135260000000099")),
+                ("110131", 2, "135", de(NPROT_EVT)),
+            ]),
+        ),
+    ]);
+    let ctx = super::Contexto {
+        notas: None,
+        ..c.ctx()
+    };
+    let r = cancelar_entrega(
+        &ctx,
+        &chave,
+        TipoEntrega::Comprovante,
+        Some(NPROT_EVT),
+        Some(1),
+    )
+    .await
+    .unwrap();
+    let frase = &r.resultado.frase;
+    assert!(
+        frase.contains("com a sequencia 2") && frase.contains("nao ha o que pedir de novo"),
+        "{frase}"
+    );
+    assert!(!frase.contains("sequencia seguinte"), "{frase}");
+}
+
 /// As sequencias todas de cancelamentos de outros eventos: cinco tentativas, e a frase nao manda a uma que nao existe.
 #[tokio::test]
 async fn o_cancelamento_de_entrega_para_depois_de_cinco_tentativas() {

@@ -238,6 +238,21 @@ pub(super) fn no_limite(r: &mut ResultadoEvento) -> Anterior {
     Anterior::Limite { sequencia: r.seq }
 }
 
+/// O cancelamento deste evento ja estava registrado, com a sequencia `feito`. A frase vale tambem para a nota que nao esta na
+/// pasta; para a que esta, `resolver` a troca pela que fala da pasta.
+pub(super) fn cancelamento_ja_feito(r: &mut ResultadoEvento, feito: u32) {
+    let motivo = format!(
+        "o cancelamento deste evento ja estava registrado, com a sequencia {feito}, de um envio anterior. O cancelamento anterior \
+         vale: nao ha o que pedir de novo."
+    );
+    r.seq = feito;
+    r.frase = format!("O pedido de agora NAO foi registrado: {motivo}");
+    r.desfecho = DesfechoEvento::Rejeitado {
+        cstat: "573".into(),
+        motivo,
+    };
+}
+
 /// O cancelamento da entrega parou de tentar: as sequencias sao de cancelamentos de outros eventos.
 pub(super) fn cancelamento_no_limite(r: &mut ResultadoEvento) {
     let motivo = format!(

@@ -122,7 +122,7 @@ impl TelaNfe {
             serie: n.registro.serie.clone(),
             destinatario: d.destinatario.trim_matches('-').to_string(),
             valor: d.total.clone(),
-            cartas: u32::try_from(d.correcoes).unwrap_or(0),
+            cartas: crate::modelo::nfe_detalhe::ultima_carta(&n.registro),
         }
     }
 
