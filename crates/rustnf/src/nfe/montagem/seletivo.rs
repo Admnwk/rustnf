@@ -47,7 +47,7 @@ fn sem_grupo(n: &Nota) -> bool {
 }
 
 /// AAAA-MM das notas referenciadas (as do item; sem elas, as do cabecalho), so' nos tipos de nota da excecao da UB01-25.
-fn meses_referenciados(n: &Nota, it: &Item, k: &str) -> Res<Vec<String>> {
+pub(super) fn meses_referenciados(n: &Nota, it: &Item, k: &str) -> Res<Vec<String>> {
     let (cred, deb) = tipo_da_nota(n);
     let da_excecao = matches!(n.fin_nfe, 2 | 4)
         || (n.fin_nfe == 5 && REF_CREDITO.contains(&cred.as_str()))

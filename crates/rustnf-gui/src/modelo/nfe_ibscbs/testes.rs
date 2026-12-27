@@ -385,6 +385,29 @@ fn a_correcao_que_mudaria_o_valor_por_falta_do_grupo_se_avisa_na_abertura() {
     }
 }
 
+/// Na cobranca, a lista, o detalhe, a planilha e os totais dizem o que o cliente paga (o `vNFTot`), como o DANFE. Em 2026 os dois
+/// totais sao iguais e nada muda.
+#[test]
+fn a_nota_guardada_mostra_o_total_com_o_ibs_e_a_cbs() {
+    use crate::modelo::nfe_detalhe::LeituraNfe;
+    use crate::modelo::nfe_lista::LinhaNfe;
+    use rustnf_app::notas::nfe::{csv, Situacao};
+    for (dia, total, por_fora) in [(TESTE, "100,00", ""), (COBRADO, "108,61", "8,61")] {
+        let m = nfe(&venda(cafe()), &no_dia(3, dia));
+        let lida = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
+        let r = Registro::da_nfe(&lida, Situacao::Autorizada);
+        assert_eq!(r.valor, total.replace(',', "."));
+        assert_eq!(LinhaNfe::do_registro(&r).valor, total);
+        assert!(csv(std::slice::from_ref(&r)).contains(&format!(";{total};")));
+        let somado = rustnf_app::notas::Totais::da_nfe([&r]);
+        assert_eq!(somado.valor_autorizado.to_string(), r.valor);
+        let l = LeituraNfe::do_xml(Some(&m.xml), &r);
+        let d = l.detalhe();
+        assert_eq!((d.total.as_str(), d.por_fora.as_str()), (total, por_fora));
+        assert_eq!(d.total_produtos, "100,00");
+    }
+}
+
 /// Uma nota de R$ 10,00 com `desconto`, recusada, e o preco que Produtos tem agora: o total do cupom nao muda.
 #[test]
 fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {

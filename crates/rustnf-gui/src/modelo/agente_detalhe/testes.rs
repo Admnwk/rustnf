@@ -143,6 +143,22 @@ fn nfe_mostra_os_itens_e_os_totais_da_conferencia() {
         "{trib:?}"
     );
     assert_eq!(d.avisos, ["NCM sem descricao na tabela"]);
+    // com o IBS e a CBS por fora, o total e' o que o cliente paga, e o vNF diz o que e'
+    a.previa["tributos"] = json!({"vProd": "31.80", "vNF": "31.80", "vNFTot": "34.54"});
+    let d = DetalheDoPedido::de(&a, brasilia());
+    let trib = (d.blocos.iter())
+        .find(|b| b.titulo.starts_with("Tributos"))
+        .unwrap();
+    assert_eq!(
+        trib.linhas[1..],
+        [
+            (
+                "Total sem o IBS, a CBS e o Imposto Seletivo".to_string(),
+                "R$ 31,80".to_string()
+            ),
+            ("Total da nota".into(), "R$ 34,54".into()),
+        ]
+    );
 }
 
 #[test]

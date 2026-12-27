@@ -65,6 +65,8 @@ pub struct DetalheNfe {
     pub desconto: String,
     /// O frete (vazio se nao ha).
     pub frete: String,
+    /// O IBS, a CBS e o Imposto Seletivo que somam no total, por fora do preco (vazio se nao ha).
+    pub por_fora: String,
     /// O total da nota.
     pub total: String,
     /// O protocolo de autorizacao (vazio enquanto pendente).
@@ -157,6 +159,7 @@ fn do_registro(r: &Registro) -> DetalheNfe {
         total_produtos: String::new(),
         desconto: String::new(),
         frete: String::new(),
+        por_fora: String::new(),
         total: decimal_para_dinheiro(&r.valor),
         protocolo: r.protocolo.clone(),
         protocolo_do_cancelamento: r
@@ -211,6 +214,7 @@ fn da_recebida(r: &Recebida) -> DetalheNfe {
         total_produtos: String::new(),
         desconto: String::new(),
         frete: String::new(),
+        por_fora: String::new(),
         total: decimal_para_dinheiro(&r.valor),
         protocolo: r.protocolo.clone(),
         protocolo_do_cancelamento: r
@@ -290,7 +294,8 @@ fn completar(mut d: DetalheNfe, n: &Nfe) -> DetalheNfe {
     d.total_produtos = dinheiro(n.total.v("vProd"));
     d.desconto = opcional(n.total.v("vDesc"));
     d.frete = opcional(n.total.v("vFrete"));
-    d.total = dinheiro(n.total.v("vNF"));
+    d.por_fora = opcional(n.total.da_nota().menos(n.total.v("vNF")));
+    d.total = dinheiro(n.total.da_nota());
     if let Some(p) = &n.protocolo {
         if d.protocolo.is_empty() {
             d.protocolo.clone_from(&p.numero);

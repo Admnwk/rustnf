@@ -69,7 +69,7 @@ pub struct Registro {
     pub numero: String,
     /// Data de emissao (`dhEmi`, `AAAA-MM-DD` e o resto).
     pub emissao: String,
-    /// `vNF`, como a nota traz.
+    /// O total da nota, o que o cliente paga: o `vNFTot`, ou o `vNF` da nota sem ele.
     pub valor: String,
     /// `homologacao` ou `producao`.
     pub ambiente: String,
@@ -177,7 +177,7 @@ impl Registro {
                 .as_ref()
                 .map(ToString::to_string)
                 .unwrap_or_default(),
-            valor: n.total.v("vNF").to_string(),
+            valor: n.total.da_nota().to_string(),
             ambiente: if n.ide.ambiente == "1" {
                 "producao".into()
             } else {

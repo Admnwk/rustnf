@@ -33,8 +33,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.57.0: a classificação do IBS/CBS de um produto não passa mais para outro NCM.** Trocado o NCM ou o código na Nova NF-e, a que veio com o
+  produto sai, e a conferência diz qual saiu. A partir de 01/03/2027, a lista, a planilha e os totais mostram o que o cliente paga, com o IBS, a
+  CBS e o Imposto Seletivo. O pedido em JSON do regime normal sem o IBS e a CBS ganhou um aviso antes do envio.
 * **0.56.1: um erro 404 da rede não vale mais como "a NFS-e não existe".** A resposta de um proxy ou antivírus, no lugar da Sefin, podia levar a
   emitir a nota outra vez. Só a resposta da própria Sefin prova que ela não existe.
 * **0.56.0: o IBS e a CBS da empresa do regime normal no programa para Windows.** A Nova NF-e e o Caixa calculam os dois para o CRT 3

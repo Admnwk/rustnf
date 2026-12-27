@@ -389,7 +389,11 @@ fn da_nfe(
                 .collect()
         })
         .unwrap_or_default();
-    let total = texto(&s.corpo, &["totais", "vNF"]);
+    // o que o cliente paga: com o IBS, a CBS e o Imposto Seletivo por fora, e' o vNFTot
+    let total = match texto(&s.corpo, &["totais", "vNFTot"]) {
+        "" => texto(&s.corpo, &["totais", "vNF"]),
+        com_tributos => com_tributos,
+    };
     let corpo = json!({
         "documento": nome,
         "emitente": pessoa(texto(completo, &["emit", "nome"]), texto(completo, &["emit", "documento"])),

@@ -82,7 +82,7 @@ pub struct Recebida {
     pub emitente_nome: String,
     /// Data de emissao (`dhEmi`).
     pub emissao: String,
-    /// `vNF`, como a nota ou o resumo traz.
+    /// O total da nota: o `vNFTot`, ou o `vNF` da nota sem ele. Do resumo, o `vNF`, o unico que ele traz.
     pub valor: String,
     /// `homologacao` ou `producao`.
     pub ambiente: String,
@@ -196,7 +196,7 @@ impl Recebida {
             .total
             .icms_tot
             .as_ref()
-            .map(|g| g.valor("vNF").to_string())
+            .map(|_| n.total.da_nota().to_string())
             .unwrap_or_default();
         if let Some(p) = &n.protocolo {
             self.protocolo.clone_from(&p.numero);

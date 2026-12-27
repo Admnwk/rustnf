@@ -350,6 +350,13 @@ fn simples_sem_regime_regular_avisa_do_gibscbs_e_nao_muda_o_xml() {
     assert!(m2.avisos.is_empty(), "{:?}", m2.avisos);
 }
 
+/// Quantos avisos sao do PIS e da COFINS: as notas destes casos tambem levam o do IBS/CBS que falta.
+fn de_pis_cofins(m: &rustnf::nfe::montagem::Montada) -> usize {
+    (m.avisos.iter())
+        .filter(|a| a.tipo.codigo() == "pis_cofins_regime")
+        .count()
+}
+
 #[test]
 fn o_aviso_nao_impede_a_montagem_nem_muda_o_xml() {
     let mut com = caso_de(
@@ -357,10 +364,10 @@ fn o_aviso_nao_impede_a_montagem_nem_muda_o_xml() {
         "cumulativo_com_as_aliquotas_do_nao_cumulativo",
     );
     let m = montar_json(&com).unwrap();
-    assert_eq!(m.avisos.len(), 2);
+    assert_eq!(de_pis_cofins(&m), 2);
     com.as_object_mut().unwrap().remove("regime_pis_cofins");
     let sem = montar_json(&com).unwrap();
-    assert!(sem.avisos.is_empty());
+    assert_eq!(de_pis_cofins(&sem), 0);
     assert_eq!(m.xml, sem.xml, "o regime nao vai ao XML");
 }
 
@@ -400,8 +407,8 @@ fn a_partir_de_2027_o_aviso_de_pis_cofins_nao_vale() {
             "nfe_montar_avisos.json",
             "cumulativo_com_as_aliquotas_do_nao_cumulativo",
         );
-        assert_eq!(montar_json(&p).unwrap().avisos.len(), 2);
+        assert_eq!(de_pis_cofins(&montar_json(&p).unwrap()), 2);
         p["emissao"] = json!("2027-01-05T10:00:00-03:00");
-        assert!(montar_json(&p).unwrap().avisos.is_empty());
+        assert_eq!(de_pis_cofins(&montar_json(&p).unwrap()), 0);
     });
 }
