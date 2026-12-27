@@ -371,11 +371,9 @@ fn a_montagem_recusa_o_gibscbs_no_simples_sem_regime_regular() {
 
 /// NT 2026.005 v1.01: a tabela da secao 2.3 so' vale em producao a partir de 14/12/2026 (o `gTribSN` nem existe no
 /// schema antes disso). Ate 13/12, em producao, o Simples sem regime regular (CRT 1) e o MEI (CRT 4) montam o item
-/// como na NT 2025.002: `gIBSCBS` pelo CST, sem `gTribSN` e sem o aviso do grupo omitido. Em homologacao a tabela ja'
-/// vale.
+/// como na NT 2025.002: `gIBSCBS` pelo CST, sem `gTribSN`. Em homologacao a tabela ja' vale.
 #[test]
 fn simples_em_producao_antes_de_14_12_monta_o_gibscbs_pelo_cst() {
-    use rustnf::nfe::montagem::TipoAviso;
     for crt in [1, 4] {
         let mut p = pedido_basico();
         p["tp_amb"] = json!(1);
@@ -387,13 +385,6 @@ fn simples_em_producao_antes_de_14_12_monta_o_gibscbs_pelo_cst() {
         let m = montar(&nota_de_json(&p).unwrap()).unwrap_or_else(|e| panic!("CRT {crt}: {e}"));
         assert!(m.xml.contains("<gIBSCBS>"), "CRT {crt}: {}", m.xml);
         assert!(!m.xml.contains("<gTribSN>"), "CRT {crt}");
-        assert!(
-            !m.avisos
-                .iter()
-                .any(|a| a.tipo == TipoAviso::SimplesSemGIbscbs),
-            "CRT {crt}: {:?}",
-            m.avisos
-        );
         // 14/12 em producao (e antes disso em homologacao): a tabela vale e o item sem gTribSN e' recusado
         for (amb, dia) in [(1, "2026-12-14"), (2, "2026-12-13")] {
             let mut q = p.clone();

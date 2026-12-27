@@ -327,18 +327,15 @@ fn simples_sem_regime() -> Value {
     p
 }
 
+/// A NT 2026.005 (tabela 2.3) manda omitir o grupo e a UB13-30 (rejeicao 1022) dispensa este caso desde a NT 2025.002
+/// v1.60 (excecao 2: CRT 1 sem `tpRegimeIBSCBS`): nao ha' o que avisar.
 #[test]
-fn simples_sem_regime_regular_avisa_do_gibscbs_e_nao_muda_o_xml() {
+fn simples_sem_regime_regular_omite_o_gibscbs_sem_aviso() {
     let m = montar_json(&simples_sem_regime()).unwrap();
     assert!(!m.xml.contains("<gIBSCBS>"));
-    assert_eq!(m.avisos.len(), 1, "{:?}", m.avisos);
-    let a = &m.avisos[0];
-    assert_eq!(a.tipo.codigo(), "simples_sem_gibscbs");
-    assert_eq!(a.item, Some(1));
-    for trecho in ["UB13-30", "1022", "NT 2026.005", "nao se conciliam"] {
-        assert!(a.mensagem.contains(trecho), "{trecho}: {}", a.mensagem);
-    }
-    // com o regime regular o grupo volta e o aviso some
+    assert!(m.xml.contains("<gTribSN>"));
+    assert!(m.avisos.is_empty(), "{:?}", m.avisos);
+    // com o regime regular o grupo volta
     let mut regular = simples_sem_regime();
     regular["emit"]["tp_regime_ibscbs"] = json!(1);
     regular["itens"][0]["ibscbs"]

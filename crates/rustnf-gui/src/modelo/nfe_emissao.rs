@@ -174,10 +174,6 @@ fn aviso(a: &Aviso) -> AvisoNfe {
                 frase(&a.mensagem)
             ),
         ),
-        TipoAviso::SimplesSemGIbscbs => (
-            PassoNfe::OQueVendeu,
-            "A SEFAZ pode recusar esta nota por causa do IBS e da CBS (a regra do Simples ainda não esta fechada entre as duas notas tecnicas). Se recusar, o motivo aparece aqui e o número continua livre.".to_string(),
-        ),
         TipoAviso::CfopForaDaTabela => (
             PassoNfe::OQueVendeu,
             format!(
