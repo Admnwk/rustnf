@@ -204,9 +204,10 @@ pub(super) fn escondido(r: &ResultadoEvento) -> bool {
         && do_pedido(r).is_none()
 }
 
-/// A sequencia do cancelamento, ja registrado, do evento de `protocolo`, quando a SEFAZ recusou (573) este pedido por outro.
+/// A sequencia do cancelamento, ja registrado, do evento de `protocolo`, quando a SEFAZ recusou (573) este pedido. Pode ser a
+/// mesma sequencia do pedido: outro programa cancelou o mesmo evento, e so' o resto do conteudo difere.
 pub(super) fn ja_cancelado(r: &ResultadoEvento, protocolo: &str) -> Option<u32> {
-    if !cancela_outro(r, protocolo) {
+    if !matches!(&r.desfecho, DesfechoEvento::Rejeitado { cstat, .. } if cstat == "573") {
         return None;
     }
     eventos(&r.xml_retorno, &r.chave)

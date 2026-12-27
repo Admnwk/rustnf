@@ -21,7 +21,7 @@ use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use rustnf_app::segredo::Segredo;
 
 use super::nfe::TelaNfe;
-use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Fase, Resposta};
+use super::nfe_dialogo::{DialogoNfe, EventoDialogoNfe, Fase, Operacao, Resposta};
 use super::notas::Carga;
 use super::testes_nota::{abrir_janela, SemConexao, CNPJ, SENHA};
 use super::testes_notas::esperar_ate;
@@ -583,10 +583,20 @@ fn depois_da_carta_que_a_sefaz_ja_tinha_o_formulario_nao_diz_que_e_a_primeira(
         "{aviso}"
     );
     assert_eq!(texto, "Corrigir o endereço de entrega informado");
-    // nem fechar e abrir de novo a faz voltar a primeira
-    cx.update_window(c.janela.into(), |_, window, cx| window.close_dialog(cx))
-        .unwrap();
-    cx.run_until_parked();
+    // nem fechar, abrir o dialogo de outra operacao e voltar a faz ser a primeira
+    let fechar = |cx: &mut TestAppContext| {
+        cx.update_window(c.janela.into(), |_, window, cx| window.close_dialog(cx))
+            .unwrap();
+        cx.run_until_parked();
+    };
+    fechar(cx);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.dialogo.update(cx, |d, cx| {
+            d.iniciar(Operacao::Inutilizar, None, 0, window, cx);
+        });
+    })
+    .unwrap();
+    fechar(cx);
     clicar(cx, &c, "nfe-corrigir");
     let aviso = cx.update(|cx| c.dialogo.read(cx).corrigir.aviso_das_cartas());
     assert!(aviso.contains("já tem 5 cartas"), "{aviso}");

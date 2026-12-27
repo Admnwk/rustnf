@@ -7,6 +7,7 @@
 //! marcacao explicita em producao, desfecho com o que fazer, sem clique duplo, senha pedida so' se nao esta no cofre),
 //! generalizado para os pedidos da NF-e. Nada sai da maquina sem o botao; em producao, nem com ele sem a marcacao.
 
+use std::collections::HashMap;
 use std::io::Read as _;
 use std::sync::Arc;
 
@@ -191,6 +192,9 @@ pub(super) struct DialogoNfe {
     quando: Entity<InputState>,
     tentativa: Entity<InputState>,
     senha_da_sessao: Option<Segredo>,
+    /// Por chave, ate' que carta a SEFAZ mostrou que a nota tem: a pasta pode nao a ter guardado, e o dialogo que abre de novo
+    /// tem de saber.
+    cartas_na_sefaz: HashMap<String, u32>,
     senha_pedida: Option<(Entity<DialogoSenha>, Passo)>,
     sub_senha: Option<Subscription>,
     _subs: Vec<Subscription>,
@@ -305,6 +309,7 @@ impl DialogoNfe {
             quando,
             tentativa,
             senha_da_sessao: None,
+            cartas_na_sefaz: HashMap::new(),
             senha_pedida: None,
             sub_senha: None,
             _subs: subs,
@@ -328,13 +333,13 @@ impl DialogoNfe {
     fn zerar(&mut self, op: Operacao, alvo: Option<AlvoNfe>, window: &mut Window, cx: &mut App) {
         self.operacao = op;
         self.cancelar = FormularioDeCancelamentoNfe::default();
-        // o que a SEFAZ mostrou desta nota, e a pasta nao guardou, vale tambem para o dialogo reaberto
-        let sabidas = match (&self.alvo, &alvo) {
-            (Some(antes), Some(agora)) if antes.chave == agora.chave => self.corrigir.ja_feitas,
-            _ => 0,
-        };
         self.corrigir = FormularioDeCorrecao::da_nota(alvo.as_ref().map_or(0, |a| a.cartas));
-        self.corrigir.soube_de(sabidas);
+        if let Some(n) = alvo
+            .as_ref()
+            .and_then(|a| self.cartas_na_sefaz.get(&a.chave))
+        {
+            self.corrigir.soube_de(*n);
+        }
         self.inutilizar = FormularioDeInutilizacao::default();
         // a data comeca em agora, no relogio da maquina (o fuso que a pessoa ve)
         self.entrega = FormularioDeEntrega::novo(chrono::Local::now().fixed_offset());
@@ -654,8 +659,9 @@ impl DialogoNfe {
             self.senha_da_sessao = None;
         }
         if let Resposta::Pedido(d) = &resposta {
-            if let Some(n) = d.carta_ja_registrada() {
+            if let (Some(n), Some(a)) = (d.carta_ja_registrada(), &self.alvo) {
                 self.corrigir.soube_de(n);
+                self.cartas_na_sefaz.insert(a.chave.clone(), n);
             }
         }
         self.fase = Fase::Desfecho(resposta);

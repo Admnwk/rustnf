@@ -422,35 +422,41 @@ async fn o_cancelamento_deste_ao_lado_do_de_outro_se_reconhece() {
 async fn o_cancelamento_ja_feito_se_reconhece_sem_a_pasta() {
     let (c, chave) = com_nota("nfe-perdida-sem-pasta", vec![]).await;
     let de = |p: &str| format!("<nProtEvento>{p}</nProtEvento>");
-    c.roteiro(vec![
-        (EVT, duplicado()),
+    let outro_programa = format!("{}<verAplic>outro</verAplic>", de(NPROT_EVT));
+    for (registrados, sequencia) in [
+        // a 1 e' do cancelamento de outro evento, e a 2 e' a deste
         (
-            CON,
-            consulta_com(vec![
+            vec![
                 ("110131", 1, "135", de("135260000000099")),
                 ("110131", 2, "135", de(NPROT_EVT)),
-            ]),
+            ],
+            2,
         ),
-    ]);
-    let ctx = super::Contexto {
-        notas: None,
-        ..c.ctx()
-    };
-    let r = cancelar_entrega(
-        &ctx,
-        &chave,
-        TipoEntrega::Comprovante,
-        Some(NPROT_EVT),
-        Some(1),
-    )
-    .await
-    .unwrap();
-    let frase = &r.resultado.frase;
-    assert!(
-        frase.contains("com a sequencia 2") && frase.contains("nao ha o que pedir de novo"),
-        "{frase}"
-    );
-    assert!(!frase.contains("sequencia seguinte"), "{frase}");
+        // outro programa cancelou este mesmo evento, com esta mesma sequencia
+        (vec![("110131", 1, "135", outro_programa)], 1),
+    ] {
+        c.roteiro(vec![(EVT, duplicado()), (CON, consulta_com(registrados))]);
+        let ctx = super::Contexto {
+            notas: None,
+            ..c.ctx()
+        };
+        let r = cancelar_entrega(
+            &ctx,
+            &chave,
+            TipoEntrega::Comprovante,
+            Some(NPROT_EVT),
+            Some(1),
+        )
+        .await
+        .unwrap();
+        let frase = &r.resultado.frase;
+        assert!(
+            frase.contains(&format!("com a sequencia {sequencia}"))
+                && frase.contains("nao ha o que pedir de novo"),
+            "{frase}"
+        );
+        assert!(!frase.contains("sequencia seguinte"), "{frase}");
+    }
 }
 
 /// As sequencias todas de cancelamentos de outros eventos: cinco tentativas, e a frase nao manda a uma que nao existe.

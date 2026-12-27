@@ -122,7 +122,7 @@ impl TelaNfe {
             serie: n.registro.serie.clone(),
             destinatario: d.destinatario.trim_matches('-').to_string(),
             valor: d.total.clone(),
-            cartas: crate::modelo::nfe_detalhe::ultima_carta(&n.registro),
+            cartas: d.ultima_carta,
         }
     }
 
@@ -637,16 +637,8 @@ pub(in crate::telas) fn secoes_da_nota(d: &DetalheNfe, cx: &App) -> Vec<AnyEleme
             cx,
         ));
     }
-    if d.correcoes > 0 {
-        emissao = emissao.child(linha_de_resumo(
-            "Correções",
-            crate::modelo::nfe_resultados::contagem(
-                d.correcoes,
-                "carta de correção",
-                "cartas de correção",
-            ),
-            cx,
-        ));
+    if let Some(cartas) = crate::modelo::nfe_detalhe::resumo_das_cartas(d) {
+        emissao = emissao.child(linha_de_resumo("Correções", cartas, cx));
     }
     vec![
         destinatario.into_any_element(),

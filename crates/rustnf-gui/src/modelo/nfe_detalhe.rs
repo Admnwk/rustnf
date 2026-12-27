@@ -8,7 +8,7 @@
 
 use rustnf::nfe::sefaz::evento::TipoEntrega;
 use rustnf::nfe::{self, Decimal, Item, Nfe};
-use rustnf_app::notas::nfe::{Recebida, Registro, Situacao};
+use rustnf_app::notas::nfe::{EventoGuardado, Recebida, Registro, Situacao};
 
 use super::chave;
 use super::mascara::{decimal_para_dinheiro, formatar_documento, iso_para_data_br};
@@ -75,6 +75,9 @@ pub struct DetalheNfe {
     pub protocolo_do_cancelamento: String,
     /// Quantas cartas de correcao a nota ja tem.
     pub correcoes: usize,
+    /// Ate' que carta de correcao a pasta sabe que a nota tem: a maior sequencia, e nao quantas estao na pasta (a que se
+    /// perdeu numa resposta sem volta conta na SEFAZ e falta aqui).
+    pub ultima_carta: u32,
     /// Os eventos de entrega valendo (registrados e nao cancelados): o que a tela oferece cancelar.
     pub entregas: Vec<TipoEntrega>,
     /// A nota e' de producao.
@@ -169,6 +172,7 @@ fn do_registro(r: &Registro) -> DetalheNfe {
             .map(|e| e.protocolo.clone())
             .unwrap_or_default(),
         correcoes: r.eventos.iter().filter(|e| e.tipo == CARTA).count(),
+        ultima_carta: ultima_carta(&r.eventos),
         entregas: rustnf_app::nfe::entregas_valendo(r),
         producao: r.ambiente == "producao",
         aviso: aviso_da_situacao(r),
@@ -188,11 +192,22 @@ fn numero_e_serie_da_chave(chave: &str) -> (String, String) {
     (sem_zeros(numero), sem_zeros(serie))
 }
 
-/// Ate' que carta de correcao a pasta sabe que a nota tem: a maior sequencia, e nao quantas estao na pasta (a que se perdeu
-/// numa resposta sem volta conta na SEFAZ e falta aqui).
+/// O resumo das cartas da nota, ou `None` se nao ha nenhuma. As que a SEFAZ tem e a pasta nao, ele diz.
 #[must_use]
-pub fn ultima_carta(r: &Registro) -> u32 {
-    r.eventos
+pub fn resumo_das_cartas(d: &DetalheNfe) -> Option<String> {
+    let quantas =
+        super::nfe_resultados::contagem(d.correcoes, "carta de correção", "cartas de correção");
+    match (d.correcoes, d.ultima_carta) {
+        (0, _) => None,
+        (n, ultima) if ultima as usize > n => {
+            Some(format!("{quantas} na pasta (a última é a {ultima}ª)"))
+        }
+        _ => Some(quantas),
+    }
+}
+
+fn ultima_carta(eventos: &[EventoGuardado]) -> u32 {
+    eventos
         .iter()
         .filter(|e| e.tipo == CARTA)
         .fold(0, |ultima, e| ultima.max(e.sequencia))
@@ -234,6 +249,7 @@ fn da_recebida(r: &Recebida) -> DetalheNfe {
             .map(|e| e.protocolo.clone())
             .unwrap_or_default(),
         correcoes: r.eventos.iter().filter(|e| e.tipo == CARTA).count(),
+        ultima_carta: ultima_carta(&r.eventos),
         // a NF-e recebida e' de outro emitente: o evento de entrega e' dele
         entregas: Vec::new(),
         producao: r.ambiente == "producao",
@@ -321,7 +337,6 @@ fn completar(mut d: DetalheNfe, n: &Nfe) -> DetalheNfe {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use rustnf_app::notas::nfe::EventoGuardado;
 
     #[test]
     fn a_quantidade_sai_sem_os_zeros_do_xml_e_com_virgula() {
@@ -363,15 +378,23 @@ mod testes {
     fn a_ultima_carta_e_a_maior_sequencia_e_nao_quantas_ha() {
         let mut r = registro();
         r.eventos.retain(|e| e.tipo != CARTA);
-        assert_eq!(ultima_carta(&r), 0);
-        for sequencia in [5, 2] {
+        let detalhe = |r: &Registro| LeituraNfe::do_xml(None, r).detalhe().clone();
+        let d = detalhe(&r);
+        assert_eq!((d.ultima_carta, resumo_das_cartas(&d)), (0, None));
+        for (sequencia, ultima, resumo) in [
+            (1, 1, "1 carta de correção"),
+            (5, 5, "2 cartas de correção na pasta (a última é a 5ª)"),
+            (2, 5, "3 cartas de correção na pasta (a última é a 5ª)"),
+        ] {
             r.eventos.push(EventoGuardado {
                 tipo: CARTA.into(),
                 sequencia,
                 protocolo: "1".into(),
             });
+            let d = detalhe(&r);
+            assert_eq!(d.ultima_carta, ultima);
+            assert_eq!(resumo_das_cartas(&d).as_deref(), Some(resumo));
         }
-        assert_eq!(ultima_carta(&r), 5);
     }
 
     #[test]
