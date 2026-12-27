@@ -11,6 +11,8 @@
 * **Notas da pasta, a partir de 01/03/2027: o valor é o que o cliente paga.** A lista, o detalhe, a planilha (CSV), os totais, os limites do agente e
   as notas recebidas mostravam o valor sem o IBS, a CBS e o Imposto Seletivo, que somam por fora do preço. Agora mostram o total do DANFE, e o
   detalhe diz quanto é imposto. Em 2026 os dois valores são iguais.
+* **Correção de NFC-e off-line, a partir de 01/03/2027:** pela API ou pela linha de comando, trocar a classificação do IBS/CBS mudaria o que o
+  consumidor pagou, e a correção passava. Agora ela é recusada, com os dois valores na mensagem.
 * **Pedido em JSON de empresa do regime normal (CRT 3) sem o IBS e a CBS:** a conferência avisa antes do envio (`sem_ibscbs`). Em homologação a SEFAZ
   recusa essa nota desde 01/07/2026 (rejeição 1115); em produção ela passa, mas o preenchimento é obrigatório pela legislação.
 * **Biblioteca:** `Total::da_nota` dá o total da nota, e `TipoAviso::SemIbsCbs` é o aviso novo. O `valor` da nota na API e no índice da pasta passa a

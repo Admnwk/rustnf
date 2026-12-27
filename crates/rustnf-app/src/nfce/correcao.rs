@@ -26,9 +26,7 @@ pub(crate) fn conferir_a_correcao(c: &Corrigida, nova: &Registro, lida: &Nfe) ->
         "a NFC-e {} (serie {}) ja foi entregue ao consumidor",
         antes.numero, antes.serie
     );
-    // o `vNF`, sem o IBS e a CBS: o indice guarda o total com eles
-    let (de, para) = (c.lida.total.v("vNF"), lida.total.v("vNF"));
-    if de != para {
+    if let Some((de, para)) = o_total_que_mudou(&c.lida, lida) {
         return Err(Erro::recusa(
             "itens",
             format!(
@@ -67,6 +65,16 @@ pub(crate) fn conferir_a_correcao(c: &Corrigida, nova: &Registro, lida: &Nfe) ->
         ));
     }
     Ok(())
+}
+
+/// O total de antes e o do pedido corrigido, se mudou: o que o consumidor pagou (com o IBS, a CBS e o Imposto Seletivo) ou, com
+/// ele igual, o `vNF`, que nao os tem.
+fn o_total_que_mudou(antes: &Nfe, nova: &Nfe) -> Option<(Decimal, Decimal)> {
+    let pago = (antes.total.da_nota(), nova.total.da_nota());
+    let sem_tributos = (antes.total.v("vNF"), nova.total.v("vNF"));
+    [pago, sem_tributos]
+        .into_iter()
+        .find(|(de, para)| de != para)
 }
 
 /// O que o pedido corrigido muda no valor da venda, com o total igual; `None` = nada. A ordem dos itens nao conta.
@@ -121,6 +129,41 @@ mod testes {
         let xml = r#"<NFe xmlns="http://www.portalfiscal.inf.br/nfe"><infNFe versao="4.00" Id="NFe35261011222333000181650010000000011234567015"><ide><cUF>35</cUF><cNF>23456701</cNF><mod>65</mod><serie>1</serie><nNF>1</nNF><tpAmb>2</tpAmb></ide><emit><CNPJ>11222333000181</CNPJ></emit><det nItem="1"><prod><cProd>1</cProd><qCom>2.0000</qCom><vUnCom>10.00</vUnCom><vProd>20.00</vProd></prod></det><det nItem="2"><prod><cProd>2</cProd><qCom>1.0000</qCom><vUnCom>5.00</vUnCom><vProd>5.00</vProd></prod></det><total><ICMSTot><vBC>25.00</vBC><vICMS>4.50</vICMS><vDesc>0.01</vDesc><vNF>25.00</vNF></ICMSTot></total></infNFe></NFe>"#;
         assert!(xml.contains(de), "{de}");
         rustnf::nfe::ler(xml.replace(de, para).as_bytes()).unwrap()
+    }
+
+    /// A classificacao do IBS/CBS trocada muda o que o consumidor pagou, com o `vNF` igual; e o contrario tambem se recusa.
+    #[test]
+    fn o_total_pago_e_o_vnf_nao_mudam() {
+        let com = |vnf: &str, total: Option<&str>| {
+            let tot = total.map_or(String::new(), |t| format!("<vNFTot>{t}</vNFTot>"));
+            nota(
+                "<vNF>25.00</vNF></ICMSTot>",
+                &format!("<vNF>{vnf}</vNF></ICMSTot>{tot}"),
+            )
+        };
+        let mudou = |a: &Nfe, b: &Nfe| {
+            o_total_que_mudou(a, b).map(|(de, para)| (de.to_string(), para.to_string()))
+        };
+        let par = |de: &str, para: &str| Some((de.to_string(), para.to_string()));
+        let antes = com("25.00", Some("27.15"));
+        assert_eq!(mudou(&antes, &antes.clone()), None);
+        assert_eq!(
+            mudou(&antes, &com("25.00", Some("25.00"))),
+            par("27.15", "25.00")
+        );
+        assert_eq!(
+            mudou(&antes, &com("24.00", Some("27.15"))),
+            par("25.00", "24.00")
+        );
+        // a nota sem o vNFTot, e a de 2026, em que ele e' igual ao vNF
+        assert_eq!(
+            mudou(&com("25.00", None), &com("25.00", Some("25.00"))),
+            None
+        );
+        assert_eq!(
+            mudou(&com("25.00", None), &com("24.00", None)),
+            par("25.00", "24.00")
+        );
     }
 
     #[test]
