@@ -256,6 +256,8 @@ fn a_recusa_da_conta_sobe_e_o_por_dentro_ruim_e_recusado() {
         (Some(100), None),
         (Some(100), Some(-100)),
         (Some(-100), Some(100)),
+        // mais tributo por dentro que o proprio valor (11,00): a despesa liquida sairia negativa
+        (Some(1_000), Some(2_000)),
     ] {
         let f = |b: &Valores, _: &Ajuste| {
             Ok(Tributos {
@@ -266,6 +268,25 @@ fn a_recusa_da_conta_sobe_e_o_por_dentro_ruim_e_recusado() {
         let r = valor_final_do_item(Caminho::Bruto, &bruto("10", "1"), &f).unwrap_err();
         assert_eq!(r.regra, "por_dentro");
     }
+}
+
+/// O quilo da balanca vem com 3 casas: na quantidade, "1.500" e' um quilo e meio, como no resto da nota. No preco, e' ambiguo.
+#[test]
+fn quantidade_com_tres_casas_e_decimal() {
+    let sem_tributo = |_: &Valores, _: &Ajuste| Ok(Tributos::default());
+    let mut e = EntradaValorFinal {
+        data: DATA.into(),
+        q_com: "1.500".into(),
+        v_un_com: Some("2.00".into()),
+        ..EntradaValorFinal::default()
+    };
+    for caminho in [Caminho::Anunciado, Caminho::Bruto] {
+        let r = valor_final_do_item(caminho, &e, &sem_tributo).unwrap();
+        assert_eq!((r.brutos.v_prod, r.finais.v_prod), (300, 300));
+    }
+    e.v_un_com = Some("1.500".into());
+    let r = valor_final_do_item(Caminho::Anunciado, &e, &sem_tributo).unwrap_err();
+    assert_eq!(r.regra, "v_un_com");
 }
 
 /// O centavo do Imposto Seletivo (NT 2026.013, UB11-10): 100,00 de cerveja com 4,8% de alcool da' 4,20.

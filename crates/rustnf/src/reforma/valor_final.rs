@@ -170,6 +170,7 @@ impl ValorFinal {
 pub struct EntradaValorFinal {
     /// A data de emissao.
     pub data: String,
+    /// Sempre decimal, como o `qCom` do XML: `1.500` e' um quilo e meio, e nao mil e quinhentos.
     pub q_com: String,
     pub v_un_com: Option<String>,
     pub v_prod: Option<String>,
@@ -574,9 +575,12 @@ pub fn valor_final_do_item(
     };
     let (mut liquidos, mut v_un_com_liq) = (None, None);
     if let Some(dentro) = t.por_dentro {
-        let Some(prop) = t0.por_dentro.filter(|p| dentro >= 0 && *p >= 0) else {
+        let Some(prop) = t0
+            .por_dentro
+            .filter(|p| dentro >= 0 && (0..=cheio).contains(p))
+        else {
             return Err(erro(
-                "por_dentro negativo, ou que falta na conta do item sem o desconto",
+                "por_dentro negativo, maior que o valor do item sem o desconto ou que falta nessa conta",
                 "por_dentro",
             ));
         };
