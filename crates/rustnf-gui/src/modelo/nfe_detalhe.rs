@@ -195,9 +195,7 @@ pub fn ultima_carta(r: &Registro) -> u32 {
     r.eventos
         .iter()
         .filter(|e| e.tipo == CARTA)
-        .map(|e| e.sequencia)
-        .max()
-        .unwrap_or(0)
+        .fold(0, |ultima, e| ultima.max(e.sequencia))
 }
 
 /// Os dados que so' o indice das RECEBIDAS sabe: o fornecedor e o que o resumo traz. O destinatario e' a propria empresa
