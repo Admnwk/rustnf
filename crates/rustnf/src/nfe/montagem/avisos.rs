@@ -10,9 +10,6 @@
 //!   no cumulativo); Lei 10.833/2003, art. 2o (7,6%), art. 3o e art. 10; Lei 9.715/1998, art. 8o, I (0,65%); Lei
 //!   9.718/1998, art. 8o (3%); tabela de CST do PIS e da COFINS no MOC 7.00, Anexo I, grupos Q e S. Monofasico,
 //!   aliquota zero, substituicao, suspensao, isencao e sem incidencia (CST 02 a 09, 49, 70 a 75, 98 e 99) nao geram aviso.
-//! * **Simples sem regime regular e `gIBSCBS`**: a tabela 2.3 da NT 2026.005 v1.00 manda nao informar o grupo; a regra
-//!   UB13-30 da NT 2025.002 v1.53 (rejeicao 1022) o exige quando o CST o pede.
-
 //! * **CFOP fora da Tabela de CFOP** (MOC 7.00, I08-04, rejeicao 770 "CFOP Inexistente", com a observacao "implementacao
 //!   a criterio da UF"): o CFOP nao esta na tabela, nao vale na NF-e (`indNFe` 0) ou esta fora da vigencia na data de
 //!   emissao. A montagem nao recusa o que a UF pode aceitar.
@@ -34,10 +31,8 @@
 
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
-use super::partes::regime_sn;
 use super::{uf_nota, vigencia};
 use crate::reforma::calculo::AVISO_SEM_DEC_PAG;
-use crate::reforma::tabela::grupo_exigido;
 
 /// Regime do PIS e da COFINS do emitente do regime normal (CRT 3): o XML nao o distingue, porque lucro real e lucro
 /// presumido sao ambos CRT 3.
@@ -76,8 +71,6 @@ impl RegimePisCofins {
 pub enum TipoAviso {
     /// O CST ou a aliquota do PIS ou da COFINS nao combina com o `regime_pis_cofins`.
     PisCofinsRegime,
-    /// Simples sem regime regular do IBS/CBS, com CST que exige o `gIBSCBS`: as duas NT nao se conciliam.
-    SimplesSemGIbscbs,
     /// O CFOP nao esta na Tabela de CFOP, nao vale na NF-e ou esta fora da vigencia (I08-04, 770, a criterio da UF).
     CfopForaDaTabela,
     /// CFOP de combustivel (`indComb` 1 ou 2) sem o grupo `comb` no item (LA01-20, 660, facultativa).
@@ -102,7 +95,6 @@ impl TipoAviso {
     pub fn codigo(self) -> &'static str {
         match self {
             Self::PisCofinsRegime => "pis_cofins_regime",
-            Self::SimplesSemGIbscbs => "simples_sem_gibscbs",
             Self::CfopForaDaTabela => "cfop_fora_da_tabela",
             Self::CfopCombustivelSemGrupo => "cfop_combustivel_sem_grupo",
             Self::NcmForaDaTabela => "ncm_fora_da_tabela",
@@ -139,7 +131,6 @@ fn aviso(tipo: TipoAviso, item: Option<usize>, mensagem: String) -> Aviso {
 pub fn avisos(n: &Nota) -> Vec<Aviso> {
     let mut v = Vec::new();
     pis_cofins(n, &mut v);
-    simples(n, &mut v);
     cfop(n, &mut v);
     ncm(n, &mut v);
     credito_sem_declaracao(n, &mut v);
@@ -419,33 +410,4 @@ fn conferir(regime: RegimePisCofins, nome: &str, pc: &PisCofins) -> Option<Strin
         informada.fixo(informada.casas().max(2)),
         basica.fixo(basica.casas().max(2)),
     ))
-}
-
-fn simples(n: &Nota, v: &mut Vec<Aviso>) {
-    let Ok(regime) = regime_sn(n) else { return };
-    if regime.g_ibscbs {
-        return;
-    }
-    for (i, it) in n.itens.iter().enumerate() {
-        let Some(ib) = &it.ibscbs else { continue };
-        let exige = matches!(
-            grupo_exigido(&ib.cst, "nfe", n.tp_nf_debito.as_deref()),
-            Ok(Some("gIBSCBS"))
-        );
-        if exige {
-            v.push(aviso(
-                TipoAviso::SimplesSemGIbscbs,
-                Some(i + 1),
-                format!(
-                    "item {}: o CST {} exige o gIBSCBS e o emitente e' do Simples sem regime regular do IBS/CBS (CRT 1 \
-                     sem tpRegimeIBSCBS): a montagem omite o grupo pela tabela 2.3 da NT 2026.005 v1.00 (\"nao \
-                     informar\"), mas a regra UB13-30 da NT 2025.002 v1.53 (rejeicao 1022) o exige quando o CST o \
-                     pede, sem excecao para o CRT, e a nota (*) da propria tabela manda informa-lo quando o CST o \
-                     exige. As duas Notas Tecnicas ainda nao se conciliam: a SEFAZ pode rejeitar com 1022",
-                    i + 1,
-                    ib.cst
-                ),
-            ));
-        }
-    }
 }
