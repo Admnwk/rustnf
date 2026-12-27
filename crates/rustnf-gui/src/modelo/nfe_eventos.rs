@@ -479,6 +479,9 @@ impl FormularioDeInutilizacao {
     }
 }
 
+/// A consulta mostrou um evento que a pasta nao gravou.
+pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota que a pasta de notas não pôde guardar: libere a gravação nela e confira de novo.";
+
 /// Como o pedido terminou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesfechoNfe {
@@ -557,7 +560,11 @@ impl DesfechoNfe {
                 Self::Registrado {
                 protocolo: String::new(),
                 recuperado: true,
-                aviso: c.aviso.map(|d| texto_das_duas_notas(d).to_string()),
+                aviso: match (c.evento_sem_pasta, c.aviso.map(texto_das_duas_notas)) {
+                    (false, duas) => duas.map(str::to_string),
+                    (true, None) => Some(EVENTO_SEM_PASTA.into()),
+                    (true, Some(d)) => Some(format!("{EVENTO_SEM_PASTA} {d}")),
+                },
             }
             }
             // a resposta nao foi para a pasta: a situacao de la' nao diz se o cancelamento esta registrado
@@ -747,9 +754,14 @@ impl DesfechoNfe {
                     pasta(*guardado)
                 ),
             }),
-            Anterior::Limite { sequencia } => Some(Self::SemResposta {
-                texto: format!(
-                    "A SEFAZ diz que esta nota já tem cartas até a {sequencia}ª, e a consulta não as mostra: a carta de agora não foi registrada. Confira na SEFAZ mais tarde e envie de novo."
+            Anterior::Limite { sequencia } => Some(Self::Rejeitado {
+                codigo: "573".into(),
+                descricao: format!(
+                    "A SEFAZ diz que esta nota já tem cartas até a {sequencia}ª, e a consulta não as mostra."
+                ),
+                orientacao: format!(
+                    "A carta de agora não foi registrada. Não envie de novo em seguida: muitas tentativas bloqueiam o serviço para a empresa. Use \"Conferir na SEFAZ\" mais tarde, ou envie pela linha de comando com a sequência {}.",
+                    sequencia + 1
                 ),
             }),
             _ => None,
@@ -1059,22 +1071,23 @@ mod testes {
             let (_, o) = recusa(pedido, mostrado(None, true, cancelado));
             assert!(o.contains(diz), "{o}");
         }
-        for (anterior, diz) in [
-            (
-                Anterior::SemConteudo {
-                    sequencia: 1,
-                    guardado: true,
-                },
-                "pode ser o pedido de agora",
-            ),
-            (Anterior::Limite { sequencia: 5 }, "cartas até a 5ª"),
-        ] {
-            let d = com(PedidoNfe::Corrigir, anterior);
-            assert!(
-                matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(diz)),
-                "{d:?}"
-            );
-        }
+        let (d, o) = recusa(PedidoNfe::Corrigir, Anterior::Limite { sequencia: 5 });
+        assert!(d.contains("cartas até a 5ª"), "{d}");
+        assert!(
+            o.contains("Não envie de novo") && o.contains("sequência 6"),
+            "{o}"
+        );
+        let d = com(
+            PedidoNfe::Corrigir,
+            Anterior::SemConteudo {
+                sequencia: 1,
+                guardado: true,
+            },
+        );
+        assert!(
+            matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("pode ser o pedido de agora")),
+            "{d:?}"
+        );
 
         // a que a consulta nao mostra: a carta de agora saiu, com o aviso
         let mut r = evento(DesfechoEvento::Registrado {

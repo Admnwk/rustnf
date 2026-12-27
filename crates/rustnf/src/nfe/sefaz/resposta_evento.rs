@@ -293,17 +293,22 @@ pub fn ler_proc_evento(texto: &str) -> Result<ProcEvento, ErroResposta> {
     proc_de(doc.root_element(), texto)
 }
 
-/// Como [`eventos_da_consulta`], sem os `procEventoNFe` fora do leiaute: um que nao se le nao esconde os outros da nota.
+/// Como [`eventos_da_consulta`], mas o `procEventoNFe` fora do leiaute nao esconde os outros da nota: devolve os que se leem e
+/// quantos nao se leram.
 ///
 /// # Errors
 ///
 /// [`ErroResposta`] se o texto nao e' o `retConsSitNFe`.
-pub fn eventos_legiveis(texto: &str) -> Result<Vec<ProcEvento>, ErroResposta> {
+pub fn eventos_legiveis(texto: &str) -> Result<(Vec<ProcEvento>, usize), ErroResposta> {
     let doc = abrir(texto, "retConsSitNFe")?;
-    Ok(filhos(doc.root_element(), "procEventoNFe")
-        // CALADO-OK: o evento que nao se le e' como o que a consulta nao mostra, e quem chama trata esse caso
-        .filter_map(|p| proc_de(p, texto).ok())
-        .collect())
+    let (mut lidos, mut ilegiveis) = (Vec::new(), 0);
+    for p in filhos(doc.root_element(), "procEventoNFe") {
+        match proc_de(p, texto) {
+            Ok(e) => lidos.push(e),
+            Err(_) => ilegiveis += 1,
+        }
+    }
+    Ok((lidos, ilegiveis))
 }
 
 /// Os `procEventoNFe` de um `retConsSitNFe` (a consulta devolve os eventos da NF-e), cada um lido e com o texto pronto

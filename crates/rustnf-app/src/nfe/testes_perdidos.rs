@@ -299,6 +299,127 @@ async fn o_cancelamento_de_entrega_segue_o_protocolo_e_nao_a_sequencia() {
     );
 }
 
+/// O cancelamento que nao diz de quem e', ou e' de um evento que ninguem conhece, nao cancela o comprovante da pasta.
+#[tokio::test]
+async fn o_cancelamento_de_evento_desconhecido_nao_cancela_o_da_pasta() {
+    let (c, chave) = com_nota(
+        "nfe-perdida-desconhecido",
+        vec![
+            (EVT, reg()),
+            (
+                CON,
+                consulta_com(vec![(
+                    "110131",
+                    1,
+                    "135",
+                    "<nProtEvento>135260000000099</nProtEvento>".into(),
+                )]),
+            ),
+        ],
+    )
+    .await;
+    comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    consultar(&c.ctx(), &chave).await.unwrap();
+    assert_eq!(
+        entregas_valendo(&c.notas.registro(&chave).unwrap()),
+        [TipoEntrega::Comprovante]
+    );
+}
+
+/// A sequencia do cancelamento esta usada pelo cancelamento de OUTRO comprovante: o deste nao existe, e nao se diz que existe.
+/// Com outra sequencia ele sai, e a pasta sabe qual comprovante deixou de valer.
+#[tokio::test]
+async fn o_cancelamento_de_outro_comprovante_nao_passa_por_este() {
+    let (c, chave) = com_nota("nfe-perdida-outro", vec![(EVT, reg())]).await;
+    comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    let outro = proc_na_consulta(&chave, "110130", 2, "135", "<xNome>B</xNome>");
+    let cancela = proc_na_consulta(
+        &chave,
+        "110131",
+        1,
+        "135",
+        &format!("<nProtEvento>{NPROT_PERDIDO}</nProtEvento>"),
+    );
+    let miolo = [
+        prot(&chave, "100", "Autorizado o uso da NF-e", NPROT),
+        outro,
+        cancela,
+    ]
+    .concat();
+    let ret = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo);
+    c.roteiro(vec![(EVT, duplicado()), (CON, ok(CON, &ret)), (EVT, reg())]);
+    let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
+        .await
+        .unwrap();
+    assert!(r.anterior.is_none(), "{:?}", r.anterior);
+    assert!(
+        r.resultado.frase.contains("sequencia seguinte"),
+        "{}",
+        r.resultado.frase
+    );
+    assert_eq!(
+        entregas_valendo(&c.notas.registro(&chave).unwrap()),
+        [TipoEntrega::Comprovante]
+    );
+    cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, Some(3))
+        .await
+        .unwrap();
+    assert!(entregas_valendo(&c.notas.registro(&chave).unwrap()).is_empty());
+}
+
+/// O comprovante entrou na pasta e o cancelamento dele nao: a frase diz da pasta e nao manda cancelar o que ja nao vale.
+#[tokio::test]
+async fn o_cancelamento_que_a_pasta_nao_grava_aparece_na_frase() {
+    let (c, chave) = com_nota(
+        "nfe-perdida-meia",
+        vec![
+            (EVT, duplicado()),
+            (
+                CON,
+                consulta_com(vec![
+                    ("110130", 1, "135", "<xNome>Outra pessoa</xNome>".into()),
+                    (
+                        "110131",
+                        1,
+                        "135",
+                        format!("<nProtEvento>{NPROT_PERDIDO}</nProtEvento>"),
+                    ),
+                ]),
+            ),
+        ],
+    )
+    .await;
+    std::fs::create_dir_all(arquivo(&c, &chave, "110131-1")).unwrap();
+    let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
+        .await
+        .unwrap();
+    let frase = &r.resultado.frase;
+    assert!(
+        frase.contains("nao pode ser atualizada")
+            && frase.contains("ja foi cancelado")
+            && !frase.contains("cancele-o antes"),
+        "{frase}"
+    );
+}
+
+/// Sem resposta, e um evento da nota que nao se leu: ele pode ser o de agora, e nao se diz "nao registrado".
+#[tokio::test]
+async fn o_evento_ilegivel_deixa_o_envio_sem_resposta() {
+    let (c, chave) = com_nota("nfe-perdida-ilegivel-tempo", vec![]).await;
+    let miolo = format!(
+        "{}<procEventoNFe versao=\"1.00\"><evento/></procEventoNFe>",
+        prot(&chave, "100", "Autorizado o uso da NF-e", NPROT)
+    );
+    let ret = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &miolo);
+    c.roteiro(vec![(EVT, tempo()), (CON, ok(CON, &ret))]);
+    let r = corrigir(&c.ctx(), &chave, NOVA, None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "sem_resposta");
+}
+
 /// O comprovante achado ja estava cancelado: nao se manda cancelar de novo, e o proximo sai.
 #[tokio::test]
 async fn o_comprovante_perdido_e_ja_cancelado_libera_o_proximo() {
@@ -310,7 +431,12 @@ async fn o_comprovante_perdido_e_ja_cancelado_libera_o_proximo() {
                 CON,
                 consulta_com(vec![
                     ("110130", 1, "135", "<xNome>Outra pessoa</xNome>".into()),
-                    ("110131", 1, "135", "<xNome>-</xNome>".into()),
+                    (
+                        "110131",
+                        1,
+                        "135",
+                        format!("<nProtEvento>{NPROT_PERDIDO}</nProtEvento>"),
+                    ),
                 ]),
             ),
             (EVT, reg()),

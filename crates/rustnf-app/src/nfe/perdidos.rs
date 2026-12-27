@@ -82,7 +82,7 @@ fn vale(e: &ProcEvento, chave: &str) -> bool {
 
 fn eventos(ret_consulta: &str, chave: &str) -> Vec<ProcEvento> {
     // CALADO-OK: sem resposta da consulta nao ha evento a ler, e a tela ja diz que ela nao respondeu
-    let mut v = eventos_legiveis(ret_consulta).unwrap_or_default();
+    let (mut v, _) = eventos_legiveis(ret_consulta).unwrap_or_default();
     v.retain(|e| vale(e, chave) && e.seq.is_some());
     v
 }
@@ -96,13 +96,18 @@ fn cancela(tipo: &str) -> Option<&'static str> {
     }
 }
 
-/// Os eventos da consulta como a pasta os anota. O cancelamento da entrega leva a sequencia do evento que cancela: e' por
-/// ela que a pasta sabe qual deixou de valer, e outro programa pode te-lo numerado de outro jeito. O `nProtEvento` decide.
-fn como_na_pasta(achados: &[ProcEvento], ja_tem: &[EventoGuardado]) -> Vec<EventoGuardado> {
-    let mut v: Vec<EventoGuardado> = Vec::new();
-    for e in achados {
-        let mut sequencia = e.seq.unwrap_or(1);
-        if let (Some(original), Some(p)) = (cancela(&e.tp_evento), e.protocolo_cancelado()) {
+/// O evento da consulta como a pasta o anota. O cancelamento da entrega leva a sequencia do evento que cancela: e' por ela que
+/// a pasta sabe qual deixou de valer, e outro programa pode te-lo numerado de outro jeito. Quem decide e' o `nProtEvento`;
+/// `None` se ele nao e' de nenhum evento conhecido, porque a sequencia dele daria por cancelado o evento errado.
+fn como_na_pasta(
+    e: &ProcEvento,
+    achados: &[ProcEvento],
+    ja_tem: &[EventoGuardado],
+) -> Option<EventoGuardado> {
+    let sequencia = match cancela(&e.tp_evento) {
+        None => e.seq?,
+        Some(original) => {
+            let p = e.protocolo_cancelado()?;
             let na_consulta = achados
                 .iter()
                 .find(|o| o.tp_evento == original && o.registro.protocolo == p)
@@ -113,15 +118,14 @@ fn como_na_pasta(achados: &[ProcEvento], ja_tem: &[EventoGuardado]) -> Vec<Event
                     .find(|o| o.tipo == original && o.protocolo == p)
                     .map(|o| o.sequencia)
             };
-            sequencia = na_consulta.or_else(na_pasta).unwrap_or(sequencia);
+            na_consulta.or_else(na_pasta)?
         }
-        v.push(EventoGuardado {
-            tipo: e.tp_evento.clone(),
-            sequencia,
-            protocolo: e.registro.protocolo.clone(),
-        });
-    }
-    v
+    };
+    Some(EventoGuardado {
+        tipo: e.tp_evento.clone(),
+        sequencia,
+        protocolo: e.registro.protocolo.clone(),
+    })
 }
 
 /// O que a consulta trouxe para a pasta.
@@ -129,6 +133,8 @@ fn como_na_pasta(achados: &[ProcEvento], ja_tem: &[EventoGuardado]) -> Vec<Event
 pub(super) struct Trazidos {
     /// Os eventos guardados agora.
     pub guardados: Vec<EventoGuardado>,
+    /// Todos os que a SEFAZ mostrou, como a pasta os anota, gravados ou nao.
+    vistos: Vec<EventoGuardado>,
     /// Algum ficou de fora: a pasta nao gravou.
     pub faltou: bool,
 }
@@ -149,7 +155,11 @@ pub(super) fn guardar_os_da_consulta(
         t.faltou = true;
         return t;
     };
-    for (e, evento) in achados.iter().zip(como_na_pasta(&achados, &nota.eventos)) {
+    for e in &achados {
+        let Some(evento) = como_na_pasta(e, &achados, &nota.eventos) else {
+            continue;
+        };
+        t.vistos.push(evento.clone());
         if tem(&nota.eventos, &evento.tipo, evento.sequencia) {
             continue;
         }
@@ -210,9 +220,13 @@ pub(super) fn resolver<T: Transporte>(
     if tem(&antes.eventos, &r.tp_evento, r.seq) {
         return None;
     }
-    guardar_os_da_consulta(notas, &r.chave, &r.xml_retorno);
-    let agora = local(ctx, &r.chave).map_or(antes.eventos, |n| n.eventos);
-    let guardado = tem(&agora, &r.tp_evento, r.seq);
+    let trazidos = guardar_os_da_consulta(notas, &r.chave, &r.xml_retorno);
+    let ha = |tipo: &str| tem(&trazidos.vistos, tipo, r.seq) || tem(&antes.eventos, tipo, r.seq);
+    if !ha(&r.tp_evento) {
+        // a sequencia e' do cancelamento de OUTRO evento de entrega: o deste nao existe, e vale a frase da biblioteca
+        return None;
+    }
+    let guardado = !trazidos.faltou;
     let na_pasta = if guardado {
         "O que a SEFAZ tem agora esta na pasta de notas."
     } else {
@@ -232,7 +246,7 @@ pub(super) fn resolver<T: Transporte>(
     let texto = evento.correcao();
     let cancelado = [("110130", "110131"), ("110192", "110193")]
         .iter()
-        .any(|(tipo, cancelamento)| *tipo == r.tp_evento && tem(&agora, cancelamento, r.seq));
+        .any(|(tipo, cancelamento)| *tipo == r.tp_evento && ha(cancelamento));
     let (motivo, o_que_fazer) = if r.tp_evento == CARTA_CORRECAO {
         let qual = texto
             .as_ref()

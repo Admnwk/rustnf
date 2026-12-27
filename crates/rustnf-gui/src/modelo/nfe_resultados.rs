@@ -12,7 +12,7 @@ use rustnf_app::notas::nfe::{EventoGuardado, Situacao};
 
 use super::certificado::Gravidade;
 use super::mascara::frase;
-use super::nfe_eventos::texto_das_duas_notas;
+use super::nfe_eventos::{texto_das_duas_notas, EVENTO_SEM_PASTA};
 
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
 #[must_use]
@@ -192,10 +192,7 @@ impl ConsultaNfe {
             );
         }
         if c.evento_sem_pasta {
-            s.texto = format!(
-                "{} A SEFAZ tem um registro desta nota que a pasta de notas não pôde guardar: libere a gravação nela e confira de novo.",
-                s.texto
-            );
+            s.texto = format!("{} {EVENTO_SEM_PASTA}", s.texto);
             s.gravidade = Gravidade::Aviso;
         }
         if let Some(d) = c.aviso {
@@ -754,6 +751,19 @@ mod testes {
             }))
         };
         assert!(fora_da_pasta(&cancelada).registrado());
+        // o cancelamento achado que a pasta nao gravou: a tela avisa
+        let d = DesfechoNfe::da_conferencia(Ok(Consultada {
+            resultado: cancelada.clone(),
+            situacao: Some(Situacao::Cancelada),
+            aviso: None,
+            em_outra_janela: false,
+            eventos_guardados: Vec::new(),
+            evento_sem_pasta: true,
+        }));
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a.contains("libere a gravação")),
+            "{d:?}"
+        );
         assert_eq!(fora_da_pasta(&vale), DesfechoNfe::NaoRegistrado);
         let mut muda = resultado.clone();
         muda.desfecho = Desfecho::SemResposta;

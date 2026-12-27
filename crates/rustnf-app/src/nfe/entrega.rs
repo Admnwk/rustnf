@@ -180,9 +180,13 @@ fn registrado<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: String,
     mut r: rustnf::nfe::sefaz::ResultadoEvento,
+    seq_na_pasta: u32,
 ) -> Registrado {
     let anterior = resolver(ctx, &mut r);
-    let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
+    // o cancelamento pode sair com outra sequencia; a pasta o anota pela do evento cancelado
+    let mut como_fica = r.clone();
+    como_fica.seq = seq_na_pasta;
+    let (guardado, situacao, aviso) = guardar(ctx, &chave, &como_fica);
     Registrado {
         chave,
         resultado: r,
@@ -230,7 +234,7 @@ pub async fn comprovar_entrega<T: Transporte>(
         .cliente
         .comprovar_entrega(ctx.certificado, &pedido)
         .await?;
-    Ok(registrado(ctx, chave, r))
+    Ok(registrado(ctx, chave, r, seq))
 }
 
 /// Registra o Insucesso na Entrega (110192) na SVRS. A sequencia sai da pasta; `sequencia` so' e' preciso para a nota
@@ -268,7 +272,7 @@ pub async fn registrar_insucesso<T: Transporte>(
         .cliente
         .registrar_insucesso_entrega(ctx.certificado, &pedido)
         .await?;
-    Ok(registrado(ctx, chave, r))
+    Ok(registrado(ctx, chave, r, seq))
 }
 
 /// Cancela o comprovante (110131) ou o insucesso (110193) que esta valendo. A sequencia e o protocolo do evento saem da
@@ -287,7 +291,7 @@ pub async fn cancelar_entrega<T: Transporte>(
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
     let _vez = vez(ctx)?;
-    let (seq, nprot) = match local(ctx, &chave) {
+    let (seq, nprot, cancelado) = match local(ctx, &chave) {
         Some(r) => {
             let (s, p) = ativo(&r, tipo).ok_or_else(|| {
                 Erro::recusa(
@@ -295,7 +299,11 @@ pub async fn cancelar_entrega<T: Transporte>(
                     format!("a nota nao tem {} registrado para cancelar", nome(tipo)),
                 )
             })?;
-            (sequencia.unwrap_or(s), protocolo.map_or(p, str::to_string))
+            (
+                sequencia.unwrap_or(s),
+                protocolo.map_or(p, str::to_string),
+                s,
+            )
         }
         None => {
             let falta = || {
@@ -304,10 +312,8 @@ pub async fn cancelar_entrega<T: Transporte>(
                     nome(tipo)
                 ))
             };
-            (
-                sequencia.ok_or_else(falta)?,
-                protocolo.ok_or_else(falta)?.to_string(),
-            )
+            let s = sequencia.ok_or_else(falta)?;
+            (s, protocolo.ok_or_else(falta)?.to_string(), s)
         }
     };
     let pedido = CancelamentoEntrega {
@@ -323,5 +329,5 @@ pub async fn cancelar_entrega<T: Transporte>(
         .cliente
         .cancelar_entrega(ctx.certificado, &pedido)
         .await?;
-    Ok(registrado(ctx, chave, r))
+    Ok(registrado(ctx, chave, r, cancelado))
 }
