@@ -48,6 +48,9 @@ const URLS_ACEITAS: &[&str] = &[
     r"^https://(docs\.rs|crates\.io)/",
     // o binario oficial do gitleaks que o CI baixa (conferido pelo SHA-256 no proprio fluxo)
     r"^https://github\.com/gitleaks/gitleaks/releases/download/",
+    // a licenca e a origem que o Gradle escreve no `gradlew` e no `gradlew.bat` que ele mesmo gera
+    r"^https://www\.apache\.org/licenses/LICENSE-2\.0$",
+    r"^https://github\.com/gradle/gradle(/|$)",
     // os servicos de CEP do botao "Buscar enderecos pelo CEP" da interface (so' no clique)
     r"^https://viacep\.com\.br/ws$",
     r"^https://brasilapi\.com\.br/api/cep/v1$",

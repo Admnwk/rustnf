@@ -26,9 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -170,7 +168,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
     if (lista.isNotEmpty() && !podeAvisar) {
         Aviso(stringResource(R.string.mensais_sem_aviso), true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            OutlinedButton(
+            BotaoContornado(
                 onClick = { pedirPermissao.launch(Manifest.permission.POST_NOTIFICATIONS) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.mensais_permitir_aviso)) }
@@ -222,7 +220,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.mensal_emitir)) }
                     if (!m.feita) {
-                        OutlinedButton(
+                        BotaoContornado(
                             onClick = {
                                 aberta = null
                                 runCatching { motor.marcarMensalFeita(m.apelido) }
@@ -233,17 +231,17 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.mensal_ja_fiz)) }
                     }
-                    OutlinedButton(
+                    BotaoContornado(
                         onClick = { aberta = null; form = FormMensal.de(m) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.mensal_editar)) }
-                    OutlinedButton(
+                    BotaoContornado(
                         onClick = { aberta = null; paraApagar = m },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.mensal_apagar), color = MaterialTheme.colorScheme.error) }
                 }
             },
-            confirmButton = { TextButton(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
+            confirmButton = { BotaoDeTexto(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
         )
     }
     paraApagar?.let { m ->
@@ -252,7 +250,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
             title = { Text(stringResource(R.string.mensal_apagar)) },
             text = { Text(stringResource(R.string.mensal_apagar_texto, m.tomadorNome.ifBlank { m.apelido })) },
             confirmButton = {
-                TextButton(onClick = {
+                BotaoDeTexto(onClick = {
                     paraApagar = null
                     runCatching { motor.apagarMensal(m.apelido) }
                         .onSuccess { Lembrete.tirar(contexto, m.apelido) }
@@ -260,7 +258,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
                     versao++
                 }) { Text(stringResource(R.string.mensal_apagar)) }
             },
-            dismissButton = { TextButton(onClick = { paraApagar = null }) { Text(stringResource(R.string.fechar)) } },
+            dismissButton = { BotaoDeTexto(onClick = { paraApagar = null }) { Text(stringResource(R.string.fechar)) } },
         )
     }
     form?.let { f ->
@@ -312,7 +310,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 Campo(f.apelido, { digitado = f.copy(apelido = it.take(40)) }, stringResource(R.string.mensal_apelido),
                     stringResource(R.string.mensal_apelido_ajuda))
                 if (temClientes) {
-                    OutlinedButton(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
+                    BotaoContornado(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.escolher_cliente))
                     }
                 }
@@ -331,7 +329,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                     },
                     numerico = true, erro = f.codigo.length == 6 && codigoAchado == null, mascara = Mascara.CODIGO_SERVICO,
                 )
-                OutlinedButton(onClick = { procurandoCodigo = true }, modifier = Modifier.fillMaxWidth()) {
+                BotaoContornado(onClick = { procurandoCodigo = true }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.codigo_servico_procurar))
                 }
                 Campo(f.descricao, { digitado = f.copy(descricao = it.take(2000)) }, stringResource(R.string.descricao_servico))
@@ -361,7 +359,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                             Text(stringResource(R.string.iss_retido))
                             if (f.issRetido == null) {
                                 Text(stringResource(R.string.iss_retido_falta), style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = { digitado = f.copy(issRetido = false) }) {
+                                BotaoDeTexto(onClick = { digitado = f.copy(issRetido = false) }) {
                                     Text(stringResource(R.string.iss_nao_retido))
                                 }
                             }
@@ -378,7 +376,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
             }
         },
         confirmButton = {
-            TextButton(enabled = pronto, onClick = {
+            BotaoDeTexto(enabled = pronto, onClick = {
                 runCatching {
                     motor.salvarMensal(
                         f.apelidoAntigo, f.apelido.trim(), f.documento, f.nome.trim(), f.codigo, f.descricao.trim(),
@@ -387,7 +385,7 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 }.onSuccess { salvo() }.onFailure { erro = mensagem(it, generico) }
             }) { Text(stringResource(R.string.salvar)) }
         },
-        dismissButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.fechar)) } },
+        dismissButton = { BotaoDeTexto(onClick = fechar) { Text(stringResource(R.string.fechar)) } },
     )
     if (escolhendoCliente) {
         EscolherSalvo(
