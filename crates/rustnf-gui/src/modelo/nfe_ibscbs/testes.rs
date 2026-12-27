@@ -14,6 +14,7 @@ use rustnf_app::notas::nfe::{NotasNfe, Registro};
 use super::*;
 use crate::modelo::nfce_caixa::{item_do_produto, Cupom};
 use crate::modelo::nfce_correcao::cupom_da_recusada;
+use crate::modelo::nfe_campos::CampoItem;
 use crate::modelo::nfe_fiscal::Pagamento;
 use crate::modelo::nfe_modelo::ModeloNfe;
 use crate::modelo::nfe_nova::testes::{config_de, contexto, dados_basicos, item};
@@ -334,6 +335,56 @@ fn a_correcao_diz_que_o_grupo_que_faltava_sai_com_a_integral() {
     }
 }
 
+/// O cupom da cobranca que saiu sem o grupo levou o preco da etiqueta inteiro. Com o grupo, o imposto sai desse preco e o valor da
+/// nota muda, o que a correcao nao pode: o Caixa diz isso ao abrir. Onde o valor nao muda, nao diz nada.
+#[test]
+fn a_correcao_que_mudaria_o_valor_por_falta_do_grupo_se_avisa_na_abertura() {
+    let feita = no_dia(3, TESTE);
+    for (dia, class, muda) in [
+        (TESTE, "", false),
+        (COBRADO, "", true),
+        // cesta basica: a aliquota e' zero, e o preco nao muda
+        (COBRADO, "200003", false),
+    ] {
+        let cadastro = [Produto {
+            class_trib: class.into(),
+            ..produto("A", "10,00", "18")
+        }];
+        let mut cupom = Cupom::default();
+        cupom.adicionar(item_do_produto(&cadastro[0]), 1000);
+        assert!(cupom.pagar(Pagamento::Pix, 0));
+        // no periodo de testes o preco vai inteiro, como na nota sem o grupo
+        let m = nfce(&cupom, &feita);
+        let (i, f) = (
+            m.xml.find("<IBSCBS>").unwrap(),
+            m.xml.find("</IBSCBS>").unwrap(),
+        );
+        let mut xml = m.xml.clone();
+        xml.replace_range(i..f + "</IBSCBS>".len(), "");
+        let nota = rustnf::nfe::ler(xml.as_bytes()).unwrap();
+        let linha = Registro {
+            serie: "1".into(),
+            numero: "7".into(),
+            emissao: dia.into(),
+            ..Registro::default()
+        };
+        let c = no_dia(3, dia);
+        let (volta, avisos) = cupom_da_recusada(&nota, &linha, &cadastro, &c).unwrap();
+        assert_eq!(volta.totais().total, 1000);
+        // o que a emissao faria com o valor do item
+        assert_eq!(
+            por_item(&nfce(&volta, &c)) != por_item(&m),
+            muda,
+            "{dia} {class}"
+        );
+        assert_eq!(
+            avisos.iter().any(|a| a.contains("sem o IBS e a CBS")),
+            muda,
+            "{dia} {class} {avisos:?}"
+        );
+    }
+}
+
 /// Uma nota de R$ 10,00 com `desconto`, recusada, e o preco que Produtos tem agora: o total do cupom nao muda.
 #[test]
 fn o_preco_que_mudou_em_produtos_nao_muda_o_total_da_correcao() {
@@ -591,6 +642,125 @@ fn a_classificacao_vai_e_volta_do_cadastro() {
     i.ncm = "09012100".into();
     i.do_cadastro = false;
     assert_eq!(cadastro.novos_da_nota(&[i])[0].class_trib, "200034");
+}
+
+/// A classificacao que veio com o produto e' do codigo e do NCM com que veio: trocado um deles, ela sai e a conferencia diz. O
+/// cadastro pode ter mudado no meio, ou nem ter o produto (a nota anterior como modelo).
+#[test]
+fn a_classificacao_que_veio_com_o_produto_nao_passa_a_outro() {
+    let com = |class: &str| Cadastro {
+        produtos: vec![Produto {
+            class_trib: class.into(),
+            ..produto("A", "10,00", "18")
+        }],
+    };
+    let c = no_dia(3, TESTE);
+    let do_cadastro = || com("200003").produtos[0].para_item();
+    let do_modelo = || {
+        let mut i = cafe();
+        i.codigo = "A".into();
+        i.class_trib = "200003".into();
+        let xml = nfe(&venda(i), &c).xml;
+        let lida = rustnf::nfe::ler(xml.as_bytes()).unwrap();
+        ModeloNfe::da_nfe(&lida, 3).dados.itens[0].clone()
+    };
+    let completado = || {
+        let mut i = [do_cadastro()];
+        i[0].class_trib.clear();
+        com("200003").completar(&mut i, &c);
+        i[0].clone()
+    };
+    // o rascunho de antes de o item dizer quem pos a classificacao: conta como a que veio com o produto
+    let do_rascunho_antigo = || {
+        let mut v = serde_json::to_value(do_modelo()).unwrap();
+        let campos = v.as_object_mut().unwrap();
+        assert!(campos.remove("class_trib_digitada").is_some());
+        assert!(campos.remove("class_trib_que_saiu").is_some());
+        serde_json::from_value::<ItemNfe>(v).unwrap()
+    };
+    let veio = "a classificação do IBS/CBS 200003 veio com o produto e saiu";
+    for item in [
+        do_cadastro(),
+        do_modelo(),
+        completado(),
+        do_rascunho_antigo(),
+    ] {
+        assert_eq!(item.class_trib, "200003");
+        for (agora, frase) in [
+            (com("200003"), "outro NCM"),
+            (com("200034"), "outro NCM"),
+            (com(""), veio),
+            (Cadastro::default(), veio),
+        ] {
+            let mut i = item.clone();
+            let (_, saiu) = agora.definir_na_nota(&mut i, CampoItem::Ncm, "22030000");
+            assert!(saiu);
+            assert_eq!(i.class_trib, "");
+            let d = agora.classificacoes_diferentes(&[i.clone()], &c);
+            assert_eq!(d.len(), 1, "{d:?}");
+            assert!(d[0].1.contains(frase), "{d:?}");
+            let no_simples = no_dia(1, TESTE);
+            let d = agora.classificacoes_diferentes(&[i.clone()], &no_simples);
+            assert!(d.is_empty(), "{d:?}");
+            // a escolhida para o NCM novo fica, e nada mais se avisa
+            agora.definir_na_nota(&mut i, CampoItem::ClassTrib, "200034");
+            let (_, saiu) = agora.definir_na_nota(&mut i, CampoItem::Ncm, "22030001");
+            assert!(!saiu);
+            assert_eq!(i.class_trib, "200034");
+            assert!(agora.classificacoes_diferentes(&[i.clone()], &c).is_empty());
+            // apagada pela pessoa, a que tinha saido antes nao volta ao aviso
+            agora.definir_na_nota(&mut i, CampoItem::ClassTrib, "");
+            assert_eq!(i.class_trib_que_saiu, "");
+        }
+        // o codigo trocado tambem; outro campo, ou o mesmo NCM escrito com pontos, nao
+        let agora = com("200034");
+        let mut i = item.clone();
+        for (campo, texto, sai) in [
+            (CampoItem::Valor, "11,00", false),
+            (CampoItem::Ncm, "0901.21.00", false),
+            (CampoItem::Codigo, "B", true),
+        ] {
+            let (_, saiu) = agora.definir_na_nota(&mut i, campo, texto);
+            assert_eq!(saiu, sai, "{texto}");
+        }
+    }
+    // o outro codigo que o cadastro tem com a mesma classificacao: ela vale para ele
+    let mut dois = com("200003");
+    dois.produtos.push(Produto {
+        class_trib: "200003".into(),
+        ..produto("B", "10,00", "18")
+    });
+    let mut i = do_cadastro();
+    assert!(!dois.definir_na_nota(&mut i, CampoItem::Codigo, "B").1);
+    // o produto esta' em Produtos sem classificacao: o NCM apagado e redigitado, ou o codigo trocado pelo de outro, tira a que veio da
+    // nota anterior, e a conferencia diz
+    let mut sem = com("");
+    sem.produtos.push(produto("B", "10,00", "18"));
+    for passos in [
+        vec![(CampoItem::Ncm, "0901210"), (CampoItem::Ncm, "09012100")],
+        vec![(CampoItem::Codigo, "B")],
+    ] {
+        let mut i = [do_modelo()];
+        for (campo, texto) in passos {
+            sem.definir_na_nota(&mut i[0], campo, texto);
+        }
+        assert!(sem.completar(&mut i, &c).is_empty());
+        let d = sem.classificacoes_diferentes(&i, &c);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert!(d[0].1.contains(veio), "{d:?}");
+        // com a classificacao em Produtos, ela volta e nada se avisa
+        let tem = com("200003");
+        i[0].codigo = "A".into();
+        assert_eq!(tem.completar(&mut i, &c), [0]);
+        assert!(tem.classificacoes_diferentes(&i, &c).is_empty());
+    }
+    // o campo que o programa preencheu nao conta como digitado; a digitada igual a' do cadastro sai como a dele
+    let mut i = do_cadastro();
+    com("200003").definir_na_nota(&mut i, CampoItem::ClassTrib, "200003");
+    assert!(!i.class_trib_digitada);
+    i.class_trib_digitada = true;
+    let (_, saiu) = com("200003").definir_na_nota(&mut i, CampoItem::Ncm, "22030000");
+    assert!(saiu && !i.class_trib_digitada);
 }
 
 #[test]

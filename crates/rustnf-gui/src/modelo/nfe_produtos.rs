@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{
     decimal_para_dinheiro, dinheiro_para_decimal, formatar_dinheiro, quantidade_com_milhar,
 };
+use super::nfe_campos::CampoItem;
 use super::nfe_fiscal::{opcoes_de_icms, Icms, Origem};
 use super::nfe_ibscbs::leva_o_grupo;
 use super::nfe_nova::{ContextoNfe, ItemNfe};
@@ -431,6 +432,41 @@ impl Cadastro {
         mudou
     }
 
+    /// Poe o texto no campo do produto da nota e devolve como ele fica, e se a classificacao do IBS/CBS saiu. Trocado o codigo ou o
+    /// NCM, sai a que veio com o produto (mesmo que o cadastro ja' tenha outra): era do que ele era antes. A que a pessoa digitou
+    /// fica.
+    pub fn definir_na_nota(
+        &self,
+        i: &mut ItemNfe,
+        campo: CampoItem,
+        texto: &str,
+    ) -> (String, bool) {
+        let qual = |i: &ItemNfe| {
+            let p = Produto::do_item(i);
+            (sem_acento(&p.codigo), p.ncm)
+        };
+        let (antes, do_cadastro) = (qual(i), self.class_trib_de(i));
+        let class_antes = i.class_trib.clone();
+        let normal = campo.definir(i, texto);
+        // o campo da tela tambem avisa quando o programa o preenche: so' o texto novo e' da pessoa
+        if i.class_trib != class_antes {
+            i.class_trib_digitada = !i.class_trib.is_empty();
+            i.class_trib_que_saiu.clear();
+        }
+        let class = i.class_trib.trim();
+        let veio_com_ele = !i.class_trib_digitada || do_cadastro.as_deref() == Some(class);
+        let sai = matches!(campo, CampoItem::Codigo | CampoItem::Ncm)
+            && !class.is_empty()
+            && veio_com_ele
+            && qual(i) != antes
+            && self.class_trib_de(i).as_deref() != Some(class);
+        if sai {
+            i.class_trib_que_saiu = std::mem::take(&mut i.class_trib);
+            i.class_trib_digitada = false;
+        }
+        (normal, sai)
+    }
+
     /// A classificacao do IBS/CBS que o cadastro tem para o produto que esta' na nota sem ela (digitado, ou de um rascunho
     /// anterior a ela): vazia, a nota sairia com a tributacao integral, e o cadastro diz outra coisa. Quem quer a integral
     /// digita 000001.
@@ -464,22 +500,33 @@ impl Cadastro {
         let diferente = |i: &ItemNfe| {
             let da_nota = i.class_trib.trim();
             let nome = i.descricao.trim();
+            let que_saiu = || {
+                let saiu = i.class_trib_que_saiu.trim();
+                (da_nota.is_empty() && !matches!(saiu, "" | INTEGRAL)).then(|| format!(
+                    "{nome}: a classificação do IBS/CBS {saiu} veio com o produto e saiu, porque o código ou o NCM mudou na nota. Ele sai com a integral ({INTEGRAL}). Confira qual vale para esta venda."
+                ))
+            };
             let Some(p) = self.o_mesmo(&Produto::do_item(i)) else {
                 // o NCM trocado na nota: a classificacao guardada e' do outro NCM e nao vem para ela
+                if !da_nota.is_empty() {
+                    return None;
+                }
                 let codigo = sem_acento(i.codigo.trim());
                 let p = (self.produtos.iter())
                     .find(|q| !codigo.is_empty() && sem_acento(q.codigo.trim()) == codigo)
-                    .filter(|q| {
-                        da_nota.is_empty() && !matches!(q.class_trib.as_str(), "" | INTEGRAL)
-                    })?;
-                return Some(format!(
-                    "{nome}: em Produtos ele está com outro NCM ({}) e a classificação do IBS/CBS {}, que não vale para o NCM da nota. Ela sai com a integral ({INTEGRAL}). Confira qual vale para esta venda.",
-                    p.ncm, p.class_trib
-                ));
+                    .filter(|q| !matches!(q.class_trib.as_str(), "" | INTEGRAL));
+                if let Some(p) = p {
+                    return Some(format!(
+                        "{nome}: em Produtos ele está com outro NCM ({}) e a classificação do IBS/CBS {}, que não vale para o NCM da nota. Ela sai com a integral ({INTEGRAL}). Confira qual vale para esta venda.",
+                        p.ncm, p.class_trib
+                    ));
+                }
+                return que_saiu();
             };
             let do_cadastro = &p.class_trib;
             match do_cadastro.as_str() {
-                c if c == da_nota => None,
+                // os dois vazios: a que veio com o produto pode ter saido na digitacao
+                c if c == da_nota => que_saiu(),
                 "" if da_nota == INTEGRAL => None,
                 "" => {
                     let guarda = if i.guardar {

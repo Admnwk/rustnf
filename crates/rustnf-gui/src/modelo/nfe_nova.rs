@@ -174,6 +174,11 @@ pub struct ItemNfe {
     /// Classificacao tributaria do IBS/CBS (`cClassTrib`, 6 digitos; o CST e' os 3 primeiros), so' para o emitente sem
     /// inscricao estadual. Vazio = `000001` (tributacao integral).
     pub class_trib: String,
+    /// A classificacao foi a pessoa que digitou ou escolheu nesta nota. A outra veio com o produto (do cadastro, ou da nota usada
+    /// como modelo) e e' do codigo e do NCM com que veio.
+    pub class_trib_digitada: bool,
+    /// A classificacao que saiu do produto porque o codigo ou o NCM mudou: a conferencia a diz enquanto nao houver outra.
+    pub class_trib_que_saiu: String,
     /// Excecao da TIPI (`EXTIPI`), so' onde a tabela do Imposto Seletivo a distingue.
     pub extipi: String,
     /// O Imposto Seletivo.
@@ -209,6 +214,8 @@ impl Default for ItemNfe {
             icms_codigo: None,
             pis_cst: None,
             class_trib: String::new(),
+            class_trib_digitada: false,
+            class_trib_que_saiu: String::new(),
             extipi: String::new(),
             seletivo: SeletivoDoItem::default(),
             do_cadastro: false,
