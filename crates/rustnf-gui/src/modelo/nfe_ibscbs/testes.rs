@@ -667,12 +667,24 @@ fn a_classificacao_que_veio_com_o_produto_nao_passa_a_outro() {
     let completado = || {
         let mut i = [do_cadastro()];
         i[0].class_trib.clear();
-        i[0].class_trib_trazida.clear();
         com("200003").completar(&mut i, &c);
         i[0].clone()
     };
-    let veio = "veio com a classificação do IBS/CBS 200003";
-    for item in [do_cadastro(), do_modelo(), completado()] {
+    // o rascunho de antes de o item dizer quem pos a classificacao: conta como a que veio com o produto
+    let do_rascunho_antigo = || {
+        let mut v = serde_json::to_value(do_modelo()).unwrap();
+        let campos = v.as_object_mut().unwrap();
+        assert!(campos.remove("class_trib_digitada").is_some());
+        assert!(campos.remove("class_trib_que_saiu").is_some());
+        serde_json::from_value::<ItemNfe>(v).unwrap()
+    };
+    let veio = "a classificação do IBS/CBS 200003 veio com o produto e saiu";
+    for item in [
+        do_cadastro(),
+        do_modelo(),
+        completado(),
+        do_rascunho_antigo(),
+    ] {
         assert_eq!(item.class_trib, "200003");
         for (agora, frase) in [
             (com("200003"), "outro NCM"),
@@ -695,7 +707,10 @@ fn a_classificacao_que_veio_com_o_produto_nao_passa_a_outro() {
             let (_, saiu) = agora.definir_na_nota(&mut i, CampoItem::Ncm, "22030001");
             assert!(!saiu);
             assert_eq!(i.class_trib, "200034");
-            assert!(agora.classificacoes_diferentes(&[i], &c).is_empty());
+            assert!(agora.classificacoes_diferentes(&[i.clone()], &c).is_empty());
+            // apagada pela pessoa, a que tinha saido antes nao volta ao aviso
+            agora.definir_na_nota(&mut i, CampoItem::ClassTrib, "");
+            assert_eq!(i.class_trib_que_saiu, "");
         }
         // o codigo trocado tambem; outro campo, ou o mesmo NCM escrito com pontos, nao
         let agora = com("200034");
@@ -717,11 +732,13 @@ fn a_classificacao_que_veio_com_o_produto_nao_passa_a_outro() {
     });
     let mut i = do_cadastro();
     assert!(!dois.definir_na_nota(&mut i, CampoItem::Codigo, "B").1);
-    // o rascunho de antes do campo novo: vale a comparacao com o cadastro
+    // o campo que o programa preencheu nao conta como digitado; a digitada igual a' do cadastro sai como a dele
     let mut i = do_cadastro();
-    i.class_trib_trazida.clear();
+    com("200003").definir_na_nota(&mut i, CampoItem::ClassTrib, "200003");
+    assert!(!i.class_trib_digitada);
+    i.class_trib_digitada = true;
     let (_, saiu) = com("200003").definir_na_nota(&mut i, CampoItem::Ncm, "22030000");
-    assert!(saiu);
+    assert!(saiu && !i.class_trib_digitada);
 }
 
 #[test]

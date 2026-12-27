@@ -143,7 +143,6 @@ impl Produto {
             extipi: self.extipi.clone(),
             seletivo: self.seletivo.clone(),
             class_trib: self.class_trib.clone(),
-            class_trib_trazida: self.class_trib.clone(),
             do_cadastro: true,
             ..ItemNfe::default()
         }
@@ -411,7 +410,6 @@ impl Cadastro {
         let mut mudaram = Vec::new();
         for (n, i) in itens.iter_mut().enumerate() {
             if let Some(class) = self.class_trib_que_falta(i) {
-                i.class_trib_trazida.clone_from(&class);
                 i.class_trib = class;
                 mudaram.push(n);
             }
@@ -427,7 +425,6 @@ impl Cadastro {
             if let Some(q) = self.o_mesmo(&Produto::do_item(i)) {
                 if q.class_trib != i.class_trib {
                     i.class_trib.clone_from(&q.class_trib);
-                    i.class_trib_trazida.clone_from(&q.class_trib);
                     mudou = true;
                 }
             }
@@ -449,17 +446,23 @@ impl Cadastro {
             (sem_acento(&p.codigo), p.ncm)
         };
         let (antes, do_cadastro) = (qual(i), self.class_trib_de(i));
+        let class_antes = i.class_trib.clone();
         let normal = campo.definir(i, texto);
+        // o campo da tela tambem avisa quando o programa o preenche: so' o texto novo e' da pessoa
+        if i.class_trib != class_antes {
+            i.class_trib_digitada = !i.class_trib.is_empty();
+            i.class_trib_que_saiu.clear();
+        }
         let class = i.class_trib.trim();
-        let veio_com_ele =
-            class == i.class_trib_trazida.trim() || do_cadastro.as_deref() == Some(class);
+        let veio_com_ele = !i.class_trib_digitada || do_cadastro.as_deref() == Some(class);
         let sai = matches!(campo, CampoItem::Codigo | CampoItem::Ncm)
             && !class.is_empty()
             && veio_com_ele
             && qual(i) != antes
             && self.class_trib_de(i).as_deref() != Some(class);
         if sai {
-            i.class_trib.clear();
+            i.class_trib_que_saiu = std::mem::take(&mut i.class_trib);
+            i.class_trib_digitada = false;
         }
         (normal, sai)
     }
@@ -512,9 +515,9 @@ impl Cadastro {
                         p.ncm, p.class_trib
                     ));
                 }
-                let trazida = i.class_trib_trazida.trim();
-                return (!matches!(trazida, "" | INTEGRAL)).then(|| format!(
-                    "{nome}: o produto veio com a classificação do IBS/CBS {trazida} e está sem nenhuma, porque o código ou o NCM mudou ou porque ela foi apagada. Ele sai com a integral ({INTEGRAL}). Confira qual vale para esta venda."
+                let saiu = i.class_trib_que_saiu.trim();
+                return (!matches!(saiu, "" | INTEGRAL)).then(|| format!(
+                    "{nome}: a classificação do IBS/CBS {saiu} veio com o produto e saiu, porque o código ou o NCM mudou na nota. Ele sai com a integral ({INTEGRAL}). Confira qual vale para esta venda."
                 ));
             };
             let do_cadastro = &p.class_trib;
