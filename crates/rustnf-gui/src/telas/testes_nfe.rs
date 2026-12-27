@@ -537,6 +537,9 @@ fn carta_de_correcao_registra_e_conta_as_cartas(cx: &mut TestAppContext) {
     esperar_ate(cx, "o detalhe lido de novo", move |cx| {
         cx.update(|cx| nfe.read(cx).detalhe_pronto())
     });
+    // o dialogo ainda aberto ja conta a carta que foi para a pasta
+    let feitas = cx.update(|cx| c.dialogo.read(cx).corrigir.ja_feitas);
+    assert_eq!(feitas, 1);
     cx.update_window(c.janela.into(), |_, window, cx| window.close_dialog(cx))
         .unwrap();
     cx.run_until_parked();
@@ -546,6 +549,40 @@ fn carta_de_correcao_registra_e_conta_as_cartas(cx: &mut TestAppContext) {
         aviso.contains("SUBSTITUI") && aviso.contains("1 carta"),
         "{aviso}"
     );
+}
+
+/// A SEFAZ diz que a nota ja tem cartas que a pasta nao conhecia: quem volta ao formulario nao pode ler "Esta sera a 1a".
+#[gpui_kit::test]
+fn depois_da_carta_que_a_sefaz_ja_tinha_o_formulario_nao_diz_que_e_a_primeira(
+    cx: &mut TestAppContext,
+) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Rejeitado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-corrigir");
+    escrever_no_dialogo(cx, &c, "Corrigir o endereço de entrega informado");
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::Rejeitado { descricao, .. }) if descricao.contains("até a 5ª")),
+        "{r:?}"
+    );
+    // a releitura da nota, que a pasta conta sem carta nenhuma, nao apaga o que a SEFAZ disse
+    let nfe = c.nfe.clone();
+    esperar_ate(cx, "o detalhe lido de novo", move |cx| {
+        cx.update(|cx| nfe.read(cx).detalhe_pronto())
+    });
+    clicar(cx, &c, "nfe-voltar");
+    let (aviso, texto) = cx.update(|cx| {
+        let f = &c.dialogo.read(cx).corrigir;
+        (f.aviso_das_cartas(), f.texto.clone())
+    });
+    assert!(
+        aviso.contains("já tem 5 cartas") && aviso.contains("SUBSTITUI"),
+        "{aviso}"
+    );
+    assert_eq!(texto, "Corrigir o endereço de entrega informado");
 }
 
 // ---------------------------------------------------------------- eventos de entrega

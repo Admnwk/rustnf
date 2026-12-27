@@ -92,6 +92,11 @@ impl TelaNfe {
                     Ok(n) => Conteudo::Lida(Box::new(n)),
                     Err(e) => Conteudo::Falha(e.texto()),
                 };
+                if let Conteudo::Lida(n) = &this.detalhe {
+                    let nota = Self::alvo(n);
+                    this.dialogo
+                        .update(cx, |d, cx| d.a_nota_foi_relida(&nota, cx));
+                }
                 cx.notify();
             })
             .ok();

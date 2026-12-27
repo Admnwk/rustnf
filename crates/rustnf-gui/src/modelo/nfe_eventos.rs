@@ -298,6 +298,12 @@ impl FormularioDeCorrecao {
         }
     }
 
+    /// Soube-se, com o formulario aberto, que a nota ja tem `cartas`. A conta so' sobe: a pasta que nao guardou a carta que a
+    /// SEFAZ mostrou nao a apaga daqui.
+    pub fn soube_de(&mut self, cartas: u32) {
+        self.ja_feitas = self.ja_feitas.max(cartas);
+    }
+
     /// `12 caracteres (de 15 a 1000)`.
     #[must_use]
     pub fn contador(&self) -> String {
@@ -502,6 +508,8 @@ pub enum DesfechoNfe {
         descricao: String,
         /// O que fazer.
         orientacao: String,
+        /// Ate' que carta de correcao a SEFAZ mostrou que a nota ja tem, se foi isso que ela mostrou.
+        carta: Option<u32>,
     },
     /// A SEFAZ confirmou que o pedido NAO foi registrado: nada mudou e e' seguro pedir de novo.
     NaoRegistrado,
@@ -621,6 +629,15 @@ impl DesfechoNfe {
         matches!(self, Self::Registrado { .. })
     }
 
+    /// Ate' que carta de correcao a SEFAZ mostrou que a nota ja tem.
+    #[must_use]
+    pub fn carta_ja_registrada(&self) -> Option<u32> {
+        match self {
+            Self::Rejeitado { carta, .. } => *carta,
+            _ => None,
+        }
+    }
+
     /// So' se sai deste desfecho conferindo, tentando de novo ou fechando.
     #[must_use]
     pub fn deixa_em_aberto(&self) -> bool {
@@ -686,21 +703,25 @@ impl DesfechoNfe {
                 codigo: "136".into(),
                 descricao: frase(motivo),
                 orientacao: "A SEFAZ guardou o pedido, mas a nota não existia lá no momento: a nota não foi alterada. Confira a nota na SEFAZ e peça de novo.".into(),
+                carta: None,
             },
             DesfechoEvento::PrazoVencido { cstat, motivo } => Self::Rejeitado {
                 codigo: cstat.clone(),
                 descricao: frase(motivo),
                 orientacao: TEXTO_DO_PRAZO.into(),
+                carta: None,
             },
             DesfechoEvento::Rejeitado { cstat, motivo } => Self::Rejeitado {
                 codigo: cstat.clone(),
                 descricao: frase(motivo),
                 orientacao: "Nada foi registrado e a nota continua como estava. Corrija o que a SEFAZ aponta e peça de novo.".into(),
+                carta: None,
             },
             DesfechoEvento::EpecBloqueado { motivo, .. } => Self::Rejeitado {
                 codigo: "142".into(),
                 descricao: frase(motivo),
                 orientacao: "Nada foi registrado.".into(),
+                carta: None,
             },
             DesfechoEvento::NaoRegistrado => Self::NaoRegistrado,
             DesfechoEvento::Indisponivel { motivo, .. } => Self::SemResposta {
@@ -755,6 +776,7 @@ impl DesfechoNfe {
                         "O pedido de agora não foi registrado. {} {fazer}",
                         pasta(*guardado)
                     ),
+                    carta: carta.then_some(*sequencia),
                 })
             }
             Anterior::SemConteudo { guardado, .. } => Some(Self::SemResposta {
@@ -776,6 +798,7 @@ impl DesfechoNfe {
                         sequencia + 1
                     )
                 },
+                carta: Some(*sequencia),
             }),
             _ => None,
         }
@@ -792,6 +815,7 @@ impl DesfechoNfe {
             codigo: codigo.into(),
             descricao: frase(motivo),
             orientacao: o_que_fazer.into(),
+            carta: None,
         };
         match &r.resultado.desfecho {
             DesfechoInutilizacao::Inutilizada { protocolo, .. } => Self::Registrado {
@@ -1071,6 +1095,14 @@ mod testes {
             o.contains("agora está na pasta") && o.contains("junte no texto"),
             "{o}"
         );
+        // so' a carta conta como carta: a sequencia do comprovante nao vai para o formulario dela
+        for (pedido, n) in [
+            (PedidoNfe::Corrigir, Some(1)),
+            (PedidoNfe::ComprovarEntrega, None),
+        ] {
+            let d = com(pedido, mostrado(None, true, false));
+            assert_eq!(d.carta_ja_registrada(), n, "{pedido:?}");
+        }
         let (d, o) = recusa(PedidoNfe::Corrigir, mostrado(None, false, false));
         assert!(
             !d.contains('"') && o.contains("não guardou tudo"),

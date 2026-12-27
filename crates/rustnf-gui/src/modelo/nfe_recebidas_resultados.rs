@@ -478,11 +478,13 @@ impl DesfechoNfe {
                 codigo: cstat.clone(),
                 descricao: frase(motivo),
                 orientacao: orientacao_da_recusa(cstat).into(),
+                carta: None,
             },
             DesfechoEvento::SemVinculo { motivo, .. } => Self::Rejeitado {
                 codigo: "136".into(),
                 descricao: frase(motivo),
                 orientacao: "A SEFAZ guardou a resposta, mas a nota não existia lá no momento. Confira a chave e tente de novo.".into(),
+                carta: None,
             },
             DesfechoEvento::NaoRegistrado => Self::NaoRegistrado,
             DesfechoEvento::Indisponivel { motivo, .. } => Self::SemResposta {

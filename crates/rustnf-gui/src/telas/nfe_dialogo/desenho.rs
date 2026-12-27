@@ -461,6 +461,7 @@ impl DialogoNfe {
                 codigo,
                 descricao,
                 orientacao,
+                ..
             } => v_flex()
                 .id("nfe-rejeitado")
                 .gap_3()

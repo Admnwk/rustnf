@@ -425,6 +425,14 @@ impl DialogoNfe {
         }
     }
 
+    /// A tela leu de novo a nota: o formulario aberto conta as cartas que foram para a pasta depois que ele abriu.
+    pub(super) fn a_nota_foi_relida(&mut self, nota: &AlvoNfe, cx: &mut Context<Self>) {
+        if self.alvo.as_ref().is_some_and(|a| a.chave == nota.chave) {
+            self.corrigir.soube_de(nota.cartas);
+            cx.notify();
+        }
+    }
+
     fn voltar(&mut self, cx: &mut Context<Self>) {
         self.fase = Fase::Preenchendo;
         cx.notify();
@@ -638,6 +646,11 @@ impl DialogoNfe {
         };
         if matches!(&resposta, Resposta::Pedido(d) if d.registrado()) {
             self.senha_da_sessao = None;
+        }
+        if let Resposta::Pedido(d) = &resposta {
+            if let Some(n) = d.carta_ja_registrada() {
+                self.corrigir.soube_de(n);
+            }
         }
         self.fase = Fase::Desfecho(resposta);
         if mexeu {
