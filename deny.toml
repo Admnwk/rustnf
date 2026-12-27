@@ -1,3 +1,4 @@
+# Rodar um sistema por vez, como o CI: `cargo deny --all-features --target x86_64-pc-windows-msvc check licenses advisories`.
 [advisories]
 version = 2
 ignore = [
