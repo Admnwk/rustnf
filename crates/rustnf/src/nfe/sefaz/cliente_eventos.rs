@@ -561,6 +561,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         c: &super::resultado::Resultado,
         deve_existir: bool,
     ) -> ResultadoEvento {
+        // CALADO-OK: a consulta que nao se le ja virou `SemResposta` antes daqui, e a tela manda consultar de novo
         let eventos = re::eventos_legiveis(&c.xml_retorno).unwrap_or_default();
         let achado = eventos.iter().find_map(|e| {
             let mesmo = e.tp_evento == p.tp_evento && e.seq == Some(p.seq);
