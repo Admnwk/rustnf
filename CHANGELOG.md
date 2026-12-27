@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.58.0 - 2026-12-27
+
+* **Carta de correção: a resposta que se perde não prende mais as seguintes.** Se a SEFAZ registrava a carta e a resposta não chegava, a próxima, com
+  outro texto, repetia o número da primeira e era recusada (rejeição 573) em toda tentativa. Agora o programa busca a carta anterior, guarda na pasta e
+  mostra o texto dela, para a pessoa juntar as correções e enviar de novo. Se a consulta da SEFAZ não mostra a anterior, a nova sai com o número
+  seguinte, e um aviso diz isso. O comprovante e o insucesso de entrega também são achados e guardados. O cancelamento
+  deles não se confunde mais com o de outro comprovante. O formulário conta as cartas que a SEFAZ mostrou ter, mesmo as que não estão na pasta, e
+  o detalhe da nota avisa quando falta alguma.
+* **"Conferir na SEFAZ" e `rustnf nfe consultar`:** a carta, o cancelamento e os eventos de entrega que a SEFAZ tem e a pasta não tinha são guardados
+  ao lado da nota (`eventos_guardados` no JSON).
+* **Biblioteca:** `eventos_legiveis` lê os eventos da consulta sem parar no que está fora do leiaute; `ProcEvento::correcao` e `protocolo_cancelado`
+  devolvem o texto da carta e o protocolo do evento cancelado.
+* **NF-e do Simples Nacional: some um aviso que assustava à toa.** O programa dizia que a SEFAZ podia recusar a nota por causa do IBS e da CBS
+  (rejeição 1022). A Nota Técnica 2025.002 v1.60, em produção desde 14/12/2026, dispensa o Simples sem regime regular dessa regra. O XML da nota
+  não muda.
+* **Biblioteca:** `TipoAviso::SimplesSemGIbscbs` (código `simples_sem_gibscbs`) deixa de existir.
+* **Biblioteca:** `reforma::valor_final` calcula o valor final do produto, do desconto e das despesas (Nota Técnica 2026.012, preço de gôndola), a
+  partir do preço da etiqueta ou dos valores brutos. Os campos ainda não vão ao XML: o esquema oficial não saiu.
+* **Pedido em JSON:** `itens[].seletivo.ajuste_tolerancia` soma ou tira um centavo do Imposto Seletivo, para o preço da etiqueta fechar.
+* **App para Android:** bibliotecas da tela atualizadas, com as mesmas cores e os mesmos passos de antes.
+
 ## 0.57.0 - 2026-12-27
 
 * **Nova NF-e: a classificação do IBS/CBS de um produto não passa mais para outro NCM.** Se ela mudava em Produtos com a nota aberta e o NCM (ou o
