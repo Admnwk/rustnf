@@ -732,6 +732,28 @@ fn a_classificacao_que_veio_com_o_produto_nao_passa_a_outro() {
     });
     let mut i = do_cadastro();
     assert!(!dois.definir_na_nota(&mut i, CampoItem::Codigo, "B").1);
+    // o produto esta' em Produtos sem classificacao: o NCM apagado e redigitado, ou o codigo trocado pelo de outro, tira a que veio da
+    // nota anterior, e a conferencia diz
+    let mut sem = com("");
+    sem.produtos.push(produto("B", "10,00", "18"));
+    for passos in [
+        vec![(CampoItem::Ncm, "0901210"), (CampoItem::Ncm, "09012100")],
+        vec![(CampoItem::Codigo, "B")],
+    ] {
+        let mut i = [do_modelo()];
+        for (campo, texto) in passos {
+            sem.definir_na_nota(&mut i[0], campo, texto);
+        }
+        assert!(sem.completar(&mut i, &c).is_empty());
+        let d = sem.classificacoes_diferentes(&i, &c);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert!(d[0].1.contains(veio), "{d:?}");
+        // com a classificacao em Produtos, ela volta e nada se avisa
+        let tem = com("200003");
+        i[0].codigo = "A".into();
+        assert_eq!(tem.completar(&mut i, &c), [0]);
+        assert!(tem.classificacoes_diferentes(&i, &c).is_empty());
+    }
     // o campo que o programa preencheu nao conta como digitado; a digitada igual a' do cadastro sai como a dele
     let mut i = do_cadastro();
     com("200003").definir_na_nota(&mut i, CampoItem::ClassTrib, "200003");

@@ -500,6 +500,12 @@ impl Cadastro {
         let diferente = |i: &ItemNfe| {
             let da_nota = i.class_trib.trim();
             let nome = i.descricao.trim();
+            let que_saiu = || {
+                let saiu = i.class_trib_que_saiu.trim();
+                (da_nota.is_empty() && !matches!(saiu, "" | INTEGRAL)).then(|| format!(
+                    "{nome}: a classificação do IBS/CBS {saiu} veio com o produto e saiu, porque o código ou o NCM mudou na nota. Ele sai com a integral ({INTEGRAL}). Confira qual vale para esta venda."
+                ))
+            };
             let Some(p) = self.o_mesmo(&Produto::do_item(i)) else {
                 // o NCM trocado na nota: a classificacao guardada e' do outro NCM e nao vem para ela
                 if !da_nota.is_empty() {
@@ -515,14 +521,12 @@ impl Cadastro {
                         p.ncm, p.class_trib
                     ));
                 }
-                let saiu = i.class_trib_que_saiu.trim();
-                return (!matches!(saiu, "" | INTEGRAL)).then(|| format!(
-                    "{nome}: a classificação do IBS/CBS {saiu} veio com o produto e saiu, porque o código ou o NCM mudou na nota. Ele sai com a integral ({INTEGRAL}). Confira qual vale para esta venda."
-                ));
+                return que_saiu();
             };
             let do_cadastro = &p.class_trib;
             match do_cadastro.as_str() {
-                c if c == da_nota => None,
+                // os dois vazios: a que veio com o produto pode ter saido na digitacao
+                c if c == da_nota => que_saiu(),
                 "" if da_nota == INTEGRAL => None,
                 "" => {
                     let guarda = if i.guardar {
