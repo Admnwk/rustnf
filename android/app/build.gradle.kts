@@ -16,7 +16,9 @@ val codigoVersao: Int = versaoRust.split('.').map { it.takeWhile(Char::isDigit).
 
 android {
     namespace = "io.github.admnwk.rustnf"
-    compileSdk = 36
+    // o Compose pede a 37.1 ou mais nova para compilar; o que muda no aparelho e' o targetSdk
+    compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "io.github.admnwk.rustnf"
@@ -70,14 +72,14 @@ kotlin {
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     // seta de voltar e visto dos passos (so' o conjunto basico, versao pelo BOM)
     implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("androidx.activity:activity-compose:1.13.1")
+    implementation("androidx.core:core-ktx:1.20.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     // as ligacoes geradas pelo UniFFI chamam a biblioteca Rust pelo JNA
     implementation("net.java.dev.jna:jna:5.19.1@aar")
     // testes de unidade na JVM (mascaras de digitacao): `gradlew testDebugUnitTest`

@@ -90,7 +90,7 @@ a empresa, o certificado, as notas nem os clientes e servicos salvos.
 
 ## Como compilar
 
-Precisa de: Android SDK (plataforma 36), NDK r28 ou mais novo, JDK 17, PowerShell 7, os alvos Rust e o
+Precisa de: Android SDK (plataforma 37.2), NDK r28 ou mais novo, JDK 17, PowerShell 7, os alvos Rust e o
 `cargo-ndk`:
 
 ```

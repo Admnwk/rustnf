@@ -1,7 +1,7 @@
 # Compila o motor Rust para Android, gera as ligacoes Kotlin e monta o APK de depuracao.
 #
 # Precisa no ambiente:
-#   ANDROID_HOME        SDK do Android (platform 35, build-tools)
+#   ANDROID_HOME        SDK do Android (platform 37.2, build-tools)
 #   ANDROID_NDK_HOME    NDK r28 ou mais novo
 #   JAVA_HOME           JDK 17
 #   cargo-ndk           `cargo install cargo-ndk` e os alvos `rustup target add aarch64-linux-android x86_64-linux-android`

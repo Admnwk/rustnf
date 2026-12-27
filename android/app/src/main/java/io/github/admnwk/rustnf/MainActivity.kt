@@ -53,12 +53,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -446,6 +444,8 @@ private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
             LinearProgressIndicator(
                 progress = { (l.percentual.toFloat() / 100f).coerceIn(0f, 1f) },
                 color = if (l.faixa == "folga") cores.primary else cores.error,
+                // o trilho padrao e' o `secondaryContainer`, a cor do cartao na faixa "perto": sumiria nele
+                trackColor = frente.copy(alpha = 0.24f),
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(frase, style = MaterialTheme.typography.bodyMedium)
@@ -564,7 +564,7 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
         },
         numerico = true, erro = municipio.length == 7 && achado == null,
     )
-    OutlinedButton(onClick = { procurandoMunicipio = true }, modifier = Modifier.fillMaxWidth()) {
+    BotaoContornado(onClick = { procurandoMunicipio = true }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.municipio_procurar))
     }
     if (procurandoMunicipio) {
@@ -639,12 +639,12 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             title = { Text(stringResource(R.string.producao_confirmar_titulo)) },
             text = { Text(stringResource(R.string.producao_confirmar_texto)) },
             confirmButton = {
-                TextButton(onClick = { producao = true; confirmarProducao = false; relerNumero() }) {
+                BotaoDeTexto(onClick = { producao = true; confirmarProducao = false; relerNumero() }) {
                     Text(stringResource(R.string.producao_confirmar_sim))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmarProducao = false }) { Text(stringResource(R.string.producao_confirmar_nao)) }
+                BotaoDeTexto(onClick = { confirmarProducao = false }) { Text(stringResource(R.string.producao_confirmar_nao)) }
             },
         )
     }
@@ -705,11 +705,11 @@ private fun PedirSenha(fechar: () -> Unit, usar: (String) -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(enabled = senha.isNotEmpty(), onClick = { fechar(); usar(senha) }) {
+            BotaoDeTexto(enabled = senha.isNotEmpty(), onClick = { fechar(); usar(senha) }) {
                 Text(stringResource(R.string.continuar))
             }
         },
-        dismissButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.cancelar)) } },
+        dismissButton = { BotaoDeTexto(onClick = fechar) { Text(stringResource(R.string.cancelar)) } },
     )
 }
 
@@ -781,7 +781,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             !r.ok,
         )
     }
-    OutlinedButton(onClick = { escolher.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+    BotaoContornado(onClick = { escolher.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(if (arquivo == null) R.string.certificado_escolher else R.string.certificado_trocar))
     }
     if (arquivo == null) {
@@ -836,7 +836,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     ) { Text(stringResource(if (arquivo != null) R.string.certificado_importar else R.string.certificado_conferir)) }
 
     if (motor.temCertificado()) {
-        OutlinedButton(
+        BotaoContornado(
             enabled = !ocupado,
             onClick = {
                 val s = senhas.ler()
@@ -845,7 +845,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.certificado_testar)) }
         conexao?.let { (texto, ok) -> Aviso(texto, !ok) }
-        TextButton(enabled = !ocupado, onClick = { removendo = true }, modifier = Modifier.fillMaxWidth()) {
+        BotaoDeTexto(enabled = !ocupado, onClick = { removendo = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.certificado_remover), color = MaterialTheme.colorScheme.error)
         }
     }
@@ -855,7 +855,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             title = { Text(stringResource(R.string.certificado_remover_titulo)) },
             text = { Text(stringResource(R.string.certificado_remover_texto)) },
             confirmButton = {
-                TextButton(onClick = {
+                BotaoDeTexto(onClick = {
                     removendo = false
                     runCatching {
                         motor.removerCertificado()
@@ -865,7 +865,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
                         .onFailure { falhaTexto = mensagem(it, falhaGenerica) }
                 }) { Text(stringResource(R.string.certificado_remover), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { removendo = false }) { Text(stringResource(R.string.cancelar)) } },
+            dismissButton = { BotaoDeTexto(onClick = { removendo = false }) { Text(stringResource(R.string.cancelar)) } },
         )
     }
     if (ocupado) CircularProgressIndicator()
@@ -1144,7 +1144,7 @@ private fun TelaEmitir(
                     onClick = { enviar(p.pedido) { s -> motor.reenviarPendente(s) } },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.pendente_tentar)) }
-                OutlinedButton(
+                BotaoContornado(
                     enabled = !ocupado,
                     onClick = { confirmarDesistir = true },
                     modifier = Modifier.fillMaxWidth(),
@@ -1162,7 +1162,7 @@ private fun TelaEmitir(
     // MEI (regra E0061 da Sefin): a substituta nao muda o valor nem o cliente identificado
     val travadoMei = mei && substituta != null
     if (temClientes && livre && !travadoMei) {
-        OutlinedButton(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
+        BotaoContornado(onClick = { escolhendoCliente = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.escolher_cliente))
         }
     }
@@ -1178,7 +1178,7 @@ private fun TelaEmitir(
     Campo(nome, { nome = it.take(150) }, stringResource(R.string.nome_cliente), habilitado = livre)
     Text(stringResource(R.string.servico), style = MaterialTheme.typography.titleSmall)
     if (temServicos && livre) {
-        OutlinedButton(onClick = { escolhendoServico = true }, modifier = Modifier.fillMaxWidth()) {
+        BotaoContornado(onClick = { escolhendoServico = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.escolher_servico))
         }
     }
@@ -1195,7 +1195,7 @@ private fun TelaEmitir(
         mascara = Mascara.CODIGO_SERVICO,
     )
     if (livre) {
-        OutlinedButton(onClick = { procurandoCodigo = true }, modifier = Modifier.fillMaxWidth()) {
+        BotaoContornado(onClick = { procurandoCodigo = true }, modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.codigo_servico_procurar))
         }
     }
@@ -1268,7 +1268,7 @@ private fun TelaEmitir(
                 Text(if (mei) "$texto\n\n$valeOuNao" else "$texto\n\n$iss\n\n$valeOuNao")
             },
             confirmButton = {
-                TextButton(onClick = {
+                BotaoDeTexto(onClick = {
                     confirmar = false
                     val pedido = PedidoServico(documento, nome, codigo, descricao, valor, issRetido && !mei)
                     val sub = substituta
@@ -1279,7 +1279,7 @@ private fun TelaEmitir(
                     }
                 }) { Text(stringResource(R.string.emitir)) }
             },
-            dismissButton = { TextButton(onClick = { confirmar = false }) { Text(stringResource(R.string.revisar)) } },
+            dismissButton = { BotaoDeTexto(onClick = { confirmar = false }) { Text(stringResource(R.string.revisar)) } },
         )
     }
     if (confirmarDesistir) {
@@ -1291,7 +1291,7 @@ private fun TelaEmitir(
                 Text(stringResource(R.string.pendente_desistir_texto, p?.numeroDps?.toString() ?: "", p?.serie ?: ""))
             },
             confirmButton = {
-                TextButton(onClick = {
+                BotaoDeTexto(onClick = {
                     confirmarDesistir = false
                     // a mensagem da tentativa abandonada sai junto
                     resultado = null
@@ -1306,7 +1306,7 @@ private fun TelaEmitir(
                 }) { Text(stringResource(R.string.pendente_desistir_sim)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmarDesistir = false }) { Text(stringResource(R.string.pendente_desistir_nao)) }
+                BotaoDeTexto(onClick = { confirmarDesistir = false }) { Text(stringResource(R.string.pendente_desistir_nao)) }
             },
         )
     }
@@ -1463,7 +1463,7 @@ private fun TelaNotas(
     }
     desfecho?.let { Aviso(it.texto, !it.ok) }
     podeConferir?.let { n ->
-        OutlinedButton(
+        BotaoContornado(
             enabled = !ocupado,
             onClick = {
                 naReceita(n) { s ->
@@ -1510,11 +1510,11 @@ private fun TelaNotas(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     AcoesDaNota(motor, n.chave, n.numero)
-                    OutlinedButton(
+                    BotaoContornado(
                         onClick = { aberta = null; usarDados(n, false) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.nota_repetir)) }
-                    OutlinedButton(
+                    BotaoContornado(
                         onClick = { aberta = null; repetirTodoMes(n) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.nota_repetir_todo_mes)) }
@@ -1524,18 +1524,18 @@ private fun TelaNotas(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        OutlinedButton(
+                        BotaoContornado(
                             onClick = { aberta = null; usarDados(n, true) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_substituir)) }
-                        OutlinedButton(
+                        BotaoContornado(
                             onClick = { aberta = null; cancelando = NotaBase(n) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_cancelar), color = MaterialTheme.colorScheme.error) }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
+            confirmButton = { BotaoDeTexto(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
         )
     }
     cancelando?.let { n ->
@@ -1635,12 +1635,12 @@ private fun DialogoCancelar(
             }
         },
         confirmButton = {
-            TextButton(
+            BotaoDeTexto(
                 enabled = motivo != null && justificativaOk(justificativa),
-                onClick = { cancelar(motivo ?: return@TextButton, justificativa) },
+                onClick = { cancelar(motivo ?: return@BotaoDeTexto, justificativa) },
             ) { Text(stringResource(R.string.cancelar_confirmar), color = MaterialTheme.colorScheme.error) }
         },
-        dismissButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.cancelar_voltar)) } },
+        dismissButton = { BotaoDeTexto(onClick = fechar) { Text(stringResource(R.string.cancelar_voltar)) } },
     )
 }
 
@@ -1770,7 +1770,7 @@ private fun AcoesDaNota(motor: Motor, chave: String, numero: String) {
             onClick = { comArquivo(true) { compartilhar(it, "application/pdf") } },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.nota_compartilhar_pdf)) }
-        OutlinedButton(
+        BotaoContornado(
             enabled = !ocupado,
             onClick = {
                 comArquivo(true) {
@@ -1779,7 +1779,7 @@ private fun AcoesDaNota(motor: Motor, chave: String, numero: String) {
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.nota_ver_pdf)) }
-        OutlinedButton(
+        BotaoContornado(
             enabled = !ocupado,
             onClick = { comArquivo(false) { compartilhar(it, "text/xml") } },
             modifier = Modifier.fillMaxWidth(),
@@ -1913,7 +1913,7 @@ internal fun <T> EscolherSalvo(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = fechar) { Text(stringResource(R.string.fechar)) } },
+        confirmButton = { BotaoDeTexto(onClick = fechar) { Text(stringResource(R.string.fechar)) } },
     )
     paraApagar?.let { item ->
         AlertDialog(
@@ -1921,13 +1921,13 @@ internal fun <T> EscolherSalvo(
             title = { Text(stringResource(R.string.apagar_titulo)) },
             text = { Text(linha1(item)) },
             confirmButton = {
-                TextButton(onClick = {
+                BotaoDeTexto(onClick = {
                     falhaAoApagar = runCatching { apagar?.invoke(item) }.exceptionOrNull()?.let { mensagem(it, generico) }
                     paraApagar = null
                     versao++
                 }) { Text(stringResource(R.string.apagar)) }
             },
-            dismissButton = { TextButton(onClick = { paraApagar = null }) { Text(stringResource(R.string.cancelar)) } },
+            dismissButton = { BotaoDeTexto(onClick = { paraApagar = null }) { Text(stringResource(R.string.cancelar)) } },
         )
     }
 }
