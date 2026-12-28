@@ -383,13 +383,7 @@ fn da_nfe(
                     json!({
                         "descricao": texto(i, &["descricao"]),
                         "quantidade": i.get("quantidade").cloned().unwrap_or(Value::Null),
-                        // pelo preco da etiqueta, a pessoa confirma o que o cliente paga por unidade
-                        "valor_unitario": i
-                            .get("valor_unitario")
-                            .filter(|v| !v.is_null())
-                            .or_else(|| i.get("preco_etiqueta"))
-                            .cloned()
-                            .unwrap_or(Value::Null),
+                        "valor_unitario": preco_do_item(i),
                     })
                 })
                 .collect()
@@ -418,4 +412,34 @@ fn da_nfe(
         valor: centavos(total),
         ambiente: ambiente_em_palavras(producao),
     })
+}
+
+/// O preco por unidade que a pessoa confirma: o do item ou, na venda pela etiqueta, o que o cliente paga.
+fn preco_do_item(item: &Value) -> Value {
+    ["valor_unitario", "preco_etiqueta"]
+        .iter()
+        .filter_map(|c| item.get(c))
+        .find(|v| !v.is_null() && v.as_str() != Some(""))
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn o_preco_da_previa_e_o_que_foi_informado() {
+        for (item, preco) in [
+            (json!({"valor_unitario": "9.00"}), json!("9.00")),
+            (
+                json!({"valor_unitario": "", "preco_etiqueta": "14.00"}),
+                json!("14.00"),
+            ),
+            (json!({"preco_etiqueta": 14}), json!(14)),
+            (json!({"valor_unitario": null}), Value::Null),
+        ] {
+            assert_eq!(preco_do_item(&item), preco, "{item}");
+        }
+    }
 }

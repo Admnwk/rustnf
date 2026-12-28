@@ -110,6 +110,13 @@ impl IcmsDaEtiqueta {
         // CALADO-OK: o item sem o codigo do ICMS e' recusado pelo nome, aqui ou na montagem
         let codigo = s_(ic, "codigo").unwrap_or_default();
         let codigo = codigo.trim();
+        // o que nao e' 0 nem 1 a montagem recusa
+        if ic.get("ind_deduz_deson").and_then(Value::as_i64) == Some(1) {
+            return Err(erro(
+                format!("{k}: {CAMPO} nao faz a conta com icms.ind_deduz_deson: a desoneracao sairia do que o cliente paga"),
+                CAMPO,
+            ));
+        }
         if SEM_DESTAQUE.contains(&codigo) {
             return Ok(None);
         }
@@ -230,11 +237,10 @@ impl Etiqueta {
         let preco = dec(&s_num(it, CAMPO, CAMPO)?, CAMPO)?;
         num(preco, 10, CAMPO)?;
         let quantidade = dec(&s_num(it, "quantidade", "qCom")?, "qCom")?;
-        if preco.negativo() || quantidade.negativo() || quantidade.eh_zero() {
+        // o texto so' com espacos vale zero na leitura: o item sairia de graca
+        if preco.cmp_zero().is_le() || quantidade.cmp_zero().is_le() {
             return Err(erro(
-                format!(
-                    "{k}: {CAMPO} nao pode ser negativo, e a quantidade tem de ser maior que zero"
-                ),
+                format!("{k}: {CAMPO} e a quantidade tem de ser maiores que zero"),
                 CAMPO,
             ));
         }

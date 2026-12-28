@@ -234,3 +234,21 @@ fn a_unidade_tributavel_diferente_e_as_casas_a_mais_sao_recusadas() {
     assert!(recusa(&com("desconto", "-1.00")).contains("negativo"));
     assert!(recusa(&com("preco_etiqueta", "10.12345678901")).contains("casas"));
 }
+
+#[test]
+fn o_item_nao_sai_de_graca_nem_com_desconto_escondido() {
+    for vazio in ["   ", "0", "0.00"] {
+        let mut p = venda(COBRANCA, vazio, "1");
+        p["pagamentos"] = json!([{"t_pag": "01", "valor": "20.00"}]);
+        assert!(recusa(&p).contains("preco_etiqueta"), "{vazio:?}");
+    }
+    let com = |deduz: Value| {
+        let mut p = venda(COBRANCA, "100.00", "1");
+        p["itens"][0]["icms"] = json!({"codigo": "40", "v_icms_deson": "18.00", "mot_des_icms": 9, "ind_deduz_deson": deduz});
+        p
+    };
+    assert!(recusa(&com(json!(1))).contains("ind_deduz_deson"));
+    // a desoneracao que so' se informa nao muda o que o cliente paga
+    let m = montar(&nota_de_json(&com(json!(0))).unwrap()).unwrap();
+    assert_eq!(m.totais["vNFTot"], "100.00");
+}
