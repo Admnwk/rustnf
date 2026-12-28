@@ -203,7 +203,7 @@ mod testes {
 
     #[test]
     fn o_unitario_tem_ate_dez_casas_e_no_minimo_duas() {
-        let u = |p, cheio, produto| unitario_sem_tributos(p, cheio, produto).unwrap();
+        let u = |p, cheio, produto| unitario_sem_tributos(p, cheio, produto).expect("cabe no leiaute");
         assert_eq!(u("10.00", 2_000, 1_841), "9.205");
         assert_eq!(u("10.00", 1_000, 1_000), "10.00");
         assert_eq!(u("0.40", 120, 100), "0.3333333333");

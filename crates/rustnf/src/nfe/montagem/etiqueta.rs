@@ -138,15 +138,14 @@ impl IcmsDaEtiqueta {
         // o CST 00 nao tem `pRedBC` na nota: a base sairia menor sem ninguem ver por que
         if codigo == "00" && !reducao.eh_zero() {
             return Err(erro(
-                format!("{k}: icms.p_red_bc nao existe no ICMS 00: use o codigo 20, ou tire a reducao"),
+                format!(
+                    "{k}: icms.p_red_bc nao existe no ICMS 00: use o codigo 20, ou tire a reducao"
+                ),
                 CAMPO,
             ));
         }
         if reducao.negativo() || reducao.maior(Dec::de_int(100)) {
-            return Err(erro(
-                format!("{k}: icms.p_red_bc vai de 0 a 100"),
-                "pRedBC",
-            ));
+            return Err(erro(format!("{k}: icms.p_red_bc vai de 0 a 100"), "pRedBC"));
         }
         Ok(Some(Self {
             aliquota,

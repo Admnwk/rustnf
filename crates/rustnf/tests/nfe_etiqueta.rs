@@ -201,13 +201,15 @@ fn o_que_nao_vai_na_nota_nao_muda_a_conta_e_e_recusado() {
     // reducao de base no ICMS 00, que nao tem pRedBC; no 20 ela vale e aparece
     let p = com(COBRANCA, &|i| i["icms"]["p_red_bc"] = json!("50"));
     assert!(recusa(&p).contains("p_red_bc"), "{}", recusa(&p));
-    let p = com(COBRANCA, &|i| {
-        i["icms"] = json!({"codigo": "20", "mod_bc": 3, "p_icms": "18.00", "p_red_bc": "50"})
-    });
+    let p = com(
+        COBRANCA,
+        &|i| i["icms"] = json!({"codigo": "20", "mod_bc": 3, "p_icms": "18.00", "p_red_bc": "50"}),
+    );
     assert_eq!(tag(&montada(&p).xml, "pRedBC"), Some("50.0000"));
-    let p = com(COBRANCA, &|i| {
-        i["icms"] = json!({"codigo": "20", "mod_bc": 3, "p_icms": "18.00", "p_red_bc": "150"})
-    });
+    let p = com(
+        COBRANCA,
+        &|i| i["icms"] = json!({"codigo": "20", "mod_bc": 3, "p_icms": "18.00", "p_red_bc": "150"}),
+    );
     assert!(recusa(&p).contains("0 a 100"), "{}", recusa(&p));
     // PIS e COFINS nao tributados com valor, no periodo em que eles saem da base
     for nome in ["pis", "cofins"] {
