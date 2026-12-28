@@ -37,7 +37,10 @@ fn no_dia(crt: u8, d: &str) -> ContextoNfe {
 
 fn montada(p: Value, c: &ContextoNfe, doc: Documento) -> Result<montagem::Montada, String> {
     let pasta = PastaTemporaria::nova("nfe-ibscbs");
-    let config = config_de(&pasta, c.crt, REGIME);
+    let mut config = config_de(&pasta, c.crt, REGIME);
+    if let Some(desde) = c.regular_desde {
+        config.nfe.ibscbs_regular_desde = desde.to_string();
+    }
     let agora: DateTime<Utc> = format!("{}T15:00:00Z", dia(c)).parse().unwrap();
     let p = if doc == Documento::Nfce {
         let mut p = p;
@@ -834,5 +837,65 @@ fn a_nota_anterior_como_modelo_traz_a_classificacao() {
         let m = nfe(&venda(i), &no_dia(3, TESTE));
         let nota = rustnf::nfe::ler(m.xml.as_bytes()).unwrap();
         assert_eq!(ModeloNfe::da_nfe(&nota, 3).dados.itens[0].class_trib, volta);
+    }
+}
+
+/// O Simples que optou pelo regime regular: da data em diante a nota leva o tpRegimeIBSCBS 1 e o grupo, na Nova NF-e e no Caixa;
+/// na vespera, e no MEI, nada muda.
+#[test]
+fn o_simples_no_regime_regular_leva_o_ibs_e_a_cbs_do_dia_da_opcao_em_diante() {
+    let optante = |crt, dia: &str| ContextoNfe {
+        regular_desde: NaiveDate::from_ymd_opt(2027, 3, 10),
+        ..no_dia(crt, dia)
+    };
+    // no CRT 1 nao ha' ICMS destacado e a base e' a venda: CBS 10,40 e IBS 0,05 + 0,05. No CRT 2 (excesso de sublimite) o ICMS
+    // de 18% sai da base: CBS 8,53 e IBS 0,04 + 0,04
+    let sem_icms = item("Cafe torrado 500g", "10", "10,00");
+    for (crt, i, icms, imposto, base, com_imposto) in [
+        (1, sem_icms, "", 1_050, "100.00", "110.50"),
+        (2, cafe(), "18", 861, "82.00", "108.61"),
+    ] {
+        let d = venda(i);
+        let c = optante(crt, COBRADO);
+        let t = d.totais(&c);
+        assert_eq!(
+            (t.produtos, t.ibs_cbs, t.total),
+            (10_000, imposto, 10_000 + imposto)
+        );
+        let m = nfe(&d, &c);
+        assert!(
+            m.xml.contains(&format!(
+                "<CRT>{crt}</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>"
+            )),
+            "{}",
+            m.xml
+        );
+        assert!(
+            m.xml.contains(&format!("<gIBSCBS><vBC>{base}</vBC>")),
+            "{}",
+            m.xml
+        );
+        assert_eq!(tag(&m.xml, "vNFTot"), com_imposto);
+
+        // no Caixa o preco e' o da etiqueta: o cliente paga o que viu
+        let mut cupom = Cupom::default();
+        cupom.adicionar(item_do_produto(&produto("A", "10,00", icms)), 1000);
+        assert!(cupom.pagar(Pagamento::Pix, 0));
+        let m = nfce(&cupom, &c);
+        assert_eq!(tag(&m.xml, "vNFTot"), "10.00");
+        assert!(m.xml.contains("<gIBSCBS>"), "{}", m.xml);
+
+        // o dia da opcao pela janela ja' leva o campo, mesmo com o dhEmi segundos antes da virada
+        let virada = optante(crt, "2027-03-10");
+        assert_eq!(
+            pedido(&d, &virada).unwrap()["emit"],
+            json!({"tp_regime_ibscbs": 1})
+        );
+
+        // na vespera da opcao, a nota do Simples de sempre
+        let antes = optante(crt, "2027-03-09");
+        assert_eq!(d.totais(&antes).total, 10_000);
+        let m = nfe(&d, &antes);
+        assert!(!m.xml.contains("tpRegimeIBSCBS") && !m.xml.contains("<gIBSCBS><vBC>"));
     }
 }

@@ -177,6 +177,10 @@ pub(super) struct NovaNfe {
     /// O motivo da contingencia.
     pub(super) motivo: Entity<InputState>,
     pub(super) epec_aberto: bool,
+    /// O desfecho da nota sem resposta que o EPEC desta venda substituiu: se o EPEC nao vingar, a tela volta a ele.
+    pub(super) original: Option<Box<DesfechoNfeEmissao>>,
+    /// Por que o que se pediu na tela do desfecho nao saiu (a nota de antes segue pendente).
+    pub(super) nao_saiu: Option<String>,
     /// Quantas notas estao sem resposta na pasta.
     pub(super) pendentes: usize,
     pub(super) retomada: Option<ResumoDaRetomada>,
@@ -266,6 +270,8 @@ impl NovaNfe {
             verificando: false,
             motivo,
             epec_aberto: false,
+            original: None,
+            nao_saiu: None,
             pendentes: 0,
             retomada: None,
             produtos_guardados: None,
@@ -334,7 +340,7 @@ impl NovaNfe {
         let pasta_mudou = self.config.notas.pasta != config.notas.pasta;
         self.ctx = ContextoNfe::de_config(
             &config,
-            hoje_em_brasilia(self.servicos.agora()),
+            self.servicos.hoje_na_uf(&config.nfe.uf),
             self.ctx.numero_provisorio,
         );
         self.config = config;
@@ -412,7 +418,7 @@ impl NovaNfe {
     /// O dia de hoje AGORA, posto no contexto: a janela aberta de um dia para o outro guardava o "hoje" de quando abriu (a
     /// 1a parcela vencida passava, o vencimento padrao e o ano do DIFAL saiam do dia velho).
     pub(super) fn hoje(&mut self) -> chrono::NaiveDate {
-        self.ctx.hoje = self.servicos.hoje_em_brasilia();
+        self.ctx.hoje = self.servicos.hoje_na_uf(&self.ctx.uf_emitente);
         self.ctx.hoje
     }
 
@@ -838,6 +844,8 @@ impl NovaNfe {
     /// Esvazia o assistente (e apaga o rascunho): a próxima nota.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fase = Fase::Editando;
+        self.original = None;
+        self.nao_saiu = None;
         self.passo = PassoNfe::ParaQuem;
         self.tentou = false;
         self.entendo = false;

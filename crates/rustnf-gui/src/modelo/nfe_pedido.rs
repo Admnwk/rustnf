@@ -13,7 +13,7 @@ use super::nfe_difal;
 use super::nfe_fiscal::{
     cst_pis_cofins, Contribuinte, Destino, Entrega, Icms, Pagamento, RegimePisCofins,
 };
-use super::nfe_ibscbs::{self, Valores};
+use super::nfe_ibscbs::{self, emitente_no_regular, Valores};
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, decimal_de_percentual,
     imposto_centavos, milesimos, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PendenciaNfe,
@@ -296,6 +296,7 @@ pub fn pedido(d: &DadosNfe, c: &ContextoNfe) -> Result<Value, Vec<PendenciaNfe>>
         m.insert("numero".into(), json!(x.numero));
         m.insert("serie".into(), json!(x.serie));
     }
+    emitente_no_regular(&mut m, c);
     m.insert("nat_op".into(), json!(NATUREZA));
     m.insert("id_dest".into(), json!(destino.id_dest()));
     m.insert("ind_final".into(), json!(consumo.ind_final()));

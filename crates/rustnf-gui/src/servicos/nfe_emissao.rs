@@ -43,18 +43,18 @@ fn ler_arquivo(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
 }
 
 impl Servicos {
-    /// O dia de hoje em Brasilia pelo relogio dos servicos (o da SEFAZ, qualquer que seja o fuso da maquina).
+    /// O dia de hoje na UF do emitente (o do `dhEmi`, qualquer que seja o fuso da maquina), pelo relogio dos servicos.
     #[must_use]
-    pub fn hoje_em_brasilia(&self) -> chrono::NaiveDate {
-        let brasilia = rustnf::nfse::base::brasilia();
-        self.agora().with_timezone(&brasilia).date_naive()
+    pub fn hoje_na_uf(&self, uf: &str) -> chrono::NaiveDate {
+        let fuso = rustnf::nfse::base::fuso_da_sigla(uf);
+        self.agora().with_timezone(&fuso).date_naive()
     }
 
-    /// O que o assistente da NF-e precisa da configuracao e do relogio: regime, UF, o regime do PIS e da COFINS, hoje (em
-    /// Brasilia) e o proximo numero da serie (so' para a fatura: quem numera de verdade e' a pasta de notas).
+    /// O que o assistente da NF-e precisa da configuracao e do relogio: regime, UF, o regime do PIS e da COFINS, hoje (na
+    /// UF) e o proximo numero da serie (so' para a fatura: quem numera de verdade e' a pasta de notas).
     #[must_use]
     pub fn contexto_da_nfe(&self, config: &Config) -> ContextoNfe {
-        let hoje = self.hoje_em_brasilia();
+        let hoje = self.hoje_na_uf(&config.nfe.uf);
         let serie = if config.nfe.serie.trim().is_empty() {
             "1"
         } else {
@@ -281,15 +281,17 @@ pub async fn corrigir_nfe_em_epec(
 }
 
 /// Emite em contingencia EPEC. Antes de qualquer coisa confere que nao ha nota sem resposta na pasta: o EPEC e' OUTRA
-/// nota (outro numero, outra chave), e com uma pendente ela seria gemea da primeira, que a SEFAZ pode ja ter recebido.
+/// nota (outro numero, outra chave), e com uma pendente ela seria gemea da primeira, que a SEFAZ pode ja ter recebido. Com
+/// `substitui` (a chave da pendente DESTA venda) ele sai no lugar dela, e as duas ficam ligadas na pasta.
 pub async fn epec_nfe(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     pedido: Value,
     pendentes: usize,
+    substitui: Option<String>,
 ) -> DesfechoNfeEmissao {
-    if pendentes > 0 {
+    if pendentes > 0 && substitui.is_none() {
         return DesfechoNfeEmissao::Recusada {
             pendencias: vec![PendenciaNfe {
                 passo: crate::modelo::nfe_nova::PassoNfe::Conferir,
@@ -303,7 +305,8 @@ pub async fn epec_nfe(
         Ok(s) => s,
         Err(e) => return recusada(&e),
     };
-    DesfechoNfeEmissao::do_epec(app::epec(&s.contexto(), pedido, true).await)
+    let r = app::epec_substituindo(&s.contexto(), pedido, true, substitui.as_deref()).await;
+    DesfechoNfeEmissao::do_epec(r.map(|e| e.registrado))
 }
 
 fn recusada(e: &ErroTela) -> DesfechoNfeEmissao {

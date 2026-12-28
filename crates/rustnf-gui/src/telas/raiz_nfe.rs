@@ -38,6 +38,7 @@ fn dica(c: CampoNfe) -> &'static str {
     match c {
         CampoNfe::Uf => "SP",
         CampoNfe::Ie => "Só dígitos",
+        CampoNfe::RegularDesde => "Vazio: não optou",
         CampoNfe::Serie => "1",
         CampoNfe::Fantasia => "Nome da loja (opcional)",
         CampoNfe::Logradouro => "Rua, avenida...",

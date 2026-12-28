@@ -40,6 +40,8 @@ enum Feito {
     Retomada(
         ResumoDaRetomada,
         Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)>,
+        /// O EPEC saiu da pasta, e o desfecho e' o da nota que ele substituia.
+        bool,
     ),
 }
 
@@ -87,6 +89,17 @@ impl NovaNfe {
             && (!self.exige_efeito_fiscal() || self.entendo)
     }
 
+    /// A venda da nota sem resposta que esta' na tela pode sair em contingencia, no lugar dela.
+    pub(in crate::telas) fn pode_epec_no_lugar(&self, cx: &gpui_kit::App) -> bool {
+        let n = self.texto_do_motivo(cx).chars().count();
+        matches!(&self.fase, Fase::Desfecho(d) if d.substituivel().is_some())
+            && self.pronta
+            && !self.verificando
+            && self.dados.corrige.is_none()
+            && (MOTIVO_MIN..=MOTIVO_MAX).contains(&n)
+            && (!self.exige_efeito_fiscal() || self.entendo)
+    }
+
     /// Enviar (o botao): congela nada, confere de novo que pode, abre o certificado e envia.
     pub(in crate::telas) fn enviar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.pode_enviar() {
@@ -100,7 +113,7 @@ impl NovaNfe {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.pode_epec(cx) {
+        if self.pode_epec(cx) || self.pode_epec_no_lugar(cx) {
             self.executar(Acao::Epec, None, window, cx);
         }
     }
@@ -143,6 +156,16 @@ impl NovaNfe {
 
     /// Nada foi enviado: volta ao passo Conferir e diz por que.
     fn conferir_de_novo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // na tela da nota sem resposta nao ha' o que conferir: o proximo clique ja' leva a classificacao nova
+        if matches!(self.fase, Fase::Desfecho(_)) {
+            self.nao_saiu = Some(if self.leitura_ruim {
+                "O cadastro de Produtos não se lê agora, e a classificação do IBS/CBS vem dele. Abra Produtos para ver o problema.".into()
+            } else {
+                "O cadastro de Produtos mudou a classificação do IBS/CBS de um produto desta venda. A contingência sai com a nova: clique de novo para emitir.".into()
+            });
+            cx.notify();
+            return;
+        }
         self.ir_para_o_passo(PassoNfe::Conferir, window, cx);
         let texto = if self.leitura_ruim {
             "O cadastro de Produtos não se lê agora, e a classificação do IBS/CBS vem dele. Abra Produtos para ver o problema."
@@ -175,6 +198,7 @@ impl NovaNfe {
             self.fase = Fase::Enviando(Etapa::Certificado);
             self.rejeicao = None;
         }
+        self.nao_saiu = None;
         cx.notify();
         // o pedido sai com o dia de AGORA (parcela vencida, ano do DIFAL), nao o de quando a janela abriu
         self.hoje();
@@ -213,6 +237,11 @@ impl NovaNfe {
         let chave_pendente = match &anterior {
             Fase::Desfecho(d) => chave_do(d),
             _ => None,
+        };
+        // no EPEC, a nota da tela e' a que ele substitui; no Retomar, a que o EPEC da tela ja' substituiu
+        let da_original = match acao {
+            Acao::Epec => chave_pendente.clone(),
+            _ => self.original.as_deref().and_then(chave_do),
         };
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica_nfe();
@@ -307,13 +336,24 @@ impl NovaNfe {
                             config,
                             pedido_json.unwrap_or_default(),
                             pendentes,
+                            da_original,
                         )
                         .await,
                     ),
                     Acao::Verificar => Feito::Status(testar_sefaz(fabrica, preparo, config).await),
                     Acao::Retomar => {
                         let r = retomar_nfe(fabrica, preparo, c3.clone()).await;
-                        Feito::Retomada(r.clone(), depois_da_retomada(&s3, &c3, chave_pendente, &r))
+                        let novo = depois_da_retomada(&s3, &c3, chave_pendente, &r);
+                        // o EPEC que nao vingou solta a nota que ele substituia: a venda volta a ser a dela
+                        let saiu =
+                            matches!(novo, Some((DesfechoNfeEmissao::Rejeitada { .. }, None)));
+                        match da_original.filter(|_| saiu) {
+                            Some(o) => {
+                                let dela = depois_da_retomada(&s3, &c3, Some(o), &r);
+                                Feito::Retomada(r, dela, true)
+                            }
+                            None => Feito::Retomada(r, novo, false),
+                        }
                     }
                 }
             };
@@ -352,9 +392,45 @@ impl NovaNfe {
                     self.fase = anterior;
                 }
             }
-            Feito::Desfecho(d) => self.aplicar_desfecho(d, cx),
-            Feito::Retomada(resumo, novo) => {
+            Feito::Desfecho(d) => match (&anterior, d.por_que_nao_saiu()) {
+                // a chamada caiu sem dizer de que nota era: a tela segue com a dela, e o Retomar confere todas
+                (Fase::Desfecho(_), None) if matches!(&d, DesfechoNfeEmissao::SemResposta { chave, .. } if chave.is_empty()) =>
+                {
+                    self.nao_saiu = Some(
+                        "O pedido parou no meio e não se sabe se chegou à SEFAZ: toque em Retomar para conferir."
+                            .into(),
+                    );
+                    self.fase = anterior;
+                    cx.emit(EventoNovaNfe::NotaMudou);
+                    self.atualizar_o_contexto(cx);
+                }
+                // pedido da tela de uma nota pendente: ela segue pendente, e o formulario aberto emitiria uma gemea
+                (Fase::Desfecho(_), Some(texto)) => {
+                    self.nao_saiu = Some(texto);
+                    self.fase = anterior;
+                    cx.emit(EventoNovaNfe::NotaMudou);
+                    self.atualizar_o_contexto(cx);
+                }
+                _ => {
+                    // so' com o EPEC na pasta a nota de antes passa a ser a original dele
+                    self.original = match anterior {
+                        Fase::Desfecho(o) => Some(o),
+                        _ => None,
+                    };
+                    self.aplicar_desfecho(d, cx);
+                }
+            },
+            Feito::Retomada(resumo, novo, da_original) => {
                 self.retomada = Some(resumo);
+                let anterior = match self.original.take_if(|_| da_original) {
+                    Some(o) => {
+                        self.nao_saiu = Some(
+                            "A nota em contingência não foi registrada e saiu da lista: vale de novo a nota de antes.".into(),
+                        );
+                        Fase::Desfecho(o)
+                    }
+                    None => anterior,
+                };
                 match novo {
                     Some((d, corrige)) => {
                         // sem isto, o proximo envio seria uma venda nova
@@ -375,6 +451,18 @@ impl NovaNfe {
             }
         }
         cx.notify();
+    }
+
+    /// O que a rede devolveu a um pedido feito da fase de agora.
+    #[cfg(test)]
+    pub(in crate::telas) fn terminou_no_ensaio(
+        &mut self,
+        d: DesfechoNfeEmissao,
+        cx: &mut Context<Self>,
+    ) {
+        let anterior = self.fase.clone();
+        self.fase = Fase::Enviando(Etapa::Epec);
+        self.terminou(Feito::Desfecho(d), anterior, cx);
     }
 
     /// Trata como a emissao terminou.
@@ -576,13 +664,21 @@ fn depois_da_retomada(
                 guia: None,
             })
         }
+        // o EPEC que o servico parado deixou pendente e a retomada registrou
+        Ok(n) if n.registro.situacao == Situacao::Epec => {
+            Some(DesfechoNfeEmissao::EpecRegistrado {
+                chave,
+                numero: n.registro.numero.clone(),
+                serie: n.registro.serie.clone(),
+                protocolo: n.registro.protocolo_epec.clone(),
+            })
+        }
         Ok(_) => None,
         // saiu da pasta: a SEFAZ recusou e o numero voltou a ficar livre
         Err(ErroTela::NotaAusente) => Some(DesfechoNfeEmissao::Rejeitada {
             cstat: String::new(),
-            motivo: resumo
-                .linhas
-                .first()
+            motivo: (resumo.linhas.iter())
+                .find(|l| l.chave == chave)
                 .map(|l| crate::modelo::mascara::frase(&l.texto))
                 .unwrap_or_default(),
             o_que_fazer: "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.".into(),

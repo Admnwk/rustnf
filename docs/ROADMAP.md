@@ -50,10 +50,9 @@
   corrigir por carta, inutilizar números, retomar a nota sem resposta e **emitir por um assistente de cinco passos** (cadastro de
   produtos, nota anterior como modelo, contingência EPEC). Testada com uma SEFAZ de mentira e a janela de teste do GPUI: nenhuma
   NF-e real, nenhuma SEFAZ real e nenhum certificado real pela interface. **Fica para as próximas entregas:** no assistente,
-  a venda ao exterior, o IPI, a venda por intermediador e o EPEC no lugar da nota sem resposta (a aplicação já o faz, veja
-  abaixo; falta oferecê-lo no programa para Windows). Os documentos recebidos já estão no programa para Windows (NF-e recebidas, abaixo).
+  a venda ao exterior, o IPI e a venda por intermediador. Os documentos recebidos já estão no programa para Windows (NF-e recebidas, abaixo).
 
-* **O EPEC no lugar de uma NF-e que ficou sem resposta** (aplicação, linha de comando, API HTTP e MCP). O EPEC sai com o
+* **O EPEC no lugar de uma NF-e que ficou sem resposta** (programa para Windows, linha de comando, API HTTP e MCP). O EPEC sai com o
   **próximo número livre**, e não com o da nota sem resposta: é o que o Manual de Contingência da NF-e manda (MOC 7.00, Anexo III,
   item 2.3.3: toda NF-e pendente de retorno recebe nova numeração para sair em contingência, para o EPEC não ser rejeitado se a
   primeira tiver sido autorizada; Visão Geral, 3.3.1: o EPEC leva número diferente de qualquer NF-e transmitida com outro
@@ -62,8 +61,8 @@
   a norma manda: se a autorizou, **cancelar** a nota (o caminho de sempre); se a SEFAZ não a tem (217), **inutilizar** o número
   dela, e só esse caso entra numa faixa a inutilizar (a nota sai da pasta com a faixa e o XML assinado fica guardado em
   `nfe/inutilizacao/<ano>/`). A substituição é conferida antes de qualquer rede (nota da pasta, pendente, do mesmo emitente e do
-  mesmo ambiente, ainda não substituída) e o EPEC recusado não deixa vínculo. **Fica para a próxima entrega:** oferecer isso na
-  janela (hoje ela só oferece o EPEC quando não há nota sem resposta) e mostrar o que fazer com a nota substituída.
+  mesmo ambiente, ainda não substituída) e o EPEC recusado não deixa vínculo. No programa para Windows,
+  a tela da nota que ficou sem resposta oferece isso e diz o que fazer com a primeira.
 
 * Entrega: interface compilada e testada no Windows pelo CI; fluxo de release que monta os executáveis (Windows sem
   dependência do Visual C++ Redistributable, e Linux só com a linha de comando) e abre a release como rascunho.

@@ -147,7 +147,10 @@ fn sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
     let Ok(uf) = uf_nota(n) else { return };
     let producao = n.tp_amb == 1;
     let desde = chrono::NaiveDate::from_ymd_opt(2026, if producao { 1 } else { 7 }, 1);
-    if n.emit.crt != 3 || desde.is_none_or(|d| na_uf(&n.emissao, &uf).date_naive() < d) {
+    let simples_no_regular = n.emit.tp_regime_ibscbs == Some(1);
+    if !(n.emit.crt == 3 || simples_no_regular)
+        || desde.is_none_or(|d| na_uf(&n.emissao, &uf).date_naive() < d)
+    {
         return;
     }
     let dispensado = |it: &super::modelo::Item| {
@@ -179,6 +182,17 @@ fn sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
             format!("os itens {}{mais} vao", mostra.join(", "))
         }
     };
+    if simples_no_regular {
+        v.push(aviso(
+            TipoAviso::SemIbsCbs,
+            None,
+            format!(
+                "{quais} sem o IBS e a CBS (`ibscbs`), que a empresa do Simples no regime regular dos dois (tpRegimeIBSCBS 1) \
+                 destaca na nota (LC 214/2025, art. 41, par. 3o)"
+            ),
+        ));
+        return;
+    }
     let o_que = if producao {
         "a SEFAZ ainda nao recusa em producao, mas o preenchimento e' obrigatorio pela legislacao desde 01/01/2026 (NT \
          2025.002 v1.62, UB12-10)"

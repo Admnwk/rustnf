@@ -36,6 +36,7 @@ pub(crate) fn contexto(crt: u8, regime: Option<RegimePisCofins>) -> ContextoNfe 
         hoje: Utc::now().date_naive(),
         numero_provisorio: 1,
         sem_ie: false,
+        regular_desde: None,
     }
 }
 

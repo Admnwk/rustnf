@@ -620,6 +620,152 @@ fn recusada_na_retomada_a_nota_do_epec_se_corrige_com_a_mesma_chave(cx: &mut Tes
     assert!(!na_pasta.iter().any(|(n, _)| n == "4"));
 }
 
+/// Envia com a SEFAZ parada: a nota 3 fica pendente e o desfecho e' o dela.
+fn nota_parada(cx: &mut TestAppContext) -> (Cenario, String) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Fora, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    let chave = match esperar_o_desfecho(cx, &c) {
+        DesfechoNfeEmissao::SefazFora { chave, numero, .. }
+        | DesfechoNfeEmissao::SemResposta { chave, numero, .. } => {
+            assert_eq!(numero, "3");
+            chave
+        }
+        outro => panic!("{outro:?}"),
+    };
+    (c, chave)
+}
+
+#[gpui_kit::test]
+fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestAppContext) {
+    let (c, primeira) = nota_parada(cx);
+    // sem o motivo nada sai
+    assert!(!cx.update(|cx| c.nova.read(cx).pode_epec_no_lugar(cx)));
+    clicar(cx, &c, "nfe-epec-no-lugar");
+    assert_eq!(c.transporte.chamadas_de(EVT), 0);
+    digitar(
+        cx,
+        &c,
+        "nfe-motivo-da-contingencia",
+        "SEFAZ da UF fora do ar desde as nove horas",
+    );
+    clicar(cx, &c, "nfe-epec-no-lugar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o EPEC registrado", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).fase, Fase::Desfecho(d)
+                if matches!(**d, DesfechoNfeEmissao::EpecRegistrado { .. }))
+        })
+    });
+    assert_eq!(c.transporte.chamadas_de(EVT), 1);
+    // numero novo, e as duas notas ligadas na pasta: a retomada so' consulta a primeira
+    let notas = NotasNfe::abrir(&c.notas).unwrap();
+    let antes = notas.registro(&primeira).unwrap();
+    let epec = notas.registro(&antes.substituida_por).unwrap();
+    assert_eq!(antes.situacao, Situacao::Pendente);
+    assert_eq!((epec.numero.as_str(), epec.situacao), ("4", Situacao::Epec));
+    assert_eq!(epec.substitui, primeira);
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
+    // a tela que parou no servico fora do ar mostra o EPEC que a retomada acha registrado, com a original ligada
+    let fora = DesfechoNfeEmissao::SefazFora {
+        chave: epec.chave.clone(),
+        numero: "4".into(),
+        serie: "1".into(),
+        motivo: "Servico paralisado.".into(),
+    };
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(fora));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-retomar");
+    let (nova, chave) = (c.nova.clone(), epec.chave.clone());
+    esperar_ate(cx, "o EPEC da retomada", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).fase, Fase::Desfecho(d)
+                if matches!(&**d, DesfechoNfeEmissao::EpecRegistrado { chave: k, .. } if *k == chave))
+        })
+    });
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
+}
+
+/// O EPEC que nao sai devolve a tela a' nota pendente: o formulario aberto emitiria uma gemea dela.
+#[gpui_kit::test]
+fn a_contingencia_que_nao_saiu_volta_a_nota_sem_resposta(cx: &mut TestAppContext) {
+    let (c, primeira) = nota_parada(cx);
+    let mesma = |cx: &mut TestAppContext| match desfecho(cx, &c) {
+        Some(
+            DesfechoNfeEmissao::SefazFora { chave, .. }
+            | DesfechoNfeEmissao::SemResposta { chave, .. },
+        ) => assert_eq!(chave, primeira),
+        outro => panic!("{outro:?}"),
+    };
+    let recusado = DesfechoNfeEmissao::EpecRecusado {
+        texto: "Recusado no ensaio.".into(),
+    };
+    for (d, espera) in [
+        (recusado, "Recusado no ensaio."),
+        (
+            DesfechoNfeEmissao::Recusada {
+                pendencias: vec![crate::modelo::nfe_nova::PendenciaNfe {
+                    passo: PassoNfe::Conferir,
+                    item: None,
+                    mensagem: "O certificado venceu.".into(),
+                    como_resolver: "Troque-o.".into(),
+                }],
+            },
+            "O certificado venceu. Troque-o.",
+        ),
+    ] {
+        c.nova.update(cx, |n, cx| n.terminou_no_ensaio(d, cx));
+        cx.run_until_parked();
+        mesma(cx);
+        cx.update(|cx| assert_eq!(c.nova.read(cx).nao_saiu.as_deref(), Some(espera)));
+        assert!(existe(cx, &c, "nfe-nao-saiu"));
+        assert!(existe(cx, &c, "nfe-retomar"));
+        // nada saiu: a pendente nao se diz ligada a nenhuma contingencia
+        assert!(!existe(cx, &c, "nfe-original-do-epec"));
+        assert!(cx.update(|cx| c.nova.read(cx).original.is_none()));
+    }
+    // o servico parado no meio: a nota do EPEC ficou na pasta, e e' ela que se retoma, sem oferecer outra
+    let mut do_epec = primeira.clone();
+    do_epec.replace_range(34..35, "4");
+    let parado = DesfechoNfeEmissao::SefazFora {
+        chave: do_epec.clone(),
+        numero: "4".into(),
+        serie: "1".into(),
+        motivo: "Servico paralisado.".into(),
+    };
+    c.nova.update(cx, |n, cx| n.terminou_no_ensaio(parado, cx));
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(existe(cx, &c, "nfe-retomar"));
+    assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
+    // a chamada que cai sem chave nao troca a nota da tela nem a original
+    let caiu = DesfechoNfeEmissao::SemResposta {
+        chave: String::new(),
+        numero: String::new(),
+        serie: String::new(),
+        outra_nota: None,
+    };
+    c.nova.update(cx, |n, cx| n.terminou_no_ensaio(caiu, cx));
+    cx.run_until_parked();
+    let na_tela = desfecho(cx, &c);
+    assert!(
+        matches!(&na_tela, Some(DesfechoNfeEmissao::SefazFora { chave, .. }) if *chave == do_epec),
+        "{na_tela:?}"
+    );
+    cx.update(|cx| {
+        let original = c.nova.read(cx).original.as_deref();
+        assert!(
+            matches!(original, Some(DesfechoNfeEmissao::SefazFora { chave, .. } | DesfechoNfeEmissao::SemResposta { chave, .. }) if *chave == primeira)
+        );
+    });
+    assert!(existe(cx, &c, "nfe-nao-saiu"));
+    assert_eq!(c.transporte.chamadas_de(EVT), 0);
+}
+
 #[gpui_kit::test]
 fn com_nota_sem_resposta_a_contingencia_nao_e_oferecida_e_nada_sai(cx: &mut TestAppContext) {
     // a pasta do ensaio tem uma NF-e sem resposta: o EPEC seria OUTRA nota para a mesma venda

@@ -214,6 +214,8 @@ impl ConsultaNfe {
 /// O que a retomada fez com uma nota.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinhaDaRetomada {
+    /// A chave da nota.
+    pub chave: String,
     /// O numero da nota.
     pub numero: String,
     /// O que aconteceu.
@@ -363,6 +365,7 @@ fn providencia(f: &Retomada) -> Option<&str> {
 fn linha(f: &Retomada) -> LinhaDaRetomada {
     if let Some(aviso) = providencia(f) {
         return LinhaDaRetomada {
+            chave: f.chave.clone(),
             numero: f.numero.clone(),
             texto: aviso.to_string(),
             gravidade: Gravidade::Aviso,
@@ -377,6 +380,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             "a nota saiu da lista"
         };
         return LinhaDaRetomada {
+            chave: f.chave.clone(),
             numero: f.numero.clone(),
             texto: format!(
                 "a SEFAZ recusou o EPEC desta nota, e {destino}: {}",
@@ -471,6 +475,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         None => (gravidade, texto),
     };
     LinhaDaRetomada {
+        chave: f.chave.clone(),
         numero: f.numero.clone(),
         texto,
         gravidade,
@@ -548,11 +553,15 @@ mod testes {
         let r = ResumoDaRetomada::do_resultado(Ok(vec![vencido]));
         assert_eq!(r.gravidade, Gravidade::Erro);
         assert!(!r.texto.contains("recusada"), "{}", r.texto);
-        let os_dois = vec![
+        let mut os_dois = vec![
             feita("epec_vencido", "consultou", None),
             feita("rejeitada", "reenviou", None),
         ];
+        os_dois[1].chave = "outra".into();
         let r = ResumoDaRetomada::do_resultado(Ok(os_dois));
+        // cada linha leva a chave da sua nota: a tela mostra o motivo da nota certa
+        let chaves: Vec<_> = r.linhas.iter().map(|l| l.chave.as_str()).collect();
+        assert_eq!(chaves, ["k", "outra"]);
         assert!(
             r.texto.contains("1 nota foi recusada") && r.texto.contains("Inutilize"),
             "{}",

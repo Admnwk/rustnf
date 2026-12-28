@@ -6,7 +6,7 @@
 //! e cada desfecho do envio tem o seu texto.
 
 use rustnf::nfe::montagem::{Aviso, TipoAviso};
-use rustnf::nfe::sefaz::{Desfecho, Resultado};
+use rustnf::nfe::sefaz::{Desfecho, Resultado, ResultadoEvento};
 use rustnf_app::nfe::{montar_pedido, DuasNotas, Emitida};
 use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use serde_json::json;
@@ -420,4 +420,45 @@ fn a_outra_nota_da_venda_aparece_em_todo_desfecho() {
         DuasNotas::RetomeEstaAntes,
     );
     assert!(matches!(&d, DesfechoNfeEmissao::NumeroJaUsado { texto: t } if t.ends_with(texto)));
+}
+
+/// O servico parado (108/109) nao recusa o EPEC: a nota que ficou pendente na pasta se retoma, em vez de dizer que nada saiu.
+#[test]
+fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
+    let chave = "35261011222333000181550010000000051123456704";
+    let com = |situacao: Option<Situacao>| {
+        DesfechoNfeEmissao::do_epec(Ok(Registrado {
+            chave: chave.into(),
+            resultado: ResultadoEvento {
+                desfecho: DesfechoEvento::Indisponivel {
+                    cstat: "108".into(),
+                    motivo: "Servico Paralisado Momentaneamente".into(),
+                },
+                chave: chave.into(),
+                tp_evento: "110140".into(),
+                seq: 1,
+                autorizador: String::new(),
+                xml_enviado: String::new(),
+                xml_retorno: String::new(),
+                proc_evento: None,
+                recuperado: false,
+                ja_registrado: false,
+                frase: String::new(),
+                detalhe: String::new(),
+            },
+            guardado: false,
+            situacao,
+            avisos: Vec::new(),
+            aviso: None,
+            duas_notas: None,
+            anterior: None,
+        }))
+    };
+    let pendente = com(Some(Situacao::Pendente));
+    assert!(pendente.deixa_pendente(), "{pendente:?}");
+    assert!(pendente.por_que_nao_saiu().is_none(), "{pendente:?}");
+    // sem nota na pasta, nada ha' para retomar
+    let nada = com(None);
+    assert!(!nada.deixa_pendente(), "{nada:?}");
+    assert!(nada.por_que_nao_saiu().is_some(), "{nada:?}");
 }

@@ -520,6 +520,17 @@ impl DesfechoNfeEmissao {
                     ),
                 }
             }
+            // o servico parado nao recusou nada: a nota do EPEC segue pendente na pasta, e quem a resolve e' o Retomar
+            DesfechoEvento::Indisponivel { motivo, .. }
+                if reg.situacao == Some(Situacao::Pendente) =>
+            {
+                Self::SefazFora {
+                    chave,
+                    numero,
+                    serie,
+                    motivo: frase(motivo),
+                }
+            }
             DesfechoEvento::Indisponivel { motivo, .. } => Self::EpecRecusado {
                 texto: format!(
                     "{} A nota em contingência não foi registrada: tente de novo daqui a pouco.",
@@ -547,6 +558,34 @@ impl DesfechoNfeEmissao {
         matches!(self, Self::SemResposta { .. } | Self::SefazFora { .. })
     }
 
+    /// A nota pendente deste desfecho cuja venda pode sair em contingencia: a chave e o numero. A que ja' e' de um EPEC
+    /// (`tpEmis` 4, a posicao 35 da chave) nao: ele pode ter sido registrado, e so' a retomada diz.
+    #[must_use]
+    pub fn substituivel(&self) -> Option<(&str, &str)> {
+        match self {
+            Self::SemResposta { chave, numero, .. } | Self::SefazFora { chave, numero, .. } => {
+                (chave.len() == 44 && chave.get(34..35) != Some("4"))
+                    .then_some((chave.as_str(), numero.as_str()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Nada saiu: o que dizer a quem pediu da tela de uma nota pendente. `None` nos desfechos que tem nota.
+    #[must_use]
+    pub fn por_que_nao_saiu(&self) -> Option<String> {
+        match self {
+            Self::EpecRecusado { texto } => Some(texto.clone()),
+            Self::Recusada { pendencias } => Some(
+                (pendencias.iter())
+                    .map(|p| format!("{} {}", p.mensagem, p.como_resolver))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            ),
+            _ => None,
+        }
+    }
+
     /// A nota esta feita (autorizada ou em EPEC): o assistente termina.
     #[must_use]
     pub fn concluiu(&self) -> bool {
@@ -567,10 +606,10 @@ fn numero_e_serie(chave: &str) -> (String, String) {
 }
 
 /// O que a tela diz quando o envio ficou sem resposta (a nota esta pendente na pasta).
-pub const TEXTO_SEM_RESPOSTA: &str = "A SEFAZ não respondeu, e não foi possível confirmar se a nota foi autorizada: ela PODE ter sido. A nota ficou guardada como pendente. Use Retomar: o programa consulta a SEFAZ pela MESMA chave e, só se ela não tiver recebido, reenvia a MESMA nota. Não emita outra no lugar.";
+pub const TEXTO_SEM_RESPOSTA: &str = "A SEFAZ não respondeu, e não foi possível confirmar se a nota foi autorizada: ela PODE ter sido. A nota ficou guardada como pendente. Use Retomar: o programa consulta a SEFAZ pela MESMA chave e, só se ela não tiver recebido, reenvia a MESMA nota. Não emita outra nota normal no lugar.";
 
 /// O que a tela diz quando a SEFAZ respondeu que o servico esta parado.
-pub const TEXTO_SEFAZ_FORA: &str = "A SEFAZ informou que o serviço está parado e não processou nada. A nota ficou guardada como pendente: quando o serviço voltar, use Retomar para enviar a MESMA nota. Não emita outra no lugar.";
+pub const TEXTO_SEFAZ_FORA: &str = "A SEFAZ informou que o serviço está parado e não processou nada. A nota ficou guardada como pendente: quando o serviço voltar, use Retomar para enviar a MESMA nota. Não emita outra nota normal no lugar.";
 
 /// O que a contingencia EPEC e', em uma frase.
 pub const O_QUE_E_EPEC: &str = "O EPEC (Evento Prévio de Emissão em Contingência) é o caminho para emitir quando a SEFAZ da sua UF está fora do ar: a nota é registrada no Ambiente Nacional e a venda segue; depois a mesma nota tem de ser transmitida a SEFAZ da sua UF.";
@@ -580,6 +619,14 @@ pub const O_QUE_E_EPEC: &str = "O EPEC (Evento Prévio de Emissão em Contingên
 pub fn depois_do_epec() -> String {
     format!(
         "A nota está em contingência (EPEC). Quando a SEFAZ da sua UF voltar, transmita a MESMA nota em até {HORAS_PARA_TRANSMITIR_O_EPEC} horas (7 dias): abra Notas, aba NF-e, e use Retomar. O DANFE já pode acompanhar a mercadoria."
+    )
+}
+
+/// O que muda para a nota sem resposta `numero` quando a venda dela sai em contingencia (MOC 7.00, Anexo III, 2.3.3).
+#[must_use]
+pub fn a_original_do_epec(numero: &str) -> String {
+    format!(
+        "A nota nº {numero} fica ligada à da contingência. O Retomar só a consulta, nunca a reenvia, e diz o que fazer: cancelar, se a SEFAZ a autorizou, ou inutilizar o número, se não a recebeu."
     )
 }
 

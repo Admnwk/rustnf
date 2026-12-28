@@ -294,7 +294,7 @@ impl Servicos {
         };
         let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
         let nota = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
-        let c = ContextoNfe::de_config(config, self.hoje_em_brasilia(), 0);
+        let c = ContextoNfe::de_config(config, self.hoje_na_uf(&config.nfe.uf), 0);
         cupom_da_recusada(&nota, &registro, produtos, &c).map_err(ErroTela::Valor)
     }
 
