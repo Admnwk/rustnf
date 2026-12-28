@@ -44,7 +44,7 @@ pub const INICIO_COBRANCA_PROPOSTO: NaiveDate = dia(2027, 3, 1);
 pub const INICIO_COBRANCA_PADRAO: NaiveDate = INICIO_COBRANCA_PROPOSTO;
 
 /// Ano do periodo de testes.
-const ANO_TESTES: i32 = 2026;
+pub(crate) const ANO_TESTES: i32 = 2026;
 
 static INICIO: RwLock<Option<NaiveDate>> = RwLock::new(None);
 

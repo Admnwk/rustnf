@@ -125,7 +125,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `dh_cont` | `dhCont`. |
 | `x_just` | `xJust`. |
 | `refs_nfe` | `NFref/refNFe`. |
-| `troco` | `vTroco`. |
+| `troco` | `vTroco`; `"auto"` = o que os `pagamentos` passam do total da nota (`vNFTot`, ou `vNF` antes da cobranca). So' o dinheiro (`t_pag` 01) da' troco: cartao ou PIX acima do total recusa o pedido. |
 | `mod_frete` | `modFrete`. |
 | `inf_ad_fisco` | `infAdFisco`. |
 | `inf_cpl` | `infCpl`. |
@@ -190,6 +190,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].unidade` | `uCom`. |
 | `itens[].quantidade` | `qCom`. |
 | `itens[].valor_unitario` | `vUnCom`. |
+| `itens[].preco_etiqueta` | No lugar de `valor_unitario`: o preco de uma unidade como o cliente o ve na etiqueta, ja' com o IBS e a CBS. O programa calcula o `vUnCom`, o `vProd`, o `vDesc` (o `desconto` tambem e' o da etiqueta), a base e os centavos do IBS/CBS (que vai so' com `cst`, `cclass_trib` e `data`) e, no ICMS 00 e 20, a base e o valor por `icms.p_icms`. Recusado, com o nome do campo, o que a conta nao faz: ST, FCP e desoneracao, IPI, frete, seguro e outras despesas, DIFAL, Imposto Seletivo, combustivel, compra governamental e monofasia. Antes do inicio da cobranca o imposto nao soma no total, e o preco e' o proprio `vUnCom`. |
 | `itens[].icms` | ICMS. Ausente so' na nota de credito ou de debito (`finNFe` 5 ou 6, B25-80); nas demais e' a rejeicao 1002. |
 | `itens[].pis` | PIS. Ausente so' na nota de credito ou de debito ou na emitida do inicio da cobranca do IBS/CBS em diante (1o/3/2027; ver `reforma::calendario`); nas demais e' a rejeicao 745. |
 | `itens[].cofins` | COFINS. Ausente so' na nota de credito ou de debito ou na emitida do inicio da cobranca do IBS/CBS em diante (1o/3/2027; ver `reforma::calendario`); nas demais e' a rejeicao 748. |

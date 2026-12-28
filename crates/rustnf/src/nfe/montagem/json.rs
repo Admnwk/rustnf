@@ -8,7 +8,7 @@
 use chrono::{DateTime, FixedOffset};
 use serde_json::Value;
 
-use crate::reforma::calculo::{ibscbs_do_item, EntradaItem};
+use crate::reforma::calculo::{ibscbs_do_item, EntradaItem, ItemIbsCbs};
 use crate::reforma::ErroReforma;
 
 use super::difal;
@@ -195,6 +195,89 @@ fn ano_da_nota(
     ))
 }
 
+/// O IBS/CBS do objeto `o` (o `ibscbs` do item `it`), com o que a nota `v` diz por ele: o Simples com e sem o regime regular
+/// (`crt2_sem_regime`, `sem_g_ibscbs`), a finalidade, o ambiente e os documentos referenciados.
+fn ibscbs_com_a_nota(
+    o: &Value,
+    it: &Value,
+    v: &Value,
+    crt2_sem_regime: bool,
+    sem_g_ibscbs: bool,
+) -> Result<ItemIbsCbs, ErroReforma> {
+    let mut e = EntradaItem::de_json(o)?;
+    // campo vazio no item: vale o que a nota diz
+    e.fin_nfe = da_nota(o, v, "fin_nfe", Some("1"))?;
+    e.tp_nf_credito = da_nota(o, v, "tp_nf_credito", None)?;
+    e.tp_nf_debito = da_nota(o, v, "tp_nf_debito", None)?;
+    // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
+    // UB56-10, UB95a-20, UB100-10)
+    e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?
+        .is_some_and(|a| a.parse::<i64>() == Ok(2));
+    let cabecalho = v
+        .get("refs_nfe")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+        .min();
+    e.ano_ref_cabecalho =
+        ano_da_nota(o, "ano_ref_cabecalho", e.ano_ref_cabecalho, cabecalho)?;
+    // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
+    let referencia = opt_obj(it, "dfe_ref")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .into_iter()
+        .chain(
+            opt_obj(it, "dfe_refs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|r| r.get(0)),
+        )
+        .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
+        .min();
+    e.ano_ref_item = ano_da_nota(o, "ano_ref_item", e.ano_ref_item, referencia)?;
+    // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
+    if opt_obj(o, "bem_movel_usado").is_none() {
+        e.bem_movel_usado =
+            s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
+    }
+    // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
+    if opt_obj(o, "isuf_emit").is_none() {
+        e.isuf_emit = opt_obj(v, "emit")
+            .and_then(|x| s_(x, "isuf"))
+            .is_some_and(|s| !s.trim().is_empty());
+    }
+    // CRT 2 sem tpRegimeIBSCBS: excecao 4 da UB56-10/UB56-20 (NT 2025.002 v1.60). Na nota quem
+    // decide e' o emitente; o item so' pode repetir o que ele diz
+    match opt_obj(o, "crt2_sem_regime") {
+        None => e.crt2_sem_regime = crt2_sem_regime,
+        Some(x) if x.as_bool() == Some(crt2_sem_regime) => {}
+        Some(x) => {
+            return Err(ErroReforma::novo(
+                format!(
+                    "crt2_sem_regime {x} no item, mas o emitente diz {crt2_sem_regime} (CRT 2 sem \
+                     tpRegimeIBSCBS, com a tabela da NT 2026.005 vigente no dhEmi): tire o campo \
+                     do item"
+                ),
+                "crt2_sem_regime",
+            ))
+        }
+    }
+    // o tpEnteGov da nota decide o art. 473 do item (2027-2028, NT 2025.002 v1.60)
+    if let (Some(Value::Object(cg)), Some(ente)) = (
+        e.compra_gov.as_mut(),
+        opt_obj(v, "compra_gov")
+            .and_then(|c| c.get("tp_ente"))
+            .filter(|x| !x.is_null()),
+    ) {
+        cg.entry("tp_ente").or_insert_with(|| ente.clone());
+    }
+    // Simples sem regime regular: a tabela da NT 2026.005 (secao 2.3) manda nao informar o gIBSCBS
+    e.sem_g_ibscbs = sem_g_ibscbs;
+    ibscbs_do_item(&e)
+}
+
 /// Le o pedido em JSON. Campo que o leiaute nao conhece e' IGNORADO aqui: [`super::campos_desconhecidos`] os lista
 /// (aviso) e [`super::nota_de_json_estrito`] os recusa.
 ///
@@ -208,6 +291,7 @@ pub fn nota_de_json(v: &Value) -> Res<Nota> {
 }
 
 fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
+    let troco_auto = s_(v, "troco").is_some_and(|t| t.trim().eq_ignore_ascii_case("auto"));
     let sem_g_ibscbs = {
         let e = v.get("emit").unwrap_or(&Value::Null);
         // a tabela da NT 2026.005 so' vale a partir do PL_010h no ambiente; sem data legivel, a montagem recusa adiante
@@ -293,6 +377,10 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         .enumerate()
     {
         let k = format!("item {}", i + 1);
+        let desfeito = super::etiqueta::desfazer(it, &k, &|o| {
+            ibscbs_com_a_nota(o, it, v, crt2_sem_regime, sem_g_ibscbs)
+        })?;
+        let it = desfeito.as_ref().unwrap_or(it);
         let veic = match opt_obj(it, "veiculo") {
             None => None,
             Some(vo) => {
@@ -433,86 +521,10 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                 valor: n2(o, "valor")?,
             }),
         };
-        let ibscbs = match opt_obj(it, "ibscbs") {
-            None => None,
-            Some(o) => Some(
-                EntradaItem::de_json(o)
-                    .and_then(|mut e| {
-                        // campo vazio no item: vale o que a nota diz
-                        e.fin_nfe = da_nota(o, v, "fin_nfe", Some("1"))?;
-                        e.tp_nf_credito = da_nota(o, v, "tp_nf_credito", None)?;
-                        e.tp_nf_debito = da_nota(o, v, "tp_nf_debito", None)?;
-                        // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
-                        // UB56-10, UB95a-20, UB100-10)
-                        e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?
-                            .is_some_and(|a| a.parse::<i64>() == Ok(2));
-                        let cabecalho = v
-                            .get("refs_nfe")
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
-                            .min();
-                        e.ano_ref_cabecalho =
-                            ano_da_nota(o, "ano_ref_cabecalho", e.ano_ref_cabecalho, cabecalho)?;
-                        // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
-                        let referencia = opt_obj(it, "dfe_ref")
-                            .and_then(Value::as_array)
-                            .and_then(|a| a.first())
-                            .into_iter()
-                            .chain(
-                                opt_obj(it, "dfe_refs")
-                                    .and_then(Value::as_array)
-                                    .into_iter()
-                                    .flatten()
-                                    .filter_map(|r| r.get(0)),
-                            )
-                            .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
-                            .min();
-                        e.ano_ref_item = ano_da_nota(o, "ano_ref_item", e.ano_ref_item, referencia)?;
-                        // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
-                        if opt_obj(o, "bem_movel_usado").is_none() {
-                            e.bem_movel_usado =
-                                s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
-                        }
-                        // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
-                        if opt_obj(o, "isuf_emit").is_none() {
-                            e.isuf_emit = opt_obj(v, "emit")
-                                .and_then(|x| s_(x, "isuf"))
-                                .is_some_and(|s| !s.trim().is_empty());
-                        }
-                        // CRT 2 sem tpRegimeIBSCBS: excecao 4 da UB56-10/UB56-20 (NT 2025.002 v1.60). Na nota quem
-                        // decide e' o emitente; o item so' pode repetir o que ele diz
-                        match opt_obj(o, "crt2_sem_regime") {
-                            None => e.crt2_sem_regime = crt2_sem_regime,
-                            Some(x) if x.as_bool() == Some(crt2_sem_regime) => {}
-                            Some(x) => {
-                                return Err(ErroReforma::novo(
-                                    format!(
-                                        "crt2_sem_regime {x} no item, mas o emitente diz {crt2_sem_regime} (CRT 2 sem \
-                                         tpRegimeIBSCBS, com a tabela da NT 2026.005 vigente no dhEmi): tire o campo \
-                                         do item"
-                                    ),
-                                    "crt2_sem_regime",
-                                ))
-                            }
-                        }
-                        // o tpEnteGov da nota decide o art. 473 do item (2027-2028, NT 2025.002 v1.60)
-                        if let (Some(Value::Object(cg)), Some(ente)) = (
-                            e.compra_gov.as_mut(),
-                            opt_obj(v, "compra_gov")
-                                .and_then(|c| c.get("tp_ente"))
-                                .filter(|x| !x.is_null()),
-                        ) {
-                            cg.entry("tp_ente").or_insert_with(|| ente.clone());
-                        }
-                        // Simples sem regime regular: a tabela da NT 2026.005 (secao 2.3) manda nao informar o gIBSCBS
-                        e.sem_g_ibscbs = sem_g_ibscbs;
-                        ibscbs_do_item(&e)
-                    })
-                    .map_err(|e| erro(e.to_string(), "IBSCBS"))?,
-            ),
-        };
+        let ibscbs = opt_obj(it, "ibscbs")
+            .map(|o| ibscbs_com_a_nota(o, it, v, crt2_sem_regime, sem_g_ibscbs))
+            .transpose()
+            .map_err(|e| erro(e.to_string(), "IBSCBS"))?;
         let dfe_ref = opt_obj(it, "dfe_ref").and_then(Value::as_array).map(|a| {
             (
                 a.first()
@@ -698,7 +710,11 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                     .collect()
             })
             .unwrap_or_default(),
-        troco: s_num(v, "troco", "vTroco")?,
+        troco: if troco_auto {
+            None
+        } else {
+            s_num(v, "troco", "vTroco")?
+        },
         mod_frete: i_(v, "mod_frete")?.unwrap_or(9),
         inf_ad_fisco: s_(v, "inf_ad_fisco"),
         inf_cpl: s_(v, "inf_cpl"),
@@ -741,6 +757,10 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         };
         let pronto = super::seletivo::ler(&n, &n.itens[i], it, &format!("item {}: ", i + 1))?;
         n.itens[i].seletivo = pronto;
+    }
+    // depois de tudo: o total da nota conta com o Imposto Seletivo
+    if troco_auto {
+        n.troco = super::etiqueta::troco(&n)?;
     }
     Ok(n)
 }

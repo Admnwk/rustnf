@@ -383,7 +383,13 @@ fn da_nfe(
                     json!({
                         "descricao": texto(i, &["descricao"]),
                         "quantidade": i.get("quantidade").cloned().unwrap_or(Value::Null),
-                        "valor_unitario": i.get("valor_unitario").cloned().unwrap_or(Value::Null),
+                        // pelo preco da etiqueta, a pessoa confirma o que o cliente paga por unidade
+                        "valor_unitario": i
+                            .get("valor_unitario")
+                            .filter(|v| !v.is_null())
+                            .or_else(|| i.get("preco_etiqueta"))
+                            .cloned()
+                            .unwrap_or(Value::Null),
                     })
                 })
                 .collect()

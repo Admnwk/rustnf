@@ -53,6 +53,7 @@ mod contingencia;
 pub mod difal;
 mod esquema;
 mod esquema_grupos;
+mod etiqueta;
 mod exporta;
 mod formato;
 mod gtin;
