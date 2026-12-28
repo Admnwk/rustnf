@@ -13,7 +13,7 @@ use comum::*;
 use rustnf::chave_dfe::{self, Montar};
 use rustnf::nfse::leitura::ler_nfse;
 use rustnf_app::notas::nfe::{NotasNfe, Registro as RegistroNfe, Situacao as SituacaoNfe};
-use rustnf_app::notas::{Notas, Registro};
+use rustnf_app::notas::{Notas, Registro, SemResposta};
 
 struct Saida {
     codigo: i32,
@@ -352,4 +352,70 @@ fn totais_do_mes_por_modelo_sem_gravar_nada_com_a_mesma_selecao_do_pacote() {
         "{}",
         vazio.out
     );
+}
+
+/// A DPS que ficou sem resposta pode ter virado nota: toda saida do mes a cita, inclusive a do mes sem nota nenhuma.
+#[test]
+fn a_dps_sem_resposta_aparece_em_toda_saida_do_mes() {
+    let p = Pasta::nova();
+    let cfg = pasta_de_novembro(&p);
+    let raiz = p.texto("notas");
+    let anotar = |raiz: &str| {
+        Notas::abrir(raiz)
+            .unwrap()
+            .anotar_sem_resposta(&SemResposta {
+                serie: "1".into(),
+                numero: 90,
+                ambiente: 2,
+                enviada_em: 1_794_747_600, // 15/11/2026, 10h em Brasilia
+                ..SemResposta::default()
+            })
+            .unwrap();
+    };
+    anotar(&raiz);
+    let vazia = p.texto("vazia");
+    anotar(&vazia);
+    let cfg_vazia = p.escrever(
+        "vazia.toml",
+        format!("[notas]\npasta = '{vazia}'\n").as_bytes(),
+    );
+    let (zip, pasta) = (p.texto("saida.zip"), p.texto("saida"));
+    for cfg in [&cfg, &cfg_vazia] {
+        for resto in [
+            vec!["notas", "totais", "--mes", "2026-11"],
+            vec!["notas", "exportar", "--mes", "2026-11", "--zip", &zip],
+            vec!["notas", "exportar", "--mes", "2026-11", "--para", &pasta],
+        ] {
+            let mut args = resto.clone();
+            args.extend(["--config", cfg.as_str()]);
+            let s = rodar(&p, &args);
+            assert_eq!(s.codigo, 0, "{resto:?}: {}", s.err);
+            assert_eq!(
+                s.err.matches("sem resposta da Sefin").count(),
+                1,
+                "{resto:?}: {}",
+                s.err
+            );
+        }
+    }
+}
+
+/// O XML estragado nao diz se a nota e' de teste: ela sai na pasta do contador como de producao, e o aviso diz isso.
+#[test]
+fn a_nota_de_xml_ilegivel_nao_passa_calada_por_producao() {
+    let p = Pasta::nova();
+    let cfg = pasta_de_novembro(&p);
+    let notas = Notas::abrir(p.texto("notas")).unwrap();
+    let r = notas.listar().unwrap().remove(0);
+    let xml = notas.caminho_do_xml_guardado(&r.chave).unwrap();
+    std::fs::write(xml, "<lixo").unwrap();
+    let (mes, pasta) = (&r.emissao[..7], p.texto("saida"));
+    let s = rodar(
+        &p,
+        &[
+            "notas", "exportar", "--mes", mes, "--para", &pasta, "--config", &cfg,
+        ],
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.err.contains("na conta como de produção"), "{}", s.err);
 }

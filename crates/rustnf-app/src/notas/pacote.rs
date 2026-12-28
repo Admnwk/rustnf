@@ -32,6 +32,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
 
 use super::nfe::{self, NotasNfe};
+use super::sem_resposta::frase_sem_resposta;
 use super::{csv, quantas, ErroNotas, Notas, Por, Registro, Situacao, Totais};
 use crate::atomico;
 
@@ -56,6 +57,10 @@ pub struct SelecaoDoMes {
     pub homologacao_dentro: usize,
     /// As NFS-e canceladas sem o evento do cancelamento guardado: entram so' na lista, sem o XML.
     pub nfse_canceladas_sem_evento: Vec<String>,
+    /// Notas de servico que entraram sem se saber o ambiente (o XML nao esta' na pasta ou nao se le): contam como de producao.
+    pub nfse_sem_ambiente: usize,
+    /// DPS enviadas que a Sefin nao confirmou e que podem ser deste mes; `None` = as anotacoes nao se leem agora.
+    pub nfse_sem_resposta: Option<usize>,
 }
 
 /// O que o pacote gravado tem.
@@ -82,6 +87,17 @@ pub struct ResumoDoPacote {
     /// As NFS-e canceladas que foram so' na lista, sem o XML (a pasta nao tem o evento do cancelamento).
     pub nfse_canceladas_sem_evento: Vec<String>,
     /// Quantos arquivos o `.zip` tem (XML, eventos, listas e o `LEIA-ME.txt`).
+    pub arquivos: usize,
+}
+
+/// O `.zip` do mes ainda na memoria ([`SelecaoDoMes::montar_zip`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PacoteMontado {
+    /// Os bytes do `.zip`.
+    pub bytes: Vec<u8>,
+    /// As chaves das notas que constam da lista mas nao tem XML na pasta de notas.
+    pub sem_xml: Vec<String>,
+    /// Quantos arquivos o `.zip` tem.
     pub arquivos: usize,
 }
 
@@ -165,9 +181,14 @@ pub fn selecionar_mes_em(
     let do_mes = notas.do_mes(mes, por)?;
     let filtro = nfe::Filtro::do_mes(mes)?;
     let mut de_teste_dentro = 0;
+    let mut nfse_sem_ambiente = 0;
     let (nfse, teste_nfse): (Vec<Registro>, Vec<Registro>) =
         do_mes.registros.into_iter().partition(|r| {
-            let teste = notas.de_homologacao(r);
+            // CALADO-OK: a nota sem XML conta como de producao, e o aviso dos totais e do pacote diz quantas sao
+            let teste = notas.ambiente_de_teste(r).unwrap_or_else(|| {
+                nfse_sem_ambiente += 1;
+                false
+            });
             de_teste_dentro += usize::from(teste && em_teste.nfse);
             !teste || em_teste.nfse
         });
@@ -202,6 +223,23 @@ pub fn selecionar_mes_em(
         homologacao: teste_nfse.len() + teste_nfe + teste_nfce,
         homologacao_dentro: de_teste_dentro,
         nfse_canceladas_sem_evento,
+        nfse_sem_ambiente,
+        nfse_sem_resposta: notas.sem_resposta_do_mes(mes, por, em_teste.nfse),
+    })
+}
+
+/// O aviso das notas de servico que entraram sem se saber se sao de teste; `None` se nao ha' nenhuma.
+#[must_use]
+pub fn frase_sem_ambiente(quantas_sao: usize) -> Option<String> {
+    (quantas_sao > 0).then(|| {
+        format!(
+            "{} na conta como de produção: o XML não está na pasta, ou não se lê, e pode ser de teste.",
+            quantas(
+                quantas_sao,
+                "nota de serviço entrou",
+                "notas de serviço entraram"
+            )
+        )
     })
 }
 
@@ -279,7 +317,7 @@ impl SelecaoDoMes {
             "por_emissao": self.por_emissao,
             "homologacao_fora": self.homologacao,
             "homologacao_dentro": self.homologacao_dentro,
-            "avisos": self.avisos_da_selecao(),
+            "avisos": self.avisos_dos_totais(),
         })
     }
 
@@ -303,6 +341,31 @@ impl SelecaoDoMes {
         raiz: &Path,
         destino: &Path,
     ) -> Result<Option<ResumoDoPacote>, ErroNotas> {
+        let Some(pacote) = self.montar_zip(raiz)? else {
+            return Ok(None);
+        };
+        atomico::gravar(destino, &pacote.bytes).map_err(|_| ErroNotas::Gravacao)?;
+        Ok(Some(ResumoDoPacote {
+            caminho: destino.to_path_buf(),
+            nfse: self.nfse.len(),
+            nfe: self.nfe.len(),
+            nfce: self.nfce.len(),
+            totais: self.totais(),
+            sem_xml: pacote.sem_xml,
+            por_emissao: self.por_emissao,
+            homologacao: self.homologacao,
+            homologacao_dentro: self.homologacao_dentro,
+            nfse_canceladas_sem_evento: self.nfse_canceladas_sem_evento.clone(),
+            arquivos: pacote.arquivos,
+        }))
+    }
+
+    /// Monta o `.zip` do mes na memoria, sem gravar nada. `raiz` e' a `[notas].pasta`. Mes sem nota: `None`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Leitura`] se um arquivo da pasta existe e nao se le; [`ErroNotas::Gravacao`] se o `.zip` nao se monta.
+    pub fn montar_zip(&self, raiz: &Path) -> Result<Option<PacoteMontado>, ErroNotas> {
         if self.vazia() {
             return Ok(None);
         }
@@ -354,26 +417,17 @@ impl SelecaoDoMes {
             montagem.adicionar("LEIA-ME.txt", texto.as_bytes(), &data_da_lista)?;
         }
         let arquivos = montagem.arquivos;
-        let bytes = montagem.terminar()?;
-        atomico::gravar(destino, &bytes).map_err(|_| ErroNotas::Gravacao)?;
-        Ok(Some(ResumoDoPacote {
-            caminho: destino.to_path_buf(),
-            nfse: self.nfse.len(),
-            nfe: self.nfe.len(),
-            nfce: self.nfce.len(),
-            totais: self.totais(),
+        Ok(Some(PacoteMontado {
+            bytes: montagem.terminar()?,
             sem_xml,
-            por_emissao: self.por_emissao,
-            homologacao: self.homologacao,
-            homologacao_dentro: self.homologacao_dentro,
-            nfse_canceladas_sem_evento: self.nfse_canceladas_sem_evento.clone(),
             arquivos,
         }))
     }
 
     /// Os avisos do pacote, uma frase cada (vao no `LEIA-ME.txt`): os de [`SelecaoDoMes::avisos_da_selecao`],
     /// nota sem XML na pasta e NFS-e escolhida pela emissao.
-    fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
+    #[must_use]
+    pub fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
         let mut v = self.avisos_da_selecao();
         if !sem_xml.is_empty() {
             v.push(format!(
@@ -383,21 +437,86 @@ impl SelecaoDoMes {
             ));
         }
         if self.por_emissao > 0 {
-            v.push(format!(
-                "{} pela data de emissão: a competência não se lê do XML guardado.",
-                quantas(
-                    self.por_emissao,
-                    "nota de serviço entrou",
-                    "notas de serviço entraram"
-                )
-            ));
+            v.push(self.aviso_de_por_emissao());
         }
         v
     }
 
+    /// Os avisos de quem so' quer os totais, sem arquivo nenhum: as notas de homologacao que entraram ou ficaram fora da
+    /// conta e o que a deixa em duvida. A cancelada sem o evento nao entra aqui: a conta ja' a tem como cancelada.
+    #[must_use]
+    pub fn avisos_dos_totais(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if self.homologacao_dentro > 0 {
+            v.push(format!(
+                "{} de homologação (ambiente de testes, sem valor fiscal) {} na conta: a configuração está em teste. Estes totais não são movimento real.",
+                quantas(self.homologacao_dentro, "nota", "notas"),
+                if self.homologacao_dentro == 1 { "entrou" } else { "entraram" }
+            ));
+        }
+        if self.homologacao > 0 {
+            v.push(format!(
+                "{} de homologação (ambiente de testes, sem valor fiscal) {} fora da conta.",
+                quantas(self.homologacao, "nota", "notas"),
+                if self.homologacao == 1 {
+                    "ficou"
+                } else {
+                    "ficaram"
+                }
+            ));
+        }
+        v.extend(self.avisos_da_conta());
+        if self.por_emissao > 0 {
+            v.push(self.aviso_de_por_emissao());
+        }
+        v
+    }
+
+    /// O que deixa a soma do mes em duvida: a nota que pode existir e nao esta' nela, a que esta' nela sem se saber se vale e a
+    /// que tem o valor ilegivel. Um total que parece certo e nao e' engana mais que a falta dele. Vale tambem para o mes sem nota
+    /// nenhuma: dizer so' que nao ha' nota esconderia a que pode ter saido.
+    #[must_use]
+    pub fn avisos_da_conta(&self) -> Vec<String> {
+        let mut v: Vec<String> = frase_sem_resposta(self.nfse_sem_resposta)
+            .into_iter()
+            .collect();
+        let totais = self.totais();
+        if totais.sem_resposta > 0 {
+            v.push(format!(
+                "{} sem a autorização da SEFAZ {} fora da soma: confira a situação antes de fechar o mês.",
+                quantas(totais.sem_resposta, "NF-e ou NFC-e", "NF-e ou NFC-e"),
+                if totais.sem_resposta == 1 { "está" } else { "estão" }
+            ));
+        }
+        if totais.ilegiveis > 0 {
+            v.push(format!(
+                "{} com o valor ilegível {} fora da soma.",
+                quantas(totais.ilegiveis, "nota", "notas"),
+                if totais.ilegiveis == 1 {
+                    "está"
+                } else {
+                    "estão"
+                }
+            ));
+        }
+        v.extend(frase_sem_ambiente(self.nfse_sem_ambiente));
+        v
+    }
+
+    fn aviso_de_por_emissao(&self) -> String {
+        format!(
+            "{} pela data de emissão: a competência não se lê do XML guardado.",
+            quantas(
+                self.por_emissao,
+                "nota de serviço entrou",
+                "notas de serviço entraram"
+            )
+        )
+    }
+
     /// O que fica fora do pacote ou entra so' por teste, uma frase cada (linhas separadas por `\r\n`): notas de
     /// homologacao (fora, ou dentro com o modelo em teste) e NFS-e cancelada sem o evento do cancelamento (vai so' na
-    /// lista).
+    /// lista). Leva tambem os de [`SelecaoDoMes::avisos_da_conta`]: quem mostra o pacote mostra o total dele.
     #[must_use]
     pub fn avisos_da_selecao(&self) -> Vec<String> {
         let mut v = Vec::new();
@@ -427,6 +546,7 @@ impl SelecaoDoMes {
                 self.nfse_canceladas_sem_evento.join("\r\n")
             ));
         }
+        v.extend(self.avisos_da_conta());
         v
     }
 

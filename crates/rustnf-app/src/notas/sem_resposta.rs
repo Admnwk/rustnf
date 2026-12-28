@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::trava::Trava;
-use super::{gravar_json, ler_json, serie_normal, ErroNotas, Notas};
+use super::{gravar_json, ler_json, quantas, serie_normal, ErroNotas, Notas, Por};
 
 const PASTA: &str = "sem_resposta";
 
@@ -127,5 +127,49 @@ impl Notas {
         }
         todas.sort_by_key(|s| (s.enviada_em, s.numero));
         Ok(todas)
+    }
+    /// Quantas DPS sem resposta podem ser do mes `mes` (`AAAA-MM`): na emissao, as enviadas nele; na competencia, as enviadas dele
+    /// em diante, porque a anotacao nao guarda a competencia, que pode ser anterior ao envio. A de teste so' conta com a NFS-e em
+    /// teste. `None` = as anotacoes nao se leem agora.
+    #[must_use]
+    pub fn sem_resposta_do_mes(&self, mes: &str, por: Por, em_teste: bool) -> Option<usize> {
+        let lista = self.sem_resposta().ok()?;
+        let de_brasilia = chrono::FixedOffset::west_opt(3 * 3600)?;
+        let mes = mes.trim();
+        let conta = lista
+            .iter()
+            // so' a que se diz de teste fica fora: a que nao diz o ambiente pode ser de producao
+            .filter(|s| s.ambiente != 2 || em_teste)
+            .filter(|s| {
+                // a data que nao se le entra na conta: a duvida e' dita, nao escondida
+                chrono::DateTime::from_timestamp(s.enviada_em, 0).is_none_or(|d| {
+                    let enviada = d.with_timezone(&de_brasilia).format("%Y-%m").to_string();
+                    match por {
+                        Por::Emissao => enviada == mes,
+                        Por::Competencia => enviada.as_str() >= mes,
+                    }
+                })
+            })
+            .count();
+        Some(conta)
+    }
+}
+
+/// O aviso da conta de [`Notas::sem_resposta_do_mes`]; `None` se nao ha' nenhuma.
+#[must_use]
+pub fn frase_sem_resposta(quantas_sao: Option<usize>) -> Option<String> {
+    match quantas_sao {
+        Some(0) => None,
+        Some(n) => Some(format!(
+            "{} sem resposta da Sefin {} fora da conta e {} ter sido {}: confira a situação antes de fechar o mês.",
+            quantas(n, "nota de serviço enviada", "notas de serviço enviadas"),
+            if n == 1 { "está" } else { "estão" },
+            if n == 1 { "pode" } else { "podem" },
+            if n == 1 { "emitida" } else { "emitidas" }
+        )),
+        None => Some(
+            "Não deu para ler agora as notas de serviço sem resposta da Sefin: pode haver nota fora da conta. Tente de novo."
+                .into(),
+        ),
     }
 }

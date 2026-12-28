@@ -13,6 +13,7 @@ use rustnf_app::certificado::Enderecos;
 use rustnf_app::cofre::Cofre;
 use rustnf_app::config::Efetiva;
 use rustnf_app::limites::Limites;
+use rustnf_app::notas::EmTeste;
 use tokio::net::TcpListener;
 
 use std::sync::Arc;
@@ -275,6 +276,7 @@ pub(super) fn estado_com_emissao(
     // a NF-e usa o mesmo certificado e a `[nfe]` do mesmo arquivo de configuracao que a linha de comando le; o ambiente
     // dela e' o de `[nfe].ambiente`, que nao muda com o `--ambiente` da NFS-e
     let certificado = super::certificado::abrir(&pfx, &senha)?;
+    let para_mostrar = certificado.clone();
     let nfce = nfce_do_servidor(e, cofre, certificado.clone())?;
     let nfe = ServidorNfe::real(e.config.clone(), super::nfe::notas_da(e)?, certificado)?;
     if nfe.pronta() {
@@ -300,7 +302,14 @@ pub(super) fn estado_com_emissao(
         Some(t) => estado.com_tokens(t),
         None => estado,
     };
+    // o ambiente da NFS-e pode vir do `--ambiente`; o da NF-e e o da NFC-e so' do arquivo
+    let em_teste = EmTeste {
+        nfse: ambiente != Ambiente::Producao,
+        ..EmTeste::da_config(&e.config)
+    };
     Ok(estado
+        .com_certificado(para_mostrar)
+        .com_em_teste(em_teste)
         .com_nfce(nfce)
         .com_aliquotas(e.config.publicadas())
         .com_emitente(e.config.emitente.clone())

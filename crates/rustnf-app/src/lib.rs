@@ -17,6 +17,7 @@
 //! * [`eventos`] -- o Id da DPS pelo `[emitente]` e o registro de eventos do contribuinte;
 //! * [`notas`] -- a pasta de notas autorizadas e a numeracao da DPS (e, em `notas::nfe`, a da NF-e);
 //! * [`nfe`] -- a NF-e (modelo 55): emissao com recuperacao, eventos, inutilizacao, retomada, consulta e DANFE;
+//! * [`emitidas`] -- as notas emitidas da pasta para a API e o MCP: lista em paginas, totais do mes, pacote e numeracao;
 //! * [`recebidas`] -- as NFS-e RECEBIDAS (distribuicao de DF-e do ADN, so' leitura): sincronizar, listar, mostrar e o cursor,
 //!   na pasta `recebidas` da pasta de notas ([`notas::recebidas`]);
 //! * [`cadastros`] -- os cadastros de clientes e de servicos (`<pasta>/cadastros/`), para pedir a nota por apelido e codigo;
@@ -44,6 +45,7 @@ pub mod certificado;
 pub mod cofre;
 pub mod config;
 pub mod emissao;
+pub mod emitidas;
 pub mod erro;
 pub mod eventos;
 pub mod idempotencia;

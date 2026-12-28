@@ -1458,7 +1458,7 @@ impl Motor {
             EmTeste::da_config(&config),
         )
         .map_err(falha)?;
-        let avisos = selecao.avisos_da_selecao();
+        let (avisos, da_conta) = (selecao.avisos_da_selecao(), selecao.avisos_da_conta());
         let destino = self
             .pasta
             .join("pacotes")
@@ -1468,7 +1468,11 @@ impl Motor {
         let resumo = selecao
             .gravar_zip(&raiz, &destino)
             .map_err(falha)?
-            .ok_or_else(|| falha("nenhuma nota neste mes"))?;
+            .ok_or_else(|| {
+                let mut frases = vec!["nenhuma nota neste mes".to_string()];
+                frases.extend(da_conta);
+                falha(frases.join(". "))
+            })?;
         Ok(PacoteDoMes {
             caminho: resumo.caminho.to_string_lossy().into_owned(),
             resumo: resumo.totais.frase(),
@@ -3030,6 +3034,27 @@ mod testes {
         assert!(p.resumo.contains("1 nota"), "{}", p.resumo);
         let e = motor.pacote_do_mes("2001-01".into()).unwrap_err();
         assert!(e.to_string().contains("nenhuma nota"), "{e}");
+        assert!(!e.to_string().contains("sem resposta"), "{e}");
+        // a que ficou sem resposta pode ter saido: no resumo e no mes sem nota
+        motor
+            .notas(&config)
+            .unwrap()
+            .anotar_sem_resposta(&rustnf_app::notas::SemResposta {
+                serie: "1".into(),
+                numero: 90,
+                ambiente: 2,
+                enviada_em: chrono::Utc::now().timestamp(),
+                ..rustnf_app::notas::SemResposta::default()
+            })
+            .unwrap();
+        let p = motor.pacote_do_mes(mes).unwrap();
+        assert!(
+            p.avisos.iter().any(|a| a.contains("sem resposta da Sefin")),
+            "{:?}",
+            p.avisos
+        );
+        let e = motor.pacote_do_mes("2001-01".into()).unwrap_err();
+        assert!(e.to_string().contains("sem resposta da Sefin"), "{e}");
         assert!(motor.pacote_do_mes("2001-13".into()).is_err());
     }
 

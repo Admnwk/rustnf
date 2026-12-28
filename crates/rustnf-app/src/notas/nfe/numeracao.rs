@@ -11,7 +11,7 @@
 //! de nota ou faixa de homologacao, e para no primeiro que nao e' (nota de producao, numero que a SEFAZ disse ja ter, ou o
 //! proximo que a pessoa definiu). Na duvida o numero fica gasto: pular se inutiliza, repetir a SEFAZ recusa.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rustnf::nfe::vigencias::Ambiente;
 use serde::{Deserialize, Serialize};
@@ -34,6 +34,19 @@ pub fn ambiente_de(texto: &str) -> Ambiente {
     } else {
         Ambiente::Producao
     }
+}
+
+/// Numeros em ordem crescente como faixas seguidas: `[2, 3, 4, 7]` vira `[(2, 4), (7, 7)]`.
+#[must_use]
+pub fn faixas(numeros: &[u64]) -> Vec<(u64, u64)> {
+    let mut saida: Vec<(u64, u64)> = Vec::new();
+    for n in numeros {
+        match saida.last_mut() {
+            Some((_, ate)) if ate.checked_add(1) == Some(*n) => *ate = *n,
+            _ => saida.push((*n, *n)),
+        }
+    }
+    saida
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -296,8 +309,20 @@ impl NotasNfe {
         let ultimo = ultimo_numero(&indice, &estado, ambiente, &serie);
         // CALADO-OK: serie sem base = a numeracao dela comecou aqui, no 1
         let base = estado.bases(ambiente).get(&serie).copied().unwrap_or(0);
+        // uma passada no indice: perguntar numero a numero custava notas x numeros
+        let mut ocupados: BTreeSet<u64> = (indice.notas.iter())
+            .filter(|r| r.situacao.consome_numero() && ambiente_de(&r.ambiente) == ambiente)
+            .filter_map(|r| numero_da_serie(r, &serie))
+            .collect();
+        for i in &indice.inutilizacoes {
+            if ambiente_de(&i.ambiente) == ambiente
+                && serie_nfe(&i.serie).as_deref() == Ok(serie.as_str())
+            {
+                ocupados.extend(i.inicio.max(base + 1)..=i.fim.min(ultimo));
+            }
+        }
         Ok((base + 1..=ultimo)
-            .filter(|n| ocupante_em(&indice, ambiente, &serie, *n).is_none())
+            .filter(|n| !ocupados.contains(n))
             .collect())
     }
 

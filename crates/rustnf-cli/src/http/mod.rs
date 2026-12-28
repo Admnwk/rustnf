@@ -10,6 +10,7 @@ pub mod auth;
 mod cadastros;
 mod classes;
 mod efeito;
+mod emitidas;
 pub mod nfce;
 pub mod nfe;
 pub mod nfe_recebidas;
@@ -30,6 +31,7 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Router;
+use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::reforma::aliquotas::Publicadas;
 use rustnf_app::atualizacao::{self, Pedido as PedidoAtualizacao};
 use rustnf_app::cadastros::referencias::{self, Usados};
@@ -37,7 +39,7 @@ use rustnf_app::cadastros::{Cliente, Produto, Servico};
 use rustnf_app::config::Emitente;
 use rustnf_app::eventos;
 use rustnf_app::limites::Limites;
-use rustnf_app::notas::Notas;
+use rustnf_app::notas::{EmTeste, Notas};
 use rustnf_app::pedido;
 use serde_json::{json, Value};
 
@@ -108,6 +110,10 @@ pub struct Estado {
     pub validade_horas: u32,
     /// A ponte do Stripe (`[stripe]`): presente, o servidor atende `POST /webhooks/stripe`.
     pub stripe: Option<PonteStripe>,
+    /// O certificado A1 que assina, para dizer de quem e' e ate' quando vale (`GET /certificado`).
+    pub certificado: Option<Certificado>,
+    /// Que modelos estao em teste: decide se a nota de homologacao entra nos totais e no pacote do mes.
+    pub em_teste: EmTeste,
     /// Uma emissao por vez: o numero da DPS so' avanca quando a nota e' autorizada, entao duas emissoes
     /// simultaneas pegariam o mesmo numero.
     fila: tokio::sync::Mutex<()>,
@@ -167,6 +173,8 @@ impl Estado {
             limites: Limites::default(),
             validade_horas: rustnf_app::config::VALIDADE_PADRAO_HORAS,
             stripe: None,
+            certificado: None,
+            em_teste: EmTeste::da_config(&rustnf_app::config::Config::default()),
             fila: tokio::sync::Mutex::new(()),
             em_voo: Arc::new(tokio::sync::Semaphore::new(EM_VOO_MAXIMO as usize)),
         }
@@ -211,6 +219,20 @@ impl Estado {
     #[must_use]
     pub fn com_stripe(mut self, ponte: PonteStripe) -> Self {
         self.stripe = Some(ponte);
+        self
+    }
+
+    /// Com o certificado A1 que assina.
+    #[must_use]
+    pub fn com_certificado(mut self, certificado: Certificado) -> Self {
+        self.certificado = Some(certificado);
+        self
+    }
+
+    /// Com o que a configuracao diz do ambiente de cada modelo.
+    #[must_use]
+    pub fn com_em_teste(mut self, em_teste: EmTeste) -> Self {
+        self.em_teste = em_teste;
         self
     }
 
@@ -538,7 +560,12 @@ pub fn roteador(estado: Estado) -> Router {
                 get(rotas::consultar_evento),
             )
             .route("/eventos", post(rotas::registrar_evento))
+            .route("/notas", get(emitidas::listar))
+            .route("/notas/totais", get(emitidas::totais))
+            .route("/notas/pacote", get(emitidas::pacote))
+            .route("/notas/numeros", get(emitidas::numeros))
             .route("/notas/atualizar", post(rotas::atualizar))
+            .route("/certificado", get(emitidas::certificado))
             .route("/aguardando", get(aguardando::listar))
             .route("/aguardando/{id}", get(aguardando::mostrar))
             .route("/aguardando/{id}/confirmar", post(aguardando::confirmar))

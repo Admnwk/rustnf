@@ -9,7 +9,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
+use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta, Uso};
 use crate::acesso::{Classe, Contexto};
 use crate::erro::Erro;
 use crate::http::{corpo_do_pedido, Estado};
@@ -35,6 +35,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 2] = [
         titulo: "Listar os pedidos aguardando confirmacao",
         descricao: "Lista os pedidos de emissao, cancelamento e afins que esperam a confirmacao de uma pessoa (id, acao, estado, documento, valor, validade). Estados: aguardando, executando, confirmado, recusado, expirado, falhou. Nao confirma nada: quem confirma e' uma pessoa, pelo programa.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: sem_argumentos,
     },
     Ferramenta {
@@ -42,6 +43,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 2] = [
         titulo: "Mostrar um pedido aguardando confirmacao",
         descricao: "Mostra um pedido pelo id: a previa, o estado e, depois da decisao da pessoa, o resultado, o motivo da recusa ou o erro. Use para acompanhar o que o programa respondeu. Nao confirma nada.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: com_id,
     },
 ];

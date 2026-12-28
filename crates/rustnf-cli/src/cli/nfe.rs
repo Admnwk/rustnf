@@ -17,8 +17,8 @@ use rustnf_app::config::Efetiva;
 use rustnf_app::idempotencia;
 use rustnf_app::nfe::{self, Contexto};
 use rustnf_app::notas::nfe::{
-    ambiente_de, csv, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR, INDICE_ILEGIVEL,
-    LISTA_CSV,
+    ambiente_de, csv, faixas, Filtro, NotasNfe, Registro, Situacao, INDICE_ANTERIOR,
+    INDICE_ILEGIVEL, LISTA_CSV,
 };
 use rustnf_app::notas::{plural, quantas, Totais};
 use serde_json::{json, Value};
@@ -671,21 +671,17 @@ fn danfe(a: &ArgDanfeNfe, config: Option<&Path>) -> Result<(), Erro> {
 
 /// `[2, 3, 4, 7]` -> `2 a 4, 7`.
 fn faixas_de(numeros: &[u64]) -> String {
-    let mut partes: Vec<String> = Vec::new();
-    let mut i = 0;
-    while i < numeros.len() {
-        let mut j = i;
-        while j + 1 < numeros.len() && numeros[j + 1] == numeros[j] + 1 {
-            j += 1;
-        }
-        partes.push(if j > i {
-            format!("{} a {}", numeros[i], numeros[j])
-        } else {
-            numeros[i].to_string()
-        });
-        i = j + 1;
-    }
-    partes.join(", ")
+    faixas(numeros)
+        .into_iter()
+        .map(|(de, ate)| {
+            if ate > de {
+                format!("{de} a {ate}")
+            } else {
+                de.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {

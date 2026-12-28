@@ -11,6 +11,7 @@
 //! <pasta>/sem_resposta/<serie>-<numero>-<ambiente>.json  a DPS enviada sem resposta da Sefin: a nota pode existir (veja [`SemResposta`])
 //! <pasta>/recebidas/...             as NFS-e RECEBIDAS pelo ADN, separadas das emitidas (veja [`recebidas`])
 //! <pasta>/aguardando/<id>.json     pedidos de agente que esperam a confirmacao de uma pessoa (veja [`crate::aguardando`])
+//! <pasta>/pacotes/notas-AAAA-MM.zip o pacote do mes que o agente pediu (veja [`crate::emitidas`]); e' copia, pode ser apagado
 //! <pasta>/trilha/AAAA-MM.jsonl    o registro de quem pediu o que (veja [`crate::trilha`])
 //! <pasta>/cadastros/...             os cadastros de clientes e de servicos, para pedir a nota por apelido (veja [`crate::cadastros`])
 //! ```
@@ -55,10 +56,11 @@ pub(crate) use manutencao::campo as campo_csv;
 pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use mes::{NotasDoMes, Por};
 pub use pacote::{
-    modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste, ResumoDoPacote, SelecaoDoMes,
+    frase_sem_ambiente, modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste,
+    PacoteMontado, ResumoDoPacote, SelecaoDoMes,
 };
 pub use registro::{Registro, Situacao};
-pub use sem_resposta::SemResposta;
+pub use sem_resposta::{frase_sem_resposta, SemResposta};
 pub use totais::{dinheiro, plural, quantas, Totais};
 pub use trava::BuscaExclusiva;
 

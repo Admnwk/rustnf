@@ -53,7 +53,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use manutencao::protocolo_epec;
 pub use manutencao::{csv, Exportadas, Filtro, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
-pub use numeracao::{ambiente_de, Ocupante};
+pub use numeracao::{ambiente_de, faixas, Ocupante};
 pub use recebidas::{NotasRecebidas, Recebida, SituacaoRecebida};
 pub use registro::{EventoGuardado, Inutilizacao, Registro, Situacao};
 
