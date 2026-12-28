@@ -785,7 +785,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     var pedeDono by remember { mutableStateOf(senhas.pedeDono) }
 
     /** Liga ou desliga a identificacao do dono do aparelho: nos dois casos ele se identifica, e a senha se cifra de novo. */
-    fun trocarDono(ligar: Boolean) = comDono {
+    fun trocarDono(ligar: Boolean) = comDono({}) {
         ocupado = true
         falhaTexto = null
         escopo.launch {
@@ -862,7 +862,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
                         // quem pede o dono do aparelho segue pedindo com o certificado novo; se ele desiste aqui, a senha de
                         // antes nao fica no lugar da nova: sem nenhuma, o app a pede na hora de emitir
                         runCatching { senhas.apagar() }
-                        comDono {
+                        comDono({ falhaTexto = senhaNaoGuardada }) {
                             runCatching { senhas.guardarComDono(digitada, it.validoAte) }.onFailure { falhaTexto = senhaNaoGuardada }
                             pedeDono = senhas.pedeDono
                             temSenha = senhas.tem()
@@ -906,7 +906,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             enabled = !ocupado,
             onClick = {
                 fun ja() = senhas.ler().let { if (it == null) pedindoSenha = true else testar(it) }
-                if (senhas.pedeDono) comDono { ja() } else ja()
+                if (senhas.pedeDono) comDono({}) { ja() } else ja()
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.certificado_testar)) }
@@ -1087,6 +1087,7 @@ private fun TelaEmitir(
     // o envio que espera a senha do certificado (de quem nao a guardou neste aparelho)
     var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
     val comDono = lembrarDono()
+    val semDono = stringResource(R.string.dono_desistiu)
 
     /**
      * Envia (nova ou de novo) e mostra o desfecho; a nota autorizada salva o cliente e o servico se pedido. `digitada`: a
@@ -1096,7 +1097,9 @@ private fun TelaEmitir(
         // o segundo toque (no mesmo quadro, antes de a tela redesenhar o botao desligado) nao envia de novo
         if (ocupado) return
         if (digitada == null && senhas.pedeDono) {
-            comDono { senhas.ler().let { if (it == null) esperaSenha = { d -> enviar(pedido, d, chamada) } else enviar(pedido, it, chamada) } }
+            comDono({ resultado = Desfecho(semDono, false) }) {
+                senhas.ler().let { if (it == null) esperaSenha = { d -> enviar(pedido, d, chamada) } else enviar(pedido, it, chamada) }
+            }
             return
         }
         val s = digitada ?: senhas.ler()
@@ -1492,13 +1495,16 @@ private fun TelaNotas(
     // a chamada que espera a senha do certificado (de quem nao a guardou neste aparelho)
     var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
     val comDono = lembrarDono()
+    val semDono = stringResource(R.string.dono_desistiu)
 
     /** Chama a Receita fora da linha da tela, com a senha guardada ou a `digitada`, e relê a lista no fim. */
     fun naReceita(n: NotaBase, digitada: String? = null, chamada: (String) -> String) {
         // um pedido a Receita por vez: o segundo toque nao manda o mesmo evento de novo
         if (ocupado) return
         if (digitada == null && senhas.pedeDono) {
-            comDono { senhas.ler().let { if (it == null) esperaSenha = { d -> naReceita(n, d, chamada) } else naReceita(n, it, chamada) } }
+            comDono({ desfecho = Desfecho(semDono, false) }) {
+                senhas.ler().let { if (it == null) esperaSenha = { d -> naReceita(n, d, chamada) } else naReceita(n, it, chamada) }
+            }
             return
         }
         val s = digitada ?: senhas.ler()

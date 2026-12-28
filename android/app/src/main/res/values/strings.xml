@@ -104,6 +104,7 @@
     <string name="dono_sem_trava">Para ligar, ponha antes uma trava de tela no celular (PIN, padrão ou senha).</string>
     <string name="dono_titulo">Confirme que é você</string>
     <string name="dono_texto">A senha do certificado só abre depois disso.</string>
+    <string name="dono_desistiu">Nada foi enviado: faltou confirmar que é você.</string>
     <string name="dono_falhou">Não foi possível mudar isso agora: a senha do certificado não abriu. Digite-a acima, toque em Conferir a senha e tente de novo.</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>
     <string name="certificado_remover">Remover o certificado deste aparelho</string>

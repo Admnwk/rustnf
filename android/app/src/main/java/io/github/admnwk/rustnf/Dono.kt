@@ -30,23 +30,23 @@ internal fun temTravaDeTela(contexto: Context): Boolean =
     contexto.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
 /**
- * Pede a digital, o rosto ou o PIN do celular e chama o que foi pedido so' se o dono se identificou; quem desiste volta a' tela
- * como estava. No Android 11 em diante e' o dialogo de biometria do sistema; antes dele, a tela de bloqueio do aparelho.
+ * Pede a digital, o rosto ou o PIN do celular e chama `depois` so' se o dono se identificou; senao, `desistiu`. No Android 11 em diante e' o dialogo de biometria do sistema; antes dele, a tela de bloqueio do aparelho.
  */
 @Composable
-internal fun lembrarDono(): (depois: () -> Unit) -> Unit {
+internal fun lembrarDono(): (desistiu: () -> Unit, depois: () -> Unit) -> Unit {
     val contexto = LocalContext.current
     val titulo = stringResource(R.string.dono_titulo)
     val texto = stringResource(R.string.dono_texto)
-    var espera by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // (desistiu, depois) da identificacao que esta' na tela de bloqueio
+    var espera by remember { mutableStateOf<Pair<() -> Unit, () -> Unit>?>(null) }
     val telaDeBloqueio = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val depois = espera
+        val (desistiu, depois) = espera ?: return@rememberLauncherForActivityResult
         espera = null
-        if (r.resultCode == Activity.RESULT_OK) depois?.invoke()
+        if (r.resultCode == Activity.RESULT_OK) depois() else desistiu()
     }
-    return { depois ->
+    return { desistiu, depois ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            dialogoDoSistema(contexto, titulo, texto, depois)
+            dialogoDoSistema(contexto, titulo, texto, desistiu, depois)
         } else {
             @Suppress("DEPRECATION")
             val pedido = contexto.getSystemService(KeyguardManager::class.java)
@@ -55,7 +55,7 @@ internal fun lembrarDono(): (depois: () -> Unit) -> Unit {
                 // a trava de tela foi tirada: o Keystore ja' nao abre a senha, e quem chamou pede a do certificado
                 depois()
             } else {
-                espera = depois
+                espera = Pair(desistiu, depois)
                 telaDeBloqueio.launch(pedido)
             }
         }
@@ -63,7 +63,7 @@ internal fun lembrarDono(): (depois: () -> Unit) -> Unit {
 }
 
 @RequiresApi(Build.VERSION_CODES.R)
-private fun dialogoDoSistema(contexto: Context, titulo: String, texto: String, depois: () -> Unit) {
+private fun dialogoDoSistema(contexto: Context, titulo: String, texto: String, desistiu: () -> Unit, depois: () -> Unit) {
     if (!temTravaDeTela(contexto)) {
         depois()
         return
@@ -78,6 +78,9 @@ private fun dialogoDoSistema(contexto: Context, titulo: String, texto: String, d
             contexto.mainExecutor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) = depois()
+
+                // o fim sem identificacao: desistiu, errou demais ou o sistema fechou (a digital que nao casou tenta de novo la')
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) = desistiu()
             },
         )
 }
