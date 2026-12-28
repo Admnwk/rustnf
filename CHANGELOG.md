@@ -1,5 +1,53 @@
 # Changelog
 
+## 0.61.0 - 2026-12-28
+
+Uma varredura atrás de defeitos, com o programa publicado contra servidores de teste no lugar da SEFAZ e da Sefin: queda no meio do envio, pedidos ao mesmo tempo, troca
+de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corrigido aqui, com um teste para cada caso.
+
+**Podiam sair duas notas da mesma venda**
+
+* **A SEFAZ autorizou e a pasta não gravou.** Com o arquivo preso por outro programa (antivírus, backup) ou o disco cheio, a emissão
+  devolvia um erro de pasta e não dizia que a nota tinha saído. Agora a resposta traz a chave e o protocolo, diz que a nota segue pendente e manda
+  retomar em vez de emitir outra. Vale também para a inutilização e o EPEC. No Windows, a gravação tenta de novo por até 1 segundo quando outro programa
+  segura o arquivo.
+* **Chave de idempotência: o programa derrubado no meio da emissão.** Entre guardar a nota e anotar a chave havia um instante em que a repetição
+  fazia a segunda nota.
+* **Chave de idempotência: preparar e emitir com a mesma chave.** Um pedido à espera de confirmação e uma emissão direta com a mesma chave
+  viravam duas notas. Agora a segunda chamada responde 409 e diz qual é o pedido ou a nota.
+
+**Saía outra nota, e não a conferida**
+
+* **O pedido conferido para uma empresa saía por outra.** Trocar o emitente, a série ou o regime com um pedido do assistente à espera mudava a nota
+  depois de conferida; na inutilização, os números saíam de outra série. Agora a confirmação refaz a prévia, compara e recusa. A prévia passa a
+  mostrar a série e, na inutilização e nos eventos, quem é o emitente.
+* **NFS-e do assistente com série própria.** Com uma série em `[emitente]`, a confirmação pegava o próximo número da série 1 e emitia na série
+  configurada. Agora o número é o da série em que a nota sai.
+* **Zeros à direita mudavam o valor.** Quantidade e preço com 18 ou mais casas (`1.000000000000000000`) faziam um produto de R$ 1.000,00 sair por
+  R$ 170,14, sem erro.
+* **NFS-e que já existia com o número da DPS.** A resposta vinha como sucesso, com a nota de outra venda. Agora a API responde 409, o MCP marca erro e
+  a linha de comando sai com código diferente de zero, dizendo que a nota do pedido não foi emitida.
+* **Certificado de outra empresa.** A NFC-e off-line saía assinada com ele, e a SEFAZ só recusaria depois de o cupom estar com o cliente. Agora o
+  programa recusa antes. E o Retomar não reenvia a nota pendente com o certificado de outra empresa: só a consulta.
+
+**Limites do assistente**
+
+* **O limite do dia se passava com a data de ontem.** A NF-e enviada hoje com a emissão de ontem não contava. Agora conta. A NFS-e sem resposta também
+  conta, e a emissão em andamento não conta mais duas vezes.
+
+**Outros**
+
+* **A venda testada em homologação sai em produção com a mesma chave de idempotência.** Antes a nota de teste segurava a chave.
+* **Android: a nota mensal emitida em teste, ou cancelada depois, volta a aparecer como pendente do mês.** Ela ficava marcada como feita.
+* **Retomar logo depois de emitir, ou com o relógio atrasado, respondia uma lista vazia.**
+* **Cadastro de produtos por CSV: `1.500` é recusado com explicação.** Ele entrava por R$ 1,50.
+* **Certificado: o arquivo com dois certificados abre o que vence por último.** Podia abrir o vencido.
+* **Biblioteca: a resposta da SEFAZ ou da Sefin que fala de outra chave, do outro ambiente ou de outro conteúdo (`digVal`) não vale mais para a nota
+  consultada.** E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
+* **API HTTP: o endereço que não se decodifica responde no envelope `erro`,** como as demais recusas.
+
+Conferido com testes automáticos e com servidores de teste: nenhuma nota foi enviada à SEFAZ nem à Sefin com esta versão.
+
 ## 0.60.0 - 2026-12-28
 
 * **O pedido conferido no ambiente de testes não sai mais em produção.** Quem trocava a configuração com um pedido do assistente à espera confirmava uma

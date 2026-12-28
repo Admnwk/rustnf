@@ -33,8 +33,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.61.0: consertos de uma varredura atrás de defeitos.** A nota que a SEFAZ autorizou e a pasta não gravou não vira mais erro (quem repetia a
+  venda fazia a segunda nota); a chave de idempotência segura a venda mesmo se o programa cai no meio; o pedido conferido para uma empresa não sai
+  por outra; e valores com muitos zeros depois da vírgula não mudam mais o total. A lista inteira está no [CHANGELOG](CHANGELOG.md).
 * **0.60.0: o pedido conferido no ambiente de testes não sai mais em produção.** Quem trocava a configuração com um pedido do assistente à espera
   confirmava uma nota de teste, e ela saía valendo; agora a confirmação é recusada. E um `rustnf serve` só atende várias empresas, cada uma com o
   seu certificado, a sua numeração e os seus tokens: veja [Vários emissores no mesmo servidor](#vários-emissores-no-mesmo-servidor).
@@ -695,7 +698,8 @@ Sem `numero` no pedido, o `emitir` usa o próximo da série. O número só avan�
 aquela série e aquele número de DPS: se os dados dela não forem os do pedido (sobra de uma tentativa anterior), a
 resposta traz `recuperada_difere` com o que difere (tomador, valor, código do serviço, competência, ou a situação, quando a nota
 que existe está cancelada ou substituída) e a nota do pedido
-NÃO foi emitida; emita de novo, que o número já avançou. A nota recuperada traz também `cancelada` (`true`, `false`, ou `null` com um
+NÃO foi emitida: a `frase` diz isso, a linha de comando sai com código diferente de zero, a API responde 409 (com o JSON da
+nota que existe e o envelope `erro`) e o MCP marca `isError`. Emita de novo, que o número já avançou. A nota recuperada traz também `cancelada` (`true`, `false`, ou `null` com um
 `aviso`, quando a Sefin não respondeu). A situação de cada nota no índice é `autorizada`, `cancelada`, `substituida` ou `analise_fiscal` (um índice com as duas últimas não é lido pela versão 0.4.0). O `cancelar` marca a nota como cancelada no índice; o `evento registrar` de um 101103 a marca em análise fiscal; o `notas atualizar` confere todas na Sefin; se a Sefin
 recusar o pedido e a nota já tiver o cancelamento registrado (envio anterior sem resposta, ou feito em outro lugar), a
 resposta é `registrado` com `recuperada: true`, e as mensagens da recusa vêm em `alertas`.
@@ -1367,7 +1371,8 @@ recusa, volta a recusa e nada é guardado) e devolve, com HTTP 202, a prévia em
 O pedido fica em `<pasta de notas>/aguardando/<id>.json` com os argumentos **já resolvidos** (mudar o cadastro depois não muda o
 pedido), o ambiente, a prévia, quem pediu, os prazos e o estado (`aguardando`, `executando`, `confirmado`, `recusado`,
 `expirado`, `falhou`). A validade é `[agente] validade_horas` (padrão 24; de 1 a 168). O número da DPS ou da NF-e e a data de
-emissão não ficam guardados: saem na confirmação, como na emissão direta. O agente acompanha por `listar_aguardando` e
+emissão não ficam guardados: saem na confirmação, como na emissão direta. Se a configuração mudou no meio (emitente, série, regime) e a
+nota sairia diferente da prévia, a confirmação é recusada (409) e nada é enviado. O agente acompanha por `listar_aguardando` e
 `mostrar_aguardando` (MCP) ou `GET /aguardando` e `GET /aguardando/{id}`; **não existe ferramenta MCP que confirme ou recuse**.
 
 **A pessoa confirma** pela linha de comando, na máquina do servidor, ou pela API HTTP com o token de emitir:
@@ -1412,7 +1417,8 @@ Valem em todo efeito de emissão que chega por HTTP ou MCP, em qualquer perfil (
 estourou; na confirmação o dia é contado de novo, porque outras notas podem ter saído) e na `rustnf aguardando confirmar`, em que a
 pessoa pode passar por cima com `--acima-do-limite` (isso vai para o registro). **A emissão direta pela linha de comando
 (`rustnf emitir`, `rustnf nfe emitir`...) não tem limite**: é a pessoa no terminal. "Dia" é a data local da máquina, comparada
-com a data que o índice da pasta guarda de cada nota; sem a pasta de notas, `[limites]` recusa subir o servidor.
+com a data que o índice da pasta guarda de cada nota (na NF-e e na NFC-e conta também o dia do envio, e a NFS-e sem resposta conta
+como a pendente); sem a pasta de notas, `[limites]` recusa subir o servidor.
 
 **O registro de quem pediu o que:** `<pasta de notas>/trilha/AAAA-MM.jsonl`, uma linha JSON por fato, só acrescenta. Cada
 efeito e cada gravação de cadastro deixa uma linha `pedido` (gravada ANTES: se não puder ser gravada, a ação não acontece) e uma
@@ -1533,7 +1539,8 @@ repetição recebe 409 (`conflito`); depois dela, a NFS-e sai com o mesmo númer
 existe) e a NF-e e a NFC-e que já estão na pasta são recusadas (409) com a chave de acesso delas; a nota rejeitada sai da
 pasta, e a repetição emite de novo. A NFS-e da primeira chamada que foi cancelada depois não é refeita com a mesma
 chave: para emitir de novo, use outra. A mesma chave com outro pedido é recusada (409). Com o perfil `preparar`, a repetição
-devolve o mesmo pedido aguardando. A chave mora em `<pasta de notas>/idempotencia/` (o nome do arquivo é o sha256 da
+devolve o mesmo pedido aguardando. Preparar com a chave que já enviou nota, ou emitir com a chave de um pedido à espera ou já
+confirmado, dá 409. A nota de homologação não segura a chave em produção. A chave mora em `<pasta de notas>/idempotencia/` (o nome do arquivo é o sha256 da
 chave) e precisa da pasta de notas. No MCP é o campo `chave_idempotencia` das ferramentas de emissão; na linha de
 comando, `--chave-idempotencia` em `rustnf emitir`, `rustnf nfe emitir`, `rustnf nfe epec` e `rustnf nfce emitir`.
 
