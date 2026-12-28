@@ -23,7 +23,8 @@ use tower::ServiceExt;
 
 use super::auth::bearer;
 use super::{
-    openapi, recusa_da_origem, resposta_json, rotas, roteador_de, Estado, FimDasRequisicoes, Token,
+    openapi, recusa_da_origem, resposta_json, rotas, roteador_de, Acao, Estado, FimDasRequisicoes,
+    Token,
 };
 use crate::erro::{Erro, ErroHttp};
 
@@ -167,6 +168,82 @@ async fn despachar(por_apelido: PorApelido, mut req: Request) -> Response {
         Ok(resposta) => resposta,
         Err(nunca) => match nunca {},
     }
+}
+
+impl Estado {
+    /// Num servidor com varios emissores, o pedido so' emite em nome DESTE emissor e no ambiente dele. O pedido vence a
+    /// configuracao (`prestador.documento`, `emit.documento`, `tp_amb`), e a matriz que emitisse pela filial, ou o emissor de
+    /// teste em producao, numeraria na pasta dele uma serie que e' de outro. No servidor de um emissor nada muda.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Recusa`] com o campo, antes de reservar numero e de qualquer envio.
+    pub(super) fn recusar_o_de_outro_emissor(&self, acao: Acao, args: &Value) -> Result<(), Erro> {
+        if self.apelido.is_none() || !acao.emite_documento() {
+            return Ok(());
+        }
+        let config = match acao {
+            Acao::EmitirNfse => {
+                // `tpEmit`: quem emite a DPS pode ser o tomador (2) ou o intermediario (3)
+                let quem = match numero(&args["emitente"]) {
+                    Some(2) => "tomador",
+                    Some(3) => "intermediario",
+                    _ => "prestador",
+                };
+                // o ambiente da NFS-e e' sempre o do servidor
+                return self.conferir_documento(&args[quem]["documento"], quem);
+            }
+            Acao::EmitirNfce => &self.nfce.config,
+            _ => &self.nfe.config,
+        };
+        let pedido = &args["pedido"];
+        self.conferir_documento(&pedido["emit"]["documento"], "emit")?;
+        let tp_amb = &pedido["tp_amb"];
+        if !vazio(tp_amb) && numero(tp_amb) != Some(u64::from(config.nfe.tp_amb())) {
+            return Err(Erro::recusa(
+                "tp_amb",
+                "o ambiente do pedido nao e' o deste emissor: tire o tp_amb, e vale o da configuracao dele",
+            ));
+        }
+        Ok(())
+    }
+
+    fn conferir_documento(&self, documento: &Value, quem: &str) -> Result<(), Erro> {
+        let do_emissor = if self.emitente.cnpj.is_empty() {
+            &self.emitente.cpf
+        } else {
+            &self.emitente.cnpj
+        };
+        let igual = match documento {
+            Value::String(s) => so_alfanumericos(s) == so_alfanumericos(do_emissor),
+            Value::Number(n) => n.to_string() == *do_emissor,
+            _ => false,
+        };
+        if vazio(documento) || igual {
+            return Ok(());
+        }
+        Err(Erro::recusa(
+            format!("{quem}.documento"),
+            "o CNPJ ou CPF de quem emite nao e' o deste emissor: cada empresa emite pelo apelido dela",
+        ))
+    }
+}
+
+/// Ausente, nulo ou em branco: a configuracao do emissor completa.
+fn vazio(v: &Value) -> bool {
+    v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty())
+}
+
+/// O numero, como numero ou como texto; o que nao se le e' `None`.
+fn numero(v: &Value) -> Option<u64> {
+    v.as_u64().or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+fn so_alfanumericos(s: &str) -> String {
+    s.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
 }
 
 /// O endereco sem o prefixo do emissor, com a mesma query.

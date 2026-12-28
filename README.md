@@ -1598,6 +1598,8 @@ $ curl -s -X POST http://127.0.0.1:8080/emissores/joao/emitir -H "Authorization:
   do ar, com o motivo no stderr e em `GET /emissores`. O certificado vencido não tira o emissor do ar: as notas dele continuam acessíveis.
 * **O que misturaria dois emissores tira os dois do ar:** a mesma pasta de notas, o mesmo CNPJ ou CPF no mesmo ambiente (a numeração sairia
   dobrada; use um emissor só e mande a `serie` no pedido) ou o mesmo token.
+* **O pedido emite só em nome do emissor do endereço.** Outro CNPJ ou CPF em `prestador.documento` ou `emit.documento`, ou um `tp_amb` que não é o da
+  configuração dele, é recusado (422) antes de gastar número.
 * **As variáveis `RUSTNF_*` de um emissor só** (`RUSTNF_PFX`, `RUSTNF_NOTAS_PASTA`, `RUSTNF_SERIE`...) são recusadas, porque passariam por cima do
   arquivo de todos. Valem as do servidor (`RUSTNF_ENDERECO`, `RUSTNF_PORTA`, `RUSTNF_LIMITE_CORPO`, `RUSTNF_TEMPO_LIMITE`,
   `RUSTNF_ORIGENS_PERMITIDAS`) e a `RUSTNF_INICIO_COBRANCA`. O endereço e a porta vêm das opções ou do ambiente, e não do `[servidor]` de um emissor.

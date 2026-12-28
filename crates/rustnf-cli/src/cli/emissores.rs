@@ -28,6 +28,9 @@ use crate::http::{Emissores, Estado, Token};
 /// O arquivo de configuracao de cada emissor, na subpasta dele.
 const ARQUIVO: &str = "rustnf.toml";
 
+/// O comeco do nome das variaveis de um emissor.
+const PREFIXO: &str = "RUSTNF_EMISSOR_";
+
 /// Teto do apelido, em caracteres.
 const APELIDO_MAXIMO: usize = 40;
 
@@ -61,8 +64,12 @@ pub(super) fn do_servidor() -> Result<Efetiva, Erro> {
 
 /// O nome da variavel de ambiente de um segredo do emissor: `joao-silva` e `SENHA` = `RUSTNF_EMISSOR_JOAO_SILVA_SENHA`.
 fn variavel(apelido: &str, segredo: &str) -> String {
-    let apelido = apelido.to_ascii_uppercase().replace('-', "_");
-    format!("RUSTNF_EMISSOR_{apelido}_{segredo}")
+    format!("{PREFIXO}{}_{segredo}", na_variavel(apelido))
+}
+
+/// O apelido como ele sai no nome da variavel.
+fn na_variavel(apelido: &str) -> String {
+    apelido.to_ascii_uppercase().replace('-', "_")
 }
 
 /// A variavel existe e nao esta vazia?
@@ -112,9 +119,22 @@ fn na_subpasta(base: &Path, campo: &mut String) -> Result<(), Erro> {
     Ok(())
 }
 
+/// O endereco e a porta sao do servidor: os do arquivo de um emissor nao valem, e ele diz.
+fn avisar_da_escuta(apelido: &str, e: &Efetiva) {
+    let (s, padrao) = (&e.config.servidor, Arquivo::default().servidor);
+    let endereco = s.endereco != padrao.endereco && !e.por_variavel("RUSTNF_ENDERECO");
+    let porta = s.porta != padrao.porta && !e.por_variavel("RUSTNF_PORTA");
+    if endereco || porta {
+        eprintln!(
+            "rustnf: AVISO: o [servidor].endereco e a porta do emissor {apelido} nao valem com --emissores: use --endereco e --porta"
+        );
+    }
+}
+
 fn ler(apelido: &str, base: &Path) -> Result<Lido, Erro> {
     conferir_apelido(apelido)?;
     let mut efetiva = Efetiva::carregar_com(Some(&base.join(ARQUIVO)), &ambiente_do_servidor)?;
+    avisar_da_escuta(apelido, &efetiva);
     let c = &mut efetiva.config;
     let documento = if c.emitente.cnpj.is_empty() {
         c.emitente.cpf.clone()
@@ -180,27 +200,39 @@ fn conflito(a: &Lido, b: &Lido) -> Option<&'static str> {
     None
 }
 
-/// Tira de `vivos` todo par que nao pode atender junto, com o motivo nos dois.
-fn separar<T>(
-    vivos: &mut BTreeMap<String, T>,
-    fora: &mut BTreeMap<String, Erro>,
-    conflito: impl Fn(&T, &T) -> Option<&'static str>,
-) {
+/// Tira de `lidos` todo par que nao pode atender junto, com o motivo nos dois.
+fn separar(lidos: &mut BTreeMap<String, Lido>, fora: &mut BTreeMap<String, Erro>) {
     let mut motivos: BTreeMap<String, String> = BTreeMap::new();
-    for (apelido, a) in &*vivos {
-        for (outro, b) in &*vivos {
-            if apelido == outro || motivos.contains_key(apelido) {
-                continue;
-            }
-            if let Some(motivo) = conflito(a, b) {
-                motivos.insert(apelido.clone(), format!("tem com {outro} {motivo}"));
-            }
+    for (apelido, a) in &*lidos {
+        let achado = lidos
+            .iter()
+            .filter(|(outro, _)| *outro != apelido)
+            .find_map(|(outro, b)| Some((outro, conflito(a, b)?)));
+        if let Some((outro, motivo)) = achado {
+            motivos.insert(apelido.clone(), format!("tem com {outro} {motivo}"));
         }
     }
     for (apelido, motivo) in motivos {
-        vivos.remove(&apelido);
+        lidos.remove(&apelido);
         fora.insert(apelido, Erro::Uso(motivo));
     }
+}
+
+/// Todo token de emissor que o ambiente define, com o apelido como ele sai no nome da variavel. Vale tambem o do emissor que
+/// nao subiu e o da subpasta que ja' saiu: quem tem esse token nao pode abrir a empresa de outro.
+fn tokens_do_ambiente() -> Vec<(String, Token)> {
+    std::env::vars_os()
+        .filter_map(|(nome, valor)| {
+            let nome = nome.to_str()?.to_ascii_uppercase();
+            let resto = nome.strip_prefix(PREFIXO)?;
+            let apelido = ["_TOKEN_PREPARAR", "_TOKEN_LEITURA", "_TOKEN"]
+                .into_iter()
+                .find_map(|fim| resto.strip_suffix(fim))?;
+            // o que nao serve de token (curto) nao abre nada, e nao ha com o que comparar
+            let token = Token::novo(valor.into_string().ok()?).ok()?;
+            Some((apelido.to_string(), token))
+        })
+        .collect()
 }
 
 fn token(nome: &str) -> Result<Token, Erro> {
@@ -315,17 +347,23 @@ fn recusar_o_que_e_de_um_so(args: &ArgServe, config: Option<&Path>) -> Result<()
 }
 
 /// As subpastas com um [`ARQUIVO`], por apelido. A que nao o tem nao e' emissor, e o stderr diz.
-fn subpastas(pasta: &Path) -> Result<BTreeMap<String, PathBuf>, Erro> {
+fn subpastas(pasta: &Path) -> Result<BTreeMap<String, Result<PathBuf, Erro>>, Erro> {
     let ilegivel = |_| Erro::Entrada("nao foi possivel ler a pasta dos emissores".into());
     let mut achadas = BTreeMap::new();
     for item in std::fs::read_dir(pasta).map_err(ilegivel)? {
         let item = item.map_err(ilegivel)?;
-        let (caminho, nome) = (
-            item.path(),
-            item.file_name().to_string_lossy().into_owned(),
-        );
-        if !caminho.is_dir() {
-            continue;
+        let (caminho, nome) = (item.path(), item.file_name().to_string_lossy().into_owned());
+        match std::fs::metadata(&caminho) {
+            Ok(m) if m.is_dir() => {}
+            Ok(_) => continue,
+            // atalho quebrado ou sem permissao: pode ser um emissor, e ele nao some calado
+            Err(_) => {
+                let e = Erro::Entrada(
+                    "nao foi possivel abrir a subpasta (sem permissao, ou atalho quebrado)".into(),
+                );
+                achadas.insert(nome, Err(e));
+                continue;
+            }
         }
         match caminho.join(ARQUIVO).try_exists() {
             Ok(false) => eprintln!(
@@ -334,7 +372,7 @@ fn subpastas(pasta: &Path) -> Result<BTreeMap<String, PathBuf>, Erro> {
             ),
             // o que existe e nao se le vira o erro do emissor, e nao sumico
             Ok(true) | Err(_) => {
-                achadas.insert(nome, caminho);
+                achadas.insert(nome, Ok(caminho));
             }
         }
     }
@@ -383,28 +421,36 @@ pub(super) fn montar(
     let mut fora: BTreeMap<String, Erro> = BTreeMap::new();
     let mut lidos: BTreeMap<String, Lido> = BTreeMap::new();
     for (apelido, base) in subpastas(pasta)? {
-        match ler(&apelido, &base) {
+        match base.and_then(|base| ler(&apelido, &base)) {
             Ok(l) => drop(lidos.insert(apelido, l)),
             Err(e) => drop(fora.insert(apelido, e)),
         }
     }
-    separar(&mut lidos, &mut fora, conflito);
+    separar(&mut lidos, &mut fora);
     aplicar_o_calendario(&lidos)?;
 
+    let no_ambiente = tokens_do_ambiente();
     let mut chaves: BTreeMap<String, Tokens> = BTreeMap::new();
     for apelido in lidos.keys() {
-        match tokens(apelido) {
-            Ok(t) if administracao.as_ref().is_some_and(|a| t.tem(a)) => {
-                let e = Erro::Uso("um token deste emissor e' igual ao de administracao".into());
-                fora.insert(apelido.clone(), e);
+        let conferidos = tokens(apelido).and_then(|t| {
+            if administracao.as_ref().is_some_and(|a| t.tem(a)) {
+                return Err(Erro::Uso(
+                    "um token deste emissor e' igual ao de administracao".into(),
+                ));
             }
+            let este = na_variavel(apelido);
+            match no_ambiente.iter().find(|(a, outro)| *a != este && t.tem(outro)) {
+                Some((outro, _)) => Err(Erro::Uso(format!(
+                    "tem o mesmo token de outro emissor ({PREFIXO}{outro}_*): quem tem o de um abriria o outro"
+                ))),
+                None => Ok(t),
+            }
+        });
+        match conferidos {
             Ok(t) => drop(chaves.insert(apelido.clone(), t)),
             Err(e) => drop(fora.insert(apelido.clone(), e)),
         }
     }
-    separar(&mut chaves, &mut fora, |a, b| {
-        a.repete(b).then_some("o mesmo token")
-    });
 
     let mut emissores = Emissores::novo(administracao, origens);
     for (apelido, t) in chaves {

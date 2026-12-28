@@ -83,6 +83,7 @@ impl Estado {
         args: Value,
     ) -> Result<Efeito, Erro> {
         acao.validar(&args)?;
+        self.recusar_o_de_outro_emissor(acao, &args)?;
         let quem = ctx.quem();
         // o token de leitura nunca faz efeito, nem por uma rota ou ferramenta que e' de leitura quando a flag esta
         // desligada (`baixar_recebida` com `ciencia`)

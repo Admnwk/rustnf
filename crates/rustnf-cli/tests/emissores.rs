@@ -20,7 +20,9 @@ use chrono::Utc;
 use comum::*;
 use rustnf::assinatura::cert_a1;
 use rustnf_app::notas::Notas;
-use rustnf_cli::http::{roteador_dos_emissores, Config, Emissores, Estado, Token};
+use rustnf_cli::http::{
+    roteador_dos_emissores, Config, Emissores, Estado, ServidorNfce, ServidorNfe, Token,
+};
 use serde_json::{json, Value};
 
 const JOAO: &str = "token-do-joao-com-bem-mais-de-trinta-e-dois-caracteres";
@@ -282,6 +284,92 @@ async fn so_a_administracao_lista_os_emissores_e_o_motivo_do_que_ficou_fora() {
     assert_eq!(st, StatusCode::NOT_FOUND);
 }
 
+#[tokio::test]
+async fn o_pedido_em_nome_de_outra_empresa_ou_ambiente_e_recusado_sem_gastar_numero() {
+    let p = Pasta::nova();
+    let joao = autoriza(1);
+    let nfe = nfe_respostas::config_nfe(&p);
+    let nfce = nfce_respostas::config_nfce(&p, false);
+    let mut e = Emissores::novo(None, Vec::new());
+    e.pronto(
+        "joao",
+        estado(&p.caminho("joao"), JOAO, joao.clone())
+            .com_nfe(ServidorNfe::sem_emissao(
+                nfe,
+                None,
+                "sem a SEFAZ neste teste",
+            ))
+            .com_nfce(ServidorNfce::sem_emissao(
+                &nfce,
+                None,
+                "sem a SEFAZ neste teste",
+            )),
+    );
+    let app = roteador_dos_emissores(e);
+    let emitir = |rota: &'static str, pedido: Value| {
+        let app = app.clone();
+        async move {
+            let rota = format!("/emissores/joao{rota}");
+            let (st, _, c) = pedir(&app, "POST", &rota, Some(JOAO), &pedido.to_string()).await;
+            (st, json_do_corpo(&c))
+        }
+    };
+    let filial = cnpj(RAIZ_DO_JOAO);
+    // a NFS-e: pelo prestador, e por quem emite quando nao e' ele
+    let mut da_filial = pedido_sem_emitente();
+    da_filial["prestador"]["documento"] = json!(filial);
+    let mut do_tomador = pedido_sem_emitente();
+    do_tomador["emitente"] = json!(2);
+    do_tomador["tomador"] = json!({"documento": filial, "nome": "OUTRA"});
+    // a NF-e e a NFC-e: pelo emitente e pelo ambiente
+    let nota = |campo: &str, v: Value| {
+        let mut n = nfe_respostas::pedido_nfe();
+        if campo == "documento" {
+            n["emit"] = json!({"documento": v});
+        } else {
+            n["tp_amb"] = v;
+        }
+        n
+    };
+    for (rota, pedido, campo) in [
+        ("/emitir", da_filial, "prestador.documento"),
+        ("/emitir", do_tomador, "tomador.documento"),
+        (
+            "/nfe/emitir",
+            nota("documento", json!(filial)),
+            "emit.documento",
+        ),
+        (
+            "/nfe/epec",
+            nota("documento", json!(filial)),
+            "emit.documento",
+        ),
+        (
+            "/nfce/emitir",
+            nota("documento", json!(filial)),
+            "emit.documento",
+        ),
+        ("/nfe/emitir", nota("tp_amb", json!(1)), "tp_amb"),
+        ("/nfe/emitir", nota("tp_amb", json!("1")), "tp_amb"),
+        ("/nfce/emitir", nota("tp_amb", json!(1)), "tp_amb"),
+    ] {
+        let (st, v) = emitir(rota, pedido).await;
+        assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{rota} {campo}: {v}");
+        assert_eq!(v["erro"]["campo"], campo, "{rota}: {v}");
+    }
+    // o proprio ambiente, dito no pedido, passa por esta conferencia
+    let (_, v) = emitir("/nfe/emitir", nota("tp_amb", json!(2))).await;
+    assert_ne!(v["erro"]["campo"], "tp_amb", "{v}");
+    assert!(joao.chamadas().is_empty(), "nada saiu");
+
+    // o proprio CNPJ, ate' com a pontuacao, emite; e sai com o numero 1: as recusas nao gastaram nenhum
+    let mut proprio = pedido_sem_emitente();
+    proprio["prestador"]["documento"] = json!("11.222.333/0001-81");
+    let (st, v) = emitir("/emitir", proprio).await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert_eq!(numeros(&joao), ["1"]);
+}
+
 // ---------------------------------------------------------------- a pasta dos emissores, no binario
 
 const CNPJ_JOAO: &str = "11222333000181";
@@ -441,6 +529,24 @@ impl Servidor {
     }
 }
 
+/// Um atalho para uma pasta que nao existe mais.
+fn atalho_quebrado(atalho: &Path) {
+    let alvo = atalho.with_extension("alvo");
+    std::fs::create_dir_all(&alvo).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&alvo, atalho).unwrap();
+    // a juncao do Windows, ao contrario do atalho simbolico, nao pede permissao especial
+    #[cfg(windows)]
+    assert!(Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .args([atalho, &alvo])
+        .stdout(Stdio::null())
+        .status()
+        .unwrap()
+        .success());
+    std::fs::remove_dir(&alvo).unwrap();
+}
+
 #[test]
 fn o_emissor_com_defeito_fica_fora_do_ar_com_o_motivo_e_os_outros_sobem() {
     let p = Pasta::nova();
@@ -482,7 +588,12 @@ fn o_emissor_com_defeito_fica_fora_do_ar_com_o_motivo_e_os_outros_sobem() {
     emissor(&p, "cnpj-b", &outro(9), &do_joao, NOTAS);
     emissor(&p, "token-a", &outro(10), &do_joao, NOTAS);
     emissor(&p, "token-b", &outro(11), &do_joao, NOTAS);
+    emissor(&p, "token-c", &outro(12), &do_joao, NOTAS);
+    let filial = p.caminho("emissores").join("filial/rustnf.toml");
+    let texto = std::fs::read_to_string(&filial).unwrap();
+    std::fs::write(&filial, format!("{texto}[servidor]\nporta = 9000\n")).unwrap();
     std::fs::create_dir_all(p.caminho("emissores").join("lost+found")).unwrap();
+    atalho_quebrado(&p.caminho("emissores").join("sumiu"));
 
     let com_segredo = [
         "joao",
@@ -504,7 +615,9 @@ fn o_emissor_com_defeito_fica_fora_do_ar_com_o_motivo_e_os_outros_sobem() {
         .env("TOKEN_ADMIN", ADMIN)
         .env("RUSTNF_EMISSOR_SEM_SENHA_TOKEN", token_de("sem-senha"))
         .env("RUSTNF_EMISSOR_SEM_TOKEN_SENHA", "teste")
-        .env("RUSTNF_EMISSOR_TOKEN_B_TOKEN_LEITURA", token_de("token-a"));
+        .env("RUSTNF_EMISSOR_TOKEN_B_TOKEN_LEITURA", token_de("token-a"))
+        .env("RUSTNF_EMISSOR_TOKEN_C_SENHA", "teste")
+        .env("RUSTNF_EMISSOR_TOKEN_C_TOKEN", token_de("campo"));
     let s = subir(cmd);
     let situacoes = s.situacoes();
     let esperado = [
@@ -522,8 +635,11 @@ fn o_emissor_com_defeito_fica_fora_do_ar_com_o_motivo_e_os_outros_sobem() {
         ("pasta-b", "pasta-a a mesma pasta"),
         ("cnpj-a", "cnpj-b o mesmo CNPJ"),
         ("cnpj-b", "cnpj-a o mesmo CNPJ"),
-        ("token-a", "token-b o mesmo token"),
-        ("token-b", "token-a o mesmo token"),
+        ("token-a", "RUSTNF_EMISSOR_TOKEN_B_*"),
+        ("token-b", "RUSTNF_EMISSOR_TOKEN_A_*"),
+        // o do `campo`, que nem sobe
+        ("token-c", "RUSTNF_EMISSOR_CAMPO_*"),
+        ("sumiu", "abrir a subpasta"),
     ];
     assert_eq!(situacoes.len(), esperado.len(), "{situacoes:?}");
     for (apelido, trecho) in esperado {
@@ -554,8 +670,9 @@ fn o_emissor_com_defeito_fica_fora_do_ar_com_o_motivo_e_os_outros_sobem() {
         assert_eq!(st, if trecho.is_empty() { 200 } else { 404 }, "{apelido}");
     }
     assert!(s.subida.contains("lost+found"), "{}", s.subida);
+    assert!(s.subida.contains("porta do emissor filial"), "{}", s.subida);
     assert!(
-        s.subida.contains("prontos: 3, fora do ar: 13"),
+        s.subida.contains("prontos: 3, fora do ar: 15"),
         "{}",
         s.subida
     );
