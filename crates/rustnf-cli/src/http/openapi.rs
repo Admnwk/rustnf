@@ -726,7 +726,8 @@ fn corpo_da_rota(r: &Rota, esquema: fn() -> Value) -> Value {
     if r.metodo == "PUT" {
         fora.push("trocar");
     }
-    if let Some(props) = s["properties"].as_object_mut() {
+    // `get_mut`, e nao o indice: escrever por `s["required"]` cria um `null` onde nao havia nada
+    if let Some(props) = s.get_mut("properties").and_then(Value::as_object_mut) {
         for nome in &fora {
             props.remove(*nome);
         }
@@ -734,7 +735,7 @@ fn corpo_da_rota(r: &Rota, esquema: fn() -> Value) -> Value {
     if r.metodo == "PUT" {
         fora.extend(no_caminho(r.caminho));
     }
-    if let Some(exigidos) = s["required"].as_array_mut() {
+    if let Some(exigidos) = s.get_mut("required").and_then(Value::as_array_mut) {
         exigidos.retain(|e| !e.as_str().is_some_and(|e| fora.contains(&e)));
         if exigidos.is_empty() {
             if let Some(o) = s.as_object_mut() {
@@ -1047,6 +1048,27 @@ mod testes {
                 "{rota}"
             );
         }
+    }
+
+    /// Um `null` no lugar de uma lista derruba o gerador de cliente, e o documento em volta continua valido.
+    #[test]
+    fn nenhum_campo_do_documento_e_nulo() {
+        fn nulos(v: &Value, onde: &str, achados: &mut Vec<String>) {
+            match v {
+                Value::Null => achados.push(onde.to_string()),
+                Value::Array(l) => l
+                    .iter()
+                    .enumerate()
+                    .for_each(|(i, x)| nulos(x, &format!("{onde}/{i}"), achados)),
+                Value::Object(o) => o
+                    .iter()
+                    .for_each(|(k, x)| nulos(x, &format!("{onde}/{k}"), achados)),
+                _ => {}
+            }
+        }
+        let mut achados = Vec::new();
+        nulos(&documento(), "", &mut achados);
+        assert!(achados.is_empty(), "{achados:?}");
     }
 
     #[test]
