@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.59.1 - 2026-12-28
+
+A 0.59.0 não saiu como release: os testes na tela, antes de publicar, acharam os defeitos abaixo. Quem vem da 0.58.0 recebe as duas de uma vez.
+
+* **AC, BA e SP: o programa não manda mais inutilizar número.** A inutilização acabou nesses estados em novembro de 2026 (Ajustes SINIEF 38/2026 e
+  40/2026), mas o Retomar mandava inutilizar a nota trocada por um EPEC, o pedido era recusado, e a nota ficava sem resposta para sempre. Agora o
+  programa confirma com a SEFAZ duas vezes, com 1 hora entre elas, que ela não tem a nota; aí a tira da lista, guarda o XML em `nfe/puladas/` e segue a
+  numeração. Em "Inutilizar números", a tela explica isso no lugar do formulário. Na API e no MCP, o `status` dela é `numero_pulado`.
+* **Programa para Windows: "Ver na lista de notas" abre a lista.** Aparecia o detalhe de outra nota, aberto antes.
+* **Programa para Windows: o Retomar fala certo da nota trocada por um EPEC.** A lista e a confirmação prometiam reenviar essa nota, e ela só é
+  consultada. A tela da nota autorizada também mostra o que falta fazer com a outra, e só diz que a consulta achou a nota quando foi isso mesmo.
+
 ## 0.59.0 - 2026-12-28
 
 * **API HTTP e MCP: as notas emitidas.** Dá para listar as notas que a empresa emitiu, saber quanto ela faturou no mês, baixar o pacote do contador,
