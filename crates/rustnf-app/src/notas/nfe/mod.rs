@@ -732,25 +732,27 @@ impl NotasNfe {
         if atual.situacao != Situacao::Pendente || atual.substituida_por.is_empty() {
             return Err(ErroNotas::NumeroNfeOcupado);
         }
-        let original = self.caminho_da_assinada(&atual)?;
-        match std::fs::read(&original) {
-            Ok(xml) => {
-                let guardado = self.pasta.join(PULADAS).join(format!("{chave}-NFe.xml"));
-                atomico::gravar(&guardado, &xml).map_err(|_| ErroNotas::Gravacao)?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err(ErroNotas::Leitura),
-        }
         // antes de ela sair do indice: no meio, o numero dela pareceria livre
         self.consumir_sob_trava(
             ambiente_de(&atual.ambiente),
             &atual.serie,
             atual.numero_inteiro(),
         )?;
+        let original = self.caminho_da_assinada(&atual)?;
+        let guardada = self.pasta.join(PULADAS).join(format!("{chave}-NFe.xml"));
+        std::fs::create_dir_all(self.pasta.join(PULADAS)).map_err(|_| ErroNotas::Gravacao)?;
+        // movida, e nao copiada: a que sobrasse na pasta do mes voltaria como pendente ao refazer o indice
+        let movida = match std::fs::rename(&original, &guardada) {
+            Ok(()) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => return Err(ErroNotas::Gravacao),
+        };
         indice.notas.retain(|r| r.chave != atual.chave);
-        self.gravar_indice(indice)?;
-        let _ = std::fs::remove_file(original);
-        Ok(())
+        let gravado = self.gravar_indice(indice);
+        if gravado.is_err() && movida {
+            std::fs::rename(&guardada, &original).map_err(|_| ErroNotas::Gravacao)?;
+        }
+        gravado
     }
 
     /// Anota quando a SEFAZ disse pela primeira vez que nao tem nada da nota de EPEC vencida, ou da substituida na UF sem
