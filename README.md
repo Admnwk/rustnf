@@ -540,7 +540,7 @@ seção e o campo no erro.
 | `[sefin.urls]` | endereços que trocam os oficiais da NFS-e, para quem tem um servidor de teste seu (o rustnf não traz um): `sefin` (a base da Sefin Nacional) e `adn` (a do Ambiente de Dados Nacional, das notas recebidas); `https`, ou `http` só no próprio computador. Vale só no ambiente de teste: em produção, o rustnf recusa endereço que não é `.gov.br`, e a janela mostra o selo "Endereço não oficial" |
 | `[notas]` | `pasta` (vazio = não guardar) |
 | `[danfse]` | `canhoto` |
-| `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço da empresa e os endereços que trocam os oficiais; veja [NF-e](#nf-e-modelo-55) |
+| `[nfe]`, `[nfe.endereco]`, `[nfe.urls]` | a NF-e: `ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `ibscbs_regular_desde`, `serie`, `contingencia`, `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`, o endereço da empresa e os endereços que trocam os oficiais; veja [NF-e](#nf-e-modelo-55) |
 | `[servidor]` | `endereco`, `porta`, `limite_corpo`, `tempo_limite_s`, `origens_permitidas` |
 | `[interface]` | `tema` (`sistema`, `claro` ou `escuro`; padrão `sistema`): preferência do programa para Windows, a linha de comando não a usa |
 | `[reforma]` | `inicio_cobranca` (`AAAA-MM-DD`, dia 1º de um mês de 2027; vazio = 01/03/2027, o do acordo homologado no STF em 21/12/2026) |
@@ -1061,6 +1061,7 @@ usa outro serviço, outra numeração e outro documento.
 | `ie` | inscrição estadual, só dígitos | vazio |
 | `crt` | 1 Simples Nacional, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI | 0 (a emissão recusa) |
 | `regime_pis_cofins` | `cumulativo` ou `nao_cumulativo` (CRT 3): liga o aviso de CST ou alíquota que não combina | vazio |
+| `ibscbs_regular_desde` | `AAAA-MM-DD`: o dia em que começa a valer a opção do Simples (CRT 1 ou 2) por recolher o IBS e a CBS no regime regular (LC 214/2025, art. 41, § 3º). Da data em diante a nota leva o `tpRegimeIBSCBS` 1, e o item leva `ibscbs`. O contador sabe a data | vazio (não optou) |
 | `serie` | série da NF-e, de 0 a 999; variável `RUSTNF_NFE_SERIE` | `1` |
 | `contingencia` | `normal` ou `svc` (SEFAZ Virtual de Contingência, `tpEmis` 6 ou 7 conforme a UF); variável `RUSTNF_NFE_CONTINGENCIA` | `normal` |
 | `motivo_contingencia` | de 15 a 255 caracteres; obrigatório com `svc` e usado no EPEC | vazio |

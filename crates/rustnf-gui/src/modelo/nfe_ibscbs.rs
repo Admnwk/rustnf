@@ -29,10 +29,10 @@ use super::nfe_seletivo::{self, Documento};
 /// O ultimo ano em que o ICMS sai da base.
 const ANO_FIM_ICMS: i32 = 2032;
 
-/// O produto desta empresa leva o grupo IBS/CBS?
+/// O produto desta empresa leva o grupo IBS/CBS? O do Simples, so' no regime regular, do dia da opcao em diante.
 #[must_use]
 pub fn leva_o_grupo(c: &ContextoNfe) -> bool {
-    c.sem_ie || c.crt == 3
+    c.sem_ie || c.crt == 3 || c.regular_desde.is_some_and(|desde| c.hoje >= desde)
 }
 
 /// Os valores do item na nota, em centavos: sem o IBS e a CBS, que o cupom traz no preco.

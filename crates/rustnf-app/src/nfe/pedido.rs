@@ -85,6 +85,7 @@ pub fn completar_pedido(
         completar(raiz, "regime_pis_cofins", json!(nfe.regime_pis_cofins));
     }
     completar_emitente(raiz, config)?;
+    no_regime_regular(raiz, config);
     if ausente(raiz, "numero") {
         let n = numero.ok_or_else(|| {
             Erro::Uso("informe o numero no pedido ou configure [notas].pasta para numerar".into())
@@ -199,6 +200,20 @@ fn completar_emitente(raiz: &mut Map<String, Value>, config: &Config) -> Result<
         }
         Ok(())
     })
+}
+
+/// O Simples que recolhe o IBS e a CBS pelo regime regular (`[nfe].ibscbs_regular_desde`) leva o `tpRegimeIBSCBS` 1 na nota emitida
+/// da data em diante. So' completa: o pedido que traz o campo, ou outro `crt`, manda.
+fn no_regime_regular(raiz: &mut Map<String, Value>, config: &Config) {
+    let emissao = raiz.get("emissao").and_then(Value::as_str);
+    if !emissao.is_some_and(|dia| config.nfe.simples_no_regular(dia)) {
+        return;
+    }
+    if let Some(emit) = raiz.get_mut("emit").and_then(Value::as_object_mut) {
+        if emit.get("crt") == Some(&json!(config.nfe.crt)) {
+            completar(emit, "tp_regime_ibscbs", json!(1));
+        }
+    }
 }
 
 fn completar_endereco(ender: &mut Map<String, Value>, config: &Config) {

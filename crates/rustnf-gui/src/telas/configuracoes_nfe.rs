@@ -181,6 +181,15 @@ impl Raiz {
                         )
                         .col_span(2),
                     )
+                    .when(self.form_nfe.dados.do_simples(), |f| {
+                        f.child(self.campo_nfe(
+                            CampoNfe::RegularDesde,
+                            "IBS e CBS no regime regular desde",
+                            false,
+                            Some("Só se a empresa do Simples optou por recolher o IBS e a CBS fora do DAS: a partir deste dia a nota leva os dois impostos. O contador sabe a data."),
+                            "nfe-regular-desde",
+                        ))
+                    })
                     .when(crt == 3, |f| {
                         f.child(
                             campo(

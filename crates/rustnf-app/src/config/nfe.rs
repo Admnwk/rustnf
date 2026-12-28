@@ -65,6 +65,9 @@ pub struct Nfe {
     /// Regime do PIS e da COFINS (CRT 3): `cumulativo` ou `nao_cumulativo`; vazio = sem o aviso de CST que nao combina
     /// com o regime.
     pub regime_pis_cofins: String,
+    /// `AAAA-MM-DD` a partir de quando a empresa do Simples (CRT 1 ou 2) recolhe o IBS e a CBS pelo regime regular (LC 214/2025,
+    /// art. 41, par. 3o); vazio = nao optou. Da data em diante a nota leva o `tpRegimeIBSCBS` 1 e o grupo do IBS/CBS.
+    pub ibscbs_regular_desde: String,
     /// Serie da NF-e, de 0 a 999.
     pub serie: String,
     /// `normal` (padrao) ou `svc`: emitir pela SEFAZ Virtual de Contingencia (`tpEmis` 6 ou 7, conforme a UF).
@@ -100,6 +103,7 @@ impl Default for Nfe {
             ie: String::new(),
             crt: 0,
             regime_pis_cofins: String::new(),
+            ibscbs_regular_desde: String::new(),
             serie: "1".into(),
             contingencia: "normal".into(),
             motivo_contingencia: String::new(),
@@ -116,6 +120,15 @@ impl Default for Nfe {
 }
 
 impl Nfe {
+    /// Neste dia (`AAAA-MM-DD`, ou o comeco de um `dhEmi`) a empresa do Simples esta' no regime regular do IBS/CBS?
+    #[must_use]
+    pub fn simples_no_regular(&self, dia: &str) -> bool {
+        let desde = self.ibscbs_regular_desde.as_str();
+        matches!(self.crt, 1 | 2)
+            && !desde.is_empty()
+            && dia.get(..10).is_some_and(|d| d >= desde)
+    }
+
     /// O host (`host:porta`) de `[nfe.urls]` que nao e' do governo, se houver. A nota que vai la nao vale.
     #[must_use]
     pub fn endereco_nao_oficial(&self) -> Option<String> {
@@ -200,6 +213,21 @@ pub(super) fn validar(n: &Nfe) -> Result<(), ErroConfig> {
             "regime_pis_cofins",
             "use \"cumulativo\" ou \"nao_cumulativo\"",
         ));
+    }
+    if !n.ibscbs_regular_desde.is_empty() {
+        let data = &n.ibscbs_regular_desde;
+        if data.len() != 10 || chrono::NaiveDate::parse_from_str(data, "%Y-%m-%d").is_err() {
+            return Err(invalido(
+                "ibscbs_regular_desde",
+                "use AAAA-MM-DD, o dia em que a opcao pelo regime regular comeca a valer, ou vazio",
+            ));
+        }
+        if !matches!(n.crt, 1 | 2) {
+            return Err(invalido(
+                "ibscbs_regular_desde",
+                "so' para o Simples Nacional (crt 1 ou 2): o regime normal ja' e' o regular, e o MEI nao tem esta opcao aqui",
+            ));
+        }
     }
     if !(!n.serie.is_empty() && n.serie.len() <= 3 && so_digitos(&n.serie)) {
         return Err(invalido("serie", "de 0 a 999"));
@@ -394,7 +422,7 @@ mod testes {
     #[test]
     fn cada_recusa_aponta_a_secao_e_o_campo() {
         type Muda = Box<dyn Fn(&mut Nfe)>;
-        let casos: [(&str, Muda); 9] = [
+        let casos: [(&str, Muda); 11] = [
             ("ambiente", Box::new(|n| n.ambiente = "restrita".into())),
             ("uf", Box::new(|n| n.uf = "sp".into())),
             ("uf", Box::new(|n| n.uf = "ZZ".into())),
@@ -404,6 +432,12 @@ mod testes {
                 "regime_pis_cofins",
                 Box::new(|n| n.regime_pis_cofins = "lucro".into()),
             ),
+            ("ibscbs_regular_desde", {
+                Box::new(|n| (n.crt, n.ibscbs_regular_desde) = (1, "01/01/2027".into()))
+            }),
+            ("ibscbs_regular_desde", {
+                Box::new(|n| (n.crt, n.ibscbs_regular_desde) = (3, "2027-01-01".into()))
+            }),
             ("serie", Box::new(|n| n.serie = "1000".into())),
             ("contingencia", Box::new(|n| n.contingencia = "epec".into())),
             ("tempo_limite_s", Box::new(|n| n.tempo_limite_s = 0)),

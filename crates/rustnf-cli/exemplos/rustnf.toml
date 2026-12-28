@@ -53,6 +53,7 @@ uf = "SP"                        # UF do emitente: escolhe o autorizador da SEFA
 ie = "000180374400"              # inscricao estadual, so' digitos
 crt = 1                          # 1 Simples Nacional, 2 Simples com excesso de sublimite, 3 regime normal, 4 MEI
 regime_pis_cofins = ""           # cumulativo | nao_cumulativo (CRT 3); vazio = sem o aviso de CST que nao combina
+ibscbs_regular_desde = ""        # AAAA-MM-DD: o Simples (CRT 1 ou 2) que optou pelo regime regular do IBS/CBS; vazio = nao optou
 serie = "1"                      # serie da NF-e, de 0 a 999
 contingencia = "normal"          # normal | svc (SEFAZ Virtual de Contingencia; exige o motivo abaixo)
 motivo_contingencia = ""         # de 15 a 255 caracteres, so' com contingencia = "svc"

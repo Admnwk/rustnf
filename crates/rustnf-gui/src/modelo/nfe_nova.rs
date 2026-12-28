@@ -490,6 +490,8 @@ pub struct ContextoNfe {
     /// A `[nfe].ie` esta vazia: o emitente e' contribuinte exclusivo do IBS/CBS (NT 2026.007). O item vai sem ICMS e
     /// com o grupo IBSCBS.
     pub sem_ie: bool,
+    /// Desde quando a empresa do Simples recolhe o IBS e a CBS pelo regime regular (`[nfe].ibscbs_regular_desde`).
+    pub regular_desde: Option<NaiveDate>,
 }
 
 impl ContextoNfe {
@@ -503,6 +505,10 @@ impl ContextoNfe {
             hoje,
             numero_provisorio: numero,
             sem_ie: config.nfe.ie.trim().is_empty(),
+            regular_desde: Some(&config.nfe)
+                .filter(|n| matches!(n.crt, 1 | 2))
+                // a data vazia ou estragada nao liga nada: a configuracao com ela nao se le (`config::nfe::validar`)
+                .and_then(|n| n.ibscbs_regular_desde.parse().ok()),
         }
     }
 

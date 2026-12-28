@@ -13,7 +13,9 @@ use rustnf::nfe::sefaz::{SituacaoServico, StatusServico};
 use rustnf_app::config::{Config, Nfe};
 
 use super::ambiente::Ambiente;
-use super::mascara::{formatar_cep, formatar_telefone, frase, so_digitos};
+use super::mascara::{
+    data_br_para_iso, formatar_cep, formatar_data_br, formatar_telefone, frase, iso_para_data_br, so_digitos,
+};
 
 /// Aviso (nao bloqueia salvar) para a inscricao estadual que nao confere com a regra da UF: a SEFAZ recusa a NF-e com
 /// ela (209 no emitente, 210 no destinatario). `None` com a IE vazia, `ISENTO`, valida ou sem UF.
@@ -38,6 +40,8 @@ pub enum CampoNfe {
     Uf,
     /// Inscricao estadual.
     Ie,
+    /// Desde quando o Simples esta' no regime regular do IBS/CBS.
+    RegularDesde,
     /// Serie.
     Serie,
     /// Nome fantasia.
@@ -70,9 +74,10 @@ pub enum CampoNfe {
 
 impl CampoNfe {
     /// Os campos, na ordem da tela.
-    pub const TODOS: [CampoNfe; 16] = [
+    pub const TODOS: [CampoNfe; 17] = [
         Self::Uf,
         Self::Ie,
+        Self::RegularDesde,
         Self::Serie,
         Self::Fantasia,
         Self::Logradouro,
@@ -118,6 +123,8 @@ pub struct DadosNfe {
     pub crt: u8,
     /// Regime do PIS e da COFINS.
     pub regime_pis_cofins: String,
+    /// Desde quando o Simples esta' no regime regular do IBS/CBS (`DD/MM/AAAA`; vazio = nao optou).
+    pub regular_desde: String,
     /// Serie.
     pub serie: String,
     /// Contingencia SVC ligada.
@@ -163,6 +170,7 @@ impl DadosNfe {
             ie: n.ie.clone(),
             crt: n.crt,
             regime_pis_cofins: n.regime_pis_cofins.clone(),
+            regular_desde: iso_para_data_br(&n.ibscbs_regular_desde),
             serie: n.serie.clone(),
             svc: n.contingencia == "svc",
             motivo_contingencia: n.motivo_contingencia.clone(),
@@ -182,12 +190,19 @@ impl DadosNfe {
         }
     }
 
+    /// Empresa do Simples Nacional (CRT 1 ou 2), a que pode optar pelo regime regular do IBS/CBS.
+    #[must_use]
+    pub fn do_simples(&self) -> bool {
+        matches!(self.crt, 1 | 2)
+    }
+
     /// O texto de um campo.
     #[must_use]
     pub fn texto(&self, c: CampoNfe) -> &str {
         match c {
             CampoNfe::Uf => &self.uf,
             CampoNfe::Ie => &self.ie,
+            CampoNfe::RegularDesde => &self.regular_desde,
             CampoNfe::Serie => &self.serie,
             CampoNfe::Fantasia => &self.fantasia,
             CampoNfe::Logradouro => &self.logradouro,
@@ -209,6 +224,7 @@ impl DadosNfe {
         match c {
             CampoNfe::Uf => &mut self.uf,
             CampoNfe::Ie => &mut self.ie,
+            CampoNfe::RegularDesde => &mut self.regular_desde,
             CampoNfe::Serie => &mut self.serie,
             CampoNfe::Fantasia => &mut self.fantasia,
             CampoNfe::Logradouro => &mut self.logradouro,
@@ -256,6 +272,7 @@ pub fn normalizar(c: CampoNfe, texto: &str) -> String {
             .take(2)
             .collect(),
         CampoNfe::Ie => ie_do_emitente(texto),
+        CampoNfe::RegularDesde => formatar_data_br(texto),
         CampoNfe::Serie => so_digitos(texto, 3),
         CampoNfe::CodMunicipio => so_digitos(texto, 7),
         CampoNfe::Cep => formatar_cep(texto),
@@ -309,6 +326,13 @@ impl FormularioNfe {
         n.ie.clone_from(&d.ie);
         n.crt = d.crt;
         n.regime_pis_cofins.clone_from(&d.regime_pis_cofins);
+        // o campo so' existe para o Simples; a data incompleta fica em `erros`, e a secao nao se grava com ela
+        n.ibscbs_regular_desde = if d.do_simples() {
+            // CALADO-OK: a data que nao serve e' erro do campo, dito na tela, e barra o Salvar
+            data_br_para_iso(&d.regular_desde).unwrap_or_default()
+        } else {
+            String::new()
+        };
         n.serie.clone_from(&d.serie);
         n.contingencia = if d.svc { "svc" } else { "normal" }.into();
         n.motivo_contingencia = d.motivo_contingencia.trim().to_string();
@@ -368,6 +392,15 @@ impl FormularioNfe {
             erro(
                 CampoNfe::Ie,
                 "A inscrição estadual tem de 2 a 14 dígitos (ou ISENTO). Se a empresa não tem inscrição, deixe o campo vazio.",
+            );
+        }
+        if d.do_simples()
+            && !d.regular_desde.trim().is_empty()
+            && data_br_para_iso(&d.regular_desde).is_none()
+        {
+            erro(
+                CampoNfe::RegularDesde,
+                "Use DD/MM/AAAA, o dia em que a opção começa a valer. Se a empresa não optou, deixe vazio.",
             );
         }
         if d.serie.is_empty() {
@@ -614,6 +647,32 @@ mod testes {
         assert!(f.erros().contains_key(&CampoNfe::Ie));
         assert_eq!(f.definir(CampoNfe::Ie, "ISENTA"), "");
         assert_eq!(f.definir(CampoNfe::Ie, "IE 123"), "123");
+    }
+
+    #[test]
+    fn a_data_do_regime_regular_so_vale_no_simples_e_por_inteiro() {
+        let mut f = FormularioNfe::de_config(&config());
+        f.dados.crt = 1;
+        assert_eq!(f.definir(CampoNfe::RegularDesde, "01012027"), "01/01/2027");
+        assert!(f.erros().is_empty(), "{:?}", f.erros());
+        let mut c = config();
+        f.aplicar(&mut c);
+        assert_eq!(c.nfe.ibscbs_regular_desde, "2027-01-01");
+        assert_eq!(c.validar(), Ok(()));
+        // a tela le de volta o que gravou
+        assert_eq!(FormularioNfe::de_config(&c).dados.regular_desde, "01/01/2027");
+        // pela metade ou que nao existe: erro no campo, e a secao nao se grava
+        for ruim in ["0101", "31022027"] {
+            f.definir(CampoNfe::RegularDesde, ruim);
+            assert!(f.erros().contains_key(&CampoNfe::RegularDesde), "{ruim}");
+            assert!(f.motivo_sem_salvar(&config()).is_some(), "{ruim}");
+        }
+        // quem muda para o regime normal nao leva a data junto
+        f.definir(CampoNfe::RegularDesde, "01012027");
+        f.dados.crt = 3;
+        assert!(f.erros().is_empty());
+        f.aplicar(&mut c);
+        assert_eq!(c.nfe.ibscbs_regular_desde, "");
     }
 
     #[test]
