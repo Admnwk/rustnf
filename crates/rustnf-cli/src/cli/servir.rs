@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `rustnf serve`: monta o estado, escuta e para limpo no Ctrl+C.
+//! `rustnf serve`: monta o estado, escuta e para limpo no Ctrl+C ou no SIGTERM.
 
 use std::future::Future;
 use std::net::IpAddr;
@@ -372,10 +372,22 @@ fn escuta(args: &ArgServe, e: &Efetiva) -> Result<(IpAddr, u16), Erro> {
 /// [`Erro::Uso`] se as opcoes forem invalidas, [`Erro::Entrada`] se nao der para escutar ou abrir o certificado.
 pub async fn servir(args: ArgServe, config: Option<&Path>, cofre: &dyn Cofre) -> Result<(), Erro> {
     let efetiva = configuracao::carregar(config)?;
-    servir_ate(args, &efetiva, cofre, async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
-    .await
+    servir_ate(args, &efetiva, cofre, pedido_de_parada()).await
+}
+
+/// Ctrl+C ou, no Linux, o SIGTERM do `docker stop` e do systemd: sem trata-lo, o servidor caia no meio de uma emissao.
+async fn pedido_de_parada() {
+    #[cfg(unix)]
+    if let Ok(mut termino) =
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+    {
+        tokio::select! {
+            _ = termino.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 /// Quanto o servidor espera, ao parar, as requisicoes que ainda correm (uma emissao com as novas tentativas da SEFAZ).

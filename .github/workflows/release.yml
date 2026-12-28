@@ -63,8 +63,9 @@ jobs:
           if-no-files-found: error
 
   linux:
-    # So' a linha de comando: a interface de desktop nao tem janela fora do Windows.
-    runs-on: ubuntu-latest
+    # So' a linha de comando: a interface de desktop nao tem janela fora do Windows. O programa exige a glibc de onde foi
+    # compilado, ou mais nova: o Ubuntu 22.04 (2.35) serve ao Debian 12 em diante.
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
@@ -72,6 +73,15 @@ jobs:
           toolchain: stable
       - name: Compilar
         run: cargo build --release --locked -p rustnf-cli
+      - name: Abrir no Debian 12 e parar com docker stop
+        run: |
+          docker run -d --name rustnf -p 127.0.0.1:8080:8080 -v "$PWD/target/release/rustnf:/usr/local/bin/rustnf:ro" \
+            debian:12-slim rustnf serve --endereco 0.0.0.0
+          curl -sS --fail --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:8080/health
+          docker stop -t 20 rustnf
+          docker logs rustnf 2>&1 | tee parada.txt
+          grep -q "servidor parado" parada.txt
+          test "$(docker inspect -f '{{.State.ExitCode}}' rustnf)" = 0
       - name: Empacotar
         run: |
           nome="rustnf-${{ github.ref_name }}-linux-x64"
