@@ -807,6 +807,7 @@ fn parametros(r: &Rota, classe: Classe) -> Vec<Value> {
             };
             for (nome, campo) in s["properties"].as_object().into_iter().flatten() {
                 let mut campo = campo.clone();
+                // CALADO-OK: o campo sem descricao sai no documento sem ela
                 let descricao = campo
                     .as_object_mut()
                     .and_then(|c| c.remove("description"))
