@@ -330,6 +330,48 @@ async fn a_inutilizacao_mostra_a_serie_e_o_emitente_e_nao_muda_de_serie() {
     assert_eq!(estado(p.caminho(), &a.id), Estado::Aguardando);
 }
 
+/// A confirmacao interrompida manda a MESMA DPS de novo: o limite que ela ja gastou nao a prende. Sem serie no pedido, a DPS e' a
+/// da serie do `[emitente]`.
+#[tokio::test]
+async fn a_repeticao_do_pedido_interrompido_cabe_no_limite_que_ele_ja_gastou() {
+    let p = PastaTemporaria::nova("agente-limite-meio");
+    let um = Limites::da_config(&crate::config::Limites {
+        notas_maximo_dia: Some(1),
+        ..Default::default()
+    });
+    let mut m = Gravador::novo(p.caminho(), um.unwrap());
+    m.emitente.serie = "2".into();
+    let mut args = dps();
+    args.as_object_mut().unwrap().remove("serie");
+    let numero = crate::pedido::numero_do_pedido(&args).unwrap();
+    let previa = previa_do_pedido(&m, Acao::EmitirNfse, &args).unwrap();
+    let q = pessoa();
+    let (a, _) = guardar(&m, &q, Acao::EmitirNfse, args, previa).unwrap();
+    m.prender.store(true, Ordering::SeqCst);
+    let prazo = std::time::Duration::from_millis(200);
+    assert!(tokio::time::timeout(prazo, confirmar(&m, &q, &a.id))
+        .await
+        .is_err());
+    // o que o emissor deixou na pasta antes de esperar a resposta
+    crate::notas::Notas::abrir(p.caminho())
+        .unwrap()
+        .anotar_sem_resposta(&crate::notas::SemResposta {
+            serie: "2".into(),
+            numero,
+            id_dps: format!("DPS355030821122233300018100002{numero:015}"),
+            ambiente: m.ambiente_nfse,
+            enviada_em: Utc::now().timestamp(),
+            valor_servico: "10.00".into(),
+            ..Default::default()
+        })
+        .unwrap();
+    envelhecer(p.caminho(), &a.id);
+    confirmar(&m, &q, &a.id).await.unwrap();
+    // outra nota nao cabe
+    let id = guardar_emissao(&m);
+    assert!(confirmar(&m, &q, &id).await.is_err());
+}
+
 /// A NFS-e cuja confirmacao caiu no meio pode ter saido: no outro ambiente nada se envia nem se da' por falho, e de volta ao de
 /// antes a repeticao manda a mesma DPS.
 #[tokio::test]
