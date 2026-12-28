@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A NFC-e no cliente da SEFAZ, com transporte falso: o endereco vem da tabela da NFC-e (outra que a da NF-e), o envio
+//! A NFC-e no cliente da SEFAZ, com transporte de teste: o endereco vem da tabela da NFC-e (outra que a da NF-e), o envio
 //! e' sincrono, a consulta e o cancelamento servem a chave do modelo 65, e a contingencia off-line diz o passo seguinte.
 //! Nenhuma chamada real: o transporte e' um roteiro em memoria.
 
@@ -12,7 +12,7 @@ mod nfe_sefaz_comum;
 use chrono::DateTime;
 use nfe_sefaz_comum::eventos::{ret_lote, EVT, NPROT_EVT};
 use nfe_sefaz_comum::{
-    cliente_em, ok, prot_ok, ret_envi_sinc, ret_sit, ret_status, Falso, AUT, CON, NPROT, STA,
+    cliente_em, ok, prot_ok, ret_envi_sinc, ret_sit, ret_status, Gravador, AUT, CON, NPROT, STA,
 };
 use rustnf::nfe::montagem::{assinar, montar, nota_de_json, prazo_de_transmissao};
 use rustnf::nfe::sefaz::contingencia::{passo_offline, PassoOffline};
@@ -30,7 +30,7 @@ fn nfce(altera: serde_json::Value) -> (String, String) {
 #[tokio::test]
 async fn a_nfce_autoriza_no_endereco_da_nfce_e_em_lote_sincrono() {
     let (xml, chave) = nfce(json!({}));
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave))))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave))))]);
     let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 3), f.clone());
     let r = c.autorizar(&xml).await.unwrap();
     assert!(r.autorizada(), "{r:?}");
@@ -62,7 +62,7 @@ async fn a_nfce_autoriza_no_endereco_da_nfce_e_em_lote_sincrono() {
 #[tokio::test]
 async fn a_nfce_nao_tem_lote_assincrono() {
     let (xml, _) = nfce(json!({}));
-    let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 3), Falso::default());
+    let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 3), Gravador::default());
     let e = c.autorizar_assincrono(&xml).await.unwrap_err();
     assert_eq!(e.campo, "indSinc");
     assert!(e.mensagem.contains("NFC-e"), "{e}");
@@ -71,7 +71,7 @@ async fn a_nfce_nao_tem_lote_assincrono() {
 #[tokio::test]
 async fn consulta_a_nfce_pela_chave_no_autorizador_da_nfce() {
     let (xml, chave) = nfce(json!({}));
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         ok(
             CON,
@@ -90,7 +90,7 @@ async fn consulta_a_nfce_pela_chave_no_autorizador_da_nfce() {
 #[tokio::test]
 async fn cancela_a_nfce_com_o_evento_110111_no_endereco_da_nfce() {
     let (_, chave) = nfce(json!({}));
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -127,7 +127,7 @@ async fn cancela_a_nfce_com_o_evento_110111_no_endereco_da_nfce() {
 
 #[tokio::test]
 async fn o_status_da_nfce_vai_ao_servico_da_nfce() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         ok(STA, &ret_status("107", "Servico em Operacao", "")),
     )]);
@@ -201,7 +201,7 @@ async fn a_nfce_off_line_transmitida_diz_o_passo_seguinte() {
                      "x_just": "Falha de comunicacao com a SEFAZ"});
     let (xml, chave) = nfce(off);
     // autorizada dentro do prazo: acabou
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave))))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave))))]);
     let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 3), f);
     let r = c.autorizar(&xml).await.unwrap();
     assert_eq!(passo_offline(&r), PassoOffline::Concluida);
@@ -212,7 +212,7 @@ async fn a_nfce_off_line_transmitida_diz_o_passo_seguinte() {
         "Autorizado o uso da NF-e, autorizacao fora de prazo",
         NPROT,
     );
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p150)))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p150)))]);
     let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 3), f);
     let r = c.autorizar(&xml).await.unwrap();
     assert_eq!(passo_offline(&r), PassoOffline::ConcluidaForaDoPrazo);
@@ -223,7 +223,7 @@ async fn a_nfce_off_line_transmitida_diz_o_passo_seguinte() {
         "Rejeicao: NFC-e com Data-Hora de emissao atrasada",
         "",
     );
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&rej)))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&rej)))]);
     let (c, _) = cliente_em("SP", Homologacao, (2026, 10, 3), f);
     let r = c.autorizar(&xml).await.unwrap();
     assert_eq!(
@@ -248,7 +248,7 @@ fn prot_com_alerta(chave: &str) -> String {
 #[tokio::test]
 async fn nfce_autorizada_com_alerta_120_e_autorizada_e_mostra_o_alerta() {
     let (xml, chave) = nfce(json!({}));
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         AUT,
         ok(AUT, &ret_envi_sinc(&prot_com_alerta(&chave))),
     )]);
@@ -286,7 +286,7 @@ async fn nfce_autorizada_com_alerta_120_e_autorizada_e_mostra_o_alerta() {
 #[tokio::test]
 async fn consulta_com_120_e_autorizada() {
     let (xml, chave) = nfce(json!({}));
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         ok(
             CON,

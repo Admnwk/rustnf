@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Testes da janela do Caixa (NFC-e), no ambiente de teste do GPUI, com a SEFAZ de mentira (nunca a rede), cofre em memoria e
+//! Testes da janela do Caixa (NFC-e), no ambiente de teste do GPUI, com a SEFAZ de teste (nunca a rede), cofre em memoria e
 //! pasta temporaria: a venda do inicio ao fim pelo teclado (autorizada, com o cupom gerado), a rejeitada que se corrige e sai
 //! com o mesmo numero, a sem resposta que se retoma sem nota gemea, a SEFAZ fora antes de enviar (off-line, Fechar o caixa e
 //! Transmitir com a MESMA chave), a producao sem a marcacao (zero chamadas), o cancelamento com o aviso do prazo, o CSC sem
@@ -909,7 +909,7 @@ fn a_lista_da_nfce_mostra_o_off_line_e_cancela_com_o_aviso_do_prazo(cx: &mut Tes
         let linha = (0..l.quantas())
             .filter_map(|i| l.linha(i))
             .find(|x| x.chave == e.offline);
-        (linha.map(|x| (x.offline, x.rotulo)), l.a_resolver())
+        (linha.map(|x| (x.offline, x.rotulo)), l.a_resolver().total)
     });
     assert_eq!(off, Some((true, "Sem internet (off-line)")));
     assert_eq!(a_resolver, 2, "a off-line e a sem resposta");

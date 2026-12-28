@@ -78,7 +78,7 @@ async fn comprovante_guarda_o_evento_com_o_hash_da_imagem_e_nao_muda_a_situacao(
         ),
         (Some("110130"), Some(1), Some(NPROT_EVT))
     );
-    let corpo = c.falso.corpos().last().unwrap().clone();
+    let corpo = c.gravador.corpos().last().unwrap().clone();
     assert!(corpo.contains("<cOrgao>91</cOrgao>"));
     assert!(corpo.contains(&format!(
         "<hashComprovante>{}</hashComprovante>",
@@ -110,18 +110,18 @@ async fn segundo_comprovante_so_depois_de_cancelar_e_a_sequencia_sobe() {
         .unwrap();
     assert_eq!(valendo(&c), [TipoEntrega::Comprovante]);
     // o segundo, com o primeiro valendo: recusado antes da rede (825)
-    let antes = c.falso.corpos().len();
+    let antes = c.gravador.corpos().len();
     let e = comprovar_entrega(&c.ctx(), &chave, &dados(), None)
         .await
         .unwrap_err();
     assert!(e.mensagem().contains("825"), "{e:?}");
-    assert_eq!(c.falso.corpos().len(), antes);
+    assert_eq!(c.gravador.corpos().len(), antes);
     // o cancelamento usa a sequencia e o protocolo do comprovante guardado
     let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
         .await
         .unwrap();
     assert!(r.erro().is_none());
-    let corpo = c.falso.corpos().last().unwrap().clone();
+    let corpo = c.gravador.corpos().last().unwrap().clone();
     assert!(corpo.contains("<tpEvento>110131</tpEvento><nSeqEvento>1</nSeqEvento>"));
     assert!(corpo.contains(&format!("<nProtEvento>{NPROT_EVT}</nProtEvento>")));
     assert!(valendo(&c).is_empty(), "cancelado nao vale");
@@ -149,11 +149,11 @@ async fn insucesso_vai_a_svrs_e_a_nota_com_entrega_nao_se_cancela_antes_de_cance
         .await
         .unwrap();
     assert!(r.erro().is_none());
-    let corpo = c.falso.corpos().last().unwrap().clone();
+    let corpo = c.gravador.corpos().last().unwrap().clone();
     assert!(corpo.contains("<cOrgao>92</cOrgao>"));
     assert!(corpo.contains("<tpMotivo>2</tpMotivo>"));
     // cancelar a NF-e com o insucesso valendo: recusado antes da rede (826)
-    let antes = c.falso.corpos().len();
+    let antes = c.gravador.corpos().len();
     let e = cancelar(&c.ctx(), &chave, "Cancelamento por erro no pedido", None)
         .await
         .unwrap_err();
@@ -161,12 +161,12 @@ async fn insucesso_vai_a_svrs_e_a_nota_com_entrega_nao_se_cancela_antes_de_cance
         e.mensagem().contains("826") && e.mensagem().contains("insucesso"),
         "{e:?}"
     );
-    assert_eq!(c.falso.corpos().len(), antes);
+    assert_eq!(c.gravador.corpos().len(), antes);
     cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Insucesso, None, None)
         .await
         .unwrap();
     assert!(c
-        .falso
+        .gravador
         .corpos()
         .last()
         .unwrap()
@@ -247,7 +247,7 @@ async fn imagem_vazia_e_recusada_antes_da_rede() {
         .await
         .unwrap_err();
     assert_eq!(campo(&e), "imagem");
-    assert_eq!(c.falso.corpos().len(), 1, "so' a emissao foi a rede");
+    assert_eq!(c.gravador.corpos().len(), 1, "so' a emissao foi a rede");
 }
 
 #[tokio::test]
@@ -268,7 +268,7 @@ async fn com_outro_envio_de_entrega_no_ar_o_evento_e_o_cancelamento_da_nota_espe
             .await
             .unwrap_err();
         assert!(e.mensagem().contains("evento de entrega"), "{e:?}");
-        assert_eq!(c.falso.corpos().len(), 1, "nada foi a rede");
+        assert_eq!(c.gravador.corpos().len(), 1, "nada foi a rede");
     }
     // a vez solta: o comprovante sai
     let r = comprovar_entrega(&c.ctx(), &chave, &dados(), None)

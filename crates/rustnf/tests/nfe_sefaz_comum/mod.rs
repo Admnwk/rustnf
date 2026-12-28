@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Pecas comuns dos testes do cliente da SEFAZ: certificado de teste, NF-e assinada pela montagem, transporte falso
+//! Pecas comuns dos testes do cliente da SEFAZ: certificado de teste, NF-e assinada pela montagem, transporte de teste
 //! e as respostas montadas a mao (documentos e nomes ficticios).
 
 #![allow(dead_code, unreachable_pub)]
@@ -72,7 +72,7 @@ pub fn nfe_de(p: &Value) -> (String, String) {
     (xml, m.chave)
 }
 
-// ------------------------------------------------------------------------------------------------ transporte falso
+// ------------------------------------------------------------------------------------------------ transporte de teste
 
 #[derive(Clone)]
 pub enum Resp {
@@ -93,14 +93,14 @@ pub struct Chamada {
 /// Transporte com roteiro: cada chamada tira a proxima resposta; o roteiro diz que servico se espera (pelo espaco de
 /// nomes do WSDL no corpo) e a chamada que nao bate derruba o teste.
 #[derive(Clone, Default)]
-pub struct Falso {
+pub struct Gravador {
     roteiro: Arc<Mutex<VecDeque<(&'static str, Resp)>>>,
     chamadas: Arc<Mutex<Vec<Chamada>>>,
 }
 
-impl Falso {
+impl Gravador {
     pub fn novo(r: Vec<(&'static str, Resp)>) -> Self {
-        Falso {
+        Gravador {
             roteiro: Arc::new(Mutex::new(r.into())),
             ..Default::default()
         }
@@ -116,7 +116,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         url: &str,
@@ -263,8 +263,8 @@ pub fn cliente_em(
     uf: &str,
     amb: Ambiente,
     dia: (i32, u32, u32),
-    f: Falso,
-) -> (ClienteSefaz<Falso>, Pausas) {
+    f: Gravador,
+) -> (ClienteSefaz<Gravador>, Pausas) {
     let pausas: Pausas = Arc::default();
     let p2 = pausas.clone();
     let c = ClienteSefaz::com_transporte(Config::novo(uf, amb), f)
@@ -277,7 +277,7 @@ pub fn cliente_em(
     (c, pausas)
 }
 
-pub fn cliente(f: Falso) -> (ClienteSefaz<Falso>, Pausas) {
+pub fn cliente(f: Gravador) -> (ClienteSefaz<Gravador>, Pausas) {
     cliente_em("SP", Homologacao, (2026, 10, 3), f)
 }
 

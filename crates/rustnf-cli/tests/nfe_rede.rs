@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `rustnf nfe` nos comandos que falam com a SEFAZ, por dentro do processo e com transporte falso: o codigo de saida de cada
+//! `rustnf nfe` nos comandos que falam com a SEFAZ, por dentro do processo e com transporte de teste: o codigo de saida de cada
 //! desfecho e o que fica na pasta de notas. O DANFE da nota emitida sai pelo binario de verdade. Nenhum teste chama a
 //! SEFAZ.
 
@@ -12,7 +12,7 @@ use std::process::Command;
 
 use chrono::{Duration, TimeZone, Utc};
 use clap::Parser;
-use comum::nfe_falso::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use rustnf::nfe::sefaz::ClienteSefaz;
 use rustnf_app::config::Config;
@@ -25,8 +25,8 @@ struct Cenario {
     pasta: Pasta,
     config: Config,
     notas: NotasNfe,
-    cliente: ClienteSefaz<FalsoNfe>,
-    falso: FalsoNfe,
+    cliente: ClienteSefaz<GravadorNfe>,
+    gravador: GravadorNfe,
     pedido: String,
 }
 
@@ -42,8 +42,8 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
     pasta.escrever("rustnf.toml", texto.as_bytes());
     let config = Config::de_texto(&texto).unwrap();
     let notas = NotasNfe::abrir(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
-    let cliente = ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), falso.clone())
+    let gravador = GravadorNfe::novo(roteiro);
+    let cliente = ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), gravador.clone())
         .unwrap()
         .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
         .com_dormir(|_| Box::pin(async {}));
@@ -65,7 +65,7 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
         config,
         notas,
         cliente,
-        falso,
+        gravador,
         pedido,
     }
 }
@@ -132,7 +132,7 @@ async fn emitir_autorizada_sai_0_e_a_nota_fica_na_pasta() {
         (lista[0].situacao, lista[0].protocolo.as_str()),
         (Situacao::Autorizada, NPROT)
     );
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 }
 
 #[tokio::test]
@@ -187,13 +187,13 @@ async fn sem_resposta_sai_4_a_nota_fica_pendente_e_o_retomar_a_fecha() {
     assert_eq!(c.notas.listar().unwrap()[0].situacao, Situacao::Pendente);
 
     // retomar sem resposta de novo: continua pendente, saida 4
-    c.falso.empilhar("NFeConsultaProtocolo4", perdida());
+    c.gravador.empilhar("NFeConsultaProtocolo4", perdida());
     let erro = c.rodar(&["pendentes", "--retomar"], 10).await.unwrap_err();
     assert_eq!(erro.codigo_saida(), 4, "{erro}");
     assert_eq!(c.notas.registro(&chave).unwrap().tentativas, 1);
 
     // a SEFAZ responde: a mesma chave fica autorizada, uma nota so'
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeConsultaProtocolo4",
         consulta("100", "Autorizado o uso da NF-e", NPROT),
     );
@@ -290,7 +290,7 @@ async fn cancelar_corrigir_e_inutilizar_registram_e_guardam() {
             .unwrap(),
         4
     );
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 }
 
 #[tokio::test]
@@ -409,7 +409,7 @@ async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
     let r = c.notas.registro(&chave).unwrap();
     let tipos: Vec<&str> = r.eventos.iter().map(|e| e.tipo.as_str()).collect();
     assert_eq!(tipos, ["110130", "110131", "110192"]);
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     // a imagem que nao abre e a data sem fuso sao recusadas antes da rede
     let erro = c
         .rodar(
@@ -579,7 +579,7 @@ async fn consultar_a_cancelada_sai_3_e_nao_4_e_poe_a_pasta_em_dia() {
         c.notas.registro(&chave).unwrap().situacao,
         Situacao::Cancelada
     );
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 }
 
 #[tokio::test]

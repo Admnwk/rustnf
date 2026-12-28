@@ -3,14 +3,14 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! As rotas `/clientes` e `/servicos` e o pedido por referencia (`cliente` e `servico`) nas rotas de emissao, em memoria,
-//! sobre o emissor falso e uma pasta temporaria. Nenhum teste chama a Sefin nem a SEFAZ.
+//! sobre o emissor de teste e uma pasta temporaria. Nenhum teste chama a Sefin nem a SEFAZ.
 
 mod comum;
 
 use axum::http::StatusCode;
 use axum::Router;
-use comum::nfce_falso::*;
-use comum::nfe_falso::*;
+use comum::nfce_respostas::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use rustnf_app::cadastros::{Cadastros, Cliente, Modo, Produto, Servico};
 use rustnf_app::notas::Notas;
@@ -117,7 +117,7 @@ fn pedido_por_referencia() -> Value {
 struct Cenario {
     _pasta: Pasta,
     app: Router,
-    falso: Falso,
+    gravador: Gravador,
     notas: Notas,
 }
 
@@ -127,12 +127,12 @@ fn cenario(respostas: Vec<(&'static str, String, Resp)>) -> Cenario {
     let notas = Notas::abrir(&caminho).unwrap();
     notas.confirmar_numero("1", 41).unwrap();
     semear(&caminho);
-    let falso = Falso::novo(respostas);
-    let app = app_emissao_com_pasta(falso.clone(), &caminho);
+    let gravador = Gravador::novo(respostas);
+    let app = app_emissao_com_pasta(gravador.clone(), &caminho);
     Cenario {
         _pasta: pasta,
         app,
-        falso,
+        gravador,
         notas,
     }
 }
@@ -196,8 +196,8 @@ async fn servidor_so_de_leitura_nao_tem_as_rotas_de_cadastro() {
 
 #[tokio::test]
 async fn sem_pasta_de_notas_o_cadastro_diz_para_configurar() {
-    let falso = Falso::default();
-    let app = app_emissao(falso);
+    let gravador = Gravador::default();
+    let app = app_emissao(gravador);
     let (st, v) = chamar(&app, "GET", "/clientes", None).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
     assert!(
@@ -480,7 +480,7 @@ async fn emitir_por_referencia_completa_a_dps_e_devolve_o_que_usou() {
         json!({"codigo": "revisao", "descricao": "Revisao"})
     );
     // a DPS enviada a Sefin tem o tomador, o servico e o valor do cadastro, e o prestador do emitente
-    let xml = dps_enviada(&c.falso, 0);
+    let xml = dps_enviada(&c.gravador, 0);
     for trecho in [
         "<CPF>52998224725</CPF>",
         "<xNome>Cliente Teste</xNome>",
@@ -506,7 +506,7 @@ async fn o_campo_explicito_do_pedido_vence_o_cadastro_na_emissao() {
     p["valores"]["servico"] = json!("99.90");
     let (st, v) = chamar(&c.app, "POST", "/emitir", Some(&p)).await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    let xml = dps_enviada(&c.falso, 0);
+    let xml = dps_enviada(&c.gravador, 0);
     assert!(
         xml.contains("<xDescServ>Revisao de 10 mil km</xDescServ>"),
         "{xml}"
@@ -536,7 +536,7 @@ async fn referencia_ambigua_ou_inexistente_recusa_sem_chamar_a_sefin() {
         );
     }
     // o numero nao andou e a Sefin nao foi chamada
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
     assert_eq!(c.notas.proximo_numero("1").unwrap(), 42);
 }
 
@@ -560,7 +560,7 @@ async fn tomador_junto_de_cliente_e_campo_desconhecido_seguem_recusados() {
     let (st, v) = chamar(&c.app, "POST", "/emitir", Some(&p)).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
     assert_eq!(v["erro"]["campo"], "valorez");
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
 }
 
 #[tokio::test]
@@ -586,7 +586,7 @@ async fn conferir_e_montar_por_referencia_pedem_o_token_e_devolvem_o_que_usaram(
         "{xml}"
     );
     // conferir nao gasta numero nem chama a Sefin
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
     assert_eq!(c.notas.proximo_numero("1").unwrap(), 42);
     // o pedido sem referencia segue aberto, como sempre foi
     let (st, _, _) = enviar(&c.app, post_json("/dps/conferir", &dps_valida())).await;
@@ -614,7 +614,8 @@ async fn servidor_sem_emissao_recusa_conferir_por_referencia_em_palavras() {
 async fn nfe_por_cliente_completa_o_destinatario() {
     let p = Pasta::nova();
     semear(&p.caminho("notas"));
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
+    let (app, gravador, notas) =
+        app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
     let mut pedido = pedido_nfe();
     pedido.as_object_mut().unwrap().remove("dest");
     pedido["cliente"] = json!("quente");
@@ -640,13 +641,13 @@ async fn nfe_por_cliente_completa_o_destinatario() {
     pedido["cliente"] = json!("pao");
     let (st, v) = chamar(&app, "POST", "/nfe/emitir", Some(&pedido)).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
-    assert_eq!(falso.restantes(), 1);
+    assert_eq!(gravador.restantes(), 1);
     // emite
     pedido["cliente"] = json!("pao-quente");
     let (st, v) = chamar(&app, "POST", "/nfe/emitir", Some(&pedido)).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["cliente"]["apelido"], "pao-quente");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
     assert_eq!(notas.listar().unwrap().len(), 1);
 }
 
@@ -654,14 +655,15 @@ async fn nfe_por_cliente_completa_o_destinatario() {
 async fn nfce_por_cliente_completa_o_consumidor() {
     let p = Pasta::nova();
     semear(&p.caminho("notas"));
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
+    let (app, gravador, notas) =
+        app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
     let mut pedido = pedido_nfce();
     pedido["cliente"] = json!("cliente-teste");
     let (st, v) = chamar(&app, "POST", "/nfce/emitir", Some(&pedido)).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["status"], "autorizada", "{v}");
     assert_eq!(v["cliente"]["apelido"], "cliente-teste");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
     assert_eq!(notas.listar().unwrap().len(), 1);
     // o cliente nao encontrado recusa sem gastar numero
     let mut pedido = pedido_nfce();
@@ -716,7 +718,8 @@ async fn o_item_da_nfe_pelo_cadastro_de_produtos() {
     let p = Pasta::nova();
     semear(&p.caminho("notas"));
     cadastrar_cafe(&p.caminho("notas"));
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
+    let (app, gravador, notas) =
+        app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
     // o XML do item pelo cadastro e' o mesmo do item escrito por inteiro
     // o codigo numerico fixo (cNF): sem ele, cada montagem sorteia o seu
     let mut base = pedido_nfe();
@@ -741,12 +744,12 @@ async fn o_item_da_nfe_pelo_cadastro_de_produtos() {
     let (st, v) = chamar(&app, "POST", "/nfe/emitir", Some(&ruim)).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
     assert!(v.to_string().contains("itens[1].produto"), "{v}");
-    assert_eq!(falso.restantes(), 1);
+    assert_eq!(gravador.restantes(), 1);
     // emite
     let (st, v) = chamar(&app, "POST", "/nfe/emitir", Some(&pedido)).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["produtos"][0]["codigo"], "1", "{v}");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
     assert_eq!(notas.listar().unwrap().len(), 1);
 }
 
@@ -755,13 +758,14 @@ async fn nfce_pelo_produto_completa_o_item() {
     let p = Pasta::nova();
     semear(&p.caminho("notas"));
     cadastrar_cafe(&p.caminho("notas"));
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
+    let (app, gravador, notas) =
+        app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK_NFE, NPROT))]);
     let mut pedido = pedido_nfce();
     pedido["itens"] = json!([{"produto": "1", "quantidade": "2"}]);
     let (st, v) = chamar(&app, "POST", "/nfce/emitir", Some(&pedido)).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["status"], "autorizada", "{v}");
     assert_eq!(v["produtos"][0]["item"], 1, "{v}");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
     assert_eq!(notas.listar().unwrap().len(), 1);
 }

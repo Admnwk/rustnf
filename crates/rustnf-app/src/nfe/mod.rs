@@ -40,6 +40,8 @@ mod retomada;
 #[cfg(test)]
 mod testes;
 #[cfg(test)]
+mod testes_com_estado;
+#[cfg(test)]
 pub(crate) mod testes_comuns;
 #[cfg(test)]
 mod testes_correcao;
@@ -56,9 +58,7 @@ mod testes_recebidas;
 #[cfg(test)]
 mod testes_retomada;
 #[cfg(test)]
-mod testes_sefaz_simulada;
-#[cfg(test)]
-mod testes_simulador;
+mod testes_sequencias;
 #[cfg(test)]
 mod testes_simultaneas;
 #[cfg(test)]

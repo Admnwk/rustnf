@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A SEFAZ de mentira da NF-e: um transporte que responde por servico (status, autorizacao, consulta, evento e
-//! inutilizacao) com respostas roteirizadas, sem abrir nenhuma conexao. E' o desenho do transporte falso da camada de
+//! As respostas de teste da NF-e: um transporte que responde por servico (status, autorizacao, consulta, evento e
+//! inutilizacao) com respostas roteirizadas, sem abrir nenhuma conexao. E' o desenho do transporte de teste da camada de
 //! aplicacao (que e' so' de teste e a interface nao alcanca), em um arquivo so', usado pela demonstracao e pelos testes
 //! da janela. Tambem semeia a pasta de ensaio: uma NF-e autorizada, uma cancelada e uma sem resposta (a que o
 //! "Retomar" resolve).
@@ -32,7 +32,7 @@ const EVT: &str = "NFeRecepcaoEvento4";
 const INU: &str = "NFeInutilizacao4";
 const SERVICOS: [&str; 6] = [AUT, CON, STA, EVT, INU, crate::demonstracao_recebidas::DIST];
 
-/// O que a SEFAZ de mentira responde aos pedidos de evento e de inutilizacao.
+/// O que a SEFAZ de teste responde aos pedidos de evento e de inutilizacao.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoteiroNfe {
     /// Registra (o padrao).
@@ -44,7 +44,7 @@ pub enum RoteiroNfe {
     SemResposta,
 }
 
-/// O que a SEFAZ de mentira responde ao envio da NF-e (a emissao pela janela).
+/// O que a SEFAZ de teste responde ao envio da NF-e (a emissao pela janela).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoteiroEmissao {
     /// Autoriza (o padrao).
@@ -111,7 +111,7 @@ struct Estado {
     protocolo: u64,
 }
 
-/// O transporte da SEFAZ de mentira. Quem o clona enxerga o mesmo estado.
+/// O transporte da SEFAZ de teste. Quem o clona enxerga o mesmo estado.
 #[derive(Clone)]
 pub struct TransporteNfeDemonstracao {
     estado: Arc<Mutex<Estado>>,
@@ -161,7 +161,7 @@ impl TransporteNfeDemonstracao {
         self
     }
 
-    /// O estado da distribuicao de mentira (a semeadura poe nele os documentos).
+    /// O estado da distribuicao de teste (a semeadura poe nele os documentos).
     pub(crate) fn recebidas<R>(
         &self,
         f: impl FnOnce(&mut crate::demonstracao_recebidas::EstadoRecebidas) -> R,
@@ -546,7 +546,7 @@ impl Transporte for TransporteNfeDemonstracao {
     }
 }
 
-/// A fabrica da demonstracao e dos testes: entrega o transporte de mentira e tira as esperas do cliente.
+/// A fabrica da demonstracao e dos testes: entrega o transporte de teste e tira as esperas do cliente.
 #[derive(Clone)]
 pub struct FabricaNfeDemonstracao {
     transporte: TransporteNfeDemonstracao,
@@ -649,7 +649,7 @@ pub(crate) fn semear_produtos(config: &Config) {
 }
 
 /// Semeia a pasta de ensaio com uma NF-e autorizada, uma cancelada e uma sem resposta, pela mesma camada de aplicacao
-/// que a janela usa (a SEFAZ e' a de mentira e o certificado, um de teste gerado na hora). Pasta que ja tem NF-e fica
+/// que a janela usa (as respostas da SEFAZ sao de teste e o certificado, um de teste gerado na hora). Pasta que ja tem NF-e fica
 /// como esta. O transporte volta ao roteiro normal e a nota sem resposta fica marcada nele.
 ///
 /// # Errors

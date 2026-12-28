@@ -159,7 +159,7 @@ fn escreve_os_xml_para_o_esquema() {
         &ret_dist("656", "Rejeicao: Consumo Indevido", 0, 0, &[]),
     );
     // o procEventoNFe da manifestacao registrada, como o cliente o guarda
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         "NFeRecepcaoEvento4",
         ok(
             "NFeRecepcaoEvento4",

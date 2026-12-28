@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As NF-e recebidas fora da tela, com a distribuicao de mentira e uma pasta temporaria: buscar notas novas (e a espera que a
+//! As NF-e recebidas fora da tela, com a distribuicao de teste e uma pasta temporaria: buscar notas novas (e a espera que a
 //! biblioteca impoe), baixar a nota completa, responder a nota, o DANFE e a leitura da pasta. Nenhuma chamada ao Ambiente
 //! Nacional, nenhum cofre real.
 

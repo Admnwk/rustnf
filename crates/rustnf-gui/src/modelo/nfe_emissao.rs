@@ -627,7 +627,7 @@ pub fn depois_do_epec() -> String {
 #[must_use]
 pub fn a_original_do_epec(numero: &str) -> String {
     format!(
-        "A nota nº {numero} fica ligada à da contingência. O Retomar só a consulta, nunca a reenvia, e diz o que fazer: cancelar, se a SEFAZ a autorizou, ou inutilizar o número, se não a recebeu."
+        "A nota nº {numero} fica ligada à da contingência. O Retomar só a consulta, nunca a reenvia, e diz o que fazer: cancelar, se a SEFAZ a autorizou, ou o destino do número, se não a recebeu."
     )
 }
 

@@ -4,7 +4,7 @@
 
 //! `rustnf mcp` por processo de verdade: o binario, o `stdin` e o `stdout` por pipe, como um cliente de desktop o abre.
 //!
-//! Nenhum teste chama a Sefin Nacional: todo processo sobe com `HTTPS_PROXY` apontando para um proxy falso local que so'
+//! Nenhum teste chama a Sefin Nacional: todo processo sobe com `HTTPS_PROXY` apontando para um proxy de teste local que so'
 //! anota o que lhe chega e responde 502, e os que tem certificado usam um `.pfx` gerado na hora.
 
 mod comum;
@@ -28,12 +28,12 @@ const MODERNA: &str = "2026-07-28";
 const ESPERA: Duration = Duration::from_secs(90);
 
 /// Um proxy que anota a primeira linha de cada conexao e responde 502: o que sairia para a rede cai aqui.
-struct ProxyFalso {
+struct ProxyDeTeste {
     endereco: String,
     pedidos: Arc<Mutex<Vec<String>>>,
 }
 
-fn proxy_falso() -> ProxyFalso {
+fn proxy_de_teste() -> ProxyDeTeste {
     let escuta = TcpListener::bind("127.0.0.1:0").unwrap();
     let endereco = escuta.local_addr().unwrap().to_string();
     let pedidos = Arc::new(Mutex::new(Vec::new()));
@@ -48,10 +48,10 @@ fn proxy_falso() -> ProxyFalso {
             let _ = (&conexao).write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
         }
     });
-    ProxyFalso { endereco, pedidos }
+    ProxyDeTeste { endereco, pedidos }
 }
 
-impl ProxyFalso {
+impl ProxyDeTeste {
     fn pedidos(&self) -> Vec<String> {
         self.pedidos.lock().unwrap().clone()
     }
@@ -68,7 +68,7 @@ struct Processo {
 }
 
 impl Processo {
-    fn iniciar(args: &[&str], env: &[(&str, &str)], proxy: &ProxyFalso, vazia: &Path) -> Self {
+    fn iniciar(args: &[&str], env: &[(&str, &str)], proxy: &ProxyDeTeste, vazia: &Path) -> Self {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_rustnf"));
         isolar(&mut cmd, vazia);
         let url = format!("http://{}", proxy.endereco);
@@ -312,7 +312,7 @@ impl Ensaio {
         a
     }
 
-    fn subir(&self, extra: &[&str], proxy: &ProxyFalso) -> Processo {
+    fn subir(&self, extra: &[&str], proxy: &ProxyDeTeste) -> Processo {
         Processo::iniciar(
             &self.args(extra),
             &[("SENHA_TESTE", "teste")],
@@ -340,7 +340,7 @@ impl Ensaio {
     }
 }
 
-fn livre(proxy: &ProxyFalso) -> (Pasta, Processo) {
+fn livre(proxy: &ProxyDeTeste) -> (Pasta, Processo) {
     let pasta = Pasta::nova();
     let config = pasta.escrever("rustnf.toml", b"");
     let p = Processo::iniciar(
@@ -366,7 +366,7 @@ fn pedido_por_referencia() -> Value {
 
 #[test]
 fn ciclo_completo_sem_emissao_so_com_ferramentas_livres_e_o_fim_do_stdin_sai_0() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let (_pasta, mut p) = livre(&proxy);
     let r = p.pedir(&inicializar());
     assert_eq!(r["result"]["protocolVersion"], LEGADA, "{r}");
@@ -397,7 +397,7 @@ fn ciclo_completo_sem_emissao_so_com_ferramentas_livres_e_o_fim_do_stdin_sai_0()
 
 #[test]
 fn revisao_moderna_sem_cabecalho_e_sem_initialize() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let (_pasta, mut p) = livre(&proxy);
     let r = p.pedir(&moderna(1, "server/discover", json!({}), "Moderno"));
     assert_eq!(
@@ -441,7 +441,7 @@ fn revisao_moderna_sem_cabecalho_e_sem_initialize() {
 
 #[test]
 fn mensagem_torta_vira_erro_json_rpc_e_a_leitura_segue() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let (_pasta, mut p) = livre(&proxy);
     p.pedir(&inicializar());
     p.enviar_texto("{isto nao e' json");
@@ -476,7 +476,7 @@ fn mensagem_torta_vira_erro_json_rpc_e_a_leitura_segue() {
 
 #[test]
 fn linha_maior_que_o_limite_e_recusada_e_a_proxima_passa() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let (_pasta, mut p) = livre(&proxy);
     let grande = format!(
         "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{{\"x\":\"{}\"}}}}",
@@ -493,7 +493,7 @@ fn linha_maior_que_o_limite_e_recusada_e_a_proxima_passa() {
 
 #[test]
 fn o_stdout_so_tem_json_rpc_e_o_log_vai_para_o_stderr() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let (_pasta, mut p) = livre(&proxy);
     for entrada in [
         inicializar(),
@@ -528,7 +528,7 @@ fn o_stdout_so_tem_json_rpc_e_o_log_vai_para_o_stderr() {
 
 #[test]
 fn texto_com_quebra_de_linha_sai_escapado_numa_linha_so() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let (_pasta, mut p) = livre(&proxy);
     let r = p.pedir(&chamada(1, "montar_dps", json!({"descricao": "a\nb"})));
     // o que vier, e' UMA linha de JSON valida (o `receber` leu uma linha inteira)
@@ -540,7 +540,7 @@ fn texto_com_quebra_de_linha_sai_escapado_numa_linha_so() {
 
 #[test]
 fn opcoes_que_o_stdio_nao_tem_sao_recusadas_com_a_explicacao() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(true);
     let vazia = e.pasta.caminho("vazia");
     let sobe = |args: &[&str], env: &[(&str, &str)]| {
@@ -588,7 +588,7 @@ fn opcoes_que_o_stdio_nao_tem_sao_recusadas_com_a_explicacao() {
 
 #[test]
 fn preparar_sem_pasta_de_notas_recusa_subir() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(false);
     // padrao (preparar) e preparar explicito: a mesma recusa do servidor
     for extra in [&[][..], &["--perfil", "preparar"][..]] {
@@ -612,7 +612,7 @@ fn preparar_sem_pasta_de_notas_recusa_subir() {
 
 #[test]
 fn preparar_e_o_padrao_cria_o_pedido_aguardando_e_nao_chama_o_emissor() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(true);
     let mut p = e.subir(&[], &proxy);
     let r = p.pedir(&inicializar());
@@ -651,9 +651,9 @@ fn preparar_e_o_padrao_cria_o_pedido_aguardando_e_nao_chama_o_emissor() {
 
 #[test]
 fn o_perfil_emitir_so_vale_quando_a_pessoa_o_escreve() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(true);
-    // explicito: o agente emite direto (o proxy falso recusa o envio, e o pedido NAO vira aguardando)
+    // explicito: o agente emite direto (o proxy de teste recusa o envio, e o pedido NAO vira aguardando)
     let mut p = e.subir(&["--perfil", "emitir"], &proxy);
     let r = p.pedir(&inicializar());
     assert!(
@@ -673,10 +673,10 @@ fn o_perfil_emitir_so_vale_quando_a_pessoa_o_escreve() {
     assert_eq!(e.pedidos_aguardando(), 0);
     assert_eq!(p.fechar().0, Some(0));
     let pedidos = proxy.pedidos();
-    // o emissor tenta mais de uma vez; tudo foi so' ao proxy falso, que nunca repassa
+    // o emissor tenta mais de uma vez; tudo foi so' ao proxy de teste, que nunca repassa
     assert!(
         !pedidos.is_empty(),
-        "o envio deveria ter ido ao proxy falso"
+        "o envio deveria ter ido ao proxy de teste"
     );
     assert!(
         pedidos.iter().all(|p| p.starts_with("CONNECT sefin.")),
@@ -686,7 +686,7 @@ fn o_perfil_emitir_so_vale_quando_a_pessoa_o_escreve() {
 
 #[test]
 fn leitura_nao_grava_cadastro_nem_emite() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(true);
     let mut p = e.subir(&["--perfil", "leitura"], &proxy);
     p.pedir(&inicializar());
@@ -729,7 +729,7 @@ fn leitura_nao_grava_cadastro_nem_emite() {
 
 #[test]
 fn nenhuma_ferramenta_de_decisao_aparece_no_stdio_em_perfil_algum() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(true);
     for perfil in ["leitura", "preparar", "emitir"] {
         let mut p = e.subir(&["--perfil", perfil], &proxy);
@@ -764,7 +764,7 @@ fn nenhuma_ferramenta_de_decisao_aparece_no_stdio_em_perfil_algum() {
 
 #[test]
 fn a_trilha_guarda_o_transporte_e_o_solicitante_do_initialize() {
-    let proxy = proxy_falso();
+    let proxy = proxy_de_teste();
     let e = ensaio(true);
     let mut p = e.subir(&[], &proxy);
     p.pedir(&inicializar());

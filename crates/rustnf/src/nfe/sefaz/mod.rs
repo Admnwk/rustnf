@@ -19,7 +19,7 @@
 //! * [`resposta`] e [`resposta_evento`]: o SOAP de volta, o retorno recortado do jeito que a SEFAZ mandou, a leitura
 //!   dos retornos, o `nfeProc`, o `procEventoNFe` e o `ProcInutNFe` (puro);
 //! * [`ClienteSefaz`]: `status`, `autorizar`, `retorno`, `consultar`, `cancelar`, `corrigir`, `registrar_epec`,
-//!   `registrar_evento_rtc`, `manifestar` e `inutilizar`, sobre o trait [`Transporte`] (falso nos testes, `reqwest` com
+//!   `registrar_evento_rtc`, `manifestar` e `inutilizar`, sobre o trait [`Transporte`] (sem rede nos testes, `reqwest` com
 //!   mTLS no real);
 //! * a NFC-e: a chave do modelo 65 vai ao autorizador da tabela propria da NFC-e (`tabela::url_nfce`, `dados/nfce_ws.json`);
 //!   o envio e' sempre sincrono, a consulta e o cancelamento (110111) valem como na NF-e, `ClienteSefaz::status_nfce` pergunta

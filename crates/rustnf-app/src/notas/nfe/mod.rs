@@ -66,6 +66,8 @@ use crate::erro::Erro;
 
 const INDICE: &str = "indice.json";
 const INUTILIZACAO: &str = "inutilizacao";
+/// Onde fica a NF-e assinada da nota cujo numero ficou pulado numa UF que nao inutiliza mais.
+const PULADAS: &str = "puladas";
 /// O que o nome do arquivo da faixa inutilizada em homologacao leva a mais.
 const FAIXA_DE_TESTE: &str = "-homologacao";
 /// Maior `nNF`: 9 digitos.
@@ -479,6 +481,8 @@ impl NotasNfe {
             pendente.substituida_por.clone_from(&registro.chave);
             // o que uma consulta de antes disse nao libera a inutilizacao: ela pode ter sido reenviada depois
             pendente.cstat.clear();
+            // nem vale para a hora de espera da UF que nao inutiliza
+            pendente.nao_consta_desde = None;
         }
         let nova = !caminho.exists();
         atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
@@ -630,6 +634,7 @@ impl NotasNfe {
         for r in &mut indice.notas {
             if r.substituida_por == atual.chave {
                 r.substituida_por.clear();
+                r.nao_consta_desde = None;
             }
         }
         self.gravar_indice(indice)?;
@@ -708,7 +713,53 @@ impl NotasNfe {
         })
     }
 
-    /// Anota quando a SEFAZ disse pela primeira vez que nao tem nada da nota de EPEC vencida ([`Registro::nao_consta_desde`]).
+    /// Tira da pasta a pendente que um EPEC substituiu e que a SEFAZ nao tem, na UF que nao recebe mais o pedido de
+    /// inutilizacao: o numero fica gasto, sem nota, e a NF-e assinada vai para `puladas/`, fora das pastas por mes que o
+    /// indice refaz. `false` = a NF-e assinada nao estava na pasta, e nao ha' o que guardar.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::NaoEncontrada`], [`ErroNotas::NumeroNfeOcupado`] se a nota nao e' mais uma pendente substituida, e os de
+    /// leitura e gravacao (a nota fica).
+    pub(crate) fn encerrar_a_substituida(&self, chave: &str) -> Result<bool, ErroNotas> {
+        let chave = self.chave(chave)?;
+        let _trava = self.travar()?;
+        let mut indice = self.indice()?;
+        // conferido sob a trava: outra janela pode te-la resolvido enquanto a SEFAZ respondia
+        let atual = indice
+            .notas
+            .iter()
+            .find(|r| r.chave == chave)
+            .cloned()
+            .ok_or(ErroNotas::NaoEncontrada)?;
+        if atual.situacao != Situacao::Pendente || atual.substituida_por.is_empty() {
+            return Err(ErroNotas::NumeroNfeOcupado);
+        }
+        // antes de ela sair do indice: no meio, o numero dela pareceria livre
+        self.consumir_sob_trava(
+            ambiente_de(&atual.ambiente),
+            &atual.serie,
+            atual.numero_inteiro(),
+        )?;
+        let original = self.caminho_da_assinada(&atual)?;
+        let guardada = self.pasta.join(PULADAS).join(format!("{chave}-NFe.xml"));
+        std::fs::create_dir_all(self.pasta.join(PULADAS)).map_err(|_| ErroNotas::Gravacao)?;
+        // movida, e nao copiada: a que sobrasse na pasta do mes voltaria como pendente ao refazer o indice
+        let movida = match std::fs::rename(&original, &guardada) {
+            Ok(()) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(_) => return Err(ErroNotas::Gravacao),
+        };
+        indice.notas.retain(|r| r.chave != atual.chave);
+        let gravado = self.gravar_indice(indice);
+        if gravado.is_err() && movida {
+            std::fs::rename(&guardada, &original).map_err(|_| ErroNotas::Gravacao)?;
+        }
+        gravado.map(|()| movida)
+    }
+
+    /// Anota quando a SEFAZ disse pela primeira vez que nao tem nada da nota de EPEC vencida, ou da substituida na UF sem
+    /// inutilizacao ([`Registro::nao_consta_desde`]).
     pub(crate) fn anotar_nao_consta(&self, chave: &str, agora: i64) -> Result<(), ErroNotas> {
         self.alterar(chave, |r| {
             r.nao_consta_desde.get_or_insert(agora);

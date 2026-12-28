@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A NFC-e na aplicacao: numeracao propria, CSC, emissao nos quatro desfechos, retomada, contingencia off-line, aviso de
-//! prazo do cancelamento e o aviso "ao fechar o caixa". Transporte falso: nenhum teste toca a rede, o cofre real nem a
+//! prazo do cancelamento e o aviso "ao fechar o caixa". Transporte de teste: nenhum teste toca a rede, o cofre real nem a
 //! configuracao do usuario.
 
 use std::path::Path;
@@ -19,7 +19,7 @@ use super::{
 use crate::cofre::{Cofre, CofreEmMemoria};
 use crate::config::Config;
 use crate::nfe::testes_comuns::{
-    agora, cliente, config_com, consulta, envio, evento, ok, pedido, ret_status, tempo, Falso,
+    agora, cliente, config_com, consulta, envio, evento, ok, pedido, ret_status, tempo, Gravador,
     Resp, AUT, CON, EVT, HOM, NPROT, STA,
 };
 use crate::nfe::{self, Contexto};
@@ -30,15 +30,15 @@ use crate::testes_comuns::PastaTemporaria;
 /// O valor do CSC dos testes: ficticio, so' para procurar vazamento.
 const CSC_TESTE: &str = "ZZTESTECSC0123456789ABCDEF000000";
 
-/// Tudo de um teste da NFC-e: pasta, configuracao (vista pela NFC-e), certificado, pastas dos dois modelos, cliente falso.
+/// Tudo de um teste da NFC-e: pasta, configuracao (vista pela NFC-e), certificado, pastas dos dois modelos, cliente de teste.
 struct C65 {
     pasta: PastaTemporaria,
     config: Config,
     certificado: rustnf::assinatura::cert_a1::Certificado,
     notas: NotasNfe,
     notas55: NotasNfe,
-    cliente: rustnf::nfe::sefaz::ClienteSefaz<Falso>,
-    falso: Falso,
+    cliente: rustnf::nfe::sefaz::ClienteSefaz<Gravador>,
+    gravador: Gravador,
     cofre: CofreEmMemoria,
 }
 
@@ -47,20 +47,20 @@ impl C65 {
         let pasta = PastaTemporaria::nova(rotulo);
         let config = config_com(&pasta, extra).como_nfce();
         let raiz = pasta.caminho().join("notas");
-        let falso = Falso::novo(roteiro);
+        let gravador = Gravador::novo(roteiro);
         Self {
-            cliente: cliente(&config, falso.clone()),
+            cliente: cliente(&config, gravador.clone()),
             certificado: crate::nfe::testes_comuns::certificado(),
             notas: NotasNfe::abrir_nfce(&raiz).unwrap(),
             notas55: NotasNfe::abrir(&raiz).unwrap(),
             config,
-            falso,
+            gravador,
             cofre: CofreEmMemoria::novo(),
             pasta,
         }
     }
 
-    fn ctx(&self) -> Contexto<'_, Falso> {
+    fn ctx(&self) -> Contexto<'_, Gravador> {
         Contexto::novo(
             &self.cliente,
             &self.certificado,
@@ -71,7 +71,7 @@ impl C65 {
         .com_qr(opcoes_qr(&self.cofre, &self.config).unwrap())
     }
 
-    fn ctx55(&self) -> Contexto<'_, Falso> {
+    fn ctx55(&self) -> Contexto<'_, Gravador> {
         Contexto::novo(
             &self.cliente,
             &self.certificado,
@@ -81,12 +81,12 @@ impl C65 {
         .com_agora(agora())
     }
 
-    fn depois(&self, s: i64) -> Contexto<'_, Falso> {
+    fn depois(&self, s: i64) -> Contexto<'_, Gravador> {
         self.ctx().com_agora(agora() + Duration::seconds(s))
     }
 
     fn roteiro(&self, r: Vec<(&'static str, Resp)>) {
-        self.falso.programar(r);
+        self.gravador.programar(r);
     }
 }
 
@@ -395,7 +395,11 @@ async fn offline_grava_pendente_com_o_prazo_e_a_retomada_transmite() {
     // 03/10/2026 e' sabado: o primeiro dia util depois e' segunda, 05/10, ate 23:59
     assert_eq!(g.prazo, "05/10/2026 23:59");
     assert!(g.frase().contains("NAO foi enviada"));
-    assert_eq!(c.falso.servicos().len(), 0, "off-line nao fala com a SEFAZ");
+    assert_eq!(
+        c.gravador.servicos().len(),
+        0,
+        "off-line nao fala com a SEFAZ"
+    );
     let r = c.notas.registro(&g.chave).unwrap();
     assert_eq!(r.situacao, Situacao::Pendente);
     assert!(r.offline && r.prazo.is_some());
@@ -477,7 +481,7 @@ async fn sefaz_fora_do_ar_antes_de_enviar_emite_off_line_e_no_ar_envia() {
         .await
         .unwrap();
     assert!(matches!(e, Emissao::Offline(_)));
-    assert_eq!(c.falso.servicos(), vec![STA]);
+    assert_eq!(c.gravador.servicos(), vec![STA]);
 
     c.roteiro(vec![
         (STA, ok(STA, &ret_status("107", "Servico em Operacao"))),

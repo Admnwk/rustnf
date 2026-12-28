@@ -224,6 +224,8 @@ pub struct LinhaDaRetomada {
     pub gravidade: Gravidade,
     /// A situacao depois; `None` = saiu da pasta (recusada).
     pub situacao: Option<Situacao>,
+    /// A SEFAZ nao a tinha: a retomada a enviou (e nao so' achou a que ja estava la').
+    pub enviada: bool,
 }
 
 /// O que a retomada fez com o lote.
@@ -283,10 +285,19 @@ impl ResumoDaRetomada {
             .filter(|l| l.gravidade == Gravidade::Erro)
             .count()
             .saturating_sub(vencidas);
+        // a UF e' a mesma no lote todo
+        let inutiliza = feitos
+            .iter()
+            .any(|f| f.status == "epec_vencido" && f.a_fazer() == "inutilizar");
         let venceu = if vencidas > 0 {
             format!(
-                "{} da lista: o prazo do EPEC passou sem ele chegar à SEFAZ. Inutilize o número.",
-                contagem(vencidas, "nota saiu", "notas saíram")
+                "{} da lista: o prazo do EPEC passou sem ele chegar à SEFAZ.{}",
+                contagem(vencidas, "nota saiu", "notas saíram"),
+                if inutiliza {
+                    " Inutilize o número."
+                } else {
+                    ""
+                }
             )
         } else {
             String::new()
@@ -357,9 +368,32 @@ impl ResumoDaRetomada {
     }
 }
 
-/// O que a pessoa tem de fazer com a nota que um EPEC substituiu: cancelar, inutilizar ou falar com o contador.
-fn providencia(f: &Retomada) -> Option<&str> {
-    f.aviso.as_deref().filter(|_| !f.a_fazer().is_empty())
+/// O que a pessoa tem de fazer com a nota que um EPEC substituiu: cancelar, inutilizar, retomar de novo ou falar com o contador.
+fn providencia(f: &Retomada) -> Option<String> {
+    let aviso = f
+        .aviso
+        .as_ref()
+        .filter(|_| !f.a_fazer().is_empty() && f.status != "epec_vencido")?;
+    Some(match (f.a_fazer(), f.status) {
+        ("inutilizar", _) => format!(
+            "a SEFAZ não tem esta nota: use Inutilizar números com o {}",
+            f.numero
+        ),
+        ("consultar", "nao_recebida") if f.espera_a_confirmacao() => {
+            "a SEFAZ não tem esta nota, trocada por outra em EPEC. Use Retomar de novo daqui a 1 hora, para confirmar: aí ela sai da lista"
+                .to_string()
+        }
+        ("consultar", "nao_recebida") => {
+            "a SEFAZ não tem esta nota, e o EPEC no lugar dela ainda está sem resposta: use Retomar de novo"
+                .to_string()
+        }
+        _ => aviso.clone(),
+    })
+}
+
+/// A retomada mandou a nota (ou o EPEC dela), em vez de so' achar na consulta o que ja estava la'.
+fn enviou(f: &Retomada) -> bool {
+    matches!(f.acao, "reenviou" | "transmitiu" | "registrou")
 }
 
 fn linha(f: &Retomada) -> LinhaDaRetomada {
@@ -367,9 +401,10 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         return LinhaDaRetomada {
             chave: f.chave.clone(),
             numero: f.numero.clone(),
-            texto: aviso.to_string(),
+            texto: aviso,
             gravidade: Gravidade::Aviso,
             situacao: f.situacao,
+            enviada: enviou(f),
         };
     }
     if (f.acao, f.status) == ("registrou", "rejeitada") {
@@ -389,6 +424,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             ),
             gravidade: Gravidade::Erro,
             situacao: f.situacao,
+            enviada: enviou(f),
         };
     }
     let (gravidade, texto) = match (f.status, f.situacao) {
@@ -412,7 +448,19 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ("denegada", _) => (Gravidade::Erro, "a SEFAZ negou o uso desta nota"),
         ("epec_vencido", _) => (
             Gravidade::Erro,
-            "o EPEC não chegou a ser registrado e o prazo de 1 dia passou: a nota saiu da lista; inutilize o número dela",
+            if f.a_fazer() == "inutilizar" {
+                "o EPEC não chegou a ser registrado e o prazo de 1 dia passou: a nota saiu da lista; inutilize o número dela"
+            } else {
+                "o EPEC não chegou a ser registrado e o prazo de 1 dia passou: a nota saiu da lista, e o número dela fica pulado, sem nada a enviar"
+            },
+        ),
+        ("numero_pulado", _) if f.venda_sem_nota() => (
+            Gravidade::Aviso,
+            "a SEFAZ confirmou que não tem esta nota, e ela saiu da lista. Confira a que estava no lugar dela, por EPEC: ela foi cancelada ou denegada, ou não se leu, e a venda pode ter ficado sem nota",
+        ),
+        ("numero_pulado", _) => (
+            Gravidade::Ok,
+            "a SEFAZ confirmou que não tem esta nota, trocada por outra em EPEC: ela saiu da lista, e o número dela fica pulado, sem nada a enviar",
         ),
         ("outro_ambiente", _) => (
             Gravidade::Aviso,
@@ -449,7 +497,9 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
     };
     // o que a pasta nao guardou direito vai junto do que a SEFAZ disse; nos primeiros o texto ja' diz tudo
     let (gravidade, texto) = match (f.status, &f.aviso) {
-        ("" | "outro_ambiente" | "epec_vencido", _) | (_, None) => (gravidade, texto.to_string()),
+        ("" | "outro_ambiente" | "epec_vencido" | "numero_pulado", _) | (_, None) => {
+            (gravidade, texto.to_string())
+        }
         (_, Some(aviso)) => (
             if gravidade == Gravidade::Ok {
                 Gravidade::Aviso
@@ -480,6 +530,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         texto,
         gravidade,
         situacao: f.situacao,
+        enviada: enviou(f),
     }
 }
 
@@ -557,6 +608,19 @@ mod testes {
             feita("epec_vencido", "consultou", None),
             feita("rejeitada", "reenviou", None),
         ];
+        let l = linha(&os_dois[0]);
+        assert!(
+            l.texto.contains("fica pulado") && !l.texto.contains("inutilize"),
+            "{l:?}"
+        );
+        let r = ResumoDaRetomada::do_resultado(Ok(os_dois.clone()));
+        assert!(!r.texto.contains("Inutilize"), "{}", r.texto);
+        // a UF que ainda inutiliza
+        os_dois[0].resultado = serde_json::json!({"a_fazer": "inutilizar"});
+        os_dois[0].aviso = Some("o prazo passou; inutilize o numero 7".into());
+        let l = linha(&os_dois[0]);
+        assert_eq!(l.gravidade, Gravidade::Erro);
+        assert!(l.texto.ends_with("inutilize o número dela"), "{l:?}");
         os_dois[1].chave = "outra".into();
         let r = ResumoDaRetomada::do_resultado(Ok(os_dois));
         // cada linha leva a chave da sua nota: a tela mostra o motivo da nota certa
@@ -640,6 +704,12 @@ mod testes {
         )]));
         assert_eq!(r.gravidade, Gravidade::Ok);
         assert!(r.linhas[0].texto.contains("já a tinha autorizado"));
+        assert!(!r.linhas[0].enviada, "so' consultou");
+        let autorizada = Some(Situacao::Autorizada);
+        for acao in ["reenviou", "transmitiu"] {
+            let r = ResumoDaRetomada::do_resultado(Ok(vec![feita("autorizada", acao, autorizada)]));
+            assert!(r.linhas[0].enviada, "{acao}");
+        }
         let r = ResumoDaRetomada::do_resultado(Ok(vec![feita(
             "sem_resposta",
             "consultou",
@@ -666,8 +736,50 @@ mod testes {
             let r = ResumoDaRetomada::do_resultado(Ok(vec![f]));
             assert_eq!(r.gravidade, Gravidade::Aviso);
             assert!(r.texto.contains("providência sua"), "{status}: {}", r.texto);
-            assert_eq!(r.linhas[0].texto, "fale com o contador");
+            let texto = &r.linhas[0].texto;
+            if a_fazer == "inutilizar" {
+                assert!(texto.ends_with("use Inutilizar números com o 7"), "{texto}");
+            } else {
+                assert_eq!(texto, "fale com o contador");
+            }
         }
+    }
+
+    /// AC, BA e SP nao recebem mais o pedido de inutilizacao: nada na tela pode mandar inutilizar.
+    #[test]
+    fn a_trocada_que_a_sefaz_nao_tem_onde_nao_se_inutiliza_espera_1_hora_e_sai_da_lista() {
+        let mut f = feita("nao_recebida", "consultou", Some(Situacao::Pendente));
+        f.resultado =
+            serde_json::json!({"substituida_por": "k2", "a_fazer": "consultar", "espera": "epec"});
+        f.aviso = Some("a SEFAZ nao tem esta nota".into());
+        let texto = linha(&f).texto;
+        assert!(
+            texto.contains("EPEC no lugar dela ainda está sem resposta")
+                && !texto.contains("1 hora"),
+            "{texto}"
+        );
+        f.resultado["espera"] = "confirmacao".into();
+        let r = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+        assert_eq!(r.gravidade, Gravidade::Aviso);
+        let texto = &r.linhas[0].texto;
+        assert!(texto.contains("daqui a 1 hora"), "{texto}");
+        assert!(!texto.to_lowercase().contains("inutiliz"), "{texto}");
+
+        let mut f = feita("numero_pulado", "consultou", None);
+        f.resultado = serde_json::json!({"substituida_por": "k2"});
+        f.aviso = Some("a SEFAZ nao tem esta nota".into());
+        let r = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+        assert_eq!(r.gravidade, Gravidade::Ok, "{}", r.texto);
+        let texto = &r.linhas[0].texto;
+        assert!(
+            texto.contains("saiu da lista") && !texto.to_lowercase().contains("inutiliz"),
+            "{texto}"
+        );
+        let mut f = feita("numero_pulado", "consultou", None);
+        f.resultado = serde_json::json!({"substituida_por": "k2", "sem_nota": true});
+        let l = linha(&f);
+        assert_eq!(l.gravidade, Gravidade::Aviso);
+        assert!(l.texto.contains("sem nota"), "{l:?}");
     }
 
     /// A NF-e do EPEC saiu, e a original ja estava autorizada: "tudo resolvido" esconderia a segunda nota da venda.

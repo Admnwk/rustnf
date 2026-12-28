@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A confirmacao e a recusa com um `Motor` falso: nada de rede, nem de cofre, nem de pasta do usuario.
+//! A confirmacao e a recusa com um `Motor` de teste: nada de rede, nem de cofre, nem de pasta do usuario.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -22,7 +22,7 @@ use crate::testes_comuns::PastaTemporaria;
 use crate::trilha::{Face, Solicitante, Trilha};
 
 /// Um motor que conta quantas vezes a Sefin foi chamada.
-struct Falso {
+struct Gravador {
     raiz: PathBuf,
     limites: Limites,
     config: Config,
@@ -36,7 +36,7 @@ struct Falso {
     na_rede: Mutex<Vec<(bool, bool)>>,
 }
 
-impl Falso {
+impl Gravador {
     fn novo(raiz: &Path, limites: Limites) -> Self {
         Self {
             raiz: raiz.to_path_buf(),
@@ -55,7 +55,7 @@ impl Falso {
     }
 }
 
-impl Motor for Falso {
+impl Motor for Gravador {
     fn raiz(&self) -> Option<&Path> {
         Some(&self.raiz)
     }
@@ -172,7 +172,7 @@ fn limite_de(texto: &str) -> Limites {
 }
 
 /// Guarda um pedido de emissao como o agente o guardaria.
-fn guardar_emissao(m: &Falso) -> String {
+fn guardar_emissao(m: &Gravador) -> String {
     let args = dps();
     let p = previa_do_pedido(m, Acao::EmitirNfse, &args).unwrap();
     let agente = Quem {
@@ -200,7 +200,7 @@ fn estado(raiz: &Path, id: &str) -> Estado {
 #[tokio::test]
 async fn duas_confirmacoes_em_seguida_enviam_uma_vez() {
     let p = PastaTemporaria::nova("agente-2x");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let id = guardar_emissao(&m);
     let (a, s) = confirmar(&m, &pessoa(), &id).await.unwrap();
     assert_eq!(a.estado, Estado::Confirmado);
@@ -214,7 +214,7 @@ async fn duas_confirmacoes_em_seguida_enviam_uma_vez() {
 #[tokio::test]
 async fn duas_confirmacoes_ao_mesmo_tempo_enviam_uma_vez() {
     let p = PastaTemporaria::nova("agente-par");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let id = guardar_emissao(&m);
     let (q1, q2) = (pessoa(), pessoa());
     let (a, b) = tokio::join!(confirmar(&m, &q1, &id), confirmar(&m, &q2, &id));
@@ -225,7 +225,7 @@ async fn duas_confirmacoes_ao_mesmo_tempo_enviam_uma_vez() {
 #[test]
 fn duas_confirmacoes_em_threads_diferentes_enviam_uma_vez() {
     let p = PastaTemporaria::nova("agente-thr");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let id = guardar_emissao(&m);
     let certos: usize = std::thread::scope(|s| {
         let tarefas: Vec<_> = (0..2)
@@ -251,7 +251,7 @@ fn duas_confirmacoes_em_threads_diferentes_enviam_uma_vez() {
 #[tokio::test]
 async fn pedido_recusado_expirado_ou_inexistente_nao_se_confirma() {
     let p = PastaTemporaria::nova("agente-nao");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let id = guardar_emissao(&m);
     recusar(&m, &pessoa(), &id, "nao era para emitir").unwrap();
     let e = confirmar(&m, &pessoa(), &id).await.unwrap_err();
@@ -281,7 +281,7 @@ async fn pedido_recusado_expirado_ou_inexistente_nao_se_confirma() {
 #[tokio::test]
 async fn limite_estourado_recusa_e_vai_ao_registro() {
     let p = PastaTemporaria::nova("agente-lim");
-    let m = Falso::novo(p.caminho(), limite_de("0,50"));
+    let m = Gravador::novo(p.caminho(), limite_de("0,50"));
     let id = guardar_emissao_sem_limite(p.caminho());
     let e = confirmar(&m, &pessoa(), &id).await.unwrap_err();
     assert!(e.to_string().contains("limite de valor por nota"), "{e}");
@@ -298,13 +298,13 @@ async fn limite_estourado_recusa_e_vai_ao_registro() {
 
 /// Guarda o pedido com um motor sem limite (o pedido nasce antes de o limite apertar).
 fn guardar_emissao_sem_limite(raiz: &Path) -> String {
-    guardar_emissao(&Falso::novo(raiz, Limites::default()))
+    guardar_emissao(&Gravador::novo(raiz, Limites::default()))
 }
 
 #[tokio::test]
 async fn acima_do_limite_confirma_e_deixa_a_marca_no_registro() {
     let p = PastaTemporaria::nova("agente-acima");
-    let m = Falso::novo(p.caminho(), limite_de("0,50"));
+    let m = Gravador::novo(p.caminho(), limite_de("0,50"));
     let id = guardar_emissao_sem_limite(p.caminho());
     let mut quem = pessoa();
     quem.acima_do_limite = true;
@@ -330,7 +330,7 @@ async fn acima_do_limite_confirma_e_deixa_a_marca_no_registro() {
 #[tokio::test]
 async fn recusa_guarda_o_motivo_e_deixa_duas_linhas_no_registro() {
     let p = PastaTemporaria::nova("agente-rec");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let id = guardar_emissao(&m);
     let a = recusar(&m, &pessoa(), &id, "valor errado").unwrap();
     assert_eq!(a.estado, Estado::Recusado);
@@ -352,8 +352,8 @@ async fn recusa_guarda_o_motivo_e_deixa_duas_linhas_no_registro() {
 #[tokio::test]
 async fn erro_da_execucao_fecha_o_pedido_como_falhou() {
     let p = PastaTemporaria::nova("agente-falha");
-    let m = Falso::novo(p.caminho(), Limites::default());
-    // uma acao que o motor falso nao sabe fazer
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    // uma acao que o motor de teste nao sabe fazer
     let a = Armazem::abrir(p.caminho())
         .criar(
             crate::aguardando::Novo {
@@ -389,7 +389,7 @@ fn quem_da_janela_e_a_face_janela_com_perfil_local() {
 #[tokio::test]
 async fn confirmacao_interrompida_e_repetida_manda_o_mesmo_numero_de_dps() {
     let p = PastaTemporaria::nova("agente-repete");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     // o pedido sem numero: quem numera e' a pasta
     let mut args = dps();
     args.as_object_mut().unwrap().remove("numero");
@@ -438,7 +438,7 @@ async fn confirmacao_interrompida_e_repetida_manda_o_mesmo_numero_de_dps() {
 #[tokio::test]
 async fn o_numero_fixado_segue_reservado_ate_o_fim_da_emissao() {
     let p = PastaTemporaria::nova("agente-reserva-adiante");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let mut args = dps();
     args.as_object_mut().unwrap().remove("numero");
     let previa = previa_do_pedido(&m, Acao::EmitirNfse, &args).unwrap();
@@ -468,7 +468,7 @@ async fn o_numero_fixado_segue_reservado_ate_o_fim_da_emissao() {
 #[test]
 fn limite_ligado_recusa_o_pedido_sem_valor() {
     let p = PastaTemporaria::nova("agente-sem-valor");
-    let m = Falso::novo(p.caminho(), limite_de("100.00"));
+    let m = Gravador::novo(p.caminho(), limite_de("100.00"));
     for e in [
         conferir_limites(&m, None).unwrap_err(),
         reservar_limite(&m, None, false).unwrap_err(),
@@ -479,7 +479,7 @@ fn limite_ligado_recusa_o_pedido_sem_valor() {
         );
     }
     assert!(conferir_limites(&m, Some(5000)).is_ok());
-    let livre = Falso::novo(p.caminho(), Limites::default());
+    let livre = Gravador::novo(p.caminho(), Limites::default());
     assert!(conferir_limites(&livre, None).is_ok());
     assert!(reservar_limite(&livre, None, false).unwrap().is_none());
 }
@@ -488,7 +488,7 @@ fn limite_ligado_recusa_o_pedido_sem_valor() {
 #[test]
 fn registrar_desfecho_diz_se_gravou() {
     let p = PastaTemporaria::nova("agente-desfecho");
-    let m = Falso::novo(p.caminho(), Limites::default());
+    let m = Gravador::novo(p.caminho(), Limites::default());
     let l = pessoa().linha("emitir_nfse");
     assert!(registrar_desfecho(
         &m,
@@ -497,7 +497,7 @@ fn registrar_desfecho_diz_se_gravou() {
     // a pasta da trilha virou um arquivo: nada grava
     let ruim = PastaTemporaria::nova("agente-desfecho-ruim");
     std::fs::write(ruim.caminho().join("trilha"), b"x").unwrap();
-    let m = Falso::novo(ruim.caminho(), Limites::default());
+    let m = Gravador::novo(ruim.caminho(), Limites::default());
     assert!(!registrar_desfecho(
         &m,
         &l.desfecho(Utc::now(), crate::trilha::Desfecho::Ok, None)

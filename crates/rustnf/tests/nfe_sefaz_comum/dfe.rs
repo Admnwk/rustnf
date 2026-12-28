@@ -18,9 +18,9 @@ use rustnf::nfe::sefaz::{ClienteSefaz, Config};
 use rustnf::nfe::vigencias::Ambiente::Homologacao;
 
 use super::eventos::proc_na_consulta;
-use super::{nfe, prot_ok, Falso, Resp, NS};
+use super::{nfe, prot_ok, Gravador, Resp, NS};
 
-/// O espaco de nomes do WSDL (e o nome do servico no roteiro do transporte falso).
+/// O espaco de nomes do WSDL (e o nome do servico no roteiro do transporte de teste).
 pub const DIST: &str = "NFeDistribuicaoDFe";
 /// O CNPJ ficticio do interessado (destinatario).
 pub const CNPJ: &str = "11222333000181";
@@ -145,7 +145,7 @@ pub fn meio_dia() -> DateTime<Utc> {
 }
 
 /// Cliente de SP, em homologacao, com o relogio nas maos do teste.
-pub fn cliente_dist(f: Falso) -> (ClienteSefaz<Falso>, Relogio) {
+pub fn cliente_dist(f: Gravador) -> (ClienteSefaz<Gravador>, Relogio) {
     let relogio: Relogio = Arc::new(Mutex::new(meio_dia()));
     let r2 = relogio.clone();
     let c = ClienteSefaz::com_transporte(Config::novo("SP", Homologacao), f)

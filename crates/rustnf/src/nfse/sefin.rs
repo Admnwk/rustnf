@@ -11,7 +11,7 @@
 //! DPS e' assinada UMA vez; falha de transporte ou E0014 -> `GET /dps/{id}`: achou a chave = `Autorizada` com
 //! `recuperada`; senao = `Pendente` com o MESMO XML para `reenviar` (o SEFIN deduplica pelo Id); nunca DPS nova.
 //! So' o 404 da propria Sefin (`e_404_da_sefin`) prova que a DPS, a nota ou o evento nao existe: o de um proxy nao diz nada.
-//! Transporte por trait (`Transporte`): o teste injeta o falso; `TransporteHttps` e' o real.
+//! Transporte por trait (`Transporte`): o teste injeta um sem rede; `TransporteHttps` e' o real.
 
 use std::time::Duration;
 
@@ -73,7 +73,7 @@ pub struct TransporteHttps {
 pub type TransporteReqwest = TransporteHttps;
 
 impl TransporteHttps {
-    /// `ca_pem` = raiz EXTRA de confianca (por exemplo, de um simulador local), somada as da Mozilla.
+    /// `ca_pem` = raiz EXTRA de confianca (por exemplo, de um servidor de teste local), somada as da Mozilla.
     ///
     /// # Errors
     ///
@@ -330,7 +330,7 @@ pub(super) fn base_segura(url: &str) -> Result<String, ErroNfse> {
     }
     Err(ErroNfse::novo(
         "",
-        "endereco do servico invalido: use https (http so' no proprio computador, para simulador)",
+        "endereco do servico invalido: use https (http so' no proprio computador, para servidor de teste)",
     ))
 }
 
@@ -339,7 +339,7 @@ pub struct ClienteNfse<T: Transporte> {
     pub ambiente: u8,
     pub sefin: String,
     /// Base do Ambiente de Dados Nacional (distribuicao de DF-e ao contribuinte, `nfse::adn`), escolhida pelo ambiente.
-    /// `com_adn` a sobrepoe (simulador local).
+    /// `com_adn` a sobrepoe (servidor de teste local).
     pub adn: String,
     /// O relogio das esperas da distribuicao (uma hora depois do "nenhum documento"), do `dhEvento` de
     /// [`ClienteNfse::registrar`] e da validade do A1 ao assinar a DPS. Padrao: o do sistema; o teste troca por um
@@ -355,13 +355,13 @@ pub struct ClienteNfse<T: Transporte> {
     /// o mesmo do `dhEmi`): a Sefin recusa o evento com data POSTERIOR ao recebimento (Anexo II v1.02, E1843), e um
     /// relogio adiantado de poucos segundos basta para isso.
     pub folga_relogio_s: u32,
-    /// `true` quando a base da Sefin veio de fora (simulador): `no_leiaute` nao a troca.
+    /// `true` quando a base da Sefin veio de fora (servidor de teste): `no_leiaute` nao a troca.
     sefin_proprio: bool,
     transporte: T,
 }
 
 impl ClienteNfse<TransporteHttps> {
-    /// Cliente real (`ambiente` 1 producao, 2 producao restrita). `sefin` sobrepoe a base (simulador local).
+    /// Cliente real (`ambiente` 1 producao, 2 producao restrita). `sefin` sobrepoe a base (servidor de teste local).
     pub fn real(
         certificado: Certificado,
         ambiente: u8,
@@ -441,7 +441,7 @@ impl<T: Transporte> ClienteNfse<T> {
         self.ambiente == 1 && self.leiaute == LEIAUTE_NT009
     }
 
-    /// Sobrepoe a base do ADN (simulador local). Passa pelo mesmo conferidor da base da Sefin: `https`, ou `http` so' no
+    /// Sobrepoe a base do ADN (servidor de teste local). Passa pelo mesmo conferidor da base da Sefin: `https`, ou `http` so' no
     /// proprio computador.
     ///
     /// # Errors

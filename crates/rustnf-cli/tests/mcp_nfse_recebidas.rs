@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As ferramentas MCP das NFS-e recebidas (`POST /mcp`), sobre o transporte falso: quais aparecem com e sem o Bearer, uma
+//! As ferramentas MCP das NFS-e recebidas (`POST /mcp`), sobre o transporte de teste: quais aparecem com e sem o Bearer, uma
 //! chamada por ferramenta, a recusa do ADN como `isError` e o campo desconhecido recusado sem chamada. Nenhum teste chama o
 //! ADN.
 
@@ -13,7 +13,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use axum::Router;
-use comum::adn_falso::*;
+use comum::adn_respostas::*;
 use comum::*;
 use rustnf_app::config::Emitente;
 use rustnf_app::notas::Notas;
@@ -27,11 +27,11 @@ const NOVAS: [&str; 3] = [
     "mostrar_nfse_recebida",
 ];
 
-fn app(pasta: &Pasta, respostas: Vec<Resp>) -> (Router, Falso) {
-    let falso = Falso::novo(roteiro(respostas));
+fn app(pasta: &Pasta, respostas: Vec<Resp>) -> (Router, Gravador) {
+    let gravador = Gravador::novo(roteiro(respostas));
     let estado = Estado::com_emissao(
         Config::default(),
-        Arc::new(cliente(falso.clone())),
+        Arc::new(cliente(gravador.clone())),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_emitente(Emitente {
@@ -39,7 +39,7 @@ fn app(pasta: &Pasta, respostas: Vec<Resp>) -> (Router, Falso) {
         ..Emitente::default()
     })
     .com_notas(Some(Notas::abrir(pasta.caminho("notas")).unwrap()));
-    (roteador(estado), falso)
+    (roteador(estado), gravador)
 }
 
 fn requisicao_mcp(metodo: &str, mut params: Value, extra: &[(&str, &str)]) -> Request<Body> {
@@ -157,7 +157,7 @@ async fn as_tres_ferramentas_so_aparecem_com_a_emissao_e_o_bearer() {
 async fn sincronizar_listar_e_mostrar_pelo_mcp() {
     let p = Pasta::nova();
     let tomador = chave_nfse(TERCEIRO, 5);
-    let (app, falso) = app(
+    let (app, gravador) = app(
         &p,
         vec![
             lote(vec![
@@ -202,17 +202,17 @@ async fn sincronizar_listar_e_mostrar_pelo_mcp() {
     let r = chamar(&app, "sincronizar_nfse_recebidas", json!({})).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(estruturado(&r)["status"], "aguarde");
-    assert_eq!(falso.chamadas().len(), 2);
+    assert_eq!(gravador.chamadas().len(), 2);
 }
 
 #[tokio::test]
 async fn a_recusa_e_o_campo_desconhecido_voltam_como_iserror() {
     let p = Pasta::nova();
-    let (app, falso) = app(&p, vec![recusa(400, "E2243", "consulta recusada")]);
+    let (app, gravador) = app(&p, vec![recusa(400, "E2243", "consulta recusada")]);
     let r = chamar(&app, "sincronizar_nfse_recebidas", json!({})).await;
     assert_eq!(r["isError"], true, "{r}");
     assert_eq!(estruturado(&r)["status"], "rejeitada");
-    assert_eq!(falso.chamadas().len(), 1);
+    assert_eq!(gravador.chamadas().len(), 1);
 
     for (nome, args) in [
         ("sincronizar_nfse_recebidas", json!({"lote": 1})),
@@ -230,5 +230,5 @@ async fn a_recusa_e_o_campo_desconhecido_voltam_como_iserror() {
         let r = chamar(&app, nome, args).await;
         assert_eq!(r["isError"], true, "{nome}: {r}");
     }
-    assert_eq!(falso.chamadas().len(), 1, "nenhuma recusa foi a rede");
+    assert_eq!(gravador.chamadas().len(), 1, "nenhuma recusa foi a rede");
 }

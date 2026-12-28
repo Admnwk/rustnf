@@ -36,6 +36,7 @@ use crate::modelo::nfce_caixa::{item_do_produto, quantidade_digitada, Cupom};
 use crate::modelo::nfce_config::{ambiente_da_nfce, por_que_o_csc_trava_o_caixa, EstadoCsc};
 use crate::modelo::nfce_desfecho::DesfechoCaixa;
 use crate::modelo::nfe_fiscal::Pagamento;
+use crate::modelo::nfe_lista::ARetomar;
 use crate::modelo::nfe_nova::ContextoNfe;
 use crate::modelo::nfe_produtos::{Cadastro, Produto};
 use crate::servicos::Servicos;
@@ -880,7 +881,16 @@ impl TelaCaixa {
             return;
         }
         self.dialogo.update(cx, |d, cx| {
-            d.iniciar(Operacao::Retomar, None, n, window, cx);
+            d.iniciar(
+                Operacao::Retomar,
+                None,
+                ARetomar {
+                    total: n,
+                    trocadas: 0,
+                },
+                window,
+                cx,
+            );
         });
     }
 
@@ -888,7 +898,16 @@ impl TelaCaixa {
     pub(super) fn retomar_do_desfecho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let n = self.pendentes.len().max(1);
         self.dialogo.update(cx, |d, cx| {
-            d.iniciar(Operacao::Retomar, None, n, window, cx);
+            d.iniciar(
+                Operacao::Retomar,
+                None,
+                ARetomar {
+                    total: n,
+                    trocadas: 0,
+                },
+                window,
+                cx,
+            );
         });
     }
 

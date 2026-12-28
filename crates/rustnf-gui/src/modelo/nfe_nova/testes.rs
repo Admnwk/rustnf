@@ -390,7 +390,7 @@ fn as_pendencias_dizem_o_passo_e_o_que_fazer() {
     d.entrega = Entrega::TransportadoraPorContaDoCliente;
     let p = pendencias(&d, &contexto(1, None));
     assert!(p.iter().any(|p| p.passo == PassoNfe::ComoEntrega));
-    // exterior: a tela diz o que falta em vez de fingir
+    // exterior: a tela diz o que falta em vez de calar
     let mut d = dados_basicos();
     d.exterior = true;
     let p = pendencias(&d, &contexto(1, None));

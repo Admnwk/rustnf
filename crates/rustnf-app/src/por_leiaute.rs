@@ -158,12 +158,12 @@ mod testes {
     use super::*;
     use crate::notas::Situacao;
     use crate::testes_comuns::PastaTemporaria;
-    use crate::testes_sefin::{chave, emissor, nfse_xml, registro, Falso};
+    use crate::testes_sefin::{chave, emissor, nfse_xml, registro, Gravador};
 
-    /// O cliente real de PRODUCAO, no leiaute pedido, sobre o transporte falso.
-    fn de_producao(falso: &Falso, leiaute: &str) -> Arc<dyn Emissor> {
-        let base = emissor(falso);
-        let c = ClienteNfse::com_transporte(base.certificado.clone(), 1, None, falso.clone())
+    /// O cliente real de PRODUCAO, no leiaute pedido, sobre o transporte de teste.
+    fn de_producao(gravador: &Gravador, leiaute: &str) -> Arc<dyn Emissor> {
+        let base = emissor(gravador);
+        let c = ClienteNfse::com_transporte(base.certificado.clone(), 1, None, gravador.clone())
             .unwrap()
             .no_leiaute(leiaute)
             .unwrap();
@@ -185,22 +185,26 @@ mod testes {
         p
     }
 
-    fn por_leiaute(falso: &Falso, leiaute: &str, pasta: &PastaTemporaria) -> EmissorPorLeiaute {
+    fn por_leiaute(
+        gravador: &Gravador,
+        leiaute: &str,
+        pasta: &PastaTemporaria,
+    ) -> EmissorPorLeiaute {
         let outro = if leiaute == LEIAUTE_NT009 {
             LEIAUTE_AUTO
         } else {
             LEIAUTE_NT009
         };
         EmissorPorLeiaute::novo(
-            de_producao(falso, leiaute),
+            de_producao(gravador, leiaute),
             leiaute,
-            de_producao(falso, outro),
+            de_producao(gravador, outro),
             pasta.caminho().to_path_buf(),
         )
     }
 
-    fn base_da_ultima(falso: &Falso) -> &'static str {
-        let url = falso.urls().pop().unwrap();
+    fn base_da_ultima(gravador: &Gravador) -> &'static str {
+        let url = gravador.urls().pop().unwrap();
         if url.contains(&format!("{SEFIN_PRODUCAO_102}/")) {
             "1.02"
         } else if url.contains(&format!("{SEFIN_PRODUCAO}/")) {
@@ -225,75 +229,75 @@ mod testes {
     #[tokio::test]
     async fn com_a_configuracao_no_102_a_nota_101_da_pasta_vai_aos_endpoints_101() {
         let pasta = pasta_dos_dois_leiautes();
-        let falso = Falso::novo().com_nota(1).com_nota(2).com_nota(3);
-        let e = por_leiaute(&falso, LEIAUTE_NT009, &pasta);
+        let gravador = Gravador::novo().com_nota(1).com_nota(2).com_nota(3);
+        let e = por_leiaute(&gravador, LEIAUTE_NT009, &pasta);
         assert_eq!(e.leiaute_da_nota(&chave(1)), Some(LEIAUTE_AUTO));
         assert_eq!(e.leiaute_da_nota(&chave(2)), Some(LEIAUTE_NT009));
         assert_eq!(e.leiaute_da_nota(&chave(3)), None);
 
         assert!(e.consultar(&chave(1)).await.ok());
-        assert_eq!(base_da_ultima(&falso), "1.01");
+        assert_eq!(base_da_ultima(&gravador), "1.01");
         assert!(e.consultar(&chave(2)).await.ok());
-        assert_eq!(base_da_ultima(&falso), "1.02");
+        assert_eq!(base_da_ultima(&gravador), "1.02");
         // fora da pasta: a configuracao
         assert!(e.consultar(&chave(3)).await.ok());
-        assert_eq!(base_da_ultima(&falso), "1.02");
+        assert_eq!(base_da_ultima(&gravador), "1.02");
         assert_eq!(e.ambiente(), 1);
     }
 
     #[tokio::test]
     async fn com_a_configuracao_no_101_a_nota_102_da_pasta_vai_aos_endpoints_102() {
         let pasta = pasta_dos_dois_leiautes();
-        let falso = Falso::novo()
+        let gravador = Gravador::novo()
             .com_nota(1)
             .com_nota(2)
             .com_evento(2, "101101", 1)
             .com_evento(1, "101101", 1);
-        let e = por_leiaute(&falso, LEIAUTE_AUTO, &pasta);
+        let e = por_leiaute(&gravador, LEIAUTE_AUTO, &pasta);
 
         e.consultar_evento(&chave(2), "101101", 1).await;
-        assert_eq!(base_da_ultima(&falso), "1.02");
+        assert_eq!(base_da_ultima(&gravador), "1.02");
         e.consultar_evento(&chave(1), "101101", 1).await;
-        assert_eq!(base_da_ultima(&falso), "1.01");
+        assert_eq!(base_da_ultima(&gravador), "1.01");
         e.cancelada(&chave(2)).await;
-        assert_eq!(base_da_ultima(&falso), "1.02");
+        assert_eq!(base_da_ultima(&gravador), "1.02");
         e.consultar(&chave(1)).await;
-        assert_eq!(base_da_ultima(&falso), "1.01");
+        assert_eq!(base_da_ultima(&gravador), "1.01");
     }
 
     #[tokio::test]
     async fn cancelamento_e_evento_da_nota_vao_pelo_leiaute_dela() {
         let pasta = pasta_dos_dois_leiautes();
-        let falso = Falso::novo()
+        let gravador = Gravador::novo()
             .com_nota(1)
             .com_nota(2)
             .evento_registrado(2, "101101")
             .evento_registrado(1, "101103");
-        let e = por_leiaute(&falso, LEIAUTE_AUTO, &pasta);
+        let e = por_leiaute(&gravador, LEIAUTE_AUTO, &pasta);
         let r = e
             .cancelar(&chave(2), "1", "Erro na emissao da nota fiscal")
             .await;
-        assert_eq!(base_da_ultima(&falso), "1.02", "{}", r.frase);
-        let falso1 = Falso::novo().evento_registrado(1, "101103");
-        let e1 = por_leiaute(&falso1, LEIAUTE_NT009, &pasta);
+        assert_eq!(base_da_ultima(&gravador), "1.02", "{}", r.frase);
+        let gravador1 = Gravador::novo().evento_registrado(1, "101103");
+        let e1 = por_leiaute(&gravador1, LEIAUTE_NT009, &pasta);
         let r = e1
             .registrar_evento("101103", &chave(1), "1", "Pedido de analise fiscal da nota")
             .await;
-        assert_eq!(base_da_ultima(&falso1), "1.01", "{}", r.frase);
+        assert_eq!(base_da_ultima(&gravador1), "1.01", "{}", r.frase);
     }
 
     #[tokio::test]
     async fn emissao_e_consulta_da_dps_seguem_a_configuracao() {
         let pasta = pasta_dos_dois_leiautes();
-        let falso = Falso::novo().com_dps(1);
-        let e = por_leiaute(&falso, LEIAUTE_NT009, &pasta);
+        let gravador = Gravador::novo().com_dps(1);
+        let e = por_leiaute(&gravador, LEIAUTE_NT009, &pasta);
         e.consultar_dps(&crate::testes_sefin::id_dps(1), false)
             .await;
-        assert_eq!(base_da_ultima(&falso), "1.02");
-        let e = por_leiaute(&falso, LEIAUTE_AUTO, &pasta);
+        assert_eq!(base_da_ultima(&gravador), "1.02");
+        let e = por_leiaute(&gravador, LEIAUTE_AUTO, &pasta);
         e.consultar_dps(&crate::testes_sefin::id_dps(1), false)
             .await;
-        assert_eq!(base_da_ultima(&falso), "1.01");
+        assert_eq!(base_da_ultima(&gravador), "1.01");
         assert!(!e.titular().is_empty());
     }
 }

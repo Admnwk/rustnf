@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As rotas `/nfe/recebidas/` em memoria, sobre o transporte falso e uma pasta temporaria: o que exige o Bearer e a
+//! As rotas `/nfe/recebidas/` em memoria, sobre o transporte de teste e uma pasta temporaria: o que exige o Bearer e a
 //! emissao, a sincronizacao, o bloqueio 656, a lista, o cursor e a manifestacao. Nenhum teste chama o Ambiente Nacional.
 
 mod comum;
 
 use axum::http::StatusCode;
-use comum::dfe_falso::*;
-use comum::nfe_falso::*;
+use comum::dfe_respostas::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use serde_json::{json, Value};
 
@@ -44,7 +44,7 @@ async fn sem_emissao_as_rotas_nao_existem_e_sem_o_bearer_sao_401() {
         let (st, _, _) = enviar(&leitura, requisicao(metodo, rota, &[], vec![])).await;
         assert_eq!(st, StatusCode::NOT_FOUND, "{metodo} {rota}");
     }
-    let (app, falso, _) = app_nfe(&p, vec![]);
+    let (app, gravador, _) = app_nfe(&p, vec![]);
     for (metodo, rota) in [
         ("GET", "/nfe/recebidas"),
         ("GET", "/nfe/recebidas/cursor"),
@@ -55,14 +55,14 @@ async fn sem_emissao_as_rotas_nao_existem_e_sem_o_bearer_sao_401() {
         let (st, _, _) = enviar(&app, requisicao(metodo, rota, &[], vec![])).await;
         assert_eq!(st, StatusCode::UNAUTHORIZED, "{metodo} {rota}");
     }
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn sincronizar_sem_corpo_baixa_lista_e_mostra_o_cursor() {
     let p = Pasta::nova();
     let (proc, chave) = nota_recebida(&config_nfe(&p), 1);
-    let (app, falso, _) = app_nfe(
+    let (app, gravador, _) = app_nfe(
         &p,
         vec![(
             DIST,
@@ -78,7 +78,7 @@ async fn sincronizar_sem_corpo_baixa_lista_e_mostra_o_cursor() {
     );
     assert_eq!(v["tipos"]["resumos"], 1);
     assert_eq!(v["tipos"]["notas"], 1);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 
     let (st, _, corpo) = enviar(&app, get("/nfe/recebidas", true)).await;
     let v = json_do_corpo(&corpo);
@@ -112,14 +112,14 @@ async fn sincronizar_sem_corpo_baixa_lista_e_mostra_o_cursor() {
 #[tokio::test]
 async fn o_656_volta_422_com_o_resultado_e_o_corpo_com_campo_desconhecido_nao_sai() {
     let p = Pasta::nova();
-    let (app, falso, _) = app_nfe(&p, vec![(DIST, bloqueio(0))]);
+    let (app, gravador, _) = app_nfe(&p, vec![(DIST, bloqueio(0))]);
     let (st, _, corpo) = enviar(&app, post_vazio("/nfe/recebidas/sincronizar")).await;
     let v = json_do_corpo(&corpo);
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
     assert_eq!(v["status"], "consumo_indevido");
     assert_eq!(v["cstat"], "656");
     assert_eq!(v["erro"]["codigo"], "recusa");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 
     // campo que o pedido nao conhece: recusado antes de qualquer envio (o roteiro esta vazio e derrubaria o teste)
     let (st, _, _) = enviar(

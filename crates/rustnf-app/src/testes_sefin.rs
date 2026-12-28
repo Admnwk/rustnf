@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Uma "Sefin" falsa para os testes da camada de aplicacao: o cliente real da biblioteca sobre um transporte que
+//! Respostas de teste da Sefin para os testes da camada de aplicacao: o cliente real da biblioteca sobre um transporte que
 //! nunca toca a rede. Tem notas, DPS, eventos e notas que nao respondem; e quem chamou o que, e quando.
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -84,9 +84,9 @@ pub(crate) struct Dados {
     respostas_de_post: VecDeque<Result<(u16, Vec<u8>), FalhaRede>>,
 }
 
-/// O transporte falso.
+/// O transporte de teste.
 #[derive(Clone)]
-pub(crate) struct Falso {
+pub(crate) struct Gravador {
     dados: Arc<Mutex<Dados>>,
     atraso: Duration,
     /// URL, quando comecou e quando terminou, de cada chamada
@@ -96,7 +96,7 @@ pub(crate) struct Falso {
     pub(crate) simultaneas: Arc<AtomicUsize>,
 }
 
-impl Falso {
+impl Gravador {
     pub(crate) fn novo() -> Self {
         Self {
             dados: Arc::default(),
@@ -184,7 +184,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -220,7 +220,7 @@ fn nao_achado(ambiente: u8, codigo: &str) -> Result<(u16, Vec<u8>), FalhaRede> {
     )
 }
 
-impl Falso {
+impl Gravador {
     fn responder(&self, metodo: &str, url: &str) -> Result<(u16, Vec<u8>), FalhaRede> {
         let mut d = self.dados.lock().unwrap();
         if metodo == "POST" {
@@ -289,8 +289,8 @@ impl Falso {
     }
 }
 
-/// O cliente real da Sefin, de ambiente 2, sobre o transporte falso.
-pub(crate) fn emissor(falso: &Falso) -> ClienteNfse<Falso> {
+/// O cliente real da Sefin, de ambiente 2, sobre o transporte de teste.
+pub(crate) fn emissor(gravador: &Gravador) -> ClienteNfse<Gravador> {
     let pfx = cert_a1::gerar_teste(
         "11222333000181",
         "OFICINA TESTE",
@@ -305,7 +305,7 @@ pub(crate) fn emissor(falso: &Falso) -> ClienteNfse<Falso> {
         cert_a1::carregar(&pfx, "teste").unwrap(),
         2,
         None,
-        falso.clone(),
+        gravador.clone(),
     )
     .unwrap()
 }

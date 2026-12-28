@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cliente da Sefin Nacional com transporte falso: autorizada, rejeitada, resposta perdida com nota emitida ->
+//! Cliente da Sefin Nacional com transporte de teste: autorizada, rejeitada, resposta perdida com nota emitida ->
 //! recuperada, sem nota -> mesmo XML, E0014, E1206/E1217 (transitorias), HTML de proxy, ambiente trocado, eventos e
 //! Testar.
 
@@ -89,14 +89,14 @@ type Roteiro = Vec<(&'static str, String, Resp)>;
 type Pedidos = Vec<(String, String, Option<Value>)>;
 
 #[derive(Clone, Default)]
-struct Falso {
+struct Gravador {
     roteiro: Arc<Mutex<Roteiro>>,
     pedidos: Arc<Mutex<Pedidos>>,
 }
 
-impl Falso {
+impl Gravador {
     fn novo(r: Vec<(&'static str, String, Resp)>) -> Self {
-        Falso {
+        Gravador {
             roteiro: Arc::new(Mutex::new(r)),
             ..Default::default()
         }
@@ -126,7 +126,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -168,8 +168,8 @@ fn nao_ha(url: &str) -> Value {
     }
 }
 
-fn cli(r: Vec<(&'static str, String, Resp)>) -> (ClienteNfse<Falso>, Falso) {
-    let f = Falso::novo(r);
+fn cli(r: Vec<(&'static str, String, Resp)>) -> (ClienteNfse<Gravador>, Gravador) {
+    let f = Gravador::novo(r);
     (
         ClienteNfse::com_transporte(a1(), 2, None, f.clone()).unwrap(),
         f,
@@ -282,7 +282,7 @@ const RSA_SHA1: &str = "http://www.w3.org/2000/09/xmldsig#rsa-sha1";
 const RSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
 
 /// O XML que o cliente assinou e enviou no campo `campo` do primeiro pedido.
-fn enviado(f: &Falso, campo: &str) -> String {
+fn enviado(f: &Gravador, campo: &str) -> String {
     descompactar(f.pedidos()[0].2.as_ref().unwrap()[campo].as_str().unwrap()).unwrap()
 }
 
@@ -872,12 +872,16 @@ async fn consultar_nfse_e_cancelada() {
 #[test]
 fn base_http_so_no_loopback() {
     assert!(
-        ClienteNfse::com_transporte(a1(), 2, Some("http://127.0.0.1:9"), Falso::default()).is_ok()
+        ClienteNfse::com_transporte(a1(), 2, Some("http://127.0.0.1:9"), Gravador::default())
+            .is_ok()
     );
-    assert!(
-        ClienteNfse::com_transporte(a1(), 2, Some("http://exemplo.com.br"), Falso::default())
-            .is_err()
-    );
+    assert!(ClienteNfse::com_transporte(
+        a1(),
+        2,
+        Some("http://exemplo.com.br"),
+        Gravador::default()
+    )
+    .is_err());
 }
 
 /// O pedido de analise fiscal com a data do evento fixa, para o teste saber o que o SEFIN deve devolver.

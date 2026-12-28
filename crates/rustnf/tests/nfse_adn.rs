@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A distribuicao da NFS-e pelo ADN, uma chamada (`distribuir`), com transporte falso: o pedido, cada desfecho (documentos,
+//! A distribuicao da NFS-e pelo ADN, uma chamada (`distribuir`), com transporte de teste: o pedido, cada desfecho (documentos,
 //! nenhum documento, rejeicao, certificado, sem resposta) e a leitura dos documentos (papel do titular, evento, Base64
 //! simples e duplo, acima do limite, tipos desconhecidos). Cursor, lacunas e espera estao em `nfse_adn_cursor.rs`.
 
@@ -49,9 +49,9 @@ async fn o_pedido_vai_ao_adn_com_o_documento_do_proprio_certificado() {
 
 #[test]
 fn a_base_do_adn_segue_o_ambiente_e_a_sobreposicao_passa_pelo_conferidor() {
-    let prod = ClienteNfse::com_transporte(certificado(), 1, None, Falso::novo(vec![])).unwrap();
+    let prod = ClienteNfse::com_transporte(certificado(), 1, None, Gravador::novo(vec![])).unwrap();
     assert_eq!(prod.adn, ADN_PRODUCAO);
-    let rest = ClienteNfse::com_transporte(certificado(), 2, None, Falso::novo(vec![])).unwrap();
+    let rest = ClienteNfse::com_transporte(certificado(), 2, None, Gravador::novo(vec![])).unwrap();
     assert_eq!(rest.adn, ADN_RESTRITA);
     assert!(ADN_RESTRITA.ends_with("/contribuintes") && ADN_PRODUCAO.ends_with("/contribuintes"));
 
@@ -65,7 +65,8 @@ fn a_base_do_adn_segue_o_ambiente_e_a_sobreposicao_passa_pelo_conferidor() {
         "https://",
         "ftp://localhost",
     ] {
-        let c = ClienteNfse::com_transporte(certificado(), 2, None, Falso::novo(vec![])).unwrap();
+        let c =
+            ClienteNfse::com_transporte(certificado(), 2, None, Gravador::novo(vec![])).unwrap();
         assert!(c.com_adn(ruim).is_err(), "{ruim}");
     }
 }

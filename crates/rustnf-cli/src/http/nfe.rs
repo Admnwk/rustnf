@@ -25,7 +25,7 @@ pub use rustnf_app::agente::{
 
 use crate::erro::Erro;
 
-/// O transporte do servidor: o real (TLS mutuo pelo A1) ou, nos testes, um falso. Fica atras de um ponteiro para o
+/// O transporte do servidor: o real (TLS mutuo pelo A1) ou, nos testes, um de teste. Fica atras de um ponteiro para o
 /// servidor nao depender de qual e'.
 pub struct TransporteDin(Arc<dyn Transporte>);
 

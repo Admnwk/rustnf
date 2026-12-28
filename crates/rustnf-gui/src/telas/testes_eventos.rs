@@ -688,7 +688,7 @@ fn nota_de_outro_emitente_que_nao_e_do_tomador_nao_tem_acao_de_evento(cx: &mut T
 }
 
 #[gpui_kit::test]
-fn em_producao_confirmar_exige_a_marcacao_e_sem_ela_o_falso_nao_e_chamado(cx: &mut TestAppContext) {
+fn em_producao_confirmar_exige_a_marcacao_e_sem_ela_o_motor_nao_e_chamado(cx: &mut TestAppContext) {
     let c = cenario(cx, "producao", &[], &[], true);
     let chave = c.emissor.chave_da_nota_recebida().unwrap();
     consultar_a_chave(cx, &c, &chave);

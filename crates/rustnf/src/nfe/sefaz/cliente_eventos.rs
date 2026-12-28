@@ -655,8 +655,8 @@ impl<T: Transporte> ClienteSefaz<T> {
             return Err(ErroSefaz::novo(
                 format!(
                     "{} nao tem mais o servico de inutilizacao desde {corte} (NT 2023.002 v1.02, item 2.5, e Ajustes \
-                     SINIEF 38/2026 e 40/2026): o pedido nao foi enviado. A NT nao indica outro servico no lugar: \
-                     consulte a SEFAZ da UF",
+                     SINIEF 38/2026 e 40/2026): o pedido nao foi enviado. Nao ha outro pedido no lugar: o numero \
+                     pulado fica como esta, e a numeracao segue do seguinte",
                     self.uf
                 ),
                 "uf",

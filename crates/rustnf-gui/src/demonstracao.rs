@@ -79,7 +79,7 @@ pub struct Ensaio {
     /// O documento do emitente da configuracao: com ele a demonstracao ganha uma nota RECEBIDA (de outro emitente, com
     /// este documento como tomador), para clicar em Confirmar e Recusar.
     pub recebida_para: Option<String>,
-    /// O ADN de mentira das NFS-e recebidas (sem ele a demonstracao nao le o ADN).
+    /// O ADN de teste das NFS-e recebidas (sem ele a demonstracao nao le o ADN).
     pub adn: Option<AdnDemonstracao>,
 }
 

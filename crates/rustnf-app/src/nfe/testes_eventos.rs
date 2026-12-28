@@ -52,7 +52,7 @@ async fn cancelar_guarda_o_evento_marca_cancelada_e_usa_o_protocolo_da_pasta() {
     );
     // o nProt da autorizacao foi para a SEFAZ
     assert!(c
-        .falso
+        .gravador
         .corpos()
         .last()
         .unwrap()
@@ -203,7 +203,7 @@ async fn a_carta_de_correcao_numera_1_2_3_pela_pasta_e_a_recusada_nao_gasta_a_se
         .unwrap();
     assert_eq!(quarta.para_json()["sequencia"], 4);
     let sequencias: Vec<String> = c
-        .falso
+        .gravador
         .corpos()
         .iter()
         .skip(1)
@@ -268,7 +268,7 @@ async fn carta_alem_da_20a_e_de_nota_nao_autorizada_e_recusada_antes_da_rede() {
         erro.to_string().contains("so' se corrige nota autorizada"),
         "{erro}"
     );
-    assert!(c.falso.servicos().len() == 1, "so' a emissao foi a rede");
+    assert!(c.gravador.servicos().len() == 1, "so' a emissao foi a rede");
 }
 
 #[tokio::test]
@@ -316,13 +316,13 @@ async fn inutilizar_guarda_a_faixa_e_recusa_antes_da_rede_a_faixa_que_tem_nota()
         .is_file());
 
     // a faixa que tem a nota 1 nem vai a rede
-    let antes = c.falso.servicos().len();
+    let antes = c.gravador.servicos().len();
     let erro = inutilizar(&c.ctx(), None, 1, 3, "Numeros pulados por falha do sistema")
         .await
         .unwrap_err();
     assert_eq!(erro.codigo_saida(), 3);
     assert!(erro.to_string().contains(&chave), "{erro}");
-    assert_eq!(c.falso.servicos().len(), antes);
+    assert_eq!(c.gravador.servicos().len(), antes);
 
     // o 563 (a mesma faixa de novo) tambem e' faixa inutilizada
     let r = inutilizar(&c.ctx(), None, 4, 4, "Numero pulado por falha do sistema")

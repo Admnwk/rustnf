@@ -26,6 +26,7 @@ use gpui_kit::{
 };
 use rustnf::nfe::sefaz::evento::MotivoInsucesso;
 use rustnf_app::config::Config;
+use rustnf_app::notas::nfe::ambiente_de;
 use rustnf_app::segredo::Segredo;
 
 use super::pecas::botao_de_perigo;
@@ -36,9 +37,10 @@ use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::ambiente_da_nfe;
 use crate::modelo::nfe_entrega::{FormularioDeEntrega, ImagemDaEntrega, IMAGEM_MAXIMA};
 use crate::modelo::nfe_eventos::{
-    DesfechoNfe, FormularioDeCancelamentoNfe, FormularioDeCorrecao, FormularioDeInutilizacao,
-    PedidoNfe,
+    uf_sem_inutilizacao, DesfechoNfe, FormularioDeCancelamentoNfe, FormularioDeCorrecao,
+    FormularioDeInutilizacao, PedidoNfe,
 };
+use crate::modelo::nfe_lista::ARetomar;
 use crate::modelo::nfe_resultados::{ConsultaNfe, ResumoDaRetomada};
 use crate::servicos::{
     cancelar_doc, conferir_cancelamento_doc, consultar_doc, corrigir_nfe, entrega_nfe,
@@ -179,7 +181,7 @@ pub(super) struct DialogoNfe {
     /// Em producao: marcou "Entendo..." na retomada.
     pub(super) retomar_entendido: bool,
     /// Quantas notas a retomada vai tratar.
-    a_retomar: usize,
+    a_retomar: ARetomar,
     texto_oficial_aberto: bool,
     tocada: bool,
     pub(super) fase: Fase,
@@ -296,7 +298,7 @@ impl DialogoNfe {
             inutilizar: FormularioDeInutilizacao::default(),
             entrega: FormularioDeEntrega::default(),
             retomar_entendido: false,
-            a_retomar: 0,
+            a_retomar: ARetomar::default(),
             texto_oficial_aberto: false,
             tocada: false,
             fase: Fase::Preenchendo,
@@ -380,7 +382,7 @@ impl DialogoNfe {
         &mut self,
         op: Operacao,
         alvo: Option<AlvoNfe>,
-        a_retomar: usize,
+        a_retomar: ARetomar,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -400,12 +402,23 @@ impl DialogoNfe {
         matches!(self.fase, Fase::Preenchendo) && self.motivo_de_nao_enviar().is_none()
     }
 
+    /// Por que a UF do emitente nao inutiliza mais numeros (AC, BA e SP).
+    pub(super) fn sem_inutilizacao(&self) -> Option<String> {
+        let uf = &self.config.nfe.uf;
+        let hoje = chrono::Utc::now()
+            .with_timezone(&rustnf::nfse::base::fuso_da_sigla(uf))
+            .date_naive();
+        uf_sem_inutilizacao(uf, ambiente_de(&self.config.nfe.ambiente), hoje)
+    }
+
     fn motivo_de_nao_enviar(&self) -> Option<String> {
         let producao = self.producao();
         match self.operacao {
             Operacao::Cancelar => self.cancelar.motivo_de_nao_enviar(producao),
             Operacao::Corrigir => self.corrigir.motivo_de_nao_enviar(producao),
-            Operacao::Inutilizar => self.inutilizar.motivo_de_nao_enviar(producao),
+            Operacao::Inutilizar => self
+                .sem_inutilizacao()
+                .or_else(|| self.inutilizar.motivo_de_nao_enviar(producao)),
             Operacao::Retomar => (producao && !self.retomar_entendido).then(|| {
                 "Em produção, marque que você entende que as notas pendentes podem ser autorizadas."
                     .to_string()
@@ -740,7 +753,10 @@ impl DialogoNfe {
             );
             let operacao = c.operacao;
             let pode = c.pode_enviar();
-            let motivo = if preenchendo && operacao != Operacao::Conferir {
+            // onde nao se inutiliza mais, o corpo so' explica: nao ha' o que enviar
+            let envia = operacao != Operacao::Conferir
+                && !(operacao == Operacao::Inutilizar && c.sem_inutilizacao().is_some());
+            let motivo = if preenchendo && envia {
                 c.motivo_de_nao_enviar()
             } else {
                 None
@@ -768,7 +784,7 @@ impl DialogoNfe {
             let rodape = DialogFooter::new()
                 .child(
                     Button::new("nfe-dialogo-fechar")
-                        .label(if preenchendo && operacao != Operacao::Conferir {
+                        .label(if preenchendo && envia {
                             "Voltar"
                         } else {
                             "Fechar"
@@ -777,7 +793,7 @@ impl DialogoNfe {
                         .disabled(trabalhando)
                         .on_click(|_, window, cx| window.close_dialog(cx)),
                 )
-                .when(preenchendo && operacao != Operacao::Conferir, |f| {
+                .when(preenchendo && envia, |f| {
                     f.child(
                         Button::new("nfe-dialogo-enviar")
                             .label(rotulo)

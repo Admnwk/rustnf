@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! As ferramentas MCP dos cadastros de clientes, de servicos e de produtos (`POST /mcp`) e o pedido por referencia nas ferramentas de
-//! emissao e de conferencia, sobre o emissor falso: quais aparecem com e sem o Bearer, uma chamada por ferramenta, o que o
+//! emissao e de conferencia, sobre o emissor de teste: quais aparecem com e sem o Bearer, uma chamada por ferramenta, o que o
 //! agente recebe quando a referencia e ambigua, e o fluxo listar, cadastrar, conferir e emitir. Nenhum teste chama a Sefin.
 
 mod comum;
@@ -119,15 +119,15 @@ fn semear(pasta: &std::path::Path) {
         .unwrap();
 }
 
-fn cenario(respostas: Vec<(&'static str, String, Resp)>) -> (Pasta, Router, Falso, Notas) {
+fn cenario(respostas: Vec<(&'static str, String, Resp)>) -> (Pasta, Router, Gravador, Notas) {
     let pasta = Pasta::nova();
     let caminho = pasta.caminho("notas");
     let notas = Notas::abrir(&caminho).unwrap();
     notas.confirmar_numero("1", 41).unwrap();
     semear(&caminho);
-    let falso = Falso::novo(respostas);
-    let app = app_emissao_com_pasta(falso.clone(), &caminho);
-    (pasta, app, falso, notas)
+    let gravador = Gravador::novo(respostas);
+    let app = app_emissao_com_pasta(gravador.clone(), &caminho);
+    (pasta, app, gravador, notas)
 }
 
 #[tokio::test]
@@ -411,7 +411,7 @@ async fn uma_chamada_por_ferramenta_de_servico_e_importacao() {
 #[tokio::test]
 async fn o_fluxo_do_agente_conferir_e_emitir_por_referencia() {
     let (_, autorizada) = autorizada_completa(42);
-    let (_p, app, falso, notas) = cenario(vec![("POST", "/nfse".into(), autorizada)]);
+    let (_p, app, gravador, notas) = cenario(vec![("POST", "/nfse".into(), autorizada)]);
     let pedido = json!({
         "cliente": "cliente-teste", "servico": "revisao",
         "valores": {"total": {"percentual_sn": "4.50"}},
@@ -436,7 +436,7 @@ async fn o_fluxo_do_agente_conferir_e_emitir_por_referencia() {
         "cliente-teste"
     );
     assert_eq!(r["structuredContent"]["servico"]["codigo"], "revisao");
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
     assert_eq!(notas.proximo_numero("1").unwrap(), 42);
     // monta o XML
     let r = chamar(&app, "montar_dps", pedido.clone()).await;
@@ -448,13 +448,13 @@ async fn o_fluxo_do_agente_conferir_e_emitir_por_referencia() {
     assert_eq!(r["structuredContent"]["cliente"]["nome"], "Cliente Teste");
     assert_eq!(notas.proximo_numero("1").unwrap(), 43);
     // referencia ambigua na emissao: isError com os candidatos, nenhuma chamada nova a Sefin
-    let antes = falso.chamadas().len();
+    let antes = gravador.chamadas().len();
     let mut ambiguo = pedido.clone();
     ambiguo["cliente"] = json!("pao");
     let r = chamar(&app, "emitir_nfse", ambiguo).await;
     assert_eq!(r["isError"], true);
     assert!(texto(&r).contains("casa com 2 cadastros"), "{r}");
-    assert_eq!(falso.chamadas().len(), antes);
+    assert_eq!(gravador.chamadas().len(), antes);
     // `tomador` junto de `cliente`
     let mut dois = pedido;
     dois["tomador"] = json!({"nome": "X", "documento": "52998224725"});

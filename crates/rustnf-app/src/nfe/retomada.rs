@@ -18,9 +18,12 @@
 //! reenvia-la poderia deixar duas notas autorizadas para uma venda. O Manual de Contingencia da NF-e (MOC 7.00, Anexo III,
 //! item 2.3.3) manda, quando a operacao normal volta, CANCELAR a pendente que saiu autorizada e INUTILIZAR a numeracao da que
 //! nao foi autorizada nem denegada; a retomada diz qual dos dois e' o caso.
+//!
+//! Em AC, BA e SP o pedido de inutilizacao nao se aplica mais (Ajuste SINIEF 40/2026, clausula segunda, II): la' a pendente
+//! que a SEFAZ nao tem sai da pasta no segundo 217, [`ENTRE_OS_217`] depois do primeiro, e o numero fica pulado.
 
 use rustnf::nfe::sefaz::limbo::{self, Acao, Estado, NotaLocal, Politica};
-use rustnf::nfe::sefaz::{Desfecho, Resultado, Transporte};
+use rustnf::nfe::sefaz::{inutilizacao, Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
 use super::duas_notas::DuasNotas;
@@ -53,7 +56,8 @@ pub struct Retomada {
     /// A nota e' a do EPEC, e a que ela substituiu pede uma providencia que nenhuma outra linha desta retomada diz.
     pub duas_notas: Option<DuasNotas>,
     /// O nome do desfecho (`autorizada`, `sem_resposta`...); `outro_ambiente` na nota que nao e' do ambiente da
-    /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, e vazio nas demais que nao chegaram a rede.
+    /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, `numero_pulado` na substituida que a SEFAZ nao tem
+    /// e que saiu da pasta na UF sem inutilizacao, e vazio nas demais que nao chegaram a rede.
     pub status: &'static str,
 }
 
@@ -83,14 +87,27 @@ impl Retomada {
     }
 
     /// O que a pessoa tem de fazer com a nota substituida, pela norma (MOC 7.00, Anexo III, item 2.3.3): `cancelar` (a SEFAZ
-    /// a autorizou), `inutilizar` (a SEFAZ nao a tem) ou [`Registro::COM_O_CONTADOR`] (a SEFAZ tem o EPEC dela e o da nota
-    /// que a substituiu); vazio = nada. Vai no `resultado` da consulta.
+    /// a autorizou), `inutilizar` (a SEFAZ nao a tem, e a UF ainda inutiliza), `consultar` (retomar de novo) ou
+    /// [`Registro::COM_O_CONTADOR`] (a SEFAZ tem o EPEC dela e o da nota que a substituiu); vazio = nada. Vai no `resultado` da
+    /// consulta. No EPEC vencido, `inutilizar` ou vazio, conforme a UF.
     #[must_use]
     pub fn a_fazer(&self) -> &str {
         self.resultado
             .get("a_fazer")
             .and_then(Value::as_str)
             .unwrap_or_default()
+    }
+
+    /// A SEFAZ respondeu que nao tem esta nota, e ela so' espera a segunda consulta, uma hora depois da primeira.
+    #[must_use]
+    pub fn espera_a_confirmacao(&self) -> bool {
+        self.resultado[ESPERA] == "confirmacao"
+    }
+
+    /// A nota saiu com o numero pulado, e a do EPEC no lugar dela tambem nao vale (ou nao se leu).
+    #[must_use]
+    pub fn venda_sem_nota(&self) -> bool {
+        self.resultado["sem_nota"] == true
     }
 
     /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
@@ -392,6 +409,9 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             }
         }
     }
+    for f in saida.iter_mut().filter(|f| f.status == "numero_pulado") {
+        dizer_se_a_venda_ficou_sem_nota(notas, f);
+    }
     // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
     let sem_valor: Vec<(String, String)> = saida
         .iter()
@@ -481,6 +501,89 @@ fn prova_que_nao_ha_epec(cstat: &str) -> bool {
 /// minutos" (MOC 7.00, Visao Geral, 3.3.17.2).
 const ENTRE_OS_217: i64 = 3600;
 
+/// A SEFAZ da UF do emitente ainda recebe o pedido de inutilizacao? Em AC, BA e SP, nao.
+fn a_uf_inutiliza<T: Transporte>(ctx: &Contexto<'_, T>) -> bool {
+    let uf = ctx.cliente.uf();
+    let dia = ctx
+        .agora
+        .with_timezone(&rustnf::nfse::base::fuso_da_sigla(uf))
+        .date_naive();
+    // CALADO-OK: a UF ja foi conferida ao montar o cliente
+    inutilizacao::disponivel(uf, ctx.cliente.ambiente(), dia).unwrap_or(true)
+}
+
+/// O que se diz do numero que nao saiu na UF que nao inutiliza mais.
+fn fica_pulado<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> String {
+    format!(
+        "o numero {} fica pulado, sem nada a enviar: em {} o pedido de inutilizacao nao se aplica mais (Ajuste SINIEF 40/2026)",
+        r.numero,
+        ctx.cliente.uf()
+    )
+}
+
+/// O que a linha da substituida espera, no `resultado`: a resposta do EPEC no lugar dela, ou o segundo 217.
+const ESPERA: &str = "espera";
+
+/// A substituida que a SEFAZ nao tem, na UF que nao inutiliza mais: `(o que ela ainda espera, aviso)`; `None` = saiu da
+/// pasta. Ela so' sai no segundo 217, e com o EPEC no lugar dela ja respondido: recusado, ele devolveria a venda para esta
+/// nota. O destino da venda quem diz e' [`dizer_se_a_venda_ficou_sem_nota`], depois de o EPEC ser transmitido.
+fn encerrar_a_substituida<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    notas: &NotasNfe,
+    r: &Registro,
+    epec: &str,
+    agora: i64,
+) -> Result<(Option<&'static str>, String), ErroNotas> {
+    let sem_resposta = match notas.registro(&r.substituida_por) {
+        Ok(e) => e.situacao == Situacao::Pendente,
+        Err(ErroNotas::NaoEncontrada) => false,
+        Err(e) => return Err(e),
+    };
+    let primeiro = r.nao_consta_desde.unwrap_or(agora);
+    if !sem_resposta && agora.saturating_sub(primeiro) >= ENTRE_OS_217 {
+        let guardou = notas.encerrar_a_substituida(&r.chave)?;
+        return Ok((
+            None,
+            format!(
+                "a SEFAZ nao tem esta nota: ela saiu da pasta{}; {}",
+                if guardou { ", com o XML guardado" } else { "" },
+                fica_pulado(ctx, r)
+            ),
+        ));
+    }
+    notas.anotar_nao_consta(&r.chave, agora)?;
+    Ok(if sem_resposta {
+        (
+            Some("epec"),
+            format!(
+                "a SEFAZ nao tem esta nota, e o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo"
+            ),
+        )
+    } else {
+        (
+            Some("confirmacao"),
+            format!(
+                "a SEFAZ nao tem esta nota: retome de novo daqui a 1 hora, para confirmar, e ela sai da pasta; {}",
+                fica_pulado(ctx, r)
+            ),
+        )
+    })
+}
+
+/// A nota que saiu da pasta com o numero pulado: se a do EPEC, no lugar dela, foi cancelada ou denegada (ate' nesta mesma
+/// retomada), a venda ficou sem nota nenhuma, e a linha o diz.
+fn dizer_se_a_venda_ficou_sem_nota(notas: &NotasNfe, f: &mut Retomada) {
+    let aviso = match notas.registro(f.substituida_por()).map(|e| e.situacao) {
+        Ok(Situacao::Epec | Situacao::Autorizada | Situacao::Pendente) => return,
+        Ok(_) | Err(ErroNotas::NaoEncontrada) => {
+            "a NF-e do EPEC no lugar dela tambem nao vale: a venda ficou sem nota"
+        }
+        Err(_) => "a pasta nao leu a NF-e do EPEC no lugar dela: confira se ela vale",
+    };
+    f.aviso = juntos(f.aviso.take(), Some(aviso.into()));
+    f.resultado["sem_nota"] = json!(true);
+}
+
 /// O EPEC so' se registra ate' um dia depois da emissao (228): passado o prazo, a nota nao tem mais como sair.
 fn epec_vencido(r: &Registro, agora: chrono::DateTime<chrono::Utc>) -> bool {
     chrono::DateTime::parse_from_rfc3339(&r.emissao)
@@ -489,8 +592,13 @@ fn epec_vencido(r: &Registro, agora: chrono::DateTime<chrono::Utc>) -> bool {
 
 /// A nota de EPEC com o prazo vencido de que a UF nao sabe nada. Um 217 so' nao basta: o relogio daqui pode estar errado, e a
 /// UF que acabou de voltar ainda nao tem os EPEC. Com o segundo, [`ENTRE_OS_217`] depois, a nota sai da pasta; o numero nao
-/// volta a ser o proximo livre, e se inutiliza como o de qualquer nota que nao saiu.
-fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Retomada, ErroNotas> {
+/// volta a ser o proximo livre, e se inutiliza como o de qualquer nota que nao saiu (onde a UF ainda inutiliza).
+fn encerrar_o_vencido<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    notas: &NotasNfe,
+    r: &Registro,
+    agora: i64,
+) -> Result<Retomada, ErroNotas> {
     let com_aviso =
         |aviso: String| Retomada::so_aviso(r, "consultou", format!("Nota {}: {aviso}", r.chave));
     // o relogio da espera e' o do primeiro 217: retomar de novo antes da hora nao o adia
@@ -498,12 +606,20 @@ fn encerrar_o_vencido(notas: &NotasNfe, r: &Registro, agora: i64) -> Result<Reto
     if agora.saturating_sub(primeiro) >= ENTRE_OS_217 {
         gastar_o_numero(notas, r)?;
         notas.descartar_pendente(&r.chave)?;
+        let (resultado, numero) = if a_uf_inutiliza(ctx) {
+            (
+                json!({"a_fazer": "inutilizar"}),
+                format!("inutilize o numero {}", r.numero),
+            )
+        } else {
+            (Value::Null, fica_pulado(ctx, r))
+        };
         return Ok(Retomada {
             situacao: None,
             status: "epec_vencido",
+            resultado,
             ..com_aviso(format!(
-                "o EPEC dela nao chegou a ser registrado, e o prazo de 1 dia passou: a nota saiu da pasta; inutilize o numero {}",
-                r.numero
+                "o EPEC dela nao chegou a ser registrado, e o prazo de 1 dia passou: a nota saiu da pasta; {numero}"
             ))
         });
     }
@@ -557,7 +673,7 @@ async fn registrar_de_novo<T: Transporte>(
     };
     if epec_vencido(r, ctx.agora) {
         return Ok(Registrada::Ainda(Box::new(encerrar_o_vencido(
-            notas, r, agora,
+            ctx, notas, r, agora,
         )?)));
     }
     let Some(assinada) = notas.ler_assinada(&r.chave)? else {
@@ -682,6 +798,7 @@ async fn consultar_substituida<T: Transporte>(
         .registro(&r.substituida_por)
         .map_or_else(|_| r.substituida_por.clone(), |e| e.numero);
     let nao_consta = res.desfecho == Desfecho::NaoRecebida;
+    let inutiliza = a_uf_inutiliza(ctx);
     let ficou = if nao_consta {
         Some(r.clone())
     } else {
@@ -692,14 +809,35 @@ async fn consultar_substituida<T: Transporte>(
     let solta = ficou.as_ref().is_some_and(|n| n.substituida_por.is_empty());
     let epec_sem_resposta = ficou.is_some_and(|n| n.epec_sem_resposta);
     if matches!(situacao, Some(Situacao::Pendente | Situacao::Epec)) {
-        // o 217 anotado e' o que libera a inutilizacao; qualquer outra resposta o desfaz
-        let cstat = if nao_consta {
+        // o 217 anotado e' o que libera a inutilizacao, onde ela existe; qualquer outra resposta o desfaz
+        let cstat = if nao_consta && inutiliza {
             Registro::CSTAT_NAO_CONSTA
         } else {
             ""
         };
         notas.anotar_consulta(&r.chave, cstat)?;
         notas.marcar_tentativa(&r.chave, agora)?;
+    }
+    if nao_consta && !inutiliza && situacao == Some(Situacao::Pendente) {
+        let (espera, aviso) = encerrar_a_substituida(ctx, notas, r, &epec, agora)?;
+        let saiu = espera.is_none();
+        let mut resultado = json_do_resultado(&res);
+        resultado["substituida_por"] = json!(r.substituida_por);
+        if let Some(espera) = espera {
+            resultado["a_fazer"] = json!("consultar");
+            resultado[ESPERA] = json!(espera);
+        }
+        return Ok(Some(Retomada {
+            resultado,
+            situacao: situacao.filter(|_| !saiu),
+            aviso: Some(aviso),
+            status: if saiu {
+                "numero_pulado"
+            } else {
+                nome_do_desfecho(&res.desfecho)
+            },
+            ..base
+        }));
     }
     let (a_fazer, aviso) = match (&res.desfecho, situacao) {
         (_, Some(Situacao::Autorizada)) if solta => (
@@ -854,12 +992,13 @@ pub fn pendentes_json(lista: &[Registro]) -> Result<Value, Erro> {
 /// no lugar); notas que a SEFAZ recusou ou denegou sao recusa de regra.
 #[must_use]
 pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
-    // a substituida que a SEFAZ nao tem espera a inutilizacao, a que tem dois EPEC, o contador, e a do outro ambiente, a
-    // volta a ele: nao outra tentativa
+    // a substituida que a SEFAZ nao tem espera a inutilizacao (ou a segunda consulta, dali a 1 hora), a que tem dois EPEC, o
+    // contador, e a do outro ambiente, a volta a ele: nao outra tentativa agora
     let sem = feitos
         .iter()
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
+        .filter(|f| !f.espera_a_confirmacao())
         .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
         .count();
     if sem > 0 {
@@ -873,10 +1012,19 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .filter(|f| matches!(f.status, "rejeitada" | "denegada" | "numero_ja_usado"))
         .count();
     let vencidas = feitos.iter().filter(|f| f.status == "epec_vencido").count();
+    // a UF e' a mesma no lote todo
+    let inutiliza = feitos
+        .iter()
+        .any(|f| f.status == "epec_vencido" && f.a_fazer() == "inutilizar");
     let venceu = (vencidas > 0).then(|| {
         format!(
-            "{} da pasta: o prazo de registro do EPEC passou sem ele chegar a SEFAZ; inutilize o numero",
-            rustnf::texto::quantas(vencidas, "nota saiu", "notas sairam")
+            "{} da pasta: o prazo de registro do EPEC passou sem ele chegar a SEFAZ{}",
+            rustnf::texto::quantas(vencidas, "nota saiu", "notas sairam"),
+            if inutiliza {
+                "; inutilize o numero"
+            } else {
+                ""
+            }
         )
     });
     if recusadas == 0 {

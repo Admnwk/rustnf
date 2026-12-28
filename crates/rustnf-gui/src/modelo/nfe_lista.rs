@@ -191,7 +191,7 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
                 .into(),
         ),
         Situacao::Pendente if !r.substituida_por.is_empty() => Some(
-            "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la ou inutilizar o número."
+            "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la e o que fazer com o número dela."
                 .into(),
         ),
         Situacao::Autorizada if !r.substituida_por.is_empty() && r.epec_sem_resposta => Some(
@@ -279,6 +279,8 @@ pub struct LinhaNfe {
     pub offline: bool,
     /// O rotulo da situacao: o da tabela, ou "Sem internet" para a off-line pendente.
     pub rotulo: &'static str,
+    /// A venda saiu em outra NF-e, por EPEC: a retomada so' consulta esta, nunca a envia.
+    pub trocada: bool,
     nome: String,
     numeros: String,
     doc: String,
@@ -311,6 +313,7 @@ impl LinhaNfe {
             chamada: chamada_do_registro(r),
             offline: r.offline && r.situacao == Situacao::Pendente,
             rotulo: rotulo_do_registro(r),
+            trocada: !r.substituida_por.is_empty(),
             nome: sem_acento(&r.destinatario_nome),
             numeros: so_digitos(&r.numero, 9),
             doc: limpar_documento(&r.destinatario_documento),
@@ -333,6 +336,28 @@ impl LinhaNfe {
             self.nome.contains(p.as_str())
                 || (!digitos.is_empty() && (self.doc.contains(&digitos) || self.numeros == digitos))
         })
+    }
+}
+
+/// As notas que o botao Retomar vai tratar.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ARetomar {
+    /// Todas as que estao sem resposta ou em contingencia.
+    pub total: usize,
+    /// Destas, as que a venda ja saiu em outra NF-e: so' se consultam.
+    pub trocadas: usize,
+}
+
+impl ARetomar {
+    /// O que o Retomar faz com elas, para a pessoa ler antes de tocar no botao.
+    #[must_use]
+    pub fn o_que_faz(self) -> &'static str {
+        const REENVIA: &str = "Retomar consulta cada uma pela mesma chave e, só se a SEFAZ não a recebeu, reenvia a mesma nota: nunca cria uma nota nova no lugar.";
+        match self.trocadas {
+            0 => REENVIA,
+            t if t == self.total => "A venda já saiu em outra NF-e: Retomar só consulta pela mesma chave, nunca reenvia, e diz o que falta fazer.",
+            _ => "Retomar consulta cada uma pela mesma chave e, só se a SEFAZ não a recebeu, reenvia a mesma nota: nunca cria uma nota nova no lugar. A que teve a venda emitida em outra NF-e ele só consulta, e diz o que falta fazer.",
+        }
     }
 }
 
@@ -467,11 +492,15 @@ impl ListaNfe {
 
     /// Quantas notas estao sem resposta (pendentes ou em EPEC): o que o botao Retomar vai tratar.
     #[must_use]
-    pub fn a_resolver(&self) -> usize {
-        self.linhas
-            .iter()
-            .filter(|l| matches!(l.situacao, Situacao::Pendente | Situacao::Epec))
-            .count()
+    pub fn a_resolver(&self) -> ARetomar {
+        let mut a = ARetomar::default();
+        for l in &self.linhas {
+            if matches!(l.situacao, Situacao::Pendente | Situacao::Epec) {
+                a.total += 1;
+                a.trocadas += usize::from(l.trocada);
+            }
+        }
+        a
     }
 
     /// "12 de 30 notas" ou "30 notas".
@@ -603,6 +632,29 @@ mod testes {
     }
 
     #[test]
+    fn a_trocada_por_um_epec_nao_se_anuncia_como_reenvio() {
+        let mut notas = tres();
+        let comum = ListaNfe::nova(&notas).a_resolver();
+        assert_eq!((comum.total, comum.trocadas), (1, 0));
+        assert!(comum.o_que_faz().contains("reenvia a mesma nota"));
+        let i = notas
+            .iter()
+            .position(|r| r.situacao == Situacao::Pendente)
+            .unwrap();
+        notas[i].substituida_por = "k2".into();
+        let so_trocada = ListaNfe::nova(&notas).a_resolver();
+        assert_eq!((so_trocada.total, so_trocada.trocadas), (1, 1));
+        assert!(so_trocada.o_que_faz().contains("nunca reenvia"));
+        let mut outra = notas[i].clone();
+        outra.substituida_por.clear();
+        outra.chave.push('9');
+        notas.push(outra);
+        let as_duas = ListaNfe::nova(&notas).a_resolver();
+        assert_eq!((as_duas.total, as_duas.trocadas), (2, 1));
+        assert!(as_duas.o_que_faz().contains("ele só consulta"));
+    }
+
+    #[test]
     fn a_lista_vem_da_mais_recente_e_mascara_o_cpf() {
         let l = ListaNfe::nova(&tres());
         assert_eq!(l.total(), 3);
@@ -637,7 +689,7 @@ mod testes {
         let p = l.linha(0).unwrap();
         assert_eq!(p.situacao, Situacao::Pendente);
         assert!(p.aviso.as_deref().unwrap().contains("Retomar"));
-        assert_eq!(l.a_resolver(), 1);
+        assert_eq!(l.a_resolver().total, 1);
         l.definir_filtro(FiltroNfe::Canceladas);
         assert_eq!(l.linha(0).unwrap().numero, "2");
         assert_eq!(l.contagem(), "1 de 3 notas");

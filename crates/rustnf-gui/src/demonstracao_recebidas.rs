@@ -2,10 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A distribuicao de DF-e de mentira: o que a SEFAZ de mentira da NF-e responde quando a janela busca as notas RECEBIDAS
+//! A distribuicao de DF-e de teste: o que a SEFAZ de teste da NF-e responde quando a janela busca as notas RECEBIDAS
 //! (`NFeDistribuicaoDFe`), consulta uma nota pela chave e registra a resposta do destinatario. Sem rede.
 //!
-//! O "Ambiente Nacional" de mentira tem uma lista fixa de documentos (os NSU sao a posicao na lista, de 1 em diante). A
+//! O roteiro do Ambiente Nacional tem uma lista fixa de documentos (os NSU sao a posicao na lista, de 1 em diante). A
 //! pasta de ensaio ganha os primeiros (a SEMENTE); o resto so' aparece quando a janela busca de verdade, e e' o que a
 //! demonstracao chama de "notas novas". Como o de verdade, so' entrega a nota COMPLETA a quem ja respondeu sobre ela
 //! (NT 2014.002 v1.02d, item 3); antes disso, so' o resumo. O desconhecimento nao libera a nota.
@@ -21,10 +21,10 @@ use rustnf::nfe::sefaz::FalhaRede;
 
 use crate::demonstracao_nfe::{entre, NS};
 
-/// O nome do servico no roteiro do transporte de mentira.
+/// O nome do servico no roteiro do transporte de teste.
 pub(crate) const DIST: &str = "NFeDistribuicaoDFe";
 
-/// O que o Ambiente Nacional de mentira responde a "buscar notas novas".
+/// O que o Ambiente Nacional de teste responde a "buscar notas novas".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoteiroRecebidas {
     /// Entrega as notas novas (o padrao): tres, e depois a fila esta em dia.
@@ -47,9 +47,9 @@ pub fn roteiro_recebidas_do_nome(nome: &str) -> Option<RoteiroRecebidas> {
     }
 }
 
-/// Um documento da fila do Ambiente Nacional de mentira.
+/// Um documento da fila do Ambiente Nacional de teste.
 #[derive(Debug, Clone)]
-pub(crate) struct DocFalso {
+pub(crate) struct DocDeTeste {
     pub(crate) chave: String,
     /// O `resNFe`.
     pub(crate) resumo: String,
@@ -57,11 +57,11 @@ pub(crate) struct DocFalso {
     pub(crate) proc: Option<String>,
 }
 
-/// O estado da distribuicao de mentira.
+/// O estado da distribuicao de teste.
 #[derive(Debug, Default)]
 pub(crate) struct EstadoRecebidas {
     pub(crate) roteiro: RoteiroRecebidas,
-    pub(crate) docs: Vec<DocFalso>,
+    pub(crate) docs: Vec<DocDeTeste>,
     /// Quantos documentos a pasta de ensaio recebe na semeadura (os NSU de 1 a `semente`).
     pub(crate) semente: usize,
     /// As chaves a que a empresa ja respondeu (ciencia, confirmacao ou nao realizada): so' elas recebem a nota completa.
@@ -123,7 +123,7 @@ impl EstadoRecebidas {
         }
     }
 
-    /// Quantos documentos o Ambiente Nacional de mentira mostra agora.
+    /// Quantos documentos o Ambiente Nacional de teste mostra agora.
     fn visiveis(&self, semeando: bool) -> usize {
         if semeando || self.roteiro == RoteiroRecebidas::Vazio {
             self.semente.min(self.docs.len())
@@ -171,7 +171,7 @@ impl EstadoRecebidas {
         if self.roteiro == RoteiroRecebidas::Espera && !semeando {
             return resposta("656", "Consumo Indevido", ult, ult, &[]);
         }
-        let lote: Vec<(usize, &DocFalso)> = self
+        let lote: Vec<(usize, &DocDeTeste)> = self
             .docs
             .iter()
             .enumerate()
@@ -258,9 +258,9 @@ struct Doc<'a> {
     situacao: u8,
 }
 
-fn doc_de_resumo(d: &Doc<'_>) -> Result<DocFalso, String> {
+fn doc_de_resumo(d: &Doc<'_>) -> Result<DocDeTeste, String> {
     let (chave, quando) = chave_de(d.emitente, d.dias, d.numero)?;
-    Ok(DocFalso {
+    Ok(DocDeTeste {
         resumo: res_nfe(&chave, d.emitente, d.nome, &quando, d.valor, d.situacao),
         chave,
         proc: None,
@@ -270,7 +270,7 @@ fn doc_de_resumo(d: &Doc<'_>) -> Result<DocFalso, String> {
 /// Semeia a pasta de ensaio com as NF-e RECEBIDAS, pela mesma camada de aplicacao que a janela usa (a distribuicao e' a de
 /// mentira e o certificado, um de teste gerado na hora): um resumo sem resposta, uma nota completa com a ciencia da empresa e
 /// uma cancelada pelo emitente. Outras tres notas ficam para a janela buscar ("notas novas"). Pasta que ja tem recebidas fica
-/// como esta; o Ambiente Nacional de mentira aprende os documentos de qualquer jeito.
+/// como esta; o Ambiente Nacional de teste aprende os documentos de qualquer jeito.
 ///
 /// # Errors
 ///
@@ -332,7 +332,7 @@ pub fn semear_recebidas(
         .map_err(|e| e.to_string())?;
     let feito = rt.block_on(async {
         transporte.passo_do_ensaio(Passo::Autorizar);
-        // as notas completas: o fornecedor as emite PARA a empresa e a SEFAZ de mentira as autoriza
+        // as notas completas: o fornecedor as emite PARA a empresa e a SEFAZ de teste as autoriza
         let mut completas = Vec::new();
         for (nome, dias, item, valor) in [
             (
@@ -367,7 +367,7 @@ pub fn semear_recebidas(
                 .ler_xml(&nota.chave)
                 .map_err(|_| "o XML do fornecedor nao le")?;
             let quando = entre(&proc, "<dhEmi>", "</dhEmi>").to_string();
-            completas.push(DocFalso {
+            completas.push(DocDeTeste {
                 resumo: res_nfe(&nota.chave, &documento, nome, &quando, valor, 1),
                 chave: nota.chave,
                 proc: Some(proc),
@@ -450,7 +450,7 @@ mod testes {
     fn estado() -> EstadoRecebidas {
         let doc = |n: u64| {
             let (chave, quando) = chave_de("11222333000181", 1, n).unwrap();
-            DocFalso {
+            DocDeTeste {
                 resumo: res_nfe(&chave, "11222333000181", "FORNECEDOR", &quando, "10.00", 1),
                 chave,
                 proc: None,

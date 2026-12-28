@@ -14,7 +14,7 @@
 //!
 //! O terceiro argumento e' o CNPJ (ou CPF) do interessado e o quarto, o arquivo onde o cursor fica guardado entre uma
 //! execucao e outra. A variavel `DFE_BASE` (por exemplo `http://127.0.0.1:4050`) troca os tres enderecos que o exemplo usa
-//! (distribuicao, recepcao de evento e consulta da NF-e) pelos de um simulador local; sem ela, vale a tabela oficial.
+//! (distribuicao, recepcao de evento e consulta da NF-e) pelos de um servidor de teste local; sem ela, vale a tabela oficial.
 //! Para outro transporte (proxy, fila), implemente `rustnf::nfe::sefaz::Transporte` e use
 //! `ClienteSefaz::com_transporte`: o resto do codigo e' o mesmo.
 //!

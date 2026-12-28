@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O simulador: sequencias sorteadas de venda, EPEC, retomada, correcao, cancelamento, inutilizacao e troca de ambiente
-//! contra a SEFAZ com estado ([`super::testes_sefaz_simulada`]), com a rede caindo no meio. O defeito de emissao mora na
+//! Sequencias sorteadas de venda, EPEC, retomada, correcao, cancelamento, inutilizacao e troca de ambiente
+//! contra a SEFAZ com estado ([`super::testes_com_estado`]), com a rede caindo no meio. O defeito de emissao mora na
 //! SEQUENCIA das respostas, e teste de um passo nao o ve. O que se confere:
 //!
 //! * nunca duas notas valendo para a mesma venda, salvo a que a pasta ja' manda cancelar;
@@ -11,8 +11,8 @@
 //! * nunca nota na SEFAZ que a pasta nao tenha;
 //! * nunca nota sem saida: com a rede boa, quem segue o que o programa diz termina sem pendencia.
 //!
-//! A mesma semente da' sempre a mesma sequencia. `RUSTNF_SIMULADOR=5000` roda mais sequencias que o padrao, e
-//! `RUSTNF_SIMULADOR_INICIO` diz a primeira semente.
+//! A mesma semente da' sempre a mesma sequencia. `RUSTNF_SEQUENCIAS=5000` roda mais sequencias que o padrao, e
+//! `RUSTNF_SEQUENCIAS_INICIO` diz a primeira semente.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -27,8 +27,8 @@ use rustnf::assinatura::cert_a1::Certificado;
 use rustnf::nfe::sefaz::ClienteSefaz;
 use serde_json::{json, Value};
 
+use super::testes_com_estado::{Simulada, Sorteio, DEFEITO};
 use super::testes_comuns::{agora, certificado, config, pedido};
-use super::testes_sefaz_simulada::{Simulada, Sorteio, DEFEITO};
 use super::{
     cancelar, config_sefaz, corrigir_em_epec, emitir, epec, epec_substituindo, inutilizar, retomar,
     Contexto, Retomada,
@@ -99,7 +99,7 @@ fn tp_amb(ambiente: &str) -> &'static str {
 
 impl Mundo {
     fn novo(semente: u64) -> Self {
-        let pasta = PastaTemporaria::nova("simulador");
+        let pasta = PastaTemporaria::nova("sequencias");
         let raiz = pasta.caminho().join("notas");
         let sefaz = Simulada::nova(semente);
         let relogio = Arc::new(AtomicI64::new(agora().timestamp()));
@@ -660,8 +660,8 @@ fn procurar(sementes: impl Iterator<Item = u64>) -> BTreeMap<String, Exemplo> {
 
 /// Uma em cada duas sementes: as duas metades rodam ao mesmo tempo.
 fn conferir_a_metade(resto: u64) {
-    let inicio = do_ambiente("RUSTNF_SIMULADOR_INICIO", 0);
-    let quantas = do_ambiente("RUSTNF_SIMULADOR", SEQUENCIAS);
+    let inicio = do_ambiente("RUSTNF_SEQUENCIAS_INICIO", 0);
+    let quantas = do_ambiente("RUSTNF_SEQUENCIAS", SEQUENCIAS);
     let achados = procurar((inicio..inicio + quantas).filter(|s| s % 2 == resto));
     let mut relato = String::new();
     for e in achados.values() {

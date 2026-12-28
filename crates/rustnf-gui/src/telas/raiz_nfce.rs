@@ -127,6 +127,7 @@ impl Raiz {
                     }
                     EventoCaixa::NotaMudou => this.nfce.update(cx, |n, cx| n.recarregar(cx)),
                     EventoCaixa::IrParaNotas => {
+                        this.nfce.update(cx, |n, cx| n.mostrar_a_lista(cx));
                         this.escolher_notas(EscolhaDeNotas::Nfce, cx);
                         this.ir_para(Tela::Notas, cx);
                     }

@@ -190,7 +190,7 @@ async fn tools_list_sem_emissao_so_tem_as_de_leitura() {
 
 #[tokio::test]
 async fn tools_list_com_emissao_so_mostra_as_de_emissao_com_o_bearer() {
-    let app = app_emissao(Falso::default());
+    let app = app_emissao(Gravador::default());
     let (_, _, corpo) = enviar(&app, moderna("tools/list", json!({}), &[])).await;
     assert_eq!(nomes(&json_do_corpo(&corpo)).len(), 10);
 
@@ -373,7 +373,7 @@ async fn ferramentas_de_emissao_so_executam_com_a_opcao_e_o_bearer() {
 
     // com emissao e sem Bearer: 401
     let ch = chave();
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), autorizada(&ch)),
         (
             "POST",
@@ -384,7 +384,7 @@ async fn ferramentas_de_emissao_so_executam_com_a_opcao_e_o_bearer() {
             ),
         ),
     ]);
-    let app = app_emissao(falso.clone());
+    let app = app_emissao(gravador.clone());
     let (st, _, _) = enviar(
         &app,
         moderna(
@@ -395,7 +395,7 @@ async fn ferramentas_de_emissao_so_executam_com_a_opcao_e_o_bearer() {
     )
     .await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 
     // com o Bearer: emite
     let a = auth();
@@ -464,19 +464,19 @@ async fn emitir_consultar_e_cancelar_usam_o_emitente_e_a_pasta_de_notas() {
     let notas = Notas::abrir(&pasta).unwrap();
     notas.confirmar_numero("1", 41).unwrap();
     let (ch, autorizada) = autorizada_completa(42);
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), autorizada),
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
         ("POST", "/eventos".into(), evento_registrado()),
     ]);
-    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let app = app_emissao_com_pasta(gravador.clone(), &pasta);
 
     let r = chamar(&app, "emitir_nfse", pedido_sem_emitente()).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(r["structuredContent"]["status"], "autorizada");
     assert_eq!(r["structuredContent"]["guardada"], true, "{r}");
     assert_eq!(r["structuredContent"]["numero_dps"], 42, "{r}");
-    let xml = dps_enviada(&falso, 0);
+    let xml = dps_enviada(&gravador, 0);
     assert!(
         xml.contains("<CNPJ>11222333000181</CNPJ>") && xml.contains("<nDPS>42</nDPS>"),
         "{xml}"
@@ -505,7 +505,11 @@ async fn conferir_e_emitir_dizem_o_campo_desconhecido() {
     let mut pedido = dps_valida();
     pedido["descontos"] = json!("10.00");
     let ch = chave();
-    let app = app_emissao(Falso::novo(vec![("POST", "/nfse".into(), autorizada(&ch))]));
+    let app = app_emissao(Gravador::novo(vec![(
+        "POST",
+        "/nfse".into(),
+        autorizada(&ch),
+    )]));
 
     let r = chamar(&app, "conferir_dps", pedido.clone()).await;
     assert_eq!(r["isError"], false, "{r}");
@@ -551,8 +555,8 @@ async fn consultar_nfse_e_ferramenta_de_emissao() {
     assert_eq!(json_do_corpo(&corpo)["error"]["code"], -32602);
 
     // com emissao e sem Bearer: 401, e nada sai para a rede
-    let falso = Falso::default();
-    let app = app_emissao(falso.clone());
+    let gravador = Gravador::default();
+    let app = app_emissao(gravador.clone());
     let (st, _, _) = enviar(
         &app,
         moderna(
@@ -563,7 +567,7 @@ async fn consultar_nfse_e_ferramenta_de_emissao() {
     )
     .await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 
     // nota que a Sefin nao acha e campo desconhecido: resultado com isError, nao erro de protocolo
     let r = chamar(&app, "consultar_nfse", json!({"chave": ch})).await;
@@ -815,7 +819,7 @@ async fn id_de_sessao_enviado_e_ignorado() {
 #[tokio::test]
 async fn consultar_dps_pelo_id_ou_pelo_numero() {
     let ch = chave();
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         (
             "GET",
             format!("/dps/{}", &ID_DPS[3..]),
@@ -829,7 +833,7 @@ async fn consultar_dps_pelo_id_ou_pelo_numero() {
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
     ]);
     let p = Pasta::nova();
-    let app = app_emissao_com_pasta(falso, &p.caminho("notas"));
+    let app = app_emissao_com_pasta(gravador, &p.caminho("notas"));
     let r = chamar(&app, "consultar_dps", json!({"id_dps": ID_DPS})).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(r["structuredContent"]["chave"], ch);
@@ -853,12 +857,12 @@ async fn consultar_dps_pelo_id_ou_pelo_numero() {
 #[tokio::test]
 async fn consultar_evento_confere_o_evento_devolvido() {
     let ch = chave();
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "GET",
         format!("/nfse/{ch}/eventos/101103/1"),
         evento_consultado(&ch, "101103", 1),
     )]);
-    let app = app_emissao(falso);
+    let app = app_emissao(gravador);
     let r = chamar(
         &app,
         "consultar_evento",
@@ -892,12 +896,12 @@ async fn registrar_evento_marca_a_pasta_e_recusa_o_cancelamento() {
     let pasta = p.caminho("notas");
     let notas = Notas::abrir(&pasta).unwrap();
     let ch = guardar_nota_do_danfse(&notas);
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "POST",
         "/eventos".into(),
         evento_registrado_de(&ch, "101103"),
     )]);
-    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let app = app_emissao_com_pasta(gravador.clone(), &pasta);
     let r = chamar(
         &app,
         "registrar_evento",
@@ -911,12 +915,12 @@ async fn registrar_evento_marca_a_pasta_e_recusa_o_cancelamento() {
         notas.listar().unwrap()[0].situacao.texto(),
         "em analise fiscal"
     );
-    let antes = falso.chamadas().len();
+    let antes = gravador.chamadas().len();
     for tipo in ["101101", "105104"] {
         let r = chamar(&app, "registrar_evento", json!({"chave": ch, "tipo": tipo})).await;
         assert_eq!(r["isError"], true, "{tipo}");
     }
-    assert_eq!(falso.chamadas().len(), antes);
+    assert_eq!(gravador.chamadas().len(), antes);
 }
 
 #[tokio::test]
@@ -925,12 +929,12 @@ async fn atualizar_situacoes_pelo_mcp() {
     let pasta = p.caminho("notas");
     let notas = Notas::abrir(&pasta).unwrap();
     let ch = guardar_nota_do_danfse(&notas);
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "GET",
         format!("/nfse/{ch}/eventos/105102/1"),
         evento_consultado(&ch, "105102", 1),
     )]);
-    let app = app_emissao_com_pasta(falso, &pasta);
+    let app = app_emissao_com_pasta(gravador, &pasta);
     let r = chamar(&app, "atualizar_situacoes", json!({"intervalo_ms": 0})).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(r["structuredContent"]["mudaram"][0]["para"], "substituida");
@@ -942,7 +946,7 @@ async fn atualizar_situacoes_pelo_mcp() {
 #[tokio::test]
 async fn ferramentas_novas_exigem_o_bearer_e_nao_existem_sem_emissao() {
     let ch = chave();
-    let app = app_emissao(Falso::default());
+    let app = app_emissao(Gravador::default());
     for (nome, args) in [
         ("consultar_dps", json!({"id_dps": ID_DPS})),
         ("consultar_evento", json!({"chave": ch, "tipo": "101103"})),
@@ -979,11 +983,11 @@ async fn emitir_nfse_com_chave_idempotencia_repete_o_mesmo_numero() {
     notas.confirmar_numero("1", 41).unwrap();
     let (_, r1) = autorizada_completa(42);
     let (_, r2) = autorizada_completa(42);
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), r1),
         ("POST", "/nfse".into(), r2),
     ]);
-    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let app = app_emissao_com_pasta(gravador.clone(), &pasta);
     let mut pedido = pedido_sem_emitente();
     pedido["chave_idempotencia"] = json!("pedido-mcp-1");
     for _ in 0..2 {
@@ -991,7 +995,7 @@ async fn emitir_nfse_com_chave_idempotencia_repete_o_mesmo_numero() {
         assert_eq!(r["isError"], false, "{r}");
         assert_eq!(r["structuredContent"]["numero_dps"], 42, "{r}");
     }
-    assert!(dps_enviada(&falso, 1).contains("<nDPS>42</nDPS>"));
+    assert!(dps_enviada(&gravador, 1).contains("<nDPS>42</nDPS>"));
     assert_eq!(notas.proximo_numero("1").unwrap(), 43);
     pedido["valores"]["servico"] = json!("999.00");
     let r = chamar(&app, "emitir_nfse", pedido).await;

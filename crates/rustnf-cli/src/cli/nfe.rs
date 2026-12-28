@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use rustnf::nfe::sefaz::Transporte;
+use rustnf::nfe::sefaz::{inutilizacao, Transporte};
 use rustnf::nfe::vigencias::Ambiente;
 use rustnf_app::agente::Acao;
 use rustnf_app::cadastros::referencias;
@@ -113,7 +113,7 @@ fn localmente(acao: AcaoNfe, config: Option<&Path>) -> Result<(), Erro> {
     }
 }
 
-/// As acoes que usam a SEFAZ, com o contexto ja montado (os testes passam um cliente de transporte falso).
+/// As acoes que usam a SEFAZ, com o contexto ja montado (os testes passam um cliente de transporte de teste).
 ///
 /// # Errors
 ///
@@ -708,12 +708,19 @@ fn notas(acao: AcaoNotasNfe, config: Option<&Path>) -> Result<(), Erro> {
             )?;
             let pulados = notas.pulados(ambiente, &serie)?;
             if !pulados.is_empty() {
+                let uf = &e.config.nfe.uf;
+                let hoje = chrono::Utc::now()
+                    .with_timezone(&rustnf::nfse::base::fuso_da_sigla(uf))
+                    .date_naive();
+                // CALADO-OK: sem UF valida na configuracao, vale a regra geral
+                let o_que_fazer = if inutilizacao::disponivel(uf, ambiente, hoje).unwrap_or(true) {
+                    "se nao vao mais ser usados, inutilize com `rustnf nfe inutilizar`".to_string()
+                } else {
+                    format!("em {uf} o pedido de inutilizacao nao se aplica mais: ficam como estao")
+                };
                 escrever_stdout(
-                    format!(
-                        "numeros pulados (se nao vao mais ser usados, inutilize com `rustnf nfe inutilizar`): {}\n",
-                        faixas_de(&pulados)
-                    )
-                    .as_bytes(),
+                    format!("numeros pulados ({o_que_fazer}): {}\n", faixas_de(&pulados))
+                        .as_bytes(),
                 )?;
             }
             Ok(())

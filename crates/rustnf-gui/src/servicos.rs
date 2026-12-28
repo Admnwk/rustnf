@@ -5,7 +5,7 @@
 //! O que a interface faz fora da tela, sem depender de janela: carregar e gravar o arquivo de configuracao, abrir o
 //! certificado, guardar a senha no cofre e testar a conexao com a Sefin. Tudo aqui bloqueia (disco, cofre, calculo
 //! do certificado): quem chama roda em segundo plano. A conexao com a Sefin e' uma chamada de rede que a pessoa
-//! pede ao clicar; os testes usam um transporte falso.
+//! pede ao clicar; os testes usam um transporte de teste.
 
 use std::ffi::OsString;
 use std::future::Future;
@@ -245,7 +245,7 @@ pub struct Preparo {
 pub type FuturoConexao = Pin<Box<dyn Future<Output = (bool, String)> + Send + 'static>>;
 
 /// Quem testa a conexao com a Sefin Nacional. O real chama `ClienteNfse::testar` (rede de verdade); os testes
-/// trocam por um com transporte falso.
+/// trocam por um com transporte de teste.
 pub trait Conexao: Send + Sync {
     /// Confere o certificado e uma consulta de chave inexistente: resposta de negocio da Sefin vale como "ok".
     fn testar(&self, preparo: Preparo) -> FuturoConexao;
@@ -260,7 +260,7 @@ pub type FuturoCep = Pin<
     >,
 >;
 
-/// Quem busca o endereco pelo CEP. O real chama o ViaCEP (e a BrasilAPI de reserva); os testes trocam por um falso.
+/// Quem busca o endereco pelo CEP. O real chama o ViaCEP (e a BrasilAPI de reserva); os testes trocam por um de teste.
 pub trait BuscaCep: Send + Sync {
     /// Busca o CEP (8 digitos).
     fn buscar(&self, cep: String) -> FuturoCep;
@@ -281,7 +281,7 @@ pub type FuturoStripe =
     Pin<Box<dyn Future<Output = Result<(), rustnf_app::stripe::api::ErroApi>> + Send + 'static>>;
 
 /// Quem confere a chave restrita no Stripe. O real le uma sessao do Checkout (`rustnf_app::stripe::api::Api::testar`,
-/// rede de verdade); os testes trocam por um falso.
+/// rede de verdade); os testes trocam por um de teste.
 pub trait PingStripe: Send + Sync {
     /// Confere a `chave` (com a versao da API, se dada) sem mudar nada no Stripe.
     fn testar(&self, chave: Segredo, versao: Option<String>) -> FuturoStripe;
@@ -388,7 +388,7 @@ impl Conexao for ConexaoReal {
 }
 
 impl Preparo {
-    /// Monta o preparo com o transporte que o chamador quiser (os testes usam um falso).
+    /// Monta o preparo com o transporte que o chamador quiser (os testes usam um proprio).
     #[must_use]
     pub fn novo(
         certificado: Certificado,
@@ -482,7 +482,7 @@ impl Servicos {
         self
     }
 
-    /// Troca a busca de CEP (os testes usam uma falsa, sem rede).
+    /// Troca a busca de CEP (os testes usam uma propria, sem rede).
     #[must_use]
     pub fn com_busca_cep(mut self, cep: Arc<dyn BuscaCep>) -> Self {
         self.cep = cep;
@@ -508,7 +508,7 @@ impl Servicos {
         Arc::clone(&self.ncm)
     }
 
-    /// Troca quem confere a chave do Stripe (os testes usam um falso, sem rede).
+    /// Troca quem confere a chave do Stripe (os testes usam um proprio, sem rede).
     #[must_use]
     pub fn com_stripe(mut self, stripe: Arc<dyn PingStripe>) -> Self {
         self.stripe = stripe;

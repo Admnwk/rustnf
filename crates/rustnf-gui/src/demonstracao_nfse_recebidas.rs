@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O Ambiente de Dados Nacional (ADN) de mentira: o que ele responde quando a janela busca as NFS-e RECEBIDAS. Sem rede.
+//! O Ambiente de Dados Nacional (ADN) de teste: o que ele responde quando a janela busca as NFS-e RECEBIDAS. Sem rede.
 //!
-//! Quem responde e' o cliente de verdade da biblioteca (`ClienteNfse`), sobre um transporte falso: o cursor, o descarte de
+//! Quem responde e' o cliente de verdade da biblioteca (`ClienteNfse`), sobre um transporte de teste: o cursor, o descarte de
 //! NSU repetido, a espera de uma hora depois de uma busca em dia e a leitura de cada documento sao os de producao, e o
 //! que o transporte devolve tem o formato da API (`LoteDFe` com o XML em GZip e Base64). As notas sao as que a
 //! demonstracao da NFS-e ja sabe montar (`nfse_autorizada`).
 //!
-//! O ADN de mentira tem uma lista fixa de documentos (o NSU e' a posicao na lista, de 1 em diante). A pasta de ensaio ganha
+//! O ADN de teste tem uma lista fixa de documentos (o NSU e' a posicao na lista, de 1 em diante). A pasta de ensaio ganha
 //! os primeiros (a SEMENTE); o resto so' aparece quando a janela busca de verdade, e e' o que a demonstracao chama de "notas
 //! novas": uma nota que a empresa contratou, uma emitida em nome dela por outro sistema (com a DPS de numero acima do
 //! proximo, para o aviso da numeracao) e o cancelamento de uma nota que a pasta ja tinha.
@@ -37,7 +37,7 @@ const PRESTADOR_A: (&str, &str) = ("12345678909", "ELETRICISTA AVULSO DE ENSAIO"
 /// Outro prestador de fora (CPF ficticio).
 const PRESTADOR_B: (&str, &str) = ("52998224725", "ENCANADOR AVULSO DE ENSAIO");
 
-/// O que o ADN de mentira responde a "buscar notas novas".
+/// O que o ADN de teste responde a "buscar notas novas".
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoteiroNfseRecebidas {
     /// Entrega as notas novas (o padrao): tres documentos, e depois a fila esta em dia.
@@ -60,16 +60,16 @@ pub fn roteiro_nfse_recebidas_do_nome(nome: &str) -> Option<RoteiroNfseRecebidas
     }
 }
 
-/// Um documento da fila do ADN de mentira.
+/// Um documento da fila do ADN de teste.
 #[derive(Debug, Clone)]
-struct DocFalso {
+struct DocDeTeste {
     chave: String,
     tipo: &'static str,
     tipo_evento: Option<&'static str>,
     xml: String,
 }
 
-impl DocFalso {
+impl DocDeTeste {
     fn item(&self, nsu: usize) -> Value {
         json!({
             "NSU": nsu,
@@ -85,7 +85,7 @@ impl DocFalso {
 #[derive(Debug, Default)]
 struct Fila {
     roteiro: RoteiroNfseRecebidas,
-    docs: Vec<DocFalso>,
+    docs: Vec<DocDeTeste>,
     /// Quantos documentos a pasta de ensaio recebe na semeadura (os NSU de 1 a `semente`).
     semente: usize,
     /// A semeadura esta em curso: so' a semente aparece.
@@ -131,7 +131,7 @@ fn nenhum(codigo: &str) -> (u16, Vec<u8>) {
     (404, v.to_string().into_bytes())
 }
 
-/// O transporte falso do ADN: responde pela lista de documentos.
+/// O transporte de teste do ADN: responde pela lista de documentos.
 #[derive(Clone, Default)]
 struct TransporteAdn {
     fila: Arc<Mutex<Fila>>,
@@ -190,7 +190,7 @@ impl Transporte for TransporteAdn {
 pub(crate) type Gravar<'g> =
     &'g mut (dyn for<'a, 'b> FnMut(&'a [DocAdn], &'b CursorAdn) -> Result<(), ErroNotas> + Send);
 
-/// O ADN de mentira: o cliente real da biblioteca sobre o transporte falso, para o `EmissorDemonstracao` responder as
+/// O ADN de teste: o cliente real da biblioteca sobre o transporte de teste, para o `EmissorDemonstracao` responder as
 /// buscas das NFS-e recebidas.
 #[derive(Clone)]
 pub struct AdnDemonstracao {
@@ -208,7 +208,7 @@ impl std::fmt::Debug for AdnDemonstracao {
 }
 
 impl AdnDemonstracao {
-    /// O ADN de mentira do `titular` (o documento do certificado, que e' o do emitente da configuracao), no `ambiente` (1
+    /// O ADN de teste do `titular` (o documento do certificado, que e' o do emitente da configuracao), no `ambiente` (1
     /// producao, 2 producao restrita), com o `roteiro`.
     ///
     /// # Errors
@@ -250,7 +250,7 @@ impl AdnDemonstracao {
         self.titular.clone()
     }
 
-    /// Quantas vezes o ADN de mentira foi chamado (nenhuma, se a janela respeitou a espera).
+    /// Quantas vezes o ADN de teste foi chamado (nenhuma, se a janela respeitou a espera).
     #[must_use]
     pub fn chamadas(&self) -> usize {
         self.fila.lock().map_or(0, |f| f.chamadas.len())
@@ -263,7 +263,7 @@ impl AdnDemonstracao {
         }
     }
 
-    /// Le do ADN de mentira, como o `Emissor` de verdade faz.
+    /// Le do ADN de teste, como o `Emissor` de verdade faz.
     pub(crate) async fn sincronizar(
         &self,
         cursor: &mut CursorAdn,
@@ -276,7 +276,7 @@ impl AdnDemonstracao {
     }
 }
 
-/// O que o emissor de demonstracao responde quando nao ha ADN de mentira: o mesmo que o padrao do `Emissor`.
+/// O que o emissor de demonstracao responde quando nao ha ADN de teste: o mesmo que o padrao do `Emissor`.
 pub(crate) fn sem_adn() -> ResultadoAdn {
     ResultadoAdn {
         desfecho: DesfechoAdn::Indisponivel,
@@ -340,9 +340,9 @@ fn dps_de(
     .map_err(|e| e.to_string())
 }
 
-fn nota(dps: &Dps, ambiente: u8) -> Result<DocFalso, String> {
+fn nota(dps: &Dps, ambiente: u8) -> Result<DocDeTeste, String> {
     let (chave, xml) = nfse_autorizada(dps, ambiente).ok_or("a nota de ensaio nao monta")?;
-    Ok(DocFalso {
+    Ok(DocDeTeste {
         chave,
         tipo: "NFSE",
         tipo_evento: None,
@@ -351,7 +351,7 @@ fn nota(dps: &Dps, ambiente: u8) -> Result<DocFalso, String> {
 }
 
 /// O cancelamento (evento 101101) de uma nota, como o ADN o entrega.
-fn cancelamento(chave: &str, titular: &str) -> DocFalso {
+fn cancelamento(chave: &str, titular: &str) -> DocDeTeste {
     let autor = if titular.len() == 11 {
         "CPFAutor"
     } else {
@@ -367,7 +367,7 @@ fn cancelamento(chave: &str, titular: &str) -> DocFalso {
             .with_timezone(&brasilia())
             .to_rfc3339_opts(SecondsFormat::Secs, false),
     );
-    DocFalso {
+    DocDeTeste {
         chave: chave.to_string(),
         tipo: "EVENTO",
         tipo_evento: Some("CANCELAMENTO"),
@@ -375,11 +375,11 @@ fn cancelamento(chave: &str, titular: &str) -> DocFalso {
     }
 }
 
-/// Semeia a pasta de ensaio com as NFS-e RECEBIDAS, pela mesma camada de aplicacao que a janela usa (o ADN e' o de mentira e
+/// Semeia a pasta de ensaio com as NFS-e RECEBIDAS, pela mesma camada de aplicacao que a janela usa (as respostas do ADN sao de teste e
 /// o certificado, um de teste gerado na hora): um servico contratado e outro contratado e cancelado. Tres documentos ficam
 /// para a janela buscar ("notas novas"): um servico contratado, uma nota emitida em nome da empresa por outro sistema (com a DPS
 /// de numero acima do proximo, para o aviso da numeracao) e o cancelamento do primeiro servico. Com o roteiro `espera`, a
-/// pasta nasce com a espera de uma hora do ADN. Pasta que ja tem recebidas fica como esta; o ADN de mentira aprende os
+/// pasta nasce com a espera de uma hora do ADN. Pasta que ja tem recebidas fica como esta; o ADN de teste aprende os
 /// documentos de qualquer jeito.
 ///
 /// # Errors
@@ -456,7 +456,7 @@ pub fn semear_nfse_recebidas(
         nova_contratada: nova.chave.clone(),
         novos: 3,
     };
-    let docs: VecDeque<DocFalso> = VecDeque::from([
+    let docs: VecDeque<DocDeTeste> = VecDeque::from([
         a.clone(),
         b.clone(),
         cancelamento(&b.chave, &titular),
@@ -517,8 +517,8 @@ mod testes {
         format!("/contribuintes/DFe/{url_nsu}?cnpjConsulta=11222333000181&lote={lote}")
     }
 
-    fn doc(chave: &str) -> DocFalso {
-        DocFalso {
+    fn doc(chave: &str) -> DocDeTeste {
+        DocDeTeste {
             chave: chave.into(),
             tipo: "NFSE",
             tipo_evento: None,

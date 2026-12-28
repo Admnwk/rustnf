@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Consulta de DPS, consulta de evento e registro de eventos, com o cliente real sobre a "Sefin" falsa.
+//! Consulta de DPS, consulta de evento e registro de eventos, com o cliente real sobre as respostas de teste da Sefin.
 
 use rustnf::nfse::sefin::Status;
 use serde_json::json;
@@ -13,7 +13,7 @@ use crate::erro::Erro;
 use crate::eventos::{id_da_dps, registrar_evento_completo, registrar_evento_pedido};
 use crate::notas::{SemResposta, Situacao};
 use crate::pedido::{conferir_sem_resposta, DestinoDaDps};
-use crate::testes_sefin::{chave, emissor, id_dps, pasta_com, registro, situacao_de, Falso};
+use crate::testes_sefin::{chave, emissor, id_dps, pasta_com, registro, situacao_de, Gravador};
 
 const JUSTIFICATIVA: &str = "Valor digitado errado na nota";
 
@@ -42,8 +42,8 @@ async fn o_404_de_proxy_nao_da_a_dps_sem_resposta_por_nao_emitida() {
             })
             .unwrap();
     }
-    let falso = Falso::novo().com_proxy_na_dps(44);
-    let l = conferir_sem_resposta(&emissor(&falso), &notas, 99_999)
+    let gravador = Gravador::novo().com_proxy_na_dps(44);
+    let l = conferir_sem_resposta(&emissor(&gravador), &notas, 99_999)
         .await
         .unwrap();
     let mut destinos: Vec<_> = l.iter().map(|(s, d)| (s.numero, *d)).collect();
@@ -62,8 +62,8 @@ async fn o_404_de_proxy_nao_da_a_dps_sem_resposta_por_nao_emitida() {
 
 #[tokio::test]
 async fn consulta_de_dps_achou_nao_achou_e_sem_resposta() {
-    let falso = Falso::novo().com_dps(42).com_nota(42).muda_dps(44);
-    let c = emissor(&falso);
+    let gravador = Gravador::novo().com_dps(42).com_nota(42).muda_dps(44);
+    let c = emissor(&gravador);
     let v = emissao::consultar_dps(&c, &id_dps(42), false)
         .await
         .unwrap();
@@ -86,12 +86,12 @@ async fn consulta_de_dps_achou_nao_achou_e_sem_resposta() {
         .unwrap_err();
     assert!(matches!(e, Erro::Rede(_)), "{e:?}");
     // Id fora da forma: nem sai
-    let antes = falso.urls().len();
+    let antes = gravador.urls().len();
     let e = emissao::consultar_dps(&c, "DPS123", false)
         .await
         .unwrap_err();
     assert!(matches!(e, Erro::Recusa { .. }), "{e:?}");
-    assert_eq!(falso.urls().len(), antes);
+    assert_eq!(gravador.urls().len(), antes);
 }
 
 #[test]
@@ -117,10 +117,10 @@ fn o_id_da_dps_sai_do_emitente_a_serie_e_o_numero() {
 
 #[tokio::test]
 async fn consulta_de_evento_confere_o_evento_devolvido() {
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(1, "101103", 1)
         .com_evento_trocado(2, "101103", 1);
-    let c = emissor(&falso);
+    let c = emissor(&gravador);
     let v = emissao::consultar_evento(&c, &chave(1), "101103", 1)
         .await
         .unwrap();
@@ -143,12 +143,12 @@ async fn consulta_de_evento_confere_o_evento_devolvido() {
         .unwrap_err();
     assert!(matches!(e, Erro::Rede(_)), "{e:?}");
     // tipo fora da forma: nem sai
-    let antes = falso.urls().len();
+    let antes = gravador.urls().len();
     let e = emissao::consultar_evento(&c, &chave(1), "../x", 1)
         .await
         .unwrap_err();
     assert!(matches!(e, Erro::Recusa { .. }), "{e:?}");
-    assert_eq!(falso.urls().len(), antes);
+    assert_eq!(gravador.urls().len(), antes);
 }
 
 #[tokio::test]
@@ -157,9 +157,9 @@ async fn analise_fiscal_registrada_marca_a_nota_da_pasta() {
         "eventos-marca",
         &[registro(1, Situacao::Autorizada, "Maria")],
     );
-    let falso = Falso::novo().evento_registrado(1, "101103");
+    let gravador = Gravador::novo().evento_registrado(1, "101103");
     let v = registrar_evento_pedido(
-        &emissor(&falso),
+        &emissor(&gravador),
         "101103",
         &chave(1),
         "1",
@@ -181,8 +181,8 @@ async fn analise_fiscal_rejeitada_nao_marca() {
         &[registro(1, Situacao::Autorizada, "Maria")],
     );
     let rejeicao = json!({"erros": [{"codigo": "E1802", "descricao": "prazo"}]});
-    let falso = Falso::novo().com_post(Ok((400, rejeicao.to_string().into_bytes())));
-    let c = emissor(&falso);
+    let gravador = Gravador::novo().com_post(Ok((400, rejeicao.to_string().into_bytes())));
+    let c = emissor(&gravador);
     let r = registrar_evento_completo(&c, "101103", &chave(1), "1", JUSTIFICATIVA, Some(&notas))
         .await
         .unwrap();
@@ -199,9 +199,9 @@ async fn analise_fiscal_fora_da_pasta_ou_ja_cancelada_nao_mexe_na_pasta() {
     );
     // a nota 2 nao esta na pasta; a 1 ja saiu de autorizada
     for n in [1, 2] {
-        let falso = Falso::novo().evento_registrado(n, "101103");
+        let gravador = Gravador::novo().evento_registrado(n, "101103");
         let r = registrar_evento_completo(
-            &emissor(&falso),
+            &emissor(&gravador),
             "101103",
             &chave(n),
             "1",
@@ -222,10 +222,17 @@ async fn outros_eventos_registrados_nao_mexem_na_pasta() {
         "eventos-outros",
         &[registro(1, Situacao::Autorizada, "Maria")],
     );
-    let falso = Falso::novo().evento_registrado(1, "202201");
-    let r = registrar_evento_completo(&emissor(&falso), "202201", &chave(1), "", "", Some(&notas))
-        .await
-        .unwrap();
+    let gravador = Gravador::novo().evento_registrado(1, "202201");
+    let r = registrar_evento_completo(
+        &emissor(&gravador),
+        "202201",
+        &chave(1),
+        "",
+        "",
+        Some(&notas),
+    )
+    .await
+    .unwrap();
     assert_eq!(r.resultado.status, Status::Registrado);
     assert_eq!(r.marcada, None);
     assert_eq!(situacao_de(&notas, 1), Situacao::Autorizada);
@@ -233,8 +240,8 @@ async fn outros_eventos_registrados_nao_mexem_na_pasta() {
 
 #[tokio::test]
 async fn cancelamento_e_eventos_de_outro_autor_sao_recusados_antes_da_rede() {
-    let falso = Falso::novo();
-    let c = emissor(&falso);
+    let gravador = Gravador::novo();
+    let c = emissor(&gravador);
     for tipo in [
         "101101", "105102", "105104", "105105", "305101", "205204", "999999",
     ] {
@@ -250,8 +257,8 @@ async fn cancelamento_e_eventos_de_outro_autor_sao_recusados_antes_da_rede() {
         }
     }
     assert!(
-        falso.urls().is_empty(),
+        gravador.urls().is_empty(),
         "nenhuma chamada: {:?}",
-        falso.urls()
+        gravador.urls()
     );
 }

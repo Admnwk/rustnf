@@ -47,7 +47,7 @@ async fn nsu_que_falta_no_meio_do_lote_vira_lacuna_no_cursor_e_nada_e_pulado() {
         resumo_no(13, &chave),
         resumo_no(16, &chave),
     ];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(16, 40, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(16, 40, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(10)).await.unwrap();
     assert_eq!(r.desfecho, DesfechoDfe::Parcial);
     assert_eq!(r.cursor.ult_nsu, nsu(16));
@@ -60,7 +60,7 @@ async fn nsu_que_falta_no_meio_do_lote_vira_lacuna_no_cursor_e_nada_e_pulado() {
 #[tokio::test]
 async fn lacuna_antes_do_primeiro_documento_conta_quando_o_cursor_ja_tinha_andado() {
     let (_, chave) = nfe(2, 2);
-    let (c, _) = cliente_dist(Falso::novo(vec![(
+    let (c, _) = cliente_dist(Gravador::novo(vec![(
         DIST,
         lote(13, 40, &[resumo_no(13, &chave)]),
     )]));
@@ -68,7 +68,7 @@ async fn lacuna_antes_do_primeiro_documento_conta_quando_o_cursor_ja_tinha_andad
     assert_eq!(r.cursor.lacunas, vec![faixa(11, 12)]);
     // cursor novo (zero) nao tem o que cobrar antes do primeiro documento
     let (_, chave) = nfe(3, 2);
-    let (c, _) = cliente_dist(Falso::novo(vec![(
+    let (c, _) = cliente_dist(Gravador::novo(vec![(
         DIST,
         lote(500, 600, &[resumo_no(500, &chave)]),
     )]));
@@ -80,7 +80,7 @@ async fn lacuna_antes_do_primeiro_documento_conta_quando_o_cursor_ja_tinha_andad
 #[tokio::test]
 async fn salto_maior_que_o_limite_nao_e_perseguido_e_vai_no_resultado() {
     let (_, chave) = nfe(4, 2);
-    let (c, _) = cliente_dist(Falso::novo(vec![(
+    let (c, _) = cliente_dist(Gravador::novo(vec![(
         DIST,
         lote(9000, 9000, &[resumo_no(9000, &chave)]),
     )]));
@@ -95,7 +95,7 @@ async fn salto_maior_que_o_limite_nao_e_perseguido_e_vai_no_resultado() {
 #[tokio::test]
 async fn sincronizar_devolve_as_faixas_irrecuperaveis_de_todos_os_lotes() {
     let (_, chave) = nfe(6, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (DIST, lote(9000, 20000, &[resumo_no(9000, &chave)])),
         (DIST, lote(20000, 20000, &[resumo_no(20000, &chave)])),
     ]);
@@ -116,7 +116,7 @@ async fn sincronizar_devolve_as_faixas_irrecuperaveis_de_todos_os_lotes() {
 #[tokio::test]
 async fn sincronizar_fecha_a_lacuna_por_consnsu_e_grava_cada_passo() {
     let (_, chave) = nfe(5, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             DIST,
             lote(14, 14, &[resumo_no(11, &chave), resumo_no(14, &chave)]),
@@ -184,7 +184,7 @@ async fn a_lacuna_se_fecha_mesmo_durante_a_espera_da_fila_mas_nao_durante_o_656(
         ate: meio_dia() + chrono::Duration::minutes(30),
         motivo: MotivoEspera::FilaEmDia,
     });
-    let f = Falso::novo(vec![(DIST, lote(12, 12, &[resumo_no(12, &chave)]))]);
+    let f = Gravador::novo(vec![(DIST, lote(12, 12, &[resumo_no(12, &chave)]))]);
     let (c, _) = cliente_dist(f.clone());
     let r = c
         .sincronizar(
@@ -208,7 +208,7 @@ async fn a_lacuna_se_fecha_mesmo_durante_a_espera_da_fila_mas_nao_durante_o_656(
         ate: meio_dia() + chrono::Duration::minutes(30),
         motivo: MotivoEspera::ConsumoIndevido,
     });
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente_dist(f.clone());
     let r = c
         .sincronizar(
@@ -235,7 +235,7 @@ async fn nsu_que_o_cursor_ja_cobria_nao_e_entregue_de_novo() {
         resumo_no(11, &chave),
         resumo_no(11, &chave),
     ];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(11, 30, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(11, 30, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(10)).await.unwrap();
     assert_eq!(r.documentos.len(), 1);
     assert_eq!(r.documentos[0].nsu, nsu(11));
@@ -260,7 +260,7 @@ async fn ultnsu_que_recua_ou_nao_avanca_ou_passa_do_ultimo_documento_nao_move_o_
         ),
     ];
     let n = casos.len();
-    let f = Falso::novo(casos.into_iter().map(|c| (DIST, c)).collect());
+    let f = Gravador::novo(casos.into_iter().map(|c| (DIST, c)).collect());
     let (c, _) = cliente_dist(f);
     let antes = cursor_em(20);
     for k in 0..n {
@@ -278,7 +278,7 @@ async fn docszip_sem_nsu_valido_na_distribuicao_nao_avanca_nada() {
         "<docZip schema=\"resNFe_v1.01.xsd\">{}</docZip>",
         gz_b64(&res_nfe(&chave, 1))
     );
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(11, 11, &[sem_nsu]))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(11, 11, &[sem_nsu]))]));
     let antes = cursor_em(10);
     let r = c.distribuir(CNPJ, &antes).await.unwrap();
     assert_eq!(r.desfecho, DesfechoDfe::Indisponivel);
@@ -290,7 +290,7 @@ async fn docszip_sem_nsu_valido_na_distribuicao_nao_avanca_nada() {
 #[tokio::test]
 async fn sincronizar_le_lote_a_lote_ate_a_fila_acabar_e_grava_cada_lote() {
     let (_, chave) = nfe(10, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             DIST,
             lote(2, 4, &[resumo_no(1, &chave), resumo_no(2, &chave)]),
@@ -336,7 +336,7 @@ async fn sincronizar_le_lote_a_lote_ate_a_fila_acabar_e_grava_cada_lote() {
 #[tokio::test]
 async fn sincronizar_para_no_maximo_de_lotes_e_diz_que_ha_mais() {
     let (_, chave) = nfe(11, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (DIST, lote(1, 9, &[resumo_no(1, &chave)])),
         (DIST, lote(2, 9, &[resumo_no(2, &chave)])),
     ]);
@@ -360,7 +360,7 @@ async fn sincronizar_para_no_maximo_de_lotes_e_diz_que_ha_mais() {
 #[tokio::test]
 async fn erro_ao_gravar_para_o_laco_sem_avancar_o_cursor_daquele_lote() {
     let (_, chave) = nfe(12, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (DIST, lote(1, 9, &[resumo_no(1, &chave)])),
         (DIST, lote(2, 9, &[resumo_no(2, &chave)])),
     ]);
@@ -394,7 +394,7 @@ async fn erro_ao_gravar_para_o_laco_sem_avancar_o_cursor_daquele_lote() {
 #[tokio::test]
 async fn erro_ao_gravar_depois_de_faixa_perdida_leva_a_faixa() {
     let (_, chave) = nfe(14, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             DIST,
             lote(700, 900, &[resumo_no(1, &chave), resumo_no(700, &chave)]),
@@ -438,7 +438,7 @@ async fn erro_ao_gravar_depois_de_faixa_perdida_leva_a_faixa() {
 #[tokio::test]
 async fn o_656_no_meio_do_laco_grava_a_espera_sem_documentos_e_para() {
     let (_, chave) = nfe(13, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (DIST, lote(1, 9, &[resumo_no(1, &chave)])),
         (
             DIST,

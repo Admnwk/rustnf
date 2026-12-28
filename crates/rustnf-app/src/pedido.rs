@@ -683,7 +683,7 @@ mod testes {
     }
 
     /// O emissor desses testes responde na hora, sem rede.
-    struct Falso {
+    struct Gravador {
         status: Status,
         recuperada: bool,
         chamadas: AtomicUsize,
@@ -694,7 +694,7 @@ mod testes {
         evento: &'static str,
     }
 
-    impl Falso {
+    impl Gravador {
         fn novo(status: Status) -> Self {
             Self {
                 status,
@@ -741,7 +741,7 @@ mod testes {
     }
 
     #[async_trait]
-    impl Emissor for Falso {
+    impl Emissor for Gravador {
         fn ambiente(&self) -> u8 {
             2
         }
@@ -823,7 +823,7 @@ mod testes {
 
     #[test]
     fn completo_devolve_a_rejeicao_com_codigo_e_a_forma_json_continua_recusa() {
-        let emissor = Falso {
+        let emissor = Gravador {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
@@ -869,7 +869,7 @@ mod testes {
         let notas = Notas::abrir(pasta.caminho()).unwrap();
         let emitir = |status| {
             bloquear(emitir_pedido_completo(
-                &Falso::novo(status),
+                &Gravador::novo(status),
                 pedido_sem_numero(),
                 &emitente,
                 60,
@@ -880,7 +880,12 @@ mod testes {
         };
         let conferir = |status, depois: i64| {
             let agora = chrono::Utc::now().timestamp() + depois;
-            let l = bloquear(conferir_sem_resposta(&Falso::novo(status), &notas, agora)).unwrap();
+            let l = bloquear(conferir_sem_resposta(
+                &Gravador::novo(status),
+                &notas,
+                agora,
+            ))
+            .unwrap();
             l.into_iter().map(|(_, d)| d).collect::<Vec<_>>()
         };
         for s in [Status::Pendente, Status::Indisponivel, Status::Erro] {
@@ -926,7 +931,7 @@ mod testes {
         assert!(notas.sem_resposta().unwrap().is_empty());
         // a forma JSON diz qual foi
         let e = bloquear(emitir_pedido(
-            &Falso::novo(Status::Pendente),
+            &Gravador::novo(Status::Pendente),
             pedido_sem_numero(),
             &emitente,
             60,
@@ -942,13 +947,13 @@ mod testes {
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-morto-no-meio");
         let notas = Notas::abrir(pasta.caminho()).unwrap();
-        let falso = Falso {
+        let gravador = Gravador {
             nunca_responde: true,
-            ..Falso::novo(Status::Autorizada)
+            ..Gravador::novo(Status::Autorizada)
         };
         {
             let mut f = std::pin::pin!(emitir_pedido_completo(
-                &falso,
+                &gravador,
                 pedido_sem_numero(),
                 &emitente,
                 60,
@@ -957,14 +962,14 @@ mod testes {
             let mut cx = Context::from_waker(Waker::noop());
             assert!(f.as_mut().poll(&mut cx).is_pending());
         }
-        assert_eq!(falso.chamadas.load(Ordering::Relaxed), 1);
+        assert_eq!(gravador.chamadas.load(Ordering::Relaxed), 1);
         assert_eq!(notas.sem_resposta().unwrap().len(), 1);
         // a que a montagem recusa nao se anota
         let mut ruim = pedido_sem_numero();
         ruim["serie"] = json!("2");
         ruim["servico"]["ctribnac"] = json!("1");
         assert!(bloquear(emitir_pedido_completo(
-            &Falso::novo(Status::Autorizada),
+            &Gravador::novo(Status::Autorizada),
             ruim,
             &emitente,
             60,
@@ -980,14 +985,14 @@ mod testes {
         let pasta = PastaTemporaria::nova("pedido-nao-guardado");
         let notas = Notas::abrir(pasta.caminho()).unwrap();
         let indice = pasta.caminho().join("indice.json");
-        let falso = Falso {
+        let gravador = Gravador {
             estraga: Some(indice.clone()),
-            ..Falso::novo(Status::Autorizada)
+            ..Gravador::novo(Status::Autorizada)
         };
         let emitente = Emitente::default();
         let pedido = pedido_sem_numero();
         let e = bloquear(emitir_pedido_completo(
-            &falso,
+            &gravador,
             pedido,
             &emitente,
             60,
@@ -998,7 +1003,7 @@ mod testes {
         std::fs::remove_file(indice).unwrap();
         assert_eq!(notas.sem_resposta().unwrap().len(), 1);
         let l = bloquear(conferir_sem_resposta(
-            &Falso::novo(Status::Autorizada),
+            &Gravador::novo(Status::Autorizada),
             &notas,
             0,
         ))
@@ -1075,7 +1080,7 @@ mod testes {
             })
             .unwrap();
         let l = bloquear(conferir_sem_resposta(
-            &Falso::novo(Status::NaoEncontrada),
+            &Gravador::novo(Status::NaoEncontrada),
             &notas,
             99_999,
         ))
@@ -1086,7 +1091,7 @@ mod testes {
 
     #[test]
     fn completo_guarda_a_nota_autorizada_e_a_forma_json_diz_o_mesmo() {
-        let emissor = Falso {
+        let emissor = Gravador {
             status: Status::Autorizada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
@@ -1144,7 +1149,7 @@ mod testes {
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-idem");
         let notas = Notas::abrir(pasta.caminho()).unwrap();
-        let emitir_com_chave = |emissor: &Falso| {
+        let emitir_com_chave = |emissor: &Gravador| {
             let i = crate::idempotencia::Idempotencia::tomar(
                 Some(pasta.caminho()),
                 "pedido-77",
@@ -1161,7 +1166,7 @@ mod testes {
             )))
             .unwrap()
         };
-        let e = emitir_com_chave(&Falso {
+        let e = emitir_com_chave(&Gravador {
             status: Status::Autorizada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
@@ -1175,7 +1180,7 @@ mod testes {
         assert!(de_novo.resultado.recuperada);
         assert_eq!(notas.proximo_numero("1").unwrap(), 2, "um numero so'");
         // a primeira rejeitada (numero nao gasto) e a repeticao: tambem o mesmo numero
-        let rej = Falso {
+        let rej = Gravador {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
@@ -1209,7 +1214,7 @@ mod testes {
         let emitente = Emitente::default();
         let pasta = PastaTemporaria::nova("pedido-idem-rejeitada");
         let notas = Notas::abrir(pasta.caminho()).unwrap();
-        let com_chave = |emissor: &Falso| {
+        let com_chave = |emissor: &Gravador| {
             let i = crate::idempotencia::Idempotencia::tomar(
                 Some(pasta.caminho()),
                 "pedido-a",
@@ -1226,7 +1231,7 @@ mod testes {
             )))
             .unwrap()
         };
-        let autorizada = || Falso {
+        let autorizada = || Gravador {
             status: Status::Autorizada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
@@ -1234,7 +1239,7 @@ mod testes {
             estraga: None,
             evento: "",
         };
-        let a = com_chave(&Falso {
+        let a = com_chave(&Gravador {
             status: Status::Rejeitada,
             recuperada: false,
             chamadas: AtomicUsize::new(0),
@@ -1257,8 +1262,8 @@ mod testes {
         assert_eq!(de_novo.numero_dps, Some(2), "nao reusa o numero de B");
     }
 
-    fn recuperador() -> Falso {
-        Falso {
+    fn recuperador() -> Gravador {
+        Gravador {
             status: Status::Autorizada,
             recuperada: true,
             chamadas: AtomicUsize::new(0),
@@ -1276,7 +1281,7 @@ mod testes {
         ] {
             let pasta = PastaTemporaria::nova("recuperada-sem-valor");
             let notas = Notas::abrir(pasta.caminho()).unwrap();
-            let emissor = Falso {
+            let emissor = Gravador {
                 evento,
                 ..recuperador()
             };
@@ -1321,7 +1326,7 @@ mod testes {
 
     #[test]
     fn a_mesma_chave_so_refaz_a_nota_sem_valor_que_nao_pode_ser_a_dela() {
-        let emitir = |pasta: &PastaTemporaria, notas: &Notas, emissor: &Falso| {
+        let emitir = |pasta: &PastaTemporaria, notas: &Notas, emissor: &Gravador| {
             let i = crate::idempotencia::Idempotencia::tomar(
                 Some(pasta.caminho()),
                 "pedido-c",
@@ -1338,11 +1343,11 @@ mod testes {
             )))
             .unwrap()
         };
-        let cancelada = || Falso {
+        let cancelada = || Gravador {
             evento: "101101",
             ..recuperador()
         };
-        let nova = || Falso {
+        let nova = || Gravador {
             recuperada: false,
             ..recuperador()
         };
@@ -1360,7 +1365,7 @@ mod testes {
         emitir(
             &pasta,
             &notas,
-            &Falso {
+            &Gravador {
                 status: Status::Pendente,
                 ..nova()
             },
@@ -1379,7 +1384,7 @@ mod testes {
     fn sem_poder_conferir_o_cancelamento_a_nota_recuperada_sai_com_aviso() {
         let pasta = PastaTemporaria::nova("recuperada-sem-conferir");
         let notas = Notas::abrir(pasta.caminho()).unwrap();
-        let emissor = Falso {
+        let emissor = Gravador {
             evento: "?",
             ..recuperador()
         };
@@ -1400,7 +1405,7 @@ mod testes {
             ("101101", AVISO_PASTA_SEM_VALOR),
         ] {
             let outra = PastaTemporaria::nova("recuperada-sem-guardar");
-            let estragada = Falso {
+            let estragada = Gravador {
                 evento,
                 estraga: Some(outra.caminho().join("indice.json")),
                 ..recuperador()

@@ -13,9 +13,9 @@ use rustnf::nfe::sefaz::resposta::nfe_proc;
 use rustnf_app::config::Config as ConfigApp;
 use rustnf_app::nfe::montar_pedido;
 
-use super::nfe_falso::{pedido_nfe, prot, Resposta, NPROT, NS};
+use super::nfe_respostas::{pedido_nfe, prot, Resposta, NPROT, NS};
 
-/// O nome do servico no roteiro do transporte falso.
+/// O nome do servico no roteiro do transporte de teste.
 pub const DIST: &str = "NFeDistribuicaoDFe";
 
 /// Um `docZip` com o XML compactado.

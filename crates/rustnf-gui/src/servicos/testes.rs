@@ -18,15 +18,15 @@ const CNPJ: &str = "11222333000181";
 
 type Resposta = Result<(u16, Vec<u8>), FalhaRede>;
 
-/// Transporte falso: uma resposta fixa para qualquer pedido, e a lista do que foi pedido.
+/// Transporte de teste: uma resposta fixa para qualquer pedido, e a lista do que foi pedido.
 #[derive(Clone)]
-struct Falso {
+struct Gravador {
     resposta: Arc<Mutex<Resposta>>,
     pedidos: Arc<Mutex<Vec<String>>>,
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -39,10 +39,10 @@ impl Transporte for Falso {
     }
 }
 
-/// A conexao dos testes: o mesmo `ClienteNfse::testar` da biblioteca, com o transporte falso.
-struct ConexaoFalsa(Falso);
+/// A conexao dos testes: o mesmo `ClienteNfse::testar` da biblioteca, com o transporte de teste.
+struct ConexaoDeTeste(Gravador);
 
-impl Conexao for ConexaoFalsa {
+impl Conexao for ConexaoDeTeste {
     fn testar(&self, preparo: Preparo) -> FuturoConexao {
         let transporte = self.0.clone();
         Box::pin(async move {
@@ -55,12 +55,14 @@ impl Conexao for ConexaoFalsa {
     }
 }
 
-fn conexao_falsa(resposta: Result<(u16, Vec<u8>), FalhaRede>) -> (Arc<ConexaoFalsa>, Falso) {
-    let falso = Falso {
+fn conexao_de_teste(
+    resposta: Result<(u16, Vec<u8>), FalhaRede>,
+) -> (Arc<ConexaoDeTeste>, Gravador) {
+    let gravador = Gravador {
         resposta: Arc::new(Mutex::new(resposta)),
         pedidos: Arc::default(),
     };
-    (Arc::new(ConexaoFalsa(falso.clone())), falso)
+    (Arc::new(ConexaoDeTeste(gravador.clone())), gravador)
 }
 
 fn config_com_certificado(pfx: &std::path::Path) -> Config {
@@ -404,7 +406,7 @@ fn testar_certificado_mostra_titular_documento_e_validade_sem_caminho_nem_senha(
 fn testar_conexao_so_fala_com_o_transporte_dado_e_diz_ok_para_resposta_de_negocio() {
     let pasta = PastaTemporaria::nova("conexao");
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
-    let (conexao, falso) = conexao_falsa(Ok((
+    let (conexao, gravador) = conexao_de_teste(Ok((
         404,
         br#"{"tipoAmbiente":2,"versaoAplicativo":"SefinNacional_1.8.0","erro":{"codigo":"E2401","descricao":"Chave de acesso nao encontrada."}}"#.to_vec(),
     )));
@@ -420,7 +422,7 @@ fn testar_conexao_so_fala_com_o_transporte_dado_e_diz_ok_para_resposta_de_negoci
     let (ok, texto) = rodar(s.conexao().testar(preparo));
     assert!(ok, "{texto}");
     assert!(texto.contains("Conexao com o SEFIN ok"), "{texto}");
-    let pedidos = falso.pedidos.lock().unwrap().clone();
+    let pedidos = gravador.pedidos.lock().unwrap().clone();
     assert_eq!(pedidos.len(), 1, "{pedidos:?}");
     assert!(pedidos[0].starts_with("GET https://sefin.nfse.gov.br/sefinnacional/nfse/"));
     assert!(!texto.contains(SENHA));
@@ -437,7 +439,7 @@ fn testar_conexao_acusa_recusa_do_certificado_e_falta_de_rede() {
         (Ok((502, b"<html>".to_vec())), "Resposta inesperada"),
         (Err(FalhaRede::Rede("sem rota".into())), "Sem conexao"),
     ] {
-        let (conexao, _) = conexao_falsa(resposta);
+        let (conexao, _) = conexao_de_teste(resposta);
         let (s, _) = servicos_de_teste(&pasta.caminho().join("c.toml"), conexao);
         let preparo = s.preparar_conexao(&c, Some(&senha)).unwrap();
         let (ok, texto) = rodar(s.conexao().testar(preparo));
@@ -449,7 +451,7 @@ fn testar_conexao_acusa_recusa_do_certificado_e_falta_de_rede() {
 #[test]
 fn preparar_conexao_sem_certificado_ou_com_senha_errada_nao_chega_a_rede() {
     let pasta = PastaTemporaria::nova("preparo");
-    let (conexao, falso) = conexao_falsa(Ok((200, b"{}".to_vec())));
+    let (conexao, gravador) = conexao_de_teste(Ok((200, b"{}".to_vec())));
     let (s, _) = servicos_de_teste(&pasta.caminho().join("c.toml"), conexao);
     assert!(matches!(
         s.preparar_conexao(&Config::default(), None),
@@ -461,7 +463,7 @@ fn preparar_conexao_sem_certificado_ou_com_senha_errada_nao_chega_a_rede() {
         s.preparar_conexao(&c, Some(&Segredo::novo("errada".into()))),
         Err(ErroTela::SenhaIncorreta)
     ));
-    assert!(falso.pedidos.lock().unwrap().is_empty());
+    assert!(gravador.pedidos.lock().unwrap().is_empty());
 }
 
 #[test]

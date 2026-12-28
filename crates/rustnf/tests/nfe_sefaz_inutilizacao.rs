@@ -199,7 +199,7 @@ fn ac_ba_e_sp_perderam_o_servico_em_11_11_2026_nos_dois_ambientes() {
 async fn uf_sem_o_servico_devolve_erro_em_palavras_sem_chamar_a_rede() {
     for uf in ["SP", "AC", "BA"] {
         for amb in [Homologacao, Producao] {
-            let f = Falso::novo(vec![]);
+            let f = Gravador::novo(vec![]);
             let (c, _) = cliente_em(uf, amb, (2026, 11, 25), f.clone());
             let e = c
                 .inutilizar(&certificado(), &faixa(1, 2))
@@ -221,14 +221,14 @@ async fn uf_sem_o_servico_devolve_erro_em_palavras_sem_chamar_a_rede() {
 
 // ------------------------------------------------------------------------------------------------ desfechos
 
-fn minas(f: Falso) -> rustnf::nfe::sefaz::ClienteSefaz<Falso> {
+fn minas(f: Gravador) -> rustnf::nfe::sefaz::ClienteSefaz<Gravador> {
     // MG tem webservice proprio e ainda tem o servico
     cliente_em("MG", Homologacao, (2026, 11, 25), f).0
 }
 
 #[tokio::test]
 async fn faixa_inutilizada_102_guarda_o_proc_inut_e_vai_assinada() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -274,7 +274,7 @@ async fn faixa_inutilizada_102_guarda_o_proc_inut_e_vai_assinada() {
 
 #[tokio::test]
 async fn a_mesma_faixa_de_novo_563_e_ja_inutilizada_com_o_protocolo_anterior() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -303,7 +303,7 @@ async fn a_mesma_faixa_de_novo_563_e_ja_inutilizada_com_o_protocolo_anterior() {
 
 #[tokio::test]
 async fn servico_desativado_998_e_http_404_dizem_para_nao_repetir() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -321,7 +321,7 @@ async fn servico_desativado_998_e_http_404_dizem_para_nao_repetir() {
     assert!(!r.inutilizada() && !r.pode_repetir());
     assert!(r.frase.contains("nao repita"), "{}", r.frase);
 
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         Resp::R(404, b"<html>Not found</html>".to_vec()),
     )]);
@@ -339,7 +339,7 @@ async fn servico_desativado_998_e_http_404_dizem_para_nao_repetir() {
 
 #[tokio::test]
 async fn rejeicao_servico_parado_e_resposta_perdida_tem_cada_um_o_seu_desfecho() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -363,7 +363,7 @@ async fn rejeicao_servico_parado_e_resposta_perdida_tem_cada_um_o_seu_desfecho()
     assert_eq!(cstat, "241");
     assert!(motivo.contains("faixa") && r.proc_inut.is_none());
 
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -385,7 +385,7 @@ async fn rejeicao_servico_parado_e_resposta_perdida_tem_cada_um_o_seu_desfecho()
         fault("falha interna"),
         Resp::R(200, b"<html>ok</html>".to_vec()),
     ] {
-        let r = minas(Falso::novo(vec![(INU, resp)]))
+        let r = minas(Gravador::novo(vec![(INU, resp)]))
             .inutilizar(&certificado(), &faixa(1, 2))
             .await
             .unwrap();
@@ -401,7 +401,7 @@ async fn rejeicao_servico_parado_e_resposta_perdida_tem_cada_um_o_seu_desfecho()
 
 #[tokio::test]
 async fn resposta_de_outra_faixa_nao_vale_como_inutilizada() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -425,7 +425,7 @@ async fn resposta_de_outra_faixa_nao_vale_como_inutilizada() {
 
 #[tokio::test]
 async fn o_pedido_que_nao_monta_nao_chega_a_rede() {
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let c = minas(f.clone());
     let e = c
         .inutilizar(&certificado(), &faixa(1, 20_000))
@@ -438,7 +438,7 @@ async fn o_pedido_que_nao_monta_nao_chega_a_rede() {
 
 #[tokio::test]
 async fn a_563_sem_o_protocolo_do_pedido_anterior_nao_inventa_numero() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -472,7 +472,7 @@ async fn a_563_sem_o_protocolo_do_pedido_anterior_nao_inventa_numero() {
 #[tokio::test]
 async fn sem_ano_o_pedido_vai_com_o_ano_da_uf() {
     use chrono::{TimeZone, Utc};
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,
@@ -501,7 +501,7 @@ async fn sem_ano_o_pedido_vai_com_o_ano_da_uf() {
 async fn a1_fora_da_validade_nao_assina_a_inutilizacao_e_nada_sai() {
     use chrono::{TimeZone, Utc};
     for (ano, frase) in [(2031, "esta vencido"), (2025, "ainda nao comecou a valer")] {
-        let f = Falso::novo(vec![]);
+        let f = Gravador::novo(vec![]);
         let c = rustnf::nfe::sefaz::ClienteSefaz::com_transporte(
             rustnf::nfe::sefaz::Config::novo("MT", Homologacao),
             f.clone(),

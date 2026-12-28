@@ -86,11 +86,11 @@ pub struct Nfe {
     pub intervalo_retorno_s: u64,
     /// Canhoto de recebimento no DANFE.
     pub canhoto: bool,
-    /// Arquivo PEM com uma raiz de confianca a mais para o TLS (simulador ou homologacao propria). Vazio = so' as
+    /// Arquivo PEM com uma raiz de confianca a mais para o TLS (servidor de teste ou homologacao propria). Vazio = so' as
     /// raizes publicas e as da ICP-Brasil que a biblioteca ja traz.
     pub ca_pem: String,
     /// Enderecos que trocam os da tabela oficial, por servico (`status`, `autorizacao`, `retorno`, `consulta`,
-    /// `eventos`, `inutilizacao`, `distribuicao`): para um simulador. `https`, ou `http` so' no proprio computador.
+    /// `eventos`, `inutilizacao`, `distribuicao`): para um servidor de teste. `https`, ou `http` so' no proprio computador.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub urls: BTreeMap<String, String>,
 }

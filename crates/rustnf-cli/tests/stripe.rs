@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O aviso do Stripe no servidor (`POST /webhooks/stripe`): a venda paga vira pedido aguardando ou nota, uma vez so', e
-//! o que falta vira pendencia. Em memoria, sobre o emissor falso, uma API do Stripe de teste e uma pasta temporaria.
+//! o que falta vira pendencia. Em memoria, sobre o emissor de teste, uma API do Stripe de teste e uma pasta temporaria.
 
 mod comum;
 
@@ -31,19 +31,19 @@ const SEGREDO: &str = "whsec_teste_da_ponte";
 
 /// A API do Stripe de teste: a sessao de cada id, e quantas vezes foi pedida.
 #[derive(Clone, Default)]
-struct StripeFalso {
+struct StripeDeTeste {
     sessoes: Arc<Mutex<HashMap<String, Result<Value, ErroApi>>>>,
     pedidas: Arc<Mutex<usize>>,
 }
 
-impl StripeFalso {
+impl StripeDeTeste {
     fn com(&self, id: &str, r: Result<Value, ErroApi>) {
         self.sessoes.lock().unwrap().insert(id.into(), r);
     }
 }
 
 #[async_trait]
-impl Sessoes for StripeFalso {
+impl Sessoes for StripeDeTeste {
     async fn sessao(&self, id: &str) -> Result<Value, ErroApi> {
         *self.pedidas.lock().unwrap() += 1;
         self.sessoes
@@ -59,8 +59,8 @@ struct Cenario {
     _pasta: Pasta,
     caminho: PathBuf,
     app: Router,
-    falso: Falso,
-    stripe: StripeFalso,
+    gravador: Gravador,
+    stripe: StripeDeTeste,
 }
 
 fn cenario_com(modo: ModoStripe, roteiro: Roteiro, limites: &LimitesConfig) -> Cenario {
@@ -81,8 +81,8 @@ fn cenario_com(modo: ModoStripe, roteiro: Roteiro, limites: &LimitesConfig) -> C
             Modo::Criar,
         )
         .unwrap();
-    let falso = Falso::novo(roteiro);
-    let stripe = StripeFalso::default();
+    let gravador = Gravador::novo(roteiro);
+    let stripe = StripeDeTeste::default();
     let mut regras = Regras::nova(false);
     regras.base = json!({
         "valores": {"total": {"percentual_sn": "4.50"}},
@@ -91,7 +91,7 @@ fn cenario_com(modo: ModoStripe, roteiro: Roteiro, limites: &LimitesConfig) -> C
     });
     let estado = Estado::com_emissao(
         Config::default(),
-        emissor_falso(falso.clone()),
+        emissor_de_teste(gravador.clone()),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_emitente(config_de_exemplo().emitente)
@@ -107,7 +107,7 @@ fn cenario_com(modo: ModoStripe, roteiro: Roteiro, limites: &LimitesConfig) -> C
         _pasta: pasta,
         caminho,
         app: roteador(estado),
-        falso,
+        gravador,
         stripe,
     }
 }
@@ -175,7 +175,7 @@ async fn get_token(c: &Cenario, rota: &str) -> (StatusCode, Value) {
 }
 
 fn envios(c: &Cenario) -> usize {
-    c.falso
+    c.gravador
         .chamadas()
         .iter()
         .filter(|(m, u)| m == "POST" && u.contains("/nfse"))
@@ -272,7 +272,7 @@ async fn no_modo_aguardar_a_venda_vira_um_pedido_aguardando_so() {
     let (st, _, resp) = enviar(&c.app, req).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&resp));
     assert_eq!(envios(&c), 1);
-    let xml = dps_enviada(&c.falso, 0);
+    let xml = dps_enviada(&c.gravador, 0);
     assert!(xml.contains("<CPF>52998224725</CPF>"), "{xml}");
     assert!(xml.contains("<xNome>Cliente Teste</xNome>"), "{xml}");
     assert!(xml.contains("<vServ>150.00</vServ>"), "{xml}");
@@ -299,7 +299,7 @@ async fn no_modo_emitir_a_nota_sai_uma_vez_so() {
     assert!(v["emitida"].is_object(), "{v}");
     assert_eq!(envios(&c), 2);
     for i in 0..2 {
-        let xml = dps_enviada(&c.falso, i);
+        let xml = dps_enviada(&c.gravador, i);
         assert!(xml.contains("<nDPS>42</nDPS>"), "{xml}");
     }
     assert_eq!(
@@ -427,7 +427,7 @@ async fn a_mesma_venda_com_outro_pedido_pede_o_aviso_de_novo_e_fica_pendente() {
 #[tokio::test]
 async fn sem_a_ponte_a_rota_nao_existe() {
     let pasta = Pasta::nova();
-    let app = app_emissao_com_pasta(Falso::novo(vec![]), &pasta.caminho("notas"));
+    let app = app_emissao_com_pasta(Gravador::novo(vec![]), &pasta.caminho("notas"));
     let corpo = corpo_do_evento("checkout.session.completed", "cs_test_a1", "paid");
     let cab = assinatura::assinar(
         &corpo,

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Testes da janela das NFS-e recebidas, no ambiente de teste do GPUI, com o ADN de mentira (nunca a rede), cofre em memoria,
+//! Testes da janela das NFS-e recebidas, no ambiente de teste do GPUI, com o ADN de teste (nunca a rede), cofre em memoria,
 //! pasta temporaria e um abridor de arquivos que so' anota o pedido: o seletor, a lista, buscar notas novas (com a espera do
 //! Ambiente Nacional), o aviso da numeracao, o filtro por papel, o detalhe e o DANFSe. Nenhum toca o cofre real, a pasta do
 //! usuario, a rede nem abre programa externo.

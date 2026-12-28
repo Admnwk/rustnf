@@ -275,6 +275,25 @@ fn arquivos_do_repo_sem_termo_proibido() {
     reprovar("termos proibidos", &problemas);
 }
 
+/// Palavras que a lista privada (`palavras.txt`) evita nos arquivos. O historico publicado fica fora: ele nao se reescreve.
+#[test]
+fn arquivos_do_repo_sem_palavra_a_evitar() {
+    let Some(linhas) = da_pasta_privada("palavras.txt") else {
+        return;
+    };
+    let palavras = carregar_termos(&linhas.join("\n"));
+    assert!(!palavras.is_empty(), "lista de palavras vazia");
+    let mut problemas = Vec::new();
+    // as tabelas oficiais ficam como o governo as publica
+    let nossos = arquivos_ou_aviso()
+        .into_iter()
+        .filter(|(rel, _)| !rel.starts_with("crates/rustnf/dados/"));
+    for (rel, texto) in nossos {
+        problemas.extend(achados(&texto, &rel, &palavras));
+    }
+    reprovar("palavras a evitar", &problemas);
+}
+
 #[test]
 fn a_excecao_so_libera_o_trecho_dela() {
     let termos = carregar_termos(r"\bazul\b");

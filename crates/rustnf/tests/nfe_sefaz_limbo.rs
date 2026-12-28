@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Varredura das notas no limbo: as regras puras (espera, quem esta devido, estado novo, aviso) e a rodada sobre um
-//! cliente falso e sobre o cliente de verdade com transporte falso.
+//! cliente de teste e sobre o cliente de verdade com transporte de teste.
 
 mod nfe_sefaz_comum;
 
@@ -193,7 +193,7 @@ fn aviso_depois_de_30_minutos_ou_sem_a_nfe_guardada() {
 
 // ------------------------------------------------------------------------------------------------ varredura
 
-/// Cliente falso: cada consulta e cada envio tira a proxima resposta.
+/// Cliente de teste: cada consulta e cada envio tira a proxima resposta.
 #[derive(Default)]
 struct Roteiro {
     consultas: Mutex<Vec<Result<Resultado, ErroSefaz>>>,
@@ -394,9 +394,9 @@ async fn erro_de_uso_vira_aviso_e_a_rodada_segue() {
 
 #[tokio::test]
 async fn o_cliente_de_verdade_e_a_porta_da_varredura() {
-    // transporte falso: a consulta diz 217 e o reenvio autoriza a MESMA nota guardada
+    // transporte de teste: a consulta diz 217 e o reenvio autoriza a MESMA nota guardada
     let (xml, chave) = nfe(71, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             CON,
             ok(

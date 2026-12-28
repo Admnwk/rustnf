@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A SEFAZ de mentira da NFC-e (modelo 65): as respostas roteirizadas do status, da autorizacao (sincrona, como a NFC-e exige)
+//! As respostas de teste da NFC-e (modelo 65): as do status, da autorizacao (sincrona, como a NFC-e exige)
 //! e da consulta, sobre o mesmo transporte da NF-e (`demonstracao_nfe`), e a semeadura da pasta de ensaio `nfce/`: uma NFC-e
 //! autorizada, uma cancelada, uma emitida sem internet (dentro do prazo) e uma sem resposta. O cancelamento da NFC-e usa o
 //! mesmo servico de eventos da NF-e (`NFeRecepcaoEvento4`), que ja e' roteirizado la.
@@ -29,7 +29,7 @@ use crate::demonstracao_nfe::{
 };
 use crate::servicos::TransporteDin;
 
-/// O que a SEFAZ de mentira responde ao envio da NFC-e (a venda pelo caixa).
+/// O que a SEFAZ de teste responde ao envio da NFC-e (a venda pelo caixa).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoteiroNfce {
     /// Autoriza (o padrao).
@@ -62,7 +62,7 @@ pub(crate) struct EstadoNfce {
     pub(crate) roteiro: RoteiroNfce,
     autorizacoes: u32,
     status: u32,
-    /// As chaves que a SEFAZ de mentira "recebeu" (autorizou).
+    /// As chaves que a SEFAZ de teste "recebeu" (autorizou).
     recebidas: BTreeSet<String>,
     /// A chave enviada sem resposta: a consulta falha na primeira vez e depois a acha autorizada.
     perdida: Option<String>,
@@ -217,7 +217,7 @@ fn pedido(item: (&str, &str, u32, u32), pagamento: &str) -> Value {
 }
 
 /// Semeia a pasta `nfce/` de ensaio com uma NFC-e autorizada, uma cancelada, uma emitida sem internet e uma sem resposta, pela
-/// mesma camada de aplicacao que a janela usa (a SEFAZ e' a de mentira e o certificado, um de teste gerado na hora). Pasta que
+/// mesma camada de aplicacao que a janela usa (as respostas da SEFAZ sao de teste e o certificado, um de teste gerado na hora). Pasta que
 /// ja tem NFC-e fica como esta.
 ///
 /// # Errors

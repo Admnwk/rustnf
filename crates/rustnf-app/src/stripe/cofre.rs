@@ -73,7 +73,7 @@ impl Qual {
 /// De que modo da conta do Stripe e' a chave.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModoDaChave {
-    /// Modo de teste (ou sandbox): os pagamentos sao de mentira.
+    /// Modo de teste (ou sandbox): os pagamentos sao de teste.
     Teste,
     /// Producao: pagamentos reais.
     Producao,

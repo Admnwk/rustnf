@@ -32,7 +32,7 @@ fn rodar<T>(futuro: impl std::future::Future<Output = T>) -> T {
         .block_on(futuro)
 }
 
-/// Tudo para emitir: pasta de ensaio, certificado de teste, senha no cofre em memoria e o emissor falso.
+/// Tudo para emitir: pasta de ensaio, certificado de teste, senha no cofre em memoria e o emissor de teste.
 struct Ensaio {
     _pasta: PastaTemporaria,
     servicos: Servicos,

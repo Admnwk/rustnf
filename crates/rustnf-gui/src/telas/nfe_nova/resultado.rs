@@ -14,8 +14,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    div, px, AnyElement, App, Context, Div, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _,
 };
 
 use super::envio::{MOTIVO_MAX, MOTIVO_MIN};
@@ -57,6 +58,22 @@ impl NovaNfe {
                     .child(div().text_sm().child(texto)),
             )
             .into_any_element()
+    }
+
+    /// O que a ultima retomada pediu das outras notas, uma faixa para cada.
+    pub(super) fn pedidos_das_outras(&self, cx: &App) -> Vec<AnyElement> {
+        (self.outras.iter())
+            .map(|l| {
+                faixa(
+                    l.gravidade,
+                    format!("Nota nº {}: {}", l.numero, l.texto),
+                    cx,
+                )
+                .id("nfe-outra-da-retomada")
+                .test_support()
+                .into_any_element()
+            })
+            .collect()
     }
 
     /// O aviso da ultima tentativa que nao deu certo (recusa da SEFAZ, nada enviado, EPEC recusado).
@@ -795,14 +812,23 @@ impl NovaNfe {
         }
         // o EPEC no lugar de outra nota, registrado ou ainda sem resposta: o que fazer com a primeira
         let ligada = (self.original.as_deref()).and_then(DesfechoNfeEmissao::substituivel);
-        if let Some((_, numero)) =
-            ligada.filter(|_| retomar || matches!(d, DesfechoNfeEmissao::EpecRegistrado { .. }))
-        {
+        if let Some((_, numero)) = ligada.filter(|_| {
+            retomar
+                || matches!(
+                    d,
+                    DesfechoNfeEmissao::EpecRegistrado { .. }
+                        | DesfechoNfeEmissao::Autorizada { .. }
+                )
+        }) {
             caixa = caixa.child(
                 faixa(Gravidade::Aviso, a_original_do_epec(numero), cx)
                     .id("nfe-original-do-epec")
                     .test_support(),
             );
+        }
+        // resolvida esta, o que a mesma retomada pediu das outras (a trocada pelo EPEC, por exemplo) nao se perde
+        if !retomar || self.retomada.is_none() {
+            caixa = caixa.children(self.pedidos_das_outras(cx));
         }
         if let Some(t) = &self.nao_saiu {
             caixa = caixa.child(

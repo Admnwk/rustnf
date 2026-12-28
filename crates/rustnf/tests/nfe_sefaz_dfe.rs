@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A distribuicao de DF-e com transporte falso: o pedido e o envelope, cada desfecho (138 com documentos de todos os
+//! A distribuicao de DF-e com transporte de teste: o pedido e o envelope, cada desfecho (138 com documentos de todos os
 //! tipos, 137, fila em dia, espera, 656, rejeicao, servico parado, sem resposta) e a leitura dos documentos (docZip
 //! corrompido, acima do limite, esquema desconhecido). Lacunas, repeticao e o laco `sincronizar` estao em
 //! `nfe_sefaz_dfe_lacunas.rs`.
@@ -29,7 +29,7 @@ fn cursor_em(ult: u64) -> Cursor {
 
 #[tokio::test]
 async fn o_pedido_vai_ao_ambiente_nacional_na_operacao_do_wsdl_com_o_ultimo_nsu() {
-    let f = Falso::novo(vec![(DIST, nada(41))]);
+    let f = Gravador::novo(vec![(DIST, nada(41))]);
     let (c, _) = cliente_dist(f.clone());
     let r = c.distribuir(CNPJ, &cursor_em(41)).await.unwrap();
     assert_eq!(r.desfecho, DesfechoDfe::EmDia);
@@ -60,7 +60,7 @@ async fn o_pedido_vai_ao_ambiente_nacional_na_operacao_do_wsdl_com_o_ultimo_nsu(
 #[tokio::test]
 async fn consulta_por_nsu_e_por_chave_e_interessado_pessoa_fisica() {
     let (_, chave) = nfe(3, 2);
-    let f = Falso::novo(vec![(DIST, nada(0)), (DIST, nada(0))]);
+    let f = Gravador::novo(vec![(DIST, nada(0)), (DIST, nada(0))]);
     let (c, _) = cliente_dist(f.clone());
     c.distribuir_nsu(CNPJ, &Cursor::novo(), nsu(7))
         .await
@@ -79,7 +79,7 @@ async fn consulta_por_nsu_e_por_chave_e_interessado_pessoa_fisica() {
 
 #[tokio::test]
 async fn pedido_torto_e_erro_de_uso_e_nao_sai_da_maquina() {
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente_dist(f.clone());
     let e = c
         .distribuir("11222333000182", &Cursor::novo())
@@ -114,7 +114,7 @@ async fn lote_138_traz_os_quatro_documentos_lidos_e_o_xml_inteiro() {
         doc_zip(13, "resEvento_v1.01.xsd", &res_ev),
         doc_zip(14, "procEventoNFe_v1.00.xsd", &evento),
     ];
-    let f = Falso::novo(vec![(DIST, lote(14, 90, &docs))]);
+    let f = Gravador::novo(vec![(DIST, lote(14, 90, &docs))]);
     let (c, _) = cliente_dist(f);
     let r = c.distribuir(CNPJ, &cursor_em(10)).await.unwrap();
 
@@ -173,7 +173,7 @@ async fn resumo_de_nota_cancelada_e_denegada_diz_a_situacao() {
         doc_zip(2, "resNFe_v1.01.xsd", &res_nfe(&chave, 2)),
         doc_zip(3, "resNFe_v1.01.xsd", &res_nfe(&chave, 9)),
     ];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(3, 3, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(3, 3, &docs))]));
     let r = c.distribuir(CNPJ, &Cursor::novo()).await.unwrap();
     let sit: Vec<SituacaoResumo> = r
         .documentos
@@ -199,7 +199,7 @@ async fn resumo_de_nota_cancelada_e_denegada_diz_a_situacao() {
 async fn ultnsu_igual_ao_maxnsu_com_138_grava_a_espera_de_uma_hora() {
     let (_, chave) = nfe(5, 2);
     let docs = [doc_zip(5, "resNFe_v1.01.xsd", &res_nfe(&chave, 1))];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(5, 5, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(5, 5, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(4)).await.unwrap();
     assert_eq!(r.desfecho, DesfechoDfe::EmDia);
     assert_eq!(r.documentos.len(), 1);
@@ -212,7 +212,7 @@ async fn ultnsu_igual_ao_maxnsu_com_138_grava_a_espera_de_uma_hora() {
 
 #[tokio::test]
 async fn o_137_pede_a_espera_e_a_proxima_distribuicao_nem_sai_antes_de_uma_hora() {
-    let f = Falso::novo(vec![(DIST, nada(9)), (DIST, nada(9))]);
+    let f = Gravador::novo(vec![(DIST, nada(9)), (DIST, nada(9))]);
     let (c, relogio) = cliente_dist(f.clone());
     let r1 = c.distribuir(CNPJ, &cursor_em(9)).await.unwrap();
     assert_eq!(r1.desfecho, DesfechoDfe::EmDia);
@@ -248,7 +248,7 @@ async fn o_137_pede_a_espera_e_a_proxima_distribuicao_nem_sai_antes_de_uma_hora(
 async fn a_espera_da_fila_nao_barra_a_consulta_de_um_nsu_nem_de_uma_chave() {
     // a NT manda esperar uma hora para a DISTRIBUICAO; consNSU e consChNFe sao outras consultas
     let (_, chave) = nfe(6, 2);
-    let f = Falso::novo(vec![(DIST, nada(9)), (DIST, nada(0)), (DIST, nada(0))]);
+    let f = Gravador::novo(vec![(DIST, nada(9)), (DIST, nada(0)), (DIST, nada(0))]);
     let (c, _) = cliente_dist(f.clone());
     let r = c.distribuir(CNPJ, &cursor_em(9)).await.unwrap();
     let n = c.distribuir_nsu(CNPJ, &r.cursor, nsu(4)).await.unwrap();
@@ -273,7 +273,7 @@ fn consumo_indevido() -> Resp {
 #[tokio::test]
 async fn o_656_bloqueia_por_uma_hora_diz_quando_tentar_e_trava_toda_consulta() {
     let (_, chave) = nfe(7, 2);
-    let f = Falso::novo(vec![(DIST, consumo_indevido())]);
+    let f = Gravador::novo(vec![(DIST, consumo_indevido())]);
     let (c, relogio) = cliente_dist(f.clone());
     let r = c.distribuir(CNPJ, &cursor_em(30)).await.unwrap();
 
@@ -312,7 +312,7 @@ async fn o_656_bloqueia_por_uma_hora_diz_quando_tentar_e_trava_toda_consulta() {
 #[tokio::test]
 async fn o_656_da_consulta_por_chave_tambem_grava_a_janela() {
     let (_, chave) = nfe(8, 2);
-    let f = Falso::novo(vec![(DIST, consumo_indevido())]);
+    let f = Gravador::novo(vec![(DIST, consumo_indevido())]);
     let (c, _) = cliente_dist(f);
     let r = c
         .distribuir_chave(CNPJ, &cursor_em(2), &chave)
@@ -336,7 +336,7 @@ async fn rejeicao_nao_e_zero_notas_e_nao_mexe_no_cursor_nem_na_espera() {
         0,
         &[],
     );
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, ok_dist(&ret))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, ok_dist(&ret))]));
     let antes = cursor_em(12);
     let r = c.distribuir(CNPJ, &antes).await.unwrap();
     assert_eq!(
@@ -361,7 +361,7 @@ async fn servico_parado_108_e_falta_de_resposta_voltam_indisponiveis_sem_mexer_n
         0,
         &[],
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (DIST, ok_dist(&ret)),
         (DIST, tempo()),
         (DIST, fault("falha interna")),
@@ -389,7 +389,7 @@ async fn docszip_corrompido_vira_documento_ilegivel_com_o_original_e_o_cursor_se
         doc_zip_bruto(23, "resNFe_v1.01.xsd", &base64_de(b"isto nao e gzip")),
         doc_zip(24, "resNFe_v1.01.xsd", "<resNFe>quebrado"),
     ];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(24, 24, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(24, 24, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(20)).await.unwrap();
 
     // os quatro chegam: nada e' descartado, e o cursor anda ate o ultNSU
@@ -428,7 +428,7 @@ async fn docszip_acima_do_limite_de_descompressao_e_recusado_sem_estourar_a_memo
     let bomba = gz(&vec![0u8; 21 * 1024 * 1024]);
     assert!(bomba.len() < 100 * 1024);
     let docs = [doc_zip_bruto(31, "procNFe_v4.00.xsd", &base64_de(&bomba))];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(31, 31, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(31, 31, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(30)).await.unwrap();
     let d = &r.documentos[0];
     let Conteudo::Ilegivel { motivo } = &d.conteudo else {
@@ -443,7 +443,7 @@ async fn docszip_acima_do_limite_de_descompressao_e_recusado_sem_estourar_a_memo
 async fn esquema_desconhecido_volta_cru_e_nunca_e_descartado() {
     let estranho = "<resCTe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><x>1</x></resCTe>";
     let docs = [doc_zip(41, "resCTe_v1.00.xsd", estranho)];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(41, 50, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(41, 50, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(40)).await.unwrap();
     assert_eq!(r.documentos.len(), 1);
     assert_eq!(r.documentos[0].conteudo, Conteudo::OutroEsquema);
@@ -456,7 +456,7 @@ async fn esquema_desconhecido_volta_cru_e_nunca_e_descartado() {
 async fn nota_de_outro_modelo_ou_evento_quebrado_vira_ilegivel_com_o_xml() {
     let sem_ret = "<procEventoNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"1.00\"><evento versao=\"1.00\"><infEvento Id=\"X\"/></evento></procEventoNFe>";
     let docs = [doc_zip(51, "procEventoNFe_v1.00.xsd", sem_ret)];
-    let (c, _) = cliente_dist(Falso::novo(vec![(DIST, lote(51, 51, &docs))]));
+    let (c, _) = cliente_dist(Gravador::novo(vec![(DIST, lote(51, 51, &docs))]));
     let r = c.distribuir(CNPJ, &cursor_em(50)).await.unwrap();
     assert!(r.documentos[0].e_ilegivel());
     assert_eq!(r.documentos[0].xml, sem_ret);
@@ -467,7 +467,7 @@ async fn nota_de_outro_modelo_ou_evento_quebrado_vira_ilegivel_com_o_xml() {
 #[tokio::test]
 async fn consnsu_rele_o_ilegivel_e_consulta_por_chave_traz_o_resumo() {
     let (_, chave) = nfe(10, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             DIST,
             lote(

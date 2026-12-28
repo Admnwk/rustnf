@@ -16,7 +16,7 @@ use crate::erro::Erro;
 use crate::notas::nfe::Situacao;
 
 /// O contexto de quem pede a retomada alguns segundos depois do envio.
-fn depois<'a>(c: &'a Cenario, segundos: i64) -> Contexto<'a, Falso> {
+fn depois<'a>(c: &'a Cenario, segundos: i64) -> Contexto<'a, Gravador> {
     c.ctx().com_agora(agora() + Duration::seconds(segundos))
 }
 
@@ -29,7 +29,7 @@ async fn com_pendente(rotulo: &str) -> (Cenario, String) {
 }
 
 fn envios(c: &Cenario) -> Vec<String> {
-    c.falso
+    c.gravador
         .corpos()
         .into_iter()
         .filter(|b| b.contains("<enviNFe"))
@@ -66,7 +66,7 @@ async fn queda_depois_do_envio_a_pendente_e_retomada_e_vira_autorizada_sem_nota_
         1,
         "a NF-e foi enviada UMA vez: nao nasceu outra nota"
     );
-    assert_eq!(c.falso.servicos(), vec![AUT, CON, CON]);
+    assert_eq!(c.gravador.servicos(), vec![AUT, CON, CON]);
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
     assert!(c.notas.a_resolver().unwrap().is_empty());
     // retomar de novo nao tem mais nada
@@ -200,7 +200,7 @@ async fn consulta_recusada_na_retomada_nao_tira_a_nota_da_pasta_nem_reenvia() {
     assert!(c.notas.ler_assinada(&chave).unwrap().is_some());
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
     assert_eq!(envios(&c).len(), 1, "nada se reenvia");
-    assert_eq!(c.falso.servicos(), vec![AUT, CON, CON]);
+    assert_eq!(c.gravador.servicos(), vec![AUT, CON, CON]);
 }
 
 #[tokio::test]
@@ -501,7 +501,7 @@ async fn epec_sem_resposta_nao_se_substitui_por_outro() {
     let r = epec(&c.ctx(), p.clone(), true).await.unwrap();
     assert_eq!(r.situacao, Some(Situacao::Pendente));
     let eventos = || {
-        c.falso
+        c.gravador
             .corpos()
             .iter()
             .filter(|b| b.contains("<tpEvento>110140"))

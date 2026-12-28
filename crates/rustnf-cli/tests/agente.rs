@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O agente de IA que PEDE e a pessoa que CONFIRMA: perfis de token, pedidos aguardando, limites e o registro de quem
-//! pediu o que. Tudo em memoria, sobre o emissor falso e uma pasta temporaria; nenhum teste chama a Sefin.
+//! pediu o que. Tudo em memoria, sobre o emissor de teste e uma pasta temporaria; nenhum teste chama a Sefin.
 
 mod comum;
 
@@ -27,7 +27,7 @@ struct Cenario {
     _pasta: Pasta,
     caminho: PathBuf,
     app: Router,
-    falso: Falso,
+    gravador: Gravador,
 }
 
 fn semear(pasta: &Path) {
@@ -53,7 +53,7 @@ fn semear(pasta: &Path) {
         .unwrap();
 }
 
-fn estado(falso: &Falso, caminho: &Path, limites: &LimitesConfig) -> Estado {
+fn estado(gravador: &Gravador, caminho: &Path, limites: &LimitesConfig) -> Estado {
     let tokens = Tokens::com(
         Token::novo(TOKEN.into()).unwrap(),
         Some(Token::novo(TOKEN_PREPARAR.into()).unwrap()),
@@ -62,7 +62,7 @@ fn estado(falso: &Falso, caminho: &Path, limites: &LimitesConfig) -> Estado {
     .unwrap();
     Estado::com_emissao(
         Config::default(),
-        emissor_falso(falso.clone()),
+        emissor_de_teste(gravador.clone()),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_tokens(tokens)
@@ -88,13 +88,13 @@ fn cenario_com(
         .confirmar_numero("1", 41)
         .unwrap();
     semear(&caminho);
-    let falso = Falso::novo(respostas).com_atraso(atraso);
-    let app = roteador(estado(&falso, &caminho, limites));
+    let gravador = Gravador::novo(respostas).com_atraso(atraso);
+    let app = roteador(estado(&gravador, &caminho, limites));
     Cenario {
         _pasta: pasta,
         caminho,
         app,
-        falso,
+        gravador,
     }
 }
 
@@ -162,8 +162,8 @@ async fn preparar(c: &Cenario) -> String {
     v["id"].as_str().unwrap().to_string()
 }
 
-fn envios_da_nfse(falso: &Falso) -> usize {
-    falso
+fn envios_da_nfse(gravador: &Gravador) -> usize {
+    gravador
         .chamadas()
         .iter()
         .filter(|(m, u)| m == "POST" && u.contains("/nfse"))
@@ -306,7 +306,7 @@ async fn os_tres_perfis_nas_rotas() {
     // emitir: tudo
     let (st, v) = chamar(&c.app, "GET", "/trilha", Some(TOKEN), None, &[]).await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(envios_da_nfse(&c.falso), 0);
+    assert_eq!(envios_da_nfse(&c.gravador), 0);
 }
 
 // ------------------------------------------------------------------------------------- pedido aguardando (HTTP)
@@ -338,7 +338,7 @@ async fn preparar_guarda_o_pedido_sem_chamar_o_emissor_e_mascara_o_documento() {
         "documento inteiro na previa: {v}"
     );
     // nada foi para a Sefin
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
     assert!(arquivo_do_pedido(&c, id).exists());
     // o agente acompanha pela leitura
     let (st, m) = chamar(
@@ -404,7 +404,7 @@ async fn cadastro_alterado_depois_nao_muda_o_pedido() {
     .await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["aguardando"]["estado"], "confirmado");
-    let xml = dps_enviada(&c.falso, 0);
+    let xml = dps_enviada(&c.gravador, 0);
     assert!(xml.contains("<xNome>Cliente Teste</xNome>"), "{xml}");
     assert!(!xml.contains("Nome Trocado"), "{xml}");
 }
@@ -442,7 +442,7 @@ async fn confirmar_executa_uma_vez_em_sequencia_e_em_paralelo() {
             .contains("já foi confirmado"),
         "{v}"
     );
-    assert_eq!(envios_da_nfse(&c.falso), 1);
+    assert_eq!(envios_da_nfse(&c.gravador), 1);
     // em paralelo, com o envio demorando: as duas chamadas se sobrepoem de verdade
     let c = cenario_com(
         duas_notas(),
@@ -459,7 +459,7 @@ async fn confirmar_executa_uma_vez_em_sequencia_e_em_paralelo() {
     ss.sort();
     assert_eq!(ss, [StatusCode::OK, StatusCode::BAD_REQUEST]);
     assert_eq!(
-        envios_da_nfse(&c.falso),
+        envios_da_nfse(&c.gravador),
         1,
         "o pedido paralelo enviou duas vezes"
     );
@@ -558,7 +558,7 @@ async fn expirado_recusado_e_ja_decidido_nao_confirmam() {
     )
     .await;
     assert!(st.is_client_error());
-    assert_eq!(envios_da_nfse(&c.falso), 0);
+    assert_eq!(envios_da_nfse(&c.gravador), 0);
 }
 
 // ------------------------------------------------------------------------------------------------------ limites
@@ -588,7 +588,7 @@ async fn limite_por_nota_recusa_cedo_com_o_numero_que_estourou_em_todo_perfil() 
         let m = v["erro"]["mensagem"].as_str().unwrap();
         assert!(m.contains("R$ 150,00") && m.contains("R$ 100,00"), "{m}");
     }
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
     assert!(
         !c.caminho.join("aguardando").exists()
             || std::fs::read_dir(c.caminho.join("aguardando"))
@@ -655,13 +655,13 @@ async fn limite_de_quantidade_do_dia() {
             .contains("limite de notas do dia"),
         "{v}"
     );
-    assert_eq!(envios_da_nfse(&c.falso), 0);
+    assert_eq!(envios_da_nfse(&c.gravador), 0);
 }
 
 #[tokio::test]
 async fn limite_vale_de_novo_na_confirmacao_e_a_pessoa_pode_passar_por_cima() {
-    let falso_notas = duas_notas();
-    let c = cenario(falso_notas, &limites("", "200,00", None));
+    let gravador_notas = duas_notas();
+    let c = cenario(gravador_notas, &limites("", "200,00", None));
     let id = preparar(&c).await;
     // depois do pedido, outra nota saiu e o dia estourou
     gravar_nota_de_hoje(&c.caminho, 1, "100.00", Situacao::Autorizada);
@@ -675,7 +675,7 @@ async fn limite_vale_de_novo_na_confirmacao_e_a_pessoa_pode_passar_por_cima() {
     )
     .await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
-    assert_eq!(envios_da_nfse(&c.falso), 0);
+    assert_eq!(envios_da_nfse(&c.gravador), 0);
     let (_, m) = chamar(
         &c.app,
         "GET",
@@ -690,13 +690,13 @@ async fn limite_vale_de_novo_na_confirmacao_e_a_pessoa_pode_passar_por_cima() {
         "recusa por limite nao gasta o pedido"
     );
     // a pessoa, na linha de comando, passa por cima (--acima-do-limite) e isso vai para o registro
-    let estado = estado(&c.falso, &c.caminho, &limites("", "200,00", None));
+    let estado = estado(&c.gravador, &c.caminho, &limites("", "200,00", None));
     let mut ctx = Contexto::local();
     ctx.acima_do_limite = true;
     let (a, s) = estado.confirmar(&ctx, &id).await.unwrap();
     assert!(s.erro.is_none(), "{s:?}");
     assert_eq!(a.estado.texto(), "confirmado");
-    assert_eq!(envios_da_nfse(&c.falso), 1);
+    assert_eq!(envios_da_nfse(&c.gravador), 1);
     let linhas = linhas_da_trilha(&c);
     assert!(
         linhas
@@ -720,12 +720,12 @@ async fn emissao_direta_pela_linha_de_comando_nao_tem_limite() {
     );
     let arquivo = pasta.escrever("rustnf.toml", toml.as_bytes());
     let efetiva = rustnf_app::config::Efetiva::carregar(Some(Path::new(&arquivo))).unwrap();
-    let falso = Falso::novo(vec![("POST", "/nfse".into(), autorizada_completa(1).1)]);
-    let emissor = emissor_falso(falso.clone());
+    let gravador = Gravador::novo(vec![("POST", "/nfse".into(), autorizada_completa(1).1)]);
+    let emissor = emissor_de_teste(gravador.clone());
     let r = rustnf_cli::cli::emitir_valor(emissor.as_ref(), pedido_sem_emitente(), &efetiva, None)
         .await;
     assert!(r.is_ok(), "{r:?}");
-    assert_eq!(envios_da_nfse(&falso), 1);
+    assert_eq!(envios_da_nfse(&gravador), 1);
 }
 
 // ----------------------------------------------------------------------------------------------- registro (trilha)
@@ -839,7 +839,7 @@ async fn sem_o_registro_o_efeito_nao_acontece() {
     )
     .await;
     assert_eq!(st, StatusCode::INTERNAL_SERVER_ERROR, "{v}");
-    assert_eq!(envios_da_nfse(&c.falso), 0);
+    assert_eq!(envios_da_nfse(&c.gravador), 0);
     let (st, _) = chamar(
         &c.app,
         "POST",
@@ -977,7 +977,7 @@ async fn mcp_com_preparar_vira_aguardando_e_com_leitura_e_403() {
     assert_eq!(r["isError"], false, "{v}");
     assert_eq!(r["structuredContent"]["estado"], "aguardando");
     let id = r["structuredContent"]["id"].as_str().unwrap().to_string();
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
     // o solicitante do `clientInfo` ficou registrado como declarado
     let linhas = linhas_da_trilha(&c);
     assert!(
@@ -1044,7 +1044,7 @@ async fn mcp_com_preparar_vira_aguardando_e_com_leitura_e_403() {
     )
     .await;
     assert_eq!(st, StatusCode::UNAUTHORIZED);
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
 }
 
 #[tokio::test]
@@ -1213,9 +1213,12 @@ async fn get_e_delete_no_endpoint_mcp_sao_405_com_emissao_e_com_qualquer_token()
 
 const PROTOCOLO_DO_EVENTO: &str = "Evento registrado e vinculado a NF-e";
 
-fn roteiro_de_baixa(chave: &str, proc: &str) -> Vec<(&'static str, comum::nfe_falso::Resposta)> {
-    use comum::dfe_falso::*;
-    use comum::nfe_falso::*;
+fn roteiro_de_baixa(
+    chave: &str,
+    proc: &str,
+) -> Vec<(&'static str, comum::nfe_respostas::Resposta)> {
+    use comum::dfe_respostas::*;
+    use comum::nfe_respostas::*;
     vec![
         // a sincronizacao, a consulta da baixa, o evento da ciencia e a consulta que traz a nota completa
         (DIST, lote(1, 1, &[doc_resumo(1, chave)])),
@@ -1234,7 +1237,7 @@ fn roteiro_de_baixa(chave: &str, proc: &str) -> Vec<(&'static str, comum::nfe_fa
 #[tokio::test]
 async fn o_openapi_diz_quando_a_rota_aberta_pede_o_token_e_quando_a_leitura_tem_efeito() {
     let p = Pasta::nova();
-    let (app, _) = comum::nfe_falso::app_nfe_agente(&p, vec![], TOKEN_PREPARAR, TOKEN_LEITURA);
+    let (app, _) = comum::nfe_respostas::app_nfe_agente(&p, vec![], TOKEN_PREPARAR, TOKEN_LEITURA);
     let (_, doc) = chamar(&app, "GET", "/openapi.json", None, None, &[]).await;
     for rota in [
         "/dps/conferir",
@@ -1266,11 +1269,11 @@ async fn o_openapi_diz_quando_a_rota_aberta_pede_o_token_e_quando_a_leitura_tem_
 
 #[tokio::test]
 async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
-    use comum::dfe_falso::nota_recebida;
-    use comum::nfe_falso::{app_nfe_agente, config_nfe};
+    use comum::dfe_respostas::nota_recebida;
+    use comum::nfe_respostas::{app_nfe_agente, config_nfe};
     let p = Pasta::nova();
     let (proc, chave) = nota_recebida(&config_nfe(&p), 1);
-    let (app, falso) = app_nfe_agente(
+    let (app, gravador) = app_nfe_agente(
         &p,
         roteiro_de_baixa(&chave, &proc),
         TOKEN_PREPARAR,
@@ -1287,7 +1290,7 @@ async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(falso.restantes(), 4);
+    assert_eq!(gravador.restantes(), 4);
     let corpo = json!({"chave": chave, "ciencia": true});
     // leitura: 403, e o evento nao sai
     let (st, v) = chamar(
@@ -1301,7 +1304,7 @@ async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
     assert_eq!(
-        falso.restantes(),
+        gravador.restantes(),
         4,
         "o token de leitura registrou o evento"
     );
@@ -1319,7 +1322,7 @@ async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
     assert_eq!(v["estado"], "aguardando");
     assert_eq!(v["acao"], "baixar_recebida_com_ciencia");
     assert_eq!(
-        falso.restantes(),
+        gravador.restantes(),
         4,
         "o token de preparar registrou o evento"
     );
@@ -1335,7 +1338,7 @@ async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(falso.restantes(), 1);
+    assert_eq!(gravador.restantes(), 1);
     // sem ciencia e' leitura: o token de leitura passa
     let (st, v) = chamar(
         &app,
@@ -1352,11 +1355,11 @@ async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
 
 #[tokio::test]
 async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
-    use comum::dfe_falso::nota_recebida;
-    use comum::nfe_falso::{app_nfe_agente, config_nfe};
+    use comum::dfe_respostas::nota_recebida;
+    use comum::nfe_respostas::{app_nfe_agente, config_nfe};
     let p = Pasta::nova();
     let (proc, chave) = nota_recebida(&config_nfe(&p), 1);
-    let (app, falso) = app_nfe_agente(
+    let (app, gravador) = app_nfe_agente(
         &p,
         roteiro_de_baixa(&chave, &proc),
         TOKEN_PREPARAR,
@@ -1371,7 +1374,7 @@ async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
         &[],
     )
     .await;
-    assert_eq!(falso.restantes(), 4);
+    assert_eq!(gravador.restantes(), 4);
     let args = json!({"name": "baixar_recebida", "arguments": {"chave": chave, "ciencia": true}});
     let (st, e) = mcp(&app, Some(TOKEN_LEITURA), "tools/call", args.clone()).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{e}");
@@ -1381,7 +1384,7 @@ async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
         r["result"]["structuredContent"]["estado"], "aguardando",
         "{r}"
     );
-    assert_eq!(falso.restantes(), 4, "o evento saiu sem confirmacao");
+    assert_eq!(gravador.restantes(), 4, "o evento saiu sem confirmacao");
     let (st, r) = mcp(&app, Some(TOKEN), "tools/call", args).await;
     assert_eq!(st, StatusCode::OK, "{r}");
     assert_ne!(
@@ -1389,7 +1392,7 @@ async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
         "{r}"
     );
     assert_eq!(
-        falso.restantes(),
+        gravador.restantes(),
         1,
         "o token de emitir nao registrou o evento"
     );
@@ -1406,9 +1409,9 @@ async fn baixar_com_ciencia_pelo_mcp_segue_o_mesmo_perfil() {
 
 #[tokio::test]
 async fn a_previa_da_nfe_traz_o_emitente_da_configuracao_quando_o_pedido_nao_o_traz() {
-    use comum::nfe_falso::{app_nfe_agente, pedido_nfe};
+    use comum::nfe_respostas::{app_nfe_agente, pedido_nfe};
     let p = Pasta::nova();
-    let (app, falso) = app_nfe_agente(&p, Vec::new(), TOKEN_PREPARAR, TOKEN_LEITURA);
+    let (app, gravador) = app_nfe_agente(&p, Vec::new(), TOKEN_PREPARAR, TOKEN_LEITURA);
     let pedido = pedido_nfe();
     assert!(pedido.get("emit").is_none(), "o pedido nao traz o emitente");
     let (st, v) = chamar(
@@ -1423,15 +1426,15 @@ async fn a_previa_da_nfe_traz_o_emitente_da_configuracao_quando_o_pedido_nao_o_t
     assert_eq!(st, StatusCode::ACCEPTED, "{v}");
     assert_eq!(v["emitente"]["nome"], "LOJA DE TESTE LTDA", "{v}");
     assert_eq!(v["emitente"]["documento"], "11.***.***/****-81", "{v}");
-    assert_eq!(falso.restantes(), 0, "preparar nao fala com a SEFAZ");
+    assert_eq!(gravador.restantes(), 0, "preparar nao fala com a SEFAZ");
 }
 
 #[tokio::test]
 async fn comprovante_de_entrega_preparado_mascara_o_recebedor_e_nao_mostra_a_imagem() {
     use base64::Engine;
-    use comum::nfe_falso::{app_nfe_agente, envio, evento, pedido_nfe, NPROT};
+    use comum::nfe_respostas::{app_nfe_agente, envio, evento, pedido_nfe, NPROT};
     let p = Pasta::nova();
-    let (app, falso) = app_nfe_agente(
+    let (app, gravador) = app_nfe_agente(
         &p,
         vec![
             (
@@ -1494,7 +1497,7 @@ async fn comprovante_de_entrega_preparado_mascara_o_recebedor_e_nao_mostra_a_ima
     );
     assert!(!v.to_string().contains(&imagem), "a imagem na previa: {v}");
     assert_eq!(
-        falso.restantes(),
+        gravador.restantes(),
         1,
         "o token de preparar registrou o evento"
     );
@@ -1510,5 +1513,5 @@ async fn comprovante_de_entrega_preparado_mascara_o_recebedor_e_nao_mostra_a_ima
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{v}");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }

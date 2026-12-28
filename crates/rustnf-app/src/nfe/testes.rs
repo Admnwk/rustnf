@@ -164,7 +164,7 @@ async fn autorizada_guarda_o_nfeproc_gasta_o_numero_e_manda_o_emitente_da_config
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
 
     // o que foi para a SEFAZ tem os dados da configuracao
-    let corpo = &c.falso.corpos()[0];
+    let corpo = &c.gravador.corpos()[0];
     for trecho in [
         "<CNPJ>11222333000181</CNPJ>",
         "<IE>000180374400</IE>",
@@ -344,7 +344,7 @@ async fn numero_ja_gasto_ou_pendente_e_recusado_antes_da_rede() {
     let erro = emitir(&c.ctx(), p, true).await.unwrap_err();
     assert_eq!(erro.codigo_saida(), 3);
     assert!(erro.to_string().contains("ja foi gasto"), "{erro}");
-    assert_eq!(c.falso.servicos(), vec![AUT], "nada foi enviado de novo");
+    assert_eq!(c.gravador.servicos(), vec![AUT], "nada foi enviado de novo");
 }
 
 #[tokio::test]
@@ -355,7 +355,7 @@ async fn pedido_que_a_conferencia_recusa_nao_gasta_numero_nem_vai_a_rede() {
     let erro = emitir(&c.ctx(), p, true).await.unwrap_err();
     assert_eq!(erro.codigo_saida(), 3, "{erro}");
     assert!(c.notas.listar().unwrap().is_empty());
-    assert!(c.falso.servicos().is_empty());
+    assert!(c.gravador.servicos().is_empty());
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 1);
 }
 
@@ -384,7 +384,7 @@ async fn sem_pasta_de_notas_a_emissao_recusa_em_vez_de_perder_a_chave() {
         matches!(erro, Erro::Uso(ref m) if m.contains("pasta de notas")),
         "{erro}"
     );
-    assert!(c.falso.servicos().is_empty());
+    assert!(c.gravador.servicos().is_empty());
 }
 
 #[tokio::test]
@@ -486,6 +486,6 @@ async fn certificado_vencido_recusa_antes_de_gravar_a_pendente() {
     let ctx = Contexto::novo(&c.cliente, &vencido, &c.config, Some(&c.notas)).com_agora(agora());
     let erro = emitir(&ctx, pedido(), true).await.unwrap_err();
     assert!(erro.to_string().contains("vencido"), "{erro}");
-    assert!(c.falso.servicos().is_empty());
+    assert!(c.gravador.servicos().is_empty());
     assert!(c.notas.listar().unwrap().is_empty());
 }

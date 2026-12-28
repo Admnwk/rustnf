@@ -2,13 +2,13 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Ajudantes dos testes de integracao: contratos da biblioteca, transporte falso da Sefin e roteador em memoria.
+//! Ajudantes dos testes de integracao: contratos da biblioteca, transporte de teste da Sefin e roteador em memoria.
 #![allow(dead_code, unreachable_pub)]
 
-pub mod adn_falso;
-pub mod dfe_falso;
-pub mod nfce_falso;
-pub mod nfe_falso;
+pub mod adn_respostas;
+pub mod dfe_respostas;
+pub mod nfce_respostas;
+pub mod nfe_respostas;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -92,7 +92,7 @@ pub fn a1() -> Certificado {
     cert_a1::carregar(&pfx, "teste").unwrap()
 }
 
-/// Resposta programada do transporte falso.
+/// Resposta programada do transporte de teste.
 #[derive(Clone)]
 pub enum Resp {
     R(u16, Vec<u8>),
@@ -121,9 +121,9 @@ pub fn nota(ch: &str) -> Resp {
 
 pub type Roteiro = Vec<(&'static str, String, Resp)>;
 
-/// Transporte falso: nunca toca a rede.
+/// Transporte de teste: nunca toca a rede.
 #[derive(Clone, Default)]
-pub struct Falso {
+pub struct Gravador {
     roteiro: Arc<Mutex<Roteiro>>,
     pub pedidos: Arc<Mutex<Vec<(String, String)>>>,
     /// Os corpos enviados, na ordem das chamadas.
@@ -131,7 +131,7 @@ pub struct Falso {
     pub atraso: Duration,
 }
 
-impl Falso {
+impl Gravador {
     pub fn novo(roteiro: Roteiro) -> Self {
         Self {
             roteiro: Arc::new(Mutex::new(roteiro)),
@@ -150,7 +150,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -193,8 +193,8 @@ fn nao_ha(url: &str) -> Value {
     }
 }
 
-pub fn emissor_falso(falso: Falso) -> Arc<dyn Emissor> {
-    Arc::new(ClienteNfse::com_transporte(a1(), 2, None, falso).unwrap())
+pub fn emissor_de_teste(gravador: Gravador) -> Arc<dyn Emissor> {
+    Arc::new(ClienteNfse::com_transporte(a1(), 2, None, gravador).unwrap())
 }
 
 pub fn app_leitura() -> Router {
@@ -205,14 +205,14 @@ pub fn app_leitura_com(config: Config) -> Router {
     roteador(Estado::somente_leitura(config))
 }
 
-pub fn app_emissao(falso: Falso) -> Router {
-    app_emissao_com(falso, Config::default())
+pub fn app_emissao(gravador: Gravador) -> Router {
+    app_emissao_com(gravador, Config::default())
 }
 
-pub fn app_emissao_com(falso: Falso, config: Config) -> Router {
+pub fn app_emissao_com(gravador: Gravador, config: Config) -> Router {
     roteador(Estado::com_emissao(
         config,
-        emissor_falso(falso),
+        emissor_de_teste(gravador),
         Token::novo(TOKEN.into()).unwrap(),
     ))
 }
@@ -230,11 +230,11 @@ pub fn app_leitura_com_aliquotas() -> Router {
 }
 
 /// Servidor com emissao, o `[emitente]` do arquivo de exemplo e a pasta de notas dada.
-pub fn app_emissao_com_pasta(falso: Falso, pasta: &Path) -> Router {
+pub fn app_emissao_com_pasta(gravador: Gravador, pasta: &Path) -> Router {
     roteador(
         Estado::com_emissao(
             Config::default(),
-            emissor_falso(falso),
+            emissor_de_teste(gravador),
             Token::novo(TOKEN.into()).unwrap(),
         )
         .com_emitente(config_de_exemplo().emitente)
@@ -317,9 +317,9 @@ pub fn evento_registrado() -> Resp {
     json_resp(201, json!({"eventoXmlGZipB64": compactar("<evento/>")}))
 }
 
-/// O XML da DPS que o transporte falso recebeu na chamada `i`.
-pub fn dps_enviada(falso: &Falso, i: usize) -> String {
-    let corpo: Value = serde_json::from_slice(&falso.corpos.lock().unwrap()[i]).unwrap();
+/// O XML da DPS que o transporte de teste recebeu na chamada `i`.
+pub fn dps_enviada(gravador: &Gravador, i: usize) -> String {
+    let corpo: Value = serde_json::from_slice(&gravador.corpos.lock().unwrap()[i]).unwrap();
     rustnf::nfse::descompactar(corpo["dpsXmlGZipB64"].as_str().unwrap()).unwrap()
 }
 

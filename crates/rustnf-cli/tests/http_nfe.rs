@@ -2,14 +2,14 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As rotas `/nfe/` em memoria, sobre o transporte falso da SEFAZ e uma pasta temporaria: um teste por rota e desfecho,
+//! As rotas `/nfe/` em memoria, sobre o transporte de teste da SEFAZ e uma pasta temporaria: um teste por rota e desfecho,
 //! os 404 sem `--permitir-emissao`, os 401 sem o Bearer, o campo desconhecido recusado sem envio, duas emissoes
 //! paralelas com numeros diferentes e a NF-e sem `[nfe]`. Nenhum teste chama a SEFAZ.
 
 mod comum;
 
 use axum::http::StatusCode;
-use comum::nfe_falso::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use serde_json::{json, Value};
 
@@ -127,14 +127,14 @@ async fn montar_devolve_o_xml_sem_assinatura() {
 #[tokio::test]
 async fn emitir_autorizada_guarda_a_nota_e_o_danfe_sai_do_xml_guardado() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let v = emitir_uma(&app).await;
     assert_eq!(
         (v["status"].as_str(), v["situacao"].as_str()),
         (Some("autorizada"), Some("autorizada"))
     );
     assert_eq!(v["protocolo"], NPROT);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
     let lista = notas.listar().unwrap();
     assert_eq!(lista.len(), 1);
     assert_eq!(lista[0].chave, v["chave"].as_str().unwrap());
@@ -213,7 +213,7 @@ async fn emitir_rejeitada_e_422_com_o_cstat_e_o_numero_continua_livre() {
 #[tokio::test]
 async fn emitir_sem_resposta_e_502_a_nota_fica_pendente_e_o_retomar_a_fecha() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -234,7 +234,7 @@ async fn emitir_sem_resposta_e_502_a_nota_fica_pendente_e_o_retomar_a_fecha() {
     assert_eq!(lista["notas"][0]["chave"], chave.as_str());
 
     // a SEFAZ responde: a MESMA chave fica autorizada, uma nota so'
-    falso.empilhar("NFeConsultaProtocolo4", consulta("100", OK, NPROT));
+    gravador.empilhar("NFeConsultaProtocolo4", consulta("100", OK, NPROT));
     // a retomada so' consulta nota com mais de 1 segundo
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let (st, _, corpo) = enviar(&app, post_vazio("/nfe/pendentes/retomar")).await;
@@ -283,7 +283,7 @@ async fn consultar_atualiza_a_pasta_e_chave_ruim_e_422() {
 async fn cancelar_corrigir_e_inutilizar_registram_e_guardam() {
     let p = Pasta::nova();
     let evt = |n: &'static str| ("NFeRecepcaoEvento4", evento("135", REGISTRADO, n));
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -326,13 +326,13 @@ async fn cancelar_corrigir_e_inutilizar_registram_e_guardam() {
     let v = json_do_corpo(&resp);
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(notas.inutilizacoes().unwrap().len(), 1);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn justificativa_curta_e_422_sem_rede_e_campo_desconhecido_e_400() {
     let p = Pasta::nova();
-    let (app, falso, _) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, _) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let chave = emitir_uma(&app).await["chave"]
         .as_str()
         .unwrap()
@@ -349,13 +349,13 @@ async fn justificativa_curta_e_422_sem_rede_e_campo_desconhecido_e_400() {
         json!({"chave": chave, "justificativa": "Cancelamento por erro de digitacao", "extra": 1});
     let (st, _, _) = enviar(&app, post_json_token("/nfe/cancelar", &corpo)).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
-    assert_eq!(falso.restantes(), 0, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 0, "nada foi enviado");
 }
 
 #[tokio::test]
 async fn status_e_epec() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeStatusServico4", status("107", "Servico em Operacao")),
@@ -390,13 +390,13 @@ async fn status_e_epec() {
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(v["situacao"], "epec");
     assert_eq!(notas.listar().unwrap().len(), 1);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -416,7 +416,7 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
     let v = json_do_corpo(&corpo);
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
     assert_eq!(v["erro"]["campo"], "substitui");
-    assert_eq!(falso.restantes(), 0, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 0, "nada foi enviado");
     // o campo so' existe no EPEC: na emissao normal o leiaute o recusa
     let (st, _, corpo) = enviar(&app, post_json_token("/nfe/emitir", &epec)).await;
     assert_eq!(
@@ -427,7 +427,7 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
     );
 
     // a substituicao vale: o EPEC sai com o numero 2, ligado a nota sem resposta
-    falso.empilhar(
+    gravador.empilhar(
         "NFeRecepcaoEvento4",
         evento("136", REGISTRADO, "135260000000070"),
     );
@@ -457,8 +457,9 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
         (Some(chave_epec.as_str()), Some("consultar"))
     );
 
-    // a SEFAZ nao tem a nota sem resposta: a retomada so' a consulta (nenhum reenvio) e manda inutilizar o numero
-    falso.empilhar(
+    // a SEFAZ nao tem a nota sem resposta: a retomada so' a consulta (nenhum reenvio). Em SP nao se inutiliza mais: ela
+    // espera a segunda consulta, e isso nao e' falha do pedido
+    gravador.empilhar(
         "NFeConsultaProtocolo4",
         consulta(
             "217",
@@ -466,7 +467,7 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
             "",
         ),
     );
-    falso.empilhar("NFeAutorizacao4", envio("100", OK, NPROT));
+    gravador.empilhar("NFeAutorizacao4", envio("100", OK, NPROT));
     // a retomada so' consulta nota com mais de 1 segundo
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let (st, _, corpo) = enviar(&app, post_vazio("/nfe/pendentes/retomar")).await;
@@ -486,7 +487,7 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
         ),
         (
             Some("consultou"),
-            Some("inutilizar"),
+            Some("consultar"),
             Some(chave_epec.as_str())
         )
     );
@@ -494,11 +495,14 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
         da_pendente["aviso"]
             .as_str()
             .unwrap()
-            .contains("inutilize o numero 1"),
+            .contains("daqui a 1 hora"),
         "{da_pendente}"
     );
-    assert_eq!(falso.restantes(), 0, "so' a consulta e o envio do EPEC");
-    assert_eq!(notas.registro(&pendente).unwrap().cstat, "217");
+    assert_eq!(gravador.restantes(), 0, "so' a consulta e o envio do EPEC");
+    // o 217 so' marca o inicio da hora de espera: anotado no `cstat`, ele liberaria uma inutilizacao que SP nao recebe
+    let r = notas.registro(&pendente).unwrap();
+    assert!(r.nao_consta_desde.is_some());
+    assert!(!r.inutilizavel_por_substituicao());
 }
 
 fn imagem() -> String {
@@ -510,7 +514,7 @@ fn imagem() -> String {
 async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
     let p = Pasta::nova();
     let evt = |n: &'static str| ("NFeRecepcaoEvento4", evento("135", REGISTRADO, n));
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -543,7 +547,7 @@ async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
 
     // sem rede: o segundo comprovante, a NF-e com a entrega valendo (826), a imagem ruim, um ponto pela metade e o
     // insucesso "outro" sem justificativa
-    let restantes = falso.restantes();
+    let restantes = gravador.restantes();
     let mut errados = vec![
         ("/nfe/entrega/comprovar", comprovar.clone()),
         (
@@ -575,7 +579,7 @@ async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
             String::from_utf8_lossy(&resp)
         );
     }
-    assert_eq!(falso.restantes(), restantes, "algum erro foi a SEFAZ");
+    assert_eq!(gravador.restantes(), restantes, "algum erro foi a SEFAZ");
 
     let corpo = json!({"chave": chave, "tipo": "comprovante"});
     let (st, _, resp) = enviar(&app, post_json_token("/nfe/entrega/cancelar", &corpo)).await;
@@ -593,7 +597,7 @@ async fn entrega_comprova_cancela_e_registra_insucesso_pela_pasta() {
     for t in ["110130", "110131", "110192"] {
         assert!(tipos.contains(&t), "{t} fora da pasta: {tipos:?}");
     }
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
@@ -625,7 +629,7 @@ async fn sem_permitir_emissao_as_rotas_de_efeito_fiscal_nem_existem() {
 #[tokio::test]
 async fn sem_o_bearer_ou_com_bearer_errado_e_401_e_nada_e_enviado() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     for (metodo, rota) in [
         ("POST", "/nfe/emitir"),
         ("POST", "/nfe/epec"),
@@ -647,21 +651,21 @@ async fn sem_o_bearer_ou_com_bearer_errado_e_401_e_nada_e_enviado() {
             assert_eq!(h["www-authenticate"], "Bearer");
         }
     }
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn emitir_com_campo_desconhecido_recusa_antes_de_qualquer_envio() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let mut errado = pedido_nfe();
     errado["natop"] = json!("VENDA");
     let (st, _, corpo) = enviar(&app, post_json_token("/nfe/emitir", &errado)).await;
     let v = json_do_corpo(&corpo);
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
     assert_eq!(v["erro"]["campo"], "natop");
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
     assert_eq!(
         notas
@@ -674,7 +678,7 @@ async fn emitir_com_campo_desconhecido_recusa_antes_de_qualquer_envio() {
 #[tokio::test]
 async fn duas_emissoes_ao_mesmo_tempo_na_mesma_serie_nao_gastam_o_mesmo_numero() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -697,7 +701,7 @@ async fn duas_emissoes_ao_mesmo_tempo_na_mesma_serie_nao_gastam_o_mesmo_numero()
     assert_eq!(numeros, [1, 2]);
     assert_ne!(va["chave"], vb["chave"]);
     assert_eq!(notas.listar().unwrap().len(), 2);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
@@ -737,7 +741,7 @@ async fn nfe_sem_configuracao_diz_o_que_configurar_e_a_leitura_segue_no_ar() {
 #[tokio::test]
 async fn ncm_e_explicar_respondem_sem_token_e_sem_rede() {
     let p = Pasta::nova();
-    let (com_emissao, falso, _) = app_nfe(&p, vec![]);
+    let (com_emissao, gravador, _) = app_nfe(&p, vec![]);
     for app in [app_nfe_leitura(&p), com_emissao] {
         let (st, _, corpo) = enviar(
             &app,
@@ -821,7 +825,7 @@ async fn ncm_e_explicar_respondem_sem_token_e_sem_rede() {
             (Some("539"), Some(2), Some("consultar"))
         );
     }
-    assert_eq!(falso.restantes(), 0, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 0, "nada foi enviado");
 }
 
 #[tokio::test]

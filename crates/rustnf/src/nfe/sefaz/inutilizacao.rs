@@ -15,8 +15,9 @@
 //!
 //! A NT 2023.002 v1.02, item 2.5 e regra I01a, elimina o webservice de inutilizacao dessas tres UF em **11/11/2026**,
 //! nos dois ambientes, "nos termos dos Ajustes SINIEF 38/2026 e 40/2026" (citados pela NT): a SEFAZ passa a responder
-//! HTTP 404 ou a rejeicao 998 "Servico Desativado". A NT nao diz o que fazer no lugar. [`disponivel`] diz se a UF ainda
-//! tem o servico num dia; o cliente nem chama a rede quando nao tem.
+//! HTTP 404 ou a rejeicao 998 "Servico Desativado". Os Ajustes dizem que o pedido "nao se aplica" a essas UF (o 40/2026 na
+//! NF-e: clausula decima quarta, § 6º, do Ajuste SINIEF 07/05) e nao poem outro no lugar; a SEFAZ-SP orienta a nao pedir e a
+//! seguir do numero seguinte. [`disponivel`] diz se a UF ainda tem o servico num dia; o cliente nem chama a rede quando nao tem.
 
 use chrono::{Datelike, NaiveDate};
 

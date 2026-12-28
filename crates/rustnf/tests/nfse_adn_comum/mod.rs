@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Pecas comuns dos testes da distribuicao da NFS-e pelo ADN: certificado de teste, transporte falso em fila, o corpo
+//! Pecas comuns dos testes da distribuicao da NFS-e pelo ADN: certificado de teste, transporte de teste em fila, o corpo
 //! que a API devolve (documentos e nomes ficticios; os XML saem da propria biblioteca, a partir dos casos de
 //! `tests/casos/nfse_nacional.json`).
 
@@ -205,15 +205,15 @@ impl Resp {
 }
 
 #[derive(Clone, Default)]
-pub struct Falso {
+pub struct Gravador {
     fila: Arc<Mutex<VecDeque<Resp>>>,
     urls: Arc<Mutex<Vec<String>>>,
 }
 
-impl Falso {
+impl Gravador {
     /// Responde, na ordem, uma resposta por chamada; fila vazia = 500 sem corpo.
     pub fn novo(r: Vec<Resp>) -> Self {
-        Falso {
+        Gravador {
             fila: Arc::new(Mutex::new(r.into())),
             ..Default::default()
         }
@@ -225,7 +225,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -245,8 +245,8 @@ impl Transporte for Falso {
 }
 
 /// O cliente da producao restrita (ambiente 2), com o relogio fixo.
-pub fn cliente(r: Vec<Resp>) -> (ClienteNfse<Falso>, Falso) {
-    let f = Falso::novo(r);
+pub fn cliente(r: Vec<Resp>) -> (ClienteNfse<Gravador>, Gravador) {
+    let f = Gravador::novo(r);
     let mut c = ClienteNfse::com_transporte(certificado(), 2, None, f.clone()).unwrap();
     c.relogio = agora;
     (c, f)

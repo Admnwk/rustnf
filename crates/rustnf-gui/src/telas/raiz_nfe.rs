@@ -203,6 +203,7 @@ impl Raiz {
                         this.secao = Secao::Nfe;
                     }
                     EventoNovaNfe::IrParaNotas => {
+                        this.nfe.update(cx, |n, cx| n.mostrar_a_lista(cx));
                         this.escolher_notas(EscolhaDeNotas::Nfe, cx);
                         this.ir_para(Tela::Notas, cx);
                     }

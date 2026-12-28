@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O cursor da distribuicao da NFS-e pelo ADN (`sincronizar`), com transporte falso: NSU repetido e NSU menor ou igual
+//! O cursor da distribuicao da NFS-e pelo ADN (`sincronizar`), com transporte de teste: NSU repetido e NSU menor ou igual
 //! ao `ult_nsu` descartados (API que entrega a partir do proprio NSU ou do seguinte), cursor que so' anda, lacuna buscada
 //! por `lote=false`, espera de uma hora sem rede, rejeicao e falha sem mexer no cursor, e a gravacao lote a lote.
 

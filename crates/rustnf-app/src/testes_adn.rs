@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Pecas dos testes das NFS-e recebidas: documentos e nomes ficticios, o corpo que o ADN devolve e um transporte falso em
+//! Pecas dos testes das NFS-e recebidas: documentos e nomes ficticios, o corpo que o ADN devolve e um transporte de teste em
 //! fila. Nada aqui toca a rede.
 
 use std::collections::VecDeque;
@@ -149,14 +149,14 @@ impl Resp {
     }
 }
 
-/// O transporte falso: uma resposta por chamada, na ordem; fila vazia = 500. Guarda as URLs chamadas.
+/// O transporte de teste: uma resposta por chamada, na ordem; fila vazia = 500. Guarda as URLs chamadas.
 #[derive(Clone, Default)]
-pub(crate) struct Falso {
+pub(crate) struct Gravador {
     fila: Arc<Mutex<VecDeque<Resp>>>,
     urls: Arc<Mutex<Vec<String>>>,
 }
 
-impl Falso {
+impl Gravador {
     pub(crate) fn novo(respostas: Vec<Resp>) -> Self {
         Self {
             fila: Arc::new(Mutex::new(respostas.into())),
@@ -171,7 +171,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -189,8 +189,8 @@ impl Transporte for Falso {
     }
 }
 
-/// O cliente real da biblioteca (ambiente 2, producao restrita), com o relogio fixo, sobre o transporte falso.
-pub(crate) fn cliente(respostas: Vec<Resp>) -> (ClienteNfse<Falso>, Falso) {
+/// O cliente real da biblioteca (ambiente 2, producao restrita), com o relogio fixo, sobre o transporte de teste.
+pub(crate) fn cliente(respostas: Vec<Resp>) -> (ClienteNfse<Gravador>, Gravador) {
     let pfx = cert_a1::gerar_teste(
         TITULAR,
         "OFICINA TESTE",
@@ -201,16 +201,16 @@ pub(crate) fn cliente(respostas: Vec<Resp>) -> (ClienteNfse<Falso>, Falso) {
         Utc::now(),
     )
     .unwrap();
-    let falso = Falso::novo(respostas);
+    let gravador = Gravador::novo(respostas);
     let mut c = ClienteNfse::com_transporte(
         cert_a1::carregar(&pfx, "teste").unwrap(),
         2,
         None,
-        falso.clone(),
+        gravador.clone(),
     )
     .unwrap();
     c.relogio = agora;
-    (c, falso)
+    (c, gravador)
 }
 
 /// O documento da distribuicao de uma NFS-e, como a biblioteca o entrega (para os testes da pasta).

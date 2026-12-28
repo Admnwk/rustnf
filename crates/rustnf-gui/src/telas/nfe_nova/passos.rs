@@ -206,6 +206,7 @@ impl NovaNfe {
         if let Some(r) = self.rejeicao.clone() {
             avisos.push(self.faixa_da_rejeicao(&r, cx));
         }
+        avisos.extend(self.pedidos_das_outras(cx));
         if self.recuperado {
             avisos.push(
                 faixa(
