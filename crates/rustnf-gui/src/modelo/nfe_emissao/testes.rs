@@ -477,7 +477,13 @@ fn so_a_chave_legivel_e_que_nao_e_de_epec_se_substitui() {
         .is_some()
     };
     let (antes, depois) = ("3526101122233300018155001000000005", "123456704");
-    for (tp_emis, vale) in [("1", true), ("6", true), ("7", true), ("4", false), ("x", false)] {
+    for (tp_emis, vale) in [
+        ("1", true),
+        ("6", true),
+        ("7", true),
+        ("4", false),
+        ("x", false),
+    ] {
         assert_eq!(sem(&format!("{antes}{tp_emis}{depois}")), vale, "{tp_emis}");
     }
     assert!(!sem(&format!("{}\u{e7}123456789", &antes[..33])));
