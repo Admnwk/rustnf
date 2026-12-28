@@ -60,7 +60,7 @@ pub use pacote::{
     SelecaoDoMes,
 };
 pub use registro::{Registro, Situacao};
-pub use sem_resposta::SemResposta;
+pub use sem_resposta::{frase_sem_resposta, SemResposta};
 pub use totais::{dinheiro, plural, quantas, Totais};
 pub use trava::BuscaExclusiva;
 

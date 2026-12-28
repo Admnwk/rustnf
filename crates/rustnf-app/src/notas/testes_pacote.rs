@@ -593,6 +593,11 @@ fn os_totais_dizem_o_que_os_deixa_em_duvida() {
     let leia = String::from_utf8(ler_zip(&e.destino())["LEIA-ME.txt"].clone()).unwrap();
     assert!(leia.contains("sem resposta da Sefin"), "{leia}");
 
+    // a previa da janela, o `exportar --zip` e o celular mostram estes
+    let da_selecao = sel.avisos_da_selecao().join("\n");
+    assert!(da_selecao.contains("sem resposta da Sefin"), "{da_selecao}");
+    assert_eq!(leia.matches("sem resposta da Sefin").count(), 1, "{leia}");
+
     // enviada em novembro nao pode ser de dezembro; pode ser da competencia de outubro, mas nao da emissao dele
     let quantas = |mes, por| {
         selecionar_mes(&e.raiz(), mes, por)
