@@ -82,8 +82,16 @@ fn o_simples_no_regime_regular_leva_o_tpregime_do_dia_da_opcao_em_diante() {
         tp(&config, no_dia("2027-01-01", json!({"crt": 3}))),
         json!(null)
     );
-    let dele = json!({"crt": 3, "tp_regime_ibscbs": 2});
-    assert_eq!(tp(&config, no_dia("2027-01-01", dele)), json!(2));
+    for crt in [1, 3] {
+        let dele = json!({"crt": crt, "tp_regime_ibscbs": 2});
+        assert_eq!(tp(&config, no_dia("2027-01-01", dele)), json!(2));
+    }
+    // a emissao que nao se le nao liga o regime
+    for estragada in ["2027-99-99", "2027-01-01T09:00:00"] {
+        let mut p = no_dia("2027-01-01", json!({}));
+        p["emissao"] = json!(estragada);
+        assert_eq!(tp(&config, p), json!(null), "{estragada}");
+    }
     config.nfe.ibscbs_regular_desde.clear();
     assert_eq!(tp(&config, no_dia("2027-01-01", json!({}))), json!(null));
 }

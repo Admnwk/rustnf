@@ -390,4 +390,10 @@ fn o_caixa_e_a_nfe_usam_o_dia_da_uf_do_emitente() {
             assert_eq!(contexto.hoje.to_string(), dia, "{uf}");
         }
     }
+    // com a folga maior que a hora que passou, o dhEmi ainda e' da vespera, e o regime da nota tambem
+    let mut config = Config::default();
+    config.nfe.uf = "SP".into();
+    config.sefin.folga_relogio_s = 3601;
+    let hoje = servicos.contexto_da_nfe(&config).hoje;
+    assert_eq!(hoje.to_string(), "2027-02-28");
 }

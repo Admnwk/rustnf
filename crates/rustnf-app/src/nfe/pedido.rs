@@ -206,13 +206,10 @@ fn completar_emitente(raiz: &mut Map<String, Value>, config: &Config) -> Result<
 /// da data em diante, no fuso da UF (o do `dhEmi`). So' completa: o pedido que traz o campo, ou outro `crt`, manda.
 fn no_regime_regular(raiz: &mut Map<String, Value>, config: &Config) {
     let fuso = rustnf::nfse::base::fuso_da_sigla(&config.nfe.uf);
-    let dia = raiz.get("emissao").and_then(Value::as_str).map(|e| {
-        DateTime::parse_from_rfc3339(e.trim()).map_or_else(
-            // sem fuso ou fora do formato, a montagem recusa dizendo o que falta
-            |_| e.to_string(),
-            |d| d.with_timezone(&fuso).format("%Y-%m-%d").to_string(),
-        )
-    });
+    // sem fuso ou fora do formato nao ha' dia: a montagem recusa a emissao dizendo o que falta
+    let dia = (raiz.get("emissao").and_then(Value::as_str))
+        .and_then(|e| DateTime::parse_from_rfc3339(e.trim()).ok())
+        .map(|d| d.with_timezone(&fuso).format("%Y-%m-%d").to_string());
     if !dia.is_some_and(|dia| config.nfe.simples_no_regular(&dia)) {
         return;
     }

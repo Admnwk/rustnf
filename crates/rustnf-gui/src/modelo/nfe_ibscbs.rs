@@ -30,7 +30,7 @@ use super::nfe_seletivo::{self, Documento};
 const ANO_FIM_ICMS: i32 = 2032;
 
 /// Diz no pedido que o emitente do Simples esta' no regime regular: o grupo nos itens e o campo do emitente saem da mesma conta,
-/// ainda que a nota leve a data de segundos antes (a folga do relogio) e o dia vire no meio.
+/// ainda que o dia vire entre montar o pedido e enviar.
 pub fn emitente_no_regular(pedido: &mut Map<String, Value>, c: &ContextoNfe) {
     if c.regular_desde.is_some_and(|desde| c.hoje >= desde) {
         pedido.insert("emit".into(), json!({"tp_regime_ibscbs": 1}));
