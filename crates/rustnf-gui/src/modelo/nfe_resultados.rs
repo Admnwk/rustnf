@@ -96,9 +96,15 @@ impl ConsultaNfe {
                 cstat, protocolo, ..
             } => {
                 let mut s = Self::nova(
-                    Gravidade::Ok,
+                    if c.resultado.outro_conteudo {
+                        Gravidade::Aviso
+                    } else {
+                        Gravidade::Ok
+                    },
                     "A nota está autorizada",
-                    if c.resultado.recuperada {
+                    if c.resultado.outro_conteudo {
+                        super::nfe_emissao::OUTRO_CONTEUDO
+                    } else if c.resultado.recuperada {
                         "A SEFAZ confirma que a nota vale. A resposta do envio tinha se perdido e a consulta a achou: nenhuma nota nova foi criada."
                     } else {
                         "A SEFAZ confirma que a nota vale."
@@ -823,6 +829,7 @@ mod testes {
             frase: String::new(),
             detalhe: String::new(),
             alertas: Vec::new(),
+            outro_conteudo: false,
         };
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado: resultado.clone(),

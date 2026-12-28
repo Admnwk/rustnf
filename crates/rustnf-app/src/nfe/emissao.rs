@@ -88,8 +88,9 @@ impl Emitida {
                 r.frase, self.chave
             ),
             (Desfecho::Autorizada { .. }, _) if r.outro_conteudo => format!(
-                "{} O XML enviado ficou em recusadas/{}-NFe.xml, na pasta da nota.",
-                r.frase, self.chave
+                "{} A nota esta na lista, sem o XML: baixe o autorizado no portal da SEFAZ com o certificado, e NAO emita outra no \
+                 lugar.",
+                r.frase
             ),
             (Desfecho::Autorizada { .. }, _) => {
                 format!("{} A nota esta guardada na pasta de notas.", r.frase)
@@ -659,12 +660,16 @@ pub(super) fn aplicar_e_ler(
         | Desfecho::SemResposta
         | _ => return Ok(Some(atual)),
     };
-    let ficou = notas.concluir(&nota.chave, situacao, proc, protocolo, cstat)?;
-    if r.outro_conteudo {
-        // o XML daqui nao e' o que a SEFAZ autorizou: ele vai para `recusadas/`, e a lista nao o entrega como o da nota
-        notas.separar_o_que_nao_vale(&ficou)?;
-    }
-    Ok(Some(ficou))
+    notas
+        .concluir_com(
+            &nota.chave,
+            situacao,
+            proc,
+            protocolo,
+            cstat,
+            r.outro_conteudo,
+        )
+        .map(Some)
 }
 
 #[cfg(test)]

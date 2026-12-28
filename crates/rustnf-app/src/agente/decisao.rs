@@ -306,7 +306,8 @@ pub async fn confirmar<M: Motor>(
     // a reserva no limite do dia vale ate' o fim da emissao (sai do escopo no fim desta funcao)
     let mut _reserva = None;
     if acao.emite_documento() && m.limites().ativo() && !a.estado.encerrado() {
-        let valor = previa_do_pedido(m, acao, &a.argumentos)?.valor;
+        let previa = previa_do_pedido(m, acao, &a.argumentos)?;
+        let valor = previa.valor;
         if let Some(v) = valor {
             linha = linha.com_valor(limites::reais(v));
         }
@@ -314,7 +315,8 @@ pub async fn confirmar<M: Motor>(
         let repete = (a.estado == Estado::Executando)
             .then(|| crate::pedido::numero_do_pedido(&a.argumentos))
             .flatten()
-            .map(|n| limites::nome_da_dps(&crate::pedido::serie_do_pedido(&a.argumentos), n));
+            // CALADO-OK: a previa da NFS-e sempre traz a serie; sem ela, a repeticao so' nao se desconta do limite
+            .map(|n| limites::nome_da_dps(previa.corpo["serie"].as_str().unwrap_or_default(), n));
         match reservar_limite(m, valor, false, repete.as_deref()) {
             Ok(r) => _reserva = r,
             Err(e) => {

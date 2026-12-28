@@ -416,6 +416,9 @@ pub enum DesfechoNfeEmissao {
     },
 }
 
+/// A SEFAZ tem a chave com outro conteudo: o que dizer.
+pub(crate) const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OUTRO conteúdo: o XML que está na pasta não é o que vale. Baixe o autorizado no portal da SEFAZ com o certificado e não emita outra nota no lugar.";
+
 impl DesfechoNfeEmissao {
     /// O desfecho do que `emitir` devolveu.
     #[must_use]
@@ -437,9 +440,11 @@ impl DesfechoNfeEmissao {
                 numero,
                 serie,
                 protocolo: protocolo.clone(),
-                guardada: e.situacao == Some(Situacao::Autorizada),
+                guardada: e.situacao == Some(Situacao::Autorizada) && !e.resultado.outro_conteudo,
                 recuperada: e.resultado.recuperada,
-                avisos: (e.avisos.iter().map(|a| aviso(a).texto))
+                avisos: (e.resultado.outro_conteudo.then(|| OUTRO_CONTEUDO.into()))
+                    .into_iter()
+                    .chain(e.avisos.iter().map(|a| aviso(a).texto))
                     .chain(outra_nota.map(Into::into))
                     .collect(),
             },

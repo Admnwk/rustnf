@@ -107,6 +107,10 @@ pub struct Registro {
     /// substituiu ainda nao se cancela.
     #[serde(skip_serializing_if = "is_false")]
     pub ja_recusada: bool,
+    /// A SEFAZ tem esta chave com OUTRO conteudo: o XML da pasta e' o que se enviou, e nao o da nota. A pasta nao o entrega
+    /// como o dela.
+    #[serde(skip_serializing_if = "is_false")]
+    pub outro_conteudo: bool,
     /// Na NF-e pendente: a chave do EPEC que registrou a MESMA operacao (a nota ficou sem resposta e a venda saiu em
     /// contingencia). Vazio = nao foi substituida.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -150,6 +154,7 @@ impl Default for Registro {
             prazo: None,
             recusa: String::new(),
             ja_recusada: false,
+            outro_conteudo: false,
             substituida_por: String::new(),
             substitui: String::new(),
             nao_consta_desde: None,

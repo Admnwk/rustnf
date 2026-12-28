@@ -43,8 +43,8 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 * **Cadastro de produtos por CSV: `1.500` é recusado com explicação.** Ele entrava por R$ 1,50.
 * **Certificado: o arquivo com dois certificados abre o que vence por último.** Podia abrir o vencido.
 * **Biblioteca: a resposta da SEFAZ ou da Sefin que fala de outra chave, do outro ambiente ou de outro conteúdo (`digVal`) não vale mais para a nota
-  consultada.** Quando a SEFAZ tem a chave autorizada com outro conteúdo, a nota fica na lista como autorizada e o XML enviado vai para `recusadas/`,
-  porque não é o que vale. E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
+  consultada.** Quando a SEFAZ tem a chave autorizada com outro conteúdo, a nota fica na lista como autorizada, o programa avisa e
+  não entrega o XML da pasta como o dela. E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
 * **API HTTP: o endereço que não se decodifica responde no envelope `erro`,** como as demais recusas.
 
 Conferido com testes automáticos e com servidores de teste: nenhuma nota foi enviada à SEFAZ nem à Sefin com esta versão.

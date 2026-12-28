@@ -310,14 +310,45 @@ impl Idempotencia {
             }))
     }
 
-    /// O documento que a chamada anterior com esta chave mandou, com o nome da conta do dia: repeti-lo nao gasta o limite de
-    /// novo.
-    #[must_use]
-    pub fn documento_anterior(&self) -> Option<String> {
-        let a = self.anterior.as_ref()?;
-        a.chave
-            .clone()
-            .or_else(|| Some(limites::nome_da_dps(a.serie.as_deref()?, a.numero?)))
+    /// A DPS que esta chamada manda DE NOVO, com o nome da conta do dia: a chave a anotou, ela foi enviada neste `ambiente` e o pedido
+    /// sai na mesma `serie`, sem numero proprio ou com o mesmo. Repeti-la nao gasta o limite; outra DPS gasta.
+    ///
+    /// # Errors
+    ///
+    /// Os de ler a pasta.
+    pub fn dps_que_se_repete(
+        &self,
+        serie: &str,
+        numero: Option<u64>,
+        ambiente: u8,
+    ) -> Result<Option<String>, Erro> {
+        let Some((s, n)) =
+            (self.anterior.as_ref()).and_then(|a| Some((a.serie.as_deref()?, a.numero?)))
+        else {
+            return Ok(None);
+        };
+        let nome = limites::nome_da_dps(s, n);
+        if nome != limites::nome_da_dps(serie, numero.unwrap_or(n)) {
+            return Ok(None);
+        }
+        let notas = Notas::abrir(&self.raiz)?;
+        if (notas.sem_resposta()?.iter())
+            .any(|d| d.ambiente == ambiente && limites::nome_da_dps(&d.serie, d.numero) == nome)
+        {
+            return Ok(Some(nome));
+        }
+        for r in notas.listar()? {
+            let e_ela = (r.numero_dps.trim().parse())
+                .is_ok_and(|n| limites::nome_da_dps(&r.serie, n) == nome);
+            if e_ela
+                && notas
+                    .ler_xml(&r.chave)?
+                    .contains(&format!("<tpAmb>{ambiente}</tpAmb>"))
+            {
+                return Ok(Some(nome));
+            }
+        }
+        Ok(None)
     }
 
     /// Roda a emissao com esta chave valendo para ela: o numero decidido la dentro e' gravado na chave antes do envio, e

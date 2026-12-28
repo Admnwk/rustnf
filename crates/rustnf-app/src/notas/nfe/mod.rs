@@ -330,6 +330,8 @@ impl NotasNfe {
         let proc = self.caminho(&r, "procNFe.xml")?;
         let caminho = if proc.is_file() {
             proc
+        } else if r.outro_conteudo {
+            return Err(ErroNotas::OutroConteudo);
         } else {
             self.caminho_da_assinada(&r)?
         };
@@ -558,6 +560,19 @@ impl NotasNfe {
         protocolo: &str,
         cstat: &str,
     ) -> Result<Registro, ErroNotas> {
+        self.concluir_com(chave, situacao, nfe_proc, protocolo, cstat, false)
+    }
+
+    /// O [`NotasNfe::concluir`] que diz se a SEFAZ tem a chave com `outro_conteudo` ([`Registro::outro_conteudo`]).
+    pub(crate) fn concluir_com(
+        &self,
+        chave: &str,
+        situacao: Situacao,
+        nfe_proc: Option<&str>,
+        protocolo: &str,
+        cstat: &str,
+        outro_conteudo: bool,
+    ) -> Result<Registro, ErroNotas> {
         let atual = self.registro(chave)?;
         if let Some(proc) = nfe_proc {
             let caminho = self.caminho(&atual, "procNFe.xml")?;
@@ -571,6 +586,7 @@ impl NotasNfe {
             r.situacao = situacao;
             r.recusa.clear();
             r.ja_recusada = false;
+            r.outro_conteudo = outro_conteudo;
             r.cstat = cstat.to_string();
             if !protocolo.is_empty() {
                 r.protocolo = protocolo.to_string();
@@ -658,15 +674,6 @@ impl NotasNfe {
             Ok(xml) => self.guardar_cupom_entregue(&r.chave, &xml),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(_) => Err(ErroNotas::Leitura),
-        }
-    }
-
-    /// O XML desta nota nao e' o que a SEFAZ autorizou com a chave dela: guarda-o em `recusadas/` e o tira do lugar da nota.
-    pub(crate) fn separar_o_que_nao_vale(&self, r: &Registro) -> Result<(), ErroNotas> {
-        self.guardar_cupom_da_pasta(r)?;
-        match std::fs::remove_file(self.caminho_da_assinada(r)?) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ErroNotas::Gravacao),
-            _ => Ok(()),
         }
     }
 

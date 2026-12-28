@@ -38,7 +38,7 @@ pub(crate) fn serie_do_pedido(pedido: &Value) -> String {
 
 /// O numero da DPS que o pedido traz, se e' um numero (texto ou inteiro JSON). O que nao e' fica para a montagem
 /// recusar.
-pub(crate) fn numero_do_pedido(pedido: &Value) -> Option<u64> {
+pub fn numero_do_pedido(pedido: &Value) -> Option<u64> {
     match pedido.get("numero")? {
         Value::String(s) => s.trim().parse().ok(),
         Value::Number(n) => n.as_u64(),

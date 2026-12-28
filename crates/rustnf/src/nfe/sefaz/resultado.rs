@@ -113,8 +113,8 @@ pub struct Resultado {
     /// Os alertas do protocolo da nota autorizada (cStat 120, NT 2026.002 v1.11): a nota vale e nao se reenvia; o
     /// alerta aponta o que conferir. Tambem vao na `frase`.
     pub alertas: Vec<super::resposta::Alerta>,
-    /// A SEFAZ tem esta chave autorizada com OUTRO conteudo (o `digVal` do protocolo nao e' o da nota enviada): o XML enviado
-    /// agora nao vale. Tambem vai na `frase`.
+    /// O protocolo desta chave (autorizada, denegada ou cancelada) e' o de OUTRO conteudo (o `digVal` dele nao e' o da nota
+    /// enviada): o XML enviado agora nao e' o da nota. Na autorizada tambem vai na `frase`.
     pub outro_conteudo: bool,
 }
 
@@ -149,8 +149,14 @@ impl Resultado {
     ) -> Self {
         let outro =
             matches!((prot, nfe), (Some(p), Some(n)) if !super::resposta::cobre_a_nota(p, n));
+        self.outro_conteudo = outro
+            && matches!(
+                self.desfecho,
+                Desfecho::Autorizada { .. }
+                    | Desfecho::Denegada { .. }
+                    | Desfecho::Cancelada { .. }
+            );
         if self.autorizada() && outro {
-            self.outro_conteudo = true;
             self.frase.push_str(
                 " ATENCAO: a SEFAZ autorizou esta chave com OUTRO conteudo (o digVal do protocolo nao e' o desta NF-e): o XML \
                  enviado agora nao vale, e o autorizado e' o do primeiro envio.",

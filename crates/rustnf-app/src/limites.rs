@@ -216,9 +216,9 @@ fn consumo_e_documentos(
         }
     }
     for s in sem_resposta {
-        // a que ja virou nota na pasta conta por la
+        // a que ja contou como nota da lista nao conta de novo (a de outro dia com o mesmo numero e' outra nota)
         let nome = nome_da_dps(&s.serie, s.numero);
-        if vistos.contains_key(&nome) {
+        if vistos.get(&nome).copied().flatten().is_some() {
             continue;
         }
         let mut contou = None;
@@ -764,6 +764,33 @@ mod testes {
         reservar(p.caminho(), &l, 6_000, false, Some(&a_dois), agora).unwrap();
         let outra = nome_da_dps("1", 3);
         assert!(reservar(p.caminho(), &l, 6_000, false, Some(&outra), agora).is_err());
+    }
+
+    /// A DPS sem resposta de hoje conta, mesmo com uma nota de outro dia com a mesma serie e o mesmo numero na lista.
+    #[test]
+    fn a_dps_de_hoje_conta_ao_lado_da_antiga_com_o_mesmo_numero() {
+        let p = PastaTemporaria::nova("limite-mesmo-numero");
+        let agora = Utc::now();
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        let chave =
+            rustnf::chave_dfe::montar_nfse(3_550_308, "11222333000181", 71, "2611", Some(1), 2)
+                .unwrap();
+        let mut antiga = nota(&chave, "2026-11-30", "10.00", Situacao::Autorizada);
+        (antiga.serie, antiga.numero_dps) = ("1".into(), "1".into());
+        notas.guardar(&antiga, "<a/>").unwrap();
+        notas
+            .anotar_sem_resposta(&crate::notas::SemResposta {
+                serie: "1".into(),
+                numero: 1,
+                id_dps: format!("DPS355030821122233300018100001{:015}", 1),
+                ambiente: 2,
+                enviada_em: agora.timestamp(),
+                valor_servico: "60.00".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let c = consumo_do_dia(p.caminho(), &dia_em_brasilia(agora)).unwrap();
+        assert_eq!((c.notas, c.centavos), (1, 6_000));
     }
 
     /// Nota com o valor ilegivel na pasta: o limite do dia nao se confere e recusa (antes contava zero e cedia).

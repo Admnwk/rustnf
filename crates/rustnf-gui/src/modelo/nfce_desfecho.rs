@@ -41,6 +41,8 @@ pub enum DesfechoCaixa {
         corrigida: bool,
         /// A pasta de notas nao gravou o resultado: a nota segue pendente nela.
         sem_gravar: bool,
+        /// A SEFAZ tem a chave com outro conteudo: o cupom daqui nao e' o que vale.
+        outro_conteudo: bool,
     },
     /// A SEFAZ recusou: o numero voltou a ficar livre.
     Rejeitada {
@@ -136,6 +138,7 @@ impl DesfechoCaixa {
                 recuperada: e.resultado.recuperada,
                 corrigida: false,
                 sem_gravar: e.sem_gravar(),
+                outro_conteudo: e.resultado.outro_conteudo,
             },
             Desfecho::Rejeitada { cstat, motivo } => Self::Rejeitada {
                 cstat: cstat.clone(),
@@ -230,7 +233,13 @@ impl DesfechoCaixa {
     /// A venda esta feita e o cupom existe (autorizada ou off-line).
     #[must_use]
     pub fn tem_cupom(&self) -> bool {
-        matches!(self, Self::Autorizada { .. } | Self::Offline { .. })
+        matches!(
+            self,
+            Self::Autorizada {
+                outro_conteudo: false,
+                ..
+            } | Self::Offline { .. }
+        )
     }
 
     /// A chave da nota, se ha nota na pasta.
@@ -274,11 +283,24 @@ impl DesfechoCaixa {
     pub fn texto(&self) -> String {
         match self {
             Self::Autorizada {
-                sem_gravar: true,
+                outro_conteudo: true,
                 chave,
                 ..
             } => format!(
-                "A SEFAZ autorizou esta venda, mas o programa não conseguiu gravar o resultado na pasta das notas, e ela segue como pendente (chave {chave}). Feche o que estiver usando a pasta, veja se há espaço no disco e use Retomar. Não emita outro cupom para esta venda."
+                "A SEFAZ já tinha esta chave autorizada com OUTRO conteúdo (chave {chave}): o cupom daqui não é o que vale. Não o entregue e não emita outro para esta venda. Veja a nota no portal da SEFAZ e fale com o contador."
+            ),
+            Self::Autorizada {
+                sem_gravar: true,
+                chave,
+                corrigida,
+                ..
+            } => format!(
+                "A SEFAZ autorizou esta venda, mas o programa não conseguiu gravar o resultado na pasta das notas, e ela segue como pendente (chave {chave}). Feche o que estiver usando a pasta, veja se há espaço no disco e use Retomar. Não emita outro cupom para esta venda.{}",
+                if *corrigida {
+                    " Depois, abra o cupom novo e entregue-o ao cliente no lugar do antigo."
+                } else {
+                    ""
+                }
             ),
             Self::Autorizada { corrigida: true, .. } => "A SEFAZ autorizou a nota corrigida, com a mesma chave. Abra o cupom novo e entregue-o ao cliente no lugar do antigo.".into(),
             Self::Autorizada { recuperada, .. } => if *recuperada {

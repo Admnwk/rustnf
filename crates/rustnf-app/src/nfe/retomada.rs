@@ -312,6 +312,9 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             continue;
         }
         let mut aviso = passo.aviso;
+        if passo.resultado.as_ref().is_some_and(|x| x.outro_conteudo) {
+            aviso = juntos(aviso, Some(de_outro_conteudo(&r.chave)));
+        }
         let (situacao, resultado, status) = match &passo.resultado {
             Some(res) => (
                 aplicar_resultado(notas, r, res, false).unwrap_or_else(|e| {
@@ -810,7 +813,7 @@ async fn so_consultar<T: Transporte>(
         ));
     }
     let (situacao, aviso) = match aplicar_resultado(notas, r, &res, false) {
-        Ok(s) => (s, None),
+        Ok(s) => (s, res.outro_conteudo.then(|| de_outro_conteudo(&r.chave))),
         Err(e) => (Some(r.situacao), Some(nao_gravou(&r.chave, &e))),
     };
     Ok(Retomada {
@@ -820,6 +823,10 @@ async fn so_consultar<T: Transporte>(
         resultado: json_do_resultado(&res),
         ..Retomada::so_aviso(r, "consultou", String::new())
     })
+}
+
+fn de_outro_conteudo(chave: &str) -> String {
+    format!("Nota {chave}: {}", ErroNotas::OutroConteudo).replace(": notas: ", ": ")
 }
 
 fn nao_gravou(chave: &str, e: &dyn std::fmt::Display) -> String {

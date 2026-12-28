@@ -460,6 +460,13 @@ fn preparar_e_emitir_com_a_mesma_chave_nao_fazem_duas_notas() {
         .unwrap();
     let e = i.conferir_para_preparar(|_| Ok(false)).unwrap_err();
     assert!(e.to_string().contains("1/9"), "{e}");
+    // repetir ESTA DPS nao gasta o limite; com outra serie, outro numero ou outro ambiente, e' outra nota
+    let repete = |serie, numero, ambiente| i.dps_que_se_repete(serie, numero, ambiente).unwrap();
+    assert_eq!(repete("1", None, 2).as_deref(), Some("dps:1-9"));
+    assert_eq!(repete("1", Some(9), 2).as_deref(), Some("dps:1-9"));
+    for (serie, numero, ambiente) in [("2", None, 2), ("1", Some(10), 2), ("1", None, 1)] {
+        assert_eq!(repete(serie, numero, ambiente), None);
+    }
     // da NF-e, so' a nota que ainda esta na pasta segura a chave
     gravar(
         &i.caminho,

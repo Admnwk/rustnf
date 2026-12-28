@@ -248,4 +248,31 @@ fn a_autorizada_que_a_pasta_nao_gravou_avisa_no_caixa() {
         assert_eq!(texto.contains(&chave), avisa, "{texto}");
         assert_eq!(texto.contains("Retomar"), avisa, "{texto}");
     }
+    // corrigida: o cupom antigo esta com o cliente, e isso nao se perde
+    let mut d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(emitida(
+        autorizada(),
+        Some(Situacao::Pendente),
+    )))));
+    if let DesfechoCaixa::Autorizada { corrigida, .. } = &mut d {
+        *corrigida = true;
+    }
+    assert!(d.texto().contains("no lugar do antigo"), "{}", d.texto());
+
+    // a chave autorizada com outro conteudo: o cupom daqui nao sai
+    let mut e = emitida(autorizada(), Some(Situacao::Autorizada));
+    e.resultado.outro_conteudo = true;
+    let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e.clone()))));
+    assert!(
+        !d.tem_cupom() && d.texto().contains("Não o entregue"),
+        "{}",
+        d.texto()
+    );
+    let d = crate::modelo::nfe_emissao::DesfechoNfeEmissao::de(Ok(e));
+    let crate::modelo::nfe_emissao::DesfechoNfeEmissao::Autorizada {
+        guardada, avisos, ..
+    } = d
+    else {
+        panic!("{d:?}")
+    };
+    assert!(!guardada && avisos[0].contains("OUTRO"), "{avisos:?}");
 }

@@ -83,6 +83,28 @@ impl Estado {
         })
     }
 
+    /// O documento que esta chamada manda de novo, com o nome da conta do dia (`None` = e' outro, e gasta o limite).
+    fn o_que_se_repete(
+        &self,
+        idem: &Idempotencia,
+        acao: Acao,
+        args: &Value,
+        previa: &Previa,
+    ) -> Result<Option<String>, Erro> {
+        if acao == Acao::EmitirNfse {
+            let Some(serie) = previa.corpo["serie"].as_str() else {
+                return Ok(None);
+            };
+            let numero = rustnf_app::pedido::numero_do_pedido(args);
+            return idem.dps_que_se_repete(serie, numero, self.fontes()?.ambiente_nfse);
+        }
+        // a nota que segura a chave nao sai de novo: a emissao responde qual e' ela, e nao o limite
+        match idem.anterior().and_then(|a| a.chave.clone()) {
+            Some(chave) if self.nota_na_pasta(acao, args, &chave)? => Ok(Some(chave)),
+            _ => Ok(None),
+        }
+    }
+
     /// A porta de TODO efeito fiscal que chega por HTTP ou MCP.
     ///
     /// # Errors
@@ -165,7 +187,10 @@ impl Estado {
             let conferido = if prepara {
                 conferir_limites(self, valor)
             } else {
-                let repete = idem.as_ref().and_then(Idempotencia::documento_anterior);
+                let repete = match (&idem, &previa) {
+                    (Some(i), Some(p)) => self.o_que_se_repete(i, acao, &args, p)?,
+                    _ => None,
+                };
                 reservar_limite(self, valor, false, repete.as_deref()).map(|r| _reserva = r)
             };
             if let Err(e) = conferido {
