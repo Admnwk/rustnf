@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! O IBS e a CBS do regime normal na Nova NF-e e no Caixa, com a nota montada pela aplicacao no dia de cada caso (as
-//! contas esperadas sao feitas a' mao: 2026, CBS 0,9% e IBS 0,1%; da cobranca em diante, CBS 10,4% e IBS 0,05% + 0,05%).
+//! contas esperadas sao feitas a' mao: 2026, CBS 0,9% e IBS 0,1%; de 2027 em diante, CBS 10,4% e IBS 0,05% + 0,05%).
 
 use chrono::{DateTime, NaiveDate, Utc};
 use rustnf::nfe::montagem;
@@ -114,13 +114,17 @@ fn a_base_no_periodo_de_testes_tira_o_icms_o_pis_e_a_cofins() {
     for dia in [TESTE, VESPERA] {
         let c = no_dia(3, dia);
         let m = nfe(&d, &c);
-        // 100,00 - 18,00 - 1,65 - 7,60 = 72,75; em 2026, 0,9% = 0,65 (0,65475)
+        // 100,00 - 18,00 - 1,65 - 7,60 = 72,75
         assert!(m.xml.contains("<gIBSCBS><vBC>72.75</vBC>"), "{}", m.xml);
         assert_eq!(tag(&m.xml, "cClassTrib"), "000001");
         assert_eq!(tag(&m.xml, "vPag"), "100.00");
         assert_eq!(d.totais(&c).total, 10_000);
     }
+    // em 2026, 0,9% = 0,65 (0,65475); em fevereiro de 2027, 10,4% = 7,57 (7,566), ainda fora do total
     assert_eq!(tag(&nfe(&d, &no_dia(3, TESTE)).xml, "vCBS"), "0.65");
+    let m = nfe(&d, &no_dia(3, VESPERA));
+    assert_eq!(tag(&m.xml, "vCBS"), "7.57");
+    assert_eq!(tag(&m.xml, "vNFTot"), "100.00");
 }
 
 #[test]
@@ -345,6 +349,7 @@ fn a_correcao_que_mudaria_o_valor_por_falta_do_grupo_se_avisa_na_abertura() {
     let feita = no_dia(3, TESTE);
     for (dia, class, muda) in [
         (TESTE, "", false),
+        (VESPERA, "", false),
         (COBRADO, "", true),
         // cesta basica: a aliquota e' zero, e o preco nao muda
         (COBRADO, "200003", false),

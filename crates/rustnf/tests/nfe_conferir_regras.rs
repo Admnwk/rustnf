@@ -199,11 +199,11 @@ fn a_recusa_de_janeiro_diz_as_duas_aliquotas() {
     for (nome, esperado) in [
         (
             "ibs que nao e' de 2026 nem de 2027 em janeiro",
-            "pIBSUF 0.2000% em 2027-01 (periodo de testes: regras de 2026): a lei fixa 0.1000% ou 0.0500%",
+            "pIBSUF 0.2000% em 2027-01 (periodo de testes): a lei fixa 0.0500% ou 0.1000%",
         ),
         (
             "cbs que nao e' de 2026 nem de 2027 em janeiro",
-            "pCBS 9.2000% em 2027-01 (periodo de testes: regras de 2026): a aliquota vigente e' 0.9000% ou 10.4000%",
+            "pCBS 9.2000% em 2027-01 (periodo de testes): a aliquota vigente e' 10.4000% ou 0.9000%",
         ),
     ] {
         let e = entrada("aliquota_pela_emissao", nome);

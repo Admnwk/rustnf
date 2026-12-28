@@ -8,6 +8,7 @@
 use rustnf::danfse::{self, Opcoes, Situacao};
 use rustnf::nfse::{self, base, Dps};
 use rustnf::reforma::aliquotas::Publicadas;
+use rustnf::reforma::calendario::{ano_da_reforma, com_inicio_fixo};
 use rustnf::reforma::previa::{self, EntradaBase, EntradaTributos};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -191,7 +192,21 @@ pub fn calcular(op: &Operacao) -> Result<Value, Erro> {
 /// Os mesmos de [`calcular`].
 pub fn calcular_com(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
     // o inicio da cobranca fica o mesmo no calculo inteiro, mesmo que outra thread o troque agora
-    rustnf::reforma::calendario::com_inicio_fixo(|| calcular_fixo(op, padrao))
+    com_inicio_fixo(|| calcular_fixo(op, padrao))
+}
+
+/// A base no ano de regime da data dos `tributos`: em janeiro e fevereiro de 2027 o PIS e a COFINS ainda se cobram e saem
+/// da base, como em 2026. Sem a data, ou com ela em outro ano, vale o ano que veio.
+fn no_ano_de_regime(base: &EntradaBase, tributos: Option<&Value>) -> EntradaBase {
+    let mut base = base.clone();
+    let data = tributos.and_then(|t| t["data"].as_str());
+    // a data que nao serve e' recusada logo adiante, na conta dos tributos
+    if let Some((data, Ok(regime))) = data.map(|d| (d, ano_da_reforma(d))) {
+        if data.trim().starts_with(&base.ano.to_string()) {
+            base.ano = regime;
+        }
+    }
+    base
 }
 
 fn calcular_fixo(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
@@ -201,7 +216,11 @@ fn calcular_fixo(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
         ));
     }
     let mut saida = Map::new();
-    let bases = op.base.as_ref().map(previa::bases).transpose()?;
+    let base = op
+        .base
+        .as_ref()
+        .map(|b| no_ano_de_regime(b, op.tributos.as_ref()));
+    let bases = base.as_ref().map(previa::bases).transpose()?;
     let mut recusado = false;
     if let Some(b) = &bases {
         recusado = !b.erros.is_empty();

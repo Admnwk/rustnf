@@ -35,6 +35,9 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.61.1: a partir de 01/01/2027 a nota destaca as alíquotas reais do IBS (0,1%) e da CBS (10,4%).** É a orientação da Receita Federal e do
+  Comitê Gestor do IBS de 23/12/2026 para a empresa do regime normal. Até 28/02/2027 o destaque ainda é teste: não entra no total nem se
+  recolhe. O Simples sem a opção pelo regime regular segue sem destacar. **Atualize antes da primeira nota de janeiro.**
 * **0.61.0: consertos de uma varredura atrás de defeitos.** A nota que a SEFAZ autorizou e a pasta não gravou não vira mais erro (quem repetia a
   venda fazia a segunda nota); a chave de idempotência segura a venda mesmo se o programa cai no meio; o pedido conferido para uma empresa não sai
   por outra; e valores com muitos zeros depois da vírgula não mudam mais o total. A lista inteira está no [CHANGELOG](CHANGELOG.md).
@@ -88,7 +91,7 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
   DANFE e o cupom avisam quando os preços saem sem o IBS, a CBS e o IS. **Pedido que a SEFAZ recusaria pode dar erro
   aqui.** Detalhes no CHANGELOG.
 * **0.50.0: a cobrança do IBS e da CBS começa em 01/03/2027.** É o que vale desde a decisão do STF de 21/12/2026 (ADIs
-  8.053 e 8.071): janeiro e fevereiro de 2027 seguem as regras de 2026. A SEFAZ confirmou a data
+  8.053 e 8.071): janeiro e fevereiro de 2027 seguem as regras de 2026 (as alíquotas do destaque mudaram na 0.61.1). A SEFAZ confirmou a data
   em 24/12/2026 (NT 2025.002 v1.62) e falta o referendo do Plenário; se a data mudar, `[reforma] inicio_cobranca` na configuração resolve sem versão nova. O
   cupom da NFC-e sai com o preço que já inclui o IBS, a CBS e o IS quando a nota os soma no total. A conexão com o fisco
   passa ao OpenSSL 4. Detalhes no CHANGELOG.
@@ -141,6 +144,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e e NFC-e: NT 2025.002, regra UB12-10 | item sem o grupo do IBS e da CBS recusado para a empresa do regime normal (1115) | homologação desde 01/07/2026; produção sem data | no programa para Windows, o grupo sai preenchido desde a 0.56.0; na linha de comando, na API e na biblioteca, vai no campo `ibscbs` do item |
 | NF-e: NT 2025.002 v1.61 | devolução da CBS recusada também na NF-e (1187), `cCredPres` que só se apropria por evento recusado no item (1368), crédito presumido do emitente com inscrição na Suframa | 09/12/2026 (publicação, produção imediata) | desde a 0.22.0 |
 | NF-e e NFC-e: NT 2025.002 v1.62 | adiamento da cobrança para 01/03/2027: até 28/02/2027 a SEFAZ aceita as alíquotas do IBS de 2026 e de 2027 (1026, 1036) e, na nota emitida desde 01/01/2027, as duas da CBS (0,9% e 10,4%; 1037); a compra governamental de União, estado, DF ou município sai da 1026 e da 1036; na monofasia de combustíveis, a CBS só por unidade (1246, 1258) | 24/12/2026 (publicação, efeito imediato); a CBS por unidade em 01/03/2027 (homologação 01/01/2027) | pela data, desde a 0.53.0 |
+| NF-e e NFC-e: Comunicado Conjunto RFB/CGIBS de 23/12/2026 | o destaque do IBS e da CBS com as alíquotas reais (0,05% + 0,05% e 10,4%), ainda como teste até 28/02/2027; o Simples sem a opção pelo regime regular não destaca | 01/01/2027 | pela data, desde a 0.61.1 |
 | NF-e: NT 2026.010 v1.10 | DANFE com o leiaute da Reforma Tributária; na v1.10, monofasia e IS Ad Rem no item e os valores comerciais com os tributos (total da nota pelo `vNFTot`) | 01/12/2026 (v1.10: até 01/2027) | pela data; a v1.10 desde a 0.45.0; o aviso dos valores comerciais no `infAdFisco` (item 4.13) desde a 0.46.0 |
 | NFC-e: Manual do DANFE NFC-e e QR Code 6.1 | bloco "TRIBUTOS MERAMENTE INFORMATIVOS" (IBS, CBS e IS) e "Valor a Pagar" pelo `vNFTot`; preço anunciado com os tributos, obrigatório quando incidem; tributos de cada item, facultativos | publicação do Ato Técnico Conjunto 14 (03/12/2026) | desde a 0.20.0; os tributos por item desde a 0.21.0; preço com os tributos derivado do XML desde a 0.50.0 (quando a nota não deixa derivá-lo, saem os do XML com um aviso) |
 | NF-e: NT 2026.011 v1.01, 1o lote | eventos 211122 (crédito de CBS na devolução de venda anterior a março de 2027, no Ambiente Nacional) e 211134 (aceite de crédito por nota de débito) | 18/01/2027 (homologação 11/01/2027) | pela data, na biblioteca, desde a 0.32.0 |
@@ -150,7 +154,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | NF-e: NT 2026.011 v1.01, 2o lote | dez eventos novos de apuração (estornos de crédito, área incentivada, pagamento antecipado, consórcio), campos novos no 112130, 211124 e 211110, estornos de bens e serviços também na NFC-e | 05/04/2027 (homologação 08/03/2027) | pela data, na biblioteca, desde a 0.34.0 |
 | NF-e: NT 2025.002 v1.60, 3a onda | alíquota do IBS na compra governamental de 2027-2028 pelo ente comprador (UB18-20, 1313; UB37-20, 1314); declaração de pagamento ao fornecedor no crédito presumido 04 (UB122a-20, 1325) | 26/04/2027 (homologação 29/03/2027) | pela data, desde a 0.33.0; a declaração desde a 0.49.0 |
 | NF-e: NT 2021.003 v1.50 | GTIN no Cadastro Centralizado, grupo V | 01/09/2027 (homologação 01/04/2027) | pela data |
-| LC 214/2025: início da cobrança do IBS e da CBS | fim do período de testes de 2026: alíquotas da lei, PIS e COFINS dispensados, IBS, CBS e IS no `vNFTot` | 01/03/2027, pelo acordo nas ADIs 8.053 e 8.071, homologado pelo relator no STF em 21/12/2026 com eficácia imediata (falta o referendo do Plenário), e confirmado pela SEFAZ na NT 2025.002 v1.62; pela LC 214/2025 era 01/01/2027 | pela data, desde a 0.46.0; o padrão é 01/03/2027 desde a 0.50.0; o início troca, para o processo inteiro, por `reforma::calendario::definir_inicio_cobranca` na biblioteca ou por `[reforma] inicio_cobranca` no `rustnf.toml` (os meses antes dele seguem as regras de 2026) |
+| LC 214/2025: início da cobrança do IBS e da CBS | fim do período de testes de 2026: alíquotas da lei, PIS e COFINS dispensados, IBS, CBS e IS no `vNFTot` | 01/03/2027, pelo acordo nas ADIs 8.053 e 8.071, homologado pelo relator no STF em 21/12/2026 com eficácia imediata (falta o referendo do Plenário), e confirmado pela SEFAZ na NT 2025.002 v1.62; pela LC 214/2025 era 01/01/2027 | pela data, desde a 0.46.0; o padrão é 01/03/2027 desde a 0.50.0; o início troca, para o processo inteiro, por `reforma::calendario::definir_inicio_cobranca` na biblioteca ou por `[reforma] inicio_cobranca` no `rustnf.toml` (os meses antes dele seguem as regras de 2026, com as alíquotas de 2027 no destaque) |
 
 As datas vêm do cronograma de cada Nota Técnica (Portal Nacional da NF-e e Portal da NFS-e) e estão em
 `crates/rustnf/src/nfe/vigencias.rs`.
@@ -573,8 +577,8 @@ seção e o campo no erro.
   governamental de 2027 (39,7%, art. 2o) está em `reforma::aliquotas::redutor_compra_gov`.
 * **`[reforma] inicio_cobranca`** troca o início da cobrança do IBS/CBS (o fim do período de testes de 2026) em tudo
   que o programa monta e calcula: linha de comando, API HTTP, MCP e o programa para Windows (que o aplica ao abrir e ao
-  salvar a configuração). Os meses de 2027 antes dele seguem as regras de 2026 (alíquotas de teste, PIS/COFINS
-  exigidos, IBS/CBS fora do `vNFTot`); até 28/02/2027 as alíquotas de 2027 informadas no pedido também são aceitas. Sem a seção vale 01/03/2027, o do acordo nas ADIs 8.053 e 8.071, homologado
+  salvar a configuração). Os meses de 2027 antes dele seguem as regras de 2026 (PIS/COFINS
+  exigidos, IBS/CBS fora do `vNFTot`), mas o destaque já leva as alíquotas de 2027; até 28/02/2027 as de 2026 informadas no pedido também são aceitas. Sem a seção vale 01/03/2027, o do acordo nas ADIs 8.053 e 8.071, homologado
   pelo relator no STF em 21/12/2026 com eficácia imediata. Falta o referendo do Plenário: se ele não confirmar o acordo,
   `inicio_cobranca = "2027-01-01"` volta ao da LC 214/2025. Valor que não serve é recusado com o campo, também no programa para Windows,
   que não abre a configuração até ele ser corrigido. O app Android não depende dele: emite só a NFS-e.

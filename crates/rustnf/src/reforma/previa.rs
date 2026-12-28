@@ -272,7 +272,8 @@ pub struct Locacao {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntradaBase {
-    /// Ano do fato gerador.
+    /// Ano de regime do fato gerador ([`super::calendario::ano_da_reforma`]): 2026 tambem em janeiro e fevereiro de 2027,
+    /// quando o PIS e a COFINS ainda saem da base.
     pub ano: i32,
     /// Situacao do prestador no Simples Nacional (1 a 4).
     pub op_simples: OpcaoSimples,

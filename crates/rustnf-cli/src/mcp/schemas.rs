@@ -323,7 +323,7 @@ pub fn operacao() -> Value {
         "type": "object",
         "description": "Base de calculo do IBS/CBS (reforma::previa::bases).",
         "properties": {
-            "ano": {"type": "integer", "minimum": 2026, "description": "Ano do fato gerador."},
+            "ano": {"type": "integer", "minimum": 2026, "description": "Ano do fato gerador. Com tributos.data, janeiro e fevereiro de 2027 seguem a base de 2026 (PIS e COFINS fora); sem ela, informe 2026 para esses meses."},
             "op_simples": {"type": "integer", "enum": [1, 2, 3, 4], "description": "1 nao optante, 2 MEI, 3 optante, 4 optante pendente."},
             "situacao": {"type": "string", "enum": ["comum", "salao_parceiro", "locacao9903"]},
             "regime_apuracao": {"type": "integer", "enum": [1, 2, 3], "description": "Apuracao do IBS/CBS do optante."},

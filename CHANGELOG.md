@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.61.1 - 2026-12-28
+
+* **A partir de 01/01/2027, o IBS e a CBS saem com as alíquotas reais: 0,05% + 0,05% e 10,4%.** Até a 0.61.0, a nota de janeiro e fevereiro sairia com
+  as de 2026 (0,1% e 0,9%). O Comunicado Conjunto da Receita Federal e do Comitê Gestor do IBS, de 23/12/2026, manda destacar as reais desde
+  01/01/2027. Vale para a NF-e e a NFC-e do regime normal e do Simples que optou pelo regime regular, e para a prévia do IBS/CBS.
+* **O que não muda até 28/02/2027:** o destaque é teste, fica fora do total e não se recolhe; o PIS e a COFINS seguem na nota; o Simples sem a opção não
+  destaca. A SEFAZ aceita as duas alíquotas nesse período: a nota emitida pela versão anterior não é rejeitada por isso.
+* **`[[aliquotas]]` de 2027 na configuração vale já em janeiro.** Se ela não traz a CBS, entra a publicada que o programa conhece, com aviso.
+* **Devolução, em janeiro ou depois, de nota que saiu com a CBS de 0,9%:** informe em `ibscbs.aliquotas` as alíquotas da nota de origem. Sem elas,
+  vale a da data da devolução.
+* **Prévia do IBS/CBS da NFS-e em janeiro e fevereiro de 2027:** o PIS e a COFINS saem da base, como em 2026. Eles ficavam na base, e a prévia
+  mostrava imposto a mais. A nota não muda: quem calcula é a Sefin.
+
 ## 0.61.0 - 2026-12-28
 
 Uma varredura atrás de defeitos, com o programa publicado contra servidores de teste no lugar da SEFAZ e da Sefin: queda no meio do envio, pedidos ao mesmo tempo, troca
@@ -49,7 +62,7 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 * **API HTTP: o endereço que não se decodifica responde no envelope `erro`,** como as demais recusas.
 
 Conferido com testes automáticos, com servidores de teste e com notas reais nos ambientes de teste do governo (NF-e em homologação e NFS-e na produção
-restrita): emitidas, consultadas e canceladas. Nenhuma nota foi enviada em produção.
+restrita): emitidas, consultadas e canceladas.
 
 ## 0.60.0 - 2026-12-28
 
