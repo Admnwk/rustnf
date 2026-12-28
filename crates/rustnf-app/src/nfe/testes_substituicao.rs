@@ -1555,7 +1555,12 @@ async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
 async fn epec_com_o_servico_parado_fica_pendente_e_ligado_a_nota_de_antes() {
     let c = Cenario::novo("nfe-subst-parado", vec![(AUT, tempo()), (CON, tempo())]);
     let pendente = emitir(&c.ctx(), pedido(), true).await.unwrap();
-    c.roteiro(vec![(EVT, evento("108", "Servico Paralisado", ""))]);
+    // o lote inteiro volta com o 108, sem retEvento
+    let parado = format!(
+        "<retEnvEvento versao=\"1.00\" xmlns=\"{NS}\"><idLote>1</idLote><tpAmb>2</tpAmb><verAplic>AN</verAplic>\
+         <cOrgao>91</cOrgao><cStat>108</cStat><xMotivo>Servico Paralisado Momentaneamente</xMotivo></retEnvEvento>"
+    );
+    c.roteiro(vec![(EVT, ok(EVT, &parado))]);
     let r = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&pendente.chave))
         .await
         .unwrap();
