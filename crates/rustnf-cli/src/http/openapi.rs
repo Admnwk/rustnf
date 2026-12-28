@@ -710,8 +710,12 @@ const COM_IDEMPOTENCIA: [&str; 4] = ["/emitir", "/nfe/emitir", "/nfe/epec", "/nf
 const DO_STRIPE: [&str; 2] = ["/webhooks/stripe", "/stripe/pendencias"];
 
 /// Abertas, mas o pedido que aponta para um cadastro (`cliente`, `servico`, `produto`) mexe com dado de pessoa e pede o token.
-const TOKEN_COM_REFERENCIA: [&str; 4] =
-    ["/dps/conferir", "/dps/montar", "/nfe/conferir", "/nfe/montar"];
+const TOKEN_COM_REFERENCIA: [&str; 4] = [
+    "/dps/conferir",
+    "/dps/montar",
+    "/nfe/conferir",
+    "/nfe/montar",
+];
 
 /// So' le, menos com `ciencia: true`, que registra um evento fiscal.
 const COM_CIENCIA: &str = "/nfe/recebidas/baixar";
@@ -1100,8 +1104,8 @@ mod testes {
         let d = documento();
         for (m, p, c) in ROTAS.iter().filter(|(_, p, _)| descrita_aqui(p)) {
             let op = &d["paths"][*p][m.to_lowercase()];
-            let sem_token = op["security"].is_null()
-                || op["security"].as_array().unwrap().contains(&json!({}));
+            let sem_token =
+                op["security"].is_null() || op["security"].as_array().unwrap().contains(&json!({}));
             assert_eq!(sem_token, *c == Classe::Livre, "{m} {p}");
         }
     }
