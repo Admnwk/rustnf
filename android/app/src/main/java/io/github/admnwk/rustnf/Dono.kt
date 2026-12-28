@@ -25,12 +25,12 @@ import java.time.LocalDate
 import java.time.format.DateTimeParseException
 import java.time.temporal.ChronoUnit
 
-/** O celular tem PIN, padrao ou senha na tela de bloqueio: sem isso nao ha' como saber quem e' o dono. */
+/** O celular tem PIN, padrao ou senha na tela de bloqueio: sem isso nao ha' como saber quem e' o titular. */
 internal fun temTravaDeTela(contexto: Context): Boolean =
     contexto.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
 
 /**
- * Pede a digital, o rosto ou o PIN do celular e chama `depois` so' se o dono se identificou; senao, `desistiu`. No Android 11 em diante e' o dialogo de biometria do sistema; antes dele, a tela de bloqueio do aparelho.
+ * Pede a digital, o rosto ou o PIN do celular e chama `depois` so' se o titular se identificou; senao, `desistiu`. No Android 11 em diante e' o dialogo de biometria do sistema; antes dele, a tela de bloqueio do aparelho.
  */
 @Composable
 internal fun lembrarDono(): (desistiu: () -> Unit, depois: () -> Unit) -> Unit {
@@ -84,6 +84,13 @@ private fun dialogoDoSistema(contexto: Context, titulo: String, texto: String, d
             },
         )
 }
+
+/**
+ * O certificado cuja senha so' abre com o titular do aparelho serve para emitir, pelo que se anotou ao conferi-lo: estava bom para
+ * a empresa de hoje e nao venceu. Sem anotacao que se leia, nao: a pessoa confere a senha de novo.
+ */
+internal fun certificadoServe(diasQueFaltam: Long?, conferidoPara: String?, cnpj: String): Boolean =
+    diasQueFaltam != null && diasQueFaltam >= 0 && cnpj.isNotEmpty() && conferidoPara == cnpj
 
 /** Quantos dias faltam para a data `AAAA-MM-DD` (negativo: ja' passou); `null` se ela nao se le. */
 internal fun diasAte(data: String?, hoje: LocalDate): Long? = try {

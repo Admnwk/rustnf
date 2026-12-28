@@ -6,7 +6,9 @@ package io.github.admnwk.rustnf
 
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DonoTest {
@@ -24,5 +26,18 @@ class DonoTest {
         assertNull(diasAte(null, hoje))
         assertNull(diasAte("", hoje))
         assertNull(diasAte("27/12/2026", hoje))
+    }
+
+    @Test
+    fun oCertificadoSoServeConferidoParaAEmpresaDeHoje() {
+        val cnpj = "11222333000181"
+        assertTrue(certificadoServe(0, cnpj, cnpj))
+        // vencido, sem data que se leia, empresa trocada, conferido com problema, sem anotacao e sem empresa
+        assertFalse(certificadoServe(-1, cnpj, cnpj))
+        assertFalse(certificadoServe(null, cnpj, cnpj))
+        assertFalse(certificadoServe(90, cnpj, "11222333000262"))
+        assertFalse(certificadoServe(90, "", cnpj))
+        assertFalse(certificadoServe(90, null, cnpj))
+        assertFalse(certificadoServe(90, "", ""))
     }
 }

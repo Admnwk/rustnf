@@ -5,7 +5,7 @@
     <!-- o lembrete da nota de todo mes: o aviso (Android 13+ pede ao usuario) e o alarme de volta depois do boot -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <!-- a digital, o rosto ou o PIN do celular antes de emitir e cancelar, para quem liga isso (Dono.kt) -->
+    <!-- a digital, o rosto ou o PIN do celular antes de emitir e cancelar, para quem liga isso -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application

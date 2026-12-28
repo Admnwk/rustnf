@@ -19,6 +19,7 @@
     <string name="passo2_sem_senha">Certificado importado; a senha será pedida na hora de emitir</string>
     <string name="passo2_dono">Pronto. A digital ou o PIN do celular é pedido na hora de emitir.</string>
     <string name="passo2_vencido">O certificado venceu em %1$s: importe o novo.</string>
+    <string name="passo2_dono_conferir">Abra aqui, digite a senha do certificado e toque em Conferir a senha: falta conferir se ele serve para esta empresa.</string>
     <plurals name="passo2_dono_vence">
         <item quantity="one">Pronto, mas o certificado vence em %1$d dia.</item>
         <item quantity="other">Pronto, mas o certificado vence em %1$d dias.</item>
@@ -104,6 +105,8 @@
     <string name="dono_sem_trava">Para ligar, ponha antes uma trava de tela no celular (PIN, padrão ou senha).</string>
     <string name="dono_titulo">Confirme que é você</string>
     <string name="dono_texto">A senha do certificado só abre depois disso.</string>
+    <string name="dono_nada_mudou">Nada mudou: faltou confirmar que é você.</string>
+    <string name="dono_perdida">A trava de tela do celular foi tirada, e a senha guardada do certificado se apagou. Digite-a de novo em Certificado; para voltar a pedir a digital ou o PIN, ligue a opção outra vez.</string>
     <string name="dono_desistiu">Nada foi enviado: faltou confirmar que é você.</string>
     <string name="dono_falhou">Não foi possível mudar isso agora: a senha do certificado não abriu. Digite-a acima, toque em Conferir a senha e tente de novo.</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>
