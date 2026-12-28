@@ -86,6 +86,7 @@ impl IcmsDaEtiqueta {
         let Some(ic) = opt_obj(it, "icms") else {
             return Ok(None);
         };
+        // CALADO-OK: o item sem o codigo do ICMS e' recusado pelo nome, aqui ou na montagem
         let codigo = s_(ic, "codigo").unwrap_or_default();
         let codigo = codigo.trim();
         if SEM_DESTAQUE.contains(&codigo) {
