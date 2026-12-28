@@ -45,7 +45,12 @@ impl Raiz {
                         this.caixa.update(cx, |c, cx| c.recarregar_pendentes(cx));
                         this.recarregar_recebidas(cx);
                     }
-                    EventoPedidos::IrParaNotas => this.ir_para(Tela::Notas, cx),
+                    EventoPedidos::IrParaNotas => {
+                        this.notas.update(cx, |n, cx| n.mostrar_a_lista(cx));
+                        this.nfe.update(cx, |n, cx| n.mostrar_a_lista(cx));
+                        this.nfce.update(cx, |n, cx| n.mostrar_a_lista(cx));
+                        this.ir_para(Tela::Notas, cx);
+                    }
                 }
                 cx.notify();
             },

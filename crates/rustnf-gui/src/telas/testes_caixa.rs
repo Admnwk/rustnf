@@ -909,7 +909,7 @@ fn a_lista_da_nfce_mostra_o_off_line_e_cancela_com_o_aviso_do_prazo(cx: &mut Tes
         let linha = (0..l.quantas())
             .filter_map(|i| l.linha(i))
             .find(|x| x.chave == e.offline);
-        (linha.map(|x| (x.offline, x.rotulo)), l.a_resolver())
+        (linha.map(|x| (x.offline, x.rotulo)), l.a_resolver().total)
     });
     assert_eq!(off, Some((true, "Sem internet (off-line)")));
     assert_eq!(a_resolver, 2, "a off-line e a sem resposta");

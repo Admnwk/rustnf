@@ -592,7 +592,13 @@ fn depois_da_carta_que_a_sefaz_ja_tinha_o_formulario_nao_diz_que_e_a_primeira(
     fechar(cx);
     cx.update_window(c.janela.into(), |_, window, cx| {
         c.dialogo.update(cx, |d, cx| {
-            d.iniciar(Operacao::Inutilizar, None, 0, window, cx);
+            d.iniciar(
+                Operacao::Inutilizar,
+                None,
+                crate::modelo::nfe_lista::ARetomar::default(),
+                window,
+                cx,
+            );
         });
     })
     .unwrap();
@@ -893,7 +899,7 @@ fn a_pendente_retomada_vira_autorizada(cx: &mut TestAppContext) {
     assert_eq!(situacoes(&c).len(), 3);
     let nfe = c.nfe.clone();
     esperar_ate(cx, "a lista sem pendentes", move |cx| {
-        cx.update(|cx| nfe.read(cx).lista.a_resolver() == 0)
+        cx.update(|cx| nfe.read(cx).lista.a_resolver().total == 0)
     });
     assert!(!existe(cx, &c, "nfe-pendentes"));
     assert_eq!(

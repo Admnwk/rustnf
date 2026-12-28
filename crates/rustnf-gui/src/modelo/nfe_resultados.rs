@@ -224,6 +224,8 @@ pub struct LinhaDaRetomada {
     pub gravidade: Gravidade,
     /// A situacao depois; `None` = saiu da pasta (recusada).
     pub situacao: Option<Situacao>,
+    /// A SEFAZ nao a tinha: a retomada a enviou (e nao so' achou a que ja estava la').
+    pub enviada: bool,
 }
 
 /// O que a retomada fez com o lote.
@@ -362,6 +364,11 @@ fn providencia(f: &Retomada) -> Option<&str> {
     f.aviso.as_deref().filter(|_| !f.a_fazer().is_empty())
 }
 
+/// A retomada mandou a nota (ou o EPEC dela), em vez de so' achar na consulta o que ja estava la'.
+fn enviou(f: &Retomada) -> bool {
+    matches!(f.acao, "reenviou" | "transmitiu" | "registrou")
+}
+
 fn linha(f: &Retomada) -> LinhaDaRetomada {
     if let Some(aviso) = providencia(f) {
         return LinhaDaRetomada {
@@ -370,6 +377,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             texto: aviso.to_string(),
             gravidade: Gravidade::Aviso,
             situacao: f.situacao,
+            enviada: enviou(f),
         };
     }
     if (f.acao, f.status) == ("registrou", "rejeitada") {
@@ -389,6 +397,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             ),
             gravidade: Gravidade::Erro,
             situacao: f.situacao,
+            enviada: enviou(f),
         };
     }
     let (gravidade, texto) = match (f.status, f.situacao) {
@@ -480,6 +489,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         texto,
         gravidade,
         situacao: f.situacao,
+        enviada: enviou(f),
     }
 }
 
@@ -640,6 +650,12 @@ mod testes {
         )]));
         assert_eq!(r.gravidade, Gravidade::Ok);
         assert!(r.linhas[0].texto.contains("já a tinha autorizado"));
+        assert!(!r.linhas[0].enviada, "so' consultou");
+        let autorizada = Some(Situacao::Autorizada);
+        for acao in ["reenviou", "transmitiu"] {
+            let r = ResumoDaRetomada::do_resultado(Ok(vec![feita("autorizada", acao, autorizada)]));
+            assert!(r.linhas[0].enviada, "{acao}");
+        }
         let r = ResumoDaRetomada::do_resultado(Ok(vec![feita(
             "sem_resposta",
             "consultou",

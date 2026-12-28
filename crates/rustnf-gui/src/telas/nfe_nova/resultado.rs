@@ -795,14 +795,38 @@ impl NovaNfe {
         }
         // o EPEC no lugar de outra nota, registrado ou ainda sem resposta: o que fazer com a primeira
         let ligada = (self.original.as_deref()).and_then(DesfechoNfeEmissao::substituivel);
-        if let Some((_, numero)) =
-            ligada.filter(|_| retomar || matches!(d, DesfechoNfeEmissao::EpecRegistrado { .. }))
-        {
+        if let Some((_, numero)) = ligada.filter(|_| {
+            retomar
+                || matches!(
+                    d,
+                    DesfechoNfeEmissao::EpecRegistrado { .. }
+                        | DesfechoNfeEmissao::Autorizada { .. }
+                )
+        }) {
             caixa = caixa.child(
                 faixa(Gravidade::Aviso, a_original_do_epec(numero), cx)
                     .id("nfe-original-do-epec")
                     .test_support(),
             );
+        }
+        // resolvida esta, o que a mesma retomada pediu das outras (a trocada pelo EPEC, por exemplo) nao se perde
+        if !retomar {
+            let desta = super::envio::chave_do(&d);
+            let pedem = self.retomada.iter().flat_map(|r| &r.linhas).filter(|l| {
+                Some(&l.chave) != desta.as_ref()
+                    && matches!(l.gravidade, Gravidade::Aviso | Gravidade::Erro)
+            });
+            for l in pedem {
+                caixa = caixa.child(
+                    faixa(
+                        l.gravidade,
+                        format!("Nota nº {}: {}", l.numero, l.texto),
+                        cx,
+                    )
+                    .id("nfe-outra-da-retomada")
+                    .test_support(),
+                );
+            }
         }
         if let Some(t) = &self.nao_saiu {
             caixa = caixa.child(

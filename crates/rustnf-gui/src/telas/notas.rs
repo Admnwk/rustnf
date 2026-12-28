@@ -217,6 +217,12 @@ impl TelaNotas {
         cx.notify();
     }
 
+    /// Volta a' lista: o detalhe que ficou aberto e' de outra nota, e quem veio de uma emissao quer ver a dela.
+    pub(super) fn mostrar_a_lista(&mut self, cx: &mut Context<Self>) {
+        self.detalhe_aberto = false;
+        cx.notify();
+    }
+
     /// Le a pasta de notas de novo, fora da tela. A lista, a busca, o filtro e a nota escolhida continuam como estavam.
     pub(super) fn recarregar(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {

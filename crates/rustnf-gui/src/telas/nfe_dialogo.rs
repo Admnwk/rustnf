@@ -39,6 +39,7 @@ use crate::modelo::nfe_eventos::{
     DesfechoNfe, FormularioDeCancelamentoNfe, FormularioDeCorrecao, FormularioDeInutilizacao,
     PedidoNfe,
 };
+use crate::modelo::nfe_lista::ARetomar;
 use crate::modelo::nfe_resultados::{ConsultaNfe, ResumoDaRetomada};
 use crate::servicos::{
     cancelar_doc, conferir_cancelamento_doc, consultar_doc, corrigir_nfe, entrega_nfe,
@@ -179,7 +180,7 @@ pub(super) struct DialogoNfe {
     /// Em producao: marcou "Entendo..." na retomada.
     pub(super) retomar_entendido: bool,
     /// Quantas notas a retomada vai tratar.
-    a_retomar: usize,
+    a_retomar: ARetomar,
     texto_oficial_aberto: bool,
     tocada: bool,
     pub(super) fase: Fase,
@@ -296,7 +297,7 @@ impl DialogoNfe {
             inutilizar: FormularioDeInutilizacao::default(),
             entrega: FormularioDeEntrega::default(),
             retomar_entendido: false,
-            a_retomar: 0,
+            a_retomar: ARetomar::default(),
             texto_oficial_aberto: false,
             tocada: false,
             fase: Fase::Preenchendo,
@@ -380,7 +381,7 @@ impl DialogoNfe {
         &mut self,
         op: Operacao,
         alvo: Option<AlvoNfe>,
-        a_retomar: usize,
+        a_retomar: ARetomar,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {

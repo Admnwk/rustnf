@@ -29,7 +29,7 @@ use super::notas::{Carga, ALTURA_DA_LINHA, LARGURA_DO_DETALHE, LARGURA_PARA_DETA
 use super::pacote::PacoteDoMes;
 use super::pecas::{cabecalho, estado_vazio, faixa, selo_da_situacao_nfe, selo_de, Negrito as _};
 use crate::modelo::certificado::Gravidade;
-use crate::modelo::nfe_lista::{FiltroNfe, ListaNfe};
+use crate::modelo::nfe_lista::{ARetomar, FiltroNfe, ListaNfe};
 use crate::servicos::{Documento, ErroTela, Servicos};
 use crate::telas::LARGURA_DA_LATERAL;
 
@@ -65,7 +65,7 @@ pub(super) struct TelaNfe {
     /// A chave da nota escolhida.
     pub(super) escolhida: Option<String>,
     em_foco: Option<usize>,
-    detalhe_aberto: bool,
+    pub(super) detalhe_aberto: bool,
     rolagem: UniformListScrollHandle,
     foco: FocusHandle,
     versao: u64,
@@ -163,6 +163,12 @@ impl TelaNfe {
             self.detalhe = detalhe::Conteudo::Vazio;
             self.recarregar(cx);
         }
+        cx.notify();
+    }
+
+    /// Volta a' lista: o detalhe que ficou aberto e' de outra nota, e quem veio de uma emissao quer ver a dela.
+    pub(super) fn mostrar_a_lista(&mut self, cx: &mut Context<Self>) {
+        self.detalhe_aberto = false;
         cx.notify();
     }
 
@@ -282,7 +288,7 @@ impl TelaNfe {
 
     fn inutilizar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.dialogo.update(cx, |d, cx| {
-            d.iniciar(Operacao::Inutilizar, None, 0, window, cx)
+            d.iniciar(Operacao::Inutilizar, None, ARetomar::default(), window, cx)
         });
     }
 
@@ -499,7 +505,8 @@ impl TelaNfe {
 
     /// O destaque das notas sem resposta: o que aconteceu e o botao Retomar.
     fn faixa_dos_pendentes(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let n = self.lista.a_resolver();
+        let a_retomar = self.lista.a_resolver();
+        let n = a_retomar.total;
         if n == 0 || self.carga != Carga::Pronta {
             return None;
         }
@@ -510,17 +517,26 @@ impl TelaNfe {
                 .child(faixa(
                     Gravidade::Aviso,
                     format!(
-                        "{} {} Retomar consulta cada uma pela mesma chave e, só se a SEFAZ não a recebeu, reenvia a mesma nota: nunca cria uma nota nova no lugar.",
+                        "{} {} {}",
                         if self.documento == Documento::Nfce {
-                            crate::modelo::nfe_resultados::contagem(n, "NFC-e aguarda a SEFAZ (sem resposta ou emitida sem internet).", "NFC-e aguardam a SEFAZ (sem resposta ou emitidas sem internet).")
+                            crate::modelo::nfe_resultados::contagem(
+                                n,
+                                "NFC-e aguarda a SEFAZ (sem resposta ou emitida sem internet).",
+                                "NFC-e aguardam a SEFAZ (sem resposta ou emitidas sem internet).",
+                            )
                         } else {
-                            crate::modelo::nfe_resultados::contagem(n, "nota enviada sem resposta da SEFAZ.", "notas enviadas sem resposta da SEFAZ.")
+                            crate::modelo::nfe_resultados::contagem(
+                                n,
+                                "nota enviada sem resposta da SEFAZ.",
+                                "notas enviadas sem resposta da SEFAZ.",
+                            )
                         },
                         if n == 1 {
                             "Ela pode ou não ter sido autorizada."
                         } else {
                             "Elas podem ou não ter sido autorizadas."
-                        }
+                        },
+                        a_retomar.o_que_faz()
                     ),
                     cx,
                 ))

@@ -596,7 +596,7 @@ impl NovaNfe {
     }
 
     /// Abre a lista de notas (para ver a nota, abrir o DANFE ou retomar).
-    pub(super) fn ver_na_lista(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::telas) fn ver_na_lista(&mut self, cx: &mut Context<Self>) {
         cx.emit(EventoNovaNfe::IrParaNotas);
     }
 
@@ -634,6 +634,7 @@ fn depois_da_retomada(
     use rustnf_app::notas::nfe::Situacao;
     let chave = chave?;
     let lida = servicos.ler_nfe(config, &chave);
+    let enviada = resumo.linhas.iter().any(|l| l.chave == chave && l.enviada);
     // recusada de novo, em EPEC: sai corrigida com a mesma chave
     if let Some(r) = lida.as_ref().ok().map(|n| &n.registro) {
         if let Some(corrige) = CorrecaoNfe::da_linha(r).filter(|_| r.corrigivel()) {
@@ -655,7 +656,7 @@ fn depois_da_retomada(
             serie: n.registro.serie.clone(),
             protocolo: n.registro.protocolo.clone(),
             guardada: true,
-            recuperada: true,
+            recuperada: !enviada,
             avisos: Vec::new(),
         }),
         Ok(n) if matches!(n.registro.situacao, Situacao::Denegada) => {

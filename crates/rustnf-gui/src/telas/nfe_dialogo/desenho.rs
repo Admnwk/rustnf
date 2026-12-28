@@ -226,16 +226,15 @@ impl DialogoNfe {
                     ));
             }
             Operacao::Retomar => {
-                c = c.child(
-                    div().id("nfe-retomar-explicacao").text_sm().child(format!(
-                        "{} sem resposta da SEFAZ. Para cada uma, o programa consulta a mesma chave: se a SEFAZ já a autorizou, a pasta é posta em dia; se a SEFAZ não a recebeu, reenvia a mesma nota que está guardada, assinada. Nunca cria uma nota nova no lugar.",
-                        crate::modelo::nfe_resultados::contagem(
-                            self.a_retomar,
-                            "nota está",
-                            "notas estão"
-                        )
-                    )),
-                );
+                c = c.child(div().id("nfe-retomar-explicacao").text_sm().child(format!(
+                    "{} sem resposta da SEFAZ. {}",
+                    crate::modelo::nfe_resultados::contagem(
+                        self.a_retomar.total,
+                        "nota está",
+                        "notas estão"
+                    ),
+                    self.a_retomar.o_que_faz()
+                )));
             }
             Operacao::Conferir | Operacao::CancelarComprovante | Operacao::CancelarInsucesso => {}
             Operacao::ComprovarEntrega => {

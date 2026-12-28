@@ -31,6 +31,7 @@ use crate::demonstracao_nfe::{
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::modelo::nfe_nova::PassoNfe;
+use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::servicos::{FuturoNcm, NcmSemRede, Relogio, Servicos, TabelaNcm};
 use crate::testes_comuns::PastaTemporaria;
 
@@ -688,6 +689,51 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         })
     });
     assert!(existe(cx, &c, "nfe-original-do-epec"));
+    // a nota do EPEC sai autorizada na mesma retomada que pede a baixa da primeira: o pedido fica na tela
+    let da_primeira = LinhaDaRetomada {
+        chave: primeira,
+        numero: "3".into(),
+        texto: "a SEFAZ não tem esta nota".into(),
+        gravidade: crate::modelo::certificado::Gravidade::Aviso,
+        situacao: Some(Situacao::Pendente),
+        enviada: false,
+    };
+    let autorizada = DesfechoNfeEmissao::Autorizada {
+        chave: epec.chave,
+        numero: "4".into(),
+        serie: "1".into(),
+        protocolo: "135260000000004".into(),
+        guardada: true,
+        recuperada: false,
+        avisos: Vec::new(),
+    };
+    c.nova.update(cx, |n, cx| {
+        n.retomada = Some(ResumoDaRetomada {
+            gravidade: da_primeira.gravidade,
+            texto: String::new(),
+            linhas: vec![da_primeira],
+        });
+        n.fase = Fase::Desfecho(Box::new(autorizada));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(existe(cx, &c, "nfe-outra-da-retomada"));
+}
+
+/// O detalhe de outra nota, aberto antes da emissao, nao pode aparecer no lugar da lista: a pessoa cancelaria a nota errada.
+#[gpui_kit::test]
+fn ver_na_lista_mostra_a_lista_e_nao_o_detalhe_aberto_antes(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    esperar_o_desfecho(cx, &c);
+    let nfe = cx.update(|cx| c.raiz.read(cx).nfe.clone());
+    nfe.update(cx, |n, _| n.detalhe_aberto = true);
+    c.nova.update(cx, |n, cx| n.ver_na_lista(cx));
+    cx.run_until_parked();
+    assert!(cx.update(|cx| c.raiz.read(cx).tela == Tela::Notas));
+    assert!(!cx.update(|cx| nfe.read(cx).detalhe_aberto));
 }
 
 /// O EPEC que nao sai devolve a tela a' nota pendente: o formulario aberto emitiria uma gemea dela.
