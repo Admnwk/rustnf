@@ -1230,6 +1230,32 @@ fn roteiro_de_baixa(chave: &str, proc: &str) -> Vec<(&'static str, comum::nfe_fa
     ]
 }
 
+/// O contrato diz de cada rota o mesmo que o portao faz, nas que a classe sozinha nao explica.
+#[tokio::test]
+async fn o_openapi_diz_quando_a_rota_aberta_pede_o_token_e_quando_a_leitura_tem_efeito() {
+    let p = Pasta::nova();
+    let (app, _) = comum::nfe_falso::app_nfe_agente(&p, vec![], TOKEN_PREPARAR, TOKEN_LEITURA);
+    let (_, doc) = chamar(&app, "GET", "/openapi.json", None, None, &[]).await;
+    for rota in ["/dps/conferir", "/dps/montar", "/nfe/conferir", "/nfe/montar"] {
+        let corpo = json!({"cliente": "cliente-teste"});
+        let (st, v) = chamar(&app, "POST", rota, None, Some(&corpo), &[]).await;
+        assert_eq!(st, StatusCode::UNAUTHORIZED, "{rota}: {v}");
+        let op = &doc["paths"][rota]["post"];
+        assert_eq!(op["security"], json!([{}, {"bearer": []}]), "{rota}");
+        assert!(op["responses"]["401"].is_object(), "{rota}");
+        assert!(op["description"].as_str().unwrap().contains("referencia"));
+    }
+    let corpo = json!({"chave": "1".repeat(44), "ciencia": true});
+    let rota = "/nfe/recebidas/baixar";
+    let (st, v) = chamar(&app, "POST", rota, Some(TOKEN_LEITURA), Some(&corpo), &[]).await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{v}");
+    let op = &doc["paths"][rota]["post"];
+    assert!(op["description"].as_str().unwrap().contains("EFEITO FISCAL"));
+    assert!(op["parameters"].to_string().contains("Solicitante"));
+    let aviso = &doc["paths"]["/webhooks/stripe"]["post"]["description"];
+    assert!(aviso.as_str().unwrap().contains("--permitir-emissao"));
+}
+
 #[tokio::test]
 async fn baixar_com_ciencia_e_efeito_fiscal_e_sem_ciencia_so_le() {
     use comum::dfe_falso::nota_recebida;
