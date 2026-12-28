@@ -4,8 +4,8 @@
 
 //! Inicio da cobranca da CBS e do IBS: o fim do periodo de testes de 2026.
 //!
-//! O crate segue o calendario da transicao por ANO DE REGIME: 2026 e' o periodo de testes (aliquotas de teste,
-//! PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`: LC 214/2025 arts. 343 a 348; NT 2025.002 VB01-10 excecao 1 e
+//! O crate segue o calendario da transicao por ANO DE REGIME: 2026 e' o periodo de testes (aliquotas de teste ate
+//! 31/12/2026, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`: LC 214/2025 arts. 343 a 348; NT 2025.002 VB01-10 excecao 1 e
 //! Q01-20/S01-20 excecao 2); 2027-2028, 2029-2032 e 2033 vem depois. O ano de regime de uma data e' o ano civil, salvo
 //! de 1o/1/2027 ate a vespera do inicio da cobranca: se o inicio for depois de 1o/1/2027, esses dias continuam no
 //! periodo de testes e o ano de regime e' 2026 ([`ano_da_reforma`]).
@@ -16,7 +16,8 @@
 //! 31/12/2026. A decisao ainda depende de referendo do Plenario do STF; se ela cair, o inicio volta a ser o da LC
 //! 214/2025 ([`INICIO_COBRANCA_LEI`], 1o/1/2027). A SEFAZ confirmou o 1o/3/2027 em 24/12/2026 (NT 2025.002 v1.62,
 //! observacoes 1 e 2 do cronograma): ate 28/2/2027 o IBS e a CBS ficam fora do valor a pagar, e as aliquotas de 2026 e as
-//! de 2027 sao aceitas.
+//! de 2027 sao aceitas. O NUMERO do destaque, desde 1o/1/2027, e' o de 2027 (Comunicado Conjunto RFB/CGIBS de
+//! 23/12/2026; [`super::aliquotas::FONTE_DESTAQUE_2027`]): so' o regime segue o de 2026.
 
 use std::cell::Cell;
 use std::sync::RwLock;

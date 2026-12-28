@@ -6,8 +6,9 @@
 //!
 //! 2026: IBS UF 0,1% (LC 214/2025 art. 343, "aliquota ESTADUAL"), IBS Mun 0%, CBS 0,9% (art. 346); Simples nao
 //! aplica (art. 348, III, c). 2027-2028: IBS 0,05% + 0,05% FIXADO EM LEI (art. 344); CBS = referencia do Senado
-//! menos 0,1 p.p. (art. 347). 2029+: referencias do Senado (art. 349). Sem numero publicado: `confirmado=false`
-//! com motivo -- nunca zero calado.
+//! menos 0,1 p.p. (art. 347); de 1o/1/2027 ate a vespera da cobranca o destaque ja' leva esses numeros, ainda como teste
+//! ([`FONTE_DESTAQUE_2027`]), e so' o regime segue o de 2026. 2029+: referencias do Senado (art. 349). Sem numero
+//! publicado: `confirmado=false` com motivo -- nunca zero calado.
 
 use std::collections::BTreeMap;
 
@@ -22,6 +23,10 @@ pub const FONTE_2026: &str =
 pub const FONTE_2027: &str =
     "LC 214/2025 art. 344 (IBS 0,05% estadual + 0,05% municipal) e art. 347 (CBS = aliquota \
      do art. 14 reduzida em 0,1 ponto percentual); NT 2025.002 UB18-10/UB37-10/UB56-20";
+/// O destaque do periodo de testes estendido: o numero e' o de 2027, o regime segue o de 2026.
+pub const FONTE_DESTAQUE_2027: &str =
+    "Comunicado Conjunto RFB/CGIBS de 23/12/2026: a partir de 01/01/2027 o destaque leva as aliquotas reais do ano, \
+     ainda como teste ate 28/02/2027, sem recolhimento";
 pub const FONTE_SENADO: &str = "LC 214/2025 art. 349 caput e par. 1o II (resolucao do Senado fixa as aliquotas de \
      referencia ate 31/10 do ano anterior; para 2027 prazo prorrogado em 45 dias, art. 353 par. 2o; depois de 22/12, as do \
      TCU, par. 2o)";
@@ -285,6 +290,7 @@ pub fn embarcadas() -> Publicadas {
 ///
 /// [`ErroReforma`] com a data fora do formato AAAA-MM-DD.
 pub fn redutor_compra_gov(data: &str) -> Resultado<Option<(&'static str, &'static str)>> {
+    // o ano de REGIME: o tratamento da compra governamental comeca com a cobranca (NT 2025.002 v1.62, UB56-20 exc. 6)
     Ok(match ano_da_reforma(data)? {
         2027 => Some(("39.7", FONTE_REDUTOR_2027)),
         _ => None,
@@ -322,11 +328,32 @@ pub fn aliquotas_com(
         return aliquotas_base(data, publicadas, simples_nacional);
     };
     let so_emb: Publicadas = [(ano, e_ano.clone())].into_iter().collect();
-    if publicadas.and_then(|m| m.get(&ano)).is_none() {
-        return aliquotas_base(data, Some(&so_emb), simples_nacional);
+    let mut b = aliquotas_base(data, Some(&so_emb), simples_nacional)?;
+    let Some(p_ano) = publicadas.and_then(|m| m.get(&ano)) else {
+        return Ok(b);
+    };
+    if ano_da_reforma(data)? != ano && !simples_nacional && b.confirmado {
+        let dia = data_iso(data)?;
+        let informada = vigente(p_ano, ano, &dia)?.0;
+        if !tem_cbs(&informada) {
+            // antes da cobranca, a tabela informada sem CBS na data (so' o IBS, ou a CBS a partir de marco): o IBS dela
+            // passa pela mesma conferencia de sempre, com a CBS embarcada no lugar da que falta
+            let completa = Publicada {
+                cbs: e_ano.cbs.clone(),
+                cbs_referencia: e_ano.cbs_referencia.clone(),
+                ..informada
+            };
+            let so_ela = [(ano, completa)].into_iter().collect();
+            aliquotas_base(data, Some(&so_ela), simples_nacional)?;
+            b.avisos.push(format!(
+                "a tabela informada para {ano} nao traz a CBS que vale em {dia}: o destaque leva a publicada que a lib \
+                 embarcou ({})",
+                b.fonte
+            ));
+            return Ok(b);
+        }
     }
     let mut a = aliquotas_base(data, publicadas, simples_nacional)?;
-    let b = aliquotas_base(data, Some(&so_emb), simples_nacional)?;
     if b.confirmado
         && (!a.confirmado || (a.ibs_uf, a.ibs_mun, a.cbs) != (b.ibs_uf, b.ibs_mun, b.cbs))
     {
@@ -343,6 +370,10 @@ pub fn aliquotas_com(
         ));
     }
     Ok(a)
+}
+
+fn tem_cbs(p: &Publicada) -> bool {
+    p.cbs.is_some() || p.cbs_referencia.is_some()
 }
 
 fn aliquotas_base(
@@ -397,13 +428,18 @@ fn aliquotas_base(
     } else {
         format!(" (ha vigencia cadastrada a partir de {proxima})")
     };
-    if ano == 2026 {
-        // de 1o/1/2027 ate a vespera do inicio da cobranca (quando o inicio passa de 1o/1/2027): as regras de 2026
+    // de 1o/1/2027 ate a vespera do inicio da cobranca o REGIME e' o de 2026 (`ano`: fora do total, sem recolher), mas o
+    // NUMERO do destaque ja' e' o de 2027 (`FONTE_DESTAQUE_2027`). Sem CBS de 2027 nenhuma: fica o de 2026, que a SEFAZ
+    // aceita ate' 28/02/2027 (NT 2025.002 v1.62)
+    let destaque_real = ano == ANO_INICIO && ano_civil > ano && !simples_nacional && tem_cbs(&p);
+    let numero = if destaque_real { ano_civil } else { ano };
+    let estendido = format!(
+        "periodo de testes estendido: a cobranca comeca em {} (calendario::definir_inicio_cobranca)",
+        inicio_cobranca()
+    );
+    if numero == ANO_INICIO {
         let fonte = if ano_civil > ano {
-            format!(
-                "{FONTE_2026}; periodo de testes estendido: a cobranca comeca em {} (calendario::definir_inicio_cobranca)",
-                inicio_cobranca()
-            )
+            format!("{FONTE_2026}; {estendido}")
         } else {
             FONTE_2026.to_string()
         };
@@ -443,7 +479,7 @@ fn aliquotas_base(
     } else {
         vec![]
     };
-    if ano == 2027 || ano == 2028 {
+    if numero == 2027 || numero == 2028 {
         let (ibs_uf, ibs_mun) = (500, 500);
         for (k, v, lei) in [
             ("ibs_uf", &p.ibs_uf, ibs_uf),
@@ -454,7 +490,7 @@ fn aliquotas_base(
                 if x != lei {
                     return Err(ErroReforma::novo(
                         format!(
-                            "{k} de {ano} e' fixado em LEI ({}%, LC 214/2025 art. 344) -- nao se cadastra outro valor ({}%)",
+                            "{k} de {numero} e' fixado em LEI ({}%, LC 214/2025 art. 344) -- nao se cadastra outro valor ({}%)",
                             fmt_norm4(lei),
                             fmt_norm4(x)
                         ),
@@ -485,17 +521,20 @@ fn aliquotas_base(
         if cbs < 0 {
             return Err(ErroReforma::novo(
                 format!(
-                    "CBS de {ano} negativa ({}%): confira a aliquota de referencia informada",
+                    "CBS de {numero} negativa ({}%): confira a aliquota de referencia informada",
                     fmt_norm4(cbs)
                 ),
                 "negativa",
             ));
         }
-        let fonte = if fonte_pub.is_empty() {
+        let mut fonte = if fonte_pub.is_empty() {
             FONTE_2027.to_string()
         } else {
             format!("{FONTE_2027}; CBS: {fonte_pub}")
         };
+        if destaque_real {
+            fonte = format!("{fonte}; {FONTE_DESTAQUE_2027}; {estendido}");
+        }
         return Ok(mk(
             ibs_uf,
             ibs_mun,

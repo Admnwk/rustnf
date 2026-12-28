@@ -59,3 +59,51 @@ fn o_que_o_pedido_traz_vale_sobre_o_arquivo() {
     let v = calcular_com(&op, &publicadas).unwrap();
     assert_eq!(v["tributos"]["cbs"]["aliquota"], "9.90", "{v}");
 }
+
+/// So' o ano 2027 nao diz se e' antes de 01/03/2027, quando o PIS e a COFINS ainda saem da base: a resposta avisa. Com a data, ou
+/// sem PIS e COFINS, nao ha' duvida.
+#[test]
+fn a_base_de_2027_sem_a_data_avisa_do_pis_e_da_cofins() {
+    let conta = |pis: &str, resto: &str| {
+        let texto = format!(
+            r#"{{"base": {{"ano": 2027, "op_simples": 1, "servico": "1000", "pis": "{pis}"}}{resto}}}"#
+        );
+        let v = calcular(&ler_operacao(&texto).unwrap()).unwrap();
+        let avisou = v["bases"]["avisos"].to_string().contains("01/03/2027");
+        (v["bases"]["regime_regular"].clone(), avisou)
+    };
+    let com_data = |d: &str| {
+        format!(r#", "tributos": {{"data": "{d}", "cst": "000", "cclass_trib": "000001"}}"#)
+    };
+    assert_eq!(conta("16.50", ""), ("1000.00".into(), true));
+    assert_eq!(conta("0", ""), ("1000.00".into(), false));
+    assert_eq!(
+        conta("16.50", &com_data("2027-01-15")),
+        ("983.50".into(), false)
+    );
+    assert_eq!(
+        conta("16.50", &com_data("2027-03-01")),
+        ("1000.00".into(), false)
+    );
+}
+
+/// A base de um ano com as aliquotas de outro nao sai: o pedido se recusa e diz o campo.
+#[test]
+fn o_ano_da_base_que_nao_e_o_da_data_se_recusa() {
+    let conta = |ano: i32, data: &str| {
+        let texto = format!(
+            r#"{{"base": {{"ano": {ano}, "op_simples": 1, "servico": "1000", "pis": "16.50"}},
+                "tributos": {{"data": "{data}", "cst": "000", "cclass_trib": "000001"}}}}"#
+        );
+        calcular(&ler_operacao(&texto).unwrap())
+    };
+    for (ano, data) in [(2027, "2026-12-15"), (2026, "2027-03-10")] {
+        let e = conta(ano, data).unwrap_err();
+        assert!(format!("{e:?}").contains("base.ano"), "{ano} {data}: {e:?}");
+    }
+    // em janeiro e fevereiro de 2027 servem o ano civil e o de regime
+    for ano in [2026, 2027] {
+        let v = conta(ano, "2027-01-15").unwrap();
+        assert_eq!(v["bases"]["regime_regular"], "983.50", "{ano}");
+    }
+}

@@ -4,15 +4,17 @@
 
 //! Inicio da cobranca da CBS e do IBS (`reforma::calendario`): com o inicio da lei (1o/1/2027) o ano de regime e' o
 //! civil; com o 1o/3/2027 do acordo nas ADIs 8.053 e 8.071 (o padrao), janeiro e fevereiro de 2027 seguem as regras de 2026
-//! em todo o motor (aliquotas de teste, PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`, sem o redutor de 2027, nota
-//! referenciada desses meses contada como de antes da cobranca). O inicio vale para o processo inteiro: os testes
+//! em todo o motor (PIS/COFINS exigidos, IBS/CBS fora do `vNFTot`, sem o redutor de 2027), menos no numero do destaque,
+//! que ja' e' o de 2027 (Comunicado Conjunto RFB/CGIBS de 23/12/2026). O inicio vale para o processo inteiro: os testes
 //! daqui se revezam por uma trava e devolvem o padrao no fim. Pedidos com documentos e nomes ficticios.
 
 use std::sync::{Mutex, MutexGuard};
 
 use chrono::NaiveDate;
 use rustnf::nfe::montagem::{montar, nota_de_json, AVISO_VALOR_COMERCIAL};
-use rustnf::reforma::aliquotas::{aliquotas, redutor_compra_gov};
+use rustnf::reforma::aliquotas::{
+    aliquotas, aliquotas_com, publicadas_de_json, redutor_compra_gov, Publicadas,
+};
 use rustnf::reforma::calendario::{
     ano_da_reforma, ano_da_reforma_no_mes, com_inicio_fixo, conferir_inicio,
     definir_inicio_cobranca, inicio_cobranca, ler_inicio, testes_estendidos_em,
@@ -76,9 +78,10 @@ fn o_padrao_e_o_primeiro_de_marco_do_acordo_homologado() {
     let _g = Inicio::com(None);
     assert_eq!(INICIO_COBRANCA_PADRAO, INICIO_COBRANCA_PROPOSTO);
     assert_eq!(inicio_cobranca().to_string(), "2027-03-01");
-    // sem ninguem definir nada: janeiro e fevereiro com as aliquotas de teste, marco com as de 2027
-    assert_eq!(aliq("2027-01-01"), (1_000, 0, 9_000));
-    assert_eq!(aliq("2027-02-28"), (1_000, 0, 9_000));
+    // sem ninguem definir nada: as de teste ate' 31/12/2026 e as reais desde 01/01/2027, dois meses antes da cobranca
+    assert_eq!(aliq("2026-12-31"), (1_000, 0, 9_000));
+    assert_eq!(aliq("2027-01-01"), (500, 500, 104_000));
+    assert_eq!(aliq("2027-02-28"), (500, 500, 104_000));
     assert_eq!(aliq("2027-03-01"), (500, 500, 104_000));
 }
 
@@ -134,12 +137,15 @@ fn com_o_inicio_em_marco_janeiro_e_fevereiro_seguem_no_periodo_de_testes() {
             "{dia}"
         );
     }
-    // aliquotas: as de teste (IBS da UF 0,1%, CBS 0,9%) ate a vespera; as de 2027 (0,05% + 0,05%, CBS 10,4%) depois
-    assert_eq!(aliq("2027-02-28"), (1_000, 0, 9_000));
+    // o numero do destaque ja' e' o de 2027 (0,05% + 0,05%, CBS 10,4%); o regime da conta segue o de 2026
+    assert_eq!(aliq("2027-02-28"), (500, 500, 104_000));
     assert_eq!(aliq("2027-03-01"), (500, 500, 104_000));
     let a = aliquotas("2027-02-28", None, false).unwrap();
+    assert_eq!(a.ano, 2026);
     assert!(
-        a.fonte.contains("periodo de testes estendido") && a.fonte.contains("2027-03-01"),
+        a.fonte.contains("Comunicado Conjunto RFB/CGIBS")
+            && a.fonte.contains("periodo de testes estendido")
+            && a.fonte.contains("2027-03-01"),
         "{}",
         a.fonte
     );
@@ -151,6 +157,52 @@ fn com_o_inicio_em_marco_janeiro_e_fevereiro_seguem_no_periodo_de_testes() {
         redutor_compra_gov("2027-03-01").unwrap().map(|r| r.0),
         Some("39.7")
     );
+}
+
+/// A tabela informada vale tambem antes da cobranca. Se ela nao traz a CBS da data, o destaque leva a publicada que a
+/// biblioteca embarca, com aviso: nunca a de 2026, calada.
+#[test]
+fn a_tabela_informada_vale_em_janeiro_e_sem_a_cbs_fica_a_embarcada_com_aviso() {
+    let _g = Inicio::com(None);
+    let em_janeiro = |p: Value| aliquotas("2027-01-15", Some(&publicadas_de_json(&p)), false);
+    let a = em_janeiro(json!({"2027": {"cbs_referencia": "8.8"}})).unwrap();
+    assert_eq!((a.ano, a.cbs, a.ibs_uf), (2026, 87_000, 500));
+    assert!(a.avisos.concat().contains("difere"), "{:?}", a.avisos);
+    for sem_cbs in [
+        json!({"2027": {"ibs_uf": "0.05"}}),
+        json!({"2027": {"trocas": [{"inicio": "2027-03-01", "cbs": "10.4"}]}}),
+    ] {
+        let a = em_janeiro(sem_cbs.clone()).unwrap();
+        assert_eq!(
+            (a.confirmado, a.cbs, a.ibs_mun),
+            (true, 104_000, 500),
+            "{sem_cbs}"
+        );
+        assert!(
+            a.avisos.concat().contains("nao traz a CBS"),
+            "{:?}",
+            a.avisos
+        );
+    }
+    // o IBS de 2027 e' fixado em lei tambem no destaque de janeiro
+    for errada in [
+        json!({"2027": {"cbs": "10.4", "ibs_uf": "0.1"}}),
+        json!({"2027": {"ibs_uf": "0.1"}}),
+    ] {
+        let e = em_janeiro(errada).unwrap_err();
+        assert_eq!(e.regra, "fixado_em_lei");
+    }
+}
+
+#[test]
+fn o_destaque_real_vale_pelo_ano_civil_mesmo_com_a_cobranca_em_junho() {
+    let _g = Inicio::com("2027-06-01".parse().ok());
+    let a = aliquotas("2027-04-10", None, false).unwrap();
+    assert_eq!((a.ano, a.cbs, a.ibs_uf), (2026, 104_000, 500));
+    assert!(a.fonte.contains("comeca em 2027-06-01"), "{}", a.fonte);
+    // sem nenhuma CBS de 2027, fica a de 2026
+    let a = aliquotas_com("2027-01-15", None, &Publicadas::new(), false).unwrap();
+    assert_eq!((a.confirmado, a.cbs, a.ibs_uf), (true, 9_000, 1_000));
 }
 
 #[test]
@@ -166,9 +218,10 @@ fn pelo_inicio_da_lei_janeiro_de_2027_ja_e_cobranca() {
 #[test]
 fn a_nfe_de_fevereiro_sai_como_em_2026_e_a_de_marco_como_em_2027() {
     let _g = Inicio::com(Some(INICIO_COBRANCA_PROPOSTO));
-    // fevereiro: CBS de teste, IBS/CBS fora do total (vNFTot = vNF), sem o aviso do DANFE, PIS/COFINS exigidos
+    // fevereiro: CBS de 2027 no destaque, IBS/CBS fora do total (vNFTot = vNF), sem o aviso do DANFE, PIS/COFINS exigidos
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
-    assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
+    assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
+    assert!(m.xml.contains("<vCBS>10.40</vCBS>"), "{}", m.xml);
     assert_eq!(m.totais.get("vNFTot"), m.totais.get("vNF"));
     assert!(!m.xml.contains(AVISO_VALOR_COMERCIAL));
     let e = montar(&nota_de_json(&sem_pis_cofins(venda("2027-02-26"))).unwrap()).unwrap_err();
@@ -393,10 +446,10 @@ fn o_inicio_fica_fixo_na_operacao_em_curso() {
     // a montagem e a leitura do pedido nao deixam a thread presa ao inicio delas
     definir_inicio_cobranca(Some(INICIO_COBRANCA_PROPOSTO)).unwrap();
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
-    assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
+    assert_eq!(m.totais.get("vNFTot"), m.totais.get("vNF"));
     definir_inicio_cobranca(Some(INICIO_COBRANCA_LEI)).unwrap();
     let m = montar(&nota_de_json(&venda("2027-02-26")).unwrap()).unwrap();
-    assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
+    assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
 }
 
 /// Revisao cega 83c2fde (2a opiniao): a NF-e lida por um inicio sai inteira por ele, mesmo que o processo troque o
@@ -414,9 +467,8 @@ fn a_nfe_lida_por_um_inicio_e_montada_por_ele() {
     assert!(m.xml.contains("<pCBS>10.4000</pCBS>"), "{}", m.xml);
     assert_ne!(m.totais.get("vNFTot"), m.totais.get("vNF"));
     definir_inicio_cobranca(Some(INICIO_COBRANCA_LEI)).unwrap();
-    // lida em marco, montada com o processo de volta a lei: segue marco (CBS de teste, fora do total)
+    // lida em marco, montada com o processo de volta a lei: segue marco (fora do total)
     let m = montar(&por_marco).unwrap();
-    assert!(m.xml.contains("<pCBS>0.9000</pCBS>"), "{}", m.xml);
     assert_eq!(m.totais.get("vNFTot"), m.totais.get("vNF"));
     // e a montagem nao deixa a thread presa ao inicio da nota
     assert_eq!(inicio_cobranca(), INICIO_COBRANCA_LEI);

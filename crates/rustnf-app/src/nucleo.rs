@@ -5,9 +5,13 @@
 //! Operacoes sem I/O que a linha de comando, a API HTTP e o MCP compartilham: cada uma le a entrada ja em memoria,
 //! chama a biblioteca e devolve o resultado. Nenhuma regra fiscal mora aqui.
 
+use chrono::Datelike;
 use rustnf::danfse::{self, Opcoes, Situacao};
 use rustnf::nfse::{self, base, Dps};
 use rustnf::reforma::aliquotas::Publicadas;
+use rustnf::reforma::calendario::{
+    ano_da_reforma, com_inicio_fixo, inicio_cobranca, INICIO_COBRANCA_LEI,
+};
 use rustnf::reforma::previa::{self, EntradaBase, EntradaTributos};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -191,7 +195,52 @@ pub fn calcular(op: &Operacao) -> Result<Value, Erro> {
 /// Os mesmos de [`calcular`].
 pub fn calcular_com(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
     // o inicio da cobranca fica o mesmo no calculo inteiro, mesmo que outra thread o troque agora
-    rustnf::reforma::calendario::com_inicio_fixo(|| calcular_fixo(op, padrao))
+    com_inicio_fixo(|| calcular_fixo(op, padrao))
+}
+
+/// A base no ano de regime da data dos `tributos`: em janeiro e fevereiro de 2027 o PIS e a COFINS ainda se cobram e saem
+/// da base, como em 2026. Sem a data, vale o ano que veio; o ano que nao e' o dela se recusa, porque a base e as aliquotas
+/// sairiam de epocas diferentes.
+fn no_ano_de_regime(base: &EntradaBase, tributos: Option<&Value>) -> Result<EntradaBase, Erro> {
+    let mut base = base.clone();
+    let data = tributos.and_then(|t| t["data"].as_str());
+    // a data que nao serve e' recusada logo adiante, na conta dos tributos
+    if let Some((data, Ok(regime))) = data.map(|d| (d.trim(), ano_da_reforma(d))) {
+        if base.ano != regime && !data.starts_with(&base.ano.to_string()) {
+            return Err(Erro::recusa(
+                "base.ano",
+                format!("{} nao e' o ano de tributos.data ({data})", base.ano),
+            ));
+        }
+        base.ano = regime;
+    }
+    Ok(base)
+}
+
+/// So' o ano 2027, sem a data, nao diz se o mes e' de antes da cobranca, quando o PIS e a COFINS ainda saem da base: se a base
+/// muda por isso, a resposta avisa.
+fn aviso_do_ano_sem_a_data(
+    e: &EntradaBase,
+    tributos: Option<&Value>,
+    feita: &previa::Bases,
+) -> Result<Option<String>, Erro> {
+    let inicio = inicio_cobranca();
+    let tem_data = tributos.is_some_and(|t| t["data"].is_string());
+    if tem_data || e.ano != INICIO_COBRANCA_LEI.year() || inicio == INICIO_COBRANCA_LEI {
+        return Ok(None);
+    }
+    let antes = previa::bases(&EntradaBase {
+        ano: e.ano - 1,
+        ..e.clone()
+    })?;
+    Ok((antes.regime_regular != feita.regime_regular).then(|| {
+        format!(
+            "o PIS e a COFINS nao sairam da base: antes de {} eles ainda saem. Para uma data anterior, informe \
+             tributos.data, ou o ano {}",
+            inicio.format("%d/%m/%Y"),
+            e.ano - 1
+        )
+    }))
 }
 
 fn calcular_fixo(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
@@ -201,7 +250,16 @@ fn calcular_fixo(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
         ));
     }
     let mut saida = Map::new();
-    let bases = op.base.as_ref().map(previa::bases).transpose()?;
+    let base = op
+        .base
+        .as_ref()
+        .map(|b| no_ano_de_regime(b, op.tributos.as_ref()))
+        .transpose()?;
+    let mut bases = base.as_ref().map(previa::bases).transpose()?;
+    if let (Some(e), Some(b)) = (&base, &mut bases) {
+        b.avisos
+            .extend(aviso_do_ano_sem_a_data(e, op.tributos.as_ref(), b)?);
+    }
     let mut recusado = false;
     if let Some(b) = &bases {
         recusado = !b.erros.is_empty();

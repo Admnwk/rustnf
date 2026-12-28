@@ -530,14 +530,11 @@ pub(crate) fn fora_da_lei(
         return Ok(out);
     }
     let dia = super::data_iso(data)?;
-    // "2027": ou "2027-01 (periodo de testes: regras de 2026)", o mes em que o ano civil e o de regime diferem
+    // "2027": ou "2027-01 (periodo de testes)", o mes em que o ano civil e o de regime diferem
     let quando = if dia.starts_with(&ano.to_string()) {
         ano.to_string()
     } else {
-        format!(
-            "{} (periodo de testes: regras de {ano})",
-            dia.get(..7).unwrap_or(&dia)
-        )
+        format!("{} (periodo de testes)", dia.get(..7).unwrap_or(&dia))
     };
     let desde =
         |inicio: (&str, &str)| dia.as_str() >= if x.homologacao { inicio.1 } else { inicio.0 };

@@ -102,7 +102,7 @@ tema = "sistema"                 # sistema (segue o do Windows) | claro | escuro
 
 # Inicio da cobranca do IBS/CBS (fim do periodo de testes de 2026). Sem a secao vale 1o/3/2027, o do acordo nas ADIs
 # 8.053 e 8.071 (homologado pelo relator em 21/12/2026; falta o referendo do Plenario do STF): os meses de 2027 antes dele
-# seguem as regras de 2026. Troque so' se o inicio mudar de verdade (por exemplo, "2027-01-01", o da LC 214/2025, se o
+# seguem as regras de 2026, com as aliquotas de 2027 no destaque. Troque so' se o inicio mudar de verdade (por exemplo, "2027-01-01", o da LC 214/2025, se o
 # Plenario nao confirmar o acordo). Dia 1o de um mes de 2027. Variavel RUSTNF_INICIO_COBRANCA.
 # [reforma]
 # inicio_cobranca = "2027-01-01"

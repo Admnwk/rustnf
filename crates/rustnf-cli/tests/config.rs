@@ -1026,10 +1026,13 @@ fn certificado_vencido_sai_com_3_no_mostrar_e_no_teste_da_sefin_sem_ir_a_rede() 
     assert!(s.err.contains("--ambiente"), "{}", s.err);
 }
 
-/// `calcular` da CBS de fevereiro de 2027 com o `rustnf.toml` dado (ou nenhum) e as variaveis dadas.
-fn cbs_de_fevereiro_de_2027(toml: Option<&str>, env: &[(&str, &str)]) -> Saida {
+/// `calcular` do servico de R$ 100,00 com R$ 3,65 de PIS e COFINS em fevereiro de 2027, com o `rustnf.toml` dado (ou nenhum) e as variaveis dadas.
+fn servico_de_fevereiro_de_2027(toml: Option<&str>, env: &[(&str, &str)]) -> Saida {
     let vazia = Pasta::nova();
-    let op = json!({"tributos": {"data": "2027-02-10", "cst": "000", "cclass_trib": "000001", "base": 100.0}});
+    let op = json!({
+        "base": {"ano": 2027, "op_simples": 1, "servico": "100.00", "pis": "0.65", "cofins": "3.00"},
+        "tributos": {"data": "2027-02-10", "cst": "000", "cclass_trib": "000001"}
+    });
     let mut args = vec!["calcular".to_string(), "-".to_string()];
     if let Some(t) = toml {
         let arq = vazia.0.join("rustnf.toml");
@@ -1040,34 +1043,39 @@ fn cbs_de_fevereiro_de_2027(toml: Option<&str>, env: &[(&str, &str)]) -> Saida {
     rodar(&vazia, &args, Some(&op.to_string()), env)
 }
 
-fn aliquota_da_cbs(s: &Saida) -> String {
+/// A base e a aliquota da CBS.
+fn base_e_cbs(s: &Saida) -> (String, String) {
     assert_eq!(s.codigo, 0, "{}", s.err);
     let v: Value = serde_json::from_str(&s.out).unwrap();
-    v["tributos"]["cbs"]["aliquota"]
-        .as_str()
-        .unwrap()
-        .to_string()
+    let texto = |p: &str| v.pointer(p).and_then(Value::as_str).unwrap().to_string();
+    (
+        texto("/bases/regime_regular"),
+        texto("/tributos/cbs/aliquota"),
+    )
 }
 
 /// O `[reforma] inicio_cobranca` do arquivo (e a variavel por cima) troca o inicio da cobranca do processo: sem nada
-/// vale 1o/3/2027 e fevereiro segue na CBS de teste de 2026; com o da LC 214/2025, fevereiro ja' e' cobranca.
+/// vale 1o/3/2027 e em fevereiro o PIS e a COFINS ainda saem da base; com o da LC 214/2025, fevereiro ja' e' cobranca. A
+/// aliquota e' a de 2027 nos dois casos.
 #[test]
 fn o_inicio_da_cobranca_da_configuracao_vale_no_calculo() {
     let lei = "[reforma]\ninicio_cobranca = \"2027-01-01\"\n";
-    let cbs = |toml, env: &[(&str, &str)]| aliquota_da_cbs(&cbs_de_fevereiro_de_2027(toml, env));
-    assert_eq!(cbs(None, &[]), "0.90");
-    assert_eq!(cbs(Some(lei), &[]), "10.40");
+    let conta = |toml, env: &[(&str, &str)]| base_e_cbs(&servico_de_fevereiro_de_2027(toml, env));
+    let de = |base: &str| (base.to_string(), "10.40".to_string());
+    let (testes, cobranca) = (de("96.35"), de("100.00"));
+    assert_eq!(conta(None, &[]), testes);
+    assert_eq!(conta(Some(lei), &[]), cobranca);
     assert_eq!(
-        cbs(None, &[("RUSTNF_INICIO_COBRANCA", "2027-01-01")]),
-        "10.40"
+        conta(None, &[("RUSTNF_INICIO_COBRANCA", "2027-01-01")]),
+        cobranca
     );
     // a variavel vence o arquivo
     assert_eq!(
-        cbs(Some(lei), &[("RUSTNF_INICIO_COBRANCA", "2027-03-01")]),
-        "0.90"
+        conta(Some(lei), &[("RUSTNF_INICIO_COBRANCA", "2027-03-01")]),
+        testes
     );
     // o processo de fora nao herda nada: sem arquivo e sem variavel, o padrao
-    assert_eq!(cbs(None, &[]), "0.90");
+    assert_eq!(conta(None, &[]), testes);
 }
 
 #[test]
@@ -1083,7 +1091,7 @@ fn inicio_da_cobranca_que_nao_serve_e_recusado_com_o_campo() {
             vec![],
         ),
     ] {
-        let s = cbs_de_fevereiro_de_2027(toml, &env);
+        let s = servico_de_fevereiro_de_2027(toml, &env);
         assert_eq!(s.codigo, 2, "{toml:?} {env:?}: {}", s.err);
         assert!(s.err.contains("inicio_cobranca"), "{}", s.err);
         assert!(s.out.is_empty(), "{}", s.out);
