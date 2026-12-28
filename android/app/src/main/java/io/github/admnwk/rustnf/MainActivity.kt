@@ -804,6 +804,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
             }
             r.onFailure { falhaTexto = (it as? ErroMotor.Falha)?.mensagem ?: donoFalhou }
             pedeDono = senhas.pedeDono
+            temSenha = senhas.tem()
             ocupado = false
         }
     }
@@ -866,15 +867,17 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
                     // o Keystore que falha (aparelho sem trava de tela, chave invalidada) nao derruba o app: o certificado
                     // ja' esta importado, so' a senha fica sem guardar
                     val digitada = senha
-                    if (guardar && pedeDono) {
+                    // sem a trava de tela nao ha' como pedir: a senha se guarda sem isso, e a opcao aparece desligada
+                    if (guardar && senhas.querDono && temTravaDeTela(contexto)) {
                         // quem pede o titular do aparelho segue pedindo com o certificado novo; se ele desiste aqui, a senha do
                         // certificado de antes nao fica no lugar da nova: sem nenhuma, o app a pede na hora de emitir
-                        if (uri != null) senhas.apagar()
+                        if (uri != null) senhas.apagarSoASenha()
                         comDono({ falhaTexto = if (uri != null) senhaNaoGuardada else nadaMudou }) {
                             runCatching { senhas.guardarComDono(digitada, it.validoAte, conferidoPara(motor, it)) }
                                 .onFailure { falhaTexto = senhaNaoGuardada }
                             pedeDono = senhas.pedeDono
                             temSenha = senhas.tem()
+                            perdida = senhas.perdida
                         }
                     } else {
                         runCatching { if (guardar) senhas.guardar(digitada) else senhas.apagar() }

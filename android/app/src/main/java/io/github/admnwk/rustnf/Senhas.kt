@@ -35,7 +35,10 @@ class Senhas(context: Context) {
     /** A senha guardada com o titular do aparelho nao abre mais: a trava de tela foi tirada, e o Android apagou a chave. */
     val perdida: Boolean get() = guardadaComDono && chaveDoDonoMorreu()
 
-    private val guardadaComDono: Boolean get() = prefs.getBoolean(CAMPO_DONO, false) && temGuardada
+    /** A pessoa ligou a opcao e nao desligou: vale para a proxima senha que se guardar, mesmo sem nenhuma guardada agora. */
+    val querDono: Boolean get() = prefs.getBoolean(CAMPO_DONO, false)
+
+    private val guardadaComDono: Boolean get() = querDono && temGuardada
 
     /** O CNPJ da empresa para a qual o certificado foi conferido ao ligar [pedeDono]; vazio se ele nao servia. */
     val conferidoPara: String? get() = prefs.getString(CAMPO_CONFERIDO, null)
@@ -110,8 +113,15 @@ class Senhas(context: Context) {
      */
     fun guardarComDono(senha: String, validoAte: String, conferidoPara: String) {
         // a chave de antes pode ter morrido com a trava de tela que a pessoa tirou e pos de novo
+        val semVolta = guardadaComDono
         apagarChave(ALIAS_DONO)
-        gravar(senha, comTitular = true, validoAte = validoAte, conferidoPara = conferidoPara)
+        try {
+            gravar(senha, comTitular = true, validoAte = validoAte, conferidoPara = conferidoPara)
+        } catch (e: Exception) {
+            // a senha de antes dependia da chave apagada: fica sem nenhuma, e o app a pede na hora de emitir
+            if (semVolta) apagarSoASenha()
+            throw e
+        }
     }
 
     private fun apagarChave(alias: String) {
@@ -148,6 +158,11 @@ class Senhas(context: Context) {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** Tira a senha e conserva a opcao de pedir o titular do aparelho. */
+    fun apagarSoASenha() {
+        prefs.edit().remove(CAMPO_IV).remove(CAMPO_SENHA).remove(CAMPO_VALIDADE).remove(CAMPO_CONFERIDO).apply()
     }
 
     fun apagar() {

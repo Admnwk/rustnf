@@ -106,7 +106,7 @@
     <string name="dono_titulo">Confirme que é você</string>
     <string name="dono_texto">A senha do certificado só abre depois disso.</string>
     <string name="dono_nada_mudou">Nada mudou: faltou confirmar que é você.</string>
-    <string name="dono_perdida">A trava de tela do celular foi tirada, e a senha guardada do certificado se apagou. Digite-a de novo em Certificado; para voltar a pedir a digital ou o PIN, ligue a opção outra vez.</string>
+    <string name="dono_perdida">A trava de tela do celular foi tirada, e a senha guardada do certificado se apagou. Digite-a de novo em Certificado e veja se a opção de pedir a digital ou o PIN está ligada.</string>
     <string name="dono_desistiu">Nada foi enviado: faltou confirmar que é você.</string>
     <string name="dono_falhou">Não foi possível mudar isso agora: a senha do certificado não abriu. Digite-a acima, toque em Conferir a senha e tente de novo.</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>

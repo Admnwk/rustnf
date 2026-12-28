@@ -228,12 +228,11 @@ impl Servicos {
 
     // ---------------------------------------------------------------- o caixa
 
-    /// O que o caixa precisa da configuracao e do relogio: o regime, a UF e a hora (Brasilia).
+    /// O que o caixa precisa da configuracao e do relogio: o regime, a UF e o dia nela.
     #[must_use]
     pub fn contexto_do_caixa(&self, config: &Config) -> ContextoNfe {
-        let brasilia = rustnf::nfse::base::brasilia();
-        let hoje = self.agora().with_timezone(&brasilia).date_naive();
         let c = config.como_nfce();
+        let hoje = self.hoje_na_uf(&c.nfe.uf);
         let numero = self
             .notas_nfce(&c)
             .ok()
