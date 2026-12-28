@@ -33,8 +33,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.60.0: o pedido conferido no ambiente de testes não sai mais em produção.** Quem trocava a configuração com um pedido do assistente à espera
+  confirmava uma nota de teste, e ela saía valendo; agora a confirmação é recusada. E um `rustnf serve` só atende várias empresas, cada uma com o
+  seu certificado, a sua numeração e os seus tokens: veja [Vários emissores no mesmo servidor](#vários-emissores-no-mesmo-servidor).
 * **0.59.1: em AC, BA e SP o programa não manda mais inutilizar número**, que acabou nesses estados em novembro de 2026: a nota trocada por um
   EPEC e que a SEFAZ não tem sai da lista no segundo Retomar, 1 hora depois do primeiro. A 0.59.0 não saiu como release; o que ela trazia está aqui.
 * **0.59.0: a API e o assistente de IA respondem quanto a empresa faturou no mês.** Listam as notas, somam o mês, entregam o pacote do contador
