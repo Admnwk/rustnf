@@ -20,8 +20,9 @@ use chrono::Utc;
 use comum::*;
 use rustnf::assinatura::cert_a1;
 use rustnf_app::notas::Notas;
+use rustnf_cli::acesso::Tokens;
 use rustnf_cli::http::{
-    roteador_dos_emissores, Config, Emissores, Estado, ServidorNfce, ServidorNfe, Token,
+    roteador, roteador_dos_emissores, Config, Emissores, Estado, ServidorNfce, ServidorNfe, Token,
 };
 use serde_json::{json, Value};
 
@@ -368,6 +369,51 @@ async fn o_pedido_em_nome_de_outra_empresa_ou_ambiente_e_recusado_sem_gastar_num
     let (st, v) = emitir("/emitir", proprio).await;
     assert_eq!(st, StatusCode::OK, "{v}");
     assert_eq!(numeros(&joao), ["1"]);
+}
+
+#[tokio::test]
+async fn o_pedido_guardado_antes_em_nome_de_outra_empresa_nao_se_confirma() {
+    let p = Pasta::nova();
+    let g = autoriza(2);
+    let pasta = p.caminho("joao");
+    let preparar = "token-de-preparar-com-bem-mais-de-trinta-e-dois-caracteres";
+    // o servidor de um emissor so', que aceita o pedido da filial, guarda os dois
+    let antes = roteador(
+        estado(&pasta, JOAO, g.clone())
+            .com_tokens(Tokens::com(token(JOAO), Some(token(preparar)), None).unwrap()),
+    );
+    let mut ids = Vec::new();
+    for documento in [cnpj(RAIZ_DO_JOAO), CNPJ_JOAO.to_string()] {
+        let mut pedido = pedido_sem_emitente();
+        pedido["prestador"]["documento"] = json!(documento);
+        let (st, _, c) = pedir(
+            &antes,
+            "POST",
+            "/emitir",
+            Some(preparar),
+            &pedido.to_string(),
+        )
+        .await;
+        let v = json_do_corpo(&c);
+        assert_eq!(st, StatusCode::ACCEPTED, "{v}");
+        ids.push(v["id"].as_str().unwrap().to_string());
+    }
+    drop(antes);
+
+    // a mesma pasta, agora num servidor com varios emissores
+    let mut e = Emissores::novo(None, Vec::new());
+    e.pronto("joao", estado(&pasta, JOAO, g.clone()));
+    let app = roteador_dos_emissores(e);
+    let confirmar = |id: &str| format!("/emissores/joao/aguardando/{id}/confirmar");
+    let (st, _, c) = pedir(&app, "POST", &confirmar(&ids[0]), Some(JOAO), "").await;
+    let v = json_do_corpo(&c);
+    assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{v}");
+    assert_eq!(v["erro"]["campo"], "prestador.documento", "{v}");
+    assert!(g.chamadas().is_empty(), "nada saiu");
+    // o do proprio emissor se confirma, com o numero 1
+    let (st, _, c) = pedir(&app, "POST", &confirmar(&ids[1]), Some(JOAO), "").await;
+    assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&c));
+    assert_eq!(numeros(&g), ["1"]);
 }
 
 // ---------------------------------------------------------------- a pasta dos emissores, no binario
