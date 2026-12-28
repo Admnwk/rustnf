@@ -39,6 +39,8 @@ pub enum DesfechoCaixa {
         recuperada: bool,
         /// Era a correcao de uma nota recusada: o cliente tem o cupom antigo na mao.
         corrigida: bool,
+        /// A pasta de notas nao gravou o resultado: a nota segue pendente nela.
+        sem_gravar: bool,
     },
     /// A SEFAZ recusou: o numero voltou a ficar livre.
     Rejeitada {
@@ -133,6 +135,7 @@ impl DesfechoCaixa {
                 protocolo: protocolo.clone(),
                 recuperada: e.resultado.recuperada,
                 corrigida: false,
+                sem_gravar: e.sem_gravar(),
             },
             Desfecho::Rejeitada { cstat, motivo } => Self::Rejeitada {
                 cstat: cstat.clone(),
@@ -270,6 +273,13 @@ impl DesfechoCaixa {
     #[must_use]
     pub fn texto(&self) -> String {
         match self {
+            Self::Autorizada {
+                sem_gravar: true,
+                chave,
+                ..
+            } => format!(
+                "A SEFAZ autorizou esta venda, mas o programa não conseguiu gravar o resultado na pasta das notas, e ela segue como pendente (chave {chave}). Feche o que estiver usando a pasta, veja se há espaço no disco e use Retomar. Não emita outro cupom para esta venda."
+            ),
             Self::Autorizada { corrigida: true, .. } => "A SEFAZ autorizou a nota corrigida, com a mesma chave. Abra o cupom novo e entregue-o ao cliente no lugar do antigo.".into(),
             Self::Autorizada { recuperada, .. } => if *recuperada {
                 "A resposta do envio tinha se perdido e a consulta achou a nota autorizada: nenhuma nota nova foi criada. O cupom já pode sair."

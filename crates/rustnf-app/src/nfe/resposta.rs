@@ -242,6 +242,7 @@ mod testes {
             frase: "frase".into(),
             detalhe: String::new(),
             alertas: Vec::new(),
+            outro_conteudo: false,
         }
     }
 

@@ -32,8 +32,8 @@ pub struct Previa {
     pub valor: Option<i128>,
     /// O ambiente em texto.
     pub ambiente: String,
-    /// O CNPJ ou o CPF de quem emite, inteiro: a confirmacao o compara com o de agora.
-    pub emissor: String,
+    /// Os dados de quem emite, como vao na nota: a confirmacao os compara com os de agora.
+    pub emissor: Value,
 }
 
 /// A configuracao e a pasta de um documento do modelo 55 ou 65.
@@ -147,6 +147,16 @@ fn limpo(documento: &str) -> String {
         .collect()
 }
 
+/// O emitente do pedido ja completado, com o `documento` sem mascara.
+fn emissor_de(completo: Option<&Value>, documento: &str) -> Value {
+    let mut e = match completo {
+        Some(Value::Object(m)) => Value::Object(m.clone()),
+        _ => json!({}),
+    };
+    e["documento"] = json!(limpo(documento));
+    e
+}
+
 /// A previa do que a configuracao assina (evento, inutilizacao, retomada): quem e' o emitente vai junto.
 fn do_configurado(acao: Acao, args: &Value, mut corpo: Value, f: &Fontes<'_>) -> Previa {
     let e = emitente_da(acao, f);
@@ -155,7 +165,7 @@ fn do_configurado(acao: Acao, args: &Value, mut corpo: Value, f: &Fontes<'_>) ->
         corpo,
         valor: None,
         ambiente: ambiente_da_acao(acao, args, f),
-        emissor: limpo(documento_de(e)),
+        emissor: json!({"documento": limpo(documento_de(e))}),
     }
 }
 
@@ -392,6 +402,7 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
         };
         pedido["numero"] = json!(n);
     }
+    let prestador = pedido.get("prestador").cloned();
     let mut dps: Dps = serde_json::from_value(pedido)?;
     nucleo::preparar_emissao(&mut dps, ambiente, f.folga_relogio);
     nucleo::conferir_dps(&dps)?;
@@ -433,7 +444,7 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
         valor: centavos(dps.valores.servico.as_str()),
         corpo,
         ambiente: ambiente_em_palavras(ambiente == 1),
-        emissor: limpo(&dps.prestador.pessoa.documento),
+        emissor: emissor_de(prestador.as_ref(), &dps.prestador.pessoa.documento),
     })
 }
 
@@ -502,7 +513,10 @@ fn da_nfe(
         corpo,
         valor: centavos(total),
         ambiente: ambiente_em_palavras(producao),
-        emissor: limpo(texto(completo, &["emit", "documento"])),
+        emissor: emissor_de(
+            completo.get("emit"),
+            texto(completo, &["emit", "documento"]),
+        ),
     })
 }
 

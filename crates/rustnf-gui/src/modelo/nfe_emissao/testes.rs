@@ -177,6 +177,7 @@ pub(crate) fn emitida(desfecho: Desfecho, situacao: Option<Situacao>) -> Emitida
             frase: "frase".into(),
             detalhe: String::new(),
             alertas: Vec::new(),
+            outro_conteudo: false,
         },
         avisos: vec![Aviso {
             tipo: TipoAviso::CfopForaDaTabela,

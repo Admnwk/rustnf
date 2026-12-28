@@ -663,6 +663,23 @@ async fn o_protocolo_de_outro_conteudo_nao_vira_nfe_proc() {
     }
 }
 
+/// A denegada segue a mesma regra: o protocolo de outro conteudo nao vira o arquivo da nota.
+#[tokio::test]
+async fn o_protocolo_de_denegada_de_outro_conteudo_nao_vira_nfe_proc() {
+    let (xml, chave) = nfe(1, 2);
+    let p = prot_ok(&chave).replace(
+        "<cStat>100</cStat>",
+        "<digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>302</cStat>",
+    );
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p)))]);
+    let (c, _) = cliente(f);
+    let r = c.autorizar(&xml).await.unwrap();
+    assert!(
+        matches!(r.desfecho, Desfecho::Denegada { nfe_proc: None, .. }),
+        "{r:?}"
+    );
+}
+
 /// O protocolo do outro ambiente nao autoriza a nota.
 #[tokio::test]
 async fn o_protocolo_do_outro_ambiente_nao_autoriza() {

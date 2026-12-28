@@ -661,6 +661,15 @@ impl NotasNfe {
         }
     }
 
+    /// O XML desta nota nao e' o que a SEFAZ autorizou com a chave dela: guarda-o em `recusadas/` e o tira do lugar da nota.
+    pub(crate) fn separar_o_que_nao_vale(&self, r: &Registro) -> Result<(), ErroNotas> {
+        self.guardar_cupom_da_pasta(r)?;
+        match std::fs::remove_file(self.caminho_da_assinada(r)?) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ErroNotas::Gravacao),
+            _ => Ok(()),
+        }
+    }
+
     /// O XML do cupom entregue esta em `recusadas/`?
     pub(crate) fn cupom_guardado(&self, chave: &str) -> Result<bool, ErroNotas> {
         Ok(self.caminho_do_cupom(chave)?.exists())

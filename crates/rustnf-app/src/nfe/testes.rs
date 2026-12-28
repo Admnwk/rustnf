@@ -547,3 +547,52 @@ async fn a_rejeitada_que_a_pasta_nao_grava_diz_que_segue_pendente() {
         Situacao::Pendente
     );
 }
+
+/// A SEFAZ tem a chave autorizada com outro conteudo: o XML daqui sai do lugar da nota, e a lista nao o entrega como o que vale.
+#[tokio::test]
+async fn o_xml_que_a_sefaz_nao_autorizou_nao_passa_pelo_da_nota() {
+    let c = Cenario::novo("nfe-outro-conteudo", vec![]);
+    let base = envio("100", "Autorizado o uso da NF-e", NPROT);
+    c.roteiro(vec![(
+        AUT,
+        Resp::Din(Box::new(move |corpo| {
+            let Resp::Din(f) = &base else { unreachable!() };
+            match f(corpo) {
+                Resp::R(st, b) => Resp::R(
+                    st,
+                    String::from_utf8(b)
+                        .unwrap()
+                        .replace(
+                            "<cStat>100<",
+                            "<digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>100<",
+                        )
+                        .into_bytes(),
+                ),
+                outro => outro,
+            }
+        })),
+    )]);
+    let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    let frase = e.para_json()["frase"].as_str().unwrap().to_string();
+    assert!(
+        frase.contains("OUTRO conteudo") && frase.contains("recusadas/"),
+        "{frase}"
+    );
+    assert_eq!(
+        c.notas.registro(&e.chave).unwrap().situacao,
+        Situacao::Autorizada
+    );
+    assert!(c.notas.ler_xml(&e.chave).is_err());
+    let guardado = c
+        .notas
+        .pasta()
+        .join("recusadas")
+        .join(format!("{}-NFe.xml", e.chave));
+    assert!(guardado.is_file());
+    // refazer o indice nao a tira da lista
+    c.notas.reindexar().unwrap();
+    assert_eq!(
+        c.notas.registro(&e.chave).unwrap().situacao,
+        Situacao::Autorizada
+    );
+}

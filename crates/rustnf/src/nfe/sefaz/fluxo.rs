@@ -244,7 +244,8 @@ impl<T: Transporte> ClienteSefaz<T> {
                 cstat: p.cstat.clone(),
                 motivo: p.motivo.clone(),
                 protocolo: p.numero.clone(),
-                nfe_proc: (!p.numero.is_empty()).then(|| resposta::nfe_proc(ctx.nfe, &p.cru)),
+                nfe_proc: (!p.numero.is_empty() && resposta::cobre_a_nota(p, ctx.nfe))
+                    .then(|| resposta::nfe_proc(ctx.nfe, &p.cru)),
             }
         } else if cs == "204" {
             // a mesma chave ja esta na base: a consulta devolve a nota autorizada, nunca uma nota nova

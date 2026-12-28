@@ -35,6 +35,9 @@ fn dinheiro(c: i64) -> String {
 
 fn gravidade_do(d: &DesfechoCaixa) -> Gravidade {
     match d {
+        DesfechoCaixa::Autorizada {
+            sem_gravar: true, ..
+        } => Gravidade::Aviso,
         DesfechoCaixa::Autorizada { .. } => Gravidade::Ok,
         DesfechoCaixa::Rejeitada { .. }
         | DesfechoCaixa::Denegada { .. }

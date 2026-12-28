@@ -381,24 +381,27 @@ fn preparar_e_emitir_com_a_mesma_chave_nao_fazem_duas_notas() {
     let p = PastaTemporaria::nova("idem-preparar");
     let agora = chrono::Utc::now();
     let armazem = Armazem::abrir(p.caminho());
-    let pedido = armazem
-        .criar(
-            Novo {
-                acao: "emitir_nfse".into(),
-                argumentos: json!({}),
-                ambiente: "producao restrita: teste".into(),
-                emissor: String::new(),
-                previa: json!({}),
-                pediu: Origem {
-                    face: "http".into(),
-                    perfil: "preparar".into(),
-                    solicitante: String::new(),
+    let pedir = || {
+        armazem
+            .criar(
+                Novo {
+                    acao: "emitir_nfse".into(),
+                    argumentos: json!({}),
+                    ambiente: "producao restrita: teste".into(),
+                    emissor: Value::Null,
+                    previa: json!({}),
+                    pediu: Origem {
+                        face: "http".into(),
+                        perfil: "preparar".into(),
+                        solicitante: String::new(),
+                    },
                 },
-            },
-            24,
-            agora,
-        )
-        .unwrap();
+                24,
+                agora,
+            )
+            .unwrap()
+    };
+    let pedido = pedir();
     let i = tomar_em(&p, "k", &json!({})).unwrap();
     i.conferir_para_emitir().unwrap();
     i.anotar_aguardando(&pedido.id).unwrap();
@@ -417,6 +420,14 @@ fn preparar_e_emitir_com_a_mesma_chave_nao_fazem_duas_notas() {
     i.conferir_para_emitir().unwrap();
     drop(i);
 
+    // vencido tambem solta a chave, e quem registra o vencimento e' a leitura do pedido
+    let vencido = pedir();
+    let depois = agora + chrono::Duration::hours(25);
+    assert!(armazem.ainda_vale(&vencido.id, agora).unwrap());
+    assert!(!armazem.ainda_vale(&vencido.id, depois).unwrap());
+    let (_, acabou_de_vencer) = armazem.ler(&vencido.id, depois).unwrap();
+    assert!(acabou_de_vencer);
+
     // o contrario: a chave que ja enviou nao deixa outro a' espera
     let caminho = p.caminho().join("idempotencia");
     let i = tomar_em(&p, "nfse", &json!({})).unwrap();
@@ -431,7 +442,22 @@ fn preparar_e_emitir_com_a_mesma_chave_nao_fazem_duas_notas() {
     )
     .unwrap();
     drop(i);
+    // o numero tomado e a nota que nao foi (recusada na montagem, ou rejeitada): nada a proteger
     let i = tomar_em(&p, "nfse", &json!({})).unwrap();
+    i.conferir_para_preparar(|_| Ok(false)).unwrap();
+    // enviada, ainda que sem resposta: a DPS esta na pasta
+    crate::notas::Notas::abrir(p.caminho())
+        .unwrap()
+        .anotar_sem_resposta(&crate::notas::SemResposta {
+            serie: "1".into(),
+            numero: 9,
+            id_dps: format!("DPS355030821122233300018100001{:015}", 9),
+            ambiente: 2,
+            enviada_em: agora.timestamp(),
+            valor_servico: "10.00".into(),
+            ..Default::default()
+        })
+        .unwrap();
     let e = i.conferir_para_preparar(|_| Ok(false)).unwrap_err();
     assert!(e.to_string().contains("1/9"), "{e}");
     // da NF-e, so' a nota que ainda esta na pasta segura a chave

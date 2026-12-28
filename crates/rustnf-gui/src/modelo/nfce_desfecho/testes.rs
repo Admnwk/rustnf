@@ -229,3 +229,23 @@ fn o_cupom_corrigido_com_o_numero_de_outra_diz_onde_ficou() {
     e.situacao = Some(rustnf_app::notas::nfe::Situacao::Autorizada);
     assert!(!DesfechoCaixa::da_enviada(&e).texto().contains("recusadas/"));
 }
+
+/// A SEFAZ autorizou e a pasta nao gravou: o caixa ve que a nota segue pendente, com a chave, e nao um sucesso limpo.
+#[test]
+fn a_autorizada_que_a_pasta_nao_gravou_avisa_no_caixa() {
+    use rustnf::nfe::sefaz::Desfecho;
+    use rustnf_app::notas::nfe::Situacao;
+    let autorizada = || Desfecho::Autorizada {
+        cstat: "100".into(),
+        motivo: "Autorizado".into(),
+        protocolo: "135260000000001".into(),
+        nfe_proc: None,
+    };
+    for (situacao, avisa) in [(Situacao::Autorizada, false), (Situacao::Pendente, true)] {
+        let e = emitida(autorizada(), Some(situacao));
+        let chave = e.chave.clone();
+        let texto = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e)))).texto();
+        assert_eq!(texto.contains(&chave), avisa, "{texto}");
+        assert_eq!(texto.contains("Retomar"), avisa, "{texto}");
+    }
+}

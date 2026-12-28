@@ -38,7 +38,7 @@ pub(crate) fn serie_do_pedido(pedido: &Value) -> String {
 
 /// O numero da DPS que o pedido traz, se e' um numero (texto ou inteiro JSON). O que nao e' fica para a montagem
 /// recusar.
-fn numero_do_pedido(pedido: &Value) -> Option<u64> {
+pub(crate) fn numero_do_pedido(pedido: &Value) -> Option<u64> {
     match pedido.get("numero")? {
         Value::String(s) => s.trim().parse().ok(),
         Value::Number(n) => n.as_u64(),
@@ -361,8 +361,7 @@ pub async fn emitir_pedido_completo(
         emitida.aviso = Some(AVISO_CHAVE_REJEITADA);
     }
     // o numero que a pasta acabou de dar era o de uma nota antiga, que nao vale ou nao e' a deste pedido: a repeticao com a
-    // mesma chave sai com o
-    // seguinte, em vez de achar sempre a mesma nota
+    // mesma chave sai com o seguinte, em vez de achar sempre a mesma nota
     if difere
         && numero_da_pasta.is_some()
         && !numero_da_chave

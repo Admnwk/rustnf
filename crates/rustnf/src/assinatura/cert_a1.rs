@@ -381,6 +381,14 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
             _ => "O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into(),
         })
     })?;
+    let todos: Vec<Vec<u8>> = p12_keystore::Pkcs12Archive::from_pkcs12(pfx, senha)
+        .map_err(|_| {
+            ErroCertificado("O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into())
+        })?
+        .certs
+        .iter()
+        .map(|b| b.cert.as_der().to_vec())
+        .collect();
     // o arquivo com dois certificados (o renovado exportado junto do velho): vale o que vence por ultimo
     let cadeia = ks
         .entries()
@@ -388,7 +396,7 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
             KeyStoreEntry::PrivateKeyChain(c) => Some(c),
             _ => None,
         })
-        .max_by_key(|c| vence_em(c.certs().iter().map(|x| x.as_der())));
+        .max_by_key(|c| vence_em(c.key().as_der(), &todos));
     let cadeia = cadeia.ok_or_else(|| {
         ErroCertificado(
             "O arquivo nao traz a chave privada junto do certificado (exporte o A1 com a chave)."
@@ -403,40 +411,33 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
     // pode estar no certificado errado (a AC) ou faltar; ai' o titular sai de todos os certificados do arquivo
     let titular_der = match certs.iter().position(|d| e_da_chave(&chave, d)) {
         Some(i) => certs.remove(i),
-        None => {
-            let todos = p12_keystore::Pkcs12Archive::from_pkcs12(pfx, senha)
-                .map_err(|_| {
-                    ErroCertificado("O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into())
-                })?
-                .certs;
-            let achado = todos
-                .iter()
-                .map(|b| b.cert.as_der())
-                .find(|d| e_da_chave(&chave, d))
-                .map(<[u8]>::to_vec);
-            match achado {
-                Some(d) => d,
-                None if certs.is_empty() && todos.is_empty() => {
-                    return Err(ErroCertificado(
-                        "O arquivo nao traz o certificado do titular.".into(),
-                    ))
-                }
-                None => {
-                    return Err(ErroCertificado(
-                        "Nenhum certificado do arquivo e' o da chave privada.".into(),
-                    ))
-                }
+        None => match todos.iter().find(|d| e_da_chave(&chave, d)).cloned() {
+            Some(d) => d,
+            None if certs.is_empty() && todos.is_empty() => {
+                return Err(ErroCertificado(
+                    "O arquivo nao traz o certificado do titular.".into(),
+                ))
             }
-        }
+            None => {
+                return Err(ErroCertificado(
+                    "Nenhum certificado do arquivo e' o da chave privada.".into(),
+                ))
+            }
+        },
     };
     certs.retain(|d| *d != titular_der);
     montar(chave, titular_der, certs)
 }
 
-/// Quando vence o certificado do titular de uma cadeia (o primeiro dela), em segundos Unix; sem certificado, nunca valeu.
-fn vence_em<'a>(mut certs: impl Iterator<Item = &'a [u8]>) -> i64 {
+/// Quando vence o certificado da `chave`, procurado em todos os do arquivo (a cadeia pode trazer a AC no lugar dele), em segundos
+/// Unix; sem ele, nunca valeu.
+fn vence_em(chave: &[u8], certs: &[Vec<u8>]) -> i64 {
+    let Ok(chave) = RsaPrivateKey::from_pkcs8_der(chave) else {
+        return i64::MIN;
+    };
     certs
-        .next()
+        .iter()
+        .find(|d| e_da_chave(&chave, d))
         .and_then(|d| x509_parser::parse_x509_certificate(d).ok())
         .map_or(i64::MIN, |(_, c)| c.validity().not_after.timestamp())
 }

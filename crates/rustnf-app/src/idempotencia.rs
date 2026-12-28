@@ -29,10 +29,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-use crate::aguardando::{Armazem, Estado};
+use crate::aguardando::Armazem;
 use crate::atomico;
 use crate::erro::Erro;
+use crate::limites;
 use crate::notas::trava::{self, Trava};
+use crate::notas::Notas;
 
 /// A pasta das chaves, dentro da pasta de notas.
 const PASTA: &str = "idempotencia";
@@ -255,13 +257,12 @@ impl Idempotencia {
         let Some(id) = self.anterior.as_ref().and_then(|a| a.aguardando.as_deref()) else {
             return Ok(());
         };
-        let (pedido, _) = Armazem::abrir(&self.raiz).ler(id, chrono::Utc::now())?;
-        if matches!(pedido.estado, Estado::Recusado | Estado::Expirado) {
+        if !Armazem::abrir(&self.raiz).ainda_vale(id, chrono::Utc::now())? {
             return Ok(());
         }
         Err(Erro::Conflito(format!(
-            "esta chave de idempotencia e' do pedido {id}, que esta {}: veja-o na lista de pedidos em vez de emitir de novo",
-            pedido.estado.texto()
+            "esta chave de idempotencia e' do pedido {id}, que espera uma pessoa ou ja foi confirmado: veja-o na lista de pedidos em \
+             vez de emitir de novo"
         )))
     }
 
@@ -280,12 +281,43 @@ impl Idempotencia {
         };
         let qual = match (&a.chave, a.numero) {
             (Some(chave), _) if na_pasta(chave)? => format!("a nota de chave {chave}"),
-            (None, Some(n)) => format!("a DPS {}/{n}", a.serie.as_deref().unwrap_or("(sem serie)")),
+            (None, Some(n)) if self.dps_na_pasta(a.serie.as_deref(), n)? => {
+                format!("a DPS {}/{n}", a.serie.as_deref().unwrap_or("(sem serie)"))
+            }
             _ => return Ok(()),
         };
         Err(Erro::Conflito(format!(
             "esta chave de idempotencia ja enviou {qual}: consulte-a em vez de pedir de novo"
         )))
+    }
+
+    /// A DPS que a chave anotou foi mesmo enviada? O numero se anota antes do envio, e fica na recusa da montagem: enviada e' a
+    /// que esta na lista, ou anotada a' espera da resposta.
+    fn dps_na_pasta(&self, serie: Option<&str>, numero: u64) -> Result<bool, Erro> {
+        let Some(serie) = serie else { return Ok(false) };
+        let nome = limites::nome_da_dps(serie, numero);
+        let notas = Notas::abrir(&self.raiz)?;
+        // antes da lista: a que sai daqui no meio ja entrou nela
+        let sem_resposta = notas.sem_resposta()?;
+        Ok(sem_resposta
+            .iter()
+            .any(|s| limites::nome_da_dps(&s.serie, s.numero) == nome)
+            || notas.listar()?.iter().any(|r| {
+                r.numero_dps
+                    .trim()
+                    .parse()
+                    .is_ok_and(|n| limites::nome_da_dps(&r.serie, n) == nome)
+            }))
+    }
+
+    /// O documento que a chamada anterior com esta chave mandou, com o nome da conta do dia: repeti-lo nao gasta o limite de
+    /// novo.
+    #[must_use]
+    pub fn documento_anterior(&self) -> Option<String> {
+        let a = self.anterior.as_ref()?;
+        a.chave
+            .clone()
+            .or_else(|| Some(limites::nome_da_dps(a.serie.as_deref()?, a.numero?)))
     }
 
     /// Roda a emissao com esta chave valendo para ela: o numero decidido la dentro e' gravado na chave antes do envio, e

@@ -165,7 +165,8 @@ impl Estado {
             let conferido = if prepara {
                 conferir_limites(self, valor)
             } else {
-                reservar_limite(self, valor, false).map(|r| _reserva = r)
+                let repete = idem.as_ref().and_then(Idempotencia::documento_anterior);
+                reservar_limite(self, valor, false, repete.as_deref()).map(|r| _reserva = r)
             };
             if let Err(e) = conferido {
                 self.registrar(&linha)?;

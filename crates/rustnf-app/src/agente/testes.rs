@@ -244,10 +244,13 @@ async fn o_pedido_conferido_para_uma_empresa_nao_sai_por_outra() {
     let previa = previa_do_pedido(&antes, Acao::EmitirNfse, &args).unwrap();
     let q = pessoa();
     let (a, _) = guardar(&antes, &q, Acao::EmitirNfse, args, previa).unwrap();
-    assert_eq!(a.emissor, "11222333000181");
+    assert_eq!(a.emissor["documento"], "11222333000181");
+    let mut outro_regime = com("11222333000181", "1");
+    outro_regime.emitente.regime_apuracao = 2;
     for (depois, o_que) in [
         (com("11222333000262", "1"), "o emitente"),
         (com("11222333000181", "2"), "a série"),
+        (outro_regime, "os dados do emitente"),
     ] {
         let e = confirmar(&depois, &q, &a.id).await.unwrap_err();
         assert!(matches!(e, Erro::Conflito(_)), "{e:?}");
@@ -560,7 +563,7 @@ async fn erro_da_execucao_fecha_o_pedido_como_falhou() {
                 acao: "retomar_pendentes_nfe".into(),
                 argumentos: json!({}),
                 ambiente: "producao restrita: teste".into(),
-                emissor: String::new(),
+                emissor: Value::Null,
                 previa: json!({}),
                 pediu: crate::aguardando::Origem {
                     face: "mcp".into(),
@@ -668,7 +671,7 @@ fn limite_ligado_recusa_o_pedido_sem_valor() {
     let m = Gravador::novo(p.caminho(), limite_de("100.00"));
     for e in [
         conferir_limites(&m, None).unwrap_err(),
-        reservar_limite(&m, None, false).unwrap_err(),
+        reservar_limite(&m, None, false, None).unwrap_err(),
     ] {
         assert!(
             matches!(&e, Erro::Recusa { campo, mensagem } if campo == "limites" && mensagem.contains("valor")),
@@ -678,7 +681,9 @@ fn limite_ligado_recusa_o_pedido_sem_valor() {
     assert!(conferir_limites(&m, Some(5000)).is_ok());
     let livre = Gravador::novo(p.caminho(), Limites::default());
     assert!(conferir_limites(&livre, None).is_ok());
-    assert!(reservar_limite(&livre, None, false).unwrap().is_none());
+    assert!(reservar_limite(&livre, None, false, None)
+        .unwrap()
+        .is_none());
 }
 
 /// P2 2.3 (varredura de 15/12): `registrar_desfecho` diz se gravou, para quem responde por o aviso na resposta.

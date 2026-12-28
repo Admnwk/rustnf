@@ -130,7 +130,8 @@ pub fn conferir_limites<M: Motor>(m: &M, valor: Option<i128>) -> Result<(), Erro
 }
 
 /// Confere o limite e reserva o valor no mesmo passo, entre processos ([`limites::reservar`]); a reserva vale ate' sair
-/// do escopo (a emissao terminou). Sem valor, sem pasta ou sem limite ligado: nada a reservar.
+/// do escopo (a emissao terminou). Sem valor, sem pasta ou sem limite ligado: nada a reservar. `repete` = o documento que se manda
+/// de novo.
 ///
 /// # Errors
 ///
@@ -139,6 +140,7 @@ pub fn reservar_limite<M: Motor>(
     m: &M,
     valor: Option<i128>,
     por_cima: bool,
+    repete: Option<&str>,
 ) -> Result<Option<limites::Reserva>, Erro> {
     let Some(raiz) = m.raiz() else {
         return Ok(None);
@@ -147,7 +149,7 @@ pub fn reservar_limite<M: Motor>(
         return Ok(None);
     }
     let valor = valor.ok_or_else(sem_valor)?;
-    limites::reservar(raiz, m.limites(), valor, por_cima, Utc::now()).map(Some)
+    limites::reservar(raiz, m.limites(), valor, por_cima, repete, Utc::now()).map(Some)
 }
 
 /// Acrescenta a previa o que os limites dizem desta nota (so' com limite configurado).
@@ -308,7 +310,12 @@ pub async fn confirmar<M: Motor>(
         if let Some(v) = valor {
             linha = linha.com_valor(limites::reais(v));
         }
-        match reservar_limite(m, valor, false) {
+        // a confirmacao que caiu no meio manda a MESMA DPS, com o numero ja gravado no pedido
+        let repete = (a.estado == Estado::Executando)
+            .then(|| crate::pedido::numero_do_pedido(&a.argumentos))
+            .flatten()
+            .map(|n| limites::nome_da_dps(&crate::pedido::serie_do_pedido(&a.argumentos), n));
+        match reservar_limite(m, valor, false, repete.as_deref()) {
             Ok(r) => _reserva = r,
             Err(e) => {
                 if !quem.acima_do_limite {
@@ -322,7 +329,7 @@ pub async fn confirmar<M: Motor>(
                 // a pessoa decidiu passar por cima: fica no registro, e a nota conta para as outras
                 let por_cima = quem.linha("acima_do_limite").com_alvo(id);
                 registrar(m, &por_cima)?;
-                _reserva = reservar_limite(m, valor, true)?;
+                _reserva = reservar_limite(m, valor, true, repete.as_deref())?;
             }
         }
     }
@@ -408,17 +415,19 @@ fn outra_nota<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Option<Erro> {
     // CALADO-OK: a previa que nao se monta agora e' a recusa da propria execucao, que a diz em palavras
     let agora = previa_do_pedido(m, acao, &a.argumentos).ok()?;
     // o pedido de antes do campo `emissor` se compara pelo documento mascarado da previa
-    let outro_emitente = if a.emissor.is_empty() {
+    let outro_emitente = if a.emissor.is_null() {
         difere(
             &a.previa["emitente"]["documento"],
             &agora.corpo["emitente"]["documento"],
         )
     } else {
-        a.emissor != agora.emissor
+        a.emissor["documento"] != agora.emissor["documento"]
     };
     let mut mudou = Vec::new();
     if outro_emitente {
         mudou.push("o emitente");
+    } else if esperando && a.emissor != agora.emissor && !a.emissor.is_null() {
+        mudou.push("os dados do emitente (regime, inscrição ou endereço)");
     }
     for (campo, nome) in O_QUE_SE_CONFERE {
         if (esperando || campo == "serie") && difere(&a.previa[campo], &agora.corpo[campo]) {

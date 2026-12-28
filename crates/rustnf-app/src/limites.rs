@@ -18,7 +18,7 @@
 //! comando, servidor, janela), o consumo do dia soma as reservas das emissoes ainda em andamento. Duas emissoes ao mesmo
 //! tempo nao passam as duas pelo mesmo resto do limite.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
@@ -191,29 +191,44 @@ fn segundos_no_dia(segundos: i64, dia: &str) -> bool {
         && DateTime::<Utc>::from_timestamp(segundos, 0).is_some_and(|t| dia_em_brasilia(t) == dia)
 }
 
-/// O [`consumo_do_dia`] e os documentos que a pasta ja conhece: a emissao em andamento que ja esta nela conta por la, e nao
-/// pela reserva.
-fn consumo_e_documentos(raiz: &Path, dia: &str) -> Result<(Consumo, BTreeSet<String>), Erro> {
+/// O [`consumo_do_dia`] e os documentos que entraram nele, com o valor: a emissao em andamento que ja conta por la nao conta de
+/// novo pela reserva. O documento de outro dia, ou com outro valor, e' outra nota com o mesmo numero (a de teste, por exemplo).
+fn consumo_e_documentos(
+    raiz: &Path,
+    dia: &str,
+) -> Result<(Consumo, BTreeMap<String, Option<i128>>), Erro> {
     let mut c = Consumo::default();
-    let mut vistos = BTreeSet::new();
+    let mut vistos = BTreeMap::new();
     let notas = Notas::abrir(raiz)?;
     // lidas antes do indice: a nota que sai daqui no meio ja entrou nele
     let sem_resposta = notas.sem_resposta()?;
     for r in notas.listar()? {
-        if let Ok(n) = r.numero_dps.trim().parse() {
-            vistos.insert(nome_da_dps(&r.serie, n));
-        }
+        let mut contou = None;
         if no_dia(&r.emissao, dia) {
+            let valor = centavos(&r.valor_servico).ok_or_else(|| ilegivel(&r.chave))?;
             c.notas += 1;
-            c.centavos += centavos(&r.valor_servico).ok_or_else(|| ilegivel(&r.chave))?;
+            c.centavos += valor;
+            contou = Some(valor);
+        }
+        if let Ok(n) = r.numero_dps.trim().parse() {
+            let ja = vistos.entry(nome_da_dps(&r.serie, n)).or_insert(None);
+            *ja = contou.or(*ja);
         }
     }
     for s in sem_resposta {
         // a que ja virou nota na pasta conta por la
-        if vistos.insert(nome_da_dps(&s.serie, s.numero)) && segundos_no_dia(s.enviada_em, dia) {
-            c.notas += 1;
-            c.centavos += centavos(&s.valor_servico).ok_or_else(|| ilegivel(&s.id_dps))?;
+        let nome = nome_da_dps(&s.serie, s.numero);
+        if vistos.contains_key(&nome) {
+            continue;
         }
+        let mut contou = None;
+        if segundos_no_dia(s.enviada_em, dia) {
+            let valor = centavos(&s.valor_servico).ok_or_else(|| ilegivel(&s.id_dps))?;
+            c.notas += 1;
+            c.centavos += valor;
+            contou = Some(valor);
+        }
+        vistos.insert(nome, contou);
     }
     for pasta in [NotasNfe::abrir(raiz)?, NotasNfe::abrir_nfce(raiz)?] {
         for r in pasta.listar()? {
@@ -225,11 +240,14 @@ fn consumo_e_documentos(raiz: &Path, dia: &str) -> Result<(Consumo, BTreeSet<Str
                     | SituacaoNfe::Epec
             );
             // a data de emissao e' a do pedido; a do envio e' a daqui
+            let mut contou = None;
             if conta && (no_dia(&r.emissao, dia) || segundos_no_dia(r.desde, dia)) {
+                let valor = centavos(&r.valor).ok_or_else(|| ilegivel(&r.chave))?;
                 c.notas += 1;
-                c.centavos += centavos(&r.valor).ok_or_else(|| ilegivel(&r.chave))?;
+                c.centavos += valor;
+                contou = Some(valor);
             }
-            vistos.insert(r.chave);
+            vistos.insert(r.chave, contou);
         }
     }
     Ok((c, vistos))
@@ -287,6 +305,9 @@ impl Drop for Reserva {
 /// processos): o consumo do dia de Brasilia mais as reservas em andamento. `por_cima` = a pessoa decidiu passar do
 /// limite: nao confere, mas reserva (as outras emissoes contam com esta). Sem limite ligado, nao reserva nada.
 ///
+/// `repete` = o documento que esta emissao manda DE NOVO (a chave de idempotencia repetida, o pedido interrompido): se ele ja
+/// conta no dia, a repeticao nao gasta mais nada, e o limite nao a prende.
+///
 /// # Errors
 ///
 /// [`Erro::Recusa`] (campo `limites`) se nao cabe; os de ler a pasta e de gravar a reserva.
@@ -295,6 +316,7 @@ pub fn reservar(
     l: &Limites,
     valor: i128,
     por_cima: bool,
+    repete: Option<&str>,
     agora: DateTime<Utc>,
 ) -> Result<Reserva, Erro> {
     if !l.ativo() {
@@ -330,8 +352,12 @@ pub fn reservar(
         ));
     }
     let (mut ja, na_pasta) = consumo_e_documentos(raiz, &dia_em_brasilia(agora))?;
+    if let Some(contado) = repete.and_then(|d| na_pasta.get(d).copied().flatten()) {
+        ja.centavos = ja.centavos.saturating_sub(contado);
+        ja.notas = ja.notas.saturating_sub(1);
+    }
     for (valor, documento) in em_andamento {
-        if !na_pasta.contains(&documento) {
+        if na_pasta.get(&documento).copied().flatten() != Some(valor) {
             ja.centavos = ja.centavos.saturating_add(valor);
             ja.notas = ja.notas.saturating_add(1);
         }
@@ -543,7 +569,7 @@ mod testes {
                 .map(|_| {
                     s.spawn(|| {
                         barreira.wait();
-                        reservar(p.caminho(), &l, 6_000, false, agora).ok()
+                        reservar(p.caminho(), &l, 6_000, false, None, agora).ok()
                     })
                 })
                 .collect();
@@ -552,10 +578,10 @@ mod testes {
         assert_eq!(passaram.len(), 1);
         // terminou a emissao (sem nota guardada aqui): a reserva some e cabe outra
         drop(passaram);
-        let r = reservar(p.caminho(), &l, 6_000, false, agora).unwrap();
+        let r = reservar(p.caminho(), &l, 6_000, false, None, agora).unwrap();
         // passar por cima nao confere, mas reserva para as outras
-        let _cima = reservar(p.caminho(), &l, 6_000, true, agora).unwrap();
-        assert!(reservar(p.caminho(), &l, 1, false, agora).is_err());
+        let _cima = reservar(p.caminho(), &l, 6_000, true, None, agora).unwrap();
+        assert!(reservar(p.caminho(), &l, 1, false, None, agora).is_err());
         drop(r);
     }
 
@@ -571,7 +597,7 @@ mod testes {
                 .map(|_| {
                     s.spawn(|| {
                         barreira.wait();
-                        reservar(p.caminho(), &l, 100, false, agora).ok()
+                        reservar(p.caminho(), &l, 100, false, None, agora).ok()
                     })
                 })
                 .collect();
@@ -586,16 +612,16 @@ mod testes {
         let p = PastaTemporaria::nova("limite-abandonada");
         let l = limites("", "100", None);
         let antes = Utc::now() - chrono::Duration::minutes(RESERVA_ABANDONADA_MIN + 1);
-        let velha = reservar(p.caminho(), &l, 9_000, false, antes).unwrap();
+        let velha = reservar(p.caminho(), &l, 9_000, false, None, antes).unwrap();
         std::mem::forget(velha);
-        reservar(p.caminho(), &l, 9_000, false, Utc::now()).unwrap();
+        reservar(p.caminho(), &l, 9_000, false, None, Utc::now()).unwrap();
     }
 
     /// Sem limite ligado nada se grava.
     #[test]
     fn sem_limite_nao_reserva() {
         let p = PastaTemporaria::nova("limite-sem");
-        let _r = reservar(p.caminho(), &Limites::default(), 1, false, Utc::now()).unwrap();
+        let _r = reservar(p.caminho(), &Limites::default(), 1, false, None, Utc::now()).unwrap();
         assert!(!p.caminho().join("limites").exists());
     }
 
@@ -681,11 +707,11 @@ mod testes {
         let l = limites("", "100", None);
         let agora = Utc::now();
         let notas = Notas::abrir(p.caminho()).unwrap();
-        let r = reservar(p.caminho(), &l, 6_000, false, agora).unwrap();
+        let r = reservar(p.caminho(), &l, 6_000, false, None, agora).unwrap();
         r.valer_durante(async {
             anotar(&nome_da_dps("1", 1));
             // anotada e ainda fora da pasta, a reserva conta
-            assert!(reservar(p.caminho(), &l, 5_000, false, agora).is_err());
+            assert!(reservar(p.caminho(), &l, 5_000, false, None, agora).is_err());
             notas
                 .anotar_sem_resposta(&crate::notas::SemResposta {
                     serie: "1".into(),
@@ -698,10 +724,46 @@ mod testes {
                 })
                 .unwrap();
             // 60 em andamento e na pasta, mais 40: cabe nos 100
-            drop(reservar(p.caminho(), &l, 4_000, false, agora).unwrap());
-            assert!(reservar(p.caminho(), &l, 4_001, false, agora).is_err());
+            drop(reservar(p.caminho(), &l, 4_000, false, None, agora).unwrap());
+            assert!(reservar(p.caminho(), &l, 4_001, false, None, agora).is_err());
         })
         .await;
+    }
+
+    /// Repetir a mesma nota (a resposta se perdeu) nao gasta o limite de novo; a nota de outro dia com o mesmo numero nao vale por
+    /// ela.
+    #[tokio::test]
+    async fn a_repeticao_da_mesma_nota_cabe_no_limite_que_ela_ja_gastou() {
+        let p = PastaTemporaria::nova("limite-repete");
+        let l = limites("", "100", Some(1));
+        let agora = Utc::now();
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        let anotar_em = |numero, quando: DateTime<Utc>| {
+            notas
+                .anotar_sem_resposta(&crate::notas::SemResposta {
+                    serie: "1".into(),
+                    numero,
+                    id_dps: format!("DPS355030821122233300018100001{numero:015}"),
+                    ambiente: 2,
+                    enviada_em: quando.timestamp(),
+                    valor_servico: "60.00".into(),
+                    ..Default::default()
+                })
+                .unwrap();
+        };
+        anotar_em(1, agora - chrono::Duration::days(2));
+        // a DPS 1 e' de outro dia: a emissao nova com o mesmo numero, no ar, conta
+        let r = reservar(p.caminho(), &l, 6_000, false, None, agora).unwrap();
+        r.valer_durante(async { anotar(&nome_da_dps("1", 1)) })
+            .await;
+        assert!(reservar(p.caminho(), &l, 100, false, None, agora).is_err());
+        drop(r);
+        anotar_em(2, agora);
+        assert!(reservar(p.caminho(), &l, 6_000, false, None, agora).is_err());
+        let a_dois = nome_da_dps("1", 2);
+        reservar(p.caminho(), &l, 6_000, false, Some(&a_dois), agora).unwrap();
+        let outra = nome_da_dps("1", 3);
+        assert!(reservar(p.caminho(), &l, 6_000, false, Some(&outra), agora).is_err());
     }
 
     /// Nota com o valor ilegivel na pasta: o limite do dia nao se confere e recusa (antes contava zero e cedia).

@@ -327,6 +327,16 @@ impl NotasNfe {
                 None => feito.ignorados += 1,
             }
         }
+        // a autorizada com outro conteudo nao tem XML no lugar da nota (o enviado esta em `recusadas/`): so' o indice sabe dela
+        for a in &anterior.notas {
+            let concluida = matches!(a.situacao, Situacao::Autorizada | Situacao::Cancelada);
+            if concluida && !notas.contains_key(&a.chave) && self.cupom_guardado(&a.chave)? {
+                let mut r = a.clone();
+                // os eventos vem dos arquivos, como os das outras
+                r.eventos.clear();
+                notas.insert(r.chave.clone(), r);
+            }
+        }
         for (chave, ev, proc) in eventos {
             let Some(r) = notas.get_mut(&chave) else {
                 feito.ignorados += 1;

@@ -18,7 +18,7 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 
 **Saía outra nota, e não a conferida**
 
-* **O pedido conferido para uma empresa saía por outra.** Trocar o emitente, a série ou o regime com um pedido do assistente à espera mudava a nota
+* **O pedido conferido para uma empresa saía por outra.** Trocar o emitente, a série, o regime ou o cadastro da empresa com um pedido do assistente à espera mudava a nota
   depois de conferida; na inutilização, os números saíam de outra série. Agora a confirmação refaz a prévia, compara e recusa. A prévia passa a
   mostrar a série e, na inutilização e nos eventos, quem é o emitente.
 * **NFS-e do assistente com série própria.** Com uma série em `[emitente]`, a confirmação pegava o próximo número da série 1 e emitia na série
@@ -33,7 +33,7 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 **Limites do assistente**
 
 * **O limite do dia se passava com a data de ontem.** A NF-e enviada hoje com a emissão de ontem não contava. Agora conta. A NFS-e sem resposta também
-  conta, e a emissão em andamento não conta mais duas vezes.
+  conta, a emissão em andamento não conta mais duas vezes, e repetir a mesma nota não gasta o limite de novo.
 
 **Outros**
 
@@ -43,7 +43,8 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 * **Cadastro de produtos por CSV: `1.500` é recusado com explicação.** Ele entrava por R$ 1,50.
 * **Certificado: o arquivo com dois certificados abre o que vence por último.** Podia abrir o vencido.
 * **Biblioteca: a resposta da SEFAZ ou da Sefin que fala de outra chave, do outro ambiente ou de outro conteúdo (`digVal`) não vale mais para a nota
-  consultada.** E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
+  consultada.** Quando a SEFAZ tem a chave autorizada com outro conteúdo, a nota fica na lista como autorizada e o XML enviado vai para `recusadas/`,
+  porque não é o que vale. E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
 * **API HTTP: o endereço que não se decodifica responde no envelope `erro`,** como as demais recusas.
 
 Conferido com testes automáticos e com servidores de teste: nenhuma nota foi enviada à SEFAZ nem à Sefin com esta versão.
