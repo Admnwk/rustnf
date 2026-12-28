@@ -48,7 +48,7 @@ pub struct Config {
     pub tentativas: usize,
     /// Espera entre as consultas do recibo (no minimo 1 s: consulta em rajada leva a rejeicao 656).
     pub intervalo: Duration,
-    /// Endereco que sobrepoe o da tabela para o servico (simulador local): `https`, ou `http` so' em `127.0.0.1`,
+    /// Endereco que sobrepoe o da tabela para o servico (servidor de teste local): `https`, ou `http` so' em `127.0.0.1`,
     /// `localhost` ou `[::1]`.
     pub urls: BTreeMap<Servico, String>,
     /// Emitente SEM inscricao estadual (contribuinte exclusivo do IBS/CBS, NT 2026.007 v1.11): a NF-e 55 dele e' da
@@ -126,7 +126,7 @@ pub struct ClienteSefaz<T: Transporte> {
 
 impl ClienteSefaz<TransporteHttps> {
     /// Cliente real: `reqwest` com mTLS pelo A1, raizes ICP-Brasil e `webpki-roots`. `ca_extra_pem` e' a raiz do
-    /// simulador local, se for o caso.
+    /// servidor de teste local, se for o caso.
     ///
     /// # Errors
     ///
@@ -143,7 +143,7 @@ impl ClienteSefaz<TransporteHttps> {
 }
 
 impl<T: Transporte> ClienteSefaz<T> {
-    /// Cliente sobre um transporte qualquer (o falso, nos testes).
+    /// Cliente sobre um transporte qualquer (nos testes, um sem rede).
     ///
     /// # Errors
     ///
@@ -647,12 +647,12 @@ fn http_em_palavras(st: u16) -> &'static str {
     }
 }
 
-/// `https` sempre; `http` so' no proprio computador (simulador).
+/// `https` sempre; `http` so' no proprio computador (servidor de teste).
 fn base_segura(url: &str) -> Result<String, ErroSefaz> {
     let u = url.trim();
     let erro = || {
         ErroSefaz::novo(
-            "endereco do servico invalido: use https (http so' no proprio computador, para simulador)",
+            "endereco do servico invalido: use https (http so' no proprio computador, para servidor de teste)",
             "urls",
         )
     };

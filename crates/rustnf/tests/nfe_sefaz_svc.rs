@@ -116,7 +116,7 @@ async fn nota_com_tpemis_6_de_sp_vai_ao_endereco_da_svc_an() {
     let (xml, chave) = nfe_em_contingencia(60, 6);
     assert_eq!(&chave[34..35], "6");
     let prot = prot_ok(&chave);
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot)))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot)))]);
     let (c, _) = cliente(f.clone());
     let r = c.autorizar(&xml).await.unwrap();
     assert!(r.autorizada(), "{r:?}");
@@ -129,7 +129,7 @@ async fn nota_com_tpemis_7_do_parana_vai_ao_endereco_da_svc_rs() {
     let (xml, chave) = nfe_do_parana(61, 7);
     assert_eq!(&chave[34..35], "7");
     let prot = prot_ok(&chave);
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot)))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot)))]);
     let (c, _) = cliente_em("PR", Homologacao, (2026, 10, 3), f.clone());
     let r = c.autorizar(&xml).await.unwrap();
     assert!(r.autorizada(), "{r:?}");
@@ -140,7 +140,7 @@ async fn nota_com_tpemis_7_do_parana_vai_ao_endereco_da_svc_rs() {
 async fn tpemis_da_svc_errada_para_a_uf_e_recusado_antes_da_rede_713() {
     // SP e' da SVC-AN (6): a nota de SP com 7 seria rejeitada com 713
     let (sp7, _) = nfe_em_contingencia(62, 7);
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente(f.clone());
     let e = c.autorizar(&sp7).await.unwrap_err();
     assert_eq!(e.campo, "tpEmis");
@@ -165,7 +165,7 @@ async fn tpemis_da_svc_errada_para_a_uf_e_recusado_antes_da_rede_713() {
 async fn resposta_perdida_na_svc_consulta_a_chave_na_svc_nao_na_uf() {
     let (xml, chave) = nfe_em_contingencia(64, 6);
     let prot = prot_ok(&chave);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, tempo()),
         (
             CON,
@@ -185,7 +185,7 @@ async fn resposta_perdida_na_svc_consulta_a_chave_na_svc_nao_na_uf() {
         "https://hom.sefazvirtual.fazenda.gov.br/NFeConsultaProtocolo4/NFeConsultaProtocolo4.asmx"
     );
     // a consulta solta, so' pela chave, tambem vai a SVC
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         ok(
             CON,
@@ -202,7 +202,7 @@ async fn resposta_perdida_na_svc_consulta_a_chave_na_svc_nao_na_uf() {
 async fn o_recibo_da_nota_da_svc_tambem_e_consultado_na_svc() {
     let (xml, chave) = nfe_em_contingencia(65, 6);
     let prot = prot_ok(&chave);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_recibo("351000000000042", 1))),
         (
             RET,
@@ -226,7 +226,7 @@ async fn o_recibo_da_nota_da_svc_tambem_e_consultado_na_svc() {
 #[tokio::test]
 async fn cancelamento_da_nota_da_svc_vai_a_svc_e_a_carta_vai_a_sefaz_de_origem() {
     let (_, chave) = nfe_em_contingencia(66, 6);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             EVT,
             ok(
@@ -292,7 +292,7 @@ async fn cancelamento_da_nota_da_svc_vai_a_svc_e_a_carta_vai_a_sefaz_de_origem()
     );
     // a nota normal da mesma UF: os dois vao a UF
     let (_, normal) = nfe(67, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(EVT, &ret_lote(&normal, "110111", 1, "135", "ok", NPROT_EVT)),
     )]);
@@ -327,7 +327,7 @@ async fn carta_da_nota_da_svc_sem_resposta_consulta_na_sefaz_de_origem_onde_ela_
              <xCorrecao>Corrigir o endereco de entrega da nota</xCorrecao>"
         )
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, tempo()),
         (
             CON,
@@ -357,7 +357,7 @@ async fn carta_da_nota_da_svc_sem_resposta_consulta_na_sefaz_de_origem_onde_ela_
 
 #[tokio::test]
 async fn status_da_svc_vai_ao_endereco_da_svc_da_uf() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         ok(STA, &ret_status("107", "Servico SVC em Operacao", "")),
     )]);
@@ -369,7 +369,7 @@ async fn status_da_svc_vai_ao_endereco_da_svc_da_uf() {
         "https://hom.sefazvirtual.fazenda.gov.br/NFeStatusServico4/NFeStatusServico4.asmx"
     );
     // 114: a SEFAZ de origem desabilitou a SVC
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         ok(
             STA,
@@ -381,7 +381,7 @@ async fn status_da_svc_vai_ao_endereco_da_svc_da_uf() {
     assert!(!s.em_operacao());
     assert!(s.frase.contains("114"), "{}", s.frase);
     // o status comum continua indo a UF
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         ok(STA, &ret_status("107", "Servico em Operacao", "")),
     )]);
@@ -398,7 +398,7 @@ async fn cancelamento_da_nota_da_svc_sem_resposta_consulta_na_svc_e_acha_o_event
         prot_ok(&chave),
         proc_na_consulta(&chave, "110111", 1, "135", NPROT_EVT)
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, tempo()),
         (
             CON,

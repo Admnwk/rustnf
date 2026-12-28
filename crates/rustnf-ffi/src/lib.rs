@@ -2333,7 +2333,7 @@ mod testes {
 
     const NFSE_BASE: &str = include_str!("../../rustnf-cli/exemplos/nfse.xml");
 
-    /// A NFS-e de exemplo com uma chave de digito verificador certo (a do exemplo nao tem). Cada nota autorizada do emissor falso tem numero (e chave) proprio.
+    /// A NFS-e de exemplo com uma chave de digito verificador certo (a do exemplo nao tem). Cada nota autorizada do emissor de teste tem numero (e chave) proprio.
     fn nfse_numero(numero: u64) -> String {
         let chave = rustnf::chave_dfe::montar_nfse(
             1_400_159,
@@ -2350,11 +2350,11 @@ mod testes {
             .replace("<CNPJ>33444555000172</CNPJ>", "<CPF>52998224725</CPF>")
     }
 
-    /// O que o emissor falso recebeu de cada DPS: serie, numero, `dhEmi` e competencia.
+    /// O que o emissor de teste recebeu de cada DPS: serie, numero, `dhEmi` e competencia.
     type Recebida = (String, String, Option<String>, Option<String>);
 
     /// Responde, em ordem, os status da fila (sem rede) e anota cada DPS recebida.
-    struct Falso {
+    struct Gravador {
         fila: std::sync::Mutex<Vec<(Status, u16, &'static str)>>,
         recebidas: std::sync::Mutex<Vec<Recebida>>,
         /// a chave da nota substituida de cada DPS recebida (vazia = nao substitui)
@@ -2371,7 +2371,7 @@ mod testes {
         cita_a_substituida: bool,
     }
 
-    impl Falso {
+    impl Gravador {
         fn novo(fila: &[(Status, u16, &'static str)]) -> Self {
             Self {
                 fila: std::sync::Mutex::new(fila.iter().rev().copied().collect()),
@@ -2447,12 +2447,14 @@ mod testes {
     #[test]
     fn a_nota_antiga_cancelada_nao_chega_a_tela_como_emitida() {
         let (_p, motor, config) = com_empresa("ja-cancelada");
-        let falso = Falso {
+        let gravador = Gravador {
             recuperada: true,
-            ..Falso::novo(&[(Status::Autorizada, 200, "")])
+            ..Gravador::novo(&[(Status::Autorizada, 200, "")])
                 .com_eventos(vec![resposta(Status::Ok, "")])
         };
-        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let e = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         assert!(
             e.to_string().contains("esta cancelada") && e.to_string().contains("NAO foi emitida"),
             "{e}"
@@ -2462,12 +2464,14 @@ mod testes {
         assert_eq!(motor.empresa().unwrap().proximo_numero, 2);
         // o pendente que nao se apaga (no lugar dele, uma pasta) nao fica calado
         std::fs::create_dir_all(motor.caminho_pendente(&config)).unwrap();
-        let falso = Falso {
+        let gravador = Gravador {
             recuperada: true,
-            ..Falso::novo(&[(Status::Autorizada, 200, "")])
+            ..Gravador::novo(&[(Status::Autorizada, 200, "")])
                 .com_eventos(vec![resposta(Status::Ok, "")])
         };
-        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let e = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         assert!(e.to_string().contains("pendente nao foi apagado"), "{e}");
     }
 
@@ -2477,19 +2481,22 @@ mod testes {
     fn a_substituta_ja_cancelada_so_marca_a_original_que_ela_cita() {
         for (cita, situacao) in [(true, "substituida"), (false, "autorizada")] {
             let (_p, motor, config) = com_empresa_da_nota(&format!("subst-cancelada-{cita}"));
-            let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
-            let original = motor.emitir_com(&falso, &config, &servico()).unwrap().chave;
+            let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+            let original = motor
+                .emitir_com(&gravador, &config, &servico())
+                .unwrap()
+                .chave;
             let pedido = motor.pedido_da_nota(original.clone()).unwrap();
-            let falso = Falso {
+            let gravador = Gravador {
                 recuperada: true,
                 cita_a_substituida: cita,
                 autorizadas: std::sync::atomic::AtomicU64::new(1),
-                ..Falso::novo(&[(Status::Autorizada, 200, "")])
+                ..Gravador::novo(&[(Status::Autorizada, 200, "")])
                     .com_eventos(vec![resposta(Status::Ok, "")])
             };
             let texto = "valor corrigido de 10 para 12";
             let e = motor
-                .substituir_com(&falso, &config, &original, "99", texto, &pedido)
+                .substituir_com(&gravador, &config, &original, "99", texto, &pedido)
                 .unwrap_err()
                 .to_string();
             assert!(e.contains("esta cancelada"), "{e}");
@@ -2500,7 +2507,7 @@ mod testes {
     }
 
     #[async_trait::async_trait]
-    impl Emissor for Falso {
+    impl Emissor for Gravador {
         fn ambiente(&self) -> u8 {
             2
         }
@@ -2718,7 +2725,7 @@ mod testes {
         assert!(falta.contains("Simples Nacional apura"), "{falta}");
         // a emissao para antes da Sefin (a fila do emissor esta vazia) e nao congela nada
         let e = motor
-            .emitir_com(&Falso::novo(&[]), &config, &servico())
+            .emitir_com(&Gravador::novo(&[]), &config, &servico())
             .unwrap_err();
         assert!(e.to_string().contains("Sua empresa"), "{e}");
         assert!(motor.pendente().unwrap().is_none());
@@ -2773,15 +2780,17 @@ mod testes {
 
         // sem resposta, a retencao volta com a pendente
         let config = motor.config().unwrap();
-        let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Pendente, 0, "x")]);
-        motor.emitir_com(&falso, &config, &retido).unwrap_err();
+        let gravador = Gravador::novo(&[(Status::Pendente, 0, "x"), (Status::Pendente, 0, "x")]);
+        motor.emitir_com(&gravador, &config, &retido).unwrap_err();
         assert!(motor.pendente().unwrap().unwrap().pedido.iss_retido);
         // o que muda em Sua empresa com a nota pendente nao entra no reenvio: o pedido dela ja leva o emitente
         let (congelado, _, _) = motor.ler_pendente(&config).unwrap().unwrap();
         assert_eq!(congelado["valores"]["municipal"]["aliquota"], "2.50");
         assert_eq!(congelado["prestador"]["apuracao_sn"], 1);
         motor.desistir_pendente().unwrap();
-        motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         assert!(!motor.pendente().unwrap().unwrap().pedido.iss_retido);
     }
 
@@ -2789,9 +2798,11 @@ mod testes {
     fn o_reenvio_e_a_mesma_nota_mesmo_com_sua_empresa_mudada() {
         let (_p, motor, _) = com_empresa("reenvio-igual");
         motor.salvar_empresa(empresa_do_simples(&motor)).unwrap();
-        let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Autorizada, 201, "")]);
+        let gravador = Gravador::novo(&[(Status::Pendente, 0, "x"), (Status::Autorizada, 201, "")]);
         let config = motor.config().unwrap();
-        motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         // o que estava vazio no primeiro envio tambem nao entra
         motor
             .salvar_empresa(Empresa {
@@ -2803,8 +2814,8 @@ mod testes {
             })
             .unwrap();
         let config = motor.config().unwrap();
-        motor.reenviar_com(&falso, &config).unwrap();
-        let enviados = falso.prestadores.lock().unwrap();
+        motor.reenviar_com(&gravador, &config).unwrap();
+        let enviados = gravador.prestadores.lock().unwrap();
         assert_eq!(enviados.len(), 2);
         assert_eq!(enviados[0], enviados[1]);
     }
@@ -2840,12 +2851,12 @@ mod testes {
     #[test]
     fn cancelar_marca_a_nota_e_nao_cancela_duas_vezes() {
         let (_p, motor, config) = com_empresa("cancelar");
-        let falso = Falso::novo(&[(Status::Autorizada, 200, "")])
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")])
             .com_eventos(vec![resposta(Status::Registrado, "")]);
-        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let nota = motor.emitir_com(&gravador, &config, &servico()).unwrap();
         let frase = motor
             .cancelar_com(
-                &falso,
+                &gravador,
                 &config,
                 &nota.chave,
                 "1",
@@ -2855,10 +2866,10 @@ mod testes {
         assert!(frase.contains("Registrado"), "{frase}");
         assert_eq!(situacao(&motor, &nota.chave), "cancelada");
         // a cancelada nao se cancela de novo nem se substitui: recusa antes de ir a Sefin (a fila de eventos esta
-        // vazia: se chamasse, o falso entraria em panico)
+        // vazia: se chamasse, o gravador entraria em panico)
         let e = motor
             .cancelar_com(
-                &falso,
+                &gravador,
                 &config,
                 &nota.chave,
                 "1",
@@ -2867,12 +2878,12 @@ mod testes {
             .unwrap_err();
         assert!(e.to_string().contains("ja esta cancelada"), "{e}");
         let e = motor
-            .substituir_com(&falso, &config, &nota.chave, "99", "", &servico())
+            .substituir_com(&gravador, &config, &nota.chave, "99", "", &servico())
             .unwrap_err();
         assert!(e.to_string().contains("ja esta cancelada"), "{e}");
         assert!(motor
             .cancelar_com(
-                &falso,
+                &gravador,
                 &config,
                 "1".repeat(50).as_str(),
                 "1",
@@ -2886,25 +2897,31 @@ mod testes {
     #[test]
     fn cancelamento_sem_resposta_pede_para_conferir_e_a_conferencia_atualiza() {
         let (_p, motor, config) = com_empresa("conferir");
-        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]).com_eventos(vec![
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]).com_eventos(vec![
             resposta(Status::Pendente, ""),
             resposta(Status::NaoEncontrada, ""),
             resposta(Status::Ok, ""),
         ]);
-        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let nota = motor.emitir_com(&gravador, &config, &servico()).unwrap();
         let e = motor
-            .cancelar_com(&falso, &config, &nota.chave, "2", "servico nao foi feito")
+            .cancelar_com(
+                &gravador,
+                &config,
+                &nota.chave,
+                "2",
+                "servico nao foi feito",
+            )
             .unwrap_err();
         assert!(e.to_string().contains("Conferir o cancelamento"), "{e}");
         assert_eq!(situacao(&motor, &nota.chave), "autorizada");
         // a Sefin ainda nao tem o cancelamento: a nota segue valendo
         assert!(!motor
-            .conferir_cancelamento_com(&falso, &config, &nota.chave)
+            .conferir_cancelamento_com(&gravador, &config, &nota.chave)
             .unwrap());
         assert_eq!(situacao(&motor, &nota.chave), "autorizada");
         // agora tem: a lista atualiza
         assert!(motor
-            .conferir_cancelamento_com(&falso, &config, &nota.chave)
+            .conferir_cancelamento_com(&gravador, &config, &nota.chave)
             .unwrap());
         assert_eq!(situacao(&motor, &nota.chave), "cancelada");
     }
@@ -2925,12 +2942,12 @@ mod testes {
     #[test]
     fn substituta_leva_a_chave_e_a_antiga_sai_das_que_valem() {
         let (_p, motor, config) = com_empresa_da_nota("substituir");
-        let falso = Falso::novo(&[
+        let gravador = Gravador::novo(&[
             (Status::Autorizada, 200, ""),
             (Status::Pendente, 0, "tempo esgotado"),
             (Status::Autorizada, 200, ""),
         ]);
-        let antiga = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let antiga = motor.emitir_com(&gravador, &config, &servico()).unwrap();
         // o formulario da substituta comeca com os dados da antiga
         let p = motor.pedido_da_nota(antiga.chave.clone()).unwrap();
         assert!(
@@ -2949,11 +2966,11 @@ mod testes {
             },
         ] {
             let e = motor
-                .substituir_com(&falso, &config, &antiga.chave, "99", "", &errado)
+                .substituir_com(&gravador, &config, &antiga.chave, "99", "", &errado)
                 .unwrap_err();
             assert!(e.to_string().contains("E0061"), "{e}");
         }
-        assert_eq!(falso.substituidas.lock().unwrap().len(), 1);
+        assert_eq!(gravador.substituidas.lock().unwrap().len(), 1);
         assert!(cpf_valido(p.tomador_documento.clone()), "{p:?}");
         // a descricao corrigida passa; a competencia e' a da original, nao a de hoje
         let pedido = PedidoServico {
@@ -2967,7 +2984,7 @@ mod testes {
         // sem resposta: fica pendente COM a substituicao, e o reenvio a leva de novo
         let e = motor
             .substituir_com(
-                &falso,
+                &gravador,
                 &config,
                 &antiga.chave,
                 "99",
@@ -2977,15 +2994,15 @@ mod testes {
             .unwrap_err();
         assert!(e.to_string().contains("Tentar de novo"), "{e}");
         assert_eq!(situacao(&motor, &antiga.chave), "autorizada");
-        let nova = motor.reenviar_com(&falso, &config).unwrap();
+        let nova = motor.reenviar_com(&gravador, &config).unwrap();
         assert_ne!(nova.chave, antiga.chave);
-        let subst = falso.substituidas.lock().unwrap().clone();
+        let subst = gravador.substituidas.lock().unwrap().clone();
         assert_eq!(
             subst,
             ["".to_string(), antiga.chave.clone(), antiga.chave.clone()]
         );
         assert_eq!(situacao(&motor, &antiga.chave), "substituida");
-        let competencias: Vec<Option<String>> = falso
+        let competencias: Vec<Option<String>> = gravador
             .recebidas
             .lock()
             .unwrap()
@@ -3003,9 +3020,9 @@ mod testes {
     #[test]
     fn competencia_e_o_dia_da_emissao_em_brasilia_nao_o_do_relogio_local() {
         let (_p, motor, config) = com_empresa("competencia");
-        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
-        motor.emitir_com(&falso, &config, &servico()).unwrap();
-        let (_, _, emissao, competencia) = falso.recebidas.lock().unwrap()[0].clone();
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        let (_, _, emissao, competencia) = gravador.recebidas.lock().unwrap()[0].clone();
         let emissao = emissao.unwrap();
         assert!(emissao.ends_with("-03:00"), "{emissao}");
         assert_eq!(competencia.as_deref(), Some(&emissao[..10]));
@@ -3014,8 +3031,8 @@ mod testes {
     #[test]
     fn pacote_do_mes_grava_o_zip_da_competencia_e_recusa_mes_vazio() {
         let (_p, motor, config) = com_empresa("pacote");
-        let falso = Falso::novo(&[(Status::Autorizada, 200, "")]);
-        let nota = motor.emitir_com(&falso, &config, &servico()).unwrap();
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")]);
+        let nota = motor.emitir_com(&gravador, &config, &servico()).unwrap();
         let xml = std::fs::read_to_string(motor.xml_da_nota(nota.chave).unwrap()).unwrap();
         let mes: String = rustnf::nfse::leitura::ler_nfse(&xml)
             .unwrap()
@@ -3112,12 +3129,14 @@ mod testes {
     #[test]
     fn sem_resposta_congela_e_o_reenvio_usa_o_mesmo_pedido() {
         let (_p, motor, config) = com_empresa("pendente");
-        let falso = Falso::novo(&[
+        let gravador = Gravador::novo(&[
             (Status::Pendente, 0, "tempo esgotado"),
             (Status::Indisponivel, 503, "E1217"),
             (Status::Autorizada, 200, ""),
         ]);
-        let erro = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let erro = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         assert!(erro.to_string().contains("Tentar de novo"), "{erro}");
         let p = motor.pendente().unwrap().expect("a nota ficou pendente");
         assert_eq!((p.serie.as_str(), p.numero_dps), ("1", 1));
@@ -3130,14 +3149,14 @@ mod testes {
         assert!(recusa.to_string().contains("sem confirmacao"), "{recusa}");
 
         // a Sefin parada mantem a pendente; o reenvio seguinte autoriza e a tira
-        assert!(motor.reenviar_com(&falso, &config).is_err());
+        assert!(motor.reenviar_com(&gravador, &config).is_err());
         assert!(motor.pendente().unwrap().is_some());
-        let e = motor.reenviar_com(&falso, &config).unwrap();
+        let e = motor.reenviar_com(&gravador, &config).unwrap();
         assert_eq!(e.situacao, "autorizada");
         assert!(motor.pendente().unwrap().is_none());
 
         // as tres tentativas levaram o MESMO pedido: serie, numero, dhEmi e competencia
-        let recebidas = falso.recebidas.lock().unwrap();
+        let recebidas = gravador.recebidas.lock().unwrap();
         assert_eq!(recebidas.len(), 3);
         assert!(
             recebidas.iter().all(|r| r == &recebidas[0]),
@@ -3163,28 +3182,30 @@ mod testes {
     #[test]
     fn a_conexao_segura_recusada_nao_manda_conferir_a_internet() {
         let (_p, motor, config) = com_empresa("tls");
-        let falso = Falso::novo(&[
+        let gravador = Gravador::novo(&[
             (Status::Pendente, 0, "TLS: certificate is not yet valid"),
             (Status::Pendente, 0, "rede: recusada"),
         ]);
-        let e = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let e = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         let e = e.to_string();
         assert!(
             e.contains("a data e a hora") && !e.contains("internet"),
             "{e}"
         );
         assert!(e.contains("Tentar de novo"), "{e}");
-        let e = motor.reenviar_com(&falso, &config).unwrap_err();
+        let e = motor.reenviar_com(&gravador, &config).unwrap_err();
         assert!(e.to_string().contains("confira a internet"), "{e}");
     }
 
     #[test]
     fn rejeitada_tira_a_pendente_sem_gastar_o_numero() {
         let (_p, motor, config) = com_empresa("rejeitada");
-        let falso = Falso::novo(&[(Status::Pendente, 0, "x"), (Status::Rejeitada, 400, "")]);
-        assert!(motor.emitir_com(&falso, &config, &servico()).is_err());
+        let gravador = Gravador::novo(&[(Status::Pendente, 0, "x"), (Status::Rejeitada, 400, "")]);
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
         assert!(motor.pendente().unwrap().is_some());
-        let erro = motor.reenviar_com(&falso, &config).unwrap_err();
+        let erro = motor.reenviar_com(&gravador, &config).unwrap_err();
         assert!(!erro.to_string().contains("Tentar de novo"), "{erro}");
         assert!(motor.pendente().unwrap().is_none());
         assert_eq!(motor.empresa().unwrap().proximo_numero, 1);
@@ -3194,27 +3215,29 @@ mod testes {
     #[test]
     fn recusa_antes_de_enviar_nao_congela() {
         let (_p, motor, config) = com_empresa("recusa");
-        let falso = Falso::novo(&[(Status::Erro, 0, "")]);
-        let erro = motor.emitir_com(&falso, &config, &servico()).unwrap_err();
+        let gravador = Gravador::novo(&[(Status::Erro, 0, "")]);
+        let erro = motor
+            .emitir_com(&gravador, &config, &servico())
+            .unwrap_err();
         assert!(!erro.to_string().contains("Tentar de novo"), "{erro}");
         assert!(motor.pendente().unwrap().is_none());
         // erro com rede (HTTP ou detalhe) congela
-        let falso = Falso::novo(&[(Status::Erro, 500, "")]);
-        assert!(motor.emitir_com(&falso, &config, &servico()).is_err());
+        let gravador = Gravador::novo(&[(Status::Erro, 500, "")]);
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
         assert!(motor.pendente().unwrap().is_some());
     }
 
     #[test]
     fn desistir_libera_e_pendente_ilegivel_nao_trava() {
         let (_p, motor, config) = com_empresa("desistir");
-        let falso = Falso::novo(&[(Status::Pendente, 0, "x")]);
-        assert!(motor.emitir_com(&falso, &config, &servico()).is_err());
+        let gravador = Gravador::novo(&[(Status::Pendente, 0, "x")]);
+        assert!(motor.emitir_com(&gravador, &config, &servico()).is_err());
         motor.desistir_pendente().unwrap();
         assert!(motor.pendente().unwrap().is_none());
         // sem pendente, a emissao segue ate o certificado (que este teste nao tem)
         let erro = motor.emitir("x".into(), servico()).unwrap_err();
         assert!(!erro.to_string().contains("sem confirmacao"), "{erro}");
-        assert!(motor.reenviar_com(&falso, &config).is_err());
+        assert!(motor.reenviar_com(&gravador, &config).is_err());
 
         std::fs::write(motor.caminho_pendente(&config), "{nao e json").unwrap();
         assert!(motor

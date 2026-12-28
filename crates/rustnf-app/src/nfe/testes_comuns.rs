@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Pecas comuns dos testes da NF-e na aplicacao: configuracao, pedido, certificado, transporte falso (que nunca toca a
+//! Pecas comuns dos testes da NF-e na aplicacao: configuracao, pedido, certificado, transporte de teste (que nunca toca a
 //! rede) e as respostas da SEFAZ montadas a mao, com documentos e nomes ficticios.
 
 use std::collections::VecDeque;
@@ -98,7 +98,7 @@ pub(crate) fn entre<'a>(texto: &'a str, abre: &str, fecha: &str) -> &'a str {
     })
 }
 
-/// Resposta programada do transporte falso.
+/// Resposta programada do transporte de teste.
 pub(crate) enum Resp {
     /// HTTP e corpo.
     R(u16, Vec<u8>),
@@ -290,15 +290,15 @@ pub(crate) fn inutilizacao(cstat: &'static str, motivo: &'static str, nprot: &'s
 /// Transporte com roteiro: cada chamada tira a proxima resposta; a chamada que nao bate com o servico esperado derruba o
 /// teste.
 #[derive(Clone, Default)]
-pub(crate) struct Falso {
+pub(crate) struct Gravador {
     roteiro: Arc<Mutex<VecDeque<(&'static str, Resp)>>>,
     chamadas: Arc<Mutex<Vec<String>>>,
     corpos: Arc<Mutex<Vec<String>>>,
 }
 
-impl Falso {
+impl Gravador {
     pub(crate) fn novo(r: Vec<(&'static str, Resp)>) -> Self {
-        Falso {
+        Gravador {
             roteiro: Arc::new(Mutex::new(r.into())),
             ..Default::default()
         }
@@ -325,7 +325,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         url: &str,
@@ -356,8 +356,8 @@ impl Transporte for Falso {
     }
 }
 
-/// O cliente da biblioteca, montado como o app o monta (`config_sefaz`), sobre o transporte falso e o relogio fixo.
-pub(crate) fn cliente(config: &Config, f: Falso) -> ClienteSefaz<Falso> {
+/// O cliente da biblioteca, montado como o app o monta (`config_sefaz`), sobre o transporte de teste e o relogio fixo.
+pub(crate) fn cliente(config: &Config, f: Gravador) -> ClienteSefaz<Gravador> {
     ClienteSefaz::com_transporte(super::config_sefaz(config).unwrap(), f)
         .unwrap()
         .com_relogio(agora)
@@ -370,8 +370,8 @@ pub(crate) struct Cenario {
     pub(crate) config: Config,
     pub(crate) certificado: Certificado,
     pub(crate) notas: NotasNfe,
-    pub(crate) cliente: ClienteSefaz<Falso>,
-    pub(crate) falso: Falso,
+    pub(crate) cliente: ClienteSefaz<Gravador>,
+    pub(crate) gravador: Gravador,
 }
 
 impl Cenario {
@@ -383,19 +383,19 @@ impl Cenario {
         let pasta = PastaTemporaria::nova(rotulo);
         let config = config_com(&pasta, extra);
         let notas = NotasNfe::abrir(pasta.caminho().join("notas")).unwrap();
-        let falso = Falso::novo(roteiro);
-        let cliente = cliente(&config, falso.clone());
+        let gravador = Gravador::novo(roteiro);
+        let cliente = cliente(&config, gravador.clone());
         Self {
             pasta,
             config,
             certificado: certificado(),
             notas,
             cliente,
-            falso,
+            gravador,
         }
     }
 
-    pub(crate) fn ctx(&self) -> Contexto<'_, Falso> {
+    pub(crate) fn ctx(&self) -> Contexto<'_, Gravador> {
         Contexto::novo(
             &self.cliente,
             &self.certificado,
@@ -405,8 +405,8 @@ impl Cenario {
         .com_agora(agora())
     }
 
-    /// Troca o roteiro do transporte falso (o cliente e a pasta seguem os mesmos).
+    /// Troca o roteiro do transporte de teste (o cliente e a pasta seguem os mesmos).
     pub(crate) fn roteiro(&self, r: Vec<(&'static str, Resp)>) {
-        *self.falso.roteiro.lock().unwrap() = r.into();
+        *self.gravador.roteiro.lock().unwrap() = r.into();
     }
 }

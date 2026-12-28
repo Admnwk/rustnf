@@ -113,7 +113,7 @@ fn localmente(acao: AcaoNfe, config: Option<&Path>) -> Result<(), Erro> {
     }
 }
 
-/// As acoes que usam a SEFAZ, com o contexto ja montado (os testes passam um cliente de transporte falso).
+/// As acoes que usam a SEFAZ, com o contexto ja montado (os testes passam um cliente de transporte de teste).
 ///
 /// # Errors
 ///

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Uma SEFAZ de mentira COM ESTADO: guarda as notas, os EPEC e as faixas inutilizadas de cada ambiente e responde pelas
+//! Respostas de teste da SEFAZ COM ESTADO: guarda as notas, os EPEC e as faixas inutilizadas de cada ambiente e responde pelas
 //! regras de duplicidade do MOC 7.00 (Anexo I). O roteiro fixo dos outros testes diz o que a SEFAZ responde; aqui quem diz
 //! e' a base dela, e a rede falha por sorteio: pedido que nao chega, resposta que se perde, pedido que chega atrasado,
 //! servico parado, resposta ilegivel e o programa que morre no meio da chamada.
@@ -49,7 +49,7 @@ impl Sorteio {
 /// Uma nota que a SEFAZ autorizou.
 #[derive(Debug, Clone)]
 pub(super) struct NotaNaSefaz {
-    /// `vNF`: no simulador, cada venda tem o seu valor.
+    /// `vNF`: no servidor de teste, cada venda tem o seu valor.
     pub(super) valor: String,
     pub(super) cancelada: bool,
     /// A NF-e assinada que ela recebeu.
@@ -267,7 +267,7 @@ impl Base {
         let ret = |cstat: &str, motivo: &str, protocolo: &str| {
             let np = tag_do_protocolo(protocolo);
             format!(
-                "<retEvento versao=\"1.00\"><infEvento><tpAmb>{amb}</tpAmb><verAplic>SIMULADA</verAplic>\
+                "<retEvento versao=\"1.00\"><infEvento><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic>\
                  <cOrgao>35</cOrgao><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><chNFe>{chave}</chNFe>\
                  <tpEvento>{tipo}</tpEvento><xEvento>Evento</xEvento><nSeqEvento>1</nSeqEvento>\
                  <dhRegEvento>2026-10-03T09:00:03-03:00</dhRegEvento>{np}</infEvento></retEvento>"
@@ -378,7 +378,7 @@ impl Base {
         };
         let np = tag_do_protocolo(&protocolo);
         format!(
-            "<retInutNFe versao=\"4.00\" xmlns=\"{NS}\"><infInut><tpAmb>{amb}</tpAmb><verAplic>SIMULADA</verAplic>\
+            "<retInutNFe versao=\"4.00\" xmlns=\"{NS}\"><infInut><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic>\
              <cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><cUF>35</cUF><ano>26</ano><CNPJ>11222333000181</CNPJ>\
              <mod>{modelo}</mod><serie>{serie}</serie><nNFIni>{ini}</nNFIni><nNFFin>{fim}</nNFFin>\
              <dhRecbto>2026-10-03T09:00:03-03:00</dhRecbto>{np}</infInut></retInutNFe>"
@@ -393,7 +393,7 @@ impl Base {
             CON => cabecalho("retConsSitNFe", corpo, cstat, motivo, ""),
             EVT => lote_de_evento(amb, cstat, motivo, ""),
             INU => format!(
-                "<retInutNFe versao=\"4.00\" xmlns=\"{NS}\"><infInut><tpAmb>{amb}</tpAmb><verAplic>SIMULADA</verAplic>\
+                "<retInutNFe versao=\"4.00\" xmlns=\"{NS}\"><infInut><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic>\
                  <cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><cUF>35</cUF></infInut></retInutNFe>"
             ),
             _ => cabecalho("retConsStatServ", corpo, cstat, motivo, ""),
@@ -440,7 +440,7 @@ fn tag_do_protocolo(p: &str) -> String {
 fn protocolo_xml(amb: &str, chave: &str, cstat: &str, motivo: &str, protocolo: &str) -> String {
     let np = tag_do_protocolo(protocolo);
     format!(
-        "<protNFe versao=\"4.00\"><infProt><tpAmb>{amb}</tpAmb><verAplic>SIMULADA</verAplic><chNFe>{chave}</chNFe>\
+        "<protNFe versao=\"4.00\"><infProt><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic><chNFe>{chave}</chNFe>\
          <dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{np}<cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>\
          </infProt></protNFe>"
     )
@@ -450,7 +450,7 @@ fn protocolo_xml(amb: &str, chave: &str, cstat: &str, motivo: &str, protocolo: &
 fn cabecalho(raiz: &str, corpo: &str, cstat: &str, motivo: &str, miolo: &str) -> String {
     let amb = entre(corpo, "<tpAmb>", "</tpAmb>");
     format!(
-        "<{raiz} versao=\"4.00\" xmlns=\"{NS}\"><tpAmb>{amb}</tpAmb><verAplic>SIMULADA</verAplic><cStat>{cstat}</cStat>\
+        "<{raiz} versao=\"4.00\" xmlns=\"{NS}\"><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic><cStat>{cstat}</cStat>\
          <xMotivo>{motivo}</xMotivo><cUF>35</cUF><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{miolo}</{raiz}>"
     )
 }
@@ -462,7 +462,7 @@ fn lote(amb: &str, protocolo: &str) -> String {
 
 fn lote_de_evento(amb: &str, cstat: &str, motivo: &str, registro: &str) -> String {
     format!(
-        "<retEnvEvento versao=\"1.00\" xmlns=\"{NS}\"><idLote>1</idLote><tpAmb>{amb}</tpAmb><verAplic>SIMULADA</verAplic>\
+        "<retEnvEvento versao=\"1.00\" xmlns=\"{NS}\"><idLote>1</idLote><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic>\
          <cOrgao>35</cOrgao><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo>{registro}</retEnvEvento>"
     )
 }
@@ -507,7 +507,7 @@ impl Transporte for Simulada {
         let servico = [AUT, CON, EVT, INU, STA]
             .into_iter()
             .find(|s| corpo.contains(&format!("wsdl/{s}\"")))
-            .unwrap_or_else(|| panic!("servico que o simulador nao tem: {url}"));
+            .unwrap_or_else(|| panic!("servico que o servidor de teste nao tem: {url}"));
         let feito = {
             let mut b = self.base();
             let falha = b.sortear_falha(servico);

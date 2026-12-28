@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A sincronizacao dos documentos recebidos com transporte falso: varios lotes ate o 137, queda no meio de um lote (nunca
+//! A sincronizacao dos documentos recebidos com transporte de teste: varios lotes ate o 137, queda no meio de um lote (nunca
 //! pula NSU), o bloqueio 656 e a espera, a manifestacao e o download por chave.
 
 use rustnf::nfe::sefaz::evento::TipoManifestacao;
@@ -60,7 +60,7 @@ async fn sincroniza_varios_lotes_ate_o_137_gravando_antes_de_andar_o_cursor() {
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert!(r.erro().is_none(), "{:?}", r.erro());
     assert_eq!(r.resultado.lotes, 3);
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     assert_eq!(r.contagem.total(), 4);
     assert_eq!(
         (r.contagem.resumos, r.contagem.notas, r.contagem.eventos),
@@ -103,12 +103,12 @@ async fn a_chamada_antes_da_hora_diz_quando_tentar_sem_ir_a_rede() {
     c.roteiro(vec![(DIST, lote(1, 1, &[doc_resumo(1, &notas[0].1)]))]);
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(r.para_json()["status"], "em_dia");
-    // nada no roteiro: se a segunda chamada fosse a rede, o transporte falso derrubaria o teste
+    // nada no roteiro: se a segunda chamada fosse a rede, o transporte de teste derrubaria o teste
     let de_novo = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(de_novo.para_json()["status"], "aguarde");
     assert!(de_novo.erro().is_none(), "esperar nao e' falha");
     assert!(de_novo.frase.contains("10:00"), "{}", de_novo.frase);
-    assert_eq!(c.falso.servicos().len(), 1);
+    assert_eq!(c.gravador.servicos().len(), 1);
 }
 
 #[tokio::test]
@@ -128,7 +128,11 @@ async fn o_656_grava_o_bloqueio_e_a_proxima_chamada_diz_a_hora_sem_ir_a_rede() {
     let de_novo = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(de_novo.para_json()["status"], "aguarde");
     assert!(de_novo.frase.contains("10:00"), "{}", de_novo.frase);
-    assert_eq!(c.falso.servicos().len(), 1, "o bloqueio nao chama de novo");
+    assert_eq!(
+        c.gravador.servicos().len(),
+        1,
+        "o bloqueio nao chama de novo"
+    );
 }
 
 #[tokio::test]
@@ -177,7 +181,7 @@ async fn queda_no_meio_de_um_lote_nunca_pula_nsu() {
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert!(r.erro().is_none());
     assert!(
-        c.falso
+        c.gravador
             .corpos()
             .last()
             .unwrap()
@@ -232,7 +236,7 @@ async fn documento_que_nao_abre_e_guardado_e_relido_na_vez_seguinte() {
         .unwrap()
         .is_empty());
     assert!(c
-        .falso
+        .gravador
         .corpos()
         .last()
         .unwrap()
@@ -276,7 +280,7 @@ async fn manifesta_ciencia_e_confirmacao_pela_pasta() {
         .join(format!("{chave}-210210-1-procEventoNFe.xml"))
         .is_file());
     assert!(c
-        .falso
+        .gravador
         .corpos()
         .last()
         .unwrap()
@@ -344,7 +348,9 @@ async fn baixar_sem_ciencia_diz_que_veio_so_o_resumo_e_com_ciencia_traz_a_nota()
     assert!(!b.completa);
     assert!(b.frase.contains("--ciencia"), "{}", b.frase);
     assert_eq!(b.erro().unwrap().codigo_saida(), 3);
-    assert!(c.falso.corpos()[0].contains(&format!("<consChNFe><chNFe>{chave}</chNFe></consChNFe>")));
+    assert!(
+        c.gravador.corpos()[0].contains(&format!("<consChNFe><chNFe>{chave}</chNFe></consChNFe>"))
+    );
 
     // com a ciencia: consulta, registra a ciencia (evento fiscal) e consulta de novo
     c.roteiro(vec![
@@ -364,7 +370,7 @@ async fn baixar_sem_ciencia_diz_que_veio_so_o_resumo_e_com_ciencia_traz_a_nota()
     assert!(b.erro().is_none(), "{:?}", b.erro());
     assert_eq!(b.situacao, Some(SituacaoRecebida::Ciencia));
     assert_eq!(b.para_json()["ciencia"]["tipo"], "210210");
-    assert_eq!(c.falso.servicos(), [DIST, DIST, EVT, DIST]);
+    assert_eq!(c.gravador.servicos(), [DIST, DIST, EVT, DIST]);
     let xml = c.notas.recebidas().unwrap().ler_xml(&chave).unwrap();
     assert!(
         xml.contains("<nfeProc"),
@@ -404,7 +410,7 @@ async fn listar_filtra_por_situacao_e_busca_sem_usar_a_rede() {
     );
     assert_eq!(so(None, &notas[0].1).len(), 1);
     assert_eq!(so(None, "nao existe").len(), 0);
-    assert_eq!(c.falso.servicos().len(), 1);
+    assert_eq!(c.gravador.servicos().len(), 1);
 }
 
 #[tokio::test]

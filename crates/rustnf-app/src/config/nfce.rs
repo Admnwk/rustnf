@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! `[nfce]`: o que a NFC-e (modelo 65) tem de proprio. O emitente, o endereco, a IE, o CRT, o certificado, o cofre, as
-//! URLs de simulador (`[nfe.urls]`) e a pasta de notas sao os mesmos da NF-e; aqui ficam so' o ambiente e a serie do 65
+//! URLs de servidor de teste (`[nfe.urls]`) e a pasta de notas sao os mesmos da NF-e; aqui ficam so' o ambiente e a serie do 65
 //! (sao sequencias distintas das do 55), a versao do QR Code, o identificador do CSC (o VALOR do CSC nunca vai ao
 //! arquivo: fica no cofre) e a forma do cupom.
 

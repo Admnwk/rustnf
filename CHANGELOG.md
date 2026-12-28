@@ -12,6 +12,8 @@ A 0.59.0 não saiu como release: os testes na tela, antes de publicar, acharam o
 * **Programa para Windows: o Retomar fala certo da nota trocada por um EPEC.** A lista e a confirmação prometiam reenviar essa nota, e ela só é
   consultada. A tela da nota autorizada também mostra o que falta fazer com a outra, e só diz que a consulta achou a nota quando foi isso mesmo.
 
+Conferido com testes automáticos: nenhuma nota foi enviada à SEFAZ com esta versão.
+
 ## 0.59.0 - 2026-12-28
 
 * **API HTTP e MCP: as notas emitidas.** Dá para listar as notas que a empresa emitiu, saber quanto ela faturou no mês, baixar o pacote do contador,
@@ -609,7 +611,7 @@ A 0.59.0 não saiu como release: os testes na tela, antes de publicar, acharam o
   (enviando, pendente, pedindo a senha); a outra emissão pega o seguinte (#75).
 * **`xmldsig::conferir` amarra a assinatura ao documento.** `SignedInfo` com mais de uma `Reference` é recusado (a 2ª
   ficava sem conferir). O elemento assinado tem de estar onde a assinatura fiscal o põe, e nenhum elemento de mesmo nome
-  antes dele no documento, ou ao lado dele, pode ficar sem uma `Reference` de uma `Signature`: um `infDPS` falso posto
+  antes dele no documento, ou ao lado dele, pode ficar sem uma `Reference` de uma `Signature`: um `infDPS` estranho posto
   antes do assinado passava como conferido. O de mesmo nome mais adiante, em outro grupo (o `infEvento` do
   `retEvento`), segue aceito (#75).
 * **`cert_a1::carregar` escolhe o titular pela chave.** Um .pfx com o vínculo no certificado da AC abria com a AC de
@@ -1428,7 +1430,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
   mesmas peças do detalhe da NFS-e emitida. Os rótulos do seletor de Notas ficam mais curtos ("NF-e (mercadoria)", "NFC-e (cupom)") para as cinco opções caberem na linha. O cabeçalho das colunas, o "lendo a pasta", a linha da última busca, o painel do
   detalhe e o aviso com botão agora são peças compartilhadas com as NF-e recebidas (nada mudou na tela delas). A aplicação
   ganha `recebidas::numeracao_fora` (o aviso da numeração lido da pasta, sem sincronizar). A demonstração ganha o ADN de
-  mentira (`--nfse-recebidas normal|espera|vazio`): o cliente real da biblioteca sobre um transporte falso. Só lê: nenhum
+  mentira (`--nfse-recebidas normal|espera|vazio`): o cliente real da biblioteca sobre um transporte de teste. Só lê: nenhum
   evento é registrado.
 
 * **NFS-e recebidas: `rustnf recebidas`, a API HTTP e o MCP.** A camada de aplicação (`rustnf_app::recebidas`) sincroniza a
@@ -1451,7 +1453,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
   Base64, simples ou duplo, com limite de tamanho) e lido como NFS-e, com o papel do titular (emitente, tomador ou
   intermediário), ou como evento; o que não abre ou não lê volta cru, nunca descartado. O que o cursor já cobria não é
   entregue de novo, buraco no meio do lote vira lacuna buscada pelo NSU exato, e rejeição, certificado recusado e falha de
-  rede não mexem no cursor. Só o titular do certificado é consultado (`cnpjConsulta` com o documento do próprio certificado, sem procuração). `ClienteNfse` ganha `adn` (a base, `com_adn` para um simulador
+  rede não mexem no cursor. Só o titular do certificado é consultado (`cnpjConsulta` com o documento do próprio certificado, sem procuração). `ClienteNfse` ganha `adn` (a base, `com_adn` para um servidor de teste
   local) e `relogio`; `Nfse` ganha `intermediario_documento`.
 * **NF-e: a consulta de uma nota cancelada sai com o código 3, e não 4.** A resposta "cancelada" (cStat 101 ou 151) caía
   no "sem resposta da SEFAZ", que diz que a nota pode ter sido autorizada e manda consultar de novo. Agora é uma
@@ -1479,7 +1481,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
   consultado na produção restrita da Sefin Nacional; NF-e autorizada, cancelada e consultada na homologação de uma SEFAZ;
   status do serviço na homologação de oito UF. A seção Estado do README diz o que ficou provado e o que não.
 * O certificado do cliente recusado pelo servidor no TLS 1.3 (o alerta chega depois do handshake) passa a ser dito como
-  tal, e não como "falha de transporte". `http://` continua aceito só para `127.0.0.1` e `localhost` (simulador local).
+  tal, e não como "falha de transporte". `http://` continua aceito só para `127.0.0.1` e `localhost` (servidor de teste local).
 * Proxy: o cliente HTTPS segue `HTTPS_PROXY` (ou `ALL_PROXY`) por túnel CONNECT, com usuário e senha opcionais na URL
   (autenticação Basic), e `NO_PROXY`. Proxy que pede usuário e senha diz isso na mensagem (HTTP 407).
 * Mensagens de falha de TLS dizem o motivo (servidor não confiável, conexão recusada) e lembram que proxy ou antivírus que
@@ -1563,7 +1565,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
 * Interface de desktop: as **NF-e recebidas (as compras) na janela**: buscar as notas que fornecedores emitiram contra a empresa,
   ver a lista e o detalhe, baixar a nota completa, abrir o DANFE e **responder à nota** (a manifestação do destinatário).
   **Nenhuma chamada real ao Ambiente Nacional e nenhum certificado real foram usados pela interface**: tudo foi testado com um
-  Ambiente Nacional de mentira (transporte roteirizado, sem rede) e o cofre em memória.
+  testes automáticos, sem rede, e o cofre em memória.
   * Notas ganha a opção **Recebidas (compras)** ao lado de NFS-e, NF-e e NFC-e (lembrada como as outras; a Nova nota continua
     oferecendo só o que se emite). A lista mostra data, fornecedor (nome e CNPJ), valor, a situação da NOTA (autorizada, cancelada
     pelo emitente, uso negado) e a resposta da EMPRESA ("sem resposta sua", ciência, confirmada, desconhecida, não realizada), com
@@ -1581,13 +1583,13 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
     produção (sem ela, nenhuma chamada), sem clique duplo e desfecho com o que fazer. **O prazo da resposta não é calculado pelo
     programa** (a biblioteca não o confere: quem decide é o Ambiente Nacional, que recusa com 596): a tela só repete a recusa.
   * Na aplicação: `rustnf_app::nfe::fila` (última busca e espera), `danfe_da_recebida` e, na pasta dos recebidos, onde guardar o
-    DANFE. A SEFAZ de mentira da demonstração ganhou a distribuição e a resposta do destinatário (`gzip` e `base64` só na
+    DANFE. A demonstração ganhou a distribuição e a resposta do destinatário (`gzip` e `base64` só na
     demonstração e nos testes, as mesmas versões que a biblioteca já usa).
   * Demonstração: `--nfe-recebidas normal|espera|vazio` e a pasta de ensaio com três notas recebidas (só o resumo, completa com
     ciência e cancelada pelo emitente), mais três para a janela buscar.
 
 * Interface de desktop: a **NFC-e (modelo 65) na janela, como um caixa**. **Nenhuma NFC-e real, nenhuma SEFAZ real, nenhum
-  certificado real e nenhum CSC real foram usados pela interface**: tudo foi testado com uma SEFAZ de mentira (transporte
+  certificado real e nenhum CSC real foram usados pela interface**: tudo foi testado com uma SEFAZ de teste (transporte
   roteirizado, sem rede) e o cofre em memória.
   * Tela **Caixa** (barra lateral e seletor "NFC-e" da Nova nota): busca do produto pelo código ou nome no cadastro da NF-e,
     quantidade, cupom com o total grande, desconto, CPF opcional, pagamento (dinheiro com troco, Pix, cartão, mais de uma forma),
@@ -1609,7 +1611,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
 
 * Interface de desktop: a **emissão da NF-e (modelo 55) pela janela**, num assistente de cinco passos para quem vende (para
   quem, o que vendeu, como recebeu, como entrega, conferir e enviar). **Nenhuma NF-e real, nenhuma SEFAZ real, nenhum EPEC real e
-  nenhum certificado real foram usados pela interface**: tudo foi testado com uma SEFAZ de mentira (transporte roteirizado, sem
+  nenhum certificado real foram usados pela interface**: tudo foi testado com uma SEFAZ de teste (transporte roteirizado, sem
   rede). A Nova nota passa a perguntar NFS-e ou NF-e (a escolha é a da tela Notas, lembrada de uma vez para outra).
   * O termo fiscal sai de uma tabela pequena (`modelo/nfe_fiscal.rs`) com a regra e a fonte de cada escolha (destino, origem,
     ICMS por regime, PIS e COFINS, frete, presença, pagamento) e um teste que confere cada CFOP na tabela da biblioteca. Onde a
@@ -1634,7 +1636,7 @@ Consertos sobre a 0.39.0 (#63), cada um com teste.
 * Interface de desktop: a **NF-e (modelo 55)** na janela, sem a emissão (a emissão está no item acima). A tela Notas
   ganha a escolha "NFS-e | NF-e (venda de mercadoria)", lembrada de uma vez para outra na pasta de notas
   (`preferencias.json`, ignorado se ilegível). **Nenhuma NF-e real, nenhuma SEFAZ real e nenhum certificado real foram usados
-  pela interface**: tudo foi testado com uma SEFAZ de mentira (transporte roteirizado, sem rede).
+  pela interface**: tudo foi conferido com testes automáticos, sem rede.
   * Configurações, seção "NF-e": ambiente próprio (homologação ou produção, separado do da NFS-e), UF, IE, regime em
     palavras, série, fantasia, endereço, contingência SVC (motivo de 15 a 255 caracteres), canhoto do DANFE e tempos. Grava
     pelo mesmo Salvar e no mesmo arquivo da NFS-e; `ca_pem` e `[nfe.urls]` seguem como estão no arquivo. O certificado é o
@@ -1668,7 +1670,7 @@ alguma delas não é lido pela versão 0.4.0** (ela o trata como ilegível); o �
   nenhum CSC real e nenhuma impressão em impressora real**; sem dependência nova. A API HTTP e o MCP da NFC-e vêm no item
   seguinte; a interface de desktop da NFC-e fica para depois.
   * Seção `[nfce]` do `rustnf.toml` (`ambiente`, `serie`, `qr_versao`, `id_csc`, `largura_danfce`, `colunas_escpos`,
-    `motivo_offline`), que compartilha o emitente, o endereço, a IE, o CRT, o certificado, o cofre, as URLs de simulador e a
+    `motivo_offline`), que compartilha o emitente, o endereço, a IE, o CRT, o certificado, o cofre, as URLs de servidor de teste e a
     pasta de notas da NF-e. A seção igual ao padrão não é gravada, então um arquivo que não a usa sai idêntico.
   * O CSC (valor) vai só para o cofre, sob a chave `csc:<documento>:<ambiente>:<idCSC>` (por `rustnf nfce csc guardar`,
     `testar` e `apagar`; lido de uma linha do stdin ou de `--csc-env`, nunca de argumento). Com `qr_versao = 2` e sem CSC no
@@ -1794,7 +1796,7 @@ alguma delas não é lido pela versão 0.4.0** (ela o trata como ilegível); o �
     conclusiva, repetição, cancelada ou denegada); o evento registrado vai para a pasta ao lado da nota. `baixar --ciencia`
     registra a ciência antes de consultar a chave, porque o Ambiente Nacional só entrega a NF-e completa a quem manifestou
     (NT 2014.002 v1.02d, item 3, texto do serviço e nota 1 da tabela de documentos; o desconhecimento não a libera).
-  * `[nfe.urls]` aceita `distribuicao` (endereço do simulador). Na API e no MCP, tudo o que fala com o Ambiente Nacional exige
+  * `[nfe.urls]` aceita `distribuicao` (endereço do servidor de teste). Na API e no MCP, tudo o que fala com o Ambiente Nacional exige
     `--permitir-emissao` e o Bearer; `listar_recebidas` não usa a rede, mas lê os documentos da empresa e exige o mesmo.
     `tools/list` autenticado passa de 22 para 26 ferramentas; sem o Bearer continua com 7.
 * NF-e: o código do crédito presumido (`cCredPres`) passa a ser conferido pela tabela oficial (IT 2025.002 v1.70, 13
@@ -1835,7 +1837,7 @@ alguma delas não é lido pela versão 0.4.0** (ela o trata como ilegível); o �
   certificado A1 real foi usado e nenhuma SEFAZ real foi chamada.**
   * Configuração: seção `[nfe]` (`ambiente`, `uf`, `ie`, `crt`, `regime_pis_cofins`, `serie`, `contingencia` e
     `motivo_contingencia`, `fantasia`, `tempo_limite_s`, `tentativas_retorno`, `intervalo_retorno_s`, `canhoto`, `ca_pem`),
-    `[nfe.endereco]` e `[nfe.urls]` (endereços de um simulador local), e as variáveis `RUSTNF_NFE_AMBIENTE`,
+    `[nfe.endereco]` e `[nfe.urls]` (endereços de um servidor de teste local), e as variáveis `RUSTNF_NFE_AMBIENTE`,
     `RUSTNF_NFE_SERIE`, `RUSTNF_NFE_CONTINGENCIA` e `RUSTNF_NFE_TEMPO_LIMITE`. O CNPJ ou CPF, o nome e o município do
     `[emitente]`, o certificado e o cofre do `[sefin]`, a folga do relógio e a pasta de `[notas]` valem também para a NF-e.
     O ambiente da NF-e (`homologacao` por padrão) é independente do `[sefin].ambiente` da NFS-e. O arquivo da versão 0.4.0
@@ -1931,7 +1933,7 @@ alguma delas não é lido pela versão 0.4.0** (ela o trata como ilegível); o �
   * `nfe::sefaz::limbo`: a varredura das notas enviadas sem resultado (espera crescente, aviso, reenvio da mesma NF-e).
   * Transporte real: `reqwest` com mTLS pelo certificado A1, raízes vigentes da AC Raiz da ICP-Brasil somadas às do
     `webpki-roots` só neste cliente (`dados/icp_brasil_raizes.crt`), tempo limite configurável, resposta limitada a 16
-    MB e raiz extra para simulador local. O que o `nfse::sefin` já fazia para montar o cliente TLS agora mora num módulo
+    MB e raiz extra para servidor de teste local. O que o `nfse::sefin` já fazia para montar o cliente TLS agora mora num módulo
     comum (`https`), sem mudar o comportamento dele.
   * A recuperação da nota e a varredura do limbo partiram da `gaialib`; aqui foram reescritas e cobertas por casos novos.
 * NF-e (modelo 55), base da biblioteca, atrás da feature `nfe` (sem dependência nova). **A NF-e ainda não emite (o envio vem no item do cliente da SEFAZ, acima)**: só

@@ -79,7 +79,7 @@ pub(super) fn localmente(acao: AcaoRecebidas, config: Option<&Path>) -> Result<(
     }
 }
 
-/// As acoes que usam o Ambiente Nacional, com o contexto ja montado (os testes passam um cliente de transporte falso).
+/// As acoes que usam o Ambiente Nacional, com o contexto ja montado (os testes passam um cliente de transporte de teste).
 pub(super) async fn com<T: Transporte>(
     ctx: &Contexto<'_, T>,
     acao: AcaoRecebidas,

@@ -241,7 +241,7 @@ pub fn aviso_da_consulta_recusada(chave: &str, cstat: &str, motivo: &str) -> Str
 }
 
 /// A porta da varredura: consultar pela chave e reenviar a MESMA NF-e (sincrono). O [`ClienteSefaz`] a implementa; o
-/// teste usa um falso.
+/// teste usa um proprio.
 #[async_trait]
 pub trait Sefaz: Send + Sync {
     /// Consulta a chave (com a NF-e, a nota autorizada volta com o `nfeProc`).

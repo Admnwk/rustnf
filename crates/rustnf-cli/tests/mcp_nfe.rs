@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As ferramentas MCP da NF-e (`POST /mcp`, revisao 2026-07-28), sobre o transporte falso da SEFAZ: `tools/list` com e sem
+//! As ferramentas MCP da NF-e (`POST /mcp`, revisao 2026-07-28), sobre o transporte de teste da SEFAZ: `tools/list` com e sem
 //! o Bearer, uma chamada por ferramenta e desfecho, recusa fiscal como `isError`, campo desconhecido recusado sem envio
 //! e o `inputSchema` de cada ferramenta. Nenhum teste chama a SEFAZ.
 
@@ -11,7 +11,7 @@ mod comum;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use base64::Engine;
-use comum::nfe_falso::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use rustnf_cli::mcp::schemas_nfe::campos_do_pedido;
 use serde_json::{json, Value};
@@ -168,7 +168,7 @@ async fn sem_permitir_emissao_so_a_leitura_existe_e_a_de_efeito_e_desconhecida()
 #[tokio::test]
 async fn ferramenta_de_efeito_sem_bearer_e_401_e_nada_e_enviado() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     for nome in EFEITO {
         let (st, h, _) = enviar(
             &app,
@@ -182,7 +182,7 @@ async fn ferramenta_de_efeito_sem_bearer_e_401_e_nada_e_enviado() {
         assert_eq!(st, StatusCode::UNAUTHORIZED, "{nome}");
         assert_eq!(h["www-authenticate"], "Bearer");
     }
-    assert_eq!(falso.restantes(), 1);
+    assert_eq!(gravador.restantes(), 1);
     assert!(notas.listar().unwrap().is_empty());
 }
 
@@ -262,7 +262,7 @@ async fn gerar_danfe_devolve_o_pdf_em_base64() {
 #[tokio::test]
 async fn emitir_autorizada_rejeitada_e_pendente() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             (
@@ -289,13 +289,13 @@ async fn emitir_autorizada_rejeitada_e_pendente() {
     assert_eq!(r["isError"], true, "{r}");
     assert_eq!(r["structuredContent"]["situacao"], "pendente");
     assert_eq!(notas.listar().unwrap().len(), 2);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn campo_desconhecido_recusa_sem_envio_e_argumento_a_mais_tambem() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfe(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let mut errado = pedido_nfe();
     errado["natop"] = json!("VENDA");
     errado["x_just"] = json!("Sem acesso a SEFAZ por queda do link de internet");
@@ -316,7 +316,7 @@ async fn campo_desconhecido_recusa_sem_envio_e_argumento_a_mais_tambem() {
     assert_eq!(r["isError"], true, "{r}");
     let r = chamar(&app, "retomar_pendentes_nfe", json!({"extra": 1})).await;
     assert_eq!(r["isError"], true, "{r}");
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
 }
 
@@ -324,7 +324,7 @@ async fn campo_desconhecido_recusa_sem_envio_e_argumento_a_mais_tambem() {
 async fn consultar_cancelar_corrigir_inutilizar_status_epec_e_retomar() {
     let p = Pasta::nova();
     let evt = |n: &'static str| ("NFeRecepcaoEvento4", evento("135", REGISTRADO, n));
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -412,13 +412,13 @@ async fn consultar_cancelar_corrigir_inutilizar_status_epec_e_retomar() {
         "{r}"
     );
 
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn registrar_epec_com_substitui_declara_o_campo_e_liga_a_nota_sem_resposta() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -468,9 +468,9 @@ async fn registrar_epec_com_substitui_declara_o_campo_e_liga_a_nota_sem_resposta
             .contains("substitui"),
         "{r}"
     );
-    assert_eq!(falso.restantes(), 0, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 0, "nada foi enviado");
 
-    falso.empilhar(
+    gravador.empilhar(
         "NFeRecepcaoEvento4",
         evento(
             "136",
@@ -488,7 +488,7 @@ async fn registrar_epec_com_substitui_declara_o_campo_e_liga_a_nota_sem_resposta
 #[tokio::test]
 async fn retomar_pendentes_fecha_a_mesma_chave() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfe(
+    let (app, gravador, notas) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -501,7 +501,7 @@ async fn retomar_pendentes_fecha_a_mesma_chave() {
         .as_str()
         .unwrap()
         .to_string();
-    falso.empilhar("NFeConsultaProtocolo4", consulta("100", OK, NPROT));
+    gravador.empilhar("NFeConsultaProtocolo4", consulta("100", OK, NPROT));
     // a retomada so' consulta nota com mais de 1 segundo
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let r = chamar(&app, "retomar_pendentes_nfe", json!({})).await;
@@ -542,7 +542,7 @@ fn os_campos_do_schema_do_pedido_existem_no_leiaute() {
 async fn entrega_pelo_mcp_comprova_e_cancela_e_recusa_sem_rede() {
     let p = Pasta::nova();
     let evt = |n: &'static str| ("NFeRecepcaoEvento4", evento("135", REGISTRADO, n));
-    let (app, falso, _) = app_nfe(
+    let (app, gravador, _) = app_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -578,7 +578,7 @@ async fn entrega_pelo_mcp_comprova_e_cancela_e_recusa_sem_rede() {
     )
     .await;
     assert_eq!(r["isError"], true, "{r}");
-    assert_eq!(falso.restantes(), 1, "uma recusa foi a SEFAZ");
+    assert_eq!(gravador.restantes(), 1, "uma recusa foi a SEFAZ");
     let r = chamar(
         &app,
         "cancelar_entrega_nfe",
@@ -593,7 +593,7 @@ async fn entrega_pelo_mcp_comprova_e_cancela_e_recusa_sem_rede() {
         (Some(false), Some("110131")),
         "{r}"
     );
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 /// `tools/call` sem o Bearer; devolve o `result`.

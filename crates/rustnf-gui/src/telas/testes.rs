@@ -50,15 +50,15 @@ fn abrir(
 
 type Resposta = Result<(u16, Vec<u8>), FalhaRede>;
 
-/// Transporte falso: uma resposta fixa, e a lista do que foi pedido.
+/// Transporte de teste: uma resposta fixa, e a lista do que foi pedido.
 #[derive(Clone)]
-struct Falso {
+struct Gravador {
     resposta: Arc<Mutex<Resposta>>,
     pedidos: Arc<Mutex<Vec<String>>>,
 }
 
 #[async_trait::async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -73,9 +73,9 @@ impl Transporte for Falso {
     }
 }
 
-struct ConexaoFalsa(Falso);
+struct ConexaoDeTeste(Gravador);
 
-impl Conexao for ConexaoFalsa {
+impl Conexao for ConexaoDeTeste {
     fn testar(&self, preparo: Preparo) -> FuturoConexao {
         let transporte = self.0.clone();
         Box::pin(async move {
@@ -88,16 +88,16 @@ impl Conexao for ConexaoFalsa {
     }
 }
 
-fn conexao_que_responde(codigo: u16, corpo: &str) -> (Arc<ConexaoFalsa>, Falso) {
-    let falso = Falso {
+fn conexao_que_responde(codigo: u16, corpo: &str) -> (Arc<ConexaoDeTeste>, Gravador) {
+    let gravador = Gravador {
         resposta: Arc::new(Mutex::new(Ok((codigo, corpo.as_bytes().to_vec())))),
         pedidos: Arc::default(),
     };
-    (Arc::new(ConexaoFalsa(falso.clone())), falso)
+    (Arc::new(ConexaoDeTeste(gravador.clone())), gravador)
 }
 
 fn sem_rede() -> Arc<dyn Conexao> {
-    Arc::new(ConexaoFalsa(Falso {
+    Arc::new(ConexaoDeTeste(Gravador {
         resposta: Arc::new(Mutex::new(Err(FalhaRede::Rede("teste sem rede".into())))),
         pedidos: Arc::default(),
     }))
@@ -422,7 +422,7 @@ fn testar_conexao_nao_trava_a_tela_e_mostra_o_resultado(cx: &mut TestAppContext)
     let pasta = PastaTemporaria::nova("janela-conexao");
     let pfx = pasta.certificado("a.pfx", CNPJ, SENHA, 365);
     let arquivo = arquivo_completo(&pasta, &pfx);
-    let (conexao, falso) = conexao_que_responde(
+    let (conexao, gravador) = conexao_que_responde(
         404,
         r#"{"tipoAmbiente":2,"versaoAplicativo":"SefinNacional_1.8.0","erro":{"codigo":"E2401","descricao":"Chave de acesso nao encontrada."}}"#,
     );
@@ -475,7 +475,7 @@ fn testar_conexao_nao_trava_a_tela_e_mostra_o_resultado(cx: &mut TestAppContext)
         assert!(ok, "{texto}");
         assert!(texto.contains("Conexao com o SEFIN ok"), "{texto}");
     });
-    assert_eq!(falso.pedidos.lock().unwrap().len(), 1);
+    assert_eq!(gravador.pedidos.lock().unwrap().len(), 1);
 }
 
 #[gpui_kit::test]

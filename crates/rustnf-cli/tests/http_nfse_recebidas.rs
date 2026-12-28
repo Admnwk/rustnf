@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As rotas `/recebidas` em memoria, sobre o transporte falso e uma pasta temporaria: o que exige o Bearer e a emissao, a
+//! As rotas `/recebidas` em memoria, sobre o transporte de teste e uma pasta temporaria: o que exige o Bearer e a emissao, a
 //! sincronizacao e cada desfecho dela, a lista, a nota, o cursor e o campo desconhecido. Nenhum teste chama o ADN.
 
 mod comum;
@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 use axum::Router;
-use comum::adn_falso::*;
+use comum::adn_respostas::*;
 use comum::*;
 use rustnf_app::config::Emitente;
 use rustnf_app::notas::Notas;
@@ -25,10 +25,10 @@ fn emitente() -> Emitente {
     }
 }
 
-fn estado(pasta: &Pasta, falso: &Falso, com_pasta: bool) -> Estado {
+fn estado(pasta: &Pasta, gravador: &Gravador, com_pasta: bool) -> Estado {
     let e = Estado::com_emissao(
         Config::default(),
-        Arc::new(cliente(falso.clone())),
+        Arc::new(cliente(gravador.clone())),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_emitente(emitente());
@@ -39,9 +39,9 @@ fn estado(pasta: &Pasta, falso: &Falso, com_pasta: bool) -> Estado {
     }
 }
 
-fn app(pasta: &Pasta, respostas: Vec<Resp>) -> (Router, Falso) {
-    let falso = Falso::novo(roteiro(respostas));
-    (roteador(estado(pasta, &falso, true)), falso)
+fn app(pasta: &Pasta, respostas: Vec<Resp>) -> (Router, Gravador) {
+    let gravador = Gravador::novo(roteiro(respostas));
+    (roteador(estado(pasta, &gravador, true)), gravador)
 }
 
 fn get(rota: &str, token: bool) -> axum::http::Request<axum::body::Body> {
@@ -85,7 +85,7 @@ fn fila_de_exemplo() -> (Vec<Resp>, String, String) {
 #[tokio::test]
 async fn sem_emissao_as_rotas_nao_existem_e_sem_o_bearer_sao_401() {
     let p = Pasta::nova();
-    let falso = Falso::novo(vec![]);
+    let gravador = Gravador::novo(vec![]);
     let leitura = roteador(Estado::somente_leitura(Config::default()));
     let rotas = [
         ("GET", "/recebidas"),
@@ -102,14 +102,14 @@ async fn sem_emissao_as_rotas_nao_existem_e_sem_o_bearer_sao_401() {
         let (st, _, _) = enviar(&app, requisicao(metodo, rota, &[], vec![])).await;
         assert_eq!(st, StatusCode::UNAUTHORIZED, "{metodo} {rota}");
     }
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 }
 
 #[tokio::test]
 async fn sincronizar_lista_mostra_e_diz_o_cursor() {
     let p = Pasta::nova();
     let (respostas, tomador, emitente) = fila_de_exemplo();
-    let (app, falso) = app(&p, respostas);
+    let (app, gravador) = app(&p, respostas);
 
     // sem corpo vale o padrao
     let (st, _, corpo) = enviar(&app, post_vazio("/recebidas/sincronizar")).await;
@@ -130,13 +130,13 @@ async fn sincronizar_lista_mostra_e_diz_o_cursor() {
             .contains("numero 6 foi usada fora do rustnf"),
         "{v}"
     );
-    assert_eq!(falso.chamadas().len(), 2);
+    assert_eq!(gravador.chamadas().len(), 2);
 
     // a segunda sincronizacao nao vai a rede: ainda nao e' hora (200, status aguarde)
     let (st, _, corpo) = enviar(&app, post_vazio("/recebidas/sincronizar")).await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(json_do_corpo(&corpo)["status"], "aguarde");
-    assert_eq!(falso.chamadas().len(), 2);
+    assert_eq!(gravador.chamadas().len(), 2);
 
     let (st, _, corpo) = enviar(&app, get("/recebidas", true)).await;
     assert_eq!(st, StatusCode::OK);
@@ -199,7 +199,7 @@ async fn cada_desfecho_que_nao_e_sucesso_tem_o_seu_status_http() {
 #[tokio::test]
 async fn campo_desconhecido_lotes_fora_da_faixa_e_filtro_torto_sao_400_sem_chamada() {
     let p = Pasta::nova();
-    let (app, falso) = app(&p, vec![]);
+    let (app, gravador) = app(&p, vec![]);
     let auth = format!("Bearer {TOKEN}");
     for corpo in [json!({"lotes": 1, "extra": 2}), json!({"lotes": 0})] {
         let (st, _, _) = enviar(
@@ -231,7 +231,7 @@ async fn campo_desconhecido_lotes_fora_da_faixa_e_filtro_torto_sao_400_sem_chama
             String::from_utf8_lossy(&corpo)
         );
     }
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 }
 
 #[tokio::test]
@@ -246,8 +246,8 @@ async fn nota_que_nao_esta_na_pasta_e_404() {
 #[tokio::test]
 async fn sem_pasta_de_notas_o_que_configurar_e_dito() {
     let p = Pasta::nova();
-    let falso = Falso::novo(vec![]);
-    let app = roteador(estado(&p, &falso, false));
+    let gravador = Gravador::novo(vec![]);
+    let app = roteador(estado(&p, &gravador, false));
     for (metodo, rota) in [
         ("GET", "/recebidas"),
         ("GET", "/recebidas/cursor"),
@@ -269,5 +269,5 @@ async fn sem_pasta_de_notas_o_que_configurar_e_dito() {
             "{v}"
         );
     }
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 }

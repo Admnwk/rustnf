@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! As rotas `/notas` e `/certificado`, as ferramentas do MCP que fazem o mesmo e as marcas (`annotations`) de cada
-//! ferramenta por perfil. Nenhuma delas usa a rede: o transporte falso nao tem resposta nenhuma.
+//! ferramenta por perfil. Nenhuma delas usa a rede: o transporte de teste nao tem resposta nenhuma.
 
 mod comum;
 
@@ -33,7 +33,7 @@ fn app(p: &Pasta) -> Router {
     roteador(
         Estado::com_emissao(
             Config::default(),
-            emissor_falso(Falso::default()),
+            emissor_de_teste(Gravador::default()),
             Token::novo(TOKEN.into()).unwrap(),
         )
         .com_tokens(tokens)
@@ -200,7 +200,7 @@ async fn a_nota_de_teste_fica_fora_dos_totais_do_servidor_em_producao() {
     let app = roteador(
         Estado::com_emissao(
             Config::default(),
-            emissor_falso(Falso::default()),
+            emissor_de_teste(Gravador::default()),
             Token::novo(TOKEN.into()).unwrap(),
         )
         .com_em_teste(EmTeste::default())

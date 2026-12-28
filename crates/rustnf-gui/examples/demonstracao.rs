@@ -7,7 +7,7 @@
 //! chave ou pela DPS, cancelar, conferir a situacao das notas na Sefin, ver o historico de eventos de uma nota, pedir a
 //! analise fiscal do cancelamento e confirmar ou recusar uma nota recebida; e, para a NF-e (venda de mercadoria), ver as
 //! notas da pasta, abrir o DANFE, conferir na SEFAZ, cancelar, corrigir por carta, inutilizar numeros, retomar a nota
-//! sem resposta e testar a conexao, tudo com uma SEFAZ de mentira.
+//! sem resposta e testar a conexao, tudo com uma SEFAZ de teste.
 //!
 //! ```text
 //! cargo run -p rustnf-gui --features demonstracao --example demonstracao -- \
@@ -29,7 +29,7 @@
 //! demonstracao autorizou e as que estao na pasta de notas do ensaio. A nota autorizada entra de verdade na pasta de
 //! notas do arquivo de configuracao indicado: use uma pasta de ensaio.
 //!
-//! `--nfe-emissao` e' o roteiro da SEFAZ de mentira para a EMISSAO da NF-e pela janela (Nova nota, NF-e): `autorizada`
+//! `--nfe-emissao` e' o roteiro da SEFAZ de teste para a EMISSAO da NF-e pela janela (Nova nota, NF-e): `autorizada`
 //! (padrao); `rejeitada` recusa a primeira tentativa (NCM inexistente) e autoriza a seguinte com o mesmo numero;
 //! `sem-resposta` deixa a primeira sem resposta e a mesma chave e' achada autorizada no Retomar; `fora` diz que o servico
 //! esta parado (a pasta nao ganha a NF-e sem resposta, para a contingencia EPEC poder ser oferecida). A pasta de ensaio
@@ -43,28 +43,28 @@
 //! demonstracao nao usa o cofre do sistema (o QR Code padrao, versao 3, nao leva CSC); a senha do certificado e' a que a janela
 //! pede, como na NF-e.
 //!
-//! `--nfe-recebidas` e' o roteiro do Ambiente Nacional de mentira para as NF-e RECEBIDAS (as compras: Notas, Recebidas): `normal`
+//! `--nfe-recebidas` e' o roteiro do Ambiente Nacional de teste para as NF-e RECEBIDAS (as compras: Notas, Recebidas): `normal`
 //! (padrao) entrega tres notas novas quando a janela busca, e depois a fila esta em dia; `espera` bloqueia a busca por consultar
 //! demais (656) e a tela mostra ate que horas esperar; `vazio` diz que nao ha nada de novo. Com a `[nfe].uf` configurada, a pasta
 //! de ensaio ganha tres NF-e recebidas (uma so' com o resumo, uma completa com a ciencia da empresa e uma cancelada pelo emitente)
 //! e a resposta a nota (ciencia, confirmacao, desconhecimento, operacao nao realizada) segue o roteiro de `--nfe-evento`
 //! (`rejeitado` a recusa com 596, `sem-resposta` perde a primeira tentativa).
 //!
-//! `--nfse-recebidas` e' o roteiro do ADN de mentira para as NFS-e RECEBIDAS (Notas, Servicos (recebidas)): `normal` (padrao) entrega tres
+//! `--nfse-recebidas` e' o roteiro do ADN de teste para as NFS-e RECEBIDAS (Notas, Servicos (recebidas)): `normal` (padrao) entrega tres
 //! documentos novos quando a janela busca (um servico contratado, uma nota emitida em nome da empresa por outro sistema, com a DPS de
 //! numero acima do proximo, e o cancelamento de uma nota que a pasta ja tinha) e depois a fila esta em dia; `espera` faz a pasta de
 //! ensaio nascer com a espera de uma hora do ADN (o botao fica desligado ate la); `vazio` diz que nao ha nada de novo. A pasta de
-//! ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de mentira so' existe com o
+//! ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de teste so' existe com o
 //! CNPJ ou o CPF do emitente configurado.
 //!
-//! `--nfse-recebidas` e' o roteiro do ADN de mentira para as NFS-e RECEBIDAS (Notas, Servicos (recebidas)): `normal` (padrao) entrega
+//! `--nfse-recebidas` e' o roteiro do ADN de teste para as NFS-e RECEBIDAS (Notas, Servicos (recebidas)): `normal` (padrao) entrega
 //! tres documentos novos quando a janela busca (um servico contratado, uma nota emitida em nome da empresa por outro sistema, com a
 //! DPS de numero acima do proximo, e o cancelamento de uma nota que a pasta ja tinha) e depois a fila esta em dia; `espera` faz a
 //! pasta de ensaio nascer com a espera de uma hora do ADN (o botao fica desligado ate la); `vazio` diz que nao ha nada de novo. A
-//! pasta de ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de mentira so' existe
+//! pasta de ensaio ganha duas NFS-e recebidas (um servico contratado e outro contratado e cancelado). O ADN de teste so' existe
 //! com o CNPJ ou o CPF do emitente configurado.
 //!
-//! `--aguardando` e' o roteiro do assistente de mentira (Pedidos do assistente): `normal` (padrao) semeia a pasta de ensaio com os
+//! `--aguardando` e' o roteiro do assistente de teste (Pedidos do assistente): `normal` (padrao) semeia a pasta de ensaio com os
 //! pedidos que o assistente preparou, criados pela propria camada de aplicacao (a mesma do servidor e do `rustnf mcp`): uma NFS-e em
 //! producao restrita, uma NF-e em producao (so' com a `[nfe].uf` configurada), um cancelamento, um pedido ja confirmado, um recusado,
 //! um expirado e um que estoura o limite por nota; se o arquivo de ensaio nao tem nenhum `[limites]`, a demonstracao grava nele o
@@ -77,7 +77,7 @@
 //! ISS, um com IBS/CBS e um com valor padrao); `vazio` nao semeia nada e a tela mostra o estado vazio. A pasta que ja tem
 //! cadastros fica como esta.
 //!
-//! `--nfe-evento` e' o roteiro da SEFAZ de mentira da NF-e para o cancelamento, a carta de correcao e a inutilizacao:
+//! `--nfe-evento` e' o roteiro da SEFAZ de teste da NF-e para o cancelamento, a carta de correcao e a inutilizacao:
 //! `registrado` (padrao); `rejeitado` recusa (o cancelamento com 501, o prazo; a carta e a inutilizacao com outro
 //! codigo); `sem-resposta` deixa a primeira tentativa sem resposta e registra na segunda. Com a `[nfe]` configurada
 //! (pelo menos a UF), o programa semeia a pasta de ensaio com tres NF-e: uma autorizada, uma cancelada e uma sem

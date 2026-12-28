@@ -4,7 +4,7 @@
 
 //! A secao "NF-e" das Configuracoes: o que se edita de `[nfe]` e `[nfe.endereco]`, com as mascaras e as conferencias
 //! campo a campo, o regime em palavras e o resultado do "Testar conexao com a SEFAZ". O que a tela nao edita
-//! (`ca_pem` e `[nfe.urls]`, de simulador) segue como esta no arquivo. Sem janela.
+//! (`ca_pem` e `[nfe.urls]`, de servidor de teste) segue como esta no arquivo. Sem janela.
 
 use std::collections::BTreeMap;
 

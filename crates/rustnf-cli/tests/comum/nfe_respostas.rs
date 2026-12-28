@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O transporte falso da SEFAZ e as respostas montadas a mao, com documentos e nomes ficticios. Nenhum teste chama a rede.
+//! O transporte de teste da SEFAZ e as respostas montadas a mao, com documentos e nomes ficticios. Nenhum teste chama a rede.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -17,9 +17,9 @@ pub type Resposta = Box<dyn Fn(&str) -> Result<(u16, Vec<u8>), FalhaRede> + Send
 
 /// Transporte com roteiro: cada chamada tira a proxima resposta, montada do pedido que chegou.
 #[derive(Clone, Default)]
-pub struct FalsoNfe(Arc<Mutex<VecDeque<(&'static str, Resposta)>>>);
+pub struct GravadorNfe(Arc<Mutex<VecDeque<(&'static str, Resposta)>>>);
 
-impl FalsoNfe {
+impl GravadorNfe {
     pub fn novo(r: Vec<(&'static str, Resposta)>) -> Self {
         Self(Arc::new(Mutex::new(r.into())))
     }
@@ -35,7 +35,7 @@ impl FalsoNfe {
 }
 
 #[async_trait]
-impl Transporte for FalsoNfe {
+impl Transporte for GravadorNfe {
     async fn enviar(
         &self,
         url: &str,
@@ -192,7 +192,7 @@ use rustnf_cli::http::nfe::dinamico;
 use rustnf_cli::http::{roteador, Config, Estado, ServidorNfe, Token};
 use serde_json::{json, Value};
 
-use super::{a1, emissor_falso, Falso, Pasta, TOKEN};
+use super::{a1, emissor_de_teste, Gravador, Pasta, TOKEN};
 
 /// A configuracao de um emitente ficticio de SP no Simples, com a pasta de notas dentro de `p`.
 pub fn config_nfe(p: &Pasta) -> ConfigApp {
@@ -222,35 +222,35 @@ pub fn pedido_nfe() -> Value {
     })
 }
 
-/// O servidor com emissao e a NF-e sobre o transporte falso com o `roteiro`. Devolve tambem o transporte (para contar o que
+/// O servidor com emissao e a NF-e sobre o transporte de teste com o `roteiro`. Devolve tambem o transporte (para contar o que
 /// sobrou do roteiro) e a pasta de notas.
 pub fn app_nfe(
     pasta: &Pasta,
     roteiro: Vec<(&'static str, Resposta)>,
-) -> (Router, FalsoNfe, NotasNfe) {
+) -> (Router, GravadorNfe, NotasNfe) {
     let config = config_nfe(pasta);
     let notas = NotasNfe::abrir(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
+    let gravador = GravadorNfe::novo(roteiro);
     let cliente =
-        ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(falso.clone()))
+        ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(gravador.clone()))
             .unwrap()
             .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
             .com_dormir(|_| Box::pin(async {}));
     let nfe = ServidorNfe::com_cliente(config, Some(notas.clone()), cliente, a1());
     let estado = Estado::com_emissao(
         Config::default(),
-        emissor_falso(Falso::default()),
+        emissor_de_teste(Gravador::default()),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_nfe(nfe);
-    (roteador(estado), falso, notas)
+    (roteador(estado), gravador, notas)
 }
 
 /// O servidor com emissao e SEM `[nfe]`: as acoes de efeito fiscal da NF-e dizem o que configurar.
 pub fn app_nfe_sem_configuracao() -> Router {
     roteador(Estado::com_emissao(
         Config::default(),
-        emissor_falso(Falso::default()),
+        emissor_de_teste(Gravador::default()),
         Token::novo(TOKEN.into()).unwrap(),
     ))
 }
@@ -266,18 +266,18 @@ pub fn app_nfe_leitura(pasta: &Pasta) -> Router {
 }
 
 /// Como [`app_nfe`], com os tres perfis de token e a pasta de notas da NFS-e (onde moram os pedidos aguardando e o
-/// registro): o servidor do agente de IA com a NF-e sobre o transporte falso.
+/// registro): o servidor do agente de IA com a NF-e sobre o transporte de teste.
 pub fn app_nfe_agente(
     pasta: &Pasta,
     roteiro: Vec<(&'static str, Resposta)>,
     preparar: &str,
     leitura: &str,
-) -> (Router, FalsoNfe) {
+) -> (Router, GravadorNfe) {
     let config = config_nfe(pasta);
     let notas = NotasNfe::abrir(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
+    let gravador = GravadorNfe::novo(roteiro);
     let cliente =
-        ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(falso.clone()))
+        ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), dinamico(gravador.clone()))
             .unwrap()
             .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
             .com_dormir(|_| Box::pin(async {}));
@@ -290,7 +290,7 @@ pub fn app_nfe_agente(
     .unwrap();
     let estado = Estado::com_emissao(
         Config::default(),
-        emissor_falso(Falso::default()),
+        emissor_de_teste(Gravador::default()),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_tokens(tokens)
@@ -298,5 +298,5 @@ pub fn app_nfe_agente(
         rustnf_app::notas::Notas::abrir(pasta.caminho("notas")).unwrap(),
     ))
     .com_nfe(nfe);
-    (roteador(estado), falso)
+    (roteador(estado), gravador)
 }

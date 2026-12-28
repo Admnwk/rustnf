@@ -2,8 +2,8 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! O servidor com a NFC-e (e, quando o teste pede, tambem a NF-e) sobre o transporte falso da SEFAZ, com emitente e documentos
-//! ficticios. As respostas da SEFAZ sao as de `nfe_falso`: a NFC-e usa os mesmos servicos de autorizacao, consulta e evento.
+//! O servidor com a NFC-e (e, quando o teste pede, tambem a NF-e) sobre o transporte de teste da SEFAZ, com emitente e documentos
+//! ficticios. As respostas da SEFAZ sao as de `nfe_respostas`: a NFC-e usa os mesmos servicos de autorizacao, consulta e evento.
 
 use axum::Router;
 use chrono::{TimeZone, Utc};
@@ -19,8 +19,8 @@ use rustnf_cli::http::Estado;
 use rustnf_cli::http::{roteador, Config, ServidorNfce, ServidorNfe, Token};
 use serde_json::{json, Value};
 
-use super::nfe_falso::{FalsoNfe, Resposta};
-use super::{a1, emissor_falso, Falso, Pasta, TOKEN};
+use super::nfe_respostas::{GravadorNfe, Resposta};
+use super::{a1, emissor_de_teste, Gravador, Pasta, TOKEN};
 
 /// O valor do CSC dos testes: ficticio, so' para procurar vazamento.
 pub const CSC_TESTE: &str = "ZZTESTECSC0123456789ABCDEF000000";
@@ -54,9 +54,9 @@ pub fn pedido_nfce() -> Value {
 
 fn cliente(
     config: &ConfigApp,
-    falso: &FalsoNfe,
+    gravador: &GravadorNfe,
 ) -> ClienteSefaz<rustnf_cli::http::nfe::TransporteDin> {
-    ClienteSefaz::com_transporte(config_sefaz(config).unwrap(), dinamico(falso.clone()))
+    ClienteSefaz::com_transporte(config_sefaz(config).unwrap(), dinamico(gravador.clone()))
         .unwrap()
         .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
         .com_dormir(|_| Box::pin(async {}))
@@ -65,29 +65,29 @@ fn cliente(
 fn estado(nfce: ServidorNfce) -> Estado {
     Estado::com_emissao(
         Config::default(),
-        emissor_falso(Falso::default()),
+        emissor_de_teste(Gravador::default()),
         Token::novo(TOKEN.into()).unwrap(),
     )
     .com_nfce(nfce)
 }
 
-/// O servidor com emissao e a NFC-e sobre o transporte falso com o `roteiro` (QR Code versao 3, sem CSC). Devolve tambem o
+/// O servidor com emissao e a NFC-e sobre o transporte de teste com o `roteiro` (QR Code versao 3, sem CSC). Devolve tambem o
 /// transporte (para contar o que sobrou do roteiro) e a pasta `nfce/` das notas.
 pub fn app_nfce(
     pasta: &Pasta,
     roteiro: Vec<(&'static str, Resposta)>,
-) -> (Router, FalsoNfe, NotasNfe) {
+) -> (Router, GravadorNfe, NotasNfe) {
     let config = config_nfce(pasta, false);
     let notas = NotasNfe::abrir_nfce(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
+    let gravador = GravadorNfe::novo(roteiro);
     let nfce = ServidorNfce::com_cliente(
         &config,
         Some(notas.clone()),
-        cliente(&config.como_nfce(), &falso),
+        cliente(&config.como_nfce(), &gravador),
         a1(),
         nfce::opcoes_qr(&CofreEmMemoria::novo(), &config.como_nfce()).unwrap(),
     );
-    (roteador(estado(nfce)), falso, notas)
+    (roteador(estado(nfce)), gravador, notas)
 }
 
 /// Como [`app_nfce`], mas com a NF-e ligada ao MESMO transporte: as duas notas de modelos diferentes na mesma serie numerica.
@@ -95,27 +95,27 @@ pub fn app_nfce(
 pub fn app_nfce_e_nfe(
     pasta: &Pasta,
     roteiro: Vec<(&'static str, Resposta)>,
-) -> (Router, FalsoNfe, NotasNfe, NotasNfe) {
+) -> (Router, GravadorNfe, NotasNfe, NotasNfe) {
     let config = config_nfce(pasta, false);
     let notas_nfce = NotasNfe::abrir_nfce(pasta.caminho("notas")).unwrap();
     let notas_nfe = NotasNfe::abrir(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
+    let gravador = GravadorNfe::novo(roteiro);
     let nfce = ServidorNfce::com_cliente(
         &config,
         Some(notas_nfce.clone()),
-        cliente(&config.como_nfce(), &falso),
+        cliente(&config.como_nfce(), &gravador),
         a1(),
         nfce::opcoes_qr(&CofreEmMemoria::novo(), &config.como_nfce()).unwrap(),
     );
     let nfe = ServidorNfe::com_cliente(
         config.clone(),
         Some(notas_nfe.clone()),
-        cliente(&config, &falso),
+        cliente(&config, &gravador),
         a1(),
     );
     (
         roteador(estado(nfce).com_nfe(nfe)),
-        falso,
+        gravador,
         notas_nfce,
         notas_nfe,
     )
@@ -125,7 +125,7 @@ pub fn app_nfce_e_nfe(
 pub fn app_nfce_com_csc(
     pasta: &Pasta,
     roteiro: Vec<(&'static str, Resposta)>,
-) -> (Router, FalsoNfe, NotasNfe) {
+) -> (Router, GravadorNfe, NotasNfe) {
     let config = config_nfce(pasta, true);
     let cofre = CofreEmMemoria::novo();
     nfce::csc::guardar(
@@ -135,42 +135,42 @@ pub fn app_nfce_com_csc(
     )
     .unwrap();
     let notas = NotasNfe::abrir_nfce(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
+    let gravador = GravadorNfe::novo(roteiro);
     let nfce = ServidorNfce::com_cliente(
         &config,
         Some(notas.clone()),
-        cliente(&config.como_nfce(), &falso),
+        cliente(&config.como_nfce(), &gravador),
         a1(),
         nfce::opcoes_qr(&cofre, &config.como_nfce()).unwrap(),
     );
-    (roteador(estado(nfce)), falso, notas)
+    (roteador(estado(nfce)), gravador, notas)
 }
 
 /// O servidor com o QR Code versao 2 e SEM CSC guardado (a NFC-e sem emissao, com a frase do que fazer) e a NF-e pronta.
 pub fn app_nfce_sem_csc(
     pasta: &Pasta,
     roteiro_nfe: Vec<(&'static str, Resposta)>,
-) -> (Router, FalsoNfe) {
+) -> (Router, GravadorNfe) {
     let config = config_nfce(pasta, true);
     let erro =
         nfce::opcoes_qr(&CofreEmMemoria::novo() as &dyn Cofre, &config.como_nfce()).unwrap_err();
     let notas_nfce = NotasNfe::abrir_nfce(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro_nfe);
+    let gravador = GravadorNfe::novo(roteiro_nfe);
     let nfe = ServidorNfe::com_cliente(
         config.clone(),
         Some(NotasNfe::abrir(pasta.caminho("notas")).unwrap()),
-        cliente(&config, &falso),
+        cliente(&config, &gravador),
         a1(),
     );
     let nfce = ServidorNfce::sem_emissao(&config, Some(notas_nfce), erro.to_string());
-    (roteador(estado(nfce).com_nfe(nfe)), falso)
+    (roteador(estado(nfce).com_nfe(nfe)), gravador)
 }
 
 /// O servidor com emissao e SEM configuracao: a NFC-e diz o que configurar.
 pub fn app_nfce_sem_configuracao() -> Router {
     roteador(Estado::com_emissao(
         Config::default(),
-        emissor_falso(Falso::default()),
+        emissor_de_teste(Gravador::default()),
         Token::novo(TOKEN.into()).unwrap(),
     ))
 }

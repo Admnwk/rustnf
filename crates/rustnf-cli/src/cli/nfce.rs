@@ -99,7 +99,7 @@ fn localmente(acao: AcaoNfce, config: Option<&Path>, cofre: &dyn Cofre) -> Resul
     }
 }
 
-/// As acoes que usam a SEFAZ, com o contexto ja montado (os testes passam um cliente de transporte falso). O contexto e'
+/// As acoes que usam a SEFAZ, com o contexto ja montado (os testes passam um cliente de transporte de teste). O contexto e'
 /// o da NFC-e: configuracao de `Config::como_nfce`, pasta `nfce/` e QR Code.
 ///
 /// # Errors

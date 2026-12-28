@@ -43,7 +43,7 @@ fn nfe_sem_ie(numero: i64) -> (String, String) {
 }
 
 /// Cliente de SP (ou da UF dada) com o relogio em 03/10/2026, com ou sem `sem_ie`.
-fn cliente_de(uf: &str, sem_ie: bool, f: Falso) -> ClienteSefaz<Falso> {
+fn cliente_de(uf: &str, sem_ie: bool, f: Gravador) -> ClienteSefaz<Gravador> {
     let mut cfg = Config::novo(uf, Homologacao);
     cfg.sem_ie = sem_ie;
     ClienteSefaz::com_transporte(cfg, f)
@@ -56,7 +56,7 @@ fn cliente_de(uf: &str, sem_ie: bool, f: Falso) -> ClienteSefaz<Falso> {
 async fn nota_sem_ie_vai_a_svrs_e_e_autorizada() {
     let (xml, chave) = nfe_sem_ie(70);
     assert!(!xml.contains("<IE>"), "{xml}");
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave))))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave))))]);
     let c = cliente_de("SP", true, f.clone());
     let r = c.autorizar(&xml).await.unwrap();
     assert!(r.autorizada(), "{r:?}");
@@ -66,7 +66,7 @@ async fn nota_sem_ie_vai_a_svrs_e_e_autorizada() {
 #[tokio::test]
 async fn nota_sem_ie_num_cliente_comum_e_recusada_antes_da_rede() {
     let (xml, _) = nfe_sem_ie(71);
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let c = cliente_de("SP", false, f.clone());
     let e = c.autorizar(&xml).await.unwrap_err();
     assert_eq!(e.campo, "IE", "{e}");
@@ -80,7 +80,7 @@ async fn nota_sem_ie_num_cliente_comum_e_recusada_antes_da_rede() {
 #[tokio::test]
 async fn nota_com_ie_num_cliente_sem_ie_e_recusada_antes_da_rede() {
     let (xml, _) = nfe(72, 2);
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let c = cliente_de("SP", true, f.clone());
     let e = c.autorizar(&xml).await.unwrap_err();
     assert_eq!(e.campo, "IE", "{e}");
@@ -90,7 +90,7 @@ async fn nota_com_ie_num_cliente_sem_ie_e_recusada_antes_da_rede() {
 #[tokio::test]
 async fn status_consulta_e_cancelamento_do_emitente_sem_ie_vao_a_svrs() {
     let (_, chave) = nfe_sem_ie(73);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (STA, ok(STA, &ret_status("107", "Servico em Operacao", ""))),
         (
             CON,
@@ -157,12 +157,12 @@ async fn carta_de_correcao_do_emitente_sem_ie_vai_a_svrs_e_a_da_serie_avulsa_fic
     let (_, chave) = nfe_sem_ie(75);
     let (_, avulsa) = nfe_de(&pedido_sem_ie(76, 890));
     let (_, com_ie) = nfe(77, 2);
-    let f = Falso::novo(vec![resposta(&chave), resposta(&avulsa)]);
+    let f = Gravador::novo(vec![resposta(&chave), resposta(&avulsa)]);
     let c = cliente_de("SP", true, f.clone());
     let r = c.corrigir(&certificado(), &chave, texto, 1).await.unwrap();
     assert!(r.registrado(), "{r:?}");
     c.corrigir(&certificado(), &avulsa, texto, 1).await.unwrap();
-    let f2 = Falso::novo(vec![resposta(&com_ie)]);
+    let f2 = Gravador::novo(vec![resposta(&com_ie)]);
     cliente_de("SP", false, f2.clone())
         .corrigir(&certificado(), &com_ie, texto, 1)
         .await
@@ -177,7 +177,7 @@ async fn carta_de_correcao_do_emitente_sem_ie_vai_a_svrs_e_a_da_serie_avulsa_fic
 async fn serie_avulsa_890_a_919_fica_na_uf() {
     let (_, chave) = nfe_de(&pedido_sem_ie(74, 890));
     assert_eq!(&chave[22..25], "890");
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         ok(
             CON,
@@ -194,7 +194,7 @@ async fn serie_avulsa_890_a_919_fica_na_uf() {
 
 #[tokio::test]
 async fn inutilizacao_do_emitente_sem_ie_vai_a_svrs() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         INU,
         ok(
             INU,

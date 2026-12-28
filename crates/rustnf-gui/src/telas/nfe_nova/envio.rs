@@ -17,6 +17,7 @@ use rustnf_app::segredo::Segredo;
 use super::{Acao, Etapa, EventoNovaNfe, Fase, NovaNfe};
 use crate::fora;
 use crate::modelo::ambiente::Ambiente;
+use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
@@ -415,12 +416,34 @@ impl NovaNfe {
                     // so' com o EPEC na pasta a nota de antes passa a ser a original dele
                     self.original = match anterior {
                         Fase::Desfecho(o) => Some(o),
+                        // a nota do EPEC, corrigida, sai com a mesma chave: a original dela e' a mesma
+                        _ if self.dados.corrige.is_some() => self.original.take(),
                         _ => None,
                     };
                     self.aplicar_desfecho(d, cx);
+                    // a retomada de antes ja se leu na tela de edicao, e fala de uma nota que mudou
+                    if matches!(self.fase, Fase::Desfecho(_)) {
+                        self.retomada = None;
+                        self.outras.clear();
+                    }
                 }
             },
             Feito::Retomada(resumo, novo, da_original) => {
+                let desta = [
+                    match &anterior {
+                        Fase::Desfecho(d) => chave_do(d),
+                        _ => None,
+                    },
+                    novo.as_ref().and_then(|(d, _)| chave_do(d)),
+                    (self.original.as_deref())
+                        .filter(|_| da_original)
+                        .and_then(chave_do),
+                ];
+                self.outras = (resumo.linhas.iter())
+                    .filter(|l| !desta.iter().flatten().any(|c| *c == l.chave))
+                    .filter(|l| matches!(l.gravidade, Gravidade::Aviso | Gravidade::Erro))
+                    .cloned()
+                    .collect();
                 self.retomada = Some(resumo);
                 let anterior = match self.original.take_if(|_| da_original) {
                     Some(o) => {
@@ -463,6 +486,18 @@ impl NovaNfe {
         let anterior = self.fase.clone();
         self.fase = Fase::Enviando(Etapa::Epec);
         self.terminou(Feito::Desfecho(d), anterior, cx);
+    }
+
+    /// O que a retomada pedida da fase de agora devolveu.
+    #[cfg(test)]
+    pub(in crate::telas) fn retomou_no_ensaio(
+        &mut self,
+        resumo: ResumoDaRetomada,
+        novo: Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)>,
+        cx: &mut Context<Self>,
+    ) {
+        let anterior = self.fase.clone();
+        self.terminou(Feito::Retomada(resumo, novo, false), anterior, cx);
     }
 
     /// Trata como a emissao terminou.

@@ -53,7 +53,7 @@ async fn pasta_cheia(rotulo: &str) -> Cenario {
     inutilizar(&ctx, None, 4, 5, "Numeros pulados no teste da pasta")
         .await
         .unwrap();
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     c
 }
 

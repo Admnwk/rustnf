@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cliente da SEFAZ com transporte falso, quando a resposta se perde ou a SEFAZ acusa duplicidade: a consulta acha a
+//! Cliente da SEFAZ com transporte de teste, quando a resposta se perde ou a SEFAZ acusa duplicidade: a consulta acha a
 //! nota ou diz que nao consta, 204 e 539, SOAP Fault, HTTP de erro, e o protocolo de outra chave que nao autoriza esta.
 
 mod nfe_sefaz_comum;
@@ -17,7 +17,7 @@ use rustnf::nfe::sefaz::Desfecho;
 async fn sem_resposta_a_consulta_acha_a_nota_autorizada_e_nao_ha_segundo_envio() {
     let (xml, chave) = nfe(9, 2);
     let p = prot_ok(&chave);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, tempo()),
         (
             CON,
@@ -40,7 +40,7 @@ async fn sem_resposta_a_consulta_acha_a_nota_autorizada_e_nao_ha_segundo_envio()
 #[tokio::test]
 async fn sem_resposta_e_a_consulta_diz_217_a_nota_nao_chegou_e_reenviar_a_mesma_e_seguro() {
     let (xml, chave) = nfe(10, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, tempo()),
         (
             CON,
@@ -90,7 +90,7 @@ async fn sem_resposta_e_a_consulta_diz_217_a_nota_nao_chegou_e_reenviar_a_mesma_
 #[tokio::test]
 async fn sem_resposta_nem_da_consulta_fica_sem_resposta_e_manda_consultar_e_nao_emitir_outra() {
     let (xml, _) = nfe(11, 2);
-    let f = Falso::novo(vec![(AUT, tempo()), (CON, tempo())]);
+    let f = Gravador::novo(vec![(AUT, tempo()), (CON, tempo())]);
     let (c, _) = cliente(f);
     let r = c.autorizar(&xml).await.unwrap();
     assert_eq!(r.desfecho, Desfecho::SemResposta);
@@ -121,7 +121,7 @@ async fn http_de_erro_html_de_proxy_e_fault_tambem_caem_na_consulta() {
     ];
     for (marca, resp) in casos {
         let (xml, chave) = nfe(12, 2);
-        let f = Falso::novo(vec![
+        let f = Gravador::novo(vec![
             (AUT, resp),
             (
                 CON,
@@ -141,7 +141,7 @@ async fn http_de_erro_html_de_proxy_e_fault_tambem_caem_na_consulta() {
 #[tokio::test]
 async fn http_de_erro_diz_o_que_e_em_palavras_sem_vazar_o_corpo() {
     let (xml, _) = nfe(13, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, Resp::R(503, b"SEGREDO-NO-CORPO".to_vec())),
         (CON, Resp::R(502, b"SEGREDO-NO-CORPO".to_vec())),
     ]);
@@ -173,7 +173,7 @@ async fn duplicidade_204_a_consulta_devolve_a_nota_ja_autorizada_e_nao_gera_outr
     let motivo = "Rejeicao: Duplicidade de NF-e [nRec:351000000000046]";
     let p204 = prot(&chave, "204", motivo, "");
     let p_ok = prot_ok(&chave);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_sinc(&p204))),
         (
             CON,
@@ -209,7 +209,7 @@ async fn duplicidade_204_com_consulta_217_e_contradicao_e_nao_manda_reenviar() {
         "Rejeicao: Duplicidade de NF-e [nRec:351000000000047]",
         "",
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_sinc(&p204))),
         (
             CON,
@@ -239,7 +239,7 @@ async fn duplicidade_539_diz_que_o_numero_e_de_outra_chave_e_qual() {
         "Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso [chNFe:{outra}][nRec:351000000000048]"
     );
     let p539 = prot(&chave, "539", &motivo, "");
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_sinc(&p539))),
         (
             CON,
@@ -280,7 +280,7 @@ async fn duplicidade_539_com_chave_de_outro_emitente_ou_numero_nao_e_consultada(
         let motivo = format!(
             "Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso [chNFe:{citada}]"
         );
-        let f = Falso::novo(vec![(
+        let f = Gravador::novo(vec![(
             AUT,
             ok(AUT, &ret_envi_sinc(&prot(&chave, "539", &motivo, ""))),
         )]);
@@ -307,7 +307,7 @@ async fn duplicidade_539_com_chave_de_outro_emitente_ou_numero_nao_e_consultada(
 async fn protocolo_de_outra_chave_no_lote_nao_autoriza_esta_nota() {
     let (xml, chave) = nfe(19, 2);
     let (_, outra) = nfe(20, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&outra)))),
         (
             CON,
@@ -337,7 +337,7 @@ async fn protocolo_de_outra_chave_no_lote_nao_autoriza_esta_nota() {
 async fn consulta_com_protocolo_de_outra_chave_nao_vira_autorizada() {
     let (xml, chave) = nfe(21, 2);
     let (_, outra) = nfe(22, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         ok(
             CON,

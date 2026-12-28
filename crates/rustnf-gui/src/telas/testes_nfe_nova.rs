@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Testes da janela da Nova NF-e, no ambiente de teste do GPUI, com a SEFAZ de mentira (nunca a rede), cofre em memoria e
+//! Testes da janela da Nova NF-e, no ambiente de teste do GPUI, com a SEFAZ de teste (nunca a rede), cofre em memoria e
 //! pasta temporaria: o assistente do inicio ao fim (autorizada), o produto do cadastro e o produto novo, a rejeitada que se
 //! corrige e sai com o mesmo numero, o caminho do Retomar para a nota sem resposta (sem nota gemea), a SEFAZ fora e a
 //! contingencia EPEC (so' sem nota pendente), a producao sem a marcacao (zero chamadas), a nota anterior como modelo e a
@@ -30,7 +30,7 @@ use crate::demonstracao_nfe::{
 };
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
-use crate::modelo::nfe_nova::PassoNfe;
+use crate::modelo::nfe_nova::{CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::servicos::{FuturoNcm, NcmSemRede, Relogio, Servicos, TabelaNcm};
 use crate::testes_comuns::PastaTemporaria;
@@ -699,7 +699,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         enviada: false,
     };
     let autorizada = DesfechoNfeEmissao::Autorizada {
-        chave: epec.chave,
+        chave: epec.chave.clone(),
         numero: "4".into(),
         serie: "1".into(),
         protocolo: "135260000000004".into(),
@@ -707,14 +707,49 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         recuperada: false,
         avisos: Vec::new(),
     };
+    let da_segunda = LinhaDaRetomada {
+        chave: epec.chave,
+        numero: "4".into(),
+        texto: "a SEFAZ recusou a transmissão".into(),
+        gravidade: crate::modelo::certificado::Gravidade::Erro,
+        situacao: Some(Situacao::Epec),
+        enviada: true,
+    };
+    let resumo = ResumoDaRetomada {
+        gravidade: da_primeira.gravidade,
+        texto: String::new(),
+        linhas: vec![da_primeira, da_segunda],
+    };
+    // recusada a do EPEC, a tela volta a editar: o pedido da primeira aparece la', e so' ele
+    let recusada = DesfechoNfeEmissao::Rejeitada {
+        cstat: String::new(),
+        motivo: "NCM inexistente".into(),
+        o_que_fazer: "Corrija e envie de novo.".into(),
+        passo: PassoNfe::Conferir,
+        numero: "4".into(),
+        guia: None,
+    };
+    let corrige = CorrecaoNfe::da_linha(&notas.registro(&antes.substituida_por).unwrap()).unwrap();
     c.nova.update(cx, |n, cx| {
-        n.retomada = Some(ResumoDaRetomada {
-            gravidade: da_primeira.gravidade,
-            texto: String::new(),
-            linhas: vec![da_primeira],
-        });
-        n.fase = Fase::Desfecho(Box::new(autorizada));
-        cx.notify();
+        n.retomou_no_ensaio(resumo.clone(), Some((recusada, Some(corrige))), cx);
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(matches!(n.fase, Fase::Editando));
+        assert_eq!(n.outras.len(), 1, "{:?}", n.outras);
+        assert_eq!(n.outras[0].numero, "3");
+    });
+    assert!(existe(cx, &c, "nfe-outra-da-retomada"));
+    // corrigida e autorizada, a tela ainda diz o que fazer com a primeira, sem a recusa velha
+    c.nova
+        .update(cx, |n, cx| n.terminou_no_ensaio(autorizada.clone(), cx));
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(!existe(cx, &c, "nfe-outra-da-retomada"));
+    // autorizada na propria retomada
+    c.nova.update(cx, |n, cx| {
+        n.retomou_no_ensaio(resumo, Some((autorizada, None)), cx);
     });
     cx.run_until_parked();
     assert!(existe(cx, &c, "nfe-original-do-epec"));
@@ -881,7 +916,7 @@ fn em_producao_sem_a_marcacao_nao_ha_nenhuma_chamada(cx: &mut TestAppContext) {
         "{:?}",
         c.transporte.chamadas()
     );
-    // com a marcacao, o envio acontece (a SEFAZ aqui e' a de mentira)
+    // com a marcacao, o envio acontece (as respostas da SEFAZ aqui sao de teste)
     clicar(cx, &c, "nfe-entendo-efeito-fiscal");
     assert!(cx.update(|cx| c.nova.read(cx).pode_enviar()));
     clicar(cx, &c, "nfe-enviar");
@@ -1806,8 +1841,8 @@ fn a_classificacao_sugerida_pelo_ncm_vem_com_o_item_da_lei_e_a_pessoa_clica(
 
 // ---------------------------------------------------------------- Atualizar a tabela da NCM
 
-/// A tabela da NCM falsa: anota as pastas e responde, em ordem, as `respostas` (sem mexer no processo nem ir a rede).
-struct NcmFalso {
+/// A tabela da NCM dos testes: anota as pastas e responde, em ordem, as `respostas` (sem mexer no processo nem ir a rede).
+struct NcmDeTeste {
     carregadas: std::sync::Mutex<Vec<String>>,
     pedidas: std::sync::Mutex<Vec<String>>,
     /// `None` = a tarefa cai (`panic`).
@@ -1816,7 +1851,7 @@ struct NcmFalso {
     >,
 }
 
-impl TabelaNcm for NcmFalso {
+impl TabelaNcm for NcmDeTeste {
     fn carregar(&self, pasta: &str) -> Result<bool, rustnf_app::ncm::ErroAtualizacao> {
         self.carregadas.lock().unwrap().push(pasta.to_string());
         Ok(false)
@@ -1838,7 +1873,7 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
         ato: "Resolucao Gecex n 999/2027".into(),
         folhas: 10_600,
     };
-    let falso = Arc::new(NcmFalso {
+    let gravador = Arc::new(NcmDeTeste {
         carregadas: std::sync::Mutex::default(),
         pedidas: std::sync::Mutex::default(),
         respostas: std::sync::Mutex::new(vec![
@@ -1853,11 +1888,11 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
         RoteiroEmissao::Autorizada,
         Some(true),
         |_| {},
-        falso.clone(),
+        gravador.clone(),
     );
     // a carga da configuracao poe em uso a tabela gravada na pasta de notas
     let pasta = c.config.notas.pasta.clone();
-    assert!(falso.carregadas.lock().unwrap().contains(&pasta));
+    assert!(gravador.carregadas.lock().unwrap().contains(&pasta));
     mostrar_a_nova_nfe(cx, &c);
     para_quem(cx, &c);
     clicar(cx, &c, "nfe-continuar");
@@ -1867,7 +1902,7 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
     let buscar = cx.update(|cx| c.nova.read(cx).buscar_ncm.clone());
     assert_eq!(cx.update(|cx| buscar.read(cx).aviso_tabela()), None);
     // so' no clique vai a rede
-    assert!(falso.pedidas.lock().unwrap().is_empty());
+    assert!(gravador.pedidas.lock().unwrap().is_empty());
     let aviso = |cx: &mut TestAppContext,
                  b: Entity<super::buscar_codigo::BuscarCodigo>,
                  esperado: String| {
@@ -1884,7 +1919,7 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
     clicar(cx, &c, "buscar-ncm-atualizar");
     aviso(cx, buscar.clone(), atualizada.frase());
     assert_eq!(
-        *falso.pedidas.lock().unwrap(),
+        *gravador.pedidas.lock().unwrap(),
         [pasta.clone(), pasta.clone(), pasta]
     );
     // o dialogo segue aberto e o NCM do produto nao muda

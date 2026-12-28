@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As NFS-e recebidas de ponta a ponta: o cliente real da biblioteca sobre um transporte falso (nada toca a rede), a pasta
+//! As NFS-e recebidas de ponta a ponta: o cliente real da biblioteca sobre um transporte de teste (nada toca a rede), a pasta
 //! de notas de verdade e o relogio fixo.
 
 use rustnf::nfse::adn::PapelTitular;
@@ -64,7 +64,7 @@ async fn sincroniza_duas_notas_e_um_cancelamento() {
     let notas = Notas::abrir(p.caminho()).unwrap();
     let (ch_t, xml_t) = xml_tomador(5);
     let (ch_e, xml_e) = xml_emitente(6, "1", 6);
-    let (cliente, falso) = cliente(vec![
+    let (cliente, gravador) = cliente(vec![
         lote(vec![
             item_nfse(1, &ch_t, &xml_t),
             item_nfse(2, &ch_e, &xml_e),
@@ -101,8 +101,8 @@ async fn sincroniza_duas_notas_e_um_cancelamento() {
         "2026-11-29T10:00:00-03:00"
     );
     assert!(s.frase.contains("10:00"), "{}", s.frase);
-    assert_eq!(falso.urls().len(), 2);
-    assert!(falso.urls()[0].ends_with("/DFe/0?cnpjConsulta=11222333000181&lote=true"));
+    assert_eq!(gravador.urls().len(), 2);
+    assert!(gravador.urls()[0].ends_with("/DFe/0?cnpjConsulta=11222333000181&lote=true"));
 
     let mes = notas.pasta().join("recebidas").join("2026").join("10");
     assert!(mes.join(format!("{ch_t}-nfse.xml")).is_file());
@@ -176,10 +176,10 @@ async fn a_queda_na_gravacao_deixa_o_cursor_no_lote_anterior() {
 async fn nenhum_documento_grava_a_espera_e_a_chamada_seguinte_nao_vai_a_rede() {
     let p = PastaTemporaria::nova("recebidas-espera");
     let notas = Notas::abrir(p.caminho()).unwrap();
-    let (c, falso) = cliente(vec![nenhum()]);
+    let (c, gravador) = cliente(vec![nenhum()]);
     let primeira = rodar(&c, &notas, None).await.unwrap();
     assert_eq!(primeira.para_json()["status"], "em_dia");
-    assert_eq!(falso.urls().len(), 1);
+    assert_eq!(gravador.urls().len(), 1);
     assert!(
         arquivo_do_cursor(&notas).is_file(),
         "a espera ficou gravada no cursor"
@@ -187,7 +187,7 @@ async fn nenhum_documento_grava_a_espera_e_a_chamada_seguinte_nao_vai_a_rede() {
 
     // outra chamada, outro processo: so' o arquivo do cursor lembra da espera
     let segunda = rodar(&c, &notas, None).await.unwrap();
-    assert_eq!(falso.urls().len(), 1, "nao foi a rede");
+    assert_eq!(gravador.urls().len(), 1, "nao foi a rede");
     assert_eq!(segunda.para_json()["status"], "aguarde");
     assert!(segunda.erro().is_none(), "ainda nao e' hora nao e' falha");
     assert_eq!(
@@ -343,11 +343,11 @@ async fn cursor_torto_e_erro_e_nada_e_apagado_nem_chamado() {
     rodar(&c1, &notas, None).await.unwrap();
     std::fs::write(arquivo_do_cursor(&notas), "isto nao e' um cursor").unwrap();
 
-    let (c2, falso) = cliente(vec![]);
+    let (c2, gravador) = cliente(vec![]);
     let e = rodar(&c2, &notas, None).await.unwrap_err();
     assert!(e.to_string().contains("cursor das NFS-e recebidas"), "{e}");
     assert!(
-        falso.urls().is_empty(),
+        gravador.urls().is_empty(),
         "sem cursor legivel nao se chama o ADN"
     );
     assert_eq!(
@@ -390,12 +390,12 @@ async fn recusa_certificado_e_sem_resposta_tem_cada_um_seu_codigo_de_saida() {
 async fn lotes_fora_da_faixa_nao_chamam_a_rede() {
     let p = PastaTemporaria::nova("recebidas-uso");
     let notas = Notas::abrir(p.caminho()).unwrap();
-    let (c, falso) = cliente(vec![]);
+    let (c, gravador) = cliente(vec![]);
     for lotes in [0, LOTES_MAXIMO + 1] {
         let e = rodar(&c, &notas, Some(lotes)).await.unwrap_err();
         assert!(matches!(e, Erro::Uso(_)), "{e:?}");
     }
-    assert!(falso.urls().is_empty());
+    assert!(gravador.urls().is_empty());
 }
 
 #[tokio::test]
@@ -619,7 +619,7 @@ async fn comecar_numa_data_poe_o_cursor_antes_do_primeiro_nsu_e_nunca_volta() {
     let dia = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
     let hoje = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
     let (ch, xml) = xml_tomador(5);
-    let (c, falso) = cliente(vec![
+    let (c, gravador) = cliente(vec![
         Resp::json(
             200,
             json!({"StatusProcessamento": "DOCUMENTOS_LOCALIZADOS", "PrimeiroNSU": 500}),
@@ -632,20 +632,20 @@ async fn comecar_numa_data_poe_o_cursor_antes_do_primeiro_nsu_e_nunca_volta() {
     assert_eq!(ult_nsu(&notas), 499);
     let s = rodar(&c, &notas, None).await.unwrap();
     assert_eq!(s.ult_nsu, 500);
-    let urls = falso.urls();
+    let urls = gravador.urls();
     assert!(urls[0].ends_with("/DFe/PrimeiroNSU/2026-12-01"), "{urls:?}");
     assert!(
         urls[1].contains("/DFe/499?"),
         "a distribuicao pede a partir de 499 (exclusive): {urls:?}"
     );
     // o cursor andou: a data nao vale mais, e nada sai para a rede
-    let antes = falso.urls().len();
+    let antes = gravador.urls().len();
     let e = comecar_em(&c, &notas, dia, hoje).await.unwrap_err();
     assert!(
         matches!(e, Erro::Uso(ref m) if m.contains("nunca volta")),
         "{e:?}"
     );
-    assert_eq!(falso.urls().len(), antes);
+    assert_eq!(gravador.urls().len(), antes);
     assert_eq!(ult_nsu(&notas), 500);
 }
 
@@ -655,7 +655,7 @@ async fn comecar_numa_data_sem_documento_futura_ou_recusada_nao_mexe_no_cursor()
     let notas = Notas::abrir(p.caminho()).unwrap();
     let dia = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
     let hoje = NaiveDate::from_ymd_opt(2026, 12, 11).unwrap();
-    let (c, falso) = cliente(vec![
+    let (c, gravador) = cliente(vec![
         Resp::json(
             404,
             json!({"StatusProcessamento": "NENHUM_DOCUMENTO_LOCALIZADO"}),
@@ -675,7 +675,7 @@ async fn comecar_numa_data_sem_documento_futura_ou_recusada_nao_mexe_no_cursor()
         comecar_em(&c, &notas, futura, hoje).await,
         Err(Erro::Uso(_))
     ));
-    assert_eq!(falso.urls().len(), 2, "a data futura nao chama a rede");
+    assert_eq!(gravador.urls().len(), 2, "a data futura nao chama a rede");
     assert_eq!(ult_nsu(&notas), 0);
     assert!(!arquivo_do_cursor(&notas).exists());
 }

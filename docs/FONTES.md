@@ -141,7 +141,7 @@ Tudo que o rustnf implementa vem de documento público. Data de leitura: 2026-11
 * **Distribuição de DF-e: espaço de nomes e operação.** A NT 2014.002 (item 3) nomeia o serviço `NFeDistribuicaoDFe` e o
   método `nfeDistDFeInteresse`. A mensagem vai com o `nfeDadosMsg` DENTRO da operação (`nfeDistDFeInteresse` no espaço de
   nomes `http://www.portalfiscal.inf.br/nfe/wsdl/NFeDistribuicaoDFe`) e a resposta volta em `nfeDistDFeInteresseResult`:
-  o formato foi conferido numa biblioteca pública gerada do WSDL e no simulador local, **não no WSDL do Ambiente Nacional**
+  o formato foi conferido numa biblioteca pública gerada do WSDL e no servidor de teste local, **não no WSDL do Ambiente Nacional**
   (lê-lo é chamar o servidor); a ação SOAP é o espaço de nomes mais o método.
 * **Distribuição: a espera.** A NT manda esperar uma hora depois do 137 e do `ultNSU` igual ao `maxNSU` para uma nova
   DISTRIBUIÇÃO (`distNSU`); o bloqueio do 656 vale para qualquer consulta do CNPJ. O cliente espera só a distribuição no

@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `rustnf nfe recebidas`: a definicao da linha de comando, o codigo de saida de cada desfecho com transporte falso (por
+//! `rustnf nfe recebidas`: a definicao da linha de comando, o codigo de saida de cada desfecho com transporte de teste (por
 //! dentro do processo) e `listar`/`cursor` pelo binario de verdade. Nenhum teste chama o Ambiente Nacional.
 
 mod comum;
@@ -11,8 +11,8 @@ use std::process::Command;
 
 use chrono::{TimeZone, Utc};
 use clap::Parser;
-use comum::dfe_falso::*;
-use comum::nfe_falso::*;
+use comum::dfe_respostas::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use rustnf::nfe::sefaz::ClienteSefaz;
 use rustnf_app::config::Config;
@@ -25,8 +25,8 @@ struct Cenario {
     pasta: Pasta,
     config: Config,
     notas: NotasNfe,
-    cliente: ClienteSefaz<FalsoNfe>,
-    falso: FalsoNfe,
+    cliente: ClienteSefaz<GravadorNfe>,
+    gravador: GravadorNfe,
 }
 
 fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
@@ -41,8 +41,8 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
     pasta.escrever("rustnf.toml", texto.as_bytes());
     let config = Config::de_texto(&texto).unwrap();
     let notas = NotasNfe::abrir(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
-    let cliente = ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), falso.clone())
+    let gravador = GravadorNfe::novo(roteiro);
+    let cliente = ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), gravador.clone())
         .unwrap()
         .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
         .com_dormir(|_| Box::pin(async {}));
@@ -51,7 +51,7 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
         config,
         notas,
         cliente,
-        falso,
+        gravador,
     }
 }
 
@@ -149,16 +149,16 @@ fn o_completar_cobre_os_comandos_novos() {
 async fn sincronizar_sai_0_grava_e_antes_da_hora_nao_chama_a_rede() {
     let c = cenario(vec![]);
     let (proc, chave) = nota_recebida(&c.config, 1);
-    c.falso.empilhar(
+    c.gravador.empilhar(
         DIST,
         lote(2, 2, &[doc_resumo(1, &chave), doc_completa(2, &proc)]),
     );
     let r = c.rodar(&["sincronizar", "--json"]).await;
     assert_eq!(Cenario::codigo(&r), 0, "{r:?}");
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     assert_eq!(c.notas.recebidas().unwrap().listar().unwrap().len(), 1);
 
-    // dentro da hora de espera nada sai: se saisse, o transporte falso derrubaria o teste
+    // dentro da hora de espera nada sai: se saisse, o transporte de teste derrubaria o teste
     let r = c.rodar(&["sincronizar"]).await;
     assert_eq!(Cenario::codigo(&r), 0, "esperar nao e' falha: {r:?}");
 }
@@ -193,10 +193,11 @@ async fn o_656_sai_3_e_a_falta_de_resposta_sai_4() {
 async fn manifestar_registra_o_evento_e_a_recusa_antes_da_rede_sai_3() {
     let c = cenario(vec![]);
     let (_, chave) = nota_recebida(&c.config, 1);
-    c.falso.empilhar(DIST, lote(1, 1, &[doc_resumo(1, &chave)]));
+    c.gravador
+        .empilhar(DIST, lote(1, 1, &[doc_resumo(1, &chave)]));
     c.rodar(&["sincronizar"]).await.unwrap();
 
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeRecepcaoEvento4",
         evento("135", "Evento registrado e vinculado a NF-e", NPROT),
     );
@@ -219,14 +220,15 @@ async fn manifestar_registra_o_evento_e_a_recusa_antes_da_rede_sai_3() {
         .rodar(&["manifestar", "--chave", &chave, "--tipo", "nao-realizada"])
         .await;
     assert_eq!(Cenario::codigo(&r), 3, "{r:?}");
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn baixar_so_com_resumo_sai_3_e_diz_o_que_fazer() {
     let c = cenario(vec![]);
     let (_, chave) = nota_recebida(&c.config, 1);
-    c.falso.empilhar(DIST, lote(1, 1, &[doc_resumo(1, &chave)]));
+    c.gravador
+        .empilhar(DIST, lote(1, 1, &[doc_resumo(1, &chave)]));
     let r = c.rodar(&["baixar", "--chave", &chave]).await;
     assert_eq!(Cenario::codigo(&r), 3, "{r:?}");
     assert!(
@@ -239,7 +241,7 @@ async fn baixar_so_com_resumo_sai_3_e_diz_o_que_fazer() {
 async fn listar_e_cursor_pelo_binario_so_leem_a_pasta() {
     let c = cenario(vec![]);
     let (proc, chave) = nota_recebida(&c.config, 1);
-    c.falso
+    c.gravador
         .empilhar(DIST, lote(1, 1, &[doc_completa(1, &proc)]));
     c.rodar(&["sincronizar"]).await.unwrap();
 

@@ -699,7 +699,7 @@ fn notas_exportar_e_reindexar() {
     );
     assert_eq!(s.codigo, 2);
 
-    // os arquivos desta pasta sao de mentira (nao sao NF-e): o indice refeito sai vazio e conta o que ficou de fora
+    // os arquivos desta pasta sao de teste (nao sao NF-e): o indice refeito sai vazio e conta o que ficou de fora
     let s = rodar(&p, &["--config", &cfg, "nfe", "notas", "reindexar"], None);
     assert_eq!(s.codigo, 0, "{}", s.err);
     assert!(

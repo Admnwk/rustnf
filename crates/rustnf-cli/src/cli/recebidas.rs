@@ -67,7 +67,7 @@ pub(super) async fn executar(
 }
 
 /// `rustnf recebidas sincronizar` com o emissor, a pasta de notas e o `[emitente]` ja prontos (os testes passam um cliente de
-/// transporte falso). Imprime o resultado e devolve o erro dele, se houver: o resultado completo sai no stdout mesmo
+/// transporte de teste). Imprime o resultado e devolve o erro dele, se houver: o resultado completo sai no stdout mesmo
 /// quando a saida e' 3 ou 4.
 ///
 /// # Errors

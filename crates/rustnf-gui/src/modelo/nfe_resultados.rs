@@ -379,8 +379,12 @@ fn providencia(f: &Retomada) -> Option<String> {
             "a SEFAZ não tem esta nota: use Inutilizar números com o {}",
             f.numero
         ),
+        ("consultar", "nao_recebida") if f.espera_a_confirmacao() => {
+            "a SEFAZ não tem esta nota, trocada por outra em EPEC. Use Retomar de novo daqui a 1 hora, para confirmar: aí ela sai da lista"
+                .to_string()
+        }
         ("consultar", "nao_recebida") => {
-            "a SEFAZ não tem esta nota, e a venda está em outra, por EPEC. Use Retomar de novo daqui a 1 hora, para confirmar: aí ela sai da lista"
+            "a SEFAZ não tem esta nota, e o EPEC no lugar dela ainda está sem resposta: use Retomar de novo"
                 .to_string()
         }
         _ => aviso.clone(),
@@ -450,9 +454,13 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
                 "o EPEC não chegou a ser registrado e o prazo de 1 dia passou: a nota saiu da lista, e o número dela fica pulado, sem nada a enviar"
             },
         ),
+        ("numero_pulado", _) if f.venda_sem_nota() => (
+            Gravidade::Aviso,
+            "a SEFAZ confirmou que não tem esta nota, e ela saiu da lista. Confira a que estava no lugar dela, por EPEC: ela foi cancelada ou denegada, ou não se leu, e a venda pode ter ficado sem nota",
+        ),
         ("numero_pulado", _) => (
             Gravidade::Ok,
-            "a SEFAZ confirmou que não tem esta nota: ela saiu da lista, com o XML guardado. A venda está na outra, por EPEC, e o número desta fica pulado, sem nada a enviar",
+            "a SEFAZ confirmou que não tem esta nota, trocada por outra em EPEC: ela saiu da lista, e o número dela fica pulado, sem nada a enviar",
         ),
         ("outro_ambiente", _) => (
             Gravidade::Aviso,
@@ -741,8 +749,16 @@ mod testes {
     #[test]
     fn a_trocada_que_a_sefaz_nao_tem_onde_nao_se_inutiliza_espera_1_hora_e_sai_da_lista() {
         let mut f = feita("nao_recebida", "consultou", Some(Situacao::Pendente));
-        f.resultado = serde_json::json!({"substituida_por": "k2", "a_fazer": "consultar"});
+        f.resultado =
+            serde_json::json!({"substituida_por": "k2", "a_fazer": "consultar", "espera": "epec"});
         f.aviso = Some("a SEFAZ nao tem esta nota".into());
+        let texto = linha(&f).texto;
+        assert!(
+            texto.contains("EPEC no lugar dela ainda está sem resposta")
+                && !texto.contains("1 hora"),
+            "{texto}"
+        );
+        f.resultado["espera"] = "confirmacao".into();
         let r = ResumoDaRetomada::do_resultado(Ok(vec![f]));
         assert_eq!(r.gravidade, Gravidade::Aviso);
         let texto = &r.linhas[0].texto;
@@ -759,6 +775,11 @@ mod testes {
             texto.contains("saiu da lista") && !texto.to_lowercase().contains("inutiliz"),
             "{texto}"
         );
+        let mut f = feita("numero_pulado", "consultou", None);
+        f.resultado = serde_json::json!({"substituida_por": "k2", "sem_nota": true});
+        let l = linha(&f);
+        assert_eq!(l.gravidade, Gravidade::Aviso);
+        assert!(l.texto.contains("sem nota"), "{l:?}");
     }
 
     /// A NF-e do EPEC saiu, e a original ja estava autorizada: "tudo resolvido" esconderia a segunda nota da venda.

@@ -24,7 +24,7 @@ async fn health_diz_se_a_emissao_esta_ligada() {
     assert_eq!(v["status"], "ok");
     assert_eq!(v["emissao"], false);
     let (_, _, corpo) = enviar(
-        &app_emissao(Falso::default()),
+        &app_emissao(Gravador::default()),
         requisicao("GET", "/health", &[], vec![]),
     )
     .await;
@@ -34,7 +34,7 @@ async fn health_diz_se_a_emissao_esta_ligada() {
 #[tokio::test]
 async fn o_openapi_sai_sem_token_e_igual_com_e_sem_emissao() {
     let mut vistos = Vec::new();
-    for app in [app_leitura(), app_emissao(Falso::default())] {
+    for app in [app_leitura(), app_emissao(Gravador::default())] {
         let (st, _, corpo) = enviar(&app, requisicao("GET", "/openapi.json", &[], vec![])).await;
         assert_eq!(st, StatusCode::OK);
         vistos.push(json_do_corpo(&corpo));
@@ -213,7 +213,7 @@ async fn sem_a_opcao_as_rotas_de_emissao_nem_existem() {
 
 #[tokio::test]
 async fn emissao_exige_bearer() {
-    let app = app_emissao(Falso::default());
+    let app = app_emissao(Gravador::default());
     let chave = chave();
     let errado = "Bearer errado-errado-errado-errado-errado-errado";
     let rotas = [
@@ -240,9 +240,9 @@ async fn emissao_exige_bearer() {
 }
 
 #[tokio::test]
-async fn emitir_consultar_e_cancelar_com_transporte_falso() {
+async fn emitir_consultar_e_cancelar_com_transporte_de_teste() {
     let ch = chave();
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), autorizada(&ch)),
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
         (
@@ -254,7 +254,7 @@ async fn emitir_consultar_e_cancelar_com_transporte_falso() {
             ),
         ),
     ]);
-    let app = app_emissao(falso.clone());
+    let app = app_emissao(gravador.clone());
 
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
@@ -291,7 +291,7 @@ async fn emitir_consultar_e_cancelar_com_transporte_falso() {
     .await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
     assert_eq!(json_do_corpo(&corpo)["status"], "registrado");
-    assert_eq!(falso.chamadas().len(), 7, "{:?}", falso.chamadas());
+    assert_eq!(gravador.chamadas().len(), 7, "{:?}", gravador.chamadas());
 }
 
 #[tokio::test]
@@ -302,11 +302,11 @@ async fn emitir_e_cancelar_usam_o_emitente_e_a_pasta_de_notas_da_configuracao() 
     // a pasta ja tem as notas ate a 41: a proxima DPS e' a 42
     notas.confirmar_numero("1", 41).unwrap();
     let (ch, autorizada) = autorizada_completa(42);
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), autorizada),
         ("POST", "/eventos".into(), evento_registrado()),
     ]);
-    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let app = app_emissao_com_pasta(gravador.clone(), &pasta);
 
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &pedido_sem_emitente())).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
@@ -316,7 +316,7 @@ async fn emitir_e_cancelar_usam_o_emitente_e_a_pasta_de_notas_da_configuracao() 
     assert_eq!(v["numero_dps"], 42, "{v}");
 
     // o que foi enviado a Sefin tem os dados do emitente e o numero da pasta
-    let xml = dps_enviada(&falso, 0);
+    let xml = dps_enviada(&gravador, 0);
     for trecho in [
         "<CNPJ>11222333000181</CNPJ>",
         "<nDPS>42</nDPS>",
@@ -353,12 +353,12 @@ async fn duas_emissoes_ao_mesmo_tempo_nao_pegam_o_mesmo_numero() {
     notas.confirmar_numero("1", 41).unwrap();
     let (_, r1) = autorizada_completa(42);
     let (_, r2) = autorizada_completa(43);
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), r1),
         ("POST", "/nfse".into(), r2),
     ])
     .com_atraso(Duration::from_millis(50));
-    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let app = app_emissao_com_pasta(gravador.clone(), &pasta);
 
     let (a, b) = tokio::join!(
         enviar(&app, post_json_token("/emitir", &pedido_sem_emitente())),
@@ -371,8 +371,8 @@ async fn duas_emissoes_ao_mesmo_tempo_nao_pegam_o_mesmo_numero() {
     }
     numeros.sort_unstable();
     assert_eq!(numeros, [42, 43]);
-    assert!(dps_enviada(&falso, 0).contains("<nDPS>42</nDPS>"));
-    assert!(dps_enviada(&falso, 1).contains("<nDPS>43</nDPS>"));
+    assert!(dps_enviada(&gravador, 0).contains("<nDPS>42</nDPS>"));
+    assert!(dps_enviada(&gravador, 1).contains("<nDPS>43</nDPS>"));
     assert_eq!(notas.proximo_numero("1").unwrap(), 44);
 }
 
@@ -380,7 +380,11 @@ async fn duas_emissoes_ao_mesmo_tempo_nao_pegam_o_mesmo_numero() {
 async fn sem_emitente_e_sem_pasta_o_emitir_segue_como_era() {
     // servidor sem `[emitente]` e sem pasta de notas: o pedido completo emite e a resposta nao fala em pasta
     let ch = chave();
-    let app = app_emissao(Falso::novo(vec![("POST", "/nfse".into(), autorizada(&ch))]));
+    let app = app_emissao(Gravador::novo(vec![(
+        "POST",
+        "/nfse".into(),
+        autorizada(&ch),
+    )]));
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
     let v = json_do_corpo(&corpo);
@@ -390,13 +394,13 @@ async fn sem_emitente_e_sem_pasta_o_emitir_segue_como_era() {
     );
 
     // e o pedido sem numero continua recusado pela montagem, sem chegar a rede
-    let falso = Falso::default();
-    let app = app_emissao(falso.clone());
+    let gravador = Gravador::default();
+    let app = app_emissao(gravador.clone());
     let mut pedido = dps_valida();
     pedido.as_object_mut().unwrap().remove("numero");
     let (st, _, _) = enviar(&app, post_json_token("/emitir", &pedido)).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 }
 
 /// O pedido valido com um campo de nome errado na raiz e outro dentro de `valores`.
@@ -447,8 +451,8 @@ async fn campo_desconhecido_volta_na_resposta_e_e_recusado_com_estrito() {
 #[tokio::test]
 async fn emitir_recusa_o_campo_desconhecido_e_com_estrito_false_emite_e_avisa() {
     let ch = chave();
-    let falso = Falso::novo(vec![("POST", "/nfse".into(), autorizada(&ch))]);
-    let app = app_emissao(falso.clone());
+    let gravador = Gravador::novo(vec![("POST", "/nfse".into(), autorizada(&ch))]);
+    let app = app_emissao(gravador.clone());
     let pedido = pedido_com_nome_errado();
 
     // por padrao (e com ?estrito=true): 422 e nada sai para a rede
@@ -457,7 +461,7 @@ async fn emitir_recusa_o_campo_desconhecido_e_com_estrito_false_emite_e_avisa() 
         assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{rota}");
         assert_eq!(json_do_corpo(&corpo)["erro"]["campo"], "descontos");
     }
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 
     // com ?estrito=false: emite, e a resposta diz o que foi ignorado
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir?estrito=false", &pedido)).await;
@@ -495,18 +499,18 @@ async fn calcular_usa_as_aliquotas_da_configuracao() {
 
 #[tokio::test]
 async fn recusa_de_regra_nao_chega_a_sefin() {
-    let falso = Falso::default();
-    let app = app_emissao(falso.clone());
+    let gravador = Gravador::default();
+    let app = app_emissao(gravador.clone());
     let (ruim, campo) = dps_recusada();
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &ruim)).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(json_do_corpo(&corpo)["erro"]["campo"], campo);
-    assert!(falso.chamadas().is_empty());
+    assert!(gravador.chamadas().is_empty());
 }
 
 #[tokio::test]
 async fn rejeicao_da_sefin_vira_422_sem_xml_assinado() {
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "POST",
         "/nfse".into(),
         json_resp(
@@ -514,7 +518,7 @@ async fn rejeicao_da_sefin_vira_422_sem_xml_assinado() {
             json!({"erros": [{"codigo": "E0310", "descricao": "cTribNac"}]}),
         ),
     )]);
-    let app = app_emissao(falso);
+    let app = app_emissao(gravador);
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
     let texto = String::from_utf8_lossy(&corpo).to_string();
@@ -527,12 +531,12 @@ async fn rejeicao_da_sefin_vira_422_sem_xml_assinado() {
 
 #[tokio::test]
 async fn falha_de_rede_vira_502_e_nao_encontrada_404() {
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "POST",
         "/nfse".into(),
         Resp::F(rustnf::nfse::sefin::FalhaRede::Rede("sem conexao".into())),
     )]);
-    let app = app_emissao(falso);
+    let app = app_emissao(gravador);
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert!(st == StatusCode::BAD_GATEWAY, "{st}");
     assert_eq!(json_do_corpo(&corpo)["erro"]["codigo"], "sefin");
@@ -554,7 +558,7 @@ async fn falha_de_rede_vira_502_e_nao_encontrada_404() {
 #[tokio::test]
 async fn tempo_limite_vira_504() {
     // o envio cai na rede: o cliente consulta a DPS em seguida (uma 2a chamada), o que so' acontece se a emissao seguiu
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "POST",
         "/nfse".into(),
         Resp::F(rustnf::nfse::sefin::FalhaRede::Rede("caiu".into())),
@@ -564,8 +568,8 @@ async fn tempo_limite_vira_504() {
         tempo_limite: Duration::from_millis(50),
         ..Config::default()
     };
-    let espia = falso.clone();
-    let app = app_emissao_com(falso, config);
+    let espia = gravador.clone();
+    let app = app_emissao_com(gravador, config);
     let (st, _, corpo) = enviar(&app, post_json_token("/emitir", &dps_valida())).await;
     assert_eq!(st, StatusCode::GATEWAY_TIMEOUT);
     assert_eq!(json_do_corpo(&corpo)["erro"]["codigo"], "tempo_esgotado");
@@ -584,13 +588,13 @@ async fn tempo_limite_vira_504() {
 /// Sefin depois: quem repete o pedido nao emite duas notas.
 #[tokio::test]
 async fn quem_estoura_o_tempo_na_fila_nao_emite_depois() {
-    let falso = Falso::default().com_atraso(Duration::from_millis(600));
-    let espia = falso.clone();
+    let gravador = Gravador::default().com_atraso(Duration::from_millis(600));
+    let espia = gravador.clone();
     let config = Config {
         tempo_limite: Duration::from_millis(300),
         ..Config::default()
     };
-    let app = app_emissao_com(falso, config);
+    let app = app_emissao_com(gravador, config);
     let (a, b) = tokio::join!(
         enviar(&app, post_json_token("/emitir", &dps_valida())),
         async {
@@ -611,7 +615,7 @@ async fn quem_estoura_o_tempo_na_fila_nao_emite_depois() {
 
 #[tokio::test]
 async fn nunca_ha_cabecalho_cors() {
-    let app = app_emissao(Falso::default());
+    let app = app_emissao(Gravador::default());
     let pedidos = [
         requisicao(
             "GET",
@@ -699,7 +703,7 @@ fn get_com_token(rota: &str) -> axum::http::Request<axum::body::Body> {
 #[tokio::test]
 async fn consulta_da_dps_pelo_id() {
     let ch = chave();
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         (
             "GET",
             format!("/dps/{}", &ID_DPS[3..]),
@@ -712,7 +716,7 @@ async fn consulta_da_dps_pelo_id() {
         ),
         ("GET", format!("/nfse/{ch}"), nota(&ch)),
     ]);
-    let app = app_emissao(falso.clone());
+    let app = app_emissao(gravador.clone());
     let (st, _, corpo) = enviar(&app, get_com_token(&format!("/dps/{ID_DPS}"))).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
     let v = json_do_corpo(&corpo);
@@ -727,10 +731,10 @@ async fn consulta_da_dps_pelo_id() {
     let (st, _, corpo) = enviar(&app, get_com_token(&format!("/dps/{}", id_dps(9)))).await;
     assert_eq!(st, StatusCode::NOT_FOUND);
     assert_eq!(json_do_corpo(&corpo)["erro"]["codigo"], "nao_encontrada");
-    let antes = falso.chamadas().len();
+    let antes = gravador.chamadas().len();
     let (st, _, _) = enviar(&app, get_com_token("/dps/DPS123")).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(falso.chamadas().len(), antes);
+    assert_eq!(gravador.chamadas().len(), antes);
 }
 
 /// 200 sem a chave e 404 de proxy: a Sefin nao disse que a nota nao existe. E' falha de comunicacao (502), nem "nao
@@ -741,7 +745,7 @@ async fn consulta_da_dps_sem_resposta_da_sefin_e_502() {
         json_resp(200, json!({})),
         json_resp(404, json!({"erro": "Not Found"})),
     ] {
-        let app = app_emissao(Falso::novo(vec![("GET", "/dps/".into(), resposta)]));
+        let app = app_emissao(Gravador::novo(vec![("GET", "/dps/".into(), resposta)]));
         let (st, _, corpo) = enviar(&app, get_com_token(&format!("/dps/{ID_DPS}"))).await;
         let texto = String::from_utf8_lossy(&corpo).into_owned();
         assert_eq!(st, StatusCode::BAD_GATEWAY, "{texto}");
@@ -753,7 +757,7 @@ async fn consulta_da_dps_sem_resposta_da_sefin_e_502() {
 async fn consulta_de_evento_pela_chave_o_tipo_e_a_sequencia() {
     let ch = chave();
     let outra = chave_dfe::montar_nfse(3550308, "11222333000181", 43, "2610", Some(1), 2).unwrap();
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         (
             "GET",
             format!("/nfse/{ch}/eventos/101103/1"),
@@ -765,7 +769,7 @@ async fn consulta_de_evento_pela_chave_o_tipo_e_a_sequencia() {
             evento_consultado(&ch, "101103", 1),
         ),
     ]);
-    let app = app_emissao(falso);
+    let app = app_emissao(gravador);
     let (st, _, corpo) = enviar(&app, get_com_token(&format!("/nfse/{ch}/eventos/101103/1"))).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
     let v = json_do_corpo(&corpo);
@@ -798,12 +802,12 @@ async fn registro_de_evento_marca_a_pasta_e_recusa_o_que_o_contribuinte_nao_pede
     let pasta = p.caminho("notas");
     let notas = Notas::abrir(&pasta).unwrap();
     let ch = guardar_nota_do_danfse(&notas);
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "POST",
         "/eventos".into(),
         evento_registrado_de(&ch, "101103"),
     )]);
-    let app = app_emissao_com_pasta(falso.clone(), &pasta);
+    let app = app_emissao_com_pasta(gravador.clone(), &pasta);
     let corpo = json!({"chave": ch, "tipo": "101103", "motivo": "1", "justificativa": "Valor digitado errado na nota"});
     let (st, _, resp) = enviar(&app, post_json_token("/eventos", &corpo)).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&resp));
@@ -816,7 +820,7 @@ async fn registro_de_evento_marca_a_pasta_e_recusa_o_que_o_contribuinte_nao_pede
         "em analise fiscal"
     );
     // cancelamento e eventos do fisco: 422 antes de qualquer chamada
-    let antes = falso.chamadas().len();
+    let antes = gravador.chamadas().len();
     for tipo in ["101101", "105104", "105102"] {
         let (st, _, resp) = enviar(
             &app,
@@ -826,7 +830,7 @@ async fn registro_de_evento_marca_a_pasta_e_recusa_o_que_o_contribuinte_nao_pede
         assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY, "{tipo}");
         assert_eq!(json_do_corpo(&resp)["erro"]["codigo"], "recusa");
     }
-    assert_eq!(falso.chamadas().len(), antes);
+    assert_eq!(gravador.chamadas().len(), antes);
     // campo desconhecido
     let (st, _, _) = enviar(
         &app,
@@ -842,12 +846,12 @@ async fn atualizacao_em_lote_pela_api() {
     let pasta = p.caminho("notas");
     let notas = Notas::abrir(&pasta).unwrap();
     let ch = guardar_nota_do_danfse(&notas);
-    let falso = Falso::novo(vec![(
+    let gravador = Gravador::novo(vec![(
         "GET",
         format!("/nfse/{ch}/eventos/101101/1"),
         evento_consultado(&ch, "101101", 1),
     )]);
-    let app = app_emissao_com_pasta(falso, &pasta);
+    let app = app_emissao_com_pasta(gravador, &pasta);
     let (st, _, resp) = enviar(
         &app,
         post_json_token("/notas/atualizar", &json!({"intervalo_ms": 0})),
@@ -871,7 +875,7 @@ async fn atualizacao_em_lote_pela_api() {
 
 #[tokio::test]
 async fn atualizacao_sem_pasta_de_notas_e_pedido_invalido() {
-    let app = app_emissao(Falso::default());
+    let app = app_emissao(Gravador::default());
     let (st, _, resp) = enviar(&app, post_json_token("/notas/atualizar", &json!({}))).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
     assert!(json_do_corpo(&resp)["erro"]["mensagem"]
@@ -905,7 +909,7 @@ async fn idempotency_key_repetida_depois_do_504_nao_emite_segunda_nota() {
     notas.confirmar_numero("1", 41).unwrap();
     let (_, r1) = autorizada_completa(42);
     let (_, r2) = autorizada_completa(42);
-    let falso = Falso::novo(vec![
+    let gravador = Gravador::novo(vec![
         ("POST", "/nfse".into(), r1),
         ("POST", "/nfse".into(), r2),
     ])
@@ -917,7 +921,7 @@ async fn idempotency_key_repetida_depois_do_504_nao_emite_segunda_nota() {
     let app = roteador(
         Estado::com_emissao(
             config,
-            emissor_falso(falso.clone()),
+            emissor_de_teste(gravador.clone()),
             Token::novo(TOKEN.into()).unwrap(),
         )
         .com_emitente(config_de_exemplo().emitente)
@@ -956,7 +960,7 @@ async fn idempotency_key_repetida_depois_do_504_nao_emite_segunda_nota() {
     let app = roteador(
         Estado::com_emissao(
             config,
-            emissor_falso(falso.clone()),
+            emissor_de_teste(gravador.clone()),
             Token::novo(TOKEN.into()).unwrap(),
         )
         .com_emitente(config_de_exemplo().emitente)
@@ -965,18 +969,18 @@ async fn idempotency_key_repetida_depois_do_504_nao_emite_segunda_nota() {
     let (st, _, corpo) = enviar(&app, post_com_chave("/emitir", &pedido, "venda-1")).await;
     assert_eq!(st, StatusCode::OK, "{}", String::from_utf8_lossy(&corpo));
     assert_eq!(json_do_corpo(&corpo)["numero_dps"], 42);
-    assert!(dps_enviada(&falso, 0).contains("<nDPS>42</nDPS>"));
-    let envios: Vec<usize> = (0..falso.corpos.lock().unwrap().len()).collect();
+    assert!(dps_enviada(&gravador, 0).contains("<nDPS>42</nDPS>"));
+    let envios: Vec<usize> = (0..gravador.corpos.lock().unwrap().len()).collect();
     assert!(
         envios
             .iter()
-            .all(|&i| dps_enviada(&falso, i).contains("<nDPS>42</nDPS>")),
+            .all(|&i| dps_enviada(&gravador, i).contains("<nDPS>42</nDPS>")),
         "toda DPS enviada foi a 42"
     );
     assert_eq!(notas.proximo_numero("1").unwrap(), 43, "nenhum numero novo");
 
     // a mesma chave com outro pedido: 409, nada enviado
-    let antes = falso.chamadas().len();
+    let antes = gravador.chamadas().len();
     let mut outro = pedido.clone();
     outro["valores"]["servico"] = json!("999.00");
     let (st, _, corpo) = enviar(&app, post_com_chave("/emitir", &outro, "venda-1")).await;
@@ -986,7 +990,7 @@ async fn idempotency_key_repetida_depois_do_504_nao_emite_segunda_nota() {
         "{}",
         String::from_utf8_lossy(&corpo)
     );
-    assert_eq!(falso.chamadas().len(), antes);
+    assert_eq!(gravador.chamadas().len(), antes);
     // chave fora do formato: 400
     let (st, _, _) = enviar(&app, post_com_chave("/emitir", &pedido, "com espaco")).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);

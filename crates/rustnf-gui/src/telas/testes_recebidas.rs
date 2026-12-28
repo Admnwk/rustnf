@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Testes da janela das NF-e recebidas, no ambiente de teste do GPUI, com a SEFAZ de mentira (nunca a rede), cofre em memoria,
+//! Testes da janela das NF-e recebidas, no ambiente de teste do GPUI, com a SEFAZ de teste (nunca a rede), cofre em memoria,
 //! pasta temporaria e um abridor de arquivos que so' anota o pedido: o seletor, a lista, buscar notas novas (com a espera do
 //! Ambiente Nacional), o detalhe do resumo e da nota completa, baixar com a ciencia, o DANFE e as quatro respostas a nota; e,
 //! em producao, nenhuma chamada sem a marcacao. Nenhum toca o cofre real, a pasta do usuario, a rede nem abre programa

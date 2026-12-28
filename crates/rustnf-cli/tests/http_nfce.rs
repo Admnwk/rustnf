@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As rotas `/nfce/` em memoria, sobre o transporte falso da SEFAZ e uma pasta temporaria: um teste por rota e desfecho
+//! As rotas `/nfce/` em memoria, sobre o transporte de teste da SEFAZ e uma pasta temporaria: um teste por rota e desfecho
 //! (autorizada, rejeitada, sem resposta e retomada, off-line e transmissao, cancelamento com aviso de prazo), os 404 sem
 //! `--permitir-emissao`, os 401 sem o Bearer, o campo desconhecido e o CSC recusados sem envio, o CSC que nunca aparece,
 //! as emissoes paralelas e a NFC-e sem configuracao utilizavel. Nenhum teste chama a SEFAZ.
@@ -10,8 +10,8 @@
 mod comum;
 
 use axum::http::StatusCode;
-use comum::nfce_falso::*;
-use comum::nfe_falso::*;
+use comum::nfce_respostas::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use serde_json::{json, Value};
 
@@ -80,7 +80,7 @@ async fn health_diz_se_a_nfce_esta_pronta_e_se_o_csc_foi_lido_sem_mostra_lo() {
 #[tokio::test]
 async fn emitir_autorizada_guarda_na_pasta_da_nfce_e_o_danfce_sai_em_pdf_e_em_escpos() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let v = emitir_uma(&app).await;
     assert_eq!(
         (
@@ -92,7 +92,7 @@ async fn emitir_autorizada_guarda_na_pasta_da_nfce_e_o_danfce_sai_em_pdf_e_em_es
     );
     assert_eq!(v["protocolo"], NPROT);
     assert_eq!(&v["chave"].as_str().unwrap()[20..22], "65");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
     let lista = notas.listar().unwrap();
     assert_eq!(lista.len(), 1);
     assert!(p.caminho("notas/nfce").exists() && !p.caminho("notas/nfe").exists());
@@ -173,7 +173,7 @@ async fn emitir_rejeitada_e_422_com_o_cstat_e_o_numero_continua_livre() {
 #[tokio::test]
 async fn sem_resposta_e_502_a_nota_fica_pendente_e_a_retomada_fecha_a_mesma_chave() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -202,7 +202,7 @@ async fn sem_resposta_e_502_a_nota_fica_pendente_e_a_retomada_fecha_a_mesma_chav
         "{lista}"
     );
 
-    falso.empilhar("NFeConsultaProtocolo4", consulta("100", OK, NPROT));
+    gravador.empilhar("NFeConsultaProtocolo4", consulta("100", OK, NPROT));
     // a retomada so' consulta nota com mais de 1 segundo
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let (st, _, corpo) = enviar(&app, post_vazio("/nfce/pendentes/retomar")).await;
@@ -219,7 +219,7 @@ async fn sem_resposta_e_502_a_nota_fica_pendente_e_a_retomada_fecha_a_mesma_chav
 #[tokio::test]
 async fn off_line_grava_pendente_sem_rede_e_a_retomada_transmite_a_mesma_chave() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![]);
+    let (app, gravador, notas) = app_nfce(&p, vec![]);
     let mut pedido = pedido_nfce();
     pedido["offline"] = json!(true);
     let (st, v) = emitir_com(&app, "/nfce/emitir", &pedido).await;
@@ -229,7 +229,7 @@ async fn off_line_grava_pendente_sem_rede_e_a_retomada_transmite_a_mesma_chave()
         (Some("offline_pendente"), Some(true))
     );
     assert!(v["prazo"].as_str().unwrap().contains('/'), "{v}");
-    assert_eq!(falso.restantes(), 0, "off-line nao fala com a SEFAZ");
+    assert_eq!(gravador.restantes(), 0, "off-line nao fala com a SEFAZ");
     let chave = v["chave"].as_str().unwrap().to_string();
     assert!(notas.registro(&chave).unwrap().offline);
 
@@ -242,7 +242,7 @@ async fn off_line_grava_pendente_sem_rede_e_a_retomada_transmite_a_mesma_chave()
     assert_eq!(lista["notas"][0]["prazo"], "vencido");
 
     // a retomada consulta (a SEFAZ nao conhece a nota) e transmite a MESMA nota
-    falso.empilhar(
+    gravador.empilhar(
         "NFeConsultaProtocolo4",
         consulta(
             "217",
@@ -250,7 +250,7 @@ async fn off_line_grava_pendente_sem_rede_e_a_retomada_transmite_a_mesma_chave()
             "",
         ),
     );
-    falso.empilhar("NFeAutorizacao4", envio("100", OK, NPROT));
+    gravador.empilhar("NFeAutorizacao4", envio("100", OK, NPROT));
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let (st, _, corpo) = enviar(&app, post_vazio("/nfce/pendentes/retomar")).await;
     let v = json_do_corpo(&corpo);
@@ -261,13 +261,13 @@ async fn off_line_grava_pendente_sem_rede_e_a_retomada_transmite_a_mesma_chave()
         notas.registro(&chave).unwrap().situacao.texto(),
         "autorizada"
     );
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn off_line_se_necessario_pergunta_o_status_e_so_cai_para_off_line_se_a_sefaz_nao_serve() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             (
@@ -297,7 +297,7 @@ async fn off_line_se_necessario_pergunta_o_status_e_so_cai_para_off_line_se_a_se
         "{v}"
     );
     assert_eq!(notas.listar().unwrap().len(), 2);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 
     // os dois modos juntos, ou um valor que nao e' booleano, recusam sem envio
     pedido["offline"] = json!(true);
@@ -310,7 +310,7 @@ async fn off_line_se_necessario_pergunta_o_status_e_so_cai_para_off_line_se_a_se
 #[tokio::test]
 async fn consultar_e_status_dizem_o_que_a_sefaz_respondeu() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -347,7 +347,7 @@ async fn consultar_e_status_dizem_o_que_a_sefaz_respondeu() {
     let (st, _, corpo) = enviar(&app, get("/nfce/status", true)).await;
     assert_eq!(st, StatusCode::BAD_GATEWAY);
     assert_eq!(json_do_corpo(&corpo)["status"], "paralisado");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 
     let (st, _, _) = enviar(&app, get("/nfce/123", true)).await;
     assert_eq!(st, StatusCode::UNPROCESSABLE_ENTITY);
@@ -356,7 +356,7 @@ async fn consultar_e_status_dizem_o_que_a_sefaz_respondeu() {
 #[tokio::test]
 async fn cancelar_registra_o_evento_e_o_prazo_vencido_vai_no_json_sem_bloquear() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -384,7 +384,7 @@ async fn cancelar_registra_o_evento_e_o_prazo_vencido_vai_no_json_sem_bloquear()
         notas.registro(&chave).unwrap().situacao.texto(),
         "cancelada"
     );
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 
     // justificativa curta: recusa sem rede; campo a mais: 400
     let (st, _) = emitir_com(
@@ -444,7 +444,7 @@ async fn sem_permitir_emissao_as_rotas_de_efeito_fiscal_nem_existem_mas_o_danfce
 #[tokio::test]
 async fn sem_o_bearer_ou_com_bearer_errado_e_401_e_nada_e_enviado() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     for (metodo, rota) in EFEITO {
         for cab in [vec![], vec![("authorization", "Bearer errado")]] {
             let corpo = pedido_nfce().to_string().into_bytes();
@@ -453,14 +453,14 @@ async fn sem_o_bearer_ou_com_bearer_errado_e_401_e_nada_e_enviado() {
             assert_eq!(h["www-authenticate"], "Bearer");
         }
     }
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
 }
 
 #[tokio::test]
 async fn campo_desconhecido_e_csc_recusam_antes_de_qualquer_envio() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let mut errado = pedido_nfce();
     errado["natop"] = json!("VENDA");
     let (st, v) = emitir_com(&app, "/nfce/emitir", &errado).await;
@@ -488,7 +488,7 @@ async fn campo_desconhecido_e_csc_recusam_antes_de_qualquer_envio() {
             );
         }
     }
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
     assert_eq!(
         notas
@@ -548,7 +548,7 @@ async fn o_csc_nunca_aparece_na_resposta_nem_no_que_o_servidor_grava() {
 #[tokio::test]
 async fn duas_nfce_ao_mesmo_tempo_na_mesma_serie_nao_gastam_o_mesmo_numero() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -571,13 +571,13 @@ async fn duas_nfce_ao_mesmo_tempo_na_mesma_serie_nao_gastam_o_mesmo_numero() {
     assert_eq!(numeros, [1, 2]);
     assert_ne!(a.1["chave"], b.1["chave"]);
     assert_eq!(notas.listar().unwrap().len(), 2);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn uma_nfce_e_uma_nfe_ao_mesmo_tempo_seguem_cada_uma_na_sua_numeracao() {
     let p = Pasta::nova();
-    let (app, falso, notas_nfce, notas_nfe) = app_nfce_e_nfe(
+    let (app, gravador, notas_nfce, notas_nfe) = app_nfce_e_nfe(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -606,7 +606,7 @@ async fn uma_nfce_e_uma_nfe_ao_mesmo_tempo_seguem_cada_uma_na_sua_numeracao() {
         ),
         (1, 1)
     );
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
@@ -647,7 +647,7 @@ async fn sem_configuracao_utilizavel_a_nfce_diz_o_que_fazer_e_a_leitura_e_a_nfe_
 
     // QR Code versao 2 sem o CSC guardado: a frase diz como guardar, e a NF-e emite normalmente
     let p = Pasta::nova();
-    let (app, falso) = app_nfce_sem_csc(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador) = app_nfce_sem_csc(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let (st, v) = emitir_com(&app, "/nfce/emitir", &pedido_nfce()).await;
     assert_eq!(st, StatusCode::BAD_REQUEST, "{v}");
     assert!(
@@ -659,8 +659,8 @@ async fn sem_configuracao_utilizavel_a_nfce_diz_o_que_fazer_e_a_leitura_e_a_nfe_
     );
     let (st, _, _) = enviar(&app, get("/nfce/status", true)).await;
     assert_eq!(st, StatusCode::BAD_REQUEST);
-    assert_eq!(falso.restantes(), 1, "a NFC-e nao enviou nada");
+    assert_eq!(gravador.restantes(), 1, "a NFC-e nao enviou nada");
     let (st, v) = emitir_com(&app, "/nfe/emitir", &pedido_nfe()).await;
     assert_eq!(st, StatusCode::OK, "a NF-e nao e' afetada: {v}");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }

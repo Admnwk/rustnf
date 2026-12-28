@@ -33,7 +33,7 @@ use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
-use crate::modelo::nfe_resultados::ResumoDaRetomada;
+use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::servicos::Servicos;
 use crate::telas::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
@@ -184,6 +184,8 @@ pub(super) struct NovaNfe {
     /// Quantas notas estao sem resposta na pasta.
     pub(super) pendentes: usize,
     pub(super) retomada: Option<ResumoDaRetomada>,
+    /// O que a mesma retomada pediu das notas que nao sao a desta tela (a trocada pelo EPEC, por exemplo).
+    pub(super) outras: Vec<LinhaDaRetomada>,
     pub(super) produtos_guardados: Option<usize>,
     pub(super) senha_pedida: Option<(Entity<DialogoSenha>, Acao)>,
     pub(super) sub_senha: Option<Subscription>,
@@ -274,6 +276,7 @@ impl NovaNfe {
             nao_saiu: None,
             pendentes: 0,
             retomada: None,
+            outras: Vec::new(),
             produtos_guardados: None,
             senha_pedida: None,
             sub_senha: None,
@@ -850,6 +853,7 @@ impl NovaNfe {
         self.tentou = false;
         self.entendo = false;
         self.retomada = None;
+        self.outras.clear();
         self.produtos_guardados = None;
         self.copiada = false;
         self.aplicar_dados(DadosNfe::default(), window, cx);

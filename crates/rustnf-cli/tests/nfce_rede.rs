@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `rustnf nfce` nos comandos que falam com a SEFAZ (por dentro do processo, com transporte falso) e nos que usam so' a
+//! `rustnf nfce` nos comandos que falam com a SEFAZ (por dentro do processo, com transporte de teste) e nos que usam so' a
 //! configuracao, o cofre e a pasta de notas (pelo binario de verdade, e pelo cofre em memoria). Nenhum teste chama a SEFAZ,
 //! abre impressora ou toca o cofre do sistema.
 
@@ -12,7 +12,7 @@ use std::process::Command;
 
 use chrono::{Duration, TimeZone, Utc};
 use clap::Parser;
-use comum::nfe_falso::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use rustnf::nfe::sefaz::ClienteSefaz;
 use rustnf_app::cofre::{Cofre, CofreEmMemoria};
@@ -29,8 +29,8 @@ struct Cenario {
     pasta: Pasta,
     config: Config,
     notas: NotasNfe,
-    cliente: ClienteSefaz<FalsoNfe>,
-    falso: FalsoNfe,
+    cliente: ClienteSefaz<GravadorNfe>,
+    gravador: GravadorNfe,
     pedido: String,
 }
 
@@ -48,8 +48,8 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
     // a configuracao que a NFC-e enxerga: o ambiente e a serie de [nfce]
     let config = Config::de_texto(&texto).unwrap().como_nfce();
     let notas = NotasNfe::abrir_nfce(pasta.caminho("notas")).unwrap();
-    let falso = FalsoNfe::novo(roteiro);
-    let cliente = ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), falso.clone())
+    let gravador = GravadorNfe::novo(roteiro);
+    let cliente = ClienteSefaz::com_transporte(config_sefaz(&config).unwrap(), gravador.clone())
         .unwrap()
         .com_relogio(|| Utc.with_ymd_and_hms(2026, 10, 3, 12, 0, 0).unwrap())
         .com_dormir(|_| Box::pin(async {}));
@@ -68,7 +68,7 @@ fn cenario(roteiro: Vec<(&'static str, Resposta)>) -> Cenario {
         config,
         notas,
         cliente,
-        falso,
+        gravador,
         pedido,
     }
 }
@@ -171,7 +171,7 @@ async fn emitir_autorizada_sai_0_a_nota_fica_na_pasta_da_nfce_e_o_danfce_vai_ao_
         (Situacao::Autorizada, NPROT)
     );
     assert_eq!(&lista[0].chave[20..22], "65");
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     // a pasta do 55 nem foi criada
     assert!(!c.pasta.caminho("notas/nfe").exists());
     let pdf = c.pasta.caminho(&format!(
@@ -197,14 +197,14 @@ async fn rejeitada_sai_3_sem_numero_gasto_e_sem_resposta_sai_4_e_o_retomar_fecha
         1
     );
 
-    c.falso.empilhar("NFeAutorizacao4", perdida());
-    c.falso.empilhar("NFeConsultaProtocolo4", perdida());
+    c.gravador.empilhar("NFeAutorizacao4", perdida());
+    c.gravador.empilhar("NFeConsultaProtocolo4", perdida());
     let r = c.rodar(&["emitir", &c.pedido], 0).await;
     assert_eq!(saida_de(r), 4);
     let chave = c.notas.listar().unwrap()[0].chave.clone();
     assert_eq!(c.notas.listar().unwrap()[0].situacao, Situacao::Pendente);
 
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeConsultaProtocolo4",
         consulta("100", "Autorizado o uso da NF-e", NPROT),
     );
@@ -229,7 +229,7 @@ async fn off_line_grava_pendente_o_fechar_caixa_sai_4_e_a_retomada_zera() {
         .unwrap();
     let r = c.notas.listar().unwrap();
     assert!(r[0].offline && r[0].prazo.is_some());
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 
     // com pendente: sai 4, diz a acao e o prazo; sem a opcao, so' lista (0)
     let (codigo, out, err) = c.binario(&["pendentes", "--fechar-caixa"]);
@@ -249,7 +249,7 @@ async fn off_line_grava_pendente_o_fechar_caixa_sai_4_e_a_retomada_zera() {
     );
 
     // a retomada transmite a MESMA nota; depois o caixa fecha em 0
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeConsultaProtocolo4",
         consulta(
             "217",
@@ -257,7 +257,7 @@ async fn off_line_grava_pendente_o_fechar_caixa_sai_4_e_a_retomada_zera() {
             "",
         ),
     );
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeAutorizacao4",
         envio("100", "Autorizado o uso da NF-e", NPROT),
     );
@@ -352,7 +352,7 @@ async fn cancelar_registra_o_evento_e_o_status_sai_com_o_codigo_certo() {
     )]);
     c.rodar(&["emitir", &c.pedido], 0).await.unwrap();
     let chave = c.notas.listar().unwrap()[0].chave.clone();
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeRecepcaoEvento4",
         evento(
             "135",
@@ -375,10 +375,10 @@ async fn cancelar_registra_o_evento_e_o_status_sai_com_o_codigo_certo() {
     .unwrap();
     assert_eq!(c.notas.listar().unwrap()[0].situacao, Situacao::Cancelada);
 
-    c.falso
+    c.gravador
         .empilhar("NFeStatusServico4", status("107", "Servico em Operacao"));
     assert_eq!(saida_de(c.rodar(&["status"], 0).await), 0);
-    c.falso.empilhar(
+    c.gravador.empilhar(
         "NFeStatusServico4",
         status("108", "Servico Paralisado Momentaneamente"),
     );

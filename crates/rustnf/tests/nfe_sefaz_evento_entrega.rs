@@ -4,7 +4,7 @@
 
 //! Os eventos de entrega da NF-e (NT 2021.001 v1.01 e NT 2023.005 v1.02): Comprovante de Entrega (110130) e o
 //! cancelamento dele (110131), no Ambiente Nacional; Insucesso na Entrega (110192) e o cancelamento dele (110193), na
-//! SVRS. A montagem campo a campo, cada regra do esquema e das datas, o hash e o cliente com transporte falso.
+//! SVRS. A montagem campo a campo, cada regra do esquema e das datas, o hash e o cliente com transporte de teste.
 
 mod nfe_sefaz_comum;
 
@@ -590,7 +590,7 @@ fn ver_aplic_obrigatorio_ate_20() {
 async fn cliente_comprovante_135_no_ambiente_nacional_guarda_o_proc_evento() {
     let (_, chave) = nfe(20, 2);
     let h = hash_entrega(&chave, IMAGEM);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -634,7 +634,7 @@ async fn cliente_comprovante_135_no_ambiente_nacional_guarda_o_proc_evento() {
 async fn cliente_insucesso_vai_a_svrs_e_o_136_fica_sem_vinculo() {
     let (_, chave) = nfe(21, 2);
     let h = hash_entrega(&chave, IMAGEM);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -671,7 +671,7 @@ async fn cliente_cancelamentos_vao_cada_um_ao_seu_autorizador() {
         (TipoEntrega::Comprovante, "110131", URL_AN),
         (TipoEntrega::Insucesso, "110193", URL_SVRS),
     ] {
-        let f = Falso::novo(vec![(
+        let f = Gravador::novo(vec![(
             EVT,
             ok(
                 EVT,
@@ -701,7 +701,7 @@ async fn cliente_825_e_rejeicao_com_o_motivo_da_sefaz() {
     let (_, chave) = nfe(23, 2);
     let h = hash_entrega(&chave, IMAGEM);
     let motivo = "Rejeicao: Nao permitido mais de um Evento deste tipo para a NF-e";
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(EVT, &ret_lote(&chave, "110130", 2, "825", motivo, "")),
     )]);
@@ -735,7 +735,7 @@ async fn cliente_sem_resposta_a_consulta_acha_o_comprovante_e_devolve_o_registro
         prot_ok(&chave),
         proc_na_consulta_com(&chave, "110130", 1, "135", NPROT_EVT, &det)
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, tempo()),
         (
             CON,
@@ -770,7 +770,7 @@ async fn cliente_recusa_certificado_de_outro_cnpj_base_sem_ir_a_rede() {
     )
     .unwrap();
     let outro = cert_a1::carregar(&pfx, "teste").unwrap();
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente(f.clone());
     let e = c
         .comprovar_entrega(&outro, &comprovante(&chave, &h))

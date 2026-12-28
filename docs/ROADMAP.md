@@ -4,7 +4,7 @@
 
 * Biblioteca: `reforma`, `nfse` (DPS, eventos, leitura, Lista Nacional, correlação) e `assinatura`, com os contratos
   em `tests/casos/`.
-* Cliente da Sefin Nacional (feature `sefin`), testado com transporte falso.
+* Cliente da Sefin Nacional (feature `sefin`), testado com transporte de teste.
 * DANFSe em PDF (feature `danfse`, NT 008): conteúdo, leiaute e página conferidos por contrato em `tests/casos/danfse.json`.
 * Motor de PDF do DANFSe com menos dependências: a página, que a biblioteca já calcula como lista de operações de
   desenho, passa a ser escrita direto em PDF com o `krilla` (sem o Typst, sem fonte do sistema, mesma entrada gera os
@@ -37,7 +37,7 @@
 
 * Consulta de DPS, consulta de evento, registro de eventos do contribuinte (como o pedido de análise fiscal, 101103) e
   conferência em lote da situação das notas contra a Sefin (cancelada, substituída, em análise fiscal), na camada de
-  aplicação, na linha de comando, na API HTTP e no MCP, testadas com transporte falso: nenhuma consulta nem evento real
+  aplicação, na linha de comando, na API HTTP e no MCP, testadas com transporte de teste: nenhuma consulta nem evento real
   foi feito.
 
 * Interface de desktop, eventos na tela: conferir a situação das notas em lote (com andamento e Parar), histórico de
@@ -48,7 +48,7 @@
 
 * Interface de desktop, **NF-e (modelo 55)**: configurar a NF-e, ver as notas da pasta, abrir o DANFE, conferir na SEFAZ, cancelar,
   corrigir por carta, inutilizar números, retomar a nota sem resposta e **emitir por um assistente de cinco passos** (cadastro de
-  produtos, nota anterior como modelo, contingência EPEC). Testada com uma SEFAZ de mentira e a janela de teste do GPUI: nenhuma
+  produtos, nota anterior como modelo, contingência EPEC). Testada com testes automáticos e a janela de teste do GPUI: nenhuma
   NF-e real, nenhuma SEFAZ real e nenhum certificado real pela interface. **Fica para as próximas entregas:** no assistente,
   a venda ao exterior, o IPI e a venda por intermediador. Os documentos recebidos já estão no programa para Windows (NF-e recebidas, abaixo).
 
@@ -109,11 +109,11 @@
   com o `ISSQN` e o `ISSQNtot` na montagem).
 * NFC-e, base (features `nfe` e `nfe_sefaz`): montagem do modelo 65 com as regras do MOC e da NT 2026.002, QR Code das
   versões 2 e 3 (tabela de URL por UF com a fonte de cada linha), envio síncrono, consulta e cancelamento, contingência
-  off-line (`tpEmis` 9) e a NF-e com `tpImp` 6 assinada com o QR Code. Feita nesta frente, com transporte falso e um simulador
+  off-line (`tpEmis` 9) e a NF-e com `tpImp` 6 assinada com o QR Code. Feita nesta frente, com transporte de teste e um servidor de teste
   local: nenhum envio a uma SEFAZ real e nenhum CSC real.
-* Faces, parte 1: aplicação (`rustnf-app`: configuração `[nfe]`, pasta de notas `nfe/`, numeração, emissão com recuperação, eventos, inutilização, EPEC, retomada dos pendentes e DANFE) e linha de comando (`rustnf nfe`). Feita nesta frente, com transporte falso e um simulador local: nenhuma NF-e real foi emitida e nenhuma SEFAZ real foi chamada.
-* Faces, parte 2: API HTTP (`/nfe/`) e MCP da NF-e (11 ferramentas), sobre as mesmas funções da aplicação e no mesmo servidor. Feita nesta frente, com transporte falso e um simulador local: nenhuma NF-e real foi emitida, consultada nem cancelada pela API ou pelo MCP, nenhum certificado A1 real foi usado e nenhuma SEFAZ real foi chamada. Falta um cliente MCP de terceiros ler as ferramentas.
-* Faces, parte 3: documentos recebidos e manifestação do destinatário na aplicação (pasta `nfe/recebidas` com o cursor de NSU), na linha de comando (`rustnf nfe recebidas`), na API HTTP e no MCP (4 ferramentas), sobre a distribuição de DF-e da biblioteca. Feita nesta frente, com transporte falso e um simulador local: nenhuma chamada ao Ambiente Nacional real e nenhum certificado A1 real. **Fica para depois:** interface de desktop dos recebidos, o DANFE de uma NF-e recebida pela linha de comando (`rustnf nfe danfe` lê o XML, mas não a pasta dos recebidos) e a leitura dos eventos de manifestação que a consulta da NF-e devolve para repor a situação de uma pasta nova.
+* Faces, parte 1: aplicação (`rustnf-app`: configuração `[nfe]`, pasta de notas `nfe/`, numeração, emissão com recuperação, eventos, inutilização, EPEC, retomada dos pendentes e DANFE) e linha de comando (`rustnf nfe`). Feita nesta frente, com transporte de teste e um servidor de teste local: nenhuma NF-e real foi emitida e nenhuma SEFAZ real foi chamada.
+* Faces, parte 2: API HTTP (`/nfe/`) e MCP da NF-e (11 ferramentas), sobre as mesmas funções da aplicação e no mesmo servidor. Feita nesta frente, com transporte de teste e um servidor de teste local: nenhuma NF-e real foi emitida, consultada nem cancelada pela API ou pelo MCP, nenhum certificado A1 real foi usado e nenhuma SEFAZ real foi chamada. Falta um cliente MCP de terceiros ler as ferramentas.
+* Faces, parte 3: documentos recebidos e manifestação do destinatário na aplicação (pasta `nfe/recebidas` com o cursor de NSU), na linha de comando (`rustnf nfe recebidas`), na API HTTP e no MCP (4 ferramentas), sobre a distribuição de DF-e da biblioteca. Feita nesta frente, com transporte de teste e um servidor de teste local: nenhuma chamada ao Ambiente Nacional real e nenhum certificado A1 real. **Fica para depois:** interface de desktop dos recebidos, o DANFE de uma NF-e recebida pela linha de comando (`rustnf nfe danfe` lê o XML, mas não a pasta dos recebidos) e a leitura dos eventos de manifestação que a consulta da NF-e devolve para repor a situação de uma pasta nova.
 * DANFC-e (feature `danfce`): leitura do modelo 65, conteúdo por divisão do Manual, PDF de bobina (80 e 58 mm) e ESC/POS. Feito
   nesta frente; no Manual 6.1 desde a 0.20.0 (bloco "TRIBUTOS MERAMENTE INFORMATIVOS" e "Valor a Pagar" pelo
   `vNFTot`); os tributos de cada item (facultativos) e o preço anunciado com os tributos (obrigatório quando incidem) desde a
@@ -123,11 +123,11 @@
   perfis de impressora de fabricante.
 * NFC-e, faces: **feitas a aplicação (`rustnf-app`), a linha de comando (`rustnf nfce`), a API HTTP (`/nfce/`) e o MCP (`*_nfce`)**:
   `[nfce]`, CSC no cofre (que só se guarda pela linha de comando), pasta `nfce/` de numeração própria, emissão normal e off-line,
-  retomada, pendentes e fechamento do caixa, cancelamento com aviso de prazo e DANFC-e como arquivo. Feitas com transporte falso
-  e um simulador local: nenhuma NFC-e real. A interface (o Caixa) foi feita depois, veja abaixo.
+  retomada, pendentes e fechamento do caixa, cancelamento com aviso de prazo e DANFC-e como arquivo. Feitas com transporte de teste
+  e um servidor de teste local: nenhuma NFC-e real. A interface (o Caixa) foi feita depois, veja abaixo.
 * Interface de desktop, **NFC-e**: o Caixa (venda pelo teclado, cupom como arquivo, contingência off-line, fechar o caixa), a seção NFC-e das
   Configurações com o CSC no cofre e a NFC-e na lista de Notas (detalhe, conferir, cancelar com o aviso do prazo, retomar). Testada
-  com uma SEFAZ de mentira e a janela de teste do GPUI: nenhuma NFC-e real, nenhuma SEFAZ real, nenhum certificado real e nenhum
+  com testes automáticos e a janela de teste do GPUI: nenhuma NFC-e real, nenhuma SEFAZ real, nenhum certificado real e nenhum
   CSC real pela interface. **Fica para as próximas entregas:** a via do estabelecimento da off-line e a impressão direta.
 * Interface de desktop, **NF-e recebidas**: a opção Recebidas (compras) em Notas (lista com a situação da nota e a resposta da
   empresa, busca e filtro), buscar notas novas com a última busca e a espera do Ambiente Nacional, o detalhe do resumo e da nota
@@ -184,12 +184,12 @@ intermediário); procuração e outra raiz de CNPJ não entram.
 
 * Biblioteca (feature `sefin`, módulo `nfse::adn`): feita nesta frente. `distribuir`, `sincronizar` e `sincronizar_gravando`,
   com o cursor que a aplicação persiste (último NSU, espera de uma hora, lacunas), o papel do titular em cada nota e o
-  documento que não abre devolvido cru. Testada com transporte falso: nenhuma chamada ao ADN real foi feita.
+  documento que não abre devolvido cru. Testada com transporte de teste: nenhuma chamada ao ADN real foi feita.
 * Aplicação, linha de comando, API HTTP e MCP: feita nesta frente. Pasta `recebidas/` na pasta de notas (documentos e índice
   antes do cursor), cancelamento que vale mesmo antes da nota e que acompanha a nota da pasta de emitidas, aviso da
   numeração da DPS usada fora do programa, `rustnf recebidas`, as rotas `/recebidas` e as três ferramentas
-  `*_nfse_recebidas`. Testada com transporte falso: nenhuma chamada ao ADN real foi feita.
-* Janela: feita nesta frente. Em Notas, "Serviços (recebidas)": a lista com o papel da empresa e a situação, buscar notas novas com a última busca e a espera de uma hora, o aviso da numeração com o botão que ajusta, o detalhe e o DANFSe. Só lê. Testada na janela de teste do GPUI com um ADN de mentira: nenhuma chamada ao ADN real foi feita.
+  `*_nfse_recebidas`. Testada com transporte de teste: nenhuma chamada ao ADN real foi feita.
+* Janela: feita nesta frente. Em Notas, "Serviços (recebidas)": a lista com o papel da empresa e a situação, buscar notas novas com a última busca e a espera de uma hora, o aviso da numeração com o botão que ajusta, o detalhe e o DANFSe. Só lê. Testada na janela de teste do GPUI com um ADN de teste: nenhuma chamada ao ADN real foi feita.
 * Fora do que foi feito: nenhuma manifestação ou evento sobre as notas recebidas (esta entrega só lê) e a leitura de notas reais, que depende do teste real.
 
 **Ideias anotadas (sem data):**

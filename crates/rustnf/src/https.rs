@@ -11,7 +11,7 @@
 //!
 //! A chave do A1 fica so' na memoria do processo: nao vai para arquivo nem para o repositorio de chaves do sistema.
 //! Confianca no servidor: as raizes da Mozilla (`webpki-root-certs`) mais as que o chamador passa (ICP-Brasil para a
-//! SEFAZ) e a CA extra (simulador local). Proxy: `HTTPS_PROXY` (ou `ALL_PROXY`) com tunel CONNECT e usuario e senha
+//! SEFAZ) e a CA extra (servidor de teste local). Proxy: `HTTPS_PROXY` (ou `ALL_PROXY`) com tunel CONNECT e usuario e senha
 //! opcionais na URL, e `NO_PROXY`. Uma conexao por pedido, sem redirecionamento (a credencial nao segue redirect).
 
 use std::time::Duration;
@@ -190,7 +190,7 @@ impl ClienteMtls {
         };
         match uri.scheme_str() {
             Some("https") => {}
-            // so' para um simulador na propria maquina, sem TLS e sem certificado (o mesmo limite do endereco base)
+            // so' para um servidor na propria maquina, sem TLS e sem certificado (o mesmo limite do endereco base)
             Some("http") if matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") => {
                 return self.trocar(conectar(&host, porta).await?, pedido).await;
             }

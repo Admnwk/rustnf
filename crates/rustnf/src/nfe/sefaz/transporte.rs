@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Transporte do SOAP: o trait que o teste troca por um falso e o `reqwest` com mTLS do real.
+//! Transporte do SOAP: o trait que o teste troca por um sem rede e o `reqwest` com mTLS do real.
 //!
 //! Os servidores das SEFAZ usam certificado de cadeia ICP-Brasil, que o `webpki-roots` nao tem (a Sefin Nacional usa
 //! raiz publica; por isso o cliente dela nao precisa disto). As raizes vigentes da AC Raiz, do repositorio do ITI,
@@ -33,7 +33,7 @@ pub trait Transporte: Send + Sync {
 
 /// HTTPS com mTLS pelo A1 em memoria (OpenSSL embutido: renegocia o TLS 1.2 quando a SEFAZ pede o certificado depois
 /// do pedido), sem redirecionamento, proxy do ambiente (`HTTPS_PROXY`). Confianca no servidor: as raizes da Mozilla
-/// mais as da ICP-Brasil embutidas e, se vier, a CA extra (simulador local).
+/// mais as da ICP-Brasil embutidas e, se vier, a CA extra (servidor de teste local).
 pub struct TransporteHttps {
     cliente: crate::https::ClienteMtls,
 }
@@ -43,7 +43,7 @@ pub struct TransporteHttps {
 pub type TransporteReqwest = TransporteHttps;
 
 impl TransporteHttps {
-    /// `ca_extra_pem` = raiz EXTRA de confianca (por exemplo, a de um simulador local).
+    /// `ca_extra_pem` = raiz EXTRA de confianca (por exemplo, a de um servidor de teste local).
     ///
     /// # Errors
     ///

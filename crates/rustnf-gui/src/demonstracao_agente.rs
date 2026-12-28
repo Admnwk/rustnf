@@ -21,7 +21,7 @@ use crate::modelo::nota::{CampoNota, DadosNota};
 use crate::modelo::pedido::{montar_pedido, Contexto};
 use crate::servicos::MotorDaJanela;
 
-/// O que o assistente de mentira pediu.
+/// O que o assistente de teste pediu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RoteiroAguardando {
     /// Os pedidos de ensaio (o padrao).

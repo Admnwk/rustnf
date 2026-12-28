@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! `rustnf recebidas`: a definicao da linha de comando, o codigo de saida de cada desfecho com transporte falso (por dentro
+//! `rustnf recebidas`: a definicao da linha de comando, o codigo de saida de cada desfecho com transporte de teste (por dentro
 //! do processo) e `listar`, `mostrar`, `cursor` e `danfse` pelo binario de verdade. Nenhum teste chama o ADN.
 
 mod comum;
@@ -10,7 +10,7 @@ mod comum;
 use std::process::Command;
 
 use clap::Parser;
-use comum::adn_falso::*;
+use comum::adn_respostas::*;
 use comum::*;
 use rustnf::nfse::leitura::ler_nfse;
 use rustnf_app::config::Config;
@@ -22,7 +22,7 @@ struct Cenario {
     pasta: Pasta,
     config: Config,
     notas: Notas,
-    falso: Falso,
+    gravador: Gravador,
 }
 
 fn cenario(respostas: Vec<Resp>) -> Cenario {
@@ -39,7 +39,7 @@ fn cenario(respostas: Vec<Resp>) -> Cenario {
         pasta,
         config,
         notas,
-        falso: Falso::novo(roteiro(respostas)),
+        gravador: Gravador::novo(roteiro(respostas)),
     }
 }
 
@@ -55,7 +55,7 @@ impl Cenario {
             panic!("nao e' recebidas sincronizar");
         };
         recebidas_sincronizar_com(
-            &cliente(self.falso.clone()),
+            &cliente(self.gravador.clone()),
             &a,
             &self.notas,
             &self.config.emitente,
@@ -181,10 +181,10 @@ async fn sincronizar_e_a_espera_saem_com_zero_e_a_segunda_nao_vai_a_rede() {
     let (respostas, _, _) = fila_de_exemplo();
     let c = cenario(respostas);
     assert_eq!(Cenario::codigo(&c.sincronizar(&["--json"]).await), 0);
-    assert_eq!(c.falso.chamadas().len(), 2);
+    assert_eq!(c.gravador.chamadas().len(), 2);
     // "ainda nao e' hora" e' sucesso (saida 0) e nao chama a rede
     assert_eq!(Cenario::codigo(&c.sincronizar(&[]).await), 0);
-    assert_eq!(c.falso.chamadas().len(), 2);
+    assert_eq!(c.gravador.chamadas().len(), 2);
 }
 
 #[tokio::test]
@@ -203,7 +203,7 @@ async fn cada_desfecho_que_nao_e_sucesso_tem_seu_codigo_de_saida() {
     let c = cenario(vec![]);
     let r = c.sincronizar(&["--lotes", "0"]).await;
     assert_eq!(Cenario::codigo(&r), 2);
-    assert!(c.falso.chamadas().is_empty());
+    assert!(c.gravador.chamadas().is_empty());
 }
 
 #[tokio::test]

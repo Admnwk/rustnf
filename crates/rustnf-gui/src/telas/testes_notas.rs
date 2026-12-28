@@ -580,7 +580,7 @@ fn em_producao_cancelar_exige_a_marcacao_e_sem_ela_nada_e_enviado(cx: &mut TestA
     assert_eq!(
         c.emissor.total_de_chamadas(),
         1,
-        "so' a semeadura chamou o falso"
+        "so' a semeadura chamou o transporte"
     );
     assert_eq!(situacoes(&c), vec![Situacao::Autorizada]);
     clicar(cx, &c, "entendo-efeito-fiscal");
@@ -753,7 +753,7 @@ fn com_algo_digitado_pergunta_antes_de_substituir(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn com_uma_tentativa_pendente_o_modelo_nao_substitui(cx: &mut TestAppContext) {
-    // a primeira chamada ao falso (a semeadura) autoriza; a emissao pela tela fica sem resposta
+    // a primeira chamada (a semeadura) autoriza; a emissao pela tela fica sem resposta
     let c = cenario(
         cx,
         "restrita",

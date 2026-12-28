@@ -481,6 +481,8 @@ impl NotasNfe {
             pendente.substituida_por.clone_from(&registro.chave);
             // o que uma consulta de antes disse nao libera a inutilizacao: ela pode ter sido reenviada depois
             pendente.cstat.clear();
+            // nem vale para a hora de espera da UF que nao inutiliza
+            pendente.nao_consta_desde = None;
         }
         let nova = !caminho.exists();
         atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
@@ -632,6 +634,7 @@ impl NotasNfe {
         for r in &mut indice.notas {
             if r.substituida_por == atual.chave {
                 r.substituida_por.clear();
+                r.nao_consta_desde = None;
             }
         }
         self.gravar_indice(indice)?;
@@ -712,13 +715,13 @@ impl NotasNfe {
 
     /// Tira da pasta a pendente que um EPEC substituiu e que a SEFAZ nao tem, na UF que nao recebe mais o pedido de
     /// inutilizacao: o numero fica gasto, sem nota, e a NF-e assinada vai para `puladas/`, fora das pastas por mes que o
-    /// indice refaz.
+    /// indice refaz. `false` = a NF-e assinada nao estava na pasta, e nao ha' o que guardar.
     ///
     /// # Errors
     ///
     /// [`ErroNotas::NaoEncontrada`], [`ErroNotas::NumeroNfeOcupado`] se a nota nao e' mais uma pendente substituida, e os de
     /// leitura e gravacao (a nota fica).
-    pub(crate) fn encerrar_a_substituida(&self, chave: &str) -> Result<(), ErroNotas> {
+    pub(crate) fn encerrar_a_substituida(&self, chave: &str) -> Result<bool, ErroNotas> {
         let chave = self.chave(chave)?;
         let _trava = self.travar()?;
         let mut indice = self.indice()?;
@@ -752,7 +755,7 @@ impl NotasNfe {
         if gravado.is_err() && movida {
             std::fs::rename(&guardada, &original).map_err(|_| ErroNotas::Gravacao)?;
         }
-        gravado
+        gravado.map(|()| movida)
     }
 
     /// Anota quando a SEFAZ disse pela primeira vez que nao tem nada da nota de EPEC vencida, ou da substituida na UF sem

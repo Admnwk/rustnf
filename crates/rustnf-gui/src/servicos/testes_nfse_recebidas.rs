@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As NFS-e recebidas fora da tela, com o ADN de mentira e uma pasta temporaria: ler a pasta (a lista, o aviso da numeracao e a
+//! As NFS-e recebidas fora da tela, com o ADN de teste e uma pasta temporaria: ler a pasta (a lista, o aviso da numeracao e a
 //! fila), buscar notas novas (e a espera que a biblioteca impoe, sem uma chamada a mais), o detalhe, o DANFSe e o ajuste da
 //! numeracao. Nenhuma chamada ao Ambiente Nacional, nenhum cofre real.
 

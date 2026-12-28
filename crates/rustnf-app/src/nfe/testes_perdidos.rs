@@ -47,7 +47,7 @@ fn carta(texto: &str) -> String {
 }
 
 fn sequencias(c: &Cenario) -> Vec<String> {
-    c.falso
+    c.gravador
         .corpos()
         .iter()
         .filter(|b| b.contains("<nSeqEvento>"))
@@ -129,7 +129,7 @@ async fn a_carta_que_a_consulta_nao_mostra_nao_prende_a_nova() {
     c.roteiro(vec![(EVT, duplicado()), (CON, autorizada())]);
     let r = corrigir(&c.ctx(), &chave, NOVA, Some(7)).await.unwrap();
     assert_eq!(r.para_json()["status"], "sem_resposta");
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 }
 
 /// Sem a consulta nao se sabe o que a SEFAZ tem: nada avanca nem se guarda.
@@ -480,7 +480,7 @@ async fn o_cancelamento_de_entrega_para_depois_de_cinco_tentativas() {
     let r = cancelar_entrega(&c.ctx(), &chave, TipoEntrega::Comprovante, None, None)
         .await
         .unwrap();
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     assert!(
         r.resultado.frase.contains("ate a 5") && r.resultado.frase.contains("informando"),
         "{}",
@@ -672,7 +672,7 @@ async fn o_comprovante_perdido_vai_para_a_pasta_e_pode_ser_cancelado() {
         .unwrap();
     assert!(r.erro().is_none(), "{}", r.resultado.frase);
     assert!(c
-        .falso
+        .gravador
         .corpos()
         .last()
         .unwrap()

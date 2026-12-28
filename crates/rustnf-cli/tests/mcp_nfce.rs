@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As ferramentas MCP da NFC-e (`POST /mcp`, revisao 2026-07-28), sobre o transporte falso da SEFAZ: `tools/list` com e sem o
+//! As ferramentas MCP da NFC-e (`POST /mcp`, revisao 2026-07-28), sobre o transporte de teste da SEFAZ: `tools/list` com e sem o
 //! Bearer, uma chamada por ferramenta e desfecho, recusa fiscal como `isError`, campo desconhecido e CSC recusados sem envio,
 //! o CSC que nunca aparece e o `inputSchema` de cada ferramenta. Nenhum teste chama a SEFAZ.
 
@@ -11,8 +11,8 @@ mod comum;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use base64::Engine;
-use comum::nfce_falso::*;
-use comum::nfe_falso::*;
+use comum::nfce_respostas::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use serde_json::{json, Value};
 
@@ -151,7 +151,7 @@ async fn sem_permitir_emissao_so_a_leitura_existe_e_a_de_efeito_e_desconhecida()
 #[tokio::test]
 async fn ferramenta_de_efeito_sem_o_bearer_e_401_e_nada_e_enviado() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     for nome in EFEITO {
         let req = requisicao_mcp(
             "tools/call",
@@ -162,7 +162,7 @@ async fn ferramenta_de_efeito_sem_o_bearer_e_401_e_nada_e_enviado() {
         assert_eq!(st, StatusCode::UNAUTHORIZED, "{nome}");
         assert_eq!(h["www-authenticate"], "Bearer");
     }
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
 }
 
@@ -215,7 +215,7 @@ async fn gerar_danfce_devolve_o_pdf_e_o_escpos_em_base64() {
 #[tokio::test]
 async fn emitir_autorizada_rejeitada_e_sem_resposta() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             (
@@ -248,19 +248,19 @@ async fn emitir_autorizada_rejeitada_e_sem_resposta() {
     assert_eq!(r["structuredContent"]["situacao"], "pendente");
     assert_eq!(r["structuredContent"]["chave"].as_str().unwrap().len(), 44);
     assert_eq!(notas.listar().unwrap().len(), 2);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn off_line_pendentes_e_retomada_da_mesma_chave() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![]);
+    let (app, gravador, notas) = app_nfce(&p, vec![]);
     let mut pedido = pedido_nfce();
     pedido["offline"] = json!(true);
     let r = chamar(&app, "emitir_nfce", pedido).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(r["structuredContent"]["status"], "offline_pendente");
-    assert_eq!(falso.restantes(), 0, "off-line nao fala com a SEFAZ");
+    assert_eq!(gravador.restantes(), 0, "off-line nao fala com a SEFAZ");
     let chave = r["structuredContent"]["chave"]
         .as_str()
         .unwrap()
@@ -275,7 +275,7 @@ async fn off_line_pendentes_e_retomada_da_mesma_chave() {
     );
     assert!(s["aviso"].as_str().unwrap().contains("--retomar"), "{r}");
 
-    falso.empilhar(
+    gravador.empilhar(
         "NFeConsultaProtocolo4",
         consulta(
             "217",
@@ -283,7 +283,7 @@ async fn off_line_pendentes_e_retomada_da_mesma_chave() {
             "",
         ),
     );
-    falso.empilhar("NFeAutorizacao4", envio("100", OK, NPROT));
+    gravador.empilhar("NFeAutorizacao4", envio("100", OK, NPROT));
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let r = chamar(&app, "retomar_pendentes_nfce", json!({})).await;
     assert_eq!(r["isError"], false, "{r}");
@@ -297,13 +297,13 @@ async fn off_line_pendentes_e_retomada_da_mesma_chave() {
         "autorizada"
     );
     assert_eq!(notas.listar().unwrap().len(), 1);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn consultar_cancelar_com_aviso_de_prazo_e_status() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             ("NFeAutorizacao4", perdida()),
@@ -360,13 +360,13 @@ async fn consultar_cancelar_com_aviso_de_prazo_e_status() {
         (&r["isError"], &r["structuredContent"]["status"]),
         (&json!(true), &json!("paralisado"))
     );
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn campo_desconhecido_e_csc_recusam_sem_envio_e_argumento_a_mais_tambem() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
+    let (app, gravador, notas) = app_nfce(&p, vec![("NFeAutorizacao4", envio("100", OK, NPROT))]);
     let mut errado = pedido_nfce();
     errado["natop"] = json!("VENDA");
     let r = chamar(&app, "emitir_nfce", errado).await;
@@ -401,7 +401,7 @@ async fn campo_desconhecido_e_csc_recusam_sem_envio_e_argumento_a_mais_tambem() 
         assert_eq!(r["isError"], true, "{nome}: {r}");
         assert!(!r.to_string().contains(CSC_TESTE), "{nome}");
     }
-    assert_eq!(falso.restantes(), 1, "nada foi enviado");
+    assert_eq!(gravador.restantes(), 1, "nada foi enviado");
     assert!(notas.listar().unwrap().is_empty());
     assert_eq!(
         notas
@@ -461,7 +461,7 @@ async fn o_csc_nunca_aparece_na_resposta_no_schema_nem_no_que_o_servidor_grava()
 #[tokio::test]
 async fn duas_emissoes_mcp_ao_mesmo_tempo_nao_gastam_o_mesmo_numero() {
     let p = Pasta::nova();
-    let (app, falso, notas) = app_nfce(
+    let (app, gravador, notas) = app_nfce(
         &p,
         vec![
             ("NFeAutorizacao4", envio("100", OK, NPROT)),
@@ -479,7 +479,7 @@ async fn duas_emissoes_mcp_ao_mesmo_tempo_nao_gastam_o_mesmo_numero() {
     numeros.sort_unstable();
     assert_eq!(numeros, [1, 2]);
     assert_eq!(notas.listar().unwrap().len(), 2);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]

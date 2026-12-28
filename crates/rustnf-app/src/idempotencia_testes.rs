@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A chave de idempotencia: a trava, o registro e a NF-e repetida com a mesma chave (a NFS-e mora em `pedido.rs`, junto
-//! do emissor falso dela).
+//! do emissor de teste dela).
 
 use serde_json::json;
 
@@ -163,7 +163,7 @@ async fn nfe_repetida_com_a_mesma_chave_nao_emite_segunda_nota() {
         .unwrap();
     drop(i);
     assert_eq!(e.situacao, Some(Situacao::Autorizada));
-    let enviados = c.falso.servicos().len();
+    let enviados = c.gravador.servicos().len();
 
     let i = chave_nfe(&c, "venda-42").unwrap();
     assert_eq!(
@@ -178,7 +178,7 @@ async fn nfe_repetida_com_a_mesma_chave_nao_emite_segunda_nota() {
         matches!(&erro, Erro::Conflito(m) if m.contains(&e.chave) && m.contains("autorizada")),
         "{erro:?}"
     );
-    assert_eq!(c.falso.servicos().len(), enviados, "nada foi a SEFAZ");
+    assert_eq!(c.gravador.servicos().len(), enviados, "nada foi a SEFAZ");
     assert_eq!(c.notas.listar().unwrap().len(), 1);
     assert_eq!(
         c.notas
@@ -274,7 +274,7 @@ async fn nfe_chave_anotada_invalida_recusa_sem_emitir() {
         matches!(&erro, Erro::Conflito(m) if m.contains("danificado")),
         "{erro:?}"
     );
-    assert_eq!(c.falso.servicos().len(), 0, "nada foi a SEFAZ");
+    assert_eq!(c.gravador.servicos().len(), 0, "nada foi a SEFAZ");
     assert!(c.notas.listar().unwrap().is_empty());
 }
 
@@ -304,7 +304,7 @@ async fn nfe_chave_que_nao_grava_tira_a_pendente_e_nada_e_enviado() {
         matches!(&erro, Erro::Entrada(m) if m.contains("nada foi enviado")),
         "{erro:?}"
     );
-    assert_eq!(c.falso.servicos().len(), 0, "nada foi a SEFAZ");
+    assert_eq!(c.gravador.servicos().len(), 0, "nada foi a SEFAZ");
     assert!(c.notas.listar().unwrap().is_empty(), "a pendente saiu");
 }
 /// Sem chave, nada muda: dois pedidos iguais sao duas notas (o comportamento de sempre).

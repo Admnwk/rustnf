@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Cliente da SEFAZ com transporte falso: autorizada, denegada, rejeitada, lote em processamento e retorno do recibo,
+//! Cliente da SEFAZ com transporte de teste: autorizada, denegada, rejeitada, lote em processamento e retorno do recibo,
 //! resposta perdida (a consulta acha a nota, ou diz que nao consta), duplicidade 204 e 539, SOAP Fault, HTTP de erro,
 //! assincrono depois do corte da NT 2023.002, e as conferencias que recusam o envio antes da rede.
 
@@ -24,7 +24,7 @@ use serde_json::json;
 async fn autorizada_no_sincrono_guarda_a_nfe_como_foi_enviada_com_o_protocolo_da_sefaz() {
     let (xml, chave) = nfe(1, 2);
     let prot_cru = prot_ok(&chave);
-    let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_cru)))]);
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&prot_cru)))]);
     let (c, _) = cliente(f.clone());
     let r = c.autorizar(&xml).await.unwrap();
 
@@ -82,7 +82,7 @@ async fn denegada_110_301_302_o_numero_esta_consumido() {
             "Uso Denegado: Irregularidade fiscal do emitente",
             NPROT,
         );
-        let f = Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p)))]);
+        let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p)))]);
         let (c, _) = cliente(f);
         let r = c.autorizar(&xml).await.unwrap();
         let Desfecho::Denegada {
@@ -115,7 +115,7 @@ async fn rejeitada_diz_o_codigo_e_o_motivo_e_nao_manda_reenviar() {
         "Rejeicao: Falha no Schema XML do lote de NFe",
         "",
     );
-    let (c, _) = cliente(Falso::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p)))]));
+    let (c, _) = cliente(Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p)))]));
     let r = c.autorizar(&xml).await.unwrap();
     assert_eq!(
         r.desfecho,
@@ -133,7 +133,7 @@ async fn rejeitada_diz_o_codigo_e_o_motivo_e_nao_manda_reenviar() {
 
     // rejeicao do lote inteiro (sem protNFe)
     let ret = ret_envi("215", "Rejeicao: Falha no schema XML", "");
-    let (c, _) = cliente(Falso::novo(vec![(AUT, ok(AUT, &ret))]));
+    let (c, _) = cliente(Gravador::novo(vec![(AUT, ok(AUT, &ret))]));
     let r = c.autorizar(&xml).await.unwrap();
     assert!(matches!(&r.desfecho, Desfecho::Rejeitada { cstat, .. } if cstat == "215"));
 }
@@ -143,7 +143,7 @@ async fn servico_paralisado_108_e_109_nada_foi_processado_e_pode_reenviar() {
     for cs in ["108", "109"] {
         let (xml, _) = nfe(4, 2);
         let ret = ret_envi(cs, "Servico Paralisado Momentaneamente (curto prazo)", "");
-        let f = Falso::novo(vec![(AUT, ok(AUT, &ret))]);
+        let f = Gravador::novo(vec![(AUT, ok(AUT, &ret))]);
         let (c, _) = cliente(f.clone());
         let r = c.autorizar(&xml).await.unwrap();
         assert!(matches!(&r.desfecho, Desfecho::Indisponivel { cstat, .. } if cstat == cs));
@@ -162,7 +162,7 @@ async fn servico_paralisado_108_e_109_nada_foi_processado_e_pode_reenviar() {
 async fn assincrono_recibo_105_105_e_depois_o_protocolo() {
     let (xml, chave) = nfe(5, 2);
     let p = prot_ok(&chave);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_recibo("351000000000042", 4))),
         (
             RET,
@@ -221,7 +221,7 @@ async fn lote_que_nao_sai_do_105_fica_em_processamento_e_o_retorno_acha_depois()
             &ret_reci("351000000000043", "105", "Lote em processamento", ""),
         )
     };
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_recibo("351000000000043", 1))),
         (RET, em_proc()),
         (RET, em_proc()),
@@ -246,7 +246,7 @@ async fn lote_que_nao_sai_do_105_fica_em_processamento_e_o_retorno_acha_depois()
     assert_eq!(f.chamadas().len(), 4);
 
     // mais tarde: o retorno do mesmo recibo acha a nota
-    let f2 = Falso::novo(vec![(
+    let f2 = Gravador::novo(vec![(
         RET,
         ok(
             RET,
@@ -270,7 +270,7 @@ async fn lote_que_nao_sai_do_105_fica_em_processamento_e_o_retorno_acha_depois()
 #[tokio::test]
 async fn recibo_nao_localizado_106_cai_na_consulta_pela_chave() {
     let (xml, chave) = nfe(7, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             RET,
             ok(
@@ -295,7 +295,7 @@ async fn recibo_nao_localizado_106_cai_na_consulta_pela_chave() {
 async fn assincrono_so_ate_o_corte_da_nt_2023_002_por_ambiente_e_depois_nao_chama_a_rede() {
     // homologacao: corte em 01/02/2027; um dia antes ainda sai
     let (xml, chave) = nfe(8, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_recibo("351000000000045", 1))),
         (
             RET,
@@ -320,7 +320,7 @@ async fn assincrono_so_ate_o_corte_da_nt_2023_002_por_ambiente_e_depois_nao_cham
         (Producao, (2027, 4, 5)),
     ] {
         let (x, _) = nfe(8, if amb == Producao { 1 } else { 2 });
-        let f = Falso::novo(vec![]);
+        let f = Gravador::novo(vec![]);
         let (c, _) = cliente_em("SP", amb, dia, f.clone());
         let e = c.autorizar_assincrono(&x).await.unwrap_err();
         assert_eq!(e.campo, "indSinc");
@@ -332,7 +332,7 @@ async fn assincrono_so_ate_o_corte_da_nt_2023_002_por_ambiente_e_depois_nao_cham
     }
     // a data do corte aparece na mensagem
     let (x, _) = nfe(8, 1);
-    let (c, _) = cliente_em("SP", Producao, (2027, 4, 5), Falso::novo(vec![]));
+    let (c, _) = cliente_em("SP", Producao, (2027, 4, 5), Gravador::novo(vec![]));
     assert!(c
         .autorizar_assincrono(&x)
         .await
@@ -340,7 +340,7 @@ async fn assincrono_so_ate_o_corte_da_nt_2023_002_por_ambiente_e_depois_nao_cham
         .mensagem
         .contains("05/04/2027"));
     let (x, _) = nfe(8, 2);
-    let (c, _) = cliente_em("SP", Homologacao, (2027, 2, 1), Falso::novo(vec![]));
+    let (c, _) = cliente_em("SP", Homologacao, (2027, 2, 1), Gravador::novo(vec![]));
     assert!(c
         .autorizar_assincrono(&x)
         .await
@@ -356,14 +356,14 @@ async fn consulta_por_situacao() {
     let (xml, chave) = nfe(23, 2);
     let p = prot_ok(&chave);
     // 100 com a NF-e: nfeProc montado; sem a NF-e: autorizada, sem o nfeProc
-    let (c, _) = cliente(Falso::novo(vec![(
+    let (c, _) = cliente(Gravador::novo(vec![(
         CON,
         ok(CON, &ret_sit(&chave, "100", "Autorizado", &p)),
     )]));
     let r = c.consultar(&chave, Some(&xml)).await.unwrap();
     assert_eq!(r.nfe_proc(), Some(nfe_proc(&xml, &p).as_str()));
     assert!(!r.recuperada);
-    let (c, _) = cliente(Falso::novo(vec![(
+    let (c, _) = cliente(Gravador::novo(vec![(
         CON,
         ok(
             CON,
@@ -380,7 +380,7 @@ async fn consulta_por_situacao() {
 
     // 101 e 151: cancelada
     for cs in ["101", "151"] {
-        let (c, _) = cliente(Falso::novo(vec![(
+        let (c, _) = cliente(Gravador::novo(vec![(
             CON,
             ok(
                 CON,
@@ -395,7 +395,7 @@ async fn consulta_por_situacao() {
     }
     // denegada
     let pd = prot(&chave, "110", "Uso Denegado", NPROT);
-    let (c, _) = cliente(Falso::novo(vec![(
+    let (c, _) = cliente(Gravador::novo(vec![(
         CON,
         ok(CON, &ret_sit(&chave, "110", "Uso Denegado", &pd)),
     )]));
@@ -426,7 +426,7 @@ async fn consulta_por_situacao() {
         ),
     ];
     for (cs, esperado) in casos {
-        let (c, _) = cliente(Falso::novo(vec![(
+        let (c, _) = cliente(Gravador::novo(vec![(
             CON,
             ok(CON, &ret_sit(&chave, cs, "EPEC Autorizado", "")),
         )]));
@@ -449,7 +449,7 @@ async fn consulta_vai_ao_autorizador_da_uf_da_chave_e_confere_a_nfe_dada() {
         ..Default::default()
     })
     .unwrap();
-    let f = Falso::novo(vec![(CON, ok(CON, &ret_sit(&rs, "217", "x", "")))]);
+    let f = Gravador::novo(vec![(CON, ok(CON, &ret_sit(&rs, "217", "x", "")))]);
     let (c, _) = cliente(f.clone());
     let r = c.consultar(&rs, None).await.unwrap();
     assert_eq!(r.desfecho, Desfecho::NaoRecebida);
@@ -465,7 +465,7 @@ async fn consulta_vai_ao_autorizador_da_uf_da_chave_e_confere_a_nfe_dada() {
 
     // NF-e dada de outra chave
     let (xml, _) = nfe(24, 2);
-    let (c, _) = cliente(Falso::novo(vec![]));
+    let (c, _) = cliente(Gravador::novo(vec![]));
     let e = c.consultar(&rs, Some(&xml)).await.unwrap_err();
     assert_eq!(e.campo, "chNFe");
     assert_eq!(c.consultar("123", None).await.unwrap_err().campo, "chNFe");
@@ -475,7 +475,7 @@ async fn consulta_vai_ao_autorizador_da_uf_da_chave_e_confere_a_nfe_dada() {
 
 #[tokio::test]
 async fn status_do_servico() {
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         ok(
             STA,
@@ -494,7 +494,7 @@ async fn status_do_servico() {
     );
     assert!(ch[0].corpo.contains("<cUF>35</cUF><xServ>STATUS</xServ>"));
 
-    let (c, _) = cliente(Falso::novo(vec![(
+    let (c, _) = cliente(Gravador::novo(vec![(
         STA,
         ok(
             STA,
@@ -515,7 +515,7 @@ async fn status_do_servico() {
         (tempo(), "tempo esgotado"),
         (Resp::R(503, vec![]), "503: servico indisponivel"),
     ] {
-        let (c, _) = cliente(Falso::novo(vec![(STA, resp)]));
+        let (c, _) = cliente(Gravador::novo(vec![(STA, resp)]));
         let s = c.status().await.unwrap();
         assert_eq!(s.situacao, SituacaoServico::SemResposta);
         assert!(s.detalhe.contains(marca), "{marca}: {}", s.detalhe);
@@ -544,14 +544,14 @@ async fn a_nfe_que_nao_serve_nao_chega_a_rede() {
         ("lixo", "nao e xml".to_string(), "NFe"),
     ];
     for (nome, x, campo) in casos {
-        let f = Falso::novo(vec![]);
+        let f = Gravador::novo(vec![]);
         let (c, _) = cliente(f.clone());
         let e = c.autorizar(&x).await.unwrap_err();
         assert_eq!(e.campo, campo, "{nome}: {e}");
         assert!(f.chamadas().is_empty(), "{nome}");
     }
     // UF diferente: nota de SP em cliente de MG
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente_em("MG", Homologacao, (2026, 10, 3), f.clone());
     let e = c.autorizar(&ok_xml).await.unwrap_err();
     assert_eq!(e.campo, "cUF");
@@ -561,13 +561,13 @@ async fn a_nfe_que_nao_serve_nao_chega_a_rede() {
     );
     assert!(f.chamadas().is_empty());
     // contingencia SVC com o tpEmis da SVC errada para a UF: recusada antes da rede (a SVC certa esta em nfe_sefaz_svc)
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente(f.clone());
     let e = c.autorizar(&svc).await.unwrap_err();
     assert_eq!(e.campo, "tpEmis");
     assert!(f.chamadas().is_empty());
     // recibo fora da forma
-    let (c, _) = cliente(Falso::novo(vec![]));
+    let (c, _) = cliente(Gravador::novo(vec![]));
     assert_eq!(c.retorno("123", &ok_xml).await.unwrap_err().campo, "nRec");
 }
 
@@ -576,7 +576,7 @@ fn endereco_que_sobrepoe_a_tabela_so_com_https_ou_http_no_proprio_computador() {
     let mut cfg = Config::novo("SP", Homologacao);
     cfg.urls
         .insert(Servico::Autorizacao, "http://127.0.0.1:4050/aut".into());
-    assert!(ClienteSefaz::com_transporte(cfg, Falso::novo(vec![])).is_ok());
+    assert!(ClienteSefaz::com_transporte(cfg, Gravador::novo(vec![])).is_ok());
     for ruim in [
         "http://exemplo.gov.br/aut",
         format!("{}://localhost@exemplo.gov.br/", "http").as_str(),
@@ -585,13 +585,13 @@ fn endereco_que_sobrepoe_a_tabela_so_com_https_ou_http_no_proprio_computador() {
     ] {
         let mut cfg = Config::novo("SP", Homologacao);
         cfg.urls.insert(Servico::Autorizacao, ruim.into());
-        let e = ClienteSefaz::com_transporte(cfg, Falso::novo(vec![]))
+        let e = ClienteSefaz::com_transporte(cfg, Gravador::novo(vec![]))
             .err()
             .unwrap();
         assert_eq!(e.campo, "urls", "{ruim}");
     }
     assert_eq!(
-        ClienteSefaz::com_transporte(Config::novo("XX", Homologacao), Falso::novo(vec![]))
+        ClienteSefaz::com_transporte(Config::novo("XX", Homologacao), Gravador::novo(vec![]))
             .err()
             .unwrap()
             .campo,
@@ -605,7 +605,7 @@ async fn o_endereco_de_teste_vale_so_para_o_servico_dado() {
     let mut cfg = Config::novo("SP", Homologacao);
     cfg.urls
         .insert(Servico::Autorizacao, "http://127.0.0.1:4050/aut".into());
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, &ret_envi_sinc(&prot_ok(&chave)))),
         (STA, ok(STA, &ret_status("107", "Servico em Operacao", ""))),
     ]);
@@ -622,7 +622,7 @@ async fn o_endereco_de_teste_vale_so_para_o_servico_dado() {
 #[tokio::test]
 async fn retorno_do_lote_sem_cstat_cai_na_consulta() {
     let (xml, chave) = nfe(33, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (AUT, ok(AUT, "<retEnviNFe xmlns=\"http://www.portalfiscal.inf.br/nfe\" versao=\"4.00\"></retEnviNFe>")),
         (CON, ok(CON, &ret_sit(&chave, "100", "Autorizado", &prot_ok(&chave)))),
     ]);

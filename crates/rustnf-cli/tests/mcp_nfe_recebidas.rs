@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! As ferramentas MCP dos documentos recebidos (`POST /mcp`), sobre o transporte falso: quais aparecem com e sem o Bearer,
+//! As ferramentas MCP dos documentos recebidos (`POST /mcp`), sobre o transporte de teste: quais aparecem com e sem o Bearer,
 //! uma chamada por ferramenta, o bloqueio 656 como `isError` e o campo desconhecido recusado sem envio. Nenhum teste chama
 //! o Ambiente Nacional.
 
@@ -10,8 +10,8 @@ mod comum;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use comum::dfe_falso::*;
-use comum::nfe_falso::*;
+use comum::dfe_respostas::*;
+use comum::nfe_respostas::*;
 use comum::*;
 use serde_json::{json, Value};
 
@@ -133,7 +133,7 @@ async fn as_quatro_ferramentas_so_aparecem_com_a_emissao_e_o_bearer() {
 async fn sincronizar_listar_manifestar_e_baixar_pelo_mcp() {
     let p = Pasta::nova();
     let (proc, chave) = nota_recebida(&config_nfe(&p), 1);
-    let (app, falso, _) = app_nfe(
+    let (app, gravador, _) = app_nfe(
         &p,
         vec![
             (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
@@ -162,17 +162,17 @@ async fn sincronizar_listar_manifestar_e_baixar_pelo_mcp() {
     let r = chamar(&app, "baixar_recebida", json!({"chave": chave})).await;
     assert_eq!(r["isError"], false, "{r}");
     assert_eq!(estruturado(&r)["completa"], true);
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 }
 
 #[tokio::test]
 async fn o_656_e_o_campo_desconhecido_voltam_como_iserror_sem_enviar() {
     let p = Pasta::nova();
-    let (app, falso, _) = app_nfe(&p, vec![(DIST, bloqueio(0))]);
+    let (app, gravador, _) = app_nfe(&p, vec![(DIST, bloqueio(0))]);
     let r = chamar(&app, "sincronizar_recebidas", json!({})).await;
     assert_eq!(r["isError"], true, "{r}");
     assert_eq!(estruturado(&r)["status"], "consumo_indevido");
-    assert_eq!(falso.restantes(), 0);
+    assert_eq!(gravador.restantes(), 0);
 
     for (nome, args) in [
         ("sincronizar_recebidas", json!({"lote": 1})),

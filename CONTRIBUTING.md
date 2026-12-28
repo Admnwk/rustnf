@@ -17,7 +17,7 @@ Os testes não dependem de rede, de certificado real nem de porta fixa. Rode só
 ```
 cargo test -p rustnf --test nfse_nacional     # DPS: XML gerado e recusas do Anexo I
 cargo test -p rustnf --test reforma_previa    # previa do IBS/CBS
-cargo test -p rustnf --test nfse_sefin        # cliente da Sefin, com transporte falso
+cargo test -p rustnf --test nfse_sefin        # cliente da Sefin, com transporte de teste
 cargo test -p rustnf --test danfse            # DANFSe
 cargo test -p rustnf-cli                      # CLI, API HTTP e MCP
 cargo test -p rustnf --test higiene           # o que nao pode entrar no repositorio

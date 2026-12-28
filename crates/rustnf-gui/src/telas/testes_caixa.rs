@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Testes da janela do Caixa (NFC-e), no ambiente de teste do GPUI, com a SEFAZ de mentira (nunca a rede), cofre em memoria e
+//! Testes da janela do Caixa (NFC-e), no ambiente de teste do GPUI, com a SEFAZ de teste (nunca a rede), cofre em memoria e
 //! pasta temporaria: a venda do inicio ao fim pelo teclado (autorizada, com o cupom gerado), a rejeitada que se corrige e sai
 //! com o mesmo numero, a sem resposta que se retoma sem nota gemea, a SEFAZ fora antes de enviar (off-line, Fechar o caixa e
 //! Transmitir com a MESMA chave), a producao sem a marcacao (zero chamadas), o cancelamento com o aviso do prazo, o CSC sem

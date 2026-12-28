@@ -631,7 +631,7 @@ impl x509_cert::builder::profile::BuilderProfile for Folha {
     }
 }
 
-/// .pfx AUTOASSINADO para teste e simulador (nunca vale no fisco). `documento` 14 = PJ (otherName 2.16.76.1.3.3),
+/// .pfx AUTOASSINADO para teste (nunca vale no fisco). `documento` 14 = PJ (otherName 2.16.76.1.3.3),
 /// 11 = PF (2.16.76.1.3.1). `icp_brasil` carimba O=ICP-Brasil no titular e o assina por uma "AC de teste" descartavel
 /// ([`AC_TESTE`], O=ICP-Brasil, chave jogada fora; o certificado dela vai na cadeia do .pfx) para exercitar a
 /// leitura -- autoassinado nao seria
@@ -687,7 +687,7 @@ pub fn gerar_teste(
     let spki = x509_cert::spki::SubjectPublicKeyInfoOwned::try_from(pub_der.as_bytes())
         .map_err(|_| falha("spki"))?;
     // icp_brasil: a AC de teste (raiz propria, vai na cadeia do .pfx -- `pem_certificados()` serve de CA no mTLS do
-    // simulador, como antes com o autoassinado)
+    // servidor de teste, como antes com o autoassinado)
     let (emissor, chave_emissor, ac_der) = if icp_brasil {
         let ac = RsaPrivateKey::new(&mut crate::aleatorio::sistema(), 2048)
             .map_err(|_| falha("chave da AC"))?;

@@ -30,12 +30,12 @@ const CHAVE: &str = concat!("rk_test_", "ChaveDaJanela0123456789");
 
 /// O Stripe de teste: a resposta do "Testar" e a chave que chegou.
 #[derive(Clone, Default)]
-struct StripeFalso {
+struct StripeDeTeste {
     resposta: Arc<Mutex<Option<ErroApi>>>,
     chaves: Arc<Mutex<Vec<String>>>,
 }
 
-impl PingStripe for StripeFalso {
+impl PingStripe for StripeDeTeste {
     fn testar(&self, chave: Segredo, _versao: Option<String>) -> FuturoStripe {
         self.chaves.lock().unwrap().push(chave.expor().to_string());
         let r = *self.resposta.lock().unwrap();
@@ -55,7 +55,7 @@ struct Cenario {
     _pasta: PastaTemporaria,
     arquivo: PathBuf,
     cofre: Arc<CofreEmMemoria>,
-    stripe: StripeFalso,
+    stripe: StripeDeTeste,
     janela: WindowHandle<gpui_kit::base::Root>,
     raiz: Entity<Raiz>,
 }
@@ -79,7 +79,7 @@ fn cenario(cx: &mut TestAppContext, cofre_desligado: bool, producao: bool) -> Ce
     let arquivo = arquivo(&pasta, producao);
     let cofre = Arc::new(CofreEmMemoria::novo());
     let cofre_dyn: Arc<dyn Cofre> = cofre.clone();
-    let stripe = StripeFalso::default();
+    let stripe = StripeDeTeste::default();
     let servicos = Arc::new(
         Servicos::com(
             Some(arquivo.clone()),

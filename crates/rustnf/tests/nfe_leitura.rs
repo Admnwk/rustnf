@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Leitura da NF-e (modelo 55): `tests/casos/nfe_leitura.json`, com XML ficticios. A leitura NAO confere assinatura
-//! nem `digVal`; um dos casos carrega um grupo `Signature` com digest falso e tem de ler do mesmo jeito.
+//! nem `digVal`; um dos casos carrega um grupo `Signature` com digest trocado e tem de ler do mesmo jeito.
 
 use rustnf::nfe::{conferir, ler, ErroLeitura, Situacao};
 use serde_json::{to_value, Value};
@@ -170,7 +170,7 @@ fn arquivo_grande_demais_e_recusado() {
 
 #[test]
 fn a_leitura_nao_confere_a_assinatura() {
-    // o digest do Signature do caso e' falso e a leitura segue: quem precisa de prova confere a assinatura a parte
+    // o digest do Signature do caso e' trocado e a leitura segue: quem precisa de prova confere a assinatura a parte
     let c = casos();
     let x = caso(&c, "proc_com_assinatura_que_nao_e_conferida");
     let nfe = ler(x["xml"].as_str().unwrap().as_bytes()).unwrap();

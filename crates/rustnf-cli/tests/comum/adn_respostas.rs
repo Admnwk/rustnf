@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! Pecas dos testes das NFS-e recebidas: o retorno da distribuicao do ADN montado a mao, com documentos e nomes ficticios
-//! (gzip e base64 gerados aqui), e o cliente da biblioteca com o relogio fixo sobre o transporte falso. Nenhum teste chama o
+//! (gzip e base64 gerados aqui), e o cliente da biblioteca com o relogio fixo sobre o transporte de teste. Nenhum teste chama o
 //! ADN.
 
 use chrono::{DateTime, TimeZone, Utc};
@@ -12,13 +12,13 @@ use rustnf::nfse::compactar;
 use rustnf::nfse::sefin::ClienteNfse;
 use serde_json::{json, Value};
 
-use super::{a1, json_resp, Falso, Resp, Roteiro};
+use super::{a1, json_resp, Gravador, Resp, Roteiro};
 
 /// O CNPJ do certificado de teste: o titular.
 pub const TITULAR: &str = "11222333000181";
 /// Um prestador de fora: CPF ficticio.
 pub const TERCEIRO: &str = "52998224725";
-/// O pedaco da URL que o roteiro do transporte falso casa.
+/// O pedaco da URL que o roteiro do transporte de teste casa.
 pub const ADN: &str = "/DFe/";
 
 /// O relogio dos testes: um instante fixo (12:00 UTC, 09:00 em Brasilia).
@@ -118,9 +118,9 @@ pub fn roteiro(respostas: Vec<Resp>) -> Roteiro {
         .collect()
 }
 
-/// O cliente real da biblioteca (producao restrita) com o relogio fixo, sobre o transporte falso.
-pub fn cliente(falso: Falso) -> ClienteNfse<Falso> {
-    let mut c = ClienteNfse::com_transporte(a1(), 2, None, falso).unwrap();
+/// O cliente real da biblioteca (producao restrita) com o relogio fixo, sobre o transporte de teste.
+pub fn cliente(gravador: Gravador) -> ClienteNfse<Gravador> {
+    let mut c = ClienteNfse::com_transporte(a1(), 2, None, gravador).unwrap();
     c.relogio = agora;
     c
 }

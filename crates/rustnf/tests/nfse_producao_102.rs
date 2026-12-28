@@ -38,11 +38,11 @@ type Pedidos = Arc<Mutex<Vec<(String, String, Option<Value>)>>>;
 
 /// Guarda cada pedido e responde sempre uma recusa da Sefin: o que importa aqui e' para onde foi e o que foi.
 #[derive(Clone, Default)]
-struct Falso {
+struct Gravador {
     pedidos: Pedidos,
 }
 
-impl Falso {
+impl Gravador {
     fn quantos(&self) -> usize {
         self.pedidos.lock().unwrap().len()
     }
@@ -57,7 +57,7 @@ impl Falso {
 }
 
 #[async_trait]
-impl Transporte for Falso {
+impl Transporte for Gravador {
     async fn enviar(
         &self,
         metodo: &str,
@@ -77,8 +77,8 @@ impl Transporte for Falso {
     }
 }
 
-fn cliente(ambiente: u8, leiaute: &str, sefin: Option<&str>) -> (ClienteNfse<Falso>, Falso) {
-    let f = Falso::default();
+fn cliente(ambiente: u8, leiaute: &str, sefin: Option<&str>) -> (ClienteNfse<Gravador>, Gravador) {
+    let f = Gravador::default();
     let c = ClienteNfse::com_transporte(a1(), ambiente, sefin, f.clone())
         .unwrap()
         .no_leiaute(leiaute)
@@ -123,7 +123,7 @@ fn base_da_sefin_pelo_leiaute() {
     assert_eq!(cliente(1, "auto", None).0.sefin, SEFIN_PRODUCAO);
     assert_eq!(cliente(1, "producao", None).0.sefin, SEFIN_PRODUCAO);
     assert_eq!(cliente(2, "nt009", None).0.sefin, SEFIN_RESTRITA);
-    // base passada de fora (simulador) nao muda
+    // base passada de fora (servidor de teste) nao muda
     assert_eq!(
         cliente(1, "nt009", Some("http://127.0.0.1:9")).0.sefin,
         "http://127.0.0.1:9"
@@ -131,7 +131,7 @@ fn base_da_sefin_pelo_leiaute() {
     // voltar ao 1.01 volta a base
     let (c, _) = cliente(1, "nt009", None);
     assert_eq!(c.no_leiaute("auto").unwrap().sefin, SEFIN_PRODUCAO);
-    let e = ClienteNfse::com_transporte(a1(), 1, None, Falso::default())
+    let e = ClienteNfse::com_transporte(a1(), 1, None, Gravador::default())
         .unwrap()
         .no_leiaute("1.02")
         .err()

@@ -14,8 +14,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    div, px, AnyElement, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    div, px, AnyElement, App, Context, Div, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _,
 };
 
 use super::envio::{MOTIVO_MAX, MOTIVO_MIN};
@@ -57,6 +58,22 @@ impl NovaNfe {
                     .child(div().text_sm().child(texto)),
             )
             .into_any_element()
+    }
+
+    /// O que a ultima retomada pediu das outras notas, uma faixa para cada.
+    pub(super) fn pedidos_das_outras(&self, cx: &App) -> Vec<AnyElement> {
+        (self.outras.iter())
+            .map(|l| {
+                faixa(
+                    l.gravidade,
+                    format!("Nota nº {}: {}", l.numero, l.texto),
+                    cx,
+                )
+                .id("nfe-outra-da-retomada")
+                .test_support()
+                .into_any_element()
+            })
+            .collect()
     }
 
     /// O aviso da ultima tentativa que nao deu certo (recusa da SEFAZ, nada enviado, EPEC recusado).
@@ -811,22 +828,7 @@ impl NovaNfe {
         }
         // resolvida esta, o que a mesma retomada pediu das outras (a trocada pelo EPEC, por exemplo) nao se perde
         if !retomar {
-            let desta = super::envio::chave_do(&d);
-            let pedem = self.retomada.iter().flat_map(|r| &r.linhas).filter(|l| {
-                Some(&l.chave) != desta.as_ref()
-                    && matches!(l.gravidade, Gravidade::Aviso | Gravidade::Erro)
-            });
-            for l in pedem {
-                caixa = caixa.child(
-                    faixa(
-                        l.gravidade,
-                        format!("Nota nº {}: {}", l.numero, l.texto),
-                        cx,
-                    )
-                    .id("nfe-outra-da-retomada")
-                    .test_support(),
-                );
-            }
+            caixa = caixa.children(self.pedidos_das_outras(cx));
         }
         if let Some(t) = &self.nao_saiu {
             caixa = caixa.child(

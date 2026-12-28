@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! Os eventos no cliente com transporte falso: cancelamento homologado (135) e fora do prazo (155 e 501), carta de
+//! Os eventos no cliente com transporte de teste: cancelamento homologado (135) e fora do prazo (155 e 501), carta de
 //! correcao, EPEC (136 e 142), evento da apuracao na SVRS, o 136 sem vinculo, evento sem resposta (a consulta acha, nao
 //! acha, ou tambem nao responde), duplicidade 573, e o retorno com o XML escapado dentro do `nfeResultMsg`.
 
@@ -30,7 +30,7 @@ fn protocolo_evt(r: &rustnf::nfe::sefaz::ResultadoEvento) -> &str {
 #[tokio::test]
 async fn cancelamento_homologado_135_guarda_o_proc_evento_e_vai_assinado_a_uf() {
     let (_, chave) = nfe(1, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -88,7 +88,7 @@ async fn cancelamento_homologado_135_guarda_o_proc_evento_e_vai_assinado_a_uf() 
 #[tokio::test]
 async fn cancelamento_155_homologado_fora_do_prazo_diz_isso_em_palavras() {
     let (_, chave) = nfe(2, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -125,7 +125,7 @@ async fn cancelamento_155_homologado_fora_do_prazo_diz_isso_em_palavras() {
 async fn cancelamento_501_fora_do_prazo_recusado_diz_o_motivo_e_nao_consulta() {
     let (_, chave) = nfe(3, 2);
     let motivo = "Rejeicao: Prazo de cancelamento superior ao previsto na Legislacao";
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(EVT, &ret_lote(&chave, "110111", 1, "501", motivo, "")),
     )]);
@@ -151,7 +151,7 @@ async fn cancelamento_501_fora_do_prazo_recusado_diz_o_motivo_e_nao_consulta() {
 #[tokio::test]
 async fn cancelamento_rejeitado_traz_o_cstat_e_o_motivo_da_sefaz() {
     let (_, chave) = nfe(4, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -183,7 +183,7 @@ async fn cancelamento_rejeitado_traz_o_cstat_e_o_motivo_da_sefaz() {
 #[tokio::test]
 async fn evento_136_nao_vincula_e_diz_que_a_nota_nao_mudou() {
     let (_, chave) = nfe(5, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -212,7 +212,7 @@ async fn evento_136_nao_vincula_e_diz_que_a_nota_nao_mudou() {
 async fn lote_rejeitado_e_servico_parado_nao_viram_registro() {
     let (_, chave) = nfe(6, 2);
     let lote = ret_env_evento("215", "Rejeicao: Falha no schema XML", "");
-    let f = Falso::novo(vec![(EVT, ok(EVT, &lote))]);
+    let f = Gravador::novo(vec![(EVT, ok(EVT, &lote))]);
     let (c, _) = cliente(f);
     let r = c
         .cancelar(&certificado(), &chave, NPROT, JUST)
@@ -225,7 +225,7 @@ async fn lote_rejeitado_e_servico_parado_nao_viram_registro() {
     assert!(r.xml_retorno.contains("<retEnvEvento"));
 
     let parado = ret_env_evento("108", "Servico Paralisado Momentaneamente", "");
-    let f = Falso::novo(vec![(EVT, ok(EVT, &parado))]);
+    let f = Gravador::novo(vec![(EVT, ok(EVT, &parado))]);
     let (c, _) = cliente(f);
     let r = c
         .cancelar(&certificado(), &chave, NPROT, JUST)
@@ -240,7 +240,7 @@ async fn lote_rejeitado_e_servico_parado_nao_viram_registro() {
 #[tokio::test]
 async fn carta_de_correcao_sequencias_1_e_2_e_a_segunda_substitui_a_primeira() {
     let (_, chave) = nfe(10, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             EVT,
             ok(
@@ -322,7 +322,7 @@ async fn epec_136_vai_ao_ambiente_nacional_e_o_protocolo_sai_para_o_danfe() {
         "EPEC autorizado",
         "891260000000001",
     );
-    let f = Falso::novo(vec![(EVT, ok(EVT, &ret))]);
+    let f = Gravador::novo(vec![(EVT, ok(EVT, &ret))]);
     let (c, _) = cliente(f.clone());
     let r = c
         .registrar_epec(&certificado(), &xml, "rustnf 0.4")
@@ -345,7 +345,7 @@ async fn epec_136_vai_ao_ambiente_nacional_e_o_protocolo_sai_para_o_danfe() {
     );
     // o que nao e' EPEC registrado nao tem protocolo de DANFE
     let (_, chave2) = nfe(21, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(EVT, &ret_lote(&chave2, "110111", 1, "135", "ok", NPROT_EVT)),
     )]);
@@ -371,7 +371,7 @@ async fn epec_142_ambiente_bloqueado_traz_as_chaves_pendentes() {
         "",
         &format!("<chNFePend>{p1}</chNFePend><chNFePend>{p2}</chNFePend>"),
     );
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -419,7 +419,7 @@ async fn evento_de_apuracao_vai_a_svrs_mesmo_com_o_emitente_em_sp() {
             "rustnf 0.4",
         )
     };
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -463,7 +463,7 @@ fn consulta_com_evento(chave: &str, tp: &str, seq: u32, prot_evt: &str) -> Strin
 #[tokio::test]
 async fn cancelamento_sem_resposta_a_consulta_acha_o_evento_e_devolve_o_registro() {
     let (_, chave) = nfe(40, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, tempo()),
         (
             CON,
@@ -489,7 +489,7 @@ async fn cancelamento_sem_resposta_a_consulta_acha_o_evento_e_devolve_o_registro
 async fn evento_sem_resposta_e_a_consulta_sem_o_evento_diz_para_reenviar_o_mesmo() {
     let (_, chave) = nfe(41, 2);
     let sem_evento = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &prot_ok(&chave));
-    let f = Falso::novo(vec![(EVT, tempo()), (CON, ok(CON, &sem_evento))]);
+    let f = Gravador::novo(vec![(EVT, tempo()), (CON, ok(CON, &sem_evento))]);
     let (c, _) = cliente(f);
     let r = c
         .corrigir(
@@ -513,7 +513,7 @@ async fn evento_sem_resposta_e_a_consulta_sem_o_evento_diz_para_reenviar_o_mesmo
 #[tokio::test]
 async fn evento_sem_resposta_e_a_consulta_tambem_sem_resposta_manda_consultar_de_novo() {
     let (_, chave) = nfe(42, 2);
-    let f = Falso::novo(vec![(EVT, tempo()), (CON, tempo())]);
+    let f = Gravador::novo(vec![(EVT, tempo()), (CON, tempo())]);
     let (c, _) = cliente(f.clone());
     let r = c
         .cancelar(&certificado(), &chave, NPROT, JUST)
@@ -538,7 +538,7 @@ async fn cancelamento_confirmado_pelo_estado_da_nota_mesmo_sem_o_evento_na_lista
         "Cancelamento de NF-e homologado",
         &prot_ok(&chave),
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, fault("falha interna")),
         (CON, ok(CON, &cancelada)),
     ]);
@@ -562,7 +562,7 @@ async fn duplicidade_573_a_consulta_devolve_o_registro_que_ja_existe() {
         "Rejeicao: Duplicidade de evento",
         "",
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, ok(EVT, &dup)),
         (
             CON,
@@ -603,7 +603,7 @@ async fn duplicidade_573_a_consulta_devolve_o_registro_que_ja_existe() {
         .unwrap();
     assert!(r.registrado() && r.recuperado, "{:?}", r.desfecho);
     // a consulta que ainda nao mostra o evento (sincronismo) NAO vira "nao registrado": manda consultar de novo
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, ok(EVT, &dup)),
         (
             CON,
@@ -660,7 +660,7 @@ async fn duplicidade_573_com_outro_texto_na_mesma_sequencia_nao_e_recuperado() {
             ),
         )
     };
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, ok(EVT, &dup)),
         (CON, ok(CON, &consulta("Corrigir o nome da transportadora"))),
     ]);
@@ -681,7 +681,7 @@ async fn duplicidade_573_com_outro_texto_na_mesma_sequencia_nao_e_recuperado() {
         r.desfecho
     );
     // o mesmo texto (descEvento e xCondUso com outra grafia nao contam): recuperado
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, ok(EVT, &dup)),
         (
             CON,
@@ -724,7 +724,7 @@ async fn duplicidade_573_com_o_registrado_sem_detalhe_nao_e_recuperado() {
             proc_na_consulta_com(&chave, "110110", 1, "135", NPROT_EVT, "")
         ),
     );
-    let f = Falso::novo(vec![(EVT, ok(EVT, &dup)), (CON, ok(CON, &consulta))]);
+    let f = Gravador::novo(vec![(EVT, ok(EVT, &dup)), (CON, ok(CON, &consulta))]);
     let (c, _) = cliente(f);
     let r = c
         .corrigir(
@@ -742,7 +742,7 @@ async fn duplicidade_573_com_o_registrado_sem_detalhe_nao_e_recuperado() {
 #[tokio::test]
 async fn resposta_ilegivel_do_evento_tambem_vai_para_a_consulta() {
     let (_, chave) = nfe(45, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (
             EVT,
             Resp::R(200, b"<html>pagina de manutencao</html>".to_vec()),
@@ -785,7 +785,7 @@ async fn retorno_com_o_xml_escapado_dentro_do_nferesultmsg_e_lido_no_evento() {
         "Evento registrado e vinculado a NF-e",
         NPROT_EVT,
     );
-    let f = Falso::novo(vec![(EVT, Resp::R(200, escapado(EVT, &ret)))]);
+    let f = Gravador::novo(vec![(EVT, Resp::R(200, escapado(EVT, &ret)))]);
     let (c, _) = cliente(f);
     let r = c
         .cancelar(&certificado(), &chave, NPROT, JUST)
@@ -799,7 +799,7 @@ async fn retorno_com_o_xml_escapado_dentro_do_nferesultmsg_e_lido_no_evento() {
 #[tokio::test]
 async fn retorno_com_o_xml_escapado_e_lido_nos_servicos_da_parte_1() {
     // status
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         Resp::R(
             200,
@@ -816,7 +816,7 @@ async fn retorno_com_o_xml_escapado_e_lido_nos_servicos_da_parte_1() {
     // autorizacao + nfeProc
     let (xml, chave) = nfe(51, 2);
     let prot = prot_ok(&chave);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         AUT,
         Resp::R(200, escapado(AUT, &ret_envi_sinc(&prot))),
     )]);
@@ -825,7 +825,7 @@ async fn retorno_com_o_xml_escapado_e_lido_nos_servicos_da_parte_1() {
     assert!(r.autorizada() && !r.recuperada, "{r:?}");
     assert!(r.nfe_proc().unwrap().contains(&prot));
     // consulta
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         Resp::R(
             200,
@@ -839,7 +839,7 @@ async fn retorno_com_o_xml_escapado_e_lido_nos_servicos_da_parte_1() {
     let r = c.consultar(&chave, Some(&xml)).await.unwrap();
     assert!(r.autorizada());
     // texto que nao e' retorno da NF-e continua sendo erro
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         STA,
         Resp::R(
             200,
@@ -859,7 +859,7 @@ async fn retorno_com_o_xml_escapado_e_lido_nos_servicos_da_parte_1() {
 #[tokio::test]
 async fn consulta_com_so_o_epec_124_diz_que_a_nota_ainda_precisa_ser_transmitida() {
     let (_, chave) = nfe(52, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         CON,
         ok(CON, &ret_sit(&chave, "124", "EPEC Autorizado", "")),
     )]);
@@ -896,7 +896,7 @@ async fn evento_211122_da_nt2026_011_vai_ao_ambiente_nacional_e_nao_a_svrs() {
             "rustnf 0.4",
         )
     };
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -927,7 +927,7 @@ async fn evento_211122_da_nt2026_011_vai_ao_ambiente_nacional_e_nao_a_svrs() {
     );
     assert!(ch[0].corpo.contains("<cOrgao>91</cOrgao>"));
     // no dia anterior o pedido nem sai
-    let f2 = Falso::novo(vec![]);
+    let f2 = Gravador::novo(vec![]);
     let (c2, _) = cliente_em(
         "SP",
         rustnf::nfe::vigencias::Ambiente::Homologacao,
@@ -976,7 +976,7 @@ async fn estorno_de_credito_da_nfce_do_2o_lote_vai_a_svrs_da_nfce_mesmo_em_uf_co
             "rustnf 0.34",
         )
     };
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -1010,7 +1010,7 @@ async fn estorno_de_credito_da_nfce_do_2o_lote_vai_a_svrs_da_nfce_mesmo_em_uf_co
         chave: &nfe55,
         ..base.clone()
     };
-    let f55 = Falso::novo(vec![(
+    let f55 = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -1034,7 +1034,7 @@ async fn estorno_de_credito_da_nfce_do_2o_lote_vai_a_svrs_da_nfce_mesmo_em_uf_co
         f55.chamadas()[0].url
     );
     // antes do 2o lote o pedido nem sai
-    let f2 = Falso::novo(vec![]);
+    let f2 = Gravador::novo(vec![]);
     let (c2, _) = cliente_em(
         "SP",
         rustnf::nfe::vigencias::Ambiente::Homologacao,
@@ -1057,7 +1057,7 @@ async fn a1_fora_da_validade_nao_assina_evento_e_nada_sai() {
     use chrono::{TimeZone, Utc};
     let (_, chave) = nfe(1, 2);
     for (ano, frase) in [(2031, "esta vencido"), (2025, "ainda nao comecou a valer")] {
-        let f = Falso::novo(vec![]);
+        let f = Gravador::novo(vec![]);
         let (c, _) = cliente(f.clone());
         let c = c.com_relogio(move || Utc.with_ymd_and_hms(ano, 6, 1, 12, 0, 0).unwrap());
         let cert = certificado();

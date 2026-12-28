@@ -98,6 +98,18 @@ impl Retomada {
             .unwrap_or_default()
     }
 
+    /// A SEFAZ respondeu que nao tem esta nota, e ela so' espera a segunda consulta, uma hora depois da primeira.
+    #[must_use]
+    pub fn espera_a_confirmacao(&self) -> bool {
+        self.resultado[ESPERA] == "confirmacao"
+    }
+
+    /// A nota saiu com o numero pulado, e a do EPEC no lugar dela tambem nao vale (ou nao se leu).
+    #[must_use]
+    pub fn venda_sem_nota(&self) -> bool {
+        self.resultado["sem_nota"] == true
+    }
+
     /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
     #[must_use]
     pub fn aviso_inteiro(&self) -> Option<String> {
@@ -397,6 +409,9 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             }
         }
     }
+    for f in saida.iter_mut().filter(|f| f.status == "numero_pulado") {
+        dizer_se_a_venda_ficou_sem_nota(notas, f);
+    }
     // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
     let sem_valor: Vec<(String, String)> = saida
         .iter()
@@ -506,15 +521,19 @@ fn fica_pulado<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> String {
     )
 }
 
-/// A substituida que a SEFAZ nao tem, na UF que nao inutiliza mais: `(saiu da pasta, aviso)`. Ela so' sai no segundo 217, e
-/// com o EPEC no lugar dela ja respondido: recusado, ele devolveria a venda para esta nota.
+/// O que a linha da substituida espera, no `resultado`: a resposta do EPEC no lugar dela, ou o segundo 217.
+const ESPERA: &str = "espera";
+
+/// A substituida que a SEFAZ nao tem, na UF que nao inutiliza mais: `(o que ela ainda espera, aviso)`; `None` = saiu da
+/// pasta. Ela so' sai no segundo 217, e com o EPEC no lugar dela ja respondido: recusado, ele devolveria a venda para esta
+/// nota. O destino da venda quem diz e' [`dizer_se_a_venda_ficou_sem_nota`], depois de o EPEC ser transmitido.
 fn encerrar_a_substituida<T: Transporte>(
     ctx: &Contexto<'_, T>,
     notas: &NotasNfe,
     r: &Registro,
     epec: &str,
     agora: i64,
-) -> Result<(bool, String), ErroNotas> {
+) -> Result<(Option<&'static str>, String), ErroNotas> {
     let sem_resposta = match notas.registro(&r.substituida_por) {
         Ok(e) => e.situacao == Situacao::Pendente,
         Err(ErroNotas::NaoEncontrada) => false,
@@ -522,29 +541,47 @@ fn encerrar_a_substituida<T: Transporte>(
     };
     let primeiro = r.nao_consta_desde.unwrap_or(agora);
     if !sem_resposta && agora.saturating_sub(primeiro) >= ENTRE_OS_217 {
-        notas.encerrar_a_substituida(&r.chave)?;
+        let guardou = notas.encerrar_a_substituida(&r.chave)?;
         return Ok((
-            true,
+            None,
             format!(
-                "a SEFAZ nao tem esta nota, e a venda esta na NF-e {epec}: ela saiu da pasta, com o XML guardado; {}",
+                "a SEFAZ nao tem esta nota: ela saiu da pasta{}; {}",
+                if guardou { ", com o XML guardado" } else { "" },
                 fica_pulado(ctx, r)
             ),
         ));
     }
     notas.anotar_nao_consta(&r.chave, agora)?;
-    Ok((
-        false,
-        if sem_resposta {
+    Ok(if sem_resposta {
+        (
+            Some("epec"),
             format!(
                 "a SEFAZ nao tem esta nota, e o EPEC da NF-e {epec}, no lugar dela, ainda esta sem resposta: retome de novo"
-            )
-        } else {
+            ),
+        )
+    } else {
+        (
+            Some("confirmacao"),
             format!(
                 "a SEFAZ nao tem esta nota: retome de novo daqui a 1 hora, para confirmar, e ela sai da pasta; {}",
                 fica_pulado(ctx, r)
-            )
-        },
-    ))
+            ),
+        )
+    })
+}
+
+/// A nota que saiu da pasta com o numero pulado: se a do EPEC, no lugar dela, foi cancelada ou denegada (ate' nesta mesma
+/// retomada), a venda ficou sem nota nenhuma, e a linha o diz.
+fn dizer_se_a_venda_ficou_sem_nota(notas: &NotasNfe, f: &mut Retomada) {
+    let aviso = match notas.registro(f.substituida_por()).map(|e| e.situacao) {
+        Ok(Situacao::Epec | Situacao::Autorizada | Situacao::Pendente) => return,
+        Ok(_) | Err(ErroNotas::NaoEncontrada) => {
+            "a NF-e do EPEC no lugar dela tambem nao vale: a venda ficou sem nota"
+        }
+        Err(_) => "a pasta nao leu a NF-e do EPEC no lugar dela: confira se ela vale",
+    };
+    f.aviso = juntos(f.aviso.take(), Some(aviso.into()));
+    f.resultado["sem_nota"] = json!(true);
 }
 
 /// O EPEC so' se registra ate' um dia depois da emissao (228): passado o prazo, a nota nao tem mais como sair.
@@ -782,11 +819,13 @@ async fn consultar_substituida<T: Transporte>(
         notas.marcar_tentativa(&r.chave, agora)?;
     }
     if nao_consta && !inutiliza && situacao == Some(Situacao::Pendente) {
-        let (saiu, aviso) = encerrar_a_substituida(ctx, notas, r, &epec, agora)?;
+        let (espera, aviso) = encerrar_a_substituida(ctx, notas, r, &epec, agora)?;
+        let saiu = espera.is_none();
         let mut resultado = json_do_resultado(&res);
         resultado["substituida_por"] = json!(r.substituida_por);
-        if !saiu {
+        if let Some(espera) = espera {
             resultado["a_fazer"] = json!("consultar");
+            resultado[ESPERA] = json!(espera);
         }
         return Ok(Some(Retomada {
             resultado,
@@ -953,12 +992,13 @@ pub fn pendentes_json(lista: &[Registro]) -> Result<Value, Erro> {
 /// no lugar); notas que a SEFAZ recusou ou denegou sao recusa de regra.
 #[must_use]
 pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
-    // a substituida que a SEFAZ nao tem espera a inutilizacao, a que tem dois EPEC, o contador, e a do outro ambiente, a
-    // volta a ele: nao outra tentativa
+    // a substituida que a SEFAZ nao tem espera a inutilizacao (ou a segunda consulta, dali a 1 hora), a que tem dois EPEC, o
+    // contador, e a do outro ambiente, a volta a ele: nao outra tentativa agora
     let sem = feitos
         .iter()
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
+        .filter(|f| !f.espera_a_confirmacao())
         .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
         .count();
     if sem > 0 {

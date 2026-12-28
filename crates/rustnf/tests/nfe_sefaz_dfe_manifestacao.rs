@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A manifestacao do destinatario: o evento montado (os quatro tipos, `cOrgao` 91, `nSeqEvento` 1, justificativa por
-//! tipo), as combinacoes que o MOC recusa e o cliente com transporte falso (registrada, sem vinculo, rejeitada, resposta
+//! tipo), as combinacoes que o MOC recusa e o cliente com transporte de teste (registrada, sem vinculo, rejeitada, resposta
 //! perdida com a consulta que acha, que nao acha e que tambem nao responde, duplicidade, certificado de outro CNPJ-base).
 
 mod nfe_sefaz_comum;
@@ -236,7 +236,7 @@ fn ret_manifestacao(chave: &str, tp: &str, cstat: &str, motivo: &str, nprot: &st
 #[tokio::test]
 async fn ciencia_registrada_vai_assinada_ao_ambiente_nacional_e_guarda_o_proc_evento() {
     let (_, chave) = nfe(10, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -286,7 +286,7 @@ async fn ciencia_registrada_vai_assinada_ao_ambiente_nacional_e_guarda_o_proc_ev
 #[tokio::test]
 async fn o_cliente_usa_o_ambiente_e_a_hora_dele_e_nao_os_do_pedido() {
     let (_, chave) = nfe(11, 2);
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -315,7 +315,7 @@ async fn o_cliente_usa_o_ambiente_e_a_hora_dele_e_nao_os_do_pedido() {
 async fn manifestacao_136_nao_e_registro_e_o_155_nao_e_da_manifestacao() {
     let (_, chave) = nfe(12, 2);
     // 136: a SEFAZ guardou o evento mas a NF-e nao existia: sem vinculo
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -336,7 +336,7 @@ async fn manifestacao_136_nao_e_registro_e_o_155_nao_e_da_manifestacao() {
     assert!(matches!(r.desfecho, DesfechoEvento::SemVinculo { .. }));
     assert!(!r.registrado());
     // 155 e' "cancelamento homologado fora de prazo": numa manifestacao nao e' registro
-    let f = Falso::novo(vec![(
+    let f = Gravador::novo(vec![(
         EVT,
         ok(
             EVT,
@@ -371,7 +371,7 @@ async fn rejeicoes_do_moc_voltam_com_o_codigo_e_o_motivo() {
         (T::Desconhecimento, DESCONHECIMENTO, "651", "Rejeicao: Evento de Desconhecimento da Operacao para NF-e Cancelada ou Denegada"),
         (T::Confirmacao, CONFIRMACAO, "658", "Rejeicao: UF do destinatario da Chave de Acesso diverge da UF autorizadora"),
     ] {
-        let f = Falso::novo(vec![(EVT, ok(EVT, &ret_manifestacao(&chave, tp, cstat, motivo, "")))]);
+        let f = Gravador::novo(vec![(EVT, ok(EVT, &ret_manifestacao(&chave, tp, cstat, motivo, "")))]);
         let (c, _) = cliente(f.clone());
         let just = (tipo == T::NaoRealizada).then_some(JUST);
         let r = c
@@ -407,7 +407,7 @@ fn consulta_com(chave: &str, tp: &str, nprot: &str) -> String {
 #[tokio::test]
 async fn sem_resposta_a_consulta_acha_a_manifestacao_e_nao_se_envia_outra() {
     let (_, chave) = nfe(14, 2);
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, tempo()),
         (CON, ok(CON, &consulta_com(&chave, CONFIRMACAO, NPROT_EVT))),
     ]);
@@ -432,7 +432,7 @@ async fn sem_resposta_a_consulta_acha_a_manifestacao_e_nao_se_envia_outra() {
 async fn sem_resposta_e_a_consulta_sem_o_evento_diz_para_reenviar_o_mesmo() {
     let (_, chave) = nfe(15, 2);
     let sem = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &prot_ok(&chave));
-    let f = Falso::novo(vec![(EVT, tempo()), (CON, ok(CON, &sem))]);
+    let f = Gravador::novo(vec![(EVT, tempo()), (CON, ok(CON, &sem))]);
     let (c, _) = cliente(f);
     let r = c
         .manifestar(&certificado(), &pedido_de(&chave, T::Ciencia, None))
@@ -451,7 +451,7 @@ async fn sem_resposta_e_a_consulta_sem_o_evento_diz_para_reenviar_o_mesmo() {
 #[tokio::test]
 async fn sem_resposta_nem_da_consulta_manda_consultar_de_novo() {
     let (_, chave) = nfe(16, 2);
-    let f = Falso::novo(vec![(EVT, tempo()), (CON, tempo())]);
+    let f = Gravador::novo(vec![(EVT, tempo()), (CON, tempo())]);
     let (c, _) = cliente(f);
     let r = c
         .manifestar(&certificado(), &pedido_de(&chave, T::Confirmacao, None))
@@ -470,7 +470,7 @@ async fn duplicidade_573_devolve_a_manifestacao_que_ja_esta_registrada() {
         "Rejeicao: Duplicidade de Evento",
         "",
     );
-    let f = Falso::novo(vec![
+    let f = Gravador::novo(vec![
         (EVT, ok(EVT, &dup)),
         (CON, ok(CON, &consulta_com(&chave, CONFIRMACAO, NPROT_EVT))),
     ]);
@@ -487,7 +487,7 @@ async fn duplicidade_573_devolve_a_manifestacao_que_ja_esta_registrada() {
 #[tokio::test]
 async fn certificado_de_outro_cnpj_base_ou_de_cpf_nao_assina_pelo_destinatario() {
     let (_, chave) = nfe(18, 2);
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente(f.clone());
     // o certificado do teste e' do CNPJ 11222333000181; o destinatario e' o CPF
     let mut p = pedido_de(&chave, T::Ciencia, None);
@@ -517,7 +517,7 @@ async fn certificado_de_outro_cnpj_base_ou_de_cpf_nao_assina_pelo_destinatario()
 #[tokio::test]
 async fn combinacao_recusada_nem_chega_a_rede() {
     let (_, chave) = nfe(19, 2);
-    let f = Falso::novo(vec![]);
+    let f = Gravador::novo(vec![]);
     let (c, _) = cliente(f.clone());
     let mut p = pedido_de(&chave, T::Ciencia, None);
     p.anterior = Some(T::Confirmacao);

@@ -15,7 +15,7 @@ use super::montar_pedido;
 use super::testes_comuns::*;
 use crate::config::Config;
 
-/// O nome do servico no roteiro do transporte falso.
+/// O nome do servico no roteiro do transporte de teste.
 pub(crate) const DIST: &str = "NFeDistribuicaoDFe";
 
 fn gz_b64(xml: &str) -> String {

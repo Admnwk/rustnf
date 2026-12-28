@@ -17,7 +17,7 @@ use crate::notas::nfe::{NotasNfe, Registro, Situacao};
 const NPROT_EPEC: &str = "891260000000001";
 const GTIN: &str = "Rejeicao: GTIN (cEAN) invalido";
 
-fn depois(c: &Cenario, segundos: i64) -> Contexto<'_, Falso> {
+fn depois(c: &Cenario, segundos: i64) -> Contexto<'_, Gravador> {
     c.ctx().com_agora(agora() + Duration::seconds(segundos))
 }
 
@@ -68,7 +68,7 @@ async fn a_nota_em_epec_recusada_sai_corrigida_com_a_mesma_chave() {
     let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
     assert_eq!(e.chave, r.chave);
     assert_eq!(e.situacao, Some(Situacao::Autorizada));
-    let mandado = c.falso.corpos().pop().unwrap();
+    let mandado = c.gravador.corpos().pop().unwrap();
     assert!(mandado.contains("Dado corrigido") && mandado.contains("<tpEmis>4</tpEmis>"));
     let ficou = c.notas.registro(&r.chave).unwrap();
     assert_eq!(
@@ -119,7 +119,7 @@ async fn o_que_o_epec_registrou_nao_muda() {
         }
     }
     // nada foi a rede, e a pasta segue com a nota de antes
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
     assert_eq!(c.notas.ler_assinada(&r.chave).unwrap(), antes);
     assert_eq!(c.notas.registro(&r.chave).unwrap(), r);
 }
@@ -164,7 +164,12 @@ async fn sem_resposta_a_retomada_manda_a_nota_corrigida() {
     c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
     let feitos = retomar(&depois(&c, 2000)).await.unwrap();
     assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
-    assert!(c.falso.corpos().pop().unwrap().contains("Dado corrigido"));
+    assert!(c
+        .gravador
+        .corpos()
+        .pop()
+        .unwrap()
+        .contains("Dado corrigido"));
 }
 
 #[tokio::test]
@@ -181,7 +186,7 @@ async fn so_se_corrige_a_que_a_sefaz_recusou() {
         .await
         .unwrap_err();
     assert!(e.to_string().contains("nao espera mais correcao"), "{e}");
-    assert_eq!(c.falso.restantes(), 0);
+    assert_eq!(c.gravador.restantes(), 0);
 
     // a tela que pede a correcao de uma nota nao emite outra no lugar
     let (c, r) = recusada("epec-da-tela").await;

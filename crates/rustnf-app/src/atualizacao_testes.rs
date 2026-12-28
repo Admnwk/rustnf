@@ -2,16 +2,16 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-//! A atualizacao em lote com o cliente real da biblioteca sobre um transporte falso: nada sai para a rede.
+//! A atualizacao em lote com o cliente real da biblioteca sobre um transporte de teste: nada sai para a rede.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use super::*;
-use crate::testes_sefin::{chave, emissor, pasta_com, registro, situacao_de, Falso};
+use crate::testes_sefin::{chave, emissor, pasta_com, registro, situacao_de, Gravador};
 
-async fn rodar(falso: &Falso, notas: &Notas, filtro: &Filtro) -> Relatorio {
-    atualizar_situacoes(&emissor(falso), notas, filtro, Duration::ZERO)
+async fn rodar(gravador: &Gravador, notas: &Notas, filtro: &Filtro) -> Relatorio {
+    atualizar_situacoes(&emissor(gravador), notas, filtro, Duration::ZERO)
         .await
         .unwrap()
 }
@@ -30,7 +30,7 @@ async fn cada_linha_da_regra_da_situacao() {
             registro(7, Situacao::Autorizada, "Por oficio"),
         ],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(7, "305101", 1)
         .com_evento(1, "101101", 1)
         .com_evento(2, "101103", 1)
@@ -41,7 +41,7 @@ async fn cada_linha_da_regra_da_situacao() {
         .com_evento(5, "105105", 1)
         .com_nota(5)
         .com_nota(6);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r.conferidas, 7);
     assert!(r.falhas.is_empty(), "{:?}", r.falhas);
     let mudancas: Vec<(u64, Situacao)> = [1, 2, 3, 4, 7]
@@ -81,11 +81,11 @@ async fn o_evento_do_cancelamento_fica_guardado_mesmo_na_que_ja_era_cancelada() 
             registro(3, Situacao::Autorizada, "Sem evento"),
         ],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(1, "101101", 1)
         .com_evento(2, "101101", 1)
         .com_nota(3);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert!(r.falhas.is_empty(), "{:?}", r.falhas);
     let lista = notas.listar().unwrap();
     let de = |n| lista.iter().find(|r| r.chave == chave(n)).unwrap();
@@ -107,8 +107,8 @@ async fn o_evento_do_cancelamento_que_nao_grava_vai_para_as_falhas() {
     // no lugar do arquivo do evento, uma pasta: a gravacao atomica nao consegue trocar
     let nota = notas.caminho_do_xml_guardado(&chave(2)).unwrap();
     std::fs::create_dir(nota.with_file_name(format!("{}-101101-1.xml", chave(2)))).unwrap();
-    let falso = Falso::novo().com_evento(2, "101101", 1);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let gravador = Gravador::novo().com_evento(2, "101101", 1);
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r.iguais, 0);
     assert_eq!(r.falhas.len(), 1, "{:?}", r.falhas);
     assert!(
@@ -128,8 +128,8 @@ async fn a_mudanca_para_cancelada_sem_o_xml_do_evento_vem_com_aviso() {
     );
     let nota = notas.caminho_do_xml_guardado(&chave(1)).unwrap();
     std::fs::create_dir(nota.with_file_name(format!("{}-101101-1.xml", chave(1)))).unwrap();
-    let falso = Falso::novo().com_evento(1, "101101", 1);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let gravador = Gravador::novo().com_evento(1, "101101", 1);
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r.mudaram.len(), 1, "{:?}", r.falhas);
     assert_eq!(r.mudaram[0].para, Situacao::Cancelada);
     assert!(
@@ -148,13 +148,13 @@ async fn para_de_consultar_no_primeiro_evento_que_decide() {
         "atualizacao-para",
         &[registro(1, Situacao::Autorizada, "Cancelada")],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(1, "101101", 1)
         .com_evento(1, "105102", 1);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r.mudaram.len(), 1);
-    assert_eq!(falso.urls().len(), 1, "{:?}", falso.urls());
-    assert!(falso.urls()[0].ends_with("/eventos/101101/1"));
+    assert_eq!(gravador.urls().len(), 1, "{:?}", gravador.urls());
+    assert!(gravador.urls()[0].ends_with("/eventos/101101/1"));
 }
 
 #[tokio::test]
@@ -163,11 +163,11 @@ async fn novo_pedido_de_analise_depois_de_um_indeferido_volta_a_analise() {
         "atualizacao-pedidos",
         &[registro(1, Situacao::Autorizada, "Dois pedidos")],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(1, "101103", 1)
         .com_evento(1, "105105", 1)
         .com_evento(1, "101103", 2);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r.mudaram.len(), 1, "{r:?}");
     assert_eq!(situacao_de(&notas, 1), Situacao::AnaliseFiscal);
 }
@@ -184,13 +184,13 @@ async fn divergencia_nunca_devolve_a_autorizada() {
         ],
     );
     // a Sefin tem as notas e nenhum evento; da 4 so' um pedido de analise
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_nota(1)
         .com_nota(2)
         .com_nota(3)
         .com_nota(4)
         .com_evento(4, "101103", 1);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert!(r.mudaram.is_empty(), "{r:?}");
     assert_eq!(r.falhas.len(), 4, "{r:?}");
     assert!(r.falhas.iter().all(|f| f.motivo.contains("divergencia")));
@@ -209,11 +209,11 @@ async fn cancelada_na_sefin_troca_substituida_da_pasta_e_analise_indeferida_volt
             registro(2, Situacao::AnaliseFiscal, "B"),
         ],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(1, "101101", 1)
         .com_evento(2, "101103", 1)
         .com_evento(2, "105105", 1);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert!(r.falhas.is_empty(), "{r:?}");
     assert_eq!(situacao_de(&notas, 1), Situacao::Cancelada);
     assert_eq!(situacao_de(&notas, 2), Situacao::Autorizada);
@@ -226,7 +226,7 @@ async fn nota_nao_encontrada_vai_para_as_falhas_sem_mudar_o_indice() {
         &[registro(1, Situacao::Autorizada, "Fantasma")],
     );
     // a Sefin nao tem a nota nem evento algum
-    let r = rodar(&Falso::novo(), &notas, &Filtro::default()).await;
+    let r = rodar(&Gravador::novo(), &notas, &Filtro::default()).await;
     assert_eq!(r.conferidas, 1);
     assert_eq!(r.falhas.len(), 1);
     assert_eq!(r.falhas[0].chave, chave(1));
@@ -246,12 +246,12 @@ async fn a_falha_de_uma_nota_nao_para_as_outras() {
             registro(4, Situacao::Autorizada, "Normal"),
         ],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .muda(1)
         .com_evento(2, "101101", 1)
         .com_evento_trocado(3, "101101", 1)
         .com_nota(4);
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r.conferidas, 4);
     assert_eq!(r.falhas.len(), 2, "{r:?}");
     let chaves: Vec<&str> = r.falhas.iter().map(|f| f.chave.as_str()).collect();
@@ -273,20 +273,20 @@ async fn respeita_o_intervalo_e_nunca_consulta_em_paralelo() {
             registro(2, Situacao::Autorizada, "B"),
         ],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_nota(1)
         .com_nota(2)
         .com_atraso(Duration::from_millis(15));
     let intervalo = Duration::from_millis(60);
-    let r = atualizar_situacoes(&emissor(&falso), &notas, &Filtro::default(), intervalo)
+    let r = atualizar_situacoes(&emissor(&gravador), &notas, &Filtro::default(), intervalo)
         .await
         .unwrap();
     assert_eq!(r.iguais, 2);
     // 5 consultas de evento + 1 da nota, por nota
-    let chamadas = falso.chamadas.lock().unwrap().clone();
+    let chamadas = gravador.chamadas.lock().unwrap().clone();
     assert_eq!(chamadas.len(), 12);
     assert_eq!(
-        falso.simultaneas.load(Ordering::SeqCst),
+        gravador.simultaneas.load(Ordering::SeqCst),
         1,
         "nenhuma consulta em paralelo"
     );
@@ -309,14 +309,14 @@ async fn o_filtro_escolhe_as_notas_conferidas() {
             registro(3, Situacao::Cancelada, "Joao Cancelado"),
         ],
     );
-    let falso = Falso::novo().com_nota(1).com_nota(2).com_nota(3);
+    let gravador = Gravador::novo().com_nota(1).com_nota(2).com_nota(3);
     let filtro = Filtro::novo(None, None, Some(Situacao::Autorizada), "joao").unwrap();
-    let r = rodar(&falso, &notas, &filtro).await;
+    let r = rodar(&gravador, &notas, &filtro).await;
     assert_eq!(r.conferidas, 1);
     assert!(
-        falso.urls().iter().all(|u| u.contains(&chave(2))),
+        gravador.urls().iter().all(|u| u.contains(&chave(2))),
         "{:?}",
-        falso.urls()
+        gravador.urls()
     );
     // a nota fora do filtro nem foi consultada, mesmo divergente
     assert_eq!(situacao_de(&notas, 3), Situacao::Cancelada);
@@ -325,10 +325,10 @@ async fn o_filtro_escolhe_as_notas_conferidas() {
 #[tokio::test]
 async fn pasta_vazia_nao_consulta_nada() {
     let (_p, notas) = pasta_com("atualizacao-vazia", &[]);
-    let falso = Falso::novo();
-    let r = rodar(&falso, &notas, &Filtro::default()).await;
+    let gravador = Gravador::novo();
+    let r = rodar(&gravador, &notas, &Filtro::default()).await;
     assert_eq!(r, Relatorio::default());
-    assert!(falso.urls().is_empty());
+    assert!(gravador.urls().is_empty());
 }
 
 #[tokio::test]
@@ -341,14 +341,14 @@ async fn o_acompanhamento_conta_as_notas_e_para_o_lote_onde_pedir() {
             registro(3, Situacao::Autorizada, "Tres"),
         ],
     );
-    let falso = Falso::novo()
+    let gravador = Gravador::novo()
         .com_evento(1, "101101", 1)
         .com_evento(2, "101101", 1)
         .com_evento(3, "101101", 1);
     let lista = notas.listar().unwrap();
     let mut vistos = Vec::new();
     let r = atualizar_lista(
-        &emissor(&falso),
+        &emissor(&gravador),
         &notas,
         &lista,
         Duration::ZERO,
@@ -368,8 +368,8 @@ async fn o_acompanhamento_conta_as_notas_e_para_o_lote_onde_pedir() {
     assert_eq!(canceladas, 2);
     // a lista vem da mais recente para a mais antiga: a que ficou por ultimo nao foi consultada
     assert!(
-        falso.urls().iter().all(|u| !u.contains(&lista[2].chave)),
+        gravador.urls().iter().all(|u| !u.contains(&lista[2].chave)),
         "{:?}",
-        falso.urls()
+        gravador.urls()
     );
 }
