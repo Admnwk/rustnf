@@ -26,7 +26,7 @@ use crate::modelo::chave::em_grupos;
 use crate::modelo::mascara::{centavos_para_dinheiro, documento_para_resumo};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{
-    aviso_de_pendentes_ao_enviar, depois_do_epec, por_que_nao_ha_epec, DesfechoNfeEmissao,
+    a_original_do_epec, aviso_de_pendentes_ao_enviar, depois_do_epec, por_que_nao_ha_epec, DesfechoNfeEmissao,
     O_QUE_E_EPEC, TEXTO_SEFAZ_FORA, TEXTO_SEM_RESPOSTA,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
@@ -598,6 +598,46 @@ impl NovaNfe {
             .into_any_element()
     }
 
+    /// A venda da nota sem resposta que nao pode esperar: a contingencia no lugar dela.
+    fn contingencia_no_lugar(&mut self, numero: &str, cx: &mut Context<Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let n = self.texto_do_motivo(cx).chars().count();
+        let pode = self.pode_epec_no_lugar(cx);
+        let producao = self.exige_efeito_fiscal();
+        v_flex()
+            .id("nfe-contingencia-no-lugar")
+            .gap_2()
+            .p_3()
+            .rounded_md()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(div().font_semibold().child("A venda não pode esperar?"))
+            .child(div().text_sm().child(format!(
+                "Se a SEFAZ da sua UF continua fora do ar, esta venda pode sair em contingência (EPEC), com número novo. {}",
+                a_original_do_epec(numero)
+            )))
+            .child(Input::new(&self.motivo).id("nfe-motivo-da-contingencia"))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(format!("{n} de {MOTIVO_MIN} a {MOTIVO_MAX} letras.")),
+            )
+            .child(
+                h_flex().child(
+                    Button::new("nfe-epec-no-lugar")
+                        .label("Emitir em contingência no lugar desta")
+                        .when(producao, |b| botao_de_perigo(b, cx))
+                        .when(!producao, |b| b.outline())
+                        .disabled(!pode)
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.emitir_em_contingencia(window, cx);
+                        })),
+                ),
+            )
+            .into_any_element()
+    }
+
     /// A tela do desfecho: autorizada, sem resposta, SEFAZ fora, denegada, numero ja usado ou EPEC registrado.
     pub(super) fn tela_do_desfecho(
         &mut self,
@@ -753,6 +793,18 @@ impl NovaNfe {
             }
             _ => {}
         }
+        // o EPEC no lugar de outra nota, registrado ou ainda sem resposta: o que fazer com a primeira
+        let ligada = (self.original.as_deref()).and_then(DesfechoNfeEmissao::substituivel);
+        if let Some((_, numero)) = ligada.filter(|_| {
+            retomar || matches!(d, DesfechoNfeEmissao::EpecRegistrado { .. })
+        }) {
+            caixa = caixa.child(
+                faixa(Gravidade::Aviso, a_original_do_epec(numero), cx).id("nfe-original-do-epec"),
+            );
+        }
+        if let Some(t) = &self.nao_saiu {
+            caixa = caixa.child(faixa(Gravidade::Erro, t.clone(), cx).id("nfe-nao-saiu"));
+        }
         if retomar {
             if let Some(r) = self.retomada.clone() {
                 let g = r.gravidade;
@@ -775,6 +827,9 @@ impl NovaNfe {
             }
         }
         caixa = caixa.child(self.botoes_de_desfecho(nova, retomar, cx));
+        if let Some((_, numero)) = d.substituivel().filter(|_| self.dados.corrige.is_none()) {
+            caixa = caixa.child(self.contingencia_no_lugar(numero, cx));
+        }
         let _: Option<PassoNfe> = None;
         div()
             .id("nfe-resultado")

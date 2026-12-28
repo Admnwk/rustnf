@@ -281,15 +281,17 @@ pub async fn corrigir_nfe_em_epec(
 }
 
 /// Emite em contingencia EPEC. Antes de qualquer coisa confere que nao ha nota sem resposta na pasta: o EPEC e' OUTRA
-/// nota (outro numero, outra chave), e com uma pendente ela seria gemea da primeira, que a SEFAZ pode ja ter recebido.
+/// nota (outro numero, outra chave), e com uma pendente ela seria gemea da primeira, que a SEFAZ pode ja ter recebido. Com
+/// `substitui` (a chave da pendente DESTA venda) ele sai no lugar dela, e as duas ficam ligadas na pasta.
 pub async fn epec_nfe(
     fabrica: Arc<dyn FabricaNfe>,
     preparo: Preparo,
     config: Config,
     pedido: Value,
     pendentes: usize,
+    substitui: Option<String>,
 ) -> DesfechoNfeEmissao {
-    if pendentes > 0 {
+    if pendentes > 0 && substitui.is_none() {
         return DesfechoNfeEmissao::Recusada {
             pendencias: vec![PendenciaNfe {
                 passo: crate::modelo::nfe_nova::PassoNfe::Conferir,
@@ -303,7 +305,8 @@ pub async fn epec_nfe(
         Ok(s) => s,
         Err(e) => return recusada(&e),
     };
-    DesfechoNfeEmissao::do_epec(app::epec(&s.contexto(), pedido, true).await)
+    let r = app::epec_substituindo(&s.contexto(), pedido, true, substitui.as_deref()).await;
+    DesfechoNfeEmissao::do_epec(r.map(|e| e.registrado))
 }
 
 fn recusada(e: &ErroTela) -> DesfechoNfeEmissao {
