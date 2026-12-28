@@ -1,8 +1,12 @@
 name: ci
 
 on:
+  # o ramo com PR roda uma vez so', pelo pull_request; ramo sem PR: gh workflow run ci.yml --ref RAMO
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
+  workflow_dispatch:
   schedule:
     # segunda-feira: um aviso de seguranca pode sair sem ninguem mexer no codigo. So' o `deny` roda
     - cron: "17 9 * * 1"
