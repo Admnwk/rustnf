@@ -138,7 +138,8 @@ impl Notas {
         let mes = mes.trim();
         let conta = lista
             .iter()
-            .filter(|s| s.ambiente == 1 || em_teste)
+            // so' a que se diz de teste fica fora: a que nao diz o ambiente pode ser de producao
+            .filter(|s| s.ambiente != 2 || em_teste)
             .filter(|s| {
                 // a data que nao se le entra na conta: a duvida e' dita, nao escondida
                 chrono::DateTime::from_timestamp(s.enviada_em, 0).is_none_or(|d| {

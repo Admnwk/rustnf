@@ -399,3 +399,23 @@ fn a_dps_sem_resposta_aparece_em_toda_saida_do_mes() {
         }
     }
 }
+
+/// O XML estragado nao diz se a nota e' de teste: ela sai na pasta do contador como de producao, e o aviso diz isso.
+#[test]
+fn a_nota_de_xml_ilegivel_nao_passa_calada_por_producao() {
+    let p = Pasta::nova();
+    let cfg = pasta_de_novembro(&p);
+    let notas = Notas::abrir(p.texto("notas")).unwrap();
+    let r = notas.listar().unwrap().remove(0);
+    let xml = notas.caminho_do_xml_guardado(&r.chave).unwrap();
+    std::fs::write(xml, "<lixo").unwrap();
+    let (mes, pasta) = (&r.emissao[..7], p.texto("saida"));
+    let s = rodar(
+        &p,
+        &[
+            "notas", "exportar", "--mes", mes, "--para", &pasta, "--config", &cfg,
+        ],
+    );
+    assert_eq!(s.codigo, 0, "{}", s.err);
+    assert!(s.err.contains("na conta como de produção"), "{}", s.err);
+}

@@ -608,6 +608,20 @@ fn os_totais_dizem_o_que_os_deixa_em_duvida() {
     assert_eq!(quantas("2026-10", Por::Competencia), Some(1));
     assert_eq!(quantas("2026-10", Por::Emissao), Some(0));
 
+    // a anotacao que nao diz o ambiente pode ser de producao: conta
+    std::fs::write(
+        e.nfse
+            .pasta()
+            .join("sem_resposta")
+            .join("1-5-producao.json"),
+        format!(
+            "{{\"serie\":\"1\",\"numero\":5,\"enviada_em\":{}}}",
+            enviada.timestamp()
+        ),
+    )
+    .unwrap();
+    assert_eq!(quantas("2026-11", Por::Emissao), Some(2));
+
     // a anotacao que nao se le nao vira "nenhuma"
     std::fs::write(
         e.nfse

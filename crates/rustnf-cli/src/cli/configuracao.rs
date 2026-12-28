@@ -9,8 +9,8 @@ use std::path::Path;
 use rustnf_app::cofre::{chave_do_certificado, Cofre};
 use rustnf_app::config::{caminho_do_arquivo, Efetiva};
 use rustnf_app::notas::{
-    frase_sem_resposta, plural, quantas, selecionar_mes_em, EmTeste, Filtro, Notas, Por, Situacao,
-    Totais, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
+    frase_sem_ambiente, frase_sem_resposta, plural, quantas, selecionar_mes_em, EmTeste, Filtro,
+    Notas, Por, Situacao, Totais, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
 };
 use serde_json::json;
 
@@ -287,6 +287,12 @@ fn exportar_para_pasta(
         avisar_as_de_teste(de_teste.len());
     }
     if let Some(aviso) = frase_sem_resposta(notas.sem_resposta_do_mes(mes, por, em_teste.nfse)) {
+        eprintln!("aviso: {aviso}");
+    }
+    let sem_ambiente = (do_mes.registros.iter())
+        .filter(|r| notas.ambiente_de_teste(r).is_none())
+        .count();
+    if let Some(aviso) = frase_sem_ambiente(sem_ambiente) {
         eprintln!("aviso: {aviso}");
     }
     if do_mes.registros.is_empty() {
