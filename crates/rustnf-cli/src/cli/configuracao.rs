@@ -280,18 +280,20 @@ fn exportar_para_pasta(
 ) -> Result<(), Erro> {
     let por = por.unwrap_or(Por::Emissao);
     let mut do_mes = notas.do_mes(mes, por)?;
-    if !em_teste.nfse {
+    // o ambiente se le uma vez por nota: a conta e o aviso saem da mesma leitura
+    let (mut sem_ambiente, mut de_teste) = (0, 0);
+    do_mes.registros.retain(|r| {
+        let ambiente = notas.ambiente_de_teste(r);
+        sem_ambiente += usize::from(ambiente.is_none());
         // como no pacote do mes: a nota de teste nao vai para o contador
-        let (valem, de_teste) = notas.separar_as_de_teste(do_mes.registros);
-        do_mes.registros = valem;
-        avisar_as_de_teste(de_teste.len());
-    }
+        let fora = ambiente == Some(true) && !em_teste.nfse;
+        de_teste += usize::from(fora);
+        !fora
+    });
+    avisar_as_de_teste(de_teste);
     if let Some(aviso) = frase_sem_resposta(notas.sem_resposta_do_mes(mes, por, em_teste.nfse)) {
         eprintln!("aviso: {aviso}");
     }
-    let sem_ambiente = (do_mes.registros.iter())
-        .filter(|r| notas.ambiente_de_teste(r).is_none())
-        .count();
     if let Some(aviso) = frase_sem_ambiente(sem_ambiente) {
         eprintln!("aviso: {aviso}");
     }
