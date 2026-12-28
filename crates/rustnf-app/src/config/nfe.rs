@@ -423,7 +423,7 @@ mod testes {
     #[test]
     fn cada_recusa_aponta_a_secao_e_o_campo() {
         type Muda = Box<dyn Fn(&mut Nfe)>;
-        let casos: [(&str, Muda); 11] = [
+        let casos: [(&str, Muda); 12] = [
             ("ambiente", Box::new(|n| n.ambiente = "restrita".into())),
             ("uf", Box::new(|n| n.uf = "sp".into())),
             ("uf", Box::new(|n| n.uf = "ZZ".into())),
