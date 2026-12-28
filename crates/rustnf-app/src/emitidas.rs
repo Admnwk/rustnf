@@ -292,13 +292,15 @@ pub fn pacote(
 
 fn montar(raiz: &Path, selecao: &SelecaoDoMes) -> Result<(String, PacoteMontado), Erro> {
     let pacote = selecao.montar_zip(raiz)?.ok_or_else(|| {
-        Erro::NaoEncontrada(match selecao.homologacao {
+        let mut frases = vec![match selecao.homologacao {
             0 => format!("nenhuma nota em {}: nao ha pacote", selecao.mes),
             n => format!(
                 "nenhuma nota de producao em {} ({n} de homologacao fora): nao ha pacote",
                 selecao.mes
             ),
-        })
+        }];
+        frases.extend(selecao.avisos_da_conta());
+        Erro::NaoEncontrada(frases.join(". "))
     })?;
     Ok((format!("notas-{}.zip", selecao.mes), pacote))
 }

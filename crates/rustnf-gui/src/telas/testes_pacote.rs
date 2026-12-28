@@ -277,6 +277,27 @@ fn mes_sem_nota_nao_deixa_gravar_e_diz_por_que(cx: &mut TestAppContext) {
         frases_da_previa(cx, &p),
         ["Não há nota em setembro de 2026: nenhum arquivo será criado."]
     );
+    // a DPS que ficou sem resposta pode ter virado nota: dizer so' "não há nota" a esconderia
+    Notas::abrir(&c.notas)
+        .unwrap()
+        .anotar_sem_resposta(&rustnf_app::notas::SemResposta {
+            serie: "1".into(),
+            numero: 90,
+            ambiente: 2,
+            enviada_em: 1_794_747_600, // 15/11/2026, 10h em Brasilia
+            ..rustnf_app::notas::SemResposta::default()
+        })
+        .unwrap();
+    for (botao, linhas) in [("pacote-mes-0", 4), ("pacote-mes-2", 2)] {
+        clicar(cx, &c, botao);
+        esperar_a_previa(cx, &p);
+        let frases = frases_da_previa(cx, &p);
+        assert_eq!(frases.len(), linhas, "{frases:?}");
+        assert!(
+            frases.iter().any(|f| f.contains("sem resposta da Sefin")),
+            "{frases:?}"
+        );
+    }
     cx.update(|cx| assert!(!p.read(cx).pode_salvar()));
     clicar(cx, &c, "pacote-salvar");
     assert!(

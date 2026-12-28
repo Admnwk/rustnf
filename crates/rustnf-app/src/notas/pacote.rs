@@ -32,6 +32,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipWriter};
 
 use super::nfe::{self, NotasNfe};
+use super::sem_resposta::frase_sem_resposta;
 use super::{csv, quantas, ErroNotas, Notas, Por, Registro, Situacao, Totais};
 use crate::atomico;
 
@@ -223,30 +224,8 @@ pub fn selecionar_mes_em(
         homologacao_dentro: de_teste_dentro,
         nfse_canceladas_sem_evento,
         nfse_sem_ambiente,
-        nfse_sem_resposta: sem_resposta_do_mes(&notas, mes.trim(), por, em_teste.nfse),
+        nfse_sem_resposta: notas.sem_resposta_do_mes(mes, por, em_teste.nfse),
     })
-}
-
-/// Quantas DPS sem resposta podem ser do mes: na emissao, as enviadas nele; na competencia, as enviadas dele em diante,
-/// porque a anotacao nao guarda a competencia, que pode ser anterior ao envio. A de teste so' conta com a NFS-e em teste.
-fn sem_resposta_do_mes(notas: &Notas, mes: &str, por: Por, em_teste: bool) -> Option<usize> {
-    let lista = notas.sem_resposta().ok()?;
-    let de_brasilia = chrono::FixedOffset::west_opt(3 * 3600)?;
-    let conta = lista
-        .iter()
-        .filter(|s| s.ambiente == 1 || em_teste)
-        .filter(|s| {
-            // a data que nao se le entra na conta: a duvida e' dita, nao escondida
-            chrono::DateTime::from_timestamp(s.enviada_em, 0).is_none_or(|d| {
-                let enviada = d.with_timezone(&de_brasilia).format("%Y-%m").to_string();
-                match por {
-                    Por::Emissao => enviada == mes,
-                    Por::Competencia => enviada.as_str() >= mes,
-                }
-            })
-        })
-        .count();
-    Some(conta)
 }
 
 /// A data do arquivo dentro do `.zip` a partir de `AAAA-MM-DD...`; sem data legivel, a padrao do formato.
@@ -435,7 +414,6 @@ impl SelecaoDoMes {
     #[must_use]
     pub fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
         let mut v = self.avisos_da_selecao();
-        v.extend(self.avisos_da_conta());
         if !sem_xml.is_empty() {
             v.push(format!(
                 "{} sem o XML na pasta de notas (constam da lista):\r\n{}",
@@ -480,22 +458,13 @@ impl SelecaoDoMes {
     }
 
     /// O que deixa a soma do mes em duvida: a nota que pode existir e nao esta' nela, a que esta' nela sem se saber se vale e a
-    /// que tem o valor ilegivel. Vai nos totais e no `LEIA-ME.txt`: um total que parece certo e nao e' engana mais que a falta dele.
-    fn avisos_da_conta(&self) -> Vec<String> {
-        let mut v = Vec::new();
-        match self.nfse_sem_resposta {
-            Some(0) => {}
-            Some(n) => v.push(format!(
-                "{} sem resposta da Sefin {} fora da conta e {} ter sido {}: confira a situação antes de fechar o mês.",
-                quantas(n, "nota de serviço enviada", "notas de serviço enviadas"),
-                if n == 1 { "está" } else { "estão" },
-                if n == 1 { "pode" } else { "podem" },
-                if n == 1 { "emitida" } else { "emitidas" }
-            )),
-            None => v.push(
-                "Não deu para ler agora as notas de serviço sem resposta da Sefin: pode haver nota fora da conta. Tente de novo.".into(),
-            ),
-        }
+    /// que tem o valor ilegivel. Um total que parece certo e nao e' engana mais que a falta dele. Vale tambem para o mes sem nota
+    /// nenhuma: dizer so' que nao ha' nota esconderia a que pode ter saido.
+    #[must_use]
+    pub fn avisos_da_conta(&self) -> Vec<String> {
+        let mut v: Vec<String> = frase_sem_resposta(self.nfse_sem_resposta)
+            .into_iter()
+            .collect();
         let totais = self.totais();
         if totais.sem_resposta > 0 {
             v.push(format!(
@@ -541,7 +510,7 @@ impl SelecaoDoMes {
 
     /// O que fica fora do pacote ou entra so' por teste, uma frase cada (linhas separadas por `\r\n`): notas de
     /// homologacao (fora, ou dentro com o modelo em teste) e NFS-e cancelada sem o evento do cancelamento (vai so' na
-    /// lista).
+    /// lista). Leva tambem os de [`SelecaoDoMes::avisos_da_conta`]: quem mostra o pacote mostra o total dele.
     #[must_use]
     pub fn avisos_da_selecao(&self) -> Vec<String> {
         let mut v = Vec::new();
@@ -571,6 +540,7 @@ impl SelecaoDoMes {
                 self.nfse_canceladas_sem_evento.join("\r\n")
             ));
         }
+        v.extend(self.avisos_da_conta());
         v
     }
 
