@@ -667,6 +667,27 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
     assert_eq!(epec.substitui, primeira);
     assert!(existe(cx, &c, "nfe-original-do-epec"));
     assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
+    // a tela que parou no servico fora do ar mostra o EPEC que a retomada acha registrado, com a original ligada
+    let fora = DesfechoNfeEmissao::SefazFora {
+        chave: epec.chave.clone(),
+        numero: "4".into(),
+        serie: "1".into(),
+        motivo: "Servico paralisado.".into(),
+    };
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(fora));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-retomar");
+    let (nova, chave) = (c.nova.clone(), epec.chave.clone());
+    esperar_ate(cx, "o EPEC da retomada", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).fase, Fase::Desfecho(d)
+                if matches!(&**d, DesfechoNfeEmissao::EpecRegistrado { chave: k, .. } if *k == chave))
+        })
+    });
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
 }
 
 /// O EPEC que nao sai devolve a tela a' nota pendente: o formulario aberto emitiria uma gemea dela.
@@ -721,6 +742,27 @@ fn a_contingencia_que_nao_saiu_volta_a_nota_sem_resposta(cx: &mut TestAppContext
     assert!(existe(cx, &c, "nfe-original-do-epec"));
     assert!(existe(cx, &c, "nfe-retomar"));
     assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
+    // a chamada que cai sem chave nao troca a nota da tela nem a original
+    let caiu = DesfechoNfeEmissao::SemResposta {
+        chave: String::new(),
+        numero: String::new(),
+        serie: String::new(),
+        outra_nota: None,
+    };
+    c.nova.update(cx, |n, cx| n.terminou_no_ensaio(caiu, cx));
+    cx.run_until_parked();
+    let na_tela = desfecho(cx, &c);
+    assert!(
+        matches!(&na_tela, Some(DesfechoNfeEmissao::SefazFora { chave, .. }) if *chave == do_epec),
+        "{na_tela:?}"
+    );
+    cx.update(|cx| {
+        let original = c.nova.read(cx).original.as_deref();
+        assert!(
+            matches!(original, Some(DesfechoNfeEmissao::SefazFora { chave, .. } | DesfechoNfeEmissao::SemResposta { chave, .. }) if *chave == primeira)
+        );
+    });
+    assert!(existe(cx, &c, "nfe-nao-saiu"));
     assert_eq!(c.transporte.chamadas_de(EVT), 0);
 }
 

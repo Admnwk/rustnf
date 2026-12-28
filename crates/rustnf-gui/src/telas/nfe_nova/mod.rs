@@ -340,7 +340,7 @@ impl NovaNfe {
         let pasta_mudou = self.config.notas.pasta != config.notas.pasta;
         self.ctx = ContextoNfe::de_config(
             &config,
-            hoje_em_brasilia(self.servicos.agora()),
+            self.servicos.hoje_na_uf(&config.nfe.uf),
             self.ctx.numero_provisorio,
         );
         self.config = config;
@@ -418,7 +418,7 @@ impl NovaNfe {
     /// O dia de hoje AGORA, posto no contexto: a janela aberta de um dia para o outro guardava o "hoje" de quando abriu (a
     /// 1a parcela vencida passava, o vencimento padrao e o ano do DIFAL saiam do dia velho).
     pub(super) fn hoje(&mut self) -> chrono::NaiveDate {
-        self.ctx.hoje = self.servicos.hoje_em_brasilia();
+        self.ctx.hoje = self.servicos.hoje_na_uf(&self.ctx.uf_emitente);
         self.ctx.hoje
     }
 

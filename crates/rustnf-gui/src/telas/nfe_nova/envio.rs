@@ -393,6 +393,17 @@ impl NovaNfe {
                 }
             }
             Feito::Desfecho(d) => match (&anterior, d.por_que_nao_saiu()) {
+                // a chamada caiu sem dizer de que nota era: a tela segue com a dela, e o Retomar confere todas
+                (Fase::Desfecho(_), None) if matches!(&d, DesfechoNfeEmissao::SemResposta { chave, .. } if chave.is_empty()) =>
+                {
+                    self.nao_saiu = Some(
+                        "O pedido parou no meio e não se sabe se chegou à SEFAZ: toque em Retomar para conferir."
+                            .into(),
+                    );
+                    self.fase = anterior;
+                    cx.emit(EventoNovaNfe::NotaMudou);
+                    self.atualizar_o_contexto(cx);
+                }
                 // pedido da tela de uma nota pendente: ela segue pendente, e o formulario aberto emitiria uma gemea
                 (Fase::Desfecho(_), Some(texto)) => {
                     self.nao_saiu = Some(texto);
@@ -653,13 +664,21 @@ fn depois_da_retomada(
                 guia: None,
             })
         }
+        // o EPEC que o servico parado deixou pendente e a retomada registrou
+        Ok(n) if n.registro.situacao == Situacao::Epec => {
+            Some(DesfechoNfeEmissao::EpecRegistrado {
+                chave,
+                numero: n.registro.numero.clone(),
+                serie: n.registro.serie.clone(),
+                protocolo: n.registro.protocolo_epec.clone(),
+            })
+        }
         Ok(_) => None,
         // saiu da pasta: a SEFAZ recusou e o numero voltou a ficar livre
         Err(ErroTela::NotaAusente) => Some(DesfechoNfeEmissao::Rejeitada {
             cstat: String::new(),
-            motivo: resumo
-                .linhas
-                .first()
+            motivo: (resumo.linhas.iter())
+                .find(|l| l.chave == chave)
                 .map(|l| crate::modelo::mascara::frase(&l.texto))
                 .unwrap_or_default(),
             o_que_fazer: "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.".into(),

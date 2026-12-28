@@ -141,6 +141,19 @@ fn o_regime_normal_sem_o_ibscbs_se_avisa() {
     });
     let avisos = rustnf::nfe::montagem::avisos(&nota_de_json(&e).unwrap());
     assert!(avisos.iter().all(|a| a.tipo != TipoAviso::SemIbsCbs));
+    // menos o que recolhe os dois pelo regime regular: esse destaca, e a falta se avisa
+    let e = com(&|e| {
+        e["emit"]["crt"] = json!(1);
+        e["emit"]["tp_regime_ibscbs"] = json!(1);
+        e["itens"][0]["icms"] = json!({"codigo": "102"});
+    });
+    let avisos = rustnf::nfe::montagem::avisos(&nota_de_json(&e).unwrap());
+    let achados: Vec<_> = (avisos.iter().filter(|a| a.tipo == TipoAviso::SemIbsCbs)).collect();
+    assert_eq!(achados.len(), 1, "{avisos:?}");
+    assert!(
+        achados[0].mensagem.contains("regime regular"),
+        "{achados:?}"
+    );
 }
 
 /// Uma chave de NF-e do mes (`AAMM`), com o digito verificador certo.
