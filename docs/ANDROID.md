@@ -53,7 +53,7 @@ dia util se o dia cair em sabado, domingo ou feriado nacional, sem passar do mes
 no mes mais curto, o dia 29 a 31 vale o ultimo dia. Tocar no aviso abre Emitir preenchido: a nota nunca sai sozinha.
 A nota do mes conta como feita quando sai por ali, quando a pessoa toca "Ja fiz a deste mes" ou quando a lista do
 aparelho tem uma nota que vale, com a competencia do mes, para o mesmo CPF ou CNPJ (so' se esse cliente tiver uma nota
-mensal so'). "Repetir todo mes", numa nota emitida, comeca a nota mensal com os dados dela. O aviso vem de um alarme do
+mensal so'). A nota de teste nao faz o mes na producao, e a cancelada deixa de faze-lo. "Repetir todo mes", numa nota emitida, comeca a nota mensal com os dados dela. O aviso vem de um alarme do
 sistema entre 9h e 12h, reagendado a cada dia e depois de reiniciar o aparelho; no Android 13 ou mais novo o app pede a
 permissao de avisar ao salvar a primeira nota mensal (sem ela, as que faltam aparecem na tela inicial). Feriado
 estadual e municipal nao entram.

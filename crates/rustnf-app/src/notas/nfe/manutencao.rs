@@ -200,7 +200,7 @@ impl NotasNfe {
         let mut saida = Exportadas::default();
         for r in registros {
             let mut copias = vec![self.caminho(r, "procNFe.xml")?];
-            if !copias[0].is_file() {
+            if !copias[0].is_file() && !r.outro_conteudo {
                 copias = vec![self.caminho_da_assinada(r)?];
             }
             for e in &r.eventos {
@@ -214,7 +214,8 @@ impl NotasNfe {
                 saida.copiadas += 1;
                 achou = true;
             }
-            if !achou {
+            // so' os eventos foram: o XML da nota falta
+            if !achou || (r.outro_conteudo && !copias[0].is_file()) {
                 saida.sem_xml.push(r.chave.clone());
             }
         }
@@ -349,6 +350,16 @@ impl NotasNfe {
                 .sort_by(|a, b| (&a.tipo, a.sequencia).cmp(&(&b.tipo, b.sequencia)));
             if let Some(a) = anterior.notas.iter().find(|a| a.chave == r.chave) {
                 (r.desde, r.tentativas, r.ultima) = (a.desde, a.tentativas, a.ultima);
+                // so' o indice sabe que a SEFAZ tem a nota com outro conteudo (a pasta so' tem a assinada). Sem ele, a nota
+                // volta como pendente, e a consulta da retomada acha isso de novo
+                if a.outro_conteudo && r.protocolo.is_empty() {
+                    if r.situacao != Situacao::Cancelada {
+                        r.situacao = a.situacao;
+                    }
+                    r.protocolo.clone_from(&a.protocolo);
+                    r.cstat.clone_from(&a.cstat);
+                    r.outro_conteudo = true;
+                }
                 // a substituicao nao esta em nenhum XML: so' o indice a sabe, e sem ela a retomada reenviaria a pendente
                 r.substituida_por.clone_from(&a.substituida_por);
                 r.substitui.clone_from(&a.substitui);

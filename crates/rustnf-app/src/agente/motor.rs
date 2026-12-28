@@ -143,7 +143,11 @@ pub async fn executar<M: Motor>(m: &M, acao: Acao, args: Value) -> Result<Saida,
         (Value::Null, true)
     };
     match acao {
-        Acao::EmitirNfse => Ok(sem_erro(m.emitir_nfse(args).await?)),
+        Acao::EmitirNfse => {
+            let corpo = m.emitir_nfse(args).await?;
+            let erro = crate::pedido::nao_e_a_do_pedido(&corpo);
+            Ok(Saida { corpo, erro })
+        }
         Acao::CancelarNfse => {
             let p: PedidoCancelamento = tipado(args)?;
             Ok(sem_erro(m.cancelar_nfse(&p).await?))

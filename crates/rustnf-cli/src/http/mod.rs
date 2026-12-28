@@ -780,13 +780,19 @@ async fn limite_de_tempo(State(e): State<Arc<Estado>>, req: Request, next: Next)
     }
 }
 
+/// O corpo e' o texto puro com que o axum recusa a chamada (o endereco que nao se decodifica, por exemplo)?
+fn texto_do_axum(r: &Response) -> bool {
+    r.headers()
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_none_or(|v| v.starts_with("text/plain"))
+}
+
 /// Erro sem corpo JSON (404 de rota, 405 de metodo, 415 e afins do axum) vira o envelope unico.
 async fn padronizar_erro(req: Request, next: Next) -> Response {
     let r = next.run(req).await;
     let status = r.status();
-    if !(status.is_client_error() || status.is_server_error())
-        || r.headers().contains_key(CONTENT_TYPE)
-    {
+    if !(status.is_client_error() || status.is_server_error()) || !texto_do_axum(&r) {
         return r;
     }
     let (codigo, mensagem) = match status.as_u16() {
@@ -800,6 +806,7 @@ async fn padronizar_erro(req: Request, next: Next) -> Response {
     };
     let (mut partes, _) = r.into_parts();
     partes.headers.remove(axum::http::header::CONTENT_LENGTH);
+    partes.headers.remove(CONTENT_TYPE);
     let mut nova = resposta_json(
         status,
         &json!({"erro": {"codigo": codigo, "mensagem": mensagem}}),

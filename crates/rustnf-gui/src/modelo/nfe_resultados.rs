@@ -178,6 +178,12 @@ impl ConsultaNfe {
                 "A SEFAZ não respondeu. Não emita outra nota no lugar: consulte de novo daqui a pouco.",
             ),
         };
+        if c.resultado.outro_conteudo {
+            s.texto = format!("{} {}", s.texto, super::nfe_emissao::XML_DE_OUTRO);
+            if s.gravidade == Gravidade::Ok {
+                s.gravidade = Gravidade::Aviso;
+            }
+        }
         if c.em_outra_janela {
             // o que a SEFAZ disse e' da versao de antes, e a pasta nao mudou: nada do texto acima vale
             s = Self::nova(
@@ -823,6 +829,7 @@ mod testes {
             frase: String::new(),
             detalhe: String::new(),
             alertas: Vec::new(),
+            outro_conteudo: false,
         };
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado: resultado.clone(),

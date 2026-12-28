@@ -10,6 +10,7 @@ use super::testes_comuns::*;
 use super::{completar_pedido, emitir, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::Situacao;
+use crate::notas::ErroNotas;
 use crate::testes_comuns::PastaTemporaria;
 
 #[test]
@@ -488,4 +489,138 @@ async fn certificado_vencido_recusa_antes_de_gravar_a_pendente() {
     assert!(erro.to_string().contains("vencido"), "{erro}");
     assert!(c.gravador.servicos().is_empty());
     assert!(c.notas.listar().unwrap().is_empty());
+}
+
+/// A SEFAZ autorizou e a pasta nao gravou o resultado: a resposta tem de dizer que a nota SAIU, com a chave. Antes ela virava
+/// um erro seco de pasta, e quem repetia a venda fazia a segunda nota.
+#[tokio::test]
+async fn a_autorizada_que_a_pasta_nao_grava_volta_com_a_chave_e_nao_como_erro() {
+    let c = Cenario::novo("nfe-aut-sem-gravar", vec![]);
+    let (resposta, presa) = e_a_pasta_nao_grava(
+        envio("100", "Autorizado o uso da NF-e", NPROT),
+        c.notas.pasta(),
+    );
+    c.roteiro(vec![(AUT, resposta)]);
+    let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    drop(presa.lock().unwrap().take());
+    assert!(e.erro().is_none(), "a nota foi autorizada");
+    let j = e.para_json();
+    assert_eq!(j["chave"], e.chave.as_str(), "{j}");
+    assert_eq!(j["status"], "autorizada", "{j}");
+    assert_eq!(j["situacao"], "pendente", "{j}");
+    assert_eq!(j["guardada"], false, "{j}");
+    let frase = j["frase"].as_str().unwrap();
+    assert!(
+        frase.contains("NAO emita outra") && frase.contains(&e.chave),
+        "{frase}"
+    );
+    // a retomada, com a pasta livre, guarda a mesma nota
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    let ctx = c.ctx().com_agora(agora() + chrono::Duration::seconds(5));
+    super::retomar(&ctx).await.unwrap();
+    let lista = c.notas.listar().unwrap();
+    assert_eq!(lista.len(), 1);
+    assert_eq!(
+        (lista[0].chave.as_str(), lista[0].situacao),
+        (e.chave.as_str(), Situacao::Autorizada)
+    );
+}
+
+/// A recusa que a pasta nao grava: a nota segue pendente, e a frase nao diz que o numero esta livre.
+#[tokio::test]
+async fn a_rejeitada_que_a_pasta_nao_grava_diz_que_segue_pendente() {
+    let c = Cenario::novo("nfe-rej-sem-gravar", vec![]);
+    let (resposta, presa) = e_a_pasta_nao_grava(
+        envio("225", "Rejeicao: Falha no Schema XML do lote de NFe", ""),
+        c.notas.pasta(),
+    );
+    c.roteiro(vec![(AUT, resposta)]);
+    let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    drop(presa.lock().unwrap().take());
+    assert!(e.erro().is_some());
+    let frase = e.para_json()["frase"].as_str().unwrap().to_string();
+    assert!(frase.contains("nao gravou a recusa"), "{frase}");
+    assert_eq!(
+        c.notas.registro(&e.chave).unwrap().situacao,
+        Situacao::Pendente
+    );
+}
+
+/// A SEFAZ tem a chave com outro conteudo: a nota fica na lista como ela esta la, e o XML daqui nao se entrega como o que vale,
+/// nem depois de refazer o indice.
+#[tokio::test]
+async fn o_xml_que_a_sefaz_nao_autorizou_nao_passa_pelo_da_nota() {
+    for (cstat, situacao) in [("100", Situacao::Autorizada), ("302", Situacao::Denegada)] {
+        let c = Cenario::novo(&format!("nfe-outro-conteudo-{cstat}"), vec![]);
+        let base = envio(cstat, "Resposta da SEFAZ", NPROT);
+        c.roteiro(vec![(
+            AUT,
+            Resp::Din(Box::new(move |corpo| {
+                let Resp::Din(f) = &base else { unreachable!() };
+                let Resp::R(st, b) = f(corpo) else {
+                    unreachable!()
+                };
+                let de = format!("<cStat>{cstat}<");
+                let para = format!("<digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal>{de}");
+                Resp::R(st, String::from_utf8(b).unwrap().replace(&de, &para).into())
+            })),
+        )]);
+        let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+        let frase = e.para_json()["frase"].as_str().unwrap().to_string();
+        assert_eq!(
+            frase.contains("OUTRO conteudo") && frase.contains("portal da SEFAZ"),
+            cstat == "100",
+            "{frase}"
+        );
+        let confere = || {
+            let r = c.notas.registro(&e.chave).unwrap();
+            assert_eq!((r.situacao, r.outro_conteudo), (situacao, true));
+            assert_eq!(c.notas.ler_xml(&e.chave), Err(ErroNotas::OutroConteudo));
+            // o que foi enviado nao se perde
+            assert!(c.notas.ler_assinada(&e.chave).unwrap().is_some());
+        };
+        confere();
+        assert_eq!(e.para_json()["outro_conteudo"], json!(true));
+        // a consulta sem o XML para comparar (o arquivo preso) nao tira a marca
+        c.notas
+            .concluir(&e.chave, situacao, None, NPROT, cstat)
+            .unwrap();
+        confere();
+        // nem a consulta cujo protocolo vem sem o `digVal`: nao ha prova de que este XML e' o da nota
+        if situacao == Situacao::Autorizada {
+            c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
+            let lida = super::consultar(&c.ctx(), &e.chave).await.unwrap();
+            let v = lida.para_json();
+            assert_eq!(v["outro_conteudo"], json!(true));
+            assert!(v["frase"].as_str().unwrap().contains("OUTRO"), "{v}");
+            confere();
+            // o resumo vazio tambem nao prova
+            for proc in ["<nfeProc/>", "<nfeProc><digVal></digVal></nfeProc>"] {
+                c.notas
+                    .concluir(&e.chave, situacao, Some(proc), NPROT, cstat)
+                    .unwrap();
+                confere();
+            }
+        }
+        c.notas.reindexar().unwrap();
+        confere();
+        let destino = c.notas.pasta().join("saida");
+        let r = c.notas.registro(&e.chave).unwrap();
+        assert_eq!(
+            c.notas.exportar(&[r], &destino).unwrap().sem_xml,
+            std::slice::from_ref(&e.chave)
+        );
+        // sem indice nenhum, ela volta como pendente: a consulta da retomada a acerta
+        for f in ["indice.json", "indice.anterior.json"] {
+            std::fs::remove_file(c.notas.pasta().join(f)).unwrap();
+        }
+        c.notas.reindexar().unwrap();
+        assert_eq!(
+            c.notas.registro(&e.chave).unwrap().situacao,
+            Situacao::Pendente
+        );
+    }
 }

@@ -1352,3 +1352,23 @@ async fn situacao_101_so_no_leiaute_100() {
         r.frase
     );
 }
+
+/// A Sefin respondeu com a nota de outra chave: isso nao diz nada da que se perguntou.
+#[tokio::test]
+async fn a_consulta_respondida_com_outra_nota_e_recusada() {
+    let pedida = chave();
+    let outra =
+        chave_dfe::montar_nfse(3_550_308, "11222333000181", 43, "2610", Some(2), 2).unwrap();
+    let (c, _) = cli(vec![(
+        "GET",
+        "/nfse/".into(),
+        j(
+            200,
+            json!({"chaveAcesso": outra, "nfseXmlGZipB64": compactar(&nfse_xml(&outra))}),
+        ),
+    )]);
+    let r = c.consultar_nfse(&pedida).await;
+    assert_eq!(r.status, Status::Erro, "{r:?}");
+    assert_eq!(r.chave, pedida);
+    assert!(r.frase.contains("outra chave"), "{}", r.frase);
+}

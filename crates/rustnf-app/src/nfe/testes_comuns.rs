@@ -132,14 +132,9 @@ pub(crate) fn prot(chave: &str, cstat: &str, motivo: &str, nprot: &str) -> Strin
     } else {
         format!("<nProt>{nprot}</nProt>")
     };
-    let dg = if nprot.is_empty() {
-        ""
-    } else {
-        "<digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal>"
-    };
     format!(
         "<protNFe versao=\"4.00\"><infProt><tpAmb>2</tpAmb><verAplic>SP_NFE_PL_009_V4</verAplic>\
-         <chNFe>{chave}</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{np}{dg}\
+         <chNFe>{chave}</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{np}\
          <cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protNFe>"
     )
 }
@@ -285,6 +280,23 @@ pub(crate) fn inutilizacao(cstat: &'static str, motivo: &'static str, nprot: &'s
             ),
         )
     }))
+}
+
+/// A resposta `r`, e a pasta de notas presa por outro programa desde a hora em que ela chega: nada do que vem depois grava.
+pub(crate) fn e_a_pasta_nao_grava(
+    r: Resp,
+    pasta: &std::path::Path,
+) -> (Resp, Arc<Mutex<Option<std::fs::File>>>) {
+    let presa = Arc::new(Mutex::new(None));
+    let (a_presa, pasta) = (Arc::clone(&presa), pasta.to_path_buf());
+    let resposta = Resp::Din(Box::new(move |corpo| {
+        *a_presa.lock().unwrap() = Some(crate::notas::trava::segurar(&pasta));
+        match &r {
+            Resp::Din(f) => f(corpo),
+            _ => panic!("so' a resposta montada a partir do pedido"),
+        }
+    }));
+    (resposta, presa)
 }
 
 /// Transporte com roteiro: cada chamada tira a proxima resposta; a chamada que nao bate com o servico esperado derruba o

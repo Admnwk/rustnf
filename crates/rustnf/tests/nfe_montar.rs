@@ -493,3 +493,41 @@ fn vprod_absurdo_e_recusado_sem_parar_o_programa() {
         assert!(r.is_err(), "{v}: montou");
     }
 }
+
+/// `1.000...0` e' 1: com 18 zeros depois da virgula, a multiplicacao passava do que cabe na conta e o produto de R$ 1000,00
+/// saia por R$ 170,14, sem erro nem aviso.
+#[test]
+fn os_zeros_a_direita_nao_mudam_o_valor_da_nota() {
+    for zeros in [0, 2, 10, 17, 18, 19, 24] {
+        let z = "0".repeat(zeros);
+        let ponto = if zeros == 0 { "" } else { "." };
+        let mut p = pedido_basico();
+        p["pagamentos"] = json!([{"t_pag": "01", "valor": "1000.00"}]);
+        p["itens"][0]["quantidade"] = json!(format!("1{ponto}{z}"));
+        p["itens"][0]["valor_unitario"] = json!(format!("1000{ponto}{z}"));
+        let m = montar(&nota_de_json(&p).unwrap()).unwrap();
+        assert!(
+            m.xml.contains("<vProd>1000.00</vProd>") && m.xml.contains("<vNF>1000.00</vNF>"),
+            "{zeros} zeros: {}",
+            m.xml
+        );
+    }
+}
+
+/// O desconto maior que o item nao passa, ainda que outro item o compense no total (MOC 7.0, Anexo I, I17-10, rejeicao 483). Antes
+/// a nota ia e a SEFAZ a recusava.
+#[test]
+fn o_desconto_nao_passa_do_valor_do_item() {
+    let mut p = pedido_basico();
+    let mut outro = p["itens"][0].clone();
+    outro["codigo"] = json!("OUTRO");
+    p["itens"].as_array_mut().unwrap().push(outro);
+    let regra = |desconto: &str| {
+        let mut p = p.clone();
+        p["itens"][0]["desconto"] = json!(desconto);
+        montar(&nota_de_json(&p).unwrap()).err().map(|e| e.regra)
+    };
+    assert_eq!(regra("31.81").as_deref(), Some("483"));
+    // o item inteiro de brinde: essa regra nao o recusa
+    assert_ne!(regra("31.80").as_deref(), Some("483"));
+}

@@ -1021,11 +1021,19 @@ impl Motor {
         let config = self.config()?;
         // pasta de notas que ainda nao existe = nenhuma nota: so' a marca vale
         let notas = Notas::abrir(self.pasta_notas(&config)).ok();
-        let do_mes = rustnf_app::mensal::do_mes(lista, notas.as_ref(), hoje).map_err(falha)?;
+        let do_mes =
+            rustnf_app::mensal::do_mes(lista, notas.as_ref(), Self::ambiente(&config) != 1, hoje)
+                .map_err(falha)?;
         Ok(do_mes.iter().map(|d| nota_mensal(d, hoje)).collect())
     }
 
-    fn marcar_mensal_em(&self, apelido: &str, hoje: chrono::NaiveDate) -> Result<(), ErroMotor> {
+    fn marcar_mensal_em(
+        &self,
+        apelido: &str,
+        chave: &str,
+        hoje: chrono::NaiveDate,
+    ) -> Result<(), ErroMotor> {
+        let em_teste = Self::ambiente(&self.config()?) != 1;
         // ler e gravar dentro da trava da pasta: um salvar no meio (desta ou de outra copia do motor) perderia a marca
         self.cadastros()?
             .mensais()
@@ -1033,9 +1041,14 @@ impl Motor {
                 let mut m = Conjunto::achar(lista, apelido)
                     .cloned()
                     .ok_or_else(mensal_nao_encontrada)?;
-                m.feita = rustnf_app::mensal::mes_de(hoje);
-                let chave = m.apelido.clone();
-                Ok((m, Some(chave)))
+                rustnf_app::mensal::marcar(
+                    &mut m,
+                    &rustnf_app::mensal::mes_de(hoje),
+                    chave,
+                    em_teste,
+                );
+                let apelido = m.apelido.clone();
+                Ok((m, Some(apelido)))
             })
             .map(|_| ())
             .map_err(falha)
@@ -1669,6 +1682,8 @@ impl Motor {
                     dia,
                     iss_retido,
                     feita: antigo.map(|a| a.feita.clone()).unwrap_or_default(),
+                    feita_chave: antigo.map_or_else(String::new, |a| a.feita_chave.clone()),
+                    feita_em_teste: antigo.is_some_and(|a| a.feita_em_teste),
                 };
                 Ok((nova, antigo.map(|a| a.apelido.clone())))
             })
@@ -1686,9 +1701,10 @@ impl Motor {
     }
 
     /// Da a nota mensal deste mes (em Brasilia) como feita: o lembrete para ate o mes que vem. A tela chama depois
-    /// da nota autorizada, e quando a pessoa diz que ja fez (por outro emissor, por exemplo).
-    pub fn marcar_mensal_feita(&self, apelido: String) -> Result<(), ErroMotor> {
-        self.marcar_mensal_em(&apelido, hoje_em_brasilia())
+    /// da nota autorizada, com a `chave` dela (a nota de teste nao faz o mes na producao, e a cancelada deixa de faze-lo), e
+    /// com a chave vazia quando a pessoa diz que ja fez (por outro emissor, por exemplo).
+    pub fn marcar_mensal_feita(&self, apelido: String, chave: String) -> Result<(), ErroMotor> {
+        self.marcar_mensal_em(&apelido, chave.trim(), hoje_em_brasilia())
     }
 }
 
@@ -2004,7 +2020,7 @@ mod testes {
                 s.spawn(move || {
                     if i == 4 {
                         motor
-                            .marcar_mensal_em("ana corte", dia(2026, 10, 30))
+                            .marcar_mensal_em("ana corte", "", dia(2026, 10, 30))
                             .unwrap();
                     } else {
                         salvar("Ana corte", format!("Corte {i}")).unwrap();
@@ -2054,7 +2070,7 @@ mod testes {
         assert!(!motor.mensais_em(dia(2026, 10, 29)).unwrap()[0].devida);
 
         motor
-            .marcar_mensal_em("ANA CORTE", dia(2026, 10, 30))
+            .marcar_mensal_em("ANA CORTE", "", dia(2026, 10, 30))
             .unwrap();
         let m = &motor.mensais_em(dia(2026, 10, 30)).unwrap()[0];
         assert!(m.feita && !m.devida);
@@ -2111,7 +2127,7 @@ mod testes {
             )
             .is_err());
         assert!(motor
-            .marcar_mensal_em("Ninguem", dia(2026, 10, 30))
+            .marcar_mensal_em("Ninguem", "", dia(2026, 10, 30))
             .is_err());
         motor.apagar_mensal("Ana".into()).unwrap();
         assert!(motor.mensais().unwrap().is_empty());
@@ -2892,6 +2908,60 @@ mod testes {
             .unwrap_err()
             .to_string()
             .contains("nao encontrada"));
+    }
+
+    #[test]
+    fn a_mensal_feita_em_teste_volta_a_dever_na_producao_e_a_cancelada_tambem() {
+        let (_p, motor, config) = com_empresa("mensal-ambiente");
+        motor
+            .salvar_mensal(
+                String::new(),
+                "ana".into(),
+                String::new(),
+                "Ana Souza".into(),
+                "140101".into(),
+                "Revisao".into(),
+                "10,00".into(),
+                1,
+                Some(false),
+            )
+            .unwrap();
+        let feita = || motor.mensais().unwrap()[0].feita;
+        let gravador = Gravador::novo(&[(Status::Autorizada, 200, "")])
+            .com_eventos(vec![resposta(Status::Registrado, "")]);
+        let nota = motor.emitir_com(&gravador, &config, &servico()).unwrap();
+        motor
+            .marcar_mensal_feita("ana".into(), nota.chave.clone())
+            .unwrap();
+        assert!(feita());
+        let trocar = |producao| {
+            let e = motor.empresa().unwrap();
+            let proximo_numero = motor.proximo_numero_em(producao, e.serie.clone()).unwrap();
+            motor
+                .salvar_empresa(Empresa {
+                    producao,
+                    proximo_numero,
+                    ..e
+                })
+                .unwrap();
+        };
+        trocar(true);
+        assert!(
+            !feita(),
+            "a nota de teste nao vale: a do mes ainda nao saiu"
+        );
+        trocar(false);
+        assert!(feita());
+        motor
+            .cancelar_com(
+                &gravador,
+                &config,
+                &nota.chave,
+                "1",
+                "emitida com valor errado",
+            )
+            .unwrap();
+        assert!(!feita(), "cancelada, a do mes volta a dever");
     }
 
     #[test]

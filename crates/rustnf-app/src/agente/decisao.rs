@@ -130,7 +130,8 @@ pub fn conferir_limites<M: Motor>(m: &M, valor: Option<i128>) -> Result<(), Erro
 }
 
 /// Confere o limite e reserva o valor no mesmo passo, entre processos ([`limites::reservar`]); a reserva vale ate' sair
-/// do escopo (a emissao terminou). Sem valor, sem pasta ou sem limite ligado: nada a reservar.
+/// do escopo (a emissao terminou). Sem valor, sem pasta ou sem limite ligado: nada a reservar. `repete` = o documento que se manda
+/// de novo.
 ///
 /// # Errors
 ///
@@ -139,6 +140,7 @@ pub fn reservar_limite<M: Motor>(
     m: &M,
     valor: Option<i128>,
     por_cima: bool,
+    repete: Option<&str>,
 ) -> Result<Option<limites::Reserva>, Erro> {
     let Some(raiz) = m.raiz() else {
         return Ok(None);
@@ -147,7 +149,7 @@ pub fn reservar_limite<M: Motor>(
         return Ok(None);
     }
     let valor = valor.ok_or_else(sem_valor)?;
-    limites::reservar(raiz, m.limites(), valor, por_cima, Utc::now()).map(Some)
+    limites::reservar(raiz, m.limites(), valor, por_cima, repete, Utc::now()).map(Some)
 }
 
 /// Acrescenta a previa o que os limites dizem desta nota (so' com limite configurado).
@@ -201,6 +203,7 @@ pub fn guardar<M: Motor>(
             acao: acao.nome().into(),
             argumentos: args,
             ambiente: previa.ambiente,
+            emissor: previa.emissor,
             previa: previa.corpo,
             pediu: Origem {
                 face: quem.face.texto().into(),
@@ -287,24 +290,34 @@ pub async fn confirmar<M: Motor>(
     let mudou = if a.estado.encerrado() {
         None
     } else {
-        ambiente_mudou(m, acao, &a)?
+        match ambiente_mudou(m, acao, &a)? {
+            Some(e) => Some((e, "ambiente")),
+            None => outra_nota(m, acao, &a).map(|e| (e, "configuracao")),
+        }
     };
-    if let Some(e) = mudou {
+    if let Some((e, codigo)) = mudou {
         registrar(m, &linha)?;
         registrar_desfecho(
             m,
-            &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("ambiente")),
+            &linha.desfecho(Utc::now(), Desfecho::Recusado, Some(codigo)),
         );
         return Err(e);
     }
     // a reserva no limite do dia vale ate' o fim da emissao (sai do escopo no fim desta funcao)
     let mut _reserva = None;
     if acao.emite_documento() && m.limites().ativo() && !a.estado.encerrado() {
-        let valor = previa_do_pedido(m, acao, &a.argumentos)?.valor;
+        let previa = previa_do_pedido(m, acao, &a.argumentos)?;
+        let valor = previa.valor;
         if let Some(v) = valor {
             linha = linha.com_valor(limites::reais(v));
         }
-        match reservar_limite(m, valor, false) {
+        // a confirmacao que caiu no meio manda a MESMA DPS, com o numero ja gravado no pedido
+        let repete = (a.estado == Estado::Executando)
+            .then(|| crate::pedido::numero_do_pedido(&a.argumentos))
+            .flatten()
+            // CALADO-OK: a previa da NFS-e sempre traz a serie; sem ela, a repeticao so' nao se desconta do limite
+            .map(|n| limites::nome_da_dps(previa.corpo["serie"].as_str().unwrap_or_default(), n));
+        match reservar_limite(m, valor, false, repete.as_deref()) {
             Ok(r) => _reserva = r,
             Err(e) => {
                 if !quem.acima_do_limite {
@@ -318,12 +331,16 @@ pub async fn confirmar<M: Motor>(
                 // a pessoa decidiu passar por cima: fica no registro, e a nota conta para as outras
                 let por_cima = quem.linha("acima_do_limite").com_alvo(id);
                 registrar(m, &por_cima)?;
-                _reserva = reservar_limite(m, valor, true)?;
+                _reserva = reservar_limite(m, valor, true, repete.as_deref())?;
             }
         }
     }
     registrar(m, &linha)?;
-    let r = confirmar_reservado(m, &z, quem, id, acao).await;
+    let execucao = Box::pin(confirmar_reservado(m, &z, quem, id, acao));
+    let r = match &_reserva {
+        Some(r) => r.valer_durante(execucao).await,
+        None => execucao.await,
+    };
     let (d, c) = match &r {
         Ok((_, s)) => s.erro.as_ref().map_or((Desfecho::Ok, None), |e| {
             let (d, c) = codigo_do_erro(e);
@@ -365,6 +382,73 @@ fn ambiente_mudou<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Result<Option<
         ))));
     }
     Ok(None)
+}
+
+/// O que a pessoa le na previa e decide a nota: com a configuracao de agora, algum destes sairia diferente?
+const O_QUE_SE_CONFERE: [(&str, &str); 4] = [
+    ("serie", "a série"),
+    ("valor_total", "o valor"),
+    ("valores", "os valores"),
+    ("tributos", "os tributos"),
+];
+
+/// O que as duas previas tem e difere. O campo que so' uma tem (a previa gravada por outra versao) nao conta.
+fn difere(antes: &Value, agora: &Value) -> bool {
+    match (antes, agora) {
+        (Value::Object(a), Value::Object(b)) => a
+            .iter()
+            .any(|(k, v)| b.get(k).is_some_and(|outro| difere(v, outro))),
+        (Value::Null, _) | (_, Value::Null) => false,
+        (a, b) => a != b,
+    }
+}
+
+/// O pedido se executa como a pessoa o viu: a configuracao completa o emitente, a serie e o regime na hora de emitir, e
+/// troca-la com um pedido a' espera faria sair a nota de outra empresa, de outra serie ou com outro imposto. Refaz a previa
+/// e compara. Devolve a recusa, se mudou; o pedido fica como esta.
+///
+/// Da NFS-e interrompida no meio so' o emitente e a serie contam: sao eles que fazem a mesma DPS. As outras acoes
+/// interrompidas nao se repetem, e quem responde por elas e' a reserva.
+fn outra_nota<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Option<Erro> {
+    let esperando = a.estado == Estado::Aguardando;
+    if !esperando && acao != Acao::EmitirNfse {
+        return None;
+    }
+    // CALADO-OK: a previa que nao se monta agora e' a recusa da propria execucao, que a diz em palavras
+    let agora = previa_do_pedido(m, acao, &a.argumentos).ok()?;
+    // o pedido de antes do campo `emissor` se compara pelo documento mascarado da previa
+    let outro_emitente = if a.emissor.is_null() {
+        difere(
+            &a.previa["emitente"]["documento"],
+            &agora.corpo["emitente"]["documento"],
+        )
+    } else {
+        a.emissor["documento"] != agora.emissor["documento"]
+    };
+    let mut mudou = Vec::new();
+    if outro_emitente {
+        mudou.push("o emitente");
+    } else if esperando && a.emissor != agora.emissor && !a.emissor.is_null() {
+        mudou.push("os dados do emitente (regime, inscrição ou endereço)");
+    }
+    for (campo, nome) in O_QUE_SE_CONFERE {
+        if (esperando || campo == "serie") && difere(&a.previa[campo], &agora.corpo[campo]) {
+            mudou.push(nome);
+        }
+    }
+    if mudou.is_empty() {
+        return None;
+    }
+    let mudou = mudou.join(", ");
+    Some(Erro::Conflito(if esperando {
+        format!(
+            "a configuração mudou depois que este pedido foi conferido, e a nota sairia diferente ({mudou}): nada foi enviado. Recuse este pedido e peça de novo, ou volte a configuração para confirmá-lo"
+        )
+    } else {
+        format!(
+            "a confirmação deste pedido começou e não terminou, e a configuração mudou ({mudou}): a nota pode ter saído. Volte a configuração de antes e confirme de novo: vai a mesma nota, e não outra"
+        )
+    }))
 }
 
 /// O erro de quando nem `falhar` grava: o pedido ficou `executando` sem ter executado, e a pessoa precisa saber. O
@@ -464,8 +548,13 @@ fn fixar_numero_da_dps<M: Motor>(
         ));
     }
     let notas = crate::notas::Notas::abrir(raiz)?;
-    let reserva = notas.reservar_numero(&crate::pedido::serie_do_pedido(&args))?;
+    // o numero e' da serie em que a nota sai: sem serie no pedido, a do `[emitente]`
+    let mut completo = args.clone();
+    crate::config::aplicar_emitente(&mut completo, m.fontes()?.emitente);
+    let serie = crate::pedido::serie_do_pedido(&completo);
+    let reserva = notas.reservar_numero(&serie)?;
     args["numero"] = json!(reserva.numero);
+    args["serie"] = json!(serie);
     z.fixar_argumentos(id, &args)?;
     // a reserva segue com quem chamou ate' o fim da emissao (`NumeroReservado::valer_durante`)
     Ok((args, Some(reserva)))

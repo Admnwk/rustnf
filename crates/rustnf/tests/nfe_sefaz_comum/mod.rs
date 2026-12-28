@@ -194,14 +194,9 @@ pub fn prot(chave: &str, cstat: &str, motivo: &str, nprot: &str) -> String {
     } else {
         format!("<nProt>{nprot}</nProt>")
     };
-    let dg = if nprot.is_empty() {
-        ""
-    } else {
-        "<digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal>"
-    };
     format!(
         "<protNFe versao=\"4.00\"><infProt><tpAmb>2</tpAmb><verAplic>SP_NFE_PL_009_V4</verAplic>\
-         <chNFe>{chave}</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{np}{dg}\
+         <chNFe>{chave}</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{np}\
          <cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protNFe>"
     )
 }

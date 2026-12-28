@@ -42,3 +42,49 @@ fn bytes_fora_do_ascii_voltam_iguais() {
     let t = b"\xff\xfe nao e pem \x80";
     assert_eq!(remontar_bytes(t), b"\xff\xfe nao e pem \x80".to_vec());
 }
+
+/// O arquivo com o certificado velho e o renovado abre o que vence por ultimo, seja qual for a ordem dos apelidos.
+#[test]
+fn o_pfx_com_dois_pares_abre_o_que_vence_por_ultimo() {
+    use p12_keystore::{KeyStore, KeyStoreEntry, Pkcs12ImportPolicy, PrivateKeyChain};
+    let agora = chrono::Utc::now();
+    let gerar = |titular: &str, dias, desde| {
+        rustnf::assinatura::cert_a1::gerar_teste(
+            "11222333000181",
+            titular,
+            "s",
+            dias,
+            true,
+            false,
+            desde,
+        )
+        .unwrap()
+    };
+    let velho = gerar("VELHO", 30, agora - chrono::Duration::days(400));
+    let novo = gerar("NOVO", 365, agora);
+    let ca = KeyStore::from_pkcs12(
+        &gerar("AC", 7300, agora - chrono::Duration::days(500)),
+        "s",
+        Pkcs12ImportPolicy::Relaxed,
+    )
+    .unwrap();
+    let ca = ca.private_key_chain().unwrap().1.certs().to_vec();
+    for (do_velho, do_novo) in [("a", "b"), ("b", "a")] {
+        let mut ks = KeyStore::new();
+        for (apelido, pfx) in [(do_velho, &velho), (do_novo, &novo)] {
+            let k = KeyStore::from_pkcs12(pfx, "s", Pkcs12ImportPolicy::Relaxed).unwrap();
+            let (_, c) = k.private_key_chain().unwrap();
+            // a AC, que dura mais, antes do certificado da chave
+            let certs = [ca.clone(), c.certs().to_vec()].concat();
+            let c = PrivateKeyChain::new(apelido.as_bytes().to_vec(), c.key().clone(), certs);
+            ks.add_entry(apelido, KeyStoreEntry::PrivateKeyChain(c));
+        }
+        let pfx = ks.writer("s").write().unwrap();
+        let c = rustnf::assinatura::cert_a1::carregar(&pfx, "s").unwrap();
+        assert!(
+            c.titular.contains("NOVO"),
+            "{do_velho}/{do_novo}: {}",
+            c.titular
+        );
+    }
+}

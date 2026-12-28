@@ -132,6 +132,9 @@ impl Inutilizada {
     pub fn para_json(&self) -> Value {
         let mut v = json_da_inutilizacao(&self.resultado);
         v["guardada"] = json!(self.guardada);
+        if !self.guardada && self.erro().is_none() {
+            v["aviso"] = json!("a SEFAZ inutilizou a faixa, mas ela nao ficou na pasta de notas: guarde o protocolo, e nao use estes numeros");
+        }
         if !self.substituidas.is_empty() {
             v["substituidas"] = json!(self.substituidas);
         }
@@ -394,15 +397,24 @@ pub async fn epec_substituindo<T: Transporte>(
     let r = registrar_o_epec(ctx, &assinada).await?;
     // EPEC recusado: nada foi gasto e a NF-e nao saiu; sem resposta, ela pode ter sido registrada e fica pendente
     if let Some((cstat, _)) = epec_recusado(&r.desfecho) {
-        if numero_ja_usado(cstat) {
-            gastar_o_numero(notas, &registro)?;
+        // a SEFAZ ja respondeu: a pasta que nao grava a recusa vira frase, e a nota segue nela
+        let tirou = if numero_ja_usado(cstat) {
+            gastar_o_numero(notas, &registro)
+        } else {
+            Ok(())
         }
-        let saiu = notas.descartar_se_ninguem_retomou(&registro.chave)?;
+        .and_then(|()| notas.descartar_se_ninguem_retomou(&registro.chave));
+        let saiu = matches!(tirou, Ok(true));
         // CALADO-OK: a recusa que tirou a nota da pasta nao tem registro; a que ficou diz "sem resposta, retome"
         let atual = notas.registro(&registro.chave).ok();
         let situacao = atual.as_ref().map(|n| n.situacao);
         let mut r = r;
-        if !saiu {
+        if tirou.is_err() {
+            r.frase = format!(
+                "{} A pasta de notas nao gravou a recusa, e a nota segue nela: retome os pendentes antes de emitir de novo.",
+                r.frase
+            );
+        } else if !saiu {
             // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
             r.desfecho = DesfechoEvento::SemResposta;
             r.frase = em_outra_janela(
@@ -640,8 +652,14 @@ pub async fn inutilizar<T: Transporte>(
                 protocolo: protocolo.clone(),
                 situacao: Situacao::Inutilizada,
             };
-            substituidas = notas.guardar_inutilizacao(&f, proc)?;
-            true
+            // a SEFAZ ja inutilizou: a pasta que nao grava vira aviso, e nao erro
+            match notas.guardar_inutilizacao(&f, proc) {
+                Ok(l) => {
+                    substituidas = l;
+                    true
+                }
+                Err(_) => false,
+            }
         }
         _ => false,
     };

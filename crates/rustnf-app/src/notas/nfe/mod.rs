@@ -153,6 +153,14 @@ fn gravar_json<T: Serialize>(caminho: &Path, valor: &T) -> Result<(), ErroNotas>
     atomico::gravar(caminho, format!("{texto}\n").as_bytes()).map_err(|_| ErroNotas::Gravacao)
 }
 
+/// O protocolo do `nfeProc` traz o resumo (`digVal`) da nota? So' ele prova, na nota marcada com outro conteudo, que o XML daqui e' o
+/// dela; o vazio nao prova nada.
+fn tem_resumo(nfe_proc: &str) -> bool {
+    nfe_proc
+        .split_once("digVal>")
+        .is_some_and(|(_, resto)| !resto.trim_start().starts_with('<'))
+}
+
 impl NotasNfe {
     /// Abre `<raiz>/nfe`, criando-a se faltar. `raiz` e' a `[notas].pasta`.
     ///
@@ -330,6 +338,8 @@ impl NotasNfe {
         let proc = self.caminho(&r, "procNFe.xml")?;
         let caminho = if proc.is_file() {
             proc
+        } else if r.outro_conteudo {
+            return Err(ErroNotas::OutroConteudo);
         } else {
             self.caminho_da_assinada(&r)?
         };
@@ -558,12 +568,28 @@ impl NotasNfe {
         protocolo: &str,
         cstat: &str,
     ) -> Result<Registro, ErroNotas> {
+        self.concluir_com(chave, situacao, nfe_proc, protocolo, cstat, false)
+    }
+
+    /// O [`NotasNfe::concluir`] que diz se a SEFAZ tem a chave com `outro_conteudo` ([`Registro::outro_conteudo`]).
+    pub(crate) fn concluir_com(
+        &self,
+        chave: &str,
+        situacao: Situacao,
+        nfe_proc: Option<&str>,
+        protocolo: &str,
+        cstat: &str,
+        outro_conteudo: bool,
+    ) -> Result<Registro, ErroNotas> {
         let atual = self.registro(chave)?;
-        if let Some(proc) = nfe_proc {
-            let caminho = self.caminho(&atual, "procNFe.xml")?;
-            atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
-        }
+        let mut gravou = false;
         let ficou = self.alterar_e_ler(chave, |r| {
+            // decidido e gravado sob a trava: outro programa pode ter marcado a nota agora
+            if let Some(proc) = nfe_proc.filter(|p| !r.outro_conteudo || tem_resumo(p)) {
+                let caminho = self.caminho(r, "procNFe.xml")?;
+                atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+                gravou = true;
+            }
             // conferido sob a trava: um cancelamento gravado por outro processo no meio nao se desfaz
             if r.situacao == Situacao::Cancelada && situacao == Situacao::Autorizada {
                 return Ok(());
@@ -571,13 +597,15 @@ impl NotasNfe {
             r.situacao = situacao;
             r.recusa.clear();
             r.ja_recusada = false;
+            // a marca so' sai com o `nfeProc` da nota: a consulta sem o XML para comparar nao diz que ele e' o certo
+            r.outro_conteudo = !gravou && (outro_conteudo || r.outro_conteudo);
             r.cstat = cstat.to_string();
             if !protocolo.is_empty() {
                 r.protocolo = protocolo.to_string();
             }
             Ok(())
         })?;
-        if nfe_proc.is_some() && situacao != Situacao::Epec {
+        if gravou && situacao != Situacao::Epec {
             // o nfeProc contem a NF-e: a copia assinada de antes nao faz mais falta. A nota ja esta concluida: sem o
             // caminho, a copia fica (a reindexacao a acha), e o concluir nao vira erro depois de gravado
             if let Ok(assinada) = self.caminho_da_assinada(&atual) {

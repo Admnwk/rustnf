@@ -630,3 +630,81 @@ async fn retorno_do_lote_sem_cstat_cai_na_consulta() {
     let r = c.autorizar(&xml).await.unwrap();
     assert!(r.autorizada() && r.recuperada);
 }
+
+// ------------------------------------------------------------------------------------- a resposta que e' de outra coisa
+
+fn trecho<'a>(xml: &'a str, tag: &str) -> &'a str {
+    let abre = format!("<{tag}>");
+    let i = xml.find(&abre).unwrap() + abre.len();
+    &xml[i..i + xml[i..].find('<').unwrap()]
+}
+
+/// A chave autorizada com outro conteudo (o `digVal` do protocolo nao e' o da nota enviada): a frase diz, e o programa nao
+/// monta o arquivo com a nota de agora e o protocolo da outra.
+#[tokio::test]
+async fn o_protocolo_de_outro_conteudo_nao_vira_nfe_proc() {
+    let (xml, chave) = nfe(1, 2);
+    let com = |digest: &str| {
+        prot_ok(&chave).replace(
+            "<cStat>100</cStat>",
+            &format!("<digVal>{digest}</digVal><cStat>100</cStat>"),
+        )
+    };
+    for (digest, serve) in [
+        (trecho(&xml, "DigestValue"), true),
+        ("qZk+NkcGgWq6PiVxeFDCbJzQ2J0=", false),
+    ] {
+        let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&com(digest))))]);
+        let (c, _) = cliente(f);
+        let r = c.autorizar(&xml).await.unwrap();
+        assert!(r.autorizada());
+        assert_eq!(r.nfe_proc().is_some(), serve, "{digest}");
+        assert_eq!(r.frase.contains("OUTRO conteudo"), !serve, "{}", r.frase);
+    }
+}
+
+/// A denegada segue a mesma regra: o protocolo de outro conteudo nao vira o arquivo da nota.
+#[tokio::test]
+async fn o_protocolo_de_denegada_de_outro_conteudo_nao_vira_nfe_proc() {
+    let (xml, chave) = nfe(1, 2);
+    let p = prot_ok(&chave).replace(
+        "<cStat>100</cStat>",
+        "<digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>302</cStat>",
+    );
+    let f = Gravador::novo(vec![(AUT, ok(AUT, &ret_envi_sinc(&p)))]);
+    let (c, _) = cliente(f);
+    let r = c.autorizar(&xml).await.unwrap();
+    assert!(
+        matches!(r.desfecho, Desfecho::Denegada { nfe_proc: None, .. }),
+        "{r:?}"
+    );
+}
+
+/// O protocolo do outro ambiente nao autoriza a nota.
+#[tokio::test]
+async fn o_protocolo_do_outro_ambiente_nao_autoriza() {
+    let (xml, chave) = nfe(1, 2);
+    let p = prot_ok(&chave).replace("<tpAmb>2</tpAmb>", "<tpAmb>1</tpAmb>");
+    let f = Gravador::novo(vec![
+        (AUT, ok(AUT, &ret_envi_sinc(&p))),
+        (CON, ok(CON, &ret_envi_sinc(&p))),
+    ]);
+    let (c, _) = cliente(f);
+    let r = c.autorizar(&xml).await.unwrap();
+    assert!(!r.autorizada(), "{r:?}");
+}
+
+/// A consulta respondida com o cancelamento de outra chave nao cancela esta.
+#[tokio::test]
+async fn a_consulta_respondida_sobre_outra_chave_nao_diz_nada_desta() {
+    let (xml, chave) = nfe(1, 2);
+    let (_, outra) = nfe(2, 2);
+    let ret = format!(
+        "<retConsSitNFe xmlns=\"{NS}\" versao=\"4.00\"><tpAmb>2</tpAmb><verAplic>x</verAplic><cStat>101</cStat>\
+         <xMotivo>Cancelamento homologado</xMotivo><cUF>35</cUF><chNFe>{outra}</chNFe></retConsSitNFe>"
+    );
+    let f = Gravador::novo(vec![(CON, ok(CON, &ret))]);
+    let (c, _) = cliente(f);
+    let r = c.consultar(&chave, Some(&xml)).await.unwrap();
+    assert!(matches!(r.desfecho, Desfecho::SemResposta), "{r:?}");
+}

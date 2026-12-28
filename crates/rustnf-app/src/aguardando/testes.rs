@@ -18,6 +18,7 @@ fn novo() -> Novo {
         acao: "emitir_nfse".into(),
         argumentos: json!({"valores": {"servico": "100.00"}}),
         ambiente: "homologacao".into(),
+        emissor: json!({"documento": "11222333000181"}),
         previa: json!({"frase": "aguardando a confirmacao de uma pessoa"}),
         pediu: Origem {
             face: "mcp".into(),

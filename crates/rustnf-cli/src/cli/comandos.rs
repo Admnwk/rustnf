@@ -581,7 +581,9 @@ async fn emitir(a: ArgEmitir, config: Option<&Path>, cofre: &dyn Cofre) -> Resul
     )
     .await?;
     usados.acrescentar_a(&mut v);
-    imprimir(&v, a.json)
+    imprimir(&v, a.json)?;
+    // a nota mostrada e' de outra tentativa: o pedido nao foi emitido, e o codigo de saida diz isso
+    pedido::nao_e_a_do_pedido(&v).map_or(Ok(()), Err)
 }
 
 /// O que `rustnf consultar` procura.

@@ -243,7 +243,7 @@ pub(crate) fn prot(chave: &str, cstat: &str, motivo: &str, nprot: &str) -> Strin
     format!(
         "<protNFe versao=\"4.00\"><infProt><tpAmb>2</tpAmb><verAplic>DEMO_NFE_1</verAplic>\
          <chNFe>{chave}</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto><nProt>{nprot}</nProt>\
-         <digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protNFe>"
+         <cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protNFe>"
     )
 }
 
@@ -538,11 +538,20 @@ impl Transporte for TransporteNfeDemonstracao {
         let nfce = url.to_lowercase().contains("nfce")
             || entre(&texto, "Id=\"NFe", "\"").get(20..22) == Some("65")
             || entre(&texto, "<chNFe>", "</chNFe>").get(20..22) == Some("65");
-        self.com(|e| {
-            e.chamadas.push(servico);
-            e.responder(servico, &texto, nfce)
+        let r = self
+            .com(|e| {
+                e.chamadas.push(servico);
+                e.responder(servico, &texto, nfce)
+            })
+            .unwrap_or(Err(FalhaRede::Tempo));
+        // a SEFAZ responde no ambiente em que se pergunta: o protocolo do outro nao vale para a nota
+        if entre(&texto, "<tpAmb>", "</tpAmb>") != "1" {
+            return r;
+        }
+        r.map(|(http, corpo)| {
+            let corpo = String::from_utf8_lossy(&corpo).replace("<tpAmb>2<", "<tpAmb>1<");
+            (http, corpo.into_bytes())
         })
-        .unwrap_or(Err(FalhaRede::Tempo))
     }
 }
 

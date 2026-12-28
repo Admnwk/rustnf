@@ -100,6 +100,9 @@ pub fn json_do_resultado(r: &Resultado) -> Value {
             .map(|a| json!({"codigo": a.codigo, "mensagem": a.mensagem}))
             .collect();
     }
+    if r.outro_conteudo {
+        v["outro_conteudo"] = json!(true);
+    }
     if !cstat.is_empty() && !matches!(r.desfecho, Desfecho::Autorizada { .. }) {
         v["orientacao"] = super::orientacao_json(&orientar(&cstat, &motivo));
     }
@@ -242,6 +245,7 @@ mod testes {
             frase: "frase".into(),
             detalhe: String::new(),
             alertas: Vec::new(),
+            outro_conteudo: false,
         }
     }
 

@@ -228,6 +228,7 @@ fn res(d: Desfecho, chave: &str) -> Resultado {
         frase: String::new(),
         detalhe: String::new(),
         alertas: Vec::new(),
+        outro_conteudo: false,
     }
 }
 

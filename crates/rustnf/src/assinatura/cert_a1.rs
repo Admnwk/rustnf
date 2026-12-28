@@ -369,7 +369,7 @@ fn crate_brasilia() -> chrono::FixedOffset {
 
 /// Abre o A1 a partir dos BYTES do .pfx/.p12 (leia o arquivo antes). Erro = frase de tela.
 pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado> {
-    use p12_keystore::{KeyStore, Pkcs12ImportPolicy};
+    use p12_keystore::{KeyStore, KeyStoreEntry, Pkcs12ImportPolicy};
     if pfx.is_empty() {
         return Err(ErroCertificado(
             "O arquivo do certificado esta vazio.".into(),
@@ -381,7 +381,23 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
             _ => "O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into(),
         })
     })?;
-    let (_, cadeia) = ks.private_key_chain().ok_or_else(|| {
+    let todos: Vec<Vec<u8>> = p12_keystore::Pkcs12Archive::from_pkcs12(pfx, senha)
+        .map_err(|_| {
+            ErroCertificado("O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into())
+        })?
+        .certs
+        .iter()
+        .map(|b| b.cert.as_der().to_vec())
+        .collect();
+    // o arquivo com dois certificados (o renovado exportado junto do velho): vale o que vence por ultimo
+    let cadeia = ks
+        .entries()
+        .filter_map(|(_, e)| match e {
+            KeyStoreEntry::PrivateKeyChain(c) => Some(c),
+            _ => None,
+        })
+        .max_by_key(|c| vence_em(c.key().as_der(), &todos));
+    let cadeia = cadeia.ok_or_else(|| {
         ErroCertificado(
             "O arquivo nao traz a chave privada junto do certificado (exporte o A1 com a chave)."
                 .into(),
@@ -395,34 +411,35 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
     // pode estar no certificado errado (a AC) ou faltar; ai' o titular sai de todos os certificados do arquivo
     let titular_der = match certs.iter().position(|d| e_da_chave(&chave, d)) {
         Some(i) => certs.remove(i),
-        None => {
-            let todos = p12_keystore::Pkcs12Archive::from_pkcs12(pfx, senha)
-                .map_err(|_| {
-                    ErroCertificado("O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into())
-                })?
-                .certs;
-            let achado = todos
-                .iter()
-                .map(|b| b.cert.as_der())
-                .find(|d| e_da_chave(&chave, d))
-                .map(<[u8]>::to_vec);
-            match achado {
-                Some(d) => d,
-                None if certs.is_empty() && todos.is_empty() => {
-                    return Err(ErroCertificado(
-                        "O arquivo nao traz o certificado do titular.".into(),
-                    ))
-                }
-                None => {
-                    return Err(ErroCertificado(
-                        "Nenhum certificado do arquivo e' o da chave privada.".into(),
-                    ))
-                }
+        None => match todos.iter().find(|d| e_da_chave(&chave, d)).cloned() {
+            Some(d) => d,
+            None if certs.is_empty() && todos.is_empty() => {
+                return Err(ErroCertificado(
+                    "O arquivo nao traz o certificado do titular.".into(),
+                ))
             }
-        }
+            None => {
+                return Err(ErroCertificado(
+                    "Nenhum certificado do arquivo e' o da chave privada.".into(),
+                ))
+            }
+        },
     };
     certs.retain(|d| *d != titular_der);
     montar(chave, titular_der, certs)
+}
+
+/// Quando vence o certificado da `chave`, procurado em todos os do arquivo (a cadeia pode trazer a AC no lugar dele), em segundos
+/// Unix; sem ele, nunca valeu.
+fn vence_em(chave: &[u8], certs: &[Vec<u8>]) -> i64 {
+    let Ok(chave) = RsaPrivateKey::from_pkcs8_der(chave) else {
+        return i64::MIN;
+    };
+    certs
+        .iter()
+        .find(|d| e_da_chave(&chave, d))
+        .and_then(|d| x509_parser::parse_x509_certificate(d).ok())
+        .map_or(i64::MIN, |(_, c)| c.validity().not_after.timestamp())
 }
 
 /// O certificado `der` e' o da `chave` (mesmo modulo RSA).

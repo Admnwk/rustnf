@@ -956,3 +956,26 @@ fn os_cupons_off_line_emitidos_juntos_levam_numeros_seguidos() {
     numeros.sort_unstable();
     assert_eq!(numeros, [1, 2, 3, 4, 5, 6]);
 }
+
+/// Na contingencia off-line o cupom vai para o consumidor antes de a SEFAZ ver a nota: o certificado de outra empresa, que ela
+/// recusa (213), se descobre antes.
+#[tokio::test]
+async fn o_cupom_off_line_nao_sai_com_o_certificado_de_outra_empresa() {
+    let mut c = C65::novo("nfce-outra-empresa", "", vec![]);
+    let pfx = rustnf::assinatura::cert_a1::gerar_teste(
+        "12ABC34501DE35",
+        "OUTRA EMPRESA",
+        "t",
+        900,
+        true,
+        false,
+        agora() - Duration::days(10),
+    )
+    .unwrap();
+    c.certificado = rustnf::assinatura::cert_a1::carregar(&pfx, "t").unwrap();
+    let e = emitir(&c.ctx(), pedido65(), true, Modo::Offline)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("outra empresa"), "{e}");
+    assert!(c.notas.listar().unwrap().is_empty(), "nada ficou na pasta");
+}

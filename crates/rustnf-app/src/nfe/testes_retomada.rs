@@ -522,3 +522,103 @@ async fn epec_sem_resposta_nao_se_substitui_por_outro() {
     );
     assert_eq!(eventos(), antes);
 }
+
+/// A nota que acabou de ficar pendente, ou emitida com o relogio adiantado que depois voltou, tambem entra na retomada que a
+/// pessoa pede. Antes a resposta vinha vazia, como se nao houvesse pendente nenhuma.
+#[tokio::test]
+async fn a_retomada_no_mesmo_segundo_ou_com_o_relogio_atrasado_nao_vem_vazia() {
+    for segundos in [0, -3600] {
+        let (c, chave) = com_pendente("nfe-retoma-ja").await;
+        c.roteiro(vec![(
+            CON,
+            consulta("100", "Autorizado o uso da NF-e", NPROT),
+        )]);
+        let feitos = retomar(&depois(&c, segundos)).await.unwrap();
+        assert_eq!(feitos.len(), 1, "{segundos}");
+        assert_eq!(
+            (feitos[0].chave.as_str(), feitos[0].situacao),
+            (chave.as_str(), Some(Situacao::Autorizada)),
+            "{segundos}"
+        );
+    }
+}
+
+/// Com o certificado de outra empresa, a pendente se consulta e nao se reenvia: a SEFAZ a recusaria pelo certificado, e ela
+/// sairia da pasta sem nunca ter sido tentada.
+#[tokio::test]
+async fn a_pendente_de_outra_empresa_nao_e_reenviada() {
+    let (mut c, chave) = com_pendente("nfe-retoma-alheia").await;
+    c.certificado = certificado_de_outra_empresa();
+    c.roteiro(vec![(
+        CON,
+        consulta(
+            "217",
+            "Rejeicao: NF-e nao consta na base de dados da SEFAZ",
+            "",
+        ),
+    )]);
+    let feitos = retomar(&depois(&c, 120)).await.unwrap();
+    assert_eq!(feitos.len(), 1);
+    let aviso = feitos[0].aviso.clone().expect("aviso");
+    assert!(aviso.contains("outra empresa"), "{aviso}");
+    assert_eq!(envios(&c).len(), 1, "so' o envio de antes");
+    assert_eq!(
+        c.notas.registro(&chave).unwrap().situacao,
+        Situacao::Pendente
+    );
+    // autorizada na SEFAZ, a consulta basta para guarda-la
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    let feitos = retomar(&depois(&c, 240)).await.unwrap();
+    assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
+    assert_eq!(feitos[0].aviso, None);
+}
+
+/// A do EPEC tambem espera o certificado dela: transmitida com o outro, voltava recusada, e a frase mandava corrigir a nota.
+#[tokio::test]
+async fn a_nota_em_epec_de_outra_empresa_nao_e_transmitida() {
+    let mut c = Cenario::novo(
+        "nfe-epec-alheia",
+        vec![(
+            EVT,
+            evento(
+                "136",
+                "Evento registrado, mas nao vinculado a NF-e",
+                "891260000000001",
+            ),
+        )],
+    );
+    let mut p = pedido();
+    p["x_just"] = json!("Falha na comunicacao com a SEFAZ de origem");
+    let r = epec(&c.ctx(), p, true).await.unwrap();
+    c.certificado = certificado_de_outra_empresa();
+    c.roteiro(vec![(
+        CON,
+        consulta(
+            "217",
+            "Rejeicao: NF-e nao consta na base de dados da SEFAZ",
+            "",
+        ),
+    )]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.clone().expect("aviso");
+    assert!(aviso.contains("outra empresa"), "{aviso}");
+    assert!(envios(&c).is_empty(), "nada foi transmitido");
+    assert_eq!(c.notas.registro(&r.chave).unwrap().situacao, Situacao::Epec);
+}
+
+fn certificado_de_outra_empresa() -> rustnf::assinatura::cert_a1::Certificado {
+    let pfx = rustnf::assinatura::cert_a1::gerar_teste(
+        "12ABC34501DE35",
+        "OUTRA LOJA",
+        "teste",
+        3650,
+        true,
+        false,
+        agora() - Duration::days(30),
+    )
+    .unwrap();
+    rustnf::assinatura::cert_a1::carregar(&pfx, "teste").unwrap()
+}

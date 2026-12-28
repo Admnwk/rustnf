@@ -476,3 +476,23 @@ async fn cancelamento_registrado_que_a_pasta_nao_grava_volta_com_aviso_e_nao_com
     assert_eq!(j["protocolo"], NPROT_EVT);
     assert!(j["aviso"].as_str().unwrap().contains("NAO repita"), "{j}");
 }
+
+/// A SEFAZ inutilizou a faixa e a pasta nao gravou: a resposta traz o protocolo e o aviso. Antes virava erro, e a pessoa pedia
+/// de novo uma coisa que nao tem volta.
+#[tokio::test]
+async fn a_inutilizacao_que_a_pasta_nao_grava_volta_com_o_protocolo() {
+    let c = Cenario::novo("nfe-inut-sem-gravar", vec![]);
+    let (resposta, presa) = e_a_pasta_nao_grava(
+        inutilizacao("102", "Inutilizacao de numero homologado", NPROT),
+        c.notas.pasta(),
+    );
+    c.roteiro(vec![(INU, resposta)]);
+    let r = inutilizar(&c.ctx(), None, 5, 7, "Numeros pulados no teste")
+        .await
+        .unwrap();
+    drop(presa.lock().unwrap().take());
+    assert!(r.erro().is_none(), "{:?}", r.resultado);
+    let j = r.para_json();
+    assert_eq!(j["guardada"], false, "{j}");
+    assert!(j["aviso"].as_str().unwrap().contains("protocolo"), "{j}");
+}

@@ -194,9 +194,7 @@ impl TelaCaixa {
         } else {
             d
         };
-        let feita =
-            d.tem_cupom() || d.deixa_pendente() || matches!(d, DesfechoCaixa::Denegada { .. });
-        if feita {
+        if d.encerra_a_venda() {
             // a nota esta na pasta com o cupom dentro: o cupom do caixa nao pode virar uma segunda nota
             self.limpar(window, cx);
             self.recarregar_pendentes(cx);

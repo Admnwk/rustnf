@@ -927,6 +927,17 @@ impl<T: Transporte> ClienteNfse<T> {
                 self.autorizada(corpo.expect("conferido"), String::new(), String::new(), st);
             if r.chave.is_empty() {
                 r.chave = ch;
+            } else if so_alnum(&r.chave) != ch {
+                // a nota de outra chave nao diz nada da que se perguntou
+                let mut e = Resultado::novo(
+                    Status::Erro,
+                    format!(
+                        "A Sefin respondeu com a nota de outra chave ({}): consulte de novo.",
+                        r.chave
+                    ),
+                );
+                e.chave = ch;
+                return e;
             }
             return r;
         }

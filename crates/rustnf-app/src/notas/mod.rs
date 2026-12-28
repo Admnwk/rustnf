@@ -164,6 +164,8 @@ pub enum ErroNotas {
     CartaEmEnvio,
     /// Outro evento de entrega (ou um cancelamento de NF-e) desta pasta esta em envio (outra janela ou processo).
     EntregaEmEnvio,
+    /// A SEFAZ tem esta nota com outro conteudo: o XML da pasta nao e' o dela.
+    OutroConteudo,
 }
 
 impl fmt::Display for ErroNotas {
@@ -201,6 +203,9 @@ impl fmt::Display for ErroNotas {
             }
             Self::EntregaEmEnvio => {
                 "notas: outro evento de entrega ou cancelamento de NF-e esta sendo enviado agora (outra janela ou processo); espere ele terminar e tente de novo"
+            }
+            Self::OutroConteudo => {
+                "notas: a SEFAZ tem esta nota com outro conteudo, e o XML da pasta nao e' o que vale: baixe o autorizado no portal da SEFAZ com o certificado"
             }
             Self::BuscaEmAndamento => {
                 "notas: outra busca dos documentos recebidos deste certificado esta em andamento (outra janela ou processo); espere ela terminar e tente de novo"

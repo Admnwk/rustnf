@@ -416,6 +416,28 @@ pub enum DesfechoNfeEmissao {
     },
 }
 
+/// A SEFAZ tem a chave com outro conteudo: o que dizer.
+pub const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OUTRO conteúdo: o XML que está na pasta não é o que vale. Baixe o autorizado no portal da SEFAZ com o certificado e não emita outra nota no lugar.";
+
+/// O mesmo, para a nota em qualquer situacao.
+pub const XML_DE_OUTRO: &str = "O XML que está na pasta não é o que a SEFAZ registrou com esta chave: baixe o que vale no portal da SEFAZ com o certificado.";
+
+const SEM_GRAVAR: &str = "O programa não conseguiu gravar o resultado na pasta das notas, e a nota segue nela como pendente: use Retomar.";
+
+/// O motivo da denegada que a retomada achou, com o aviso do XML que nao e' o dela.
+#[must_use]
+pub fn motivo_da_denegada(outro_conteudo: bool) -> String {
+    com_o_xml_de_outro("A SEFAZ negou o uso desta nota.".into(), outro_conteudo)
+}
+
+fn com_o_xml_de_outro(texto: String, outro_conteudo: bool) -> String {
+    if outro_conteudo {
+        format!("{texto} {XML_DE_OUTRO}")
+    } else {
+        texto
+    }
+}
+
 impl DesfechoNfeEmissao {
     /// O desfecho do que `emitir` devolveu.
     #[must_use]
@@ -437,9 +459,14 @@ impl DesfechoNfeEmissao {
                 numero,
                 serie,
                 protocolo: protocolo.clone(),
-                guardada: e.situacao == Some(Situacao::Autorizada),
+                guardada: e.situacao == Some(Situacao::Autorizada) && !e.resultado.outro_conteudo,
                 recuperada: e.resultado.recuperada,
-                avisos: (e.avisos.iter().map(|a| aviso(a).texto))
+                avisos: (e.resultado.outro_conteudo.then(|| OUTRO_CONTEUDO.into()))
+                    .into_iter()
+                    .chain(
+                        (e.resultado.outro_conteudo && e.sem_gravar()).then(|| SEM_GRAVAR.into()),
+                    )
+                    .chain(e.avisos.iter().map(|a| aviso(a).texto))
                     .chain(outra_nota.map(Into::into))
                     .collect(),
             },
@@ -463,7 +490,10 @@ impl DesfechoNfeEmissao {
                 }
             }
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
-                motivo: com_a_outra(frase(motivo)),
+                motivo: com_a_outra(com_o_xml_de_outro(
+                    frase(motivo),
+                    e.resultado.outro_conteudo,
+                )),
                 guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {

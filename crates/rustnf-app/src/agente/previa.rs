@@ -32,6 +32,8 @@ pub struct Previa {
     pub valor: Option<i128>,
     /// O ambiente em texto.
     pub ambiente: String,
+    /// Os dados de quem emite, como vao na nota: a confirmacao os compara com os de agora.
+    pub emissor: Value,
 }
 
 /// A configuracao e a pasta de um documento do modelo 55 ou 65.
@@ -106,6 +108,64 @@ fn em_producao_agora(acao: Acao, args: &Value, f: &Fontes<'_>) -> bool {
         | Acao::ComprovarEntregaNfe
         | Acao::InsucessoEntregaNfe
         | Acao::CancelarEntregaNfe => em_producao(f.nfe),
+    }
+}
+
+/// O emitente e a configuracao do documento da acao.
+fn emitente_da<'a>(acao: Acao, f: &Fontes<'a>) -> &'a Emitente {
+    match acao {
+        Acao::EmitirNfse | Acao::CancelarNfse | Acao::RegistrarEvento => f.emitente,
+        Acao::EmitirNfce | Acao::CancelarNfce | Acao::RetomarNfce => &f.nfce.config.emitente,
+        Acao::EmitirNfe
+        | Acao::EpecNfe
+        | Acao::CancelarNfe
+        | Acao::CorrigirNfe
+        | Acao::InutilizarNfe
+        | Acao::RetomarNfe
+        | Acao::ManifestarRecebida
+        | Acao::BaixarComCiencia
+        | Acao::ComprovarEntregaNfe
+        | Acao::InsucessoEntregaNfe
+        | Acao::CancelarEntregaNfe => &f.nfe.config.emitente,
+    }
+}
+
+fn documento_de(e: &Emitente) -> &str {
+    if e.cnpj.is_empty() {
+        &e.cpf
+    } else {
+        &e.cnpj
+    }
+}
+
+/// So' letras e numeros, em maiusculas: o documento com e sem mascara e' o mesmo.
+fn limpo(documento: &str) -> String {
+    documento
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// O emitente do pedido ja completado, com o `documento` sem mascara.
+fn emissor_de(completo: Option<&Value>, documento: &str) -> Value {
+    let mut e = match completo {
+        Some(Value::Object(m)) => Value::Object(m.clone()),
+        _ => json!({}),
+    };
+    e["documento"] = json!(limpo(documento));
+    e
+}
+
+/// A previa do que a configuracao assina (evento, inutilizacao, retomada): quem e' o emitente vai junto.
+fn do_configurado(acao: Acao, args: &Value, mut corpo: Value, f: &Fontes<'_>) -> Previa {
+    let e = emitente_da(acao, f);
+    corpo["emitente"] = pessoa(&e.nome, documento_de(e));
+    Previa {
+        corpo,
+        valor: None,
+        ambiente: ambiente_da_acao(acao, args, f),
+        emissor: json!({"documento": limpo(documento_de(e))}),
     }
 }
 
@@ -220,13 +280,20 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             &["chave", "texto"],
             f,
         )),
-        Acao::InutilizarNfe => Ok(simples(
-            acao,
-            "inutilizacao de numeracao da NF-e",
-            args,
-            &["serie", "inicio", "fim", "justificativa"],
-            f,
-        )),
+        Acao::InutilizarNfe => {
+            // sem serie no pedido, vale a da configuracao: a pessoa ve qual e'
+            let mut args = args.clone();
+            if texto(&args, &["serie"]).trim().is_empty() && !args["serie"].is_number() {
+                args["serie"] = json!(f.nfe.config.nfe.serie);
+            }
+            Ok(simples(
+                acao,
+                "inutilizacao de numeracao da NF-e",
+                &args,
+                &["serie", "inicio", "fim", "justificativa"],
+                f,
+            ))
+        }
         Acao::ManifestarRecebida => Ok(simples(
             acao,
             "manifestacao do destinatario",
@@ -244,24 +311,26 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
         Acao::ComprovarEntregaNfe | Acao::InsucessoEntregaNfe | Acao::CancelarEntregaNfe => {
             da_entrega(acao, args, f)
         }
-        Acao::RetomarNfe => Ok(Previa {
-            corpo: json!({
+        Acao::RetomarNfe => Ok(do_configurado(
+            acao,
+            args,
+            json!({
                 "documento": "retomada das NF-e pendentes",
                 "pendentes": pendentes_nfe(f.nfe.notas).unwrap_or(Value::Null),
                 "aviso": "reenvia a SEFAZ as notas que ficaram sem resposta",
             }),
-            valor: None,
-            ambiente: ambiente_da_acao(acao, args, f),
-        }),
-        Acao::RetomarNfce => Ok(Previa {
-            corpo: json!({
+            f,
+        )),
+        Acao::RetomarNfce => Ok(do_configurado(
+            acao,
+            args,
+            json!({
                 "documento": "retomada das NFC-e pendentes",
                 "pendentes": pendentes_nfce(f.nfce.notas).unwrap_or(Value::Null),
                 "aviso": "reenvia a SEFAZ as notas que ficaram sem resposta",
             }),
-            valor: None,
-            ambiente: ambiente_da_acao(acao, args, f),
-        }),
+            f,
+        )),
     }
 }
 
@@ -298,11 +367,7 @@ fn da_entrega(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             "chave": p.chave,
         }),
     };
-    Ok(Previa {
-        corpo,
-        valor: None,
-        ambiente: ambiente_da_acao(acao, args, f),
-    })
+    Ok(do_configurado(acao, args, corpo, f))
 }
 
 fn simples(acao: Acao, o_que: &str, args: &Value, campos: &[&str], f: &Fontes<'_>) -> Previa {
@@ -313,11 +378,7 @@ fn simples(acao: Acao, o_que: &str, args: &Value, campos: &[&str], f: &Fontes<'_
             corpo.insert((*c).into(), v.clone());
         }
     }
-    Previa {
-        corpo: Value::Object(corpo),
-        valor: None,
-        ambiente: ambiente_da_acao(acao, args, f),
-    }
+    do_configurado(acao, args, Value::Object(corpo), f)
 }
 
 fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
@@ -341,6 +402,7 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
         };
         pedido["numero"] = json!(n);
     }
+    let prestador = pedido.get("prestador").cloned();
     let mut dps: Dps = serde_json::from_value(pedido)?;
     nucleo::preparar_emissao(&mut dps, ambiente, f.folga_relogio);
     nucleo::conferir_dps(&dps)?;
@@ -368,6 +430,7 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
     let corpo = json!({
         "documento": "NFS-e (nota fiscal de servico)",
         "emitente": pessoa(&dps.prestador.pessoa.nome, &dps.prestador.pessoa.documento),
+        "serie": dps.serie.as_str(),
         "cliente": dps.tomador.as_ref().map_or(Value::Null, |t| pessoa(&t.nome, &t.documento)),
         "servico": {
             "descricao": servico.descricao,
@@ -381,6 +444,7 @@ fn da_nfse(args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> {
         valor: centavos(dps.valores.servico.as_str()),
         corpo,
         ambiente: ambiente_em_palavras(ambiente == 1),
+        emissor: emissor_de(prestador.as_ref(), &dps.prestador.pessoa.documento),
     })
 }
 
@@ -427,9 +491,10 @@ fn da_nfe(
         "" => texto(&s.corpo, &["totais", "vNF"]),
         com_tributos => com_tributos,
     };
-    let corpo = json!({
+    let mut corpo = json!({
         "documento": nome,
         "emitente": pessoa(texto(completo, &["emit", "nome"]), texto(completo, &["emit", "documento"])),
+        "serie": completo.get("serie").cloned().unwrap_or(Value::Null),
         "cliente": if pedido.get("dest").is_some_and(Value::is_object) {
             pessoa(texto(pedido, &["dest", "nome"]), texto(pedido, &["dest", "documento"]))
         } else {
@@ -440,10 +505,18 @@ fn da_nfe(
         "tributos": s.corpo.get("totais").cloned().unwrap_or(Value::Null),
         "avisos": s.corpo.get("avisos").cloned().unwrap_or_else(|| json!([])),
     });
+    // a data que veio no pedido: sem ela, a nota sai com a hora do envio
+    if let Some(emissao) = pedido.get("emissao").filter(|v| !v.is_null()) {
+        corpo["emissao"] = emissao.clone();
+    }
     Ok(Previa {
         corpo,
         valor: centavos(total),
         ambiente: ambiente_em_palavras(producao),
+        emissor: emissor_de(
+            completo.get("emit"),
+            texto(completo, &["emit", "documento"]),
+        ),
     })
 }
 

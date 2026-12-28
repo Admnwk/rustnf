@@ -192,6 +192,7 @@ pub fn semear_aguardando(
                         acao: acao.nome().into(),
                         argumentos: args,
                         ambiente: previa.ambiente,
+                        emissor: previa.emissor,
                         previa: previa.corpo,
                         pediu: Origem {
                             face: assistente.face.texto().into(),

@@ -85,6 +85,9 @@ impl Dec {
                 campo,
             ));
         }
+        // `1.000...0` e' 1: os zeros da direita viravam casas, a multiplicacao passava do que cabe na conta e o resultado
+        // saia outro valor
+        let frac = frac.trim_end_matches('0');
         let m: i128 = format!("{int}{frac}")
             .parse()
             .map_err(|_| erro(format!("{campo}: valor invalido"), campo))?;
@@ -140,9 +143,13 @@ impl Dec {
     }
 
     pub(crate) fn vezes(self, o: Dec) -> Dec {
-        Dec {
-            m: self.m.saturating_mul(o.m),
-            e: self.e + o.e,
+        match self.m.checked_mul(o.m) {
+            Some(m) => Dec { m, e: self.e + o.e },
+            // sem as casas: com elas, o saturado dividido na hora de arredondar voltava a parecer um valor de verdade
+            None => Dec {
+                m: i128::MAX * self.m.signum() * o.m.signum(),
+                e: 0,
+            },
         }
     }
 

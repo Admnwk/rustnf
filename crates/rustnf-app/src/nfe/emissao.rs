@@ -17,10 +17,11 @@ use super::correcao::{self, Corrigida};
 use super::duas_notas::DuasNotas;
 use super::pedido::{ausente_no, avisos_json, preparar, Preparada};
 use super::resposta::{erro_do_resultado, json_do_resultado};
-use super::retomada::{sem_a_recusa_do_momento, EPEC_A_CAMINHO};
+use super::retomada::{e_do_certificado, sem_a_recusa_do_momento, EPEC_A_CAMINHO};
 use super::Contexto;
 use crate::erro::Erro;
 use crate::idempotencia;
+use crate::limites;
 use crate::notas::nfe::{ambiente_de, NotasNfe, Ocupante, Registro, Situacao};
 use crate::notas::ErroNotas;
 
@@ -66,6 +67,13 @@ impl Emitida {
             && self.chave.as_bytes().get(34) == Some(&b'9')
     }
 
+    /// A SEFAZ autorizou, e a pasta de notas nao gravou o resultado: a nota segue pendente nela.
+    #[must_use]
+    pub fn sem_gravar(&self) -> bool {
+        matches!(self.resultado.desfecho, Desfecho::Autorizada { .. })
+            && matches!(self.situacao, Some(Situacao::Pendente | Situacao::Epec))
+    }
+
     fn frase_da_nota(&self) -> String {
         let r = &self.resultado;
         match (&r.desfecho, self.situacao) {
@@ -73,6 +81,17 @@ impl Emitida {
             (Desfecho::NumeroJaUsado { .. }, None) if self.cupom_fora_da_lista() => {
                 format!("{} {}.", r.frase, o_cupom_saiu_da_lista(&self.chave, true))
             }
+            // a autorizada que segue pendente na pasta: o resultado nao foi gravado
+            (Desfecho::Autorizada { .. }, Some(Situacao::Pendente | Situacao::Epec)) => format!(
+                "{} MAS a pasta de notas nao gravou o resultado, e a nota (chave {}) segue pendente nela: retome os pendentes \
+                 para guarda-la, e NAO emita outra no lugar.",
+                r.frase, self.chave
+            ),
+            (Desfecho::Autorizada { .. }, _) if r.outro_conteudo => format!(
+                "{} A nota esta na lista, sem o XML: baixe o autorizado no portal da SEFAZ com o certificado, e NAO emita outra no \
+                 lugar.",
+                r.frase
+            ),
             (Desfecho::Autorizada { .. }, _) => {
                 format!("{} A nota esta guardada na pasta de notas.", r.frase)
             }
@@ -80,6 +99,16 @@ impl Emitida {
                 "{} O numero {} da serie {} continua livre: corrija o pedido e emita de novo.",
                 r.frase, self.numero, self.serie
             ),
+            // recusada, e a pasta nao gravou a recusa
+            (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente))
+                if self.chave.as_bytes().get(34) != Some(&b'9') =>
+            {
+                format!(
+                    "{} A pasta de notas nao gravou a recusa, e a nota (chave {}) segue pendente nela: retome os pendentes antes \
+                     de emitir de novo.",
+                    r.frase, self.chave
+                )
+            }
             // a off-line recusada: o cupom ja foi entregue, o numero nao se solta
             (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente)) => format!(
                 "{} O consumidor ja tem o cupom, entao a nota segue pendente com a MESMA chave ({}): corrija o pedido e \
@@ -121,7 +150,7 @@ impl Emitida {
         v["serie"] = json!(self.serie);
         v["numero"] = json!(self.numero);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        v["guardada"] = json!(self.situacao.is_some());
+        v["guardada"] = json!(self.situacao.is_some() && !self.sem_gravar());
         v["avisos"] = avisos_json(&self.avisos);
         if !self.desconhecidos.is_empty() {
             v["campos_desconhecidos"] = json!(self.desconhecidos);
@@ -232,7 +261,8 @@ pub(crate) fn preparar_e_gravar<T: Transporte>(
     epec: Option<&str>,
     corrige: Option<&Corrigida>,
 ) -> Result<Pronta, Erro> {
-    conferir_a_chave_anterior(ctx.pasta()?, corrige)?;
+    let ambiente = super::ambiente_do_pedido(pedido.get("tp_amb"), ctx.config);
+    conferir_a_chave_anterior(ctx.pasta()?, corrige, ambiente)?;
     let numero_da_pasta = corrige.is_none() && ausente_no(&pedido, "numero");
     if !numero_da_pasta {
         return gravar_uma_vez(ctx, pedido, estrito, epec, corrige, false)?.ok_or(Erro::Interno);
@@ -298,6 +328,20 @@ fn gravar_uma_vez<T: Transporte>(
     };
     if let Some(c) = corrige {
         c.conferir(&registro, &assinada, &lida)?;
+    }
+    // rejeicao 213. Na contingencia off-line o cupom ja estaria com o consumidor quando ela viesse
+    if !e_do_certificado(ctx.certificado, &registro.chave) {
+        return Err(Erro::recusa(
+            "certificado",
+            "o certificado A1 e' de outra empresa: o CNPJ dele nao e' o do emitente desta nota, e a SEFAZ a recusaria (213)",
+        ));
+    }
+    // a chave de idempotencia sabe qual e' a nota ANTES de ela entrar na pasta: o programa que morre entre os dois deixa a chave
+    // com uma nota que nao existe (a repeticao emite), e nunca uma nota pendente de que a chave nao sabe (a repeticao faria a
+    // segunda)
+    idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave))?;
+    limites::anotar(&registro.chave);
+    if let Some(c) = corrige {
         if c.registro.offline {
             notas.guardar_cupom_entregue(&c.registro.chave, c.assinada.as_bytes())?;
         }
@@ -317,35 +361,42 @@ fn gravar_uma_vez<T: Transporte>(
             Err(e) => return Err(e.into()),
         }
     }
-    // o numero e' desta emissao desde a pendente gravada: a chave de idempotencia o guarda ANTES do envio
-    if let Err(e) = idempotencia::anotar(&p.serie, p.numero, Some(&registro.chave)) {
-        // a corrigida volta a ser a de antes: o consumidor tem o cupom dela, ou o Ambiente Nacional o EPEC, e ela nunca sai da
-        // pasta
-        if let Some(c) = corrige {
-            c.gravar(notas, &c.registro, &c.assinada)?;
-            return Err(e);
-        }
-        // sem a chave gravada a repeticao nao saberia desta nota: ela sai da pasta e nada vai a SEFAZ. Se nem sair ela
-        // consegue, a pessoa precisa saber: a pendente assinada ficou e o retomar a enviaria
-        return Err(match notas.descartar_pendente(&registro.chave) {
-            Ok(()) => e,
-            Err(_) => Erro::Conflito(format!(
-                "{}; e a NF-e {} (chave {}) ficou pendente na pasta sem a chave de idempotencia: nada foi enviado, \
-                 NAO retome os pendentes antes de descarta-la",
-                e.mensagem(),
-                registro.numero,
-                registro.chave
-            )),
-        });
-    }
     Ok(Some((p, assinada, registro)))
+}
+
+/// A nota `chave`, que uma chave de idempotencia anotou, ainda esta na pasta e impede outra com a mesma chave? A rejeitada saiu
+/// dela, e a de teste nao segura a producao.
+///
+/// # Errors
+///
+/// Os de ler a pasta, inclusive a chave que nao e' de NF-e (o registro estragado).
+pub fn segura_a_chave(
+    notas: &NotasNfe,
+    chave: &str,
+    tp_amb: Option<&Value>,
+    config: &crate::config::Config,
+) -> Result<bool, Erro> {
+    match notas.registro(chave) {
+        Ok(r) => Ok(
+            super::ambiente_do_pedido(tp_amb, config) != Ambiente::Producao
+                || r.ambiente != "homologacao",
+        ),
+        Err(ErroNotas::NaoEncontrada) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// A repeticao com a mesma chave de idempotencia: a nota que a chamada anterior gravou ainda esta na pasta (pendente,
 /// autorizada, denegada, cancelada, em EPEC)? Entao nao se emite outra; a recusa diz qual e' ela. A nota rejeitada saiu
 /// da pasta (o numero voltou a ficar livre) e a repeticao emite de novo.
 /// A nota recusada que se corrige agora e' a excecao: e' a mesma nota.
-fn conferir_a_chave_anterior(notas: &NotasNfe, corrige: Option<&Corrigida>) -> Result<(), Erro> {
+///
+/// A nota de teste nao segura a chave na producao: a venda que se ensaiou ainda nao saiu.
+fn conferir_a_chave_anterior(
+    notas: &NotasNfe,
+    corrige: Option<&Corrigida>,
+    ambiente: Ambiente,
+) -> Result<(), Erro> {
     let Some(chave) = idempotencia::anterior().and_then(|a| a.chave) else {
         return Ok(());
     };
@@ -366,6 +417,9 @@ fn conferir_a_chave_anterior(notas: &NotasNfe, corrige: Option<&Corrigida>) -> R
         }
         Err(e) => return Err(e.into()),
     };
+    if ambiente == Ambiente::Producao && r.ambiente == "homologacao" {
+        return Ok(());
+    }
     let mais = if r.situacao == Situacao::Pendente {
         "; ela ainda espera a resposta da SEFAZ: retome os pendentes para saber o desfecho"
     } else {
@@ -437,7 +491,11 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         // como na retomada: a recusa so' daquela hora nao pede outra correcao
         resultado = sem_a_recusa_do_momento(resultado, EPEC_A_CAMINHO);
     }
-    let ficou = aplicar_e_ler(notas, &registro, &resultado, true)?;
+    // a SEFAZ ja respondeu: a pasta que nao grava nao apaga o que ela disse. A nota segue pendente, e a retomada a acerta
+    let (ficou, gravou) = match aplicar_e_ler(notas, &registro, &resultado, true) {
+        Ok(ficou) => (ficou, true),
+        Err(_) => (Some(registro.clone()), false),
+    };
     let situacao = ficou.as_ref().map(|n| n.situacao);
     let recusada = matches!(
         resultado.desfecho,
@@ -445,7 +503,7 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     );
     if let Some(ficou) = ficou
         .as_ref()
-        .filter(|_| recusada && corrige.is_none() && !registro.offline)
+        .filter(|_| gravou && recusada && corrige.is_none() && !registro.offline)
     {
         // a recusa e' so' deste pedido: o que a outra janela mandou ainda decide, e a nota nao se emite de novo
         resultado.desfecho = Desfecho::SemResposta;
@@ -603,7 +661,14 @@ pub(super) fn aplicar_e_ler(
         | _ => return Ok(Some(atual)),
     };
     notas
-        .concluir(&nota.chave, situacao, proc, protocolo, cstat)
+        .concluir_com(
+            &nota.chave,
+            situacao,
+            proc,
+            protocolo,
+            cstat,
+            r.outro_conteudo,
+        )
         .map(Some)
 }
 

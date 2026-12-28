@@ -28,7 +28,7 @@ use crate::modelo::mascara::{centavos_para_dinheiro, documento_para_resumo};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{
     a_original_do_epec, aviso_de_pendentes_ao_enviar, depois_do_epec, por_que_nao_ha_epec,
-    DesfechoNfeEmissao, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA, TEXTO_SEM_RESPOSTA,
+    DesfechoNfeEmissao, OUTRO_CONTEUDO, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA, TEXTO_SEM_RESPOSTA,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_nova::{PassoNfe, PendenciaNfe};
@@ -697,15 +697,19 @@ impl NovaNfe {
                         cx,
                     ));
                 }
-                caixa = caixa.child(if *guardada {
-                    faixa(Gravidade::Ok, "A nota está guardada na pasta de notas. O DANFE abre na lista de notas.", cx)
-                } else {
-                    faixa(
+                if *guardada {
+                    caixa = caixa.child(faixa(
+                        Gravidade::Ok,
+                        "A nota está guardada na pasta de notas. O DANFE abre na lista de notas.",
+                        cx,
+                    ));
+                } else if !avisos.iter().any(|a| a == OUTRO_CONTEUDO) {
+                    caixa = caixa.child(faixa(
                         Gravidade::Aviso,
                         "A nota foi autorizada, mas não ficou guardada como autorizada na pasta. Consulte-a na lista de notas.",
                         cx,
-                    )
-                });
+                    ));
+                }
                 for a in avisos {
                     caixa = caixa.child(faixa(Gravidade::Aviso, a.clone(), cx));
                 }

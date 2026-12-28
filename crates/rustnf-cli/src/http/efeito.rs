@@ -71,6 +71,40 @@ impl Estado {
         previa_do_pedido(self, acao, args)
     }
 
+    /// A NF-e ou a NFC-e da `chave` ainda esta na pasta, e segura a chave de idempotencia? A de teste nao segura a da producao.
+    fn nota_na_pasta(&self, acao: Acao, args: &Value, chave: &str) -> Result<bool, Erro> {
+        let (config, notas) = if acao == Acao::EmitirNfce {
+            (&self.nfce.config, self.nfce.notas.as_ref())
+        } else {
+            (&self.nfe.config, self.nfe.notas.as_ref())
+        };
+        notas.map_or(Ok(false), |n| {
+            rustnf_app::nfe::segura_a_chave(n, chave, args["pedido"].get("tp_amb"), config)
+        })
+    }
+
+    /// O documento que esta chamada manda de novo, com o nome da conta do dia (`None` = e' outro, e gasta o limite).
+    fn o_que_se_repete(
+        &self,
+        idem: &Idempotencia,
+        acao: Acao,
+        args: &Value,
+        previa: &Previa,
+    ) -> Result<Option<String>, Erro> {
+        if acao == Acao::EmitirNfse {
+            let Some(serie) = previa.corpo["serie"].as_str() else {
+                return Ok(None);
+            };
+            let numero = rustnf_app::pedido::numero_do_pedido(args);
+            return idem.dps_que_se_repete(serie, numero, self.fontes()?.ambiente_nfse);
+        }
+        // a nota que segura a chave nao sai de novo: a emissao responde qual e' ela, e nao o limite
+        match idem.anterior().and_then(|a| a.chave.clone()) {
+            Some(chave) if self.nota_na_pasta(acao, args, &chave)? => Ok(Some(chave)),
+            _ => Ok(None),
+        }
+    }
+
     /// A porta de TODO efeito fiscal que chega por HTTP ou MCP.
     ///
     /// # Errors
@@ -125,6 +159,13 @@ impl Estado {
                 aguardando: true,
             });
         }
+        if let Some(i) = &idem {
+            if prepara {
+                i.conferir_para_preparar(|chave| self.nota_na_pasta(acao, &args, chave))?;
+            } else {
+                i.conferir_para_emitir()?;
+            }
+        }
         let quer_limite = acao.emite_documento() && self.limites.ativo();
         let mut previa = if prepara || quer_limite {
             Some(self.previa(acao, &args)?)
@@ -146,7 +187,11 @@ impl Estado {
             let conferido = if prepara {
                 conferir_limites(self, valor)
             } else {
-                reservar_limite(self, valor, false).map(|r| _reserva = r)
+                let repete = match (&idem, &previa) {
+                    (Some(i), Some(p)) => self.o_que_se_repete(i, acao, &args, p)?,
+                    _ => None,
+                };
+                reservar_limite(self, valor, false, repete.as_deref()).map(|r| _reserva = r)
             };
             if let Err(e) = conferido {
                 self.registrar(&linha)?;
@@ -179,6 +224,12 @@ impl Estado {
         } else {
             // no heap: com e sem chave o futuro entraria duas vezes neste (o MCP por stdio roda na pilha do `main`)
             let execucao = Box::pin(executar(self, acao, args));
+            let execucao = Box::pin(async {
+                match &_reserva {
+                    Some(r) => r.valer_durante(execucao).await,
+                    None => execucao.await,
+                }
+            });
             let feito = match &idem {
                 Some(i) => i.valer_durante(execucao).await,
                 None => execucao.await,

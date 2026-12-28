@@ -15,6 +15,8 @@
 //! * a repeticao depois disso usa o que ficou gravado: a NFS-e sai com o MESMO numero de DPS (e a Sefin devolve a nota
 //!   que ja existe); a NF-e e a NFC-e que ja estao na pasta sao recusadas nomeando a chave de acesso. A nota rejeitada
 //!   sai da pasta e libera o numero: ai a repeticao emite de novo, como a primeira;
+//! * quem prepara e quem emite com a mesma chave falam do mesmo pedido: a chave que ja enviou nota nao deixa outro a' espera, e
+//!   a do pedido a' espera (ou confirmado) nao emite por fora dele;
 //! * a mesma chave com outro tipo de documento ou outro corpo e' recusada: a chave e' de UM pedido.
 //!
 //! Sem chave, tudo como antes. O nome do arquivo e' o sha256 da chave: o texto da chave nunca vira caminho.
@@ -27,9 +29,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::aguardando::Armazem;
 use crate::atomico;
 use crate::erro::Erro;
+use crate::limites;
 use crate::notas::trava::{self, Trava};
+use crate::notas::Notas;
 
 /// A pasta das chaves, dentro da pasta de notas.
 const PASTA: &str = "idempotencia";
@@ -242,6 +247,110 @@ impl Idempotencia {
         gravar(&self.caminho, &r)
     }
 
+    /// Esta chave pode emitir agora? O pedido que ela deixou a' espera de uma pessoa (perfil `preparar`) ainda pode virar nota,
+    /// ou ja virou: emitir daqui faria a segunda. So' o recusado e o vencido soltam a chave.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Conflito`] dizendo qual e' o pedido; os de ler a pasta.
+    pub fn conferir_para_emitir(&self) -> Result<(), Erro> {
+        let Some(id) = self.anterior.as_ref().and_then(|a| a.aguardando.as_deref()) else {
+            return Ok(());
+        };
+        if !Armazem::abrir(&self.raiz).ainda_vale(id, chrono::Utc::now())? {
+            return Ok(());
+        }
+        Err(Erro::Conflito(format!(
+            "esta chave de idempotencia e' do pedido {id}, que espera uma pessoa ou ja foi confirmado: veja-o na lista de pedidos em \
+             vez de emitir de novo"
+        )))
+    }
+
+    /// Esta chave pode deixar um pedido a' espera? A que ja enviou uma nota nao: confirmar o pedido faria a segunda. `na_pasta` =
+    /// a NF-e ou a NFC-e desta chave de acesso ainda esta na pasta (a rejeitada sai dela, e solta a chave).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Conflito`] dizendo qual documento saiu; os de `na_pasta`.
+    pub fn conferir_para_preparar(
+        &self,
+        na_pasta: impl FnOnce(&str) -> Result<bool, Erro>,
+    ) -> Result<(), Erro> {
+        let Some(a) = &self.anterior else {
+            return Ok(());
+        };
+        let qual = match (&a.chave, a.numero) {
+            (Some(chave), _) if na_pasta(chave)? => format!("a nota de chave {chave}"),
+            (None, Some(n)) if self.dps_na_pasta(a.serie.as_deref(), n)? => {
+                format!("a DPS {}/{n}", a.serie.as_deref().unwrap_or("(sem serie)"))
+            }
+            _ => return Ok(()),
+        };
+        Err(Erro::Conflito(format!(
+            "esta chave de idempotencia ja enviou {qual}: consulte-a em vez de pedir de novo"
+        )))
+    }
+
+    /// A DPS que a chave anotou foi mesmo enviada? O numero se anota antes do envio, e fica na recusa da montagem: enviada e' a
+    /// que esta na lista, ou anotada a' espera da resposta.
+    fn dps_na_pasta(&self, serie: Option<&str>, numero: u64) -> Result<bool, Erro> {
+        let Some(serie) = serie else { return Ok(false) };
+        let nome = limites::nome_da_dps(serie, numero);
+        let notas = Notas::abrir(&self.raiz)?;
+        // antes da lista: a que sai daqui no meio ja entrou nela
+        let sem_resposta = notas.sem_resposta()?;
+        Ok(sem_resposta
+            .iter()
+            .any(|s| limites::nome_da_dps(&s.serie, s.numero) == nome)
+            || notas.listar()?.iter().any(|r| {
+                r.numero_dps
+                    .trim()
+                    .parse()
+                    .is_ok_and(|n| limites::nome_da_dps(&r.serie, n) == nome)
+            }))
+    }
+
+    /// A DPS que esta chamada manda DE NOVO, com o nome da conta do dia: a chave a anotou, ela foi enviada neste `ambiente` e o pedido
+    /// sai na mesma `serie`, sem numero proprio ou com o mesmo. Repeti-la nao gasta o limite; outra DPS gasta.
+    ///
+    /// # Errors
+    ///
+    /// Os de ler a pasta.
+    pub fn dps_que_se_repete(
+        &self,
+        serie: &str,
+        numero: Option<u64>,
+        ambiente: u8,
+    ) -> Result<Option<String>, Erro> {
+        let Some((s, n)) =
+            (self.anterior.as_ref()).and_then(|a| Some((a.serie.as_deref()?, a.numero?)))
+        else {
+            return Ok(None);
+        };
+        let nome = limites::nome_da_dps(s, n);
+        if nome != limites::nome_da_dps(serie, numero.unwrap_or(n)) {
+            return Ok(None);
+        }
+        let notas = Notas::abrir(&self.raiz)?;
+        if (notas.sem_resposta()?.iter())
+            .any(|d| d.ambiente == ambiente && limites::nome_da_dps(&d.serie, d.numero) == nome)
+        {
+            return Ok(Some(nome));
+        }
+        for r in notas.listar()? {
+            let e_ela = (r.numero_dps.trim().parse())
+                .is_ok_and(|n| limites::nome_da_dps(&r.serie, n) == nome);
+            if e_ela
+                && notas
+                    .ler_xml(&r.chave)?
+                    .contains(&format!("<tpAmb>{ambiente}</tpAmb>"))
+            {
+                return Ok(Some(nome));
+            }
+        }
+        Ok(None)
+    }
+
     /// Roda a emissao com esta chave valendo para ela: o numero decidido la dentro e' gravado na chave antes do envio, e
     /// a repeticao reusa o que a chamada anterior gravou.
     pub async fn valer_durante<F: Future>(&self, trabalho: F) -> F::Output {
@@ -287,6 +396,7 @@ pub async fn com_chave<T, F: Future<Output = Result<T, Erro>>>(
     match chave {
         Some(k) => {
             let i = Idempotencia::tomar(raiz, k, tipo, corpo)?;
+            i.conferir_para_emitir()?;
             i.valer_durante(trabalho).await
         }
         None => trabalho.await,

@@ -97,6 +97,10 @@ pub struct Aguardando {
     pub argumentos: Value,
     /// `producao` ou `homologacao`/`restrita`, como o emissor informa; vazio se nao se sabe.
     pub ambiente: String,
+    /// Os dados de quem emite, como iam na nota (o `documento` inteiro, o regime, a inscricao, o endereco): a confirmacao os
+    /// compara com os de agora. A previa so' mostra o nome e o documento mascarado. Nulo nos pedidos de antes deste campo.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub emissor: Value,
     /// A previa que a pessoa ve antes de confirmar.
     pub previa: Value,
     /// Quem pediu.
@@ -139,6 +143,8 @@ pub struct Novo {
     pub argumentos: Value,
     /// O ambiente.
     pub ambiente: String,
+    /// Os dados de quem emite (o `documento` e o que mais for na nota).
+    pub emissor: Value,
     /// A previa.
     pub previa: Value,
     /// Quem pediu.
@@ -252,6 +258,7 @@ impl Armazem {
             acao: novo.acao,
             argumentos: novo.argumentos,
             ambiente: novo.ambiente,
+            emissor: novo.emissor,
             previa: novo.previa,
             pediu: novo.pediu,
             criado_em: texto_do_instante(agora),
@@ -268,6 +275,21 @@ impl Armazem {
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         self.gravar(&a)?;
         Ok(a)
+    }
+
+    /// O pedido ainda pode virar nota, ou ja virou? So' o recusado e o vencido nao podem. So' le: quem marca o vencido, e o
+    /// registra, e' [`Armazem::ler`].
+    ///
+    /// # Errors
+    ///
+    /// Como [`Armazem::ler`].
+    pub(crate) fn ainda_vale(&self, id: &str, agora: DateTime<Utc>) -> Result<bool, Erro> {
+        let a = self.ler_arquivo(id)?;
+        Ok(match a.estado {
+            Estado::Recusado | Estado::Expirado => false,
+            Estado::Aguardando => instante(&a.valido_ate).is_some_and(|limite| agora < limite),
+            _ => true,
+        })
     }
 
     /// Le um pedido; o vencido vira `expirado` (e a segunda saida diz se acabou de expirar agora).
