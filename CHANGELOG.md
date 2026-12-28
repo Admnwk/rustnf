@@ -44,7 +44,8 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 * **Certificado: o arquivo com dois certificados abre o que vence por último.** Podia abrir o vencido.
 * **Biblioteca: a resposta da SEFAZ ou da Sefin que fala de outra chave, do outro ambiente ou de outro conteúdo (`digVal`) não vale mais para a nota
   consultada.** Quando a SEFAZ tem a chave autorizada com outro conteúdo, a nota fica na lista como autorizada, o programa avisa e
-  não entrega o XML da pasta como o dela. E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
+  não entrega o XML da pasta como o dela (`outro_conteudo` na resposta). E o XML com milhares de grupos aninhados é recusado em vez de derrubar o programa.
+* **NF-e: o desconto maior que o valor do item é recusado antes de enviar,** ainda que outro item o compense no total. A SEFAZ o rejeitava (483).
 * **API HTTP: o endereço que não se decodifica responde no envelope `erro`,** como as demais recusas.
 
 Conferido com testes automáticos e com servidores de teste: nenhuma nota foi enviada à SEFAZ nem à Sefin com esta versão.

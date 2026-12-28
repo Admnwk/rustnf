@@ -972,6 +972,10 @@ async fn consultar_substituida<T: Transporte>(
         ),
         _ => ("", None),
     };
+    let aviso = juntos(
+        aviso,
+        res.outro_conteudo.then(|| de_outro_conteudo(&r.chave)),
+    );
     let mut resultado = json_do_resultado(&res);
     resultado["substituida_por"] = json!(r.substituida_por);
     if !a_fazer.is_empty() {
@@ -1032,7 +1036,10 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                     },
                 );
             Ok(Retomada {
-                aviso: juntos(do_momento, protocolo_perdido),
+                aviso: juntos(
+                    juntos(do_momento, protocolo_perdido),
+                    res.outro_conteudo.then(|| de_outro_conteudo(&r.chave)),
+                ),
                 situacao,
                 resultado: json_do_resultado(&res),
                 status: nome_do_desfecho(&res.desfecho),

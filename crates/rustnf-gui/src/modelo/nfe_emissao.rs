@@ -417,7 +417,10 @@ pub enum DesfechoNfeEmissao {
 }
 
 /// A SEFAZ tem a chave com outro conteudo: o que dizer.
-pub(crate) const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OUTRO conteúdo: o XML que está na pasta não é o que vale. Baixe o autorizado no portal da SEFAZ com o certificado e não emita outra nota no lugar.";
+pub const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OUTRO conteúdo: o XML que está na pasta não é o que vale. Baixe o autorizado no portal da SEFAZ com o certificado e não emita outra nota no lugar.";
+
+/// O mesmo, para a nota em qualquer situacao.
+pub const XML_DE_OUTRO: &str = "O XML que está na pasta não é o que a SEFAZ registrou com esta chave: baixe o que vale no portal da SEFAZ com o certificado.";
 
 impl DesfechoNfeEmissao {
     /// O desfecho do que `emitir` devolveu.

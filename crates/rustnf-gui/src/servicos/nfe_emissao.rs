@@ -15,12 +15,14 @@ use std::sync::Arc;
 use rustnf_app::config::Config;
 use rustnf_app::nfe::{self as app};
 use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
+use rustnf_app::notas::ErroNotas;
 use serde_json::Value;
 
 use super::nfe::{montar, Sessao};
 use super::{ErroTela, FabricaNfe, Preparo, Servicos};
 use crate::modelo::nfe_emissao::{
     conferencia, erros_da_recusa, por_que_nao_ha_epec, ConferenciaNfe, DesfechoNfeEmissao,
+    XML_DE_OUTRO,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_modelo::{miolo, nao_se_abre, ClienteConhecido, ModeloNfe};
@@ -169,7 +171,10 @@ impl Servicos {
     pub fn modelo_da_nfe(&self, config: &Config, chave: &str) -> Result<ModeloNfe, ErroTela> {
         let notas = self.notas_nfe(config)?;
         notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
-        let xml = notas.ler_xml(chave).map_err(|_| ErroTela::XmlAusente)?;
+        let xml = notas.ler_xml(chave).map_err(|e| match e {
+            ErroNotas::OutroConteudo => ErroTela::Valor(XML_DE_OUTRO.into()),
+            _ => ErroTela::XmlAusente,
+        })?;
         let nfe = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ErroTela::XmlAusente)?;
         Ok(ModeloNfe::da_nfe(&nfe, config.nfe.crt))
     }

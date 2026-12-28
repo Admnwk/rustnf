@@ -96,15 +96,9 @@ impl ConsultaNfe {
                 cstat, protocolo, ..
             } => {
                 let mut s = Self::nova(
-                    if c.resultado.outro_conteudo {
-                        Gravidade::Aviso
-                    } else {
-                        Gravidade::Ok
-                    },
+                    Gravidade::Ok,
                     "A nota está autorizada",
-                    if c.resultado.outro_conteudo {
-                        super::nfe_emissao::OUTRO_CONTEUDO
-                    } else if c.resultado.recuperada {
+                    if c.resultado.recuperada {
                         "A SEFAZ confirma que a nota vale. A resposta do envio tinha se perdido e a consulta a achou: nenhuma nota nova foi criada."
                     } else {
                         "A SEFAZ confirma que a nota vale."
@@ -184,6 +178,12 @@ impl ConsultaNfe {
                 "A SEFAZ não respondeu. Não emita outra nota no lugar: consulte de novo daqui a pouco.",
             ),
         };
+        if c.resultado.outro_conteudo {
+            s.texto = format!("{} {}", s.texto, super::nfe_emissao::XML_DE_OUTRO);
+            if s.gravidade == Gravidade::Ok {
+                s.gravidade = Gravidade::Aviso;
+            }
+        }
         if c.em_outra_janela {
             // o que a SEFAZ disse e' da versao de antes, e a pasta nao mudou: nada do texto acima vale
             s = Self::nova(

@@ -513,3 +513,21 @@ fn os_zeros_a_direita_nao_mudam_o_valor_da_nota() {
         );
     }
 }
+
+/// O desconto maior que o item nao passa, ainda que outro item o compense no total (MOC 7.0, Anexo I, I17-10, rejeicao 483). Antes
+/// a nota ia e a SEFAZ a recusava.
+#[test]
+fn o_desconto_nao_passa_do_valor_do_item() {
+    let mut p = pedido_basico();
+    let mut outro = p["itens"][0].clone();
+    outro["codigo"] = json!("OUTRO");
+    p["itens"].as_array_mut().unwrap().push(outro);
+    let regra = |desconto: &str| {
+        let mut p = p.clone();
+        p["itens"][0]["desconto"] = json!(desconto);
+        montar(&nota_de_json(&p).unwrap()).err().map(|e| e.regra)
+    };
+    assert_eq!(regra("31.81").as_deref(), Some("483"));
+    // o item inteiro de brinde: essa regra nao o recusa
+    assert_ne!(regra("31.80").as_deref(), Some("483"));
+}

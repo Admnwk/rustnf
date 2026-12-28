@@ -27,6 +27,7 @@ use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::selo_do_ambiente_da_nfe;
 use crate::modelo::nfe_detalhe::{DetalheNfe, LeituraNfe};
+use crate::modelo::nfe_emissao::XML_DE_OUTRO;
 use crate::servicos::{Destino, Documento, NotaNfeDaPasta, Servicos};
 use crate::telas::nfe_dialogo::{AlvoNfe, Operacao};
 use crate::telas::pecas::{
@@ -420,6 +421,7 @@ impl TelaNfe {
         let muted = cx.theme().muted_foreground;
         let aviso_de_xml = match &n.leitura {
             LeituraNfe::Lida(_) => None,
+            LeituraNfe::Ausente(_) if n.registro.outro_conteudo => Some(XML_DE_OUTRO),
             LeituraNfe::Ausente(_) => Some(
                 "O arquivo XML desta nota não está na pasta de notas. Os dados abaixo são os do índice.",
             ),

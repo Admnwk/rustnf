@@ -19,7 +19,7 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
-use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
+use crate::modelo::nfe_emissao::{DesfechoNfeEmissao, OUTRO_CONTEUDO};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
@@ -689,9 +689,11 @@ fn depois_da_retomada(
             numero: n.registro.numero.clone(),
             serie: n.registro.serie.clone(),
             protocolo: n.registro.protocolo.clone(),
-            guardada: true,
+            guardada: !n.registro.outro_conteudo,
             recuperada: !enviada,
-            avisos: Vec::new(),
+            avisos: (n.registro.outro_conteudo.then(|| OUTRO_CONTEUDO.into()))
+                .into_iter()
+                .collect(),
         }),
         Ok(n) if matches!(n.registro.situacao, Situacao::Denegada) => {
             Some(DesfechoNfeEmissao::Denegada {

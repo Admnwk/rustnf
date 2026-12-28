@@ -586,7 +586,8 @@ impl NotasNfe {
             r.situacao = situacao;
             r.recusa.clear();
             r.ja_recusada = false;
-            r.outro_conteudo = outro_conteudo;
+            // a marca so' sai com o `nfeProc` da nota: a consulta sem o XML para comparar nao diz que ele e' o certo
+            r.outro_conteudo = nfe_proc.is_none() && (outro_conteudo || r.outro_conteudo);
             r.cstat = cstat.to_string();
             if !protocolo.is_empty() {
                 r.protocolo = protocolo.to_string();

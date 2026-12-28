@@ -214,7 +214,8 @@ impl NotasNfe {
                 saida.copiadas += 1;
                 achou = true;
             }
-            if !achou {
+            // so' os eventos foram: o XML da nota falta
+            if !achou || (r.outro_conteudo && !copias[0].is_file()) {
                 saida.sem_xml.push(r.chave.clone());
             }
         }

@@ -538,11 +538,20 @@ impl Transporte for TransporteNfeDemonstracao {
         let nfce = url.to_lowercase().contains("nfce")
             || entre(&texto, "Id=\"NFe", "\"").get(20..22) == Some("65")
             || entre(&texto, "<chNFe>", "</chNFe>").get(20..22) == Some("65");
-        self.com(|e| {
-            e.chamadas.push(servico);
-            e.responder(servico, &texto, nfce)
+        let r = self
+            .com(|e| {
+                e.chamadas.push(servico);
+                e.responder(servico, &texto, nfce)
+            })
+            .unwrap_or(Err(FalhaRede::Tempo));
+        // a SEFAZ responde no ambiente em que se pergunta: o protocolo do outro nao vale para a nota
+        if entre(&texto, "<tpAmb>", "</tpAmb>") != "1" {
+            return r;
+        }
+        r.map(|(http, corpo)| {
+            let corpo = String::from_utf8_lossy(&corpo).replace("<tpAmb>2<", "<tpAmb>1<");
+            (http, corpo.into_bytes())
         })
-        .unwrap_or(Err(FalhaRede::Tempo))
     }
 }
 

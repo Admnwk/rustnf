@@ -161,6 +161,9 @@ impl Resultado {
                 " ATENCAO: a SEFAZ autorizou esta chave com OUTRO conteudo (o digVal do protocolo nao e' o desta NF-e): o XML \
                  enviado agora nao vale, e o autorizado e' o do primeiro envio.",
             );
+        } else if self.outro_conteudo {
+            self.frase
+                .push_str(" O XML enviado nao e' o que a SEFAZ registrou com esta chave: e' de OUTRO conteudo.");
         }
         self
     }

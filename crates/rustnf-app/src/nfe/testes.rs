@@ -583,6 +583,12 @@ async fn o_xml_que_a_sefaz_nao_autorizou_nao_passa_pelo_da_nota() {
             assert!(c.notas.ler_assinada(&e.chave).unwrap().is_some());
         };
         confere();
+        assert_eq!(e.para_json()["outro_conteudo"], json!(true));
+        // a consulta sem o XML para comparar (o arquivo preso) nao tira a marca
+        c.notas
+            .concluir(&e.chave, situacao, None, NPROT, cstat)
+            .unwrap();
+        confere();
         c.notas.reindexar().unwrap();
         confere();
         let destino = c.notas.pasta().join("saida");

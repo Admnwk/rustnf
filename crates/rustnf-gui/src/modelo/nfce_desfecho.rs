@@ -242,6 +242,13 @@ impl DesfechoCaixa {
         )
     }
 
+    /// A venda acabou para o caixa (ha nota na SEFAZ ou na pasta, ou o numero foi gasto): o cupom sai da tela, senao ele viraria uma
+    /// segunda nota.
+    #[must_use]
+    pub fn encerra_a_venda(&self) -> bool {
+        self.deixa_pendente() || matches!(self, Self::Autorizada { .. } | Self::Denegada { .. })
+    }
+
     /// A chave da nota, se ha nota na pasta.
     #[must_use]
     pub fn chave(&self) -> Option<&str> {

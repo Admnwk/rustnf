@@ -262,6 +262,8 @@ fn a_autorizada_que_a_pasta_nao_gravou_avisa_no_caixa() {
     let mut e = emitida(autorizada(), Some(Situacao::Autorizada));
     e.resultado.outro_conteudo = true;
     let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e.clone()))));
+    // e a venda sai da tela: ficando nela, o caixa a emitiria de novo
+    assert!(d.encerra_a_venda());
     assert!(
         !d.tem_cupom() && d.texto().contains("Não o entregue"),
         "{}",

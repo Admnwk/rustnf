@@ -458,6 +458,18 @@ pub(crate) fn det(
         parc.insert(tag, dec(v, tag)?);
         x.o(tag, &num_ou_none(v, 2, tag)?);
     }
+    // MOC 7.0, Anexo I, I17-10 (rejeicao 483): vale em cada item, ainda que outro compense no total da nota
+    if let Some(d) = parc.get("vDesc").filter(|d| d.maior(vprod.arred(2))) {
+        return Err(erro_r(
+            format!(
+                "{k}vDesc {} maior que o vProd {} do item -- MOC 7.0 Anexo I, rejeicao 483",
+                d.fixo(2),
+                vprod.fixo(2)
+            ),
+            "vDesc",
+            "483",
+        ));
+    }
     if it.ind_tot != 0 && it.ind_tot != 1 {
         return Err(erro(format!("{k}indTot 0 ou 1"), "indTot"));
     }
