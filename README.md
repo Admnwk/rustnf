@@ -1417,7 +1417,9 @@ rustnf serve --porta 0                         # qualquer porta livre (o enderec
 
 Opções: `--endereco` (padrão `127.0.0.1`), `--porta`, `--limite-corpo` (bytes; padrão 1048576),
 `--tempo-limite` (segundos; padrão 60), `--origem-permitida` (repetível), `--folga-relogio`. Ctrl+C, ou o SIGTERM do
-`docker stop` e do systemd, para o servidor limpo: ele espera até 180 segundos pela emissão que ainda corre.
+`docker stop` e do systemd, para o servidor limpo: ele espera até 180 segundos pela emissão que ainda corre. O `docker stop` só
+espera 10 segundos antes de derrubar o programa: dê-lhe 200 (`--stop-timeout 200` no `docker run`, `stop_grace_period: 200s` no Compose e
+`TimeoutStopSec=200` no systemd).
 
 | rota | corpo | resposta |
 |---|---|---|
