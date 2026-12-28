@@ -114,8 +114,8 @@ pub struct Registro {
     /// No EPEC: a chave da NF-e pendente que ele substitui. Vazio = nao substitui nenhuma.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub substitui: String,
-    /// No EPEC com o prazo do registro vencido: quando a SEFAZ disse pela primeira vez que nao tem nada desta nota (segundos
-    /// Unix). O segundo 217, uma hora depois, a tira da pasta.
+    /// No EPEC com o prazo do registro vencido, e na nota que um EPEC substituiu na UF sem inutilizacao: quando a SEFAZ disse
+    /// pela primeira vez que nao tem nada desta nota (segundos Unix). O segundo 217, uma hora depois, a tira da pasta.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nao_consta_desde: Option<i64>,
     /// Na autorizada que um EPEC trocou: o EPEC ainda esta sem resposta, ou a SEFAZ ja recusou a NF-e dele. Nao se grava: a leitura do indice o acha.

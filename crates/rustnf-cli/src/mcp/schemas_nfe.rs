@@ -117,7 +117,7 @@ pub fn pedido_epec() -> Value {
     s["properties"]["substitui"] = texto(
         "Chave de acesso (44 digitos) da NF-e que ficou SEM RESPOSTA da SEFAZ e cuja venda este EPEC registra. O EPEC sai com \
          o proximo numero livre (Manual de Contingencia da NF-e, item 2.3.3) e a nota sem resposta passa a ser so' consultada \
-         pela retomada: se a SEFAZ a autorizou, cancele-a; se nao a tem, inutilize o numero dela. Sem o campo, e' um EPEC comum.",
+         pela retomada: se a SEFAZ a autorizou, cancele-a; se nao a tem, ela diz o que fazer com o numero. Sem o campo, e' um EPEC comum.",
     );
     super::schemas::com_idempotencia(s)
 }

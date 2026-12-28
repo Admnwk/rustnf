@@ -191,7 +191,7 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
                 .into(),
         ),
         Situacao::Pendente if !r.substituida_por.is_empty() => Some(
-            "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la ou inutilizar o número."
+            "A venda saiu em outra NF-e, por EPEC, no lugar desta. Use Retomar: o programa só consulta esta nota e diz se é preciso cancelá-la e o que fazer com o número dela."
                 .into(),
         ),
         Situacao::Autorizada if !r.substituida_por.is_empty() && r.epec_sem_resposta => Some(

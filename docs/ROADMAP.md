@@ -60,7 +60,8 @@
   só **consultá-la**, nunca reenviá-la (reenviar poderia deixar duas notas autorizadas para uma venda). Pelo que a SEFAZ responde,
   a norma manda: se a autorizou, **cancelar** a nota (o caminho de sempre); se a SEFAZ não a tem (217), **inutilizar** o número
   dela, e só esse caso entra numa faixa a inutilizar (a nota sai da pasta com a faixa e o XML assinado fica guardado em
-  `nfe/inutilizacao/<ano>/`). A substituição é conferida antes de qualquer rede (nota da pasta, pendente, do mesmo emitente e do
+  `nfe/inutilizacao/<ano>/`). Em AC, BA e SP o pedido de inutilização não se aplica mais (Ajuste SINIEF 40/2026): lá a nota sai
+  da pasta quando a SEFAZ diz duas vezes, com 1 hora entre elas, que não a tem, com o XML em `nfe/puladas/`. A substituição é conferida antes de qualquer rede (nota da pasta, pendente, do mesmo emitente e do
   mesmo ambiente, ainda não substituída) e o EPEC recusado não deixa vínculo. No programa para Windows,
   a tela da nota que ficou sem resposta oferece isso e diz o que fazer com a primeira.
 

@@ -833,9 +833,9 @@ fn inutilizar_uma_faixa_registra_e_guarda_na_pasta(cx: &mut TestAppContext) {
     assert_eq!((faixas[0].inicio, faixas[0].fim), (50, 52));
 }
 
-// SP, AC e BA perderam o servico de inutilizacao (NT 2023.002 v1.02): a biblioteca recusa antes da rede e a tela diz isso
+// AC, BA e SP nao recebem mais o pedido (Ajuste SINIEF 40/2026): a tela diz isso no lugar do formulario
 #[gpui_kit::test]
-fn em_sp_a_inutilizacao_e_recusada_antes_da_rede_com_a_explicacao(cx: &mut TestAppContext) {
+fn em_sp_a_inutilizacao_se_explica_no_lugar_do_formulario(cx: &mut TestAppContext) {
     let c = cenario_nfe(
         cx,
         "homologacao",
@@ -846,20 +846,24 @@ fn em_sp_a_inutilizacao_e_recusada_antes_da_rede_com_a_explicacao(cx: &mut TestA
     );
     mostrar_a_nfe(cx, &c, 0);
     clicar(cx, &c, "nfe-inutilizar");
-    digitar(cx, &c, "nfe-inutilizar-inicio", "50");
-    escrever_no_dialogo(cx, &c, "Numeração pulada por falha na impressão");
-    clicar(cx, &c, "nfe-dialogo-enviar");
-    let r = esperar_o_desfecho(cx, &c);
+    assert!(existe(cx, &c, "nfe-uf-sem-inutilizacao"));
+    assert!(!existe(cx, &c, "nfe-inutilizar-inicio"));
+    let aviso = cx
+        .update(|cx| c.dialogo.read(cx).sem_inutilizacao())
+        .unwrap();
     assert!(
-        matches!(&r, Resposta::Pedido(DesfechoNfe::Recusado { texto }) if texto.contains("nao tem mais o servico de inutilizacao")),
-        "{r:?}"
+        aviso.contains("SP não recebe mais") && aviso.contains("segue do seguinte"),
+        "{aviso}"
     );
+    assert!(!cx.update(|cx| c.dialogo.read(cx).pode_enviar()));
+    assert!(!existe(cx, &c, "nfe-dialogo-enviar"));
+    assert!(existe(cx, &c, "nfe-dialogo-fechar"));
     assert!(c.transporte.chamadas().is_empty());
 }
 
 #[gpui_kit::test]
 fn inutilizar_numero_de_nota_existente_nem_chega_a_sefaz(cx: &mut TestAppContext) {
-    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "MG", 1400.);
     mostrar_a_nfe(cx, &c, 3);
     clicar(cx, &c, "nfe-inutilizar");
     digitar(cx, &c, "nfe-inutilizar-inicio", "1");

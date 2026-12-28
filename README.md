@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.59.1: em AC, BA e SP o programa não manda mais inutilizar número**, que acabou nesses estados em novembro de 2026: a nota trocada por um
+  EPEC e que a SEFAZ não tem sai da lista no segundo Retomar, 1 hora depois do primeiro. A 0.59.0 não saiu como release; o que ela trazia está aqui.
 * **0.59.0: a API e o assistente de IA respondem quanto a empresa faturou no mês.** Listam as notas, somam o mês, entregam o pacote do contador
   e dizem até quando vale o certificado; o contrato em OpenAPI gera o cliente na sua linguagem. O pedido em JSON aceita o preço da etiqueta e
   calcula o troco. No programa para Windows, a venda da nota sem resposta sai pelo EPEC no lugar dela, e o Simples no regime regular do IBS e da
@@ -1011,7 +1013,8 @@ lugar de tentar (veja [Estado](#estado)). A NF-e também tem API HTTP e MCP no m
    empresa. `rustnf nfe entrega cancelar --chave <chave> --tipo comprovante|insucesso` desfaz o evento; a NF-e com um deles
    valendo só se cancela depois disso (rejeição 826).
 9. **Número pulado:** `rustnf nfe notas numero` mostra o próximo e os números pulados; os que não vão mais ser usados se
-   inutilizam com `rustnf nfe inutilizar --inicio 2 --fim 3 --justificativa "..."`.
+   inutilizam com `rustnf nfe inutilizar --inicio 2 --fim 3 --justificativa "..."`. Em AC, BA e SP isso acabou em novembro de
+   2026: o número pulado fica como está, e a numeração segue do seguinte.
 
 Só depois de tudo certo em homologação troque o ambiente (`--ambiente producao`, `RUSTNF_NFE_AMBIENTE` ou
 `[nfe].ambiente`): a partir daí cada nota tem valor fiscal.
@@ -1032,7 +1035,7 @@ Só depois de tudo certo em homologação troque o ambiente (`--ambiente produca
 | `rustnf nfe inutilizar` | inutiliza uma faixa de numeração (a UF que acabou com o serviço devolve o erro sem chamar a rede) |
 | `rustnf nfe status` | o estado do serviço da SEFAZ (ou da SVC, com `--svc`) |
 | `rustnf nfe epec` | emite em contingência EPEC: registra o evento no Ambiente Nacional; a mesma NF-e é transmitida depois. Se a venda tinha uma NF-e que ficou sem resposta, `--substitui <chave>` (a chave dela, da lista de `pendentes`): o EPEC sai com o próximo número livre, como o Manual de Contingência manda, e a nota sem resposta nunca mais é reenviada |
-| `rustnf nfe pendentes` | lista as notas pendentes e em EPEC; com `--retomar`, consulta, reenvia a mesma NF-e ou transmite a do EPEC (registrando-o de novo, se a SEFAZ não o tem). Só vão à SEFAZ as notas do ambiente configurado. A nota que um EPEC substituiu só é consultada, e a retomada diz o que fazer com ela: **cancelar** (se a SEFAZ a autorizou) ou **inutilizar** o número (se a SEFAZ não a tem, e então `rustnf nfe inutilizar` aceita esse número) |
+| `rustnf nfe pendentes` | lista as notas pendentes e em EPEC; com `--retomar`, consulta, reenvia a mesma NF-e ou transmite a do EPEC (registrando-o de novo, se a SEFAZ não o tem). Só vão à SEFAZ as notas do ambiente configurado. A nota que um EPEC substituiu só é consultada, e a retomada diz o que fazer com ela: **cancelar** (se a SEFAZ a autorizou) ou **inutilizar** o número (se a SEFAZ não a tem, e então `rustnf nfe inutilizar` aceita esse número). Em AC, BA e SP não se inutiliza mais: retomada de novo 1 hora depois, a nota que a SEFAZ não tem sai da pasta e o número fica pulado |
 | `rustnf nfe danfe` | gera o DANFE em PDF do XML ou de uma nota da pasta (`--chave`) |
 | `rustnf nfe recebidas sincronizar` / `listar` / `baixar` / `manifestar` / `cursor` | as NF-e recebidas (distribuição de DF-e) e a manifestação do destinatário; veja [Documentos recebidos](#documentos-recebidos) |
 | `rustnf nfe notas listar` / `exportar` / `reindexar` / `numero` | a pasta de notas da NF-e, como `rustnf notas` na NFS-e; `listar --situacao inutilizada` lista as faixas |
@@ -1089,6 +1092,7 @@ da NFS-e, nem nos da versão 0.4.0):
 <pasta>/nfe/<AAAA>/<MM>/<chave>-NFe.xml                         a NF-e assinada, gravada ANTES de ir à rede (pendente)
 <pasta>/nfe/<AAAA>/<MM>/<chave>-<tipo>-<seq>-procEventoNFe.xml  cada evento registrado (cancelamento, carta, EPEC)
 <pasta>/nfe/inutilizacao/<AAAA>/<serie>-<ini>-<fim>-procInutNFe.xml   cada faixa inutilizada (a de homologação: `<fim>-homologacao-procInutNFe.xml`)
+<pasta>/nfe/puladas/<chave>-NFe.xml                             a NF-e que um EPEC substituiu e a SEFAZ não tem, em AC, BA e SP
 <pasta>/nfe/indice.json                                         uma linha por nota e por faixa
 <pasta>/nfe/estado.json                                         o último número consumido em cada série, um por ambiente
 <pasta>/nfe/<AAAA>/<MM>/<chave>-procNFe.pdf                     o DANFE, quando já foi gerado (não entra no índice)
@@ -1107,7 +1111,8 @@ chave de acesso conferida.
   indevido) manda corrigir a causa e reenviar. A rejeitada sai da pasta e o número volta a ficar livre. O MOC não diz isso
   numa frase só: é o que as duas regras juntas mostram.
 * Número **pulado**, que não vai mais ser usado, se **inutiliza** (Visão Geral, 5.3; a rejeição 206 vale para quem tentar
-  emiti-lo depois, regra 3B08-100).
+  emiti-lo depois, regra 3B08-100). Em AC, BA e SP o pedido não se aplica mais (Ajustes SINIEF 38/2026 e 40/2026): o número
+  fica sem nota, o programa não o reaproveita e nada se envia.
 * Nota **pendente** (enviada sem resultado) conta como gasta até se saber: ela pode ter sido autorizada. Por isso a
   NF-e assinada é gravada antes do envio.
 * **Emissões ao mesmo tempo** na mesma pasta (duas janelas, vários processos) levam números seguidos. Sem `numero` no pedido,
@@ -1116,7 +1121,7 @@ chave de acesso conferida.
 * **Homologação e produção têm numeração separada**, na mesma pasta e na mesma série: a nota de teste não gasta o número
   da produção. A pasta das versões até a 0.51 se separa sozinha na primeira gravação: a homologação continua de onde estava
   e a produção recebe de volta só os últimos números que foram de notas de teste. Na dúvida (número sem nota na
-  pasta, como o de uma resposta 539) a produção fica onde estava: número pulado se inutiliza, repetido a SEFAZ recusa.
+  pasta, como o de uma resposta 539) a produção fica onde estava: número pulado não causa recusa, repetido a SEFAZ recusa.
 * Quando a SEFAZ responde 539 (o número já foi autorizado com outra chave), o número é consumido sem nota na pasta: a nota
   que vale é a outra.
 
@@ -1568,7 +1573,7 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `POST /nfe/inutilizar` | `{"serie"?,"inicio","fim","justificativa"}` | JSON da inutilização (só com emissão) | `inutilizar` |
 | `GET /nfe/status` | (`?svc=true` pergunta a SVC) | estado do serviço (só com emissão) | `status` |
 | `GET /nfe/pendentes` | | `{"notas":[...]}` sem rede, com `substituida_por` e `a_fazer` na nota substituída (só com emissão) | `NotasNfe::a_resolver` |
-| `POST /nfe/pendentes/retomar` | | `{"notas":[...]}`: consulta a MESMA chave de cada pendente; a substituída por um EPEC só é consultada e volta com `a_fazer` (`cancelar`, `inutilizar` ou, com dois EPEC para a mesma venda, `falar_com_o_contador`) (só com emissão) | `retomar` |
+| `POST /nfe/pendentes/retomar` | | `{"notas":[...]}`: consulta a MESMA chave de cada pendente; a substituída por um EPEC só é consultada e volta com `a_fazer` (`cancelar`, `inutilizar`, `consultar`, que é retomar de novo, ou, com dois EPEC para a mesma venda, `falar_com_o_contador`); em AC, BA e SP a que a SEFAZ não tem sai da pasta na segunda retomada, 1 hora depois, com o `status` `numero_pulado` (só com emissão) | `retomar` |
 | `POST /nfe/recebidas/sincronizar` | `{"lotes"?}` (o corpo é opcional) | JSON da sincronização: `status`, `frase`, `documentos`, `tipos`, `cursor` (só com emissão; **rede**) | `sincronizar` |
 | `GET /nfe/recebidas` | (`?situacao=`, `?busca=`) | `{"notas":[...]}` das NF-e recebidas, sem rede (só com emissão) | `listar` |
 | `GET /nfe/recebidas/cursor` | | o cursor da distribuição, sem rede (só com emissão) | `cursor` |

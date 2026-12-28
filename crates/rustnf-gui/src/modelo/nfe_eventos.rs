@@ -370,6 +370,24 @@ impl FormularioDeCorrecao {
     }
 }
 
+/// Por que nao se pede a inutilizacao na UF da configuracao (AC, BA e SP); `None` = a SEFAZ dela ainda a recebe.
+#[must_use]
+pub fn uf_sem_inutilizacao(
+    uf: &str,
+    ambiente: rustnf::nfe::vigencias::Ambiente,
+    hoje: chrono::NaiveDate,
+) -> Option<String> {
+    use rustnf::nfe::sefaz::inutilizacao::{disponivel, eliminada_em};
+    // CALADO-OK: sem UF valida, quem recusa e explica e' o envio
+    if disponivel(uf, ambiente, hoje).unwrap_or(true) {
+        return None;
+    }
+    let desde = eliminada_em(uf, ambiente)?.format("%d/%m/%Y");
+    Some(format!(
+        "A SEFAZ de {uf} não recebe mais o pedido de inutilização desde {desde} (Ajuste SINIEF 40/2026). Não há nada a enviar: o número pulado fica como está, e a numeração segue do seguinte. Dúvida na escrituração? Fale com o contador."
+    ))
+}
+
 /// A faixa que se pede para inutilizar.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FormularioDeInutilizacao {
@@ -830,7 +848,7 @@ impl DesfechoNfe {
             DesfechoInutilizacao::ServicoDesativado { motivo } => rejeitada(
                 "",
                 motivo,
-                "Neste estado a SEFAZ não aceita mais a inutilização por este serviço (AC, BA e SP o encerraram). Fale com o seu contador.",
+                "Neste estado a SEFAZ não recebe mais o pedido de inutilização. O número pulado fica como está, e a numeração segue do seguinte.",
             ),
             DesfechoInutilizacao::Rejeitada { cstat, motivo } => rejeitada(
                 cstat,

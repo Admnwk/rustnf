@@ -341,6 +341,130 @@ async fn retomada_da_substituida_que_a_sefaz_nao_tem_nao_reenvia_e_manda_inutili
     assert_eq!(lista[0]["substituida_por"], epec.as_str());
 }
 
+/// 50 dias depois da venda: em SP o pedido de inutilizacao ja nao se aplica (11/11/2026).
+const SEM_INUTILIZACAO: i64 = 50 * 86_400;
+
+/// Em SP nao ha' o que pedir a SEFAZ: a nota que ela nao tem nao manda inutilizar, nem fica presa na lista.
+#[tokio::test]
+async fn onde_nao_se_inutiliza_mais_a_substituida_sai_da_pasta_no_segundo_217() {
+    let (c, pendente, epec) = com_substituida("nfe-subst-sp").await;
+    let assinada = c.notas.ler_assinada(&pendente).unwrap().unwrap();
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (
+            AUT,
+            envio("100", "Autorizado o uso da NF-e", "135260000000002"),
+        ),
+    ]);
+    let feitos = retomar(&depois(&c, SEM_INUTILIZACAO)).await.unwrap();
+    let f = feitos.iter().find(|f| f.chave == pendente).unwrap();
+    assert_eq!(
+        (f.status, f.situacao, f.a_fazer()),
+        ("nao_recebida", Some(Situacao::Pendente), "consultar")
+    );
+    let aviso = f.aviso.as_deref().unwrap();
+    assert!(
+        aviso.contains("1 hora") && !aviso.contains("inutilize"),
+        "{aviso}"
+    );
+    assert_eq!(erro_da_retomada(&feitos).unwrap().codigo_saida(), 4);
+    let p = c.notas.registro(&pendente).unwrap();
+    assert_eq!(p.a_fazer(), "consultar");
+    assert!(!p.inutilizavel_por_substituicao());
+
+    // antes da hora a espera nao recomeca, e a consulta sem resposta nao a desfaz
+    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+    let feitos = retomar(&depois(&c, SEM_INUTILIZACAO + 3000)).await.unwrap();
+    assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+    c.roteiro(vec![(CON, tempo())]);
+    let feitos = retomar(&depois(&c, SEM_INUTILIZACAO + 3300)).await.unwrap();
+    assert_eq!(
+        (feitos[0].status, feitos[0].situacao),
+        ("sem_resposta", Some(Situacao::Pendente))
+    );
+
+    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+    let feitos = retomar(&depois(&c, SEM_INUTILIZACAO + 3605)).await.unwrap();
+    assert_eq!(
+        (feitos[0].status, feitos[0].situacao, feitos[0].a_fazer()),
+        ("numero_pulado", None, "")
+    );
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(
+        aviso.contains("o numero 1 fica pulado") && !aviso.contains("inutilize"),
+        "{aviso}"
+    );
+    assert!(erro_da_retomada(&feitos).is_none(), "nada mais a resolver");
+    assert_eq!(
+        envios_da(&c, &pendente),
+        1,
+        "a substituida nunca e' reenviada"
+    );
+
+    // so' a do EPEC fica; o numero 1 nao volta a sair, e o XML assinado se guarda
+    let notas = c.notas.listar().unwrap();
+    assert_eq!(notas.len(), 1);
+    assert_eq!(
+        (notas[0].chave.as_str(), notas[0].situacao),
+        (epec.as_str(), Situacao::Autorizada)
+    );
+    assert!(c.notas.a_resolver().unwrap().is_empty());
+    assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 3);
+    assert_eq!(c.notas.pulados(HOM, "1").unwrap(), [1]);
+    let guardada = c
+        .notas
+        .pasta()
+        .join("puladas")
+        .join(format!("{pendente}-NFe.xml"));
+    assert_eq!(std::fs::read_to_string(guardada).unwrap(), assinada);
+}
+
+/// Sem a resposta do EPEC, a venda ainda pode voltar para a nota substituida: ela nao sai.
+#[tokio::test]
+async fn onde_nao_se_inutiliza_mais_a_substituida_espera_a_resposta_do_epec() {
+    let c = Cenario::novo(
+        "nfe-subst-sp-epec",
+        vec![
+            (AUT, tempo()),
+            (CON, tempo()),
+            (EVT, tempo()),
+            (CON, tempo()),
+        ],
+    );
+    let pendente = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&pendente))
+        .await
+        .unwrap();
+    for s in [SEM_INUTILIZACAO, SEM_INUTILIZACAO + 7200] {
+        // a consulta do EPEC sem resposta, e a da substituida
+        c.roteiro(vec![(CON, tempo()), (CON, consulta("217", NAO_CONSTA, ""))]);
+        let feitos = retomar(&depois(&c, s)).await.unwrap();
+        let f = feitos.iter().find(|f| f.chave == pendente).unwrap();
+        assert_eq!(
+            (f.situacao, f.a_fazer()),
+            (Some(Situacao::Pendente), "consultar")
+        );
+        assert!(f.aviso.as_deref().unwrap().contains("sem resposta"));
+    }
+    assert!(c.notas.registro(&pendente).is_ok());
+}
+
+/// Outra janela resolveu a nota enquanto a SEFAZ respondia: a pasta nao a tira.
+#[tokio::test]
+async fn so_a_pendente_substituida_se_encerra() {
+    let (c, pendente, epec) = com_substituida("nfe-subst-encerra").await;
+    assert!(c.notas.encerrar_a_substituida(&epec).is_err());
+    // sem onde guardar o XML assinado, a nota fica
+    let puladas = c.notas.pasta().join("puladas");
+    std::fs::write(&puladas, "").unwrap();
+    assert!(c.notas.encerrar_a_substituida(&pendente).is_err());
+    assert!(c.notas.ler_assinada(&pendente).unwrap().is_some());
+    std::fs::remove_file(puladas).unwrap();
+    c.notas.marcar_epec(&pendente).unwrap();
+    assert!(c.notas.encerrar_a_substituida(&pendente).is_err());
+    assert_eq!(c.notas.listar().unwrap().len(), 2);
+}
+
 #[tokio::test]
 async fn a_consulta_seguinte_sem_217_desfaz_a_permissao_de_inutilizar() {
     let (c, pendente, _) = com_substituida("nfe-subst-desfaz").await;
@@ -652,8 +776,34 @@ async fn epec_que_nao_chegou_em_um_dia_libera_a_nota() {
     assert_eq!(erro.codigo_saida(), 3);
     assert!(!erro.to_string().contains("recusada"), "{erro}");
     assert!(c.notas.registro(&chave).is_err());
+    // em outubro SP ainda recebia a inutilizacao
+    assert_eq!(feitos[0].a_fazer(), "inutilizar");
+    assert!(erro.to_string().contains("inutilize o numero"), "{erro}");
     // o numero nao se reaproveita: e' o pulado, que se inutiliza
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
+    assert_eq!(c.notas.pulados(HOM, "1").unwrap(), [1]);
+}
+
+/// O mesmo em SP depois de 11/11/2026: a nota sai da pasta, e nada manda inutilizar o numero.
+#[tokio::test]
+async fn epec_vencido_onde_nao_se_inutiliza_mais_nao_manda_inutilizar() {
+    let c = Cenario::novo("nfe-epec-vencido-sp", vec![(EVT, tempo()), (CON, tempo())]);
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+    retomar(&depois(&c, SEM_INUTILIZACAO)).await.unwrap();
+    c.roteiro(vec![(CON, consulta("217", NAO_CONSTA, ""))]);
+    let feitos = retomar(&depois(&c, SEM_INUTILIZACAO + 3605)).await.unwrap();
+    assert_eq!(
+        (feitos[0].status, feitos[0].situacao, feitos[0].a_fazer()),
+        ("epec_vencido", None, "")
+    );
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("o numero 1 fica pulado"), "{aviso}");
+    let erro = erro_da_retomada(&feitos).unwrap().to_string();
+    assert!(
+        !aviso.contains("inutilize") && !erro.contains("inutilize"),
+        "{aviso} | {erro}"
+    );
     assert_eq!(c.notas.pulados(HOM, "1").unwrap(), [1]);
 }
 

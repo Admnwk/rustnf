@@ -12,7 +12,7 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Icon, IconName};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgb, AnyElement, App, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, Styled as _,
+    ParentElement as _, SharedString, Styled as _, TestSupportExt as _,
 };
 
 use super::Etapa;
@@ -115,6 +115,18 @@ impl DialogoNfe {
         let mut c = v_flex().gap_3().child(self.selo());
         if let Some(r) = self.resumo(cx) {
             c = c.child(r);
+        }
+        if let Some(aviso) = (self.operacao == Operacao::Inutilizar)
+            .then(|| self.sem_inutilizacao())
+            .flatten()
+        {
+            return c
+                .child(
+                    faixa(Gravidade::Aviso, aviso, cx)
+                        .id("nfe-uf-sem-inutilizacao")
+                        .test_support(),
+                )
+                .into_any_element();
         }
         let marcado = match self.operacao {
             Operacao::Cancelar => self.cancelar.efeito_fiscal_entendido,

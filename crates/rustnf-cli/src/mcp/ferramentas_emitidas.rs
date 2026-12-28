@@ -42,7 +42,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 5] = [
     Ferramenta {
         nome: "numeros_das_notas",
         titulo: "Numeracao das notas",
-        descricao: "O proximo numero de cada modelo (nfse, nfe, nfce) e, na NF-e e na NFC-e, os numeros PULADOS da serie (faixas_puladas): os que nao tem nota e se inutilizam (inutilizar_nfe) se nao vao mais ser usados. Nao reserva nem muda numero. So' le a pasta: nao usa a rede.",
+        descricao: "O proximo numero de cada modelo (nfse, nfe, nfce) e, na NF-e e na NFC-e, os numeros PULADOS da serie (faixas_puladas): os que nao tem nota e se inutilizam (inutilizar_nfe) se nao vao mais ser usados (em AC, BA e SP nao se inutiliza mais: ficam como estao). Nao reserva nem muda numero. So' le a pasta: nao usa a rede.",
         classe: Classe::Leitura,
         uso: Uso::Local,
         schema: schemas::numeros,

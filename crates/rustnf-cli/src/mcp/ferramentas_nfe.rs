@@ -117,7 +117,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "inutilizar_nfe",
         titulo: "Inutilizar numeros da NF-e",
-        descricao: "Inutiliza uma faixa de numeros da serie que nao serao mais usados. Operacao com efeito fiscal.",
+        descricao: "Inutiliza uma faixa de numeros da serie que nao serao mais usados. Em AC, BA e SP o pedido nao se aplica mais e e' recusado antes da rede. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         uso: Uso::Fiscal,
         schema: schemas::inutilizacao,
@@ -133,7 +133,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "registrar_epec",
         titulo: "Registrar a NF-e em contingencia EPEC",
-        descricao: "Emite a NF-e em contingencia EPEC: assina, registra o evento na SEFAZ e guarda a nota para a transmissao posterior (retomar_pendentes_nfe). Se a venda ja tinha uma NF-e sem resposta da SEFAZ, informe a chave dela em `substitui`: o EPEC sai com numero novo e a nota sem resposta passa a ser so' consultada (a retomada diz se cancela ou inutiliza). Operacao com efeito fiscal.",
+        descricao: "Emite a NF-e em contingencia EPEC: assina, registra o evento na SEFAZ e guarda a nota para a transmissao posterior (retomar_pendentes_nfe). Se a venda ja tinha uma NF-e sem resposta da SEFAZ, informe a chave dela em `substitui`: o EPEC sai com numero novo e a nota sem resposta passa a ser so' consultada (a retomada diz se cancela e o que fazer com o numero). Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         uso: Uso::Fiscal,
         schema: schemas::pedido_epec,
@@ -141,7 +141,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 20] = [
     Ferramenta {
         nome: "retomar_pendentes_nfe",
         titulo: "Retomar as NF-e pendentes",
-        descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou), inutilizar (a SEFAZ nao a tem) ou falar_com_o_contador (a SEFAZ tem o EPEC dela e o da nota que a substituiu). A de EPEC recusada na transmissao segue em EPEC, com o motivo em `recusa`: corrija com emitir_nfe, com o numero e a serie dela. Operacao com efeito fiscal.",
+        descricao: "Consulta a SEFAZ pela MESMA chave de cada nota que ficou sem resultado (e transmite as de EPEC); nunca gera outra nota no lugar. A nota que um EPEC substituiu so' e' consultada, nunca reenviada, e volta com `a_fazer`: cancelar (a SEFAZ a autorizou), inutilizar (a SEFAZ nao a tem), consultar (retome de novo) ou falar_com_o_contador (a SEFAZ tem o EPEC dela e o da nota que a substituiu). Em AC, BA e SP nao se inutiliza: retomada de novo 1 hora depois, a que a SEFAZ nao tem sai da pasta com o status numero_pulado, sem nada a enviar. A de EPEC recusada na transmissao segue em EPEC, com o motivo em `recusa`: corrija com emitir_nfe, com o numero e a serie dela. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
         uso: Uso::Fiscal,
         schema: schemas::sem_argumentos,

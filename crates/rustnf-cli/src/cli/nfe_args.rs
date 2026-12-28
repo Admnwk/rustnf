@@ -50,7 +50,8 @@ pub enum AcaoNfe {
     /// Lista as notas pendentes e em EPEC da pasta e, com `--retomar`, as retoma: consulta a MESMA chave e, se a SEFAZ
     /// diz que nao recebeu, reenvia a MESMA NF-e; a nota em EPEC e' transmitida. A nota que um EPEC substituiu so' e'
     /// consultada, e a retomada diz o que fazer com ela: cancelar (se a SEFAZ a autorizou) ou inutilizar o numero (se a
-    /// SEFAZ nao a tem).
+    /// SEFAZ nao a tem). Em AC, BA e SP nao se inutiliza mais: retomada de novo 1 hora depois, ela sai da pasta e o numero
+    /// fica pulado.
     Pendentes(ArgPendentesNfe),
     /// Gera o DANFE em PDF a partir do XML (`nfeProc`, ou a `NFe` solta como previa) ou de uma nota da pasta (`--chave`).
     Danfe(ArgDanfeNfe),
@@ -201,7 +202,7 @@ pub struct ArgEpecNfe {
     pub emitir: ArgEmitirNfe,
     /// Chave da NF-e que ficou SEM RESPOSTA da SEFAZ (esta na lista de `pendentes`) e cuja venda este EPEC registra. O EPEC
     /// sai com o proximo numero livre, como o Manual de Contingencia manda, e a nota sem resposta passa a ser so'
-    /// consultada: se a SEFAZ a autorizou, cancele-a; se nao a tem, inutilize o numero dela.
+    /// consultada: se a SEFAZ a autorizou, cancele-a; se nao a tem, a retomada diz o que fazer com o numero dela.
     #[arg(long, value_name = "CHAVE")]
     pub substitui: Option<String>,
 }
