@@ -529,6 +529,13 @@ fn com_o_modelo_em_teste_a_nota_de_homologacao_entra_com_aviso() {
     let sel = selecionar_mes_em(&e.raiz(), "2026-11", Por::Competencia, so_servico).unwrap();
     assert_eq!((sel.nfse.len(), sel.nfe.len()), (1, 0));
     assert_eq!((sel.homologacao_dentro, sel.homologacao), (1, 1));
+    // quem so' pede os totais nao tem pacote nenhum na mao
+    let da_conta = sel.avisos_dos_totais().join("\n");
+    assert!(
+        da_conta.contains("entrou na conta") && da_conta.contains("ficou fora da conta"),
+        "{da_conta}"
+    );
+    assert!(!da_conta.contains("pacote"), "{da_conta}");
     let avisos = sel.avisos_da_selecao().join("\n");
     assert!(
         avisos.contains("1 nota de homologação") && avisos.contains("está no pacote"),

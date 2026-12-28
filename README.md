@@ -1426,6 +1426,11 @@ limpo.
 | `GET /dps/{id}` | (`?com_nota=true` busca a nota) | a chave que a DPS gerou (só com emissão) |
 | `GET /nfse/{chave}/eventos/{tipo}/{sequencia}` | | o evento, conferido com a chave e o tipo (só com emissão) |
 | `POST /eventos` | `{"chave","tipo","motivo","justificativa"}` | JSON do resultado (só com emissão) |
+| `GET /notas` | (`?modelo=nfse\|nfe\|nfce`, obrigatório; `&de=`, `&ate=`, `&situacao=`, `&busca=`, `&limite=`, `&pular=`) | uma página das notas **emitidas** que estão na pasta: `{"modelo","total","pular","faltam","notas":[...]}`, com o documento do cliente mascarado, sem rede (só com emissão) |
+| `GET /notas/totais` | (`?mes=AAAA-MM`, `&por=competencia\|emissao`) | quanto a empresa faturou no mês, por modelo e no total, como o `rustnf notas totais --json` (só com emissão) |
+| `GET /notas/pacote` | (os mesmos) | `application/zip`: o pacote do mês para o contador, o mesmo do `rustnf notas exportar --zip`; mês sem nota é 404 (só com emissão) |
+| `GET /notas/numeros` | (`?modelo=`, `&serie=`) | o próximo número de cada modelo e, na NF-e e na NFC-e, os números pulados em faixas (só com emissão) |
+| `GET /certificado` | | de quem é o certificado do servidor, até quando vale e se assina hoje; nunca a chave nem a senha (só com emissão) |
 | `POST /notas/atualizar` | filtro: `{"de","ate","situacao","busca","intervalo_ms"}` (todos opcionais) | relatório: `conferidas`, `mudaram`, `iguais`, `falhas` (só com emissão) |
 | `POST /recebidas/sincronizar` | `{"lotes"?, "desde"?}` (o corpo é opcional) | JSON da sincronização das NFS-e recebidas: `status`, `frase`, `tipos`, `papeis`, `avisos`, `espera_ate` (só com emissão; **rede**, só lê) |
 | `GET /recebidas` | (`?papel=`, `?situacao=`, `?de=`, `?ate=`, `?busca=`) | `{"notas":[...]}` das NFS-e recebidas, sem rede (só com emissão) |
@@ -1447,6 +1452,12 @@ limpo.
 | `POST /mcp` | mensagem JSON-RPC | veja abaixo |
 
 Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `/eventos`, `/nfe/emitir`, `/nfe/epec`, `/nfe/cancelar`, `/nfe/corrigir`, `/nfe/entrega/comprovar`, `/nfe/entrega/insucesso`, `/nfe/entrega/cancelar`, `/nfe/inutilizar`, `/nfe/pendentes/retomar`, `/nfe/recebidas/manifestar`, `/nfe/recebidas/baixar` com `"ciencia": true` (sem a flag é leitura), `/nfce/emitir`, `/nfce/cancelar`, `/nfce/pendentes/retomar`) respondem **202** com a prévia e o `id` em vez de executar; veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana). Token de leitura recebe 403 nelas. Cabeçalho `X-Rustnf-Solicitante: nome` (opcional) diz quem pede, para o registro.
+
+Nas rotas `/notas`, `/notas/totais`, `/notas/pacote` e `/notas/numeros`, um parâmetro de nome errado ou repetido é recusado (400), para um filtro
+ignorado não devolver as notas de todos os clientes como se fossem as pedidas. A lista traz 100 notas por página (`limite`, no máximo 1000) e diz em
+`faltam` quantas ficaram para a próxima (`pular`). Sem `mes`, vale o mês de hoje em Brasília. A nota de homologação só entra nos totais e no
+pacote do modelo que está configurado em teste, e o corpo diz quantas entraram (`homologacao_dentro`) ou ficaram fora (`homologacao_fora`). O que ficou
+incompleto no pacote está no `LEIA-ME.txt` dentro dele.
 
 As rotas `/clientes`, `/servicos` e `/produtos` estão em [Cadastros de clientes, de serviços e de produtos](#cadastros-de-clientes-de-serviços-e-de-produtos), e as `/recebidas`, em [NFS-e recebidas](#nfs-e-recebidas). As rotas da NF-e (`/nfe/...`) estão em [NF-e pela API](#nf-e-pela-api) e as da NFC-e (`/nfce/...`), em [NFC-e pela API](#nfc-e-pela-api).
 
@@ -1708,6 +1719,11 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `listar_clientes` / `mostrar_cliente` / `gravar_cliente` / `apagar_cliente` / `importar_clientes` | o cadastro de clientes (`gravar_cliente` aceita `trocar: true`; `importar_clientes` recebe o conteúdo do CSV ou do JSON em `dados` e é tudo ou nada); **nenhuma emite nota**; só com `--permitir-emissao` e o Bearer |
 | `listar_servicos` / `mostrar_servico` / `gravar_servico` / `apagar_servico` / `importar_servicos` | o cadastro de serviços, do mesmo jeito; só com `--permitir-emissao` e o Bearer |
 | `listar_produtos` / `mostrar_produto` / `gravar_produto` / `apagar_produto` / `importar_produtos` | o cadastro de produtos da NF-e e da NFC-e, do mesmo jeito; só com `--permitir-emissao` e o Bearer |
+| `listar_notas` | as notas emitidas da pasta, como o `GET /notas`; só com `--permitir-emissao` e o Bearer |
+| `totais_do_mes` | quanto a empresa faturou no mês, como o `GET /notas/totais`; só com `--permitir-emissao` e o Bearer |
+| `pacote_do_mes` | grava em `<pasta de notas>/pacotes/notas-AAAA-MM.zip`, no computador do servidor, o pacote para o contador e devolve o caminho, os totais e os avisos; não envia nada a ninguém; só com `--permitir-emissao` e o Bearer |
+| `numeros_das_notas` | o próximo número de cada modelo e os pulados, como o `GET /notas/numeros`; só com `--permitir-emissao` e o Bearer |
+| `mostrar_certificado` | o titular e a validade do certificado do servidor, como o `GET /certificado`; só com `--permitir-emissao` e o Bearer |
 | `atualizar_situacoes` | confere a situação das notas da pasta, como o `POST /notas/atualizar`; só com `--permitir-emissao` e o Bearer |
 | `listar_aguardando` / `mostrar_aguardando` | acompanham os pedidos que esperam a confirmação de uma pessoa (estado, prévia, resultado, motivo da recusa); **não há ferramenta que confirme ou recuse**; qualquer perfil |
 | `conferir_nfe` | confere o pedido da NF-e (regras do MOC e das NT), sem rede e sem gastar número; recusa volta com `isError: true` |
@@ -1739,6 +1755,11 @@ a versão e as capacidades em `_meta` e os cabeçalhos `MCP-Protocol-Version`, `
 | `manifestar_recebida` | manifestação do destinatário: ciência, confirmação, desconhecimento ou operação não realizada (**efeito fiscal**, assinado com o certificado; não há como desfazer); só com `--permitir-emissao` e o Bearer |
 
 **Perfis.** Cada ferramenta tem uma classe e cada token um perfil (`leitura`, `preparar`, `emitir`): `tools/list` mostra só o que o perfil alcança, e a chamada fora do perfil volta com HTTP 403 em palavras. Com o token de **preparar**, as ferramentas de efeito fiscal (`emitir_nfse`, `emitir_nfe`, `emitir_nfce`, `registrar_epec`, `cancelar_*`, `registrar_evento`, `corrigir_nfe`, `comprovar_entrega_nfe`, `registrar_insucesso_nfe`, `cancelar_entrega_nfe`, `inutilizar_nfe`, `retomar_pendentes_*`, `manifestar_recebida`) **não executam**: devolvem a prévia, o `id` e a frase "aguardando a confirmacao de uma pessoa" (veja [Agente de IA com confirmação humana](#agente-de-ia-com-confirmação-humana)). O `clientInfo` do `_meta` (ou o cabeçalho `X-Rustnf-Solicitante`) vai para o registro como solicitante declarado.
+
+**Marcas de leitura e de efeito.** Cada ferramenta leva `annotations`, para o cliente saber quando pedir confirmação à pessoa: `readOnlyHint` (só
+calcula, lê a pasta ou consulta sem gravar), `destructiveHint` (tem efeito fiscal, ou troca e apaga cadastro), `idempotentHint` e `openWorldHint` (fala
+com a Sefin ou a SEFAZ). Elas seguem o perfil do token: no `preparar`, a ferramenta de emissão não é marcada como destrutiva, porque só cria um pedido que espera
+uma pessoa. A especificação trata as marcas como dicas: quem barra é o perfil do token, no servidor.
 
 **O fluxo do agente.** Para emitir "a nota de serviço do cliente Y, serviço Z, valor V": (1) procure o cliente com
 `listar_clientes` (a busca aceita parte do nome ou o documento) e, se faltar, cadastre-o com `gravar_cliente`; (2) o mesmo para o

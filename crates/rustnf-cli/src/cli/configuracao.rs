@@ -187,8 +187,8 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             if json {
                 return escrever_json(&v);
             }
-            for aviso in selecao.avisos_da_selecao() {
-                eprintln!("aviso: {}", aviso.replace("\r\n", "\n"));
+            for aviso in selecao.avisos_dos_totais() {
+                eprintln!("aviso: {aviso}");
             }
             avisar_emissao(selecao.por_emissao);
             escrever_stdout(texto_dos_totais(&v).as_bytes())

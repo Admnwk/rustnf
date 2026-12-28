@@ -10,7 +10,7 @@ use rustnf_app::cadastros::{Cliente, Formato, Produto, Servico};
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
+use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta, Uso};
 use super::schemas_cadastros as schemas;
 use crate::acesso::Classe;
 use crate::erro::Erro;
@@ -22,6 +22,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Listar os clientes cadastrados",
         descricao: "Lista os clientes cadastrados (apelido, nome e CPF/CNPJ mascarado), em ordem de apelido, com busca opcional. Use ANTES de pedir uma nota: confira se o cliente existe e qual e' o apelido exato. So le a pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas_lista_clientes,
     },
     Ferramenta {
@@ -29,6 +30,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Mostrar um cliente cadastrado",
         descricao: "Mostra o cadastro inteiro de um cliente pelo apelido, pelo CPF/CNPJ ou por parte do nome. Se a referencia casar com mais de um cliente, volta o erro com a lista dos candidatos (nunca escolhe um). So le a pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas_mostrar_cliente,
     },
     Ferramenta {
@@ -36,6 +38,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Cadastrar um cliente",
         descricao: "Cadastra um cliente (apelido, CPF/CNPJ conferido pelo digito verificador, nome e, se tiver, endereco, inscricoes, e-mail e telefone) na pasta de notas, para depois pedir a nota so' pelo apelido. Apelido que ja existe e' recusado, a menos que trocar seja true (troca o cadastro inteiro). Nao emite nada.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas::cliente,
     },
     Ferramenta {
@@ -43,6 +46,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Apagar um cliente cadastrado",
         descricao: "Apaga o cliente de apelido exato. Nunca apaga por aproximacao. Nao mexe nas notas ja emitidas.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas::apagar_cliente,
     },
     Ferramenta {
@@ -50,6 +54,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Importar clientes de uma planilha",
         descricao: "Importa uma lista de clientes (CSV com cabecalho ou JSON), tudo ou nada: se uma linha for recusada, nada e' gravado e o erro lista cada linha e o motivo. Apelido que ja existe recusa a importacao, a menos que substituir seja true.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas_importar_clientes,
     },
     Ferramenta {
@@ -57,6 +62,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Listar os servicos cadastrados",
         descricao: "Lista os servicos cadastrados (codigo, descricao, codigo de tributacao e valor padrao), em ordem de codigo, com busca opcional. Use ANTES de pedir uma nota: confira se o servico existe e qual e' o codigo exato. So le a pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas_lista_servicos,
     },
     Ferramenta {
@@ -64,6 +70,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Mostrar um servico cadastrado",
         descricao: "Mostra o cadastro inteiro de um servico pelo codigo ou por parte da descricao. Se a referencia casar com mais de um servico, volta o erro com a lista dos candidatos (nunca escolhe um). So le a pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas_mostrar_servico,
     },
     Ferramenta {
@@ -71,6 +78,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Cadastrar um servico",
         descricao: "Cadastra um servico (codigo, descricao, codigo de tributacao nacional e, se tiver, NBS, aliquota, IBS/CBS e valor padrao) na pasta de notas, para depois pedir a NFS-e so' pelo codigo. Codigo que ja existe e' recusado, a menos que trocar seja true (troca o cadastro inteiro). Nao emite nada.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas::servico,
     },
     Ferramenta {
@@ -78,6 +86,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Apagar um servico cadastrado",
         descricao: "Apaga o servico de codigo exato. Nunca apaga por aproximacao. Nao mexe nas notas ja emitidas.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas::apagar_servico,
     },
     Ferramenta {
@@ -85,6 +94,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Importar servicos de uma planilha",
         descricao: "Importa uma lista de servicos (CSV com cabecalho ou JSON), tudo ou nada: se uma linha for recusada, nada e' gravado e o erro lista cada linha e o motivo. Codigo que ja existe recusa a importacao, a menos que substituir seja true.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas_importar_servicos,
     },
     Ferramenta {
@@ -92,6 +102,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Listar os produtos cadastrados",
         descricao: "Lista os produtos cadastrados (codigo, descricao, NCM, unidade e valor unitario padrao), em ordem de codigo, com busca opcional (codigo, descricao, NCM ou GTIN). Use ANTES de pedir uma NF-e ou NFC-e: confira se o produto existe e qual e' o codigo exato. So le a pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas_lista_produtos,
     },
     Ferramenta {
@@ -99,6 +110,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Mostrar um produto cadastrado",
         descricao: "Mostra o cadastro inteiro de um produto pelo codigo ou por parte da descricao. Se a referencia casar com mais de um produto, volta o erro com a lista dos candidatos (nunca escolhe um). So le a pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas_mostrar_produto,
     },
     Ferramenta {
@@ -106,6 +118,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Cadastrar um produto",
         descricao: "Cadastra um produto da NF-e e da NFC-e (codigo, descricao, NCM, unidade e, se tiver, CFOP, valor unitario, GTIN conferido pelo digito verificador, CEST, codigos do ICMS, do PIS e da COFINS e a classificacao do IBS/CBS) na pasta de notas, para depois pedir cada item so' pelo codigo. Nenhum valor de imposto e' guardado: a base e o valor vao no item. Codigo que ja existe e' recusado, a menos que trocar seja true (troca o cadastro inteiro). Nao emite nada.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas::produto,
     },
     Ferramenta {
@@ -113,6 +126,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Apagar um produto cadastrado",
         descricao: "Apaga o produto de codigo exato. Nunca apaga por aproximacao. Nao mexe nas notas ja emitidas.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas::apagar_produto,
     },
     Ferramenta {
@@ -120,6 +134,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 15] = [
         titulo: "Importar produtos de uma planilha",
         descricao: "Importa uma lista de produtos (CSV com cabecalho, com colunas como icms.codigo e pis.cst, ou JSON), tudo ou nada: se uma linha for recusada, nada e' gravado e o erro lista cada linha e o motivo. Codigo que ja existe recusa a importacao, a menos que substituir seja true.",
         classe: Classe::Cadastro,
+        uso: Uso::Cadastro,
         schema: schemas_importar_produtos,
     },
 ];

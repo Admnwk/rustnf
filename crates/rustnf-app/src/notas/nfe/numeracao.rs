@@ -36,6 +36,19 @@ pub fn ambiente_de(texto: &str) -> Ambiente {
     }
 }
 
+/// Numeros em ordem crescente como faixas seguidas: `[2, 3, 4, 7]` vira `[(2, 4), (7, 7)]`.
+#[must_use]
+pub fn faixas(numeros: &[u64]) -> Vec<(u64, u64)> {
+    let mut saida: Vec<(u64, u64)> = Vec::new();
+    for n in numeros {
+        match saida.last_mut() {
+            Some((_, ate)) if ate.checked_add(1) == Some(*n) => *ate = *n,
+            _ => saida.push((*n, *n)),
+        }
+    }
+    saida
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Estado {

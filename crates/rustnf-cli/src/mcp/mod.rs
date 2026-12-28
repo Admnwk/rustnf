@@ -25,12 +25,14 @@
 mod ferramentas;
 mod ferramentas_aguardando;
 mod ferramentas_cadastros;
+mod ferramentas_emitidas;
 mod ferramentas_nfce;
 mod ferramentas_nfe;
 mod ferramentas_recebidas;
 mod nucleo;
 mod schemas;
 pub mod schemas_cadastros;
+pub mod schemas_emitidas;
 pub mod schemas_nfce;
 pub mod schemas_nfe;
 pub mod schemas_recebidas;
@@ -39,7 +41,7 @@ mod transporte_stdio;
 
 use crate::acesso::Perfil;
 
-pub use ferramentas::{buscar, listar, todas, Ferramenta};
+pub use ferramentas::{buscar, listar, todas, Ferramenta, Uso};
 pub use schemas::{
     atualizacao, cancelamento, consulta, consulta_dps, consulta_evento, danfse, dps,
     dps_de_emissao, operacao, registro_de_evento,
@@ -70,7 +72,7 @@ const INSTR_BASE: &str = "Emissor de NFS-e nacional, de NF-e (modelo 55) e de NF
 
 /// O que o agente precisa saber, conforme o perfil do token que ele usa.
 fn instrucoes(perfil: Option<Perfil>) -> String {
-    let fluxo = "Para pedir uma nota so' pelo nome do cliente, do servico e do produto: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico) e para o produto da NF-e e da NFC-e (listar_produtos, gravar_produto; no item, \"produto\": \"cafe\"), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente e produto) e so' entao chame a ferramenta de emissao (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico, o item e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada. Produto sem NCM: procure com buscar_ncm pela descricao e mostre as opcoes a pessoa, que escolhe (o programa nunca escolhe). Recusa ou retorno da SEFAZ que a pessoa nao entendeu: explicar_retorno_nfe com o cStat e o xMotivo diz o que houve e o que fazer.";
+    let fluxo = "Para pedir uma nota so' pelo nome do cliente, do servico e do produto: procure o cliente (listar_clientes), cadastre-o se faltar (gravar_cliente), o mesmo para o servico (listar_servicos, gravar_servico) e para o produto da NF-e e da NFC-e (listar_produtos, gravar_produto; no item, \"produto\": \"cafe\"), confira o pedido (conferir_dps com cliente e servico, ou conferir_nfe com cliente e produto) e so' entao chame a ferramenta de emissao (emitir_nfse, emitir_nfe, emitir_nfce): o programa completa o tomador, o servico, o item e os valores pelo cadastro, e NUNCA escolhe entre dois cadastros parecidos (volta a lista de candidatos: repita com o apelido exato). As ferramentas de cadastro nao emitem nada. Sobre o que ja saiu: totais_do_mes diz quanto a empresa faturou, listar_notas procura as notas emitidas, pacote_do_mes junta tudo para o contador, numeros_das_notas mostra os numeros pulados e mostrar_certificado, a validade do certificado. Produto sem NCM: procure com buscar_ncm pela descricao e mostre as opcoes a pessoa, que escolhe (o programa nunca escolhe). Recusa ou retorno da SEFAZ que a pessoa nao entendeu: explicar_retorno_nfe com o cStat e o xMotivo diz o que houve e o que fazer.";
     let fim = match perfil {
         None => " Sem token so' as ferramentas livres aparecem; mande o Bearer para ver as outras.",
         Some(Perfil::Leitura) => " Este token so' le: consulta, confere, lista e acompanha (listar_aguardando, mostrar_aguardando); nao grava cadastro nem emite. Para isso peca a quem administra o token de preparar.",

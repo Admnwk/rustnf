@@ -11,7 +11,7 @@ use rustnf_app::nfce::danfce::Pedido as PedidoCupom;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta};
+use super::ferramentas::{argumentos, resultado_estruturado, Ferramenta, Uso};
 use super::ferramentas_nfe::com_aviso;
 use super::schemas_nfce as schemas;
 use crate::acesso::Classe;
@@ -25,6 +25,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Gerar o DANFC-e",
         descricao: "Gera o cupom DANFC-e da NFC-e autorizada (nfeProc) ou emitida em contingencia off-line: PDF de bobina ou, com formato=escpos, os bytes ESC/POS. O arquivo volta em base64 num recurso embutido; nao fala com impressora.",
         classe: Classe::Livre,
+        uso: Uso::Local,
         schema: schemas::danfce,
     },
     Ferramenta {
@@ -32,6 +33,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Emitir a NFC-e",
         descricao: "Monta, assina com o certificado A1 do servidor (com o QR Code da configuracao) e envia a NFC-e a SEFAZ, de forma sincrona. A nota e' gravada como pendente ANTES do envio: se a resposta se perde, ela segue pendente e nunca vira outra nota (use retomar_pendentes_nfce). Com offline=true emite em contingencia off-line, sem falar com a SEFAZ. Campo que o leiaute nao conhece, ou que fala em CSC, recusa o pedido antes do envio. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
+        uso: Uso::Fiscal,
         schema: schemas::pedido,
     },
     Ferramenta {
@@ -39,6 +41,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Consultar a NFC-e",
         descricao: "Consulta a NFC-e na SEFAZ pela chave de acesso e atualiza a pasta de notas com o que ela responde (autorizada, denegada, cancelada). Nao emite nada.",
         classe: Classe::Leitura,
+        uso: Uso::Sincroniza,
         schema: schemas::consulta,
     },
     Ferramenta {
@@ -46,6 +49,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Cancelar a NFC-e",
         descricao: "Registra o cancelamento (evento 110111) da NFC-e autorizada e marca a nota como cancelada na pasta. Se o prazo nacional de 24 horas ja acabou, o resultado traz aviso_prazo, mas o pedido e' enviado e a SEFAZ decide. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
+        uso: Uso::Fiscal,
         schema: schemas::cancelamento,
     },
     Ferramenta {
@@ -53,6 +57,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Estado do servico da NFC-e",
         descricao: "Pergunta a SEFAZ da UF do emitente se o servico de autorizacao da NFC-e esta em operacao (a NFC-e nao tem SVC; por isso nao e' o status_sefaz da NF-e). Servico parado volta com isError. Nao altera nada.",
         classe: Classe::Leitura,
+        uso: Uso::Consulta,
         schema: schemas::sem_argumentos,
     },
     Ferramenta {
@@ -60,6 +65,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Listar as NFC-e pendentes",
         descricao: "Lista, sem rede, as NFC-e que ainda dependem da SEFAZ (off-line por transmitir e enviadas sem resposta) com o prazo que resta, e diz em pode_fechar_caixa se o caixa pode fechar (nada pendente) e em aviso o que fazer e ate quando.",
         classe: Classe::Leitura,
+        uso: Uso::Local,
         schema: schemas::sem_argumentos,
     },
     Ferramenta {
@@ -67,6 +73,7 @@ pub(super) const FERRAMENTAS: [Ferramenta; 7] = [
         titulo: "Retomar as NFC-e pendentes",
         descricao: "Consulta a SEFAZ pela MESMA chave de cada NFC-e que ficou sem resultado e transmite as emitidas off-line; nunca gera outra nota no lugar. O resultado diz o que foi feito e, em pode_fechar_caixa, se sobrou algo. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
+        uso: Uso::Fiscal,
         schema: schemas::sem_argumentos,
     },
 ];

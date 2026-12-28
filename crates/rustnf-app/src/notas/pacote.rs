@@ -85,6 +85,17 @@ pub struct ResumoDoPacote {
     pub arquivos: usize,
 }
 
+/// O `.zip` do mes ainda na memoria ([`SelecaoDoMes::montar_zip`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PacoteMontado {
+    /// Os bytes do `.zip`.
+    pub bytes: Vec<u8>,
+    /// As chaves das notas que constam da lista mas nao tem XML na pasta de notas.
+    pub sem_xml: Vec<String>,
+    /// Quantos arquivos o `.zip` tem.
+    pub arquivos: usize,
+}
+
 impl ResumoDoPacote {
     /// Quantas notas de cada modelo entraram, em palavras: `3 notas de serviço, 2 NF-e e 1 NFC-e`. O modelo sem nota
     /// no mes nao aparece.
@@ -279,7 +290,7 @@ impl SelecaoDoMes {
             "por_emissao": self.por_emissao,
             "homologacao_fora": self.homologacao,
             "homologacao_dentro": self.homologacao_dentro,
-            "avisos": self.avisos_da_selecao(),
+            "avisos": self.avisos_dos_totais(),
         })
     }
 
@@ -303,6 +314,31 @@ impl SelecaoDoMes {
         raiz: &Path,
         destino: &Path,
     ) -> Result<Option<ResumoDoPacote>, ErroNotas> {
+        let Some(pacote) = self.montar_zip(raiz)? else {
+            return Ok(None);
+        };
+        atomico::gravar(destino, &pacote.bytes).map_err(|_| ErroNotas::Gravacao)?;
+        Ok(Some(ResumoDoPacote {
+            caminho: destino.to_path_buf(),
+            nfse: self.nfse.len(),
+            nfe: self.nfe.len(),
+            nfce: self.nfce.len(),
+            totais: self.totais(),
+            sem_xml: pacote.sem_xml,
+            por_emissao: self.por_emissao,
+            homologacao: self.homologacao,
+            homologacao_dentro: self.homologacao_dentro,
+            nfse_canceladas_sem_evento: self.nfse_canceladas_sem_evento.clone(),
+            arquivos: pacote.arquivos,
+        }))
+    }
+
+    /// Monta o `.zip` do mes na memoria, sem gravar nada. `raiz` e' a `[notas].pasta`. Mes sem nota: `None`.
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Leitura`] se um arquivo da pasta existe e nao se le; [`ErroNotas::Gravacao`] se o `.zip` nao se monta.
+    pub fn montar_zip(&self, raiz: &Path) -> Result<Option<PacoteMontado>, ErroNotas> {
         if self.vazia() {
             return Ok(None);
         }
@@ -354,26 +390,17 @@ impl SelecaoDoMes {
             montagem.adicionar("LEIA-ME.txt", texto.as_bytes(), &data_da_lista)?;
         }
         let arquivos = montagem.arquivos;
-        let bytes = montagem.terminar()?;
-        atomico::gravar(destino, &bytes).map_err(|_| ErroNotas::Gravacao)?;
-        Ok(Some(ResumoDoPacote {
-            caminho: destino.to_path_buf(),
-            nfse: self.nfse.len(),
-            nfe: self.nfe.len(),
-            nfce: self.nfce.len(),
-            totais: self.totais(),
+        Ok(Some(PacoteMontado {
+            bytes: montagem.terminar()?,
             sem_xml,
-            por_emissao: self.por_emissao,
-            homologacao: self.homologacao,
-            homologacao_dentro: self.homologacao_dentro,
-            nfse_canceladas_sem_evento: self.nfse_canceladas_sem_evento.clone(),
             arquivos,
         }))
     }
 
     /// Os avisos do pacote, uma frase cada (vao no `LEIA-ME.txt`): os de [`SelecaoDoMes::avisos_da_selecao`],
     /// nota sem XML na pasta e NFS-e escolhida pela emissao.
-    fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
+    #[must_use]
+    pub fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
         let mut v = self.avisos_da_selecao();
         if !sem_xml.is_empty() {
             v.push(format!(
@@ -390,6 +417,32 @@ impl SelecaoDoMes {
                     "nota de serviço entrou",
                     "notas de serviço entraram"
                 )
+            ));
+        }
+        v
+    }
+
+    /// Os avisos de quem so' quer os totais, sem arquivo nenhum: as notas de homologacao que entraram ou ficaram fora da
+    /// conta. A cancelada sem o evento nao entra aqui: a conta ja' a tem como cancelada.
+    #[must_use]
+    pub fn avisos_dos_totais(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        if self.homologacao_dentro > 0 {
+            v.push(format!(
+                "{} de homologação (ambiente de testes, sem valor fiscal) {} na conta: a configuração está em teste. Estes totais não são movimento real.",
+                quantas(self.homologacao_dentro, "nota", "notas"),
+                if self.homologacao_dentro == 1 { "entrou" } else { "entraram" }
+            ));
+        }
+        if self.homologacao > 0 {
+            v.push(format!(
+                "{} de homologação (ambiente de testes, sem valor fiscal) {} fora da conta.",
+                quantas(self.homologacao, "nota", "notas"),
+                if self.homologacao == 1 {
+                    "ficou"
+                } else {
+                    "ficaram"
+                }
             ));
         }
         v

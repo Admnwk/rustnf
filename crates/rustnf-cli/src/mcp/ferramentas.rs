@@ -11,8 +11,8 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::{
-    ferramentas_aguardando, ferramentas_cadastros, ferramentas_nfce, ferramentas_nfe,
-    ferramentas_recebidas, schemas, schemas_cadastros,
+    ferramentas_aguardando, ferramentas_cadastros, ferramentas_emitidas, ferramentas_nfce,
+    ferramentas_nfe, ferramentas_recebidas, schemas, schemas_cadastros,
 };
 use crate::acesso::{Classe, Contexto, Perfil};
 use crate::emissao;
@@ -31,7 +31,61 @@ pub struct Ferramenta {
     pub descricao: &'static str,
     /// O que ela faz: decide quem a ve e quem a chama (veja [`crate::acesso`]).
     pub classe: Classe,
+    /// O que uma chamada toca: vira as marcas (`annotations`) que o cliente MCP le para saber o que so' le e o que pede
+    /// confirmacao.
+    pub uso: Uso,
     pub(super) schema: fn() -> Value,
+}
+
+/// O que uma chamada da ferramenta toca. Diferente da [`Classe`], que decide quem pode chamar: `consultar_nfe` e' de
+/// leitura para o perfil, mas atualiza a pasta de notas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Uso {
+    /// So' calcula ou le a pasta.
+    Local,
+    /// Pergunta ao fisco e nao grava nada.
+    Consulta,
+    /// Pergunta ao fisco e guarda a resposta na pasta de notas.
+    Sincroniza,
+    /// Grava uma copia (o pacote do mes), sem mudar nota nem cadastro.
+    Copia,
+    /// Grava, troca ou apaga um cadastro.
+    Cadastro,
+    /// Emite, cancela ou registra documento fiscal: nao ha como desfazer.
+    Fiscal,
+}
+
+impl Uso {
+    /// O que a chamada toca para quem tem este `perfil`. No `preparar`, a ferramenta de efeito so' cria um pedido aguardando
+    /// a confirmacao de uma pessoa. No `leitura`, a unica de efeito que aparece e' `baixar_recebida`, que ali so' baixa (a
+    /// ciencia e' recusada).
+    fn no_perfil(self, perfil: Option<Perfil>) -> Self {
+        match (self, perfil) {
+            (Self::Fiscal, Some(Perfil::Preparar)) => Self::Copia,
+            (Self::Fiscal, Some(Perfil::Leitura)) => Self::Sincroniza,
+            _ => self,
+        }
+    }
+
+    /// As marcas da especificacao (`ToolAnnotations`, revisoes 2025-11-25 e 2026-07-28), todas ditas: o padrao de quem falta
+    /// e' o pior caso, e o cliente pediria confirmacao ate' para calcular.
+    fn marcas(self) -> Value {
+        // (so' le, pode estragar ou nao tem volta, repetir nao muda nada, fala com o fisco)
+        let (le, estraga, repete, fora) = match self {
+            Self::Local => (true, false, true, false),
+            Self::Consulta => (true, false, true, true),
+            Self::Sincroniza => (false, false, true, true),
+            Self::Copia => (false, false, false, false),
+            Self::Cadastro => (false, true, true, false),
+            Self::Fiscal => (false, true, false, true),
+        };
+        json!({
+            "readOnlyHint": le,
+            "destructiveHint": estraga,
+            "idempotentHint": repete,
+            "openWorldHint": fora,
+        })
+    }
 }
 
 const FERRAMENTAS: [Ferramenta; 11] = [
@@ -40,6 +94,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Previa do IBS e da CBS",
         descricao: "Calcula a previa da base de calculo e do IBS/CBS de um servico, como a calculadora da Receita Federal. E' previa: vale o que voltar na NFS-e autorizada.",
         classe: Classe::Livre,
+        uso: Uso::Local,
         schema: schemas::operacao,
     },
     Ferramenta {
@@ -47,6 +102,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Conferir a DPS",
         descricao: "Confere a DPS contra as regras do Anexo I sem enviar nada. Recusa volta com isError e o campo recusado. Campo que a DPS nao conhece (nome errado) nao e' recusa: volta listado em campos_desconhecidos. Aceita cliente e servico por referencia (o apelido do cliente e o codigo do servico cadastrados): o programa completa o tomador, o servico e o valor pelo cadastro, e tambem o emitente e o numero provisorio, e devolve em cliente e servico o que usou; so' com o servidor iniciado com emissao e o Bearer, porque o cadastro tem dados de pessoas.",
         classe: Classe::Livre,
+        uso: Uso::Local,
         schema: schemas_cadastros::dps_por_referencia,
     },
     Ferramenta {
@@ -54,6 +110,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Montar o XML da DPS",
         descricao: "Monta o XML da DPS (nao assinado) a partir do pedido. Aceita cliente e servico por referencia, como conferir_dps (so' com emissao e Bearer).",
         classe: Classe::Livre,
+        uso: Uso::Local,
         schema: schemas_cadastros::dps_por_referencia,
     },
     Ferramenta {
@@ -61,6 +118,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Gerar o DANFSe",
         descricao: "Gera o DANFSe em PDF (NT 008) a partir do XML da NFS-e autorizada. O PDF volta em base64 num recurso embutido.",
         classe: Classe::Livre,
+        uso: Uso::Local,
         schema: schemas::danfse,
     },
     Ferramenta {
@@ -68,6 +126,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Emitir a NFS-e",
         descricao: "Monta, assina com o certificado A1 do servidor e envia a DPS a Sefin Nacional. O emitente da configuracao do servidor completa o que o pedido nao traz; com pasta de notas configurada, o numero da DPS pode faltar (vale o proximo da serie) e a nota autorizada e' guardada. Campo que a DPS nao conhece (nome errado) recusa o pedido antes do envio. Aceita cliente e servico por referencia (o apelido do cliente e o codigo do servico cadastrados; veja listar_clientes e listar_servicos): o cadastro completa o tomador, o servico, o valor, a aliquota e o IBS/CBS so' onde o pedido nao traz, a referencia ambigua e' recusada com a lista dos candidatos, e o resultado devolve em cliente e servico o que foi usado. Confira antes com conferir_dps. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
+        uso: Uso::Fiscal,
         schema: schemas_cadastros::dps_de_emissao_por_referencia,
     },
     Ferramenta {
@@ -75,6 +134,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Consultar a NFS-e",
         descricao: "Consulta uma NFS-e na Sefin Nacional pela chave de acesso, com o certificado A1 do servidor. Nao altera nada.",
         classe: Classe::Leitura,
+        uso: Uso::Consulta,
         schema: schemas::consulta,
     },
     Ferramenta {
@@ -82,6 +142,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Cancelar a NFS-e",
         descricao: "Registra o cancelamento (evento 101101) da NFS-e e, com pasta de notas configurada, marca a nota como cancelada nela. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
+        uso: Uso::Fiscal,
         schema: schemas::cancelamento,
     },
     Ferramenta {
@@ -89,6 +150,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Consultar a DPS",
         descricao: "Consulta na Sefin Nacional a DPS pelo Id (ou pelo numero e a serie, com o emitente da configuracao do servidor) e devolve a chave da NFS-e que ela gerou; com com_nota, a nota tambem. DPS sem NFS-e volta como nao encontrada. Nao altera nada.",
         classe: Classe::Leitura,
+        uso: Uso::Consulta,
         schema: schemas::consulta_dps,
     },
     Ferramenta {
@@ -96,6 +158,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Consultar um evento da NFS-e",
         descricao: "Consulta na Sefin Nacional um evento da NFS-e pela chave, o tipo (tpEvento) e a sequencia. O evento devolvido e' conferido contra a chave e o tipo pedidos. Evento que nao existe volta como nao encontrado. Nao altera nada.",
         classe: Classe::Leitura,
+        uso: Uso::Consulta,
         schema: schemas::consulta_evento,
     },
     Ferramenta {
@@ -103,6 +166,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Registrar um evento da NFS-e",
         descricao: "Registra um evento que o contribuinte pede, com o certificado A1 do servidor (por exemplo 101103, pedido de analise fiscal para cancelamento; com pasta de notas configurada, a nota passa a em analise fiscal). Nao serve para o cancelamento (use cancelar_nfse) nem para eventos do fisco. Operacao com efeito fiscal.",
         classe: Classe::Efeito,
+        uso: Uso::Fiscal,
         schema: schemas::registro_de_evento,
     },
     Ferramenta {
@@ -110,6 +174,7 @@ const FERRAMENTAS: [Ferramenta; 11] = [
         titulo: "Atualizar a situacao das notas",
         descricao: "Confere na Sefin Nacional a situacao das notas da pasta de notas do servidor (cancelada, substituida, em analise fiscal) e atualiza o indice. Uma consulta por vez, com intervalo entre elas; um filtro (periodo, situacao, busca) limita o lote. Nota que a pasta da como cancelada ou substituida e a Sefin nao mostra assim nunca volta para autorizada: volta nas falhas. Altera so' o indice da pasta de notas.",
         classe: Classe::Leitura,
+        uso: Uso::Sincroniza,
         schema: schemas::atualizacao,
     },
 ];
@@ -122,6 +187,7 @@ pub fn buscar(nome: &str) -> Option<&'static Ferramenta> {
         .chain(ferramentas_nfe::FERRAMENTAS.iter())
         .chain(ferramentas_nfce::FERRAMENTAS.iter())
         .chain(ferramentas_recebidas::FERRAMENTAS.iter())
+        .chain(ferramentas_emitidas::FERRAMENTAS.iter())
         .chain(ferramentas_cadastros::FERRAMENTAS.iter())
         .chain(ferramentas_aguardando::FERRAMENTAS.iter())
         .find(|f| f.nome == nome)
@@ -134,6 +200,7 @@ pub fn todas() -> impl Iterator<Item = &'static Ferramenta> {
         .chain(ferramentas_nfe::FERRAMENTAS.iter())
         .chain(ferramentas_nfce::FERRAMENTAS.iter())
         .chain(ferramentas_recebidas::FERRAMENTAS.iter())
+        .chain(ferramentas_emitidas::FERRAMENTAS.iter())
         .chain(ferramentas_cadastros::FERRAMENTAS.iter())
         .chain(ferramentas_aguardando::FERRAMENTAS.iter())
 }
@@ -160,6 +227,7 @@ pub fn listar(perfil: Option<Perfil>) -> Vec<Value> {
                 "title": f.titulo,
                 "description": descricao,
                 "inputSchema": (f.schema)(),
+                "annotations": f.uso.no_perfil(perfil).marcas(),
             })
         })
         .collect()
@@ -408,6 +476,12 @@ async fn rodar(
             .any(|x| x.nome == n) =>
         {
             ferramentas_recebidas::rodar(n, estado, args).await
+        }
+        n if ferramentas_emitidas::FERRAMENTAS
+            .iter()
+            .any(|x| x.nome == n) =>
+        {
+            ferramentas_emitidas::rodar(n, estado, args).await
         }
         n if ferramentas_cadastros::FERRAMENTAS
             .iter()
