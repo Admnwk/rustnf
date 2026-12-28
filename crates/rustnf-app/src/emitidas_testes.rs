@@ -273,3 +273,26 @@ fn o_mes_vazio_diz_a_nota_que_pode_ter_saido() {
     assert!(matches!(e, Erro::NaoEncontrada(_)), "{e:?}");
     assert!(e.to_string().contains("sem resposta da Sefin"), "{e}");
 }
+
+/// A anotacao que nao diz o ambiente entra na conta do mes como de producao: a lista nao pode chama-la de teste.
+#[test]
+fn a_nota_sem_resposta_diz_o_ambiente_so_quando_sabe() {
+    let p = PastaTemporaria::nova("emitidas-sem-resposta-ambiente");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    for (numero, ambiente) in [(1, 1), (2, 2), (3, 0)] {
+        notas
+            .anotar_sem_resposta(&crate::notas::SemResposta {
+                serie: "1".into(),
+                numero,
+                ambiente,
+                enviada_em: 1_794_747_600,
+                ..crate::notas::SemResposta::default()
+            })
+            .unwrap();
+    }
+    let v = listar(p.caminho(), &pedido(json!({"modelo": "nfse"}))).unwrap();
+    let ditos: Vec<_> = (v["sem_resposta"].as_array().unwrap().iter())
+        .map(|s| &s["ambiente"])
+        .collect();
+    assert_eq!(ditos, [&json!("producao"), &json!("teste"), &Value::Null]);
+}

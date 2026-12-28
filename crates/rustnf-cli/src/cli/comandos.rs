@@ -190,6 +190,7 @@ async fn despachar(comando: Comando, config: Option<&Path>, cofre: &dyn Cofre) -
             acao: AcaoSefin::Testar(a),
         } => sefin_testar(&a, config, cofre).await,
         Comando::Completar { shell } => completar(shell),
+        Comando::Openapi => escrever_json(&crate::http::openapi::documento()),
     }
 }
 

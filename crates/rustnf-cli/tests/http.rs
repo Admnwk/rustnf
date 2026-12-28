@@ -32,6 +32,29 @@ async fn health_diz_se_a_emissao_esta_ligada() {
 }
 
 #[tokio::test]
+async fn o_openapi_sai_sem_token_e_igual_com_e_sem_emissao() {
+    let mut vistos = Vec::new();
+    for app in [app_leitura(), app_emissao(Falso::default())] {
+        let (st, _, corpo) = enviar(&app, requisicao("GET", "/openapi.json", &[], vec![])).await;
+        assert_eq!(st, StatusCode::OK);
+        vistos.push(json_do_corpo(&corpo));
+    }
+    assert_eq!(vistos[0], vistos[1]);
+    let v = &vistos[0];
+    assert_eq!(v["openapi"], "3.1.0");
+    assert_eq!(v["info"]["version"], env!("CARGO_PKG_VERSION"));
+    let emitir = &v["paths"]["/nfe/emitir"]["post"];
+    assert_eq!(emitir["operationId"], "emitir_nfe");
+    assert!(emitir["responses"]["202"].is_object());
+    // a referencia que aponta para o nada quebra o gerador de cliente
+    let texto = v.to_string();
+    for r in texto.split("\"$ref\":\"#").skip(1) {
+        let alvo = r.split('"').next().unwrap_or_default();
+        assert!(v.pointer(alvo).is_some(), "{alvo} nao existe");
+    }
+}
+
+#[tokio::test]
 async fn calcular_base_tributos_e_os_dois_juntos() {
     let app = app_leitura();
     let previa = casos("reforma_previa.json");
