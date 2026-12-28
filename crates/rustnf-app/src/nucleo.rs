@@ -199,17 +199,22 @@ pub fn calcular_com(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
 }
 
 /// A base no ano de regime da data dos `tributos`: em janeiro e fevereiro de 2027 o PIS e a COFINS ainda se cobram e saem
-/// da base, como em 2026. Sem a data, ou com ela em outro ano, vale o ano que veio.
-fn no_ano_de_regime(base: &EntradaBase, tributos: Option<&Value>) -> EntradaBase {
+/// da base, como em 2026. Sem a data, vale o ano que veio; o ano que nao e' o dela se recusa, porque a base e as aliquotas
+/// sairiam de epocas diferentes.
+fn no_ano_de_regime(base: &EntradaBase, tributos: Option<&Value>) -> Result<EntradaBase, Erro> {
     let mut base = base.clone();
     let data = tributos.and_then(|t| t["data"].as_str());
     // a data que nao serve e' recusada logo adiante, na conta dos tributos
-    if let Some((data, Ok(regime))) = data.map(|d| (d, ano_da_reforma(d))) {
-        if data.trim().starts_with(&base.ano.to_string()) {
-            base.ano = regime;
+    if let Some((data, Ok(regime))) = data.map(|d| (d.trim(), ano_da_reforma(d))) {
+        if base.ano != regime && !data.starts_with(&base.ano.to_string()) {
+            return Err(Erro::recusa(
+                "base.ano",
+                format!("{} nao e' o ano de tributos.data ({data})", base.ano),
+            ));
         }
+        base.ano = regime;
     }
-    base
+    Ok(base)
 }
 
 /// So' o ano 2027, sem a data, nao diz se o mes e' de antes da cobranca, quando o PIS e a COFINS ainda saem da base: se a base
@@ -248,7 +253,8 @@ fn calcular_fixo(op: &Operacao, padrao: &Publicadas) -> Result<Value, Erro> {
     let base = op
         .base
         .as_ref()
-        .map(|b| no_ano_de_regime(b, op.tributos.as_ref()));
+        .map(|b| no_ano_de_regime(b, op.tributos.as_ref()))
+        .transpose()?;
     let mut bases = base.as_ref().map(previa::bases).transpose()?;
     if let (Some(e), Some(b)) = (&base, &mut bases) {
         b.avisos

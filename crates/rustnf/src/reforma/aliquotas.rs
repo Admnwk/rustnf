@@ -334,8 +334,17 @@ pub fn aliquotas_com(
     };
     if ano_da_reforma(data)? != ano && !simples_nacional && b.confirmado {
         let dia = data_iso(data)?;
-        if !tem_cbs(&vigente(p_ano, ano, &dia)?.0) {
-            // antes da cobranca, a tabela informada sem CBS na data (so' o IBS, ou a CBS a partir de marco)
+        let informada = vigente(p_ano, ano, &dia)?.0;
+        if !tem_cbs(&informada) {
+            // antes da cobranca, a tabela informada sem CBS na data (so' o IBS, ou a CBS a partir de marco): o IBS dela
+            // passa pela mesma conferencia de sempre, com a CBS embarcada no lugar da que falta
+            let completa = Publicada {
+                cbs: e_ano.cbs.clone(),
+                cbs_referencia: e_ano.cbs_referencia.clone(),
+                ..informada
+            };
+            let so_ela = [(ano, completa)].into_iter().collect();
+            aliquotas_base(data, Some(&so_ela), simples_nacional)?;
             b.avisos.push(format!(
                 "a tabela informada para {ano} nao traz a CBS que vale em {dia}: o destaque leva a publicada que a lib \
                  embarcou ({})",

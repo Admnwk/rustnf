@@ -86,3 +86,24 @@ fn a_base_de_2027_sem_a_data_avisa_do_pis_e_da_cofins() {
         ("1000.00".into(), false)
     );
 }
+
+/// A base de um ano com as aliquotas de outro nao sai: o pedido se recusa e diz o campo.
+#[test]
+fn o_ano_da_base_que_nao_e_o_da_data_se_recusa() {
+    let conta = |ano: i32, data: &str| {
+        let texto = format!(
+            r#"{{"base": {{"ano": {ano}, "op_simples": 1, "servico": "1000", "pis": "16.50"}},
+                "tributos": {{"data": "{data}", "cst": "000", "cclass_trib": "000001"}}}}"#
+        );
+        calcular(&ler_operacao(&texto).unwrap())
+    };
+    for (ano, data) in [(2027, "2026-12-15"), (2026, "2027-03-10")] {
+        let e = conta(ano, data).unwrap_err();
+        assert!(format!("{e:?}").contains("base.ano"), "{ano} {data}: {e:?}");
+    }
+    // em janeiro e fevereiro de 2027 servem o ano civil e o de regime
+    for ano in [2026, 2027] {
+        let v = conta(ano, "2027-01-15").unwrap();
+        assert_eq!(v["bases"]["regime_regular"], "983.50", "{ano}");
+    }
+}

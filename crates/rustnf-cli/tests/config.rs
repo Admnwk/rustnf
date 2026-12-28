@@ -1091,7 +1091,7 @@ fn inicio_da_cobranca_que_nao_serve_e_recusado_com_o_campo() {
             vec![],
         ),
     ] {
-        let s = cbs_de_fevereiro_de_2027(toml, &env);
+        let s = servico_de_fevereiro_de_2027(toml, &env);
         assert_eq!(s.codigo, 2, "{toml:?} {env:?}: {}", s.err);
         assert!(s.err.contains("inicio_cobranca"), "{}", s.err);
         assert!(s.out.is_empty(), "{}", s.out);

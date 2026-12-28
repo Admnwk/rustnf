@@ -185,8 +185,13 @@ fn a_tabela_informada_vale_em_janeiro_e_sem_a_cbs_fica_a_embarcada_com_aviso() {
         );
     }
     // o IBS de 2027 e' fixado em lei tambem no destaque de janeiro
-    let e = em_janeiro(json!({"2027": {"cbs": "10.4", "ibs_uf": "0.1"}})).unwrap_err();
-    assert_eq!(e.regra, "fixado_em_lei");
+    for errada in [
+        json!({"2027": {"cbs": "10.4", "ibs_uf": "0.1"}}),
+        json!({"2027": {"ibs_uf": "0.1"}}),
+    ] {
+        let e = em_janeiro(errada).unwrap_err();
+        assert_eq!(e.regra, "fixado_em_lei");
+    }
 }
 
 #[test]
