@@ -138,6 +138,23 @@ impl Resultado {
     }
 
     /// Junta os alertas do protocolo da nota autorizada (e os poe na frase). Fora da autorizada nao muda nada.
+    /// A chave esta autorizada, mas com outro conteudo (o `digVal` do protocolo nao e' o da nota enviada): diz isso na frase.
+    pub(crate) fn com_conteudo(
+        mut self,
+        prot: Option<&super::resposta::ProtNfe>,
+        nfe: Option<&str>,
+    ) -> Self {
+        let outro =
+            matches!((prot, nfe), (Some(p), Some(n)) if !super::resposta::cobre_a_nota(p, n));
+        if self.autorizada() && outro {
+            self.frase.push_str(
+                " ATENCAO: a SEFAZ autorizou esta chave com OUTRO conteudo (o digVal do protocolo nao e' o desta NF-e): o XML \
+                 enviado agora nao vale, e o autorizado e' o do primeiro envio.",
+            );
+        }
+        self
+    }
+
     pub(crate) fn com_alertas(mut self, alertas: &[super::resposta::Alerta]) -> Self {
         if self.autorizada() && !alertas.is_empty() {
             let lista: Vec<String> = alertas

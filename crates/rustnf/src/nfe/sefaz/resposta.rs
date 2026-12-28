@@ -548,6 +548,18 @@ pub fn ler_consulta(texto: &str) -> Result<RetConsulta, ErroResposta> {
     })
 }
 
+/// O protocolo cobre ESTA nota? O `digVal` e' o resumo da NF-e que a SEFAZ processou (MOC 7.00, leiaute do `protNFe`), o mesmo
+/// `DigestValue` da assinatura dela. Sem um dos dois nao ha o que comparar: `true`.
+#[must_use]
+pub fn cobre_a_nota(prot: &ProtNfe, nfe_assinada: &str) -> bool {
+    let da_sefaz = prot.digest.trim();
+    let da_nota = nfe_assinada
+        .split_once("<DigestValue>")
+        .and_then(|(_, r)| r.split_once("</DigestValue>"))
+        .map_or("", |(d, _)| d.trim());
+    da_sefaz.is_empty() || da_nota.is_empty() || da_sefaz == da_nota
+}
+
 /// O `nfeProc`: a NF-e como foi enviada, sem tocar num byte, mais o `protNFe` como a SEFAZ o mandou.
 #[must_use]
 pub fn nfe_proc(nfe_assinada: &str, prot_cru: &str) -> String {

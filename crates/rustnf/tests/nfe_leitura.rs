@@ -305,3 +305,20 @@ fn no_grupo_montado_a_mao_com_os_dois_vale_o_do_gis() {
         ]
     );
 }
+
+/// Um arquivo feito com milhares de grupos um dentro do outro acabava com a pilha e derrubava o programa.
+#[test]
+fn o_xml_aninhado_demais_e_recusado_sem_derrubar() {
+    let com = |niveis: usize| {
+        format!(
+            "<NFe xmlns=\"http://www.portalfiscal.inf.br/nfe\"><infNFe versao=\"4.00\" Id=\"NFe1\"><compra>{}{}</compra></infNFe></NFe>",
+            "<a>".repeat(niveis),
+            "</a>".repeat(niveis)
+        )
+    };
+    let e = rustnf::nfe::ler(com(50_000).as_bytes()).unwrap_err();
+    assert!(matches!(e, ErroLeitura::MalFormado), "{e:?}");
+    // a profundidade de um arquivo de verdade segue para as outras conferencias
+    let e = rustnf::nfe::ler(com(20).as_bytes()).unwrap_err();
+    assert!(!matches!(e, ErroLeitura::MalFormado), "{e:?}");
+}

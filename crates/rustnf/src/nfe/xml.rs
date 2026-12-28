@@ -176,7 +176,41 @@ pub(super) fn abrir(texto: &str) -> R<roxmltree::Document<'_>> {
     if !matches!(d.root_element().tag_name().namespace(), None | Some(NS)) {
         return Err(ErroLeitura::OutroLeiaute);
     }
+    if fundo_demais(d.root_element()) {
+        return Err(ErroLeitura::MalFormado);
+    }
     Ok(d)
+}
+
+/// O leiaute nao chega a 20 niveis. A leitura desce grupo a grupo, e um arquivo feito para isso, com milhares de grupos um
+/// dentro do outro, acabaria com a pilha e derrubaria o programa.
+const NIVEIS: usize = 100;
+
+/// Ha elemento abaixo de [`NIVEIS`]? Anda pelo documento sem recursao.
+fn fundo_demais(raiz: No) -> bool {
+    let (mut n, mut nivel) = (raiz, 0usize);
+    loop {
+        if let Some(filho) = n.first_child() {
+            nivel += 1;
+            if nivel > NIVEIS {
+                return true;
+            }
+            n = filho;
+            continue;
+        }
+        while n.next_sibling().is_none() || nivel == 0 {
+            match n.parent() {
+                Some(pai) if nivel > 0 => {
+                    n = pai;
+                    nivel -= 1;
+                }
+                _ => return false,
+            }
+        }
+        if let Some(irmao) = n.next_sibling() {
+            n = irmao;
+        }
+    }
 }
 
 // ---------------------------------------------------------------- elementos

@@ -493,3 +493,23 @@ fn vprod_absurdo_e_recusado_sem_parar_o_programa() {
         assert!(r.is_err(), "{v}: montou");
     }
 }
+
+/// `1.000...0` e' 1: com 18 zeros depois da virgula, a multiplicacao passava do que cabe na conta e o produto de R$ 1000,00
+/// saia por R$ 170,14, sem erro nem aviso.
+#[test]
+fn os_zeros_a_direita_nao_mudam_o_valor_da_nota() {
+    for zeros in [0, 2, 10, 17, 18, 19, 24] {
+        let z = "0".repeat(zeros);
+        let ponto = if zeros == 0 { "" } else { "." };
+        let mut p = pedido_basico();
+        p["pagamentos"] = json!([{"t_pag": "01", "valor": "1000.00"}]);
+        p["itens"][0]["quantidade"] = json!(format!("1{ponto}{z}"));
+        p["itens"][0]["valor_unitario"] = json!(format!("1000{ponto}{z}"));
+        let m = montar(&nota_de_json(&p).unwrap()).unwrap();
+        assert!(
+            m.xml.contains("<vProd>1000.00</vProd>") && m.xml.contains("<vNF>1000.00</vNF>"),
+            "{zeros} zeros: {}",
+            m.xml
+        );
+    }
+}

@@ -221,6 +221,11 @@ impl<T: Transporte> ClienteSefaz<T> {
                 .recuperar(ctx, "o lote voltou sem o protocolo desta nota", false)
                 .await;
         };
+        if !p.tp_amb.is_empty() && p.tp_amb != pedidos::tp_amb(self.ambiente).to_string() {
+            return self
+                .recuperar(ctx, "o protocolo e' do outro ambiente", false)
+                .await;
+        }
         let cs = p.cstat.as_str();
         let desfecho = if cstat::AUTORIZADA.contains(&cs) {
             if p.numero.is_empty() {
@@ -231,7 +236,8 @@ impl<T: Transporte> ClienteSefaz<T> {
                 cstat: p.cstat.clone(),
                 motivo: p.motivo.clone(),
                 protocolo: p.numero.clone(),
-                nfe_proc: Some(resposta::nfe_proc(ctx.nfe, &p.cru)),
+                nfe_proc: resposta::cobre_a_nota(p, ctx.nfe)
+                    .then(|| resposta::nfe_proc(ctx.nfe, &p.cru)),
             }
         } else if cstat::DENEGADA.contains(&cs) {
             Desfecho::Denegada {
@@ -253,7 +259,9 @@ impl<T: Transporte> ClienteSefaz<T> {
             }
         };
         Ok(fechar(
-            Resultado::novo(desfecho, ctx.chave).com_alertas(&p.alertas),
+            Resultado::novo(desfecho, ctx.chave)
+                .com_alertas(&p.alertas)
+                .com_conteudo(Some(p), Some(ctx.nfe)),
             ctx,
             retorno,
             recibo,
@@ -350,15 +358,14 @@ impl<T: Transporte> ClienteSefaz<T> {
             Ok(x) => x,
             Err(e) => return Ok(sem(e.to_string())),
         };
-        let alertas = ret
-            .protocolo
-            .as_ref()
-            .filter(|p| p.chave == chave)
+        let prot = ret.protocolo.as_ref().filter(|p| p.chave == chave);
+        let alertas = prot
             .map(|p| p.alertas.clone())
             // CALADO-OK: sem protocolo desta chave nao ha alerta; o desfecho (sem resposta, rejeitada...) diz o resto
             .unwrap_or_default();
-        let mut res = Resultado::novo(Self::desfecho_da_consulta(&ret, chave, nfe), chave)
-            .com_alertas(&alertas);
+        let mut res = Resultado::novo(self.desfecho_da_consulta(&ret, chave, nfe), chave)
+            .com_alertas(&alertas)
+            .com_conteudo(prot, nfe);
         res.xml_retorno = r.texto;
         res.detalhe = format!("cStat {}", ret.cab.cstat);
         Ok(res)

@@ -369,7 +369,7 @@ fn crate_brasilia() -> chrono::FixedOffset {
 
 /// Abre o A1 a partir dos BYTES do .pfx/.p12 (leia o arquivo antes). Erro = frase de tela.
 pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado> {
-    use p12_keystore::{KeyStore, Pkcs12ImportPolicy};
+    use p12_keystore::{KeyStore, KeyStoreEntry, Pkcs12ImportPolicy};
     if pfx.is_empty() {
         return Err(ErroCertificado(
             "O arquivo do certificado esta vazio.".into(),
@@ -381,7 +381,15 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
             _ => "O arquivo nao e' um certificado A1 valido (.pfx/.p12).".into(),
         })
     })?;
-    let (_, cadeia) = ks.private_key_chain().ok_or_else(|| {
+    // o arquivo com dois certificados (o renovado exportado junto do velho): vale o que vence por ultimo
+    let cadeia = ks
+        .entries()
+        .filter_map(|(_, e)| match e {
+            KeyStoreEntry::PrivateKeyChain(c) => Some(c),
+            _ => None,
+        })
+        .max_by_key(|c| vence_em(c.certs().iter().map(|x| x.as_der())));
+    let cadeia = cadeia.ok_or_else(|| {
         ErroCertificado(
             "O arquivo nao traz a chave privada junto do certificado (exporte o A1 com a chave)."
                 .into(),
@@ -423,6 +431,14 @@ pub fn carregar(pfx: &[u8], senha: &str) -> Result<Certificado, ErroCertificado>
     };
     certs.retain(|d| *d != titular_der);
     montar(chave, titular_der, certs)
+}
+
+/// Quando vence o certificado do titular de uma cadeia (o primeiro dela), em segundos Unix; sem certificado, nunca valeu.
+fn vence_em<'a>(mut certs: impl Iterator<Item = &'a [u8]>) -> i64 {
+    certs
+        .next()
+        .and_then(|d| x509_parser::parse_x509_certificate(d).ok())
+        .map_or(i64::MIN, |(_, c)| c.validity().not_after.timestamp())
 }
 
 /// O certificado `der` e' o da `chave` (mesmo modulo RSA).

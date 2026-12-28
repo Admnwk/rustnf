@@ -571,19 +571,29 @@ impl<T: Transporte> ClienteSefaz<T> {
 
     /// Monta o desfecho da consulta a partir do retorno (`retConsSitNFe`).
     pub(super) fn desfecho_da_consulta(
+        &self,
         ret: &resposta::RetConsulta,
         chave: &str,
         nfe: Option<&str>,
     ) -> Desfecho {
         let cs = ret.cab.cstat.as_str();
         let (cstat_, motivo) = (ret.cab.cstat.clone(), ret.cab.motivo.clone());
-        // so' vale o protocolo que e' DESTA chave: o de outra nota nao autoriza esta
-        let prot = ret.protocolo.as_ref().filter(|p| p.chave == chave);
+        // a resposta sobre outra chave nao diz nada desta: nem autorizada, nem cancelada
+        if !ret.chave.is_empty() && ret.chave != chave {
+            return Desfecho::SemResposta;
+        }
+        // so' vale o protocolo que e' DESTA chave e deste ambiente: o de outra nota nao autoriza esta
+        let ambiente = super::pedidos::tp_amb(self.ambiente).to_string();
+        let prot = ret
+            .protocolo
+            .as_ref()
+            .filter(|p| p.chave == chave && (p.tp_amb.is_empty() || p.tp_amb == ambiente));
         let proc_ = |p: &resposta::ProtNfe| {
             nfe.filter(|_| {
                 cstat::AUTORIZADA.contains(&p.cstat.as_str())
                     || cstat::DENEGADA.contains(&p.cstat.as_str())
             })
+            .filter(|n| resposta::cobre_a_nota(p, n))
             .map(|n| resposta::nfe_proc(n, &p.cru))
         };
         if cstat::AUTORIZADA.contains(&cs) {
@@ -595,7 +605,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                         cstat: cstat_,
                         motivo,
                         protocolo: p.numero.clone(),
-                        nfe_proc: nfe.map(|n| resposta::nfe_proc(n, &p.cru)),
+                        nfe_proc: proc_(p),
                     }
                 }
                 _ => Desfecho::SemResposta,
