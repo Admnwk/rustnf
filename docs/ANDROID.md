@@ -13,6 +13,10 @@ nota, producao restrita por padrao), importa o certificado A1 (a senha fica cifr
 Keystore e o arquivo so' na pasta privada do app, sem copia na nuvem), testa a conexao com o SEFIN e emite a NFS-e.
 Quem nao marca "Guardar a senha neste aparelho" digita a senha a cada uso; ela nao fica salva.
 
+Quem guarda a senha pode ligar, em Certificado, "Pedir a digital ou o PIN do celular para emitir e cancelar". A senha passa a ser
+cifrada por uma chave do Android Keystore que so' abre nos segundos seguintes a identificacao do titular do aparelho: nem o proprio
+app a le antes disso. Cadastrar outra digital nao muda nada; tirar a trava de tela apaga a chave, e o app volta a pedir a senha.
+
 O app emite para os tres regimes. O MEI nao informa mais nada. A ME/EPP escolhe, em "Sua empresa", como o Simples apura
 os tributos e informa o percentual aproximado deles; quem nao e' optante informa o percentual federal, estadual ou
 municipal: sem isso a Sefin recusa a nota (E0166, E0712 e E0713), e o app diz o que falta antes de enviar. Fora do MEI,

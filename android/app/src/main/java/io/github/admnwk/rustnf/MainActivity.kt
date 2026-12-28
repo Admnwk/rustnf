@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -61,6 +62,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.Switch
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -325,14 +328,19 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
     val notasLidas = remember(versaoEstado) { runCatching { motor.notasEmitidas().size } }
     val empresa = empresaLida.getOrNull()
     val temCertificado = remember(versaoEstado) { motor.temCertificado() }
-    val temSenha = remember(versaoEstado) { senhas.ler() != null }
+    val temSenha = remember(versaoEstado) { senhas.tem() }
+    // a senha que so' abre com o titular do aparelho nao se le aqui: vale a validade anotada quando ele ligou isso
+    val pedeDono = remember(versaoEstado) { senhas.pedeDono }
+    val diasComDono = remember(versaoEstado) { diasAte(senhas.validoAte, java.time.LocalDate.now()) }
     // ter o arquivo e a senha nao basta: o A1 vencido aparecia como pronto. Sem a senha guardada nao da' para abri-lo aqui
     var certificado by remember(versaoEstado) { mutableStateOf<Result<ResumoCertificado>?>(null) }
     androidx.compose.runtime.LaunchedEffect(versaoEstado) {
-        val s = senhas.ler() ?: return@LaunchedEffect
+        val s = senhas.lerSemPedir() ?: return@LaunchedEffect
         if (temCertificado) certificado = withContext(Dispatchers.IO) { runCatching { motor.certificado(s) } }
     }
-    val certificadoOk = certificado?.getOrNull()?.ok
+    val perdida = remember(versaoEstado) { senhas.perdida }
+    val certificadoOk =
+        if (pedeDono) certificadoServe(diasComDono, senhas.conferidoPara, empresa?.cnpj.orEmpty()) else certificado?.getOrNull()?.ok
     val temEmpresa = empresa != null && empresa.cnpj.isNotEmpty()
     // ME/EPP e nao optante: sem o regime de apuracao ou o percentual de tributos a Receita recusa toda nota
     val faltaLida = remember(versaoEstado) { runCatching { motor.faltaNaEmpresa() } }
@@ -363,7 +371,14 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         2, stringResource(R.string.passo2_titulo),
         when {
             !temCertificado -> stringResource(R.string.passo2_sem_certificado)
+            perdida -> stringResource(R.string.dono_perdida)
             !temSenha -> stringResource(R.string.passo2_sem_senha)
+            pedeDono && diasComDono != null && diasComDono < 0 ->
+                stringResource(R.string.passo2_vencido, dataParaTela(senhas.validoAte.orEmpty()))
+            pedeDono && certificadoOk != true -> stringResource(R.string.passo2_dono_conferir)
+            pedeDono && diasComDono != null && diasComDono <= 30 ->
+                pluralStringResource(R.plurals.passo2_dono_vence, diasComDono.toInt(), diasComDono.toInt())
+            pedeDono -> stringResource(R.string.passo2_dono)
             else -> certificado?.fold(
                 { r -> if (r.ok && r.avisos.isEmpty()) stringResource(R.string.passo2_pronto) else (listOf(r.frase) + r.avisos).joinToString("\n") },
                 { mensagem(it, generico) },
@@ -756,7 +771,12 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
 
     val falhaGenerica = stringResource(R.string.falha_generica)
     val senhaNaoGuardada = stringResource(R.string.certificado_senha_nao_guardada)
+    val donoFalhou = stringResource(R.string.dono_falhou)
+    val donoDesistiu = stringResource(R.string.dono_desistiu)
+    val nadaMudou = stringResource(R.string.dono_nada_mudou)
+    var perdida by remember { mutableStateOf(senhas.perdida) }
     var pedindoSenha by remember { mutableStateOf(false) }
+    var temSenha by remember { mutableStateOf(senhas.tem()) }
     var removendo by remember { mutableStateOf(false) }
     fun testar(s: String) {
         ocupado = true
@@ -768,6 +788,25 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
         }
     }
     if (pedindoSenha) PedirSenha({ pedindoSenha = false }) { testar(it) }
+    val comDono = lembrarDono()
+    var pedeDono by remember { mutableStateOf(senhas.pedeDono) }
+
+    /** Liga ou desliga a identificacao do titular do aparelho: nos dois casos ele se identifica, e a senha se cifra de novo. */
+    fun trocarDono(ligar: Boolean) = comDono({ falhaTexto = nadaMudou }) {
+        ocupado = true
+        falhaTexto = null
+        escopo.launch {
+            val r = withContext(Dispatchers.IO) {
+                runCatching {
+                    val s = senhas.ler() ?: error("sem senha")
+                    if (ligar) motor.certificado(s).let { senhas.guardarComDono(s, it.validoAte, conferidoPara(motor, it)) } else senhas.guardar(s)
+                }
+            }
+            r.onFailure { falhaTexto = (it as? ErroMotor.Falha)?.mensagem ?: donoFalhou }
+            pedeDono = senhas.pedeDono
+            ocupado = false
+        }
+    }
     LaunchedResumo(motor, senhas) { resumo = it }
 
     Text(stringResource(R.string.certificado_explicacao), style = MaterialTheme.typography.bodyMedium)
@@ -801,6 +840,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
         Checkbox(checked = guardar, onCheckedChange = { guardar = it })
         Text(stringResource(R.string.certificado_guardar_senha))
     }
+    if (perdida) Aviso(stringResource(R.string.dono_perdida), true)
     falhaTexto?.let { Aviso(it, true) }
     Button(
         enabled = !ocupado && senha.isNotEmpty() && (arquivo != null || motor.temCertificado()),
@@ -825,8 +865,24 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
                     arquivo = null
                     // o Keystore que falha (aparelho sem trava de tela, chave invalidada) nao derruba o app: o certificado
                     // ja' esta importado, so' a senha fica sem guardar
-                    runCatching { if (guardar) senhas.guardar(senha) else senhas.apagar() }
-                        .onFailure { falhaTexto = senhaNaoGuardada }
+                    val digitada = senha
+                    if (guardar && pedeDono) {
+                        // quem pede o titular do aparelho segue pedindo com o certificado novo; se ele desiste aqui, a senha do
+                        // certificado de antes nao fica no lugar da nova: sem nenhuma, o app a pede na hora de emitir
+                        if (uri != null) senhas.apagar()
+                        comDono({ falhaTexto = if (uri != null) senhaNaoGuardada else nadaMudou }) {
+                            runCatching { senhas.guardarComDono(digitada, it.validoAte, conferidoPara(motor, it)) }
+                                .onFailure { falhaTexto = senhaNaoGuardada }
+                            pedeDono = senhas.pedeDono
+                            temSenha = senhas.tem()
+                        }
+                    } else {
+                        runCatching { if (guardar) senhas.guardar(digitada) else senhas.apagar() }
+                            .onFailure { falhaTexto = senhaNaoGuardada }
+                    }
+                    pedeDono = senhas.pedeDono
+                    temSenha = senhas.tem()
+                    perdida = senhas.perdida
                     senha = ""
                 }.onFailure { falhaTexto = mensagem(it, falhaGenerica) }
                 ocupado = false
@@ -836,11 +892,32 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     ) { Text(stringResource(if (arquivo != null) R.string.certificado_importar else R.string.certificado_conferir)) }
 
     if (motor.temCertificado()) {
+        if (temSenha) {
+            val podeLigar = pedeDono || temTravaDeTela(contexto)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(pedeDono, enabled = !ocupado && podeLigar, role = Role.Switch) { trocarDono(it) },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.dono_pedir))
+                    Text(
+                        stringResource(if (podeLigar) R.string.dono_pedir_ajuda else R.string.dono_sem_trava),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = pedeDono, onCheckedChange = null, enabled = !ocupado && podeLigar)
+            }
+        }
         BotaoContornado(
             enabled = !ocupado,
             onClick = {
-                val s = senhas.ler()
-                if (s == null) pedindoSenha = true else testar(s)
+                fun ja() = senhas.ler().let { if (it == null) pedindoSenha = true else testar(it) }
+                conexao = null
+                if (senhas.pedeDono) comDono({ conexao = donoDesistiu to false }) { ja() } else ja()
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.certificado_testar)) }
@@ -861,7 +938,7 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
                         motor.removerCertificado()
                         senhas.apagar()
                     }
-                        .onSuccess { resumo = null; conexao = null; falhaTexto = null }
+                        .onSuccess { resumo = null; conexao = null; falhaTexto = null; temSenha = false; pedeDono = false; perdida = false }
                         .onFailure { falhaTexto = mensagem(it, falhaGenerica) }
                 }) { Text(stringResource(R.string.certificado_remover), color = MaterialTheme.colorScheme.error) }
             },
@@ -871,11 +948,14 @@ private fun TelaCertificado(motor: Motor, senhas: Senhas) {
     if (ocupado) CircularProgressIndicator()
 }
 
+/** O CNPJ da empresa cadastrada, se o certificado lhe serve; vazio se nao: o passo 2 do Inicio pede para conferir. */
+private fun conferidoPara(motor: Motor, r: ResumoCertificado): String = if (r.ok) motor.empresa().cnpj else ""
+
 /** Mostra o certificado ja importado, com a senha guardada, ao abrir a tela. */
 @Composable
 private fun LaunchedResumo(motor: Motor, senhas: Senhas, mostrar: (ResumoCertificado) -> Unit) {
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        val s = senhas.ler() ?: return@LaunchedEffect
+        val s = senhas.lerSemPedir() ?: return@LaunchedEffect
         if (!motor.temCertificado()) return@LaunchedEffect
         withContext(Dispatchers.IO) { runCatching { motor.certificado(s) } }.onSuccess(mostrar)
     }
@@ -1020,6 +1100,8 @@ private fun TelaEmitir(
 
     // o envio que espera a senha do certificado (de quem nao a guardou neste aparelho)
     var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val comDono = lembrarDono()
+    val semDono = stringResource(R.string.dono_desistiu)
 
     /**
      * Envia (nova ou de novo) e mostra o desfecho; a nota autorizada salva o cliente e o servico se pedido. `digitada`: a
@@ -1028,6 +1110,12 @@ private fun TelaEmitir(
     fun enviar(pedido: PedidoServico, digitada: String? = null, chamada: (String) -> uniffi.rustnf_ffi.Emissao) {
         // o segundo toque (no mesmo quadro, antes de a tela redesenhar o botao desligado) nao envia de novo
         if (ocupado) return
+        if (digitada == null && senhas.pedeDono) {
+            comDono({ resultado = Desfecho(semDono, false) }) {
+                senhas.ler().let { if (it == null) esperaSenha = { d -> enviar(pedido, d, chamada) } else enviar(pedido, it, chamada) }
+            }
+            return
+        }
         val s = digitada ?: senhas.ler()
         if (s == null) {
             esperaSenha = { enviar(pedido, it, chamada) }
@@ -1420,11 +1508,19 @@ private fun TelaNotas(
 
     // a chamada que espera a senha do certificado (de quem nao a guardou neste aparelho)
     var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val comDono = lembrarDono()
+    val semDono = stringResource(R.string.dono_desistiu)
 
     /** Chama a Receita fora da linha da tela, com a senha guardada ou a `digitada`, e relê a lista no fim. */
     fun naReceita(n: NotaBase, digitada: String? = null, chamada: (String) -> String) {
         // um pedido a Receita por vez: o segundo toque nao manda o mesmo evento de novo
         if (ocupado) return
+        if (digitada == null && senhas.pedeDono) {
+            comDono({ desfecho = Desfecho(semDono, false) }) {
+                senhas.ler().let { if (it == null) esperaSenha = { d -> naReceita(n, d, chamada) } else naReceita(n, it, chamada) }
+            }
+            return
+        }
         val s = digitada ?: senhas.ler()
         if (s == null) {
             esperaSenha = { naReceita(n, it, chamada) }
