@@ -226,6 +226,9 @@ pub enum Comando {
         /// O shell: powershell, bash, zsh, fish ou elvish.
         shell: clap_complete::Shell,
     },
+    /// Imprime a descricao da API HTTP do `rustnf serve` em OpenAPI 3.1 (JSON), para gerar o cliente dela. A mesma do
+    /// `GET /openapi.json`; nao precisa de servidor no ar nem de configuracao.
+    Openapi,
 }
 
 /// `rustnf evento ...`.

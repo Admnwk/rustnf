@@ -13,6 +13,7 @@ use crate::acesso::Classe::{self, Cadastro, Decisao, Efeito, Leitura, Livre};
 /// `(metodo, padrao, classe)`. `{x}` casa um segmento qualquer.
 pub(super) const ROTAS: &[(&str, &str, Classe)] = &[
     ("GET", "/health", Livre),
+    ("GET", "/openapi.json", Livre),
     ("POST", "/calcular", Livre),
     ("POST", "/dps/conferir", Livre),
     ("POST", "/dps/montar", Livre),
