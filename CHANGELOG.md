@@ -12,6 +12,7 @@
   vale a da data da devolução.
 * **Prévia do IBS/CBS da NFS-e em janeiro e fevereiro de 2027:** o PIS e a COFINS saem da base, como em 2026. Eles ficavam na base, e a prévia
   mostrava imposto a mais. A nota não muda: quem calcula é a Sefin.
+  Na linha de comando, na API e no MCP, a base pedida só com o ano 2027, sem `tributos.data`, volta com um aviso.
 
 ## 0.61.0 - 2026-12-28
 
