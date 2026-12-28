@@ -284,15 +284,20 @@ pub async fn confirmar<M: Motor>(
     }
     let acao = Acao::de_nome(&a.acao).ok_or(Erro::Interno)?;
     let mut linha = quem.linha("confirmar_aguardando").com_alvo(id);
-    if !a.estado.encerrado() {
-        if let Err(e) = mesmo_ambiente(m, acao, &a) {
-            registrar(m, &linha)?;
-            registrar_desfecho(
-                m,
-                &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("ambiente")),
-            );
-            return Err(e);
-        }
+    let mudou = if a.estado.encerrado() {
+        None
+    } else {
+        ambiente_mudou(m, acao, &a)?
+    };
+    // so' o que esta a espera se recusa aqui: do que ja' estava em execucao (em andamento ou interrompido) nao se sabe se saiu, e
+    // quem responde por ele e' a reserva
+    if let (Some(e), Estado::Aguardando) = (&mudou, a.estado) {
+        registrar(m, &linha)?;
+        registrar_desfecho(
+            m,
+            &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("ambiente")),
+        );
+        return Err(e.clone());
     }
     // a reserva no limite do dia vale ate' o fim da emissao (sai do escopo no fim desta funcao)
     let mut _reserva = None;
@@ -320,7 +325,7 @@ pub async fn confirmar<M: Motor>(
         }
     }
     registrar(m, &linha)?;
-    let r = confirmar_reservado(m, &z, quem, id, acao).await;
+    let r = confirmar_reservado(m, &z, quem, id, acao, mudou.is_none()).await;
     let (d, c) = match &r {
         Ok((_, s)) => s.erro.as_ref().map_or((Desfecho::Ok, None), |e| {
             let (d, c) = codigo_do_erro(e);
@@ -336,20 +341,21 @@ pub async fn confirmar<M: Motor>(
 }
 
 /// O pedido se executa no ambiente que a pessoa viu na previa: trocar a configuracao de teste para producao com um pedido a
-/// espera faria a nota de teste sair valendo. Pedido sem o ambiente gravado nao tem o que comparar.
-fn mesmo_ambiente<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Result<(), Erro> {
+/// espera faria a nota de teste sair valendo. Devolve a recusa, se o ambiente mudou. Pedido sem o ambiente gravado nao tem o que
+/// comparar.
+fn ambiente_mudou<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Result<Option<Erro>, Erro> {
     let agora = previa::ambiente_da_acao(acao, &a.argumentos, &m.fontes()?);
     if a.ambiente.is_empty() || a.ambiente == agora {
-        return Ok(());
+        return Ok(None);
     }
     let (antes, hoje) = if agora == previa::ambiente_em_palavras(true) {
         ("de testes", "de produção")
     } else {
         ("de produção", "de testes")
     };
-    Err(Erro::Conflito(format!(
+    Ok(Some(Erro::Conflito(format!(
         "este pedido foi conferido no ambiente {antes}, e agora o programa está no {hoje}: nada foi enviado. Recuse este pedido e peça de novo, ou volte a configuração para confirmá-lo"
-    )))
+    ))))
 }
 
 /// O erro de quando nem `falhar` grava: o pedido ficou `executando` sem ter executado, e a pessoa precisa saber. O
@@ -372,12 +378,14 @@ async fn confirmar_reservado<M: Motor>(
     quem: &Quem,
     id: &str,
     acao: Acao,
+    mesmo_ambiente: bool,
 ) -> Result<(Aguardando, Saida), Erro> {
-    // so' a emissao da NFS-e se repete sem risco: a Sefin devolve a nota que ja existe para o mesmo numero de DPS
+    // so' a emissao da NFS-e se repete sem risco: a Sefin devolve a nota que ja existe para o mesmo numero de DPS, no MESMO
+    // ambiente; no outro, a repeticao seria uma nota nova
     let reserva = z.reservar(
         id,
         &quem.solicitante.nome,
-        acao == Acao::EmitirNfse,
+        acao == Acao::EmitirNfse && mesmo_ambiente,
         Utc::now(),
     )?;
     let repetida = matches!(reserva, Reserva::Repetida(_));

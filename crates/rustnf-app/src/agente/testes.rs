@@ -219,6 +219,47 @@ async fn o_pedido_conferido_em_teste_nao_se_confirma_em_producao() {
     assert_eq!(teste.envios(), 1);
 }
 
+/// A confirmacao que caiu no meio: do pedido `executando` nao se diz "nada foi enviado", e a repeticao nao sai no outro ambiente.
+#[tokio::test]
+async fn o_pedido_interrompido_nao_se_repete_em_outro_ambiente() {
+    let p = PastaTemporaria::nova("agente-ambiente-meio");
+    let teste = Gravador::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&teste);
+    teste.prender.store(true, Ordering::SeqCst);
+    let q = pessoa();
+    let caiu = tokio::time::timeout(
+        std::time::Duration::from_millis(200),
+        confirmar(&teste, &q, &id),
+    )
+    .await;
+    assert!(caiu.is_err(), "a confirmacao ficou presa na rede");
+    let mut producao = Gravador::novo(p.caminho(), Limites::default());
+    producao.ambiente_nfse = 1;
+    // ainda em andamento
+    let e = confirmar(&producao, &pessoa(), &id).await.unwrap_err();
+    assert!(e.to_string().contains("já está sendo confirmado"), "{e}");
+    assert_eq!(estado(p.caminho(), &id), Estado::Executando);
+    // passou o tempo de abandono
+    envelhecer(p.caminho(), &id);
+    let e = confirmar(&producao, &pessoa(), &id).await.unwrap_err();
+    assert!(
+        e.to_string().contains("confira a situação do documento"),
+        "{e}"
+    );
+    assert!(!e.to_string().contains("nada foi enviado"), "{e}");
+    assert_eq!(estado(p.caminho(), &id), Estado::Falhou);
+    assert_eq!(producao.envios(), 0);
+}
+
+/// O pedido `executando` passou do tempo de abandono.
+fn envelhecer(raiz: &Path, id: &str) {
+    let arquivo = raiz.join("aguardando").join(format!("{id}.json"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+    let antes = Utc::now() - chrono::Duration::minutes(crate::aguardando::ABANDONADO_MINUTOS + 1);
+    v["executando_desde"] = json!(antes.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+    std::fs::write(&arquivo, serde_json::to_vec(&v).unwrap()).unwrap();
+}
+
 #[test]
 fn a_previa_da_nota_diz_o_ambiente_do_pedido_e_nao_so_o_da_configuracao() {
     let p = PastaTemporaria::nova("agente-tpamb");
@@ -452,11 +493,7 @@ async fn confirmacao_interrompida_e_repetida_manda_o_mesmo_numero_de_dps() {
     assert!(caiu.is_err(), "a primeira confirmacao ficou presa na rede");
     assert_eq!(estado(p.caminho(), &id), Estado::Executando);
     // passou o tempo de abandono
-    let arquivo = p.caminho().join("aguardando").join(format!("{id}.json"));
-    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
-    let antes = Utc::now() - chrono::Duration::minutes(crate::aguardando::ABANDONADO_MINUTOS + 1);
-    v["executando_desde"] = json!(antes.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-    std::fs::write(&arquivo, serde_json::to_vec(&v).unwrap()).unwrap();
+    envelhecer(p.caminho(), &id);
     let (a, _) = confirmar(&m, &pessoa(), &id).await.unwrap();
     assert_eq!(a.estado, Estado::Confirmado);
     let pedidos = m.pedidos.lock().unwrap().clone();
