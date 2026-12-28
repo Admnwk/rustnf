@@ -48,7 +48,8 @@ de empresa e de ambiente, pasta que não grava. Tudo o que ela achou está corri
 * **NF-e: o desconto maior que o valor do item é recusado antes de enviar,** ainda que outro item o compense no total. A SEFAZ o rejeitava (483).
 * **API HTTP: o endereço que não se decodifica responde no envelope `erro`,** como as demais recusas.
 
-Conferido com testes automáticos e com servidores de teste: nenhuma nota foi enviada à SEFAZ nem à Sefin com esta versão.
+Conferido com testes automáticos, com servidores de teste e com notas reais nos ambientes de teste do governo (NF-e em homologação e NFS-e na produção
+restrita): emitidas, consultadas e canceladas. Nenhuma nota foi enviada em produção.
 
 ## 0.60.0 - 2026-12-28
 
