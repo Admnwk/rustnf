@@ -124,7 +124,7 @@ em `RUSTNF_ANDROID_KEYSTORE_SENHA` (alias em `RUSTNF_ANDROID_CHAVE`, padrao `rus
 
 ## Integracao continua
 
-O job `android` do CI faz o mesmo em Linux a cada envio: instala o NDK e o `cargo-ndk`, roda o `construir.ps1`
+O job `android` do CI faz o mesmo em Linux em cada PR e no `main`: instala o NDK e o `cargo-ndk`, roda o `construir.ps1`
 (OpenSSL compilado do fonte), confere o alinhamento de 16 KB e guarda o APK de depuracao como artefato da execucao
 (`rustnf-android-debug`).
 Na tag de versao, o fluxo de release monta o APK assinado com a chave do projeto (segredos do repositorio), confere a
