@@ -421,10 +421,9 @@ impl NovaNfe {
                         _ => None,
                     };
                     self.aplicar_desfecho(d, cx);
-                    // a retomada de antes ja se leu na tela de edicao, e fala de uma nota que mudou
+                    // o resumo da retomada de antes fala desta nota como ela era; o pedido das outras segue valendo
                     if matches!(self.fase, Fase::Desfecho(_)) {
                         self.retomada = None;
-                        self.outras.clear();
                     }
                 }
             },

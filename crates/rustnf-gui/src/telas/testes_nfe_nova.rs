@@ -741,12 +741,24 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         assert_eq!(n.outras[0].numero, "3");
     });
     assert!(existe(cx, &c, "nfe-outra-da-retomada"));
+    // fechado o aviso da recusa, o pedido da outra fica
+    c.nova.update(cx, |n, cx| {
+        n.rejeicao = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-outra-da-retomada"));
     // corrigida e autorizada, a tela ainda diz o que fazer com a primeira, sem a recusa velha
     c.nova
         .update(cx, |n, cx| n.terminou_no_ensaio(autorizada.clone(), cx));
     cx.run_until_parked();
     assert!(existe(cx, &c, "nfe-original-do-epec"));
-    assert!(!existe(cx, &c, "nfe-outra-da-retomada"));
+    assert!(existe(cx, &c, "nfe-outra-da-retomada"));
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.retomada.is_none());
+        assert!(n.outras.iter().all(|l| l.numero == "3"), "{:?}", n.outras);
+    });
     // autorizada na propria retomada
     c.nova.update(cx, |n, cx| {
         n.retomou_no_ensaio(resumo, Some((autorizada, None)), cx);

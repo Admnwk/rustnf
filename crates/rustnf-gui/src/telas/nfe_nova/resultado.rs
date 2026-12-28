@@ -827,7 +827,7 @@ impl NovaNfe {
             );
         }
         // resolvida esta, o que a mesma retomada pediu das outras (a trocada pelo EPEC, por exemplo) nao se perde
-        if !retomar {
+        if !retomar || self.retomada.is_none() {
             caixa = caixa.children(self.pedidos_das_outras(cx));
         }
         if let Some(t) = &self.nao_saiu {

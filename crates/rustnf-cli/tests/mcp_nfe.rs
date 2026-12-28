@@ -446,7 +446,10 @@ async fn registrar_epec_com_substitui_declara_o_campo_e_liga_a_nota_sem_resposta
         .as_str()
         .unwrap()
         .to_string();
-    assert!(d.contains("SEM RESPOSTA") && d.contains("inutilize"), "{d}");
+    assert!(
+        d.contains("SEM RESPOSTA") && d.contains("o que fazer com o numero"),
+        "{d}"
+    );
     assert!(ferramenta("emitir_nfe")["inputSchema"]["properties"]["substitui"].is_null());
 
     let r = chamar(&app, "emitir_nfe", pedido_nfe()).await;

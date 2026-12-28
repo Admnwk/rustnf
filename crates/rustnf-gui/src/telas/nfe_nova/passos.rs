@@ -205,8 +205,8 @@ impl NovaNfe {
         let mut avisos: Vec<AnyElement> = Vec::new();
         if let Some(r) = self.rejeicao.clone() {
             avisos.push(self.faixa_da_rejeicao(&r, cx));
-            avisos.extend(self.pedidos_das_outras(cx));
         }
+        avisos.extend(self.pedidos_das_outras(cx));
         if self.recuperado {
             avisos.push(
                 faixa(
