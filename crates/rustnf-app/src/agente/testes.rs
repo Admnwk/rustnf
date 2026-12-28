@@ -219,36 +219,50 @@ async fn o_pedido_conferido_em_teste_nao_se_confirma_em_producao() {
     assert_eq!(teste.envios(), 1);
 }
 
-/// A confirmacao que caiu no meio: do pedido `executando` nao se diz "nada foi enviado", e a repeticao nao sai no outro ambiente.
+/// A NFS-e cuja confirmacao caiu no meio pode ter saido: no outro ambiente nada se envia nem se da' por falho, e de volta ao de
+/// antes a repeticao manda a mesma DPS.
 #[tokio::test]
-async fn o_pedido_interrompido_nao_se_repete_em_outro_ambiente() {
-    let p = PastaTemporaria::nova("agente-ambiente-meio");
-    let teste = Gravador::novo(p.caminho(), Limites::default());
-    let id = guardar_emissao(&teste);
-    teste.prender.store(true, Ordering::SeqCst);
-    let q = pessoa();
-    let caiu = tokio::time::timeout(
-        std::time::Duration::from_millis(200),
-        confirmar(&teste, &q, &id),
-    )
-    .await;
-    assert!(caiu.is_err(), "a confirmacao ficou presa na rede");
-    let mut producao = Gravador::novo(p.caminho(), Limites::default());
-    producao.ambiente_nfse = 1;
-    // ainda em andamento
-    let e = confirmar(&producao, &pessoa(), &id).await.unwrap_err();
-    assert!(e.to_string().contains("já está sendo confirmado"), "{e}");
-    assert_eq!(estado(p.caminho(), &id), Estado::Executando);
-    // passou o tempo de abandono
-    envelhecer(p.caminho(), &id);
-    let e = confirmar(&producao, &pessoa(), &id).await.unwrap_err();
-    assert!(
-        e.to_string().contains("confira a situação do documento"),
-        "{e}"
-    );
-    assert!(!e.to_string().contains("nada foi enviado"), "{e}");
-    assert_eq!(estado(p.caminho(), &id), Estado::Falhou);
-    assert_eq!(producao.envios(), 0);
+async fn o_pedido_interrompido_so_se_repete_no_ambiente_de_antes() {
+    for (antes, depois) in [(2, 1), (1, 2)] {
+        let p = PastaTemporaria::nova("agente-ambiente-meio");
+        let mut m = Gravador::novo(p.caminho(), Limites::default());
+        m.ambiente_nfse = antes;
+        // o pedido sem numero: quem numera e' a pasta
+        let mut args = dps();
+        args.as_object_mut().unwrap().remove("numero");
+        let previa = previa_do_pedido(&m, Acao::EmitirNfse, &args).unwrap();
+        let q = pessoa();
+        let id = guardar(&m, &q, Acao::EmitirNfse, args, previa)
+            .unwrap()
+            .0
+            .id;
+        m.prender.store(true, Ordering::SeqCst);
+        let caiu = tokio::time::timeout(
+            std::time::Duration::from_millis(200),
+            confirmar(&m, &q, &id),
+        )
+        .await;
+        assert!(caiu.is_err(), "a confirmacao ficou presa na rede");
+        // em andamento e, depois, passado o tempo de abandono
+        for abandonado in [false, true] {
+            if abandonado {
+                envelhecer(p.caminho(), &id);
+            }
+            m.ambiente_nfse = depois;
+            let e = confirmar(&m, &q, &id).await.unwrap_err().to_string();
+            assert!(e.contains("a nota pode ter saído"), "{e}");
+            assert!(!e.contains("nada foi enviado"), "{e}");
+            assert_eq!(estado(p.caminho(), &id), Estado::Executando);
+            assert_eq!(m.envios(), 1);
+        }
+        m.ambiente_nfse = antes;
+        let (a, _) = confirmar(&m, &q, &id).await.unwrap();
+        assert_eq!(a.estado, Estado::Confirmado);
+        let pedidos = m.pedidos.lock().unwrap().clone();
+        assert_eq!(pedidos.len(), 2);
+        assert_eq!(pedidos[0]["numero"], json!(1));
+        assert_eq!(pedidos[0]["numero"], pedidos[1]["numero"], "a mesma DPS");
+    }
 }
 
 /// O pedido `executando` passou do tempo de abandono.
