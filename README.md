@@ -406,6 +406,12 @@ rustnf completar powershell | Out-String | Invoke-Expression   # PowerShell; pon
 source <(rustnf completar bash)                                 # bash
 ```
 
+Para gerar o cliente da API HTTP na sua linguagem, use a descrição dela em OpenAPI 3.1. O comando não precisa de servidor no ar:
+
+```sh
+rustnf openapi > rustnf-openapi.json
+```
+
 ### Montar e conferir a DPS
 
 ```
@@ -1416,6 +1422,7 @@ limpo.
 | rota | corpo | resposta |
 |---|---|---|
 | `GET /health` | | `{"status":"ok","versao":"...","emissao":false,"nfe":false,"nfce":false,"nfce_csc_guardado":false}` (`nfe` e `nfce`: a NF-e e a NFC-e podem falar com a SEFAZ neste servidor; `nfce_csc_guardado`: só um booleano, `true` quando o QR Code é o da versão 2 e o CSC foi lido do cofre ao subir) |
+| `GET /openapi.json` | | a API inteira descrita em OpenAPI 3.1, para gerar o cliente: rotas, parâmetros, corpo de cada pedido, perfil de token e erros. Sem token. A mesma saída do `rustnf openapi` |
 | `POST /calcular` | JSON de `calcular` | JSON da prévia |
 | `POST /dps/conferir` | JSON da DPS | `{"ok":true}` ou 422 com o campo |
 | `POST /dps/montar` | JSON da DPS | `{"xml":"..."}` |

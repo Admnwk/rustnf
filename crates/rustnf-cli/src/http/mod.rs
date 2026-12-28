@@ -14,6 +14,7 @@ mod emitidas;
 pub mod nfce;
 pub mod nfe;
 pub mod nfe_recebidas;
+pub mod openapi;
 pub mod recebidas;
 mod rotas;
 mod rotas_nfce;
@@ -481,6 +482,7 @@ pub fn roteador(estado: Estado) -> Router {
     let estado = Arc::new(estado);
     let mut r = Router::new()
         .route("/health", get(rotas::health))
+        .route("/openapi.json", get(openapi::mostrar))
         .route("/calcular", post(rotas::calcular))
         .route("/dps/conferir", post(rotas::dps_conferir))
         .route("/dps/montar", post(rotas::dps_montar))
