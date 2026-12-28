@@ -33,6 +33,7 @@ fn da_query<T: DeserializeOwned>(uri: &Uri, inteiros: &[&str]) -> Result<T, Erro
     let mut campos = Map::new();
     for par in uri
         .query()
+        // CALADO-OK: sem query valem os padroes do pedido, e o campo obrigatorio que falta e' 400
         .unwrap_or("")
         .split('&')
         .filter(|p| !p.is_empty())

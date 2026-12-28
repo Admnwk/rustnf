@@ -138,6 +138,7 @@ impl Pagina {
             return Err(Erro::Entrada(format!("limite: de 1 a {LIMITE_MAXIMO}")));
         }
         Ok(Self {
+            // CALADO-OK: sem `pular` e' a primeira pagina, e o corpo devolve `pular` e `faltam`
             pular: p.pular.unwrap_or(0),
             limite,
         })
@@ -170,9 +171,11 @@ impl Pagina {
 ///
 /// [`Erro::Entrada`] com modelo, situacao, data ou limite que nao serve; erro da pasta de notas.
 pub fn listar(raiz: &Path, p: &PedidoLista) -> Result<Value, Erro> {
+    // CALADO-OK: sem modelo, `ler` recusa dizendo os nomes aceitos
     let modelo = Modelo::ler(p.modelo.as_deref().unwrap_or(""))?;
     let pagina = Pagina::de(p)?;
     let (de, ate) = (preenchido(p.de.as_deref()), preenchido(p.ate.as_deref()));
+    // CALADO-OK: sem busca, a lista e' a do filtro inteiro, com o `total`
     let busca = p.busca.as_deref().unwrap_or("");
     let datas = |e: ErroNotas| match e {
         ErroNotas::DataInvalida => Erro::Entrada("de e ate: use AAAA-MM-DD".into()),
