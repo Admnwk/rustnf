@@ -33,8 +33,13 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.59.0: a API e o assistente de IA respondem quanto a empresa faturou no mês.** Listam as notas, somam o mês, entregam o pacote do contador
+  e dizem até quando vale o certificado; o contrato em OpenAPI gera o cliente na sua linguagem. O pedido em JSON aceita o preço da etiqueta e
+  calcula o troco. No programa para Windows, a venda da nota sem resposta sai pelo EPEC no lugar dela, e o Simples no regime regular do IBS e da
+  CBS destaca os dois. O Android pede a digital ou o PIN antes de emitir. O programa para Linux volta a abrir no Debian 12 e no Ubuntu 22.04 em
+  diante. Detalhes no CHANGELOG.
 * **0.58.0: a carta de correção cuja resposta se perde não prende mais as seguintes.** O programa busca a carta que a SEFAZ registrou, guarda na
   pasta e mostra o texto dela, para juntar as correções e enviar de novo. O comprovante de entrega, igual. "Conferir na SEFAZ" guarda os eventos que
   faltavam na pasta. Some o aviso da rejeição 1022 na NF-e do Simples, que não se aplicava.

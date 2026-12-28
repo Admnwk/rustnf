@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.59.0 - 2026-12-28
+
+* **API HTTP e MCP: as notas emitidas.** Dá para listar as notas que a empresa emitiu, saber quanto ela faturou no mês, baixar o pacote do contador,
+  ver os números pulados e a validade do certificado: `GET /notas`, `/notas/totais`, `/notas/pacote`, `/notas/numeros` e `/certificado`, e as ferramentas
+  `listar_notas`, `totais_do_mes`, `pacote_do_mes`, `numeros_das_notas` e `mostrar_certificado`. Um agente responde "quanto faturei este mês" sem abrir o
+  programa. Nada disso usa a rede, e o documento do cliente sai mascarado na lista.
+* **MCP: cada ferramenta diz se só lê ou se tem efeito fiscal** (`annotations`), para o cliente saber quando pedir confirmação à pessoa. As marcas seguem
+  o perfil do token.
+* **API HTTP: o contrato em OpenAPI 3.1.** `GET /openapi.json` (sem token) e o comando `rustnf openapi` entregam a descrição de todas as rotas, com os
+  campos de cada pedido, para gerar o cliente na linguagem que você usa ou abrir numa ferramenta de testes.
+* **Pedido em JSON com o preço da etiqueta** (API, MCP, linha de comando e biblioteca). `itens[].preco_etiqueta` é o preço que o cliente viu: o programa
+  acha o valor sem o IBS e a CBS, e a nota fecha nesse preço. `troco: "auto"` calcula o troco do que foi pago em dinheiro.
+* **Simples Nacional no regime regular do IBS e da CBS** (programa para Windows, linha de comando, API e MCP). Quem optou (LC 214/2025, art. 41, § 3º)
+  informa em Configurações a data em que a opção começa a valer: a partir dela a NF-e e a NFC-e levam os dois impostos e o `tpRegimeIBSCBS`.
+* **Programa para Windows: a venda da nota sem resposta sai em contingência no lugar dela.** Com a SEFAZ fora do ar, a tela da nota parada oferece o EPEC
+  com número novo. As duas notas ficam ligadas, e o Retomar diz se a primeira precisa ser cancelada ou se o número deve ser inutilizado.
+* **Programa para Windows: o Retomar que não abriu o certificado não solta mais a nota pendente.** O formulário voltava aberto, e enviar de novo criava
+  outra nota da mesma venda.
+* **Programa para Windows: o EPEC com o serviço parado (108 e 109) fica como nota sem resposta.** A tela dizia que a nota não tinha saído, mas ela ficava
+  pendente na pasta, e enviar de novo criava outra nota da mesma venda. Agora o caminho é o Retomar.
+* **Android: a digital ou o PIN do celular para emitir e cancelar.** Ligue em Certificado: a senha guardada só abre depois que você se
+  identifica.
+* **Linux: o programa abre no Debian 12 em diante e no Ubuntu 22.04 em diante.** A 0.58.0 exigia a glibc 2.43 e só abria em distribuição muito nova.
+* **Linux e containers: o servidor para limpo no `docker stop` e no systemd.** O SIGTERM o derrubava sem esperar a emissão em curso.
+
 ## 0.58.0 - 2026-12-27
 
 * **Carta de correção: a resposta que se perde não prende mais as seguintes.** Se a SEFAZ registrava a carta e a resposta não chegava, a próxima, com
