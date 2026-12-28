@@ -54,11 +54,25 @@ fn tem(o: &Value, k: &str) -> bool {
     !matches!(o.get(k), None | Some(Value::Null)) && o[k].as_str() != Some("")
 }
 
+/// CST do PIS e da COFINS sem valor na nota (`PISNT`, `COFINSNT`).
+const PIS_NAO_TRIBUTADO: [&str; 6] = ["04", "05", "06", "07", "08", "09"];
+
 /// O PIS e a COFINS do item, que saem da base no periodo de testes (o preco ainda e' o `vProd`, e quem pede ja' os calculou).
-fn contribuicoes(it: &Value) -> Res<i64> {
+fn contribuicoes(it: &Value, k: &str) -> Res<i64> {
     ["pis", "cofins"].iter().try_fold(0, |soma, nome| {
-        let valor = opt_obj(it, nome).map_or(Ok(None), |o| s_num(o, "valor", nome))?;
-        Ok(soma + centavos(dec(&valor, nome)?, nome)?)
+        let Some(o) = opt_obj(it, nome) else {
+            return Ok(soma);
+        };
+        let valor = pedido_em_centavos(&s_num(o, "valor", nome)?, nome)?;
+        // CALADO-OK: sem o CST, a montagem recusa o grupo
+        let cst = s_(o, "cst").unwrap_or_default();
+        if valor != 0 && PIS_NAO_TRIBUTADO.contains(&cst.trim()) {
+            return Err(erro(
+                format!("{k}: tire {nome}.valor: o CST {} nao leva valor na nota, e ele mudaria a base do IBS e da CBS", cst.trim()),
+                CAMPO,
+            ));
+        }
+        Ok(soma + valor)
     })
 }
 
@@ -68,6 +82,13 @@ fn centavos(v: Dec, campo: &str) -> Res<i64> {
         .replace('.', "")
         .parse()
         .map_err(|_| erro(format!("{campo}: valor fora do leiaute"), campo))
+}
+
+/// Um valor em reais do pedido, em centavos: negativo ou com mais de duas casas e' recusado, como na montagem.
+fn pedido_em_centavos(v: &Option<String>, campo: &str) -> Res<i64> {
+    let v = dec(v, campo)?;
+    num(v, 2, campo)?;
+    centavos(v, campo)
 }
 
 fn texto(v: i64) -> Value {
@@ -114,6 +135,19 @@ impl IcmsDaEtiqueta {
             ));
         }
         let reducao = dec(&s_num(ic, "p_red_bc", "pRedBC")?, "pRedBC")?;
+        // o CST 00 nao tem `pRedBC` na nota: a base sairia menor sem ninguem ver por que
+        if codigo == "00" && !reducao.eh_zero() {
+            return Err(erro(
+                format!("{k}: icms.p_red_bc nao existe no ICMS 00: use o codigo 20, ou tire a reducao"),
+                CAMPO,
+            ));
+        }
+        if reducao.negativo() || reducao.maior(Dec::de_int(100)) {
+            return Err(erro(
+                format!("{k}: icms.p_red_bc vai de 0 a 100"),
+                "pRedBC",
+            ));
+        }
         Ok(Some(Self {
             aliquota,
             base: Dec::de_int(100).menos(reducao),
@@ -141,11 +175,11 @@ struct ForaDaBase {
 }
 
 impl ForaDaBase {
-    fn ler(it: &Value, icms: Option<IcmsDaEtiqueta>, ano: i32) -> Res<Self> {
+    fn ler(it: &Value, icms: Option<IcmsDaEtiqueta>, ano: i32, k: &str) -> Res<Self> {
         Ok(Self {
             icms: icms.filter(|_| ano <= ANO_FIM_ICMS),
             contribuicoes: if ano == ANO_TESTES {
-                contribuicoes(it)?
+                contribuicoes(it, k)?
             } else {
                 0
             },
@@ -195,6 +229,7 @@ impl Etiqueta {
             }
         }
         let preco = dec(&s_num(it, CAMPO, CAMPO)?, CAMPO)?;
+        num(preco, 10, CAMPO)?;
         let quantidade = dec(&s_num(it, "quantidade", "qCom")?, "qCom")?;
         if preco.negativo() || quantidade.negativo() || quantidade.eh_zero() {
             return Err(erro(
@@ -204,11 +239,21 @@ impl Etiqueta {
                 CAMPO,
             ));
         }
+        // o valor da unidade tributavel e' o da etiqueta por outra conta, que o pedido nao pode mandar junto (`DECIDIDOS`)
+        if tem(it, "quantidade_trib") {
+            let trib = dec(&s_num(it, "quantidade_trib", "qTrib")?, "qTrib")?;
+            if trib.maior(quantidade) || quantidade.maior(trib) {
+                return Err(erro(
+                    format!("{k}: {CAMPO} nao faz a conta com quantidade_trib diferente de quantidade: informe valor_unitario e valor_unitario_trib"),
+                    CAMPO,
+                ));
+            }
+        }
         let cheio = centavos(quantidade.vezes(preco).arred(2), CAMPO)?;
-        let desconto = centavos(dec(&s_num(it, "desconto", "vDesc")?, "vDesc")?, "vDesc")?;
-        if desconto < 0 || desconto > cheio {
+        let desconto = pedido_em_centavos(&s_num(it, "desconto", "vDesc")?, "vDesc")?;
+        if desconto > cheio {
             return Err(erro(
-                format!("{k}: o desconto nao pode ser negativo nem passar do preco da etiqueta"),
+                format!("{k}: o desconto nao pode passar do preco da etiqueta"),
                 "vDesc",
             ));
         }
@@ -256,7 +301,7 @@ pub(super) fn desfazer(
         // CALADO-OK: sem data, a conta do calendario recusa dizendo o formato
         let data = s_(g, "data").unwrap_or_default();
         let ano = ano_da_reforma(&data).map_err(da_reforma)?;
-        let fora = ForaDaBase::ler(it, IcmsDaEtiqueta::ler(it, k)?, ano)?;
+        let fora = ForaDaBase::ler(it, IcmsDaEtiqueta::ler(it, k)?, ano, k)?;
         let conta = |venda: i64, ajuste: AjusteTolerancia| {
             let grupo = fora
                 .grupo(g, venda, ajuste)
