@@ -32,6 +32,16 @@ pub struct SemResposta {
 }
 
 impl SemResposta {
+    /// `producao` ou `teste`; `None` = a anotacao nao diz, e a nota pode ser de producao.
+    #[must_use]
+    pub fn ambiente_em_palavras(&self) -> Option<&'static str> {
+        match self.ambiente {
+            1 => Some("producao"),
+            2 => Some("teste"),
+            _ => None,
+        }
+    }
+
     /// Como a pessoa a reconhece: `DPS 1/15, Fulano, 150.00`.
     #[must_use]
     pub fn frase(&self) -> String {

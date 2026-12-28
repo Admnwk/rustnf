@@ -212,7 +212,7 @@ pub fn listar(raiz: &Path, p: &PedidoLista) -> Result<Value, Erro> {
             .map(|s| json!({
                 "serie": s.serie,
                 "numero": s.numero,
-                "ambiente": if s.ambiente == 1 { "producao" } else { "teste" },
+                "ambiente": s.ambiente_em_palavras(),
                 "tomador_nome": s.tomador_nome,
                 "valor_servico": s.valor_servico,
             }))
