@@ -254,3 +254,22 @@ fn os_numeros_pulados_vem_em_faixas_e_so_na_serie_e_no_ambiente_da_configuracao(
     let notas = NotasNfe::abrir(p.caminho()).unwrap();
     assert_eq!(notas.proximo_numero(Ambiente::Producao, "1").unwrap(), 9);
 }
+
+/// "Nenhuma nota" com uma DPS sem resposta esconderia a nota que pode ter saido.
+#[test]
+fn o_mes_vazio_diz_a_nota_que_pode_ter_saido() {
+    let p = PastaTemporaria::nova("emitidas-vazio-em-duvida");
+    Notas::abrir(p.caminho())
+        .unwrap()
+        .anotar_sem_resposta(&crate::notas::SemResposta {
+            serie: "1".into(),
+            numero: 90,
+            ambiente: 1,
+            enviada_em: 1_794_747_600, // 15/11/2026, 10h em Brasilia
+            ..crate::notas::SemResposta::default()
+        })
+        .unwrap();
+    let e = pacote(p.caminho(), &novembro(), PRODUCAO).unwrap_err();
+    assert!(matches!(e, Erro::NaoEncontrada(_)), "{e:?}");
+    assert!(e.to_string().contains("sem resposta da Sefin"), "{e}");
+}
