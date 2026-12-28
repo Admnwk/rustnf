@@ -9,7 +9,7 @@
 //! tributado, a base e o valor dele. A conta e' a de [`crate::reforma::preco_final`]. O que ela nao sabe fazer e' recusado com
 //! o nome do campo: um preco quase certo na nota e' pior que a recusa.
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::reforma::calculo::{AjusteTolerancia, ItemIbsCbs};
 use crate::reforma::calendario::{ano_da_reforma, ANO_TESTES};
@@ -86,6 +86,7 @@ impl IcmsDaEtiqueta {
         let Some(ic) = opt_obj(it, "icms") else {
             return Ok(None);
         };
+        // CALADO-OK: o item sem o codigo do ICMS e' recusado pelo nome, aqui ou na montagem
         let codigo = s_(ic, "codigo").unwrap_or_default();
         let codigo = codigo.trim();
         if SEM_DESTAQUE.contains(&codigo) {
@@ -290,9 +291,9 @@ pub(super) fn desfazer(
     Ok(Some(novo))
 }
 
-/// `troco: "auto"`: o que os pagamentos passam do total da nota (`vNFTot`, ou `vNF` antes da cobranca). So' o dinheiro (`tPag`
-/// 01) da' troco: cartao ou PIX acima do total e' valor digitado errado, e recusa. `None` = nao ha' troco, ou a nota nao monta, e
-/// a conferencia diz por que.
+/// `troco: "auto"`: o que os pagamentos passam do total da nota (`vNFTot`, ou `vNF` antes da cobranca). So' o dinheiro
+/// (`tPag` 01) da' troco: cartao ou PIX acima do total e' valor digitado errado, e recusa. `None` = nao ha' troco, ou a nota
+/// nao monta, e a conferencia diz por que.
 pub(super) fn troco(n: &Nota) -> Res<Option<String>> {
     // CALADO-OK: quem montar ou conferir a nota recebe este mesmo erro
     let Ok(m) = super::montar_interno(n, false) else {
