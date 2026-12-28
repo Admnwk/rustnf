@@ -219,6 +219,114 @@ async fn o_pedido_conferido_em_teste_nao_se_confirma_em_producao() {
     assert_eq!(teste.envios(), 1);
 }
 
+/// Trocar a empresa, a serie ou o regime com o pedido a' espera faria sair outra nota, e nao a que a pessoa conferiu.
+#[tokio::test]
+async fn o_pedido_conferido_para_uma_empresa_nao_sai_por_outra() {
+    let p = PastaTemporaria::nova("agente-empresa");
+    let com = |cnpj: &str, serie: &str| {
+        let mut m = Gravador::novo(p.caminho(), Limites::default());
+        m.emitente = Emitente {
+            cnpj: cnpj.into(),
+            nome: "LOJA".into(),
+            serie: serie.into(),
+            op_simples: 3,
+            regime_apuracao: 1,
+            ..Emitente::default()
+        };
+        m
+    };
+    let antes = com("11222333000181", "1");
+    // o prestador e a serie saem da configuracao, como na emissao direta
+    let mut args = dps();
+    for campo in ["prestador", "serie", "numero"] {
+        args.as_object_mut().unwrap().remove(campo);
+    }
+    let previa = previa_do_pedido(&antes, Acao::EmitirNfse, &args).unwrap();
+    let q = pessoa();
+    let (a, _) = guardar(&antes, &q, Acao::EmitirNfse, args, previa).unwrap();
+    assert_eq!(a.emissor, "11222333000181");
+    for (depois, o_que) in [
+        (com("11222333000262", "1"), "o emitente"),
+        (com("11222333000181", "2"), "a série"),
+    ] {
+        let e = confirmar(&depois, &q, &a.id).await.unwrap_err();
+        assert!(matches!(e, Erro::Conflito(_)), "{e:?}");
+        assert!(e.to_string().contains(o_que), "{e}");
+        assert!(e.to_string().contains("nada foi enviado"), "{e}");
+        assert_eq!(depois.envios(), 0);
+        assert_eq!(estado(p.caminho(), &a.id), Estado::Aguardando);
+        let ultima = linhas(p.caminho()).pop().unwrap();
+        assert_eq!(texto(&ultima, "codigo"), "configuracao", "{ultima}");
+    }
+    // o pedido gravado antes do campo `emissor`: vale o documento mascarado da previa
+    let arquivo = p
+        .caminho()
+        .join("aguardando")
+        .join(format!("{}.json", a.id));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+    v.as_object_mut().unwrap().remove("emissor");
+    std::fs::write(&arquivo, serde_json::to_vec(&v).unwrap()).unwrap();
+    let e = confirmar(&com("11222333000262", "1"), &q, &a.id)
+        .await
+        .unwrap_err();
+    assert!(e.to_string().contains("o emitente"), "{e}");
+    // de volta a' configuracao de antes, o pedido sai
+    confirmar(&antes, &q, &a.id).await.unwrap();
+    assert_eq!(antes.envios(), 1);
+}
+
+/// O numero da DPS se reserva na serie em que a nota sai. Antes, sem serie no pedido, ele vinha da serie 1 e a nota saia na do
+/// `[emitente]`, com um numero que podia ser o de outra nota dela.
+#[tokio::test]
+async fn o_numero_da_confirmacao_e_o_da_serie_configurada() {
+    let p = PastaTemporaria::nova("agente-serie");
+    let notas = crate::notas::Notas::abrir(p.caminho()).unwrap();
+    notas.confirmar_numero("1", 40).unwrap();
+    notas.confirmar_numero("7", 3).unwrap();
+    let mut m = Gravador::novo(p.caminho(), Limites::default());
+    m.emitente.serie = "7".into();
+    let mut args = dps();
+    for campo in ["serie", "numero"] {
+        args.as_object_mut().unwrap().remove(campo);
+    }
+    let previa = previa_do_pedido(&m, Acao::EmitirNfse, &args).unwrap();
+    assert_eq!(previa.corpo["serie"], "7", "{}", previa.corpo);
+    let q = pessoa();
+    let (a, _) = guardar(&m, &q, Acao::EmitirNfse, args, previa).unwrap();
+    confirmar(&m, &q, &a.id).await.unwrap();
+    let enviado = m.pedidos.lock().unwrap().pop().unwrap();
+    assert_eq!(
+        (enviado["serie"].as_str(), enviado["numero"].as_u64()),
+        (Some("7"), Some(4)),
+        "{enviado}"
+    );
+}
+
+/// A inutilizacao nao tem volta: sem serie no pedido, a pessoa ve a da configuracao, e e' nela que os numeros saem.
+#[tokio::test]
+async fn a_inutilizacao_mostra_a_serie_e_o_emitente_e_nao_muda_de_serie() {
+    let p = PastaTemporaria::nova("agente-inutilizar");
+    let mut m = Gravador::novo(p.caminho(), Limites::default());
+    m.config.emitente.cnpj = "11222333000181".into();
+    m.config.nfe.serie = "7".into();
+    let args = json!({"inicio": 100, "fim": 104, "justificativa": "Numeros pulados no ensaio"});
+    let previa = previa_do_pedido(&m, Acao::InutilizarNfe, &args).unwrap();
+    assert_eq!(previa.corpo["serie"], "7", "{}", previa.corpo);
+    assert_eq!(
+        previa.corpo["emitente"]["documento"],
+        crate::cadastros::mascarar("11222333000181")
+    );
+    let q = pessoa();
+    let (a, _) = guardar(&m, &q, Acao::InutilizarNfe, args, previa).unwrap();
+    m.config.nfe.serie = "8".into();
+    let e = confirmar(&m, &q, &a.id).await.unwrap_err().to_string();
+    assert!(
+        e.contains("a série") && e.contains("nada foi enviado"),
+        "{e}"
+    );
+    assert_eq!(estado(p.caminho(), &a.id), Estado::Aguardando);
+}
+
 /// A NFS-e cuja confirmacao caiu no meio pode ter saido: no outro ambiente nada se envia nem se da' por falho, e de volta ao de
 /// antes a repeticao manda a mesma DPS.
 #[tokio::test]
@@ -452,6 +560,7 @@ async fn erro_da_execucao_fecha_o_pedido_como_falhou() {
                 acao: "retomar_pendentes_nfe".into(),
                 argumentos: json!({}),
                 ambiente: "producao restrita: teste".into(),
+                emissor: String::new(),
                 previa: json!({}),
                 pediu: crate::aguardando::Origem {
                     face: "mcp".into(),

@@ -84,7 +84,7 @@ const AVISO_CHAVE_REJEITADA: &str = "a nota foi rejeitada, mas a chave de idempo
 pub const AVISO_PASTA_SEM_VALOR: &str =
     "a pasta de notas nao pode ser atualizada por completo: confira a numeracao antes de emitir de novo";
 const AVISO_CHAVE_SEM_VALOR: &str = "a chave de idempotencia nao pode ser atualizada: para emitir de novo use OUTRA chave (a mesma \
-     mandaria o numero antigo, da nota que nao vale mais)";
+     mandaria o numero antigo, de uma nota que nao e' a deste pedido ou nao vale mais)";
 const AVISO_PASTA: &str = "a nota foi autorizada, mas a pasta de notas nao pode ser atualizada por completo; consulte a nota pela chave e confira a numeracao";
 
 /// O que do pedido se compara com a nota recuperada.
@@ -221,6 +221,19 @@ pub async fn emitir_pedido(
     Ok(saida)
 }
 
+/// A resposta de [`emitir_pedido`] e' a de outra nota (`recuperada_difere`)? Entao a do pedido nao saiu, e quem pediu precisa
+/// saber disso pelo resultado, e nao so' por um campo no meio da resposta.
+#[must_use]
+pub fn nao_e_a_do_pedido(resposta: &Value) -> Option<Erro> {
+    resposta.get("recuperada_difere")?;
+    Some(Erro::Conflito(
+        resposta["frase"]
+            .as_str()
+            .unwrap_or("a DPS ja tinha gerado outra NFS-e: a nota deste pedido NAO foi emitida")
+            .to_string(),
+    ))
+}
+
 /// Como [`emitir_pedido`], devolvendo o resultado do cliente como dado tipado (a rejeicao da Sefin chega com os
 /// codigos e as descricoes, sem virar texto) em vez de JSON. E' o que uma interface usa para mostrar cada desfecho.
 ///
@@ -312,6 +325,21 @@ pub async fn emitir_pedido_completo(
             "A DPS {serie}/{numero} ja tinha gerado uma NFS-e, que esta {como}: a nota deste pedido NAO foi emitida. {refazer}"
         );
     }
+    if sem_valor.is_none() && !diferencas.is_empty() {
+        let refazer = if numero_da_chave {
+            "Confira-a e, para emitir a deste pedido, use OUTRA chave de idempotencia."
+        } else if numero_da_pasta.is_some() {
+            "Confira-a e emita de novo: o numero da DPS ja avancou."
+        } else {
+            "Confira-a e emita de novo com outro numero."
+        };
+        resultado.frase = format!(
+            "A DPS {serie}/{numero} ja tinha gerado outra NFS-e, de uma tentativa anterior (difere em {}): a nota deste pedido NAO \
+             foi emitida. {refazer}",
+            diferencas.join(", ")
+        );
+    }
+    let difere = !diferencas.is_empty();
     let mut emitida = Emitida {
         resultado,
         numero_dps: numero_da_pasta,
@@ -332,9 +360,10 @@ pub async fn emitir_pedido_completo(
     {
         emitida.aviso = Some(AVISO_CHAVE_REJEITADA);
     }
-    // o numero que a pasta acabou de dar era o de uma nota antiga que nao vale: a repeticao com a mesma chave sai com o
+    // o numero que a pasta acabou de dar era o de uma nota antiga, que nao vale ou nao e' a deste pedido: a repeticao com a
+    // mesma chave sai com o
     // seguinte, em vez de achar sempre a mesma nota
-    if sem_valor.is_some()
+    if difere
         && numero_da_pasta.is_some()
         && !numero_da_chave
         && idempotencia::esquecer_numero().is_err()
@@ -435,6 +464,7 @@ fn anotar_antes(
         tomador_nome: enviado.nome.clone(),
         valor_servico: enviado.valor.clone(),
     };
+    crate::limites::anotar(&crate::limites::nome_da_dps(&agora.serie, agora.numero));
     let antes = notas.anotar_sem_resposta(&agora)?;
     Ok(Some(Anotada { agora, antes }))
 }
@@ -1446,7 +1476,13 @@ mod testes {
         .unwrap();
         assert!(!e.diferencas.iter().any(|d| d.contains("situacao")));
         assert_eq!((e.situacao, e.aviso), (Some(Situacao::Autorizada), None));
-        assert_eq!(e.resultado.frase, "resposta de teste");
+        // ela vale, mas nao e' a deste pedido (a nota de exemplo tem outro tomador), e o numero ja avancou
+        assert!(
+            e.resultado.frase.contains("NAO foi emitida")
+                && e.resultado.frase.contains("ja avancou"),
+            "{}",
+            e.resultado.frase
+        );
         assert_eq!(notas.listar().unwrap()[0].situacao, Situacao::Autorizada);
     }
 
@@ -1478,6 +1514,11 @@ mod testes {
         assert_eq!(json["recuperada"], true);
         assert_eq!(json["recuperada_difere"][0], "tomador");
         assert_eq!(json["recuperada_difere"].as_array().unwrap().len(), 4);
+        // a nota deste pedido nao saiu: a frase e o resultado dizem isso, e nao so' um campo no meio da resposta
+        let frase = json["frase"].as_str().unwrap();
+        assert!(frase.contains("NAO foi emitida"), "{frase}");
+        assert!(matches!(nao_e_a_do_pedido(&json), Some(Erro::Conflito(_))));
+        assert!(nao_e_a_do_pedido(&json!({"recuperada": true})).is_none());
     }
 
     #[test]

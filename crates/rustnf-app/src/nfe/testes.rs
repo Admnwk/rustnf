@@ -489,3 +489,61 @@ async fn certificado_vencido_recusa_antes_de_gravar_a_pendente() {
     assert!(c.gravador.servicos().is_empty());
     assert!(c.notas.listar().unwrap().is_empty());
 }
+
+/// A SEFAZ autorizou e a pasta nao gravou o resultado: a resposta tem de dizer que a nota SAIU, com a chave. Antes ela virava
+/// um erro seco de pasta, e quem repetia a venda fazia a segunda nota.
+#[tokio::test]
+async fn a_autorizada_que_a_pasta_nao_grava_volta_com_a_chave_e_nao_como_erro() {
+    let c = Cenario::novo("nfe-aut-sem-gravar", vec![]);
+    let (resposta, presa) = e_a_pasta_nao_grava(
+        envio("100", "Autorizado o uso da NF-e", NPROT),
+        c.notas.pasta(),
+    );
+    c.roteiro(vec![(AUT, resposta)]);
+    let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    drop(presa.lock().unwrap().take());
+    assert!(e.erro().is_none(), "a nota foi autorizada");
+    let j = e.para_json();
+    assert_eq!(j["chave"], e.chave.as_str(), "{j}");
+    assert_eq!(j["status"], "autorizada", "{j}");
+    assert_eq!(j["situacao"], "pendente", "{j}");
+    assert_eq!(j["guardada"], false, "{j}");
+    let frase = j["frase"].as_str().unwrap();
+    assert!(
+        frase.contains("NAO emita outra") && frase.contains(&e.chave),
+        "{frase}"
+    );
+    // a retomada, com a pasta livre, guarda a mesma nota
+    c.roteiro(vec![(
+        CON,
+        consulta("100", "Autorizado o uso da NF-e", NPROT),
+    )]);
+    let ctx = c.ctx().com_agora(agora() + chrono::Duration::seconds(5));
+    super::retomar(&ctx).await.unwrap();
+    let lista = c.notas.listar().unwrap();
+    assert_eq!(lista.len(), 1);
+    assert_eq!(
+        (lista[0].chave.as_str(), lista[0].situacao),
+        (e.chave.as_str(), Situacao::Autorizada)
+    );
+}
+
+/// A recusa que a pasta nao grava: a nota segue pendente, e a frase nao diz que o numero esta livre.
+#[tokio::test]
+async fn a_rejeitada_que_a_pasta_nao_grava_diz_que_segue_pendente() {
+    let c = Cenario::novo("nfe-rej-sem-gravar", vec![]);
+    let (resposta, presa) = e_a_pasta_nao_grava(
+        envio("225", "Rejeicao: Falha no Schema XML do lote de NFe", ""),
+        c.notas.pasta(),
+    );
+    c.roteiro(vec![(AUT, resposta)]);
+    let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    drop(presa.lock().unwrap().take());
+    assert!(e.erro().is_some());
+    let frase = e.para_json()["frase"].as_str().unwrap().to_string();
+    assert!(frase.contains("nao gravou a recusa"), "{frase}");
+    assert_eq!(
+        c.notas.registro(&e.chave).unwrap().situacao,
+        Situacao::Pendente
+    );
+}

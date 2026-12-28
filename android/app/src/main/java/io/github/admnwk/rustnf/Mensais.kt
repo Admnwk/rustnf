@@ -223,7 +223,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
                         BotaoContornado(
                             onClick = {
                                 aberta = null
-                                runCatching { motor.marcarMensalFeita(m.apelido) }
+                                runCatching { motor.marcarMensalFeita(m.apelido, "") }
                                     .onSuccess { Lembrete.tirar(contexto, m.apelido) }
                                     .onFailure { erro = mensagem(it, generico) }
                                 versao++

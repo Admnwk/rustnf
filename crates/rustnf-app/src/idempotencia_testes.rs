@@ -326,3 +326,127 @@ async fn nfe_sem_chave_continua_como_antes() {
         3
     );
 }
+
+/// O programa que morre (ou a pasta que nao grava) entre a chave e a nota: a chave ja sabe qual era. Na ordem contraria ficava
+/// uma nota pendente de que a chave nao sabia, e a repeticao fazia a segunda.
+#[tokio::test]
+async fn a_chave_sabe_da_nota_antes_de_ela_entrar_na_pasta() {
+    let c = Cenario::novo("idem-ordem", vec![]);
+    // o numero vem no pedido: a unica coisa que falta gravar e' a nota
+    let mut p = pedido();
+    p["numero"] = json!(7);
+    let tomar = || {
+        Idempotencia::tomar(
+            Some(&c.pasta.caminho().join("notas")),
+            "venda-46",
+            "emitir_nfe",
+            &p,
+        )
+        .unwrap()
+    };
+    let i = tomar();
+    let trava = crate::notas::trava::segurar(c.notas.pasta());
+    i.valer_durante(emitir(&c.ctx(), p.clone(), true))
+        .await
+        .unwrap_err();
+    drop(trava);
+    drop(i);
+    assert!(c.gravador.servicos().is_empty(), "nada foi enviado");
+    assert!(c.notas.listar().unwrap().is_empty());
+    assert!(tomar().anterior().unwrap().chave.is_some());
+}
+
+/// A venda ensaiada em teste sai na producao com a mesma chave; a de producao continua segurando a chave nos dois ambientes.
+#[tokio::test]
+async fn a_nota_de_teste_nao_segura_a_chave_na_producao() {
+    let mut c = Cenario::novo(
+        "idem-teste-producao",
+        vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))],
+    );
+    let e = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    let segura = |config: &crate::config::Config, tp_amb: Option<&Value>| {
+        crate::nfe::segura_a_chave(&c.notas, &e.chave, tp_amb, config).unwrap()
+    };
+    assert!(segura(&c.config, None));
+    assert!(!segura(&c.config, Some(&json!(1))));
+    c.config.nfe.ambiente = "producao".into();
+    assert!(!segura(&c.config, None));
+    assert!(segura(&c.config, Some(&json!(2))));
+}
+
+/// Preparar e emitir com a mesma chave falam do mesmo pedido, em qualquer ordem.
+#[test]
+fn preparar_e_emitir_com_a_mesma_chave_nao_fazem_duas_notas() {
+    use crate::aguardando::{Novo, Origem};
+    let p = PastaTemporaria::nova("idem-preparar");
+    let agora = chrono::Utc::now();
+    let armazem = Armazem::abrir(p.caminho());
+    let pedido = armazem
+        .criar(
+            Novo {
+                acao: "emitir_nfse".into(),
+                argumentos: json!({}),
+                ambiente: "producao restrita: teste".into(),
+                emissor: String::new(),
+                previa: json!({}),
+                pediu: Origem {
+                    face: "http".into(),
+                    perfil: "preparar".into(),
+                    solicitante: String::new(),
+                },
+            },
+            24,
+            agora,
+        )
+        .unwrap();
+    let i = tomar_em(&p, "k", &json!({})).unwrap();
+    i.conferir_para_emitir().unwrap();
+    i.anotar_aguardando(&pedido.id).unwrap();
+    drop(i);
+    // o pedido espera uma pessoa: emitir por fora dele faria a segunda nota
+    let i = tomar_em(&p, "k", &json!({})).unwrap();
+    let e = i.conferir_para_emitir().unwrap_err();
+    assert!(
+        matches!(&e, Erro::Conflito(m) if m.contains(&pedido.id)),
+        "{e:?}"
+    );
+    // recusado, a chave volta a valer
+    armazem
+        .recusar(&pedido.id, "nao era", "teste", agora)
+        .unwrap();
+    i.conferir_para_emitir().unwrap();
+    drop(i);
+
+    // o contrario: a chave que ja enviou nao deixa outro a' espera
+    let caminho = p.caminho().join("idempotencia");
+    let i = tomar_em(&p, "nfse", &json!({})).unwrap();
+    i.conferir_para_preparar(|_| Ok(true)).unwrap();
+    gravar(
+        &i.caminho,
+        &Registro {
+            serie: Some("1".into()),
+            numero: Some(9),
+            ..i.registro.clone()
+        },
+    )
+    .unwrap();
+    drop(i);
+    let i = tomar_em(&p, "nfse", &json!({})).unwrap();
+    let e = i.conferir_para_preparar(|_| Ok(false)).unwrap_err();
+    assert!(e.to_string().contains("1/9"), "{e}");
+    // da NF-e, so' a nota que ainda esta na pasta segura a chave
+    gravar(
+        &i.caminho,
+        &Registro {
+            chave: Some("CHAVE".into()),
+            numero: Some(9),
+            ..i.registro.clone()
+        },
+    )
+    .unwrap();
+    drop(i);
+    let i = tomar_em(&p, "nfse", &json!({})).unwrap();
+    assert!(i.conferir_para_preparar(|_| Ok(true)).is_err());
+    i.conferir_para_preparar(|_| Ok(false)).unwrap();
+    assert!(caminho.exists());
+}

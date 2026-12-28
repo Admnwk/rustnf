@@ -33,11 +33,36 @@ pub fn gravar(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
     ));
     let resultado = escrever(&temporario, bytes)
         .and_then(|()| manter_permissao(destino, &temporario))
-        .and_then(|()| std::fs::rename(&temporario, destino));
+        .and_then(|()| trocar(&temporario, destino));
     if resultado.is_err() {
         let _ = std::fs::remove_file(&temporario);
     }
     resultado
+}
+
+/// Quantas vezes a troca de nome e' tentada de novo, e a espera entre elas: ate' 1 segundo no total.
+const TROCAS: u32 = 10;
+const ENTRE_TROCAS: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// A troca de nome. No Windows, o antivirus, o backup ou o indexador que abriu o destino por um instante a recusa: tenta de
+/// novo por ate' 1 segundo antes de desistir (a nota que a SEFAZ autorizou ficaria fora da pasta).
+fn trocar(temporario: &Path, destino: &Path) -> std::io::Result<()> {
+    let mut faltam = if cfg!(windows) { TROCAS } else { 0 };
+    loop {
+        match std::fs::rename(temporario, destino) {
+            // 32 e 33: o arquivo esta em uso, ou parte dele, por outro programa
+            Err(e)
+                if faltam > 0
+                    && !destino.is_dir()
+                    && (e.kind() == std::io::ErrorKind::PermissionDenied
+                        || matches!(e.raw_os_error(), Some(32 | 33))) =>
+            {
+                faltam -= 1;
+                std::thread::sleep(ENTRE_TROCAS);
+            }
+            r => return r,
+        }
+    }
 }
 
 /// Para criar arquivo com dado de cliente: em Unix, so' o usuario e o grupo dele o leem (o costume, `022`, deixaria todos). Em
@@ -108,6 +133,30 @@ mod testes {
         std::fs::set_permissions(&destino, std::fs::Permissions::from_mode(0o600)).unwrap();
         gravar(&destino, b"dois").unwrap();
         assert_eq!(modo(), 0o600);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn espera_o_programa_que_abriu_o_arquivo_por_um_instante() {
+        let p = PastaTemporaria::nova("atomico-em-uso");
+        let destino = p.caminho().join("x.txt");
+        gravar(&destino, b"um").unwrap();
+        let aberto = {
+            use std::os::windows::fs::OpenOptionsExt;
+            // so' leitura compartilhada, como um antivirus: a troca de nome e' recusada enquanto ele estiver aberto
+            std::fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(&destino)
+                .unwrap()
+        };
+        let solta = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            drop(aberto);
+        });
+        gravar(&destino, b"dois").unwrap();
+        solta.join().unwrap();
+        assert_eq!(std::fs::read(&destino).unwrap(), b"dois");
     }
 
     #[test]

@@ -1153,7 +1153,7 @@ private fun TelaEmitir(
                                     it.apelido == m.apelido && reenviada.emissao.startsWith(it.mes)
                                 }
                                 )
-                            if (deste) motor.marcarMensalFeita(m.apelido)
+                            if (deste) motor.marcarMensalFeita(m.apelido, r.getOrThrow().chave)
                             deste
                         }
                     }

@@ -243,7 +243,7 @@ pub(crate) fn prot(chave: &str, cstat: &str, motivo: &str, nprot: &str) -> Strin
     format!(
         "<protNFe versao=\"4.00\"><infProt><tpAmb>2</tpAmb><verAplic>DEMO_NFE_1</verAplic>\
          <chNFe>{chave}</chNFe><dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto><nProt>{nprot}</nProt>\
-         <digVal>qZk+NkcGgWq6PiVxeFDCbJzQ2J0=</digVal><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protNFe>"
+         <cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo></infProt></protNFe>"
     )
 }
 

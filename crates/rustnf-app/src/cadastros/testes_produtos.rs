@@ -190,3 +190,25 @@ fn produtos_vao_e_voltam_pela_planilha() {
     assert!(m.contains("ncm"), "{m}");
     assert!(destino.resolver("B").is_err());
 }
+
+/// `1.500` na planilha brasileira e' mil e quinhentos, e o produto entrava por um e meio. O que o proprio programa exporta entra
+/// de volta.
+#[test]
+fn o_preco_com_ponto_de_milhar_nao_entra_por_outro_valor() {
+    let ler = |preco: &str| {
+        super::csv::ler::<Produto>(&format!("codigo;valor_unitario\n1;{preco}\n"))
+            .unwrap()
+            .remove(0)
+    };
+    let e = ler("1.500").unwrap_err();
+    assert!(e.contains("1500") && e.contains("1,500"), "{e}");
+    for (preco, lido) in [
+        ("1500", "1500"),
+        ("1,500", "1,500"),
+        ("1.50", "1.50"),
+        ("0.125", "0.125"),
+        ("15.9000", "15.9000"),
+    ] {
+        assert_eq!(ler(preco).unwrap().1["valor_unitario"], lido);
+    }
+}

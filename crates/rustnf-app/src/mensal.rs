@@ -113,7 +113,7 @@ impl DoMes {
 }
 
 /// As notas mensais no mes de `hoje`, na ordem do dia do lembrete (e do apelido). `notas` = a pasta onde procurar a
-/// nota do mes; `None` = so' a marca vale.
+/// nota do mes; `None` = so' a marca vale. `em_teste` = o ambiente configurado: a nota de teste nao faz o mes na producao.
 ///
 /// # Errors
 ///
@@ -121,6 +121,7 @@ impl DoMes {
 pub fn do_mes(
     mensais: Vec<Mensal>,
     notas: Option<&Notas>,
+    em_teste: bool,
     hoje: NaiveDate,
 ) -> Result<Vec<DoMes>, ErroNotas> {
     let mes = mes_de(hoje);
@@ -133,7 +134,14 @@ pub fn do_mes(
                 == 1
     };
     let mut achadas: Vec<(String, String)> = Vec::new();
+    let mut canceladas = std::collections::BTreeSet::new();
     if let Some(n) = notas {
+        canceladas.extend(
+            n.listar()?
+                .into_iter()
+                .filter(|r| r.situacao == Situacao::Cancelada)
+                .map(|r| r.chave),
+        );
         for r in n.do_mes(&mes, Por::Competencia)?.registros {
             if matches!(r.situacao, Situacao::Autorizada | Situacao::AnaliseFiscal) {
                 let doc: String = r
@@ -162,7 +170,7 @@ pub fn do_mes(
                 mensal: m.clone(),
                 mes: mes.clone(),
                 lembrete: dia_do_lembrete(hoje.year(), hoje.month(), m.dia),
-                feita: m.feita == mes || pela_nota.is_some(),
+                feita: pela_nota.is_some() || marca_vale(m, &mes, em_teste, &canceladas),
                 pela_nota,
             }
         })
@@ -172,6 +180,31 @@ pub fn do_mes(
             .cmp(&(b.lembrete, b.mensal.apelido.to_lowercase()))
     });
     Ok(lista)
+}
+
+/// A marca do mes vale? A que a pessoa pos vale sempre; a que veio de uma nota, so' no ambiente da nota e enquanto ela nao
+/// for cancelada (a substituida segue feita: a substituta tomou o lugar dela).
+fn marca_vale(
+    m: &Mensal,
+    mes: &str,
+    em_teste: bool,
+    canceladas: &std::collections::BTreeSet<String>,
+) -> bool {
+    m.feita == mes
+        && (m.feita_chave.is_empty()
+            || (m.feita_em_teste == em_teste && !canceladas.contains(&m.feita_chave)))
+}
+
+/// Marca o mes `mes` como feito em `m`, pela nota `chave` (vazia = a pessoa diz que ja fez). A nota de teste nao apaga a
+/// marca que ja' vale na producao: o lembrete voltaria, e a pessoa emitiria a mesma nota de novo.
+pub fn marcar(m: &mut Mensal, mes: &str, chave: &str, em_teste: bool) {
+    let de_teste = em_teste && !chave.is_empty();
+    if de_teste && m.feita == mes && !m.feita_em_teste {
+        return;
+    }
+    m.feita = mes.to_owned();
+    m.feita_chave = chave.to_owned();
+    m.feita_em_teste = de_teste;
 }
 
 #[cfg(test)]
@@ -248,7 +281,7 @@ mod testes {
         let mut b = mensal("Bia", "", 5);
         b.feita = "2026-11".into();
         let hoje = d(2026, 12, 13);
-        let l = do_mes(vec![b, a], None, hoje).unwrap();
+        let l = do_mes(vec![b, a], None, false, hoje).unwrap();
         assert_eq!(l[0].mensal.apelido, "Ana");
         assert!(l[0].feita && !l[0].devida(hoje));
         assert!(!l[1].feita && l[1].devida(hoje));
@@ -257,7 +290,7 @@ mod testes {
     #[test]
     fn antes_do_dia_nao_e_devida() {
         let hoje = d(2026, 12, 13);
-        let l = do_mes(vec![mensal("Ana", "", 20)], None, hoje).unwrap();
+        let l = do_mes(vec![mensal("Ana", "", 20)], None, false, hoje).unwrap();
         assert_eq!(l[0].lembrete, d(2026, 12, 21));
         assert!(!l[0].devida(hoje));
         assert!(l[0].devida(d(2026, 12, 21)));
@@ -298,16 +331,51 @@ mod testes {
         // servico de novembro emitido em dezembro: nao faz a de dezembro
         guardar(&notas, 1, "2026-12-02T09:00:00-03:00", "2026-11-30", ana);
         let hoje = d(2026, 12, 13);
-        let l = do_mes(vec![mensal("Ana", ana, 5)], Some(&notas), hoje).unwrap();
+        let l = do_mes(vec![mensal("Ana", ana, 5)], Some(&notas), false, hoje).unwrap();
         assert!(!l[0].feita && l[0].devida(hoje));
         let chave = guardar(&notas, 2, "2026-12-05T09:00:00-03:00", "2026-12-05", ana);
-        let l = do_mes(vec![mensal("Ana", ana, 5)], Some(&notas), hoje).unwrap();
+        let l = do_mes(vec![mensal("Ana", ana, 5)], Some(&notas), false, hoje).unwrap();
         assert!(l[0].feita);
         assert_eq!(l[0].pela_nota.as_deref(), Some(chave.as_str()));
         // cancelada nao conta
         notas.definir_situacao(&chave, Situacao::Cancelada).unwrap();
-        let l = do_mes(vec![mensal("Ana", ana, 5)], Some(&notas), hoje).unwrap();
+        let l = do_mes(vec![mensal("Ana", ana, 5)], Some(&notas), false, hoje).unwrap();
         assert!(!l[0].feita);
+    }
+
+    #[test]
+    fn a_nota_de_teste_e_a_cancelada_nao_fazem_o_mes() {
+        let p = crate::testes_comuns::PastaTemporaria::nova("mensal-marca");
+        let notas = Notas::abrir(p.caminho()).unwrap();
+        let ana = "52998224725";
+        let hoje = d(2026, 12, 13);
+        // duas mensais do mesmo cliente: so' a marca diz qual foi feita
+        let feita = |m: &Mensal, em_teste| {
+            let outra = mensal("Escova", ana, 5);
+            do_mes(vec![m.clone(), outra], Some(&notas), em_teste, hoje).unwrap()[0].feita
+        };
+        let mut corte = mensal("Corte", ana, 5);
+        marcar(&mut corte, "2026-12", &"3".repeat(50), true);
+        assert!(feita(&corte, true));
+        assert!(!feita(&corte, false), "a nota de teste nao vale");
+
+        let chave = guardar(&notas, 1, "2026-12-05T09:00:00-03:00", "2026-12-05", ana);
+        marcar(&mut corte, "2026-12", &chave, false);
+        assert!(feita(&corte, false));
+        // um teste depois da nota de verdade nao faz a de verdade voltar a dever
+        marcar(&mut corte, "2026-12", &"4".repeat(50), true);
+        assert!(feita(&corte, false));
+
+        notas
+            .definir_situacao(&chave, Situacao::Substituida)
+            .unwrap();
+        assert!(feita(&corte, false), "a substituta tomou o lugar dela");
+        notas.definir_situacao(&chave, Situacao::Cancelada).unwrap();
+        assert!(!feita(&corte, false), "a cancelada pede outra nota");
+
+        // o que a pessoa disse que fez vale nos dois
+        marcar(&mut corte, "2026-12", "", true);
+        assert!(feita(&corte, true) && feita(&corte, false));
     }
 
     #[test]
@@ -319,10 +387,16 @@ mod testes {
         let hoje = d(2026, 12, 13);
         let mut corte = mensal("Corte", ana, 5);
         let escova = mensal("Escova", ana, 5);
-        let l = do_mes(vec![corte.clone(), escova.clone()], Some(&notas), hoje).unwrap();
+        let l = do_mes(
+            vec![corte.clone(), escova.clone()],
+            Some(&notas),
+            false,
+            hoje,
+        )
+        .unwrap();
         assert!(l.iter().all(|x| !x.feita), "{l:?}");
         corte.feita = "2026-12".into();
-        let l = do_mes(vec![corte, escova], Some(&notas), hoje).unwrap();
+        let l = do_mes(vec![corte, escova], Some(&notas), false, hoje).unwrap();
         assert_eq!(
             l.iter()
                 .map(|x| (x.mensal.apelido.as_str(), x.feita))

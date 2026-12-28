@@ -36,6 +36,12 @@ pub struct Mensal {
     /// O ultimo mes (`AAAA-MM`) dado como feito; vazio = nenhum.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub feita: String,
+    /// A nota que fez o mes `feita`; vazia = a pessoa disse que ja fez (ou a marca e' de antes deste campo).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub feita_chave: String,
+    /// A nota `feita_chave` saiu no ambiente de testes: nao faz o mes na producao.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub feita_em_teste: bool,
     /// O tomador retem o ISS; `None` = a nota mensal gravada antes de o campo existir, que nao diz. Fora do CSV: so' o celular
     /// tem nota mensal, e la' nao ha importacao.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -113,6 +119,7 @@ impl Item for Mensal {
         if !self.feita.is_empty() && !mes_valido(&self.feita) {
             return Err("feita: informe o mes como AAAA-MM".into());
         }
+        self.feita_chave = self.feita_chave.trim().to_owned();
         Ok(())
     }
 

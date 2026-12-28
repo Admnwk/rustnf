@@ -15,6 +15,8 @@
 //! * a repeticao depois disso usa o que ficou gravado: a NFS-e sai com o MESMO numero de DPS (e a Sefin devolve a nota
 //!   que ja existe); a NF-e e a NFC-e que ja estao na pasta sao recusadas nomeando a chave de acesso. A nota rejeitada
 //!   sai da pasta e libera o numero: ai a repeticao emite de novo, como a primeira;
+//! * quem prepara e quem emite com a mesma chave falam do mesmo pedido: a chave que ja enviou nota nao deixa outro a' espera, e
+//!   a do pedido a' espera (ou confirmado) nao emite por fora dele;
 //! * a mesma chave com outro tipo de documento ou outro corpo e' recusada: a chave e' de UM pedido.
 //!
 //! Sem chave, tudo como antes. O nome do arquivo e' o sha256 da chave: o texto da chave nunca vira caminho.
@@ -27,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
+use crate::aguardando::{Armazem, Estado};
 use crate::atomico;
 use crate::erro::Erro;
 use crate::notas::trava::{self, Trava};
@@ -242,6 +245,49 @@ impl Idempotencia {
         gravar(&self.caminho, &r)
     }
 
+    /// Esta chave pode emitir agora? O pedido que ela deixou a' espera de uma pessoa (perfil `preparar`) ainda pode virar nota,
+    /// ou ja virou: emitir daqui faria a segunda. So' o recusado e o vencido soltam a chave.
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Conflito`] dizendo qual e' o pedido; os de ler a pasta.
+    pub fn conferir_para_emitir(&self) -> Result<(), Erro> {
+        let Some(id) = self.anterior.as_ref().and_then(|a| a.aguardando.as_deref()) else {
+            return Ok(());
+        };
+        let (pedido, _) = Armazem::abrir(&self.raiz).ler(id, chrono::Utc::now())?;
+        if matches!(pedido.estado, Estado::Recusado | Estado::Expirado) {
+            return Ok(());
+        }
+        Err(Erro::Conflito(format!(
+            "esta chave de idempotencia e' do pedido {id}, que esta {}: veja-o na lista de pedidos em vez de emitir de novo",
+            pedido.estado.texto()
+        )))
+    }
+
+    /// Esta chave pode deixar um pedido a' espera? A que ja enviou uma nota nao: confirmar o pedido faria a segunda. `na_pasta` =
+    /// a NF-e ou a NFC-e desta chave de acesso ainda esta na pasta (a rejeitada sai dela, e solta a chave).
+    ///
+    /// # Errors
+    ///
+    /// [`Erro::Conflito`] dizendo qual documento saiu; os de `na_pasta`.
+    pub fn conferir_para_preparar(
+        &self,
+        na_pasta: impl FnOnce(&str) -> Result<bool, Erro>,
+    ) -> Result<(), Erro> {
+        let Some(a) = &self.anterior else {
+            return Ok(());
+        };
+        let qual = match (&a.chave, a.numero) {
+            (Some(chave), _) if na_pasta(chave)? => format!("a nota de chave {chave}"),
+            (None, Some(n)) => format!("a DPS {}/{n}", a.serie.as_deref().unwrap_or("(sem serie)")),
+            _ => return Ok(()),
+        };
+        Err(Erro::Conflito(format!(
+            "esta chave de idempotencia ja enviou {qual}: consulte-a em vez de pedir de novo"
+        )))
+    }
+
     /// Roda a emissao com esta chave valendo para ela: o numero decidido la dentro e' gravado na chave antes do envio, e
     /// a repeticao reusa o que a chamada anterior gravou.
     pub async fn valer_durante<F: Future>(&self, trabalho: F) -> F::Output {
@@ -287,6 +333,7 @@ pub async fn com_chave<T, F: Future<Output = Result<T, Erro>>>(
     match chave {
         Some(k) => {
             let i = Idempotencia::tomar(raiz, k, tipo, corpo)?;
+            i.conferir_para_emitir()?;
             i.valer_durante(trabalho).await
         }
         None => trabalho.await,

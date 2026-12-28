@@ -97,6 +97,9 @@ pub struct Aguardando {
     pub argumentos: Value,
     /// `producao` ou `homologacao`/`restrita`, como o emissor informa; vazio se nao se sabe.
     pub ambiente: String,
+    /// O CNPJ ou o CPF de quem emite, inteiro (a previa o mostra mascarado); vazio nos pedidos de antes deste campo.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub emissor: String,
     /// A previa que a pessoa ve antes de confirmar.
     pub previa: Value,
     /// Quem pediu.
@@ -139,6 +142,8 @@ pub struct Novo {
     pub argumentos: Value,
     /// O ambiente.
     pub ambiente: String,
+    /// O CNPJ ou o CPF de quem emite.
+    pub emissor: String,
     /// A previa.
     pub previa: Value,
     /// Quem pediu.
@@ -252,6 +257,7 @@ impl Armazem {
             acao: novo.acao,
             argumentos: novo.argumentos,
             ambiente: novo.ambiente,
+            emissor: novo.emissor,
             previa: novo.previa,
             pediu: novo.pediu,
             criado_em: texto_do_instante(agora),

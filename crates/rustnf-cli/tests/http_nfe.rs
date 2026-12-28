@@ -847,3 +847,15 @@ async fn ncm_e_explicar_recusam_o_pedido_ruim_com_o_campo() {
         assert!(texto.contains(campo), "{rota}: {texto}");
     }
 }
+
+/// O endereco que nao se decodifica e' recusado pelo proprio roteador, em texto puro: a resposta sai no envelope `erro`, como
+/// todas as outras.
+#[tokio::test]
+async fn o_endereco_ilegivel_responde_no_envelope_de_erro() {
+    let p = Pasta::nova();
+    let app = app_nfe_leitura(&p);
+    let (st, _, corpo) = enviar(&app, get("/nfe/explicar/%ff", false)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    let v = json_do_corpo(&corpo);
+    assert_eq!(v["erro"]["codigo"], "requisicao_invalida", "{v}");
+}

@@ -155,6 +155,14 @@ pub(super) fn ler<T: Item>(texto: &str) -> Result<Vec<LinhaLida>, String> {
                 if celula.is_empty() {
                     continue;
                 }
+                if coluna == PRECO && e_milhar(celula) {
+                    return Err(format!(
+                        "linha {}: coluna {coluna}: {celula} pode ser {} ou {}: escreva sem o ponto do milhar, ou com virgula",
+                        l.numero,
+                        celula.replace('.', ""),
+                        celula.replacen('.', ",", 1)
+                    ));
+                }
                 let valor = if T::NUMERICAS.contains(&coluna.as_str()) {
                     let n: u8 = celula.parse().map_err(|_| {
                         format!("linha {}: coluna {coluna}: informe um numero", l.numero)
@@ -168,6 +176,19 @@ pub(super) fn ler<T: Item>(texto: &str) -> Result<Vec<LinhaLida>, String> {
             Ok((l.numero, Value::Object(v)))
         })
         .collect())
+}
+
+/// A coluna do preco, que tem mais de 2 casas.
+const PRECO: &str = "valor_unitario";
+
+/// `1.500`: na planilha brasileira e' mil e quinhentos, e no programa era um e meio.
+fn e_milhar(celula: &str) -> bool {
+    celula.split_once('.').is_some_and(|(a, b)| {
+        (1..=3).contains(&a.len())
+            && !a.starts_with('0')
+            && b.len() == 3
+            && a.bytes().chain(b.bytes()).all(|c| c.is_ascii_digit())
+    })
 }
 
 /// O valor de `a.b` dentro do JSON, como texto da celula.
@@ -193,7 +214,15 @@ pub(super) fn escrever<T: Item>(itens: &[T]) -> Result<String, serde_json::Error
         let v = serde_json::to_value(item)?;
         let linha = T::COLUNAS
             .iter()
-            .map(|c| campo_csv(&celula(&v, c)))
+            .map(|c| {
+                let texto = celula(&v, c);
+                // o que saisse como `1.500` nao entraria de volta
+                campo_csv(&if *c == PRECO && e_milhar(&texto) {
+                    texto.replace('.', ",")
+                } else {
+                    texto
+                })
+            })
             .collect::<Vec<_>>()
             .join(";");
         saida.push_str(&linha);

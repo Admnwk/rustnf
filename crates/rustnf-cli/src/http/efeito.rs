@@ -71,6 +71,18 @@ impl Estado {
         previa_do_pedido(self, acao, args)
     }
 
+    /// A NF-e ou a NFC-e da `chave` ainda esta na pasta, e segura a chave de idempotencia? A de teste nao segura a da producao.
+    fn nota_na_pasta(&self, acao: Acao, args: &Value, chave: &str) -> Result<bool, Erro> {
+        let (config, notas) = if acao == Acao::EmitirNfce {
+            (&self.nfce.config, self.nfce.notas.as_ref())
+        } else {
+            (&self.nfe.config, self.nfe.notas.as_ref())
+        };
+        notas.map_or(Ok(false), |n| {
+            rustnf_app::nfe::segura_a_chave(n, chave, args["pedido"].get("tp_amb"), config)
+        })
+    }
+
     /// A porta de TODO efeito fiscal que chega por HTTP ou MCP.
     ///
     /// # Errors
@@ -124,6 +136,13 @@ impl Estado {
                 },
                 aguardando: true,
             });
+        }
+        if let Some(i) = &idem {
+            if prepara {
+                i.conferir_para_preparar(|chave| self.nota_na_pasta(acao, &args, chave))?;
+            } else {
+                i.conferir_para_emitir()?;
+            }
         }
         let quer_limite = acao.emite_documento() && self.limites.ativo();
         let mut previa = if prepara || quer_limite {
@@ -179,6 +198,12 @@ impl Estado {
         } else {
             // no heap: com e sem chave o futuro entraria duas vezes neste (o MCP por stdio roda na pilha do `main`)
             let execucao = Box::pin(executar(self, acao, args));
+            let execucao = Box::pin(async {
+                match &_reserva {
+                    Some(r) => r.valer_durante(execucao).await,
+                    None => execucao.await,
+                }
+            });
             let feito = match &idem {
                 Some(i) => i.valer_durante(execucao).await,
                 None => execucao.await,
