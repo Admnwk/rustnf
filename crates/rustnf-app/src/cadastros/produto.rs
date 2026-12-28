@@ -354,6 +354,11 @@ impl Produto {
             ("cbenef", &self.cbenef),
             ("extipi", &self.extipi),
         ] {
+            // o preco da etiqueta fica no lugar do preco do cadastro: os dois juntos recusam o pedido
+            let informado = |v: &Value| !v.is_null() && v.as_str().is_none_or(|t| !t.is_empty());
+            if chave == "valor_unitario" && item.get("preco_etiqueta").is_some_and(informado) {
+                continue;
+            }
             if !valor.is_empty() {
                 completar(item, chave, json!(valor));
             }
@@ -744,6 +749,18 @@ mod testes {
         });
         p.completar(item.as_object_mut().unwrap());
         assert_eq!(item["valor_unitario"], "14.00");
+        // com o preco da etiqueta, o do cadastro nao entra
+        // o campo vazio e' campo que nao veio: vale o preco do cadastro
+        let mut vazio = json!({"quantidade": "2", "preco_etiqueta": ""});
+        p.completar(vazio.as_object_mut().unwrap());
+        assert!(vazio["valor_unitario"].is_string(), "{vazio}");
+        let mut pela_etiqueta = json!({"quantidade": "2", "preco_etiqueta": "14.00"});
+        p.completar(pela_etiqueta.as_object_mut().unwrap());
+        assert!(
+            pela_etiqueta.get("valor_unitario").is_none(),
+            "{pela_etiqueta}"
+        );
+        assert_eq!(pela_etiqueta["codigo"], json!(p.codigo));
         assert_eq!(item["cfop"], "6102");
         assert_eq!(item["icms"], json!({"codigo": "40"}));
         assert_eq!(item["pis"], json!({"cst": "01", "aliquota": "1.65"}));

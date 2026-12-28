@@ -83,6 +83,35 @@ pub fn sem_tributos(
     })
 }
 
+/// O valor de uma unidade sem o imposto, em reais com ate' 10 casas (o limite do `vUnCom`): o preco da etiqueta (`preco`, em reais) na
+/// proporcao em que o total dela (`cheio`, centavos) virou `produto`, para o cupom impresso voltar a ele. A quantidade vezes esse
+/// valor da' o `produto`: o meio centavo que o `cheio` arredondou encolhe na mesma proporcao. `None` se o preco nao e' um decimal
+/// de ate' 10 casas ou a conta nao cabe.
+#[must_use]
+pub fn unitario_sem_tributos(preco: &str, cheio: i64, produto: i64) -> Option<String> {
+    let (reais, casas) = preco.trim().split_once('.').unwrap_or((preco.trim(), ""));
+    if reais.is_empty()
+        || casas.len() > 10
+        || !reais
+            .bytes()
+            .chain(casas.bytes())
+            .all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    // reais x 10^10
+    let preco: i128 = format!("{reais}{casas:0<10}").parse().ok()?;
+    let cheio = i128::from(cheio.max(1));
+    let v = preco
+        .checked_mul(i128::from(produto))?
+        .checked_mul(2)?
+        .checked_add(cheio)?
+        / (2 * cheio);
+    let texto = format!("{}.{:010}", v / 10_000_000_000, v % 10_000_000_000);
+    let sobra = texto.len() - texto.trim_end_matches('0').len();
+    Some(texto[..texto.len() - sobra.min(8)].to_string())
+}
+
 /// O maior valor cujo `total` nao passa do `preco`, com a conta dele e o centavo que o fecha. `passa` = um valor cujo total ja' passa
 /// do preco. `calcular` faz a conta do item, `total` a soma com tudo o que o cliente paga, e `ibscbs` acha nela o IBS/CBS que
 /// recebe o centavo.
@@ -166,4 +195,31 @@ fn repartir(it: &ItemIbsCbs, sobra: i64) -> Option<AjusteTolerancia> {
         }
     }
     (falta == 0).then_some(a)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::unitario_sem_tributos;
+
+    #[test]
+    fn o_unitario_tem_ate_dez_casas_e_no_minimo_duas() {
+        let u =
+            |p, cheio, produto| unitario_sem_tributos(p, cheio, produto).expect("cabe no leiaute");
+        assert_eq!(u("10.00", 2_000, 1_841), "9.205");
+        assert_eq!(u("10.00", 1_000, 1_000), "10.00");
+        assert_eq!(u("0.40", 120, 100), "0.3333333333");
+        assert_eq!(u("0.40", 120, 109), "0.3633333333");
+        assert_eq!(u("0.40", 120, 110), "0.3666666667");
+        // 0,350 de 39,90 = 13,97: o unitario segue os 39,90, e nao os 13,97 arredondados
+        assert_eq!(u("39.90", 1_397, 1_270), "36.2727272727");
+        for ruim in [
+            "",
+            "10,00",
+            "-1",
+            "1.00000000001",
+            "99999999999999999999999999",
+        ] {
+            assert_eq!(unitario_sem_tributos(ruim, 100, 90), None, "{ruim}");
+        }
+    }
 }

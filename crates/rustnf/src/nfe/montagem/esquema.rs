@@ -344,6 +344,7 @@ const ITEM: &[Campo] = &[
     folha("unidade"),
     folha("quantidade"),
     folha("valor_unitario"),
+    folha("preco_etiqueta"),
     obj("icms", ICMS),
     obj("pis", PIS_COFINS),
     obj("cofins", PIS_COFINS),

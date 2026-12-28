@@ -27,14 +27,17 @@ fn itens(descricao: &str) -> Value {
         "description": descricao,
         "items": {
             "type": "object",
-            "properties": {"produto": super::schemas_cadastros::produto_do_item()}
+            "properties": {
+                "produto": super::schemas_cadastros::produto_do_item(),
+                "preco_etiqueta": texto("Preco de uma unidade como o cliente o ve na etiqueta, ja' com o IBS e a CBS, no lugar de valor_unitario. O programa calcula os valores sem o imposto; ibscbs vai so' com cst, cclass_trib e data, sem vbc, e no ICMS 00 ou 20 basta p_icms.")
+            }
         }
     })
 }
 
 /// Os campos da raiz do pedido da NF-e: nome e descricao. O que o pedido nao traz vem do `[emitente]`, do `[nfe]` e da
 /// pasta de notas do servidor.
-const CAMPOS_DA_RAIZ: [(&str, &str); 14] = [
+const CAMPOS_DA_RAIZ: [(&str, &str); 15] = [
     ("serie", "Serie; sem ela vale [nfe].serie."),
     (
         "numero",
@@ -54,6 +57,7 @@ const CAMPOS_DA_RAIZ: [(&str, &str); 14] = [
         "Itens da nota (de 1 a 990): produto, CFOP, valores e impostos. Com o produto cadastrado, o item pode ser so' {\"produto\": \"cafe\", \"quantidade\": \"2\"} (veja listar_produtos).",
     ),
     ("pagamentos", "Pagamentos (de 1 a 100): t_pag e valor."),
+    ("troco", "Troco (vTroco), ou \"auto\": o que o dinheiro (t_pag 01) passa do total da nota."),
     ("ind_final", "Consumidor final: 1 sim, 0 nao."),
     ("ind_pres", "Presenca do comprador (indPres)."),
     ("tp_nf", "0 entrada, 1 saida."),

@@ -14,7 +14,9 @@
 
 use rustnf::reforma::calculo::{ibscbs_do_item, AjusteTolerancia, EntradaItem, ItemIbsCbs};
 use rustnf::reforma::calendario::{ano_da_reforma_em, inicio_cobranca};
-use rustnf::reforma::preco_final::{sem_tributos, tributos_do_item, SEM_FECHAR};
+use rustnf::reforma::preco_final::{
+    sem_tributos, tributos_do_item, unitario_sem_tributos, SEM_FECHAR,
+};
 use rustnf::reforma::ErroReforma;
 use serde_json::{json, Map, Value};
 
@@ -102,24 +104,14 @@ pub(super) fn valores(
             v.unitario
         } else {
             // CALADO-OK: sem preco o produto e' zero, e o ramo de cima responde
-            unitario(i.valor_centavos().unwrap_or(0), v.produto, produto)
+            let etiqueta = decimal(i.valor_centavos().unwrap_or(0));
+            unitario_sem_tributos(&etiqueta, v.produto, produto)
+                .ok_or_else(|| ErroReforma::novo("o preco nao cabe na conta", SEM_FECHAR))?
         },
         produto,
         desconto: produto - pago.valor,
         ajuste: pago.ajuste,
     })
-}
-
-/// O valor de uma unidade sem o imposto, em reais com ate' 10 casas (o limite do `vUnCom`): o preco da etiqueta (`preco`) na
-/// proporcao em que o total dela (`cheio`) virou `produto`, para o cupom impresso voltar a ele. A quantidade vezes esse valor
-/// da' o `produto`: o meio centavo que o `cheio` arredondou encolhe na mesma proporcao.
-fn unitario(preco: i64, cheio: i64, produto: i64) -> String {
-    let cheio = i128::from(cheio.max(1));
-    // reais x 10^10 = centavos x 10^8
-    let v = (i128::from(preco) * i128::from(produto) * 200_000_000 + cheio) / (2 * cheio);
-    let texto = format!("{}.{:010}", v / 10_000_000_000, v % 10_000_000_000);
-    let sobra = texto.len() - texto.trim_end_matches('0').len();
-    texto[..texto.len() - sobra.min(8)].to_string()
 }
 
 fn dia(c: &ContextoNfe) -> String {
