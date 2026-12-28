@@ -564,7 +564,8 @@ impl DesfechoNfeEmissao {
     pub fn substituivel(&self) -> Option<(&str, &str)> {
         match self {
             Self::SemResposta { chave, numero, .. } | Self::SefazFora { chave, numero, .. } => {
-                (chave.len() == 44 && chave.get(34..35) != Some("4"))
+                let legivel = chave.len() == 44 && chave.bytes().all(|b| b.is_ascii_alphanumeric());
+                (legivel && matches!(chave.get(34..35), Some("1" | "6" | "7")))
                     .then_some((chave.as_str(), numero.as_str()))
             }
             _ => None,

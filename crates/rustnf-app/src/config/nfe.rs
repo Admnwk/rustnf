@@ -214,7 +214,10 @@ pub(super) fn validar(n: &Nfe) -> Result<(), ErroConfig> {
     }
     if !n.ibscbs_regular_desde.is_empty() {
         let data = &n.ibscbs_regular_desde;
-        if data.len() != 10 || chrono::NaiveDate::parse_from_str(data, "%Y-%m-%d").is_err() {
+        // a comparacao dos dias e' pelo texto: so' vale a forma exata (o chrono tambem le "+2027-3-10")
+        let exata = chrono::NaiveDate::parse_from_str(data, "%Y-%m-%d")
+            .is_ok_and(|d| d.format("%Y-%m-%d").to_string() == *data);
+        if !exata {
             return Err(invalido(
                 "ibscbs_regular_desde",
                 "use AAAA-MM-DD, o dia em que a opcao pelo regime regular comeca a valer, ou vazio",
@@ -420,7 +423,7 @@ mod testes {
     #[test]
     fn cada_recusa_aponta_a_secao_e_o_campo() {
         type Muda = Box<dyn Fn(&mut Nfe)>;
-        let casos: [(&str, Muda); 11] = [
+        let casos: [(&str, Muda); 12] = [
             ("ambiente", Box::new(|n| n.ambiente = "restrita".into())),
             ("uf", Box::new(|n| n.uf = "sp".into())),
             ("uf", Box::new(|n| n.uf = "ZZ".into())),
@@ -432,6 +435,9 @@ mod testes {
             ),
             ("ibscbs_regular_desde", {
                 Box::new(|n| (n.crt, n.ibscbs_regular_desde) = (1, "01/01/2027".into()))
+            }),
+            ("ibscbs_regular_desde", {
+                Box::new(|n| (n.crt, n.ibscbs_regular_desde) = (1, "+2027-3-10".into()))
             }),
             ("ibscbs_regular_desde", {
                 Box::new(|n| (n.crt, n.ibscbs_regular_desde) = (3, "2027-01-01".into()))

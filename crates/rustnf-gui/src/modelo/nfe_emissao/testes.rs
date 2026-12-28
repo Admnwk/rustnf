@@ -462,3 +462,30 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
     assert!(!nada.deixa_pendente(), "{nada:?}");
     assert!(nada.por_que_nao_saiu().is_some(), "{nada:?}");
 }
+
+/// So' a chave que se le, emitida em modo normal ou na SVC, libera a contingencia no lugar dela.
+#[test]
+fn so_a_chave_legivel_e_que_nao_e_de_epec_se_substitui() {
+    let sem = |chave: &str| {
+        DesfechoNfeEmissao::SemResposta {
+            chave: chave.into(),
+            numero: "5".into(),
+            serie: "1".into(),
+            outra_nota: None,
+        }
+        .substituivel()
+        .is_some()
+    };
+    let (antes, depois) = ("3526101122233300018155001000000005", "123456704");
+    for (tp_emis, vale) in [
+        ("1", true),
+        ("6", true),
+        ("7", true),
+        ("4", false),
+        ("x", false),
+    ] {
+        assert_eq!(sem(&format!("{antes}{tp_emis}{depois}")), vale, "{tp_emis}");
+    }
+    assert!(!sem(&format!("{}\u{e7}123456789", &antes[..33])));
+    assert!(!sem(""));
+}

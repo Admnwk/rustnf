@@ -228,12 +228,11 @@ impl Servicos {
 
     // ---------------------------------------------------------------- o caixa
 
-    /// O que o caixa precisa da configuracao e do relogio: o regime, a UF e a hora (Brasilia).
+    /// O que o caixa precisa da configuracao e do relogio: o regime, a UF e o dia nela.
     #[must_use]
     pub fn contexto_do_caixa(&self, config: &Config) -> ContextoNfe {
-        let brasilia = rustnf::nfse::base::brasilia();
-        let hoje = self.agora().with_timezone(&brasilia).date_naive();
         let c = config.como_nfce();
+        let hoje = self.hoje_na_uf(&c);
         let numero = self
             .notas_nfce(&c)
             .ok()
@@ -294,7 +293,7 @@ impl Servicos {
         };
         let xml = notas.ler_xml(chave).map_err(|_| ilegivel())?;
         let nota = rustnf::nfe::ler(xml.as_bytes()).map_err(|_| ilegivel())?;
-        let c = ContextoNfe::de_config(config, self.hoje_na_uf(&config.nfe.uf), 0);
+        let c = ContextoNfe::de_config(config, self.hoje_na_uf(config), 0);
         cupom_da_recusada(&nota, &registro, produtos, &c).map_err(ErroTela::Valor)
     }
 

@@ -749,11 +749,12 @@ mod testes {
         });
         p.completar(item.as_object_mut().unwrap());
         assert_eq!(item["valor_unitario"], "14.00");
-        // com o preco da etiqueta, o do cadastro nao entra
         // o campo vazio e' campo que nao veio: vale o preco do cadastro
         let mut vazio = json!({"quantidade": "2", "preco_etiqueta": ""});
         p.completar(vazio.as_object_mut().unwrap());
-        assert!(vazio["valor_unitario"].is_string(), "{vazio}");
+        assert_eq!(vazio["valor_unitario"], json!(p.valor_unitario));
+        assert!(!p.valor_unitario.is_empty());
+        // com o preco da etiqueta, o do cadastro nao entra
         let mut pela_etiqueta = json!({"quantidade": "2", "preco_etiqueta": "14.00"});
         p.completar(pela_etiqueta.as_object_mut().unwrap());
         assert!(

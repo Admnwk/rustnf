@@ -156,7 +156,7 @@ impl TelaCaixa {
     /// O pedido do cupom com o dia de AGORA, ou a primeira pendencia: o Caixa aberto de um dia para o outro guardava o de quando
     /// abriu, e as aliquotas do IBS e da CBS sao as do dia.
     fn pedido_do_cupom(&mut self) -> Result<serde_json::Value, String> {
-        self.contexto.hoje = self.servicos.hoje_na_uf(&self.contexto.uf_emitente);
+        self.contexto.hoje = self.servicos.hoje_na_uf(&self.config);
         self.cupom.pedido(&self.contexto).map_err(|pendencias| {
             pendencias.first().map_or_else(
                 || "Faltam dados no cupom: confira os itens e o pagamento.".to_string(),
