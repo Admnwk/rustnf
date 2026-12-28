@@ -189,3 +189,46 @@ fn so_o_dinheiro_da_troco() {
     p["pagamentos"] = json!([{"t_pag": "01", "valor": "50.00"}]);
     assert!(!conferir(&nota_de_json(&p).unwrap()).is_empty());
 }
+
+/// O que a nota nao mostra nao pode mudar o imposto dela.
+#[test]
+fn o_que_nao_vai_na_nota_nao_muda_a_conta_e_e_recusado() {
+    let com = |emissao: &str, muda: &dyn Fn(&mut Value)| {
+        let mut p = venda(emissao, "15.90", "1");
+        muda(&mut p["itens"][0]);
+        p
+    };
+    // reducao de base no ICMS 00, que nao tem pRedBC; no 20 ela vale e aparece
+    let p = com(COBRANCA, &|i| i["icms"]["p_red_bc"] = json!("50"));
+    assert!(recusa(&p).contains("p_red_bc"), "{}", recusa(&p));
+    let p = com(COBRANCA, &|i| {
+        i["icms"] = json!({"codigo": "20", "mod_bc": 3, "p_icms": "18.00", "p_red_bc": "50"})
+    });
+    assert_eq!(tag(&montada(&p).xml, "pRedBC"), Some("50.0000"));
+    let p = com(COBRANCA, &|i| {
+        i["icms"] = json!({"codigo": "20", "mod_bc": 3, "p_icms": "18.00", "p_red_bc": "150"})
+    });
+    assert!(recusa(&p).contains("0 a 100"), "{}", recusa(&p));
+    // PIS e COFINS nao tributados com valor, no periodo em que eles saem da base
+    for nome in ["pis", "cofins"] {
+        let grupo = |v: &str| json!({"cst": "07", "valor": v});
+        let p = com("2026-12-28T09:00:00-03:00", &|i| i[nome] = grupo("1.00"));
+        assert!(recusa(&p).contains(&format!("{nome}.valor")), "{nome}");
+        let p = com("2026-12-28T09:00:00-03:00", &|i| i[nome] = grupo("0.00"));
+        assert!(nota_de_json(&p).is_ok(), "{nome}");
+    }
+}
+
+#[test]
+fn a_unidade_tributavel_diferente_e_as_casas_a_mais_sao_recusadas() {
+    let com = |campo: &str, valor: &str| {
+        let mut p = venda(COBRANCA, "10.00", "1");
+        p["itens"][0][campo] = json!(valor);
+        p
+    };
+    assert!(recusa(&com("quantidade_trib", "12")).contains("quantidade_trib"));
+    assert!(nota_de_json(&com("quantidade_trib", "1.0")).is_ok());
+    assert!(recusa(&com("desconto", "1.005")).contains("casas"));
+    assert!(recusa(&com("desconto", "-1.00")).contains("negativo"));
+    assert!(recusa(&com("preco_etiqueta", "10.12345678901")).contains("casas"));
+}
