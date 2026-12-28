@@ -427,11 +427,15 @@ const SEM_GRAVAR: &str = "O programa não conseguiu gravar o resultado na pasta 
 /// O motivo da denegada que a retomada achou, com o aviso do XML que nao e' o dela.
 #[must_use]
 pub fn motivo_da_denegada(outro_conteudo: bool) -> String {
-    let mut t = String::from("A SEFAZ negou o uso desta nota.");
+    com_o_xml_de_outro("A SEFAZ negou o uso desta nota.".into(), outro_conteudo)
+}
+
+fn com_o_xml_de_outro(texto: String, outro_conteudo: bool) -> String {
     if outro_conteudo {
-        t = format!("{t} {XML_DE_OUTRO}");
+        format!("{texto} {XML_DE_OUTRO}")
+    } else {
+        texto
     }
-    t
 }
 
 impl DesfechoNfeEmissao {
@@ -486,7 +490,10 @@ impl DesfechoNfeEmissao {
                 }
             }
             Desfecho::Denegada { cstat, motivo, .. } => Self::Denegada {
-                motivo: com_a_outra(frase(motivo)),
+                motivo: com_a_outra(com_o_xml_de_outro(
+                    frase(motivo),
+                    e.resultado.outro_conteudo,
+                )),
                 guia: GuiaSefaz::de(cstat, motivo),
             },
             Desfecho::NumeroJaUsado { motivo, .. } => Self::NumeroJaUsado {

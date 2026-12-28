@@ -515,6 +515,21 @@ fn o_outro_conteudo_nao_esconde_a_pasta_que_nao_gravou() {
         assert!(!guardada && avisos[0] == OUTRO_CONTEUDO, "{avisos:?}");
         assert_eq!(avisos.len(), quantos, "{avisos:?}");
     }
+    let mut e = emitida(
+        Desfecho::Denegada {
+            cstat: "302".into(),
+            motivo: "Uso Denegado".into(),
+            protocolo: String::new(),
+            nfe_proc: None,
+        },
+        Some(Situacao::Denegada),
+    );
+    e.resultado.outro_conteudo = true;
+    let d = DesfechoNfeEmissao::de(Ok(e));
+    assert!(
+        matches!(&d, DesfechoNfeEmissao::Denegada { motivo, .. } if motivo.contains(XML_DE_OUTRO)),
+        "{d:?}"
+    );
     assert!(motivo_da_denegada(true).contains(XML_DE_OUTRO));
     assert!(!motivo_da_denegada(false).contains(XML_DE_OUTRO));
 }

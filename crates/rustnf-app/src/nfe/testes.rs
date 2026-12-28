@@ -593,8 +593,17 @@ async fn o_xml_que_a_sefaz_nao_autorizou_nao_passa_pelo_da_nota() {
         if situacao == Situacao::Autorizada {
             c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
             let lida = super::consultar(&c.ctx(), &e.chave).await.unwrap();
-            assert_eq!(lida.para_json()["outro_conteudo"], json!(true));
+            let v = lida.para_json();
+            assert_eq!(v["outro_conteudo"], json!(true));
+            assert!(v["frase"].as_str().unwrap().contains("OUTRO"), "{v}");
             confere();
+            // o resumo vazio tambem nao prova
+            for proc in ["<nfeProc/>", "<nfeProc><digVal></digVal></nfeProc>"] {
+                c.notas
+                    .concluir(&e.chave, situacao, Some(proc), NPROT, cstat)
+                    .unwrap();
+                confere();
+            }
         }
         c.notas.reindexar().unwrap();
         confere();

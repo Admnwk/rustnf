@@ -154,7 +154,12 @@ pub async fn consultar<T: Transporte>(
         }
     }
     // a consulta que nao teve o XML para comparar nao desdiz o que a pasta ja sabe
-    resultado.outro_conteudo |= ficou.as_ref().is_some_and(|r| r.outro_conteudo);
+    if !resultado.outro_conteudo && ficou.as_ref().is_some_and(|r| r.outro_conteudo) {
+        resultado.outro_conteudo = true;
+        resultado.frase.push_str(
+            " ATENCAO: o XML da pasta nao e' o que a SEFAZ registrou com esta chave: e' de OUTRO conteudo.",
+        );
+    }
     let situacao = ficou.as_ref().map(|r| r.situacao);
     let aviso = ctx
         .notas
