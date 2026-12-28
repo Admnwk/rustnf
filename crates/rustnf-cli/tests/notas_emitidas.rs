@@ -342,6 +342,12 @@ async fn as_marcas_dizem_o_que_so_le_e_o_que_tem_efeito_fiscal() {
     assert_eq!(de(&preparar, "emitir_nfse")["destructiveHint"], false);
     assert_eq!(de(&preparar, "emitir_nfse")["readOnlyHint"], false);
     assert_eq!(de(&leitura, "baixar_recebida")["destructiveHint"], false);
+    // sem a ciencia ela baixa de verdade, em qualquer perfil: dizer que nao fala com ninguem enganaria o cliente
+    for perfil in [&emitir, &preparar, &leitura] {
+        assert_eq!(de(perfil, "baixar_recebida")["openWorldHint"], true);
+        assert_eq!(de(perfil, "baixar_recebida")["readOnlyHint"], false);
+    }
+    assert_eq!(de(&preparar, "baixar_recebida")["destructiveHint"], false);
 }
 
 #[test]
@@ -352,8 +358,8 @@ fn a_marca_de_cada_ferramenta_combina_com_a_classe() {
             Classe::Efeito => f.uso == Uso::Fiscal,
             Classe::Cadastro => f.uso == Uso::Cadastro,
             // com `ciencia` ela registra um evento fiscal
-            Classe::Leitura if f.nome == "baixar_recebida" => f.uso == Uso::Fiscal,
-            Classe::Leitura => !matches!(f.uso, Uso::Fiscal | Uso::Cadastro),
+            Classe::Leitura if f.nome == "baixar_recebida" => f.uso == Uso::Baixa,
+            Classe::Leitura => !matches!(f.uso, Uso::Fiscal | Uso::Baixa | Uso::Cadastro),
             Classe::Decisao => false,
         };
         assert!(combina, "{}: {:?} e {:?}", f.nome, f.classe, f.uso);

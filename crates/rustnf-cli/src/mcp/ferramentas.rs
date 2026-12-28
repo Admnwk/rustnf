@@ -53,31 +53,31 @@ pub enum Uso {
     Cadastro,
     /// Emite, cancela ou registra documento fiscal: nao ha como desfazer.
     Fiscal,
+    /// Baixa um documento recebido e, se pedida, registra a ciencia da operacao, que e' evento fiscal.
+    Baixa,
 }
 
 impl Uso {
-    /// O que a chamada toca para quem tem este `perfil`. No `preparar`, a ferramenta de efeito so' cria um pedido aguardando
-    /// a confirmacao de uma pessoa. No `leitura`, a unica de efeito que aparece e' `baixar_recebida`, que ali so' baixa (a
-    /// ciencia e' recusada).
-    fn no_perfil(self, perfil: Option<Perfil>) -> Self {
-        match (self, perfil) {
-            (Self::Fiscal, Some(Perfil::Preparar)) => Self::Copia,
-            (Self::Fiscal, Some(Perfil::Leitura)) => Self::Sincroniza,
-            _ => self,
-        }
-    }
-
-    /// As marcas da especificacao (`ToolAnnotations`, revisoes 2025-11-25 e 2026-07-28), todas ditas: o padrao de quem falta
-    /// e' o pior caso, e o cliente pediria confirmacao ate' para calcular.
-    fn marcas(self) -> Value {
+    /// As marcas da especificacao (`ToolAnnotations`, revisoes 2025-11-25 e 2026-07-28) para quem tem este `perfil`, todas
+    /// ditas: o padrao de quem falta e' o pior caso, e o cliente pediria confirmacao ate' para calcular.
+    ///
+    /// No `preparar`, a ferramenta de efeito so' cria um pedido aguardando a confirmacao de uma pessoa, sem falar com o fisco. A
+    /// baixa, sem a ciencia, baixa de verdade em qualquer perfil: ela sempre fala com o fisco.
+    fn marcas(self, perfil: Option<Perfil>) -> Value {
         // (so' le, pode estragar ou nao tem volta, repetir nao muda nada, fala com o fisco)
-        let (le, estraga, repete, fora) = match self {
-            Self::Local => (true, false, true, false),
-            Self::Consulta => (true, false, true, true),
-            Self::Sincroniza => (false, false, true, true),
-            Self::Copia => (false, false, false, false),
-            Self::Cadastro => (false, true, true, false),
-            Self::Fiscal => (false, true, false, true),
+        let (le, estraga, repete, fora) = match (self, perfil) {
+            (Self::Local, _) => (true, false, true, false),
+            (Self::Consulta, _) => (true, false, true, true),
+            // no `leitura` a ciencia e' recusada: a baixa so' baixa
+            (Self::Sincroniza, _) | (Self::Baixa, Some(Perfil::Leitura)) => {
+                (false, false, true, true)
+            }
+            (Self::Baixa, Some(Perfil::Preparar)) => (false, false, false, true),
+            (Self::Copia, _) | (Self::Fiscal, Some(Perfil::Preparar)) => {
+                (false, false, false, false)
+            }
+            (Self::Cadastro, _) => (false, true, true, false),
+            (Self::Fiscal | Self::Baixa, _) => (false, true, false, true),
         };
         json!({
             "readOnlyHint": le,
@@ -227,7 +227,7 @@ pub fn listar(perfil: Option<Perfil>) -> Vec<Value> {
                 "title": f.titulo,
                 "description": descricao,
                 "inputSchema": (f.schema)(),
-                "annotations": f.uso.no_perfil(perfil).marcas(),
+                "annotations": f.uso.marcas(perfil),
             })
         })
         .collect()
