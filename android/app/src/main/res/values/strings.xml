@@ -17,6 +17,12 @@
     <string name="passo2_titulo">Certificado digital</string>
     <string name="passo2_sem_certificado">Importe o certificado A1 (.pfx)</string>
     <string name="passo2_sem_senha">Certificado importado; a senha será pedida na hora de emitir</string>
+    <string name="passo2_dono">Pronto. A digital ou o PIN do celular é pedido na hora de emitir.</string>
+    <string name="passo2_vencido">O certificado venceu em %1$s: importe o novo.</string>
+    <plurals name="passo2_dono_vence">
+        <item quantity="one">Pronto, mas o certificado vence em %1$d dia.</item>
+        <item quantity="other">Pronto, mas o certificado vence em %1$d dias.</item>
+    </plurals>
     <string name="passo2_pronto">Certificado pronto</string>
     <string name="passo2_conferindo">Conferindo o certificado…</string>
     <string name="passo3_titulo">Emitir nota</string>
@@ -93,6 +99,12 @@
     <string name="certificado_conferir">Conferir a senha</string>
     <string name="senha_na_hora">A senha não está guardada neste aparelho. Ela é usada só agora e não fica salva.</string>
     <string name="continuar">Continuar</string>
+    <string name="dono_pedir">Pedir a digital ou o PIN do celular para emitir e cancelar</string>
+    <string name="dono_pedir_ajuda">Quem pegar o celular desbloqueado não emite nem cancela nota.</string>
+    <string name="dono_sem_trava">Para ligar, ponha antes uma trava de tela no celular (PIN, padrão ou senha).</string>
+    <string name="dono_titulo">Confirme que é você</string>
+    <string name="dono_texto">A senha do certificado só abre depois disso.</string>
+    <string name="dono_falhou">Não foi possível mudar isso agora: a senha do certificado não abriu. Digite-a acima, toque em Conferir a senha e tente de novo.</string>
     <string name="certificado_testar">Testar conexão com a Receita</string>
     <string name="certificado_remover">Remover o certificado deste aparelho</string>
     <string name="certificado_remover_titulo">Remover o certificado?</string>
