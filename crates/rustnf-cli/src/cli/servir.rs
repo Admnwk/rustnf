@@ -378,14 +378,17 @@ pub async fn servir(args: ArgServe, config: Option<&Path>, cofre: &dyn Cofre) ->
 /// Ctrl+C ou, no Linux, o SIGTERM do `docker stop` e do systemd: sem trata-lo, o servidor caia no meio de uma emissao.
 async fn pedido_de_parada() {
     #[cfg(unix)]
-    if let Ok(mut termino) =
-        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-    {
-        tokio::select! {
-            _ = termino.recv() => {}
-            _ = tokio::signal::ctrl_c() => {}
+    match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        Ok(mut termino) => {
+            tokio::select! {
+                _ = termino.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
         }
-        return;
+        Err(_) => eprintln!(
+            "aviso: o SIGTERM nao pode ser tratado: `docker stop` e systemd derrubam o servidor sem esperar a emissao em curso; pare com SIGINT (Ctrl+C)"
+        ),
     }
     let _ = tokio::signal::ctrl_c().await;
 }
