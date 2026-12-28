@@ -703,7 +703,24 @@ fn a_contingencia_que_nao_saiu_volta_a_nota_sem_resposta(cx: &mut TestAppContext
         cx.update(|cx| assert_eq!(c.nova.read(cx).nao_saiu.as_deref(), Some(espera)));
         assert!(existe(cx, &c, "nfe-nao-saiu"));
         assert!(existe(cx, &c, "nfe-retomar"));
+        // nada saiu: a pendente nao se diz ligada a nenhuma contingencia
+        assert!(!existe(cx, &c, "nfe-original-do-epec"));
+        assert!(cx.update(|cx| c.nova.read(cx).original.is_none()));
     }
+    // o servico parado no meio: a nota do EPEC ficou na pasta, e e' ela que se retoma, sem oferecer outra
+    let mut do_epec = primeira.clone();
+    do_epec.replace_range(34..35, "4");
+    let parado = DesfechoNfeEmissao::SefazFora {
+        chave: do_epec.clone(),
+        numero: "4".into(),
+        serie: "1".into(),
+        motivo: "Servico paralisado.".into(),
+    };
+    c.nova.update(cx, |n, cx| n.terminou_no_ensaio(parado, cx));
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(existe(cx, &c, "nfe-retomar"));
+    assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
     assert_eq!(c.transporte.chamadas_de(EVT), 0);
 }
 

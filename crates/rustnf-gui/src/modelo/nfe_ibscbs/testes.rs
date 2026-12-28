@@ -885,6 +885,13 @@ fn o_simples_no_regime_regular_leva_o_ibs_e_a_cbs_do_dia_da_opcao_em_diante() {
         assert_eq!(tag(&m.xml, "vNFTot"), "10.00");
         assert!(m.xml.contains("<gIBSCBS>"), "{}", m.xml);
 
+        // o dia da opcao pela janela ja' leva o campo, mesmo com o dhEmi segundos antes da virada
+        let virada = optante(crt, "2027-03-10");
+        assert_eq!(
+            pedido(&d, &virada).unwrap()["emit"],
+            json!({"tp_regime_ibscbs": 1})
+        );
+
         // na vespera da opcao, a nota do Simples de sempre
         let antes = optante(crt, "2027-03-09");
         assert_eq!(d.totais(&antes).total, 10_000);

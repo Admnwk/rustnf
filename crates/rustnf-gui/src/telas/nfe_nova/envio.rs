@@ -238,13 +238,11 @@ impl NovaNfe {
             Fase::Desfecho(d) => chave_do(d),
             _ => None,
         };
-        if matches!(acao, Acao::Enviar | Acao::Epec) {
-            self.original = match &anterior {
-                Fase::Desfecho(d) => Some(d.clone()),
-                _ => None,
-            };
-        }
-        let da_original = self.original.as_deref().and_then(chave_do);
+        // no EPEC, a nota da tela e' a que ele substitui; no Retomar, a que o EPEC da tela ja' substituiu
+        let da_original = match acao {
+            Acao::Epec => chave_pendente.clone(),
+            _ => self.original.as_deref().and_then(chave_do),
+        };
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica_nfe();
         let config = self.config.clone();
@@ -397,13 +395,19 @@ impl NovaNfe {
             Feito::Desfecho(d) => match (&anterior, d.por_que_nao_saiu()) {
                 // pedido da tela de uma nota pendente: ela segue pendente, e o formulario aberto emitiria uma gemea
                 (Fase::Desfecho(_), Some(texto)) => {
-                    self.original = None;
                     self.nao_saiu = Some(texto);
                     self.fase = anterior;
                     cx.emit(EventoNovaNfe::NotaMudou);
                     self.atualizar_o_contexto(cx);
                 }
-                _ => self.aplicar_desfecho(d, cx),
+                _ => {
+                    // so' com o EPEC na pasta a nota de antes passa a ser a original dele
+                    self.original = match anterior {
+                        Fase::Desfecho(o) => Some(o),
+                        _ => None,
+                    };
+                    self.aplicar_desfecho(d, cx);
+                }
             },
             Feito::Retomada(resumo, novo, da_original) => {
                 self.retomada = Some(resumo);

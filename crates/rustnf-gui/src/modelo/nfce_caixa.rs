@@ -28,7 +28,7 @@ use serde_json::{json, Map, Value};
 use super::mascara::{centavos_para_dinheiro, dinheiro_para_centavos, so_digitos};
 use super::nfce_correcao::Correcao;
 use super::nfe_fiscal::{Destino, Icms, Origem, Pagamento};
-use super::nfe_ibscbs;
+use super::nfe_ibscbs::{self, emitente_no_regular};
 use super::nfe_nova::{
     centesimos_de_percentual, decimal, decimal_de_milesimos, milesimos, ContextoNfe, DadosNfe,
     ItemNfe, NATUREZA,
@@ -390,6 +390,7 @@ impl Cupom {
             })
             .collect();
         let mut m = Map::new();
+        emitente_no_regular(&mut m, c);
         m.insert("nat_op".into(), json!(NATUREZA));
         m.insert("id_dest".into(), json!(1));
         m.insert("ind_final".into(), json!(1));

@@ -203,14 +203,25 @@ fn completar_emitente(raiz: &mut Map<String, Value>, config: &Config) -> Result<
 }
 
 /// O Simples que recolhe o IBS e a CBS pelo regime regular (`[nfe].ibscbs_regular_desde`) leva o `tpRegimeIBSCBS` 1 na nota emitida
-/// da data em diante. So' completa: o pedido que traz o campo, ou outro `crt`, manda.
+/// da data em diante, no fuso da UF (o do `dhEmi`). So' completa: o pedido que traz o campo, ou outro `crt`, manda.
 fn no_regime_regular(raiz: &mut Map<String, Value>, config: &Config) {
-    let emissao = raiz.get("emissao").and_then(Value::as_str);
-    if !emissao.is_some_and(|dia| config.nfe.simples_no_regular(dia)) {
+    let fuso = rustnf::nfse::base::fuso_da_sigla(&config.nfe.uf);
+    let dia = raiz.get("emissao").and_then(Value::as_str).map(|e| {
+        DateTime::parse_from_rfc3339(e.trim()).map_or_else(
+            // sem fuso ou fora do formato, a montagem recusa dizendo o que falta
+            |_| e.to_string(),
+            |d| d.with_timezone(&fuso).format("%Y-%m-%d").to_string(),
+        )
+    });
+    if !dia.is_some_and(|dia| config.nfe.simples_no_regular(&dia)) {
         return;
     }
     if let Some(emit) = raiz.get_mut("emit").and_then(Value::as_object_mut) {
-        if emit.get("crt") == Some(&json!(config.nfe.crt)) {
+        let crt = match emit.get("crt") {
+            Some(Value::String(s)) => s.trim().parse().ok(),
+            outro => outro.and_then(Value::as_u64),
+        };
+        if crt == Some(u64::from(config.nfe.crt)) {
             completar(emit, "tp_regime_ibscbs", json!(1));
         }
     }

@@ -1549,3 +1549,18 @@ async fn substituida_com_epec_na_sefaz_nao_e_transmitida() {
         .count();
     assert_eq!(dela, 1, "so' o primeiro envio, o que ficou sem resposta");
 }
+
+/// O servico parado nao recusa o EPEC: a nota dele fica pendente e ligada a de antes, e quem a mostra manda retomar.
+#[tokio::test]
+async fn epec_com_o_servico_parado_fica_pendente_e_ligado_a_nota_de_antes() {
+    let c = Cenario::novo("nfe-subst-parado", vec![(AUT, tempo()), (CON, tempo())]);
+    let pendente = emitir(&c.ctx(), pedido(), true).await.unwrap();
+    c.roteiro(vec![(EVT, evento("108", "Servico Paralisado", ""))]);
+    let r = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&pendente.chave))
+        .await
+        .unwrap();
+    assert_eq!(r.registrado.situacao, Some(Situacao::Pendente));
+    let p = c.notas.registro(&pendente.chave).unwrap();
+    assert_eq!(p.substituida_por, r.registrado.chave);
+    assert_eq!(c.notas.listar().unwrap().len(), 2);
+}

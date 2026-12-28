@@ -520,6 +520,17 @@ impl DesfechoNfeEmissao {
                     ),
                 }
             }
+            // o servico parado nao recusou nada: a nota do EPEC segue pendente na pasta, e quem a resolve e' o Retomar
+            DesfechoEvento::Indisponivel { motivo, .. }
+                if reg.situacao == Some(Situacao::Pendente) =>
+            {
+                Self::SefazFora {
+                    chave,
+                    numero,
+                    serie,
+                    motivo: frase(motivo),
+                }
+            }
             DesfechoEvento::Indisponivel { motivo, .. } => Self::EpecRecusado {
                 texto: format!(
                     "{} A nota em contingência não foi registrada: tente de novo daqui a pouco.",

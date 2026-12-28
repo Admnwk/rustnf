@@ -69,6 +69,14 @@ fn o_simples_no_regime_regular_leva_o_tpregime_do_dia_da_opcao_em_diante() {
     };
     assert_eq!(tp(&config, no_dia("2027-01-01", json!({}))), json!(1));
     assert_eq!(tp(&config, no_dia("2026-12-31", json!({}))), json!(null));
+    // o CRT em texto e' o mesmo CRT, e o dia e' o do fuso da UF: 1h de 1o/1 em UTC ainda e' a vespera em SP
+    assert_eq!(
+        tp(&config, no_dia("2027-01-01", json!({"crt": "1"}))),
+        json!(1)
+    );
+    let mut em_utc = no_dia("2027-01-01", json!({}));
+    em_utc["emissao"] = json!("2027-01-01T01:00:00Z");
+    assert_eq!(tp(&config, em_utc), json!(null));
     // o pedido manda: outro CRT, ou o campo dele
     assert_eq!(
         tp(&config, no_dia("2027-01-01", json!({"crt": 3}))),
