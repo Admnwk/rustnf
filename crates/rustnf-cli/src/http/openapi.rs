@@ -709,6 +709,13 @@ const COM_IDEMPOTENCIA: [&str; 4] = ["/emitir", "/nfe/emitir", "/nfe/epec", "/nf
 /// As rotas que so' existem com a ponte do Stripe ligada.
 const DO_STRIPE: [&str; 2] = ["/webhooks/stripe", "/stripe/pendencias"];
 
+/// Abertas, mas o pedido que aponta para um cadastro (`cliente`, `servico`, `produto`) mexe com dado de pessoa e pede o token.
+const TOKEN_COM_REFERENCIA: [&str; 4] =
+    ["/dps/conferir", "/dps/montar", "/nfe/conferir", "/nfe/montar"];
+
+/// So' le, menos com `ciencia: true`, que registra um evento fiscal.
+const COM_CIENCIA: &str = "/nfe/recebidas/baixar";
+
 fn recusa() -> Value {
     json!({
         "type": "object",
@@ -819,7 +826,9 @@ fn parametros(r: &Rota, classe: Classe) -> Vec<Value> {
     if COM_IDEMPOTENCIA.contains(&r.caminho) {
         v.push(json!({"$ref": "#/components/parameters/IdempotencyKey"}));
     }
-    if matches!(classe, Classe::Efeito | Classe::Cadastro | Classe::Decisao) {
+    if matches!(classe, Classe::Efeito | Classe::Cadastro | Classe::Decisao)
+        || r.caminho == COM_CIENCIA
+    {
         v.push(json!({"$ref": "#/components/parameters/Solicitante"}));
     }
     v
@@ -844,11 +853,14 @@ fn respostas(r: &Rota, classe: Classe) -> Value {
         "200": {"description": "Deu certo.", "content": certo},
         "default": {"$ref": "#/components/responses/Erro"},
     });
-    if classe == Classe::Efeito || r.caminho == "/nfe/recebidas/baixar" {
+    if classe == Classe::Efeito || r.caminho == COM_CIENCIA {
         v["202"] = json!({
             "description": "Com o token de preparar: nada foi executado; o pedido espera a confirmacao de uma pessoa.",
             "content": conteudo(&["application/json"], &json!({"type": "object"})),
         });
+    }
+    if TOKEN_COM_REFERENCIA.contains(&r.caminho) {
+        v["401"] = json!({"$ref": "#/components/responses/Erro"});
     }
     if classe != Classe::Livre {
         v["401"] = json!({"$ref": "#/components/responses/Erro"});
@@ -872,10 +884,18 @@ fn descricao(r: &Rota, classe: Classe) -> String {
             "So' o token de emitir. So' existe com o servidor em --permitir-emissao."
         }
     };
-    if DO_STRIPE.contains(&r.caminho) {
-        format!("{quem} So' existe com [stripe] ligado.")
-    } else {
-        quem.to_string()
+    match r.caminho {
+        "/webhooks/stripe" => {
+            "Sem token: quem prova o aviso e' a assinatura. So' existe com o servidor em --permitir-emissao e com [stripe] ligado.".into()
+        }
+        c if DO_STRIPE.contains(&c) => format!("{quem} So' existe com [stripe] ligado."),
+        c if TOKEN_COM_REFERENCIA.contains(&c) => format!(
+            "{quem} O pedido que usa um cadastro por referencia (cliente, servico ou produto) pede o token, de qualquer perfil, e o servidor em --permitir-emissao."
+        ),
+        COM_CIENCIA => format!(
+            "{quem} Com ciencia true TEM EFEITO FISCAL: o token de emitir executa, o de preparar cria um pedido aguardando (202) e o de leitura recebe 403."
+        ),
+        _ => quem.to_string(),
     }
 }
 
@@ -904,6 +924,9 @@ fn operacao(r: &Rota, classe: Classe) -> Value {
     }
     if classe != Classe::Livre {
         op["security"] = json!([{"bearer": []}]);
+    } else if TOKEN_COM_REFERENCIA.contains(&r.caminho) {
+        // `{}` = o pedido sem referencia passa sem token
+        op["security"] = json!([{}, {"bearer": []}]);
     }
     op
 }
@@ -1077,7 +1100,9 @@ mod testes {
         let d = documento();
         for (m, p, c) in ROTAS.iter().filter(|(_, p, _)| descrita_aqui(p)) {
             let op = &d["paths"][*p][m.to_lowercase()];
-            assert_eq!(op["security"].is_array(), *c != Classe::Livre, "{m} {p}");
+            let sem_token = op["security"].is_null()
+                || op["security"].as_array().unwrap().contains(&json!({}));
+            assert_eq!(sem_token, *c == Classe::Livre, "{m} {p}");
         }
     }
 }
