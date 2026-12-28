@@ -293,7 +293,7 @@ pub(super) fn desfazer(
 
 /// `troco: "auto"`: o que os pagamentos passam do total da nota (`vNFTot`, ou `vNF` antes da cobranca). So' o dinheiro (`tPag`
 /// 01) da' troco: cartao ou PIX acima do total e' valor digitado errado, e recusa. `None` = nao ha' troco, ou a nota nao monta, e
-/// a conferencia diz por que.
+///   a conferencia diz por que.
 pub(super) fn troco(n: &Nota) -> Res<Option<String>> {
     // CALADO-OK: quem montar ou conferir a nota recebe este mesmo erro
     let Ok(m) = super::montar_interno(n, false) else {
