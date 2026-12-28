@@ -228,6 +228,21 @@ pub fn selecionar_mes_em(
     })
 }
 
+/// O aviso das notas de servico que entraram sem se saber se sao de teste; `None` se nao ha' nenhuma.
+#[must_use]
+pub fn frase_sem_ambiente(quantas_sao: usize) -> Option<String> {
+    (quantas_sao > 0).then(|| {
+        format!(
+            "{} na conta como de produção: o XML não está na pasta, ou não se lê, e pode ser de teste.",
+            quantas(
+                quantas_sao,
+                "nota de serviço entrou",
+                "notas de serviço entraram"
+            )
+        )
+    })
+}
+
 /// A data do arquivo dentro do `.zip` a partir de `AAAA-MM-DD...`; sem data legivel, a padrao do formato.
 fn data_do_arquivo(texto: &str) -> DateTime {
     let numero = |de: usize, ate: usize| texto.get(de..ate).and_then(|t| t.parse::<u16>().ok());
@@ -484,16 +499,7 @@ impl SelecaoDoMes {
                 }
             ));
         }
-        if self.nfse_sem_ambiente > 0 {
-            v.push(format!(
-                "{} na conta como de produção: o XML não está na pasta, ou não se lê, e pode ser de teste.",
-                quantas(
-                    self.nfse_sem_ambiente,
-                    "nota de serviço entrou",
-                    "notas de serviço entraram"
-                )
-            ));
-        }
+        v.extend(frase_sem_ambiente(self.nfse_sem_ambiente));
         v
     }
 

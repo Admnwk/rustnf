@@ -56,8 +56,8 @@ pub(crate) use manutencao::campo as campo_csv;
 pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
 pub use mes::{NotasDoMes, Por};
 pub use pacote::{
-    modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste, PacoteMontado, ResumoDoPacote,
-    SelecaoDoMes,
+    frase_sem_ambiente, modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste,
+    PacoteMontado, ResumoDoPacote, SelecaoDoMes,
 };
 pub use registro::{Registro, Situacao};
 pub use sem_resposta::{frase_sem_resposta, SemResposta};
