@@ -799,11 +799,17 @@ impl NovaNfe {
             ligada.filter(|_| retomar || matches!(d, DesfechoNfeEmissao::EpecRegistrado { .. }))
         {
             caixa = caixa.child(
-                faixa(Gravidade::Aviso, a_original_do_epec(numero), cx).id("nfe-original-do-epec").test_support(),
+                faixa(Gravidade::Aviso, a_original_do_epec(numero), cx)
+                    .id("nfe-original-do-epec")
+                    .test_support(),
             );
         }
         if let Some(t) = &self.nao_saiu {
-            caixa = caixa.child(faixa(Gravidade::Erro, t.clone(), cx).id("nfe-nao-saiu").test_support());
+            caixa = caixa.child(
+                faixa(Gravidade::Erro, t.clone(), cx)
+                    .id("nfe-nao-saiu")
+                    .test_support(),
+            );
         }
         if retomar {
             if let Some(r) = self.retomada.clone() {
