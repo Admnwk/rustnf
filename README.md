@@ -1497,6 +1497,8 @@ $ curl -s -X POST 'http://127.0.0.1:8080/danfse?situacao=valida' --data-binary @
 
 ### Emissão pela API
 
+Para várias empresas num servidor só, veja [Vários emissores no mesmo servidor](#vários-emissores-no-mesmo-servidor).
+
 As rotas `/emitir`, `/cancelar`, `/nfse/{chave}`, `/dps/{id}`, `/nfse/{chave}/eventos/{tipo}/{sequencia}`, `/eventos` e `/notas/atualizar` **nem existem** (404) sem `--permitir-emissao`. Com a opção, o
 servidor exige certificado, ambiente e um token: sem token configurado, ele recusa subir.
 
@@ -1547,6 +1549,60 @@ comparado em tempo constante; o PDF é gerado fora do laço assíncrono. Todo er
 Códigos: `entrada_invalida` (400), `nao_autorizado` (401), `nao_encontrada` (404), `conflito` (409), `corpo_grande` (413),
 `recusa` (422), `sefin` (502), `tempo_esgotado` (504), `erro_interno` (500). A mensagem nunca traz caminho de arquivo,
 senha, token, chave de acesso nem o XML assinado, e nada disso vai para o registro do servidor (stderr).
+
+### Vários emissores no mesmo servidor
+
+`rustnf serve --emissores PASTA` atende várias empresas num processo só. Cada subpasta é um emissor, com a configuração, o
+certificado e as notas dele, e o nome dela é o **apelido** no endereço:
+
+```
+emissores/
+  joao/   rustnf.toml   a1.pfx   notas/
+  maria/  rustnf.toml   a1.pfx   notas/
+```
+
+```toml
+# emissores/joao/rustnf.toml: os caminhos são relativos a esta subpasta
+[emitente]
+cnpj = "11222333000181"
+nome = "OFICINA TESTE"
+municipio = "3550308"
+
+[sefin]
+ambiente = "restrita"
+pfx = "a1.pfx"
+
+[notas]
+pasta = "notas"
+```
+
+A senha e os tokens vêm do ambiente, com o apelido em maiúsculas e o hífen trocado por `_`:
+
+```
+$ export RUSTNF_EMISSOR_JOAO_SENHA='...'  RUSTNF_EMISSOR_JOAO_TOKEN='...'      # token: 32 caracteres no mínimo
+$ export RUSTNF_EMISSOR_MARIA_SENHA='...' RUSTNF_EMISSOR_MARIA_TOKEN='...'
+$ export TOKEN_ADMIN='...'
+$ rustnf serve --permitir-emissao --emissores emissores --token-admin-env TOKEN_ADMIN
+
+$ curl -s -X POST http://127.0.0.1:8080/emissores/joao/emitir -H "Authorization: Bearer $RUSTNF_EMISSOR_JOAO_TOKEN" \
+    -H 'Content-Type: application/json' --data-binary @pedido.json
+```
+
+* **As rotas são as mesmas**, com `/emissores/{apelido}` na frente, inclusive o MCP (`/emissores/{apelido}/mcp`). Os perfis também:
+  `RUSTNF_EMISSOR_<APELIDO>_TOKEN_PREPARAR` e `_TOKEN_LEITURA` são opcionais.
+* **Um não vê o outro.** Cada emissor tem a sua numeração, os seus limites e a sua fila. O token de um não abre o outro, e sem o token
+  certo a resposta é 404 em toda rota, igual à do apelido que não existe.
+* **`GET /emissores`**, com o token de `--token-admin-env`, lista os emissores, a validade de cada certificado e o motivo de quem
+  ficou fora do ar. Esse token não emite nem lê nota de ninguém. O `GET /health` da raiz só diz que o servidor está no ar.
+* **O defeito de um não derruba os outros.** Arquivo errado, senha que falta ou certificado de outro documento deixam só aquele emissor fora
+  do ar, com o motivo no stderr e em `GET /emissores`. O certificado vencido não tira o emissor do ar: as notas dele continuam acessíveis.
+* **O que misturaria dois emissores tira os dois do ar:** a mesma pasta de notas, o mesmo CNPJ ou CPF no mesmo ambiente (a numeração sairia
+  dobrada; use um emissor só e mande a `serie` no pedido) ou o mesmo token.
+* **As variáveis `RUSTNF_*` de um emissor só** (`RUSTNF_PFX`, `RUSTNF_NOTAS_PASTA`, `RUSTNF_SERIE`...) são recusadas, porque passariam por cima do
+  arquivo de todos. Valem as do servidor (`RUSTNF_ENDERECO`, `RUSTNF_PORTA`, `RUSTNF_LIMITE_CORPO`, `RUSTNF_TEMPO_LIMITE`,
+  `RUSTNF_ORIGENS_PERMITIDAS`) e a `RUSTNF_INICIO_COBRANCA`. O endereço e a porta vêm das opções ou do ambiente, e não do `[servidor]` de um emissor.
+* **Para incluir ou trocar um emissor**, mude a pasta e reinicie o servidor.
+* **Ainda não tem:** cadastrar emissor pela API e o Stripe (o emissor com `[stripe]` ligado fica fora do ar e diz por quê).
 
 ### NF-e pela API
 

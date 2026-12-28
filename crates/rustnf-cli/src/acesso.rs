@@ -144,6 +144,25 @@ impl Tokens {
         Ok(t)
     }
 
+    /// Algum token daqui tem o mesmo valor de algum de `outros`? Dois emissores com o mesmo token: o de um abriria o outro.
+    #[must_use]
+    pub fn repete(&self, outros: &Tokens) -> bool {
+        self.todos()
+            .any(|t| outros.todos().any(|outro| t.igual_a(outro)))
+    }
+
+    /// Algum token daqui tem o valor de `token`?
+    #[must_use]
+    pub fn tem(&self, token: &Token) -> bool {
+        self.todos().any(|t| t.igual_a(token))
+    }
+
+    fn todos(&self) -> impl Iterator<Item = &Token> {
+        std::iter::once(&self.emitir)
+            .chain(&self.preparar)
+            .chain(&self.leitura)
+    }
+
     /// Ha token de preparar?
     #[must_use]
     pub fn tem_preparar(&self) -> bool {

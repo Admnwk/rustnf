@@ -24,6 +24,12 @@ use crate::erro::Erro;
 pub(super) fn carregar(explicito: Option<&Path>) -> Result<Efetiva, Erro> {
     let e = Efetiva::carregar(explicito)?;
     e.config.aplicar_calendario()?;
+    usar_a_ncm_da_pasta(&e);
+    Ok(e)
+}
+
+/// Poe em uso a tabela da NCM da pasta de notas, se for mais nova que a do programa; a que nao se le vira aviso.
+pub(super) fn usar_a_ncm_da_pasta(e: &Efetiva) {
     if let Err(erro) = rustnf_app::ncm::carregar_da_pasta(&e.config.notas.pasta) {
         // a tabela de agora segue: a busca e o aviso da montagem dizem a data da tabela em uso
         eprintln!(
@@ -32,7 +38,6 @@ pub(super) fn carregar(explicito: Option<&Path>) -> Result<Efetiva, Erro> {
             erro.codigo()
         );
     }
-    Ok(e)
 }
 
 /// A pasta de notas, se a configuracao tiver uma.

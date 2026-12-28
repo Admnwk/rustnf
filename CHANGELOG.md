@@ -1,5 +1,12 @@
 # Changelog
 
+## Próxima versão
+
+* **Vários emissores no mesmo servidor.** `rustnf serve --emissores PASTA` atende uma empresa por subpasta, cada uma com o seu certificado, a sua
+  numeração, as suas notas e os seus tokens, em `/emissores/{apelido}/...`. O token de um não abre o outro, e o emissor com defeito fica fora do ar sem
+  derrubar os demais. `GET /emissores`, com o token de administração, mostra a situação de cada um. Veja "Vários emissores no mesmo servidor" no README.
+* **O servidor avisa, ao subir, do certificado vencido ou de outro documento.** Antes ele subia calado, e o erro só aparecia na primeira nota recusada.
+
 ## 0.59.1 - 2026-12-28
 
 A 0.59.0 não saiu como release: os testes na tela, antes de publicar, acharam os defeitos abaixo. Quem vem da 0.58.0 recebe as duas de uma vez.

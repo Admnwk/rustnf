@@ -10,6 +10,7 @@ pub mod auth;
 mod cadastros;
 mod classes;
 mod efeito;
+pub mod emissores;
 mod emitidas;
 pub mod nfce;
 pub mod nfe;
@@ -47,6 +48,7 @@ use serde_json::{json, Value};
 pub use aguardando::resumo as resumo_do_pedido;
 pub use auth::Token;
 pub use efeito::Efeito;
+pub use emissores::{roteador_dos_emissores, Emissores};
 pub use nfce::ServidorNfce;
 pub use nfe::ServidorNfe;
 pub use rustnf_app::agente::{corpo_do_pedido, Acao};
@@ -115,6 +117,9 @@ pub struct Estado {
     pub certificado: Option<Certificado>,
     /// Que modelos estao em teste: decide se a nota de homologacao entra nos totais e no pacote do mes.
     pub em_teste: EmTeste,
+    /// O apelido, quando o servidor atende varios emissores ([`emissores`]): as rotas ficam em `/emissores/{apelido}` e
+    /// TODAS pedem o token deste emissor.
+    pub apelido: Option<String>,
     /// Uma emissao por vez: o numero da DPS so' avanca quando a nota e' autorizada, entao duas emissoes
     /// simultaneas pegariam o mesmo numero.
     fila: tokio::sync::Mutex<()>,
@@ -176,6 +181,7 @@ impl Estado {
             stripe: None,
             certificado: None,
             em_teste: EmTeste::da_config(&rustnf_app::config::Config::default()),
+            apelido: None,
             fila: tokio::sync::Mutex::new(()),
             em_voo: Arc::new(tokio::sync::Semaphore::new(EM_VOO_MAXIMO as usize)),
         }
@@ -234,6 +240,13 @@ impl Estado {
     #[must_use]
     pub fn com_em_teste(mut self, em_teste: EmTeste) -> Self {
         self.em_teste = em_teste;
+        self
+    }
+
+    /// Um dos varios emissores do servidor, com este apelido.
+    #[must_use]
+    pub fn com_apelido(mut self, apelido: String) -> Self {
+        self.apelido = Some(apelido);
         self
     }
 
@@ -479,7 +492,10 @@ pub(crate) fn resposta_json(status: StatusCode, corpo: &Value) -> Response {
 /// O roteador completo. Serve em memoria nos testes (`tower::ServiceExt::oneshot`) e, em producao, por
 /// [`servir`](crate::cli::servir).
 pub fn roteador(estado: Estado) -> Router {
-    let estado = Arc::new(estado);
+    roteador_de(Arc::new(estado))
+}
+
+fn roteador_de(estado: Arc<Estado>) -> Router {
     let mut r = Router::new()
         .route("/health", get(rotas::health))
         .route("/openapi.json", get(openapi::mostrar))
@@ -590,7 +606,7 @@ pub fn roteador(estado: Estado) -> Router {
             estado.clone(),
             validar_origem,
         ))
-        .layer(middleware::from_fn(registrar))
+        .layer(middleware::from_fn_with_state(estado.clone(), registrar))
         .with_state(estado)
 }
 
@@ -705,9 +721,13 @@ fn rota_para_log(caminho: &str) -> &str {
     }
 }
 
-async fn registrar(req: Request, next: Next) -> Response {
+async fn registrar(State(e): State<Arc<Estado>>, req: Request, next: Next) -> Response {
     let metodo = req.method().clone();
-    let caminho = rota_para_log(req.uri().path()).to_string();
+    let rota = rota_para_log(req.uri().path());
+    let caminho = match &e.apelido {
+        Some(a) => format!("/emissores/{a}{rota}"),
+        None => rota.to_string(),
+    };
     let resposta = next.run(req).await;
     eprintln!("{metodo} {caminho} {}", resposta.status().as_u16());
     resposta
@@ -816,25 +836,24 @@ fn origem_permitida(origem: &str, extras: &[String]) -> bool {
 
 /// Defesa contra DNS rebinding (MCP, transporte Streamable HTTP): `Origin` presente e invalido = 403.
 async fn validar_origem(State(e): State<Arc<Estado>>, req: Request<Body>, next: Next) -> Response {
-    if let Some(origem) = req.headers().get(ORIGIN) {
-        let ok = origem
-            .to_str()
-            .is_ok_and(|o| origem_permitida(o, &e.config.origens_permitidas));
-        if !ok {
-            return if req.uri().path() == "/mcp" {
-                resposta_json(
-                    StatusCode::FORBIDDEN,
-                    &json!({"jsonrpc": "2.0", "error": {"code": -32600, "message": "Origin nao permitida"}}),
-                )
-            } else {
-                resposta_json(
-                    StatusCode::FORBIDDEN,
-                    &json!({"erro": {"codigo": "origem_invalida", "mensagem": "Origin nao permitida"}}),
-                )
-            };
-        }
+    match recusa_da_origem(&req, &e.config.origens_permitidas) {
+        Some(recusa) => recusa,
+        None => next.run(req).await,
     }
-    next.run(req).await
+}
+
+/// O 403 do `Origin` que nao e' do proprio computador nem de `extras`; `None` se passa ou se nao veio.
+fn recusa_da_origem(req: &Request<Body>, extras: &[String]) -> Option<Response> {
+    let origem = req.headers().get(ORIGIN)?;
+    if origem.to_str().is_ok_and(|o| origem_permitida(o, extras)) {
+        return None;
+    }
+    let corpo = if req.uri().path() == "/mcp" {
+        json!({"jsonrpc": "2.0", "error": {"code": -32600, "message": "Origin nao permitida"}})
+    } else {
+        json!({"erro": {"codigo": "origem_invalida", "mensagem": "Origin nao permitida"}})
+    };
+    Some(resposta_json(StatusCode::FORBIDDEN, &corpo))
 }
 
 #[cfg(test)]

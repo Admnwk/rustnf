@@ -22,13 +22,16 @@ use rustnf_app::segredo::Segredo;
 use rustnf_app::stripe::api::Api;
 use rustnf_app::stripe::cofre::{self as stripe_cofre, Qual};
 
-use super::{configuracao, resolver, Ambiente, ArgSenha, ArgServe, Assinatura};
+use super::{configuracao, emissores, resolver, Ambiente, ArgSenha, ArgServe, Assinatura};
 use crate::acesso::Tokens;
 use crate::erro::Erro;
-use crate::http::{roteador, Config, Estado, PonteStripe, ServidorNfce, ServidorNfe, Token};
+use crate::http::{
+    roteador, roteador_dos_emissores, Config, Estado, FimDasRequisicoes, PonteStripe, ServidorNfce,
+    ServidorNfe, Token,
+};
 
 /// Ajustes do servidor: opcao > variavel > arquivo > padrao.
-fn ajustes(args: &ArgServe, e: &Efetiva) -> Config {
+pub(super) fn ajustes(args: &ArgServe, e: &Efetiva) -> Config {
     let s = &e.config.servidor;
     Config {
         limite_corpo: args.limite_corpo.unwrap_or(s.limite_corpo),
@@ -64,6 +67,11 @@ pub(super) fn estado_sem_emissao(config: Config, e: &Efetiva) -> Result<Estado, 
 }
 
 fn estado(args: &ArgServe, e: &Efetiva, cofre: &dyn Cofre) -> Result<Estado, Erro> {
+    if args.token_admin_env.is_some() {
+        return Err(Erro::Uso(
+            "--token-admin-env so' vale com --emissores".into(),
+        ));
+    }
     let config = ajustes(args, e);
     if !args.emissao.permitir_emissao {
         if args.emissao.pfx.is_some()
@@ -277,6 +285,7 @@ pub(super) fn estado_com_emissao(
     // dela e' o de `[nfe].ambiente`, que nao muda com o `--ambiente` da NFS-e
     let certificado = super::certificado::abrir(&pfx, &senha)?;
     let para_mostrar = certificado.clone();
+    avisar_do_certificado(e, &certificado);
     let nfce = nfce_do_servidor(e, cofre, certificado.clone())?;
     let nfe = ServidorNfe::real(e.config.clone(), super::nfe::notas_da(e)?, certificado)?;
     if nfe.pronta() {
@@ -316,6 +325,21 @@ pub(super) fn estado_com_emissao(
         .com_notas(notas)
         .com_nfe(nfe)
         .com_agente(limites, e.config.agente.validade_horas))
+}
+
+/// Certificado vencido ou de outro documento: o servidor sobe (a pasta de notas segue util) e diz agora, e nao na 1a nota
+/// recusada.
+fn avisar_do_certificado(e: &Efetiva, certificado: &rustnf::assinatura::cert_a1::Certificado) {
+    let documento = [&e.config.emitente.cnpj, &e.config.emitente.cpf]
+        .into_iter()
+        .find(|d| !d.is_empty());
+    let resumo = certificado.resumo_de_agora(documento.map(String::as_str));
+    if !resumo.ok {
+        eprintln!("rustnf: AVISO: {}", resumo.frase);
+    }
+    for aviso in resumo.avisos {
+        eprintln!("rustnf: AVISO: {aviso}");
+    }
 }
 
 /// A NFC-e do servidor: a `[nfce]` do mesmo arquivo de configuracao que a linha de comando le, o mesmo certificado, a pasta
@@ -371,6 +395,19 @@ fn escuta(args: &ArgServe, e: &Efetiva) -> Result<(IpAddr, u16), Erro> {
 ///
 /// [`Erro::Uso`] se as opcoes forem invalidas, [`Erro::Entrada`] se nao der para escutar ou abrir o certificado.
 pub async fn servir(args: ArgServe, config: Option<&Path>, cofre: &dyn Cofre) -> Result<(), Erro> {
+    if let Some(pasta) = args.emissores.clone() {
+        let emissores = emissores::montar(&args, &pasta, config, cofre)?;
+        let (prontos, fora) = (emissores.quantos_prontos(), emissores.quantos_fora_do_ar());
+        let fins = emissores.fim_das_requisicoes();
+        return atender(
+            escuta(&args, &emissores::do_servidor()?)?,
+            roteador_dos_emissores(emissores),
+            fins,
+            &format!(" (emissores prontos: {prontos}, fora do ar: {fora})"),
+            pedido_de_parada(),
+        )
+        .await;
+    }
     let efetiva = configuracao::carregar(config)?;
     servir_ate(args, &efetiva, cofre, pedido_de_parada()).await
 }
@@ -409,8 +446,30 @@ pub async fn servir_ate(
     parada: impl Future<Output = ()> + Send + 'static,
 ) -> Result<(), Erro> {
     let estado = estado(&args, efetiva, cofre)?;
-    let com_emissao = estado.emissao.is_some();
-    let (endereco, porta) = escuta(&args, efetiva)?;
+    let detalhe = if estado.emissao.is_some() {
+        " (emissao habilitada)"
+    } else {
+        ""
+    };
+    let fins = vec![estado.fim_das_requisicoes()];
+    atender(
+        escuta(&args, efetiva)?,
+        roteador(estado),
+        fins,
+        detalhe,
+        parada,
+    )
+    .await
+}
+
+/// Escuta e atende `rotas` ate' `parada`, e entao espera as requisicoes de cada um dos `fins`.
+async fn atender(
+    (endereco, porta): (IpAddr, u16),
+    rotas: axum::Router,
+    fins: Vec<FimDasRequisicoes>,
+    detalhe: &str,
+    parada: impl Future<Output = ()> + Send + 'static,
+) -> Result<(), Erro> {
     let listener = TcpListener::bind((endereco, porta)).await.map_err(|_| {
         Erro::Entrada("nao foi possivel escutar no endereco e porta pedidos".into())
     })?;
@@ -418,25 +477,25 @@ pub async fn servir_ate(
     if !endereco.is_loopback() {
         eprintln!("aviso: fora do proprio computador o trafego nao e' cifrado; ponha um proxy com TLS na frente");
     }
-    eprintln!(
-        "rustnf: escutando em http://{local}{}",
-        if com_emissao {
-            " (emissao habilitada)"
-        } else {
-            ""
-        }
-    );
-    let fim = estado.fim_das_requisicoes();
-    axum::serve(listener, roteador(estado))
+    eprintln!("rustnf: escutando em http://{local}{detalhe}");
+    axum::serve(listener, rotas)
         .with_graceful_shutdown(parada)
         .await
         .map_err(|_| Erro::Interno)?;
     // a emissao que passou do tempo limite segue depois da resposta: o processo nao sai no meio dela
-    let no_ar = fim.no_ar();
+    let no_ar: usize = fins.iter().map(FimDasRequisicoes::no_ar).sum();
     if no_ar > 0 {
         eprintln!("rustnf: esperando {no_ar} requisicao(oes) em andamento terminar");
     }
-    if !fim.esperar(ESPERA_AO_PARAR).await {
+    // o prazo e' um so' para todos
+    let ate = tokio::time::Instant::now() + ESPERA_AO_PARAR;
+    let mut terminaram = true;
+    for fim in fins {
+        terminaram &= fim
+            .esperar(ate.saturating_duration_since(tokio::time::Instant::now()))
+            .await;
+    }
+    if !terminaram {
         eprintln!("rustnf: ainda havia requisicao em andamento ao parar; confira as notas pendentes (retomada) antes de emitir de novo");
     }
     eprintln!("rustnf: servidor parado");
