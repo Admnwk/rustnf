@@ -34,9 +34,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 subtle = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "net", "time", "sync", "io-std", "io-util"] }
 clap_complete = "4"
+# entrega o pedido ao roteador de cada emissor (a mesma crate que o axum ja' usa)
+tower = { version = "0.5", features = ["util"] }
 
 [dev-dependencies]
 rustnf = { path = "../rustnf", features = ["sefin", "danfse", "nfe_sefaz", "danfe", "danfce", "cert_a1_teste"] }
-tower = { version = "0.5", features = ["util"] }
 # so' os testes: o gzip do docZip dos documentos ficticios (a mesma crate que a biblioteca ja usa)
 flate2 = "1"

@@ -284,6 +284,19 @@ pub async fn confirmar<M: Motor>(
     }
     let acao = Acao::de_nome(&a.acao).ok_or(Erro::Interno)?;
     let mut linha = quem.linha("confirmar_aguardando").com_alvo(id);
+    let mudou = if a.estado.encerrado() {
+        None
+    } else {
+        ambiente_mudou(m, acao, &a)?
+    };
+    if let Some(e) = mudou {
+        registrar(m, &linha)?;
+        registrar_desfecho(
+            m,
+            &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("ambiente")),
+        );
+        return Err(e);
+    }
     // a reserva no limite do dia vale ate' o fim da emissao (sai do escopo no fim desta funcao)
     let mut _reserva = None;
     if acao.emite_documento() && m.limites().ativo() && !a.estado.encerrado() {
@@ -323,6 +336,35 @@ pub async fn confirmar<M: Motor>(
     };
     registrar_desfecho(m, &linha.desfecho(Utc::now(), d, c));
     r
+}
+
+/// O pedido se executa no ambiente que a pessoa viu na previa: trocar a configuracao de teste para producao com um pedido a
+/// espera faria a nota de teste sair valendo. Devolve a recusa, se o ambiente mudou; o pedido fica como esta. Pedido sem o
+/// ambiente gravado nao tem o que comparar.
+///
+/// A NFS-e interrompida no meio pode ter saido: segue `executando`, com o numero de DPS dela, para se repetir no ambiente de
+/// antes. As outras acoes interrompidas nao se repetem em ambiente nenhum, e quem responde por elas e' a reserva.
+fn ambiente_mudou<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Result<Option<Erro>, Erro> {
+    let agora = previa::ambiente_da_acao(acao, &a.argumentos, &m.fontes()?);
+    if a.ambiente.is_empty() || a.ambiente == agora {
+        return Ok(None);
+    }
+    let (antes, hoje) = if agora == previa::ambiente_em_palavras(true) {
+        ("de testes", "de produção")
+    } else {
+        ("de produção", "de testes")
+    };
+    if a.estado == Estado::Aguardando {
+        return Ok(Some(Erro::Conflito(format!(
+            "este pedido foi conferido no ambiente {antes}, e agora o programa está no {hoje}: nada foi enviado. Recuse este pedido e peça de novo, ou volte a configuração para confirmá-lo"
+        ))));
+    }
+    if acao == Acao::EmitirNfse {
+        return Ok(Some(Erro::Conflito(format!(
+            "a confirmação deste pedido começou no ambiente {antes} e não terminou, e agora o programa está no {hoje}: a nota pode ter saído. Volte a configuração para o ambiente {antes} e confirme de novo: vai a mesma nota, e não outra"
+        ))));
+    }
+    Ok(None)
 }
 
 /// O erro de quando nem `falhar` grava: o pedido ficou `executando` sem ter executado, e a pessoa precisa saber. O

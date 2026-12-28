@@ -83,6 +83,7 @@ impl Estado {
         args: Value,
     ) -> Result<Efeito, Erro> {
         acao.validar(&args)?;
+        self.recusar_o_de_outro_emissor(acao, &args)?;
         let quem = ctx.quem();
         // o token de leitura nunca faz efeito, nem por uma rota ou ferramenta que e' de leitura quando a flag esta
         // desligada (`baixar_recebida` com `ciencia`)
@@ -259,6 +260,12 @@ impl Estado {
     ///
     /// Em palavras: expirado, recusado, ja confirmado, em andamento, limite; ou o erro da execucao.
     pub async fn confirmar(&self, ctx: &Contexto, id: &str) -> Result<(Aguardando, Saida), Erro> {
+        if self.apelido.is_some() {
+            // o pedido pode ter sido guardado por um servidor de um emissor so', ou antes de trocar o ambiente no arquivo
+            let a = self.mostrar_aguardando(ctx, id)?;
+            let acao = Acao::de_nome(&a.acao).ok_or(Erro::Interno)?;
+            self.recusar_o_de_outro_emissor(acao, &a.argumentos)?;
+        }
         agente::confirmar(self, &ctx.quem(), id).await
     }
 }

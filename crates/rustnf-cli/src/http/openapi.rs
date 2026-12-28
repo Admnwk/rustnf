@@ -9,12 +9,15 @@
 //!
 //! O corpo da resposta de sucesso vai como objeto livre: quem diz os campos e' o README. O erro tem forma unica.
 
+use std::sync::Arc;
+
+use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde_json::{json, Map, Value};
 
 use super::classes::ROTAS;
-use super::resposta_json;
+use super::{resposta_json, Estado};
 use crate::acesso::Classe;
 use crate::mcp::{
     self, schemas_cadastros, schemas_emitidas, schemas_nfce, schemas_nfe, schemas_recebidas,
@@ -1007,9 +1010,43 @@ pub fn documento() -> Value {
     })
 }
 
+/// O documento do servidor com varios emissores: o mesmo, com o caminho de um emissor em `servers` (`apelido`) ou o molde
+/// `/emissores/{apelido}`, e com o token em toda rota.
+pub(super) fn documento_do_emissor(apelido: Option<&str>) -> Value {
+    let mut d = documento();
+    d["servers"] = match apelido {
+        Some(a) => json!([{"url": format!("/emissores/{a}"), "description": "Este emissor."}]),
+        None => json!([{
+            "url": "/emissores/{apelido}",
+            "description": "Um emissor do servidor (rustnf serve --emissores).",
+            "variables": {"apelido": {"default": "apelido", "description": "O nome da subpasta do emissor."}},
+        }]),
+    };
+    if let Some(caminhos) = d["paths"].as_object_mut() {
+        for op in caminhos
+            .values_mut()
+            .filter_map(Value::as_object_mut)
+            .flat_map(Map::values_mut)
+        {
+            op["security"] = json!([{"bearer": []}]);
+            if let Some(descricao) = op["description"].as_str() {
+                let texto = format!(
+                    "Neste servidor toda rota pede o token do emissor; sem ele, 404. {descricao}"
+                );
+                op["description"] = json!(texto.replace(" Sem token.", ""));
+            }
+        }
+    }
+    d
+}
+
 /// `GET /openapi.json`: igual em todo servidor da mesma versao, sem dado de ninguem; por isso dispensa o token.
-pub(super) async fn mostrar() -> Response {
-    resposta_json(StatusCode::OK, &documento())
+pub(super) async fn mostrar(State(estado): State<Arc<Estado>>) -> Response {
+    let d = match &estado.apelido {
+        Some(a) => documento_do_emissor(Some(a)),
+        None => documento(),
+    };
+    resposta_json(StatusCode::OK, &d)
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ mod cadastros_args;
 mod certificado;
 mod comandos;
 mod configuracao;
+mod emissores;
 mod mcp;
 mod nfce;
 mod nfce_args;
@@ -797,6 +798,15 @@ pub struct ArgServe {
     /// Emissao, certificado, ambiente e relogio.
     #[command(flatten)]
     pub emissao: ArgEmissao,
+    /// Atende varios emissores: cada subpasta desta PASTA e' um, com o `rustnf.toml`, o certificado e as notas dele. O nome
+    /// da subpasta e' o apelido, e as rotas ficam em `/emissores/<apelido>/...`. A senha e os tokens vem das variaveis
+    /// `RUSTNF_EMISSOR_<APELIDO>_SENHA`, _TOKEN, _TOKEN_PREPARAR e _TOKEN_LEITURA. Exige --permitir-emissao.
+    #[arg(long, value_name = "PASTA")]
+    pub emissores: Option<PathBuf>,
+    /// So' com --emissores: variavel de ambiente com o token de `GET /emissores`, que lista os emissores, a validade de cada
+    /// certificado e o motivo do que ficou fora do ar. Ele nao abre as rotas de emissor nenhum.
+    #[arg(long, value_name = "VARIAVEL")]
+    pub token_admin_env: Option<String>,
     /// Variavel de ambiente com o token Bearer do perfil EMITIR: tudo, direto (no minimo 32 caracteres).
     #[arg(long, value_name = "VARIAVEL")]
     pub token_env: Option<String>,

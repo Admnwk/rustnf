@@ -27,6 +27,7 @@ struct Gravador {
     limites: Limites,
     config: Config,
     emitente: Emitente,
+    ambiente_nfse: u8,
     envios: AtomicUsize,
     /// Os pedidos de NFS-e que chegaram a "Sefin".
     pedidos: Mutex<Vec<Value>>,
@@ -43,6 +44,7 @@ impl Gravador {
             limites,
             config: Config::default(),
             emitente: Emitente::default(),
+            ambiente_nfse: 2,
             envios: AtomicUsize::new(0),
             pedidos: Mutex::new(Vec::new()),
             prender: AtomicBool::new(false),
@@ -77,7 +79,7 @@ impl Motor for Gravador {
             emitente: &self.emitente,
             notas: None,
             folga_relogio: 60,
-            ambiente_nfse: 2,
+            ambiente_nfse: self.ambiente_nfse,
             nfe: doc,
             nfce: doc,
         })
@@ -195,6 +197,96 @@ fn texto<'a>(l: &'a Value, campo: &str) -> &'a str {
 
 fn estado(raiz: &Path, id: &str) -> Estado {
     Armazem::abrir(raiz).ler(id, Utc::now()).unwrap().0.estado
+}
+
+#[tokio::test]
+async fn o_pedido_conferido_em_teste_nao_se_confirma_em_producao() {
+    let p = PastaTemporaria::nova("agente-ambiente");
+    let teste = Gravador::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&teste);
+    // a configuracao mudou com o pedido a espera
+    let mut producao = Gravador::novo(p.caminho(), Limites::default());
+    producao.ambiente_nfse = 1;
+    let e = confirmar(&producao, &pessoa(), &id).await.unwrap_err();
+    assert!(matches!(e, Erro::Conflito(_)), "{e:?}");
+    assert!(e.to_string().contains("nada foi enviado"), "{e}");
+    assert_eq!(producao.envios(), 0);
+    let ultima = linhas(p.caminho()).pop().unwrap();
+    assert_eq!(texto(&ultima, "codigo"), "ambiente", "{ultima}");
+    // segue a espera: no ambiente em que foi conferido, se confirma
+    assert_eq!(estado(p.caminho(), &id), Estado::Aguardando);
+    confirmar(&teste, &pessoa(), &id).await.unwrap();
+    assert_eq!(teste.envios(), 1);
+}
+
+/// A NFS-e cuja confirmacao caiu no meio pode ter saido: no outro ambiente nada se envia nem se da' por falho, e de volta ao de
+/// antes a repeticao manda a mesma DPS.
+#[tokio::test]
+async fn o_pedido_interrompido_so_se_repete_no_ambiente_de_antes() {
+    for (antes, depois) in [(2, 1), (1, 2)] {
+        let p = PastaTemporaria::nova("agente-ambiente-meio");
+        let mut m = Gravador::novo(p.caminho(), Limites::default());
+        m.ambiente_nfse = antes;
+        // o pedido sem numero: quem numera e' a pasta
+        let mut args = dps();
+        args.as_object_mut().unwrap().remove("numero");
+        let previa = previa_do_pedido(&m, Acao::EmitirNfse, &args).unwrap();
+        let q = pessoa();
+        let id = guardar(&m, &q, Acao::EmitirNfse, args, previa)
+            .unwrap()
+            .0
+            .id;
+        m.prender.store(true, Ordering::SeqCst);
+        let caiu = tokio::time::timeout(
+            std::time::Duration::from_millis(200),
+            confirmar(&m, &q, &id),
+        )
+        .await;
+        assert!(caiu.is_err(), "a confirmacao ficou presa na rede");
+        // em andamento e, depois, passado o tempo de abandono
+        for abandonado in [false, true] {
+            if abandonado {
+                envelhecer(p.caminho(), &id);
+            }
+            m.ambiente_nfse = depois;
+            let e = confirmar(&m, &q, &id).await.unwrap_err().to_string();
+            assert!(e.contains("a nota pode ter saído"), "{e}");
+            assert!(!e.contains("nada foi enviado"), "{e}");
+            assert_eq!(estado(p.caminho(), &id), Estado::Executando);
+            assert_eq!(m.envios(), 1);
+        }
+        m.ambiente_nfse = antes;
+        let (a, _) = confirmar(&m, &q, &id).await.unwrap();
+        assert_eq!(a.estado, Estado::Confirmado);
+        let pedidos = m.pedidos.lock().unwrap().clone();
+        assert_eq!(pedidos.len(), 2);
+        assert_eq!(pedidos[0]["numero"], json!(1));
+        assert_eq!(pedidos[0]["numero"], pedidos[1]["numero"], "a mesma DPS");
+    }
+}
+
+/// O pedido `executando` passou do tempo de abandono.
+fn envelhecer(raiz: &Path, id: &str) {
+    let arquivo = raiz.join("aguardando").join(format!("{id}.json"));
+    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
+    let antes = Utc::now() - chrono::Duration::minutes(crate::aguardando::ABANDONADO_MINUTOS + 1);
+    v["executando_desde"] = json!(antes.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+    std::fs::write(&arquivo, serde_json::to_vec(&v).unwrap()).unwrap();
+}
+
+#[test]
+fn a_previa_da_nota_diz_o_ambiente_do_pedido_e_nao_so_o_da_configuracao() {
+    let p = PastaTemporaria::nova("agente-tpamb");
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    let f = m.fontes().unwrap();
+    let em = |acao, args: Value| super::previa::ambiente_da_acao(acao, &args, &f);
+    let (teste, vale) = ("producao restrita: teste", "producao: vale de verdade");
+    for acao in [Acao::EmitirNfe, Acao::EpecNfe, Acao::EmitirNfce] {
+        assert_eq!(em(acao, json!({"pedido": {}})), teste);
+        assert_eq!(em(acao, json!({"pedido": {"tp_amb": 1}})), vale);
+        assert_eq!(em(acao, json!({"pedido": {"tp_amb": "2"}})), teste);
+    }
+    assert_eq!(em(Acao::CancelarNfe, json!({"chave": "1"})), teste);
 }
 
 #[tokio::test]
@@ -415,11 +507,7 @@ async fn confirmacao_interrompida_e_repetida_manda_o_mesmo_numero_de_dps() {
     assert!(caiu.is_err(), "a primeira confirmacao ficou presa na rede");
     assert_eq!(estado(p.caminho(), &id), Estado::Executando);
     // passou o tempo de abandono
-    let arquivo = p.caminho().join("aguardando").join(format!("{id}.json"));
-    let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&arquivo).unwrap()).unwrap();
-    let antes = Utc::now() - chrono::Duration::minutes(crate::aguardando::ABANDONADO_MINUTOS + 1);
-    v["executando_desde"] = json!(antes.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-    std::fs::write(&arquivo, serde_json::to_vec(&v).unwrap()).unwrap();
+    envelhecer(p.caminho(), &id);
     let (a, _) = confirmar(&m, &pessoa(), &id).await.unwrap();
     assert_eq!(a.estado, Estado::Confirmado);
     let pedidos = m.pedidos.lock().unwrap().clone();

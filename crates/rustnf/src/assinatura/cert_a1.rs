@@ -186,6 +186,23 @@ impl Certificado {
         }
     }
 
+    /// A nota do emitente `documento` (CNPJ ou CPF) pode ser assinada com este certificado? Vale o mesmo documento ou outro
+    /// estabelecimento da mesma empresa: a regra e' a RAIZ do CNPJ (Manual Integrado do Sistema Nacional NFS-e
+    /// v1.00.02, item 6.1.3 b, E0718). Sem um dos dois documentos nao ha o que comparar: `true`.
+    #[must_use]
+    pub fn assina_por(&self, documento: &str) -> bool {
+        let alvo = alnum_up(documento);
+        alvo.is_empty()
+            || self.documento().is_empty()
+            || self.documento() == alvo
+            || self.mesma_raiz(&alvo)
+    }
+
+    /// Os dois sao CNPJ, com a mesma raiz.
+    fn mesma_raiz(&self, alvo: &str) -> bool {
+        alvo.len() == 14 && self.cnpj.len() == 14 && self.cnpj[..8] == alvo[..8]
+    }
+
     pub fn dias_restantes(&self, agora: DateTime<Utc>) -> i64 {
         (self.validade_fim - agora).num_days()
     }
@@ -230,9 +247,7 @@ impl Certificado {
         }
         let alvo = alnum_up(cnpj_empresa.unwrap_or(""));
         if !alvo.is_empty() && !self.documento().is_empty() && self.documento() != alvo {
-            // a assinatura vale pela RAIZ do CNPJ (Manual Integrado do Sistema Nacional NFS-e v1.00.02,
-            // item 6.1.3 b, E0718)
-            if alvo.len() == 14 && self.cnpj.len() == 14 && self.cnpj[..8] == alvo[..8] {
+            if self.mesma_raiz(&alvo) {
                 avisos.push(
                     "O certificado e' de outra filial da mesma empresa (raiz do CNPJ igual): a NFS-e aceita, a regra \
                      e' a raiz."
