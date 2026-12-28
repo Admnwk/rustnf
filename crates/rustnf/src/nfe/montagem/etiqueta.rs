@@ -9,7 +9,7 @@
 //! tributado, a base e o valor dele. A conta e' a de [`crate::reforma::preco_final`]. O que ela nao sabe fazer e' recusado com
 //! o nome do campo: um preco quase certo na nota e' pior que a recusa.
 
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 use crate::reforma::calculo::{AjusteTolerancia, ItemIbsCbs};
 use crate::reforma::calendario::{ano_da_reforma, ANO_TESTES};
