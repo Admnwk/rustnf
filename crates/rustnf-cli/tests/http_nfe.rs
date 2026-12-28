@@ -499,7 +499,10 @@ async fn epec_com_substitui_liga_a_nota_sem_resposta_e_a_retomada_so_a_consulta(
         "{da_pendente}"
     );
     assert_eq!(gravador.restantes(), 0, "so' a consulta e o envio do EPEC");
-    assert_eq!(notas.registro(&pendente).unwrap().cstat, "217");
+    // o 217 so' marca o inicio da hora de espera: anotado no `cstat`, ele liberaria uma inutilizacao que SP nao recebe
+    let r = notas.registro(&pendente).unwrap();
+    assert!(r.nao_consta_desde.is_some());
+    assert!(!r.inutilizavel_por_substituicao());
 }
 
 fn imagem() -> String {
