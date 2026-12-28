@@ -5,6 +5,9 @@
 * **Vários emissores no mesmo servidor.** `rustnf serve --emissores PASTA` atende uma empresa por subpasta, cada uma com o seu certificado, a sua
   numeração, as suas notas e os seus tokens, em `/emissores/{apelido}/...`. O token de um não abre o outro, e o emissor com defeito fica fora do ar sem
   derrubar os demais. `GET /emissores`, com o token de administração, mostra a situação de cada um. Veja "Vários emissores no mesmo servidor" no README.
+* **O pedido conferido no ambiente de testes não sai mais em produção.** Quem trocava a configuração com um pedido do assistente à espera confirmava uma
+  nota de teste, e ela saía valendo. Agora a confirmação compara o ambiente com o da prévia e recusa, no programa para Windows, na API e na linha de
+  comando. A prévia da NF-e e da NFC-e também passa a dizer o ambiente do `tp_amb` do pedido, e não só o da configuração.
 * **O servidor avisa, ao subir, do certificado vencido ou de outro documento.** Antes ele subia calado, e o erro só aparecia na primeira nota recusada.
 
 ## 0.59.1 - 2026-12-28

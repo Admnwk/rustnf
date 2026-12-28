@@ -800,7 +800,7 @@ pub struct ArgServe {
     pub emissao: ArgEmissao,
     /// Atende varios emissores: cada subpasta desta PASTA e' um, com o `rustnf.toml`, o certificado e as notas dele. O nome
     /// da subpasta e' o apelido, e as rotas ficam em `/emissores/<apelido>/...`. A senha e os tokens vem das variaveis
-    /// RUSTNF_EMISSOR_<APELIDO>_SENHA, _TOKEN, _TOKEN_PREPARAR e _TOKEN_LEITURA. Exige --permitir-emissao.
+    /// `RUSTNF_EMISSOR_<APELIDO>_SENHA`, _TOKEN, _TOKEN_PREPARAR e _TOKEN_LEITURA. Exige --permitir-emissao.
     #[arg(long, value_name = "PASTA")]
     pub emissores: Option<PathBuf>,
     /// So' com --emissores: variavel de ambiente com o token de `GET /emissores`, que lista os emissores, a validade de cada

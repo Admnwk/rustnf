@@ -284,6 +284,16 @@ pub async fn confirmar<M: Motor>(
     }
     let acao = Acao::de_nome(&a.acao).ok_or(Erro::Interno)?;
     let mut linha = quem.linha("confirmar_aguardando").com_alvo(id);
+    if !a.estado.encerrado() {
+        if let Err(e) = mesmo_ambiente(m, acao, &a) {
+            registrar(m, &linha)?;
+            registrar_desfecho(
+                m,
+                &linha.desfecho(Utc::now(), Desfecho::Recusado, Some("ambiente")),
+            );
+            return Err(e);
+        }
+    }
     // a reserva no limite do dia vale ate' o fim da emissao (sai do escopo no fim desta funcao)
     let mut _reserva = None;
     if acao.emite_documento() && m.limites().ativo() && !a.estado.encerrado() {
@@ -323,6 +333,23 @@ pub async fn confirmar<M: Motor>(
     };
     registrar_desfecho(m, &linha.desfecho(Utc::now(), d, c));
     r
+}
+
+/// O pedido se executa no ambiente que a pessoa viu na previa: trocar a configuracao de teste para producao com um pedido a
+/// espera faria a nota de teste sair valendo. Pedido sem o ambiente gravado nao tem o que comparar.
+fn mesmo_ambiente<M: Motor>(m: &M, acao: Acao, a: &Aguardando) -> Result<(), Erro> {
+    let agora = previa::ambiente_da_acao(acao, &a.argumentos, &m.fontes()?);
+    if a.ambiente.is_empty() || a.ambiente == agora {
+        return Ok(());
+    }
+    let (antes, hoje) = if agora == previa::ambiente_em_palavras(true) {
+        ("de testes", "de produção")
+    } else {
+        ("de produção", "de testes")
+    };
+    Err(Erro::Conflito(format!(
+        "este pedido foi conferido no ambiente {antes}, e agora o programa está no {hoje}: nada foi enviado. Recuse este pedido e peça de novo, ou volte a configuração para confirmá-lo"
+    )))
 }
 
 /// O erro de quando nem `falhar` grava: o pedido ficou `executando` sem ter executado, e a pessoa precisa saber. O

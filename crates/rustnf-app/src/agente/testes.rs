@@ -27,6 +27,7 @@ struct Gravador {
     limites: Limites,
     config: Config,
     emitente: Emitente,
+    ambiente_nfse: u8,
     envios: AtomicUsize,
     /// Os pedidos de NFS-e que chegaram a "Sefin".
     pedidos: Mutex<Vec<Value>>,
@@ -43,6 +44,7 @@ impl Gravador {
             limites,
             config: Config::default(),
             emitente: Emitente::default(),
+            ambiente_nfse: 2,
             envios: AtomicUsize::new(0),
             pedidos: Mutex::new(Vec::new()),
             prender: AtomicBool::new(false),
@@ -77,7 +79,7 @@ impl Motor for Gravador {
             emitente: &self.emitente,
             notas: None,
             folga_relogio: 60,
-            ambiente_nfse: 2,
+            ambiente_nfse: self.ambiente_nfse,
             nfe: doc,
             nfce: doc,
         })
@@ -195,6 +197,41 @@ fn texto<'a>(l: &'a Value, campo: &str) -> &'a str {
 
 fn estado(raiz: &Path, id: &str) -> Estado {
     Armazem::abrir(raiz).ler(id, Utc::now()).unwrap().0.estado
+}
+
+#[tokio::test]
+async fn o_pedido_conferido_em_teste_nao_se_confirma_em_producao() {
+    let p = PastaTemporaria::nova("agente-ambiente");
+    let teste = Gravador::novo(p.caminho(), Limites::default());
+    let id = guardar_emissao(&teste);
+    // a configuracao mudou com o pedido a espera
+    let mut producao = Gravador::novo(p.caminho(), Limites::default());
+    producao.ambiente_nfse = 1;
+    let e = confirmar(&producao, &pessoa(), &id).await.unwrap_err();
+    assert!(matches!(e, Erro::Conflito(_)), "{e:?}");
+    assert!(e.to_string().contains("nada foi enviado"), "{e}");
+    assert_eq!(producao.envios(), 0);
+    let ultima = linhas(p.caminho()).pop().unwrap();
+    assert_eq!(texto(&ultima, "codigo"), "ambiente", "{ultima}");
+    // segue a espera: no ambiente em que foi conferido, se confirma
+    assert_eq!(estado(p.caminho(), &id), Estado::Aguardando);
+    confirmar(&teste, &pessoa(), &id).await.unwrap();
+    assert_eq!(teste.envios(), 1);
+}
+
+#[test]
+fn a_previa_da_nota_diz_o_ambiente_do_pedido_e_nao_so_o_da_configuracao() {
+    let p = PastaTemporaria::nova("agente-tpamb");
+    let m = Gravador::novo(p.caminho(), Limites::default());
+    let f = m.fontes().unwrap();
+    let em = |acao, args: Value| super::previa::ambiente_da_acao(acao, &args, &f);
+    let (teste, vale) = ("producao restrita: teste", "producao: vale de verdade");
+    for acao in [Acao::EmitirNfe, Acao::EpecNfe, Acao::EmitirNfce] {
+        assert_eq!(em(acao, json!({"pedido": {}})), teste);
+        assert_eq!(em(acao, json!({"pedido": {"tp_amb": 1}})), vale);
+        assert_eq!(em(acao, json!({"pedido": {"tp_amb": "2"}})), teste);
+    }
+    assert_eq!(em(Acao::CancelarNfe, json!({"chave": "1"})), teste);
 }
 
 #[tokio::test]

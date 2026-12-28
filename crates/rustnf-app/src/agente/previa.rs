@@ -7,6 +7,7 @@
 //! o limite de novo na confirmacao.
 
 use chrono::Utc;
+use rustnf::nfe::vigencias::Ambiente;
 use rustnf::nfse::Dps;
 use serde_json::{json, Map, Value};
 
@@ -85,6 +86,35 @@ fn em_producao(d: Documento<'_>) -> bool {
     d.config.nfe.ambiente.eq_ignore_ascii_case("producao")
 }
 
+/// A acao com estes `args`, feita agora, vale de verdade (producao)? A emissao da NF-e e da NFC-e segue o `tp_amb` do pedido, se
+/// ele o traz; o resto, a configuracao.
+fn em_producao_agora(acao: Acao, args: &Value, f: &Fontes<'_>) -> bool {
+    let da_nota = |d: Documento<'_>| {
+        nfe::ambiente_do_pedido(args["pedido"].get("tp_amb"), d.config) == Ambiente::Producao
+    };
+    match acao {
+        Acao::EmitirNfse | Acao::CancelarNfse | Acao::RegistrarEvento => f.ambiente_nfse == 1,
+        Acao::EmitirNfe | Acao::EpecNfe => da_nota(f.nfe),
+        Acao::EmitirNfce => da_nota(f.nfce),
+        Acao::CancelarNfce | Acao::RetomarNfce => em_producao(f.nfce),
+        Acao::CancelarNfe
+        | Acao::CorrigirNfe
+        | Acao::InutilizarNfe
+        | Acao::RetomarNfe
+        | Acao::ManifestarRecebida
+        | Acao::BaixarComCiencia
+        | Acao::ComprovarEntregaNfe
+        | Acao::InsucessoEntregaNfe
+        | Acao::CancelarEntregaNfe => em_producao(f.nfe),
+    }
+}
+
+/// O ambiente da acao, com as palavras de [`Previa::ambiente`]: a confirmacao o compara com o que a pessoa viu.
+#[must_use]
+pub fn ambiente_da_acao(acao: Acao, args: &Value, f: &Fontes<'_>) -> String {
+    ambiente_em_palavras(em_producao_agora(acao, args, f))
+}
+
 /// Confere o pedido da NF-e ou da NFC-e (regras do MOC e das NT) sem rede e sem gastar numero. A recusa vai dentro do
 /// JSON, com `ok: false`, e o erro vem em [`Saida::erro`].
 #[must_use]
@@ -145,7 +175,13 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             let estrito = args["estrito"].as_bool().unwrap_or(true);
             let s = conferir_documento(f.nfe, pedido.clone(), estrito);
             let completo = pedido_completo(f.nfe, &pedido);
-            da_nfe(acao, &s, &pedido, &completo, em_producao(f.nfe))
+            da_nfe(
+                acao,
+                &s,
+                &pedido,
+                &completo,
+                em_producao_agora(acao, args, f),
+            )
         }
         Acao::EmitirNfce => {
             let (mut pedido, _modo) = separar_modo(args["pedido"].clone())?;
@@ -155,7 +191,13 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
             let estrito = args["estrito"].as_bool().unwrap_or(true);
             let s = conferir_documento(f.nfce, pedido.clone(), estrito);
             let completo = pedido_completo(f.nfce, &pedido);
-            da_nfe(acao, &s, &pedido, &completo, em_producao(f.nfce))
+            da_nfe(
+                acao,
+                &s,
+                &pedido,
+                &completo,
+                em_producao_agora(acao, args, f),
+            )
         }
         Acao::CancelarNfse | Acao::CancelarNfe | Acao::CancelarNfce => Ok(simples(
             acao,
@@ -209,7 +251,7 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
                 "aviso": "reenvia a SEFAZ as notas que ficaram sem resposta",
             }),
             valor: None,
-            ambiente: ambiente_em_palavras(em_producao(f.nfe)),
+            ambiente: ambiente_da_acao(acao, args, f),
         }),
         Acao::RetomarNfce => Ok(Previa {
             corpo: json!({
@@ -218,7 +260,7 @@ pub fn montar(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
                 "aviso": "reenvia a SEFAZ as notas que ficaram sem resposta",
             }),
             valor: None,
-            ambiente: ambiente_em_palavras(em_producao(f.nfce)),
+            ambiente: ambiente_da_acao(acao, args, f),
         }),
     }
 }
@@ -259,20 +301,11 @@ fn da_entrega(acao: Acao, args: &Value, f: &Fontes<'_>) -> Result<Previa, Erro> 
     Ok(Previa {
         corpo,
         valor: None,
-        ambiente: ambiente_em_palavras(em_producao(f.nfe)),
+        ambiente: ambiente_da_acao(acao, args, f),
     })
 }
 
 fn simples(acao: Acao, o_que: &str, args: &Value, campos: &[&str], f: &Fontes<'_>) -> Previa {
-    let producao = match acao {
-        Acao::CancelarNfe
-        | Acao::CorrigirNfe
-        | Acao::InutilizarNfe
-        | Acao::ManifestarRecebida
-        | Acao::BaixarComCiencia => em_producao(f.nfe),
-        Acao::CancelarNfce => em_producao(f.nfce),
-        _ => f.ambiente_nfse == 1,
-    };
     let mut corpo = Map::new();
     corpo.insert("documento".into(), json!(o_que));
     for c in campos {
@@ -283,7 +316,7 @@ fn simples(acao: Acao, o_que: &str, args: &Value, campos: &[&str], f: &Fontes<'_
     Previa {
         corpo: Value::Object(corpo),
         valor: None,
-        ambiente: ambiente_em_palavras(producao),
+        ambiente: ambiente_da_acao(acao, args, f),
     }
 }
 
