@@ -141,7 +141,7 @@ pub async fn consultar<T: Transporte>(
         (Some(n), Some(_)) => n.ler_assinada(&chave)?,
         _ => None,
     };
-    let resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
+    let mut resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
     let (mut ficou, em_outra_janela) = match (ctx.notas, &guardada) {
         (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
         _ => (None, false),
@@ -153,6 +153,8 @@ pub async fn consultar<T: Transporte>(
             ficou = Some(n.registro(&chave)?);
         }
     }
+    // a consulta que nao teve o XML para comparar nao desdiz o que a pasta ja sabe
+    resultado.outro_conteudo |= ficou.as_ref().is_some_and(|r| r.outro_conteudo);
     let situacao = ficou.as_ref().map(|r| r.situacao);
     let aviso = ctx
         .notas

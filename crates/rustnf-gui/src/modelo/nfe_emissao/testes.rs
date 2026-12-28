@@ -490,3 +490,31 @@ fn so_a_chave_legivel_e_que_nao_e_de_epec_se_substitui() {
     assert!(!sem(&format!("{}\u{e7}123456789", &antes[..33])));
     assert!(!sem(""));
 }
+
+/// A SEFAZ tem a chave com outro conteudo: o aviso sai em qualquer situacao, e o da pasta que nao gravou nao some atras dele.
+#[test]
+fn o_outro_conteudo_nao_esconde_a_pasta_que_nao_gravou() {
+    for (situacao, quantos) in [(Situacao::Autorizada, 1), (Situacao::Pendente, 2)] {
+        let mut e = emitida(
+            Desfecho::Autorizada {
+                cstat: "100".into(),
+                motivo: "Autorizado".into(),
+                protocolo: "135260000000001".into(),
+                nfe_proc: None,
+            },
+            Some(situacao),
+        );
+        e.avisos.clear();
+        e.resultado.outro_conteudo = true;
+        let DesfechoNfeEmissao::Autorizada {
+            guardada, avisos, ..
+        } = DesfechoNfeEmissao::de(Ok(e))
+        else {
+            unreachable!()
+        };
+        assert!(!guardada && avisos[0] == OUTRO_CONTEUDO, "{avisos:?}");
+        assert_eq!(avisos.len(), quantos, "{avisos:?}");
+    }
+    assert!(motivo_da_denegada(true).contains(XML_DE_OUTRO));
+    assert!(!motivo_da_denegada(false).contains(XML_DE_OUTRO));
+}

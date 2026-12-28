@@ -19,7 +19,7 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
-use crate::modelo::nfe_emissao::{DesfechoNfeEmissao, OUTRO_CONTEUDO};
+use crate::modelo::nfe_emissao::{motivo_da_denegada, DesfechoNfeEmissao, OUTRO_CONTEUDO};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
@@ -697,7 +697,7 @@ fn depois_da_retomada(
         }),
         Ok(n) if matches!(n.registro.situacao, Situacao::Denegada) => {
             Some(DesfechoNfeEmissao::Denegada {
-                motivo: "A SEFAZ negou o uso desta nota.".into(),
+                motivo: motivo_da_denegada(n.registro.outro_conteudo),
                 guia: None,
             })
         }

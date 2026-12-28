@@ -422,6 +422,18 @@ pub const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OU
 /// O mesmo, para a nota em qualquer situacao.
 pub const XML_DE_OUTRO: &str = "O XML que está na pasta não é o que a SEFAZ registrou com esta chave: baixe o que vale no portal da SEFAZ com o certificado.";
 
+const SEM_GRAVAR: &str = "O programa não conseguiu gravar o resultado na pasta das notas, e a nota segue nela como pendente: use Retomar.";
+
+/// O motivo da denegada que a retomada achou, com o aviso do XML que nao e' o dela.
+#[must_use]
+pub fn motivo_da_denegada(outro_conteudo: bool) -> String {
+    let mut t = String::from("A SEFAZ negou o uso desta nota.");
+    if outro_conteudo {
+        t = format!("{t} {XML_DE_OUTRO}");
+    }
+    t
+}
+
 impl DesfechoNfeEmissao {
     /// O desfecho do que `emitir` devolveu.
     #[must_use]
@@ -447,6 +459,9 @@ impl DesfechoNfeEmissao {
                 recuperada: e.resultado.recuperada,
                 avisos: (e.resultado.outro_conteudo.then(|| OUTRO_CONTEUDO.into()))
                     .into_iter()
+                    .chain(
+                        (e.resultado.outro_conteudo && e.sem_gravar()).then(|| SEM_GRAVAR.into()),
+                    )
                     .chain(e.avisos.iter().map(|a| aviso(a).texto))
                     .chain(outra_nota.map(Into::into))
                     .collect(),

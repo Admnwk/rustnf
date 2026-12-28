@@ -589,6 +589,13 @@ async fn o_xml_que_a_sefaz_nao_autorizou_nao_passa_pelo_da_nota() {
             .concluir(&e.chave, situacao, None, NPROT, cstat)
             .unwrap();
         confere();
+        // nem a consulta cujo protocolo vem sem o `digVal`: nao ha prova de que este XML e' o da nota
+        if situacao == Situacao::Autorizada {
+            c.roteiro(vec![(CON, consulta("100", "Autorizado", NPROT))]);
+            let lida = super::consultar(&c.ctx(), &e.chave).await.unwrap();
+            assert_eq!(lida.para_json()["outro_conteudo"], json!(true));
+            confere();
+        }
         c.notas.reindexar().unwrap();
         confere();
         let destino = c.notas.pasta().join("saida");

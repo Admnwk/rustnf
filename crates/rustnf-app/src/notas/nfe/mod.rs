@@ -574,6 +574,8 @@ impl NotasNfe {
         outro_conteudo: bool,
     ) -> Result<Registro, ErroNotas> {
         let atual = self.registro(chave)?;
+        // com a nota marcada, so' o protocolo com `digVal` prova que este XML e' o dela
+        let nfe_proc = nfe_proc.filter(|p| !atual.outro_conteudo || p.contains("digVal>"));
         if let Some(proc) = nfe_proc {
             let caminho = self.caminho(&atual, "procNFe.xml")?;
             atomico::gravar(&caminho, proc.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
