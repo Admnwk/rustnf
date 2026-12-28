@@ -211,8 +211,7 @@ fn ibscbs_com_a_nota(
     e.tp_nf_debito = da_nota(o, v, "tp_nf_debito", None)?;
     // ambiente e documentos referenciados: excecoes da NT 2025.002 v1.60 (UB18-10, UB37-10,
     // UB56-10, UB95a-20, UB100-10)
-    e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?
-        .is_some_and(|a| a.parse::<i64>() == Ok(2));
+    e.homologacao = da_nota(o, v, "tp_amb", Some("2"))?.is_some_and(|a| a.parse::<i64>() == Ok(2));
     let cabecalho = v
         .get("refs_nfe")
         .and_then(Value::as_array)
@@ -220,8 +219,7 @@ fn ibscbs_com_a_nota(
         .flatten()
         .filter_map(|x| x.as_str().and_then(ano_nfe_da_chave))
         .min();
-    e.ano_ref_cabecalho =
-        ano_da_nota(o, "ano_ref_cabecalho", e.ano_ref_cabecalho, cabecalho)?;
+    e.ano_ref_cabecalho = ano_da_nota(o, "ano_ref_cabecalho", e.ano_ref_cabecalho, cabecalho)?;
     // o mais antigo das chaves do item (`dfe_ref` ou cada uma de `dfe_refs`)
     let referencia = opt_obj(it, "dfe_ref")
         .and_then(Value::as_array)
@@ -239,8 +237,7 @@ fn ibscbs_com_a_nota(
     e.ano_ref_item = ano_da_nota(o, "ano_ref_item", e.ano_ref_item, referencia)?;
     // bem movel usado no item: excecao 1 da UB120-20 (NT 2025.002 v1.61)
     if opt_obj(o, "bem_movel_usado").is_none() {
-        e.bem_movel_usado =
-            s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
+        e.bem_movel_usado = s_(it, "ind_bem_movel_usado").is_some_and(|s| s.trim() == "1");
     }
     // inscricao na Suframa do emitente: excecao 2 da UB120-20 (NT 2025.002 v1.61)
     if opt_obj(o, "isuf_emit").is_none() {

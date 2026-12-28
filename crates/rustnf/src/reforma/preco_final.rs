@@ -92,7 +92,10 @@ pub fn unitario_sem_tributos(preco: &str, cheio: i64, produto: i64) -> Option<St
     let (reais, casas) = preco.trim().split_once('.').unwrap_or((preco.trim(), ""));
     if reais.is_empty()
         || casas.len() > 10
-        || !reais.bytes().chain(casas.bytes()).all(|b| b.is_ascii_digit())
+        || !reais
+            .bytes()
+            .chain(casas.bytes())
+            .all(|b| b.is_ascii_digit())
     {
         return None;
     }
@@ -208,7 +211,13 @@ mod testes {
         assert_eq!(u("0.40", 120, 110), "0.3666666667");
         // 0,350 de 39,90 = 13,97: o unitario segue os 39,90, e nao os 13,97 arredondados
         assert_eq!(u("39.90", 1_397, 1_270), "36.2727272727");
-        for ruim in ["", "10,00", "-1", "1.00000000001", "99999999999999999999999999"] {
+        for ruim in [
+            "",
+            "10,00",
+            "-1",
+            "1.00000000001",
+            "99999999999999999999999999",
+        ] {
             assert_eq!(unitario_sem_tributos(ruim, 100, 90), None, "{ruim}");
         }
     }

@@ -14,7 +14,9 @@
 
 use rustnf::reforma::calculo::{ibscbs_do_item, AjusteTolerancia, EntradaItem, ItemIbsCbs};
 use rustnf::reforma::calendario::{ano_da_reforma_em, inicio_cobranca};
-use rustnf::reforma::preco_final::{SEM_FECHAR, sem_tributos, tributos_do_item, unitario_sem_tributos};
+use rustnf::reforma::preco_final::{
+    sem_tributos, tributos_do_item, unitario_sem_tributos, SEM_FECHAR,
+};
 use rustnf::reforma::ErroReforma;
 use serde_json::{json, Map, Value};
 

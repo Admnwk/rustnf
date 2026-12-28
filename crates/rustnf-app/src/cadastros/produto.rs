@@ -355,7 +355,8 @@ impl Produto {
             ("extipi", &self.extipi),
         ] {
             // o preco da etiqueta fica no lugar do preco do cadastro: os dois juntos recusam o pedido
-            if chave == "valor_unitario" && item.get("preco_etiqueta").is_some_and(|v| !v.is_null()) {
+            if chave == "valor_unitario" && item.get("preco_etiqueta").is_some_and(|v| !v.is_null())
+            {
                 continue;
             }
             if !valor.is_empty() {
@@ -751,7 +752,10 @@ mod testes {
         // com o preco da etiqueta, o do cadastro nao entra
         let mut pela_etiqueta = json!({"quantidade": "2", "preco_etiqueta": "14.00"});
         p.completar(pela_etiqueta.as_object_mut().unwrap());
-        assert!(pela_etiqueta.get("valor_unitario").is_none(), "{pela_etiqueta}");
+        assert!(
+            pela_etiqueta.get("valor_unitario").is_none(),
+            "{pela_etiqueta}"
+        );
         assert_eq!(pela_etiqueta["codigo"], json!(p.codigo));
         assert_eq!(item["cfop"], "6102");
         assert_eq!(item["icms"], json!({"codigo": "40"}));

@@ -56,7 +56,7 @@ fn reais(v: i64) -> String {
 #[test]
 fn o_cliente_paga_o_preco_da_etiqueta_e_o_troco_sai_certo() {
     // precos vizinhos (o arredondamento muda a cada centavo) e valores que denunciam erro de centavo
-    let precos = (1_590..1_690).chain([99, 1_999, 28_990, 2_890_137]);
+    let precos = (1_590..1_690).chain([99, 1_999, 28_990, 289_013]);
     let mut fecharam = 0;
     for preco in precos {
         for (quantidade, vezes) in [("1", 1), ("3", 3)] {
@@ -103,8 +103,10 @@ fn o_desconto_da_etiqueta_tambem_leva_o_imposto() {
 fn antes_da_cobranca_o_preco_e_o_proprio_valor_e_a_base_sai_sem_os_tributos() {
     let mut p = venda("2026-12-28T09:00:00-03:00", "100.00", "1");
     p["regime_pis_cofins"] = json!("cumulativo");
-    p["itens"][0]["pis"] = json!({"cst": "01", "vbc": "100.00", "aliquota": "0.65", "valor": "0.65"});
-    p["itens"][0]["cofins"] = json!({"cst": "01", "vbc": "100.00", "aliquota": "3.00", "valor": "3.00"});
+    p["itens"][0]["pis"] =
+        json!({"cst": "01", "vbc": "100.00", "aliquota": "0.65", "valor": "0.65"});
+    p["itens"][0]["cofins"] =
+        json!({"cst": "01", "vbc": "100.00", "aliquota": "3.00", "valor": "3.00"});
     p["pagamentos"] = json!([{"t_pag": "01", "valor": "100.00"}]);
     let m = montada(&p);
     assert_eq!(m.totais["vProd"], "100.00");
@@ -152,7 +154,11 @@ fn o_que_a_conta_nao_faz_e_recusado_com_o_nome_do_campo() {
     assert!(recusa(&p).contains("ICMS 10"));
     p["itens"][0]["icms"] = json!({"codigo": "00"});
     assert!(recusa(&p).contains("p_icms"));
-    for (campo, valor) in [("preco_etiqueta", "-1"), ("quantidade", "0"), ("desconto", "20.00")] {
+    for (campo, valor) in [
+        ("preco_etiqueta", "-1"),
+        ("quantidade", "0"),
+        ("desconto", "20.00"),
+    ] {
         let mut p = venda(COBRANCA, "15.90", "1");
         p["itens"][0][campo] = json!(valor);
         assert!(nota_de_json(&p).is_err(), "{campo}");

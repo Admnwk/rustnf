@@ -197,7 +197,9 @@ impl Etiqueta {
         let quantidade = dec(&s_num(it, "quantidade", "qCom")?, "qCom")?;
         if preco.negativo() || quantidade.negativo() || quantidade.eh_zero() {
             return Err(erro(
-                format!("{k}: {CAMPO} nao pode ser negativo, e a quantidade tem de ser maior que zero"),
+                format!(
+                    "{k}: {CAMPO} nao pode ser negativo, e a quantidade tem de ser maior que zero"
+                ),
                 CAMPO,
             ));
         }
