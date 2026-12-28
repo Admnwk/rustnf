@@ -124,9 +124,7 @@ impl Nfe {
     #[must_use]
     pub fn simples_no_regular(&self, dia: &str) -> bool {
         let desde = self.ibscbs_regular_desde.as_str();
-        matches!(self.crt, 1 | 2)
-            && !desde.is_empty()
-            && dia.get(..10).is_some_and(|d| d >= desde)
+        matches!(self.crt, 1 | 2) && !desde.is_empty() && dia.get(..10).is_some_and(|d| d >= desde)
     }
 
     /// O host (`host:porta`) de `[nfe.urls]` que nao e' do governo, se houver. A nota que vai la nao vale.

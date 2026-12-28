@@ -347,10 +347,8 @@ impl NovaNfe {
                         let r = retomar_nfe(fabrica, preparo, c3.clone()).await;
                         let novo = depois_da_retomada(&s3, &c3, chave_pendente, &r);
                         // o EPEC que nao vingou solta a nota que ele substituia: a venda volta a ser a dela
-                        let saiu = matches!(
-                            novo,
-                            Some((DesfechoNfeEmissao::Rejeitada { .. }, None))
-                        );
+                        let saiu =
+                            matches!(novo, Some((DesfechoNfeEmissao::Rejeitada { .. }, None)));
                         match da_original.filter(|_| saiu) {
                             Some(o) => {
                                 let dela = depois_da_retomada(&s3, &c3, Some(o), &r);

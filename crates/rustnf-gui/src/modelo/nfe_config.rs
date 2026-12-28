@@ -14,7 +14,8 @@ use rustnf_app::config::{Config, Nfe};
 
 use super::ambiente::Ambiente;
 use super::mascara::{
-    data_br_para_iso, formatar_cep, formatar_data_br, formatar_telefone, frase, iso_para_data_br, so_digitos,
+    data_br_para_iso, formatar_cep, formatar_data_br, formatar_telefone, frase, iso_para_data_br,
+    so_digitos,
 };
 
 /// Aviso (nao bloqueia salvar) para a inscricao estadual que nao confere com a regra da UF: a SEFAZ recusa a NF-e com
@@ -660,7 +661,10 @@ mod testes {
         assert_eq!(c.nfe.ibscbs_regular_desde, "2027-01-01");
         assert_eq!(c.validar(), Ok(()));
         // a tela le de volta o que gravou
-        assert_eq!(FormularioNfe::de_config(&c).dados.regular_desde, "01/01/2027");
+        assert_eq!(
+            FormularioNfe::de_config(&c).dados.regular_desde,
+            "01/01/2027"
+        );
         // pela metade ou que nao existe: erro no campo, e a secao nao se grava
         for ruim in ["0101", "31022027"] {
             f.definir(CampoNfe::RegularDesde, ruim);

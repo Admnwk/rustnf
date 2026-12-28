@@ -70,7 +70,10 @@ fn o_simples_no_regime_regular_leva_o_tpregime_do_dia_da_opcao_em_diante() {
     assert_eq!(tp(&config, no_dia("2027-01-01", json!({}))), json!(1));
     assert_eq!(tp(&config, no_dia("2026-12-31", json!({}))), json!(null));
     // o pedido manda: outro CRT, ou o campo dele
-    assert_eq!(tp(&config, no_dia("2027-01-01", json!({"crt": 3}))), json!(null));
+    assert_eq!(
+        tp(&config, no_dia("2027-01-01", json!({"crt": 3}))),
+        json!(null)
+    );
     let dele = json!({"crt": 3, "tp_regime_ibscbs": 2});
     assert_eq!(tp(&config, no_dia("2027-01-01", dele)), json!(2));
     config.nfe.ibscbs_regular_desde.clear();

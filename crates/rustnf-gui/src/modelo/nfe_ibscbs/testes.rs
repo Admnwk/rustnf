@@ -848,25 +848,38 @@ fn o_simples_no_regime_regular_leva_o_ibs_e_a_cbs_do_dia_da_opcao_em_diante() {
         regular_desde: NaiveDate::from_ymd_opt(2027, 3, 10),
         ..no_dia(crt, dia)
     };
-    let d = venda(item("Cafe torrado 500g", "10", "10,00"));
-    for crt in [1, 2] {
+    // no CRT 1 nao ha' ICMS destacado e a base e' a venda: CBS 10,40 e IBS 0,05 + 0,05. No CRT 2 (excesso de sublimite) o ICMS
+    // de 18% sai da base: CBS 8,53 e IBS 0,04 + 0,04
+    let sem_icms = item("Cafe torrado 500g", "10", "10,00");
+    for (crt, i, icms, imposto, base, com_imposto) in [
+        (1, sem_icms, "", 1_050, "100.00", "110.50"),
+        (2, cafe(), "18", 861, "82.00", "108.61"),
+    ] {
+        let d = venda(i);
         let c = optante(crt, COBRADO);
-        // sem ICMS destacado a base e' a venda: CBS 10,40 e IBS 0,05 + 0,05
         let t = d.totais(&c);
-        assert_eq!((t.produtos, t.ibs_cbs, t.total), (10_000, 1_050, 11_050));
+        assert_eq!(
+            (t.produtos, t.ibs_cbs, t.total),
+            (10_000, imposto, 10_000 + imposto)
+        );
         let m = nfe(&d, &c);
         assert!(
-            m.xml
-                .contains(&format!("<CRT>{crt}</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>")),
+            m.xml.contains(&format!(
+                "<CRT>{crt}</CRT><tpRegimeIBSCBS>1</tpRegimeIBSCBS>"
+            )),
             "{}",
             m.xml
         );
-        assert!(m.xml.contains("<gIBSCBS><vBC>100.00</vBC>"), "{}", m.xml);
-        assert_eq!(tag(&m.xml, "vNFTot"), "110.50");
+        assert!(
+            m.xml.contains(&format!("<gIBSCBS><vBC>{base}</vBC>")),
+            "{}",
+            m.xml
+        );
+        assert_eq!(tag(&m.xml, "vNFTot"), com_imposto);
 
         // no Caixa o preco e' o da etiqueta: o cliente paga o que viu
         let mut cupom = Cupom::default();
-        cupom.adicionar(item_do_produto(&produto("A", "10,00", "")), 1000);
+        cupom.adicionar(item_do_produto(&produto("A", "10,00", icms)), 1000);
         assert!(cupom.pagar(Pagamento::Pix, 0));
         let m = nfce(&cupom, &c);
         assert_eq!(tag(&m.xml, "vNFTot"), "10.00");
