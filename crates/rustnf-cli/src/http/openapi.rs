@@ -4,7 +4,7 @@
 
 //! A API HTTP descrita em OpenAPI 3.1 (`GET /openapi.json` e `rustnf openapi`), para quem integra gerar o cliente.
 //!
-//! O documento sai da tabela de rotas ([`super::classes`]) e dos esquemas que o MCP ja' usa: a rota que falta aqui, ou que sobra,
+//! O documento sai da tabela de rotas (`super::classes`) e dos esquemas que o MCP ja' usa: a rota que falta aqui, ou que sobra,
 //! derruba um teste. O OpenAPI 3.1 usa o JSON Schema 2020-12, o mesmo do MCP, entao o esquema do pedido e' um so'.
 //!
 //! O corpo da resposta de sucesso vai como objeto livre: quem diz os campos e' o README. O erro tem forma unica.
@@ -818,10 +818,10 @@ fn parametros(r: &Rota, classe: Classe) -> Vec<Value> {
             };
             for (nome, campo) in s["properties"].as_object().into_iter().flatten() {
                 let mut campo = campo.clone();
-                // CALADO-OK: o campo sem descricao sai no documento sem ela
                 let descricao = campo
                     .as_object_mut()
                     .and_then(|c| c.remove("description"))
+                    // CALADO-OK: o campo sem descricao sai no documento sem ela
                     .unwrap_or_default();
                 v.push(parametro(nome, "query", exigido(nome), &descricao, campo));
             }
