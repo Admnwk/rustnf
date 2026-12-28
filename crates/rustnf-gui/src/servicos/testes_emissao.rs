@@ -367,3 +367,33 @@ fn o_emissor_de_demonstracao_diz_que_e_demonstracao() {
     let e = ensaio(&[Desfecho::Autorizada]);
     assert!(e.servicos.demonstracao());
 }
+
+/// A 1h de Brasilia ainda e' a vespera no Acre: a tela e o envio usam o dia da UF, o mesmo do `dhEmi`.
+#[test]
+fn o_caixa_e_a_nfe_usam_o_dia_da_uf_do_emitente() {
+    let virada: DateTime<Utc> = "2027-03-01T04:00:00Z".parse().unwrap();
+    let servicos = Servicos::com(
+        None,
+        Arc::new(|_| None),
+        Arc::new(CofreEmMemoria::novo()),
+        false,
+        Arc::new(SemConexao),
+        Arc::new(move || virada),
+    );
+    for (uf, dia) in [("SP", "2027-03-01"), ("AC", "2027-02-28")] {
+        let mut config = Config::default();
+        config.nfe.uf = uf.into();
+        for contexto in [
+            servicos.contexto_do_caixa(&config),
+            servicos.contexto_da_nfe(&config),
+        ] {
+            assert_eq!(contexto.hoje.to_string(), dia, "{uf}");
+        }
+    }
+    // com a folga maior que a hora que passou, o dhEmi ainda e' da vespera, e o regime da nota tambem
+    let mut config = Config::default();
+    config.nfe.uf = "SP".into();
+    config.sefin.folga_relogio_s = 3601;
+    let hoje = servicos.contexto_da_nfe(&config).hoje;
+    assert_eq!(hoje.to_string(), "2027-02-28");
+}

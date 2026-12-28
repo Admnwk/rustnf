@@ -43,18 +43,20 @@ fn ler_arquivo(pasta: &str, nome: &str, limite: u64) -> Option<Vec<u8>> {
 }
 
 impl Servicos {
-    /// O dia de hoje na UF do emitente (o do `dhEmi`, qualquer que seja o fuso da maquina), pelo relogio dos servicos.
+    /// O dia do `dhEmi` de uma nota emitida agora: na UF do emitente e com a folga do relogio, que nos primeiros segundos do dia
+    /// ainda e' a vespera.
     #[must_use]
-    pub fn hoje_na_uf(&self, uf: &str) -> chrono::NaiveDate {
-        let fuso = rustnf::nfse::base::fuso_da_sigla(uf);
-        self.agora().with_timezone(&fuso).date_naive()
+    pub fn hoje_na_uf(&self, config: &Config) -> chrono::NaiveDate {
+        let fuso = rustnf::nfse::base::fuso_da_sigla(&config.nfe.uf);
+        let folga = chrono::Duration::seconds(i64::from(config.sefin.folga_relogio_s));
+        (self.agora() - folga).with_timezone(&fuso).date_naive()
     }
 
     /// O que o assistente da NF-e precisa da configuracao e do relogio: regime, UF, o regime do PIS e da COFINS, hoje (na
     /// UF) e o proximo numero da serie (so' para a fatura: quem numera de verdade e' a pasta de notas).
     #[must_use]
     pub fn contexto_da_nfe(&self, config: &Config) -> ContextoNfe {
-        let hoje = self.hoje_na_uf(&config.nfe.uf);
+        let hoje = self.hoje_na_uf(config);
         let serie = if config.nfe.serie.trim().is_empty() {
             "1"
         } else {
