@@ -278,3 +278,39 @@ fn a_faixa_sem_o_xml_nao_vira_de_producao_para_sempre() {
         Some(Ocupante::Inutilizada)
     );
 }
+
+/// Quem emite cupom tem dezenas de milhares de notas na serie, e a API responde a pergunta com o servidor atendendo os outros.
+#[test]
+fn os_pulados_de_uma_serie_cheia_saem_numa_passada() {
+    const ULTIMO: u64 = 30_000;
+    let (_p, n) = abrir("numeracao-cheia");
+    let notas = (1..=ULTIMO)
+        .filter(|i| i % 10_000 != 5)
+        .map(|i| Registro {
+            numero: i.to_string(),
+            ambiente: "producao".into(),
+            situacao: Situacao::Autorizada,
+            ..registro(1, 1)
+        })
+        .collect();
+    let faixa = Inutilizacao {
+        serie: "1".into(),
+        inicio: 10_005,
+        fim: 10_005,
+        ambiente: "producao".into(),
+        id: String::new(),
+        ano: "26".into(),
+        protocolo: "135260000000009".into(),
+        situacao: Situacao::Inutilizada,
+    };
+    let indice = Indice {
+        versao: 1,
+        notas,
+        inutilizacoes: vec![faixa],
+    };
+    gravar_json(&n.pasta().join("indice.json"), &indice).unwrap();
+    let antes = std::time::Instant::now();
+    assert_eq!(n.pulados(PROD, "1").unwrap(), [5, 20_005]);
+    // numero a numero eram 450 milhoes de comparacoes
+    assert!(antes.elapsed().as_secs() < 20, "{:?}", antes.elapsed());
+}

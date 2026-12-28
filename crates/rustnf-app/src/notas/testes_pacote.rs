@@ -548,3 +548,74 @@ fn com_o_modelo_em_teste_a_nota_de_homologacao_entra_com_aviso() {
     assert!(dentro.contains_key(&format!("nfse/{}.xml", chave(4))));
     assert!(dentro.contains_key("LEIA-ME.txt"));
 }
+
+/// O total que parece certo e nao e' engana: a nota que pode existir e nao esta' na conta, a que entrou sem se saber se vale e a
+/// de valor ilegivel sao ditas, nos totais e no `LEIA-ME.txt`.
+#[test]
+fn os_totais_dizem_o_que_os_deixa_em_duvida() {
+    let e = Ensaio::novo("totais-em-duvida");
+    guardar(&e.nfse, 1, "2026-11-12T09:00:00-03:00", "2026-11-12");
+    let certos = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    assert_eq!(certos.avisos_dos_totais(), Vec::<String>::new());
+
+    // o XML some; uma NF-e tem o valor ilegivel; e uma DPS foi enviada em 15/11 sem resposta
+    let r = guardar(&e.nfse, 2, "2026-11-13T09:00:00-03:00", "2026-11-13");
+    std::fs::remove_file(e.nfse.caminho_do_xml(&r.chave, &r.emissao).unwrap()).unwrap();
+    guardar_nfe(&e.nfe, 55, 9, "2026-11-06T10:00:00-03:00", "nada");
+    let enviada = chrono::DateTime::parse_from_rfc3339("2026-11-15T10:00:00-03:00").unwrap();
+    for (numero, ambiente) in [(3, 1), (4, 2)] {
+        e.nfse
+            .anotar_sem_resposta(&SemResposta {
+                serie: "1".into(),
+                numero,
+                ambiente,
+                enviada_em: enviada.timestamp(),
+                ..SemResposta::default()
+            })
+            .unwrap();
+    }
+    let sel = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    let avisos = sel.avisos_dos_totais().join("\n");
+    // a DPS de teste nao conta: a NFS-e esta' em producao
+    for frase in [
+        "1 nota de serviço enviada sem resposta da Sefin está fora da conta",
+        "1 nota com o valor ilegível está fora da soma",
+        "1 nota de serviço entrou na conta como de produção",
+        "1 nota de serviço entrou pela data de emissão",
+    ] {
+        assert!(avisos.contains(frase), "{frase}: {avisos}");
+    }
+    assert_eq!(
+        sel.totais_para_json()["avisos"].as_array().unwrap().len(),
+        4
+    );
+    sel.gravar_zip(&e.raiz(), &e.destino()).unwrap().unwrap();
+    let leia = String::from_utf8(ler_zip(&e.destino())["LEIA-ME.txt"].clone()).unwrap();
+    assert!(leia.contains("sem resposta da Sefin"), "{leia}");
+
+    // enviada em novembro nao pode ser de dezembro; pode ser da competencia de outubro, mas nao da emissao dele
+    let quantas = |mes, por| {
+        selecionar_mes(&e.raiz(), mes, por)
+            .unwrap()
+            .nfse_sem_resposta
+    };
+    assert_eq!(quantas("2026-12", Por::Competencia), Some(0));
+    assert_eq!(quantas("2026-10", Por::Competencia), Some(1));
+    assert_eq!(quantas("2026-10", Por::Emissao), Some(0));
+
+    // a anotacao que nao se le nao vira "nenhuma"
+    std::fs::write(
+        e.nfse
+            .pasta()
+            .join("sem_resposta")
+            .join("1-3-producao.json"),
+        "{",
+    )
+    .unwrap();
+    let sel = selecionar_mes(&e.raiz(), "2026-11", Por::Competencia).unwrap();
+    assert_eq!(sel.nfse_sem_resposta, None);
+    assert!(sel
+        .avisos_dos_totais()
+        .iter()
+        .any(|a| a.contains("Não deu para ler")));
+}

@@ -139,14 +139,11 @@ impl Estado {
     /// # Errors
     ///
     /// [`Erro::Uso`] sem pasta de notas; os de [`emitidas::numeros`].
-    pub(crate) fn numeros_das_notas(&self, p: &PedidoNumeros) -> Result<Value, Erro> {
-        emitidas::numeros(
-            &self.raiz_das_notas()?,
-            p,
-            &self.emitente,
-            &self.nfe.config,
-            &self.nfce.config,
-        )
+    pub(crate) async fn numeros_das_notas(&self, p: PedidoNumeros) -> Result<Value, Erro> {
+        let raiz = self.raiz_das_notas()?;
+        let emitente = self.emitente.clone();
+        let (nfe, nfce) = (self.nfe.config.clone(), self.nfce.config.clone());
+        fora(move || emitidas::numeros(&raiz, &p, &emitente, &nfe, &nfce)).await
     }
 
     /// De quem e' o certificado do servidor, ate' quando vale e se assina hoje. Nunca leva a chave nem a senha.
@@ -224,7 +221,7 @@ pub(super) async fn numeros(
     let p = da_query(&uri, &[])?;
     Ok(resposta_json(
         StatusCode::OK,
-        &estado.numeros_das_notas(&p)?,
+        &estado.numeros_das_notas(p).await?,
     ))
 }
 

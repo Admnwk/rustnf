@@ -67,7 +67,7 @@ pub(super) async fn rodar(nome: &str, estado: &Estado, args: Value) -> Result<Va
         "listar_notas" => estado.listar_notas(argumentos(args)?).await?,
         "totais_do_mes" => estado.totais_do_mes(argumentos(args)?).await?,
         "pacote_do_mes" => estado.guardar_pacote(argumentos(args)?).await?,
-        "numeros_das_notas" => estado.numeros_das_notas(&argumentos(args)?)?,
+        "numeros_das_notas" => estado.numeros_das_notas(argumentos(args)?).await?,
         "mostrar_certificado" => {
             let SemArgumentos {} = argumentos(args)?;
             estado.mostrar_certificado()?

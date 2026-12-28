@@ -56,6 +56,10 @@ pub struct SelecaoDoMes {
     pub homologacao_dentro: usize,
     /// As NFS-e canceladas sem o evento do cancelamento guardado: entram so' na lista, sem o XML.
     pub nfse_canceladas_sem_evento: Vec<String>,
+    /// Notas de servico que entraram sem se saber o ambiente (o XML nao esta' na pasta ou nao se le): contam como de producao.
+    pub nfse_sem_ambiente: usize,
+    /// DPS enviadas que a Sefin nao confirmou e que podem ser deste mes; `None` = as anotacoes nao se leem agora.
+    pub nfse_sem_resposta: Option<usize>,
 }
 
 /// O que o pacote gravado tem.
@@ -176,9 +180,14 @@ pub fn selecionar_mes_em(
     let do_mes = notas.do_mes(mes, por)?;
     let filtro = nfe::Filtro::do_mes(mes)?;
     let mut de_teste_dentro = 0;
+    let mut nfse_sem_ambiente = 0;
     let (nfse, teste_nfse): (Vec<Registro>, Vec<Registro>) =
         do_mes.registros.into_iter().partition(|r| {
-            let teste = notas.de_homologacao(r);
+            // CALADO-OK: a nota sem XML conta como de producao, e o aviso dos totais e do pacote diz quantas sao
+            let teste = notas.ambiente_de_teste(r).unwrap_or_else(|| {
+                nfse_sem_ambiente += 1;
+                false
+            });
             de_teste_dentro += usize::from(teste && em_teste.nfse);
             !teste || em_teste.nfse
         });
@@ -213,7 +222,31 @@ pub fn selecionar_mes_em(
         homologacao: teste_nfse.len() + teste_nfe + teste_nfce,
         homologacao_dentro: de_teste_dentro,
         nfse_canceladas_sem_evento,
+        nfse_sem_ambiente,
+        nfse_sem_resposta: sem_resposta_do_mes(&notas, mes.trim(), por, em_teste.nfse),
     })
+}
+
+/// Quantas DPS sem resposta podem ser do mes: na emissao, as enviadas nele; na competencia, as enviadas dele em diante,
+/// porque a anotacao nao guarda a competencia, que pode ser anterior ao envio. A de teste so' conta com a NFS-e em teste.
+fn sem_resposta_do_mes(notas: &Notas, mes: &str, por: Por, em_teste: bool) -> Option<usize> {
+    let lista = notas.sem_resposta().ok()?;
+    let de_brasilia = chrono::FixedOffset::west_opt(3 * 3600)?;
+    let conta = lista
+        .iter()
+        .filter(|s| s.ambiente == 1 || em_teste)
+        .filter(|s| {
+            // a data que nao se le entra na conta: a duvida e' dita, nao escondida
+            chrono::DateTime::from_timestamp(s.enviada_em, 0).is_none_or(|d| {
+                let enviada = d.with_timezone(&de_brasilia).format("%Y-%m").to_string();
+                match por {
+                    Por::Emissao => enviada == mes,
+                    Por::Competencia => enviada.as_str() >= mes,
+                }
+            })
+        })
+        .count();
+    Some(conta)
 }
 
 /// A data do arquivo dentro do `.zip` a partir de `AAAA-MM-DD...`; sem data legivel, a padrao do formato.
@@ -402,6 +435,7 @@ impl SelecaoDoMes {
     #[must_use]
     pub fn avisos(&self, sem_xml: &[String]) -> Vec<String> {
         let mut v = self.avisos_da_selecao();
+        v.extend(self.avisos_da_conta());
         if !sem_xml.is_empty() {
             v.push(format!(
                 "{} sem o XML na pasta de notas (constam da lista):\r\n{}",
@@ -410,20 +444,13 @@ impl SelecaoDoMes {
             ));
         }
         if self.por_emissao > 0 {
-            v.push(format!(
-                "{} pela data de emissão: a competência não se lê do XML guardado.",
-                quantas(
-                    self.por_emissao,
-                    "nota de serviço entrou",
-                    "notas de serviço entraram"
-                )
-            ));
+            v.push(self.aviso_de_por_emissao());
         }
         v
     }
 
     /// Os avisos de quem so' quer os totais, sem arquivo nenhum: as notas de homologacao que entraram ou ficaram fora da
-    /// conta. A cancelada sem o evento nao entra aqui: a conta ja' a tem como cancelada.
+    /// conta e o que a deixa em duvida. A cancelada sem o evento nao entra aqui: a conta ja' a tem como cancelada.
     #[must_use]
     pub fn avisos_dos_totais(&self) -> Vec<String> {
         let mut v = Vec::new();
@@ -445,7 +472,71 @@ impl SelecaoDoMes {
                 }
             ));
         }
+        v.extend(self.avisos_da_conta());
+        if self.por_emissao > 0 {
+            v.push(self.aviso_de_por_emissao());
+        }
         v
+    }
+
+    /// O que deixa a soma do mes em duvida: a nota que pode existir e nao esta' nela, a que esta' nela sem se saber se vale e a
+    /// que tem o valor ilegivel. Vai nos totais e no `LEIA-ME.txt`: um total que parece certo e nao e' engana mais que a falta dele.
+    fn avisos_da_conta(&self) -> Vec<String> {
+        let mut v = Vec::new();
+        match self.nfse_sem_resposta {
+            Some(0) => {}
+            Some(n) => v.push(format!(
+                "{} sem resposta da Sefin {} fora da conta e {} ter sido {}: confira a situação antes de fechar o mês.",
+                quantas(n, "nota de serviço enviada", "notas de serviço enviadas"),
+                if n == 1 { "está" } else { "estão" },
+                if n == 1 { "pode" } else { "podem" },
+                if n == 1 { "emitida" } else { "emitidas" }
+            )),
+            None => v.push(
+                "Não deu para ler agora as notas de serviço sem resposta da Sefin: pode haver nota fora da conta. Tente de novo.".into(),
+            ),
+        }
+        let totais = self.totais();
+        if totais.sem_resposta > 0 {
+            v.push(format!(
+                "{} sem a autorização da SEFAZ {} fora da soma: confira a situação antes de fechar o mês.",
+                quantas(totais.sem_resposta, "NF-e ou NFC-e", "NF-e ou NFC-e"),
+                if totais.sem_resposta == 1 { "está" } else { "estão" }
+            ));
+        }
+        if totais.ilegiveis > 0 {
+            v.push(format!(
+                "{} com o valor ilegível {} fora da soma.",
+                quantas(totais.ilegiveis, "nota", "notas"),
+                if totais.ilegiveis == 1 {
+                    "está"
+                } else {
+                    "estão"
+                }
+            ));
+        }
+        if self.nfse_sem_ambiente > 0 {
+            v.push(format!(
+                "{} na conta como de produção: o XML não está na pasta, ou não se lê, e pode ser de teste.",
+                quantas(
+                    self.nfse_sem_ambiente,
+                    "nota de serviço entrou",
+                    "notas de serviço entraram"
+                )
+            ));
+        }
+        v
+    }
+
+    fn aviso_de_por_emissao(&self) -> String {
+        format!(
+            "{} pela data de emissão: a competência não se lê do XML guardado.",
+            quantas(
+                self.por_emissao,
+                "nota de serviço entrou",
+                "notas de serviço entraram"
+            )
+        )
     }
 
     /// O que fica fora do pacote ou entra so' por teste, uma frase cada (linhas separadas por `\r\n`): notas de

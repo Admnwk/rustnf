@@ -190,7 +190,6 @@ pub(super) fn notas(acao: AcaoNotas, explicito: Option<&Path>) -> Result<(), Err
             for aviso in selecao.avisos_dos_totais() {
                 eprintln!("aviso: {aviso}");
             }
-            avisar_emissao(selecao.por_emissao);
             escrever_stdout(texto_dos_totais(&v).as_bytes())
         }
         AcaoNotas::Reindexar => {
