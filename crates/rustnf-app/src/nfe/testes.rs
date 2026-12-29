@@ -111,6 +111,37 @@ fn contingencia_svc_poe_o_tpemis_da_uf_o_motivo_e_a_data_de_entrada() {
     assert_eq!(p["dh_cont"], p["emissao"]);
 }
 
+/// O endereco em texto era trocado calado pelo da configuracao, e a nota saia sem o que o pedido trazia.
+#[test]
+fn o_emitente_que_nao_e_objeto_e_recusado_e_o_vazio_se_completa() {
+    let pasta = PastaTemporaria::nova("nfe-emit-forma");
+    let config = config(&pasta);
+    let completado = |emit: serde_json::Value| {
+        let mut p = pedido();
+        p["emit"] = emit;
+        completar_pedido(&mut p, &config, Some(7), agora(), false).map(|()| p["emit"].clone())
+    };
+    for (emit, campo) in [
+        (json!("x"), "emit"),
+        (json!([]), "emit"),
+        (json!({"endereco": "Rua X, 10"}), "endereco"),
+    ] {
+        match completado(emit.clone()) {
+            Err(Erro::Entrada(t)) => assert!(t.starts_with(&format!("{campo}: ")), "{t}"),
+            outro => panic!("{emit}: {outro:?}"),
+        }
+    }
+    let certo = completado(json!({})).unwrap();
+    for vazio in [
+        json!(null),
+        json!(""),
+        json!({"endereco": null}),
+        json!({"endereco": " "}),
+    ] {
+        assert_eq!(completado(vazio.clone()).unwrap(), certo, "{vazio}");
+    }
+}
+
 #[test]
 fn sem_dado_de_configuracao_o_erro_diz_onde_informar() {
     let pasta = PastaTemporaria::nova("nfe-faltas");
