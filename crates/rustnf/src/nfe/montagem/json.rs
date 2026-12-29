@@ -783,23 +783,23 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
     Ok(n)
 }
 
-/// Os argumentos de [`difal::calcular`] em JSON.
+/// Os argumentos de [`difal::calcular`] em JSON: numero e texto valem o mesmo, e o que nao se le e' recusado (o `fcp` em numero
+/// virava 0, e a `vbc_uf_dest` em texto era ignorada).
 fn difal_de_json(o: &Value) -> Result<difal::Grupo, String> {
-    let txt = |k: &str, d: &str| o.get(k).and_then(Value::as_str).unwrap_or(d).to_string();
+    let texto = |k: &str| s_num(o, k, k).map_err(|e| e.mensagem);
+    let inteiro = |k: &str| i_(o, k).map_err(|e| e.mensagem);
     difal::calcular(&difal::Entrada {
-        vbc: o
-            .get("vbc")
-            .and_then(Value::as_i64)
-            .ok_or("vbc deve ser inteiro (centavos) >= 0")?,
-        aliquota_interna: txt("aliquota_interna", ""),
-        aliquota_inter: txt("aliquota_inter", ""),
-        ano: o
-            .get("ano")
-            .and_then(Value::as_i64)
-            .and_then(|a| i32::try_from(a).ok())
+        vbc: inteiro("vbc")?.ok_or("vbc deve ser inteiro (centavos) >= 0")?,
+        aliquota_interna: texto("aliquota_interna")?.unwrap_or_default(),
+        aliquota_inter: texto("aliquota_inter")?.unwrap_or_default(),
+        ano: inteiro("ano")?
+            .map(|a| i32::try_from(a).map_err(|_| format!("ano: {a} fora da faixa")))
+            .transpose()?
             .unwrap_or(0),
-        fcp: txt("fcp", "0"),
-        vbc_uf_dest: o.get("vbc_uf_dest").and_then(Value::as_i64),
+        fcp: texto("fcp")?
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| "0".into()),
+        vbc_uf_dest: inteiro("vbc_uf_dest")?,
     })
 }
 
