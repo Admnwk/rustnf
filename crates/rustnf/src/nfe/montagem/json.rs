@@ -790,8 +790,8 @@ fn difal_de_json(o: &Value) -> Result<difal::Grupo, String> {
     let inteiro = |k: &str| i_(o, k).map_err(|e| e.mensagem);
     difal::calcular(&difal::Entrada {
         vbc: inteiro("vbc")?.ok_or("vbc deve ser inteiro (centavos) >= 0")?,
-        aliquota_interna: texto("aliquota_interna")?.unwrap_or_default(),
-        aliquota_inter: texto("aliquota_inter")?.unwrap_or_default(),
+        aliquota_interna: texto("aliquota_interna")?.ok_or("aliquota_interna: obrigatoria")?,
+        aliquota_inter: texto("aliquota_inter")?.ok_or("aliquota_inter: obrigatoria")?,
         ano: inteiro("ano")?
             .map(|a| i32::try_from(a).map_err(|_| format!("ano: {a} fora da faixa")))
             .transpose()?

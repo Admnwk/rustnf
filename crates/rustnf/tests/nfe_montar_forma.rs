@@ -227,4 +227,11 @@ fn o_difal_le_numero_e_texto_do_mesmo_jeito() {
         let e = grupo(fcp, base, ano).unwrap_err();
         assert!(e.mensagem.contains(campo), "{campo}: {}", e.mensagem);
     }
+    let sem = json!({"vbc": 10000, "aliquota_interna": "18", "ano": 2026});
+    let e = nota_de_json(&com("/itens/0/icms_uf_dest", sem)).unwrap_err();
+    assert!(
+        e.mensagem.contains("aliquota_inter: obrigatoria"),
+        "{}",
+        e.mensagem
+    );
 }
