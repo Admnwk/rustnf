@@ -315,6 +315,7 @@ fn montar_fixo(n: &Nota, com_total: bool) -> Res<Montada> {
         nfce::primeira(cfop_devolucao::regras(n))?;
         nfce::primeira(regras::cred_pres_pela_emissao(n))?;
     }
+    ide::codigos(n)?;
     ide(&mut x, n, &chave, &uf)?;
     emit(&mut x, n)?;
     dest(&mut x, n)?;

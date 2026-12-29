@@ -15,49 +15,66 @@ use super::formato::{erro, Res};
 use super::json::nota_de_json;
 use super::modelo::Nota;
 
-/// Um campo do pedido: folha, objeto com filhos ou lista de objetos.
+/// O que o campo pode trazer. Ausente, `null` e texto vazio valem em qualquer um: o campo nao veio.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Forma {
+    /// Texto ou numero.
+    Folha,
+    /// `true` ou `false` (ou o texto): quem recusa outro valor e' a leitura.
+    SimNao,
+    Objeto,
+    /// Lista de objetos.
+    Lista,
+    /// Lista de chaves de acesso, em texto: a chave em numero perde digito.
+    Chaves,
+    /// Lista de textos ou numeros.
+    Textos,
+    /// Quem confere a forma e' a leitura do proprio campo.
+    Livre,
+}
+
+/// Um campo do pedido, com os filhos do objeto ou da lista de objetos.
 pub(super) struct Campo {
-    pub(super) nome: &'static str,
-    pub(super) filhos: &'static [Campo],
-    pub(super) lista: bool,
-    /// Objeto de forma livre: nada abaixo dele e' conferido.
-    pub(super) livre: bool,
+    nome: &'static str,
+    filhos: &'static [Campo],
+    forma: Forma,
+}
+
+const fn campo(nome: &'static str, forma: Forma, filhos: &'static [Campo]) -> Campo {
+    Campo {
+        nome,
+        filhos,
+        forma,
+    }
 }
 
 pub(super) const fn folha(nome: &'static str) -> Campo {
-    Campo {
-        nome,
-        filhos: &[],
-        lista: false,
-        livre: false,
-    }
+    campo(nome, Forma::Folha, &[])
+}
+
+const fn sim_nao(nome: &'static str) -> Campo {
+    campo(nome, Forma::SimNao, &[])
 }
 
 pub(super) const fn obj(nome: &'static str, filhos: &'static [Campo]) -> Campo {
-    Campo {
-        nome,
-        filhos,
-        lista: false,
-        livre: false,
-    }
+    campo(nome, Forma::Objeto, filhos)
 }
 
 pub(super) const fn lista(nome: &'static str, filhos: &'static [Campo]) -> Campo {
-    Campo {
-        nome,
-        filhos,
-        lista: true,
-        livre: false,
-    }
+    campo(nome, Forma::Lista, filhos)
 }
 
-const fn livre(nome: &'static str) -> Campo {
-    Campo {
-        nome,
-        filhos: &[],
-        lista: false,
-        livre: true,
-    }
+const fn chaves(nome: &'static str) -> Campo {
+    campo(nome, Forma::Chaves, &[])
+}
+
+pub(super) const fn textos(nome: &'static str) -> Campo {
+    campo(nome, Forma::Textos, &[])
+}
+
+/// Com `filhos`, o nome deles ainda se confere em [`campos_desconhecidos`].
+const fn livre(nome: &'static str, filhos: &'static [Campo]) -> Campo {
+    campo(nome, Forma::Livre, filhos)
 }
 
 const ENDERECO: &[Campo] = &[
@@ -94,7 +111,7 @@ const EMIT: &[Campo] = &[
     folha("cnae"),
     folha("tp_regime_ibscbs"),
     folha("isuf"),
-    folha("produtor_rural"),
+    sim_nao("produtor_rural"),
 ];
 
 const DEST: &[Campo] = &[
@@ -146,10 +163,10 @@ const ICMS: &[Campo] = &[
     folha("ind_deduz_deson"),
     folha("v_icms_st_deson"),
     folha("mot_des_icms_st"),
-    folha("partilha"),
+    sim_nao("partilha"),
     folha("p_bc_op"),
     folha("uf_st"),
-    folha("repasse"),
+    sim_nao("repasse"),
     folha("vbc_st_dest"),
     folha("v_icms_st_dest"),
     folha("vbc_fcp_st_ret"),
@@ -270,7 +287,7 @@ const IBSCBS: &[Campo] = &[
     folha("vbc"),
     folha("data"),
     obj("aliquotas", ALIQ),
-    livre("publicadas"),
+    livre("publicadas", &[]),
     folha("simples_nacional"),
     // texto (o mesmo percentual nos tres entes) ou objeto com os tres
     obj("p_dif", ALIQ),
@@ -363,15 +380,16 @@ const ITEM: &[Campo] = &[
     folha("outros"),
     folha("ind_tot"),
     obj("ipi", IPI),
-    obj("ibscbs", IBSCBS),
+    // a leitura do calculo confere a forma dele, e nenhum valor some calado la'
+    livre("ibscbs", IBSCBS),
     obj("seletivo", SELETIVO),
     folha("v_tot_trib"),
     folha("inf_ad_prod"),
     folha("x_ped"),
     folha("n_item_ped"),
-    folha("dfe_ref"),
-    folha("dfe_refs"),
-    folha("pag_antecipado"),
+    livre("dfe_ref", &[]),
+    livre("dfe_refs", &[]),
+    chaves("pag_antecipado"),
     folha("valor_unitario_liquido"),
     folha("valor_produto_liquido"),
     folha("ind_bem_movel_usado"),
@@ -429,7 +447,7 @@ const NOTA: &[Campo] = &[
     folha("cmun_fg_ibs"),
     folha("dh_cont"),
     folha("x_just"),
-    folha("refs_nfe"),
+    chaves("refs_nfe"),
     folha("troco"),
     folha("mod_frete"),
     folha("inf_ad_fisco"),
@@ -445,18 +463,18 @@ const NOTA: &[Campo] = &[
             folha("csrt"),
         ],
     ),
-    folha("remover_acento"),
-    folha("aviso_valor_comercial"),
+    sim_nao("remover_acento"),
+    sim_nao("aviso_valor_comercial"),
     folha("tp_nf_debito"),
     folha("tp_nf_credito"),
-    folha("pag_antecipado"),
+    chaves("pag_antecipado"),
     obj(
         "compra_gov",
         &[
             folha("tp_ente"),
             folha("p_redutor"),
             folha("tp_oper"),
-            folha("refs"),
+            chaves("refs"),
         ],
     ),
     folha("c_ind_op"),
@@ -482,10 +500,10 @@ fn achar(v: &Value, campos: &[Campo], caminho: &str, saida: &mut Vec<String>) {
             saida.push(aqui);
             continue;
         };
-        if c.livre || c.filhos.is_empty() {
+        if c.filhos.is_empty() {
             continue;
         }
-        if c.lista {
+        if c.forma == Forma::Lista {
             for (i, el) in valor.as_array().into_iter().flatten().enumerate() {
                 achar(el, c.filhos, &format!("{aqui}[{}]", i + 1), saida);
             }
@@ -493,6 +511,60 @@ fn achar(v: &Value, campos: &[Campo], caminho: &str, saida: &mut Vec<String>) {
             achar(valor, c.filhos, &aqui, saida);
         }
     }
+}
+
+/// Recusa o campo conhecido que veio numa forma que a leitura nao le: sem isto o valor sumia calado, e a nota saia sem a
+/// chave referenciada, a duplicata ou a observacao que o pedido trazia. O campo desconhecido fica com
+/// [`campos_desconhecidos`].
+pub(super) fn conferir_forma(pedido: &Value) -> Res<()> {
+    conferir_campos(pedido, NOTA, "")
+}
+
+fn conferir_campos(v: &Value, campos: &[Campo], caminho: &str) -> Res<()> {
+    for (chave, valor) in v.as_object().into_iter().flatten() {
+        let Some(c) = campos.iter().find(|c| c.nome == chave) else {
+            continue;
+        };
+        if valor.is_null() || valor.as_str().is_some_and(|s| s.trim().is_empty()) {
+            continue;
+        }
+        let aqui = if caminho.is_empty() {
+            chave.clone()
+        } else {
+            format!("{caminho}.{chave}")
+        };
+        let itens = || valor.as_array().into_iter().flatten();
+        let (certo, esperado) = match c.forma {
+            Forma::Folha => (valor.is_string() || valor.is_number(), "texto ou numero"),
+            Forma::SimNao | Forma::Livre => (true, ""),
+            Forma::Objeto => (valor.is_object(), "um objeto"),
+            Forma::Lista => (
+                valor.is_array() && itens().all(Value::is_object),
+                "uma lista de objetos",
+            ),
+            Forma::Chaves => (
+                valor.is_array() && itens().all(Value::is_string),
+                "uma lista de chaves de acesso em texto",
+            ),
+            Forma::Textos => (
+                valor.is_array() && itens().all(|x| x.is_string() || x.is_number()),
+                "uma lista de textos",
+            ),
+        };
+        if !certo {
+            return Err(erro(format!("{aqui}: esperado {esperado}"), c.nome));
+        }
+        match c.forma {
+            Forma::Objeto => conferir_campos(valor, c.filhos, &aqui)?,
+            Forma::Lista => {
+                for (i, el) in itens().enumerate() {
+                    conferir_campos(el, c.filhos, &format!("{aqui}[{}]", i + 1))?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 /// Os campos do pedido que o leiaute da montagem nao conhece, por caminho (`itens[1].icms.cstt`), em ordem. Lista
@@ -534,7 +606,11 @@ fn listar(campos: &[Campo], prefixo: &str, saida: &mut Vec<String>) {
             format!("{prefixo}.{}", c.nome)
         };
         saida.push(nome.clone());
-        let base = if c.lista { format!("{nome}[]") } else { nome };
+        let base = if c.forma == Forma::Lista {
+            format!("{nome}[]")
+        } else {
+            nome
+        };
         listar(c.filhos, &base, saida);
     }
 }

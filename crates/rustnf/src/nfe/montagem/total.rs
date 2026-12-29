@@ -199,6 +199,12 @@ pub(crate) fn pag(x: &mut X, n: &Nota) -> Res<()> {
     for p in &n.pagamentos {
         x.abre("detPag");
         if let Some(i) = p.ind_pag {
+            if i != 0 && i != 1 {
+                return Err(erro(
+                    format!("indPag invalido: {i} (0 a vista, 1 a prazo)"),
+                    "indPag",
+                ));
+            }
             x.t("indPag", &i.to_string());
         }
         let t = p.t_pag.trim();
@@ -219,6 +225,12 @@ pub(crate) fn pag(x: &mut X, n: &Nota) -> Res<()> {
         );
         x.t("vPag", &num(Dec::parse(&p.valor, "vPag")?, 2, "vPag")?);
         if let Some(c) = &p.cartao {
+            if c.tp_integra != 1 && c.tp_integra != 2 {
+                return Err(erro(
+                    "tpIntegra do cartao: 1 (maquininha ligada ao programa) ou 2 (nao ligada)",
+                    "tpIntegra",
+                ));
+            }
             x.abre("card");
             x.t("tpIntegra", &c.tp_integra.to_string());
             if let Some(s) = c.cnpj.as_ref().filter(|s| !s.is_empty()) {

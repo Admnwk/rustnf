@@ -171,10 +171,26 @@ fn campos_endereco(
     if let Some(c) = &cod_pais {
         x.t("cPais", &digitos(c, &format!("{tag}/cPais"), &[4])?);
     }
-    x.o(
-        "xPais",
-        &txt_ou_none(&pais, &format!("{tag}/xPais"), 60, 1, ra)?,
-    );
+    let pais = txt_ou_none(&pais, &format!("{tag}/xPais"), 60, 2, ra)?;
+    if tag == "enderEmit" {
+        // o leiaute so' aceita o Brasil no emitente
+        if cod_pais.as_deref().is_some_and(|c| c.trim() != "1058") {
+            return Err(erro(
+                "enderEmit/cPais: o emitente e' do Brasil (1058)",
+                "enderEmit/cPais",
+            ));
+        }
+        if pais
+            .as_deref()
+            .is_some_and(|p| p != "Brasil" && p != "BRASIL")
+        {
+            return Err(erro(
+                "enderEmit/xPais: o emitente e' do Brasil (BRASIL)",
+                "enderEmit/xPais",
+            ));
+        }
+    }
+    x.o("xPais", &pais);
     if let Some(f) = e.fone.as_ref().filter(|s| !s.is_empty()) {
         x.t(
             "fone",

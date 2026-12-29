@@ -99,12 +99,75 @@ pub(crate) fn chaves(v: &Value, k: &str) -> Res<Vec<String>> {
     };
     match v.get(k) {
         None | Some(Value::Null) => Ok(Vec::new()),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(Vec::new()),
         Some(Value::Array(a)) => a
             .iter()
             .map(|x| x.as_str().map(String::from).ok_or_else(ruim))
             .collect(),
         Some(_) => Err(ruim()),
     }
+}
+
+/// Uma referencia do item, `[chave, nItem, indRefPerda]`: os dois ultimos podem faltar ou vir `null`. O que nao se le e'
+/// recusado: o numero do item em texto sumia calado.
+fn referencia(r: &Value, k: &str, onde: &str) -> Res<DfeRef> {
+    let ruim = || {
+        erro(
+            format!("{onde}{k}: esperado [chave em texto, numero do item, indRefPerda]"),
+            k,
+        )
+    };
+    let r = r.as_array().filter(|a| a.len() <= 3).ok_or_else(ruim)?;
+    let texto = |x: Option<&Value>| match x {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
+        Some(Value::String(s)) => Ok(Some(s.trim().to_string())),
+        Some(Value::Number(n)) if n.is_i64() => Ok(Some(n.to_string())),
+        Some(_) => Err(ruim()),
+    };
+    Ok(DfeRef {
+        chave: (r.first().and_then(Value::as_str))
+            .ok_or_else(ruim)?
+            .to_string(),
+        n_item: texto(r.get(1))?
+            .map(|s| s.parse().map_err(|_| ruim()))
+            .transpose()?,
+        ind_ref_perda: texto(r.get(2))?,
+    })
+}
+
+/// `dfe_ref` (uma referencia, `[chave, nItem]`) e `dfe_refs` (lista delas) do item.
+#[allow(clippy::type_complexity)]
+fn referencias_de(it: &Value, k: &str) -> Res<(Option<(String, Option<i64>)>, Vec<DfeRef>)> {
+    let onde = format!("{k}: ");
+    let veio = |c: &str| {
+        opt_obj(it, c).filter(|x| {
+            x.as_str().is_none_or(|s| !s.trim().is_empty())
+                && x.as_array().is_none_or(|a| !a.is_empty())
+        })
+    };
+    let uma = match veio("dfe_ref") {
+        None => None,
+        Some(r) if r.as_array().is_some_and(|a| a.len() > 2) => {
+            return Err(erro(
+                format!(
+                    "{onde}dfe_ref: so' [chave, numero do item]; o indRefPerda vai em dfe_refs"
+                ),
+                "dfe_ref",
+            ))
+        }
+        Some(r) => referencia(r, "dfe_ref", &onde).map(|d| Some((d.chave, d.n_item)))?,
+    };
+    let varias = match veio("dfe_refs") {
+        None => Vec::new(),
+        Some(l) => l
+            .as_array()
+            .ok_or_else(|| erro(format!("{onde}dfe_refs: esperada uma lista"), "dfe_refs"))?
+            .iter()
+            .map(|r| referencia(r, "dfe_refs", &onde))
+            .collect::<Res<_>>()?,
+    };
+    Ok((uma, varias))
 }
 
 /// Como [`i_`], sem recusa: so' para olhar o pedido antes da leitura de verdade (que recusa o tipo errado).
@@ -284,7 +347,10 @@ fn ibscbs_com_a_nota(
 /// vem sem fuso ou o IBS/CBS ou o DIFAL do item nao calculam.
 pub fn nota_de_json(v: &Value) -> Res<Nota> {
     // o inicio da cobranca fica o mesmo na nota inteira, mesmo que outra thread o troque agora
-    crate::reforma::calendario::com_inicio_fixo(|| nota_de_json_fixo(v))
+    let n = crate::reforma::calendario::com_inicio_fixo(|| nota_de_json_fixo(v))?;
+    // depois da leitura, que diz melhor o que cada campo espera: aqui so' chega o que ela deixou passar calado
+    super::esquema::conferir_forma(v)?;
+    Ok(n)
 }
 
 fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
@@ -522,36 +588,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             .map(|o| ibscbs_com_a_nota(o, it, v, crt2_sem_regime, sem_g_ibscbs))
             .transpose()
             .map_err(|e| erro(e.to_string(), "IBSCBS"))?;
-        let dfe_ref = opt_obj(it, "dfe_ref").and_then(Value::as_array).map(|a| {
-            (
-                a.first()
-                    .and_then(Value::as_str)
-                    .unwrap_or_default()
-                    .to_string(),
-                a.get(1).and_then(Value::as_i64),
-            )
-        });
-        // dfe_refs: [[chave, nItem|null, indRefPerda|null], ...]; a lista curta completa com null
-        let dfe_refs = opt_obj(it, "dfe_refs")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .map(|r| DfeRef {
-                        chave: r
-                            .get(0)
-                            .and_then(Value::as_str)
-                            .unwrap_or_default()
-                            .to_string(),
-                        n_item: r.get(1).and_then(Value::as_i64),
-                        ind_ref_perda: r.get(2).and_then(|v| {
-                            v.as_str()
-                                .map(str::to_string)
-                                .or_else(|| v.as_i64().map(|n| n.to_string()))
-                        }),
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+        let (dfe_ref, dfe_refs) = referencias_de(it, &k)?;
         itens.push(Item {
             codigo: s_(it, "codigo").unwrap_or_default(),
             descricao: s_(it, "descricao").unwrap_or_default(),
@@ -698,15 +735,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         cmun_fg_ibs: s_(v, "cmun_fg_ibs"),
         dh_cont: dt("dh_cont")?,
         x_just: s_(v, "x_just"),
-        refs_nfe: v
-            .get("refs_nfe")
-            .and_then(Value::as_array)
-            .map(|a| {
-                a.iter()
-                    .filter_map(|x| x.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_default(),
+        refs_nfe: chaves(v, "refs_nfe")?,
         troco: if troco_auto {
             None
         } else {
@@ -727,15 +756,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
                 tp_ente: i_(c, "tp_ente")?.unwrap_or(0),
                 p_redutor: s_num(c, "p_redutor", "pRedutor")?.unwrap_or_default(),
                 tp_oper: i_(c, "tp_oper")?.unwrap_or(0),
-                refs: c
-                    .get("refs")
-                    .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|x| x.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                refs: chaves(c, "refs")?,
             }),
         },
         c_ind_op: s_(v, "c_ind_op"),
