@@ -113,7 +113,7 @@ pub(crate) fn chaves(v: &Value, k: &str) -> Res<Vec<String>> {
 fn referencia(r: &Value, k: &str, onde: &str) -> Res<DfeRef> {
     let ruim = || {
         erro(
-            format!("{onde}{k}: esperado [chave em texto, numero do item, indRefPerda]"),
+            format!("{onde}{k}: esperado [chave em texto, numero do item (1 a 990), indRefPerda]"),
             k,
         )
     };
@@ -130,7 +130,10 @@ fn referencia(r: &Value, k: &str, onde: &str) -> Res<DfeRef> {
             .ok_or_else(ruim)?
             .to_string(),
         n_item: texto(r.get(1))?
-            .map(|s| s.parse().map_err(|_| ruim()))
+            .map(|s| match s.parse() {
+                Ok(i) if (1..=990).contains(&i) => Ok(i),
+                _ => Err(ruim()),
+            })
             .transpose()?,
         ind_ref_perda: texto(r.get(2))?,
     })
@@ -802,7 +805,7 @@ fn difal_de_json(o: &Value) -> Result<difal::Grupo, String> {
             .map_err(|e| e.mensagem)?
             .map(|a| i32::try_from(a).map_err(|_| format!("ano: {a} fora da faixa")))
             .transpose()?
-            .unwrap_or(0),
+            .ok_or("ano: obrigatorio")?,
         fcp: texto("fcp")?
             .filter(|t| !t.trim().is_empty())
             .unwrap_or_else(|| "0".into()),
