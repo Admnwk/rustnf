@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.61.2 - 2026-12-29
+
+* **NF-e e NFC-e pelo pedido em JSON (linha de comando, API, MCP e biblioteca): o campo na forma errada não some mais calado.** `refs_nfe` com a chave
+  solta, em vez de numa lista, montava a nota sem a referência. O mesmo valia para `pagamentos`, `cobr.dup`, `rastro`, `transp.vol`, `lacres`, `dfe_ref`,
+  `dfe_refs` e para qualquer texto que viesse como lista, objeto ou `true`. Agora o pedido é recusado com o caminho do campo (`itens[1].rastro`).
+  O `emit` e o `emit.endereco` que não são objeto também: eles davam lugar aos da configuração, sem aviso.
+* **DIFAL pelo pedido em JSON:** o `fcp` em número (`2`, sem aspas) virava 0, e a `vbc_uf_dest` em texto era ignorada; o imposto do destino saía menor, sem
+  aviso. O `fcp` agora vale nas duas formas, e a base em texto é recusada: ela vai em centavos, sem aspas. Se você manda `icms_uf_dest` assim, confira as notas já emitidas.
+* **Código que o leiaute não tem é recusado antes do envio, com o nome do campo:** `tp_nf`, `tp_amb`, `fin_nfe`, `id_dest`, `tp_imp`, `ind_final`,
+  `ind_pres`, `proc_emi`, `mod_bc`, `ind_pag` e o país do emitente. Antes a SEFAZ recusava o arquivo inteiro sem dizer qual era.
+* **`cartao` sem `tp_integra` é recusado.** Ele ia para a SEFAZ com o código 0, que não existe. Informe 1 (maquininha ligada ao programa) ou 2.
+* **O que pode mudar para você:** um pedido que passava com um desses campos errado agora volta com erro. A nota já saía sem ele, ou era recusada.
+
 ## 0.61.1 - 2026-12-28
 
 * **A partir de 01/01/2027, o IBS e a CBS saem com as alíquotas reais: 0,05% + 0,05% e 10,4%.** Até a 0.61.0, a nota de janeiro e fevereiro sairia com
