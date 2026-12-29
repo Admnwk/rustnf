@@ -70,6 +70,12 @@ pub(crate) fn icms(
     if !(0..=8).contains(&c.orig) {
         return Err(erro(format!("{k}orig invalida: {} (0..8)", c.orig), "orig"));
     }
+    if !(0..=3).contains(&c.mod_bc) {
+        return Err(erro(
+            format!("{k}modBC invalido: {} (0..3)", c.mod_bc),
+            "modBC",
+        ));
+    }
     // N12-20, excecao da NT 2023.001: o Simples (CRT 1) informa o CST do monofasico
     let simples = (crt == 1 || crt == 4) && !(crt == 1 && CST_MONO.contains(&cod));
     let Some(grupo) = grupo_icms(cod, simples) else {

@@ -149,19 +149,26 @@ fn contingencia(raiz: &mut Map<String, Value>, config: &Config, epec: bool) -> R
     Ok(())
 }
 
-/// Entrega ao `f` o objeto `chave` do pedido (criando-o se falta ou se nao e' um objeto) e o poe de volta.
+/// Entrega ao `f` o objeto `chave` do pedido (criando-o se nao veio) e o poe de volta. O que veio e nao e' objeto e' recusado: a
+/// configuracao o cobriria, e a nota sairia sem dizer que o do pedido nao valeu.
 fn com_objeto<R>(
     pai: &mut Map<String, Value>,
     chave: &str,
     f: impl FnOnce(&mut Map<String, Value>) -> R,
-) -> R {
+) -> Result<R, Erro> {
     let mut obj = match pai.remove(chave) {
         Some(Value::Object(o)) => o,
-        _ => Map::new(),
+        None | Some(Value::Null) => Map::new(),
+        Some(Value::String(s)) if s.trim().is_empty() => Map::new(),
+        Some(_) => {
+            return Err(Erro::Entrada(format!(
+                "{chave}: esperado um objeto com os campos do emitente"
+            )))
+        }
     };
     let r = f(&mut obj);
     pai.insert(chave.into(), Value::Object(obj));
-    r
+    Ok(r)
 }
 
 /// O `emit` do pedido: documento e nome do `[emitente]`, CRT, IE, fantasia e endereco do `[nfe]`.
@@ -186,7 +193,7 @@ fn completar_emitente(raiz: &mut Map<String, Value>, config: &Config) -> Result<
         let uf_ausente = com_objeto(emit, "endereco", |ender| {
             completar_endereco(ender, config);
             ausente(ender, "uf")
-        });
+        })?;
         for (campo, onde, o_que) in [
             ("documento", "[emitente].cnpj", "o CNPJ ou CPF do emitente"),
             ("crt", "[nfe].crt", "o CRT do emitente"),
@@ -199,7 +206,7 @@ fn completar_emitente(raiz: &mut Map<String, Value>, config: &Config) -> Result<
             return Err(pedir("[nfe].uf", "emit.endereco.uf", "a UF do emitente"));
         }
         Ok(())
-    })
+    })?
 }
 
 /// O Simples que recolhe o IBS e a CBS pelo regime regular (`[nfe].ibscbs_regular_desde`) leva o `tpRegimeIBSCBS` 1 na nota emitida

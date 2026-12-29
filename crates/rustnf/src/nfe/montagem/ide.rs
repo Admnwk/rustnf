@@ -358,6 +358,28 @@ pub(crate) fn compra_gov_item(n: &Nota, it: &Item, k: &str) -> Res<()> {
     Ok(())
 }
 
+/// Os codigos do `ide` que o leiaute fecha numa lista: fora dela a SEFAZ recusa o esquema, sem dizer qual campo.
+pub(crate) fn codigos(n: &Nota) -> Res<()> {
+    let um_de = |v: i64, campo: &str, aceitos: &[i64]| {
+        if aceitos.contains(&v) {
+            return Ok(());
+        }
+        let l: Vec<String> = aceitos.iter().map(ToString::to_string).collect();
+        Err(erro(
+            format!("{campo} invalido: {v} (use {})", l.join(", ")),
+            campo,
+        ))
+    };
+    um_de(n.tp_nf, "tpNF", &[0, 1])?;
+    um_de(n.id_dest, "idDest", &[1, 2, 3])?;
+    um_de(tp_imp(n), "tpImp", &[0, 1, 2, 3, 4, 5, 6])?;
+    um_de(n.tp_amb, "tpAmb", &[1, 2])?;
+    um_de(n.fin_nfe, "finNFe", &[1, 2, 3, 4, 5, 6])?;
+    um_de(ind_final(n), "indFinal", &[0, 1])?;
+    um_de(ind_pres(n), "indPres", &[0, 1, 2, 3, 4, 5, 9])?;
+    um_de(n.proc_emi, "procEmi", &[0, 1, 2, 3, 4])
+}
+
 /// Regras do `finNFe` 5 e 6 que nao dependem do documento referenciado (NT 2025.002 v1.53): B25-110, B25-120 e
 /// B25.2-30.
 pub(crate) fn finalidade(n: &Nota, ano: i32) -> Res<()> {

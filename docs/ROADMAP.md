@@ -161,7 +161,7 @@ Itens gerais:
 **NFS-e, NT 009 em produção.** Pela notícia da SE/CGNFS-e atualizada em 07/12/2026 (veja `docs/FONTES.md`), os Releases 1, 2 e
 3 entram em produção em 08/12/2026 em endpoints NOVOS da Sefin Nacional e do ADN (leiaute 1.02), que operam junto com os
 atuais; os atuais (1.01) seguem com o leiaute da NT 004 até uma Nota Técnica futura marcar o fim deles, e a adequação sugerida
-vai até 01/01/2027. O Release 4 (Simples Nacional) segue previsto para 24/12/2026. O leiaute `nt009` já segue o esquema 1.02 da
+vai até 01/01/2027. O Release 4 (Simples Nacional) segue em desenvolvimento, sem data. O leiaute `nt009` já segue o esquema 1.02 da
 produção restrita de 08/12/2026 (Releases 1 a 3); o padrão `auto` o usa na produção restrita e, em produção, fica no leiaute da
 NT 004 (0.17.1). Os endpoints de produção do 1.02 saíram em 08/12/2026 (`https://sefin.nfse.gov.br/v2`; esquema e Anexo I
 iguais aos da produção restrita, pelo SHA-256). O "ADN v2" da mesma data é a recepção dos municípios (`POST /DFe`); o ADN
@@ -174,7 +174,7 @@ Nacional 1.02; depois da 0.19.0, cada nota da pasta de notas passa a ser consult
 * NFS-e recebidas no programa para Windows: o "começar numa data" (`--desde`, já na linha de comando, na API e no MCP);
 * o grupo de condomínios (subitem 99.05) no programa para Windows (a biblioteca já tem o grupo e as regras do Anexo I 1.02, com a E0927);
 * o leitor de eventos com o representante do emitente (`emitRepres`), que a NFS-e já lê;
-* o Release 4 (Simples Nacional, NT 009 item 2.4), previsto para 24/12/2026 nos dois ambientes, quando o esquema sair;
+* o Release 4 (Simples Nacional, NT 009 item 2.4), em desenvolvimento e sem data em 29/12/2026, quando o esquema sair;
 * a interface de desktop deixar fixar o leiaute (hoje ela usa sempre o `auto`; a biblioteca, a linha de comando, a API e o MCP
   aceitam `producao` e `nt009`).
 

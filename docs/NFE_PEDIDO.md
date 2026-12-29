@@ -20,6 +20,9 @@ A montagem NAO envia a nota a SEFAZ.
 * Sim/nao (`remover_acento`, `aviso_valor_comercial`, `itens[].icms.partilha`, `itens[].icms.repasse`) em `true`/`false`
   ou no texto `"true"`/`"false"`; ausente vale o padrao do campo; outro valor (`0`, `"nao"`) e' recusado com o nome do
   campo.
+* O campo que vem noutra forma (texto onde vai lista, objeto onde vai texto, chave de acesso em numero) e' recusado com o
+  caminho dele (`itens[1].rastro`). Ausente, `null` ou texto vazio = o campo nao veio. O codigo que o leiaute fecha numa lista
+  (`tp_nf`, `ind_final`, `mod_bc`, `ind_pag`...) tambem se confere antes do envio.
 * Em `itens[].ibscbs`, as marcas (`simples_nacional`, `ind_doacao`, `deduz_cred_pres`, `cond_sus` e as outras) sao so'
   `true`/`false`; `tp_amb` e `ano_ref_*`, inteiro em numero ou texto; os grupos (`aliquotas`, `cred_pres`, `mono` e os
   outros), objeto. Ausente ou `null` vale o padrao ou o que a nota diz; outra forma e' recusada com o nome do campo.
@@ -900,7 +903,7 @@ O esquema XSD deste leiaute ainda nao foi publicado (23/12/2026): a ordem e as o
 
 | campo | o que e' |
 |---|---|
-| `pagamentos[].cartao.tp_integra` | `tpIntegra`. |
+| `pagamentos[].cartao.tp_integra` | `tpIntegra`, obrigatorio no `cartao`: 1 (maquininha ligada ao programa) ou 2 (nao ligada). |
 | `pagamentos[].cartao.cnpj` | CNPJ da credenciadora. |
 | `pagamentos[].cartao.t_band` | `tBand`. |
 | `pagamentos[].cartao.c_aut` | `cAut`. |

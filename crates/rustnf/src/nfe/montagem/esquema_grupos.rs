@@ -5,7 +5,7 @@
 //! Os campos do pedido dos grupos que a montagem acrescentou depois do nucleo da nota (combustivel, medicamento e
 //! rastreabilidade do item, cobranca, transporte, exportacao, compra): a mesma lista de `esquema.rs`, por caminho.
 
-use super::esquema::{folha, lista, obj, Campo};
+use super::esquema::{folha, lista, obj, textos, Campo};
 
 const CIDE: &[Campo] = &[folha("q_bc_prod"), folha("v_aliq_prod"), folha("v_cide")];
 
@@ -87,7 +87,7 @@ const VOL: &[Campo] = &[
     folha("n_vol"),
     folha("peso_l"),
     folha("peso_b"),
-    folha("lacres"),
+    textos("lacres"),
 ];
 
 pub(super) const TRANSP: &[Campo] = &[
