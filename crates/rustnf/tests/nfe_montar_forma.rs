@@ -214,6 +214,7 @@ fn o_difal_nao_ignora_o_que_nao_le() {
     let certo = grupo(json!("2"), json!(15000), json!(2026)).unwrap();
     assert_eq!(grupo(json!(2), json!(15000), json!("2026")).unwrap(), certo);
     let sem = grupo(json!(null), json!(null), json!(2026)).unwrap();
+    assert_eq!(grupo(json!(""), json!(""), json!(2026)).unwrap(), sem);
     assert_ne!(sem, certo);
     for (fcp, base, ano, campo) in [
         (json!(2.5), json!(15000), json!(2026), "fcp"),

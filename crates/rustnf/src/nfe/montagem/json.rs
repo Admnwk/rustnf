@@ -789,6 +789,7 @@ fn difal_de_json(o: &Value) -> Result<difal::Grupo, String> {
     let texto = |k: &str| s_num(o, k, k).map_err(|e| e.mensagem);
     let centavos = |k: &str| match o.get(k) {
         None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) if s.trim().is_empty() => Ok(None),
         Some(x) => (x.as_i64().map(Some)).ok_or_else(|| {
             format!("{k} deve ser inteiro (centavos) >= 0, sem aspas: R$ 100,00 = 10000")
         }),
