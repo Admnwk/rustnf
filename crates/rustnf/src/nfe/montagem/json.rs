@@ -783,23 +783,29 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
     Ok(n)
 }
 
-/// Os argumentos de [`difal::calcular`] em JSON: numero e texto valem o mesmo, e o que nao se le e' recusado (o `fcp` em numero
-/// virava 0, e a `vbc_uf_dest` em texto era ignorada).
+/// Os argumentos de [`difal::calcular`] em JSON: o que nao se le e' recusado (o `fcp` em numero virava 0, e a `vbc_uf_dest` em
+/// texto era ignorada). As duas bases sao centavos, so' em numero: em texto, "100" seria lido como R$ 100,00 por quem escreve.
 fn difal_de_json(o: &Value) -> Result<difal::Grupo, String> {
     let texto = |k: &str| s_num(o, k, k).map_err(|e| e.mensagem);
-    let inteiro = |k: &str| i_(o, k).map_err(|e| e.mensagem);
+    let centavos = |k: &str| match o.get(k) {
+        None | Some(Value::Null) => Ok(None),
+        Some(x) => (x.as_i64().map(Some)).ok_or_else(|| {
+            format!("{k} deve ser inteiro (centavos) >= 0, sem aspas: R$ 100,00 = 10000")
+        }),
+    };
     difal::calcular(&difal::Entrada {
-        vbc: inteiro("vbc")?.ok_or("vbc deve ser inteiro (centavos) >= 0")?,
+        vbc: centavos("vbc")?.ok_or("vbc deve ser inteiro (centavos) >= 0")?,
         aliquota_interna: texto("aliquota_interna")?.ok_or("aliquota_interna: obrigatoria")?,
         aliquota_inter: texto("aliquota_inter")?.ok_or("aliquota_inter: obrigatoria")?,
-        ano: inteiro("ano")?
+        ano: i_(o, "ano")
+            .map_err(|e| e.mensagem)?
             .map(|a| i32::try_from(a).map_err(|_| format!("ano: {a} fora da faixa")))
             .transpose()?
             .unwrap_or(0),
         fcp: texto("fcp")?
             .filter(|t| !t.trim().is_empty())
             .unwrap_or_else(|| "0".into()),
-        vbc_uf_dest: inteiro("vbc_uf_dest")?,
+        vbc_uf_dest: centavos("vbc_uf_dest")?,
     })
 }
 

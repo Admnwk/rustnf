@@ -205,28 +205,30 @@ fn o_cartao_sem_tp_integra_e_recusado() {
 
 /// O FCP em numero virava 0 e a base do destino em texto era ignorada: o DIFAL saia menor, sem aviso.
 #[test]
-fn o_difal_le_numero_e_texto_do_mesmo_jeito() {
+fn o_difal_nao_ignora_o_que_nao_le() {
     let grupo = |fcp: Value, base: Value, ano: Value| {
         let g = json!({"vbc": 10000, "aliquota_interna": "18", "aliquota_inter": "12", "ano": ano, "fcp": fcp, "vbc_uf_dest": base});
         nota_de_json(&com("/itens/0/icms_uf_dest", g))
             .map(|n| format!("{:?}", n.itens[0].icms_uf_dest))
     };
     let certo = grupo(json!("2"), json!(15000), json!(2026)).unwrap();
-    assert_eq!(
-        grupo(json!(2), json!("15000"), json!("2026")).unwrap(),
-        certo
-    );
+    assert_eq!(grupo(json!(2), json!(15000), json!("2026")).unwrap(), certo);
     let sem = grupo(json!(null), json!(null), json!(2026)).unwrap();
     assert_ne!(sem, certo);
     for (fcp, base, ano, campo) in [
         (json!(2.5), json!(15000), json!(2026), "fcp"),
         (json!("2"), json!(150.5), json!(2026), "vbc_uf_dest"),
         (json!("2"), json!("150,00"), json!(2026), "vbc_uf_dest"),
+        (json!("2"), json!("15000"), json!(2026), "vbc_uf_dest"),
         (json!("2"), json!(15000), json!("dois mil"), "ano"),
     ] {
         let e = grupo(fcp, base, ano).unwrap_err();
         assert!(e.mensagem.contains(campo), "{campo}: {}", e.mensagem);
     }
+    let em_texto =
+        json!({"vbc": "100", "aliquota_interna": "18", "aliquota_inter": "12", "ano": 2026});
+    let e = nota_de_json(&com("/itens/0/icms_uf_dest", em_texto)).unwrap_err();
+    assert!(e.mensagem.contains("centavos"), "{}", e.mensagem);
     let sem = json!({"vbc": 10000, "aliquota_interna": "18", "ano": 2026});
     let e = nota_de_json(&com("/itens/0/icms_uf_dest", sem)).unwrap_err();
     assert!(
