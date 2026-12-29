@@ -92,6 +92,9 @@ fn o_valor_na_forma_errada_e_recusado_pelo_campo() {
         ("/itens/0/difal_dispensado", json!(true), "difal_dispensado"),
         ("/itens/0/dfe_ref", json!(CHAVE), "dfe_ref"),
         ("/itens/0/dfe_ref", json!([CHAVE, "um"]), "dfe_ref"),
+        ("/itens/0/dfe_ref", json!([CHAVE, "0"]), "dfe_ref"),
+        ("/itens/0/dfe_refs", json!([[CHAVE, -1]]), "dfe_refs"),
+        ("/itens/0/dfe_refs", json!([[CHAVE, 991]]), "dfe_refs"),
         ("/itens/0/dfe_refs", json!([CHAVE]), "dfe_refs"),
         ("/itens/0/dfe_refs", json!([[CHAVE, 1, true]]), "dfe_refs"),
         ("/itens/0/dfe_refs", json!({"chave": CHAVE}), "dfe_refs"),
@@ -237,4 +240,6 @@ fn o_difal_nao_ignora_o_que_nao_le() {
         "{}",
         e.mensagem
     );
+    let e = grupo(json!("2"), json!(null), json!("")).unwrap_err();
+    assert!(e.mensagem.contains("ano: obrigatorio"), "{}", e.mensagem);
 }
