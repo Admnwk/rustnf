@@ -734,6 +734,7 @@ impl NovaNfe {
                 serie,
                 protocolo,
                 aviso: da_pasta,
+                na_pasta,
             } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
@@ -750,7 +751,12 @@ impl NovaNfe {
                             .id("nfe-epec-fora-da-pasta")
                             .test_support()
                     }))
-                    .child(faixa(Gravidade::Aviso, depois_do_epec(), cx).id("nfe-depois-do-epec"));
+                    // sem a nota na pasta nao ha o que retomar: o aviso acima ja diz o que fazer
+                    .children(na_pasta.then(|| {
+                        faixa(Gravidade::Aviso, depois_do_epec(), cx)
+                            .id("nfe-depois-do-epec")
+                            .test_support()
+                    }));
             }
             DesfechoNfeEmissao::SemResposta {
                 chave,

@@ -410,6 +410,8 @@ pub enum DesfechoNfeEmissao {
         protocolo: String,
         /// A pasta nao gravou o registro: o que fazer, e o motivo.
         aviso: Option<String>,
+        /// A nota esta na pasta: e' por Retomar que se transmite.
+        na_pasta: bool,
     },
     /// O EPEC foi recusado: a nota nao saiu e o numero ficou livre.
     EpecRecusado {
@@ -534,6 +536,7 @@ impl DesfechoNfeEmissao {
                 numero,
                 serie,
                 protocolo: protocolo.clone(),
+                na_pasta: reg.guardado || reg.situacao.is_some() || reg.aviso.is_some(),
                 aviso: reg.aviso.as_ref().map(|a| {
                     format!(
                         "O EPEC foi registrado, mas a pasta de notas não o gravou: não peça de novo. Anote a chave e o protocolo, e transmita a nota por Retomar. {}",

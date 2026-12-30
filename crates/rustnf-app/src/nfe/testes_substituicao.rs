@@ -1594,10 +1594,15 @@ async fn o_epec_registrado_com_a_pasta_ilegivel_nao_segue_como_estava() {
     ]);
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     let aviso = feitos[0].aviso.as_deref().unwrap();
-    assert!(
-        aviso.contains(super::eventos::AVISO_EVENTO_SEM_PASTA) && aviso.contains("ilegivel"),
-        "{aviso}"
-    );
+    for parte in [
+        "o EPEC esta registrado",
+        "ilegivel",
+        "NAO foi transmitida",
+        "retome de novo",
+    ] {
+        assert!(aviso.contains(parte), "{aviso}");
+    }
+    assert!(!aviso.contains("NAO repita"), "{aviso}");
 }
 
 /// O EPEC se registrou, a pasta nao o guardou, e a transmissao tambem nao se gravou: os dois avisos aparecem.

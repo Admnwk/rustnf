@@ -706,12 +706,13 @@ async fn registrar_de_novo<T: Transporte>(
         // o 573 prova que o Ambiente Nacional tem o EPEC desta nota, ainda que a UF nao saiba: ela nunca mais se descarta
         return Ok(match notas.marcar_epec(&r.chave) {
             Ok(marcada) => Registrada::NoAmbienteNacional(Box::new(marcada), aviso),
-            // o evento existe: a pasta que tambem nao marca a nota nao esconde isso
+            // o evento existe, e falta transmitir a NF-e: aqui se manda retomar, e nao "nao repita"
             Err(e) => ainda(
                 "registrou",
-                aviso
-                    .unwrap_or_else(|| super::AvisoDaPasta::from(e))
-                    .to_string(),
+                format!(
+                    "o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao)",
+                    super::AvisoDaPasta::from(e).motivo
+                ),
             ),
         });
     }

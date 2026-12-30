@@ -468,13 +468,13 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
     // a nota sumiu da pasta durante o envio: nao ha o que retomar, e a tela o diz
     let sumiu = feito(registrado.clone(), None, None);
     assert!(
-        matches!(&sumiu, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }
+        matches!(&sumiu, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), na_pasta: false, .. }
             if a.contains("não está na pasta")),
         "{sumiu:?}"
     );
     let d = feito(registrado, None, aviso);
     assert!(
-        matches!(&d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }
+        matches!(&d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), na_pasta: true, .. }
             if a.contains("não peça de novo") && a.contains("Motivo: ")),
         "{d:?}"
     );

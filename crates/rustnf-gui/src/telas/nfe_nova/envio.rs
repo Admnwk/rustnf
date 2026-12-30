@@ -708,6 +708,7 @@ fn depois_da_retomada(
                 numero: n.registro.numero.clone(),
                 serie: n.registro.serie.clone(),
                 protocolo: n.registro.protocolo_epec.clone(),
+                na_pasta: true,
                 // sem o protocolo, a pasta so' tem a situacao: ela nao guardou o EPEC, e a linha da retomada diz por que
                 aviso: n.registro.protocolo_epec.is_empty().then(|| {
                     (resumo.linhas.iter())

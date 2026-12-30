@@ -709,6 +709,23 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         })
     });
     assert!(existe(cx, &c, "nfe-epec-fora-da-pasta"));
+    assert!(existe(cx, &c, "nfe-depois-do-epec"));
+    // a nota que nem esta na pasta: a tela nao manda retomar
+    let sumiu = DesfechoNfeEmissao::EpecRegistrado {
+        chave: epec.chave.clone(),
+        numero: "4".into(),
+        serie: "1".into(),
+        protocolo: "1".into(),
+        aviso: Some("a nota não está na pasta".into()),
+        na_pasta: false,
+    };
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(sumiu));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-epec-fora-da-pasta"));
+    assert!(!existe(cx, &c, "nfe-depois-do-epec"));
     // a nota do EPEC sai autorizada na mesma retomada que pede a baixa da primeira: o pedido fica na tela
     let da_primeira = LinhaDaRetomada {
         chave: primeira,
