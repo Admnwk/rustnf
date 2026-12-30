@@ -188,7 +188,8 @@ impl DialogoRecebidas {
         self.baixa_entendida = false;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
-        self.em_aberto.limpar();
+        let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
+        self.em_aberto.abrir(nota.to_string());
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
     }
@@ -292,7 +293,7 @@ impl DialogoRecebidas {
         }
         let anterior = self.fase.clone();
         // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha
-        let em_aberto = self.em_aberto.algum();
+        let ciencia_em_aberto = self.em_aberto.tem(&pedido_da(Resposta::Ciencia));
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -382,7 +383,7 @@ impl DialogoRecebidas {
                 ),
             };
             let resultado = match resultado {
-                Resultado::Baixa(d) => Resultado::Baixa(d.com_o_de_antes(em_aberto)),
+                Resultado::Baixa(d) => Resultado::Baixa(d.com_o_de_antes(ciencia_em_aberto)),
                 r => r,
             };
             this.update_in(cx, |this, window, cx| this.aplicar(resultado, window, cx))
@@ -395,13 +396,13 @@ impl DialogoRecebidas {
         let resultado = match resultado {
             // cada resposta (ciencia, confirmacao...) e' um evento diferente
             Resultado::Resposta(d, r) => {
-                Resultado::Resposta(self.em_aberto.depois_de(&format!("{r:?}"), true, d), r)
+                Resultado::Resposta(self.em_aberto.depois_de(&pedido_da(r), true, d), r)
             }
             Resultado::Baixa(d) => {
                 if d.ciencia_em_aberto() {
-                    self.em_aberto.anotar(&format!("{:?}", Resposta::Ciencia));
+                    self.em_aberto.anotar(&pedido_da(Resposta::Ciencia));
                 } else {
-                    self.em_aberto.limpar();
+                    self.em_aberto.resolver(&pedido_da(Resposta::Ciencia));
                 }
                 Resultado::Baixa(d)
             }
@@ -563,6 +564,11 @@ impl DialogoRecebidas {
 }
 
 /// O que o dialogo diz quando a chamada foi interrompida no meio.
+/// O que distingue uma resposta da outra na mesma nota.
+fn pedido_da(r: Resposta) -> String {
+    format!("{r:?}")
+}
+
 fn semresposta(op: OperacaoRecebida, resposta: Option<Resposta>, ciencia: bool) -> Resultado {
     let texto = "A chamada ao Ambiente Nacional foi interrompida.".to_string();
     match op {

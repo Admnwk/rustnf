@@ -577,6 +577,11 @@ fn voltar_ao_formulario_nao_apaga_o_pedido_sem_resposta(cx: &mut TestAppContext)
             if texto.contains(PEDIDO_EM_ABERTO) && texto.contains("certificado")),
         "{r:?}"
     );
+    // fechar e abrir a mesma nota tambem nao o apaga
+    clicar(cx, &c, "nfe-dialogo-fechar");
+    clicar(cx, &c, "nfe-cancelar");
+    assert!(matches!(fase(cx, &c), Fase::Preenchendo));
+    assert!(cx.update(|cx| c.dialogo.read(cx).em_aberto.algum()));
 }
 
 // ---------------------------------------------------------------- carta de correcao

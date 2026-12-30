@@ -39,6 +39,7 @@ use crate::modelo::cancelamento::{
 };
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::evento::TipoDeEvento;
+use crate::modelo::nfe_eventos::PedidosEmAberto;
 use crate::servicos::{conferir_evento, registrar_evento_nota, Servicos};
 
 /// A nota que se vai cancelar, com o que o dialogo mostra dela.
@@ -108,8 +109,8 @@ pub(super) struct Cancelamento {
     /// A justificativa ja foi tocada (so' assim a falta dela vira erro na cara).
     tocada: bool,
     pub(super) fase: Fase,
-    /// Um pedido deste dialogo saiu e ficou sem resposta. Fica aqui, e nao na fase: voltar ao formulario nao o apaga.
-    pub(super) em_aberto: bool,
+    /// Os pedidos que ficaram sem resposta, por nota.
+    pub(super) em_aberto: PedidosEmAberto,
     /// O campo da justificativa.
     pub(super) justificativa: Entity<TextareaState>,
     /// A senha digitada, enquanto o dialogo estiver aberto (nunca guardada: some ao fechar).
@@ -152,7 +153,7 @@ impl Cancelamento {
             form: FormularioDeCancelamento::default(),
             tocada: false,
             fase: Fase::Preenchendo,
-            em_aberto: false,
+            em_aberto: PedidosEmAberto::default(),
             justificativa,
             senha_da_sessao: None,
             senha_pedida: None,
@@ -185,11 +186,18 @@ impl Cancelamento {
         self.alvo = Some(alvo);
         self.tocada = false;
         self.fase = Fase::Preenchendo;
-        self.em_aberto = false;
+        self.abrir_os_em_aberto();
         self.senha_da_sessao = None;
         self.justificativa
             .update(cx, |e, cx| e.set_value("", window, cx));
         self.abrir_dialogo(window, cx);
+    }
+
+    /// O cancelamento e o pedido de analise da mesma nota sao pedidos diferentes.
+    fn abrir_os_em_aberto(&mut self) {
+        let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
+        let nota = format!("{:?} {nota}", self.form.tipo);
+        self.em_aberto.abrir(nota);
     }
 
     fn escolher_motivo(&mut self, codigo: &str, cx: &mut Context<Self>) {
@@ -213,7 +221,7 @@ impl Cancelamento {
     fn pedir_analise(&mut self, cx: &mut Context<Self>) {
         let prazo = matches!(self.fase, Fase::Desfecho(ref d) if d.recusado_por_prazo());
         // com o cancelamento de antes sem resposta, primeiro se confere: ele pode ja valer
-        if !prazo || self.em_aberto || self.form.tipo != TipoDeEvento::Cancelar {
+        if !prazo || self.em_aberto.algum() || self.form.tipo != TipoDeEvento::Cancelar {
             return;
         }
         let Some(alvo) = self.alvo.as_mut() else {
@@ -229,6 +237,7 @@ impl Cancelamento {
         }
         self.form.justificativa = anterior.justificativa;
         self.fase = Fase::Preenchendo;
+        self.abrir_os_em_aberto();
         cx.notify();
     }
 
@@ -275,7 +284,7 @@ impl Cancelamento {
         }
         let anterior = self.fase.clone();
         // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
-        let em_aberto = self.em_aberto;
+        let em_aberto = self.em_aberto.algum();
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -386,7 +395,12 @@ impl Cancelamento {
                 });
             }
         }
-        self.em_aberto = desfecho.talvez_registrado();
+        // o que nem saiu e nao tinha nada de antes nao muda a conta
+        if desfecho.talvez_registrado() {
+            self.em_aberto.anotar("");
+        } else {
+            self.em_aberto.limpar();
+        }
         self.fase = Fase::Desfecho(desfecho);
         window.refresh();
         cx.notify();
@@ -670,7 +684,7 @@ impl Cancelamento {
                             .child(Icon::new(IconName::CircleAlert).text_color(cx.theme().danger))
                             .child(div().font_semibold().child(tipo.recusou())),
                     )
-                    .when(!prazo, |c| {
+                    .when(!prazo && !d.talvez_registrado(), |c| {
                         c.child(
                             div()
                                 .text_sm()

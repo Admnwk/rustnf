@@ -536,28 +536,54 @@ fn ja_estava(codigo: &str, descricao: &str, orientacao: &str) -> bool {
     codigo == "573" && (descricao.contains("já estava") || orientacao.contains("já estava"))
 }
 
-/// Os pedidos de um dialogo que sairam e ficaram sem resposta. Moram fora da fase: voltar ao formulario nao os apaga, e a
-/// resposta de um nao decide o outro (outra faixa de inutilizacao, outra resposta a' nota recebida).
+/// Os pedidos que sairam e ficaram sem resposta, por nota. Moram fora da fase do dialogo: voltar ao formulario, ou fechar e
+/// abrir a mesma nota, nao os apaga, e a resposta de um nao decide o outro (outra faixa de inutilizacao, outra resposta a'
+/// nota recebida).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct PedidosEmAberto(Vec<String>);
+pub struct PedidosEmAberto {
+    /// A nota (e a operacao) do dialogo aberto.
+    nota: String,
+    /// A nota e o pedido.
+    abertos: Vec<(String, String)>,
+}
 
 impl PedidosEmAberto {
-    /// Ha algum pedido sem resposta.
+    /// O dialogo abriu para `nota`: as perguntas abaixo passam a ser sobre ela.
+    pub fn abrir(&mut self, nota: String) {
+        self.nota = nota;
+    }
+
+    /// Ha algum pedido desta nota sem resposta.
     #[must_use]
     pub fn algum(&self) -> bool {
-        !self.0.is_empty()
+        self.abertos.iter().any(|(n, _)| *n == self.nota)
+    }
+
+    /// `pedido`, desta nota, esta sem resposta.
+    #[must_use]
+    pub fn tem(&self, pedido: &str) -> bool {
+        self.abertos
+            .iter()
+            .any(|(n, p)| *n == self.nota && p == pedido)
     }
 
     /// `pedido` ficou sem resposta.
     pub fn anotar(&mut self, pedido: &str) {
-        if !self.0.iter().any(|p| p == pedido) {
-            self.0.push(pedido.into());
+        if !self.tem(pedido) {
+            self.abertos.push((self.nota.clone(), pedido.into()));
         }
     }
 
-    /// Nada mais esta em aberto.
+    /// `pedido` teve resposta.
+    pub fn resolver(&mut self, pedido: &str) {
+        let nota = &self.nota;
+        self.abertos.retain(|(n, p)| n != nota || p != pedido);
+    }
+
+    /// Nada mais desta nota esta em aberto.
     pub fn limpar(&mut self) {
-        self.0.clear();
+        let nota = &self.nota;
+        self.abertos.retain(|(n, _)| n != nota);
     }
 
     /// O desfecho de `pedido`, ja com o que se sabe dos de antes. `enviado`: foi um envio; senao, a conferencia dele.
@@ -572,7 +598,7 @@ impl PedidosEmAberto {
             d.conferido_sem_pedido_em_aberto()
         };
         if decide {
-            self.0.retain(|p| p != pedido);
+            self.resolver(pedido);
             if self.algum() {
                 return d.com_outro_em_aberto();
             }
@@ -773,12 +799,19 @@ impl DesfechoNfe {
                 && !orientacao.contains(PEDIDO_EM_ABERTO)
                 && !ja_estava(&codigo, &descricao, &orientacao) =>
             {
+                // a orientacao de sempre ("nada foi registrado, peca de novo") nao vale com o de antes sem resposta; a do limite
+                // de cartas (573) vale
+                let antes = if codigo == "573" {
+                    orientacao.as_str()
+                } else {
+                    "Esta recusa é só do envio de agora."
+                };
                 Self::Rejeitado {
+                    orientacao: format!(
+                        "{antes} {PEDIDO_EM_ABERTO} Confira se ele valeu antes de pedir de novo."
+                    ),
                     codigo,
                     descricao,
-                    orientacao: format!("{orientacao} {PEDIDO_EM_ABERTO}")
-                        .trim_start()
-                        .into(),
                 }
             }
             // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
@@ -1171,6 +1204,22 @@ mod testes {
             matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(OUTRO_EM_ABERTO))
         );
         assert!(p.algum());
+        // a recusa com o de antes em aberto nao repete a orientacao de quando nada foi registrado
+        let prazo = recusa("501", "Nada foi registrado. Emita a nota de devolução.");
+        let DesfechoNfe::Rejeitado { orientacao, .. } = p.depois_de("A", true, prazo) else {
+            panic!("era a recusa");
+        };
+        assert!(orientacao.contains(PEDIDO_EM_ABERTO), "{orientacao}");
+        for contradiz in ["Nada foi registrado", "devolução"] {
+            assert!(!orientacao.contains(contradiz), "{orientacao}");
+        }
+        // outra nota nao herda nada; de volta a' primeira, o pedido segue em aberto
+        p.abrir("outra".into());
+        assert!(!p.algum());
+        p.anotar("A");
+        p.limpar();
+        p.abrir(String::new());
+        assert!(p.algum() && p.tem("A") && !p.tem("B"));
         // o 573 que so' diz o limite nao decide; o que mostra o registro de antes decide
         assert!(p
             .depois_de("A", true, recusa("573", "limite"))

@@ -359,7 +359,8 @@ impl DialogoNfe {
         self.alvo = alvo;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
-        self.em_aberto.limpar();
+        let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
+        self.em_aberto.abrir(format!("{op:?} {nota}"));
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
         for e in [

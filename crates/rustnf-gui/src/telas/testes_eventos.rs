@@ -404,7 +404,7 @@ fn a_analise_espera_a_conferencia_do_cancelamento_sem_resposta(cx: &mut TestAppC
     abrir_a_nota_da_lista(cx, &c, 1, &chave);
     clicar(cx, &c, "cancelar-nota");
     preencher_o_dialogo_de_evento(cx, &c);
-    dialogo(cx, &c).update(cx, |d, _| d.em_aberto = true);
+    dialogo(cx, &c).update(cx, |d, _| d.em_aberto.anotar(""));
     clicar(cx, &c, "cancelamento-enviar");
     esperar_ate(cx, "a recusa por prazo", |cx| {
         desfecho_do_cancelamento(cx, &c).is_some_and(|d| d.recusado_por_prazo())
