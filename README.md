@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.62.1: a nota de um ambiente não se consulta nem se cancela com a configuração no outro.** Consultar uma nota de produção com o programa em homologação
+  respondia que ela não tinha chegado e podia ser reenviada. Agora o programa avisa de que ambiente a nota é, antes de enviar.
 * **0.62.0: a devolução de compra leva o IBS/CBS pelo regime do fornecedor.** É o que a NT 2026.005 manda desde 14/12/2026. Antes a devolução certa era recusada
   quando os regimes são diferentes: empresa do regime normal que devolve compra do Simples, ou o contrário. O pedido em JSON ganhou o campo
   `itens[].fornecimento`. As telas não emitem devolução e não mudam.

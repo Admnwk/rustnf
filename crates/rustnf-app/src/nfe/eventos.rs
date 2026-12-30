@@ -192,7 +192,7 @@ pub(super) fn guardar<T: Transporte>(
 ///
 /// # Errors
 ///
-/// [`Erro::Uso`] sem o protocolo; [`Erro::Recusa`] se a nota da pasta nao esta autorizada ou o pedido nao monta
+/// [`Erro::Uso`] sem o protocolo; [`Erro::Recusa`] se a nota da pasta e' do outro ambiente, nao esta autorizada ou o pedido nao monta
 /// (justificativa de 15 a 255 caracteres). O que a SEFAZ responde, inclusive o prazo vencido (501), volta em
 /// [`Registrado`].
 pub async fn cancelar<T: Transporte>(
@@ -205,6 +205,9 @@ pub async fn cancelar<T: Transporte>(
     // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
     let _vez = super::entrega::vez(ctx)?;
     let na_pasta = local(ctx, &chave);
+    if let Some(r) = &na_pasta {
+        ctx.no_ambiente_da_nota(r, "cancela-la")?;
+    }
     let nprot = match &na_pasta {
         Some(r) if r.situacao == Situacao::Autorizada => {
             let ativas = super::entrega::entregas_ativas(r);
@@ -281,7 +284,11 @@ pub async fn corrigir<T: Transporte>(
         .notas
         .map(crate::notas::nfe::NotasNfe::vez_da_carta)
         .transpose()?;
-    let mut seq = match (local(ctx, &chave), ctx.notas, sequencia) {
+    let na_pasta = local(ctx, &chave);
+    if let Some(r) = &na_pasta {
+        ctx.no_ambiente_da_nota(r, "corrigi-la")?;
+    }
+    let mut seq = match (na_pasta, ctx.notas, sequencia) {
         (Some(r), Some(notas), dada) if r.situacao == Situacao::Autorizada => {
             dada.map_or_else(|| notas.proxima_sequencia(&chave, CARTA_CORRECAO), Ok)?
         }

@@ -63,7 +63,7 @@ pub struct Registrada {
 ///
 /// # Errors
 ///
-/// [`Erro::Recusa`] do tipo que o contribuinte nao registra por aqui; o que a Sefin responde vem em
+/// [`Erro::Recusa`] do tipo que o contribuinte nao registra por aqui e da nota da pasta que e' do outro ambiente; o que a Sefin responde vem em
 /// [`Registrada::resultado`].
 pub async fn registrar_evento_completo(
     emissor: &dyn Emissor,
@@ -74,6 +74,11 @@ pub async fn registrar_evento_completo(
     notas: Option<&Notas>,
 ) -> Result<Registrada, Erro> {
     emissao::conferir_tipo_de_registro(tipo)?;
+    if let Some(frase) =
+        notas.and_then(|n| n.de_outro_ambiente(chave, emissor.ambiente(), "registrar o evento"))
+    {
+        return Err(Erro::recusa("chNFSe", frase));
+    }
     let resultado = emissor
         .registrar_evento(tipo, chave, motivo, justificativa)
         .await;

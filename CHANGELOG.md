@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.62.1 - 2026-12-30
+
+* **Nota de um ambiente com a configuração no outro.** Quem emitiu em produção, voltou para a homologação e consultava a nota ouvia "a nota não chegou, pode
+  reenviar", porque a pergunta ia para a SEFAZ errada. Cancelar e corrigir davam "chave inexistente". Agora o rustnf recusa antes do envio e diz de que ambiente
+  a nota é. Vale para consultar, cancelar, corrigir e registrar a entrega (NF-e e NFC-e), e para cancelar e registrar evento da NFS-e. A
+  nota que não está na pasta de notas segue como antes.
+* A 0.62.0 não teve os programas publicados: o que ela traz, abaixo, sai nesta versão.
+
 ## 0.62.0 - 2026-12-30
 
 * **Devolução de compra: o IBS/CBS do item segue o regime do fornecedor, e não o de quem devolve.** A NT 2026.005 (seção 2.4) manda o item da devolução repetir o

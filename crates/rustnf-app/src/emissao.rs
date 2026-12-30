@@ -311,6 +311,25 @@ pub async fn consultar_completa(emissor: &dyn Emissor, chave: &str) -> Consultad
     }
 }
 
+/// A recusa que se da' antes de enviar, com a forma das recusas locais do cliente da Sefin: nada saiu para a rede.
+pub(crate) fn recusa_local(frase: String) -> Resultado {
+    Resultado {
+        status: Status::Erro,
+        frase,
+        chave: String::new(),
+        id_dps: String::new(),
+        nfse: None,
+        xml_assinado: String::new(),
+        xml_retorno: String::new(),
+        erros: Vec::new(),
+        alertas: Vec::new(),
+        http: 0,
+        recuperada: false,
+        corpo: None,
+        detalhe: String::new(),
+    }
+}
+
 /// Cancela a NFS-e (evento 101101).
 ///
 /// # Errors

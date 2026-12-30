@@ -652,6 +652,8 @@ pub async fn cancelar_pedido(
 /// A Sefin recusa o evento repetido. Por isso, diante de uma recusa, a funcao confere se a nota JA tem o
 /// cancelamento (de um envio anterior cuja resposta se perdeu, ou feito em outro lugar): tendo, o desfecho e'
 /// "registrado" (`recuperada`), a pasta e' marcada e as mensagens da recusa viram alertas.
+///
+/// A nota da pasta que e' do outro ambiente (teste ou producao) e' recusada antes do envio.
 pub async fn cancelar_pedido_completo(
     emissor: &dyn Emissor,
     chave: &str,
@@ -659,6 +661,14 @@ pub async fn cancelar_pedido_completo(
     justificativa: &str,
     notas: Option<&Notas>,
 ) -> Cancelada {
+    if let Some(frase) =
+        notas.and_then(|n| n.de_outro_ambiente(chave, emissor.ambiente(), "cancela-la"))
+    {
+        return Cancelada {
+            resultado: emissao::recusa_local(frase),
+            marcada: None,
+        };
+    }
     let mut resultado = emissor.cancelar(chave, motivo, justificativa).await;
     // o XML do evento registrado: a prova do cancelamento, guardada ao lado da nota
     let mut evento = resultado.xml_retorno.clone();
@@ -1765,6 +1775,72 @@ mod testes {
             Some(&notas),
         ));
         assert_eq!(c.marcada, Some(false));
+    }
+
+    /// A nota de teste com a configuracao em producao: nada se envia, a frase diz o ambiente e a pasta nao muda.
+    #[test]
+    fn a_nota_do_outro_ambiente_nao_se_cancela_nem_leva_evento() {
+        struct EmProducao;
+        #[async_trait]
+        impl Emissor for EmProducao {
+            fn ambiente(&self) -> u8 {
+                1
+            }
+            async fn emitir(&self, _: &Dps) -> Resultado {
+                unreachable!("nada se envia")
+            }
+            async fn consultar(&self, _: &str) -> Resultado {
+                unreachable!("nada se envia")
+            }
+            async fn cancelar(&self, _: &str, _: &str, _: &str) -> Resultado {
+                unreachable!("nada se envia")
+            }
+            async fn cancelada(&self, _: &str) -> Resultado {
+                unreachable!("nada se envia")
+            }
+            async fn consultar_dps(&self, _: &str, _: bool) -> Resultado {
+                unreachable!("nada se envia")
+            }
+            async fn consultar_evento(&self, _: &str, _: &str, _: u32) -> Resultado {
+                unreachable!("nada se envia")
+            }
+            async fn registrar_evento(&self, _: &str, _: &str, _: &str, _: &str) -> Resultado {
+                unreachable!("nada se envia")
+            }
+        }
+        let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-outro-ambiente");
+        let erros = [
+            bloquear(cancelar_pedido(
+                &EmProducao,
+                &chave,
+                "1",
+                "justificativa de teste",
+                Some(&notas),
+            ))
+            .unwrap_err(),
+            bloquear(crate::eventos::registrar_evento_pedido(
+                &EmProducao,
+                rustnf::nfse::eventos::ANALISE_FISCAL,
+                &chave,
+                "1",
+                "justificativa de teste",
+                Some(&notas),
+            ))
+            .unwrap_err(),
+        ];
+        for e in erros {
+            assert!(matches!(e, Erro::Recusa { .. }), "{e:?}");
+            let e = e.to_string();
+            assert!(
+                e.contains("e' de producao restrita (teste)")
+                    && e.contains("volte ao ambiente dela"),
+                "{e}"
+            );
+        }
+        assert_eq!(
+            notas.listar().unwrap()[0].situacao,
+            crate::notas::Situacao::Autorizada
+        );
     }
 
     #[test]

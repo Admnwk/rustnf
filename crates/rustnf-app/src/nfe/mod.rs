@@ -102,7 +102,7 @@ pub use resposta::{erro_do_evento, erro_do_resultado, json_do_resultado};
 pub use retomada::{erro_da_retomada, pendentes_json, retomar, Retomada};
 
 use crate::erro::Erro;
-use crate::notas::nfe::NotasNfe;
+use crate::notas::nfe::{ambiente_de, NotasNfe, Registro};
 
 /// Tudo de que uma acao precisa: o cliente da SEFAZ, o certificado que assina, a configuracao, a pasta de notas e o
 /// relogio (os testes fixam o relogio).
@@ -152,6 +152,26 @@ impl<'a, T: Transporte> Contexto<'a, T> {
     pub fn com_agora(mut self, agora: DateTime<Utc>) -> Self {
         self.agora = agora;
         self
+    }
+
+    /// A nota da pasta e' do ambiente em que o cliente esta? A SEFAZ do outro ambiente nao a conhece, e responderia que ela
+    /// nao existe. A linha que nao diz o ambiente passa: quem responde e' a SEFAZ.
+    pub(crate) fn no_ambiente_da_nota(&self, nota: &Registro, para: &str) -> Result<(), Erro> {
+        let (dela, agora) = (ambiente_de(&nota.ambiente), self.cliente.ambiente());
+        if nota.ambiente.is_empty() || dela == agora {
+            return Ok(());
+        }
+        Err(Erro::recusa(
+            "chNFe",
+            format!(
+                "a nota {} (serie {}) e' de {}, e a configuracao esta em {}: volte ao ambiente dela para {para}. Nada foi \
+                 enviado",
+                nota.numero,
+                nota.serie,
+                nome_do_ambiente(dela),
+                nome_do_ambiente(agora)
+            ),
+        ))
     }
 
     /// A pasta de notas, ou o erro que diz como configura-la.
