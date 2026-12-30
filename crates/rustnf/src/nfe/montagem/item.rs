@@ -11,7 +11,9 @@ use super::icms::icms;
 use super::icms_regras::cod_benef;
 use super::ide::{classicos, compra_gov_item, tipo_x_ibscbs};
 use super::modelo::*;
-use super::partes::{conferir_sn_item, refs_do_item, Regime, DFE_REF_MAX, IND_REF_PERDA};
+use super::partes::{
+    conferir_sn_item, refs_do_item, regime_do_item, Regime, DFE_REF_MAX, IND_REF_PERDA,
+};
 use super::produto::{medicamento, rastros, um_grupo_so};
 use super::total::{Ac, DESON_DEDUZ};
 use super::uf_dest::icms_uf_dest;
@@ -302,7 +304,7 @@ pub(crate) fn det(
 ) -> Res<()> {
     let ra = n.remover_acento;
     let k = format!("item {i}: ");
-    conferir_sn_item(n, it, &k, regime)?;
+    conferir_sn_item(n, it, &k, regime_do_item(n, it, &k, regime)?)?;
     tipo_x_ibscbs(n, it, &k)?;
     compra_gov_item(n, it, &k)?;
     let bmu = it.ind_bem_movel_usado.as_deref().map(str::trim);

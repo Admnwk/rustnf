@@ -389,6 +389,10 @@ const ITEM: &[Campo] = &[
     folha("n_item_ped"),
     livre("dfe_ref", &[]),
     livre("dfe_refs", &[]),
+    obj(
+        "fornecimento",
+        &[folha("crt"), folha("tp_regime_ibscbs"), folha("emissao")],
+    ),
     chaves("pag_antecipado"),
     folha("valor_unitario_liquido"),
     folha("valor_produto_liquido"),

@@ -27,6 +27,8 @@
 //! * **Regime normal sem o grupo do IBS/CBS** (UB12-10 da NT 2025.002 v1.62, rejeicao 1115, CRT 3): a homologacao recusa
 //!   desde 01/07/2026 (a data pode variar por UF); em producao a regra nao tem data, e o cronograma da NT diz que o
 //!   preenchimento "permanece obrigatorio conforme a legislacao vigente". Por isso a montagem avisa e nao recusa.
+//! * **Devolucao de compra sem o fornecimento** (NT 2026.005, secao 2.4): o item repete o IBS/CBS da nota de compra, que
+//!   depende do regime do fornecedor; sem ele a montagem usa o do emitente.
 //! * **Imposto Seletivo antes da cobranca**: o `vIS` maior que zero numa nota anterior ao inicio da cobranca.
 
 use super::formato::{na_uf, Dec};
@@ -85,6 +87,8 @@ pub enum TipoAviso {
     SeletivoAntesDaCobranca,
     /// Emitente do regime normal (CRT 3) com item sem o grupo do IBS/CBS (UB12-10, 1115).
     SemIbsCbs,
+    /// Devolucao de compra sem dizer o regime de quem emitiu a nota de fornecimento (NT 2026.005, secao 2.4).
+    DevolucaoSemFornecimento,
     /// Nao e' da montagem, e' de quem emite: a nota saiu autorizada, mas a mesma venda ja esta num EPEC (cancelar esta).
     VendaJaEmEpec,
 }
@@ -102,6 +106,7 @@ impl TipoAviso {
             Self::SemImpostoSeletivo => "sem_imposto_seletivo",
             Self::SeletivoAntesDaCobranca => "seletivo_antes_da_cobranca",
             Self::SemIbsCbs => "sem_ibscbs",
+            Self::DevolucaoSemFornecimento => "devolucao_sem_fornecimento",
             Self::VendaJaEmEpec => "venda_ja_em_epec",
         }
     }
@@ -136,7 +141,28 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     credito_sem_declaracao(n, &mut v);
     imposto_seletivo(n, &mut v);
     sem_ibscbs(n, &mut v);
+    devolucao_sem_fornecimento(n, &mut v);
     v
+}
+
+/// So' na devolucao de compra (saida): na de venda propria (entrada) o fornecimento e' do proprio emitente, e a comprada no
+/// exterior nao tem nota do fornecedor.
+fn devolucao_sem_fornecimento(n: &Nota, v: &mut Vec<Aviso>) {
+    let Ok(uf) = uf_nota(n) else { return };
+    let compra_no_pais = n.fin_nfe == 4 && n.tp_nf == 1 && n.id_dest != 3;
+    if !compra_no_pais || !super::partes::tabela_sn_vigente(&n.emissao, &uf, n.tp_amb) {
+        return;
+    }
+    if (n.itens.iter()).any(|it| it.ibscbs.is_some() && it.fornecimento.is_none()) {
+        v.push(aviso(
+            TipoAviso::DevolucaoSemFornecimento,
+            None,
+            "devolucao de compra sem o regime do fornecedor: o IBS/CBS do item repete o da nota de compra (NT 2026.005, \
+             secao 2.4), e sem `itens[].fornecimento` (crt, tp_regime_ibscbs e emissao dela) vale o regime de quem devolve. \
+             Se o fornecedor e' de outro regime, informe o campo"
+                .into(),
+        ));
+    }
 }
 
 /// Mes (AAAA-MM) da primeira nota cuja devolucao ou complemento ja' leva o grupo (UB12-10, excecao 1).

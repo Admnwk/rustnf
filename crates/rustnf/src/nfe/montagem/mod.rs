@@ -87,8 +87,8 @@ pub use formato::{ErroMontagem, Res};
 pub use gtin::conferir_gtin;
 pub use json::nota_de_json;
 pub use modelo::{
-    Cartao, CompraGov, Destinatario, DfeRef, Emitente, Endereco, Icms, Ipi, Item, Local, Montada,
-    Nota, Pagamento, PisCofins, RespTec, Veiculo,
+    Cartao, CompraGov, Destinatario, DfeRef, Emitente, Endereco, Fornecimento, Icms, Ipi, Item,
+    Local, Montada, Nota, Pagamento, PisCofins, RespTec, Veiculo,
 };
 pub use previsao::{previsao, previsao_do_pedido, Mudanca, Recusa};
 pub use produto::{Medicamento, Rastro};

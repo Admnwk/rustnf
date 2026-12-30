@@ -1032,7 +1032,10 @@ pub(crate) fn aliquota_pela_emissao(n: &Nota) -> Res<Vec<super::nfce::Rej>> {
             cbs_zero_ok: ib.cbs_zero_ok,
             compra_gov: n.compra_gov.is_some(),
             tp_ente_gov: n.compra_gov.as_ref().map(|c| c.tp_ente),
-            crt2_sem_regime: n.emit.crt == 2 && n.emit.tp_regime_ibscbs.is_none(),
+            crt2_sem_regime: match &it.fornecimento {
+                Some(f) => super::partes::simples_sem_regular(f, n.tp_amb) == Some(2),
+                None => n.emit.crt == 2 && n.emit.tp_regime_ibscbs.is_none(),
+            },
             homologacao: n.tp_amb != 1,
         };
         let aliquotas = (ib.ibs_uf.p, ib.ibs_mun.p, ib.cbs.p);
