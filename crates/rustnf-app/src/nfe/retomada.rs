@@ -704,10 +704,16 @@ async fn registrar_de_novo<T: Transporte>(
     let (_, situacao, aviso) = guardar(ctx, &r.chave, &res);
     if situacao == Some(Situacao::Epec) || res.registrado() || res.ja_registrado {
         // o 573 prova que o Ambiente Nacional tem o EPEC desta nota, ainda que a UF nao saiba: ela nunca mais se descarta
-        return Ok(Registrada::NoAmbienteNacional(
-            Box::new(notas.marcar_epec(&r.chave)?),
-            aviso,
-        ));
+        return Ok(match notas.marcar_epec(&r.chave) {
+            Ok(marcada) => Registrada::NoAmbienteNacional(Box::new(marcada), aviso),
+            // o evento existe: a pasta que tambem nao marca a nota nao esconde isso
+            Err(e) => ainda(
+                "registrou",
+                aviso
+                    .unwrap_or_else(|| super::AvisoDaPasta::from(e))
+                    .to_string(),
+            ),
+        });
     }
     let recusado = epec_recusado(&res.desfecho).filter(|(cstat, _)| !recusa_do_momento(cstat));
     if let Some((cstat, motivo)) = recusado {

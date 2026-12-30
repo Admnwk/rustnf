@@ -1571,6 +1571,35 @@ async fn o_epec_que_a_pasta_nao_guardou_avisa_mesmo_com_a_nota_autorizada() {
     );
 }
 
+/// O Ambiente Nacional registrou o EPEC e a pasta deixou de se ler: nem o evento nem a situacao se gravam, e a linha diz que o
+/// EPEC existe.
+#[tokio::test]
+async fn o_epec_registrado_com_a_pasta_ilegivel_nao_segue_como_estava() {
+    let c = Cenario::novo(
+        "nfe-epec-pasta-ilegivel",
+        vec![(EVT, tempo()), (CON, tempo())],
+    );
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    let indice = c.pasta.caminho().join("notas/nfe/indice.json");
+    assert!(indice.is_file());
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (
+            EVT,
+            Resp::Din(Box::new(move |_| {
+                std::fs::write(&indice, "x").unwrap();
+                evento("136", "Evento registrado", NPROT_EPEC)
+            })),
+        ),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(
+        aviso.contains(super::eventos::AVISO_EVENTO_SEM_PASTA) && aviso.contains("ilegivel"),
+        "{aviso}"
+    );
+}
+
 /// O EPEC se registrou, a pasta nao o guardou, e a transmissao tambem nao se gravou: os dois avisos aparecem.
 #[tokio::test]
 async fn a_falha_da_transmissao_nao_esconde_o_epec_que_a_pasta_nao_guardou() {

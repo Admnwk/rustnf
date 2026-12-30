@@ -465,6 +465,13 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
         fora_do_prazo: false,
     };
     let aviso = Some(rustnf_app::notas::ErroNotas::Gravacao.into());
+    // a nota sumiu da pasta durante o envio: nao ha o que retomar, e a tela o diz
+    let sumiu = feito(registrado.clone(), None, None);
+    assert!(
+        matches!(&sumiu, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }
+            if a.contains("não está na pasta")),
+        "{sumiu:?}"
+    );
     let d = feito(registrado, None, aviso);
     assert!(
         matches!(&d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }

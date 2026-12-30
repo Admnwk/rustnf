@@ -708,8 +708,15 @@ fn depois_da_retomada(
                 numero: n.registro.numero.clone(),
                 serie: n.registro.serie.clone(),
                 protocolo: n.registro.protocolo_epec.clone(),
-                // lido da pasta: ela o tem
-                aviso: None,
+                // sem o protocolo, a pasta so' tem a situacao: ela nao guardou o EPEC, e a linha da retomada diz por que
+                aviso: n.registro.protocolo_epec.is_empty().then(|| {
+                    (resumo.linhas.iter())
+                        .find(|l| l.chave == n.registro.chave)
+                        .map_or_else(
+                            || "O EPEC foi registrado, mas a pasta de notas não guardou o registro dele: não peça de novo.".into(),
+                            |l| crate::modelo::mascara::frase(&l.texto),
+                        )
+                }),
             })
         }
         Ok(_) => None,

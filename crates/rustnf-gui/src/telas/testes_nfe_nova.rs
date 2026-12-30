@@ -669,14 +669,14 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
     assert!(existe(cx, &c, "nfe-original-do-epec"));
     assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
     // a tela que parou no servico fora do ar mostra o EPEC que a retomada acha registrado, com a original ligada
-    let fora = DesfechoNfeEmissao::SefazFora {
+    let parada = || DesfechoNfeEmissao::SefazFora {
         chave: epec.chave.clone(),
         numero: "4".into(),
         serie: "1".into(),
         motivo: "Servico paralisado.".into(),
     };
     c.nova.update(cx, |n, cx| {
-        n.fase = Fase::Desfecho(Box::new(fora));
+        n.fase = Fase::Desfecho(Box::new(parada()));
         cx.notify();
     });
     cx.run_until_parked();
@@ -689,6 +689,26 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         })
     });
     assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(!existe(cx, &c, "nfe-epec-fora-da-pasta"));
+    // a pasta que tem so' a situacao, sem o registro do EPEC: a tela avisa
+    let indice = c.notas.join("nfe/indice.json");
+    let texto = std::fs::read_to_string(&indice).unwrap();
+    assert!(texto.contains(&epec.protocolo_epec) && !epec.protocolo_epec.is_empty());
+    std::fs::write(&indice, texto.replace(&epec.protocolo_epec, "")).unwrap();
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(parada()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o aviso do EPEC fora da pasta", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).fase, Fase::Desfecho(d)
+                if matches!(&**d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(_), .. }))
+        })
+    });
+    assert!(existe(cx, &c, "nfe-epec-fora-da-pasta"));
     // a nota do EPEC sai autorizada na mesma retomada que pede a baixa da primeira: o pedido fica na tela
     let da_primeira = LinhaDaRetomada {
         chave: primeira,

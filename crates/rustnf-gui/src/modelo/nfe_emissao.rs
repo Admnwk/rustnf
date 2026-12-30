@@ -539,6 +539,10 @@ impl DesfechoNfeEmissao {
                         "O EPEC foi registrado, mas a pasta de notas não o gravou: não peça de novo. Anote a chave e o protocolo, e transmita a nota por Retomar. {}",
                         motivo_da_pasta(a)
                     )
+                }).or_else(|| {
+                    (!reg.guardado && reg.situacao.is_none()).then(|| {
+                        "O EPEC ficou só na SEFAZ: a nota não está na pasta de notas, e não há o que retomar por aqui. Anote a chave e o protocolo e fale com o seu contador.".into()
+                    })
                 }),
             },
             DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {
