@@ -782,6 +782,25 @@ fn a_janela_reaberta_avisa_que_a_venda_ja_foi_enviada(cx: &mut TestAppContext) {
     });
 }
 
+/// Esvaziado, o formulario e' outra venda na hora, sem esperar a gravacao do rascunho.
+#[gpui_kit::test]
+fn o_formulario_esvaziado_nao_guarda_a_identidade(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    cx.update(|cx| {
+        c.nova.update(cx, |n, cx| {
+            n.dados.nome = "Cliente".into();
+            let venda = n.dados.identidade().to_string();
+            n.mudou(cx);
+            assert_eq!(n.dados.venda, venda);
+            n.dados.nome.clear();
+            n.mudou(cx);
+            n.dados.nome = "Outro cliente".into();
+            n.mudou(cx);
+            assert_ne!(n.dados.identidade(), venda);
+        });
+    });
+}
+
 /// O rascunho vai ao disco com a marca ANTES do envio: se ele nao grava, nada sai.
 #[gpui_kit::test]
 fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {

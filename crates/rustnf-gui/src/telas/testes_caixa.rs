@@ -1012,6 +1012,22 @@ fn cupom_reaberto_depois_de_enviar_nao_vira_segunda_nfce(cx: &mut TestAppContext
     );
     assert_eq!(notas_da_pasta(&c).len(), 1, "nenhuma nota gemea");
     assert_eq!(c.transporte.chamadas_de(AUT), 1, "so' o envio original");
+    // esvaziado o cupom, o que se vende em seguida e' outra venda, sem esperar a gravacao do rascunho
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.desfecho = None;
+            let itens = k.cupom.itens.clone();
+            while !k.cupom.pagamentos.is_empty() {
+                k.tirar_pagamento(0, cx);
+            }
+            while !k.cupom.itens.is_empty() {
+                k.tirar_item(0, cx);
+            }
+            k.cupom.itens = itens;
+            k.mudou(cx);
+            assert_ne!(k.cupom.venda(), salvo.venda);
+        });
+    });
 }
 
 /// P2 1.7 (varredura de 15/12): com o cupom indo para a SEFAZ, tirar item, mudar quantidade, tirar pagamento ou por

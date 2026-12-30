@@ -571,6 +571,10 @@ impl NovaNfe {
 
     /// Os dados mudaram: a conferencia e o aviso da SEFAZ ficam velhos, o rascunho e' agendado.
     pub(super) fn mudou(&mut self, cx: &mut Context<Self>) {
+        // esvaziado, o formulario ja e' outra venda: na gravacao adiada, o que se digitasse antes dela herdaria a identidade
+        if self.dados.vazio() {
+            self.dados.venda.clear();
+        }
         self.conferencia = ConferenciaNfe::default();
         self.conferindo = false;
         self.versao_da_conferencia += 1;

@@ -469,6 +469,10 @@ impl TelaCaixa {
 
     /// O cupom mudou: o rascunho e' agendado.
     pub(super) fn mudou(&mut self, cx: &mut Context<Self>) {
+        // esvaziado, o cupom ja e' outra venda: na gravacao adiada, o produto posto antes dela herdaria a identidade
+        if self.cupom.vazio() {
+            self.cupom.venda.clear();
+        }
         self.agendar_rascunho(cx);
         cx.notify();
     }
