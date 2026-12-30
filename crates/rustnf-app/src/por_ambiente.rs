@@ -255,11 +255,20 @@ mod testes {
                 &nfse_xml(&chave(1)),
             )
             .unwrap();
-        let g = Gravador::novo().com_nota(1).com_nota(2);
+        // o XML que nao diz o ambiente nao e' de producao nem de teste
+        notas
+            .guardar(
+                &registro(3, Situacao::Autorizada, "C"),
+                &nfse_xml(&chave(3)).replace("<tpAmb>2</tpAmb>", ""),
+            )
+            .unwrap();
+        let g = Gravador::novo().com_nota(1).com_nota(2).com_nota(3);
         let restrita = no_ambiente(&g, 2, pasta.caminho());
         assert!(restrita.consultar(&chave(1)).await.ok());
         let producao = no_ambiente(&g, 1, pasta.caminho());
         assert!(producao.consultar(&chave(2)).await.ok());
-        assert_eq!(g.urls().len(), 2);
+        assert!(restrita.consultar(&chave(3)).await.ok());
+        assert!(producao.consultar(&chave(3)).await.ok());
+        assert_eq!(g.urls().len(), 4);
     }
 }

@@ -79,14 +79,18 @@ impl Notas {
         self.ambiente_de_teste(registro).unwrap_or(false)
     }
 
-    /// Como [`Notas::de_homologacao`]; `None` = o XML nao esta la' ou nao se le agora, e nada se sabe.
+    /// Como [`Notas::de_homologacao`]; `None` = o XML nao esta la', nao se le agora ou nao diz o `tpAmb`, e nada se sabe.
     #[must_use]
     pub fn ambiente_de_teste(&self, registro: &Registro) -> Option<bool> {
         self.caminho_do_xml(&registro.chave, &registro.emissao)
             .ok()
             .and_then(|c| ler_xml_pequeno(&c))
             .and_then(|xml| ler_nfse(&xml).ok())
-            .map(|n| n.ambiente.trim() == "2")
+            .and_then(|n| match n.ambiente.trim() {
+                "1" => Some(false),
+                "2" => Some(true),
+                _ => None,
+            })
     }
 
     /// As notas de servico do mes `mes` (`AAAA-MM`): pela data de emissao do indice ([`Por::Emissao`]) ou pela
