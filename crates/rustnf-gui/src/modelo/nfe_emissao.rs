@@ -212,9 +212,9 @@ pub fn erros_da_recusa(e: &Erro) -> Vec<PendenciaNfe> {
             return vec![PendenciaNfe {
                 passo: PassoNfe::Conferir,
                 item: None,
-                mensagem: frase(&m.replace(chave, "esta venda já saiu: ela é a nota")),
+                mensagem: frase(&m.replace(chave, &format!("esta venda {JA_TEM_NOTA}: a"))),
                 como_resolver:
-                    "Veja a nota em Notas: outro envio seria uma segunda nota da mesma venda."
+                    "Veja a situação dela em Notas: se ela vale ou espera a SEFAZ (Retomar), outro envio seria uma segunda nota; se não vale (denegada, cancelada ou recusada), fale com o contador. Outra venda se faz numa nota nova, em branco."
                         .into(),
             }];
         }
@@ -453,6 +453,9 @@ pub enum DesfechoNfeEmissao {
         texto: String,
     },
 }
+
+/// O que marca a recusa da venda que ja tem nota na pasta.
+pub const JA_TEM_NOTA: &str = "já tem nota na pasta";
 
 /// A SEFAZ tem a chave com outro conteudo: o que dizer.
 pub const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OUTRO conteúdo: o XML que está na pasta não é o que vale. Baixe o autorizado no portal da SEFAZ com o certificado e não emita outra nota no lugar.";

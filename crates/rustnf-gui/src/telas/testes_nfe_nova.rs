@@ -744,13 +744,24 @@ fn a_janela_reaberta_avisa_que_a_venda_ja_foi_enviada(cx: &mut TestAppContext) {
     esperar_ate(cx, "a recusa da segunda nota", move |cx| {
         cx.update(|cx| {
             matches!(&n2.read(cx).rejeicao, Some(DesfechoNfeEmissao::Recusada { pendencias })
-                if pendencias[0].mensagem.contains("já saiu"))
+                if pendencias[0].mensagem.contains("já tem nota"))
         })
     });
     assert_eq!(
         (c.transporte.chamadas_de(AUT), notas_da_pasta(&c).len()),
         antes
     );
+    // e ha' saida para a venda seguinte
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-nota-em-branco", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let n = nova.read(cx);
+        assert!(n.dados.vazio() && n.dados.venda.is_empty() && n.rejeicao.is_none());
+    });
 }
 
 /// O rascunho vai ao disco com a marca ANTES do envio: se ele nao grava, nada sai.
@@ -773,6 +784,25 @@ fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {
         })
     });
     assert_eq!(c.transporte.chamadas_de(AUT), 0);
+}
+
+/// O rascunho ja nasce com a identidade da venda, e a pergunta a' SEFAZ no meio da digitacao nao perde a ultima edicao.
+#[gpui_kit::test]
+fn o_rascunho_nasce_com_a_identidade_e_leva_a_ultima_edicao(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    digitar(cx, &c, "nfe-Nome", "Cliente digitado");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.verificar_a_sefaz(window, cx));
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(900));
+    cx.run_until_parked();
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o rascunho com a identidade", move |_| {
+        (servicos.ler_rascunho_nfe(&config))
+            .is_some_and(|r| r.dados.nome == "Cliente digitado" && !r.dados.venda.is_empty())
+    });
 }
 
 /// A venda que ja esta em outra nota nao volta ao formulario: o rascunho dela sai.

@@ -28,7 +28,8 @@ use crate::modelo::mascara::{centavos_para_dinheiro, documento_para_resumo};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{
     a_original_do_epec, aviso_de_pendentes_ao_enviar, depois_do_epec, por_que_nao_ha_epec,
-    DesfechoNfeEmissao, OUTRO_CONTEUDO, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA, TEXTO_SEM_RESPOSTA,
+    DesfechoNfeEmissao, JA_TEM_NOTA, OUTRO_CONTEUDO, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA,
+    TEXTO_SEM_RESPOSTA,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_nova::{PassoNfe, PendenciaNfe};
@@ -134,9 +135,26 @@ impl NovaNfe {
                 .into_any_element(),
             _ => div().into_any_element(),
         };
+        // a venda que ja tem nota, ou que pode ter: a saida e' uma nota em branco, sem levar esta identidade
+        let ja_tem_nota = match r {
+            DesfechoNfeEmissao::ConfiraNaLista { .. } => true,
+            DesfechoNfeEmissao::Recusada { pendencias } => {
+                (pendencias.iter()).any(|p| p.mensagem.contains(JA_TEM_NOTA))
+            }
+            _ => false,
+        };
         faixa(Gravidade::Erro, "", cx)
             .id("nfe-rejeicao")
             .child(div().flex_1().min_w_0().child(corpo))
+            .when(ja_tem_nota, |f| {
+                f.child(
+                    Button::new("nfe-nota-em-branco")
+                        .label("Começar nota em branco")
+                        .ghost()
+                        .small()
+                        .on_click(cx.listener(|this, _, window, cx| this.limpar(window, cx))),
+                )
+            })
             .child(
                 Button::new("nfe-fechar-rejeicao")
                     .label("Entendi")

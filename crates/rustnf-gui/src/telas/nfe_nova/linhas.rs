@@ -284,6 +284,12 @@ impl NovaNfe {
             return;
         }
         let vazio = self.dados.vazio();
+        // a identidade vai ao disco com o primeiro rascunho: duas janelas com o mesmo rascunho sao a mesma venda
+        if vazio {
+            self.dados.venda.clear();
+        } else {
+            self.dados.identidade();
+        }
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         let rascunho = Rascunho {

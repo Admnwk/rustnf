@@ -508,6 +508,12 @@ impl TelaCaixa {
         if !self.pronta {
             return;
         }
+        // a identidade vai ao disco com o primeiro rascunho: duas janelas com o mesmo rascunho sao a mesma venda
+        if self.cupom.vazio() {
+            self.cupom.venda.clear();
+        } else {
+            self.cupom.venda();
+        }
         let (servicos, config, cupom, versao, gravado) = (
             Arc::clone(&self.servicos),
             self.config.clone(),

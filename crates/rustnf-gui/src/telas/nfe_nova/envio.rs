@@ -258,9 +258,6 @@ impl NovaNfe {
             passo: self.passo,
             enviada: true,
         });
-        // a gravacao de antes que ainda nao terminou nao poe por cima o rascunho sem a venda
-        self.versao += 1;
-        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         let chave_pendente = match &anterior {
             Fase::Desfecho(d) => chave_do(d),
             _ => None,
@@ -287,6 +284,8 @@ impl NovaNfe {
                     this.update_in(cx, |this, window, cx| {
                         this.fase = anterior;
                         this.verificando = false;
+                        // a gravacao agendada passou enquanto o certificado abria
+                        this.gravar_rascunho(cx);
                         this.pedir_senha(acao, erro, window, cx);
                     })
                     .ok();
@@ -324,6 +323,7 @@ impl NovaNfe {
                     let mudou = this.o_cadastro_mudou(lido, window, cx);
                     if mudou {
                         this.fase = volta;
+                        this.gravar_rascunho(cx);
                         this.conferir_de_novo(window, cx);
                     }
                     mudou
@@ -334,6 +334,14 @@ impl NovaNfe {
                 }
             }
             if let Some(r) = marcado {
+                // a gravacao de antes que ainda nao terminou nao poe por cima o rascunho sem a marca
+                let Ok((versao, gravado)) = this.update(cx, |this, _| {
+                    this.versao += 1;
+                    (this.versao, Arc::clone(&this.rascunho_gravado))
+                }) else {
+                    // a janela fechou: nada saiu
+                    return;
+                };
                 let (s2, c2) = (Arc::clone(&servicos), config.clone());
                 let gravou = cx
                     .background_spawn(async move {
