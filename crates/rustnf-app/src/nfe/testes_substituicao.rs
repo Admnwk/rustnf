@@ -1614,6 +1614,29 @@ async fn o_epec_registrado_com_a_pasta_ilegivel_nao_segue_como_estava() {
     );
 }
 
+/// O Ambiente Nacional recusou o EPEC, e a pasta deixou de se ler: a nota segue nela, e nada diz que o numero esta livre.
+#[tokio::test]
+async fn o_epec_recusado_com_a_pasta_ilegivel_segue_pendente() {
+    for cstat in ["228", "661"] {
+        let c = Cenario::novo(&format!("nfe-epec-recusa-ilegivel-{cstat}"), vec![]);
+        let indice = c.pasta.caminho().join("notas/nfe/indice.json");
+        c.roteiro(vec![(
+            EVT,
+            Resp::Din(Box::new(move |_| {
+                std::fs::write(&indice, "x").unwrap();
+                evento(cstat, "Rejeicao: recusado", "")
+            })),
+        )]);
+        let r = epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+        assert_eq!(r.situacao, Some(Situacao::Pendente), "{cstat}");
+        assert!(
+            r.resultado.frase.contains("retome os pendentes"),
+            "{}",
+            r.resultado.frase
+        );
+    }
+}
+
 /// Outra janela tirou a nota da pasta enquanto o EPEC se registrava: nao se manda retomar o que nao esta na lista.
 #[tokio::test]
 async fn o_epec_registrado_da_nota_que_saiu_da_pasta_nao_manda_retomar() {

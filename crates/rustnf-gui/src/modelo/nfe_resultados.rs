@@ -367,7 +367,9 @@ impl ResumoDaRetomada {
         let ficou = feitos.iter().any(|f| {
             f.status == "rejeitada"
                 && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+                && !f.segue_inutilizada()
         });
+        let inutilizada = feitos.iter().any(Retomada::segue_inutilizada);
         let (gravidade, texto) = if sem > 0 {
             (
                 Gravidade::Aviso,
@@ -380,7 +382,7 @@ impl ResumoDaRetomada {
             (
                 Gravidade::Erro,
                 format!(
-                    "{} pela SEFAZ.{} {venceu}",
+                    "{} pela SEFAZ.{}{} {venceu}",
                     contagem(
                         recusadas,
                         "nota foi recusada ou denegada",
@@ -388,6 +390,11 @@ impl ResumoDaRetomada {
                     ),
                     if ficou {
                         " A que segue na lista ainda pode valer: não emita outra no lugar."
+                    } else {
+                        ""
+                    },
+                    if inutilizada {
+                        " A que tem o número inutilizado não será autorizada: fale com o contador."
                     } else {
                         ""
                     }
@@ -723,6 +730,12 @@ mod testes {
                 aviso.contains("contador") && !aviso.contains("corrija"),
                 "{aviso}"
             );
+            let resumo = ResumoDaRetomada::do_resultado(Ok(vec![segue.clone()]));
+            assert!(
+                resumo.texto.contains("contador") && !resumo.texto.contains("ainda pode valer"),
+                "{}",
+                resumo.texto
+            );
             let erro = rustnf_app::nfe::erro_da_retomada(&[segue]).unwrap();
             let erro = erro.to_string();
             assert!(
@@ -878,7 +891,10 @@ mod testes {
             saiu.texto.contains("número voltou a ficar livre"),
             "{saiu:?}"
         );
-        let ficou = linha(&feita("rejeitada", "transmitiu", Some(Situacao::Pendente)));
+        // a off-line recusada fica na pasta (o `tpEmis` 9 esta na chave)
+        let mut off_line = feita("rejeitada", "transmitiu", Some(Situacao::Pendente));
+        off_line.chave = format!("{}9{}", "3".repeat(34), "0".repeat(9));
+        let ficou = linha(&off_line);
         assert!(
             ficou.texto.contains("segue pendente com a mesma chave"),
             "{ficou:?}"

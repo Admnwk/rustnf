@@ -476,7 +476,7 @@ impl NovaNfe {
                 );
             }
             Fase::Desfecho(d) => {
-                if d.concluiu() {
+                if d.a_venda_tem_nota() {
                     self.dados = DadosNfe::default();
                 }
                 self.fase = Fase::Editando;

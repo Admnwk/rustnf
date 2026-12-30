@@ -20,7 +20,7 @@ use super::mascara::frase;
 use super::nfce_caixa::PendenciaCaixa;
 use super::nfe_emissao::erros_da_recusa;
 use super::nfe_guia::GuiaSefaz;
-use super::nfe_resultados::contagem;
+use super::nfe_resultados::{contagem, TEXTO_SEGUE_INUTILIZADA};
 
 /// Como terminou a venda.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +43,15 @@ pub enum DesfechoCaixa {
         sem_gravar: bool,
         /// A SEFAZ tem a chave com outro conteudo: o cupom daqui nao e' o que vale.
         outro_conteudo: bool,
+    },
+    /// A SEFAZ recusou, e a pasta nao gravou: a nota segue pendente nela, e outro cupom seria outra nota da mesma venda.
+    RecusaSemGravar {
+        /// A chave da nota pendente.
+        chave: String,
+        /// O numero.
+        numero: String,
+        /// O que a SEFAZ disse.
+        motivo: String,
     },
     /// A SEFAZ recusou: o numero voltou a ficar livre.
     Rejeitada {
@@ -140,6 +149,15 @@ impl DesfechoCaixa {
                 sem_gravar: e.sem_gravar(),
                 outro_conteudo: e.resultado.outro_conteudo,
             },
+            Desfecho::Rejeitada { motivo, .. } | Desfecho::NumeroJaUsado { motivo, .. }
+                if e.recusa_sem_gravar() =>
+            {
+                Self::RecusaSemGravar {
+                    chave,
+                    numero,
+                    motivo: frase(motivo),
+                }
+            }
             Desfecho::Rejeitada { cstat, motivo } => Self::Rejeitada {
                 cstat: cstat.clone(),
                 motivo: sem_codigo(motivo),
@@ -226,7 +244,10 @@ impl DesfechoCaixa {
     pub fn deixa_pendente(&self) -> bool {
         matches!(
             self,
-            Self::SemResposta { .. } | Self::SefazFora { .. } | Self::Offline { .. }
+            Self::SemResposta { .. }
+                | Self::SefazFora { .. }
+                | Self::RecusaSemGravar { .. }
+                | Self::Offline { .. }
         )
     }
 
@@ -256,6 +277,7 @@ impl DesfechoCaixa {
             Self::Autorizada { chave, .. }
             | Self::SemResposta { chave, .. }
             | Self::SefazFora { chave, .. }
+            | Self::RecusaSemGravar { chave, .. }
             | Self::Offline { chave, .. } => Some(chave),
             _ => None,
         }
@@ -275,6 +297,9 @@ impl DesfechoCaixa {
     pub fn titulo(&self) -> String {
         match self {
             Self::Autorizada { numero, .. } => format!("NFC-e nº {numero} autorizada"),
+            Self::RecusaSemGravar { numero, .. } => {
+                format!("NFC-e nº {numero} recusada, e a pasta não gravou")
+            }
             Self::Rejeitada { .. } => "A SEFAZ não aceitou a venda".into(),
             Self::Denegada { .. } => "Uso denegado".into(),
             Self::NumeroJaUsado { .. } => "Número já usado".into(),
@@ -316,6 +341,9 @@ impl DesfechoCaixa {
                 "A SEFAZ autorizou. O cupom já pode sair: abra-o para imprimir ou salve-o."
             }
             .into(),
+            Self::RecusaSemGravar { chave, motivo, .. } => format!(
+                "{motivo} A SEFAZ recusou esta venda, mas o programa não conseguiu gravar isso na pasta das notas, e ela segue como pendente (chave {chave}). Feche o que estiver usando a pasta, veja se há espaço no disco e use Retomar. Não emita outro cupom para esta venda antes disso."
+            ),
             // o cupom entregue nao troca de numero: com ele inutilizado, corrigir nao adianta
             Self::Rejeitada {
                 cstat,
@@ -413,6 +441,9 @@ fn sem_codigo(texto: &str) -> String {
 pub fn frase_do_pendente(p: &Pendente) -> String {
     let r = &p.registro;
     let nota = format!("NFC-e nº {} (série {})", r.numero, r.serie);
+    if r.recusa_de_inutilizado() {
+        return format!("{nota}: {TEXTO_SEGUE_INUTILIZADA}.");
+    }
     if !r.recusa.is_empty() {
         return format!(
             "{nota}: a SEFAZ recusou a transmissão ({}). O cliente já levou o cupom, então a nota se corrige com a mesma chave: use \"Corrigir esta venda\".",

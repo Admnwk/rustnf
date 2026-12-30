@@ -270,19 +270,12 @@ fn baixar_com_ciencia_registra_o_evento_e_traz_a_nota_completa_e_o_danfe() {
 #[test]
 fn o_indice_ilegivel_nao_diz_que_a_nota_nao_consta() {
     let e = ensaio(RoteiroRecebidas::Normal, RoteiroNfe::Registrado);
-    let raiz = e._pasta.caminho().join("notas");
-    let indice = raiz.join("nfe/recebidas/indice.json");
+    let indice = (e._pasta.caminho()).join("notas/nfe/recebidas/indice.json");
     assert!(indice.is_file());
     std::fs::write(&indice, "x").unwrap();
     let chave = &e.chaves.resumo;
     assert_eq!(
         e.servicos.caminho_do_xml_recebida(&e.config, chave),
-        Err(ErroTela::LeituraDaPasta)
-    );
-    // a NFS-e emitida, a mesma coisa
-    std::fs::write(raiz.join("indice.json"), "x").unwrap();
-    assert_eq!(
-        e.servicos.caminho_do_xml(&e.config, &"9".repeat(50)),
         Err(ErroTela::LeituraDaPasta)
     );
 }

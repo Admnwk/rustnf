@@ -843,12 +843,12 @@ impl NovaNfe {
                     ))
                     .child(self.quadro_da_chave(chave, cx));
             }
-            DesfechoNfeEmissao::ForaDaPasta { texto } => {
+            DesfechoNfeEmissao::ForaDaPasta { texto, .. } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
                         IconName::TriangleAlert,
                         aviso,
-                        "Esta nota saiu da lista".to_string(),
+                        "Confira esta venda na lista de notas".to_string(),
                         cx,
                     ))
                     .child(

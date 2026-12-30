@@ -31,6 +31,7 @@ use crate::demonstracao_nfe::{
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::modelo::nfe_nova::{CorrecaoNfe, PassoNfe};
+use crate::modelo::nfe_rascunho::Rascunho;
 use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::servicos::{FuturoNcm, NcmSemRede, Relogio, Servicos, TabelaNcm};
 use crate::testes_comuns::PastaTemporaria;
@@ -638,7 +639,7 @@ fn nota_parada(cx: &mut TestAppContext) -> (Cenario, String) {
 }
 
 /// A recusa que a pasta nao gravou nao volta ao formulario: outro envio seria outra nota da mesma venda. E a chamada que caiu
-/// sem dizer de que nota era (chave vazia) nao vira "saiu da pasta".
+/// sem dizer de que nota era (chave vazia) nao afirma nada dela, e deixa seguir depois da retomada de todas.
 #[gpui_kit::test]
 fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext) {
     let (c, chave) = nota_parada(cx);
@@ -670,7 +671,36 @@ fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext
     esperar_ate(cx, "a retomada", move |cx| {
         cx.update(|cx| nova.read(cx).retomada.is_some())
     });
-    assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if d.deixa_pendente()));
+    assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if matches!(&*d,
+        DesfechoNfeEmissao::ForaDaPasta { texto, em_outra: false }
+            if texto.contains("Confira na lista") && !texto.contains("não está mais"))));
+    assert!(existe(cx, &c, "nfe-nova-nota-limpa"));
+}
+
+/// A venda que ja esta em outra nota nao volta ao formulario: o rascunho dela sai.
+#[gpui_kit::test]
+fn a_venda_em_outra_nota_nao_volta_ao_formulario(cx: &mut TestAppContext) {
+    let (c, _) = nota_parada(cx);
+    c.nova.update(cx, |n, cx| {
+        let rascunho = Rascunho {
+            dados: n.dados.clone(),
+            passo: n.passo,
+        };
+        (n.servicos.gravar_rascunho_nfe(&n.config, &rascunho)).unwrap();
+        assert!(n.servicos.ler_rascunho_nfe(&n.config).is_some());
+        n.terminou_no_ensaio(
+            DesfechoNfeEmissao::ForaDaPasta {
+                texto: "Trocada.".into(),
+                em_outra: true,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.servicos.ler_rascunho_nfe(&n.config).is_none());
+    });
 }
 
 /// Outra janela tirou a nota da pasta: a tela diz isso, em vez de seguir so' com "sem resposta" e nada a retomar.
@@ -688,7 +718,7 @@ fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext
     });
     match fase(cx, &c) {
         Fase::Desfecho(d) => assert!(
-            matches!(&*d, DesfechoNfeEmissao::ForaDaPasta { texto }
+            matches!(&*d, DesfechoNfeEmissao::ForaDaPasta { texto, em_outra: false }
                 if texto.contains("não está mais na pasta")),
             "{d:?}"
         ),

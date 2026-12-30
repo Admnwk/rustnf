@@ -464,8 +464,16 @@ pub async fn epec_substituindo<T: Transporte>(
         }
         .and_then(|()| notas.descartar_se_ninguem_retomou(&registro.chave));
         let saiu = matches!(tirou, Ok(true));
-        // CALADO-OK: a recusa que tirou a nota da pasta nao tem registro; a que ficou diz "sem resposta, retome"
-        let atual = notas.registro(&registro.chave).ok();
+        // a que ficou, e a pasta que nao se le: a nota segue como foi gravada
+        let atual = if saiu {
+            None
+        } else {
+            match notas.registro(&registro.chave) {
+                Ok(n) => Some(n),
+                Err(ErroNotas::NaoEncontrada) => None,
+                Err(_) => Some(registro.clone()),
+            }
+        };
         let situacao = atual.as_ref().map(|n| n.situacao);
         let mut r = r;
         if tirou.is_err() {

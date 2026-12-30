@@ -378,6 +378,8 @@ pub enum DesfechoNfeEmissao {
     ForaDaPasta {
         /// A frase.
         texto: String,
+        /// A venda e' a de outra nota: o formulario dela nao volta. `false` = ninguem sabe, e o que foi digitado fica.
+        em_outra: bool,
     },
     /// Sem resposta: a nota PODE ter sido autorizada. Fica pendente na pasta e o caminho e' o Retomar.
     SemResposta {
@@ -493,7 +495,9 @@ impl DesfechoNfeEmissao {
                     .chain(outra_nota.map(Into::into))
                     .collect(),
             },
-            Desfecho::Rejeitada { motivo, .. } if e.situacao == Some(Situacao::Pendente) => {
+            Desfecho::Rejeitada { motivo, .. } | Desfecho::NumeroJaUsado { motivo, .. }
+                if e.recusa_sem_gravar() =>
+            {
                 Self::RecusaSemGravar {
                     chave: e.chave.clone(),
                     numero,
@@ -579,18 +583,10 @@ impl DesfechoNfeEmissao {
                     )
                 }),
             },
-            DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {
-                texto: format!(
-                    "{} Há {} em contingência ainda não {}: {} (Notas, aba NF-e, Retomar) antes de emitir outra em contingência.",
-                    frase(motivo),
-                    rustnf::texto::quantas(pendentes.len(), "nota", "notas"),
-                    rustnf::texto::plural(pendentes.len(), "transmitida", "transmitidas"),
-                    rustnf::texto::plural(pendentes.len(), "transmita-a", "transmita-as")
-                ),
-            },
             // a pasta nao gravou a recusa: a nota segue nela, e o formulario nao pode mandar enviar de novo
             DesfechoEvento::Rejeitado { motivo, .. }
             | DesfechoEvento::PrazoVencido { motivo, .. }
+            | DesfechoEvento::EpecBloqueado { motivo, .. }
                 if reg.situacao == Some(Situacao::Pendente) =>
             {
                 Self::RecusaSemGravar {
@@ -600,6 +596,15 @@ impl DesfechoNfeEmissao {
                     texto: format!("{} {SEM_GRAVAR}", frase(motivo)),
                 }
             }
+            DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {
+                texto: format!(
+                    "{} Há {} em contingência ainda não {}: {} (Notas, aba NF-e, Retomar) antes de emitir outra em contingência.",
+                    frase(motivo),
+                    rustnf::texto::quantas(pendentes.len(), "nota", "notas"),
+                    rustnf::texto::plural(pendentes.len(), "transmitida", "transmitidas"),
+                    rustnf::texto::plural(pendentes.len(), "transmita-a", "transmita-as")
+                ),
+            },
             DesfechoEvento::Rejeitado { cstat, motivo } if numero_ja_usado(cstat) => {
                 Self::EpecRecusado {
                     texto: format!(
@@ -684,6 +689,12 @@ impl DesfechoNfeEmissao {
             ),
             _ => None,
         }
+    }
+
+    /// A venda tem nota (esta ou outra): o que foi digitado nao volta ao formulario, senao sairia uma segunda.
+    #[must_use]
+    pub fn a_venda_tem_nota(&self) -> bool {
+        self.concluiu() || matches!(self, Self::ForaDaPasta { em_outra: true, .. })
     }
 
     /// A nota esta feita (autorizada ou em EPEC): o assistente termina.

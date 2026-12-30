@@ -50,6 +50,9 @@ enum Feito {
     ),
 }
 
+/// O envio caiu sem dizer de que nota era, e a retomada ja' passou por todas.
+const CONFIRA_A_VENDA: &str = "O envio parou no meio, e o Retomar já passou por todas as notas que esperavam a SEFAZ. Confira na lista de notas se esta venda está lá antes de emitir outra.";
+
 /// A nota da tela nao esta mais na pasta: Retomar nao a acha, e a venda pode ter saido em outra.
 const NOTA_FORA_DA_PASTA: &str = "Esta nota não está mais na pasta de notas: não há o que retomar por aqui. Confira na lista de notas, e com a chave no portal da SEFAZ, se a venda já saiu antes de emitir outra.";
 
@@ -456,6 +459,19 @@ impl NovaNfe {
                     .filter(|l| matches!(l.gravidade, Gravidade::Aviso | Gravidade::Erro))
                     .cloned()
                     .collect();
+                // a chamada que caiu sem dizer de que nota era: a retomada passou por todas, e a tela nao fica presa a ela
+                let passou = !resumo.linhas.is_empty() || resumo.gravidade != Gravidade::Erro;
+                let sem_chave = matches!(&anterior, Fase::Desfecho(d)
+                    if matches!(&**d, DesfechoNfeEmissao::SemResposta { chave, .. } if chave.is_empty()));
+                let novo = novo.or_else(|| {
+                    (sem_chave && passou).then(|| {
+                        let d = DesfechoNfeEmissao::ForaDaPasta {
+                            texto: CONFIRA_A_VENDA.into(),
+                            em_outra: false,
+                        };
+                        (d, None)
+                    })
+                });
                 self.retomada = Some(resumo);
                 let anterior = match self.original.take_if(|_| da_original) {
                     Some(o) => {
@@ -540,6 +556,9 @@ impl NovaNfe {
             DesfechoNfeEmissao::Denegada { .. }
             | DesfechoNfeEmissao::NumeroJaUsado { .. }
             | DesfechoNfeEmissao::ForaDaPasta { .. } => {
+                if d.a_venda_tem_nota() {
+                    self.apagar_rascunho(cx);
+                }
                 self.fase = Fase::Desfecho(Box::new(d));
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
@@ -753,6 +772,7 @@ fn depois_da_retomada(
                 .or_else(|| {
                     ausente.then(|| DesfechoNfeEmissao::ForaDaPasta {
                         texto: NOTA_FORA_DA_PASTA.into(),
+                        em_outra: false,
                     })
                 })
         }
@@ -786,7 +806,12 @@ fn pelo_destino(
         }
         _ if !ausente => return None,
         // a venda e' a da outra nota: nada a enviar daqui
-        Destino::Trocada => return Some(DesfechoNfeEmissao::ForaDaPasta { texto: motivo }),
+        Destino::Trocada => {
+            return Some(DesfechoNfeEmissao::ForaDaPasta {
+                texto: motivo,
+                em_outra: true,
+            })
+        }
         Destino::NumeroDeOutra => return Some(DesfechoNfeEmissao::NumeroJaUsado { texto: motivo }),
         Destino::NumeroLivre => "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.",
         Destino::NumeroGasto => "A nota saiu da lista, e o número dela não volta a ser usado. Confira os dados e envie de novo: a nota sai com o número seguinte.",
@@ -839,7 +864,9 @@ mod testes {
         // trocada: a tela diz, e deixa comecar outra venda, sem levar esta de volta ao formulario
         let d = com(Some(Destino::Trocada), true).unwrap();
         assert!(
-            matches!(&d, DesfechoNfeEmissao::ForaDaPasta { .. }) && !d.deixa_pendente(),
+            matches!(&d, DesfechoNfeEmissao::ForaDaPasta { em_outra: true, .. })
+                && !d.deixa_pendente()
+                && d.a_venda_tem_nota(),
             "{d:?}"
         );
         assert_eq!(com(None, true), None);

@@ -15,7 +15,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rustnf_app::config::Config;
-use rustnf_app::erro::Erro;
 use rustnf_app::notas::recebidas::{PastaRecebidas, Recebida};
 use rustnf_app::notas::Notas;
 use rustnf_app::recebidas::{self as app, FiltroRecebidas, NumeracaoFora};
@@ -65,6 +64,14 @@ fn ambiente_do_cursor(config: &Config) -> &'static str {
 }
 
 impl Servicos {
+    /// A nota consta da pasta? O erro da aplicacao nao separa o indice que nao se le da chave que nao consta; o da pasta, sim.
+    fn consta(notas: &Notas, chave: &str) -> Result<(), ErroTela> {
+        PastaRecebidas::abrir(notas)
+            .and_then(|p| p.registro(chave))
+            .map(|_| ())
+            .map_err(ErroTela::do_registro)
+    }
+
     fn notas_da_pasta(config: &Config) -> Result<Notas, ErroTela> {
         let pasta = config.notas.pasta.trim();
         if pasta.is_empty() {
@@ -109,10 +116,8 @@ impl Servicos {
         chave: &str,
     ) -> Result<NfseRecebidaDaPasta, ErroTela> {
         let notas = Self::notas_da_pasta(config)?;
-        let d = app::mostrar(&notas, chave).map_err(|e| match e {
-            Erro::NaoEncontrada(_) | Erro::Entrada(_) => ErroTela::NotaAusente,
-            _ => ErroTela::LeituraDaPasta,
-        })?;
+        Self::consta(&notas, chave)?;
+        let d = app::mostrar(&notas, chave).map_err(|_| ErroTela::LeituraDaPasta)?;
         let xml = PastaRecebidas::abrir(&notas)
             .and_then(|p| p.ler_xml(&d.recebida.chave))
             .ok();
@@ -136,10 +141,9 @@ impl Servicos {
         chave: &str,
     ) -> Result<PathBuf, ErroTela> {
         let notas = Self::notas_da_pasta(config)?;
-        let pdf = app::danfse(&notas, chave, config.danfse.canhoto).map_err(|e| match e {
-            Erro::NaoEncontrada(_) | Erro::Entrada(_) => ErroTela::NotaAusente,
-            outro => ErroTela::Danfse(frase(&outro.mensagem())),
-        })?;
+        Self::consta(&notas, chave)?;
+        let pdf = app::danfse(&notas, chave, config.danfse.canhoto)
+            .map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
         app::guardar_danfse(&notas, chave, &pdf).map_err(|_| ErroTela::GravacaoDoArquivo)
     }
 
@@ -154,11 +158,9 @@ impl Servicos {
         chave: &str,
     ) -> Result<PathBuf, ErroTela> {
         let notas = Self::notas_da_pasta(config)?;
+        Self::consta(&notas, chave)?;
         let caminho = app::mostrar(&notas, chave)
-            .map_err(|e| match e {
-                Erro::NaoEncontrada(_) | Erro::Entrada(_) => ErroTela::NotaAusente,
-                _ => ErroTela::LeituraDaPasta,
-            })?
+            .map_err(|_| ErroTela::LeituraDaPasta)?
             .arquivo;
         if caminho.is_file() {
             Ok(caminho)

@@ -110,6 +110,12 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
         f(&pendente(true, Prazo::Folga(60), "cStat 778: NCM")).contains("recusou a transmissão")
     );
     assert!(f(&pendente(true, Prazo::Folga(60), "x")).contains("Corrigir esta venda"));
+    let t = f(&pendente(
+        true,
+        Prazo::Folga(60),
+        "cStat 206: NF-e inutilizada",
+    ));
+    assert!(t.contains("contador") && !t.contains("Corrigir"), "{t}");
     assert_eq!(
         rotulo_do_pendente(&pendente(true, Prazo::Sem, "")),
         "Sem internet (off-line)"
@@ -118,6 +124,31 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
         rotulo_do_pendente(&pendente(false, Prazo::Sem, "")),
         "Sem resposta"
     );
+}
+
+/// A recusa que a pasta nao gravou: a nota segue pendente, e outro cupom seria outra nota da mesma venda.
+#[test]
+fn a_recusa_que_a_pasta_nao_gravou_manda_retomar() {
+    let motivo = || "Rejeicao: recusada".to_string();
+    let rejeitada = |cstat: &str| Desfecho::Rejeitada {
+        cstat: cstat.into(),
+        motivo: motivo(),
+    };
+    for desfecho in [rejeitada("778"), rejeitada("206")] {
+        let e = emitida(desfecho.clone(), Some(Situacao::Pendente));
+        let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e))));
+        assert!(matches!(d, DesfechoCaixa::RecusaSemGravar { .. }), "{d:?}");
+        assert!(d.deixa_pendente() && d.encerra_a_venda() && d.chave().is_some());
+        let t = d.texto();
+        assert!(
+            t.contains("use Retomar") && !t.contains("emita de novo") && !t.contains("livre"),
+            "{t}"
+        );
+        // a que saiu da pasta segue como recusa comum
+        let e = emitida(desfecho, None);
+        let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e))));
+        assert!(!d.deixa_pendente(), "{d:?}");
+    }
 }
 
 #[test]

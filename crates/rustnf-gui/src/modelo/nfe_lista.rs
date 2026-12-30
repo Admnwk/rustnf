@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::mascara::{
     decimal_para_dinheiro, documento_para_resumo, iso_para_data_br, limpar_documento, so_digitos,
 };
+use super::nfe_resultados::TEXTO_SEGUE_INUTILIZADA;
 
 /// Qual documento a tela Notas mostra.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -206,6 +207,9 @@ pub fn aviso_da_situacao(r: &Registro) -> Option<String> {
             "A NFC-e foi emitida sem internet (contingência off-line) e ainda não foi transmitida à SEFAZ. O cupom entregue ao cliente vale, mas a nota tem prazo para ser transmitida: use Retomar (ou Fechar o caixa, no Caixa)."
                 .into(),
         ),
+        Situacao::Pendente | Situacao::Epec if r.recusa_de_inutilizado() => {
+            Some(super::mascara::frase(TEXTO_SEGUE_INUTILIZADA))
+        }
         Situacao::Pendente if !r.recusa.is_empty() => Some(format!(
             "A SEFAZ recusou esta nota na última transmissão ({}). Ela segue pendente até ser corrigida.",
             r.recusa
@@ -241,6 +245,9 @@ fn chamada_do_registro(r: &Registro) -> Option<&'static str> {
         Situacao::Autorizada => Some("A venda saiu em outra NF-e: cancele esta"),
         Situacao::Epec if !r.substituida_por.is_empty() => {
             Some("A venda saiu em outra NF-e: fale com o contador")
+        }
+        _ if r.recusa_de_inutilizado() => {
+            Some("A SEFAZ recusou, o número está inutilizado: fale com o contador")
         }
         Situacao::Epec if !r.recusa.is_empty() => {
             Some("A SEFAZ recusou: abra e use Corrigir e transmitir")
@@ -572,6 +579,21 @@ mod testes {
         );
         let chamada = LinhaNfe::do_registro(&r).chamada.unwrap();
         assert!(chamada.contains("Corrigir e transmitir"), "{chamada}");
+        // com o numero inutilizado, corrigir nao adianta, nem na off-line
+        let mut inutilizada = r.clone();
+        inutilizada.recusa = "cStat 206: NF-e inutilizada".into();
+        for s in [Situacao::Epec, Situacao::Pendente] {
+            inutilizada.situacao = s;
+            inutilizada.offline = s == Situacao::Pendente;
+            let aviso = aviso_da_situacao(&inutilizada).unwrap();
+            let chamada = LinhaNfe::do_registro(&inutilizada).chamada.unwrap();
+            for t in [aviso.as_str(), chamada] {
+                assert!(
+                    t.contains("contador") && !t.to_lowercase().contains("corrigi"),
+                    "{t}"
+                );
+            }
+        }
         // a que tem outro EPEC no lugar dela nao se transmite
         r.substituida_por = "k2".into();
         assert!(!aviso_da_situacao(&r).unwrap().contains("Corrigir"));
