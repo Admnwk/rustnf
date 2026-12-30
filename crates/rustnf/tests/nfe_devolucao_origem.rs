@@ -40,6 +40,24 @@ fn devolucao_do_simples(crt: i64) -> Value {
 
 fn fornecimento(v: &mut Value, crt: i64, tp: Option<i64>, emissao: &str) {
     v["itens"][0]["fornecimento"] = json!({"crt": crt, "tp_regime_ibscbs": tp, "emissao": emissao});
+    // a chave referenciada e' do mes da emissao
+    let aamm = format!("{}{}", &emissao[2..4], &emissao[5..7]);
+    v["itens"][0]["dfe_ref"] = json!([chave(&aamm), 1]);
+}
+
+/// A chave de 44 posicoes de uma nota do mes `aamm`, com o digito verificador certo.
+fn chave(aamm: &str) -> String {
+    rustnf::chave_dfe::montar(&rustnf::chave_dfe::Montar {
+        cuf: 35,
+        aamm,
+        emitente: "11222333000181",
+        modelo: 55,
+        serie: 1,
+        numero: 4003,
+        tp_emis: 1,
+        codigo: Some(31_415_926),
+    })
+    .unwrap()
 }
 
 fn trib_sn(v: &mut Value, com_ibs: bool) {
@@ -202,6 +220,8 @@ fn o_fornecimento_incompleto_ou_fora_de_lugar_e_recusado() {
     });
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = Value::Null);
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("14/12/2026"));
+    // a chave referenciada (12/2026) e a data nao dizem o mesmo mes
+    recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-11-30"));
     // a compra nao e' posterior a devolucao
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-12-15"));
 }
@@ -216,14 +236,46 @@ fn a_devolucao_de_compra_sem_o_fornecimento_avisa() {
     assert!(avisa(&v));
     fornecimento(&mut v, 3, None, "2026-12-14");
     assert!(!avisa(&v));
-    // a devolucao que a propria empresa emite de entrada (venda dela que voltou): a origem e' dela
+    // a venda que voltou (a propria empresa emite a entrada): a origem e' dela, e o regime normal nao mudou de grupo
     let mut v = devolucao();
     v["tp_nf"] = json!(0);
     v["itens"][0]["cfop"] = json!("2202");
     assert!(!avisa(&v));
+    // a do Simples mudou em 14/12/2026: a venda daquele mes ou de antes pode ter levado o gIBSCBS
+    for (aamm, quer) in [("2611", true), ("2612", true), ("2701", false)] {
+        let mut v = devolucao_do_simples(1);
+        v["emissao"] = json!("2027-01-15T10:00:00-03:00");
+        v["itens"][0]["ibscbs"]["data"] = json!("2027-01-15");
+        v["tp_nf"] = json!(0);
+        v["itens"][0]["cfop"] = json!("2202");
+        v["itens"][0]["dfe_ref"] = json!([chave(aamm), 1]);
+        trib_sn(&mut v, true);
+        assert_eq!(avisa(&v), quer, "{aamm}");
+    }
     // antes da tabela nao ha' o que espelhar, e a venda comum nao e' devolucao
     let mut v = devolucao();
     v["emissao"] = json!("2026-12-13T10:00:00-03:00");
     v["itens"][0]["ibscbs"]["data"] = json!("2026-12-13");
     assert!(!avisa(&v));
+}
+
+/// O MEI nao informa o grupo: a devolucao da compra dele vai sem ele, e o aviso do regime normal nao pede o que a montagem
+/// recusa.
+#[test]
+fn a_compra_do_mei_volta_sem_o_grupo_e_sem_aviso() {
+    let mut v = devolucao();
+    fornecimento(&mut v, 4, None, "2026-12-14");
+    assert_eq!(campo(&v), "IBSCBS");
+    let avisa = |v: &Value| {
+        let m = montar(&nota_de_json(v).unwrap()).unwrap_or_else(|e| panic!("{e}"));
+        assert!(!m.xml.contains("<IBSCBS>"));
+        m.avisos.iter().any(|a| a.tipo.codigo() == "sem_ibscbs")
+    };
+    v["emissao"] = json!("2027-01-15T10:00:00-03:00");
+    fornecimento(&mut v, 4, None, "2027-01-04");
+    v["itens"][0].as_object_mut().unwrap().remove("ibscbs");
+    assert!(!avisa(&v));
+    // a mesma nota, de fornecedor do regime normal: o grupo faz falta
+    fornecimento(&mut v, 3, None, "2027-01-04");
+    assert!(avisa(&v));
 }

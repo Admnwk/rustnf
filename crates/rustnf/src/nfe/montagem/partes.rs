@@ -415,6 +415,16 @@ pub(crate) fn regime_do_item(n: &Nota, it: &Item, k: &str, emitente: Regime) -> 
             f.emissao.format("%d/%m/%Y")
         )));
     }
+    // a data escolhe a tabela: se a chave referenciada diz outro mes, uma das duas esta' errada
+    let meses = super::seletivo::meses_referenciados(n, it, k)?;
+    let mes = f.emissao.format("%Y-%m").to_string();
+    if !meses.is_empty() && !meses.contains(&mes) {
+        return Err(recusa(format!(
+            "a emissao ({}) nao e' do mes da nota referenciada ({}, pela chave)",
+            f.emissao.format("%d/%m/%Y"),
+            meses.join(", ")
+        )));
+    }
     let vigente = f.emissao >= vigencia("pl_010h", n.tp_amb);
     let origem =
         regime_na_data(f.crt, f.tp_regime_ibscbs, vigente).map_err(|e| recusa(e.to_string()))?;
