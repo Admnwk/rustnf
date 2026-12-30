@@ -198,9 +198,28 @@ impl Inutilizada {
     }
 }
 
-/// A nota da pasta, se a pasta existe e a nota consta dela.
-pub(super) fn local<T: Transporte>(ctx: &Contexto<'_, T>, chave: &str) -> Option<Registro> {
-    ctx.notas.and_then(|n| n.registro(chave).ok())
+/// A nota da pasta, se a pasta existe e a nota consta dela. O indice que nao se le e' erro: a nota pode estar nele.
+pub(super) fn local<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    chave: &str,
+) -> Result<Option<Registro>, ErroNotas> {
+    match ctx.notas.map(|n| n.registro(chave)) {
+        None | Some(Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida)) => Ok(None),
+        Some(r) => r.map(Some),
+    }
+}
+
+/// [`local`] para o evento cujo dado (`informado`) veio no pedido: com ele, o indice que nao se le nao prende o evento, que tem
+/// prazo na SEFAZ. Quem avisa que a pasta nao guardou e' o [`guardar`].
+pub(super) fn local_sem_prender<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    chave: &str,
+    informado: bool,
+) -> Result<Option<Registro>, ErroNotas> {
+    match local(ctx, chave) {
+        Err(_) if informado => Ok(None),
+        r => r,
+    }
 }
 
 /// Guarda o evento registrado ao lado da nota (se ela esta na pasta) e devolve a situacao dela.
@@ -212,7 +231,9 @@ pub(super) fn guardar<T: Transporte>(
     let (Some(notas), Some(proc), DesfechoEvento::Registrado { protocolo, .. }) =
         (ctx.notas, r.proc_evento.as_deref(), &r.desfecho)
     else {
-        return (false, local(ctx, chave).map(|x| x.situacao), None);
+        // CALADO-OK: o evento nao foi registrado, nada havia a guardar, e a situacao que nao se le sai sem ser dita
+        let situacao = local(ctx, chave).ok().flatten().map(|x| x.situacao);
+        return (false, situacao, None);
     };
     match notas.registro(chave) {
         Ok(_) => {}
@@ -256,7 +277,7 @@ pub async fn cancelar<T: Transporte>(
     let chave = chave_limpa(chave);
     // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
     let _vez = super::entrega::vez(ctx)?;
-    let na_pasta = local(ctx, &chave);
+    let na_pasta = local_sem_prender(ctx, &chave, protocolo.is_some())?;
     if let Some(r) = &na_pasta {
         ctx.no_ambiente_da_nota(r, "cancela-la")?;
     }
@@ -296,7 +317,8 @@ pub async fn cancelar<T: Transporte>(
         .await?;
     let (guardado, situacao, aviso) = guardar(ctx, &chave, &r);
     // o indice que nao se lia antes do envio e se le agora: a guarda acabou de achar a nota nele
-    let na_pasta = na_pasta.or_else(|| local(ctx, &chave));
+    // CALADO-OK: o que segue nao se lendo ja' saiu no aviso da guarda
+    let na_pasta = na_pasta.or_else(|| local(ctx, &chave).ok().flatten());
     let duas_notas = (ctx.notas.zip(na_pasta.as_ref()))
         .filter(|_| guardado)
         .and_then(|(n, r)| DuasNotas::depois_do_evento(n, r, Situacao::Cancelada));
@@ -336,7 +358,7 @@ pub async fn corrigir<T: Transporte>(
         .notas
         .map(crate::notas::nfe::NotasNfe::vez_da_carta)
         .transpose()?;
-    let na_pasta = local(ctx, &chave);
+    let na_pasta = local_sem_prender(ctx, &chave, sequencia.is_some())?;
     if let Some(r) = &na_pasta {
         ctx.no_ambiente_da_nota(r, "corrigi-la")?;
     }

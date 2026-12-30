@@ -417,7 +417,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let (situacao, resultado, status) = match &passo.resultado {
             Some(res) => (
                 aplicar_resultado(notas, r, res, false).unwrap_or_else(|e| {
-                    aviso = Some(nao_gravou(&r.chave, &e));
+                    aviso = juntos(aviso.take(), Some(nao_gravou(&r.chave, &e)));
                     Some(r.situacao)
                 }),
                 json_do_resultado(res),
@@ -433,7 +433,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 aviso = None;
             }
             // a gravacao do resultado tambem falhou: e' o mesmo aviso
-            if aviso.as_deref() != Some(a) {
+            if !aviso.as_deref().is_some_and(|x| x.contains(a.as_str())) {
                 aviso = juntos(aviso, Some(a.clone()));
             }
         }
@@ -920,7 +920,6 @@ fn juntos(a: Option<String>, b: Option<String>) -> Option<String> {
     }
 }
 
-/// O aviso da nota cujo resultado a pasta nao gravou.
 /// O certificado e' do emitente da nota (o documento esta na chave de acesso)? Vale a raiz do CNPJ.
 pub(super) fn e_do_certificado(c: &rustnf::assinatura::cert_a1::Certificado, chave: &str) -> bool {
     // CALADO-OK: a chave que nao se le segue o caminho de sempre, e a SEFAZ responde
@@ -968,9 +967,13 @@ async fn so_consultar<T: Transporte>(
             "volte o certificado dela e retome de novo para reenvia-la",
         ));
     }
+    let outro = res.outro_conteudo.then(|| de_outro_conteudo(&r.chave));
     let (situacao, aviso) = match aplicar_resultado(notas, r, &res, false) {
-        Ok(s) => (s, res.outro_conteudo.then(|| de_outro_conteudo(&r.chave))),
-        Err(e) => (Some(r.situacao), Some(nao_gravou(&r.chave, &e))),
+        Ok(s) => (s, outro),
+        Err(e) => (
+            Some(r.situacao),
+            juntos(outro, Some(nao_gravou(&r.chave, &e))),
+        ),
     };
     Ok(Retomada {
         situacao,
@@ -989,6 +992,7 @@ fn nao_leu(chave: &str, e: &ErroNotas) -> String {
     format!("Nota {chave}: a pasta de notas nao leu a NF-e assinada ({e}); nada foi enviado, retome de novo")
 }
 
+/// O aviso da nota cujo resultado a pasta nao gravou.
 fn nao_gravou(chave: &str, e: &dyn std::fmt::Display) -> String {
     format!(
         "Nota {chave}: a pasta de notas nao gravou o resultado ({e}); a nota segue como estava, retome de novo"

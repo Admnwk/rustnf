@@ -102,7 +102,10 @@ pub(super) fn subpastas(pasta: &Path, digitos: usize) -> Result<Vec<PathBuf>, Er
         let nome = nome.to_string_lossy();
         if nome.len() == digitos
             && nome.bytes().all(|b| b.is_ascii_digit())
-            && entrada.path().is_dir()
+            // a pasta que nao se le agora nao some da conta: levaria o mes inteiro
+            && crate::disco::se_ha(&entrada.path(), |c| crate::disco::metadata(c))
+                .map_err(|_| ErroNotas::Leitura)?
+                .is_some_and(|m| m.is_dir())
         {
             saida.push(entrada.path());
         }
@@ -219,6 +222,14 @@ impl Notas {
                         if EVENTOS_DE_CANCELAMENTO.contains(&tipo) {
                             com_cancelamento.insert(chave.to_string());
                         }
+                        continue;
+                    }
+                    // o arquivo alheio nem se abre: preso, ele pararia o indice inteiro
+                    let e_nota = caminho
+                        .file_stem()
+                        .is_some_and(|n| chave_estrita(&n.to_string_lossy()).is_ok());
+                    if !e_nota {
+                        feito.ignorados += 1;
                         continue;
                     }
                     let xml = super::xml_se_ha(&caminho, LIMITE_XML)?;

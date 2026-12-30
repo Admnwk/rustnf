@@ -19,6 +19,7 @@ pub const PRAZO_NACIONAL_HORAS: i64 = 24;
 
 /// Quando a nota foi autorizada: o `dhRecbto` do protocolo guardado, ou, sem ele, quando foi enviada.
 fn autorizada_em(notas: &NotasNfe, chave: &str) -> Option<DateTime<Utc>> {
+    // CALADO-OK: e' so' o aviso do prazo; o cancelamento le a mesma pasta e para com o erro dela
     let r = notas.registro(chave).ok()?;
     let do_protocolo = notas
         .ler_proc(chave)

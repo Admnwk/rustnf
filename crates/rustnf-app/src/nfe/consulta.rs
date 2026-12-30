@@ -138,7 +138,7 @@ pub async fn consultar<T: Transporte>(
     chave: &str,
 ) -> Result<Consultada, Erro> {
     let chave = chave_limpa(chave);
-    let guardada = ctx.notas.and_then(|n| n.registro(&chave).ok());
+    let guardada = super::eventos::local(ctx, &chave)?;
     if let Some(r) = &guardada {
         ctx.no_ambiente_da_nota(r, "consulta-la")?;
     } else {

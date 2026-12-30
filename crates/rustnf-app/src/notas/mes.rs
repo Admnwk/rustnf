@@ -7,8 +7,6 @@
 //! O contador fecha o mes pela competencia (`dCompet` da DPS). O indice nao a guarda (a linha de [`Registro`] nao tem
 //! o campo, e um campo novo faria uma versao antiga recusar o indice novo): ela se le do XML guardado da nota.
 
-use std::path::Path;
-
 use rustnf::nfse::leitura::ler_nfse;
 
 use super::manutencao::LIMITE_XML;
@@ -54,21 +52,20 @@ fn mes_da_competencia(xml: &str) -> Option<String> {
     Some(format!("{ano}-{mes}"))
 }
 
-fn ler_xml_pequeno(caminho: &Path) -> Option<String> {
-    (crate::disco::metadata(caminho).ok()?.len() <= LIMITE_XML)
-        .then(|| crate::disco::read_to_string(caminho).ok())
-        .flatten()
-}
-
 impl Notas {
     /// A competencia (`AAAA-MM`) de uma nota, lida do XML guardado. `None`: a nota nao tem XML na pasta, o XML nao e'
     /// uma NFS-e legivel ou nao traz uma competencia valida.
-    #[must_use]
-    pub fn competencia(&self, registro: &Registro) -> Option<String> {
-        let caminho = self
-            .caminho_do_xml(&registro.chave, &registro.emissao)
-            .ok()?;
-        mes_da_competencia(&ler_xml_pequeno(&caminho)?)
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Leitura`] se o XML existe e nao se le agora: pela emissao, a nota cairia calada em outro mes.
+    pub fn competencia(&self, registro: &Registro) -> Result<Option<String>, ErroNotas> {
+        // CALADO-OK: a linha sem chave ou data que sirva nao tem XML, e quem chama conta a nota que caiu pela emissao
+        let Ok(caminho) = self.caminho_do_xml(&registro.chave, &registro.emissao) else {
+            return Ok(None);
+        };
+        let xml = super::xml_se_ha(&caminho, LIMITE_XML)?;
+        Ok(xml.and_then(|xml| mes_da_competencia(&xml)))
     }
 
     /// A nota foi emitida em ambiente de testes (`tpAmb` 2 da DPS, lido do XML guardado)? Sem XML legivel: `false`
@@ -84,7 +81,7 @@ impl Notas {
     pub fn ambiente_de_teste(&self, registro: &Registro) -> Option<bool> {
         self.caminho_do_xml(&registro.chave, &registro.emissao)
             .ok()
-            .and_then(|c| ler_xml_pequeno(&c))
+            .and_then(|c| super::xml_se_ha(&c, LIMITE_XML).ok().flatten())
             .and_then(|xml| ler_nfse(&xml).ok())
             .and_then(|n| match n.ambiente.trim() {
                 "1" => Some(false),
@@ -100,7 +97,7 @@ impl Notas {
     /// # Errors
     ///
     /// [`ErroNotas::DataInvalida`] se `mes` nao for `AAAA-MM`; [`ErroNotas::Corrompido`] ou [`ErroNotas::Leitura`] do
-    /// indice.
+    /// indice; os de [`Notas::competencia`].
     pub fn do_mes(&self, mes: &str, por: Por) -> Result<NotasDoMes, ErroNotas> {
         let emissao = Filtro::do_mes(mes)?;
         let mes = mes.trim();
@@ -112,7 +109,7 @@ impl Notas {
                         saida.registros.push(r);
                     }
                 }
-                Por::Competencia => match self.competencia(&r) {
+                Por::Competencia => match self.competencia(&r)? {
                     Some(c) if c == mes => saida.registros.push(r),
                     Some(_) => {}
                     None if emissao.aceita(&r) => {

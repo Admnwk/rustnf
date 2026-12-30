@@ -211,3 +211,46 @@ fn faturamento_do_ano_conta_o_valor_ilegivel() {
     let f = notas.faturamento_do_ano(2026).unwrap();
     assert_eq!((f.total, f.notas, f.ilegiveis), (10_000, 1, 1));
 }
+
+/// O XML preso por outro programa (o antivirus, o visualizador) nao muda a nota de mes nem de ano, e o arquivo alheio que nao se
+/// le nao para o indice.
+#[test]
+fn o_xml_que_nao_se_le_agora_nao_tira_a_nota_do_mes_e_o_alheio_nao_para_o_indice() {
+    use crate::disco::falha::{desligar, ligar, Defeito};
+    let p = PastaTemporaria::nova("mes-preso");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    guardar(&notas, 1, "2026-12-02T09:00:00-03:00", "2026-11-30");
+    guardar(&notas, 2, "2027-01-04T09:00:00-03:00", "2026-11-28");
+    let estranho = p.caminho().join("2026/12/x.xml");
+    std::fs::create_dir(&estranho).unwrap();
+    let feito = notas.reindexar().unwrap();
+    assert_eq!((feito.notas, feito.ignorados), (2, 1), "{feito:?}");
+
+    let leituras: [fn(&Notas) -> Option<usize>; 3] = [
+        |n| (n.do_mes("2026-11", Por::Competencia).ok()).map(|d| d.registros.len()),
+        |n| (n.faturamento_do_ano(2026).ok()).map(|f| f.notas),
+        |n| {
+            n.reindexar().ok()?;
+            let pausa = crate::disco::falha::pausar();
+            let quantas = n.listar().unwrap().len();
+            crate::disco::falha::continuar(pausa);
+            Some(quantas)
+        },
+    ];
+    for (i, ler) in leituras.into_iter().enumerate() {
+        for defeito in [Defeito::Preso, Defeito::Piscou, Defeito::Sumiu] {
+            for n in 1..200 {
+                ligar(defeito, n);
+                let achou = ler(&notas);
+                let onde = desligar();
+                assert!(
+                    matches!(achou, None | Some(2)),
+                    "{i} {defeito:?} {n} {onde:?}: {achou:?}"
+                );
+                if onde.is_none() {
+                    break;
+                }
+            }
+        }
+    }
+}

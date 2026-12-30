@@ -300,12 +300,12 @@ fn ler_json<T: for<'de> Deserialize<'de> + Default>(caminho: &Path) -> Result<T,
     serde_json::from_slice(&bytes).map_err(|_| ErroNotas::Corrompido)
 }
 
-/// O XML guardado em `caminho`. `None` = ele nao esta la, passa de `limite` bytes ou nem texto e'; o que existe e nao se le agora
+/// O XML guardado em `caminho`. `None` = ele nao esta la, e' uma pasta, passa de `limite` bytes ou nem texto e'; o que existe e nao se le agora
 /// e' erro: a nota dele nao pode sumir do indice que se refaz.
 fn xml_se_ha(caminho: &Path, limite: u64) -> Result<Option<String>, ErroNotas> {
     let m = crate::disco::se_ha(caminho, |c| crate::disco::metadata(c));
     if m.map_err(|_| ErroNotas::Leitura)?
-        .is_none_or(|m| m.len() > limite)
+        .is_none_or(|m| m.is_dir() || m.len() > limite)
     {
         return Ok(None);
     }

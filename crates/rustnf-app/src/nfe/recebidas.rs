@@ -28,7 +28,7 @@ use super::resposta::{erro_do_evento, json_do_evento};
 use super::{chave_limpa, Contexto};
 use crate::erro::Erro;
 use crate::notas::nfe::{NotasNfe, NotasRecebidas, Recebida, SituacaoRecebida};
-use crate::notas::sem_acento;
+use crate::notas::{sem_acento, ErroNotas};
 
 /// Quantos lotes (de ate 50 documentos) uma sincronizacao le por chamada, se a pessoa nao disser.
 pub const LOTES_PADRAO: usize = 20;
@@ -513,9 +513,14 @@ pub async fn baixar<T: Transporte>(
     let mut r = consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await?;
     let mut dada = None;
     let mut falhou = None;
-    let resumo_so = |p: &NotasRecebidas| p.registro(&chave).ok().filter(|x| !x.completa);
+    // a que nao se le e' erro: sem saber o que ha na pasta, a ciencia pedida deixaria de sair calada
+    let na_pasta = |p: &NotasRecebidas| match p.registro(&chave) {
+        Ok(x) => Ok(Some(x)),
+        Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => Ok(None),
+        Err(e) => Err(e),
+    };
     if ciencia && matches!(r.desfecho, DesfechoDfe::Localizado) {
-        if let Some(x) = resumo_so(&pasta).filter(|x| x.manifestacao.is_empty()) {
+        if let Some(x) = na_pasta(&pasta)?.filter(|x| !x.completa && x.manifestacao.is_empty()) {
             let m = manifestar(ctx, &x.chave, TipoManifestacao::Ciencia, None).await?;
             let registrada = m.resultado.registrado();
             dada = Some(m);
@@ -528,7 +533,12 @@ pub async fn baixar<T: Transporte>(
             }
         }
     }
-    let linha = pasta.registro(&chave).ok();
+    let (linha, nao_leu) = match na_pasta(&pasta) {
+        Ok(x) => (x, None),
+        Err(e) if dada.is_none() => return Err(e.into()),
+        // a ciencia ja' foi pedida, e o erro da pasta nao pode esconde-la: vai como aviso
+        Err(e) => (None, Some(e)),
+    };
     let completa = linha.as_ref().is_some_and(|x| x.completa);
     let avisos: Vec<String> = (dada.as_ref().and_then(|m| m.aviso.as_ref()))
         .map(ToString::to_string)
@@ -539,10 +549,27 @@ pub async fn baixar<T: Transporte>(
                 e.mensagem()
             )
         }))
+        .chain(nao_leu.as_ref().map(|e| {
+            format!("a pasta de notas recebidas nao se leu agora ({e}): confira nela se a nota veio completa")
+        }))
         .collect();
     let aviso = (!avisos.is_empty()).then(|| avisos.join(". "));
     let frase = frase_da_baixa(&r, completa, linha.as_ref(), dada.as_ref());
     let frase = match &aviso {
+        // sem ler a pasta nao se sabe se veio o resumo ou a nota
+        Some(a) if nao_leu.is_some() => {
+            let ciencia = dada.as_ref().map_or_else(String::new, |m| {
+                if m.resultado.registrado() {
+                    "A ciencia foi registrada. ".into()
+                } else {
+                    format!(
+                        "A ciencia da operacao NAO foi registrada: {} ",
+                        m.resultado.frase
+                    )
+                }
+            });
+            format!("{ciencia}{} ATENCAO: {a}.", r.frase)
+        }
         Some(a)
             if !completa && falhou.is_none() && matches!(r.desfecho, DesfechoDfe::Localizado) =>
         {

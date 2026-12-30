@@ -299,7 +299,8 @@ pub(super) fn resolver<T: Transporte>(
     if !outro_conteudo && r.desfecho != DesfechoEvento::SemResposta {
         return None;
     }
-    let antes = local(ctx, &r.chave)?;
+    // CALADO-OK: sem ler a pasta nao ha com que comparar, e fica a frase da biblioteca, que diz o que a SEFAZ respondeu
+    let antes = local(ctx, &r.chave).ok().flatten()?;
     let notas = ctx.notas?;
     let evento = do_pedido(r)?;
     if tem(&antes.eventos, &r.tp_evento, seq_na_pasta) {

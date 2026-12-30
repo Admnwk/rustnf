@@ -782,6 +782,30 @@ fn o_que_nao_se_le_nao_conta_como_ausente() {
         }
     }
     assert!(avisou > 0);
+
+    // o indice que nao se le nao e' "a nota nao esta na pasta"; quem informa o protocolo cancela assim mesmo, com o aviso
+    let indice = l.notas[0].pasta().join("indice.json");
+    let bom = std::fs::read(&indice).unwrap();
+    std::fs::write(&indice, "{").unwrap();
+    let ctx = l.ctx(0);
+    let recusas = [
+        rodar(consultar(&ctx, &chave)).unwrap().err(),
+        rodar(cancelar(&ctx, &chave, JUSTIFICATIVA, None))
+            .unwrap()
+            .err(),
+        rodar(corrigir(&ctx, &chave, JUSTIFICATIVA, None))
+            .unwrap()
+            .err(),
+    ];
+    for e in recusas {
+        let e = e.expect("a pasta nao se leu").to_string();
+        assert!(!e.contains("nao esta na pasta"), "{e}");
+    }
+    let r = rodar(cancelar(&ctx, &chave, JUSTIFICATIVA, Some(&protocolo)))
+        .unwrap()
+        .unwrap();
+    assert!(r.resultado.registrado() && !r.guardado && r.aviso.is_some());
+    std::fs::write(&indice, bom).unwrap();
 }
 
 /// Os arquivos de `pasta` pelo nome, sem o caminho.

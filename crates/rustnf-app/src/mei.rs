@@ -129,7 +129,7 @@ impl Notas {
     ///
     /// # Errors
     ///
-    /// Os de [`Notas::listar`].
+    /// Os de [`Notas::listar`] e de [`Notas::competencia`].
     pub fn faturamento_do_ano(&self, ano: i32) -> Result<Faturamento, ErroNotas> {
         let prefixo = format!("{ano:04}-");
         let mut f = Faturamento::default();
@@ -137,7 +137,7 @@ impl Notas {
             if !matches!(r.situacao, Situacao::Autorizada | Situacao::AnaliseFiscal) {
                 continue;
             }
-            let (mes, pela_emissao) = match self.competencia(&r) {
+            let (mes, pela_emissao) = match self.competencia(&r)? {
                 Some(c) => (c, false),
                 None => (r.emissao.chars().take(7).collect(), true),
             };

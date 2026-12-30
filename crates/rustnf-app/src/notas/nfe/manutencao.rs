@@ -306,13 +306,13 @@ impl NotasNfe {
                         continue;
                     }
                     if let Some(c) = nome.strip_suffix("-procNFe.xml") {
+                        // o arquivo alheio nem se abre: preso, ele pararia o indice inteiro
+                        let Ok(c) = self.chave(c) else {
+                            feito.ignorados += 1;
+                            continue;
+                        };
                         let xml = Self::ler_arquivo(&caminho)?;
-                        match self
-                            .chave(c)
-                            .ok()
-                            .zip(xml)
-                            .and_then(|(c, xml)| self.registro_do_proc(&xml, &caminho, c))
-                        {
+                        match xml.and_then(|xml| self.registro_do_proc(&xml, &caminho, c)) {
                             Some(r) => {
                                 notas.insert(r.chave.clone(), r);
                             }
@@ -329,13 +329,12 @@ impl NotasNfe {
             }
         }
         for (c, caminho) in assinadas {
+            let Ok(c) = self.chave(&c) else {
+                feito.ignorados += 1;
+                continue;
+            };
             let xml = Self::ler_arquivo(&caminho)?;
-            let achada = self
-                .chave(&c)
-                .ok()
-                .zip(xml)
-                .and_then(|(c, xml)| self.registro_da_assinada(&xml, &caminho, c));
-            match achada {
+            match xml.and_then(|xml| self.registro_da_assinada(&xml, &caminho, c)) {
                 Some(r) => {
                     notas.entry(r.chave.clone()).or_insert(r);
                 }
@@ -463,21 +462,31 @@ fn evento_do_arquivo(
     caminho: &Path,
     modelo: &str,
 ) -> Result<Option<EventoLido>, ErroNotas> {
+    let Some(do_nome) = nome_do_evento(nome, modelo) else {
+        return Ok(None);
+    };
     let texto = NotasNfe::ler_arquivo(caminho)?;
-    Ok(texto.and_then(|texto| evento_do_texto(nome, texto, modelo)))
+    Ok(texto.and_then(|texto| evento_do_texto(do_nome, texto)))
+}
+
+/// A chave, o tipo e a sequencia que o nome do arquivo diz.
+fn nome_do_evento<'a>(nome: &'a str, modelo: &str) -> Option<(&'a str, &'a str, u32)> {
+    let mut partes = nome.strip_suffix("-procEventoNFe.xml")?.split('-');
+    let (chave, tipo, seq) = (partes.next()?, partes.next()?, partes.next()?);
+    chave_do_modelo(chave, modelo).ok()?;
+    let sequencia = seq.parse().ok()?;
+    partes.next().is_none().then_some((chave, tipo, sequencia))
 }
 
 /// A chave, o evento e o texto do arquivo.
 type EventoLido = (String, EventoGuardado, String);
 
-fn evento_do_texto(nome: &str, texto: String, modelo: &str) -> Option<EventoLido> {
-    let base = nome.strip_suffix("-procEventoNFe.xml")?;
-    let mut partes = base.split('-');
-    let (chave, tipo, seq) = (partes.next()?, partes.next()?, partes.next()?);
-    chave_do_modelo(chave, modelo).ok()?;
-    let sequencia: u32 = seq.parse().ok()?;
+fn evento_do_texto(
+    (chave, tipo, sequencia): (&str, &str, u32),
+    texto: String,
+) -> Option<EventoLido> {
     let lido = ler_proc_evento(&texto).ok()?;
-    (partes.next().is_none() && lido.tp_evento == tipo && lido.chave == chave).then(|| {
+    (lido.tp_evento == tipo && lido.chave == chave).then(|| {
         (
             chave.to_string(),
             EventoGuardado {
