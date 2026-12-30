@@ -775,7 +775,7 @@ fn voltar_ao_formulario_nao_apaga_a_resposta_sem_retorno(cx: &mut TestAppContext
     abrir_a_nota(cx, &c, &c.chaves.resumo);
     clicar(cx, &c, "recebidas-responder");
     escolher_resposta(cx, &c, Resposta::Confirmar);
-    c.dialogo.update(cx, |d, _| d.em_aberto = true);
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
     clicar(cx, &c, "recebidas-dialogo-enviar");
     let Resultado::Resposta(d, _) = esperar_o_resultado(cx, &c) else {
         panic!("era uma resposta");

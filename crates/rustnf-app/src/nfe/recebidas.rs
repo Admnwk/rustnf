@@ -447,6 +447,12 @@ impl Baixada {
                         Erro::Rede(frase)
                     } else if matches!(e, Erro::Entrada(_)) {
                         Erro::Entrada(frase)
+                    } else if matches!(e, Erro::Uso(_)) {
+                        Erro::Uso(frase)
+                    } else if matches!(e, Erro::NaoEncontrada(_)) {
+                        Erro::NaoEncontrada(frase)
+                    } else if let Erro::Recusa { campo, .. } = e {
+                        Erro::recusa(campo.clone(), frase)
                     } else {
                         e.clone()
                     }

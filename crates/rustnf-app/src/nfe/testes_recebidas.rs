@@ -433,6 +433,23 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     // a falha da pasta segue como falha da pasta (saida 2), e nao como recusa da nota (3)
     assert_eq!(b.erro().unwrap().codigo_saida(), 2);
 
+    // e qualquer outro erro da segunda consulta tambem leva a frase inteira
+    let mut b = b;
+    for e in [
+        Erro::recusa("chNFe", "x"),
+        Erro::Uso("x".into()),
+        Erro::NaoEncontrada("x".into()),
+        Erro::Rede("x".into()),
+    ] {
+        b.falha = Some(e.clone());
+        let erro = b.erro().unwrap();
+        assert_eq!(erro.codigo_saida(), e.codigo_saida());
+        assert!(
+            erro.mensagem().contains("a ciencia foi registrada"),
+            "{erro:?}"
+        );
+    }
+
     // a pasta nao grava a ciencia E a segunda consulta esbarra no 656: o aviso e a hora aparecem os dois
     let c = base();
     let mes = pasta_recebidas(&c).join("2026").join("10");

@@ -559,7 +559,7 @@ fn voltar_ao_formulario_nao_apaga_o_pedido_sem_resposta(cx: &mut TestAppContext)
     abrir_a_nota(cx, &c, &e.autorizada);
     clicar(cx, &c, "nfe-cancelar");
     escrever_no_dialogo(cx, &c, JUSTIFICATIVA);
-    c.dialogo.update(cx, |d, _| d.em_aberto = true);
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
     clicar(cx, &c, "nfe-dialogo-enviar");
     let r = esperar_o_desfecho(cx, &c);
     assert!(
@@ -913,7 +913,7 @@ fn a_recusa_da_inutilizacao_nao_oferece_conferir_uma_nota(cx: &mut TestAppContex
     digitar(cx, &c, "nfe-inutilizar-inicio", "50");
     digitar(cx, &c, "nfe-inutilizar-fim", "52");
     escrever_no_dialogo(cx, &c, "Numeração pulada por falha na impressão");
-    c.dialogo.update(cx, |d, _| d.em_aberto = true);
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
     clicar(cx, &c, "nfe-dialogo-enviar");
     let r = esperar_o_desfecho(cx, &c);
     assert!(

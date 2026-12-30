@@ -38,7 +38,7 @@ use crate::modelo::nfe_config::ambiente_da_nfe;
 use crate::modelo::nfe_entrega::{FormularioDeEntrega, ImagemDaEntrega, IMAGEM_MAXIMA};
 use crate::modelo::nfe_eventos::{
     uf_sem_inutilizacao, DesfechoNfe, FormularioDeCancelamentoNfe, FormularioDeCorrecao,
-    FormularioDeInutilizacao, PedidoNfe,
+    FormularioDeInutilizacao, PedidoNfe, PedidosEmAberto,
 };
 use crate::modelo::nfe_lista::ARetomar;
 use crate::modelo::nfe_resultados::{ConsultaNfe, ResumoDaRetomada};
@@ -168,8 +168,8 @@ pub(super) struct DialogoNfe {
     /// A NF-e ou a NFC-e: a NFC-e usa a pasta `nfce/` e a configuracao de `[nfce]`.
     pub(super) documento: Documento,
     pub(super) config: Config,
-    /// Um pedido deste dialogo saiu e ficou sem resposta. Fica aqui, e nao na fase: voltar ao formulario nao o apaga.
-    pub(super) em_aberto: bool,
+    /// Os pedidos deste dialogo que ficaram sem resposta.
+    pub(super) em_aberto: PedidosEmAberto,
     /// O aviso do prazo nacional de cancelamento da NFC-e (so' a NFC-e cancelada fora das 24 horas): nunca bloqueia.
     pub(super) aviso_de_prazo: Option<String>,
     /// A nota; `None` em inutilizar e retomar.
@@ -304,7 +304,7 @@ impl DialogoNfe {
             texto_oficial_aberto: false,
             tocada: false,
             fase: Fase::Preenchendo,
-            em_aberto: false,
+            em_aberto: PedidosEmAberto::default(),
             texto,
             serie,
             inicio,
@@ -359,7 +359,7 @@ impl DialogoNfe {
         self.alvo = alvo;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
-        self.em_aberto = false;
+        self.em_aberto.limpar();
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
         for e in [
@@ -476,6 +476,18 @@ impl DialogoNfe {
         cx.notify();
     }
 
+    /// O que distingue um pedido do outro no mesmo dialogo: a faixa a inutilizar. Os da nota tem sempre o mesmo evento e a
+    /// mesma sequencia.
+    fn pedido_de_agora(&self) -> String {
+        match self.operacao {
+            Operacao::Inutilizar => {
+                let f = &self.inutilizar;
+                format!("{}/{}-{}", f.serie.trim(), f.inicio.trim(), f.fim.trim())
+            }
+            _ => String::new(),
+        }
+    }
+
     fn executar(
         &mut self,
         passo: Passo,
@@ -487,8 +499,7 @@ impl DialogoNfe {
             return;
         }
         let anterior = self.fase.clone();
-        // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
-        let em_aberto = self.em_aberto;
+        let pedido = self.pedido_de_agora();
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -532,7 +543,8 @@ impl DialogoNfe {
                 Credencial::Falhou(texto) => {
                     this.update_in(cx, |this, window, cx| {
                         let d = DesfechoNfe::Recusado { texto };
-                        this.aplicar(Resposta::Pedido(d.com_o_de_antes(em_aberto)), window, cx);
+                        let d = this.em_aberto.depois_de(&pedido, true, d);
+                        this.aplicar(Resposta::Pedido(d), window, cx);
                     })
                     .ok();
                     return;
@@ -630,25 +642,27 @@ impl DialogoNfe {
                     let d = DesfechoNfe::Recusado {
                         texto: "Não foi possível preparar a chamada de rede.".into(),
                     };
-                    (Resposta::Pedido(d.com_o_de_antes(em_aberto)), 0)
+                    (Resposta::Pedido(d), 0)
                 }
-            };
-            // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao. Sem nada em aberto antes, a
-            // conferencia que nem saiu tambem nao inventa
-            let resposta = match resposta {
-                Resposta::Pedido(d) if passo == Passo::Enviar => {
-                    Resposta::Pedido(d.com_o_de_antes(em_aberto))
-                }
-                Resposta::Pedido(d) if !em_aberto => {
-                    Resposta::Pedido(d.conferido_sem_pedido_em_aberto())
-                }
-                Resposta::Consulta(c) if em_aberto => match c.pedido_em_aberto() {
-                    Some(d) => Resposta::Pedido(d),
-                    None => Resposta::Consulta(c),
-                },
-                r => r,
             };
             this.update_in(cx, |this, window, cx| {
+                // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao
+                let resposta = match resposta {
+                    Resposta::Pedido(d) => Resposta::Pedido(this.em_aberto.depois_de(
+                        &pedido,
+                        passo == Passo::Enviar,
+                        d,
+                    )),
+                    Resposta::Consulta(c) if this.em_aberto.algum() => {
+                        if let Some(d) = c.pedido_em_aberto() {
+                            Resposta::Pedido(d)
+                        } else {
+                            this.em_aberto.limpar();
+                            Resposta::Consulta(c)
+                        }
+                    }
+                    r => r,
+                };
                 this.a_sefaz_tem_ate_a_carta(carta);
                 this.aplicar(resposta, window, cx);
             })
@@ -721,7 +735,6 @@ impl DialogoNfe {
         if matches!(&resposta, Resposta::Pedido(d) if d.registrado()) {
             self.senha_da_sessao = None;
         }
-        self.em_aberto = matches!(&resposta, Resposta::Pedido(d) if d.talvez_registrado());
         self.fase = Fase::Desfecho(resposta);
         if mexeu {
             cx.emit(EventoDialogoNfe::MudouAPasta);
