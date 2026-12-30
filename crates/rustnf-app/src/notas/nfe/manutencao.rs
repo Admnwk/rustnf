@@ -445,8 +445,13 @@ impl NotasNfe {
                 let Some(base) = nome.strip_suffix("-procInutNFe.xml") else {
                     continue;
                 };
+                // o arquivo alheio nem se abre: preso, ele pararia o indice inteiro
+                let Some(do_nome) = nome_da_faixa(base) else {
+                    feito.ignorados += 1;
+                    continue;
+                };
                 let xml = Self::ler_arquivo(&caminho)?;
-                match xml.and_then(|xml| faixa_do_arquivo(base, &ano_txt, &xml)) {
+                match xml.and_then(|xml| faixa_do_arquivo(do_nome, &ano_txt, &xml)) {
                     Some(f) => saida.push(f),
                     None => feito.ignorados += 1,
                 }
@@ -514,23 +519,31 @@ fn ambiente_do_texto(xml: &str) -> &'static str {
     }
 }
 
-/// `<serie>-<inicio>-<fim>` do nome do arquivo (o de homologacao leva a marca no fim), mais o `Id`, o `tpAmb` e o `nProt`
-/// do que esta dentro.
-fn faixa_do_arquivo(base: &str, ano: &str, texto: &str) -> Option<Inutilizacao> {
+/// `<serie>-<inicio>-<fim>` do nome do arquivo (o de homologacao leva a marca no fim).
+fn nome_da_faixa(base: &str) -> Option<(&str, u64, u64)> {
     let mut partes = base
         .strip_suffix(super::FAIXA_DE_TESTE)
         .unwrap_or(base)
         .split('-');
-    let serie = partes.next()?.to_string();
-    let inicio: u64 = partes.next()?.parse().ok()?;
-    let fim: u64 = partes.next()?.parse().ok()?;
+    let serie = partes.next()?;
+    let inicio = partes.next()?.parse().ok()?;
+    let fim = partes.next()?.parse().ok()?;
+    (partes.next().is_none() && fim >= inicio).then_some((serie, inicio, fim))
+}
+
+/// A faixa que o nome diz, mais o `Id`, o `tpAmb` e o `nProt` do que esta dentro.
+fn faixa_do_arquivo(
+    (serie, inicio, fim): (&str, u64, u64),
+    ano: &str,
+    texto: &str,
+) -> Option<Inutilizacao> {
     let id = entre(texto, "<infInut Id=\"", "\"")?.to_string();
     let protocolo = entre(texto, "<nProt>", "</nProt>")
         .unwrap_or_default()
         .to_string();
-    (partes.next().is_none() && fim >= inicio).then_some(Inutilizacao {
+    Some(Inutilizacao {
         id,
-        serie,
+        serie: serie.to_string(),
         inicio,
         fim,
         ano: ano.to_string(),

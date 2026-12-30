@@ -406,7 +406,7 @@ pub struct Baixada {
     pub frase: String,
     /// A ciencia foi registrada, e o que falhou depois dela: a pasta que nao a gravou ou a consulta da nota completa.
     pub aviso: Option<String>,
-    /// O erro da consulta feita depois da ciencia registrada.
+    /// O erro de depois da ciencia registrada: o da segunda consulta ou o da pasta que nao se leu.
     pub falha: Option<Erro>,
 }
 
@@ -590,7 +590,7 @@ pub async fn baixar<T: Transporte>(
         resultado: r,
         frase,
         aviso,
-        falha: falhou,
+        falha: falhou.or(nao_leu.map(Erro::from)),
     })
 }
 

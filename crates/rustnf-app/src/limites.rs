@@ -327,11 +327,9 @@ pub fn reservar(
     let _trava = Trava::obter(&pasta)?;
     // as reservas antes da pasta: a emissao que termina no meio ainda se ve num dos dois lugares
     let mut em_andamento: Vec<(i128, String)> = Vec::new();
-    for e in crate::disco::read_dir(&pasta)
-        .map_err(|_| Erro::Interno)?
-        .flatten()
-    {
-        let p = e.path();
+    for e in crate::disco::read_dir(&pasta).map_err(|_| Erro::Interno)? {
+        // a entrada que nao se lista pode ser a reserva de outra emissao: sem ela, passaria do limite
+        let p = e.map_err(|_| crate::notas::ErroNotas::Leitura)?.path();
         if p.extension().and_then(|x| x.to_str()) != Some("reserva") {
             continue;
         }

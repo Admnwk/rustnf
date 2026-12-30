@@ -342,7 +342,8 @@ impl Armazem {
         let mut todos = Vec::new();
         let mut expirados = Vec::new();
         let mut ilegiveis = Vec::new();
-        for e in entradas.flatten() {
+        for e in entradas {
+            let e = e.map_err(|_| Erro::Interno)?;
             let nome = e.file_name().to_string_lossy().into_owned();
             let Some(id) = nome.strip_suffix(".json").filter(|i| id_valido(i)) else {
                 continue;
