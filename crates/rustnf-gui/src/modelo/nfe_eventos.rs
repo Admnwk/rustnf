@@ -527,7 +527,7 @@ pub(crate) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente
 const NAO_ESTA_REGISTRADO: &str = "O cancelamento não está registrado.";
 
 /// O que se diz do pedido diferente deste, enviado antes, que segue sem resposta.
-const OUTRO_EM_ABERTO: &str =
+pub(super) const OUTRO_EM_ABERTO: &str =
     "Outro pedido, enviado antes deste, continua sem resposta e pode ter sido registrado: confira na SEFAZ.";
 
 /// A recusa por duplicidade (573) que mostra o registro de antes: ele nao esta mais sem resposta. A que so' diz o limite das
@@ -841,7 +841,8 @@ impl DesfechoNfe {
     }
 
     /// Este pedido se decidiu, e outro, diferente e enviado antes, segue sem resposta.
-    fn com_outro_em_aberto(self) -> Self {
+    #[must_use]
+    pub(super) fn com_outro_em_aberto(self) -> Self {
         let junto = |t: String| format!("{t} {OUTRO_EM_ABERTO}").trim_start().to_string();
         match self {
             Self::Registrado {
@@ -858,9 +859,14 @@ impl DesfechoNfe {
                 descricao,
                 orientacao,
             } => Self::Rejeitado {
+                // "nada foi registrado, a nota continua como estava" nao vale com outro sem resposta
+                orientacao: junto(if codigo == "573" {
+                    orientacao
+                } else {
+                    "Esta recusa é só do envio de agora.".into()
+                }),
                 codigo,
                 descricao,
-                orientacao: junto(orientacao),
             },
             Self::NaoRegistrado => Self::SemResposta {
                 texto: junto("A SEFAZ confirma que este pedido não foi registrado.".into()),

@@ -196,7 +196,7 @@ impl Cancelamento {
     /// O cancelamento e o pedido de analise da mesma nota sao pedidos diferentes.
     fn abrir_os_em_aberto(&mut self) {
         let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
-        let nota = format!("{:?} {nota}", self.form.tipo);
+        let nota = format!("{:?} {:?} {nota}", self.form.tipo, self.ambiente());
         self.em_aberto.abrir(nota);
     }
 

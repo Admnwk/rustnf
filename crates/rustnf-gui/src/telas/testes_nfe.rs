@@ -586,6 +586,34 @@ fn voltar_ao_formulario_nao_apaga_o_pedido_sem_resposta(cx: &mut TestAppContext)
 
 // ---------------------------------------------------------------- carta de correcao
 
+/// A consulta da nota responde "autorizada" e nao mostra a carta que ficou sem resposta: ela segue anotada.
+#[gpui_kit::test]
+fn conferir_a_nota_nao_decide_a_carta_sem_resposta(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-corrigir");
+    let sem = DesfechoNfe::SemResposta { texto: "x".into() };
+    c.dialogo.update(cx, |d, cx| {
+        d.em_aberto.anotar("");
+        d.fase = Fase::Desfecho(Resposta::Pedido(sem));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-conferir-pedido");
+    let dialogo = c.dialogo.clone();
+    esperar_ate(cx, "a consulta", move |cx| {
+        cx.update(|cx| {
+            matches!(
+                &dialogo.read(cx).fase,
+                Fase::Desfecho(Resposta::Consulta(_))
+            )
+        })
+    });
+    assert!(cx.update(|cx| c.dialogo.read(cx).em_aberto.algum()));
+}
+
 #[gpui_kit::test]
 fn carta_de_correcao_registra_e_conta_as_cartas(cx: &mut TestAppContext) {
     let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);

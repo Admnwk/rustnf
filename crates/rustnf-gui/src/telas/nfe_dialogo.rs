@@ -360,7 +360,8 @@ impl DialogoNfe {
         self.tocada = false;
         self.fase = Fase::Preenchendo;
         let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
-        self.em_aberto.abrir(format!("{op:?} {nota}"));
+        self.em_aberto
+            .abrir(format!("{op:?} {} {nota}", self.config.nfe.ambiente));
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
         for e in [
@@ -655,12 +656,9 @@ impl DialogoNfe {
                         d,
                     )),
                     Resposta::Consulta(c) if this.em_aberto.algum() => {
-                        if let Some(d) = c.pedido_em_aberto() {
-                            Resposta::Pedido(d)
-                        } else {
-                            this.em_aberto.limpar();
-                            Resposta::Consulta(c)
-                        }
+                        // a consulta da nota nao mostra a carta nem a entrega: mesmo respondida, o pedido segue anotado
+                        c.pedido_em_aberto()
+                            .map_or(Resposta::Consulta(c), Resposta::Pedido)
                     }
                     r => r,
                 };

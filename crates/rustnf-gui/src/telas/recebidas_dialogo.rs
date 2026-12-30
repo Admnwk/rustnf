@@ -189,7 +189,8 @@ impl DialogoRecebidas {
         self.tocada = false;
         self.fase = Fase::Preenchendo;
         let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
-        self.em_aberto.abrir(nota.to_string());
+        self.em_aberto
+            .abrir(format!("{} {nota}", self.config.nfe.ambiente));
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
     }
@@ -404,7 +405,8 @@ impl DialogoRecebidas {
                 } else {
                     self.em_aberto.resolver(&pedido_da(Resposta::Ciencia));
                 }
-                Resultado::Baixa(d)
+                let outra = self.em_aberto.algum() && !d.ciencia_em_aberto();
+                Resultado::Baixa(if outra { d.com_outra_em_aberto() } else { d })
             }
             r => r,
         };

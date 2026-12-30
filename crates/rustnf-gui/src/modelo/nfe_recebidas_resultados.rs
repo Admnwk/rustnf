@@ -23,7 +23,7 @@ use rustnf_app::nfe::{Baixada, Contagem, Manifestada, Sincronizada};
 
 use super::certificado::Gravidade;
 use super::mascara::{frase, PEDIDO_EM_ABERTO};
-use super::nfe_eventos::{DesfechoNfe, SERVICO_PARADO};
+use super::nfe_eventos::{DesfechoNfe, OUTRO_EM_ABERTO, SERVICO_PARADO};
 use super::nfe_recebidas::{hora_de_brasilia, RespostaDada};
 use super::nfe_resultados::contagem;
 
@@ -467,6 +467,29 @@ impl DesfechoBaixa {
         }
     }
 
+    /// Outra resposta a' mesma nota (a confirmacao, por exemplo) ficou sem retorno: a baixa nao a decide.
+    #[must_use]
+    pub fn com_outra_em_aberto(self) -> Self {
+        let junto = |t: String| format!("{t} {OUTRO_EM_ABERTO}");
+        match self {
+            Self::Completa {
+                ciencia_registrada,
+                aviso,
+            } => Self::Completa {
+                ciencia_registrada,
+                aviso: Some(aviso.map_or_else(|| OUTRO_EM_ABERTO.to_string(), junto)),
+            },
+            Self::SoResumo { texto } => Self::SoResumo {
+                texto: junto(texto),
+            },
+            Self::CienciaNaoRegistrada(d) if !d.deixa_em_aberto() => {
+                Self::CienciaNaoRegistrada(Box::new(d.com_outro_em_aberto()))
+            }
+            // a espera, a consulta que falhou e a ciencia nao registrada nada dizem da outra resposta
+            d => d,
+        }
+    }
+
     /// A cor do aviso.
     #[must_use]
     pub fn gravidade(&self) -> Gravidade {
@@ -726,6 +749,25 @@ mod testes {
                 depois.ciencia_em_aberto() && !depois.pode_tentar(),
                 "{depois:?}"
             );
+        }
+        // outra resposta (a confirmacao) sem retorno: a baixa que deu certo e a ciencia recusada avisam dela
+        for d in [
+            DesfechoBaixa::Completa {
+                ciencia_registrada: true,
+                aviso: None,
+            },
+            DesfechoBaixa::SoResumo { texto: "x".into() },
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
+                codigo: "999".into(),
+                descricao: "x".into(),
+                orientacao: orientacao_da_recusa("999").into(),
+            })),
+        ] {
+            let d = d.com_outra_em_aberto();
+            let texto = d.texto();
+            assert!(texto.contains(OUTRO_EM_ABERTO), "{texto}");
+            assert!(!texto.contains("continua como estava"), "{texto}");
+            assert!(!d.ciencia_em_aberto());
         }
         let espera = DesfechoBaixa::Espera { ate }.com_o_de_antes(true).texto();
         assert!(espera.contains("12:00"), "{espera}");
