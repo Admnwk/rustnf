@@ -13,6 +13,7 @@ use gpui_kit::{AppContext as _, Context, Entity, Window};
 
 use super::{EstadoDoRascunho, Fase, LinhaItem, NovaNfe, ESPERA_DO_RASCUNHO};
 use crate::modelo::nfe_campos::CampoItem;
+use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::modelo::nfe_rascunho::Rascunho;
@@ -273,7 +274,25 @@ impl NovaNfe {
 
     /// Grava (ou apaga, se o assistente voltou a ficar vazio) o rascunho, fora da tela.
     pub(super) fn gravar_rascunho(&mut self, cx: &mut Context<Self>) {
-        if !self.pronta || !matches!(self.fase, Fase::Editando) {
+        if matches!(self.fase, Fase::Editando) {
+            // recuperada com o aviso, ela segue marcada ate' a pessoa dizer que entendeu
+            let enviada = matches!(
+                self.rejeicao,
+                Some(DesfechoNfeEmissao::ConfiraNaLista { .. })
+            );
+            self.gravar_o_rascunho(enviada, cx);
+        }
+    }
+
+    /// A venda foi enviada, e nao se sabe daqui se ela saiu: o rascunho fica, marcado, e a janela reaberta avisa.
+    pub(super) fn marcar_o_rascunho(&mut self, cx: &mut Context<Self>) {
+        // a gravacao agendada tiraria a marca
+        self.versao += 1;
+        self.gravar_o_rascunho(true, cx);
+    }
+
+    fn gravar_o_rascunho(&mut self, enviada: bool, cx: &mut Context<Self>) {
+        if !self.pronta {
             return;
         }
         let vazio = self.dados.vazio();
@@ -282,6 +301,7 @@ impl NovaNfe {
         let rascunho = Rascunho {
             dados: self.dados.clone(),
             passo: self.passo,
+            enviada,
         };
         let versao = self.versao;
         cx.spawn(async move |this, cx| {

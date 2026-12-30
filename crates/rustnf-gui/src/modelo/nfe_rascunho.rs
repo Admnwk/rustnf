@@ -25,6 +25,9 @@ pub struct Rascunho {
     pub dados: DadosNfe,
     /// O passo.
     pub passo: PassoNfe,
+    /// Esta venda ja foi enviada, e nao se sabe daqui se ela saiu: a janela reaberta avisa antes de outro envio.
+    #[serde(default)]
+    pub enviada: bool,
 }
 
 #[derive(Serialize)]
@@ -81,6 +84,7 @@ mod testes {
         Rascunho {
             dados: d,
             passo: PassoNfe::OQueVendeu,
+            enviada: false,
         }
     }
 

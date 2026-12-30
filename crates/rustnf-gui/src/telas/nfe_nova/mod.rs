@@ -382,6 +382,12 @@ impl NovaNfe {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio() {
                         this.passo = r.passo;
                         this.aplicar_dados(r.dados, window, cx);
+                        if r.enviada {
+                            this.rejeicao = Some(DesfechoNfeEmissao::ConfiraNaLista {
+                                texto: envio::VENDA_JA_ENVIADA.into(),
+                                em_outra: false,
+                            });
+                        }
                         this.recuperado = true;
                         this.rascunho = EstadoDoRascunho::Salvo;
                         if this.passo == PassoNfe::Conferir {
@@ -477,8 +483,7 @@ impl NovaNfe {
             }
             Fase::Desfecho(d) => {
                 // sem saber se a venda ja saiu, os dados dela tambem nao voltam com o Enviar solto (o rascunho fica)
-                if d.a_venda_tem_nota() || matches!(**d, DesfechoNfeEmissao::ConfiraNaLista { .. })
-                {
+                if !matches!(**d, DesfechoNfeEmissao::Denegada { .. }) {
                     self.dados = DadosNfe::default();
                 }
                 self.fase = Fase::Editando;

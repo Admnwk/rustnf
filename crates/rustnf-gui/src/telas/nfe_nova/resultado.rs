@@ -127,6 +127,11 @@ impl NovaNfe {
                 )
                 .child(div().child(texto.clone()))
                 .into_any_element(),
+            DesfechoNfeEmissao::ConfiraNaLista { texto, .. } => v_flex()
+                .gap_1()
+                .child(div().font_semibold().child("Esta venda já foi enviada"))
+                .child(div().child(texto.clone()))
+                .into_any_element(),
             _ => div().into_any_element(),
         };
         faixa(Gravidade::Erro, "", cx)

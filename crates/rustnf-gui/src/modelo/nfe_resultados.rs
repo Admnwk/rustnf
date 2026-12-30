@@ -338,6 +338,7 @@ impl ResumoDaRetomada {
             .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
             .filter(|f| providencia(f).is_none())
             .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada" | "epec_sem_marca"))
+            .filter(|f| !f.recusa_sem_gravar())
             .count();
         let de_outro = feitos
             .iter()
@@ -367,9 +368,10 @@ impl ResumoDaRetomada {
             String::new()
         };
         let ficou = feitos.iter().any(|f| {
-            f.status == "rejeitada"
-                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
-                && !f.segue_inutilizada()
+            f.recusa_sem_gravar()
+                || (f.status == "rejeitada"
+                    && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+                    && !f.segue_inutilizada())
         });
         let inutilizada = feitos.iter().any(Retomada::segue_inutilizada);
         let (gravidade, texto) = if sem > 0 {
@@ -749,6 +751,11 @@ mod testes {
                 "{erro}"
             );
         }
+        let usado = feita("numero_ja_usado", "reenviou", Some(Situacao::Pendente));
+        let resumo = ResumoDaRetomada::do_resultado(Ok(vec![usado.clone()]));
+        assert!(!resumo.texto.contains("sem resposta"), "{}", resumo.texto);
+        let erro = rustnf_app::nfe::erro_da_retomada(&[usado]).unwrap();
+        assert!(!erro.to_string().contains("sem resultado"), "{erro}");
         // a comum so' ficou porque a pasta nao gravou a recusa: Retomar, e nao o contador
         let mut comum = feita("rejeitada", "reenviou", Some(Situacao::Pendente));
         comum.resultado = serde_json::json!({"cstat": "206"});

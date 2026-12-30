@@ -264,6 +264,15 @@ async fn com_o_numero_do_epec_inutilizado_so_a_original_vale() {
             "{aviso}"
         );
     }
+    // retomada de novo, a original diz o mesmo
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (AUT, inutilizada()),
+    ]);
+    for f in &retomar(&depois(&c, 600)).await.unwrap() {
+        let aviso = f.aviso_inteiro().unwrap();
+        assert!(!aviso.contains("corrija a "), "{aviso}");
+    }
     let do_epec = feitos.iter().find(|f| f.chave == novo).unwrap();
     assert_eq!(do_epec.duas_notas, Some(DuasNotas::SoAOriginalVale));
     let r = c.notas.registro(&novo).unwrap();

@@ -51,7 +51,8 @@ impl DuasNotas {
             }
             Self::EspereOEpec => {
                 "a mesma venda esta num EPEC ainda sem resposta, ou cuja NF-e a SEFAZ recusou: retome os pendentes (ou corrija \
-                 a recusada), e so' cancele esta depois que a outra estiver resolvida"
+                 a recusada), e so' cancele esta depois que a outra estiver resolvida; se o numero da outra estiver \
+                 inutilizado, nao cancele esta e fale com o contador"
             }
             Self::CorrijaEstaAntes => {
                 "a NF-e que esta substituiu tambem esta autorizada, e a SEFAZ recusou esta: corrija esta, com a mesma chave, e \

@@ -1045,10 +1045,14 @@ async fn consultar_substituida<T: Transporte>(
         ),
         (_, Some(Situacao::Autorizada)) if epec_sem_resposta => {
             // CALADO-OK: a linha que nao se le agora fica com o aviso do EPEC sem resposta, que tambem nao manda cancelar
-            let recusada = notas
-                .registro(&r.substituida_por)
-                .is_ok_and(|e| e.ja_recusada);
-            let falta = if recusada {
+            let do_epec = notas.registro(&r.substituida_por).ok();
+            let recusada = do_epec.as_ref().is_some_and(|e| e.ja_recusada);
+            let falta = if do_epec.is_some_and(|e| e.recusa_de_inutilizado()) {
+                format!(
+                    "a NF-e {epec}, do EPEC no lugar dela, nao sera autorizada, com o numero inutilizado: nao cancele esta, e fale \
+                     com o contador"
+                )
+            } else if recusada {
                 format!(
                     "a NF-e {epec}, do EPEC no lugar dela, a SEFAZ ja recusou uma vez: retome de novo ou corrija a {epec}, e so' \
                      cancele esta depois que ela for autorizada"
@@ -1206,6 +1210,7 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
         .filter(|f| !f.espera_a_confirmacao())
         .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada" | "epec_sem_marca"))
+        .filter(|f| !f.recusa_sem_gravar())
         .count();
     let recusadas = feitos
         .iter()
@@ -1269,9 +1274,10 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
-        f.status == "rejeitada"
-            && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
-            && !f.segue_inutilizada()
+        f.recusa_sem_gravar()
+            || (f.status == "rejeitada"
+                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+                && !f.segue_inutilizada())
     });
     let inutilizada = feitos.iter().any(Retomada::segue_inutilizada);
     Some(Erro::recusa(

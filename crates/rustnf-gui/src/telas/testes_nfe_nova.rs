@@ -690,6 +690,48 @@ fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext
     assert!(existe(cx, &c, "nfe-nova-nota-limpa"));
 }
 
+/// A venda enviada sem se saber se saiu: a janela reaberta traz o que foi digitado com o aviso, ate' a pessoa dizer que entendeu.
+#[gpui_kit::test]
+fn a_janela_reaberta_avisa_que_a_venda_ja_foi_enviada(cx: &mut TestAppContext) {
+    let (c, _) = nota_parada(cx);
+    let marcado = |cx: &mut TestAppContext, espera: bool| {
+        let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+        esperar_ate(cx, "a marca do rascunho", move |_| {
+            (servicos.ler_rascunho_nfe(&config)).is_some_and(|r| r.enviada == espera)
+        });
+    };
+    marcado(cx, true);
+    let (janela, raiz) = abrir_janela(cx, Arc::clone(&c.servicos), 1300., 3200.);
+    cx.run_until_parked();
+    let nova = cx.update(|cx| raiz.read(cx).nova_nfe.clone());
+    let n2 = nova.clone();
+    esperar_ate(cx, "o rascunho recuperado", move |cx| {
+        cx.update(|cx| n2.read(cx).recuperado)
+    });
+    cx.update(|cx| {
+        let n = nova.read(cx);
+        assert!(!n.dados.vazio());
+        assert!(
+            matches!(&n.rejeicao, Some(DesfechoNfeEmissao::ConfiraNaLista { texto, .. })
+                if texto.contains("segunda nota"))
+        );
+    });
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.ir_para(Tela::NovaNota, cx);
+            r.escolher_notas(EscolhaDeNotas::Nfe, cx);
+        });
+    });
+    cx.run_until_parked();
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-fechar-rejeicao", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    marcado(cx, false);
+}
+
 /// A venda que ja esta em outra nota nao volta ao formulario: o rascunho dela sai.
 #[gpui_kit::test]
 fn a_venda_em_outra_nota_nao_volta_ao_formulario(cx: &mut TestAppContext) {
@@ -698,6 +740,7 @@ fn a_venda_em_outra_nota_nao_volta_ao_formulario(cx: &mut TestAppContext) {
         let rascunho = Rascunho {
             dados: n.dados.clone(),
             passo: n.passo,
+            enviada: true,
         };
         (n.servicos.gravar_rascunho_nfe(&n.config, &rascunho)).unwrap();
         assert!(n.servicos.ler_rascunho_nfe(&n.config).is_some());

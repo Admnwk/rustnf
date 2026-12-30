@@ -781,11 +781,13 @@ async fn a_correcao_no_modo_normal_transmite_na_hora_e_outra_recusa_nao_solta_o_
     let e = emitir(&c.depois(75), correcao_do_1(), true, Modo::Normal)
         .await
         .unwrap();
-    let frase = enviada(&e).frase();
-    assert!(
-        frase.contains("contador") && !frase.contains("emita de novo"),
-        "{frase}"
-    );
+    let pendentes = listar_pendentes(&c.notas, agora()).unwrap();
+    for frase in [enviada(&e).frase(), pendentes[0].frase()] {
+        assert!(
+            frase.contains("contador") && !frase.contains("de novo"),
+            "{frase}"
+        );
+    }
     c.roteiro(vec![(AUT, envio("100", "Autorizado o uso da NF-e", NPROT))]);
     let e = emitir(&c.depois(90), correcao_do_1(), true, Modo::Normal)
         .await

@@ -51,6 +51,9 @@ enum Feito {
     ),
 }
 
+/// A janela reaberta com a venda que ja tinha sido enviada.
+pub(super) const VENDA_JA_ENVIADA: &str = "Ela foi enviada antes de a janela fechar, e daqui não se sabe se a nota saiu. Use Retomar em Notas e confira se a venda está na lista antes de enviar de novo: outro envio pode ser uma segunda nota.";
+
 /// O envio caiu sem dizer de que nota era, e a retomada ja' passou por todas.
 const CONFIRA_A_VENDA: &str = "O envio parou no meio, e o Retomar já passou por todas as notas que esperavam a SEFAZ. Confira na lista de notas se esta venda está lá antes de emitir outra.";
 
@@ -563,6 +566,8 @@ impl NovaNfe {
                 self.copiada = false;
                 if epec {
                     self.apagar_rascunho(cx);
+                } else {
+                    self.marcar_o_rascunho(cx);
                 }
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
@@ -572,6 +577,8 @@ impl NovaNfe {
             | DesfechoNfeEmissao::ConfiraNaLista { .. } => {
                 if d.a_venda_tem_nota() {
                     self.apagar_rascunho(cx);
+                } else if !matches!(d, DesfechoNfeEmissao::Denegada { .. }) {
+                    self.marcar_o_rascunho(cx);
                 }
                 self.fase = Fase::Desfecho(Box::new(d));
                 cx.emit(EventoNovaNfe::NotaMudou);
@@ -691,6 +698,7 @@ impl NovaNfe {
     /// Fecha o aviso de que a SEFAZ recusou (ou de que nada foi enviado).
     pub(super) fn fechar_rejeicao(&mut self, cx: &mut Context<Self>) {
         self.rejeicao = None;
+        self.gravar_rascunho(cx);
         cx.notify();
     }
 }
