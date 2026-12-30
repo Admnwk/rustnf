@@ -759,6 +759,14 @@ fn o_que_nao_se_le_nao_conta_como_ausente() {
     // recomecar do zero e' o caminho do bloqueio por consumo indevido
     assert!(recebidas.cursor("homologacao", "11222333000181").is_err());
 
+    // a assinada estragada nao esconde o `nfeProc` bom
+    let r = l.registros().remove(0);
+    let proc = l.notas[0].caminho_do_proc(&chave).unwrap();
+    let assinada = proc.with_file_name(format!("{chave}-NFe.xml"));
+    std::fs::write(&assinada, [0xFF, 0xFE]).unwrap();
+    assert!(l.notas[0].xml_da_nota(&r).unwrap().is_some());
+    std::fs::remove_file(&assinada).unwrap();
+
     // a consulta que a pasta nao grava diz o que a SEFAZ respondeu, com o protocolo
     let protocolo = l.registros()[0].protocolo.clone();
     let mut avisou = 0;

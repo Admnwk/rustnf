@@ -185,10 +185,11 @@ pub async fn consultar<T: Transporte>(
     })
 }
 
-/// A pasta falhou depois da resposta: o erro leva o que a SEFAZ disse, com o protocolo.
+/// A pasta falhou depois da resposta: o erro leva o que a SEFAZ disse, com o protocolo. A falha pode ter sido so' ao reler o que ja
+/// se gravou: nao se diz que nada mudou.
 fn sem_gravar(resultado: &Resultado, e: &Erro) -> Erro {
     Erro::Entrada(format!(
-        "{} MAS a pasta de notas nao gravou a resposta ({e}): a nota segue nela como estava; consulte de novo",
+        "{} MAS a pasta de notas falhou depois da resposta ({e}), e a nota pode estar nela como antes: consulte de novo",
         resultado.frase
     ))
 }

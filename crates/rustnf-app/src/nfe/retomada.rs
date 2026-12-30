@@ -79,6 +79,15 @@ impl Retomada {
         }
     }
 
+    /// Outra janela tirou a nota da pasta depois de a lista ser lida.
+    fn tirada_da_pasta(r: &Registro) -> Self {
+        let aviso = format!("Nota {}: outra janela a tirou da pasta", r.chave);
+        Self {
+            situacao: None,
+            ..Self::so_aviso(r, "nada", aviso)
+        }
+    }
+
     /// A SEFAZ tem o EPEC da nota, e outra janela a tirou da pasta: nao ha' o que retomar, e o numero nao esta livre.
     fn epec_sem_nota(r: &Registro, acao: &'static str) -> Self {
         Self {
@@ -335,11 +344,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
             if e == ErroNotas::NaoEncontrada {
                 pendentes.retain(|n| n.chave != r.chave);
-                let aviso = format!("Nota {}: outra janela a tirou da pasta", r.chave);
-                saida.push(Retomada {
-                    situacao: None,
-                    ..Retomada::so_aviso(r, "nada", aviso)
-                });
+                saida.push(Retomada::tirada_da_pasta(r));
                 continue;
             }
             let mut tem_xml = false;
@@ -947,6 +952,7 @@ async fn so_consultar<T: Transporte>(
     };
     let assinada = match notas.ler_assinada(&r.chave) {
         Ok(xml) => xml,
+        Err(ErroNotas::NaoEncontrada) => return Ok(Retomada::tirada_da_pasta(r)),
         Err(e) => return Ok(segue("nada", &nao_leu(&r.chave, &e))),
     };
     let res = match ctx.cliente.consultar(&r.chave, assinada.as_deref()).await {
@@ -1014,6 +1020,7 @@ async fn consultar_substituida<T: Transporte>(
     };
     let assinada = match notas.ler_assinada(&r.chave) {
         Ok(xml) => xml,
+        Err(ErroNotas::NaoEncontrada) => return Ok(Some(Retomada::tirada_da_pasta(r))),
         Err(e) => {
             let aviso = nao_leu(&r.chave, &e);
             return Ok(Some(Retomada::so_aviso(r, "nada", aviso)));

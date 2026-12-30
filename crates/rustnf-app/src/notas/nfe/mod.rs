@@ -359,12 +359,15 @@ impl NotasNfe {
 
     /// O XML que ha da nota, a assinada ou o `nfeProc`: `None` = nenhum dos dois esta na pasta.
     pub(crate) fn xml_da_nota(&self, r: &Registro) -> Result<Option<String>, ErroNotas> {
-        let bytes = match self.bytes_da_assinada(r)? {
-            Some(b) => Some(b),
-            None => crate::disco::bytes_se_ha(&self.caminho(r, "procNFe.xml")?)
-                .map_err(|_| ErroNotas::Leitura)?,
-        };
-        Ok(bytes.and_then(|b| String::from_utf8(b).ok()))
+        // CALADO-OK: a assinada estragada nao diz nada, e o `nfeProc` pode estar bom
+        let assinada = (self.bytes_da_assinada(r)?).and_then(|b| String::from_utf8(b).ok());
+        if assinada.is_some() {
+            return Ok(assinada);
+        }
+        let proc = crate::disco::bytes_se_ha(&self.caminho(r, "procNFe.xml")?);
+        Ok(proc
+            .map_err(|_| ErroNotas::Leitura)?
+            .and_then(|b| String::from_utf8(b).ok()))
     }
 
     fn bytes_da_assinada(&self, r: &Registro) -> Result<Option<Vec<u8>>, ErroNotas> {
