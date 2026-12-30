@@ -499,7 +499,9 @@ impl DialogoNfe {
                     h_flex()
                         .gap_2()
                         .child(voltar)
-                        .when(d.talvez_registrado(), |c| c.child(conferir)),
+                        .when(d.talvez_registrado() && self.alvo.is_some(), |c| {
+ c.child(conferir)
+ }),
                 )
                 .into_any_element(),
             DesfechoNfe::NaoRegistrado => v_flex()

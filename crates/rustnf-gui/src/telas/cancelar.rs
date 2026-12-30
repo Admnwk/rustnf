@@ -212,7 +212,8 @@ impl Cancelamento {
     /// justificativa ja escritos. A marcacao de producao volta desmarcada: e' outro pedido, e se confirma de novo.
     fn pedir_analise(&mut self, cx: &mut Context<Self>) {
         let prazo = matches!(self.fase, Fase::Desfecho(ref d) if d.recusado_por_prazo());
-        if !prazo || self.form.tipo != TipoDeEvento::Cancelar {
+        // com o cancelamento de antes sem resposta, primeiro se confere: ele pode ja valer
+        if !prazo || self.em_aberto || self.form.tipo != TipoDeEvento::Cancelar {
             return;
         }
         let Some(alvo) = self.alvo.as_mut() else {
@@ -228,8 +229,6 @@ impl Cancelamento {
         }
         self.form.justificativa = anterior.justificativa;
         self.fase = Fase::Preenchendo;
-        // a analise e' outro pedido, e este ainda nao saiu
-        self.em_aberto = false;
         cx.notify();
     }
 
@@ -657,7 +656,10 @@ impl Cancelamento {
                 .into_any_element(),
             DesfechoDoCancelamento::Rejeitado { mensagens } => {
                 // na recusa por prazo, "corrija e tente de novo" nao serve: a faixa da oferta diz o que fazer
-                let prazo = tipo == TipoDeEvento::Cancelar && d.recusado_por_prazo();
+                // com o cancelamento de antes sem resposta, a oferta espera a conferencia
+                let prazo = tipo == TipoDeEvento::Cancelar
+                    && d.recusado_por_prazo()
+                    && !d.talvez_registrado();
                 let mut c = v_flex()
                     .id("cancelamento-rejeitado")
                     .gap_3()
@@ -697,8 +699,7 @@ impl Cancelamento {
                             h_flex()
                                 .gap_2()
                                 .child(analise)
-                                .child(voltar)
-                                .when(d.talvez_registrado(), |c| c.child(conferir)),
+                                .child(voltar),
                         );
                     return c.into_any_element();
                 }

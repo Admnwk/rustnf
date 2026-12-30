@@ -904,6 +904,26 @@ fn inutilizar_uma_faixa_registra_e_guarda_na_pasta(cx: &mut TestAppContext) {
     assert_eq!((faixas[0].inicio, faixas[0].fim), (50, 52));
 }
 
+/// A inutilizacao nao tem nota para consultar: a recusa com o pedido de antes em aberto nao oferece a conferencia.
+#[gpui_kit::test]
+fn a_recusa_da_inutilizacao_nao_oferece_conferir_uma_nota(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Rejeitado, false, "MG", 1400.);
+    mostrar_a_nfe(cx, &c, 0);
+    clicar(cx, &c, "nfe-inutilizar");
+    digitar(cx, &c, "nfe-inutilizar-inicio", "50");
+    digitar(cx, &c, "nfe-inutilizar-fim", "52");
+    escrever_no_dialogo(cx, &c, "Numeração pulada por falha na impressão");
+    c.dialogo.update(cx, |d, _| d.em_aberto = true);
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(d @ DesfechoNfe::Rejeitado { .. }) if d.talvez_registrado()),
+        "{r:?}"
+    );
+    assert!(existe(cx, &c, "nfe-voltar"));
+    assert!(!existe(cx, &c, "nfe-conferir-pedido"));
+}
+
 // AC, BA e SP nao recebem mais o pedido (Ajuste SINIEF 40/2026): a tela diz isso no lugar do formulario
 #[gpui_kit::test]
 fn em_sp_a_inutilizacao_se_explica_no_lugar_do_formulario(cx: &mut TestAppContext) {
