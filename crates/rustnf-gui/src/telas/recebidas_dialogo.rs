@@ -275,7 +275,9 @@ impl DialogoRecebidas {
     pub(super) fn fase_em_aberto(&self) -> bool {
         match &self.fase {
             Fase::Desfecho(Resultado::Resposta(d, _)) => {
-                d.deixa_em_aberto() || d.talvez_registrado()
+                d.deixa_em_aberto()
+                    || (d.talvez_registrado()
+                        && !matches!(d, DesfechoNfe::Rejeitado { codigo, .. } if codigo == "656"))
             }
             Fase::Desfecho(Resultado::Baixa(d)) => {
                 matches!(d, DesfechoBaixa::SemResposta { .. }) || d.ciencia_em_aberto()

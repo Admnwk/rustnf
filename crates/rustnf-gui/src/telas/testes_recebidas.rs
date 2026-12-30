@@ -785,6 +785,18 @@ fn voltar_ao_formulario_nao_apaga_a_resposta_sem_retorno(cx: &mut TestAppContext
         "{d:?}"
     );
     assert!(existe(cx, &c, "recebidas-tentar-de-novo"));
+    // o 656 pede espera: a tela nao oferece reenviar na hora
+    c.dialogo.update(cx, |dialogo, cx| {
+        let Fase::Desfecho(Resultado::Resposta(DesfechoNfe::Rejeitado { codigo, .. }, _)) =
+            &mut dialogo.fase
+        else {
+            panic!("era a recusa");
+        };
+        *codigo = "656".into();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(!existe(cx, &c, "recebidas-tentar-de-novo"));
     clicar(cx, &c, "recebidas-voltar");
     std::fs::remove_file(c.notas.parent().unwrap().join("a.pfx")).unwrap();
     clicar(cx, &c, "recebidas-dialogo-enviar");

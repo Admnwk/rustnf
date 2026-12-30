@@ -364,7 +364,8 @@ impl DialogoRecebidas {
                     h_flex()
                         .gap_2()
                         .child(self.botao_de_voltar(dialogo))
-                        .when(d.talvez_registrado(), |c| {
+                        // o 656 pede uma hora de espera: repetir ja' so' estende o bloqueio
+                        .when(d.talvez_registrado() && codigo != "656", |c| {
                             c.child(self.botao_de_tentar(dialogo))
                         }),
                 )

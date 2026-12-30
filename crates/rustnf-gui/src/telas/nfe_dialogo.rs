@@ -480,10 +480,10 @@ impl DialogoNfe {
     /// mesma sequencia.
     fn pedido_de_agora(&self) -> String {
         match self.operacao {
-            Operacao::Inutilizar => {
-                let f = &self.inutilizar;
-                format!("{}/{}-{}", f.serie.trim(), f.inicio.trim(), f.fim.trim())
-            }
+            Operacao::Inutilizar => self.inutilizar.faixa().map_or_else(
+                |_| String::new(),
+                |f| f.identidade(&self.config.nfe.serie.to_string()),
+            ),
             _ => String::new(),
         }
     }

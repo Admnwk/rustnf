@@ -414,6 +414,20 @@ pub struct Faixa {
     pub fim: u64,
 }
 
+impl Faixa {
+    /// A faixa escrita de um jeito so', para saber se dois pedidos sao o mesmo. `serie_padrao`: a da configuracao.
+    #[must_use]
+    pub fn identidade(&self, serie_padrao: &str) -> String {
+        let serie = self.serie.as_deref().unwrap_or(serie_padrao).trim();
+        format!(
+            "{}/{}-{}",
+            serie.trim_start_matches('0'),
+            self.inicio,
+            self.fim
+        )
+    }
+}
+
 impl FormularioDeInutilizacao {
     /// A faixa digitada, ou o motivo de nao servir.
     ///
@@ -508,6 +522,9 @@ pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota qu
 
 /// O fim da frase do servico parado: a SEFAZ respondeu, e o pedido nao foi registrado.
 pub(crate) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente de novo mais tarde.";
+
+/// A SEFAZ respondeu que o cancelamento nao existe: o pedido que ficou sem resposta esta decidido.
+const NAO_ESTA_REGISTRADO: &str = "O cancelamento não está registrado.";
 
 /// O que se diz do pedido diferente deste, enviado antes, que segue sem resposta.
 const OUTRO_EM_ABERTO: &str =
@@ -638,10 +655,7 @@ impl DesfechoNfe {
     pub fn cancelamento_nao_registrado(aviso: Option<DuasNotas>) -> Self {
         match aviso {
             Some(d @ DuasNotas::EspereOEpec) => Self::Recusado {
-                texto: format!(
-                    "O cancelamento não está registrado. {}",
-                    texto_das_duas_notas(d)
-                ),
+                texto: format!("{NAO_ESTA_REGISTRADO} {}", texto_das_duas_notas(d)),
             },
             _ => Self::NaoRegistrado,
         }
@@ -679,7 +693,7 @@ impl DesfechoNfe {
                 match Self::cancelamento_nao_registrado(c.aviso) {
                     // pedir de novo sem a pasta saber do que a SEFAZ tem (uma entrega valendo) so' traria outra recusa
                     Self::NaoRegistrado if c.evento_sem_pasta => Self::Recusado {
-                        texto: format!("O cancelamento não está registrado. {EVENTO_SEM_PASTA}"),
+                        texto: format!("{NAO_ESTA_REGISTRADO} {EVENTO_SEM_PASTA}"),
                     },
                     Self::Recusado { texto } if c.evento_sem_pasta => Self::Recusado {
                         texto: format!("{texto} {EVENTO_SEM_PASTA}"),
@@ -747,7 +761,9 @@ impl DesfechoNfe {
     #[must_use]
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
-            Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
+            Self::Recusado { texto } if em_aberto && !texto.starts_with(NAO_ESTA_REGISTRADO) => {
+                Self::conferencia_nao_feita(&texto)
+            }
             // a recusa pode ser do lote inteiro (o 656, por exemplo) ou vir porque o de antes ja vale: ela nao diz que ele nao entrou
             Self::Rejeitado {
                 codigo,
@@ -785,6 +801,8 @@ impl DesfechoNfe {
                 descricao,
                 orientacao,
             } => ja_estava(codigo, descricao, orientacao),
+            // a SEFAZ respondeu, e a tela recusa pedir de novo por outro motivo (o EPEC da venda, o evento fora da pasta)
+            Self::Recusado { texto } => texto.starts_with(NAO_ESTA_REGISTRADO),
             _ => false,
         }
     }
@@ -1160,6 +1178,26 @@ mod testes {
         let mostrado = recusa("573", "Esta resposta já estava registrada.");
         assert_eq!(p.depois_de("A", true, mostrado.clone()), mostrado);
         assert!(!p.algum());
+        // a conferencia respondeu que o cancelamento nao existe, e a tela manda esperar o EPEC: decidido, sem "tente de novo"
+        for enviado in [false, true] {
+            p.anotar("");
+            let d = DesfechoNfe::cancelamento_nao_registrado(Some(DuasNotas::EspereOEpec));
+            assert_eq!(p.depois_de("", enviado, d.clone()), d);
+            assert!(!p.algum());
+        }
+        // a mesma faixa escrita de outro jeito e' o mesmo pedido
+        let faixa = |serie: &str, inicio: &str, fim: &str| {
+            let f = FormularioDeInutilizacao {
+                serie: serie.into(),
+                inicio: inicio.into(),
+                fim: fim.into(),
+                ..FormularioDeInutilizacao::default()
+            };
+            f.faixa().unwrap().identidade("1")
+        };
+        assert_eq!(faixa("", "12", ""), faixa("001", "012", "12"));
+        assert_ne!(faixa("", "12", ""), faixa("2", "12", ""));
+        assert_ne!(faixa("", "12", ""), faixa("", "12", "13"));
         // a conferencia que nao decide nao poe na conta o que a SEFAZ parada ja tinha negado
         p.depois_de("A", false, sem());
         assert!(!p.algum());
