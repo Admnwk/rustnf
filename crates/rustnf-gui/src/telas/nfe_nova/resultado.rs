@@ -744,7 +744,15 @@ impl NovaNfe {
                         cx,
                     ))
                     .child(linha_de_resumo("Série", serie.clone(), cx))
-                    .child(linha_de_resumo("Protocolo do EPEC", protocolo.clone(), cx))
+                    .child(linha_de_resumo(
+                        "Protocolo do EPEC",
+                        if protocolo.is_empty() {
+                            "não está na pasta de notas".to_string()
+                        } else {
+                            protocolo.clone()
+                        },
+                        cx,
+                    ))
                     .child(self.quadro_da_chave(chave, cx))
                     .children(da_pasta.clone().map(|a| {
                         faixa(Gravidade::Aviso, a, cx)

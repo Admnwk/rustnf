@@ -705,7 +705,8 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
     esperar_ate(cx, "o aviso do EPEC fora da pasta", move |cx| {
         cx.update(|cx| {
             matches!(&nova.read(cx).fase, Fase::Desfecho(d)
-                if matches!(&**d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(_), .. }))
+                if matches!(&**d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }
+                    if a.contains("não tem o protocolo")))
         })
     });
     assert!(existe(cx, &c, "nfe-epec-fora-da-pasta"));
@@ -734,6 +735,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Aviso,
         situacao: Some(Situacao::Pendente),
         enviada: false,
+        epec_sem_nota: None,
     };
     let autorizada = DesfechoNfeEmissao::Autorizada {
         chave: epec.chave.clone(),
@@ -751,6 +753,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Erro,
         situacao: Some(Situacao::Epec),
         enviada: true,
+        epec_sem_nota: None,
     };
     let resumo = ResumoDaRetomada {
         gravidade: da_primeira.gravidade,

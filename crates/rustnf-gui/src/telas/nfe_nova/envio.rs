@@ -19,7 +19,9 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
-use crate::modelo::nfe_emissao::{motivo_da_denegada, DesfechoNfeEmissao, OUTRO_CONTEUDO};
+use crate::modelo::nfe_emissao::{
+    motivo_da_denegada, numero_e_serie, DesfechoNfeEmissao, OUTRO_CONTEUDO,
+};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
@@ -669,6 +671,14 @@ fn depois_da_retomada(
     let chave = chave?;
     let lida = servicos.ler_nfe(config, &chave);
     let enviada = resumo.linhas.iter().any(|l| l.chave == chave && l.enviada);
+    let epec_sem_nota = (resumo.linhas.iter())
+        .find(|l| l.chave == chave)
+        .and_then(|l| {
+            Some((
+                l.epec_sem_nota.clone()?,
+                crate::modelo::mascara::frase(&l.texto),
+            ))
+        });
     // recusada de novo, em EPEC: sai corrigida com a mesma chave
     if let Some(r) = lida.as_ref().ok().map(|n| &n.registro) {
         if let Some(corrige) = CorrecaoNfe::da_linha(r).filter(|_| r.corrigivel()) {
@@ -711,16 +721,28 @@ fn depois_da_retomada(
                 na_pasta: true,
                 // sem o protocolo, a pasta so' tem a situacao: ela nao guardou o EPEC, e a linha da retomada diz por que
                 aviso: n.registro.protocolo_epec.is_empty().then(|| {
-                    (resumo.linhas.iter())
-                        .find(|l| l.chave == n.registro.chave)
-                        .map_or_else(
-                            || "O EPEC foi registrado, mas a pasta de notas não guardou o registro dele: não peça de novo.".into(),
-                            |l| crate::modelo::mascara::frase(&l.texto),
-                        )
+                    let linha = (resumo.linhas.iter()).find(|l| l.chave == n.registro.chave);
+                    format!(
+                        "O EPEC está registrado, mas a pasta de notas não tem o protocolo dele: não peça de novo. {}",
+                        // CALADO-OK: sem a linha da retomada, a frase acima ja diz o que falta e o que nao fazer
+                        linha.map_or_else(String::new, |l| crate::modelo::mascara::frase(&l.texto))
+                    )
                 }),
             })
         }
         Ok(_) => None,
+        // saiu da pasta com o EPEC registrado: o numero nao esta livre, e nao se manda outra nota
+        Err(ErroTela::NotaAusente) if epec_sem_nota.is_some() => {
+            let (numero, serie) = numero_e_serie(&chave);
+            epec_sem_nota.map(|(protocolo, texto)| DesfechoNfeEmissao::EpecRegistrado {
+                chave,
+                numero,
+                serie,
+                protocolo,
+                aviso: Some(texto),
+                na_pasta: false,
+            })
+        }
         // saiu da pasta: a SEFAZ recusou e o numero voltou a ficar livre
         Err(ErroTela::NotaAusente) => Some(DesfechoNfeEmissao::Rejeitada {
             cstat: String::new(),

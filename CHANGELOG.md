@@ -11,6 +11,8 @@
   correção, a inutilização, a entrega e a resposta às notas recebidas.
 * **Notas recebidas:** a manifestação que a SEFAZ registrou e a pasta não conseguiu gravar volta com o protocolo e um aviso. Antes voltava como erro, e a
   pessoa podia pedir de novo.
+* **Contingência (EPEC) registrada que a pasta não conseguiu gravar:** a tela e o Retomar dizem que o EPEC existe, por que a pasta não gravou e o que fazer com a
+  nota. Antes a tela mostrava sucesso sem aviso, e o Retomar dizia que a nota seguia como estava.
 * **Consulta da NFS-e pela DPS:** se a Sefin não a acha e a nota da pasta é do outro ambiente, a resposta diz isso.
 * **NFS-e com a chave colada com espaços ou pontos:** o cancelamento era registrado, mas a nota da pasta não era marcada.
 * A 0.62.0 não teve os programas publicados: o que ela traz, abaixo, sai nesta versão.

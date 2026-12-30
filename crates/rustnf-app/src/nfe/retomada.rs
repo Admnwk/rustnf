@@ -363,7 +363,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             status,
         });
     }
-    let mut avisos_do_epec: Vec<(String, super::AvisoDaPasta)> = Vec::new();
+    let mut avisos_do_epec: Vec<(String, String)> = Vec::new();
     for r in a_registrar {
         match registrar_de_novo(ctx, r, agora).await {
             Ok(Registrada::NoAmbienteNacional(r, aviso)) => {
@@ -410,7 +410,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let do_epec = avisos_do_epec
             .iter()
             .find(|(c, _)| *c == r.chave)
-            .map(|(_, a)| a.to_string());
+            .map(|(_, a)| a.clone());
         match transmitir(ctx, r).await {
             Ok(mut feito) => {
                 feito.aviso = juntos(feito.aviso, do_epec);
@@ -496,7 +496,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
 /// O que o novo registro do EPEC deu.
 enum Registrada {
     /// O Ambiente Nacional tem o EPEC: falta transmitir a NF-e. O aviso e' o da pasta que nao guardou o evento.
-    NoAmbienteNacional(Box<Registro>, Option<super::AvisoDaPasta>),
+    NoAmbienteNacional(Box<Registro>, Option<String>),
     /// Recusado (a nota saiu da pasta, se a recusa prova que nao ha EPEC) ou ainda sem resposta.
     Ainda(Box<Retomada>),
 }
@@ -704,17 +704,42 @@ async fn registrar_de_novo<T: Transporte>(
     let (_, situacao, aviso) = guardar(ctx, &r.chave, &res);
     if situacao == Some(Situacao::Epec) || res.registrado() || res.ja_registrado {
         // o 573 prova que o Ambiente Nacional tem o EPEC desta nota, ainda que a UF nao saiba: ela nunca mais se descarta
-        return Ok(match notas.marcar_epec(&r.chave) {
-            Ok(marcada) => Registrada::NoAmbienteNacional(Box::new(marcada), aviso),
-            // o evento existe, e falta transmitir a NF-e: aqui se manda retomar, e nao "nao repita"
-            Err(e) => ainda(
-                "registrou",
-                format!(
-                    "o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao)",
-                    super::AvisoDaPasta::from(e).motivo
-                ),
-            ),
-        });
+        let resultado = json_do_evento(&res);
+        // CALADO-OK: o 573 nao traz o protocolo, e o aviso sai sem ele
+        let protocolo = resultado["protocolo"].as_str().unwrap_or("");
+        // a pasta que nao guardou o evento nao tem o protocolo: ele vai no aviso
+        let anote = if protocolo.is_empty() {
+            String::new()
+        } else {
+            format!(". Anote o protocolo do EPEC: {protocolo}")
+        };
+        let e = match notas.marcar_epec(&r.chave) {
+            Ok(marcada) => {
+                let aviso = aviso.map(|a| format!("{a}{anote}"));
+                return Ok(Registrada::NoAmbienteNacional(Box::new(marcada), aviso));
+            }
+            Err(e) => e,
+        };
+        // outra janela tirou a nota da pasta: nao ha' o que retomar
+        let sumiu = matches!(e, ErroNotas::NaoEncontrada);
+        let texto = if sumiu {
+            format!(
+                "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a nota saiu da pasta durante o envio, e a NF-e NAO foi transmitida: fale com o contador antes de emitir outra{anote}",
+                r.chave
+            )
+        } else {
+            // falta transmitir a NF-e: aqui se manda retomar, e nao "nao repita"
+            format!(
+                "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao){anote}",
+                r.chave,
+                super::AvisoDaPasta::from(e).motivo
+            )
+        };
+        return Ok(Registrada::Ainda(Box::new(Retomada {
+            resultado,
+            situacao: (!sumiu).then_some(r.situacao),
+            ..Retomada::so_aviso(r, "registrou", texto)
+        })));
     }
     let recusado = epec_recusado(&res.desfecho).filter(|(cstat, _)| !recusa_do_momento(cstat));
     if let Some((cstat, motivo)) = recusado {

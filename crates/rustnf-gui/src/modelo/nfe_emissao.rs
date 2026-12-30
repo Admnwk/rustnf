@@ -640,7 +640,8 @@ impl DesfechoNfeEmissao {
 }
 
 /// O numero e a serie que a chave de 44 posicoes traz (serie nas posicoes 22 a 24, numero de 25 a 33).
-fn numero_e_serie(chave: &str) -> (String, String) {
+#[must_use]
+pub fn numero_e_serie(chave: &str) -> (String, String) {
     let pega = |de: usize, ate: usize| -> String {
         chave
             .get(de..ate)

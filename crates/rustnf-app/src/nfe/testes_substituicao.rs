@@ -1564,7 +1564,7 @@ async fn o_epec_que_a_pasta_nao_guardou_avisa_mesmo_com_a_nota_autorizada() {
     assert_eq!(
         feitos[0].aviso,
         Some(format!(
-            "{}. Motivo: nao foi possivel gravar na pasta de notas",
+            "{}. Motivo: nao foi possivel gravar na pasta de notas. Anote o protocolo do EPEC: {NPROT_EPEC}",
             super::eventos::AVISO_EVENTO_SEM_PASTA
         )),
         "{antes} arquivos no mes"
@@ -1603,6 +1603,36 @@ async fn o_epec_registrado_com_a_pasta_ilegivel_nao_segue_como_estava() {
         assert!(aviso.contains(parte), "{aviso}");
     }
     assert!(!aviso.contains("NAO repita"), "{aviso}");
+    assert!(aviso.contains(NPROT_EPEC), "{aviso}");
+    assert_eq!(feitos[0].resultado["protocolo"], NPROT_EPEC);
+    assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+}
+
+/// Outra janela tirou a nota da pasta enquanto o EPEC se registrava: nao se manda retomar o que nao esta na lista.
+#[tokio::test]
+async fn o_epec_registrado_da_nota_que_saiu_da_pasta_nao_manda_retomar() {
+    let c = Cenario::novo("nfe-epec-nota-sumiu", vec![(EVT, tempo()), (CON, tempo())]);
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    let (raiz, da_nota) = (c.pasta.caminho().join("notas"), chave.clone());
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (
+            EVT,
+            Resp::Din(Box::new(move |_| {
+                let outra = crate::notas::nfe::NotasNfe::abrir(&raiz).unwrap();
+                outra.descartar_pendente(&da_nota).unwrap();
+                evento("136", "Evento registrado", NPROT_EPEC)
+            })),
+        ),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert_eq!(feitos[0].situacao, None, "{aviso}");
+    assert!(
+        aviso.contains("saiu da pasta") && aviso.contains(NPROT_EPEC),
+        "{aviso}"
+    );
+    assert!(!aviso.contains("retome"), "{aviso}");
 }
 
 /// O EPEC se registrou, a pasta nao o guardou, e a transmissao tambem nao se gravou: os dois avisos aparecem.
@@ -1629,6 +1659,7 @@ async fn a_falha_da_transmissao_nao_esconde_o_epec_que_a_pasta_nao_guardou() {
         aviso.contains(super::eventos::AVISO_EVENTO_SEM_PASTA) && aviso.contains("Motivo: "),
         "{aviso}"
     );
+    assert!(aviso.contains(NPROT_EPEC), "{aviso}");
 }
 
 /// O vinculo novo apaga o 217 de uma consulta antiga: entre um EPEC e outro a nota foi reenviada, e pode ter saido.

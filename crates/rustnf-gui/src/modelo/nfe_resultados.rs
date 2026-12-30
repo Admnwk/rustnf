@@ -263,6 +263,8 @@ pub struct LinhaDaRetomada {
     pub situacao: Option<Situacao>,
     /// A SEFAZ nao a tinha: a retomada a enviou (e nao so' achou a que ja estava la').
     pub enviada: bool,
+    /// O EPEC se registrou e a nota saiu da pasta: o protocolo dele (vazio = a SEFAZ nao o disse).
+    pub epec_sem_nota: Option<String>,
 }
 
 /// O que a retomada fez com o lote.
@@ -433,6 +435,14 @@ fn enviou(f: &Retomada) -> bool {
     matches!(f.acao, "reenviou" | "transmitiu" | "registrou")
 }
 
+/// O protocolo do EPEC registrado de uma nota que ja nao esta na pasta.
+fn epec_sem_nota(f: &Retomada) -> Option<String> {
+    let registrado = (f.acao, f.status) == ("registrou", "") && !f.resultado.is_null();
+    // CALADO-OK: sem o protocolo, a tela diz que ele nao veio
+    (registrado && f.situacao.is_none())
+        .then(|| f.resultado["protocolo"].as_str().unwrap_or_default().into())
+}
+
 fn linha(f: &Retomada) -> LinhaDaRetomada {
     if let Some(aviso) = providencia(f) {
         return LinhaDaRetomada {
@@ -442,6 +452,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             gravidade: Gravidade::Aviso,
             situacao: f.situacao,
             enviada: enviou(f),
+            epec_sem_nota: epec_sem_nota(f),
         };
     }
     if (f.acao, f.status) == ("registrou", "rejeitada") {
@@ -462,6 +473,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             gravidade: Gravidade::Erro,
             situacao: f.situacao,
             enviada: enviou(f),
+            epec_sem_nota: epec_sem_nota(f),
         };
     }
     let (gravidade, texto) = match (f.status, f.situacao) {
@@ -568,6 +580,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         gravidade,
         situacao: f.situacao,
         enviada: enviou(f),
+        epec_sem_nota: epec_sem_nota(f),
     }
 }
 
@@ -582,6 +595,17 @@ mod testes {
         assert_eq!(contagem(1, "nota segue", "notas seguem"), "1 nota segue");
         assert_eq!(contagem(0, "nota segue", "notas seguem"), "0 notas seguem");
         assert_eq!(contagem(3, "nota segue", "notas seguem"), "3 notas seguem");
+    }
+
+    /// So' o EPEC registrado cuja nota saiu da pasta traz o protocolo; a nota que so' outra janela resolveu, nao.
+    #[test]
+    fn o_epec_da_nota_que_saiu_da_pasta_traz_o_protocolo() {
+        let mut f = feita("", "registrou", None);
+        assert_eq!(linha(&f).epec_sem_nota, None);
+        f.resultado = serde_json::json!({"protocolo": "891"});
+        assert_eq!(linha(&f).epec_sem_nota.as_deref(), Some("891"));
+        f.situacao = Some(Situacao::Pendente);
+        assert_eq!(linha(&f).epec_sem_nota, None);
     }
 
     fn feita(status: &'static str, acao: &'static str, s: Option<Situacao>) -> Retomada {
