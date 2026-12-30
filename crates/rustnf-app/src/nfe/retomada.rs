@@ -517,8 +517,13 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             }
         }
     }
-    for f in saida.iter_mut().filter(|f| f.status == "numero_pulado") {
-        dizer_se_a_venda_ficou_sem_nota(notas, f);
+    for f in &mut saida {
+        if f.status == "numero_pulado" {
+            dizer_se_a_venda_ficou_sem_nota(notas, f);
+        } else if f.a_fazer() == "inutilizar" && nunca_sera_autorizada(notas, f.substituida_por()) {
+            f.aviso = juntos(f.aviso.take(), Some(SEM_NOTA_NENHUMA.into()));
+            f.resultado["sem_nota"] = json!(true);
+        }
     }
     // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
     let sem_valor: Vec<(String, String)> = saida
@@ -689,10 +694,23 @@ fn encerrar_a_substituida<T: Transporte>(
     })
 }
 
+/// A SEFAZ nao tem a original, e a do EPEC no lugar dela tem o numero inutilizado.
+const SEM_NOTA_NENHUMA: &str = "a NF-e do EPEC no lugar dela nao sera autorizada, com o numero inutilizado: a venda ficou sem nota, fale com o contador";
+
+/// A NF-e do EPEC `chave` foi recusada com o numero inutilizado?
+fn nunca_sera_autorizada(notas: &NotasNfe, chave: &str) -> bool {
+    // CALADO-OK: a que nao se le agora fica com a linha dela, que diz por que
+    !chave.is_empty()
+        && notas
+            .registro(chave)
+            .is_ok_and(|e| e.situacao == Situacao::Epec && e.recusa_de_inutilizado())
+}
+
 /// A nota que saiu da pasta com o numero pulado: se a do EPEC, no lugar dela, foi cancelada ou denegada (ate' nesta mesma
 /// retomada), a venda ficou sem nota nenhuma, e a linha o diz.
 fn dizer_se_a_venda_ficou_sem_nota(notas: &NotasNfe, f: &mut Retomada) {
     let aviso = match notas.registro(f.substituida_por()).map(|e| e.situacao) {
+        Ok(Situacao::Epec) if nunca_sera_autorizada(notas, f.substituida_por()) => SEM_NOTA_NENHUMA,
         Ok(Situacao::Epec | Situacao::Autorizada | Situacao::Pendente) => return,
         Ok(_) | Err(ErroNotas::NaoEncontrada) => {
             "a NF-e do EPEC no lugar dela tambem nao vale: a venda ficou sem nota"

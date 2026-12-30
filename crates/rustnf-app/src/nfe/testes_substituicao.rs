@@ -516,6 +516,34 @@ async fn numero_pulado_com_o_epec_sem_valor_diz_que_a_venda_ficou_sem_nota() {
     );
 }
 
+/// A NF-e do EPEC com o numero inutilizado nunca sera autorizada: sem a original na SEFAZ, a venda ficou sem nota, na UF que
+/// inutiliza e na que nao inutiliza mais.
+#[tokio::test]
+async fn sem_a_original_e_com_o_epec_inutilizado_a_venda_ficou_sem_nota() {
+    for (inicio, depois_de, status) in [
+        (5, 900, "nao_recebida"),
+        (SEM_INUTILIZACAO, SEM_INUTILIZACAO + 3605, "numero_pulado"),
+    ] {
+        let (c, pendente, _) = com_substituida(&format!("nfe-subst-epec-206-{status}")).await;
+        let roteiro = || {
+            vec![
+                (CON, consulta("217", NAO_CONSTA, "")),
+                (AUT, envio("206", "Rejeicao: NF-e inutilizada", "")),
+            ]
+        };
+        c.roteiro(roteiro());
+        retomar(&depois(&c, inicio)).await.unwrap();
+        c.roteiro(roteiro());
+        let feitos = retomar(&depois(&c, depois_de)).await.unwrap();
+        let f = feitos.iter().find(|f| f.chave == pendente).unwrap();
+        assert_eq!(f.status, status);
+        let aviso = f.aviso.as_deref().unwrap();
+        assert!(f.venda_sem_nota() && aviso.contains("contador"), "{aviso}");
+        // a chave de idempotencia da original segue com a nota do EPEC, na pasta ou depois de a original sair dela
+        assert!(super::segura_a_chave(&c.notas, &pendente, None, &c.config).unwrap());
+    }
+}
+
 /// Outra janela resolveu a nota enquanto a SEFAZ respondia: a pasta nao a tira.
 #[tokio::test]
 async fn so_a_pendente_substituida_se_encerra() {

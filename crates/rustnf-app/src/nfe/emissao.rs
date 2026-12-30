@@ -397,13 +397,20 @@ pub fn segura_a_chave(
     tp_amb: Option<&Value>,
     config: &crate::config::Config,
 ) -> Result<bool, Erro> {
+    Ok(nota_da_venda(notas, chave)?.is_some_and(|r| {
+        super::ambiente_do_pedido(tp_amb, config) != Ambiente::Producao
+            || r.ambiente != "homologacao"
+    }))
+}
+
+/// A nota da pasta que tem a venda de `chave`: ela mesma ou, se ja saiu da pasta, a do EPEC posto no lugar dela.
+fn nota_da_venda(notas: &NotasNfe, chave: &str) -> Result<Option<Registro>, ErroNotas> {
     match notas.registro(chave) {
-        Ok(r) => Ok(
-            super::ambiente_do_pedido(tp_amb, config) != Ambiente::Producao
-                || r.ambiente != "homologacao",
-        ),
-        Err(ErroNotas::NaoEncontrada) => Ok(false),
-        Err(e) => Err(e.into()),
+        Ok(r) => Ok(Some(r)),
+        Err(ErroNotas::NaoEncontrada) => {
+            Ok((notas.listar()?.into_iter()).find(|r| r.substitui == chave))
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -424,9 +431,9 @@ fn conferir_a_chave_anterior(
     if corrige.is_some_and(|c| c.registro.chave == chave) {
         return Ok(());
     }
-    let r = match notas.registro(&chave) {
-        Ok(r) => r,
-        Err(ErroNotas::NaoEncontrada) => return Ok(()),
+    let r = match nota_da_venda(notas, &chave) {
+        Ok(Some(r)) => r,
+        Ok(None) => return Ok(()),
         // a chave anotada nao e' chave de NF-e (registro de idempotencia estragado): nao ha como saber se a chamada
         // anterior emitiu, e emitir de novo pode fazer a segunda nota
         Err(ErroNotas::ChaveInvalida) => {
@@ -447,9 +454,10 @@ fn conferir_a_chave_anterior(
         ""
     };
     Err(Erro::Conflito(format!(
-        "esta chave de idempotencia ja emitiu a nota {} da serie {} (chave {chave}, {}){mais}: consulte-a em vez de emitir de novo",
+        "esta chave de idempotencia ja emitiu a nota {} da serie {} (chave {}, {}){mais}: consulte-a em vez de emitir de novo",
         r.numero,
         r.serie,
+        r.chave,
         r.situacao.texto()
     )))
 }

@@ -449,8 +449,13 @@ fn providencia(f: &Retomada) -> Option<String> {
         .filter(|_| !f.a_fazer().is_empty() && f.status != "epec_vencido")?;
     Some(match (f.a_fazer(), f.status) {
         ("inutilizar", _) => format!(
-            "a SEFAZ não tem esta nota: use Inutilizar números com o {}",
-            f.numero
+            "a SEFAZ não tem esta nota: use Inutilizar números com o {}{}",
+            f.numero,
+            if f.venda_sem_nota() {
+                ". A do EPEC no lugar dela também não será autorizada: a venda ficou sem nota, fale com o seu contador"
+            } else {
+                ""
+            }
         ),
         ("consultar", "nao_recebida") if f.espera_a_confirmacao() => {
             "a SEFAZ não tem esta nota, trocada por outra em EPEC. Use Retomar de novo daqui a 1 hora, para confirmar: aí ela sai da lista"

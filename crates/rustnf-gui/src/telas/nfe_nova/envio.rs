@@ -629,6 +629,8 @@ impl NovaNfe {
             }
             DesfechoNfeEmissao::Rejeitada { passo, .. } => {
                 // volta a editar, com os dados intactos, no passo onde o problema se resolve
+                // a SEFAZ respondeu a esta venda: se outro envio dela tivesse nota na pasta, este nem sairia
+                self.ja_enviada = false;
                 self.passo = *passo;
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
@@ -647,6 +649,7 @@ impl NovaNfe {
                 self.gravar_rascunho(cx);
             }
             DesfechoNfeEmissao::EpecRecusado { .. } => {
+                self.ja_enviada = false;
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
                 self.gravar_rascunho(cx);
