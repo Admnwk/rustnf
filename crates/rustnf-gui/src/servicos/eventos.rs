@@ -206,7 +206,7 @@ pub async fn conferir_evento(
     }
     let emissor = match fabrica.criar(preparo) {
         Ok(e) => e,
-        Err(e) => return recusado(e.texto()),
+        Err(e) => return DesfechoDoCancelamento::conferencia_nao_feita(&e.texto()),
     };
     let r = emissor.consultar_evento(&chave, tipo.codigo(), 1).await;
     let marcada = (r.ok() && tipo == TipoDeEvento::AnaliseFiscal)

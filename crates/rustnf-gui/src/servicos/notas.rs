@@ -377,7 +377,7 @@ pub async fn conferir_cancelamento(
 ) -> DesfechoDoCancelamento {
     let emissor = match fabrica.criar(preparo) {
         Ok(e) => e,
-        Err(e) => return recusa_antes_de_enviar(e.texto()),
+        Err(e) => return DesfechoDoCancelamento::conferencia_nao_feita(&e.texto()),
     };
     let r = emissor.cancelada(&chave).await;
     let marcada = if r.ok() {

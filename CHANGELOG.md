@@ -6,6 +6,9 @@
   reenviar", porque a pergunta ia para a SEFAZ errada. Cancelar e corrigir davam "chave inexistente". Agora o rustnf recusa antes do envio e diz de que ambiente
   a nota é. Vale para consultar, cancelar, corrigir e registrar a entrega (NF-e e NFC-e), e para tudo que se pede de uma NFS-e pela chave, inclusive
   a conferência em lote e o histórico do programa para Windows. A nota que não está na pasta de notas segue como antes.
+* **Programa para Windows:** o cancelamento que ficou sem resposta segue em aberto quando a conferência não pôde ser feita (o certificado que não abre, a nota do
+  outro ambiente). Antes a tela fechava a pergunta como se ele não tivesse saído.
+* **Consulta da NFS-e pela DPS:** se a Sefin não a acha e a nota da pasta é do outro ambiente, a resposta diz isso.
 * **NFS-e com a chave colada com espaços ou pontos:** o cancelamento era registrado, mas a nota da pasta não era marcada.
 * A 0.62.0 não teve os programas publicados: o que ela traz, abaixo, sai nesta versão.
 

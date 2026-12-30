@@ -651,7 +651,16 @@ impl DesfechoNfe {
             Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {
                 texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
             },
-            Err(e) => Self::do_erro(&e),
+            Err(e) => Self::conferencia_nao_feita(&e.mensagem()),
+        }
+    }
+
+    /// A conferencia que nao chegou a ser feita (o certificado que nao abre, a nota do outro ambiente) nao diz se o pedido de
+    /// antes foi registrado: ele segue em aberto.
+    #[must_use]
+    pub fn conferencia_nao_feita(motivo: &str) -> Self {
+        Self::SemResposta {
+            texto: frase(motivo),
         }
     }
 

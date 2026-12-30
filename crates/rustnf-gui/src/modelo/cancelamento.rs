@@ -251,14 +251,23 @@ impl DesfechoDoCancelamento {
                 marcada,
             },
             Status::NaoEncontrada => Self::NaoRegistrado,
-            // recusa local (a nota e' do outro ambiente): nada saiu para a rede
-            Status::Erro if r.http == 0 && r.detalhe.is_empty() => Self::Recusado {
-                texto: frase(&r.frase),
-            },
+            // recusa local (a nota e' do outro ambiente): nada saiu para a rede, e o pedido de antes segue sem resposta
+            Status::Erro if r.http == 0 && r.detalhe.is_empty() => {
+                Self::conferencia_nao_feita(&r.frase)
+            }
             _ => Self::SemResposta {
                 texto: "A Sefin Nacional não respondeu à conferência. Tente de novo daqui a pouco."
                     .into(),
             },
+        }
+    }
+
+    /// A conferencia que nao chegou a ser feita (o certificado que nao abre, a nota do outro ambiente) nao diz se o pedido de
+    /// antes foi registrado: ele segue em aberto.
+    #[must_use]
+    pub fn conferencia_nao_feita(motivo: &str) -> Self {
+        Self::SemResposta {
+            texto: frase(motivo),
         }
     }
 
@@ -510,9 +519,12 @@ mod testes {
         // a nota do outro ambiente nao foi a rede: a tela diz por que, e nao "a Sefin nao respondeu"
         r.http = 0;
         r.frase = "a NFS-e 1 e' de producao, volte ao ambiente dela".into();
+        // e o pedido que ficou sem resposta segue em aberto
+        let d = DesfechoDoCancelamento::da_conferencia(&r, None);
+        assert!(d.deixa_em_aberto());
         assert!(matches!(
-            DesfechoDoCancelamento::da_conferencia(&r, None),
-            DesfechoDoCancelamento::Recusado { texto } if texto.contains("volte ao ambiente dela")
+            d,
+            DesfechoDoCancelamento::SemResposta { texto } if texto.contains("volte ao ambiente dela")
         ));
     }
 

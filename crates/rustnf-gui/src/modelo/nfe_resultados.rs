@@ -1001,6 +1001,15 @@ mod testes {
                 em_outra_janela
             );
         }
+        // a nota do outro ambiente nao se consulta: o cancelamento que ficou sem resposta segue em aberto, e a tela diz por que
+        let d = DesfechoNfe::da_conferencia(Err(Erro::recusa(
+            "chNFe",
+            "a nota 1 e' de producao: volte ao ambiente dela",
+        )));
+        assert!(d.deixa_em_aberto());
+        assert!(
+            matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("volte ao ambiente dela"))
+        );
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,
             situacao: Some(Situacao::Cancelada),

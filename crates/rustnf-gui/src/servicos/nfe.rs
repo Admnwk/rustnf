@@ -535,7 +535,7 @@ pub async fn conferir_cancelamento_doc(
 ) -> (DesfechoNfe, u32) {
     let s = match montar_doc(doc, &fabrica, preparo, config, None) {
         Ok(s) => s,
-        Err(e) => return (recusado(&e), 0),
+        Err(e) => return (DesfechoNfe::conferencia_nao_feita(&e.texto()), 0),
     };
     let c = app::consultar(&s.contexto(), &chave).await;
     let carta = c.as_ref().map_or(0, |c| c.ultima_carta);
