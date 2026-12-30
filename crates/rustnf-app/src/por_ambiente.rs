@@ -12,6 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use rustnf::nfse::adn::{CursorAdn, DocAdn, PrimeiroNsuAdn, ResultadoAdn};
 use rustnf::nfse::base::so_alnum;
+use rustnf::nfse::leitura::ler_nfse;
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf::nfse::Dps;
 
@@ -23,6 +24,38 @@ use crate::notas::{ErroNotas, Notas};
 pub struct EmissorDoAmbiente {
     dentro: Arc<dyn Emissor>,
     pasta: PathBuf,
+}
+
+fn nome_do(teste: bool) -> &'static str {
+    if teste {
+        "producao restrita (teste)"
+    } else {
+        "producao"
+    }
+}
+
+/// A DPS que a Sefin deste ambiente (1 producao, 2 producao restrita) nao conhece gerou uma nota da pasta no OUTRO ambiente? A
+/// frase que diz isso. O numero da DPS pode existir nos dois, entao a pergunta vai a Sefin antes.
+#[must_use]
+pub fn dps_de_outro_ambiente(notas: &Notas, id_dps: &str, ambiente: u8) -> Option<String> {
+    let id = so_alnum(id_dps);
+    let numero: u64 = id.get(30..)?.parse().ok()?;
+    // CALADO-OK: a pasta que nao se le nao muda a resposta da Sefin, que ja' e' "nao encontrada"
+    let nota = notas.listar().ok()?.into_iter().find(|r| {
+        r.numero_dps.parse() == Ok(numero)
+            && notas.ambiente_de_teste(r) == Some(ambiente != 2)
+            && notas
+                .ler_xml(&r.chave)
+                .ok()
+                .and_then(|x| ler_nfse(&x).ok())
+                .is_some_and(|n| so_alnum(&n.id_dps) == id)
+    })?;
+    Some(format!(
+        "a nota desta DPS (NFS-e {}) e' de {}, e a configuracao esta em {}: volte ao ambiente dela para consulta-la",
+        nota.numero,
+        nome_do(ambiente != 2),
+        nome_do(ambiente == 2)
+    ))
 }
 
 impl EmissorDoAmbiente {
@@ -42,20 +75,13 @@ impl EmissorDoAmbiente {
         if de_teste == (self.ambiente() == 2) {
             return None;
         }
-        let nome = |teste| {
-            if teste {
-                "producao restrita (teste)"
-            } else {
-                "producao"
-            }
-        };
         Some(Resultado {
             status: Status::Erro,
             frase: format!(
                 "a NFS-e {} e' de {}, e a configuracao esta em {}: volte ao ambiente dela. Nada foi enviado",
                 nota.numero,
-                nome(de_teste),
-                nome(!de_teste)
+                nome_do(de_teste),
+                nome_do(!de_teste)
             ),
             chave: String::new(),
             id_dps: String::new(),
@@ -109,7 +135,17 @@ impl Emissor for EmissorDoAmbiente {
     }
 
     async fn consultar_dps(&self, id_dps: &str, com_nota: bool) -> Resultado {
-        self.dentro.consultar_dps(id_dps, com_nota).await
+        let mut r = self.dentro.consultar_dps(id_dps, com_nota).await;
+        if r.status == Status::NaoEncontrada {
+            // CALADO-OK: sem a pasta, fica a resposta da Sefin
+            if let Some(frase) = Notas::abrir(&self.pasta)
+                .ok()
+                .and_then(|n| dps_de_outro_ambiente(&n, id_dps, self.ambiente()))
+            {
+                r.frase = format!("{} Mas {frase}.", r.frase);
+            }
+        }
+        r
     }
 
     async fn consultar_evento(&self, chave: &str, tipo: &str, sequencia: u32) -> Resultado {
@@ -170,7 +206,7 @@ mod testes {
     use crate::erro::Erro;
     use crate::notas::Situacao;
     use crate::testes_sefin::{
-        chave, emissor, nfse_xml, pasta_com, registro, situacao_de, Gravador,
+        chave, emissor, id_dps, nfse_xml, pasta_com, registro, situacao_de, Gravador,
     };
     use crate::{emissao, eventos, pedido};
 
@@ -244,6 +280,37 @@ mod testes {
         );
         assert!(g.urls().is_empty(), "nada foi a rede: {:?}", g.urls());
         assert_eq!(situacao_de(&notas, 1), Situacao::Autorizada);
+    }
+
+    /// O numero da DPS pode existir nos dois ambientes: a Sefin responde primeiro, e so' o "nao encontrada" ganha o aviso.
+    #[tokio::test]
+    async fn a_dps_que_gerou_nota_no_outro_ambiente_e_dita_quando_a_sefin_nao_a_acha() {
+        let (pasta, notas) = pasta_com("por-ambiente-dps", &[]);
+        let id = id_dps(1);
+        let xml = nfse_xml(&chave(1)).replace("Id=\"DPS1\"", &format!("Id=\"{id}\""));
+        let mut r = registro(1, Situacao::Autorizada, "A");
+        r.numero_dps = "1".into();
+        notas.guardar(&r, &xml).unwrap();
+        let vazia = Gravador::novo();
+        let r = no_ambiente(&vazia, 1, pasta.caminho())
+            .consultar_dps(&id, false)
+            .await;
+        assert_eq!(r.status, Status::NaoEncontrada);
+        assert!(r.frase.contains("volte ao ambiente dela"), "{}", r.frase);
+        // outra DPS, e a mesma no ambiente dela: a resposta de sempre
+        for (ambiente, id) in [(1, id_dps(2)), (2, id)] {
+            let r = no_ambiente(&vazia, ambiente, pasta.caminho())
+                .consultar_dps(&id, false)
+                .await;
+            assert_eq!(r.status, Status::NaoEncontrada);
+            assert!(!r.frase.contains("ambiente"), "{}", r.frase);
+        }
+        // a DPS que existe tambem aqui se consulta
+        let achada = Gravador::novo().com_dps(1).com_nota(1);
+        let r = no_ambiente(&achada, 1, pasta.caminho())
+            .consultar_dps(&id_dps(1), false)
+            .await;
+        assert!(r.ok(), "{}", r.frase);
     }
 
     #[tokio::test]

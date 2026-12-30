@@ -19,6 +19,7 @@ use rustnf_app::config::Config;
 use rustnf_app::emissao::consultar_completa;
 use rustnf_app::eventos::{marcar_analise_fiscal, registrar_evento_completo};
 use rustnf_app::notas::{Notas, Registro};
+use rustnf_app::por_ambiente::dps_de_outro_ambiente;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::{FabricaDeEmissor, Preparo, Servicos};
@@ -258,7 +259,15 @@ pub async fn consultar_dps_nota(
             }
             DesfechoDaConsulta::de(c, &chave)
         }
-        Status::NaoEncontrada => DesfechoDaConsulta::NaoEncontrada,
+        Status::NaoEncontrada => {
+            let (notas, _) = super::notas::abrir_pasta(&config);
+            match notas.and_then(|n| dps_de_outro_ambiente(&n, &id, emissor.ambiente())) {
+                Some(aviso) => DesfechoDaConsulta::Recusada {
+                    texto: frase(&aviso),
+                },
+                None => DesfechoDaConsulta::NaoEncontrada,
+            }
+        }
         Status::Erro if da_dps.http == 0 && da_dps.detalhe.is_empty() => {
             DesfechoDaConsulta::Recusada {
                 texto: frase(&da_dps.frase),
