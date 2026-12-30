@@ -32,7 +32,6 @@ use super::senha::{classificar, Credencial, DialogoSenha, EventoSenha};
 use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
-use crate::modelo::mascara::tentativa_que_nao_saiu;
 use crate::modelo::nfe_config::ambiente_da_nfe;
 use crate::modelo::nfe_eventos::DesfechoNfe;
 use crate::modelo::nfe_recebidas::RespostaDada;
@@ -272,7 +271,9 @@ impl DialogoRecebidas {
     pub(super) fn fase_em_aberto(&self) -> bool {
         match &self.fase {
             Fase::Desfecho(Resultado::Resposta(d, _)) => d.deixa_em_aberto(),
-            Fase::Desfecho(Resultado::Baixa(DesfechoBaixa::SemResposta { .. })) => true,
+            Fase::Desfecho(Resultado::Baixa(d)) => {
+                matches!(d, DesfechoBaixa::SemResposta { .. }) || d.ciencia_em_aberto()
+            }
             Fase::Desfecho(Resultado::Busca(DesfechoBusca::SemResposta { .. })) => true,
             _ => false,
         }
@@ -288,12 +289,10 @@ impl DialogoRecebidas {
             return;
         }
         let anterior = self.fase.clone();
-        let ciencia = self.baixa_registra_ciencia();
-        // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha. A baixa
-        // que so' consulta nao registra nada
+        // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha
         let em_aberto = match &anterior {
             Fase::Desfecho(Resultado::Resposta(DesfechoNfe::SemResposta { .. }, _)) => true,
-            Fase::Desfecho(Resultado::Baixa(DesfechoBaixa::SemResposta { .. })) => ciencia,
+            Fase::Desfecho(Resultado::Baixa(d)) => d.ciencia_em_aberto(),
             _ => false,
         };
         self.fase = Fase::Trabalhando(Etapa::Certificado);
@@ -308,6 +307,7 @@ impl DialogoRecebidas {
             .as_ref()
             .map(|a| a.chave.clone())
             .unwrap_or_default();
+        let ciencia = self.baixa_registra_ciencia();
         let (resposta, justificativa) = (self.formulario.escolha, self.formulario.para_enviar());
         let usada = digitada.or_else(|| {
             self.senha_da_sessao
@@ -383,14 +383,7 @@ impl DialogoRecebidas {
             };
             let resultado = match resultado {
                 Resultado::Resposta(d, r) => Resultado::Resposta(d.com_o_de_antes(em_aberto), r),
-                Resultado::Baixa(DesfechoBaixa::Recusado { texto }) if em_aberto => {
-                    Resultado::Baixa(DesfechoBaixa::SemResposta {
-                        texto: tentativa_que_nao_saiu(&texto),
-                    })
-                }
-                Resultado::Baixa(DesfechoBaixa::CienciaNaoRegistrada(d)) => Resultado::Baixa(
-                    DesfechoBaixa::CienciaNaoRegistrada(Box::new(d.com_o_de_antes(em_aberto))),
-                ),
+                Resultado::Baixa(d) => Resultado::Baixa(d.com_o_de_antes(em_aberto)),
                 r => r,
             };
             this.update_in(cx, |this, window, cx| this.aplicar(resultado, window, cx))

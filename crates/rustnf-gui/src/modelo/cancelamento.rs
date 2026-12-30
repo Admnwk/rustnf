@@ -13,7 +13,7 @@ use rustnf_app::pedido::Cancelada;
 use super::ambiente::Ambiente;
 use super::emissao::MensagemSefin;
 use super::evento::TipoDeEvento;
-use super::mascara::{frase, tentativa_que_nao_saiu};
+use super::mascara::{frase, tentativa_que_nao_saiu, PEDIDO_EM_ABERTO};
 
 /// Os motivos que o cancelamento aceita, com o rotulo da tela. Os codigos sao os da biblioteca
 /// (`nfse::eventos::MOTIVOS_CANCELAMENTO`); um teste confere que continuam os mesmos.
@@ -277,6 +277,12 @@ impl DesfechoDoCancelamento {
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
             Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
+            // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
+            Self::SemResposta { texto } if em_aberto && !texto.contains(PEDIDO_EM_ABERTO) => {
+                Self::SemResposta {
+                    texto: format!("{texto} {PEDIDO_EM_ABERTO}"),
+                }
+            }
             d => d,
         }
     }

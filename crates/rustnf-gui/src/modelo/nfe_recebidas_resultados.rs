@@ -22,7 +22,7 @@ use rustnf_app::erro::Erro;
 use rustnf_app::nfe::{Baixada, Contagem, Manifestada, Sincronizada};
 
 use super::certificado::Gravidade;
-use super::mascara::frase;
+use super::mascara::{frase, PEDIDO_EM_ABERTO};
 use super::nfe_eventos::DesfechoNfe;
 use super::nfe_recebidas::{hora_de_brasilia, RespostaDada};
 use super::nfe_resultados::contagem;
@@ -328,6 +328,27 @@ pub enum DesfechoBaixa {
 }
 
 impl DesfechoBaixa {
+    /// A ciencia saiu e ficou sem resposta: pode estar registrada. A falha da consulta, antes dela, nao deixa nada em aberto.
+    #[must_use]
+    pub fn ciencia_em_aberto(&self) -> bool {
+        matches!(self, Self::CienciaNaoRegistrada(d) if matches!(**d, DesfechoNfe::SemResposta { .. }))
+    }
+
+    /// O desfecho de uma nova tentativa quando a ciencia de antes ficou sem resposta (`em_aberto`): so' a nota baixada, o resumo
+    /// e o que a SEFAZ disse da ciencia decidem.
+    #[must_use]
+    pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
+        let d = match self {
+            Self::Completa { .. } | Self::SoResumo { .. } => return self,
+            _ if !em_aberto => return self,
+            Self::CienciaNaoRegistrada(d) => d.com_o_de_antes(true),
+            outro => DesfechoNfe::SemResposta {
+                texto: format!("{}. {} {PEDIDO_EM_ABERTO}", outro.titulo(), outro.texto()),
+            },
+        };
+        Self::CienciaNaoRegistrada(Box::new(d))
+    }
+
     /// O desfecho do que `baixar` devolveu.
     #[must_use]
     pub fn da_baixa(r: Result<Baixada, Erro>) -> Self {
@@ -391,6 +412,9 @@ impl DesfechoBaixa {
         match self {
             Self::Completa { .. } => "Nota completa baixada",
             Self::SoResumo { .. } => "Ainda só o resumo",
+            Self::CienciaNaoRegistrada(_) if self.ciencia_em_aberto() => {
+                "A ciência ficou sem confirmação"
+            }
             Self::CienciaNaoRegistrada(_) => "A ciência não foi registrada",
             Self::Espera { .. } => "É cedo para buscar",
             Self::NaoLocalizada => "Nota não encontrada",
@@ -521,6 +545,46 @@ pub fn resposta_registrada(tipo: TipoManifestacao) -> RespostaDada {
 mod testes {
     use super::*;
     use rustnf::nfe::sefaz::dfe::MotivoEspera;
+
+    /// A ciencia que saiu e nao teve resposta segue em aberto ate' a SEFAZ dizer algo dela; a consulta que falhou antes, nao.
+    #[test]
+    fn a_ciencia_sem_resposta_so_se_fecha_com_a_resposta_dela() {
+        let sem = |texto: &str| {
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::SemResposta {
+                texto: texto.into(),
+            }))
+        };
+        assert!(sem("x").ciencia_em_aberto());
+        assert_eq!(sem("x").titulo(), "A ciência ficou sem confirmação");
+        let consulta = || DesfechoBaixa::SemResposta { texto: "x".into() };
+        assert!(!consulta().ciencia_em_aberto());
+        for d in [
+            consulta(),
+            sem("O serviço está parado."),
+            DesfechoBaixa::Espera { ate: None },
+            DesfechoBaixa::NaoLocalizada,
+            DesfechoBaixa::Recusada {
+                texto: "656".into(),
+            },
+            DesfechoBaixa::Recusado {
+                texto: "Certificado".into(),
+            },
+        ] {
+            assert_eq!(d.clone().com_o_de_antes(false), d);
+            let depois = d.com_o_de_antes(true);
+            assert!(depois.ciencia_em_aberto(), "{depois:?}");
+            assert_eq!(depois.texto().matches(PEDIDO_EM_ABERTO).count(), 1);
+        }
+        // a nota que veio e a recusa da propria ciencia respondem
+        for d in [
+            DesfechoBaixa::Completa {
+                ciencia_registrada: true,
+            },
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado)),
+        ] {
+            assert_eq!(d.clone().com_o_de_antes(true), d);
+        }
+    }
 
     fn instante(texto: &str) -> DateTime<Utc> {
         texto.parse().unwrap()

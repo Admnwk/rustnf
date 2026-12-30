@@ -405,7 +405,8 @@ impl DialogoRecebidas {
                     .into_any_element()
             }
             Resultado::Baixa(d) => {
-                let tentar = matches!(d, DesfechoBaixa::SemResposta { .. });
+                let tentar =
+                    matches!(d, DesfechoBaixa::SemResposta { .. }) || d.ciencia_em_aberto();
                 v_flex()
                     .id("recebidas-baixa-resultado")
                     .gap_3()
