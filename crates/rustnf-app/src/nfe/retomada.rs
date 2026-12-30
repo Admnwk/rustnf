@@ -406,21 +406,21 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     // a linha que a pasta nao gravou traz a situacao de antes: ela nao manda cancelar nada
     let mut nao_gravadas: Vec<&str> = Vec::new();
     for r in &a_transmitir {
+        // o EPEC se registrou e a pasta nao o guardou: nem a autorizacao da nota nem a falha da transmissao apagam isso
+        let do_epec = avisos_do_epec
+            .iter()
+            .find(|(c, _)| *c == r.chave)
+            .map(|(_, a)| a.to_string());
         match transmitir(ctx, r).await {
             Ok(mut feito) => {
-                // o EPEC se registrou e a pasta nao o guardou: a autorizacao da nota nao apaga isso
-                if let Some((_, a)) = avisos_do_epec.iter().find(|(c, _)| *c == r.chave) {
-                    feito.aviso = juntos(feito.aviso, Some(a.to_string()));
-                }
+                feito.aviso = juntos(feito.aviso, do_epec);
                 saida.push(feito);
             }
             Err(e) => {
                 nao_gravadas.push(&r.chave);
-                saida.push(Retomada::so_aviso(
-                    r,
-                    "transmitiu",
-                    nao_gravou(&r.chave, &e),
-                ));
+                let mut feito = Retomada::so_aviso(r, "transmitiu", nao_gravou(&r.chave, &e));
+                feito.aviso = juntos(feito.aviso, do_epec);
+                saida.push(feito);
             }
         }
     }

@@ -733,6 +733,7 @@ impl NovaNfe {
                 numero,
                 serie,
                 protocolo,
+                aviso: da_pasta,
             } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
@@ -744,6 +745,11 @@ impl NovaNfe {
                     .child(linha_de_resumo("Série", serie.clone(), cx))
                     .child(linha_de_resumo("Protocolo do EPEC", protocolo.clone(), cx))
                     .child(self.quadro_da_chave(chave, cx))
+                    .children(
+                        da_pasta
+                            .clone()
+                            .map(|a| faixa(Gravidade::Aviso, a, cx).id("nfe-epec-fora-da-pasta")),
+                    )
                     .child(faixa(Gravidade::Aviso, depois_do_epec(), cx).id("nfe-depois-do-epec"));
             }
             DesfechoNfeEmissao::SemResposta {

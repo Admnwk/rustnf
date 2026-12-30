@@ -15,7 +15,7 @@ use rustnf_app::nfe::{Emitida, Montado, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::{decimal_para_dinheiro, frase};
-use super::nfe_eventos::texto_das_duas_notas;
+use super::nfe_eventos::{motivo_da_pasta, texto_das_duas_notas};
 use super::nfe_guia::{avisos_da_previsao, GuiaSefaz};
 use super::nfe_nova::{PassoNfe, PendenciaNfe};
 
@@ -408,6 +408,8 @@ pub enum DesfechoNfeEmissao {
         serie: String,
         /// O protocolo do EPEC.
         protocolo: String,
+        /// A pasta nao gravou o registro: o que fazer, e o motivo.
+        aviso: Option<String>,
     },
     /// O EPEC foi recusado: a nota nao saiu e o numero ficou livre.
     EpecRecusado {
@@ -532,6 +534,12 @@ impl DesfechoNfeEmissao {
                 numero,
                 serie,
                 protocolo: protocolo.clone(),
+                aviso: reg.aviso.as_ref().map(|a| {
+                    format!(
+                        "O EPEC foi registrado, mas a pasta de notas não o gravou: não peça de novo. Anote a chave e o protocolo, e transmita a nota por Retomar. {}",
+                        motivo_da_pasta(a)
+                    )
+                }),
             },
             DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {
                 texto: format!(

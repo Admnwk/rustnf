@@ -708,6 +708,8 @@ fn depois_da_retomada(
                 numero: n.registro.numero.clone(),
                 serie: n.registro.serie.clone(),
                 protocolo: n.registro.protocolo_epec.clone(),
+                // lido da pasta: ela o tem
+                aviso: None,
             })
         }
         Ok(_) => None,

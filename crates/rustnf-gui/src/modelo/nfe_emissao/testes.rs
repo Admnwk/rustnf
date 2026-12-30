@@ -427,14 +427,15 @@ fn a_outra_nota_da_venda_aparece_em_todo_desfecho() {
 #[test]
 fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
     let chave = "35261011222333000181550010000000051123456704";
-    let com = |situacao: Option<Situacao>| {
+    let parado = || DesfechoEvento::Indisponivel {
+        cstat: "108".into(),
+        motivo: "Servico Paralisado Momentaneamente".into(),
+    };
+    let feito = |desfecho: DesfechoEvento, situacao, aviso| {
         DesfechoNfeEmissao::do_epec(Ok(Registrado {
             chave: chave.into(),
             resultado: ResultadoEvento {
-                desfecho: DesfechoEvento::Indisponivel {
-                    cstat: "108".into(),
-                    motivo: "Servico Paralisado Momentaneamente".into(),
-                },
+                desfecho,
                 chave: chave.into(),
                 tp_evento: "110140".into(),
                 seq: 1,
@@ -450,11 +451,26 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
             guardado: false,
             situacao,
             avisos: Vec::new(),
-            aviso: None,
+            aviso,
             duas_notas: None,
             anterior: None,
         }))
     };
+    let com = |situacao: Option<Situacao>| feito(parado(), situacao, None);
+    // registrado, e a pasta nao o gravou: a tela diz, com o motivo
+    let registrado = DesfechoEvento::Registrado {
+        cstat: "136".into(),
+        motivo: "ok".into(),
+        protocolo: "1".into(),
+        fora_do_prazo: false,
+    };
+    let aviso = Some(rustnf_app::notas::ErroNotas::Gravacao.into());
+    let d = feito(registrado, None, aviso);
+    assert!(
+        matches!(&d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }
+            if a.contains("não peça de novo") && a.contains("Motivo: ")),
+        "{d:?}"
+    );
     let pendente = com(Some(Situacao::Pendente));
     assert!(pendente.deixa_pendente(), "{pendente:?}");
     assert!(pendente.por_que_nao_saiu().is_none(), "{pendente:?}");

@@ -1571,6 +1571,32 @@ async fn o_epec_que_a_pasta_nao_guardou_avisa_mesmo_com_a_nota_autorizada() {
     );
 }
 
+/// O EPEC se registrou, a pasta nao o guardou, e a transmissao tambem nao se gravou: os dois avisos aparecem.
+#[tokio::test]
+async fn a_falha_da_transmissao_nao_esconde_o_epec_que_a_pasta_nao_guardou() {
+    let c = Cenario::novo(
+        "nfe-epec-e-nota-sem-pasta",
+        vec![(EVT, tempo()), (CON, tempo())],
+    );
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    let mes = c.pasta.caminho().join("notas/nfe/2026/10");
+    for nome in ["110140-1-procEventoNFe", "procNFe"] {
+        std::fs::create_dir_all(mes.join(format!("{chave}-{nome}.xml"))).unwrap();
+    }
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (EVT, evento("136", "Evento registrado", NPROT_EPEC)),
+        (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("nao gravou o resultado"), "{aviso}");
+    assert!(
+        aviso.contains(super::eventos::AVISO_EVENTO_SEM_PASTA) && aviso.contains("Motivo: "),
+        "{aviso}"
+    );
+}
+
 /// O vinculo novo apaga o 217 de uma consulta antiga: entre um EPEC e outro a nota foi reenviada, e pode ter saido.
 #[tokio::test]
 async fn o_217_de_antes_nao_vale_para_o_epec_novo() {
