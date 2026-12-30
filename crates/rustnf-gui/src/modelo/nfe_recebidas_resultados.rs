@@ -329,16 +329,41 @@ pub enum DesfechoBaixa {
     },
 }
 
+/// A resposta registrada que a pasta nao gravou.
+const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, mas a pasta de notas não pôde ser atualizada. Não repita o pedido: a lista ainda mostra a situação de antes.";
+
+/// O que falhou depois da ciencia registrada: a pasta que nao a gravou e a busca da nota completa.
+fn aviso_da_baixa(b: &Baixada) -> Option<String> {
+    let pasta = b.ciencia.as_ref().and_then(|c| c.aviso);
+    let partes: Vec<String> = pasta
+        .map(|_| RESPOSTA_FORA_DA_PASTA.to_string())
+        .into_iter()
+        .chain(b.falha.as_ref().map(|e| {
+            format!(
+                "A busca da nota completa falhou: {}.",
+                frase(&e.mensagem()).trim_end_matches('.')
+            )
+        }))
+        .collect();
+    (!partes.is_empty()).then(|| partes.join(" "))
+}
+
 /// A ciencia entrou e a nota completa ainda nao veio: por que, e quando tentar.
 fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>) -> String {
-    if let Some(a) = aviso {
-        return format!(
-            "A ciência foi registrada na SEFAZ, e a nota completa ainda não está na pasta. Atenção: {}.",
-            frase(a)
-        );
+    let motivo = motivo_depois_da_ciencia(d);
+    match (aviso, d) {
+        (None, _) => format!("A ciência foi registrada, mas {motivo}"),
+        // a consulta de depois nao foi feita ou nao se gravou: so' o aviso a explica
+        (Some(a), DesfechoDfe::Localizado) => format!(
+            "A ciência foi registrada na SEFAZ, e a nota completa ainda não está na pasta. Atenção: {a}"
+        ),
+        (Some(a), _) => format!("A ciência foi registrada, mas {motivo} Atenção: {a}"),
     }
-    let motivo = match d {
-        DesfechoDfe::Localizado => return "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into(),
+}
+
+fn motivo_depois_da_ciencia(d: &DesfechoDfe) -> String {
+    match d {
+        DesfechoDfe::Localizado => "a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into(),
         DesfechoDfe::Aguarde { ate, .. } | DesfechoDfe::ConsumoIndevido { ate } => format!(
             "o Ambiente Nacional pediu para esperar antes de buscar a nota completa. {}",
             depois_das(Some(*ate))
@@ -351,8 +376,7 @@ fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>) -> String {
             "o Ambiente Nacional não achou a nota completa agora. Busque notas novas mais tarde.".into()
         }
         _ => "o Ambiente Nacional não respondeu à busca da nota completa. Tente baixar de novo daqui a pouco.".into(),
-    };
-    format!("A ciência foi registrada, mas {motivo}")
+    }
 }
 
 impl DesfechoBaixa {
@@ -399,10 +423,10 @@ impl DesfechoBaixa {
         match &b.resultado.desfecho {
             DesfechoDfe::Localizado if b.completa => Self::Completa {
                 ciencia_registrada,
-                aviso: b.aviso.as_deref().map(frase),
+                aviso: aviso_da_baixa(&b),
             },
             d if ciencia_registrada => Self::SoResumo {
-                texto: depois_da_ciencia(d, b.aviso.as_deref()),
+                texto: depois_da_ciencia(d, aviso_da_baixa(&b).as_deref()),
             },
             DesfechoDfe::Localizado => Self::SoResumo {
                 texto: "A SEFAZ só entrega a nota completa a quem já respondeu sobre ela. Dê a ciência (ou outra resposta) para liberar a nota.".into(),
@@ -468,7 +492,7 @@ impl DesfechoBaixa {
                     "A nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
                 };
                 match aviso {
-                    Some(a) => format!("{texto} Atenção: {a}."),
+                    Some(a) => format!("{texto} Atenção: {a}"),
                     None => texto.into(),
                 }
             }
@@ -527,7 +551,7 @@ impl DesfechoNfe {
             Err(e) => return Self::do_erro(&e),
         };
         let sem_pasta = if m.aviso.is_some() {
-            Some("A SEFAZ registrou a resposta, mas a pasta de notas não pôde ser atualizada. Não repita o pedido: a lista ainda mostra a situação de antes.".to_string())
+            Some(RESPOSTA_FORA_DA_PASTA.to_string())
         } else {
             (!m.guardado && m.situacao.is_none()).then(|| {
                 "A resposta ficou só na SEFAZ: a nota não está na pasta de notas recebidas."
@@ -603,17 +627,28 @@ mod testes {
             None,
         );
         assert!(t.contains("código 999"), "{t}");
-        let t = depois_da_ciencia(&DesfechoDfe::Localizado, Some("NAO repita o pedido"));
-        assert!(
-            t.contains("NAO repita") && t.contains("foi registrada"),
-            "{t}"
-        );
+        // a pasta que nao gravou a ciencia nao esconde a espera, nem a espera a esconde
+        for d in [
+            DesfechoDfe::Localizado,
+            DesfechoDfe::ConsumoIndevido { ate },
+        ] {
+            let t = depois_da_ciencia(&d, Some(RESPOSTA_FORA_DA_PASTA));
+            assert!(
+                t.contains("Não repita") && t.contains("foi registrada"),
+                "{t}"
+            );
+            assert_eq!(
+                t.contains("12:00"),
+                !matches!(d, DesfechoDfe::Localizado),
+                "{t}"
+            );
+        }
         let t = DesfechoBaixa::Completa {
             ciencia_registrada: true,
-            aviso: Some("NAO repita o pedido".into()),
+            aviso: Some(RESPOSTA_FORA_DA_PASTA.into()),
         }
         .texto();
-        assert!(t.contains("NAO repita"), "{t}");
+        assert!(t.contains("Não repita"), "{t}");
     }
 
     /// A ciencia que saiu e nao teve resposta segue em aberto ate' a SEFAZ dizer algo dela; a consulta que falhou antes, nao.

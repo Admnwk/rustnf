@@ -406,6 +406,8 @@ pub struct Baixada {
     pub frase: String,
     /// A ciencia foi registrada, e o que falhou depois dela: a pasta que nao a gravou ou a consulta da nota completa.
     pub aviso: Option<String>,
+    /// O erro da consulta feita depois da ciencia registrada.
+    pub falha: Option<Erro>,
 }
 
 impl Baixada {
@@ -437,6 +439,14 @@ impl Baixada {
         }
         match &self.resultado.desfecho {
             DesfechoDfe::Localizado if self.completa => None,
+            // a falha de depois da ciencia segue com o tipo dela (rede, pasta): nao e' recusa da nota
+            DesfechoDfe::Localizado if self.falha.is_some() => {
+                self.falha.as_ref().map(|e| match e {
+                    Erro::Rede(_) => Erro::Rede(self.frase.clone()),
+                    Erro::Entrada(_) => Erro::Entrada(self.frase.clone()),
+                    outro => outro.clone(),
+                })
+            }
             DesfechoDfe::Localizado | DesfechoDfe::NaoLocalizado => {
                 Some(Erro::recusa("chNFe", self.frase.clone()))
             }
@@ -502,12 +512,7 @@ pub async fn baixar<T: Transporte>(
                 // a ciencia ja esta registrada, e o erro da segunda consulta nao pode esconde-la: vai como aviso
                 match consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await {
                     Ok(nova) => r = nova,
-                    Err(e) => {
-                        falhou = Some(format!(
-                            "a ciencia foi registrada, mas a busca da nota completa falhou: {}",
-                            e.mensagem()
-                        ));
-                    }
+                    Err(e) => falhou = Some(e),
                 }
             }
         }
@@ -516,13 +521,21 @@ pub async fn baixar<T: Transporte>(
     let completa = linha.as_ref().is_some_and(|x| x.completa);
     let avisos: Vec<String> = (dada.as_ref().and_then(|m| m.aviso).map(str::to_string))
         .into_iter()
-        .chain(falhou)
+        .chain(falhou.as_ref().map(|e| {
+            format!(
+                "a ciencia foi registrada, mas a busca da nota completa falhou: {}",
+                e.mensagem()
+            )
+        }))
         .collect();
     let aviso = (!avisos.is_empty()).then(|| avisos.join(". "));
     let frase = frase_da_baixa(&r, completa, linha.as_ref(), dada.as_ref());
     let frase = match &aviso {
-        Some(a) if completa => format!("{frase} ATENCAO: {a}."),
-        Some(a) => format!("Veio so' o resumo. ATENCAO: {a}."),
+        Some(a) if !completa && matches!(r.desfecho, DesfechoDfe::Localizado) => {
+            format!("Veio so' o resumo. ATENCAO: {a}.")
+        }
+        // a nota veio, ou a consulta de depois diz outra coisa (a espera, a recusa): as duas aparecem
+        Some(a) => format!("{frase} ATENCAO: {a}."),
         None => frase,
     };
     Ok(Baixada {
@@ -533,6 +546,7 @@ pub async fn baixar<T: Transporte>(
         resultado: r,
         frase,
         aviso,
+        falha: falhou,
     })
 }
 

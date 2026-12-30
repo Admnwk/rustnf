@@ -430,6 +430,28 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
         );
     }
 
+    // a falha da pasta segue como falha da pasta (saida 2), e nao como recusa da nota (3)
+    assert_eq!(b.erro().unwrap().codigo_saida(), 2);
+
+    // a pasta nao grava a ciencia E a segunda consulta esbarra no 656: o aviso e a hora aparecem os dois
+    let c = base();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-210210-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, bloqueio(1)),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(b.ciencia.as_ref().is_some_and(|m| !m.guardado));
+    let j = b.para_json();
+    let frase = j["frase"].as_str().unwrap();
+    assert!(
+        frase.contains("NAO repita") && frase.contains("10:00"),
+        "{frase}"
+    );
+    assert_eq!(b.erro().unwrap().codigo_saida(), 3);
+
     // o destino do evento e' uma PASTA: a gravacao falha
     let c = base();
     c.roteiro(vec![(DIST, lote(1, 1, &[doc_resumo(1, &chave)]))]);

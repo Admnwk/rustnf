@@ -686,6 +686,12 @@ impl DesfechoNfe {
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
             Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
+            // a SEFAZ ja tinha dito que nada foi registrado, e a conferencia nem saiu: nao ha pedido em aberto
+            Self::SemResposta { texto } if !em_aberto && texto.ends_with(PEDIDO_EM_ABERTO) => {
+                Self::Recusado {
+                    texto: texto.replace(PEDIDO_EM_ABERTO, "").trim_end().into(),
+                }
+            }
             // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
             Self::SemResposta { texto } if em_aberto && !texto.contains(PEDIDO_EM_ABERTO) => {
                 Self::SemResposta {
@@ -947,6 +953,26 @@ mod testes {
             duas_notas: None,
             anterior: None,
         })
+    }
+
+    /// O servico parado disse que nada foi registrado: a conferencia que nem sai depois dele nao inventa um pedido em aberto.
+    #[test]
+    fn a_conferencia_que_nao_sai_so_deixa_em_aberto_o_que_pode_ter_sido_registrado() {
+        let parado = DesfechoNfe::SemResposta {
+            texto: format!("Nada foi registrado: {SERVICO_PARADO}"),
+        };
+        let sem = DesfechoNfe::SemResposta { texto: "x".into() };
+        for (antes, em_aberto) in [(parado, false), (sem, true)] {
+            assert_eq!(antes.talvez_registrado(), em_aberto);
+            let d = DesfechoNfe::conferencia_nao_feita("o certificado nao abre")
+                .com_o_de_antes(antes.talvez_registrado());
+            assert_eq!(d.talvez_registrado(), em_aberto);
+            let (DesfechoNfe::SemResposta { texto } | DesfechoNfe::Recusado { texto }) = d else {
+                panic!("{d:?}");
+            };
+            assert!(texto.contains("o certificado nao abre"), "{texto}");
+            assert_eq!(texto.contains(PEDIDO_EM_ABERTO), em_aberto, "{texto}");
+        }
     }
 
     /// Com o EPEC da venda sem resposta, a conferencia que nao acha o cancelamento nao manda pedi-lo de novo.
