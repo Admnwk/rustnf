@@ -482,6 +482,11 @@ impl DialogoNfe {
             return;
         }
         let anterior = self.fase.clone();
+        // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
+        let em_aberto = matches!(
+            &anterior,
+            Fase::Desfecho(Resposta::Pedido(DesfechoNfe::SemResposta { .. }))
+        );
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -524,8 +529,8 @@ impl DialogoNfe {
                 }
                 Credencial::Falhou(texto) => {
                     this.update_in(cx, |this, window, cx| {
-                        let r = Resposta::Pedido(DesfechoNfe::Recusado { texto });
-                        this.aplicar(r, window, cx);
+                        let d = DesfechoNfe::Recusado { texto };
+                        this.aplicar(Resposta::Pedido(d.com_o_de_antes(em_aberto)), window, cx);
                     })
                     .ok();
                     return;
@@ -623,8 +628,15 @@ impl DialogoNfe {
                     let d = DesfechoNfe::Recusado {
                         texto: "Não foi possível preparar a chamada de rede.".into(),
                     };
-                    (Resposta::Pedido(d), 0)
+                    (Resposta::Pedido(d.com_o_de_antes(em_aberto)), 0)
                 }
+            };
+            // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao
+            let resposta = match resposta {
+                Resposta::Pedido(d) if passo == Passo::Enviar => {
+                    Resposta::Pedido(d.com_o_de_antes(em_aberto))
+                }
+                r => r,
             };
             this.update_in(cx, |this, window, cx| {
                 this.a_sefaz_tem_ate_a_carta(carta);

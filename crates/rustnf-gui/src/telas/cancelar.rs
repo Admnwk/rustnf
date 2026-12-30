@@ -269,6 +269,11 @@ impl Cancelamento {
             return;
         }
         let anterior = self.fase.clone();
+        // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
+        let em_aberto = matches!(
+            &anterior,
+            Fase::Desfecho(DesfechoDoCancelamento::SemResposta { .. })
+        );
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -306,7 +311,8 @@ impl Cancelamento {
                 }
                 Credencial::Falhou(texto) => {
                     this.update_in(cx, |this, window, cx| {
-                        this.aplicar(DesfechoDoCancelamento::Recusado { texto }, window, cx);
+                        let d = DesfechoDoCancelamento::Recusado { texto };
+                        this.aplicar(d.com_o_de_antes(em_aberto), window, cx);
                     })
                     .ok();
                     return;
@@ -356,6 +362,7 @@ impl Cancelamento {
                     texto: "Não foi possível preparar a chamada de rede.".into(),
                 },
             };
+            let desfecho = desfecho.com_o_de_antes(em_aberto);
             this.update_in(cx, |this, window, cx| this.aplicar(desfecho, window, cx))
                 .ok();
         })

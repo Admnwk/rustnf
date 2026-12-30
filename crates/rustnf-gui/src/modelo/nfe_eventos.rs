@@ -670,6 +670,16 @@ impl DesfechoNfe {
         matches!(self, Self::Registrado { .. })
     }
 
+    /// O desfecho de um pedido que nao chegou a sair, quando outro ficou sem resposta antes (`em_aberto`): a recusa e' do
+    /// pedido de agora, e o de antes pode estar registrado.
+    #[must_use]
+    pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
+        match self {
+            Self::Recusado { texto } if em_aberto => Self::SemResposta { texto },
+            d => d,
+        }
+    }
+
     /// So' se sai deste desfecho conferindo, tentando de novo ou fechando.
     #[must_use]
     pub fn deixa_em_aberto(&self) -> bool {

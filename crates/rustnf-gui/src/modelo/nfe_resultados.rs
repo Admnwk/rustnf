@@ -1010,6 +1010,12 @@ mod testes {
         assert!(
             matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("volte ao ambiente dela"))
         );
+        // o novo pedido que nem saiu tambem nao fecha o que ficou sem resposta
+        let nova = || DesfechoNfe::Recusado {
+            texto: "Certificado".into(),
+        };
+        assert!(nova().com_o_de_antes(true).deixa_em_aberto());
+        assert!(!nova().com_o_de_antes(false).deixa_em_aberto());
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,
             situacao: Some(Situacao::Cancelada),

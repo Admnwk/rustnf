@@ -271,6 +271,16 @@ impl DesfechoDoCancelamento {
         }
     }
 
+    /// O desfecho de um pedido que nao chegou a sair, quando outro ficou sem resposta antes (`em_aberto`): a recusa e' do
+    /// pedido de agora, e o de antes pode estar registrado.
+    #[must_use]
+    pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
+        match self {
+            Self::Recusado { texto } if em_aberto => Self::SemResposta { texto },
+            d => d,
+        }
+    }
+
     /// O desfecho deixa o cancelamento em aberto: so' se sai dele tentando de novo, conferindo ou fechando.
     #[must_use]
     pub fn deixa_em_aberto(&self) -> bool {
@@ -519,6 +529,12 @@ mod testes {
         // a nota do outro ambiente nao foi a rede: a tela diz por que, e nao "a Sefin nao respondeu"
         r.http = 0;
         r.frase = "a NFS-e 1 e' de producao, volte ao ambiente dela".into();
+        // o novo pedido que nem saiu tambem nao fecha o que ficou sem resposta; sem nenhum em aberto, e' recusa
+        let nova = || DesfechoDoCancelamento::Recusado {
+            texto: "Certificado".into(),
+        };
+        assert!(nova().com_o_de_antes(true).deixa_em_aberto());
+        assert_eq!(nova().com_o_de_antes(false), nova());
         // e o pedido que ficou sem resposta segue em aberto
         let d = DesfechoDoCancelamento::da_conferencia(&r, None);
         assert!(d.deixa_em_aberto());
