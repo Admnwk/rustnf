@@ -306,6 +306,7 @@ pub(crate) struct Gravador {
     roteiro: Arc<Mutex<VecDeque<(&'static str, Resp)>>>,
     chamadas: Arc<Mutex<Vec<String>>>,
     corpos: Arc<Mutex<Vec<String>>>,
+    urls: Arc<Mutex<Vec<String>>>,
 }
 
 impl Gravador {
@@ -324,6 +325,11 @@ impl Gravador {
     /// O corpo de cada chamada feita, na ordem.
     pub(crate) fn corpos(&self) -> Vec<String> {
         self.corpos.lock().unwrap().clone()
+    }
+
+    /// O endereco de cada chamada feita, na ordem.
+    pub(crate) fn urls(&self) -> Vec<String> {
+        self.urls.lock().unwrap().clone()
     }
 
     /// Troca o roteiro (o cliente e as chamadas ja feitas seguem as mesmas).
@@ -357,6 +363,7 @@ impl Transporte for Gravador {
         );
         self.chamadas.lock().unwrap().push(espera.to_string());
         self.corpos.lock().unwrap().push(texto.clone());
+        self.urls.lock().unwrap().push(url.to_string());
         while let Resp::Din(f) = resp {
             resp = f(&texto);
         }

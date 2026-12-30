@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.62.2 - 2026-12-30
+
+* **Emitente do Rio Grande do Sul sem inscrição estadual: a NF-e vai à SEFAZ-RS.** A NT 2026.007 v1.12 diz isso numa nota, e a homologação confirmou em
+  30/12/2026: a SVRS recusou a nota (410), e a SEFAZ-RS a autorizou e a cancelou. Se a SEFAZ-RS recusar pelo endereço (166, 188 ou 410), o rustnf manda a mesma
+  nota uma vez à SVRS. Sem resposta, ele não troca de endereço.
+* **A nota se procura onde foi autorizada.** Quem emitiu sem inscrição estadual e depois a tirou consultava, corrigia e cancelava a nota antiga na SEFAZ da UF,
+  que podia dizer que ela não tinha chegado. Agora vale a inscrição que está na nota da pasta, e não a da configuração. A nota de um fornecedor também não segue mais a
+  situação da empresa.
+* **Status da SEFAZ para quem não tem inscrição estadual:** a SVRS autoriza a nota de outra UF, mas não informa o status para ela (410). O programa dizia que o
+  serviço estava fora e sugeria a contingência. Agora diz que isso não impede o envio. No JSON, `status` = `nao_informado`.
+* **`[nfe.urls]` com endereço oficial** não desvia mais os eventos do Ambiente Nacional, a SVC nem os eventos da SVRS. O de um servidor de teste segue valendo para tudo.
+* **Biblioteca:** `ClienteSefaz::lembrar_a_nota` e `lembrar_a_ie`; `SituacaoServico::NaoInformado`.
+
 ## 0.62.1 - 2026-12-30
 
 * **Nota de um ambiente com a configuração no outro.** Quem emitiu em produção, voltou para a homologação e consultava a nota ouvia "a nota não chegou, pode

@@ -307,6 +307,8 @@ pub enum SituacaoServico {
     Paralisado,
     /// Nao respondeu.
     SemResposta,
+    /// 410 da SVRS ao emitente sem IE de UF com autorizador proprio: ela autoriza a nota dele e nao lhe diz o status.
+    NaoInformado,
     /// Respondeu outro codigo.
     Outra,
 }
@@ -335,5 +337,11 @@ impl StatusServico {
     #[must_use]
     pub fn em_operacao(&self) -> bool {
         self.situacao == SituacaoServico::EmOperacao
+    }
+
+    /// Nada no status desaconselha o envio: o servico esta em operacao, ou respondeu e so' nao informa o status a este emitente.
+    #[must_use]
+    pub fn pode_enviar(&self) -> bool {
+        self.em_operacao() || self.situacao == SituacaoServico::NaoInformado
     }
 }

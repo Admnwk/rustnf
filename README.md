@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.62.2: a empresa sem inscrição estadual do Rio Grande do Sul emite pela SEFAZ-RS.** A SVRS recusava a nota dela. A nota emitida antes de a empresa tirar a
+  inscrição se consulta e se cancela onde foi autorizada.
 * **0.62.1: a nota de um ambiente não se consulta nem se cancela com a configuração no outro.** Consultar uma nota de produção com o programa em homologação
   respondia que ela não tinha chegado e podia ser reenviada. Agora o programa avisa de que ambiente a nota é, antes de enviar.
 * **0.62.0: a devolução de compra leva o IBS/CBS pelo regime do fornecedor.** É o que a NT 2026.005 manda desde 14/12/2026. Antes a devolução certa era recusada
@@ -144,7 +146,7 @@ outra em produção. Para saber o que muda para uma nota sua: `rustnf nfe confer
 | norma | o que muda | produção a partir de | no rustnf |
 |---|---|---|---|
 | NFS-e: NT 009, Releases 1 a 3 | leiaute novo da DPS, com o IBS e a CBS | 08/12/2026, só nos endpoints novos (1.02, `https://sefin.nfse.gov.br/v2`); os atuais seguem no leiaute da NT 004 até uma Nota Técnica marcar o fim deles, e a adequação sugerida vai até 01/01/2027 | na produção restrita, o leiaute `auto` usa o novo desde 24/11/2026, na versão 1.02 desde a 0.19.0; em produção, com `[sefin] leiaute = "nt009"` desde a 0.19.0 (o padrão segue no da NT 004) |
-| NF-e: NT 2026.007 v1.11 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS. A v1.12 traz uma nota que manda o emitente do Rio Grande do Sul usar a SEFAZ-RS, mas as regras dela (C17-11, rejeição 166, e 1P10-40, rejeição 188) seguem exigindo a SVRS para todos: o rustnf usa a SVRS, e quem precisar da SEFAZ-RS troca os endereços em `[nfe.urls]` | 16/11/2026 | desde a 0.15.0 (programa para Windows e SVRS na 0.15.1) |
+| NF-e: NT 2026.007 v1.12 | emitente sem inscrição estadual (só IBS/CBS), autorizado pela SVRS; o do Rio Grande do Sul, pela SEFAZ-RS. A nota da v1.12 separa o RS, mas as regras dela (C17-11, rejeição 166, e 1P10-40, rejeição 188) ainda dizem SVRS para todos. Em homologação, em 30/12/2026, a SVRS recusou a nota do RS (410) e a SEFAZ-RS a autorizou e cancelou. Se a SEFAZ-RS recusar pelo endereço (166, 188 ou 410), o rustnf tenta uma vez na SVRS; sem resposta, não troca. A nota já emitida se consulta e se cancela onde foi autorizada, mesmo que a empresa tenha tirado a inscrição depois | 16/11/2026 | desde a 0.15.0 (programa para Windows e SVRS na 0.15.1) |
 | NF-e: NT 2026.005 v1.01 e NT 2026.008 v1.01 (pacote PL_010h) | campos do Simples Nacional na NF-e e valor líquido do produto | 14/12/2026 (homologação desde 26/10/2026) | pela data, desde a 0.15.0 |
 | NF-e: NT 2026.002 v1.11 | regras I08-180, BA02-35 e VC02-40, adiadas | 14/12/2026 | pela data |
 | NF-e: NT 2025.002 v1.60 (pacote PL_010i) | `competApur` na transferência de crédito, nota de débito 09, débitos 03 e 08 bloqueados (1289), pagamento e troco contra o `vNFTot` | 14/12/2026 (homologação desde 07/12/2026) | pela data, desde a 0.16.0 e a 0.16.1; exceções de alíquota da complementar, do crédito 01 e do débito 04, PIS e COFINS de 2027 e CBS monofásica pela nota referenciada desde a 0.18.0; bem de capital usado (`gRedBC`) e art. 408 (`indTransicao408`) desde a 0.35.0; até 99 documentos referenciados no item e o `indRefPerda` desde a 0.36.0; data da perda no estorno de crédito (`dPerda`) e as regras do estorno na nota de perda desde a 0.37.0; exceção 4 da UB56 (CRT 2 sem `tpRegimeIBSCBS`, pCBS zero) desde a 0.47.0 |
@@ -1097,7 +1099,7 @@ usa outro serviço, outra numeração e outro documento.
 | `intervalo_retorno_s` | espera entre elas (a SEFAZ rejeita consulta em rajada) | 3 |
 | `canhoto` | canhoto de recebimento no DANFE | `true` |
 | `ca_pem` | arquivo PEM com uma raiz de confiança a mais (servidor de teste seu ou homologação própria) | vazio |
-| `[nfe.urls]` | endereços que trocam os da tabela oficial, por serviço: `status`, `autorizacao`, `retorno`, `consulta`, `eventos`, `inutilizacao`, `distribuicao` (`https`, ou `http` só no próprio computador; em produção, só `.gov.br`) | vazio |
+| `[nfe.urls]` | endereços que trocam os da tabela oficial, por serviço: `status`, `autorizacao`, `retorno`, `consulta`, `eventos`, `inutilizacao`, `distribuicao` (`https`, ou `http` só no próprio computador; em produção, só `.gov.br`). O endereço oficial vale para o autorizador do emitente, e não desvia o que vai ao Ambiente Nacional, à SVC ou à SVRS; o de um servidor de teste vale para tudo | vazio |
 | `[nfe.endereco]` | `logradouro`, `numero`, `complemento`, `bairro`, `cod_municipio`, `municipio`, `cep`, `fone` | vazio |
 
 ### Pasta de notas da NF-e

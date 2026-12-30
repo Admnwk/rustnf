@@ -21,7 +21,7 @@
 
 use chrono::Datelike;
 
-use super::cliente::{ClienteSefaz, Resp, NFCE_SVRS};
+use super::cliente::{endereco_errado, ClienteSefaz, Resp, NFCE_SVRS};
 use super::dfe::pedido::interessado;
 use super::erro::ErroSefaz;
 use super::evento::{
@@ -210,9 +210,9 @@ impl<T: Transporte> ClienteSefaz<T> {
             quando: self.agora(),
         })?;
         // a SVC nao registra carta de correcao (MOC 7.00, Anexo III, 2.1.3.4, item d): a carta de uma nota autorizada na
-        // SVC vai a SEFAZ de origem, que ja a tem na base (item h) quando volta. A do emitente sem IE vai a SVRS, como
-        // todo evento de autoria dele (NT 2026.007 v1.11, 1P10-40, rejeicao 188), salvo a serie 890-919.
-        let destino = if self.na_svrs(&c.chave) { "SVRS" } else { c.uf };
+        // SVC vai a SEFAZ de origem, que ja a tem na base (item h) quando volta. A do emitente sem IE vai aonde a nota dele
+        // esta, como todo evento de autoria dele (NT 2026.007 v1.12, 1P10-40, rejeicao 188), salvo a serie 890-919.
+        let destino = self.autorizador_sem_ie(&c.chave).unwrap_or(c.uf);
         self.registrar(self.assinar_evento(m, cert)?, destino, c.uf)
             .await
     }
@@ -422,11 +422,41 @@ impl<T: Transporte> ClienteSefaz<T> {
         }
     }
 
+    /// Registra o evento em `destino`. O do emitente gaucho sem IE que a SEFAZ-RS recusa por endereco errado, ou porque nao tem a
+    /// nota (494), se tenta uma vez na SVRS.
     async fn registrar(
         &self,
         p: PedidoEvento,
         destino: &str,
         uf: &str,
+    ) -> Result<ResultadoEvento, ErroSefaz> {
+        // o evento que foi a uma UF ou a SVC se procura la; o do Ambiente Nacional e o da SVRS, onde a nota esta
+        let onde = if matches!(destino, "AN" | "SVRS" | NFCE_SVRS) {
+            self.destino_da_chave(&p.chave, uf)
+        } else {
+            destino.to_string()
+        };
+        let r = self.registrar_em(&p, destino, &onde).await?;
+        // a nota que nao esta na base (494) se trata como o endereco errado
+        let fora_do_lugar = |r: &ResultadoEvento| {
+            matches!(&r.desfecho, DesfechoEvento::Rejeitado { cstat, .. }
+                if cstat == "494" || endereco_errado(cstat))
+        };
+        if !fora_do_lugar(&r)
+            || !self.tem_outro_endereco(&p.chave, destino, Servico::RecepcaoEvento)
+        {
+            return Ok(r);
+        }
+        let na_svrs = self.registrar_em(&p, "SVRS", "SVRS").await?;
+        Ok(if fora_do_lugar(&na_svrs) { r } else { na_svrs })
+    }
+
+    /// Um envio do evento a `destino`; `onde` se procura o evento cuja resposta se perdeu.
+    async fn registrar_em(
+        &self,
+        p: &PedidoEvento,
+        destino: &str,
+        onde: &str,
     ) -> Result<ResultadoEvento, ErroSefaz> {
         let r = match self
             .chamar(Servico::RecepcaoEvento, &p.env_evento, destino)
@@ -435,27 +465,31 @@ impl<T: Transporte> ClienteSefaz<T> {
             Resp::Ok(r) => r,
             Resp::Sem(s) => {
                 let porque = format!("o envio ficou sem resposta ({})", s.detalhe);
-                return self.recuperar_evento(&p, destino, uf, &porque, false).await;
+                return self
+                    .recuperar_evento(p, destino, onde, &porque, false)
+                    .await;
             }
         };
         let ret = match ler_evento(&r.texto) {
             Ok(x) => x,
             Err(e) => {
                 let porque = format!("retorno do envio ilegivel ({e})");
-                return self.recuperar_evento(&p, destino, uf, &porque, false).await;
+                return self
+                    .recuperar_evento(p, destino, onde, &porque, false)
+                    .await;
             }
         };
         let (lote, motivo_lote) = (ret.cstat.clone(), ret.motivo.clone());
         let mut res = match lote.as_str() {
-            "128" => match do_pedido(&ret.eventos, &p) {
-                Some(ev) => return self.do_retevento(&p, destino, uf, &r.texto, ev).await,
+            "128" => match do_pedido(&ret.eventos, p) {
+                Some(ev) => return self.do_retevento(p, destino, onde, &r.texto, ev).await,
                 None => {
                     let porque = "o lote voltou sem o registro deste evento";
-                    return self.recuperar_evento(&p, destino, uf, porque, false).await;
+                    return self.recuperar_evento(p, destino, onde, porque, false).await;
                 }
             },
             "108" | "109" => Self::resultado_do_evento(
-                &p,
+                p,
                 destino,
                 DesfechoEvento::Indisponivel {
                     cstat: lote,
@@ -464,11 +498,11 @@ impl<T: Transporte> ClienteSefaz<T> {
             ),
             "" => {
                 return self
-                    .recuperar_evento(&p, destino, uf, "retorno sem cStat", false)
+                    .recuperar_evento(p, destino, onde, "retorno sem cStat", false)
                     .await
             }
             _ => Self::resultado_do_evento(
-                &p,
+                p,
                 destino,
                 DesfechoEvento::Rejeitado {
                     cstat: lote,
@@ -485,7 +519,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         &self,
         p: &PedidoEvento,
         destino: &str,
-        uf: &str,
+        onde: &str,
         retorno: &str,
         ev: &InfRetEvento,
     ) -> Result<ResultadoEvento, ErroSefaz> {
@@ -504,7 +538,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 // o evento ja esta na base: a consulta devolve o registro, nunca um evento novo
                 "573" => {
                     let porque = format!("573 duplicidade ({motivo})");
-                    return self.recuperar_evento(p, destino, uf, &porque, true).await;
+                    return self.recuperar_evento(p, destino, onde, &porque, true).await;
                 }
                 "108" | "109" => DesfechoEvento::Indisponivel { cstat, motivo },
                 _ => DesfechoEvento::Rejeitado { cstat, motivo },
@@ -528,17 +562,11 @@ impl<T: Transporte> ClienteSefaz<T> {
         &self,
         p: &PedidoEvento,
         destino: &str,
-        uf: &str,
+        onde: &str,
         porque: &str,
         deve_existir: bool,
     ) -> Result<ResultadoEvento, ErroSefaz> {
-        // o evento que foi a uma UF ou a SVC se procura la; o do Ambiente Nacional e o da SVRS, onde a nota esta
-        let onde = if matches!(destino, "AN" | "SVRS" | NFCE_SVRS) {
-            self.destino_da_chave(&p.chave, uf)
-        } else {
-            destino.to_string()
-        };
-        let c = self.consultar_chave(&p.chave, &onde, None).await?;
+        let c = self.consultar_onde_estiver(&p.chave, onde, None).await?;
         let da_consulta = format!("consulta: {}", c.detalhe);
         let sem_informacao = matches!(
             c.desfecho,
@@ -681,8 +709,16 @@ impl<T: Transporte> ClienteSefaz<T> {
         )?;
         self.conferir_validade(cert)?;
         let pedido = m.assinar(cert)?;
-        self.enviar_inutilizacao(&pedido, faixa.serie, faixa.inicio, faixa.fim)
-            .await
+        let destino = self.destino_do_emitente(Some(faixa.serie));
+        let r = self.enviar_inutilizacao(&pedido, faixa, destino).await?;
+        let fora_do_lugar = |r: &ResultadoInutilizacao| matches!(&r.desfecho, DesfechoInutilizacao::Rejeitada { cstat, .. } if endereco_errado(cstat));
+        if !fora_do_lugar(&r)
+            || !self.emitente_tem_outro_endereco(faixa.serie, Servico::Inutilizacao)
+        {
+            return Ok(r);
+        }
+        let na_svrs = self.enviar_inutilizacao(&pedido, faixa, "SVRS").await?;
+        Ok(if fora_do_lugar(&na_svrs) { r } else { na_svrs })
     }
 
     fn resultado_da_inutilizacao(
@@ -703,23 +739,15 @@ impl<T: Transporte> ClienteSefaz<T> {
     async fn enviar_inutilizacao(
         &self,
         p: &PedidoInutilizacao,
-        serie: u32,
-        inicio: u64,
-        fim: u64,
+        faixa: &PedidoInutilizar<'_>,
+        destino: &str,
     ) -> Result<ResultadoInutilizacao, ErroSefaz> {
         let sem = |detalhe: String, d: DesfechoInutilizacao| {
             let mut r = Self::resultado_da_inutilizacao(p, d);
             r.detalhe = detalhe;
             r
         };
-        let r = match self
-            .chamar(
-                Servico::Inutilizacao,
-                &p.xml,
-                self.destino_do_emitente(Some(serie)),
-            )
-            .await?
-        {
+        let r = match self.chamar(Servico::Inutilizacao, &p.xml, destino).await? {
             Resp::Ok(r) => r,
             Resp::Sem(s) if s.http == Some(404) => {
                 return Ok(sem(
@@ -736,9 +764,9 @@ impl<T: Transporte> ClienteSefaz<T> {
             Err(e) => return Ok(sem(e.to_string(), DesfechoInutilizacao::SemResposta)),
         };
         let mesma_faixa = |v: &str, n: u64| v.is_empty() || v.parse::<u64>().ok() == Some(n);
-        let confere = mesma_faixa(&ret.serie, u64::from(serie))
-            && mesma_faixa(&ret.inicio, inicio)
-            && mesma_faixa(&ret.fim, fim);
+        let confere = mesma_faixa(&ret.serie, u64::from(faixa.serie))
+            && mesma_faixa(&ret.inicio, faixa.inicio)
+            && mesma_faixa(&ret.fim, faixa.fim);
         let (cstat, motivo, protocolo) =
             (ret.cstat.clone(), ret.motivo.clone(), ret.protocolo.clone());
         let desfecho = match cstat.as_str() {

@@ -5,15 +5,17 @@
 //! O cliente dos webservices da NF-e: construcao, chamada SOAP e as operacoes `status`, `autorizar`, `retorno` e
 //! `consultar`. A recuperacao da nota cuja resposta se perdeu esta em `fluxo`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 
 use super::erro::ErroSefaz;
+use super::fluxo::{rejeicao, Ctx};
 use super::pedidos::{self, conferir_nfe, NfeConferida};
 use super::resposta::{self, Retorno};
 use super::resultado::{com_ponto, Desfecho, Resultado, SituacaoServico, StatusServico};
@@ -51,9 +53,10 @@ pub struct Config {
     /// Endereco que sobrepoe o da tabela para o servico (servidor de teste local): `https`, ou `http` so' em `127.0.0.1`,
     /// `localhost` ou `[::1]`.
     pub urls: BTreeMap<Servico, String>,
-    /// Emitente SEM inscricao estadual (contribuinte exclusivo do IBS/CBS, NT 2026.007 v1.11): a NF-e 55 dele e' da
+    /// Emitente SEM inscricao estadual (contribuinte exclusivo do IBS/CBS, NT 2026.007 v1.12): a NF-e 55 dele e' da
     /// SVRS (C17-11, rejeicao 166 em outra autorizadora) e os eventos dele tambem (1P10-40, rejeicao 188), salvo a
-    /// serie 890-919. Status, consulta e inutilizacao a NT nao diz: vao a SVRS, onde a nota esta.
+    /// serie 890-919. O do Rio Grande do Sul usa a SEFAZ-RS (nota do item 2 da v1.12). Status, consulta e inutilizacao a
+    /// NT nao diz: vao aonde a nota esta. A nota que se conhece decide por ela: ver [`ClienteSefaz::lembrar_a_nota`].
     pub sem_ie: bool,
 }
 
@@ -78,6 +81,22 @@ fn serie_avulsa(serie: u32) -> bool {
     (890..920).contains(&serie)
 }
 
+/// O `cUF` do Rio Grande do Sul, como a chave o traz.
+const CUF_RS: &str = "43";
+
+/// A autorizadora diz que o endereco nao e' o desta nota: a UF que ela nao atende (410), a nota (166) e o evento (188) do
+/// emitente sem IE fora do lugar. Nada ficou registrado nela.
+pub(super) fn endereco_errado(cstat: &str) -> bool {
+    matches!(cstat, "166" | "188" | "410")
+}
+
+/// Endereco do governo (`.gov.br`), e nao um servidor de teste.
+fn oficial(url: &str) -> bool {
+    let resto = url.split_once("://").map_or(url, |(_, r)| r);
+    let fim = resto.find(['/', ':', '?']).unwrap_or(resto.len());
+    resto[..fim].to_ascii_lowercase().ends_with(".gov.br")
+}
+
 /// O grupo `emit` da NF-e nao tem `IE` (contribuinte exclusivo do IBS/CBS). `IEST` nao conta.
 /// Le o XML (antes procurava o texto `<IE>`, e o XML com prefixo de namespace, `<ns:IE>`, saia "sem IE").
 fn emit_sem_ie(nfe: &str) -> Result<bool, ErroSefaz> {
@@ -90,6 +109,17 @@ fn emit_sem_ie(nfe: &str) -> Result<bool, ErroSefaz> {
     Ok(!emit
         .children()
         .any(|n| n.is_element() && n.tag_name().name() == "IE"))
+}
+
+/// O `resNFe` da nota recebida diz a IE do emitente na raiz; `None` = nao e' um `resNFe`.
+fn resumo_sem_ie(xml: &str) -> Option<bool> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let raiz = doc.root_element();
+    (raiz.tag_name().name() == "resNFe").then(|| {
+        !raiz
+            .children()
+            .any(|n| n.is_element() && n.tag_name().name() == "IE")
+    })
 }
 
 // O relogio do cliente (troca-se no teste).
@@ -117,6 +147,8 @@ pub struct ClienteSefaz<T: Transporte> {
     pub(super) tentativas: usize,
     pub(super) intervalo: Duration,
     pub(super) sem_ie: bool,
+    /// As chaves das notas em que a IE do emitente e' o contrario de `sem_ie` (a empresa tirou ou perdeu a inscricao).
+    da_outra_situacao: Mutex<BTreeSet<String>>,
     urls: BTreeMap<Servico, String>,
     transporte: T,
     pub(super) dormir: Dormir,
@@ -160,6 +192,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             tentativas: config.tentativas.max(1),
             intervalo: config.intervalo.max(Duration::from_secs(1)),
             sem_ie: config.sem_ie,
+            da_outra_situacao: Mutex::default(),
             urls,
             transporte,
             dormir: Box::new(|d| Box::pin(tokio::time::sleep(d))),
@@ -216,8 +249,8 @@ impl<T: Transporte> ClienteSefaz<T> {
         if chave.get(20..22) == Some("65") {
             return format!("{PREFIXO_NFCE}{uf}");
         }
-        if self.na_svrs(chave) {
-            return "SVRS".to_string();
+        if let Some(aut) = self.autorizador_sem_ie(chave) {
+            return aut.to_string();
         }
         let tp = chave
             .as_bytes()
@@ -229,23 +262,92 @@ impl<T: Transporte> ClienteSefaz<T> {
         }
     }
 
-    /// A NF-e 55 dessa chave e' de emitente sem IE fora da serie avulsa: mora na SVRS (C17-11 e 1P10-40).
-    pub(super) fn na_svrs(&self, chave: &str) -> bool {
-        self.sem_ie
-            && chave.get(20..22) == Some("55")
-            && !chave
-                .get(22..25)
-                .and_then(|s| s.parse().ok())
-                .is_some_and(serie_avulsa)
+    /// Guarda se a nota dessa chave foi emitida sem a IE do emitente, pelo XML dela (a NF-e assinada ou o `nfeProc`). A nota
+    /// mora onde foi autorizada: quem emitiu sem IE e depois tirou a inscricao consulta e cancela a nota antiga na SVRS, e nao na
+    /// SEFAZ da UF, que diria que ela nao existe. Serve tambem o resumo da nota recebida (`resNFe`). Falso = o XML nao se le, e nada
+    /// muda: vale o `sem_ie` da configuracao.
+    pub fn lembrar_a_nota(&self, chave: &str, nfe: &str) -> bool {
+        let sem_ie = emit_sem_ie(nfe).or_else(|e| resumo_sem_ie(nfe).ok_or(e));
+        if let Ok(sem_ie) = sem_ie {
+            self.lembrar_a_ie(chave, sem_ie);
+        }
+        sem_ie.is_ok()
     }
 
-    /// Para onde vai o pedido do emitente (status e inutilizacao): a SVRS para o emitente sem IE, senao a UF.
+    /// Diz se a nota dessa chave foi emitida sem a IE do emitente, para quem o sabe sem o XML: a nota de um fornecedor, por
+    /// exemplo, nao segue a situacao da empresa da configuracao.
+    pub fn lembrar_a_ie(&self, chave: &str, sem_ie: bool) {
+        let mut outras = self
+            .da_outra_situacao
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if sem_ie == self.sem_ie {
+            outras.remove(chave);
+        } else {
+            outras.insert(chave.to_string());
+        }
+    }
+
+    /// Quem autoriza a NF-e 55 do emitente sem IE dessa chave: a SEFAZ-RS para o do Rio Grande do Sul (NT 2026.007 v1.12, item
+    /// 2), a SVRS para os outros (C17-11 e 1P10-40). `None` = a nota tem IE, e' da serie avulsa ou nao e' 55.
+    pub(super) fn autorizador_sem_ie(&self, chave: &str) -> Option<&'static str> {
+        let outra = self
+            .da_outra_situacao
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(chave);
+        let avulsa = chave
+            .get(22..25)
+            .and_then(|s| s.parse().ok())
+            .is_some_and(serie_avulsa);
+        if self.sem_ie == outra || chave.get(20..22) != Some("55") || avulsa {
+            return None;
+        }
+        Some(if chave.starts_with(CUF_RS) {
+            "RS"
+        } else {
+            "SVRS"
+        })
+    }
+
+    /// A nota do emitente gaucho sem IE que a SEFAZ-RS diz estar no endereco errado se tenta uma vez na SVRS: a NT 2026.007 v1.12
+    /// manda usar a SEFAZ-RS numa nota e exige a SVRS nas regras (C17-11 e 1P10-40). Falso com um servidor de teste
+    /// na configuracao, que recebe tudo.
+    pub(super) fn tem_outro_endereco(&self, chave: &str, destino: &str, servico: Servico) -> bool {
+        destino == "RS"
+            && self.autorizador_sem_ie(chave) == Some("RS")
+            && self.sem_servidor_de_teste(servico)
+    }
+
+    /// O mesmo, para o pedido que nao leva chave (a inutilizacao da serie dada).
+    pub(super) fn emitente_tem_outro_endereco(&self, serie: u32, servico: Servico) -> bool {
+        self.sem_ie
+            && self.uf == "RS"
+            && !serie_avulsa(serie)
+            && self.sem_servidor_de_teste(servico)
+    }
+
+    fn sem_servidor_de_teste(&self, servico: Servico) -> bool {
+        self.urls.get(&servico).is_none_or(|u| oficial(u))
+    }
+
+    /// Para onde vai o pedido do emitente (status e inutilizacao): aonde vao as notas dele.
     pub(super) fn destino_do_emitente(&self, serie: Option<u32>) -> &'static str {
-        if self.sem_ie && !serie.is_some_and(serie_avulsa) {
+        if self.sem_ie && self.uf != "RS" && !serie.is_some_and(serie_avulsa) {
             "SVRS"
         } else {
             self.uf
         }
+    }
+
+    /// O endereco trocado na configuracao vale para este destino? O servidor de teste vale para todos: nada do teste sai para o
+    /// governo. O endereco oficial e' o do autorizador do emitente, e nao desvia o que e' do Ambiente Nacional, da SVC ou da SVRS.
+    fn troca_vale(&self, servico: Servico, destino: &str, url: &str) -> bool {
+        let do_emitente = destino.strip_prefix(PREFIXO_NFCE).map_or_else(
+            || destino == self.destino_do_emitente(None),
+            |uf| uf == self.uf,
+        );
+        do_emitente || servico == Servico::DistribuicaoDfe || !oficial(url)
     }
 
     /// 15 digitos no maximo: relogio (AAMMDDhhmmss) + contador. Unico dentro do processo; entre processos o contador
@@ -263,15 +365,15 @@ impl<T: Transporte> ClienteSefaz<T> {
 
     fn url_do(&self, servico: Servico, destino: &str) -> Result<String, ErroSefaz> {
         match self.urls.get(&servico) {
-            Some(u) => Ok(u.clone()),
-            None if destino.starts_with(PREFIXO_NFCE) => {
+            Some(u) if self.troca_vale(servico, destino, u) => Ok(u.clone()),
+            _ if destino.starts_with(PREFIXO_NFCE) => {
                 tabela::url_nfce(&destino[PREFIXO_NFCE.len()..], self.ambiente, servico)
             }
             // `SVC-AN`, `SVC-RS`, `AN` e `SVRS` sao autorizadores; o resto e' sigla de UF
-            None if matches!(destino, "SVC-AN" | "SVC-RS" | "AN" | "SVRS") => {
+            _ if matches!(destino, "SVC-AN" | "SVC-RS" | "AN" | "SVRS") => {
                 tabela::url_do_autorizador(destino, self.ambiente, servico)
             }
-            None => tabela::url(destino, self.ambiente, servico),
+            _ => tabela::url(destino, self.ambiente, servico),
         }
     }
 
@@ -335,7 +437,7 @@ impl<T: Transporte> ClienteSefaz<T> {
     pub async fn status_svc(&self) -> Result<StatusServico, ErroSefaz> {
         if self.sem_ie {
             return Err(ErroSefaz::novo(
-                "emitente sem inscricao estadual nao usa a SVC: so' a SVRS autoriza a nota dele (NT 2026.007 v1.11,                  C17-11, rejeicao 166)",
+                "emitente sem inscricao estadual nao usa a SVC: quem autoriza a nota dele e' a SVRS, ou a SEFAZ-RS no RS (NT 2026.007 v1.12,                  C17-11, rejeicao 166)",
                 "tpEmis",
             ));
         }
@@ -378,6 +480,8 @@ impl<T: Transporte> ClienteSefaz<T> {
         let situacao = match ret.cab.cstat.as_str() {
             "107" => SituacaoServico::EmOperacao,
             "108" | "109" => SituacaoServico::Paralisado,
+            // a SVRS autoriza a nota do emitente sem IE da outra UF, mas nao lhe responde o status (medido em 30/12/2026)
+            "410" if destino == "SVRS" => SituacaoServico::NaoInformado,
             _ => SituacaoServico::Outra,
         };
         let motivo = if ret.cab.motivo.is_empty() {
@@ -390,6 +494,10 @@ impl<T: Transporte> ClienteSefaz<T> {
             SituacaoServico::Paralisado => {
                 format!("Servico da SEFAZ paralisado: {}", com_ponto(&motivo))
             }
+            SituacaoServico::NaoInformado => format!(
+                "A SVRS nao informa o status para o emitente sem inscricao estadual de {} (410). Isso nao impede o envio da nota.",
+                self.uf
+            ),
             SituacaoServico::SemResposta | SituacaoServico::Outra => {
                 format!(
                     "A SEFAZ respondeu {}: {}",
@@ -459,12 +567,32 @@ impl<T: Transporte> ClienteSefaz<T> {
         let nfe = self.conferir(nfe_assinada)?;
         pedidos::cons_reci(self.ambiente, recibo)?;
         let chave = nfe.chave.chave.clone();
-        self.aguardar_recibo(recibo.trim(), &chave, nfe.texto, "", None)
-            .await
+        let destino = self.destino_da_chave(&chave, self.uf);
+        let ctx = Ctx {
+            chave: &chave,
+            nfe: nfe.texto,
+            pedido: "",
+            destino: &destino,
+        };
+        let r = self.aguardar_recibo(recibo.trim(), &ctx, None).await?;
+        // o recibo pode ser da SVRS, para onde a nota do RS foi depois da recusa por endereco errado
+        let nao_e_dela = r.desfecho == Desfecho::NaoRecebida
+            || rejeicao(&r.desfecho).is_some_and(endereco_errado);
+        if !nao_e_dela || !self.tem_outro_endereco(&chave, &destino, Servico::RetAutorizacao) {
+            return Ok(r);
+        }
+        let ctx = Ctx {
+            destino: "SVRS",
+            ..ctx
+        };
+        let na_svrs = self.aguardar_recibo(recibo.trim(), &ctx, None).await?;
+        let nada_la = na_svrs.desfecho == Desfecho::NaoRecebida
+            || rejeicao(&na_svrs.desfecho).is_some_and(endereco_errado);
+        Ok(if nada_la { r } else { na_svrs })
     }
 
     /// A situacao da NF-e pela chave (`NfeConsultaProtocolo`), no autorizador da UF da chave. Com a NF-e assinada, a
-    /// nota autorizada ou denegada volta com o `nfeProc` montado.
+    /// nota autorizada ou denegada volta com o `nfeProc` montado, e a IE dela decide a quem se pergunta.
     ///
     /// A consulta so' alcanca as notas dos ultimos 180 dias (MOC 7.00, Visao Geral, 5.4.3).
     ///
@@ -490,8 +618,41 @@ impl<T: Transporte> ClienteSefaz<T> {
             }
             None => None,
         };
+        if let Some(n) = nfe {
+            self.lembrar_a_nota(&ch.chave, n);
+        }
         let destino = self.destino_da_chave(&ch.chave, ch.uf);
-        self.consultar_chave(&ch.chave, &destino, nfe).await
+        self.consultar_onde_estiver(&ch.chave, &destino, nfe).await
+    }
+
+    /// `consultar_chave` em `destino` e, na nota do emitente gaucho sem IE que nao esta na SEFAZ-RS (ou que ela diz nao ser dela),
+    /// tambem na SVRS.
+    pub(super) async fn consultar_onde_estiver(
+        &self,
+        chave: &str,
+        destino: &str,
+        nfe: Option<&str>,
+    ) -> Result<Resultado, ErroSefaz> {
+        let nao_esta = |d: &Desfecho| {
+            *d == Desfecho::NaoRecebida
+                || matches!(d, Desfecho::ConsultaRecusada { cstat, .. } if endereco_errado(cstat))
+        };
+        let r = self.consultar_chave(chave, destino, nfe).await?;
+        if !nao_esta(&r.desfecho)
+            || !self.tem_outro_endereco(chave, destino, Servico::ConsultaProtocolo)
+        {
+            return Ok(r);
+        }
+        // a SEFAZ-RS nao a tem: so' "nao chegou" se a SVRS, para onde ela pode ter ido, tambem nao a tem ou nao atende o RS
+        let na_svrs = self.consultar_chave(chave, "SVRS", nfe).await?;
+        // "nao chegou", de qualquer das duas, diz mais que a recusa por endereco errado
+        let so_a_svrs_disse =
+            r.desfecho != Desfecho::NaoRecebida && na_svrs.desfecho == Desfecho::NaoRecebida;
+        Ok(if nao_esta(&na_svrs.desfecho) && !so_a_svrs_disse {
+            r
+        } else {
+            na_svrs
+        })
     }
 
     /// Confere a NF-e contra o cliente: UF, ambiente e forma de emissao.
@@ -530,7 +691,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         }
         if c.chave.modelo == "55" && nota_sem_ie && matches!(c.chave.tp_emis, 6 | 7) {
             return Err(ErroSefaz::novo(
-                "emitente sem inscricao estadual nao usa a SVC: so' a SVRS autoriza a nota dele (NT 2026.007 v1.11,                  C17-11, rejeicao 166)",
+                "emitente sem inscricao estadual nao usa a SVC: quem autoriza a nota dele e' a SVRS, ou a SEFAZ-RS no RS (NT 2026.007 v1.12,                  C17-11, rejeicao 166)",
                 "tpEmis",
             ));
         }

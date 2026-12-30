@@ -279,7 +279,7 @@ impl ServidorNfe {
         v["svc"] = json!(svc);
         Ok(Saida {
             corpo: v,
-            erro: (!s.em_operacao()).then(|| Erro::Rede(s.frase.clone())),
+            erro: (!s.pode_enviar()).then(|| Erro::Rede(s.frase.clone())),
         })
     }
 

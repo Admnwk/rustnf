@@ -525,3 +525,88 @@ async fn a_inutilizacao_que_a_pasta_nao_grava_volta_com_o_protocolo() {
     assert_eq!(j["guardada"], false, "{j}");
     assert!(j["aviso"].as_str().unwrap().contains("protocolo"), "{j}");
 }
+
+/// A nota foi emitida com IE e a empresa ficou sem ela depois: consultar, corrigir e cancelar seguem na SEFAZ da UF, onde a nota
+/// esta, e nao na SVRS da configuracao de agora.
+#[tokio::test]
+async fn a_nota_da_pasta_se_procura_onde_foi_autorizada_e_nao_pela_ie_de_agora() {
+    let (mut c, chave) = com_nota("nfe-ie-de-antes", vec![]).await;
+    c.config.nfe.ie = String::new();
+    c.gravador = Gravador::novo(vec![
+        (CON, consulta("100", "Autorizado o uso da NF-e", NPROT)),
+        (EVT, evento("135", "Evento registrado", NPROT_EVT)),
+        (EVT, evento("135", "Evento registrado", NPROT_EVT)),
+    ]);
+    // um cliente por pedido, como na linha de comando: nada passa de um para o outro
+    c.cliente = cliente(&c.config, c.gravador.clone());
+    super::consultar(&c.ctx(), &chave).await.unwrap();
+    c.cliente = cliente(&c.config, c.gravador.clone());
+    corrigir(&c.ctx(), &chave, "Corrigir o numero do pedido", None)
+        .await
+        .unwrap();
+    c.cliente = cliente(&c.config, c.gravador.clone());
+    cancelar(&c.ctx(), &chave, "Cancelamento por erro no pedido", None)
+        .await
+        .unwrap();
+    let urls = c.gravador.urls();
+    assert_eq!(urls.len(), 3);
+    assert!(
+        urls.iter().all(|u| u.contains("fazenda.sp.gov.br")),
+        "{urls:?}"
+    );
+}
+
+/// A empresa sem IE consulta a nota do fornecedor: quem a tem e' a SEFAZ da UF dele, e nao a SVRS.
+#[tokio::test]
+async fn a_nota_do_fornecedor_nao_segue_a_situacao_da_empresa() {
+    let (nota, chave) = com_nota("nfe-de-terceiro", vec![]).await;
+    let nosso = nota.config.emitente.cnpj.clone();
+    for (cnpj, cpf, quer) in [
+        ("11222333000262", "", "fazenda.sp.gov.br"),
+        ("", "52998224725", "fazenda.sp.gov.br"),
+        (nosso.as_str(), "", "svrs.rs.gov.br"),
+    ] {
+        let mut c = Cenario::novo("nfe-de-terceiro-consulta", vec![]);
+        c.config.nfe.ie = String::new();
+        c.config.emitente.cnpj = cnpj.into();
+        c.config.emitente.cpf = cpf.into();
+        c.gravador = Gravador::novo(vec![(
+            CON,
+            consulta("100", "Autorizado o uso da NF-e", NPROT),
+        )]);
+        c.cliente = cliente(&c.config, c.gravador.clone());
+        super::consultar(&c.ctx(), &chave).await.unwrap();
+        let urls = c.gravador.urls();
+        assert!(
+            urls.len() == 1 && urls[0].contains(quer),
+            "{cnpj}{cpf}: {urls:?}"
+        );
+    }
+}
+
+/// O fornecedor sem IE: o XML da nota recebida diz, e a consulta vai a SVRS mesmo com a nossa empresa tendo IE.
+#[tokio::test]
+async fn a_nota_recebida_diz_se_o_fornecedor_tem_ie() {
+    let (nota, chave) = com_nota("nfe-fornecedor-sem-ie", vec![]).await;
+    let mut c = Cenario::novo(
+        "nfe-fornecedor-sem-ie-consulta",
+        vec![(CON, consulta("100", "Autorizado o uso da NF-e", NPROT))],
+    );
+    drop(nota);
+    c.config.emitente.cnpj = "11222333000262".into();
+    let recebidas = c.notas.recebidas().unwrap();
+    recebidas.garantir_linha(&chave, "homologacao").unwrap();
+    let arquivo = recebidas.caminho_do_proc(&chave).unwrap();
+    std::fs::create_dir_all(arquivo.parent().unwrap()).unwrap();
+    std::fs::write(
+        arquivo,
+        "<nfeProc><NFe><infNFe><emit><xNome>FORNECEDOR</xNome></emit></infNFe></NFe></nfeProc>",
+    )
+    .unwrap();
+    super::consultar(&c.ctx(), &chave).await.unwrap();
+    let urls = c.gravador.urls();
+    assert!(
+        urls.len() == 1 && urls[0].contains("svrs.rs.gov.br"),
+        "{urls:?}"
+    );
+}

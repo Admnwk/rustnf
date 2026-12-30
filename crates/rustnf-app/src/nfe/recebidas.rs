@@ -695,6 +695,7 @@ pub async fn manifestar<T: Transporte>(
         ambiente: amb,
         quando: ctx.agora.fixed_offset(),
     };
+    ctx.rota_de_terceiro(&chave);
     let r = ctx.cliente.manifestar(ctx.certificado, &pedido).await?;
     let antes = linha.map(|x| x.situacao);
     // o evento ja existe na SEFAZ: a pasta que nao grava vira aviso, e nao o erro de um pedido que nao saiu
