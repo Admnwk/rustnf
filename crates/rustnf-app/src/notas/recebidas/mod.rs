@@ -193,7 +193,7 @@ impl PastaRecebidas {
     /// [`ErroNotas::CursorDaNfseIlegivel`] se o arquivo nao e' o cursor; [`ErroNotas::Leitura`] se nao abre.
     pub fn cursor(&self, ambiente: &str, documento: &str) -> Result<CursorAdn, ErroNotas> {
         let caminho = self.arquivo_do_cursor(ambiente, documento)?;
-        match crate::disco::texto_se_ha(&caminho).map_err(|_| ErroNotas::Leitura)? {
+        match crate::disco::texto_na_pasta(&caminho).map_err(|_| ErroNotas::Leitura)? {
             Some(texto) => CursorAdn::de_json(&texto).map_err(|_| ErroNotas::CursorDaNfseIlegivel),
             None => Ok(CursorAdn::novo()),
         }

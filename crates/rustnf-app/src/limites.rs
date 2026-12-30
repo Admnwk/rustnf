@@ -336,11 +336,12 @@ pub fn reservar(
             continue;
         }
         // a que acabou de sair e' de quem terminou; a que nao se le' e' de alguem, e nao se apaga
-        let Some(texto) =
-            crate::disco::texto_se_ha(&p).map_err(|_| crate::notas::ErroNotas::Leitura)?
-        else {
+        let lido = crate::disco::bytes_se_ha(&p).map_err(|_| crate::notas::ErroNotas::Leitura)?;
+        let Some(bytes) = lido else {
             continue;
         };
+        // a estragada fica sem data que se leia: conta como velha
+        let texto = String::from_utf8_lossy(&bytes);
         let (quando, v) = texto.split_once(' ').unwrap_or_default();
         let velha = quando.parse::<DateTime<Utc>>().map_or(true, |t| {
             agora - t > chrono::Duration::minutes(RESERVA_ABANDONADA_MIN)
@@ -554,6 +555,27 @@ mod testes {
             super::dia_em_brasilia(t("2026-12-15T03:00:00Z")),
             "2026-12-15"
         );
+    }
+
+    /// A reserva que nao se le' agora e' de outra emissao: nao se apaga, e o limite nao cede. A estragada nao prende ninguem.
+    #[test]
+    fn a_reserva_presa_segura_o_limite_e_a_estragada_nao() {
+        use crate::disco::falha::{desligar, ligar, Defeito};
+        let p = PastaTemporaria::nova("limite-presa");
+        let l = limites("", "100", None);
+        let agora = Utc::now();
+        let outra = reservar(p.caminho(), &l, 6_000, false, None, agora).unwrap();
+        for n in 1..60 {
+            ligar(Defeito::Preso, n);
+            let passou = reservar(p.caminho(), &l, 6_000, false, None, agora).is_ok();
+            if desligar().is_none() {
+                break;
+            }
+            assert!(!passou, "a chamada {n} deixou passar do limite");
+        }
+        drop(outra);
+        std::fs::write(p.caminho().join("limites/x.reserva"), [0xFF, 0xFE]).unwrap();
+        assert!(reservar(p.caminho(), &l, 6_000, false, None, agora).is_ok());
     }
 
     /// Corrida: 6 emissoes de R$ 60 ao mesmo tempo, limite do dia de R$ 100, cada uma segurando a reserva (a emissao

@@ -35,6 +35,7 @@ use crate::erro::Erro;
 use crate::idempotencia::com_chave;
 use crate::nfce::{self, Modo};
 use crate::notas::nfe::{NotasNfe, Registro, Situacao};
+use crate::notas::{selecionar_mes_em, EmTeste, Por as PorQual};
 use crate::testes_comuns::PastaTemporaria;
 
 const JUSTIFICATIVA: &str = "Justificativa do ensaio com mais de quinze letras";
@@ -740,6 +741,139 @@ fn percorrer(resto: usize) {
     }
     assert!(rodadas > 0 || so.is_some(), "nenhuma operacao rodou");
     assert!(achados.is_empty(), "{rodadas} rodadas{relato}");
+}
+
+/// O que cada leitura responde com o arquivo preso ou com a pasta fora do lugar.
+#[test]
+fn o_que_nao_se_le_nao_conta_como_ausente() {
+    let l = Loja::nova();
+    vendida(&l);
+    let chave = l.registros()[0].chave.clone();
+    let recebidas = l.notas[0].recebidas().unwrap();
+    assert!(recebidas.cursor("homologacao", "11222333000181").is_ok());
+    std::fs::rename(
+        l.notas[0].pasta().join("recebidas"),
+        l.pasta.caminho().join("fora"),
+    )
+    .unwrap();
+    // recomecar do zero e' o caminho do bloqueio por consumo indevido
+    assert!(recebidas.cursor("homologacao", "11222333000181").is_err());
+
+    // a consulta que a pasta nao grava diz o que a SEFAZ respondeu, com o protocolo
+    let protocolo = l.registros()[0].protocolo.clone();
+    let mut avisou = 0;
+    for n in 1..60 {
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = rodar(consultar(&l.ctx(0), &chave)).unwrap();
+        if falha::desligar().is_none() {
+            break;
+        }
+        if let Err(e) = r {
+            assert!(e.to_string().contains(&protocolo), "{n}: {e}");
+            avisou += 1;
+        }
+    }
+    assert!(avisou > 0);
+}
+
+/// Os arquivos de `pasta` pelo nome, sem o caminho.
+fn copias(pasta: &Path) -> BTreeMap<String, Vec<u8>> {
+    (arquivos(pasta).into_iter())
+        .map(|(c, b)| (c.file_name().unwrap().to_string_lossy().into_owned(), b))
+        .collect()
+}
+
+/// O que so' le a pasta: com o disco falhando em cada chamada, sai igual ao que sai sem falha, ou e' erro. Nunca sai menor.
+#[test]
+fn a_leitura_que_falha_em_cada_ponto_e_erro_e_nunca_um_resultado_menor() {
+    type Leitura = fn(&Loja) -> Result<String, String>;
+    let leituras: [(&str, Leitura); 5] = [
+        ("exportar", |l| {
+            let destino = l.pasta.caminho().join("copia");
+            let feito =
+                l.notas[0].exportar(&l.notas[0].listar().map_err(|e| e.to_string())?, &destino);
+            let feito = feito.map_err(|e| e.to_string())?;
+            let nomes: Vec<String> = copias(&destino).into_keys().collect();
+            Ok(format!("{feito:?} {nomes:?}"))
+        }),
+        ("reindexar", |l| {
+            l.notas[0].reindexar().map_err(|e| e.to_string())?;
+            // a leitura de conferir nao entra na conta
+            let onde = falha::pausar();
+            let ficou = format!("{:?}", l.notas[0].listar());
+            falha::continuar(onde);
+            Ok(ficou)
+        }),
+        ("reindexar o ilegivel", |l| {
+            std::fs::write(l.notas[0].pasta().join("indice.json"), "{").unwrap();
+            l.notas[0].reindexar().map_err(|e| e.to_string())?;
+            let onde = falha::pausar();
+            let ficou = format!("{:?}", l.notas[0].listar());
+            falha::continuar(onde);
+            Ok(ficou)
+        }),
+        ("pacote do mes", |l| {
+            let raiz = l.pasta.caminho().join("notas");
+            let tudo = EmTeste {
+                nfse: true,
+                nfe: true,
+                nfce: true,
+            };
+            let mut s = selecionar_mes_em(&raiz, "2026-10", PorQual::Emissao, tudo)
+                .map_err(|e| e.to_string())?;
+            // as anotacoes que nao se leem viram aviso no LEIA-ME do pacote, que sai inteiro
+            if s.nfse_sem_resposta.is_none() {
+                assert!(s.avisos(&[]).iter().any(|a| a.contains("Não deu para ler")));
+                s.nfse_sem_resposta = Some(0);
+            }
+            let zip = s.montar_zip(&raiz).map_err(|e| e.to_string())?;
+            let zip = zip.ok_or("mes vazio")?;
+            Ok(format!("{:?} {:?}", zip.sem_xml, zip.bytes))
+        }),
+        ("ler o XML", |l| {
+            l.notas[0].ler_xml(&l.de_antes).map_err(|e| e.to_string())
+        }),
+    ];
+    let mut l = Loja::nova();
+    vendida(&l);
+    let chave = l.registros()[0].chave.clone();
+    rodar(corrigir(&l.ctx(0), &chave, JUSTIFICATIVA, None))
+        .unwrap()
+        .unwrap();
+    // uma substituida por EPEC: so' o indice, e a copia dele, sabem do vinculo
+    l.perder_a_resposta();
+    l.vender("44.00", false, Por::Nota).unwrap();
+    l.rede_boa();
+    l.de_antes = l.notas[0].a_resolver().unwrap()[0].chave.clone();
+    substituir(&l).unwrap();
+    l.notas[0].reindexar().unwrap();
+    l.de_antes = chave;
+    let retrato = l.retrato();
+    let mut achados = String::new();
+    for (nome, ler) in leituras {
+        l.voltar(&retrato);
+        let certo = ler(&l).unwrap();
+        for defeito in [Defeito::Piscou, Defeito::Preso, Defeito::Sumiu] {
+            let mut n = 1;
+            loop {
+                l.voltar(&retrato);
+                falha::ligar(defeito, n);
+                let r = ler(&l);
+                let Some((chamada, onde)) = falha::desligar() else {
+                    break;
+                };
+                if r.as_ref().is_ok_and(|r| *r != certo) {
+                    // CALADO-OK: escrever numa String nao falha
+                    let _ = write!(
+                        achados,
+                        "\n{nome}: {defeito:?} em {n} ({onde}) deu outro resultado"
+                    );
+                }
+                n = chamada + 1;
+            }
+        }
+    }
+    assert!(achados.is_empty(), "{achados}");
 }
 
 #[test]

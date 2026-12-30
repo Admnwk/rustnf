@@ -57,11 +57,24 @@ pub(crate) fn abrir_se_ha(caminho: &Path) -> Result<Option<File>> {
 
 /// Como [`abrir_se_ha`], para o arquivo cuja pasta ja foi criada: sem ela, o que falta nao e' o arquivo.
 pub(crate) fn abrir_na_pasta(caminho: &Path) -> Result<Option<File>> {
-    let aberto = abrir_se_ha(caminho)?;
-    if let (None, Some(pasta)) = (&aberto, caminho.parent()) {
+    na_pasta(caminho, abrir_se_ha(caminho)?)
+}
+
+/// Como [`texto_se_ha`], para o arquivo cuja pasta ja foi criada.
+pub(crate) fn texto_na_pasta(caminho: &Path) -> Result<Option<String>> {
+    na_pasta(caminho, texto_se_ha(caminho)?)
+}
+
+fn na_pasta<T>(caminho: &Path, lido: Option<T>) -> Result<Option<T>> {
+    if let (None, Some(pasta)) = (&lido, caminho.parent()) {
         metadata(pasta)?;
     }
-    Ok(aberto)
+    Ok(lido)
+}
+
+/// [`std::fs::read`] do arquivo que pode nao existir ([`se_ha`]).
+pub(crate) fn bytes_se_ha(caminho: &Path) -> Result<Option<Vec<u8>>> {
+    se_ha(caminho, |c| read(c))
 }
 
 /// [`std::fs::read_to_string`] do arquivo que pode nao existir ([`se_ha`]).
@@ -94,10 +107,6 @@ mod real {
 
     pub(crate) fn escrever_em(arquivo: &mut File, _caminho: &Path, bytes: &[u8]) -> Result<()> {
         arquivo.write_all(bytes)
-    }
-
-    pub(crate) fn e_arquivo(caminho: &Path) -> bool {
-        caminho.is_file()
     }
 }
 
@@ -167,10 +176,6 @@ mod simulado {
             return Err(e.soltar());
         }
         arquivo.write_all(bytes)
-    }
-
-    pub(crate) fn e_arquivo(caminho: &Path) -> bool {
-        passar(Gesto::Ler, "e_arquivo", caminho).is_ok() && caminho.is_file()
     }
 }
 
@@ -268,6 +273,17 @@ pub(crate) mod falha {
     /// falhar.
     pub(crate) fn desligar() -> Option<(usize, String)> {
         PLANO.with(|p| p.borrow_mut().take()).and_then(|p| p.onde)
+    }
+
+    /// Tira o defeito por um instante, para o teste olhar a pasta sem contar chamada ([`continuar`]).
+    pub(crate) fn pausar() -> Pausa {
+        Pausa(PLANO.with(|p| p.borrow_mut().take()))
+    }
+
+    pub(crate) struct Pausa(Option<Plano>);
+
+    pub(crate) fn continuar(pausa: Pausa) {
+        PLANO.with(|p| *p.borrow_mut() = pausa.0);
     }
 
     pub(super) fn conferir(

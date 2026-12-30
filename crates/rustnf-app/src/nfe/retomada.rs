@@ -290,20 +290,22 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let (comuns, em_epec): (Vec<&Registro>, Vec<&Registro>) = demais
         .into_iter()
         .partition(|r| r.situacao == Situacao::Pendente);
-    let mut pendentes: Vec<NotaLocal> = comuns
-        .iter()
-        .map(|r| {
-            local(
-                r,
-                notas
-                    .ler_assinada(&r.chave)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default(),
-                agora,
-            )
-        })
-        .collect();
+    let mut saida = Vec::new();
+    let mut pendentes: Vec<NotaLocal> = Vec::new();
+    for r in &comuns {
+        let assinada = match notas.ler_assinada(&r.chave) {
+            // CALADO-OK: sem a NF-e assinada na pasta a varredura so' consulta, e o aviso dela diz isso
+            Ok(xml) => xml.unwrap_or_default(),
+            // a que outra janela tirou da pasta se diz abaixo, na marca da tentativa
+            Err(ErroNotas::NaoEncontrada) => String::new(),
+            // ela esta la: tida como perdida, mandaria a pessoa ao fiscal, e a autorizada ficaria sem o arquivo
+            Err(e) => {
+                saida.push(Retomada::so_aviso(r, "nada", nao_leu(&r.chave, &e)));
+                continue;
+            }
+        };
+        pendentes.push(local(r, assinada, agora));
+    }
     let politica = Politica {
         primeira_apos: 1,
         espera_inicial: 1,
@@ -312,7 +314,6 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         aviso_apos: 1800,
         max_por_rodada: pendentes.len().max(1),
     };
-    let mut saida = Vec::new();
     for r in alheias {
         saida.push(so_consultar(ctx, r).await?);
     }
@@ -944,8 +945,10 @@ async fn so_consultar<T: Transporte>(
             ),
         )
     };
-    // CALADO-OK: sem a NF-e assinada, a consulta so' nao monta o arquivo autorizado
-    let assinada = notas.ler_assinada(&r.chave).ok().flatten();
+    let assinada = match notas.ler_assinada(&r.chave) {
+        Ok(xml) => xml,
+        Err(e) => return Ok(segue("nada", &nao_leu(&r.chave, &e))),
+    };
     let res = match ctx.cliente.consultar(&r.chave, assinada.as_deref()).await {
         Ok(res) => res,
         Err(e) => return Ok(segue("nada", &e.to_string())),
@@ -974,6 +977,10 @@ async fn so_consultar<T: Transporte>(
 
 fn de_outro_conteudo(chave: &str) -> String {
     format!("Nota {chave}: {}", ErroNotas::OutroConteudo).replace(": notas: ", ": ")
+}
+
+fn nao_leu(chave: &str, e: &ErroNotas) -> String {
+    format!("Nota {chave}: a pasta de notas nao leu a NF-e assinada ({e}); nada foi enviado, retome de novo")
 }
 
 fn nao_gravou(chave: &str, e: &dyn std::fmt::Display) -> String {
@@ -1005,7 +1012,13 @@ async fn consultar_substituida<T: Transporte>(
         duas_notas: None,
         status: "",
     };
-    let assinada = notas.ler_assinada(&r.chave).ok().flatten();
+    let assinada = match notas.ler_assinada(&r.chave) {
+        Ok(xml) => xml,
+        Err(e) => {
+            let aviso = nao_leu(&r.chave, &e);
+            return Ok(Some(Retomada::so_aviso(r, "nada", aviso)));
+        }
+    };
     let res = match ctx.cliente.consultar(&r.chave, assinada.as_deref()).await {
         Ok(res) => res,
         Err(e) => {
@@ -1151,7 +1164,10 @@ async fn consultar_substituida<T: Transporte>(
 /// A linha da nota cuja resposta a pasta nao gravou: o que a SEFAZ disse, com a situacao de antes.
 fn sem_gravar(base: Retomada, res: &Resultado, e: &ErroNotas) -> Retomada {
     Retomada {
-        aviso: Some(nao_gravou(&base.chave, e)),
+        aviso: juntos(
+            Some(nao_gravou(&base.chave, e)),
+            res.outro_conteudo.then(|| de_outro_conteudo(&base.chave)),
+        ),
         resultado: json_do_resultado(res),
         status: nome_do_desfecho(&res.desfecho),
         ..base

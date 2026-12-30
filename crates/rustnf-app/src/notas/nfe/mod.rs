@@ -336,7 +336,7 @@ impl NotasNfe {
     pub fn ler_xml(&self, chave: &str) -> Result<String, ErroNotas> {
         let r = self.registro(chave)?;
         let proc = self.caminho(&r, "procNFe.xml")?;
-        let caminho = if crate::disco::e_arquivo(&proc) {
+        let caminho = if crate::disco::ha(&proc).map_err(|_| ErroNotas::Leitura)? {
             proc
         } else if r.outro_conteudo {
             return Err(ErroNotas::OutroConteudo);
@@ -355,6 +355,16 @@ impl NotasNfe {
         let r = self.registro(chave)?;
         // CALADO-OK: o arquivo estragado, que nem texto e', nao serve para reenviar: e' como se nao estivesse la, e a consulta segue
         Ok((self.bytes_da_assinada(&r)?).and_then(|b| String::from_utf8(b).ok()))
+    }
+
+    /// O XML que ha da nota, a assinada ou o `nfeProc`: `None` = nenhum dos dois esta na pasta.
+    pub(crate) fn xml_da_nota(&self, r: &Registro) -> Result<Option<String>, ErroNotas> {
+        let bytes = match self.bytes_da_assinada(r)? {
+            Some(b) => Some(b),
+            None => crate::disco::bytes_se_ha(&self.caminho(r, "procNFe.xml")?)
+                .map_err(|_| ErroNotas::Leitura)?,
+        };
+        Ok(bytes.and_then(|b| String::from_utf8(b).ok()))
     }
 
     fn bytes_da_assinada(&self, r: &Registro) -> Result<Option<Vec<u8>>, ErroNotas> {
@@ -930,7 +940,7 @@ impl NotasNfe {
         let mut originais = Vec::new();
         for r in &saem {
             let original = self.caminho_da_assinada(r)?;
-            if let Ok(xml) = crate::disco::read(&original) {
+            if let Some(xml) = self.bytes_da_assinada(r)? {
                 // o XML assinado fica guardado ao lado da faixa, fora das pastas por mes que o indice refaz
                 let guardado = self.pasta.join(INUTILIZACAO).join(ano).join(format!(
                     "{serie}-{}-{}-NFe.xml",
@@ -986,7 +996,8 @@ impl NotasNfe {
     /// O ambiente da faixa que o indice de antes guardou sem ele: o `tpAmb` do XML dela. Sem o XML, producao.
     fn ambiente_da_faixa(&self, f: &Inutilizacao) -> &'static str {
         let caminho = self.caminho_da_faixa(&f.ano, &f.serie, f.inicio, f.fim, Ambiente::Producao);
-        manutencao::ambiente_do_xml(&caminho)
+        // CALADO-OK: o que nao se le agora conta como producao, o indice nao guarda isso, e a proxima leitura pergunta de novo
+        manutencao::ambiente_do_xml(&caminho).unwrap_or("")
     }
 
     /// A faixa de homologacao que uma versao anterior guardou com o nome da de producao passa para o nome dela, antes de a
@@ -999,8 +1010,7 @@ impl NotasNfe {
         faixa: &Inutilizacao,
     ) -> Result<(), ErroNotas> {
         if ambiente_de(&faixa.ambiente) == Ambiente::Producao
-            && crate::disco::e_arquivo(caminho)
-            && manutencao::ambiente_do_xml(caminho) == "homologacao"
+            && manutencao::ambiente_do_xml(caminho)? == "homologacao"
         {
             let novo =
                 self.caminho_da_faixa(ano, serie, faixa.inicio, faixa.fim, Ambiente::Homologacao);
@@ -1020,7 +1030,7 @@ impl NotasNfe {
     pub fn guardar_danfe(&self, chave: &str, pdf: &[u8]) -> Result<PathBuf, ErroNotas> {
         let r = self.registro(chave)?;
         let proc = self.caminho(&r, "procNFe.xml")?;
-        let base = if crate::disco::e_arquivo(&proc) {
+        let base = if crate::disco::ha(&proc).map_err(|_| ErroNotas::Leitura)? {
             proc
         } else {
             self.caminho_da_assinada(&r)?

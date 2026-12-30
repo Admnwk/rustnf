@@ -1701,7 +1701,9 @@ mod testes {
             );
             // o evento registrado fica guardado ao lado da nota: e' a prova que vai no pacote do mes
             assert_eq!(
-                notas.tem_evento_de_cancelamento(&notas.listar().unwrap()[0]),
+                notas
+                    .tem_evento_de_cancelamento(&notas.listar().unwrap()[0])
+                    .unwrap(),
                 marca == Some(true),
                 "{status:?}"
             );
@@ -1739,7 +1741,9 @@ mod testes {
             notas.listar().unwrap()[0].situacao,
             crate::notas::Situacao::Cancelada
         );
-        assert!(notas.tem_evento_de_cancelamento(&notas.listar().unwrap()[0]));
+        assert!(notas
+            .tem_evento_de_cancelamento(&notas.listar().unwrap()[0])
+            .unwrap());
         let json = bloquear(cancelar_pedido(
             &repetido,
             &chave,

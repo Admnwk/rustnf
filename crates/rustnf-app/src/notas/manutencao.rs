@@ -132,7 +132,8 @@ impl Notas {
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::Gravacao`] se nao der para criar a pasta de destino ou gravar nela.
+    /// [`ErroNotas::Gravacao`] se nao der para criar a pasta de destino ou gravar nela; [`ErroNotas::Leitura`] se um XML existe e
+    /// nao se le.
     pub fn exportar(
         &self,
         registros: &[Registro],
@@ -142,13 +143,13 @@ impl Notas {
         let mut saida = Exportadas::default();
         for r in registros {
             let origem = self.caminho_do_xml(&r.chave, &r.emissao)?;
-            match crate::disco::read(&origem) {
-                Ok(xml) => {
+            match crate::disco::bytes_se_ha(&origem).map_err(|_| ErroNotas::Leitura)? {
+                Some(xml) => {
                     atomico::gravar(&destino.join(format!("{}.xml", r.chave)), &xml)
                         .map_err(|_| ErroNotas::Gravacao)?;
                     saida.copiadas += 1;
                 }
-                Err(_) => saida.sem_xml.push(r.chave.clone()),
+                None => saida.sem_xml.push(r.chave.clone()),
             }
         }
         atomico::gravar(&destino.join(LISTA_CSV), csv(registros).as_bytes())
@@ -156,16 +157,12 @@ impl Notas {
         Ok(saida)
     }
 
-    /// A linha do indice de um XML guardado em `caminho`, se ele for uma NFS-e legivel, com a chave do nome do
+    /// A linha do indice de um `xml` guardado em `caminho`, se ele for uma NFS-e legivel, com a chave do nome do
     /// arquivo e na pasta do mes dela.
-    fn registro_do_xml(&self, caminho: &Path) -> Option<Registro> {
+    fn registro_do_xml(&self, caminho: &Path, xml: &str) -> Option<Registro> {
         let nome = caminho.file_stem()?.to_str()?;
         let chave = chave_estrita(nome).ok()?;
-        if crate::disco::metadata(caminho).ok()?.len() > LIMITE_XML {
-            return None;
-        }
-        let xml = crate::disco::read_to_string(caminho).ok()?;
-        let mut registro = Registro::da_nfse(&ler_nfse(&xml).ok()?);
+        let mut registro = Registro::da_nfse(&ler_nfse(xml).ok()?);
         if registro.chave.is_empty() {
             registro.chave = chave.to_string();
         }
@@ -224,7 +221,8 @@ impl Notas {
                         }
                         continue;
                     }
-                    match self.registro_do_xml(&caminho) {
+                    let xml = super::xml_se_ha(&caminho, LIMITE_XML)?;
+                    match xml.and_then(|xml| self.registro_do_xml(&caminho, &xml)) {
                         Some(mut registro) => {
                             if let Some(situacao) = marcadas.get(&registro.chave) {
                                 registro.situacao = *situacao;
@@ -250,7 +248,9 @@ impl Notas {
         feito.notas = notas.len();
 
         let caminho_do_indice = self.pasta.join(INDICE);
-        if let Ok(bytes) = crate::disco::read(&caminho_do_indice) {
+        let bytes =
+            crate::disco::bytes_se_ha(&caminho_do_indice).map_err(|_| ErroNotas::Leitura)?;
+        if let Some(bytes) = bytes {
             // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
             let copia = if feito.indice_ilegivel {
                 INDICE_ILEGIVEL

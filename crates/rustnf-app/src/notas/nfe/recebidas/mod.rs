@@ -140,7 +140,7 @@ impl NotasRecebidas {
     /// [`ErroNotas::CursorIlegivel`] se o arquivo nao e' o cursor; [`ErroNotas::Leitura`] se nao abre.
     pub fn cursor(&self, ambiente: &str, documento: &str) -> Result<Cursor, ErroNotas> {
         let caminho = self.arquivo_do_cursor(ambiente, documento)?;
-        match crate::disco::texto_se_ha(&caminho).map_err(|_| ErroNotas::Leitura)? {
+        match crate::disco::texto_na_pasta(&caminho).map_err(|_| ErroNotas::Leitura)? {
             Some(texto) => Cursor::de_json(&texto).map_err(|_| ErroNotas::CursorIlegivel),
             None => Ok(Cursor::novo()),
         }
@@ -192,7 +192,7 @@ impl NotasRecebidas {
             base.join(format!("{}-procNFe.xml", r.chave)),
             base.join(format!("{}-resNFe.xml", r.chave)),
         );
-        let caminho = if crate::disco::e_arquivo(&completa) {
+        let caminho = if crate::disco::ha(&completa).map_err(|_| ErroNotas::Leitura)? {
             completa
         } else {
             resumo
@@ -220,7 +220,7 @@ impl NotasRecebidas {
     /// [`ErroNotas::NaoEncontrada`] se a nota completa nao esta na pasta; [`ErroNotas::Gravacao`].
     pub fn guardar_danfe(&self, chave: &str, pdf: &[u8]) -> Result<PathBuf, ErroNotas> {
         let proc = self.caminho_do_proc(chave)?;
-        if !crate::disco::e_arquivo(&proc) {
+        if !crate::disco::ha(&proc).map_err(|_| ErroNotas::Leitura)? {
             return Err(ErroNotas::NaoEncontrada);
         }
         let destino = proc.with_extension("pdf");

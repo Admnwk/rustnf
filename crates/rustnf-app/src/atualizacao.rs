@@ -281,7 +281,8 @@ async fn conferir(
     // valendo e a proxima atualizacao tenta de novo; com a situacao ja' igual, a falha vai para o relatorio (antes era
     // descartada calada e a nota ficava sem o XML sem ninguem saber)
     let evento_nao_gravou = match &vista.evento_de_cancelamento {
-        Some(xml) if !notas.tem_evento_de_cancelamento(nota) => {
+        // CALADO-OK: sem saber se ele esta la, guarda de novo o mesmo evento, e a pasta que nao grava vai para o relatorio
+        Some(xml) if !notas.tem_evento_de_cancelamento(nota).unwrap_or(false) => {
             notas.guardar_evento(&nota.chave, xml).is_err()
         }
         _ => false,

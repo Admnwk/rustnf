@@ -80,22 +80,29 @@ impl Notas {
     }
 
     /// Os eventos guardados de uma nota do indice, por tipo e sequencia. Sem nenhum: lista vazia.
-    #[must_use]
-    pub fn eventos_guardados(&self, registro: &Registro) -> Vec<EventoGuardado> {
+    ///
+    /// # Errors
+    ///
+    /// [`ErroNotas::Leitura`] se a pasta ou um evento existe e nao se le.
+    pub fn eventos_guardados(&self, registro: &Registro) -> Result<Vec<EventoGuardado>, ErroNotas> {
         let Ok(nota) = self.caminho_do_xml(&registro.chave, &registro.emissao) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        let mut v = eventos_na_pasta(nota.parent().unwrap_or(Path::new("")), &registro.chave);
+        let mut v = eventos_na_pasta(nota.parent().unwrap_or(Path::new("")), &registro.chave)?;
         v.sort_by(|a, b| (&a.tipo, a.sequencia).cmp(&(&b.tipo, b.sequencia)));
-        v
+        Ok(v)
     }
 
     /// A nota tem guardado o evento que a cancelou ([`EVENTOS_DE_CANCELAMENTO`])?
-    #[must_use]
-    pub fn tem_evento_de_cancelamento(&self, registro: &Registro) -> bool {
-        self.eventos_guardados(registro)
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Notas::eventos_guardados`].
+    pub fn tem_evento_de_cancelamento(&self, registro: &Registro) -> Result<bool, ErroNotas> {
+        Ok(self
+            .eventos_guardados(registro)?
             .iter()
-            .any(|e| EVENTOS_DE_CANCELAMENTO.contains(&e.tipo.as_str()))
+            .any(|e| EVENTOS_DE_CANCELAMENTO.contains(&e.tipo.as_str())))
     }
 
     /// Marca a nota como cancelada e, se `xml_evento` for o evento registrado dela, guarda o evento ao lado. O evento
@@ -115,24 +122,23 @@ impl Notas {
 }
 
 /// Os eventos de `chave` na pasta do mes `pasta`.
-fn eventos_na_pasta(pasta: &Path, chave: &str) -> Vec<EventoGuardado> {
-    let Ok(entradas) = crate::disco::read_dir(pasta) else {
-        return Vec::new();
-    };
-    entradas
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            let nome = e.file_name().to_string_lossy().to_string();
-            let (c, tipo, sequencia) = nome_de_evento(&nome)?;
-            if c != chave {
-                return None;
-            }
-            let xml = crate::disco::read(e.path()).ok()?;
-            Some(EventoGuardado {
+fn eventos_na_pasta(pasta: &Path, chave: &str) -> Result<Vec<EventoGuardado>, ErroNotas> {
+    let lida = crate::disco::se_ha(pasta, |p| crate::disco::read_dir(p));
+    let mut v = Vec::new();
+    for e in lida.map_err(|_| ErroNotas::Leitura)?.into_iter().flatten() {
+        let e = e.map_err(|_| ErroNotas::Leitura)?;
+        let nome = e.file_name().to_string_lossy().to_string();
+        let Some((_, tipo, sequencia)) = nome_de_evento(&nome).filter(|(c, ..)| *c == chave) else {
+            continue;
+        };
+        let lido = crate::disco::bytes_se_ha(&e.path()).map_err(|_| ErroNotas::Leitura)?;
+        if let Some(xml) = lido {
+            v.push(EventoGuardado {
                 tipo: tipo.to_string(),
                 sequencia,
                 xml,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    Ok(v)
 }

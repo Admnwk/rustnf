@@ -90,10 +90,10 @@ async fn o_evento_do_cancelamento_fica_guardado_mesmo_na_que_ja_era_cancelada() 
     let lista = notas.listar().unwrap();
     let de = |n| lista.iter().find(|r| r.chave == chave(n)).unwrap();
     for n in [1, 2] {
-        assert!(notas.tem_evento_de_cancelamento(de(n)), "nota {n}");
-        assert_eq!(notas.eventos_guardados(de(n))[0].tipo, "101101");
+        assert!(notas.tem_evento_de_cancelamento(de(n)).unwrap(), "nota {n}");
+        assert_eq!(notas.eventos_guardados(de(n)).unwrap()[0].tipo, "101101");
     }
-    assert!(notas.eventos_guardados(de(3)).is_empty());
+    assert!(notas.eventos_guardados(de(3)).unwrap().is_empty());
 }
 
 /// O XML do cancelamento que nao grava nao some calado: com a situacao ja' igual, a nota vai para as falhas do relatorio
