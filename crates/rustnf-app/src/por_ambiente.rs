@@ -34,7 +34,8 @@ impl EmissorDoAmbiente {
 
     /// A recusa da nota que e' do outro ambiente, com a forma das recusas locais do cliente (`Erro` sem HTTP).
     fn de_outro_ambiente(&self, chave: &str) -> Option<Resultado> {
-        // CALADO-OK: sem a nota na pasta, ou com o XML dela ilegivel, o pedido segue e quem responde e' a Sefin
+        // CALADO-OK: sem a nota na pasta, com o XML dela ilegivel ou com a pasta que nao abre, o pedido segue e quem responde e'
+        // a Sefin. O cancelamento tem prazo e nao pode depender da pasta: ela que nao grava ja' vira aviso no resultado
         let notas = Notas::abrir(&self.pasta).ok()?;
         let nota = notas.registro(&so_alnum(chave)).ok()?;
         let de_teste = notas.ambiente_de_teste(&nota)?;
