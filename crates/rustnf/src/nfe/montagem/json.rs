@@ -5,7 +5,7 @@
 //! O pedido em JSON vira a [`Nota`]. Valor monetario e percentual vao em texto (`"10.50"`) ou inteiro; numero
 //! com ponto flutuante e' recusado. O formato esta em `docs/NFE_PEDIDO.md`.
 
-use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
 
 use crate::reforma::calculo::{ibscbs_do_item, EntradaItem, ItemIbsCbs};
@@ -293,6 +293,10 @@ fn fornecimento_de(it: &Value, k: &str) -> Res<Option<Fornecimento>> {
             .map_err(|_| ruim())?
             .date_naive(),
     };
+    // o ano com dois digitos seria lido como do seculo I; a NF-e comecou em 2006
+    if emissao.year() < 2006 {
+        return Err(ruim());
+    }
     Ok(Some(Fornecimento {
         crt,
         tp_regime_ibscbs: inteiro("tp_regime_ibscbs")?,

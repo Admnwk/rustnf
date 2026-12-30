@@ -31,6 +31,8 @@
 //!   regime de quem a emitiu e da data dela; sem o campo a montagem usa os desta nota.
 //! * **Imposto Seletivo antes da cobranca**: o `vIS` maior que zero numa nota anterior ao inicio da cobranca.
 
+use chrono::Datelike;
+
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
 use super::{uf_nota, vigencia};
@@ -156,31 +158,48 @@ fn devolucao_sem_fornecimento(n: &Nota, v: &mut Vec<Aviso>) {
     {
         return;
     }
-    let sem = || (n.itens.iter()).filter(|it| it.ibscbs.is_some() && it.fornecimento.is_none());
+    let meses = |it: &super::modelo::Item| {
+        super::seletivo::meses_referenciados(n, it, "")
+            // CALADO-OK: a referencia que nao se le tem recusa propria na montagem
+            .unwrap_or_default()
+    };
+    // o item sem o grupo tambem conta se a nota de origem ja' o levava
+    let com_grupo = |it: &super::modelo::Item| {
+        it.ibscbs.is_some()
+            || meses(it)
+                .iter()
+                .any(|m| m.as_str() >= PRIMEIRO_MES_COM_GRUPO)
+    };
+    let sem = || (n.itens.iter()).filter(|it| it.fornecimento.is_none() && com_grupo(it));
     let compra = n.fin_nfe == 4 && n.tp_nf == 1;
     let texto = if compra {
         if n.id_dest == 3 || sem().next().is_none() {
             return;
         }
-        "devolucao de compra sem o regime do fornecedor: o IBS/CBS do item repete o da nota de compra (NT 2026.005, secao \
-         2.4), e sem `itens[].fornecimento` (crt, tp_regime_ibscbs e emissao dela) vale o regime de quem devolve. Se o \
+        "devolucao de compra sem o regime do fornecedor: o IBS/CBS do item repete o da nota de compra, mesmo que quem devolve \
+         seja do Simples ou MEI (NT 2026.005, secao 2.4), e sem `itens[].fornecimento` (crt, tp_regime_ibscbs e emissao dela) vale o regime de quem devolve. Se o \
          fornecedor e' de outro regime, informe o campo"
     } else {
         // no mes em que a tabela entrou a chave nao diz o dia
         let entrada = vigencia("pl_010h", n.tp_amb).format("%Y-%m").to_string();
-        let ano = na_uf(&n.emissao, &uf).format("%Y").to_string();
-        let simples = matches!(n.emit.crt, 1 | 2) && n.emit.tp_regime_ibscbs.is_none();
+        let simples = matches!(n.emit.crt, 1 | 2);
+        // o regime muda na virada do ano; a opcao do Simples pelo regime regular, a cada semestre (LC 123/2006, art. 13, par. 11)
+        let agora = na_uf(&n.emissao, &uf).date_naive();
+        let periodo = agora.format(if simples && agora.month() > 6 {
+            "%Y-07"
+        } else {
+            "%Y-01"
+        });
+        let periodo = periodo.to_string();
         let pode_ser_outro = |it: &super::modelo::Item| {
-            super::seletivo::meses_referenciados(n, it, "")
-                // CALADO-OK: a referencia que nao se le tem recusa propria na montagem
-                .unwrap_or_default()
-                .iter()
-                .any(|m| m[..4] < ano[..] || (simples && *m <= entrada))
+            (meses(it).iter()).any(|m| {
+                *m < periodo || (simples && n.emit.tp_regime_ibscbs.is_none() && *m <= entrada)
+            })
         };
         if !sem().any(pode_ser_outro) {
             return;
         }
-        "a venda que volta e' de um ano anterior, ou de antes da tabela do Simples (14/12/2026 em producao, 26/10/2026 em \
+        "a venda que volta e' de um ano anterior (no Simples, de outro semestre), ou de antes da tabela do Simples (14/12/2026 em producao, 26/10/2026 em \
          homologacao): o IBS/CBS do item repete o da nota dela (NT 2026.005, secao 2.4). Se o regime da empresa era outro, ou \
          se a nota do Simples levou o gIBSCBS, informe `itens[].fornecimento` com o crt, o tp_regime_ibscbs e a emissao dela"
     };

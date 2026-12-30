@@ -409,7 +409,9 @@ pub(crate) fn regime_do_item(n: &Nota, it: &Item, k: &str, emitente: Regime) -> 
             "so' na devolucao (finNFe 4), na nota de credito 03 ou 06 e na de debito 09 -- NT 2026.005 secao 2.4".into(),
         ));
     }
-    if f.emissao > na_uf(&n.emissao, &uf_nota(n)?).date_naive() {
+    // o dia do fornecimento e' o do fuso do fornecedor: compara com o do fuso mais adiantado do pais (UTC-2)
+    let hoje = n.emissao.naive_utc() - chrono::Duration::hours(2);
+    if f.emissao > hoje.date() {
         return Err(recusa(format!(
             "a emissao ({}) e' posterior a desta nota",
             f.emissao.format("%d/%m/%Y")

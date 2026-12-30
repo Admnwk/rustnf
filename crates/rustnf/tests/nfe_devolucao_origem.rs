@@ -222,6 +222,7 @@ fn o_fornecimento_incompleto_ou_fora_de_lugar_e_recusado() {
     });
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = Value::Null);
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("14/12/2026"));
+    recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("26-12-14"));
     // em UTC o dia pode ser outro, e o leiaute nao aceita
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-12-14T01:00:00Z"));
     // a chave referenciada (12/2026) e a data nao dizem o mesmo mes
@@ -264,6 +265,34 @@ fn a_devolucao_de_compra_sem_o_fornecimento_avisa() {
         v["itens"][0]["dfe_ref"] = json!([chave(aamm), 1]);
         assert_eq!(avisa(&v), quer, "regime normal, {aamm}");
     }
+    // a opcao do Simples pelo regime regular e' por semestre
+    for (aamm, quer) in [("2706", true), ("2707", false)] {
+        let mut v = devolucao_do_simples(1);
+        v["emit"]["tp_regime_ibscbs"] = json!(1);
+        v["emissao"] = json!("2027-08-16T10:00:00-03:00");
+        v["itens"][0]["ibscbs"]["data"] = json!("2027-08-16");
+        v["tp_nf"] = json!(0);
+        v["itens"][0]["cfop"] = json!("2202");
+        for tributo in ["pis", "cofins"] {
+            v["itens"][0].as_object_mut().unwrap().remove(tributo);
+        }
+        v["itens"][0]["dfe_ref"] = json!([chave(aamm), 1]);
+        let n = nota_de_json(&v).unwrap_or_else(|e| panic!("{e}"));
+        let a = rustnf::nfe::montagem::avisos(&n);
+        assert_eq!(
+            a.iter().any(|a| a.tipo.codigo() == SEM_FORNECIMENTO),
+            quer,
+            "{aamm}"
+        );
+    }
+    // o item sem o grupo, de compra que ja' o levava: o Simples tambem o repete
+    for (aamm, quer) in [("2612", false), ("2701", true)] {
+        let mut v = devolucao_do_simples(1);
+        v["emissao"] = json!("2027-01-15T10:00:00-03:00");
+        v["itens"][0].as_object_mut().unwrap().remove("ibscbs");
+        v["itens"][0]["dfe_ref"] = json!([chave(aamm), 1]);
+        assert_eq!(avisa(&v), quer, "sem o grupo, {aamm}");
+    }
     // antes da tabela nao ha' o que espelhar, e a venda comum nao e' devolucao
     let mut v = devolucao();
     v["emissao"] = json!("2026-12-13T10:00:00-03:00");
@@ -302,4 +331,16 @@ fn a_compra_do_mei_volta_sem_o_grupo_e_sem_aviso() {
         fornecimento(&mut s, crt, None, compra);
         assert_eq!(avisa(&s), quer, "CRT {crt}, {compra}");
     }
+}
+
+/// O dia do fornecimento e' o do fuso do fornecedor: a devolucao feita meia hora depois, num estado de fuso atrasado, ainda e'
+/// do dia anterior.
+#[test]
+fn a_devolucao_da_mesma_noite_em_outro_fuso_nao_e_anterior_a_compra() {
+    let mut v = devolucao();
+    fornecimento(&mut v, 3, None, "2026-12-15T00:30:00-03:00");
+    v["emissao"] = json!("2026-12-14T23:00:00-05:00");
+    assert_eq!(grupos(&v), (true, false));
+    fornecimento(&mut v, 3, None, "2026-12-16");
+    assert_eq!(campo(&v), "fornecimento");
 }
