@@ -274,14 +274,8 @@ impl DialogoRecebidas {
     /// O desfecho deixa a pessoa tentar de novo (sem resposta, ou confirmado como nao registrado).
     pub(super) fn fase_em_aberto(&self) -> bool {
         match &self.fase {
-            Fase::Desfecho(Resultado::Resposta(d, _)) => {
-                d.deixa_em_aberto()
-                    || (d.talvez_registrado()
-                        && !matches!(d, DesfechoNfe::Rejeitado { codigo, .. } if codigo == "656"))
-            }
-            Fase::Desfecho(Resultado::Baixa(d)) => {
-                matches!(d, DesfechoBaixa::SemResposta { .. }) || d.ciencia_em_aberto()
-            }
+            Fase::Desfecho(Resultado::Resposta(d, _)) => d.pode_reenviar(),
+            Fase::Desfecho(Resultado::Baixa(d)) => d.pode_tentar(),
             Fase::Desfecho(Resultado::Busca(DesfechoBusca::SemResposta { .. })) => true,
             _ => false,
         }

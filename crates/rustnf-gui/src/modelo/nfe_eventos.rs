@@ -791,6 +791,15 @@ impl DesfechoNfe {
         }
     }
 
+    /// A tela oferece reenviar o mesmo pedido agora. O 656 pede uma hora de espera: repetir ja' so' estende o bloqueio.
+    #[must_use]
+    pub fn pode_reenviar(&self) -> bool {
+        match self {
+            Self::Rejeitado { codigo, .. } => codigo != "656" && self.talvez_registrado(),
+            d => d.deixa_em_aberto(),
+        }
+    }
+
     /// A SEFAZ disse o que houve com ESTE pedido: registrou, nao registrou, ou ja o tinha (573).
     #[must_use]
     pub fn decide(&self) -> bool {

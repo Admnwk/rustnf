@@ -20,7 +20,7 @@ use super::{marcacao_da_operacao, DialogoRecebidas, Etapa, OperacaoRecebida, Res
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_eventos::DesfechoNfe;
 use crate::modelo::nfe_recebidas_manifestar::{AlvoDaResposta, Resposta, EFEITO_DA_RESPOSTA};
-use crate::modelo::nfe_recebidas_resultados::{DesfechoBaixa, DesfechoBusca};
+use crate::modelo::nfe_recebidas_resultados::DesfechoBusca;
 use crate::telas::nfe_dialogo::selo_do_dialogo;
 use crate::telas::pecas::{campo, faixa, linha_de_resumo, Negrito as _};
 use crate::telas::rolagem::revelar_foco;
@@ -364,8 +364,7 @@ impl DialogoRecebidas {
                     h_flex()
                         .gap_2()
                         .child(self.botao_de_voltar(dialogo))
-                        // o 656 pede uma hora de espera: repetir ja' so' estende o bloqueio
-                        .when(d.talvez_registrado() && codigo != "656", |c| {
+                        .when(d.pode_reenviar(), |c| {
                             c.child(self.botao_de_tentar(dialogo))
                         }),
                 )
@@ -413,8 +412,7 @@ impl DialogoRecebidas {
                     .into_any_element()
             }
             Resultado::Baixa(d) => {
-                let tentar =
-                    matches!(d, DesfechoBaixa::SemResposta { .. }) || d.ciencia_em_aberto();
+                let tentar = d.pode_tentar();
                 v_flex()
                     .id("recebidas-baixa-resultado")
                     .gap_3()

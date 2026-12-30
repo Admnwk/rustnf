@@ -390,6 +390,16 @@ impl DesfechoBaixa {
         matches!(self, Self::CienciaNaoRegistrada(d) if d.talvez_registrado())
     }
 
+    /// A tela oferece baixar de novo agora: a consulta que falhou, ou a ciencia sem confirmacao que se pode reenviar.
+    #[must_use]
+    pub fn pode_tentar(&self) -> bool {
+        match self {
+            Self::SemResposta { .. } => true,
+            Self::CienciaNaoRegistrada(d) => self.ciencia_em_aberto() && d.pode_reenviar(),
+            _ => false,
+        }
+    }
+
     /// O desfecho de uma nova tentativa quando a ciencia de antes ficou sem resposta (`em_aberto`): so' a nota baixada, o resumo
     /// e o que a SEFAZ disse da ciencia decidem.
     #[must_use]
@@ -685,6 +695,19 @@ mod testes {
             assert!(depois.ciencia_em_aberto(), "{depois:?}");
             assert_eq!(depois.texto().matches(PEDIDO_EM_ABERTO).count(), 1);
         }
+        // a recusa do novo envio deixa a ciencia em aberto; so' o 656 nao oferece repetir na hora
+        for (codigo, pode) in [("999", true), ("656", false)] {
+            let d = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
+                codigo: codigo.into(),
+                descricao: "x".into(),
+                orientacao: "y".into(),
+            }));
+            assert!(!d.pode_tentar());
+            let d = d.com_o_de_antes(true);
+            assert!(d.ciencia_em_aberto());
+            assert_eq!(d.pode_tentar(), pode, "{codigo}");
+        }
+        assert!(sem("x").pode_tentar() && consulta().pode_tentar());
         // a nota que veio e a recusa da propria ciencia respondem
         for d in [
             DesfechoBaixa::Completa {

@@ -797,6 +797,35 @@ fn voltar_ao_formulario_nao_apaga_a_resposta_sem_retorno(cx: &mut TestAppContext
     });
     cx.run_until_parked();
     assert!(!existe(cx, &c, "recebidas-tentar-de-novo"));
+    // e o mesmo na ciencia da baixa, que com outra recusa se pode tentar de novo
+    let Fase::Desfecho(da_resposta) = fase(cx, &c) else {
+        panic!("era o desfecho");
+    };
+    for (codigo, oferece) in [("999", true), ("656", false)] {
+        let recusa = DesfechoNfe::Rejeitado {
+            codigo: codigo.into(),
+            descricao: "x".into(),
+            orientacao: "y".into(),
+        }
+        .com_o_de_antes(true);
+        c.dialogo.update(cx, |dialogo, cx| {
+            dialogo.fase = Fase::Desfecho(Resultado::Baixa(DesfechoBaixa::CienciaNaoRegistrada(
+                Box::new(recusa),
+            )));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(
+            existe(cx, &c, "recebidas-tentar-de-novo"),
+            oferece,
+            "{codigo}"
+        );
+    }
+    c.dialogo.update(cx, |dialogo, cx| {
+        dialogo.fase = Fase::Desfecho(da_resposta);
+        cx.notify();
+    });
+    cx.run_until_parked();
     clicar(cx, &c, "recebidas-voltar");
     std::fs::remove_file(c.notas.parent().unwrap().join("a.pfx")).unwrap();
     clicar(cx, &c, "recebidas-dialogo-enviar");
