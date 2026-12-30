@@ -374,8 +374,8 @@ pub enum DesfechoNfeEmissao {
         /// A frase.
         texto: String,
     },
-    /// A nota desta tela nao esta mais na pasta, e a venda pode ter saido em outra: nada a retomar nem a reenviar daqui.
-    ForaDaPasta {
+    /// A venda pode ter saido em outra nota, ou esta nao sai mais por aqui: nada a retomar nem a reenviar, e a lista diz.
+    ConfiraNaLista {
         /// A frase.
         texto: String,
         /// A venda e' a de outra nota: o formulario dela nao volta. `false` = ninguem sabe, e o que foi digitado fica.
@@ -505,16 +505,26 @@ impl DesfechoNfeEmissao {
                     texto: com_a_outra(format!("{} {SEM_GRAVAR}", frase(motivo))),
                 }
             }
+            // o EPEC existe, e a nota dele nunca sera autorizada: nada a corrigir no formulario
+            Desfecho::Rejeitada { cstat, motivo }
+                if e.situacao == Some(Situacao::Epec) && numero_inutilizado(cstat) =>
+            {
+                Self::ConfiraNaLista {
+                    texto: com_a_outra(format!(
+                        "{} {}.",
+                        frase(motivo),
+                        frase(TEXTO_SEGUE_INUTILIZADA).trim_end_matches('.')
+                    )),
+                    em_outra: true,
+                }
+            }
             Desfecho::Rejeitada { cstat, motivo } => {
                 let passo = passo_do(motivo);
                 let guia = GuiaSefaz::de(cstat, motivo);
                 Self::Rejeitada {
                     cstat: cstat.clone(),
                     motivo: sem_codigo(motivo),
-                    o_que_fazer: if e.situacao == Some(Situacao::Epec) && numero_inutilizado(cstat)
-                    {
-                        com_a_outra(frase(TEXTO_SEGUE_INUTILIZADA))
-                    } else if e.situacao == Some(Situacao::Epec) {
+                    o_que_fazer: if e.situacao == Some(Situacao::Epec) {
                         com_a_outra(format!(
                             "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija no passo \"{}\" e envie de novo, em até 7 dias da emissão.",
                             passo.titulo()
@@ -694,7 +704,7 @@ impl DesfechoNfeEmissao {
     /// A venda tem nota (esta ou outra): o que foi digitado nao volta ao formulario, senao sairia uma segunda.
     #[must_use]
     pub fn a_venda_tem_nota(&self) -> bool {
-        self.concluiu() || matches!(self, Self::ForaDaPasta { em_outra: true, .. })
+        self.concluiu() || matches!(self, Self::ConfiraNaLista { em_outra: true, .. })
     }
 
     /// A nota esta feita (autorizada ou em EPEC): o assistente termina.

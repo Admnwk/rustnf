@@ -843,7 +843,7 @@ impl NovaNfe {
                     ))
                     .child(self.quadro_da_chave(chave, cx));
             }
-            DesfechoNfeEmissao::ForaDaPasta { texto, .. } => {
+            DesfechoNfeEmissao::ConfiraNaLista { texto, .. } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
                         IconName::TriangleAlert,
@@ -853,7 +853,7 @@ impl NovaNfe {
                     ))
                     .child(
                         div()
-                            .id("nfe-fora-da-pasta")
+                            .id("nfe-confira-na-lista")
                             .test_support()
                             .text_sm()
                             .child(texto.clone()),

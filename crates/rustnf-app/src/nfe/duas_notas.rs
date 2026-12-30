@@ -20,6 +20,8 @@ pub enum DuasNotas {
     ConfiraAOriginal,
     /// A nota e' a do EPEC, que a SEFAZ da UF recusou, e a que ela substituia esta autorizada: por ora, a unica da venda.
     CorrijaEstaAntes,
+    /// A nota e' a do EPEC, recusada com o numero inutilizado, e a que ela substituia esta autorizada: a unica da venda.
+    SoAOriginalVale,
     /// A nota e' a do EPEC, corrigida depois de recusada e ainda sem resposta, e a que ela substituia esta autorizada.
     RetomeEstaAntes,
     /// A nota e' a substituida, saiu autorizada, e o EPEC vale.
@@ -54,6 +56,10 @@ impl DuasNotas {
             Self::CorrijaEstaAntes => {
                 "a NF-e que esta substituiu tambem esta autorizada, e a SEFAZ recusou esta: corrija esta, com a mesma chave, e \
                  so' cancele a outra depois que esta for autorizada"
+            }
+            Self::SoAOriginalVale => {
+                "a NF-e que esta substituiu esta autorizada, e esta nao sera, com o numero inutilizado: nao cancele a outra, e \
+                 fale com o contador"
             }
             Self::RetomeEstaAntes => {
                 "a NF-e que esta substituiu tambem esta autorizada, e esta, que a SEFAZ ja recusou uma vez, ainda nao: retome os \
@@ -102,6 +108,9 @@ impl DuasNotas {
                 Ok(_) | Err(_) => Some(Self::OriginalPodeValer),
             },
             Situacao::Autorizada | Situacao::Epec => match original {
+                Ok(Situacao::Autorizada) if r.corrigivel() && r.recusa_de_inutilizado() => {
+                    Some(Self::SoAOriginalVale)
+                }
                 Ok(Situacao::Autorizada) if r.corrigivel() => Some(Self::CorrijaEstaAntes),
                 Ok(Situacao::Autorizada) if r.ja_recusada => Some(Self::RetomeEstaAntes),
                 Ok(Situacao::Autorizada) => Some(Self::CanceleAOriginal),

@@ -476,7 +476,9 @@ impl NovaNfe {
                 );
             }
             Fase::Desfecho(d) => {
-                if d.a_venda_tem_nota() {
+                // sem saber se a venda ja saiu, os dados dela tambem nao voltam com o Enviar solto (o rascunho fica)
+                if d.a_venda_tem_nota() || matches!(**d, DesfechoNfeEmissao::ConfiraNaLista { .. })
+                {
                     self.dados = DadosNfe::default();
                 }
                 self.fase = Fase::Editando;

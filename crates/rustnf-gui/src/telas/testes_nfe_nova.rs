@@ -645,7 +645,7 @@ fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext
     let (c, chave) = nota_parada(cx);
     let (numero, serie) = ("3".to_string(), "1".to_string());
     let presa = DesfechoNfeEmissao::RecusaSemGravar {
-        chave,
+        chave: chave.clone(),
         numero: numero.clone(),
         serie: serie.clone(),
         texto: "Recusada.".into(),
@@ -666,13 +666,26 @@ fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext
         assert!(existe(cx, &c, "nfe-retomar"));
         assert!(!existe(cx, &c, "nfe-enviar") && !existe(cx, &c, "nfe-nova-nota-limpa"));
     }
-    clicar(cx, &c, "nfe-retomar");
-    let nova = c.nova.clone();
-    esperar_ate(cx, "a retomada", move |cx| {
-        cx.update(|cx| nova.read(cx).retomada.is_some())
-    });
+    let retomar = |cx: &mut TestAppContext| {
+        c.nova.update(cx, |n, _| n.retomada = None);
+        clicar(cx, &c, "nfe-retomar");
+        let nova = c.nova.clone();
+        esperar_ate(cx, "a retomada", move |cx| {
+            cx.update(|cx| nova.read(cx).retomada.is_some())
+        });
+    };
+    // a SEFAZ segue parada: a nota pode ser esta, e a venda nao se solta
+    retomar(cx);
+    assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if d.deixa_pendente()));
+    assert!(!existe(cx, &c, "nfe-nova-nota-limpa"));
+    // nada mais espera a SEFAZ: a tela manda conferir a lista, e tem saida
+    NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .descartar_pendente(&chave)
+        .unwrap();
+    retomar(cx);
     assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if matches!(&*d,
-        DesfechoNfeEmissao::ForaDaPasta { texto, em_outra: false }
+        DesfechoNfeEmissao::ConfiraNaLista { texto, em_outra: false }
             if texto.contains("Confira na lista") && !texto.contains("não está mais"))));
     assert!(existe(cx, &c, "nfe-nova-nota-limpa"));
 }
@@ -689,7 +702,7 @@ fn a_venda_em_outra_nota_nao_volta_ao_formulario(cx: &mut TestAppContext) {
         (n.servicos.gravar_rascunho_nfe(&n.config, &rascunho)).unwrap();
         assert!(n.servicos.ler_rascunho_nfe(&n.config).is_some());
         n.terminou_no_ensaio(
-            DesfechoNfeEmissao::ForaDaPasta {
+            DesfechoNfeEmissao::ConfiraNaLista {
                 texto: "Trocada.".into(),
                 em_outra: true,
             },
@@ -718,13 +731,13 @@ fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext
     });
     match fase(cx, &c) {
         Fase::Desfecho(d) => assert!(
-            matches!(&*d, DesfechoNfeEmissao::ForaDaPasta { texto, em_outra: false }
+            matches!(&*d, DesfechoNfeEmissao::ConfiraNaLista { texto, em_outra: false }
                 if texto.contains("não está mais na pasta")),
             "{d:?}"
         ),
         _ => panic!("a venda voltou ao formulário"),
     }
-    assert!(existe(cx, &c, "nfe-fora-da-pasta"));
+    assert!(existe(cx, &c, "nfe-confira-na-lista"));
     // e ha' saida: o assistente limpo para outra venda
     assert!(!existe(cx, &c, "nfe-retomar"));
     clicar(cx, &c, "nfe-nova-nota-limpa");
@@ -1018,6 +1031,14 @@ fn a_contingencia_que_nao_saiu_volta_a_nota_sem_resposta(cx: &mut TestAppContext
     });
     assert!(existe(cx, &c, "nfe-nao-saiu"));
     assert_eq!(c.transporte.chamadas_de(EVT), 0);
+    // a nota do EPEC nao esta na pasta: a tela volta a' original, que segue pendente, e nao solta a venda
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    mesma(cx);
+    assert!(existe(cx, &c, "nfe-retomar") && !existe(cx, &c, "nfe-nova-nota-limpa"));
 }
 
 #[gpui_kit::test]

@@ -278,6 +278,8 @@ pub enum Destino {
     NumeroDeOutra,
     /// Trocada por um EPEC: a venda e' a da outra nota.
     Trocada,
+    /// Trocada por um EPEC que tambem nao vale, ou que nao se leu: a venda pode ter ficado sem nota.
+    SemNota,
     /// O EPEC esta registrado, e a pasta nao gravou isso.
     ComEpec {
         /// O protocolo; vazio = a SEFAZ nao o disse.
@@ -487,6 +489,7 @@ fn destino(f: &Retomada) -> Option<Destino> {
         _ if f.numero_inutilizado() => Some(Destino::NumeroGasto),
         ("rejeitada", None) => Some(Destino::NumeroLivre),
         ("epec_vencido", None) => Some(Destino::NumeroGasto),
+        ("numero_pulado", None) if f.venda_sem_nota() => Some(Destino::SemNota),
         ("numero_pulado", None) => Some(Destino::Trocada),
         _ => None,
     }
@@ -695,6 +698,9 @@ mod testes {
         assert_eq!(de("rejeitada", None), Some(Destino::NumeroLivre));
         assert_eq!(de("epec_vencido", None), Some(Destino::NumeroGasto));
         assert_eq!(de("numero_pulado", None), Some(Destino::Trocada));
+        let mut sem_nota = feita("numero_pulado", "consultou", None);
+        sem_nota.resultado = serde_json::json!({"sem_nota": true});
+        assert_eq!(linha(&sem_nota).destino, Some(Destino::SemNota));
         // o numero e' de outra nota: na autorizacao (539) e no registro do EPEC (485, 661 e 662)
         let usado = linha(&feita("numero_ja_usado", "reenviou", None));
         let mut do_epec = feita("rejeitada", "registrou", None);

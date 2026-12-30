@@ -543,24 +543,35 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         // a linha e' a de antes da transmissao: a recusa de agora vai junto
         let mut antes = r.clone();
         if f.corrige_em_epec() {
-            antes.recusa = f.status.into();
+            // CALADO-OK: sem o cStat, a nota so' consta como recusada
+            let cstat = f.cstat_da_recusa().unwrap_or(f.status);
+            antes.recusa = format!("cStat {cstat}");
             antes.ja_recusada = true;
         }
         f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }
-    let recusadas: Vec<(String, String)> = saida
+    let recusadas: Vec<(String, String, bool)> = saida
         .iter()
         .filter(|f| f.corrige_em_epec())
-        .map(|f| (f.chave.clone(), f.numero.clone()))
+        .map(|f| (f.chave.clone(), f.numero.clone(), f.segue_inutilizada()))
         .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
-        if let Some((_, epec)) = recusadas.iter().find(|(c, _)| c == f.substituida_por()) {
-            f.aviso = Some(format!(
-                "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela: corrija a {epec}, e so' cancele \
-                 esta depois que ela for autorizada"
-            ));
+        if let Some((_, epec, inutilizada)) =
+            recusadas.iter().find(|(c, ..)| c == f.substituida_por())
+        {
+            f.aviso = Some(if *inutilizada {
+                format!(
+                    "a SEFAZ autorizou esta nota, e a NF-e {epec}, do EPEC no lugar dela, nao sera autorizada, com o numero \
+                     inutilizado: nao cancele esta, e fale com o contador"
+                )
+            } else {
+                format!(
+                    "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela: corrija a {epec}, e so' \
+                     cancele esta depois que ela for autorizada"
+                )
+            });
             f.resultado["a_fazer"] = json!("consultar");
         }
         if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
