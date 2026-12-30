@@ -68,10 +68,12 @@ pub struct AvisoDaPasta {
 
 impl AvisoDaPasta {
     pub(super) fn novo(texto: &'static str, e: &ErroNotas) -> Self {
-        let motivo = e.to_string();
+        // so' a causa: o que o erro manda fazer ("; tente de novo") contradiz o "NAO repita o pedido"
+        let erro = e.to_string();
+        let causa = erro.split(';').next().map_or("", str::trim);
         Self {
             texto,
-            motivo: motivo.trim_start_matches("notas: ").to_string(),
+            motivo: causa.trim_start_matches("notas: ").to_string(),
         }
     }
 }

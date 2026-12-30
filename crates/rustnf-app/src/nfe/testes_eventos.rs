@@ -8,6 +8,7 @@ use super::testes_comuns::*;
 use super::{cancelar, corrigir, emitir, epec, inutilizar};
 use crate::erro::Erro;
 use crate::notas::nfe::{EventoGuardado, Situacao};
+use crate::notas::ErroNotas;
 use chrono::{TimeZone, Utc};
 
 const NPROT_EVT: &str = "135260000000077";
@@ -479,6 +480,30 @@ async fn cancelamento_registrado_que_a_pasta_nao_grava_volta_com_aviso_e_nao_com
         aviso.contains("NAO repita") && aviso.contains("Motivo: nao foi possivel gravar"),
         "{aviso}"
     );
+}
+
+/// O motivo diz a causa, e nunca manda repetir: o evento ja esta na SEFAZ.
+#[test]
+fn o_motivo_da_pasta_nao_manda_tentar_de_novo() {
+    for (e, causa) in [
+        (
+            ErroNotas::Bloqueada,
+            "a pasta esta em uso por outro processo",
+        ),
+        (
+            ErroNotas::Gravacao,
+            "nao foi possivel gravar na pasta de notas",
+        ),
+        (ErroNotas::Corrompido, "ilegivel"),
+    ] {
+        let a = super::AvisoDaPasta::from(e);
+        assert!(a.motivo.contains(causa), "{a}");
+        let texto = a.to_string();
+        assert!(
+            texto.contains("NAO repita") && !texto.contains("tente de novo"),
+            "{texto}"
+        );
+    }
 }
 
 /// A SEFAZ inutilizou a faixa e a pasta nao gravou: a resposta traz o protocolo e o aviso. Antes virava erro, e a pessoa pedia
