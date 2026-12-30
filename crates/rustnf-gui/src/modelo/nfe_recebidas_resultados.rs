@@ -23,7 +23,7 @@ use rustnf_app::nfe::{Baixada, Contagem, Manifestada, Sincronizada};
 
 use super::certificado::Gravidade;
 use super::mascara::{frase, PEDIDO_EM_ABERTO};
-use super::nfe_eventos::{DesfechoNfe, OUTRO_EM_ABERTO, SERVICO_PARADO};
+use super::nfe_eventos::{motivo_da_pasta, DesfechoNfe, OUTRO_EM_ABERTO, SERVICO_PARADO};
 use super::nfe_recebidas::{hora_de_brasilia, RespostaDada};
 use super::nfe_resultados::contagem;
 
@@ -334,9 +334,9 @@ const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, mas a pasta 
 
 /// O que falhou depois da ciencia registrada: a pasta que nao a gravou e a busca da nota completa.
 fn aviso_da_baixa(b: &Baixada) -> Option<String> {
-    let pasta = b.ciencia.as_ref().and_then(|c| c.aviso);
+    let pasta = b.ciencia.as_ref().and_then(|c| c.aviso.as_ref());
     let partes: Vec<String> = pasta
-        .map(|_| RESPOSTA_FORA_DA_PASTA.to_string())
+        .map(|a| format!("{RESPOSTA_FORA_DA_PASTA} {}", motivo_da_pasta(a)))
         .into_iter()
         .chain(b.falha.as_ref().map(|e| {
             format!(
@@ -597,8 +597,8 @@ impl DesfechoNfe {
             Ok(m) => m,
             Err(e) => return Self::do_erro(&e),
         };
-        let sem_pasta = if m.aviso.is_some() {
-            Some(RESPOSTA_FORA_DA_PASTA.to_string())
+        let sem_pasta = if let Some(a) = &m.aviso {
+            Some(format!("{RESPOSTA_FORA_DA_PASTA} {}", motivo_da_pasta(a)))
         } else {
             (!m.guardado && m.situacao.is_none()).then(|| {
                 "A resposta ficou só na SEFAZ: a nota não está na pasta de notas recebidas."

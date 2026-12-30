@@ -9,7 +9,7 @@
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{Anterior, Consultada, DuasNotas, Inutilizada, Registrado};
+use rustnf_app::nfe::{Anterior, AvisoDaPasta, Consultada, DuasNotas, Inutilizada, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
@@ -523,6 +523,11 @@ pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota qu
 /// O fim da frase do servico parado: a SEFAZ respondeu, e o pedido nao foi registrado.
 pub(crate) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente de novo mais tarde.";
 
+/// Por que a pasta nao gravou o que a SEFAZ registrou.
+pub(super) fn motivo_da_pasta(a: &AvisoDaPasta) -> String {
+    format!("Motivo: {}.", a.motivo.trim_end_matches('.'))
+}
+
 /// A SEFAZ respondeu que o cancelamento nao existe: o pedido que ficou sem resposta esta decidido.
 const NAO_ESTA_REGISTRADO: &str = "O cancelamento não está registrado.";
 
@@ -935,8 +940,11 @@ impl DesfechoNfe {
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
                     let pasta = if let Some(d) = r.duas_notas {
                         Some(texto_das_duas_notas(d).to_string())
-                    } else if r.aviso.is_some() {
-                        Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
+                    } else if let Some(a) = &r.aviso {
+                        Some(format!(
+                            "A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar. {}",
+                            motivo_da_pasta(a)
+                        ))
                     } else {
                         sem_pasta
                     };
@@ -1284,7 +1292,7 @@ mod testes {
         })
         .unwrap();
         r.guardado = false;
-        r.aviso = Some("a pasta nao gravou");
+        r.aviso = Some(AvisoDaPasta::from(rustnf_app::notas::ErroNotas::Gravacao));
         let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
         assert!(d.registrado());
         assert!(
@@ -1582,7 +1590,7 @@ mod testes {
         })
         .unwrap();
         r.guardado = false;
-        r.aviso = Some("pasta");
+        r.aviso = Some(AvisoDaPasta::from(rustnf_app::notas::ErroNotas::Gravacao));
         let ambos = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
         assert!(
             matches!(&ambos, DesfechoNfe::Registrado { aviso: Some(a), .. }

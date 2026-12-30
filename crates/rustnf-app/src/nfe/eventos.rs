@@ -46,7 +46,7 @@ pub struct Registrado {
     pub avisos: Vec<Aviso>,
     /// Com `guardado` falso, a SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a
     /// situacao de antes.
-    pub aviso: Option<&'static str>,
+    pub aviso: Option<AvisoDaPasta>,
     /// Com `guardado`, no cancelamento e no EPEC: a venda desta nota tem outra, e o que fazer com as duas.
     pub duas_notas: Option<DuasNotas>,
     /// Na carta de correcao e na entrega: a SEFAZ ja tinha um evento na sequencia deste pedido, que a pasta nao conhecia.
@@ -58,6 +58,36 @@ pub struct Registrado {
 pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
+/// A SEFAZ registrou o evento e a pasta de notas nao o gravou: o que dizer, e por que ela nao gravou.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvisoDaPasta {
+    texto: &'static str,
+    /// O que impediu a gravacao (a pasta em uso, o indice ilegivel, o disco).
+    pub motivo: String,
+}
+
+impl AvisoDaPasta {
+    pub(super) fn novo(texto: &'static str, e: &ErroNotas) -> Self {
+        let motivo = e.to_string();
+        Self {
+            texto,
+            motivo: motivo.trim_start_matches("notas: ").to_string(),
+        }
+    }
+}
+
+impl From<ErroNotas> for AvisoDaPasta {
+    fn from(e: ErroNotas) -> Self {
+        Self::novo(AVISO_EVENTO_SEM_PASTA, &e)
+    }
+}
+
+impl std::fmt::Display for AvisoDaPasta {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}. Motivo: {}", self.texto, self.motivo)
+    }
+}
+
 impl Registrado {
     /// O JSON do evento: o do resultado mais `guardado`, `situacao`, `aviso` e `avisos`.
     #[must_use]
@@ -65,8 +95,8 @@ impl Registrado {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        let avisos: Vec<String> = (self.aviso.or(self.duas_notas.map(DuasNotas::texto)))
-            .map(str::to_string)
+        let avisos: Vec<String> = (self.aviso.as_ref().map(ToString::to_string))
+            .or_else(|| self.duas_notas.map(|d| d.texto().to_string()))
             .into_iter()
             .chain(self.anterior.as_ref().and_then(Anterior::aviso))
             .collect();
@@ -158,7 +188,7 @@ pub(super) fn guardar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: &str,
     r: &ResultadoEvento,
-) -> (bool, Option<Situacao>, Option<&'static str>) {
+) -> (bool, Option<Situacao>, Option<AvisoDaPasta>) {
     let (Some(notas), Some(proc), DesfechoEvento::Registrado { protocolo, .. }) =
         (ctx.notas, r.proc_evento.as_deref(), &r.desfecho)
     else {
@@ -168,7 +198,7 @@ pub(super) fn guardar<T: Transporte>(
         Ok(_) => {}
         Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return (false, None, None),
         // o indice que nao le: a nota pode estar la; o evento existe na SEFAZ e a pasta nao sabe
-        Err(_) => return (false, None, Some(AVISO_EVENTO_SEM_PASTA)),
+        Err(e) => return (false, None, Some(e.into())),
     }
     let epec = if r.tp_evento == EPEC {
         crate::notas::nfe::protocolo_epec(proc).unwrap_or_default()
@@ -183,7 +213,7 @@ pub(super) fn guardar<T: Transporte>(
     let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => (true, situacao(notas), None),
-        Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),
+        Err(e) => (false, situacao(notas), Some(e.into())),
     }
 }
 

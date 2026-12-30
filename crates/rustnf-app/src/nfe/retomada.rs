@@ -363,7 +363,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             status,
         });
     }
-    let mut avisos_do_epec: Vec<(String, &'static str)> = Vec::new();
+    let mut avisos_do_epec: Vec<(String, super::AvisoDaPasta)> = Vec::new();
     for r in a_registrar {
         match registrar_de_novo(ctx, r, agora).await {
             Ok(Registrada::NoAmbienteNacional(r, aviso)) => {
@@ -410,7 +410,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             Ok(mut feito) => {
                 // o EPEC se registrou e a pasta nao o guardou: a autorizacao da nota nao apaga isso
                 if let Some((_, a)) = avisos_do_epec.iter().find(|(c, _)| *c == r.chave) {
-                    feito.aviso = juntos(feito.aviso, Some((*a).to_string()));
+                    feito.aviso = juntos(feito.aviso, Some(a.to_string()));
                 }
                 saida.push(feito);
             }
@@ -496,7 +496,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
 /// O que o novo registro do EPEC deu.
 enum Registrada {
     /// O Ambiente Nacional tem o EPEC: falta transmitir a NF-e. O aviso e' o da pasta que nao guardou o evento.
-    NoAmbienteNacional(Box<Registro>, Option<&'static str>),
+    NoAmbienteNacional(Box<Registro>, Option<super::AvisoDaPasta>),
     /// Recusado (a nota saiu da pasta, se a recusa prova que nao ha EPEC) ou ainda sem resposta.
     Ainda(Box<Retomada>),
 }
@@ -735,7 +735,7 @@ async fn registrar_de_novo<T: Transporte>(
         ..Retomada::so_aviso(
             r,
             "registrou",
-            aviso.map_or_else(|| res.frase.clone(), str::to_string),
+            aviso.map_or_else(|| res.frase.clone(), |a| a.to_string()),
         )
     })))
 }

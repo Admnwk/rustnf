@@ -468,13 +468,17 @@ async fn cancelamento_registrado_que_a_pasta_nao_grava_volta_com_aviso_e_nao_com
         .unwrap();
     assert!(r.erro().is_none(), "{:?}", r.resultado.frase);
     assert!(!r.guardado);
-    assert!(r
-        .aviso
-        .is_some_and(|a| a.contains("pasta de notas nao pode ser atualizada")));
+    assert!(r.aviso.as_ref().is_some_and(|a| a
+        .to_string()
+        .contains("pasta de notas nao pode ser atualizada")));
     let j = r.para_json();
     assert_eq!(j["status"], "registrado");
     assert_eq!(j["protocolo"], NPROT_EVT);
-    assert!(j["aviso"].as_str().unwrap().contains("NAO repita"), "{j}");
+    let aviso = j["aviso"].as_str().unwrap();
+    assert!(
+        aviso.contains("NAO repita") && aviso.contains("Motivo: nao foi possivel gravar"),
+        "{aviso}"
+    );
 }
 
 /// A SEFAZ inutilizou a faixa e a pasta nao gravou: a resposta traz o protocolo e o aviso. Antes virava erro, e a pessoa pedia

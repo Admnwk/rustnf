@@ -530,7 +530,8 @@ pub async fn baixar<T: Transporte>(
     }
     let linha = pasta.registro(&chave).ok();
     let completa = linha.as_ref().is_some_and(|x| x.completa);
-    let avisos: Vec<String> = (dada.as_ref().and_then(|m| m.aviso).map(str::to_string))
+    let avisos: Vec<String> = (dada.as_ref().and_then(|m| m.aviso.as_ref()))
+        .map(ToString::to_string)
         .into_iter()
         .chain(falhou.as_ref().map(|e| {
             format!(
@@ -613,7 +614,7 @@ pub struct Manifestada {
     /// A situacao da nota na pasta depois da manifestacao.
     pub situacao: Option<SituacaoRecebida>,
     /// O evento foi registrado e a pasta nao pode ser atualizada: o que dizer a pessoa.
-    pub aviso: Option<&'static str>,
+    pub aviso: Option<super::AvisoDaPasta>,
 }
 
 /// O aviso da manifestacao registrada que a pasta nao guardou.
@@ -628,8 +629,8 @@ impl Manifestada {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(SituacaoRecebida::texto));
-        if let Some(aviso) = self.aviso {
-            v["aviso"] = json!(aviso);
+        if let Some(aviso) = &self.aviso {
+            v["aviso"] = json!(aviso.to_string());
         }
         v
     }
@@ -704,7 +705,11 @@ pub async fn manifestar<T: Transporte>(
                 .and_then(|_| pasta.guardar_manifestacao(&chave, tipo.codigo(), protocolo, proc))
             {
                 Ok(nova) => (true, Some(nova.situacao), None),
-                Err(_) => (false, antes, Some(AVISO_MANIFESTACAO_SEM_PASTA)),
+                Err(e) => (
+                    false,
+                    antes,
+                    Some(super::AvisoDaPasta::novo(AVISO_MANIFESTACAO_SEM_PASTA, &e)),
+                ),
             }
         }
         _ => (false, antes, None),

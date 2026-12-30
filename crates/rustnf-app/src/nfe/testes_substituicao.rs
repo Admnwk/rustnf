@@ -1562,8 +1562,11 @@ async fn o_epec_que_a_pasta_nao_guardou_avisa_mesmo_com_a_nota_autorizada() {
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
     assert_eq!(
-        feitos[0].aviso.as_deref(),
-        Some(super::eventos::AVISO_EVENTO_SEM_PASTA),
+        feitos[0].aviso,
+        Some(format!(
+            "{}. Motivo: nao foi possivel gravar na pasta de notas",
+            super::eventos::AVISO_EVENTO_SEM_PASTA
+        )),
         "{antes} arquivos no mes"
     );
 }

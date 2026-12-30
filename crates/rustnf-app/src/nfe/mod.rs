@@ -81,8 +81,8 @@ pub use entrega::{
     DadosInsucesso,
 };
 pub use eventos::{
-    cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, EpecRegistrado,
-    Inutilizada, Registrado,
+    cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, AvisoDaPasta,
+    EpecRegistrado, Inutilizada, Registrado,
 };
 pub use guia::{
     explicar_json, hoje_em_brasilia, lc214_json, ncm_do_pedido, ncm_e_codigo, ncm_json,

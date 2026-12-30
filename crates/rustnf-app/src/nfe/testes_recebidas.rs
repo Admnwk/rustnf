@@ -498,7 +498,12 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     assert!(m.erro().is_none() && !m.guardado);
     let j = m.para_json();
     assert_eq!(j["status"], "registrado");
-    assert!(j["aviso"].as_str().unwrap().contains("NAO repita"), "{j}");
+    let aviso = j["aviso"].as_str().unwrap();
+    assert!(
+        aviso.contains("NAO repita")
+            && aviso.contains("Motivo: nao foi possivel gravar na pasta de notas"),
+        "{aviso}"
+    );
 }
 
 #[tokio::test]
