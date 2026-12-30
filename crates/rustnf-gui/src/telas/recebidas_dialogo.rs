@@ -105,6 +105,8 @@ pub(super) struct DialogoRecebidas {
     pub(super) baixa_entendida: bool,
     tocada: bool,
     pub(super) fase: Fase,
+    /// Um pedido deste dialogo saiu e ficou sem resposta. Fica aqui, e nao na fase: voltar ao formulario nao o apaga.
+    pub(super) em_aberto: bool,
     pub(super) texto: Entity<TextareaState>,
     /// A rolagem do corpo do dialogo: o campo da justificativa pede para aparecer quando ganha o foco.
     rolagem: ScrollHandle,
@@ -144,6 +146,7 @@ impl DialogoRecebidas {
             baixa_entendida: false,
             tocada: false,
             fase: Fase::Preenchendo,
+            em_aberto: false,
             texto,
             rolagem: ScrollHandle::new(),
             senha_da_sessao: None,
@@ -185,6 +188,7 @@ impl DialogoRecebidas {
         self.baixa_entendida = false;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
+        self.em_aberto = false;
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
     }
@@ -270,7 +274,9 @@ impl DialogoRecebidas {
     /// O desfecho deixa a pessoa tentar de novo (sem resposta, ou confirmado como nao registrado).
     pub(super) fn fase_em_aberto(&self) -> bool {
         match &self.fase {
-            Fase::Desfecho(Resultado::Resposta(d, _)) => d.deixa_em_aberto(),
+            Fase::Desfecho(Resultado::Resposta(d, _)) => {
+                d.deixa_em_aberto() || d.talvez_registrado()
+            }
             Fase::Desfecho(Resultado::Baixa(d)) => {
                 matches!(d, DesfechoBaixa::SemResposta { .. }) || d.ciencia_em_aberto()
             }
@@ -290,11 +296,7 @@ impl DialogoRecebidas {
         }
         let anterior = self.fase.clone();
         // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha
-        let em_aberto = match &anterior {
-            Fase::Desfecho(Resultado::Resposta(d, _)) => d.talvez_registrado(),
-            Fase::Desfecho(Resultado::Baixa(d)) => d.ciencia_em_aberto(),
-            _ => false,
-        };
+        let em_aberto = self.em_aberto;
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -407,6 +409,11 @@ impl DialogoRecebidas {
         if let Resultado::Busca(d) = &resultado {
             cx.emit(EventoDialogoRecebidas::Buscou(d.clone()));
         }
+        self.em_aberto = match &resultado {
+            Resultado::Resposta(d, _) => d.talvez_registrado(),
+            Resultado::Baixa(d) => d.ciencia_em_aberto(),
+            Resultado::Busca(_) => false,
+        };
         self.fase = Fase::Desfecho(resultado);
         if mexeu {
             cx.emit(EventoDialogoRecebidas::MudouAPasta);

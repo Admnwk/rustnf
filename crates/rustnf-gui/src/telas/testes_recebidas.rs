@@ -761,6 +761,42 @@ fn recusada_pelo_ambiente_nacional_explica_sem_inventar_prazo_e_nao_muda_a_pasta
     );
 }
 
+/// Sem resposta, depois recusada, depois "Voltar ao formulario": a resposta de antes segue em aberto.
+#[gpui_kit::test]
+fn voltar_ao_formulario_nao_apaga_a_resposta_sem_retorno(cx: &mut TestAppContext) {
+    let c = cenario(
+        cx,
+        "homologacao",
+        RoteiroNfe::Rejeitado,
+        RoteiroRecebidas::Normal,
+        "SP",
+    );
+    mostrar(cx, &c, 3);
+    abrir_a_nota(cx, &c, &c.chaves.resumo);
+    clicar(cx, &c, "recebidas-responder");
+    escolher_resposta(cx, &c, Resposta::Confirmar);
+    c.dialogo.update(cx, |d, _| d.em_aberto = true);
+    clicar(cx, &c, "recebidas-dialogo-enviar");
+    let Resultado::Resposta(d, _) = esperar_o_resultado(cx, &c) else {
+        panic!("era uma resposta");
+    };
+    assert!(
+        matches!(&d, DesfechoNfe::Rejeitado { .. }) && d.talvez_registrado(),
+        "{d:?}"
+    );
+    assert!(existe(cx, &c, "recebidas-tentar-de-novo"));
+    clicar(cx, &c, "recebidas-voltar");
+    std::fs::remove_file(c.notas.parent().unwrap().join("a.pfx")).unwrap();
+    clicar(cx, &c, "recebidas-dialogo-enviar");
+    let Resultado::Resposta(d, _) = esperar_o_resultado(cx, &c) else {
+        panic!("era uma resposta");
+    };
+    assert!(
+        matches!(&d, DesfechoNfe::SemResposta { .. }) && d.talvez_registrado(),
+        "{d:?}"
+    );
+}
+
 #[gpui_kit::test]
 fn sem_resposta_tenta_de_novo_e_registra_a_mesma_resposta(cx: &mut TestAppContext) {
     let c = cenario(

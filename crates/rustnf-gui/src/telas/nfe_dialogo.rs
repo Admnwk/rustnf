@@ -168,6 +168,8 @@ pub(super) struct DialogoNfe {
     /// A NF-e ou a NFC-e: a NFC-e usa a pasta `nfce/` e a configuracao de `[nfce]`.
     pub(super) documento: Documento,
     pub(super) config: Config,
+    /// Um pedido deste dialogo saiu e ficou sem resposta. Fica aqui, e nao na fase: voltar ao formulario nao o apaga.
+    pub(super) em_aberto: bool,
     /// O aviso do prazo nacional de cancelamento da NFC-e (so' a NFC-e cancelada fora das 24 horas): nunca bloqueia.
     pub(super) aviso_de_prazo: Option<String>,
     /// A nota; `None` em inutilizar e retomar.
@@ -302,6 +304,7 @@ impl DialogoNfe {
             texto_oficial_aberto: false,
             tocada: false,
             fase: Fase::Preenchendo,
+            em_aberto: false,
             texto,
             serie,
             inicio,
@@ -356,6 +359,7 @@ impl DialogoNfe {
         self.alvo = alvo;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
+        self.em_aberto = false;
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
         for e in [
@@ -444,7 +448,8 @@ impl DialogoNfe {
     }
 
     fn conferir_pedido(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(&self.fase, Fase::Desfecho(Resposta::Pedido(d)) if d.deixa_em_aberto()) {
+        if matches!(&self.fase, Fase::Desfecho(Resposta::Pedido(d)) if d.deixa_em_aberto() || d.talvez_registrado())
+        {
             self.executar(Passo::ConferirCancelamento, None, window, cx);
         }
     }
@@ -483,10 +488,7 @@ impl DialogoNfe {
         }
         let anterior = self.fase.clone();
         // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
-        let em_aberto = matches!(
-            &anterior,
-            Fase::Desfecho(Resposta::Pedido(d)) if d.talvez_registrado()
-        );
+        let em_aberto = self.em_aberto;
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -719,6 +721,7 @@ impl DialogoNfe {
         if matches!(&resposta, Resposta::Pedido(d) if d.registrado()) {
             self.senha_da_sessao = None;
         }
+        self.em_aberto = matches!(&resposta, Resposta::Pedido(d) if d.talvez_registrado());
         self.fase = Fase::Desfecho(resposta);
         if mexeu {
             cx.emit(EventoDialogoNfe::MudouAPasta);

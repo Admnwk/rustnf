@@ -277,6 +277,16 @@ impl DesfechoDoCancelamento {
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
             Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
+            // a recusa e' do envio de agora, e pode vir justamente porque o de antes ja vale
+            Self::Rejeitado { mut mensagens } if em_aberto => {
+                if let Some(m) = mensagens
+                    .last_mut()
+                    .filter(|m| !m.dica.contains(PEDIDO_EM_ABERTO))
+                {
+                    m.dica = format!("{} {PEDIDO_EM_ABERTO}", m.dica).trim_start().into();
+                }
+                Self::Rejeitado { mensagens }
+            }
             // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
             Self::SemResposta { texto } if em_aberto && !texto.contains(PEDIDO_EM_ABERTO) => {
                 Self::SemResposta {
@@ -284,6 +294,18 @@ impl DesfechoDoCancelamento {
                 }
             }
             d => d,
+        }
+    }
+
+    /// Um pedido saiu e pode estar registrado: o desta vez, ou o de antes que a recusa de agora nao decide.
+    #[must_use]
+    pub fn talvez_registrado(&self) -> bool {
+        match self {
+            Self::SemResposta { .. } => true,
+            Self::Rejeitado { mensagens } => {
+                mensagens.iter().any(|m| m.dica.contains(PEDIDO_EM_ABERTO))
+            }
+            _ => false,
         }
     }
 
@@ -546,6 +568,22 @@ mod testes {
                 if texto.contains("Esta tentativa não saiu") && texto.contains("pode ter sido registrado")
         ));
         assert_eq!(nova().com_o_de_antes(false), nova());
+        // a Sefin recusou o novo envio: o de antes segue em aberto, e a recusa continua a' vista
+        let recusa = DesfechoDoCancelamento::Rejeitado {
+            mensagens: vec![MensagemSefin {
+                codigo: "E1".into(),
+                descricao: "Recusa".into(),
+                complemento: String::new(),
+                dica: String::new(),
+                campo: None,
+            }],
+        };
+        assert_eq!(recusa.clone().com_o_de_antes(false), recusa);
+        assert!(!recusa.talvez_registrado());
+        let d = recusa.com_o_de_antes(true);
+        assert!(matches!(&d, DesfechoDoCancelamento::Rejeitado { mensagens }
+            if mensagens[0].codigo == "E1" && mensagens[0].dica == PEDIDO_EM_ABERTO));
+        assert!(d.talvez_registrado());
         // e o pedido que ficou sem resposta segue em aberto
         let d = DesfechoDoCancelamento::da_conferencia(&r, None);
         assert!(d.deixa_em_aberto());

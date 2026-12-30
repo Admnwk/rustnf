@@ -549,6 +549,36 @@ fn a_conferencia_que_nao_sai_nao_inventa_pedido_em_aberto(cx: &mut TestAppContex
     assert_eq!(c.transporte.chamadas().len(), antes, "nada foi a' rede");
 }
 
+/// Sem resposta, depois recusado, depois "Voltar ao formulario": o pedido de antes segue em aberto, e o envio que nem sai (o
+/// certificado sumiu) ainda o diz.
+#[gpui_kit::test]
+fn voltar_ao_formulario_nao_apaga_o_pedido_sem_resposta(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Rejeitado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-cancelar");
+    escrever_no_dialogo(cx, &c, JUSTIFICATIVA);
+    c.dialogo.update(cx, |d, _| d.em_aberto = true);
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::Rejeitado { orientacao, .. })
+            if orientacao.contains(PEDIDO_EM_ABERTO)),
+        "{r:?}"
+    );
+    assert!(existe(cx, &c, "nfe-conferir-pedido"));
+    clicar(cx, &c, "nfe-voltar");
+    std::fs::remove_file(c.notas.parent().unwrap().join("a.pfx")).unwrap();
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::SemResposta { texto })
+            if texto.contains(PEDIDO_EM_ABERTO) && texto.contains("certificado")),
+        "{r:?}"
+    );
+}
+
 // ---------------------------------------------------------------- carta de correcao
 
 #[gpui_kit::test]

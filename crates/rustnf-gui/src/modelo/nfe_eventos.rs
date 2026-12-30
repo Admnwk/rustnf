@@ -699,7 +699,7 @@ impl DesfechoNfe {
             } if em_aberto && !orientacao.contains(PEDIDO_EM_ABERTO) => Self::Rejeitado {
                 codigo,
                 descricao,
-                orientacao: format!("{orientacao} {PEDIDO_EM_ABERTO} Confira na SEFAZ.")
+                orientacao: format!("{orientacao} {PEDIDO_EM_ABERTO}")
                     .trim_start()
                     .into(),
             },
