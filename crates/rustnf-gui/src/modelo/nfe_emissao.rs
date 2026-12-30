@@ -401,6 +401,17 @@ pub enum DesfechoNfeEmissao {
         /// O que a SEFAZ disse.
         motivo: String,
     },
+    /// A SEFAZ recusou, e a pasta nao gravou: a nota segue pendente nela, e outro envio seria outra nota da mesma venda.
+    RecusaSemGravar {
+        /// A chave da nota pendente.
+        chave: String,
+        /// O numero.
+        numero: String,
+        /// A serie.
+        serie: String,
+        /// O motivo da SEFAZ e o que fazer.
+        texto: String,
+    },
     /// Recusada antes de enviar (regra da biblioteca, pasta, certificado): nada saiu.
     Recusada {
         /// As pendencias.
@@ -482,6 +493,14 @@ impl DesfechoNfeEmissao {
                     .chain(outra_nota.map(Into::into))
                     .collect(),
             },
+            Desfecho::Rejeitada { motivo, .. } if e.situacao == Some(Situacao::Pendente) => {
+                Self::RecusaSemGravar {
+                    chave: e.chave.clone(),
+                    numero,
+                    serie,
+                    texto: com_a_outra(format!("{} {SEM_GRAVAR}", frase(motivo))),
+                }
+            }
             Desfecho::Rejeitada { cstat, motivo } => {
                 let passo = passo_do(motivo);
                 let guia = GuiaSefaz::de(cstat, motivo);
@@ -491,9 +510,6 @@ impl DesfechoNfeEmissao {
                     o_que_fazer: if e.situacao == Some(Situacao::Epec) && numero_inutilizado(cstat)
                     {
                         com_a_outra(frase(TEXTO_SEGUE_INUTILIZADA))
-                    } else if e.situacao == Some(Situacao::Pendente) {
-                        // a pasta nao gravou a recusa
-                        SEM_GRAVAR.into()
                     } else if e.situacao == Some(Situacao::Epec) {
                         com_a_outra(format!(
                             "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija no passo \"{}\" e envie de novo, em até 7 dias da emissão.",
@@ -577,11 +593,11 @@ impl DesfechoNfeEmissao {
             | DesfechoEvento::PrazoVencido { motivo, .. }
                 if reg.situacao == Some(Situacao::Pendente) =>
             {
-                Self::EpecRecusado {
-                    texto: format!(
-                        "{} {SEM_GRAVAR} Só depois envie a venda de novo.",
-                        frase(motivo)
-                    ),
+                Self::RecusaSemGravar {
+                    chave,
+                    numero,
+                    serie,
+                    texto: format!("{} {SEM_GRAVAR}", frase(motivo)),
                 }
             }
             DesfechoEvento::Rejeitado { cstat, motivo } if numero_ja_usado(cstat) => {
@@ -635,7 +651,10 @@ impl DesfechoNfeEmissao {
     /// O desfecho deixa uma nota PENDENTE na pasta: o formulario nao volta a editar e o caminho e' o Retomar.
     #[must_use]
     pub fn deixa_pendente(&self) -> bool {
-        matches!(self, Self::SemResposta { .. } | Self::SefazFora { .. })
+        matches!(
+            self,
+            Self::SemResposta { .. } | Self::SefazFora { .. } | Self::RecusaSemGravar { .. }
+        )
     }
 
     /// A nota pendente deste desfecho cuja venda pode sair em contingencia: a chave e o numero. A que ja' e' de um EPEC

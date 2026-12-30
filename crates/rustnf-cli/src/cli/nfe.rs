@@ -606,8 +606,13 @@ fn linha_da_nota(r: &Registro, com_consultas: bool) -> String {
     }
     if com_consultas && r.corrigivel() {
         extra.push_str(&format!(
-            "\trecusada ({}): corrija e emita com o numero e a serie dela",
-            r.recusa
+            "\trecusada ({}): {}",
+            r.recusa,
+            if r.recusa_de_inutilizado() {
+                "o numero esta inutilizado, fale com o contador antes de emitir outra"
+            } else {
+                "corrija e emita com o numero e a serie dela"
+            }
         ));
     }
     format!(

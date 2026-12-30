@@ -118,9 +118,9 @@ impl Emitida {
                 Desfecho::Rejeitada { cstat, .. },
                 Some(Situacao::Pendente | Situacao::Epec),
             ) if numero_inutilizado(cstat) => format!(
-                "{} O numero {} da serie {} esta inutilizado, e esta nota (chave {}) nao sera autorizada com ele: fale com o \
-                 contador antes de emitir outra.",
-                r.frase, self.numero, self.serie, self.chave
+                "{} {}.",
+                r.frase,
+                correcao::segue_inutilizada(&self.numero.to_string(), &self.serie, &self.chave)
             ),
             // a off-line recusada: o cupom ja foi entregue, o numero nao se solta
             (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente)) => format!(

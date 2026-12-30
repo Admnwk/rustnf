@@ -637,6 +637,42 @@ fn nota_parada(cx: &mut TestAppContext) -> (Cenario, String) {
     (c, chave)
 }
 
+/// A recusa que a pasta nao gravou nao volta ao formulario: outro envio seria outra nota da mesma venda. E a chamada que caiu
+/// sem dizer de que nota era (chave vazia) nao vira "saiu da pasta".
+#[gpui_kit::test]
+fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext) {
+    let (c, chave) = nota_parada(cx);
+    let (numero, serie) = ("3".to_string(), "1".to_string());
+    let presa = DesfechoNfeEmissao::RecusaSemGravar {
+        chave,
+        numero: numero.clone(),
+        serie: serie.clone(),
+        texto: "Recusada.".into(),
+    };
+    let sem_chave = DesfechoNfeEmissao::SemResposta {
+        chave: String::new(),
+        numero,
+        serie,
+        outra_nota: None,
+    };
+    for d in [presa, sem_chave] {
+        c.nova.update(cx, |n, cx| {
+            n.fase = Fase::Editando;
+            n.retomada = None;
+            n.terminou_no_ensaio(d, cx);
+        });
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nfe-retomar"));
+        assert!(!existe(cx, &c, "nfe-enviar") && !existe(cx, &c, "nfe-nova-nota-limpa"));
+    }
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if d.deixa_pendente()));
+}
+
 /// Outra janela tirou a nota da pasta: a tela diz isso, em vez de seguir so' com "sem resposta" e nada a retomar.
 #[gpui_kit::test]
 fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext) {

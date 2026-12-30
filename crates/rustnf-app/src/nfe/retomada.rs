@@ -122,6 +122,29 @@ impl Retomada {
         self.cstat_da_recusa().is_some_and(numero_inutilizado)
     }
 
+    /// A nota segue na pasta com o numero inutilizado, e nao troca de numero (a off-line e a do EPEC): corrigir nao adianta.
+    #[must_use]
+    pub fn segue_inutilizada(&self) -> bool {
+        self.numero_inutilizado()
+            && (self.situacao == Some(Situacao::Epec)
+                || (self.situacao == Some(Situacao::Pendente) && self.off_line()))
+    }
+
+    /// A pasta nao gravou a recusa: a nota comum, que sairia dela, segue pendente. Na do EPEC (`registrou`), ela segue porque
+    /// a recusa nao prova que nao ha' EPEC.
+    #[must_use]
+    pub fn recusa_sem_gravar(&self) -> bool {
+        matches!(self.status, "rejeitada" | "numero_ja_usado")
+            && self.situacao == Some(Situacao::Pendente)
+            && self.acao != "registrou"
+            && !self.off_line()
+    }
+
+    /// O `tpEmis` esta na chave.
+    fn off_line(&self) -> bool {
+        self.chave.as_bytes().get(34) == Some(&b'9')
+    }
+
     /// A recusa diz que o numero ja e' de outra nota, que pode ser a desta venda: ele nao volta a ser o proximo livre.
     #[must_use]
     pub fn numero_de_outra(&self) -> bool {
@@ -166,9 +189,13 @@ impl Retomada {
     /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
     #[must_use]
     pub fn aviso_inteiro(&self) -> Option<String> {
-        let corrige = self
-            .corrige_em_epec()
-            .then(|| super::correcao::como_corrigir(&self.numero, &self.serie, &self.chave));
+        let (n, s, c) = (&self.numero, &self.serie, &self.chave);
+        let corrige = if self.segue_inutilizada() {
+            Some(super::correcao::segue_inutilizada(n, s, c))
+        } else {
+            self.corrige_em_epec()
+                .then(|| super::correcao::como_corrigir(n, s, c))
+        };
         juntos(
             juntos(self.aviso.clone(), corrige),
             self.duas_notas.map(|d| d.texto().to_string()),
@@ -1231,14 +1258,22 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
-        f.status == "rejeitada" && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+        f.status == "rejeitada"
+            && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+            && !f.segue_inutilizada()
     });
+    let inutilizada = feitos.iter().any(Retomada::segue_inutilizada);
     Some(Erro::recusa(
         "",
         format!(
-            "{as_recusadas} pela SEFAZ{}{}",
+            "{as_recusadas} pela SEFAZ{}{}{}",
             if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
+            } else {
+                ""
+            },
+            if inutilizada {
+                "; a que tem o numero inutilizado nao sera autorizada com ele: fale com o contador antes de emitir outra"
             } else {
                 ""
             },

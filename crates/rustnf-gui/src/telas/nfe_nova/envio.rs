@@ -25,7 +25,9 @@ use crate::modelo::nfe_emissao::{
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
-use crate::modelo::nfe_resultados::{Destino, LinhaDaRetomada, ResumoDaRetomada};
+use crate::modelo::nfe_resultados::{
+    Destino, LinhaDaRetomada, ResumoDaRetomada, TEXTO_SEGUE_INUTILIZADA,
+};
 use crate::servicos::{
     corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
 };
@@ -523,7 +525,8 @@ impl NovaNfe {
             }
             DesfechoNfeEmissao::EpecRegistrado { .. }
             | DesfechoNfeEmissao::SemResposta { .. }
-            | DesfechoNfeEmissao::SefazFora { .. } => {
+            | DesfechoNfeEmissao::SefazFora { .. }
+            | DesfechoNfeEmissao::RecusaSemGravar { .. } => {
                 // nota na pasta (pendente ou em contingencia): o assistente fica com o desfecho, sem volta
                 let epec = matches!(d, DesfechoNfeEmissao::EpecRegistrado { .. });
                 self.fase = Fase::Desfecho(Box::new(d));
@@ -665,6 +668,7 @@ pub(super) fn chave_do(d: &DesfechoNfeEmissao) -> Option<String> {
         DesfechoNfeEmissao::Autorizada { chave, .. }
         | DesfechoNfeEmissao::SemResposta { chave, .. }
         | DesfechoNfeEmissao::SefazFora { chave, .. }
+        | DesfechoNfeEmissao::RecusaSemGravar { chave, .. }
         | DesfechoNfeEmissao::EpecRegistrado { chave, .. } => Some(chave.clone()),
         _ => None,
     }
@@ -679,7 +683,8 @@ fn depois_da_retomada(
     resumo: &ResumoDaRetomada,
 ) -> Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)> {
     use rustnf_app::notas::nfe::Situacao;
-    let chave = chave?;
+    // a chamada que caiu sem dizer de que nota era vem com a chave vazia: nada se afirma dela
+    let chave = chave.filter(|c| !c.is_empty())?;
     let lida = servicos.ler_nfe(config, &chave);
     let enviada = resumo.linhas.iter().any(|l| l.chave == chave && l.enviada);
     let linha = resumo.linhas.iter().find(|l| l.chave == chave);
@@ -690,7 +695,11 @@ fn depois_da_retomada(
             let desfecho = DesfechoNfeEmissao::Rejeitada {
                 cstat: String::new(),
                 motivo: crate::modelo::mascara::frase(&r.recusa),
-                o_que_fazer: "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija o que a SEFAZ apontou e envie de novo, em até 7 dias da emissão.".into(),
+                o_que_fazer: if r.recusa_de_inutilizado() {
+                    crate::modelo::mascara::frase(TEXTO_SEGUE_INUTILIZADA)
+                } else {
+                    "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija o que a SEFAZ apontou e envie de novo, em até 7 dias da emissão.".into()
+                },
                 passo: PassoNfe::Conferir,
                 numero: r.numero.clone(),
                 guia: None,

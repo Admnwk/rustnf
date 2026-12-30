@@ -574,7 +574,11 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             Gravidade::Erro,
             "a SEFAZ recusou: a nota saiu da lista e o número voltou a ficar livre",
         ),
-        (_, Some(_)) if f.numero_inutilizado() => (Gravidade::Erro, TEXTO_SEGUE_INUTILIZADA),
+        _ if f.segue_inutilizada() => (Gravidade::Erro, TEXTO_SEGUE_INUTILIZADA),
+        _ if f.recusa_sem_gravar() => (
+            Gravidade::Erro,
+            "a SEFAZ recusou, e a pasta de notas não gravou isso: a nota segue pendente; acerte a pasta e use Retomar antes de emitir outra",
+        ),
         _ if f.corrige_em_epec() => (
             Gravidade::Erro,
             "a SEFAZ recusou a transmissão: a nota segue em contingência com a mesma chave; abra-a na lista e use Corrigir e transmitir",
@@ -709,11 +713,32 @@ mod testes {
         // a que segue na pasta (off-line ou em EPEC) nao troca de numero: corrigir nao adianta
         for s in [Situacao::Pendente, Situacao::Epec] {
             let mut segue = feita("rejeitada", "transmitiu", Some(s));
+            segue.chave = format!("{}9{}", "3".repeat(34), "0".repeat(9));
             segue.resultado = serde_json::json!({"cstat": "206"});
             let l = linha(&segue);
             assert_eq!(l.destino, None);
             assert_eq!(l.texto, TEXTO_SEGUE_INUTILIZADA);
+            let aviso = segue.aviso_inteiro().unwrap();
+            assert!(
+                aviso.contains("contador") && !aviso.contains("corrija"),
+                "{aviso}"
+            );
+            let erro = rustnf_app::nfe::erro_da_retomada(&[segue]).unwrap();
+            let erro = erro.to_string();
+            assert!(
+                erro.contains("contador") && !erro.contains("corrija"),
+                "{erro}"
+            );
         }
+        // a comum so' ficou porque a pasta nao gravou a recusa: Retomar, e nao o contador
+        let mut comum = feita("rejeitada", "reenviou", Some(Situacao::Pendente));
+        comum.resultado = serde_json::json!({"cstat": "206"});
+        let l = linha(&comum);
+        assert!(
+            l.texto.contains("use Retomar") && !l.texto.contains("contador"),
+            "{}",
+            l.texto
+        );
     }
 
     /// A pasta que nao marcou o EPEC pede uma providencia: o Ambiente Nacional respondeu, e nao e' nota sem resposta.

@@ -146,6 +146,7 @@ async fn recusada_de_novo_ela_segue_em_epec_e_o_numero_nao_se_solta() {
         "{frase}"
     );
     let ficou = c.notas.registro(&r.chave).unwrap();
+    assert!(ficou.recusa_de_inutilizado() && !r.recusa_de_inutilizado());
     // a pasta refeita dos arquivos nao esquece a recusa
     c.notas.reindexar().unwrap();
     assert_eq!(c.notas.registro(&r.chave).unwrap().recusa, ficou.recusa);

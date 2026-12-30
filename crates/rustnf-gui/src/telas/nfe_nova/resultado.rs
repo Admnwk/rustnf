@@ -822,6 +822,27 @@ impl NovaNfe {
                         ).into_any_element(),
                     });
             }
+            DesfechoNfeEmissao::RecusaSemGravar {
+                chave,
+                numero,
+                serie,
+                texto,
+            } => {
+                caixa = caixa
+                    .child(self.titulo_de_desfecho(
+                        IconName::CircleAlert,
+                        erro,
+                        "A SEFAZ recusou, e a pasta não gravou".to_string(),
+                        cx,
+                    ))
+                    .child(div().text_sm().child(texto.clone()))
+                    .child(linha_de_resumo(
+                        "Nota",
+                        format!("nº {numero}, série {serie}"),
+                        cx,
+                    ))
+                    .child(self.quadro_da_chave(chave, cx));
+            }
             DesfechoNfeEmissao::ForaDaPasta { texto } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(

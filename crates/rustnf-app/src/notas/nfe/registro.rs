@@ -224,6 +224,15 @@ impl Registro {
         espera && !self.recusa.is_empty()
     }
 
+    /// A SEFAZ recusou esta nota porque o numero dela esta inutilizado: corrigir nao adianta.
+    #[must_use]
+    pub fn recusa_de_inutilizado(&self) -> bool {
+        self.recusa
+            .strip_prefix("cStat ")
+            .and_then(|t| t.get(..3))
+            .is_some_and(crate::nfe::numero_inutilizado)
+    }
+
     /// O `a_fazer` da nota de que a SEFAZ tem o EPEC, com a venda tambem em outro EPEC.
     pub const COM_O_CONTADOR: &'static str = "falar_com_o_contador";
 
