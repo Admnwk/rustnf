@@ -784,42 +784,21 @@ fn voltar_ao_formulario_nao_apaga_a_resposta_sem_retorno(cx: &mut TestAppContext
         matches!(&d, DesfechoNfe::Rejeitado { .. }) && d.talvez_registrado(),
         "{d:?}"
     );
-    assert!(existe(cx, &c, "recebidas-tentar-de-novo"));
-    // o 656 pede espera: a tela nao oferece reenviar na hora
-    c.dialogo.update(cx, |dialogo, cx| {
-        let Fase::Desfecho(Resultado::Resposta(DesfechoNfe::Rejeitado { codigo, .. }, _)) =
-            &mut dialogo.fase
-        else {
-            panic!("era a recusa");
-        };
-        *codigo = "656".into();
-        cx.notify();
-    });
-    cx.run_until_parked();
+    // depois da recusa se volta ao formulario: reenviar na hora nao se oferece
     assert!(!existe(cx, &c, "recebidas-tentar-de-novo"));
-    // e o mesmo na ciencia da baixa, que com outra recusa se pode tentar de novo
+    // na baixa, a mesma regra: a ordem de esperar nao oferece repetir, a ciencia nao registrada oferece
     let Fase::Desfecho(da_resposta) = fase(cx, &c) else {
         panic!("era o desfecho");
     };
-    for (codigo, oferece) in [("999", true), ("656", false)] {
-        let recusa = DesfechoNfe::Rejeitado {
-            codigo: codigo.into(),
-            descricao: "x".into(),
-            orientacao: "y".into(),
-        }
-        .com_o_de_antes(true);
+    let espera = DesfechoBaixa::Espera { ate: None }.com_o_de_antes(true);
+    let nao = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado));
+    for (d, oferece) in [(espera, false), (nao, true)] {
         c.dialogo.update(cx, |dialogo, cx| {
-            dialogo.fase = Fase::Desfecho(Resultado::Baixa(DesfechoBaixa::CienciaNaoRegistrada(
-                Box::new(recusa),
-            )));
+            dialogo.fase = Fase::Desfecho(Resultado::Baixa(d));
             cx.notify();
         });
         cx.run_until_parked();
-        assert_eq!(
-            existe(cx, &c, "recebidas-tentar-de-novo"),
-            oferece,
-            "{codigo}"
-        );
+        assert_eq!(existe(cx, &c, "recebidas-tentar-de-novo"), oferece);
     }
     c.dialogo.update(cx, |dialogo, cx| {
         dialogo.fase = Fase::Desfecho(da_resposta);

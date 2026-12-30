@@ -360,14 +360,7 @@ impl DialogoRecebidas {
                         }),
                 )
                 .child(div().text_sm().text_color(muted).child(orientacao.clone()))
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .child(self.botao_de_voltar(dialogo))
-                        .when(d.pode_reenviar(), |c| {
-                            c.child(self.botao_de_tentar(dialogo))
-                        }),
-                )
+                .child(h_flex().child(self.botao_de_voltar(dialogo)))
                 .into_any_element(),
             DesfechoNfe::NaoRegistrado => v_flex()
                 .id("recebidas-nao-registrado")

@@ -390,12 +390,13 @@ impl DesfechoBaixa {
         matches!(self, Self::CienciaNaoRegistrada(d) if d.talvez_registrado())
     }
 
-    /// A tela oferece baixar de novo agora: a consulta que falhou, ou a ciencia sem confirmacao que se pode reenviar.
+    /// A tela oferece baixar de novo agora: a consulta que falhou, ou a ciencia sem confirmacao ou nao registrada. A recusa e a
+    /// ordem de esperar nao: repetir ja' so' estende o bloqueio.
     #[must_use]
     pub fn pode_tentar(&self) -> bool {
         match self {
             Self::SemResposta { .. } => true,
-            Self::CienciaNaoRegistrada(d) => self.ciencia_em_aberto() && d.pode_reenviar(),
+            Self::CienciaNaoRegistrada(d) => d.deixa_em_aberto(),
             _ => false,
         }
     }
@@ -408,6 +409,14 @@ impl DesfechoBaixa {
             Self::Completa { .. } | Self::SoResumo { .. } => return self,
             _ if !em_aberto => return self,
             Self::CienciaNaoRegistrada(d) => d.com_o_de_antes(true),
+            // o Ambiente Nacional respondeu a' consulta: a ciencia segue em aberto, e repetir na hora nao se oferece
+            outro @ (Self::Espera { .. } | Self::Recusada { .. } | Self::NaoLocalizada) => {
+                DesfechoNfe::Rejeitado {
+                    codigo: String::new(),
+                    descricao: format!("{}. {}", outro.titulo(), outro.texto()),
+                    orientacao: PEDIDO_EM_ABERTO.into(),
+                }
+            }
             outro => DesfechoNfe::SemResposta {
                 texto: format!("{}. {} {PEDIDO_EM_ABERTO}", outro.titulo(), outro.texto()),
             },
@@ -467,6 +476,7 @@ impl DesfechoBaixa {
                 Gravidade::Aviso
             }
             Self::NaoLocalizada | Self::Recusada { .. } | Self::Recusado { .. } => Gravidade::Erro,
+            Self::CienciaNaoRegistrada(_) if self.ciencia_em_aberto() => Gravidade::Aviso,
             Self::CienciaNaoRegistrada(d) => match **d {
                 DesfechoNfe::SemResposta { .. } | DesfechoNfe::NaoRegistrado => Gravidade::Aviso,
                 _ => Gravidade::Erro,
@@ -695,19 +705,32 @@ mod testes {
             assert!(depois.ciencia_em_aberto(), "{depois:?}");
             assert_eq!(depois.texto().matches(PEDIDO_EM_ABERTO).count(), 1);
         }
-        // a recusa do novo envio deixa a ciencia em aberto; so' o 656 nao oferece repetir na hora
-        for (codigo, pode) in [("999", true), ("656", false)] {
-            let d = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
-                codigo: codigo.into(),
-                descricao: "x".into(),
-                orientacao: "y".into(),
-            }));
-            assert!(!d.pode_tentar());
-            let d = d.com_o_de_antes(true);
-            assert!(d.ciencia_em_aberto());
-            assert_eq!(d.pode_tentar(), pode, "{codigo}");
+        // a recusa do novo envio e a ordem de esperar deixam a ciencia em aberto, sem oferecer repetir na hora
+        let recusa = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
+            codigo: "656".into(),
+            descricao: "x".into(),
+            orientacao: "y".into(),
+        }));
+        let ate = Some(instante("2026-12-30T15:00:00Z"));
+        for d in [
+            recusa,
+            DesfechoBaixa::Espera { ate },
+            DesfechoBaixa::Recusada {
+                texto: "656".into(),
+            },
+            DesfechoBaixa::NaoLocalizada,
+        ] {
+            assert!(!d.pode_tentar() && !d.ciencia_em_aberto());
+            let depois = d.com_o_de_antes(true);
+            assert!(
+                depois.ciencia_em_aberto() && !depois.pode_tentar(),
+                "{depois:?}"
+            );
         }
-        assert!(sem("x").pode_tentar() && consulta().pode_tentar());
+        let espera = DesfechoBaixa::Espera { ate }.com_o_de_antes(true).texto();
+        assert!(espera.contains("12:00"), "{espera}");
+        let nao = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado));
+        assert!(sem("x").pode_tentar() && consulta().pode_tentar() && nao.pode_tentar());
         // a nota que veio e a recusa da propria ciencia respondem
         for d in [
             DesfechoBaixa::Completa {
