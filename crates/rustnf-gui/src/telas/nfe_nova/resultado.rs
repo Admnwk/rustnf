@@ -152,6 +152,7 @@ impl NovaNfe {
                         .label("Começar nota em branco")
                         .ghost()
                         .small()
+                        .disabled(self.travado())
                         .on_click(cx.listener(|this, _, window, cx| this.limpar(window, cx))),
                 )
             })
@@ -160,6 +161,7 @@ impl NovaNfe {
                     .label("Entendi")
                     .ghost()
                     .small()
+                    .disabled(self.travado())
                     .on_click(cx.listener(|this, _, _, cx| this.fechar_rejeicao(cx))),
             )
             .into_any_element()
@@ -855,7 +857,7 @@ impl NovaNfe {
                     .child(self.titulo_de_desfecho(
                         IconName::CircleAlert,
                         erro,
-                        "A SEFAZ recusou, e a pasta não gravou".to_string(),
+                        "A SEFAZ recusou, e a nota segue pendente".to_string(),
                         cx,
                     ))
                     .child(div().text_sm().child(texto.clone()))

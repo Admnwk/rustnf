@@ -867,7 +867,12 @@ impl NovaNfe {
     }
 
     /// Esvazia o assistente (e apaga o rascunho): a próxima nota.
+    ///
+    /// Com o pedido no ar, nada: a resposta e' desta venda, e cairia sobre a nota seguinte.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.fase, Fase::Enviando(_)) {
+            return;
+        }
         self.fase = Fase::Editando;
         self.ja_enviada = false;
         self.original = None;

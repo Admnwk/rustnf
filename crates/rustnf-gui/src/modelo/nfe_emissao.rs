@@ -464,6 +464,8 @@ pub const OUTRO_CONTEUDO: &str = "A SEFAZ já tinha esta chave autorizada com OU
 pub const XML_DE_OUTRO: &str = "O XML que está na pasta não é o que a SEFAZ registrou com esta chave: baixe o que vale no portal da SEFAZ com o certificado.";
 
 const SEM_GRAVAR: &str = "O programa não conseguiu gravar o resultado na pasta das notas, e a nota segue nela como pendente: use Retomar.";
+/// O mesmo na recusa, em que a nota tambem fica quando outra janela ja a tinha retomado.
+const RECUSA_SEM_GRAVAR: &str = "A nota segue pendente na pasta das notas (o programa não conseguiu gravar a recusa, ou outra janela já tinha retomado a nota): use Retomar antes de enviar de novo.";
 
 /// O motivo da denegada que a retomada achou, com o aviso do XML que nao e' o dela.
 #[must_use]
@@ -518,7 +520,7 @@ impl DesfechoNfeEmissao {
                     chave: e.chave.clone(),
                     numero,
                     serie,
-                    texto: com_a_outra(format!("{} {SEM_GRAVAR}", frase(motivo))),
+                    texto: com_a_outra(format!("{} {RECUSA_SEM_GRAVAR}", frase(motivo))),
                 }
             }
             // o EPEC existe, e a nota dele nunca sera autorizada: nada a corrigir no formulario
@@ -619,7 +621,7 @@ impl DesfechoNfeEmissao {
                     chave,
                     numero,
                     serie,
-                    texto: format!("{} {SEM_GRAVAR}", frase(motivo)),
+                    texto: format!("{} {RECUSA_SEM_GRAVAR}", frase(motivo)),
                 }
             }
             DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {

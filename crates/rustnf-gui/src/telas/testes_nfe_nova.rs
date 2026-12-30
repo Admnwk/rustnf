@@ -19,7 +19,7 @@ use rustnf_app::config::Config;
 use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use rustnf_app::segredo::Segredo;
 
-use super::nfe_nova::{Fase, NovaNfe};
+use super::nfe_nova::{Etapa, Fase, NovaNfe};
 use super::produtos::TelaProdutos;
 use super::testes_nota::{abrir_janela, SemConexao, CNPJ, SENHA};
 use super::testes_notas::esperar_ate;
@@ -723,6 +723,24 @@ fn a_janela_reaberta_avisa_que_a_venda_ja_foi_enviada(cx: &mut TestAppContext) {
         });
     });
     cx.run_until_parked();
+    // com o pedido no ar, nem a nota em branco nem o "Entendi": a resposta cairia sobre a venda seguinte
+    let dados = cx.update(|cx| nova.read(cx).dados.clone());
+    cx.update(|cx| nova.update(cx, |n, _| n.fase = Fase::Enviando(Etapa::Certificado)));
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-nota-em-branco", cx);
+        window.click("nfe-fechar-rejeicao", cx);
+        nova.update(cx, |n, cx| n.limpar(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        nova.update(cx, |n, _| {
+            assert!(matches!(n.fase, Fase::Enviando(_)) && n.dados == dados && n.ja_enviada);
+            n.fase = Fase::Editando;
+        });
+    });
+    marcado(cx, true);
     cx.update_window(janela.into(), |_, window, cx| {
         window.render_frame(cx);
         window.click("nfe-fechar-rejeicao", cx);

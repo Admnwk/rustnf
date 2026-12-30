@@ -74,7 +74,8 @@ impl Emitida {
             && matches!(self.situacao, Some(Situacao::Pendente | Situacao::Epec))
     }
 
-    /// A SEFAZ recusou, e a pasta nao gravou: a nota comum, que sairia da pasta, segue pendente nela. A off-line fica mesmo.
+    /// A SEFAZ recusou, e a nota comum, que sairia da pasta, segue pendente nela: a pasta nao gravou a recusa, ou outra janela
+    /// ja a tinha retomado (daqui nao se distingue, e o caminho e' o mesmo: Retomar). A off-line fica mesmo.
     #[must_use]
     pub fn recusa_sem_gravar(&self) -> bool {
         // com o numero de outra nota (539), a off-line tambem sairia
@@ -116,8 +117,8 @@ impl Emitida {
             // recusada, e a pasta nao gravou a recusa
             _ if self.recusa_sem_gravar() => {
                 format!(
-                    "{} A pasta de notas nao gravou a recusa, e a nota (chave {}) segue pendente nela: retome os pendentes antes \
-                     de emitir de novo.",
+                    "{} A nota (chave {}) segue pendente na pasta de notas (ela nao gravou a recusa, ou outra janela ja tinha \
+                     retomado a nota): retome os pendentes antes de emitir de novo.",
                     r.frase, self.chave
                 )
             }

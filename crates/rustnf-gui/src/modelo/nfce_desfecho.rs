@@ -18,7 +18,7 @@ use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::frase;
 use super::nfce_caixa::PendenciaCaixa;
-use super::nfe_emissao::erros_da_recusa;
+use super::nfe_emissao::{erros_da_recusa, JA_TEM_NOTA};
 use super::nfe_guia::GuiaSefaz;
 use super::nfe_resultados::{contagem, TEXTO_SEGUE_INUTILIZADA};
 
@@ -212,6 +212,8 @@ impl DesfechoCaixa {
                     "Aguarde alguns segundos e emita de novo."
                 } else if m.contains("pendente") {
                     "Abra \"Fechar o caixa\" e transmita as notas por transmitir antes de vender de novo."
+                } else if m.contains(JA_TEM_NOTA) {
+                    "Veja a situação dela em Notas: se ela vale, outro cupom seria uma segunda nota da mesma venda; se não vale (denegada, cancelada ou recusada), fale com o contador. Outra venda se faz com o cupom vazio."
                 } else if m.contains("csc") || m.contains("qr code") {
                     "Guarde o CSC em Configurações, NFC-e (ou use o QR Code versão 3, que não usa CSC)."
                 } else if m.contains("ncm") {
@@ -298,7 +300,7 @@ impl DesfechoCaixa {
         match self {
             Self::Autorizada { numero, .. } => format!("NFC-e nº {numero} autorizada"),
             Self::RecusaSemGravar { numero, .. } => {
-                format!("NFC-e nº {numero} recusada, e a pasta não gravou")
+                format!("NFC-e nº {numero} recusada, e segue pendente")
             }
             Self::Rejeitada { .. } => "A SEFAZ não aceitou a venda".into(),
             Self::Denegada { .. } => "Uso denegado".into(),
@@ -342,7 +344,7 @@ impl DesfechoCaixa {
             }
             .into(),
             Self::RecusaSemGravar { chave, motivo, .. } => format!(
-                "{motivo} A SEFAZ recusou esta venda, mas o programa não conseguiu gravar isso na pasta das notas, e ela segue como pendente (chave {chave}). Feche o que estiver usando a pasta, veja se há espaço no disco e use Retomar. Não emita outro cupom para esta venda antes disso."
+                "{motivo} A SEFAZ recusou esta venda, mas ela segue como pendente na pasta das notas (chave {chave}): ou o programa não conseguiu gravar a recusa (veja se há espaço no disco), ou outra janela já tinha retomado a nota. Abra Notas e use Retomar. Não emita outro cupom para esta venda antes disso."
             ),
             // o cupom entregue nao troca de numero: com ele inutilizado, corrigir nao adianta
             Self::Rejeitada {
