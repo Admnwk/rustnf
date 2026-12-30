@@ -204,7 +204,10 @@ impl DesfechoCaixa {
             .into_iter()
             .map(|p| {
                 let m = p.mensagem.to_lowercase();
-                let como = if m.contains("nao espera mais correcao") {
+                // antes de "pendente": a mensagem tambem diz a situacao da nota que a venda ja tem
+                let como = if m.contains(JA_TEM_NOTA) {
+                    "Outro cupom seria uma segunda nota da mesma venda. Veja a situação dela em Notas: se espera a SEFAZ, use Retomar; se não vale (denegada, cancelada ou recusada), fale com o contador. Outra venda se faz com o cupom vazio."
+                } else if m.contains("nao espera mais correcao") {
                     "Alguém já a corrigiu ou transmitiu: veja a nota em Notas. O cupom da correção foi fechado."
                 } else if m.contains("volte ao ambiente dela") {
                     "Escolha o ambiente da nota em Configurações e emita a correção de novo."
@@ -212,8 +215,6 @@ impl DesfechoCaixa {
                     "Aguarde alguns segundos e emita de novo."
                 } else if m.contains("pendente") {
                     "Abra \"Fechar o caixa\" e transmita as notas por transmitir antes de vender de novo."
-                } else if m.contains(JA_TEM_NOTA) {
-                    "Veja a situação dela em Notas: se ela vale, outro cupom seria uma segunda nota da mesma venda; se não vale (denegada, cancelada ou recusada), fale com o contador. Outra venda se faz com o cupom vazio."
                 } else if m.contains("csc") || m.contains("qr code") {
                     "Guarde o CSC em Configurações, NFC-e (ou use o QR Code versão 3, que não usa CSC)."
                 } else if m.contains("ncm") {

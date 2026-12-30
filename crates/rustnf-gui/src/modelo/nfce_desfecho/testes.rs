@@ -129,7 +129,12 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
 /// A venda que ja tem nota: a recusa do segundo envio nao manda emitir de novo.
 #[test]
 fn a_venda_que_ja_tem_nota_nao_manda_emitir_de_novo() {
-    for situacao in ["autorizada", "denegada", "cancelada"] {
+    for situacao in [
+        "autorizada",
+        "denegada",
+        "cancelada",
+        "pendente); ela ainda espera a resposta da SEFAZ: retome os pendentes para saber o desfecho",
+    ] {
         let d = DesfechoCaixa::do_erro(&Erro::Conflito(format!(
             "esta chave de idempotencia ja emitiu a nota 5 da serie 1 (chave X, {situacao}): consulte-a em vez de emitir de novo"
         )));
@@ -138,7 +143,11 @@ fn a_venda_que_ja_tem_nota_nao_manda_emitir_de_novo() {
         };
         let como = &pendencias[0].como_resolver;
         assert!(
-            como.contains("em Notas") && !como.contains("nada saiu") && !como.contains("emita"),
+            como.contains("segunda nota")
+                && como.contains("Retomar")
+                && !como.contains("nada saiu")
+                && !como.contains("vender de novo")
+                && !como.contains("emita"),
             "{como}"
         );
     }
