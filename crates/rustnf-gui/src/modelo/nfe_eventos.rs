@@ -800,7 +800,7 @@ impl DesfechoNfe {
             } => Self::Registrado {
                 protocolo,
                 recuperado,
-                aviso: Some(junto(aviso.unwrap_or_default())),
+                aviso: Some(aviso.map_or_else(|| OUTRO_EM_ABERTO.to_string(), junto)),
             },
             Self::Rejeitado {
                 codigo,
