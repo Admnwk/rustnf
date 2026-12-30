@@ -197,13 +197,14 @@ impl<'a, T: Transporte> Contexto<'a, T> {
             // CALADO-OK: sem documento na configuracao nao ha com que comparar, e a rota segue a da configuracao
             .unwrap_or_default();
         if !nosso.is_empty() && chave.get(6..20).is_some_and(|dela| dela != nosso) {
-            self.cliente.lembrar_a_ie(chave, false);
-            // CALADO-OK: sem o XML da recebida (ou so' com o resumo, que nao traz a IE) fica a regra geral, acima
+            // CALADO-OK: sem o XML nem o resumo da recebida fica a regra geral. A SVRS nao ajudaria: ela responde 410 a consulta da
+            // UF que tem autorizador proprio, e nas outras o endereco e' o mesmo
             let xml = (self.notas)
                 .filter(|n| n.pasta().join("recebidas").is_dir())
                 .and_then(|n| n.recebidas().ok()?.ler_xml(chave).ok());
-            if let Some(xml) = xml {
-                self.cliente.lembrar_a_nota(chave, &xml);
+            // uma gravacao so': outro pedido da mesma chave nao ve a regra geral antes do que o XML diz
+            if !xml.is_some_and(|x| self.cliente.lembrar_a_nota(chave, &x)) {
+                self.cliente.lembrar_a_ie(chave, false);
             }
         }
     }

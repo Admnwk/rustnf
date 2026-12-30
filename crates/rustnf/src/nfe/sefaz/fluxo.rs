@@ -51,7 +51,7 @@ fn cstat_do(d: &Desfecho) -> Option<&str> {
 }
 
 /// O codigo da rejeicao, se o desfecho e' uma.
-fn rejeicao(d: &Desfecho) -> Option<&str> {
+pub(super) fn rejeicao(d: &Desfecho) -> Option<&str> {
     if let Desfecho::Rejeitada { cstat, .. } = d {
         Some(cstat)
     } else {

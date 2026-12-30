@@ -15,7 +15,7 @@ use std::time::Duration;
 use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Utc};
 
 use super::erro::ErroSefaz;
-use super::fluxo::Ctx;
+use super::fluxo::{rejeicao, Ctx};
 use super::pedidos::{self, conferir_nfe, NfeConferida};
 use super::resposta::{self, Retorno};
 use super::resultado::{com_ponto, Desfecho, Resultado, SituacaoServico, StatusServico};
@@ -109,6 +109,17 @@ fn emit_sem_ie(nfe: &str) -> Result<bool, ErroSefaz> {
     Ok(!emit
         .children()
         .any(|n| n.is_element() && n.tag_name().name() == "IE"))
+}
+
+/// O `resNFe` da nota recebida diz a IE do emitente na raiz; `None` = nao e' um `resNFe`.
+fn resumo_sem_ie(xml: &str) -> Option<bool> {
+    let doc = roxmltree::Document::parse(xml).ok()?;
+    let raiz = doc.root_element();
+    (raiz.tag_name().name() == "resNFe").then(|| {
+        !raiz
+            .children()
+            .any(|n| n.is_element() && n.tag_name().name() == "IE")
+    })
 }
 
 // O relogio do cliente (troca-se no teste).
@@ -253,11 +264,14 @@ impl<T: Transporte> ClienteSefaz<T> {
 
     /// Guarda se a nota dessa chave foi emitida sem a IE do emitente, pelo XML dela (a NF-e assinada ou o `nfeProc`). A nota
     /// mora onde foi autorizada: quem emitiu sem IE e depois tirou a inscricao consulta e cancela a nota antiga na SVRS, e nao na
-    /// SEFAZ da UF, que diria que ela nao existe. O XML que nao se le nao muda nada: vale o `sem_ie` da configuracao.
-    pub fn lembrar_a_nota(&self, chave: &str, nfe: &str) {
-        if let Ok(sem_ie) = emit_sem_ie(nfe) {
+    /// SEFAZ da UF, que diria que ela nao existe. Serve tambem o resumo da nota recebida (`resNFe`). Falso = o XML nao se le, e nada
+    /// muda: vale o `sem_ie` da configuracao.
+    pub fn lembrar_a_nota(&self, chave: &str, nfe: &str) -> bool {
+        let sem_ie = emit_sem_ie(nfe).or_else(|e| resumo_sem_ie(nfe).ok_or(e));
+        if let Ok(sem_ie) = sem_ie {
             self.lembrar_a_ie(chave, sem_ie);
         }
+        sem_ie.is_ok()
     }
 
     /// Diz se a nota dessa chave foi emitida sem a IE do emitente, para quem o sabe sem o XML: a nota de um fornecedor, por
@@ -560,7 +574,21 @@ impl<T: Transporte> ClienteSefaz<T> {
             pedido: "",
             destino: &destino,
         };
-        self.aguardar_recibo(recibo.trim(), &ctx, None).await
+        let r = self.aguardar_recibo(recibo.trim(), &ctx, None).await?;
+        // o recibo pode ser da SVRS, para onde a nota do RS foi depois da recusa por endereco errado
+        let nao_e_dela = r.desfecho == Desfecho::NaoRecebida
+            || rejeicao(&r.desfecho).is_some_and(endereco_errado);
+        if !nao_e_dela || !self.tem_outro_endereco(&chave, &destino, Servico::RetAutorizacao) {
+            return Ok(r);
+        }
+        let ctx = Ctx {
+            destino: "SVRS",
+            ..ctx
+        };
+        let na_svrs = self.aguardar_recibo(recibo.trim(), &ctx, None).await?;
+        let nada_la = na_svrs.desfecho == Desfecho::NaoRecebida
+            || rejeicao(&na_svrs.desfecho).is_some_and(endereco_errado);
+        Ok(if nada_la { r } else { na_svrs })
     }
 
     /// A situacao da NF-e pela chave (`NfeConsultaProtocolo`), no autorizador da UF da chave. Com a NF-e assinada, a

@@ -676,3 +676,48 @@ async fn a_inutilizacao_do_rs_recusada_pelo_endereco_vai_a_svrs() {
         assert_eq!(urls(&f), quer);
     }
 }
+
+/// O recibo que a SVRS deu a nota do RS se consulta nela quando a SEFAZ-RS nao o conhece.
+#[tokio::test]
+async fn o_recibo_da_svrs_se_consulta_na_svrs() {
+    const RECIBO: &str = "431000000000001";
+    let (xml, chave) = nfe_do_rs(95);
+    let nada = || (CON, ok(CON, &ret_sit(&chave, "217", CON_NADA, "")));
+    let recibo = |cs: &str, miolo: &str| (RET, ok(RET, &ret_reci(RECIBO, cs, "x", miolo)));
+    let f = Gravador::novo(vec![
+        recibo("106", ""),
+        nada(),
+        nada(),
+        recibo("104", &prot_ok(&chave)),
+    ]);
+    let c = cliente_de("RS", true, f.clone());
+    assert!(c.retorno(RECIBO, &xml).await.unwrap().autorizada());
+    assert_eq!(urls(&f)[0], url_rs(Servico::RetAutorizacao));
+    assert_eq!(urls(&f)[3], url_svrs(Servico::RetAutorizacao));
+}
+
+/// O resumo da nota recebida tambem diz se o emitente tem IE; o XML que nao se le nao muda nada.
+#[tokio::test]
+async fn o_resumo_da_recebida_diz_se_o_emitente_tem_ie() {
+    let (_, chave) = nfe(96, 2);
+    let resumo = |ie: &str| {
+        format!("<resNFe xmlns=\"{NS}\"><chNFe>{chave}</chNFe><xNome>F</xNome>{ie}</resNFe>")
+    };
+    for (na_config, xml, leu, quer) in [
+        (false, resumo(""), true, "svrs.rs.gov.br"),
+        (
+            true,
+            resumo("<IE>000180374400</IE>"),
+            true,
+            "fazenda.sp.gov.br",
+        ),
+        (true, "<x/>".to_string(), false, "svrs.rs.gov.br"),
+    ] {
+        let achou = ret_sit(&chave, "100", "Autorizado o uso da NF-e", &prot_ok(&chave));
+        let f = Gravador::novo(vec![(CON, ok(CON, &achou))]);
+        let c = cliente_de("SP", na_config, f.clone());
+        assert_eq!(c.lembrar_a_nota(&chave, &xml), leu);
+        c.consultar(&chave, None).await.unwrap();
+        assert!(urls(&f)[0].contains(quer), "{xml}: {:?}", urls(&f));
+    }
+}
