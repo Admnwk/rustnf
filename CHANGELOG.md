@@ -15,6 +15,10 @@
   nota. Antes a tela mostrava sucesso sem aviso, e o Retomar dizia que a nota seguia como estava.
 * **Programa para Windows: o Retomar só diz que o número está livre quando a SEFAZ recusou a nota.** Com a pasta de notas ilegível, ou a nota trocada por outra,
   a tela mandava enviar de novo, e a mesma venda podia sair em duas notas. Agora a nota segue em aberto, e a tela diz o que houve.
+* **Programa para Windows: a NF-e da mesma venda não sai duas vezes se a janela fechar no meio do envio.** A venda ganha uma identidade, gravada no
+  rascunho antes de a nota ir à SEFAZ, como o Caixa já fazia: a janela reaberta avisa, e o novo envio é recusado dizendo qual nota já saiu.
+* **NF-e e NFC-e recusadas que a pasta de notas não conseguiu gravar** (disco cheio, arquivo preso): a tela mandava emitir de novo com a nota ainda na
+  pasta. Agora ela manda usar o Retomar antes.
 * **Número inutilizado (206) ou já usado em outra nota:** a resposta não diz mais que ele continua livre, e a nota seguinte sai com o próximo número.
 * **Consulta da NFS-e pela DPS:** se a Sefin não a acha e a nota da pasta é do outro ambiente, a resposta diz isso.
 * **NFS-e com a chave colada com espaços ou pontos:** o cancelamento era registrado, mas a nota da pasta não era marcada.

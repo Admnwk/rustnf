@@ -13,7 +13,6 @@ use gpui_kit::{AppContext as _, Context, Entity, Window};
 
 use super::{EstadoDoRascunho, Fase, LinhaItem, NovaNfe, ESPERA_DO_RASCUNHO};
 use crate::modelo::nfe_campos::CampoItem;
-use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::modelo::nfe_rascunho::Rascunho;
@@ -275,23 +274,12 @@ impl NovaNfe {
     /// Grava (ou apaga, se o assistente voltou a ficar vazio) o rascunho, fora da tela.
     pub(super) fn gravar_rascunho(&mut self, cx: &mut Context<Self>) {
         if matches!(self.fase, Fase::Editando) {
-            // recuperada com o aviso, ela segue marcada ate' a pessoa dizer que entendeu
-            let enviada = matches!(
-                self.rejeicao,
-                Some(DesfechoNfeEmissao::ConfiraNaLista { .. })
-            );
-            self.gravar_o_rascunho(enviada, cx);
+            self.gravar_o_rascunho(cx);
         }
     }
 
-    /// A venda foi enviada, e nao se sabe daqui se ela saiu: o rascunho fica, marcado, e a janela reaberta avisa.
-    pub(super) fn marcar_o_rascunho(&mut self, cx: &mut Context<Self>) {
-        // a gravacao agendada tiraria a marca
-        self.versao += 1;
-        self.gravar_o_rascunho(true, cx);
-    }
-
-    fn gravar_o_rascunho(&mut self, enviada: bool, cx: &mut Context<Self>) {
+    /// Como [`Self::gravar_rascunho`], em qualquer fase.
+    pub(super) fn gravar_o_rascunho(&mut self, cx: &mut Context<Self>) {
         if !self.pronta {
             return;
         }
@@ -301,12 +289,21 @@ impl NovaNfe {
         let rascunho = Rascunho {
             dados: self.dados.clone(),
             passo: self.passo,
-            enviada,
+            enviada: self.ja_enviada,
         };
         let versao = self.versao;
+        let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
             let ok = cx
                 .background_spawn(async move {
+                    // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
+                    let mut ultima = gravado
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if versao < *ultima {
+                        return true;
+                    }
+                    *ultima = versao;
                     if vazio {
                         servicos.apagar_rascunho_nfe(&config);
                         true
@@ -336,8 +333,17 @@ impl NovaNfe {
         self.rascunho = EstadoDoRascunho::Nenhum;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
+        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         cx.background_executor()
-            .spawn(async move { servicos.apagar_rascunho_nfe(&config) })
+            .spawn(async move {
+                let mut ultima = gravado
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if versao >= *ultima {
+                    *ultima = versao;
+                    servicos.apagar_rascunho_nfe(&config);
+                }
+            })
             .detach();
     }
 }

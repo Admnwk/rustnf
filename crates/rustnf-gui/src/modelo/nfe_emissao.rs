@@ -206,6 +206,19 @@ fn aviso(a: &Aviso) -> AvisoNfe {
 /// O erro de uma recusa (antes de enviar) em pendencias: cada rejeicao que a biblioteca lista vira uma.
 #[must_use]
 pub fn erros_da_recusa(e: &Erro) -> Vec<PendenciaNfe> {
+    if let Erro::Conflito(m) = e {
+        let chave = "esta chave de idempotencia ja emitiu a nota";
+        if m.contains(chave) {
+            return vec![PendenciaNfe {
+                passo: PassoNfe::Conferir,
+                item: None,
+                mensagem: frase(&m.replace(chave, "esta venda já saiu: ela é a nota")),
+                como_resolver:
+                    "Veja a nota em Notas: outro envio seria uma segunda nota da mesma venda."
+                        .into(),
+            }];
+        }
+    }
     let texto = match e {
         Erro::Recusa { mensagem, .. } => mensagem.clone(),
         outro => outro.mensagem(),

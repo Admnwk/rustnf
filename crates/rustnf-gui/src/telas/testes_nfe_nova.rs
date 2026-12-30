@@ -730,6 +730,47 @@ fn a_janela_reaberta_avisa_que_a_venda_ja_foi_enviada(cx: &mut TestAppContext) {
     .unwrap();
     cx.run_until_parked();
     marcado(cx, false);
+    // mesmo assim, o novo envio da mesma venda nao sai: a identidade dela ja tem uma nota na pasta
+    let antes = (c.transporte.chamadas_de(AUT), notas_da_pasta(&c).len());
+    let n2 = nova.clone();
+    esperar_ate(cx, "a conferência", move |cx| {
+        cx.update(|cx| n2.read(cx).pode_enviar())
+    });
+    cx.update_window(janela.into(), |_, window, cx| {
+        nova.update(cx, |n, cx| n.enviar(window, cx));
+    })
+    .unwrap();
+    let n2 = nova.clone();
+    esperar_ate(cx, "a recusa da segunda nota", move |cx| {
+        cx.update(|cx| {
+            matches!(&n2.read(cx).rejeicao, Some(DesfechoNfeEmissao::Recusada { pendencias })
+                if pendencias[0].mensagem.contains("já saiu"))
+        })
+    });
+    assert_eq!(
+        (c.transporte.chamadas_de(AUT), notas_da_pasta(&c).len()),
+        antes
+    );
+}
+
+/// O rascunho vai ao disco com a marca ANTES do envio: se ele nao grava, nada sai.
+#[gpui_kit::test]
+fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    // um diretorio no lugar do arquivo
+    let arquivo = c.notas.join(crate::modelo::nfe_rascunho::ARQUIVO);
+    let _ = std::fs::remove_file(&arquivo);
+    std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    clicar(cx, &c, "nfe-enviar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a recusa", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).rejeicao, Some(DesfechoNfeEmissao::Recusada { pendencias })
+                if pendencias[0].mensagem.contains("nada foi enviado"))
+        })
+    });
+    assert_eq!(c.transporte.chamadas_de(AUT), 0);
 }
 
 /// A venda que ja esta em outra nota nao volta ao formulario: o rascunho dela sai.

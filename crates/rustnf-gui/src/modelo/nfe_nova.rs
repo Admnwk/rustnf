@@ -374,6 +374,9 @@ impl CorrecaoNfe {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DadosNfe {
+    /// A identidade da venda, dada no primeiro envio e guardada no rascunho: e' a chave de idempotencia da NF-e, como a do
+    /// Caixa. O programa que cai no meio do envio reabre a MESMA venda, e o novo envio e' recusado nomeando a nota que ja saiu.
+    pub venda: String,
     /// CPF ou CNPJ de quem compra (so' digitos e letras).
     pub documento: String,
     /// Nome ou razao social.
@@ -440,6 +443,7 @@ pub struct DadosNfe {
 impl Default for DadosNfe {
     fn default() -> Self {
         Self {
+            venda: String::new(),
             documento: String::new(),
             nome: String::new(),
             ie: String::new(),
@@ -683,7 +687,20 @@ impl DadosNfe {
     /// Nada foi preenchido (o rascunho nao precisa existir).
     #[must_use]
     pub fn vazio(&self) -> bool {
-        *self == Self::default()
+        // a identidade sozinha nao e' preenchimento
+        *self
+            == Self {
+                venda: self.venda.clone(),
+                ..Self::default()
+            }
+    }
+
+    /// A identidade da venda; a primeira chamada a cria.
+    pub fn identidade(&mut self) -> &str {
+        if self.venda.is_empty() {
+            self.venda = super::nfce_caixa::nova_identidade("nfe");
+        }
+        &self.venda
     }
 
     /// O documento e' CPF (11 digitos) ou CNPJ (14).

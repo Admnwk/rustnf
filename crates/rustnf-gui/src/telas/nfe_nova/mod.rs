@@ -150,6 +150,8 @@ pub(super) struct NovaNfe {
     pub(super) entendo: bool,
     /// O que a SEFAZ recusou na ultima tentativa (some quando a pessoa mexe).
     pub(super) rejeicao: Option<DesfechoNfeEmissao>,
+    /// A venda veio do rascunho de uma janela que a enviou, e a pessoa ainda nao disse que conferiu.
+    pub(super) ja_enviada: bool,
     cliente_buscado: Option<String>,
     pub(super) cliente_preenchido: Option<String>,
     /// O dialogo "Escolher cliente".
@@ -167,6 +169,8 @@ pub(super) struct NovaNfe {
     pub(super) buscando_cep: bool,
     pub(super) aviso_cep: Option<String>,
     pub(super) rascunho: EstadoDoRascunho,
+    /// A `versao` da ultima gravacao do rascunho: a mais velha que termina depois nao a sobrescreve.
+    pub(super) rascunho_gravado: Arc<std::sync::Mutex<u64>>,
     pub(super) recuperado: bool,
     versao: u64,
     /// O assistente veio de uma nota anterior: o que nao deu para ler.
@@ -253,6 +257,7 @@ impl NovaNfe {
             fase: Fase::Editando,
             entendo: false,
             rejeicao: None,
+            ja_enviada: false,
             cliente_buscado: None,
             cliente_preenchido: None,
             escolher,
@@ -265,6 +270,7 @@ impl NovaNfe {
             buscando_cep: false,
             aviso_cep: None,
             rascunho: EstadoDoRascunho::Nenhum,
+            rascunho_gravado: Arc::default(),
             recuperado: false,
             versao: 0,
             aviso_do_modelo: Vec::new(),
@@ -382,12 +388,8 @@ impl NovaNfe {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio() {
                         this.passo = r.passo;
                         this.aplicar_dados(r.dados, window, cx);
-                        if r.enviada {
-                            this.rejeicao = Some(DesfechoNfeEmissao::ConfiraNaLista {
-                                texto: envio::VENDA_JA_ENVIADA.into(),
-                                em_outra: false,
-                            });
-                        }
+                        this.ja_enviada = r.enviada;
+                        this.rejeicao = this.aviso_de_enviada();
                         this.recuperado = true;
                         this.rascunho = EstadoDoRascunho::Salvo;
                         if this.passo == PassoNfe::Conferir {
@@ -482,9 +484,11 @@ impl NovaNfe {
                 );
             }
             Fase::Desfecho(d) => {
-                // sem saber se a venda ja saiu, os dados dela tambem nao voltam com o Enviar solto (o rascunho fica)
-                if !matches!(**d, DesfechoNfeEmissao::Denegada { .. }) {
+                if d.a_venda_tem_nota() {
                     self.dados = DadosNfe::default();
+                } else if !matches!(**d, DesfechoNfeEmissao::Denegada { .. }) {
+                    // sem saber se a venda ja saiu, o que foi digitado nao se perde calado nem volta com o Enviar solto
+                    return ModeloRecebido::PedirConfirmacao(Box::new(modelo));
                 }
                 self.fase = Fase::Editando;
             }
@@ -505,9 +509,12 @@ impl NovaNfe {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(self.fase, Fase::Editando) {
-            return;
+        match &self.fase {
+            Fase::Editando => {}
+            Fase::Desfecho(d) if !d.deixa_pendente() => self.fase = Fase::Editando,
+            Fase::Desfecho(_) | Fase::Enviando(_) => return,
         }
+        self.ja_enviada = false;
         self.passo = PassoNfe::ParaQuem;
         self.tentou = false;
         self.aplicar_dados(modelo.dados, window, cx);
@@ -549,6 +556,14 @@ impl NovaNfe {
         }
     }
 
+    /// O aviso da venda que outra janela ja enviou, enquanto a pessoa nao diz que conferiu.
+    pub(super) fn aviso_de_enviada(&self) -> Option<DesfechoNfeEmissao> {
+        self.ja_enviada.then(|| DesfechoNfeEmissao::ConfiraNaLista {
+            texto: envio::VENDA_JA_ENVIADA.into(),
+            em_outra: false,
+        })
+    }
+
     /// O assistente esta travado para edicao (enviando ou com desfecho na tela).
     pub(super) fn travado(&self) -> bool {
         !matches!(self.fase, Fase::Editando)
@@ -559,7 +574,7 @@ impl NovaNfe {
         self.conferencia = ConferenciaNfe::default();
         self.conferindo = false;
         self.versao_da_conferencia += 1;
-        self.rejeicao = None;
+        self.rejeicao = self.aviso_de_enviada();
         self.recuperado = false;
         self.status = None;
         self.epec_aberto = false;
@@ -854,6 +869,7 @@ impl NovaNfe {
     /// Esvazia o assistente (e apaga o rascunho): a próxima nota.
     pub(super) fn limpar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fase = Fase::Editando;
+        self.ja_enviada = false;
         self.original = None;
         self.nao_saiu = None;
         self.passo = PassoNfe::ParaQuem;

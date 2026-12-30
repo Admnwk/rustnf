@@ -77,11 +77,11 @@ impl Emitida {
     /// A SEFAZ recusou, e a pasta nao gravou: a nota comum, que sairia da pasta, segue pendente nela. A off-line fica mesmo.
     #[must_use]
     pub fn recusa_sem_gravar(&self) -> bool {
-        matches!(
-            self.resultado.desfecho,
-            Desfecho::Rejeitada { .. } | Desfecho::NumeroJaUsado { .. }
-        ) && self.situacao == Some(Situacao::Pendente)
-            && self.chave.as_bytes().get(34) != Some(&b'9')
+        // com o numero de outra nota (539), a off-line tambem sairia
+        let off_line = self.chave.as_bytes().get(34) == Some(&b'9');
+        let sairia = matches!(self.resultado.desfecho, Desfecho::NumeroJaUsado { .. })
+            || (matches!(self.resultado.desfecho, Desfecho::Rejeitada { .. }) && !off_line);
+        sairia && self.situacao == Some(Situacao::Pendente)
     }
 
     fn frase_da_nota(&self) -> String {

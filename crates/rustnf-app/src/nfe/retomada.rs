@@ -134,10 +134,13 @@ impl Retomada {
     /// a recusa nao prova que nao ha' EPEC.
     #[must_use]
     pub fn recusa_sem_gravar(&self) -> bool {
-        matches!(self.status, "rejeitada" | "numero_ja_usado")
-            && self.situacao == Some(Situacao::Pendente)
-            && self.acao != "registrou"
-            && !self.off_line()
+        // com o numero de outra nota (539), a off-line tambem sairia
+        let sairia = match self.status {
+            "numero_ja_usado" => true,
+            "rejeitada" => self.acao != "registrou" && !self.off_line(),
+            _ => false,
+        };
+        sairia && self.situacao == Some(Situacao::Pendente)
     }
 
     /// O `tpEmis` esta na chave.
@@ -1257,9 +1260,12 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         "nota foi recusada ou denegada",
         "notas foram recusadas ou denegadas",
     );
+    let inutilizada = feitos.iter().any(Retomada::segue_inutilizada).then_some(
+        "a que tem o numero inutilizado nao sera autorizada com ele: fale com o contador antes de emitir outra",
+    );
     if sem > 0 {
         let recusas = (recusadas > 0).then(|| format!("{as_recusadas} pela SEFAZ"));
-        let resto: String = [recusas, venceu]
+        let resto: String = [recusas, inutilizada.map(Into::into), venceu]
             .into_iter()
             .flatten()
             .map(|v| format!("; {v}"))
@@ -1279,23 +1285,20 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
                 && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
                 && !f.segue_inutilizada())
     });
-    let inutilizada = feitos.iter().any(Retomada::segue_inutilizada);
     Some(Erro::recusa(
         "",
         format!(
-            "{as_recusadas} pela SEFAZ{}{}{}",
+            "{as_recusadas} pela SEFAZ{}{}",
             if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
             } else {
                 ""
             },
-            if inutilizada {
-                "; a que tem o numero inutilizado nao sera autorizada com ele: fale com o contador antes de emitir outra"
-            } else {
-                ""
-            },
-            // CALADO-OK: sem EPEC vencido nao ha' o que somar a frase
-            venceu.map(|v| format!("; {v}")).unwrap_or_default()
+            [inutilizada.map(String::from), venceu]
+                .into_iter()
+                .flatten()
+                .map(|v| format!("; {v}"))
+                .collect::<String>()
         ),
     ))
 }

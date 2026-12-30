@@ -251,11 +251,14 @@ async fn com_o_numero_do_epec_inutilizado_so_a_original_vale() {
         .registrado
         .chave;
     let inutilizada = || envio("206", "Rejeicao: NF-e inutilizada", "");
+    // a original so' aparece autorizada na segunda retomada, com a do EPEC ja recusada
+    c.roteiro(vec![(CON, tempo()), (AUT, inutilizada())]);
+    retomar(&depois(&c, 5)).await.unwrap();
     c.roteiro(vec![
         (CON, consulta("100", "Autorizado", NPROT)),
         (AUT, inutilizada()),
     ]);
-    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let feitos = retomar(&depois(&c, 600)).await.unwrap();
     assert_eq!(feitos.len(), 2);
     for f in &feitos {
         let aviso = f.aviso_inteiro().unwrap();
@@ -264,15 +267,16 @@ async fn com_o_numero_do_epec_inutilizado_so_a_original_vale() {
             "{aviso}"
         );
     }
-    // retomada de novo, a original diz o mesmo
-    c.roteiro(vec![
-        (CON, consulta("100", "Autorizado", NPROT)),
-        (AUT, inutilizada()),
-    ]);
-    for f in &retomar(&depois(&c, 600)).await.unwrap() {
-        let aviso = f.aviso_inteiro().unwrap();
-        assert!(!aviso.contains("corrija a "), "{aviso}");
-    }
+    // com outra nota sem resposta no lote, o erro ainda manda falar com o contador
+    let mut sem = feitos[0].clone();
+    (sem.status, sem.situacao) = ("sem_resposta", Some(Situacao::Pendente));
+    sem.resultado = Value::Null;
+    let lote: Vec<_> = [sem].into_iter().chain(feitos.iter().cloned()).collect();
+    let erro = super::erro_da_retomada(&lote).unwrap().to_string();
+    assert!(
+        erro.contains("sem resultado") && erro.contains("contador"),
+        "{erro}"
+    );
     let do_epec = feitos.iter().find(|f| f.chave == novo).unwrap();
     assert_eq!(do_epec.duas_notas, Some(DuasNotas::SoAOriginalVale));
     let r = c.notas.registro(&novo).unwrap();

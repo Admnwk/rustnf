@@ -26,6 +26,7 @@ use crate::modelo::nfe_emissao::{
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
+use crate::modelo::nfe_rascunho::Rascunho;
 use crate::modelo::nfe_resultados::{
     Destino, LinhaDaRetomada, ResumoDaRetomada, TEXTO_SEGUE_INUTILIZADA,
 };
@@ -211,7 +212,7 @@ impl NovaNfe {
             self.status = None;
         } else {
             self.fase = Fase::Enviando(Etapa::Certificado);
-            self.rejeicao = None;
+            self.rejeicao = self.aviso_de_enviada();
         }
         self.nao_saiu = None;
         cx.notify();
@@ -249,6 +250,17 @@ impl NovaNfe {
             },
             _ => None,
         };
+        // o rascunho vai ao disco com a identidade da venda e a marca de enviada ANTES do envio: se o programa cair no meio, a
+        // janela reaberta avisa, e o novo envio da mesma venda e' recusado nomeando a nota que ja saiu
+        let venda = self.dados.identidade().to_string();
+        let marcado = matches!(acao, Acao::Enviar | Acao::Epec).then(|| Rascunho {
+            dados: self.dados.clone(),
+            passo: self.passo,
+            enviada: true,
+        });
+        // a gravacao de antes que ainda nao terminou nao poe por cima o rascunho sem a venda
+        self.versao += 1;
+        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         let chave_pendente = match &anterior {
             Fase::Desfecho(d) => chave_do(d),
             _ => None,
@@ -321,6 +333,36 @@ impl NovaNfe {
                     return;
                 }
             }
+            if let Some(r) = marcado {
+                let (s2, c2) = (Arc::clone(&servicos), config.clone());
+                let gravou = cx
+                    .background_spawn(async move {
+                        let mut ultima = gravado
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        *ultima = versao;
+                        s2.gravar_rascunho_nfe(&c2, &r)
+                    })
+                    .await;
+                if gravou.is_err() {
+                    this.update(cx, |this, cx| {
+                        let pendencias = vec![crate::modelo::nfe_nova::PendenciaNfe {
+                            passo: PassoNfe::Conferir,
+                            item: None,
+                            mensagem: "Não foi possível guardar o rascunho da venda na pasta de notas, e nada foi enviado.".into(),
+                            como_resolver: "Veja se há espaço no disco e se a pasta aceita gravação, e envie de novo.".into(),
+                        }];
+                        this.terminou(
+                            Feito::Desfecho(DesfechoNfeEmissao::Recusada { pendencias }),
+                            anterior,
+                            cx,
+                        );
+                    })
+                    // CALADO-OK: a janela fechou, e nada saiu
+                    .ok();
+                    return;
+                }
+            }
             if acao != Acao::Verificar {
                 this.update_in(cx, |this, _, cx| {
                     this.fase = Fase::Enviando(match acao {
@@ -341,7 +383,7 @@ impl NovaNfe {
                             Some(chave) => {
                                 corrigir_nfe_em_epec(fabrica, preparo, config, pedido, chave).await
                             }
-                            None => emitir_nfe(fabrica, preparo, config, pedido).await,
+                            None => emitir_nfe(fabrica, preparo, config, pedido, &venda).await,
                         })
                     }
                     Acao::Epec => Feito::Desfecho(
@@ -352,6 +394,7 @@ impl NovaNfe {
                             pedido_json.unwrap_or_default(),
                             pendentes,
                             da_original,
+                            &venda,
                         )
                         .await,
                     ),
@@ -566,8 +609,6 @@ impl NovaNfe {
                 self.copiada = false;
                 if epec {
                     self.apagar_rascunho(cx);
-                } else {
-                    self.marcar_o_rascunho(cx);
                 }
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
@@ -577,8 +618,10 @@ impl NovaNfe {
             | DesfechoNfeEmissao::ConfiraNaLista { .. } => {
                 if d.a_venda_tem_nota() {
                     self.apagar_rascunho(cx);
-                } else if !matches!(d, DesfechoNfeEmissao::Denegada { .. }) {
-                    self.marcar_o_rascunho(cx);
+                } else if matches!(d, DesfechoNfeEmissao::Denegada { .. }) {
+                    // a nota nao vale: outra desta venda, depois de resolvido o cadastro, e' outra emissao
+                    self.dados.venda.clear();
+                    self.gravar_o_rascunho(cx);
                 }
                 self.fase = Fase::Desfecho(Box::new(d));
                 cx.emit(EventoNovaNfe::NotaMudou);
@@ -590,6 +633,8 @@ impl NovaNfe {
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
+                // nada saiu: o rascunho perde a marca que o envio pos
+                self.gravar_rascunho(cx);
                 self.atualizar_o_contexto(cx);
             }
             DesfechoNfeEmissao::Recusada { pendencias } => {
@@ -599,10 +644,12 @@ impl NovaNfe {
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
+                self.gravar_rascunho(cx);
             }
             DesfechoNfeEmissao::EpecRecusado { .. } => {
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
+                self.gravar_rascunho(cx);
             }
         }
         self.rolagem.set_offset(gpui_kit::Point::default());
@@ -697,8 +744,15 @@ impl NovaNfe {
 
     /// Fecha o aviso de que a SEFAZ recusou (ou de que nada foi enviado).
     pub(super) fn fechar_rejeicao(&mut self, cx: &mut Context<Self>) {
-        self.rejeicao = None;
-        self.gravar_rascunho(cx);
+        // fechada a recusa, o aviso de que a venda ja foi enviada volta, ate' a pessoa responder a ele
+        if matches!(
+            self.rejeicao,
+            Some(DesfechoNfeEmissao::ConfiraNaLista { .. })
+        ) {
+            self.ja_enviada = false;
+            self.gravar_rascunho(cx);
+        }
+        self.rejeicao = self.aviso_de_enviada();
         cx.notify();
     }
 }

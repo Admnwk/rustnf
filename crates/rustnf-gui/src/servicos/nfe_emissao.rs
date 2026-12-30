@@ -9,10 +9,11 @@
 //! roda fora da linha da tela. Nenhum teste toca a rede, o cofre nem a pasta do usuario.
 
 use std::io::Read as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rustnf_app::config::Config;
+use rustnf_app::erro::Erro;
 use rustnf_app::nfe::{self as app};
 use rustnf_app::notas::nfe::{ambiente_de, NotasNfe, Situacao};
 use rustnf_app::notas::ErroNotas;
@@ -264,12 +265,33 @@ pub async fn emitir_nfe(
     preparo: Preparo,
     config: Config,
     pedido: Value,
+    venda: &str,
 ) -> DesfechoNfeEmissao {
+    let pasta = PathBuf::from(config.notas.pasta.trim());
     let s: Sessao = match montar(&fabrica, preparo, config) {
         Ok(s) => s,
         Err(e) => return recusada(&e),
     };
-    DesfechoNfeEmissao::de(app::emitir(&s.contexto(), pedido, true).await)
+    let r = uma_vez(&pasta, venda, app::emitir(&s.contexto(), pedido, true)).await;
+    DesfechoNfeEmissao::de(r)
+}
+
+/// Uma nota por venda (`rustnf_app::idempotencia`): a venda que ja tem NF-e na pasta nao ganha outra, e o novo envio e' recusado
+/// nomeando a nota. O corpo da chave e' a venda, nao o pedido: corrigida depois de uma rejeicao, ela segue sendo a mesma. O EPEC
+/// usa a mesma chave que o envio comum.
+async fn uma_vez<R>(
+    pasta: &Path,
+    venda: &str,
+    trabalho: impl std::future::Future<Output = Result<R, Erro>>,
+) -> Result<R, Erro> {
+    rustnf_app::idempotencia::com_chave(
+        (!pasta.as_os_str().is_empty()).then_some(pasta),
+        Some(venda),
+        rustnf_app::agente::Acao::EmitirNfe.nome(),
+        &serde_json::json!({ "venda": venda }),
+        trabalho,
+    )
+    .await
 }
 
 /// Transmite, corrigida, a NF-e em EPEC `chave` que a SEFAZ recusou. Se ela nao espera mais correcao, nada sai.
@@ -297,6 +319,7 @@ pub async fn epec_nfe(
     pedido: Value,
     pendentes: usize,
     substitui: Option<String>,
+    venda: &str,
 ) -> DesfechoNfeEmissao {
     if pendentes > 0 && substitui.is_none() {
         return DesfechoNfeEmissao::Recusada {
@@ -308,11 +331,19 @@ pub async fn epec_nfe(
             }],
         };
     }
+    let pasta = PathBuf::from(config.notas.pasta.trim());
     let s: Sessao = match montar(&fabrica, preparo, config) {
         Ok(s) => s,
         Err(e) => return recusada(&e),
     };
-    let r = app::epec_substituindo(&s.contexto(), pedido, true, substitui.as_deref()).await;
+    let contexto = s.contexto();
+    let epec = app::epec_substituindo(&contexto, pedido, true, substitui.as_deref());
+    // no lugar da pendente, a chave da venda segue com ela: outro envio comum continua recusado
+    let r = if substitui.is_some() {
+        epec.await
+    } else {
+        uma_vez(&pasta, venda, epec).await
+    };
     DesfechoNfeEmissao::do_epec(r.map(|e| e.registrado))
 }
 
