@@ -441,10 +441,15 @@ impl Baixada {
             DesfechoDfe::Localizado if self.completa => None,
             // a falha de depois da ciencia segue com o tipo dela (rede, pasta): nao e' recusa da nota
             DesfechoDfe::Localizado if self.falha.is_some() => {
-                self.falha.as_ref().map(|e| match e {
-                    Erro::Rede(_) => Erro::Rede(self.frase.clone()),
-                    Erro::Entrada(_) => Erro::Entrada(self.frase.clone()),
-                    outro => outro.clone(),
+                let frase = self.frase.clone();
+                self.falha.as_ref().map(|e| {
+                    if matches!(e, Erro::Rede(_)) {
+                        Erro::Rede(frase)
+                    } else if matches!(e, Erro::Entrada(_)) {
+                        Erro::Entrada(frase)
+                    } else {
+                        e.clone()
+                    }
                 })
             }
             DesfechoDfe::Localizado | DesfechoDfe::NaoLocalizado => {

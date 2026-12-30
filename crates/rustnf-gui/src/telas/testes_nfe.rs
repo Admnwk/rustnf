@@ -29,8 +29,9 @@ use super::{Raiz, Secao, Tela};
 use crate::demonstracao_nfe::{
     semear, FabricaNfeDemonstracao, NotasDoEnsaio, RoteiroNfe, TransporteNfeDemonstracao,
 };
+use crate::modelo::mascara::PEDIDO_EM_ABERTO;
 use crate::modelo::nfe_entrega::ImagemDaEntrega;
-use crate::modelo::nfe_eventos::DesfechoNfe;
+use crate::modelo::nfe_eventos::{DesfechoNfe, SERVICO_PARADO};
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::servicos::{Destino, Servicos};
 use crate::testes_comuns::{AbridorDeTeste, PastaTemporaria};
@@ -506,6 +507,46 @@ fn cancelar_sem_resposta_confere_e_tenta_de_novo(cx: &mut TestAppContext) {
         })
     });
     assert_eq!(situacao_de(&c, &e.autorizada), Situacao::Cancelada);
+}
+
+/// O servico parado ja disse que nada foi registrado; a conferencia seguinte e' recusada antes da rede (a configuracao esta no
+/// outro ambiente) e nao pode dizer que ha um pedido em aberto.
+#[gpui_kit::test]
+fn a_conferencia_que_nao_sai_nao_inventa_pedido_em_aberto(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-cancelar");
+    let parado = DesfechoNfe::SemResposta {
+        texto: format!("Nada foi registrado: {SERVICO_PARADO}"),
+    };
+    let fase = Fase::Desfecho(Resposta::Pedido(parado.clone()));
+    let antes = c.transporte.chamadas().len();
+    c.dialogo.update(cx, |d, cx| {
+        let mut config = d.config.clone();
+        config.nfe.ambiente = "producao".into();
+        d.fase = fase;
+        d.definir_config(config, cx);
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-conferir-pedido");
+    let dialogo = c.dialogo.clone();
+    esperar_ate(cx, "a recusa da conferencia", move |cx| {
+        cx.update(|cx| {
+            matches!(
+                &dialogo.read(cx).fase,
+                Fase::Desfecho(Resposta::Pedido(d)) if *d != parado
+            )
+        })
+    });
+    let r = desfecho(cx, &c).unwrap();
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::Recusado { texto })
+            if texto.contains("volte ao ambiente dela") && !texto.contains(PEDIDO_EM_ABERTO)),
+        "{r:?}"
+    );
+    assert_eq!(c.transporte.chamadas().len(), antes, "nada foi a' rede");
 }
 
 // ---------------------------------------------------------------- carta de correcao

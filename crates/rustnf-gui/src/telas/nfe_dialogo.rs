@@ -167,7 +167,7 @@ pub(super) struct DialogoNfe {
     servicos: Arc<Servicos>,
     /// A NF-e ou a NFC-e: a NFC-e usa a pasta `nfce/` e a configuracao de `[nfce]`.
     pub(super) documento: Documento,
-    config: Config,
+    pub(super) config: Config,
     /// O aviso do prazo nacional de cancelamento da NFC-e (so' a NFC-e cancelada fora das 24 horas): nunca bloqueia.
     pub(super) aviso_de_prazo: Option<String>,
     /// A nota; `None` em inutilizar e retomar.
@@ -631,9 +631,10 @@ impl DialogoNfe {
                     (Resposta::Pedido(d.com_o_de_antes(em_aberto)), 0)
                 }
             };
-            // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao
+            // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao. Sem nada em aberto antes, a
+            // conferencia que nem saiu tambem nao inventa
             let resposta = match resposta {
-                Resposta::Pedido(d) if passo == Passo::Enviar => {
+                Resposta::Pedido(d) if passo == Passo::Enviar || !em_aberto => {
                     Resposta::Pedido(d.com_o_de_antes(em_aberto))
                 }
                 Resposta::Consulta(c) if em_aberto => match c.pedido_em_aberto() {

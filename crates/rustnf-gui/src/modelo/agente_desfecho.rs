@@ -104,6 +104,11 @@ impl DesfechoDoPedido {
         match r {
             Ok((_, s)) => match &s.erro {
                 None => Self::feito(acao, &s.corpo),
+                // a ciencia entrou e a nota completa nao veio: nem "nada foi enviado", nem "sem resposta"
+                Some(e) if s.corpo["ciencia"]["status"] == "registrado" => Self::Rejeitado {
+                    titulo: "A ciência foi registrada, mas a nota completa não veio".into(),
+                    texto: frase(&e.mensagem()),
+                },
                 Some(e) => Self::do_erro(acao, e),
             },
             Err(e) => Self::do_erro(acao, e),
@@ -143,6 +148,11 @@ impl DesfechoDoPedido {
             (Some(n), true) => format!("A nota foi autorizada. Número {n}."),
             (None, true) => "A nota foi autorizada.".to_string(),
             (_, false) => "O pedido foi executado e ficou registrado.".to_string(),
+        };
+        // o que falhou depois do registro (a pasta que nao gravou): sem isto a pessoa pediria de novo
+        let texto = match corpo["aviso"].as_str().filter(|a| !a.is_empty()) {
+            Some(a) => format!("{texto} Atenção: {}.", frase(a).trim_end_matches('.')),
+            None => texto,
         };
         Self::Feito {
             titulo,
@@ -234,6 +244,29 @@ mod testes {
         };
         assert_eq!(titulo, "Cancelamento da NF-e registrado");
         assert!(!abre_a_nota);
+    }
+
+    /// O registro que a pasta nao gravou e a ciencia que entrou sem a nota: a tela diz as duas coisas.
+    #[test]
+    fn o_que_falhou_depois_do_registro_aparece() {
+        let de = |acao: &str, corpo: Value, erro: Option<Erro>| {
+            DesfechoDoPedido::de(acao, &Ok((pedido(), Saida { corpo, erro })))
+        };
+        for acao in ["manifestar_recebida", "baixar_recebida", "cancelar_nfe"] {
+            let d = de(acao, json!({"aviso": "NAO repita o pedido"}), None);
+            assert!(matches!(d, DesfechoDoPedido::Feito { .. }));
+            assert!(d.texto().contains("NAO repita"), "{}", d.texto());
+            let d = de(acao, json!({"aviso": null}), None);
+            assert!(!d.texto().contains("Atenção"), "{}", d.texto());
+        }
+        for e in [Erro::Entrada("a pasta".into()), Erro::Rede("x".into())] {
+            let d = de(
+                "baixar_recebida",
+                json!({"ciencia": {"status": "registrado"}}),
+                Some(e),
+            );
+            assert!(d.titulo().contains("foi registrada"), "{d:?}");
+        }
     }
 
     #[test]

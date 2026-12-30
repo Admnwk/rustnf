@@ -507,7 +507,7 @@ impl FormularioDeInutilizacao {
 pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota que a pasta de notas não guardou, porque ele não se leu ou porque ela não aceita gravação: verifique a pasta e confira de novo.";
 
 /// O fim da frase do servico parado: a SEFAZ respondeu, e o pedido nao foi registrado.
-pub(super) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente de novo mais tarde.";
+pub(crate) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente de novo mais tarde.";
 
 /// Como o pedido terminou.
 #[derive(Debug, Clone, PartialEq, Eq)]
