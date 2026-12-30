@@ -8,8 +8,8 @@
 use chrono::{DateTime, FixedOffset, NaiveDate};
 
 use super::formato::{digitos, documento, erro, erro_r, na_uf, txt, txt_ou_none, uf_codigo, Res};
-use super::ide::conferir_sem_ie;
-use super::modelo::{DfeRef, Endereco, Item, Local, Nota};
+use super::ide::{conferir_sem_ie, tipos};
+use super::modelo::{DfeRef, Endereco, Fornecimento, Item, Local, Nota};
 use super::{uf_nota, vigencia, X};
 use crate::chave_dfe;
 
@@ -361,9 +361,13 @@ pub(crate) fn tabela_sn_vigente(emissao: &DateTime<FixedOffset>, uf: &str, tp_am
 /// manda nao informar a tag nas situacoes diversas das dela. Antes da vigencia da tabela, o Simples sem
 /// `tpRegimeIBSCBS` monta como na NT 2025.002 (o `tpRegimeIBSCBS` informado cai no portao do PL_010h).
 pub(crate) fn regime_sn(n: &Nota) -> Res<Regime> {
-    let r = regime_pela_tabela(n)?;
     let vigente = tabela_sn_vigente(&n.emissao, &uf_nota(n)?, n.tp_amb);
-    if vigente || n.emit.tp_regime_ibscbs.is_some() {
+    regime_na_data(n.emit.crt, n.emit.tp_regime_ibscbs, vigente)
+}
+
+fn regime_na_data(crt: i64, tp: Option<i64>, vigente: bool) -> Res<Regime> {
+    let r = regime_pela_tabela(crt, tp)?;
+    if vigente || tp.is_some() {
         return Ok(r);
     }
     Ok(Regime {
@@ -375,8 +379,71 @@ pub(crate) fn regime_sn(n: &Nota) -> Res<Regime> {
     })
 }
 
-fn regime_pela_tabela(n: &Nota) -> Res<Regime> {
-    let tp = n.emit.tp_regime_ibscbs;
+/// O item desta nota e' espelho do item da nota de fornecimento (NT 2026.005, secao 2.4): devolucao (`finNFe` 4), retorno
+/// por recusa (credito 03 e 06) e retorno por recusa parcial (debito 09).
+pub(crate) fn espelha_o_fornecimento(n: &Nota) -> Res<bool> {
+    let (deb, cred) = tipos(n)?;
+    Ok(n.fin_nfe == 4
+        || matches!(cred.as_deref(), Some("03" | "06"))
+        || deb.as_deref() == Some("09"))
+}
+
+/// O CRT (1 ou 2) de quem emitiu o fornecimento, se e' do Simples sem o regime regular do IBS/CBS e a nota ja' saiu pela
+/// tabela da NT 2026.005: no 1 o item vai sem o `gIBSCBS`, no 2 com o `gCBS` zerado.
+pub(crate) fn simples_sem_regular(f: &Fornecimento, tp_amb: i64) -> Option<i64> {
+    (matches!(f.crt, 1 | 2)
+        && f.tp_regime_ibscbs.is_none()
+        && f.emissao >= vigencia("pl_010h", tp_amb))
+    .then_some(f.crt)
+}
+
+/// O regime que decide os grupos do IBS/CBS do item: o de quem emitiu a nota de fornecimento, se o item a informa; senao, o
+/// do emitente. O `cAtivSN` e' sempre o do emitente: fica no produto, fora do espelho.
+pub(crate) fn regime_do_item(n: &Nota, it: &Item, k: &str, emitente: Regime) -> Res<Regime> {
+    let Some(f) = &it.fornecimento else {
+        return Ok(emitente);
+    };
+    let recusa = |m: String| erro(format!("{k}fornecimento: {m}"), "fornecimento");
+    if !espelha_o_fornecimento(n)? {
+        return Err(recusa(
+            "so' na devolucao (finNFe 4), na nota de credito 03 ou 06 e na de debito 09 -- NT 2026.005 secao 2.4".into(),
+        ));
+    }
+    // o dia do fornecimento e' o do fuso do fornecedor: compara com o do fuso mais adiantado do pais (UTC-2)
+    let hoje = n.emissao.naive_utc() - chrono::Duration::hours(2);
+    if f.emissao > hoje.date() {
+        return Err(recusa(format!(
+            "a emissao ({}) e' posterior a desta nota",
+            f.emissao.format("%d/%m/%Y")
+        )));
+    }
+    // a data escolhe a tabela: se a chave referenciada diz outro mes, uma das duas esta' errada
+    let meses = super::seletivo::meses_referenciados(n, it, k)?;
+    let mes = f.emissao.format("%Y-%m").to_string();
+    if !meses.is_empty() && !meses.contains(&mes) {
+        return Err(recusa(format!(
+            "a emissao ({}) nao e' do mes da nota referenciada ({}, pela chave)",
+            f.emissao.format("%d/%m/%Y"),
+            meses.join(", ")
+        )));
+    }
+    let vigente = f.emissao >= vigencia("pl_010h", n.tp_amb);
+    if !vigente && f.tp_regime_ibscbs.is_some() {
+        return Err(recusa(format!(
+            "a nota de {} nao podia trazer o tpRegimeIBSCBS, que so' existe desde {}: confira o campo e a data",
+            f.emissao.format("%d/%m/%Y"),
+            vigencia("pl_010h", n.tp_amb).format("%d/%m/%Y")
+        )));
+    }
+    let origem =
+        regime_na_data(f.crt, f.tp_regime_ibscbs, vigente).map_err(|e| recusa(e.to_string()))?;
+    Ok(Regime {
+        ativ_sn: emitente.ativ_sn,
+        ..origem
+    })
+}
+
+fn regime_pela_tabela(crt: i64, tp: Option<i64>) -> Res<Regime> {
     if let Some(t) = tp {
         if !(1..=4).contains(&t) {
             return Err(erro(
@@ -385,7 +452,7 @@ fn regime_pela_tabela(n: &Nota) -> Res<Regime> {
             ));
         }
     }
-    Ok(match (n.emit.crt, tp) {
+    Ok(match (crt, tp) {
         (1, None) => Regime {
             g_ibscbs: false,
             ..Regime::novo(true, Sn::IbsCbs)
@@ -876,9 +943,25 @@ pub(crate) fn cred_pres_esquema(n: &Nota, dia: NaiveDate) -> Res<()> {
     Ok(())
 }
 
-/// O item conferido contra o regime do emitente (NT 2026.005): `cAtivSN`, MEI sem IBSCBS, o `gIBSCBS` onde a tabela
-/// manda nao informar, o `gCBS` zerado e o `gTribSN` que o regime leva.
+/// O item conferido contra o regime que decide os grupos dele (NT 2026.005; veja [`regime_do_item`]): `cAtivSN`, MEI sem
+/// IBSCBS, o `gIBSCBS` onde a tabela manda nao informar, o `gCBS` zerado e o `gTribSN` que o regime leva.
 pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> Res<()> {
+    let r = conferir_grupos_sn(n, it, k, regime);
+    match r {
+        Err(mut e)
+            if it.fornecimento.is_none() && e.campo != "cAtivSN" && espelha_o_fornecimento(n)? =>
+        {
+            e.mensagem.push_str(
+                ". Na devolucao e no retorno por recusa vale o regime de quem emitiu a nota de fornecimento: informe-o em \
+                 itens[].fornecimento (crt, tp_regime_ibscbs e emissao) -- NT 2026.005 secao 2.4",
+            );
+            Err(e)
+        }
+        r => r,
+    }
+}
+
+fn conferir_grupos_sn(n: &Nota, it: &Item, k: &str, regime: Regime) -> Res<()> {
     if let Some(c) = &it.c_ativ_sn {
         if !regime.ativ_sn {
             return Err(erro(
@@ -897,7 +980,11 @@ pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> 
         }
     }
     let Some(ib) = &it.ibscbs else { return Ok(()) };
-    if n.emit.crt == 4 && regime.tabela {
+    let (crt, tp) = match &it.fornecimento {
+        Some(f) => (f.crt, f.tp_regime_ibscbs),
+        None => (n.emit.crt, n.emit.tp_regime_ibscbs),
+    };
+    if crt == 4 && regime.tabela {
         return Err(erro(
             format!("{k}MEI (CRT 4) nao informa o grupo IBSCBS -- NT 2026.005 secao 2.3"),
             "IBSCBS",
@@ -909,8 +996,8 @@ pub(crate) fn conferir_sn_item(n: &Nota, it: &Item, k: &str, regime: Regime) -> 
                 return Err(erro(
                     format!(
                         "{k}gTribSN nao vai com CRT {} e tpRegimeIBSCBS {} (NT 2026.005 secao 2.3: so' no Simples sem regime regular do IBS/CBS ou no regime normal com tpRegimeIBSCBS 2 ou 3)",
-                        n.emit.crt,
-                        n.emit.tp_regime_ibscbs.map_or("ausente".into(), |v| v.to_string())
+                        crt,
+                        tp.map_or("ausente".into(), |v| v.to_string())
                     ),
                     "gTribSN",
                 ))

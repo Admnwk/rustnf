@@ -5,7 +5,7 @@
 //! O pedido em JSON vira a [`Nota`]. Valor monetario e percentual vao em texto (`"10.50"`) ou inteiro; numero
 //! com ponto flutuante e' recusado. O formato esta em `docs/NFE_PEDIDO.md`.
 
-use chrono::{DateTime, FixedOffset};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate};
 use serde_json::Value;
 
 use crate::reforma::calculo::{ibscbs_do_item, EntradaItem, ItemIbsCbs};
@@ -18,7 +18,7 @@ use super::json_grupos::{
     regime_pis_cofins_de, transp_de,
 };
 use super::modelo::*;
-use super::partes::tabela_sn_vigente;
+use super::partes::{simples_sem_regular, tabela_sn_vigente};
 use super::VER_PROC;
 
 /// Ano civil da emissao (AAMM das posicoes 3-6) da chave de uma NF-e ou NFC-e (modelo 55 ou 65 nas posicoes 21-22);
@@ -261,6 +261,50 @@ fn ano_da_nota(
     ))
 }
 
+/// `fornecimento` do item: `{crt, tp_regime_ibscbs, emissao}` da nota que ele devolve. A `emissao` vale como data ou como
+/// o `dhEmi` copiado do XML.
+fn fornecimento_de(it: &Value, k: &str) -> Res<Option<Fornecimento>> {
+    let Some(o) = opt_obj(it, "fornecimento") else {
+        return Ok(None);
+    };
+    let recusa = |m: String| erro(format!("{k}: fornecimento: {m}"), "fornecimento");
+    if !o.is_object() {
+        return Err(recusa(
+            "esperado um objeto {crt, tp_regime_ibscbs, emissao}".into(),
+        ));
+    }
+    let inteiro = |c: &str| i_(o, c).map_err(|e| recusa(e.to_string()));
+    let crt = inteiro("crt")?
+        .ok_or_else(|| recusa("informe o crt de quem emitiu a nota de fornecimento".into()))?;
+    let texto = s_(o, "emissao").unwrap_or_default();
+    let texto = texto.trim();
+    let ruim = || {
+        recusa(format!(
+            "emissao \"{texto}\": informe a data da nota de fornecimento (AAAA-MM-DD) ou o dhEmi dela, com o fuso que esta' no XML"
+        ))
+    };
+    let emissao = match NaiveDate::parse_from_str(texto, "%Y-%m-%d") {
+        Ok(d) => d,
+        Err(_) => {
+            let d = data_hora(texto, "emissao", "emissao").map_err(|_| ruim())?;
+            // o dhEmi traz o fuso do fornecedor, e o dia e' o dele; em UTC, que nenhum estado usa, ele poderia ser outro
+            if d.offset().local_minus_utc() == 0 {
+                return Err(ruim());
+            }
+            d.date_naive()
+        }
+    };
+    // o ano com dois digitos seria lido como do seculo I; a NF-e comecou em 2006
+    if emissao.year() < 2006 {
+        return Err(ruim());
+    }
+    Ok(Some(Fornecimento {
+        crt,
+        tp_regime_ibscbs: inteiro("tp_regime_ibscbs")?,
+        emissao,
+    }))
+}
+
 /// O IBS/CBS do objeto `o` (o `ibscbs` do item `it`), com o que a nota `v` diz por ele: o Simples com e sem o regime regular
 /// (`crt2_sem_regime`, `sem_g_ibscbs`), a finalidade, o ambiente e os documentos referenciados.
 fn ibscbs_com_a_nota(
@@ -320,8 +364,8 @@ fn ibscbs_com_a_nota(
             return Err(ErroReforma::novo(
                 format!(
                     "crt2_sem_regime {x} no item, mas o emitente diz {crt2_sem_regime} (CRT 2 sem \
-                     tpRegimeIBSCBS, com a tabela da NT 2026.005 vigente no dhEmi): tire o campo \
-                     do item"
+                     tpRegimeIBSCBS, com a tabela da NT 2026.005 vigente no dhEmi; com o fornecimento, \
+                     os da nota dele): tire o campo do item"
                 ),
                 "crt2_sem_regime",
             ))
@@ -443,6 +487,15 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
         .enumerate()
     {
         let k = format!("item {}", i + 1);
+        // na devolucao e no retorno por recusa, quem decide os grupos e' o regime da nota de fornecimento
+        let fornecimento = fornecimento_de(it, &k)?;
+        let (crt2_sem_regime, sem_g_ibscbs) = match &fornecimento {
+            Some(f) => {
+                let simples = simples_sem_regular(f, i_solto(v, "tp_amb").unwrap_or(2));
+                (simples == Some(2), simples == Some(1))
+            }
+            None => (crt2_sem_regime, sem_g_ibscbs),
+        };
         let desfeito = super::etiqueta::desfazer(it, &k, &|o| {
             ibscbs_com_a_nota(o, it, v, crt2_sem_regime, sem_g_ibscbs)
         })?;
@@ -632,6 +685,7 @@ fn nota_de_json_fixo(v: &Value) -> Res<Nota> {
             n_item_ped: s_(it, "n_item_ped"),
             dfe_ref,
             dfe_refs,
+            fornecimento,
             pag_antecipado: chaves(it, "pag_antecipado")?,
             valor_unitario_liquido: n2(it, "valor_unitario_liquido")?,
             valor_produto_liquido: n2(it, "valor_produto_liquido")?,

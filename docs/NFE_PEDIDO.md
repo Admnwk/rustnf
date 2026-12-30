@@ -88,7 +88,8 @@ montagem e nao muda o XML**; o que o leiaute recusa continua sendo `ErroMontagem
 | `credito_sem_declaracao` | Credito presumido 04 sem `cred_pres.declaracao_pagamento`, de 14/12/2026 a 25/04/2027 (homologacao de 07/12/2026 a 28/03/2027): a nota passa, e depois disso e' recusada (UB122a-20, rejeicao 1325). |
 | `sem_imposto_seletivo` | O NCM do item esta na tabela NCMIS do Imposto Seletivo e o item vai sem `seletivo`, do inicio da cobranca em diante (UB01-30 da NT 2026.013, rejeicao 1013). So' na NF-e 55. A partir de 15/03/2027 em producao e 25/01/2027 em homologacao a conferencia recusa a nota. Quem revende o produto ja' tributado informa `cst` 410 com `cclass_trib_is` 410003. Nao sai para o MEI, a entrada do importador e os outros casos que a regra dispensa. O produtor rural tambem e' dispensado: com CPF e IE a nota ja' diz; com CNPJ, informe `emit.produtor_rural`. |
 | `seletivo_antes_da_cobranca` | O item leva Imposto Seletivo a pagar numa nota anterior ao inicio da cobranca (01/03/2027): o `vIS` nao soma no `vItem` nem no `vNFTot`. |
-| `sem_ibscbs` | Emitente do regime normal (CRT 3) com item sem `ibscbs` (UB12-10 da NT 2025.002 v1.62, rejeicao 1115). E' um aviso da nota, com os itens no texto. Em homologacao a SEFAZ recusa a nota desde 01/07/2026 (a data pode variar por UF); em producao a recusa nao tem data, mas o preenchimento e' obrigatorio pela legislacao. Nao sai para o item com `combustivel` nem para a devolucao ou o complemento de nota anterior a 2027. |
+| `sem_ibscbs` | Emitente do regime normal (CRT 3) com item sem `ibscbs` (UB12-10 da NT 2025.002 v1.62, rejeicao 1115). E' um aviso da nota, com os itens no texto. Em homologacao a SEFAZ recusa a nota desde 01/07/2026 (a data pode variar por UF); em producao a recusa nao tem data, mas o preenchimento e' obrigatorio pela legislacao. Sai tambem, por item, na devolucao feita por empresa do Simples ou MEI de compra do regime normal de 2027 em diante (`fornecimento`). Nao sai para o item com `combustivel` nem para a devolucao ou o complemento de nota anterior a 2027. |
+| `devolucao_sem_fornecimento` | Devolução de compra feita no país (`fin_nfe` 4 com `tp_nf` 1), de 14/12/2026 em diante (homologação desde 26/10/2026), sem `fornecimento` no item, se ele leva o `ibscbs` ou se a nota referenciada é de 2027 em diante. Sem ele a montagem usa o regime de quem devolve, e a nota sai errada se o fornecedor é de outro regime. Também na venda própria que volta (devolução de entrada, crédito 03 e 06, débito 09), se a nota referenciada é de um ano anterior, ou de outro semestre no Simples (o regime da empresa pode ter mudado), ou, no Simples, do mês em que a tabela entrou ou de antes. |
 | `venda_ja_em_epec` | A nota saiu autorizada, mas outra janela já tinha posto a venda num EPEC enquanto a resposta não vinha: cancele esta nota. Só na emissão |
 
 O pedido que traz campo que o leiaute nao conhece tem outro canal: `campos_desconhecidos`, antes de a `Nota` existir.
@@ -220,6 +221,7 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].n_item_ped` | `nItemPed`. |
 | `itens[].dfe_ref` | `DFeReferenciado`: chave do documento e `nItem` dele (devolucao, VC02-14). |
 | `itens[].dfe_refs` | `DFeReferenciado` de 0 a 99 (schema PL_010i, NT 2025.002 v1.60): `[[chave, nItem ou null, indRefPerda ou null], ...]`. Mais de um so' na nota de debito 07 (perda em estoque, VC01-60); o `indRefPerda` (1 IBS/CBS, 2 ICMS, 3 os dois) so' nela (VC04). Antes do PL_010i, mais de um ou o `indRefPerda` e' a rejeicao 225. Use `dfe_ref` ou `dfe_refs`, nunca os dois no mesmo item. |
+| `itens[].fornecimento` | A nota de fornecimento que o item devolve: o regime de quem a emitiu e a data. Só na devolução (`fin_nfe` 4), na nota de crédito 03 ou 06 e na de débito 09, em que o IBS/CBS do item repete o da nota de origem (NT 2026.005, seção 2.4). Ausente, vale o regime do emitente desta nota. Veja abaixo. |
 | `itens[].pag_antecipado` | VD01 `gPagAntecipado/gRefNFe/refNFe` do item (schema PL_010i, NT 2025.002 v1.60): chaves das NF-e de antecipacao de pagamento (debito 06) que o item abate, de 1 a 99. Antes do PL_010i e' a rejeicao 225 (use o do cabecalho). So' NF-e modelo 55 (1341), chave valida (1340), sem repetir no item (1339), nunca a chave da propria nota (1342); a NFC-e nao leva (1146). |
 | `itens[].valor_unitario_liquido` | I11b `vUnComLiq` (NT 2026.008): valor unitario sem tributo; abre a sequencia I11a. |
 | `itens[].valor_produto_liquido` | I11c `vProdLiq`; vazio = `qCom` x `vUnComLiq` arredondado a 2 casas. |
@@ -232,6 +234,19 @@ Cada tabela abaixo e' um bloco do pedido; o campo vai pelo caminho (`emit.endere
 | `itens[].combustivel` | LA `comb`: combustivel liquido e lubrificante. Um grupo especifico so' por item (`veicProd`, `med` ou `comb`). |
 | `itens[].med` | K `med`: medicamento. Exige o `rastro` (rejeicao 873), salvo as excecoes da regra K01-20. |
 | `itens[].rastro` | I80 `rastro`: lotes do item, de 0 a 500. |
+
+## itens[].fornecimento
+
+Os três campos se leem no XML da nota de compra. Eles decidem quais grupos o item leva: a compra feita do Simples sem o regime
+regular (CRT 1) se devolve só com o `ibscbs.trib_sn`; a do Simples com excesso de sublimite (CRT 2), com o `gCBS` zerado e o
+`trib_sn.cbs`; a do regime normal (CRT 3), só com o `gIBSCBS`, mesmo quando quem devolve é do Simples ou MEI. Os valores
+continuam vindo do pedido: repita as alíquotas da nota de origem em `ibscbs.aliquotas` e os valores do Simples em `ibscbs.trib_sn`.
+
+| campo | o que e' |
+|---|---|
+| `itens[].fornecimento.crt` | `emit/CRT` da nota de origem: 1, 2, 3 ou 4. |
+| `itens[].fornecimento.tp_regime_ibscbs` | `emit/tpRegimeIBSCBS` da nota de origem; ausente se ela não o traz. |
+| `itens[].fornecimento.emissao` | Data da nota de origem (`AAAA-MM-DD`) ou o `dhEmi` dela, como está no XML (em UTC, com `Z` ou `+00:00`, é recusado). Antes de 14/12/2026 (26/10/2026 em homologação) o Simples levava o `gIBSCBS`, sem o `gTribSN`, e a devolução repete isso. Tem de ser do mês que a chave referenciada diz. |
 
 ## itens[].icms
 

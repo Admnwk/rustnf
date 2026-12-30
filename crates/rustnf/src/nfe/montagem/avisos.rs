@@ -27,7 +27,11 @@
 //! * **Regime normal sem o grupo do IBS/CBS** (UB12-10 da NT 2025.002 v1.62, rejeicao 1115, CRT 3): a homologacao recusa
 //!   desde 01/07/2026 (a data pode variar por UF); em producao a regra nao tem data, e o cronograma da NT diz que o
 //!   preenchimento "permanece obrigatorio conforme a legislacao vigente". Por isso a montagem avisa e nao recusa.
+//! * **Devolucao sem o fornecimento** (NT 2026.005, secao 2.4): o item repete o IBS/CBS da nota de origem, que depende do
+//!   regime de quem a emitiu e da data dela; sem o campo a montagem usa os desta nota.
 //! * **Imposto Seletivo antes da cobranca**: o `vIS` maior que zero numa nota anterior ao inicio da cobranca.
+
+use chrono::Datelike;
 
 use super::formato::{na_uf, Dec};
 use super::modelo::{Nota, PisCofins};
@@ -85,6 +89,8 @@ pub enum TipoAviso {
     SeletivoAntesDaCobranca,
     /// Emitente do regime normal (CRT 3) com item sem o grupo do IBS/CBS (UB12-10, 1115).
     SemIbsCbs,
+    /// Devolucao ou retorno sem dizer o regime e a data da nota de fornecimento (NT 2026.005, secao 2.4).
+    DevolucaoSemFornecimento,
     /// Nao e' da montagem, e' de quem emite: a nota saiu autorizada, mas a mesma venda ja esta num EPEC (cancelar esta).
     VendaJaEmEpec,
 }
@@ -102,6 +108,7 @@ impl TipoAviso {
             Self::SemImpostoSeletivo => "sem_imposto_seletivo",
             Self::SeletivoAntesDaCobranca => "seletivo_antes_da_cobranca",
             Self::SemIbsCbs => "sem_ibscbs",
+            Self::DevolucaoSemFornecimento => "devolucao_sem_fornecimento",
             Self::VendaJaEmEpec => "venda_ja_em_epec",
         }
     }
@@ -136,11 +143,101 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
     credito_sem_declaracao(n, &mut v);
     imposto_seletivo(n, &mut v);
     sem_ibscbs(n, &mut v);
+    devolucao_sem_fornecimento(n, &mut v);
     v
+}
+
+/// O item que espelha a nota de fornecimento sem dizer o regime dela, quando ele pode ser outro: na devolucao de compra, o
+/// do fornecedor (a comprada no exterior nao tem nota dele); no que volta de venda propria, o da empresa no ano da venda, e o do
+/// Simples de antes da tabela da NT 2026.005, em que a nota levava o `gIBSCBS`.
+fn devolucao_sem_fornecimento(n: &Nota, v: &mut Vec<Aviso>) {
+    let Ok(uf) = uf_nota(n) else { return };
+    if !super::partes::tabela_sn_vigente(&n.emissao, &uf, n.tp_amb)
+        // CALADO-OK: o tipo de credito ou debito invalido tem recusa propria na montagem
+        || !super::partes::espelha_o_fornecimento(n).unwrap_or(false)
+    {
+        return;
+    }
+    let meses = |it: &super::modelo::Item| {
+        super::seletivo::meses_referenciados(n, it, "")
+            // CALADO-OK: a referencia que nao se le tem recusa propria na montagem
+            .unwrap_or_default()
+    };
+    // o item sem o grupo tambem conta se a nota de origem ja' o levava
+    let com_grupo = |it: &super::modelo::Item| {
+        it.ibscbs.is_some()
+            || meses(it)
+                .iter()
+                .any(|m| m.as_str() >= PRIMEIRO_MES_COM_GRUPO)
+    };
+    let sem = || (n.itens.iter()).filter(|it| it.fornecimento.is_none() && com_grupo(it));
+    let compra = n.fin_nfe == 4 && n.tp_nf == 1;
+    let texto = if compra {
+        if n.id_dest == 3 || sem().next().is_none() {
+            return;
+        }
+        "devolucao de compra sem o regime do fornecedor: o IBS/CBS do item repete o da nota de compra, mesmo que quem devolve \
+         seja do Simples ou MEI (NT 2026.005, secao 2.4), e sem `itens[].fornecimento` (crt, tp_regime_ibscbs e emissao dela) vale o regime de quem devolve. Se o \
+         fornecedor e' de outro regime, informe o campo"
+    } else {
+        // no mes em que a tabela entrou a chave nao diz o dia
+        let entrada = vigencia("pl_010h", n.tp_amb).format("%Y-%m").to_string();
+        let simples = matches!(n.emit.crt, 1 | 2);
+        // o regime muda na virada do ano; a opcao do Simples pelo regime regular, a cada semestre (LC 123/2006, art. 13, par. 11)
+        let agora = na_uf(&n.emissao, &uf).date_naive();
+        let periodo = agora.format(if simples && agora.month() > 6 {
+            "%Y-07"
+        } else {
+            "%Y-01"
+        });
+        let periodo = periodo.to_string();
+        let pode_ser_outro = |it: &super::modelo::Item| {
+            (meses(it).iter()).any(|m| {
+                *m < periodo || (simples && n.emit.tp_regime_ibscbs.is_none() && *m <= entrada)
+            })
+        };
+        if !sem().any(pode_ser_outro) {
+            return;
+        }
+        "a venda que volta e' de um ano anterior (no Simples, de outro semestre), ou de antes da tabela do Simples (14/12/2026 em producao, 26/10/2026 em \
+         homologacao): o IBS/CBS do item repete o da nota dela (NT 2026.005, secao 2.4). Se o regime da empresa era outro, ou \
+         se a nota do Simples levou o gIBSCBS, informe `itens[].fornecimento` com o crt, o tp_regime_ibscbs e a emissao dela"
+    };
+    v.push(aviso(
+        TipoAviso::DevolucaoSemFornecimento,
+        None,
+        texto.into(),
+    ));
 }
 
 /// Mes (AAAA-MM) da primeira nota cuja devolucao ou complemento ja' leva o grupo (UB12-10, excecao 1).
 const PRIMEIRO_MES_COM_GRUPO: &str = "2027-01";
+
+/// Quem nao destaca o IBS e a CBS (Simples ou MEI) repete na devolucao o grupo da nota de compra do regime normal, que o leva
+/// desde 01/01/2027 (NT 2026.005, secao 2.4; UB12-10 da NT 2025.002, excecao 1).
+fn compra_do_regime_normal_sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
+    if n.emit.crt == 3 || n.emit.tp_regime_ibscbs == Some(1) {
+        return;
+    }
+    let falta = |it: &super::modelo::Item| {
+        it.ibscbs.is_none()
+            && it.combustivel.is_none()
+            && it.fornecimento.is_some_and(|f| {
+                (f.crt == 3 || f.tp_regime_ibscbs == Some(1))
+                    && f.emissao.format("%Y-%m").to_string().as_str() >= PRIMEIRO_MES_COM_GRUPO
+            })
+    };
+    for k in (n.itens.iter().enumerate()).filter_map(|(i, it)| falta(it).then_some(i + 1)) {
+        v.push(aviso(
+            TipoAviso::SemIbsCbs,
+            Some(k),
+            format!(
+                "item {k}: devolucao sem o IBS e a CBS (`ibscbs`), que a nota de compra leva: o item repete o dela, mesmo que \
+                 quem devolve seja do Simples ou MEI (NT 2026.005, secao 2.4)"
+            ),
+        ));
+    }
+}
 
 /// O aviso e' um so', da nota: quem nao manda o grupo nao o manda em item nenhum, e um aviso por item repetiria a frase.
 fn sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
@@ -148,12 +245,18 @@ fn sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
     let producao = n.tp_amb == 1;
     let desde = chrono::NaiveDate::from_ymd_opt(2026, if producao { 1 } else { 7 }, 1);
     let simples_no_regular = n.emit.tp_regime_ibscbs == Some(1);
+    compra_do_regime_normal_sem_ibscbs(n, v);
     if !(n.emit.crt == 3 || simples_no_regular)
         || desde.is_none_or(|d| na_uf(&n.emissao, &uf).date_naive() < d)
     {
         return;
     }
+    let tabela = vigencia("pl_010h", n.tp_amb);
     let dispensado = |it: &super::modelo::Item| {
+        // o MEI nao informa o grupo, e a devolucao da compra dele repete isso (NT 2026.005, secoes 2.3 e 2.4)
+        (it.fornecimento)
+            .is_some_and(|f| f.crt == 4 && f.emissao >= tabela)
+            ||
         // excecao 2: so' o combustivel da tabela monofasica, que e' publicada a parte; na duvida, nada se diz
         it.combustivel.is_some()
             || (matches!(n.fin_nfe, 2 | 4)

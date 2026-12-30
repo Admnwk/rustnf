@@ -352,6 +352,18 @@ pub struct DfeRef {
     pub ind_ref_perda: Option<String>,
 }
 
+/// A nota de fornecimento que o item devolve: o regime de quem a emitiu e a data. A secao 2.4 da NT 2026.005 manda o
+/// `IBSCBS` do item ser espelho do item dela, e e' esse regime que diz se la' foram o `gIBSCBS` e o `gTribSN`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Fornecimento {
+    /// `emit/CRT` da nota de fornecimento.
+    pub crt: i64,
+    /// `emit/tpRegimeIBSCBS` dela; `None` se a nota nao o traz.
+    pub tp_regime_ibscbs: Option<i64>,
+    /// O dia do `dhEmi` dela: antes de 14/12/2026 (26/10/2026 em homologacao) o Simples levava o `gIBSCBS`, sem `gTribSN`.
+    pub emissao: chrono::NaiveDate,
+}
+
 /// Item da nota (`det`).
 #[derive(Debug, Clone, Default)]
 pub struct Item {
@@ -423,6 +435,9 @@ pub struct Item {
     /// `DFeReferenciado` de 0 a 99 (schema PL_010i, NT 2025.002 v1.60): mais de um so' na nota de debito 07 (perda em
     /// estoque, VC01-60), cada um com o `indRefPerda` (VC04).
     pub dfe_refs: Vec<DfeRef>,
+    /// A nota de fornecimento que o item espelha: so' na devolucao (`finNFe` 4), na nota de credito 03 ou 06 e na de debito
+    /// 09. Ausente, vale o regime do emitente desta nota.
+    pub fornecimento: Option<Fornecimento>,
     /// VD01 `gPagAntecipado` do item (schema PL_010i, NT 2025.002 v1.60): chaves das NF-e de antecipacao de pagamento
     /// (nota de debito 06) que este item abate, de 1 a 99, cada uma num `gRefNFe`. Substitui o grupo do cabecalho
     /// ([`Nota::pag_antecipado`]), que a SEFAZ recusa a partir da 3a onda da v1.60 (BC01-10, rejeicao 1290).
