@@ -254,13 +254,17 @@ fn urls(f: &Gravador) -> Vec<String> {
     f.chamadas().into_iter().map(|c| c.url).collect()
 }
 
-/// A NF-e sem IE de um emitente de Porto Alegre.
-fn nfe_do_rs(numero: i64) -> (String, String) {
+/// O pedido sem IE de um emitente de Porto Alegre.
+fn pedido_do_rs(numero: i64) -> Value {
     let mut p = pedido_sem_ie(numero, 1);
     p["emit"]["endereco"]["uf"] = json!("RS");
     p["emit"]["endereco"]["cod_municipio"] = json!("4314902");
     p["emit"]["endereco"]["municipio"] = json!("Porto Alegre");
-    let (xml, chave) = nfe_de(&p);
+    p
+}
+
+fn nfe_do_rs(numero: i64) -> (String, String) {
+    let (xml, chave) = nfe_de(&pedido_do_rs(numero));
     assert!(chave.starts_with("43"), "{chave}");
     (xml, chave)
 }
@@ -590,5 +594,35 @@ async fn o_endereco_oficial_trocado_nao_leva_a_nota_do_fornecedor() {
     assert_eq!(
         urls(&f),
         [tabela::url("SP", Homologacao, Servico::ConsultaProtocolo).unwrap()]
+    );
+}
+
+/// O numero ja usado (539) por uma nota que mora na SVRS: a situacao dela se busca nos dois enderecos.
+#[tokio::test]
+async fn o_numero_ja_usado_no_rs_acha_a_outra_nota_na_svrs() {
+    let (xml, chave) = nfe_do_rs(93);
+    let mut p = pedido_do_rs(93);
+    p["codigo"] = json!(11223344);
+    let (_, outra) = nfe_de(&p);
+    assert_ne!(chave, outra);
+    let motivo = format!("Rejeicao: Duplicidade de NF-e [chNFe: {outra}]");
+    let f = Gravador::novo(vec![
+        (
+            AUT,
+            ok(AUT, &ret_envi_sinc(&prot(&chave, "539", &motivo, ""))),
+        ),
+        (CON, ok(CON, &ret_sit(&outra, "217", CON_NADA, ""))),
+        (
+            CON,
+            ok(
+                CON,
+                &ret_sit(&outra, "100", "Autorizado o uso da NF-e", &prot_ok(&outra)),
+            ),
+        ),
+    ]);
+    let r = cliente_de("RS", true, f).autorizar(&xml).await.unwrap();
+    assert!(
+        matches!(&r.desfecho, Desfecho::NumeroJaUsado { situacao_existente: Some(s), .. } if s == "100"),
+        "{r:?}"
     );
 }

@@ -323,7 +323,9 @@ impl<T: Transporte> ClienteSefaz<T> {
                 && o.numero == n.numero;
             if mesmo_numero && o.chave != n.chave {
                 let destino = self.destino_da_chave(&o.chave, o.uf);
-                let c = self.consultar_chave(&o.chave, &destino, None).await?;
+                let c = self
+                    .consultar_onde_estiver(&o.chave, &destino, None)
+                    .await?;
                 situacao = cstat_do(&c.desfecho).map(str::to_string);
                 chave_existente = Some(o.chave);
             }
