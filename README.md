@@ -33,8 +33,11 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 * **Motor:** o mesmo código Rust na biblioteca, na linha de comando, na API HTTP, no MCP, no programa para Windows e
   no app; só as telas mudam.
 
-## Novidades da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
+## Novidades da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.62.0: a devolução de compra leva o IBS/CBS pelo regime do fornecedor.** É o que a NT 2026.005 manda desde 14/12/2026. Antes a devolução certa era recusada
+  quando os regimes são diferentes: empresa do regime normal que devolve compra do Simples, ou o contrário. O pedido em JSON ganhou o campo
+  `itens[].fornecimento`. As telas não emitem devolução e não mudam.
 * **0.61.2: o pedido em JSON da NF-e com um campo na forma errada é recusado, com o nome do campo.** Antes o valor podia sumir da nota sem aviso: a nota
   referenciada, uma duplicata ou o FCP do DIFAL. Quem emite pelas telas não era atingido.
 * **0.61.1: a partir de 01/01/2027 a nota destaca as alíquotas reais do IBS (0,1%) e da CBS (10,4%).** É a orientação da Receita Federal e do

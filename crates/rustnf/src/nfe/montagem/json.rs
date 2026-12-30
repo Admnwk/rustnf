@@ -283,15 +283,16 @@ fn fornecimento_de(it: &Value, k: &str) -> Res<Option<Fornecimento>> {
             "emissao \"{texto}\": informe a data da nota de fornecimento (AAAA-MM-DD) ou o dhEmi dela, com o fuso que esta' no XML"
         ))
     };
-    // o dhEmi traz o fuso do fornecedor, e o dia e' o dele; em UTC (`Z`, que o leiaute nao aceita) ele poderia ser outro
-    if texto.ends_with(['Z', 'z']) {
-        return Err(ruim());
-    }
     let emissao = match NaiveDate::parse_from_str(texto, "%Y-%m-%d") {
         Ok(d) => d,
-        Err(_) => data_hora(texto, "emissao", "emissao")
-            .map_err(|_| ruim())?
-            .date_naive(),
+        Err(_) => {
+            let d = data_hora(texto, "emissao", "emissao").map_err(|_| ruim())?;
+            // o dhEmi traz o fuso do fornecedor, e o dia e' o dele; em UTC, que nenhum estado usa, ele poderia ser outro
+            if d.offset().local_minus_utc() == 0 {
+                return Err(ruim());
+            }
+            d.date_naive()
+        }
     };
     // o ano com dois digitos seria lido como do seculo I; a NF-e comecou em 2006
     if emissao.year() < 2006 {

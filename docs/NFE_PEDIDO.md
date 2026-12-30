@@ -246,7 +246,7 @@ continuam vindo do pedido: repita as alíquotas da nota de origem em `ibscbs.ali
 |---|---|
 | `itens[].fornecimento.crt` | `emit/CRT` da nota de origem: 1, 2, 3 ou 4. |
 | `itens[].fornecimento.tp_regime_ibscbs` | `emit/tpRegimeIBSCBS` da nota de origem; ausente se ela não o traz. |
-| `itens[].fornecimento.emissao` | Data da nota de origem (`AAAA-MM-DD`) ou o `dhEmi` dela, como está no XML (em UTC, com `Z`, é recusado). Antes de 14/12/2026 (26/10/2026 em homologação) o Simples levava o `gIBSCBS`, sem o `gTribSN`, e a devolução repete isso. Tem de ser do mês que a chave referenciada diz. |
+| `itens[].fornecimento.emissao` | Data da nota de origem (`AAAA-MM-DD`) ou o `dhEmi` dela, como está no XML (em UTC, com `Z` ou `+00:00`, é recusado). Antes de 14/12/2026 (26/10/2026 em homologação) o Simples levava o `gIBSCBS`, sem o `gTribSN`, e a devolução repete isso. Tem de ser do mês que a chave referenciada diz. |
 
 ## itens[].icms
 

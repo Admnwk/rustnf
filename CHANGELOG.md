@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.62.0 - 2026-12-30
+
+* **Devolução de compra: o IBS/CBS do item segue o regime do fornecedor, e não o de quem devolve.** A NT 2026.005 (seção 2.4) manda o item da devolução repetir o
+  da nota de compra, em produção desde 14/12/2026. O rustnf usava o regime do emitente e recusava a devolução certa em dois casos: a empresa do regime normal
+  que devolve compra feita do Simples, e a empresa do Simples ou o MEI que devolve compra feita do regime normal.
+* **Campo novo no pedido em JSON, `itens[].fornecimento`:** `crt`, `tp_regime_ibscbs` e `emissao` da nota de compra, como estão no XML dela. Vale na devolução
+  (`fin_nfe` 4), na nota de crédito 03 e 06 e na de débito 09. A nota do Simples de antes de 14/12/2026 se devolve como saiu, com o `gIBSCBS`. A `emissao` tem de
+  ser do mês que a chave referenciada diz.
+* **Aviso novo, `devolucao_sem_fornecimento`:** sem o campo, a nota sai como antes, com o regime de quem devolve, e agora avisa. Avisa também na venda própria que
+  volta, quando ela é de um ano anterior (no Simples, de outro semestre) ou de antes da tabela do Simples: o regime da empresa pode ter mudado.
+* **Aviso `sem_ibscbs`:** sai também na devolução feita pelo Simples ou pelo MEI de compra do regime normal de 2027 em diante, se o item vai sem o grupo.
+* **Emitente do Rio Grande do Sul sem inscrição estadual:** a NT 2026.007 v1.12 manda usar a SEFAZ-RS numa nota e exige a SVRS nas regras de rejeição (166 e
+  188). O rustnf segue as regras, e o README diz como trocar os endereços.
+* **Biblioteca:** `Item` tem o campo `fornecimento`, e `TipoAviso` tem `DevolucaoSemFornecimento`. Quem monta o `Item` sem `..Default::default()` acrescenta o campo.
+
 ## 0.61.2 - 2026-12-29
 
 * **NF-e e NFC-e pelo pedido em JSON (linha de comando, API, MCP e biblioteca): o campo na forma errada não some mais calado.** `refs_nfe` com a chave
