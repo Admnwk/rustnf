@@ -1676,6 +1676,26 @@ async fn o_124_da_nota_que_saiu_da_pasta_diz_que_o_epec_existe() {
     assert!(erro_da_retomada(&feitos).is_some());
 }
 
+/// O 124 com a pasta que deixou de se ler: a SEFAZ respondeu que o EPEC existe, e nao e' nota sem resultado.
+#[tokio::test]
+async fn o_124_com_a_pasta_ilegivel_diz_que_o_epec_existe() {
+    let c = Cenario::novo("nfe-124-ilegivel", vec![(EVT, tempo()), (CON, tempo())]);
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    let indice = c.pasta.caminho().join("notas/nfe/indice.json");
+    assert!(indice.is_file());
+    c.roteiro(vec![(
+        CON,
+        Resp::Din(Box::new(move |_| {
+            std::fs::write(&indice, "x").unwrap();
+            consulta("124", "Autorizado o EPEC", "")
+        })),
+    )]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(feitos[0].status, "epec_sem_marca");
+    let erro = erro_da_retomada(&feitos).unwrap().to_string();
+    assert!(!erro.contains("sem resultado"), "{erro}");
+}
+
 /// O primeiro EPEC, com a nota tirada da pasta durante o envio: o JSON avisa, com o protocolo.
 #[tokio::test]
 async fn o_epec_da_nota_que_sumiu_no_envio_avisa_no_json() {

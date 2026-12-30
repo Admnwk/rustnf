@@ -92,6 +92,34 @@ impl Retomada {
         }
     }
 
+    /// A SEFAZ tem o EPEC da nota, e a pasta nao gravou isso (`e`): falta transmitir a NF-e, entao aqui se manda retomar, e nao
+    /// "nao repita". `anote` = o protocolo, se ele veio.
+    fn epec_sem_marca(r: &Registro, acao: &'static str, e: ErroNotas, anote: &str) -> Self {
+        let motivo = super::AvisoDaPasta::from(e).motivo;
+        Self {
+            status: "epec_sem_marca",
+            ..Self::so_aviso(
+                r,
+                acao,
+                format!(
+                    "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({motivo}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao){anote}",
+                    r.chave
+                ),
+            )
+        }
+    }
+
+    /// A recusa diz que o numero ja e' de outra nota (ou foi inutilizado): ele nao volta a ser o proximo livre.
+    #[must_use]
+    pub fn numero_de_outra(&self) -> bool {
+        self.status == "numero_ja_usado"
+            || (self.acao == "registrou"
+                && self.status == "rejeitada"
+                && self.resultado["cstat"]
+                    .as_str()
+                    .is_some_and(numero_ja_usado))
+    }
+
     /// A chave do EPEC que substituiu esta nota (vazio = nao foi substituida). Vai no `resultado` da consulta.
     #[must_use]
     pub fn substituida_por(&self) -> &str {
@@ -311,14 +339,17 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                     );
                     saida.push(Retomada::so_aviso(&r, "consultou", aviso));
                 }
-                Err(ErroNotas::NaoEncontrada) => {
-                    let mut feito = Retomada::epec_sem_nota(r, "consultou");
+                Err(e) => {
+                    let mut feito = if matches!(e, ErroNotas::NaoEncontrada) {
+                        Retomada::epec_sem_nota(r, "consultou")
+                    } else {
+                        Retomada::epec_sem_marca(r, "consultou", e, "")
+                    };
                     if let Some(res) = &passo.resultado {
                         feito.resultado = json_do_resultado(res);
                     }
                     saida.push(feito);
                 }
-                Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
             }
             continue;
         }
@@ -748,16 +779,9 @@ async fn registrar_de_novo<T: Transporte>(
                 ..Retomada::epec_sem_nota(r, "registrou")
             })));
         }
-        // falta transmitir a NF-e: aqui se manda retomar, e nao "nao repita"
-        let texto = format!(
-            "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao){anote}",
-            r.chave,
-            super::AvisoDaPasta::from(e).motivo
-        );
         return Ok(Registrada::Ainda(Box::new(Retomada {
             resultado,
-            status: "epec_sem_marca",
-            ..Retomada::so_aviso(r, "registrou", texto)
+            ..Retomada::epec_sem_marca(r, "registrou", e, &anote)
         })));
     }
     let recusado = epec_recusado(&res.desfecho).filter(|(cstat, _)| !recusa_do_momento(cstat));

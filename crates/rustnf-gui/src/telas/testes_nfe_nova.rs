@@ -762,7 +762,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Aviso,
         situacao: Some(Situacao::Pendente),
         enviada: false,
-        saiu: None,
+        destino: None,
     };
     let autorizada = DesfechoNfeEmissao::Autorizada {
         chave: epec.chave.clone(),
@@ -780,7 +780,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Erro,
         situacao: Some(Situacao::Epec),
         enviada: true,
-        saiu: None,
+        destino: None,
     };
     let resumo = ResumoDaRetomada {
         gravidade: da_primeira.gravidade,
