@@ -58,6 +58,10 @@ pub struct Registrado {
 pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
+/// O EPEC existe e a nota dele nao esta mais na pasta: nao ha' o que retomar, e o numero nao esta livre.
+pub(super) const AVISO_EPEC_SEM_NOTA: &str = "o EPEC esta registrado no Ambiente Nacional, mas a nota saiu da pasta de notas \
+     durante o envio, e a NF-e NAO foi transmitida: anote a chave e o protocolo do EPEC, e fale com o contador antes de emitir outra";
+
 /// A SEFAZ registrou o evento e a pasta de notas nao o gravou: o que dizer, e por que ela nao gravou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AvisoDaPasta {
@@ -81,6 +85,20 @@ impl AvisoDaPasta {
 impl From<ErroNotas> for AvisoDaPasta {
     fn from(e: ErroNotas) -> Self {
         Self::novo(AVISO_EVENTO_SEM_PASTA, &e)
+    }
+}
+
+impl AvisoDaPasta {
+    /// O EPEC registrado cuja nota saiu da pasta durante o envio.
+    #[must_use]
+    pub fn epec_sem_nota() -> Self {
+        Self::novo(AVISO_EPEC_SEM_NOTA, &ErroNotas::NaoEncontrada)
+    }
+
+    /// A nota nem esta na pasta: nao se manda retomar.
+    #[must_use]
+    pub fn sem_a_nota(&self) -> bool {
+        self.texto == AVISO_EPEC_SEM_NOTA
     }
 }
 
@@ -215,6 +233,8 @@ pub(super) fn guardar<T: Transporte>(
     let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => (true, situacao(notas), None),
+        // outra janela tirou a nota depois da leitura acima
+        Err(ErroNotas::NaoEncontrada) => (false, None, None),
         Err(e) => (false, situacao(notas), Some(e.into())),
     }
 }
@@ -477,6 +497,8 @@ pub async fn epec_substituindo<T: Transporte>(
         });
     }
     let (guardado, situacao, aviso) = guardar(ctx, &registro.chave, &r);
+    let sumiu = r.registrado() && !guardado && situacao.is_none();
+    let aviso = aviso.or_else(|| sumiu.then(AvisoDaPasta::epec_sem_nota));
     Ok(EpecRegistrado {
         registrado: Registrado {
             duas_notas: guardado

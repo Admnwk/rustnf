@@ -328,7 +328,9 @@ fn cada_desfecho_do_envio_tem_o_seu_texto() {
 
 #[test]
 fn o_epec_diz_o_prazo_que_a_aplicacao_anota_e_o_que_fazer() {
-    let t = depois_do_epec();
+    // sem o protocolo na pasta, o DANFE da contingencia nao sai: a tela nao o promete
+    assert!(!depois_do_epec(false).contains("já pode acompanhar"));
+    let t = depois_do_epec(true);
     assert!(t.contains("168 horas"), "{t}");
     assert!(t.contains("Retomar"));
     assert!(O_QUE_E_EPEC.contains("fora do ar"));
@@ -466,10 +468,14 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
     };
     let aviso = Some(rustnf_app::notas::ErroNotas::Gravacao.into());
     // a nota sumiu da pasta durante o envio: nao ha o que retomar, e a tela o diz
-    let sumiu = feito(registrado.clone(), None, None);
+    let sumiu = feito(
+        registrado.clone(),
+        None,
+        Some(rustnf_app::nfe::AvisoDaPasta::epec_sem_nota()),
+    );
     assert!(
         matches!(&sumiu, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), na_pasta: false, .. }
-            if a.contains("não está na pasta")),
+            if a.contains("saiu da pasta") && !a.contains("Retomar")),
         "{sumiu:?}"
     );
     let d = feito(registrado, None, aviso);

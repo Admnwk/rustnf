@@ -11,13 +11,14 @@ use rustnf::nfe::montagem::{Aviso, Mudanca, TipoAviso};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento};
 use rustnf::nfe::Decimal;
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{Emitida, Montado, Registrado};
+use rustnf_app::nfe::{AvisoDaPasta, Emitida, Montado, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::{decimal_para_dinheiro, frase};
 use super::nfe_eventos::{motivo_da_pasta, texto_das_duas_notas};
 use super::nfe_guia::{avisos_da_previsao, GuiaSefaz};
 use super::nfe_nova::{PassoNfe, PendenciaNfe};
+use super::nfe_resultados::TEXTO_EPEC_SEM_NOTA;
 
 /// Quanto tempo a NF-e em EPEC tem para ser transmitida a SEFAZ da UF depois do EPEC: 168 horas (MOC 7.00, Visao Geral,
 /// 3.3.6, como a retomada da aplicacao anota).
@@ -536,16 +537,15 @@ impl DesfechoNfeEmissao {
                 numero,
                 serie,
                 protocolo: protocolo.clone(),
-                na_pasta: reg.guardado || reg.situacao.is_some() || reg.aviso.is_some(),
+                na_pasta: !reg.aviso.as_ref().is_some_and(AvisoDaPasta::sem_a_nota),
                 aviso: reg.aviso.as_ref().map(|a| {
+                    if a.sem_a_nota() {
+                        return frase(TEXTO_EPEC_SEM_NOTA);
+                    }
                     format!(
                         "O EPEC foi registrado, mas a pasta de notas não o gravou: não peça de novo. Anote a chave e o protocolo, e transmita a nota por Retomar. {}",
                         motivo_da_pasta(a)
                     )
-                }).or_else(|| {
-                    (!reg.guardado && reg.situacao.is_none()).then(|| {
-                        "O EPEC ficou só na SEFAZ: a nota não está na pasta de notas, e não há o que retomar por aqui. Anote a chave e o protocolo e fale com o seu contador.".into()
-                    })
                 }),
             },
             DesfechoEvento::EpecBloqueado { motivo, pendentes } => Self::EpecRecusado {
@@ -661,11 +661,17 @@ pub const TEXTO_SEFAZ_FORA: &str = "A SEFAZ informou que o serviço está parado
 /// O que a contingencia EPEC e', em uma frase.
 pub const O_QUE_E_EPEC: &str = "O EPEC (Evento Prévio de Emissão em Contingência) é o caminho para emitir quando a SEFAZ da sua UF está fora do ar: a nota é registrada no Ambiente Nacional e a venda segue; depois a mesma nota tem de ser transmitida a SEFAZ da sua UF.";
 
-/// O que fazer depois do EPEC registrado.
+/// O que fazer depois do EPEC registrado. Sem o registro dele na pasta (`guardado` falso) o DANFE nao sai: ele leva o
+/// protocolo do EPEC.
 #[must_use]
-pub fn depois_do_epec() -> String {
+pub fn depois_do_epec(guardado: bool) -> String {
     format!(
-        "A nota está em contingência (EPEC). Quando a SEFAZ da sua UF voltar, transmita a MESMA nota em até {HORAS_PARA_TRANSMITIR_O_EPEC} horas (7 dias): abra Notas, aba NF-e, e use Retomar. O DANFE já pode acompanhar a mercadoria."
+        "A nota está em contingência (EPEC). Quando a SEFAZ da sua UF voltar, transmita a MESMA nota em até {HORAS_PARA_TRANSMITIR_O_EPEC} horas (7 dias): abra Notas, aba NF-e, e use Retomar. {}",
+        if guardado {
+            "O DANFE já pode acompanhar a mercadoria."
+        } else {
+            "O DANFE desta nota leva o protocolo do EPEC, que não está na pasta, e não sai sem ele."
+        }
     )
 }
 

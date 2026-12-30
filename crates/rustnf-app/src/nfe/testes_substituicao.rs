@@ -1627,12 +1627,64 @@ async fn o_epec_registrado_da_nota_que_saiu_da_pasta_nao_manda_retomar() {
     ]);
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     let aviso = feitos[0].aviso.as_deref().unwrap();
-    assert_eq!(feitos[0].situacao, None, "{aviso}");
+    assert_eq!(
+        (feitos[0].situacao, feitos[0].status),
+        (None, "epec_sem_nota")
+    );
+    assert_eq!(feitos[0].resultado["protocolo"], NPROT_EPEC);
     assert!(
-        aviso.contains("saiu da pasta") && aviso.contains(NPROT_EPEC),
+        aviso.contains("saiu da pasta") && !aviso.contains("retome"),
         "{aviso}"
     );
-    assert!(!aviso.contains("retome"), "{aviso}");
+    // a linha de comando, a API e o MCP nao dao isto como sucesso
+    assert!(erro_da_retomada(&feitos).is_some());
+}
+
+/// O mesmo com a UF ja' sabendo do EPEC (124): a nota que saiu da pasta no meio nao tem o numero livre.
+#[tokio::test]
+async fn o_124_da_nota_que_saiu_da_pasta_diz_que_o_epec_existe() {
+    let c = Cenario::novo("nfe-124-nota-sumiu", vec![(EVT, tempo()), (CON, tempo())]);
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    let (raiz, da_nota) = (c.pasta.caminho().join("notas"), chave.clone());
+    c.roteiro(vec![(
+        CON,
+        Resp::Din(Box::new(move |_| {
+            let outra = crate::notas::nfe::NotasNfe::abrir(&raiz).unwrap();
+            outra.descartar_pendente(&da_nota).unwrap();
+            consulta("124", "Autorizado o EPEC", "")
+        })),
+    )]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(
+        (feitos[0].situacao, feitos[0].status),
+        (None, "epec_sem_nota")
+    );
+    assert!(erro_da_retomada(&feitos).is_some());
+}
+
+/// O primeiro EPEC, com a nota tirada da pasta durante o envio: o JSON avisa, com o protocolo.
+#[tokio::test]
+async fn o_epec_da_nota_que_sumiu_no_envio_avisa_no_json() {
+    let c = Cenario::novo("nfe-epec-sumiu-no-envio", Vec::new());
+    let raiz = c.pasta.caminho().join("notas");
+    c.roteiro(vec![(
+        EVT,
+        Resp::Din(Box::new(move |_| {
+            let outra = crate::notas::nfe::NotasNfe::abrir(&raiz).unwrap();
+            for r in outra.listar().unwrap() {
+                outra.descartar_pendente(&r.chave).unwrap();
+            }
+            evento("136", "Evento registrado", NPROT_EPEC)
+        })),
+    )]);
+    let r = epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    assert!(r.aviso.as_ref().unwrap().sem_a_nota());
+    let v = r.para_json();
+    assert_eq!(v["protocolo"], NPROT_EPEC);
+    assert!(
+        v["aviso"].as_str().unwrap().contains("saiu da pasta"),
+        "{v}"
+    );
 }
 
 /// O EPEC se registrou, a pasta nao o guardou, e a transmissao tambem nao se gravou: os dois avisos aparecem.

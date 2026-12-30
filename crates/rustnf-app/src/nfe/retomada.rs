@@ -57,7 +57,7 @@ pub struct Retomada {
     pub duas_notas: Option<DuasNotas>,
     /// O nome do desfecho (`autorizada`, `sem_resposta`...); `outro_ambiente` na nota que nao e' do ambiente da
     /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, `numero_pulado` na substituida que a SEFAZ nao tem
-    /// e que saiu da pasta na UF sem inutilizacao, e vazio nas demais que nao chegaram a rede.
+    /// e que saiu da pasta na UF sem inutilizacao, `epec_sem_nota` na que tem EPEC na SEFAZ e saiu da pasta sem ser transmitida, e vazio nas demais que nao chegaram a rede.
     pub status: &'static str,
 }
 
@@ -74,6 +74,19 @@ impl Retomada {
             aviso: Some(aviso),
             duas_notas: None,
             status: "",
+        }
+    }
+
+    /// A SEFAZ tem o EPEC da nota, e outra janela a tirou da pasta: nao ha' o que retomar, e o numero nao esta livre.
+    fn epec_sem_nota(r: &Registro, acao: &'static str) -> Self {
+        Self {
+            situacao: None,
+            status: "epec_sem_nota",
+            ..Self::so_aviso(
+                r,
+                acao,
+                format!("Nota {}: {}", r.chave, super::eventos::AVISO_EPEC_SEM_NOTA),
+            )
         }
     }
 
@@ -295,6 +308,13 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                         r.chave
                     );
                     saida.push(Retomada::so_aviso(&r, "consultou", aviso));
+                }
+                Err(ErroNotas::NaoEncontrada) => {
+                    let mut feito = Retomada::epec_sem_nota(r, "consultou");
+                    if let Some(res) = &passo.resultado {
+                        feito.resultado = json_do_resultado(res);
+                    }
+                    saida.push(feito);
                 }
                 Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
             }
@@ -720,24 +740,20 @@ async fn registrar_de_novo<T: Transporte>(
             }
             Err(e) => e,
         };
-        // outra janela tirou a nota da pasta: nao ha' o que retomar
-        let sumiu = matches!(e, ErroNotas::NaoEncontrada);
-        let texto = if sumiu {
-            format!(
-                "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a nota saiu da pasta durante o envio, e a NF-e NAO foi transmitida: fale com o contador antes de emitir outra{anote}",
-                r.chave
-            )
-        } else {
-            // falta transmitir a NF-e: aqui se manda retomar, e nao "nao repita"
-            format!(
-                "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao){anote}",
-                r.chave,
-                super::AvisoDaPasta::from(e).motivo
-            )
-        };
+        if matches!(e, ErroNotas::NaoEncontrada) {
+            return Ok(Registrada::Ainda(Box::new(Retomada {
+                resultado,
+                ..Retomada::epec_sem_nota(r, "registrou")
+            })));
+        }
+        // falta transmitir a NF-e: aqui se manda retomar, e nao "nao repita"
+        let texto = format!(
+            "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao){anote}",
+            r.chave,
+            super::AvisoDaPasta::from(e).motivo
+        );
         return Ok(Registrada::Ainda(Box::new(Retomada {
             resultado,
-            situacao: (!sumiu).then_some(r.situacao),
             ..Retomada::so_aviso(r, "registrou", texto)
         })));
     }
@@ -1061,8 +1077,8 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                 .then(
                     || {
                         format!(
-                            "Nota {}: a SEFAZ tem o EPEC dela, mas o protocolo do EPEC se perdeu com a resposta: o DANFE \
-                             so' sai depois da NF-e autorizada. Retome de novo ate' ela ser autorizada",
+                            "Nota {}: a SEFAZ tem o EPEC dela, mas o protocolo do EPEC se perdeu com a resposta, e o \
+                             DANFE desta nota nao sai sem ele. Retome de novo ate' ela ser autorizada",
                             r.chave
                         )
                     },
@@ -1142,6 +1158,21 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
             }
         )
     });
+    let sem_nota = feitos
+        .iter()
+        .filter(|f| f.status == "epec_sem_nota")
+        .count();
+    let sem_nota = (sem_nota > 0).then(|| {
+        format!(
+            "{} da pasta com o EPEC registrado e sem ser transmitida: fale com o contador antes de emitir outra",
+            rustnf::texto::quantas(sem_nota, "nota saiu", "notas sairam")
+        )
+    });
+    // as duas perdas, nenhuma no lugar da outra
+    let venceu = match (venceu, sem_nota) {
+        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
+        (a, b) => a.or(b),
+    };
     if recusadas == 0 {
         return venceu.map(|v| Erro::recusa("", v));
     }

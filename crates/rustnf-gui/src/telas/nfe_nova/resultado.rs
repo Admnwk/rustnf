@@ -761,7 +761,7 @@ impl NovaNfe {
                     }))
                     // sem a nota na pasta nao ha o que retomar: o aviso acima ja diz o que fazer
                     .children(na_pasta.then(|| {
-                        faixa(Gravidade::Aviso, depois_do_epec(), cx)
+                        faixa(Gravidade::Aviso, depois_do_epec(da_pasta.is_none()), cx)
                             .id("nfe-depois-do-epec")
                             .test_support()
                     }));
