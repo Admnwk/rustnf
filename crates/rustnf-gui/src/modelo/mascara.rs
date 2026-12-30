@@ -16,6 +16,19 @@ pub fn frase(texto: &str) -> String {
     }
 }
 
+/// O que se diz do pedido que ficou sem resposta quando outra tentativa ou a conferencia nao decide.
+pub const PEDIDO_EM_ABERTO: &str =
+    "O pedido anterior continua sem resposta e pode ter sido registrado.";
+
+/// A frase da tentativa (ou da conferencia) que nem saiu, com um pedido anterior sem resposta: o motivo vale so' para a de agora.
+#[must_use]
+pub fn tentativa_que_nao_saiu(motivo: &str) -> String {
+    format!(
+        "Esta tentativa não saiu: {}. {PEDIDO_EM_ABERTO}",
+        motivo.trim().trim_end_matches('.')
+    )
+}
+
 /// So' os digitos de `texto`, no maximo `limite`.
 #[must_use]
 pub fn so_digitos(texto: &str, limite: usize) -> String {

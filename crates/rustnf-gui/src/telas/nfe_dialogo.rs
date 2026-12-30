@@ -38,7 +38,7 @@ use crate::modelo::nfe_config::ambiente_da_nfe;
 use crate::modelo::nfe_entrega::{FormularioDeEntrega, ImagemDaEntrega, IMAGEM_MAXIMA};
 use crate::modelo::nfe_eventos::{
     uf_sem_inutilizacao, DesfechoNfe, FormularioDeCancelamentoNfe, FormularioDeCorrecao,
-    FormularioDeInutilizacao, PedidoNfe,
+    FormularioDeInutilizacao, PedidoNfe, PedidosEmAberto,
 };
 use crate::modelo::nfe_lista::ARetomar;
 use crate::modelo::nfe_resultados::{ConsultaNfe, ResumoDaRetomada};
@@ -167,7 +167,9 @@ pub(super) struct DialogoNfe {
     servicos: Arc<Servicos>,
     /// A NF-e ou a NFC-e: a NFC-e usa a pasta `nfce/` e a configuracao de `[nfce]`.
     pub(super) documento: Documento,
-    config: Config,
+    pub(super) config: Config,
+    /// Os pedidos deste dialogo que ficaram sem resposta.
+    pub(super) em_aberto: PedidosEmAberto,
     /// O aviso do prazo nacional de cancelamento da NFC-e (so' a NFC-e cancelada fora das 24 horas): nunca bloqueia.
     pub(super) aviso_de_prazo: Option<String>,
     /// A nota; `None` em inutilizar e retomar.
@@ -302,6 +304,7 @@ impl DialogoNfe {
             texto_oficial_aberto: false,
             tocada: false,
             fase: Fase::Preenchendo,
+            em_aberto: PedidosEmAberto::default(),
             texto,
             serie,
             inicio,
@@ -356,6 +359,9 @@ impl DialogoNfe {
         self.alvo = alvo;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
+        let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
+        self.em_aberto
+            .abrir(format!("{op:?} {} {nota}", self.config.nfe.ambiente));
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
         for e in [
@@ -444,7 +450,8 @@ impl DialogoNfe {
     }
 
     fn conferir_pedido(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(&self.fase, Fase::Desfecho(Resposta::Pedido(d)) if d.deixa_em_aberto()) {
+        if matches!(&self.fase, Fase::Desfecho(Resposta::Pedido(d)) if d.deixa_em_aberto() || d.talvez_registrado())
+        {
             self.executar(Passo::ConferirCancelamento, None, window, cx);
         }
     }
@@ -471,6 +478,18 @@ impl DialogoNfe {
         cx.notify();
     }
 
+    /// O que distingue um pedido do outro no mesmo dialogo: a faixa a inutilizar. Os da nota tem sempre o mesmo evento e a
+    /// mesma sequencia.
+    fn pedido_de_agora(&self) -> String {
+        match self.operacao {
+            Operacao::Inutilizar => self.inutilizar.faixa().map_or_else(
+                |_| String::new(),
+                |f| f.identidade(&self.config.nfe.serie.to_string()),
+            ),
+            _ => String::new(),
+        }
+    }
+
     fn executar(
         &mut self,
         passo: Passo,
@@ -482,6 +501,7 @@ impl DialogoNfe {
             return;
         }
         let anterior = self.fase.clone();
+        let pedido = self.pedido_de_agora();
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -524,8 +544,9 @@ impl DialogoNfe {
                 }
                 Credencial::Falhou(texto) => {
                     this.update_in(cx, |this, window, cx| {
-                        let r = Resposta::Pedido(DesfechoNfe::Recusado { texto });
-                        this.aplicar(r, window, cx);
+                        let d = DesfechoNfe::Recusado { texto };
+                        let d = this.em_aberto.depois_de(&pedido, true, d);
+                        this.aplicar(Resposta::Pedido(d), window, cx);
                     })
                     .ok();
                     return;
@@ -627,6 +648,20 @@ impl DialogoNfe {
                 }
             };
             this.update_in(cx, |this, window, cx| {
+                // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao
+                let resposta = match resposta {
+                    Resposta::Pedido(d) => Resposta::Pedido(this.em_aberto.depois_de(
+                        &pedido,
+                        passo == Passo::Enviar,
+                        d,
+                    )),
+                    Resposta::Consulta(c) if this.em_aberto.algum() => {
+                        // a consulta da nota nao mostra a carta nem a entrega: mesmo respondida, o pedido segue anotado
+                        c.pedido_em_aberto()
+                            .map_or(Resposta::Consulta(c), Resposta::Pedido)
+                    }
+                    r => r,
+                };
                 this.a_sefaz_tem_ate_a_carta(carta);
                 this.aplicar(resposta, window, cx);
             })

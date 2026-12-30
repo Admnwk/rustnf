@@ -5,6 +5,7 @@
 //! O fluxo de emissao e de cancelamento com a configuracao: completa o pedido com o `[emitente]`, numera a DPS pela
 //! pasta de notas, emite e guarda a nota autorizada.
 
+use rustnf::nfse::base::so_alnum;
 use rustnf::nfse::eventos::SUBSTITUICAO;
 use rustnf::nfse::leitura::{ler_evento, Nfse};
 use rustnf::nfse::sefin::{Resultado, Status};
@@ -659,6 +660,8 @@ pub async fn cancelar_pedido_completo(
     justificativa: &str,
     notas: Option<&Notas>,
 ) -> Cancelada {
+    // a chave colada com espacos ou pontos vale na Sefin: a nota da pasta e' achada com ela limpa
+    let chave = &so_alnum(chave);
     let mut resultado = emissor.cancelar(chave, motivo, justificativa).await;
     // o XML do evento registrado: a prova do cancelamento, guardada ao lado da nota
     let mut evento = resultado.xml_retorno.clone();
@@ -1747,6 +1750,16 @@ mod testes {
         .unwrap();
         assert_eq!(json["status"], "registrado");
         assert_eq!(json["recuperada"], true);
+        // a chave colada com espacos e pontos marca a nota da pasta
+        let (_pasta, notas, chave) = pasta_com_a_nota("cancelar-colada");
+        let c = bloquear(cancelar_pedido_completo(
+            &repetido,
+            &format!("{} {}.", &chave[..7], &chave[7..]),
+            "1",
+            "justificativa de teste",
+            Some(&notas),
+        ));
+        assert_eq!(c.marcada, Some(true));
         // nota fora da pasta: o cancelamento vale, a marca nao
         let (_pasta, notas, _) = pasta_com_a_nota("cancelar-fora");
         let emissor = DeCancelamento {

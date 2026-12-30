@@ -46,6 +46,7 @@ fn gravidade_do(d: &DesfechoCaixa) -> Gravidade {
         DesfechoCaixa::Rejeitada { .. }
         | DesfechoCaixa::Denegada { .. }
         | DesfechoCaixa::NumeroJaUsado { .. }
+        | DesfechoCaixa::RecusaSemGravar { .. }
         | DesfechoCaixa::Recusada { .. } => Gravidade::Erro,
         DesfechoCaixa::SemResposta { .. }
         | DesfechoCaixa::SefazFora { .. }
@@ -575,8 +576,10 @@ impl TelaCaixa {
         let aviso = aviso_do_fechamento(&self.pendentes);
         let mut lista = v_flex().id("caixa-pendentes").gap_0();
         for (i, p) in self.pendentes.iter().enumerate() {
-            let recusada = (p.registro.offline && !p.registro.recusa.is_empty())
-                .then(|| p.registro.chave.clone());
+            let recusada = (p.registro.offline
+                && !p.registro.recusa.is_empty()
+                && !p.registro.recusa_de_inutilizado())
+            .then(|| p.registro.chave.clone());
             lista = lista.child(
                 h_flex()
                     .id(SharedString::from(format!("caixa-pendente-{i}")))

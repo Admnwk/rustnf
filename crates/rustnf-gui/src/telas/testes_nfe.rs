@@ -29,8 +29,9 @@ use super::{Raiz, Secao, Tela};
 use crate::demonstracao_nfe::{
     semear, FabricaNfeDemonstracao, NotasDoEnsaio, RoteiroNfe, TransporteNfeDemonstracao,
 };
+use crate::modelo::mascara::PEDIDO_EM_ABERTO;
 use crate::modelo::nfe_entrega::ImagemDaEntrega;
-use crate::modelo::nfe_eventos::DesfechoNfe;
+use crate::modelo::nfe_eventos::{DesfechoNfe, SERVICO_PARADO};
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::servicos::{Destino, Servicos};
 use crate::testes_comuns::{AbridorDeTeste, PastaTemporaria};
@@ -508,7 +509,110 @@ fn cancelar_sem_resposta_confere_e_tenta_de_novo(cx: &mut TestAppContext) {
     assert_eq!(situacao_de(&c, &e.autorizada), Situacao::Cancelada);
 }
 
+/// O servico parado ja disse que nada foi registrado; a conferencia seguinte e' recusada antes da rede (a configuracao esta no
+/// outro ambiente) e nao pode dizer que ha um pedido em aberto.
+#[gpui_kit::test]
+fn a_conferencia_que_nao_sai_nao_inventa_pedido_em_aberto(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-cancelar");
+    let parado = DesfechoNfe::SemResposta {
+        texto: format!("Nada foi registrado: {SERVICO_PARADO}"),
+    };
+    let fase = Fase::Desfecho(Resposta::Pedido(parado.clone()));
+    let antes = c.transporte.chamadas().len();
+    c.dialogo.update(cx, |d, cx| {
+        let mut config = d.config.clone();
+        config.nfe.ambiente = "producao".into();
+        d.fase = fase;
+        d.definir_config(config, cx);
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-conferir-pedido");
+    let dialogo = c.dialogo.clone();
+    esperar_ate(cx, "a recusa da conferencia", move |cx| {
+        cx.update(|cx| {
+            matches!(
+                &dialogo.read(cx).fase,
+                Fase::Desfecho(Resposta::Pedido(d)) if *d != parado
+            )
+        })
+    });
+    let r = desfecho(cx, &c).unwrap();
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::Recusado { texto })
+            if texto.contains("volte ao ambiente dela") && !texto.contains(PEDIDO_EM_ABERTO)),
+        "{r:?}"
+    );
+    assert_eq!(c.transporte.chamadas().len(), antes, "nada foi a' rede");
+}
+
+/// Sem resposta, depois recusado, depois "Voltar ao formulario": o pedido de antes segue em aberto, e o envio que nem sai (o
+/// certificado sumiu) ainda o diz.
+#[gpui_kit::test]
+fn voltar_ao_formulario_nao_apaga_o_pedido_sem_resposta(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Rejeitado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-cancelar");
+    escrever_no_dialogo(cx, &c, JUSTIFICATIVA);
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::Rejeitado { orientacao, .. })
+            if orientacao.contains(PEDIDO_EM_ABERTO)),
+        "{r:?}"
+    );
+    assert!(existe(cx, &c, "nfe-conferir-pedido"));
+    clicar(cx, &c, "nfe-voltar");
+    std::fs::remove_file(c.notas.parent().unwrap().join("a.pfx")).unwrap();
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(DesfechoNfe::SemResposta { texto })
+            if texto.contains(PEDIDO_EM_ABERTO) && texto.contains("certificado")),
+        "{r:?}"
+    );
+    // fechar e abrir a mesma nota tambem nao o apaga
+    clicar(cx, &c, "nfe-dialogo-fechar");
+    clicar(cx, &c, "nfe-cancelar");
+    assert!(matches!(fase(cx, &c), Fase::Preenchendo));
+    assert!(cx.update(|cx| c.dialogo.read(cx).em_aberto.algum()));
+}
+
 // ---------------------------------------------------------------- carta de correcao
+
+/// A consulta da nota responde "autorizada" e nao mostra a carta que ficou sem resposta: ela segue anotada.
+#[gpui_kit::test]
+fn conferir_a_nota_nao_decide_a_carta_sem_resposta(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Registrado, true, "SP", 1400.);
+    let e = c.ensaio.clone().unwrap();
+    mostrar_a_nfe(cx, &c, 3);
+    abrir_a_nota(cx, &c, &e.autorizada);
+    clicar(cx, &c, "nfe-corrigir");
+    let sem = DesfechoNfe::SemResposta { texto: "x".into() };
+    c.dialogo.update(cx, |d, cx| {
+        d.em_aberto.anotar("");
+        d.fase = Fase::Desfecho(Resposta::Pedido(sem));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-conferir-pedido");
+    let dialogo = c.dialogo.clone();
+    esperar_ate(cx, "a consulta", move |cx| {
+        cx.update(|cx| {
+            matches!(
+                &dialogo.read(cx).fase,
+                Fase::Desfecho(Resposta::Consulta(_))
+            )
+        })
+    });
+    assert!(cx.update(|cx| c.dialogo.read(cx).em_aberto.algum()));
+}
 
 #[gpui_kit::test]
 fn carta_de_correcao_registra_e_conta_as_cartas(cx: &mut TestAppContext) {
@@ -831,6 +935,26 @@ fn inutilizar_uma_faixa_registra_e_guarda_na_pasta(cx: &mut TestAppContext) {
     let faixas = NotasNfe::abrir(&c.notas).unwrap().inutilizacoes().unwrap();
     assert_eq!(faixas.len(), 1);
     assert_eq!((faixas[0].inicio, faixas[0].fim), (50, 52));
+}
+
+/// A inutilizacao nao tem nota para consultar: a recusa com o pedido de antes em aberto nao oferece a conferencia.
+#[gpui_kit::test]
+fn a_recusa_da_inutilizacao_nao_oferece_conferir_uma_nota(cx: &mut TestAppContext) {
+    let c = cenario_nfe(cx, "homologacao", RoteiroNfe::Rejeitado, false, "MG", 1400.);
+    mostrar_a_nfe(cx, &c, 0);
+    clicar(cx, &c, "nfe-inutilizar");
+    digitar(cx, &c, "nfe-inutilizar-inicio", "50");
+    digitar(cx, &c, "nfe-inutilizar-fim", "52");
+    escrever_no_dialogo(cx, &c, "Numeração pulada por falha na impressão");
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
+    clicar(cx, &c, "nfe-dialogo-enviar");
+    let r = esperar_o_desfecho(cx, &c);
+    assert!(
+        matches!(&r, Resposta::Pedido(d @ DesfechoNfe::Rejeitado { .. }) if d.talvez_registrado()),
+        "{r:?}"
+    );
+    assert!(existe(cx, &c, "nfe-voltar"));
+    assert!(!existe(cx, &c, "nfe-conferir-pedido"));
 }
 
 // AC, BA e SP nao recebem mais o pedido (Ajuste SINIEF 40/2026): a tela diz isso no lugar do formulario

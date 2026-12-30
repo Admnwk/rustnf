@@ -489,7 +489,8 @@ fn baixar_com_ciencia_traz_a_nota_completa_e_o_danfe_abre(cx: &mut TestAppContex
     assert_eq!(
         d,
         DesfechoBaixa::Completa {
-            ciencia_registrada: true
+            ciencia_registrada: true,
+            aviso: None,
         }
     );
     assert_eq!(c.transporte.chamadas_de(EVT), 1);
@@ -757,6 +758,62 @@ fn recusada_pelo_ambiente_nacional_explica_sem_inventar_prazo_e_nao_muda_a_pasta
     assert_eq!(
         registro(&c, &c.chaves.resumo).situacao,
         SituacaoRecebida::Resumo
+    );
+}
+
+/// Sem resposta, depois recusada, depois "Voltar ao formulario": a resposta de antes segue em aberto.
+#[gpui_kit::test]
+fn voltar_ao_formulario_nao_apaga_a_resposta_sem_retorno(cx: &mut TestAppContext) {
+    let c = cenario(
+        cx,
+        "homologacao",
+        RoteiroNfe::Rejeitado,
+        RoteiroRecebidas::Normal,
+        "SP",
+    );
+    mostrar(cx, &c, 3);
+    abrir_a_nota(cx, &c, &c.chaves.resumo);
+    clicar(cx, &c, "recebidas-responder");
+    escolher_resposta(cx, &c, Resposta::Confirmar);
+    c.dialogo.update(cx, |d, _| d.em_aberto.anotar(""));
+    clicar(cx, &c, "recebidas-dialogo-enviar");
+    let Resultado::Resposta(d, _) = esperar_o_resultado(cx, &c) else {
+        panic!("era uma resposta");
+    };
+    assert!(
+        matches!(&d, DesfechoNfe::Rejeitado { .. }) && d.talvez_registrado(),
+        "{d:?}"
+    );
+    // depois da recusa se volta ao formulario: reenviar na hora nao se oferece
+    assert!(!existe(cx, &c, "recebidas-tentar-de-novo"));
+    // na baixa, a mesma regra: a ordem de esperar nao oferece repetir, a ciencia nao registrada oferece
+    let Fase::Desfecho(da_resposta) = fase(cx, &c) else {
+        panic!("era o desfecho");
+    };
+    let espera = DesfechoBaixa::Espera { ate: None }.com_o_de_antes(true);
+    let nao = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado));
+    for (d, oferece) in [(espera, false), (nao, true)] {
+        c.dialogo.update(cx, |dialogo, cx| {
+            dialogo.fase = Fase::Desfecho(Resultado::Baixa(d));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(existe(cx, &c, "recebidas-tentar-de-novo"), oferece);
+    }
+    c.dialogo.update(cx, |dialogo, cx| {
+        dialogo.fase = Fase::Desfecho(da_resposta);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "recebidas-voltar");
+    std::fs::remove_file(c.notas.parent().unwrap().join("a.pfx")).unwrap();
+    clicar(cx, &c, "recebidas-dialogo-enviar");
+    let Resultado::Resposta(d, _) = esperar_o_resultado(cx, &c) else {
+        panic!("era uma resposta");
+    };
+    assert!(
+        matches!(&d, DesfechoNfe::SemResposta { .. }) && d.talvez_registrado(),
+        "{d:?}"
     );
 }
 

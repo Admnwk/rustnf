@@ -12,6 +12,7 @@ use std::sync::Arc;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::{AppContext as _, Context, Window};
+use rustnf_app::notas::nfe::Situacao;
 use rustnf_app::segredo::Segredo;
 
 use super::{Acao, Etapa, EventoNovaNfe, Fase, NovaNfe};
@@ -19,11 +20,16 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::{ambiente_da_nfe, ResultadoSefaz};
-use crate::modelo::nfe_emissao::{motivo_da_denegada, DesfechoNfeEmissao, OUTRO_CONTEUDO};
+use crate::modelo::nfe_emissao::{
+    motivo_da_denegada, numero_e_serie, DesfechoNfeEmissao, OUTRO_CONTEUDO,
+};
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
-use crate::modelo::nfe_resultados::ResumoDaRetomada;
+use crate::modelo::nfe_rascunho::Rascunho;
+use crate::modelo::nfe_resultados::{
+    Destino, LinhaDaRetomada, ResumoDaRetomada, TEXTO_SEGUE_INUTILIZADA,
+};
 use crate::servicos::{
     corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
 };
@@ -45,6 +51,15 @@ enum Feito {
         bool,
     ),
 }
+
+/// A janela reaberta com a venda que ja tinha sido enviada.
+pub(super) const VENDA_JA_ENVIADA: &str = "Ela foi enviada antes de a janela fechar, e daqui não se sabe se a nota saiu. Use Retomar em Notas e confira se a venda está na lista antes de enviar de novo: outro envio pode ser uma segunda nota.";
+
+/// O envio caiu sem dizer de que nota era, e a retomada ja' passou por todas.
+const CONFIRA_A_VENDA: &str = "O envio parou no meio, e o Retomar já passou por todas as notas que esperavam a SEFAZ. Confira na lista de notas se esta venda está lá antes de emitir outra.";
+
+/// A nota da tela nao esta mais na pasta: Retomar nao a acha, e a venda pode ter saido em outra.
+const NOTA_FORA_DA_PASTA: &str = "Esta nota não está mais na pasta de notas: não há o que retomar por aqui. Confira na lista de notas, e com a chave no portal da SEFAZ, se a venda já saiu antes de emitir outra.";
 
 impl NovaNfe {
     /// O ambiente da NF-e em vigor.
@@ -197,7 +212,7 @@ impl NovaNfe {
             self.status = None;
         } else {
             self.fase = Fase::Enviando(Etapa::Certificado);
-            self.rejeicao = None;
+            self.rejeicao = self.aviso_de_enviada();
         }
         self.nao_saiu = None;
         cx.notify();
@@ -235,6 +250,14 @@ impl NovaNfe {
             },
             _ => None,
         };
+        // o rascunho vai ao disco com a identidade da venda e a marca de enviada ANTES do envio: se o programa cair no meio, a
+        // janela reaberta avisa, e o novo envio da mesma venda e' recusado nomeando a nota que ja saiu
+        let venda = self.dados.identidade().to_string();
+        let marcado = matches!(acao, Acao::Enviar | Acao::Epec).then(|| Rascunho {
+            dados: self.dados.clone(),
+            passo: self.passo,
+            enviada: true,
+        });
         let chave_pendente = match &anterior {
             Fase::Desfecho(d) => chave_do(d),
             _ => None,
@@ -261,6 +284,8 @@ impl NovaNfe {
                     this.update_in(cx, |this, window, cx| {
                         this.fase = anterior;
                         this.verificando = false;
+                        // a gravacao agendada passou enquanto o certificado abria
+                        this.gravar_rascunho(cx);
                         this.pedir_senha(acao, erro, window, cx);
                     })
                     .ok();
@@ -298,12 +323,51 @@ impl NovaNfe {
                     let mudou = this.o_cadastro_mudou(lido, window, cx);
                     if mudou {
                         this.fase = volta;
+                        this.gravar_rascunho(cx);
                         this.conferir_de_novo(window, cx);
                     }
                     mudou
                 });
                 // a janela fechou, ou a pessoa confere de novo: nada saiu
                 if !matches!(mudou, Ok(false)) {
+                    return;
+                }
+            }
+            if let Some(r) = marcado {
+                // a gravacao de antes que ainda nao terminou nao poe por cima o rascunho sem a marca
+                let Ok((versao, gravado)) = this.update(cx, |this, _| {
+                    this.versao += 1;
+                    (this.versao, Arc::clone(&this.rascunho_gravado))
+                }) else {
+                    // a janela fechou: nada saiu
+                    return;
+                };
+                let (s2, c2) = (Arc::clone(&servicos), config.clone());
+                let gravou = cx
+                    .background_spawn(async move {
+                        let mut ultima = gravado
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        *ultima = versao;
+                        s2.gravar_rascunho_nfe(&c2, &r)
+                    })
+                    .await;
+                if gravou.is_err() {
+                    this.update(cx, |this, cx| {
+                        let pendencias = vec![crate::modelo::nfe_nova::PendenciaNfe {
+                            passo: PassoNfe::Conferir,
+                            item: None,
+                            mensagem: "Não foi possível guardar o rascunho da venda na pasta de notas, e nada foi enviado.".into(),
+                            como_resolver: "Veja se há espaço no disco e se a pasta aceita gravação, e envie de novo.".into(),
+                        }];
+                        this.terminou(
+                            Feito::Desfecho(DesfechoNfeEmissao::Recusada { pendencias }),
+                            anterior,
+                            cx,
+                        );
+                    })
+                    // CALADO-OK: a janela fechou, e nada saiu
+                    .ok();
                     return;
                 }
             }
@@ -327,7 +391,7 @@ impl NovaNfe {
                             Some(chave) => {
                                 corrigir_nfe_em_epec(fabrica, preparo, config, pedido, chave).await
                             }
-                            None => emitir_nfe(fabrica, preparo, config, pedido).await,
+                            None => emitir_nfe(fabrica, preparo, config, pedido, &venda).await,
                         })
                     }
                     Acao::Epec => Feito::Desfecho(
@@ -338,6 +402,7 @@ impl NovaNfe {
                             pedido_json.unwrap_or_default(),
                             pendentes,
                             da_original,
+                            &venda,
                         )
                         .await,
                     ),
@@ -346,8 +411,19 @@ impl NovaNfe {
                         let r = retomar_nfe(fabrica, preparo, c3.clone()).await;
                         let novo = depois_da_retomada(&s3, &c3, chave_pendente, &r);
                         // o EPEC que nao vingou solta a nota que ele substituia: a venda volta a ser a dela
-                        let saiu =
-                            matches!(novo, Some((DesfechoNfeEmissao::Rejeitada { .. }, None)));
+                        let saiu = matches!(
+                            novo,
+                            Some((
+                                DesfechoNfeEmissao::Rejeitada { .. }
+                                    | DesfechoNfeEmissao::NumeroJaUsado { .. }
+                                    // outra janela a tirou da pasta
+                                    | DesfechoNfeEmissao::ConfiraNaLista {
+                                        em_outra: false,
+                                        ..
+                                    },
+                                None
+                            ))
+                        );
                         match da_original.filter(|_| saiu) {
                             Some(o) => {
                                 let dela = depois_da_retomada(&s3, &c3, Some(o), &r);
@@ -443,11 +519,32 @@ impl NovaNfe {
                     .filter(|l| matches!(l.gravidade, Gravidade::Aviso | Gravidade::Erro))
                     .cloned()
                     .collect();
+                // a chamada que caiu sem dizer de que nota era: resolvidas todas as que esperavam, a tela nao fica presa a ela
+                let espera = |l: &LinhaDaRetomada| {
+                    matches!(l.situacao, Some(Situacao::Pendente | Situacao::Epec))
+                };
+                let passou = if resumo.linhas.is_empty() {
+                    resumo.gravidade != Gravidade::Erro
+                } else {
+                    !resumo.linhas.iter().any(espera)
+                };
+                let sem_chave = matches!(&anterior, Fase::Desfecho(d)
+                    if matches!(&**d, DesfechoNfeEmissao::SemResposta { chave, .. } if chave.is_empty()));
+                let novo = novo.or_else(|| {
+                    (sem_chave && passou).then(|| {
+                        let d = DesfechoNfeEmissao::ConfiraNaLista {
+                            texto: CONFIRA_A_VENDA.into(),
+                            em_outra: false,
+                        };
+                        (d, None)
+                    })
+                });
                 self.retomada = Some(resumo);
                 let anterior = match self.original.take_if(|_| da_original) {
                     Some(o) => {
                         self.nao_saiu = Some(
-                            "A nota em contingência não foi registrada e saiu da lista: vale de novo a nota de antes.".into(),
+                            "A nota em contingência saiu da lista: vale de novo a nota de antes."
+                                .into(),
                         );
                         Fase::Desfecho(o)
                     }
@@ -512,7 +609,8 @@ impl NovaNfe {
             }
             DesfechoNfeEmissao::EpecRegistrado { .. }
             | DesfechoNfeEmissao::SemResposta { .. }
-            | DesfechoNfeEmissao::SefazFora { .. } => {
+            | DesfechoNfeEmissao::SefazFora { .. }
+            | DesfechoNfeEmissao::RecusaSemGravar { .. } => {
                 // nota na pasta (pendente ou em contingencia): o assistente fica com o desfecho, sem volta
                 let epec = matches!(d, DesfechoNfeEmissao::EpecRegistrado { .. });
                 self.fase = Fase::Desfecho(Box::new(d));
@@ -523,17 +621,30 @@ impl NovaNfe {
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
             }
-            DesfechoNfeEmissao::Denegada { .. } | DesfechoNfeEmissao::NumeroJaUsado { .. } => {
+            DesfechoNfeEmissao::Denegada { .. }
+            | DesfechoNfeEmissao::NumeroJaUsado { .. }
+            | DesfechoNfeEmissao::ConfiraNaLista { .. } => {
+                if d.a_venda_tem_nota() {
+                    self.apagar_rascunho(cx);
+                } else if matches!(d, DesfechoNfeEmissao::Denegada { .. }) {
+                    // a nota nao vale: outra desta venda, depois de resolvido o cadastro, e' outra emissao
+                    self.dados.venda.clear();
+                    self.gravar_o_rascunho(cx);
+                }
                 self.fase = Fase::Desfecho(Box::new(d));
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
             }
             DesfechoNfeEmissao::Rejeitada { passo, .. } => {
                 // volta a editar, com os dados intactos, no passo onde o problema se resolve
+                // a SEFAZ respondeu a esta venda: se outro envio dela tivesse nota na pasta, este nem sairia
+                self.ja_enviada = false;
                 self.passo = *passo;
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
+                // nada saiu: o rascunho perde a marca que o envio pos
+                self.gravar_rascunho(cx);
                 self.atualizar_o_contexto(cx);
             }
             DesfechoNfeEmissao::Recusada { pendencias } => {
@@ -543,10 +654,13 @@ impl NovaNfe {
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
+                self.gravar_rascunho(cx);
             }
             DesfechoNfeEmissao::EpecRecusado { .. } => {
+                self.ja_enviada = false;
                 self.rejeicao = Some(d);
                 self.fase = Fase::Editando;
+                self.gravar_rascunho(cx);
             }
         }
         self.rolagem.set_offset(gpui_kit::Point::default());
@@ -641,7 +755,15 @@ impl NovaNfe {
 
     /// Fecha o aviso de que a SEFAZ recusou (ou de que nada foi enviado).
     pub(super) fn fechar_rejeicao(&mut self, cx: &mut Context<Self>) {
-        self.rejeicao = None;
+        // fechada a recusa, o aviso de que a venda ja foi enviada volta, ate' a pessoa responder a ele
+        if matches!(
+            self.rejeicao,
+            Some(DesfechoNfeEmissao::ConfiraNaLista { .. })
+        ) {
+            self.ja_enviada = false;
+            self.gravar_rascunho(cx);
+        }
+        self.rejeicao = self.aviso_de_enviada();
         cx.notify();
     }
 }
@@ -652,6 +774,7 @@ pub(super) fn chave_do(d: &DesfechoNfeEmissao) -> Option<String> {
         DesfechoNfeEmissao::Autorizada { chave, .. }
         | DesfechoNfeEmissao::SemResposta { chave, .. }
         | DesfechoNfeEmissao::SefazFora { chave, .. }
+        | DesfechoNfeEmissao::RecusaSemGravar { chave, .. }
         | DesfechoNfeEmissao::EpecRegistrado { chave, .. } => Some(chave.clone()),
         _ => None,
     }
@@ -665,12 +788,22 @@ fn depois_da_retomada(
     chave: Option<String>,
     resumo: &ResumoDaRetomada,
 ) -> Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)> {
-    use rustnf_app::notas::nfe::Situacao;
-    let chave = chave?;
+    // a chamada que caiu sem dizer de que nota era vem com a chave vazia: nada se afirma dela
+    let chave = chave.filter(|c| !c.is_empty())?;
     let lida = servicos.ler_nfe(config, &chave);
     let enviada = resumo.linhas.iter().any(|l| l.chave == chave && l.enviada);
+    let linha = resumo.linhas.iter().find(|l| l.chave == chave);
+    let texto = linha.map(|l| crate::modelo::mascara::frase(&l.texto));
     // recusada de novo, em EPEC: sai corrigida com a mesma chave
     if let Some(r) = lida.as_ref().ok().map(|n| &n.registro) {
+        // com o numero inutilizado, a nota do EPEC nunca sera autorizada: nada a corrigir no formulario
+        if r.corrigivel() && r.recusa_de_inutilizado() {
+            let d = DesfechoNfeEmissao::ConfiraNaLista {
+                texto: crate::modelo::mascara::frase(TEXTO_SEGUE_INUTILIZADA),
+                em_outra: true,
+            };
+            return Some((d, None));
+        }
         if let Some(corrige) = CorrecaoNfe::da_linha(r).filter(|_| r.corrigivel()) {
             let desfecho = DesfechoNfeEmissao::Rejeitada {
                 cstat: String::new(),
@@ -684,17 +817,19 @@ fn depois_da_retomada(
         }
     }
     let desfecho = match lida {
-        Ok(n) if n.registro.situacao == Situacao::Autorizada => Some(DesfechoNfeEmissao::Autorizada {
-            chave,
-            numero: n.registro.numero.clone(),
-            serie: n.registro.serie.clone(),
-            protocolo: n.registro.protocolo.clone(),
-            guardada: !n.registro.outro_conteudo,
-            recuperada: !enviada,
-            avisos: (n.registro.outro_conteudo.then(|| OUTRO_CONTEUDO.into()))
-                .into_iter()
-                .collect(),
-        }),
+        Ok(n) if n.registro.situacao == Situacao::Autorizada => {
+            Some(DesfechoNfeEmissao::Autorizada {
+                chave,
+                numero: n.registro.numero.clone(),
+                serie: n.registro.serie.clone(),
+                protocolo: n.registro.protocolo.clone(),
+                guardada: !n.registro.outro_conteudo,
+                recuperada: !enviada,
+                avisos: (n.registro.outro_conteudo.then(|| OUTRO_CONTEUDO.into()))
+                    .into_iter()
+                    .collect(),
+            })
+        }
         Ok(n) if matches!(n.registro.situacao, Situacao::Denegada) => {
             Some(DesfechoNfeEmissao::Denegada {
                 motivo: motivo_da_denegada(n.registro.outro_conteudo),
@@ -708,22 +843,150 @@ fn depois_da_retomada(
                 numero: n.registro.numero.clone(),
                 serie: n.registro.serie.clone(),
                 protocolo: n.registro.protocolo_epec.clone(),
+                na_pasta: true,
+                // sem o protocolo, a pasta so' tem a situacao: ela nao guardou o EPEC, e a linha da retomada diz por que
+                aviso: n.registro.protocolo_epec.is_empty().then(|| {
+                    format!(
+                        "O EPEC está registrado, mas a pasta de notas não tem o protocolo dele: não peça de novo. {}",
+                        // CALADO-OK: sem a linha da retomada, a frase acima ja diz o que falta e o que nao fazer
+                        texto.clone().unwrap_or_default()
+                    )
+                }),
             })
         }
-        Ok(_) => None,
-        // saiu da pasta: a SEFAZ recusou e o numero voltou a ficar livre
-        Err(ErroTela::NotaAusente) => Some(DesfechoNfeEmissao::Rejeitada {
-            cstat: String::new(),
-            motivo: (resumo.linhas.iter())
-                .find(|l| l.chave == chave)
-                .map(|l| crate::modelo::mascara::frase(&l.texto))
-                .unwrap_or_default(),
-            o_que_fazer: "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.".into(),
-            passo: PassoNfe::Conferir,
-            numero: String::new(),
-            guia: None,
-        }),
-        Err(_) => None,
+        lida => {
+            let ausente = matches!(lida, Err(ErroTela::NotaAusente));
+            linha
+                .and_then(|l| pelo_destino(l, chave, ausente))
+                // outra janela a tirou da pasta, e ninguem sabe por aqui que fim ela levou
+                .or_else(|| {
+                    ausente.then(|| DesfechoNfeEmissao::ConfiraNaLista {
+                        texto: NOTA_FORA_DA_PASTA.into(),
+                        em_outra: false,
+                    })
+                })
+        }
     };
     desfecho.map(|d| (d, None))
+}
+
+/// O desfecho da nota que a pasta nao tem, ou de que nao sabe tudo. So' o que a SEFAZ respondeu solta a venda, e so' com a
+/// nota fora da pasta (`ausente`): a pasta que nao se le nao prova nada. `None` = o desfecho segue como estava.
+fn pelo_destino(
+    linha: &LinhaDaRetomada,
+    chave: String,
+    ausente: bool,
+) -> Option<DesfechoNfeEmissao> {
+    let motivo = crate::modelo::mascara::frase(&linha.texto);
+    let o_que_fazer = match linha.destino.as_ref()? {
+        // o EPEC existe, com a nota na pasta ou nao: a tela nao oferece outro
+        Destino::ComEpec {
+            protocolo,
+            na_pasta,
+        } => {
+            let (numero, serie) = numero_e_serie(&chave);
+            return Some(DesfechoNfeEmissao::EpecRegistrado {
+                chave,
+                numero,
+                serie,
+                protocolo: protocolo.clone(),
+                aviso: Some(motivo),
+                na_pasta: *na_pasta,
+            });
+        }
+        _ if !ausente => return None,
+        // a venda e' a da outra nota (que pode nao valer tambem): nada a enviar daqui
+        d @ (Destino::Trocada | Destino::SemNota) => {
+            return Some(DesfechoNfeEmissao::ConfiraNaLista {
+                texto: motivo,
+                em_outra: *d == Destino::Trocada,
+            })
+        }
+        Destino::NumeroDeOutra => return Some(DesfechoNfeEmissao::NumeroJaUsado { texto: motivo }),
+        Destino::NumeroLivre => "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.",
+        Destino::NumeroGasto => "A nota saiu da lista, e o número dela não volta a ser usado. Confira os dados e envie de novo: a nota sai com o número seguinte.",
+    };
+    Some(DesfechoNfeEmissao::Rejeitada {
+        cstat: String::new(),
+        motivo,
+        o_que_fazer: o_que_fazer.into(),
+        passo: PassoNfe::Conferir,
+        numero: String::new(),
+        guia: None,
+    })
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    const CHAVE: &str = "35261011222333000181550010000000051123456704";
+
+    fn com(destino: Option<Destino>, ausente: bool) -> Option<DesfechoNfeEmissao> {
+        let linha = LinhaDaRetomada {
+            chave: CHAVE.into(),
+            numero: "5".into(),
+            texto: "o que houve".into(),
+            gravidade: Gravidade::Erro,
+            situacao: None,
+            enviada: true,
+            destino,
+        };
+        pelo_destino(&linha, CHAVE.into(), ausente)
+    }
+
+    /// So' a recusa e o EPEC vencido mandam enviar de novo; a venda que pode estar em outra nota, nao.
+    #[test]
+    fn so_a_venda_que_nao_saiu_volta_ao_formulario() {
+        for (destino, frase) in [
+            (Destino::NumeroLivre, "livre"),
+            (Destino::NumeroGasto, "número seguinte"),
+        ] {
+            let d = com(Some(destino.clone()), true);
+            assert!(
+                matches!(&d, Some(DesfechoNfeEmissao::Rejeitada { o_que_fazer, .. })
+                    if o_que_fazer.contains(frase)),
+                "{d:?}"
+            );
+            // a nota ainda na pasta, ou a pasta que nao se le: nada se solta
+            assert_eq!(com(Some(destino), false), None);
+        }
+        // trocada: a tela diz, e deixa comecar outra venda, sem levar esta de volta ao formulario
+        let d = com(Some(Destino::Trocada), true).unwrap();
+        assert!(
+            matches!(
+                &d,
+                DesfechoNfeEmissao::ConfiraNaLista { em_outra: true, .. }
+            ) && !d.deixa_pendente()
+                && d.a_venda_tem_nota(),
+            "{d:?}"
+        );
+        // a do EPEC tambem nao vale: o que foi digitado fica
+        let d = com(Some(Destino::SemNota), true).unwrap();
+        assert!(!d.a_venda_tem_nota() && !d.deixa_pendente(), "{d:?}");
+        assert_eq!(com(None, true), None);
+        let d = com(Some(Destino::NumeroDeOutra), true);
+        assert!(
+            matches!(&d, Some(DesfechoNfeEmissao::NumeroJaUsado { .. })),
+            "{d:?}"
+        );
+    }
+
+    /// O EPEC que existe tira da tela a oferta de outro, com a nota na pasta, fora dela ou com a pasta ilegivel.
+    #[test]
+    fn o_epec_registrado_nao_deixa_oferecer_outro() {
+        for (na_pasta, ausente) in [(true, false), (false, true)] {
+            let destino = Destino::ComEpec {
+                protocolo: "891".into(),
+                na_pasta,
+            };
+            let d = com(Some(destino), ausente).unwrap();
+            assert!(d.substituivel().is_none(), "{d:?}");
+            assert!(
+                matches!(&d, DesfechoNfeEmissao::EpecRegistrado { protocolo, na_pasta: p, .. }
+                    if protocolo == "891" && *p == na_pasta),
+                "{d:?}"
+            );
+        }
+    }
 }

@@ -74,15 +74,15 @@ pub use consulta::{
     consultar, danfe_da_pasta, danfe_do_xml, estado_do_servico, status, Consultada,
 };
 pub use duas_notas::DuasNotas;
-pub use emissao::{corrigir_em_epec, emitir, segura_a_chave, Emitida};
+pub use emissao::{corrigir_em_epec, emitir, numero_inutilizado, segura_a_chave, Emitida};
 pub(crate) use emissao::{emitir_corrigindo, preparar_e_gravar};
 pub use entrega::{
     cancelar_entrega, comprovar_entrega, entregas_valendo, registrar_insucesso, DadosComprovante,
     DadosInsucesso,
 };
 pub use eventos::{
-    cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, EpecRegistrado,
-    Inutilizada, Registrado,
+    cancelar, corrigir, epec, epec_substituindo, inutilizar, numero_ja_usado, separar_substitui,
+    AvisoDaPasta, EpecRegistrado, Inutilizada, Registrado,
 };
 pub use guia::{
     explicar_json, hoje_em_brasilia, lc214_json, ncm_do_pedido, ncm_e_codigo, ncm_json,
@@ -102,7 +102,7 @@ pub use resposta::{erro_do_evento, erro_do_resultado, json_do_resultado};
 pub use retomada::{erro_da_retomada, pendentes_json, retomar, Retomada};
 
 use crate::erro::Erro;
-use crate::notas::nfe::NotasNfe;
+use crate::notas::nfe::{ambiente_de, NotasNfe, Registro};
 
 /// Tudo de que uma acao precisa: o cliente da SEFAZ, o certificado que assina, a configuracao, a pasta de notas e o
 /// relogio (os testes fixam o relogio).
@@ -152,6 +152,26 @@ impl<'a, T: Transporte> Contexto<'a, T> {
     pub fn com_agora(mut self, agora: DateTime<Utc>) -> Self {
         self.agora = agora;
         self
+    }
+
+    /// A nota da pasta e' do ambiente em que o cliente esta? A SEFAZ do outro ambiente nao a conhece, e responderia que ela
+    /// nao existe. A linha que nao diz o ambiente passa: quem responde e' a SEFAZ.
+    pub(crate) fn no_ambiente_da_nota(&self, nota: &Registro, para: &str) -> Result<(), Erro> {
+        let (dela, agora) = (ambiente_de(&nota.ambiente), self.cliente.ambiente());
+        if nota.ambiente.is_empty() || dela == agora {
+            return Ok(());
+        }
+        Err(Erro::recusa(
+            "chNFe",
+            format!(
+                "a nota {} (serie {}) e' de {}, e a configuracao esta em {}: volte ao ambiente dela para {para}. Nada foi \
+                 enviado",
+                nota.numero,
+                nota.serie,
+                nome_do_ambiente(dela),
+                nome_do_ambiente(agora)
+            ),
+        ))
     }
 
     /// A pasta de notas, ou o erro que diz como configura-la.

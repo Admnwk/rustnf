@@ -74,6 +74,17 @@ impl Emitida {
             && matches!(self.situacao, Some(Situacao::Pendente | Situacao::Epec))
     }
 
+    /// A SEFAZ recusou, e a nota comum, que sairia da pasta, segue pendente nela: a pasta nao gravou a recusa, ou outra janela
+    /// ja a tinha retomado (daqui nao se distingue, e o caminho e' o mesmo: Retomar). A off-line fica mesmo.
+    #[must_use]
+    pub fn recusa_sem_gravar(&self) -> bool {
+        // com o numero de outra nota (539), a off-line tambem sairia
+        let off_line = self.chave.as_bytes().get(34) == Some(&b'9');
+        let sairia = matches!(self.resultado.desfecho, Desfecho::NumeroJaUsado { .. })
+            || (matches!(self.resultado.desfecho, Desfecho::Rejeitada { .. }) && !off_line);
+        sairia && self.situacao == Some(Situacao::Pendente)
+    }
+
     fn frase_da_nota(&self) -> String {
         let r = &self.resultado;
         match (&r.desfecho, self.situacao) {
@@ -95,20 +106,31 @@ impl Emitida {
             (Desfecho::Autorizada { .. }, _) => {
                 format!("{} A nota esta guardada na pasta de notas.", r.frase)
             }
+            (Desfecho::Rejeitada { cstat, .. }, None) if numero_inutilizado(cstat) => format!(
+                "{} O numero {} da serie {} esta inutilizado: emita de novo sem dizer o numero, e a nota sai com o seguinte.",
+                r.frase, self.numero, self.serie
+            ),
             (Desfecho::Rejeitada { .. }, None) => format!(
                 "{} O numero {} da serie {} continua livre: corrija o pedido e emita de novo.",
                 r.frase, self.numero, self.serie
             ),
             // recusada, e a pasta nao gravou a recusa
-            (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente))
-                if self.chave.as_bytes().get(34) != Some(&b'9') =>
-            {
+            _ if self.recusa_sem_gravar() => {
                 format!(
-                    "{} A pasta de notas nao gravou a recusa, e a nota (chave {}) segue pendente nela: retome os pendentes antes \
-                     de emitir de novo.",
+                    "{} A nota (chave {}) segue pendente na pasta de notas (ela nao gravou a recusa, ou outra janela ja tinha \
+                     retomado a nota): retome os pendentes antes de emitir de novo.",
                     r.frase, self.chave
                 )
             }
+            // a off-line e a do EPEC nao trocam de numero: com ele inutilizado, corrigir nao adianta
+            (
+                Desfecho::Rejeitada { cstat, .. },
+                Some(Situacao::Pendente | Situacao::Epec),
+            ) if numero_inutilizado(cstat) => format!(
+                "{} {}.",
+                r.frase,
+                correcao::segue_inutilizada(&self.numero.to_string(), &self.serie, &self.chave)
+            ),
             // a off-line recusada: o cupom ja foi entregue, o numero nao se solta
             (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente)) => format!(
                 "{} O consumidor ja tem o cupom, entao a nota segue pendente com a MESMA chave ({}): corrija o pedido e \
@@ -376,13 +398,20 @@ pub fn segura_a_chave(
     tp_amb: Option<&Value>,
     config: &crate::config::Config,
 ) -> Result<bool, Erro> {
+    Ok(nota_da_venda(notas, chave)?.is_some_and(|r| {
+        super::ambiente_do_pedido(tp_amb, config) != Ambiente::Producao
+            || r.ambiente != "homologacao"
+    }))
+}
+
+/// A nota da pasta que tem a venda de `chave`: ela mesma ou, se ja saiu da pasta, a do EPEC posto no lugar dela.
+fn nota_da_venda(notas: &NotasNfe, chave: &str) -> Result<Option<Registro>, ErroNotas> {
     match notas.registro(chave) {
-        Ok(r) => Ok(
-            super::ambiente_do_pedido(tp_amb, config) != Ambiente::Producao
-                || r.ambiente != "homologacao",
-        ),
-        Err(ErroNotas::NaoEncontrada) => Ok(false),
-        Err(e) => Err(e.into()),
+        Ok(r) => Ok(Some(r)),
+        Err(ErroNotas::NaoEncontrada) => {
+            Ok((notas.listar()?.into_iter()).find(|r| r.substitui == chave))
+        }
+        Err(e) => Err(e),
     }
 }
 
@@ -403,9 +432,9 @@ fn conferir_a_chave_anterior(
     if corrige.is_some_and(|c| c.registro.chave == chave) {
         return Ok(());
     }
-    let r = match notas.registro(&chave) {
-        Ok(r) => r,
-        Err(ErroNotas::NaoEncontrada) => return Ok(()),
+    let r = match nota_da_venda(notas, &chave) {
+        Ok(Some(r)) => r,
+        Ok(None) => return Ok(()),
         // a chave anotada nao e' chave de NF-e (registro de idempotencia estragado): nao ha como saber se a chamada
         // anterior emitiu, e emitir de novo pode fazer a segunda nota
         Err(ErroNotas::ChaveInvalida) => {
@@ -426,9 +455,10 @@ fn conferir_a_chave_anterior(
         ""
     };
     Err(Erro::Conflito(format!(
-        "esta chave de idempotencia ja emitiu a nota {} da serie {} (chave {chave}, {}){mais}: consulte-a em vez de emitir de novo",
+        "esta chave de idempotencia ja emitiu a nota {} da serie {} (chave {}, {}){mais}: consulte-a em vez de emitir de novo",
         r.numero,
         r.serie,
+        r.chave,
         r.situacao.texto()
     )))
 }
@@ -583,6 +613,12 @@ pub(super) fn aplicar_resultado(
     Ok(aplicar_e_ler(notas, nota, r, em_voo)?.map(|n| n.situacao))
 }
 
+/// A recusa diz que o numero esta inutilizado (206 na autorizacao, 662 no registro do EPEC): ele nunca mais serve.
+#[must_use]
+pub fn numero_inutilizado(cstat: &str) -> bool {
+    matches!(cstat, "206" | "662")
+}
+
 /// O [`aplicar_resultado`] que devolve a linha da nota como ficou na pasta.
 pub(super) fn aplicar_e_ler(
     notas: &NotasNfe,
@@ -630,16 +666,18 @@ pub(super) fn aplicar_e_ler(
                 return Ok(Some(atual));
             }
             // o numero se gasta antes de a nota sair da pasta: no meio, outra emissao o acharia livre
-            if matches!(r.desfecho, Desfecho::NumeroJaUsado { .. }) {
+            let de_outra = matches!(r.desfecho, Desfecho::NumeroJaUsado { .. });
+            let inutilizado = matches!(&r.desfecho, Desfecho::Rejeitada { cstat, .. } if numero_inutilizado(cstat));
+            if de_outra || inutilizado {
                 notas.consumir_numero(
                     ambiente_de(&nota.ambiente),
                     &nota.serie,
                     nota.numero_inteiro(),
                 )?;
-                // o consumidor ja levou este cupom: o que foi entregue a ele nao se perde
-                if atual.offline {
-                    notas.guardar_cupom_da_pasta(&atual)?;
-                }
+            }
+            // o consumidor ja levou este cupom: o que foi entregue a ele nao se perde
+            if de_outra && atual.offline {
+                notas.guardar_cupom_da_pasta(&atual)?;
             }
             if !em_voo {
                 notas.descartar_pendente(&nota.chave)?;

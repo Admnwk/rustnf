@@ -19,7 +19,7 @@ use rustnf_app::config::Config;
 use rustnf_app::notas::nfe::{NotasNfe, Situacao};
 use rustnf_app::segredo::Segredo;
 
-use super::nfe_nova::{Fase, NovaNfe};
+use super::nfe_nova::{Etapa, Fase, NovaNfe};
 use super::produtos::TelaProdutos;
 use super::testes_nota::{abrir_janela, SemConexao, CNPJ, SENHA};
 use super::testes_notas::esperar_ate;
@@ -31,6 +31,7 @@ use crate::demonstracao_nfe::{
 use crate::modelo::nfe_emissao::DesfechoNfeEmissao;
 use crate::modelo::nfe_lista::EscolhaDeNotas;
 use crate::modelo::nfe_nova::{CorrecaoNfe, PassoNfe};
+use crate::modelo::nfe_rascunho::Rascunho;
 use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
 use crate::servicos::{FuturoNcm, NcmSemRede, Relogio, Servicos, TabelaNcm};
 use crate::testes_comuns::PastaTemporaria;
@@ -637,6 +638,292 @@ fn nota_parada(cx: &mut TestAppContext) -> (Cenario, String) {
     (c, chave)
 }
 
+/// A recusa que a pasta nao gravou nao volta ao formulario: outro envio seria outra nota da mesma venda. E a chamada que caiu
+/// sem dizer de que nota era (chave vazia) nao afirma nada dela, e deixa seguir depois da retomada de todas.
+#[gpui_kit::test]
+fn a_recusa_sem_gravar_e_a_chave_vazia_seguem_no_retomar(cx: &mut TestAppContext) {
+    let (c, chave) = nota_parada(cx);
+    let (numero, serie) = ("3".to_string(), "1".to_string());
+    let presa = DesfechoNfeEmissao::RecusaSemGravar {
+        chave: chave.clone(),
+        numero: numero.clone(),
+        serie: serie.clone(),
+        texto: "Recusada.".into(),
+    };
+    let sem_chave = DesfechoNfeEmissao::SemResposta {
+        chave: String::new(),
+        numero,
+        serie,
+        outra_nota: None,
+    };
+    for d in [presa, sem_chave] {
+        c.nova.update(cx, |n, cx| {
+            n.fase = Fase::Editando;
+            n.retomada = None;
+            n.terminou_no_ensaio(d, cx);
+        });
+        cx.run_until_parked();
+        assert!(existe(cx, &c, "nfe-retomar"));
+        assert!(!existe(cx, &c, "nfe-enviar") && !existe(cx, &c, "nfe-nova-nota-limpa"));
+    }
+    let retomar = |cx: &mut TestAppContext| {
+        c.nova.update(cx, |n, _| n.retomada = None);
+        clicar(cx, &c, "nfe-retomar");
+        let nova = c.nova.clone();
+        esperar_ate(cx, "a retomada", move |cx| {
+            cx.update(|cx| nova.read(cx).retomada.is_some())
+        });
+    };
+    // a SEFAZ segue parada: a nota pode ser esta, e a venda nao se solta
+    retomar(cx);
+    assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if d.deixa_pendente()));
+    assert!(!existe(cx, &c, "nfe-nova-nota-limpa"));
+    // nada mais espera a SEFAZ: a tela manda conferir a lista, e tem saida
+    NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .descartar_pendente(&chave)
+        .unwrap();
+    retomar(cx);
+    assert!(matches!(fase(cx, &c), Fase::Desfecho(d) if matches!(&*d,
+        DesfechoNfeEmissao::ConfiraNaLista { texto, em_outra: false }
+            if texto.contains("Confira na lista") && !texto.contains("não está mais"))));
+    assert!(existe(cx, &c, "nfe-nova-nota-limpa"));
+}
+
+/// A venda enviada sem se saber se saiu: a janela reaberta traz o que foi digitado com o aviso, ate' a pessoa dizer que entendeu.
+#[gpui_kit::test]
+fn a_janela_reaberta_avisa_que_a_venda_ja_foi_enviada(cx: &mut TestAppContext) {
+    let (c, _) = nota_parada(cx);
+    let marcado = |cx: &mut TestAppContext, espera: bool| {
+        let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+        esperar_ate(cx, "a marca do rascunho", move |_| {
+            (servicos.ler_rascunho_nfe(&config)).is_some_and(|r| r.enviada == espera)
+        });
+    };
+    marcado(cx, true);
+    let (janela, raiz) = abrir_janela(cx, Arc::clone(&c.servicos), 1300., 3200.);
+    cx.run_until_parked();
+    let nova = cx.update(|cx| raiz.read(cx).nova_nfe.clone());
+    let n2 = nova.clone();
+    esperar_ate(cx, "o rascunho recuperado", move |cx| {
+        cx.update(|cx| n2.read(cx).recuperado)
+    });
+    cx.update(|cx| {
+        let n = nova.read(cx);
+        assert!(!n.dados.vazio());
+        assert!(
+            matches!(&n.rejeicao, Some(DesfechoNfeEmissao::ConfiraNaLista { texto, .. })
+                if texto.contains("segunda nota"))
+        );
+    });
+    cx.update(|cx| {
+        raiz.update(cx, |r, cx| {
+            r.ir_para(Tela::NovaNota, cx);
+            r.escolher_notas(EscolhaDeNotas::Nfe, cx);
+        });
+    });
+    cx.run_until_parked();
+    // com o pedido no ar, nem a nota em branco nem o "Entendi": a resposta cairia sobre a venda seguinte
+    let dados = cx.update(|cx| nova.read(cx).dados.clone());
+    cx.update(|cx| nova.update(cx, |n, _| n.fase = Fase::Enviando(Etapa::Certificado)));
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-nota-em-branco", cx);
+        window.click("nfe-fechar-rejeicao", cx);
+        nova.update(cx, |n, cx| n.limpar(window, cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        nova.update(cx, |n, _| {
+            assert!(matches!(n.fase, Fase::Enviando(_)) && n.dados == dados && n.ja_enviada);
+            n.fase = Fase::Editando;
+        });
+    });
+    marcado(cx, true);
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-fechar-rejeicao", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    marcado(cx, false);
+    // mesmo assim, o novo envio da mesma venda nao sai: a identidade dela ja tem uma nota na pasta
+    let antes = (c.transporte.chamadas_de(AUT), notas_da_pasta(&c).len());
+    let n2 = nova.clone();
+    esperar_ate(cx, "a conferência", move |cx| {
+        cx.update(|cx| n2.read(cx).pode_enviar())
+    });
+    cx.update_window(janela.into(), |_, window, cx| {
+        nova.update(cx, |n, cx| n.enviar(window, cx));
+    })
+    .unwrap();
+    let n2 = nova.clone();
+    esperar_ate(cx, "a recusa da segunda nota", move |cx| {
+        cx.update(|cx| {
+            matches!(&n2.read(cx).rejeicao, Some(DesfechoNfeEmissao::Recusada { pendencias })
+                if pendencias[0].mensagem.contains("já tem nota"))
+        })
+    });
+    assert_eq!(
+        (c.transporte.chamadas_de(AUT), notas_da_pasta(&c).len()),
+        antes
+    );
+    // e ha' saida para a venda seguinte
+    cx.update_window(janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("nfe-nota-em-branco", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let n = nova.read(cx);
+        assert!(n.dados.vazio() && n.dados.venda.is_empty() && n.rejeicao.is_none());
+    });
+}
+
+/// Esvaziado, o formulario e' outra venda na hora, sem esperar a gravacao do rascunho.
+#[gpui_kit::test]
+fn o_formulario_esvaziado_nao_guarda_a_identidade(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    cx.update(|cx| {
+        c.nova.update(cx, |n, cx| {
+            n.dados.nome = "Cliente".into();
+            let venda = n.dados.identidade().to_string();
+            n.mudou(cx);
+            assert_eq!(n.dados.venda, venda);
+            n.dados.nome.clear();
+            n.mudou(cx);
+            n.dados.nome = "Outro cliente".into();
+            n.mudou(cx);
+            assert_ne!(n.dados.identidade(), venda);
+        });
+    });
+}
+
+/// O rascunho vai ao disco com a marca ANTES do envio: se ele nao grava, nada sai.
+#[gpui_kit::test]
+fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    // um diretorio no lugar do arquivo
+    let arquivo = c.notas.join(crate::modelo::nfe_rascunho::ARQUIVO);
+    if arquivo.exists() {
+        std::fs::remove_file(&arquivo).unwrap();
+    }
+    std::fs::create_dir_all(arquivo.join("x")).unwrap();
+    clicar(cx, &c, "nfe-enviar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a recusa", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).rejeicao, Some(DesfechoNfeEmissao::Recusada { pendencias })
+                if pendencias[0].mensagem.contains("nada foi enviado"))
+        })
+    });
+    assert_eq!(c.transporte.chamadas_de(AUT), 0);
+}
+
+/// O rascunho ja nasce com a identidade da venda, e a pergunta a' SEFAZ no meio da digitacao nao perde a ultima edicao.
+#[gpui_kit::test]
+fn o_rascunho_nasce_com_a_identidade_e_leva_a_ultima_edicao(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    digitar(cx, &c, "nfe-Nome", "Cliente digitado");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| n.verificar_a_sefaz(window, cx));
+    })
+    .unwrap();
+    cx.executor().advance_clock(Duration::from_millis(900));
+    cx.run_until_parked();
+    let (servicos, config) = (Arc::clone(&c.servicos), c.config.clone());
+    esperar_ate(cx, "o rascunho com a identidade", move |_| {
+        (servicos.ler_rascunho_nfe(&config))
+            .is_some_and(|r| r.dados.nome == "Cliente digitado" && !r.dados.venda.is_empty())
+    });
+}
+
+/// A venda que ja esta em outra nota nao volta ao formulario: o rascunho dela sai.
+#[gpui_kit::test]
+fn a_venda_em_outra_nota_nao_volta_ao_formulario(cx: &mut TestAppContext) {
+    let (c, _) = nota_parada(cx);
+    c.nova.update(cx, |n, cx| {
+        let rascunho = Rascunho {
+            dados: n.dados.clone(),
+            passo: n.passo,
+            enviada: true,
+        };
+        (n.servicos.gravar_rascunho_nfe(&n.config, &rascunho)).unwrap();
+        assert!(n.servicos.ler_rascunho_nfe(&n.config).is_some());
+        n.terminou_no_ensaio(
+            DesfechoNfeEmissao::ConfiraNaLista {
+                texto: "Trocada.".into(),
+                em_outra: true,
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert!(n.servicos.ler_rascunho_nfe(&n.config).is_none());
+    });
+}
+
+/// Outra janela tirou a nota da pasta: a tela diz isso, em vez de seguir so' com "sem resposta" e nada a retomar.
+#[gpui_kit::test]
+fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext) {
+    let (c, chave) = nota_parada(cx);
+    NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .descartar_pendente(&chave)
+        .unwrap();
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    match fase(cx, &c) {
+        Fase::Desfecho(d) => assert!(
+            matches!(&*d, DesfechoNfeEmissao::ConfiraNaLista { texto, em_outra: false }
+                if texto.contains("não está mais na pasta")),
+            "{d:?}"
+        ),
+        _ => panic!("a venda voltou ao formulário"),
+    }
+    assert!(existe(cx, &c, "nfe-confira-na-lista"));
+    // e ha' saida: o assistente limpo para outra venda
+    assert!(!existe(cx, &c, "nfe-retomar"));
+    clicar(cx, &c, "nfe-nova-nota-limpa");
+    assert!(matches!(fase(cx, &c), Fase::Editando));
+}
+
+/// A pasta que nao se le nao prova que a SEFAZ recusou: a tela nao diz que o numero esta livre nem volta ao formulario.
+#[gpui_kit::test]
+fn a_retomada_com_a_pasta_ilegivel_nao_solta_a_nota(cx: &mut TestAppContext) {
+    let (c, chave) = nota_parada(cx);
+    let indice = c.notas.join("nfe/indice.json");
+    assert!(indice.is_file());
+    std::fs::write(&indice, "x").unwrap();
+    assert_eq!(
+        c.servicos.ler_nfe(&c.config, &chave).err(),
+        Some(crate::servicos::ErroTela::LeituraDaPasta)
+    );
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    match fase(cx, &c) {
+        Fase::Desfecho(d) => assert!(
+            matches!(&*d, DesfechoNfeEmissao::SefazFora { chave: k, .. }
+                | DesfechoNfeEmissao::SemResposta { chave: k, .. } if *k == chave),
+            "{d:?}"
+        ),
+        _ => panic!("a tela voltou ao formulário com a nota em aberto"),
+    }
+    assert!(cx.update(|cx| c.nova.read(cx).rejeicao.is_none()));
+}
+
 #[gpui_kit::test]
 fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestAppContext) {
     let (c, primeira) = nota_parada(cx);
@@ -669,14 +956,14 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
     assert!(existe(cx, &c, "nfe-original-do-epec"));
     assert!(!existe(cx, &c, "nfe-epec-no-lugar"));
     // a tela que parou no servico fora do ar mostra o EPEC que a retomada acha registrado, com a original ligada
-    let fora = DesfechoNfeEmissao::SefazFora {
+    let parada = || DesfechoNfeEmissao::SefazFora {
         chave: epec.chave.clone(),
         numero: "4".into(),
         serie: "1".into(),
         motivo: "Servico paralisado.".into(),
     };
     c.nova.update(cx, |n, cx| {
-        n.fase = Fase::Desfecho(Box::new(fora));
+        n.fase = Fase::Desfecho(Box::new(parada()));
         cx.notify();
     });
     cx.run_until_parked();
@@ -689,6 +976,44 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         })
     });
     assert!(existe(cx, &c, "nfe-original-do-epec"));
+    assert!(!existe(cx, &c, "nfe-epec-fora-da-pasta"));
+    // a pasta que tem so' a situacao, sem o registro do EPEC: a tela avisa
+    let indice = c.notas.join("nfe/indice.json");
+    let texto = std::fs::read_to_string(&indice).unwrap();
+    assert!(texto.contains(&epec.protocolo_epec) && !epec.protocolo_epec.is_empty());
+    std::fs::write(&indice, texto.replace(&epec.protocolo_epec, "")).unwrap();
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(parada()));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o aviso do EPEC fora da pasta", move |cx| {
+        cx.update(|cx| {
+            matches!(&nova.read(cx).fase, Fase::Desfecho(d)
+                if matches!(&**d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), .. }
+                    if a.contains("não tem o protocolo")))
+        })
+    });
+    assert!(existe(cx, &c, "nfe-epec-fora-da-pasta"));
+    assert!(existe(cx, &c, "nfe-depois-do-epec"));
+    // a nota que nem esta na pasta: a tela nao manda retomar
+    let sumiu = DesfechoNfeEmissao::EpecRegistrado {
+        chave: epec.chave.clone(),
+        numero: "4".into(),
+        serie: "1".into(),
+        protocolo: "1".into(),
+        aviso: Some("a nota não está na pasta".into()),
+        na_pasta: false,
+    };
+    c.nova.update(cx, |n, cx| {
+        n.fase = Fase::Desfecho(Box::new(sumiu));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "nfe-epec-fora-da-pasta"));
+    assert!(!existe(cx, &c, "nfe-depois-do-epec"));
     // a nota do EPEC sai autorizada na mesma retomada que pede a baixa da primeira: o pedido fica na tela
     let da_primeira = LinhaDaRetomada {
         chave: primeira,
@@ -697,6 +1022,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Aviso,
         situacao: Some(Situacao::Pendente),
         enviada: false,
+        destino: None,
     };
     let autorizada = DesfechoNfeEmissao::Autorizada {
         chave: epec.chave.clone(),
@@ -714,6 +1040,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Erro,
         situacao: Some(Situacao::Epec),
         enviada: true,
+        destino: None,
     };
     let resumo = ResumoDaRetomada {
         gravidade: da_primeira.gravidade,
@@ -857,6 +1184,14 @@ fn a_contingencia_que_nao_saiu_volta_a_nota_sem_resposta(cx: &mut TestAppContext
     });
     assert!(existe(cx, &c, "nfe-nao-saiu"));
     assert_eq!(c.transporte.chamadas_de(EVT), 0);
+    // a nota do EPEC nao esta na pasta: a tela volta a' original, que segue pendente, e nao solta a venda
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    mesma(cx);
+    assert!(existe(cx, &c, "nfe-retomar") && !existe(cx, &c, "nfe-nova-nota-limpa"));
 }
 
 #[gpui_kit::test]

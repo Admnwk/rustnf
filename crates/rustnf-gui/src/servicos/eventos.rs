@@ -19,6 +19,7 @@ use rustnf_app::config::Config;
 use rustnf_app::emissao::consultar_completa;
 use rustnf_app::eventos::{marcar_analise_fiscal, registrar_evento_completo};
 use rustnf_app::notas::{Notas, Registro};
+use rustnf_app::por_ambiente::dps_de_outro_ambiente;
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::{FabricaDeEmissor, Preparo, Servicos};
@@ -205,7 +206,7 @@ pub async fn conferir_evento(
     }
     let emissor = match fabrica.criar(preparo) {
         Ok(e) => e,
-        Err(e) => return recusado(e.texto()),
+        Err(e) => return DesfechoDoCancelamento::conferencia_nao_feita(&e.texto()),
     };
     let r = emissor.consultar_evento(&chave, tipo.codigo(), 1).await;
     let marcada = (r.ok() && tipo == TipoDeEvento::AnaliseFiscal)
@@ -214,7 +215,7 @@ pub async fn conferir_evento(
             (None, falhou) => falhou.then_some(false),
         })
         .flatten();
-    DesfechoDoCancelamento::da_conferencia(r.status, marcada)
+    DesfechoDoCancelamento::da_conferencia(&r, marcada)
 }
 
 /// Consulta a nota pela serie e pelo numero da DPS: monta o Id com o `[emitente]`, pergunta a Sefin que nota a DPS
@@ -258,7 +259,15 @@ pub async fn consultar_dps_nota(
             }
             DesfechoDaConsulta::de(c, &chave)
         }
-        Status::NaoEncontrada => DesfechoDaConsulta::NaoEncontrada,
+        Status::NaoEncontrada => {
+            let (notas, _) = super::notas::abrir_pasta(&config);
+            match notas.and_then(|n| dps_de_outro_ambiente(&n, &id, emissor.ambiente())) {
+                Some(aviso) => DesfechoDaConsulta::OutroAmbiente {
+                    texto: frase(&aviso),
+                },
+                None => DesfechoDaConsulta::NaoEncontrada,
+            }
+        }
         Status::Erro if da_dps.http == 0 && da_dps.detalhe.is_empty() => {
             DesfechoDaConsulta::Recusada {
                 texto: frase(&da_dps.frase),

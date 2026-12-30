@@ -22,8 +22,8 @@ use rustnf_app::erro::Erro;
 use rustnf_app::nfe::{Baixada, Contagem, Manifestada, Sincronizada};
 
 use super::certificado::Gravidade;
-use super::mascara::frase;
-use super::nfe_eventos::DesfechoNfe;
+use super::mascara::{frase, PEDIDO_EM_ABERTO};
+use super::nfe_eventos::{motivo_da_pasta, DesfechoNfe, OUTRO_EM_ABERTO, SERVICO_PARADO};
 use super::nfe_recebidas::{hora_de_brasilia, RespostaDada};
 use super::nfe_resultados::contagem;
 
@@ -295,6 +295,8 @@ pub enum DesfechoBaixa {
     Completa {
         /// A ciencia foi registrada por este pedido.
         ciencia_registrada: bool,
+        /// O que falhou depois da ciencia (a pasta que nao a gravou).
+        aviso: Option<String>,
     },
     /// Veio so' o resumo (a SEFAZ ainda nao liberou a nota).
     SoResumo {
@@ -327,7 +329,101 @@ pub enum DesfechoBaixa {
     },
 }
 
+/// A resposta registrada que a pasta nao gravou.
+const RESPOSTA_FORA_DA_PASTA: &str = "A SEFAZ registrou a resposta, mas a pasta de notas não pôde ser atualizada. Não repita o pedido: a lista ainda mostra a situação de antes.";
+
+/// O que falhou depois da ciencia registrada: a pasta que nao a gravou e a busca da nota completa.
+fn aviso_da_baixa(b: &Baixada) -> Option<String> {
+    let pasta = b.ciencia.as_ref().and_then(|c| c.aviso.as_ref());
+    let partes: Vec<String> = pasta
+        .map(|a| format!("{RESPOSTA_FORA_DA_PASTA} {}", motivo_da_pasta(a)))
+        .into_iter()
+        .chain(b.falha.as_ref().map(|e| {
+            format!(
+                "A busca da nota completa falhou: {}.",
+                frase(&e.mensagem()).trim_end_matches('.')
+            )
+        }))
+        .collect();
+    (!partes.is_empty()).then(|| partes.join(" "))
+}
+
+/// A ciencia entrou e a nota completa ainda nao veio: por que, e quando tentar.
+fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>, falhou: bool) -> String {
+    let motivo = motivo_depois_da_ciencia(d);
+    match (aviso, d) {
+        (None, _) => format!("A ciência foi registrada, mas {motivo}"),
+        // a consulta de depois nao foi feita ou nao se gravou: so' o aviso a explica
+        (Some(a), DesfechoDfe::Localizado) if falhou => format!(
+            "A ciência foi registrada na SEFAZ, e a nota completa ainda não está na pasta. Atenção: {a}"
+        ),
+        // sem repetir a ciencia: a nota completa chega pela busca
+        (Some(a), DesfechoDfe::Localizado) => format!(
+            "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa: busque notas novas daqui a pouco. Atenção: {a}"
+        ),
+        (Some(a), _) => format!("A ciência foi registrada, mas {motivo} Atenção: {a}"),
+    }
+}
+
+fn motivo_depois_da_ciencia(d: &DesfechoDfe) -> String {
+    match d {
+        DesfechoDfe::Localizado => "a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into(),
+        DesfechoDfe::Aguarde { ate, .. } | DesfechoDfe::ConsumoIndevido { ate } => format!(
+            "o Ambiente Nacional pediu para esperar antes de buscar a nota completa. {}",
+            depois_das(Some(*ate))
+        ),
+        DesfechoDfe::Rejeitada { cstat, motivo } => format!(
+            "o Ambiente Nacional recusou a busca da nota completa: {} (código {cstat}).",
+            frase(motivo)
+        ),
+        DesfechoDfe::NaoLocalizado => {
+            "o Ambiente Nacional não achou a nota completa agora. Busque notas novas mais tarde.".into()
+        }
+        _ => "o Ambiente Nacional não respondeu à busca da nota completa. Tente baixar de novo daqui a pouco.".into(),
+    }
+}
+
 impl DesfechoBaixa {
+    /// A ciencia saiu e ficou sem resposta: pode estar registrada. A falha da consulta, antes dela, nao deixa nada em aberto.
+    #[must_use]
+    pub fn ciencia_em_aberto(&self) -> bool {
+        matches!(self, Self::CienciaNaoRegistrada(d) if d.talvez_registrado())
+    }
+
+    /// A tela oferece baixar de novo agora: a consulta que falhou, ou a ciencia sem confirmacao ou nao registrada. A recusa e a
+    /// ordem de esperar nao: repetir ja' so' estende o bloqueio.
+    #[must_use]
+    pub fn pode_tentar(&self) -> bool {
+        match self {
+            Self::SemResposta { .. } => true,
+            Self::CienciaNaoRegistrada(d) => d.deixa_em_aberto(),
+            _ => false,
+        }
+    }
+
+    /// O desfecho de uma nova tentativa quando a ciencia de antes ficou sem resposta (`em_aberto`): so' a nota baixada, o resumo
+    /// e o que a SEFAZ disse da ciencia decidem.
+    #[must_use]
+    pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
+        let d = match self {
+            Self::Completa { .. } | Self::SoResumo { .. } => return self,
+            _ if !em_aberto => return self,
+            Self::CienciaNaoRegistrada(d) => d.com_o_de_antes(true),
+            // o Ambiente Nacional respondeu a' consulta: a ciencia segue em aberto, e repetir na hora nao se oferece
+            outro @ (Self::Espera { .. } | Self::Recusada { .. } | Self::NaoLocalizada) => {
+                DesfechoNfe::Rejeitado {
+                    codigo: String::new(),
+                    descricao: format!("{}. {}", outro.titulo(), outro.texto()),
+                    orientacao: PEDIDO_EM_ABERTO.into(),
+                }
+            }
+            outro => DesfechoNfe::SemResposta {
+                texto: format!("{}. {} {PEDIDO_EM_ABERTO}", outro.titulo(), outro.texto()),
+            },
+        };
+        Self::CienciaNaoRegistrada(Box::new(d))
+    }
+
     /// O desfecho do que `baixar` devolveu.
     #[must_use]
     pub fn da_baixa(r: Result<Baixada, Erro>) -> Self {
@@ -348,13 +444,15 @@ impl DesfechoBaixa {
         }
         let ciencia_registrada = b.ciencia.is_some();
         match &b.resultado.desfecho {
-            DesfechoDfe::Localizado if b.completa => Self::Completa { ciencia_registrada },
+            DesfechoDfe::Localizado if b.completa => Self::Completa {
+                ciencia_registrada,
+                aviso: aviso_da_baixa(&b),
+            },
+            d if ciencia_registrada => Self::SoResumo {
+                texto: depois_da_ciencia(d, aviso_da_baixa(&b).as_deref(), b.falha.is_some()),
+            },
             DesfechoDfe::Localizado => Self::SoResumo {
-                texto: if ciencia_registrada {
-                    "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into()
-                } else {
-                    "A SEFAZ só entrega a nota completa a quem já respondeu sobre ela. Dê a ciência (ou outra resposta) para liberar a nota.".into()
-                },
+                texto: "A SEFAZ só entrega a nota completa a quem já respondeu sobre ela. Dê a ciência (ou outra resposta) para liberar a nota.".into(),
             },
             DesfechoDfe::NaoLocalizado => Self::NaoLocalizada,
             DesfechoDfe::Aguarde { ate, .. } | DesfechoDfe::ConsumoIndevido { ate } => {
@@ -369,6 +467,29 @@ impl DesfechoBaixa {
         }
     }
 
+    /// Outra resposta a' mesma nota (a confirmacao, por exemplo) ficou sem retorno: a baixa nao a decide.
+    #[must_use]
+    pub fn com_outra_em_aberto(self) -> Self {
+        let junto = |t: String| format!("{t} {OUTRO_EM_ABERTO}");
+        match self {
+            Self::Completa {
+                ciencia_registrada,
+                aviso,
+            } => Self::Completa {
+                ciencia_registrada,
+                aviso: Some(aviso.map_or_else(|| OUTRO_EM_ABERTO.to_string(), junto)),
+            },
+            Self::SoResumo { texto } => Self::SoResumo {
+                texto: junto(texto),
+            },
+            Self::CienciaNaoRegistrada(d) if !d.deixa_em_aberto() => {
+                Self::CienciaNaoRegistrada(Box::new(d.com_outro_em_aberto()))
+            }
+            // a espera, a consulta que falhou e a ciencia nao registrada nada dizem da outra resposta
+            d => d,
+        }
+    }
+
     /// A cor do aviso.
     #[must_use]
     pub fn gravidade(&self) -> Gravidade {
@@ -378,6 +499,7 @@ impl DesfechoBaixa {
                 Gravidade::Aviso
             }
             Self::NaoLocalizada | Self::Recusada { .. } | Self::Recusado { .. } => Gravidade::Erro,
+            Self::CienciaNaoRegistrada(_) if self.ciencia_em_aberto() => Gravidade::Aviso,
             Self::CienciaNaoRegistrada(d) => match **d {
                 DesfechoNfe::SemResposta { .. } | DesfechoNfe::NaoRegistrado => Gravidade::Aviso,
                 _ => Gravidade::Erro,
@@ -391,6 +513,9 @@ impl DesfechoBaixa {
         match self {
             Self::Completa { .. } => "Nota completa baixada",
             Self::SoResumo { .. } => "Ainda só o resumo",
+            Self::CienciaNaoRegistrada(_) if self.ciencia_em_aberto() => {
+                "A ciência ficou sem confirmação"
+            }
             Self::CienciaNaoRegistrada(_) => "A ciência não foi registrada",
             Self::Espera { .. } => "É cedo para buscar",
             Self::NaoLocalizada => "Nota não encontrada",
@@ -404,12 +529,20 @@ impl DesfechoBaixa {
     #[must_use]
     pub fn texto(&self) -> String {
         match self {
-            Self::Completa { ciencia_registrada } => if *ciencia_registrada {
-                "A ciência da operação foi registrada na SEFAZ e a nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
-            } else {
-                "A nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
+            Self::Completa {
+                ciencia_registrada,
+                aviso,
+            } => {
+                let texto = if *ciencia_registrada {
+                    "A ciência da operação foi registrada na SEFAZ e a nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
+                } else {
+                    "A nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
+                };
+                match aviso {
+                    Some(a) => format!("{texto} Atenção: {a}"),
+                    None => texto.into(),
+                }
             }
-            .into(),
             Self::SoResumo { texto }
             | Self::Recusada { texto }
             | Self::SemResposta { texto }
@@ -464,9 +597,14 @@ impl DesfechoNfe {
             Ok(m) => m,
             Err(e) => return Self::do_erro(&e),
         };
-        let sem_pasta = (!m.guardado && m.situacao.is_none()).then(|| {
-            "A resposta ficou só na SEFAZ: a nota não está na pasta de notas recebidas.".to_string()
-        });
+        let sem_pasta = if let Some(a) = &m.aviso {
+            Some(format!("{RESPOSTA_FORA_DA_PASTA} {}", motivo_da_pasta(a)))
+        } else {
+            (!m.guardado && m.situacao.is_none()).then(|| {
+                "A resposta ficou só na SEFAZ: a nota não está na pasta de notas recebidas."
+                    .to_string()
+            })
+        };
         match &m.resultado.desfecho {
             DesfechoEvento::Registrado { protocolo, .. } => Self::Registrado {
                 protocolo: protocolo.clone(),
@@ -487,7 +625,7 @@ impl DesfechoNfe {
             DesfechoEvento::NaoRegistrado => Self::NaoRegistrado,
             DesfechoEvento::Indisponivel { motivo, .. } => Self::SemResposta {
                 texto: format!(
-                    "{} Nada foi registrado: o serviço está parado. Tente de novo mais tarde.",
+                    "{} Nada foi registrado: {SERVICO_PARADO}",
                     frase(motivo)
                 ),
             },
@@ -521,6 +659,131 @@ pub fn resposta_registrada(tipo: TipoManifestacao) -> RespostaDada {
 mod testes {
     use super::*;
     use rustnf::nfe::sefaz::dfe::MotivoEspera;
+
+    #[test]
+    fn depois_da_ciencia_a_tela_diz_o_motivo_e_nao_esconde_a_espera() {
+        let ate = instante("2026-12-30T15:00:00Z");
+        let t = depois_da_ciencia(&DesfechoDfe::ConsumoIndevido { ate }, None, false);
+        assert!(t.contains("foi registrada") && t.contains("12:00"), "{t}");
+        assert!(!t.contains("alguns minutos"), "{t}");
+        let t = depois_da_ciencia(
+            &DesfechoDfe::Rejeitada {
+                cstat: "999".into(),
+                motivo: "erro".into(),
+            },
+            None,
+            false,
+        );
+        assert!(t.contains("código 999"), "{t}");
+        // a pasta que nao gravou a ciencia nao esconde a espera, nem a espera a esconde
+        for d in [
+            DesfechoDfe::Localizado,
+            DesfechoDfe::ConsumoIndevido { ate },
+        ] {
+            let t = depois_da_ciencia(&d, Some(RESPOSTA_FORA_DA_PASTA), false);
+            assert!(
+                t.contains("Não repita") && t.contains("foi registrada"),
+                "{t}"
+            );
+            let so_resumo = matches!(d, DesfechoDfe::Localizado);
+            assert_eq!(t.contains("12:00"), !so_resumo, "{t}");
+            assert_eq!(t.contains("busque notas novas"), so_resumo, "{t}");
+        }
+        let t = DesfechoBaixa::Completa {
+            ciencia_registrada: true,
+            aviso: Some(RESPOSTA_FORA_DA_PASTA.into()),
+        }
+        .texto();
+        assert!(t.contains("Não repita"), "{t}");
+    }
+
+    /// A ciencia que saiu e nao teve resposta segue em aberto ate' a SEFAZ dizer algo dela; a consulta que falhou antes, nao.
+    #[test]
+    fn a_ciencia_sem_resposta_so_se_fecha_com_a_resposta_dela() {
+        let sem = |texto: &str| {
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::SemResposta {
+                texto: texto.into(),
+            }))
+        };
+        assert!(sem("x").ciencia_em_aberto());
+        // a SEFAZ parada disse que nada foi registrado
+        assert!(!sem(&format!("Nada foi registrado: {SERVICO_PARADO}")).ciencia_em_aberto());
+        assert_eq!(sem("x").titulo(), "A ciência ficou sem confirmação");
+        let consulta = || DesfechoBaixa::SemResposta { texto: "x".into() };
+        assert!(!consulta().ciencia_em_aberto());
+        for d in [
+            consulta(),
+            sem(SERVICO_PARADO),
+            DesfechoBaixa::Espera { ate: None },
+            DesfechoBaixa::NaoLocalizada,
+            DesfechoBaixa::Recusada {
+                texto: "656".into(),
+            },
+            DesfechoBaixa::Recusado {
+                texto: "Certificado".into(),
+            },
+        ] {
+            assert_eq!(d.clone().com_o_de_antes(false), d);
+            let depois = d.com_o_de_antes(true);
+            assert!(depois.ciencia_em_aberto(), "{depois:?}");
+            assert_eq!(depois.texto().matches(PEDIDO_EM_ABERTO).count(), 1);
+        }
+        // a recusa do novo envio e a ordem de esperar deixam a ciencia em aberto, sem oferecer repetir na hora
+        let recusa = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
+            codigo: "656".into(),
+            descricao: "x".into(),
+            orientacao: "y".into(),
+        }));
+        let ate = Some(instante("2026-12-30T15:00:00Z"));
+        for d in [
+            recusa,
+            DesfechoBaixa::Espera { ate },
+            DesfechoBaixa::Recusada {
+                texto: "656".into(),
+            },
+            DesfechoBaixa::NaoLocalizada,
+        ] {
+            assert!(!d.pode_tentar() && !d.ciencia_em_aberto());
+            let depois = d.com_o_de_antes(true);
+            assert!(
+                depois.ciencia_em_aberto() && !depois.pode_tentar(),
+                "{depois:?}"
+            );
+        }
+        // outra resposta (a confirmacao) sem retorno: a baixa que deu certo e a ciencia recusada avisam dela
+        for d in [
+            DesfechoBaixa::Completa {
+                ciencia_registrada: true,
+                aviso: None,
+            },
+            DesfechoBaixa::SoResumo { texto: "x".into() },
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
+                codigo: "999".into(),
+                descricao: "x".into(),
+                orientacao: orientacao_da_recusa("999").into(),
+            })),
+        ] {
+            let d = d.com_outra_em_aberto();
+            let texto = d.texto();
+            assert!(texto.contains(OUTRO_EM_ABERTO), "{texto}");
+            assert!(!texto.contains("continua como estava"), "{texto}");
+            assert!(!d.ciencia_em_aberto());
+        }
+        let espera = DesfechoBaixa::Espera { ate }.com_o_de_antes(true).texto();
+        assert!(espera.contains("12:00"), "{espera}");
+        let nao = DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado));
+        assert!(sem("x").pode_tentar() && consulta().pode_tentar() && nao.pode_tentar());
+        // a nota que veio e a recusa da propria ciencia respondem
+        for d in [
+            DesfechoBaixa::Completa {
+                ciencia_registrada: true,
+                aviso: None,
+            },
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado)),
+        ] {
+            assert_eq!(d.clone().com_o_de_antes(true), d);
+        }
+    }
 
     fn instante(texto: &str) -> DateTime<Utc> {
         texto.parse().unwrap()

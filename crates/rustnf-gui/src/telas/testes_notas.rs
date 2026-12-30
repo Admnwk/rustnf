@@ -657,6 +657,26 @@ fn sem_resposta_o_reenvio_e_o_mesmo_pedido_e_conferir_diz_que_nao_foi_registrado
         vec![Situacao::Autorizada],
         "sem resposta nao marca"
     );
+    // o certificado que sumiu: nem conferir nem tentar de novo saem, e a pergunta segue em aberto
+    let pfx = c.notas.parent().unwrap().join("a.pfx");
+    let guardado = pfx.with_extension("guardado");
+    std::fs::rename(&pfx, &guardado).unwrap();
+    for botao in ["cancelamento-conferir", "cancelamento-tentar-de-novo"] {
+        let antes = desfecho_do_cancelamento(cx, &c);
+        clicar(cx, &c, botao);
+        esperar_ate(cx, "o motivo", |cx| {
+            let agora = desfecho_do_cancelamento(cx, &c);
+            agora.is_some() && (agora != antes || botao == "cancelamento-tentar-de-novo")
+        });
+        assert!(
+            matches!(
+                desfecho_do_cancelamento(cx, &c),
+                Some(DesfechoDoCancelamento::SemResposta { texto }) if texto.contains("certificado")
+            ),
+            "{botao}"
+        );
+    }
+    std::fs::rename(&guardado, &pfx).unwrap();
     // conferir na Sefin: nao ha cancelamento registrado
     clicar(cx, &c, "cancelamento-conferir");
     esperar_ate(cx, "conferencia", |cx| {

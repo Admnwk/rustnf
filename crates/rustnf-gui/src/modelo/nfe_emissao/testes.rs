@@ -328,7 +328,9 @@ fn cada_desfecho_do_envio_tem_o_seu_texto() {
 
 #[test]
 fn o_epec_diz_o_prazo_que_a_aplicacao_anota_e_o_que_fazer() {
-    let t = depois_do_epec();
+    // sem o protocolo na pasta, o DANFE da contingencia nao sai: a tela nao o promete
+    assert!(!depois_do_epec(false).contains("já pode acompanhar"));
+    let t = depois_do_epec(true);
     assert!(t.contains("168 horas"), "{t}");
     assert!(t.contains("Retomar"));
     assert!(O_QUE_E_EPEC.contains("fora do ar"));
@@ -427,14 +429,15 @@ fn a_outra_nota_da_venda_aparece_em_todo_desfecho() {
 #[test]
 fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
     let chave = "35261011222333000181550010000000051123456704";
-    let com = |situacao: Option<Situacao>| {
+    let parado = || DesfechoEvento::Indisponivel {
+        cstat: "108".into(),
+        motivo: "Servico Paralisado Momentaneamente".into(),
+    };
+    let feito = |desfecho: DesfechoEvento, situacao, aviso| {
         DesfechoNfeEmissao::do_epec(Ok(Registrado {
             chave: chave.into(),
             resultado: ResultadoEvento {
-                desfecho: DesfechoEvento::Indisponivel {
-                    cstat: "108".into(),
-                    motivo: "Servico Paralisado Momentaneamente".into(),
-                },
+                desfecho,
                 chave: chave.into(),
                 tp_evento: "110140".into(),
                 seq: 1,
@@ -450,11 +453,65 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
             guardado: false,
             situacao,
             avisos: Vec::new(),
-            aviso: None,
+            aviso,
             duas_notas: None,
             anterior: None,
         }))
     };
+    let com = |situacao: Option<Situacao>| feito(parado(), situacao, None);
+    // o numero que a SEFAZ diz ser de outra nota, ou inutilizado, nao "continua livre"
+    for (cstat, livre) in [
+        ("485", false),
+        ("661", false),
+        ("662", false),
+        ("302", true),
+    ] {
+        let recusa = DesfechoEvento::Rejeitado {
+            cstat: cstat.into(),
+            motivo: "Rejeicao".into(),
+        };
+        // a pasta nao gravou a recusa: Retomar antes de qualquer envio
+        let presa = feito(recusa.clone(), Some(Situacao::Pendente), None);
+        assert!(
+            presa.deixa_pendente()
+                && presa.por_que_nao_saiu().is_none()
+                && presa.substituivel().is_none()
+                && matches!(&presa, DesfechoNfeEmissao::RecusaSemGravar { texto, .. }
+                    if texto.contains("use Retomar") && !texto.contains("livre")),
+            "{cstat}: {presa:?}"
+        );
+        let d = feito(recusa, None, None);
+        assert!(
+            matches!(&d, DesfechoNfeEmissao::EpecRecusado { texto }
+                if texto.contains("continua livre") == livre),
+            "{cstat}: {d:?}"
+        );
+    }
+    // registrado, e a pasta nao o gravou: a tela diz, com o motivo
+    let registrado = DesfechoEvento::Registrado {
+        cstat: "136".into(),
+        motivo: "ok".into(),
+        protocolo: "1".into(),
+        fora_do_prazo: false,
+    };
+    let aviso = Some(rustnf_app::notas::ErroNotas::Gravacao.into());
+    // a nota sumiu da pasta durante o envio: nao ha o que retomar, e a tela o diz
+    let sumiu = feito(
+        registrado.clone(),
+        None,
+        Some(rustnf_app::nfe::AvisoDaPasta::epec_sem_nota()),
+    );
+    assert!(
+        matches!(&sumiu, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), na_pasta: false, .. }
+            if a.contains("saiu da pasta") && !a.contains("Retomar")),
+        "{sumiu:?}"
+    );
+    let d = feito(registrado, None, aviso);
+    assert!(
+        matches!(&d, DesfechoNfeEmissao::EpecRegistrado { aviso: Some(a), na_pasta: true, .. }
+            if a.contains("não peça de novo") && a.contains("Motivo: ")),
+        "{d:?}"
+    );
     let pendente = com(Some(Situacao::Pendente));
     assert!(pendente.deixa_pendente(), "{pendente:?}");
     assert!(pendente.por_que_nao_saiu().is_none(), "{pendente:?}");

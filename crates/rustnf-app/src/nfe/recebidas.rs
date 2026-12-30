@@ -404,6 +404,10 @@ pub struct Baixada {
     pub ciencia: Option<Manifestada>,
     /// A frase para a tela.
     pub frase: String,
+    /// A ciencia foi registrada, e o que falhou depois dela: a pasta que nao a gravou ou a consulta da nota completa.
+    pub aviso: Option<String>,
+    /// O erro da consulta feita depois da ciencia registrada.
+    pub falha: Option<Erro>,
 }
 
 impl Baixada {
@@ -421,6 +425,9 @@ impl Baixada {
         if let Some(c) = &self.ciencia {
             v["ciencia"] = c.para_json();
         }
+        if let Some(aviso) = &self.aviso {
+            v["aviso"] = json!(aviso);
+        }
         v
     }
 
@@ -432,6 +439,25 @@ impl Baixada {
         }
         match &self.resultado.desfecho {
             DesfechoDfe::Localizado if self.completa => None,
+            // a falha de depois da ciencia segue com o tipo dela (rede, pasta): nao e' recusa da nota
+            DesfechoDfe::Localizado if self.falha.is_some() => {
+                let frase = self.frase.clone();
+                self.falha.as_ref().map(|e| {
+                    if matches!(e, Erro::Rede(_)) {
+                        Erro::Rede(frase)
+                    } else if matches!(e, Erro::Entrada(_)) {
+                        Erro::Entrada(frase)
+                    } else if matches!(e, Erro::Uso(_)) {
+                        Erro::Uso(frase)
+                    } else if matches!(e, Erro::NaoEncontrada(_)) {
+                        Erro::NaoEncontrada(frase)
+                    } else if let Erro::Recusa { campo, .. } = e {
+                        Erro::recusa(campo.clone(), frase)
+                    } else {
+                        e.clone()
+                    }
+                })
+            }
             DesfechoDfe::Localizado | DesfechoDfe::NaoLocalizado => {
                 Some(Erro::recusa("chNFe", self.frase.clone()))
             }
@@ -486,6 +512,7 @@ pub async fn baixar<T: Transporte>(
     let pasta = pasta_de(ctx)?;
     let mut r = consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await?;
     let mut dada = None;
+    let mut falhou = None;
     let resumo_so = |p: &NotasRecebidas| p.registro(&chave).ok().filter(|x| !x.completa);
     if ciencia && matches!(r.desfecho, DesfechoDfe::Localizado) {
         if let Some(x) = resumo_so(&pasta).filter(|x| x.manifestacao.is_empty()) {
@@ -493,13 +520,41 @@ pub async fn baixar<T: Transporte>(
             let registrada = m.resultado.registrado();
             dada = Some(m);
             if registrada {
-                r = consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await?;
+                // a ciencia ja esta registrada, e o erro da segunda consulta nao pode esconde-la: vai como aviso
+                match consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await {
+                    Ok(nova) => r = nova,
+                    Err(e) => falhou = Some(e),
+                }
             }
         }
     }
     let linha = pasta.registro(&chave).ok();
     let completa = linha.as_ref().is_some_and(|x| x.completa);
+    let avisos: Vec<String> = (dada.as_ref().and_then(|m| m.aviso.as_ref()))
+        .map(ToString::to_string)
+        .into_iter()
+        .chain(falhou.as_ref().map(|e| {
+            format!(
+                "a ciencia foi registrada, mas a busca da nota completa falhou: {}",
+                e.mensagem()
+            )
+        }))
+        .collect();
+    let aviso = (!avisos.is_empty()).then(|| avisos.join(". "));
     let frase = frase_da_baixa(&r, completa, linha.as_ref(), dada.as_ref());
+    let frase = match &aviso {
+        Some(a)
+            if !completa && falhou.is_none() && matches!(r.desfecho, DesfechoDfe::Localizado) =>
+        {
+            format!("Veio so' o resumo: a nota completa chega na proxima sincronizacao (pode levar alguns minutos). ATENCAO: {a}.")
+        }
+        Some(a) if !completa && matches!(r.desfecho, DesfechoDfe::Localizado) => {
+            format!("Veio so' o resumo. ATENCAO: {a}.")
+        }
+        // a nota veio, ou a consulta de depois diz outra coisa (a espera, a recusa): as duas aparecem
+        Some(a) => format!("{frase} ATENCAO: {a}."),
+        None => frase,
+    };
     Ok(Baixada {
         chave,
         completa,
@@ -507,6 +562,8 @@ pub async fn baixar<T: Transporte>(
         ciencia: dada,
         resultado: r,
         frase,
+        aviso,
+        falha: falhou,
     })
 }
 
@@ -538,6 +595,9 @@ fn frase_da_baixa(
             "Veio so' o resumo mesmo depois da manifestacao: a nota completa chega na proxima sincronizacao (pode levar alguns minutos)."
                 .to_string()
         }
+        _ if ciencia.is_some_and(|c| c.resultado.registrado()) => {
+            format!("A ciencia foi registrada. {}", r.frase)
+        }
         _ => r.frase.clone(),
     }
 }
@@ -553,15 +613,25 @@ pub struct Manifestada {
     pub guardado: bool,
     /// A situacao da nota na pasta depois da manifestacao.
     pub situacao: Option<SituacaoRecebida>,
+    /// O evento foi registrado e a pasta nao pode ser atualizada: o que dizer a pessoa.
+    pub aviso: Option<super::AvisoDaPasta>,
 }
 
+/// O aviso da manifestacao registrada que a pasta nao guardou.
+pub(crate) const AVISO_MANIFESTACAO_SEM_PASTA: &str =
+    "a SEFAZ registrou a manifestacao, mas a pasta de notas nao pode ser \
+     atualizada: NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes";
+
 impl Manifestada {
-    /// O JSON: o do evento mais `guardado` e `situacao`.
+    /// O JSON: o do evento mais `guardado`, `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(SituacaoRecebida::texto));
+        if let Some(aviso) = &self.aviso {
+            v["aviso"] = json!(aviso.to_string());
+        }
         v
     }
 
@@ -626,19 +696,30 @@ pub async fn manifestar<T: Transporte>(
         quando: ctx.agora.fixed_offset(),
     };
     let r = ctx.cliente.manifestar(ctx.certificado, &pedido).await?;
-    let (guardado, situacao) = match (&r.desfecho, r.proc_evento.as_deref()) {
+    let antes = linha.map(|x| x.situacao);
+    // o evento ja existe na SEFAZ: a pasta que nao grava vira aviso, e nao o erro de um pedido que nao saiu
+    let (guardado, situacao, aviso) = match (&r.desfecho, r.proc_evento.as_deref()) {
         (rustnf::nfe::sefaz::DesfechoEvento::Registrado { protocolo, .. }, Some(proc)) => {
-            pasta.garantir_linha(&chave, ambiente)?;
-            let nova = pasta.guardar_manifestacao(&chave, tipo.codigo(), protocolo, proc)?;
-            (true, Some(nova.situacao))
+            match pasta
+                .garantir_linha(&chave, ambiente)
+                .and_then(|_| pasta.guardar_manifestacao(&chave, tipo.codigo(), protocolo, proc))
+            {
+                Ok(nova) => (true, Some(nova.situacao), None),
+                Err(e) => (
+                    false,
+                    antes,
+                    Some(super::AvisoDaPasta::novo(AVISO_MANIFESTACAO_SEM_PASTA, &e)),
+                ),
+            }
         }
-        _ => (false, linha.map(|x| x.situacao)),
+        _ => (false, antes, None),
     };
     Ok(Manifestada {
         chave,
         resultado: r,
         guardado,
         situacao,
+        aviso,
     })
 }
 

@@ -445,6 +445,11 @@ impl TelaConsultar {
                         cx,
                     ))
                     .into_any_element(),
+                DesfechoDaConsulta::OutroAmbiente { texto } => v_flex()
+                    .id("consulta-outro-ambiente")
+                    .gap_3()
+                    .child(faixa(Gravidade::Aviso, texto, cx))
+                    .into_any_element(),
                 DesfechoDaConsulta::SemResposta { texto } => v_flex()
                     .id("consulta-sem-resposta")
                     .gap_3()

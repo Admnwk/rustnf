@@ -135,6 +135,18 @@ async fn recusada_de_novo_ela_segue_em_epec_e_o_numero_nao_se_solta() {
     let ficou = c.notas.registro(&r.chave).unwrap();
     assert!(ficou.recusa.contains("778") && ficou.corrigivel() && ficou.ja_recusada);
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
+    // com o numero inutilizado, corrigir nao adianta
+    c.roteiro(vec![(AUT, envio("206", "Rejeicao: NF-e inutilizada", ""))]);
+    let e = emitir(&depois(&c, 1000), corrigido(&r), true)
+        .await
+        .unwrap();
+    let frase = e.frase();
+    assert!(
+        frase.contains("contador") && !frase.contains("emita o pedido de novo"),
+        "{frase}"
+    );
+    let ficou = c.notas.registro(&r.chave).unwrap();
+    assert!(ficou.recusa_de_inutilizado() && !r.recusa_de_inutilizado());
     // a pasta refeita dos arquivos nao esquece a recusa
     c.notas.reindexar().unwrap();
     assert_eq!(c.notas.registro(&r.chave).unwrap().recusa, ficou.recusa);
@@ -224,6 +236,53 @@ async fn a_correcao_guarda_o_vinculo_com_a_original() {
     );
     assert_eq!(c.notas.registro(&novo).unwrap().substitui, original);
     assert_eq!(c.notas.registro(&original).unwrap().substituida_por, novo);
+}
+
+/// A NF-e do EPEC com o numero inutilizado nunca sai: a original autorizada e' a unica da venda, e nada manda corrigir nem
+/// cancelar.
+#[tokio::test]
+async fn com_o_numero_do_epec_inutilizado_so_a_original_vale() {
+    let c = Cenario::novo("epec-inutilizado", vec![(AUT, tempo()), (CON, tempo())]);
+    let original = emitir(&c.ctx(), pedido(), true).await.unwrap().chave;
+    c.roteiro(vec![(EVT, evento("136", "Evento registrado", NPROT_EPEC))]);
+    let novo = epec_substituindo(&c.ctx(), pedido_epec(), true, Some(&original))
+        .await
+        .unwrap()
+        .registrado
+        .chave;
+    let inutilizada = || envio("206", "Rejeicao: NF-e inutilizada", "");
+    // a original so' aparece autorizada na segunda retomada, com a do EPEC ja recusada
+    c.roteiro(vec![(CON, tempo()), (AUT, inutilizada())]);
+    retomar(&depois(&c, 5)).await.unwrap();
+    c.roteiro(vec![
+        (CON, consulta("100", "Autorizado", NPROT)),
+        (AUT, inutilizada()),
+    ]);
+    let feitos = retomar(&depois(&c, 600)).await.unwrap();
+    assert_eq!(feitos.len(), 2);
+    for f in &feitos {
+        let aviso = f.aviso_inteiro().unwrap();
+        assert!(
+            aviso.contains("contador") && !aviso.contains("corrija"),
+            "{aviso}"
+        );
+    }
+    // com outra nota sem resposta no lote, o erro ainda manda falar com o contador
+    let mut sem = feitos[0].clone();
+    (sem.status, sem.situacao) = ("sem_resposta", Some(Situacao::Pendente));
+    sem.resultado = Value::Null;
+    let lote: Vec<_> = [sem].into_iter().chain(feitos.iter().cloned()).collect();
+    let erro = super::erro_da_retomada(&lote).unwrap().to_string();
+    assert!(
+        erro.contains("sem resultado") && erro.contains("contador"),
+        "{erro}"
+    );
+    let do_epec = feitos.iter().find(|f| f.chave == novo).unwrap();
+    assert_eq!(do_epec.duas_notas, Some(DuasNotas::SoAOriginalVale));
+    let r = c.notas.registro(&novo).unwrap();
+    c.roteiro(vec![(AUT, inutilizada())]);
+    let e = emitir(&depois(&c, 900), corrigido(&r), true).await.unwrap();
+    assert_eq!(e.duas_notas, Some(DuasNotas::SoAOriginalVale));
 }
 
 /// Com a NF-e do EPEC recusada, a original autorizada e' a unica nota da venda: so' se cancela depois da correcao.

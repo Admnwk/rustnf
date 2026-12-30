@@ -239,7 +239,8 @@ fn baixar_com_ciencia_registra_o_evento_e_traz_a_nota_completa_e_o_danfe() {
     assert_eq!(
         d,
         DesfechoBaixa::Completa {
-            ciencia_registrada: true
+            ciencia_registrada: true,
+            aviso: None,
         }
     );
     assert_eq!(e.transporte.chamadas_de(EVT), 1);
@@ -263,6 +264,20 @@ fn baixar_com_ciencia_registra_o_evento_e_traz_a_nota_completa_e_o_danfe() {
         .servicos
         .caminho_do_xml_recebida(&e.config, &e.chaves.resumo)
         .is_ok());
+}
+
+/// O indice que nao se le nao prova que a nota nao existe.
+#[test]
+fn o_indice_ilegivel_nao_diz_que_a_nota_nao_consta() {
+    let e = ensaio(RoteiroRecebidas::Normal, RoteiroNfe::Registrado);
+    let indice = (e._pasta.caminho()).join("notas/nfe/recebidas/indice.json");
+    assert!(indice.is_file());
+    std::fs::write(&indice, "x").unwrap();
+    let chave = &e.chaves.resumo;
+    assert_eq!(
+        e.servicos.caminho_do_xml_recebida(&e.config, chave),
+        Err(ErroTela::LeituraDaPasta)
+    );
 }
 
 #[test]

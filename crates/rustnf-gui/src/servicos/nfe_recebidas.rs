@@ -73,7 +73,7 @@ impl Servicos {
     pub fn ler_recebida(&self, config: &Config, chave: &str) -> Result<RecebidaDaPasta, ErroTela> {
         let notas = self.notas_nfe(config)?;
         let pasta = notas.recebidas().map_err(|_| ErroTela::Pasta)?;
-        let registro = pasta.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = pasta.registro(chave).map_err(ErroTela::do_registro)?;
         let xml = registro
             .completa
             .then(|| pasta.ler_xml(chave).ok())
@@ -118,7 +118,7 @@ impl Servicos {
             .notas_nfe(config)?
             .recebidas()
             .and_then(|p| p.caminho_do_proc(chave))
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if caminho.is_file() {
             Ok(caminho)
         } else {

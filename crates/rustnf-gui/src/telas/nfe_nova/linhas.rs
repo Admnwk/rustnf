@@ -273,20 +273,43 @@ impl NovaNfe {
 
     /// Grava (ou apaga, se o assistente voltou a ficar vazio) o rascunho, fora da tela.
     pub(super) fn gravar_rascunho(&mut self, cx: &mut Context<Self>) {
-        if !self.pronta || !matches!(self.fase, Fase::Editando) {
+        if matches!(self.fase, Fase::Editando) {
+            self.gravar_o_rascunho(cx);
+        }
+    }
+
+    /// Como [`Self::gravar_rascunho`], em qualquer fase.
+    pub(super) fn gravar_o_rascunho(&mut self, cx: &mut Context<Self>) {
+        if !self.pronta {
             return;
         }
         let vazio = self.dados.vazio();
+        // a identidade vai ao disco com o primeiro rascunho: duas janelas com o mesmo rascunho sao a mesma venda
+        if vazio {
+            self.dados.venda.clear();
+        } else {
+            self.dados.identidade();
+        }
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         let rascunho = Rascunho {
             dados: self.dados.clone(),
             passo: self.passo,
+            enviada: self.ja_enviada,
         };
         let versao = self.versao;
+        let gravado = Arc::clone(&self.rascunho_gravado);
         cx.spawn(async move |this, cx| {
             let ok = cx
                 .background_spawn(async move {
+                    // uma gravacao por vez, e so' se esta for a mais nova (a ordem das tarefas nao e' garantida)
+                    let mut ultima = gravado
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if versao < *ultima {
+                        return true;
+                    }
+                    *ultima = versao;
                     if vazio {
                         servicos.apagar_rascunho_nfe(&config);
                         true
@@ -316,8 +339,17 @@ impl NovaNfe {
         self.rascunho = EstadoDoRascunho::Nenhum;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
+        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         cx.background_executor()
-            .spawn(async move { servicos.apagar_rascunho_nfe(&config) })
+            .spawn(async move {
+                let mut ultima = gravado
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if versao >= *ultima {
+                    *ultima = versao;
+                    servicos.apagar_rascunho_nfe(&config);
+                }
+            })
             .detach();
     }
 }

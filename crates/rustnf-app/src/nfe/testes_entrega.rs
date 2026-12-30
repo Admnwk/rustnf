@@ -7,7 +7,8 @@
 
 use super::testes_comuns::*;
 use super::{
-    cancelar, cancelar_entrega, comprovar_entrega, emitir, entregas_valendo, registrar_insucesso,
+    cancelar, cancelar_entrega, comprovar_entrega, consultar, corrigir, emitir, entregas_valendo,
+    registrar_insucesso,
 };
 use super::{DadosComprovante, DadosInsucesso};
 use crate::erro::Erro;
@@ -275,4 +276,46 @@ async fn com_outro_envio_de_entrega_no_ar_o_evento_e_o_cancelamento_da_nota_espe
         .await
         .unwrap();
     assert!(r.erro().is_none());
+}
+
+/// A pasta e' a mesma nos dois ambientes: com a configuracao no outro, nada da nota vai a SEFAZ (que responderia que ela nao
+/// existe e mandaria reenvia-la), e a pasta nao muda.
+#[tokio::test]
+async fn a_nota_do_outro_ambiente_nao_se_consulta_nem_leva_evento() {
+    let (mut c, chave) = com_nota("nfe-outro-ambiente", vec![]).await;
+    c.config.nfe.ambiente = "producao".into();
+    c.cliente = cliente(&c.config, c.gravador.clone());
+    let antes = c.gravador.corpos().len();
+    let ctx = c.ctx();
+    let recusas = [
+        cancelar(&ctx, &chave, "Cancelamento por erro no pedido", None)
+            .await
+            .map(drop),
+        corrigir(&ctx, &chave, "Endereco de entrega: numero 20", None)
+            .await
+            .map(drop),
+        consultar(&ctx, &chave).await.map(drop),
+        comprovar_entrega(&ctx, &chave, &dados(), None)
+            .await
+            .map(drop),
+        registrar_insucesso(&ctx, &chave, &dados_insucesso(), None)
+            .await
+            .map(drop),
+        cancelar_entrega(&ctx, &chave, TipoEntrega::Comprovante, None, None)
+            .await
+            .map(drop),
+    ];
+    for (i, r) in recusas.into_iter().enumerate() {
+        let e = r.unwrap_err();
+        assert!(
+            e.mensagem().contains("e' de homologacao")
+                && e.mensagem().contains("volte ao ambiente dela"),
+            "{i}: {e:?}"
+        );
+    }
+    assert_eq!(c.gravador.corpos().len(), antes, "nada foi a rede");
+    assert_eq!(
+        c.notas.registro(&chave).unwrap().situacao,
+        Situacao::Autorizada
+    );
 }

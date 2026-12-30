@@ -233,7 +233,7 @@ pub fn selecionar_mes_em(
 pub fn frase_sem_ambiente(quantas_sao: usize) -> Option<String> {
     (quantas_sao > 0).then(|| {
         format!(
-            "{} na conta como de produção: o XML não está na pasta, ou não se lê, e pode ser de teste.",
+            "{} na conta como de produção: o XML não está na pasta, não se lê ou não diz o ambiente, e pode ser de teste.",
             quantas(
                 quantas_sao,
                 "nota de serviço entrou",

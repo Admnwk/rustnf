@@ -283,7 +283,7 @@ impl Servicos {
         let caminho = self
             .notas_da(config)?
             .caminho_do_xml_guardado(chave)
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if caminho.is_file() {
             Ok(caminho)
         } else {
@@ -377,7 +377,7 @@ pub async fn conferir_cancelamento(
 ) -> DesfechoDoCancelamento {
     let emissor = match fabrica.criar(preparo) {
         Ok(e) => e,
-        Err(e) => return recusa_antes_de_enviar(e.texto()),
+        Err(e) => return DesfechoDoCancelamento::conferencia_nao_feita(&e.texto()),
     };
     let r = emissor.cancelada(&chave).await;
     let marcada = if r.ok() {
@@ -391,7 +391,7 @@ pub async fn conferir_cancelamento(
     } else {
         None
     };
-    DesfechoDoCancelamento::da_conferencia(r.status, marcada)
+    DesfechoDoCancelamento::da_conferencia(&r, marcada)
 }
 
 /// Consulta a nota pela chave de acesso e devolve como terminou. Roda fora da linha da tela. A nota devolvida so'

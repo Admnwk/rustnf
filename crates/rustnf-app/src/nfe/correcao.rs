@@ -75,6 +75,14 @@ pub(super) fn como_corrigir(numero: &str, serie: &str, chave: &str) -> String {
     )
 }
 
+/// A nota que nao troca de numero (a off-line e a do EPEC), com ele inutilizado: corrigir nao adianta.
+pub(super) fn segue_inutilizada(numero: &str, serie: &str, chave: &str) -> String {
+    format!(
+        "O numero {numero} da serie {serie} esta inutilizado, e esta nota (chave {chave}) nao sera autorizada com ele: fale com o \
+         contador antes de emitir outra"
+    )
+}
+
 /// A NF-e de antes e a corrigida dizem o mesmo no que o EPEC registrou? A data nao se confere aqui: ela ja vai fixada no pedido.
 pub(super) fn como_o_epec_registrou(
     r: &Registro,

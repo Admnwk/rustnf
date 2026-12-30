@@ -27,7 +27,7 @@ use rustnf::nfe::sefaz::{inutilizacao, Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
 use super::duas_notas::DuasNotas;
-use super::emissao::{aplicar_e_ler, aplicar_resultado};
+use super::emissao::{aplicar_e_ler, aplicar_resultado, numero_inutilizado};
 use super::eventos::{epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec};
 use super::guia::nome_do_ambiente;
 use super::resposta::{json_do_evento, json_do_resultado, nome_do_desfecho};
@@ -57,7 +57,9 @@ pub struct Retomada {
     pub duas_notas: Option<DuasNotas>,
     /// O nome do desfecho (`autorizada`, `sem_resposta`...); `outro_ambiente` na nota que nao e' do ambiente da
     /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, `numero_pulado` na substituida que a SEFAZ nao tem
-    /// e que saiu da pasta na UF sem inutilizacao, e vazio nas demais que nao chegaram a rede.
+    /// e que saiu da pasta na UF sem inutilizacao, `epec_sem_nota` na que tem EPEC na SEFAZ e saiu da
+    /// pasta sem ser transmitida, `epec_sem_marca` na que tem EPEC e a pasta nao gravou isso, e vazio nas demais que nao
+    /// chegaram a rede.
     pub status: &'static str,
 }
 
@@ -75,6 +77,83 @@ impl Retomada {
             duas_notas: None,
             status: "",
         }
+    }
+
+    /// A SEFAZ tem o EPEC da nota, e outra janela a tirou da pasta: nao ha' o que retomar, e o numero nao esta livre.
+    fn epec_sem_nota(r: &Registro, acao: &'static str) -> Self {
+        Self {
+            situacao: None,
+            status: "epec_sem_nota",
+            ..Self::so_aviso(
+                r,
+                acao,
+                format!("Nota {}: {}", r.chave, super::eventos::AVISO_EPEC_SEM_NOTA),
+            )
+        }
+    }
+
+    /// A SEFAZ tem o EPEC da nota, e a pasta nao gravou isso (`e`): falta transmitir a NF-e, entao aqui se manda retomar, e nao
+    /// "nao repita". `anote` = o protocolo, se ele veio.
+    fn epec_sem_marca(r: &Registro, acao: &'static str, e: ErroNotas, anote: &str) -> Self {
+        let motivo = super::AvisoDaPasta::from(e).motivo;
+        Self {
+            status: "epec_sem_marca",
+            ..Self::so_aviso(
+                r,
+                acao,
+                format!(
+                    "Nota {}: o EPEC esta registrado no Ambiente Nacional, mas a pasta de notas nao o marcou ({motivo}). A NF-e ainda NAO foi transmitida: acerte a pasta e retome de novo, dentro do prazo do EPEC (168 horas da emissao){anote}",
+                    r.chave
+                ),
+            )
+        }
+    }
+
+    /// O `cStat` da recusa; `None` = a nota nao foi recusada.
+    fn cstat_da_recusa(&self) -> Option<&str> {
+        self.resultado["cstat"]
+            .as_str()
+            .filter(|_| self.status == "rejeitada")
+    }
+
+    /// A recusa diz que o numero esta inutilizado: a venda nao saiu, e ele nao volta a ser o proximo livre.
+    #[must_use]
+    pub fn numero_inutilizado(&self) -> bool {
+        self.cstat_da_recusa().is_some_and(numero_inutilizado)
+    }
+
+    /// A nota segue na pasta com o numero inutilizado, e nao troca de numero (a off-line e a do EPEC): corrigir nao adianta.
+    #[must_use]
+    pub fn segue_inutilizada(&self) -> bool {
+        self.numero_inutilizado()
+            && (self.situacao == Some(Situacao::Epec)
+                || (self.situacao == Some(Situacao::Pendente) && self.off_line()))
+    }
+
+    /// A pasta nao gravou a recusa: a nota comum, que sairia dela, segue pendente. Na do EPEC (`registrou`), ela segue porque
+    /// a recusa nao prova que nao ha' EPEC.
+    #[must_use]
+    pub fn recusa_sem_gravar(&self) -> bool {
+        // com o numero de outra nota (539), a off-line tambem sairia
+        let sairia = match self.status {
+            "numero_ja_usado" => true,
+            "rejeitada" => self.acao != "registrou" && !self.off_line(),
+            _ => false,
+        };
+        sairia && self.situacao == Some(Situacao::Pendente)
+    }
+
+    /// O `tpEmis` esta na chave.
+    fn off_line(&self) -> bool {
+        self.chave.as_bytes().get(34) == Some(&b'9')
+    }
+
+    /// A recusa diz que o numero ja e' de outra nota, que pode ser a desta venda: ele nao volta a ser o proximo livre.
+    #[must_use]
+    pub fn numero_de_outra(&self) -> bool {
+        let no_epec = self.acao == "registrou" && !self.numero_inutilizado();
+        self.status == "numero_ja_usado"
+            || (no_epec && self.cstat_da_recusa().is_some_and(numero_ja_usado))
     }
 
     /// A chave do EPEC que substituiu esta nota (vazio = nao foi substituida). Vai no `resultado` da consulta.
@@ -113,9 +192,13 @@ impl Retomada {
     /// O [`Retomada::aviso`] e o das duas notas da venda, num texto so'.
     #[must_use]
     pub fn aviso_inteiro(&self) -> Option<String> {
-        let corrige = self
-            .corrige_em_epec()
-            .then(|| super::correcao::como_corrigir(&self.numero, &self.serie, &self.chave));
+        let (n, s, c) = (&self.numero, &self.serie, &self.chave);
+        let corrige = if self.segue_inutilizada() {
+            Some(super::correcao::segue_inutilizada(n, s, c))
+        } else {
+            self.corrige_em_epec()
+                .then(|| super::correcao::como_corrigir(n, s, c))
+        };
         juntos(
             juntos(self.aviso.clone(), corrige),
             self.duas_notas.map(|d| d.texto().to_string()),
@@ -296,7 +379,17 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                     );
                     saida.push(Retomada::so_aviso(&r, "consultou", aviso));
                 }
-                Err(e) => saida.push(Retomada::so_aviso(r, "consultou", nao_gravou(&r.chave, &e))),
+                Err(e) => {
+                    let mut feito = if matches!(e, ErroNotas::NaoEncontrada) {
+                        Retomada::epec_sem_nota(r, "consultou")
+                    } else {
+                        Retomada::epec_sem_marca(r, "consultou", e, "")
+                    };
+                    if let Some(res) = &passo.resultado {
+                        feito.resultado = json_do_resultado(res);
+                    }
+                    saida.push(feito);
+                }
             }
             continue;
         }
@@ -363,7 +456,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             status,
         });
     }
-    let mut avisos_do_epec: Vec<(String, &'static str)> = Vec::new();
+    let mut avisos_do_epec: Vec<(String, String)> = Vec::new();
     for r in a_registrar {
         match registrar_de_novo(ctx, r, agora).await {
             Ok(Registrada::NoAmbienteNacional(r, aviso)) => {
@@ -406,26 +499,31 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     // a linha que a pasta nao gravou traz a situacao de antes: ela nao manda cancelar nada
     let mut nao_gravadas: Vec<&str> = Vec::new();
     for r in &a_transmitir {
+        // o EPEC se registrou e a pasta nao o guardou: nem a autorizacao da nota nem a falha da transmissao apagam isso
+        let do_epec = avisos_do_epec
+            .iter()
+            .find(|(c, _)| *c == r.chave)
+            .map(|(_, a)| a.clone());
         match transmitir(ctx, r).await {
             Ok(mut feito) => {
-                // o EPEC se registrou e a pasta nao o guardou: a autorizacao da nota nao apaga isso
-                if let Some((_, a)) = avisos_do_epec.iter().find(|(c, _)| *c == r.chave) {
-                    feito.aviso = juntos(feito.aviso, Some((*a).to_string()));
-                }
+                feito.aviso = juntos(feito.aviso, do_epec);
                 saida.push(feito);
             }
             Err(e) => {
                 nao_gravadas.push(&r.chave);
-                saida.push(Retomada::so_aviso(
-                    r,
-                    "transmitiu",
-                    nao_gravou(&r.chave, &e),
-                ));
+                let mut feito = Retomada::so_aviso(r, "transmitiu", nao_gravou(&r.chave, &e));
+                feito.aviso = juntos(feito.aviso, do_epec);
+                saida.push(feito);
             }
         }
     }
-    for f in saida.iter_mut().filter(|f| f.status == "numero_pulado") {
-        dizer_se_a_venda_ficou_sem_nota(notas, f);
+    for f in &mut saida {
+        if f.status == "numero_pulado" {
+            dizer_se_a_venda_ficou_sem_nota(notas, f);
+        } else if f.a_fazer() == "inutilizar" && nunca_sera_autorizada(notas, f.substituida_por()) {
+            f.aviso = juntos(f.aviso.take(), Some(SEM_NOTA_NENHUMA.into()));
+            f.resultado["sem_nota"] = json!(true);
+        }
     }
     // a NF-e do EPEC denegada agora mesmo faz da substituida a unica nota da venda: a ordem de cancela-la caiu
     let sem_valor: Vec<(String, String)> = saida
@@ -453,24 +551,35 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         // a linha e' a de antes da transmissao: a recusa de agora vai junto
         let mut antes = r.clone();
         if f.corrige_em_epec() {
-            antes.recusa = f.status.into();
+            // CALADO-OK: sem o cStat, a nota so' consta como recusada
+            let cstat = f.cstat_da_recusa().unwrap_or(f.status);
+            antes.recusa = format!("cStat {cstat}");
             antes.ja_recusada = true;
         }
         f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {
             *d != DuasNotas::CanceleAOriginal || !ja_mandam_cancelar.contains(&r.substitui)
         });
     }
-    let recusadas: Vec<(String, String)> = saida
+    let recusadas: Vec<(String, String, bool)> = saida
         .iter()
         .filter(|f| f.corrige_em_epec())
-        .map(|f| (f.chave.clone(), f.numero.clone()))
+        .map(|f| (f.chave.clone(), f.numero.clone(), f.segue_inutilizada()))
         .collect();
     for f in saida.iter_mut().filter(|f| f.a_fazer() == "cancelar") {
-        if let Some((_, epec)) = recusadas.iter().find(|(c, _)| c == f.substituida_por()) {
-            f.aviso = Some(format!(
-                "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela: corrija a {epec}, e so' cancele \
-                 esta depois que ela for autorizada"
-            ));
+        if let Some((_, epec, inutilizada)) =
+            recusadas.iter().find(|(c, ..)| c == f.substituida_por())
+        {
+            f.aviso = Some(if *inutilizada {
+                format!(
+                    "a SEFAZ autorizou esta nota, e a NF-e {epec}, do EPEC no lugar dela, nao sera autorizada, com o numero \
+                     inutilizado: nao cancele esta, e fale com o contador"
+                )
+            } else {
+                format!(
+                    "a SEFAZ autorizou esta nota e recusou a NF-e {epec}, do EPEC no lugar dela: corrija a {epec}, e so' \
+                     cancele esta depois que ela for autorizada"
+                )
+            });
             f.resultado["a_fazer"] = json!("consultar");
         }
         if let Some((_, epec)) = sem_valor.iter().find(|(c, _)| c == f.substituida_por()) {
@@ -496,7 +605,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
 /// O que o novo registro do EPEC deu.
 enum Registrada {
     /// O Ambiente Nacional tem o EPEC: falta transmitir a NF-e. O aviso e' o da pasta que nao guardou o evento.
-    NoAmbienteNacional(Box<Registro>, Option<&'static str>),
+    NoAmbienteNacional(Box<Registro>, Option<String>),
     /// Recusado (a nota saiu da pasta, se a recusa prova que nao ha EPEC) ou ainda sem resposta.
     Ainda(Box<Retomada>),
 }
@@ -585,10 +694,23 @@ fn encerrar_a_substituida<T: Transporte>(
     })
 }
 
+/// A SEFAZ nao tem a original, e a do EPEC no lugar dela tem o numero inutilizado.
+const SEM_NOTA_NENHUMA: &str = "a NF-e do EPEC no lugar dela nao sera autorizada, com o numero inutilizado: a venda ficou sem nota, fale com o contador";
+
+/// A NF-e do EPEC `chave` foi recusada com o numero inutilizado?
+fn nunca_sera_autorizada(notas: &NotasNfe, chave: &str) -> bool {
+    // CALADO-OK: a que nao se le agora fica com a linha dela, que diz por que
+    !chave.is_empty()
+        && notas
+            .registro(chave)
+            .is_ok_and(|e| e.situacao == Situacao::Epec && e.recusa_de_inutilizado())
+}
+
 /// A nota que saiu da pasta com o numero pulado: se a do EPEC, no lugar dela, foi cancelada ou denegada (ate' nesta mesma
 /// retomada), a venda ficou sem nota nenhuma, e a linha o diz.
 fn dizer_se_a_venda_ficou_sem_nota(notas: &NotasNfe, f: &mut Retomada) {
     let aviso = match notas.registro(f.substituida_por()).map(|e| e.situacao) {
+        Ok(Situacao::Epec) if nunca_sera_autorizada(notas, f.substituida_por()) => SEM_NOTA_NENHUMA,
         Ok(Situacao::Epec | Situacao::Autorizada | Situacao::Pendente) => return,
         Ok(_) | Err(ErroNotas::NaoEncontrada) => {
             "a NF-e do EPEC no lugar dela tambem nao vale: a venda ficou sem nota"
@@ -704,10 +826,32 @@ async fn registrar_de_novo<T: Transporte>(
     let (_, situacao, aviso) = guardar(ctx, &r.chave, &res);
     if situacao == Some(Situacao::Epec) || res.registrado() || res.ja_registrado {
         // o 573 prova que o Ambiente Nacional tem o EPEC desta nota, ainda que a UF nao saiba: ela nunca mais se descarta
-        return Ok(Registrada::NoAmbienteNacional(
-            Box::new(notas.marcar_epec(&r.chave)?),
-            aviso,
-        ));
+        let resultado = json_do_evento(&res);
+        // CALADO-OK: o 573 nao traz o protocolo, e o aviso sai sem ele
+        let protocolo = resultado["protocolo"].as_str().unwrap_or("");
+        // a pasta que nao guardou o evento nao tem o protocolo: ele vai no aviso
+        let anote = if protocolo.is_empty() {
+            String::new()
+        } else {
+            format!(". Anote o protocolo do EPEC: {protocolo}")
+        };
+        let e = match notas.marcar_epec(&r.chave) {
+            Ok(marcada) => {
+                let aviso = aviso.map(|a| format!("{a}{anote}"));
+                return Ok(Registrada::NoAmbienteNacional(Box::new(marcada), aviso));
+            }
+            Err(e) => e,
+        };
+        if matches!(e, ErroNotas::NaoEncontrada) {
+            return Ok(Registrada::Ainda(Box::new(Retomada {
+                resultado,
+                ..Retomada::epec_sem_nota(r, "registrou")
+            })));
+        }
+        return Ok(Registrada::Ainda(Box::new(Retomada {
+            resultado,
+            ..Retomada::epec_sem_marca(r, "registrou", e, &anote)
+        })));
     }
     let recusado = epec_recusado(&res.desfecho).filter(|(cstat, _)| !recusa_do_momento(cstat));
     if let Some((cstat, motivo)) = recusado {
@@ -735,7 +879,7 @@ async fn registrar_de_novo<T: Transporte>(
         ..Retomada::so_aviso(
             r,
             "registrou",
-            aviso.map_or_else(|| res.frase.clone(), str::to_string),
+            aviso.map_or_else(|| res.frase.clone(), |a| a.to_string()),
         )
     })))
 }
@@ -922,10 +1066,14 @@ async fn consultar_substituida<T: Transporte>(
         ),
         (_, Some(Situacao::Autorizada)) if epec_sem_resposta => {
             // CALADO-OK: a linha que nao se le agora fica com o aviso do EPEC sem resposta, que tambem nao manda cancelar
-            let recusada = notas
-                .registro(&r.substituida_por)
-                .is_ok_and(|e| e.ja_recusada);
-            let falta = if recusada {
+            let do_epec = notas.registro(&r.substituida_por).ok();
+            let recusada = do_epec.as_ref().is_some_and(|e| e.ja_recusada);
+            let falta = if do_epec.is_some_and(|e| e.recusa_de_inutilizado()) {
+                format!(
+                    "a NF-e {epec}, do EPEC no lugar dela, nao sera autorizada, com o numero inutilizado: nao cancele esta, e fale \
+                     com o contador"
+                )
+            } else if recusada {
                 format!(
                     "a NF-e {epec}, do EPEC no lugar dela, a SEFAZ ja recusou uma vez: retome de novo ou corrija a {epec}, e so' \
                      cancele esta depois que ela for autorizada"
@@ -1029,8 +1177,8 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                 .then(
                     || {
                         format!(
-                            "Nota {}: a SEFAZ tem o EPEC dela, mas o protocolo do EPEC se perdeu com a resposta: o DANFE \
-                             so' sai depois da NF-e autorizada. Retome de novo ate' ela ser autorizada",
+                            "Nota {}: a SEFAZ tem o EPEC dela, mas o protocolo do EPEC se perdeu com a resposta, e o \
+                             DANFE desta nota nao sai sem ele. Retome de novo ate' ela ser autorizada",
                             r.chave
                         )
                     },
@@ -1082,14 +1230,9 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
         .filter(|f| !f.espera_a_confirmacao())
-        .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
+        .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada" | "epec_sem_marca"))
+        .filter(|f| !f.recusa_sem_gravar())
         .count();
-    if sem > 0 {
-        return Some(Erro::Rede(format!(
-            "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar",
-            rustnf::texto::quantas(sem, "nota segue", "notas seguem")
-        )));
-    }
     let recusadas = feitos
         .iter()
         .filter(|f| matches!(f.status, "rejeitada" | "denegada" | "numero_ja_usado"))
@@ -1110,29 +1253,70 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
             }
         )
     });
+    let quantas = |status: &str| feitos.iter().filter(|f| f.status == status).count();
+    let (sem_nota, sem_marca) = (quantas("epec_sem_nota"), quantas("epec_sem_marca"));
+    let sem_nota = (sem_nota > 0).then(|| {
+        format!(
+            "{} da pasta com o EPEC registrado e sem ser transmitida: fale com o contador antes de emitir outra",
+            rustnf::texto::quantas(sem_nota, "nota saiu", "notas sairam")
+        )
+    });
+    let sem_marca = (sem_marca > 0).then(|| {
+        format!(
+            "{} o EPEC registrado, e a pasta de notas nao gravou isso: acerte a pasta e retome de novo",
+            rustnf::texto::quantas(sem_marca, "nota tem", "notas tem")
+        )
+    });
+    // o que se perdeu e o que falta aparecem juntos, nenhum no lugar do outro
+    let mais: Vec<String> = [venceu, sem_nota, sem_marca]
+        .into_iter()
+        .flatten()
+        .collect();
+    let venceu = (!mais.is_empty()).then(|| mais.join("; "));
+    let as_recusadas = rustnf::texto::quantas(
+        recusadas,
+        "nota foi recusada ou denegada",
+        "notas foram recusadas ou denegadas",
+    );
+    let inutilizada = feitos.iter().any(Retomada::segue_inutilizada).then_some(
+        "a que tem o numero inutilizado nao sera autorizada com ele: fale com o contador antes de emitir outra",
+    );
+    if sem > 0 {
+        let recusas = (recusadas > 0).then(|| format!("{as_recusadas} pela SEFAZ"));
+        let resto: String = [recusas, inutilizada.map(Into::into), venceu]
+            .into_iter()
+            .flatten()
+            .map(|v| format!("; {v}"))
+            .collect();
+        return Some(Erro::Rede(format!(
+            "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar{resto}",
+            rustnf::texto::quantas(sem, "nota segue", "notas seguem")
+        )));
+    }
     if recusadas == 0 {
         return venceu.map(|v| Erro::recusa("", v));
     }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
-        f.status == "rejeitada" && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+        f.recusa_sem_gravar()
+            || (f.status == "rejeitada"
+                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+                && !f.segue_inutilizada())
     });
     Some(Erro::recusa(
         "",
         format!(
-            "{} pela SEFAZ{}{}",
-            rustnf::texto::quantas(
-                recusadas,
-                "nota foi recusada ou denegada",
-                "notas foram recusadas ou denegadas"
-            ),
+            "{as_recusadas} pela SEFAZ{}{}",
             if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
             } else {
                 ""
             },
-            // CALADO-OK: sem EPEC vencido nao ha' o que somar a frase
-            venceu.map(|v| format!("; {v}")).unwrap_or_default()
+            [inutilizada.map(String::from), venceu]
+                .into_iter()
+                .flatten()
+                .map(|v| format!("; {v}"))
+                .collect::<String>()
         ),
     ))
 }

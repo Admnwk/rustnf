@@ -378,6 +378,134 @@ async fn baixar_sem_ciencia_diz_que_veio_so_o_resumo_e_com_ciencia_traz_a_nota()
     );
 }
 
+/// A ciencia entrou na SEFAZ e a pasta nao a gravou, ou a consulta de depois nao teve resposta: o resultado diz que ela esta
+/// registrada. Antes virava erro, e a tela dizia que nada tinha saido.
+#[tokio::test]
+async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
+    let registrada = || {
+        (
+            EVT,
+            evento(
+                "135",
+                "Evento registrado e vinculado a NF-e",
+                "135260000000099",
+            ),
+        )
+    };
+    let c = base();
+    let (proc, chave) = proc_nfe(&c.config, 1);
+    // a segunda consulta fica sem resposta
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, tempo()),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(!b.completa);
+    assert!(b.ciencia.as_ref().is_some_and(|m| m.guardado));
+    assert_eq!(b.situacao, Some(SituacaoRecebida::Ciencia));
+    assert!(
+        b.frase.starts_with("A ciencia foi registrada.") && b.frase.contains("nao respondeu"),
+        "{}",
+        b.frase
+    );
+
+    // a nota completa veio e a pasta nao a gravou (o destino dela e' uma PASTA): a frase e o JSON dizem as duas coisas
+    let c = base();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-procNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, lote(2, 2, &[doc_completa(2, &proc)])),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(b.ciencia.as_ref().is_some_and(|m| m.guardado));
+    let j = b.para_json();
+    for texto in [&j["frase"], &j["aviso"]] {
+        let texto = texto.as_str().unwrap();
+        assert!(
+            texto.contains("a ciencia foi registrada, mas a busca da nota completa falhou"),
+            "{texto}"
+        );
+    }
+
+    // a falha da pasta segue como falha da pasta (saida 2), e nao como recusa da nota (3)
+    assert_eq!(b.erro().unwrap().codigo_saida(), 2);
+
+    // e qualquer outro erro da segunda consulta tambem leva a frase inteira
+    let mut b = b;
+    for e in [
+        Erro::recusa("chNFe", "x"),
+        Erro::Uso("x".into()),
+        Erro::NaoEncontrada("x".into()),
+        Erro::Rede("x".into()),
+    ] {
+        b.falha = Some(e.clone());
+        let erro = b.erro().unwrap();
+        assert_eq!(erro.codigo_saida(), e.codigo_saida());
+        assert!(
+            erro.mensagem().contains("a ciencia foi registrada"),
+            "{erro:?}"
+        );
+    }
+
+    // a pasta nao grava a ciencia E a segunda consulta esbarra no 656: o aviso e a hora aparecem os dois
+    let c = base();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-210210-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, bloqueio(1)),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(b.ciencia.as_ref().is_some_and(|m| !m.guardado));
+    let j = b.para_json();
+    let frase = j["frase"].as_str().unwrap();
+    assert!(
+        frase.contains("NAO repita") && frase.contains("10:00"),
+        "{frase}"
+    );
+    assert_eq!(b.erro().unwrap().codigo_saida(), 3);
+
+    // a pasta nao grava a ciencia e a segunda consulta so' traz o resumo: diz quando a nota completa chega
+    let c = base();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-210210-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, lote(2, 2, &[doc_resumo(2, &chave)])),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(
+        b.frase.contains("proxima sincronizacao") && b.frase.contains("NAO repita"),
+        "{}",
+        b.frase
+    );
+
+    // o destino do evento e' uma PASTA: a gravacao falha
+    let c = base();
+    c.roteiro(vec![(DIST, lote(1, 1, &[doc_resumo(1, &chave)]))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-210210-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![registrada()]);
+    let m = manifestar(&c.ctx(), &chave, TipoManifestacao::Ciencia, None)
+        .await
+        .unwrap();
+    assert!(m.erro().is_none() && !m.guardado);
+    let j = m.para_json();
+    assert_eq!(j["status"], "registrado");
+    let aviso = j["aviso"].as_str().unwrap();
+    assert!(
+        aviso.contains("NAO repita")
+            && aviso.contains("Motivo: nao foi possivel gravar na pasta de notas"),
+        "{aviso}"
+    );
+}
+
 #[tokio::test]
 async fn listar_filtra_por_situacao_e_busca_sem_usar_a_rede() {
     let c = base();

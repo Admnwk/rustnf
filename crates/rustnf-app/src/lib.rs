@@ -13,6 +13,7 @@
 //! * [`config`] -- o arquivo de configuracao (TOML), comum a todas as interfaces;
 //! * [`cofre`] -- onde a senha do certificado fica guardada;
 //! * [`certificado`] -- abrir o certificado A1 e montar o cliente da Sefin Nacional;
+//! * [`por_ambiente`] -- a nota da pasta que e' do outro ambiente (teste ou producao) e' recusada antes de ir a Sefin;
 //! * [`por_leiaute`] -- em producao, a consulta e os eventos de cada nota pelo leiaute em que ela foi emitida;
 //! * [`eventos`] -- o Id da DPS pelo `[emitente]` e o registro de eventos do contribuinte;
 //! * [`notas`] -- a pasta de notas autorizadas e a numeracao da DPS (e, em `notas::nfe`, a da NF-e);
@@ -59,6 +60,7 @@ pub mod nfe;
 pub mod notas;
 pub mod nucleo;
 pub mod pedido;
+pub mod por_ambiente;
 pub mod por_leiaute;
 pub mod recebidas;
 pub mod segredo;

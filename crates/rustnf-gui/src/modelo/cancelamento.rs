@@ -13,7 +13,7 @@ use rustnf_app::pedido::Cancelada;
 use super::ambiente::Ambiente;
 use super::emissao::MensagemSefin;
 use super::evento::TipoDeEvento;
-use super::mascara::frase;
+use super::mascara::{frase, tentativa_que_nao_saiu, PEDIDO_EM_ABERTO};
 
 /// Os motivos que o cancelamento aceita, com o rotulo da tela. Os codigos sao os da biblioteca
 /// (`nfse::eventos::MOTIVOS_CANCELAMENTO`); um teste confere que continuam os mesmos.
@@ -244,17 +244,68 @@ impl DesfechoDoCancelamento {
 
     /// O desfecho da conferencia "esta cancelada na Sefin?": `status` e' o do resultado de `Emissor::cancelada`.
     #[must_use]
-    pub fn da_conferencia(status: Status, marcada: Option<bool>) -> Self {
-        match status {
+    pub fn da_conferencia(r: &Resultado, marcada: Option<bool>) -> Self {
+        match r.status {
             Status::Ok | Status::Registrado => Self::Registrado {
                 recuperada: true,
                 marcada,
             },
             Status::NaoEncontrada => Self::NaoRegistrado,
+            // recusa local (a nota e' do outro ambiente): nada saiu para a rede, e o pedido de antes segue sem resposta
+            Status::Erro if r.http == 0 && r.detalhe.is_empty() => {
+                Self::conferencia_nao_feita(&r.frase)
+            }
             _ => Self::SemResposta {
                 texto: "A Sefin Nacional não respondeu à conferência. Tente de novo daqui a pouco."
                     .into(),
             },
+        }
+    }
+
+    /// A conferencia que nao chegou a ser feita (o certificado que nao abre, a nota do outro ambiente) nao diz se o pedido de
+    /// antes foi registrado: ele segue em aberto.
+    #[must_use]
+    pub fn conferencia_nao_feita(motivo: &str) -> Self {
+        Self::SemResposta {
+            texto: tentativa_que_nao_saiu(motivo),
+        }
+    }
+
+    /// O desfecho de um pedido que nao chegou a sair, quando outro ficou sem resposta antes (`em_aberto`): a recusa e' do
+    /// pedido de agora, e o de antes pode estar registrado.
+    #[must_use]
+    pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
+        match self {
+            Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
+            // a recusa e' do envio de agora, e pode vir justamente porque o de antes ja vale
+            Self::Rejeitado { mut mensagens } if em_aberto => {
+                if let Some(m) = mensagens
+                    .last_mut()
+                    .filter(|m| !m.dica.contains(PEDIDO_EM_ABERTO))
+                {
+                    m.dica = format!("{} {PEDIDO_EM_ABERTO}", m.dica).trim_start().into();
+                }
+                Self::Rejeitado { mensagens }
+            }
+            // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
+            Self::SemResposta { texto } if em_aberto && !texto.contains(PEDIDO_EM_ABERTO) => {
+                Self::SemResposta {
+                    texto: format!("{texto} {PEDIDO_EM_ABERTO}"),
+                }
+            }
+            d => d,
+        }
+    }
+
+    /// Um pedido saiu e pode estar registrado: o desta vez, ou o de antes que a recusa de agora nao decide.
+    #[must_use]
+    pub fn talvez_registrado(&self) -> bool {
+        match self {
+            Self::SemResposta { .. } => true,
+            Self::Rejeitado { mensagens } => {
+                mensagens.iter().any(|m| m.dica.contains(PEDIDO_EM_ABERTO))
+            }
+            _ => false,
         }
     }
 
@@ -484,20 +535,62 @@ mod testes {
     }
 
     #[test]
-    fn a_conferencia_na_sefin_tem_tres_respostas() {
+    fn a_conferencia_na_sefin_tem_quatro_respostas() {
         assert_eq!(
-            DesfechoDoCancelamento::da_conferencia(Status::Ok, Some(true)),
+            DesfechoDoCancelamento::da_conferencia(&resultado(Status::Ok), Some(true)),
             DesfechoDoCancelamento::Registrado {
                 recuperada: true,
                 marcada: Some(true)
             }
         );
         assert_eq!(
-            DesfechoDoCancelamento::da_conferencia(Status::NaoEncontrada, None),
+            DesfechoDoCancelamento::da_conferencia(&resultado(Status::NaoEncontrada), None),
             DesfechoDoCancelamento::NaoRegistrado
         );
-        assert!(DesfechoDoCancelamento::da_conferencia(Status::Pendente, None).deixa_em_aberto());
-        assert!(DesfechoDoCancelamento::da_conferencia(Status::Erro, None).deixa_em_aberto());
+        assert!(
+            DesfechoDoCancelamento::da_conferencia(&resultado(Status::Pendente), None)
+                .deixa_em_aberto()
+        );
+        let mut r = resultado(Status::Erro);
+        r.http = 500;
+        assert!(DesfechoDoCancelamento::da_conferencia(&r, None).deixa_em_aberto());
+        // a nota do outro ambiente nao foi a rede: a tela diz por que, e nao "a Sefin nao respondeu"
+        r.http = 0;
+        r.frase = "a NFS-e 1 e' de producao, volte ao ambiente dela".into();
+        // o novo pedido que nem saiu tambem nao fecha o que ficou sem resposta; sem nenhum em aberto, e' recusa
+        let nova = || DesfechoDoCancelamento::Recusado {
+            texto: "Certificado".into(),
+        };
+        assert!(nova().com_o_de_antes(true).deixa_em_aberto());
+        assert!(matches!(
+            nova().com_o_de_antes(true),
+            DesfechoDoCancelamento::SemResposta { texto }
+                if texto.contains("Esta tentativa não saiu") && texto.contains("pode ter sido registrado")
+        ));
+        assert_eq!(nova().com_o_de_antes(false), nova());
+        // a Sefin recusou o novo envio: o de antes segue em aberto, e a recusa continua a' vista
+        let recusa = DesfechoDoCancelamento::Rejeitado {
+            mensagens: vec![MensagemSefin {
+                codigo: "E1".into(),
+                descricao: "Recusa".into(),
+                complemento: String::new(),
+                dica: String::new(),
+                campo: None,
+            }],
+        };
+        assert_eq!(recusa.clone().com_o_de_antes(false), recusa);
+        assert!(!recusa.talvez_registrado());
+        let d = recusa.com_o_de_antes(true);
+        assert!(matches!(&d, DesfechoDoCancelamento::Rejeitado { mensagens }
+            if mensagens[0].codigo == "E1" && mensagens[0].dica == PEDIDO_EM_ABERTO));
+        assert!(d.talvez_registrado());
+        // e o pedido que ficou sem resposta segue em aberto
+        let d = DesfechoDoCancelamento::da_conferencia(&r, None);
+        assert!(d.deixa_em_aberto());
+        assert!(matches!(
+            d,
+            DesfechoDoCancelamento::SemResposta { texto } if texto.contains("volte ao ambiente dela")
+        ));
     }
 
     #[test]

@@ -39,6 +39,7 @@ use crate::modelo::cancelamento::{
 };
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::evento::TipoDeEvento;
+use crate::modelo::nfe_eventos::PedidosEmAberto;
 use crate::servicos::{conferir_evento, registrar_evento_nota, Servicos};
 
 /// A nota que se vai cancelar, com o que o dialogo mostra dela.
@@ -108,6 +109,8 @@ pub(super) struct Cancelamento {
     /// A justificativa ja foi tocada (so' assim a falta dela vira erro na cara).
     tocada: bool,
     pub(super) fase: Fase,
+    /// Os pedidos que ficaram sem resposta, por nota.
+    pub(super) em_aberto: PedidosEmAberto,
     /// O campo da justificativa.
     pub(super) justificativa: Entity<TextareaState>,
     /// A senha digitada, enquanto o dialogo estiver aberto (nunca guardada: some ao fechar).
@@ -150,6 +153,7 @@ impl Cancelamento {
             form: FormularioDeCancelamento::default(),
             tocada: false,
             fase: Fase::Preenchendo,
+            em_aberto: PedidosEmAberto::default(),
             justificativa,
             senha_da_sessao: None,
             senha_pedida: None,
@@ -182,10 +186,18 @@ impl Cancelamento {
         self.alvo = Some(alvo);
         self.tocada = false;
         self.fase = Fase::Preenchendo;
+        self.abrir_os_em_aberto();
         self.senha_da_sessao = None;
         self.justificativa
             .update(cx, |e, cx| e.set_value("", window, cx));
         self.abrir_dialogo(window, cx);
+    }
+
+    /// O cancelamento e o pedido de analise da mesma nota sao pedidos diferentes.
+    fn abrir_os_em_aberto(&mut self) {
+        let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
+        let nota = format!("{:?} {:?} {nota}", self.form.tipo, self.ambiente());
+        self.em_aberto.abrir(nota);
     }
 
     fn escolher_motivo(&mut self, codigo: &str, cx: &mut Context<Self>) {
@@ -208,7 +220,8 @@ impl Cancelamento {
     /// justificativa ja escritos. A marcacao de producao volta desmarcada: e' outro pedido, e se confirma de novo.
     fn pedir_analise(&mut self, cx: &mut Context<Self>) {
         let prazo = matches!(self.fase, Fase::Desfecho(ref d) if d.recusado_por_prazo());
-        if !prazo || self.form.tipo != TipoDeEvento::Cancelar {
+        // com o cancelamento de antes sem resposta, primeiro se confere: ele pode ja valer
+        if !prazo || self.em_aberto.algum() || self.form.tipo != TipoDeEvento::Cancelar {
             return;
         }
         let Some(alvo) = self.alvo.as_mut() else {
@@ -224,6 +237,7 @@ impl Cancelamento {
         }
         self.form.justificativa = anterior.justificativa;
         self.fase = Fase::Preenchendo;
+        self.abrir_os_em_aberto();
         cx.notify();
     }
 
@@ -250,7 +264,7 @@ impl Cancelamento {
 
     /// Conferir na Sefin se o cancelamento foi registrado.
     fn conferir(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if matches!(self.fase, Fase::Desfecho(ref d) if d.deixa_em_aberto()) {
+        if matches!(self.fase, Fase::Desfecho(ref d) if d.talvez_registrado()) {
             self.executar(Operacao::Conferir, None, window, cx);
         }
     }
@@ -269,6 +283,8 @@ impl Cancelamento {
             return;
         }
         let anterior = self.fase.clone();
+        // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
+        let em_aberto = self.em_aberto.algum();
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -306,7 +322,8 @@ impl Cancelamento {
                 }
                 Credencial::Falhou(texto) => {
                     this.update_in(cx, |this, window, cx| {
-                        this.aplicar(DesfechoDoCancelamento::Recusado { texto }, window, cx);
+                        let d = DesfechoDoCancelamento::Recusado { texto };
+                        this.aplicar(d.com_o_de_antes(em_aberto), window, cx);
                     })
                     .ok();
                     return;
@@ -356,6 +373,7 @@ impl Cancelamento {
                     texto: "Não foi possível preparar a chamada de rede.".into(),
                 },
             };
+            let desfecho = desfecho.com_o_de_antes(em_aberto);
             this.update_in(cx, |this, window, cx| this.aplicar(desfecho, window, cx))
                 .ok();
         })
@@ -376,6 +394,12 @@ impl Cancelamento {
                     tipo: a.tipo,
                 });
             }
+        }
+        // o que nem saiu e nao tinha nada de antes nao muda a conta
+        if desfecho.talvez_registrado() {
+            self.em_aberto.anotar("");
+        } else {
+            self.em_aberto.limpar();
         }
         self.fase = Fase::Desfecho(desfecho);
         window.refresh();
@@ -646,7 +670,10 @@ impl Cancelamento {
                 .into_any_element(),
             DesfechoDoCancelamento::Rejeitado { mensagens } => {
                 // na recusa por prazo, "corrija e tente de novo" nao serve: a faixa da oferta diz o que fazer
-                let prazo = tipo == TipoDeEvento::Cancelar && d.recusado_por_prazo();
+                // com o cancelamento de antes sem resposta, a oferta espera a conferencia
+                let prazo = tipo == TipoDeEvento::Cancelar
+                    && d.recusado_por_prazo()
+                    && !d.talvez_registrado();
                 let mut c = v_flex()
                     .id("cancelamento-rejeitado")
                     .gap_3()
@@ -657,7 +684,7 @@ impl Cancelamento {
                             .child(Icon::new(IconName::CircleAlert).text_color(cx.theme().danger))
                             .child(div().font_semibold().child(tipo.recusou())),
                     )
-                    .when(!prazo, |c| {
+                    .when(!prazo && !d.talvez_registrado(), |c| {
                         c.child(
                             div()
                                 .text_sm()
@@ -682,10 +709,21 @@ impl Cancelamento {
                     });
                     c = c
                         .child(faixa(Gravidade::Neutro, TEXTO_DA_OFERTA_DE_ANALISE, cx))
-                        .child(h_flex().gap_2().child(analise).child(voltar));
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(analise)
+                                .child(voltar),
+                        );
                     return c.into_any_element();
                 }
-                c.child(h_flex().child(voltar)).into_any_element()
+                c.child(
+                    h_flex()
+                        .gap_2()
+                        .child(voltar)
+                        .when(d.talvez_registrado(), |c| c.child(conferir)),
+                )
+                .into_any_element()
             }
             DesfechoDoCancelamento::SemResposta { texto } => v_flex()
                 .id("cancelamento-sem-resposta")

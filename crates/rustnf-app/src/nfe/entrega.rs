@@ -108,7 +108,11 @@ fn sequencia_nova<T: Transporte>(
     tipo: TipoEntrega,
     sequencia: Option<u32>,
 ) -> Result<u32, Erro> {
-    let seq = match local(ctx, chave) {
+    let na_pasta = local(ctx, chave);
+    if let Some(r) = &na_pasta {
+        ctx.no_ambiente_da_nota(r, "registrar a entrega")?;
+    }
+    let seq = match na_pasta {
         Some(r) if r.situacao != Situacao::Autorizada => {
             return Err(Erro::recusa(
                 "chNFe",
@@ -294,7 +298,11 @@ pub async fn cancelar_entrega<T: Transporte>(
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
     let _vez = vez(ctx)?;
-    let (mut seq, nprot, cancelado) = match local(ctx, &chave) {
+    let na_pasta = local(ctx, &chave);
+    if let Some(r) = &na_pasta {
+        ctx.no_ambiente_da_nota(r, "cancelar a entrega")?;
+    }
+    let (mut seq, nprot, cancelado) = match na_pasta {
         Some(r) => {
             let (s, p) = ativo(&r, tipo).ok_or_else(|| {
                 Erro::recusa(

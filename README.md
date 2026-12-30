@@ -35,6 +35,8 @@ O resto deste arquivo é a referência completa: cada comando, a configuração,
 
 ## Novidades da 0.62, da 0.61, da 0.60, da 0.59, da 0.58, da 0.57, da 0.56, da 0.55, da 0.54, da 0.53, da 0.52, da 0.51, da 0.50, da 0.49 e da 0.48
 
+* **0.62.1: a nota de um ambiente não se consulta nem se cancela com a configuração no outro.** Consultar uma nota de produção com o programa em homologação
+  respondia que ela não tinha chegado e podia ser reenviada. Agora o programa avisa de que ambiente a nota é, antes de enviar.
 * **0.62.0: a devolução de compra leva o IBS/CBS pelo regime do fornecedor.** É o que a NT 2026.005 manda desde 14/12/2026. Antes a devolução certa era recusada
   quando os regimes são diferentes: empresa do regime normal que devolve compra do Simples, ou o contrário. O pedido em JSON ganhou o campo
   `itens[].fornecimento`. As telas não emitem devolução e não mudam.
@@ -1650,7 +1652,7 @@ NFS-e**. O certificado é o mesmo do `--pfx`.
 | `POST /nfe/inutilizar` | `{"serie"?,"inicio","fim","justificativa"}` | JSON da inutilização (só com emissão) | `inutilizar` |
 | `GET /nfe/status` | (`?svc=true` pergunta a SVC) | estado do serviço (só com emissão) | `status` |
 | `GET /nfe/pendentes` | | `{"notas":[...]}` sem rede, com `substituida_por` e `a_fazer` na nota substituída (só com emissão) | `NotasNfe::a_resolver` |
-| `POST /nfe/pendentes/retomar` | | `{"notas":[...]}`: consulta a MESMA chave de cada pendente; a substituída por um EPEC só é consultada e volta com `a_fazer` (`cancelar`, `inutilizar`, `consultar`, que é retomar de novo, ou, com dois EPEC para a mesma venda, `falar_com_o_contador`); em AC, BA e SP a que a SEFAZ não tem sai da pasta na segunda retomada, 1 hora depois, com o `status` `numero_pulado` (só com emissão) | `retomar` |
+| `POST /nfe/pendentes/retomar` | | `{"notas":[...]}`: consulta a MESMA chave de cada pendente; a substituída por um EPEC só é consultada e volta com `a_fazer` (`cancelar`, `inutilizar`, `consultar`, que é retomar de novo, ou, com dois EPEC para a mesma venda, `falar_com_o_contador`); em AC, BA e SP a que a SEFAZ não tem sai da pasta na segunda retomada, 1 hora depois, com o `status` `numero_pulado`; `epec_sem_nota` é a que tem EPEC registrado e saiu da pasta sem ser transmitida, e `epec_sem_marca`, a que tem EPEC registrado e a pasta não gravou isso: acerte a pasta e retome (só com emissão) | `retomar` |
 | `POST /nfe/recebidas/sincronizar` | `{"lotes"?}` (o corpo é opcional) | JSON da sincronização: `status`, `frase`, `documentos`, `tipos`, `cursor` (só com emissão; **rede**) | `sincronizar` |
 | `GET /nfe/recebidas` | (`?situacao=`, `?busca=`) | `{"notas":[...]}` das NF-e recebidas, sem rede (só com emissão) | `listar` |
 | `GET /nfe/recebidas/cursor` | | o cursor da distribuição, sem rede (só com emissão) | `cursor` |

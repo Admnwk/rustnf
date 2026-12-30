@@ -516,6 +516,34 @@ async fn numero_pulado_com_o_epec_sem_valor_diz_que_a_venda_ficou_sem_nota() {
     );
 }
 
+/// A NF-e do EPEC com o numero inutilizado nunca sera autorizada: sem a original na SEFAZ, a venda ficou sem nota, na UF que
+/// inutiliza e na que nao inutiliza mais.
+#[tokio::test]
+async fn sem_a_original_e_com_o_epec_inutilizado_a_venda_ficou_sem_nota() {
+    for (inicio, depois_de, status) in [
+        (5, 900, "nao_recebida"),
+        (SEM_INUTILIZACAO, SEM_INUTILIZACAO + 3605, "numero_pulado"),
+    ] {
+        let (c, pendente, _) = com_substituida(&format!("nfe-subst-epec-206-{status}")).await;
+        let roteiro = || {
+            vec![
+                (CON, consulta("217", NAO_CONSTA, "")),
+                (AUT, envio("206", "Rejeicao: NF-e inutilizada", "")),
+            ]
+        };
+        c.roteiro(roteiro());
+        retomar(&depois(&c, inicio)).await.unwrap();
+        c.roteiro(roteiro());
+        let feitos = retomar(&depois(&c, depois_de)).await.unwrap();
+        let f = feitos.iter().find(|f| f.chave == pendente).unwrap();
+        assert_eq!(f.status, status);
+        let aviso = f.aviso.as_deref().unwrap();
+        assert!(f.venda_sem_nota() && aviso.contains("contador"), "{aviso}");
+        // a chave de idempotencia da original segue com a nota do EPEC, na pasta ou depois de a original sair dela
+        assert!(super::segura_a_chave(&c.notas, &pendente, None, &c.config).unwrap());
+    }
+}
+
 /// Outra janela resolveu a nota enquanto a SEFAZ respondia: a pasta nao a tira.
 #[tokio::test]
 async fn so_a_pendente_substituida_se_encerra() {
@@ -1562,10 +1590,239 @@ async fn o_epec_que_a_pasta_nao_guardou_avisa_mesmo_com_a_nota_autorizada() {
     let feitos = retomar(&depois(&c, 5)).await.unwrap();
     assert_eq!(feitos[0].situacao, Some(Situacao::Autorizada));
     assert_eq!(
-        feitos[0].aviso.as_deref(),
-        Some(super::eventos::AVISO_EVENTO_SEM_PASTA),
+        feitos[0].aviso,
+        Some(format!(
+            "{}. Motivo: nao foi possivel gravar na pasta de notas. Anote o protocolo do EPEC: {NPROT_EPEC}",
+            super::eventos::AVISO_EVENTO_SEM_PASTA
+        )),
         "{antes} arquivos no mes"
     );
+}
+
+/// O Ambiente Nacional registrou o EPEC e a pasta deixou de se ler: nem o evento nem a situacao se gravam, e a linha diz que o
+/// EPEC existe.
+#[tokio::test]
+async fn o_epec_registrado_com_a_pasta_ilegivel_nao_segue_como_estava() {
+    let c = Cenario::novo(
+        "nfe-epec-pasta-ilegivel",
+        vec![(EVT, tempo()), (CON, tempo())],
+    );
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    let indice = c.pasta.caminho().join("notas/nfe/indice.json");
+    assert!(indice.is_file());
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (
+            EVT,
+            Resp::Din(Box::new(move |_| {
+                std::fs::write(&indice, "x").unwrap();
+                evento("136", "Evento registrado", NPROT_EPEC)
+            })),
+        ),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    for parte in [
+        "o EPEC esta registrado",
+        "ilegivel",
+        "NAO foi transmitida",
+        "retome de novo",
+    ] {
+        assert!(aviso.contains(parte), "{aviso}");
+    }
+    assert!(!aviso.contains("NAO repita"), "{aviso}");
+    assert!(aviso.contains(NPROT_EPEC), "{aviso}");
+    assert_eq!(feitos[0].resultado["protocolo"], NPROT_EPEC);
+    assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+    // o Ambiente Nacional respondeu: nao e' nota sem resultado
+    let erro = erro_da_retomada(&feitos).unwrap().to_string();
+    assert!(
+        erro.contains("EPEC registrado") && !erro.contains("sem resultado"),
+        "{erro}"
+    );
+}
+
+/// O Ambiente Nacional recusou o EPEC, e a pasta deixou de se ler: a nota segue nela, e nada diz que o numero esta livre.
+#[tokio::test]
+async fn o_epec_recusado_com_a_pasta_ilegivel_segue_pendente() {
+    for cstat in ["228", "661"] {
+        let c = Cenario::novo(&format!("nfe-epec-recusa-ilegivel-{cstat}"), vec![]);
+        let indice = c.pasta.caminho().join("notas/nfe/indice.json");
+        c.roteiro(vec![(
+            EVT,
+            Resp::Din(Box::new(move |_| {
+                std::fs::write(&indice, "x").unwrap();
+                evento(cstat, "Rejeicao: recusado", "")
+            })),
+        )]);
+        let r = epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+        assert_eq!(r.situacao, Some(Situacao::Pendente), "{cstat}");
+        assert!(
+            r.resultado.frase.contains("retome os pendentes"),
+            "{}",
+            r.resultado.frase
+        );
+    }
+}
+
+/// Outra janela tirou a nota da pasta enquanto o EPEC se registrava: nao se manda retomar o que nao esta na lista.
+#[tokio::test]
+async fn o_epec_registrado_da_nota_que_saiu_da_pasta_nao_manda_retomar() {
+    let c = Cenario::novo("nfe-epec-nota-sumiu", vec![(EVT, tempo()), (CON, tempo())]);
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    let (raiz, da_nota) = (c.pasta.caminho().join("notas"), chave.clone());
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (
+            EVT,
+            Resp::Din(Box::new(move |_| {
+                let outra = crate::notas::nfe::NotasNfe::abrir(&raiz).unwrap();
+                outra.descartar_pendente(&da_nota).unwrap();
+                evento("136", "Evento registrado", NPROT_EPEC)
+            })),
+        ),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert_eq!(
+        (feitos[0].situacao, feitos[0].status),
+        (None, "epec_sem_nota")
+    );
+    assert_eq!(feitos[0].resultado["protocolo"], NPROT_EPEC);
+    assert!(
+        aviso.contains("saiu da pasta") && !aviso.contains("retome"),
+        "{aviso}"
+    );
+    // a linha de comando, a API e o MCP nao dao isto como sucesso, nem quando outra nota segue sem resultado
+    assert!(erro_da_retomada(&feitos).is_some());
+    let mut lote = vec![feitos[0].clone(), feitos[0].clone()];
+    lote[1].situacao = Some(Situacao::Pendente);
+    lote[1].status = "sem_resposta";
+    lote.push(feitos[0].clone());
+    lote[2].status = "rejeitada";
+    let erro = erro_da_retomada(&lote).unwrap().to_string();
+    for parte in ["sem resultado", "EPEC registrado", "1 nota foi recusada"] {
+        assert!(erro.contains(parte), "{erro}");
+    }
+}
+
+/// O 206 (numero inutilizado) recusa a nota, e o numero nao volta a ser o proximo livre: a emissao seguinte cairia nele de novo.
+#[tokio::test]
+async fn o_numero_inutilizado_nao_volta_a_ser_o_proximo() {
+    for (cstat, proximo) in [("206", 2), ("778", 1)] {
+        let c = Cenario::novo("nfe-206", vec![(AUT, tempo()), (CON, tempo())]);
+        emitir(&c.ctx(), pedido(), true).await.unwrap();
+        c.roteiro(vec![
+            (CON, consulta("217", NAO_CONSTA, "")),
+            (AUT, envio(cstat, "Rejeicao", "")),
+        ]);
+        let feitos = retomar(&depois(&c, 5)).await.unwrap();
+        assert_eq!(
+            (feitos[0].status, feitos[0].situacao),
+            ("rejeitada", None),
+            "{cstat}"
+        );
+        assert_eq!(feitos[0].numero_inutilizado(), cstat == "206");
+        assert_eq!(
+            c.notas.proximo_numero(HOM, "1").unwrap(),
+            proximo,
+            "{cstat}"
+        );
+    }
+}
+
+/// O mesmo com a UF ja' sabendo do EPEC (124): a nota que saiu da pasta no meio nao tem o numero livre.
+#[tokio::test]
+async fn o_124_da_nota_que_saiu_da_pasta_diz_que_o_epec_existe() {
+    let c = Cenario::novo("nfe-124-nota-sumiu", vec![(EVT, tempo()), (CON, tempo())]);
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    let (raiz, da_nota) = (c.pasta.caminho().join("notas"), chave.clone());
+    c.roteiro(vec![(
+        CON,
+        Resp::Din(Box::new(move |_| {
+            let outra = crate::notas::nfe::NotasNfe::abrir(&raiz).unwrap();
+            outra.descartar_pendente(&da_nota).unwrap();
+            consulta("124", "Autorizado o EPEC", "")
+        })),
+    )]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(
+        (feitos[0].situacao, feitos[0].status),
+        (None, "epec_sem_nota")
+    );
+    assert!(erro_da_retomada(&feitos).is_some());
+}
+
+/// O 124 com a pasta que deixou de se ler: a SEFAZ respondeu que o EPEC existe, e nao e' nota sem resultado.
+#[tokio::test]
+async fn o_124_com_a_pasta_ilegivel_diz_que_o_epec_existe() {
+    let c = Cenario::novo("nfe-124-ilegivel", vec![(EVT, tempo()), (CON, tempo())]);
+    epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    let indice = c.pasta.caminho().join("notas/nfe/indice.json");
+    assert!(indice.is_file());
+    c.roteiro(vec![(
+        CON,
+        Resp::Din(Box::new(move |_| {
+            std::fs::write(&indice, "x").unwrap();
+            consulta("124", "Autorizado o EPEC", "")
+        })),
+    )]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    assert_eq!(feitos[0].status, "epec_sem_marca");
+    let erro = erro_da_retomada(&feitos).unwrap().to_string();
+    assert!(!erro.contains("sem resultado"), "{erro}");
+}
+
+/// O primeiro EPEC, com a nota tirada da pasta durante o envio: o JSON avisa, com o protocolo.
+#[tokio::test]
+async fn o_epec_da_nota_que_sumiu_no_envio_avisa_no_json() {
+    let c = Cenario::novo("nfe-epec-sumiu-no-envio", Vec::new());
+    let raiz = c.pasta.caminho().join("notas");
+    c.roteiro(vec![(
+        EVT,
+        Resp::Din(Box::new(move |_| {
+            let outra = crate::notas::nfe::NotasNfe::abrir(&raiz).unwrap();
+            for r in outra.listar().unwrap() {
+                outra.descartar_pendente(&r.chave).unwrap();
+            }
+            evento("136", "Evento registrado", NPROT_EPEC)
+        })),
+    )]);
+    let r = epec(&c.ctx(), pedido_epec(), true).await.unwrap();
+    assert!(r.aviso.as_ref().unwrap().sem_a_nota());
+    let v = r.para_json();
+    assert_eq!(v["protocolo"], NPROT_EPEC);
+    assert!(
+        v["aviso"].as_str().unwrap().contains("saiu da pasta"),
+        "{v}"
+    );
+}
+
+/// O EPEC se registrou, a pasta nao o guardou, e a transmissao tambem nao se gravou: os dois avisos aparecem.
+#[tokio::test]
+async fn a_falha_da_transmissao_nao_esconde_o_epec_que_a_pasta_nao_guardou() {
+    let c = Cenario::novo(
+        "nfe-epec-e-nota-sem-pasta",
+        vec![(EVT, tempo()), (CON, tempo())],
+    );
+    let chave = epec(&c.ctx(), pedido_epec(), true).await.unwrap().chave;
+    let mes = c.pasta.caminho().join("notas/nfe/2026/10");
+    for nome in ["110140-1-procEventoNFe", "procNFe"] {
+        std::fs::create_dir_all(mes.join(format!("{chave}-{nome}.xml"))).unwrap();
+    }
+    c.roteiro(vec![
+        (CON, consulta("217", NAO_CONSTA, "")),
+        (EVT, evento("136", "Evento registrado", NPROT_EPEC)),
+        (AUT, envio("100", "Autorizado o uso da NF-e", NPROT)),
+    ]);
+    let feitos = retomar(&depois(&c, 5)).await.unwrap();
+    let aviso = feitos[0].aviso.as_deref().unwrap();
+    assert!(aviso.contains("nao gravou o resultado"), "{aviso}");
+    assert!(
+        aviso.contains(super::eventos::AVISO_EVENTO_SEM_PASTA) && aviso.contains("Motivo: "),
+        "{aviso}"
+    );
+    assert!(aviso.contains(NPROT_EPEC), "{aviso}");
 }
 
 /// O vinculo novo apaga o 217 de uma consulta antiga: entre um EPEC e outro a nota foi reenviada, e pode ter saido.

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.62.1 - 2026-12-30
+
+* **Nota de um ambiente com a configuração no outro.** Quem emitiu em produção, voltou para a homologação e consultava a nota ouvia "a nota não chegou, pode
+  reenviar", porque a pergunta ia para a SEFAZ errada. Cancelar e corrigir davam "chave inexistente". Agora o rustnf recusa antes do envio e diz de que ambiente
+  a nota é. Vale para consultar, cancelar, corrigir e registrar a entrega (NF-e e NFC-e), e para tudo que se pede de uma NFS-e pela chave, inclusive
+  a conferência em lote e o histórico do programa para Windows. A nota que não está na pasta de notas segue como antes.
+* **Programa para Windows:** o cancelamento que ficou sem resposta segue em aberto quando a conferência não pôde ser feita (o certificado que não abre, a nota do
+  outro ambiente) ou quando a nova tentativa nem chega a sair. Antes a tela fechava a pergunta como se ele não tivesse saído. Vale também para a carta de
+  correção, a inutilização, a entrega e a resposta às notas recebidas.
+* **Notas recebidas:** a manifestação que a SEFAZ registrou e a pasta não conseguiu gravar volta com o protocolo e um aviso. Antes voltava como erro, e a
+  pessoa podia pedir de novo.
+* **Contingência (EPEC) registrada que a pasta não conseguiu gravar:** a tela e o Retomar dizem que o EPEC existe, por que a pasta não gravou e o que fazer com a
+  nota. Antes a tela mostrava sucesso sem aviso, e o Retomar dizia que a nota seguia como estava.
+* **Programa para Windows: o Retomar só diz que o número está livre quando a SEFAZ recusou a nota.** Com a pasta de notas ilegível, ou a nota trocada por outra,
+  a tela mandava enviar de novo, e a mesma venda podia sair em duas notas. Agora a nota segue em aberto, e a tela diz o que houve.
+* **Programa para Windows: a NF-e da mesma venda não sai duas vezes se a janela fechar no meio do envio.** A venda ganha uma identidade, gravada no
+  rascunho antes de a nota ir à SEFAZ, como o Caixa já fazia: a janela reaberta avisa, e o novo envio é recusado dizendo qual nota já saiu.
+* **NF-e e NFC-e recusadas que a pasta de notas não conseguiu gravar** (disco cheio, arquivo preso): a tela mandava emitir de novo com a nota ainda na
+  pasta. Agora ela manda usar o Retomar antes.
+* **Número inutilizado (206) ou já usado em outra nota:** a resposta não diz mais que ele continua livre, e a nota seguinte sai com o próximo número.
+* **Consulta da NFS-e pela DPS:** se a Sefin não a acha e a nota da pasta é do outro ambiente, a resposta diz isso.
+* **NFS-e com a chave colada com espaços ou pontos:** o cancelamento era registrado, mas a nota da pasta não era marcada.
+* A 0.62.0 não teve os programas publicados: o que ela traz, abaixo, sai nesta versão.
+
 ## 0.62.0 - 2026-12-30
 
 * **Devolução de compra: o IBS/CBS do item segue o regime do fornecedor, e não o de quem devolve.** A NT 2026.005 (seção 2.4) manda o item da devolução repetir o

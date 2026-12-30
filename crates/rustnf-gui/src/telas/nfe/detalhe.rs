@@ -255,7 +255,9 @@ impl TelaNfe {
         let gerando = self.danfe == EstadoDoDanfe::Gerando;
         let previa = s == Situacao::Pendente || s == Situacao::Epec;
         // a NFC-e recusada se corrige no Caixa
-        let corrige = self.documento == Documento::Nfe && n.registro.corrigivel();
+        let corrige = self.documento == Documento::Nfe
+            && n.registro.corrigivel()
+            && !n.registro.recusa_de_inutilizado();
         h_flex()
             .id("nfe-acoes-da-nota")
             .gap_2()

@@ -91,6 +91,13 @@ impl Pendente {
         let r = &self.registro;
         let nota = format!("NFC-e {} (serie {})", r.numero, r.serie);
         let acao = "rode `rustnf nfce pendentes --retomar` com internet";
+        if r.recusa_de_inutilizado() {
+            return format!(
+                "ATENCAO: a SEFAZ RECUSOU a {nota} emitida sem internet ({}), porque o numero esta inutilizado. O consumidor ja tem o \
+                 cupom, e ela (chave {}) nao sera autorizada com este numero: fale com o contador antes de emitir outra.",
+                r.recusa, r.chave
+            );
+        }
         if !r.recusa.is_empty() {
             return format!(
                 "ATENCAO: a SEFAZ RECUSOU a {nota} emitida sem internet ({}). O consumidor ja tem o cupom, entao ela segue \

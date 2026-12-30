@@ -293,6 +293,36 @@ fn nota_que_nao_consta_da_pasta_diz_isso() {
             .unwrap_err(),
         ErroTela::NotaAusente
     );
+    // o indice que nao se le nao prova que a nota nao existe
+    let indice = c._pasta.caminho().join("notas/recebidas/indice.json");
+    assert!(indice.is_file());
+    std::fs::write(&indice, "x").unwrap();
+    assert_eq!(
+        c.servicos
+            .caminho_do_xml_nfse_recebida(&c.config, &c.chaves.contratada)
+            .unwrap_err(),
+        ErroTela::LeituraDaPasta
+    );
+    assert_eq!(
+        c.servicos
+            .ler_nfse_recebida(&c.config, &c.chaves.contratada)
+            .unwrap_err(),
+        ErroTela::LeituraDaPasta
+    );
+    assert_eq!(
+        c.servicos
+            .danfse_da_nfse_recebida(&c.config, &c.chaves.contratada)
+            .unwrap_err(),
+        ErroTela::LeituraDaPasta
+    );
+    // a emitida, a mesma coisa
+    std::fs::write(c._pasta.caminho().join("notas/indice.json"), "x").unwrap();
+    assert_eq!(
+        c.servicos
+            .caminho_do_xml(&c.config, &c.chaves.contratada)
+            .unwrap_err(),
+        ErroTela::LeituraDaPasta
+    );
 }
 
 #[test]

@@ -107,6 +107,17 @@ pub struct Cupom {
     pub corrige: Option<Correcao>,
 }
 
+/// Uma identidade de venda: unica nesta maquina ([`Cupom::venda`]); `de` = quem vende (`caixa`, `nfe`).
+#[must_use]
+pub fn nova_identidade(de: &str) -> String {
+    static CONTADOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{de}-{nanos}-{}-{n}", std::process::id())
+}
+
 impl Cupom {
     /// Nada foi lancado (o rascunho nao precisa existir). A identidade da venda sozinha nao e' lancamento; a correcao aberta
     /// e', mesmo com os itens tirados (senao a venda seguinte sairia com o numero da nota recusada).
@@ -122,13 +133,8 @@ impl Cupom {
     /// A identidade da venda; a primeira chamada a cria (o instante em nanossegundos, o processo e um contador do
     /// processo: unica nesta maquina mesmo no mesmo tique do relogio ou com o relogio antes de 1970).
     pub fn venda(&mut self) -> &str {
-        static CONTADOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         if self.venda.is_empty() {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |d| d.as_nanos());
-            let n = CONTADOR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            self.venda = format!("caixa-{nanos}-{}-{n}", std::process::id());
+            self.venda = nova_identidade("caixa");
         }
         &self.venda
     }

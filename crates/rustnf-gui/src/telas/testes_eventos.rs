@@ -395,6 +395,25 @@ fn depois_do_cancelamento_recusado_pedir_a_analise_fiscal_marca_a_nota(cx: &mut 
     assert!(!existe(cx, &c, "cancelar-nota"));
 }
 
+/// O cancelamento de antes ficou sem resposta e o novo envio foi recusado por prazo: ele pode ja valer, e a analise fiscal so'
+/// se oferece depois de conferir.
+#[gpui_kit::test]
+fn a_analise_espera_a_conferencia_do_cancelamento_sem_resposta(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Cancelamento::Rejeitado], &[], false);
+    let chave = semear(&c, 1, "52998224725", "Maria de Teste", "100.50");
+    abrir_a_nota_da_lista(cx, &c, 1, &chave);
+    clicar(cx, &c, "cancelar-nota");
+    preencher_o_dialogo_de_evento(cx, &c);
+    dialogo(cx, &c).update(cx, |d, _| d.em_aberto.anotar(""));
+    clicar(cx, &c, "cancelamento-enviar");
+    esperar_ate(cx, "a recusa por prazo", |cx| {
+        desfecho_do_cancelamento(cx, &c).is_some_and(|d| d.recusado_por_prazo())
+    });
+    assert!(existe(cx, &c, "cancelamento-conferir"));
+    assert!(existe(cx, &c, "cancelamento-voltar"));
+    assert!(!existe(cx, &c, "cancelamento-pedir-analise"));
+}
+
 #[gpui_kit::test]
 fn a_recusa_por_prazo_leva_ao_pedido_de_analise_com_o_que_ja_foi_escrito(cx: &mut TestAppContext) {
     let c = cenario(cx, "restrita", &[Cancelamento::Rejeitado], &[], false);

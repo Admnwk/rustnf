@@ -46,7 +46,7 @@ pub struct Registrado {
     pub avisos: Vec<Aviso>,
     /// Com `guardado` falso, a SEFAZ registrou o evento mas a pasta de notas nao gravou: a nota na pasta ainda mostra a
     /// situacao de antes.
-    pub aviso: Option<&'static str>,
+    pub aviso: Option<AvisoDaPasta>,
     /// Com `guardado`, no cancelamento e no EPEC: a venda desta nota tem outra, e o que fazer com as duas.
     pub duas_notas: Option<DuasNotas>,
     /// Na carta de correcao e na entrega: a SEFAZ ja tinha um evento na sequencia deste pedido, que a pasta nao conhecia.
@@ -58,6 +58,56 @@ pub struct Registrado {
 pub(crate) const AVISO_EVENTO_SEM_PASTA: &str = "a SEFAZ registrou o evento, mas a pasta de notas nao pode ser atualizada: \
      NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes, consulte-a na SEFAZ para a pasta acertar";
 
+/// O EPEC existe e a nota dele nao esta mais na pasta: nao ha' o que retomar, e o numero nao esta livre.
+pub(super) const AVISO_EPEC_SEM_NOTA: &str = "o EPEC esta registrado no Ambiente Nacional, mas a nota saiu da pasta de notas \
+     durante o envio, e a NF-e NAO foi transmitida: anote a chave e o protocolo do EPEC, e fale com o contador antes de emitir outra";
+
+/// A SEFAZ registrou o evento e a pasta de notas nao o gravou: o que dizer, e por que ela nao gravou.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvisoDaPasta {
+    texto: &'static str,
+    /// O que impediu a gravacao (a pasta em uso, o indice ilegivel, o disco).
+    pub motivo: String,
+}
+
+impl AvisoDaPasta {
+    pub(super) fn novo(texto: &'static str, e: &ErroNotas) -> Self {
+        // so' a causa: o que o erro manda fazer ("; tente de novo") contradiz o "NAO repita o pedido"
+        let erro = e.to_string();
+        let causa = erro.split(';').next().map_or("", str::trim);
+        Self {
+            texto,
+            motivo: causa.trim_start_matches("notas: ").to_string(),
+        }
+    }
+}
+
+impl From<ErroNotas> for AvisoDaPasta {
+    fn from(e: ErroNotas) -> Self {
+        Self::novo(AVISO_EVENTO_SEM_PASTA, &e)
+    }
+}
+
+impl AvisoDaPasta {
+    /// O EPEC registrado cuja nota saiu da pasta durante o envio.
+    #[must_use]
+    pub fn epec_sem_nota() -> Self {
+        Self::novo(AVISO_EPEC_SEM_NOTA, &ErroNotas::NaoEncontrada)
+    }
+
+    /// A nota nem esta na pasta: nao se manda retomar.
+    #[must_use]
+    pub fn sem_a_nota(&self) -> bool {
+        self.texto == AVISO_EPEC_SEM_NOTA
+    }
+}
+
+impl std::fmt::Display for AvisoDaPasta {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}. Motivo: {}", self.texto, self.motivo)
+    }
+}
+
 impl Registrado {
     /// O JSON do evento: o do resultado mais `guardado`, `situacao`, `aviso` e `avisos`.
     #[must_use]
@@ -65,8 +115,8 @@ impl Registrado {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(Situacao::texto));
-        let avisos: Vec<String> = (self.aviso.or(self.duas_notas.map(DuasNotas::texto)))
-            .map(str::to_string)
+        let avisos: Vec<String> = (self.aviso.as_ref().map(ToString::to_string))
+            .or_else(|| self.duas_notas.map(|d| d.texto().to_string()))
             .into_iter()
             .chain(self.anterior.as_ref().and_then(Anterior::aviso))
             .collect();
@@ -158,7 +208,7 @@ pub(super) fn guardar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: &str,
     r: &ResultadoEvento,
-) -> (bool, Option<Situacao>, Option<&'static str>) {
+) -> (bool, Option<Situacao>, Option<AvisoDaPasta>) {
     let (Some(notas), Some(proc), DesfechoEvento::Registrado { protocolo, .. }) =
         (ctx.notas, r.proc_evento.as_deref(), &r.desfecho)
     else {
@@ -168,7 +218,7 @@ pub(super) fn guardar<T: Transporte>(
         Ok(_) => {}
         Err(ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) => return (false, None, None),
         // o indice que nao le: a nota pode estar la; o evento existe na SEFAZ e a pasta nao sabe
-        Err(_) => return (false, None, Some(AVISO_EVENTO_SEM_PASTA)),
+        Err(e) => return (false, None, Some(e.into())),
     }
     let epec = if r.tp_evento == EPEC {
         crate::notas::nfe::protocolo_epec(proc).unwrap_or_default()
@@ -183,7 +233,9 @@ pub(super) fn guardar<T: Transporte>(
     let situacao = |n: &crate::notas::nfe::NotasNfe| n.registro(chave).ok().map(|x| x.situacao);
     match notas.guardar_evento(chave, &evento, proc, &epec) {
         Ok(()) => (true, situacao(notas), None),
-        Err(_) => (false, situacao(notas), Some(AVISO_EVENTO_SEM_PASTA)),
+        // outra janela tirou a nota depois da leitura acima
+        Err(ErroNotas::NaoEncontrada) => (false, None, None),
+        Err(e) => (false, situacao(notas), Some(e.into())),
     }
 }
 
@@ -192,7 +244,7 @@ pub(super) fn guardar<T: Transporte>(
 ///
 /// # Errors
 ///
-/// [`Erro::Uso`] sem o protocolo; [`Erro::Recusa`] se a nota da pasta nao esta autorizada ou o pedido nao monta
+/// [`Erro::Uso`] sem o protocolo; [`Erro::Recusa`] se a nota da pasta e' do outro ambiente, nao esta autorizada ou o pedido nao monta
 /// (justificativa de 15 a 255 caracteres). O que a SEFAZ responde, inclusive o prazo vencido (501), volta em
 /// [`Registrado`].
 pub async fn cancelar<T: Transporte>(
@@ -205,6 +257,9 @@ pub async fn cancelar<T: Transporte>(
     // a vez dos eventos de entrega: um comprovante em envio ainda nao esta na pasta que se confere abaixo (826)
     let _vez = super::entrega::vez(ctx)?;
     let na_pasta = local(ctx, &chave);
+    if let Some(r) = &na_pasta {
+        ctx.no_ambiente_da_nota(r, "cancela-la")?;
+    }
     let nprot = match &na_pasta {
         Some(r) if r.situacao == Situacao::Autorizada => {
             let ativas = super::entrega::entregas_ativas(r);
@@ -281,7 +336,11 @@ pub async fn corrigir<T: Transporte>(
         .notas
         .map(crate::notas::nfe::NotasNfe::vez_da_carta)
         .transpose()?;
-    let mut seq = match (local(ctx, &chave), ctx.notas, sequencia) {
+    let na_pasta = local(ctx, &chave);
+    if let Some(r) = &na_pasta {
+        ctx.no_ambiente_da_nota(r, "corrigi-la")?;
+    }
+    let mut seq = match (na_pasta, ctx.notas, sequencia) {
         (Some(r), Some(notas), dada) if r.situacao == Situacao::Autorizada => {
             dada.map_or_else(|| notas.proxima_sequencia(&chave, CARTA_CORRECAO), Ok)?
         }
@@ -405,8 +464,16 @@ pub async fn epec_substituindo<T: Transporte>(
         }
         .and_then(|()| notas.descartar_se_ninguem_retomou(&registro.chave));
         let saiu = matches!(tirou, Ok(true));
-        // CALADO-OK: a recusa que tirou a nota da pasta nao tem registro; a que ficou diz "sem resposta, retome"
-        let atual = notas.registro(&registro.chave).ok();
+        // a que ficou, e a pasta que nao se le: a nota segue como foi gravada
+        let atual = if saiu {
+            None
+        } else {
+            match notas.registro(&registro.chave) {
+                Ok(n) => Some(n),
+                Err(ErroNotas::NaoEncontrada) => None,
+                Err(_) => Some(registro.clone()),
+            }
+        };
         let situacao = atual.as_ref().map(|n| n.situacao);
         let mut r = r;
         if tirou.is_err() {
@@ -438,6 +505,8 @@ pub async fn epec_substituindo<T: Transporte>(
         });
     }
     let (guardado, situacao, aviso) = guardar(ctx, &registro.chave, &r);
+    let sumiu = r.registrado() && !guardado && situacao.is_none();
+    let aviso = aviso.or_else(|| sumiu.then(AvisoDaPasta::epec_sem_nota));
     Ok(EpecRegistrado {
         registrado: Registrado {
             duas_notas: guardado
@@ -482,7 +551,8 @@ pub(super) fn epec_recusado(d: &DesfechoEvento) -> Option<(&str, &str)> {
 }
 
 /// A recusa do EPEC diz que o numero ja esta usado (outro EPEC, outra NF-e ou uma inutilizacao)?
-pub(super) fn numero_ja_usado(cstat: &str) -> bool {
+#[must_use]
+pub fn numero_ja_usado(cstat: &str) -> bool {
     matches!(cstat, "485" | "661" | "662")
 }
 

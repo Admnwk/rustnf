@@ -42,6 +42,11 @@ pub enum DesfechoDaConsulta {
     },
     /// A Sefin nao tem nota com essa chave.
     NaoEncontrada,
+    /// A Sefin deste ambiente nao tem a DPS, e a nota dela esta na pasta, emitida no outro ambiente.
+    OutroAmbiente {
+        /// A frase para a tela.
+        texto: String,
+    },
     /// Sem resposta: rede ou Sefin indisponivel.
     SemResposta {
         /// A frase para a tela.

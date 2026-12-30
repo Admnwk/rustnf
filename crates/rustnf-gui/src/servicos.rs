@@ -125,6 +125,16 @@ pub enum ErroTela {
 }
 
 impl ErroTela {
+    /// O erro de procurar a nota no indice da pasta. So' a chave que nao consta e' nota ausente: o indice que nao se le, nao.
+    pub(crate) fn do_registro(e: rustnf_app::notas::ErroNotas) -> Self {
+        use rustnf_app::notas::ErroNotas;
+        if matches!(e, ErroNotas::NaoEncontrada | ErroNotas::ChaveInvalida) {
+            Self::NotaAusente
+        } else {
+            Self::LeituraDaPasta
+        }
+    }
+
     /// A frase para a tela.
     #[must_use]
     pub fn texto(&self) -> String {

@@ -495,7 +495,14 @@ impl DialogoNfe {
                         }),
                 )
                 .child(div().text_sm().text_color(muted).child(orientacao.clone()))
-                .child(h_flex().child(voltar))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(voltar)
+                        .when(d.talvez_registrado() && self.alvo.is_some(), |c| {
+ c.child(conferir)
+ }),
+                )
                 .into_any_element(),
             DesfechoNfe::NaoRegistrado => v_flex()
                 .id("nfe-nao-registrado")

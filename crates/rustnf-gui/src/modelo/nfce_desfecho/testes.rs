@@ -110,6 +110,12 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
         f(&pendente(true, Prazo::Folga(60), "cStat 778: NCM")).contains("recusou a transmissão")
     );
     assert!(f(&pendente(true, Prazo::Folga(60), "x")).contains("Corrigir esta venda"));
+    let t = f(&pendente(
+        true,
+        Prazo::Folga(60),
+        "cStat 206: NF-e inutilizada",
+    ));
+    assert!(t.contains("contador") && !t.contains("Corrigir"), "{t}");
     assert_eq!(
         rotulo_do_pendente(&pendente(true, Prazo::Sem, "")),
         "Sem internet (off-line)"
@@ -118,6 +124,58 @@ fn cada_pendente_tem_a_frase_do_seu_caso() {
         rotulo_do_pendente(&pendente(false, Prazo::Sem, "")),
         "Sem resposta"
     );
+}
+
+/// A venda que ja tem nota: a recusa do segundo envio nao manda emitir de novo.
+#[test]
+fn a_venda_que_ja_tem_nota_nao_manda_emitir_de_novo() {
+    for situacao in [
+        "autorizada",
+        "denegada",
+        "cancelada",
+        "pendente); ela ainda espera a resposta da SEFAZ: retome os pendentes para saber o desfecho",
+    ] {
+        let d = DesfechoCaixa::do_erro(&Erro::Conflito(format!(
+            "esta chave de idempotencia ja emitiu a nota 5 da serie 1 (chave X, {situacao}): consulte-a em vez de emitir de novo"
+        )));
+        let DesfechoCaixa::Recusada { pendencias } = &d else {
+            panic!("{d:?}");
+        };
+        let como = &pendencias[0].como_resolver;
+        assert!(
+            como.contains("segunda nota")
+                && como.contains("Retomar")
+                && !como.contains("nada saiu")
+                && !como.contains("vender de novo")
+                && !como.contains("emita"),
+            "{como}"
+        );
+    }
+}
+
+/// A recusa que a pasta nao gravou: a nota segue pendente, e outro cupom seria outra nota da mesma venda.
+#[test]
+fn a_recusa_que_a_pasta_nao_gravou_manda_retomar() {
+    let motivo = || "Rejeicao: recusada".to_string();
+    let rejeitada = |cstat: &str| Desfecho::Rejeitada {
+        cstat: cstat.into(),
+        motivo: motivo(),
+    };
+    for desfecho in [rejeitada("778"), rejeitada("206")] {
+        let e = emitida(desfecho.clone(), Some(Situacao::Pendente));
+        let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e))));
+        assert!(matches!(d, DesfechoCaixa::RecusaSemGravar { .. }), "{d:?}");
+        assert!(d.deixa_pendente() && d.encerra_a_venda() && d.chave().is_some());
+        let t = d.texto();
+        assert!(
+            t.contains("use Retomar") && !t.contains("emita de novo") && !t.contains("livre"),
+            "{t}"
+        );
+        // a que saiu da pasta segue como recusa comum
+        let e = emitida(desfecho, None);
+        let d = DesfechoCaixa::de(Ok(Emissao::Enviada(Box::new(e))));
+        assert!(!d.deixa_pendente(), "{d:?}");
+    }
 }
 
 #[test]
@@ -154,6 +212,16 @@ fn a_recusa_e_a_denegacao_levam_a_orientacao_e_so_prometem_numero_livre_quando_e
         .texto();
     assert!(
         t.contains("continua no cupom") && !t.contains("emita de novo"),
+        "{t}"
+    );
+
+    // numero inutilizado: a venda nova sai com o seguinte; o cupom ja entregue nao troca de numero
+    let nova = rejeitada("206", "Rejeicao: NF-e ja esta inutilizada");
+    let t = nova.texto();
+    assert!(t.contains("número seguinte") && !t.contains("livre"), "{t}");
+    let t = nova.da_correcao().texto();
+    assert!(
+        t.contains("contador") && !t.contains("emita de novo"),
         "{t}"
     );
 

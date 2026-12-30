@@ -11,8 +11,8 @@ use rustnf_app::nfe::{Consultada, Retomada};
 use rustnf_app::notas::nfe::{EventoGuardado, Situacao};
 
 use super::certificado::Gravidade;
-use super::mascara::frase;
-use super::nfe_eventos::{texto_das_duas_notas, EVENTO_SEM_PASTA};
+use super::mascara::{frase, PEDIDO_EM_ABERTO};
+use super::nfe_eventos::{texto_das_duas_notas, DesfechoNfe, EVENTO_SEM_PASTA};
 
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
 #[must_use]
@@ -52,9 +52,25 @@ pub struct ConsultaNfe {
     pub mexeu_na_pasta: bool,
     /// Ate' que carta de correcao a consulta mostrou, guardada na pasta ou nao; zero se nenhuma.
     pub ultima_carta: u32,
+    /// Por que a consulta nao foi feita ou nao teve resposta; `None` = a SEFAZ respondeu.
+    sem_resposta: Option<String>,
 }
 
 impl ConsultaNfe {
+    /// A conferencia que nao teve resposta nao toma o lugar do pedido que ficou sem resposta (a carta, a inutilizacao, a
+    /// entrega): ele segue em aberto, com o motivo.
+    #[must_use]
+    pub fn pedido_em_aberto(&self) -> Option<DesfechoNfe> {
+        let motivo = self.sem_resposta.as_ref()?;
+        Some(DesfechoNfe::SemResposta {
+            texto: format!(
+                "{}. {}. {PEDIDO_EM_ABERTO}",
+                self.titulo,
+                motivo.trim_end_matches('.')
+            ),
+        })
+    }
+
     fn nova(g: Gravidade, titulo: &str, texto: impl Into<String>) -> Self {
         Self {
             gravidade: g,
@@ -65,6 +81,7 @@ impl ConsultaNfe {
             situacao: None,
             mexeu_na_pasta: false,
             ultima_carta: 0,
+            sem_resposta: None,
         }
     }
 
@@ -74,21 +91,26 @@ impl ConsultaNfe {
         let c = match r {
             Ok(c) => c,
             Err(Erro::Rede(t)) => {
-                return Self::nova(
+                let mut s = Self::nova(
                     Gravidade::Aviso,
                     "Sem resposta da SEFAZ",
                     format!(
                         "{} Não emita outra nota no lugar: consulte de novo daqui a pouco.",
                         frase(&t)
                     ),
-                )
+                );
+                s.sem_resposta = Some(frase(&t));
+                return s;
             }
             Err(e) => {
-                return Self::nova(
+                let motivo = frase(&e.mensagem());
+                let mut s = Self::nova(
                     Gravidade::Erro,
                     "Nada foi consultado",
-                    format!("Nada foi enviado. {}", frase(&e.mensagem())),
-                )
+                    format!("Nada foi enviado. {motivo}"),
+                );
+                s.sem_resposta = Some(motivo);
+                return s;
             }
         };
         let mut s = match &c.resultado.desfecho {
@@ -192,6 +214,15 @@ impl ConsultaNfe {
                 "Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou. Consulte de novo em instantes, e não emita outra nota no lugar.",
             );
         }
+        // nenhuma destas diz se o pedido de antes foi registrado
+        s.sem_resposta = (c.em_outra_janela
+            || matches!(
+                c.resultado.desfecho,
+                Desfecho::SemResposta
+                    | Desfecho::Indisponivel { .. }
+                    | Desfecho::ConsultaRecusada { .. }
+            ))
+        .then(|| s.texto.clone());
         if !c.eventos_guardados.is_empty() {
             let nomes: Vec<String> = c.eventos_guardados.iter().map(nome_do_guardado).collect();
             s.texto = format!(
@@ -232,6 +263,30 @@ pub struct LinhaDaRetomada {
     pub situacao: Option<Situacao>,
     /// A SEFAZ nao a tinha: a retomada a enviou (e nao so' achou a que ja estava la').
     pub enviada: bool,
+    /// Que fim ela levou; `None` = segue como estava, ou nao se sabe por aqui.
+    pub destino: Option<Destino>,
+}
+
+/// O fim da nota pelo que a SEFAZ respondeu. So' os dois primeiros deixam enviar a venda de novo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Destino {
+    /// A SEFAZ recusou a nota, e o numero volta a ser o proximo livre.
+    NumeroLivre,
+    /// O EPEC venceu sem se registrar, ou o numero esta inutilizado: a venda nao saiu, e o numero fica pulado.
+    NumeroGasto,
+    /// O numero e' de outra nota, que pode ser a desta venda.
+    NumeroDeOutra,
+    /// Trocada por um EPEC: a venda e' a da outra nota.
+    Trocada,
+    /// Trocada por um EPEC que tambem nao vale, ou que nao se leu: a venda pode ter ficado sem nota.
+    SemNota,
+    /// O EPEC esta registrado, e a pasta nao gravou isso.
+    ComEpec {
+        /// O protocolo; vazio = a SEFAZ nao o disse.
+        protocolo: String,
+        /// A nota segue na pasta: e' por Retomar que se transmite.
+        na_pasta: bool,
+    },
 }
 
 /// O que a retomada fez com o lote.
@@ -271,15 +326,19 @@ impl ResumoDaRetomada {
         let pedem = feitos
             .iter()
             .filter(|f| {
-                let outra_janela = f.status.is_empty() && f.situacao.is_none();
-                providencia(f).is_some() || f.duas_notas.is_some() || outra_janela
+                let outra_janela = matches!(f.status, "" | "epec_sem_nota") && f.situacao.is_none();
+                providencia(f).is_some()
+                    || f.duas_notas.is_some()
+                    || outra_janela
+                    || f.status == "epec_sem_marca"
             })
             .count();
         let sem = feitos
             .iter()
             .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
             .filter(|f| providencia(f).is_none())
-            .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
+            .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada" | "epec_sem_marca"))
+            .filter(|f| !f.recusa_sem_gravar())
             .count();
         let de_outro = feitos
             .iter()
@@ -309,9 +368,12 @@ impl ResumoDaRetomada {
             String::new()
         };
         let ficou = feitos.iter().any(|f| {
-            f.status == "rejeitada"
-                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+            f.recusa_sem_gravar()
+                || (f.status == "rejeitada"
+                    && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+                    && !f.segue_inutilizada())
         });
+        let inutilizada = feitos.iter().any(Retomada::segue_inutilizada);
         let (gravidade, texto) = if sem > 0 {
             (
                 Gravidade::Aviso,
@@ -324,7 +386,7 @@ impl ResumoDaRetomada {
             (
                 Gravidade::Erro,
                 format!(
-                    "{} pela SEFAZ.{} {venceu}",
+                    "{} pela SEFAZ.{}{} {venceu}",
                     contagem(
                         recusadas,
                         "nota foi recusada ou denegada",
@@ -332,6 +394,11 @@ impl ResumoDaRetomada {
                     ),
                     if ficou {
                         " A que segue na lista ainda pode valer: não emita outra no lugar."
+                    } else {
+                        ""
+                    },
+                    if inutilizada {
+                        " A que tem o número inutilizado não será autorizada: fale com o contador."
                     } else {
                         ""
                     }
@@ -382,8 +449,13 @@ fn providencia(f: &Retomada) -> Option<String> {
         .filter(|_| !f.a_fazer().is_empty() && f.status != "epec_vencido")?;
     Some(match (f.a_fazer(), f.status) {
         ("inutilizar", _) => format!(
-            "a SEFAZ não tem esta nota: use Inutilizar números com o {}",
-            f.numero
+            "a SEFAZ não tem esta nota: use Inutilizar números com o {}{}",
+            f.numero,
+            if f.venda_sem_nota() {
+                ". A do EPEC no lugar dela também não será autorizada: a venda ficou sem nota, fale com o seu contador"
+            } else {
+                ""
+            }
         ),
         ("consultar", "nao_recebida") if f.espera_a_confirmacao() => {
             "a SEFAZ não tem esta nota, trocada por outra em EPEC. Use Retomar de novo daqui a 1 hora, para confirmar: aí ela sai da lista"
@@ -402,6 +474,34 @@ fn enviou(f: &Retomada) -> bool {
     matches!(f.acao, "reenviou" | "transmitiu" | "registrou")
 }
 
+/// A nota que nao troca de numero (off-line ou do EPEC), com ele inutilizado: corrigir nao adianta.
+pub const TEXTO_SEGUE_INUTILIZADA: &str = "a SEFAZ recusou porque o número está inutilizado, e esta nota não será autorizada com ele: fale com o seu contador antes de emitir outra";
+
+/// O EPEC existe e a nota dele saiu da pasta: o numero nao esta livre.
+pub const TEXTO_EPEC_SEM_NOTA: &str = "o EPEC está registrado, mas a nota saiu da pasta de notas durante o envio e não foi transmitida: anote a chave e o protocolo do EPEC e fale com o seu contador antes de emitir outra";
+
+/// Que fim a nota levou; `None` = segue como estava, ou ninguem sabe por aqui (outra janela a tirou).
+fn destino(f: &Retomada) -> Option<Destino> {
+    match (f.status, f.situacao) {
+        ("epec_sem_nota" | "epec_sem_marca", s) => {
+            // CALADO-OK: sem o protocolo, a tela diz que ele nao esta na pasta de notas
+            let protocolo = f.resultado["protocolo"].as_str().unwrap_or_default();
+            Some(Destino::ComEpec {
+                protocolo: protocolo.to_string(),
+                na_pasta: s.is_some(),
+            })
+        }
+        (_, Some(_)) => None,
+        _ if f.numero_de_outra() => Some(Destino::NumeroDeOutra),
+        _ if f.numero_inutilizado() => Some(Destino::NumeroGasto),
+        ("rejeitada", None) => Some(Destino::NumeroLivre),
+        ("epec_vencido", None) => Some(Destino::NumeroGasto),
+        ("numero_pulado", None) if f.venda_sem_nota() => Some(Destino::SemNota),
+        ("numero_pulado", None) => Some(Destino::Trocada),
+        _ => None,
+    }
+}
+
 fn linha(f: &Retomada) -> LinhaDaRetomada {
     if let Some(aviso) = providencia(f) {
         return LinhaDaRetomada {
@@ -411,12 +511,15 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             gravidade: Gravidade::Aviso,
             situacao: f.situacao,
             enviada: enviou(f),
+            destino: destino(f),
         };
     }
     if (f.acao, f.status) == ("registrou", "rejeitada") {
         // o que corrigir esta no motivo da SEFAZ
-        let destino = if f.situacao.is_some() {
+        let fim = if f.situacao.is_some() {
             "a nota segue pendente"
+        } else if f.numero_de_outra() {
+            "a nota saiu da lista. O número dela já é de outra nota: confira se a venda já saiu antes de emitir de novo"
         } else {
             "a nota saiu da lista"
         };
@@ -424,13 +527,14 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             chave: f.chave.clone(),
             numero: f.numero.clone(),
             texto: format!(
-                "a SEFAZ recusou o EPEC desta nota, e {destino}: {}",
+                "a SEFAZ recusou o EPEC desta nota, e {fim}: {}",
                 // CALADO-OK: sem a frase da SEFAZ, a linha ainda diz que ela recusou e o que houve com a nota
                 f.resultado["frase"].as_str().unwrap_or_default()
             ),
             gravidade: Gravidade::Erro,
             situacao: f.situacao,
             enviada: enviou(f),
+            destino: destino(f),
         };
     }
     let (gravidade, texto) = match (f.status, f.situacao) {
@@ -472,11 +576,25 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             Gravidade::Aviso,
             "é do outro ambiente (teste ou produção): volte a ele nas Configurações para retomá-la",
         ),
+        ("epec_sem_nota", _) => (Gravidade::Aviso, TEXTO_EPEC_SEM_NOTA),
         // `situacao` None = a recusa tirou a nota da pasta (`rustnf-app/src/nfe/retomada.rs:34`); a NFC-e off-line
         // recusada continua na pasta, pendente com a recusa anotada
-        ("rejeitada" | "numero_ja_usado", None) => (
+        ("numero_ja_usado", None) => (
+            Gravidade::Erro,
+            "a SEFAZ recusou porque o número já é de outra nota: esta não vale e saiu da lista. Confira se a venda já saiu na outra antes de emitir de novo",
+        ),
+        ("rejeitada", None) if f.numero_inutilizado() => (
+            Gravidade::Erro,
+            "a SEFAZ recusou porque o número está inutilizado: a nota saiu da lista, e a venda sai com o número seguinte",
+        ),
+        ("rejeitada", None) => (
             Gravidade::Erro,
             "a SEFAZ recusou: a nota saiu da lista e o número voltou a ficar livre",
+        ),
+        _ if f.segue_inutilizada() => (Gravidade::Erro, TEXTO_SEGUE_INUTILIZADA),
+        _ if f.recusa_sem_gravar() => (
+            Gravidade::Erro,
+            "a SEFAZ recusou, e a pasta de notas não gravou isso: a nota segue pendente; acerte a pasta e use Retomar antes de emitir outra",
         ),
         _ if f.corrige_em_epec() => (
             Gravidade::Erro,
@@ -487,7 +605,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             "a SEFAZ recusou a transmissão: a nota segue pendente com a mesma chave; corrija o que ela apontou e transmita de novo",
         ),
         // a SEFAZ ja respondeu, ou nem foi consultada: o aviso diz o que falta
-        ("", _) if f.aviso.is_some() => {
+        ("" | "epec_sem_marca", _) if f.aviso.is_some() => {
             // CALADO-OK: o `if` do braco garante o aviso
             (Gravidade::Aviso, f.aviso.as_deref().unwrap_or_default())
         }
@@ -503,9 +621,12 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
     };
     // o que a pasta nao guardou direito vai junto do que a SEFAZ disse; nos primeiros o texto ja' diz tudo
     let (gravidade, texto) = match (f.status, &f.aviso) {
-        ("" | "outro_ambiente" | "epec_vencido" | "numero_pulado", _) | (_, None) => {
-            (gravidade, texto.to_string())
-        }
+        (
+            "" | "outro_ambiente" | "epec_vencido" | "epec_sem_nota" | "epec_sem_marca"
+            | "numero_pulado",
+            _,
+        )
+        | (_, None) => (gravidade, texto.to_string()),
         (_, Some(aviso)) => (
             if gravidade == Gravidade::Ok {
                 Gravidade::Aviso
@@ -537,13 +658,13 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         gravidade,
         situacao: f.situacao,
         enviada: enviou(f),
+        destino: destino(f),
     }
 }
 
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::modelo::nfe_eventos::DesfechoNfe;
     use rustnf_app::nfe::DuasNotas;
     use serde_json::Value;
 
@@ -552,6 +673,117 @@ mod testes {
         assert_eq!(contagem(1, "nota segue", "notas seguem"), "1 nota segue");
         assert_eq!(contagem(0, "nota segue", "notas seguem"), "0 notas seguem");
         assert_eq!(contagem(3, "nota segue", "notas seguem"), "3 notas seguem");
+    }
+
+    /// So' o EPEC registrado cuja nota saiu da pasta traz o protocolo; a nota que so' outra janela resolveu, nao.
+    #[test]
+    fn o_epec_da_nota_que_saiu_da_pasta_traz_o_protocolo() {
+        let com_epec = |protocolo: &str, na_pasta| {
+            Some(Destino::ComEpec {
+                protocolo: protocolo.into(),
+                na_pasta,
+            })
+        };
+        assert_eq!(linha(&feita("", "registrou", None)).destino, None);
+        // pelo 124 a SEFAZ da UF nao diz o protocolo
+        let pelo_124 = linha(&feita("epec_sem_nota", "consultou", None));
+        assert_eq!(pelo_124.destino, com_epec("", false));
+        let sem_marca = feita("epec_sem_marca", "consultou", Some(Situacao::Pendente));
+        assert_eq!(linha(&sem_marca).destino, com_epec("", true));
+        assert!(!pelo_124.texto.contains("livre"), "{}", pelo_124.texto);
+        let mut f = feita("epec_sem_nota", "registrou", None);
+        f.resultado = serde_json::json!({"protocolo": "891"});
+        assert_eq!(linha(&f).destino, com_epec("891", false));
+        let resumo = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+        assert!(resumo.texto.contains("providência"), "{}", resumo.texto);
+    }
+
+    /// So' a recusa da SEFAZ solta o numero; sem prova, `None`.
+    #[test]
+    fn so_a_recusa_da_sefaz_diz_que_o_numero_esta_livre() {
+        let de = |status, s| linha(&feita(status, "transmitiu", s)).destino;
+        assert_eq!(de("rejeitada", None), Some(Destino::NumeroLivre));
+        assert_eq!(de("epec_vencido", None), Some(Destino::NumeroGasto));
+        assert_eq!(de("numero_pulado", None), Some(Destino::Trocada));
+        let mut sem_nota = feita("numero_pulado", "consultou", None);
+        sem_nota.resultado = serde_json::json!({"sem_nota": true});
+        assert_eq!(linha(&sem_nota).destino, Some(Destino::SemNota));
+        // o numero e' de outra nota: na autorizacao (539) e no registro do EPEC (485, 661 e 662)
+        let usado = linha(&feita("numero_ja_usado", "reenviou", None));
+        let mut do_epec = feita("rejeitada", "registrou", None);
+        do_epec.resultado = serde_json::json!({"cstat": "661", "frase": "Rejeicao"});
+        for l in [usado, linha(&do_epec)] {
+            assert_eq!(l.destino, Some(Destino::NumeroDeOutra));
+            assert!(!l.texto.contains("livre"), "{}", l.texto);
+        }
+        do_epec.resultado = serde_json::json!({"cstat": "302"});
+        assert_eq!(linha(&do_epec).destino, Some(Destino::NumeroLivre));
+        // inutilizado: a venda nao saiu, e o numero nao volta
+        do_epec.resultado = serde_json::json!({"cstat": "662"});
+        assert_eq!(linha(&do_epec).destino, Some(Destino::NumeroGasto));
+        let mut inutilizado = feita("rejeitada", "reenviou", None);
+        inutilizado.resultado = serde_json::json!({"cstat": "206"});
+        let l = linha(&inutilizado);
+        assert_eq!(l.destino, Some(Destino::NumeroGasto));
+        assert!(!l.texto.contains("livre"), "{}", l.texto);
+        for status in ["", "sem_resposta", "indisponivel"] {
+            assert_eq!(de(status, None), None, "{status}");
+        }
+        assert_eq!(de("rejeitada", Some(Situacao::Pendente)), None);
+        // a que segue na pasta (off-line ou em EPEC) nao troca de numero: corrigir nao adianta
+        for s in [Situacao::Pendente, Situacao::Epec] {
+            let mut segue = feita("rejeitada", "transmitiu", Some(s));
+            segue.chave = format!("{}9{}", "3".repeat(34), "0".repeat(9));
+            segue.resultado = serde_json::json!({"cstat": "206"});
+            let l = linha(&segue);
+            assert_eq!(l.destino, None);
+            assert_eq!(l.texto, TEXTO_SEGUE_INUTILIZADA);
+            let aviso = segue.aviso_inteiro().unwrap();
+            assert!(
+                aviso.contains("contador") && !aviso.contains("corrija"),
+                "{aviso}"
+            );
+            let resumo = ResumoDaRetomada::do_resultado(Ok(vec![segue.clone()]));
+            assert!(
+                resumo.texto.contains("contador") && !resumo.texto.contains("ainda pode valer"),
+                "{}",
+                resumo.texto
+            );
+            let erro = rustnf_app::nfe::erro_da_retomada(&[segue]).unwrap();
+            let erro = erro.to_string();
+            assert!(
+                erro.contains("contador") && !erro.contains("corrija"),
+                "{erro}"
+            );
+        }
+        let usado = feita("numero_ja_usado", "reenviou", Some(Situacao::Pendente));
+        let resumo = ResumoDaRetomada::do_resultado(Ok(vec![usado.clone()]));
+        assert!(!resumo.texto.contains("sem resposta"), "{}", resumo.texto);
+        let erro = rustnf_app::nfe::erro_da_retomada(&[usado]).unwrap();
+        assert!(!erro.to_string().contains("sem resultado"), "{erro}");
+        // a comum so' ficou porque a pasta nao gravou a recusa: Retomar, e nao o contador
+        let mut comum = feita("rejeitada", "reenviou", Some(Situacao::Pendente));
+        comum.resultado = serde_json::json!({"cstat": "206"});
+        let l = linha(&comum);
+        assert!(
+            l.texto.contains("use Retomar") && !l.texto.contains("contador"),
+            "{}",
+            l.texto
+        );
+    }
+
+    /// A pasta que nao marcou o EPEC pede uma providencia: o Ambiente Nacional respondeu, e nao e' nota sem resposta.
+    #[test]
+    fn o_epec_que_a_pasta_nao_marcou_nao_e_nota_sem_resposta() {
+        let mut f = feita("epec_sem_marca", "registrou", Some(Situacao::Pendente));
+        f.aviso = Some("o EPEC esta registrado".into());
+        assert_eq!(linha(&f).texto, "o EPEC esta registrado");
+        let resumo = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+        assert!(
+            resumo.texto.contains("providência") && !resumo.texto.contains("sem resposta"),
+            "{}",
+            resumo.texto
+        );
     }
 
     fn feita(status: &'static str, acao: &'static str, s: Option<Situacao>) -> Retomada {
@@ -677,7 +909,10 @@ mod testes {
             saiu.texto.contains("número voltou a ficar livre"),
             "{saiu:?}"
         );
-        let ficou = linha(&feita("rejeitada", "transmitiu", Some(Situacao::Pendente)));
+        // a off-line recusada fica na pasta (o `tpEmis` 9 esta na chave)
+        let mut off_line = feita("rejeitada", "transmitiu", Some(Situacao::Pendente));
+        off_line.chave = format!("{}9{}", "3".repeat(34), "0".repeat(9));
+        let ficou = linha(&off_line);
         assert!(
             ficou.texto.contains("segue pendente com a mesma chave"),
             "{ficou:?}"
@@ -809,9 +1044,15 @@ mod testes {
         let c = ConsultaNfe::do_resultado(Err(Erro::recusa("chNFe", "chave invalida")));
         assert_eq!(c.gravidade, Gravidade::Erro);
         assert!(c.texto.starts_with("Nada foi enviado"));
+        // a carta que ficou sem resposta segue em aberto, e a frase nao diz que nada foi enviado
+        assert!(matches!(
+            c.pedido_em_aberto(),
+            Some(DesfechoNfe::SemResposta { texto }) if texto.starts_with("Nada foi consultado. ") && !texto.contains("enviado")
+        ));
         let c = ConsultaNfe::do_resultado(Err(Erro::Rede("tempo esgotado".into())));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Não emita outra nota"));
+        assert!(c.pedido_em_aberto().is_some_and(|d| d.deixa_em_aberto()));
     }
 
     #[test]
@@ -1001,6 +1242,21 @@ mod testes {
                 em_outra_janela
             );
         }
+        // a nota do outro ambiente nao se consulta: o cancelamento que ficou sem resposta segue em aberto, e a tela diz por que
+        let d = DesfechoNfe::da_conferencia(Err(Erro::recusa(
+            "chNFe",
+            "a nota 1 e' de producao: volte ao ambiente dela",
+        )));
+        assert!(d.deixa_em_aberto());
+        assert!(
+            matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains("volte ao ambiente dela"))
+        );
+        // o novo pedido que nem saiu tambem nao fecha o que ficou sem resposta
+        let nova = || DesfechoNfe::Recusado {
+            texto: "Certificado".into(),
+        };
+        assert!(nova().com_o_de_antes(true).deixa_em_aberto());
+        assert!(!nova().com_o_de_antes(false).deixa_em_aberto());
         let c = ConsultaNfe::do_resultado(Ok(Consultada {
             resultado,
             situacao: Some(Situacao::Cancelada),

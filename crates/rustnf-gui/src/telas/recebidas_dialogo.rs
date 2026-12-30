@@ -33,7 +33,7 @@ use crate::fora;
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::nfe_config::ambiente_da_nfe;
-use crate::modelo::nfe_eventos::DesfechoNfe;
+use crate::modelo::nfe_eventos::{DesfechoNfe, PedidosEmAberto};
 use crate::modelo::nfe_recebidas::RespostaDada;
 use crate::modelo::nfe_recebidas_manifestar::{
     AlvoDaResposta, FormularioDaResposta, Resposta, MARCACAO_DE_PRODUCAO,
@@ -105,6 +105,8 @@ pub(super) struct DialogoRecebidas {
     pub(super) baixa_entendida: bool,
     tocada: bool,
     pub(super) fase: Fase,
+    /// Os pedidos deste dialogo que ficaram sem resposta.
+    pub(super) em_aberto: PedidosEmAberto,
     pub(super) texto: Entity<TextareaState>,
     /// A rolagem do corpo do dialogo: o campo da justificativa pede para aparecer quando ganha o foco.
     rolagem: ScrollHandle,
@@ -144,6 +146,7 @@ impl DialogoRecebidas {
             baixa_entendida: false,
             tocada: false,
             fase: Fase::Preenchendo,
+            em_aberto: PedidosEmAberto::default(),
             texto,
             rolagem: ScrollHandle::new(),
             senha_da_sessao: None,
@@ -185,6 +188,9 @@ impl DialogoRecebidas {
         self.baixa_entendida = false;
         self.tocada = false;
         self.fase = Fase::Preenchendo;
+        let nota = self.alvo.as_ref().map_or("", |a| a.chave.as_str());
+        self.em_aberto
+            .abrir(format!("{} {nota}", self.config.nfe.ambiente));
         self.senha_da_sessao = None;
         self.texto.update(cx, |e, cx| e.set_value("", window, cx));
     }
@@ -271,7 +277,7 @@ impl DialogoRecebidas {
     pub(super) fn fase_em_aberto(&self) -> bool {
         match &self.fase {
             Fase::Desfecho(Resultado::Resposta(d, _)) => d.deixa_em_aberto(),
-            Fase::Desfecho(Resultado::Baixa(DesfechoBaixa::SemResposta { .. })) => true,
+            Fase::Desfecho(Resultado::Baixa(d)) => d.pode_tentar(),
             Fase::Desfecho(Resultado::Busca(DesfechoBusca::SemResposta { .. })) => true,
             _ => false,
         }
@@ -287,6 +293,8 @@ impl DialogoRecebidas {
             return;
         }
         let anterior = self.fase.clone();
+        // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha
+        let ciencia_em_aberto = self.em_aberto.tem(&pedido_da(Resposta::Ciencia));
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -365,13 +373,19 @@ impl DialogoRecebidas {
                 }
             };
             let resultado = match fora::rede(trabalho) {
-                Some(tarefa) => tarefa.await.unwrap_or_else(|_| semresposta(op, resposta)),
+                Some(tarefa) => tarefa
+                    .await
+                    .unwrap_or_else(|_| semresposta(op, resposta, ciencia)),
                 None => Resultado::Resposta(
                     DesfechoNfe::Recusado {
                         texto: "Não foi possível preparar a chamada de rede.".into(),
                     },
                     resposta.unwrap_or(Resposta::Ciencia),
                 ),
+            };
+            let resultado = match resultado {
+                Resultado::Baixa(d) => Resultado::Baixa(d.com_o_de_antes(ciencia_em_aberto)),
+                r => r,
             };
             this.update_in(cx, |this, window, cx| this.aplicar(resultado, window, cx))
                 .ok();
@@ -380,6 +394,22 @@ impl DialogoRecebidas {
     }
 
     fn aplicar(&mut self, resultado: Resultado, window: &mut Window, cx: &mut Context<Self>) {
+        let resultado = match resultado {
+            // cada resposta (ciencia, confirmacao...) e' um evento diferente
+            Resultado::Resposta(d, r) => {
+                Resultado::Resposta(self.em_aberto.depois_de(&pedido_da(r), true, d), r)
+            }
+            Resultado::Baixa(d) => {
+                if d.ciencia_em_aberto() {
+                    self.em_aberto.anotar(&pedido_da(Resposta::Ciencia));
+                } else {
+                    self.em_aberto.resolver(&pedido_da(Resposta::Ciencia));
+                }
+                let outra = self.em_aberto.algum() && !d.ciencia_em_aberto();
+                Resultado::Baixa(if outra { d.com_outra_em_aberto() } else { d })
+            }
+            r => r,
+        };
         let mexeu = match &resultado {
             // a busca sempre mexe no cursor da pasta (a ultima busca e a espera), mesmo sem nota nova
             Resultado::Busca(_) => true,
@@ -536,10 +566,19 @@ impl DialogoRecebidas {
 }
 
 /// O que o dialogo diz quando a chamada foi interrompida no meio.
-fn semresposta(op: OperacaoRecebida, resposta: Option<Resposta>) -> Resultado {
+/// O que distingue uma resposta da outra na mesma nota.
+fn pedido_da(r: Resposta) -> String {
+    format!("{r:?}")
+}
+
+fn semresposta(op: OperacaoRecebida, resposta: Option<Resposta>, ciencia: bool) -> Resultado {
     let texto = "A chamada ao Ambiente Nacional foi interrompida.".to_string();
     match op {
         OperacaoRecebida::Buscar => Resultado::Busca(DesfechoBusca::SemResposta { texto }),
+        // a ciencia pode ter saido antes da interrupcao
+        OperacaoRecebida::Baixar if ciencia => Resultado::Baixa(
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::SemResposta { texto })),
+        ),
         OperacaoRecebida::Baixar => Resultado::Baixa(DesfechoBaixa::SemResposta { texto }),
         OperacaoRecebida::Responder => Resultado::Resposta(
             DesfechoNfe::SemResposta { texto },

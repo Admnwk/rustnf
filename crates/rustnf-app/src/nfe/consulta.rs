@@ -130,13 +130,17 @@ impl Consultada {
 ///
 /// # Errors
 ///
-/// [`Erro::Recusa`] se a chave nao e' de uma NF-e valida; erro de gravacao na pasta.
+/// [`Erro::Recusa`] se a chave nao e' de uma NF-e valida ou se a nota da pasta e' do outro ambiente; erro de gravacao na
+/// pasta.
 pub async fn consultar<T: Transporte>(
     ctx: &Contexto<'_, T>,
     chave: &str,
 ) -> Result<Consultada, Erro> {
     let chave = chave_limpa(chave);
     let guardada = ctx.notas.and_then(|n| n.registro(&chave).ok());
+    if let Some(r) = &guardada {
+        ctx.no_ambiente_da_nota(r, "consulta-la")?;
+    }
     let assinada = match (ctx.notas, &guardada) {
         (Some(n), Some(_)) => n.ler_assinada(&chave)?,
         _ => None,

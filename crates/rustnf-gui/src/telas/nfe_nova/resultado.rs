@@ -28,7 +28,8 @@ use crate::modelo::mascara::{centavos_para_dinheiro, documento_para_resumo};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{
     a_original_do_epec, aviso_de_pendentes_ao_enviar, depois_do_epec, por_que_nao_ha_epec,
-    DesfechoNfeEmissao, OUTRO_CONTEUDO, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA, TEXTO_SEM_RESPOSTA,
+    DesfechoNfeEmissao, JA_TEM_NOTA, OUTRO_CONTEUDO, O_QUE_E_EPEC, TEXTO_SEFAZ_FORA,
+    TEXTO_SEM_RESPOSTA,
 };
 use crate::modelo::nfe_guia::DIAS_DA_PREVISAO;
 use crate::modelo::nfe_nova::{PassoNfe, PendenciaNfe};
@@ -127,16 +128,40 @@ impl NovaNfe {
                 )
                 .child(div().child(texto.clone()))
                 .into_any_element(),
+            DesfechoNfeEmissao::ConfiraNaLista { texto, .. } => v_flex()
+                .gap_1()
+                .child(div().font_semibold().child("Esta venda já foi enviada"))
+                .child(div().child(texto.clone()))
+                .into_any_element(),
             _ => div().into_any_element(),
+        };
+        // a venda que ja tem nota, ou que pode ter: a saida e' uma nota em branco, sem levar esta identidade
+        let ja_tem_nota = match r {
+            DesfechoNfeEmissao::ConfiraNaLista { .. } => true,
+            DesfechoNfeEmissao::Recusada { pendencias } => {
+                (pendencias.iter()).any(|p| p.mensagem.contains(JA_TEM_NOTA))
+            }
+            _ => false,
         };
         faixa(Gravidade::Erro, "", cx)
             .id("nfe-rejeicao")
             .child(div().flex_1().min_w_0().child(corpo))
+            .when(ja_tem_nota, |f| {
+                f.child(
+                    Button::new("nfe-nota-em-branco")
+                        .label("Começar nota em branco")
+                        .ghost()
+                        .small()
+                        .disabled(self.travado())
+                        .on_click(cx.listener(|this, _, window, cx| this.limpar(window, cx))),
+                )
+            })
             .child(
                 Button::new("nfe-fechar-rejeicao")
                     .label("Entendi")
                     .ghost()
                     .small()
+                    .disabled(self.travado())
                     .on_click(cx.listener(|this, _, _, cx| this.fechar_rejeicao(cx))),
             )
             .into_any_element()
@@ -733,6 +758,8 @@ impl NovaNfe {
                 numero,
                 serie,
                 protocolo,
+                aviso: da_pasta,
+                na_pasta,
             } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(
@@ -742,9 +769,27 @@ impl NovaNfe {
                         cx,
                     ))
                     .child(linha_de_resumo("Série", serie.clone(), cx))
-                    .child(linha_de_resumo("Protocolo do EPEC", protocolo.clone(), cx))
+                    .child(linha_de_resumo(
+                        "Protocolo do EPEC",
+                        if protocolo.is_empty() {
+                            "não está na pasta de notas".to_string()
+                        } else {
+                            protocolo.clone()
+                        },
+                        cx,
+                    ))
                     .child(self.quadro_da_chave(chave, cx))
-                    .child(faixa(Gravidade::Aviso, depois_do_epec(), cx).id("nfe-depois-do-epec"));
+                    .children(da_pasta.clone().map(|a| {
+                        faixa(Gravidade::Aviso, a, cx)
+                            .id("nfe-epec-fora-da-pasta")
+                            .test_support()
+                    }))
+                    // sem a nota na pasta nao ha o que retomar: o aviso acima ja diz o que fazer
+                    .children(na_pasta.then(|| {
+                        faixa(Gravidade::Aviso, depois_do_epec(da_pasta.is_none()), cx)
+                            .id("nfe-depois-do-epec")
+                            .test_support()
+                    }));
             }
             DesfechoNfeEmissao::SemResposta {
                 chave,
@@ -801,6 +846,43 @@ impl NovaNfe {
                             "O número foi gasto e esta nota não vale. Fale com o seu contador sobre a situação do cliente ou do emitente na SEFAZ e emita outra nota depois.",
                         ).into_any_element(),
                     });
+            }
+            DesfechoNfeEmissao::RecusaSemGravar {
+                chave,
+                numero,
+                serie,
+                texto,
+            } => {
+                caixa = caixa
+                    .child(self.titulo_de_desfecho(
+                        IconName::CircleAlert,
+                        erro,
+                        "A SEFAZ recusou, e a nota segue pendente".to_string(),
+                        cx,
+                    ))
+                    .child(div().text_sm().child(texto.clone()))
+                    .child(linha_de_resumo(
+                        "Nota",
+                        format!("nº {numero}, série {serie}"),
+                        cx,
+                    ))
+                    .child(self.quadro_da_chave(chave, cx));
+            }
+            DesfechoNfeEmissao::ConfiraNaLista { texto, .. } => {
+                caixa = caixa
+                    .child(self.titulo_de_desfecho(
+                        IconName::TriangleAlert,
+                        aviso,
+                        "Confira esta venda na lista de notas".to_string(),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .id("nfe-confira-na-lista")
+                            .test_support()
+                            .text_sm()
+                            .child(texto.clone()),
+                    );
             }
             DesfechoNfeEmissao::NumeroJaUsado { texto } => {
                 caixa = caixa

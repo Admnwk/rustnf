@@ -150,7 +150,7 @@ impl Servicos {
     /// [`ErroTela::Pasta`] ou [`ErroTela::NotaAusente`].
     pub fn ler_nfce(&self, config: &Config, chave: &str) -> Result<NotaNfeDaPasta, ErroTela> {
         let notas = self.notas_nfce(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         let xml = notas.ler_xml(chave).ok();
         let leitura = LeituraNfe::do_xml(xml.as_deref(), &registro);
         Ok(NotaNfeDaPasta { registro, leitura })
@@ -186,8 +186,7 @@ impl Servicos {
     pub fn escpos_da_pasta(&self, config: &Config, chave: &str) -> Result<Gerado, ErroTela> {
         let pdf = self.danfce_da_pasta(config, chave)?;
         let notas = self.notas_nfce(config)?;
-        let (xml, cancelada) =
-            danfce::xml_da_pasta(&notas, chave).map_err(|_| ErroTela::NotaAusente)?;
+        let (xml, cancelada) = danfce::xml_da_pasta(&notas, chave).map_err(|e| do_erro(&e))?;
         let op = danfce::opcoes(config, danfce::Pedido::default(), cancelada)
             .map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
         let cupom =
@@ -210,7 +209,7 @@ impl Servicos {
         let c = self
             .notas_nfce(config)?
             .caminho_do_proc(chave)
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if c.is_file() {
             Ok(c)
         } else {
@@ -269,7 +268,7 @@ impl Servicos {
         produtos: &[Produto],
     ) -> Result<(Cupom, Vec<String>), ErroTela> {
         let notas = self.notas_nfce(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         let dela = ambiente_de(&registro.ambiente);
         if dela != ambiente_de(&config.como_nfce().nfe.ambiente) {
             return Err(ErroTela::Valor(format!(
@@ -301,7 +300,7 @@ impl Servicos {
     #[must_use]
     pub fn ainda_se_corrige(&self, config: &Config, chave: &str) -> bool {
         self.notas_nfce(config)
-            .and_then(|n| n.registro(chave).map_err(|_| ErroTela::NotaAusente))
+            .and_then(|n| n.registro(chave).map_err(ErroTela::do_registro))
             .map_or(true, |r| r.corrigivel())
     }
 

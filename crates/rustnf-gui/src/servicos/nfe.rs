@@ -175,7 +175,7 @@ impl Servicos {
     /// [`ErroTela::Pasta`] ou [`ErroTela::NotaAusente`].
     pub fn ler_nfe(&self, config: &Config, chave: &str) -> Result<NotaNfeDaPasta, ErroTela> {
         let notas = self.notas_nfe(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         let xml = notas.ler_xml(chave).ok();
         let leitura = LeituraNfe::do_xml(xml.as_deref(), &registro);
         Ok(NotaNfeDaPasta { registro, leitura })
@@ -210,7 +210,7 @@ impl Servicos {
         let caminho = self
             .notas_nfe(config)?
             .caminho_do_proc(chave)
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if caminho.is_file() {
             Ok(caminho)
         } else {
@@ -535,7 +535,7 @@ pub async fn conferir_cancelamento_doc(
 ) -> (DesfechoNfe, u32) {
     let s = match montar_doc(doc, &fabrica, preparo, config, None) {
         Ok(s) => s,
-        Err(e) => return (recusado(&e), 0),
+        Err(e) => return (DesfechoNfe::conferencia_nao_feita(&e.texto()), 0),
     };
     let c = app::consultar(&s.contexto(), &chave).await;
     let carta = c.as_ref().map_or(0, |c| c.ultima_carta);

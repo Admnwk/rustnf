@@ -9,11 +9,11 @@
 use rustnf::nfe::sefaz::evento::{COND_USO, MAX_SEQ_CARTA};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento, DesfechoInutilizacao};
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{Anterior, Consultada, DuasNotas, Inutilizada, Registrado};
+use rustnf_app::nfe::{Anterior, AvisoDaPasta, Consultada, DuasNotas, Inutilizada, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
-use super::mascara::frase;
+use super::mascara::{frase, tentativa_que_nao_saiu, PEDIDO_EM_ABERTO};
 use super::nfe_resultados::ConsultaNfe;
 
 /// A justificativa (cancelamento e inutilizacao) tem de 15 a 255 caracteres (MOC 7.00; `texto_livre(.., 15, 255)` da
@@ -414,6 +414,20 @@ pub struct Faixa {
     pub fim: u64,
 }
 
+impl Faixa {
+    /// A faixa escrita de um jeito so', para saber se dois pedidos sao o mesmo. `serie_padrao`: a da configuracao.
+    #[must_use]
+    pub fn identidade(&self, serie_padrao: &str) -> String {
+        let serie = self.serie.as_deref().unwrap_or(serie_padrao).trim();
+        format!(
+            "{}/{}-{}",
+            serie.trim_start_matches('0'),
+            self.inicio,
+            self.fim
+        )
+    }
+}
+
 impl FormularioDeInutilizacao {
     /// A faixa digitada, ou o motivo de nao servir.
     ///
@@ -506,6 +520,100 @@ impl FormularioDeInutilizacao {
 /// A consulta mostrou um evento que a pasta nao gravou.
 pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota que a pasta de notas não guardou, porque ele não se leu ou porque ela não aceita gravação: verifique a pasta e confira de novo.";
 
+/// O fim da frase do servico parado: a SEFAZ respondeu, e o pedido nao foi registrado.
+pub(crate) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente de novo mais tarde.";
+
+/// Por que a pasta nao gravou o que a SEFAZ registrou.
+pub(super) fn motivo_da_pasta(a: &AvisoDaPasta) -> String {
+    format!("Motivo: {}.", a.motivo.trim_end_matches('.'))
+}
+
+/// A SEFAZ respondeu que o cancelamento nao existe: o pedido que ficou sem resposta esta decidido.
+const NAO_ESTA_REGISTRADO: &str = "O cancelamento não está registrado.";
+
+/// O que se diz do pedido diferente deste, enviado antes, que segue sem resposta.
+pub(super) const OUTRO_EM_ABERTO: &str =
+    "Outro pedido, enviado antes deste, continua sem resposta e pode ter sido registrado: confira na SEFAZ.";
+
+/// A recusa por duplicidade (573) que mostra o registro de antes: ele nao esta mais sem resposta. A que so' diz o limite das
+/// cartas nao o mostra.
+fn ja_estava(codigo: &str, descricao: &str, orientacao: &str) -> bool {
+    codigo == "573" && (descricao.contains("já estava") || orientacao.contains("já estava"))
+}
+
+/// Os pedidos que sairam e ficaram sem resposta, por nota. Moram fora da fase do dialogo: voltar ao formulario, ou fechar e
+/// abrir a mesma nota, nao os apaga, e a resposta de um nao decide o outro (outra faixa de inutilizacao, outra resposta a'
+/// nota recebida).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct PedidosEmAberto {
+    /// A nota (e a operacao) do dialogo aberto.
+    nota: String,
+    /// A nota e o pedido.
+    abertos: Vec<(String, String)>,
+}
+
+impl PedidosEmAberto {
+    /// O dialogo abriu para `nota`: as perguntas abaixo passam a ser sobre ela.
+    pub fn abrir(&mut self, nota: String) {
+        self.nota = nota;
+    }
+
+    /// Ha algum pedido desta nota sem resposta.
+    #[must_use]
+    pub fn algum(&self) -> bool {
+        self.abertos.iter().any(|(n, _)| *n == self.nota)
+    }
+
+    /// `pedido`, desta nota, esta sem resposta.
+    #[must_use]
+    pub fn tem(&self, pedido: &str) -> bool {
+        self.abertos
+            .iter()
+            .any(|(n, p)| *n == self.nota && p == pedido)
+    }
+
+    /// `pedido` ficou sem resposta.
+    pub fn anotar(&mut self, pedido: &str) {
+        if !self.tem(pedido) {
+            self.abertos.push((self.nota.clone(), pedido.into()));
+        }
+    }
+
+    /// `pedido` teve resposta.
+    pub fn resolver(&mut self, pedido: &str) {
+        let nota = &self.nota;
+        self.abertos.retain(|(n, p)| n != nota || p != pedido);
+    }
+
+    /// Nada mais desta nota esta em aberto.
+    pub fn limpar(&mut self) {
+        let nota = &self.nota;
+        self.abertos.retain(|(n, _)| n != nota);
+    }
+
+    /// O desfecho de `pedido`, ja com o que se sabe dos de antes. `enviado`: foi um envio; senao, a conferencia dele.
+    pub fn depois_de(&mut self, pedido: &str, enviado: bool, d: DesfechoNfe) -> DesfechoNfe {
+        let aberto = self.algum();
+        let (decide, talvez) = (d.decide(), d.talvez_registrado());
+        let d = if enviado || matches!(d, DesfechoNfe::Recusado { .. }) {
+            d.com_o_de_antes(aberto)
+        } else if aberto {
+            d
+        } else {
+            d.conferido_sem_pedido_em_aberto()
+        };
+        if decide {
+            self.resolver(pedido);
+            if self.algum() {
+                return d.com_outro_em_aberto();
+            }
+        } else if enviado && talvez {
+            self.anotar(pedido);
+        }
+        d
+    }
+}
+
 /// Como o pedido terminou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesfechoNfe {
@@ -565,8 +673,9 @@ pub fn texto_das_duas_notas(d: DuasNotas) -> &'static str {
         DuasNotas::CanceleAOriginal => "A outra NF-e desta venda, que esta substituiu, também saiu autorizada: cancele-a na lista.",
         DuasNotas::ConfiraAOriginal => "A outra NF-e desta venda, que esta substituiu, pode valer também, e a pasta de notas não a leu agora: confira-a na lista e, se ela estiver autorizada, cancele-a.",
         DuasNotas::CanceleEsta => "A mesma venda também saiu em outra NF-e, por EPEC. Cancele esta.",
-        DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta, ou cuja nota a SEFAZ recusou. Use Retomar (ou corrija a recusada), e só cancele esta depois que a outra estiver resolvida.",
+        DuasNotas::EspereOEpec => "A mesma venda também está num EPEC ainda sem resposta, ou cuja nota a SEFAZ recusou. Use Retomar (ou corrija a recusada), e só cancele esta depois que a outra estiver resolvida. Se o número da outra estiver inutilizado, não cancele esta e fale com o contador.",
         DuasNotas::RetomeEstaAntes => "A NF-e que esta substituiu também está autorizada, e esta, que a SEFAZ já recusou uma vez, ainda não. Use Retomar, e só cancele a outra depois que esta for autorizada.",
+        DuasNotas::SoAOriginalVale => "A NF-e que esta substituiu está autorizada, e esta não será, com o número inutilizado. Não cancele a outra e fale com o seu contador.",
         DuasNotas::CorrijaEstaAntes => "A NF-e que esta substituiu também está autorizada, e a SEFAZ recusou esta. Corrija esta, com a mesma chave, e só cancele a outra depois que esta for autorizada.",
     }
 }
@@ -578,10 +687,7 @@ impl DesfechoNfe {
     pub fn cancelamento_nao_registrado(aviso: Option<DuasNotas>) -> Self {
         match aviso {
             Some(d @ DuasNotas::EspereOEpec) => Self::Recusado {
-                texto: format!(
-                    "O cancelamento não está registrado. {}",
-                    texto_das_duas_notas(d)
-                ),
+                texto: format!("{NAO_ESTA_REGISTRADO} {}", texto_das_duas_notas(d)),
             },
             _ => Self::NaoRegistrado,
         }
@@ -619,7 +725,7 @@ impl DesfechoNfe {
                 match Self::cancelamento_nao_registrado(c.aviso) {
                     // pedir de novo sem a pasta saber do que a SEFAZ tem (uma entrega valendo) so' traria outra recusa
                     Self::NaoRegistrado if c.evento_sem_pasta => Self::Recusado {
-                        texto: format!("O cancelamento não está registrado. {EVENTO_SEM_PASTA}"),
+                        texto: format!("{NAO_ESTA_REGISTRADO} {EVENTO_SEM_PASTA}"),
                     },
                     Self::Recusado { texto } if c.evento_sem_pasta => Self::Recusado {
                         texto: format!("{texto} {EVENTO_SEM_PASTA}"),
@@ -651,7 +757,16 @@ impl DesfechoNfe {
             Ok(_) | Err(Erro::Rede(_)) => Self::SemResposta {
                 texto: "A SEFAZ não respondeu à conferência. Tente de novo daqui a pouco.".into(),
             },
-            Err(e) => Self::do_erro(&e),
+            Err(e) => Self::conferencia_nao_feita(&e.mensagem()),
+        }
+    }
+
+    /// A conferencia que nao chegou a ser feita (o certificado que nao abre, a nota do outro ambiente) nao diz se o pedido de
+    /// antes foi registrado: ele segue em aberto.
+    #[must_use]
+    pub fn conferencia_nao_feita(motivo: &str) -> Self {
+        Self::SemResposta {
+            texto: tentativa_que_nao_saiu(motivo),
         }
     }
 
@@ -659,6 +774,128 @@ impl DesfechoNfe {
     #[must_use]
     pub fn registrado(&self) -> bool {
         matches!(self, Self::Registrado { .. })
+    }
+
+    /// O pedido saiu e pode estar registrado: ficou sem resposta, e nao foi a SEFAZ parada que o disse.
+    #[must_use]
+    pub fn talvez_registrado(&self) -> bool {
+        match self {
+            Self::SemResposta { texto } => {
+                texto.contains(PEDIDO_EM_ABERTO) || !texto.ends_with(SERVICO_PARADO)
+            }
+            Self::Rejeitado { orientacao, .. } => orientacao.contains(PEDIDO_EM_ABERTO),
+            _ => false,
+        }
+    }
+
+    /// O desfecho de um pedido que nao chegou a sair, quando outro ficou sem resposta antes (`em_aberto`): a recusa e' do
+    /// pedido de agora, e o de antes pode estar registrado.
+    #[must_use]
+    pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
+        match self {
+            Self::Recusado { texto } if em_aberto && !texto.starts_with(NAO_ESTA_REGISTRADO) => {
+                Self::conferencia_nao_feita(&texto)
+            }
+            // a recusa pode ser do lote inteiro (o 656, por exemplo) ou vir porque o de antes ja vale: ela nao diz que ele nao entrou
+            Self::Rejeitado {
+                codigo,
+                descricao,
+                orientacao,
+            } if em_aberto
+                && !orientacao.contains(PEDIDO_EM_ABERTO)
+                && !ja_estava(&codigo, &descricao, &orientacao) =>
+            {
+                // a orientacao de sempre ("nada foi registrado, peca de novo") nao vale com o de antes sem resposta; a do limite
+                // de cartas (573) vale
+                let antes = if codigo == "573" {
+                    orientacao.as_str()
+                } else {
+                    "Esta recusa é só do envio de agora."
+                };
+                Self::Rejeitado {
+                    orientacao: format!(
+                        "{antes} {PEDIDO_EM_ABERTO} Confira se ele valeu antes de pedir de novo."
+                    ),
+                    codigo,
+                    descricao,
+                }
+            }
+            // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
+            Self::SemResposta { texto } if em_aberto && !texto.contains(PEDIDO_EM_ABERTO) => {
+                Self::SemResposta {
+                    texto: format!("{texto} {PEDIDO_EM_ABERTO}"),
+                }
+            }
+            d => d,
+        }
+    }
+
+    /// A SEFAZ disse o que houve com ESTE pedido: registrou, nao registrou, ou ja o tinha (573).
+    #[must_use]
+    pub fn decide(&self) -> bool {
+        match self {
+            Self::Registrado { .. } | Self::NaoRegistrado => true,
+            Self::Rejeitado {
+                codigo,
+                descricao,
+                orientacao,
+            } => ja_estava(codigo, descricao, orientacao),
+            // a SEFAZ respondeu, e a tela recusa pedir de novo por outro motivo (o EPEC da venda, o evento fora da pasta)
+            Self::Recusado { texto } => texto.starts_with(NAO_ESTA_REGISTRADO),
+            _ => false,
+        }
+    }
+
+    /// Este pedido se decidiu, e outro, diferente e enviado antes, segue sem resposta.
+    #[must_use]
+    pub(super) fn com_outro_em_aberto(self) -> Self {
+        let junto = |t: String| format!("{t} {OUTRO_EM_ABERTO}").trim_start().to_string();
+        match self {
+            Self::Registrado {
+                protocolo,
+                recuperado,
+                aviso,
+            } => Self::Registrado {
+                protocolo,
+                recuperado,
+                aviso: Some(aviso.map_or_else(|| OUTRO_EM_ABERTO.to_string(), junto)),
+            },
+            Self::Rejeitado {
+                codigo,
+                descricao,
+                orientacao,
+            } => Self::Rejeitado {
+                // "nada foi registrado, a nota continua como estava" nao vale com outro sem resposta
+                orientacao: junto(if codigo == "573" {
+                    orientacao
+                } else {
+                    "Esta recusa é só do envio de agora.".into()
+                }),
+                codigo,
+                descricao,
+            },
+            Self::NaoRegistrado => Self::SemResposta {
+                texto: junto("A SEFAZ confirma que este pedido não foi registrado.".into()),
+            },
+            d => d,
+        }
+    }
+
+    /// O desfecho da conferencia feita quando a SEFAZ parada ja tinha dito que nada foi registrado: a que nao saiu ou nao
+    /// decidiu nao inventa um pedido em aberto, nem para a tentativa seguinte.
+    #[must_use]
+    pub fn conferido_sem_pedido_em_aberto(self) -> Self {
+        match self {
+            Self::SemResposta { texto } if texto.ends_with(PEDIDO_EM_ABERTO) => Self::Recusado {
+                texto: texto.replace(PEDIDO_EM_ABERTO, "").trim_end().into(),
+            },
+            Self::SemResposta { texto } => Self::SemResposta {
+                texto: format!(
+                    "{texto} Antes, a própria SEFAZ disse que nada foi registrado: {SERVICO_PARADO}"
+                ),
+            },
+            d => d,
+        }
     }
 
     /// So' se sai deste desfecho conferindo, tentando de novo ou fechando.
@@ -704,8 +941,11 @@ impl DesfechoNfe {
                         .then_some("A SEFAZ aceitou o cancelamento fora do prazo normal (código 155).");
                     let pasta = if let Some(d) = r.duas_notas {
                         Some(texto_das_duas_notas(d).to_string())
-                    } else if r.aviso.is_some() {
-                        Some("A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar.".to_string())
+                    } else if let Some(a) = &r.aviso {
+                        Some(format!(
+                            "A SEFAZ registrou o evento, mas a pasta de notas não pôde ser atualizada: não peça de novo. A nota na lista ainda mostra a situação de antes; consulte-a na SEFAZ para a lista acertar. {}",
+                            motivo_da_pasta(a)
+                        ))
                     } else {
                         sem_pasta
                     };
@@ -745,7 +985,7 @@ impl DesfechoNfe {
             DesfechoEvento::NaoRegistrado => Self::NaoRegistrado,
             DesfechoEvento::Indisponivel { motivo, .. } => Self::SemResposta {
                 texto: format!(
-                    "{} Nada foi registrado: o serviço da SEFAZ está parado. Tente de novo mais tarde.",
+                    "{} Nada foi registrado: {SERVICO_PARADO}",
                     frase(motivo)
                 ),
             },
@@ -857,7 +1097,7 @@ impl DesfechoNfe {
             ),
             DesfechoInutilizacao::Indisponivel { motivo, .. } => Self::SemResposta {
                 texto: format!(
-                    "{} Nada foi inutilizado: o serviço da SEFAZ está parado. Tente de novo mais tarde.",
+                    "{} Nada foi inutilizado: {SERVICO_PARADO}",
                     frase(motivo)
                 ),
             },
@@ -914,6 +1154,119 @@ mod testes {
         })
     }
 
+    /// O servico parado disse que nada foi registrado: a conferencia que nem sai depois dele nao inventa um pedido em aberto.
+    #[test]
+    fn a_conferencia_que_nao_sai_so_deixa_em_aberto_o_que_pode_ter_sido_registrado() {
+        let parado = DesfechoNfe::SemResposta {
+            texto: format!("Nada foi registrado: {SERVICO_PARADO}"),
+        };
+        assert!(!parado.talvez_registrado());
+        let nao_saiu = || DesfechoNfe::conferencia_nao_feita("o certificado nao abre");
+        assert!(nao_saiu().talvez_registrado());
+        let d = nao_saiu().conferido_sem_pedido_em_aberto();
+        assert!(
+            matches!(&d, DesfechoNfe::Recusado { texto }
+                if texto.contains("o certificado nao abre") && !texto.contains(PEDIDO_EM_ABERTO)),
+            "{d:?}"
+        );
+        // a recusa do novo envio (o lote com 656) nao decide o de antes; sem nada em aberto, ela fica como veio
+        let recusa = DesfechoNfe::Rejeitado {
+            codigo: "656".into(),
+            descricao: "Consumo indevido".into(),
+            orientacao: "Espere uma hora.".into(),
+        };
+        assert_eq!(recusa.clone().com_o_de_antes(false), recusa);
+        assert!(!recusa.talvez_registrado());
+        let d = recusa.com_o_de_antes(true);
+        assert!(d.talvez_registrado(), "{d:?}");
+        assert_eq!(d.clone().com_o_de_antes(true), d);
+        // a conferencia que saiu e nao decidiu: a tentativa seguinte, recusada antes da rede, tambem nao inventa
+        let d = DesfechoNfe::da_conferencia(Err(Erro::Rede("x".into())))
+            .conferido_sem_pedido_em_aberto();
+        assert!(d.deixa_em_aberto() && !d.talvez_registrado(), "{d:?}");
+        let depois = DesfechoNfe::Recusado { texto: "y".into() };
+        assert_eq!(depois.clone().com_o_de_antes(d.talvez_registrado()), depois);
+    }
+
+    /// Cada pedido sem resposta so' sai da conta com a resposta dele: a de outra faixa nao o decide, e o 573 que o mostra decide.
+    #[test]
+    fn a_resposta_de_um_pedido_nao_decide_o_outro() {
+        let sem = || DesfechoNfe::SemResposta { texto: "x".into() };
+        let feito = || DesfechoNfe::Registrado {
+            protocolo: "1".into(),
+            recuperado: false,
+            aviso: None,
+        };
+        let recusa = |codigo: &str, orientacao: &str| DesfechoNfe::Rejeitado {
+            codigo: codigo.into(),
+            descricao: "Recusa".into(),
+            orientacao: orientacao.into(),
+        };
+        let mut p = PedidosEmAberto::default();
+        assert_eq!(p.depois_de("A", true, feito()), feito());
+        p.depois_de("A", true, sem());
+        assert!(p
+            .depois_de("A", true, recusa("656", ""))
+            .talvez_registrado());
+        // B se registra: A segue em aberto, e a tela o diz
+        let d = p.depois_de("B", true, feito());
+        assert!(
+            matches!(&d, DesfechoNfe::Registrado { aviso: Some(a), .. } if a == OUTRO_EM_ABERTO),
+            "{d:?}"
+        );
+        let d = p.depois_de("B", true, DesfechoNfe::NaoRegistrado);
+        assert!(
+            matches!(&d, DesfechoNfe::SemResposta { texto } if texto.contains(OUTRO_EM_ABERTO))
+        );
+        assert!(p.algum());
+        // a recusa com o de antes em aberto nao repete a orientacao de quando nada foi registrado
+        let prazo = recusa("501", "Nada foi registrado. Emita a nota de devolução.");
+        let DesfechoNfe::Rejeitado { orientacao, .. } = p.depois_de("A", true, prazo) else {
+            panic!("era a recusa");
+        };
+        assert!(orientacao.contains(PEDIDO_EM_ABERTO), "{orientacao}");
+        for contradiz in ["Nada foi registrado", "devolução"] {
+            assert!(!orientacao.contains(contradiz), "{orientacao}");
+        }
+        // outra nota nao herda nada; de volta a' primeira, o pedido segue em aberto
+        p.abrir("outra".into());
+        assert!(!p.algum());
+        p.anotar("A");
+        p.limpar();
+        p.abrir(String::new());
+        assert!(p.algum() && p.tem("A") && !p.tem("B"));
+        // o 573 que so' diz o limite nao decide; o que mostra o registro de antes decide
+        assert!(p
+            .depois_de("A", true, recusa("573", "limite"))
+            .talvez_registrado());
+        let mostrado = recusa("573", "Esta resposta já estava registrada.");
+        assert_eq!(p.depois_de("A", true, mostrado.clone()), mostrado);
+        assert!(!p.algum());
+        // a conferencia respondeu que o cancelamento nao existe, e a tela manda esperar o EPEC: decidido, sem "tente de novo"
+        for enviado in [false, true] {
+            p.anotar("");
+            let d = DesfechoNfe::cancelamento_nao_registrado(Some(DuasNotas::EspereOEpec));
+            assert_eq!(p.depois_de("", enviado, d.clone()), d);
+            assert!(!p.algum());
+        }
+        // a mesma faixa escrita de outro jeito e' o mesmo pedido
+        let faixa = |serie: &str, inicio: &str, fim: &str| {
+            let f = FormularioDeInutilizacao {
+                serie: serie.into(),
+                inicio: inicio.into(),
+                fim: fim.into(),
+                ..FormularioDeInutilizacao::default()
+            };
+            f.faixa().unwrap().identidade("1")
+        };
+        assert_eq!(faixa("", "12", ""), faixa("001", "012", "12"));
+        assert_ne!(faixa("", "12", ""), faixa("2", "12", ""));
+        assert_ne!(faixa("", "12", ""), faixa("", "12", "13"));
+        // a conferencia que nao decide nao poe na conta o que a SEFAZ parada ja tinha negado
+        p.depois_de("A", false, sem());
+        assert!(!p.algum());
+    }
+
     /// Com o EPEC da venda sem resposta, a conferencia que nao acha o cancelamento nao manda pedi-lo de novo.
     #[test]
     fn com_o_epec_sem_resposta_nao_se_manda_cancelar_de_novo() {
@@ -940,7 +1293,7 @@ mod testes {
         })
         .unwrap();
         r.guardado = false;
-        r.aviso = Some("a pasta nao gravou");
+        r.aviso = Some(AvisoDaPasta::from(rustnf_app::notas::ErroNotas::Gravacao));
         let d = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
         assert!(d.registrado());
         assert!(
@@ -1238,7 +1591,7 @@ mod testes {
         })
         .unwrap();
         r.guardado = false;
-        r.aviso = Some("pasta");
+        r.aviso = Some(AvisoDaPasta::from(rustnf_app::notas::ErroNotas::Gravacao));
         let ambos = DesfechoNfe::do_evento(Ok(r), PedidoNfe::Cancelar);
         assert!(
             matches!(&ambos, DesfechoNfe::Registrado { aviso: Some(a), .. }

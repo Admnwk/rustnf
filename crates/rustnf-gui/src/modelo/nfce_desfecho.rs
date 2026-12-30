@@ -13,14 +13,14 @@
 use rustnf::nfe::sefaz::Desfecho;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{Emissao, Gravada, Pendente, Prazo};
-use rustnf_app::nfe::Emitida;
+use rustnf_app::nfe::{numero_inutilizado, Emitida};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::frase;
 use super::nfce_caixa::PendenciaCaixa;
-use super::nfe_emissao::erros_da_recusa;
+use super::nfe_emissao::{erros_da_recusa, JA_TEM_NOTA};
 use super::nfe_guia::GuiaSefaz;
-use super::nfe_resultados::contagem;
+use super::nfe_resultados::{contagem, TEXTO_SEGUE_INUTILIZADA};
 
 /// Como terminou a venda.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +43,15 @@ pub enum DesfechoCaixa {
         sem_gravar: bool,
         /// A SEFAZ tem a chave com outro conteudo: o cupom daqui nao e' o que vale.
         outro_conteudo: bool,
+    },
+    /// A SEFAZ recusou, e a pasta nao gravou: a nota segue pendente nela, e outro cupom seria outra nota da mesma venda.
+    RecusaSemGravar {
+        /// A chave da nota pendente.
+        chave: String,
+        /// O numero.
+        numero: String,
+        /// O que a SEFAZ disse.
+        motivo: String,
     },
     /// A SEFAZ recusou: o numero voltou a ficar livre.
     Rejeitada {
@@ -140,6 +149,15 @@ impl DesfechoCaixa {
                 sem_gravar: e.sem_gravar(),
                 outro_conteudo: e.resultado.outro_conteudo,
             },
+            Desfecho::Rejeitada { motivo, .. } | Desfecho::NumeroJaUsado { motivo, .. }
+                if e.recusa_sem_gravar() =>
+            {
+                Self::RecusaSemGravar {
+                    chave,
+                    numero,
+                    motivo: frase(motivo),
+                }
+            }
             Desfecho::Rejeitada { cstat, motivo } => Self::Rejeitada {
                 cstat: cstat.clone(),
                 motivo: sem_codigo(motivo),
@@ -186,7 +204,10 @@ impl DesfechoCaixa {
             .into_iter()
             .map(|p| {
                 let m = p.mensagem.to_lowercase();
-                let como = if m.contains("nao espera mais correcao") {
+                // antes de "pendente": a mensagem tambem diz a situacao da nota que a venda ja tem
+                let como = if m.contains(JA_TEM_NOTA) {
+                    "Outro cupom seria uma segunda nota da mesma venda. Veja a situação dela em Notas: se espera a SEFAZ, use Retomar; se não vale (denegada, cancelada ou recusada), fale com o contador. Outra venda se faz com o cupom vazio."
+                } else if m.contains("nao espera mais correcao") {
                     "Alguém já a corrigiu ou transmitiu: veja a nota em Notas. O cupom da correção foi fechado."
                 } else if m.contains("volte ao ambiente dela") {
                     "Escolha o ambiente da nota em Configurações e emita a correção de novo."
@@ -226,7 +247,10 @@ impl DesfechoCaixa {
     pub fn deixa_pendente(&self) -> bool {
         matches!(
             self,
-            Self::SemResposta { .. } | Self::SefazFora { .. } | Self::Offline { .. }
+            Self::SemResposta { .. }
+                | Self::SefazFora { .. }
+                | Self::RecusaSemGravar { .. }
+                | Self::Offline { .. }
         )
     }
 
@@ -256,6 +280,7 @@ impl DesfechoCaixa {
             Self::Autorizada { chave, .. }
             | Self::SemResposta { chave, .. }
             | Self::SefazFora { chave, .. }
+            | Self::RecusaSemGravar { chave, .. }
             | Self::Offline { chave, .. } => Some(chave),
             _ => None,
         }
@@ -275,6 +300,9 @@ impl DesfechoCaixa {
     pub fn titulo(&self) -> String {
         match self {
             Self::Autorizada { numero, .. } => format!("NFC-e nº {numero} autorizada"),
+            Self::RecusaSemGravar { numero, .. } => {
+                format!("NFC-e nº {numero} recusada, e segue pendente")
+            }
             Self::Rejeitada { .. } => "A SEFAZ não aceitou a venda".into(),
             Self::Denegada { .. } => "Uso denegado".into(),
             Self::NumeroJaUsado { .. } => "Número já usado".into(),
@@ -316,6 +344,19 @@ impl DesfechoCaixa {
                 "A SEFAZ autorizou. O cupom já pode sair: abra-o para imprimir ou salve-o."
             }
             .into(),
+            Self::RecusaSemGravar { chave, motivo, .. } => format!(
+                "{motivo} A SEFAZ recusou esta venda, mas ela segue como pendente na pasta das notas (chave {chave}): ou o programa não conseguiu gravar a recusa (veja se há espaço no disco), ou outra janela já tinha retomado a nota. Abra Notas e use Retomar. Não emita outro cupom para esta venda antes disso."
+            ),
+            // o cupom entregue nao troca de numero: com ele inutilizado, corrigir nao adianta
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                corrigida: true,
+                ..
+            } if numero_inutilizado(cstat) => format!(
+                "{motivo} (código {cstat}). O número {numero} está inutilizado, e esta nota não será autorizada com ele: fale com o seu contador antes de emitir outra. A correção continua no cupom."
+            ),
             // o caminho nao e' corrigir (consumo indevido, duplicidade): a orientacao, logo abaixo, diz qual e'
             Self::Rejeitada {
                 cstat,
@@ -340,6 +381,14 @@ impl DesfechoCaixa {
                 guia: Some(g),
                 ..
             } if !g.corrige() => format!("{motivo} (código {cstat}). A venda continua no cupom."),
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                ..
+            } if numero_inutilizado(cstat) => format!(
+                "{motivo} (código {cstat}). Nada foi vendido fiscalmente. O número {numero} está inutilizado: emita de novo, e a nota sai com o número seguinte. A venda continua no cupom."
+            ),
             // com orientacao propria, o que corrigir vem logo abaixo, na orientacao
             Self::Rejeitada {
                 cstat,
@@ -395,6 +444,9 @@ fn sem_codigo(texto: &str) -> String {
 pub fn frase_do_pendente(p: &Pendente) -> String {
     let r = &p.registro;
     let nota = format!("NFC-e nº {} (série {})", r.numero, r.serie);
+    if r.recusa_de_inutilizado() {
+        return format!("{nota}: {TEXTO_SEGUE_INUTILIZADA}.");
+    }
     if !r.recusa.is_empty() {
         return format!(
             "{nota}: a SEFAZ recusou a transmissão ({}). O cliente já levou o cupom, então a nota se corrige com a mesma chave: use \"Corrigir esta venda\".",
