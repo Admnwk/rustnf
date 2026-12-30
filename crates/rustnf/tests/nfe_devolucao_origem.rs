@@ -223,6 +223,8 @@ fn o_fornecimento_incompleto_ou_fora_de_lugar_e_recusado() {
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = Value::Null);
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("14/12/2026"));
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("26-12-14"));
+    // o tpRegimeIBSCBS so' existe desde a tabela
+    recusa(&|v| fornecimento(v, 3, Some(2), "2026-11-30"));
     // em UTC o dia pode ser outro, e o leiaute nao aceita
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-12-14T01:00:00Z"));
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-12-14T01:00:00+00:00"));

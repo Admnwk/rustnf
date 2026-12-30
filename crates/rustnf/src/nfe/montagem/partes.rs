@@ -428,6 +428,13 @@ pub(crate) fn regime_do_item(n: &Nota, it: &Item, k: &str, emitente: Regime) -> 
         )));
     }
     let vigente = f.emissao >= vigencia("pl_010h", n.tp_amb);
+    if !vigente && f.tp_regime_ibscbs.is_some() {
+        return Err(recusa(format!(
+            "a nota de {} nao podia trazer o tpRegimeIBSCBS, que so' existe desde {}: confira o campo e a data",
+            f.emissao.format("%d/%m/%Y"),
+            vigencia("pl_010h", n.tp_amb).format("%d/%m/%Y")
+        )));
+    }
     let origem =
         regime_na_data(f.crt, f.tp_regime_ibscbs, vigente).map_err(|e| recusa(e.to_string()))?;
     Ok(Regime {
