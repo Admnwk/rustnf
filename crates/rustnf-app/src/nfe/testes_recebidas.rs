@@ -378,6 +378,49 @@ async fn baixar_sem_ciencia_diz_que_veio_so_o_resumo_e_com_ciencia_traz_a_nota()
     );
 }
 
+/// A ciencia entrou na SEFAZ e a pasta nao a gravou, ou a consulta de depois nao teve resposta: o resultado diz que ela esta
+/// registrada. Antes virava erro, e a tela dizia que nada tinha saido.
+#[tokio::test]
+async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
+    let registrada = || {
+        (
+            EVT,
+            evento(
+                "135",
+                "Evento registrado e vinculado a NF-e",
+                "135260000000099",
+            ),
+        )
+    };
+    let c = base();
+    let (_, chave) = proc_nfe(&c.config, 1);
+    // a segunda consulta fica sem resposta
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, tempo()),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(!b.completa);
+    assert!(b.ciencia.is_some_and(|m| m.guardado));
+    assert_eq!(b.situacao, Some(SituacaoRecebida::Ciencia));
+
+    // o destino do evento e' uma PASTA: a gravacao falha
+    let c = base();
+    c.roteiro(vec![(DIST, lote(1, 1, &[doc_resumo(1, &chave)]))]);
+    sincronizar(&c.ctx(), None).await.unwrap();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-210210-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![registrada()]);
+    let m = manifestar(&c.ctx(), &chave, TipoManifestacao::Ciencia, None)
+        .await
+        .unwrap();
+    assert!(m.erro().is_none() && !m.guardado);
+    let j = m.para_json();
+    assert_eq!(j["status"], "registrado");
+    assert!(j["aviso"].as_str().unwrap().contains("NAO repita"), "{j}");
+}
+
 #[tokio::test]
 async fn listar_filtra_por_situacao_e_busca_sem_usar_a_rede() {
     let c = base();

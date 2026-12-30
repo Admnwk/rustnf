@@ -23,7 +23,7 @@ use rustnf_app::nfe::{Baixada, Contagem, Manifestada, Sincronizada};
 
 use super::certificado::Gravidade;
 use super::mascara::{frase, PEDIDO_EM_ABERTO};
-use super::nfe_eventos::DesfechoNfe;
+use super::nfe_eventos::{DesfechoNfe, SERVICO_PARADO};
 use super::nfe_recebidas::{hora_de_brasilia, RespostaDada};
 use super::nfe_resultados::contagem;
 
@@ -331,7 +331,7 @@ impl DesfechoBaixa {
     /// A ciencia saiu e ficou sem resposta: pode estar registrada. A falha da consulta, antes dela, nao deixa nada em aberto.
     #[must_use]
     pub fn ciencia_em_aberto(&self) -> bool {
-        matches!(self, Self::CienciaNaoRegistrada(d) if matches!(**d, DesfechoNfe::SemResposta { .. }))
+        matches!(self, Self::CienciaNaoRegistrada(d) if d.talvez_registrado())
     }
 
     /// O desfecho de uma nova tentativa quando a ciencia de antes ficou sem resposta (`em_aberto`): so' a nota baixada, o resumo
@@ -370,7 +370,8 @@ impl DesfechoBaixa {
         let ciencia_registrada = b.ciencia.is_some();
         match &b.resultado.desfecho {
             DesfechoDfe::Localizado if b.completa => Self::Completa { ciencia_registrada },
-            DesfechoDfe::Localizado => Self::SoResumo {
+            // com a ciencia registrada, a consulta de depois que nao trouxe a nota nao a desfaz
+            d if ciencia_registrada || matches!(d, DesfechoDfe::Localizado) => Self::SoResumo {
                 texto: if ciencia_registrada {
                     "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into()
                 } else {
@@ -488,9 +489,14 @@ impl DesfechoNfe {
             Ok(m) => m,
             Err(e) => return Self::do_erro(&e),
         };
-        let sem_pasta = (!m.guardado && m.situacao.is_none()).then(|| {
-            "A resposta ficou só na SEFAZ: a nota não está na pasta de notas recebidas.".to_string()
-        });
+        let sem_pasta = if m.aviso.is_some() {
+            Some("A SEFAZ registrou a resposta, mas a pasta de notas não pôde ser atualizada. Não repita o pedido: a lista ainda mostra a situação de antes.".to_string())
+        } else {
+            (!m.guardado && m.situacao.is_none()).then(|| {
+                "A resposta ficou só na SEFAZ: a nota não está na pasta de notas recebidas."
+                    .to_string()
+            })
+        };
         match &m.resultado.desfecho {
             DesfechoEvento::Registrado { protocolo, .. } => Self::Registrado {
                 protocolo: protocolo.clone(),
@@ -511,7 +517,7 @@ impl DesfechoNfe {
             DesfechoEvento::NaoRegistrado => Self::NaoRegistrado,
             DesfechoEvento::Indisponivel { motivo, .. } => Self::SemResposta {
                 texto: format!(
-                    "{} Nada foi registrado: o serviço está parado. Tente de novo mais tarde.",
+                    "{} Nada foi registrado: {SERVICO_PARADO}",
                     frase(motivo)
                 ),
             },
@@ -555,12 +561,14 @@ mod testes {
             }))
         };
         assert!(sem("x").ciencia_em_aberto());
+        // a SEFAZ parada disse que nada foi registrado
+        assert!(!sem(&format!("Nada foi registrado: {SERVICO_PARADO}")).ciencia_em_aberto());
         assert_eq!(sem("x").titulo(), "A ciência ficou sem confirmação");
         let consulta = || DesfechoBaixa::SemResposta { texto: "x".into() };
         assert!(!consulta().ciencia_em_aberto());
         for d in [
             consulta(),
-            sem("O serviço está parado."),
+            sem(SERVICO_PARADO),
             DesfechoBaixa::Espera { ate: None },
             DesfechoBaixa::NaoLocalizada,
             DesfechoBaixa::Recusada {

@@ -506,6 +506,9 @@ impl FormularioDeInutilizacao {
 /// A consulta mostrou um evento que a pasta nao gravou.
 pub(super) const EVENTO_SEM_PASTA: &str = "A SEFAZ tem um registro desta nota que a pasta de notas não guardou, porque ele não se leu ou porque ela não aceita gravação: verifique a pasta e confira de novo.";
 
+/// O fim da frase do servico parado: a SEFAZ respondeu, e o pedido nao foi registrado.
+pub(super) const SERVICO_PARADO: &str = "o serviço da SEFAZ está parado. Tente de novo mais tarde.";
+
 /// Como o pedido terminou.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DesfechoNfe {
@@ -670,6 +673,13 @@ impl DesfechoNfe {
         matches!(self, Self::Registrado { .. })
     }
 
+    /// O pedido saiu e pode estar registrado: ficou sem resposta, e nao foi a SEFAZ parada que o disse.
+    #[must_use]
+    pub fn talvez_registrado(&self) -> bool {
+        matches!(self, Self::SemResposta { texto }
+            if texto.contains(PEDIDO_EM_ABERTO) || !texto.ends_with(SERVICO_PARADO))
+    }
+
     /// O desfecho de um pedido que nao chegou a sair, quando outro ficou sem resposta antes (`em_aberto`): a recusa e' do
     /// pedido de agora, e o de antes pode estar registrado.
     #[must_use]
@@ -770,7 +780,7 @@ impl DesfechoNfe {
             DesfechoEvento::NaoRegistrado => Self::NaoRegistrado,
             DesfechoEvento::Indisponivel { motivo, .. } => Self::SemResposta {
                 texto: format!(
-                    "{} Nada foi registrado: o serviço da SEFAZ está parado. Tente de novo mais tarde.",
+                    "{} Nada foi registrado: {SERVICO_PARADO}",
                     frase(motivo)
                 ),
             },
@@ -882,7 +892,7 @@ impl DesfechoNfe {
             ),
             DesfechoInutilizacao::Indisponivel { motivo, .. } => Self::SemResposta {
                 texto: format!(
-                    "{} Nada foi inutilizado: o serviço da SEFAZ está parado. Tente de novo mais tarde.",
+                    "{} Nada foi inutilizado: {SERVICO_PARADO}",
                     frase(motivo)
                 ),
             },

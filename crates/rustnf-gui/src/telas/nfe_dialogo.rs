@@ -485,7 +485,7 @@ impl DialogoNfe {
         // um pedido ja saiu e nao teve resposta: o que falhar antes de sair agora nao o fecha
         let em_aberto = matches!(
             &anterior,
-            Fase::Desfecho(Resposta::Pedido(DesfechoNfe::SemResposta { .. }))
+            Fase::Desfecho(Resposta::Pedido(d)) if d.talvez_registrado()
         );
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();

@@ -291,7 +291,7 @@ impl DialogoRecebidas {
         let anterior = self.fase.clone();
         // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha
         let em_aberto = match &anterior {
-            Fase::Desfecho(Resultado::Resposta(DesfechoNfe::SemResposta { .. }, _)) => true,
+            Fase::Desfecho(Resultado::Resposta(d, _)) => d.talvez_registrado(),
             Fase::Desfecho(Resultado::Baixa(d)) => d.ciencia_em_aberto(),
             _ => false,
         };
@@ -373,7 +373,9 @@ impl DialogoRecebidas {
                 }
             };
             let resultado = match fora::rede(trabalho) {
-                Some(tarefa) => tarefa.await.unwrap_or_else(|_| semresposta(op, resposta)),
+                Some(tarefa) => tarefa
+                    .await
+                    .unwrap_or_else(|_| semresposta(op, resposta, ciencia)),
                 None => Resultado::Resposta(
                     DesfechoNfe::Recusado {
                         texto: "Não foi possível preparar a chamada de rede.".into(),
@@ -549,10 +551,14 @@ impl DialogoRecebidas {
 }
 
 /// O que o dialogo diz quando a chamada foi interrompida no meio.
-fn semresposta(op: OperacaoRecebida, resposta: Option<Resposta>) -> Resultado {
+fn semresposta(op: OperacaoRecebida, resposta: Option<Resposta>, ciencia: bool) -> Resultado {
     let texto = "A chamada ao Ambiente Nacional foi interrompida.".to_string();
     match op {
         OperacaoRecebida::Buscar => Resultado::Busca(DesfechoBusca::SemResposta { texto }),
+        // a ciencia pode ter saido antes da interrupcao
+        OperacaoRecebida::Baixar if ciencia => Resultado::Baixa(
+            DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::SemResposta { texto })),
+        ),
         OperacaoRecebida::Baixar => Resultado::Baixa(DesfechoBaixa::SemResposta { texto }),
         OperacaoRecebida::Responder => Resultado::Resposta(
             DesfechoNfe::SemResposta { texto },

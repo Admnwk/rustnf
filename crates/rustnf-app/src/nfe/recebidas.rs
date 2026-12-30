@@ -493,7 +493,11 @@ pub async fn baixar<T: Transporte>(
             let registrada = m.resultado.registrado();
             dada = Some(m);
             if registrada {
-                r = consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await?;
+                // CALADO-OK: a ciencia ja esta registrada, e o erro da segunda consulta nao pode esconde-la: fica o resumo que veio
+                // antes, e a frase diz que a nota completa ainda nao chegou
+                if let Ok(nova) = consultar_chave(ctx, &pasta, &documento, ambiente, &chave).await {
+                    r = nova;
+                }
             }
         }
     }
@@ -516,6 +520,9 @@ fn frase_da_baixa(
     linha: Option<&Recebida>,
     ciencia: Option<&Manifestada>,
 ) -> String {
+    if let Some(aviso) = ciencia.and_then(|c| c.aviso).filter(|_| !completa) {
+        return aviso.to_string();
+    }
     match (&r.desfecho, completa, linha) {
         (DesfechoDfe::Localizado, true, _) => {
             "NF-e completa baixada e guardada na pasta de notas recebidas.".to_string()
@@ -553,15 +560,25 @@ pub struct Manifestada {
     pub guardado: bool,
     /// A situacao da nota na pasta depois da manifestacao.
     pub situacao: Option<SituacaoRecebida>,
+    /// O evento foi registrado e a pasta nao pode ser atualizada: o que dizer a pessoa.
+    pub aviso: Option<&'static str>,
 }
 
+/// O aviso da manifestacao registrada que a pasta nao guardou.
+pub(crate) const AVISO_MANIFESTACAO_SEM_PASTA: &str =
+    "a SEFAZ registrou a manifestacao, mas a pasta de notas nao pode ser \
+     atualizada: NAO repita o pedido; a nota na pasta ainda mostra a situacao de antes";
+
 impl Manifestada {
-    /// O JSON: o do evento mais `guardado` e `situacao`.
+    /// O JSON: o do evento mais `guardado`, `situacao` e, se houver, `aviso`.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json_do_evento(&self.resultado);
         v["guardado"] = json!(self.guardado);
         v["situacao"] = json!(self.situacao.map(SituacaoRecebida::texto));
+        if let Some(aviso) = self.aviso {
+            v["aviso"] = json!(aviso);
+        }
         v
     }
 
@@ -626,19 +643,26 @@ pub async fn manifestar<T: Transporte>(
         quando: ctx.agora.fixed_offset(),
     };
     let r = ctx.cliente.manifestar(ctx.certificado, &pedido).await?;
-    let (guardado, situacao) = match (&r.desfecho, r.proc_evento.as_deref()) {
+    let antes = linha.map(|x| x.situacao);
+    // o evento ja existe na SEFAZ: a pasta que nao grava vira aviso, e nao o erro de um pedido que nao saiu
+    let (guardado, situacao, aviso) = match (&r.desfecho, r.proc_evento.as_deref()) {
         (rustnf::nfe::sefaz::DesfechoEvento::Registrado { protocolo, .. }, Some(proc)) => {
-            pasta.garantir_linha(&chave, ambiente)?;
-            let nova = pasta.guardar_manifestacao(&chave, tipo.codigo(), protocolo, proc)?;
-            (true, Some(nova.situacao))
+            match pasta
+                .garantir_linha(&chave, ambiente)
+                .and_then(|_| pasta.guardar_manifestacao(&chave, tipo.codigo(), protocolo, proc))
+            {
+                Ok(nova) => (true, Some(nova.situacao), None),
+                Err(_) => (false, antes, Some(AVISO_MANIFESTACAO_SEM_PASTA)),
+            }
         }
-        _ => (false, linha.map(|x| x.situacao)),
+        _ => (false, antes, None),
     };
     Ok(Manifestada {
         chave,
         resultado: r,
         guardado,
         situacao,
+        aviso,
     })
 }
 
