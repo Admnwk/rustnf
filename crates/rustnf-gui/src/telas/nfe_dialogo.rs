@@ -636,6 +636,10 @@ impl DialogoNfe {
                 Resposta::Pedido(d) if passo == Passo::Enviar => {
                     Resposta::Pedido(d.com_o_de_antes(em_aberto))
                 }
+                Resposta::Consulta(c) if em_aberto => match c.pedido_em_aberto() {
+                    Some(d) => Resposta::Pedido(d),
+                    None => Resposta::Consulta(c),
+                },
                 r => r,
             };
             this.update_in(cx, |this, window, cx| {

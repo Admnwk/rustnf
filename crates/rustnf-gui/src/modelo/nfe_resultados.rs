@@ -12,7 +12,7 @@ use rustnf_app::notas::nfe::{EventoGuardado, Situacao};
 
 use super::certificado::Gravidade;
 use super::mascara::frase;
-use super::nfe_eventos::{texto_das_duas_notas, EVENTO_SEM_PASTA};
+use super::nfe_eventos::{texto_das_duas_notas, DesfechoNfe, EVENTO_SEM_PASTA};
 
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
 #[must_use]
@@ -52,9 +52,21 @@ pub struct ConsultaNfe {
     pub mexeu_na_pasta: bool,
     /// Ate' que carta de correcao a consulta mostrou, guardada na pasta ou nao; zero se nenhuma.
     pub ultima_carta: u32,
+    /// Por que a consulta nao foi feita ou nao teve resposta; `None` = a SEFAZ respondeu.
+    sem_resposta: Option<String>,
 }
 
 impl ConsultaNfe {
+    /// A conferencia que nao teve resposta nao toma o lugar do pedido que ficou sem resposta (a carta, a inutilizacao, a
+    /// entrega): ele segue em aberto, com o motivo.
+    #[must_use]
+    pub fn pedido_em_aberto(&self) -> Option<DesfechoNfe> {
+        let motivo = self.sem_resposta.as_ref()?;
+        Some(DesfechoNfe::SemResposta {
+            texto: format!("{}. {motivo}", self.titulo),
+        })
+    }
+
     fn nova(g: Gravidade, titulo: &str, texto: impl Into<String>) -> Self {
         Self {
             gravidade: g,
@@ -65,6 +77,7 @@ impl ConsultaNfe {
             situacao: None,
             mexeu_na_pasta: false,
             ultima_carta: 0,
+            sem_resposta: None,
         }
     }
 
@@ -74,21 +87,26 @@ impl ConsultaNfe {
         let c = match r {
             Ok(c) => c,
             Err(Erro::Rede(t)) => {
-                return Self::nova(
+                let mut s = Self::nova(
                     Gravidade::Aviso,
                     "Sem resposta da SEFAZ",
                     format!(
                         "{} Não emita outra nota no lugar: consulte de novo daqui a pouco.",
                         frase(&t)
                     ),
-                )
+                );
+                s.sem_resposta = Some(frase(&t));
+                return s;
             }
             Err(e) => {
-                return Self::nova(
+                let motivo = frase(&e.mensagem());
+                let mut s = Self::nova(
                     Gravidade::Erro,
                     "Nada foi consultado",
-                    format!("Nada foi enviado. {}", frase(&e.mensagem())),
-                )
+                    format!("Nada foi enviado. {motivo}"),
+                );
+                s.sem_resposta = Some(motivo);
+                return s;
             }
         };
         let mut s = match &c.resultado.desfecho {
@@ -192,6 +210,15 @@ impl ConsultaNfe {
                 "Esta nota está sendo enviada ou corrigida em outra janela, e a lista ficou como ela a deixou. Consulte de novo em instantes, e não emita outra nota no lugar.",
             );
         }
+        // nenhuma destas diz se o pedido de antes foi registrado
+        s.sem_resposta = (c.em_outra_janela
+            || matches!(
+                c.resultado.desfecho,
+                Desfecho::SemResposta
+                    | Desfecho::Indisponivel { .. }
+                    | Desfecho::ConsultaRecusada { .. }
+            ))
+        .then(|| s.texto.clone());
         if !c.eventos_guardados.is_empty() {
             let nomes: Vec<String> = c.eventos_guardados.iter().map(nome_do_guardado).collect();
             s.texto = format!(
@@ -543,7 +570,6 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use crate::modelo::nfe_eventos::DesfechoNfe;
     use rustnf_app::nfe::DuasNotas;
     use serde_json::Value;
 
@@ -809,9 +835,15 @@ mod testes {
         let c = ConsultaNfe::do_resultado(Err(Erro::recusa("chNFe", "chave invalida")));
         assert_eq!(c.gravidade, Gravidade::Erro);
         assert!(c.texto.starts_with("Nada foi enviado"));
+        // a carta que ficou sem resposta segue em aberto, e a frase nao diz que nada foi enviado
+        assert!(matches!(
+            c.pedido_em_aberto(),
+            Some(DesfechoNfe::SemResposta { texto }) if texto.starts_with("Nada foi consultado. ") && !texto.contains("enviado")
+        ));
         let c = ConsultaNfe::do_resultado(Err(Erro::Rede("tempo esgotado".into())));
         assert_eq!(c.gravidade, Gravidade::Aviso);
         assert!(c.texto.contains("Não emita outra nota"));
+        assert!(c.pedido_em_aberto().is_some_and(|d| d.deixa_em_aberto()));
     }
 
     #[test]
