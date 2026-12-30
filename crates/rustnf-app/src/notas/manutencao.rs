@@ -96,7 +96,7 @@ pub struct Reindexado {
 /// As subpastas de `pasta` cujo nome tem exatamente `digitos` digitos (`AAAA` ou `MM`).
 pub(super) fn subpastas(pasta: &Path, digitos: usize) -> Result<Vec<PathBuf>, ErroNotas> {
     let mut saida = Vec::new();
-    for entrada in std::fs::read_dir(pasta).map_err(|_| ErroNotas::Leitura)? {
+    for entrada in crate::disco::read_dir(pasta).map_err(|_| ErroNotas::Leitura)? {
         let entrada = entrada.map_err(|_| ErroNotas::Leitura)?;
         let nome = entrada.file_name();
         let nome = nome.to_string_lossy();
@@ -138,11 +138,11 @@ impl Notas {
         registros: &[Registro],
         destino: &Path,
     ) -> Result<Exportadas, ErroNotas> {
-        std::fs::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
         let mut saida = Exportadas::default();
         for r in registros {
             let origem = self.caminho_do_xml(&r.chave, &r.emissao)?;
-            match std::fs::read(&origem) {
+            match crate::disco::read(&origem) {
                 Ok(xml) => {
                     atomico::gravar(&destino.join(format!("{}.xml", r.chave)), &xml)
                         .map_err(|_| ErroNotas::Gravacao)?;
@@ -161,10 +161,10 @@ impl Notas {
     fn registro_do_xml(&self, caminho: &Path) -> Option<Registro> {
         let nome = caminho.file_stem()?.to_str()?;
         let chave = chave_estrita(nome).ok()?;
-        if std::fs::metadata(caminho).ok()?.len() > LIMITE_XML {
+        if crate::disco::metadata(caminho).ok()?.len() > LIMITE_XML {
             return None;
         }
-        let xml = std::fs::read_to_string(caminho).ok()?;
+        let xml = crate::disco::read_to_string(caminho).ok()?;
         let mut registro = Registro::da_nfse(&ler_nfse(&xml).ok()?);
         if registro.chave.is_empty() {
             registro.chave = chave.to_string();
@@ -189,6 +189,10 @@ impl Notas {
     pub fn reindexar(&self) -> Result<Reindexado, ErroNotas> {
         let _trava = Trava::obter(&self.pasta)?;
         let anterior = self.indice();
+        // o que nao se le' agora pode estar bom: refazer sem ele perderia o que so' ele sabe
+        if matches!(anterior, Err(ErroNotas::Leitura)) {
+            return Err(ErroNotas::Leitura);
+        }
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
             ..Reindexado::default()
@@ -205,7 +209,7 @@ impl Notas {
         let mut com_cancelamento = std::collections::BTreeSet::new();
         for ano in subpastas(&self.pasta, 4)? {
             for mes in subpastas(&ano, 2)? {
-                for entrada in std::fs::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
+                for entrada in crate::disco::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
                     let caminho = entrada.map_err(|_| ErroNotas::Leitura)?.path();
                     let oculto = caminho
                         .file_name()
@@ -246,7 +250,7 @@ impl Notas {
         feito.notas = notas.len();
 
         let caminho_do_indice = self.pasta.join(INDICE);
-        if let Ok(bytes) = std::fs::read(&caminho_do_indice) {
+        if let Ok(bytes) = crate::disco::read(&caminho_do_indice) {
             // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
             let copia = if feito.indice_ilegivel {
                 INDICE_ILEGIVEL

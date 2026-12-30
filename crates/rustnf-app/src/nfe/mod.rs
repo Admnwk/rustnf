@@ -52,6 +52,8 @@ mod testes_entrega;
 #[cfg(test)]
 mod testes_eventos;
 #[cfg(test)]
+mod testes_falha_da_pasta;
+#[cfg(test)]
 mod testes_perdidos;
 #[cfg(test)]
 mod testes_recebidas;

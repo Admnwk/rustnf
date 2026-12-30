@@ -118,10 +118,8 @@ fn resumo_do_corpo(corpo: &Value) -> Result<String, Erro> {
 
 fn ler(caminho: &Path) -> Result<Option<Registro>, Erro> {
     use std::io::Read;
-    let f = match File::open(caminho) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err(ilegivel()),
+    let Some(f) = crate::disco::abrir_na_pasta(caminho).map_err(|_| ilegivel())? else {
+        return Ok(None);
     };
     let mut bytes = Vec::new();
     f.take(LIMITE_LEITURA + 1)
@@ -177,7 +175,7 @@ impl Idempotencia {
         };
         let nome = hex(&Sha256::digest(chave.as_bytes()));
         let pasta = raiz.join(PASTA);
-        std::fs::create_dir_all(&pasta).map_err(|_| {
+        crate::disco::create_dir_all(&pasta).map_err(|_| {
             Erro::Entrada(
                 "nao foi possivel criar a pasta das chaves de idempotencia na pasta de notas"
                     .into(),
@@ -372,7 +370,7 @@ impl Drop for Idempotencia {
         let pasta = Trava::se_livre(&self.raiz);
         drop(arquivo);
         if pasta.is_some() {
-            let _ = std::fs::remove_file(caminho);
+            let _ = crate::disco::remove_file(caminho);
         }
     }
 }

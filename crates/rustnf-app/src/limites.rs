@@ -259,7 +259,7 @@ pub(crate) fn anotar(documento: &str) {
     let Ok(arquivo) = EM_CURSO.try_with(Clone::clone) else {
         return;
     };
-    let Ok(texto) = std::fs::read_to_string(&arquivo) else {
+    let Ok(texto) = crate::disco::read_to_string(&arquivo) else {
         return;
     };
     let inicio: Vec<&str> = texto.split(' ').take(2).collect();
@@ -296,7 +296,7 @@ impl Reserva {
 impl Drop for Reserva {
     fn drop(&mut self) {
         if let Some(p) = self.0.take() {
-            let _ = std::fs::remove_file(p);
+            let _ = crate::disco::remove_file(p);
         }
     }
 }
@@ -323,11 +323,11 @@ pub fn reservar(
         return Ok(Reserva(None));
     }
     let pasta = raiz.join("limites");
-    std::fs::create_dir_all(&pasta).map_err(|_| Erro::Interno)?;
+    crate::disco::create_dir_all(&pasta).map_err(|_| Erro::Interno)?;
     let _trava = Trava::obter(&pasta)?;
     // as reservas antes da pasta: a emissao que termina no meio ainda se ve num dos dois lugares
     let mut em_andamento: Vec<(i128, String)> = Vec::new();
-    for e in std::fs::read_dir(&pasta)
+    for e in crate::disco::read_dir(&pasta)
         .map_err(|_| Erro::Interno)?
         .flatten()
     {
@@ -335,13 +335,18 @@ pub fn reservar(
         if p.extension().and_then(|x| x.to_str()) != Some("reserva") {
             continue;
         }
-        let texto = std::fs::read_to_string(&p).unwrap_or_default();
+        // a que acabou de sair e' de quem terminou; a que nao se le' e' de alguem, e nao se apaga
+        let Some(texto) =
+            crate::disco::texto_se_ha(&p).map_err(|_| crate::notas::ErroNotas::Leitura)?
+        else {
+            continue;
+        };
         let (quando, v) = texto.split_once(' ').unwrap_or_default();
         let velha = quando.parse::<DateTime<Utc>>().map_or(true, |t| {
             agora - t > chrono::Duration::minutes(RESERVA_ABANDONADA_MIN)
         });
         if velha {
-            let _ = std::fs::remove_file(&p);
+            let _ = crate::disco::remove_file(&p);
             continue;
         }
         let (valor, documento) = v.split_once(' ').unwrap_or((v, ""));

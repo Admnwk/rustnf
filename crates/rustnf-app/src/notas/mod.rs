@@ -119,7 +119,7 @@ impl Drop for NumeroReservado {
         let trava = Trava::se_livre(&self.pasta);
         drop(arquivo);
         if trava.is_some() {
-            let _ = std::fs::remove_file(caminho);
+            let _ = crate::disco::remove_file(caminho);
         }
     }
 }
@@ -287,10 +287,8 @@ fn serie_normal(serie: &str) -> Result<String, ErroNotas> {
 }
 
 fn ler_json<T: for<'de> Deserialize<'de> + Default>(caminho: &Path) -> Result<T, ErroNotas> {
-    let f = match std::fs::File::open(caminho) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
-        Err(_) => return Err(ErroNotas::Leitura),
+    let Some(f) = crate::disco::abrir_na_pasta(caminho).map_err(|_| ErroNotas::Leitura)? else {
+        return Ok(T::default());
     };
     let mut bytes = Vec::new();
     f.take(LIMITE_LEITURA + 1)
@@ -318,7 +316,7 @@ impl Notas {
         if pasta.as_os_str().is_empty() {
             return Err(ErroNotas::Pasta);
         }
-        std::fs::create_dir_all(pasta).map_err(|_| ErroNotas::Pasta)?;
+        crate::disco::create_dir_all(pasta).map_err(|_| ErroNotas::Pasta)?;
         Ok(Self {
             pasta: pasta.to_path_buf(),
         })
@@ -400,7 +398,7 @@ impl Notas {
             .find(|r| r.chave == chave)
             .ok_or(ErroNotas::NaoEncontrada)?;
         let caminho = self.caminho_do_xml(&registro.chave, &registro.emissao)?;
-        std::fs::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
+        crate::disco::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
     }
 
     /// Onde esta o XML guardado de uma nota que consta do indice. O caminho e' montado so' com a chave conferida e a
@@ -565,7 +563,7 @@ impl Notas {
     /// Com a trava da pasta segura: trava o arquivo de reserva do numero, ou `None` se outra emissao o segura.
     fn tentar_reservar(&self, serie: &str, n: u64) -> Result<Option<NumeroReservado>, ErroNotas> {
         let pasta = self.pasta.join("reservas");
-        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(&pasta).map_err(|_| ErroNotas::Gravacao)?;
         let caminho = pasta.join(format!("{serie}-{n}.reserva"));
         let arquivo = trava::abrir(&caminho)?;
         match arquivo.try_lock() {

@@ -55,8 +55,8 @@ fn mes_da_competencia(xml: &str) -> Option<String> {
 }
 
 fn ler_xml_pequeno(caminho: &Path) -> Option<String> {
-    (std::fs::metadata(caminho).ok()?.len() <= LIMITE_XML)
-        .then(|| std::fs::read_to_string(caminho).ok())
+    (crate::disco::metadata(caminho).ok()?.len() <= LIMITE_XML)
+        .then(|| crate::disco::read_to_string(caminho).ok())
         .flatten()
 }
 

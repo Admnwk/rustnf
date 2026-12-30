@@ -505,7 +505,10 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             .find(|(c, _)| *c == r.chave)
             .map(|(_, a)| a.clone());
         match transmitir(ctx, r).await {
-            Ok(mut feito) => {
+            Ok((mut feito, gravou)) => {
+                if !gravou {
+                    nao_gravadas.push(&r.chave);
+                }
                 feito.aviso = juntos(feito.aviso, do_epec);
                 saida.push(feito);
             }
@@ -1022,7 +1025,14 @@ async fn consultar_substituida<T: Transporte>(
     let ficou = if nao_consta {
         Some(r.clone())
     } else {
-        aplicar_e_ler(notas, r, &res, false)?
+        match aplicar_e_ler(notas, r, &res, false) {
+            Ok(ficou) => ficou,
+            Err(e) => {
+                let mut feito = sem_gravar(base, &res, &e);
+                feito.resultado["substituida_por"] = json!(r.substituida_por);
+                return Ok(Some(feito));
+            }
+        }
     };
     let situacao = ficou.as_ref().map(|n| n.situacao);
     // o EPEC cancelado ou denegado soltou a nota que a SEFAZ autorizou
@@ -1138,8 +1148,21 @@ async fn consultar_substituida<T: Transporte>(
     }))
 }
 
-/// Transmite a NF-e em EPEC a SEFAZ da UF, a MESMA que o EPEC registrou.
-async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Result<Retomada, Erro> {
+/// A linha da nota cuja resposta a pasta nao gravou: o que a SEFAZ disse, com a situacao de antes.
+fn sem_gravar(base: Retomada, res: &Resultado, e: &ErroNotas) -> Retomada {
+    Retomada {
+        aviso: Some(nao_gravou(&base.chave, e)),
+        resultado: json_do_resultado(res),
+        status: nome_do_desfecho(&res.desfecho),
+        ..base
+    }
+}
+
+/// Transmite a NF-e em EPEC a SEFAZ da UF, a MESMA que o EPEC registrou. `false` = a pasta nao gravou a resposta.
+async fn transmitir<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    r: &Registro,
+) -> Result<(Retomada, bool), Erro> {
     let notas = ctx.pasta()?;
     let base = Retomada {
         chave: r.chave.clone(),
@@ -1153,12 +1176,14 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         status: "",
     };
     let Some(assinada) = notas.ler_assinada(&r.chave)? else {
-        return Ok(Retomada {
-            aviso: Some(
-                "a NF-e assinada do EPEC nao esta na pasta: nao ha o que transmitir".into(),
-            ),
-            ..base
-        });
+        let aviso = "a NF-e assinada do EPEC nao esta na pasta: nao ha o que transmitir";
+        return Ok((
+            Retomada {
+                aviso: Some(aviso.into()),
+                ..base
+            },
+            true,
+        ));
     };
     match ctx.cliente.autorizar(&assinada).await {
         Ok(res) => {
@@ -1167,7 +1192,11 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
             let res = sem_a_recusa_do_momento(res, EPEC_A_CAMINHO);
             let do_momento = (recusada && matches!(res.desfecho, Desfecho::Indisponivel { .. }))
                 .then(|| format!("Nota {}: {}", r.chave, res.frase));
-            let situacao = aplicar_resultado(notas, r, &res, false)?;
+            let situacao = match aplicar_resultado(notas, r, &res, false) {
+                Ok(situacao) => situacao,
+                // a SEFAZ respondeu: o que ela disse vai na linha, com o protocolo
+                Err(e) => return Ok((sem_gravar(base, &res, &e), false)),
+            };
             let protocolo_perdido = (situacao == Some(Situacao::Epec)
                     && r.protocolo_epec.is_empty()
                     && !matches!(
@@ -1183,7 +1212,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                         )
                     },
                 );
-            Ok(Retomada {
+            let feito = Retomada {
                 aviso: juntos(
                     juntos(do_momento, protocolo_perdido),
                     res.outro_conteudo.then(|| de_outro_conteudo(&r.chave)),
@@ -1192,13 +1221,17 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                 resultado: json_do_resultado(&res),
                 status: nome_do_desfecho(&res.desfecho),
                 ..base
-            })
+            };
+            Ok((feito, true))
         }
-        Err(e) => Ok(Retomada {
-            aviso: Some(e.to_string()),
-            acao: "nada",
-            ..base
-        }),
+        Err(e) => {
+            let feito = Retomada {
+                aviso: Some(e.to_string()),
+                acao: "nada",
+                ..base
+            };
+            Ok((feito, true))
+        }
     }
 }
 

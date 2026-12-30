@@ -214,7 +214,7 @@ impl Armazem {
 
     fn ler_arquivo(&self, id: &str) -> Result<Aguardando, Erro> {
         let c = self.arquivo(id)?;
-        let texto = std::fs::read_to_string(&c).map_err(|e| {
+        let texto = crate::disco::read_to_string(&c).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 Erro::NaoEncontrada("não há pedido aguardando com esse id".into())
             } else {
@@ -334,12 +334,10 @@ impl Armazem {
         &self,
         agora: DateTime<Utc>,
     ) -> Result<(Vec<Aguardando>, Vec<Aguardando>, Vec<String>), Erro> {
-        let entradas = match std::fs::read_dir(self.pasta()) {
-            Ok(e) => e,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok((Vec::new(), Vec::new(), Vec::new()));
-            }
-            Err(_) => return Err(Erro::Interno),
+        let lida = crate::disco::se_ha(&self.pasta(), |p| crate::disco::read_dir(p))
+            .map_err(|_| Erro::Interno)?;
+        let Some(entradas) = lida else {
+            return Ok((Vec::new(), Vec::new(), Vec::new()));
         };
         let mut todos = Vec::new();
         let mut expirados = Vec::new();
@@ -556,17 +554,20 @@ impl Armazem {
         // o ilegivel sai da lista para `aguardando/ilegiveis/` (guardado, nao apagado): a lista volta a funcionar
         if !ilegiveis.is_empty() {
             let lado = self.pasta().join("ilegiveis");
-            std::fs::create_dir_all(&lado).map_err(|_| Erro::Interno)?;
+            crate::disco::create_dir_all(&lado).map_err(|_| Erro::Interno)?;
             for id in &ilegiveis {
                 let nome = format!("{id}.json");
-                if std::fs::rename(self.pasta().join(&nome), lado.join(&nome)).is_ok() {
+                if crate::disco::rename(self.pasta().join(&nome), lado.join(&nome)).is_ok() {
                     apagados += 1;
                 }
             }
         }
         for a in todos {
             let velho = instante(&a.criado_em).is_some_and(|c| c < corte);
-            if a.estado.encerrado() && velho && std::fs::remove_file(self.arquivo(&a.id)?).is_ok() {
+            if a.estado.encerrado()
+                && velho
+                && crate::disco::remove_file(self.arquivo(&a.id)?).is_ok()
+            {
                 apagados += 1;
             }
         }

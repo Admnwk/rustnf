@@ -116,7 +116,7 @@ impl Notas {
 
 /// Os eventos de `chave` na pasta do mes `pasta`.
 fn eventos_na_pasta(pasta: &Path, chave: &str) -> Vec<EventoGuardado> {
-    let Ok(entradas) = std::fs::read_dir(pasta) else {
+    let Ok(entradas) = crate::disco::read_dir(pasta) else {
         return Vec::new();
     };
     entradas
@@ -127,7 +127,7 @@ fn eventos_na_pasta(pasta: &Path, chave: &str) -> Vec<EventoGuardado> {
             if c != chave {
                 return None;
             }
-            let xml = std::fs::read(e.path()).ok()?;
+            let xml = crate::disco::read(e.path()).ok()?;
             Some(EventoGuardado {
                 tipo: tipo.to_string(),
                 sequencia,

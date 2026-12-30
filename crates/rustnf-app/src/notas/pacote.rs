@@ -379,7 +379,7 @@ impl SelecaoDoMes {
                 continue;
             }
             let origem = notas.caminho_do_xml(&r.chave, &r.emissao)?;
-            match std::fs::read(&origem) {
+            match crate::disco::read(&origem) {
                 Ok(xml) => {
                     montagem.adicionar(&format!("nfse/{}.xml", r.chave), &xml, &r.emissao)?;
                 }

@@ -45,6 +45,7 @@ pub mod cep;
 pub mod certificado;
 pub mod cofre;
 pub mod config;
+mod disco;
 pub mod emissao;
 pub mod emitidas;
 pub mod erro;

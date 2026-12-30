@@ -93,10 +93,8 @@ pub fn apagar(pasta: &Path, chave: &str) -> io::Result<bool> {
 /// O erro de ler a pasta ou um arquivo que nao e' uma pendencia (nunca e' pulado nem apagado).
 pub fn listar(pasta: &Path) -> io::Result<Vec<Pendencia>> {
     let dir = pasta_das(pasta);
-    let entradas = match std::fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e),
+    let Some(entradas) = crate::disco::se_ha(&dir, |d| crate::disco::read_dir(d))? else {
+        return Ok(Vec::new());
     };
     let mut lista = Vec::new();
     for entrada in entradas {

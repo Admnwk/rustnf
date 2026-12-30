@@ -132,7 +132,7 @@ impl PastaRecebidas {
     /// [`ErroNotas::Pasta`] se a pasta nao puder ser criada.
     pub fn abrir(notas: &Notas) -> Result<Self, ErroNotas> {
         let pasta = notas.pasta().join("recebidas");
-        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Pasta)?;
+        crate::disco::create_dir_all(&pasta).map_err(|_| ErroNotas::Pasta)?;
         Ok(Self {
             pasta,
             emitidas: notas.clone(),
@@ -193,10 +193,9 @@ impl PastaRecebidas {
     /// [`ErroNotas::CursorDaNfseIlegivel`] se o arquivo nao e' o cursor; [`ErroNotas::Leitura`] se nao abre.
     pub fn cursor(&self, ambiente: &str, documento: &str) -> Result<CursorAdn, ErroNotas> {
         let caminho = self.arquivo_do_cursor(ambiente, documento)?;
-        match std::fs::read_to_string(&caminho) {
-            Ok(texto) => CursorAdn::de_json(&texto).map_err(|_| ErroNotas::CursorDaNfseIlegivel),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(CursorAdn::novo()),
-            Err(_) => Err(ErroNotas::Leitura),
+        match crate::disco::texto_se_ha(&caminho).map_err(|_| ErroNotas::Leitura)? {
+            Some(texto) => CursorAdn::de_json(&texto).map_err(|_| ErroNotas::CursorDaNfseIlegivel),
+            None => Ok(CursorAdn::novo()),
         }
     }
 
@@ -207,7 +206,7 @@ impl PastaRecebidas {
     /// [`ErroNotas::CursorDaNfseIlegivel`] se algum arquivo nao e' um cursor; [`ErroNotas::Leitura`] se a pasta nao abre.
     pub fn cursores(&self) -> Result<Vec<CursorGravado>, ErroNotas> {
         let mut saida = Vec::new();
-        for entrada in std::fs::read_dir(&self.pasta).map_err(|_| ErroNotas::Leitura)? {
+        for entrada in crate::disco::read_dir(&self.pasta).map_err(|_| ErroNotas::Leitura)? {
             let nome = entrada.map_err(|_| ErroNotas::Leitura)?.file_name();
             let nome = nome.to_string_lossy();
             let Some(resto) = nome
@@ -280,7 +279,7 @@ impl PastaRecebidas {
     ///
     /// [`ErroNotas::ChaveInvalida`], [`ErroNotas::NaoEncontrada`] ou [`ErroNotas::Leitura`].
     pub fn ler_xml(&self, chave: &str) -> Result<String, ErroNotas> {
-        std::fs::read_to_string(self.caminho_do_xml(chave)?).map_err(|_| ErroNotas::Leitura)
+        crate::disco::read_to_string(self.caminho_do_xml(chave)?).map_err(|_| ErroNotas::Leitura)
     }
 
     /// Guarda o DANFSe em PDF ao lado do XML da nota recebida (gravacao atomica).

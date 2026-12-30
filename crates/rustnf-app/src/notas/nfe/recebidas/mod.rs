@@ -88,7 +88,7 @@ impl NotasRecebidas {
     /// [`ErroNotas::Pasta`] se a pasta nao puder ser criada.
     pub fn abrir(nfe: &Path) -> Result<Self, ErroNotas> {
         let pasta = nfe.join("recebidas");
-        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Pasta)?;
+        crate::disco::create_dir_all(&pasta).map_err(|_| ErroNotas::Pasta)?;
         Ok(Self { pasta })
     }
 
@@ -140,10 +140,9 @@ impl NotasRecebidas {
     /// [`ErroNotas::CursorIlegivel`] se o arquivo nao e' o cursor; [`ErroNotas::Leitura`] se nao abre.
     pub fn cursor(&self, ambiente: &str, documento: &str) -> Result<Cursor, ErroNotas> {
         let caminho = self.arquivo_do_cursor(ambiente, documento)?;
-        match std::fs::read_to_string(&caminho) {
-            Ok(texto) => Cursor::de_json(&texto).map_err(|_| ErroNotas::CursorIlegivel),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Cursor::novo()),
-            Err(_) => Err(ErroNotas::Leitura),
+        match crate::disco::texto_se_ha(&caminho).map_err(|_| ErroNotas::Leitura)? {
+            Some(texto) => Cursor::de_json(&texto).map_err(|_| ErroNotas::CursorIlegivel),
+            None => Ok(Cursor::novo()),
         }
     }
 
@@ -193,8 +192,12 @@ impl NotasRecebidas {
             base.join(format!("{}-procNFe.xml", r.chave)),
             base.join(format!("{}-resNFe.xml", r.chave)),
         );
-        let caminho = if completa.is_file() { completa } else { resumo };
-        std::fs::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
+        let caminho = if crate::disco::e_arquivo(&completa) {
+            completa
+        } else {
+            resumo
+        };
+        crate::disco::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
     }
 
     /// Onde esta (ou estaria) o `procNFe` da NF-e recebida: o arquivo da nota completa, que o resumo nao e'.
@@ -217,7 +220,7 @@ impl NotasRecebidas {
     /// [`ErroNotas::NaoEncontrada`] se a nota completa nao esta na pasta; [`ErroNotas::Gravacao`].
     pub fn guardar_danfe(&self, chave: &str, pdf: &[u8]) -> Result<PathBuf, ErroNotas> {
         let proc = self.caminho_do_proc(chave)?;
-        if !proc.is_file() {
+        if !crate::disco::e_arquivo(&proc) {
             return Err(ErroNotas::NaoEncontrada);
         }
         let destino = proc.with_extension("pdf");
@@ -234,7 +237,9 @@ impl NotasRecebidas {
         documento: &str,
     ) -> Option<chrono::DateTime<chrono::Utc>> {
         let caminho = self.arquivo_do_cursor(ambiente, documento).ok()?;
-        let feita = std::fs::metadata(caminho).and_then(|m| m.modified()).ok()?;
+        let feita = crate::disco::metadata(caminho)
+            .and_then(|m| m.modified())
+            .ok()?;
         Some(feita.into())
     }
 

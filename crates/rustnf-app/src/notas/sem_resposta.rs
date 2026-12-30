@@ -57,7 +57,8 @@ impl SemResposta {
 }
 
 fn ler_se_existe(caminho: &std::path::Path) -> Result<Option<SemResposta>, ErroNotas> {
-    caminho.exists().then(|| ler_json(caminho)).transpose()
+    let ha = crate::disco::ha(caminho).map_err(|_| ErroNotas::Leitura)?;
+    ha.then(|| ler_json(caminho)).transpose()
 }
 
 impl Notas {
@@ -76,7 +77,7 @@ impl Notas {
     pub fn anotar_sem_resposta(&self, s: &SemResposta) -> Result<Option<SemResposta>, ErroNotas> {
         let caminho = self.caminho_sem_resposta(s)?;
         let _trava = Trava::obter(&self.pasta)?;
-        std::fs::create_dir_all(self.pasta.join(PASTA)).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(self.pasta.join(PASTA)).map_err(|_| ErroNotas::Gravacao)?;
         let antes = ler_se_existe(&caminho)?;
         gravar_json(&caminho, s)?;
         Ok(antes)
@@ -94,7 +95,7 @@ impl Notas {
         de_antes: Option<&SemResposta>,
     ) -> Result<(), ErroNotas> {
         let caminho = self.caminho_sem_resposta(s)?;
-        if !caminho.exists() {
+        if !crate::disco::ha(&caminho).map_err(|_| ErroNotas::Leitura)? {
             return Ok(());
         }
         let _trava = Trava::obter(&self.pasta)?;
@@ -104,7 +105,7 @@ impl Notas {
         if let Some(antes) = de_antes {
             return gravar_json(&caminho, antes);
         }
-        match std::fs::remove_file(&caminho) {
+        match crate::disco::remove_file(&caminho) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(ErroNotas::Gravacao),
             _ => Ok(()),
         }
@@ -118,12 +119,12 @@ impl Notas {
     /// existir.
     pub fn sem_resposta(&self) -> Result<Vec<SemResposta>, ErroNotas> {
         let pasta = self.pasta.join(PASTA);
-        if !pasta.exists() {
+        if !crate::disco::ha(&pasta).map_err(|_| ErroNotas::Leitura)? {
             return Ok(Vec::new());
         }
         // com a trava: toda emissao anota e apaga, e o arquivo no meio da troca nao se le
         let _trava = Trava::obter(&self.pasta)?;
-        let itens = std::fs::read_dir(pasta).map_err(|_| ErroNotas::Leitura)?;
+        let itens = crate::disco::read_dir(pasta).map_err(|_| ErroNotas::Leitura)?;
         let mut todas: Vec<SemResposta> = Vec::new();
         for item in itens {
             let caminho = item.map_err(|_| ErroNotas::Leitura)?.path();

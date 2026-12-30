@@ -196,26 +196,26 @@ impl NotasNfe {
         registros: &[Registro],
         destino: &Path,
     ) -> Result<Exportadas, ErroNotas> {
-        std::fs::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
         let mut saida = Exportadas::default();
         for r in registros {
             let mut copias = vec![self.caminho(r, "procNFe.xml")?];
-            if !copias[0].is_file() && !r.outro_conteudo {
+            if !crate::disco::e_arquivo(&copias[0]) && !r.outro_conteudo {
                 copias = vec![self.caminho_da_assinada(r)?];
             }
             for e in &r.eventos {
                 copias.push(self.caminho_do_evento(r, &e.tipo, e.sequencia)?);
             }
             let mut achou = false;
-            for origem in copias.iter().filter(|c| c.is_file()) {
+            for origem in copias.iter().filter(|c| crate::disco::e_arquivo(c)) {
                 let nome = origem.file_name().ok_or(ErroNotas::Gravacao)?;
-                let bytes = std::fs::read(origem).map_err(|_| ErroNotas::Leitura)?;
+                let bytes = crate::disco::read(origem).map_err(|_| ErroNotas::Leitura)?;
                 atomico::gravar(&destino.join(nome), &bytes).map_err(|_| ErroNotas::Gravacao)?;
                 saida.copiadas += 1;
                 achou = true;
             }
             // so' os eventos foram: o XML da nota falta
-            if !achou || (r.outro_conteudo && !copias[0].is_file()) {
+            if !achou || (r.outro_conteudo && !crate::disco::e_arquivo(&copias[0])) {
                 saida.sem_xml.push(r.chave.clone());
             }
         }
@@ -225,8 +225,8 @@ impl NotasNfe {
     }
 
     fn ler_arquivo(caminho: &Path) -> Option<String> {
-        (std::fs::metadata(caminho).ok()?.len() <= LIMITE_XML)
-            .then(|| std::fs::read_to_string(caminho).ok())
+        (crate::disco::metadata(caminho).ok()?.len() <= LIMITE_XML)
+            .then(|| crate::disco::read_to_string(caminho).ok())
             .flatten()
     }
 
@@ -272,6 +272,10 @@ impl NotasNfe {
         // sem separar o `estado.json` de antes: isso olha o indice, e aqui ele pode ser o ilegivel
         let _trava = super::super::trava::Trava::obter(&self.pasta)?;
         let anterior = self.indice();
+        // o que nao se le' agora pode estar bom: refazer sem ele perderia o que so' ele sabe
+        if matches!(anterior, Err(ErroNotas::Leitura)) {
+            return Err(ErroNotas::Leitura);
+        }
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
             ..Reindexado::default()
@@ -286,7 +290,7 @@ impl NotasNfe {
         let mut eventos: Vec<(String, EventoGuardado, String)> = Vec::new();
         for ano in subpastas(&self.pasta, 4)? {
             for mes in subpastas(&ano, 2)? {
-                for entrada in std::fs::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
+                for entrada in crate::disco::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
                     let caminho = entrada.map_err(|_| ErroNotas::Leitura)?.path();
                     let nome = caminho
                         .file_name()
@@ -387,7 +391,7 @@ impl NotasNfe {
         let inutilizacoes = self.inutilizacoes_dos_arquivos(&mut feito)?;
 
         let caminho_do_indice = self.pasta.join(super::INDICE);
-        if let Ok(bytes) = std::fs::read(&caminho_do_indice) {
+        if let Ok(bytes) = crate::disco::read(&caminho_do_indice) {
             // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
             let copia = if feito.indice_ilegivel {
                 INDICE_ILEGIVEL
@@ -413,7 +417,7 @@ impl NotasNfe {
     ) -> Result<Vec<Inutilizacao>, ErroNotas> {
         let raiz = self.pasta.join(INUTILIZACAO);
         let mut saida = Vec::new();
-        if !raiz.is_dir() {
+        if !crate::disco::ha(&raiz).map_err(|_| ErroNotas::Leitura)? {
             return Ok(saida);
         }
         for ano in subpastas(&raiz, 4)? {
@@ -421,7 +425,7 @@ impl NotasNfe {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            for entrada in std::fs::read_dir(&ano).map_err(|_| ErroNotas::Leitura)? {
+            for entrada in crate::disco::read_dir(&ano).map_err(|_| ErroNotas::Leitura)? {
                 let caminho = entrada.map_err(|_| ErroNotas::Leitura)?.path();
                 let nome = caminho
                     .file_name()

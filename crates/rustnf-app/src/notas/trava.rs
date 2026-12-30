@@ -207,13 +207,9 @@ impl BuscaExclusiva {
 
 /// Abre (criando se faltar) um arquivo de trava, sem apagar o que houver nele.
 pub(crate) fn abrir(caminho: &Path) -> Result<File, ErroNotas> {
-    OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(caminho)
-        .map_err(|_| ErroNotas::Gravacao)
+    let mut opcoes = OpenOptions::new();
+    opcoes.read(true).write(true).create(true).truncate(false);
+    crate::disco::abrir_com(&opcoes, caminho).map_err(|_| ErroNotas::Gravacao)
 }
 
 /// Para os testes: segura a trava da pasta como outro processo seguraria, ate' o arquivo devolvido sair do escopo.

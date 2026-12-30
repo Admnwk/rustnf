@@ -48,7 +48,7 @@ const VOLTAS: usize = 6;
 const JUSTIFICATIVA: &str = "Justificativa do ensaio com mais de quinze letras";
 
 /// Roda ate' o fim, ou ate' o programa "morrer" no meio de uma chamada (`None`): a tarefa e' solta como esta'.
-fn rodar<F: Future>(f: F) -> Option<F::Output> {
+pub(super) fn rodar<F: Future>(f: F) -> Option<F::Output> {
     let mut f = std::pin::pin!(f);
     match f.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(x) => Some(x),
@@ -56,7 +56,7 @@ fn rodar<F: Future>(f: F) -> Option<F::Output> {
     }
 }
 
-fn a1() -> &'static Certificado {
+pub(super) fn a1() -> &'static Certificado {
     static A1: OnceLock<Certificado> = OnceLock::new();
     A1.get_or_init(certificado)
 }
@@ -561,7 +561,7 @@ impl Mundo {
     }
 }
 
-fn instante(r: &AtomicI64) -> DateTime<Utc> {
+pub(super) fn instante(r: &AtomicI64) -> DateTime<Utc> {
     DateTime::from_timestamp(r.load(Ordering::Relaxed), 0).unwrap()
 }
 
@@ -569,7 +569,7 @@ fn numero(chave: &str) -> &str {
     chave[25..34].trim_start_matches('0')
 }
 
-fn em_epec(mut p: Value) -> Value {
+pub(super) fn em_epec(mut p: Value) -> Value {
     p["x_just"] = json!("Falha na comunicacao com a SEFAZ de origem");
     p
 }
