@@ -184,8 +184,8 @@ impl<'a, T: Transporte> Contexto<'a, T> {
         ))
     }
 
-    /// A nota de outro emitente (a do fornecedor) nao segue a situacao da empresa: sem o XML dela, vale a regra geral, que e' ter a
-    /// IE, e quem responde e' a SEFAZ da UF da chave.
+    /// A nota de outro emitente (a do fornecedor) nao segue a situacao da empresa: vale o XML dela, se a pasta de
+    /// recebidas o tem, ou a regra geral, que e' ter a IE, e quem responde e' a SEFAZ da UF da chave.
     pub(crate) fn rota_de_terceiro(&self, chave: &str) {
         // o CPF ocupa as 11 ultimas das 14 posicoes do emitente na chave
         let e = &self.config.emitente;
@@ -198,6 +198,13 @@ impl<'a, T: Transporte> Contexto<'a, T> {
             .unwrap_or_default();
         if !nosso.is_empty() && chave.get(6..20).is_some_and(|dela| dela != nosso) {
             self.cliente.lembrar_a_ie(chave, false);
+            // CALADO-OK: sem o XML da recebida (ou so' com o resumo, que nao traz a IE) fica a regra geral, acima
+            let xml = (self.notas)
+                .filter(|n| n.pasta().join("recebidas").is_dir())
+                .and_then(|n| n.recebidas().ok()?.ler_xml(chave).ok());
+            if let Some(xml) = xml {
+                self.cliente.lembrar_a_nota(chave, &xml);
+            }
         }
     }
 

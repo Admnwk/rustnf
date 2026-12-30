@@ -302,7 +302,19 @@ impl<T: Transporte> ClienteSefaz<T> {
     pub(super) fn tem_outro_endereco(&self, chave: &str, destino: &str, servico: Servico) -> bool {
         destino == "RS"
             && self.autorizador_sem_ie(chave) == Some("RS")
-            && self.urls.get(&servico).is_none_or(|u| oficial(u))
+            && self.sem_servidor_de_teste(servico)
+    }
+
+    /// O mesmo, para o pedido que nao leva chave (a inutilizacao da serie dada).
+    pub(super) fn emitente_tem_outro_endereco(&self, serie: u32, servico: Servico) -> bool {
+        self.sem_ie
+            && self.uf == "RS"
+            && !serie_avulsa(serie)
+            && self.sem_servidor_de_teste(servico)
+    }
+
+    fn sem_servidor_de_teste(&self, servico: Servico) -> bool {
+        self.urls.get(&servico).is_none_or(|u| oficial(u))
     }
 
     /// Para onde vai o pedido do emitente (status e inutilizacao): aonde vao as notas dele.
@@ -605,7 +617,10 @@ impl<T: Transporte> ClienteSefaz<T> {
         }
         // a SEFAZ-RS nao a tem: so' "nao chegou" se a SVRS, para onde ela pode ter ido, tambem nao a tem ou nao atende o RS
         let na_svrs = self.consultar_chave(chave, "SVRS", nfe).await?;
-        Ok(if nao_esta(&na_svrs.desfecho) {
+        // "nao chegou", de qualquer das duas, diz mais que a recusa por endereco errado
+        let so_a_svrs_disse =
+            r.desfecho != Desfecho::NaoRecebida && na_svrs.desfecho == Desfecho::NaoRecebida;
+        Ok(if nao_esta(&na_svrs.desfecho) && !so_a_svrs_disse {
             r
         } else {
             na_svrs

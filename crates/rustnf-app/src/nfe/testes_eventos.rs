@@ -583,3 +583,30 @@ async fn a_nota_do_fornecedor_nao_segue_a_situacao_da_empresa() {
         );
     }
 }
+
+/// O fornecedor sem IE: o XML da nota recebida diz, e a consulta vai a SVRS mesmo com a nossa empresa tendo IE.
+#[tokio::test]
+async fn a_nota_recebida_diz_se_o_fornecedor_tem_ie() {
+    let (nota, chave) = com_nota("nfe-fornecedor-sem-ie", vec![]).await;
+    let mut c = Cenario::novo(
+        "nfe-fornecedor-sem-ie-consulta",
+        vec![(CON, consulta("100", "Autorizado o uso da NF-e", NPROT))],
+    );
+    drop(nota);
+    c.config.emitente.cnpj = "11222333000262".into();
+    let recebidas = c.notas.recebidas().unwrap();
+    recebidas.garantir_linha(&chave, "homologacao").unwrap();
+    let arquivo = recebidas.caminho_do_proc(&chave).unwrap();
+    std::fs::create_dir_all(arquivo.parent().unwrap()).unwrap();
+    std::fs::write(
+        arquivo,
+        "<nfeProc><NFe><infNFe><emit><xNome>FORNECEDOR</xNome></emit></infNFe></NFe></nfeProc>",
+    )
+    .unwrap();
+    super::consultar(&c.ctx(), &chave).await.unwrap();
+    let urls = c.gravador.urls();
+    assert!(
+        urls.len() == 1 && urls[0].contains("svrs.rs.gov.br"),
+        "{urls:?}"
+    );
+}

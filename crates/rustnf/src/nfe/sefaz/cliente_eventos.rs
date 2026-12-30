@@ -709,8 +709,16 @@ impl<T: Transporte> ClienteSefaz<T> {
         )?;
         self.conferir_validade(cert)?;
         let pedido = m.assinar(cert)?;
-        self.enviar_inutilizacao(&pedido, faixa.serie, faixa.inicio, faixa.fim)
-            .await
+        let destino = self.destino_do_emitente(Some(faixa.serie));
+        let r = self.enviar_inutilizacao(&pedido, faixa, destino).await?;
+        let fora_do_lugar = |r: &ResultadoInutilizacao| matches!(&r.desfecho, DesfechoInutilizacao::Rejeitada { cstat, .. } if endereco_errado(cstat));
+        if !fora_do_lugar(&r)
+            || !self.emitente_tem_outro_endereco(faixa.serie, Servico::Inutilizacao)
+        {
+            return Ok(r);
+        }
+        let na_svrs = self.enviar_inutilizacao(&pedido, faixa, "SVRS").await?;
+        Ok(if fora_do_lugar(&na_svrs) { r } else { na_svrs })
     }
 
     fn resultado_da_inutilizacao(
@@ -731,23 +739,15 @@ impl<T: Transporte> ClienteSefaz<T> {
     async fn enviar_inutilizacao(
         &self,
         p: &PedidoInutilizacao,
-        serie: u32,
-        inicio: u64,
-        fim: u64,
+        faixa: &PedidoInutilizar<'_>,
+        destino: &str,
     ) -> Result<ResultadoInutilizacao, ErroSefaz> {
         let sem = |detalhe: String, d: DesfechoInutilizacao| {
             let mut r = Self::resultado_da_inutilizacao(p, d);
             r.detalhe = detalhe;
             r
         };
-        let r = match self
-            .chamar(
-                Servico::Inutilizacao,
-                &p.xml,
-                self.destino_do_emitente(Some(serie)),
-            )
-            .await?
-        {
+        let r = match self.chamar(Servico::Inutilizacao, &p.xml, destino).await? {
             Resp::Ok(r) => r,
             Resp::Sem(s) if s.http == Some(404) => {
                 return Ok(sem(
@@ -764,9 +764,9 @@ impl<T: Transporte> ClienteSefaz<T> {
             Err(e) => return Ok(sem(e.to_string(), DesfechoInutilizacao::SemResposta)),
         };
         let mesma_faixa = |v: &str, n: u64| v.is_empty() || v.parse::<u64>().ok() == Some(n);
-        let confere = mesma_faixa(&ret.serie, u64::from(serie))
-            && mesma_faixa(&ret.inicio, inicio)
-            && mesma_faixa(&ret.fim, fim);
+        let confere = mesma_faixa(&ret.serie, u64::from(faixa.serie))
+            && mesma_faixa(&ret.inicio, faixa.inicio)
+            && mesma_faixa(&ret.fim, faixa.fim);
         let (cstat, motivo, protocolo) =
             (ret.cstat.clone(), ret.motivo.clone(), ret.protocolo.clone());
         let desfecho = match cstat.as_str() {

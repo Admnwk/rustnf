@@ -626,3 +626,53 @@ async fn o_numero_ja_usado_no_rs_acha_a_outra_nota_na_svrs() {
         "{r:?}"
     );
 }
+
+/// A SEFAZ-RS diz que a consulta nao e' dela e a SVRS diz que a nota nao consta: a nota nao chegou, e se reenvia.
+#[tokio::test]
+async fn a_nota_do_rs_que_so_a_svrs_diz_nao_constar_nao_chegou() {
+    let (_, chave) = nfe_do_rs(94);
+    let f = Gravador::novo(vec![
+        (CON, ok(CON, &ret_sit(&chave, "410", UF_ERRADA, ""))),
+        (CON, ok(CON, &ret_sit(&chave, "217", CON_NADA, ""))),
+    ]);
+    let r = cliente_de("RS", true, f)
+        .consultar(&chave, None)
+        .await
+        .unwrap();
+    assert_eq!(r.desfecho, Desfecho::NaoRecebida);
+}
+
+/// A inutilizacao segue a mesma regra do envio.
+#[tokio::test]
+async fn a_inutilizacao_do_rs_recusada_pelo_endereco_vai_a_svrs() {
+    let volta = |cs: &str| {
+        (
+            INU,
+            ok(INU, &ret_inut(cs, "x", 1, 10, 25, "143260000000501")),
+        )
+    };
+    let faixa = PedidoInutilizar {
+        cnpj: "11222333000181",
+        serie: 1,
+        inicio: 10,
+        fim: 25,
+        justificativa: "Numeracao pulada por falha no sistema",
+        ano: None,
+    };
+    for (respostas, quer) in [
+        (vec![volta("102")], vec![url_rs(Servico::Inutilizacao)]),
+        (vec![volta("241")], vec![url_rs(Servico::Inutilizacao)]),
+        (
+            vec![volta("410"), volta("102")],
+            vec![
+                url_rs(Servico::Inutilizacao),
+                url_svrs(Servico::Inutilizacao),
+            ],
+        ),
+    ] {
+        let f = Gravador::novo(respostas);
+        let c = cliente_de("RS", true, f.clone());
+        c.inutilizar(&certificado(), &faixa).await.unwrap();
+        assert_eq!(urls(&f), quer);
+    }
+}
