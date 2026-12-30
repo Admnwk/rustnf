@@ -438,9 +438,12 @@ fn enviou(f: &Retomada) -> bool {
 /// O protocolo do EPEC registrado de uma nota que ja nao esta na pasta.
 fn epec_sem_nota(f: &Retomada) -> Option<String> {
     let registrado = (f.acao, f.status) == ("registrou", "") && !f.resultado.is_null();
-    // CALADO-OK: sem o protocolo, a tela diz que ele nao veio
-    (registrado && f.situacao.is_none())
-        .then(|| f.resultado["protocolo"].as_str().unwrap_or_default().into())
+    if !registrado || f.situacao.is_some() {
+        return None;
+    }
+    // CALADO-OK: sem o protocolo, a tela diz que ele nao esta na pasta de notas
+    let protocolo = f.resultado["protocolo"].as_str().unwrap_or_default();
+    Some(protocolo.to_string())
 }
 
 fn linha(f: &Retomada) -> LinhaDaRetomada {
