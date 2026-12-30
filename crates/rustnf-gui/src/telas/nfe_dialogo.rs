@@ -634,8 +634,11 @@ impl DialogoNfe {
             // a conferencia que a SEFAZ respondeu decide; o novo pedido que ela nao viu, nao. Sem nada em aberto antes, a
             // conferencia que nem saiu tambem nao inventa
             let resposta = match resposta {
-                Resposta::Pedido(d) if passo == Passo::Enviar || !em_aberto => {
+                Resposta::Pedido(d) if passo == Passo::Enviar => {
                     Resposta::Pedido(d.com_o_de_antes(em_aberto))
+                }
+                Resposta::Pedido(d) if !em_aberto => {
+                    Resposta::Pedido(d.conferido_sem_pedido_em_aberto())
                 }
                 Resposta::Consulta(c) if em_aberto => match c.pedido_em_aberto() {
                     Some(d) => Resposta::Pedido(d),
