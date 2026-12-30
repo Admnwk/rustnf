@@ -159,7 +159,9 @@ fn a_compra_anterior_a_tabela_leva_o_grupo_que_a_nota_dela_levava() {
         v["tp_amb"] = json!(amb);
         fornecimento(&mut v, 1, None, vespera);
         assert_eq!(grupos(&v), (true, false), "tpAmb {amb}");
-        // o dhEmi copiado do XML vale como a data
+        // o dhEmi copiado do XML vale como a data, no fuso de la': 23h59 em Manaus ja' e' o dia seguinte em Brasilia
+        fornecimento(&mut v, 1, None, &format!("{vespera}T23:59:00-04:00"));
+        assert_eq!(grupos(&v), (true, false), "tpAmb {amb}");
         fornecimento(&mut v, 1, None, &format!("{vespera}T23:59:00-03:00"));
         assert_eq!(grupos(&v), (true, false), "tpAmb {amb}");
         fornecimento(&mut v, 1, None, primeiro);
@@ -220,6 +222,8 @@ fn o_fornecimento_incompleto_ou_fora_de_lugar_e_recusado() {
     });
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = Value::Null);
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("14/12/2026"));
+    // em UTC o dia pode ser outro, e o leiaute nao aceita
+    recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-12-14T01:00:00Z"));
     // a chave referenciada (12/2026) e a data nao dizem o mesmo mes
     recusa(&|v| v["itens"][0]["fornecimento"]["emissao"] = json!("2026-11-30"));
     // a compra nao e' posterior a devolucao
@@ -251,6 +255,14 @@ fn a_devolucao_de_compra_sem_o_fornecimento_avisa() {
         v["itens"][0]["dfe_ref"] = json!([chave(aamm), 1]);
         trib_sn(&mut v, true);
         assert_eq!(avisa(&v), quer, "{aamm}");
+        // quem era do Simples e mudou de regime na virada do ano
+        let mut v = devolucao();
+        v["emissao"] = json!("2027-01-15T10:00:00-03:00");
+        v["itens"][0]["ibscbs"]["data"] = json!("2027-01-15");
+        v["tp_nf"] = json!(0);
+        v["itens"][0]["cfop"] = json!("2202");
+        v["itens"][0]["dfe_ref"] = json!([chave(aamm), 1]);
+        assert_eq!(avisa(&v), quer, "regime normal, {aamm}");
     }
     // antes da tabela nao ha' o que espelhar, e a venda comum nao e' devolucao
     let mut v = devolucao();
@@ -275,7 +287,19 @@ fn a_compra_do_mei_volta_sem_o_grupo_e_sem_aviso() {
     fornecimento(&mut v, 4, None, "2027-01-04");
     v["itens"][0].as_object_mut().unwrap().remove("ibscbs");
     assert!(!avisa(&v));
-    // a mesma nota, de fornecedor do regime normal: o grupo faz falta
+    // a mesma nota, de fornecedor do regime normal: o grupo faz falta, tambem quando quem devolve e' do Simples
     fornecimento(&mut v, 3, None, "2027-01-04");
     assert!(avisa(&v));
+    let mut s = devolucao_do_simples(1);
+    s["emissao"] = json!("2027-01-15T10:00:00-03:00");
+    s["itens"][0].as_object_mut().unwrap().remove("ibscbs");
+    for (crt, compra, quer) in [
+        (3, "2027-01-04", true),
+        // em 2026 a nota de compra podia ir sem o grupo
+        (3, "2026-12-30", false),
+        (1, "2027-01-04", false),
+    ] {
+        fornecimento(&mut s, crt, None, compra);
+        assert_eq!(avisa(&s), quer, "CRT {crt}, {compra}");
+    }
 }

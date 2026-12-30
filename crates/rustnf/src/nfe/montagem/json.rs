@@ -278,14 +278,19 @@ fn fornecimento_de(it: &Value, k: &str) -> Res<Option<Fornecimento>> {
         .ok_or_else(|| recusa("informe o crt de quem emitiu a nota de fornecimento".into()))?;
     let texto = s_(o, "emissao").unwrap_or_default();
     let texto = texto.trim();
+    let ruim = || {
+        recusa(format!(
+            "emissao \"{texto}\": informe a data da nota de fornecimento (AAAA-MM-DD) ou o dhEmi dela, com o fuso que esta' no XML"
+        ))
+    };
+    // o dhEmi traz o fuso do fornecedor, e o dia e' o dele; em UTC (`Z`, que o leiaute nao aceita) ele poderia ser outro
+    if texto.ends_with(['Z', 'z']) {
+        return Err(ruim());
+    }
     let emissao = match NaiveDate::parse_from_str(texto, "%Y-%m-%d") {
         Ok(d) => d,
         Err(_) => data_hora(texto, "emissao", "emissao")
-            .map_err(|_| {
-                recusa(format!(
-                    "emissao \"{texto}\": informe a data da nota de fornecimento (AAAA-MM-DD) ou o dhEmi dela"
-                ))
-            })?
+            .map_err(|_| ruim())?
             .date_naive(),
     };
     Ok(Some(Fornecimento {

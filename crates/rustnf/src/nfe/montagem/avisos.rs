@@ -146,8 +146,8 @@ pub fn avisos(n: &Nota) -> Vec<Aviso> {
 }
 
 /// O item que espelha a nota de fornecimento sem dizer o regime dela, quando ele pode ser outro: na devolucao de compra, o
-/// do fornecedor (a comprada no exterior nao tem nota dele); no que volta de venda propria do Simples, o de antes da tabela da
-/// NT 2026.005, em que a nota levava o `gIBSCBS`.
+/// do fornecedor (a comprada no exterior nao tem nota dele); no que volta de venda propria, o da empresa no ano da venda, e o do
+/// Simples de antes da tabela da NT 2026.005, em que a nota levava o `gIBSCBS`.
 fn devolucao_sem_fornecimento(n: &Nota, v: &mut Vec<Aviso>) {
     let Ok(uf) = uf_nota(n) else { return };
     if !super::partes::tabela_sn_vigente(&n.emissao, &uf, n.tp_amb)
@@ -168,20 +168,21 @@ fn devolucao_sem_fornecimento(n: &Nota, v: &mut Vec<Aviso>) {
     } else {
         // no mes em que a tabela entrou a chave nao diz o dia
         let entrada = vigencia("pl_010h", n.tp_amb).format("%Y-%m").to_string();
+        let ano = na_uf(&n.emissao, &uf).format("%Y").to_string();
         let simples = matches!(n.emit.crt, 1 | 2) && n.emit.tp_regime_ibscbs.is_none();
-        let de_antes = |it: &super::modelo::Item| {
+        let pode_ser_outro = |it: &super::modelo::Item| {
             super::seletivo::meses_referenciados(n, it, "")
                 // CALADO-OK: a referencia que nao se le tem recusa propria na montagem
                 .unwrap_or_default()
                 .iter()
-                .any(|m| *m <= entrada)
+                .any(|m| m[..4] < ano[..] || (simples && *m <= entrada))
         };
-        if !simples || !sem().any(de_antes) {
+        if !sem().any(pode_ser_outro) {
             return;
         }
-        "a venda que volta pode ser de antes da tabela do Simples (14/12/2026 em producao, 26/10/2026 em homologacao): o \
-         IBS/CBS do item repete o da nota dela (NT 2026.005, secao 2.4), que levava o gIBSCBS. Informe \
-         `itens[].fornecimento` com o crt e a emissao da nota de venda"
+        "a venda que volta e' de um ano anterior, ou de antes da tabela do Simples (14/12/2026 em producao, 26/10/2026 em \
+         homologacao): o IBS/CBS do item repete o da nota dela (NT 2026.005, secao 2.4). Se o regime da empresa era outro, ou \
+         se a nota do Simples levou o gIBSCBS, informe `itens[].fornecimento` com o crt, o tp_regime_ibscbs e a emissao dela"
     };
     v.push(aviso(
         TipoAviso::DevolucaoSemFornecimento,
@@ -193,12 +194,39 @@ fn devolucao_sem_fornecimento(n: &Nota, v: &mut Vec<Aviso>) {
 /// Mes (AAAA-MM) da primeira nota cuja devolucao ou complemento ja' leva o grupo (UB12-10, excecao 1).
 const PRIMEIRO_MES_COM_GRUPO: &str = "2027-01";
 
+/// Quem nao destaca o IBS e a CBS (Simples ou MEI) repete na devolucao o grupo da nota de compra do regime normal, que o leva
+/// desde 01/01/2027 (NT 2026.005, secao 2.4; UB12-10 da NT 2025.002, excecao 1).
+fn compra_do_regime_normal_sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
+    if n.emit.crt == 3 || n.emit.tp_regime_ibscbs == Some(1) {
+        return;
+    }
+    let falta = |it: &super::modelo::Item| {
+        it.ibscbs.is_none()
+            && it.combustivel.is_none()
+            && it.fornecimento.is_some_and(|f| {
+                (f.crt == 3 || f.tp_regime_ibscbs == Some(1))
+                    && f.emissao.format("%Y-%m").to_string().as_str() >= PRIMEIRO_MES_COM_GRUPO
+            })
+    };
+    for k in (n.itens.iter().enumerate()).filter_map(|(i, it)| falta(it).then_some(i + 1)) {
+        v.push(aviso(
+            TipoAviso::SemIbsCbs,
+            Some(k),
+            format!(
+                "item {k}: devolucao sem o IBS e a CBS (`ibscbs`), que a nota de compra leva: o item repete o dela, mesmo que \
+                 quem devolve seja do Simples ou MEI (NT 2026.005, secao 2.4)"
+            ),
+        ));
+    }
+}
+
 /// O aviso e' um so', da nota: quem nao manda o grupo nao o manda em item nenhum, e um aviso por item repetiria a frase.
 fn sem_ibscbs(n: &Nota, v: &mut Vec<Aviso>) {
     let Ok(uf) = uf_nota(n) else { return };
     let producao = n.tp_amb == 1;
     let desde = chrono::NaiveDate::from_ymd_opt(2026, if producao { 1 } else { 7 }, 1);
     let simples_no_regular = n.emit.tp_regime_ibscbs == Some(1);
+    compra_do_regime_normal_sem_ibscbs(n, v);
     if !(n.emit.crt == 3 || simples_no_regular)
         || desde.is_none_or(|d| na_uf(&n.emissao, &uf).date_naive() < d)
     {
