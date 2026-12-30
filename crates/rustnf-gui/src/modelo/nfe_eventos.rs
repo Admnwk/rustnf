@@ -13,7 +13,7 @@ use rustnf_app::nfe::{Anterior, Consultada, DuasNotas, Inutilizada, Registrado};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::cancelamento::justificativa_normal;
-use super::mascara::frase;
+use super::mascara::{frase, tentativa_que_nao_saiu};
 use super::nfe_resultados::ConsultaNfe;
 
 /// A justificativa (cancelamento e inutilizacao) tem de 15 a 255 caracteres (MOC 7.00; `texto_livre(.., 15, 255)` da
@@ -660,7 +660,7 @@ impl DesfechoNfe {
     #[must_use]
     pub fn conferencia_nao_feita(motivo: &str) -> Self {
         Self::SemResposta {
-            texto: frase(motivo),
+            texto: tentativa_que_nao_saiu(motivo),
         }
     }
 
@@ -675,7 +675,7 @@ impl DesfechoNfe {
     #[must_use]
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
-            Self::Recusado { texto } if em_aberto => Self::SemResposta { texto },
+            Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
             d => d,
         }
     }

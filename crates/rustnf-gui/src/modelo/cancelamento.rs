@@ -13,7 +13,7 @@ use rustnf_app::pedido::Cancelada;
 use super::ambiente::Ambiente;
 use super::emissao::MensagemSefin;
 use super::evento::TipoDeEvento;
-use super::mascara::frase;
+use super::mascara::{frase, tentativa_que_nao_saiu};
 
 /// Os motivos que o cancelamento aceita, com o rotulo da tela. Os codigos sao os da biblioteca
 /// (`nfse::eventos::MOTIVOS_CANCELAMENTO`); um teste confere que continuam os mesmos.
@@ -267,7 +267,7 @@ impl DesfechoDoCancelamento {
     #[must_use]
     pub fn conferencia_nao_feita(motivo: &str) -> Self {
         Self::SemResposta {
-            texto: frase(motivo),
+            texto: tentativa_que_nao_saiu(motivo),
         }
     }
 
@@ -276,7 +276,7 @@ impl DesfechoDoCancelamento {
     #[must_use]
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
-            Self::Recusado { texto } if em_aberto => Self::SemResposta { texto },
+            Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
             d => d,
         }
     }
@@ -534,6 +534,11 @@ mod testes {
             texto: "Certificado".into(),
         };
         assert!(nova().com_o_de_antes(true).deixa_em_aberto());
+        assert!(matches!(
+            nova().com_o_de_antes(true),
+            DesfechoDoCancelamento::SemResposta { texto }
+                if texto.contains("Esta tentativa não saiu") && texto.contains("pode ter sido registrado")
+        ));
         assert_eq!(nova().com_o_de_antes(false), nova());
         // e o pedido que ficou sem resposta segue em aberto
         let d = DesfechoDoCancelamento::da_conferencia(&r, None);

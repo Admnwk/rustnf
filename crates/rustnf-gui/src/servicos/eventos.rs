@@ -262,7 +262,7 @@ pub async fn consultar_dps_nota(
         Status::NaoEncontrada => {
             let (notas, _) = super::notas::abrir_pasta(&config);
             match notas.and_then(|n| dps_de_outro_ambiente(&n, &id, emissor.ambiente())) {
-                Some(aviso) => DesfechoDaConsulta::Recusada {
+                Some(aviso) => DesfechoDaConsulta::OutroAmbiente {
                     texto: frase(&aviso),
                 },
                 None => DesfechoDaConsulta::NaoEncontrada,

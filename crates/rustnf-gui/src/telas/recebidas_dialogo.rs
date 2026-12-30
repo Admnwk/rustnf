@@ -287,6 +287,14 @@ impl DialogoRecebidas {
             return;
         }
         let anterior = self.fase.clone();
+        // uma resposta (ou a ciencia da baixa) ja saiu e ficou sem retorno: o que falhar antes de sair agora nao a fecha
+        let em_aberto = matches!(
+            &anterior,
+            Fase::Desfecho(
+                Resultado::Resposta(DesfechoNfe::SemResposta { .. }, _)
+                    | Resultado::Baixa(DesfechoBaixa::SemResposta { .. })
+            )
+        );
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         window.refresh();
         cx.notify();
@@ -326,7 +334,7 @@ impl DialogoRecebidas {
                 Credencial::Falhou(texto) => {
                     this.update_in(cx, |this, window, cx| {
                         let r = Resultado::Resposta(
-                            DesfechoNfe::Recusado { texto },
+                            DesfechoNfe::Recusado { texto }.com_o_de_antes(em_aberto),
                             resposta.unwrap_or(Resposta::Ciencia),
                         );
                         this.aplicar(r, window, cx);
@@ -372,6 +380,10 @@ impl DialogoRecebidas {
                     },
                     resposta.unwrap_or(Resposta::Ciencia),
                 ),
+            };
+            let resultado = match resultado {
+                Resultado::Resposta(d, r) => Resultado::Resposta(d.com_o_de_antes(em_aberto), r),
+                r => r,
             };
             this.update_in(cx, |this, window, cx| this.aplicar(resultado, window, cx))
                 .ok();

@@ -11,7 +11,7 @@ use rustnf_app::nfe::{Consultada, Retomada};
 use rustnf_app::notas::nfe::{EventoGuardado, Situacao};
 
 use super::certificado::Gravidade;
-use super::mascara::frase;
+use super::mascara::{frase, PEDIDO_EM_ABERTO};
 use super::nfe_eventos::{texto_das_duas_notas, DesfechoNfe, EVENTO_SEM_PASTA};
 
 /// "1 nota segue" / "3 notas seguem": o numero e a forma certa, sem o "(s)".
@@ -63,7 +63,11 @@ impl ConsultaNfe {
     pub fn pedido_em_aberto(&self) -> Option<DesfechoNfe> {
         let motivo = self.sem_resposta.as_ref()?;
         Some(DesfechoNfe::SemResposta {
-            texto: format!("{}. {motivo}", self.titulo),
+            texto: format!(
+                "{}. {}. {PEDIDO_EM_ABERTO}",
+                self.titulo,
+                motivo.trim_end_matches('.')
+            ),
         })
     }
 
