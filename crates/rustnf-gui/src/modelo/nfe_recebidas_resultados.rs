@@ -295,6 +295,8 @@ pub enum DesfechoBaixa {
     Completa {
         /// A ciencia foi registrada por este pedido.
         ciencia_registrada: bool,
+        /// O que falhou depois da ciencia (a pasta que nao a gravou).
+        aviso: Option<String>,
     },
     /// Veio so' o resumo (a SEFAZ ainda nao liberou a nota).
     SoResumo {
@@ -325,6 +327,32 @@ pub enum DesfechoBaixa {
         /// A frase.
         texto: String,
     },
+}
+
+/// A ciencia entrou e a nota completa ainda nao veio: por que, e quando tentar.
+fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>) -> String {
+    if let Some(a) = aviso {
+        return format!(
+            "A ciência foi registrada na SEFAZ, e a nota completa ainda não está na pasta. Atenção: {}.",
+            frase(a)
+        );
+    }
+    let motivo = match d {
+        DesfechoDfe::Localizado => return "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into(),
+        DesfechoDfe::Aguarde { ate, .. } | DesfechoDfe::ConsumoIndevido { ate } => format!(
+            "o Ambiente Nacional pediu para esperar antes de buscar a nota completa. {}",
+            depois_das(Some(*ate))
+        ),
+        DesfechoDfe::Rejeitada { cstat, motivo } => format!(
+            "o Ambiente Nacional recusou a busca da nota completa: {} (código {cstat}).",
+            frase(motivo)
+        ),
+        DesfechoDfe::NaoLocalizado => {
+            "o Ambiente Nacional não achou a nota completa agora. Busque notas novas mais tarde.".into()
+        }
+        _ => "o Ambiente Nacional não respondeu à busca da nota completa. Tente baixar de novo daqui a pouco.".into(),
+    };
+    format!("A ciência foi registrada, mas {motivo}")
 }
 
 impl DesfechoBaixa {
@@ -369,14 +397,15 @@ impl DesfechoBaixa {
         }
         let ciencia_registrada = b.ciencia.is_some();
         match &b.resultado.desfecho {
-            DesfechoDfe::Localizado if b.completa => Self::Completa { ciencia_registrada },
-            // com a ciencia registrada, a consulta de depois que nao trouxe a nota nao a desfaz
-            d if ciencia_registrada || matches!(d, DesfechoDfe::Localizado) => Self::SoResumo {
-                texto: if ciencia_registrada {
-                    "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa. Isso pode levar alguns minutos: tente baixar de novo daqui a pouco, ou busque notas novas.".into()
-                } else {
-                    "A SEFAZ só entrega a nota completa a quem já respondeu sobre ela. Dê a ciência (ou outra resposta) para liberar a nota.".into()
-                },
+            DesfechoDfe::Localizado if b.completa => Self::Completa {
+                ciencia_registrada,
+                aviso: b.aviso.as_deref().map(frase),
+            },
+            d if ciencia_registrada => Self::SoResumo {
+                texto: depois_da_ciencia(d, b.aviso.as_deref()),
+            },
+            DesfechoDfe::Localizado => Self::SoResumo {
+                texto: "A SEFAZ só entrega a nota completa a quem já respondeu sobre ela. Dê a ciência (ou outra resposta) para liberar a nota.".into(),
             },
             DesfechoDfe::NaoLocalizado => Self::NaoLocalizada,
             DesfechoDfe::Aguarde { ate, .. } | DesfechoDfe::ConsumoIndevido { ate } => {
@@ -429,12 +458,20 @@ impl DesfechoBaixa {
     #[must_use]
     pub fn texto(&self) -> String {
         match self {
-            Self::Completa { ciencia_registrada } => if *ciencia_registrada {
-                "A ciência da operação foi registrada na SEFAZ e a nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
-            } else {
-                "A nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
+            Self::Completa {
+                ciencia_registrada,
+                aviso,
+            } => {
+                let texto = if *ciencia_registrada {
+                    "A ciência da operação foi registrada na SEFAZ e a nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
+                } else {
+                    "A nota completa está na pasta: já dá para ver o detalhe e abrir o DANFE."
+                };
+                match aviso {
+                    Some(a) => format!("{texto} Atenção: {a}."),
+                    None => texto.into(),
+                }
             }
-            .into(),
             Self::SoResumo { texto }
             | Self::Recusada { texto }
             | Self::SemResposta { texto }
@@ -552,6 +589,33 @@ mod testes {
     use super::*;
     use rustnf::nfe::sefaz::dfe::MotivoEspera;
 
+    #[test]
+    fn depois_da_ciencia_a_tela_diz_o_motivo_e_nao_esconde_a_espera() {
+        let ate = instante("2026-12-30T15:00:00Z");
+        let t = depois_da_ciencia(&DesfechoDfe::ConsumoIndevido { ate }, None);
+        assert!(t.contains("foi registrada") && t.contains("12:00"), "{t}");
+        assert!(!t.contains("alguns minutos"), "{t}");
+        let t = depois_da_ciencia(
+            &DesfechoDfe::Rejeitada {
+                cstat: "999".into(),
+                motivo: "erro".into(),
+            },
+            None,
+        );
+        assert!(t.contains("código 999"), "{t}");
+        let t = depois_da_ciencia(&DesfechoDfe::Localizado, Some("NAO repita o pedido"));
+        assert!(
+            t.contains("NAO repita") && t.contains("foi registrada"),
+            "{t}"
+        );
+        let t = DesfechoBaixa::Completa {
+            ciencia_registrada: true,
+            aviso: Some("NAO repita o pedido".into()),
+        }
+        .texto();
+        assert!(t.contains("NAO repita"), "{t}");
+    }
+
     /// A ciencia que saiu e nao teve resposta segue em aberto ate' a SEFAZ dizer algo dela; a consulta que falhou antes, nao.
     #[test]
     fn a_ciencia_sem_resposta_so_se_fecha_com_a_resposta_dela() {
@@ -587,6 +651,7 @@ mod testes {
         for d in [
             DesfechoBaixa::Completa {
                 ciencia_registrada: true,
+                aviso: None,
             },
             DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::NaoRegistrado)),
         ] {

@@ -393,7 +393,7 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
         )
     };
     let c = base();
-    let (_, chave) = proc_nfe(&c.config, 1);
+    let (proc, chave) = proc_nfe(&c.config, 1);
     // a segunda consulta fica sem resposta
     c.roteiro(vec![
         (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
@@ -402,8 +402,33 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     ]);
     let b = baixar(&c.ctx(), &chave, true).await.unwrap();
     assert!(!b.completa);
-    assert!(b.ciencia.is_some_and(|m| m.guardado));
+    assert!(b.ciencia.as_ref().is_some_and(|m| m.guardado));
     assert_eq!(b.situacao, Some(SituacaoRecebida::Ciencia));
+    assert!(
+        b.frase.starts_with("A ciencia foi registrada.") && b.frase.contains("nao respondeu"),
+        "{}",
+        b.frase
+    );
+
+    // a nota completa veio e a pasta nao a gravou (o destino dela e' uma PASTA): a frase e o JSON dizem as duas coisas
+    let c = base();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-procNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, lote(2, 2, &[doc_completa(2, &proc)])),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(b.ciencia.as_ref().is_some_and(|m| m.guardado));
+    let j = b.para_json();
+    for texto in [&j["frase"], &j["aviso"]] {
+        let texto = texto.as_str().unwrap();
+        assert!(
+            texto.contains("a ciencia foi registrada, mas a busca da nota completa falhou"),
+            "{texto}"
+        );
+    }
 
     // o destino do evento e' uma PASTA: a gravacao falha
     let c = base();

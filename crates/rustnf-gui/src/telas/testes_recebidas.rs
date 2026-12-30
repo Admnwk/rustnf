@@ -489,7 +489,8 @@ fn baixar_com_ciencia_traz_a_nota_completa_e_o_danfe_abre(cx: &mut TestAppContex
     assert_eq!(
         d,
         DesfechoBaixa::Completa {
-            ciencia_registrada: true
+            ciencia_registrada: true,
+            aviso: None,
         }
     );
     assert_eq!(c.transporte.chamadas_de(EVT), 1);

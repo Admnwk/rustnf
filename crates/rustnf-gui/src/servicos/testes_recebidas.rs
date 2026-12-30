@@ -239,7 +239,8 @@ fn baixar_com_ciencia_registra_o_evento_e_traz_a_nota_completa_e_o_danfe() {
     assert_eq!(
         d,
         DesfechoBaixa::Completa {
-            ciencia_registrada: true
+            ciencia_registrada: true,
+            aviso: None,
         }
     );
     assert_eq!(e.transporte.chamadas_de(EVT), 1);
