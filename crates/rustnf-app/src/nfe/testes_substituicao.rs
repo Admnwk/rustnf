@@ -1647,11 +1647,37 @@ async fn o_epec_registrado_da_nota_que_saiu_da_pasta_nao_manda_retomar() {
     let mut lote = vec![feitos[0].clone(), feitos[0].clone()];
     lote[1].situacao = Some(Situacao::Pendente);
     lote[1].status = "sem_resposta";
+    lote.push(feitos[0].clone());
+    lote[2].status = "rejeitada";
     let erro = erro_da_retomada(&lote).unwrap().to_string();
-    assert!(
-        erro.contains("sem resultado") && erro.contains("EPEC registrado"),
-        "{erro}"
-    );
+    for parte in ["sem resultado", "EPEC registrado", "1 nota foi recusada"] {
+        assert!(erro.contains(parte), "{erro}");
+    }
+}
+
+/// O 206 (numero inutilizado) recusa a nota, e o numero nao volta a ser o proximo livre: a emissao seguinte cairia nele de novo.
+#[tokio::test]
+async fn o_numero_inutilizado_nao_volta_a_ser_o_proximo() {
+    for (cstat, proximo) in [("206", 2), ("778", 1)] {
+        let c = Cenario::novo("nfe-206", vec![(AUT, tempo()), (CON, tempo())]);
+        emitir(&c.ctx(), pedido(), true).await.unwrap();
+        c.roteiro(vec![
+            (CON, consulta("217", NAO_CONSTA, "")),
+            (AUT, envio(cstat, "Rejeicao", "")),
+        ]);
+        let feitos = retomar(&depois(&c, 5)).await.unwrap();
+        assert_eq!(
+            (feitos[0].status, feitos[0].situacao),
+            ("rejeitada", None),
+            "{cstat}"
+        );
+        assert_eq!(feitos[0].numero_inutilizado(), cstat == "206");
+        assert_eq!(
+            c.notas.proximo_numero(HOM, "1").unwrap(),
+            proximo,
+            "{cstat}"
+        );
+    }
 }
 
 /// O mesmo com a UF ja' sabendo do EPEC (124): a nota que saiu da pasta no meio nao tem o numero livre.

@@ -74,15 +74,15 @@ pub use consulta::{
     consultar, danfe_da_pasta, danfe_do_xml, estado_do_servico, status, Consultada,
 };
 pub use duas_notas::DuasNotas;
-pub use emissao::{corrigir_em_epec, emitir, segura_a_chave, Emitida};
+pub use emissao::{corrigir_em_epec, emitir, numero_inutilizado, segura_a_chave, Emitida};
 pub(crate) use emissao::{emitir_corrigindo, preparar_e_gravar};
 pub use entrega::{
     cancelar_entrega, comprovar_entrega, entregas_valendo, registrar_insucesso, DadosComprovante,
     DadosInsucesso,
 };
 pub use eventos::{
-    cancelar, corrigir, epec, epec_substituindo, inutilizar, separar_substitui, AvisoDaPasta,
-    EpecRegistrado, Inutilizada, Registrado,
+    cancelar, corrigir, epec, epec_substituindo, inutilizar, numero_ja_usado, separar_substitui,
+    AvisoDaPasta, EpecRegistrado, Inutilizada, Registrado,
 };
 pub use guia::{
     explicar_json, hoje_em_brasilia, lc214_json, ncm_do_pedido, ncm_e_codigo, ncm_json,

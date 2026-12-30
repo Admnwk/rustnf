@@ -11,7 +11,9 @@ use rustnf::nfe::montagem::{Aviso, Mudanca, TipoAviso};
 use rustnf::nfe::sefaz::{Desfecho, DesfechoEvento};
 use rustnf::nfe::Decimal;
 use rustnf_app::erro::Erro;
-use rustnf_app::nfe::{AvisoDaPasta, Emitida, Montado, Registrado};
+use rustnf_app::nfe::{
+    numero_inutilizado, numero_ja_usado, AvisoDaPasta, Emitida, Montado, Registrado,
+};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::{decimal_para_dinheiro, frase};
@@ -487,7 +489,11 @@ impl DesfechoNfeEmissao {
                             passo.titulo()
                         ))
                     } else {
-                        o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
+                        if numero_inutilizado(cstat) {
+                            format!("O número {numero} está inutilizado: envie de novo, e a nota sai com o número seguinte.")
+                        } else {
+                            o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
+                        }
                     },
                     passo,
                     numero,
@@ -557,6 +563,14 @@ impl DesfechoNfeEmissao {
                     rustnf::texto::plural(pendentes.len(), "transmita-a", "transmita-as")
                 ),
             },
+            DesfechoEvento::Rejeitado { cstat, motivo } if numero_ja_usado(cstat) => {
+                Self::EpecRecusado {
+                    texto: format!(
+                        "{} A nota não saiu, e o número {numero} não serve mais: ele já é de outra nota ou está inutilizado. Confira na lista se a venda já saiu; se não, envie de novo, com o número seguinte.",
+                        frase(motivo)
+                    ),
+                }
+            }
             DesfechoEvento::Rejeitado { motivo, .. } | DesfechoEvento::PrazoVencido { motivo, .. } => {
                 Self::EpecRecusado {
                     texto: format!(

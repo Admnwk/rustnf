@@ -459,6 +459,24 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
         }))
     };
     let com = |situacao: Option<Situacao>| feito(parado(), situacao, None);
+    // o numero que a SEFAZ diz ser de outra nota, ou inutilizado, nao "continua livre"
+    for (cstat, livre) in [
+        ("485", false),
+        ("661", false),
+        ("662", false),
+        ("302", true),
+    ] {
+        let recusa = DesfechoEvento::Rejeitado {
+            cstat: cstat.into(),
+            motivo: "Rejeicao".into(),
+        };
+        let d = feito(recusa, None, None);
+        assert!(
+            matches!(&d, DesfechoNfeEmissao::EpecRecusado { texto }
+                if texto.contains("continua livre") == livre),
+            "{cstat}: {d:?}"
+        );
+    }
     // registrado, e a pasta nao o gravou: a tela diz, com o motivo
     let registrado = DesfechoEvento::Registrado {
         cstat: "136".into(),

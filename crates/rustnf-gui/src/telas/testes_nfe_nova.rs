@@ -637,6 +637,27 @@ fn nota_parada(cx: &mut TestAppContext) -> (Cenario, String) {
     (c, chave)
 }
 
+/// Outra janela tirou a nota da pasta: a tela diz isso, em vez de seguir so' com "sem resposta" e nada a retomar.
+#[gpui_kit::test]
+fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext) {
+    let (c, chave) = nota_parada(cx);
+    NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .descartar_pendente(&chave)
+        .unwrap();
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    assert!(matches!(fase(cx, &c), Fase::Desfecho(_)));
+    assert!(existe(cx, &c, "nfe-nao-saiu"));
+    cx.update(|cx| {
+        let t = c.nova.read(cx).nao_saiu.clone().unwrap();
+        assert!(t.contains("não está mais na pasta"), "{t}");
+    });
+}
+
 /// A pasta que nao se le nao prova que a SEFAZ recusou: a tela nao diz que o numero esta livre nem volta ao formulario.
 #[gpui_kit::test]
 fn a_retomada_com_a_pasta_ilegivel_nao_solta_a_nota(cx: &mut TestAppContext) {

@@ -186,8 +186,7 @@ impl Servicos {
     pub fn escpos_da_pasta(&self, config: &Config, chave: &str) -> Result<Gerado, ErroTela> {
         let pdf = self.danfce_da_pasta(config, chave)?;
         let notas = self.notas_nfce(config)?;
-        let (xml, cancelada) =
-            danfce::xml_da_pasta(&notas, chave).map_err(|_| ErroTela::NotaAusente)?;
+        let (xml, cancelada) = danfce::xml_da_pasta(&notas, chave).map_err(|e| do_erro(&e))?;
         let op = danfce::opcoes(config, danfce::Pedido::default(), cancelada)
             .map_err(|e| ErroTela::Danfse(frase(&e.mensagem())))?;
         let cupom =
@@ -210,7 +209,7 @@ impl Servicos {
         let c = self
             .notas_nfce(config)?
             .caminho_do_proc(chave)
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if c.is_file() {
             Ok(c)
         } else {

@@ -272,7 +272,7 @@ pub struct LinhaDaRetomada {
 pub enum Destino {
     /// A SEFAZ recusou a nota, e o numero volta a ser o proximo livre.
     NumeroLivre,
-    /// O EPEC venceu sem se registrar: a venda nao saiu, e o numero fica pulado.
+    /// O EPEC venceu sem se registrar, ou o numero esta inutilizado: a venda nao saiu, e o numero fica pulado.
     NumeroGasto,
     /// O numero e' de outra nota, que pode ser a desta venda.
     NumeroDeOutra,
@@ -474,6 +474,7 @@ fn destino(f: &Retomada) -> Option<Destino> {
         }
         (_, Some(_)) => None,
         _ if f.numero_de_outra() => Some(Destino::NumeroDeOutra),
+        _ if f.numero_inutilizado() => Some(Destino::NumeroGasto),
         ("rejeitada", None) => Some(Destino::NumeroLivre),
         ("epec_vencido", None) => Some(Destino::NumeroGasto),
         ("numero_pulado", None) => Some(Destino::Trocada),
@@ -561,6 +562,10 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         ("numero_ja_usado", None) => (
             Gravidade::Erro,
             "a SEFAZ recusou porque o número já é de outra nota: esta não vale e saiu da lista. Confira se a venda já saiu na outra antes de emitir de novo",
+        ),
+        ("rejeitada", None) if f.numero_inutilizado() => (
+            Gravidade::Erro,
+            "a SEFAZ recusou porque o número está inutilizado: a nota saiu da lista, e a venda sai com o número seguinte",
         ),
         ("rejeitada", None) => (
             Gravidade::Erro,
@@ -685,6 +690,14 @@ mod testes {
         }
         do_epec.resultado = serde_json::json!({"cstat": "302"});
         assert_eq!(linha(&do_epec).destino, Some(Destino::NumeroLivre));
+        // inutilizado: a venda nao saiu, e o numero nao volta
+        do_epec.resultado = serde_json::json!({"cstat": "662"});
+        assert_eq!(linha(&do_epec).destino, Some(Destino::NumeroGasto));
+        let mut inutilizado = feita("rejeitada", "reenviou", None);
+        inutilizado.resultado = serde_json::json!({"cstat": "206"});
+        let l = linha(&inutilizado);
+        assert_eq!(l.destino, Some(Destino::NumeroGasto));
+        assert!(!l.texto.contains("livre"), "{}", l.texto);
         for status in ["", "sem_resposta", "indisponivel"] {
             assert_eq!(de(status, None), None, "{status}");
         }

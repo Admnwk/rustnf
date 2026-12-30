@@ -27,7 +27,7 @@ use rustnf::nfe::sefaz::{inutilizacao, Desfecho, Resultado, Transporte};
 use serde_json::{json, Value};
 
 use super::duas_notas::DuasNotas;
-use super::emissao::{aplicar_e_ler, aplicar_resultado};
+use super::emissao::{aplicar_e_ler, aplicar_resultado, numero_inutilizado};
 use super::eventos::{epec_recusado, gastar_o_numero, guardar, numero_ja_usado, registrar_o_epec};
 use super::guia::nome_do_ambiente;
 use super::resposta::{json_do_evento, json_do_resultado, nome_do_desfecho};
@@ -109,15 +109,25 @@ impl Retomada {
         }
     }
 
-    /// A recusa diz que o numero ja e' de outra nota (ou foi inutilizado): ele nao volta a ser o proximo livre.
+    /// O `cStat` da recusa; `None` = a nota nao foi recusada.
+    fn cstat_da_recusa(&self) -> Option<&str> {
+        self.resultado["cstat"]
+            .as_str()
+            .filter(|_| self.status == "rejeitada")
+    }
+
+    /// A recusa diz que o numero esta inutilizado: a venda nao saiu, e ele nao volta a ser o proximo livre.
+    #[must_use]
+    pub fn numero_inutilizado(&self) -> bool {
+        self.cstat_da_recusa().is_some_and(numero_inutilizado)
+    }
+
+    /// A recusa diz que o numero ja e' de outra nota, que pode ser a desta venda: ele nao volta a ser o proximo livre.
     #[must_use]
     pub fn numero_de_outra(&self) -> bool {
+        let no_epec = self.acao == "registrou" && !self.numero_inutilizado();
         self.status == "numero_ja_usado"
-            || (self.acao == "registrou"
-                && self.status == "rejeitada"
-                && self.resultado["cstat"]
-                    .as_str()
-                    .is_some_and(numero_ja_usado))
+            || (no_epec && self.cstat_da_recusa().is_some_and(numero_ja_usado))
     }
 
     /// A chave do EPEC que substituiu esta nota (vazio = nao foi substituida). Vai no `resultado` da consulta.
@@ -1199,8 +1209,18 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .flatten()
         .collect();
     let venceu = (!mais.is_empty()).then(|| mais.join("; "));
+    let as_recusadas = rustnf::texto::quantas(
+        recusadas,
+        "nota foi recusada ou denegada",
+        "notas foram recusadas ou denegadas",
+    );
     if sem > 0 {
-        let resto = venceu.map_or_else(String::new, |v| format!("; {v}"));
+        let recusas = (recusadas > 0).then(|| format!("{as_recusadas} pela SEFAZ"));
+        let resto: String = [recusas, venceu]
+            .into_iter()
+            .flatten()
+            .map(|v| format!("; {v}"))
+            .collect();
         return Some(Erro::Rede(format!(
             "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar{resto}",
             rustnf::texto::quantas(sem, "nota segue", "notas seguem")
@@ -1216,12 +1236,7 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     Some(Erro::recusa(
         "",
         format!(
-            "{} pela SEFAZ{}{}",
-            rustnf::texto::quantas(
-                recusadas,
-                "nota foi recusada ou denegada",
-                "notas foram recusadas ou denegadas"
-            ),
+            "{as_recusadas} pela SEFAZ{}{}",
             if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
             } else {

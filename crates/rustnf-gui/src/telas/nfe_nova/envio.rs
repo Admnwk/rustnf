@@ -45,8 +45,13 @@ enum Feito {
         Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)>,
         /// O EPEC saiu da pasta, e o desfecho e' o da nota que ele substituia.
         bool,
+        /// A nota desta tela nao esta mais na pasta, e a retomada nao disse que fim ela levou.
+        bool,
     ),
 }
+
+/// A nota da tela nao esta mais na pasta: Retomar nao a acha, e a venda pode ter saido em outra.
+const NOTA_FORA_DA_PASTA: &str = "Esta nota não está mais na pasta de notas: não há o que retomar por aqui. Confira na lista de notas, e com a chave no portal da SEFAZ, se a venda já saiu antes de emitir outra.";
 
 impl NovaNfe {
     /// O ambiente da NF-e em vigor.
@@ -346,6 +351,7 @@ impl NovaNfe {
                     Acao::Verificar => Feito::Status(testar_sefaz(fabrica, preparo, config).await),
                     Acao::Retomar => {
                         let r = retomar_nfe(fabrica, preparo, c3.clone()).await;
+                        let desta = chave_pendente.clone();
                         let novo = depois_da_retomada(&s3, &c3, chave_pendente, &r);
                         // o EPEC que nao vingou solta a nota que ele substituia: a venda volta a ser a dela
                         let saiu = matches!(
@@ -359,9 +365,16 @@ impl NovaNfe {
                         match da_original.filter(|_| saiu) {
                             Some(o) => {
                                 let dela = depois_da_retomada(&s3, &c3, Some(o), &r);
-                                Feito::Retomada(r, dela, true)
+                                Feito::Retomada(r, dela, true, false)
                             }
-                            None => Feito::Retomada(r, novo, false),
+                            None => {
+                                // sem desfecho, e fora da pasta: trocada por outra, ou outra janela a tirou
+                                let sumiu = novo.is_none()
+                                    && desta.is_some_and(|c| {
+                                        matches!(s3.ler_nfe(&c3, &c), Err(ErroTela::NotaAusente))
+                                    });
+                                Feito::Retomada(r, novo, false, sumiu)
+                            }
                         }
                     }
                 }
@@ -435,7 +448,10 @@ impl NovaNfe {
                     }
                 }
             },
-            Feito::Retomada(resumo, novo, da_original) => {
+            Feito::Retomada(resumo, novo, da_original, sumiu) => {
+                if sumiu {
+                    self.nao_saiu = Some(NOTA_FORA_DA_PASTA.into());
+                }
                 let desta = [
                     match &anterior {
                         Fase::Desfecho(d) => chave_do(d),
@@ -504,7 +520,7 @@ impl NovaNfe {
         cx: &mut Context<Self>,
     ) {
         let anterior = self.fase.clone();
-        self.terminou(Feito::Retomada(resumo, novo, false), anterior, cx);
+        self.terminou(Feito::Retomada(resumo, novo, false, false), anterior, cx);
     }
 
     /// Trata como a emissao terminou.

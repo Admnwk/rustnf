@@ -13,7 +13,7 @@
 use rustnf::nfe::sefaz::Desfecho;
 use rustnf_app::erro::Erro;
 use rustnf_app::nfce::{Emissao, Gravada, Pendente, Prazo};
-use rustnf_app::nfe::Emitida;
+use rustnf_app::nfe::{numero_inutilizado, Emitida};
 use rustnf_app::notas::nfe::Situacao;
 
 use super::mascara::frase;
@@ -340,6 +340,14 @@ impl DesfechoCaixa {
                 guia: Some(g),
                 ..
             } if !g.corrige() => format!("{motivo} (código {cstat}). A venda continua no cupom."),
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                ..
+            } if numero_inutilizado(cstat) => format!(
+                "{motivo} (código {cstat}). Nada foi vendido fiscalmente. O número {numero} está inutilizado: emita de novo, e a nota sai com o número seguinte. A venda continua no cupom."
+            ),
             // com orientacao propria, o que corrigir vem logo abaixo, na orientacao
             Self::Rejeitada {
                 cstat,

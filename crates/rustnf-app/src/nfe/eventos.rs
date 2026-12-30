@@ -543,7 +543,8 @@ pub(super) fn epec_recusado(d: &DesfechoEvento) -> Option<(&str, &str)> {
 }
 
 /// A recusa do EPEC diz que o numero ja esta usado (outro EPEC, outra NF-e ou uma inutilizacao)?
-pub(super) fn numero_ja_usado(cstat: &str) -> bool {
+#[must_use]
+pub fn numero_ja_usado(cstat: &str) -> bool {
     matches!(cstat, "485" | "661" | "662")
 }
 

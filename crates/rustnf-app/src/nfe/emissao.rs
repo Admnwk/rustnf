@@ -95,6 +95,10 @@ impl Emitida {
             (Desfecho::Autorizada { .. }, _) => {
                 format!("{} A nota esta guardada na pasta de notas.", r.frase)
             }
+            (Desfecho::Rejeitada { cstat, .. }, None) if numero_inutilizado(cstat) => format!(
+                "{} O numero {} da serie {} esta inutilizado: emita de novo sem dizer o numero, e a nota sai com o seguinte.",
+                r.frase, self.numero, self.serie
+            ),
             (Desfecho::Rejeitada { .. }, None) => format!(
                 "{} O numero {} da serie {} continua livre: corrija o pedido e emita de novo.",
                 r.frase, self.numero, self.serie
@@ -583,6 +587,12 @@ pub(super) fn aplicar_resultado(
     Ok(aplicar_e_ler(notas, nota, r, em_voo)?.map(|n| n.situacao))
 }
 
+/// A recusa diz que o numero esta inutilizado (206 na autorizacao, 662 no registro do EPEC): ele nunca mais serve.
+#[must_use]
+pub fn numero_inutilizado(cstat: &str) -> bool {
+    matches!(cstat, "206" | "662")
+}
+
 /// O [`aplicar_resultado`] que devolve a linha da nota como ficou na pasta.
 pub(super) fn aplicar_e_ler(
     notas: &NotasNfe,
@@ -630,16 +640,18 @@ pub(super) fn aplicar_e_ler(
                 return Ok(Some(atual));
             }
             // o numero se gasta antes de a nota sair da pasta: no meio, outra emissao o acharia livre
-            if matches!(r.desfecho, Desfecho::NumeroJaUsado { .. }) {
+            let de_outra = matches!(r.desfecho, Desfecho::NumeroJaUsado { .. });
+            let inutilizado = matches!(&r.desfecho, Desfecho::Rejeitada { cstat, .. } if numero_inutilizado(cstat));
+            if de_outra || inutilizado {
                 notas.consumir_numero(
                     ambiente_de(&nota.ambiente),
                     &nota.serie,
                     nota.numero_inteiro(),
                 )?;
-                // o consumidor ja levou este cupom: o que foi entregue a ele nao se perde
-                if atual.offline {
-                    notas.guardar_cupom_da_pasta(&atual)?;
-                }
+            }
+            // o consumidor ja levou este cupom: o que foi entregue a ele nao se perde
+            if de_outra && atual.offline {
+                notas.guardar_cupom_da_pasta(&atual)?;
             }
             if !em_voo {
                 notas.descartar_pendente(&nota.chave)?;
