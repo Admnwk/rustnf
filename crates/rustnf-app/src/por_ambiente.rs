@@ -79,7 +79,12 @@ impl Emissor for EmissorDoAmbiente {
     }
 
     async fn emitir(&self, dps: &Dps) -> Resultado {
-        self.dentro.emitir(dps).await
+        // a nota que esta DPS substitui tambem e' pedida pela chave
+        let substituida = dps.substituicao.as_ref();
+        match substituida.and_then(|s| self.de_outro_ambiente(&s.chave)) {
+            Some(recusa) => recusa,
+            None => self.dentro.emitir(dps).await,
+        }
     }
 
     async fn consultar(&self, chave: &str) -> Resultado {
@@ -158,6 +163,7 @@ mod testes {
 
     use rustnf::nfse::eventos::ANALISE_FISCAL;
     use rustnf::nfse::sefin::ClienteNfse;
+    use rustnf::nfse::Substituicao;
 
     use super::*;
     use crate::atualizacao::atualizar_lista;
@@ -218,6 +224,17 @@ mod testes {
                 );
             }
             assert_eq!(e.cancelada(&ch).await.status, Status::Erro);
+            // a nota nova que substituiria a do outro ambiente
+            let dps = Dps {
+                substituicao: Some(Substituicao {
+                    chave: ch.clone(),
+                    ..Substituicao::default()
+                }),
+                ..Dps::default()
+            };
+            let r = e.emitir(&dps).await;
+            assert_eq!((r.status, r.http), (Status::Erro, 0));
+            assert!(r.frase.contains("volte ao ambiente dela"), "{}", r.frase);
         }
         // o lote diz o motivo na linha da nota
         let lote = atualizar_lista(&e, &notas, &[r], Duration::ZERO, &mut |_, _| true).await;
