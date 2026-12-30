@@ -14,7 +14,7 @@
 
 use std::time::Duration;
 
-use super::cliente::{ClienteSefaz, Resp, ESPERA_MAXIMA_RECIBO};
+use super::cliente::{endereco_errado, ClienteSefaz, Resp, ESPERA_MAXIMA_RECIBO};
 use super::erro::ErroSefaz;
 use super::pedidos;
 use super::resposta::{self, ProtNfe, Retorno};
@@ -29,6 +29,8 @@ pub(super) struct Ctx<'a> {
     pub(super) chave: &'a str,
     pub(super) nfe: &'a str,
     pub(super) pedido: &'a str,
+    /// Para onde a nota foi: a recuperacao pergunta no mesmo lugar.
+    pub(super) destino: &'a str,
 }
 
 /// O codigo do `Desfecho` que tem um (para a conferencia do 539).
@@ -45,6 +47,15 @@ fn cstat_do(d: &Desfecho) -> Option<&str> {
         | Desfecho::NaoRecebida
         | Desfecho::SoEpec { .. }
         | Desfecho::SemResposta => None,
+    }
+}
+
+/// O codigo da rejeicao, se o desfecho e' uma.
+fn rejeicao(d: &Desfecho) -> Option<&str> {
+    if let Desfecho::Rejeitada { cstat, .. } = d {
+        Some(cstat)
+    } else {
+        None
     }
 }
 
@@ -75,18 +86,46 @@ impl<T: Transporte> ClienteSefaz<T> {
         let nfe = self.conferir(nfe_assinada)?;
         let chave = nfe.chave.chave.clone();
         let pedido = pedidos::envi_nfe(&[nfe.texto], &self.id_lote(), sincrono)?;
+        let destino = self.destino_da_chave(&chave, self.uf);
         let ctx = Ctx {
             chave: &chave,
             nfe: nfe.texto,
             pedido: &pedido,
+            destino: &destino,
         };
-        let destino = self.destino_da_chave(&chave, self.uf);
-        match self.chamar(Servico::Autorizacao, &pedido, &destino).await? {
+        let r = self.enviar_a(&ctx).await?;
+        // so' a recusa por endereco errado troca de lugar: sem resposta, a nota pode ter sido autorizada onde foi
+        if !rejeicao(&r.desfecho).is_some_and(endereco_errado)
+            || !self.tem_outro_endereco(&chave, &destino, Servico::Autorizacao)
+        {
+            return Ok(r);
+        }
+        let na_svrs = self
+            .enviar_a(&Ctx {
+                destino: "SVRS",
+                ..ctx
+            })
+            .await?;
+        Ok(
+            if rejeicao(&na_svrs.desfecho).is_some_and(endereco_errado) {
+                r
+            } else {
+                na_svrs
+            },
+        )
+    }
+
+    /// O envio a `ctx.destino`, com a recuperacao da resposta que se perde.
+    async fn enviar_a(&self, ctx: &Ctx<'_>) -> Result<Resultado, ErroSefaz> {
+        match self
+            .chamar(Servico::Autorizacao, ctx.pedido, ctx.destino)
+            .await?
+        {
             Resp::Sem(s) => {
                 let porque = format!("o envio ficou sem resposta ({})", s.detalhe);
-                self.recuperar(&ctx, &porque, false).await
+                self.recuperar(ctx, &porque, false).await
             }
-            Resp::Ok(r) => self.ler_envio(&r, &ctx).await,
+            Resp::Ok(r) => self.ler_envio(&r, ctx).await,
         }
     }
 
@@ -108,8 +147,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 let espera = rec
                     .tempo_medio
                     .map(|s| Duration::from_secs(u64::from(s)).min(ESPERA_MAXIMA_RECIBO));
-                self.aguardar_recibo(&rec.numero, ctx.chave, ctx.nfe, ctx.pedido, espera)
-                    .await
+                self.aguardar_recibo(&rec.numero, ctx, espera).await
             }
             "104" => self.no_lote(&ret.protocolos, ctx, &r.texto, None).await,
             "108" | "109" => Ok(fechar(
@@ -132,24 +170,20 @@ impl<T: Transporte> ClienteSefaz<T> {
     pub(super) async fn aguardar_recibo(
         &self,
         recibo: &str,
-        chave: &str,
-        nfe: &str,
-        pedido: &str,
+        ctx: &Ctx<'_>,
         espera: Option<Duration>,
     ) -> Result<Resultado, ErroSefaz> {
-        let ctx = Ctx { chave, nfe, pedido };
         if let Some(e) = espera.filter(|e| !e.is_zero()) {
             (self.dormir)(e).await;
         }
         let consulta = pedidos::cons_reci(self.ambiente, recibo)?;
-        let destino = self.destino_da_chave(chave, self.uf);
         let mut ultimo = String::new();
         for i in 0..self.tentativas {
             if i > 0 {
                 (self.dormir)(self.intervalo).await;
             }
             let r = match self
-                .chamar(Servico::RetAutorizacao, &consulta, &destino)
+                .chamar(Servico::RetAutorizacao, &consulta, ctx.destino)
                 .await?
             {
                 Resp::Ok(r) => r,
@@ -168,7 +202,7 @@ impl<T: Transporte> ClienteSefaz<T> {
             match rr.cab.cstat.as_str() {
                 "104" => {
                     return self
-                        .no_lote(&rr.protocolos, &ctx, &r.texto, Some(recibo))
+                        .no_lote(&rr.protocolos, ctx, &r.texto, Some(recibo))
                         .await
                 }
                 // 105 em processamento; 108/109 servico parado: o recibo continua valendo, tenta de novo
@@ -177,7 +211,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 }
                 "106" => {
                     let porque = format!("recibo nao localizado ({})", rr.cab.motivo);
-                    return self.recuperar(&ctx, &porque, false).await;
+                    return self.recuperar(ctx, &porque, false).await;
                 }
                 _ => {
                     let d = Desfecho::Rejeitada {
@@ -185,8 +219,8 @@ impl<T: Transporte> ClienteSefaz<T> {
                         motivo: rr.cab.motivo,
                     };
                     return Ok(fechar(
-                        Resultado::novo(d, chave),
-                        &ctx,
+                        Resultado::novo(d, ctx.chave),
+                        ctx,
                         &r.texto,
                         Some(recibo),
                     ));
@@ -198,9 +232,9 @@ impl<T: Transporte> ClienteSefaz<T> {
                 Desfecho::EmProcessamento {
                     recibo: recibo.to_string(),
                 },
-                chave,
+                ctx.chave,
             ),
-            &ctx,
+            ctx,
             "",
             Some(recibo),
         );
@@ -310,9 +344,8 @@ impl<T: Transporte> ClienteSefaz<T> {
         porque: &str,
         deve_existir: bool,
     ) -> Result<Resultado, ErroSefaz> {
-        let destino = self.destino_da_chave(ctx.chave, self.uf);
         let c = self
-            .consultar_chave(ctx.chave, &destino, Some(ctx.nfe))
+            .consultar_onde_estiver(ctx.chave, ctx.destino, Some(ctx.nfe))
             .await?;
         let da_consulta = c.detalhe.clone();
         let mut r = match &c.desfecho {

@@ -35,7 +35,7 @@ pub async fn status<T: Transporte>(
     })
 }
 
-/// O JSON do status: `status` (`em_operacao`, `paralisado`, `sem_resposta`, `outra`), `frase`, `cstat`, `motivo`,
+/// O JSON do status: `status` (`em_operacao`, `paralisado`, `sem_resposta`, `nao_informado`, `outra`), `frase`, `cstat`, `motivo`,
 /// `tempo_medio`, `uf` e `ambiente`.
 #[must_use]
 pub fn estado_do_servico<T: Transporte>(cliente: &ClienteSefaz<T>, s: &StatusServico) -> Value {
@@ -43,6 +43,7 @@ pub fn estado_do_servico<T: Transporte>(cliente: &ClienteSefaz<T>, s: &StatusSer
         SituacaoServico::EmOperacao => "em_operacao",
         SituacaoServico::Paralisado => "paralisado",
         SituacaoServico::SemResposta => "sem_resposta",
+        SituacaoServico::NaoInformado => "nao_informado",
         SituacaoServico::Outra | _ => "outra",
     };
     json!({
@@ -140,6 +141,8 @@ pub async fn consultar<T: Transporte>(
     let guardada = ctx.notas.and_then(|n| n.registro(&chave).ok());
     if let Some(r) = &guardada {
         ctx.no_ambiente_da_nota(r, "consulta-la")?;
+    } else {
+        ctx.rota_de_terceiro(&chave);
     }
     let assinada = match (ctx.notas, &guardada) {
         (Some(n), Some(_)) => n.ler_assinada(&chave)?,

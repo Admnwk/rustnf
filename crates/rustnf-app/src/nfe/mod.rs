@@ -157,6 +157,16 @@ impl<'a, T: Transporte> Contexto<'a, T> {
     /// A nota da pasta e' do ambiente em que o cliente esta? A SEFAZ do outro ambiente nao a conhece, e responderia que ela
     /// nao existe. A linha que nao diz o ambiente passa: quem responde e' a SEFAZ.
     pub(crate) fn no_ambiente_da_nota(&self, nota: &Registro, para: &str) -> Result<(), Erro> {
+        // a nota antiga pode ter sido emitida com a empresa em outra situacao: a IE dela, e nao a da configuracao, decide a rota
+        // CALADO-OK: sem XML legivel vale a IE da configuracao, que e' a da nota enquanto a empresa nao muda de situacao; recusar aqui
+        // impediria de cancelar quem perdeu o arquivo, e a resposta da SEFAZ aparece para a pessoa
+        let xml = self.notas.and_then(|n| {
+            let assinada = n.ler_assinada(&nota.chave).ok().flatten();
+            assinada.or_else(|| n.ler_proc(&nota.chave).ok())
+        });
+        if let Some(xml) = xml {
+            self.cliente.lembrar_a_nota(&nota.chave, &xml);
+        }
         let (dela, agora) = (ambiente_de(&nota.ambiente), self.cliente.ambiente());
         if nota.ambiente.is_empty() || dela == agora {
             return Ok(());
@@ -172,6 +182,23 @@ impl<'a, T: Transporte> Contexto<'a, T> {
                 nome_do_ambiente(agora)
             ),
         ))
+    }
+
+    /// A nota de outro emitente (a do fornecedor) nao segue a situacao da empresa: sem o XML dela, vale a regra geral, que e' ter a
+    /// IE, e quem responde e' a SEFAZ da UF da chave.
+    pub(crate) fn rota_de_terceiro(&self, chave: &str) {
+        // o CPF ocupa as 11 ultimas das 14 posicoes do emitente na chave
+        let e = &self.config.emitente;
+        let nosso: String = [&e.cnpj, &e.cpf]
+            .into_iter()
+            .map(|d| d.chars().filter(char::is_ascii_alphanumeric).collect())
+            .find(|d: &String| !d.is_empty())
+            .map(|d| format!("{:0>14}", d.to_uppercase()))
+            // CALADO-OK: sem documento na configuracao nao ha com que comparar, e a rota segue a da configuracao
+            .unwrap_or_default();
+        if !nosso.is_empty() && chave.get(6..20).is_some_and(|dela| dela != nosso) {
+            self.cliente.lembrar_a_ie(chave, false);
+        }
     }
 
     /// A pasta de notas, ou o erro que diz como configura-la.

@@ -513,6 +513,8 @@ pub enum ResultadoSefaz {
     },
     /// Nao respondeu.
     SemResposta,
+    /// Respondeu, mas nao diz o status para a UF deste emitente (sem IE, na SVRS): a nota se envia do mesmo jeito.
+    SemStatus,
     /// Nada saiu: certificado, senha ou configuracao.
     Recusado {
         /// A frase.
@@ -530,6 +532,7 @@ impl ResultadoSefaz {
                 producao,
             },
             SituacaoServico::SemResposta => Self::SemResposta,
+            SituacaoServico::NaoInformado => Self::SemStatus,
             _ => Self::Parado {
                 motivo: frase(&s.frase),
             },
@@ -548,6 +551,7 @@ impl ResultadoSefaz {
                 "{motivo} Nada está errado com o seu cadastro: o serviço da SEFAZ é que não está disponível agora. Tente de novo mais tarde; se for urgente, a contingência (SVC) está nesta tela."
             ),
             Self::SemResposta => "A SEFAZ não respondeu. Confira a internet e o tempo limite (em Avançado) e tente de novo. Nenhuma nota foi enviada: este teste só pergunta se o serviço está no ar.".into(),
+            Self::SemStatus => "O certificado e a conexão estão funcionando. A SEFAZ Virtual do RS, que autoriza as notas de quem não tem inscrição estadual, não informa o estado do serviço para a sua UF. Isso não impede o envio da nota.".into(),
             Self::Recusado { texto } => format!("Nada foi enviado. {texto}"),
         }
     }
@@ -555,7 +559,7 @@ impl ResultadoSefaz {
     /// Deu certo.
     #[must_use]
     pub fn ok(&self) -> bool {
-        matches!(self, Self::EmOperacao { .. })
+        matches!(self, Self::EmOperacao { .. } | Self::SemStatus)
     }
 }
 

@@ -186,7 +186,7 @@ pub async fn nfe_com<T: Transporte>(ctx: &Contexto<'_, T>, acao: AcaoNfe) -> Res
             concluir(
                 &v,
                 a.json,
-                (!s.em_operacao()).then(|| Erro::Rede(s.frase.clone())),
+                (!s.pode_enviar()).then(|| Erro::Rede(s.frase.clone())),
             )
         }
         AcaoNfe::Pendentes(a) => retomar(ctx, a.json).await,
