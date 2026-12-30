@@ -118,7 +118,7 @@ impl Servicos {
             .notas_nfe(config)?
             .recebidas()
             .and_then(|p| p.caminho_do_proc(chave))
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if caminho.is_file() {
             Ok(caminho)
         } else {

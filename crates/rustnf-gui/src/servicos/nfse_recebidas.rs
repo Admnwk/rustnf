@@ -155,7 +155,10 @@ impl Servicos {
     ) -> Result<PathBuf, ErroTela> {
         let notas = Self::notas_da_pasta(config)?;
         let caminho = app::mostrar(&notas, chave)
-            .map_err(|_| ErroTela::NotaAusente)?
+            .map_err(|e| match e {
+                Erro::NaoEncontrada(_) | Erro::Entrada(_) => ErroTela::NotaAusente,
+                _ => ErroTela::LeituraDaPasta,
+            })?
             .arquivo;
         if caminho.is_file() {
             Ok(caminho)

@@ -650,12 +650,19 @@ fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext
     esperar_ate(cx, "a retomada", move |cx| {
         cx.update(|cx| nova.read(cx).retomada.is_some())
     });
-    assert!(matches!(fase(cx, &c), Fase::Desfecho(_)));
-    assert!(existe(cx, &c, "nfe-nao-saiu"));
-    cx.update(|cx| {
-        let t = c.nova.read(cx).nao_saiu.clone().unwrap();
-        assert!(t.contains("não está mais na pasta"), "{t}");
-    });
+    match fase(cx, &c) {
+        Fase::Desfecho(d) => assert!(
+            matches!(&*d, DesfechoNfeEmissao::ForaDaPasta { texto }
+                if texto.contains("não está mais na pasta")),
+            "{d:?}"
+        ),
+        _ => panic!("a venda voltou ao formulário"),
+    }
+    assert!(existe(cx, &c, "nfe-fora-da-pasta"));
+    // e ha' saida: o assistente limpo para outra venda
+    assert!(!existe(cx, &c, "nfe-retomar"));
+    clicar(cx, &c, "nfe-nova-nota-limpa");
+    assert!(matches!(fase(cx, &c), Fase::Editando));
 }
 
 /// A pasta que nao se le nao prova que a SEFAZ recusou: a tela nao diz que o numero esta livre nem volta ao formulario.

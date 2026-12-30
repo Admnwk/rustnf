@@ -822,6 +822,22 @@ impl NovaNfe {
                         ).into_any_element(),
                     });
             }
+            DesfechoNfeEmissao::ForaDaPasta { texto } => {
+                caixa = caixa
+                    .child(self.titulo_de_desfecho(
+                        IconName::TriangleAlert,
+                        aviso,
+                        "Esta nota saiu da lista".to_string(),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .id("nfe-fora-da-pasta")
+                            .test_support()
+                            .text_sm()
+                            .child(texto.clone()),
+                    );
+            }
             DesfechoNfeEmissao::NumeroJaUsado { texto } => {
                 caixa = caixa
                     .child(self.titulo_de_desfecho(

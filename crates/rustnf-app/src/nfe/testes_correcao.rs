@@ -135,6 +135,17 @@ async fn recusada_de_novo_ela_segue_em_epec_e_o_numero_nao_se_solta() {
     let ficou = c.notas.registro(&r.chave).unwrap();
     assert!(ficou.recusa.contains("778") && ficou.corrigivel() && ficou.ja_recusada);
     assert_eq!(c.notas.proximo_numero(HOM, "1").unwrap(), 2);
+    // com o numero inutilizado, corrigir nao adianta
+    c.roteiro(vec![(AUT, envio("206", "Rejeicao: NF-e inutilizada", ""))]);
+    let e = emitir(&depois(&c, 1000), corrigido(&r), true)
+        .await
+        .unwrap();
+    let frase = e.frase();
+    assert!(
+        frase.contains("contador") && !frase.contains("emita o pedido de novo"),
+        "{frase}"
+    );
+    let ficou = c.notas.registro(&r.chave).unwrap();
     // a pasta refeita dos arquivos nao esquece a recusa
     c.notas.reindexar().unwrap();
     assert_eq!(c.notas.registro(&r.chave).unwrap().recusa, ficou.recusa);

@@ -458,6 +458,9 @@ fn enviou(f: &Retomada) -> bool {
     matches!(f.acao, "reenviou" | "transmitiu" | "registrou")
 }
 
+/// A nota que nao troca de numero (off-line ou do EPEC), com ele inutilizado: corrigir nao adianta.
+pub const TEXTO_SEGUE_INUTILIZADA: &str = "a SEFAZ recusou porque o número está inutilizado, e esta nota não será autorizada com ele: fale com o seu contador antes de emitir outra";
+
 /// O EPEC existe e a nota dele saiu da pasta: o numero nao esta livre.
 pub const TEXTO_EPEC_SEM_NOTA: &str = "o EPEC está registrado, mas a nota saiu da pasta de notas durante o envio e não foi transmitida: anote a chave e o protocolo do EPEC e fale com o seu contador antes de emitir outra";
 
@@ -571,6 +574,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             Gravidade::Erro,
             "a SEFAZ recusou: a nota saiu da lista e o número voltou a ficar livre",
         ),
+        (_, Some(_)) if f.numero_inutilizado() => (Gravidade::Erro, TEXTO_SEGUE_INUTILIZADA),
         _ if f.corrige_em_epec() => (
             Gravidade::Erro,
             "a SEFAZ recusou a transmissão: a nota segue em contingência com a mesma chave; abra-a na lista e use Corrigir e transmitir",
@@ -702,6 +706,14 @@ mod testes {
             assert_eq!(de(status, None), None, "{status}");
         }
         assert_eq!(de("rejeitada", Some(Situacao::Pendente)), None);
+        // a que segue na pasta (off-line ou em EPEC) nao troca de numero: corrigir nao adianta
+        for s in [Situacao::Pendente, Situacao::Epec] {
+            let mut segue = feita("rejeitada", "transmitiu", Some(s));
+            segue.resultado = serde_json::json!({"cstat": "206"});
+            let l = linha(&segue);
+            assert_eq!(l.destino, None);
+            assert_eq!(l.texto, TEXTO_SEGUE_INUTILIZADA);
+        }
     }
 
     /// A pasta que nao marcou o EPEC pede uma providencia: o Ambiente Nacional respondeu, e nao e' nota sem resposta.

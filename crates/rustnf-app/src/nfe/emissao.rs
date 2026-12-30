@@ -113,6 +113,15 @@ impl Emitida {
                     r.frase, self.chave
                 )
             }
+            // a off-line e a do EPEC nao trocam de numero: com ele inutilizado, corrigir nao adianta
+            (
+                Desfecho::Rejeitada { cstat, .. },
+                Some(Situacao::Pendente | Situacao::Epec),
+            ) if numero_inutilizado(cstat) => format!(
+                "{} O numero {} da serie {} esta inutilizado, e esta nota (chave {}) nao sera autorizada com ele: fale com o \
+                 contador antes de emitir outra.",
+                r.frase, self.numero, self.serie, self.chave
+            ),
             // a off-line recusada: o cupom ja foi entregue, o numero nao se solta
             (Desfecho::Rejeitada { .. }, Some(Situacao::Pendente)) => format!(
                 "{} O consumidor ja tem o cupom, entao a nota segue pendente com a MESMA chave ({}): corrija o pedido e \

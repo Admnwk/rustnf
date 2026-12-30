@@ -157,6 +157,16 @@ fn a_recusa_e_a_denegacao_levam_a_orientacao_e_so_prometem_numero_livre_quando_e
         "{t}"
     );
 
+    // numero inutilizado: a venda nova sai com o seguinte; o cupom ja entregue nao troca de numero
+    let nova = rejeitada("206", "Rejeicao: NF-e ja esta inutilizada");
+    let t = nova.texto();
+    assert!(t.contains("número seguinte") && !t.contains("livre"), "{t}");
+    let t = nova.da_correcao().texto();
+    assert!(
+        t.contains("contador") && !t.contains("emita de novo"),
+        "{t}"
+    );
+
     // a correcao de uma nota recusada nao solta o numero, com ou sem orientacao
     for d in [
         rejeitada("778", "Rejeicao: Informado NCM inexistente [nItem:1]").da_correcao(),

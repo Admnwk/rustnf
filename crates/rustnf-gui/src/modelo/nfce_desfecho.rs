@@ -316,6 +316,16 @@ impl DesfechoCaixa {
                 "A SEFAZ autorizou. O cupom já pode sair: abra-o para imprimir ou salve-o."
             }
             .into(),
+            // o cupom entregue nao troca de numero: com ele inutilizado, corrigir nao adianta
+            Self::Rejeitada {
+                cstat,
+                motivo,
+                numero,
+                corrigida: true,
+                ..
+            } if numero_inutilizado(cstat) => format!(
+                "{motivo} (código {cstat}). O número {numero} está inutilizado, e esta nota não será autorizada com ele: fale com o seu contador antes de emitir outra. A correção continua no cupom."
+            ),
             // o caminho nao e' corrigir (consumo indevido, duplicidade): a orientacao, logo abaixo, diz qual e'
             Self::Rejeitada {
                 cstat,

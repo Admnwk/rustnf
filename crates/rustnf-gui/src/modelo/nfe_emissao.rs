@@ -20,7 +20,7 @@ use super::mascara::{decimal_para_dinheiro, frase};
 use super::nfe_eventos::{motivo_da_pasta, texto_das_duas_notas};
 use super::nfe_guia::{avisos_da_previsao, GuiaSefaz};
 use super::nfe_nova::{PassoNfe, PendenciaNfe};
-use super::nfe_resultados::TEXTO_EPEC_SEM_NOTA;
+use super::nfe_resultados::{TEXTO_EPEC_SEM_NOTA, TEXTO_SEGUE_INUTILIZADA};
 
 /// Quanto tempo a NF-e em EPEC tem para ser transmitida a SEFAZ da UF depois do EPEC: 168 horas (MOC 7.00, Visao Geral,
 /// 3.3.6, como a retomada da aplicacao anota).
@@ -374,6 +374,11 @@ pub enum DesfechoNfeEmissao {
         /// A frase.
         texto: String,
     },
+    /// A nota desta tela nao esta mais na pasta, e a venda pode ter saido em outra: nada a retomar nem a reenviar daqui.
+    ForaDaPasta {
+        /// A frase.
+        texto: String,
+    },
     /// Sem resposta: a nota PODE ter sido autorizada. Fica pendente na pasta e o caminho e' o Retomar.
     SemResposta {
         /// A chave da nota pendente.
@@ -483,17 +488,21 @@ impl DesfechoNfeEmissao {
                 Self::Rejeitada {
                     cstat: cstat.clone(),
                     motivo: sem_codigo(motivo),
-                    o_que_fazer: if e.situacao == Some(Situacao::Epec) {
+                    o_que_fazer: if e.situacao == Some(Situacao::Epec) && numero_inutilizado(cstat)
+                    {
+                        com_a_outra(frase(TEXTO_SEGUE_INUTILIZADA))
+                    } else if e.situacao == Some(Situacao::Pendente) {
+                        // a pasta nao gravou a recusa
+                        SEM_GRAVAR.into()
+                    } else if e.situacao == Some(Situacao::Epec) {
                         com_a_outra(format!(
                             "O EPEC desta nota já está registrado, então ela segue em contingência com a mesma chave. Corrija no passo \"{}\" e envie de novo, em até 7 dias da emissão.",
                             passo.titulo()
                         ))
+                    } else if numero_inutilizado(cstat) {
+                        format!("O número {numero} está inutilizado: envie de novo, e a nota sai com o número seguinte.")
                     } else {
-                        if numero_inutilizado(cstat) {
-                            format!("O número {numero} está inutilizado: envie de novo, e a nota sai com o número seguinte.")
-                        } else {
-                            o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
-                        }
+                        o_que_fazer_na_rejeicao(guia.as_ref(), passo, &numero)
                     },
                     passo,
                     numero,
@@ -563,6 +572,18 @@ impl DesfechoNfeEmissao {
                     rustnf::texto::plural(pendentes.len(), "transmita-a", "transmita-as")
                 ),
             },
+            // a pasta nao gravou a recusa: a nota segue nela, e o formulario nao pode mandar enviar de novo
+            DesfechoEvento::Rejeitado { motivo, .. }
+            | DesfechoEvento::PrazoVencido { motivo, .. }
+                if reg.situacao == Some(Situacao::Pendente) =>
+            {
+                Self::EpecRecusado {
+                    texto: format!(
+                        "{} {SEM_GRAVAR} Só depois envie a venda de novo.",
+                        frase(motivo)
+                    ),
+                }
+            }
             DesfechoEvento::Rejeitado { cstat, motivo } if numero_ja_usado(cstat) => {
                 Self::EpecRecusado {
                     texto: format!(

@@ -470,6 +470,13 @@ fn o_epec_com_o_servico_parado_fica_pendente_se_a_nota_esta_na_pasta() {
             cstat: cstat.into(),
             motivo: "Rejeicao".into(),
         };
+        // a pasta nao gravou a recusa: Retomar antes de qualquer envio
+        let presa = feito(recusa.clone(), Some(Situacao::Pendente), None);
+        assert!(
+            matches!(&presa, DesfechoNfeEmissao::EpecRecusado { texto }
+                if texto.contains("use Retomar") && !texto.contains("livre")),
+            "{cstat}: {presa:?}"
+        );
         let d = feito(recusa, None, None);
         assert!(
             matches!(&d, DesfechoNfeEmissao::EpecRecusado { texto }

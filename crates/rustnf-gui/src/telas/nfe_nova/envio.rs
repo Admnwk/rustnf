@@ -45,8 +45,6 @@ enum Feito {
         Option<(DesfechoNfeEmissao, Option<CorrecaoNfe>)>,
         /// O EPEC saiu da pasta, e o desfecho e' o da nota que ele substituia.
         bool,
-        /// A nota desta tela nao esta mais na pasta, e a retomada nao disse que fim ela levou.
-        bool,
     ),
 }
 
@@ -351,7 +349,6 @@ impl NovaNfe {
                     Acao::Verificar => Feito::Status(testar_sefaz(fabrica, preparo, config).await),
                     Acao::Retomar => {
                         let r = retomar_nfe(fabrica, preparo, c3.clone()).await;
-                        let desta = chave_pendente.clone();
                         let novo = depois_da_retomada(&s3, &c3, chave_pendente, &r);
                         // o EPEC que nao vingou solta a nota que ele substituia: a venda volta a ser a dela
                         let saiu = matches!(
@@ -365,16 +362,9 @@ impl NovaNfe {
                         match da_original.filter(|_| saiu) {
                             Some(o) => {
                                 let dela = depois_da_retomada(&s3, &c3, Some(o), &r);
-                                Feito::Retomada(r, dela, true, false)
+                                Feito::Retomada(r, dela, true)
                             }
-                            None => {
-                                // sem desfecho, e fora da pasta: trocada por outra, ou outra janela a tirou
-                                let sumiu = novo.is_none()
-                                    && desta.is_some_and(|c| {
-                                        matches!(s3.ler_nfe(&c3, &c), Err(ErroTela::NotaAusente))
-                                    });
-                                Feito::Retomada(r, novo, false, sumiu)
-                            }
+                            None => Feito::Retomada(r, novo, false),
                         }
                     }
                 }
@@ -448,10 +438,7 @@ impl NovaNfe {
                     }
                 }
             },
-            Feito::Retomada(resumo, novo, da_original, sumiu) => {
-                if sumiu {
-                    self.nao_saiu = Some(NOTA_FORA_DA_PASTA.into());
-                }
+            Feito::Retomada(resumo, novo, da_original) => {
                 let desta = [
                     match &anterior {
                         Fase::Desfecho(d) => chave_do(d),
@@ -520,7 +507,7 @@ impl NovaNfe {
         cx: &mut Context<Self>,
     ) {
         let anterior = self.fase.clone();
-        self.terminou(Feito::Retomada(resumo, novo, false, false), anterior, cx);
+        self.terminou(Feito::Retomada(resumo, novo, false), anterior, cx);
     }
 
     /// Trata como a emissao terminou.
@@ -547,7 +534,9 @@ impl NovaNfe {
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
             }
-            DesfechoNfeEmissao::Denegada { .. } | DesfechoNfeEmissao::NumeroJaUsado { .. } => {
+            DesfechoNfeEmissao::Denegada { .. }
+            | DesfechoNfeEmissao::NumeroJaUsado { .. }
+            | DesfechoNfeEmissao::ForaDaPasta { .. } => {
                 self.fase = Fase::Desfecho(Box::new(d));
                 cx.emit(EventoNovaNfe::NotaMudou);
                 self.atualizar_o_contexto(cx);
@@ -749,7 +738,14 @@ fn depois_da_retomada(
         }
         lida => {
             let ausente = matches!(lida, Err(ErroTela::NotaAusente));
-            linha.and_then(|l| pelo_destino(l, chave, ausente))
+            linha
+                .and_then(|l| pelo_destino(l, chave, ausente))
+                // outra janela a tirou da pasta, e ninguem sabe por aqui que fim ela levou
+                .or_else(|| {
+                    ausente.then(|| DesfechoNfeEmissao::ForaDaPasta {
+                        texto: NOTA_FORA_DA_PASTA.into(),
+                    })
+                })
         }
     };
     desfecho.map(|d| (d, None))
@@ -780,8 +776,8 @@ fn pelo_destino(
             });
         }
         _ if !ausente => return None,
-        // a venda e' a da outra nota: nada a enviar daqui, e a linha da retomada diz por que
-        Destino::Trocada => return None,
+        // a venda e' a da outra nota: nada a enviar daqui
+        Destino::Trocada => return Some(DesfechoNfeEmissao::ForaDaPasta { texto: motivo }),
         Destino::NumeroDeOutra => return Some(DesfechoNfeEmissao::NumeroJaUsado { texto: motivo }),
         Destino::NumeroLivre => "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.",
         Destino::NumeroGasto => "A nota saiu da lista, e o número dela não volta a ser usado. Confira os dados e envie de novo: a nota sai com o número seguinte.",
@@ -831,7 +827,12 @@ mod testes {
             // a nota ainda na pasta, ou a pasta que nao se le: nada se solta
             assert_eq!(com(Some(destino), false), None);
         }
-        assert_eq!(com(Some(Destino::Trocada), true), None);
+        // trocada: a tela diz, e deixa comecar outra venda, sem levar esta de volta ao formulario
+        let d = com(Some(Destino::Trocada), true).unwrap();
+        assert!(
+            matches!(&d, DesfechoNfeEmissao::ForaDaPasta { .. }) && !d.deixa_pendente(),
+            "{d:?}"
+        );
         assert_eq!(com(None, true), None);
         let d = com(Some(Destino::NumeroDeOutra), true);
         assert!(

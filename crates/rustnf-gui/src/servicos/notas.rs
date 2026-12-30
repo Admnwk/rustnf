@@ -283,7 +283,7 @@ impl Servicos {
         let caminho = self
             .notas_da(config)?
             .caminho_do_xml_guardado(chave)
-            .map_err(|_| ErroTela::NotaAusente)?;
+            .map_err(ErroTela::do_registro)?;
         if caminho.is_file() {
             Ok(caminho)
         } else {
