@@ -89,30 +89,6 @@ impl Notas {
             .map(|n| n.ambiente.trim() == "2")
     }
 
-    /// A nota da pasta e' do outro ambiente? A frase que diz isso, para nao pedir nada dela a Sefin do ambiente errado (que nao
-    /// a conhece). `ambiente`: 1 producao, 2 producao restrita. `None`: e' deste, nao esta na pasta ou nao da' para saber.
-    #[must_use]
-    pub fn de_outro_ambiente(&self, chave: &str, ambiente: u8, para: &str) -> Option<String> {
-        // CALADO-OK: sem a nota ou sem o XML dela, o pedido segue e quem responde e' a Sefin
-        let nota = self.registro(chave).ok()?;
-        let de_teste = self.ambiente_de_teste(&nota)?;
-        let nome = |teste| {
-            if teste {
-                "producao restrita (teste)"
-            } else {
-                "producao"
-            }
-        };
-        (de_teste != (ambiente == 2)).then(|| {
-            format!(
-                "a NFS-e {} e' de {}, e a configuracao esta em {}: volte ao ambiente dela para {para}. Nada foi enviado",
-                nota.numero,
-                nome(de_teste),
-                nome(!de_teste)
-            )
-        })
-    }
-
     /// As notas de servico do mes `mes` (`AAAA-MM`): pela data de emissao do indice ([`Por::Emissao`]) ou pela
     /// competencia lida do XML de cada nota ([`Por::Competencia`]). Na competencia, a nota cuja competencia nao se
     /// le cai pela emissao e e' contada em [`NotasDoMes::por_emissao`].

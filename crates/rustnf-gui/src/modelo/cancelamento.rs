@@ -244,13 +244,17 @@ impl DesfechoDoCancelamento {
 
     /// O desfecho da conferencia "esta cancelada na Sefin?": `status` e' o do resultado de `Emissor::cancelada`.
     #[must_use]
-    pub fn da_conferencia(status: Status, marcada: Option<bool>) -> Self {
-        match status {
+    pub fn da_conferencia(r: &Resultado, marcada: Option<bool>) -> Self {
+        match r.status {
             Status::Ok | Status::Registrado => Self::Registrado {
                 recuperada: true,
                 marcada,
             },
             Status::NaoEncontrada => Self::NaoRegistrado,
+            // recusa local (a nota e' do outro ambiente): nada saiu para a rede
+            Status::Erro if r.http == 0 && r.detalhe.is_empty() => Self::Recusado {
+                texto: frase(&r.frase),
+            },
             _ => Self::SemResposta {
                 texto: "A Sefin Nacional não respondeu à conferência. Tente de novo daqui a pouco."
                     .into(),
@@ -484,20 +488,32 @@ mod testes {
     }
 
     #[test]
-    fn a_conferencia_na_sefin_tem_tres_respostas() {
+    fn a_conferencia_na_sefin_tem_quatro_respostas() {
         assert_eq!(
-            DesfechoDoCancelamento::da_conferencia(Status::Ok, Some(true)),
+            DesfechoDoCancelamento::da_conferencia(&resultado(Status::Ok), Some(true)),
             DesfechoDoCancelamento::Registrado {
                 recuperada: true,
                 marcada: Some(true)
             }
         );
         assert_eq!(
-            DesfechoDoCancelamento::da_conferencia(Status::NaoEncontrada, None),
+            DesfechoDoCancelamento::da_conferencia(&resultado(Status::NaoEncontrada), None),
             DesfechoDoCancelamento::NaoRegistrado
         );
-        assert!(DesfechoDoCancelamento::da_conferencia(Status::Pendente, None).deixa_em_aberto());
-        assert!(DesfechoDoCancelamento::da_conferencia(Status::Erro, None).deixa_em_aberto());
+        assert!(
+            DesfechoDoCancelamento::da_conferencia(&resultado(Status::Pendente), None)
+                .deixa_em_aberto()
+        );
+        let mut r = resultado(Status::Erro);
+        r.http = 500;
+        assert!(DesfechoDoCancelamento::da_conferencia(&r, None).deixa_em_aberto());
+        // a nota do outro ambiente nao foi a rede: a tela diz por que, e nao "a Sefin nao respondeu"
+        r.http = 0;
+        r.frase = "a NFS-e 1 e' de producao, volte ao ambiente dela".into();
+        assert!(matches!(
+            DesfechoDoCancelamento::da_conferencia(&r, None),
+            DesfechoDoCancelamento::Recusado { texto } if texto.contains("volte ao ambiente dela")
+        ));
     }
 
     #[test]

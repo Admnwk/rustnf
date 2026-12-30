@@ -214,7 +214,7 @@ pub async fn conferir_evento(
             (None, falhou) => falhou.then_some(false),
         })
         .flatten();
-    DesfechoDoCancelamento::da_conferencia(r.status, marcada)
+    DesfechoDoCancelamento::da_conferencia(&r, marcada)
 }
 
 /// Consulta a nota pela serie e pelo numero da DPS: monta o Id com o `[emitente]`, pergunta a Sefin que nota a DPS

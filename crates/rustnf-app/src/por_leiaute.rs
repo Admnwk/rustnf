@@ -13,7 +13,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use rustnf::assinatura::xmldsig;
 use rustnf::nfse::adn::{CursorAdn, DocAdn, ResultadoAdn};
-use rustnf::nfse::base::VERSAO_NT009;
+use rustnf::nfse::base::{so_alnum, VERSAO_NT009};
 use rustnf::nfse::dps::{LEIAUTE_AUTO, LEIAUTE_NT009};
 use rustnf::nfse::sefin::Resultado;
 use rustnf::nfse::Dps;
@@ -68,7 +68,10 @@ impl EmissorPorLeiaute {
     /// O leiaute da nota guardada na pasta; `None` quando ela nao esta la ou o XML nao le.
     #[must_use]
     pub fn leiaute_da_nota(&self, chave: &str) -> Option<&'static str> {
-        let xml = Notas::abrir(&self.pasta).ok()?.ler_xml(chave.trim()).ok()?;
+        let xml = Notas::abrir(&self.pasta)
+            .ok()?
+            .ler_xml(&so_alnum(chave))
+            .ok()?;
         leiaute_do_xml(&xml)
     }
 

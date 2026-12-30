@@ -5,6 +5,7 @@
 //! Consulta da DPS por serie e numero e registro de eventos do contribuinte com a configuracao: o Id da DPS sai do
 //! `[emitente]`, e o pedido de analise fiscal registrado marca a nota na pasta de notas.
 
+use rustnf::nfse::base::so_alnum;
 use rustnf::nfse::eventos;
 use rustnf::nfse::sefin::Resultado;
 use serde_json::{json, Value};
@@ -63,7 +64,7 @@ pub struct Registrada {
 ///
 /// # Errors
 ///
-/// [`Erro::Recusa`] do tipo que o contribuinte nao registra por aqui e da nota da pasta que e' do outro ambiente; o que a Sefin responde vem em
+/// [`Erro::Recusa`] do tipo que o contribuinte nao registra por aqui; o que a Sefin responde vem em
 /// [`Registrada::resultado`].
 pub async fn registrar_evento_completo(
     emissor: &dyn Emissor,
@@ -74,11 +75,6 @@ pub async fn registrar_evento_completo(
     notas: Option<&Notas>,
 ) -> Result<Registrada, Erro> {
     emissao::conferir_tipo_de_registro(tipo)?;
-    if let Some(frase) =
-        notas.and_then(|n| n.de_outro_ambiente(chave, emissor.ambiente(), "registrar o evento"))
-    {
-        return Err(Erro::recusa("chNFSe", frase));
-    }
     let resultado = emissor
         .registrar_evento(tipo, chave, motivo, justificativa)
         .await;
@@ -89,7 +85,7 @@ pub async fn registrar_evento_completo(
             } else {
                 &resultado.chave
             };
-            Some(marcar_analise_fiscal(notas, da_nota))
+            Some(marcar_analise_fiscal(notas, &so_alnum(da_nota)))
         }
         _ => None,
     };

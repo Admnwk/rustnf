@@ -975,11 +975,6 @@ impl Motor {
         chave: &str,
     ) -> Result<bool, ErroMotor> {
         let notas = self.notas(config)?;
-        if let Some(frase) =
-            notas.de_outro_ambiente(chave, emissor.ambiente(), "conferir o cancelamento")
-        {
-            return Err(falha(frase));
-        }
         let r = Self::runtime()?.block_on(emissor.cancelada(chave));
         match r.status {
             Status::Ok => {

@@ -379,16 +379,9 @@ pub async fn conferir_cancelamento(
         Ok(e) => e,
         Err(e) => return recusa_antes_de_enviar(e.texto()),
     };
-    let (notas, falhou) = abrir_pasta(&config);
-    if let Some(frase) = notas
-        .as_ref()
-        .and_then(|n| n.de_outro_ambiente(&chave, emissor.ambiente(), "conferir o cancelamento"))
-    {
-        return recusa_antes_de_enviar(frase);
-    }
     let r = emissor.cancelada(&chave).await;
     let marcada = if r.ok() {
-        match (notas, falhou) {
+        match abrir_pasta(&config) {
             (Some(n), _) => Some(
                 n.marcar_cancelada_com_evento(&chave, &r.xml_retorno)
                     .is_ok(),
@@ -398,7 +391,7 @@ pub async fn conferir_cancelamento(
     } else {
         None
     };
-    DesfechoDoCancelamento::da_conferencia(r.status, marcada)
+    DesfechoDoCancelamento::da_conferencia(&r, marcada)
 }
 
 /// Consulta a nota pela chave de acesso e devolve como terminou. Roda fora da linha da tela. A nota devolvida so'

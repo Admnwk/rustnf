@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 use crate::config::Sefin;
 use crate::emissao::Emissor;
 use crate::erro::Erro;
+use crate::por_ambiente::EmissorDoAmbiente;
 use crate::por_leiaute::EmissorPorLeiaute;
 use crate::segredo::Segredo;
 
@@ -202,7 +203,8 @@ pub fn emissor(
 
 /// Monta o emissor da Sefin com o certificado aberto. Em producao e com a pasta de notas, a consulta e os eventos de
 /// cada nota da pasta vao pelo leiaute em que ela foi emitida ([`EmissorPorLeiaute`]); sem a pasta, ou na producao
-/// restrita (um endereco so'), tudo vai pelo `leiaute` da configuracao.
+/// restrita (um endereco so'), tudo vai pelo `leiaute` da configuracao. Com a pasta, a nota que e' do outro ambiente nao
+/// vai a rede ([`EmissorDoAmbiente`]).
 ///
 /// # Errors
 ///
@@ -218,9 +220,9 @@ pub fn emissor_do_certificado(
     enderecos: &Enderecos,
     pasta_notas: Option<&Path>,
 ) -> Result<Arc<dyn Emissor>, Erro> {
-    let pasta = pasta_notas.filter(|p| ambiente == 1 && !p.as_os_str().is_empty());
-    let Some(pasta) = pasta else {
-        return Ok(Arc::new(cliente(
+    let pasta = pasta_notas.filter(|p| !p.as_os_str().is_empty());
+    let Some(pasta) = pasta.filter(|_| ambiente == 1) else {
+        let unico = Arc::new(cliente(
             certificado,
             ambiente,
             algoritmo,
@@ -228,7 +230,11 @@ pub fn emissor_do_certificado(
             leiaute,
             folga_relogio_s,
             enderecos,
-        )?));
+        )?);
+        return Ok(match pasta {
+            Some(p) => Arc::new(EmissorDoAmbiente::novo(unico, p.to_path_buf())),
+            None => unico,
+        });
     };
     let outro_leiaute = if leiaute.trim() == LEIAUTE_NT009 {
         LEIAUTE_AUTO
@@ -253,10 +259,14 @@ pub fn emissor_do_certificado(
         folga_relogio_s,
         enderecos,
     )?;
-    Ok(Arc::new(EmissorPorLeiaute::novo(
+    let por_leiaute = EmissorPorLeiaute::novo(
         Arc::new(padrao),
         leiaute,
         Arc::new(outro),
+        pasta.to_path_buf(),
+    );
+    Ok(Arc::new(EmissorDoAmbiente::novo(
+        Arc::new(por_leiaute),
         pasta.to_path_buf(),
     )))
 }
