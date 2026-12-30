@@ -760,7 +760,9 @@ fn sem_gravar_o_rascunho_a_nota_nao_sai(cx: &mut TestAppContext) {
     ate_o_conferir_com_produto_do_cadastro(cx, &c);
     // um diretorio no lugar do arquivo
     let arquivo = c.notas.join(crate::modelo::nfe_rascunho::ARQUIVO);
-    let _ = std::fs::remove_file(&arquivo);
+    if arquivo.exists() {
+        std::fs::remove_file(&arquivo).unwrap();
+    }
     std::fs::create_dir_all(arquivo.join("x")).unwrap();
     clicar(cx, &c, "nfe-enviar");
     let nova = c.nova.clone();
