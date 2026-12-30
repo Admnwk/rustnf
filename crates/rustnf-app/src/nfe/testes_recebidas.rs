@@ -452,6 +452,22 @@ async fn a_ciencia_registrada_nao_se_esconde_na_falha_de_depois() {
     );
     assert_eq!(b.erro().unwrap().codigo_saida(), 3);
 
+    // a pasta nao grava a ciencia e a segunda consulta so' traz o resumo: diz quando a nota completa chega
+    let c = base();
+    let mes = pasta_recebidas(&c).join("2026").join("10");
+    std::fs::create_dir_all(mes.join(format!("{chave}-210210-1-procEventoNFe.xml"))).unwrap();
+    c.roteiro(vec![
+        (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+        registrada(),
+        (DIST, lote(2, 2, &[doc_resumo(2, &chave)])),
+    ]);
+    let b = baixar(&c.ctx(), &chave, true).await.unwrap();
+    assert!(
+        b.frase.contains("proxima sincronizacao") && b.frase.contains("NAO repita"),
+        "{}",
+        b.frase
+    );
+
     // o destino do evento e' uma PASTA: a gravacao falha
     let c = base();
     c.roteiro(vec![(DIST, lote(1, 1, &[doc_resumo(1, &chave)]))]);

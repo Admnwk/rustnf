@@ -536,6 +536,11 @@ pub async fn baixar<T: Transporte>(
     let aviso = (!avisos.is_empty()).then(|| avisos.join(". "));
     let frase = frase_da_baixa(&r, completa, linha.as_ref(), dada.as_ref());
     let frase = match &aviso {
+        Some(a)
+            if !completa && falhou.is_none() && matches!(r.desfecho, DesfechoDfe::Localizado) =>
+        {
+            format!("Veio so' o resumo: a nota completa chega na proxima sincronizacao (pode levar alguns minutos). ATENCAO: {a}.")
+        }
         Some(a) if !completa && matches!(r.desfecho, DesfechoDfe::Localizado) => {
             format!("Veio so' o resumo. ATENCAO: {a}.")
         }

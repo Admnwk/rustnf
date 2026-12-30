@@ -676,8 +676,13 @@ impl DesfechoNfe {
     /// O pedido saiu e pode estar registrado: ficou sem resposta, e nao foi a SEFAZ parada que o disse.
     #[must_use]
     pub fn talvez_registrado(&self) -> bool {
-        matches!(self, Self::SemResposta { texto }
-            if texto.contains(PEDIDO_EM_ABERTO) || !texto.ends_with(SERVICO_PARADO))
+        match self {
+            Self::SemResposta { texto } => {
+                texto.contains(PEDIDO_EM_ABERTO) || !texto.ends_with(SERVICO_PARADO)
+            }
+            Self::Rejeitado { orientacao, .. } => orientacao.contains(PEDIDO_EM_ABERTO),
+            _ => false,
+        }
     }
 
     /// O desfecho de um pedido que nao chegou a sair, quando outro ficou sem resposta antes (`em_aberto`): a recusa e' do
@@ -686,6 +691,18 @@ impl DesfechoNfe {
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         match self {
             Self::Recusado { texto } if em_aberto => Self::conferencia_nao_feita(&texto),
+            // a recusa pode ser do lote inteiro (o 656, por exemplo) ou vir porque o de antes ja vale: ela nao diz que ele nao entrou
+            Self::Rejeitado {
+                codigo,
+                descricao,
+                orientacao,
+            } if em_aberto && !orientacao.contains(PEDIDO_EM_ABERTO) => Self::Rejeitado {
+                codigo,
+                descricao,
+                orientacao: format!("{orientacao} {PEDIDO_EM_ABERTO} Confira na SEFAZ.")
+                    .trim_start()
+                    .into(),
+            },
             // "o servico esta parado, nada foi registrado" vale para a tentativa de agora
             Self::SemResposta { texto } if em_aberto && !texto.contains(PEDIDO_EM_ABERTO) => {
                 Self::SemResposta {
@@ -981,6 +998,17 @@ mod testes {
                 if texto.contains("o certificado nao abre") && !texto.contains(PEDIDO_EM_ABERTO)),
             "{d:?}"
         );
+        // a recusa do novo envio (o lote com 656) nao decide o de antes; sem nada em aberto, ela fica como veio
+        let recusa = DesfechoNfe::Rejeitado {
+            codigo: "656".into(),
+            descricao: "Consumo indevido".into(),
+            orientacao: "Espere uma hora.".into(),
+        };
+        assert_eq!(recusa.clone().com_o_de_antes(false), recusa);
+        assert!(!recusa.talvez_registrado());
+        let d = recusa.com_o_de_antes(true);
+        assert!(d.talvez_registrado(), "{d:?}");
+        assert_eq!(d.clone().com_o_de_antes(true), d);
         // a conferencia que saiu e nao decidiu: a tentativa seguinte, recusada antes da rede, tambem nao inventa
         let d = DesfechoNfe::da_conferencia(Err(Erro::Rede("x".into())))
             .conferido_sem_pedido_em_aberto();

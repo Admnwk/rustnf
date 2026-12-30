@@ -349,13 +349,17 @@ fn aviso_da_baixa(b: &Baixada) -> Option<String> {
 }
 
 /// A ciencia entrou e a nota completa ainda nao veio: por que, e quando tentar.
-fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>) -> String {
+fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>, falhou: bool) -> String {
     let motivo = motivo_depois_da_ciencia(d);
     match (aviso, d) {
         (None, _) => format!("A ciência foi registrada, mas {motivo}"),
         // a consulta de depois nao foi feita ou nao se gravou: so' o aviso a explica
-        (Some(a), DesfechoDfe::Localizado) => format!(
+        (Some(a), DesfechoDfe::Localizado) if falhou => format!(
             "A ciência foi registrada na SEFAZ, e a nota completa ainda não está na pasta. Atenção: {a}"
+        ),
+        // sem repetir a ciencia: a nota completa chega pela busca
+        (Some(a), DesfechoDfe::Localizado) => format!(
+            "A ciência foi registrada, mas a SEFAZ ainda não liberou a nota completa: busque notas novas daqui a pouco. Atenção: {a}"
         ),
         (Some(a), _) => format!("A ciência foi registrada, mas {motivo} Atenção: {a}"),
     }
@@ -426,7 +430,7 @@ impl DesfechoBaixa {
                 aviso: aviso_da_baixa(&b),
             },
             d if ciencia_registrada => Self::SoResumo {
-                texto: depois_da_ciencia(d, aviso_da_baixa(&b).as_deref()),
+                texto: depois_da_ciencia(d, aviso_da_baixa(&b).as_deref(), b.falha.is_some()),
             },
             DesfechoDfe::Localizado => Self::SoResumo {
                 texto: "A SEFAZ só entrega a nota completa a quem já respondeu sobre ela. Dê a ciência (ou outra resposta) para liberar a nota.".into(),
@@ -616,7 +620,7 @@ mod testes {
     #[test]
     fn depois_da_ciencia_a_tela_diz_o_motivo_e_nao_esconde_a_espera() {
         let ate = instante("2026-12-30T15:00:00Z");
-        let t = depois_da_ciencia(&DesfechoDfe::ConsumoIndevido { ate }, None);
+        let t = depois_da_ciencia(&DesfechoDfe::ConsumoIndevido { ate }, None, false);
         assert!(t.contains("foi registrada") && t.contains("12:00"), "{t}");
         assert!(!t.contains("alguns minutos"), "{t}");
         let t = depois_da_ciencia(
@@ -625,6 +629,7 @@ mod testes {
                 motivo: "erro".into(),
             },
             None,
+            false,
         );
         assert!(t.contains("código 999"), "{t}");
         // a pasta que nao gravou a ciencia nao esconde a espera, nem a espera a esconde
@@ -632,16 +637,14 @@ mod testes {
             DesfechoDfe::Localizado,
             DesfechoDfe::ConsumoIndevido { ate },
         ] {
-            let t = depois_da_ciencia(&d, Some(RESPOSTA_FORA_DA_PASTA));
+            let t = depois_da_ciencia(&d, Some(RESPOSTA_FORA_DA_PASTA), false);
             assert!(
                 t.contains("Não repita") && t.contains("foi registrada"),
                 "{t}"
             );
-            assert_eq!(
-                t.contains("12:00"),
-                !matches!(d, DesfechoDfe::Localizado),
-                "{t}"
-            );
+            let so_resumo = matches!(d, DesfechoDfe::Localizado);
+            assert_eq!(t.contains("12:00"), !so_resumo, "{t}");
+            assert_eq!(t.contains("busque notas novas"), so_resumo, "{t}");
         }
         let t = DesfechoBaixa::Completa {
             ciencia_registrada: true,
