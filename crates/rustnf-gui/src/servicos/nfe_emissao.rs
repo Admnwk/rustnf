@@ -170,7 +170,7 @@ impl Servicos {
     /// modelo).
     pub fn modelo_da_nfe(&self, config: &Config, chave: &str) -> Result<ModeloNfe, ErroTela> {
         let notas = self.notas_nfe(config)?;
-        notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        notas.registro(chave).map_err(ErroTela::do_registro)?;
         let xml = notas.ler_xml(chave).map_err(|e| match e {
             ErroNotas::OutroConteudo => ErroTela::Valor(XML_DE_OUTRO.into()),
             _ => ErroTela::XmlAusente,
@@ -187,7 +187,7 @@ impl Servicos {
     /// se le.
     pub fn correcao_da_nfe(&self, config: &Config, chave: &str) -> Result<ModeloNfe, ErroTela> {
         let notas = self.notas_nfe(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         if ambiente_de(&registro.ambiente) != ambiente_de(&config.nfe.ambiente) {
             return Err(ErroTela::Valor(
                 "Esta nota é do outro ambiente (teste ou produção): volte a ele em Configurações para corrigi-la.".into(),

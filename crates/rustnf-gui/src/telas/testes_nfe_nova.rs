@@ -637,6 +637,33 @@ fn nota_parada(cx: &mut TestAppContext) -> (Cenario, String) {
     (c, chave)
 }
 
+/// A pasta que nao se le nao prova que a SEFAZ recusou: a tela nao diz que o numero esta livre nem volta ao formulario.
+#[gpui_kit::test]
+fn a_retomada_com_a_pasta_ilegivel_nao_solta_a_nota(cx: &mut TestAppContext) {
+    let (c, chave) = nota_parada(cx);
+    let indice = c.notas.join("nfe/indice.json");
+    assert!(indice.is_file());
+    std::fs::write(&indice, "x").unwrap();
+    assert_eq!(
+        c.servicos.ler_nfe(&c.config, &chave).err(),
+        Some(crate::servicos::ErroTela::LeituraDaPasta)
+    );
+    clicar(cx, &c, "nfe-retomar");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a retomada", move |cx| {
+        cx.update(|cx| nova.read(cx).retomada.is_some())
+    });
+    match fase(cx, &c) {
+        Fase::Desfecho(d) => assert!(
+            matches!(&*d, DesfechoNfeEmissao::SefazFora { chave: k, .. }
+                | DesfechoNfeEmissao::SemResposta { chave: k, .. } if *k == chave),
+            "{d:?}"
+        ),
+        _ => panic!("a tela voltou ao formulário com a nota em aberto"),
+    }
+    assert!(cx.update(|cx| c.nova.read(cx).rejeicao.is_none()));
+}
+
 #[gpui_kit::test]
 fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestAppContext) {
     let (c, primeira) = nota_parada(cx);
@@ -735,7 +762,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Aviso,
         situacao: Some(Situacao::Pendente),
         enviada: false,
-        epec_sem_nota: None,
+        saiu: None,
     };
     let autorizada = DesfechoNfeEmissao::Autorizada {
         chave: epec.chave.clone(),
@@ -753,7 +780,7 @@ fn a_venda_da_nota_sem_resposta_sai_em_contingencia_no_lugar_dela(cx: &mut TestA
         gravidade: crate::modelo::certificado::Gravidade::Erro,
         situacao: Some(Situacao::Epec),
         enviada: true,
-        epec_sem_nota: None,
+        saiu: None,
     };
     let resumo = ResumoDaRetomada {
         gravidade: da_primeira.gravidade,

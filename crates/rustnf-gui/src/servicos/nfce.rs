@@ -150,7 +150,7 @@ impl Servicos {
     /// [`ErroTela::Pasta`] ou [`ErroTela::NotaAusente`].
     pub fn ler_nfce(&self, config: &Config, chave: &str) -> Result<NotaNfeDaPasta, ErroTela> {
         let notas = self.notas_nfce(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         let xml = notas.ler_xml(chave).ok();
         let leitura = LeituraNfe::do_xml(xml.as_deref(), &registro);
         Ok(NotaNfeDaPasta { registro, leitura })
@@ -269,7 +269,7 @@ impl Servicos {
         produtos: &[Produto],
     ) -> Result<(Cupom, Vec<String>), ErroTela> {
         let notas = self.notas_nfce(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         let dela = ambiente_de(&registro.ambiente);
         if dela != ambiente_de(&config.como_nfce().nfe.ambiente) {
             return Err(ErroTela::Valor(format!(
@@ -301,7 +301,7 @@ impl Servicos {
     #[must_use]
     pub fn ainda_se_corrige(&self, config: &Config, chave: &str) -> bool {
         self.notas_nfce(config)
-            .and_then(|n| n.registro(chave).map_err(|_| ErroTela::NotaAusente))
+            .and_then(|n| n.registro(chave).map_err(ErroTela::do_registro))
             .map_or(true, |r| r.corrigivel())
     }
 

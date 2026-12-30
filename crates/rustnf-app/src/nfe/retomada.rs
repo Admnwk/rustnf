@@ -57,7 +57,9 @@ pub struct Retomada {
     pub duas_notas: Option<DuasNotas>,
     /// O nome do desfecho (`autorizada`, `sem_resposta`...); `outro_ambiente` na nota que nao e' do ambiente da
     /// configuracao, `epec_vencido` na de EPEC que nao se registrou a tempo, `numero_pulado` na substituida que a SEFAZ nao tem
-    /// e que saiu da pasta na UF sem inutilizacao, `epec_sem_nota` na que tem EPEC na SEFAZ e saiu da pasta sem ser transmitida, e vazio nas demais que nao chegaram a rede.
+    /// e que saiu da pasta na UF sem inutilizacao, `epec_sem_nota` na que tem EPEC na SEFAZ e saiu da
+    /// pasta sem ser transmitida, `epec_sem_marca` na que tem EPEC e a pasta nao gravou isso, e vazio nas demais que nao
+    /// chegaram a rede.
     pub status: &'static str,
 }
 
@@ -754,6 +756,7 @@ async fn registrar_de_novo<T: Transporte>(
         );
         return Ok(Registrada::Ainda(Box::new(Retomada {
             resultado,
+            status: "epec_sem_marca",
             ..Retomada::so_aviso(r, "registrou", texto)
         })));
     }
@@ -1130,14 +1133,8 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
         .filter(|f| !matches!(f.a_fazer(), "inutilizar" | Registro::COM_O_CONTADOR))
         .filter(|f| !f.espera_a_confirmacao())
-        .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
+        .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada" | "epec_sem_marca"))
         .count();
-    if sem > 0 {
-        return Some(Erro::Rede(format!(
-            "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar",
-            rustnf::texto::quantas(sem, "nota segue", "notas seguem")
-        )));
-    }
     let recusadas = feitos
         .iter()
         .filter(|f| matches!(f.status, "rejeitada" | "denegada" | "numero_ja_usado"))
@@ -1158,21 +1155,33 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
             }
         )
     });
-    let sem_nota = feitos
-        .iter()
-        .filter(|f| f.status == "epec_sem_nota")
-        .count();
+    let quantas = |status: &str| feitos.iter().filter(|f| f.status == status).count();
+    let (sem_nota, sem_marca) = (quantas("epec_sem_nota"), quantas("epec_sem_marca"));
     let sem_nota = (sem_nota > 0).then(|| {
         format!(
             "{} da pasta com o EPEC registrado e sem ser transmitida: fale com o contador antes de emitir outra",
             rustnf::texto::quantas(sem_nota, "nota saiu", "notas sairam")
         )
     });
-    // as duas perdas, nenhuma no lugar da outra
-    let venceu = match (venceu, sem_nota) {
-        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
-        (a, b) => a.or(b),
-    };
+    let sem_marca = (sem_marca > 0).then(|| {
+        format!(
+            "{} o EPEC registrado, e a pasta de notas nao gravou isso: acerte a pasta e retome de novo",
+            rustnf::texto::quantas(sem_marca, "nota tem", "notas tem")
+        )
+    });
+    // o que se perdeu e o que falta aparecem juntos, nenhum no lugar do outro
+    let mais: Vec<String> = [venceu, sem_nota, sem_marca]
+        .into_iter()
+        .flatten()
+        .collect();
+    let venceu = (!mais.is_empty()).then(|| mais.join("; "));
+    if sem > 0 {
+        let resto = venceu.map_or_else(String::new, |v| format!("; {v}"));
+        return Some(Erro::Rede(format!(
+            "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar{resto}",
+            rustnf::texto::quantas(sem, "nota segue", "notas seguem")
+        )));
+    }
     if recusadas == 0 {
         return venceu.map(|v| Erro::recusa("", v));
     }

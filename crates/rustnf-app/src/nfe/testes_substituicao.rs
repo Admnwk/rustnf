@@ -1606,6 +1606,12 @@ async fn o_epec_registrado_com_a_pasta_ilegivel_nao_segue_como_estava() {
     assert!(aviso.contains(NPROT_EPEC), "{aviso}");
     assert_eq!(feitos[0].resultado["protocolo"], NPROT_EPEC);
     assert_eq!(feitos[0].situacao, Some(Situacao::Pendente));
+    // o Ambiente Nacional respondeu: nao e' nota sem resultado
+    let erro = erro_da_retomada(&feitos).unwrap().to_string();
+    assert!(
+        erro.contains("EPEC registrado") && !erro.contains("sem resultado"),
+        "{erro}"
+    );
 }
 
 /// Outra janela tirou a nota da pasta enquanto o EPEC se registrava: nao se manda retomar o que nao esta na lista.
@@ -1636,8 +1642,16 @@ async fn o_epec_registrado_da_nota_que_saiu_da_pasta_nao_manda_retomar() {
         aviso.contains("saiu da pasta") && !aviso.contains("retome"),
         "{aviso}"
     );
-    // a linha de comando, a API e o MCP nao dao isto como sucesso
+    // a linha de comando, a API e o MCP nao dao isto como sucesso, nem quando outra nota segue sem resultado
     assert!(erro_da_retomada(&feitos).is_some());
+    let mut lote = vec![feitos[0].clone(), feitos[0].clone()];
+    lote[1].situacao = Some(Situacao::Pendente);
+    lote[1].status = "sem_resposta";
+    let erro = erro_da_retomada(&lote).unwrap().to_string();
+    assert!(
+        erro.contains("sem resultado") && erro.contains("EPEC registrado"),
+        "{erro}"
+    );
 }
 
 /// O mesmo com a UF ja' sabendo do EPEC (124): a nota que saiu da pasta no meio nao tem o numero livre.

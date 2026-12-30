@@ -263,8 +263,19 @@ pub struct LinhaDaRetomada {
     pub situacao: Option<Situacao>,
     /// A SEFAZ nao a tinha: a retomada a enviou (e nao so' achou a que ja estava la').
     pub enviada: bool,
-    /// O EPEC se registrou e a nota saiu da pasta: o protocolo dele (vazio = a SEFAZ nao o disse).
-    pub epec_sem_nota: Option<String>,
+    /// Como ela saiu da pasta; `None` = segue nela, ou nao se sabe por aqui.
+    pub saiu: Option<SaiuDaPasta>,
+}
+
+/// O que se sabe da nota que saiu da pasta: so' [`SaiuDaPasta::NumeroLivre`] deixa enviar a venda de novo com o mesmo numero.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SaiuDaPasta {
+    /// A SEFAZ recusou a nota.
+    NumeroLivre,
+    /// O EPEC venceu sem se registrar, ou a nota foi trocada por outra: o numero dela fica pulado.
+    NumeroGasto,
+    /// O EPEC esta registrado (o protocolo; vazio = a SEFAZ nao o disse).
+    ComEpec(String),
 }
 
 /// O que a retomada fez com o lote.
@@ -305,14 +316,17 @@ impl ResumoDaRetomada {
             .iter()
             .filter(|f| {
                 let outra_janela = matches!(f.status, "" | "epec_sem_nota") && f.situacao.is_none();
-                providencia(f).is_some() || f.duas_notas.is_some() || outra_janela
+                providencia(f).is_some()
+                    || f.duas_notas.is_some()
+                    || outra_janela
+                    || f.status == "epec_sem_marca"
             })
             .count();
         let sem = feitos
             .iter()
             .filter(|f| matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec)))
             .filter(|f| providencia(f).is_none())
-            .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada"))
+            .filter(|f| !matches!(f.status, "outro_ambiente" | "rejeitada" | "epec_sem_marca"))
             .count();
         let de_outro = feitos
             .iter()
@@ -438,14 +452,21 @@ fn enviou(f: &Retomada) -> bool {
 /// O EPEC existe e a nota dele saiu da pasta: o numero nao esta livre.
 pub const TEXTO_EPEC_SEM_NOTA: &str = "o EPEC está registrado, mas a nota saiu da pasta de notas durante o envio e não foi transmitida: anote a chave e o protocolo do EPEC e fale com o seu contador antes de emitir outra";
 
-/// O protocolo do EPEC registrado de uma nota que ja nao esta na pasta.
-fn epec_sem_nota(f: &Retomada) -> Option<String> {
-    if f.status != "epec_sem_nota" {
+/// Como a nota saiu da pasta; `None` = segue nela, ou ninguem sabe por aqui (outra janela a tirou).
+fn saiu(f: &Retomada) -> Option<SaiuDaPasta> {
+    if f.situacao.is_some() {
         return None;
     }
-    // CALADO-OK: sem o protocolo, a tela diz que ele nao esta na pasta de notas
-    let protocolo = f.resultado["protocolo"].as_str().unwrap_or_default();
-    Some(protocolo.to_string())
+    match f.status {
+        "rejeitada" | "numero_ja_usado" => Some(SaiuDaPasta::NumeroLivre),
+        "epec_vencido" | "numero_pulado" => Some(SaiuDaPasta::NumeroGasto),
+        "epec_sem_nota" => {
+            // CALADO-OK: sem o protocolo, a tela diz que ele nao esta na pasta de notas
+            let protocolo = f.resultado["protocolo"].as_str().unwrap_or_default();
+            Some(SaiuDaPasta::ComEpec(protocolo.to_string()))
+        }
+        _ => None,
+    }
 }
 
 fn linha(f: &Retomada) -> LinhaDaRetomada {
@@ -457,7 +478,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             gravidade: Gravidade::Aviso,
             situacao: f.situacao,
             enviada: enviou(f),
-            epec_sem_nota: epec_sem_nota(f),
+            saiu: saiu(f),
         };
     }
     if (f.acao, f.status) == ("registrou", "rejeitada") {
@@ -478,7 +499,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             gravidade: Gravidade::Erro,
             situacao: f.situacao,
             enviada: enviou(f),
-            epec_sem_nota: epec_sem_nota(f),
+            saiu: saiu(f),
         };
     }
     let (gravidade, texto) = match (f.status, f.situacao) {
@@ -536,7 +557,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
             "a SEFAZ recusou a transmissão: a nota segue pendente com a mesma chave; corrija o que ela apontou e transmita de novo",
         ),
         // a SEFAZ ja respondeu, ou nem foi consultada: o aviso diz o que falta
-        ("", _) if f.aviso.is_some() => {
+        ("" | "epec_sem_marca", _) if f.aviso.is_some() => {
             // CALADO-OK: o `if` do braco garante o aviso
             (Gravidade::Aviso, f.aviso.as_deref().unwrap_or_default())
         }
@@ -552,7 +573,11 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
     };
     // o que a pasta nao guardou direito vai junto do que a SEFAZ disse; nos primeiros o texto ja' diz tudo
     let (gravidade, texto) = match (f.status, &f.aviso) {
-        ("" | "outro_ambiente" | "epec_vencido" | "epec_sem_nota" | "numero_pulado", _)
+        (
+            "" | "outro_ambiente" | "epec_vencido" | "epec_sem_nota" | "epec_sem_marca"
+            | "numero_pulado",
+            _,
+        )
         | (_, None) => (gravidade, texto.to_string()),
         (_, Some(aviso)) => (
             if gravidade == Gravidade::Ok {
@@ -585,7 +610,7 @@ fn linha(f: &Retomada) -> LinhaDaRetomada {
         gravidade,
         situacao: f.situacao,
         enviada: enviou(f),
-        epec_sem_nota: epec_sem_nota(f),
+        saiu: saiu(f),
     }
 }
 
@@ -605,16 +630,42 @@ mod testes {
     /// So' o EPEC registrado cuja nota saiu da pasta traz o protocolo; a nota que so' outra janela resolveu, nao.
     #[test]
     fn o_epec_da_nota_que_saiu_da_pasta_traz_o_protocolo() {
-        assert_eq!(linha(&feita("", "registrou", None)).epec_sem_nota, None);
+        assert_eq!(linha(&feita("", "registrou", None)).saiu, None);
         // pelo 124 a SEFAZ da UF nao diz o protocolo
         let pelo_124 = linha(&feita("epec_sem_nota", "consultou", None));
-        assert_eq!(pelo_124.epec_sem_nota.as_deref(), Some(""));
+        assert_eq!(pelo_124.saiu, Some(SaiuDaPasta::ComEpec(String::new())));
         assert!(!pelo_124.texto.contains("livre"), "{}", pelo_124.texto);
         let mut f = feita("epec_sem_nota", "registrou", None);
         f.resultado = serde_json::json!({"protocolo": "891"});
-        assert_eq!(linha(&f).epec_sem_nota.as_deref(), Some("891"));
+        assert_eq!(linha(&f).saiu, Some(SaiuDaPasta::ComEpec("891".into())));
         let resumo = ResumoDaRetomada::do_resultado(Ok(vec![f]));
         assert!(resumo.texto.contains("providência"), "{}", resumo.texto);
+    }
+
+    /// So' a recusa da SEFAZ solta o numero; sem prova, `None`.
+    #[test]
+    fn so_a_recusa_da_sefaz_diz_que_o_numero_esta_livre() {
+        let de = |status, s| linha(&feita(status, "transmitiu", s)).saiu;
+        assert_eq!(de("rejeitada", None), Some(SaiuDaPasta::NumeroLivre));
+        assert_eq!(de("epec_vencido", None), Some(SaiuDaPasta::NumeroGasto));
+        for status in ["", "sem_resposta", "indisponivel"] {
+            assert_eq!(de(status, None), None, "{status}");
+        }
+        assert_eq!(de("rejeitada", Some(Situacao::Pendente)), None);
+    }
+
+    /// A pasta que nao marcou o EPEC pede uma providencia: o Ambiente Nacional respondeu, e nao e' nota sem resposta.
+    #[test]
+    fn o_epec_que_a_pasta_nao_marcou_nao_e_nota_sem_resposta() {
+        let mut f = feita("epec_sem_marca", "registrou", Some(Situacao::Pendente));
+        f.aviso = Some("o EPEC esta registrado".into());
+        assert_eq!(linha(&f).texto, "o EPEC esta registrado");
+        let resumo = ResumoDaRetomada::do_resultado(Ok(vec![f]));
+        assert!(
+            resumo.texto.contains("providência") && !resumo.texto.contains("sem resposta"),
+            "{}",
+            resumo.texto
+        );
     }
 
     fn feita(status: &'static str, acao: &'static str, s: Option<Situacao>) -> Retomada {

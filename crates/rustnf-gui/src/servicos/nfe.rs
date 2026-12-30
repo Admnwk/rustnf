@@ -175,7 +175,7 @@ impl Servicos {
     /// [`ErroTela::Pasta`] ou [`ErroTela::NotaAusente`].
     pub fn ler_nfe(&self, config: &Config, chave: &str) -> Result<NotaNfeDaPasta, ErroTela> {
         let notas = self.notas_nfe(config)?;
-        let registro = notas.registro(chave).map_err(|_| ErroTela::NotaAusente)?;
+        let registro = notas.registro(chave).map_err(ErroTela::do_registro)?;
         let xml = notas.ler_xml(chave).ok();
         let leitura = LeituraNfe::do_xml(xml.as_deref(), &registro);
         Ok(NotaNfeDaPasta { registro, leitura })

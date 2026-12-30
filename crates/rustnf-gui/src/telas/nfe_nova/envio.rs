@@ -25,7 +25,7 @@ use crate::modelo::nfe_emissao::{
 use crate::modelo::nfe_ibscbs::sem_o_cadastro;
 use crate::modelo::nfe_nova::{pedido, CorrecaoNfe, PassoNfe};
 use crate::modelo::nfe_produtos::Lido;
-use crate::modelo::nfe_resultados::ResumoDaRetomada;
+use crate::modelo::nfe_resultados::{ResumoDaRetomada, SaiuDaPasta};
 use crate::servicos::{
     corrigir_nfe_em_epec, emitir_nfe, epec_nfe, retomar_nfe, testar_sefaz, ErroTela,
 };
@@ -671,14 +671,8 @@ fn depois_da_retomada(
     let chave = chave?;
     let lida = servicos.ler_nfe(config, &chave);
     let enviada = resumo.linhas.iter().any(|l| l.chave == chave && l.enviada);
-    let epec_sem_nota = (resumo.linhas.iter())
-        .find(|l| l.chave == chave)
-        .and_then(|l| {
-            Some((
-                l.epec_sem_nota.clone()?,
-                crate::modelo::mascara::frase(&l.texto),
-            ))
-        });
+    let linha = resumo.linhas.iter().find(|l| l.chave == chave);
+    let texto = linha.map(|l| crate::modelo::mascara::frase(&l.texto));
     // recusada de novo, em EPEC: sai corrigida com a mesma chave
     if let Some(r) = lida.as_ref().ok().map(|n| &n.registro) {
         if let Some(corrige) = CorrecaoNfe::da_linha(r).filter(|_| r.corrigivel()) {
@@ -721,40 +715,44 @@ fn depois_da_retomada(
                 na_pasta: true,
                 // sem o protocolo, a pasta so' tem a situacao: ela nao guardou o EPEC, e a linha da retomada diz por que
                 aviso: n.registro.protocolo_epec.is_empty().then(|| {
-                    let linha = (resumo.linhas.iter()).find(|l| l.chave == n.registro.chave);
                     format!(
                         "O EPEC está registrado, mas a pasta de notas não tem o protocolo dele: não peça de novo. {}",
                         // CALADO-OK: sem a linha da retomada, a frase acima ja diz o que falta e o que nao fazer
-                        linha.map_or_else(String::new, |l| crate::modelo::mascara::frase(&l.texto))
+                        texto.clone().unwrap_or_default()
                     )
                 }),
             })
         }
         Ok(_) => None,
-        // saiu da pasta com o EPEC registrado: o numero nao esta livre, e nao se manda outra nota
-        Err(ErroTela::NotaAusente) if epec_sem_nota.is_some() => {
-            let (numero, serie) = numero_e_serie(&chave);
-            epec_sem_nota.map(|(protocolo, texto)| DesfechoNfeEmissao::EpecRegistrado {
-                chave,
-                numero,
-                serie,
-                protocolo,
-                aviso: Some(texto),
-                na_pasta: false,
-            })
-        }
-        // saiu da pasta: a SEFAZ recusou e o numero voltou a ficar livre
-        Err(ErroTela::NotaAusente) => Some(DesfechoNfeEmissao::Rejeitada {
-            cstat: String::new(),
-            motivo: (resumo.linhas.iter())
-                .find(|l| l.chave == chave)
-                .map(|l| crate::modelo::mascara::frase(&l.texto))
-                .unwrap_or_default(),
-            o_que_fazer: "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.".into(),
-            passo: PassoNfe::Conferir,
-            numero: String::new(),
-            guia: None,
+        // so' o que a SEFAZ respondeu diz se o numero ficou livre: sem isso, o desfecho segue como estava
+        Err(ErroTela::NotaAusente) => linha.and_then(|l| l.saiu.as_ref()).map(|saiu| {
+            // CALADO-OK: ha' linha, entao ha' texto
+            let motivo = texto.unwrap_or_default();
+            let o_que_fazer = match saiu {
+                SaiuDaPasta::ComEpec(protocolo) => {
+                    let (numero, serie) = numero_e_serie(&chave);
+                    return DesfechoNfeEmissao::EpecRegistrado {
+                        chave,
+                        numero,
+                        serie,
+                        protocolo: protocolo.clone(),
+                        aviso: Some(motivo),
+                        na_pasta: false,
+                    };
+                }
+                SaiuDaPasta::NumeroLivre => "A nota saiu da lista e o número voltou a ficar livre. Corrija o que a SEFAZ apontou e envie de novo.",
+                SaiuDaPasta::NumeroGasto => "A nota saiu da lista, e o número dela não volta a ser usado. Confira os dados e envie de novo: a nota sai com o número seguinte.",
+            };
+            DesfechoNfeEmissao::Rejeitada {
+                cstat: String::new(),
+                motivo,
+                o_que_fazer: o_que_fazer.into(),
+                passo: PassoNfe::Conferir,
+                numero: String::new(),
+                guia: None,
+            }
         }),
+        // a pasta que nao se le nao prova nada sobre a nota
         Err(_) => None,
     };
     desfecho.map(|d| (d, None))
