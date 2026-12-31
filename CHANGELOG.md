@@ -6,7 +6,7 @@
   o item e o NBS, o aviso agora aparece no painel da direita, em amarelo e clicável (leva ao campo), e não só na caixa "Sugestão pela correlação". A Atenção não
   impede a emissão. Contribuição de @Andre-LCs (#192).
 * **Anexo VIII, operação não onerosa ou com o exterior:** `correlacao::conferir` dizia que o cIndOp dessas operações (100401, por exemplo) não estava no anexo. Ele está,
-  na aba "REGRA OP NAO ONE_EXT", e agora é aceito.
+  na aba "REGRA OP NAO ONE_EXT", e agora o aviso diz de qual operação ele é.
 * **Cofre de senhas:** quando ele não responde, a mensagem diz o que aconteceu e o que conferir (o serviço Gerenciador de Credenciais do Windows). Sem CNPJ e sem certificado
   escolhido, a tela pede um dos dois; antes dizia que o cofre não tinha respondido.
 * **Campo do NBS (Nova nota e cadastro de serviço):** a dica "A sugestão abaixo ajuda a escolher" só aparece quando há sugestão ou NBS a escolher.

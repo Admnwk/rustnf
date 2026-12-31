@@ -340,7 +340,7 @@ pub fn cind_op_da_operacao(cind_op: &str, onerosa: bool, exterior: bool) -> R<St
 
 /// Avisos da classificacao informada contra o anexo (vazio = a combinacao esta no Anexo VIII). Nao recusa.
 /// O cIndOp da operacao nao onerosa ou com o exterior nao esta na "tabela geral": sai da aba "REGRA OP NAO ONE_EXT",
-/// a partir do cIndOp da linha (o mesmo de [`cind_op_da_operacao`]), e tambem e' do anexo.
+/// a partir do cIndOp da linha (o mesmo de [`cind_op_da_operacao`]): o aviso diz de qual operacao ele e'.
 pub fn conferir(codigo: &str, nbs: &str, cind_op: &str, cclasstrib: &str) -> Vec<String> {
     let v = match candidatos(
         codigo,
@@ -359,19 +359,29 @@ pub fn conferir(codigo: &str, nbs: &str, cind_op: &str, cclasstrib: &str) -> Vec
     {
         return c.avisos.clone();
     }
-    let da_aba_regra = |c: &&Correlacao| {
-        c.cclasstrib.as_deref() == Some(cc)
-            && c.cind_op
-                .as_deref()
-                .and_then(|base_da_linha| base().arq.regra_nao_onerosa_exterior.get(base_da_linha))
-                .is_some_and(|r| {
-                    [&r.onerosa_exterior, &r.nao_onerosa, &r.nao_onerosa_exterior]
-                        .into_iter()
-                        .any(|x| x.as_deref() == Some(ci))
-                })
-    };
-    if v.iter().copied().any(|c| da_aba_regra(&c)) {
-        return avisos(Some(ci), Some(cc));
+    // o cIndOp da aba "REGRA OP NAO ONE_EXT" e' do anexo, mas so' serve aquela operacao, e daqui nao se sabe qual e' a da
+    // nota: o aviso diz de qual operacao ele e', em vez de dizer que nao esta no anexo ou de calar
+    for c in v.iter().filter(|c| c.cclasstrib.as_deref() == Some(cc)) {
+        let Some(da_linha) = c.cind_op.as_deref() else {
+            continue;
+        };
+        let Some(r) = base().arq.regra_nao_onerosa_exterior.get(da_linha) else {
+            continue;
+        };
+        let operacao = if r.nao_onerosa.as_deref() == Some(ci) {
+            "nao onerosa"
+        } else if r.onerosa_exterior.as_deref() == Some(ci) {
+            "onerosa com adquirente no exterior"
+        } else if r.nao_onerosa_exterior.as_deref() == Some(ci) {
+            "nao onerosa com adquirente no exterior"
+        } else {
+            continue;
+        };
+        let mut out = vec![format!(
+            "cIndOp {ci} e' o da operacao {operacao} no Anexo VIII; na operacao onerosa no pais, o anexo traz cIndOp {da_linha}"
+        )];
+        out.extend(avisos(Some(ci), Some(cc)));
+        return out;
     }
     let (ci8, cc8): (String, String) = (ci.chars().take(8).collect(), cc.chars().take(8).collect());
     vec![format!(

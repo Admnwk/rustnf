@@ -1196,17 +1196,20 @@ mod testes {
         assert!(a[0].mensagem.chars().count() < 200, "{}", a[0].mensagem);
     }
 
-    /// Operacao nao onerosa: o anexo troca o cIndOp (aba "REGRA OP NAO ONE_EXT"), e isso nao e' divergencia.
+    /// Operacao nao onerosa: o anexo troca o cIndOp (aba "REGRA OP NAO ONE_EXT"). A atencao diz de qual operacao ele e', e
+    /// nao que esta fora do anexo.
     #[test]
-    fn a_operacao_nao_onerosa_nao_vira_atencao() {
+    fn o_cind_op_da_operacao_nao_onerosa_diz_de_qual_operacao_e() {
         let mut d = nota_do_caso();
         d.definir(CampoNota::Ctribnac, "250101");
         d.definir(CampoNota::Nbs, "126030000");
         d.definir(CampoNota::ClassTrib, "200029");
-        for ci in ["100301", "100401"] {
-            d.definir(CampoNota::CindOp, ci);
-            let a = atencoes_da_correlacao(&d);
-            assert!(a.is_empty(), "{ci}: {a:?}");
-        }
+        d.definir(CampoNota::CindOp, "100301");
+        assert!(atencoes_da_correlacao(&d).is_empty());
+        d.definir(CampoNota::CindOp, "100401");
+        let a = atencoes_da_correlacao(&d);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert!(a[0].mensagem.contains("nao onerosa"), "{a:?}");
+        assert!(!a[0].mensagem.contains("nao esta no Anexo"), "{a:?}");
     }
 }
