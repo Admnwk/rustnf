@@ -106,7 +106,13 @@ impl DesfechoDoPedido {
                 None => Self::feito(acao, &s.corpo),
                 // a ciencia entrou e a nota completa nao veio: nem "nada foi enviado", nem "sem resposta"
                 Some(e) if s.corpo["ciencia"]["status"] == "registrado" => Self::Rejeitado {
-                    titulo: "A ciência foi registrada, mas a nota completa não veio".into(),
+                    // sem ler a pasta nao se sabe se ela veio
+                    titulo: if s.corpo["pasta_nao_lida"] == true {
+                        "A ciência foi registrada, mas a pasta de notas não pôde ser lida"
+                    } else {
+                        "A ciência foi registrada, mas a nota completa não veio"
+                    }
+                    .into(),
                     texto: frase(&e.mensagem()),
                 },
                 Some(e) => Self::do_erro(acao, e),
@@ -267,6 +273,16 @@ mod testes {
             );
             assert!(d.titulo().contains("foi registrada"), "{d:?}");
         }
+        let d = de(
+            "baixar_recebida",
+            json!({"ciencia": {"status": "registrado"}, "completa": false, "pasta_nao_lida": true}),
+            Some(Erro::Entrada("a pasta".into())),
+        );
+        let t = d.titulo();
+        assert!(
+            t.contains("foi registrada") && !t.contains("não veio"),
+            "{t}"
+        );
     }
 
     #[test]
