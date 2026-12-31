@@ -583,12 +583,17 @@ fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
             ));
         }
     }
-    // CALADO-OK: a resposta sem protocolo se confere abaixo, com ele vazio
-    let protocolo = r.json["protocolo"].as_str().unwrap_or_default();
-    let tem = na_pasta.is_some_and(|n| {
-        n.protocolo == protocolo || n.eventos.iter().any(|e| e.protocolo == protocolo)
-    });
-    if guardou && !protocolo.is_empty() && !tem {
+    if !guardou {
+        return Ok(());
+    }
+    let Some(n) = na_pasta else {
+        return Err("a resposta diz que guardou, e a nota nao esta na pasta".into());
+    };
+    // a resposta sem protocolo (a nota que ainda espera) nao tem o que comparar
+    let Some(protocolo) = r.json["protocolo"].as_str().filter(|p| !p.is_empty()) else {
+        return Ok(());
+    };
+    if n.protocolo != protocolo && !n.eventos.iter().any(|e| e.protocolo == protocolo) {
         return Err("a resposta diz que guardou, e o protocolo nao esta na pasta".into());
     }
     Ok(())
