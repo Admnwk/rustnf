@@ -50,7 +50,7 @@ pub(super) fn ret_dist(cstat: &str, motivo: &str, ult: u64, max: u64, docs: &[St
     )
 }
 
-fn envelope(ret: &str) -> Resp {
+pub(super) fn envelope(ret: &str) -> Resp {
     Resp::R(200, no_envelope(ret))
 }
 

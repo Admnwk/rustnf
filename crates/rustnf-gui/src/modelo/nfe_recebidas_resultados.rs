@@ -115,6 +115,7 @@ impl DesfechoBusca {
                 espera_do(&s.resultado),
                 s.contagem,
                 !s.resultado.irrecuperaveis.is_empty(),
+                s.resultado.cursor.tem_lacunas(),
                 &s.resultado.frase,
                 novas,
             ),
@@ -132,17 +133,22 @@ impl DesfechoBusca {
     }
 
     /// O desfecho a partir das partes do resultado: o que a biblioteca disse, a espera que ficou no cursor, quantos
-    /// documentos de cada tipo vieram, se ha NSU que ja nao se recupera e a frase dela.
+    /// documentos de cada tipo vieram, se ha NSU que ja nao se recupera, se ainda falta algum no meio da fila e a frase dela.
     #[must_use]
     pub fn de_partes(
         desfecho: &DesfechoDfe,
         espera: Option<DateTime<Utc>>,
         contagem: Contagem,
         irrecuperaveis: bool,
+        falta: bool,
         frase_da_biblioteca: &str,
         novas: usize,
     ) -> Self {
-        let extra = Self::extra(contagem, irrecuperaveis, novas);
+        let mut extra = Self::extra(contagem, irrecuperaveis, novas);
+        if falta {
+            extra.push_str(" Ainda falta documento no meio da fila, que esta busca não trouxe: a próxima o pede de novo.");
+            extra = extra.trim_start().into();
+        }
         let antes = Self::antes(&extra, novas);
         match desfecho {
             // a espera e' da fila: o que faltava no meio ainda se busca, e pode ter chegado
@@ -896,6 +902,7 @@ mod testes {
                 ..Contagem::default()
             },
             false,
+            false,
             "frase da biblioteca",
             novas,
         )
@@ -970,8 +977,22 @@ mod testes {
                 resumos: novas,
                 ..Contagem::default()
             };
-            DesfechoBusca::de_partes(d, Some(ate), c, perdidas, "frase da biblioteca.", novas)
+            let biblioteca = "frase da biblioteca.";
+            DesfechoBusca::de_partes(d, Some(ate), c, perdidas, false, biblioteca, novas)
         };
+        // o que ainda falta tambem se diz, com a fila em dia ou na espera
+        for d in [
+            DesfechoDfe::EmDia,
+            DesfechoDfe::Aguarde {
+                ate,
+                motivo: MotivoEspera::FilaEmDia,
+            },
+        ] {
+            let c = Contagem::default();
+            let r = DesfechoBusca::de_partes(&d, Some(ate), c, false, true, "x", 0);
+            assert!(r.texto().contains("Ainda falta documento"), "{r:?}");
+            assert!(r.texto().contains("10:00"), "{r:?}");
+        }
         for d in [
             DesfechoDfe::ConsumoIndevido { ate },
             DesfechoDfe::Rejeitada {

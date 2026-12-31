@@ -291,6 +291,31 @@ async fn a_faixa_perdida_se_diz_mesmo_que_a_releitura_falhe() {
     assert!(ditas > 0);
 }
 
+/// A busca do documento que faltava falha: a fila em dia, e a espera de depois, ainda dizem que falta um.
+#[tokio::test]
+async fn o_que_falta_no_meio_da_fila_se_diz_ate_chegar() {
+    let c = base();
+    let notas = notas_de_teste(&c);
+    let recusa = || envelope(&ret_dist("999", "Rejeicao: Erro nao catalogado", 0, 0, &[]));
+    c.roteiro(vec![
+        (DIST, lote(1, 9, &[doc_resumo(1, &notas[0].1)])),
+        (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+        (DIST, recusa()),
+    ]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "em_dia");
+    assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    // na espera a fila nao anda, mas o que falta ja se busca
+    c.roteiro(vec![(DIST, recusa())]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "aguarde");
+    assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    c.roteiro(vec![(DIST, lote(2, 3, &[doc_resumo(2, &notas[1].1)]))]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert_eq!(r.contagem.total(), 1);
+    assert!(!r.frase.contains("Ainda falta"), "{}", r.frase);
+}
+
 /// A rede que cai na releitura segue falha de rede (saida 4), mesmo com a faixa perdida na frase.
 #[tokio::test]
 async fn a_rede_que_cai_depois_da_faixa_perdida_segue_erro_de_rede() {

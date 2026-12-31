@@ -300,7 +300,12 @@ fn frase_da_sincronizacao(r: &ResultadoDfe, c: &Contagem) -> String {
         | DesfechoDfe::Indisponivel
         | _ => r.frase.clone(),
     };
-    format!("{corpo}{aviso_irrecuperavel}")
+    let falta = if r.cursor.tem_lacunas() {
+        " Ainda falta documento no meio da fila, que esta busca nao trouxe: a proxima o pede de novo."
+    } else {
+        ""
+    };
+    format!("{corpo}{aviso_irrecuperavel}{falta}")
 }
 
 /// Baixa o que ha de novo: do ultimo NSU ate o fim da fila, respeitando a espera de uma hora e o bloqueio (656). Cada lote
