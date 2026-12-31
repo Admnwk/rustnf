@@ -604,6 +604,58 @@
    "esperado": [
     "nao esta no item 25.01"
    ]
+  },
+  {
+   "nome": "conf_nao_onerosa_da_aba_regra",
+   "operacao": "conferir",
+   "args": {
+    "codigo": "250101",
+    "nbs": "126030000",
+    "cind_op": "100401",
+    "cclasstrib": "200029"
+   },
+   "esperado": [
+    "cIndOp 100401 e' o da operacao nao onerosa no Anexo VIII"
+   ]
+  },
+  {
+   "nome": "conf_onerosa_exterior_da_aba_regra",
+   "operacao": "conferir",
+   "args": {
+    "codigo": "250101",
+    "nbs": "126030000",
+    "cind_op": "100302",
+    "cclasstrib": "200029"
+   },
+   "esperado": [
+    "cIndOp 100302 e' o da operacao onerosa com adquirente no exterior"
+   ]
+  },
+  {
+   "nome": "conf_variante_de_outro_cindop",
+   "operacao": "conferir",
+   "args": {
+    "codigo": "250101",
+    "nbs": "126030000",
+    "cind_op": "100201",
+    "cclasstrib": "200029"
+   },
+   "esperado": [
+    "nao esta no Anexo VIII"
+   ]
+  },
+  {
+   "nome": "conf_variante_com_cclasstrib_trocado",
+   "operacao": "conferir",
+   "args": {
+    "codigo": "250101",
+    "nbs": "126030000",
+    "cind_op": "100401",
+    "cclasstrib": "000001"
+   },
+   "esperado": [
+    "nao esta no Anexo VIII"
+   ]
   }
  ]
 }

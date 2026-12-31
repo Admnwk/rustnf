@@ -36,7 +36,7 @@ use super::raiz_recebidas::TelasRecebidas;
 use super::raiz_stripe::{EntradasStripe, SegredosStripe};
 use crate::modelo::ambiente::{Ambiente, Tema};
 use crate::modelo::campo::{Campo, CampoAliquota, Erros};
-use crate::modelo::certificado::{EstadoCertificado, Gravidade, InfoCertificado};
+use crate::modelo::certificado::{EstadoCertificado, EstadoDaSenha, Gravidade, InfoCertificado};
 use crate::modelo::evento::TipoDeEvento;
 use crate::modelo::formulario::{Formulario, OPCOES_APURACAO, OPCOES_REGIME_ESPECIAL};
 use crate::modelo::nfce_config::{EstadoCsc, FormularioNfce};
@@ -238,7 +238,7 @@ pub struct Raiz {
     pub(super) apuracao: Entity<SelectState<SearchableVec<&'static str>>>,
     pub(super) especial: Entity<SelectState<SearchableVec<&'static str>>>,
     pub(super) cert: EstadoCertificado,
-    pub(super) senha_guardada: Option<bool>,
+    pub(super) senha_guardada: EstadoDaSenha,
     /// O rodape do certificado ja' se reavalia sozinho (uma vez por hora): a janela aberta por dias via o A1 vencer.
     pub(super) relogio_do_certificado: bool,
     pub(super) passo: Passo,
@@ -372,7 +372,7 @@ impl Raiz {
             apuracao,
             especial,
             cert: EstadoCertificado::Verificando,
-            senha_guardada: None,
+            senha_guardada: EstadoDaSenha::Verificando,
             relogio_do_certificado: false,
             passo: Passo::Emitente,
             tentou_continuar: false,

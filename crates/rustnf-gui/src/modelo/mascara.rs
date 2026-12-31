@@ -6,10 +6,15 @@
 
 use rustnf::danfse::municipio;
 
-/// A frase com maiuscula na primeira letra: as mensagens da biblioteca comecam em minuscula, e a tela nao.
+/// A frase com maiuscula na primeira letra: as mensagens da biblioteca comecam em minuscula, e a tela nao. O nome de campo
+/// do leiaute (`cIndOp`, `cClassTrib`) no comeco da frase fica como e'.
 #[must_use]
 pub fn frase(texto: &str) -> String {
-    let mut letras = texto.trim().chars();
+    let texto = texto.trim();
+    let mut letras = texto.chars();
+    if letras.clone().nth(1).is_some_and(char::is_uppercase) {
+        return texto.to_string();
+    }
     match letras.next() {
         Some(primeira) => primeira.to_uppercase().chain(letras).collect(),
         None => String::new(),
@@ -472,6 +477,8 @@ mod testes {
         assert_eq!(frase("a competencia nao pode"), "A competencia nao pode");
         assert_eq!(frase("  órgão sem resposta "), "Órgão sem resposta");
         assert_eq!(frase("Já certa."), "Já certa.");
+        assert_eq!(frase("cIndOp 050101 fora"), "cIndOp 050101 fora");
+        assert_eq!(frase("o CNPJ falta"), "O CNPJ falta");
         assert_eq!(frase(""), "");
     }
 

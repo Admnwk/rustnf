@@ -29,7 +29,9 @@ use rustnf_app::segredo::Segredo;
 
 use crate::modelo::ambiente::Ambiente;
 use crate::modelo::campo::Campo;
-use crate::modelo::certificado::{avaliar, testar, EstadoCertificado, InfoCertificado};
+use crate::modelo::certificado::{
+    avaliar, testar, EstadoCertificado, EstadoDaSenha, InfoCertificado,
+};
 use crate::modelo::mascara::frase;
 use crate::modelo::nota::DadosNota;
 use crate::modelo::rascunho;
@@ -202,7 +204,8 @@ fn texto_do_cofre(e: ErroCofre) -> String {
             "Informe o CNPJ ou o CPF, ou escolha o certificado, para identificar a senha no cofre."
                 .into()
         }
-        _ => "O cofre de senhas do Windows não respondeu.".into(),
+        _ => "O cofre de senhas do Windows não respondeu: nada foi lido, guardado nem apagado. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo."
+            .into(),
     }
 }
 
@@ -726,14 +729,23 @@ impl Servicos {
         chave_do_certificado(&config.emitente, &config.sefin.pfx)
     }
 
-    /// `Some(true)` se ha senha no cofre para o certificado, `Some(false)` se nao ha, `None` se o cofre nao
-    /// respondeu (ou esta desligado).
+    /// O que se sabe da senha do certificado no cofre (nunca o valor). Sem documento e sem arquivo nao ha o que procurar, e
+    /// isso nao e' falha do cofre.
     #[must_use]
-    pub fn senha_guardada(&self, config: &Config) -> Option<bool> {
-        let chave = Self::chave(config)?;
+    pub fn senha_guardada(&self, config: &Config) -> EstadoDaSenha {
+        if self.cofre_desligado {
+            return EstadoDaSenha::SemCofre;
+        }
+        let Some(chave) = Self::chave(config) else {
+            return EstadoDaSenha::SemIdentificacao;
+        };
         match self.cofre.ler(&chave) {
-            Ok(s) => Some(s.is_some()),
-            Err(_) => None,
+            Ok(Some(_)) => EstadoDaSenha::Guardada,
+            Ok(None) => EstadoDaSenha::NaoGuardada,
+            Err(ErroCofre::Desligado | ErroCofre::NaoSuportado) => EstadoDaSenha::SemCofre,
+            // documento com caractere que o cofre nao aceita: falta corrigir a identificacao
+            Err(ErroCofre::ChaveInvalida) => EstadoDaSenha::SemIdentificacao,
+            Err(_) => EstadoDaSenha::CofreFora,
         }
     }
 
@@ -742,9 +754,16 @@ impl Servicos {
         if let Some(s) = digitada.filter(|s| !s.expor().is_empty()) {
             return Ok(Segredo::novo(s.expor().to_string()));
         }
-        Self::chave(config)
-            .and_then(|chave| self.cofre.ler(&chave).ok().flatten())
-            .ok_or(ErroTela::SemSenha)
+        let Some(chave) = Self::chave(config) else {
+            return Err(ErroTela::SemSenha);
+        };
+        match self.cofre.ler(&chave) {
+            Ok(s) => s.ok_or(ErroTela::SemSenha),
+            // o cofre que nao abriu nao e' "senha nao guardada"
+            Err(ErroCofre::Indisponivel) => Err(ErroTela::Cofre(ErroCofre::Indisponivel)),
+            // desligado, ou chave que ele nao aceita: nao ha senha guardada para achar
+            Err(_) => Err(ErroTela::SemSenha),
+        }
     }
 
     fn abrir(&self, config: &Config, digitada: Option<&Segredo>) -> Result<Certificado, ErroTela> {
@@ -769,6 +788,7 @@ impl Servicos {
         match self.abrir(config, None) {
             Ok(c) => avaliar(&c, self.agora()),
             Err(ErroTela::SemSenha) => EstadoCertificado::SenhaNaoGuardada,
+            Err(ErroTela::Cofre(_)) => EstadoCertificado::CofreFora,
             Err(ErroTela::SenhaIncorreta) => EstadoCertificado::SenhaNaoConfere,
             Err(_) => EstadoCertificado::Ilegivel,
         }

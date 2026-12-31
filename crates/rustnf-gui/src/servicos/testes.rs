@@ -216,15 +216,15 @@ fn guardar_senha_confere_que_abre_o_certificado_antes_de_gravar_no_cofre() {
         cofre.ler(CNPJ).unwrap().is_none(),
         "senha errada nao pode ficar no cofre"
     );
-    assert_eq!(s.senha_guardada(&c), Some(false));
+    assert_eq!(s.senha_guardada(&c), EstadoDaSenha::NaoGuardada);
 
     s.guardar_senha(&c, &Segredo::novo(SENHA.into())).unwrap();
     assert_eq!(cofre.ler(CNPJ).unwrap().unwrap().expor(), SENHA);
-    assert_eq!(s.senha_guardada(&c), Some(true));
+    assert_eq!(s.senha_guardada(&c), EstadoDaSenha::Guardada);
 
     s.apagar_senha(&c).unwrap();
     assert!(cofre.ler(CNPJ).unwrap().is_none());
-    assert_eq!(s.senha_guardada(&c), Some(false));
+    assert_eq!(s.senha_guardada(&c), EstadoDaSenha::NaoGuardada);
     // apagar de novo nao e' erro
     s.apagar_senha(&c).unwrap();
 }
@@ -257,7 +257,7 @@ fn cofre_desligado_recusa_guardar_e_diz_que_a_senha_nao_sera_guardada() {
         s.testar_certificado(&c, None).unwrap_err(),
         ErroTela::SemSenha
     );
-    assert_eq!(s.senha_guardada(&c), None);
+    assert_eq!(s.senha_guardada(&c), EstadoDaSenha::SemCofre);
     assert_eq!(
         s.estado_do_certificado(&c),
         EstadoCertificado::SenhaNaoGuardada
@@ -480,6 +480,68 @@ fn pasta_de_notas_e_criada_ou_recusada() {
     assert_eq!(erro, ErroTela::Pasta);
     assert_eq!(erro.campo(), Some(Campo::NotasPasta));
     assert!(s.conferir_pasta("").is_err());
+}
+
+/// Cofre que nao abre: toda operacao falha.
+struct CofreFora;
+
+impl Cofre for CofreFora {
+    fn guardar(&self, _chave: &str, _segredo: &Segredo) -> Result<(), ErroCofre> {
+        Err(ErroCofre::Indisponivel)
+    }
+
+    fn ler(&self, _chave: &str) -> Result<Option<Segredo>, ErroCofre> {
+        Err(ErroCofre::Indisponivel)
+    }
+
+    fn apagar(&self, _chave: &str) -> Result<(), ErroCofre> {
+        Err(ErroCofre::Indisponivel)
+    }
+}
+
+/// A frase do cofre que nao responde serve a guardar e a apagar: ao apagar, "a senha nao sera guardada" faria a pessoa
+/// crer que ela saiu do cofre.
+#[test]
+fn apagar_com_o_cofre_fora_nao_diz_que_a_senha_deixou_de_ser_guardada() {
+    let s = Servicos::com(
+        None,
+        Arc::new(|_| None),
+        Arc::new(CofreFora),
+        false,
+        Arc::new(ConexaoReal),
+        Arc::new(Utc::now),
+    );
+    let pasta = PastaTemporaria::nova("cofre-fora");
+    let c = config_com_certificado(&pasta.certificado("a.pfx", CNPJ, SENHA, 365));
+    // o rodape e o "Testar certificado" dizem o mesmo que o campo: o cofre nao respondeu, e nao "senha nao guardada"
+    assert_eq!(s.estado_do_certificado(&c), EstadoCertificado::CofreFora);
+    assert_eq!(
+        s.testar_certificado(&c, None).unwrap_err(),
+        ErroTela::Cofre(ErroCofre::Indisponivel)
+    );
+    // com a senha digitada, o cofre nao faz falta
+    assert!(s
+        .testar_certificado(&c, Some(&Segredo::novo(SENHA.into())))
+        .is_ok());
+    let texto = s.apagar_senha(&c).unwrap_err().texto();
+    assert!(!texto.contains("não será guardada"), "{texto}");
+    assert!(texto.contains("nem apagado"), "{texto}");
+    // e o estado diz que o cofre nao respondeu; sem CNPJ e sem certificado, a culpa nao e' dele
+    assert_eq!(s.senha_guardada(&c), EstadoDaSenha::CofreFora);
+    assert_eq!(
+        s.senha_guardada(&Config::default()),
+        EstadoDaSenha::SemIdentificacao
+    );
+    let mut ruim = Config::default();
+    ruim.emitente.cnpj = "1122\n2333000181".into();
+    let (com_cofre, _) = servicos_de_teste(&pasta.caminho().join("c.toml"), Arc::new(ConexaoReal));
+    assert_eq!(
+        com_cofre.senha_guardada(&ruim),
+        EstadoDaSenha::SemIdentificacao
+    );
+    assert!(!EstadoDaSenha::SemIdentificacao
+        .texto()
+        .contains("não respondeu"));
 }
 
 #[test]

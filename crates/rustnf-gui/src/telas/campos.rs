@@ -21,7 +21,7 @@ use super::nfe_nova::hoje_em_brasilia;
 use super::pecas::{campo, cartao, cor_da, faixa, grupo, icone_da, Negrito as _};
 use super::raiz::Raiz;
 use crate::modelo::campo::Campo;
-use crate::modelo::certificado::Gravidade;
+use crate::modelo::certificado::{EstadoDaSenha, Gravidade};
 use crate::modelo::formulario::OPCOES_SIMPLES;
 
 impl Raiz {
@@ -223,27 +223,7 @@ impl Raiz {
         let ocupado = self.ocupado.senha;
         let guardada = self.senha_guardada;
         let desligado = self.servicos.cofre_desligado();
-        let (grav, texto) = if desligado {
-            (
-                Gravidade::Aviso,
-                "O cofre de senhas está desligado: a senha não será guardada. Digite-a sempre que for usar o certificado.",
-            )
-        } else {
-            match guardada {
-                Some(true) => (
-                    Gravidade::Ok,
-                    "Há uma senha guardada no cofre do Windows para este certificado.",
-                ),
-                Some(false) => (
-                    Gravidade::Neutro,
-                    "Nenhuma senha guardada. Ela vai para o cofre do Windows, nunca para o arquivo de configuração.",
-                ),
-                None => (
-                    Gravidade::Aviso,
-                    "O cofre de senhas do Windows não respondeu.",
-                ),
-            }
-        };
+        let (grav, texto) = (guardada.gravidade(), guardada.texto());
         let cor = cor_da(grav, cx);
         let digitando = !self.entradas.senha.read(cx).value().is_empty();
         v_flex()
@@ -284,7 +264,7 @@ impl Raiz {
                                 .label("Apagar do cofre")
                                 .small()
                                 .ghost()
-                                .disabled(ocupado || guardada != Some(true))
+                                .disabled(ocupado || guardada != EstadoDaSenha::Guardada)
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.pedir_para_apagar_senha(window, cx);
                                 })),

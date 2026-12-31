@@ -8,6 +8,7 @@
 //! recusa.
 
 use rustnf::chave_dfe::{cnpj_valido, cpf_valido};
+use rustnf::nfse::correlacao::{self, Filtro};
 use rustnf::nfse::{ctribnac, Dps};
 use rustnf::reforma::{indop, tabela};
 use rustnf_app::config::aplicar_emitente;
@@ -59,6 +60,9 @@ pub struct Conferencia {
     pub pendencias: Vec<Pendencia>,
     /// A biblioteca ja conferiu (a conferencia propria estava limpa). Sem pendencia e com isto, a nota pode ir.
     pub da_biblioteca: bool,
+    /// Pontos de atencao: o que o Anexo VIII da NFS-e Nacional estranha na classificacao do IBS/CBS. Nao impedem a
+    /// emissao (quem decide e' a Sefin ao autorizar); por isso nao entram em `pendencias` nem em `limpa()`.
+    pub atencoes: Vec<Pendencia>,
 }
 
 impl Conferencia {
@@ -683,19 +687,77 @@ pub fn da_biblioteca(d: &DadosNota, ctx: &Contexto, numero: u64) -> Option<Pende
     }
 }
 
-/// A conferencia completa: a propria e, se estiver limpa, a da biblioteca.
+/// Os pontos de atencao da classificacao do IBS/CBS contra o Anexo VIII (`correlacao::conferir`, que so' avisa e
+/// nao recusa). Vazio com o grupo IBS/CBS desligado, com o servico ou o NBS ainda incompletos, ou quando a
+/// combinacao consta no anexo. Cada aviso fica no campo de que fala: o servico, o NBS, o `cIndOp` ou o `cClassTrib`.
+#[must_use]
+pub fn atencoes_da_correlacao(d: &DadosNota) -> Vec<Pendencia> {
+    let (servico, nbs) = (d.ctribnac_digitos(), d.nbs_digitos());
+    if !d.ibscbs_ativo || servico.len() != 6 || nbs.len() != 9 {
+        return Vec::new();
+    }
+    let ponto = |campo, texto: &str| Pendencia::de_campo(campo, super::mascara::frase(texto));
+    let item = match correlacao::item_de(&servico) {
+        Ok(item) => item,
+        Err(e) => return vec![ponto(CampoNota::Ctribnac, &e.mensagem)],
+    };
+    let so_o_nbs = Filtro {
+        nbs: Some(&nbs),
+        ..Filtro::default()
+    };
+    if correlacao::candidatos(&servico, so_o_nbs).is_err() {
+        // a mensagem da biblioteca lista todos os NBS do item (ate' 75): a lista fica na caixa da sugestao
+        return vec![ponto(
+            CampoNota::Nbs,
+            &format!(
+                "O NBS {} não consta no item {item} do Anexo VIII. Os que constam estão em \"Sugestão pela correlação\", na \
+                 seção IBS e CBS.",
+                d.nbs.trim()
+            ),
+        )];
+    }
+    // com a classificacao ainda incompleta, so' o servico e o NBS podem ser conferidos
+    let (cind_op, cclass_trib) = (d.cind_op.trim(), d.cclass_trib.trim());
+    if cind_op.len() != 6 || cclass_trib.len() != 6 {
+        return Vec::new();
+    }
+    // o cClassTrib que o anexo traz para o item e o NBS esta certo: o que nao bate e' o cIndOp
+    let com_o_cclass_trib = Filtro {
+        nbs: Some(&nbs),
+        cclasstrib: Some(cclass_trib),
+        ..Filtro::default()
+    };
+    let classe_consta = correlacao::candidatos(&servico, com_o_cclass_trib).is_ok();
+    correlacao::conferir(&servico, &nbs, cind_op, cclass_trib)
+        .iter()
+        .map(|a| {
+            let campo = if classe_consta && !a.starts_with("cClassTrib") {
+                CampoNota::CindOp
+            } else {
+                CampoNota::ClassTrib
+            };
+            ponto(campo, a)
+        })
+        .collect()
+}
+
+/// A conferencia completa: a propria e, se estiver limpa, a da biblioteca. Os pontos de atencao vao junto, menos os do campo
+/// que ja' tem pendencia: ela trava a emissao, e a atencao ao lado diria que nao trava.
 #[must_use]
 pub fn conferir(d: &DadosNota, ctx: &Contexto, numero: u64) -> Conferencia {
-    let pendencias = do_preenchimento(d, ctx);
-    if !pendencias.is_empty() {
-        return Conferencia {
-            pendencias,
-            da_biblioteca: false,
-        };
+    let mut pendencias = do_preenchimento(d, ctx);
+    let da_biblioteca = pendencias.is_empty();
+    if da_biblioteca {
+        pendencias.extend(self::da_biblioteca(d, ctx, numero));
     }
+    let atencoes = atencoes_da_correlacao(d)
+        .into_iter()
+        .filter(|a| !pendencias.iter().any(|p| p.campo == a.campo))
+        .collect();
     Conferencia {
-        pendencias: da_biblioteca(d, ctx, numero).into_iter().collect(),
-        da_biblioteca: true,
+        pendencias,
+        da_biblioteca,
+        atencoes,
     }
 }
 
@@ -1088,5 +1150,92 @@ mod testes {
         let media = t0.elapsed() / n;
         println!("conferencia completa: {media:?} por chamada");
         assert!(media.as_millis() < 20, "{media:?}");
+    }
+
+    /// O NBS fora do item do servico e' ponto de atencao: aparece, mas nao e' pendencia e a nota segue liberada.
+    #[test]
+    fn nbs_fora_do_item_e_atencao_e_nao_pendencia() {
+        let mut d = nota_do_caso();
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert!(c.limpa() && c.atencoes.is_empty(), "{c:?}");
+
+        d.definir(CampoNota::Nbs, "115062100");
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert!(c.limpa(), "atencao nao bloqueia: {:?}", c.pendencias);
+        assert!(c.da_biblioteca);
+        assert_eq!(c.atencoes.len(), 1, "{:?}", c.atencoes);
+        assert_eq!(c.atencoes[0].campo, Some(CampoNota::Nbs));
+        assert!(
+            c.atencoes[0].mensagem.starts_with("O NBS 1.1506.21.00"),
+            "{:?}",
+            c.atencoes
+        );
+        assert_eq!(c.motivo(), None);
+    }
+
+    /// Classificacao que o Anexo VIII nao traz para o item e o NBS: atencao no `cClassTrib`.
+    #[test]
+    fn classificacao_fora_do_anexo_e_atencao_no_cclasstrib() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::ClassTrib, "000002");
+        let a = atencoes_da_correlacao(&d);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].campo, Some(CampoNota::ClassTrib));
+        assert!(a[0]
+            .mensagem
+            .starts_with("cIndOp 050101 + cClassTrib 000002"));
+    }
+
+    /// Sem o grupo IBS/CBS, com o servico ou o NBS incompletos, nao ha o que conferir.
+    #[test]
+    fn sem_dados_suficientes_nao_ha_atencao() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::Nbs, "115062100");
+        d.definir(CampoNota::Nbs, "11506");
+        assert!(atencoes_da_correlacao(&d).is_empty());
+        d.definir(CampoNota::Nbs, "115062100");
+        d.ibscbs_ativo = false;
+        assert!(atencoes_da_correlacao(&d).is_empty());
+    }
+
+    /// O campo que ja' trava a emissao nao aparece tambem como atencao, que diz nao travar.
+    #[test]
+    fn o_campo_com_pendencia_nao_repete_na_atencao() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::ClassTrib, "000002");
+        assert_eq!(atencoes_da_correlacao(&d).len(), 1);
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert_eq!(campos(&c.pendencias), vec![CampoNota::ClassTrib]);
+        assert!(c.atencoes.is_empty(), "{:?}", c.atencoes);
+    }
+
+    /// O item 16.02 tem 75 NBS no anexo: a lista inteira nao cabe no painel; ela fica na caixa da sugestao.
+    #[test]
+    fn a_atencao_do_nbs_cabe_no_painel() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::Ctribnac, "160201");
+        d.definir(CampoNota::Nbs, "115062100");
+        let a = atencoes_da_correlacao(&d);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].campo, Some(CampoNota::Nbs));
+        assert!(a[0].mensagem.chars().count() < 200, "{}", a[0].mensagem);
+    }
+
+    /// Operacao nao onerosa: o anexo troca o cIndOp (aba "REGRA OP NAO ONE_EXT"). A atencao diz de qual operacao ele e', e
+    /// nao que esta fora do anexo.
+    #[test]
+    fn o_cind_op_da_operacao_nao_onerosa_diz_de_qual_operacao_e() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::Ctribnac, "250101");
+        d.definir(CampoNota::Nbs, "126030000");
+        d.definir(CampoNota::ClassTrib, "200029");
+        d.definir(CampoNota::CindOp, "100301");
+        assert!(atencoes_da_correlacao(&d).is_empty());
+        d.definir(CampoNota::CindOp, "100401");
+        let a = atencoes_da_correlacao(&d);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].campo, Some(CampoNota::CindOp));
+        assert!(a[0].mensagem.contains("nao onerosa"), "{a:?}");
+        assert!(!a[0].mensagem.contains("nao esta no Anexo"), "{a:?}");
     }
 }
