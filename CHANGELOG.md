@@ -4,11 +4,12 @@
 
 * **Nova nota (NFS-e): a Conferência ganhou o nível "Atenção".** Quando o NBS não consta no item do serviço no Anexo VIII, ou a combinação cIndOp + cClassTrib não consta para
   o item e o NBS, o aviso agora aparece no painel da direita, em amarelo e clicável (leva ao campo), e não só na caixa "Sugestão pela correlação". A Atenção não
-  impede a emissão. Contribuição de @Andre-LCs (#192).
+  impede a emissão, e a confirmação antes de emitir a repete. Contribuição de @Andre-LCs (#192).
 * **Anexo VIII, operação não onerosa ou com o exterior:** `correlacao::conferir` dizia que o cIndOp dessas operações (100401, por exemplo) não estava no anexo. Ele está,
   na aba "REGRA OP NAO ONE_EXT", e agora o aviso diz de qual operação ele é.
 * **Cofre de senhas:** quando ele não responde, a mensagem diz o que aconteceu e o que conferir (o serviço Gerenciador de Credenciais do Windows). Sem CNPJ e sem certificado
-  escolhido, a tela pede um dos dois; antes dizia que o cofre não tinha respondido.
+  escolhido, a tela pede um dos dois; antes dizia que o cofre não tinha respondido. Com o cofre fora do ar, o rodapé diz isso (dizia "senha não guardada"), e emitir, cancelar e consultar pedem a senha com
+  esse motivo.
 * **Campo do NBS (Nova nota e cadastro de serviço):** a dica "A sugestão abaixo ajuda a escolher" só aparece quando há sugestão ou NBS a escolher.
 
 ## 0.62.3 - 2026-12-30
