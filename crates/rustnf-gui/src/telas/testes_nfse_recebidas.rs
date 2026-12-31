@@ -291,6 +291,42 @@ fn buscar_traz_as_notas_novas_para_a_lista_e_o_aviso_da_numeracao_vem_antes_dela
     });
 }
 
+/// O detalhe, a senha e o ajuste da numeracao que estavam em andamento quando a empresa mudou nao valem para a nova.
+#[gpui_kit::test]
+fn o_que_estava_em_andamento_na_empresa_de_antes_nao_vale_para_a_nova(cx: &mut TestAppContext) {
+    let c = normal(cx);
+    mostrar(cx, &c, 2);
+    buscar(cx, &c);
+    esperar_a_lista(cx, &c, 4);
+    let na_raiz = cx.update(|cx| c.raiz.read(cx).proximo_dps);
+    let proximo = c.chaves.numero_fora + 1;
+    assert_ne!(na_raiz, Some(proximo));
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.senha_da_sessao = Some(Segredo::novo("da-empresa-de-antes".into()));
+            t.abrir(0, window, cx);
+            t.ajustar_a_numeracao(proximo, window, cx);
+            let mut outra = t.config.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            t.definir_config(outra, true, cx);
+            assert!(t.senha_da_sessao.is_none());
+        });
+    })
+    .unwrap();
+    // o ajuste pedido na empresa de antes foi feito nela
+    let (servicos, config) = (c.servicos.clone(), c.config.clone());
+    esperar_ate(cx, "o ajuste", move |_| {
+        servicos.proximo_numero(&config).ok() == Some(proximo)
+    });
+    esperar_a_lista(cx, &c, 4);
+    for _ in 0..10 {
+        std::thread::sleep(Duration::from_millis(20));
+        cx.run_until_parked();
+    }
+    assert_eq!(cx.update(|cx| c.raiz.read(cx).proximo_dps), na_raiz);
+    assert!(!cx.update(|cx| c.tela.read(cx).detalhe_pronto()));
+}
+
 /// A busca que estava no ar quando a empresa mudou termina calada: a resposta e' da outra.
 #[gpui_kit::test]
 fn a_busca_da_empresa_de_antes_nao_responde_na_tela_da_nova(cx: &mut TestAppContext) {

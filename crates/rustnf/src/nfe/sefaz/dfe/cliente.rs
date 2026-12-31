@@ -463,6 +463,7 @@ impl<T: Transporte> ClienteSefaz<T> {
         let mut irrecuperaveis: Vec<FaixaNsu> = Vec::new();
         let mut lotes = 0;
         let mut lacunas_buscadas = 0;
+        let mut parou_no_que_falta = String::new();
         loop {
             let mut r = self.distribuir(documento, &cur).await?;
             if matches!(
@@ -476,11 +477,14 @@ impl<T: Transporte> ClienteSefaz<T> {
                 irrecuperaveis.append(&mut r.irrecuperaveis);
                 lotes += 1;
             }
-            // a espera da fila nao barra o consNSU: as lacunas se fecham mesmo com a distribuicao em espera
-            if matches!(
-                r.desfecho,
-                DesfechoDfe::Parcial | DesfechoDfe::EmDia | DesfechoDfe::Aguarde { .. }
-            ) {
+            // a espera da fila nao barra o consNSU: as lacunas se fecham mesmo com a distribuicao em espera. O que nao deu certo
+            // fica para a proxima chamada: repeti-lo a cada lote gastaria as consultas que levam ao 656
+            if parou_no_que_falta.is_empty()
+                && matches!(
+                    r.desfecho,
+                    DesfechoDfe::Parcial | DesfechoDfe::EmDia | DesfechoDfe::Aguarde { .. }
+                )
+            {
                 let parou = self
                     .fechar_lacunas(
                         documento,
@@ -509,7 +513,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                         r.detalhe = format!("{} | lacuna: {}", r.detalhe, b.frase);
                         // no bloqueio o pedido nem saiu: a espera ja e' o desfecho
                         if !matches!(b.desfecho, DesfechoDfe::Aguarde { .. }) {
-                            r.parou_no_que_falta = b.frase;
+                            parou_no_que_falta = b.frase;
                         }
                     }
                 }
@@ -526,6 +530,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                 }
                 r.documentos = todos;
                 r.irrecuperaveis = irrecuperaveis;
+                r.parou_no_que_falta = parou_no_que_falta;
                 return Ok(r);
             }
         }

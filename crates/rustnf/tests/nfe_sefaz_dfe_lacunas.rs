@@ -113,6 +113,41 @@ async fn sincronizar_devolve_as_faixas_irrecuperaveis_de_todos_os_lotes() {
     assert_eq!(r.irrecuperaveis, vec![faixa(11, 8999), faixa(9001, 19999)]);
 }
 
+/// O `consNSU` recusado nao se repete a cada lote da mesma chamada, e o motivo chega ao fim.
+#[tokio::test]
+async fn o_que_falta_e_foi_recusado_so_se_pede_uma_vez_por_chamada() {
+    let (_, chave) = nfe(5, 2);
+    let um = |n: u64, max: u64| (DIST, lote(n, max, &[resumo_no(n, &chave)]));
+    let f = Gravador::novo(vec![
+        um(12, 14),
+        // o 11, que faltou
+        (
+            DIST,
+            ok_dist(&ret_dist("999", "Rejeicao: Erro nao catalogado", 0, 0, &[])),
+        ),
+        um(13, 14),
+        um(14, 14),
+    ]);
+    let (c, _) = cliente_dist(f.clone());
+    let r = c
+        .sincronizar(
+            CNPJ,
+            &cursor_em(10),
+            |_: &[Doc], _: &Cursor| Ok::<(), String>(()),
+            20,
+        )
+        .await
+        .unwrap();
+    assert_eq!((r.desfecho, r.lotes), (DesfechoDfe::EmDia, 3));
+    assert_eq!(r.cursor.lacunas, vec![faixa(11, 11)]);
+    assert!(
+        r.parou_no_que_falta.contains("999"),
+        "{}",
+        r.parou_no_que_falta
+    );
+    assert_eq!(f.restantes(), 0);
+}
+
 #[tokio::test]
 async fn sincronizar_fecha_a_lacuna_por_consnsu_e_grava_cada_passo() {
     let (_, chave) = nfe(5, 2);

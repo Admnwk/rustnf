@@ -176,8 +176,11 @@ impl TelaRecebidas {
         self.config = config;
         self.pronta = pronta;
         if mudou {
-            // a leitura em andamento e' da empresa de antes
+            // a leitura em andamento e' da empresa de antes, e a do detalhe tambem
             self.versao += 1;
+            self.versao_do_detalhe += 1;
+            self.danfe = detalhe::EstadoDoDanfe::Parado;
+            self.aviso_do_danfe = None;
             self.carga = Carga::Nova;
             self.lista = ListaRecebidas::default();
             self.fila = FilaDaTela::default();

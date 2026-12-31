@@ -97,7 +97,7 @@ pub(super) struct TelaNfseRecebidas {
     danfse: detalhe::EstadoDoDanfse,
     erro: Option<String>,
     chave_copiada: bool,
-    senha_da_sessao: Option<Segredo>,
+    pub(super) senha_da_sessao: Option<Segredo>,
     senha_pedida: Option<Entity<DialogoSenha>>,
     sub_senha: Option<Subscription>,
     _subs: Vec<Subscription>,
@@ -177,8 +177,11 @@ impl TelaNfseRecebidas {
         self.config = config;
         self.pronta = pronta;
         if mudou {
-            // a leitura e a busca em andamento sao da empresa de antes
+            // as leituras e a busca em andamento, e a senha digitada, sao da empresa de antes
             self.versao += 1;
+            self.versao_do_detalhe += 1;
+            self.danfse = detalhe::EstadoDoDanfse::Parado;
+            self.senha_da_sessao = None;
             self.trocas += 1;
             self.carga = Carga::Nova;
             self.lista = ListaNfseRecebidas::default();

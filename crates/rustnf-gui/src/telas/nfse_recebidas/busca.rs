@@ -94,7 +94,7 @@ impl TelaNfseRecebidas {
                 }
             };
             this.update(cx, |this, cx| {
-                if para_guardar.is_some() {
+                if para_guardar.is_some() && this.trocas == trocas {
                     this.senha_da_sessao = para_guardar;
                 }
                 this.buscando = Some(Etapa::Enviando);
@@ -157,7 +157,7 @@ impl TelaNfseRecebidas {
         let Some(a) = self.aviso.clone() else {
             return;
         };
-        let tela = cx.entity();
+        let (tela, trocas) = (cx.entity(), self.trocas);
         window.open_alert_dialog(cx, move |alerta, _, _| {
             let (tela, proximo) = (tela.clone(), a.proximo);
             alerta
@@ -167,7 +167,12 @@ impl TelaNfseRecebidas {
                 .ok_text(a.botao())
                 .cancel_text("Cancelar")
                 .on_ok(move |_, window, cx| {
-                    tela.update(cx, |t, cx| t.ajustar_a_numeracao(proximo, window, cx));
+                    tela.update(cx, |t, cx| {
+                        // o numero e' da empresa em que a pergunta se abriu
+                        if t.trocas == trocas {
+                            t.ajustar_a_numeracao(proximo, window, cx);
+                        }
+                    });
                     true
                 })
         });
@@ -183,6 +188,7 @@ impl TelaNfseRecebidas {
             return;
         }
         self.ajustando = true;
+        let trocas = self.trocas;
         cx.notify();
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn_in(window, async move |this, cx| {
@@ -192,6 +198,14 @@ impl TelaNfseRecebidas {
             this.update_in(cx, |this, window, cx| {
                 this.ajustando = false;
                 match r {
+                    // a janela ja mostra outra empresa: o numero nao e' o dela
+                    Ok(n) if this.trocas != trocas => window.push_notification(
+                        Notification::success(format!(
+                            "Na empresa de antes, a próxima DPS será a nº {n}."
+                        ))
+                        .title("Numeração alterada"),
+                        cx,
+                    ),
                     Ok(n) => {
                         this.aviso = None;
                         window.push_notification(
