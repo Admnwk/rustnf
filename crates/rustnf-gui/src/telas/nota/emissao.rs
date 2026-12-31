@@ -27,6 +27,9 @@ impl NovaNota {
             return;
         }
         self.mostrar_tudo = true;
+        // o dia de AGORA: a janela aberta desde ontem conferia contra o dia em que abriu
+        self.ctx = self.servicos.contexto_da_nota(&self.config);
+        self.recalcular();
         if let Some(p) = self.conferencia.primeira().cloned() {
             match p.campo {
                 Some(campo) => self.ir_ao_campo(campo, window, cx),
@@ -38,7 +41,28 @@ impl NovaNota {
             return;
         }
         self.valor_fiscal_entendido = false;
+        self.procurar_nota_igual(window, cx);
         self.abrir_confirmacao(window, cx);
+    }
+
+    /// Procura na pasta, fora da tela, uma nota igual a que vai sair; ate' achar (ou nao), o Emitir da confirmacao espera.
+    fn procurar_nota_igual(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.nota_igual = None;
+        let servicos = Arc::clone(&self.servicos);
+        let (config, dados) = (self.config.clone(), self.dados.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let aviso = cx
+                .background_spawn(async move { servicos.aviso_de_nota_igual(&config, &dados) })
+                .await;
+            this.update_in(cx, |this, window, cx| {
+                this.nota_igual = Some(aviso);
+                cx.notify();
+                window.refresh();
+            })
+            // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
+            .ok();
+        })
+        .detach();
     }
 
     /// O ambiente em vigor.
@@ -55,6 +79,7 @@ impl NovaNota {
     pub(in crate::telas) fn pode_confirmar(&self) -> bool {
         matches!(self.fase, Fase::Editando)
             && self.conferencia.limpa()
+            && self.nota_igual.is_some()
             && (!self.exige_valor_fiscal() || self.valor_fiscal_entendido)
     }
 
@@ -101,6 +126,7 @@ impl NovaNota {
             return;
         }
         let anterior = self.fase.clone();
+        let reenvio = matches!(anterior, Fase::Pendente { .. });
         self.fase = Fase::Enviando {
             etapa: Etapa::AbrindoCertificado,
             tentativa: tentativa.clone(),
@@ -175,7 +201,7 @@ impl NovaNota {
                 },
             };
             this.update_in(cx, |this, _, cx| {
-                this.aplicar_desfecho(desfecho, tentativa, cx);
+                this.aplicar_desfecho(desfecho, tentativa, reenvio, cx);
             })
             .ok();
         })
@@ -196,6 +222,7 @@ impl NovaNota {
         &mut self,
         desfecho: DesfechoEmissao,
         tentativa: PedidoCongelado,
+        reenvio: bool,
         cx: &mut Context<Self>,
     ) {
         match desfecho {
@@ -242,6 +269,16 @@ impl NovaNota {
             DesfechoEmissao::SemResposta { texto } => {
                 self.fase = Fase::Pendente { tentativa, texto };
             }
+            // o reenvio que nem saiu nao apaga a tentativa de antes: ela PODE ter virado nota
+            DesfechoEmissao::Recusada { pendencia } if reenvio => {
+                self.fase = Fase::Pendente {
+                    tentativa,
+                    texto: format!(
+                        "A nova tentativa não chegou a ser enviada: {} A nota do primeiro envio continua sem confirmação e PODE ter sido autorizada.",
+                        pendencia.mensagem
+                    ),
+                };
+            }
             DesfechoEmissao::Recusada { pendencia } => {
                 self.fase = Fase::Editando;
                 if let Some(campo) = pendencia.campo {
@@ -259,10 +296,19 @@ impl NovaNota {
     fn versao_do_rascunho_para_apagar(&mut self, cx: &mut Context<Self>) {
         self.versao += 1;
         self.rascunho = EstadoDoRascunho::Nenhum;
+        let (versao, gravado) = (self.versao, Arc::clone(&self.rascunho_gravado));
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.background_executor()
-            .spawn(async move { servicos.apagar_rascunho(&config) })
+            .spawn(async move {
+                let mut ultima = gravado
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if versao >= *ultima {
+                    *ultima = versao;
+                    servicos.apagar_rascunho(&config);
+                }
+            })
             .detach();
     }
 

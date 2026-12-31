@@ -417,7 +417,10 @@ fn editar_o_que_outro_processo_apagou_e_dito_em_palavras_e_a_lista_le_de_novo(
     let erro = cx
         .update(|cx| c.tela.read(cx).erro_geral.clone())
         .expect("o erro e' dito");
-    assert!(erro.contains("não está mais no cadastro"), "{erro}");
+    assert!(
+        erro.contains("apagado") && erro.contains("nada foi gravado"),
+        "{erro}"
+    );
     // a lista leu de novo
     esperar_a_lista(cx, &c, 3);
     assert_eq!(clientes_do_disco(&c).len(), 3, "nada foi recriado");
@@ -594,12 +597,7 @@ fn importar_mostra_antes_quantos_entram_e_o_resultado_em_palavras(cx: &mut TestA
     assert!(!cx.update(|cx| c.tela.read(cx).arquivos.substituir));
     assert!(!cx.update(|cx| c.tela.read(cx).arquivos.pode_importar()));
     // ligando "substituir", a previsao muda: 2 novos e 1 trocado
-    let tela = c.tela.clone();
-    cx.update_window(c.janela.into(), |_, window, cx| {
-        window.render_frame(cx);
-        tela.update(cx, |t, cx| t.marcar_substituir(true, window, cx));
-    })
-    .unwrap();
+    clicar(cx, &c, "cadastros-substituir");
     let tela = c.tela.clone();
     esperar_ate(cx, "a nova previsao", move |cx| {
         cx.update(|cx| tela.read(cx).arquivos.pode_importar())
@@ -658,3 +656,5 @@ fn exportar_grava_o_que_a_importacao_le_de_volta(cx: &mut TestAppContext) {
         .unwrap();
     assert_eq!(r.criados, 4);
 }
+
+mod usuario_desastrado;

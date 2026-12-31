@@ -125,6 +125,10 @@ pub struct Cursor {
     pub lacunas: Vec<FaixaNsu>,
 }
 
+/// A espera e' de uma hora. Uma que passa disto foi gravada com o relogio do computador adiantado: acertado o relogio, ela
+/// prenderia a busca por dias.
+const ESPERA_MAXIMA: chrono::Duration = chrono::Duration::hours(2);
+
 impl Cursor {
     /// O cursor de quem nunca consultou.
     #[must_use]
@@ -137,7 +141,7 @@ impl Cursor {
     #[must_use]
     pub fn espera_para(&self, distribuicao: bool, agora: DateTime<Utc>) -> Option<Espera> {
         self.espera
-            .filter(|e| e.ate > agora)
+            .filter(|e| e.ate > agora && e.ate <= agora + ESPERA_MAXIMA)
             .filter(|e| distribuicao || e.motivo == MotivoEspera::ConsumoIndevido)
     }
 
@@ -330,6 +334,12 @@ mod testes {
         assert!(c.espera_para(false, agora).is_some());
         // vencida nao conta
         assert!(c.espera_para(true, ate).is_none());
+        // gravada com o relogio adiantado em um mes: acertado o relogio, ela nao prende a busca
+        c.espera = Some(Espera {
+            ate: agora + chrono::Duration::days(31),
+            motivo: MotivoEspera::ConsumoIndevido,
+        });
+        assert!(c.espera_para(true, agora).is_none());
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! liga o campo ao texto; aqui mora o que e' normalizado (documento, CEP, dinheiro, NCM...). Sem janela.
 
 use super::mascara::{
-    filtrar_com_milhar, filtrar_decimal, formatar_cep, formatar_data_br, formatar_dinheiro,
+    filtrar_com_milhar, filtrar_decimal, filtrar_dinheiro, formatar_cep, formatar_data_br,
     formatar_documento, limpar_documento, so_digitos,
 };
 use super::nfe_nova::{DadosNfe, ItemNfe};
@@ -169,7 +169,7 @@ impl CampoNova {
                 d.primeiro_vencimento.clone()
             }
             Self::PesoBruto => {
-                d.peso_bruto = filtrar_decimal(texto);
+                d.peso_bruto = filtrar_com_milhar(texto);
                 d.peso_bruto.clone()
             }
             Self::TranspUf => {
@@ -367,6 +367,15 @@ impl CampoItem {
         }
     }
 
+    /// O campo e' um valor em reais.
+    #[must_use]
+    pub fn e_dinheiro(self) -> bool {
+        matches!(
+            self,
+            Self::Valor | Self::Desconto | Self::StBase | Self::StValor | Self::SeletivoBase
+        )
+    }
+
     /// Poe o texto digitado no item e devolve o texto normalizado.
     pub fn definir(self, i: &mut ItemNfe, texto: &str) -> String {
         let manual = |campo: &mut Option<String>, limite: usize| {
@@ -380,31 +389,32 @@ impl CampoItem {
             Self::Unidade => {
                 let u: String = texto
                     .chars()
-                    .filter(|c| c.is_ascii_alphanumeric())
-                    .map(|c| c.to_ascii_uppercase())
+                    .flat_map(char::to_uppercase)
+                    // o leiaute aceita acento e o expoente (`PÇ`, `M²`): Latin-1
+                    .filter(|c| c.is_alphanumeric() && *c <= '\u{ff}')
                     .take(6)
                     .collect();
                 i.unidade.clone_from(&u);
                 u
             }
             Self::Quantidade => {
-                i.quantidade = filtrar_decimal(texto);
+                i.quantidade = filtrar_com_milhar(texto);
                 i.quantidade.clone()
             }
             Self::Valor => {
-                i.valor = formatar_dinheiro(texto);
+                i.valor = filtrar_dinheiro(texto);
                 i.valor.clone()
             }
             Self::Desconto => {
-                i.desconto = formatar_dinheiro(texto);
+                i.desconto = filtrar_dinheiro(texto);
                 i.desconto.clone()
             }
             Self::StBase => {
-                i.st_base = formatar_dinheiro(texto);
+                i.st_base = filtrar_dinheiro(texto);
                 i.st_base.clone()
             }
             Self::StValor => {
-                i.st_valor = formatar_dinheiro(texto);
+                i.st_valor = filtrar_dinheiro(texto);
                 i.st_valor.clone()
             }
             Self::Ncm => {
@@ -443,7 +453,7 @@ impl CampoItem {
                 i.seletivo.teor.clone()
             }
             Self::SeletivoBase => {
-                i.seletivo.base = formatar_dinheiro(texto);
+                i.seletivo.base = filtrar_dinheiro(texto);
                 i.seletivo.base.clone()
             }
             Self::SeletivoQuantidade => {
@@ -504,7 +514,7 @@ mod testes {
         let mut i = ItemNfe::default();
         assert_eq!(CampoItem::Ncm.definir(&mut i, "0901.21.00"), "0901.21.00");
         assert_eq!(i.ncm, "09012100");
-        assert_eq!(CampoItem::Valor.definir(&mut i, "1234,5"), "1.234,5");
+        assert_eq!(CampoItem::Valor.definir(&mut i, "1234,5"), "1234,5");
         assert_eq!(CampoItem::Unidade.definir(&mut i, "kg!"), "KG");
         assert_eq!(CampoItem::Quantidade.definir(&mut i, "1,5x"), "1,5");
         // o campo manual vazio e' "nada escolhido": a tabela volta a valer

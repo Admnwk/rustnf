@@ -163,6 +163,11 @@ impl FormularioNfce {
         self.inicial = self.dados.clone();
     }
 
+    /// Marca como gravado o que FOI ao arquivo: o que se mudou durante a gravacao continua por salvar.
+    pub fn gravou(&mut self, dados: DadosNfce) {
+        self.inicial = dados;
+    }
+
     /// Joga fora as mudancas.
     pub fn descartar(&mut self) {
         self.dados = self.inicial.clone();

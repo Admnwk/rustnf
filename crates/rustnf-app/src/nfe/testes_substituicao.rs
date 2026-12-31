@@ -342,6 +342,25 @@ async fn retomada_da_substituida_que_a_sefaz_nao_tem_nao_reenvia_e_manda_inutili
     assert_eq!(lista[0]["substituida_por"], epec.as_str());
 }
 
+/// A substituicao nao esta em nenhum XML. Com o indice apagado, a lista refeita dos arquivos ainda sabe dela, e
+/// a retomada nao reenvia a nota cuja venda ja' tem o EPEC.
+#[tokio::test]
+async fn a_lista_refeita_sem_o_indice_ainda_sabe_da_substituicao() {
+    let (c, pendente, epec) = com_substituida("nfe-subst-sem-indice").await;
+    let raiz = c.notas.pasta().to_path_buf();
+    std::fs::remove_file(raiz.join("indice.json")).unwrap();
+    assert!(!raiz.join("indice.anterior.json").exists());
+    c.notas.reindexar().unwrap();
+    let (p, e) = (
+        c.notas.registro(&pendente).unwrap(),
+        c.notas.registro(&epec).unwrap(),
+    );
+    assert_eq!(
+        (p.substituida_por.as_str(), e.substitui.as_str()),
+        (epec.as_str(), pendente.as_str())
+    );
+}
+
 /// 50 dias depois da venda: em SP o pedido de inutilizacao ja nao se aplica (11/11/2026).
 const SEM_INUTILIZACAO: i64 = 50 * 86_400;
 

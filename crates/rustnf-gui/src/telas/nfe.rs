@@ -158,7 +158,10 @@ impl TelaNfe {
         self.config = config;
         self.pronta = pronta;
         if pronta && (self.carga == Carga::Nova || mudou) {
+            // o texto que a caixa de busca mostra continua valendo na lista da outra pasta
+            let busca = self.busca.read(cx).value().to_string();
             self.lista = ListaNfe::default();
+            self.lista.definir_busca(&busca);
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.recarregar(cx);
@@ -211,7 +214,14 @@ impl TelaNfe {
                 }
                 match r {
                     Ok(registros) => {
+                        // o foco e' da nota, nao da posicao: as que chegam empurram as outras
+                        let focada = (this.em_foco)
+                            .and_then(|i| this.lista.linha(i).map(|l| l.chave.clone()));
                         this.lista = this.lista.recarregada(&registros);
+                        this.em_foco = focada.and_then(|c| {
+                            (0..this.lista.quantas())
+                                .find(|i| this.lista.linha(*i).is_some_and(|l| l.chave == c))
+                        });
                         this.carga = Carga::Pronta;
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),

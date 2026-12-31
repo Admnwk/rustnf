@@ -62,6 +62,13 @@ internal fun mensalDoPedido(mensais: List<NotaMensal>, p: PedidoServico, emissao
 }
 
 /**
+ * O que se emite ainda e' a nota de todo mes `m`: o mesmo cliente. Trocado o cliente na tela, a nota e' outra, e marcar a mensal
+ * como feita esconderia a que falta.
+ */
+internal fun eDaMensal(m: NotaMensal, documento: String, nome: String): Boolean =
+    m.tomadorDocumento == documento && (documento.isNotEmpty() || m.tomadorNome.trim() == nome.trim())
+
+/**
  * A nota de todo mes, relida em `mensais` na volta: a que ficou feita (ou foi apagada) enquanto o app estava fechado nao
  * volta. Se a leitura falha (`null`), vale a copia guardada, para a nota autorizada ainda marcar a mensal.
  */

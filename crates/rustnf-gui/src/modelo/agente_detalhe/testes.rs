@@ -44,7 +44,7 @@ fn a_frase_do_cancelamento_diz_a_nota_e_o_ambiente() {
     a.previa = json!({"documento": "cancelamento", "chave": "3".repeat(44)});
     assert_eq!(
         frase_da_confirmacao(&a),
-        "Cancelar NF-e (chave 333333...333333) em PRODUÇÃO: vale de verdade."
+        "Cancelar NF-e (chave 33333 33333 33333 33333 33333 33333 33333 33333 3333) em PRODUÇÃO: vale de verdade."
     );
 }
 
@@ -180,4 +180,17 @@ fn emitente_sem_nome_nem_documento_legivel_nao_ganha_bloco() {
         "{:?}",
         d.blocos
     );
+}
+
+#[test]
+fn a_frase_da_manifestacao_e_da_inutilizacao_diz_o_que_vai_ser_feito() {
+    let mut a = pedido("aguardando", "producao: vale de verdade", "x");
+    a.acao = "manifestar_recebida".into();
+    a.previa = json!({"chave": "3".repeat(44), "tipo": "nao_realizada"});
+    let f = frase_da_confirmacao(&a);
+    assert!(f.contains("OPERAÇÃO NÃO REALIZADA"), "{f}");
+    a.acao = "inutilizar_nfe".into();
+    a.previa = json!({"serie": 1, "inicio": 10, "fim": 12});
+    let f = frase_da_confirmacao(&a);
+    assert!(f.contains("série 1, números 10 a 12"), "{f}");
 }

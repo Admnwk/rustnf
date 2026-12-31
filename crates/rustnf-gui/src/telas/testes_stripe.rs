@@ -254,6 +254,11 @@ fn o_modo_vai_ao_arquivo_e_os_segredos_so_ao_cofre(cx: &mut TestAppContext) {
     assert!(vazio);
     // apagar um nao apaga o outro
     clicar(cx, &c, "stripe-apagar-webhook");
+    assert!(
+        no_cofre(&c, "stripe-webhook").is_some(),
+        "apagou sem perguntar"
+    );
+    clicar(cx, &c, "ok");
     esperar_livre(cx, &c);
     let raiz = c.raiz.clone();
     esperar_ate(cx, "o webhook apagado", move |cx| {

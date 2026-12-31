@@ -346,13 +346,27 @@ impl Cadastro {
         !codigo.is_empty() && self.produtos.iter().any(|p| p.codigo == codigo)
     }
 
+    /// O produto do cadastro que ja' usa o codigo DIGITADO na nota para outra coisa (outro NCM ou outro nome): guardar trocaria um
+    /// pelo outro. O escolhido do cadastro nao passa por aqui.
+    #[must_use]
+    pub fn dono_do_codigo(&self, i: &ItemNfe) -> Option<&Produto> {
+        let p = Produto::do_item(i);
+        if i.do_cadastro || p.codigo.is_empty() {
+            return None;
+        }
+        let nome = |t: &str| t.trim().to_lowercase();
+        self.produtos.iter().find(|q| {
+            q.codigo == p.codigo && (q.ncm != p.ncm || nome(&q.descricao) != nome(&p.descricao))
+        })
+    }
+
     /// Os produtos desta nota que entram no cadastro ao autorizar: os que a pessoa deixou marcados e que ainda nao
     /// estao nele (o que ja esta, so' se atualiza se a pessoa o editou na nota) e que estao completos.
     #[must_use]
     pub fn novos_da_nota(&self, itens: &[ItemNfe]) -> Vec<Produto> {
         itens
             .iter()
-            .filter(|i| i.guardar)
+            .filter(|i| i.guardar && self.dono_do_codigo(i).is_none())
             .map(|i| self.com_o_que_ja_respondeu(i))
             .filter(Produto::completo)
             .filter(|p| !self.tem(&p.codigo) || !self.iguais(p))
@@ -679,7 +693,8 @@ impl Produto {
                         let (i, f) = v.split_once(',').unwrap_or((&v, ""));
                         formatar_dinheiro(&format!("{i},{f:0<2}"))
                     })
-                    .unwrap_or_default()
+                    // com mais de 2 casas (combustivel, `5.899`) o valor aparece inteiro; a tela nao o arredonda
+                    .unwrap_or_else(|| p.valor_unitario.trim().replace('.', ","))
             },
             ncm: p.ncm.clone(),
             cest: p.cest.clone(),
@@ -970,7 +985,7 @@ mod testes {
             ("15", "15,00"),
             ("1234.5", "1.234,50"),
             ("15.9000", "15,90"),
-            ("15.9001", ""),
+            ("15.9001", "15,9001"),
             ("", ""),
         ] {
             let p = ProdutoDoCadastro {

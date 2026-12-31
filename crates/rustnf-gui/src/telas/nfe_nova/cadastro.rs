@@ -107,6 +107,7 @@ impl NovaNfe {
                 }
                 self.cliente_buscado = None;
                 self.cliente_preenchido = None;
+                self.anotar_o_cliente();
                 self.origem_do_cliente = Some(format!("Do cadastro: {}", c.apelido));
                 self.aviso_do_cliente = None;
                 self.mudou(cx);

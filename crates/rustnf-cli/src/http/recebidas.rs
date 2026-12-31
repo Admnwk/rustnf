@@ -24,6 +24,7 @@ use super::nfe_recebidas::sem_codificacao;
 use super::rotas::{exigir_token, json_de, ler_corpo, parametro};
 use super::rotas_nfe::saida;
 use super::{resposta_json, Emissao, Estado};
+use crate::acesso::Perfil;
 use crate::erro::{Erro, ErroHttp};
 
 type Resposta = Result<Response, ErroHttp>;
@@ -134,7 +135,16 @@ impl Estado {
         &self,
         em: &Emissao,
         p: &PedidoSincronizar,
+        perfil: Option<Perfil>,
     ) -> Result<Saida, Erro> {
+        // o comeco da distribuicao nao volta atras: quem so' le nao o escolhe pela empresa
+        if perfil == Some(Perfil::Leitura)
+            && p.desde.as_deref().is_some_and(|d| !d.trim().is_empty())
+        {
+            return Err(Erro::SemPermissao(
+                "desde: escolher onde as recebidas comecam nao tem volta, e o token de leitura nao pode; use o token de preparar ou de emitir, ou sincronize sem a data".into(),
+            ));
+        }
         let notas = self.notas_das_recebidas()?;
         let _vez = super::vez(&self.fila).await?;
         let s = recebidas::sincronizar_desde(
@@ -193,7 +203,11 @@ pub(super) async fn sincronizar(
     } else {
         json_de(&bytes)?
     };
-    Ok(saida(&estado.sincronizar_nfse_recebidas(em, &p).await?))
+    Ok(saida(
+        &estado
+            .sincronizar_nfse_recebidas(em, &p, estado.perfil(&cabecalhos))
+            .await?,
+    ))
 }
 
 pub(super) async fn listar(

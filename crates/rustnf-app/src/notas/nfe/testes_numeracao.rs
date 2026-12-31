@@ -314,3 +314,25 @@ fn os_pulados_de_uma_serie_cheia_saem_numa_passada() {
     // numero a numero eram 450 milhoes de comparacoes
     assert!(antes.elapsed().as_secs() < 20, "{:?}", antes.elapsed());
 }
+
+/// O `estado.json` de uma versao mais nova se recusa; regravado aqui, o que ela guardou sumiria.
+#[test]
+fn o_estado_de_versao_mais_nova_e_recusado() {
+    let p = PastaTemporaria::nova("nfe-estado-novo");
+    let notas = NotasNfe::abrir(p.caminho()).unwrap();
+    std::fs::create_dir_all(&notas.pasta).unwrap();
+    let texto = r#"{"versao": 99, "series": {"1": 7}, "campo_novo": 1}"#;
+    std::fs::write(notas.pasta.join("estado.json"), texto).unwrap();
+    assert_eq!(
+        notas.proximo_numero(Ambiente::Producao, "1").unwrap_err(),
+        ErroNotas::MaisNovo
+    );
+    assert_eq!(
+        notas
+            .definir_proximo(Ambiente::Producao, "1", 20)
+            .unwrap_err(),
+        ErroNotas::MaisNovo
+    );
+    let ficou = std::fs::read_to_string(notas.pasta.join("estado.json")).unwrap();
+    assert_eq!(ficou, texto);
+}

@@ -404,6 +404,37 @@ async fn stripe_ou_sefin_sem_responder_pedem_o_aviso_de_novo() {
     assert_eq!(pendencias(&c).len(), 1);
 }
 
+/// A pessoa emitiu a nota pela tela e marcou "Ja resolvi"; o aviso repetido nao emite a segunda, nem
+/// devolve a venda para a lista.
+#[tokio::test]
+async fn venda_resolvida_a_mao_nao_sai_de_novo_no_aviso_repetido() {
+    for modo in [ModoStripe::Emitir, ModoStripe::Aguardar] {
+        let c = cenario(modo);
+        c.stripe.com("cs_test_a1", Err(ErroApi::Indisponivel));
+        let (st, _) = avisar(&c, "cs_test_a1").await;
+        assert_eq!(st, StatusCode::SERVICE_UNAVAILABLE);
+        let chave = pendencias(&c)[0].chave.clone();
+        let quem = rustnf_app::agente::Quem {
+            face: rustnf_app::trilha::Face::Janela,
+            perfil: "local",
+            solicitante: rustnf_app::trilha::Solicitante::declarado("janela"),
+            acima_do_limite: false,
+            transporte: None,
+        };
+        assert!(rustnf_app::stripe::pendencias::resolver(&c.caminho, &chave, &quem).unwrap());
+        for resposta in [Err(ErroApi::Indisponivel), Ok(sessao("cs_test_a1"))] {
+            c.stripe.com("cs_test_a1", resposta);
+            let (st, v) = avisar(&c, "cs_test_a1").await;
+            assert_eq!(st, StatusCode::OK, "{v}");
+            assert_eq!(v["ignorado"], "a venda ja foi resolvida a mao");
+        }
+        assert_eq!(
+            (envios(&c), aguardando(&c), pendencias(&c).len()),
+            (0, 0, 0)
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_mesma_venda_com_outro_pedido_pede_o_aviso_de_novo_e_fica_pendente() {
     let c = cenario(ModoStripe::Aguardar);

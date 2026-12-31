@@ -29,6 +29,17 @@ pub struct SemResposta {
     pub enviada_em: i64,
     pub tomador_nome: String,
     pub valor_servico: String,
+    /// Quando saiu a PRIMEIRA tentativa com este numero (0 = anotacao de versao anterior).
+    #[serde(skip_serializing_if = "zero")]
+    pub primeira_em: i64,
+    /// O resumo da chave de idempotencia do pedido (vazio = emitida sem chave). Outro pedido com chave nao toma este numero.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pedido: String,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // a forma que o serde pede
+fn zero(n: &i64) -> bool {
+    *n == 0
 }
 
 impl SemResposta {
@@ -81,6 +92,38 @@ impl Notas {
         let antes = ler_se_existe(&caminho)?;
         gravar_json(&caminho, s)?;
         Ok(antes)
+    }
+
+    /// A anotacao que ja' esta' na pasta com a serie, o numero e o ambiente de `s`.
+    pub(crate) fn a_mesma_sem_resposta(
+        &self,
+        s: &SemResposta,
+    ) -> Result<Option<SemResposta>, ErroNotas> {
+        let caminho = self.caminho_sem_resposta(s)?;
+        let _trava = Trava::obter(&self.pasta)?;
+        ler_se_existe(&caminho)
+    }
+
+    /// O numero `n` esta com a DPS sem resposta de OUTRO pedido? So' duas chaves de idempotencia diferentes dizem isso: a Sefin
+    /// devolveria a nota de um como se fosse a do outro, e uma das duas vendas ficaria sem nota. Sem chave de um dos lados pode
+    /// ser a mesma venda refeita: o numero se repete de proposito, e e' assim que a nota perdida aparece.
+    pub(super) fn e_de_outro_pedido(
+        &self,
+        serie: &str,
+        n: u64,
+        ambiente: u8,
+        pedido: &str,
+    ) -> Result<bool, ErroNotas> {
+        if pedido.is_empty() {
+            return Ok(false);
+        }
+        let caminho = self.caminho_sem_resposta(&SemResposta {
+            serie: serie.to_string(),
+            numero: n,
+            ambiente,
+            ..SemResposta::default()
+        })?;
+        Ok(ler_se_existe(&caminho)?.is_some_and(|s| !s.pedido.is_empty() && s.pedido != pedido))
     }
 
     /// A DPS `s` se resolveu: a anotacao sai, ou volta a ser a `de_antes` (a de uma tentativa anterior com o mesmo numero, que

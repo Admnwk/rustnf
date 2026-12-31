@@ -48,7 +48,7 @@ mod notas;
 mod produtos;
 mod stripe;
 
-pub use agente::{confirmar_pedido, MotorDaJanela, DIAS_DOS_DECIDIDOS};
+pub use agente::{confirmar_pedido, MotorDaJanela, DIAS_DOS_DECIDIDOS, PEDIDO_ESTRAGADO};
 pub use cadastros::{ErroDoCadastro, PrevisaoDoArquivo};
 pub use emitir::{emitir, FabricaDeEmissor, FabricaReal, FabricaSemEmissor};
 pub use eventos::{
@@ -229,6 +229,8 @@ pub struct Carga {
     pub variaveis: Vec<&'static str>,
     /// O ambiente em vigor (arquivo com as variaveis por cima), o que a linha de comando usaria.
     pub ambiente: Ambiente,
+    /// A tabela da NCM baixada para a pasta nao abre: a do programa (mais velha) e' a que vale.
+    pub ncm_nao_abriu: bool,
 }
 
 /// Tudo para abrir o certificado e falar com a Sefin.
@@ -457,6 +459,27 @@ pub struct Servicos {
     ambiente_das_notas: Arc<std::sync::Mutex<std::collections::HashMap<String, bool>>>,
 }
 
+/// A configuracao `b` grava noutra pasta de notas: outra empresa, ou outro arquivo da mesma.
+pub(crate) fn outra_pasta(a: &Config, b: &Config) -> bool {
+    a.notas.pasta.trim() != b.notas.pasta.trim()
+}
+
+/// A configuracao `b` e' de outra empresa, com a pasta dela. A mesma empresa que muda so' a pasta (renomeou, a rede caiu) segue com o
+/// que estava digitado na tela.
+pub(crate) fn outra_empresa(a: &Config, b: &Config) -> bool {
+    outra_pasta(a, b) && (a.emitente.cnpj != b.emitente.cnpj || a.emitente.cpf != b.emitente.cpf)
+}
+
+/// O que um envio em andamento nao pode trocar no meio: quem emite e o ambiente da NFS-e, da NF-e e da NFC-e. A pasta sozinha nao
+/// conta: a empresa que a renomeou refaz a tentativa ja' na pasta nova.
+pub(crate) fn outro_emissor(a: &Config, b: &Config) -> bool {
+    a.emitente.cnpj != b.emitente.cnpj
+        || a.emitente.cpf != b.emitente.cpf
+        || a.sefin.ambiente != b.sefin.ambiente
+        || a.nfe.ambiente != b.nfe.ambiente
+        || a.nfce.ambiente != b.nfce.ambiente
+}
+
 impl Servicos {
     /// Os servicos de verdade: ambiente do processo, cofre do sistema (ou nenhum, com `RUSTNF_COFRE=desligado`),
     /// relogio do sistema e conexao real.
@@ -634,14 +657,14 @@ impl Servicos {
             ),
         };
         // a tabela da NCM gravada na pasta que nao abre deixa a embutida em uso; "Atualizar a tabela" grava outra por cima
-        // CALADO-OK: o dialogo "Buscar NCM" diz a data da tabela em uso
-        let _ = self.ncm.carregar(&pasta);
+        let ncm_nao_abriu = self.ncm.carregar(&pasta).is_err();
         Ok(Carga {
             config,
             arquivo,
             arquivo_novo: novo,
             variaveis,
             ambiente,
+            ncm_nao_abriu,
         })
     }
 
@@ -868,7 +891,12 @@ impl Servicos {
     pub fn apagar_rascunho(&self, config: &Config) {
         let pasta = config.notas.pasta.trim();
         if !pasta.is_empty() {
-            let _ = std::fs::remove_file(Path::new(pasta).join(rascunho::ARQUIVO));
+            let arquivo = Path::new(pasta).join(rascunho::ARQUIVO);
+            if std::fs::remove_file(&arquivo).is_err() && arquivo.exists() {
+                // preso por outro programa: vazio, ele nao volta como rascunho de uma nota que ja' saiu
+                // CALADO-OK: se nem isso grava, a confirmacao da emissao avisa que ha' nota igual
+                let _ = std::fs::write(&arquivo, b"");
+            }
         }
     }
 

@@ -90,7 +90,13 @@ async fn reindexar_refaz_o_indice_dos_arquivos_e_guarda_o_que_so_o_indice_sabia(
     let faixas = c.notas.inutilizacoes().unwrap();
     let indice = c.notas.pasta().join("indice.json");
     std::fs::remove_file(&indice).unwrap();
-    assert!(c.notas.listar().unwrap().is_empty());
+    // com notas na pasta, a lista sumida nao e' "nenhuma nota"
+    assert_eq!(c.notas.listar().unwrap_err(), ErroNotas::IndiceSumiu);
+    // e emitir assim criaria outra lista, so' com a nota nova, e repetiria numero
+    assert_eq!(
+        c.notas.proximo_numero(HOM, "1").unwrap_err(),
+        ErroNotas::IndiceSumiu
+    );
 
     let feito = c.notas.reindexar().unwrap();
     assert_eq!((feito.notas, feito.canceladas, feito.ignorados), (3, 1, 0));

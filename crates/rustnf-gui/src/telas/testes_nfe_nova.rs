@@ -894,6 +894,8 @@ fn a_nota_que_outra_janela_tirou_da_pasta_se_diz_na_tela(cx: &mut TestAppContext
     // e ha' saida: o assistente limpo para outra venda
     assert!(!existe(cx, &c, "nfe-retomar"));
     clicar(cx, &c, "nfe-nova-nota-limpa");
+    // a venda pode nao ter nota: pergunta antes de limpar
+    clicar(cx, &c, "ok");
     assert!(matches!(fase(cx, &c), Fase::Editando));
 }
 
@@ -2277,3 +2279,5 @@ fn atualizar_a_tabela_da_ncm_pelo_dialogo_diz_o_que_houve(cx: &mut TestAppContex
     );
     assert!(c.transporte.chamadas().is_empty());
 }
+
+mod usuario_desastrado;

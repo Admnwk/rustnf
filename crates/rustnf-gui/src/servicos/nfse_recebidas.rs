@@ -33,6 +33,8 @@ pub struct NfseRecebidasDaPasta {
     pub registros: Vec<Recebida>,
     /// A numeracao de DPS usada fora do programa, se ha.
     pub numeracao: Option<NumeracaoFora>,
+    /// Nao deu para saber se ha' numeracao usada fora: a tela diz, em vez de calar o aviso.
+    pub numeracao_nao_lida: bool,
     /// A ultima busca e a espera em vigor.
     pub fila: FilaNfse,
 }
@@ -93,14 +95,19 @@ impl Servicos {
         let notas = Self::notas_da_pasta(config)?;
         let registros = app::listar(&notas, &FiltroRecebidas::default())
             .map_err(|_| ErroTela::LeituraDaPasta)?;
-        let numeracao = app::numeracao_fora(&notas, &config.emitente).ok().flatten();
+        let numeracao = app::numeracao_fora(&notas, &config.emitente, ambiente_do_cursor(config));
+        let numeracao_nao_lida = numeracao.is_err();
         let fila = app::cursor(&notas).map_or_else(
-            |_| FilaNfse::default(),
+            |_| FilaNfse {
+                nao_lida: true,
+                ..FilaNfse::default()
+            },
             |v| FilaNfse::do_json(&v, ambiente_do_cursor(config), documento_do_titular(config)),
         );
         Ok(NfseRecebidasDaPasta {
             registros,
-            numeracao,
+            numeracao: numeracao.ok().flatten(),
+            numeracao_nao_lida,
             fila,
         })
     }

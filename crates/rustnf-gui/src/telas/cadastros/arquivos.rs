@@ -69,6 +69,11 @@ impl EstadoDeArquivos {
         });
         subs.push(
             cx.subscribe_in(&caminho, window, |this, _, ev: &InputEvent, window, cx| {
+                if matches!(ev, InputEvent::Change) && this.arquivos.conferido.is_some() {
+                    // a conferencia e' de outro arquivo: Importar gravaria o anterior com este no campo
+                    this.arquivos.conferido = None;
+                    cx.notify();
+                }
                 if matches!(ev, InputEvent::PressEnter { .. }) {
                     this.conferir_arquivo(window, cx);
                 }
@@ -117,6 +122,11 @@ impl TelaCadastros {
     ) {
         if self.arquivos.aberto {
             self.arquivos.fechar();
+        } else if self.tem_o_que_perder() {
+            self.perguntar_antes_de_sair(window, cx, |t, window, cx| {
+                t.alternar_arquivos(window, cx);
+            });
+            return;
         } else {
             self.edicao = super::Edicao::Nenhuma;
             self.arquivos.fechar();
@@ -188,6 +198,7 @@ impl TelaCadastros {
         }
         self.arquivos.conferindo = true;
         let caminho = PathBuf::from(texto);
+        let no_campo = self.arquivos.caminho.read(cx).value().to_string();
         let (substituir, de_clientes) = (self.arquivos.substituir, self.de_clientes());
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.notify();
@@ -203,6 +214,11 @@ impl TelaCadastros {
                 .await;
             this.update(cx, |this, cx| {
                 this.arquivos.conferindo = false;
+                if this.arquivos.caminho.read(cx).value().as_ref() != no_campo.as_str() {
+                    // o caminho mudou enquanto o arquivo era lido
+                    cx.notify();
+                    return;
+                }
                 this.arquivos.conferido = Some(match r {
                     Ok(previsao) => Conferido::Previsto {
                         previsao,
@@ -523,16 +539,5 @@ impl TelaCadastros {
         self.arquivos
             .caminho
             .update(cx, |e, cx| e.set_value(texto, window, cx));
-    }
-
-    /// Liga ou desliga "substituir" como o clique faria (os testes).
-    #[cfg(test)]
-    pub(in crate::telas) fn marcar_substituir(
-        &mut self,
-        valor: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        self.alternar_substituir(valor, window, cx);
     }
 }

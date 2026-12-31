@@ -435,3 +435,76 @@ fn os_passos_andam_para_a_frente_e_para_tras() {
     assert!(!dados_basicos().vazio());
     let _ = CPF2;
 }
+
+/// `1.500` pecas viravam 1,5 e a nota saia com R$ 0,75 no lugar de R$ 750,00.
+#[test]
+fn a_quantidade_com_ponto_vale_o_escrito_ou_pergunta() {
+    for (texto, vale) in [
+        ("2", 2_000),
+        ("1,5", 1_500),
+        ("1.5", 1_500),
+        ("1,500", 1_500),
+        ("0.250", 250),
+        (".5", 500),
+        ("1500", 1_500_000),
+        ("1500.25", 1_500_250),
+        ("1.200,5", 1_200_500),
+        ("1.234.567", 1_234_567_000),
+    ] {
+        assert_eq!(milesimos(texto), Some(vale), "{texto}");
+    }
+    for t in [
+        "1.500",
+        "12.000",
+        "",
+        "1.2345",
+        "1,2,3",
+        "1.23.456",
+        "0.123.456",
+        "1,2.3",
+        "-1",
+    ] {
+        assert_eq!(milesimos(t), None, "{t}");
+    }
+    assert_eq!(
+        como_escrever_a_quantidade("1.500"),
+        "1.500 pode ser 1500 ou 1,5. Escreva de um desses dois jeitos."
+    );
+    assert!(como_escrever_a_quantidade("12.000").contains("12000 ou 12."));
+    // o decimal que vem do XML nao e' digitado: um ponto e' sempre decimal
+    assert_eq!(milesimos_do_decimal("1.500"), Some(1_500));
+}
+
+/// O PIS e a COFINS acabam na vespera do inicio da cobranca da CBS.
+#[test]
+fn em_marco_de_2027_a_nota_nao_leva_pis_nem_cofins() {
+    let mut d = dados_basicos();
+    d.itens[0].aliquota_icms = "18".into();
+    let mut c = contexto(3, RegimePisCofins::da_config("nao_cumulativo"));
+    let dia = |m, d| chrono::NaiveDate::from_ymd_opt(2027, m, d).unwrap();
+    c.hoje = dia(2, 28);
+    let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(p["itens"][0]["pis"]["cst"], "01");
+    c.hoje = dia(3, 1);
+    let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(p["itens"][0]["pis"].is_null() && p["itens"][0]["cofins"].is_null());
+    // o CST digitado a' mao nao ressuscita o tributo, e o regime deixa de ser perguntado
+    d.itens[0].pis_cst = Some("01".into());
+    c.regime_pis = None;
+    assert!(!c.pergunta_o_regime_pis());
+    let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));
+    assert!(p["itens"][0]["pis"].is_null());
+}
+
+/// O Simples acima do sublimite (CRT 2) segue com o PIS e a COFINS no DAS.
+#[test]
+fn o_sublimite_do_simples_nao_destaca_pis_nem_cofins() {
+    let mut d = dados_basicos();
+    d.itens[0].aliquota_icms = "18".into();
+    let mut c = contexto(2, None);
+    c.hoje = chrono::NaiveDate::from_ymd_opt(2027, 1, 4).unwrap();
+    assert!(!c.pergunta_o_regime_pis());
+    let p = pedido(&d, &c).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(p["itens"][0]["pis"]["cst"], "49");
+    assert_eq!(p["itens"][0]["cofins"]["cst"], "49");
+}

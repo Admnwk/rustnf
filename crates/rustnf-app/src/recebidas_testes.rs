@@ -262,7 +262,10 @@ async fn aviso_da_numeracao_quando_a_dps_foi_usada_fora_do_programa() {
 async fn a_numeracao_fora_do_programa_se_le_da_pasta_sem_sincronizar() {
     let p = PastaTemporaria::nova("recebidas-numeracao-fora");
     let notas = Notas::abrir(p.caminho()).unwrap();
-    assert_eq!(numeracao_fora(&notas, &emitente()).unwrap(), None);
+    assert_eq!(
+        numeracao_fora(&notas, &emitente(), "restrita").unwrap(),
+        None
+    );
     let (a, xa) = xml_emitente(6, "1", 42);
     let (b, xb) = xml_emitente(7, "1", 40);
     let (c, _) = cliente(vec![
@@ -271,16 +274,26 @@ async fn a_numeracao_fora_do_programa_se_le_da_pasta_sem_sincronizar() {
     ]);
     rodar(&c, &notas, None).await.unwrap();
     // sem a rede: o indice da pasta basta, e o texto e' o mesmo do aviso da sincronizacao
-    let n = numeracao_fora(&notas, &emitente()).unwrap().unwrap();
+    let n = numeracao_fora(&notas, &emitente(), "restrita")
+        .unwrap()
+        .unwrap();
     assert_eq!((n.serie, n.maior, n.quantas, n.proximo()), (1, 42, 2, 43));
     assert!(
         n.aviso().contains("--serie 1 --proximo 43"),
         "{}",
         n.aviso()
     );
+    // em producao, a nota de TESTE nao manda pular numero
+    assert_eq!(
+        numeracao_fora(&notas, &emitente(), "producao").unwrap(),
+        None
+    );
     // depois do ajuste da numeracao, some
     notas.definir_proximo("1", 43).unwrap();
-    assert_eq!(numeracao_fora(&notas, &emitente()).unwrap(), None);
+    assert_eq!(
+        numeracao_fora(&notas, &emitente(), "restrita").unwrap(),
+        None
+    );
 }
 
 #[tokio::test]

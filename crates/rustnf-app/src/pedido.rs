@@ -7,7 +7,7 @@
 
 use rustnf::nfse::base::so_alnum;
 use rustnf::nfse::eventos::SUBSTITUICAO;
-use rustnf::nfse::leitura::{ler_evento, Nfse};
+use rustnf::nfse::leitura::{diferencas_da_dps, ler_evento, Nfse};
 use rustnf::nfse::sefin::{Resultado, Status};
 use rustnf::nfse::{id_da_dps, Dps};
 use serde_json::{json, Value};
@@ -111,6 +111,13 @@ impl Enviado {
         }
     }
 
+    /// O pedido nao diz a competencia: vale o dia da emissao.
+    fn sem_competencia(&self) -> bool {
+        self.competencia
+            .as_deref()
+            .is_none_or(|c| c.trim().is_empty())
+    }
+
     /// Em que a `nfse` recuperada difere do que foi enviado.
     fn diferencas(&self, nfse: &Nfse) -> Vec<&'static str> {
         let mut saida = Vec::new();
@@ -132,6 +139,23 @@ impl Enviado {
             }
         }
         saida
+    }
+}
+
+/// A `competencia` (`AAAA-MM-DD`) e' de antes da primeira tentativa (segundos Unix)? Entao a nota nao nasceu dela: a pasta voltou
+/// de uma copia antiga e o numero ja' era o de outra nota. Um dia de folga para o fuso e o relogio.
+fn anterior_a(competencia: &str, primeira_em: i64) -> bool {
+    let nota = chrono::NaiveDate::parse_from_str(
+        &competencia.trim().chars().take(10).collect::<String>(),
+        "%Y-%m-%d",
+    );
+    let primeira = chrono::DateTime::from_timestamp(primeira_em, 0).map(|d| {
+        d.with_timezone(&rustnf::nfse::base::brasilia())
+            .date_naive()
+    });
+    match (nota, primeira) {
+        (Ok(n), Some(p)) => n + chrono::Duration::days(1) < p,
+        _ => false,
     }
 }
 
@@ -270,7 +294,11 @@ pub async fn emitir_pedido_completo(
             }
         }
         if ausente(&pedido, "numero") {
-            let r = notas.reservar_numero(&serie)?;
+            let da_chave = idempotencia::em_curso();
+            // so' outra chave pula o numero sem resposta; sem chave, vale o proximo da serie, como sempre
+            // CALADO-OK: sem chave de idempotencia vale o proximo numero da serie
+            let do_pedido = (emissor.ambiente(), da_chave.as_deref().unwrap_or_default());
+            let r = notas.reservar_numero_do_pedido(&serie, Some(do_pedido))?;
             pedido["numero"] = json!(r.numero);
             numero_da_pasta = Some(r.numero);
             idempotencia::anotar(&serie, r.numero, None)?;
@@ -304,6 +332,24 @@ pub async fn emitir_pedido_completo(
         (Some(nfse), true) => enviado.diferencas(nfse),
         _ => Vec::new(),
     };
+    // sem a chave de idempotencia (que ja' garante o mesmo pedido), a nota que voltou pode ser a de antes de uma correcao ou a
+    // de outra venda igual: compara-se tudo o que a pessoa preenche, e nao so' tomador, valor, codigo e competencia
+    if let (Some(nfse), true, false) = (&resultado.nfse, resultado.recuperada, numero_da_chave) {
+        diferencas.extend(diferencas_da_dps(&resultado.xml_assinado, &nfse.xml));
+        if enviado.sem_competencia() && !diferencas.contains(&"competencia") {
+            if let Some(a) = &anotada {
+                // a que ja' estava na pasta com este numero nao e' a copia antiga: e' o mesmo pedido, repetido dias depois
+                let ja_na_pasta = notas.is_some_and(|n| {
+                    // CALADO-OK: a lista que nao se le agora deixa a duvida dita, e a nota segue apontada
+                    n.listar()
+                        .is_ok_and(|l| l.iter().any(|r| r.chave == nfse.chave))
+                });
+                if !ja_na_pasta && anterior_a(&nfse.competencia, a.agora.primeira_em) {
+                    diferencas.push("competencia");
+                }
+            }
+        }
+    }
     let achada = situacao_da_recuperada(emissor, &resultado).await;
     let sem_valor = achada
         .as_ref()
@@ -455,15 +501,26 @@ fn anotar_antes(
     let (Ok(id_dps), Ok(numero)) = (id_da_dps(dps), dps.numero.as_str().parse()) else {
         return Ok(None);
     };
-    let agora = SemResposta {
+    let agora_s = chrono::Utc::now().timestamp();
+    let mut agora = SemResposta {
         serie: dps.serie.as_str().to_string(),
         numero,
         id_dps,
         ambiente,
-        enviada_em: chrono::Utc::now().timestamp(),
+        enviada_em: agora_s,
         tomador_nome: enviado.nome.clone(),
         valor_servico: enviado.valor.clone(),
+        primeira_em: agora_s,
+        // CALADO-OK: pedido sem chave de idempotencia grava vazio
+        pedido: idempotencia::em_curso().unwrap_or_default(),
     };
+    if let Some(a) = notas.a_mesma_sem_resposta(&agora)? {
+        agora.primeira_em = if a.primeira_em > 0 {
+            a.primeira_em
+        } else {
+            a.enviada_em
+        };
+    }
     crate::limites::anotar(&crate::limites::nome_da_dps(&agora.serie, agora.numero));
     let antes = notas.anotar_sem_resposta(&agora)?;
     Ok(Some(Anotada { agora, antes }))
@@ -1521,6 +1578,133 @@ mod testes {
         assert!(frase.contains("NAO foi emitida"), "{frase}");
         assert!(matches!(nao_e_a_do_pedido(&json), Some(Erro::Conflito(_))));
         assert!(nao_e_a_do_pedido(&json!({"recuperada": true})).is_none());
+    }
+
+    /// Com a pasta voltada de uma copia antiga o numero se repete, e a mensalidade deste mes "saia" como
+    /// a nota do mes passado. A segunda tentativa da mesma nota, dias depois, continua sendo a mesma.
+    #[test]
+    fn a_nota_de_antes_da_primeira_tentativa_nao_e_a_deste_pedido() {
+        let dia = |t: &str| chrono::DateTime::parse_from_rfc3339(t).unwrap().timestamp();
+        assert!(anterior_a("2026-11-30", dia("2026-12-31T10:00:00-03:00")));
+        assert!(!anterior_a("2026-12-30", dia("2026-12-31T00:05:00-03:00")));
+        assert!(!anterior_a("2026-12-31", dia("2026-12-31T10:00:00-03:00")));
+        assert!(!anterior_a("", dia("2026-12-31T10:00:00-03:00")));
+
+        let pasta = PastaTemporaria::nova("copia-antiga");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let mut pedido = pedido_sem_numero();
+        pedido.as_object_mut().unwrap().remove("competencia");
+        let e = bloquear(emitir_pedido_completo(
+            &recuperador(),
+            pedido,
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert!(e.diferencas.contains(&"competencia"), "{:?}", e.diferencas);
+        // o mesmo numero pedido de novo, com a nota ja' na pasta, e' o mesmo pedido: dizer que ela nao saiu faz emitir outra
+        assert_eq!(e.guardada, Some(true));
+        let mut pedido = pedido_sem_numero();
+        pedido.as_object_mut().unwrap().remove("competencia");
+        pedido["numero"] = json!(1);
+        let e = bloquear(emitir_pedido_completo(
+            &recuperador(),
+            pedido,
+            &Emitente::default(),
+            60,
+            Some(&notas),
+        ))
+        .unwrap();
+        assert!(!e.diferencas.contains(&"competencia"), "{:?}", e.diferencas);
+    }
+
+    /// A venda A ficou sem resposta com a DPS 1; a venda B, com outra chave, nao pode tomar a DPS 1 (a
+    /// Sefin devolveria uma nota so' para as duas). Quem emite sem chave repete o numero de proposito.
+    #[test]
+    fn o_numero_sem_resposta_de_um_pedido_com_chave_nao_vai_para_outro() {
+        let pasta = PastaTemporaria::nova("gemeas");
+        let notas = Notas::abrir(pasta.caminho()).unwrap();
+        let serie = serie_do_pedido(&pedido_sem_numero());
+        let com_chave = |chave: &str, status: Status| {
+            let i = idempotencia::Idempotencia::tomar(
+                Some(pasta.caminho()),
+                chave,
+                "emitir_nfse",
+                &json!({"venda": 1}),
+            )
+            .unwrap();
+            let emissor = Gravador::novo(status);
+            bloquear(i.valer_durante(emitir_pedido_completo(
+                &emissor,
+                pedido_sem_numero(),
+                &Emitente::default(),
+                60,
+                Some(&notas),
+            )))
+            .unwrap()
+            .numero_dps
+        };
+        assert_eq!(com_chave("venda-a", Status::Pendente), Some(1));
+        assert_eq!(com_chave("venda-b", Status::Autorizada), Some(2));
+        assert_eq!(com_chave("venda-a", Status::Pendente), Some(1));
+        assert_eq!(notas.sem_resposta().unwrap()[0].numero, 1);
+        let outra = PastaTemporaria::nova("gemeas-sem-chave");
+        let notas = Notas::abrir(outra.caminho()).unwrap();
+        notas
+            .anotar_sem_resposta(&SemResposta {
+                serie: serie.clone(),
+                numero: 1,
+                ambiente: 2,
+                ..SemResposta::default()
+            })
+            .unwrap();
+        assert_eq!(notas.reservar_numero(&serie).unwrap().numero, 1);
+    }
+
+    /// A venda que ficou sem resposta, refeita sem a chave (ou por quem nao a tem): sai com o MESMO numero, e a Sefin devolve a
+    /// nota que ja' existe. Com o seguinte, saia a segunda nota.
+    #[test]
+    fn a_venda_sem_resposta_refeita_sem_a_chave_nao_sai_em_dobro() {
+        for primeira_com_chave in [true, false] {
+            let pasta = PastaTemporaria::nova("refeita-sem-chave");
+            let caminho = pasta.caminho();
+            let notas = Notas::abrir(caminho).unwrap();
+            let emitir = |status: Status| {
+                let emissor = Gravador::novo(status);
+                async move {
+                    emitir_pedido_completo(
+                        &emissor,
+                        pedido_sem_numero(),
+                        &Emitente::default(),
+                        60,
+                        Some(&Notas::abrir(caminho).unwrap()),
+                    )
+                    .await
+                    .unwrap()
+                    .numero_dps
+                }
+            };
+            let primeira = if primeira_com_chave {
+                let i = idempotencia::Idempotencia::tomar(
+                    Some(pasta.caminho()),
+                    "venda-a",
+                    "emitir_nfse",
+                    &json!({"venda": 1}),
+                )
+                .unwrap();
+                bloquear(i.valer_durante(emitir(Status::Pendente)))
+            } else {
+                bloquear(emitir(Status::Pendente))
+            };
+            assert_eq!(primeira, Some(1));
+            assert_eq!(bloquear(emitir(Status::Pendente)), Some(1));
+            // com outra nota ja' emitida depois, a proxima e' sempre um numero novo: a mensalidade de dezembro, igual a' de
+            // novembro que ficou sem resposta, tem de sair
+            let serie = serie_do_pedido(&pedido_sem_numero());
+            notas.confirmar_numero(&serie, 2).unwrap();
+            assert_eq!(bloquear(emitir(Status::Pendente)), Some(3));
+        }
     }
 
     #[test]

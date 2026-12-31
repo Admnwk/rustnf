@@ -550,6 +550,11 @@ impl Formulario {
         self.base = salvo.clone();
     }
 
+    /// Marca como gravado o que FOI ao arquivo: o que se mudou durante a gravacao continua por salvar.
+    pub fn gravou(&mut self, dados: Dados) {
+        self.inicial = dados;
+    }
+
     /// Joga fora as mudancas e volta ao ultimo estado gravado.
     pub fn descartar(&mut self) {
         self.dados = self.inicial.clone();

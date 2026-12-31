@@ -635,3 +635,92 @@ fn prever_a_importacao_diz_o_que_entra_sem_gravar_nada() {
         .prever_importacao("nao e json", Formato::Json, false)
         .is_err());
 }
+
+/// Planilha de tres colunas com "substituir": o endereco, o e-mail e o que mais ela nao traz ficam como estavam.
+#[test]
+fn substituir_pela_planilha_nao_apaga_o_que_ela_nao_tem() {
+    let pasta = PastaTemporaria::nova("cad-csv-parcial");
+    let c = abrir(&pasta).clientes();
+    let completo = "apelido;documento;nome;email;telefone\npadaria;11222333000181;Velha;a@b.com.br;1133334444\n";
+    c.importar(completo, Formato::Csv, false).unwrap();
+    let curto = "apelido;documento;nome\npadaria;11222333000181;Nova\n";
+    c.importar(curto, Formato::Csv, true).unwrap();
+    let p = c.resolver("padaria").unwrap();
+    assert_eq!((p.nome.as_str(), p.email.as_str()), ("Nova", "a@b.com.br"));
+    // a coluna que veio vazia e' a pessoa apagando
+    let vazia = "apelido;documento;nome;email\npadaria;11222333000181;Nova;\n";
+    c.importar(vazia, Formato::Csv, true).unwrap();
+    assert_eq!(c.resolver("padaria").unwrap().email, "");
+}
+
+const COM_ENDERECO: &str = "apelido;documento;nome;endereco.logradouro;endereco.numero;endereco.cmun;endereco.municipio;endereco.uf;endereco.cep\n\
+    padaria;11222333000181;Velha;Rua A;10;3550308;Sao Paulo;SP;01001000\n";
+
+/// Planilha com uma parte do endereco: so' a coluna que ela tem muda.
+#[test]
+fn substituir_parte_do_endereco_nao_apaga_o_resto_dele() {
+    let pasta = PastaTemporaria::nova("cad-csv-parte-endereco");
+    let c = abrir(&pasta).clientes();
+    c.importar(COM_ENDERECO, Formato::Csv, false).unwrap();
+    let cep = "apelido;documento;nome;endereco.cep\npadaria;11222333000181;Velha;01002000\n";
+    c.importar(cep, Formato::Csv, true).unwrap();
+    let e = c.resolver("padaria").unwrap().endereco.unwrap();
+    assert_eq!(
+        (e.cep.as_str(), e.logradouro.as_str(), e.municipio.as_str()),
+        ("01002000", "Rua A", "Sao Paulo")
+    );
+    // a celula vazia apaga so' o campo dela
+    let vazia = "apelido;documento;nome;endereco.numero\npadaria;11222333000181;Velha;\n";
+    c.importar(vazia, Formato::Csv, true).unwrap();
+    let e = c.resolver("padaria").unwrap().endereco.unwrap();
+    assert_eq!((e.numero.as_str(), e.logradouro.as_str()), ("", "Rua A"));
+}
+
+/// O codigo de uma cidade com o nome e a UF de outra e' nota recusada (ou imposto para o municipio errado).
+#[test]
+fn a_planilha_que_muda_a_cidade_nao_mistura_com_a_antiga() {
+    let pasta = PastaTemporaria::nova("cad-csv-cidade");
+    let c = abrir(&pasta).clientes();
+    c.importar(COM_ENDERECO, Formato::Csv, false).unwrap();
+    let codigo = "apelido;documento;nome;endereco.cmun\npadaria;11222333000181;Velha;3304557\n";
+    c.importar(codigo, Formato::Csv, true).unwrap();
+    let e = c.resolver("padaria").unwrap().endereco.unwrap();
+    assert_eq!(
+        (e.cmun.as_str(), e.municipio.as_str(), e.uf.as_str()),
+        ("3304557", "", "")
+    );
+    c.importar(COM_ENDERECO, Formato::Csv, true).unwrap();
+    let nome =
+        "apelido;documento;nome;endereco.municipio\npadaria;11222333000181;Velha;Rio de Janeiro\n";
+    c.importar(nome, Formato::Csv, true).unwrap();
+    let e = c.resolver("padaria").unwrap().endereco.unwrap();
+    assert_eq!(
+        (e.cmun.as_str(), e.municipio.as_str(), e.uf.as_str()),
+        ("", "Rio de Janeiro", "")
+    );
+    // o cadastro que so' tinha o codigo tambem nao fica com o da cidade antiga
+    let so_codigo = "apelido;documento;nome;endereco.cmun\nmercado;52998224725;Ana;3550308\n";
+    c.importar(so_codigo, Formato::Csv, false).unwrap();
+    for (cidade, codigo) in [("S\u{e3}o Paulo", "3550308"), ("Campinas", "")] {
+        let muda = format!(
+            "apelido;documento;nome;endereco.municipio;endereco.uf\nmercado;52998224725;Ana;{cidade};SP\n"
+        );
+        c.importar(&muda, Formato::Csv, true).unwrap();
+        let e = c.resolver("mercado").unwrap().endereco.unwrap();
+        assert_eq!((e.cmun.as_str(), e.municipio.as_str()), (codigo, cidade));
+    }
+}
+
+/// O que fica do cadastro antigo com o que a planilha traz pode nao servir: a linha e' recusada, na previa tambem, e nada muda.
+#[test]
+fn a_mistura_que_nao_serve_e_recusada_na_previa_e_na_importacao() {
+    let pasta = PastaTemporaria::nova("cad-csv-mistura");
+    let c = abrir(&pasta).clientes();
+    c.importar(COM_ENDERECO, Formato::Csv, false).unwrap();
+    let nif = "apelido;nif;nome\npadaria;ABC123;Nova\n";
+    let p = c.prever_importacao(nif, Formato::Csv, true).unwrap();
+    assert_eq!((p.importacao.substituidos, p.recusadas.len()), (0, 1));
+    assert!(p.recusadas[0].starts_with("linha 2: documento:"), "{p:?}");
+    assert!(c.importar(nif, Formato::Csv, true).is_err());
+    assert_eq!(c.resolver("padaria").unwrap().nome, "Velha");
+}

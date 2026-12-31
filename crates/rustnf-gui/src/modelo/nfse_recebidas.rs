@@ -385,6 +385,8 @@ pub struct FilaNfse {
     pub ult_nsu: u64,
     /// Ate quando esperar; `None` se pode buscar.
     pub espera_ate: Option<DateTime<Utc>>,
+    /// O arquivo do cursor nao se le' agora: a tela nao pode dizer que nunca buscou.
+    pub nao_lida: bool,
 }
 
 impl FilaNfse {
@@ -412,12 +414,16 @@ impl FilaNfse {
                 .as_str()
                 .and_then(|t| DateTime::parse_from_rfc3339(t).ok())
                 .map(|t| t.with_timezone(&Utc)),
+            nao_lida: false,
         }
     }
 
     /// "Última busca: ..." ou a frase de quem nunca buscou.
     #[must_use]
     pub fn texto_da_ultima_busca(&self) -> String {
+        if self.nao_lida {
+            return "Não foi possível ler agora quando foi a última busca: o arquivo dela, na pasta de notas, está preso ou danificado.".into();
+        }
         match (self.espera_ate, self.ult_nsu) {
             (Some(ate), _) => format!(
                 "Última busca com a fila em dia: {} (horário de Brasília).",
@@ -433,7 +439,9 @@ impl FilaNfse {
     /// O botao fica desligado enquanto a espera vale; `agora` e' o relogio da janela.
     #[must_use]
     pub fn esperando(&self, agora: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        self.espera_ate.filter(|ate| *ate > agora)
+        // a espera e' de uma hora: a que passa de duas foi gravada com o relogio adiantado, e prenderia o botao por dias
+        self.espera_ate
+            .filter(|ate| *ate > agora && *ate <= agora + chrono::Duration::hours(2))
     }
 
     /// A frase da espera, para ficar ao lado do botao desligado.
@@ -741,6 +749,7 @@ mod testes {
         let andando = FilaNfse {
             ult_nsu: 50,
             espera_ate: None,
+            nao_lida: false,
         };
         assert!(andando
             .texto_da_ultima_busca()

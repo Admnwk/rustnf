@@ -160,6 +160,10 @@ impl DesfechoDoPedido {
             Some(a) => format!("{texto} Atenção: {}.", frase(a).trim_end_matches('.')),
             None => texto,
         };
+        let texto = match corpo["pedido_nao_fechado"].as_str() {
+            Some(a) => format!("{texto} Atenção: {}.", frase(a).trim_end_matches('.')),
+            None => texto,
+        };
         Self::Feito {
             titulo,
             texto,

@@ -210,7 +210,16 @@ impl NotasNfe {
     /// O estado da numeracao, ja com uma sequencia por ambiente (o arquivo de antes e' separado na leitura e gravado
     /// assim na primeira gravacao, em [`NotasNfe::travar`]).
     pub(super) fn estado(&self, indice: &Indice) -> Result<Estado, ErroNotas> {
-        Ok(ler_json::<Estado>(&self.pasta.join(ESTADO))?.separado(indice))
+        Ok(self.estado_gravado()?.separado(indice))
+    }
+
+    /// O `estado.json` como esta'. O de uma versao mais nova se recusa: regravado aqui, o que esta nao conhece sumiria.
+    fn estado_gravado(&self) -> Result<Estado, ErroNotas> {
+        let estado: Estado = ler_json(&self.pasta.join(ESTADO))?;
+        if estado.versao > VERSAO {
+            return Err(ErroNotas::MaisNovo);
+        }
+        Ok(estado)
     }
 
     pub(super) fn gravar_estado(&self, mut estado: Estado) -> Result<(), ErroNotas> {
@@ -222,7 +231,7 @@ impl NotasNfe {
     /// mudanca no indice: a separacao olha o indice, e olhar depois de uma nota nova mudaria a conta.
     pub(super) fn travar(&self) -> Result<Trava, ErroNotas> {
         let trava = Trava::obter(&self.pasta)?;
-        let estado: Estado = ler_json(&self.pasta.join(ESTADO))?;
+        let estado = self.estado_gravado()?;
         if estado.junto() {
             self.gravar_estado(estado.separado(&self.indice()?))?;
         }

@@ -18,8 +18,11 @@ use gpui_kit::{
 
 use super::pecas::{campo, faixa};
 use super::raiz::Raiz;
+use crate::modelo::ambiente::Ambiente;
 use crate::modelo::certificado::Gravidade;
-use crate::modelo::nfce_config::{CampoNfce, EstadoCsc, COLUNAS, LARGURAS, VERSOES_DO_QR};
+use crate::modelo::nfce_config::{
+    ambiente_da_nfce, CampoNfce, EstadoCsc, COLUNAS, LARGURAS, VERSOES_DO_QR,
+};
 
 impl Raiz {
     fn campo_nfce(
@@ -184,7 +187,21 @@ impl Raiz {
                             .icon(IconName::Delete)
                             .outline()
                             .disabled(ocupado || estado != EstadoCsc::Guardado)
-                            .on_click(cx.listener(|this, _, window, cx| this.apagar_csc(window, cx))),
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                // o da configuracao SALVA, que e' o que a faixa mostra como guardado
+                                let nfce = this.servicos.efetiva(&this.salvo).nfce;
+                                let ambiente = match ambiente_da_nfce(&nfce) {
+                                    Ambiente::Producao => "PRODUÇÃO",
+                                    Ambiente::Restrita => "homologação",
+                                };
+                                this.confirmar_e_apagar(
+                                    "Apagar o CSC do cofre?",
+                                    format!("É o CSC de {ambiente}. Sem ele o Caixa não emite nesse ambiente, e para voltar a emitir você precisará do código da SEFAZ outra vez."),
+                                    |r, window, cx| r.apagar_csc(window, cx),
+                                    window,
+                                    cx,
+                                );
+                            })),
                     ),
             )
             .children(resultado.map(|(ok, t)| {

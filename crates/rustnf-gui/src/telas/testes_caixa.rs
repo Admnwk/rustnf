@@ -526,6 +526,16 @@ fn sem_resposta_se_retoma_com_a_mesma_chave_sem_nota_gemea(cx: &mut TestAppConte
         (chave.as_str(), Situacao::Autorizada)
     );
     assert_eq!(c.transporte.chamadas_de(AUT), 1, "so' a tentativa original");
+    // o aviso do caixa acompanha, e o cupom ja' pode sair
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o aviso da nota autorizada", move |cx| {
+        cx.update(|cx| {
+            matches!(
+                caixa.read(cx).desfecho,
+                Some(DesfechoCaixa::Autorizada { .. })
+            )
+        })
+    });
 }
 
 #[gpui_kit::test]
@@ -790,8 +800,11 @@ fn o_csc_vai_para_o_cofre_e_nunca_para_o_arquivo(cx: &mut TestAppContext) {
             !r.ocupado.csc && r.csc == EstadoCsc::Guardado
         })
     });
-    let chave = format!("csc:{CNPJ}:homologacao:000001");
-    assert_eq!(c.cofre.ler(&chave).unwrap().unwrap().expor(), CSC_DE_TESTE);
+    let chave_do_csc = format!("csc:{CNPJ}:homologacao:000001");
+    assert_eq!(
+        c.cofre.ler(&chave_do_csc).unwrap().unwrap().expor(),
+        CSC_DE_TESTE
+    );
     let arquivo = std::fs::read_to_string(&c.arquivo).unwrap();
     assert!(
         !arquivo.contains(CSC_DE_TESTE),
@@ -814,6 +827,11 @@ fn o_csc_vai_para_o_cofre_e_nunca_para_o_arquivo(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     clicar(cx, &c, "nfce-apagar-csc");
+    assert!(
+        c.cofre.ler(&chave_do_csc).unwrap().is_some(),
+        "apagou sem perguntar"
+    );
+    clicar(cx, &c, "ok");
     let raiz = c.raiz.clone();
     esperar_ate(cx, "o CSC apagado", move |cx| {
         cx.update(|cx| {
@@ -821,7 +839,7 @@ fn o_csc_vai_para_o_cofre_e_nunca_para_o_arquivo(cx: &mut TestAppContext) {
             !r.ocupado.csc && r.csc == EstadoCsc::NaoGuardado
         })
     });
-    assert!(c.cofre.ler(&chave).unwrap().is_none());
+    assert!(c.cofre.ler(&chave_do_csc).unwrap().is_none());
 }
 
 #[gpui_kit::test]
@@ -1052,3 +1070,52 @@ fn o_cupom_nao_muda_durante_o_envio(cx: &mut TestAppContext) {
     assert_eq!(depois.itens, antes.itens);
     assert_eq!(depois.pagamentos, antes.pagamentos);
 }
+
+/// O cliente deu 20 num cupom de 31,80; o segundo Enter nao inventa o resto.
+#[gpui_kit::test]
+fn enter_repetido_no_valor_recebido_nao_inventa_dinheiro(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    digitar(cx, &c, "caixa-quantidade", "2");
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    digitar(cx, &c, "caixa-recebido", "20");
+    tecla(cx, &c, "enter");
+    tecla(cx, &c, "enter");
+    let (pagos, falta) = cx.update(|cx| {
+        let k = &c.caixa.read(cx).cupom;
+        let pagos: Vec<i64> = k.pagamentos.iter().map(|p| p.centavos).collect();
+        (pagos, k.falta())
+    });
+    assert_eq!((pagos, falta), (vec![2000], 1180));
+}
+
+/// Ponto no recebido e' centavo; `1.000` na quantidade pergunta em vez de virar 1.
+#[gpui_kit::test]
+fn ponto_no_caixa_nao_muda_o_valor_nem_a_quantidade(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    digitar(cx, &c, "caixa-quantidade", "1.000");
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    let (itens, erro) = cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        // CALADO-OK: teste: sem erro na tela, texto vazio
+        (k.cupom.itens.len(), k.erro.clone().unwrap_or_default())
+    });
+    assert_eq!(itens, 0);
+    assert!(erro.contains("1.000 pode ser 1000 ou 1."), "{erro}");
+    digitar(cx, &c, "caixa-quantidade", "2");
+    digitar(cx, &c, "caixa-busca", "C1");
+    tecla(cx, &c, "enter");
+    digitar(cx, &c, "caixa-desconto", "1.80");
+    digitar(cx, &c, "caixa-recebido", "10.50");
+    tecla(cx, &c, "enter");
+    let (desconto, falta) = cx.update(|cx| {
+        let k = &c.caixa.read(cx).cupom;
+        (k.desconto_centavos(), k.falta())
+    });
+    assert_eq!((desconto, falta), (180, 3000 - 1050));
+}
+
+mod usuario_desastrado;

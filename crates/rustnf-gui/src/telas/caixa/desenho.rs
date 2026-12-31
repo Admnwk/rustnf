@@ -298,6 +298,7 @@ impl TelaCaixa {
                         Button::new("caixa-novo-guardar")
                             .label("Guardar e pôr no cupom")
                             .primary()
+                            .disabled(self.gravando_o_novo)
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.guardar_o_produto_novo(window, cx);
                             })),
@@ -306,6 +307,7 @@ impl TelaCaixa {
                         Button::new("caixa-novo-cancelar")
                             .label("Cancelar")
                             .outline()
+                            .disabled(self.gravando_o_novo)
                             .on_click(cx.listener(|this, _, _, cx| this.fechar_o_cadastro(cx))),
                     ),
             )
@@ -389,7 +391,14 @@ impl TelaCaixa {
                             .ghost()
                             .small()
                             .disabled(travado)
-                            .on_click(cx.listener(move |this, _, _, cx| this.tirar_item(i, cx))),
+                            .on_click(cx.listener(
+                                move |this, ev: &gpui_kit::ClickEvent, _, cx| {
+                                    // o segundo clique do duplo tiraria o item que subiu para este lugar
+                                    if ev.click_count() < 2 {
+                                        this.tirar_item(i, cx);
+                                    }
+                                },
+                            )),
                     ),
             );
         }
@@ -816,6 +825,13 @@ impl TelaCaixa {
 
 impl Render for TelaCaixa {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.config_que_espera.is_some() && self.vendendo() {
+            cx.defer_in(window, |this, window, cx| {
+                if let Some((config, pronta)) = this.config_que_espera.take() {
+                    this.definir_config(config, pronta, window, cx);
+                }
+            });
+        }
         let largura = window.viewport_size().width - px(crate::telas::LARGURA_DA_LATERAL);
         let ao_lado = largura >= px(840.);
         let base = div()

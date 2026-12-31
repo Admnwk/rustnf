@@ -48,6 +48,32 @@ impl Raiz {
         });
     }
 
+    /// Pergunta antes de apagar um segredo que nao se le' de novo (o CSC, as chaves do Stripe).
+    pub(super) fn confirmar_e_apagar(
+        &mut self,
+        titulo: &'static str,
+        consequencia: String,
+        apagar: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let raiz = cx.entity();
+        let apagar = std::rc::Rc::new(apagar);
+        window.open_alert_dialog(cx, move |alerta, _, _| {
+            let (raiz, apagar) = (raiz.clone(), std::rc::Rc::clone(&apagar));
+            alerta
+                .title(titulo)
+                .description(consequencia.clone())
+                .confirm()
+                .ok_text("Apagar")
+                .cancel_text("Cancelar")
+                .on_ok(move |_, window, cx| {
+                    raiz.update(cx, |this, cx| apagar(this, window, cx));
+                    true
+                })
+        });
+    }
+
     fn abas(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let atual = Secao::TODAS
             .iter()

@@ -311,7 +311,6 @@ fn a_troca_com_tudo_em_andamento(cx: &mut TestAppContext, outra_pasta: bool) {
     assert_ne!(na_raiz, Some(proximo));
     cx.update_window(c.janela.into(), |_, window, cx| {
         c.tela.update(cx, |t, cx| {
-            t.senha_da_sessao = Some(Segredo::novo("da-empresa-de-antes".into()));
             t.abrir(0, window, cx);
             t.ajustar_a_numeracao(proximo, window, cx);
             let mut outra = t.config.clone();
@@ -320,7 +319,6 @@ fn a_troca_com_tudo_em_andamento(cx: &mut TestAppContext, outra_pasta: bool) {
                 outra.notas.pasta.push_str("-da-outra");
             }
             t.definir_config(outra, true, cx);
-            assert!(t.senha_da_sessao.is_none());
         });
     })
     .unwrap();

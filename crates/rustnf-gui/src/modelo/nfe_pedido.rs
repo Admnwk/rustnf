@@ -80,9 +80,11 @@ pub(super) fn item_json(
     if let Some(g) = nfe_ibscbs::grupo_json(d, i, c, regime, documento, &v) {
         m.insert("ibscbs".into(), g);
     }
-    let (pis, cofins) = pis_cofins_json(i, base, c, regime);
-    m.insert("pis".into(), pis);
-    m.insert("cofins".into(), cofins);
+    if !c.sem_pis_cofins() {
+        let (pis, cofins) = pis_cofins_json(i, base, c, regime);
+        m.insert("pis".into(), pis);
+        m.insert("cofins".into(), cofins);
+    }
     if let Some(g) = nfe_difal::grupo_json(d, i, c, base) {
         m.insert("icms_uf_dest".into(), g);
     }
@@ -132,6 +134,11 @@ pub(super) fn cst_do_pis(i: &ItemNfe, c: &ContextoNfe) -> String {
         )
 }
 
+/// O item leva o PIS e a COFINS calculados: CST tributado, enquanto os dois existem ([`ContextoNfe::sem_pis_cofins`]).
+pub(super) fn destaca_pis_cofins(i: &ItemNfe, c: &ContextoNfe) -> bool {
+    !c.sem_pis_cofins() && matches!(cst_do_pis(i, c).as_str(), "01" | "02")
+}
+
 /// O PIS e a COFINS que a nota destaca no item, em centavos.
 pub(super) fn pis_cofins_centavos(
     i: &ItemNfe,
@@ -139,7 +146,7 @@ pub(super) fn pis_cofins_centavos(
     c: &ContextoNfe,
     regime: Option<RegimePisCofins>,
 ) -> (i64, i64) {
-    if !matches!(cst_do_pis(i, c).as_str(), "01" | "02") {
+    if !destaca_pis_cofins(i, c) {
         return (0, 0);
     }
     let (ap, ac) = regime.map_or(("0", "0"), RegimePisCofins::aliquotas);

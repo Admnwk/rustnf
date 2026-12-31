@@ -182,7 +182,9 @@ impl TelaRecebidas {
             self.danfe = detalhe::EstadoDoDanfe::Parado;
             self.aviso_do_danfe = None;
             self.carga = Carga::Nova;
+            let busca = self.busca.read(cx).value().to_string();
             self.lista = ListaRecebidas::default();
+            self.lista.definir_busca(&busca);
             self.fila = FilaDaTela::default();
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
@@ -230,7 +232,14 @@ impl TelaRecebidas {
                 }
                 match r {
                     Ok((registros, fila)) => {
+                        // o foco e' da nota, nao da posicao: as que chegam empurram as outras
+                        let focada = (this.em_foco)
+                            .and_then(|i| this.lista.linha(i).map(|l| l.chave.clone()));
                         this.lista = this.lista.recarregada(&registros);
+                        this.em_foco = focada.and_then(|c| {
+                            (0..this.lista.quantas())
+                                .find(|i| this.lista.linha(*i).is_some_and(|l| l.chave == c))
+                        });
                         match fila {
                             Ok(fila) => this.fila = fila,
                             // a espera ja lida ainda vale, e a busca le o cursor de novo antes de sair
@@ -238,6 +247,8 @@ impl TelaRecebidas {
                         }
                         this.carga = Carga::Pronta;
                         this.marcar_o_fim_da_espera(cx);
+                        // respondida por outro lado, o detalhe seguia em "Falta responder"
+                        this.reler_o_detalhe(cx);
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),
                 }

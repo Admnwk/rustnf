@@ -10,7 +10,7 @@ use rustnf_app::config::Emitente;
 use serde::{Deserialize, Serialize};
 
 use super::mascara::{
-    filtrar_decimal, formatar_cep, formatar_ctribnac, formatar_data_br, formatar_dinheiro,
+    filtrar_decimal, filtrar_dinheiro, formatar_cep, formatar_ctribnac, formatar_data_br,
     formatar_documento, formatar_nbs, formatar_telefone, so_digitos,
 };
 
@@ -485,6 +485,21 @@ impl DadosNota {
         }
     }
 
+    /// O campo e' um valor em reais.
+    #[must_use]
+    pub fn e_dinheiro(campo: CampoNota) -> bool {
+        matches!(
+            campo,
+            CampoNota::ValorServico
+                | CampoNota::DescontoIncondicionado
+                | CampoNota::DescontoCondicionado
+                | CampoNota::Irrf
+                | CampoNota::Csll
+                | CampoNota::Previdencia
+                | CampoNota::PisBase
+        )
+    }
+
     /// O texto como a tela deve mostra-lo depois de digitado (a mascara de cada campo).
     #[must_use]
     pub fn normalizar(campo: CampoNota, texto: &str) -> String {
@@ -510,7 +525,7 @@ impl DadosNota {
             | CampoNota::Irrf
             | CampoNota::Csll
             | CampoNota::Previdencia
-            | CampoNota::PisBase => formatar_dinheiro(texto),
+            | CampoNota::PisBase => filtrar_dinheiro(texto),
             CampoNota::Competencia => formatar_data_br(texto),
             CampoNota::AliquotaIss
             | CampoNota::PercentualSn
@@ -699,7 +714,7 @@ mod testes {
             (CampoNota::Ctribnac, "140101", "14.01.01"),
             (CampoNota::Nbs, "126030000", "1.2603.00.00"),
             (CampoNota::CtribMun, "0012", "001"),
-            (CampoNota::ValorServico, "1234,5", "1.234,5"),
+            (CampoNota::ValorServico, "1234,5", "1234,5"),
             (CampoNota::DescontoIncondicionado, "10", "10"),
             (CampoNota::DescontoCondicionado, "0,5", "0,5"),
             (CampoNota::Competencia, "21112026", "21/11/2026"),
@@ -708,7 +723,7 @@ mod testes {
             (CampoNota::PercentualFederal, "13,45", "13,45"),
             (CampoNota::PercentualEstadual, "1", "1"),
             (CampoNota::PercentualMunicipal, "a2", "2"),
-            (CampoNota::Irrf, "1500", "1.500"),
+            (CampoNota::Irrf, "1500", "1500"),
             (CampoNota::Csll, "10,00", "10,00"),
             (CampoNota::Previdencia, "20", "20"),
             (CampoNota::PisCst, "012", "01"),

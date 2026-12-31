@@ -35,6 +35,13 @@ pub trait Item: Clone + std::fmt::Debug + Serialize + DeserializeOwned {
     /// O motivo, comecando pelo nome do campo.
     fn normalizar(&mut self) -> Result<(), String>;
 
+    /// Acerta o que ficou de `antes` e nao combina com o que a planilha (que so' tem `colunas`) trouxe.
+    fn depois_da_planilha(&mut self, _antes: &Self, _colunas: &[&str])
+    where
+        Self: Sized,
+    {
+    }
+
     /// O CPF/CNPJ, quando o cadastro tem (a resolucao tenta por ele).
     fn documento(&self) -> Option<&str> {
         None

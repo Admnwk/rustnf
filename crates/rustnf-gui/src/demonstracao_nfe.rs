@@ -103,6 +103,11 @@ struct Estado {
     autorizacoes: u32,
     perdida: Option<String>,
     consulta_perdida: bool,
+    /// As chaves que a SEFAZ autorizou, os numeros delas (`serie-numero`) e os eventos registrados: repetidos, sao recusados
+    /// como no servico de verdade.
+    autorizadas: std::collections::HashSet<String>,
+    numeros: std::collections::HashSet<String>,
+    eventos: std::collections::HashSet<String>,
     passo: Passo,
     atraso: Duration,
     chamadas: Vec<&'static str>,
@@ -130,6 +135,9 @@ impl TransporteNfeDemonstracao {
                 autorizacoes: 0,
                 perdida: None,
                 consulta_perdida: false,
+                autorizadas: std::collections::HashSet::new(),
+                numeros: std::collections::HashSet::new(),
+                eventos: std::collections::HashSet::new(),
                 passo: Passo::AoVivo,
                 atraso,
                 chamadas: Vec::new(),
@@ -212,9 +220,12 @@ impl TransporteNfeDemonstracao {
         self.com(|e| e.passo = p);
     }
 
-    /// A chave da nota que esta sem resposta: a consulta dela falha na primeira vez do roteiro `SemResposta`.
+    /// A chave da nota que esta sem resposta: a SEFAZ a autorizou, e a resposta se perdeu no caminho. A consulta dela falha na primeira vez do roteiro `SemResposta`.
     pub fn marcar_pendente(&self, chave: &str) {
-        self.com(|e| e.pendente = Some(chave.to_string()));
+        self.com(|e| {
+            e.autorizou(chave);
+            e.pendente = Some(chave.to_string());
+        });
     }
 }
 
@@ -316,6 +327,11 @@ impl Estado {
         format!("1352600{:08}", self.protocolo)
     }
 
+    fn autorizou(&mut self, chave: &str) {
+        self.autorizadas.insert(chave.to_string());
+        self.numeros.insert(numero_da_chave(chave));
+    }
+
     /// Esta e' a primeira vez desta chave de pedido? So' o roteiro `SemResposta` perde a primeira.
     fn primeira_vez(&mut self, chave: &str) -> bool {
         let n = self.tentativas.entry(chave.to_string()).or_insert(0);
@@ -368,6 +384,7 @@ impl Estado {
                     self.autorizacoes += 1;
                     match self.emissao {
                         RoteiroEmissao::SemResposta if self.autorizacoes == 1 => {
+                            self.autorizou(chave);
                             self.perdida = Some(chave.to_string());
                             return Err(FalhaRede::Tempo);
                         }
@@ -396,7 +413,29 @@ impl Estado {
                         }
                         _ => {}
                     }
+                    let repetida = if self.autorizadas.contains(chave) {
+                        Some(("204", "Rejeicao: Duplicidade de NF-e"))
+                    } else if self.numeros.contains(&numero_da_chave(chave)) {
+                        Some((
+                            "539",
+                            "Rejeicao: Duplicidade de NF-e com diferenca na Chave de Acesso",
+                        ))
+                    } else {
+                        None
+                    };
+                    if let Some((cstat, motivo)) = repetida {
+                        return ok(
+                            AUT,
+                            &format!(
+                                "<retEnviNFe versao=\"4.00\" xmlns=\"{NS}\"><tpAmb>2</tpAmb><verAplic>DEMO_NFE_1</verAplic>\
+                                 <cStat>104</cStat><xMotivo>Lote processado</xMotivo><cUF>35</cUF>\
+                                 <dhRecbto>2026-10-03T09:00:05-03:00</dhRecbto>{}</retEnviNFe>",
+                                prot(chave, cstat, motivo, "")
+                            ),
+                        );
+                    }
                 }
+                self.autorizou(chave);
                 let nprot = self.novo_protocolo();
                 ok(
                     AUT,
@@ -429,6 +468,16 @@ impl Estado {
                 {
                     return Err(FalhaRede::Tempo);
                 }
+                if !semeando && !self.autorizadas.contains(chave) {
+                    return ok(
+                        CON,
+                        &format!(
+                            "<retConsSitNFe versao=\"4.00\" xmlns=\"{NS}\"><tpAmb>2</tpAmb><verAplic>DEMO_NFE_1</verAplic>\
+                             <cStat>217</cStat><xMotivo>Rejeicao: NF-e nao consta na base de dados da SEFAZ</xMotivo>\
+                             <cUF>35</cUF><dhRecbto>2026-10-03T09:00:20-03:00</dhRecbto><chNFe>{chave}</chNFe></retConsSitNFe>"
+                        ),
+                    );
+                }
                 let nprot = self.novo_protocolo();
                 ok(
                     CON,
@@ -446,6 +495,11 @@ impl Estado {
                 let seq = entre(corpo, "<nSeqEvento>", "</nSeqEvento>");
                 if perde_a_primeira(self, &format!("evento-{tipo}-{chave}-{seq}")) {
                     return Err(FalhaRede::Tempo);
+                }
+                if self.roteiro != RoteiroNfe::Rejeitado
+                    && !self.eventos.insert(format!("{tipo}-{chave}-{seq}"))
+                {
+                    return resposta_do_evento(corpo, "573", "Rejeicao: Duplicidade de Evento", "");
                 }
                 if tipo.starts_with("2102") {
                     // a resposta do destinatario (manifestacao): o roteiro `rejeitado` a recusa com 596
@@ -499,7 +553,15 @@ impl Estado {
                 if perde_a_primeira(self, &faixa) {
                     return Err(FalhaRede::Tempo);
                 }
-                if self.roteiro == RoteiroNfe::Rejeitado {
+                // CALADO-OK: demonstracao: faixa sem numero nao tem nota usada
+                let serie: u32 = entre(corpo, "<serie>", "</serie>").parse().unwrap_or(0);
+                // CALADO-OK: demonstracao: faixa sem numero nao tem nota usada
+                let de: u64 = entre(corpo, "<nNFIni>", "</nNFIni>").parse().unwrap_or(0);
+                // CALADO-OK: demonstracao: faixa sem numero nao tem nota usada
+                let ate: u64 = entre(corpo, "<nNFFin>", "</nNFFin>").parse().unwrap_or(0);
+                let usado = (de..=ate.min(de + 10_000))
+                    .any(|n| self.numeros.contains(&format!("{serie}-{n}")));
+                if self.roteiro == RoteiroNfe::Rejeitado || usado {
                     return resposta_da_inutilizacao(
                         corpo,
                         "241",
@@ -512,6 +574,15 @@ impl Estado {
             }
         }
     }
+}
+
+/// `serie-numero` de uma chave de NF-e, sem zeros a esquerda.
+fn numero_da_chave(chave: &str) -> String {
+    let n = |de: usize, ate: usize| -> u64 {
+        // CALADO-OK: demonstracao: a chave e' sempre a que ela mesma gerou
+        chave.get(de..ate).and_then(|t| t.parse().ok()).unwrap_or(0)
+    };
+    format!("{}-{}", n(22, 25), n(25, 34))
 }
 
 #[async_trait]

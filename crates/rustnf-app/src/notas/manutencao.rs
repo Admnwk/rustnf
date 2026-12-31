@@ -70,6 +70,18 @@ pub fn csv(registros: &[Registro]) -> String {
     saida
 }
 
+/// O primeiro nome de lista que ainda nao existe em `destino`: `notas.csv`, `notas-2.csv`, `notas-3.csv`...
+#[must_use]
+pub fn nome_livre_da_lista(destino: &Path) -> String {
+    if !destino.join(LISTA_CSV).exists() {
+        return LISTA_CSV.to_string();
+    }
+    (2..)
+        .map(|n| format!("notas-{n}.csv"))
+        .find(|nome| !destino.join(nome).exists())
+        .unwrap_or_else(|| LISTA_CSV.to_string())
+}
+
 /// O que [`Notas::exportar`] fez.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Exportadas {
@@ -114,6 +126,41 @@ pub(super) fn subpastas(pasta: &Path, digitos: usize) -> Result<Vec<PathBuf>, Er
     Ok(saida)
 }
 
+/// A lista vazia porque o arquivo `indice` sumiu, com notas na pasta, nao e' "nenhuma nota": e' erro, e diz como refazer.
+pub(super) fn conferir_se_o_indice_sumiu(pasta: &Path, indice: &str) -> Result<(), ErroNotas> {
+    let ha = |c: &Path| crate::disco::ha(c).map_err(|_| ErroNotas::Leitura);
+    if ha(&pasta.join(indice))? || !ha(pasta)? {
+        return Ok(());
+    }
+    for ano in subpastas(pasta, 4)? {
+        for mes in subpastas(&ano, 2)? {
+            for e in crate::disco::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
+                let e = e.map_err(|_| ErroNotas::Leitura)?;
+                let nome = e.file_name();
+                let nome = nome.to_string_lossy();
+                // sem saber o que e', conta como nota: na duvida, a lista sumiu
+                let pasta = e.file_type().is_ok_and(|t| t.is_dir());
+                if nome.ends_with(".xml") && !nome.starts_with('.') && !pasta {
+                    return Err(ErroNotas::IndiceSumiu);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Grava a lista vazia antes do primeiro XML da pasta. Sem ela, a gravacao que falha entre o XML e a lista deixaria a primeira
+/// nota com cara de lista sumida, e nem a retomada rodaria.
+pub(super) fn a_lista_nasce_antes(
+    indice: &Path,
+    vazia: &impl serde::Serialize,
+) -> Result<(), ErroNotas> {
+    if crate::disco::ha(indice).map_err(|_| ErroNotas::Leitura)? {
+        return Ok(());
+    }
+    super::gravar_json(indice, vazia)
+}
+
 impl Notas {
     /// A linha do indice de uma nota.
     ///
@@ -142,6 +189,20 @@ impl Notas {
         registros: &[Registro],
         destino: &Path,
     ) -> Result<Exportadas, ErroNotas> {
+        self.exportar_com_a_lista(registros, destino, LISTA_CSV)
+    }
+
+    /// [`Notas::exportar`] com o nome da lista: a janela usa o de [`nome_livre_da_lista`], para nao trocar a de outro mes.
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Notas::exportar`].
+    pub fn exportar_com_a_lista(
+        &self,
+        registros: &[Registro],
+        destino: &Path,
+        lista: &str,
+    ) -> Result<Exportadas, ErroNotas> {
         crate::disco::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
         let mut saida = Exportadas::default();
         for r in registros {
@@ -155,7 +216,7 @@ impl Notas {
                 None => saida.sem_xml.push(r.chave.clone()),
             }
         }
-        atomico::gravar(&destino.join(LISTA_CSV), csv(registros).as_bytes())
+        atomico::gravar(&destino.join(lista), csv(registros).as_bytes())
             .map_err(|_| ErroNotas::Gravacao)?;
         Ok(saida)
     }
@@ -188,10 +249,10 @@ impl Notas {
     /// [`ErroNotas::Leitura`], [`ErroNotas::Gravacao`] ou [`ErroNotas::Bloqueada`].
     pub fn reindexar(&self) -> Result<Reindexado, ErroNotas> {
         let _trava = Trava::obter(&self.pasta)?;
-        let anterior = self.indice();
+        let anterior = self.indice_do_arquivo();
         // o que nao se le' agora pode estar bom: refazer sem ele perderia o que so' ele sabe
-        if matches!(anterior, Err(ErroNotas::Leitura)) {
-            return Err(ErroNotas::Leitura);
+        if let Err(e @ (ErroNotas::Leitura | ErroNotas::MaisNovo)) = anterior {
+            return Err(e);
         }
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),

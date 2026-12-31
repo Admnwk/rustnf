@@ -227,17 +227,25 @@ impl Trilha {
         let mes = linha.quando.get(..7).ok_or(Erro::Interno)?;
         let mut texto = serde_json::to_string(linha).map_err(|_| Erro::Interno)?;
         texto.push('\n');
-        crate::disco::create_dir_all(self.pasta()).map_err(|_| Erro::Interno)?;
+        let nao_grava = |e: std::io::Error| {
+            // a causa vai para o log de quem opera; a resposta nao leva caminho nem texto do sistema
+            eprintln!(
+                "aviso: a trilha nao gravou em {}: {e}",
+                self.pasta().display()
+            );
+            Erro::Interno
+        };
+        crate::disco::create_dir_all(self.pasta()).map_err(nao_grava)?;
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut arquivo = crate::atomico::reservado()
             .create(true)
             .append(true)
             .open(self.pasta().join(format!("{mes}.jsonl")))
-            .map_err(|_| Erro::Interno)?;
+            .map_err(nao_grava)?;
         arquivo
             .write_all(texto.as_bytes())
             .and_then(|()| arquivo.sync_all())
-            .map_err(|_| Erro::Interno)
+            .map_err(nao_grava)
     }
 
     /// As linhas de um mes (`AAAA-MM`; sem ele, o mes de `agora`), da mais antiga para a mais nova. O mes e' o do

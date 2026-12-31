@@ -401,6 +401,18 @@ pub async fn com_chave<T, F: Future<Output = Result<T, Erro>>>(
     }
 }
 
+/// O resumo (sha256) da chave em curso, como no nome do arquivo dela; `None` = emissao sem chave.
+pub(crate) fn em_curso() -> Option<String> {
+    EM_CURSO
+        .try_with(|a| {
+            a.caminho
+                .file_stem()
+                .map(|n| n.to_string_lossy().into_owned())
+        })
+        .ok()
+        .flatten()
+}
+
 /// O que a chamada anterior com a chave em curso deixou (`None` sem chave ou na primeira vez).
 pub(crate) fn anterior() -> Option<Registro> {
     EM_CURSO.try_with(|a| a.anterior.clone()).ok().flatten()

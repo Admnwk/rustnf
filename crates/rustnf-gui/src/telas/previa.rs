@@ -106,9 +106,20 @@ impl TelaPrevia {
                 &e,
                 window,
                 move |this, entrada, evento: &InputEvent, window, cx| {
-                    if matches!(evento, InputEvent::Change) {
-                        let texto = entrada.read(cx).value().to_string();
-                        this.ao_digitar(campo, &texto, window, cx);
+                    let dinheiro = !matches!(campo, CampoPrevia::Data | CampoPrevia::ClassTrib);
+                    match evento {
+                        InputEvent::Change => {
+                            let texto = entrada.read(cx).value().to_string();
+                            this.ao_digitar(campo, &texto, window, cx);
+                        }
+                        InputEvent::Focus if dinheiro => {
+                            super::digitacao::entrar_no_dinheiro(entrada, window, cx);
+                        }
+                        InputEvent::Blur if dinheiro => {
+                            let texto = super::digitacao::sair_do_dinheiro(entrada, window, cx);
+                            this.dados.definir(campo, &texto);
+                        }
+                        _ => {}
                     }
                 },
             ));
@@ -202,7 +213,7 @@ impl TelaPrevia {
         let normal = self.dados.definir(campo, texto);
         if normal != texto {
             if let Some(e) = self.entradas.get(&campo) {
-                e.update(cx, |e, cx| e.set_value(normal, window, cx));
+                super::digitacao::reescrever(e, &normal, window, cx);
             }
         }
         self.mexeu = true;

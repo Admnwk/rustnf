@@ -839,14 +839,14 @@ struct Exemplo {
     primeiro: String,
 }
 
-/// Cada operacao, com cada defeito, falhando em cada chamada.
-fn percorrer(operacoes: Vec<Operacao>, resto: usize) {
+/// Cada operacao, com cada defeito, falhando em cada chamada. `(parte, de)`: so' as operacoes dessa parte, para rodarem em testes separados.
+fn percorrer(operacoes: Vec<Operacao>, (parte, de): (usize, usize)) {
     let mut achados: BTreeMap<String, Exemplo> = BTreeMap::new();
     let mut rodadas = 0;
     // CALADO-OK: sem a variavel, rodam todas as operacoes
     let so = std::env::var("RUSTNF_OPERACAO").ok();
     for (_, op) in operacoes.into_iter().enumerate().filter(|(i, op)| {
-        i % 2 == resto
+        i % de == parte
             && so
                 .as_deref()
                 .is_none_or(|s| s.split('/').any(|s| s == op.nome))
@@ -1126,21 +1126,31 @@ fn a_leitura_que_falha_em_cada_ponto_e_erro_e_nunca_um_resultado_menor() {
 }
 
 #[test]
-fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_pares() {
-    percorrer(operacoes(), 0);
+fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_parte_1() {
+    percorrer(operacoes(), (0, 4));
 }
 
 #[test]
-fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_impares() {
-    percorrer(operacoes(), 1);
+fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_parte_2() {
+    percorrer(operacoes(), (1, 4));
+}
+
+#[test]
+fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_parte_3() {
+    percorrer(operacoes(), (2, 4));
+}
+
+#[test]
+fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_nota_operacoes_parte_4() {
+    percorrer(operacoes(), (3, 4));
 }
 
 #[test]
 fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_recebida_operacoes_pares() {
-    percorrer(recebidas::operacoes(), 0);
+    percorrer(recebidas::operacoes(), (0, 2));
 }
 
 #[test]
 fn a_pasta_que_falha_em_cada_ponto_nao_mente_nem_perde_a_recebida_operacoes_impares() {
-    percorrer(recebidas::operacoes(), 1);
+    percorrer(recebidas::operacoes(), (1, 2));
 }

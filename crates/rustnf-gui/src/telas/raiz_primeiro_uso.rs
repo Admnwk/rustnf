@@ -67,12 +67,16 @@ impl Raiz {
         self.erros_externos.remove(&Campo::Senha);
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let r: Result<Option<ErroTela>, ErroTela> = cx
+            let r: Result<(Option<ErroTela>, Vec<String>), ErroTela> = cx
                 .background_spawn(async move {
-                    match digitada {
+                    // o vencido (ou ainda nao valido) nao emite nada: o passo nao segue com ele. O de outro CNPJ avisa
+                    let info = servicos.testar_certificado(&config, digitada.as_ref())?;
+                    if let Some(problema) = info.problema {
+                        return Err(ErroTela::Certificado(problema));
+                    }
+                    let guardou = match digitada {
+                        // so' guarda a senha que de fato abre o certificado
                         Some(senha) => {
-                            // so' guarda a senha que de fato abre o certificado
-                            servicos.testar_certificado(&config, Some(&senha))?;
                             if servicos.cofre_desligado() {
                                 Ok(Some(ErroTela::Cofre(
                                     rustnf_app::cofre::ErroCofre::Desligado,
@@ -82,17 +86,23 @@ impl Raiz {
                                 Ok(None)
                             }
                         }
-                        None => {
-                            servicos.testar_certificado(&config, None)?;
-                            Ok(None)
-                        }
-                    }
+                        None => Ok(None),
+                    };
+                    guardou.map(|g| (g, info.avisos))
                 })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.ocupado.passo = false;
                 match r {
-                    Ok(aviso) => {
+                    Ok((aviso, avisos)) => {
+                        if !avisos.is_empty() {
+                            window.push_notification(
+                                Notification::warning(avisos.join(" "))
+                                    .title("Confira o certificado")
+                                    .autohide(false),
+                                cx,
+                            );
+                        }
                         if let Some(a) = aviso {
                             window.push_notification(
                                 Notification::warning(a.texto()).title("Senha não guardada"),

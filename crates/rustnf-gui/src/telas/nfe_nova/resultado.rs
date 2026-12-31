@@ -628,6 +628,28 @@ impl NovaNfe {
                     .when(!nova && retomar, |b| b.outline())
                     .on_click(cx.listener(|this, _, _, cx| this.ver_na_lista(cx))),
             )
+            .when(self.pode_voltar_a_venda(), |d| {
+                let outra_empresa = self
+                    .config_que_espera
+                    .as_ref()
+                    .is_some_and(|(c, _)| crate::servicos::outra_empresa(&self.config, c));
+                d.when(outra_empresa, |d| {
+                    d.child(
+                        div()
+                            .id("nfe-venda-da-empresa-de-antes")
+                            .test_support()
+                            .text_sm()
+                            .child("As Configurações mudaram depois deste envio: ao voltar, esta venda fica no rascunho da empresa de antes."),
+                    )
+                })
+                .child(
+                    Button::new("nfe-voltar-a-venda")
+                        .label("Voltar a esta venda")
+                        .icon(IconName::ArrowLeft)
+                        .outline()
+                        .on_click(cx.listener(|this, _, _, cx| this.voltar_a_venda(cx))),
+                )
+            })
             .when(nova, |d| {
                 d.child(
                     Button::new("nfe-nova-nota-limpa")

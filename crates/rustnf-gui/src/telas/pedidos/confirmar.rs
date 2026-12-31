@@ -36,7 +36,8 @@ impl TelaPedidos {
         let Some(a) = self.pedido_escolhido().cloned() else {
             return;
         };
-        if a.estado != Estado::Aguardando || matches!(self.fase, Fase::Trabalhando { .. }) {
+        let espera = a.estado == Estado::Aguardando || a.abandonado(chrono::Utc::now());
+        if !espera || matches!(self.fase, Fase::Trabalhando { .. }) {
             return;
         }
         let frase = frase_da_confirmacao(&a);
@@ -169,13 +170,29 @@ impl TelaPedidos {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(a) = self.pedido_escolhido().cloned() else {
+        let Some(id) = self.escolhido.clone() else {
             return;
         };
-        if matches!(self.fase, Fase::Trabalhando { .. }) || a.estado != Estado::Aguardando {
+        self.confirmar_o(id, acima, digitada, window, cx);
+    }
+
+    /// Confirma o pedido `id`, que nao e' necessariamente o que esta aberto agora: enquanto o certificado abria ou a senha era
+    /// digitada, a pessoa pode ter clicado em outro.
+    fn confirmar_o(
+        &mut self,
+        id: String,
+        acima: bool,
+        digitada: Option<Segredo>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(a) = self.pedidos.iter().find(|a| a.id == id).cloned() else {
+            return;
+        };
+        let espera = a.estado == Estado::Aguardando || a.abandonado(chrono::Utc::now());
+        if matches!(self.fase, Fase::Trabalhando { .. }) || !espera {
             return;
         }
-        let id = a.id.clone();
         let Some(acao) = Acao::de_nome(&a.acao) else {
             self.fase = Fase::Desfecho {
                 id,
@@ -211,9 +228,10 @@ impl TelaPedidos {
             let preparo = match classificar(preparo, digitou) {
                 Credencial::Pronta(p) => *p,
                 Credencial::PedirSenha(erro) => {
+                    let id = id.clone();
                     this.update_in(cx, |this, window, cx| {
                         this.fase = Fase::Parada;
-                        this.pedir_senha(acima, erro, window, cx);
+                        this.pedir_senha(id, acima, erro, window, cx);
                     })
                     .ok();
                     return;
@@ -302,6 +320,7 @@ impl TelaPedidos {
     /// Pede a senha do certificado (veja `telas::senha`): ela vale so' para esta confirmacao e nao e' guardada.
     fn pedir_senha(
         &mut self,
+        id: String,
         acima: bool,
         erro: Option<String>,
         window: &mut Window,
@@ -315,14 +334,14 @@ impl TelaPedidos {
             |this, dialogo, evento: &EventoSenha, window, cx| {
                 this.sub_senha = None;
                 let pedida = this.senha_pedida.take();
-                if let (EventoSenha::Usada, Some((_, acima))) = (evento, pedida) {
+                if let (EventoSenha::Usada, Some((_, id, acima))) = (evento, pedida) {
                     let senha = dialogo.update(cx, |d, _| d.tomar());
-                    this.confirmar(acima, senha, window, cx);
+                    this.confirmar_o(id, acima, senha, window, cx);
                 }
             },
         );
         self.sub_senha = Some(sub);
-        self.senha_pedida = Some((dialogo.clone(), acima));
+        self.senha_pedida = Some((dialogo.clone(), id, acima));
         DialogoSenha::abrir(&dialogo, window, cx);
     }
 }

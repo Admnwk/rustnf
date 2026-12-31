@@ -894,7 +894,7 @@ documento mascarado) e pedindo o apelido exato. Nenhum pedido é emitido com um 
 $ rustnf clientes gravar --arquivo padaria.json
 $ rustnf clientes listar --busca pao
 $ rustnf clientes importar clientes.csv                 # CSV (`;` ou `,`, UTF-8 com ou sem BOM) ou JSON; tudo ou nada
-$ rustnf clientes importar clientes.csv --substituir    # o apelido que ja existe troca o cadastro inteiro
+$ rustnf clientes importar clientes.csv --substituir    # o apelido que ja existe troca as colunas que a planilha tem
 $ rustnf clientes exportar --csv --saida clientes.csv   # o que se exporta se importa de volta igual
 $ rustnf servicos gravar --arquivo revisao.json
 $ rustnf produtos importar produtos.csv                 # codigo;descricao;ncm;unidade;valor_unitario;icms.codigo;pis.cst;...
@@ -1137,7 +1137,9 @@ chave de acesso conferida.
   fica sem nota, o programa não o reaproveita e nada se envia.
 * Nota **pendente** (enviada sem resultado) conta como gasta até se saber: ela pode ter sido autorizada. Por isso a
   NF-e assinada é gravada antes do envio.
-* **Emissões ao mesmo tempo** na mesma pasta (duas janelas, vários processos) levam números seguidos. Sem `numero` no pedido,
+* **Emissões ao mesmo tempo** na mesma pasta (duas janelas, vários processos, computadores numa pasta de rede) levam números seguidos.
+  **Pasta sincronizada por nuvem (OneDrive, Dropbox, Google Drive) serve para UM computador emitir:** a trava não atravessa a sincronização, e
+  dois computadores usariam o mesmo número. As Configurações avisam quando a pasta é uma dessas. Sem `numero` no pedido,
   a nota que perdeu o número para outra emissão é montada e assinada de novo com o seguinte. O `numero` que o pedido traz
   nunca muda: ocupado, é recusado.
 * **Homologação e produção têm numeração separada**, na mesma pasta e na mesma série: a nota de teste não gasta o número
@@ -1470,7 +1472,7 @@ espera 10 segundos antes de derrubar o programa: dê-lhe 200 (`--stop-timeout 20
 | `GET /dps/{id}` | (`?com_nota=true` busca a nota) | a chave que a DPS gerou (só com emissão) |
 | `GET /nfse/{chave}/eventos/{tipo}/{sequencia}` | | o evento, conferido com a chave e o tipo (só com emissão) |
 | `POST /eventos` | `{"chave","tipo","motivo","justificativa"}` | JSON do resultado (só com emissão) |
-| `GET /notas` | (`?modelo=nfse\|nfe\|nfce`, obrigatório; `&de=`, `&ate=`, `&situacao=`, `&busca=`, `&limite=`, `&pular=`) | uma página das notas **emitidas** que estão na pasta: `{"modelo","total","pular","faltam","notas":[...]}`, com o documento do cliente mascarado, sem rede (só com emissão) |
+| `GET /notas` | (`?modelo=nfse\|nfe\|nfce`, obrigatório; `&de=`, `&ate=`, `&situacao=`, `&busca=`, `&limite=`, `&pular=` ou `&depois_de=`) | uma página das notas **emitidas** que estão na pasta: `{"modelo","total","pular","faltam","notas":[...]}`, com o documento do cliente mascarado, sem rede (só com emissão) |
 | `GET /notas/totais` | (`?mes=AAAA-MM`, `&por=competencia\|emissao`) | quanto a empresa faturou no mês, por modelo e no total, como o `rustnf notas totais --json` (só com emissão) |
 | `GET /notas/pacote` | (os mesmos) | `application/zip`: o pacote do mês para o contador, o mesmo do `rustnf notas exportar --zip`; mês sem nota é 404 (só com emissão) |
 | `GET /notas/numeros` | (`?modelo=`, `&serie=`) | o próximo número de cada modelo e, na NF-e e na NFC-e, os números pulados em faixas (só com emissão) |
@@ -1499,7 +1501,8 @@ Com `--token-preparar-env`, as rotas de efeito fiscal (`/emitir`, `/cancelar`, `
 
 Nas rotas `/notas`, `/notas/totais`, `/notas/pacote` e `/notas/numeros`, um parâmetro de nome errado ou repetido é recusado (400), para um filtro
 ignorado não devolver as notas de todos os clientes como se fossem as pedidas. A lista traz 100 notas por página (`limite`, no máximo 1000) e diz em
-`faltam` quantas ficaram para a próxima (`pular`). Sem `mes`, vale o mês de hoje em Brasília. A nota de homologação só entra nos totais e no
+`faltam` quantas ficaram para a próxima (`pular`). A lista vai da mais nova para a mais velha: para uma nota
+emitida entre duas páginas não repetir nenhuma, peça a seguinte com `depois_de` (a `chave` da última nota que veio) no lugar de `pular`. Sem `mes`, vale o mês de hoje em Brasília. A nota de homologação só entra nos totais e no
 pacote do modelo que está configurado em teste, e o corpo diz quantas entraram (`homologacao_dentro`) ou ficaram fora (`homologacao_fora`). O que ficou
 incompleto no pacote está no `LEIA-ME.txt` dentro dele.
 

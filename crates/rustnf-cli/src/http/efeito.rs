@@ -211,7 +211,17 @@ impl Estado {
             let previa = previa.ok_or(Erro::Interno)?;
             guardar(self, &quem, acao, args, previa).and_then(|(a, corpo)| {
                 if let Some(i) = &idem {
-                    i.anotar_aguardando(&a.id)?;
+                    if let Err(e) = i.anotar_aguardando(&a.id) {
+                        // sem a chave anotada, a repeticao criaria outro pedido igual: este sai da fila
+                        rustnf_app::aguardando::Armazem::abrir(self.raiz().ok_or(Erro::Interno)?)
+                            .recusar(
+                            &a.id,
+                            "a chave de idempotência não gravou; quem pediu repete",
+                            "rustnf",
+                            Utc::now(),
+                        )?;
+                        return Err(e);
+                    }
                 }
                 Ok((
                     Efeito {

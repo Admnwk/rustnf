@@ -147,7 +147,8 @@ pub struct ArgImportarCadastro {
     /// Arquivo CSV ou JSON. O formato vem da extensao (`.csv`, `.json`) ou, na falta dela, do conteudo. `-` le do stdin.
     #[arg(value_name = "ARQUIVO")]
     pub arquivo: String,
-    /// O apelido (ou codigo) que ja existe troca o cadastro inteiro, em vez de recusar a importacao.
+    /// O apelido (ou codigo) que ja existe e' trocado, em vez de recusar a importacao: no JSON, o cadastro inteiro; no CSV, so' as
+    /// colunas que a planilha tem (celula vazia apaga o campo).
     #[arg(long)]
     pub substituir: bool,
 }

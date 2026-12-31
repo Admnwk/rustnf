@@ -365,3 +365,29 @@ fn a_marca_de_cada_ferramenta_combina_com_a_classe() {
         assert!(combina, "{}: {:?} e {:?}", f.nome, f.classe, f.uso);
     }
 }
+
+/// Onde as recebidas comecam nao volta atras, e o token que so' le nao decide isso pela empresa.
+#[tokio::test]
+async fn o_token_de_leitura_nao_escolhe_o_comeco_das_recebidas() {
+    let p = Pasta::nova();
+    let app = app(&p);
+    let pedido = json!({"desde": "2026-12-01"});
+    let a = format!("Bearer {LEITURA}");
+    let (st, _, c) = enviar(
+        &app,
+        requisicao(
+            "POST",
+            "/recebidas/sincronizar",
+            &[
+                ("authorization", a.as_str()),
+                ("content-type", "application/json"),
+            ],
+            pedido.to_string().into_bytes(),
+        ),
+    )
+    .await;
+    assert_eq!(st, StatusCode::FORBIDDEN, "{}", String::from_utf8_lossy(&c));
+    let r = ferramenta(&app, "sincronizar_nfse_recebidas", pedido).await;
+    assert_eq!(r["isError"], true, "{r}");
+    assert!(r.to_string().contains("nao tem volta"), "{r}");
+}

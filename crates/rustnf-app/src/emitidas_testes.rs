@@ -109,6 +109,39 @@ fn a_pagina_diz_quantas_o_filtro_achou_e_quantas_faltam() {
     assert!(v["notas"].as_array().unwrap().is_empty());
 }
 
+/// A nota emitida entre duas paginas nao repete nenhuma quando se pede `depois_de`.
+#[test]
+fn a_pagina_depois_de_uma_nota_nao_repete_quando_sai_outra() {
+    let p = PastaTemporaria::nova("emitidas-depois-de");
+    for n in 1..=4 {
+        nfse(p.caminho(), n, u8::try_from(n).unwrap(), 1);
+    }
+    let numeros = |v: &Value| -> Vec<String> {
+        let notas = v["notas"].as_array().unwrap();
+        (notas
+            .iter()
+            .map(|n| n["numero"].as_str().unwrap().to_string()))
+        .collect()
+    };
+    let v = listar(p.caminho(), &pedido(json!({"modelo": "nfse", "limite": 2}))).unwrap();
+    assert_eq!(numeros(&v), ["4", "3"]);
+    let ultima = v["notas"][1]["chave"].clone();
+    nfse(p.caminho(), 5, 5, 1);
+    let v = listar(
+        p.caminho(),
+        &pedido(json!({"modelo": "nfse", "limite": 2, "depois_de": ultima})),
+    )
+    .unwrap();
+    assert_eq!(numeros(&v), ["2", "1"]);
+    assert_eq!((&v["pular"], &v["faltam"]), (&json!(3), &json!(0)));
+    for torto in [
+        json!({"modelo": "nfse", "depois_de": "nao-esta-aqui"}),
+        json!({"modelo": "nfse", "depois_de": ultima, "pular": 1}),
+    ] {
+        assert!(listar(p.caminho(), &pedido(torto)).is_err());
+    }
+}
+
 #[test]
 fn o_documento_do_cliente_sai_mascarado_e_a_nota_diz_o_ambiente() {
     let p = PastaTemporaria::nova("emitidas-mascara");

@@ -11,7 +11,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgb, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
 };
 
 use super::{Concluida, Fase, NovaNota};
@@ -240,6 +240,19 @@ impl NovaNota {
                             .child(div().font_semibold().child("Sem resposta da Sefin")),
                     )
                     .child(div().text_sm().child(texto))
+                    .when(self.config_que_espera.is_some(), |d| {
+                        d.child(
+                            div()
+                                .id("tentativa-de-outra-configuracao")
+                                .test_support()
+                                .text_sm()
+                                .font_semibold()
+                                .child(format!(
+                                    "As Configurações mudaram depois deste envio. A tentativa continua em {}, com os dados e a pasta de antes; as configurações novas valem assim que ela terminar.",
+                                    self.ambiente().selo()
+                                )),
+                        )
+                    })
                     .child(div().text_sm().child(format!(
                         "Pedido congelado: DPS nº {}, série {}. O formulário fica travado até esta tentativa ter um desfecho.",
                         tentativa.numero, tentativa.serie
@@ -315,6 +328,17 @@ impl NovaNota {
                 faixa(Gravidade::Aviso, d, cx)
                     .id("aviso-de-desistencia")
                     .into_any_element(),
+            );
+        }
+        if self.do_modelo {
+            avisos.push(
+                faixa(
+                    Gravidade::Neutro,
+                    "Vieram da nota de modelo o cliente, o serviço, a descrição e o valor. O ISS retido, os descontos e os tributos federais NÃO vieram: se a original tinha, preencha.",
+                    cx,
+                )
+                .id("veio-do-modelo")
+                .into_any_element(),
             );
         }
         if self.recuperado {

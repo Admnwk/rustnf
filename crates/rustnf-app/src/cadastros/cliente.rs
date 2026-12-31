@@ -400,6 +400,37 @@ impl Item for Cliente {
         Ok(())
     }
 
+    /// O codigo, o nome e a UF do municipio andam juntos: a planilha que muda um sem ter a coluna do outro deixaria o cliente
+    /// com o codigo de uma cidade e o nome de outra. O que ficou da cidade antiga sai (a nota pede o que faltar).
+    fn depois_da_planilha(&mut self, antes: &Self, colunas: &[&str]) {
+        let (Some(e), Some(a)) = (&mut self.endereco, &antes.endereco) else {
+            return;
+        };
+        let tem = |c: &str| colunas.contains(&c);
+        let mudou = |de: &str, para: &str| {
+            !de.is_empty() && !para.is_empty() && chave_normal(de) != chave_normal(para)
+        };
+        // o cadastro pode ter so' o codigo: o nome da cidade de antes e' o da tabela
+        let nome_antes = if a.municipio.is_empty() {
+            rustnf::danfse::municipio::buscar(&a.cmun).map_or_else(String::new, |(nome, _)| nome)
+        } else {
+            a.municipio.clone()
+        };
+        let codigo = mudou(&a.cmun, &e.cmun);
+        let nome = mudou(&nome_antes, &e.municipio);
+        // CALADO-OK: sem UF conhecida, a digitada conta como mudanca
+        let uf = mudou(&a.uf_efetiva().unwrap_or_default(), &e.uf);
+        if (nome || uf) && !tem("endereco.cmun") {
+            e.cmun.clear();
+        }
+        if (codigo || uf) && !tem("endereco.municipio") {
+            e.municipio.clear();
+        }
+        if (codigo || nome) && !tem("endereco.uf") {
+            e.uf.clear();
+        }
+    }
+
     fn documento(&self) -> Option<&str> {
         (!self.documento.is_empty()).then_some(self.documento.as_str())
     }

@@ -113,6 +113,7 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
         Err(e) => return Some(erro_geral(&e.mensagem())),
     };
     let (mut trocados, mut recusados) = (Vec::new(), Vec::new());
+    let mut nao_gravou = false;
     for p in &lido.cadastro.produtos {
         let original = p.codigo.trim();
         let codigo = if original.is_empty() {
@@ -134,8 +135,24 @@ fn migrar(pasta: &str, conj: &Conjunto<ProdutoDoCadastro>, crt: u8) -> Option<St
                 }
                 existentes.push(g);
             }
-            Err(e) => recusados.push(format!("{}: {}", p.descricao, erro_geral(&e.mensagem()))),
+            Err(e) => {
+                // a recusa do produto e' definitiva; a pasta ocupada ou o disco cheio, nao
+                let m = e.mensagem();
+                nao_gravou = !m.contains("nao gravado") && !m.contains("ja existe");
+                recusados.push(format!("{}: {}", p.descricao, erro_geral(&m)));
+                if nao_gravou {
+                    // cada produto esperaria a trava da pasta de novo: com muitos, a tela ficaria minutos parada
+                    break;
+                }
+            }
         }
+    }
+    if nao_gravou {
+        // o arquivo antigo fica: a proxima leitura passa o que faltou (o que ja' entrou nao entra de novo)
+        return Some(format!(
+            "Os produtos do programa para Windows ainda não passaram todos para o cadastro: a pasta de notas não gravou ({}). Nada se perdeu: o programa tenta de novo na próxima vez que abrir os produtos.",
+            recusados.join("; ")
+        ));
     }
     // renomeia sempre (o arquivo fica guardado): se ficasse, um produto apagado do cadastro voltaria na leitura seguinte
     let renomeou = std::fs::rename(&antigo, Path::new(pasta).join(ARQUIVO_MIGRADO)).is_ok();

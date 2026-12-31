@@ -66,7 +66,11 @@ internal fun situacaoDaMensal(m: NotaMensal): String = when {
 /** O cartao da tela inicial: quantas notas de todo mes ja sairam neste mes e quais faltam. */
 @Composable
 internal fun CartaoMensais(motor: Motor, versaoEstado: Int, abrir: () -> Unit) {
-    val lista = remember(versaoEstado) { runCatching { motor.mensais() }.getOrDefault(emptyList()) }
+    val lida = remember(versaoEstado) { runCatching { motor.mensais() } }
+    // sem ler o cadastro, "nenhuma nota de todo mes" seria mentira
+    lida.exceptionOrNull()?.let { Aviso(mensagem(it, stringResource(R.string.falha_generica)), true) }
+    // CALADO-OK: a falha aparece no aviso da linha acima
+    val lista = lida.getOrDefault(emptyList())
     val devidas = lista.filter { it.devida }
     val cores = MaterialTheme.colorScheme
     Card(
@@ -84,6 +88,8 @@ internal fun CartaoMensais(motor: Motor, versaoEstado: Int, abrir: () -> Unit) {
                 Text(stringResource(R.string.mensais_titulo), style = MaterialTheme.typography.titleMedium)
                 Text(
                     when {
+                        // o erro ja' esta' no aviso acima: sem ler, nao se diz que nao ha' nenhuma
+                        lida.isFailure -> stringResource(R.string.mensais_nao_lidas)
                         lista.isEmpty() -> stringResource(R.string.mensais_nenhuma)
                         devidas.isEmpty() -> stringResource(R.string.mensais_em_dia, lista.count { it.feita }, lista.size)
                         else -> stringResource(
@@ -151,9 +157,12 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
     var versao by remember { mutableIntStateOf(0) }
     var lista by remember { mutableStateOf<List<NotaMensal>>(emptyList()) }
     var erro by remember { mutableStateOf<String?>(null) }
+    // o de marcar ou apagar: a lista relida logo depois apagava o motivo da tela
+    var erroDaAcao by remember { mutableStateOf<String?>(null) }
     var form by rememberSaveable(stateSaver = FormMensal.guarda) { mutableStateOf(semente?.let { FormMensal.de(it) }) }
     var aberta by remember { mutableStateOf<NotaMensal?>(null) }
     var paraApagar by remember { mutableStateOf<NotaMensal?>(null) }
+    var paraMarcar by remember { mutableStateOf<NotaMensal?>(null) }
     var podeAvisar by remember { mutableStateOf(Lembrete.podeAvisar(contexto)) }
     val pedirPermissao = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         podeAvisar = Lembrete.podeAvisar(contexto)
@@ -175,6 +184,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
         }
     }
     erro?.let { Aviso(it, true) }
+    erroDaAcao?.let { Aviso(it, true) }
     lista.forEach { m ->
         val cores = MaterialTheme.colorScheme
         Card(
@@ -221,13 +231,7 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
                     ) { Text(stringResource(R.string.mensal_emitir)) }
                     if (!m.feita) {
                         BotaoContornado(
-                            onClick = {
-                                aberta = null
-                                runCatching { motor.marcarMensalFeita(m.apelido, "") }
-                                    .onSuccess { Lembrete.tirar(contexto, m.apelido) }
-                                    .onFailure { erro = mensagem(it, generico) }
-                                versao++
-                            },
+                            onClick = { aberta = null; paraMarcar = m },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.mensal_ja_fiz)) }
                     }
@@ -244,6 +248,23 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
             confirmButton = { BotaoDeTexto(onClick = { aberta = null }) { Text(stringResource(R.string.fechar)) } },
         )
     }
+    paraMarcar?.let { m ->
+        AlertDialog(
+            onDismissRequest = { paraMarcar = null },
+            title = { Text(stringResource(R.string.mensal_ja_fiz)) },
+            text = { Text(stringResource(R.string.mensal_ja_fiz_texto, m.tomadorNome.ifBlank { m.apelido })) },
+            confirmButton = {
+                BotaoDeTexto(onClick = {
+                    paraMarcar = null
+                    runCatching { motor.marcarMensalFeita(m.apelido, "") }
+                        .onSuccess { Lembrete.tirar(contexto, m.apelido); erroDaAcao = null }
+                        .onFailure { erroDaAcao = mensagem(it, generico) }
+                    versao++
+                }) { Text(stringResource(R.string.mensal_ja_fiz)) }
+            },
+            dismissButton = { BotaoDeTexto(onClick = { paraMarcar = null }) { Text(stringResource(R.string.fechar)) } },
+        )
+    }
     paraApagar?.let { m ->
         AlertDialog(
             onDismissRequest = { paraApagar = null },
@@ -253,8 +274,8 @@ internal fun TelaMensais(motor: Motor, semente: PedidoServico?, emitir: (NotaMen
                 BotaoDeTexto(onClick = {
                     paraApagar = null
                     runCatching { motor.apagarMensal(m.apelido) }
-                        .onSuccess { Lembrete.tirar(contexto, m.apelido) }
-                        .onFailure { erro = mensagem(it, generico) }
+                        .onSuccess { Lembrete.tirar(contexto, m.apelido); erroDaAcao = null }
+                        .onFailure { erroDaAcao = mensagem(it, generico) }
                     versao++
                 }) { Text(stringResource(R.string.mensal_apagar)) }
             },
@@ -296,9 +317,11 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
     val dia = f.dia.toIntOrNull()
     val pronto = f.apelido.isNotBlank() && docOk && (f.documento.isEmpty() || f.nome.isNotBlank()) &&
         codigoAchado != null && f.descricao.isNotBlank() && dia != null && dia in 1..31 &&
-        (mei || f.issRetido != true || f.documento.isNotEmpty())
+        (mei || f.issRetido != true || f.documento.isNotEmpty()) &&
+        (f.valor.isEmpty() || Mascaras.valorServe(f.valor))
     AlertDialog(
-        onDismissRequest = fechar,
+        // o toque fora (ou o voltar) nao joga fora o que foi digitado: com mudanca, so' o botao Fechar sai
+        onDismissRequest = { if (f == inicial) fechar() },
         title = {
             Text(stringResource(if (inicial.apelidoAntigo.isEmpty()) R.string.mensal_nova else R.string.mensal_editar))
         },
@@ -334,8 +357,9 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 }
                 Campo(f.descricao, { digitado = f.copy(descricao = it.take(2000)) }, stringResource(R.string.descricao_servico))
                 Campo(
-                    f.valor, { digitado = f.copy(valor = Mascaras.limparValor(it)) }, stringResource(R.string.valor),
+                    f.valor, { digitado = f.copy(valor = Mascaras.digitarValor(it)) }, stringResource(R.string.valor),
                     stringResource(R.string.mensal_valor_ajuda), mascara = Mascara.VALOR, teclado = KeyboardType.Decimal,
+                    erro = f.valor.isNotEmpty() && !Mascaras.valorServe(f.valor),
                 )
                 Campo(
                     f.dia, { digitado = f.copy(dia = it.filter(Char::isDigit).take(2)) }, stringResource(R.string.mensal_dia),
@@ -380,7 +404,8 @@ private fun DialogoMensal(motor: Motor, inicial: FormMensal, fechar: () -> Unit,
                 runCatching {
                     motor.salvarMensal(
                         f.apelidoAntigo, f.apelido.trim(), f.documento, f.nome.trim(), f.codigo, f.descricao.trim(),
-                        f.valor, (dia ?: 0).toUByte(), if (mei) false else f.issRetido,
+                        // CALADO-OK: sem dia o Salvar fica desligado (`pronto`)
+                        Mascaras.limparValor(f.valor), (dia ?: 0).toUByte(), if (mei) false else f.issRetido,
                     )
                 }.onSuccess { salvo() }.onFailure { erro = mensagem(it, generico) }
             }) { Text(stringResource(R.string.salvar)) }

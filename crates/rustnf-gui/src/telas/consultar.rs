@@ -177,6 +177,13 @@ impl TelaConsultar {
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda.
     pub(super) fn definir_config(&mut self, config: Config, cx: &mut Context<Self>) {
+        // a nota mostrada foi consultada pela outra empresa: guardada agora, iria para a pasta (e a numeracao) desta
+        if crate::servicos::outro_emissor(&self.config, &config) {
+            if matches!(self.fase, Fase::Desfecho(_)) {
+                self.fase = Fase::Parada;
+            }
+            self.detalhe.update(cx, |d, cx| d.limpar(cx));
+        }
         self.config = config.clone();
         self.detalhe
             .update(cx, |d, cx| d.definir_config(config, cx));
@@ -204,7 +211,7 @@ impl TelaConsultar {
         let digitado = entrada.read(cx).value().to_string();
         let normal = chave::em_grupos(&digitado);
         if normal != digitado {
-            entrada.update(cx, |e, cx| e.set_value(normal.clone(), window, cx));
+            super::digitacao::reescrever(entrada, &normal, window, cx);
         }
         if normal != self.texto {
             self.texto = normal;
@@ -228,7 +235,7 @@ impl TelaConsultar {
         let digitado = entrada.read(cx).value().to_string();
         let limpo = so_digitos(&digitado);
         if limpo != digitado {
-            entrada.update(cx, |e, cx| e.set_value(limpo.clone(), window, cx));
+            super::digitacao::reescrever(entrada, &limpo, window, cx);
         }
         let campo = if e_serie {
             &mut self.serie
@@ -298,6 +305,8 @@ impl TelaConsultar {
             serie_efetiva(&self.config.emitente, &self.serie),
             self.numero.clone(),
         );
+        let pedida = (self.texto.clone(), self.serie.clone(), self.numero.clone());
+        let da_empresa = self.config.clone();
         let anterior = self.fase.clone();
         self.fase = Fase::Trabalhando(Etapa::Certificado);
         self.detalhe.update(cx, |d, cx| d.limpar(cx));
@@ -352,7 +361,19 @@ impl TelaConsultar {
                     texto: "Não foi possível preparar a chamada de rede.".into(),
                 },
             };
-            this.update(cx, |this, cx| this.aplicar(desfecho, cx)).ok();
+            this.update(cx, |this, cx| {
+                if pedida != (this.texto.clone(), this.serie.clone(), this.numero.clone())
+                    || crate::servicos::outro_emissor(&this.config, &da_empresa)
+                {
+                    // o campo ja' mostra outra chave, ou a configuracao ja' e' de outra empresa: a resposta e' da anterior
+                    this.fase = Fase::Parada;
+                    cx.notify();
+                    return;
+                }
+                this.aplicar(desfecho, cx);
+            })
+            // CALADO-OK: a janela fechou no meio; nao ha tela para atualizar
+            .ok();
         })
         .detach();
     }

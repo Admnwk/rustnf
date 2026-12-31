@@ -254,3 +254,14 @@ fn o_xml_que_nao_se_le_agora_nao_tira_a_nota_do_mes_e_o_alheio_nao_para_o_indice
         }
     }
 }
+
+/// A nota de antes do ano nem se abre. A Sefin nao aceita competencia depois da emissao, entao a daqui,
+/// impossivel, so' entraria na soma se o XML fosse aberto.
+#[test]
+fn o_faturamento_nao_abre_a_nota_de_antes_do_ano() {
+    let p = PastaTemporaria::nova("mei-antigas");
+    let notas = Notas::abrir(p.caminho()).unwrap();
+    guardar(&notas, 1, "2025-12-30T09:00:00-03:00", "2026-01-05");
+    guardar(&notas, 2, "2026-01-10T09:00:00-03:00", "2026-01-10");
+    assert_eq!(notas.faturamento_do_ano(2026).unwrap().notas, 1);
+}

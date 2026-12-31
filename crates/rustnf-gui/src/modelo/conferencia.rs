@@ -777,9 +777,14 @@ mod testes {
         d.definir(CampoNota::Competencia, "31/02/2026");
         d.definir(CampoNota::ValorServico, "0");
         let p = do_preenchimento(&d, &ctx);
+        // o `0` e' zero, e nao campo vazio: o desconto da nota tambem passa dele
         assert_eq!(
             campos(&p),
-            vec![CampoNota::ValorServico, CampoNota::Competencia]
+            vec![
+                CampoNota::ValorServico,
+                CampoNota::DescontoIncondicionado,
+                CampoNota::Competencia
+            ]
         );
         let mut d = nota_do_caso();
         d.definir(CampoNota::DescontoCondicionado, "2000");

@@ -873,6 +873,47 @@ async fn atualizacao_em_lote_pela_api() {
     assert_eq!(st, StatusCode::BAD_REQUEST);
 }
 
+/// A atualizacao das situacoes espera entre duas consultas (ate' um minuto) e nao segura a emissao.
+#[tokio::test]
+async fn atualizar_as_situacoes_nao_segura_a_emissao() {
+    let p = Pasta::nova();
+    let pasta = p.caminho("notas");
+    let notas = Notas::abrir(&pasta).unwrap();
+    guardar_nota_do_danfse(&notas);
+    let gravador = Gravador::default();
+    let espia = gravador.clone();
+    let app = app_emissao_com_pasta(gravador, &pasta);
+    let outra = app.clone();
+    let atualizacao = tokio::spawn(async move {
+        enviar(
+            &outra,
+            post_json_token("/notas/atualizar", &json!({"intervalo_ms": 60000})),
+        )
+        .await
+    });
+    let consultou = || espia.chamadas().iter().any(|(m, _)| m == "GET");
+    for _ in 0..200 {
+        if consultou() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        consultou() && !atualizacao.is_finished(),
+        "a atualizacao tem de estar no meio"
+    );
+    let emissao = enviar(&app, post_json_token("/emitir", &dps_valida()));
+    tokio::time::timeout(Duration::from_secs(20), emissao)
+        .await
+        .expect("a emissao ficou presa atras da atualizacao");
+    assert!(espia
+        .chamadas()
+        .iter()
+        .any(|(m, u)| m == "POST" && u.contains("/nfse")));
+    assert!(!atualizacao.is_finished());
+    atualizacao.abort();
+}
+
 #[tokio::test]
 async fn atualizacao_sem_pasta_de_notas_e_pedido_invalido() {
     let app = app_emissao(Gravador::default());

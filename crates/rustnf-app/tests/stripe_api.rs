@@ -361,7 +361,7 @@ fn chave_que_nao_e_do_stripe_nao_vira_caminho() {
 }
 
 #[test]
-fn arquivo_estranho_na_pasta_das_pendencias_e_erro_e_nao_some() {
+fn arquivo_estranho_na_pasta_das_pendencias_aparece_na_lista_e_nao_some() {
     let pasta = Pasta::nova();
     pendencias::gravar(
         &pasta.0,
@@ -382,7 +382,15 @@ fn arquivo_estranho_na_pasta_das_pendencias_e_erro_e_nao_some() {
         .join("pendencias")
         .join("stripe-cs_test_z.json");
     std::fs::write(&ruim, "nao e' json").unwrap();
-    assert!(pendencias::listar(&pasta.0).is_err());
+    // nao esconde a venda boa nem some: entra na lista com o motivo
+    let lista = pendencias::listar(&pasta.0).unwrap();
+    assert_eq!(lista.len(), 2);
+    let estranha = lista
+        .iter()
+        .find(|p| p.chave == "stripe-cs_test_z")
+        .unwrap();
+    assert!(estranha.motivos[0].contains("estragado"), "{estranha:?}");
+    assert!(lista.iter().any(|p| p.chave == "stripe-cs_test_a"));
     assert!(ruim.is_file());
 }
 

@@ -9,11 +9,13 @@ use rustnf::chave_dfe;
 
 use super::mascara::{data_br_para_iso, dinheiro_para_centavos, so_digitos};
 use super::nfe_difal;
-use super::nfe_fiscal::{por_que_sem_cfop, rotulo_do_cfop, Contribuinte, Destino, Icms, Pagamento};
+use super::nfe_fiscal::{
+    por_que_sem_cfop, rotulo_do_cfop, Contribuinte, Destino, Entrega, Icms, Pagamento,
+};
 use super::nfe_ibscbs;
 use super::nfe_nova::{
-    centesimos_de_percentual, municipio_do_codigo, ContextoNfe, DadosNfe, ItemNfe, PassoNfe,
-    PendenciaNfe, MAX_PARCELAS,
+    centesimos_de_percentual, como_escrever_a_quantidade, milesimos, municipio_do_codigo,
+    ContextoNfe, DadosNfe, ItemNfe, PassoNfe, PendenciaNfe, MAX_PARCELAS,
 };
 use super::nfe_seletivo;
 use chrono::NaiveDate;
@@ -199,14 +201,21 @@ fn item_pendente(
     if i.quantidade_milesimos().is_none() {
         falta(
             format!("A quantidade de {nome} não serve."),
-            "Digite um número maior que zero (até 3 casas).",
+            &como_escrever_a_quantidade(&i.quantidade),
         );
     }
     if i.valor_centavos().is_none() {
-        falta(
-            format!("Falta o valor de {nome}."),
-            "Digite o valor de uma unidade.",
-        );
+        if i.valor.trim().is_empty() {
+            falta(
+                format!("Falta o valor de {nome}."),
+                "Digite o valor de uma unidade.",
+            );
+        } else {
+            falta(
+                format!("O valor de {nome} não serve."),
+                "Digite em reais e centavos, maior que zero (ex.: 12,50).",
+            );
+        }
     }
     match (i.desconto_centavos(), i.produto_centavos()) {
         (None, _) => falta(
@@ -355,6 +364,15 @@ fn como_recebeu(d: &DadosNfe, c: &ContextoNfe, p: &mut Vec<PendenciaNfe>) {
 
 fn como_entrega(d: &DadosNfe, p: &mut Vec<PendenciaNfe>) {
     use PassoNfe::ComoEntrega as E;
+    // o peso so' vai na nota com os volumes; ilegivel, ele ficava de fora sem ninguem saber
+    let peso = d.peso_bruto.trim();
+    if d.entrega != Entrega::Balcao && !peso.is_empty() && milesimos(peso).is_none() {
+        p.push(PendenciaNfe::nova(
+            E,
+            "O peso bruto não serve.",
+            como_escrever_a_quantidade(peso),
+        ));
+    }
     if !d.entrega.com_transportadora() {
         return;
     }

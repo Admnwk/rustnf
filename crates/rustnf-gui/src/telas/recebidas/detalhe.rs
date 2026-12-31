@@ -136,7 +136,7 @@ impl TelaRecebidas {
         self.aviso_do_danfe = None;
         self.erro = None;
         cx.notify();
-        let versao = self.versao_do_detalhe;
+        let da_nota = Some(chave.clone());
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
         cx.spawn(async move |this, cx| {
             let r = cx
@@ -146,7 +146,8 @@ impl TelaRecebidas {
                 })
                 .await;
             this.update(cx, |this, cx| {
-                if this.versao_do_detalhe != versao {
+                // pela nota, nao pela leitura: "Atualizar" rele a mesma e deixava o botao girando
+                if this.escolhida != da_nota {
                     return;
                 }
                 match r {

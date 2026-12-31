@@ -14,13 +14,14 @@ use std::sync::Arc;
 use rustnf_app::config::Config;
 use rustnf_app::emissao::consultar_completa;
 use rustnf_app::notas::{
-    selecionar_mes_em, EmTeste, Exportadas, Notas, Por, Registro, ResumoDoPacote, SelecaoDoMes,
-    Situacao,
+    nome_livre_da_lista, selecionar_mes_em, EmTeste, Exportadas, Notas, Por, Registro,
+    ResumoDoPacote, SelecaoDoMes, Situacao,
 };
 use rustnf_app::nucleo::gerar_danfse;
 use rustnf_app::pedido::cancelar_pedido_completo;
 
 use super::{ErroTela, FabricaDeEmissor, Preparo, Servicos};
+use crate::modelo::ambiente::Ambiente;
 use crate::modelo::cancelamento::DesfechoDoCancelamento;
 use crate::modelo::consulta::{DesfechoDaConsulta, NotaConsultada};
 use crate::modelo::detalhe::LeituraDoXml;
@@ -148,7 +149,8 @@ impl Servicos {
     }
 
     /// "Exportar a lista": copia para `destino` o XML de cada nota de `registros` e grava la a lista delas em CSV
-    /// (`notas.csv`). Nada sai da pasta de notas.
+    /// (`notas.csv`). Nada sai da pasta de notas. Com o programa em producao, as notas de TESTE da pasta ficam de fora (quem
+    /// recebe a lista e' o contador): a segunda saida diz quantas eram, e em teste, quantas foram. A terceira e' o nome da lista.
     ///
     /// # Errors
     ///
@@ -158,9 +160,25 @@ impl Servicos {
         config: &Config,
         registros: &[Registro],
         destino: &Path,
-    ) -> Result<Exportadas, ErroTela> {
+    ) -> Result<(Exportadas, usize, String), ErroTela> {
+        let teste = self.notas_de_teste(config, registros);
+        let em_producao = Ambiente::de_config(&config.sefin.ambiente) == Ambiente::Producao;
+        let vao: Vec<Registro> = registros
+            .iter()
+            .filter(|r| !(em_producao && teste.contains(&r.chave)))
+            .cloned()
+            .collect();
+        if vao.is_empty() {
+            return Err(ErroTela::Valor(
+                "Todas as notas desta lista são de teste, sem valor fiscal: nada foi exportado."
+                    .into(),
+            ));
+        }
+        // a lista de outro mes que ja' esta' na pasta escolhida nao se troca
+        let lista = nome_livre_da_lista(destino);
         self.notas_da(config)?
-            .exportar(registros, destino)
+            .exportar_com_a_lista(&vao, destino, &lista)
+            .map(|feito| (feito, teste.len(), lista))
             .map_err(|_| ErroTela::GravacaoDoArquivo)
     }
 

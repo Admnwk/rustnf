@@ -162,6 +162,72 @@ impl Nfse {
     }
 }
 
+/// Em que a DPS de dentro da `nota` (XML da NFS-e) difere da DPS `enviada`, alem do tomador, do valor, do codigo e da
+/// competencia: a descricao, o ISS, os descontos, as retencoes federais, o NBS e o IBS/CBS. As duas saem do mesmo montador,
+/// entao texto diferente e' dado diferente. XML que nao se le nao acusa nada. O tributo aproximado (`totTrib`) fica de fora: ele
+/// sai de tabela que muda com a data, e acusa-lo faria a pessoa emitir de novo uma nota que ja' existe.
+#[must_use]
+pub fn diferencas_da_dps(enviada: &str, nota: &str) -> Vec<&'static str> {
+    const GRUPOS: [(&str, &[&str]); 6] = [
+        ("descricao do servico", &["xDescServ"]),
+        (
+            "ISS",
+            &[
+                "tribISSQN",
+                "tpRetISSQN",
+                "pAliq",
+                "tpImunidade",
+                "cPaisResult",
+            ],
+        ),
+        ("descontos", &["vDescIncond", "vDescCond"]),
+        (
+            "retencoes federais",
+            &[
+                "vRetCP",
+                "vRetIRRF",
+                "vRetCSLL",
+                "tpRetPisCofins",
+                "vBCPisCofins",
+                "pAliqPis",
+                "pAliqCofins",
+                "vPis",
+                "vCofins",
+            ],
+        ),
+        ("NBS", &["cNBS"]),
+        ("IBS/CBS", &["cIndOp", "cClassTrib"]),
+    ];
+    let campos = |xml: &str| -> Option<Vec<(String, String)>> {
+        let d = doc(xml).ok()?;
+        let inf = d.descendants().find(|n| n.tag_name().name() == "infDPS")?;
+        Some(
+            inf.descendants()
+                .filter(|n| n.is_element())
+                .filter_map(|n| {
+                    let texto = n.text()?.split_whitespace().collect::<Vec<_>>().join(" ");
+                    Some((n.tag_name().name().to_string(), texto))
+                })
+                .collect(),
+        )
+    };
+    let (Some(a), Some(b)) = (campos(enviada), campos(nota)) else {
+        return Vec::new();
+    };
+    let de = |lista: &[(String, String)], nomes: &[&str]| -> Vec<(String, String)> {
+        lista
+            .iter()
+            .filter(|(n, t)| nomes.contains(&n.as_str()) && !t.is_empty())
+            .cloned()
+            .collect()
+    };
+    GRUPOS
+        .iter()
+        .filter(|(_, nomes)| de(&a, nomes) != de(&b, nomes))
+        .map(|(rotulo, _)| *rotulo)
+        .collect()
+}
+
 /// A NFS-e autorizada (`<NFSe>`).
 pub fn ler_nfse(xml: &str) -> Result<Nfse, ErroLeitura> {
     let d = doc(xml)?;
@@ -407,6 +473,44 @@ pub fn mensagens(corpo: &serde_json::Value) -> (Vec<Mensagem>, Vec<Mensagem>) {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod testes_do_teto {
     use super::*;
+
+    /// A nota que voltou com outra descricao ou outra retencao nao e' a do formulario.
+    #[test]
+    fn a_dps_da_nota_se_compara_com_a_enviada() {
+        let dps = |desc: &str, ret: &str, extra: &str| {
+            format!(
+                "<DPS><infDPS Id=\"DPS1\"><dhEmi>2026-12-31T10:00:00-03:00</dhEmi><serv><cServ><xDescServ>{desc}</xDescServ>\
+                 </cServ></serv><valores><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>{ret}</tpRetISSQN></tribMun></trib>\
+                 {extra}</valores></infDPS></DPS>"
+            )
+        };
+        let nota = |d: &str| {
+            format!("<NFSe><infNFSe Id=\"NFS1\"><xTribNac>x</xTribNac>{d}</infNFSe></NFSe>")
+        };
+        let base = dps("Consulta &amp; laudo", "1", "");
+        assert!(diferencas_da_dps(&base, &nota(&base)).is_empty());
+        // o espaco e a quebra de linha nao sao outro servico
+        let quebrada = dps("Consulta &amp;\n laudo", "1", "");
+        assert!(diferencas_da_dps(&base, &nota(&quebrada)).is_empty());
+        let outra = dps("Outro servico", "2", "<vRetIRRF>1.50</vRetIRRF>");
+        assert_eq!(
+            diferencas_da_dps(&outra, &nota(&base)),
+            ["descricao do servico", "ISS", "retencoes federais"]
+        );
+        // o PIS e a COFINS da nota tambem sao dado de quem emite; o tributo aproximado sai de tabela e nao acusa
+        let pis = dps("Consulta &amp; laudo", "1", "<vPis>1.50</vPis>");
+        assert_eq!(
+            diferencas_da_dps(&pis, &nota(&base)),
+            ["retencoes federais"]
+        );
+        let tabela = dps(
+            "Consulta &amp; laudo",
+            "1",
+            "<pTotTribFed>13.45</pTotTribFed>",
+        );
+        assert!(diferencas_da_dps(&tabela, &nota(&base)).is_empty());
+        assert!(diferencas_da_dps("", &nota(&base)).is_empty());
+    }
 
     /// P2 5.1 (varredura de 15/12): a bomba de descompressao para no teto, sem ler o resto para a memoria.
     #[test]

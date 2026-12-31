@@ -62,7 +62,10 @@ fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyElement {
     let Some(d) = t.detalhe.clone() else {
         return sem_escolha(cx);
     };
-    let Some(estado) = t.pedido_escolhido().map(|a| a.estado) else {
+    let Some((estado, abandonado)) = t
+        .pedido_escolhido()
+        .map(|a| (a.estado, a.abandonado(chrono::Utc::now())))
+    else {
         return sem_escolha(cx);
     };
     let ambiente = if d.producao {
@@ -88,8 +91,19 @@ fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyElement {
         (outra, _) => outra,
     };
     let trabalhando = matches!(fase_do_pedido, Some(Fase::Trabalhando { .. }));
-    let barrado = t.texto_do_limite().is_some();
-    let acoes = acoes(t, &d, estado, trabalhando, barrado, cx);
+    // um pedido por vez: o clique em Confirmar durante a confirmacao de outro nao fazia nada
+    let outro = !trabalhando && matches!(t.fase, Fase::Trabalhando { .. });
+    let barrado = t.texto_do_limite().is_some() || outro;
+    let acoes = acoes(t, &d, (estado, abandonado), trabalhando, barrado, cx);
+    let espera_o_outro = outro.then(|| {
+        div()
+            .id("pedido-espera-o-anterior")
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(
+                "Outro pedido está sendo confirmado: espere a resposta dele para confirmar este.",
+            )
+    });
     let recusa = (t.recusando && estado == Estado::Aguardando).then(|| campo_da_recusa(t, cx));
     v_flex()
         .id("pedidos-detalhe")
@@ -124,8 +138,9 @@ fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyElement {
                         .child(format!("Pedido {}", d.id)),
                 ),
         )
-        .children(aviso_do_estado(&d, estado, cx))
+        .children(aviso_do_estado(estado, abandonado, cx))
         .child(acoes)
+        .children(espera_o_outro)
         .children(recusa)
         .children(fase_do_pedido.map(|f| andamento(t, &f, cx)))
         .children(t.aviso.clone().map(|(g, texto)| {
@@ -155,9 +170,14 @@ fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyElement {
 }
 
 /// O que dizer quando o pedido nao espera mais ninguem.
-fn aviso_do_estado(d: &DetalheDoPedido, estado: Estado, cx: &gpui_kit::App) -> Option<AnyElement> {
+fn aviso_do_estado(estado: Estado, abandonado: bool, cx: &gpui_kit::App) -> Option<AnyElement> {
     let (gravidade, texto) = match estado {
         Estado::Aguardando => return None,
+        Estado::Executando if abandonado => (
+            Gravidade::Aviso,
+            "A confirmação deste pedido foi interrompida no meio: a nota PODE ter saído. Confira em Notas e em Consultar. \
+             \"Confirmar de novo\" não duplica: se for uma nota de serviço, vai o mesmo número; as outras o programa não reenvia.",
+        ),
         Estado::Executando => (
             Gravidade::Aviso,
             "Este pedido está sendo confirmado agora. Espere o resultado.",
@@ -173,7 +193,6 @@ fn aviso_do_estado(d: &DetalheDoPedido, estado: Estado, cx: &gpui_kit::App) -> O
             "A execução deste pedido não deu certo. Confira em Notas e em Consultar se a nota saiu antes de pedir de novo.",
         ),
     };
-    let _ = d;
     Some(
         faixa(gravidade, texto, cx)
             .id("pedido-estado")
@@ -185,12 +204,12 @@ fn aviso_do_estado(d: &DetalheDoPedido, estado: Estado, cx: &gpui_kit::App) -> O
 fn acoes(
     t: &TelaPedidos,
     d: &DetalheDoPedido,
-    estado: Estado,
+    (estado, abandonado): (Estado, bool),
     trabalhando: bool,
     barrado: bool,
     cx: &mut Context<TelaPedidos>,
 ) -> AnyElement {
-    if estado != Estado::Aguardando {
+    if estado != Estado::Aguardando && !abandonado {
         return div().into_any_element();
     }
     let producao = d.producao;
@@ -200,7 +219,11 @@ fn acoes(
         .gap_2()
         .child(
             Button::new("pedido-confirmar")
-                .label("Confirmar")
+                .label(if abandonado {
+                    "Confirmar de novo"
+                } else {
+                    "Confirmar"
+                })
                 .icon(IconName::Check)
                 .loading(trabalhando)
                 .disabled(trabalhando || recusando || barrado)
@@ -208,14 +231,18 @@ fn acoes(
                 .when(producao, |b| botao_de_perigo(b, cx))
                 .on_click(cx.listener(|this, _, window, cx| this.pedir_confirmacao(window, cx))),
         )
-        .child(
-            Button::new("pedido-recusar")
-                .label("Recusar")
-                .icon(IconName::Close)
-                .outline()
-                .disabled(trabalhando || recusando)
-                .on_click(cx.listener(|this, _, window, cx| this.comecar_a_recusar(window, cx))),
-        )
+        .when(!abandonado, |c| {
+            c.child(
+                Button::new("pedido-recusar")
+                    .label("Recusar")
+                    .icon(IconName::Close)
+                    .outline()
+                    .disabled(trabalhando || recusando)
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.comecar_a_recusar(window, cx)),
+                    ),
+            )
+        })
         .into_any_element()
 }
 

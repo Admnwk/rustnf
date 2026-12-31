@@ -26,6 +26,7 @@ use gpui_kit::{
 };
 use rustnf_app::config::Config;
 
+use crate::modelo::cadastro_escolha::CAMPOS_DO_CLIENTE_NFE;
 use crate::modelo::nfe_campos::{CampoItem, CampoNova};
 use crate::modelo::nfe_config::ResultadoSefaz;
 use crate::modelo::nfe_emissao::{AvisoNfe, ConferenciaNfe, DesfechoNfeEmissao};
@@ -34,6 +35,7 @@ use crate::modelo::nfe_modelo::{ClienteConhecido, ModeloNfe};
 use crate::modelo::nfe_nova::{pendencias, ContextoNfe, DadosNfe, PassoNfe, PendenciaNfe};
 use crate::modelo::nfe_produtos::Cadastro;
 use crate::modelo::nfe_resultados::{LinhaDaRetomada, ResumoDaRetomada};
+use crate::modelo::preenchido::Preenchido;
 use crate::servicos::Servicos;
 use crate::telas::buscar_codigo::{BuscarCodigo, Catalogo, EventoBusca};
 use crate::telas::escolher_cadastro::{EscolherCadastro, PedidoDeCadastro};
@@ -110,6 +112,8 @@ pub(super) enum EstadoDoRascunho {
     Nenhum,
     /// Mudou, ainda nao foi gravado.
     Alterado,
+    /// A pasta nao gravou: fechar agora perde o que foi digitado.
+    Falhou,
     /// Gravado.
     Salvo,
 }
@@ -152,8 +156,12 @@ pub(super) struct NovaNfe {
     pub(super) rejeicao: Option<DesfechoNfeEmissao>,
     /// A venda veio do rascunho de uma janela que a enviou, e a pessoa ainda nao disse que conferiu.
     pub(super) ja_enviada: bool,
+    /// A configuracao de outra empresa, pasta ou ambiente que chegou com um envio (ou o desfecho dele) na tela.
+    pub(super) config_que_espera: Option<(Config, bool)>,
     cliente_buscado: Option<String>,
     pub(super) cliente_preenchido: Option<String>,
+    /// O que a tela pos nos campos do cliente, e de quem: sai quando o CPF/CNPJ passa a ser outro.
+    do_cliente: Option<Preenchido<CampoNova>>,
     /// O dialogo "Escolher cliente".
     pub(super) escolher: Entity<EscolherCadastro>,
     /// O dialogo "Buscar NCM" e o produto (id da linha) para quem ele foi aberto.
@@ -209,6 +217,18 @@ pub(super) fn hoje_em_brasilia(agora: chrono::DateTime<chrono::Utc>) -> chrono::
     agora.with_timezone(&brasilia).date_naive()
 }
 
+/// O CPF ou o CNPJ esta' completo e o digito confere.
+fn documento_confere(documento: &str) -> bool {
+    match documento.len() {
+        11 => rustnf::chave_dfe::cpf_valido(documento),
+        14 => rustnf::chave_dfe::cnpj_valido(documento),
+        _ => false,
+    }
+}
+
+const FALTA_CONFIGURAR: &str =
+    "Complete a configuração da NF-e (emitente, certificado, pasta das notas e a UF) para emitir.";
+
 impl NovaNfe {
     /// Cria a tela (ainda sem configuracao: `definir_config` a poe para funcionar).
     pub(super) fn new(
@@ -258,8 +278,10 @@ impl NovaNfe {
             entendo: false,
             rejeicao: None,
             ja_enviada: false,
+            config_que_espera: None,
             cliente_buscado: None,
             cliente_preenchido: None,
+            do_cliente: None,
             escolher,
             buscar_ncm,
             ncm_da_linha: None,
@@ -345,8 +367,25 @@ impl NovaNfe {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // o envio (ou o desfecho dele, com os botoes de conferir e abrir) e' da empresa e da pasta em que nasceu
+        if !matches!(self.fase, Fase::Editando)
+            && crate::servicos::outro_emissor(&self.config, &config)
+        {
+            self.config_que_espera = Some((config, pronta));
+            cx.notify();
+            return;
+        }
+        self.config_que_espera = None;
+        if crate::servicos::outro_emissor(&self.config, &config) {
+            self.entendo = false;
+        }
         let primeira = !self.carregada && pronta;
-        let pasta_mudou = self.config.notas.pasta != config.notas.pasta;
+        let pasta_mudou = crate::servicos::outra_pasta(&self.config, &config);
+        let trocou = self.carregada && pasta_mudou;
+        // o que estava digitado e' da empresa de antes: fica no rascunho dela. Se a pasta dela nao grava, fica na tela
+        let esvazia = trocou
+            && crate::servicos::outra_empresa(&self.config, &config)
+            && self.guardar_o_rascunho_agora();
         self.ctx = ContextoNfe::de_config(
             &config,
             self.servicos.hoje_na_uf(&config),
@@ -354,31 +393,35 @@ impl NovaNfe {
         );
         self.config = config;
         self.pronta = pronta;
+        if esvazia {
+            self.esvaziar(window, cx);
+        }
         if primeira || (pronta && pasta_mudou) {
             self.carregada = true;
-            self.carregar(primeira, window, cx);
+            self.carregar(window, cx);
+        } else if trocou {
+            // a configuracao da pasta nova ainda nao esta' pronta: le quando ficar
+            self.carregada = false;
         }
         self.atualizar_o_contexto(cx);
         cx.notify();
     }
 
-    /// Le fora da tela o que mora na pasta: o rascunho (so' na primeira vez), o cadastro de produtos e o contexto.
-    fn carregar(&mut self, rascunho: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// O modelo e' da empresa escolhida agora: aplicada depois dele, a troca o levava para o rascunho da de antes.
+    fn aplicar_a_config_que_espera(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((config, pronta)) = self.config_que_espera.take() {
+            self.definir_config(config, pronta, window, cx);
+        }
+    }
+
+    /// Le fora da tela o que mora na pasta: o rascunho, o cadastro de produtos e o contexto.
+    fn carregar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
             let (s2, c2) = (Arc::clone(&servicos), config.clone());
             let (lido, rasc) = cx
-                .background_spawn(async move {
-                    (
-                        s2.ler_produtos(&c2),
-                        if rascunho {
-                            s2.ler_rascunho_nfe(&c2)
-                        } else {
-                            None
-                        },
-                    )
-                })
+                .background_spawn(async move { (s2.ler_produtos(&c2), s2.ler_rascunho_nfe(&c2)) })
                 .await;
             this.update_in(cx, |this, window, cx| {
                 this.cadastro = lido.cadastro;
@@ -468,9 +511,7 @@ impl NovaNfe {
         cx: &mut Context<Self>,
     ) -> ModeloRecebido {
         if !self.pronta {
-            return ModeloRecebido::Recusado(
-                "Complete a configuração da NF-e (emitente, certificado, pasta das notas e a UF) para emitir.".into(),
-            );
+            return ModeloRecebido::Recusado(FALTA_CONFIGURAR.into());
         }
         match &self.fase {
             Fase::Enviando(_) => {
@@ -494,6 +535,10 @@ impl NovaNfe {
             }
             Fase::Editando => {}
         }
+        self.aplicar_a_config_que_espera(window, cx);
+        if !self.pronta {
+            return ModeloRecebido::Recusado(FALTA_CONFIGURAR.into());
+        }
         if self.dados.vazio() {
             self.usar_modelo(modelo, window, cx);
             ModeloRecebido::Aplicado
@@ -514,9 +559,12 @@ impl NovaNfe {
             Fase::Desfecho(d) if !d.deixa_pendente() => self.fase = Fase::Editando,
             Fase::Desfecho(_) | Fase::Enviando(_) => return,
         }
+        self.aplicar_a_config_que_espera(window, cx);
         self.ja_enviada = false;
         self.passo = PassoNfe::ParaQuem;
         self.tentou = false;
+        // o "Entendo" foi dito para a nota anterior
+        self.entendo = false;
         self.aplicar_dados(modelo.dados, window, cx);
         self.aviso_do_modelo = modelo.avisos;
         self.mudou(cx);
@@ -538,6 +586,7 @@ impl NovaNfe {
             let texto = campo.texto(&self.dados);
             self.por_no_campo(campo, &texto, window, cx);
         }
+        self.anotar_o_cliente();
         self.reconstruir_linhas(window, cx);
         self.busca.update(cx, |e, cx| e.set_value("", window, cx));
     }
@@ -551,8 +600,7 @@ impl NovaNfe {
         cx: &mut Context<Self>,
     ) {
         if let Some(e) = self.entradas.get(&campo) {
-            let t = texto.to_string();
-            e.update(cx, |e, cx| e.set_value(t, window, cx));
+            crate::telas::digitacao::reescrever(e, texto, window, cx);
         }
     }
 
@@ -612,12 +660,7 @@ impl NovaNfe {
     /// os campos vazios. O que a pessoa digitou fica.
     fn procurar_cliente(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let doc = self.dados.documento_limpo();
-        let confere = match doc.len() {
-            11 => rustnf::chave_dfe::cpf_valido(&doc),
-            14 => rustnf::chave_dfe::cnpj_valido(&doc),
-            _ => false,
-        };
-        if !confere {
+        if !documento_confere(&doc) {
             self.cliente_buscado = None;
             self.cliente_preenchido = None;
             return;
@@ -625,6 +668,7 @@ impl NovaNfe {
         if self.cliente_buscado.as_deref() == Some(doc.as_str()) {
             return;
         }
+        self.largar_o_cliente_de_antes(&doc, window, cx);
         self.cliente_buscado = Some(doc.clone());
         self.cliente_preenchido = None;
         let servicos = Arc::clone(&self.servicos);
@@ -643,10 +687,22 @@ impl NovaNfe {
                 if this.travado() || this.dados.documento_limpo() != doc {
                     return;
                 }
+                let campos = CAMPOS_DO_CLIENTE_NFE
+                    .into_iter()
+                    .filter(|c| *c != CampoNova::Documento);
+                let antes: Vec<_> = campos.map(|c| (c, c.texto(&this.dados))).collect();
                 let feitos = c.completar(&mut this.dados);
                 if feitos.is_empty() {
                     return;
                 }
+                // so' o que a pasta trouxe: o que a pessoa digitou nao sai com a troca do documento
+                let postos = antes
+                    .into_iter()
+                    .map(|(c, t)| (c, t, c.texto(&this.dados)))
+                    .filter(|(_, antes, agora)| antes != agora)
+                    .map(|(c, _, agora)| (c, agora))
+                    .collect();
+                this.do_cliente = Preenchido::com_mais(this.do_cliente.take(), doc.clone(), postos);
                 for campo in CampoNova::TODOS {
                     let texto = campo.texto(&this.dados);
                     this.por_no_campo(campo, &texto, window, cx);
@@ -658,6 +714,42 @@ impl NovaNfe {
             .ok();
         })
         .detach();
+    }
+
+    /// Anota que os campos do cliente, como estao, sao de quem tem o documento que esta na tela.
+    pub(super) fn anotar_o_cliente(&mut self) {
+        self.do_cliente = Preenchido::novo(
+            // o documento pela metade (o rascunho voltou no meio da digitacao) nao e' de ninguem: completa-lo nao troca o cliente
+            Some(self.dados.documento_limpo()).filter(|d| documento_confere(d)),
+            CAMPOS_DO_CLIENTE_NFE
+                .into_iter()
+                .filter(|c| *c != CampoNova::Documento)
+                .map(|c| (c, c.texto(&self.dados)))
+                .collect(),
+        );
+    }
+
+    /// O documento passou a ser de outro cliente: o nome, a IE, o endereco e as respostas sobre ele que a tela tinha posto saem.
+    fn largar_o_cliente_de_antes(
+        &mut self,
+        documento: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let sair = match &self.do_cliente {
+            Some(p) => p.a_largar(documento, |c| c.texto(&self.dados)),
+            None => return,
+        };
+        if sair.is_empty() {
+            return;
+        }
+        for campo in sair {
+            campo.definir(&mut self.dados, "");
+            self.por_no_campo(campo, "", window, cx);
+        }
+        (self.dados.consumo, self.dados.contribuinte) = (None, None);
+        self.do_cliente = None;
+        self.mudou(cx);
     }
 
     /// "Buscar endereco pelo CEP": so' no clique (o CEP sai da maquina). Preenche logradouro, bairro e municipio que
@@ -676,7 +768,7 @@ impl NovaNfe {
         self.aviso_cep = None;
         cx.notify();
         cx.spawn_in(window, async move |this, cx| {
-            let r = match crate::fora::rede(busca.buscar(cep)) {
+            let r = match crate::fora::rede(busca.buscar(cep.clone())) {
                 Some(tarefa) => tarefa
                     .await
                     .unwrap_or(Err(rustnf_app::cep::ErroCep::Indisponivel)),
@@ -684,6 +776,11 @@ impl NovaNfe {
             };
             this.update_in(cx, |this, window, cx| {
                 this.buscando_cep = false;
+                // a pessoa trocou o CEP (outro cliente, nota nova) enquanto a busca voltava: a resposta nao e' mais desta tela
+                if this.travado() || rustnf_app::cep::cep_limpo(&this.dados.cep).ok() != Some(cep) {
+                    cx.notify();
+                    return;
+                }
                 match r {
                     Ok(e) => {
                         for (campo, valor) in [
@@ -877,6 +974,13 @@ impl NovaNfe {
         if matches!(self.fase, Fase::Enviando(_)) {
             return;
         }
+        self.esvaziar(window, cx);
+        self.apagar_rascunho(cx);
+        self.atualizar_o_contexto(cx);
+    }
+
+    /// Volta ao assistente vazio, sem tocar no rascunho da pasta.
+    fn esvaziar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fase = Fase::Editando;
         self.ja_enviada = false;
         self.original = None;
@@ -890,7 +994,7 @@ impl NovaNfe {
         self.copiada = false;
         self.aplicar_dados(DadosNfe::default(), window, cx);
         self.mudou(cx);
-        self.apagar_rascunho(cx);
-        self.atualizar_o_contexto(cx);
+        // o rascunho que `mudou` agendou nao grava
+        self.versao += 1;
     }
 }

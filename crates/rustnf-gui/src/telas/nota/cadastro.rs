@@ -158,6 +158,7 @@ impl NovaNota {
                     self.marcas.remove(&campo);
                 }
                 self.tomador_preenchido = None;
+                self.anotar_o_tomador();
                 self.origem_do_tomador = Some(format!("Do cadastro: {}", c.apelido));
                 self.aviso_do_tomador = None;
                 self.mudou(cx);

@@ -751,6 +751,9 @@ async fn listar_filtra_por_situacao_e_busca_sem_usar_a_rede() {
         "o nome casa sem acento nem caixa"
     );
     assert_eq!(so(None, &notas[0].1).len(), 1);
+    // o `Id` copiado do XML
+    assert_eq!(so(None, &format!("NFe{}", notas[0].1)).len(), 1);
+    assert_eq!(so(None, &format!("chave {}", notas[0].1)).len(), 1);
     assert_eq!(so(None, "nao existe").len(), 0);
     assert_eq!(c.gravador.servicos().len(), 1);
 }

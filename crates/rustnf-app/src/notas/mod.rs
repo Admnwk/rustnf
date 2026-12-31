@@ -53,7 +53,9 @@ use serde::{Deserialize, Serialize};
 pub use eventos::{EventoGuardado, EVENTOS_DE_CANCELAMENTO};
 pub use filtro::{chave_da_busca, sem_acento, Filtro};
 pub(crate) use manutencao::campo as campo_csv;
-pub use manutencao::{csv, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV};
+pub use manutencao::{
+    csv, nome_livre_da_lista, Exportadas, Reindexado, INDICE_ANTERIOR, INDICE_ILEGIVEL, LISTA_CSV,
+};
 pub use mes::{NotasDoMes, Por};
 pub use pacote::{
     frase_sem_ambiente, modelos_em_palavras, selecionar_mes, selecionar_mes_em, EmTeste,
@@ -72,6 +74,32 @@ const INDICE: &str = "indice.json";
 const ESTADO: &str = "estado.json";
 /// Teto de leitura do indice e do estado: 64 MiB.
 pub(crate) const LIMITE_LEITURA: u64 = 64 * 1024 * 1024;
+/// Teto dos arquivos que o PROPRIO programa grava sem teto (o indice, o estado): so' segura a memoria. Com 64 MiB, a pasta que
+/// passava de umas cem mil notas gravava o indice e nao o lia mais.
+const LIMITE_DO_INDICE: u64 = 1024 * 1024 * 1024;
+/// O servico de nuvem em cuja pasta sincronizada `pasta` esta, pelo nome das pastas do caminho. A trava da pasta de notas e' do
+/// sistema operacional, e vale para uma maquina (ou para a pasta de rede): dois computadores que emitem na mesma pasta de
+/// nuvem usam o mesmo numero, e um apaga o indice do outro.
+#[must_use]
+pub fn nuvem_da_pasta(pasta: &str) -> Option<&'static str> {
+    pasta.split(['/', '\\']).find_map(|p| {
+        let p = p.trim().to_lowercase();
+        [
+            ("onedrive", "OneDrive"),
+            ("dropbox", "Dropbox"),
+            ("google drive", "Google Drive"),
+            ("googledrive", "Google Drive"),
+            ("meu drive", "Google Drive"),
+            ("my drive", "Google Drive"),
+            ("icloud", "iCloud"),
+        ]
+        .into_iter()
+        .find_map(|(comeco, nome)| p.starts_with(comeco).then_some(nome))
+    })
+}
+
+/// A versao dos arquivos que este programa entende.
+const VERSAO: u32 = 1;
 /// Maior nDPS: 15 digitos.
 pub(crate) const NUMERO_MAXIMO: u64 = 999_999_999_999_999;
 
@@ -146,6 +174,10 @@ pub enum ErroNotas {
     Gravacao,
     /// O indice ou o estado nao e' o JSON esperado.
     Corrompido,
+    /// A pasta foi gravada por uma versao mais nova do programa.
+    MaisNovo,
+    /// O indice nao existe, e a pasta tem notas guardadas.
+    IndiceSumiu,
     /// Outro processo segura a trava da pasta.
     Bloqueada,
     /// O proximo numero pedido ja foi usado nesta serie (confirmado ou guardado na pasta).
@@ -181,6 +213,13 @@ impl fmt::Display for ErroNotas {
             Self::Gravacao => "notas: nao foi possivel gravar na pasta de notas",
             Self::Corrompido => {
                 "notas: indice.json, estado.json ou uma anotacao de sem_resposta ilegivel; confira os arquivos da pasta"
+            }
+            Self::MaisNovo => {
+                "notas: esta pasta foi gravada por uma versao mais nova do rustnf; atualize este programa antes de usa-la"
+            }
+            Self::IndiceSumiu => {
+                "notas: a lista (indice.json) sumiu, e ha notas na pasta. Nada se perdeu: refaca a lista com `rustnf notas reindexar` \
+                 (NFS-e), `rustnf nfe notas reindexar` ou `rustnf nfce notas reindexar`"
             }
             Self::Bloqueada => "notas: a pasta esta em uso por outro processo; tente de novo",
             Self::NumeroJaUsado => {
@@ -291,10 +330,10 @@ fn ler_json<T: for<'de> Deserialize<'de> + Default>(caminho: &Path) -> Result<T,
         return Ok(T::default());
     };
     let mut bytes = Vec::new();
-    f.take(LIMITE_LEITURA + 1)
+    f.take(LIMITE_DO_INDICE + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| ErroNotas::Leitura)?;
-    if bytes.len() as u64 > LIMITE_LEITURA {
+    if bytes.len() as u64 > LIMITE_DO_INDICE {
         return Err(ErroNotas::Corrompido);
     }
     serde_json::from_slice(&bytes).map_err(|_| ErroNotas::Corrompido)
@@ -311,6 +350,14 @@ fn xml_se_ha(caminho: &Path, limite: u64) -> Result<Option<String>, ErroNotas> {
     }
     let bytes = crate::disco::bytes_se_ha(caminho).map_err(|_| ErroNotas::Leitura)?;
     Ok(bytes.and_then(|b| String::from_utf8(b).ok()))
+}
+
+/// O arquivo de uma versao mais nova do programa nao se regrava aqui: os campos que esta nao conhece sumiriam calados.
+fn versao_conhecida(versao: u32) -> Result<(), ErroNotas> {
+    if versao > VERSAO {
+        return Err(ErroNotas::MaisNovo);
+    }
+    Ok(())
 }
 
 fn gravar_json<T: Serialize>(caminho: &Path, valor: &T) -> Result<(), ErroNotas> {
@@ -341,12 +388,25 @@ impl Notas {
         &self.pasta
     }
 
+    /// O indice, com a conferencia do arquivo sumido: emitir com a lista sumida criava outra so' com a nota do momento, e as
+    /// antigas (e os numeros delas) deixavam de aparecer.
     fn indice(&self) -> Result<Indice, ErroNotas> {
-        ler_json(&self.pasta.join(INDICE))
+        let indice = self.indice_do_arquivo()?;
+        if indice.notas.is_empty() {
+            manutencao::conferir_se_o_indice_sumiu(&self.pasta, INDICE)?;
+        }
+        Ok(indice)
+    }
+
+    /// O indice como esta no arquivo; sem o arquivo, vazio.
+    fn indice_do_arquivo(&self) -> Result<Indice, ErroNotas> {
+        let i: Indice = ler_json(&self.pasta.join(INDICE))?;
+        versao_conhecida(i.versao).map(|()| i)
     }
 
     fn estado(&self) -> Result<Estado, ErroNotas> {
-        ler_json(&self.pasta.join(ESTADO))
+        let e: Estado = ler_json(&self.pasta.join(ESTADO))?;
+        versao_conhecida(e.versao).map(|()| e)
     }
 
     fn caminho_do_xml(&self, chave: &str, emissao: &str) -> Result<PathBuf, ErroNotas> {
@@ -368,7 +428,16 @@ impl Notas {
             serie_normal(&registro.serie)?;
         }
         let _trava = Trava::obter(&self.pasta)?;
-        let mut indice = self.indice()?;
+        let mut indice = match self.indice() {
+            Err(ErroNotas::IndiceSumiu) => {
+                // a lista sumiu com a nota no ar: o XML autorizado se guarda, e refazer a lista o acha com os outros
+                atomico::gravar(&caminho, xml.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+                return Err(ErroNotas::IndiceSumiu);
+            }
+            r => r?,
+        };
+        // CALADO-OK: sem gravar a lista vazia agora, o XML autorizado ainda se tenta guardar, e a gravacao dela no fim da' o erro
+        let _ = manutencao::a_lista_nasce_antes(&self.pasta.join(INDICE), &Indice::default());
         let mut novo = registro.clone();
         if let Some(i) = indice.notas.iter().position(|r| r.chave == novo.chave) {
             if indice.notas[i].situacao != Situacao::Autorizada {
@@ -534,10 +603,25 @@ impl Notas {
     ///
     /// [`ErroNotas::SerieInvalida`], [`ErroNotas::NumeroInvalido`], [`ErroNotas::Bloqueada`] ou erro de pasta.
     pub fn reservar_numero(&self, serie: &str) -> Result<NumeroReservado, ErroNotas> {
+        self.reservar_numero_do_pedido(serie, None)
+    }
+
+    /// Como [`Notas::reservar_numero`]; com `do_pedido` (o ambiente e o resumo da chave de idempotencia), pula o numero que
+    /// outra chave enviou e ainda nao sabe se virou nota.
+    pub(crate) fn reservar_numero_do_pedido(
+        &self,
+        serie: &str,
+        do_pedido: Option<(u8, &str)>,
+    ) -> Result<NumeroReservado, ErroNotas> {
         let s = serie_normal(serie)?;
         let _trava = Trava::obter(&self.pasta)?;
         let inicio = self.proximo_numero(&s)?;
         for n in (inicio..=NUMERO_MAXIMO).take(10_000) {
+            if let Some((ambiente, pedido)) = do_pedido {
+                if self.e_de_outro_pedido(&s, n, ambiente, pedido)? {
+                    continue;
+                }
+            }
             if let Some(r) = self.tentar_reservar(&s, n)? {
                 return Ok(r);
             }

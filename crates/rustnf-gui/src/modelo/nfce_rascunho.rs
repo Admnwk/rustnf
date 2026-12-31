@@ -49,7 +49,12 @@ pub fn decodificar(bytes: &[u8]) -> Option<Cupom> {
         return None;
     }
     let lido: Leitura = serde_json::from_slice(bytes).ok()?;
-    (lido.versao == VERSAO).then_some(lido.cupom)
+    let mut cupom = (lido.versao == VERSAO).then_some(lido.cupom)?;
+    // o cupom e' que escreve a quantidade, nunca a pessoa: o ponto do arquivo antigo e' decimal
+    for i in &mut cupom.itens {
+        i.quantidade = i.quantidade.replace('.', ",");
+    }
+    Some(cupom)
 }
 
 #[cfg(test)]

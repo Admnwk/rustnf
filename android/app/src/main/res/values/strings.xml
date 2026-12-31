@@ -42,6 +42,12 @@
     <string name="mei_ambiente_teste">Ambiente de teste: estas notas não têm valor fiscal.</string>
     <string name="mei_ilegiveis">%1$d nota(s) deste ano ficaram fora da soma porque o valor não pôde ser lido: o faturado real é maior.</string>
     <string name="mei_abertura">Abriu o MEI este ano? O limite é proporcional: R$ %1$s por mês de atividade.</string>
+    <string name="mei_proporcional">Limite proporcional: MEI aberto em %1$s, R$ %2$s por mês de atividade.</string>
+    <string name="mei_muito_acima_abertura">Passou do limite em mais de 20%: a empresa sai do MEI desde o mês em que abriu. Fale com o contador já.</string>
+    <string name="mei_dizer_abertura">Abri o MEI este ano</string>
+    <string name="mei_mudar_abertura">Mudar o mês de abertura</string>
+    <string name="mei_qual_mes">Em que mês de %1$d o MEI abriu?</string>
+    <string name="mei_nao_abriu">Não abri neste ano</string>
 
     <!-- empresa -->
     <string name="cnpj">CNPJ</string>
@@ -145,6 +151,8 @@
     <string name="confirmar_iss_retido">ISS RETIDO: o cliente desconta o ISS do pagamento e o recolhe.</string>
     <string name="confirmar_iss_nao_retido">ISS não retido: quem recolhe é a sua empresa.</string>
     <string name="emitir_enviando">Enviando para a Receita…</string>
+    <string name="emitir_confirmar_data">Data da nota: %1$s. Se não é hoje, acerte o relógio do aparelho antes de emitir.</string>
+    <string name="emitir_nota_igual">Você já emitiu hoje a nota nº %1$s para este cliente, com este valor. Se for a mesma venda, não emita de novo: ela está em Notas emitidas.</string>
     <string name="emitir_interrompido">O app foi fechado durante o envio e não viu a resposta da Receita. Veja em Notas emitidas se a nota já saiu. Se ela não estiver lá, emita de novo com os mesmos dados.</string>
     <string name="nota_autorizada">Nota autorizada.</string>
     <string name="nota_nao_conferida">A nota já existia na Receita, e não deu para saber se ela foi cancelada.</string>
@@ -161,6 +169,11 @@
     <string name="servico_salvo_codigo_valor">Código %1$s · R$ %2$s</string>
     <string name="buscar">Buscar</string>
     <string name="nada_encontrado">Nada encontrado.</string>
+    <string name="descartar_titulo">Sair sem terminar?</string>
+    <string name="descartar_texto">O que você preencheu nesta tela será perdido.</string>
+    <string name="descartar_sim">Sair</string>
+    <string name="descartar_nao">Continuar preenchendo</string>
+    <string name="emitir_primeira_do_aparelho">É a primeira nota emitida neste aparelho, e ela sai com o número 1. Se esta empresa já emitiu notas por outro celular ou programa, volte e informe o próximo número em Sua empresa.</string>
     <string name="fechar">Fechar</string>
     <string name="apagar">Apagar</string>
     <string name="apagar_item">Apagar %1$s</string>
@@ -241,12 +254,14 @@
     <string name="pendente_desistir">Desistir desta nota</string>
     <string name="pendente_desistir_titulo">Desistir da nota?</string>
     <string name="pendente_desistir_texto">A nota PODE ter sido emitida (DPS nº %1$s, série %2$s). A próxima nota usa esse mesmo número: se a anterior existir na Receita, é ela que volta, e o app avisa quando os dados dela não são os do formulário.</string>
+    <string name="pendente_desistir_ilegivel">O arquivo da nota sem confirmação está estragado, e ela PODE ter sido emitida. Confira no portal da NFS-e antes de emitir de novo para o mesmo cliente.</string>
     <string name="pendente_desistir_sim">Desistir</string>
     <string name="pendente_desistir_nao">Voltar</string>
 
     <!-- notas de todo mes -->
     <string name="mensais_titulo">Notas de todo mês</string>
     <string name="mensais_nenhuma">Tem cliente que paga todo mês? Cadastre e receba o lembrete no dia.</string>
+    <string name="mensais_nao_lidas">Não foi possível ler as notas de todo mês agora.</string>
     <string name="mensais_em_dia">%1$d de %2$d feitas neste mês</string>
     <string name="mensais_faltam">Falta a nota deste mês: %1$s</string>
     <string name="mensais_explica">O app avisa no dia de cada nota (no próximo dia útil, sem passar do mês). A nota nunca sai sozinha: o aviso abre o formulário preenchido para você conferir e emitir.</string>
@@ -255,6 +270,7 @@
     <string name="mensal_nova">Nova nota mensal</string>
     <string name="mensal_editar">Editar</string>
     <string name="mensal_apagar">Apagar</string>
+    <string name="mensal_ja_fiz_texto">Marcar a nota de %1$s como feita neste mês? O lembrete deste mês some, e nenhuma nota é emitida.</string>
     <string name="mensal_apagar_texto">Apagar a nota mensal de %1$s? As notas já emitidas continuam como estão.</string>
     <string name="mensal_emitir">Emitir a nota deste mês</string>
     <string name="mensal_ja_fiz">Já fiz a deste mês</string>
@@ -274,7 +290,23 @@
     <string name="nota_repetir_todo_mes">Repetir todo mês</string>
     <string name="lembrete_canal">Notas de todo mês</string>
     <string name="lembrete_canal_descricao">Avisa no dia da nota de cada cliente de todo mês</string>
+    <string name="lembrete_nao_leu_titulo">Confira as notas de todo mês</string>
+    <string name="lembrete_nao_leu_texto">O app não conseguiu ler a lista delas. Toque para abrir.</string>
     <string name="lembrete_titulo">Nota do mês: %1$s</string>
     <string name="lembrete_texto">%1$s · R$ %2$s. Toque para conferir e emitir.</string>
     <string name="lembrete_texto_sem_valor">%1$s · informe o valor deste mês. Toque para emitir.</string>
+    <string-array name="meses">
+        <item>janeiro</item>
+        <item>fevereiro</item>
+        <item>março</item>
+        <item>abril</item>
+        <item>maio</item>
+        <item>junho</item>
+        <item>julho</item>
+        <item>agosto</item>
+        <item>setembro</item>
+        <item>outubro</item>
+        <item>novembro</item>
+        <item>dezembro</item>
+    </string-array>
 </resources>

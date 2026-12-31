@@ -164,7 +164,7 @@ impl Raiz {
                         let texto = entrada.read(cx).value().to_string();
                         let normal = this.form_nfe.definir(campo, &texto);
                         if normal != texto {
-                            entrada.update(cx, |estado, cx| estado.set_value(normal, window, cx));
+                            super::digitacao::reescrever(entrada, &normal, window, cx);
                         }
                         this.resultado_sefaz = None;
                         cx.notify();
@@ -244,17 +244,87 @@ impl Raiz {
             || self.form_stripe.alterado()
     }
 
-    /// Fechar a janela: com a configuracao alterada e nao salva, pergunta antes. `true` = pode fechar agora.
+    /// Ha' um documento a caminho da Receita: fechar agora perde a resposta.
+    fn envio_no_ar(&self, cx: &gpui_kit::App) -> bool {
+        matches!(self.nova.read(cx).fase, super::nota::Fase::Enviando { .. })
+            || matches!(
+                self.nova_nfe.read(cx).fase,
+                super::nfe_nova::Fase::Enviando(_)
+            )
+            || matches!(self.caixa.read(cx).fase, super::caixa::Fase::Enviando(_))
+            || matches!(
+                self.pedidos.read(cx).fase,
+                super::pedidos::Fase::Trabalhando { .. }
+            )
+            || matches!(
+                self.cancelamento.read(cx).fase,
+                super::cancelar::Fase::Trabalhando(_)
+            )
+            || self.recebidas.dialogo.read(cx).envia_agora()
+            || [&self.dialogo_nfe, &self.dialogo_nfce]
+                .iter()
+                .any(|d| matches!(d.read(cx).fase, super::nfe_dialogo::Fase::Trabalhando(_)))
+    }
+
+    /// Fechar a janela: com um envio no ar, ou com a configuracao alterada e nao salva, pergunta antes. `true` = pode fechar
+    /// agora.
     pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.alterado() {
-            return true;
+        if self.envio_no_ar(cx) {
+            window.open_alert_dialog(cx, |alerta, _, _| {
+                alerta
+                    .title("Espere a resposta da Receita")
+                    .description(
+                        "Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado. O envio termina sozinho, com ou sem resposta, em poucos minutos.",
+                    )
+                    .confirm()
+                    .ok_text("Fechar mesmo assim")
+                    .cancel_text("Esperar")
+                    .on_ok(|_, window, _| {
+                        window.remove_window();
+                        true
+                    })
+            });
+            return false;
         }
-        window.open_alert_dialog(cx, |alerta, _, _| {
+        // o que foi digitado no ultimo instante ainda nao foi ao rascunho (ele espera a pessoa parar). O que ja' foi nao se grava
+        // de novo: passaria por cima do rascunho de outra janela, ou do que a pasta nova ja' tinha
+        self.nova.update(cx, |n, _| {
+            if n.rascunho_por_gravar() {
+                n.guardar_o_rascunho_agora();
+            }
+        });
+        self.nova_nfe.update(cx, |n, _| {
+            if n.rascunho_por_gravar() {
+                n.guardar_o_rascunho_agora();
+            }
+        });
+        self.caixa.update(cx, |k, _| {
+            if k.rascunho_por_gravar() {
+                // CALADO-OK: a janela esta' fechando; o rascunho de antes desta ultima tecla continua na pasta
+                let _ = k.gravar_rascunho_agora();
+            }
+        });
+        let cadastro =
+            self.cadastros.read(cx).tem_o_que_perder() || self.produtos.read(cx).tem_o_que_perder();
+        let (titulo, texto) = match (self.alterado(), cadastro) {
+            (false, false) => return true,
+            (true, false) => (
+                "Fechar sem salvar as Configurações?",
+                "O que você mudou em Configurações ainda não foi salvo e será perdido.",
+            ),
+            (false, true) => (
+                "Fechar sem guardar o cadastro?",
+                "O cliente, serviço ou produto que você está preenchendo ainda não foi guardado e será perdido.",
+            ),
+            (true, true) => (
+                "Fechar sem salvar?",
+                "O que você mudou em Configurações e o cadastro que está preenchendo ainda não foram salvos e serão perdidos.",
+            ),
+        };
+        window.open_alert_dialog(cx, move |alerta, _, _| {
             alerta
-                .title("Fechar sem salvar as Configurações?")
-                .description(
-                    "O que você mudou em Configurações ainda não foi salvo e será perdido.",
-                )
+                .title(titulo)
+                .description(texto)
                 .confirm()
                 .ok_text("Fechar sem salvar")
                 .cancel_text("Voltar")
@@ -494,6 +564,7 @@ impl Raiz {
         let senha = self.senha_digitada(cx);
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica_nfe();
+        let testado = o_que_se_testa(&config);
         self.ocupado.sefaz = true;
         self.resultado_sefaz = None;
         cx.notify();
@@ -518,13 +589,28 @@ impl Raiz {
             };
             this.update_in(cx, |this, _, cx| {
                 this.ocupado.sefaz = false;
-                this.resultado_sefaz = Some(resultado);
+                // mudou o ambiente ou o certificado durante o teste: o resultado seria lido como o do novo
+                if testado == o_que_se_testa(&this.config_para_gravar()) {
+                    this.resultado_sefaz = Some(resultado);
+                }
                 cx.notify();
             })
             .ok();
         })
         .detach();
     }
+}
+
+/// O que muda o resultado de um "Testar": o certificado, quem emite e o ambiente. Outro campo editado durante o teste nao o invalida.
+pub(super) fn o_que_se_testa(c: &Config) -> [String; 6] {
+    [
+        c.sefin.pfx.clone(),
+        c.sefin.ambiente.clone(),
+        c.emitente.cnpj.clone(),
+        c.emitente.cpf.clone(),
+        c.nfe.ambiente.clone(),
+        c.nfe.uf.clone(),
+    ]
 }
 
 /// A frase de um erro de certificado ou senha, com o aviso de onde se resolve (o certificado e' o da NFS-e).

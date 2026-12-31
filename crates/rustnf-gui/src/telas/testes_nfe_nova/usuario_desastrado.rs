@@ -1,0 +1,373 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy of the MPL was not distributed with this
+// file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+//! O que uma pessoa apressada faz de verdade: troca a empresa com a tela aberta, clica em outra coisa no meio, corrige o
+//! documento. Cada teste afirma o certo, e falhava antes do conserto.
+
+use super::*;
+use gpui_kit::test::ClickOptions;
+
+fn na_tela_de_produtos(cx: &mut TestAppContext, c: &Cenario) {
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let p = c.produtos.clone();
+    esperar_ate(cx, "os produtos", move |cx| {
+        cx.update(|cx| p.read(cx).total() == 3)
+    });
+}
+
+#[gpui_kit::test]
+fn trocar_de_empresa_com_produto_aberto_nao_grava_na_outra(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produtos-novo");
+    digitar(cx, &c, "produto-Codigo", "ZZ9");
+    digitar(cx, &c, "produto-Descricao", "PRODUTO DA EMPRESA A");
+    digitar(cx, &c, "produto-Ncm", "09012100");
+    digitar(cx, &c, "produto-Valor", "10,00");
+    let mut b = c.config.clone();
+    b.notas.pasta = c
+        ._pasta
+        .caminho()
+        .join("notas-da-empresa-B")
+        .to_string_lossy()
+        .into_owned();
+    // a mesma empresa so' mudou a pasta: o produto aberto continua aberto
+    cx.update(|cx| {
+        c.produtos
+            .update(cx, |p, cx| p.definir_config(b.clone(), true, cx))
+    });
+    cx.run_until_parked();
+    assert!(existe(cx, &c, "produto-salvar"), "so' a pasta mudou");
+    cx.update(|cx| {
+        c.produtos
+            .update(cx, |p, cx| p.definir_config(c.config.clone(), true, cx))
+    });
+    cx.run_until_parked();
+    b.emitente.cnpj = "11222333000262".into();
+    cx.update(|cx| {
+        c.produtos
+            .update(cx, |p, cx| p.definir_config(b.clone(), true, cx))
+    });
+    cx.run_until_parked();
+    std::thread::sleep(Duration::from_millis(300));
+    cx.run_until_parked();
+    if existe(cx, &c, "produto-salvar") {
+        clicar(cx, &c, "produto-salvar");
+        std::thread::sleep(Duration::from_millis(500));
+        cx.run_until_parked();
+    }
+    let la: Vec<_> = c
+        .servicos
+        .ler_produtos(&b)
+        .cadastro
+        .produtos
+        .iter()
+        .map(|p| p.descricao.clone())
+        .collect();
+    assert!(
+        !la.iter().any(|d| d.contains("EMPRESA A")),
+        "foi parar no cadastro da empresa B: {la:?}"
+    );
+}
+
+fn ate_os_produtos(cx: &mut TestAppContext, c: &Cenario) {
+    mostrar_a_nova_nfe(cx, c);
+    para_quem(cx, c);
+    clicar(cx, c, "nfe-continuar");
+}
+
+/// Dois cliques seguidos no mesmo lugar: o segundo leva a contagem 2, como o sistema manda.
+fn clique_duplo(cx: &mut TestAppContext, c: &Cenario, id: &'static str) {
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click_with_options(id, ClickOptions::new().with_count(2), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+}
+
+fn quantos_itens(cx: &mut TestAppContext, c: &Cenario) -> usize {
+    cx.update(|cx| c.nova.read(cx).dados.itens.len())
+}
+
+/// O segundo clique caia no botao da linha que subiu, e tirava outro produto.
+#[gpui_kit::test]
+fn clique_duplo_em_tirar_da_nota_tira_um_so(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_os_produtos(cx, &c);
+    for _ in 0..3 {
+        clicar(cx, &c, "nfe-adicionar-produto-0");
+    }
+    assert_eq!(quantos_itens(cx, &c), 3);
+    clique_duplo(cx, &c, "nfe-remover-0");
+    assert_eq!(quantos_itens(cx, &c), 2);
+}
+
+/// O segundo clique do clique duplo nao poe outro produto.
+#[gpui_kit::test]
+fn clique_duplo_no_produto_achado_poe_um_so(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_os_produtos(cx, &c);
+    digitar(cx, &c, "nfe-busca-de-produto", "cafe torrado");
+    clique_duplo(cx, &c, "nfe-adicionar-produto-0");
+    assert_eq!(quantos_itens(cx, &c), 1);
+}
+
+/// Apagar um produto nao fecha a edicao de outro, e abrir outro com a edicao aberta pergunta antes.
+#[gpui_kit::test]
+fn a_edicao_aberta_de_um_produto_nao_se_perde(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    clicar(cx, &c, "produto-editar-0");
+    digitar(cx, &c, "produto-Valor", "77,70");
+    clicar(cx, &c, "produto-editar-1");
+    let valor = |cx: &mut TestAppContext| {
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            window
+                .try_find("produto-Valor")
+                .and_then(|e| e.value().map(str::to_string))
+        })
+        .unwrap()
+    };
+    assert_eq!(valor(cx).as_deref(), Some("77,70"));
+    clicar(cx, &c, "cancel");
+    clicar(cx, &c, "produto-apagar-2");
+    clicar(cx, &c, "ok");
+    let p = c.produtos.clone();
+    esperar_ate(cx, "o produto apagado", move |cx| {
+        cx.update(|cx| p.read(cx).total() == 2)
+    });
+    assert_eq!(valor(cx).as_deref(), Some("77,70"));
+    // apagar o que esta' aberto fecha o formulario dele
+    clicar(cx, &c, "produto-apagar-0");
+    clicar(cx, &c, "ok");
+    let p = c.produtos.clone();
+    esperar_ate(cx, "o produto aberto apagado", move |cx| {
+        cx.update(|cx| p.read(cx).total() == 1)
+    });
+    assert!(!existe(cx, &c, "produto-salvar"));
+}
+
+/// A releitura que falha avisa, e nao esvazia a lista como se o cadastro nao tivesse produto.
+#[gpui_kit::test]
+fn a_leitura_que_falha_nao_esvazia_os_produtos(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    na_tela_de_produtos(cx, &c);
+    let antes = cx.update(|cx| c.produtos.read(cx).total());
+    assert!(antes > 0);
+    let arquivo = std::path::Path::new(c.config.notas.pasta.trim())
+        .join("cadastros")
+        .join("produtos.json");
+    std::fs::write(&arquivo, "{estragado").unwrap();
+    cx.update(|cx| c.produtos.update(cx, |p, cx| p.recarregar(cx)));
+    let p = c.produtos.clone();
+    esperar_ate(cx, "o aviso da leitura", move |cx| {
+        cx.update(|cx| p.read(cx).aviso_atual().is_some())
+    });
+    assert_eq!(cx.update(|cx| c.produtos.read(cx).total()), antes);
+}
+
+/// A venda sem nota volta ao assistente com tudo o que foi digitado.
+#[gpui_kit::test]
+fn a_venda_que_ficou_sem_nota_volta_com_os_produtos(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_os_produtos(cx, &c);
+    clicar(cx, &c, "nfe-adicionar-produto-0");
+    let desfecho = |d: DesfechoNfeEmissao, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            c.nova.update(cx, |n, cx| {
+                n.fase = Fase::Desfecho(Box::new(d));
+                cx.notify();
+            });
+        });
+    };
+    desfecho(
+        DesfechoNfeEmissao::ConfiraNaLista {
+            texto: "confira".into(),
+            em_outra: false,
+        },
+        cx,
+    );
+    assert!(!existe(cx, &c, "nfe-voltar-a-venda"));
+    desfecho(
+        DesfechoNfeEmissao::NumeroJaUsado {
+            texto: "numero ja usado".into(),
+        },
+        cx,
+    );
+    clicar(cx, &c, "nfe-voltar-a-venda");
+    assert!(matches!(fase(cx, &c), Fase::Editando));
+    assert_eq!(quantos_itens(cx, &c), 1);
+}
+
+/// O codigo digitado na nota que ja' e' de outro produto nao troca o do cadastro.
+#[gpui_kit::test]
+fn o_codigo_de_outro_produto_nao_e_trocado_pela_nota(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    let cadastro = c.servicos.ler_produtos(&c.config).cadastro;
+    let existente = cadastro.produtos[0].clone();
+    let mut item = existente.para_item();
+    item.do_cadastro = false;
+    item.guardar = true;
+    item.valor = "99,00".into();
+    // o mesmo produto digitado de novo atualiza o preco; outro nome ou outro NCM e' outro produto
+    assert_eq!(cadastro.novos_da_nota(std::slice::from_ref(&item)).len(), 1);
+    item.descricao = "ACUCAR CRISTAL".into();
+    assert_eq!(
+        cadastro.dono_do_codigo(&item).map(|p| &p.descricao),
+        Some(&existente.descricao)
+    );
+    assert!(cadastro.novos_da_nota(&[item]).is_empty());
+}
+
+/// O botao "Corrigir e transmitir" do detalhe leva a nota recusada, com a chave dela, para a Nova NF-e.
+#[gpui_kit::test]
+fn o_botao_corrigir_e_transmitir_abre_a_correcao_da_mesma_nota(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::EpecRecusada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-verificar-sefaz");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a resposta da SEFAZ", move |cx| {
+        cx.update(|cx| nova.read(cx).status.is_some())
+    });
+    digitar(
+        cx,
+        &c,
+        "nfe-motivo-da-contingencia",
+        "SEFAZ da UF fora do ar desde as nove horas",
+    );
+    clicar(cx, &c, "nfe-emitir-epec");
+    let DesfechoNfeEmissao::EpecRegistrado { chave, .. } = esperar_o_desfecho(cx, &c) else {
+        panic!("{:?}", desfecho(cx, &c))
+    };
+    NotasNfe::abrir(&c.notas)
+        .unwrap()
+        .anotar_recusa(&chave, "778 - Informado NCM inexistente")
+        .unwrap();
+    let lista = cx.update(|cx| {
+        c.raiz.update(cx, |r, cx| {
+            r.ir_para(Tela::Notas, cx);
+            r.escolher_notas(EscolhaDeNotas::Nfe, cx);
+            r.nfe.update(cx, |n, cx| n.recarregar(cx));
+            r.nfe.clone()
+        })
+    });
+    let (l, alvo) = (lista.clone(), chave.clone());
+    let janela = c.janela;
+    esperar_ate(cx, "a nota na lista", move |cx| {
+        cx.update_window(janela.into(), |_, window, cx| {
+            window.render_frame(cx);
+            l.update(cx, |n, cx| {
+                let i = (0..n.lista.quantas())
+                    .find(|i| n.lista.linha(*i).is_some_and(|x| x.chave == alvo));
+                if let Some(i) = i {
+                    n.abrir(i, window, cx);
+                }
+                i.is_some()
+            })
+        })
+        .unwrap()
+    });
+    esperar_ate(cx, "o detalhe da nota", move |cx| {
+        cx.update(|cx| lista.read(cx).detalhe_pronto())
+    });
+    clicar(cx, &c, "nfe-corrigir-e-transmitir");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "a correcao aberta", move |cx| {
+        cx.update(|cx| {
+            nova.read(cx)
+                .dados
+                .corrige
+                .as_ref()
+                .is_some_and(|x| x.chave == chave)
+        })
+    });
+    assert_eq!(cx.update(|cx| c.raiz.read(cx).tela), Tela::NovaNota);
+}
+
+/// O nome que a pessoa digitou fica quando ela corrige o documento; so' sai o que veio da NF-e anterior.
+#[gpui_kit::test]
+fn trocar_o_documento_nao_tira_o_nome_que_a_pessoa_digitou(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    ate_o_conferir_com_produto_do_cadastro(cx, &c);
+    clicar(cx, &c, "nfe-enviar");
+    assert!(esperar_o_desfecho(cx, &c).a_venda_tem_nota());
+    clicar(cx, &c, "nfe-nova-nota-limpa");
+    digitar(cx, &c, "nfe-Nome", "Nome que digitei");
+    digitar(cx, &c, "nfe-Documento", "52998224725");
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o cliente da pasta", move |cx| {
+        cx.update(|cx| !nova.read(cx).dados.logradouro.is_empty())
+    });
+    digitar(cx, &c, "nfe-Documento", "11222333000181");
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert_eq!(
+            (d.nome.as_str(), d.logradouro.as_str()),
+            ("Nome que digitei", "")
+        );
+    });
+}
+
+/// O rascunho que voltou com o CPF pela metade: terminar de digita-lo nao e' trocar de cliente.
+#[gpui_kit::test]
+fn completar_o_cpf_do_rascunho_nao_apaga_o_cliente(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            let mut d = n.dados.clone();
+            d.documento = "529982".into();
+            d.nome = "Cliente do rascunho".into();
+            d.logradouro = "Rua que digitei".into();
+            n.aplicar_dados(d, window, cx);
+        });
+    })
+    .unwrap();
+    digitar(cx, &c, "nfe-Documento", "52998224725");
+    cx.run_until_parked();
+    cx.update(|cx| {
+        let d = &c.nova.read(cx).dados;
+        assert_eq!(
+            (d.nome.as_str(), d.logradouro.as_str()),
+            ("Cliente do rascunho", "Rua que digitei")
+        );
+    });
+}
+
+/// O rascunho que ja' foi gravado nao se grava de novo ao fechar: outra janela pode ter posto o dela na mesma pasta. O que foi
+/// digitado no ultimo instante, sim.
+#[gpui_kit::test]
+fn fechar_a_janela_so_grava_o_rascunho_que_falta(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(true));
+    mostrar_a_nova_nfe(cx, &c);
+    let na_pasta = || c.servicos.ler_rascunho_nfe(&c.config).map(|r| r.dados.nome);
+    let fechar = |cx: &mut TestAppContext| {
+        let pode = cx
+            .update_window(c.janela.into(), |_, window, cx| {
+                c.raiz.update(cx, |r, cx| r.pode_fechar(window, cx))
+            })
+            .unwrap();
+        assert!(pode);
+    };
+    digitar(cx, &c, "nfe-Nome", "Maria de Teste");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o rascunho gravado", move |cx| {
+        cx.update(|cx| !nova.read(cx).rascunho_por_gravar())
+    });
+    assert_eq!(na_pasta().as_deref(), Some("Maria de Teste"));
+    let mut da_outra = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    da_outra.dados.nome = "Cliente da outra janela".into();
+    c.servicos
+        .gravar_rascunho_nfe(&c.config, &da_outra)
+        .unwrap();
+    fechar(cx);
+    assert_eq!(na_pasta().as_deref(), Some("Cliente da outra janela"));
+    digitar(cx, &c, "nfe-Nome", "Digitado agora");
+    fechar(cx);
+    assert!(na_pasta().unwrap().contains("Digitado agora"));
+}

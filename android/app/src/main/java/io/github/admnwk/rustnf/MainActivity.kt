@@ -79,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -161,8 +162,14 @@ internal fun mensagem(e: Throwable, generico: String): String = when (e) {
  */
 private val emitindo = mutableStateOf(false)
 
+/** Ha' um formulario (Emitir ou Sua empresa) com o que a pessoa digitou e ainda nao foi enviado nem salvo. */
+private val digitado = mutableStateOf(false)
+
 /** Como terminou o ultimo envio deste processo: a tela recriada no meio dele mostra o desfecho de verdade. */
 private var desfechoDoEnvio: Desfecho? = null
+
+/** Ha uma nota a caminho da Receita: a pendente dela ja' esta gravada, e nao e' um envio interrompido. */
+private var notaNoAr = false
 
 /** Como terminou o ultimo cancelamento (ou a conferencia dele) deste processo e, se a Receita nao respondeu, a nota a conferir. */
 private var desfechoDoCancelamento: Pair<Desfecho, NotaBase?>? = null
@@ -187,8 +194,10 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
     var semente by remember { mutableStateOf<PedidoServico?>(null) }
     // muda quando o aviso de uma nota mensal e' tocado: a tela Emitir, mesmo ja aberta, se preenche de novo
     var abertura by rememberSaveable { mutableIntStateOf(0) }
+    var perguntarAoVoltar by remember { mutableStateOf(false) }
     val voltar = {
         if (!emitindo.value) {
+            digitado.value = false
             versaoEstado++
             base = null
             mensal = null
@@ -197,17 +206,18 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
         }
     }
     // o aviso tocado abre a tela Emitir com a nota mensal dele
-    androidx.compose.runtime.LaunchedEffect(avisoTocado.value, tela) {
+    androidx.compose.runtime.LaunchedEffect(avisoTocado.value, tela, digitado.value) {
         val apelido = avisoTocado.value ?: return@LaunchedEffect
-        // tocado com um pedido no ar, espera: abre quando o usuario sair da tela Emitir, ja' com o desfecho visto
-        if (emitindo.value) return@LaunchedEffect
+        // tocado com um pedido no ar (ou com um formulario preenchido), espera: abre quando o usuario sair da tela
+        if (emitindo.value || digitado.value) return@LaunchedEffect
         // zerar o aviso so' no fim: a troca da chave reinicia este efeito e cancelaria a busca abaixo
         val achada = withContext(Dispatchers.IO) {
             runCatching { motor.mensais() }.getOrDefault(emptyList()).firstOrNull { it.apelido == apelido }
         }
-        if (emitindo.value) return@LaunchedEffect
+        if (emitindo.value || digitado.value) return@LaunchedEffect
         Lembrete.tirar(contexto, apelido)
-        if (achada != null) {
+        // reaberto pelos recentes, o aviso antigo volta com a nota ja' feita: a lista mostra que ela saiu
+        if (achada != null && !achada.feita) {
             base = null
             substituir = false
             mensal = achada
@@ -218,7 +228,22 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
         }
         avisoTocado.value = null
     }
-    BackHandler(enabled = tela != Tela.INICIO) { voltar() }
+    // o gesto de voltar (e a seta) apagava o formulario preenchido sem perguntar
+    val sair = { if (digitado.value && !emitindo.value) perguntarAoVoltar = true else voltar() }
+    BackHandler(enabled = tela != Tela.INICIO) { sair() }
+    if (perguntarAoVoltar) {
+        AlertDialog(
+            onDismissRequest = { perguntarAoVoltar = false },
+            title = { Text(stringResource(R.string.descartar_titulo)) },
+            text = { Text(stringResource(R.string.descartar_texto)) },
+            confirmButton = {
+                BotaoDeTexto(onClick = { perguntarAoVoltar = false; voltar() }) { Text(stringResource(R.string.descartar_sim)) }
+            },
+            dismissButton = {
+                BotaoDeTexto(onClick = { perguntarAoVoltar = false }) { Text(stringResource(R.string.descartar_nao)) }
+            },
+        )
+    }
     val cores = MaterialTheme.colorScheme
     val escuro = isSystemInDarkTheme()
     Scaffold(
@@ -227,7 +252,7 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
                 title = { Text(stringResource(tela.titulo)) },
                 navigationIcon = {
                     if (tela != Tela.INICIO) {
-                        IconButton(onClick = voltar, enabled = !emitindo.value) {
+                        IconButton(onClick = sair, enabled = !emitindo.value) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.voltar))
                         }
                     }
@@ -258,8 +283,8 @@ private fun App(motor: Motor, senhas: Senhas, avisoTocado: MutableState<String?>
                 Tela.EMITIR -> TelaEmitir(motor, senhas, guardaDaMensal, abertura, base, substituir, mensal)
                 Tela.NOTAS -> TelaNotas(
                     motor, senhas,
-                    repetirTodoMes = { n ->
-                        semente = runCatching { motor.pedidoDaNota(n.chave) }.getOrNull()
+                    repetirTodoMes = { p ->
+                        semente = p
                         tela = Tela.MENSAIS
                     },
                 ) { n, trocar -> base = NotaBase(n); substituir = trocar; mensal = null; tela = Tela.EMITIR }
@@ -324,7 +349,8 @@ private fun Passo(numero: Int, titulo: String, estado: String, pronto: Boolean, 
 private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -> Unit) {
     val generico = stringResource(R.string.falha_generica)
     val empresaLida = remember(versaoEstado) { runCatching { motor.empresa() } }
-    val pendenteLido = remember(versaoEstado) { runCatching { motor.pendente() } }
+    // a nota que ainda esta' no ar nao e' uma nota sem confirmacao: rele no fim do envio
+    val pendenteLido = remember(versaoEstado, enviosTerminados.intValue) { runCatching { if (notaNoAr) null else motor.pendente() } }
     val notasLidas = remember(versaoEstado) { runCatching { motor.notasEmitidas().size } }
     val empresa = empresaLida.getOrNull()
     val temCertificado = remember(versaoEstado) { motor.temCertificado() }
@@ -406,8 +432,15 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
         false, podeEmitir,
     ) { ir(Tela.EMITIR) }
     if (temEmpresa && empresa.opSimples.toInt() == 2) {
-        val limite = remember(versaoEstado) { runCatching { motor.limiteMei() }.getOrNull() }
-        limite?.let { CartaoLimiteMei(it, empresa.producao) }
+        var aberturas by remember { mutableIntStateOf(0) }
+        val limite = remember(versaoEstado, aberturas) { runCatching { motor.limiteMei() }.getOrNull() }
+        limite?.let {
+            CartaoLimiteMei(it, empresa.producao) { mes ->
+                val r = runCatching { motor.definirAberturaDoMei(mes.toUInt()) }
+                aberturas++
+                r.exceptionOrNull()?.let { mensagem(it, generico) }
+            }
+        }
     }
     if (temEmpresa) {
         Card(
@@ -441,13 +474,20 @@ private fun Inicio(motor: Motor, senhas: Senhas, versaoEstado: Int, ir: (Tela) -
 
 /** O faturamento do ano contra o teto do MEI: barra, frase da faixa e o que a soma nao enxerga. */
 @Composable
-private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
+private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean, definirAbertura: (Int) -> String?) {
+    var escolhendo by remember { mutableStateOf(false) }
+    var falhou by remember { mutableStateOf<String?>(null) }
+    val meses = stringArrayResource(R.array.meses)
+    val abriuEm = l.abriuEm.toInt()
     val cores = MaterialTheme.colorScheme
     val (fundo, frente, frase) = when (l.faixa) {
         "folga" -> Triple(cores.surfaceVariant, cores.onSurfaceVariant, stringResource(R.string.mei_folga, l.falta))
         "perto" -> Triple(cores.secondaryContainer, cores.onSecondaryContainer, stringResource(R.string.mei_perto, l.falta))
         "acima" -> Triple(cores.errorContainer, cores.onErrorContainer, stringResource(R.string.mei_acima))
-        else -> Triple(cores.errorContainer, cores.onErrorContainer, stringResource(R.string.mei_muito_acima))
+        else -> Triple(
+            cores.errorContainer, cores.onErrorContainer,
+            stringResource(if (abriuEm > 0) R.string.mei_muito_acima_abertura else R.string.mei_muito_acima),
+        )
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = fundo, contentColor = frente),
@@ -475,12 +515,41 @@ private fun CartaoLimiteMei(l: LimiteMei, producao: Boolean) {
                 buildString {
                     append(stringResource(R.string.mei_so_deste_aparelho))
                     if (!producao) append(" " + stringResource(R.string.mei_ambiente_teste))
-                    append(" " + stringResource(R.string.mei_abertura, l.mensalAbertura))
+                    append(
+                        " " + if (abriuEm > 0) {
+                            stringResource(R.string.mei_proporcional, meses[abriuEm - 1], l.mensalAbertura)
+                        } else {
+                            stringResource(R.string.mei_abertura, l.mensalAbertura)
+                        },
+                    )
                     append(" (" + l.fonte + ")")
                 },
                 style = MaterialTheme.typography.bodySmall,
             )
+            BotaoDeTexto(onClick = { escolhendo = true }) {
+                Text(stringResource(if (abriuEm > 0) R.string.mei_mudar_abertura else R.string.mei_dizer_abertura))
+            }
+            falhou?.let { Text(it, color = cores.error, style = MaterialTheme.typography.bodyMedium) }
         }
+    }
+    if (escolhendo) {
+        val escolher = { mes: Int ->
+            falhou = definirAbertura(mes)
+            escolhendo = false
+        }
+        AlertDialog(
+            onDismissRequest = { escolhendo = false },
+            title = { Text(stringResource(R.string.mei_qual_mes, l.ano)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    BotaoDeTexto(onClick = { escolher(0) }) { Text(stringResource(R.string.mei_nao_abriu)) }
+                    meses.forEachIndexed { i, nome -> BotaoDeTexto(onClick = { escolher(i + 1) }) { Text(nome) } }
+                }
+            },
+            confirmButton = {
+                BotaoDeTexto(onClick = { escolhendo = false }) { Text(stringResource(R.string.cancelar)) }
+            },
+        )
     }
 }
 
@@ -543,18 +612,30 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
     var producao by rememberSaveable { mutableStateOf(atual.producao) }
     var serie by rememberSaveable { mutableStateOf(atual.serie) }
     var proximo by rememberSaveable { mutableStateOf(atual.proximoNumero.toString()) }
+    // o numero que a tela pos no campo: diferente dele, foi a pessoa que digitou
+    var proximoLido by rememberSaveable { mutableStateOf(atual.proximoNumero.toString()) }
     var confirmarProducao by remember { mutableStateOf(false) }
+    val mudou = listOf<Any>(
+        cnpj, nome, municipio, im, regime, apuracao, tribSimples, tribFederal, tribEstadual, tribMunicipal, aliquotaIss, producao, serie,
+    ) != listOf<Any>(
+        atual.cnpj, atual.nome, atual.municipio, atual.inscricaoMunicipal, atual.opSimples.toInt(), atual.regimeApuracao.toInt(),
+        atual.tributos.simples, atual.tributos.federal, atual.tributos.estadual, atual.tributos.municipal, atual.aliquotaIss,
+        atual.producao, atual.serie,
+    ) || proximo != proximoLido
+    androidx.compose.runtime.SideEffect { digitado.value = mudou }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { digitado.value = false } }
     var procurandoMunicipio by remember { mutableStateOf(false) }
 
     val falhaGenerica = stringResource(R.string.falha_generica)
     var falhaTexto by remember { mutableStateOf(lida.exceptionOrNull()?.let { mensagem(it, falhaGenerica) }) }
 
-    /** Cada ambiente e cada serie tem a sua numeracao: ao trocar, a tela mostra a de la'. O numero do teste ia para a producao. */
+    /** Cada empresa, ambiente e serie tem a sua numeracao: ao trocar, a tela mostra a de la'. O numero do teste ia para a producao. */
     fun relerNumero() {
-        runCatching { motor.proximoNumeroEm(producao, serie) }
+        runCatching { motor.proximoNumeroEm(if (cnpjValido(cnpj)) cnpj else "", producao, serie) }
             .onSuccess { proximo = it.toString() }
-            // vazio nao salva: o numero que estava na tela e' do outro ambiente ou da outra serie
+            // vazio nao salva: o numero que estava na tela e' da outra empresa, do outro ambiente ou da outra serie
             .onFailure { proximo = ""; falhaTexto = mensagem(it, falhaGenerica) }
+        proximoLido = proximo
     }
     fun irParaTeste() {
         if (!producao) return
@@ -563,7 +644,21 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
     }
     val cnpjOk = cnpj.length == 14 && cnpjValido(cnpj)
     Campo(
-        cnpj, { cnpj = Mascaras.limparDocumento(it) }, stringResource(R.string.cnpj),
+        cnpj,
+        {
+            val novo = Mascaras.limparDocumento(it)
+            val outro = novo != cnpj
+            cnpj = novo
+            // a outra empresa segue a numeracao dela; na primeira vez so' ha uma, e o numero digitado fica
+            if (outro && atual.cnpj.isNotEmpty() && novo.length == 14 && cnpjValido(novo)) {
+                val daPessoa = proximo.takeIf { it != proximoLido }?.toULongOrNull()
+                relerNumero()
+                // o que a pessoa digitou antes de corrigir o CNPJ continua, se nao for para tras
+                val lido = proximoLido.toULongOrNull()
+                if (daPessoa != null && lido != null && daPessoa > lido) proximo = daPessoa.toString()
+            }
+        },
+        stringResource(R.string.cnpj),
         stringResource(if (cnpj.length == 14 && !cnpjOk) R.string.cnpj_errado else R.string.cnpj_ajuda),
         erro = cnpj.length == 14 && !cnpjOk, mascara = Mascara.DOCUMENTO,
     )
@@ -990,12 +1085,17 @@ private fun TelaEmitir(
     var salvar by rememberSaveable { mutableStateOf(true) }
     var ocupado by emitindo
     // um pedido estava no ar quando o app foi para o segundo plano: se ele voltar encerrado, ninguem viu o desfecho
-    var enviando by rememberSaveable { mutableStateOf(false) }
+    var enviando by rememberSaveable { mutableStateOf(notaNoAr) }
     var resultado by rememberSaveable(stateSaver = Desfecho.guarda) { mutableStateOf(null) }
     var confirmar by remember { mutableStateOf(false) }
     var confirmarDesistir by remember { mutableStateOf(false) }
     // a nota sem confirmacao da Receita: enquanto existir, o formulario fica congelado com os dados dela
-    var pendente by remember { mutableStateOf(runCatching { motor.pendente() }.getOrNull()) }
+    // (a que esta' no ar aparece no fim do envio, se ficar sem resposta)
+    var pendente by remember { mutableStateOf(if (notaNoAr) null else runCatching { motor.pendente() }.getOrNull()) }
+    // o arquivo da pendente nao se le: sem o formulario dela, mas com a saida (desistir)
+    var pendenteRuim by remember { mutableStateOf(if (notaNoAr) null else runCatching { motor.pendente() }.exceptionOrNull()) }
+    // uma nota igual a esta ja' emitida: a confirmacao avisa
+    var notaIgual by remember { mutableStateOf<String?>(null) }
     // muda a cada gravacao ou exclusao de cadastro: os botoes "salvos" releem a contagem
     var versaoSalvos by remember { mutableIntStateOf(0) }
     var escolhendoCliente by remember { mutableStateOf(false) }
@@ -1007,6 +1107,11 @@ private fun TelaEmitir(
     val mei = remember { runCatching { motor.empresa().opSimples.toInt() == 2 }.getOrDefault(false) }
     var textoSubst by rememberSaveable { mutableStateOf("") }
     val producao = remember { runCatching { motor.empresa().producao }.getOrDefault(false) }
+    val primeiraDoAparelho = remember(versaoSalvos) {
+        runCatching { motor.empresa().let { it.producao && it.proximoNumero == 1uL } && motor.notasEmitidas().isEmpty() }
+            // CALADO-OK: sem ler a pasta, so' nao aparece o lembrete da numeracao; a propria emissao diz o erro da pasta
+            .getOrDefault(false)
+    }
     val temClientes = remember(versaoSalvos) { runCatching { motor.clientes("").isNotEmpty() }.getOrDefault(false) }
     val temServicos = remember(versaoSalvos) { runCatching { motor.servicos("").isNotEmpty() }.getOrDefault(false) }
     val generico = stringResource(R.string.falha_generica)
@@ -1033,7 +1138,8 @@ private fun TelaEmitir(
     // a nota nova comeca com os dados da nota mensal ou da nota base (sem pendente: a pendente manda no formulario)
     androidx.compose.runtime.LaunchedEffect(abertura, refazer) {
         if (preenchida == abertura) return@LaunchedEffect
-        pendente?.let { p ->
+        val deAntes = pendente ?: if (notaNoAr) withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() } else null
+        deAntes?.let { p ->
             // a tela abriu com uma pendente: autorizada, ela marca como feita a mensal que ela e', nao a que se abriu, e
             // nao conclui esta substituicao. A que nasceu nesta tela segue ligada com a mensal e a substituicao dela
             if (preenchida < 0) {
@@ -1083,7 +1189,10 @@ private fun TelaEmitir(
     // Nesta ultima ninguem viu a resposta: sem pendente a nota pode ter saido, e o formulario voltou cheio
     androidx.compose.runtime.LaunchedEffect(ocupado, enviosTerminados.intValue) {
         if (enviando && !ocupado) {
-            pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
+            withContext(Dispatchers.IO) { runCatching { motor.pendente() } }.let {
+                pendente = it.getOrNull()
+                pendenteRuim = it.exceptionOrNull()
+            }
             enviando = false
             val desfecho = desfechoDoEnvio
             if (desfecho != null) {
@@ -1100,6 +1209,33 @@ private fun TelaEmitir(
         }
     }
     val livre = pendente == null && !ocupado
+    // o que a nota mensal ou a nota base preencheu volta com um toque; o que a pessoa escreveu, nao
+    var veioPronto by rememberSaveable { mutableStateOf("") }
+    val noFormulario = listOf(documento, nome, codigo, descricao, valor).joinToString("\u0000")
+    val comoEsta = "$noFormulario\u0000$issRetido\u0000$motivoSubst\u0000$textoSubst"
+    // uma vez por preenchimento: na volta do app encerrado o efeito roda de novo, e o digitado viraria "veio pronto"
+    var prontoDe by rememberSaveable { mutableIntStateOf(Int.MIN_VALUE) }
+    androidx.compose.runtime.LaunchedEffect(preenchida) {
+        if (prontoDe != preenchida) {
+            prontoDe = preenchida
+            veioPronto = comoEsta
+        }
+    }
+    // a nota que saiu deixa o formulario cheio com o que ja' foi enviado; o que se digita depois dela e' outra nota
+    var enviadaChave by rememberSaveable { mutableStateOf("") }
+    androidx.compose.runtime.LaunchedEffect(resultado) {
+        val chave = resultado?.takeIf { it.ok }?.chave ?: return@LaunchedEffect
+        if (chave != enviadaChave) {
+            enviadaChave = chave
+            veioPronto = comoEsta
+        }
+    }
+    // a autorizada agora ainda nao virou "veio pronto" (o efeito acima roda depois): sem isto o aviso de uma nota mensal que
+    // esperava abria por cima do resultado
+    val saiuAgora = resultado?.let { it.ok && it.chave != enviadaChave } == true
+    val porEnviar = livre && !enviando && !saiuAgora && noFormulario.any { it != '\u0000' } && comoEsta != veioPronto
+    androidx.compose.runtime.SideEffect { digitado.value = porEnviar }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { digitado.value = false } }
 
     // o envio que espera a senha do certificado (de quem nao a guardou neste aparelho)
     var esperaSenha by remember { mutableStateOf<((String) -> Unit)?>(null) }
@@ -1125,6 +1261,7 @@ private fun TelaEmitir(
             return
         }
         ocupado = true
+        notaNoAr = true
         enviando = true
         resultado = null
         desfechoDoEnvio = null
@@ -1145,7 +1282,7 @@ private fun TelaEmitir(
                 val conferida = r.getOrNull()?.situacao != "nao_conferida"
                 // a nota de todo mes fica feita neste mes (a nota ja saiu: a falha aqui so' deixa o lembrete de pe); a
                 // pendente do mes passado, reenviada depois da virada, nao marca a do mes novo
-                val avisoMensal = daMensal?.takeIf { r.isSuccess }?.let { m ->
+                val avisoMensal = daMensal?.takeIf { r.isSuccess && eDaMensal(it, pedido.tomadorDocumento, pedido.tomadorNome) }?.let { m ->
                     withContext(Dispatchers.IO) {
                         runCatching {
                             val deste = conferida && (
@@ -1181,7 +1318,10 @@ private fun TelaEmitir(
                     { Desfecho(mensagem(it, generico), false) },
                 )
                 desfechoDoEnvio = resultado
-                pendente = withContext(Dispatchers.IO) { runCatching { motor.pendente() }.getOrNull() }
+                withContext(Dispatchers.IO) { runCatching { motor.pendente() } }.let {
+                    pendente = it.getOrNull()
+                    pendenteRuim = it.exceptionOrNull()
+                }
                 // autorizada a substituta, a proxima emissao desta tela e' uma nota comum
                 if (r.isSuccess) {
                     substituta = null
@@ -1190,6 +1330,7 @@ private fun TelaEmitir(
                 versaoSalvos++
                 // `enviando` quem apaga e' a tela viva (o efeito acima): na recriacao dentro do mesmo processo o estado
                 // guardado e' o MESMO objeto, e apaga-lo aqui tirava o desfecho da tela nova
+                notaNoAr = false
                 ocupado = false
                 enviosTerminados.intValue++
             }
@@ -1198,7 +1339,7 @@ private fun TelaEmitir(
 
     esperaSenha?.let { usar -> PedirSenha({ esperaSenha = null }, usar) }
     Aviso(stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste), producao)
-    daMensal?.takeIf { pendente == null }?.let { m ->
+    daMensal?.takeIf { pendente == null && eDaMensal(it, documento, nome) }?.let { m ->
         Aviso(
             if (m.valor.isEmpty()) {
                 stringResource(R.string.mensal_emitindo_sem_valor, m.tomadorNome.ifBlank { m.apelido }, mesParaTela(m.mes))
@@ -1219,6 +1360,22 @@ private fun TelaEmitir(
                 Text(stringResource(R.string.substituir_motivo), style = MaterialTheme.typography.titleSmall)
                 EscolherMotivo(motivosSubstituicao(), motivoSubst, livre) { motivoSubst = it }
                 CampoJustificativa(textoSubst, { textoSubst = it }, stringResource(R.string.substituir_texto), livre, opcional = true)
+            }
+        }
+    }
+    pendenteRuim?.let { e ->
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.pendente_titulo), style = MaterialTheme.typography.titleMedium)
+                Text(mensagem(e, generico))
+                BotaoContornado(
+                    enabled = !ocupado,
+                    onClick = { confirmarDesistir = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.pendente_desistir)) }
             }
         }
     }
@@ -1292,9 +1449,9 @@ private fun TelaEmitir(
     }
     Campo(descricao, { descricao = it.take(2000) }, stringResource(R.string.descricao_servico), habilitado = livre)
     Campo(
-        valor, { valor = Mascaras.limparValor(it) }, stringResource(R.string.valor),
+        valor, { valor = Mascaras.digitarValor(it) }, stringResource(R.string.valor),
         stringResource(if (travadoMei) R.string.substituir_mei_travado else R.string.valor_ajuda),
-        habilitado = livre && !travadoMei, mascara = Mascara.VALOR,
+        habilitado = livre && !travadoMei, mascara = Mascara.VALOR, erro = valor.isNotEmpty() && !Mascaras.valorServe(valor),
         teclado = KeyboardType.Decimal,
     )
     // MEI nao tem ISS retido (regra E0583 da Sefin)
@@ -1334,11 +1491,28 @@ private fun TelaEmitir(
     val textoOk = textoSubst.isBlank() || justificativaOk(textoSubst)
     val retencaoOk = mei || !issRetido || documento.isNotEmpty()
     val pronto = docOk && retencaoOk && (documento.isEmpty() || nome.isNotBlank()) && codigo.length == 6 &&
-        descricao.isNotBlank() && valor.any { it in '1'..'9' } && (substituta == null || textoOk)
+        descricao.isNotBlank() && valor.any { it in '1'..'9' } && Mascaras.valorServe(valor) && (substituta == null || textoOk)
     if (pendente == null) {
         Button(
-            enabled = pronto && !ocupado,
-            onClick = { confirmar = true },
+            enabled = pronto && !ocupado && pendenteRuim == null,
+            onClick = {
+                val doc = documento
+                val quanto = Mascaras.valorCompleto(Mascaras.limparValor(valor))
+                val substituindo = substituta != null
+                escopo.launch {
+                    // a lista que nao se le nao trava a emissao: a propria emissao abre a mesma pasta e diz o erro
+                    notaIgual = if (substituindo) {
+                        null
+                    } else {
+                        withContext(Dispatchers.IO) { runCatching { motor.notasEmitidas() } }
+                            // CALADO-OK: sem a lista nao ha o aviso de nota igual; a propria emissao abre a mesma pasta e diz o erro
+                            .getOrDefault(emptyList())
+                            .firstOrNull { notaIgualA(it, doc, quanto, java.time.LocalDate.now(java.time.ZoneOffset.ofHours(-3)).toString()) }
+                            ?.numero
+                    }
+                    confirmar = true
+                }
+            },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(if (substituta != null) R.string.substituir_emitir else R.string.emitir)) }
     }
@@ -1350,18 +1524,30 @@ private fun TelaEmitir(
                 val para = if (nome.isBlank()) stringResource(R.string.cliente_nao_identificado) else nome
                 val sub = substituta
                 val texto = if (sub == null) {
-                    stringResource(R.string.emitir_confirmar_texto, Mascaras.valorCompleto(valor), para)
+                    stringResource(R.string.emitir_confirmar_texto, Mascaras.valorCompleto(Mascaras.limparValor(valor)), para)
                 } else {
-                    stringResource(R.string.substituir_confirmar_texto, Mascaras.valorCompleto(valor), para, sub.numero)
+                    stringResource(
+                        R.string.substituir_confirmar_texto, Mascaras.valorCompleto(Mascaras.limparValor(valor)), para, sub.numero,
+                    )
                 }
                 val iss = stringResource(if (issRetido) R.string.confirmar_iss_retido else R.string.confirmar_iss_nao_retido)
                 val valeOuNao = stringResource(if (producao) R.string.emitir_aviso_producao else R.string.emitir_aviso_teste)
-                Text(if (mei) "$texto\n\n$valeOuNao" else "$texto\n\n$iss\n\n$valeOuNao")
+                // a data sai do relogio do aparelho: errado, a nota cairia noutro dia (e noutro mes) sem ninguem ver
+                val dia = java.time.LocalDate.now(java.time.ZoneOffset.ofHours(-3)).toString()
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(stringResource(R.string.emitir_confirmar_data, dataParaTela(dia)))
+                    // aparelho novo (ou reinstalado) recomeca do 1, e cada envio esbarrava numa nota antiga
+                    if (primeiraDoAparelho) {
+                        Text(stringResource(R.string.emitir_primeira_do_aparelho), color = MaterialTheme.colorScheme.error)
+                    }
+                    notaIgual?.let { Aviso(stringResource(R.string.emitir_nota_igual, it), true) }
+                    Text(if (mei) "$texto\n\n$valeOuNao" else "$texto\n\n$iss\n\n$valeOuNao")
+                }
             },
             confirmButton = {
                 BotaoDeTexto(onClick = {
                     confirmar = false
-                    val pedido = PedidoServico(documento, nome, codigo, descricao, valor, issRetido && !mei)
+                    val pedido = PedidoServico(documento, nome, codigo, descricao, Mascaras.limparValor(valor), issRetido && !mei)
                     val sub = substituta
                     if (sub == null) {
                         enviar(pedido) { s -> motor.emitir(s, pedido) }
@@ -1379,7 +1565,13 @@ private fun TelaEmitir(
             onDismissRequest = { confirmarDesistir = false },
             title = { Text(stringResource(R.string.pendente_desistir_titulo)) },
             text = {
-                Text(stringResource(R.string.pendente_desistir_texto, p?.numeroDps?.toString() ?: "", p?.serie ?: ""))
+                Text(
+                    if (p == null) {
+                        stringResource(R.string.pendente_desistir_ilegivel)
+                    } else {
+                        stringResource(R.string.pendente_desistir_texto, p.numeroDps.toString(), p.serie)
+                    },
+                )
             },
             confirmButton = {
                 BotaoDeTexto(onClick = {
@@ -1388,7 +1580,10 @@ private fun TelaEmitir(
                     resultado = null
                     runCatching { motor.desistirPendente() }
                         .onFailure { resultado = Desfecho(mensagem(it, generico), false) }
-                    pendente = runCatching { motor.pendente() }.getOrNull()
+                    runCatching { motor.pendente() }.let {
+                        pendente = it.getOrNull()
+                        pendenteRuim = it.exceptionOrNull()
+                    }
                     if (pendente == null && pendenteDeAntes) {
                         pendenteDeAntes = false
                         preenchida = -1
@@ -1476,7 +1671,7 @@ private fun TelaEmitir(
 private fun TelaNotas(
     motor: Motor,
     senhas: Senhas,
-    repetirTodoMes: (NotaEmitida) -> Unit,
+    repetirTodoMes: (PedidoServico) -> Unit,
     usarDados: (NotaEmitida, substituir: Boolean) -> Unit,
 ) {
     val contexto = LocalContext.current
@@ -1547,6 +1742,12 @@ private fun TelaNotas(
         }
     }
 
+    fun conferir(n: NotaBase) = naReceita(n) { s ->
+        contexto.getString(
+            if (motor.conferirCancelamento(s, n.chave)) R.string.conferir_atualizada else R.string.conferir_ainda_vale,
+        )
+    }
+
     Text(
         stringResource(if (producao) R.string.notas_explicacao_producao else R.string.notas_explicacao_teste),
         style = MaterialTheme.typography.bodyMedium,
@@ -1564,13 +1765,7 @@ private fun TelaNotas(
     podeConferir?.let { n ->
         BotaoContornado(
             enabled = !ocupado,
-            onClick = {
-                naReceita(n) { s ->
-                    contexto.getString(
-                        if (motor.conferirCancelamento(s, n.chave)) R.string.conferir_atualizada else R.string.conferir_ainda_vale,
-                    )
-                }
-            },
+            onClick = { conferir(n) },
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.nota_conferir_cancelamento)) }
     }
@@ -1609,12 +1804,20 @@ private fun TelaNotas(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     AcoesDaNota(motor, n.chave, n.numero)
+                    // com um pedido no ar, outro cancelamento seria descartado calado e a tela Emitir abriria travada
                     BotaoContornado(
+                        enabled = !ocupado,
                         onClick = { aberta = null; usarDados(n, false) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.nota_repetir)) }
                     BotaoContornado(
-                        onClick = { aberta = null; repetirTodoMes(n) },
+                        enabled = !ocupado,
+                        onClick = {
+                            aberta = null
+                            runCatching { motor.pedidoDaNota(n.chave) }
+                                .onSuccess(repetirTodoMes)
+                                .onFailure { desfecho = Desfecho(mensagem(it, generico), false) }
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.nota_repetir_todo_mes)) }
                     if (n.situacao == "autorizada") {
@@ -1624,13 +1827,21 @@ private fun TelaNotas(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         BotaoContornado(
+                            enabled = !ocupado,
                             onClick = { aberta = null; usarDados(n, true) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_substituir)) }
                         BotaoContornado(
+                            enabled = !ocupado,
                             onClick = { aberta = null; cancelando = NotaBase(n) },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.nota_cancelar), color = MaterialTheme.colorScheme.error) }
+                        // sempre aqui: o cancelamento sem resposta se confere depois, mesmo saindo da tela
+                        BotaoContornado(
+                            enabled = !ocupado,
+                            onClick = { aberta = null; conferir(NotaBase(n)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(stringResource(R.string.nota_conferir_cancelamento)) }
                     }
                 }
             },

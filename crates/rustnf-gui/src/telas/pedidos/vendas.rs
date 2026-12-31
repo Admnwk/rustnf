@@ -3,7 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 //! A aba "Vendas do Stripe": as vendas pagas no Stripe que nao viraram nota sozinhas (o que falta para a nota: o CPF ou
-//! o CNPJ, o servico no cadastro, a moeda...). A pessoa corrige o que falta (o proximo aviso do Stripe resolve) ou emite a
+//! o CNPJ, o servico no cadastro, a moeda...). A pessoa corrige o que falta (e reenvia o aviso pelo painel do Stripe) ou emite a
 //! nota pela Nova nota e marca "Ja resolvi", que tira a venda da lista com a linha no registro. A aba so' aparece com a
 //! ponte do Stripe ligada ou com alguma venda esperando.
 
@@ -245,7 +245,7 @@ fn cartao(
 pub(super) fn corpo(t: &mut TelaPedidos, cx: &mut Context<TelaPedidos>) -> AnyElement {
     let muted = cx.theme().muted_foreground;
     let explicacao = div().text_sm().text_color(muted).child(
-        "Vendas pagas no Stripe que não viraram nota sozinhas. Corrija o que falta (o cadastro do serviço, o serviço padrão em Configurações, Stripe) e o próximo aviso do Stripe resolve; ou emita a nota pela Nova nota e marque \"Já resolvi\".",
+        "Vendas pagas no Stripe que não viraram nota sozinhas. Emita a nota pela Nova nota e marque \"Já resolvi\"; ou corrija o que falta (o cadastro do serviço, o serviço padrão em Configurações, Stripe) e, no painel do Stripe, reenvie o evento desta venda. Se foi falta de resposta, o Stripe repete o aviso sozinho por até 3 dias.",
     );
     let aviso = t
         .vendas

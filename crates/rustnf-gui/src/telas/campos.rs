@@ -368,8 +368,19 @@ impl Raiz {
             None
         };
         let vazio = self.formulario.dados.notas_pasta.trim().is_empty();
+        let nuvem = rustnf_app::notas::nuvem_da_pasta(&self.formulario.dados.notas_pasta);
         v_flex()
             .gap_2()
+            .when_some(nuvem, |d, nome| {
+                d.child(
+                    crate::telas::pecas::faixa(
+                        Gravidade::Aviso,
+                        format!("Esta pasta é sincronizada pelo {nome}. Emita por UM computador só: dois emitindo nela usam o mesmo número e perdem notas da lista. Para usar em mais de um, escolha uma pasta compartilhada da rede local."),
+                        cx,
+                    )
+                    .id("pasta-de-nuvem"),
+                )
+            })
             .child(campo(
                 "Pasta das notas",
                 true,

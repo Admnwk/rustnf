@@ -134,6 +134,19 @@ pub struct Aguardando {
     pub erro: Option<String>,
 }
 
+impl Aguardando {
+    /// `executando` ha' mais de [`ABANDONADO_MINUTOS`]: quem confirmava caiu no meio, e ninguem vai trazer o resultado.
+    #[must_use]
+    pub fn abandonado(&self, agora: DateTime<Utc>) -> bool {
+        self.estado == Estado::Executando
+            && self
+                .executando_desde
+                .as_deref()
+                .and_then(instante)
+                .is_none_or(|desde| agora - desde >= Duration::minutes(ABANDONADO_MINUTOS))
+    }
+}
+
 /// Dados de um pedido novo.
 #[derive(Debug, Clone)]
 pub struct Novo {
@@ -292,6 +305,18 @@ impl Armazem {
         })
     }
 
+    /// O estado do pedido agora, sem gravar o vencimento: quem o grava tem de levar a linha dele ao registro.
+    ///
+    /// # Errors
+    ///
+    /// Como [`Armazem::ler`].
+    pub(crate) fn estado_agora(&self, id: &str, agora: DateTime<Utc>) -> Result<Estado, Erro> {
+        let a = self.ler_arquivo(id)?;
+        let vencido = a.estado == Estado::Aguardando
+            && instante(&a.valido_ate).is_none_or(|limite| agora >= limite);
+        Ok(if vencido { Estado::Expirado } else { a.estado })
+    }
+
     /// Le um pedido; o vencido vira `expirado` (e a segunda saida diz se acabou de expirar agora).
     ///
     /// # Errors
@@ -402,12 +427,7 @@ impl Armazem {
                 Ok(Reserva::Nova(a))
             }
             Estado::Executando => {
-                let parado = a
-                    .executando_desde
-                    .as_deref()
-                    .and_then(instante)
-                    .is_none_or(|desde| agora - desde >= Duration::minutes(ABANDONADO_MINUTOS));
-                if !parado {
+                if !a.abandonado(agora) {
                     return Err(recusa(
                         "este pedido já está sendo confirmado agora; espere o resultado",
                     ));
@@ -548,6 +568,8 @@ impl Armazem {
     ///
     /// [`Erro::Interno`] se a pasta nao puder ser lida.
     pub fn limpar(&self, dias: u32, agora: DateTime<Utc>) -> Result<usize, Erro> {
+        // a venda do Stripe que esperava um destes pedidos se resolve antes: apagado o confirmado, ela pareceria sem nota
+        crate::stripe::pendencias::listar(&self.raiz).map_err(|_| Erro::Interno)?;
         let (todos, _, ilegiveis) = self.varrer(agora)?;
         let corte = agora - Duration::days(i64::from(dias));
         let mut apagados = 0;

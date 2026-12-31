@@ -693,3 +693,5 @@ fn sem_a_ponte_a_aba_so_aparece_se_alguma_venda_espera(cx: &mut TestAppContext) 
     assert!(existe(cx, &c, "pedidos-aba-2"));
     assert!(existe(cx, &c, "vendas-vazio"));
 }
+
+mod usuario_desastrado;

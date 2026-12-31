@@ -10,7 +10,7 @@
 use rustnf::nfse::leitura::ler_nfse;
 
 use super::manutencao::LIMITE_XML;
-use super::{ano_e_mes, ErroNotas, Filtro, Notas, Registro};
+use super::{ano_e_mes, ErroNotas, Filtro, Notas, Registro, Situacao};
 
 /// Pela qual data uma nota de servico e' do mes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -90,6 +90,50 @@ impl Notas {
             })
     }
 
+    /// A nota que vale (nem cancelada nem substituida) do mesmo tomador, com o mesmo valor, emitida no dia `dia` (`AAAA-MM-DD`) ou
+    /// com essa competencia, no mesmo ambiente: quem vai emitir outra igual precisa saber que ela existe.
+    ///
+    /// # Errors
+    ///
+    /// Os de [`Notas::listar`].
+    pub fn parecida(
+        &self,
+        em_teste: bool,
+        documento: &str,
+        valor: &str,
+        dia: &str,
+    ) -> Result<Option<Registro>, ErroNotas> {
+        let so_o_documento = |d: &str| -> String {
+            d.chars()
+                .filter(char::is_ascii_alphanumeric)
+                .map(|c| c.to_ascii_uppercase())
+                .collect()
+        };
+        let (documento, centavos) = (
+            so_o_documento(documento),
+            crate::mei::centavos_do_texto(valor),
+        );
+        if centavos == 0 || dia.len() != 10 {
+            return Ok(None);
+        }
+        Ok(self.listar()?.into_iter().find(|r| {
+            matches!(r.situacao, Situacao::Autorizada | Situacao::AnaliseFiscal)
+                && so_o_documento(&r.tomador_documento) == documento
+                && crate::mei::centavos_do_texto(&r.valor_servico) == centavos
+                && (r.emissao.starts_with(dia) || self.competencia_do_dia(r, dia))
+                && self.de_homologacao(r) == em_teste
+        }))
+    }
+
+    fn competencia_do_dia(&self, r: &Registro, dia: &str) -> bool {
+        // CALADO-OK: sem XML legivel vale so' o dia da emissao; e' um aviso, nao uma trava
+        self.caminho_do_xml(&r.chave, &r.emissao)
+            .ok()
+            .and_then(|c| super::xml_se_ha(&c, LIMITE_XML).ok().flatten())
+            .and_then(|xml| ler_nfse(&xml).ok())
+            .is_some_and(|n| n.competencia.starts_with(dia))
+    }
+
     /// As notas de servico do mes `mes` (`AAAA-MM`): pela data de emissao do indice ([`Por::Emissao`]) ou pela
     /// competencia lida do XML de cada nota ([`Por::Competencia`]). Na competencia, a nota cuja competencia nao se
     /// le cai pela emissao e e' contada em [`NotasDoMes::por_emissao`].
@@ -103,6 +147,10 @@ impl Notas {
         let mes = mes.trim();
         let mut saida = NotasDoMes::default();
         for r in self.listar()? {
+            // a competencia nunca passa do dia da emissao: a nota emitida antes do mes nao e' dele, e nem se abre o XML
+            if por == Por::Competencia && r.emissao.get(..7).is_some_and(|m| m < mes) {
+                continue;
+            }
             match por {
                 Por::Emissao => {
                     if emissao.aceita(&r) {

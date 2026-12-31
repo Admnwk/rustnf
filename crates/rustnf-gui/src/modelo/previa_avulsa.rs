@@ -13,8 +13,8 @@ use serde_json::{json, Value};
 
 use super::lista::sem_acento;
 use super::mascara::{
-    data_br_para_iso, dinheiro_para_centavos, dinheiro_para_decimal, formatar_data_br,
-    formatar_dinheiro, so_digitos,
+    data_br_para_iso, dinheiro_para_centavos, dinheiro_para_decimal, filtrar_dinheiro,
+    formatar_data_br, so_digitos,
 };
 use super::pedido::Contexto;
 use super::previa::{conta, PreviaIbsCbs, Tributos};
@@ -116,7 +116,7 @@ impl DadosDaPrevia {
             | CampoPrevia::Desconto
             | CampoPrevia::Issqn
             | CampoPrevia::Pis
-            | CampoPrevia::Cofins => formatar_dinheiro(texto),
+            | CampoPrevia::Cofins => filtrar_dinheiro(texto),
             CampoPrevia::Data => formatar_data_br(texto),
             CampoPrevia::ClassTrib => so_digitos(texto, 6),
         }
@@ -169,6 +169,16 @@ impl DadosDaPrevia {
                     .err()
                     .map(|_| "Esta classificação não consta da tabela oficial.".into())
             }
+            CampoPrevia::Valor
+            | CampoPrevia::Desconto
+            | CampoPrevia::Issqn
+            | CampoPrevia::Pis
+            | CampoPrevia::Cofins
+                if !self.texto(campo).trim().is_empty()
+                    && dinheiro_para_decimal(self.texto(campo)).is_none() =>
+            {
+                Some("Valor inválido: use até 2 casas depois da vírgula (1.234,56).".into())
+            }
             _ => None,
         }
     }
@@ -206,6 +216,18 @@ impl DadosDaPrevia {
         let ano: i32 = data.get(..4).and_then(|a| a.parse().ok()).unwrap_or(0);
         if !dinheiro_para_centavos(&self.valor).is_some_and(|v| v > 0) {
             return PreviaIbsCbs::Incompleta("Informe o valor do serviço.".into());
+        }
+        // o campo que nao se le ficava fora da conta, e o resultado saia como se ele estivesse vazio
+        let ruim = [
+            CampoPrevia::Desconto,
+            CampoPrevia::Issqn,
+            CampoPrevia::Pis,
+            CampoPrevia::Cofins,
+        ]
+        .into_iter()
+        .find(|c| self.erro_do(*c).is_some());
+        if let Some(c) = ruim {
+            return PreviaIbsCbs::Incompleta(format!("Corrija o campo {}.", c.rotulo()));
         }
         let classe = match tabela::classificacao(&self.cclass_trib) {
             Ok(c) if self.cclass_trib.len() == 6 => c,
@@ -328,6 +350,27 @@ mod testes {
         }
     }
 
+    /// O desconto mal escrito ficava fora da conta, sem uma palavra.
+    #[test]
+    fn o_valor_que_nao_se_le_e_apontado_e_nao_some_da_conta() {
+        for campo in [
+            CampoPrevia::Desconto,
+            CampoPrevia::Issqn,
+            CampoPrevia::Pis,
+            CampoPrevia::Cofins,
+        ] {
+            let mut d = preenchida();
+            d.definir(campo, "5,899");
+            assert!(d.erro_do(campo).is_some(), "{}", campo.rotulo());
+            assert!(matches!(
+                d.calcular(&Publicadas::new()),
+                PreviaIbsCbs::Incompleta(t) if t.contains(campo.rotulo())
+            ));
+            d.definir(campo, "5,89");
+            assert_eq!(d.erro_do(campo), None);
+        }
+    }
+
     #[test]
     fn nasce_com_a_data_de_hoje_e_o_regime_do_emitente() {
         let d = DadosDaPrevia::nova(&ctx_do_caso());
@@ -341,7 +384,7 @@ mod testes {
     fn cada_campo_aplica_a_mascara_e_guarda_no_lugar_certo() {
         let mut d = DadosDaPrevia::nova(&ctx_nao_optante());
         for (campo, digitado, esperado) in [
-            (CampoPrevia::Valor, "1234,5", "1.234,5"),
+            (CampoPrevia::Valor, "1234,5", "1234,5"),
             (CampoPrevia::Desconto, "10", "10"),
             (CampoPrevia::Data, "02032027", "02/03/2027"),
             (CampoPrevia::ClassTrib, "00000123", "000001"),

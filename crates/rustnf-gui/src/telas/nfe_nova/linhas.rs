@@ -17,6 +17,7 @@ use crate::modelo::nfe_nova::ItemNfe;
 use crate::modelo::nfe_produtos::Produto;
 use crate::modelo::nfe_rascunho::Rascunho;
 use crate::telas::buscar_codigo::BuscarCodigo;
+use crate::telas::digitacao::{entrar_no_dinheiro, reescrever, sair_do_dinheiro};
 
 impl NovaNfe {
     // ---------------------------------------------------------------- itens
@@ -48,11 +49,22 @@ impl NovaNfe {
             subs.push(cx.subscribe_in(
                 &e,
                 window,
-                move |this, entrada, evento: &InputEvent, window, cx| {
-                    if matches!(evento, InputEvent::Change) {
+                move |this, entrada, evento: &InputEvent, window, cx| match evento {
+                    InputEvent::Change => {
                         let texto = entrada.read(cx).value().to_string();
                         this.ao_digitar_item(id, campo, &texto, window, cx);
                     }
+                    InputEvent::Focus if campo.e_dinheiro() => {
+                        entrar_no_dinheiro(entrada, window, cx);
+                    }
+                    InputEvent::Blur if campo.e_dinheiro() && !this.travado() => {
+                        let texto = sair_do_dinheiro(entrada, window, cx);
+                        let i = this.linhas.iter().position(|l| l.id == id);
+                        if let Some(item) = i.and_then(|i| this.dados.itens.get_mut(i)) {
+                            campo.definir(item, &texto);
+                        }
+                    }
+                    _ => {}
                 },
             ));
             entradas.insert(campo, e);
@@ -115,7 +127,7 @@ impl NovaNfe {
         };
         if normal != texto {
             if let Some(e) = self.linhas[i].entradas.get(&campo).cloned() {
-                e.update(cx, |e, cx| e.set_value(normal, window, cx));
+                reescrever(&e, &normal, window, cx);
             }
         }
         self.mudou(cx);
@@ -323,7 +335,7 @@ impl NovaNfe {
                     this.rascunho = match (vazio, ok) {
                         (true, _) => EstadoDoRascunho::Nenhum,
                         (false, true) => EstadoDoRascunho::Salvo,
-                        (false, false) => EstadoDoRascunho::Alterado,
+                        (false, false) => EstadoDoRascunho::Falhou,
                     };
                     cx.notify();
                 }
@@ -331,6 +343,38 @@ impl NovaNfe {
             .ok();
         })
         .detach();
+    }
+
+    /// Grava AGORA o rascunho na pasta em vigor (ela vai mudar), como a gravacao mais nova: nenhuma tarefa atrasada passa por cima.
+    /// `false` = o que esta' digitado nao foi gravado em lugar nenhum.
+    pub(in crate::telas) fn guardar_o_rascunho_agora(&mut self) -> bool {
+        self.versao += 1;
+        if !self.pronta || self.dados.vazio() {
+            return self.dados.vazio();
+        }
+        self.dados.identidade();
+        let rascunho = Rascunho {
+            dados: self.dados.clone(),
+            passo: self.passo,
+            enviada: self.ja_enviada,
+        };
+        let mut ultima = self
+            .rascunho_gravado
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *ultima = self.versao;
+        self.servicos
+            .gravar_rascunho_nfe(&self.config, &rascunho)
+            .is_ok()
+    }
+
+    /// O rascunho da pasta ainda nao tem o que esta' na tela.
+    pub(in crate::telas) fn rascunho_por_gravar(&self) -> bool {
+        matches!(self.fase, Fase::Editando)
+            && matches!(
+                self.rascunho,
+                EstadoDoRascunho::Alterado | EstadoDoRascunho::Falhou
+            )
     }
 
     /// A nota esta feita: o rascunho nao serve mais.

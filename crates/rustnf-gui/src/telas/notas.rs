@@ -209,7 +209,10 @@ impl TelaNotas {
         self.detalhe
             .update(cx, |d, cx| d.definir_config(config, cx));
         if completa && (self.carga == Carga::Nova || mudou_a_pasta) {
+            // o texto que a caixa de busca mostra continua valendo na lista da outra pasta
+            let busca = self.busca.read(cx).value().to_string();
             self.lista = ListaDeNotas::default();
+            self.lista.definir_busca(&busca);
             self.escolhida = None;
             self.detalhe.update(cx, |d, cx| d.limpar(cx));
             self.recarregar(cx);
@@ -238,6 +241,9 @@ impl TelaNotas {
         }
         cx.notify();
         self.versao += 1;
+        // "Este mes" e' o mes de AGORA: a janela aberta na virada seguia no anterior e escondia a nota nova
+        let hoje = self.servicos.contexto_da_nota(&self.config).hoje_iso;
+        self.lista.definir_periodo(self.lista.periodo(), &hoje);
         let versao = self.versao;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
@@ -262,8 +268,15 @@ impl TelaNotas {
                 match r {
                     Ok((registros, de_teste, sem_resposta)) => {
                         this.sem_resposta = sem_resposta;
+                        // o foco e' da nota, nao da posicao: as que chegam empurram as outras
+                        let focada = (this.em_foco)
+                            .and_then(|i| this.lista.linha(i).map(|l| l.chave.clone()));
                         this.lista = this.lista.recarregada(&registros);
                         this.lista.definir_as_de_teste(de_teste);
+                        this.em_foco = focada.and_then(|c| {
+                            (0..this.lista.quantas())
+                                .find(|i| this.lista.linha(*i).is_some_and(|l| l.chave == c))
+                        });
                         this.carga = Carga::Pronta;
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),
@@ -372,6 +385,11 @@ impl TelaNotas {
         );
         let escolhida = self.escolhida.as_deref() == Some(l.chave.as_str());
         let em_foco = self.em_foco == Some(i);
+        let documento = if self.lista.e_de_teste(&l.chave) {
+            format!("TESTE, sem valor fiscal · {}", l.documento)
+        } else {
+            l.documento.clone()
+        };
         let tomador = if l.tomador.is_empty() {
             "(tomador não identificado)".to_string()
         } else {
@@ -430,7 +448,7 @@ impl TelaNotas {
                             .text_xs()
                             .text_color(muted)
                             .truncate()
-                            .child(l.documento.clone()),
+                            .child(documento),
                     ),
             )
             .child(

@@ -57,9 +57,13 @@ pub struct NotasRecebidas {
     pasta: PathBuf,
 }
 
-/// So' digitos (o documento do interessado vira pedaco de nome de arquivo).
-fn so_digitos(texto: &str) -> Result<&str, ErroNotas> {
-    if texto.is_empty() || !texto.bytes().all(|b| b.is_ascii_digit()) {
+/// So' digitos e letras maiusculas, as do CNPJ alfanumerico (o documento do interessado vira pedaco de nome de arquivo).
+fn documento_limpo(texto: &str) -> Result<&str, ErroNotas> {
+    if texto.is_empty()
+        || !texto
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b.is_ascii_uppercase())
+    {
         return Err(ErroNotas::Gravacao);
     }
     Ok(texto)
@@ -116,7 +120,7 @@ impl NotasRecebidas {
         Ok(self.pasta.join(format!(
             "cursor-{}-{}.json",
             ambiente_valido(ambiente)?,
-            so_digitos(documento)?
+            documento_limpo(documento)?
         )))
     }
 
@@ -178,6 +182,18 @@ impl NotasRecebidas {
     /// [`ErroNotas::Corrompido`] ou [`ErroNotas::Leitura`].
     pub fn ilegiveis(&self) -> Result<Vec<String>, ErroNotas> {
         Ok(self.indice()?.ilegiveis)
+    }
+
+    /// Tira um NSU dos que esperam releitura: o Ambiente Nacional nao o tem mais.
+    ///
+    /// # Errors
+    ///
+    /// Os de ler e gravar o indice, e [`ErroNotas::Bloqueada`].
+    pub(crate) fn esquecer_ilegivel(&self, nsu: &str) -> Result<(), ErroNotas> {
+        let _trava = Trava::obter(&self.pasta)?;
+        let mut indice = self.indice()?;
+        indice.ilegiveis.retain(|n| n != nsu);
+        self.gravar_indice(indice)
     }
 
     /// O XML que ha da nota: a NF-e completa se ja veio, senao o resumo.

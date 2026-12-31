@@ -721,6 +721,9 @@ impl NovaNfe {
                             .child(match self.rascunho {
                                 EstadoDoRascunho::Nenhum => "",
                                 EstadoDoRascunho::Alterado => "Guardando o rascunho...",
+                                EstadoDoRascunho::Falhou => {
+                                    "O rascunho NÃO está sendo guardado: a pasta de notas não grava. Confira a pasta e o espaço em disco antes de fechar."
+                                }
                                 EstadoDoRascunho::Salvo => "Rascunho guardado",
                             }),
                     )
@@ -743,6 +746,13 @@ impl NovaNfe {
 
 impl Render for NovaNfe {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.config_que_espera.is_some() && matches!(self.fase, Fase::Editando) {
+            cx.defer_in(window, |this, window, cx| {
+                if let Some((config, pronta)) = this.config_que_espera.take() {
+                    this.definir_config(config, pronta, window, cx);
+                }
+            });
+        }
         if std::mem::take(&mut self.cadastro_relido) {
             cx.defer_in(window, |this, window, cx| {
                 this.aplicar_o_cadastro(window, cx)

@@ -71,6 +71,7 @@ impl Raiz {
         let config = self.formulario.para_config();
         let senha = self.senha_digitada(cx);
         let servicos = Arc::clone(&self.servicos);
+        let testado = super::raiz_nfe::o_que_se_testa(&config);
         self.ocupado.certificado = true;
         self.resultado_cert = None;
         self.erros_externos.remove(&Campo::Pfx);
@@ -84,6 +85,11 @@ impl Raiz {
                 .await;
             this.update_in(cx, |this, _, cx| {
                 this.ocupado.certificado = false;
+                if testado != super::raiz_nfe::o_que_se_testa(&this.formulario.para_config()) {
+                    // o certificado (ou o ambiente) ja' e' outro: o resultado seria lido como o dele
+                    cx.notify();
+                    return;
+                }
                 if let Err(erro) = &r {
                     this.erro_no_campo(erro);
                 }
@@ -195,6 +201,7 @@ impl Raiz {
         let senha = self.senha_digitada(cx);
         let servicos = Arc::clone(&self.servicos);
         let conexao = servicos.conexao();
+        let testado = super::raiz_nfe::o_que_se_testa(&config);
         self.ocupado.conexao = true;
         self.resultado_conexao = None;
         self.erros_externos.remove(&Campo::Pfx);
@@ -219,6 +226,10 @@ impl Raiz {
             };
             this.update_in(cx, |this, _, cx| {
                 this.ocupado.conexao = false;
+                if testado != super::raiz_nfe::o_que_se_testa(&this.formulario.para_config()) {
+                    cx.notify();
+                    return;
+                }
                 match resultado {
                     Ok(r) => this.resultado_conexao = Some(r),
                     Err(erro) => {
