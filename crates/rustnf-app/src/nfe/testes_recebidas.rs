@@ -312,6 +312,18 @@ async fn o_que_falta_no_meio_da_fila_se_diz_ate_chegar() {
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(r.para_json()["status"], "aguarde");
     assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    // no bloqueio nada sai: o que falta se diz sem motivo proprio
+    let bloqueada = base();
+    bloqueada.roteiro(vec![
+        (DIST, lote(1, 9, &[doc_resumo(1, &notas[0].1)])),
+        (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+        (DIST, bloqueio(0)),
+    ]);
+    sincronizar(&bloqueada.ctx(), None).await.unwrap();
+    let r = sincronizar(&bloqueada.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "aguarde");
+    assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    assert!(!r.frase.contains("parou nele"), "{}", r.frase);
     c.roteiro(vec![(DIST, lote(2, 3, &[doc_resumo(2, &notas[1].1)]))]);
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(r.contagem.total(), 1);

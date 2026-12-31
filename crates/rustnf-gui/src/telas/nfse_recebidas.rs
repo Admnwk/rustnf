@@ -66,7 +66,7 @@ pub(super) enum EventoNfseRecebidas {
 /// A tela das NFS-e recebidas.
 pub(super) struct TelaNfseRecebidas {
     servicos: Arc<Servicos>,
-    config: Config,
+    pub(super) config: Config,
     /// A configuracao esta completa: sem isso a tela explica o que falta.
     pronta: bool,
     pub(super) carga: Carga,
@@ -175,6 +175,9 @@ impl TelaNfseRecebidas {
         self.pronta = pronta;
         if pronta && (self.carga == Carga::Nova || mudou) {
             self.lista = ListaNfseRecebidas::default();
+            // a espera e a numeracao sao da empresa de antes
+            self.fila = FilaNfse::default();
+            self.aviso = None;
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;

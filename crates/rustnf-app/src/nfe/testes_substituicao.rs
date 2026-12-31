@@ -1356,6 +1356,11 @@ async fn a_recusa_que_a_pasta_nao_gravou_nao_manda_corrigir_pela_linha_da_origin
         if do_epec.recusa_sem_gravar() && da_original.situacao == Some(Situacao::Autorizada) {
             let aviso = da_original.aviso_inteiro().unwrap();
             assert!(aviso.contains("retome de novo antes"), "{n}: {aviso}");
+            let do_lote = erro_da_retomada(&feitos).unwrap().mensagem();
+            assert!(
+                do_lote.contains("retome de novo e so' entao"),
+                "{n}: {do_lote}"
+            );
             vistas += 1;
         }
     }

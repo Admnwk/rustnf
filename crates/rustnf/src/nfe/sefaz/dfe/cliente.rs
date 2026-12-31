@@ -507,7 +507,10 @@ impl<T: Transporte> ClienteSefaz<T> {
                     }
                     Some(Parou::Resposta(b)) => {
                         r.detalhe = format!("{} | lacuna: {}", r.detalhe, b.frase);
-                        r.parou_no_que_falta = b.frase;
+                        // no bloqueio o pedido nem saiu: a espera ja e' o desfecho
+                        if !matches!(b.desfecho, DesfechoDfe::Aguarde { .. }) {
+                            r.parou_no_que_falta = b.frase;
+                        }
                     }
                 }
             }

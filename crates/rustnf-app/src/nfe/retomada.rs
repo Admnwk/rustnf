@@ -1389,16 +1389,18 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
     }
     // a que segue na pasta (em EPEC, off-line, ou recusada sem prova de que nao saiu) ainda pode valer
     let ficou = feitos.iter().any(|f| {
-        f.recusa_sem_gravar()
-            || (f.status == "rejeitada"
-                && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
-                && !f.segue_inutilizada())
+        f.status == "rejeitada"
+            && matches!(f.situacao, Some(Situacao::Pendente | Situacao::Epec))
+            && !f.segue_inutilizada()
     });
     Some(Erro::recusa(
         "",
         format!(
             "{as_recusadas} pela SEFAZ{}{}",
-            if ficou {
+            if feitos.iter().any(Retomada::recusa_sem_gravar) {
+                "; a pasta nao gravou a recusa, e a que segue nela ainda pode valer: acerte a pasta, retome de novo e so' entao \
+                 corrija o que a SEFAZ apontou, sem emitir outra no lugar"
+            } else if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
             } else {
                 ""

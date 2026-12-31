@@ -15,7 +15,7 @@
 //!   `crates/rustnf/src/nfe/sefaz/evento/manifestacao.rs:20-22`), e a tela so' repete o que ele responde.
 
 use chrono::{DateTime, Utc};
-use rustnf::nfe::sefaz::dfe::{DesfechoDfe, ResultadoDfe};
+use rustnf::nfe::sefaz::dfe::{DesfechoDfe, MotivoEspera, ResultadoDfe};
 use rustnf::nfe::sefaz::evento::TipoManifestacao;
 use rustnf::nfe::sefaz::DesfechoEvento;
 use rustnf_app::erro::Erro;
@@ -164,6 +164,11 @@ impl DesfechoBusca {
                 proxima: Some(*ate),
                 extra,
             },
+            // no bloqueio do CNPJ nem o que falta se busca: nada saiu
+            DesfechoDfe::Aguarde {
+                ate,
+                motivo: MotivoEspera::ConsumoIndevido,
+            } => Self::Espera { ate: *ate },
             DesfechoDfe::Aguarde { ate, .. } if !extra.is_empty() => Self::NadaNovo {
                 proxima: Some(*ate),
                 extra,
@@ -767,7 +772,6 @@ pub fn resposta_registrada(tipo: TipoManifestacao) -> RespostaDada {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use rustnf::nfe::sefaz::dfe::MotivoEspera;
 
     #[test]
     fn depois_da_ciencia_a_tela_diz_o_motivo_e_nao_esconde_a_espera() {
@@ -986,6 +990,14 @@ mod testes {
             let biblioteca = "frase da biblioteca.";
             DesfechoBusca::de_partes(d, Some(ate), c, perdidas, None, biblioteca, novas)
         };
+        // no bloqueio do CNPJ nada saiu: e' espera, e nao "nada novo"
+        let bloqueado = DesfechoDfe::Aguarde {
+            ate,
+            motivo: MotivoEspera::ConsumoIndevido,
+        };
+        let c = Contagem::default();
+        let r = DesfechoBusca::de_partes(&bloqueado, Some(ate), c, false, Some(""), "x", 0);
+        assert_eq!(r, DesfechoBusca::Espera { ate });
         // o que ainda falta tambem se diz, com a fila em dia ou na espera
         for d in [
             DesfechoDfe::EmDia,
