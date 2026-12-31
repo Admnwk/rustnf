@@ -413,7 +413,8 @@ pub struct Baixada {
 }
 
 impl Baixada {
-    /// O JSON: `status`, `frase`, `chave`, `completa`, `situacao`, e a `ciencia` se foi dada.
+    /// O JSON: `status`, `frase`, `chave`, `completa`, `situacao`, e a `ciencia` se foi dada. Com `pasta_nao_lida`, `completa` e
+    /// `situacao` nao dizem nada: a nota pode ter chegado.
     #[must_use]
     pub fn para_json(&self) -> Value {
         let mut v = json!({
@@ -429,6 +430,9 @@ impl Baixada {
         }
         if let Some(aviso) = &self.aviso {
             v["aviso"] = json!(aviso);
+        }
+        if self.nao_leu.is_some() {
+            v["pasta_nao_lida"] = json!(true);
         }
         v
     }

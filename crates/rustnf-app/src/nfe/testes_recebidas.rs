@@ -419,6 +419,7 @@ async fn a_pasta_que_falha_na_baixa_nao_esconde_a_ciencia_nem_vira_recusa() {
                 );
                 avisou += 1;
                 nao_leu += u32::from(b.nao_leu.is_some());
+                assert_eq!(b.para_json()["pasta_nao_lida"] == true, b.nao_leu.is_some());
             }
             Ok(_) => {}
             Err(e) => assert!(!registrou, "{n} {onde}: {e}"),
