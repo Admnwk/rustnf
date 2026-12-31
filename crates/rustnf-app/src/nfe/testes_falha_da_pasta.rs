@@ -682,11 +682,12 @@ fn conferir(l: &Loja, antes: u64, resposta: Option<&Feito>, texto: &str) -> Resu
 fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
     for linha in r.json.as_array().into_iter().flatten() {
         let na_pasta = (l.registros().into_iter()).find(|n| linha["chave"] == n.chave.as_str());
-        let aviso = linha["aviso"].as_str().unwrap_or_default();
+        let manda_retomar = (linha["aviso"].as_str())
+            .is_some_and(|a| a.contains("retome de novo") && !a.contains("emita o pedido de novo"));
         // sem a recusa anotada, a pasta nao aceita a correcao
         if linha["status"] == "rejeitada"
             && na_pasta.is_some_and(|n| !n.corrigivel())
-            && (!aviso.contains("retome de novo") || aviso.contains("emita o pedido de novo"))
+            && !manda_retomar
         {
             return Err("a pasta nao gravou a recusa, e a retomada manda corrigir".into());
         }
