@@ -339,6 +339,8 @@ pub fn cind_op_da_operacao(cind_op: &str, onerosa: bool, exterior: bool) -> R<St
 }
 
 /// Avisos da classificacao informada contra o anexo (vazio = a combinacao esta no Anexo VIII). Nao recusa.
+/// O cIndOp da operacao nao onerosa ou com o exterior nao esta na "tabela geral": sai da aba "REGRA OP NAO ONE_EXT",
+/// a partir do cIndOp da linha (o mesmo de [`cind_op_da_operacao`]), e tambem e' do anexo.
 pub fn conferir(codigo: &str, nbs: &str, cind_op: &str, cclasstrib: &str) -> Vec<String> {
     let v = match candidatos(
         codigo,
@@ -356,6 +358,20 @@ pub fn conferir(codigo: &str, nbs: &str, cind_op: &str, cclasstrib: &str) -> Vec
         .find(|c| c.cind_op.as_deref() == Some(ci) && c.cclasstrib.as_deref() == Some(cc))
     {
         return c.avisos.clone();
+    }
+    let da_aba_regra = |c: &&Correlacao| {
+        c.cclasstrib.as_deref() == Some(cc)
+            && c.cind_op
+                .as_deref()
+                .and_then(|base_da_linha| base().arq.regra_nao_onerosa_exterior.get(base_da_linha))
+                .is_some_and(|r| {
+                    [&r.onerosa_exterior, &r.nao_onerosa, &r.nao_onerosa_exterior]
+                        .into_iter()
+                        .any(|x| x.as_deref() == Some(ci))
+                })
+    };
+    if v.iter().copied().any(|c| da_aba_regra(&c)) {
+        return avisos(Some(ci), Some(cc));
     }
     let (ci8, cc8): (String, String) = (ci.chars().take(8).collect(), cc.chars().take(8).collect());
     vec![format!(
