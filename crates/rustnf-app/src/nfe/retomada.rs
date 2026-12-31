@@ -556,7 +556,8 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     for f in &mut saida {
         let Some(situacao) = f
             .situacao
-            .filter(|_| !nao_gravadas.contains(&f.chave.as_str()))
+            // a recusa que nao se gravou deixa a nota em EPEC, como a pasta diz: a original segue na resposta
+            .filter(|_| f.recusada_em_epec() || !nao_gravadas.contains(&f.chave.as_str()))
         else {
             continue;
         };
@@ -569,7 +570,12 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         if f.recusada_em_epec() {
             // CALADO-OK: sem o cStat, a nota so' consta como recusada
             let cstat = f.cstat_da_recusa().unwrap_or(f.status);
-            antes.recusa = format!("cStat {cstat}");
+            // sem a anotacao na pasta, ela se retoma antes de corrigir
+            antes.recusa = if f.recusa_sem_gravar() {
+                String::new()
+            } else {
+                format!("cStat {cstat}")
+            };
             antes.ja_recusada = true;
         }
         f.duas_notas = DuasNotas::depois_do_evento(notas, &antes, situacao).filter(|d| {

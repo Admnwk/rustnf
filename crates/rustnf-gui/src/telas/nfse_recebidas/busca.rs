@@ -78,9 +78,11 @@ impl TelaNfseRecebidas {
                 Credencial::PedirSenha(erro) => {
                     this.update_in(cx, |this, window, cx| {
                         this.buscando = None;
+                        // com a empresa trocada nada saiu, e a senha a pedir seria a da outra
                         if this.trocas == trocas {
                             this.pedir_senha(erro, window, cx);
                         }
+                        cx.notify();
                     })
                     .ok();
                     return;

@@ -1377,6 +1377,32 @@ async fn a_recusa_que_a_pasta_nao_gravou_nao_manda_corrigir_pela_linha_da_origin
     assert!(vistas > 0);
 }
 
+/// A original ja estava autorizada antes, e a pasta nao anota a recusa da NF-e do EPEC: a linha, a unica desta retomada, lembra da
+/// original e manda retomar.
+#[tokio::test]
+async fn a_recusa_que_a_pasta_nao_gravou_ainda_diz_da_original() {
+    let mut vistas = 0;
+    for n in 1..200 {
+        let (c, original, novo) = com_a_original_trocada("nfe-recusa-sem-original").await;
+        c.notas
+            .concluir(&original, Situacao::Autorizada, None, NPROT, "100")
+            .unwrap();
+        c.roteiro(vec![(AUT, envio("611", "Rejeicao: GTIN invalido", ""))]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let feitos = retomar(&depois(&c, 5)).await;
+        if falha::desligar().is_none() {
+            break;
+        }
+        let Ok(feitos) = feitos else { continue };
+        let Some(f) = (feitos.iter()).find(|f| f.chave == novo && f.recusa_sem_gravar()) else {
+            continue;
+        };
+        assert_eq!(f.duas_notas, Some(DuasNotas::RetomeEstaAntes), "{n}");
+        vistas += 1;
+    }
+    assert!(vistas > 0);
+}
+
 /// As duas saem autorizadas na mesma retomada: a linha da original ja manda cancela-la, e a do EPEC nao repete.
 #[tokio::test]
 async fn as_duas_na_mesma_retomada_mandam_cancelar_uma_vez_so() {
