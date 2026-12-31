@@ -107,6 +107,56 @@ impl EstadoCertificado {
     }
 }
 
+/// O que se sabe da senha do certificado no cofre (nunca o valor).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EstadoDaSenha {
+    /// Conferindo (a leitura do cofre roda fora da tela).
+    Verificando,
+    /// Falta o documento do emitente e o arquivo do certificado: sem um deles nao ha o que procurar no cofre.
+    SemIdentificacao,
+    /// Ha uma senha guardada para este certificado.
+    Guardada,
+    /// Nao ha senha guardada.
+    NaoGuardada,
+    /// O cofre esta desligado (`RUSTNF_COFRE=desligado`).
+    SemCofre,
+    /// O cofre do sistema nao respondeu.
+    CofreFora,
+}
+
+impl EstadoDaSenha {
+    /// A frase da tela.
+    #[must_use]
+    pub fn texto(self) -> &'static str {
+        match self {
+            Self::Verificando => "Conferindo o cofre...",
+            Self::SemIdentificacao => {
+                "Informe o CNPJ ou o CPF, ou escolha o certificado, para guardar a senha no cofre do Windows."
+            }
+            Self::Guardada => "Há uma senha guardada no cofre do Windows para este certificado.",
+            Self::NaoGuardada => {
+                "Nenhuma senha guardada. Ela vai para o cofre do Windows, nunca para o arquivo de configuração."
+            }
+            Self::SemCofre => {
+                "O cofre de senhas está desligado: a senha não será guardada. Digite-a sempre que for usar o certificado."
+            }
+            Self::CofreFora => {
+                "O cofre de senhas do Windows não respondeu: não dá para saber se a senha está guardada. Digite-a para usar o certificado. Se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo."
+            }
+        }
+    }
+
+    /// Gravidade do estado.
+    #[must_use]
+    pub fn gravidade(self) -> Gravidade {
+        match self {
+            Self::Guardada => Gravidade::Ok,
+            Self::SemCofre | Self::CofreFora => Gravidade::Aviso,
+            Self::Verificando | Self::SemIdentificacao | Self::NaoGuardada => Gravidade::Neutro,
+        }
+    }
+}
+
 fn dias_texto(dias: i64) -> String {
     if dias == 1 {
         "1 dia".into()

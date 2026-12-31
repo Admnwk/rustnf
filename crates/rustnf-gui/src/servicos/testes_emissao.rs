@@ -296,7 +296,10 @@ fn sem_senha_guardada_pede_a_senha_e_a_digitada_vale_so_para_a_emissao() {
         .preparar_emissao(&e.config, Some(&Segredo::novo(SENHA.into())))
         .is_ok());
     // e nao ficou guardada
-    assert_eq!(e.servicos.senha_guardada(&e.config), Some(false));
+    assert_eq!(
+        e.servicos.senha_guardada(&e.config),
+        EstadoDaSenha::NaoGuardada
+    );
 }
 
 #[test]
