@@ -53,7 +53,7 @@ pub(super) enum EventoRecebidas {
 /// A tela das NF-e recebidas.
 pub(super) struct TelaRecebidas {
     servicos: Arc<Servicos>,
-    config: Config,
+    pub(super) config: Config,
     /// A configuracao da NF-e esta completa (a comum mais a UF): sem isso a tela explica o que falta.
     pronta: bool,
     pub(super) carga: Carga,
@@ -169,7 +169,9 @@ impl TelaRecebidas {
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: a NF-e pode ser usada.
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
-        let mudou = self.config.notas.pasta != config.notas.pasta
+        let mudou = self.config.emitente.cnpj != config.emitente.cnpj
+            || self.config.emitente.cpf != config.emitente.cpf
+            || self.config.notas.pasta != config.notas.pasta
             || self.config.nfe.ambiente != config.nfe.ambiente;
         self.config = config;
         self.pronta = pronta;

@@ -507,6 +507,7 @@ impl<T: Transporte> ClienteSefaz<T> {
                     }
                     Some(Parou::Resposta(b)) => {
                         r.detalhe = format!("{} | lacuna: {}", r.detalhe, b.frase);
+                        r.parou_no_que_falta = b.frase;
                     }
                 }
             }

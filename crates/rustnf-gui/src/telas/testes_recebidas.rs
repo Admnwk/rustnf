@@ -455,6 +455,15 @@ fn a_fila_que_nao_se_le_nao_vira_nunca_buscou_nem_solta_a_espera(cx: &mut TestAp
         let texto = t.fila.texto_da_ultima_busca();
         assert!(texto.contains("Não foi possível ler"), "{texto}");
     });
+    // a espera e' do CNPJ: a outra empresa, que nunca buscou, nao a herda
+    cx.update(|cx| {
+        c.tela.update(cx, |t, cx| {
+            let mut outra = t.config.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            t.definir_config(outra, true, cx);
+            assert!(t.fila.espera_ate.is_none() && !t.fila.nao_lida);
+        });
+    });
 }
 
 #[gpui_kit::test]

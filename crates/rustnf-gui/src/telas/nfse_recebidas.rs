@@ -167,7 +167,9 @@ impl TelaNfseRecebidas {
 
     /// A janela entrega a configuracao (a efetiva) quando ela chega ou muda. `pronta`: a configuracao esta completa.
     pub(super) fn definir_config(&mut self, config: Config, pronta: bool, cx: &mut Context<Self>) {
-        let mudou = self.config.notas.pasta != config.notas.pasta
+        let mudou = self.config.emitente.cnpj != config.emitente.cnpj
+            || self.config.emitente.cpf != config.emitente.cpf
+            || self.config.notas.pasta != config.notas.pasta
             || self.config.sefin.ambiente != config.sefin.ambiente;
         self.config = config;
         self.pronta = pronta;

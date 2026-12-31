@@ -305,6 +305,8 @@ async fn o_que_falta_no_meio_da_fila_se_diz_ate_chegar() {
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(r.para_json()["status"], "em_dia");
     assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    // e por que a busca dele parou
+    assert!(r.frase.contains("Erro nao catalogado"), "{}", r.frase);
     // na espera a fila nao anda, mas o que falta ja se busca
     c.roteiro(vec![(DIST, recusa())]);
     let r = sincronizar(&c.ctx(), None).await.unwrap();
@@ -314,6 +316,22 @@ async fn o_que_falta_no_meio_da_fila_se_diz_ate_chegar() {
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(r.contagem.total(), 1);
     assert!(!r.frase.contains("Ainda falta"), "{}", r.frase);
+}
+
+/// A hora que so' a frase sabe nunca vem antes da espera: os segundos vao para o minuto seguinte.
+#[test]
+fn a_hora_que_a_pasta_nao_guardou_vai_para_o_minuto_seguinte() {
+    for (ate, dita) in [
+        ("2026-10-03T13:00:59Z", "10:01"),
+        ("2026-10-03T13:00:01Z", "10:01"),
+        ("2026-10-03T13:00:00Z", "10:00"),
+    ] {
+        let e = super::recebidas::sem_guardar_a_espera(
+            crate::notas::ErroNotas::Gravacao,
+            Some(ate.parse().unwrap()),
+        );
+        assert!(e.mensagem().contains(dita), "{ate}: {}", e.mensagem());
+    }
 }
 
 /// A rede que cai na releitura segue falha de rede (saida 4), mesmo com a faixa perdida na frase.

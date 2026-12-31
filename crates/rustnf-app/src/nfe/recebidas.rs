@@ -158,7 +158,7 @@ fn hora_de_brasilia(t: DateTime<Utc>) -> String {
 
 /// O erro da pasta que nao guardou a espera mandada pelo Ambiente Nacional: sem a hora na pasta, so' esta frase a sabe, e
 /// quem busca antes dela bloqueia o CNPJ.
-fn sem_guardar_a_espera(e: ErroNotas, ate: Option<DateTime<Utc>>) -> Erro {
+pub(super) fn sem_guardar_a_espera(e: ErroNotas, ate: Option<DateTime<Utc>>) -> Erro {
     let e = Erro::from(e);
     match ate {
         None => e,
@@ -166,7 +166,8 @@ fn sem_guardar_a_espera(e: ErroNotas, ate: Option<DateTime<Utc>>) -> Erro {
             "{}. O Ambiente Nacional mandou esperar, e a pasta nao guardou a hora: nao busque de novo antes das {} (horario de \
              Brasilia), ou ele bloqueia o CNPJ por uma hora.",
             e.mensagem().trim_end_matches('.'),
-            hora_de_brasilia(ate)
+            // a frase nao tem segundos: o minuto seguinte, para nunca mandar antes da hora
+            hora_de_brasilia(ate + chrono::Duration::seconds(59))
         )),
     }
 }
@@ -300,10 +301,15 @@ fn frase_da_sincronizacao(r: &ResultadoDfe, c: &Contagem) -> String {
         | DesfechoDfe::Indisponivel
         | _ => r.frase.clone(),
     };
-    let falta = if r.cursor.tem_lacunas() {
-        " Ainda falta documento no meio da fila, que esta busca nao trouxe: a proxima o pede de novo."
+    let falta = if !r.cursor.tem_lacunas() {
+        String::new()
+    } else if r.parou_no_que_falta.is_empty() {
+        " Ainda falta documento no meio da fila, que esta busca nao trouxe: a proxima o pede de novo.".into()
     } else {
-        ""
+        format!(
+            " Ainda falta documento no meio da fila, e a proxima busca o pede de novo. A de agora parou nele: {}",
+            r.parou_no_que_falta
+        )
     };
     format!("{corpo}{aviso_irrecuperavel}{falta}")
 }
