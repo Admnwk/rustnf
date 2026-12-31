@@ -527,12 +527,15 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     // a SEFAZ ja respondeu: a pasta que nao grava nao apaga o que ela disse. A nota segue pendente, e a retomada a acerta
     let (ficou, gravou) = match aplicar_e_ler(notas, &registro, &resultado, true) {
         Ok(ficou) => (ficou, true),
-        // a corrigida toma o lugar da recusada com a situacao dela: a do EPEC segue em EPEC
+        // a corrigida segue na linha da recusada (a do EPEC em EPEC, com a nota que ela substituiu), sem a recusa de antes
         Err(_) => {
-            let situacao = corrige.map_or(registro.situacao, |c| c.registro.situacao);
-            let segue = Registro {
-                situacao,
-                ..registro.clone()
+            let segue = match corrige {
+                Some(c) => Registro {
+                    recusa: String::new(),
+                    ja_recusada: true,
+                    ..c.registro.clone()
+                },
+                None => registro.clone(),
             };
             (Some(segue), false)
         }

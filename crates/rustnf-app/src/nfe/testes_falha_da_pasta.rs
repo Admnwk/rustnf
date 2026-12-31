@@ -236,10 +236,15 @@ impl Loja {
 
     /// O pedido de antes, sem o defeito e com o numero da nota que a SEFAZ recusou.
     fn corrigir_a_recusada(&self, defeito: bool, por: Por) -> Feito {
-        let mut p = Self::venda("44.00", defeito);
+        let p = self.correcao("44.00", defeito);
+        self.enviar(&format!("correcao-{defeito}"), p, por)
+    }
+
+    fn correcao(&self, valor: &str, defeito: bool) -> Value {
+        let mut p = Self::venda(valor, defeito);
         p["serie"] = json!(self.de_antes[22..25].trim_start_matches('0'));
         p["numero"] = json!(self.de_antes[25..34].parse::<u64>().unwrap());
-        self.enviar(&format!("correcao-{defeito}"), p, por)
+        p
     }
 
     fn venda(valor: &str, defeito: bool) -> Value {
@@ -287,13 +292,14 @@ impl Loja {
     }
 
     fn retomar(&self) -> Feito {
-        let mut texto = String::new();
+        let (mut texto, mut linhas) = (String::new(), Vec::new());
         for m in 0..2 {
             match rodar(retomar(&self.ctx(m))).unwrap() {
                 Ok(feitos) => {
                     for r in feitos {
                         // CALADO-OK: escrever numa String nao falha
                         let _ = write!(texto, "{} ", r.para_json());
+                        linhas.push(r.para_json());
                     }
                 }
                 // cada pasta tem a sua resposta: a falha de uma nao apaga o que a outra disse
@@ -302,7 +308,7 @@ impl Loja {
             }
         }
         Ok(Resposta {
-            json: Value::Null,
+            json: Value::Array(linhas),
             texto,
         })
     }
@@ -579,10 +585,11 @@ fn operacoes() -> Vec<Operacao> {
 }
 
 fn substituir(l: &Loja) -> Feito {
-    let mut p = em_epec(pedido());
-    p.as_object_mut().unwrap().remove("emissao");
-    p["itens"][0]["quantidade"] = json!("1");
-    p["itens"][0]["valor_unitario"] = json!("31.80");
+    substituir_com(l, false)
+}
+
+fn substituir_com(l: &Loja, defeito: bool) -> Feito {
+    let p = em_epec(Loja::venda("31.80", defeito));
     rodar(epec_substituindo(&l.ctx(0), p, true, Some(&l.de_antes)))
         .unwrap()
         .map(|r| Resposta::de(r.para_json(), r.erro()))
@@ -673,6 +680,17 @@ fn conferir(l: &Loja, antes: u64, resposta: Option<&Feito>, texto: &str) -> Resu
 
 /// O que a resposta diz da pasta contra a pasta.
 fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
+    for linha in r.json.as_array().into_iter().flatten() {
+        let na_pasta = (l.registros().into_iter()).find(|n| linha["chave"] == n.chave.as_str());
+        let aviso = linha["aviso"].as_str().unwrap_or_default();
+        // sem a recusa anotada, a pasta nao aceita a correcao
+        if linha["status"] == "rejeitada"
+            && na_pasta.is_some_and(|n| !n.corrigivel())
+            && (!aviso.contains("retome de novo") || aviso.contains("emita o pedido de novo"))
+        {
+            return Err("a pasta nao gravou a recusa, e a retomada manda corrigir".into());
+        }
+    }
     let Some(guardou) = r.guardou() else {
         return Ok(());
     };
@@ -961,6 +979,40 @@ fn o_que_nao_se_le_nao_conta_como_ausente() {
         .unwrap();
     assert!(r.resultado.registrado() && !r.guardado && r.aviso.is_some());
     std::fs::write(&indice, bom).unwrap();
+}
+
+/// A nota do EPEC que tomou o lugar de outra, corrigida e recusada de novo com a pasta sem gravar: a original, que a SEFAZ
+/// autorizou, segue na resposta.
+#[test]
+fn a_correcao_que_a_pasta_nao_grava_ainda_diz_da_nota_substituida() {
+    let mut l = Loja::nova();
+    l.perder_a_resposta();
+    l.vender("31.80", false, Por::Nota).unwrap();
+    l.rede_boa();
+    l.de_antes = l.registros()[0].chave.clone();
+    substituir_com(&l, true).unwrap();
+    l.passar(600);
+    l.retomar().unwrap();
+    let epec = l.registros().into_iter().find(|r| r.corrigivel()).unwrap();
+    l.de_antes = epec.chave;
+    let retrato = l.retrato();
+    let mut sem_gravar = 0;
+    for n in 1..LIMITE {
+        l.voltar(&retrato);
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = l.enviar("de-novo", l.correcao("31.80", true), Por::Nota);
+        if falha::desligar().is_none() {
+            break;
+        }
+        let na_pasta = l.registros().into_iter().find(|r| r.chave == l.de_antes);
+        if r.is_ok() && !na_pasta.unwrap().corrigivel() {
+            let texto = r.unwrap().texto;
+            assert!(texto.contains("retome os pendentes antes"), "{n}: {texto}");
+            assert!(texto.contains("que esta substituiu"), "{n}: {texto}");
+            sem_gravar += 1;
+        }
+    }
+    assert!(sem_gravar > 0);
 }
 
 /// Os arquivos de `pasta` pelo nome, sem o caminho.

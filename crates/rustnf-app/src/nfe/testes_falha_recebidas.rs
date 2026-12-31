@@ -22,7 +22,7 @@ use super::{baixar, manifestar, sincronizar};
 use crate::notas::nfe::{NotasRecebidas, Recebida};
 
 const EMPRESA: &str = "11222333000181";
-const FORNECEDOR: &str = "11444777000161";
+const FORNECEDOR: &str = "11222333000262";
 const AMBIENTE: &str = "homologacao";
 
 fn do_fornecedor(chave: &str) -> bool {

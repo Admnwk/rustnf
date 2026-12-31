@@ -10,6 +10,7 @@ use rustnf::nfe::sefaz::evento::TipoManifestacao;
 use super::testes_comuns::*;
 use super::testes_dfe::*;
 use super::{baixar, danfe_da_recebida, fila, listar, manifestar, sincronizar, FiltroRecebidas};
+use crate::disco::falha::{self, Defeito};
 use crate::erro::Erro;
 use crate::notas::nfe::SituacaoRecebida;
 
@@ -250,6 +251,44 @@ async fn documento_que_nao_abre_e_guardado_e_relido_na_vez_seguinte() {
             .situacao,
         SituacaoRecebida::Completa
     );
+}
+
+/// O cursor ja passou pela faixa que o Ambiente Nacional nao guarda mais: a falha de depois ainda a diz.
+#[tokio::test]
+async fn a_faixa_perdida_se_diz_mesmo_que_a_releitura_falhe() {
+    let mut ditas = 0;
+    for n in 1..400 {
+        let c = base();
+        let notas = notas_de_teste(&c);
+        let ruim = doc_zip_bruto(2, "procNFe_v4.00.xsd", "bm9wZQ==");
+        c.roteiro(vec![(
+            DIST,
+            lote(2, 900, &[doc_resumo(1, &notas[0].1), ruim]),
+        )]);
+        sincronizar(&c.ctx(), Some(1)).await.unwrap();
+        // do 2 para o 900, e a releitura do 2 bate no limite de consultas
+        c.roteiro(vec![
+            (DIST, lote(900, 900, &[doc_resumo(900, &notas[1].1)])),
+            (DIST, bloqueio(0)),
+        ]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = sincronizar(&c.ctx(), None).await;
+        let falhou = falha::desligar().is_some();
+        if c.gravador.restantes() == 0 {
+            let texto = match r {
+                Ok(r) => r.para_json().to_string(),
+                Err(e) => {
+                    ditas += 1;
+                    e.mensagem()
+                }
+            };
+            assert!(texto.contains("000000000000003"), "{n}: {texto}");
+        }
+        if !falhou {
+            break;
+        }
+    }
+    assert!(ditas > 0);
 }
 
 #[tokio::test]

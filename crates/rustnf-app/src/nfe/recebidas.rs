@@ -16,7 +16,7 @@
 use chrono::{DateTime, Utc};
 use rustnf::nfe::sefaz::dfe::SituacaoResumo;
 use rustnf::nfe::sefaz::dfe::{
-    Conteudo, Cursor, DesfechoDfe, Doc, ErroSincronizacao, Espera, ResultadoDfe,
+    Conteudo, Cursor, DesfechoDfe, Doc, ErroSincronizacao, Espera, FaixaNsu, ResultadoDfe,
 };
 use rustnf::nfe::sefaz::evento::{Manifestacao, TipoManifestacao};
 use rustnf::nfe::sefaz::{ResultadoEvento, Transporte};
@@ -171,6 +171,21 @@ fn sem_guardar_a_espera(e: ErroNotas, ate: Option<DateTime<Utc>>) -> Erro {
     }
 }
 
+/// O erro que veio depois de o cursor passar por faixas que o Ambiente Nacional ja nao guarda: so' ele ainda as conhece.
+fn com_as_faixas(e: &Erro, irrecuperaveis: &[FaixaNsu]) -> Erro {
+    if irrecuperaveis.is_empty() {
+        return e.clone();
+    }
+    let faixas: Vec<String> = (irrecuperaveis.iter())
+        .map(|f| format!("{} a {}", f.inicio, f.fim))
+        .collect();
+    Erro::Entrada(format!(
+        "{}. Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser baixado.",
+        e.mensagem().trim_end_matches('.'),
+        faixas.join(", ")
+    ))
+}
+
 /// O erro do resultado da distribuicao: `None` se deu certo (inclusive "ainda nao e' hora", que nao e' falha).
 fn erro_da_distribuicao(r: &ResultadoDfe, frase: &str) -> Option<Erro> {
     match &r.desfecho {
@@ -322,21 +337,17 @@ pub async fn sincronizar<T: Transporte>(
         .await
         .map_err(|e| match e {
             ErroSincronizacao::Gravar(e) => e,
-            ErroSincronizacao::GravarComFaixasPerdidas { erro, irrecuperaveis } => Erro::Entrada(format!(
-                "{} Antes da falha, o Ambiente Nacional ja nao guardava os NSU {}: o que estava neles nao pode mais ser \
-                 baixado.",
-                erro.mensagem(),
-                irrecuperaveis
-                    .iter()
-                    .map(|f| format!("{} a {}", f.inicio, f.fim))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )),
+            ErroSincronizacao::GravarComFaixasPerdidas {
+                erro,
+                irrecuperaveis,
+            } => com_as_faixas(&erro, &irrecuperaveis),
             ErroSincronizacao::Sefaz(e) => Erro::from(e),
             _ => Erro::Interno,
         })?;
     let mut contagem = Contagem::de(&r.documentos);
-    let (relidos, bloqueio) = reler_ilegiveis(ctx, &pasta, &documento, ambiente, &r).await?;
+    let (relidos, bloqueio) = reler_ilegiveis(ctx, &pasta, &documento, ambiente, &r)
+        .await
+        .map_err(|e| com_as_faixas(&e, &r.irrecuperaveis))?;
     if let Some(b) = bloqueio {
         // o bloqueio vale para toda consulta: e' ele o fim desta chamada, com o que veio antes
         r = ResultadoDfe {
@@ -353,7 +364,7 @@ pub async fn sincronizar<T: Transporte>(
     contagem.outros += relidos.outros;
     let frase = frase_da_sincronizacao(&r, &contagem);
     Ok(Sincronizada {
-        ilegiveis: pasta.ilegiveis()?,
+        ilegiveis: (pasta.ilegiveis()).map_err(|e| com_as_faixas(&e.into(), &r.irrecuperaveis))?,
         relidos: relidos.total(),
         resultado: r,
         contagem,
