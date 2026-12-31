@@ -175,12 +175,17 @@ impl TelaRecebidas {
             || self.config.nfe.ambiente != config.nfe.ambiente;
         self.config = config;
         self.pronta = pronta;
-        if pronta && (self.carga == Carga::Nova || mudou) {
+        if mudou {
+            // a leitura em andamento e' da empresa de antes
+            self.versao += 1;
+            self.carga = Carga::Nova;
             self.lista = ListaRecebidas::default();
             self.fila = FilaDaTela::default();
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;
+        }
+        if pronta && self.carga == Carga::Nova {
             self.recarregar(cx);
         }
         cx.notify();

@@ -81,6 +81,8 @@ pub(super) struct TelaNfseRecebidas {
     pub(super) ultima_resposta: Option<DesfechoBuscaNfse>,
     /// A busca esta rodando.
     pub(super) buscando: Option<Etapa>,
+    /// Quantas vezes a empresa, a pasta ou o ambiente mudou: a busca que sai de um nao responde no outro.
+    trocas: u64,
     ajustando: bool,
     busca: Entity<InputState>,
     /// A chave da nota escolhida.
@@ -139,6 +141,7 @@ impl TelaNfseRecebidas {
             aviso: None,
             ultima_resposta: None,
             buscando: None,
+            trocas: 0,
             ajustando: false,
             busca,
             escolhida: None,
@@ -173,7 +176,11 @@ impl TelaNfseRecebidas {
             || self.config.sefin.ambiente != config.sefin.ambiente;
         self.config = config;
         self.pronta = pronta;
-        if pronta && (self.carga == Carga::Nova || mudou) {
+        if mudou {
+            // a leitura e a busca em andamento sao da empresa de antes
+            self.versao += 1;
+            self.trocas += 1;
+            self.carga = Carga::Nova;
             self.lista = ListaNfseRecebidas::default();
             // a espera e a numeracao sao da empresa de antes
             self.fila = FilaNfse::default();
@@ -181,6 +188,8 @@ impl TelaNfseRecebidas {
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;
+        }
+        if pronta && self.carga == Carga::Nova {
             self.recarregar(cx);
         }
         cx.notify();

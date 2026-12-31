@@ -460,8 +460,10 @@ fn a_fila_que_nao_se_le_nao_vira_nunca_buscou_nem_solta_a_espera(cx: &mut TestAp
         c.tela.update(cx, |t, cx| {
             let mut outra = t.config.clone();
             outra.emitente.cnpj = "11222333000262".into();
+            t.definir_config(outra.clone(), false, cx);
             t.definir_config(outra, true, cx);
             assert!(t.fila.espera_ate.is_none() && !t.fila.nao_lida);
+            assert!(t.ultima_resposta.is_none() && t.escolhida.is_none());
         });
     });
 }

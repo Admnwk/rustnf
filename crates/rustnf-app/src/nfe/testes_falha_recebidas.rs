@@ -188,9 +188,9 @@ pub(super) fn operacoes() -> Vec<Operacao> {
     ]
 }
 
-/// A hora de Brasilia, como as frases a dizem.
+/// A hora de Brasilia que a frase tem de dizer: sem segundos, e nunca antes de `unix`.
 fn hora(unix: i64) -> String {
-    chrono::DateTime::from_timestamp(unix, 0)
+    chrono::DateTime::from_timestamp(unix + 59, 0)
         .unwrap()
         .with_timezone(&rustnf::nfse::base::brasilia())
         .format("%H:%M")

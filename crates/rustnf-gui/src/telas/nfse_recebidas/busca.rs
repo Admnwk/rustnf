@@ -39,7 +39,7 @@ impl Etapa {
 
 impl TelaNfseRecebidas {
     /// "Buscar notas novas". Antes da hora (o Ambiente Nacional mandou esperar), nada sai.
-    pub(super) fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::telas) fn buscar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.pronta
             || self.buscando.is_some()
             || self.fila.esperando(self.servicos.agora()).is_some()
@@ -60,6 +60,7 @@ impl TelaNfseRecebidas {
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica();
         let config = self.config.clone();
+        let trocas = self.trocas;
         let usada = digitada.or_else(|| {
             self.senha_da_sessao
                 .as_ref()
@@ -77,14 +78,16 @@ impl TelaNfseRecebidas {
                 Credencial::PedirSenha(erro) => {
                     this.update_in(cx, |this, window, cx| {
                         this.buscando = None;
-                        this.pedir_senha(erro, window, cx);
+                        if this.trocas == trocas {
+                            this.pedir_senha(erro, window, cx);
+                        }
                     })
                     .ok();
                     return;
                 }
                 Credencial::Falhou(texto) => {
                     this.update(cx, |this, cx| {
-                        this.terminar(DesfechoBuscaNfse::Recusado { texto }, cx);
+                        this.terminar(DesfechoBuscaNfse::Recusado { texto }, trocas, cx);
                     })
                     .ok();
                     return;
@@ -108,15 +111,20 @@ impl TelaNfseRecebidas {
                     texto: "Não foi possível preparar a chamada de rede.".into(),
                 },
             };
-            this.update(cx, |this, cx| this.terminar(resultado, cx))
+            this.update(cx, |this, cx| this.terminar(resultado, trocas, cx))
                 .ok();
         })
         .detach();
     }
 
-    /// A busca terminou: a tela mostra o resultado ate a proxima acao e, se a pasta mudou, le de novo.
-    fn terminar(&mut self, d: DesfechoBuscaNfse, cx: &mut Context<Self>) {
+    /// A busca terminou: a tela mostra o resultado ate a proxima acao e, se a pasta mudou, le de novo. `trocas`: as da hora em
+    /// que ela saiu; se a empresa mudou depois, o resultado esta na pasta dela, e nao nesta tela.
+    fn terminar(&mut self, d: DesfechoBuscaNfse, trocas: u64, cx: &mut Context<Self>) {
         self.buscando = None;
+        if self.trocas != trocas {
+            cx.notify();
+            return;
+        }
         if d.mexeu_na_pasta() {
             self.recarregar(cx);
         }
