@@ -14,7 +14,7 @@ use gpui_kit::{AppContext as _, Context, Window};
 use super::raiz::{Aviso, Raiz};
 use crate::fora;
 use crate::modelo::campo::Campo;
-use crate::servicos::ErroTela;
+use crate::servicos::{ErroTela, Servicos};
 
 impl Raiz {
     // ---------------------------------------------------------------- certificado e cofre
@@ -25,6 +25,7 @@ impl Raiz {
         let servicos = Arc::clone(&self.servicos);
         let servicos2 = Arc::clone(&self.servicos);
         let config2 = config.clone();
+        let com_chave = Servicos::tem_chave_do_cofre(&config);
         cx.spawn(async move |this, cx| {
             let (estado, guardada) = cx
                 .background_spawn(async move {
@@ -38,6 +39,7 @@ impl Raiz {
                 this.cert = estado;
                 this.senha_guardada = guardada;
                 this.senha_conferida = true;
+                this.senha_conferida_com_chave = com_chave;
                 cx.notify();
             })
             .ok();

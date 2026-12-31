@@ -23,7 +23,6 @@ use super::raiz::Raiz;
 use crate::modelo::campo::Campo;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::formulario::OPCOES_SIMPLES;
-use crate::servicos::Servicos;
 
 impl Raiz {
     /// Escolha do Simples Nacional (1, 2 ou 3) como controle segmentado.
@@ -243,9 +242,9 @@ impl Raiz {
                     Gravidade::Neutro,
                     "Conferindo o cofre de senhas do Windows...",
                 ),
-                None if !Servicos::tem_chave_do_cofre(&self.formulario.para_config()) => (
+                None if !self.senha_conferida_com_chave => (
                     Gravidade::Neutro,
-                    "Informe o CNPJ ou CPF do emitente e escolha o arquivo do certificado: aí o programa confere se há senha guardada no cofre do Windows.",
+                    "Escolha o arquivo do certificado: aí o programa confere se há senha guardada no cofre do Windows.",
                 ),
                 None => (
                     Gravidade::Aviso,
