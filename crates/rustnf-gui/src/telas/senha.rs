@@ -38,6 +38,10 @@ pub(super) fn classificar(resultado: Result<Preparo, ErroTela>, digitou: bool) -
     match resultado {
         Ok(p) => Credencial::Pronta(Box::new(p)),
         Err(ErroTela::SemSenha) => Credencial::PedirSenha(None),
+        // o cofre fora do ar nao impede a operacao: a senha digitada serve
+        Err(ErroTela::Cofre(_)) => Credencial::PedirSenha(Some(
+            "O cofre de senhas do Windows não respondeu. Digite a senha para continuar.".into(),
+        )),
         Err(ErroTela::SenhaIncorreta) if digitou => {
             Credencial::PedirSenha(Some(ErroTela::SenhaIncorreta.texto()))
         }
@@ -180,5 +184,23 @@ impl DialogoSenha {
                         ),
                 )
         });
+    }
+}
+
+#[cfg(test)]
+mod testes {
+    use rustnf_app::cofre::ErroCofre;
+
+    use super::*;
+
+    /// Cofre fora do ar: a operacao pede a senha, dizendo por que, em vez de parar.
+    #[test]
+    fn com_o_cofre_fora_a_operacao_pede_a_senha() {
+        let r = classificar(Err(ErroTela::Cofre(ErroCofre::Indisponivel)), false);
+        assert!(matches!(r, Credencial::PedirSenha(Some(t)) if t.contains("não respondeu")));
+        assert!(matches!(
+            classificar(Err(ErroTela::SemSenha), false),
+            Credencial::PedirSenha(None)
+        ));
     }
 }

@@ -40,6 +40,8 @@ pub enum EstadoCertificado {
     ArquivoNaoEncontrado,
     /// Nao ha senha no cofre para este certificado.
     SenhaNaoGuardada,
+    /// O cofre de senhas nao respondeu: nao da' para saber se ha senha.
+    CofreFora,
     /// A senha do cofre nao abre o certificado.
     SenhaNaoConfere,
     /// O arquivo nao e' um certificado A1 legivel.
@@ -76,6 +78,7 @@ impl EstadoCertificado {
             Self::SemCertificado => "Sem certificado configurado".into(),
             Self::ArquivoNaoEncontrado => "Certificado: arquivo não encontrado".into(),
             Self::SenhaNaoGuardada => "Certificado: senha não guardada".into(),
+            Self::CofreFora => "Certificado: o cofre de senhas não respondeu".into(),
             Self::SenhaNaoConfere => "Certificado: a senha guardada não confere".into(),
             Self::Ilegivel => "Certificado: arquivo ilegível".into(),
             Self::Valido { ate, dias } => {
@@ -95,9 +98,10 @@ impl EstadoCertificado {
         match self {
             Self::Verificando => Gravidade::Neutro,
             Self::Valido { .. } => Gravidade::Ok,
-            Self::SemCertificado | Self::SenhaNaoGuardada | Self::VenceEmBreve { .. } => {
-                Gravidade::Aviso
-            }
+            Self::SemCertificado
+            | Self::SenhaNaoGuardada
+            | Self::CofreFora
+            | Self::VenceEmBreve { .. } => Gravidade::Aviso,
             Self::ArquivoNaoEncontrado
             | Self::SenhaNaoConfere
             | Self::Ilegivel

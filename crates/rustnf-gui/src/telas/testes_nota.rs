@@ -479,6 +479,8 @@ fn ponto_de_atencao_aparece_leva_ao_campo_e_nao_trava_a_emissao(cx: &mut TestApp
     .unwrap();
     clicar(cx, &c, "emitir");
     assert!(existe(cx, &c, "confirmar-emissao"));
+    // a confirmacao repete o aviso
+    assert!(existe(cx, &c, "atencoes-da-confirmacao"));
 }
 
 #[gpui_kit::test]

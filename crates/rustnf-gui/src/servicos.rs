@@ -204,7 +204,7 @@ fn texto_do_cofre(e: ErroCofre) -> String {
             "Informe o CNPJ ou o CPF, ou escolha o certificado, para identificar a senha no cofre."
                 .into()
         }
-        _ => "O cofre de senhas do Windows não respondeu: nada foi guardado nem apagado. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo."
+        _ => "O cofre de senhas do Windows não respondeu: nada foi lido, guardado nem apagado. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo."
             .into(),
     }
 }
@@ -751,9 +751,16 @@ impl Servicos {
         if let Some(s) = digitada.filter(|s| !s.expor().is_empty()) {
             return Ok(Segredo::novo(s.expor().to_string()));
         }
-        Self::chave(config)
-            .and_then(|chave| self.cofre.ler(&chave).ok().flatten())
-            .ok_or(ErroTela::SemSenha)
+        let Some(chave) = Self::chave(config) else {
+            return Err(ErroTela::SemSenha);
+        };
+        match self.cofre.ler(&chave) {
+            Ok(s) => s.ok_or(ErroTela::SemSenha),
+            // o cofre que nao abriu nao e' "senha nao guardada"
+            Err(ErroCofre::Indisponivel) => Err(ErroTela::Cofre(ErroCofre::Indisponivel)),
+            // desligado, ou chave que ele nao aceita: nao ha senha guardada para achar
+            Err(_) => Err(ErroTela::SemSenha),
+        }
     }
 
     fn abrir(&self, config: &Config, digitada: Option<&Segredo>) -> Result<Certificado, ErroTela> {
@@ -778,6 +785,7 @@ impl Servicos {
         match self.abrir(config, None) {
             Ok(c) => avaliar(&c, self.agora()),
             Err(ErroTela::SemSenha) => EstadoCertificado::SenhaNaoGuardada,
+            Err(ErroTela::Cofre(_)) => EstadoCertificado::CofreFora,
             Err(ErroTela::SenhaIncorreta) => EstadoCertificado::SenhaNaoConfere,
             Err(_) => EstadoCertificado::Ilegivel,
         }

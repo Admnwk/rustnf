@@ -511,7 +511,18 @@ fn apagar_com_o_cofre_fora_nao_diz_que_a_senha_deixou_de_ser_guardada() {
         Arc::new(ConexaoReal),
         Arc::new(Utc::now),
     );
-    let c = config_com_certificado(std::path::Path::new("a.pfx"));
+    let pasta = PastaTemporaria::nova("cofre-fora");
+    let c = config_com_certificado(&pasta.certificado("a.pfx", CNPJ, SENHA, 365));
+    // o rodape e o "Testar certificado" dizem o mesmo que o campo: o cofre nao respondeu, e nao "senha nao guardada"
+    assert_eq!(s.estado_do_certificado(&c), EstadoCertificado::CofreFora);
+    assert_eq!(
+        s.testar_certificado(&c, None).unwrap_err(),
+        ErroTela::Cofre(ErroCofre::Indisponivel)
+    );
+    // com a senha digitada, o cofre nao faz falta
+    assert!(s
+        .testar_certificado(&c, Some(&Segredo::novo(SENHA.into())))
+        .is_ok());
     let texto = s.apagar_senha(&c).unwrap_err().texto();
     assert!(!texto.contains("não será guardada"), "{texto}");
     assert!(texto.contains("nem apagado"), "{texto}");

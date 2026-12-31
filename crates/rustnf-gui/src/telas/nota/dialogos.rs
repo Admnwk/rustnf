@@ -12,15 +12,16 @@ use gpui_kit::component::{h_flex, v_flex, ActiveTheme as _, Disableable as _, Wi
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     div, px, rgb, AppContext as _, Context, InteractiveElement as _, ParentElement as _,
-    Styled as _, Window,
+    Styled as _, TestSupportExt as _, Window,
 };
 
 use super::{Fase, NovaNota};
 use crate::modelo::ambiente::{CORES_DA_DEMONSTRACAO, SELO_DA_DEMONSTRACAO};
+use crate::modelo::certificado::Gravidade;
 use crate::modelo::mascara::documento_para_resumo;
 use crate::modelo::pedido::PedidoCongelado;
 use crate::modelo::previa::reais_ou_traco;
-use crate::telas::pecas::{botao_de_perigo, linha_de_resumo, Negrito as _};
+use crate::telas::pecas::{botao_de_perigo, faixa, linha_de_resumo, Negrito as _};
 use crate::telas::senha::{DialogoSenha, EventoSenha};
 
 /// O que a confirmacao mostra: tomador, servico, valor e valor liquido, e a DPS que vai ser usada.
@@ -87,6 +88,12 @@ impl NovaNota {
             let marcado = n.valor_fiscal_entendido;
             let pode = n.pode_confirmar();
             let r = n.resumo_da_confirmacao();
+            let atencoes: Vec<String> = n
+                .conferencia
+                .atencoes
+                .iter()
+                .map(|a| a.mensagem.clone())
+                .collect();
             let producao = exige;
             let nova_marcar = nova.clone();
             let nova_emitir = nova.clone();
@@ -138,6 +145,14 @@ impl NovaNota {
                                 .child(linha_de_resumo("Valor líquido", r.liquido, cx))
                                 .child(linha_de_resumo("Numeração", r.dps, cx)),
                         )
+                        // em janela estreita o painel fica ao pe' do formulario: quem confirma ve aqui os pontos de atencao
+                        .when(!atencoes.is_empty(), |d| {
+                            d.child(
+                                faixa(Gravidade::Aviso, atencoes.join(" "), cx)
+                                    .id("atencoes-da-confirmacao")
+                                    .test_support(),
+                            )
+                        })
                         .when(exige, |d| {
                             d.child(
                                 Checkbox::new("entendo-valor-fiscal")

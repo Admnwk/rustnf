@@ -689,7 +689,7 @@ pub fn da_biblioteca(d: &DadosNota, ctx: &Contexto, numero: u64) -> Option<Pende
 
 /// Os pontos de atencao da classificacao do IBS/CBS contra o Anexo VIII (`correlacao::conferir`, que so' avisa e
 /// nao recusa). Vazio com o grupo IBS/CBS desligado, com o servico ou o NBS ainda incompletos, ou quando a
-/// combinacao consta no anexo. Cada aviso fica no campo de que fala: o servico, o NBS ou o `cClassTrib`.
+/// combinacao consta no anexo. Cada aviso fica no campo de que fala: o servico, o NBS, o `cIndOp` ou o `cClassTrib`.
 #[must_use]
 pub fn atencoes_da_correlacao(d: &DadosNota) -> Vec<Pendencia> {
     let (servico, nbs) = (d.ctribnac_digitos(), d.nbs_digitos());
@@ -721,9 +721,23 @@ pub fn atencoes_da_correlacao(d: &DadosNota) -> Vec<Pendencia> {
     if cind_op.len() != 6 || cclass_trib.len() != 6 {
         return Vec::new();
     }
+    // o cClassTrib que o anexo traz para o item e o NBS esta certo: o que nao bate e' o cIndOp
+    let com_o_cclass_trib = Filtro {
+        nbs: Some(&nbs),
+        cclasstrib: Some(cclass_trib),
+        ..Filtro::default()
+    };
+    let classe_consta = correlacao::candidatos(&servico, com_o_cclass_trib).is_ok();
     correlacao::conferir(&servico, &nbs, cind_op, cclass_trib)
         .iter()
-        .map(|a| ponto(CampoNota::ClassTrib, a))
+        .map(|a| {
+            let campo = if classe_consta && !a.starts_with("cClassTrib") {
+                CampoNota::CindOp
+            } else {
+                CampoNota::ClassTrib
+            };
+            ponto(campo, a)
+        })
         .collect()
 }
 
@@ -1220,6 +1234,7 @@ mod testes {
         d.definir(CampoNota::CindOp, "100401");
         let a = atencoes_da_correlacao(&d);
         assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].campo, Some(CampoNota::CindOp));
         assert!(a[0].mensagem.contains("nao onerosa"), "{a:?}");
         assert!(!a[0].mensagem.contains("nao esta no Anexo"), "{a:?}");
     }
