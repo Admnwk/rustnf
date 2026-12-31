@@ -202,7 +202,8 @@ fn texto_do_cofre(e: ErroCofre) -> String {
             "Informe o CNPJ ou o CPF, ou escolha o certificado, para identificar a senha no cofre."
                 .into()
         }
-        _ => "O cofre de senhas do Windows não respondeu.".into(),
+        _ => "O cofre de senhas do Windows não respondeu, então a senha não será guardada. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo."
+            .into(),
     }
 }
 
@@ -724,6 +725,13 @@ impl Servicos {
 
     fn chave(config: &Config) -> Option<String> {
         chave_do_certificado(&config.emitente, &config.sefin.pfx)
+    }
+
+    /// Ha como identificar a senha no cofre? Precisa do CNPJ ou CPF do emitente e do arquivo do certificado; sem eles nao
+    /// ha o que consultar (e isso nao e' o cofre que nao respondeu).
+    #[must_use]
+    pub fn tem_chave_do_cofre(config: &Config) -> bool {
+        Self::chave(config).is_some()
     }
 
     /// `Some(true)` se ha senha no cofre para o certificado, `Some(false)` se nao ha, `None` se o cofre nao

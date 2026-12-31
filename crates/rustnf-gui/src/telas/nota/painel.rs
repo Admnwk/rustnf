@@ -44,6 +44,7 @@ impl NovaNota {
         caixa
             .child(self.bloco_de_emitir(cx))
             .child(self.bloco_de_pendencias(cx))
+            .children(self.bloco_de_atencoes(cx))
             .child(self.bloco_de_valores(cx))
             .child(self.bloco_do_ibscbs(cx))
             .into_any_element()
@@ -116,6 +117,67 @@ impl NovaNota {
             bloco = bloco.child(linha);
         }
         bloco.into_any_element()
+    }
+
+    /// Os pontos de atencao (Anexo VIII): em amarelo, clicaveis, e sem impedir a emissao. Sem nenhum, nao ha bloco.
+    fn bloco_de_atencoes(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.conferencia.atencoes.is_empty() {
+            return None;
+        }
+        let tema = cx.theme();
+        let (muted, hover, aviso) = (tema.muted_foreground, tema.accent, tema.warning);
+        let atencoes = self.conferencia.atencoes.clone();
+        let mut bloco = v_flex()
+            .id("atencoes-da-nota")
+            .gap_2()
+            .child(titulo_do_bloco(
+                &format!("Atenção ({})", atencoes.len()),
+                cx,
+            ))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child("Não impedem a emissão. Quem decide é a Sefin ao autorizar."),
+            );
+        for (i, a) in atencoes.into_iter().enumerate() {
+            let campo = a.campo;
+            let mut linha = h_flex()
+                .id(SharedString::from(format!("atencao-{i}")))
+                .gap_2()
+                .items_start()
+                .p_2()
+                .rounded_md()
+                .cursor_pointer()
+                .hover(move |s| s.bg(hover))
+                .child(
+                    Icon::new(IconName::TriangleAlert)
+                        .small()
+                        .text_color(aviso)
+                        .flex_shrink_0()
+                        .mt(px(1.)),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_0p5()
+                        .child(div().text_sm().child(a.mensagem.clone()))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(campo.map_or("Anexo VIII", |c| c.rotulo()).to_string()),
+                        ),
+                );
+            if let Some(c) = campo {
+                linha = linha.on_click(cx.listener(move |this, _, window, cx| {
+                    this.ir_ao_campo(c, window, cx);
+                }));
+            }
+            bloco = bloco.child(linha);
+        }
+        Some(bloco.into_any_element())
     }
 
     fn bloco_de_valores(&mut self, cx: &mut Context<Self>) -> AnyElement {
