@@ -970,8 +970,8 @@ impl NotasNfe {
         for original in originais {
             let _ = crate::disco::remove_file(original);
         }
-        // CALADO-OK: a faixa ja esta na pasta, e e' ela que segura os numeros ([`numeracao`]): o estado que nao gravou nao desfaz
-        // isso, e dizer que a faixa nao ficou guardada seria falso
+        // a faixa ja esta na pasta, e e' ela que segura os numeros ([`numeracao`]): o estado que nao gravou nao desfaz isso
+        // CALADO-OK: a pessoa ve a faixa guardada, e e' verdade
         let _ = self.consumir_sob_trava(ambiente, &faixa.serie, faixa.fim);
         Ok(saem.into_iter().map(|r| r.chave).collect())
     }
