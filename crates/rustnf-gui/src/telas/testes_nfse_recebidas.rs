@@ -292,9 +292,16 @@ fn buscar_traz_as_notas_novas_para_a_lista_e_o_aviso_da_numeracao_vem_antes_dela
     });
 }
 
-/// O detalhe, a senha e o ajuste da numeracao que estavam em andamento quando a empresa mudou nao valem para a nova.
+/// O detalhe e a senha que estavam em andamento quando a empresa mudou nao valem para a nova. A numeracao e' da pasta de notas:
+/// o ajuste vale para quem usa a mesma, e nao para quem foi a outra.
 #[gpui_kit::test]
 fn o_que_estava_em_andamento_na_empresa_de_antes_nao_vale_para_a_nova(cx: &mut TestAppContext) {
+    for outra_pasta in [false, true] {
+        a_troca_com_tudo_em_andamento(cx, outra_pasta);
+    }
+}
+
+fn a_troca_com_tudo_em_andamento(cx: &mut TestAppContext, outra_pasta: bool) {
     let c = normal(cx);
     mostrar(cx, &c, 2);
     buscar(cx, &c);
@@ -309,22 +316,30 @@ fn o_que_estava_em_andamento_na_empresa_de_antes_nao_vale_para_a_nova(cx: &mut T
             t.ajustar_a_numeracao(proximo, window, cx);
             let mut outra = t.config.clone();
             outra.emitente.cnpj = "11222333000262".into();
+            if outra_pasta {
+                outra.notas.pasta.push_str("-da-outra");
+            }
             t.definir_config(outra, true, cx);
             assert!(t.senha_da_sessao.is_none());
         });
     })
     .unwrap();
-    // o ajuste pedido na empresa de antes foi feito nela
+    // o ajuste foi feito na pasta em que se pediu
     let (servicos, config) = (c.servicos.clone(), c.config.clone());
     esperar_ate(cx, "o ajuste", move |_| {
         servicos.proximo_numero(&config).ok() == Some(proximo)
     });
-    esperar_a_lista(cx, &c, 4);
+    esperar_a_lista(cx, &c, if outra_pasta { 0 } else { 4 });
     for _ in 0..10 {
         std::thread::sleep(Duration::from_millis(20));
         cx.run_until_parked();
     }
-    assert_eq!(cx.update(|cx| c.raiz.read(cx).proximo_dps), na_raiz);
+    let esperado = if outra_pasta { na_raiz } else { Some(proximo) };
+    assert_eq!(
+        cx.update(|cx| c.raiz.read(cx).proximo_dps),
+        esperado,
+        "{outra_pasta}"
+    );
     assert!(!cx.update(|cx| c.tela.read(cx).detalhe_pronto()));
 }
 

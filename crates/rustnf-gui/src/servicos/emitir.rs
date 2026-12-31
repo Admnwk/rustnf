@@ -115,6 +115,13 @@ impl Servicos {
             .map_err(|_| ErroTela::Pasta)
     }
 
+    /// As duas configuracoes contam as DPS no mesmo lugar: a numeracao e' da pasta de notas e da serie, e nao do CNPJ.
+    #[must_use]
+    pub fn mesma_numeracao(&self, a: &Config, b: &Config) -> bool {
+        a.notas.pasta.trim() == b.notas.pasta.trim()
+            && self.contexto_da_nota(a).serie() == self.contexto_da_nota(b).serie()
+    }
+
     /// Faz a serie do emitente continuar em `proximo` (quem ja emitia por outro sistema) e devolve o proximo numero
     /// que vale agora. So' anda para a frente.
     ///

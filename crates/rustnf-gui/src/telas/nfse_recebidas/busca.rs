@@ -204,9 +204,9 @@ impl TelaNfseRecebidas {
             return;
         }
         self.ajustando = true;
-        let trocas = self.trocas;
         cx.notify();
         let (servicos, config) = (Arc::clone(&self.servicos), self.config.clone());
+        let desta = config.clone();
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
                 .background_spawn(async move { servicos.definir_proximo(&config, proximo) })
@@ -214,11 +214,11 @@ impl TelaNfseRecebidas {
             this.update_in(cx, |this, window, cx| {
                 this.ajustando = false;
                 match r {
-                    // a janela ja mostra outra empresa: o numero nao e' o dela
-                    Ok(n) if this.trocas != trocas => {
+                    // a janela ja usa outra pasta de notas (ou outra serie): o numero nao e' o dela
+                    Ok(n) if !this.servicos.mesma_numeracao(&desta, &this.config) => {
                         window.push_notification(
                             Notification::success(format!(
-                                "Na empresa de antes, a próxima DPS será a nº {n}."
+                                "Na pasta de notas de antes, a próxima DPS será a nº {n}."
                             ))
                             .title("Numeração alterada"),
                             cx,
