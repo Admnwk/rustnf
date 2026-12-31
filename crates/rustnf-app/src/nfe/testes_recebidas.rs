@@ -291,6 +291,44 @@ async fn a_faixa_perdida_se_diz_mesmo_que_a_releitura_falhe() {
     assert!(ditas > 0);
 }
 
+/// A falha ao gravar o NSU que faltava so' manda guardar a hora de cabeca se a pasta nao a tem.
+#[tokio::test]
+async fn a_falha_na_lacuna_nao_diz_que_a_hora_ja_gravada_se_perdeu() {
+    let (mut com_a_hora, mut sem_a_hora) = (0, 0);
+    for n in 1..400 {
+        let c = base();
+        let notas = notas_de_teste(&c);
+        c.roteiro(vec![(DIST, lote(1, 9, &[doc_resumo(1, &notas[0].1)]))]);
+        sincronizar(&c.ctx(), Some(1)).await.unwrap();
+        // o lote pula o 2 e poe a fila em dia; o 2 vem depois, sozinho
+        c.roteiro(vec![
+            (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+            (DIST, lote(2, 3, &[doc_resumo(2, &notas[1].1)])),
+        ]);
+        falha::ligar(Defeito::SoLeitura, n);
+        let r = sincronizar(&c.ctx(), None).await;
+        let falhou = falha::desligar().is_some();
+        if let Err(e) = &r {
+            let cursor = (c.notas.recebidas().unwrap())
+                .cursor("homologacao", "11222333000181")
+                .unwrap();
+            let diz = e.mensagem().contains("nao guardou a hora");
+            if cursor.espera.is_some() {
+                assert!(!diz, "{n}: {}", e.mensagem());
+                com_a_hora += 1;
+            }
+            sem_a_hora += usize::from(diz);
+        }
+        if !falhou {
+            break;
+        }
+    }
+    assert!(
+        com_a_hora > 0 && sem_a_hora > 0,
+        "{com_a_hora} {sem_a_hora}"
+    );
+}
+
 #[tokio::test]
 async fn manifesta_ciencia_e_confirmacao_pela_pasta() {
     let c = base();

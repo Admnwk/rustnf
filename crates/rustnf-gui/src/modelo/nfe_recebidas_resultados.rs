@@ -75,6 +75,8 @@ pub enum DesfechoBusca {
     Bloqueada {
         /// Ate quando.
         ate: Option<DateTime<Utc>>,
+        /// O que veio antes de parar (vazio = nada).
+        antes: String,
     },
     /// O Ambiente Nacional recusou a busca.
     Recusada {
@@ -82,6 +84,8 @@ pub enum DesfechoBusca {
         codigo: String,
         /// O motivo, como ele escreveu.
         descricao: String,
+        /// O que veio antes de parar (vazio = nada).
+        antes: String,
     },
     /// Sem resposta que sirva (rede, servico parado): nada foi perdido, o cursor nao andou.
     SemResposta {
@@ -128,12 +132,28 @@ impl DesfechoBusca {
         novas: usize,
     ) -> Self {
         let extra = Self::extra(contagem, irrecuperaveis, novas);
+        let antes = Self::antes(&extra, novas);
         match desfecho {
+            // a espera e' da fila: o que faltava no meio ainda se busca, e pode ter chegado
+            DesfechoDfe::Aguarde { ate, .. } if novas > 0 => Self::Novas {
+                novas,
+                mais_na_fila: false,
+                proxima: Some(*ate),
+                extra,
+            },
+            DesfechoDfe::Aguarde { ate, .. } if !extra.is_empty() => Self::NadaNovo {
+                proxima: Some(*ate),
+                extra,
+            },
             DesfechoDfe::Aguarde { ate, .. } => Self::Espera { ate: *ate },
-            DesfechoDfe::ConsumoIndevido { ate } => Self::Bloqueada { ate: Some(*ate) },
+            DesfechoDfe::ConsumoIndevido { ate } => Self::Bloqueada {
+                ate: Some(*ate),
+                antes,
+            },
             DesfechoDfe::Rejeitada { cstat, motivo } => Self::Recusada {
                 codigo: cstat.clone(),
                 descricao: frase(motivo),
+                antes,
             },
             DesfechoDfe::Parcial if novas > 0 => Self::Novas {
                 novas,
@@ -159,13 +179,30 @@ impl DesfechoBusca {
                     }
                 }
             }
-            DesfechoDfe::Indisponivel => Self::SemResposta {
+            DesfechoDfe::Indisponivel if antes.is_empty() => Self::SemResposta {
                 texto: "O Ambiente Nacional não respondeu. Nada foi perdido: a próxima busca continua de onde parou.".into(),
             },
+            DesfechoDfe::Indisponivel => Self::SemResposta {
+                texto: format!(
+                    "O Ambiente Nacional não respondeu. {antes} A próxima busca continua de onde parou."
+                ),
+            },
             _ => Self::SemResposta {
-                texto: frase(frase_da_biblioteca),
+                texto: format!("{} {antes}", frase(frase_da_biblioteca)).trim_end().into(),
             },
         }
+    }
+
+    /// O que chegou antes de a busca parar: as notas novas e o `extra`; vazio = nada.
+    fn antes(extra: &str, novas: usize) -> String {
+        let chegaram = match novas {
+            0 => String::new(),
+            _ => format!(
+                "Antes disso, {}.",
+                contagem(novas, "nota nova chegou", "notas novas chegaram")
+            ),
+        };
+        format!("{chegaram} {extra}").trim().into()
     }
 
     fn extra(c: Contagem, irrecuperaveis: bool, novas: usize) -> String {
@@ -270,13 +307,27 @@ impl DesfechoBusca {
                 "Para não consultar demais, o programa não busca antes disso. O botão volta a funcionar às {} (horário de Brasília).",
                 hora_de_brasilia(*ate)
             ),
-            Self::Bloqueada { ate } => format!(
-                "O Ambiente Nacional bloqueou novas buscas deste CNPJ por consultar demais. Nada foi perdido. {}",
+            Self::Bloqueada { ate, antes } => format!(
+                "O Ambiente Nacional bloqueou novas buscas deste CNPJ por consultar demais. {} {}",
+                if antes.is_empty() {
+                    "Nada foi perdido."
+                } else {
+                    antes
+                },
                 depois_das(*ate)
             ),
-            Self::Recusada { codigo, descricao } => {
-                format!("{descricao} (código {codigo}). Nada foi baixado e nada mudou na pasta.")
-            }
+            Self::Recusada {
+                codigo,
+                descricao,
+                antes,
+            } => format!(
+                "{descricao} (código {codigo}). {}",
+                if antes.is_empty() {
+                    "Nada foi baixado e nada mudou na pasta."
+                } else {
+                    antes
+                }
+            ),
             Self::SemResposta { texto } | Self::Recusado { texto } => texto.clone(),
         }
     }
@@ -284,7 +335,7 @@ impl DesfechoBusca {
     /// A pasta pode ter mudado (a lista le de novo).
     #[must_use]
     pub fn mexeu_na_pasta(&self) -> bool {
-        matches!(self, Self::Novas { .. } | Self::NadaNovo { .. })
+        !matches!(self, Self::Espera { .. } | Self::Recusado { .. })
     }
 }
 
@@ -887,6 +938,44 @@ mod testes {
         let bloqueio = busca(&DesfechoDfe::ConsumoIndevido { ate }, Some(ate), 0);
         assert!(bloqueio.texto().contains("10:00"), "{}", bloqueio.texto());
         assert!(bloqueio.texto().contains("Nada foi perdido"));
+    }
+
+    /// O que parou a busca nao esconde as notas que chegaram antes, nem as que ja nao se baixam.
+    #[test]
+    fn o_que_para_a_busca_ainda_diz_o_que_chegou_antes() {
+        let ate = instante("2026-10-03T13:00:00Z");
+        let parou = |d: &DesfechoDfe, novas, perdidas| {
+            let c = Contagem {
+                resumos: novas,
+                ..Contagem::default()
+            };
+            DesfechoBusca::de_partes(d, Some(ate), c, perdidas, "frase da biblioteca.", novas)
+        };
+        for d in [
+            DesfechoDfe::ConsumoIndevido { ate },
+            DesfechoDfe::Rejeitada {
+                cstat: "999".into(),
+                motivo: "rejeicao de teste".into(),
+            },
+            DesfechoDfe::Indisponivel,
+            DesfechoDfe::Aguarde {
+                ate,
+                motivo: MotivoEspera::FilaEmDia,
+            },
+        ] {
+            let r = parou(&d, 2, true);
+            let tudo = format!("{} {}", r.titulo(), r.texto());
+            assert!(tudo.contains("2 notas novas"), "{tudo}");
+            assert!(tudo.contains("já não guarda"), "{tudo}");
+            assert!(!tudo.contains("Nada foi"), "{tudo}");
+            assert!(r.mexeu_na_pasta());
+            // sem nota nova, a faixa perdida ainda se diz
+            let r = parou(&d, 0, true);
+            assert!(r.texto().contains("já não guarda"), "{}", r.texto());
+        }
+        assert!(parou(&DesfechoDfe::ConsumoIndevido { ate }, 1, false)
+            .texto()
+            .contains("10:00"));
     }
 
     #[test]

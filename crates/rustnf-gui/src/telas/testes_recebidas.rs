@@ -391,7 +391,7 @@ fn a_espera_do_ambiente_nacional_desliga_o_botao_com_o_horario_e_clicar_nao_cham
     let Resultado::Busca(d) = esperar_o_resultado(cx, &c) else {
         panic!("era uma busca");
     };
-    let DesfechoBusca::Bloqueada { ate: Some(ate) } = d else {
+    let DesfechoBusca::Bloqueada { ate: Some(ate), .. } = d else {
         panic!("esperava o bloqueio com o horario: {d:?}");
     };
     clicar(cx, &c, "recebidas-dialogo-fechar");
@@ -416,6 +416,45 @@ fn a_espera_do_ambiente_nacional_desliga_o_botao_com_o_horario_e_clicar_nao_cham
         3,
         "nada chegou"
     );
+}
+
+#[gpui_kit::test]
+fn a_fila_que_nao_se_le_nao_vira_nunca_buscou_nem_solta_a_espera(cx: &mut TestAppContext) {
+    let c = cenario(
+        cx,
+        "homologacao",
+        RoteiroNfe::Registrado,
+        RoteiroRecebidas::Espera,
+        "SP",
+    );
+    mostrar(cx, &c, 3);
+    clicar(cx, &c, "recebidas-buscar");
+    esperar_o_resultado(cx, &c);
+    clicar(cx, &c, "recebidas-dialogo-fechar");
+    let tela = c.tela.clone();
+    esperar_ate(cx, "a espera lida da pasta", move |cx| {
+        cx.update(|cx| tela.read(cx).fila.espera_ate.is_some())
+    });
+    let cursor = format!("cursor-homologacao-{CNPJ}.json");
+    std::fs::write(c.notas.join("nfe/recebidas").join(cursor), "{").unwrap();
+    cx.update(|cx| c.tela.update(cx, |t, cx| t.recarregar(cx)));
+    let tela = c.tela.clone();
+    esperar_ate(cx, "a lista lida de novo", move |cx| {
+        cx.update(|cx| {
+            !tela
+                .read(cx)
+                .fila
+                .texto_da_ultima_busca()
+                .starts_with("Última")
+        })
+    });
+    cx.update(|cx| {
+        let t = c.tela.read(cx);
+        assert_eq!(t.lista.total(), 3, "as notas seguem na lista");
+        assert!(t.fila.espera_ate.is_some(), "a espera ja lida ainda vale");
+        let texto = t.fila.texto_da_ultima_busca();
+        assert!(texto.contains("Não foi possível ler"), "{texto}");
+    });
 }
 
 #[gpui_kit::test]

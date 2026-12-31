@@ -175,6 +175,7 @@ impl TelaRecebidas {
         self.pronta = pronta;
         if pronta && (self.carga == Carga::Nova || mudou) {
             self.lista = ListaRecebidas::default();
+            self.fila = FilaDaTela::default();
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;
@@ -204,7 +205,7 @@ impl TelaRecebidas {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_spawn(async move {
-                    let fila = servicos.fila_das_recebidas(&config).unwrap_or_default();
+                    let fila = servicos.fila_das_recebidas(&config);
                     servicos.listar_recebidas(&config).map(|l| (l, fila))
                 })
                 .await;
@@ -220,7 +221,11 @@ impl TelaRecebidas {
                 match r {
                     Ok((registros, fila)) => {
                         this.lista = this.lista.recarregada(&registros);
-                        this.fila = fila;
+                        match fila {
+                            Ok(fila) => this.fila = fila,
+                            // a espera ja lida ainda vale, e a busca le o cursor de novo antes de sair
+                            Err(_) => this.fila.nao_lida = true,
+                        }
                         this.carga = Carga::Pronta;
                         this.marcar_o_fim_da_espera(cx);
                     }

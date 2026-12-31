@@ -982,8 +982,8 @@ fn o_que_nao_se_le_nao_conta_como_ausente() {
     std::fs::write(&indice, bom).unwrap();
 }
 
-/// A nota do EPEC que tomou o lugar de outra, corrigida e recusada de novo com a pasta sem gravar: a original, que a SEFAZ
-/// autorizou, segue na resposta.
+/// A nota do EPEC que tomou o lugar de outra, corrigida com a pasta sem gravar a resposta: na recusa, a original, que a SEFAZ
+/// autorizou, segue na resposta; na autorizacao, a resposta nao diz que a corrigida ainda espera.
 #[test]
 fn a_correcao_que_a_pasta_nao_grava_ainda_diz_da_nota_substituida() {
     let mut l = Loja::nova();
@@ -997,23 +997,32 @@ fn a_correcao_que_a_pasta_nao_grava_ainda_diz_da_nota_substituida() {
     let epec = l.registros().into_iter().find(|r| r.corrigivel()).unwrap();
     l.de_antes = epec.chave;
     let retrato = l.retrato();
-    let mut sem_gravar = 0;
-    for n in 1..LIMITE {
-        l.voltar(&retrato);
-        falha::ligar(Defeito::SoLeitura, n);
-        let r = l.enviar("de-novo", l.correcao("31.80", true), Por::Nota);
-        if falha::desligar().is_none() {
-            break;
+    for defeito in [true, false] {
+        let mut sem_gravar = 0;
+        for n in 1..LIMITE {
+            l.voltar(&retrato);
+            falha::ligar(Defeito::SoLeitura, n);
+            let r = l.enviar("de-novo", l.correcao("31.80", defeito), Por::Nota);
+            if falha::desligar().is_none() {
+                break;
+            }
+            let nota = l.registros().into_iter().find(|r| r.chave == l.de_antes);
+            let nota = nota.unwrap();
+            let Ok(r) = r else { continue };
+            let texto = r.texto;
+            if defeito && !nota.corrigivel() {
+                assert!(texto.contains("retome os pendentes antes"), "{n}: {texto}");
+                assert!(texto.contains("que esta substituiu"), "{n}: {texto}");
+                sem_gravar += 1;
+            }
+            if !defeito && nota.situacao == Situacao::Epec {
+                assert!(texto.contains("autorizada"), "{n}: {texto}");
+                assert!(!texto.contains("ja recusou uma vez"), "{n}: {texto}");
+                sem_gravar += 1;
+            }
         }
-        let na_pasta = l.registros().into_iter().find(|r| r.chave == l.de_antes);
-        if r.is_ok() && !na_pasta.unwrap().corrigivel() {
-            let texto = r.unwrap().texto;
-            assert!(texto.contains("retome os pendentes antes"), "{n}: {texto}");
-            assert!(texto.contains("que esta substituiu"), "{n}: {texto}");
-            sem_gravar += 1;
-        }
+        assert!(sem_gravar > 0, "{defeito}");
     }
-    assert!(sem_gravar > 0);
 }
 
 /// Os arquivos de `pasta` pelo nome, sem o caminho.

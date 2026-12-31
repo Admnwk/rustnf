@@ -322,6 +322,8 @@ pub async fn sincronizar<T: Transporte>(
     let pasta = pasta_de(ctx)?;
     let _so_esta = pasta.busca_exclusiva(ambiente, &documento)?;
     let cursor = pasta.cursor(ambiente, &documento)?;
+    // a hora que a pasta ja tem nao se perde com a falha de depois
+    let mut na_pasta = cursor.espera;
     let mut r = ctx
         .cliente
         .sincronizar(
@@ -330,7 +332,12 @@ pub async fn sincronizar<T: Transporte>(
             |docs: &[Doc], novo: &Cursor| {
                 pasta
                     .gravar_lote(ambiente, &documento, docs, novo)
-                    .map_err(|e| sem_guardar_a_espera(e, novo.espera.map(|x| x.ate)))
+                    .map_err(|e| {
+                        let nova = novo.espera.filter(|x| na_pasta != Some(*x));
+                        sem_guardar_a_espera(e, nova.map(|x| x.ate))
+                    })?;
+                na_pasta = novo.espera;
+                Ok(())
             },
             lotes,
         )

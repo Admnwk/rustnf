@@ -527,7 +527,8 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
     // a SEFAZ ja respondeu: a pasta que nao grava nao apaga o que ela disse. A nota segue pendente, e a retomada a acerta
     let (ficou, gravou) = match aplicar_e_ler(notas, &registro, &resultado, true) {
         Ok(ficou) => (ficou, true),
-        // a corrigida segue na linha da recusada (a do EPEC em EPEC, com a nota que ela substituiu), sem a recusa de antes
+        // a corrigida segue na linha da recusada (a do EPEC em EPEC, com a nota que ela substituiu), sem a recusa de antes: o
+        // envio a limpou
         Err(_) => {
             let segue = match corrige {
                 Some(c) => Registro {
@@ -553,9 +554,15 @@ pub(crate) async fn emitir_corrigindo<T: Transporte>(
         resultado.desfecho = Desfecho::SemResposta;
         resultado.frase = em_outra_janela(&resultado.frase, situacao, &ficou.substituida_por);
     }
+    // a resposta final que a pasta nao gravou deixa a linha como era antes dela: o que fazer com a outra nota, a retomada diz
+    let velha = !gravou
+        && matches!(
+            resultado.desfecho,
+            Desfecho::Autorizada { .. } | Desfecho::Denegada { .. } | Desfecho::Cancelada { .. }
+        );
     let duas_notas = ficou
         .as_ref()
-        .filter(|_| corrige.is_some())
+        .filter(|_| corrige.is_some() && !velha)
         .and_then(|atual| DuasNotas::da_nota(notas, atual));
     if let Some(atual) = ficou {
         // outra janela trocou esta nota por um EPEC enquanto a resposta nao vinha
