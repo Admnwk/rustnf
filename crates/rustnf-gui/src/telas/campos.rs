@@ -23,6 +23,7 @@ use super::raiz::Raiz;
 use crate::modelo::campo::Campo;
 use crate::modelo::certificado::Gravidade;
 use crate::modelo::formulario::OPCOES_SIMPLES;
+use crate::servicos::Servicos;
 
 impl Raiz {
     /// Escolha do Simples Nacional (1, 2 ou 3) como controle segmentado.
@@ -238,9 +239,17 @@ impl Raiz {
                     Gravidade::Neutro,
                     "Nenhuma senha guardada. Ela vai para o cofre do Windows, nunca para o arquivo de configuração.",
                 ),
+                None if !self.senha_conferida => (
+                    Gravidade::Neutro,
+                    "Conferindo o cofre de senhas do Windows...",
+                ),
+                None if !Servicos::tem_chave_do_cofre(&self.formulario.para_config()) => (
+                    Gravidade::Neutro,
+                    "Informe o CNPJ ou CPF do emitente e escolha o arquivo do certificado: aí o programa confere se há senha guardada no cofre do Windows.",
+                ),
                 None => (
                     Gravidade::Aviso,
-                    "O cofre de senhas do Windows não respondeu, então a senha não será guardada: digite-a sempre que for usar o certificado. Se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo.",
+                    "O cofre de senhas do Windows não respondeu. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo. Enquanto isso, digite a senha sempre que for usar o certificado.",
                 ),
             }
         };
@@ -262,7 +271,7 @@ impl Raiz {
                     .text_xs()
                     .text_color(cor)
                     .child(Icon::new(icone_da(grav)).xsmall().mt(px(1.)))
-                    .child(div().flex_1().id("estado-da-senha").child(texto)),
+                    .child(div().flex_1().min_w_0().id("estado-da-senha").child(texto)),
             )
             .when(com_botoes_do_cofre && !desligado, |d| {
                 d.child(

@@ -727,6 +727,13 @@ impl Servicos {
         chave_do_certificado(&config.emitente, &config.sefin.pfx)
     }
 
+    /// Ha como identificar a senha no cofre? Precisa do CNPJ ou CPF do emitente e do arquivo do certificado; sem eles nao
+    /// ha o que consultar (e isso nao e' o cofre que nao respondeu).
+    #[must_use]
+    pub fn tem_chave_do_cofre(config: &Config) -> bool {
+        Self::chave(config).is_some()
+    }
+
     /// `Some(true)` se ha senha no cofre para o certificado, `Some(false)` se nao ha, `None` se o cofre nao
     /// respondeu (ou esta desligado).
     #[must_use]

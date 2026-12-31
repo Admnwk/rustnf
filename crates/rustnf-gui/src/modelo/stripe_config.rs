@@ -253,7 +253,7 @@ impl EstadoSegredo {
             (Self::SemCofre, _) => {
                 "O cofre de senhas está desligado (RUSTNF_COFRE=desligado): os segredos do Stripe não podem ser guardados aqui. No servidor, passe-os por variável de ambiente."
             }
-            (Self::CofreFora, _) => "O cofre de senhas do Windows não respondeu, então o segredo não foi guardado. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo.",
+            (Self::CofreFora, _) => "O cofre de senhas do Windows não respondeu, então não deu para guardar nem conferir o segredo. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo.",
         }
     }
 }

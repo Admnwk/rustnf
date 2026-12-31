@@ -37,6 +37,7 @@ impl Raiz {
             this.update(cx, |this, cx| {
                 this.cert = estado;
                 this.senha_guardada = guardada;
+                this.senha_conferida = true;
                 cx.notify();
             })
             .ok();

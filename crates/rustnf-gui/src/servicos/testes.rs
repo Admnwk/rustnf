@@ -775,3 +775,15 @@ fn carregar_e_salvar_aplicam_o_inicio_sob_a_mesma_trava() {
     s.salvar(&c).unwrap();
     assert_eq!(*tomada.lock().unwrap(), vec![true, true]);
 }
+
+/// Sem CNPJ, CPF nem arquivo do certificado nao ha como identificar a senha no cofre: isso nao e' o cofre falhando.
+#[test]
+fn a_chave_do_cofre_precisa_do_documento_ou_do_arquivo() {
+    let mut config = rustnf_app::config::Config::default();
+    assert!(!super::Servicos::tem_chave_do_cofre(&config));
+    config.emitente.cnpj = "11222333000181".into();
+    assert!(super::Servicos::tem_chave_do_cofre(&config));
+    config.emitente.cnpj.clear();
+    config.sefin.pfx = "C:/certs/teste.pfx".into();
+    assert!(super::Servicos::tem_chave_do_cofre(&config));
+}

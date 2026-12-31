@@ -239,6 +239,9 @@ pub struct Raiz {
     pub(super) especial: Entity<SelectState<SearchableVec<&'static str>>>,
     pub(super) cert: EstadoCertificado,
     pub(super) senha_guardada: Option<bool>,
+    /// O cofre ja' foi consultado ao menos uma vez: antes disso, `senha_guardada: None` quer dizer "ainda nao sei", e nao
+    /// "o cofre nao respondeu".
+    pub(super) senha_conferida: bool,
     /// O rodape do certificado ja' se reavalia sozinho (uma vez por hora): a janela aberta por dias via o A1 vencer.
     pub(super) relogio_do_certificado: bool,
     pub(super) passo: Passo,
@@ -373,6 +376,7 @@ impl Raiz {
             especial,
             cert: EstadoCertificado::Verificando,
             senha_guardada: None,
+            senha_conferida: false,
             relogio_do_certificado: false,
             passo: Passo::Emitente,
             tentou_continuar: false,
