@@ -8,6 +8,7 @@
 //! recusa.
 
 use rustnf::chave_dfe::{cnpj_valido, cpf_valido};
+use rustnf::nfse::correlacao::{self, Filtro};
 use rustnf::nfse::{ctribnac, Dps};
 use rustnf::reforma::{indop, tabela};
 use rustnf_app::config::aplicar_emitente;
@@ -59,6 +60,9 @@ pub struct Conferencia {
     pub pendencias: Vec<Pendencia>,
     /// A biblioteca ja conferiu (a conferencia propria estava limpa). Sem pendencia e com isto, a nota pode ir.
     pub da_biblioteca: bool,
+    /// Pontos de atencao: o que o Anexo VIII da NFS-e Nacional estranha na classificacao do IBS/CBS. Nao impedem a
+    /// emissao (quem decide e' a Sefin ao autorizar); por isso nao entram em `pendencias` nem em `limpa()`.
+    pub atencoes: Vec<Pendencia>,
 }
 
 impl Conferencia {
@@ -683,19 +687,59 @@ pub fn da_biblioteca(d: &DadosNota, ctx: &Contexto, numero: u64) -> Option<Pende
     }
 }
 
-/// A conferencia completa: a propria e, se estiver limpa, a da biblioteca.
+/// Os pontos de atencao da classificacao do IBS/CBS contra o Anexo VIII (`correlacao::conferir`, que so' avisa e
+/// nao recusa). Vazio com o grupo IBS/CBS desligado, com o servico ou o NBS ainda incompletos, ou quando a
+/// combinacao consta no anexo. O aviso do NBS fica no campo do NBS; os demais, no `cClassTrib`.
+#[must_use]
+pub fn atencoes_da_correlacao(d: &DadosNota) -> Vec<Pendencia> {
+    let (servico, nbs) = (d.ctribnac_digitos(), d.nbs_digitos());
+    if !d.ibscbs_ativo || servico.len() != 6 || nbs.len() != 9 {
+        return Vec::new();
+    }
+    let (cind_op, cclass_trib) = (d.cind_op.trim(), d.cclass_trib.trim());
+    let avisos = if cind_op.len() == 6 && cclass_trib.len() == 6 {
+        correlacao::conferir(&servico, &nbs, cind_op, cclass_trib)
+    } else {
+        // com a classificacao ainda incompleta, so' o NBS pode ser conferido
+        let so_o_nbs = Filtro {
+            nbs: Some(&nbs),
+            ..Filtro::default()
+        };
+        correlacao::candidatos(&servico, so_o_nbs)
+            .err()
+            .map(|e| vec![e.mensagem])
+            .unwrap_or_default()
+    };
+    avisos
+        .into_iter()
+        .map(|a| {
+            let campo = if a.starts_with("NBS ") {
+                CampoNota::Nbs
+            } else {
+                CampoNota::ClassTrib
+            };
+            Pendencia::de_campo(campo, super::mascara::frase(&a))
+        })
+        .collect()
+}
+
+/// A conferencia completa: a propria e, se estiver limpa, a da biblioteca. Os pontos de atencao vao junto, em
+/// qualquer dos dois casos.
 #[must_use]
 pub fn conferir(d: &DadosNota, ctx: &Contexto, numero: u64) -> Conferencia {
+    let atencoes = atencoes_da_correlacao(d);
     let pendencias = do_preenchimento(d, ctx);
     if !pendencias.is_empty() {
         return Conferencia {
             pendencias,
             da_biblioteca: false,
+            atencoes,
         };
     }
     Conferencia {
         pendencias: da_biblioteca(d, ctx, numero).into_iter().collect(),
         da_biblioteca: true,
+        atencoes,
     }
 }
 
@@ -1088,5 +1132,47 @@ mod testes {
         let media = t0.elapsed() / n;
         println!("conferencia completa: {media:?} por chamada");
         assert!(media.as_millis() < 20, "{media:?}");
+    }
+
+    /// O NBS fora do item do servico e' ponto de atencao: aparece, mas nao e' pendencia e a nota segue liberada.
+    #[test]
+    fn nbs_fora_do_item_e_atencao_e_nao_pendencia() {
+        let mut d = nota_do_caso();
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert!(c.limpa() && c.atencoes.is_empty(), "{c:?}");
+
+        d.definir(CampoNota::Nbs, "115062100");
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert!(c.limpa(), "atencao nao bloqueia: {:?}", c.pendencias);
+        assert!(c.da_biblioteca);
+        assert_eq!(c.atencoes.len(), 1, "{:?}", c.atencoes);
+        assert_eq!(c.atencoes[0].campo, Some(CampoNota::Nbs));
+        assert!(c.atencoes[0].mensagem.starts_with("NBS 115062100"));
+        assert_eq!(c.motivo(), None);
+    }
+
+    /// Classificacao que o Anexo VIII nao traz para o item e o NBS: atencao no `cClassTrib`.
+    #[test]
+    fn classificacao_fora_do_anexo_e_atencao_no_cclasstrib() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::ClassTrib, "000002");
+        let a = atencoes_da_correlacao(&d);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].campo, Some(CampoNota::ClassTrib));
+        assert!(a[0]
+            .mensagem
+            .starts_with("CIndOp 050101 + cClassTrib 000002"));
+    }
+
+    /// Sem o grupo IBS/CBS, com o servico ou o NBS incompletos, nao ha o que conferir.
+    #[test]
+    fn sem_dados_suficientes_nao_ha_atencao() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::Nbs, "115062100");
+        d.definir(CampoNota::Nbs, "11506");
+        assert!(atencoes_da_correlacao(&d).is_empty());
+        d.definir(CampoNota::Nbs, "115062100");
+        d.ibscbs_ativo = false;
+        assert!(atencoes_da_correlacao(&d).is_empty());
     }
 }

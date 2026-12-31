@@ -240,7 +240,7 @@ impl Raiz {
                 ),
                 None => (
                     Gravidade::Aviso,
-                    "O cofre de senhas do Windows não respondeu.",
+                    "O cofre de senhas do Windows não respondeu, então a senha não será guardada: digite-a sempre que for usar o certificado. Se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo.",
                 ),
             }
         };

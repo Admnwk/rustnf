@@ -1,5 +1,14 @@
 # Changelog
 
+## Não lançado
+
+* **Nova nota (NFS-e): a Conferência ganhou o nível "Atenção".** Quando o NBS não consta no item do serviço no Anexo VIII, ou a combinação cIndOp + cClassTrib não consta para
+  o item e o NBS, o aviso agora aparece no painel da direita, em amarelo e clicável (leva ao campo), e não só na caixa "Sugestão pela correlação". A Atenção não
+  impede a emissão: a regra continua só avisando, como já era, e quem decide é a Sefin ao autorizar.
+* **Cofre de senhas que não responde:** a mensagem agora diz que a senha (ou o CSC, ou o segredo do Stripe) não foi guardada e o que conferir (o serviço Gerenciador de
+  Credenciais do Windows), em vez de só "não respondeu".
+* **Campo do NBS (Nova nota e cadastro de serviço):** a dica "A sugestão abaixo ajuda a escolher" só aparece quando há sugestão ou NBS a escolher.
+
 ## 0.62.3 - 2026-12-30
 
 * **Pasta de notas em rede, pendrive ou HD externo que some por um instante.** O programa entendia "pasta nova": a lista de NF-e e de NFC-e podia ser regravada só

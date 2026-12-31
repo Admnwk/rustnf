@@ -97,6 +97,14 @@ pub struct Sugestao {
     pub aviso: Option<String>,
 }
 
+impl Sugestao {
+    /// Ha uma proposta ou NBS a escolher para mostrar: so' entao a ajuda do campo do NBS pode mandar olhar a sugestao.
+    #[must_use]
+    pub fn ajuda_a_escolher(&self) -> bool {
+        self.proposta.is_some() || !self.nbs.is_empty()
+    }
+}
+
 fn opcoes_de_nbs(codigo: &str) -> Vec<OpcaoNbs> {
     let mut vistos = Vec::new();
     if let Ok(linhas) = correlacao::candidatos(codigo, Filtro::default()) {
@@ -304,6 +312,14 @@ mod testes {
         assert!(descricao_do_servico("140101").is_some());
         assert_eq!(descricao_do_servico("990000"), None);
         assert_eq!(descricao_do_servico(""), None);
+    }
+
+    /// A ajuda do campo NBS so' manda olhar a sugestao quando ha sugestao (ou NBS a escolher) para olhar.
+    #[test]
+    fn a_ajuda_do_nbs_so_aponta_a_sugestao_quando_ela_existe() {
+        assert!(!Sugestao::default().ajuda_a_escolher());
+        assert!(!sugerir("", "").ajuda_a_escolher());
+        assert!(sugerir("010301", "").ajuda_a_escolher());
     }
 
     #[test]
