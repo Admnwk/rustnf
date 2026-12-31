@@ -382,7 +382,7 @@ async fn baixar_sem_ciencia_diz_que_veio_so_o_resumo_e_com_ciencia_traz_a_nota()
 #[tokio::test]
 async fn a_pasta_que_falha_na_baixa_nao_esconde_a_ciencia_nem_vira_recusa() {
     use crate::disco::falha::{desligar, ligar, Defeito};
-    let mut avisou = 0;
+    let (mut avisou, mut nao_leu) = (0, 0);
     for n in 1..200 {
         let c = base();
         let (proc, chave) = proc_nfe(&c.config, 1);
@@ -418,12 +418,13 @@ async fn a_pasta_que_falha_na_baixa_nao_esconde_a_ciencia_nem_vira_recusa() {
                     b.erro()
                 );
                 avisou += 1;
+                nao_leu += u32::from(b.nao_leu.is_some());
             }
             Ok(_) => {}
             Err(e) => assert!(!registrou, "{n} {onde}: {e}"),
         }
     }
-    assert!(avisou > 0);
+    assert!(avisou > 0 && nao_leu > 0);
 }
 
 /// A ciencia entrou na SEFAZ e a pasta nao a gravou, ou a consulta de depois nao teve resposta: o resultado diz que ela esta

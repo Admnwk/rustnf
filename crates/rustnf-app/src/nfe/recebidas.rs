@@ -406,8 +406,10 @@ pub struct Baixada {
     pub frase: String,
     /// A ciencia foi registrada, e o que falhou depois dela: a pasta que nao a gravou ou a consulta da nota completa.
     pub aviso: Option<String>,
-    /// O erro de depois da ciencia registrada: o da segunda consulta ou o da pasta que nao se leu.
+    /// O erro da consulta feita depois da ciencia registrada.
     pub falha: Option<Erro>,
+    /// A pasta que nao se leu depois da ciencia: `completa` e `situacao` nao dizem nada, e a nota pode ter chegado.
+    pub nao_leu: Option<Erro>,
 }
 
 impl Baixada {
@@ -440,9 +442,9 @@ impl Baixada {
         match &self.resultado.desfecho {
             DesfechoDfe::Localizado if self.completa => None,
             // a falha de depois da ciencia segue com o tipo dela (rede, pasta): nao e' recusa da nota
-            DesfechoDfe::Localizado if self.falha.is_some() => {
+            DesfechoDfe::Localizado if self.falha.is_some() || self.nao_leu.is_some() => {
                 let frase = self.frase.clone();
-                self.falha.as_ref().map(|e| {
+                self.falha.as_ref().or(self.nao_leu.as_ref()).map(|e| {
                     if matches!(e, Erro::Rede(_)) {
                         Erro::Rede(frase)
                     } else if matches!(e, Erro::Entrada(_)) {
@@ -590,7 +592,8 @@ pub async fn baixar<T: Transporte>(
         resultado: r,
         frase,
         aviso,
-        falha: falhou.or(nao_leu.map(Erro::from)),
+        falha: falhou,
+        nao_leu: nao_leu.map(Erro::from),
     })
 }
 

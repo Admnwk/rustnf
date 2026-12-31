@@ -232,6 +232,24 @@ fn baixar_sem_ciencia_so_traz_o_resumo_e_nada_e_registrado() {
     assert_eq!(situacao(&e, &e.chaves.resumo), SituacaoRecebida::Resumo);
 }
 
+/// A ciencia entrou e a pasta nao se leu depois: a tela nao diz que a busca falhou, nem que a nota nao chegou.
+#[test]
+fn a_pasta_que_nao_se_le_depois_da_ciencia_manda_abrir_a_lista_de_novo() {
+    let e = ensaio(RoteiroRecebidas::Normal, RoteiroNfe::Registrado);
+    let preparo = e.servicos.preparar_recebidas(&e.config, None).unwrap();
+    let s = super::nfe::montar(&e.servicos.fabrica_nfe(), preparo, e.config.clone()).unwrap();
+    let ctx = s.contexto();
+    let mut b = rodar(rustnf_app::nfe::baixar(&ctx, &e.chaves.resumo, true)).unwrap();
+    b.completa = false;
+    b.nao_leu = Some(rustnf_app::erro::Erro::Entrada("notas: x".into()));
+    let d = DesfechoBaixa::da_baixa(Ok(b));
+    assert_eq!(d.titulo(), "A ciência foi registrada");
+    assert!(d.mexeu_na_pasta() && !d.pode_tentar());
+    let t = d.texto();
+    assert!(t.contains("Abra a lista de novo"), "{t}");
+    assert!(!t.contains("busca") && !t.contains("ainda não"), "{t}");
+}
+
 #[test]
 fn baixar_com_ciencia_registra_o_evento_e_traz_a_nota_completa_e_o_danfe() {
     let e = ensaio(RoteiroRecebidas::Normal, RoteiroNfe::Registrado);
