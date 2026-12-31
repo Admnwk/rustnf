@@ -359,7 +359,7 @@ impl TelaProdutos {
         let anterior = self.original.clone();
         let enviado = (self.edicao.clone(), self.buffer.clone());
         let abertura = self.abertura;
-        let gravado = (produto.codigo.clone(), produto.descricao.clone());
+        let descricao = produto.descricao.clone();
         self.salvando = true;
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
@@ -378,28 +378,25 @@ impl TelaProdutos {
                 let o_mesmo = enviado == (this.edicao.clone(), this.buffer.clone());
                 let o_aberto = this.abertura == abertura && this.edicao != Edicao::Nenhuma;
                 match r {
-                    Ok(()) if o_mesmo => this.edicao = Edicao::Nenhuma,
-                    Ok(()) if o_aberto => {
-                        // seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado
-                        let i = this.cadastro.produtos.iter().position(|p| {
-                            if gravado.0.is_empty() {
-                                p.descricao == gravado.1
-                            } else {
-                                p.codigo == gravado.0
-                            }
-                        });
+                    Ok(_) if o_mesmo => this.edicao = Edicao::Nenhuma,
+                    Ok(codigo) if o_aberto => {
+                        // seguiu digitando no mesmo: o proximo Guardar troca o que acabou de ser gravado, achado pelo codigo (outro
+                        // produto pode ter a mesma descricao)
+                        let i = (this.cadastro.produtos.iter()).position(|p| p.codigo == codigo);
                         if let Some(i) = i {
                             this.original = Some(this.cadastro.produtos[i].clone());
                             this.edicao = Edicao::Existente(i);
+                        } else {
+                            this.edicao = Edicao::Nenhuma;
                         }
                     }
-                    Ok(()) => {}
+                    Ok(_) => {}
                     Err(e) if o_mesmo || o_aberto => this.erro = Some(e.texto()),
                     // o erro e' do produto de antes, e nao do que esta' na tela
                     Err(e) => {
                         this.aviso = Some(format!(
                             "O produto \"{}\" não foi guardado. {}",
-                            gravado.1,
+                            descricao,
                             e.texto()
                         ));
                     }

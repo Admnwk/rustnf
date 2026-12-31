@@ -75,6 +75,8 @@ pub(super) struct TelaRecebidas {
     versao: u64,
     detalhe: detalhe::Conteudo,
     versao_do_detalhe: u64,
+    /// Conta os DANFE pedidos: a resposta de um pedido antigo nao abre outro arquivo.
+    pedido_do_danfe: u64,
     danfe: detalhe::EstadoDoDanfe,
     /// O que a pessoa precisa saber do ultimo DANFE ou cupom gerado desta nota.
     aviso_do_danfe: Option<&'static str>,
@@ -144,6 +146,7 @@ impl TelaRecebidas {
             versao: 0,
             detalhe: detalhe::Conteudo::Vazio,
             versao_do_detalhe: 0,
+            pedido_do_danfe: 0,
             danfe: detalhe::EstadoDoDanfe::Parado,
             aviso_do_danfe: None,
             erro: None,
@@ -248,7 +251,10 @@ impl TelaRecebidas {
                         this.carga = Carga::Pronta;
                         this.marcar_o_fim_da_espera(cx);
                         // respondida por outro lado, o detalhe seguia em "Falta responder"
+                        // (a mensagem de um DANFE que falhou continua na tela)
+                        let erro = this.erro.take();
                         this.reler_o_detalhe(cx);
+                        this.erro = erro;
                     }
                     Err(e) => this.carga = Carga::Falha(e.texto()),
                 }

@@ -142,6 +142,8 @@ pub(super) struct NovaNota {
     pub(super) rejeicao: Option<Vec<MensagemSefin>>,
     pub(super) recusa: Option<Pendencia>,
     pub(super) desistencia: Option<String>,
+    /// A resposta que esta' no topo e' da nota da empresa de antes (trocaram de empresa com o envio no ar).
+    pub(super) resposta_da_outra: bool,
     pub(super) rascunho: EstadoDoRascunho,
     pub(super) recuperado: bool,
     /// O formulario veio de "Usar como modelo": a retencao, os descontos e os federais da original nao vem junto.
@@ -293,6 +295,7 @@ impl NovaNota {
             rejeicao: None,
             recusa: None,
             desistencia: None,
+            resposta_da_outra: false,
             rascunho: EstadoDoRascunho::Nenhum,
             recuperado: false,
             do_modelo: false,
@@ -497,15 +500,40 @@ impl NovaNota {
         cx.notify();
     }
 
+    /// A troca que esperava o envio terminar. A resposta dele (recusa, desistencia) fica na tela: a pessoa ainda nao a viu.
+    pub(super) fn aplicar_a_config_que_espera(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((config, completa)) = self.config_que_espera.take() else {
+            return;
+        };
+        let outra = crate::servicos::outra_empresa(&self.config, &config);
+        let resposta = (
+            self.rejeicao.take(),
+            self.recusa.take(),
+            self.desistencia.take(),
+        );
+        self.definir_config(config, completa, window, cx);
+        self.resposta_da_outra =
+            outra && (resposta.0.is_some() || resposta.1.is_some() || resposta.2.is_some());
+        (self.rejeicao, self.recusa, self.desistencia) = resposta;
+    }
+
     /// Le o rascunho fora da tela e o poe nos campos; sem rascunho, formulario novo.
     fn carregar_rascunho(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         let config = self.config.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let lido = cx
-                .background_spawn(async move { servicos.ler_rascunho(&config) })
+            let (lido, config) = cx
+                .background_spawn(async move { (servicos.ler_rascunho(&config), config) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // a empresa mudou de novo enquanto se lia: este rascunho e' de outra
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 if let Some(dados) = lido {
                     if matches!(this.fase, Fase::Editando) && this.dados.vazio(&this.ctx.hoje()) {
                         this.aplicar_dados(dados, window, cx);
@@ -762,6 +790,7 @@ impl NovaNota {
         self.rejeicao = None;
         self.recusa = None;
         self.desistencia = None;
+        self.resposta_da_outra = false;
         self.recuperado = false;
         self.agendar_rascunho(cx);
         cx.notify();

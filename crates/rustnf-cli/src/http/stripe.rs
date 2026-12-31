@@ -209,6 +209,10 @@ pub(super) async fn aviso(
                         pendencias::esperar(raiz, &chave, id, nfse::reais(&sessao))
                             .map_err(|_| Erro::Interno)?;
                     }
+                    if !efeito.aguardando {
+                        // a nota saiu: o pedido que esta venda teve antes nao a devolve como nao confirmada
+                        pendencias::esquecer_espera(raiz, &chave).map_err(|_| Erro::Interno)?;
+                    }
                     // CALADO-OK: a pendencia antiga que nao saiu continua na lista; a nota (ou o pedido aguardando) ja existe
                     let _ = pendencias::apagar(raiz, &chave);
                 }

@@ -574,3 +574,33 @@ fn dois_ja_resolvi_ao_mesmo_tempo_resolvem_a_venda_uma_vez_so() {
         .count();
     assert_eq!(ok, 1, "{linhas:?}");
 }
+
+/// Varias leituras juntas da venda cujo pedido sumiu: todas a mostram, uma vez so'. A que a pessoa ja' resolveu nao volta.
+#[test]
+fn a_venda_do_pedido_perdido_volta_uma_vez_e_a_resolvida_nao() {
+    for rodada in 0..20 {
+        let pasta = Pasta::nova();
+        let raiz = pasta.0.clone();
+        let chave = format!("stripe-cs_test_{rodada}");
+        pendencias::esperar(&raiz, &chave, "00112233aabbccdd", None).unwrap();
+        let largada = std::sync::Barrier::new(4);
+        std::thread::scope(|s| {
+            let leituras: Vec<_> = (0..4)
+                .map(|_| {
+                    s.spawn(|| {
+                        largada.wait();
+                        pendencias::listar(&raiz).map(|l| l.len())
+                    })
+                })
+                .collect();
+            for l in leituras {
+                assert_eq!(l.join().unwrap().unwrap(), 1, "rodada {rodada}");
+            }
+        });
+        let quem =
+            rustnf_app::agente::Quem::janela(rustnf_app::trilha::Solicitante::declarado("maria"));
+        assert!(pendencias::resolver(&raiz, &chave, &quem).unwrap());
+        pendencias::esperar(&raiz, &chave, "00112233aabbccdd", None).unwrap();
+        assert!(pendencias::listar(&raiz).unwrap().is_empty());
+    }
+}

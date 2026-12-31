@@ -555,11 +555,14 @@ fn baixar_com_ciencia_traz_a_nota_completa_e_o_danfe_abre(cx: &mut TestAppContex
         cx.update(|cx| matches!(&tela.read(cx).detalhe_leitura(), Some(LeituraNfe::Lida(_))))
     });
     assert!(existe(cx, &c, "recebidas-abrir-danfe"));
-    clicar(cx, &c, "recebidas-abrir-danfe");
-    let abridor = c.abridor.clone();
-    esperar_ate(cx, "o pedido de abrir o DANFE", move |_| {
-        !abridor.pedidos().is_empty()
+    // o pedido antigo (a pessoa foi a outra nota e voltou) nao abre um segundo arquivo
+    cx.update(|cx| c.tela.update(cx, |t, cx| t.pedir_o_danfe_duas_vezes(cx)));
+    let tela = c.tela.clone();
+    esperar_ate(cx, "o DANFE", move |cx| {
+        cx.update(|cx| tela.read(cx).danfe_parado())
     });
+    cx.run_until_parked();
+    assert_eq!(c.abridor.pedidos().len(), 1);
     let (destino, caminho) = c.abridor.pedidos()[0].clone();
     assert_eq!(destino, Destino::Abrir);
     assert_eq!(caminho.extension().and_then(|e| e.to_str()), Some("pdf"));

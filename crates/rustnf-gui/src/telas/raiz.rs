@@ -967,14 +967,18 @@ impl Raiz {
     }
 
     /// Le o arquivo de configuracao de novo. Ilegivel agora: fica o que a tela ja' tinha, e o Salvar diz o motivo.
-    fn reler_o_arquivo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reler_o_arquivo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
         cx.spawn_in(window, async move |this, cx| {
             let r = cx
-                .background_spawn(async move { servicos.carregar() })
+                .background_spawn(async move {
+                    // o arquivo que sumiu (pasta de rede fora) viria como configuracao vazia, e nao como erro
+                    let ha = (servicos.local_do_arquivo()).is_some_and(|c| c.is_file());
+                    ha.then(|| servicos.carregar())
+                })
                 .await;
             this.update_in(cx, |this, window, cx| {
-                if let Ok(carga) = r {
+                if let Some(Ok(carga)) = r {
                     if carga.config != this.salvo && !this.alterado() {
                         this.aplicar_carga(carga, window, cx);
                     }

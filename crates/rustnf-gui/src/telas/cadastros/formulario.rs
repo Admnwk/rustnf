@@ -231,6 +231,7 @@ impl TelaCadastros {
             }
         };
         let busca = self.servicos.busca_cep();
+        let abertura = self.abertura;
         self.buscando_cep = true;
         self.aviso_cep = None;
         cx.notify();
@@ -245,7 +246,8 @@ impl TelaCadastros {
                 this.buscando_cep = false;
                 // a pessoa trocou o CEP (outro cliente, nota nova) enquanto a busca voltava: a resposta nao e' mais desta tela
                 let agora = this.form_cliente.texto(CampoCliente::Cep);
-                if !this.edicao.e_de_cliente()
+                if this.abertura != abertura
+                    || !this.edicao.e_de_cliente()
                     || rustnf_app::cep::cep_limpo(&agora).ok() != Some(cep)
                 {
                     cx.notify();

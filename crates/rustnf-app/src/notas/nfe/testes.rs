@@ -216,6 +216,31 @@ fn numero_com_outra_chave_na_sefaz_e_consumido_sem_nota_na_pasta() {
     );
 }
 
+/// A lista sumiu com o pedido no ar: a faixa que a SEFAZ registrou fica na pasta, e a lista refeita a tem.
+#[test]
+fn a_faixa_inutilizada_fica_guardada_mesmo_com_a_lista_sumida() {
+    let (_p, n) = abrir("nfe-inutiliza-sem-lista");
+    n.guardar_pendente(&registro(1, 1), "<NFe/>").unwrap();
+    std::fs::remove_file(n.pasta().join("indice.json")).unwrap();
+    let faixa = Inutilizacao {
+        id: "ID35261122233300018155001000000002000000003".into(),
+        serie: "1".into(),
+        inicio: 2,
+        fim: 3,
+        ano: "2026".into(),
+        ambiente: "homologacao".into(),
+        protocolo: "135260000000009".into(),
+        situacao: Situacao::Inutilizada,
+    };
+    assert_eq!(
+        n.guardar_inutilizacao(&faixa, "<ProcInutNFe/>")
+            .unwrap_err(),
+        ErroNotas::IndiceSumiu
+    );
+    let xml = (n.pasta()).join("inutilizacao/2026/1-2-3-homologacao-procInutNFe.xml");
+    assert_eq!(std::fs::read_to_string(xml).unwrap(), "<ProcInutNFe/>");
+}
+
 #[test]
 fn numero_pulado_se_inutiliza_e_a_faixa_aparece_no_indice() {
     let (_p, n) = abrir("nfe-inutiliza");

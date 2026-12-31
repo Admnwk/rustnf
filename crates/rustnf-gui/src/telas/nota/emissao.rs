@@ -135,6 +135,7 @@ impl NovaNota {
         self.rejeicao = None;
         self.recusa = None;
         self.desistencia = None;
+        self.resposta_da_outra = false;
         cx.notify();
         let servicos = Arc::clone(&self.servicos);
         let fabrica = servicos.fabrica();

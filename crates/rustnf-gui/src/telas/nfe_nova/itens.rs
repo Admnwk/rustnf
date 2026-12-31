@@ -594,6 +594,9 @@ impl NovaNfe {
             .child(
                 Checkbox::new(SharedString::from(format!("nfe-guardar-{i}")))
                     .label(match (&ja_usa, item.do_cadastro) {
+                        (Some(nome), _) if item.codigo.trim().is_empty() => format!(
+                            "\"{nome}\" já está no cadastro com outro NCM: este produto não será guardado. Para guardar, dê um código a ele."
+                        ),
                         (Some(nome), _) => format!(
                             "O código {} já é de \"{nome}\" no cadastro: este produto não será guardado. Para guardar, use outro código.",
                             item.codigo.trim()

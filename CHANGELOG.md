@@ -13,7 +13,7 @@
 * **Resposta que não chega.** A nota encontrada depois é comparada com o formulário (descrição, retenção e alíquota também). Se for diferente, a tela diz o que mudou.
 * **Vendas da Stripe.** A venda resolvida à mão não sai de novo quando o aviso se repete, e um aviso estragado não esconde os outros. O pedido à espera que vence ou falha
   devolve a venda paga à lista.
-* **Duas vendas iguais pela API,** cada uma com a sua chave de idempotência: a segunda não toma mais o número da primeira que ficou sem resposta.
+* **Duas vendas iguais pela API,** cada uma com a sua chave de idempotência: a segunda não toma mais o número da primeira que ficou sem resposta. Para repetir a mesma venda, mande a mesma chave: outra chave é outra venda.
 * **Nota igual a outra** (mesmo cliente, valor e competência) é avisada na confirmação, no computador e no celular.
 * **A lista de notas (`indice.json`) que sumiu** com notas na pasta para a emissão e diz como refazê-la, em vez de começar uma lista vazia. No celular, o aplicativo a refaz
   sozinho.
@@ -30,7 +30,7 @@
 * Fechar a janela ou trocar de tela com um cadastro ou as Configurações por guardar pergunta antes, e fechar com uma nota em envio também. A nota que você está preenchendo fica no
   rascunho; se a pasta não grava, a tela avisa. No celular, voltar com uma nota preenchida pergunta antes.
 * Trocar o CPF ou o CNPJ não deixa mais o nome e o endereço do cliente anterior na nota.
-* Importar a planilha com "substituir" mantém os campos que ela não tem.
+* Importar a planilha com "substituir" mantém os campos que ela não tem. Se ela muda a cidade, a rua e o CEP antigos saem.
 * "Usar como modelo" diz o que não veio da nota original: ISS retido, descontos e tributos federais.
 
 ### Datas

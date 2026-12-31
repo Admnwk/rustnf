@@ -283,10 +283,12 @@ fn buscar_traz_as_notas_novas_para_a_lista_e_o_aviso_da_numeracao_vem_antes_dela
         c.tela.update(cx, |t, cx| {
             let mut outra = t.config.clone();
             outra.emitente.cnpj = "11222333000262".into();
+            t.numeracao_nao_lida = true;
             // a configuracao pela metade no meio da troca nao segura o que era da outra
             t.definir_config(outra.clone(), false, cx);
             t.definir_config(outra, true, cx);
             assert!(t.aviso.is_none() && t.fila.espera_ate.is_none());
+            assert!(!t.numeracao_nao_lida);
             assert!(t.ultima_resposta.is_none() && t.escolhida.is_none());
         });
     });

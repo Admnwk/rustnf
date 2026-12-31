@@ -1191,9 +1191,7 @@ impl Render for NovaNota {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.config_que_espera.is_some() && !self.travado() {
             cx.defer_in(window, |this, window, cx| {
-                if let Some((config, completa)) = this.config_que_espera.take() {
-                    this.definir_config(config, completa, window, cx);
-                }
+                this.aplicar_a_config_que_espera(window, cx);
             });
         }
         if let Fase::Concluida(c) = self.fase.clone() {

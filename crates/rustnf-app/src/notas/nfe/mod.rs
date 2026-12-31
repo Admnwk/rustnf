@@ -934,7 +934,15 @@ impl NotasNfe {
         let ambiente = ambiente_de(&faixa.ambiente);
         let caminho = self.caminho_da_faixa(ano, &serie, faixa.inicio, faixa.fim, ambiente);
         let _trava = self.travar()?;
-        let mut indice = self.indice()?;
+        let mut indice = match self.indice() {
+            // a lista sumiu com o pedido no ar: a faixa que a SEFAZ registrou fica guardada, e o `reindexar` a acha
+            Err(ErroNotas::IndiceSumiu) => {
+                self.abrir_lugar_para_a_faixa(&caminho, ano, &serie, faixa)?;
+                atomico::gravar(&caminho, proc_inut.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
+                return Err(ErroNotas::IndiceSumiu);
+            }
+            lido => lido?,
+        };
         let na_faixa = |r: &Registro| {
             ambiente_de(&r.ambiente) == ambiente
                 && numero_da_serie(r, &serie)

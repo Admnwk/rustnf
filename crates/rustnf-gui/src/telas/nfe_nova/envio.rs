@@ -641,6 +641,7 @@ impl NovaNfe {
                 self.ja_enviada = false;
                 self.passo = *passo;
                 self.rejeicao = Some(d);
+                self.resposta_da_outra = false;
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
                 // nada saiu: o rascunho perde a marca que o envio pos
@@ -652,6 +653,7 @@ impl NovaNfe {
                     self.passo = p.passo;
                 }
                 self.rejeicao = Some(d);
+                self.resposta_da_outra = false;
                 self.fase = Fase::Editando;
                 self.conferencia = Default::default();
                 self.gravar_rascunho(cx);
@@ -659,6 +661,7 @@ impl NovaNfe {
             DesfechoNfeEmissao::EpecRecusado { .. } => {
                 self.ja_enviada = false;
                 self.rejeicao = Some(d);
+                self.resposta_da_outra = false;
                 self.fase = Fase::Editando;
                 self.gravar_rascunho(cx);
             }
@@ -801,6 +804,7 @@ impl NovaNfe {
             self.gravar_rascunho(cx);
         }
         self.rejeicao = self.aviso_de_enviada();
+        self.resposta_da_outra = false;
         cx.notify();
     }
 }

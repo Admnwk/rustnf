@@ -41,6 +41,11 @@ impl TelaPedidos {
             return;
         }
         let frase = frase_da_confirmacao(&a);
+        let fim = if a.estado == Estado::Aguardando {
+            "A nota sai assim que você confirmar. Para desistir, escolha Voltar."
+        } else {
+            "A tentativa anterior PODE ter saído: confira em Notas antes de confirmar de novo. Para desistir, escolha Voltar."
+        };
         let producao = a.ambiente.starts_with("producao:");
         let ambiente = if producao {
             Ambiente::Producao
@@ -92,9 +97,7 @@ impl TelaPedidos {
                                 .text_sm()
                                 .child(frase.clone()),
                         )
-                        .child(div().text_xs().child(
-                            "A nota sai assim que você confirmar. Para desistir, escolha Voltar.",
-                        )),
+                        .child(div().text_xs().child(fim)),
                 )
                 .footer(
                     DialogFooter::new()
@@ -301,6 +304,16 @@ impl TelaPedidos {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // "Nada foi enviado" vale so' para esta tentativa: o pedido abandonado no meio de outra pode ja' ter saido
+        let abandonado = (self.pedidos.iter()).any(|a| {
+            a.id == id && a.estado != Estado::Aguardando && a.abandonado(chrono::Utc::now())
+        });
+        let desfecho = match desfecho {
+            DesfechoDoPedido::NaoEnviado { texto } if abandonado => DesfechoDoPedido::Falhou {
+                texto: format!("{texto} Esta tentativa não enviou nada, mas a anterior PODE ter saído: confira em Notas antes de emitir outra."),
+            },
+            d => d,
+        };
         if matches!(desfecho, DesfechoDoPedido::Feito { .. }) {
             self.senha_da_sessao = None;
         }

@@ -449,8 +449,7 @@ async fn reler_ilegiveis<T: Transporte>(
             return Ok((lidos, Some(r)));
         }
         if matches!(r.desfecho, DesfechoDfe::NaoLocalizado) {
-            // saiu da distribuicao: pedido para sempre, ele segurava a releitura de todos os outros
-            pasta.esquecer_ilegivel(&texto)?;
+            // saiu da distribuicao: nao segura a releitura dos outros, e continua na lista (ninguem o leu)
             continue;
         }
         if !matches!(r.desfecho, DesfechoDfe::Localizado) {

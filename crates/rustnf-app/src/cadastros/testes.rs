@@ -711,6 +711,38 @@ fn a_planilha_que_muda_a_cidade_nao_mistura_com_a_antiga() {
     }
 }
 
+/// A planilha que so' troca a cidade nao deixa a rua e o CEP da antiga, nem no cadastro que nao tinha o codigo dela.
+#[test]
+fn a_planilha_que_muda_a_cidade_tira_a_rua_e_o_cep_da_antiga() {
+    let pasta = PastaTemporaria::nova("cad-csv-rua");
+    let c = abrir(&pasta).clientes();
+    let sem_codigo =
+        "apelido;documento;nome;endereco.logradouro;endereco.municipio;endereco.uf;endereco.cep\n\
+        padaria;11222333000181;Velha;Rua A;Sao Paulo;SP;01001000\n";
+    let muda = |para: &str| {
+        let csv =
+            format!("apelido;documento;nome;endereco.cmun\npadaria;11222333000181;Velha;{para}\n");
+        c.importar(&csv, Formato::Csv, true).unwrap();
+        c.resolver("padaria").unwrap().endereco.unwrap()
+    };
+    for (n, antes) in [COM_ENDERECO, sem_codigo].into_iter().enumerate() {
+        c.importar(antes, Formato::Csv, n > 0).unwrap();
+        // o codigo da mesma cidade so' completa
+        let e = muda("3550308");
+        assert_eq!(
+            (e.logradouro.as_str(), e.cep.as_str()),
+            ("Rua A", "01001000")
+        );
+        c.importar(antes, Formato::Csv, true).unwrap();
+        let e = muda("3304557");
+        assert_eq!(
+            (e.cmun.as_str(), e.municipio.as_str(), e.uf.as_str()),
+            ("3304557", "", "")
+        );
+        assert_eq!((e.logradouro.as_str(), e.cep.as_str()), ("", ""));
+    }
+}
+
 /// O que fica do cadastro antigo com o que a planilha traz pode nao servir: a linha e' recusada, na previa tambem, e nada muda.
 #[test]
 fn a_mistura_que_nao_serve_e_recusada_na_previa_e_na_importacao() {

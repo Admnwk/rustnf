@@ -371,3 +371,169 @@ fn fechar_a_janela_so_grava_o_rascunho_que_falta(cx: &mut TestAppContext) {
     fechar(cx);
     assert!(na_pasta().unwrap().contains("Digitado agora"));
 }
+
+fn a_empresa(c: &Cenario, cnpj: &str, pasta: &str) -> Config {
+    let mut k = c.config.clone();
+    k.emitente.cnpj = cnpj.into();
+    k.notas.pasta = (c._pasta.caminho().join(pasta))
+        .to_string_lossy()
+        .into_owned();
+    std::fs::create_dir_all(&k.notas.pasta).unwrap();
+    k
+}
+
+/// O rascunho da empresa por onde so' se passou nao entra no formulario da que ficou.
+#[gpui_kit::test]
+fn o_rascunho_da_empresa_do_meio_nao_vai_para_a_ultima(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    mostrar_a_nova_nfe(cx, &c);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let d = a_empresa(&c, "12ABC34501DE35", "empresa-c");
+    digitar(cx, &c, "nfe-Nome", "Cliente da B");
+    cx.executor().advance_clock(Duration::from_millis(900));
+    let nova = c.nova.clone();
+    esperar_ate(cx, "o rascunho gravado", move |cx| {
+        cx.update(|cx| !nova.read(cx).rascunho_por_gravar())
+    });
+    let rascunho = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+    c.servicos.gravar_rascunho_nfe(&b, &rascunho).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            n.definir_config(d.clone(), true, window, cx);
+        });
+    })
+    .unwrap();
+    for _ in 0..15 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.config.notas.pasta, d.notas.pasta);
+        assert_eq!(n.dados.nome, "");
+    });
+}
+
+/// A recusa que chega depois de trocarem de empresa continua na tela, e diz de quem e', mesmo com um rascunho na outra.
+#[gpui_kit::test]
+fn a_troca_de_empresa_nao_apaga_a_recusa_que_chegou(cx: &mut TestAppContext) {
+    for com_rascunho in [false, true] {
+        let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+        mostrar_a_nova_nfe(cx, &c);
+        let b = a_empresa(&c, "11222333000262", "empresa-b");
+        digitar(cx, &c, "nfe-Nome", "Cliente");
+        if com_rascunho {
+            cx.executor().advance_clock(Duration::from_millis(900));
+            let nova = c.nova.clone();
+            esperar_ate(cx, "o rascunho gravado", move |cx| {
+                cx.update(|cx| !nova.read(cx).rascunho_por_gravar())
+            });
+            let mut r = c.servicos.ler_rascunho_nfe(&c.config).unwrap();
+            r.dados.nome = "Cliente da B".into();
+            c.servicos.gravar_rascunho_nfe(&b, &r).unwrap();
+        }
+        cx.update_window(c.janela.into(), |_, window, cx| {
+            c.nova.update(cx, |n, cx| {
+                n.rejeicao = Some(DesfechoNfeEmissao::EpecRecusado {
+                    texto: "recusado".into(),
+                });
+                n.config_que_espera = Some((b.clone(), true));
+                n.trocar_com_a_resposta_na_tela(window, cx);
+            });
+        })
+        .unwrap();
+        for _ in 0..15 {
+            cx.run_until_parked();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cx.update(|cx| {
+            let n = c.nova.read(cx);
+            let nome = if com_rascunho { "Cliente da B" } else { "" };
+            assert_eq!(n.dados.nome, nome);
+            assert!(matches!(
+                n.rejeicao,
+                Some(DesfechoNfeEmissao::EpecRecusado { .. })
+            ));
+        });
+        assert!(existe(cx, &c, "nfe-resposta-da-outra-empresa"));
+        clicar(cx, &c, "nfe-fechar-rejeicao");
+        assert!(!existe(cx, &c, "nfe-resposta-da-outra-empresa"));
+    }
+}
+
+/// Guardar outra vez o produto novo sem codigo troca o que acabou de ser gravado, e nao outro de mesmo nome.
+#[gpui_kit::test]
+fn seguir_digitando_no_produto_novo_nao_troca_outro_de_mesmo_nome(cx: &mut TestAppContext) {
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    let mut antigo = c.servicos.ler_produtos(&c.config).cadastro.produtos[0].clone();
+    antigo.codigo = "001".into();
+    antigo.descricao = "BROA".into();
+    antigo.valor = "1,00".into();
+    (c.servicos.guardar_produtos(&c.config, vec![antigo])).unwrap();
+    cx.update(|cx| c.raiz.update(cx, |r, cx| r.ir_para(Tela::Produtos, cx)));
+    let p = c.produtos.clone();
+    esperar_ate(cx, "os produtos", move |cx| {
+        cx.update(|cx| p.read(cx).total() == 4)
+    });
+    clicar(cx, &c, "produtos-novo");
+    digitar(cx, &c, "produto-Descricao", "BROA");
+    digitar(cx, &c, "produto-Ncm", "09012100");
+    digitar(cx, &c, "produto-Valor", "10,00");
+    // guarda e segue digitando antes de a gravacao terminar
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        window.click("produto-salvar", cx);
+        window.click("produto-Valor", cx);
+        window.press("ctrl-a", cx);
+        window.input("12,00", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+    let p = c.produtos.clone();
+    esperar_ate(cx, "o produto gravado", move |cx| {
+        cx.update(|cx| p.read(cx).total() == 5)
+    });
+    clicar(cx, &c, "produto-salvar");
+    let na_pasta = || {
+        let mut v: Vec<_> = (c.servicos.ler_produtos(&c.config).cadastro.produtos)
+            .into_iter()
+            .filter(|p| p.descricao == "BROA")
+            .map(|p| (p.codigo == "001", p.valor))
+            .collect();
+        v.sort();
+        v
+    };
+    for _ in 0..50 {
+        cx.run_until_parked();
+        if na_pasta()[0].1 == "12,00" {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        na_pasta(),
+        [(false, "12,00".to_string()), (true, "1,00".to_string())]
+    );
+}
+
+/// O produto do cadastro com o codigo trocado para o de outro, ou digitado com outra caixa, nao toma o lugar do outro.
+#[gpui_kit::test]
+fn trocar_o_codigo_na_nota_nao_troca_outro_produto(cx: &mut TestAppContext) {
+    use crate::modelo::nfe_campos::CampoItem;
+    let c = cenario(cx, "homologacao", RoteiroEmissao::Autorizada, Some(false));
+    let cadastro = c.servicos.ler_produtos(&c.config).cadastro;
+    let (a, b) = (&cadastro.produtos[0], &cadastro.produtos[1]);
+    let mut item = a.para_item();
+    item.guardar = true;
+    cadastro.definir_na_nota(&mut item, CampoItem::Codigo, &b.codigo);
+    assert_eq!(
+        cadastro.dono_do_codigo(&item).map(|p| &p.codigo),
+        Some(&b.codigo)
+    );
+    assert!(cadastro
+        .novos_da_nota(std::slice::from_ref(&item))
+        .is_empty());
+    cadastro.definir_na_nota(&mut item, CampoItem::Codigo, &b.codigo.to_lowercase());
+    assert!(cadastro.novos_da_nota(&[item]).is_empty());
+}

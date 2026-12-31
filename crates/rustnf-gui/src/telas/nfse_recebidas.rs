@@ -76,7 +76,7 @@ pub(super) struct TelaNfseRecebidas {
     pub(super) fila: FilaNfse,
     /// A numeracao de DPS usada fora do programa, se ha (vale ate a pessoa ajustar).
     pub(super) aviso: Option<AvisoDeNumeracao>,
-    numeracao_nao_lida: bool,
+    pub(super) numeracao_nao_lida: bool,
     /// O que a ultima busca respondeu (fica na tela ate a proxima acao).
     pub(super) ultima_resposta: Option<DesfechoBuscaNfse>,
     /// A busca esta rodando.
@@ -188,6 +188,7 @@ impl TelaNfseRecebidas {
             // a espera e a numeracao sao da empresa de antes
             self.fila = FilaNfse::default();
             self.aviso = None;
+            self.numeracao_nao_lida = false;
             self.escolhida = None;
             self.detalhe = detalhe::Conteudo::Vazio;
             self.ultima_resposta = None;

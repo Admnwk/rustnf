@@ -179,4 +179,4 @@ class Mascara(private val formatar: (String) -> String) : VisualTransformation {
 
 /** A nota que vale, do mesmo cliente, com o mesmo valor e do mesmo dia: a segunda igual costuma ser engano. */
 internal fun notaIgualA(n: uniffi.rustnf_ffi.NotaEmitida, documento: String, valor: String, dia: String): Boolean =
-    n.situacao == "autorizada" && n.tomadorDocumento == documento && n.valor == valor && n.data == dia
+    n.situacao in listOf("autorizada", "em analise fiscal") && n.tomadorDocumento == documento && n.valor == valor && n.data == dia

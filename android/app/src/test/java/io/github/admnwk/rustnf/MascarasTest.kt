@@ -130,6 +130,7 @@ class MascarasTest {
         assertEquals(true, notaIgualA(n, "52998224725", valor, "2026-12-31"))
         assertEquals(false, notaIgualA(n, "52998224725", valor, "2027-01-01"))
         assertEquals(false, notaIgualA(n, "", valor, "2026-12-31"))
+        assertEquals(true, notaIgualA(n.copy(situacao = "em analise fiscal"), "52998224725", valor, "2026-12-31"))
         assertEquals(false, notaIgualA(n.copy(situacao = "cancelada"), "52998224725", valor, "2026-12-31"))
     }
 

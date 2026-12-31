@@ -444,7 +444,7 @@ fn guardar_ou_trocar_o_codigo_nao_esconde_o_aviso_da_migracao() {
             if pela_nota {
                 e.servicos.guardar_produtos(&e.config, vec![p]).map(|_| ())
             } else {
-                e.servicos.salvar_produto(&e.config, &p, None)
+                e.servicos.salvar_produto(&e.config, &p, None).map(|_| ())
             }
         };
         if !pela_nota {

@@ -393,6 +393,7 @@ impl NotasNfe {
                 _ => {}
             }
         }
+        let com_xml: std::collections::BTreeSet<String> = notas.keys().cloned().collect();
         for r in notas.values_mut() {
             r.eventos
                 .sort_by(|a, b| (&a.tipo, a.sequencia).cmp(&(&b.tipo, b.sequencia)));
@@ -428,7 +429,8 @@ impl NotasNfe {
                 }
             }
             if let Some((por, de)) = substituicoes.get(&r.chave) {
-                if r.substituida_por.is_empty() {
+                // o EPEC que nao chegou a ser guardado nao substitui nada
+                if r.substituida_por.is_empty() && com_xml.contains(por) {
                     r.substituida_por.clone_from(por);
                 }
                 if r.substitui.is_empty() {

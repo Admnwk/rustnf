@@ -1552,7 +1552,8 @@ e sem pasta de notas, o pedido precisa vir completo, com o `numero`.
 
 **Chave de idempotência.** Nas emissões (`/emitir`, `/nfe/emitir`, `/nfe/epec`, `/nfce/emitir`), o cabeçalho
 `Idempotency-Key: <chave>` (1 a 255 caracteres ASCII visíveis: um UUID, o id da venda) garante que o mesmo pedido repetido
-nunca vira segunda nota, mesmo depois de um 504 ou de uma conexão que caiu. Com a primeira chamada ainda no ar, a
+nunca vira segunda nota, mesmo depois de um 504 ou de uma conexão que caiu. **Ao repetir a mesma venda, mande a mesma chave:** outra
+chave é outra venda, e pode sair uma segunda nota. Com a primeira chamada ainda no ar, a
 repetição recebe 409 (`conflito`); depois dela, a NFS-e sai com o mesmo número de DPS (a Sefin devolve a nota que já
 existe) e a NF-e e a NFC-e que já estão na pasta são recusadas (409) com a chave de acesso delas; a nota rejeitada sai da
 pasta, e a repetição emite de novo. A NFS-e da primeira chamada que foi cancelada depois não é refeita com a mesma

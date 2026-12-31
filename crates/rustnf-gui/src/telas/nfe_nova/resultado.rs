@@ -146,7 +146,7 @@ impl NovaNfe {
         faixa(Gravidade::Erro, "", cx)
             .id("nfe-rejeicao")
             .child(div().flex_1().min_w_0().child(corpo))
-            .when(ja_tem_nota, |f| {
+            .when(ja_tem_nota && !self.resposta_da_outra, |f| {
                 f.child(
                     Button::new("nfe-nota-em-branco")
                         .label("Começar nota em branco")

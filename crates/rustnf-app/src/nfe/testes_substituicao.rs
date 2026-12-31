@@ -361,6 +361,31 @@ async fn a_lista_refeita_sem_o_indice_ainda_sabe_da_substituicao() {
     );
 }
 
+/// O EPEC que nao chegou a ser guardado (a lista falhou, e o XML dele saiu) nao substitui a nota quando a lista se refaz.
+#[tokio::test]
+async fn a_lista_refeita_nao_da_por_substituida_a_nota_sem_o_epec() {
+    let (c, pendente, epec) = com_substituida("nfe-subst-sem-epec").await;
+    let raiz = c.notas.pasta().to_path_buf();
+    let mut saiu = 0;
+    for ano in std::fs::read_dir(&raiz).unwrap().flatten() {
+        let Ok(meses) = std::fs::read_dir(ano.path()) else {
+            continue;
+        };
+        for mes in meses.flatten().filter(|m| m.path().is_dir()) {
+            for a in std::fs::read_dir(mes.path()).unwrap().flatten() {
+                if a.file_name().to_string_lossy().contains(epec.as_str()) {
+                    std::fs::remove_file(a.path()).unwrap();
+                    saiu += 1;
+                }
+            }
+        }
+    }
+    assert!(saiu > 0);
+    std::fs::remove_file(raiz.join("indice.json")).unwrap();
+    c.notas.reindexar().unwrap();
+    assert_eq!(c.notas.registro(&pendente).unwrap().substituida_por, "");
+}
+
 /// 50 dias depois da venda: em SP o pedido de inutilizacao ja nao se aplica (11/11/2026).
 const SEM_INUTILIZACAO: i64 = 50 * 86_400;
 

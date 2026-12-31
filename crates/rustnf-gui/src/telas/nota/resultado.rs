@@ -21,7 +21,7 @@ use crate::modelo::emissao::{
     texto_da_recuperada_diferente, EXPLICACAO_DE_TENTAR_DE_NOVO, TEXTO_DA_RECUPERADA,
 };
 use crate::telas::pecas::{
-    cabecalho, cartao, faixa, linha_de_resumo, mensagem_da_sefin, Negrito as _,
+    cabecalho, cartao, faixa, linha_de_resumo, mensagem_da_sefin, Negrito as _, RESPOSTA_DA_OUTRA,
 };
 
 impl NovaNota {
@@ -287,6 +287,14 @@ impl NovaNota {
                     .into_any_element(),
             );
         }
+        if self.resposta_da_outra {
+            avisos.push(
+                faixa(Gravidade::Neutro, RESPOSTA_DA_OUTRA, cx)
+                    .id("resposta-da-outra-empresa")
+                    .test_support()
+                    .into_any_element(),
+            );
+        }
         if let Some(msgs) = self.rejeicao.clone() {
             let mut painel = v_flex()
                 .id("rejeicao-da-sefin")
@@ -327,6 +335,7 @@ impl NovaNota {
             avisos.push(
                 faixa(Gravidade::Aviso, d, cx)
                     .id("aviso-de-desistencia")
+                    .test_support()
                     .into_any_element(),
             );
         }

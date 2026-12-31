@@ -154,6 +154,8 @@ pub(super) struct NovaNfe {
     pub(super) entendo: bool,
     /// O que a SEFAZ recusou na ultima tentativa (some quando a pessoa mexe).
     pub(super) rejeicao: Option<DesfechoNfeEmissao>,
+    /// A `rejeicao` e' da nota da empresa de antes (trocaram de empresa com o envio no ar).
+    pub(super) resposta_da_outra: bool,
     /// A venda veio do rascunho de uma janela que a enviou, e a pessoa ainda nao disse que conferiu.
     pub(super) ja_enviada: bool,
     /// A configuracao de outra empresa, pasta ou ambiente que chegou com um envio (ou o desfecho dele) na tela.
@@ -277,6 +279,7 @@ impl NovaNfe {
             fase: Fase::Editando,
             entendo: false,
             rejeicao: None,
+            resposta_da_outra: false,
             ja_enviada: false,
             config_que_espera: None,
             cliente_buscado: None,
@@ -414,6 +417,24 @@ impl NovaNfe {
         }
     }
 
+    /// A troca que esperava o envio terminar. A recusa dele fica na tela: a pessoa ainda nao a viu. O aviso da venda ja' enviada
+    /// nao passa: ele vale para o que estava digitado.
+    pub(super) fn trocar_com_a_resposta_na_tela(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let outra = (self.config_que_espera.as_ref())
+            .is_some_and(|(c, _)| crate::servicos::outra_empresa(&self.config, c));
+        let resposta = (self.rejeicao.clone())
+            .filter(|r| outra && !matches!(r, DesfechoNfeEmissao::ConfiraNaLista { .. }));
+        self.aplicar_a_config_que_espera(window, cx);
+        if resposta.is_some() {
+            self.rejeicao = resposta;
+            self.resposta_da_outra = true;
+        }
+    }
+
     /// Le fora da tela o que mora na pasta: o rascunho, o cadastro de produtos e o contexto.
     fn carregar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let servicos = Arc::clone(&self.servicos);
@@ -424,6 +445,10 @@ impl NovaNfe {
                 .background_spawn(async move { (s2.ler_produtos(&c2), s2.ler_rascunho_nfe(&c2)) })
                 .await;
             this.update_in(cx, |this, window, cx| {
+                // a empresa mudou de novo enquanto se lia: o rascunho e o cadastro sao de outra
+                if crate::servicos::outra_pasta(&this.config, &config) {
+                    return;
+                }
                 this.cadastro = lido.cadastro;
                 this.aviso_cadastro = lido.aviso;
                 this.leitura_ruim = !lido.lida;
@@ -432,7 +457,10 @@ impl NovaNfe {
                         this.passo = r.passo;
                         this.aplicar_dados(r.dados, window, cx);
                         this.ja_enviada = r.enviada;
-                        this.rejeicao = this.aviso_de_enviada();
+                        if r.enviada || !this.resposta_da_outra {
+                            this.rejeicao = this.aviso_de_enviada();
+                            this.resposta_da_outra = false;
+                        }
                         this.recuperado = true;
                         this.rascunho = EstadoDoRascunho::Salvo;
                         if this.passo == PassoNfe::Conferir {
@@ -627,6 +655,7 @@ impl NovaNfe {
         self.conferindo = false;
         self.versao_da_conferencia += 1;
         self.rejeicao = self.aviso_de_enviada();
+        self.resposta_da_outra = false;
         self.recuperado = false;
         self.status = None;
         self.epec_aberto = false;

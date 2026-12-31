@@ -383,7 +383,7 @@ impl Servicos {
     /// Grava o produto editado na tela Produtos, numa trava so' da pasta. `anterior` e' ele como estava ao abrir a edicao
     /// (`None` = produto novo): trocado o codigo, o que a tela nao mostra (GTIN, beneficio, IBS/CBS) vai junto. Nada muda
     /// calado: recusa o codigo de outro produto e o produto que outro programa mudou ou apagou durante a edicao. O codigo
-    /// apagado na edicao continua o de antes.
+    /// apagado na edicao continua o de antes. Devolve o codigo com que o produto ficou.
     ///
     /// # Errors
     ///
@@ -393,7 +393,7 @@ impl Servicos {
         config: &Config,
         novo: &Produto,
         anterior: Option<&Produto>,
-    ) -> Result<(), ErroTela> {
+    ) -> Result<String, ErroTela> {
         let conj = conjunto(config)
             .ok_or(ErroTela::Pasta)?
             .map_err(ErroTela::Valor)?;
@@ -410,7 +410,7 @@ impl Servicos {
         match (gravado, recusa) {
             (_, Some(frase)) => Err(ErroTela::Valor(frase)),
             (Err(e), None) => Err(ErroTela::Valor(erro_geral(&e.mensagem()))),
-            (Ok(_), None) => Ok(()),
+            (Ok(item), None) => Ok(item.codigo),
         }
     }
 

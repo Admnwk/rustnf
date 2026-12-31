@@ -137,6 +137,8 @@ pub(super) struct TelaCaixa {
     pub(super) novo_aberto: bool,
     /// O produto novo esta' sendo gravado: o segundo clique criaria outro, com o codigo seguinte.
     pub(super) gravando_o_novo: bool,
+    /// Abriram outro produto novo enquanto este gravava: o fim da gravacao nao fecha o formulario dele.
+    outro_formulario: bool,
     pub(super) erro_do_novo: Option<String>,
     pub(super) fase: Fase,
     pub(super) vista: Vista,
@@ -299,6 +301,7 @@ impl TelaCaixa {
             e,
             novo_aberto: false,
             gravando_o_novo: false,
+            outro_formulario: false,
             erro_do_novo: None,
             fase: Fase::Vendendo,
             vista: Vista::Venda,
@@ -365,8 +368,7 @@ impl TelaCaixa {
                     self.aviso_do_cupom = None;
                     self.sincronizar_os_campos(window, cx);
                 }
-                self.desfecho = None;
-                self.erro = None;
+                // o desfecho da ultima venda fica na tela: quem trocou de empresa com ela a caminho ainda nao o viu
                 self.entendo = false;
             }
             self.pendentes.clear();
@@ -862,6 +864,7 @@ impl TelaCaixa {
         cx: &mut Context<Self>,
     ) {
         self.novo_aberto = true;
+        self.outro_formulario = self.gravando_o_novo;
         self.erro_do_novo = None;
         self.e
             .np_descricao
@@ -931,9 +934,10 @@ impl TelaCaixa {
             this.update_in(cx, |this, window, cx| {
                 (this.cadastro).receber(lido, &mut this.aviso_cadastro, &mut this.leitura_ruim);
                 this.gravando_o_novo = false;
+                let outro = std::mem::take(&mut this.outro_formulario);
                 match r {
                     Ok(codigo) => {
-                        this.novo_aberto = false;
+                        this.novo_aberto &= outro;
                         if let Some(i) = this
                             .cadastro
                             .produtos
@@ -943,6 +947,8 @@ impl TelaCaixa {
                             this.adicionar_do_cadastro(i, window, cx);
                         }
                     }
+                    // o erro e' do produto de antes, e nao do que esta' no formulario
+                    Err(e) if outro => this.erro = Some(e.texto()),
                     // o formulario fica aberto, com o que foi digitado
                     Err(e) => this.erro_do_novo = Some(e.texto()),
                 }

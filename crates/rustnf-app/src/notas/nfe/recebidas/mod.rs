@@ -184,18 +184,6 @@ impl NotasRecebidas {
         Ok(self.indice()?.ilegiveis)
     }
 
-    /// Tira um NSU dos que esperam releitura: o Ambiente Nacional nao o tem mais.
-    ///
-    /// # Errors
-    ///
-    /// Os de ler e gravar o indice, e [`ErroNotas::Bloqueada`].
-    pub(crate) fn esquecer_ilegivel(&self, nsu: &str) -> Result<(), ErroNotas> {
-        let _trava = Trava::obter(&self.pasta)?;
-        let mut indice = self.indice()?;
-        indice.ilegiveis.retain(|n| n != nsu);
-        self.gravar_indice(indice)
-    }
-
     /// O XML que ha da nota: a NF-e completa se ja veio, senao o resumo.
     ///
     /// # Errors

@@ -392,3 +392,101 @@ fn fechar_a_janela_so_grava_o_rascunho_que_falta(cx: &mut TestAppContext) {
     fechar(cx);
     assert!(na_pasta().unwrap().contains("Digitado agora"));
 }
+
+fn a_empresa(c: &Cenario, cnpj: &str, pasta: &str) -> Config {
+    let mut k = Config::ler(&c.arquivo).unwrap();
+    k.emitente.cnpj = cnpj.into();
+    k.notas.pasta = (c._pasta.caminho().join(pasta))
+        .to_string_lossy()
+        .into_owned();
+    k
+}
+
+/// O rascunho da empresa por onde so' se passou nao entra no formulario da que ficou.
+#[gpui_kit::test]
+fn o_rascunho_da_empresa_do_meio_nao_vai_para_a_ultima(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    let d = a_empresa(&c, "12ABC34501DE35", "empresa-c");
+    preencher(cx, &c);
+    let servicos = cx.update(|cx| Arc::clone(&c.nova.read(cx).servicos));
+    let dados = cx.update(|cx| c.nova.read(cx).dados.clone());
+    std::fs::create_dir_all(&b.notas.pasta).unwrap();
+    servicos.gravar_rascunho(&b, &dados).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            n.definir_config(d.clone(), true, window, cx);
+        });
+    })
+    .unwrap();
+    for _ in 0..15 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.config.notas.pasta, d.notas.pasta);
+        assert_eq!(n.dados.tomador_nome, "");
+    });
+}
+
+/// A resposta que chega depois de trocarem de empresa continua na tela, e diz de quem e'; a primeira digitacao a tira.
+#[gpui_kit::test]
+fn a_troca_de_empresa_nao_apaga_a_resposta_que_chegou(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::SemResposta], true, 1120.);
+    preencher(cx, &c);
+    clicar(cx, &c, "emitir");
+    clicar(cx, &c, "confirmar-emissao");
+    esperar(cx, &c, "a nota sem resposta", |n| {
+        matches!(n.fase, Fase::Pendente { .. })
+    });
+    let b = a_empresa(&c, "11222333000262", "empresa-b");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.nova.update(cx, |n, cx| {
+            n.definir_config(b.clone(), true, window, cx);
+            assert!(n.config_que_espera.is_some(), "controle: a troca espera");
+            n.desistir(cx);
+        });
+    })
+    .unwrap();
+    let pasta = b.notas.pasta.clone();
+    esperar(cx, &c, "a troca", move |n| n.config.notas.pasta == pasta);
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.dados.tomador_nome, "");
+        assert!(n.desistencia.is_some());
+    });
+    assert!(existe(cx, &c, "resposta-da-outra-empresa"));
+    digitar(cx, &c, "nota-tomador-nome", "Outra pessoa");
+    cx.run_until_parked();
+    assert!(!existe(cx, &c, "resposta-da-outra-empresa"));
+    assert!(!existe(cx, &c, "aviso-de-desistencia"));
+}
+
+/// Fechar com um envio no ar e as Configuracoes mexidas: o aviso diz que elas tambem se perdem.
+#[test]
+fn o_aviso_de_fechar_com_envio_no_ar_cita_as_configuracoes() {
+    use crate::telas::raiz_nfe::texto_do_fechar_com_envio;
+    assert!(texto_do_fechar_com_envio(true).contains("Configurações"));
+    assert!(!texto_do_fechar_com_envio(false).contains("Configurações"));
+}
+
+/// O arquivo de configuracao que sumiu (a pasta de rede fora) nao vira configuracao vazia na tela.
+#[gpui_kit::test]
+fn descartar_com_o_arquivo_sumido_fica_com_a_configuracao(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    let salvo = |cx: &mut TestAppContext| cx.update(|cx| c.raiz.read(cx).salvo.clone());
+    let antes = salvo(cx);
+    assert!(!antes.emitente.cnpj.is_empty());
+    std::fs::remove_file(&c.arquivo).unwrap();
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.raiz.update(cx, |r, cx| r.reler_o_arquivo(window, cx));
+    })
+    .unwrap();
+    for _ in 0..15 {
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(salvo(cx) == antes);
+}

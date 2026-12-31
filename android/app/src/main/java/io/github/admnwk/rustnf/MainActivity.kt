@@ -652,10 +652,13 @@ private fun TelaEmpresa(motor: Motor, voltar: () -> Unit) {
             // a outra empresa segue a numeracao dela; na primeira vez so' ha uma, e o numero digitado fica
             if (outro && atual.cnpj.isNotEmpty() && novo.length == 14 && cnpjValido(novo)) {
                 val daPessoa = proximo.takeIf { it != proximoLido }?.toULongOrNull()
+                val lidoAntes = proximoLido
                 relerNumero()
-                // o que a pessoa digitou antes de corrigir o CNPJ continua, se nao for para tras
+                // o que a pessoa digitou antes de corrigir o CNPJ continua, se nao for para tras. A empresa que ja' tem a numeracao
+                // dela neste aparelho fica com a dela: o numero nao volta
                 val lido = proximoLido.toULongOrNull()
-                if (daPessoa != null && lido != null && daPessoa > lido) proximo = daPessoa.toString()
+                val semNumeracaoPropria = proximoLido == lidoAntes || lido == 1uL
+                if (daPessoa != null && lido != null && daPessoa > lido && semNumeracaoPropria) proximo = daPessoa.toString()
             }
         },
         stringResource(R.string.cnpj),

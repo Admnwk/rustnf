@@ -632,3 +632,16 @@ fn rustnf_stripe_pendencias_lista_e_resolve_com_registro() {
     assert_eq!(s.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&s.stderr).contains("rustnf stripe pendencias"));
 }
+
+/// A venda esperava um pedido que venceu, e o aviso repetido emitiu a nota: ela nao volta para a lista como nao confirmada.
+#[tokio::test]
+async fn a_venda_que_ja_tem_nota_nao_volta_pelo_pedido_antigo() {
+    use rustnf_app::stripe::pendencias::esperar;
+    let c = cenario(ModoStripe::Emitir);
+    c.stripe.com("cs_test_a1", Ok(sessao("cs_test_a1")));
+    esperar(&c.caminho, "stripe-cs_test_a1", "00112233aabbccdd", None).unwrap();
+    let (st, v) = avisar(&c, "cs_test_a1").await;
+    assert_eq!(st, StatusCode::OK, "{v}");
+    assert!(v["emitida"].is_object(), "{v}");
+    assert!(pendencias(&c).is_empty());
+}

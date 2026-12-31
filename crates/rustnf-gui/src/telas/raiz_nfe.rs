@@ -270,12 +270,11 @@ impl Raiz {
     /// agora.
     pub(super) fn pode_fechar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.envio_no_ar(cx) {
-            window.open_alert_dialog(cx, |alerta, _, _| {
+            let texto = texto_do_fechar_com_envio(self.alterado());
+            window.open_alert_dialog(cx, move |alerta, _, _| {
                 alerta
                     .title("Espere a resposta da Receita")
-                    .description(
-                        "Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado. O envio termina sozinho, com ou sem resposta, em poucos minutos.",
-                    )
+                    .description(texto)
                     .confirm()
                     .ok_text("Fechar mesmo assim")
                     .cancel_text("Esperar")
@@ -620,5 +619,14 @@ fn texto_do_erro(e: &ErroTela) -> String {
             "Falta a senha do certificado: digite-a ou guarde-a no cofre, na seção Sefin Nacional (o certificado é o mesmo da NFS-e).".into()
         }
         outro => outro.texto(),
+    }
+}
+
+/// O aviso de fechar com um envio no ar; `alterado` = ha Configuracoes por salvar, que se perdem junto.
+pub(super) fn texto_do_fechar_com_envio(alterado: bool) -> &'static str {
+    if alterado {
+        "Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado, e o que você mudou em Configurações se perde. O envio termina sozinho, com ou sem resposta, em poucos minutos."
+    } else {
+        "Um envio está em andamento. Se a janela fechar agora, a nota pode sair sem você ver o resultado. O envio termina sozinho, com ou sem resposta, em poucos minutos."
     }
 }

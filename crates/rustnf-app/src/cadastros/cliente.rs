@@ -416,7 +416,15 @@ impl Item for Cliente {
         } else {
             a.municipio.clone()
         };
-        let codigo = mudou(&a.cmun, &e.cmun);
+        // o antigo que nao tinha o codigo: a cidade do codigo novo se compara com o nome e a UF dele
+        let do_codigo = (a.cmun.is_empty())
+            .then(|| rustnf::danfse::municipio::buscar(&e.cmun))
+            .flatten();
+        let uf_antes = a.uf_efetiva();
+        let codigo = mudou(&a.cmun, &e.cmun)
+            || do_codigo.is_some_and(|(n, u)| {
+                mudou(&nome_antes, &n) || uf_antes.as_deref().is_some_and(|de| mudou(de, &u))
+            });
         let nome = mudou(&nome_antes, &e.municipio);
         // CALADO-OK: sem UF conhecida, a digitada conta como mudanca
         let uf = mudou(&a.uf_efetiva().unwrap_or_default(), &e.uf);
@@ -428,6 +436,20 @@ impl Item for Cliente {
         }
         if (codigo || nome) && !tem("endereco.uf") {
             e.uf.clear();
+        }
+        // a rua e o CEP da cidade antiga tambem nao servem na nova
+        if codigo || nome || uf {
+            for (coluna, campo) in [
+                ("endereco.logradouro", &mut e.logradouro),
+                ("endereco.numero", &mut e.numero),
+                ("endereco.complemento", &mut e.complemento),
+                ("endereco.bairro", &mut e.bairro),
+                ("endereco.cep", &mut e.cep),
+            ] {
+                if !tem(coluna) {
+                    campo.clear();
+                }
+            }
         }
     }
 

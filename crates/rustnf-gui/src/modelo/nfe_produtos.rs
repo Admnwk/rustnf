@@ -351,12 +351,22 @@ impl Cadastro {
     #[must_use]
     pub fn dono_do_codigo(&self, i: &ItemNfe) -> Option<&Produto> {
         let p = Produto::do_item(i);
-        if i.do_cadastro || p.codigo.is_empty() {
+        if i.do_cadastro {
             return None;
         }
-        let nome = |t: &str| t.trim().to_lowercase();
+        // a mesma comparacao de quem grava: sem diferenca de maiusculas e de acentos, e o sem codigo se acha pela descricao
+        let codigo = sem_acento(&codigo_para_o_cadastro(&p.codigo, &p.descricao));
+        let nome = |t: &str| sem_acento(t.trim());
         self.produtos.iter().find(|q| {
-            q.codigo == p.codigo && (q.ncm != p.ncm || nome(&q.descricao) != nome(&p.descricao))
+            let outro_nome = nome(&q.descricao) != nome(&p.descricao);
+            !codigo.is_empty()
+                && sem_acento(q.codigo.trim()) == codigo
+                && if p.codigo.is_empty() {
+                    // com outro nome, quem grava da' outro codigo
+                    q.ncm != p.ncm && !outro_nome
+                } else {
+                    q.ncm != p.ncm || outro_nome
+                }
         })
     }
 
@@ -462,6 +472,10 @@ impl Cadastro {
         let (antes, do_cadastro) = (qual(i), self.class_trib_de(i));
         let class_antes = i.class_trib.clone();
         let normal = campo.definir(i, texto);
+        // com outro codigo ja' nao e' o produto escolhido: guardar trocaria o que usa esse codigo
+        if campo == CampoItem::Codigo && qual(i).0 != antes.0 {
+            i.do_cadastro = false;
+        }
         // o campo da tela tambem avisa quando o programa o preenche: so' o texto novo e' da pessoa
         if i.class_trib != class_antes {
             i.class_trib_digitada = !i.class_trib.is_empty();

@@ -100,20 +100,48 @@ fn devolver_as_vencidas(pasta: &Path) -> io::Result<()> {
             // ilegivel ou pasta em uso: na proxima leitura
             Err(_) => continue,
         };
-        if let Some(motivo) = motivo {
-            gravar(
-                pasta,
-                &Pendencia {
-                    chave: e.chave,
-                    quando: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
-                    valor: e.valor,
-                    motivos: vec![motivo.into()],
-                },
-            )?;
+        // a que a pessoa ja' resolveu nao volta
+        let volta = match motivo {
+            Some(m) if !resolvida(pasta, &e.chave)? => Some(m),
+            _ => None,
+        };
+        if let Some(motivo) = volta {
+            let destino = arquivo(pasta, &e.chave)?;
+            let p = Pendencia {
+                chave: e.chave,
+                quando: Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                valor: e.valor,
+                motivos: vec![motivo.into()],
+            };
+            // outra leitura pode estar gravando a mesma, e o Windows recusa uma das duas: vale a que estiver la'
+            if let Err(erro) = gravar(pasta, &p) {
+                if !crate::disco::ha(&destino)? {
+                    return Err(erro);
+                }
+            }
         }
-        crate::disco::remove_file(&caminho)?;
+        apagar_se_ha(&caminho)?;
     }
     Ok(())
+}
+
+/// Apaga o arquivo e diz se havia. Outra leitura pode te-lo apagado antes; a pasta que sumiu tambem responde "nao existe", e essa e' erro.
+fn apagar_se_ha(caminho: &Path) -> io::Result<bool> {
+    match crate::disco::remove_file(caminho) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !crate::disco::ha(caminho)? => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+/// A nota da venda `chave` saiu por outro caminho: o pedido que a esperava, quando vencer, nao a devolve para a lista.
+///
+/// # Errors
+///
+/// A chave fora da forma `stripe-<id>`, ou o erro de apagar.
+pub fn esquecer_espera(pasta: &Path, chave: &str) -> io::Result<()> {
+    let alvo = (pasta.join(ESPERANDO[0]).join(ESPERANDO[1])).join(nome_do_arquivo(chave)?);
+    apagar_se_ha(&alvo).map(|_| ())
 }
 
 fn pasta_das(pasta: &Path) -> PathBuf {
@@ -174,13 +202,7 @@ pub fn gravar(pasta: &Path, p: &Pendencia) -> io::Result<()> {
 ///
 /// A chave fora da forma `stripe-<id>`, ou o erro de apagar.
 pub fn apagar(pasta: &Path, chave: &str) -> io::Result<bool> {
-    let alvo = arquivo(pasta, chave)?;
-    match crate::disco::remove_file(&alvo) {
-        Ok(()) => Ok(true),
-        // a pasta que sumiu tambem responde "nao existe", e a pendencia segue nela
-        Err(e) if e.kind() == io::ErrorKind::NotFound && !crate::disco::ha(&alvo)? => Ok(false),
-        Err(e) => Err(e),
-    }
+    apagar_se_ha(&arquivo(pasta, chave)?)
 }
 
 /// As pendencias, da mais antiga para a mais nova.

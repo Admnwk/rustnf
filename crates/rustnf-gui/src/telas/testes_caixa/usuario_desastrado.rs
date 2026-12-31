@@ -266,3 +266,70 @@ fn fechar_a_janela_so_grava_o_cupom_que_falta(cx: &mut TestAppContext) {
     fechar(cx);
     assert_eq!(na_pasta(), na_tela);
 }
+
+fn a_empresa_b(c: &Cenario) -> Config {
+    let mut b = c.config.clone();
+    b.emitente.cnpj = "11222333000262".into();
+    b.notas.pasta = (c._pasta.caminho().join("notas-da-empresa-B"))
+        .to_string_lossy()
+        .into_owned();
+    b
+}
+
+/// Quem troca de empresa com a venda a caminho ainda ve se ela foi autorizada.
+#[gpui_kit::test]
+fn trocar_de_empresa_com_a_venda_no_ar_nao_esconde_o_desfecho(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    vender_dois_cafes_com_cinquenta(cx, &c);
+    let b = a_empresa_b(&c);
+    tecla(cx, &c, "ctrl-enter");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            assert!(!k.vendendo(), "controle: a venda esta' no ar");
+            k.definir_config(b.clone(), true, window, cx);
+        })
+    })
+    .unwrap();
+    let caixa = c.caixa.clone();
+    let pasta = b.notas.pasta.clone();
+    esperar_ate(cx, "a troca depois da venda", move |cx| {
+        cx.update(|cx| caixa.read(cx).config.notas.pasta == pasta)
+    });
+    cx.run_until_parked();
+    assert!(desfecho(cx, &c).is_some());
+}
+
+/// Outro produto novo aberto enquanto o primeiro grava: o fim da gravacao nao joga fora o que se digitou nele.
+#[gpui_kit::test]
+fn o_segundo_produto_novo_nao_se_perde_quando_o_primeiro_grava(cx: &mut TestAppContext) {
+    let c = cenario(cx, "", RoteiroNfce::Autorizada, false, false);
+    mostrar_o_caixa(cx, &c);
+    cx.update(|cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.novo_aberto = true;
+            cx.notify();
+        })
+    });
+    digitar(cx, &c, "caixa-novo-nome", "Pao de queijo");
+    digitar(cx, &c, "caixa-novo-valor", "7,50");
+    digitar(cx, &c, "caixa-novo-ncm", "19059090");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.caixa.update(cx, |k, cx| {
+            k.guardar_o_produto_novo(window, cx);
+            k.e.busca
+                .update(cx, |s, cx| s.set_value("Broa", window, cx));
+            k.abrir_o_cadastro(window, cx);
+        });
+    })
+    .unwrap();
+    let caixa = c.caixa.clone();
+    esperar_ate(cx, "o primeiro produto no cupom", move |cx| {
+        cx.update(|cx| caixa.read(cx).cupom.itens.len() == 1)
+    });
+    cx.update(|cx| {
+        let k = c.caixa.read(cx);
+        assert!(k.novo_aberto);
+        assert_eq!(k.e.np_descricao.read(cx).value(), "Broa");
+    });
+}
