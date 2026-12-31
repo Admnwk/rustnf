@@ -532,6 +532,13 @@ fn apagar_com_o_cofre_fora_nao_diz_que_a_senha_deixou_de_ser_guardada() {
         s.senha_guardada(&Config::default()),
         EstadoDaSenha::SemIdentificacao
     );
+    let mut ruim = Config::default();
+    ruim.emitente.cnpj = "1122\n2333000181".into();
+    let (com_cofre, _) = servicos_de_teste(&pasta.caminho().join("c.toml"), Arc::new(ConexaoReal));
+    assert_eq!(
+        com_cofre.senha_guardada(&ruim),
+        EstadoDaSenha::SemIdentificacao
+    );
     assert!(!EstadoDaSenha::SemIdentificacao
         .texto()
         .contains("não respondeu"));

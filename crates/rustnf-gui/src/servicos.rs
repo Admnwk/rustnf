@@ -742,6 +742,9 @@ impl Servicos {
         match self.cofre.ler(&chave) {
             Ok(Some(_)) => EstadoDaSenha::Guardada,
             Ok(None) => EstadoDaSenha::NaoGuardada,
+            Err(ErroCofre::Desligado | ErroCofre::NaoSuportado) => EstadoDaSenha::SemCofre,
+            // documento com caractere que o cofre nao aceita: falta corrigir a identificacao
+            Err(ErroCofre::ChaveInvalida) => EstadoDaSenha::SemIdentificacao,
             Err(_) => EstadoDaSenha::CofreFora,
         }
     }
