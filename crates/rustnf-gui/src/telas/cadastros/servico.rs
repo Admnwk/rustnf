@@ -565,7 +565,10 @@ impl TelaCadastros {
             };
         let nbs_ajuda = match descricao_do_nbs(&self.form_servico.texto(CampoServico::Nbs)) {
             Some(d) => SharedString::from(d),
-            None => SharedString::from("9 dígitos. A sugestão abaixo ajuda a escolher."),
+            None if self.sugestao.sugestao.ajuda_a_escolher() => {
+                SharedString::from("9 dígitos. A sugestão abaixo ajuda a escolher.")
+            }
+            None => SharedString::from("9 dígitos."),
         };
         let tamanho = self
             .form_servico

@@ -249,7 +249,7 @@ impl EstadoCsc {
             Self::SemCofre => {
                 "O cofre de senhas está desligado (RUSTNF_COFRE=desligado): o CSC não pode ser guardado."
             }
-            Self::CofreFora => "O cofre de senhas do Windows não respondeu.",
+            Self::CofreFora => "O cofre de senhas do Windows não respondeu, então o CSC não foi guardado. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo.",
         }
     }
 }

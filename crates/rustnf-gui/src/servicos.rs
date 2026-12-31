@@ -202,7 +202,8 @@ fn texto_do_cofre(e: ErroCofre) -> String {
             "Informe o CNPJ ou o CPF, ou escolha o certificado, para identificar a senha no cofre."
                 .into()
         }
-        _ => "O cofre de senhas do Windows não respondeu.".into(),
+        _ => "O cofre de senhas do Windows não respondeu, então a senha não será guardada. Tente de novo e, se continuar assim, confira se o serviço Gerenciador de Credenciais do Windows está ativo."
+            .into(),
     }
 }
 

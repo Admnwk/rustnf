@@ -435,7 +435,10 @@ impl NovaNota {
         );
         let nbs_ajuda = match descricao_do_nbs(&self.dados.nbs) {
             Some(d) => SharedString::from(d),
-            None => SharedString::from("9 dígitos. A sugestão abaixo ajuda a escolher."),
+            None if self.sugestao.ajuda_a_escolher() => {
+                SharedString::from("9 dígitos. A sugestão abaixo ajuda a escolher.")
+            }
+            None => SharedString::from("9 dígitos."),
         };
         let travado = self.travado();
         let descricao_erro = self.erro_do(CampoNota::Descricao);
