@@ -230,6 +230,7 @@ fn reindexar_nao_abre_o_arquivo_de_nome_alheio() {
     assert_eq!(notas.reindexar().unwrap().ignorados, 4);
     for n in 1..200 {
         ligar(Defeito::Preso, n);
+        // CALADO-OK: com o disco falhando o erro e' esperado; o que se confere e' o arquivo que ele abriu
         let _ = notas.reindexar();
         let Some((_, onde)) = desligar() else {
             break;

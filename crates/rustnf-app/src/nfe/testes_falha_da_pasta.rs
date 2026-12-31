@@ -62,6 +62,7 @@ struct Resposta {
 
 impl Resposta {
     fn de(json: Value, erro: Option<Erro>) -> Self {
+        // CALADO-OK: sem erro, a resposta e' so' o JSON
         let texto = format!("{json} {}", erro.map(|e| e.to_string()).unwrap_or_default());
         Self { json, texto }
     }
@@ -164,6 +165,7 @@ impl Loja {
             let _ = writeln!(texto, "{nome} {conteudo}");
         }
         let b = self.sefaz.base();
+        // CALADO-OK: escrever numa String nao falha
         let _ = writeln!(texto, "{}", b.resumo());
         for p in texto
             .split(|c: char| !c.is_ascii_digit())
@@ -581,11 +583,17 @@ fn o_que_guardou(l: &Loja, r: &Resposta) -> Result<(), String> {
             ));
         }
     }
-    let protocolo = r.json["protocolo"].as_str().unwrap_or_default();
-    let tem = na_pasta.is_some_and(|n| {
-        n.protocolo == protocolo || n.eventos.iter().any(|e| e.protocolo == protocolo)
-    });
-    if guardou && !protocolo.is_empty() && !tem {
+    if !guardou {
+        return Ok(());
+    }
+    let Some(n) = na_pasta else {
+        return Err("a resposta diz que guardou, e a nota nao esta na pasta".into());
+    };
+    // a resposta sem protocolo (a nota que ainda espera) nao tem o que comparar
+    let Some(protocolo) = r.json["protocolo"].as_str().filter(|p| !p.is_empty()) else {
+        return Ok(());
+    };
+    if n.protocolo != protocolo && !n.eventos.iter().any(|e| e.protocolo == protocolo) {
         return Err("a resposta diz que guardou, e o protocolo nao esta na pasta".into());
     }
     Ok(())
@@ -624,7 +632,7 @@ fn diferencas(l: &Loja) -> Result<(), String> {
 /// O disco volta. Quem emitia repete o pedido com a mesma chave, e a pessoa retoma, consulta e faz o que a pasta manda.
 fn curar(l: &Loja, op: &Operacao) -> Result<(), String> {
     if op.repete {
-        // a recusa de quem ja emitiu serve: o que nao pode e' sair outra
+        // CALADO-OK: a recusa de quem ja emitiu serve; o que nao pode e' sair outra
         let _ = (op.fazer)(l);
     }
     for _ in 0..4 {
@@ -638,10 +646,12 @@ fn curar(l: &Loja, op: &Operacao) -> Result<(), String> {
                 .map_err(|e| format!("a consulta nao roda: {e}"))?;
             match r.a_fazer() {
                 "cancelar" => {
+                    // CALADO-OK: quem julga e' a conferencia da pasta contra a SEFAZ, depois
                     let _ = rodar(cancelar(&l.ctx(0), &r.chave, JUSTIFICATIVA, None)).unwrap();
                 }
                 "inutilizar" => {
                     let n = r.numero_inteiro();
+                    // CALADO-OK: idem, a conferencia de depois julga
                     let _ = rodar(inutilizar(&l.ctx(0), None, n, n, JUSTIFICATIVA)).unwrap();
                 }
                 _ => {}
@@ -677,6 +687,7 @@ struct Exemplo {
 fn percorrer(resto: usize) {
     let mut achados: BTreeMap<String, Exemplo> = BTreeMap::new();
     let mut rodadas = 0;
+    // CALADO-OK: sem a variavel, rodam todas as operacoes
     let so = std::env::var("RUSTNF_OPERACAO").ok();
     for (_, op) in operacoes().into_iter().enumerate().filter(|(i, op)| {
         i % 2 == resto

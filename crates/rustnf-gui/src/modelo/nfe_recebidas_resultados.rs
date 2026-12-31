@@ -461,7 +461,7 @@ impl DesfechoBaixa {
             },
             DesfechoDfe::Localizado if ciencia_registrada && b.nao_leu.is_some() => {
                 Self::PastaNaoLida {
-                    texto: aviso_da_baixa(&b).unwrap_or_default(),
+                    texto: aviso_da_baixa(&b).unwrap_or_else(|| PASTA_NAO_LIDA.into()),
                 }
             }
             d if ciencia_registrada => Self::SoResumo {
