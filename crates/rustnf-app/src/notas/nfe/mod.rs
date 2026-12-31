@@ -186,7 +186,7 @@ impl NotasNfe {
             return Err(ErroNotas::Pasta);
         }
         let pasta = raiz.join(nome);
-        std::fs::create_dir_all(&pasta).map_err(|_| ErroNotas::Pasta)?;
+        crate::disco::create_dir_all(&pasta).map_err(|_| ErroNotas::Pasta)?;
         Ok(Self { pasta, modelo })
     }
 
@@ -336,24 +336,43 @@ impl NotasNfe {
     pub fn ler_xml(&self, chave: &str) -> Result<String, ErroNotas> {
         let r = self.registro(chave)?;
         let proc = self.caminho(&r, "procNFe.xml")?;
-        let caminho = if proc.is_file() {
+        let caminho = if crate::disco::ha(&proc).map_err(|_| ErroNotas::Leitura)? {
             proc
         } else if r.outro_conteudo {
             return Err(ErroNotas::OutroConteudo);
         } else {
             self.caminho_da_assinada(&r)?
         };
-        std::fs::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
+        crate::disco::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
     }
 
     /// A NF-e assinada guardada (a que se reenvia), ou `None` se a nota ja tem o `nfeProc` e ela foi apagada.
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::ChaveInvalida`] ou [`ErroNotas::NaoEncontrada`].
+    /// [`ErroNotas::ChaveInvalida`], [`ErroNotas::NaoEncontrada`] ou, no arquivo que existe e nao se le', [`ErroNotas::Leitura`].
     pub fn ler_assinada(&self, chave: &str) -> Result<Option<String>, ErroNotas> {
         let r = self.registro(chave)?;
-        Ok(std::fs::read_to_string(self.caminho_da_assinada(&r)?).ok())
+        // CALADO-OK: o arquivo estragado, que nem texto e', nao serve para reenviar: e' como se nao estivesse la, e a consulta segue
+        Ok((self.bytes_da_assinada(&r)?).and_then(|b| String::from_utf8(b).ok()))
+    }
+
+    /// O XML que ha da nota, a assinada ou o `nfeProc`: `None` = nenhum dos dois esta na pasta.
+    pub(crate) fn xml_da_nota(&self, r: &Registro) -> Result<Option<String>, ErroNotas> {
+        // CALADO-OK: a assinada estragada nao diz nada, e o `nfeProc` pode estar bom
+        let assinada = (self.bytes_da_assinada(r)?).and_then(|b| String::from_utf8(b).ok());
+        if assinada.is_some() {
+            return Ok(assinada);
+        }
+        let proc = crate::disco::bytes_se_ha(&self.caminho(r, "procNFe.xml")?);
+        Ok(proc
+            .map_err(|_| ErroNotas::Leitura)?
+            .and_then(|b| String::from_utf8(b).ok()))
+    }
+
+    fn bytes_da_assinada(&self, r: &Registro) -> Result<Option<Vec<u8>>, ErroNotas> {
+        let caminho = self.caminho_da_assinada(r)?;
+        crate::disco::se_ha(&caminho, |c| crate::disco::read(c)).map_err(|_| ErroNotas::Leitura)
     }
 
     /// O `nfeProc` guardado (so' autorizada, denegada, cancelada ou EPEC ja transmitida).
@@ -363,7 +382,7 @@ impl NotasNfe {
     /// [`ErroNotas::ChaveInvalida`], [`ErroNotas::NaoEncontrada`] ou [`ErroNotas::Leitura`].
     pub fn ler_proc(&self, chave: &str) -> Result<String, ErroNotas> {
         let caminho = self.caminho_do_proc(chave)?;
-        std::fs::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
+        crate::disco::read_to_string(caminho).map_err(|_| ErroNotas::Leitura)
     }
 
     /// A vez das cartas de correcao da pasta, do ler a sequencia ate guardar o evento: duas cartas ao mesmo tempo (a
@@ -494,7 +513,7 @@ impl NotasNfe {
             // nem vale para a hora de espera da UF que nao inutiliza
             pendente.nao_consta_desde = None;
         }
-        let nova = !caminho.exists();
+        let nova = !crate::disco::ha(&caminho).map_err(|_| ErroNotas::Leitura)?;
         atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
         indice.notas.retain(|r| r.chave != registro.chave);
         indice.notas.push(Registro {
@@ -506,7 +525,7 @@ impl NotasNfe {
             // o indice que nao gravou nao sabe da nota, e ela nao vai a rede: refeito dos arquivos, ele a traria como
             // pendente. O arquivo que nem se apaga so' volta assim se o indice se perder depois
             // CALADO-OK: a pessoa ja' recebe o erro do indice, e nada foi enviado
-            let _ = std::fs::remove_file(&caminho);
+            let _ = crate::disco::remove_file(&caminho);
         }
         gravado
     }
@@ -609,7 +628,7 @@ impl NotasNfe {
             // o nfeProc contem a NF-e: a copia assinada de antes nao faz mais falta. A nota ja esta concluida: sem o
             // caminho, a copia fica (a reindexacao a acha), e o concluir nao vira erro depois de gravado
             if let Ok(assinada) = self.caminho_da_assinada(&atual) {
-                let _ = std::fs::remove_file(assinada);
+                let _ = crate::disco::remove_file(assinada);
             }
         }
         Ok(ficou)
@@ -666,7 +685,7 @@ impl NotasNfe {
             }
         }
         self.gravar_indice(indice)?;
-        let _ = std::fs::remove_file(self.caminho_da_assinada(&atual)?);
+        let _ = crate::disco::remove_file(self.caminho_da_assinada(&atual)?);
         Ok(true)
     }
 
@@ -682,16 +701,15 @@ impl NotasNfe {
     /// [`NotasNfe::guardar_cupom_entregue`] com o XML que esta na pasta. O arquivo que existe e nao se le e' erro: a nota nao sai
     /// da lista sem a copia.
     pub(crate) fn guardar_cupom_da_pasta(&self, r: &Registro) -> Result<(), ErroNotas> {
-        match std::fs::read(self.caminho_da_assinada(r)?) {
-            Ok(xml) => self.guardar_cupom_entregue(&r.chave, &xml),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(_) => Err(ErroNotas::Leitura),
+        match self.bytes_da_assinada(r)? {
+            Some(xml) => self.guardar_cupom_entregue(&r.chave, &xml),
+            None => Ok(()),
         }
     }
 
     /// O XML do cupom entregue esta em `recusadas/`?
     pub(crate) fn cupom_guardado(&self, chave: &str) -> Result<bool, ErroNotas> {
-        Ok(self.caminho_do_cupom(chave)?.exists())
+        crate::disco::ha(&self.caminho_do_cupom(chave)?).map_err(|_| ErroNotas::Leitura)
     }
 
     fn caminho_do_cupom(&self, chave: &str) -> Result<PathBuf, ErroNotas> {
@@ -771,17 +789,22 @@ impl NotasNfe {
         )?;
         let original = self.caminho_da_assinada(&atual)?;
         let guardada = self.pasta.join(PULADAS).join(format!("{chave}-NFe.xml"));
-        std::fs::create_dir_all(self.pasta.join(PULADAS)).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(self.pasta.join(PULADAS)).map_err(|_| ErroNotas::Gravacao)?;
         // movida, e nao copiada: a que sobrasse na pasta do mes voltaria como pendente ao refazer o indice
-        let movida = match std::fs::rename(&original, &guardada) {
+        let movida = match crate::disco::rename(&original, &guardada) {
             Ok(()) => true,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::NotFound
+                    && crate::disco::ha(&original).is_ok_and(|ha| !ha) =>
+            {
+                false
+            }
             Err(_) => return Err(ErroNotas::Gravacao),
         };
         indice.notas.retain(|r| r.chave != atual.chave);
         let gravado = self.gravar_indice(indice);
         if gravado.is_err() && movida {
-            std::fs::rename(&guardada, &original).map_err(|_| ErroNotas::Gravacao)?;
+            crate::disco::rename(&guardada, &original).map_err(|_| ErroNotas::Gravacao)?;
         }
         gravado.map(|()| movida)
     }
@@ -812,7 +835,7 @@ impl NotasNfe {
             if r.situacao != Situacao::Epec {
                 return Err(ErroNotas::NumeroNfeOcupado);
             }
-            let de_antes = std::fs::read(&caminho).map_err(|_| ErroNotas::Leitura)?;
+            let de_antes = crate::disco::read(&caminho).map_err(|_| ErroNotas::Leitura)?;
             atomico::gravar(&caminho, nfe_assinada.as_bytes()).map_err(|_| ErroNotas::Gravacao)?;
             antes = Some(de_antes);
             r.destinatario_nome.clone_from(&nova.destinatario_nome);
@@ -920,7 +943,7 @@ impl NotasNfe {
         let mut originais = Vec::new();
         for r in &saem {
             let original = self.caminho_da_assinada(r)?;
-            if let Ok(xml) = std::fs::read(&original) {
+            if let Some(xml) = self.bytes_da_assinada(r)? {
                 // o XML assinado fica guardado ao lado da faixa, fora das pastas por mes que o indice refaz
                 let guardado = self.pasta.join(INUTILIZACAO).join(ano).join(format!(
                     "{serie}-{}-{}-NFe.xml",
@@ -945,9 +968,11 @@ impl NotasNfe {
         });
         self.gravar_indice(indice)?;
         for original in originais {
-            let _ = std::fs::remove_file(original);
+            let _ = crate::disco::remove_file(original);
         }
-        self.consumir_sob_trava(ambiente, &faixa.serie, faixa.fim)?;
+        // CALADO-OK: a faixa ja esta na pasta, e e' ela que segura os numeros ([`numeracao`]): o estado que nao gravou nao desfaz
+        // isso, e dizer que a faixa nao ficou guardada seria falso
+        let _ = self.consumir_sob_trava(ambiente, &faixa.serie, faixa.fim);
         Ok(saem.into_iter().map(|r| r.chave).collect())
     }
 
@@ -974,7 +999,8 @@ impl NotasNfe {
     /// O ambiente da faixa que o indice de antes guardou sem ele: o `tpAmb` do XML dela. Sem o XML, producao.
     fn ambiente_da_faixa(&self, f: &Inutilizacao) -> &'static str {
         let caminho = self.caminho_da_faixa(&f.ano, &f.serie, f.inicio, f.fim, Ambiente::Producao);
-        manutencao::ambiente_do_xml(&caminho)
+        // CALADO-OK: o que nao se le agora conta como producao, o indice nao guarda isso, e a proxima leitura pergunta de novo
+        manutencao::ambiente_do_xml(&caminho).unwrap_or("")
     }
 
     /// A faixa de homologacao que uma versao anterior guardou com o nome da de producao passa para o nome dela, antes de a
@@ -987,14 +1013,13 @@ impl NotasNfe {
         faixa: &Inutilizacao,
     ) -> Result<(), ErroNotas> {
         if ambiente_de(&faixa.ambiente) == Ambiente::Producao
-            && caminho.is_file()
-            && manutencao::ambiente_do_xml(caminho) == "homologacao"
+            && manutencao::ambiente_do_xml(caminho)? == "homologacao"
         {
             let novo =
                 self.caminho_da_faixa(ano, serie, faixa.inicio, faixa.fim, Ambiente::Homologacao);
             // a linha de antes nao diz o ambiente, e quem o dizia era este arquivo: vai ao disco antes de ele sair do nome
             self.gravar_indice(self.indice()?)?;
-            std::fs::rename(caminho, novo).map_err(|_| ErroNotas::Gravacao)?;
+            crate::disco::rename(caminho, novo).map_err(|_| ErroNotas::Gravacao)?;
         }
         Ok(())
     }
@@ -1008,7 +1033,7 @@ impl NotasNfe {
     pub fn guardar_danfe(&self, chave: &str, pdf: &[u8]) -> Result<PathBuf, ErroNotas> {
         let r = self.registro(chave)?;
         let proc = self.caminho(&r, "procNFe.xml")?;
-        let base = if proc.is_file() {
+        let base = if crate::disco::ha(&proc).map_err(|_| ErroNotas::Leitura)? {
             proc
         } else {
             self.caminho_da_assinada(&r)?

@@ -209,3 +209,31 @@ async fn csv_e_exportacao_levam_o_xml_o_evento_e_a_lista() {
     assert_eq!(conta("-110111-1-procEventoNFe.xml"), 1);
     assert_eq!(conta("-NFe.xml"), 1);
 }
+
+/// O arquivo de nome alheio nem se abre: preso por outro programa, ele pararia o indice inteiro.
+#[test]
+fn reindexar_nao_abre_o_arquivo_de_nome_alheio() {
+    use crate::disco::falha::{desligar, ligar, Defeito};
+    let p = crate::testes_comuns::PastaTemporaria::nova("nfe-alheio");
+    let notas = NotasNfe::abrir(p.caminho()).unwrap();
+    let mes = notas.pasta().join("2026").join("10");
+    let faixas = notas.pasta().join(INUTILIZACAO).join("2026");
+    for (pasta, nome) in [
+        (&mes, "x-procNFe.xml"),
+        (&mes, "x-NFe.xml"),
+        (&mes, "x-110110-1-procEventoNFe.xml"),
+        (&faixas, "x-procInutNFe.xml"),
+    ] {
+        std::fs::create_dir_all(pasta).unwrap();
+        std::fs::write(pasta.join(nome), "<x/>").unwrap();
+    }
+    assert_eq!(notas.reindexar().unwrap().ignorados, 4);
+    for n in 1..200 {
+        ligar(Defeito::Preso, n);
+        let _ = notas.reindexar();
+        let Some((_, onde)) = desligar() else {
+            break;
+        };
+        assert!(!onde.contains("x-"), "{n}: {onde}");
+    }
+}

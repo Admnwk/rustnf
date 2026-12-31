@@ -4,7 +4,6 @@
 
 //! Gravacao atomica: o arquivo final ou tem o conteudo antigo inteiro ou o novo inteiro, nunca a metade.
 
-use std::io::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -21,7 +20,7 @@ pub fn gravar(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
-    std::fs::create_dir_all(pasta)?;
+    crate::disco::create_dir_all(pasta)?;
     let nome = destino
         .file_name()
         .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?
@@ -35,7 +34,7 @@ pub fn gravar(destino: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .and_then(|()| manter_permissao(destino, &temporario))
         .and_then(|()| trocar(&temporario, destino));
     if resultado.is_err() {
-        let _ = std::fs::remove_file(&temporario);
+        let _ = crate::disco::remove_file(&temporario);
     }
     resultado
 }
@@ -49,7 +48,7 @@ const ENTRE_TROCAS: std::time::Duration = std::time::Duration::from_millis(100);
 fn trocar(temporario: &Path, destino: &Path) -> std::io::Result<()> {
     let mut faltam = if cfg!(windows) { TROCAS } else { 0 };
     loop {
-        match std::fs::rename(temporario, destino) {
+        match crate::disco::rename(temporario, destino) {
             // 32 e 33: o arquivo esta em uso, ou parte dele, por outro programa
             Err(e)
                 if faltam > 0
@@ -79,7 +78,7 @@ pub(crate) fn reservado() -> std::fs::OpenOptions {
 /// A troca de nome nao muda a permissao que o arquivo ja' tinha.
 #[cfg(unix)]
 fn manter_permissao(destino: &Path, temporario: &Path) -> std::io::Result<()> {
-    match std::fs::metadata(destino) {
+    match crate::disco::metadata(destino) {
         Ok(m) if m.is_file() => std::fs::set_permissions(temporario, m.permissions()),
         _ => Ok(()),
     }
@@ -92,8 +91,8 @@ fn manter_permissao(_destino: &Path, _temporario: &Path) -> std::io::Result<()> 
 }
 
 fn escrever(temporario: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let mut f = reservado().write(true).create_new(true).open(temporario)?;
-    f.write_all(bytes)?;
+    let mut f = crate::disco::abrir_com(reservado().write(true).create_new(true), temporario)?;
+    crate::disco::escrever_em(&mut f, temporario, bytes)?;
     // nos testes unitarios a ida ao disco so' custa (uns 13 ms por arquivo): nenhum deles desliga a maquina
     if cfg!(test) {
         return Ok(());

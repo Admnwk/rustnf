@@ -303,6 +303,11 @@ pub enum DesfechoBaixa {
         /// O que aconteceu e o que fazer.
         texto: String,
     },
+    /// A ciencia foi registrada e a pasta nao se leu depois: nao se sabe se veio o resumo ou a nota completa.
+    PastaNaoLida {
+        /// O que falhou e o que fazer.
+        texto: String,
+    },
     /// A ciencia que liberaria a nota nao foi registrada: o desfecho dela diz por que.
     CienciaNaoRegistrada(Box<DesfechoNfe>),
     /// Ainda e' cedo (ou o CNPJ esta bloqueado): ate quando.
@@ -344,9 +349,13 @@ fn aviso_da_baixa(b: &Baixada) -> Option<String> {
                 frase(&e.mensagem()).trim_end_matches('.')
             )
         }))
+        .chain(b.nao_leu.as_ref().map(|_| PASTA_NAO_LIDA.to_string()))
         .collect();
     (!partes.is_empty()).then(|| partes.join(" "))
 }
+
+/// A pasta que nao se leu depois da ciencia registrada: nao se sabe se veio o resumo ou a nota completa.
+const PASTA_NAO_LIDA: &str = "A pasta de notas não pôde ser lida agora. Abra a lista de novo para ver se a nota completa chegou, sem repetir a ciência.";
 
 /// A ciencia entrou e a nota completa ainda nao veio: por que, e quando tentar.
 fn depois_da_ciencia(d: &DesfechoDfe, aviso: Option<&str>, falhou: bool) -> String {
@@ -406,7 +415,9 @@ impl DesfechoBaixa {
     #[must_use]
     pub fn com_o_de_antes(self, em_aberto: bool) -> Self {
         let d = match self {
-            Self::Completa { .. } | Self::SoResumo { .. } => return self,
+            Self::Completa { .. } | Self::SoResumo { .. } | Self::PastaNaoLida { .. } => {
+                return self
+            }
             _ if !em_aberto => return self,
             Self::CienciaNaoRegistrada(d) => d.com_o_de_antes(true),
             // o Ambiente Nacional respondeu a' consulta: a ciencia segue em aberto, e repetir na hora nao se oferece
@@ -448,6 +459,11 @@ impl DesfechoBaixa {
                 ciencia_registrada,
                 aviso: aviso_da_baixa(&b),
             },
+            DesfechoDfe::Localizado if ciencia_registrada && b.nao_leu.is_some() => {
+                Self::PastaNaoLida {
+                    texto: aviso_da_baixa(&b).unwrap_or_default(),
+                }
+            }
             d if ciencia_registrada => Self::SoResumo {
                 texto: depois_da_ciencia(d, aviso_da_baixa(&b).as_deref(), b.falha.is_some()),
             },
@@ -482,6 +498,9 @@ impl DesfechoBaixa {
             Self::SoResumo { texto } => Self::SoResumo {
                 texto: junto(texto),
             },
+            Self::PastaNaoLida { texto } => Self::PastaNaoLida {
+                texto: junto(texto),
+            },
             Self::CienciaNaoRegistrada(d) if !d.deixa_em_aberto() => {
                 Self::CienciaNaoRegistrada(Box::new(d.com_outro_em_aberto()))
             }
@@ -495,9 +514,10 @@ impl DesfechoBaixa {
     pub fn gravidade(&self) -> Gravidade {
         match self {
             Self::Completa { .. } => Gravidade::Ok,
-            Self::SoResumo { .. } | Self::Espera { .. } | Self::SemResposta { .. } => {
-                Gravidade::Aviso
-            }
+            Self::SoResumo { .. }
+            | Self::PastaNaoLida { .. }
+            | Self::Espera { .. }
+            | Self::SemResposta { .. } => Gravidade::Aviso,
             Self::NaoLocalizada | Self::Recusada { .. } | Self::Recusado { .. } => Gravidade::Erro,
             Self::CienciaNaoRegistrada(_) if self.ciencia_em_aberto() => Gravidade::Aviso,
             Self::CienciaNaoRegistrada(d) => match **d {
@@ -513,6 +533,7 @@ impl DesfechoBaixa {
         match self {
             Self::Completa { .. } => "Nota completa baixada",
             Self::SoResumo { .. } => "Ainda só o resumo",
+            Self::PastaNaoLida { .. } => "A ciência foi registrada",
             Self::CienciaNaoRegistrada(_) if self.ciencia_em_aberto() => {
                 "A ciência ficou sem confirmação"
             }
@@ -544,6 +565,7 @@ impl DesfechoBaixa {
                 }
             }
             Self::SoResumo { texto }
+            | Self::PastaNaoLida { texto }
             | Self::Recusada { texto }
             | Self::SemResposta { texto }
             | Self::Recusado { texto } => texto.clone(),
@@ -573,7 +595,10 @@ impl DesfechoBaixa {
     pub fn mexeu_na_pasta(&self) -> bool {
         matches!(
             self,
-            Self::Completa { .. } | Self::SoResumo { .. } | Self::CienciaNaoRegistrada(_)
+            Self::Completa { .. }
+                | Self::SoResumo { .. }
+                | Self::PastaNaoLida { .. }
+                | Self::CienciaNaoRegistrada(_)
         )
     }
 }
@@ -757,6 +782,7 @@ mod testes {
                 aviso: None,
             },
             DesfechoBaixa::SoResumo { texto: "x".into() },
+            DesfechoBaixa::PastaNaoLida { texto: "x".into() },
             DesfechoBaixa::CienciaNaoRegistrada(Box::new(DesfechoNfe::Rejeitado {
                 codigo: "999".into(),
                 descricao: "x".into(),

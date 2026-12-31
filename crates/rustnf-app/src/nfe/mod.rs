@@ -52,6 +52,8 @@ mod testes_entrega;
 #[cfg(test)]
 mod testes_eventos;
 #[cfg(test)]
+mod testes_falha_da_pasta;
+#[cfg(test)]
 mod testes_perdidos;
 #[cfg(test)]
 mod testes_recebidas;
@@ -103,6 +105,7 @@ pub use retomada::{erro_da_retomada, pendentes_json, retomar, Retomada};
 
 use crate::erro::Erro;
 use crate::notas::nfe::{ambiente_de, NotasNfe, Registro};
+use crate::notas::ErroNotas;
 
 /// Tudo de que uma acao precisa: o cliente da SEFAZ, o certificado que assina, a configuracao, a pasta de notas e o
 /// relogio (os testes fixam o relogio).
@@ -159,11 +162,12 @@ impl<'a, T: Transporte> Contexto<'a, T> {
     pub(crate) fn no_ambiente_da_nota(&self, nota: &Registro, para: &str) -> Result<(), Erro> {
         // a nota antiga pode ter sido emitida com a empresa em outra situacao: a IE dela, e nao a da configuracao, decide a rota
         // CALADO-OK: sem XML legivel vale a IE da configuracao, que e' a da nota enquanto a empresa nao muda de situacao; recusar aqui
-        // impediria de cancelar quem perdeu o arquivo, e a resposta da SEFAZ aparece para a pessoa
-        let xml = self.notas.and_then(|n| {
-            let assinada = n.ler_assinada(&nota.chave).ok().flatten();
-            assinada.or_else(|| n.ler_proc(&nota.chave).ok())
-        });
+        // impediria de cancelar quem perdeu o arquivo, e a resposta da SEFAZ aparece para a pessoa. O arquivo que esta la e nao se le
+        // agora e' erro: a rota errada diria que a nota nao existe
+        let xml = match self.notas.map(|n| n.xml_da_nota(nota)) {
+            Some(Err(ErroNotas::Leitura)) => return Err(ErroNotas::Leitura.into()),
+            lido => lido.and_then(Result::ok).flatten(),
+        };
         if let Some(xml) = xml {
             self.cliente.lembrar_a_nota(&nota.chave, &xml);
         }

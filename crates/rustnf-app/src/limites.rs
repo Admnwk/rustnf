@@ -259,7 +259,7 @@ pub(crate) fn anotar(documento: &str) {
     let Ok(arquivo) = EM_CURSO.try_with(Clone::clone) else {
         return;
     };
-    let Ok(texto) = std::fs::read_to_string(&arquivo) else {
+    let Ok(texto) = crate::disco::read_to_string(&arquivo) else {
         return;
     };
     let inicio: Vec<&str> = texto.split(' ').take(2).collect();
@@ -296,7 +296,7 @@ impl Reserva {
 impl Drop for Reserva {
     fn drop(&mut self) {
         if let Some(p) = self.0.take() {
-            let _ = std::fs::remove_file(p);
+            let _ = crate::disco::remove_file(p);
         }
     }
 }
@@ -323,25 +323,29 @@ pub fn reservar(
         return Ok(Reserva(None));
     }
     let pasta = raiz.join("limites");
-    std::fs::create_dir_all(&pasta).map_err(|_| Erro::Interno)?;
+    crate::disco::create_dir_all(&pasta).map_err(|_| Erro::Interno)?;
     let _trava = Trava::obter(&pasta)?;
     // as reservas antes da pasta: a emissao que termina no meio ainda se ve num dos dois lugares
     let mut em_andamento: Vec<(i128, String)> = Vec::new();
-    for e in std::fs::read_dir(&pasta)
-        .map_err(|_| Erro::Interno)?
-        .flatten()
-    {
-        let p = e.path();
+    for e in crate::disco::read_dir(&pasta).map_err(|_| Erro::Interno)? {
+        // a entrada que nao se lista pode ser a reserva de outra emissao: sem ela, passaria do limite
+        let p = e.map_err(|_| crate::notas::ErroNotas::Leitura)?.path();
         if p.extension().and_then(|x| x.to_str()) != Some("reserva") {
             continue;
         }
-        let texto = std::fs::read_to_string(&p).unwrap_or_default();
+        // a que acabou de sair e' de quem terminou; a que nao se le' e' de alguem, e nao se apaga
+        let lido = crate::disco::bytes_se_ha(&p).map_err(|_| crate::notas::ErroNotas::Leitura)?;
+        let Some(bytes) = lido else {
+            continue;
+        };
+        // a estragada fica sem data que se leia: conta como velha
+        let texto = String::from_utf8_lossy(&bytes);
         let (quando, v) = texto.split_once(' ').unwrap_or_default();
         let velha = quando.parse::<DateTime<Utc>>().map_or(true, |t| {
             agora - t > chrono::Duration::minutes(RESERVA_ABANDONADA_MIN)
         });
         if velha {
-            let _ = std::fs::remove_file(&p);
+            let _ = crate::disco::remove_file(&p);
             continue;
         }
         let (valor, documento) = v.split_once(' ').unwrap_or((v, ""));
@@ -549,6 +553,27 @@ mod testes {
             super::dia_em_brasilia(t("2026-12-15T03:00:00Z")),
             "2026-12-15"
         );
+    }
+
+    /// A reserva que nao se le' agora e' de outra emissao: nao se apaga, e o limite nao cede. A estragada nao prende ninguem.
+    #[test]
+    fn a_reserva_presa_segura_o_limite_e_a_estragada_nao() {
+        use crate::disco::falha::{desligar, ligar, Defeito};
+        let p = PastaTemporaria::nova("limite-presa");
+        let l = limites("", "100", None);
+        let agora = Utc::now();
+        let outra = reservar(p.caminho(), &l, 6_000, false, None, agora).unwrap();
+        for n in 1..60 {
+            ligar(Defeito::Preso, n);
+            let passou = reservar(p.caminho(), &l, 6_000, false, None, agora).is_ok();
+            if desligar().is_none() {
+                break;
+            }
+            assert!(!passou, "a chamada {n} deixou passar do limite");
+        }
+        drop(outra);
+        std::fs::write(p.caminho().join("limites/x.reserva"), [0xFF, 0xFE]).unwrap();
+        assert!(reservar(p.caminho(), &l, 6_000, false, None, agora).is_ok());
     }
 
     /// Corrida: 6 emissoes de R$ 60 ao mesmo tempo, limite do dia de R$ 100, cada uma segurando a reserva (a emissao

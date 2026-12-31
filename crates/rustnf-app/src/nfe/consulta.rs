@@ -138,7 +138,7 @@ pub async fn consultar<T: Transporte>(
     chave: &str,
 ) -> Result<Consultada, Erro> {
     let chave = chave_limpa(chave);
-    let guardada = ctx.notas.and_then(|n| n.registro(&chave).ok());
+    let guardada = super::eventos::local(ctx, &chave)?;
     if let Some(r) = &guardada {
         ctx.no_ambiente_da_nota(r, "consulta-la")?;
     } else {
@@ -150,14 +150,16 @@ pub async fn consultar<T: Transporte>(
     };
     let mut resultado = ctx.cliente.consultar(&chave, assinada.as_deref()).await?;
     let (mut ficou, em_outra_janela) = match (ctx.notas, &guardada) {
-        (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)?,
+        (Some(n), Some(r)) => aplicar_a_consulta(n, r, assinada.as_deref(), &resultado)
+            .map_err(|e| sem_gravar(&resultado, &e))?,
         _ => (None, false),
     };
     let mut trazidos = Trazidos::default();
     if let (Some(n), true, false) = (ctx.notas, ficou.is_some(), em_outra_janela) {
         trazidos = guardar_os_da_consulta(n, &chave, &resultado.xml_retorno);
         if !trazidos.guardados.is_empty() {
-            ficou = Some(n.registro(&chave)?);
+            let lida = n.registro(&chave);
+            ficou = Some(lida.map_err(|e| sem_gravar(&resultado, &e.into()))?);
         }
     }
     // a consulta que nao teve o XML para comparar nao desdiz o que a pasta ja sabe
@@ -181,6 +183,15 @@ pub async fn consultar<T: Transporte>(
         eventos_guardados: trazidos.guardados,
         evento_sem_pasta: trazidos.faltou,
     })
+}
+
+/// A pasta falhou depois da resposta: o erro leva o que a SEFAZ disse, com o protocolo. A falha pode ter sido so' ao reler o que ja
+/// se gravou: nao se diz que nada mudou.
+fn sem_gravar(resultado: &Resultado, e: &Erro) -> Erro {
+    Erro::Entrada(format!(
+        "{} MAS a pasta de notas falhou depois da resposta ({e}), e a nota pode estar nela como antes: consulte de novo",
+        resultado.frase
+    ))
 }
 
 /// Poe na pasta o que a consulta disse. A nota que se corrige com a MESMA chave (off-line ou em EPEC) pode ter trocado de XML

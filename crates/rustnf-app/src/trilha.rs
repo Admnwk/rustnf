@@ -227,7 +227,7 @@ impl Trilha {
         let mes = linha.quando.get(..7).ok_or(Erro::Interno)?;
         let mut texto = serde_json::to_string(linha).map_err(|_| Erro::Interno)?;
         texto.push('\n');
-        std::fs::create_dir_all(self.pasta()).map_err(|_| Erro::Interno)?;
+        crate::disco::create_dir_all(self.pasta()).map_err(|_| Erro::Interno)?;
         let _trava = Trava::obter(&self.raiz).map_err(Erro::from)?;
         let mut arquivo = crate::atomico::reservado()
             .create(true)
@@ -262,10 +262,9 @@ impl Trilha {
             return Err(Erro::Entrada("mes: use AAAA-MM".into()));
         }
         let caminho = self.pasta().join(format!("{mes}.jsonl"));
-        let texto = match std::fs::read_to_string(&caminho) {
-            Ok(t) => t,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(_) => return Err(Erro::Interno),
+        let lido = crate::disco::texto_se_ha(&caminho).map_err(|_| Erro::Interno)?;
+        let Some(texto) = lido else {
+            return Ok(Vec::new());
         };
         Ok(texto
             .lines()

@@ -190,32 +190,37 @@ impl NotasNfe {
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::Gravacao`] se nao der para criar a pasta de destino ou gravar nela.
+    /// [`ErroNotas::Gravacao`] se nao der para criar a pasta de destino ou gravar nela; [`ErroNotas::Leitura`] se um arquivo da
+    /// nota existe e nao se le.
     pub fn exportar(
         &self,
         registros: &[Registro],
         destino: &Path,
     ) -> Result<Exportadas, ErroNotas> {
-        std::fs::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
         let mut saida = Exportadas::default();
         for r in registros {
             let mut copias = vec![self.caminho(r, "procNFe.xml")?];
-            if !copias[0].is_file() && !r.outro_conteudo {
+            let tem_proc = crate::disco::ha(&copias[0]).map_err(|_| ErroNotas::Leitura)?;
+            if !tem_proc && !r.outro_conteudo {
                 copias = vec![self.caminho_da_assinada(r)?];
             }
             for e in &r.eventos {
                 copias.push(self.caminho_do_evento(r, &e.tipo, e.sequencia)?);
             }
             let mut achou = false;
-            for origem in copias.iter().filter(|c| c.is_file()) {
+            for origem in &copias {
                 let nome = origem.file_name().ok_or(ErroNotas::Gravacao)?;
-                let bytes = std::fs::read(origem).map_err(|_| ErroNotas::Leitura)?;
+                let lido = crate::disco::bytes_se_ha(origem).map_err(|_| ErroNotas::Leitura)?;
+                let Some(bytes) = lido else {
+                    continue;
+                };
                 atomico::gravar(&destino.join(nome), &bytes).map_err(|_| ErroNotas::Gravacao)?;
                 saida.copiadas += 1;
                 achou = true;
             }
             // so' os eventos foram: o XML da nota falta
-            if !achou || (r.outro_conteudo && !copias[0].is_file()) {
+            if !achou || (r.outro_conteudo && !tem_proc) {
                 saida.sem_xml.push(r.chave.clone());
             }
         }
@@ -224,16 +229,13 @@ impl NotasNfe {
         Ok(saida)
     }
 
-    fn ler_arquivo(caminho: &Path) -> Option<String> {
-        (std::fs::metadata(caminho).ok()?.len() <= LIMITE_XML)
-            .then(|| std::fs::read_to_string(caminho).ok())
-            .flatten()
+    fn ler_arquivo(caminho: &Path) -> Result<Option<String>, ErroNotas> {
+        super::super::xml_se_ha(caminho, LIMITE_XML)
     }
 
-    /// A linha de um `nfeProc` guardado em `caminho`, se for uma NF-e legivel, com a chave do nome do arquivo, na pasta do
+    /// A linha de um `nfeProc` (`xml`) guardado em `caminho`, se for uma NF-e legivel, com a chave do nome do arquivo, na pasta do
     /// mes dela e com um protocolo que autoriza ou denega.
-    fn registro_do_proc(&self, caminho: &Path, chave: &str) -> Option<Registro> {
-        let xml = Self::ler_arquivo(caminho)?;
+    fn registro_do_proc(&self, xml: &str, caminho: &Path, chave: &str) -> Option<Registro> {
         let nfe = rustnf::nfe::ler(xml.as_bytes()).ok()?;
         let prot = nfe.protocolo.as_ref()?;
         let situacao = if AUTORIZADA.contains(&prot.cstat.as_str()) {
@@ -251,9 +253,8 @@ impl NotasNfe {
         (r.chave == chave && self.caminho(&r, "procNFe.xml").ok()? == caminho).then_some(r)
     }
 
-    /// A linha de uma NF-e assinada guardada em `caminho` (pendente).
-    fn registro_da_assinada(&self, caminho: &Path, chave: &str) -> Option<Registro> {
-        let xml = Self::ler_arquivo(caminho)?;
+    /// A linha de uma NF-e assinada (`xml`) guardada em `caminho` (pendente).
+    fn registro_da_assinada(&self, xml: &str, caminho: &Path, chave: &str) -> Option<Registro> {
         let nfe = rustnf::nfe::ler(xml.as_bytes()).ok()?;
         let r = Registro::da_nfe(&nfe, Situacao::Pendente);
         (r.chave == chave && self.caminho_da_assinada(&r).ok()? == caminho).then_some(r)
@@ -272,21 +273,30 @@ impl NotasNfe {
         // sem separar o `estado.json` de antes: isso olha o indice, e aqui ele pode ser o ilegivel
         let _trava = super::super::trava::Trava::obter(&self.pasta)?;
         let anterior = self.indice();
+        // o que nao se le' agora pode estar bom: refazer sem ele perderia o que so' ele sabe
+        if matches!(anterior, Err(ErroNotas::Leitura)) {
+            return Err(ErroNotas::Leitura);
+        }
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
             ..Reindexado::default()
         };
         // com o indice ilegivel, o que os XML nao dizem (a substituicao, as tentativas) vem da copia que a reindexacao
         // anterior deixou, se ela se le (antes ficava em branco, e a retomada reenviaria a pendente ja substituida)
-        let anterior = anterior.unwrap_or_else(|_| {
-            super::super::ler_json::<Indice>(&self.pasta.join(INDICE_ANTERIOR)).unwrap_or_default()
-        });
+        let anterior = match anterior {
+            Ok(i) => i,
+            Err(_) => match super::super::ler_json(&self.pasta.join(INDICE_ANTERIOR)) {
+                Err(ErroNotas::Leitura) => return Err(ErroNotas::Leitura),
+                // CALADO-OK: a copia estragada nao diz nada, e o indice sai so' dos XML (`indice_ilegivel` vai na resposta)
+                copia => copia.unwrap_or_default(),
+            },
+        };
         let mut notas: BTreeMap<String, Registro> = BTreeMap::new();
         let mut assinadas: Vec<(String, PathBuf)> = Vec::new();
         let mut eventos: Vec<(String, EventoGuardado, String)> = Vec::new();
         for ano in subpastas(&self.pasta, 4)? {
             for mes in subpastas(&ano, 2)? {
-                for entrada in std::fs::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
+                for entrada in crate::disco::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
                     let caminho = entrada.map_err(|_| ErroNotas::Leitura)?.path();
                     let nome = caminho
                         .file_name()
@@ -296,11 +306,13 @@ impl NotasNfe {
                         continue;
                     }
                     if let Some(c) = nome.strip_suffix("-procNFe.xml") {
-                        match self
-                            .chave(c)
-                            .ok()
-                            .and_then(|c| self.registro_do_proc(&caminho, c))
-                        {
+                        // o arquivo alheio nem se abre: preso, ele pararia o indice inteiro
+                        let Ok(c) = self.chave(c) else {
+                            feito.ignorados += 1;
+                            continue;
+                        };
+                        let xml = Self::ler_arquivo(&caminho)?;
+                        match xml.and_then(|xml| self.registro_do_proc(&xml, &caminho, c)) {
                             Some(r) => {
                                 notas.insert(r.chave.clone(), r);
                             }
@@ -308,7 +320,7 @@ impl NotasNfe {
                         }
                     } else if let Some(c) = nome.strip_suffix("-NFe.xml") {
                         assinadas.push((c.to_string(), caminho));
-                    } else if let Some(e) = evento_do_arquivo(&nome, &caminho, self.modelo) {
+                    } else if let Some(e) = evento_do_arquivo(&nome, &caminho, self.modelo)? {
                         eventos.push(e);
                     } else {
                         feito.ignorados += 1;
@@ -317,11 +329,12 @@ impl NotasNfe {
             }
         }
         for (c, caminho) in assinadas {
-            let achada = self
-                .chave(&c)
-                .ok()
-                .and_then(|c| self.registro_da_assinada(&caminho, c));
-            match achada {
+            let Ok(c) = self.chave(&c) else {
+                feito.ignorados += 1;
+                continue;
+            };
+            let xml = Self::ler_arquivo(&caminho)?;
+            match xml.and_then(|xml| self.registro_da_assinada(&xml, &caminho, c)) {
                 Some(r) => {
                     notas.entry(r.chave.clone()).or_insert(r);
                 }
@@ -387,7 +400,9 @@ impl NotasNfe {
         let inutilizacoes = self.inutilizacoes_dos_arquivos(&mut feito)?;
 
         let caminho_do_indice = self.pasta.join(super::INDICE);
-        if let Ok(bytes) = std::fs::read(&caminho_do_indice) {
+        let bytes =
+            crate::disco::bytes_se_ha(&caminho_do_indice).map_err(|_| ErroNotas::Leitura)?;
+        if let Some(bytes) = bytes {
             // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
             let copia = if feito.indice_ilegivel {
                 INDICE_ILEGIVEL
@@ -413,7 +428,7 @@ impl NotasNfe {
     ) -> Result<Vec<Inutilizacao>, ErroNotas> {
         let raiz = self.pasta.join(INUTILIZACAO);
         let mut saida = Vec::new();
-        if !raiz.is_dir() {
+        if !crate::disco::ha(&raiz).map_err(|_| ErroNotas::Leitura)? {
             return Ok(saida);
         }
         for ano in subpastas(&raiz, 4)? {
@@ -421,7 +436,7 @@ impl NotasNfe {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            for entrada in std::fs::read_dir(&ano).map_err(|_| ErroNotas::Leitura)? {
+            for entrada in crate::disco::read_dir(&ano).map_err(|_| ErroNotas::Leitura)? {
                 let caminho = entrada.map_err(|_| ErroNotas::Leitura)?.path();
                 let nome = caminho
                     .file_name()
@@ -430,7 +445,13 @@ impl NotasNfe {
                 let Some(base) = nome.strip_suffix("-procInutNFe.xml") else {
                     continue;
                 };
-                match faixa_do_arquivo(base, &ano_txt, &caminho) {
+                // o arquivo alheio nem se abre: preso, ele pararia o indice inteiro
+                let Some(do_nome) = nome_da_faixa(base) else {
+                    feito.ignorados += 1;
+                    continue;
+                };
+                let xml = Self::ler_arquivo(&caminho)?;
+                match xml.and_then(|xml| faixa_do_arquivo(do_nome, &ano_txt, &xml)) {
                     Some(f) => saida.push(f),
                     None => feito.ignorados += 1,
                 }
@@ -445,15 +466,32 @@ fn evento_do_arquivo(
     nome: &str,
     caminho: &Path,
     modelo: &str,
-) -> Option<(String, EventoGuardado, String)> {
-    let base = nome.strip_suffix("-procEventoNFe.xml")?;
-    let mut partes = base.split('-');
+) -> Result<Option<EventoLido>, ErroNotas> {
+    let Some(do_nome) = nome_do_evento(nome, modelo) else {
+        return Ok(None);
+    };
+    let texto = NotasNfe::ler_arquivo(caminho)?;
+    Ok(texto.and_then(|texto| evento_do_texto(do_nome, texto)))
+}
+
+/// A chave, o tipo e a sequencia que o nome do arquivo diz.
+fn nome_do_evento<'a>(nome: &'a str, modelo: &str) -> Option<(&'a str, &'a str, u32)> {
+    let mut partes = nome.strip_suffix("-procEventoNFe.xml")?.split('-');
     let (chave, tipo, seq) = (partes.next()?, partes.next()?, partes.next()?);
     chave_do_modelo(chave, modelo).ok()?;
-    let sequencia: u32 = seq.parse().ok()?;
-    let texto = NotasNfe::ler_arquivo(caminho)?;
+    let sequencia = seq.parse().ok()?;
+    partes.next().is_none().then_some((chave, tipo, sequencia))
+}
+
+/// A chave, o evento e o texto do arquivo.
+type EventoLido = (String, EventoGuardado, String);
+
+fn evento_do_texto(
+    (chave, tipo, sequencia): (&str, &str, u32),
+    texto: String,
+) -> Option<EventoLido> {
     let lido = ler_proc_evento(&texto).ok()?;
-    (partes.next().is_none() && lido.tp_evento == tipo && lido.chave == chave).then(|| {
+    (lido.tp_evento == tipo && lido.chave == chave).then(|| {
         (
             chave.to_string(),
             EventoGuardado {
@@ -466,38 +504,50 @@ fn evento_do_arquivo(
     })
 }
 
-/// O ambiente que o `ProcInutNFe` guardado diz (`tpAmb` 2 = homologacao). Vazio = o arquivo nao se leu: conta como producao
+/// O ambiente que o `ProcInutNFe` guardado diz (`tpAmb` 2 = homologacao). Vazio = nao ha o arquivo: conta como producao
 /// (o numero fica gasto onde ele vale), mas o indice nao guarda isso como certo, e a proxima leitura pergunta de novo.
-pub(super) fn ambiente_do_xml(caminho: &Path) -> &'static str {
-    match NotasNfe::ler_arquivo(caminho) {
-        None => "",
-        Some(x) if entre(&x, "<tpAmb>", "</tpAmb>") == Some("2") => "homologacao",
-        Some(_) => "producao",
+pub(super) fn ambiente_do_xml(caminho: &Path) -> Result<&'static str, ErroNotas> {
+    // CALADO-OK: sem o arquivo nao ha quem diga o ambiente
+    Ok(NotasNfe::ler_arquivo(caminho)?.map_or("", |x| ambiente_do_texto(&x)))
+}
+
+fn ambiente_do_texto(xml: &str) -> &'static str {
+    if entre(xml, "<tpAmb>", "</tpAmb>") == Some("2") {
+        "homologacao"
+    } else {
+        "producao"
     }
 }
 
-/// `<serie>-<inicio>-<fim>` do nome do arquivo (o de homologacao leva a marca no fim), mais o `Id`, o `tpAmb` e o `nProt`
-/// do que esta dentro.
-fn faixa_do_arquivo(base: &str, ano: &str, caminho: &Path) -> Option<Inutilizacao> {
+/// `<serie>-<inicio>-<fim>` do nome do arquivo (o de homologacao leva a marca no fim).
+fn nome_da_faixa(base: &str) -> Option<(&str, u64, u64)> {
     let mut partes = base
         .strip_suffix(super::FAIXA_DE_TESTE)
         .unwrap_or(base)
         .split('-');
-    let serie = partes.next()?.to_string();
-    let inicio: u64 = partes.next()?.parse().ok()?;
-    let fim: u64 = partes.next()?.parse().ok()?;
-    let texto = NotasNfe::ler_arquivo(caminho)?;
-    let id = entre(&texto, "<infInut Id=\"", "\"")?.to_string();
-    let protocolo = entre(&texto, "<nProt>", "</nProt>")
+    let serie = partes.next()?;
+    let inicio = partes.next()?.parse().ok()?;
+    let fim = partes.next()?.parse().ok()?;
+    (partes.next().is_none() && fim >= inicio).then_some((serie, inicio, fim))
+}
+
+/// A faixa que o nome diz, mais o `Id`, o `tpAmb` e o `nProt` do que esta dentro.
+fn faixa_do_arquivo(
+    (serie, inicio, fim): (&str, u64, u64),
+    ano: &str,
+    texto: &str,
+) -> Option<Inutilizacao> {
+    let id = entre(texto, "<infInut Id=\"", "\"")?.to_string();
+    let protocolo = entre(texto, "<nProt>", "</nProt>")
         .unwrap_or_default()
         .to_string();
-    (partes.next().is_none() && fim >= inicio).then_some(Inutilizacao {
+    Some(Inutilizacao {
         id,
-        serie,
+        serie: serie.to_string(),
         inicio,
         fim,
         ano: ano.to_string(),
-        ambiente: ambiente_do_xml(caminho).into(),
+        ambiente: ambiente_do_texto(texto).into(),
         protocolo,
         situacao: Situacao::Inutilizada,
     })

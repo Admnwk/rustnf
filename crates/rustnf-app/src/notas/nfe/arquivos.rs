@@ -33,19 +33,16 @@ impl NotasNfe {
     /// [`ErroNotas::ChaveInvalida`], [`ErroNotas::DataInvalida`] ou [`ErroNotas::Leitura`].
     pub(crate) fn arquivos_da_nota(&self, nota: &Registro) -> Result<ArquivosDaNota, ErroNotas> {
         let proc = self.caminho(nota, "procNFe.xml")?;
-        let proc = if proc.is_file() {
-            Some(std::fs::read(&proc).map_err(|_| ErroNotas::Leitura)?)
-        } else {
-            None
-        };
+        let proc = crate::disco::bytes_se_ha(&proc).map_err(|_| ErroNotas::Leitura)?;
         let mut eventos = Vec::new();
         for e in &nota.eventos {
             let caminho = self.caminho_do_evento(nota, &e.tipo, e.sequencia)?;
-            if caminho.is_file() {
+            let lido = crate::disco::bytes_se_ha(&caminho).map_err(|_| ErroNotas::Leitura)?;
+            if let Some(xml) = lido {
                 eventos.push(EventoDoPacote {
                     tipo: e.tipo.clone(),
                     sequencia: e.sequencia,
-                    xml: std::fs::read(&caminho).map_err(|_| ErroNotas::Leitura)?,
+                    xml,
                 });
             }
         }

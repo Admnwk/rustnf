@@ -378,6 +378,56 @@ async fn baixar_sem_ciencia_diz_que_veio_so_o_resumo_e_com_ciencia_traz_a_nota()
     );
 }
 
+/// A pasta que falha em qualquer ponto da baixa com ciencia: a ciencia registrada se diz, e a falha da pasta nao vira recusa da nota.
+#[tokio::test]
+async fn a_pasta_que_falha_na_baixa_nao_esconde_a_ciencia_nem_vira_recusa() {
+    use crate::disco::falha::{desligar, ligar, Defeito};
+    let (mut avisou, mut nao_leu) = (0, 0);
+    for n in 1..200 {
+        let c = base();
+        let (proc, chave) = proc_nfe(&c.config, 1);
+        c.roteiro(vec![
+            (DIST, lote(1, 1, &[doc_resumo(1, &chave)])),
+            (
+                EVT,
+                evento(
+                    "135",
+                    "Evento registrado e vinculado a NF-e",
+                    "135260000000099",
+                ),
+            ),
+            (DIST, lote(2, 2, &[doc_completa(2, &proc)])),
+        ]);
+        ligar(Defeito::Preso, n);
+        let r = baixar(&c.ctx(), &chave, true).await;
+        let Some((_, onde)) = desligar() else {
+            break;
+        };
+        let registrou = c.gravador.servicos().iter().any(|s| *s == EVT);
+        match r {
+            Ok(b) if registrou && !b.completa => {
+                let dita = b.ciencia.as_ref().is_some_and(|m| m.resultado.registrado());
+                assert!(
+                    dita && b.frase.contains("ciencia foi registrada"),
+                    "{n} {onde}: {}",
+                    b.frase
+                );
+                assert!(
+                    !matches!(b.erro(), Some(Erro::Recusa { .. })),
+                    "{n} {onde}: {:?}",
+                    b.erro()
+                );
+                avisou += 1;
+                nao_leu += u32::from(b.nao_leu.is_some());
+                assert_eq!(b.para_json()["pasta_nao_lida"] == true, b.nao_leu.is_some());
+            }
+            Ok(_) => {}
+            Err(e) => assert!(!registrou, "{n} {onde}: {e}"),
+        }
+    }
+    assert!(avisou > 0 && nao_leu > 0);
+}
+
 /// A ciencia entrou na SEFAZ e a pasta nao a gravou, ou a consulta de depois nao teve resposta: o resultado diz que ela esta
 /// registrada. Antes virava erro, e a tela dizia que nada tinha saido.
 #[tokio::test]

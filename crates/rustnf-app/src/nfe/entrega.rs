@@ -16,7 +16,7 @@ use rustnf::nfe::sefaz::evento::{
 };
 use rustnf::nfe::sefaz::Transporte;
 
-use super::eventos::{guardar, local, Registrado};
+use super::eventos::{guardar, local_sem_prender, Registrado};
 use super::perdidos::{
     cancela_outro, cancelamento_ja_feito, cancelamento_no_limite, guardar_os_da_consulta,
     ja_cancelado, resolver, SEQUENCIAS_TENTADAS,
@@ -108,7 +108,7 @@ fn sequencia_nova<T: Transporte>(
     tipo: TipoEntrega,
     sequencia: Option<u32>,
 ) -> Result<u32, Erro> {
-    let na_pasta = local(ctx, chave);
+    let na_pasta = local_sem_prender(ctx, chave, sequencia.is_some())?;
     if let Some(r) = &na_pasta {
         ctx.no_ambiente_da_nota(r, "registrar a entrega")?;
     }
@@ -298,7 +298,8 @@ pub async fn cancelar_entrega<T: Transporte>(
 ) -> Result<Registrado, Erro> {
     let chave = chave_limpa(chave);
     let _vez = vez(ctx)?;
-    let na_pasta = local(ctx, &chave);
+    let informado = sequencia.is_some() && protocolo.is_some();
+    let na_pasta = local_sem_prender(ctx, &chave, informado)?;
     if let Some(r) = &na_pasta {
         ctx.no_ambiente_da_nota(r, "cancelar a entrega")?;
     }

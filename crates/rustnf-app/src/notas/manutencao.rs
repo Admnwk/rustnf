@@ -96,13 +96,16 @@ pub struct Reindexado {
 /// As subpastas de `pasta` cujo nome tem exatamente `digitos` digitos (`AAAA` ou `MM`).
 pub(super) fn subpastas(pasta: &Path, digitos: usize) -> Result<Vec<PathBuf>, ErroNotas> {
     let mut saida = Vec::new();
-    for entrada in std::fs::read_dir(pasta).map_err(|_| ErroNotas::Leitura)? {
+    for entrada in crate::disco::read_dir(pasta).map_err(|_| ErroNotas::Leitura)? {
         let entrada = entrada.map_err(|_| ErroNotas::Leitura)?;
         let nome = entrada.file_name();
         let nome = nome.to_string_lossy();
         if nome.len() == digitos
             && nome.bytes().all(|b| b.is_ascii_digit())
-            && entrada.path().is_dir()
+            // a pasta que nao se le agora nao some da conta: levaria o mes inteiro
+            && crate::disco::se_ha(&entrada.path(), |c| crate::disco::metadata(c))
+                .map_err(|_| ErroNotas::Leitura)?
+                .is_some_and(|m| m.is_dir())
         {
             saida.push(entrada.path());
         }
@@ -132,23 +135,24 @@ impl Notas {
     ///
     /// # Errors
     ///
-    /// [`ErroNotas::Gravacao`] se nao der para criar a pasta de destino ou gravar nela.
+    /// [`ErroNotas::Gravacao`] se nao der para criar a pasta de destino ou gravar nela; [`ErroNotas::Leitura`] se um XML existe e
+    /// nao se le.
     pub fn exportar(
         &self,
         registros: &[Registro],
         destino: &Path,
     ) -> Result<Exportadas, ErroNotas> {
-        std::fs::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
+        crate::disco::create_dir_all(destino).map_err(|_| ErroNotas::Gravacao)?;
         let mut saida = Exportadas::default();
         for r in registros {
             let origem = self.caminho_do_xml(&r.chave, &r.emissao)?;
-            match std::fs::read(&origem) {
-                Ok(xml) => {
+            match crate::disco::bytes_se_ha(&origem).map_err(|_| ErroNotas::Leitura)? {
+                Some(xml) => {
                     atomico::gravar(&destino.join(format!("{}.xml", r.chave)), &xml)
                         .map_err(|_| ErroNotas::Gravacao)?;
                     saida.copiadas += 1;
                 }
-                Err(_) => saida.sem_xml.push(r.chave.clone()),
+                None => saida.sem_xml.push(r.chave.clone()),
             }
         }
         atomico::gravar(&destino.join(LISTA_CSV), csv(registros).as_bytes())
@@ -156,16 +160,12 @@ impl Notas {
         Ok(saida)
     }
 
-    /// A linha do indice de um XML guardado em `caminho`, se ele for uma NFS-e legivel, com a chave do nome do
+    /// A linha do indice de um `xml` guardado em `caminho`, se ele for uma NFS-e legivel, com a chave do nome do
     /// arquivo e na pasta do mes dela.
-    fn registro_do_xml(&self, caminho: &Path) -> Option<Registro> {
+    fn registro_do_xml(&self, caminho: &Path, xml: &str) -> Option<Registro> {
         let nome = caminho.file_stem()?.to_str()?;
         let chave = chave_estrita(nome).ok()?;
-        if std::fs::metadata(caminho).ok()?.len() > LIMITE_XML {
-            return None;
-        }
-        let xml = std::fs::read_to_string(caminho).ok()?;
-        let mut registro = Registro::da_nfse(&ler_nfse(&xml).ok()?);
+        let mut registro = Registro::da_nfse(&ler_nfse(xml).ok()?);
         if registro.chave.is_empty() {
             registro.chave = chave.to_string();
         }
@@ -189,6 +189,10 @@ impl Notas {
     pub fn reindexar(&self) -> Result<Reindexado, ErroNotas> {
         let _trava = Trava::obter(&self.pasta)?;
         let anterior = self.indice();
+        // o que nao se le' agora pode estar bom: refazer sem ele perderia o que so' ele sabe
+        if matches!(anterior, Err(ErroNotas::Leitura)) {
+            return Err(ErroNotas::Leitura);
+        }
         let mut feito = Reindexado {
             indice_ilegivel: anterior.is_err(),
             ..Reindexado::default()
@@ -205,7 +209,7 @@ impl Notas {
         let mut com_cancelamento = std::collections::BTreeSet::new();
         for ano in subpastas(&self.pasta, 4)? {
             for mes in subpastas(&ano, 2)? {
-                for entrada in std::fs::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
+                for entrada in crate::disco::read_dir(&mes).map_err(|_| ErroNotas::Leitura)? {
                     let caminho = entrada.map_err(|_| ErroNotas::Leitura)?.path();
                     let oculto = caminho
                         .file_name()
@@ -220,7 +224,16 @@ impl Notas {
                         }
                         continue;
                     }
-                    match self.registro_do_xml(&caminho) {
+                    // o arquivo alheio nem se abre: preso, ele pararia o indice inteiro
+                    let e_nota = caminho
+                        .file_stem()
+                        .is_some_and(|n| chave_estrita(&n.to_string_lossy()).is_ok());
+                    if !e_nota {
+                        feito.ignorados += 1;
+                        continue;
+                    }
+                    let xml = super::xml_se_ha(&caminho, LIMITE_XML)?;
+                    match xml.and_then(|xml| self.registro_do_xml(&caminho, &xml)) {
                         Some(mut registro) => {
                             if let Some(situacao) = marcadas.get(&registro.chave) {
                                 registro.situacao = *situacao;
@@ -246,7 +259,9 @@ impl Notas {
         feito.notas = notas.len();
 
         let caminho_do_indice = self.pasta.join(INDICE);
-        if let Ok(bytes) = std::fs::read(&caminho_do_indice) {
+        let bytes =
+            crate::disco::bytes_se_ha(&caminho_do_indice).map_err(|_| ErroNotas::Leitura)?;
+        if let Some(bytes) = bytes {
             // o ilegivel vai para outro nome: nao apaga a copia boa da vez anterior
             let copia = if feito.indice_ilegivel {
                 INDICE_ILEGIVEL

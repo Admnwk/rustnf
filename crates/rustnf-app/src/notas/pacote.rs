@@ -208,11 +208,12 @@ pub fn selecionar_mes_em(
         filtro.aplicar(NotasNfe::abrir_nfce(raiz)?.listar()?),
         em_teste.nfce,
     );
-    let nfse_canceladas_sem_evento = nfse
-        .iter()
-        .filter(|r| r.situacao == Situacao::Cancelada && !notas.tem_evento_de_cancelamento(r))
-        .map(|r| r.chave.clone())
-        .collect();
+    let mut nfse_canceladas_sem_evento = Vec::new();
+    for r in nfse.iter().filter(|r| r.situacao == Situacao::Cancelada) {
+        if !notas.tem_evento_de_cancelamento(r)? {
+            nfse_canceladas_sem_evento.push(r.chave.clone());
+        }
+    }
     Ok(SelecaoDoMes {
         mes: mes.trim().to_string(),
         por,
@@ -379,13 +380,13 @@ impl SelecaoDoMes {
                 continue;
             }
             let origem = notas.caminho_do_xml(&r.chave, &r.emissao)?;
-            match std::fs::read(&origem) {
-                Ok(xml) => {
+            match crate::disco::bytes_se_ha(&origem).map_err(|_| ErroNotas::Leitura)? {
+                Some(xml) => {
                     montagem.adicionar(&format!("nfse/{}.xml", r.chave), &xml, &r.emissao)?;
                 }
-                Err(_) => sem_xml.push(r.chave.clone()),
+                None => sem_xml.push(r.chave.clone()),
             }
-            for e in notas.eventos_guardados(r) {
+            for e in notas.eventos_guardados(r)? {
                 let nome = format!("nfse/{}-{}-{}.xml", r.chave, e.tipo, e.sequencia);
                 montagem.adicionar(&nome, &e.xml, &r.emissao)?;
             }

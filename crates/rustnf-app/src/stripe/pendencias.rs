@@ -79,9 +79,11 @@ pub fn gravar(pasta: &Path, p: &Pendencia) -> io::Result<()> {
 ///
 /// A chave fora da forma `stripe-<id>`, ou o erro de apagar.
 pub fn apagar(pasta: &Path, chave: &str) -> io::Result<bool> {
-    match std::fs::remove_file(arquivo(pasta, chave)?) {
+    let alvo = arquivo(pasta, chave)?;
+    match crate::disco::remove_file(&alvo) {
         Ok(()) => Ok(true),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        // a pasta que sumiu tambem responde "nao existe", e a pendencia segue nela
+        Err(e) if e.kind() == io::ErrorKind::NotFound && !crate::disco::ha(&alvo)? => Ok(false),
         Err(e) => Err(e),
     }
 }
@@ -93,10 +95,8 @@ pub fn apagar(pasta: &Path, chave: &str) -> io::Result<bool> {
 /// O erro de ler a pasta ou um arquivo que nao e' uma pendencia (nunca e' pulado nem apagado).
 pub fn listar(pasta: &Path) -> io::Result<Vec<Pendencia>> {
     let dir = pasta_das(pasta);
-    let entradas = match std::fs::read_dir(&dir) {
-        Ok(e) => e,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e),
+    let Some(entradas) = crate::disco::se_ha(&dir, |d| crate::disco::read_dir(d))? else {
+        return Ok(Vec::new());
     };
     let mut lista = Vec::new();
     for entrada in entradas {
@@ -126,7 +126,7 @@ pub fn resolver(pasta: &Path, chave: &str, quem: &Quem) -> Result<bool, Erro> {
             "a pendencia se identifica pela chave stripe-<id da sessao do Checkout>, como a lista mostra".into(),
         )
     })?;
-    if !destino.is_file() {
+    if !crate::disco::ha(&destino).map_err(|_| Erro::Interno)? {
         return Ok(false);
     }
     let trilha = Trilha::abrir(pasta);
@@ -143,4 +143,33 @@ pub fn resolver(pasta: &Path, chave: &str, quem: &Quem) -> Result<bool, Erro> {
     // CALADO-OK: o desfecho que nao grava nao desfaz nada; a linha do pedido ja esta no registro
     let _ = trilha.registrar(&desfecho);
     Ok(apagou)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+    use crate::disco::falha::{desligar, ligar, Defeito};
+    use crate::testes_comuns::PastaTemporaria;
+
+    #[test]
+    fn a_pasta_que_some_nao_diz_que_a_venda_ja_foi_resolvida() {
+        let p = PastaTemporaria::nova("stripe-sumiu");
+        let venda = Pendencia {
+            chave: "stripe-cs_test_1".into(),
+            quando: "2026-10-03T12:00:00Z".into(),
+            valor: None,
+            motivos: vec!["ensaio".into()],
+        };
+        gravar(p.caminho(), &venda).unwrap();
+        for defeito in [Defeito::Sumiu, Defeito::Piscou] {
+            ligar(defeito, 1);
+            let apagou = apagar(p.caminho(), &venda.chave);
+            let lista = listar(p.caminho());
+            assert!(desligar().is_some());
+            assert!(apagou.is_err(), "{defeito:?}: {apagou:?}");
+            assert!(lista.is_err() || lista.unwrap().len() == 1);
+        }
+        assert!(apagar(p.caminho(), &venda.chave).unwrap());
+        assert!(!apagar(p.caminho(), &venda.chave).unwrap());
+    }
 }

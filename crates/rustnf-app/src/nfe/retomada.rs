@@ -79,6 +79,15 @@ impl Retomada {
         }
     }
 
+    /// Outra janela tirou a nota da pasta depois de a lista ser lida.
+    fn tirada_da_pasta(r: &Registro) -> Self {
+        let aviso = format!("Nota {}: outra janela a tirou da pasta", r.chave);
+        Self {
+            situacao: None,
+            ..Self::so_aviso(r, "nada", aviso)
+        }
+    }
+
     /// A SEFAZ tem o EPEC da nota, e outra janela a tirou da pasta: nao ha' o que retomar, e o numero nao esta livre.
     fn epec_sem_nota(r: &Registro, acao: &'static str) -> Self {
         Self {
@@ -290,20 +299,22 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
     let (comuns, em_epec): (Vec<&Registro>, Vec<&Registro>) = demais
         .into_iter()
         .partition(|r| r.situacao == Situacao::Pendente);
-    let mut pendentes: Vec<NotaLocal> = comuns
-        .iter()
-        .map(|r| {
-            local(
-                r,
-                notas
-                    .ler_assinada(&r.chave)
-                    .ok()
-                    .flatten()
-                    .unwrap_or_default(),
-                agora,
-            )
-        })
-        .collect();
+    let mut saida = Vec::new();
+    let mut pendentes: Vec<NotaLocal> = Vec::new();
+    for r in &comuns {
+        let assinada = match notas.ler_assinada(&r.chave) {
+            // CALADO-OK: sem a NF-e assinada na pasta a varredura so' consulta, e o aviso dela diz isso
+            Ok(xml) => xml.unwrap_or_default(),
+            // a que outra janela tirou da pasta se diz abaixo, na marca da tentativa
+            Err(ErroNotas::NaoEncontrada) => String::new(),
+            // ela esta la: tida como perdida, mandaria a pessoa ao fiscal, e a autorizada ficaria sem o arquivo
+            Err(e) => {
+                saida.push(Retomada::so_aviso(r, "nada", nao_leu(&r.chave, &e)));
+                continue;
+            }
+        };
+        pendentes.push(local(r, assinada, agora));
+    }
     let politica = Politica {
         primeira_apos: 1,
         espera_inicial: 1,
@@ -312,7 +323,6 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         aviso_apos: 1800,
         max_por_rodada: pendentes.len().max(1),
     };
-    let mut saida = Vec::new();
     for r in alheias {
         saida.push(so_consultar(ctx, r).await?);
     }
@@ -334,11 +344,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         if let Err(e) = notas.marcar_tentativa(&r.chave, agora) {
             if e == ErroNotas::NaoEncontrada {
                 pendentes.retain(|n| n.chave != r.chave);
-                let aviso = format!("Nota {}: outra janela a tirou da pasta", r.chave);
-                saida.push(Retomada {
-                    situacao: None,
-                    ..Retomada::so_aviso(r, "nada", aviso)
-                });
+                saida.push(Retomada::tirada_da_pasta(r));
                 continue;
             }
             let mut tem_xml = false;
@@ -411,7 +417,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
         let (situacao, resultado, status) = match &passo.resultado {
             Some(res) => (
                 aplicar_resultado(notas, r, res, false).unwrap_or_else(|e| {
-                    aviso = Some(nao_gravou(&r.chave, &e));
+                    aviso = juntos(aviso.take(), Some(nao_gravou(&r.chave, &e)));
                     Some(r.situacao)
                 }),
                 json_do_resultado(res),
@@ -427,7 +433,7 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
                 aviso = None;
             }
             // a gravacao do resultado tambem falhou: e' o mesmo aviso
-            if aviso.as_deref() != Some(a) {
+            if !aviso.as_deref().is_some_and(|x| x.contains(a.as_str())) {
                 aviso = juntos(aviso, Some(a.clone()));
             }
         }
@@ -505,7 +511,10 @@ pub async fn retomar<T: Transporte>(ctx: &Contexto<'_, T>) -> Result<Vec<Retomad
             .find(|(c, _)| *c == r.chave)
             .map(|(_, a)| a.clone());
         match transmitir(ctx, r).await {
-            Ok(mut feito) => {
+            Ok((mut feito, gravou)) => {
+                if !gravou {
+                    nao_gravadas.push(&r.chave);
+                }
                 feito.aviso = juntos(feito.aviso, do_epec);
                 saida.push(feito);
             }
@@ -911,7 +920,6 @@ fn juntos(a: Option<String>, b: Option<String>) -> Option<String> {
     }
 }
 
-/// O aviso da nota cujo resultado a pasta nao gravou.
 /// O certificado e' do emitente da nota (o documento esta na chave de acesso)? Vale a raiz do CNPJ.
 pub(super) fn e_do_certificado(c: &rustnf::assinatura::cert_a1::Certificado, chave: &str) -> bool {
     // CALADO-OK: a chave que nao se le segue o caminho de sempre, e a SEFAZ responde
@@ -941,8 +949,11 @@ async fn so_consultar<T: Transporte>(
             ),
         )
     };
-    // CALADO-OK: sem a NF-e assinada, a consulta so' nao monta o arquivo autorizado
-    let assinada = notas.ler_assinada(&r.chave).ok().flatten();
+    let assinada = match notas.ler_assinada(&r.chave) {
+        Ok(xml) => xml,
+        Err(ErroNotas::NaoEncontrada) => return Ok(Retomada::tirada_da_pasta(r)),
+        Err(e) => return Ok(segue("nada", &nao_leu(&r.chave, &e))),
+    };
     let res = match ctx.cliente.consultar(&r.chave, assinada.as_deref()).await {
         Ok(res) => res,
         Err(e) => return Ok(segue("nada", &e.to_string())),
@@ -956,9 +967,13 @@ async fn so_consultar<T: Transporte>(
             "volte o certificado dela e retome de novo para reenvia-la",
         ));
     }
+    let outro = res.outro_conteudo.then(|| de_outro_conteudo(&r.chave));
     let (situacao, aviso) = match aplicar_resultado(notas, r, &res, false) {
-        Ok(s) => (s, res.outro_conteudo.then(|| de_outro_conteudo(&r.chave))),
-        Err(e) => (Some(r.situacao), Some(nao_gravou(&r.chave, &e))),
+        Ok(s) => (s, outro),
+        Err(e) => (
+            Some(r.situacao),
+            juntos(outro, Some(nao_gravou(&r.chave, &e))),
+        ),
     };
     Ok(Retomada {
         situacao,
@@ -973,6 +988,11 @@ fn de_outro_conteudo(chave: &str) -> String {
     format!("Nota {chave}: {}", ErroNotas::OutroConteudo).replace(": notas: ", ": ")
 }
 
+fn nao_leu(chave: &str, e: &ErroNotas) -> String {
+    format!("Nota {chave}: a pasta de notas nao leu a NF-e assinada ({e}); nada foi enviado, retome de novo")
+}
+
+/// O aviso da nota cujo resultado a pasta nao gravou.
 fn nao_gravou(chave: &str, e: &dyn std::fmt::Display) -> String {
     format!(
         "Nota {chave}: a pasta de notas nao gravou o resultado ({e}); a nota segue como estava, retome de novo"
@@ -1002,7 +1022,14 @@ async fn consultar_substituida<T: Transporte>(
         duas_notas: None,
         status: "",
     };
-    let assinada = notas.ler_assinada(&r.chave).ok().flatten();
+    let assinada = match notas.ler_assinada(&r.chave) {
+        Ok(xml) => xml,
+        Err(ErroNotas::NaoEncontrada) => return Ok(Some(Retomada::tirada_da_pasta(r))),
+        Err(e) => {
+            let aviso = nao_leu(&r.chave, &e);
+            return Ok(Some(Retomada::so_aviso(r, "nada", aviso)));
+        }
+    };
     let res = match ctx.cliente.consultar(&r.chave, assinada.as_deref()).await {
         Ok(res) => res,
         Err(e) => {
@@ -1022,7 +1049,14 @@ async fn consultar_substituida<T: Transporte>(
     let ficou = if nao_consta {
         Some(r.clone())
     } else {
-        aplicar_e_ler(notas, r, &res, false)?
+        match aplicar_e_ler(notas, r, &res, false) {
+            Ok(ficou) => ficou,
+            Err(e) => {
+                let mut feito = sem_gravar(base, &res, &e);
+                feito.resultado["substituida_por"] = json!(r.substituida_por);
+                return Ok(Some(feito));
+            }
+        }
     };
     let situacao = ficou.as_ref().map(|n| n.situacao);
     // o EPEC cancelado ou denegado soltou a nota que a SEFAZ autorizou
@@ -1138,8 +1172,24 @@ async fn consultar_substituida<T: Transporte>(
     }))
 }
 
-/// Transmite a NF-e em EPEC a SEFAZ da UF, a MESMA que o EPEC registrou.
-async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Result<Retomada, Erro> {
+/// A linha da nota cuja resposta a pasta nao gravou: o que a SEFAZ disse, com a situacao de antes.
+fn sem_gravar(base: Retomada, res: &Resultado, e: &ErroNotas) -> Retomada {
+    Retomada {
+        aviso: juntos(
+            Some(nao_gravou(&base.chave, e)),
+            res.outro_conteudo.then(|| de_outro_conteudo(&base.chave)),
+        ),
+        resultado: json_do_resultado(res),
+        status: nome_do_desfecho(&res.desfecho),
+        ..base
+    }
+}
+
+/// Transmite a NF-e em EPEC a SEFAZ da UF, a MESMA que o EPEC registrou. `false` = a pasta nao gravou a resposta.
+async fn transmitir<T: Transporte>(
+    ctx: &Contexto<'_, T>,
+    r: &Registro,
+) -> Result<(Retomada, bool), Erro> {
     let notas = ctx.pasta()?;
     let base = Retomada {
         chave: r.chave.clone(),
@@ -1153,12 +1203,14 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
         status: "",
     };
     let Some(assinada) = notas.ler_assinada(&r.chave)? else {
-        return Ok(Retomada {
-            aviso: Some(
-                "a NF-e assinada do EPEC nao esta na pasta: nao ha o que transmitir".into(),
-            ),
-            ..base
-        });
+        let aviso = "a NF-e assinada do EPEC nao esta na pasta: nao ha o que transmitir";
+        return Ok((
+            Retomada {
+                aviso: Some(aviso.into()),
+                ..base
+            },
+            true,
+        ));
     };
     match ctx.cliente.autorizar(&assinada).await {
         Ok(res) => {
@@ -1167,7 +1219,11 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
             let res = sem_a_recusa_do_momento(res, EPEC_A_CAMINHO);
             let do_momento = (recusada && matches!(res.desfecho, Desfecho::Indisponivel { .. }))
                 .then(|| format!("Nota {}: {}", r.chave, res.frase));
-            let situacao = aplicar_resultado(notas, r, &res, false)?;
+            let situacao = match aplicar_resultado(notas, r, &res, false) {
+                Ok(situacao) => situacao,
+                // a SEFAZ respondeu: o que ela disse vai na linha, com o protocolo
+                Err(e) => return Ok((sem_gravar(base, &res, &e), false)),
+            };
             let protocolo_perdido = (situacao == Some(Situacao::Epec)
                     && r.protocolo_epec.is_empty()
                     && !matches!(
@@ -1183,7 +1239,7 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                         )
                     },
                 );
-            Ok(Retomada {
+            let feito = Retomada {
                 aviso: juntos(
                     juntos(do_momento, protocolo_perdido),
                     res.outro_conteudo.then(|| de_outro_conteudo(&r.chave)),
@@ -1192,13 +1248,17 @@ async fn transmitir<T: Transporte>(ctx: &Contexto<'_, T>, r: &Registro) -> Resul
                 resultado: json_do_resultado(&res),
                 status: nome_do_desfecho(&res.desfecho),
                 ..base
-            })
+            };
+            Ok((feito, true))
         }
-        Err(e) => Ok(Retomada {
-            aviso: Some(e.to_string()),
-            acao: "nada",
-            ..base
-        }),
+        Err(e) => {
+            let feito = Retomada {
+                aviso: Some(e.to_string()),
+                acao: "nada",
+                ..base
+            };
+            Ok((feito, true))
+        }
     }
 }
 

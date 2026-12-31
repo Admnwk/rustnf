@@ -47,7 +47,7 @@ fn app(p: &Pasta) -> Router {
 fn mes(p: &Pasta) -> String {
     let notas = Notas::abrir(p.caminho("notas")).unwrap();
     let r = notas.listar().unwrap().remove(0);
-    notas.competencia(&r).unwrap()
+    notas.competencia(&r).unwrap().unwrap()
 }
 
 async fn get(app: &Router, rota: &str, token: &str) -> (StatusCode, Value) {

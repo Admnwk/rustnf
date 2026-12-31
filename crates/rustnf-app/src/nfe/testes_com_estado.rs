@@ -7,7 +7,7 @@
 //! e' a base dela, e a rede falha por sorteio: pedido que nao chega, resposta que se perde, pedido que chega atrasado,
 //! servico parado, resposta ilegivel e o programa que morre no meio da chamada.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use async_trait::async_trait;
@@ -69,7 +69,7 @@ struct EpecNaSefaz {
 type Id = (String, String);
 
 /// A base de dados, a rede e o diario.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Base {
     pub(super) notas: BTreeMap<Id, NotaNaSefaz>,
     epecs: BTreeMap<Id, EpecNaSefaz>,
@@ -79,6 +79,8 @@ pub(super) struct Base {
     pub(super) indevidas: Vec<String>,
     /// `true`: a rede nao falha.
     pub(super) saudavel: bool,
+    /// O que acontece com os proximos pedidos, antes de qualquer sorteio.
+    pub(super) a_seguir: VecDeque<Falha>,
     /// O pedido que a rede atrasou: chega depois da proxima resposta.
     atrasado: Option<String>,
     sorteio: Sorteio,
@@ -87,7 +89,7 @@ pub(super) struct Base {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Falha {
+pub(super) enum Falha {
     Nenhuma,
     PedidoPerdido,
     RespostaPerdida,
@@ -122,10 +124,37 @@ fn elemento<'a>(texto: &'a str, nome: &str) -> &'a str {
 impl Base {
     fn novo_protocolo(&mut self) -> String {
         self.protocolo += 1;
-        format!("1352600{:08}", self.protocolo)
+        texto_do_protocolo(self.protocolo)
+    }
+
+    /// Quantos protocolos a SEFAZ ja deu.
+    pub(super) fn quantos_protocolos(&self) -> u64 {
+        self.protocolo
+    }
+
+    /// O que ela tem registrado, para comparar um estado com outro.
+    pub(super) fn resumo(&self) -> String {
+        let notas: Vec<_> = (self.notas.iter())
+            .map(|((_, c), n)| (c, n.cancelada, &n.protocolo, n.eventos.len()))
+            .collect();
+        let epecs: Vec<_> = self.epecs.iter().map(|((_, c), e)| (c, e.na_uf)).collect();
+        format!(
+            "{notas:?} {epecs:?} {:?} {:?}",
+            self.inutilizados, self.indevidas
+        )
+    }
+
+    /// Os protocolos dados depois dos `antes` primeiros.
+    pub(super) fn protocolos_desde(&self, antes: u64) -> Vec<String> {
+        (antes + 1..=self.protocolo)
+            .map(texto_do_protocolo)
+            .collect()
     }
 
     fn sortear_falha(&mut self, servico: &str) -> Falha {
+        if let Some(f) = self.a_seguir.pop_front() {
+            return f;
+        }
         if self.saudavel || !self.sorteio.chance(45) {
             return Falha::Nenhuma;
         }
@@ -263,13 +292,14 @@ impl Base {
         let amb = entre(&evento, "<tpAmb>", "</tpAmb>").to_string();
         let chave = entre(&evento, "<chNFe>", "</chNFe>").to_string();
         let tipo = entre(&evento, "<tpEvento>", "</tpEvento>").to_string();
+        let seq = entre(&evento, "<nSeqEvento>", "</nSeqEvento>").to_string();
         let id = (amb.clone(), chave.clone());
         let ret = |cstat: &str, motivo: &str, protocolo: &str| {
             let np = tag_do_protocolo(protocolo);
             format!(
                 "<retEvento versao=\"1.00\"><infEvento><tpAmb>{amb}</tpAmb><verAplic>TESTE</verAplic>\
                  <cOrgao>35</cOrgao><cStat>{cstat}</cStat><xMotivo>{motivo}</xMotivo><chNFe>{chave}</chNFe>\
-                 <tpEvento>{tipo}</tpEvento><xEvento>Evento</xEvento><nSeqEvento>1</nSeqEvento>\
+                 <tpEvento>{tipo}</tpEvento><xEvento>Evento</xEvento><nSeqEvento>{seq}</nSeqEvento>\
                  <dhRegEvento>2026-10-03T09:00:03-03:00</dhRegEvento>{np}</infEvento></retEvento>"
             )
         };
@@ -318,16 +348,25 @@ impl Base {
                 r
             }
         } else {
-            let protocolo = self.novo_protocolo();
-            match self.notas.get_mut(&id) {
-                None => ret("494", "Rejeicao: Chave de Acesso inexistente", ""),
-                Some(n) if n.cancelada => ret("573", "Rejeicao: Duplicidade de Evento", ""),
-                Some(n) => {
-                    let r = ret("135", "Evento registrado e vinculado a NF-e", &protocolo);
-                    n.cancelada = true;
-                    n.eventos.push(proc_evento(&evento, &r));
-                    r
+            let este = format!("Id=\"ID{tipo}{chave}{seq:0>2}\"");
+            let repetido = |n: &NotaNaSefaz| n.eventos.iter().any(|e| e.contains(&este));
+            let recusa = match self.notas.get(&id) {
+                None => Some(("494", "Rejeicao: Chave de Acesso inexistente")),
+                Some(n) if n.cancelada || repetido(n) => {
+                    Some(("573", "Rejeicao: Duplicidade de Evento"))
                 }
+                Some(_) => None,
+            };
+            if let Some((cstat, motivo)) = recusa {
+                ret(cstat, motivo, "")
+            } else {
+                let protocolo = self.novo_protocolo();
+                let r = ret("135", "Evento registrado e vinculado a NF-e", &protocolo);
+                if let Some(n) = self.notas.get_mut(&id) {
+                    n.cancelada |= tipo == "110111";
+                    n.eventos.push(proc_evento(&evento, &r));
+                }
+                r
             }
         };
         lote_de_evento(&amb, "128", "Lote de Evento Processado", &registro)
@@ -423,6 +462,10 @@ impl Base {
     }
 }
 
+fn texto_do_protocolo(n: u64) -> String {
+    format!("1352600{n:08}")
+}
+
 const AUTORIZADO: &str = "Autorizado o uso da NF-e";
 
 fn mesmo_numero(a: &str, b: &str) -> bool {
@@ -483,6 +526,7 @@ impl Simulada {
             inutilizados: BTreeMap::new(),
             indevidas: Vec::new(),
             saudavel: false,
+            a_seguir: VecDeque::new(),
             atrasado: None,
             sorteio: Sorteio::novo(semente),
             protocolo: 0,

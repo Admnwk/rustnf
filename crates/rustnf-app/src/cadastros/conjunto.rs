@@ -170,14 +170,11 @@ impl<T: Item> Conjunto<T> {
 
     /// Le o arquivo. Nao existir e' lista vazia; existir e nao ser o JSON esperado e' erro.
     fn ler(&self) -> Result<Vec<T>, Erro> {
-        let f = match std::fs::File::open(self.arquivo()) {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(_) => {
-                return Err(Erro::Entrada(
-                    "cadastros: nao foi possivel ler a pasta de notas".into(),
-                ))
-            }
+        let aberto = crate::disco::abrir_se_ha(&self.arquivo()).map_err(|_| {
+            Erro::Entrada("cadastros: nao foi possivel ler a pasta de notas".into())
+        })?;
+        let Some(f) = aberto else {
+            return Ok(Vec::new());
         };
         let mut bytes = Vec::new();
         f.take(LIMITE_LEITURA + 1)
