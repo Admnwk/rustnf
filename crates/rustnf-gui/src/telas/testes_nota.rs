@@ -455,6 +455,32 @@ fn tomador_ja_usado_completa_os_campos_vazios(cx: &mut TestAppContext) {
     });
 }
 
+/// O NBS fora do item do servico aparece no painel, o clique leva ao campo, e a nota segue liberada.
+#[gpui_kit::test]
+fn ponto_de_atencao_aparece_leva_ao_campo_e_nao_trava_a_emissao(cx: &mut TestAppContext) {
+    let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);
+    preencher(cx, &c);
+    assert!(!existe(cx, &c, "atencoes-aviso"));
+    digitar(cx, &c, "nota-nbs", "115062100");
+    cx.update(|cx| {
+        let n = c.nova.read(cx);
+        assert_eq!(n.dados.nbs_digitos(), "115062100");
+        assert!(n.conferencia.limpa(), "{:?}", n.conferencia.pendencias);
+        assert_eq!(n.conferencia.atencoes.len(), 1);
+    });
+    assert!(existe(cx, &c, "atencoes-aviso"));
+    // o foco esta no NBS por causa da digitacao: sai dele antes do clique
+    digitar(cx, &c, "nota-tomador-nome", "Maria de Teste");
+    clicar(cx, &c, "atencao-0");
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        window.render_frame(cx);
+        assert_eq!(window.find("nota-nbs").focused(), Some(true));
+    })
+    .unwrap();
+    clicar(cx, &c, "emitir");
+    assert!(existe(cx, &c, "confirmar-emissao"));
+}
+
 #[gpui_kit::test]
 fn preencher_ver_a_pendencia_sumir_emitir_e_a_nota_fica_na_pasta(cx: &mut TestAppContext) {
     let c = cenario(cx, "restrita", &[Desfecho::Autorizada], true, 1120.);

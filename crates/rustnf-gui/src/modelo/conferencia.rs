@@ -689,37 +689,41 @@ pub fn da_biblioteca(d: &DadosNota, ctx: &Contexto, numero: u64) -> Option<Pende
 
 /// Os pontos de atencao da classificacao do IBS/CBS contra o Anexo VIII (`correlacao::conferir`, que so' avisa e
 /// nao recusa). Vazio com o grupo IBS/CBS desligado, com o servico ou o NBS ainda incompletos, ou quando a
-/// combinacao consta no anexo. O aviso do NBS fica no campo do NBS; os demais, no `cClassTrib`.
+/// combinacao consta no anexo. Cada aviso fica no campo de que fala: o servico, o NBS ou o `cClassTrib`.
 #[must_use]
 pub fn atencoes_da_correlacao(d: &DadosNota) -> Vec<Pendencia> {
     let (servico, nbs) = (d.ctribnac_digitos(), d.nbs_digitos());
     if !d.ibscbs_ativo || servico.len() != 6 || nbs.len() != 9 {
         return Vec::new();
     }
-    let (cind_op, cclass_trib) = (d.cind_op.trim(), d.cclass_trib.trim());
-    let avisos = if cind_op.len() == 6 && cclass_trib.len() == 6 {
-        correlacao::conferir(&servico, &nbs, cind_op, cclass_trib)
-    } else {
-        // com a classificacao ainda incompleta, so' o NBS pode ser conferido
-        let so_o_nbs = Filtro {
-            nbs: Some(&nbs),
-            ..Filtro::default()
-        };
-        correlacao::candidatos(&servico, so_o_nbs)
-            .err()
-            .map(|e| vec![e.mensagem])
-            .unwrap_or_default()
+    let ponto = |campo, texto: &str| Pendencia::de_campo(campo, super::mascara::frase(texto));
+    let item = match correlacao::item_de(&servico) {
+        Ok(item) => item,
+        Err(e) => return vec![ponto(CampoNota::Ctribnac, &e.mensagem)],
     };
-    avisos
-        .into_iter()
-        .map(|a| {
-            let campo = if a.starts_with("NBS ") {
-                CampoNota::Nbs
-            } else {
-                CampoNota::ClassTrib
-            };
-            Pendencia::de_campo(campo, super::mascara::frase(&a))
-        })
+    let so_o_nbs = Filtro {
+        nbs: Some(&nbs),
+        ..Filtro::default()
+    };
+    if correlacao::candidatos(&servico, so_o_nbs).is_err() {
+        // a mensagem da biblioteca lista todos os NBS do item (ate' 75): a lista fica na caixa da sugestao
+        return vec![ponto(
+            CampoNota::Nbs,
+            &format!(
+                "O NBS {} não consta no item {item} do Anexo VIII. Os que constam estão em \"Sugestão pela correlação\", na \
+                 seção IBS e CBS.",
+                d.nbs.trim()
+            ),
+        )];
+    }
+    // com a classificacao ainda incompleta, so' o servico e o NBS podem ser conferidos
+    let (cind_op, cclass_trib) = (d.cind_op.trim(), d.cclass_trib.trim());
+    if cind_op.len() != 6 || cclass_trib.len() != 6 {
+        return Vec::new();
+    }
+    correlacao::conferir(&servico, &nbs, cind_op, cclass_trib)
+        .iter()
+        .map(|a| ponto(CampoNota::ClassTrib, a))
         .collect()
 }
 
@@ -1147,7 +1151,11 @@ mod testes {
         assert!(c.da_biblioteca);
         assert_eq!(c.atencoes.len(), 1, "{:?}", c.atencoes);
         assert_eq!(c.atencoes[0].campo, Some(CampoNota::Nbs));
-        assert!(c.atencoes[0].mensagem.starts_with("NBS 115062100"));
+        assert!(
+            c.atencoes[0].mensagem.starts_with("O NBS 1.1506.21.00"),
+            "{:?}",
+            c.atencoes
+        );
         assert_eq!(c.motivo(), None);
     }
 
@@ -1161,7 +1169,7 @@ mod testes {
         assert_eq!(a[0].campo, Some(CampoNota::ClassTrib));
         assert!(a[0]
             .mensagem
-            .starts_with("CIndOp 050101 + cClassTrib 000002"));
+            .starts_with("cIndOp 050101 + cClassTrib 000002"));
     }
 
     /// Sem o grupo IBS/CBS, com o servico ou o NBS incompletos, nao ha o que conferir.
@@ -1174,5 +1182,31 @@ mod testes {
         d.definir(CampoNota::Nbs, "115062100");
         d.ibscbs_ativo = false;
         assert!(atencoes_da_correlacao(&d).is_empty());
+    }
+
+    /// O item 16.02 tem 75 NBS no anexo: a lista inteira nao cabe no painel; ela fica na caixa da sugestao.
+    #[test]
+    fn a_atencao_do_nbs_cabe_no_painel() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::Ctribnac, "160201");
+        d.definir(CampoNota::Nbs, "115062100");
+        let a = atencoes_da_correlacao(&d);
+        assert_eq!(a.len(), 1, "{a:?}");
+        assert_eq!(a[0].campo, Some(CampoNota::Nbs));
+        assert!(a[0].mensagem.chars().count() < 200, "{}", a[0].mensagem);
+    }
+
+    /// Operacao nao onerosa: o anexo troca o cIndOp (aba "REGRA OP NAO ONE_EXT"), e isso nao e' divergencia.
+    #[test]
+    fn a_operacao_nao_onerosa_nao_vira_atencao() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::Ctribnac, "250101");
+        d.definir(CampoNota::Nbs, "126030000");
+        d.definir(CampoNota::ClassTrib, "200029");
+        for ci in ["100301", "100401"] {
+            d.definir(CampoNota::CindOp, ci);
+            let a = atencoes_da_correlacao(&d);
+            assert!(a.is_empty(), "{ci}: {a:?}");
+        }
     }
 }

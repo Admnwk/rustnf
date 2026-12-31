@@ -11,7 +11,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     div, px, AnyElement, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
 };
 
 use super::{EstadoDoRascunho, Etapa, Fase, NovaNota};
@@ -65,13 +65,20 @@ impl NovaNota {
             cx,
         ));
         if total == 0 {
-            let texto = if self.conferencia.da_biblioteca {
+            let gravidade = if self.conferencia.atencoes.is_empty() {
+                Gravidade::Ok
+            } else {
+                Gravidade::Neutro
+            };
+            let texto = if !self.conferencia.atencoes.is_empty() {
+                "Nada impede a emissão. Veja antes os pontos de atenção abaixo."
+            } else if self.conferencia.da_biblioteca {
                 "Tudo certo. A nota passou na conferência da biblioteca."
             } else {
                 "Nada a corrigir por enquanto."
             };
             return bloco
-                .child(faixa(Gravidade::Ok, texto, cx).id("conferencia-ok"))
+                .child(faixa(gravidade, texto, cx).id("conferencia-ok"))
                 .into_any_element();
         }
         for (i, p) in pendencias.into_iter().enumerate() {
@@ -135,10 +142,13 @@ impl NovaNota {
                 cx,
             ))
             .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child("Não impedem a emissão. Quem decide é a Sefin ao autorizar."),
+                faixa(
+                    Gravidade::Aviso,
+                    "Não impedem a emissão. Na dúvida, confirme com o contador.",
+                    cx,
+                )
+                .id("atencoes-aviso")
+                .test_support(),
             );
         for (i, a) in atencoes.into_iter().enumerate() {
             let campo = a.campo;
@@ -175,7 +185,7 @@ impl NovaNota {
                     this.ir_ao_campo(c, window, cx);
                 }));
             }
-            bloco = bloco.child(linha);
+            bloco = bloco.child(linha.test_support());
         }
         Some(bloco.into_any_element())
     }
