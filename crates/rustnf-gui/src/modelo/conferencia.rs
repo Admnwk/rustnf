@@ -727,22 +727,22 @@ pub fn atencoes_da_correlacao(d: &DadosNota) -> Vec<Pendencia> {
         .collect()
 }
 
-/// A conferencia completa: a propria e, se estiver limpa, a da biblioteca. Os pontos de atencao vao junto, em
-/// qualquer dos dois casos.
+/// A conferencia completa: a propria e, se estiver limpa, a da biblioteca. Os pontos de atencao vao junto, menos os do campo
+/// que ja' tem pendencia: ela trava a emissao, e a atencao ao lado diria que nao trava.
 #[must_use]
 pub fn conferir(d: &DadosNota, ctx: &Contexto, numero: u64) -> Conferencia {
-    let atencoes = atencoes_da_correlacao(d);
-    let pendencias = do_preenchimento(d, ctx);
-    if !pendencias.is_empty() {
-        return Conferencia {
-            pendencias,
-            da_biblioteca: false,
-            atencoes,
-        };
+    let mut pendencias = do_preenchimento(d, ctx);
+    let da_biblioteca = pendencias.is_empty();
+    if da_biblioteca {
+        pendencias.extend(self::da_biblioteca(d, ctx, numero));
     }
+    let atencoes = atencoes_da_correlacao(d)
+        .into_iter()
+        .filter(|a| !pendencias.iter().any(|p| p.campo == a.campo))
+        .collect();
     Conferencia {
-        pendencias: da_biblioteca(d, ctx, numero).into_iter().collect(),
-        da_biblioteca: true,
+        pendencias,
+        da_biblioteca,
         atencoes,
     }
 }
@@ -1182,6 +1182,17 @@ mod testes {
         d.definir(CampoNota::Nbs, "115062100");
         d.ibscbs_ativo = false;
         assert!(atencoes_da_correlacao(&d).is_empty());
+    }
+
+    /// O campo que ja' trava a emissao nao aparece tambem como atencao, que diz nao travar.
+    #[test]
+    fn o_campo_com_pendencia_nao_repete_na_atencao() {
+        let mut d = nota_do_caso();
+        d.definir(CampoNota::ClassTrib, "000002");
+        assert_eq!(atencoes_da_correlacao(&d).len(), 1);
+        let c = conferir(&d, &ctx_do_caso(), 1);
+        assert_eq!(campos(&c.pendencias), vec![CampoNota::ClassTrib]);
+        assert!(c.atencoes.is_empty(), "{:?}", c.atencoes);
     }
 
     /// O item 16.02 tem 75 NBS no anexo: a lista inteira nao cabe no painel; ela fica na caixa da sugestao.
