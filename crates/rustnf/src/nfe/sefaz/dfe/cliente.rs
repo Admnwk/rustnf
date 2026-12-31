@@ -511,10 +511,22 @@ impl<T: Transporte> ClienteSefaz<T> {
                     }
                     Some(Parou::Resposta(b)) => {
                         r.detalhe = format!("{} | lacuna: {}", r.detalhe, b.frase);
-                        // no bloqueio o pedido nem saiu: a espera ja e' o desfecho
-                        if !matches!(b.desfecho, DesfechoDfe::Aguarde { .. }) {
-                            parou_no_que_falta = b.frase;
-                        }
+                        // so' o motivo: a frase do consNSU ("nada foi gravado, tente de novo") desmentiria o lote desta busca
+                        parou_no_que_falta = match b.desfecho {
+                            // no bloqueio o pedido nem saiu: a espera ja e' o desfecho
+                            DesfechoDfe::Aguarde { .. } => String::new(),
+                            DesfechoDfe::Rejeitada { cstat, motivo } => {
+                                format!("o Ambiente Nacional recusou o pedido ({cstat}): {motivo}")
+                            }
+                            DesfechoDfe::Indisponivel
+                            | DesfechoDfe::Parcial
+                            | DesfechoDfe::EmDia
+                            | DesfechoDfe::Localizado
+                            | DesfechoDfe::NaoLocalizado
+                            | DesfechoDfe::ConsumoIndevido { .. } => {
+                                "o Ambiente Nacional nao respondeu ao pedido".into()
+                            }
+                        };
                     }
                 }
             }

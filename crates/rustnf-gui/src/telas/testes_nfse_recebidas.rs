@@ -327,6 +327,27 @@ fn o_que_estava_em_andamento_na_empresa_de_antes_nao_vale_para_a_nova(cx: &mut T
     assert!(!cx.update(|cx| c.tela.read(cx).detalhe_pronto()));
 }
 
+/// Trocar de empresa e voltar com a busca no ar: a resposta dela nao aparece, e as notas que ela gravou sim.
+#[gpui_kit::test]
+fn quem_troca_de_empresa_e_volta_ve_as_notas_da_busca_que_terminou_depois(cx: &mut TestAppContext) {
+    let c = normal(cx);
+    mostrar(cx, &c, 2);
+    cx.update_window(c.janela.into(), |_, window, cx| {
+        c.tela.update(cx, |t, cx| {
+            t.buscar(window, cx);
+            let desta = t.config.clone();
+            let mut outra = desta.clone();
+            outra.emitente.cnpj = "11222333000262".into();
+            t.definir_config(outra, true, cx);
+            t.definir_config(desta, true, cx);
+        });
+    })
+    .unwrap();
+    esperar_a_lista(cx, &c, 4);
+    assert!(cx.update(|cx| c.tela.read(cx).fila.espera_ate.is_some()));
+    assert_eq!(resposta(cx, &c), None);
+}
+
 /// A busca que estava no ar quando a empresa mudou termina calada: a resposta e' da outra.
 #[gpui_kit::test]
 fn a_busca_da_empresa_de_antes_nao_responde_na_tela_da_nova(cx: &mut TestAppContext) {

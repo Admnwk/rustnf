@@ -307,8 +307,8 @@ fn frase_da_sincronizacao(r: &ResultadoDfe, c: &Contagem) -> String {
         " Ainda falta documento no meio da fila, que esta busca nao trouxe: a proxima o pede de novo.".into()
     } else {
         format!(
-            " Ainda falta documento no meio da fila, e a proxima busca o pede de novo. A de agora parou nele: {}",
-            r.parou_no_que_falta
+            " Ainda falta documento no meio da fila, e a proxima busca o pede de novo. A de agora parou nele: {}.",
+            r.parou_no_que_falta.trim_end_matches('.')
         )
     };
     format!("{corpo}{aviso_irrecuperavel}{falta}")
@@ -379,6 +379,7 @@ pub async fn sincronizar<T: Transporte>(
             documentos: r.documentos,
             repetidos: r.repetidos,
             irrecuperaveis: r.irrecuperaveis,
+            parou_no_que_falta: r.parou_no_que_falta,
             ..b
         };
     }

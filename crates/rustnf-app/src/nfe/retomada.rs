@@ -1369,16 +1369,25 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         "nota foi recusada ou denegada",
         "notas foram recusadas ou denegadas",
     );
+    let sem_anotar = feitos.iter().any(Retomada::recusa_sem_gravar).then_some(
+        "a pasta nao gravou a recusa, e a que segue nela ainda pode valer: acerte a pasta, retome de novo e so' entao corrija o \
+         que a SEFAZ apontou, sem emitir outra no lugar",
+    );
     let inutilizada = feitos.iter().any(Retomada::segue_inutilizada).then_some(
         "a que tem o numero inutilizado nao sera autorizada com ele: fale com o contador antes de emitir outra",
     );
     if sem > 0 {
         let recusas = (recusadas > 0).then(|| format!("{as_recusadas} pela SEFAZ"));
-        let resto: String = [recusas, inutilizada.map(Into::into), venceu]
-            .into_iter()
-            .flatten()
-            .map(|v| format!("; {v}"))
-            .collect();
+        let resto: String = [
+            recusas,
+            sem_anotar.map(Into::into),
+            inutilizada.map(Into::into),
+            venceu,
+        ]
+        .into_iter()
+        .flatten()
+        .map(|v| format!("; {v}"))
+        .collect();
         return Some(Erro::Rede(format!(
             "{} sem resultado: tente de novo mais tarde e nao emita outra no lugar{resto}",
             rustnf::texto::quantas(sem, "nota segue", "notas seguem")
@@ -1397,19 +1406,22 @@ pub fn erro_da_retomada(feitos: &[Retomada]) -> Option<Erro> {
         "",
         format!(
             "{as_recusadas} pela SEFAZ{}{}",
-            if feitos.iter().any(Retomada::recusa_sem_gravar) {
-                "; a pasta nao gravou a recusa, e a que segue nela ainda pode valer: acerte a pasta, retome de novo e so' entao \
-                 corrija o que a SEFAZ apontou, sem emitir outra no lugar"
+            if sem_anotar.is_some() {
+                ""
             } else if ficou {
                 "; a que segue na pasta ainda pode valer: corrija o que a SEFAZ apontou, retome, e nao emita outra no lugar"
             } else {
                 ""
             },
-            [inutilizada.map(String::from), venceu]
-                .into_iter()
-                .flatten()
-                .map(|v| format!("; {v}"))
-                .collect::<String>()
+            [
+                sem_anotar.map(String::from),
+                inutilizada.map(String::from),
+                venceu
+            ]
+            .into_iter()
+            .flatten()
+            .map(|v| format!("; {v}"))
+            .collect::<String>()
         ),
     ))
 }

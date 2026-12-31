@@ -1361,6 +1361,16 @@ async fn a_recusa_que_a_pasta_nao_gravou_nao_manda_corrigir_pela_linha_da_origin
                 do_lote.contains("retome de novo e so' entao"),
                 "{n}: {do_lote}"
             );
+            // com outra nota do lote ainda sem resposta, as duas coisas se dizem
+            let mut muda = do_epec.clone();
+            (muda.status, muda.resultado) = ("sem_resposta", Value::Null);
+            let do_lote = erro_da_retomada(&[do_epec.clone(), muda]).unwrap();
+            assert_eq!(do_lote.codigo_saida(), 4);
+            let do_lote = do_lote.mensagem();
+            assert!(
+                do_lote.contains("retome de novo e so' entao"),
+                "{n}: {do_lote}"
+            );
             vistas += 1;
         }
     }

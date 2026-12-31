@@ -118,10 +118,12 @@ impl TelaNfseRecebidas {
     }
 
     /// A busca terminou: a tela mostra o resultado ate a proxima acao e, se a pasta mudou, le de novo. `trocas`: as da hora em
-    /// que ela saiu; se a empresa mudou depois, o resultado esta na pasta dela, e nao nesta tela.
+    /// que ela saiu; se a empresa mudou depois, a resposta nao e' desta tela, e so' a pasta se le de novo (a pessoa pode ter
+    /// voltado a' empresa da busca).
     fn terminar(&mut self, d: DesfechoBuscaNfse, trocas: u64, cx: &mut Context<Self>) {
         self.buscando = None;
         if self.trocas != trocas {
+            self.recarregar(cx);
             cx.notify();
             return;
         }
@@ -199,13 +201,16 @@ impl TelaNfseRecebidas {
                 this.ajustando = false;
                 match r {
                     // a janela ja mostra outra empresa: o numero nao e' o dela
-                    Ok(n) if this.trocas != trocas => window.push_notification(
-                        Notification::success(format!(
-                            "Na empresa de antes, a próxima DPS será a nº {n}."
-                        ))
-                        .title("Numeração alterada"),
-                        cx,
-                    ),
+                    Ok(n) if this.trocas != trocas => {
+                        window.push_notification(
+                            Notification::success(format!(
+                                "Na empresa de antes, a próxima DPS será a nº {n}."
+                            ))
+                            .title("Numeração alterada"),
+                            cx,
+                        );
+                        this.recarregar(cx);
+                    }
                     Ok(n) => {
                         this.aviso = None;
                         window.push_notification(

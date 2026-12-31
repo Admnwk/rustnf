@@ -312,6 +312,24 @@ async fn o_que_falta_no_meio_da_fila_se_diz_ate_chegar() {
     let r = sincronizar(&c.ctx(), None).await.unwrap();
     assert_eq!(r.para_json()["status"], "aguarde");
     assert!(r.frase.contains("Ainda falta"), "{}", r.frase);
+    // sem resposta, o motivo nao diz "nada foi gravado": o lote desta busca pode ter sido
+    c.roteiro(vec![(DIST, tempo())]);
+    let r = sincronizar(&c.ctx(), None).await.unwrap();
+    assert!(r.frase.contains("nao respondeu"), "{}", r.frase);
+    assert!(!r.frase.contains("nada foi gravado"), "{}", r.frase);
+    // o bloqueio na releitura de outro nao apaga o motivo deste
+    let dois = base();
+    let ruim = doc_zip_bruto(1, "procNFe_v4.00.xsd", "bm9wZQ==");
+    dois.roteiro(vec![(DIST, lote(1, 9, &[ruim]))]);
+    sincronizar(&dois.ctx(), Some(1)).await.unwrap();
+    dois.roteiro(vec![
+        (DIST, lote(3, 3, &[doc_resumo(3, &notas[2].1)])),
+        (DIST, recusa()),
+        (DIST, bloqueio(0)),
+    ]);
+    let r = sincronizar(&dois.ctx(), None).await.unwrap();
+    assert_eq!(r.para_json()["status"], "consumo_indevido");
+    assert!(r.frase.contains("Erro nao catalogado"), "{}", r.frase);
     // no bloqueio nada sai: o que falta se diz sem motivo proprio
     let bloqueada = base();
     bloqueada.roteiro(vec![

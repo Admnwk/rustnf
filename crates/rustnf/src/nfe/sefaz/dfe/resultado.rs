@@ -68,7 +68,7 @@ pub struct ResultadoDfe {
     /// Faixas de NSU maiores que o limite de recuperacao: ficaram FORA do cursor e o Ambiente Nacional so' guarda 90
     /// dias; confira com quem usa o mesmo interessado.
     pub irrecuperaveis: Vec<FaixaNsu>,
-    /// Por que `sincronizar` parou de buscar o que falta no meio da fila (a frase do `consNSU` que nao deu certo). Vazio = nao
+    /// Por que `sincronizar` parou de buscar o que falta no meio da fila (o motivo do `consNSU` que nao deu certo). Vazio = nao
     /// parou, ou parou no limite da rodada. O que falta segue em `cursor.lacunas`.
     pub parou_no_que_falta: String,
     /// O `retDistDFeInt` cru da ultima resposta util (vazio sem resposta).
